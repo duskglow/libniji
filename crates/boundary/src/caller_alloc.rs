@@ -36,24 +36,19 @@ unsafe extern "C" {
 #[cfg(feature = "runtime")]
 pub(crate) const REALLOC_OWN_ADDR: *mut u8 = (&raw const REALLOC_OWN).cast_mut();
 
-// Soundness: `malloc`, `calloc` and `__errno_location` are sound for every argument (they
-// return fresh memory, NULL, or the thread's errno cell). `realloc` and `free` take a pointer
-// the caller vouches for: they are crate-private and called only with pointers that a C
-// contract says came from this allocator (documented at each call).
-//
 // UNSAFE(extern): Rust cannot call C library functions without declaring them.
 #[allow(unsafe_code)]
 unsafe extern "C" {
     #[link_name = "niji_caller_malloc"]
-    safe fn c_malloc(n: usize) -> *mut c_void;
+    fn c_malloc(n: usize) -> *mut c_void;
     #[link_name = "niji_caller_calloc"]
-    safe fn c_calloc(n: usize, size: usize) -> *mut c_void;
+    fn c_calloc(n: usize, size: usize) -> *mut c_void;
     /// Obligation: `p` is NULL or came from this allocator and is not used afterwards.
     #[link_name = "niji_caller_realloc"]
-    safe fn c_realloc(p: *mut c_void, n: usize) -> *mut c_void;
+    fn c_realloc(p: *mut c_void, n: usize) -> *mut c_void;
     /// Obligation: `p` is NULL or came from this allocator and is not used afterwards.
     #[link_name = "niji_caller_free"]
-    safe fn c_free(p: *mut c_void);
+    fn c_free(p: *mut c_void);
     pub(crate) safe fn __errno_location() -> *mut i32;
     /// Stores the image's start and end and the addresses of `malloc`, `calloc`, `realloc` and
     /// `free` as this object's calls reach them; no obligation (six words it owns).
@@ -105,28 +100,35 @@ fn counted(yes: bool, d: i64) {
 }
 
 /// `malloc(n)` through the symbol.
-#[allow(dead_code)] // the §3 exports (phase 3)
+// UNSAFE(extern): calls the interposable C `malloc` forwarder.
+#[allow(dead_code, unsafe_code)] // the §3 exports (phase 3)
 #[inline(always)]
 pub(crate) fn malloc(n: usize) -> *mut c_void {
-    let p = c_malloc(n);
+    // UNSAFE(extern) SAFETY: `niji_caller_malloc` forwards to the process allocator for any size.
+    let p = unsafe { c_malloc(n) };
     counted(!p.is_null(), 1);
     p
 }
 
 /// `calloc(n, size)` through the symbol.
+// UNSAFE(extern): calls the interposable C `calloc` forwarder.
+#[allow(unsafe_code)]
 #[inline(always)]
 pub(crate) fn calloc(n: usize, size: usize) -> *mut c_void {
-    let p = c_calloc(n, size);
+    // UNSAFE(extern) SAFETY: `niji_caller_calloc` forwards to the process allocator for any `(n, size)`.
+    let p = unsafe { c_calloc(n, size) };
     counted(!p.is_null(), 1);
     p
 }
 
 /// `realloc(p, n)` through the symbol. Obligation: `p` is NULL or came from this allocator and
 /// is not used afterwards.
-#[allow(dead_code)] // the §3 exports (phase 3)
+// UNSAFE(extern): calls the interposable C `realloc` forwarder.
+#[allow(dead_code, unsafe_code)] // the §3 exports (phase 3)
 #[inline(always)]
 pub(crate) fn realloc(p: *mut c_void, n: usize) -> *mut c_void {
-    let q = c_realloc(p, n);
+    // UNSAFE(extern) SAFETY: caller guarantees `p` is NULL or came from this allocator and is not used after.
+    let q = unsafe { c_realloc(p, n) };
     // A new block from NULL; `realloc(p, 0)` returning NULL released `p`.
     counted(p.is_null() && !q.is_null(), 1);
     counted(!p.is_null() && n == 0 && q.is_null(), -1);
@@ -135,10 +137,13 @@ pub(crate) fn realloc(p: *mut c_void, n: usize) -> *mut c_void {
 
 /// `free(p)` through the symbol. Obligation: `p` is NULL or came from this allocator and is not
 /// used afterwards.
+// UNSAFE(extern): calls the interposable C `free` forwarder.
+#[allow(unsafe_code)]
 #[inline(always)]
 pub(crate) fn free(p: *mut c_void) {
     counted(!p.is_null(), -1);
-    c_free(p);
+    // UNSAFE(extern) SAFETY: caller guarantees `p` is NULL or came from this allocator and is not used after.
+    unsafe { c_free(p) };
 }
 
 /// A new caller-owned copy of `text` plus a terminating zero unit (`strdup`, `wcsdup`): its
@@ -195,9 +200,12 @@ pub(crate) fn reallocarray(al: Alloc<'_>, addr: usize, k: usize, n: usize) -> KR
 }
 
 #[cfg(feature = "export")]
+// UNSAFE(extern): calls the interposable C `realloc` forwarder.
+#[allow(unsafe_code)]
 fn reallocarray_by_symbol(addr: usize, k: usize, n: usize) -> KResult<usize> {
     let total = k.checked_mul(n).ok_or(Errno::ENOMEM)?;
-    let q = c_realloc(core::ptr::with_exposed_provenance_mut(addr), total);
+    // UNSAFE(extern) SAFETY: C caller's `reallocarray` contract guarantees `addr` is 0 or came from this allocator.
+    let q = unsafe { c_realloc(core::ptr::with_exposed_provenance_mut(addr), total) };
     counted(addr == 0 && !q.is_null(), 1);
     counted(addr != 0 && total == 0 && q.is_null(), -1);
     if q.is_null() && total != 0 {
@@ -274,26 +282,38 @@ pub(crate) fn libc_pfcode() -> u64 {
 
 /// `malloc(n)` for the libresolv product's global allocator (`heap::LibresolvAlloc`): through the symbol.
 #[cfg(feature = "libresolv")]
+// UNSAFE(extern): calls the interposable C `malloc` forwarder.
+#[allow(unsafe_code)]
 pub(crate) fn caller_malloc(n: usize) -> *mut c_void {
-    c_malloc(n)
+    // UNSAFE(extern) SAFETY: `niji_caller_malloc` forwards to the process allocator for any size.
+    unsafe { c_malloc(n) }
 }
 
 /// `calloc(n, size)` for `heap::LibresolvAlloc`.
 #[cfg(feature = "libresolv")]
+// UNSAFE(extern): calls the interposable C `calloc` forwarder.
+#[allow(unsafe_code)]
 pub(crate) fn caller_calloc(n: usize, size: usize) -> *mut c_void {
-    c_calloc(n, size)
+    // UNSAFE(extern) SAFETY: `niji_caller_calloc` forwards to the process allocator for any `(n, size)`.
+    unsafe { c_calloc(n, size) }
 }
 
 /// `realloc(p, n)` for `heap::LibresolvAlloc`. Obligation: `p` is NULL or came from this allocator and is
 /// not used afterwards.
 #[cfg(feature = "libresolv")]
+// UNSAFE(extern): calls the interposable C `realloc` forwarder.
+#[allow(unsafe_code)]
 pub(crate) fn caller_realloc(p: *mut c_void, n: usize) -> *mut c_void {
-    c_realloc(p, n)
+    // UNSAFE(extern) SAFETY: caller (`GlobalAlloc`) guarantees `p` is NULL or came from this allocator.
+    unsafe { c_realloc(p, n) }
 }
 
 /// `free(p)` for `heap::LibresolvAlloc`. Obligation: `p` is NULL or came from this allocator and is not
 /// used afterwards.
 #[cfg(feature = "libresolv")]
+// UNSAFE(extern): calls the interposable C `free` forwarder.
+#[allow(unsafe_code)]
 pub(crate) fn caller_free(p: *mut c_void) {
-    c_free(p);
+    // UNSAFE(extern) SAFETY: caller (`GlobalAlloc`) guarantees `p` is NULL or came from this allocator.
+    unsafe { c_free(p) };
 }

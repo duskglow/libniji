@@ -159,7 +159,10 @@ pub enum ListForm {
 
 /// The `l` forms: `arg0` and the rest of the variadic list (read from the `va_list` at `ap`
 /// up to its NULL) become the argument array. The error.
+// UNSAFE(extern): reads the NULL-terminated argument list from the C `execl*` adapter's `va_list`.
+#[allow(unsafe_code)]
 pub fn execl(form: ListForm, path: KResult<KStr<'_>>, arg0: usize, ap: usize) -> Errno {
+    let ap_ptr = core::ptr::with_exposed_provenance_mut(ap);
     let mut words = Words::new();
     let mut a = arg0;
     loop {
@@ -169,12 +172,13 @@ pub fn execl(form: ListForm, path: KResult<KStr<'_>>, arg0: usize, ap: usize) ->
         if a == 0 {
             break;
         }
-        // One argument per call, up to the list's NULL (the obligation of `niji_va_long`).
-        a = usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes());
+        // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `execl*` adapter and the list is NULL-terminated.
+        a = usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes());
     }
     match form {
         ListForm::Plain => execve(path, words.addr(), environ()),
-        ListForm::Env => execve(path, words.addr(), usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes())),
+        // UNSAFE(extern) SAFETY: `ListForm::Env` (`execle`) passes `envp` immediately after the terminating NULL.
+        ListForm::Env => execve(path, words.addr(), usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes())),
         ListForm::Search => execvpe(path, words.addr(), environ()),
     }
 }

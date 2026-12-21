@@ -131,13 +131,13 @@ pub extern "C" fn hot_fill_rest(d: *mut c_void, c: c_int, n: size_t) -> *mut c_v
 export! { "GLIBC_2.2.5";
 pub extern "C" fn bzero(d: *mut c_void, n: size_t) {
     // UNSAFE(slice) SAFETY: d is valid for writing n bytes (§4.2).
-    ret::unit(unsafe { conv::buf_mut(d, n) }.map(|b| conv::fill(b, 0)))
+    ret::unit(unsafe { conv::buf_uninit(d, n) }.map(|b| conv::fill_uninit(b, 0)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __bzero(d: *mut c_void, n: size_t) {
     // UNSAFE(slice) SAFETY: d is valid for writing n bytes (§4.2).
-    ret::unit(unsafe { conv::buf_mut(d, n) }.map(|b| conv::fill(b, 0)))
+    ret::unit(unsafe { conv::buf_uninit(d, n) }.map(|b| conv::fill_uninit(b, 0)))
 }}
 
 export! { "GLIBC_2.25";
@@ -160,8 +160,8 @@ pub extern "C" fn bcopy(s: *const c_void, d: *mut c_void, n: size_t) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn memccpy(d: *mut c_void, s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: d and s are valid, non-overlapping regions of n bytes (§4.2).
-    ret::found(d.cast::<u8>(), unsafe { conv::buf(s, n) }.and_then(|src| unsafe { conv::buf_mut(d, n) }.map(|dst| bytes::copy_until(dst, src, conv::byte(c))))).cast()
+    // UNSAFE(slice) SAFETY: s is readable up to the first c or n bytes, d is writable for as many bytes, non-overlapping (§4.2).
+    unsafe { conv::copy_until_byte(d, s, c, n) }
 }}
 
 export! { asm "GLIBC_2.2.5";
@@ -303,7 +303,7 @@ pub extern "C" fn memfrob(s: *mut c_void, n: size_t) -> *mut c_void {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn swab(from: *const c_void, to: *mut c_void, n: ssize_t) {
     // UNSAFE(slice) SAFETY: from and to are distinct regions of n bytes (§4.12).
-    ret::unit(unsafe { conv::buf(from, conv::count(n)) }.and_then(|s| unsafe { conv::buf_mut(to, conv::count(n)) }.map(|d| bytes::swap_pairs(d, s))))
+    ret::unit(unsafe { conv::buf(from, conv::count(n)) }.and_then(|s| unsafe { conv::buf_uninit(to, conv::count(n)) }.map(|d| conv::swap_pairs_uninit(d, s))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -494,12 +494,17 @@ pub extern "C" fn hot_strchr_null(s: *const c_char, c: c_int) -> *mut c_char {
     strz::null_abort()
 }}
 
+// UNSAFE(extern): forwards the C `strstr` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_strstr(h: *const c_char, n: *const c_char) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `h` and `n` satisfy the C `strstr` contract (§4.6).
+    unsafe { crate::ffi::niji_machine_strstr(h.cast(), n.cast()) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strstr(h: *const c_char, n: *const c_char) -> *mut c_char {
-    // The direct entry (machine/scan.S, TIMING-COV-STRSTR-PAIR): a needle of up to 15 bytes that
-    // the first candidate decides, in registers; the rest and NULLs in `hot_strstr_slow` /
-    // `hot_strstr_next`. Proof obligation: this function's contract (§4.6).
-    crate::ffi::niji_machine_strstr(h.cast(), n.cast()).cast()
+    call_strstr(h, n)
 }}
 
 export! { local "niji_hot_strstr_slow";
@@ -600,11 +605,17 @@ pub extern "C" fn __strpbrk_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int
     ret::found(s, unsafe { strz::byte_text(s) }.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
 }}
 
+// UNSAFE(extern): forwards the C `strcpy` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_strcpy(d: *mut c_char, s: *const c_char) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d` and `s` satisfy the C `strcpy` contract (§4.2).
+    unsafe { crate::ffi::niji_machine_strcpy(d.cast(), s.cast()) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strcpy(d: *mut c_char, s: *const c_char) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRCPY-SHORT-2): short strings in one pass, the rest and
-    // NULLs in `hot_strcpy_rest`. Proof obligation: this function's contract (§4.2).
-    crate::ffi::niji_machine_strcpy(d.cast(), s.cast()).cast()
+    call_strcpy(d, s)
 }}
 
 export! { local "niji_hot_strcpy_rest";
@@ -640,11 +651,17 @@ unsafe fn copy_str_rest(d: *mut c_char, s: *const c_char, skip: usize) -> Option
     Some(len)
 }
 
+// UNSAFE(extern): forwards the fortify `__strcpy_chk` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_strcpy_chk(d: *mut c_char, s: *const c_char, destlen: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, and `destlen` satisfy the fortify `strcpy` contract.
+    unsafe { crate::ffi::niji_machine_strcpy_chk(d.cast(), s.cast(), destlen) }.cast()
+}
+
 export! { asm "GLIBC_2.3.4";
 pub extern "C" fn __strcpy_chk(d: *mut c_char, s: *const c_char, destlen: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRCPY-FAMILY): room checked before any store; the rest,
-    // NULLs and failed checks in `hot_strcpy_chk_rest`. Proof obligation: the fortify contract.
-    crate::ffi::niji_machine_strcpy_chk(d.cast(), s.cast(), destlen).cast()
+    call_strcpy_chk(d, s, destlen)
 }}
 
 export! { local "niji_hot_strcpy_chk_rest";
@@ -678,23 +695,35 @@ unsafe fn copy_str_chk(d: *mut c_char, s: *const c_char, destlen: usize) -> Opti
     Some(len)
 }
 
+// UNSAFE(extern): forwards the C `stpcpy` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_stpcpy(d: *mut c_char, s: *const c_char) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d` and `s` satisfy the C `stpcpy` contract (§4.2).
+    unsafe { crate::ffi::niji_machine_stpcpy(d.cast(), s.cast()) }.cast()
+}
+
+// UNSAFE(extern): forwards the fortify `__stpcpy_chk` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_stpcpy_chk(d: *mut c_char, s: *const c_char, destlen: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, and `destlen` satisfy the fortify `stpcpy` contract.
+    unsafe { crate::ffi::niji_machine_stpcpy_chk(d.cast(), s.cast(), destlen) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn stpcpy(d: *mut c_char, s: *const c_char) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRCPY-FAMILY). Proof obligation: the contract (§4.2).
-    crate::ffi::niji_machine_stpcpy(d.cast(), s.cast()).cast()
+    call_stpcpy(d, s)
 }}
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn __stpcpy(d: *mut c_char, s: *const c_char) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRCPY-FAMILY): the same code as stpcpy.
-    crate::ffi::niji_machine_stpcpy(d.cast(), s.cast()).cast()
+    call_stpcpy(d, s)
 }}
 
 export! { asm "GLIBC_2.3.4";
 pub extern "C" fn __stpcpy_chk(d: *mut c_char, s: *const c_char, destlen: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRCPY-FAMILY): room checked before any store.
-    // Proof obligation: the fortify contract.
-    crate::ffi::niji_machine_stpcpy_chk(d.cast(), s.cast(), destlen).cast()
+    call_stpcpy_chk(d, s, destlen)
 }}
 
 export! { local "niji_hot_stpcpy_rest";
@@ -705,11 +734,17 @@ pub extern "C" fn hot_stpcpy_rest(d: *mut c_char, s: *const c_char, room: size_t
     match unsafe { copy_str_chk(d, s, room) } { Some(len) => d.wrapping_add(len), None => ret::done(d, unsafe { strz::strz(s) }.and_then(|t| cstring::copy_z(t, unsafe { conv::dest_chk(d, room) }))) }
 }}
 
+// UNSAFE(extern): forwards the C `strncpy` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_strncpy(d: *mut c_char, s: *const c_char, n: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, and `n` satisfy the C `strncpy` contract (§4.2).
+    unsafe { crate::ffi::niji_machine_strncpy(d.cast(), s.cast(), n) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strncpy(d: *mut c_char, s: *const c_char, n: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRNCPY-SHORT): 1 <= n <= 64 in one pass, the rest and
-    // NULLs in `hot_strncpy_rest`. Proof obligation: this function's contract (§4.2).
-    crate::ffi::niji_machine_strncpy(d.cast(), s.cast(), n).cast()
+    call_strncpy(d, s, n)
 }}
 
 export! { local "niji_hot_strncpy_rest";
@@ -721,12 +756,17 @@ pub extern "C" fn hot_strncpy_rest(d: *mut c_char, s: *const c_char, n: size_t) 
     ret::same(d, unsafe { strz::strz_n(s, n) }.and_then(|t| cstring::copy_n_padded(t, n, unsafe { conv::dest(d) })))
 }}
 
+// UNSAFE(extern): forwards the fortify `__strncpy_chk` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_strncpy_chk(d: *mut c_char, s: *const c_char, n: size_t, destlen: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, `n`, and `destlen` satisfy the fortify `strncpy` contract.
+    unsafe { crate::ffi::niji_machine_strncpy_chk(d.cast(), s.cast(), n, destlen) }.cast()
+}
+
 export! { asm "GLIBC_2.3.4";
 pub extern "C" fn __strncpy_chk(d: *mut c_char, s: *const c_char, n: size_t, destlen: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRNCPY-FAMILY): n <= destlen checked before any store,
-    // then the strncpy body; n > destlen and NULLs in `hot_strncpy_chk_rest`. Proof obligation:
-    // this function's contract (fortify, §4.2).
-    crate::ffi::niji_machine_strncpy_chk(d.cast(), s.cast(), n, destlen).cast()
+    call_strncpy_chk(d, s, n, destlen)
 }}
 
 export! { local "niji_hot_strncpy_chk_rest";
@@ -737,11 +777,17 @@ pub extern "C" fn hot_strncpy_chk_rest(d: *mut c_char, s: *const c_char, n: size
     ret::same(d, unsafe { strz::strz_n(s, n) }.and_then(|t| cstring::copy_n_padded(t, n, unsafe { conv::dest_chk(d, destlen) })))
 }}
 
+// UNSAFE(extern): forwards the C `stpncpy` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_stpncpy(d: *mut c_char, s: *const c_char, n: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, and `n` satisfy the C `stpncpy` contract (§4.2).
+    unsafe { crate::ffi::niji_machine_stpncpy(d.cast(), s.cast(), n) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn stpncpy(d: *mut c_char, s: *const c_char, n: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STRNCPY-FAMILY): the strncpy body returning the end;
-    // the rest and NULLs in `hot_stpncpy_rest`. Proof obligation: this function's contract (§4.2).
-    crate::ffi::niji_machine_stpncpy(d.cast(), s.cast(), n).cast()
+    call_stpncpy(d, s, n)
 }}
 
 export! { local "niji_hot_stpncpy_rest";
@@ -752,19 +798,22 @@ pub extern "C" fn hot_stpncpy_rest(d: *mut c_char, s: *const c_char, n: size_t) 
     ret::done(d, unsafe { strz::strz_n(s, n) }.and_then(|t| cstring::copy_n_padded(t, n, unsafe { conv::dest(d) })))
 }}
 
+// UNSAFE(extern): forwards the fortify `__stpncpy_chk` contract to the direct assembly entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_stpncpy_chk(d: *mut c_char, s: *const c_char, n: size_t, destlen: size_t) -> *mut c_char {
+    // UNSAFE(extern) SAFETY: `d`, `s`, `n`, and `destlen` satisfy the fortify `stpncpy` contract.
+    unsafe { crate::ffi::niji_machine_stpncpy_chk(d.cast(), s.cast(), n, destlen) }.cast()
+}
+
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn __stpncpy(d: *mut c_char, s: *const c_char, n: size_t) -> *mut c_char {
-    // STPNCPY-ALIAS: in the products a second label on the direct stpncpy entry (machine/scan.S).
-    // Proof obligation: this function's contract (§4.2), as stpncpy.
-    crate::ffi::niji_machine_stpncpy(d.cast(), s.cast(), n).cast()
+    call_stpncpy(d, s, n)
 }}
 
 export! { asm "GLIBC_2.4";
 pub extern "C" fn __stpncpy_chk(d: *mut c_char, s: *const c_char, n: size_t, destlen: size_t) -> *mut c_char {
-    // The direct entry (machine/scan.S, STPNCPY-ALIAS): n <= destlen checked before any store,
-    // then the stpncpy body; n > destlen and NULLs in `hot_stpncpy_chk_rest`. Proof obligation:
-    // this function's contract (fortify, §4.2).
-    crate::ffi::niji_machine_stpncpy_chk(d.cast(), s.cast(), n, destlen).cast()
+    call_stpncpy_chk(d, s, n, destlen)
 }}
 
 export! { local "niji_hot_stpncpy_chk_rest";
@@ -1358,11 +1407,11 @@ pub extern "C" fn __wmempcpy_chk(d: *mut wchar_t, s: *const wchar_t, n: size_t, 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wmemset(d: *mut wchar_t, c: wchar_t, n: size_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: d is writable for n units (§4.2).
-    ret::same(d, unsafe { conv::buf_w_mut(d, n) }.map(|b| bytes::fill(b, c)))
+    ret::same(d, unsafe { conv::buf_w_uninit(d, n) }.map(|b| conv::fill_w_uninit(b, c)))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __wmemset_chk(d: *mut wchar_t, c: wchar_t, n: size_t, destlen: size_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: as wmemset, after the fortify check (destlen in wchar_t units).
-    ret::same(d, unsafe { conv::buf_w_mut(d, conv::chk(n, destlen)) }.map(|b| bytes::fill(b, c)))
+    ret::same(d, unsafe { conv::buf_w_uninit(d, conv::chk(n, destlen)) }.map(|b| conv::fill_w_uninit(b, c)))
 }}

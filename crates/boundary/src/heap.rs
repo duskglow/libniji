@@ -998,21 +998,21 @@ impl Mem for BlockMem {
         }
     }
     fn write(&self, addr: usize, bytes: &[u8]) {
-        // UNSAFE(slice): bytes of a heap block become a slice to write.
+        // UNSAFE(slice): bytes of a heap block become a write-only slice to populate.
         #[allow(unsafe_code)]
         // SAFETY: as `read`: the guards of a block the calling operation just allocated.
-        let b = unsafe { crate::conv::buf_mut(core::ptr::with_exposed_provenance_mut(addr), bytes.len()) };
+        let b = unsafe { crate::conv::buf_uninit(core::ptr::with_exposed_provenance_mut(addr), bytes.len()) };
         if let Ok(b) = b {
-            niji::bytes::copy(b, bytes);
+            crate::conv::copy_to_uninit(b, bytes);
         }
     }
     fn fill(&self, addr: usize, len: usize, byte: u8) {
-        // UNSAFE(slice): bytes of a heap block become a slice to fill.
+        // UNSAFE(slice): bytes of a heap block become a write-only slice to fill.
         #[allow(unsafe_code)]
         // SAFETY: as `write`: a block the calling operation allocated or is releasing.
-        let b = unsafe { crate::conv::buf_mut(core::ptr::with_exposed_provenance_mut(addr), len) };
+        let b = unsafe { crate::conv::buf_uninit(core::ptr::with_exposed_provenance_mut(addr), len) };
         if let Ok(b) = b {
-            niji::bytes::fill(b, byte);
+            crate::conv::fill_uninit(b, byte);
         }
     }
     fn copy(&self, from: usize, to: usize, len: usize) {
@@ -1310,6 +1310,8 @@ fn entry_points() -> [usize; 25] {
 /// Report a problem [`DEBUG`] found (any status but `MCHECK_OK` and `MCHECK_DISABLED`) to the
 /// program's `abortfn`, or print mcheck(3)'s message for it and abort (the default handler).
 /// Never called with the debugging lock held, so `abortfn` may allocate.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn report(status: i32) {
     if status == malloc_debug::MCHECK_OK || status == malloc_debug::MCHECK_DISABLED {
         return;
@@ -1320,7 +1322,9 @@ fn report(status: i32) {
             crate::ret::abort()
         }
         f => {
-            let _ = crate::ffi::niji_machine_call3(f, i64::from(status), 0, 0);
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { crate::ffi::niji_machine_call3(f, i64::from(status), 0, 0) };
         }
     }
 }

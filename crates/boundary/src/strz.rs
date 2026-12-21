@@ -72,7 +72,11 @@ unsafe fn byte_len(p: *const u8, limit: usize) -> usize {
     #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
     let n = {
         crate::cpu::ready();
-        if limit == usize::MAX { ffi::niji_machine_strlen(p) } else { ffi::niji_machine_strnlen(p, limit) }
+        if limit == usize::MAX {
+            // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+            unsafe { ffi::niji_machine_strlen(p) } } else {
+            // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+            unsafe { ffi::niji_machine_strnlen(p, limit) } }
     };
     // The libresolv product (LIBRESOLV-OWN-CODE) measures with the C library's `strlen` and
     // `strnlen`: their CPU dispatch is libc.so.6's, decided once there, with no second copy of
@@ -204,7 +208,9 @@ pub unsafe fn coll(a: *const i8, b: *const i8, l: &niji::locale::Locale) -> i32 
         return unsafe { coll_general(a, b, l) };
     }
     let (a, b) = (a.cast::<u8>(), b.cast::<u8>());
-    let d = ffi::niji_machine_strdiff(a, b);
+    let d =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strdiff(a, b) };
     // UNSAFE(slice) SAFETY: a + index is a byte of the string or its terminator (the kernel's
     // index: the bytes before it are not terminators).
     let x = unsafe { byte_at(a, d.index) };
@@ -283,7 +289,8 @@ pub unsafe fn order(a: *const i8, b: *const i8) -> i32 {
     if a.is_null() || b.is_null() {
         null_fault();
     }
-    ffi::niji_machine_strcmp(a.cast(), b.cast())
+    // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+    unsafe { ffi::niji_machine_strcmp(a.cast(), b.cast()) }
 }
 
 /// [`order`] through the direct entry `niji_machine_strcmp_entry` (STRCMP-ENTRY): `strcmp` in
@@ -296,7 +303,8 @@ pub unsafe fn order(a: *const i8, b: *const i8) -> i32 {
 // UNSAFE(slice): the kernel reads both strings to their first difference (§4.3).
 #[allow(unsafe_code)]
 pub unsafe fn order_direct(a: *const i8, b: *const i8) -> i32 {
-    ffi::niji_machine_strcmp_entry(a.cast(), b.cast())
+    // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+    unsafe { ffi::niji_machine_strcmp_entry(a.cast(), b.cast()) }
 }
 
 /// Rescans `niji_machine_strcmp` made after a writer's change (self-tests only).
@@ -470,9 +478,11 @@ unsafe fn casecmp_kernel_call(a: *const i8, b: *const i8, n: usize, loc: &niji::
     // The kernels' contract (`ffi`): the function's contract gives it; they read only inside pages
     // that hold an unended byte below `n`, and they order the deciding bytes themselves.
     let r = if kernel == crate::cpu::CASECMP_AVX2 {
-        ffi::niji_machine_casecmp_ord_avx2(pa, pb, n, pl)
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_casecmp_ord_avx2(pa, pb, n, pl) }
     } else {
-        ffi::niji_machine_casecmp_ord_sse2(pa, pb, n, pl)
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_casecmp_ord_sse2(pa, pb, n, pl) }
     };
     #[cfg(feature = "selftest")]
     if CASECMP_MEASURED.load(core::sync::atomic::Ordering::Relaxed) == measured {
@@ -827,7 +837,8 @@ pub(crate) unsafe fn wide_len(p: *const i32, limit: usize) -> usize {
     #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
     let n = {
         crate::cpu::ready();
-        ffi::niji_machine_wcsnlen(q, rest)
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_wcsnlen(q, rest) }
     };
     // The libresolv product has no use of wide text; its unit loop keeps it free of the scanner.
     #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
@@ -1511,7 +1522,7 @@ pub unsafe fn find_wcs(h: *const i32, needle: &[i32]) -> KResult<Option<usize>> 
 unsafe fn find_z<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
-    kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
+    kernel: unsafe extern "C" fn(*const T, usize, i32, i32) -> usize,
     rank: fn(T) -> u8,
 ) -> KResult<Option<usize>> {
     if p.is_null() {
@@ -1541,12 +1552,13 @@ unsafe fn find_z<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit +
 unsafe fn find_known<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
-    kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
+    kernel: unsafe extern "C" fn(*const T, usize, i32, i32) -> usize,
     rank: fn(T) -> u8,
 ) -> KResult<Option<usize>> {
     let last = needle.len().saturating_sub(1);
     let (Some(&c0), Some(&c1)) = (needle.first(), needle.get(last)) else { return Ok(None) };
-    let r = kernel(p.wrapping_add(last), last, c0.into(), c1.into());
+    // UNSAFE(slice) SAFETY: units [0, last) at `p` are text and `p + last` is at or before the terminator.
+    let r = unsafe { kernel(p.wrapping_add(last), last, c0.into(), c1.into()) };
     // UNSAFE(slice): the rest of the search from the first answer.
     // SAFETY: as for this function; `r` is the scanner's answer for the pair (0, last) from `last`.
     unsafe { settle(p, needle, kernel, rank, r) }
@@ -1586,7 +1598,7 @@ pub unsafe fn find_str_after(h: *const i8, n: *const i8, m: usize, r: usize) -> 
 unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
-    kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
+    kernel: unsafe extern "C" fn(*const T, usize, i32, i32) -> usize,
     rank: fn(T) -> u8,
     r: usize,
 ) -> KResult<Option<usize>> {
@@ -1623,7 +1635,7 @@ unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit +
 unsafe fn find_next<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit + Scanned>(
     p: *const T,
     needle: &[T],
-    kernel: extern "C" fn(*const T, usize, i32, i32) -> usize,
+    kernel: unsafe extern "C" fn(*const T, usize, i32, i32) -> usize,
     rank: fn(T) -> u8,
     first: usize,
 ) -> KResult<Option<usize>> {
@@ -1664,7 +1676,8 @@ unsafe fn find_next<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Uni
         }
         let (Some(&c0), Some(&c1)) = (needle.get(o0), needle.get(o1)) else { return Ok(None) };
         q0 = from.saturating_add(o1);
-        r = kernel(p.wrapping_add(q0), o1.saturating_sub(o0), c0.into(), c1.into());
+        // UNSAFE(slice) SAFETY: units before `q0` are text and `p + q0` is at or before the terminator (loop invariant).
+        r = unsafe { kernel(p.wrapping_add(q0), o1.saturating_sub(o0), c0.into(), c1.into()) };
         if r & 1 == 0 {
             let at = from.saturating_add(r >> 1);
             // UNSAFE(slice): comparing the needle at the candidate.
@@ -1908,7 +1921,9 @@ pub unsafe fn until<'a>(p: *const u8, c: u8) -> KResult<&'a [u8]> {
         return Err(Errno::EFAULT);
     }
     crate::cpu::ready();
-    let n = ffi::niji_machine_rawmemchr(p, i32::from(c)).addr().wrapping_sub(p.addr());
+    let n =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_rawmemchr(p, i32::from(c)) }.addr().wrapping_sub(p.addr());
     // UNSAFE(slice): checking a scanner's answer: the byte at the reported index, then a rescan after it if a writer changed it (D-4.21).
     // SAFETY: the function's contract; `n` is the scanner's answer for `p` and `c`.
     let n = unsafe { settle_until(p, c, n) };
@@ -2041,7 +2056,9 @@ pub unsafe fn len(p: *const i8) -> usize {
     if p.is_null() {
         null_fault();
     }
-    let n = ffi::niji_machine_strlen(p.cast());
+    let n =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strlen(p.cast()) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): checking a scanner's answer: the byte at the reported index, then a rescan after it if a writer changed it (D-4.21).
         // SAFETY: the caller's contract; the string is readable through its terminator.
@@ -2105,7 +2122,9 @@ pub unsafe fn len_n(p: *const i8, max: usize) -> usize {
     if p.is_null() {
         null_fault();
     }
-    let n = ffi::niji_machine_strnlen(p.cast(), max);
+    let n =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strnlen(p.cast(), max) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): checking a scanner's answer: the byte at the reported index, then a rescan after it if a writer changed it (D-4.21).
         // SAFETY: the caller's contract; a reported index below `max` is a terminator inside it.
@@ -2127,7 +2146,9 @@ pub unsafe fn find(p: *const u8, c: u8) -> *const u8 {
     if p.is_null() {
         null_fault();
     }
-    let r = ffi::niji_machine_rawmemchr(p, i32::from(c));
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_rawmemchr(p, i32::from(c)) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): checking a scanner's answer: the byte at the reported index, then a rescan after it if a writer changed it (D-4.21).
         // SAFETY: the caller's contract; the bytes are readable through the asserted occurrence.
@@ -2155,7 +2176,9 @@ pub unsafe fn find_n(p: *const u8, c: i32, n: usize) -> *const u8 {
         return find_n_edge(n);
     }
     // The scanner compares the low byte of `c` only (C17 7.24.5.1p2: converted to unsigned char).
-    let r = ffi::niji_machine_memchr(p, c, n);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_memchr(p, c, n) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): checking a scanner's answer: the byte it points at, then a rescan after it if a writer changed it (D-4.21).
         // SAFETY: the caller's contract; the scanner reported `r` for `p`, `c` and `n`.
@@ -2176,7 +2199,9 @@ pub unsafe fn find_n(p: *const u8, c: i32, n: usize) -> *const u8 {
 // UNSAFE(slice): the selftest build checks the scanner's answer (D-4.21).
 #[allow(unsafe_code)]
 pub unsafe fn find_direct(p: *const u8, c: i32) -> *const u8 {
-    let r = ffi::niji_machine_rawmemchr_entry(p, c);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_rawmemchr_entry(p, c) };
     if cfg!(feature = "selftest") {
         debug_assert!(!p.is_null(), "the rawmemchr entry returned for a NULL pointer");
         let c = crate::conv::byte(c);
@@ -2200,7 +2225,9 @@ pub unsafe fn find_direct(p: *const u8, c: i32) -> *const u8 {
 // UNSAFE(slice): the selftest build checks the scanner's answer (D-4.21).
 #[allow(unsafe_code)]
 pub unsafe fn find_n_direct(p: *const u8, c: i32, n: usize) -> *const u8 {
-    let r = ffi::niji_machine_memchr_entry(p, c, n);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_memchr_entry(p, c, n) };
     if cfg!(feature = "selftest") && n.wrapping_sub(1) < usize::MAX >> 1 {
         debug_assert!(!p.is_null(), "the memchr entry returned for a NULL region");
         // UNSAFE(slice): checking a scanner's answer, as find_n (D-4.21).
@@ -2312,7 +2339,9 @@ unsafe fn rescan_find_n(p: *const u8, c: u8, n: usize, i: usize) -> *const u8 {
 #[allow(unsafe_code)]
 pub unsafe fn chr(p: *const i8, c: i32) -> *const u8 {
     // The kernel is the direct entry: it takes a NULL p to the S6 abort itself (STR-CHR-CMP-SHORT).
-    let r = ffi::niji_machine_strchr(p.cast(), c);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strchr(p.cast(), c) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): measuring the caller's string for the reference answer.
         // SAFETY: the caller's contract.
@@ -2331,7 +2360,9 @@ pub unsafe fn chr(p: *const i8, c: i32) -> *const u8 {
 #[allow(unsafe_code)]
 pub unsafe fn chr_or_end(p: *const i8, c: i32) -> *const u8 {
     // The kernel is the direct entry: it takes a NULL p to the S6 abort itself (STR-CHR-CMP-SHORT).
-    let r = ffi::niji_machine_strchrnul(p.cast(), c);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strchrnul(p.cast(), c) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): measuring the caller's string for the reference answer.
         // SAFETY: the caller's contract.
@@ -2353,7 +2384,9 @@ pub unsafe fn rfind_n(p: *const u8, c: i32, n: usize) -> *const u8 {
     if n.wrapping_sub(1) >= usize::MAX >> 1 || p.is_null() {
         return find_n_edge(n);
     }
-    let r = ffi::niji_machine_memrchr(p, c, n);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_memrchr(p, c, n) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): the caller's n readable bytes, for the reference answer.
         // SAFETY: p is non-NULL, n <= isize::MAX, and the caller's contract makes them readable.
@@ -2374,7 +2407,9 @@ pub unsafe fn rfind_n(p: *const u8, c: i32, n: usize) -> *const u8 {
 // UNSAFE(slice): the selftest build checks the scanner's answer (D-4.21).
 #[allow(unsafe_code)]
 pub unsafe fn rfind_n_direct(p: *const u8, c: i32, n: usize) -> *const u8 {
-    let r = ffi::niji_machine_memrchr_entry(p, c, n);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_memrchr_entry(p, c, n) };
     if cfg!(feature = "selftest") && n.wrapping_sub(1) < usize::MAX >> 1 {
         debug_assert!(!p.is_null(), "the memrchr entry returned for a NULL region");
         // UNSAFE(slice): the caller's n readable bytes, for the reference answer.
@@ -2397,7 +2432,9 @@ pub unsafe fn rfind_n_direct(p: *const u8, c: i32, n: usize) -> *const u8 {
 pub unsafe fn order_n(a: *const i8, b: *const i8, n: usize) -> i32 {
     // The kernel is the direct entry: n == 0 gives 0 before any read, a NULL a or b with n > 0 the
     // S6 abort (STR-CHR-CMP-SHORT).
-    let r = ffi::niji_machine_strncmp(a.cast(), b.cast(), n);
+    let r =
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { ffi::niji_machine_strncmp(a.cast(), b.cast(), n) };
     if cfg!(feature = "selftest") {
         // UNSAFE(slice): measuring both texts within n for the reference answer.
         // SAFETY: the caller's contract.
@@ -2543,12 +2580,16 @@ pub(crate) mod portable {
     }
 
     /// Portable `niji_machine_strlen`.
-    pub(crate) fn niji_machine_strlen(s: *const u8) -> usize {
+    // UNSAFE(slice): reads C string bytes up to the terminator.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strlen(s: *const u8) -> usize {
         scan(s, zeros)
     }
 
     /// Portable `niji_machine_strnlen`.
-    pub(crate) fn niji_machine_strnlen(s: *const u8, max: usize) -> usize {
+    // UNSAFE(slice): reads up to `max` C string bytes or the terminator.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strnlen(s: *const u8, max: usize) -> usize {
         if max == 0 {
             return 0;
         }
@@ -2557,11 +2598,12 @@ pub(crate) mod portable {
 
     /// Portable `niji_machine_wcsnlen` (TEXT-CURSOR): unit by unit, nothing read past the zero
     /// unit.
-    pub(crate) fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize {
+    // UNSAFE(slice): reads wide units up to `max` or a zero unit.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize {
         let mut n = 0usize;
         // UNSAFE(slice) SAFETY: the scanner's contract (`strz::wide_len`): units up to a zero
         // unit or `max` units are readable, and no zero unit was read before `n`.
-        #[allow(unsafe_code)]
         while n < max && unsafe { s.wrapping_add(n).read() } != 0 {
             n = n.saturating_add(1);
         }
@@ -2569,36 +2611,48 @@ pub(crate) mod portable {
     }
 
     /// Portable `niji_machine_rawmemchr`.
-    pub(crate) fn niji_machine_rawmemchr(s: *const u8, c: i32) -> *const u8 {
+    // UNSAFE(slice): reads bytes from `s` until `c` is found.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_rawmemchr(s: *const u8, c: i32) -> *const u8 {
         let k = splat(c);
         s.wrapping_add(scan(s, |x| zeros(x ^ k)))
     }
 
     /// Portable `niji_machine_rawmemchr_entry`: a NULL `s` takes the S6 abort.
-    pub(crate) fn niji_machine_rawmemchr_entry(s: *const u8, c: i32) -> *const u8 {
+    // UNSAFE(slice): reads bytes from `s` until `c` is found after NULL check.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_rawmemchr_entry(s: *const u8, c: i32) -> *const u8 {
         if s.is_null() {
             super::null_fault();
         }
-        niji_machine_rawmemchr(s, c)
+        // UNSAFE(slice) SAFETY: `s` is non-NULL and readable up to `c` (caller's contract).
+        unsafe { niji_machine_rawmemchr(s, c) }
     }
 
     /// Portable `niji_machine_memchr` (`1 <= n <= isize::MAX`).
-    pub(crate) fn niji_machine_memchr(s: *const u8, c: i32, n: usize) -> *const u8 {
+    // UNSAFE(slice): reads up to `n` bytes from `s`.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_memchr(s: *const u8, c: i32, n: usize) -> *const u8 {
         let k = splat(c);
         scan_n(s, n, |x| zeros(x ^ k)).map_or(core::ptr::null(), |i| s.wrapping_add(i))
     }
 
     /// Portable `niji_machine_memchr_entry`: the edges and NULL as [`super::find_n`].
-    pub(crate) fn niji_machine_memchr_entry(s: *const u8, c: i32, n: usize) -> *const u8 {
+    // UNSAFE(slice): reads up to `n` bytes from `s` after edge and NULL checks.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_memchr_entry(s: *const u8, c: i32, n: usize) -> *const u8 {
         if n.wrapping_sub(1) >= usize::MAX >> 1 || s.is_null() {
             return super::find_n_edge(n);
         }
-        niji_machine_memchr(s, c, n)
+        // UNSAFE(slice) SAFETY: `s` is non-NULL, `1 <= n <= isize::MAX`, and readable up to `c` or `n` bytes.
+        unsafe { niji_machine_memchr(s, c, n) }
     }
 
     /// Portable `niji_machine_memrchr` (`1 <= n <= isize::MAX`): words from the last byte
     /// down, the first and last word masked to the object.
-    pub(crate) fn niji_machine_memrchr(s: *const u8, c: i32, n: usize) -> *const u8 {
+    // UNSAFE(slice): reads `n` bytes from `s`.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_memrchr(s: *const u8, c: i32, n: usize) -> *const u8 {
         let k = splat(c);
         let end = s.wrapping_add(n.wrapping_sub(1));
         let eoff = end.addr() & WM;
@@ -2618,11 +2672,14 @@ pub(crate) mod portable {
     }
 
     /// Portable `niji_machine_memrchr_entry`: the edges and NULL as [`super::rfind_n`].
-    pub(crate) fn niji_machine_memrchr_entry(s: *const u8, c: i32, n: usize) -> *const u8 {
+    // UNSAFE(slice): reads `n` bytes from `s` after edge and NULL checks.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_memrchr_entry(s: *const u8, c: i32, n: usize) -> *const u8 {
         if n.wrapping_sub(1) >= usize::MAX >> 1 || s.is_null() {
             return super::find_n_edge(n);
         }
-        niji_machine_memrchr(s, c, n)
+        // UNSAFE(slice) SAFETY: `s` is non-NULL, `1 <= n <= isize::MAX`, and readable for `n` bytes.
+        unsafe { niji_machine_memrchr(s, c, n) }
     }
 
     /// The index of the first byte that is `c` or the terminator.
@@ -2632,7 +2689,9 @@ pub(crate) mod portable {
     }
 
     /// Portable `niji_machine_strchr`: a NULL `s` takes the S6 abort before any read.
-    pub(crate) fn niji_machine_strchr(s: *const u8, c: i32) -> *const u8 {
+    // UNSAFE(slice): reads C string bytes up to `c` or terminator.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strchr(s: *const u8, c: i32) -> *const u8 {
         if s.is_null() {
             super::null_abort();
         }
@@ -2642,7 +2701,9 @@ pub(crate) mod portable {
 
     /// Portable `niji_machine_strchrnul`: as [`niji_machine_strchr`], the terminator's
     /// address when `c` does not occur.
-    pub(crate) fn niji_machine_strchrnul(s: *const u8, c: i32) -> *const u8 {
+    // UNSAFE(slice): reads C string bytes up to `c` or terminator.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strchrnul(s: *const u8, c: i32) -> *const u8 {
         if s.is_null() {
             super::null_abort();
         }
@@ -2690,12 +2751,16 @@ pub(crate) mod portable {
 
     /// Portable `niji_machine_strcmp` (C ABI: the selftest passes it to
     /// `niji_machine_clean_upper_call` as a function pointer, as it does the assembly one).
-    pub(crate) extern "C" fn niji_machine_strcmp(a: *const u8, b: *const u8) -> i32 {
+    // UNSAFE(slice): reads two C strings up to their first difference or terminator.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe extern "C" fn niji_machine_strcmp(a: *const u8, b: *const u8) -> i32 {
         order(a, b, usize::MAX)
     }
 
     /// Portable `niji_machine_strcmp_entry`: a NULL takes the S6 abort.
-    pub(crate) fn niji_machine_strcmp_entry(a: *const u8, b: *const u8) -> i32 {
+    // UNSAFE(slice): reads two C strings after NULL checks.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strcmp_entry(a: *const u8, b: *const u8) -> i32 {
         if a.is_null() || b.is_null() {
             super::null_fault();
         }
@@ -2704,7 +2769,9 @@ pub(crate) mod portable {
 
     /// Portable `niji_machine_strncmp`: `n == 0` reads nothing; a NULL with `n > 0` takes the
     /// S6 abort.
-    pub(crate) fn niji_machine_strncmp(a: *const u8, b: *const u8, n: usize) -> i32 {
+    // UNSAFE(slice): reads up to `n` bytes of two C strings after NULL checks.
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn niji_machine_strncmp(a: *const u8, b: *const u8, n: usize) -> i32 {
         if n == 0 {
             return 0;
         }

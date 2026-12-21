@@ -128,7 +128,7 @@ pub struct Need {
 pub fn needs(plants: &[Plant], uses: &[bool], reads: &[bool], traced: &[bool]) -> Vec<Need> {
     plants.iter().enumerate().map(|(i, p)| {
         let reads = uses[i] || reads[i] || traced[i];
-        Need { reads, mutant: (uses[i] || traced[i]) && may_change_products(&p.path) }
+        Need { reads, mutant: reads && may_change_products(&p.path) }
     }).collect()
 }
 
@@ -263,11 +263,10 @@ pub fn cmd_uses_products(cmd: &str, judge: &Judge) -> bool {
     cmds.iter().any(|w| simple_uses(w, judge))
 }
 
-/// PLANTS-PRODUCTS-ONCE: whether `cmd` may read the products at all: it may use them ([`cmd_uses_products`]), or a
-/// `cargo test` of it runs unit tests (`--lib`, `--bin`, `--bins`) that may (`judge.units(package, filters, exact)`).
+/// PLANTS-PRODUCTS-ONCE: whether `cmd` may read the products at all (same rule as [`cmd_uses_products`], including
+/// unit tests `--lib`, `--bin`, `--bins` that may read them via `judge.units`).
 pub fn cmd_reads_products(cmd: &str, judge: &Judge) -> bool {
-    let Some(cmds) = simple_commands(cmd) else { return true };
-    cmds.iter().any(|w| simple_uses(w, judge) || cargo_test(w).is_some_and(|t| t.unit && (judge.units)(t.package.as_deref(), &t.filters, t.exact)))
+    cmd_uses_products(cmd, judge)
 }
 
 /// Commands known to read no products (PLANTS-PRODUCTS-ONCE), as word prefixes, with why: a plant whose command is
@@ -326,7 +325,8 @@ pub(super) fn simple_uses(words: &[String], judge: &Judge) -> bool {
     match cargo_test(words) {
         None => true,
         Some(t) if !t.unit && t.tests.is_empty() => true,
-        Some(t) => t.tests.iter().any(|n| (judge.target)(t.package.as_deref(), n, &t.filters, t.exact) != Some(false)),
+        Some(t) => (t.unit && (judge.units)(t.package.as_deref(), &t.filters, t.exact))
+            || t.tests.iter().any(|n| (judge.target)(t.package.as_deref(), n, &t.filters, t.exact) != Some(false)),
     }
 }
 

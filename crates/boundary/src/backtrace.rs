@@ -124,13 +124,17 @@ pub fn bytes(size: c_int) -> usize {
 /// calling frames, innermost first, from the caller of `entry`. Never inlined: this function
 /// captures the registers in its own frame, which the trace then leaves out.
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn capture(out: &mut [u8], entry: usize) -> c_int {
     let max = out.len() / WORD;
     if max == 0 {
         return 0;
     }
     let mut uc = [0u64; UCONTEXT_WORDS];
-    let _ = ffi::niji_machine_getcontext(&mut uc);
+    let _ =
+        // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
+        unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
     let objects = [exe.object(), library(&exe).unwrap_or_default()];
     let mut slots = out.as_chunks_mut::<WORD>().0.iter_mut();
@@ -148,9 +152,13 @@ pub fn capture(out: &mut [u8], entry: usize) -> c_int {
 /// lies in the executable (so `addr2line` takes it as it is), `[0x<address>]` elsewhere, `??`
 /// when the stack cannot be followed. Never inlined: the registers are captured in this frame.
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
     let mut uc = [0u64; UCONTEXT_WORDS];
-    let _ = ffi::niji_machine_getcontext(&mut uc);
+    let _ =
+        // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
+        unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
     let objects = [exe.object(), library(&exe).unwrap_or_default()];
     let pc = unwind::caller(&objects, &OwnMemory::new(&CSys), registers(&uc), inside, 32);
@@ -198,6 +206,8 @@ struct Scan {
 // Never inlined: `cancel::no_unwinder` keeps its small frame (a static exit passes it, and a
 // walk passes it as one of the frames it reads).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn handler_possible() -> bool {
     let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
     if walk == 0 {
@@ -210,7 +220,9 @@ pub(crate) fn handler_possible() -> bool {
     let cb = (scan_object as extern "C" fn(&struct_dl_phdr_info, usize, &Scan) -> c_int as *const ()).expose_provenance();
     let data = core::ptr::from_ref(&scan).expose_provenance();
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let _ = ffi::niji_machine_call3(walk, w(cb), w(data), 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(walk, w(cb), w(data), 0) };
     let key = scan.key.get();
     if key == 0 {
         return true;
@@ -261,9 +273,13 @@ extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan)
 /// loader's walk over the loaded objects. Never inlined: the registers are captured in this
 /// frame (this library's, without unwind work).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn handler_on_stack() -> bool {
     let mut uc = [0u64; UCONTEXT_WORDS];
-    let _ = ffi::niji_machine_getcontext(&mut uc);
+    let _ =
+        // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
+        unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
     let objects = [exe.object(), library(&exe).unwrap_or_default()];
     unwind::handler_above(&objects, frame_object, &own_guards(), &OwnMemory::new(&CSys), registers(&uc), EXIT_WALK_FRAMES)
@@ -275,7 +291,7 @@ pub(crate) fn handler_on_stack() -> bool {
 /// no unwinder (D-22.23).
 #[allow(clippy::as_conversions)] // a function's address: the only spelling Rust has
 fn own_guards() -> [usize; 2] {
-    [ffi::niji_machine_once as extern "C" fn(usize, usize) -> i32 as usize, ffi::niji_machine_guard as extern "C" fn(usize, usize, usize) -> i64 as usize]
+    [ffi::niji_machine_once as unsafe extern "C" fn(usize, usize) -> i32 as usize, ffi::niji_machine_guard as unsafe extern "C" fn(usize, usize, usize) -> i64 as usize]
 }
 
 /// What [`holds_pc`] looks for and finds: the object whose loadable segments hold `pc`.
@@ -289,6 +305,8 @@ struct Found {
 /// The loaded object holding `pc`, a return address in a live frame of the calling thread
 /// (D-22.23), through the loader's own walk (not the exported, interposable
 /// `dl_iterate_phdr`); `None` when no object holds it or in a program `ld.so` did not start.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn frame_object(pc: usize) -> Option<Object<'static>> {
     let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
     if walk == 0 {
@@ -299,7 +317,9 @@ fn frame_object(pc: usize) -> Option<Object<'static>> {
     let cb = (holds_pc as extern "C" fn(&struct_dl_phdr_info, usize, &Found) -> c_int as *const ()).expose_provenance();
     let data = core::ptr::from_ref(&found).expose_provenance();
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    if crate::posix::s27_dynlink::int_result(ffi::niji_machine_call3(walk, w(cb), w(data), 0)) == 0 {
+    if crate::posix::s27_dynlink::int_result(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(walk, w(cb), w(data), 0) }) == 0 {
         return None;
     }
     let phnum = found.phnum.get();

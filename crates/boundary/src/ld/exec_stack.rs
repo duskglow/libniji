@@ -206,60 +206,152 @@ pub(super) fn listed(obj: Mapped, secure: bool) -> bool {
 }
 
 /// [`listed`] once the open file `st` (reached by the NUL-terminated link `link`) is trusted.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn listed_in(link: &[u8], st: &Stat, scratch: &mut [u8]) -> bool {
     let (buf, rest) = scratch.split_at_mut(PATH_SPAN);
-    let n = crate::ffi_sys::niji_sys_readlinkat(AT_FDCWD, link.as_ptr().cast(), buf.as_mut_ptr().cast(), i64::try_from(PATH_MAX).unwrap_or(0));
+    let n =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `readlinkat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_readlinkat(AT_FDCWD, link.as_ptr().cast(), buf.as_mut_ptr().cast(), i64::try_from(PATH_MAX).unwrap_or(0)) };
     let Some(n) = usize::try_from(n).ok().filter(|&n| n > 0 && n < PATH_MAX) else { return false };
     let Some(end) = buf.get_mut(n) else { return false };
     *end = 0;
-    // The path still names the open file, itself (not a symlink to it).
-    let same = buf.get(..=n).and_then(|p| stat_at(AT_FDCWD, p, AT_SYMLINK_NOFOLLOW)).is_some_and(|p| p.dev == st.dev && p.ino == st.ino);
-    let Some(k) = buf.get(..n).and_then(exec_list::dir_of).map(<[u8]>::len) else { return false };
-    if !same || !dir_trusted(buf, k) {
+    if !path_trusted(buf, n, st) {
         return false;
     }
     let path = buf.get(..n).unwrap_or(&[]);
     search(path, rest)
 }
 
-/// Whether the directory `buf[..k]` of the path in `buf` is trusted (`k` is 1 for `/`): its
-/// separator is replaced by a NUL for the call and put back.
-fn dir_trusted(buf: &mut [u8], k: usize) -> bool {
-    let st = if k == 1 {
-        stat_at(AT_FDCWD, b"/\0", 0)
-    } else {
-        let Some(sep) = buf.get_mut(k) else { return false };
+/// Walk every ancestor directory of `buf[..n]` (NUL-terminated at `buf[n]`) from `/` with
+/// `O_DIRECTORY | O_NOFOLLOW`, checking each via `fstat`. Returns the open immediate parent
+/// directory descriptor and the start offset of the final leaf component, or `None` on failure.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn open_trusted_parent(buf: &mut [u8], n: usize) -> Option<(i64, usize)> {
+    if n < 2 || buf.first() != Some(&b'/') {
+        return None;
+    }
+    let mut dirfd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(
+        AT_FDCWD,
+        c"/".as_ptr().cast(),
+        i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC),
+        0,
+    ) };
+    if dirfd < 0 {
+        return None;
+    }
+    if !fstat(dirfd).is_some_and(|s| trust::dir_trusted(s.mode, s.uid)) {
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+        return None;
+    }
+    let mut start = 1usize;
+    while let Some(rel) = buf.get(start..n).and_then(|s| s.iter().position(|&b| b == b'/')) {
+        let slash = start.saturating_add(rel);
+        let comp = buf.get(start..slash).unwrap_or(&[]);
+        if comp.is_empty() || comp == b"." || comp == b".." {
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+            return None;
+        }
+        let Some(sep) = buf.get_mut(slash) else {
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+            return None;
+        };
         *sep = 0;
-        let st = buf.get(..=k).and_then(|d| stat_at(AT_FDCWD, d, 0));
-        if let Some(sep) = buf.get_mut(k) {
+        let next = match buf.get(start..=slash) {
+            Some(c) =>
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+                unsafe { crate::ffi_sys::niji_sys_openat(
+                dirfd,
+                c.as_ptr().cast(),
+                i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC),
+                0,
+            ) },
+            None => -1,
+        };
+        if let Some(sep) = buf.get_mut(slash) {
             *sep = b'/';
         }
-        st
-    };
-    st.is_some_and(|s| trust::dir_trusted(s.mode, s.uid))
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+        if next < 0 {
+            return None;
+        }
+        if !fstat(next).is_some_and(|s| trust::dir_trusted(s.mode, s.uid)) {
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(next) };
+            return None;
+        }
+        dirfd = next;
+        start = slash.saturating_add(1);
+    }
+    let leaf = buf.get(start..n).unwrap_or(&[]);
+    if leaf.is_empty() || leaf == b"." || leaf == b".." {
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+        return None;
+    }
+    Some((dirfd, start))
+}
+
+/// Walk `buf[..n]` (NUL-terminated at `buf[n]`) from `/` component-by-component with
+/// `O_DIRECTORY | O_NOFOLLOW`, checking every ancestor directory via `fstat` and verifying on the
+/// open parent directory descriptor that the final non-symlink entry still identifies `st`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn path_trusted(buf: &mut [u8], n: usize, st: &Stat) -> bool {
+    let Some((dirfd, start)) = open_trusted_parent(buf, n) else { return false };
+    let ok = buf.get(start..=n).and_then(|p| stat_at(dirfd, p, AT_SYMLINK_NOFOLLOW)).is_some_and(|p| {
+        p.dev == st.dev && p.ino == st.ino && trust::object_trusted(p.mode, p.uid)
+    });
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(dirfd) };
+    ok
 }
 
 /// The fragments: the administrator's directory, then the vendor's, each only when trusted. A
 /// vendor fragment is passed over when the administrator's directory has an entry of its name,
 /// whatever that entry is (a mask needs no trust: it can only refuse).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn search(path: &[u8], bufs: &mut [u8]) -> bool {
     let admin = open_dir(exec_list::ADMIN_DIR, path);
     let mut yes = admin.is_some_and(|(fd, ok)| ok && scan(fd, exec_list::ADMIN_DIR, path, None, bufs));
     if !yes
         && let Some((fd, ok)) = open_dir(exec_list::VENDOR_DIR, path) {
             yes = ok && scan(fd, exec_list::VENDOR_DIR, path, admin.map(|a| a.0), bufs);
-            let _ = crate::ffi_sys::niji_sys_close(fd);
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(fd) };
         }
     if let Some((fd, _)) = admin {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
     }
     yes
 }
 
 /// The directory `dir` (NUL-terminated) opened, and whether it is trusted; `None` when it cannot
 /// be opened as a directory.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn open_dir(dir: &[u8], program: &[u8]) -> Option<(i64, bool)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, dir.as_ptr().cast(), i64::from(O_RDONLY | O_DIRECTORY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, dir.as_ptr().cast(), i64::from(O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC), 0) };
     if fd < 0 {
         return None;
     }
@@ -307,10 +399,14 @@ fn report_fragment(st: &Stat, why: trust::Reason, dir: &[u8], name: &[u8], progr
 
 /// Whether a fragment `*.conf` of the open directory `dirfd` (`dir`, for the log) lists `path`,
 /// those named in `shadow` (the administrator's directory) passed over.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn scan(dirfd: i64, dir: &[u8], path: &[u8], shadow: Option<i64>, bufs: &mut [u8]) -> bool {
     let (dents, chunk) = bufs.split_at_mut(DENTS);
     loop {
-        let n = crate::ffi_sys::niji_sys_getdents64(dirfd, dents.as_mut_ptr().cast(), i64::try_from(dents.len()).unwrap_or(0));
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `getdents64(2)`.
+            unsafe { crate::ffi_sys::niji_sys_getdents64(dirfd, dents.as_mut_ptr().cast(), i64::try_from(dents.len()).unwrap_or(0)) };
         let Some(n) = usize::try_from(n).ok().filter(|&n| n > 0) else { return false };
         let mut off = 0usize;
         while off < n {
@@ -334,15 +430,23 @@ fn scan(dirfd: i64, dir: &[u8], path: &[u8], shadow: Option<i64>, bufs: &mut [u8
 
 /// Whether the open directory `dirfd` has an entry `name_z` (NUL-terminated) of any kind; only a
 /// missing entry is absent.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn present(dirfd: i64, name_z: &[u8]) -> bool {
     let mut st = Stat::default();
-    crate::ffi_sys::niji_sys_newfstatat(dirfd, name_z.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(AT_SYMLINK_NOFOLLOW)) != NO_ENTRY
+    // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `newfstatat(2)`.
+    let rc = unsafe { crate::ffi_sys::niji_sys_newfstatat(dirfd, name_z.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(AT_SYMLINK_NOFOLLOW)) };
+    rc != NO_ENTRY
 }
 
 /// Whether fragment `name_z` of `dirfd` is a trusted regular file (not a symlink: its directory
 /// is the one checked) with a line equal to `path`. Opened without blocking (a FIFO is no fragment).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn fragment_lists(dirfd: i64, dir: &[u8], name: &[u8], name_z: &[u8], path: &[u8], chunk: &mut [u8]) -> bool {
-    let fd = crate::ffi_sys::niji_sys_openat(dirfd, name_z.as_ptr().cast(), i64::from(O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(dirfd, name_z.as_ptr().cast(), i64::from(O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC), 0) };
     if fd < 0 {
         return false;
     }
@@ -354,7 +458,9 @@ fn fragment_lists(dirfd: i64, dir: &[u8], name: &[u8], name_z: &[u8], path: &[u8
     if found {
         let mut m = LineMatch::new(path);
         found = loop {
-            let r = crate::ffi_sys::niji_sys_read(fd, chunk.as_mut_ptr().cast(), i64::try_from(chunk.len()).unwrap_or(0));
+            let r =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `read(2)`.
+                unsafe { crate::ffi_sys::niji_sys_read(fd, chunk.as_mut_ptr().cast(), i64::try_from(chunk.len()).unwrap_or(0)) };
             match usize::try_from(r) {
                 Ok(0) => break m.finish(),
                 Ok(k) if m.feed(chunk.get(..k).unwrap_or(&[])) => break true,
@@ -363,26 +469,36 @@ fn fragment_lists(dirfd: i64, dir: &[u8], name: &[u8], name_z: &[u8], path: &[u8
             }
         };
     }
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     found
 }
 
 /// `LD_DEBUG=execstack` (or `all`) in the environment the process started with
 /// (`/proc/self/environ`): one line on standard error for an acceptance by the allowlist.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn log_acceptance(path: &[u8], dir: &[u8], name: &[u8], chunk: &mut [u8]) {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, c"/proc/self/environ".as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, c"/proc/self/environ".as_ptr().cast(), i64::from(O_RDONLY | O_CLOEXEC), 0) };
     if fd < 0 {
         return;
     }
     let mut v = EnvValue::<256>::new(b"LD_DEBUG");
     loop {
-        let r = crate::ffi_sys::niji_sys_read(fd, chunk.as_mut_ptr().cast(), i64::try_from(chunk.len()).unwrap_or(0));
+        let r =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `read(2)`.
+            unsafe { crate::ffi_sys::niji_sys_read(fd, chunk.as_mut_ptr().cast(), i64::try_from(chunk.len()).unwrap_or(0)) };
         match usize::try_from(r) {
             Ok(k) if k > 0 => v.feed(chunk.get(..k).unwrap_or(&[])),
             _ => break,
         }
     }
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     if v.value().is_some_and(exec_list::debug_asks) {
         let dir = dir.strip_suffix(b"\0").unwrap_or(dir);
         for part in [&b"ld.so: execstack: "[..], path, b": accepted, listed in ", dir, b"/", name, b"\n"] {
@@ -443,15 +559,23 @@ fn refusal(st: &Stat) -> Option<trust::Reason> {
 }
 
 /// `fstat(fd)`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn fstat(fd: i64) -> Option<Stat> {
     let mut st = Stat::default();
-    (crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0).then_some(st)
+    (
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } == 0).then_some(st)
 }
 
 /// `fstatat(dirfd, path, flags)`, `path` NUL-terminated.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn stat_at(dirfd: i64, path: &[u8], flags: u32) -> Option<Stat> {
     let mut st = Stat::default();
-    (crate::ffi_sys::niji_sys_newfstatat(dirfd, path.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(flags)) == 0).then_some(st)
+    (
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `newfstatat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_newfstatat(dirfd, path.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(flags)) } == 0).then_some(st)
 }
 
 /// COMPAT-19 at start, the allowlist accepted the program or a start-up dependency (`link`, on its
@@ -462,6 +586,8 @@ fn stat_at(dirfd: i64, path: &[u8], flags: u32) -> Option<Stat> {
 /// empty before its start.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn listed_at_start(objs: &[niji_ld::reloc::Obj<'static>], syms: &[Object<'_>], sp: usize, page: u64) {
     let argc = usize::try_from(stack_word(sp)).unwrap_or(0);
     let mut auxv = sp.wrapping_add(argc.wrapping_add(2).wrapping_mul(8));
@@ -472,6 +598,48 @@ pub(super) fn listed_at_start(objs: &[niji_ld::reloc::Obj<'static>], syms: &[Obj
     let req = Request::new(start::private::STACK_EXEC, Want::Version(start::private::NODE));
     let found = objs.iter().zip(syms).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
     if let Some(f) = found.and_then(|a| usize::try_from(a).ok()) {
-        let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(f, 0, 0, 0) };
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::open_trusted_parent;
+
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
+    fn check_parent(path: &[u8]) -> bool {
+        let mut buf = vec![0u8; path.len().saturating_add(1)];
+        buf[..path.len()].copy_from_slice(path);
+        if let Some((fd, _)) = open_trusted_parent(&mut buf, path.len()) {
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(fd) };
+            true
+        } else {
+            false
+        }
+    }
+
+    /// no spec clause (COMPAT-19 allowlist ancestor validation): malformed, relative, traversal,
+    /// and world-writable-ancestor paths are rejected cleanly without TOCTOU; a path whose
+    /// ancestors are all root-owned and non-writable (`/usr/lib/...`) is accepted.
+    #[test]
+    fn path_trusted_rejects_bad_and_untrusted_ancestors() {
+        for bad in [&b""[..], b"/", b"rel/path", b"//usr/lib/x", b"/usr/../lib/x", b"/usr/./lib/x", b"/usr/lib/"] {
+            assert!(!check_parent(bad), "must reject {:?}", String::from_utf8_lossy(bad));
+        }
+        assert!(check_parent(b"/usr/lib/x"), "trusted system ancestors must be accepted");
+        // A path under /tmp (mode 01777, world-writable ancestor) is rejected at the ancestor check.
+        let d = std::env::temp_dir().join(format!("niji-exec-anc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("obj.so");
+        std::fs::write(&f, b"x").unwrap();
+        assert!(!check_parent(f.as_os_str().as_encoded_bytes()), "path under writable temp dir must be rejected");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

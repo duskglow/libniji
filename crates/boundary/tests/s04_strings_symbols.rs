@@ -381,6 +381,7 @@ fn sym___explicit_bzero_chk() {
 
 #[test]
 fn sym_memccpy() {
+    // Clauses: s4_2_c_1 (memccpy copies up to stop byte or n bytes and returns dst + idx + 1 or NULL).
     let src = c("abc:def");
     let mut d = [0 as c_char; 8];
     let r = s::memccpy(d.as_mut_ptr().cast(), src.as_ptr().cast(), c_int::from(b':'), 7);
@@ -388,6 +389,76 @@ fn sym_memccpy() {
     let mut e = [0 as c_char; 8];
     assert!(s::memccpy(e.as_mut_ptr().cast(), src.as_ptr().cast(), c_int::from(b'!'), 3).is_null());
     assert_eq!(txt(&e), "abc", "not found: n bytes copied");
+}
+
+#[test]
+fn memccpy_stops_at_stop_byte_before_guarded_page() {
+    // Clauses: s4_2_c_1 (POSIX/C23 memccpy stops at (unsigned char)c and never reads or writes past it).
+    use niji_kernel::sys::Sys;
+    use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE};
+
+    const PAGE: usize = 4096;
+    let map_guarded = || {
+        let r = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
+        let (lo, mut hi) = r.split_at(PAGE).ok().unwrap();
+        CSys.mprotect(&mut hi, PROT_NONE).unwrap();
+        let base = lo.addr();
+        (lo, hi, base)
+    };
+    let (src_lo, src_hi, src_base) = map_guarded();
+    let (dst_lo, dst_hi, dst_base) = map_guarded();
+
+    // Place src and dst right before their PROT_NONE guard pages with stop byte as the last mapped byte,
+    // while passing n = 4096 well past both page boundaries.
+    for len in [1usize, 2, 4, 7, 15, 16, 31, 32, 63, 64, 127, 128, 129, 200] {
+        let mut want: Vec<u8> = (0..len - 1).map(|i| b'a' + (i % 26) as u8).collect();
+        want.push(b':');
+        let src_at = src_base + PAGE - len;
+        let dst_at = dst_base + PAGE - len;
+        let sentinel_at = dst_at - 1;
+        s::memcpy(src_at as *mut c_void, want.as_ptr().cast(), len);
+        s::memset(sentinel_at as *mut c_void, 0x5a, 1);
+        s::memset(dst_at as *mut c_void, 0, len);
+
+        let r = s::memccpy(dst_at as *mut c_void, src_at as *const c_void, c_int::from(b':'), PAGE);
+        assert_eq!(r as usize, dst_at + len, "len {len}: return pointer must point just after stop byte");
+        assert_eq!(s::memcmp(dst_at as *const c_void, want.as_ptr().cast(), len), 0, "len {len}: bytes copied");
+        let sentinel = [0x5au8; 1];
+        assert_eq!(s::memcmp(sentinel_at as *const c_void, sentinel.as_ptr().cast(), 1), 0, "len {len}: underwrite");
+    }
+
+    // Also verify (unsigned char)c conversion (c = -1 matches 0xff) with trailing bytes before guard page.
+    let src_data = [b'x', b'y', 0xff, b'z', b'w'];
+    let src_at = src_base + PAGE - src_data.len();
+    let dst_at = dst_base + PAGE - 3;
+    s::memcpy(src_at as *mut c_void, src_data.as_ptr().cast(), src_data.len());
+    s::memset(dst_at as *mut c_void, 0, 3);
+    let r = s::memccpy(dst_at as *mut c_void, src_at as *const c_void, -1, PAGE);
+    assert_eq!(r as usize, dst_at + 3, "(unsigned char)(-1) == 0xff stop byte");
+    assert_eq!(s::memcmp(dst_at as *const c_void, src_data.as_ptr().cast(), 3), 0);
+
+    for r in [src_hi, src_lo, dst_hi, dst_lo] {
+        CSys.munmap(r).unwrap();
+    }
+}
+
+#[test]
+fn memccpy_zero_length_accepts_null_and_touches_nothing() {
+    // Clauses: s4_2_c_1 (POSIX/C23 memccpy with n == 0 returns NULL without dereferencing src or dst; S6 for n > 0).
+    assert!(s::memccpy(null_mut(), null(), c_int::from(b'a'), 0).is_null());
+    let mut buf = [0x5au8; 4];
+    assert!(s::memccpy(buf.as_mut_ptr().cast(), null(), 0, 0).is_null());
+    assert_eq!(buf, [0x5au8; 4]);
+    assert!(s::memccpy(null_mut(), buf.as_ptr().cast(), 0x5a, 0).is_null());
+    aborts(|_| {
+        let _ = s::memccpy(null_mut(), b"abc".as_ptr().cast(), c_int::from(b'a'), 3);
+        0
+    });
+    aborts(|_| {
+        let mut d = [0u8; 4];
+        let _ = s::memccpy(d.as_mut_ptr().cast(), null(), c_int::from(b'a'), 3);
+        0
+    });
 }
 
 #[test]

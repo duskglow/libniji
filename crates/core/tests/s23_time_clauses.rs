@@ -112,7 +112,7 @@ fn s23_1_c_1_1() {
     assert!((secs(r) - now()).abs() < 1.0);
     errno::set_raw(0);
     if !root() {
-        assert_eq!((x::clock_settime(0, Some(&r)), errno::get()), (-1, Errno::EPERM.get()), "settable, with privilege");
+        assert_eq!((x::clock_settime(0, core::ptr::from_ref(&r)), errno::get()), (-1, Errno::EPERM.get()), "settable, with privilege");
     }
 }
 
@@ -122,7 +122,7 @@ fn s23_1_c_1_2() {
     let b = read(7).unwrap();
     assert!(secs(b) >= secs(a), "MONOTONIC <= BOOTTIME (suspend is not counted)");
     errno::set_raw(0);
-    assert_eq!((x::clock_settime(1, Some(&a)), errno::get()), (-1, Errno::EINVAL.get()), "not settable");
+    assert_eq!((x::clock_settime(1, core::ptr::from_ref(&a)), errno::get()), (-1, Errno::EINVAL.get()), "not settable");
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn s23_1_c_1_6() {
     let tai = read(11).unwrap();
     let real = read(0).unwrap();
     let mut tx = Timex::default();
-    x::adjtimex(Some(&mut tx));
+    x::adjtimex(core::ptr::from_mut(&mut tx));
     assert!((secs(tai) - secs(real) - f64::from(tx.tai)).abs() < 1.0, "TAI = UTC + the kernel's TAI offset");
 }
 
@@ -207,7 +207,7 @@ fn s23_1_c_3() {
     let t = x::time(None);
     let mut tv = Timeval { sec: 0, usec: 0 };
     let mut tz = Timezone { minuteswest: 9, dsttime: 9 };
-    x::gettimeofday(Some(&mut tv), Some(&mut tz));
+    x::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::from_mut(&mut tz));
     let mut tb = struct_timeb { time: 0, millitm: 0, timezone: 9, dstflag: 9 };
     x::ftime(Some(&mut tb));
     assert!((tv.sec - t).abs() <= 1 && (tb.time - t).abs() <= 1, "the same clock at three resolutions");
@@ -273,10 +273,10 @@ fn s23_2_c_1() {
     errno::set_raw(0);
     let tv = Timeval { sec: 1, usec: 0 };
     let tz = Timezone { minuteswest: 60, dsttime: 0 };
-    assert_eq!((x::settimeofday(Some(&tv), Some(&tz)), errno::get()), (-1, Errno::EINVAL.get()), "tz with a time: EINVAL");
+    assert_eq!((x::settimeofday(core::ptr::from_ref(&tv), core::ptr::from_ref(&tz)), errno::get()), (-1, Errno::EINVAL.get()), "tz with a time: EINVAL");
     if !root() {
-        assert_eq!((x::settimeofday(None, Some(&tz)), errno::get()), (-1, Errno::EPERM.get()), "the tz-only call: CAP_SYS_TIME");
-        assert_eq!((x::settimeofday(Some(&tv), None), errno::get()), (-1, Errno::EPERM.get()));
+        assert_eq!((x::settimeofday(core::ptr::null(), core::ptr::from_ref(&tz)), errno::get()), (-1, Errno::EPERM.get()), "the tz-only call: CAP_SYS_TIME");
+        assert_eq!((x::settimeofday(core::ptr::from_ref(&tv), core::ptr::null()), errno::get()), (-1, Errno::EPERM.get()));
     }
     // The paths, with the kernel's answers injected: tz-only goes to settimeofday, a time to
     // clock_settime.
@@ -291,10 +291,10 @@ fn s23_2_c_1() {
 #[test]
 fn s23_2_c_2() {
     let mut old = Timeval { sec: 9, usec: 9 };
-    assert_eq!(x::adjtime(None, Some(&mut old)), 0);
+    assert_eq!(x::adjtime(core::ptr::null(), core::ptr::from_mut(&mut old)), 0);
     errno::set_raw(0);
     if !root() {
-        assert_eq!((x::adjtime(Some(&Timeval { sec: 0, usec: 500 }), None), errno::get()), (-1, Errno::EPERM.get()), "slewing needs privilege");
+        assert_eq!((x::adjtime(core::ptr::from_ref(&Timeval { sec: 0, usec: 500 }), core::ptr::null_mut()), errno::get()), (-1, Errno::EPERM.get()), "slewing needs privilege");
     }
     // The slew request: ADJ_OFFSET_SINGLESHOT with the delta in microseconds.
     let k = Faulty::new(CSys);
@@ -306,11 +306,11 @@ fn s23_2_c_2() {
 #[test]
 fn s23_2_c_3() {
     let mut tx = Timex::default();
-    let state = x::ntp_adjtime(Some(&mut tx));
+    let state = x::ntp_adjtime(core::ptr::from_mut(&mut tx));
     assert!((0..=5).contains(&state));
     assert!(tx.tick > 0, "the NTP state: tick, frequency, status, TAI offset");
     let mut cx = Timex::default();
-    assert_eq!(x::clock_adjtime(0, Some(&mut cx)), state, "the same through clock_adjtime");
+    assert_eq!(x::clock_adjtime(0, core::ptr::from_mut(&mut cx)), state, "the same through clock_adjtime");
     assert_eq!((cx.tick, cx.tai), (tx.tick, tx.tai));
 }
 
@@ -341,7 +341,7 @@ fn s23_3_c_1() {
                 let _ = CSys.tgkill(pid, tid, 14);
             });
             let mut rem = Timespec::default();
-            let r = x::nanosleep(Some(&Timespec { sec: 5, nsec: 0 }), Some(&mut rem));
+            let r = x::nanosleep(core::ptr::from_ref(&Timespec { sec: 5, nsec: 0 }), core::ptr::from_mut(&mut rem));
             (r, errno::get(), rem)
         })
         .unwrap();
@@ -354,12 +354,12 @@ fn s23_3_c_1() {
 fn s23_3_c_2() {
     let start = read(0).unwrap();
     let until = Timespec { sec: start.sec + 1, nsec: 0 };
-    assert_eq!(x::clock_nanosleep(0, 1, Some(&until), None), 0, "absolute, on CLOCK_REALTIME");
+    assert_eq!(x::clock_nanosleep(0, 1, core::ptr::from_ref(&until), core::ptr::null_mut()), 0, "absolute, on CLOCK_REALTIME");
     assert!(secs(read(0).unwrap()) >= secs(until));
     let rel = Timespec { sec: 0, nsec: 5_000_000 };
-    assert_eq!(x::clock_nanosleep(1, 0, Some(&rel), None), 0, "relative");
+    assert_eq!(x::clock_nanosleep(1, 0, core::ptr::from_ref(&rel), core::ptr::null_mut()), 0, "relative");
     errno::set_raw(0);
-    assert_eq!(x::clock_nanosleep(1, 0, Some(&Timespec { sec: 0, nsec: -1 }), None), Errno::EINVAL.get(), "the error number, returned");
+    assert_eq!(x::clock_nanosleep(1, 0, core::ptr::from_ref(&Timespec { sec: 0, nsec: -1 }), core::ptr::null_mut()), Errno::EINVAL.get(), "the error number, returned");
     assert_eq!(errno::get(), 0);
 }
 
@@ -540,35 +540,35 @@ fn s23_4_c_2() {
         let _ = k.sigprocmask(SIG_BLOCK, Some(&set));
         // ITIMER_REAL: real time, SIGALRM.
         let t = Instant::now();
-        if x::setitimer(0, Some(&itv(30_000, 0)), None) != 0 {
+        if x::setitimer(0, core::ptr::from_ref(&itv(30_000, 0)), core::ptr::null_mut()) != 0 {
             return 1;
         }
         if wait_signal(set, 2000).map(|i| i.signo) != Some(SIGALRM) || t.elapsed() < Duration::from_millis(25) {
             return 2;
         }
         // Microseconds, value and period, read back and returned as the old setting.
-        if x::setitimer(0, Some(&itv(2_500_000, 250_000)), None) != 0 {
+        if x::setitimer(0, core::ptr::from_ref(&itv(2_500_000, 250_000)), core::ptr::null_mut()) != 0 {
             return 3;
         }
         let mut cur = Itimerval::default();
-        if x::getitimer(0, Some(&mut cur)) != 0 || us(cur.interval) != 250_000 || !(2_000_000..=2_500_000).contains(&us(cur.value)) {
+        if x::getitimer(0, core::ptr::from_mut(&mut cur)) != 0 || us(cur.interval) != 250_000 || !(2_000_000..=2_500_000).contains(&us(cur.value)) {
             return 4;
         }
         let mut old = Itimerval::default();
-        if x::setitimer(0, Some(&itv(0, 0)), Some(&mut old)) != 0 || us(old.interval) != 250_000 || us(old.value) > 2_500_000 {
+        if x::setitimer(0, core::ptr::from_ref(&itv(0, 0)), core::ptr::from_mut(&mut old)) != 0 || us(old.interval) != 250_000 || us(old.value) > 2_500_000 {
             return 5;
         }
         // ITIMER_VIRTUAL: the process's user time, SIGVTALRM.
-        if x::setitimer(1, Some(&itv(20_000, 0)), None) != 0 || burn_until(set, Duration::from_secs(10)) != Some(SIGVTALRM) {
+        if x::setitimer(1, core::ptr::from_ref(&itv(20_000, 0)), core::ptr::null_mut()) != 0 || burn_until(set, Duration::from_secs(10)) != Some(SIGVTALRM) {
             return 6;
         }
         // ITIMER_PROF: user and system time, SIGPROF.
-        if x::setitimer(2, Some(&itv(20_000, 0)), None) != 0 || burn_until(set, Duration::from_secs(10)) != Some(SIGPROF) {
+        if x::setitimer(2, core::ptr::from_ref(&itv(20_000, 0)), core::ptr::null_mut()) != 0 || burn_until(set, Duration::from_secs(10)) != Some(SIGPROF) {
             return 7;
         }
         // Three timers only.
         errno::set_raw(0);
-        if x::setitimer(3, Some(&itv(0, 0)), None) != -1 || errno::get() != EINVAL {
+        if x::setitimer(3, core::ptr::from_ref(&itv(0, 0)), core::ptr::null_mut()) != -1 || errno::get() != EINVAL {
             return 8;
         }
         0
@@ -606,7 +606,7 @@ fn s23_4_c_3_1() {
         let _ = k.sigprocmask(SIG_BLOCK, Some(&set));
         // SIGEV_SIGNAL: the chosen signal, from a timer (SI_TIMER), with the event's value.
         let Ok(t) = timer(1, Some(&SigEvent::new(SIGEV_SIGNAL, SIGUSR1, 0x5eed, 0))) else { return 1 };
-        if x::timer_settime(ptr(t), 0, Some(&its(10_000_000, 0)), None) != 0 {
+        if x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(10_000_000, 0)), core::ptr::null_mut()) != 0 {
             return 2;
         }
         match wait_signal(set, 2000) {
@@ -616,7 +616,7 @@ fn s23_4_c_3_1() {
         x::timer_delete(ptr(t));
         // No sigevent: SIGEV_SIGNAL with SIGALRM, and the timer's id as the value.
         let Ok(t) = timer(0, None) else { return 4 };
-        x::timer_settime(ptr(t), 0, Some(&its(10_000_000, 0)), None);
+        x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(10_000_000, 0)), core::ptr::null_mut());
         match wait_signal(set, 2000) {
             Some(i) if i.signo == SIGALRM && i.code == SI_TIMER && i.value() as u32 == t as u32 => {}
             _ => return 5,
@@ -639,7 +639,7 @@ fn s23_4_c_3_2() {
     });
     let tid = rx.recv().unwrap();
     let t = timer(1, Some(&SigEvent::new(SIGEV_THREAD_ID, SIGUSR2, 77, tid))).unwrap();
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(5_000_000, 0)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(5_000_000, 0)), core::ptr::null_mut()), 0);
     assert_eq!(waiter.join().unwrap(), Some((SIGUSR2, SI_TIMER, 77)), "delivered to the named thread");
     assert!(!CSys.sigpending().unwrap().contains(SIGUSR2), "and to no other");
     assert_eq!(x::timer_delete(ptr(t)), 0);
@@ -712,9 +712,9 @@ fn s23_4_c_3_3() {
     let f = notified as extern "C" fn(usize) as usize as u64;
     let t = timer(1, Some(&SigEvent::thread(0xfeed, f, 0))).unwrap();
     N_TIMER.store(t, Ordering::SeqCst);
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(4_000_000, 4_000_000)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(4_000_000, 4_000_000)), core::ptr::null_mut()), 0);
     assert!(until(Duration::from_secs(5), || N_CALLS.load(Ordering::SeqCst) >= 4), "the function is called at the expiries");
-    x::timer_settime(ptr(t), 0, Some(&its(0, 0)), None);
+    x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut());
     sleep_ms(60);
     let tids: Vec<i32> = N_TIDS.iter().take(4).map(|a| a.load(Ordering::SeqCst)).collect();
     let me = CSys.gettid();
@@ -731,7 +731,7 @@ fn s23_4_c_3_3() {
     assert_eq!(N_MAX_RUNNING.load(Ordering::SeqCst), 1, "one notification at a time");
     assert!(N_OVERRUNS[1].load(Ordering::SeqCst) >= 4, "overruns: {:?}", N_OVERRUNS);
     // Nothing runs after timer_delete.
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(1_000_000, 1_000_000)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(1_000_000, 1_000_000)), core::ptr::null_mut()), 0);
     sleep_ms(20);
     assert_eq!(x::timer_delete(ptr(t)), 0);
     sleep_ms(10);
@@ -746,7 +746,7 @@ fn s23_4_c_3_3() {
     let f = sized as extern "C" fn(usize) as usize as u64;
     let t = timer(1, Some(&SigEvent::thread(0, f, core::ptr::from_mut(&mut a).expose_provenance() as u64))).unwrap();
     th::pthread_attr_destroy(&mut a);
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(2_000_000, 0)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(2_000_000, 0)), core::ptr::null_mut()), 0);
     assert!(until(Duration::from_secs(5), || N_STACK.load(Ordering::SeqCst) != 0));
     assert!(N_STACK.load(Ordering::SeqCst) >= 1 << 20, "the stack size of the attributes");
     x::timer_delete(ptr(t));
@@ -754,7 +754,7 @@ fn s23_4_c_3_3() {
     // However the function ends its thread, the timer notifies again.
     let f = exits as extern "C" fn(usize) as usize as u64;
     let t = timer(1, Some(&SigEvent::thread(0, f, 0))).unwrap();
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(3_000_000, 3_000_000)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(3_000_000, 3_000_000)), core::ptr::null_mut()), 0);
     assert!(until(Duration::from_secs(5), || N_EXITS.load(Ordering::SeqCst) >= 3), "pthread_exit in the function");
     x::timer_delete(ptr(t));
 }
@@ -764,19 +764,19 @@ fn s23_4_c_3_4() {
     // SIGEV_NONE: the timer runs, nothing is delivered.
     let t = timer(1, Some(&SigEvent::new(SIGEV_NONE, SIGUSR1, 0, 0))).unwrap();
     let mut cur = Itimerspec::default();
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(200_000_000, 1_234_567)), None), 0, "relative");
-    assert_eq!(x::timer_gettime(ptr(t), Some(&mut cur)), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(200_000_000, 1_234_567)), core::ptr::null_mut()), 0, "relative");
+    assert_eq!(x::timer_gettime(ptr(t), core::ptr::from_mut(&mut cur)), 0);
     assert!((100_000_000..=200_000_000).contains(&ns(cur.value)), "{cur:?}");
     assert_eq!(ns(cur.interval), 1_234_567, "a nanosecond interval");
     let start = read(1).unwrap();
     let at = Timespec { sec: start.sec + 1, nsec: start.nsec };
-    assert_eq!(x::timer_settime(ptr(t), TIMER_ABSTIME, Some(&its(ns(at), 2_000_000)), None), 0, "absolute");
-    x::timer_gettime(ptr(t), Some(&mut cur));
+    assert_eq!(x::timer_settime(ptr(t), TIMER_ABSTIME, core::ptr::from_ref(&its(ns(at), 2_000_000)), core::ptr::null_mut()), 0, "absolute");
+    x::timer_gettime(ptr(t), core::ptr::from_mut(&mut cur));
     assert!((800_000_000..=1_000_000_000).contains(&ns(cur.value)), "{cur:?}");
     let past = Timespec { sec: start.sec - 10, nsec: 0 };
-    assert_eq!(x::timer_settime(ptr(t), TIMER_ABSTIME, Some(&its(ns(past), 2_000_000)), None), 0, "a past absolute time");
+    assert_eq!(x::timer_settime(ptr(t), TIMER_ABSTIME, core::ptr::from_ref(&its(ns(past), 2_000_000)), core::ptr::null_mut()), 0, "a past absolute time");
     sleep_ms(20);
-    x::timer_gettime(ptr(t), Some(&mut cur));
+    x::timer_gettime(ptr(t), core::ptr::from_mut(&mut cur));
     assert!(ns(cur.value) > 0 && ns(cur.value) <= 2_000_000, "expired at once, then periodic: {cur:?}");
     assert!(!CSys.sigpending().unwrap().contains(SIGUSR1), "nothing delivered");
     assert_eq!(x::timer_getoverrun(ptr(t)), 0, "no notification, no overrun");
@@ -786,7 +786,7 @@ fn s23_4_c_3_4() {
     let u1 = sigset(&[SIGUSR1]);
     let old = CSys.sigprocmask(SIG_BLOCK, Some(&u1)).unwrap();
     let t = timer(1, Some(&SigEvent::new(SIGEV_THREAD_ID, SIGUSR1, 5, CSys.gettid()))).unwrap();
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(1_000_000, 1_000_000)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(1_000_000, 1_000_000)), core::ptr::null_mut()), 0);
     sleep_ms(40);
     let info = wait_signal(u1, 2000).unwrap();
     let over = x::timer_getoverrun(ptr(t));
@@ -803,11 +803,11 @@ fn s23_4_c_4() {
     assert!(fd >= 0);
     let mut n = [0u8; 8];
     assert_eq!(CSys.read(Fd::new(fd), &mut n), Err(Errno::EAGAIN), "disarmed: nothing to read");
-    assert_eq!(x::timerfd_settime(fd, 0, Some(&its(10_000_000, 0)), None), 0);
+    assert_eq!(x::timerfd_settime(fd, 0, core::ptr::from_ref(&its(10_000_000, 0)), core::ptr::null_mut()), 0);
     sleep_ms(30);
     assert_eq!(CSys.read(Fd::new(fd), &mut n), Ok(8));
     assert_eq!(u64::from_ne_bytes(n), 1, "the expirations, as a counter");
-    assert_eq!(x::timerfd_settime(fd, 0, Some(&its(1_000_000, 1_000_000)), None), 0);
+    assert_eq!(x::timerfd_settime(fd, 0, core::ptr::from_ref(&its(1_000_000, 1_000_000)), core::ptr::null_mut()), 0);
     sleep_ms(30);
     assert_eq!(CSys.read(Fd::new(fd), &mut n), Ok(8));
     assert!(u64::from_ne_bytes(n) >= 10, "every expiration counted: {}", u64::from_ne_bytes(n));
@@ -816,9 +816,9 @@ fn s23_4_c_4() {
     // once the realtime clock is set (which needs CAP_SYS_TIME).
     let fd = x::timerfd_create(0, 0o4000 | 0o2000000);
     let now = read(0).unwrap();
-    assert_eq!(x::timerfd_settime(fd, 1 | 2, Some(&its(ns(now) + 100_000_000_000, 0)), None), 0);
+    assert_eq!(x::timerfd_settime(fd, 1 | 2, core::ptr::from_ref(&its(ns(now) + 100_000_000_000, 0)), core::ptr::null_mut()), 0);
     if root() {
-        assert_eq!(x::clock_settime(0, Some(&read(0).unwrap())), 0);
+        assert_eq!(x::clock_settime(0, core::ptr::from_ref(&read(0).unwrap())), 0);
         assert_eq!(CSys.read(Fd::new(fd), &mut n), Err(Errno::ECANCELED));
     } else {
         assert_eq!(CSys.read(Fd::new(fd), &mut n), Err(Errno::EAGAIN), "the clock was not set");
@@ -838,11 +838,11 @@ fn s23_4_f_0() {
     let t = timer(1, Some(&SigEvent::new(SIGEV_NONE, 0, 0, 0))).unwrap();
     errno::set_raw(0);
     let bad = Itimerspec { interval: Timespec::default(), value: Timespec { sec: 0, nsec: 1_000_000_000 } };
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&bad), None), -1);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&bad), core::ptr::null_mut()), -1);
     assert_eq!(errno::get(), EINVAL);
     x::timer_delete(ptr(t));
     errno::set_raw(0);
-    assert_eq!(x::timer_gettime(ptr(t), Some(&mut Itimerspec::default())), -1);
+    assert_eq!(x::timer_gettime(ptr(t), core::ptr::from_mut(&mut Itimerspec::default())), -1);
     assert_eq!(errno::get(), EINVAL, "a deleted timer");
     errno::set_raw(0);
     assert_eq!(x::timerfd_create(99, 0), -1);
@@ -899,7 +899,7 @@ fn s23_4_f_0() {
     let t = timer(1, Some(&SigEvent::thread(0, f, 0)));
     assert!(t.is_ok(), "a notification thread can still be made in this process");
     let t = t.unwrap();
-    assert_eq!(x::timer_settime(ptr(t), 0, Some(&its(1_000_000, 0)), None), 0);
+    assert_eq!(x::timer_settime(ptr(t), 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
     assert!(!niji_boundary::selftest::threads_forbidden(), "threads are forbidden in the shared test process");
     assert!(until(Duration::from_secs(5), || N_FLAGGED.load(Ordering::SeqCst) != 0), "a notification thread can still be made in this process");
     x::timer_delete(ptr(t));

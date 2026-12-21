@@ -122,6 +122,45 @@ static int clone_fn(void *arg)
     return 3;
 }
 
+/* Invoke 4-arg and 5-arg clone() with %rsp at `top` immediately below a PROT_NONE guard page so
+ * an unconditional 7th-argument read at 8(%rsp) faults with SIGSEGV. */
+__attribute__((noinline))
+static int call_clone4_at_top(void *top, int (*fn)(void *), void *stack, int flags, void *arg)
+{
+    int ret;
+    void *saved_rsp;
+    __asm__ volatile(
+        "movq %%rsp, %1\n\t"
+        "movq %2, %%rsp\n\t"
+        "xorl %%eax, %%eax\n\t"
+        "call clone\n\t"
+        "movq %1, %%rsp\n\t"
+        : "=&a"(ret), "=&b"(saved_rsp), "+r"(top), "+D"(fn), "+S"(stack), "+d"(flags), "+c"(arg)
+        :
+        : "r8", "r9", "r10", "r11", "memory", "cc"
+    );
+    return ret;
+}
+
+__attribute__((noinline))
+static int call_clone5_at_top(void *top, int (*fn)(void *), void *stack, int flags, void *arg, int *ptid)
+{
+    int ret;
+    void *saved_rsp;
+    register int *r8_ptid __asm__("r8") = ptid;
+    __asm__ volatile(
+        "movq %%rsp, %1\n\t"
+        "movq %2, %%rsp\n\t"
+        "xorl %%eax, %%eax\n\t"
+        "call clone\n\t"
+        "movq %1, %%rsp\n\t"
+        : "=&a"(ret), "=&b"(saved_rsp), "+r"(top), "+D"(fn), "+S"(stack), "+d"(flags), "+c"(arg), "+r"(r8_ptid)
+        :
+        : "r9", "r10", "r11", "memory", "cc"
+    );
+    return ret;
+}
+
 int main(void)
 {
     if (pthread_atfork(p1, a1, c1) != 0 || pthread_atfork(p2, a2, c2) != 0)
@@ -180,6 +219,30 @@ int main(void)
     pid_t c = clone(clone_fn, stack + sizeof stack, CLONE_VM | SIGCHLD, (void *)&seen);
     if (c <= 0 || reap(c) != 3 || seen != 7)
         return 6;
+
+    /* Guard-page check (s18_2_c_4): clone() without CLONE_CHILD_SETTID/CLONE_CHILD_CLEARTID must
+     * not read the seventh argument from the caller's stack (8(%rsp)). */
+    size_t st_sz = 64 * 1024;
+    char *st = mmap(NULL, st_sz + 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (st == MAP_FAILED || mprotect(st + st_sz, 4096, PROT_NONE) != 0)
+        return 60;
+    void *top = st + st_sz;
+    seen = 0;
+    c = call_clone4_at_top(top, clone_fn, stack + sizeof stack, CLONE_VM | SIGCHLD, (void *)&seen);
+    if (c <= 0 || reap(c) != 3 || seen != 7)
+        return 61;
+    seen = 0;
+    int ptid = 0;
+    c = call_clone5_at_top(top, clone_fn, stack + sizeof stack, CLONE_VM | CLONE_PARENT_SETTID | SIGCHLD, (void *)&seen, &ptid);
+    if (c <= 0 || reap(c) != 3 || seen != 7 || ptid != c)
+        return 62;
+    if (munmap(st, st_sz + 4096) != 0)
+        return 63;
+    seen = 0;
+    volatile int ctid = 0;
+    c = clone(clone_fn, stack + sizeof stack, CLONE_VM | CLONE_CHILD_SETTID | SIGCHLD, (void *)&seen, NULL, NULL, &ctid);
+    if (c <= 0 || reap(c) != 3 || seen != 7 || ctid != c)
+        return 64;
 
     /* A process-shared robust mutex whose owner process exits holding it. */
     pthread_mutex_t *m = mmap(NULL, sizeof *m, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);

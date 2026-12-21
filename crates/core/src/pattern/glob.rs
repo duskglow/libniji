@@ -216,121 +216,157 @@ pub const BRACE_MAX_ALTERNATIVES: usize = 1 << 14;
 /// upper bound on each expansion's length): 64 MiB.
 pub const BRACE_MAX_BYTES: usize = 1 << 26;
 
+/// The deepest nesting of `{...}` groups `GLOB_BRACE` accepts; deeper patterns fail with
+/// `GLOB_NOSPACE` before expansion.
+pub const BRACE_MAX_DEPTH: usize = 64;
+
+/// The most scan steps [`braces`] may perform while expanding a pattern.
+const BRACE_MAX_WORK: usize = BRACE_MAX_BYTES * 4;
+
 /// What [`brace_count`] found.
 enum BraceCount {
     /// An unbalanced `{`: [`braces`] reports it.
     Unbalanced,
-    /// More than [`BRACE_MAX_ALTERNATIVES`].
+    /// More than [`BRACE_MAX_ALTERNATIVES`] alternatives or deeper than [`BRACE_MAX_DEPTH`].
     Over,
     /// This many patterns.
     Count(usize),
 }
 
-/// How many patterns [`braces`] would produce for `p`, without producing them: the product over
-/// the top-level groups of the sum over their alternatives of the alternative's own count,
-/// computed with overflow checks and stopped as soon as it passes the bound.
+/// How many patterns [`braces`] would produce for `p`, without producing them: one linear pass
+/// with an explicit fixed-depth stack, stopped as soon as the count passes
+/// [`BRACE_MAX_ALTERNATIVES`] or nesting passes [`BRACE_MAX_DEPTH`].
 fn brace_count(p: &[u8], escapes: bool) -> BraceCount {
-    let mut product = 1usize;
-    let mut i = 0;
+    let mut stack = [(0usize, 0usize); BRACE_MAX_DEPTH];
+    let mut depth = 0usize;
+    let mut cur_prod = 1usize;
+    let mut i = 0usize;
     while let Some(&b) = p.get(i) {
         match b {
             b'\\' if escapes => i += 2,
             b'{' => {
-                let Some(close) = brace_close(p, i, escapes) else { return BraceCount::Unbalanced };
-                let inner = p.get(i + 1..close).unwrap_or(&[]);
-                let mut sum = 0usize;
-                let mut start = 0;
-                let mut depth = 0usize;
-                let mut j = 0;
-                loop {
-                    let end = match inner.get(j) {
-                        None => Some(inner.len()),
-                        Some(b'\\') if escapes => {
-                            j += 2;
-                            continue;
-                        }
-                        Some(b'{') => {
-                            depth += 1;
-                            None
-                        }
-                        Some(b'}') => {
-                            depth = depth.saturating_sub(1);
-                            None
-                        }
-                        Some(b',') if depth == 0 => Some(j),
-                        Some(_) => None,
-                    };
-                    if let Some(end) = end {
-                        match brace_count(inner.get(start..end).unwrap_or(&[]), escapes) {
-                            BraceCount::Count(n) => sum = sum.saturating_add(n),
-                            other => return other,
-                        }
-                        if sum > BRACE_MAX_ALTERNATIVES {
-                            return BraceCount::Over;
-                        }
-                        if j >= inner.len() {
-                            break;
-                        }
-                        start = j + 1;
-                    }
-                    j += 1;
+                let Some(slot) = stack.get_mut(depth) else { return BraceCount::Over };
+                *slot = (cur_prod, 0);
+                depth += 1;
+                cur_prod = 1;
+                i += 1;
+            }
+            b',' if depth > 0 => {
+                let Some(top) = stack.get_mut(depth - 1) else { return BraceCount::Over };
+                top.1 = top.1.saturating_add(cur_prod);
+                if top.1 > BRACE_MAX_ALTERNATIVES {
+                    return BraceCount::Over;
                 }
-                product = match product.checked_mul(sum) {
+                cur_prod = 1;
+                i += 1;
+            }
+            b'}' if depth > 0 => {
+                depth -= 1;
+                let Some(&(outer_prod, group_sum)) = stack.get(depth) else { return BraceCount::Over };
+                let sum = group_sum.saturating_add(cur_prod);
+                if sum > BRACE_MAX_ALTERNATIVES {
+                    return BraceCount::Over;
+                }
+                cur_prod = match outer_prod.checked_mul(sum) {
                     Some(n) if n <= BRACE_MAX_ALTERNATIVES => n,
                     _ => return BraceCount::Over,
                 };
-                i = close + 1;
+                i += 1;
             }
             _ => i += 1,
         }
     }
-    BraceCount::Count(product)
+    if depth != 0 {
+        return BraceCount::Unbalanced;
+    }
+    BraceCount::Count(cur_prod)
 }
 
-/// `GLOB_BRACE`: the alternatives of `p`, in order, appended to `out`; `false` for unbalanced
-/// braces.
-fn braces(p: &[u8], escapes: bool, out: &mut TryVec<TryVec<u8>>) -> Result<bool> {
-    let mut i = 0;
-    let open = loop {
-        match p.get(i) {
-            None => {
-                out.push(TryVec::from_slice(p)?)?;
-                return Ok(true);
-            }
-            Some(b'\\') if escapes => i += 2,
-            Some(b'{') => break i,
-            Some(_) => i += 1,
-        }
-    };
-    let Some(close) = brace_close(p, open, escapes) else { return Ok(false) };
-    let (head, inner, tail) = (p.get(..open).unwrap_or(&[]), p.get(open + 1..close).unwrap_or(&[]), p.get(close + 1..).unwrap_or(&[]));
-    let mut start = 0;
+/// The end of the alternative starting at `start` inside a group closing at `close`, and the
+/// start of the next alternative if an unescaped top-level `,` follows.
+fn brace_next_alt(p: &[u8], start: usize, close: usize, escapes: bool) -> (usize, Option<usize>) {
     let mut depth = 0usize;
-    let mut j = 0;
-    let mut alts: TryVec<(usize, usize)> = TryVec::new();
-    while let Some(&b) = inner.get(j) {
-        match b {
-            b'\\' if escapes => j += 1,
-            b'{' => depth += 1,
-            b'}' => depth = depth.saturating_sub(1),
-            b',' if depth == 0 => {
-                alts.push((start, j))?;
-                start = j + 1;
+    let mut j = start;
+    while j < close {
+        match p.get(j) {
+            Some(b'\\') if escapes => {
+                j += 2;
+                continue;
             }
+            Some(b'{') => depth += 1,
+            Some(b'}') => depth = depth.saturating_sub(1),
+            Some(b',') if depth == 0 => return (j, Some(j + 1)),
             _ => {}
         }
         j += 1;
     }
-    alts.push((start, inner.len()))?;
-    for &(a, b) in alts.iter() {
-        let mut one = TryVec::from_slice(head)?;
-        one.extend_from_slice(inner.get(a..b).unwrap_or(&[]))?;
-        one.extend_from_slice(tail)?;
-        if !braces(&one, escapes, out)? {
-            return Ok(false);
+    (close, None)
+}
+
+/// Saved backtracking state for a brace group with remaining alternatives.
+struct BraceChoice {
+    buf_len: usize,
+    next_alt: usize,
+    close: usize,
+    cont: TryVec<(usize, usize)>,
+}
+
+/// `GLOB_BRACE`: the alternatives of `p`, in order, appended to `out`; `false` for unbalanced
+/// braces. Iterative (no native-stack recursion) and work-bounded.
+fn braces(p: &[u8], escapes: bool, out: &mut TryVec<TryVec<u8>>) -> Result<bool> {
+    let mut buf: TryVec<u8> = TryVec::new();
+    let mut cont: TryVec<(usize, usize)> = TryVec::new();
+    let mut choices: TryVec<BraceChoice> = TryVec::new();
+    let mut cur = (0usize, p.len());
+    let mut budget = BRACE_MAX_WORK;
+    loop {
+        let mut i = cur.0;
+        let open = loop {
+            if i >= cur.1 {
+                break None;
+            }
+            match p.get(i) {
+                Some(b'\\') if escapes => i = (i + 2).min(cur.1),
+                Some(b'{') => break Some(i),
+                _ => i += 1,
+            }
+        };
+        budget = budget.checked_sub(i.saturating_sub(cur.0).max(1)).ok_or(Errno::ENOMEM)?;
+        if let Some(open) = open {
+            buf.extend_from_slice(p.get(cur.0..open).unwrap_or(&[]))?;
+            let Some(close) = brace_close(p, open, escapes).filter(|&c| c < cur.1) else {
+                return Ok(false);
+            };
+            budget = budget.checked_sub(close.saturating_sub(open).max(1)).ok_or(Errno::ENOMEM)?;
+            if close + 1 < cur.1 {
+                cont.push((close + 1, cur.1))?;
+            }
+            let (alt_end, more) = brace_next_alt(p, open + 1, close, escapes);
+            budget = budget.checked_sub(alt_end.saturating_sub(open).max(1)).ok_or(Errno::ENOMEM)?;
+            if let Some(next_alt) = more {
+                choices.push(BraceChoice { buf_len: buf.len(), next_alt, close, cont: cont.try_clone()? })?;
+            }
+            cur = (open + 1, alt_end);
+        } else {
+            buf.extend_from_slice(p.get(cur.0..cur.1).unwrap_or(&[]))?;
+            if let Some(next_span) = cont.pop() {
+                cur = next_span;
+                continue;
+            }
+            out.push(TryVec::from_slice(buf.as_slice())?)?;
+            let Some(c) = choices.pop() else {
+                return Ok(true);
+            };
+            buf.truncate(c.buf_len);
+            cont = c.cont;
+            let (alt_end, more) = brace_next_alt(p, c.next_alt, c.close, escapes);
+            budget = budget.checked_sub(alt_end.saturating_sub(c.next_alt).max(1)).ok_or(Errno::ENOMEM)?;
+            if let Some(next_alt) = more {
+                choices.push(BraceChoice { buf_len: c.buf_len, next_alt, close: c.close, cont: cont.try_clone()? })?;
+            }
+            cur = (c.next_alt, alt_end);
         }
     }
-    Ok(true)
 }
 
 /// What tilde expansion did to one alternative.

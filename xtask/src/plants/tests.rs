@@ -48,12 +48,17 @@ fn record(src: &Path, name: &str) -> PathBuf {
 fn a_products_command_gets_the_products_rebuilt_with_the_mutant() {
     for (name, write, restores) in [("products", "cp src/value.txt target/product.txt", true), ("products-renamed", "cp src/value.txt target/p.new && mv target/p.new target/product.txt", false)] {
         let (src, dir) = toy(name);
+        // `u2` mutates a file under a crate's `tests/` (`may_change_products == false`), so it reads baseline
+        // products without rebuilding mutant products and exercises the unmutated restore path (`so-restore.log`).
+        fs::create_dir_all(src.join("crates/a/tests")).unwrap();
+        fs::write(src.join("crates/a/tests/u2.txt"), "answer=42\nother=7\nother=7\n").unwrap();
         let check = "grep -q answer=42 target/product.txt || { echo WRONG-PRODUCT; exit 1; }";
+        let check_u2 = "grep -q answer=42 crates/a/tests/u2.txt || { echo WRONG-ANSWER; exit 1; }";
         let plants = format!(
             "u1 | src/value.txt | perl:s/(answer=42\\n)other=7/$1other=8/ | {CHECK} | equivalent:other= is not read\n\
                  pr | src/value.txt | lit:answer=42 ==> answer=43 | {check} | msg:WRONG-PRODUCT\n\
                  u3 | src/value.txt | perl:s/answer=42/answer=46/ | {CHECK} | msg:WRONG-ANSWER\n\
-                 u2 | src/value.txt | perl:s/answer=42/answer=44/ | {CHECK} | msg:WRONG-ANSWER\n"
+                 u2 | crates/a/tests/u2.txt | perl:s/answer=42/answer=44/ | {check_u2} | msg:WRONG-ANSWER\n"
         );
         let mut cfg = config(&src, &dir, &plants);
         let builds = record(&src, "builds.txt");
@@ -1281,16 +1286,24 @@ fn the_products_are_built_in_as_few_copies_as_possible() {
     assert_eq!(assign(&[MUT, NONE, MUT, NONE], 2), vec![vec![0, 1], vec![2, 3]]);
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): only a plant whose file may change the products and whose command uses
-// them (or measures the layout) gets them rebuilt with its mutant; reading is any of the three
+// no spec clause (PLANTS-PRODUCTS-ONCE): any plant whose file may change the products and whose command uses,
+// reads (including product-reading unit tests), or traces them gets them rebuilt with its mutant
 #[test]
 fn what_each_plant_needs_from_the_products() {
     let plant = |path: &str| parse_plants(&format!("x | {path} | lit:a ==> b | true | msg:X\n")).unwrap().remove(0);
-    let ps = [plant("crates/a/src/lib.rs"), plant("crates/a/tests/t.rs"), plant("crates/a/src/lib.rs"), plant("crates/a/src/lib.rs"), plant("crates/a/tests/t.rs"), plant("crates/a/src/lib.rs")];
-    let uses = [true, true, false, false, false, false];
-    let reads = [false, false, true, false, false, false];
-    let traced = [false, false, false, false, true, true];
-    assert_eq!(needs(&ps, &uses, &reads, &traced), vec![MUT, READ, READ, NONE, READ, MUT]);
+    let ps = [
+        plant("crates/a/src/lib.rs"),
+        plant("crates/a/tests/t.rs"),
+        plant("crates/a/src/lib.rs"),
+        plant("crates/a/tests/t.rs"),
+        plant("crates/a/src/lib.rs"),
+        plant("crates/a/tests/t.rs"),
+        plant("crates/a/src/lib.rs"),
+    ];
+    let uses = [true, true, false, false, false, false, false];
+    let reads = [false, false, true, true, false, false, false];
+    let traced = [false, false, false, false, false, true, true];
+    assert_eq!(needs(&ps, &uses, &reads, &traced), vec![MUT, READ, MUT, READ, NONE, READ, MUT]);
 }
 
 // no spec clause (PLANTS-PRODUCTS-ONCE): a file under a crate's tests/, benches/ or examples/ or under xtask/tests/
@@ -1407,8 +1420,8 @@ fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
     }
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): unit tests do not use the products (their plants reuse the baseline) but
-// may read them: as the package's unit-test rule says, given the libtest filters
+// no spec clause (PLANTS-PRODUCTS-ONCE): unit tests (`--lib`, `--bin`, `--bins`) that may read the products also
+// use them so their mutants rebuild the products; pure unit tests still skip product rebuilds
 #[test]
 fn unit_tests_read_the_products_by_the_unit_rule() {
     let lookup = |_: Option<&str>, _: &str| None;
@@ -1420,7 +1433,7 @@ fn unit_tests_read_the_products_by_the_unit_rule() {
         ("cargo test -p xtask --bin xtask other", false),
         ("cargo test -p xtask --lib -- --skip reads_them", false),
     ] {
-        assert_eq!(judged(cmd, lookup, units, &[]), (false, reads), "uses, reads: {cmd}");
+        assert_eq!(judged(cmd, lookup, units, &[]), (reads, reads), "uses, reads: {cmd}");
     }
 }
 
@@ -1730,4 +1743,85 @@ fn incremental_switch_not_on_every_step() {
     let end = run_logged(&dir, &["env".to_string()], &log, 30, crate::hotlists::Layout::Ungrouped, &run_build_tag(), Some(&on)).unwrap();
     assert_eq!(end, End::Exited(0));
     assert!(!fs::read_to_string(&log).unwrap().lines().any(|l| l == format!("{MARK_ENV}={}", super::incremental::mark())), "a step that is not a dev command got the switch");
+}
+
+// no spec clause: an uncompilable mutant (rustc compile error or custom build script error, even if its `msg:` regex
+// happens to match the error text) is judged BUILD_ERR and exits non-zero, never CAUGHT or exit 0.
+#[test]
+fn uncompilable_mutant_is_build_err_and_exits_non_zero() {
+    for (name, fail_out, expect) in [
+        ("rustc", "error[E0308]: mismatched types\\nerror: could not compile `niji` (lib) due to 1 previous error", "msg:E0308"),
+        ("build-script", "error: failed to run custom build command for `niji-boundary v0.1.0`", "msg:custom build"),
+        ("rc-only-compile", "error: could not compile `niji` (lib) due to 1 previous error", ""),
+    ] {
+        let (src, dir) = toy(&format!("builderr-{name}"));
+        let cmd = format!("if grep -q answer=43 src/value.txt; then printf '%b\\n' '{fail_out}'; exit 101; fi");
+        let tail = if expect.is_empty() { String::new() } else { format!(" | {expect}") };
+        let plants = format!("c1 | src/value.txt | lit:answer=42 ==> answer=43 | {cmd}{tail}\n");
+        let out = run(&config(&src, &dir, &plants));
+        assert_eq!(out.verdicts, vec![("c1".into(), Verdict::BuildErr)], "{name}");
+        assert_eq!(out.code, EXIT_SURVIVED, "{name}: uncompilable mutant must exit non-zero");
+        let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+        assert!(results.contains("1 BUILD_ERR"), "{name}: {results}");
+        assert!(results.contains("\n# c1: BUILD_ERR\n"), "{name}: {results}");
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+    // A products build that fails without matching `msg:` is also BUILD_ERR and exits non-zero.
+    let (src, dir) = toy("builderr-so");
+    let plants = format!("s1 | src/value.txt | lit:answer=42 ==> answer=99 | {PRODUCT_CHECK} | msg:EXPECTED-CHECK\n");
+    let mut cfg = config(&src, &dir, &plants);
+    cfg.prepare = sh("grep -q answer=99 src/value.txt && { echo UNRELATED-FAILURE; exit 1; }; cp src/value.txt product.txt");
+    cfg.uses_products = |_, ps| vec![true; ps.len()];
+    let out = run(&cfg);
+    assert_eq!(out.verdicts, vec![("s1".into(), Verdict::BuildErr)]);
+    assert_eq!(out.code, EXIT_SURVIVED);
+    // Compile error after an earlier passing test binary still names the build in `catcher`.
+    let mixed = "     Running unittests src/lib.rs (target/debug/deps/niji-0123456789abcdef)\ntest ok_test ... ok\nerror: could not compile `niji` (test \"t\") due to 1 previous error\n";
+    assert_eq!(catcher(mixed), BUILD_FAILED_CATCHER);
+    assert!(is_compile_error("error: failed to run custom build command for `niji-boundary`"));
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+// no spec clause: a plant whose command fails without matching its `msg:` regex is MISMATCH and exits non-zero.
+#[test]
+fn msg_mismatch_alone_exits_non_zero() {
+    let (src, dir) = toy("mismatch-only");
+    let plants = format!("m1 | src/value.txt | lit:answer=42 ==> answer=43 | {CHECK} | msg:NOT-IN-LOG\n");
+    let out = run(&config(&src, &dir, &plants));
+    assert_eq!(out.verdicts, vec![("m1".into(), Verdict::WarnNoMsg)]);
+    assert_eq!(out.code, EXIT_SURVIVED, "MISMATCH must exit non-zero");
+    let results = fs::read_to_string(dir.join("results.txt")).unwrap();
+    assert!(results.contains("1 MISMATCH"), "{results}");
+    assert!(results.contains("\n# m1: MISMATCH,"), "{results}");
+    let _ = fs::remove_dir_all(src.parent().unwrap());
+}
+
+// no spec clause: a `--lib` or `--bin` unit test that reads built products triggers a mutant product rebuild, while a
+// pure unit test skips it.
+#[test]
+fn product_reading_unit_test_triggers_mutant_product_rebuild() {
+    let copy = std::env::temp_dir().join(format!("plants-unit-prod-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&copy);
+    let w = |rel: &str, text: &str| {
+        let p = copy.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    };
+    w("Cargo.toml", "[workspace]\nmembers = [\"crates/prod\", \"crates/pure\"]\n");
+    w("crates/prod/Cargo.toml", "[package]\nname = \"niji-prod\"\n");
+    w("crates/prod/src/lib.rs", "pub fn check() -> bool { std::path::Path::new(\"target/niji/libc.so.6\").exists() }\n");
+    w("crates/pure/Cargo.toml", "[package]\nname = \"niji-pure\"\n");
+    w("crates/pure/src/lib.rs", "pub fn add(a: i32, b: i32) -> i32 { a + b }\n");
+    let plant = |id: &str, path: &str, pat: &str, cmd: &str| parse_line(&format!("{id} | {path} | {pat} | {cmd} | msg:FAILED")).unwrap();
+    let plants = [
+        plant("prod_lib", "crates/prod/src/lib.rs", "lit:libc.so.6 ==> missing.so", "cargo test -p niji-prod --lib check"),
+        plant("pure_lib", "crates/pure/src/lib.rs", "lit:a + b ==> a - b", "cargo test -p niji-pure --lib add"),
+    ];
+    let uses = plants_use_products(&copy, &plants);
+    let reads = plants_read_products(&copy, &plants);
+    assert_eq!(uses, [true, false], "product-reading --lib must use products; pure --lib must not");
+    assert_eq!(reads, [true, false]);
+    let n = needs(&plants, &uses, &reads, &[false, false]);
+    assert_eq!(n, [MUT, NONE]);
+    let _ = fs::remove_dir_all(&copy);
 }

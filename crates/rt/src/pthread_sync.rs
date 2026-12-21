@@ -409,6 +409,8 @@ impl<'a> Mutex<'a> {
     fn owner_is(&self, me: u32, kind: u32) -> bool {
         if kind & (KIND_ROBUST | KIND_PI) != 0 {
             w(self.words, M_LOCK).load(Relaxed) & FUTEX_TID_MASK == me
+        } else if kind & KIND_PP != 0 {
+            w(self.words, M_OWNER).load(Relaxed) == me && w(self.words, M_LOCK).load(Relaxed) & !CEILING_MASK != 0
         } else {
             w(self.words, M_OWNER).load(Relaxed) == me && w(self.words, M_LOCK).load(Relaxed) != 0
         }
@@ -440,13 +442,16 @@ impl<'a> Mutex<'a> {
     }
 
     fn lock_pp<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
-        // The state lives below the ceiling bits.
+        // The state lives below the ceiling bits. Once contended, acquire with state 2 so unlock
+        // wakes any remaining waiters.
         let lock = w(self.words, M_LOCK);
+        let mut contended = false;
         loop {
             let v = lock.load(Relaxed);
             let state = v & !CEILING_MASK;
             if state == 0 {
-                if lock.compare_exchange(v, v | 1, Acquire, Relaxed).is_ok() {
+                let want = v | if contended { 2 } else { 1 };
+                if lock.compare_exchange(v, want, Acquire, Relaxed).is_ok() {
                     return Ok(());
                 }
                 continue;
@@ -454,6 +459,7 @@ impl<'a> Mutex<'a> {
             match how {
                 LockWait::Try => return Err(Errno::EBUSY),
                 _ => {
+                    contended = true;
                     let want = (v & CEILING_MASK) | 2;
                     if state != 2 && lock.compare_exchange(v, want, Relaxed, Relaxed).is_err() {
                         continue;
@@ -474,18 +480,20 @@ impl<'a> Mutex<'a> {
             h[2].store(self.entry, Release);
         }
         let lock = w(self.words, M_LOCK);
+        let mut contended = false;
         let r = loop {
             let v = lock.load(Relaxed);
+            let waiters = if contended { FUTEX_WAITERS } else { 0 };
             if v & FUTEX_OWNER_DIED != 0 && v & FUTEX_TID_MASK == 0 {
                 // The owner died: take it over, inconsistent.
-                if lock.compare_exchange(v, me | (v & FUTEX_WAITERS), Acquire, Relaxed).is_ok() {
+                if lock.compare_exchange(v, me | (v & FUTEX_WAITERS) | waiters, Acquire, Relaxed).is_ok() {
                     w(self.words, M_OWNER).store(OWNER_INCONSISTENT, Relaxed);
                     break Err(Errno::EOWNERDEAD);
                 }
                 continue;
             }
             if v == 0 {
-                if lock.compare_exchange(0, me, Acquire, Relaxed).is_ok() {
+                if lock.compare_exchange(0, me | waiters, Acquire, Relaxed).is_ok() {
                     break Ok(());
                 }
                 continue;
@@ -493,6 +501,7 @@ impl<'a> Mutex<'a> {
             if matches!(how, LockWait::Try) {
                 break Err(Errno::EBUSY);
             }
+            contended = true;
             if v & FUTEX_WAITERS == 0 && lock.compare_exchange(v, v | FUTEX_WAITERS, Relaxed, Relaxed).is_err() {
                 continue;
             }
@@ -701,17 +710,23 @@ impl<'a> Mutex<'a> {
     /// `pthread_mutex_setprioceiling`: takes the mutex, sets the ceiling, releases it; the old
     /// ceiling.
     pub fn set_prioceiling<C: Ctx>(&self, c: &C, ceiling: u32) -> KResult<u32> {
-        if self.kind() & KIND_PP == 0 || ceiling > (CEILING_MASK >> CEILING_SHIFT) {
+        let kind = self.kind();
+        if kind & KIND_PP == 0 || ceiling > (CEILING_MASK >> CEILING_SHIFT) {
             return Err(Errno::EINVAL);
         }
-        let held_by_me = w(self.words, M_OWNER).load(Relaxed) == c.tid();
+        let held_by_me = self.owner_is(c.tid(), kind);
         if !held_by_me {
             self.lock(c, LockWait::Block)?;
         }
         let lock = w(self.words, M_LOCK);
-        let old = lock.load(Relaxed) >> CEILING_SHIFT;
-        let v = lock.load(Relaxed);
-        lock.store((v & !CEILING_MASK) | (ceiling << CEILING_SHIFT), Relaxed);
+        let mut v = lock.load(Relaxed);
+        let old = loop {
+            let next = (v & !CEILING_MASK) | (ceiling << CEILING_SHIFT);
+            match lock.compare_exchange_weak(v, next, AcqRel, Relaxed) {
+                Ok(_) => break v >> CEILING_SHIFT,
+                Err(now) => v = now,
+            }
+        };
         if !held_by_me {
             self.unlock(c)?;
         }
@@ -831,9 +846,10 @@ impl<'a> Cond<'a> {
     }
 
     fn unlock<C: Ctx>(&self, c: &C) {
+        let scope = self.scope();
         let l = w(self.words, C_LOCK);
         if l.swap(0, Release) == 2 {
-            let _ = futex::wake(c.sys(), l, 1, self.scope());
+            let _ = futex::wake(c.sys(), l, 1, scope);
         }
     }
 
@@ -920,6 +936,8 @@ const R_FLAGS: usize = 12;
 const WRITER: u32 = 1 << 30;
 const WAITING: u32 = 1 << 31;
 const READERS: u32 = WRITER - 1;
+/// Set in `R_WWAIT` when readers may be sleeping on it for waiting writers.
+const W_SLEEP: u32 = 1 << 31;
 /// `PTHREAD_RWLOCK_PREFER_READER_NP`.
 pub const RW_PREFER_READER: u32 = 0;
 /// `PTHREAD_RWLOCK_PREFER_WRITER_NP`.
@@ -980,19 +998,35 @@ impl<'a> RwLock<'a> {
     pub fn read<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
         self.enter(c, how)?;
         let st = w(self.words, R_STATE);
+        let wwait = w(self.words, R_WWAIT);
+        let writers_first = self.writers_first();
         loop {
-            let s = st.load(Relaxed);
-            let blocked = s & WRITER != 0 || (self.writers_first() && w(self.words, R_WWAIT).load(Relaxed) != 0);
-            if !blocked {
-                if s & READERS == READERS {
-                    return Err(Errno::EAGAIN);
-                }
-                if st.compare_exchange_weak(s, s + 1, Acquire, Relaxed).is_ok() {
-                    return Ok(());
-                }
+            let s = st.load(Acquire);
+            if s & WRITER != 0 {
+                self.wait_change(c, s, how)?;
                 continue;
             }
-            self.wait_change(c, s, how)?;
+            if writers_first {
+                let ww = wwait.load(Acquire);
+                if ww & !W_SLEEP != 0 {
+                    let deadline = match how {
+                        LockWait::Try => return Err(Errno::EBUSY),
+                        LockWait::Until(clk, t) => Some((clk, t)),
+                        LockWait::Block => None,
+                    };
+                    if ww & W_SLEEP == 0 && wwait.compare_exchange(ww, ww | W_SLEEP, Relaxed, Relaxed).is_err() {
+                        continue;
+                    }
+                    futex::woken(c.wait(wwait, ww | W_SLEEP, self.scope(), deadline, false))?;
+                    continue;
+                }
+            }
+            if s & READERS == READERS {
+                return Err(Errno::EAGAIN);
+            }
+            if st.compare_exchange_weak(s, s + 1, Acquire, Relaxed).is_ok() {
+                return Ok(());
+            }
         }
     }
 
@@ -1012,22 +1046,21 @@ impl<'a> RwLock<'a> {
                 continue;
             }
             if !counted && !matches!(how, LockWait::Try) {
-                wwait.fetch_add(1, Relaxed);
+                wwait.fetch_add(1, Release);
                 counted = true;
             }
             if let Err(e) = self.wait_change(c, s, how) {
                 break Err(e);
             }
         };
-        if counted {
-            wwait.fetch_sub(1, Relaxed);
-            // Readers held back for this writer may proceed.
-            if r.is_err() {
-                let _ = futex::wake_all(c.sys(), st, self.scope());
-            }
-        }
         if r.is_ok() {
             w(self.words, R_WRITER).store(me, Relaxed);
+        }
+        if counted {
+            // Wake readers parked on `R_WWAIT` once the last waiting writer leaves.
+            if wwait.fetch_sub(1, AcqRel) == W_SLEEP | 1 && wwait.compare_exchange(W_SLEEP, 0, Relaxed, Relaxed).is_ok() {
+                let _ = futex::wake_all(c.sys(), wwait, self.scope());
+            }
         }
         r
     }
@@ -1095,13 +1128,20 @@ pub fn spin_unlock(word: &AtomicU32) {
 // ------------------------------------------------------------------------------ barrier
 
 const B_COUNT: usize = 0;
-const B_ARRIVED: usize = 1;
+const B_IN: usize = 1;
 const B_ROUND: usize = 2;
 const B_SHARED: usize = 3;
+const B_OUT: usize = 4;
+const B_LOCK: usize = 5;
+/// Bit 31 of `B_OUT`: threads are blocked waiting for the active wave to finish draining.
+const OUT_WAITERS: u32 = 1 << 31;
+const OUT_MASK: u32 = !OUT_WAITERS;
 /// `PTHREAD_BARRIER_SERIAL_THREAD`.
 pub const BARRIER_SERIAL: i32 = -1;
 
-/// A barrier (§22.5): the last of `count` arrivals is the serial thread and releases the rest.
+/// A barrier (§22.5): gates waves on `B_OUT == 0` so concurrent multi-wave arrivals cannot
+/// corrupt accounting, and returns `PTHREAD_BARRIER_SERIAL_THREAD` to the last thread leaving
+/// a wave so destroying the barrier immediately after it cannot race with exiting waiters.
 pub struct Barrier<'a> {
     words: &'a [AtomicU32],
 }
@@ -1110,6 +1150,43 @@ impl<'a> Barrier<'a> {
     /// The barrier over `words` (8).
     pub fn new(words: &'a [AtomicU32]) -> Barrier<'a> {
         Barrier { words }
+    }
+
+    fn scope(&self) -> Scope {
+        if w(self.words, B_SHARED).load(Relaxed) != 0 { Scope::Shared } else { Scope::Private }
+    }
+
+    fn lock<C: Ctx>(&self, c: &C, scope: Scope) {
+        let l = w(self.words, B_LOCK);
+        if l.compare_exchange(0, 1, Acquire, Relaxed).is_ok() {
+            return;
+        }
+        while l.swap(2, Acquire) != 0 {
+            let _ = c.wait(l, 2, scope, None, false);
+        }
+    }
+
+    fn unlock<C: Ctx>(&self, c: &C, scope: Scope) {
+        let l = w(self.words, B_LOCK);
+        if l.swap(0, Release) == 2 {
+            let _ = futex::wake(c.sys(), l, 1, scope);
+        }
+    }
+
+    /// Wait until all threads leaving the previous released wave have finished touching `self`.
+    fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
+        let out_w = w(self.words, B_OUT);
+        loop {
+            let cur = out_w.load(Acquire);
+            if cur == 0 {
+                return;
+            }
+            let wait_val = cur | OUT_WAITERS;
+            if cur & OUT_WAITERS == 0 && out_w.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
+                continue;
+            }
+            let _ = c.wait(out_w, wait_val, scope, None, false);
+        }
     }
 
     /// `pthread_barrier_init`: `EINVAL` for a count of 0.
@@ -1125,22 +1202,74 @@ impl<'a> Barrier<'a> {
         Ok(())
     }
 
-    /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD` for exactly one thread, 0 for
-    /// the others.
+    /// `pthread_barrier_destroy`: wait for any threads still exiting a released wave, and
+    /// report `EBUSY` if threads are currently blocked waiting for a wave to fill.
+    pub fn destroy<C: Ctx>(&self, c: &C) -> KResult<()> {
+        let scope = self.scope();
+        self.drain(c, scope);
+        if w(self.words, B_IN).load(Acquire) != 0 {
+            return Err(Errno::EBUSY);
+        }
+        Ok(())
+    }
+
+    /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD` for exactly one thread per wave,
+    /// 0 for the others.
     pub fn wait<C: Ctx>(&self, c: &C) -> i32 {
-        let scope = if w(self.words, B_SHARED).load(Relaxed) != 0 { Scope::Shared } else { Scope::Private };
-        let round = w(self.words, B_ROUND).load(Acquire);
-        let n = w(self.words, B_ARRIVED).fetch_add(1, AcqRel) + 1;
-        if n >= w(self.words, B_COUNT).load(Relaxed) {
-            w(self.words, B_ARRIVED).store(0, SeqCst);
-            w(self.words, B_ROUND).fetch_add(1, SeqCst);
-            let _ = futex::wake_all(c.sys(), w(self.words, B_ROUND), scope);
+        let count = w(self.words, B_COUNT).load(Relaxed);
+        if count <= 1 {
             return BARRIER_SERIAL;
         }
-        while w(self.words, B_ROUND).load(Acquire) == round {
-            let _ = futex::wait(c.sys(), w(self.words, B_ROUND), round, scope);
+        let scope = self.scope();
+        let round_w = w(self.words, B_ROUND);
+        let out_w = w(self.words, B_OUT);
+
+        // Admit into the active wave only once the previous wave has drained (`B_OUT == 0`).
+        let (is_trigger, my_round) = loop {
+            self.drain(c, scope);
+            self.lock(c, scope);
+            if out_w.load(Acquire) != 0 {
+                self.unlock(c, scope);
+                continue;
+            }
+            let arrived = w(self.words, B_IN).load(Relaxed) + 1;
+            let round = round_w.load(Relaxed);
+            if arrived >= count {
+                w(self.words, B_IN).store(0, Relaxed);
+                // Linux thread limits keep `count < OUT_WAITERS`; publish `B_OUT` before
+                // advancing `B_ROUND` so waking waiters and incoming waves see the active drain.
+                out_w.store(count, Release);
+                round_w.store(round.wrapping_add(1), Release);
+                self.unlock(c, scope);
+                break (true, round);
+            }
+            w(self.words, B_IN).store(arrived, Relaxed);
+            self.unlock(c, scope);
+            break (false, round);
+        };
+
+        if is_trigger {
+            let _ = futex::wake_all(c.sys(), round_w, scope);
+        } else {
+            while round_w.load(Acquire) == my_round {
+                let _ = c.wait(round_w, my_round, scope, None, false);
+            }
         }
-        0
+
+        // Every thread in the wave (including the trigger after `wake_all`) releases its exit
+        // token. Non-last threads never access `self` after this atomic decrement; the last
+        // thread clears `OUT_WAITERS` if any next-wave or destroy waiter is sleeping and gets
+        // `BARRIER_SERIAL`.
+        let prev = out_w.fetch_sub(1, AcqRel);
+        if prev & OUT_MASK == 1 {
+            if prev & OUT_WAITERS != 0 {
+                out_w.store(0, Release);
+                let _ = futex::wake_all(c.sys(), out_w, scope);
+            }
+            BARRIER_SERIAL
+        } else {
+            0
+        }
     }
 }
 

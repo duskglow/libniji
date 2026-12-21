@@ -12,9 +12,12 @@ use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{SchedParam, SigSet, Timespec, O_CLOEXEC, O_RDONLY, O_WRONLY};
+use niji_kernel::uapi::{
+    SchedParam, SigSet, Timespec, MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_RDONLY, O_WRONLY, PROT_READ, PROT_WRITE,
+};
 use niji_legacy::pthread_compat::{self as pc, AttrWords, ATTR_WORDS};
 use niji_rt::futex::Clock;
+use niji_rt::sync::{MutexGuard, RawMutex};
 use niji_rt::thread::{Attr, DESC_POLICY_KNOWN, DESC_PRIO_KNOWN, DESC_SCHED_EXPLICIT, PAGE};
 
 use crate::heap;
@@ -24,8 +27,15 @@ use crate::{conv, tb};
 
 // ------------------------------------------------------------------------------ attributes
 
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Serialises all reads and writes of [`DEFAULT_ATTR`].
+    pub(crate) static DEFAULT_ATTR_LOCK: RawMutex = RawMutex::new();
+}
+
 /// The process-wide default attributes (`pthread_setattr_default_np`).
 static DEFAULT_ATTR: [AtomicUsize; ATTR_WORDS] = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+/// Words preceding the affinity pointer word (word 6, updated only via `swap_affinity`).
+const ATTR_NON_AFFINITY_WORDS: usize = ATTR_WORDS.saturating_sub(1);
 static CONCURRENCY: AtomicUsize = AtomicUsize::new(0);
 
 fn words(w: KResult<&[AtomicUsize]>) -> KResult<AttrWords<'_>> {
@@ -233,17 +243,20 @@ pub fn attr_getsigmask(w: KResult<&[AtomicUsize]>, out: Option<&mut niji_abi::la
 /// `pthread_getattr_default_np`.
 pub fn getattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let w = w?;
+    let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
     let d = AttrWords::new(&DEFAULT_ATTR);
-    for (i, slot) in w.iter().enumerate().take(ATTR_WORDS) {
-        slot.store(DEFAULT_ATTR.get(i).map_or(0, |x| x.load(Acquire)), Relaxed);
+    let copy = affinity_of(&d).map(|(addr, len)| copy_mask(al, conv::mapped_bytes(addr, len))).transpose()?;
+    for (i, slot) in w.iter().enumerate().take(ATTR_NON_AFFINITY_WORDS) {
+        slot.store(DEFAULT_ATTR.get(i).map_or(0, |x| x.load(Relaxed)), Relaxed);
     }
     let a = AttrWords::new(w);
     a.swap_affinity(0);
-    if let Some((addr, len)) = affinity_of(&d) {
-        a.swap_affinity(copy_mask(al, conv::mapped_bytes(addr, len))?);
+    if let Err(e) = a.set_stacksize(d.stacksize(thread::default_stack())) {
+        free_block(copy.unwrap_or(0));
+        return Err(e);
     }
-    a.set_stacksize(d.stacksize(thread::default_stack()))?;
     a.set_guardsize(d.guardsize(PAGE));
+    a.swap_affinity(copy.unwrap_or(0));
     Ok(())
 }
 
@@ -255,18 +268,21 @@ pub fn setattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()>
         return Err(Errno::EINVAL);
     }
     let copy = affinity_of(&a).map(|(addr, len)| copy_mask(al, conv::mapped_bytes(addr, len))).transpose()?;
-    let d = AttrWords::new(&DEFAULT_ATTR);
-    let old = d.swap_affinity(0);
-    for (i, slot) in DEFAULT_ATTR.iter().enumerate() {
-        slot.store(w.get(i).map_or(0, |x| x.load(Relaxed)), Release);
-    }
-    d.swap_affinity(copy.unwrap_or(0));
+    let old = {
+        let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
+        let d = AttrWords::new(&DEFAULT_ATTR);
+        let old = d.swap_affinity(copy.unwrap_or(0));
+        for (i, slot) in DEFAULT_ATTR.iter().enumerate().take(ATTR_NON_AFFINITY_WORDS) {
+            slot.store(w.get(i).map_or(0, |x| x.load(Relaxed)), Relaxed);
+        }
+        let size = a.stacksize(0);
+        if size != 0 {
+            thread::DEFAULT_STACK.store(size, Release);
+        }
+        thread::DEFAULT_GUARD.store(a.guardsize(PAGE), Release);
+        old
+    };
     free_block(old);
-    let size = a.stacksize(0);
-    if size != 0 {
-        thread::DEFAULT_STACK.store(size, Release);
-    }
-    thread::DEFAULT_GUARD.store(a.guardsize(PAGE), Release);
     Ok(())
 }
 
@@ -329,21 +345,28 @@ pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KR
     Ok(())
 }
 
+fn copy_words(al: Alloc<'_>, src: &[AtomicUsize], dst: &[AtomicUsize]) -> KResult<()> {
+    let s = AttrWords::new(src);
+    let copy = affinity_of(&s).map(|(mask, len)| copy_mask(al, conv::mapped_bytes(mask, len))).transpose()?;
+    for (d, s) in dst.iter().zip(src).take(ATTR_NON_AFFINITY_WORDS) {
+        d.store(s.load(Relaxed), Relaxed);
+    }
+    AttrWords::new(dst).swap_affinity(copy.unwrap_or(0));
+    Ok(())
+}
+
 /// A private copy of an attribute object, `None` copying the process-wide defaults (a
 /// `SIGEV_THREAD` timer keeps its `sigev_notify_attributes` this way, §23.4, since the caller
 /// may destroy them after `timer_create`). The affinity mask is copied too; `ENOMEM` without
 /// memory for it. [`attr_release`] frees the copy's mask.
 pub(crate) fn attr_copy(al: Alloc<'_>, src: Option<&[AtomicUsize]>, dst: &[AtomicUsize]) -> KResult<()> {
-    for (d, s) in dst.iter().zip(src.unwrap_or(&DEFAULT_ATTR)) {
-        d.store(s.load(Relaxed), Relaxed);
+    match src {
+        Some(s) => copy_words(al, s, dst),
+        None => {
+            let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
+            copy_words(al, &DEFAULT_ATTR, dst)
+        }
     }
-    let a = AttrWords::new(dst);
-    let theirs = affinity_of(&a);
-    a.swap_affinity(0);
-    if let Some((mask, len)) = theirs {
-        a.swap_affinity(copy_mask(al, conv::mapped_bytes(mask, len))?);
-    }
-    Ok(())
 }
 
 /// Release what [`attr_copy`] allocated.
@@ -359,10 +382,56 @@ pub(crate) fn attr_decode(w: &[AtomicUsize]) -> Attr {
 
 // ------------------------------------------------------------------------------ lifecycle
 
-fn attr_for(w: KResult<Option<&[AtomicUsize]>>) -> KResult<Attr> {
-    let w = w?;
-    let a = AttrWords::new(w.unwrap_or(&DEFAULT_ATTR));
-    Ok(a.decode(affinity_of(&a)))
+/// Snapshot [`DEFAULT_ATTR`] under [`DEFAULT_ATTR_LOCK`] and start the thread.
+fn create_default(start: usize, arg: usize, c11: bool) -> KResult<usize> {
+    let g = DEFAULT_ATTR_LOCK.lock(&CSys);
+    let d = AttrWords::new(&DEFAULT_ATTR);
+    if d.affinity_block() != 0 {
+        return create_default_with_affinity(g, start, arg, c11);
+    }
+    let a = d.decode(None);
+    drop(g);
+    thread::create(&a, start, arg, c11)
+}
+
+/// Clone a default affinity mask while holding [`DEFAULT_ATTR_LOCK`], then run `thread::create`
+/// (whose start handshake waits for the child to finish reading the mask before returning).
+#[cold]
+#[inline(never)]
+fn create_default_with_affinity(g: MutexGuard<'_, CSys>, start: usize, arg: usize, c11: bool) -> KResult<usize> {
+    let d = AttrWords::new(&DEFAULT_ATTR);
+    let mut stack_buf = [0u8; 128];
+    let (a, mapped) = match affinity_of(&d) {
+        None => (d.decode(None), None),
+        Some((addr, len)) => {
+            let src = conv::mapped_bytes(addr, len);
+            if len <= stack_buf.len() {
+                if let Some(dst) = stack_buf.get_mut(..len) {
+                    let _ = conv::copy_units(dst, src);
+                }
+                let ptr = stack_buf.as_ptr().expose_provenance();
+                (d.decode(Some((ptr, len))), None)
+            } else {
+                let mut reg = CSys
+                    .mmap(0, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0)
+                    .map_err(|_| Errno::EAGAIN)?;
+                let Some(dst) = conv::region_bytes(&mut reg) else {
+                    let _ = CSys.munmap(reg);
+                    return Err(Errno::EAGAIN);
+                };
+                let _ = conv::copy_units(dst, src);
+                let map_addr = reg.addr();
+                (d.decode(Some((map_addr, len))), Some(reg))
+            }
+        }
+    };
+    drop(g);
+    let res = thread::create(&a, start, arg, c11);
+    if let Some(reg) = mapped {
+        let _ = CSys.munmap(reg);
+    }
+    core::hint::black_box(&stack_buf);
+    res
 }
 
 /// `pthread_create`.
@@ -370,7 +439,13 @@ pub fn create(attr: KResult<Option<&[AtomicUsize]>>, start: usize, arg: usize) -
     if start == 0 {
         return Err(Errno::EINVAL);
     }
-    let tp = thread::create(&attr_for(attr)?, start, arg, false)?;
+    let tp = match attr? {
+        Some(w) => {
+            let a = AttrWords::new(w);
+            thread::create(&a.decode(affinity_of(&a)), start, arg, false)?
+        }
+        None => create_default(start, arg, false)?,
+    };
     Ok(pthread_t(u64::try_from(tp).unwrap_or(0)))
 }
 
@@ -447,7 +522,7 @@ pub fn thrd_create(out: Option<&mut niji_abi::layout::thrd_t>, start: usize, arg
         if start == 0 {
             return Err(Errno::EINVAL);
         }
-        let tp = thread::create(&attr_for(Ok(None))?, start, arg, true)?;
+        let tp = create_default(start, arg, true)?;
         *out = niji_abi::layout::thrd_t(u64::try_from(tp).unwrap_or(0));
         Ok(())
     })();
@@ -486,9 +561,11 @@ pub fn thrd_equal(a: niji_abi::layout::thrd_t, b: niji_abi::layout::thrd_t) -> c
 }
 
 /// `thrd_sleep`: 0, -1 if interrupted (the rest stored), another negative value on error.
-pub fn thrd_sleep(d: Option<&Timespec>, rem: Option<&mut Timespec>) -> c_int {
-    let Some(d) = d else { return -2 };
-    match CSys.clock_nanosleep(0, 0, d, rem) {
+pub fn thrd_sleep(d: *const Timespec, rem: *mut Timespec) -> c_int {
+    if d.is_null() {
+        return -2;
+    }
+    match crate::raw::clock_nanosleep(0, 0, d, rem) {
         Ok(()) => 0,
         Err(Errno::EINTR) => -1,
         Err(_) => -2,
@@ -703,4 +780,319 @@ pub fn kill(t: pthread_t, sig: c_int) -> KResult<()> {
 /// `pthread_sigqueue` (the value as `union sigval`, one word).
 pub fn sigqueue(t: pthread_t, sig: c_int, value: usize) -> KResult<()> {
     crate::cancel::sigqueue(tp_of(t)?, sig, u64::try_from(value).unwrap_or(0))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions,
+    reason = "test assertions"
+)]
+mod tests {
+    use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+    use niji_rt::futex::Scope;
+
+    use super::*;
+
+    /// Serialise tests that mutate process-wide `DEFAULT_ATTR`.
+    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    static CHILD_AFFINITY: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
+    static CHILD_AFFINITY_LEN: AtomicUsize = AtomicUsize::new(0);
+
+    fn new_attr() -> [AtomicUsize; ATTR_WORDS] {
+        let w = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+        attr_init(Ok(&w)).expect("attr_init");
+        w
+    }
+
+    struct DefaultRestore([AtomicUsize; ATTR_WORDS]);
+
+    impl DefaultRestore {
+        fn save() -> Self {
+            let saved = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+            getattr_default(heap::test_grant(), Ok(&saved)).expect("save default attr");
+            Self(saved)
+        }
+    }
+
+    impl Drop for DefaultRestore {
+        fn drop(&mut self) {
+            let _ = setattr_default(heap::test_grant(), Ok(&self.0));
+            let _ = attr_destroy(Ok(&self.0));
+        }
+    }
+
+    extern "C" fn noop_start(_: usize) -> usize {
+        0
+    }
+
+    extern "C" fn noop_c11(_: usize) -> c_int {
+        0
+    }
+
+    extern "C" fn record_affinity_start(_: usize) -> usize {
+        let mut got = [0u8; 128];
+        match CSys.sched_getaffinity(0, &mut got) {
+            Ok(n) => {
+                for (i, chunk) in got.as_chunks::<8>().0.iter().enumerate() {
+                    CHILD_AFFINITY[i].store(usize::from_ne_bytes(*chunk), Release);
+                }
+                CHILD_AFFINITY_LEN.store(n, Release);
+                1
+            }
+            Err(_) => 0,
+        }
+    }
+
+    extern "C" fn record_affinity_c11(_: usize) -> c_int {
+        if record_affinity_start(0) == 1 { 1 } else { 0 }
+    }
+
+    fn allowed_cpu() -> usize {
+        let mut allowed = [0u8; 128];
+        let n = CSys.sched_getaffinity(0, &mut allowed).expect("sched_getaffinity");
+        for cpu in 0..(n * 8).min(1024) {
+            if (allowed[cpu / 8] & (1u8 << (cpu % 8))) != 0 {
+                return cpu;
+            }
+        }
+        panic!("at least one allowed CPU");
+    }
+
+    fn assert_blocked_by_default_attr_lock(label: &str, op: impl FnOnce() + Send + 'static) {
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let d = done.clone();
+        DEFAULT_ATTR_LOCK.lock_raw(&CSys, Scope::Private);
+        let t = std::thread::spawn(move || {
+            op();
+            d.store(true, SeqCst);
+        });
+        let mut contended = false;
+        for _ in 0..2000 {
+            if DEFAULT_ATTR_LOCK.is_contended() {
+                contended = true;
+                break;
+            }
+            if done.load(SeqCst) {
+                break;
+            }
+            std::thread::sleep(core::time::Duration::from_millis(1));
+        }
+        let bypassed = done.load(SeqCst);
+        DEFAULT_ATTR_LOCK.unlock(&CSys, Scope::Private);
+        t.join().expect("worker panicked");
+        assert!(!bypassed, "{label} completed while DEFAULT_ATTR_LOCK was held");
+        assert!(contended, "{label} did not contend on DEFAULT_ATTR_LOCK");
+    }
+
+    /// Clauses: s22_2_c_1, s22_1_c_1 (no spec clause for internal lock): `setattr_default`,
+    /// `getattr_default`, `attr_copy(None)`, `create(None)` and `thrd_create` all serialise on
+    /// `DEFAULT_ATTR_LOCK`.
+    #[test]
+    fn default_attr_lock_serializes_all_accessors() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+        let _restore = DefaultRestore::save();
+
+        assert_blocked_by_default_attr_lock("setattr_default", || {
+            let w = new_attr();
+            setattr_default(heap::test_grant(), Ok(&w)).expect("setattr_default");
+            attr_destroy(Ok(&w)).expect("attr_destroy");
+        });
+        assert_blocked_by_default_attr_lock("getattr_default", || {
+            let w = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+            getattr_default(heap::test_grant(), Ok(&w)).expect("getattr_default");
+            attr_destroy(Ok(&w)).expect("attr_destroy");
+        });
+        assert_blocked_by_default_attr_lock("attr_copy(None)", || {
+            let dst = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+            attr_copy(heap::test_grant(), None, &dst).expect("attr_copy");
+            attr_release(&dst);
+        });
+        assert_blocked_by_default_attr_lock("create(Ok(None))", || {
+            let tid = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0).expect("create");
+            let _ = join_block(tid).expect("join_block");
+        });
+        assert_blocked_by_default_attr_lock("thrd_create", || {
+            let mut tid = niji_abi::layout::thrd_t(0);
+            assert_eq!(thrd_create(Some(&mut tid), noop_c11 as extern "C" fn(usize) -> c_int as usize, 0), 0);
+            assert_eq!(thrd_join(tid, None), 0);
+        });
+    }
+
+    /// Clauses: s22_2_c_1 (no spec clause for internal pointer isolation): `setattr_default`
+    /// never publishes the caller's private affinity heap block into `DEFAULT_ATTR`.
+    #[test]
+    fn setattr_default_does_not_publish_caller_affinity_pointer() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _restore = DefaultRestore::save();
+
+        let cpu = allowed_cpu();
+        let mut mask = [0u8; 128];
+        mask[cpu / 8] = 1u8 << (cpu % 8);
+        let caller = new_attr();
+        attr_setaffinity(heap::test_grant(), Ok(&caller), Ok(&mask)).expect("setaffinity");
+        let caller_block = AttrWords::new(&caller).affinity_block();
+        assert_ne!(caller_block, 0);
+
+        setattr_default(heap::test_grant(), Ok(&caller)).expect("setattr_default");
+        let default_block = {
+            let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
+            AttrWords::new(&DEFAULT_ATTR).affinity_block()
+        };
+        assert_ne!(default_block, 0);
+        assert_ne!(default_block, caller_block, "DEFAULT_ATTR must own an independent affinity copy");
+
+        // Destroying caller's attr must not affect DEFAULT_ATTR or cause a double-free.
+        attr_destroy(Ok(&caller)).expect("destroy caller");
+        let got = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+        getattr_default(heap::test_grant(), Ok(&got)).expect("getattr_default");
+        let mut out = [0u8; 128];
+        attr_getaffinity(Ok(&got), Ok(&mut out)).expect("getaffinity");
+        assert_eq!(out, mask);
+        attr_destroy(Ok(&got)).expect("destroy got");
+    }
+
+    /// Clauses: s22_1_c_1, s22_2_c_1: `create(None)` and `thrd_create` clone and apply both
+    /// small (<= 128 B) and large (> 128 B) default affinity masks, and reject unallowed masks.
+    #[test]
+    fn create_default_applies_small_and_large_affinity_masks() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+        let _restore = DefaultRestore::save();
+
+        let cpu = allowed_cpu();
+        // 1. Small (128-byte) mask via stack buffer.
+        let mut small = [0u8; 128];
+        small[cpu / 8] = 1u8 << (cpu % 8);
+        let a_small = new_attr();
+        attr_setaffinity(heap::test_grant(), Ok(&a_small), Ok(&small)).expect("setaffinity small");
+        setattr_default(heap::test_grant(), Ok(&a_small)).expect("setattr small");
+        attr_destroy(Ok(&a_small)).expect("destroy small");
+
+        CHILD_AFFINITY_LEN.store(0, SeqCst);
+        let tid = create(Ok(None), record_affinity_start as extern "C" fn(usize) -> usize as usize, 0).expect("create small");
+        let res = join_block(tid).expect("join small");
+        assert_eq!(res.expose_provenance(), 1);
+        assert!(CHILD_AFFINITY_LEN.load(Acquire) > 0);
+        assert_ne!(CHILD_AFFINITY[cpu / 64].load(Acquire) & (1usize << (cpu % 64)), 0);
+
+        // 2. Large (256-byte) mask via temporary mmap + thrd_create.
+        let mut large = [0u8; 256];
+        large[cpu / 8] = 1u8 << (cpu % 8);
+        let a_large = new_attr();
+        attr_setaffinity(heap::test_grant(), Ok(&a_large), Ok(&large)).expect("setaffinity large");
+        setattr_default(heap::test_grant(), Ok(&a_large)).expect("setattr large");
+        attr_destroy(Ok(&a_large)).expect("destroy large");
+
+        CHILD_AFFINITY_LEN.store(0, SeqCst);
+        let mut ctid = niji_abi::layout::thrd_t(0);
+        assert_eq!(thrd_create(Some(&mut ctid), record_affinity_c11 as extern "C" fn(usize) -> c_int as usize, 0), 0);
+        let mut cres = 0;
+        assert_eq!(thrd_join(ctid, Some(&mut cres)), 0);
+        assert_eq!(cres, 1);
+        assert!(CHILD_AFFINITY_LEN.load(Acquire) > 0);
+        assert_ne!(CHILD_AFFINITY[cpu / 64].load(Acquire) & (1usize << (cpu % 64)), 0);
+
+        // 3. Empty (all-zero) masks must be forwarded to apply_start_attrs and fail with EINVAL
+        // on both the <= 128 B stack-buffer path and the > 128 B mmap path.
+        for bad in [[0u8; 128].as_slice(), [0u8; 256].as_slice()] {
+            let a_bad = new_attr();
+            attr_setaffinity(heap::test_grant(), Ok(&a_bad), Ok(bad)).expect("setaffinity empty");
+            setattr_default(heap::test_grant(), Ok(&a_bad)).expect("setattr empty");
+            attr_destroy(Ok(&a_bad)).expect("destroy empty");
+
+            let Err(err) = create(Ok(None), noop_start as extern "C" fn(usize) -> usize as usize, 0) else {
+                panic!("empty affinity mask (len {}) must fail with EINVAL", bad.len());
+            };
+            assert_eq!(err, Errno::EINVAL);
+        }
+    }
+
+    /// Clauses: s22_2_c_1, s23_4_c_1: concurrent `attr_copy(None)` and `setattr_default` never
+    /// observe torn attributes or UAF on default affinity blocks.
+    #[test]
+    fn concurrent_attr_copy_none_and_setattr_default() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+        let _restore = DefaultRestore::save();
+
+        let cpu = allowed_cpu();
+        let mut mask_a = [0u8; 128];
+        mask_a[cpu / 8] = 1u8 << (cpu % 8);
+        let mut mask_b = [0u8; 256];
+        mask_b[cpu / 8] = 1u8 << (cpu % 8);
+
+        let a = new_attr();
+        attr_setstacksize(Ok(&a), 256 * 1024).expect("stack a");
+        attr_setguardsize(Ok(&a), 8192).expect("guard a");
+        attr_setaffinity(heap::test_grant(), Ok(&a), Ok(&mask_a)).expect("aff a");
+        setattr_default(heap::test_grant(), Ok(&a)).expect("init default");
+        attr_destroy(Ok(&a)).expect("destroy init");
+
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let s1 = stop.clone();
+        let writer = std::thread::spawn(move || {
+            let pa = new_attr();
+            attr_setstacksize(Ok(&pa), 256 * 1024).expect("stack a");
+            attr_setguardsize(Ok(&pa), 8192).expect("guard a");
+            attr_setaffinity(heap::test_grant(), Ok(&pa), Ok(&mask_a)).expect("aff a");
+
+            let pb = new_attr();
+            attr_setstacksize(Ok(&pb), 512 * 1024).expect("stack b");
+            attr_setguardsize(Ok(&pb), 16384).expect("guard b");
+            attr_setaffinity(heap::test_grant(), Ok(&pb), Ok(&mask_b)).expect("aff b");
+
+            let pc = new_attr();
+            attr_setstacksize(Ok(&pc), 384 * 1024).expect("stack c");
+            attr_setguardsize(Ok(&pc), 4096).expect("guard c");
+
+            for i in 0..400u32 {
+                let src = match i % 3 {
+                    0 => &pa,
+                    1 => &pb,
+                    _ => &pc,
+                };
+                setattr_default(heap::test_grant(), Ok(src)).expect("setattr_default");
+            }
+            s1.store(true, SeqCst);
+            attr_destroy(Ok(&pa)).expect("destroy pa");
+            attr_destroy(Ok(&pb)).expect("destroy pb");
+            attr_destroy(Ok(&pc)).expect("destroy pc");
+        });
+
+        let mut copies = 0u32;
+        while !stop.load(SeqCst) || copies < 100 {
+            let dst = [const { AtomicUsize::new(0) }; ATTR_WORDS];
+            attr_copy(heap::test_grant(), None, &dst).expect("attr_copy");
+            let dec = attr_decode(&dst);
+            match dec.stack_size {
+                262_144 => {
+                    assert_eq!(dec.guard, Some(8192), "torn guard for profile A");
+                    assert!(dec.affinity.is_some_and(|(_, len)| len == 128), "torn affinity for profile A");
+                }
+                524_288 => {
+                    assert_eq!(dec.guard, Some(16384), "torn guard for profile B");
+                    assert!(dec.affinity.is_some_and(|(_, len)| len == 256), "torn affinity for profile B");
+                }
+                393_216 => {
+                    assert_eq!(dec.guard, Some(4096), "torn guard for profile C");
+                    assert!(dec.affinity.is_none(), "torn affinity for profile C");
+                }
+                other => panic!("unexpected stack_size {other} from attr_copy(None)"),
+            }
+            attr_release(&dst);
+            copies += 1;
+            if stop.load(SeqCst) && copies >= 100 {
+                break;
+            }
+        }
+        writer.join().expect("writer panicked");
+    }
 }

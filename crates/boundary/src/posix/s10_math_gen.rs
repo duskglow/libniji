@@ -578,42 +578,42 @@ pub extern "C" fn niji_cacosl_bits(x: mret::Complex<LdBits>) -> mret::Complex<Ld
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn canonicalize(x: Option<&mut f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn canonicalize(x: *mut f64, y: *const f64) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<f64>(y)), x)
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn canonicalizef(x: Option<&mut f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn canonicalizef(x: *mut f32, y: *const f32) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<f32>(y)), x)
 }}
 
 export! { libm "GLIBC_2.26";
-pub extern "C" fn canonicalizef128(x: Option<&mut F128Bits>, y: Option<&F128Bits>) -> c_int {
+pub extern "C" fn canonicalizef128(x: *mut F128Bits, y: *const F128Bits) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<math::F128>(y)), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn canonicalizef32(x: Option<&mut f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn canonicalizef32(x: *mut f32, y: *const f32) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<f32>(y)), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn canonicalizef32x(x: Option<&mut f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn canonicalizef32x(x: *mut f64, y: *const f64) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<f64>(y)), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn canonicalizef64(x: Option<&mut f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn canonicalizef64(x: *mut f64, y: *const f64) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<f64>(y)), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn canonicalizef64x(x: Option<&mut LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn canonicalizef64x(x: *mut LdBits, y: *const LdBits) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<math::F80>(y)), x)
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn canonicalizel(x: Option<&mut LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn canonicalizel(x: *mut LdBits, y: *const LdBits) -> c_int {
     mret::canonical(math::manip::canonicalize(mret::get::<math::F80>(y)), x)
 }}
 
@@ -3093,47 +3093,47 @@ pub extern "C" fn niji_fmull_bits(x: LdBits, y: LdBits) -> f32 {
 }}
 
 export! { libc_libm "GLIBC_2.2.5";
-pub extern "C" fn frexp(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn frexp(x: f64, y: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::manip::frexp(c.daz(x)), y)
 }}
 
 export! { libc_libm "GLIBC_2.2.5";
-pub extern "C" fn frexpf(x: f32, y: Option<&mut c_int>) -> f32 {
+pub extern "C" fn frexpf(x: f32, y: *mut c_int) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::manip::frexp(c.daz(x)), y)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_frexpf128_bits(x: F128Bits, y: Option<&mut c_int>) -> F128Bits {
+pub extern "C" fn niji_frexpf128_bits(x: F128Bits, y: *mut c_int) -> F128Bits {
     mret::ret_out(math::manip::frexp(mret::f128(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn frexpf32(x: f32, y: Option<&mut c_int>) -> f32 {
+pub extern "C" fn frexpf32(x: f32, y: *mut c_int) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::manip::frexp(c.daz(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn frexpf32x(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn frexpf32x(x: f64, y: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::manip::frexp(c.daz(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn frexpf64(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn frexpf64(x: f64, y: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::manip::frexp(c.daz(x)), y)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_frexpf64x_bits(x: LdBits, y: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_frexpf64x_bits(x: LdBits, y: *mut c_int) -> LdBits {
     mret::ret_out(math::manip::frexp(mret::f80(x)), y)
 }}
 
 export! { libc_libm "NIJI_PRIVATE";
-pub extern "C" fn niji_frexpl_bits(x: LdBits, y: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_frexpl_bits(x: LdBits, y: *mut c_int) -> LdBits {
     mret::ret_out(math::manip::frexp(mret::f80(x)), y)
 }}
 
@@ -3267,42 +3267,42 @@ pub extern "C" fn niji_gammal_bits(x: LdBits) -> LdBits {
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn getpayload(x: Option<&f64>) -> f64 {
+pub extern "C" fn getpayload(x: *const f64) -> f64 {
     mret::pure(math::manip::getpayload(mret::get::<f64>(x)))
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn getpayloadf(x: Option<&f32>) -> f32 {
+pub extern "C" fn getpayloadf(x: *const f32) -> f32 {
     mret::pure(math::manip::getpayload(mret::get::<f32>(x)))
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_getpayloadf128_bits(x: Option<&F128Bits>) -> F128Bits {
+pub extern "C" fn niji_getpayloadf128_bits(x: *const F128Bits) -> F128Bits {
     mret::pure(math::manip::getpayload(mret::get::<math::F128>(x)))
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn getpayloadf32(x: Option<&f32>) -> f32 {
+pub extern "C" fn getpayloadf32(x: *const f32) -> f32 {
     mret::pure(math::manip::getpayload(mret::get::<f32>(x)))
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn getpayloadf32x(x: Option<&f64>) -> f64 {
+pub extern "C" fn getpayloadf32x(x: *const f64) -> f64 {
     mret::pure(math::manip::getpayload(mret::get::<f64>(x)))
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn getpayloadf64(x: Option<&f64>) -> f64 {
+pub extern "C" fn getpayloadf64(x: *const f64) -> f64 {
     mret::pure(math::manip::getpayload(mret::get::<f64>(x)))
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_getpayloadf64x_bits(x: Option<&LdBits>) -> LdBits {
+pub extern "C" fn niji_getpayloadf64x_bits(x: *const LdBits) -> LdBits {
     mret::pure(math::manip::getpayload(mret::get::<math::F80>(x)))
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_getpayloadl_bits(x: Option<&LdBits>) -> LdBits {
+pub extern "C" fn niji_getpayloadl_bits(x: *const LdBits) -> LdBits {
     mret::pure(math::manip::getpayload(mret::get::<math::F80>(x)))
 }}
 
@@ -3592,7 +3592,7 @@ pub extern "C" fn lgamma(x: f64) -> f64 {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn lgamma_r(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn lgamma_r(x: f64, y: *mut c_int) -> f64 {
     mret::lgamma_r(x, mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3607,7 +3607,7 @@ pub extern "C" fn niji_lgammaf128_bits(x: F128Bits) -> F128Bits {
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_lgammaf128_r_bits(x: F128Bits, y: Option<&mut c_int>) -> F128Bits {
+pub extern "C" fn niji_lgammaf128_r_bits(x: F128Bits, y: *mut c_int) -> F128Bits {
     mret::lgamma_r(mret::f128(x), mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3617,7 +3617,7 @@ pub extern "C" fn lgammaf32(x: f32) -> f32 {
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn lgammaf32_r(x: f32, y: Option<&mut c_int>) -> f32 {
+pub extern "C" fn lgammaf32_r(x: f32, y: *mut c_int) -> f32 {
     mret::lgamma_r(x, mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3627,7 +3627,7 @@ pub extern "C" fn lgammaf32x(x: f64) -> f64 {
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn lgammaf32x_r(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn lgammaf32x_r(x: f64, y: *mut c_int) -> f64 {
     mret::lgamma_r(x, mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3637,7 +3637,7 @@ pub extern "C" fn lgammaf64(x: f64) -> f64 {
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn lgammaf64_r(x: f64, y: Option<&mut c_int>) -> f64 {
+pub extern "C" fn lgammaf64_r(x: f64, y: *mut c_int) -> f64 {
     mret::lgamma_r(x, mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3647,12 +3647,12 @@ pub extern "C" fn niji_lgammaf64x_bits(x: LdBits) -> LdBits {
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_lgammaf64x_r_bits(x: LdBits, y: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_lgammaf64x_r_bits(x: LdBits, y: *mut c_int) -> LdBits {
     mret::lgamma_r(mret::f80(x), mret::Unit::X87, math::special::lgamma, y)
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn lgammaf_r(x: f32, y: Option<&mut c_int>) -> f32 {
+pub extern "C" fn lgammaf_r(x: f32, y: *mut c_int) -> f32 {
     mret::lgamma_r(x, mret::Unit::Sse, math::special::lgamma, y)
 }}
 
@@ -3662,7 +3662,7 @@ pub extern "C" fn niji_lgammal_bits(x: LdBits) -> LdBits {
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_lgammal_r_bits(x: LdBits, y: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_lgammal_r_bits(x: LdBits, y: *mut c_int) -> LdBits {
     mret::lgamma_r(mret::f80(x), mret::Unit::X87, math::special::lgamma, y)
 }}
 
@@ -4097,47 +4097,47 @@ pub extern "C" fn niji_lroundl_bits(x: LdBits) -> c_long {
 }}
 
 export! { libc_libm "GLIBC_2.2.5";
-pub extern "C" fn modf(x: f64, y: Option<&mut f64>) -> f64 {
+pub extern "C" fn modf(x: f64, y: *mut f64) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::round::modf(c.daz(x)), y)
 }}
 
 export! { libc_libm "GLIBC_2.2.5";
-pub extern "C" fn modff(x: f32, y: Option<&mut f32>) -> f32 {
+pub extern "C" fn modff(x: f32, y: *mut f32) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::round::modf(c.daz(x)), y)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_modff128_bits(x: F128Bits, y: Option<&mut F128Bits>) -> F128Bits {
+pub extern "C" fn niji_modff128_bits(x: F128Bits, y: *mut F128Bits) -> F128Bits {
     mret::ret_out(math::round::modf(mret::f128(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn modff32(x: f32, y: Option<&mut f32>) -> f32 {
+pub extern "C" fn modff32(x: f32, y: *mut f32) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::round::modf(c.daz(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn modff32x(x: f64, y: Option<&mut f64>) -> f64 {
+pub extern "C" fn modff32x(x: f64, y: *mut f64) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::round::modf(c.daz(x)), y)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn modff64(x: f64, y: Option<&mut f64>) -> f64 {
+pub extern "C" fn modff64(x: f64, y: *mut f64) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.ret_out(math::round::modf(c.daz(x)), y)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_modff64x_bits(x: LdBits, y: Option<&mut LdBits>) -> LdBits {
+pub extern "C" fn niji_modff64x_bits(x: LdBits, y: *mut LdBits) -> LdBits {
     mret::ret_out(math::round::modf(mret::f80(x)), y)
 }}
 
 export! { libc_libm "NIJI_PRIVATE";
-pub extern "C" fn niji_modfl_bits(x: LdBits, y: Option<&mut LdBits>) -> LdBits {
+pub extern "C" fn niji_modfl_bits(x: LdBits, y: *mut LdBits) -> LdBits {
     mret::ret_out(math::round::modf(mret::f80(x)), y)
 }}
 
@@ -4472,47 +4472,47 @@ pub extern "C" fn niji_remainderl_bits(x: LdBits, y: LdBits) -> LdBits {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn remquo(x: f64, y: f64, z: Option<&mut c_int>) -> f64 {
+pub extern "C" fn remquo(x: f64, y: f64, z: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.remquo(math::rem::remquo(c.daz(x), c.daz(y)), z)
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn remquof(x: f32, y: f32, z: Option<&mut c_int>) -> f32 {
+pub extern "C" fn remquof(x: f32, y: f32, z: *mut c_int) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.remquo(math::rem::remquo(c.daz(x), c.daz(y)), z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_remquof128_bits(x: F128Bits, y: F128Bits, z: Option<&mut c_int>) -> F128Bits {
+pub extern "C" fn niji_remquof128_bits(x: F128Bits, y: F128Bits, z: *mut c_int) -> F128Bits {
     mret::remquo(math::rem::remquo(mret::f128(x), mret::f128(y)), z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn remquof32(x: f32, y: f32, z: Option<&mut c_int>) -> f32 {
+pub extern "C" fn remquof32(x: f32, y: f32, z: *mut c_int) -> f32 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.remquo(math::rem::remquo(c.daz(x), c.daz(y)), z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn remquof32x(x: f64, y: f64, z: Option<&mut c_int>) -> f64 {
+pub extern "C" fn remquof32x(x: f64, y: f64, z: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.remquo(math::rem::remquo(c.daz(x), c.daz(y)), z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn remquof64(x: f64, y: f64, z: Option<&mut c_int>) -> f64 {
+pub extern "C" fn remquof64(x: f64, y: f64, z: *mut c_int) -> f64 {
     let c = mret::Soft::enter(mret::Unit::Sse);
     c.remquo(math::rem::remquo(c.daz(x), c.daz(y)), z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_remquof64x_bits(x: LdBits, y: LdBits, z: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_remquof64x_bits(x: LdBits, y: LdBits, z: *mut c_int) -> LdBits {
     mret::remquo(math::rem::remquo(mret::f80(x), mret::f80(y)), z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_remquol_bits(x: LdBits, y: LdBits, z: Option<&mut c_int>) -> LdBits {
+pub extern "C" fn niji_remquol_bits(x: LdBits, y: LdBits, z: *mut c_int) -> LdBits {
     mret::remquo(math::rem::remquo(mret::f80(x), mret::f80(y)), z)
 }}
 
@@ -4759,82 +4759,82 @@ pub extern "C" fn niji_scalbnl_bits(x: LdBits, y: c_int) -> LdBits {
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn setpayload(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayload(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, false), x)
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn setpayloadf(x: Option<&mut f32>, y: f32) -> c_int {
+pub extern "C" fn setpayloadf(x: *mut f32, y: f32) -> c_int {
     mret::payload(math::manip::setpayload(y, false), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadf128_bits(x: Option<&mut F128Bits>, y: F128Bits) -> c_int {
+pub extern "C" fn niji_setpayloadf128_bits(x: *mut F128Bits, y: F128Bits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f128(y), false), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadf32(x: Option<&mut f32>, y: f32) -> c_int {
+pub extern "C" fn setpayloadf32(x: *mut f32, y: f32) -> c_int {
     mret::payload(math::manip::setpayload(y, false), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadf32x(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayloadf32x(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, false), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadf64(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayloadf64(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, false), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadf64x_bits(x: Option<&mut LdBits>, y: LdBits) -> c_int {
+pub extern "C" fn niji_setpayloadf64x_bits(x: *mut LdBits, y: LdBits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f80(y), false), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadl_bits(x: Option<&mut LdBits>, y: LdBits) -> c_int {
+pub extern "C" fn niji_setpayloadl_bits(x: *mut LdBits, y: LdBits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f80(y), false), x)
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn setpayloadsig(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayloadsig(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, true), x)
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn setpayloadsigf(x: Option<&mut f32>, y: f32) -> c_int {
+pub extern "C" fn setpayloadsigf(x: *mut f32, y: f32) -> c_int {
     mret::payload(math::manip::setpayload(y, true), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadsigf128_bits(x: Option<&mut F128Bits>, y: F128Bits) -> c_int {
+pub extern "C" fn niji_setpayloadsigf128_bits(x: *mut F128Bits, y: F128Bits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f128(y), true), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadsigf32(x: Option<&mut f32>, y: f32) -> c_int {
+pub extern "C" fn setpayloadsigf32(x: *mut f32, y: f32) -> c_int {
     mret::payload(math::manip::setpayload(y, true), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadsigf32x(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayloadsigf32x(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, true), x)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn setpayloadsigf64(x: Option<&mut f64>, y: f64) -> c_int {
+pub extern "C" fn setpayloadsigf64(x: *mut f64, y: f64) -> c_int {
     mret::payload(math::manip::setpayload(y, true), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadsigf64x_bits(x: Option<&mut LdBits>, y: LdBits) -> c_int {
+pub extern "C" fn niji_setpayloadsigf64x_bits(x: *mut LdBits, y: LdBits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f80(y), true), x)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_setpayloadsigl_bits(x: Option<&mut LdBits>, y: LdBits) -> c_int {
+pub extern "C" fn niji_setpayloadsigl_bits(x: *mut LdBits, y: LdBits) -> c_int {
     mret::payload(math::manip::setpayload(mret::f80(y), true), x)
 }}
 
@@ -4861,42 +4861,42 @@ pub extern "C" fn sin(x: f64) -> f64 {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn sincos(x: f64, y: Option<&mut f64>, z: Option<&mut f64>) {
+pub extern "C" fn sincos(x: f64, y: *mut f64, z: *mut f64) {
     mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn sincosf(x: f32, y: Option<&mut f32>, z: Option<&mut f32>) {
+pub extern "C" fn sincosf(x: f32, y: *mut f32, z: *mut f32) {
     mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincosf_nearest, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_sincosf128_bits(x: F128Bits, y: Option<&mut F128Bits>, z: Option<&mut F128Bits>) {
+pub extern "C" fn niji_sincosf128_bits(x: F128Bits, y: *mut F128Bits, z: *mut F128Bits) {
     mret::sincos(mret::f128(x), mret::Unit::Sse, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn sincosf32(x: f32, y: Option<&mut f32>, z: Option<&mut f32>) {
+pub extern "C" fn sincosf32(x: f32, y: *mut f32, z: *mut f32) {
     mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincosf_nearest, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn sincosf32x(x: f64, y: Option<&mut f64>, z: Option<&mut f64>) {
+pub extern "C" fn sincosf32x(x: f64, y: *mut f64, z: *mut f64) {
     mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "GLIBC_2.27";
-pub extern "C" fn sincosf64(x: f64, y: Option<&mut f64>, z: Option<&mut f64>) {
+pub extern "C" fn sincosf64(x: f64, y: *mut f64, z: *mut f64) {
     mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_sincosf64x_bits(x: LdBits, y: Option<&mut LdBits>, z: Option<&mut LdBits>) {
+pub extern "C" fn niji_sincosf64x_bits(x: LdBits, y: *mut LdBits, z: *mut LdBits) {
     mret::sincos(mret::f80(x), mret::Unit::X87, math::real::Real::sincos, y, z)
 }}
 
 export! { libm "NIJI_PRIVATE";
-pub extern "C" fn niji_sincosl_bits(x: LdBits, y: Option<&mut LdBits>, z: Option<&mut LdBits>) {
+pub extern "C" fn niji_sincosl_bits(x: LdBits, y: *mut LdBits, z: *mut LdBits) {
     mret::sincos(mret::f80(x), mret::Unit::X87, math::real::Real::sincos, y, z)
 }}
 
@@ -5136,82 +5136,82 @@ pub extern "C" fn niji_tgammal_bits(x: LdBits) -> LdBits {
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorder(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalorder(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf(x: Option<&f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn totalorderf(x: *const f32, y: *const f32) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<f32>(x), mret::get::<f32>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf128(x: Option<&F128Bits>, y: Option<&F128Bits>) -> c_int {
+pub extern "C" fn totalorderf128(x: *const F128Bits, y: *const F128Bits) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<math::F128>(x), mret::get::<math::F128>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf32(x: Option<&f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn totalorderf32(x: *const f32, y: *const f32) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<f32>(x), mret::get::<f32>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf32x(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalorderf32x(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf64(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalorderf64(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderf64x(x: Option<&LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn totalorderf64x(x: *const LdBits, y: *const LdBits) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<math::F80>(x), mret::get::<math::F80>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalorderl(x: Option<&LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn totalorderl(x: *const LdBits, y: *const LdBits) -> c_int {
     mret::pure(math::classify::totalorder(mret::get::<math::F80>(x), mret::get::<math::F80>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermag(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalordermag(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf(x: Option<&f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn totalordermagf(x: *const f32, y: *const f32) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<f32>(x), mret::get::<f32>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf128(x: Option<&F128Bits>, y: Option<&F128Bits>) -> c_int {
+pub extern "C" fn totalordermagf128(x: *const F128Bits, y: *const F128Bits) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<math::F128>(x), mret::get::<math::F128>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf32(x: Option<&f32>, y: Option<&f32>) -> c_int {
+pub extern "C" fn totalordermagf32(x: *const f32, y: *const f32) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<f32>(x), mret::get::<f32>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf32x(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalordermagf32x(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf64(x: Option<&f64>, y: Option<&f64>) -> c_int {
+pub extern "C" fn totalordermagf64(x: *const f64, y: *const f64) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<f64>(x), mret::get::<f64>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagf64x(x: Option<&LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn totalordermagf64x(x: *const LdBits, y: *const LdBits) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<math::F80>(x), mret::get::<math::F80>(y)))
 }}
 
 export! { libm "GLIBC_2.31";
-pub extern "C" fn totalordermagl(x: Option<&LdBits>, y: Option<&LdBits>) -> c_int {
+pub extern "C" fn totalordermagl(x: *const LdBits, y: *const LdBits) -> c_int {
     mret::pure(math::classify::totalordermag(mret::get::<math::F80>(x), mret::get::<math::F80>(y)))
 }}
 

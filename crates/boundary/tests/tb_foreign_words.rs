@@ -105,7 +105,7 @@ fn ask(fds: [i32; 2]) -> [usize; ASKED] {
 fn foreign_block_words_neither_trusted_nor_written() {
     // Trace: no spec clause (D-X.58: a thread block another library made).
     let mut fds = [0i32; 2];
-    assert_eq!(ipc::pipe(Some(&mut fds)), 0);
+    assert_eq!(ipc::pipe(core::ptr::from_mut(&mut fds)), 0);
     // A global locale other than "C" (MB_CUR_MAX 6, not 1): a locale word read from the block
     // (the decoy aims it at zero words) would resolve to "C", so reading it changes an answer.
     assert!(!lc::setlocale(6, c"C.UTF-8".as_ptr()).is_null(), "C.UTF-8 is available");

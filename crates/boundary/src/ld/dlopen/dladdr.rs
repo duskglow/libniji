@@ -364,18 +364,19 @@ extern "C" fn dlinfo_entry(handle: usize, req: i32, arg: usize) -> i32 {
 /// while the loader is built under the lock; the program and `ld.so` keep none.
 // Indices stay below n_start < CAP.
 #[allow(clippy::indexing_slicing)]
-pub(super) fn keep_start_paths(l: &mut Loader) {
-    for i in 1..l.n_start.min(CAP) {
-        if l.nodes[i].dev == u64::MAX || l.nodes[i].path.1 != 0 {
+pub(super) fn keep_start_paths(l: &Loader) {
+    for i in 1..l.n_start.get().min(CAP) {
+        if l.nodes[i].dev.get() == u64::MAX || l.nodes[i].path.get().1 != 0 {
             continue;
         }
         let mut out = PathBuf::default();
         // A link map the start named keeps the path the start found the object by (DL-NAME-PATH-2;
         // its `$ORIGIN` came from the program's, which a search again may not know).
-        let linked = l.nodes[i].l_ld != 0 && l.nodes[i].l_name != 0 && c_string(l.nodes[i].l_name).contains(&b'/');
-        if ((linked && out.push(c_string(l.nodes[i].l_name))) || start_path(l, i, &mut out))
+        let (l_ld, l_name) = (l.nodes[i].l_ld.get(), l.nodes[i].l_name.get());
+        let linked = l_ld != 0 && l_name != 0 && c_string(l_name).contains(&b'/');
+        if ((linked && out.push(c_string(l_name))) || start_path(l, i, &mut out))
             && let Some(span) = l.keep(out.as_bytes()) {
-                l.nodes[i].path = span;
+                l.nodes[i].path.set(span);
             }
         given_name(l, i);
     }
@@ -383,8 +384,8 @@ pub(super) fn keep_start_paths(l: &mut Loader) {
 
 /// Start-time object `i` without `DT_SONAME`: the bare `DT_NEEDED` name it was found by (its path
 /// ends in `/` and that name), which a bare `dlopen` name matches (DL-RUNPATH, probed).
-fn given_name(l: &mut Loader, i: usize) {
-    let total = l.n_start.min(CAP);
+fn given_name(l: &Loader, i: usize) {
+    let total = l.n_start.get().min(CAP);
     let Some(o) = l.objs_upto(total).get(i).copied() else { return };
     let path = l.path(i);
     if o.soname.is_some() || path.is_empty() {

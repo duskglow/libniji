@@ -57,7 +57,7 @@ fn err(r: isize, e: Errno) -> bool {
 
 fn pipe() -> [c_int; 2] {
     let mut fds = [-1; 2];
-    assert_eq!(x::pipe(Some(&mut fds)), 0);
+    assert_eq!(x::pipe(core::ptr::from_mut(&mut fds)), 0);
     fds
 }
 
@@ -93,7 +93,7 @@ fn s25_1_c_0() {
     io::close(r);
     io::close(w);
     let mut p = [-1; 2];
-    assert_eq!(x::pipe2(Some(&mut p), 0o2000000 | 0o4000 | 0o40000), 0, "O_CLOEXEC | O_NONBLOCK | O_DIRECT");
+    assert_eq!(x::pipe2(core::ptr::from_mut(&mut p), 0o2000000 | 0o4000 | 0o40000), 0, "O_CLOEXEC | O_NONBLOCK | O_DIRECT");
     // Packet mode: each write is one read.
     io::write(p[1], b"ab".as_ptr().cast(), 2);
     io::write(p[1], b"cde".as_ptr().cast(), 3);
@@ -237,7 +237,7 @@ fn s25_2_c_3() {
     let t0 = Instant::now();
     while tries < 1000 {
         tries += 1;
-        r = x::semtimedop(id, wait.as_mut_ptr().cast(), 1, Some(&ts)) as isize;
+        r = x::semtimedop(id, wait.as_mut_ptr().cast(), 1, core::ptr::from_ref(&ts)) as isize;
         e = errno::get();
         if !(r == -1 && e == Errno::EINTR.get()) {
             break;
@@ -392,13 +392,13 @@ fn mq_put(q: c_int, m: &[u8], prio: u32) -> c_int {
 fn recv(q: c_int, room: usize) -> Option<(Vec<u8>, u32)> {
     let mut b = vec![0u8; room];
     let mut prio = 0;
-    let n = x::mq_receive(q, b.as_mut_ptr().cast(), room, Some(&mut prio));
+    let n = x::mq_receive(q, b.as_mut_ptr().cast(), room, core::ptr::from_mut(&mut prio));
     (n >= 0).then(|| (b[..n as usize].to_vec(), prio))
 }
 
 fn attr_of(q: c_int) -> MqAttr {
     let mut a = MqAttr::default();
-    assert_eq!(x::mq_getattr(q, Some(&mut a)), 0);
+    assert_eq!(x::mq_getattr(q, core::ptr::from_mut(&mut a)), 0);
     a
 }
 
@@ -696,7 +696,7 @@ fn s25_3_c_4() {
         new.flags = i64::from(O_NONBLOCK);
         new.curmsgs = 99;
         let mut old = MqAttr::default();
-        assert_eq!(x::mq_setattr(q, Some(&new), Some(&mut old)), 0);
+        assert_eq!(x::mq_setattr(q, core::ptr::from_ref(&new), core::ptr::from_mut(&mut old)), 0);
         assert_eq!((old.flags, old.maxmsg, old.msgsize, old.curmsgs), (0, 3, 8, 1), "the old attributes");
         let a = attr_of(q);
         assert_eq!((a.flags, a.maxmsg, a.msgsize, a.curmsgs), (i64::from(O_NONBLOCK), 3, 8, 1), "only O_NONBLOCK changes");
@@ -728,12 +728,12 @@ fn s25_3_f_0() {
         assert!(recv(q, 7).is_none() && errno::get() == Errno::EMSGSIZE.get(), "EMSGSIZE: buffer below mq_msgsize");
         let b = mq(c"/f0", O_RDWR, 0, None);
         let past = Timespec { sec: 0, nsec: 0 };
-        assert!(fails(x::mq_timedsend(b, c"m".as_ptr(), 1, 0, Some(&past)) as isize, Errno::ETIMEDOUT), "ETIMEDOUT: full");
+        assert!(fails(x::mq_timedsend(b, c"m".as_ptr(), 1, 0, core::ptr::from_ref(&past)) as isize, Errno::ETIMEDOUT), "ETIMEDOUT: full");
         let bad = Timespec { sec: 0, nsec: 1_000_000_000 };
-        assert!(fails(x::mq_timedsend(b, c"m".as_ptr(), 1, 0, Some(&bad)) as isize, Errno::EINVAL), "EINVAL: a bad timeout");
+        assert!(fails(x::mq_timedsend(b, c"m".as_ptr(), 1, 0, core::ptr::from_ref(&bad)) as isize, Errno::EINVAL), "EINVAL: a bad timeout");
         let mut buf = [0u8; 8];
         recv(q, 8).unwrap();
-        assert!(fails(x::mq_timedreceive(b, buf.as_mut_ptr().cast(), 8, None, Some(&past)), Errno::ETIMEDOUT), "ETIMEDOUT: empty");
+        assert!(fails(x::mq_timedreceive(b, buf.as_mut_ptr().cast(), 8, core::ptr::null_mut(), core::ptr::from_ref(&past)), Errno::ETIMEDOUT), "ETIMEDOUT: empty");
         assert!(fails(mq_put(-1, b"m", 0) as isize, Errno::EBADF), "EBADF");
         let ro = mq(c"/f0", O_RDONLY, 0, None);
         let wo = mq(c"/f0", O_WRONLY, 0, None);

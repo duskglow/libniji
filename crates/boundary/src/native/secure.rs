@@ -24,5 +24,5 @@ export! { "NIJI_NATIVE_1";
 /// NULL with length 0 does nothing.
 pub extern "C" fn niji_secure_zero(ptr: *mut c_void, len: usize) -> i64 {
     // UNSAFE(slice) SAFETY: ptr is valid for writing len bytes (the native slice convention).
-    abi::done(unsafe { conv::buf_mut(ptr, len) }.map(conv::secure_zero))
+    abi::done(unsafe { conv::buf_uninit(ptr, len) }.map(conv::secure_zero_uninit))
 }}

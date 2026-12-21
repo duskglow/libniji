@@ -574,59 +574,71 @@ pub(crate) fn locale_object(addr: usize) -> Option<&'static [AtomicUsize]> {
     Some(w)
 }
 
-/// The words of a `FILE` (§12; D-12.11). Crate-private contract: `addr` is a `FILE *` a C
-/// caller passed (spec §12: anything but a stream the library opened, or a standard stream,
-/// is undefined behaviour of the caller) or one from the open-streams list: an 8-aligned object
-/// of `FILE_WORDS` words, a library-allocated stream or an exported standard stream. Such
-/// memory is never unmapped (closed streams are recycled, not freed).
-pub(crate) fn file_words(addr: usize) -> Option<&'static [AtomicUsize]> {
+/// The words of a `FILE` (§12). Crate-private contract: `addr` is a `FILE *` a C caller passed
+/// (anything but an open stream or a standard stream is caller UB) or one from the open-streams
+/// list: an 8-aligned object of `FILE_WORDS` words. Caller-opened slots are freed by `fclose`
+/// (deferred while an active cookie callback holds the slot), so the caller must keep the
+/// returned borrow within the stream's live lifetime.
+pub(crate) fn file_words<'a>(addr: usize) -> Option<&'a [AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a live FILE object of FILE_WORDS words.
+    // SAFETY: a live FILE object of FILE_WORDS words for `'a`.
     let w = unsafe { words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS) };
     Some(w)
 }
 
-/// [`file_words`] with no null or alignment test, for the `getc`/`putc` front paths
-/// (PERF-STDIO-UNLOCKED-TRIM, owner #1654: libc is not a security boundary). Contract: `addr`
-/// is a `FILE *` the caller holds, as [`file_words`] requires; a null or misaligned pointer is
-/// the caller's undefined behaviour and faults on the first window load, as in the reference.
+/// [`file_words`] with no null or alignment test, for the `getc`/`putc` front paths. Contract:
+/// `addr` is a `FILE *` the caller holds, as [`file_words`] requires; a null or misaligned
+/// pointer is the caller's undefined behaviour and faults on the first window load.
 #[inline(always)]
-pub(crate) fn file_words_trusted(addr: usize) -> &'static [AtomicUsize] {
+pub(crate) fn file_words_trusted<'a>(addr: usize) -> &'a [AtomicUsize] {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a live FILE object of FILE_WORDS words (the caller's valid stream).
+    // SAFETY: a live FILE object of FILE_WORDS words for `'a`.
     unsafe {
         words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS)
     }
 }
 
-/// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored,
-/// the address of a lock in a slot it leaked (never freed).
-pub(crate) fn stream_lock_at(addr: usize) -> &'static niji_legacy::stdio_compat::StreamLock {
+/// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored in a
+/// live slot (or a standard stream's slot), kept alive for the lifetime of `_scope`.
+pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_legacy::stdio_compat::StreamLock {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a leaked StreamLock that lives for the rest of the process; shared access only.
+    // SAFETY: a live StreamLock for the lifetime of `_scope`; shared access only.
     unsafe {
         &*core::ptr::with_exposed_provenance::<niji_legacy::stdio_compat::StreamLock>(addr)
     }
 }
 
-/// A stream's record. Crate-private contract: `addr` is an `_codecvt` word `crate::stdio`
-/// stored, the address of the record in a slot it leaked (never freed), and the caller holds
-/// that stream's lock (or the caller of the C function does, for the `_unlocked` forms, as
-/// their contract requires), so no other reference to it exists meanwhile.
-#[allow(clippy::mut_from_ref)]
-pub(crate) fn stream_ext_at(addr: usize) -> &'static mut niji_legacy::stdio_compat::Ext {
+/// A stream slot's active-callback use counter. Crate-private contract: `addr` is the 4-aligned
+/// address of `Slot::use_state` in a live stream slot, kept alive for the lifetime of `_scope`.
+pub(crate) fn slot_use_state(_scope: &crate::stdio::Glue, addr: usize) -> Option<&AtomicU32> {
+    if addr == 0 || !addr.is_multiple_of(4) {
+        return None;
+    }
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a leaked Ext that lives for the rest of the process, used under its stream's lock.
-    unsafe {
-        &mut *core::ptr::with_exposed_provenance_mut::<niji_legacy::stdio_compat::Ext>(addr)
-    }
+    // SAFETY: a live, 4-aligned `AtomicU32` inside an open or pinned stream slot.
+    let w = unsafe { words32_at(addr, 1) };
+    w.first()
+}
+
+/// Run `f` with exclusive access to a stream's record, scoping the `&mut Ext` borrow strictly
+/// to `f` (never `'static`). Crate-private contract: `addr` is an `_codecvt` word `crate::stdio`
+/// stored in a live slot, and the caller holds that stream's lock (or the C caller does for
+/// `_unlocked` forms) with no other live reference to the record (cookie callbacks run on a
+/// stack-local copy, never holding this reference).
+#[inline(always)]
+pub(crate) fn with_stream_ext<R>(addr: usize, f: impl FnOnce(&mut niji_legacy::stdio_compat::Ext) -> R) -> R {
+    // UNSAFE(slice): the contract above.
+    #[allow(unsafe_code)]
+    // SAFETY: a live stream slot's Ext, accessed exclusively for the duration of `f`.
+    let ext = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<niji_legacy::stdio_compat::Ext>(addr) };
+    f(ext)
 }
 
 /// A value a stream's slot keeps at a leaked address, e.g. its `fprintf` plan cache (D-12.21).
@@ -645,15 +657,18 @@ pub(crate) fn leaked_at<T>(addr: usize) -> &'static mut T {
 }
 
 /// Memory a stream owns or a caller gave it (a buffer, an `fmemopen` buffer, a growing
-/// buffer). Crate-private contract: `len` bytes at `addr` stay valid and writable while the
-/// stream uses them (the stream's own allocation, or the caller's under §12.3), and the caller
-/// holds the stream's lock.
-pub(crate) fn stream_bytes(addr: usize, len: usize) -> &'static mut [u8] {
+/// buffer). Crate-private contract: `len` bytes at `addr` stay valid and writable for the
+/// lifetime of `_scope`, with no aliasing reference meanwhile.
+#[allow(clippy::mut_from_ref, reason = "returns exclusive view of stream memory scoped to `_scope`")]
+pub(crate) fn stream_bytes(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &mut [u8] {
+    if len == 0 || addr == 0 {
+        return &mut [];
+    }
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: the contract above.
+    // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow.
     unsafe {
-        crate::conv::bytes_at_mut(addr, len)
+        core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len)
     }
 }
 

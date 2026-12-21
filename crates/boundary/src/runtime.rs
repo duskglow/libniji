@@ -236,6 +236,8 @@ const R_X86_64_IRELATIVE: usize = 37;
 /// (the target words lie in `.got`, which RELRO covers).
 // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
 #[inline(always)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn apply_irelative() {
     let (start, end) = (ffi::niji_link_rela_iplt_start(), ffi::niji_link_rela_iplt_end());
     // `Elf64_Rela`: r_offset, r_info, r_addend.
@@ -252,12 +254,16 @@ fn apply_irelative() {
         if info & 0xffff_ffff != R_X86_64_IRELATIVE {
             die(b"unexpected relocation type in a static executable's .rela.iplt");
         }
-        let target = usize::from_ne_bytes(ffi::niji_machine_call0(addend).to_ne_bytes());
+        let target = usize::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call0(addend) }.to_ne_bytes());
         mem.set_word(offset, 0, target);
     }
 }
 
 /// Call each `void (*)(int, char **, char **)` in the array `[start, end)`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn run_array(start: usize, end: usize, argc: c_int, argv: usize, envp: usize) {
     let n = end.saturating_sub(start) / 8;
     // UNSAFE(slice): a constructor array of the executable.
@@ -269,7 +275,9 @@ fn run_array(start: usize, end: usize, argc: c_int, argv: usize, envp: usize) {
         let f = usize::try_from(f).unwrap_or(0);
         if f != 0 && f != usize::MAX {
             let a = usize::from_ne_bytes(i64::from(argc).to_ne_bytes());
-            let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), i64::from_ne_bytes(argv.to_ne_bytes()), i64::from_ne_bytes(envp.to_ne_bytes()));
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), i64::from_ne_bytes(argv.to_ne_bytes()), i64::from_ne_bytes(envp.to_ne_bytes())) };
         }
     }
 }
@@ -278,6 +286,8 @@ fn run_array(start: usize, end: usize, argc: c_int, argv: usize, envp: usize) {
 /// in reverse, then `_fini`.
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn run_fini() {
     let (start, end) = (ffi::niji_link_fini_start(), ffi::niji_link_fini_end());
     let n = end.saturating_sub(start) / 8;
@@ -288,12 +298,16 @@ extern "C" fn run_fini() {
     for &f in fns.iter().rev() {
         let f = usize::try_from(f).unwrap_or(0);
         if f != 0 && f != usize::MAX {
-            let _ = ffi::niji_machine_call0(f);
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call0(f) };
         }
     }
     let fini = ffi::niji_link_fini();
     if fini != 0 {
-        let _ = ffi::niji_machine_call0(fini);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call0(fini) };
     }
 }
 
@@ -340,6 +354,8 @@ fn publish(argv_addr: usize, n_args: usize, envp: usize, stack_end: usize) {
 /// code it had (a borrowed `Auxv` there was spilled to the stack on every start).
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn exec_stacks_at_start() {
     // The loader's walk itself (stored above), not the exported, interposable `dl_iterate_phdr`:
     // a call to that export binds a GOT slot every dynamic start resolves (one more symbol lookup,
@@ -347,7 +363,9 @@ fn exec_stacks_at_start() {
     let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let cb = i64::from_ne_bytes(u64::try_from((asks_exec_stack as *const ()).expose_provenance()).unwrap_or(0).to_ne_bytes());
-    if walk == 0 || crate::posix::s27_dynlink::int_result(crate::ffi::niji_machine_call3(walk, cb, 0, 0)) == 0 {
+    if walk == 0 || crate::posix::s27_dynlink::int_result(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(walk, cb, 0, 0) }) == 0 {
         return;
     }
     let auxv = process::AUXV_ADDR.load(Acquire);
@@ -478,6 +496,8 @@ static PROGRAM_INIT: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 /// old crt1's `fini` is not registered: `rtld_fini` already runs the program's termination, and
 /// running `fini` as well would run its `.fini_array` twice.
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: Option<Fn0>, rtld_fini: Option<Fn0>) -> ! {
     let n_args = usize::try_from(argc).unwrap_or(0);
     let envp = argv_addr.wrapping_add(n_args.wrapping_add(1).wrapping_mul(8));
@@ -517,12 +537,16 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     match init {
         // Before 2.34, crt1 passed `__libc_csu_init(argc, argv, envp)`, which runs the arrays.
         Some(f) => {
-            let _ = ffi::niji_machine_call3(addr0(f), i64::from(argc), a(argv_addr), a(envp));
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(addr0(f), i64::from(argc), a(argv_addr), a(envp)) };
         }
         None => {
             let [dt_init, array, len] = PROGRAM_INIT.each_ref().map(|w| w.load(Relaxed));
             if dt_init != 0 {
-                let _ = ffi::niji_machine_call3(dt_init, i64::from(argc), a(argv_addr), a(envp));
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { ffi::niji_machine_call3(dt_init, i64::from(argc), a(argv_addr), a(envp)) };
             }
             if array != 0 {
                 run_array(array, array.wrapping_add(len.wrapping_mul(8)), argc, argv_addr, envp);
@@ -559,8 +583,13 @@ fn shstk_static_start(tunables: &Tunables, aux: &Auxv<'_>) -> Option<u64> {
     let headers = unsafe { crate::conv::bytes_at(phdr, phnum.saturating_mul(PHDR_SIZE)) };
     let word = |h: &[u8], at: usize| h.get(at..at.saturating_add(8)).and_then(|b| b.try_into().ok()).map_or(0, u64::from_le_bytes);
     let entries = || headers.as_chunks::<PHDR_SIZE>().0.iter().map(|h| (word(h, 0) & 0xffff_ffff, word(h, 16), word(h, 32)));
-    // The load bias: PT_PHDR's address against AT_PHDR (a static PIE), else 0.
-    let bias = entries().find(|e| e.0 == u64::from(pt::PHDR)).map_or(0, |e| u64::try_from(phdr).unwrap_or(0).wrapping_sub(e.1));
+    // The load bias: EXE_BIAS when static-PIE startup set it (GNU ld omits PT_PHDR), else PT_PHDR against AT_PHDR, else 0.
+    let exe_bias = process::EXE_BIAS.load(Acquire);
+    let bias = if exe_bias != 0 {
+        u64::try_from(exe_bias).unwrap_or(0)
+    } else {
+        entries().find(|e| e.0 == u64::from(pt::PHDR)).map_or(0, |e| u64::try_from(phdr).unwrap_or(0).wrapping_sub(e.1))
+    };
     let (_, vaddr, filesz) = entries().find(|e| e.0 == u64::from(pt::GNU_PROPERTY))?;
     let at = usize::try_from(bias.wrapping_add(vaddr)).ok()?;
     // UNSAFE(slice): the program's property note, inside its first loaded segment.
@@ -593,6 +622,8 @@ pub(crate) fn shstk_off_everywhere() {
 /// static-PIE start `niji-rcrt1.o` calls (`niji_start_main_static_pie`, D-27.10).
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c_char, init: Option<Fn0>, fini: Option<Fn0>, rtld_fini: Option<Fn0>, stack_end: *mut c_void) -> ! {
     // libniji's `ld.so` ran steps 1-4 already (D-27.24). It passes its termination function, so a
     // set flag is taken without the thread-pointer query below (one system call per dynamic start,
@@ -700,7 +731,9 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     // The decision is cold; only the enable stays here, in the frame that never returns.
     if static_program && tunables.shstk == Some(true)
         && let Some(lock) = shstk_static_start(&tunables, &aux) {
-            let _ = ffi::niji_machine_shstk_enter(lock);
+            let _ =
+                // UNSAFE(extern) SAFETY: called from the non-returning startup frame so the shadow-stack jump return is valid.
+                unsafe { ffi::niji_machine_shstk_enter(lock) };
         }
     // The classed entries (D-4.53): on the AVX2 class, the AVX2 page moves over the SSE2 page,
     // here, with one thread and before the program's IFUNC resolvers and constructors. A program
@@ -779,7 +812,9 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
             run_array(ffi::niji_link_preinit_start(), ffi::niji_link_preinit_end(), argc, argv_addr, envp);
             let init = ffi::niji_link_init();
             if init != 0 {
-                let _ = ffi::niji_machine_call0(init);
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { ffi::niji_machine_call0(init) };
             }
             run_array(ffi::niji_link_init_start(), ffi::niji_link_init_end(), argc, argv_addr, envp);
         }

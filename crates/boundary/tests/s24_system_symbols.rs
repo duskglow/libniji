@@ -283,7 +283,7 @@ fn sym_fpathconf() {
     let pc = names("pc");
     let mut diffs = Vec::new();
     let mut p = [-1; 2];
-    niji_boundary::posix::s25_ipc::pipe(Some(&mut p));
+    niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p));
     for (label, target) in [("/", 0), ("pipe", 1)] {
         let fd = if target == 0 { niji_boundary::posix::s11_lowio::niji_open3(c"/".as_ptr(), 0o200000, 0) } else { p[0] };
         let open = if target == 0 { "int fd = open(\"/\", 0200000);".to_string() } else { "int fd[2]; pipe(fd);".to_string() };
@@ -335,9 +335,9 @@ fn sym_get_phys_pages() {
 #[test]
 fn sym_getcpu() {
     let (mut cpu, mut node) = (u32::MAX, u32::MAX);
-    assert_eq!(s::getcpu(Some(&mut cpu), Some(&mut node)), 0);
+    assert_eq!(s::getcpu(core::ptr::from_mut(&mut cpu), core::ptr::from_mut(&mut node)), 0);
     assert!((cpu as i64) < s::sysconf(83) && node < 1024);
-    assert_eq!(s::getcpu(None, None), 0, "either may be NULL");
+    assert_eq!(s::getcpu(core::ptr::null_mut(), core::ptr::null_mut()), 0, "either may be NULL");
 }
 
 // s24_5_c_3: getdomainname returns the kernel's NIS domain name (uname's `domainname` field), not a DNS domain.
@@ -356,7 +356,7 @@ fn sym___getdomainname_chk() {
 #[test]
 fn sym_getdtablesize() {
     let mut l = Rlimit { cur: 0, max: 0 };
-    s::getrlimit(RLIMIT_NOFILE, Some(&mut l));
+    s::getrlimit(RLIMIT_NOFILE, core::ptr::from_mut(&mut l));
     assert_eq!(s::getdtablesize() as u64, l.cur.min(i32::MAX as u64));
 }
 
@@ -430,7 +430,7 @@ fn text(p: *const core::ffi::c_char) -> String {
 
 fn uts() -> Utsname {
     let mut u = Utsname::default();
-    assert_eq!(s::uname(Some(&mut u)), 0);
+    assert_eq!(s::uname(core::ptr::from_mut(&mut u)), 0);
     u
 }
 
@@ -488,27 +488,27 @@ fn sym_getpriority() {
 #[test]
 fn sym_getrlimit() {
     let mut l = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::getrlimit(RLIMIT_NOFILE, Some(&mut l)), 0);
+    assert_eq!(s::getrlimit(RLIMIT_NOFILE, core::ptr::from_mut(&mut l)), 0);
     let line = std::fs::read_to_string("/proc/self/limits").unwrap();
     let row = line.lines().find(|r| r.starts_with("Max open files")).unwrap();
     let nums: Vec<u64> = row.split_whitespace().filter_map(|w| w.parse().ok()).collect();
     assert_eq!((l.cur, l.max), (nums[0], nums[1]), "the kernel's record");
     errno::set_raw(0);
-    assert!(fails(s::getrlimit(99, Some(&mut l)) as isize, EINVAL));
-    assert!(fails(s::getrlimit(RLIMIT_NOFILE, None) as isize, EFAULT));
+    assert!(fails(s::getrlimit(99, core::ptr::from_mut(&mut l)) as isize, EINVAL));
+    assert!(fails(s::getrlimit(RLIMIT_NOFILE, core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_getrlimit64() {
     let mut l = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::getrlimit64(RLIMIT_NOFILE, Some(&mut l)), 0);
+    assert_eq!(s::getrlimit64(RLIMIT_NOFILE, core::ptr::from_mut(&mut l)), 0);
     let line = std::fs::read_to_string("/proc/self/limits").unwrap();
     let row = line.lines().find(|r| r.starts_with("Max open files")).unwrap();
     let nums: Vec<u64> = row.split_whitespace().filter_map(|w| w.parse().ok()).collect();
     assert_eq!((l.cur, l.max), (nums[0], nums[1]), "the kernel's record");
     errno::set_raw(0);
-    assert!(fails(s::getrlimit64(99, Some(&mut l)) as isize, EINVAL));
-    assert!(fails(s::getrlimit64(RLIMIT_NOFILE, None) as isize, EFAULT));
+    assert!(fails(s::getrlimit64(99, core::ptr::from_mut(&mut l)) as isize, EINVAL));
+    assert!(fails(s::getrlimit64(RLIMIT_NOFILE, core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
@@ -519,7 +519,7 @@ fn sym_getrusage() {
     let spin = std::time::Instant::now();
     let mut t = Rusage::default();
     while spin.elapsed() < std::time::Duration::from_secs(10) {
-        assert_eq!(s::getrusage(1, Some(&mut t)), 0);
+        assert_eq!(s::getrusage(1, core::ptr::from_mut(&mut t)), 0);
         if t.utime.sec * 1_000_000 + t.utime.usec >= 20_000 {
             break;
         }
@@ -527,12 +527,12 @@ fn sym_getrusage() {
             std::hint::black_box(0);
         }
     }
-    assert_eq!(s::getrusage(0, Some(&mut r)), 0);
+    assert_eq!(s::getrusage(0, core::ptr::from_mut(&mut r)), 0);
     assert!(r.utime.sec * 1_000_000 + r.utime.usec >= 15_000, "user time");
     assert!(r.maxrss > 0 && r.minflt > 0);
-    assert_eq!(s::getrusage(1, Some(&mut r)), 0, "RUSAGE_THREAD");
+    assert_eq!(s::getrusage(1, core::ptr::from_mut(&mut r)), 0, "RUSAGE_THREAD");
     errno::set_raw(0);
-    assert!(fails(s::getrusage(7, Some(&mut r)) as isize, EINVAL));
+    assert!(fails(s::getrusage(7, core::ptr::from_mut(&mut r)) as isize, EINVAL));
 }
 
 #[test]
@@ -689,23 +689,23 @@ fn sym_pathconf() {
 #[test]
 fn sym_prlimit64() {
     let mut old = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::prlimit64(0, RLIMIT_NOFILE, None, Some(&mut old)), 0);
+    assert_eq!(s::prlimit64(0, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut old)), 0);
     let mut own = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::prlimit64(std::process::id() as i32, RLIMIT_NOFILE, None, Some(&mut own)), 0, "by PID");
+    assert_eq!(s::prlimit64(std::process::id() as i32, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut own)), 0, "by PID");
     assert_eq!(old, own);
     errno::set_raw(0);
-    assert!(fails(s::prlimit64(i32::MAX - 1, RLIMIT_NOFILE, None, Some(&mut old)) as isize, ESRCH));
+    assert!(fails(s::prlimit64(i32::MAX - 1, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut old)) as isize, ESRCH));
 }
 
 #[test]
 fn sym_prlimit() {
     let mut old = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::prlimit(0, RLIMIT_NOFILE, None, Some(&mut old)), 0);
+    assert_eq!(s::prlimit(0, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut old)), 0);
     let mut own = Rlimit { cur: 0, max: 0 };
-    assert_eq!(s::prlimit(std::process::id() as i32, RLIMIT_NOFILE, None, Some(&mut own)), 0, "by PID");
+    assert_eq!(s::prlimit(std::process::id() as i32, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut own)), 0, "by PID");
     assert_eq!(old, own);
     errno::set_raw(0);
-    assert!(fails(s::prlimit(i32::MAX - 1, RLIMIT_NOFILE, None, Some(&mut old)) as isize, ESRCH));
+    assert!(fails(s::prlimit(i32::MAX - 1, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut old)) as isize, ESRCH));
 }
 
 symbol!(sym_query_module, "query_module", "24", "2.2.5", r##"(no installed header declares it)"##);
@@ -910,7 +910,7 @@ fn sym_sched_setattr() {
         assert!(fails(s::sched_setattr(0x3fff_fff0, (&raw mut a).cast(), 0) as isize, ESRCH), "no such thread");
         assert!(fails(s::sched_setattr(0, 8 as *mut _, 0) as isize, EFAULT), "unreadable attr");
         let mut rt = Rlimit::default();
-        assert_eq!(s::getrlimit(14, Some(&mut rt)), 0, "RLIMIT_RTPRIO");
+        assert_eq!(s::getrlimit(14, core::ptr::from_mut(&mut rt)), 0, "RLIMIT_RTPRIO");
         if root() || rt.cur != 0 {
             eprintln!("sym_sched_setattr: EPERM for SCHED_FIFO not checked (root or RLIMIT_RTPRIO {})", rt.cur);
         } else {
@@ -932,19 +932,19 @@ fn sym_sched_getcpu() {
 #[test]
 fn sym___sched_getparam() {
     let mut p = SchedParam { priority: 9 };
-    assert_eq!(s::__sched_getparam(0, Some(&mut p)), 0);
+    assert_eq!(s::__sched_getparam(0, core::ptr::from_mut(&mut p)), 0);
     assert_eq!(p.priority, 0);
     errno::set_raw(0);
-    assert!(fails(s::__sched_getparam(i32::MAX - 1, Some(&mut p)) as isize, ESRCH));
+    assert!(fails(s::__sched_getparam(i32::MAX - 1, core::ptr::from_mut(&mut p)) as isize, ESRCH));
 }
 
 #[test]
 fn sym_sched_getparam() {
     let mut p = SchedParam { priority: 9 };
-    assert_eq!(s::sched_getparam(0, Some(&mut p)), 0);
+    assert_eq!(s::sched_getparam(0, core::ptr::from_mut(&mut p)), 0);
     assert_eq!(p.priority, 0);
     errno::set_raw(0);
-    assert!(fails(s::sched_getparam(i32::MAX - 1, Some(&mut p)) as isize, ESRCH));
+    assert!(fails(s::sched_getparam(i32::MAX - 1, core::ptr::from_mut(&mut p)) as isize, ESRCH));
 }
 
 #[test]
@@ -964,7 +964,7 @@ fn sym_sched_getscheduler() {
 #[test]
 fn sym_sched_rr_get_interval() {
     let mut ts = Timespec { sec: 9, nsec: 9 };
-    assert_eq!(s::sched_rr_get_interval(0, Some(&mut ts)), 0);
+    assert_eq!(s::sched_rr_get_interval(0, core::ptr::from_mut(&mut ts)), 0);
     assert!(ts.sec < 9);
 }
 
@@ -988,31 +988,31 @@ fn sym_sched_setaffinity() {
 
 #[test]
 fn sym_sched_setparam() {
-    assert_eq!(s::sched_setparam(0, Some(&SchedParam { priority: 0 })), 0);
+    assert_eq!(s::sched_setparam(0, core::ptr::from_ref(&SchedParam { priority: 0 })), 0);
     errno::set_raw(0);
-    assert!(fails(s::sched_setparam(0, Some(&SchedParam { priority: 5 })) as isize, EINVAL), "SCHED_OTHER takes only 0");
+    assert!(fails(s::sched_setparam(0, core::ptr::from_ref(&SchedParam { priority: 5 })) as isize, EINVAL), "SCHED_OTHER takes only 0");
 }
 
 #[test]
 fn sym___sched_setscheduler() {
     let p = SchedParam { priority: 0 };
-    assert_eq!(s::__sched_setscheduler(0, 0, Some(&p)), 0, "SCHED_OTHER again");
+    assert_eq!(s::__sched_setscheduler(0, 0, core::ptr::from_ref(&p)), 0, "SCHED_OTHER again");
     errno::set_raw(0);
     if !root() {
-        assert!(fails(s::__sched_setscheduler(0, 1, Some(&SchedParam { priority: 10 })) as isize, EPERM), "SCHED_FIFO needs privilege");
+        assert!(fails(s::__sched_setscheduler(0, 1, core::ptr::from_ref(&SchedParam { priority: 10 })) as isize, EPERM), "SCHED_FIFO needs privilege");
     }
-    assert!(fails(s::__sched_setscheduler(0, 0, None) as isize, EFAULT));
+    assert!(fails(s::__sched_setscheduler(0, 0, core::ptr::null()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_sched_setscheduler() {
     let p = SchedParam { priority: 0 };
-    assert_eq!(s::sched_setscheduler(0, 0, Some(&p)), 0, "SCHED_OTHER again");
+    assert_eq!(s::sched_setscheduler(0, 0, core::ptr::from_ref(&p)), 0, "SCHED_OTHER again");
     errno::set_raw(0);
     if !root() {
-        assert!(fails(s::sched_setscheduler(0, 1, Some(&SchedParam { priority: 10 })) as isize, EPERM), "SCHED_FIFO needs privilege");
+        assert!(fails(s::sched_setscheduler(0, 1, core::ptr::from_ref(&SchedParam { priority: 10 })) as isize, EPERM), "SCHED_FIFO needs privilege");
     }
-    assert!(fails(s::sched_setscheduler(0, 0, None) as isize, EFAULT));
+    assert!(fails(s::sched_setscheduler(0, 0, core::ptr::null()) as isize, EFAULT));
 }
 
 #[test]
@@ -1099,12 +1099,12 @@ fn sym_setpriority() {
 fn sym_setrlimit() {
     if std::env::var("NIJI_S24_RL").is_ok() {
         let mut l = Rlimit { cur: 0, max: 0 };
-        s::getrlimit(RLIMIT_CORE, Some(&mut l));
-        let ok = s::setrlimit(RLIMIT_CORE, Some(&Rlimit { cur: 0, max: l.max })) == 0;
+        s::getrlimit(RLIMIT_CORE, core::ptr::from_mut(&mut l));
+        let ok = s::setrlimit(RLIMIT_CORE, core::ptr::from_ref(&Rlimit { cur: 0, max: l.max })) == 0;
         let mut after = Rlimit { cur: 9, max: 9 };
-        s::getrlimit(RLIMIT_CORE, Some(&mut after));
+        s::getrlimit(RLIMIT_CORE, core::ptr::from_mut(&mut after));
         errno::set_raw(0);
-        let raise = root() || (l.max != u64::MAX && fails(s::setrlimit(RLIMIT_CORE, Some(&Rlimit { cur: 0, max: u64::MAX })) as isize, EPERM)) || l.max == u64::MAX;
+        let raise = root() || (l.max != u64::MAX && fails(s::setrlimit(RLIMIT_CORE, core::ptr::from_ref(&Rlimit { cur: 0, max: u64::MAX })) as isize, EPERM)) || l.max == u64::MAX;
         std::process::exit(if ok && after.cur == 0 && raise { 0 } else { 1 });
     }
     let o = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1120,12 +1120,12 @@ fn sym_setrlimit() {
 fn sym_setrlimit64() {
     if std::env::var("NIJI_S24_RL").is_ok() {
         let mut l = Rlimit { cur: 0, max: 0 };
-        s::getrlimit(RLIMIT_CORE, Some(&mut l));
-        let ok = s::setrlimit64(RLIMIT_CORE, Some(&Rlimit { cur: 0, max: l.max })) == 0;
+        s::getrlimit(RLIMIT_CORE, core::ptr::from_mut(&mut l));
+        let ok = s::setrlimit64(RLIMIT_CORE, core::ptr::from_ref(&Rlimit { cur: 0, max: l.max })) == 0;
         let mut after = Rlimit { cur: 9, max: 9 };
-        s::getrlimit(RLIMIT_CORE, Some(&mut after));
+        s::getrlimit(RLIMIT_CORE, core::ptr::from_mut(&mut after));
         errno::set_raw(0);
-        let raise = root() || (l.max != u64::MAX && fails(s::setrlimit64(RLIMIT_CORE, Some(&Rlimit { cur: 0, max: u64::MAX })) as isize, EPERM)) || l.max == u64::MAX;
+        let raise = root() || (l.max != u64::MAX && fails(s::setrlimit64(RLIMIT_CORE, core::ptr::from_ref(&Rlimit { cur: 0, max: u64::MAX })) as isize, EPERM)) || l.max == u64::MAX;
         std::process::exit(if ok && after.cur == 0 && raise { 0 } else { 1 });
     }
     let o = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1179,18 +1179,18 @@ symbol!(sym_sysctl, "sysctl", "24", "2.2.5", r##"(no installed header declares i
 #[test]
 fn sym_sysinfo() {
     let mut i = Sysinfo::default();
-    assert_eq!(s::sysinfo(Some(&mut i)), 0);
+    assert_eq!(s::sysinfo(core::ptr::from_mut(&mut i)), 0);
     let want = host("sysinfo", "#include <sys/sysinfo.h>\nstruct sysinfo i; sysinfo(&i); printf(\"%lu %lu %u\\n\", i.totalram, i.totalswap, i.mem_unit);");
     assert_eq!(vec![format!("{} {} {}", i.totalram, i.totalswap, i.mem_unit)], want);
     assert!(i.procs > 0 && i.uptime > 0);
     errno::set_raw(0);
-    assert!(fails(s::sysinfo(None) as isize, EFAULT));
+    assert!(fails(s::sysinfo(core::ptr::null_mut()) as isize, EFAULT));
 }
 #[test]
 fn sym_ulimit() {
     let b = s::niji_ulimit2(1, 0);
     let mut l = Rlimit { cur: 0, max: 0 };
-    s::getrlimit(1, Some(&mut l));
+    s::getrlimit(1, core::ptr::from_mut(&mut l));
     assert_eq!(b, if l.cur == u64::MAX { i64::MAX } else { (l.cur / 512) as i64 }, "UL_GETFSIZE: 512-byte blocks");
     errno::set_raw(0);
     assert!(fails(s::niji_ulimit2(42, 0) as isize, EINVAL));
@@ -1201,13 +1201,13 @@ fn sym_ulimit() {
 #[test]
 fn sym_uname() {
     let mut u = Utsname::default();
-    assert_eq!(s::uname(Some(&mut u)), 0);
+    assert_eq!(s::uname(core::ptr::from_mut(&mut u)), 0);
     let text = |f: &[u8; 65]| String::from_utf8_lossy(&f[..f.iter().position(|&b| b == 0).unwrap()]).into_owned();
     let mine = [&u.sysname, &u.nodename, &u.release, &u.version, &u.machine, &u.domainname].map(text).join("|");
     let want = host("uname", "#include <sys/utsname.h>\nstruct utsname u; uname(&u); printf(\"%s|%s|%s|%s|%s|%s\\n\", u.sysname, u.nodename, u.release, u.version, u.machine, u.domainname);");
     assert_eq!(want, vec![mine]);
     errno::set_raw(0);
-    assert!(fails(s::uname(None) as isize, EFAULT));
+    assert!(fails(s::uname(core::ptr::null_mut()) as isize, EFAULT));
 }
 #[test]
 fn sym_unshare() {
@@ -1240,7 +1240,7 @@ fn sym_vlimit() {
     if std::env::var("NIJI_S24_VL").is_ok() {
         let ok = s::vlimit(5, 0) == 0; // LIM_CORE: RLIMIT_CORE's soft limit
         let mut l = Rlimit { cur: 9, max: 9 };
-        s::getrlimit(RLIMIT_CORE, Some(&mut l));
+        s::getrlimit(RLIMIT_CORE, core::ptr::from_mut(&mut l));
         std::process::exit(if ok && l.cur == 0 { 0 } else { 1 });
     }
     let o = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1263,14 +1263,14 @@ fn sym_vtimes() {
         for _ in 0..100_000 {
             std::hint::black_box(0);
         }
-        assert_eq!(s::vtimes(Some(&mut cur), Some(&mut child)), 0);
+        assert_eq!(s::vtimes(core::ptr::from_mut(&mut cur), core::ptr::from_mut(&mut child)), 0);
         if cur.utime >= 3 || spin.elapsed() > std::time::Duration::from_secs(20) {
             break;
         }
     }
     assert!(cur.utime >= 3, "1/60 s units: 50 ms of CPU time is 3");
     assert!(cur.maxrss > 0 && cur.minflt > 0);
-    assert_eq!(s::vtimes(None, Some(&mut child)), 0, "either may be NULL");
+    assert_eq!(s::vtimes(core::ptr::null_mut(), core::ptr::from_mut(&mut child)), 0, "either may be NULL");
 }
 
 #[test]

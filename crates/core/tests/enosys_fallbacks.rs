@@ -349,7 +349,7 @@ fn time_reads_make_no_prctl() {
         }
         assert!(tm::time(None) > 0, "time");
         let mut tv = Timeval::default();
-        assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday");
+        assert_eq!(tm::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::null_mut()), 0, "gettimeofday");
         if zone_installed() {
             // The zone load checks the file; mktime reads the clock for its check.
             let t = 1_700_000_000i64;
@@ -402,7 +402,7 @@ fn vdso_clocks_make_no_system_call() {
                 assert_eq!(tm::clock_gettime(clock, Some(&mut ts)), 0, "clock {clock} through the vDSO");
             }
             let mut tv = Timeval::default();
-            assert_eq!(tm::gettimeofday(Some(&mut tv), None), 0, "gettimeofday through the vDSO");
+            assert_eq!(tm::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::null_mut()), 0, "gettimeofday through the vDSO");
         } else {
             let why = precise.err().unwrap_or_else(|| format!("clock source {}, neither tsc nor kvm-clock", current_clocksource().as_deref().unwrap_or("?")));
             println!("note: {why}: the precise clocks may need the system call; not checked");

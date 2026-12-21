@@ -165,7 +165,7 @@ fn sym_bsd_signal() {
     alone("sym_bsd_signal", || {
         let first = s::bsd_signal(SIGUSR1, handler());
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let bsd = a.flags & SA_RESTART != 0 && a.flags & SA_RESETHAND == 0 && a.mask[0] & (1 << (SIGUSR1 - 1)) != 0;
         s::raise(SIGUSR1);
         s::raise(SIGUSR1);
@@ -305,14 +305,14 @@ fn sym___sigaction() {
     alone("sym___sigaction", || {
         let a = action(with_info as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO);
         let mut old = action(9, 9);
-        let installed = s::__sigaction(SIGUSR1, Some(&a), Some(&mut old)) == 0 && old.handler == 0;
+        let installed = s::__sigaction(SIGUSR1, core::ptr::from_ref(&a), core::ptr::from_mut(&mut old)) == 0 && old.handler == 0;
         s::raise(SIGUSR1);
         let delivered = HITS.load(Ordering::SeqCst) == 1 && INFO_PID.load(Ordering::SeqCst) == std::process::id() as i32;
         let mut now = action(0, 0);
-        s::__sigaction(SIGUSR1, None, Some(&mut now));
+        s::__sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut now));
         let reported = now.handler == a.handler && now.flags & SA_SIGINFO != 0 && now.flags & 0x0400_0000 != 0 && now.restorer != 0;
         errno::set_raw(0);
-        let refused = fails(s::__sigaction(SIGKILL, Some(&a), None) as isize, EINVAL) && fails(s::__sigaction(32, Some(&a), None) as isize, EINVAL) && fails(s::__sigaction(65, None, Some(&mut now)) as isize, EINVAL);
+        let refused = fails(s::__sigaction(SIGKILL, core::ptr::from_ref(&a), core::ptr::null_mut()) as isize, EINVAL) && fails(s::__sigaction(32, core::ptr::from_ref(&a), core::ptr::null_mut()) as isize, EINVAL) && fails(s::__sigaction(65, core::ptr::null(), core::ptr::from_mut(&mut now)) as isize, EINVAL);
         installed && delivered && reported && refused
     });
 }
@@ -322,14 +322,14 @@ fn sym_sigaction() {
     alone("sym_sigaction", || {
         let a = action(with_info as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO);
         let mut old = action(9, 9);
-        let installed = s::sigaction(SIGUSR1, Some(&a), Some(&mut old)) == 0 && old.handler == 0;
+        let installed = s::sigaction(SIGUSR1, core::ptr::from_ref(&a), core::ptr::from_mut(&mut old)) == 0 && old.handler == 0;
         s::raise(SIGUSR1);
         let delivered = HITS.load(Ordering::SeqCst) == 1 && INFO_PID.load(Ordering::SeqCst) == std::process::id() as i32;
         let mut now = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut now));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut now));
         let reported = now.handler == a.handler && now.flags & SA_SIGINFO != 0 && now.flags & 0x0400_0000 != 0 && now.restorer != 0;
         errno::set_raw(0);
-        let refused = fails(s::sigaction(SIGKILL, Some(&a), None) as isize, EINVAL) && fails(s::sigaction(32, Some(&a), None) as isize, EINVAL) && fails(s::sigaction(65, None, Some(&mut now)) as isize, EINVAL);
+        let refused = fails(s::sigaction(SIGKILL, core::ptr::from_ref(&a), core::ptr::null_mut()) as isize, EINVAL) && fails(s::sigaction(32, core::ptr::from_ref(&a), core::ptr::null_mut()) as isize, EINVAL) && fails(s::sigaction(65, core::ptr::null(), core::ptr::from_mut(&mut now)) as isize, EINVAL);
         installed && delivered && reported && refused
     });
 }
@@ -363,17 +363,17 @@ fn sym_sigaltstack() {
         ss.sp = mem.as_mut_ptr() as usize;
         ss.size = mem.len();
         let mut old = StackT::default();
-        let set = s::sigaltstack(Some(&ss), Some(&mut old)) == 0; // (the Rust runtime installs its own first)
+        let set = s::sigaltstack(core::ptr::from_ref(&ss), core::ptr::from_mut(&mut old)) == 0; // (the Rust runtime installs its own first)
         let mut now = StackT::default();
-        s::sigaltstack(None, Some(&mut now));
+        s::sigaltstack(core::ptr::null(), core::ptr::from_mut(&mut now));
         let mut tiny = StackT::default();
         tiny.sp = mem.as_mut_ptr() as usize;
         tiny.size = 16;
         errno::set_raw(0);
-        let small = fails(s::sigaltstack(Some(&tiny), None) as isize, 12); // ENOMEM: below MINSIGSTKSZ
+        let small = fails(s::sigaltstack(core::ptr::from_ref(&tiny), core::ptr::null_mut()) as isize, 12); // ENOMEM: below MINSIGSTKSZ
         let mut off = StackT::default();
         off.flags = 2;
-        s::sigaltstack(Some(&off), None);
+        s::sigaltstack(core::ptr::from_ref(&off), core::ptr::null_mut());
         set && now.sp == ss.sp && now.size == ss.size && small
     });
 }
@@ -381,7 +381,7 @@ fn sym_sigaltstack() {
 #[test]
 fn sym_sigandset() {
     let mut d = empty();
-    assert_eq!(s::sigandset(Some(&mut d), Some(&set_of(&[1, 2, 3])), Some(&set_of(&[2, 3, 4]))), 0);
+    assert_eq!(s::sigandset(core::ptr::from_mut(&mut d), core::ptr::from_ref(&set_of(&[1, 2, 3])), core::ptr::from_ref(&set_of(&[2, 3, 4]))), 0);
     assert_eq!(d.__val[0], 0b110);
 }
 
@@ -442,7 +442,7 @@ fn sym_sigfillset() {
 #[test]
 fn sym_siggetmask() {
     alone("sym_siggetmask", || {
-        s::sigprocmask(SIG_SETMASK, Some(&set_of(&[SIGHUP, SIGALRM])), None);
+        s::sigprocmask(SIG_SETMASK, core::ptr::from_ref(&set_of(&[SIGHUP, SIGALRM])), core::ptr::null_mut());
         s::siggetmask() == (1 << 0) | (1 << 13)
     });
 }
@@ -452,10 +452,10 @@ fn sym_sighold() {
     alone("sym_sighold", || {
         s::sighold(SIGUSR2);
         let mut m = empty();
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         let blocked = s::sigismember(Some(&m), SIGUSR2) == 1;
         s::sigrelse(SIGUSR2);
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         errno::set_raw(0);
         blocked && s::sigismember(Some(&m), SIGUSR2) == 0 && fails(s::sighold(32) as isize, EINVAL) && fails(s::sighold(0) as isize, EINVAL)
     });
@@ -467,7 +467,7 @@ fn sym_sigignore() {
         s::sigignore(SIGUSR1);
         s::raise(SIGUSR1);
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         a.handler == SIG_IGN && fails(s::sigignore(SIGKILL) as isize, EINVAL)
     });
 }
@@ -478,13 +478,13 @@ fn sym_siginterrupt() {
         s::signal(SIGUSR1, handler());
         let off = s::siginterrupt(SIGUSR1, 1) == 0;
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let no_restart = a.flags & SA_RESTART == 0 && a.handler == handler();
         s::signal(SIGUSR1, handler());
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let remembered = a.flags & SA_RESTART == 0;
         s::siginterrupt(SIGUSR1, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         off && no_restart && remembered && a.flags & SA_RESTART != 0
     });
 }
@@ -525,7 +525,7 @@ fn sym_signal() {
     alone("sym_signal", || {
         let first = s::signal(SIGUSR1, handler());
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let bsd = a.flags & SA_RESTART != 0 && a.flags & SA_RESETHAND == 0 && a.mask[0] & (1 << (SIGUSR1 - 1)) != 0;
         s::raise(SIGUSR1);
         s::raise(SIGUSR1);
@@ -540,7 +540,7 @@ fn sym_signal() {
 fn sym_signalfd() {
     alone("sym_signalfd", || {
         let set = set_of(&[SIGUSR1]);
-        s::sigprocmask(SIG_BLOCK, Some(&set), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set), core::ptr::null_mut());
         let fd = s::signalfd(-1, Some(&set), 0o2000000);
         s::raise(SIGUSR1);
         let mut rec = [0u32; 32];
@@ -553,7 +553,7 @@ fn sym_signalfd() {
 #[test]
 fn sym_sigorset() {
     let mut d = empty();
-    assert_eq!(s::sigorset(Some(&mut d), Some(&set_of(&[1])), Some(&set_of(&[64]))), 0);
+    assert_eq!(s::sigorset(core::ptr::from_mut(&mut d), core::ptr::from_ref(&set_of(&[1])), core::ptr::from_ref(&set_of(&[64]))), 0);
     assert_eq!(d.__val[0], 1 | (1 << 63));
 }
 
@@ -561,7 +561,7 @@ fn sym_sigorset() {
 fn sym___sigpause() {
     alone("sym___sigpause", || {
         s::signal(SIGUSR1, handler());
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         let (pid, tid) = (CSys.getpid(), CSys.gettid());
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -577,7 +577,7 @@ fn sym___sigpause() {
 fn sym_sigpause() {
     alone("sym_sigpause", || {
         s::signal(SIGUSR1, handler());
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         let (pid, tid) = (CSys.getpid(), CSys.gettid());
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(50));
@@ -592,7 +592,7 @@ fn sym_sigpause() {
 #[test]
 fn sym_sigpending() {
     alone("sym_sigpending", || {
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1, SIGUSR2])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1, SIGUSR2])), core::ptr::null_mut());
         s::raise(SIGUSR2);
         let mut p = empty();
         s::sigpending(Some(&mut p)) == 0 && s::sigismember(Some(&p), SIGUSR2) == 1 && s::sigismember(Some(&p), SIGUSR1) == 0
@@ -604,16 +604,16 @@ fn sym_sigprocmask() {
     alone("sym_sigprocmask", || {
         let all = { let mut f = empty(); s::sigfillset(Some(&mut f)); f };
         let mut old = empty();
-        s::sigprocmask(SIG_SETMASK, Some(&all), Some(&mut old));
+        s::sigprocmask(SIG_SETMASK, core::ptr::from_ref(&all), core::ptr::from_mut(&mut old));
         let mut now = empty();
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut now));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut now));
         let killstop = s::sigismember(Some(&now), SIGKILL) == 0 && s::sigismember(Some(&now), SIGSTOP) == 0;
         let internal = s::sigismember(Some(&now), 32) == 0;
         let others = s::sigismember(Some(&now), SIGUSR1) == 1 && s::sigismember(Some(&now), 64) == 1;
-        s::sigprocmask(SIG_UNBLOCK, Some(&set_of(&[SIGUSR1])), None);
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut now));
+        s::sigprocmask(SIG_UNBLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut now));
         errno::set_raw(0);
-        let bad = fails(s::sigprocmask(7, Some(&all), None) as isize, EINVAL);
+        let bad = fails(s::sigprocmask(7, core::ptr::from_ref(&all), core::ptr::null_mut()) as isize, EINVAL);
         killstop && internal && others && s::sigismember(Some(&now), SIGUSR1) == 0 && bad
     });
 }
@@ -622,7 +622,7 @@ fn sym_sigprocmask() {
 fn sym_sigqueue() {
     alone("sym_sigqueue", || single_threaded(|| {
         let a = action(with_info as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO);
-        s::sigaction(40, Some(&a), None);
+        s::sigaction(40, core::ptr::from_ref(&a), core::ptr::null_mut());
         let ok = s::sigqueue(CSys.getpid(), 40, 1234) == 0;
         ok && sole_thread() && HITS.load(Ordering::SeqCst) == 1 && INFO_VALUE.load(Ordering::SeqCst) == 1234 && LAST.load(Ordering::SeqCst) == 40
     }));
@@ -633,10 +633,10 @@ fn sym_sigrelse() {
     alone("sym_sigrelse", || {
         s::sighold(SIGUSR2);
         let mut m = empty();
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         let blocked = s::sigismember(Some(&m), SIGUSR2) == 1;
         s::sigrelse(SIGUSR2);
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         errno::set_raw(0);
         blocked && s::sigismember(Some(&m), SIGUSR2) == 0 && fails(s::sigrelse(32) as isize, EINVAL) && fails(s::sigrelse(0) as isize, EINVAL)
     });
@@ -678,23 +678,23 @@ fn sym_sigsetmask() {
 #[test]
 fn sym_sigstack() {
     let mut o = CSigstack::default();
-    assert_eq!(s::sigstack(None, Some(&mut o)), 0);
+    assert_eq!(s::sigstack(core::ptr::null(), core::ptr::from_mut(&mut o)), 0);
     assert_eq!(o.onstack, 0);
     errno::set_raw(0);
-    assert!(fails(s::sigstack(Some(&o), None) as isize, ENOSYS), "setting is not possible: the size is unknown");
+    assert!(fails(s::sigstack(core::ptr::from_ref(&o), core::ptr::null_mut()) as isize, ENOSYS), "setting is not possible: the size is unknown");
 }
 
 #[test]
 fn sym___sigsuspend() {
     alone("sym___sigsuspend", || {
         s::signal(SIGUSR1, handler());
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         s::raise(SIGUSR1);
         let pending = HITS.load(Ordering::SeqCst) == 0;
         errno::set_raw(0);
         let r = s::__sigsuspend(Some(&empty()));
         let mut m = empty();
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         pending && r == -1 && errno::get() == EINTR && HITS.load(Ordering::SeqCst) == 1 && s::sigismember(Some(&m), SIGUSR1) == 1
     });
 }
@@ -703,13 +703,13 @@ fn sym___sigsuspend() {
 fn sym_sigsuspend() {
     alone("sym_sigsuspend", || {
         s::signal(SIGUSR1, handler());
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         s::raise(SIGUSR1);
         let pending = HITS.load(Ordering::SeqCst) == 0;
         errno::set_raw(0);
         let r = s::sigsuspend(Some(&empty()));
         let mut m = empty();
-        s::sigprocmask(SIG_BLOCK, None, Some(&mut m));
+        s::sigprocmask(SIG_BLOCK, core::ptr::null(), core::ptr::from_mut(&mut m));
         pending && r == -1 && errno::get() == EINTR && HITS.load(Ordering::SeqCst) == 1 && s::sigismember(Some(&m), SIGUSR1) == 1
     });
 }
@@ -718,7 +718,7 @@ fn sym_sigsuspend() {
 fn sym_sigtimedwait() {
     alone("sym_sigtimedwait", || {
         let set = set_of(&[SIGUSR2]);
-        s::sigprocmask(SIG_BLOCK, Some(&set), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set), core::ptr::null_mut());
         errno::set_raw(0);
         let r = s::sigtimedwait(Some(&set), None, Some(&Timespec { sec: 0, nsec: 10_000_000 }));
         r == -1 && errno::get() == EAGAIN
@@ -730,12 +730,12 @@ fn sym_sigvec() {
     alone("sym_sigvec", || {
         let v = CSigvec { handler: handler(), mask: 1 << (SIGHUP - 1), flags: 2 }; // SV_INTERRUPT
         let mut old = CSigvec::default();
-        let ok = s::sigvec(SIGUSR1, Some(&v), Some(&mut old)) == 0 && old.handler == 0;
+        let ok = s::sigvec(SIGUSR1, core::ptr::from_ref(&v), core::ptr::from_mut(&mut old)) == 0 && old.handler == 0;
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let mapped = a.flags & SA_RESTART == 0 && a.mask[0] & 1 != 0;
         let mut back = CSigvec::default();
-        s::sigvec(SIGUSR1, None, Some(&mut back));
+        s::sigvec(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut back));
         ok && mapped && back.handler == handler() && back.flags & 2 != 0 && back.mask & 1 != 0
     });
 }
@@ -744,7 +744,7 @@ fn sym_sigvec() {
 fn sym_sigwait() {
     alone("sym_sigwait", || {
         let set = set_of(&[SIGUSR1]);
-        s::sigprocmask(SIG_BLOCK, Some(&set), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set), core::ptr::null_mut());
         s::raise(SIGUSR1);
         let mut got = 0;
         errno::set_raw(0);
@@ -757,7 +757,7 @@ fn sym_sigwaitinfo() {
     alone("sym_sigwaitinfo", || {
         // Thread-directed (a process-directed signal could go to a thread not blocking it).
         let set = set_of(&[SIGUSR2]);
-        s::sigprocmask(SIG_BLOCK, Some(&set), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set), core::ptr::null_mut());
         s::raise(SIGUSR2);
         let mut info = SigInfo::default();
         s::sigwaitinfo(Some(&set), Some(&mut info)) == SIGUSR2 && info.code == -6 && info.pid() == std::process::id() as i32
@@ -769,7 +769,7 @@ fn sym_ssignal() {
     alone("sym_ssignal", || {
         let first = s::ssignal(SIGUSR1, handler());
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let bsd = a.flags & SA_RESTART != 0 && a.flags & SA_RESETHAND == 0 && a.mask[0] & (1 << (SIGUSR1 - 1)) != 0;
         s::raise(SIGUSR1);
         s::raise(SIGUSR1);
@@ -826,11 +826,11 @@ fn sym___sysv_signal() {
     alone("sym___sysv_signal", || {
         s::__sysv_signal(SIGUSR1, handler());
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let svr4 = a.flags & SA_RESETHAND != 0 && a.flags & SA_RESTART == 0 && a.mask[0] == 0;
         s::raise(SIGUSR1);
         let mut after = action(9, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut after));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut after));
         svr4 && HITS.load(Ordering::SeqCst) == 1 && after.handler == 0
     });
 }
@@ -840,11 +840,11 @@ fn sym_sysv_signal() {
     alone("sym_sysv_signal", || {
         s::sysv_signal(SIGUSR1, handler());
         let mut a = action(0, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut a));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut a));
         let svr4 = a.flags & SA_RESETHAND != 0 && a.flags & SA_RESTART == 0 && a.mask[0] == 0;
         s::raise(SIGUSR1);
         let mut after = action(9, 0);
-        s::sigaction(SIGUSR1, None, Some(&mut after));
+        s::sigaction(SIGUSR1, core::ptr::null(), core::ptr::from_mut(&mut after));
         svr4 && HITS.load(Ordering::SeqCst) == 1 && after.handler == 0
     });
 }
@@ -863,7 +863,7 @@ fn sym_tgkill() {
 fn sym___xpg_sigpause() {
     alone("sym___xpg_sigpause", || {
         s::signal(SIGUSR1, handler());
-        s::sigprocmask(SIG_BLOCK, Some(&set_of(&[SIGUSR1])), None);
+        s::sigprocmask(SIG_BLOCK, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         let (pid, tid) = (CSys.getpid(), CSys.gettid());
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(50));

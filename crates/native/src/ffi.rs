@@ -7,7 +7,7 @@
 //! crate may use `unsafe`.
 //!
 //! Rules (the boundary's S4, applied here):
-//! * Every item is declared `safe`, so calls need no `unsafe` block.
+//! * Only items taking integers or Rust references with zero pointer preconditions are `safe`.
 //! * Items whose parameters are integers or Rust references (`&mut Timespec`) are sound for
 //!   every argument by construction: a reference is a valid pointer to an object of the C
 //!   structure's layout (asserted in `clock`, `fs` and `tz`), and the C function writes or
@@ -40,38 +40,38 @@ use crate::nscache::Status as NscacheInfo;
 // UNSAFE(native): Rust cannot call the C library without declaring its functions.
 #[allow(unsafe_code)]
 unsafe extern "C" {
-    safe fn niji_heap_alloc(size: usize, align: usize) -> *mut c_void;
-    safe fn niji_heap_alloc_zeroed(size: usize, align: usize) -> *mut c_void;
-    safe fn niji_heap_alloc_secure(size: usize, align: usize) -> *mut c_void;
-    safe fn niji_heap_realloc(ptr: *mut c_void, size: usize) -> *mut c_void;
-    safe fn niji_heap_free(ptr: *mut c_void);
+    fn niji_heap_alloc(size: usize, align: usize) -> *mut c_void;
+    fn niji_heap_alloc_zeroed(size: usize, align: usize) -> *mut c_void;
+    fn niji_heap_alloc_secure(size: usize, align: usize) -> *mut c_void;
+    fn niji_heap_realloc(ptr: *mut c_void, size: usize) -> *mut c_void;
+    fn niji_heap_free(ptr: *mut c_void);
     /// Declared for completeness of the table check; no safe use (it takes any address).
     #[allow(dead_code)]
-    safe fn niji_heap_usable_size(ptr: *const c_void) -> usize;
-    safe fn niji_secure_zero(ptr: *mut c_void, len: usize) -> i64;
+    fn niji_heap_usable_size(ptr: *const c_void) -> usize;
+    fn niji_secure_zero(ptr: *mut c_void, len: usize) -> i64;
 
-    safe fn niji_env_get(name: *const u8, name_len: usize, buf: *mut u8, buf_len: usize) -> i64;
-    safe fn niji_env_set(name: *const u8, name_len: usize, value: *const u8, value_len: usize, overwrite: u32) -> i64;
-    safe fn niji_env_unset(name: *const u8, name_len: usize) -> i64;
+    fn niji_env_get(name: *const u8, name_len: usize, buf: *mut u8, buf_len: usize) -> i64;
+    fn niji_env_set(name: *const u8, name_len: usize, value: *const u8, value_len: usize, overwrite: u32) -> i64;
+    fn niji_env_unset(name: *const u8, name_len: usize) -> i64;
     pub(crate) safe fn niji_env_count() -> i64;
-    safe fn niji_env_entry(index: usize, buf: *mut u8, buf_len: usize) -> i64;
+    fn niji_env_entry(index: usize, buf: *mut u8, buf_len: usize) -> i64;
     pub(crate) safe fn niji_environ_contract(on: i32) -> i32;
     pub(crate) safe fn niji_environ_reload();
 
-    safe fn niji_fd_read(fd: i32, buf: *mut u8, len: usize) -> i64;
-    safe fn niji_fd_write(fd: i32, buf: *const u8, len: usize) -> i64;
-    safe fn niji_fd_pread(fd: i32, buf: *mut u8, len: usize, offset: i64) -> i64;
-    safe fn niji_fd_pwrite(fd: i32, buf: *const u8, len: usize, offset: i64) -> i64;
+    fn niji_fd_read(fd: i32, buf: *mut u8, len: usize) -> i64;
+    fn niji_fd_write(fd: i32, buf: *const u8, len: usize) -> i64;
+    fn niji_fd_pread(fd: i32, buf: *mut u8, len: usize, offset: i64) -> i64;
+    fn niji_fd_pwrite(fd: i32, buf: *const u8, len: usize, offset: i64) -> i64;
     pub(crate) safe fn niji_fd_close(fd: i32) -> i64;
     pub(crate) safe fn niji_fd_seek(fd: i32, offset: i64, whence: u32) -> i64;
     pub(crate) safe fn niji_fd_stat(fd: i32, out: &mut Stat) -> i64;
 
-    safe fn niji_fs_open(path: *const u8, path_len: usize, flags: u32, mode: u32) -> i64;
-    safe fn niji_fs_stat(path: *const u8, path_len: usize, flags: u32, out: &mut Stat) -> i64;
-    safe fn niji_fs_mkdir(path: *const u8, path_len: usize, mode: u32) -> i64;
-    safe fn niji_fs_unlink(path: *const u8, path_len: usize) -> i64;
-    safe fn niji_fs_rmdir(path: *const u8, path_len: usize) -> i64;
-    safe fn niji_fs_rename(from: *const u8, from_len: usize, to: *const u8, to_len: usize) -> i64;
+    fn niji_fs_open(path: *const u8, path_len: usize, flags: u32, mode: u32) -> i64;
+    fn niji_fs_stat(path: *const u8, path_len: usize, flags: u32, out: &mut Stat) -> i64;
+    fn niji_fs_mkdir(path: *const u8, path_len: usize, mode: u32) -> i64;
+    fn niji_fs_unlink(path: *const u8, path_len: usize) -> i64;
+    fn niji_fs_rmdir(path: *const u8, path_len: usize) -> i64;
+    fn niji_fs_rename(from: *const u8, from_len: usize, to: *const u8, to_len: usize) -> i64;
 
     pub(crate) safe fn niji_clock_realtime(out: &mut Timespec) -> i64;
     pub(crate) safe fn niji_clock_monotonic(out: &mut Timespec) -> i64;
@@ -79,12 +79,12 @@ unsafe extern "C" {
     pub(crate) safe fn niji_tz_to_local(time: i64, out: &mut Tm) -> i64;
     pub(crate) safe fn niji_tz_from_local(tm: &mut Tm, time: &mut i64) -> i64;
 
-    safe fn niji_locale_name(category: i32, buf: *mut u8, buf_len: usize) -> i64;
-    safe fn niji_locale_decimal_point(buf: *mut u8, buf_len: usize) -> i64;
+    fn niji_locale_name(category: i32, buf: *mut u8, buf_len: usize) -> i64;
+    fn niji_locale_decimal_point(buf: *mut u8, buf_len: usize) -> i64;
 
     pub(crate) safe fn niji_process_exit(status: i32) -> !;
     pub(crate) safe fn niji_process_arg_count() -> i64;
-    safe fn niji_process_arg(index: usize, buf: *mut u8, buf_len: usize) -> i64;
+    fn niji_process_arg(index: usize, buf: *mut u8, buf_len: usize) -> i64;
     pub(crate) safe fn niji_process_id() -> i64;
 
     pub(crate) safe fn niji_nscache_enable(on: u32) -> i64;
@@ -102,76 +102,130 @@ unsafe extern "C" {
 
 // ------------------------------------------------------------------------------ slices
 
+// UNSAFE(native): passes live Rust slices to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn env_get(name: &[u8], buf: &mut [u8]) -> i64 {
-    niji_env_get(name.as_ptr(), name.len(), buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `name` and `buf` are live slices; C only accesses `[ptr, ptr + len)`.
+    unsafe { niji_env_get(name.as_ptr(), name.len(), buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes live Rust slices to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn env_set(name: &[u8], value: &[u8], overwrite: bool) -> i64 {
-    niji_env_set(name.as_ptr(), name.len(), value.as_ptr(), value.len(), u32::from(overwrite))
+    // UNSAFE(native) SAFETY: `name` and `value` are live slices; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_env_set(name.as_ptr(), name.len(), value.as_ptr(), value.len(), u32::from(overwrite)) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn env_unset(name: &[u8]) -> i64 {
-    niji_env_unset(name.as_ptr(), name.len())
+    // UNSAFE(native) SAFETY: `name` is a live slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_env_unset(name.as_ptr(), name.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn env_entry(index: usize, buf: &mut [u8]) -> i64 {
-    niji_env_entry(index, buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_env_entry(index, buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fd_read(fd: i32, buf: &mut [u8]) -> i64 {
-    niji_fd_read(fd, buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_fd_read(fd, buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fd_write(fd: i32, buf: &[u8]) -> i64 {
-    niji_fd_write(fd, buf.as_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live readable slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fd_write(fd, buf.as_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fd_pread(fd: i32, buf: &mut [u8], offset: i64) -> i64 {
-    niji_fd_pread(fd, buf.as_mut_ptr(), buf.len(), offset)
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_fd_pread(fd, buf.as_mut_ptr(), buf.len(), offset) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fd_pwrite(fd: i32, buf: &[u8], offset: i64) -> i64 {
-    niji_fd_pwrite(fd, buf.as_ptr(), buf.len(), offset)
+    // UNSAFE(native) SAFETY: `buf` is a live readable slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fd_pwrite(fd, buf.as_ptr(), buf.len(), offset) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_open(path: &[u8], flags: u32, mode: u32) -> i64 {
-    niji_fs_open(path.as_ptr(), path.len(), flags, mode)
+    // UNSAFE(native) SAFETY: `path` is a live slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fs_open(path.as_ptr(), path.len(), flags, mode) }
 }
 
+// UNSAFE(native): passes a live Rust slice and `&mut Stat` to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_stat(path: &[u8], flags: u32, out: &mut Stat) -> i64 {
-    niji_fs_stat(path.as_ptr(), path.len(), flags, out)
+    // UNSAFE(native) SAFETY: `path` is a live slice and `out` is a valid exclusive `Stat` reference.
+    unsafe { niji_fs_stat(path.as_ptr(), path.len(), flags, out) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_mkdir(path: &[u8], mode: u32) -> i64 {
-    niji_fs_mkdir(path.as_ptr(), path.len(), mode)
+    // UNSAFE(native) SAFETY: `path` is a live slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fs_mkdir(path.as_ptr(), path.len(), mode) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_unlink(path: &[u8]) -> i64 {
-    niji_fs_unlink(path.as_ptr(), path.len())
+    // UNSAFE(native) SAFETY: `path` is a live slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fs_unlink(path.as_ptr(), path.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_rmdir(path: &[u8]) -> i64 {
-    niji_fs_rmdir(path.as_ptr(), path.len())
+    // UNSAFE(native) SAFETY: `path` is a live slice; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fs_rmdir(path.as_ptr(), path.len()) }
 }
 
+// UNSAFE(native): passes live Rust slices to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn fs_rename(from: &[u8], to: &[u8]) -> i64 {
-    niji_fs_rename(from.as_ptr(), from.len(), to.as_ptr(), to.len())
+    // UNSAFE(native) SAFETY: `from` and `to` are live slices; C only reads `[ptr, ptr + len)`.
+    unsafe { niji_fs_rename(from.as_ptr(), from.len(), to.as_ptr(), to.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn locale_name(category: i32, buf: &mut [u8]) -> i64 {
-    niji_locale_name(category, buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_locale_name(category, buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn locale_decimal_point(buf: &mut [u8]) -> i64 {
-    niji_locale_decimal_point(buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_locale_decimal_point(buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn process_arg(index: usize, buf: &mut [u8]) -> i64 {
-    niji_process_arg(index, buf.as_mut_ptr(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only writes `[ptr, ptr + len)`.
+    unsafe { niji_process_arg(index, buf.as_mut_ptr(), buf.len()) }
 }
 
+// UNSAFE(native): passes a live Rust slice to the native C ABI.
+#[allow(unsafe_code)]
 pub(crate) fn secure_zero(buf: &mut [u8]) -> i64 {
-    niji_secure_zero(buf.as_mut_ptr().cast(), buf.len())
+    // UNSAFE(native) SAFETY: `buf` is a live writable slice; C only zeroes `[ptr, ptr + len)`.
+    unsafe { niji_secure_zero(buf.as_mut_ptr().cast(), buf.len()) }
 }
 
 // ------------------------------------------------------------------------------ heap
@@ -201,36 +255,44 @@ unsafe impl GlobalAlloc for Allocator {
     // UNSAFE(native): a method of the trait above (its contract is the caller's).
     #[allow(unsafe_code)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        niji_heap_alloc(layout.size(), layout.align()).cast()
+        // UNSAFE(native) SAFETY: `layout` has a valid power-of-two alignment.
+        unsafe { niji_heap_alloc(layout.size(), layout.align()).cast() }
     }
 
     // UNSAFE(native): a method of the trait above.
     #[allow(unsafe_code)]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        niji_heap_alloc_zeroed(layout.size(), layout.align()).cast()
+        // UNSAFE(native) SAFETY: `layout` has a valid power-of-two alignment.
+        unsafe { niji_heap_alloc_zeroed(layout.size(), layout.align()).cast() }
     }
 
     // UNSAFE(native): a method of the trait above.
     #[allow(unsafe_code)]
     unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
-        niji_heap_free(ptr.cast())
+        // UNSAFE(native) SAFETY: `ptr` was allocated by this allocator and is not used after (`GlobalAlloc` contract).
+        unsafe { niji_heap_free(ptr.cast()) }
     }
 
     // UNSAFE(native): a method of the trait above.
     #[allow(unsafe_code)]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         if layout.align() <= HEAP_MIN_ALIGN {
-            return niji_heap_realloc(ptr.cast(), new_size).cast();
+            // UNSAFE(native) SAFETY: `ptr` came from this allocator with alignment <= HEAP_MIN_ALIGN (`GlobalAlloc` contract).
+            unsafe { niji_heap_realloc(ptr.cast(), new_size).cast() }
+        } else {
+            let fresh: *mut u8 =
+                // UNSAFE(native) SAFETY: `layout` has a valid power-of-two alignment.
+                unsafe { niji_heap_alloc(new_size, layout.align()).cast() };
+            if !fresh.is_null() {
+                // UNSAFE(native) SAFETY: `ptr` is a live block of `layout.size()` bytes (the
+                // caller's contract) and `fresh` a new, distinct block of `new_size` bytes; the
+                // copy covers the smaller of the two, so both ranges are in bounds and disjoint.
+                unsafe { core::ptr::copy_nonoverlapping(ptr, fresh, layout.size().min(new_size)) };
+                // UNSAFE(native) SAFETY: `ptr` came from this allocator and is not used after (`GlobalAlloc` contract).
+                unsafe { niji_heap_free(ptr.cast()) };
+            }
+            fresh
         }
-        let fresh: *mut u8 = niji_heap_alloc(new_size, layout.align()).cast();
-        if !fresh.is_null() {
-            // UNSAFE(native) SAFETY: `ptr` is a live block of `layout.size()` bytes (the
-            // caller's contract) and `fresh` a new, distinct block of `new_size` bytes; the
-            // copy covers the smaller of the two, so both ranges are in bounds and disjoint.
-            unsafe { core::ptr::copy_nonoverlapping(ptr, fresh, layout.size().min(new_size)) };
-            niji_heap_free(ptr.cast());
-        }
-        fresh
     }
 }
 
@@ -255,9 +317,13 @@ pub(crate) struct SecureBlock {
 impl SecureBlock {
     /// A new secure block of `len` bytes (at least 1, so that `realloc` never frees it), or
     /// `None` when the heap has none.
+    // UNSAFE(native): allocates a secure heap block through the native C ABI.
+    #[allow(unsafe_code)]
     pub(crate) fn new(len: usize) -> Option<SecureBlock> {
         let len = len.max(1);
-        let p = niji_heap_alloc_secure(len, 1);
+        let p =
+            // UNSAFE(native) SAFETY: alignment 1 is a valid power of two; returns a fresh block or NULL.
+            unsafe { niji_heap_alloc_secure(len, 1) };
         (!p.is_null()).then(|| SecureBlock { addr: p.expose_provenance(), len })
     }
 
@@ -268,11 +334,15 @@ impl SecureBlock {
 
     /// Grow the block to `len` bytes (more than now), moving it if the heap must. False, with
     /// the block unchanged, when the heap has no room.
+    // UNSAFE(native): resizes the owned secure heap block through the native C ABI.
+    #[allow(unsafe_code)]
     pub(crate) fn grow(&mut self, len: usize) -> bool {
         if len <= self.len {
             return true;
         }
-        let p = niji_heap_realloc(core::ptr::with_exposed_provenance_mut(self.addr), len);
+        let p =
+            // UNSAFE(native) SAFETY: `self.addr` is an owned live block from `niji_heap_alloc_secure`/`realloc`.
+            unsafe { niji_heap_realloc(core::ptr::with_exposed_provenance_mut(self.addr), len) };
         if p.is_null() {
             return false;
         }
@@ -302,10 +372,12 @@ impl SecureBlock {
 }
 
 impl Drop for SecureBlock {
+    // UNSAFE(native): releases the owned secure heap block through the native C ABI.
+    #[allow(unsafe_code)]
     fn drop(&mut self) {
-        // The block came from `niji_heap_alloc_secure` or `niji_heap_realloc` and is
-        // released once; the heap zeroes it before its memory can be reused.
-        niji_heap_free(core::ptr::with_exposed_provenance_mut(self.addr));
+        // UNSAFE(native) SAFETY: `self.addr` is an owned live block from `niji_heap_alloc_secure`
+        // or `niji_heap_realloc` and is released once here; the heap zeroes it before reuse.
+        unsafe { niji_heap_free(core::ptr::with_exposed_provenance_mut(self.addr)) };
     }
 }
 

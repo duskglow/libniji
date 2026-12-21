@@ -391,15 +391,28 @@ fn facade_c_type(rust: &str) -> Option<String> {
     }
 }
 
-/// The facade's declarations (`safe fn niji_...;` in [`FACADE`]) as (name, C return type, C
-/// parameters).
+/// The facade's declarations (`[pub(crate)] [safe|unsafe] fn niji_...;` inside `unsafe extern "C"`
+/// in [`FACADE`]) as (name, C return type, C parameters).
 fn facade_decls(root: &Path) -> Result<Vec<(String, String, String)>, String> {
     let src = fs::read_to_string(root.join(FACADE)).map_err(|e| format!("{FACADE}: {e}"))?;
     let mut out = Vec::new();
+    let mut in_extern = false;
     for line in src.lines() {
         let l = line.trim();
-        let Some(sig) = l.strip_prefix("pub(crate) safe fn ").or_else(|| l.strip_prefix("safe fn ")) else { continue };
-        out.push(signature(sig, &facade_c_type).map_err(|e| format!("{FACADE}: {e}"))?);
+        if l.starts_with("unsafe extern \"C\"") && l.ends_with('{') {
+            in_extern = true;
+            continue;
+        }
+        if in_extern {
+            if l == "}" {
+                in_extern = false;
+                continue;
+            }
+            let rest = l.strip_prefix("pub(crate) ").unwrap_or(l);
+            let rest = rest.strip_prefix("safe ").or_else(|| rest.strip_prefix("unsafe ")).unwrap_or(rest);
+            let Some(sig) = rest.strip_prefix("fn ") else { continue };
+            out.push(signature(sig, &facade_c_type).map_err(|e| format!("{FACADE}: {e}"))?);
+        }
     }
     Ok(out)
 }

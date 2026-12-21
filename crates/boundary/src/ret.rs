@@ -295,8 +295,11 @@ pub fn arc4<T>(v: Option<T>) -> T {
 }
 
 /// The architecture trap instruction (`abort`'s last resort, spec §1.2).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn trap() {
-    crate::ffi::niji_machine_trap();
+    // UNSAFE(extern) SAFETY: deliberate fatal trap (`hlt`) after unrecoverable error or abort.
+    unsafe { crate::ffi::niji_machine_trap() };
 }
 
 /// Terminate with `SIGABRT`. The libresolv product calls libc.so.6's exported `abort`: the record
