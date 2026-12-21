@@ -197,11 +197,11 @@ pub fn copy_object_errors(readelf_sw: &str, dynsyms: &str) -> Result<usize, Stri
         }
         let (Ok(addr), Ok(size)) = (u64::from_str_radix(value, 16), size.parse::<u64>()) else { continue };
         let found = secs.iter().find(|(_, _, a, s, _)| *a != 0 && (*a..a + s).contains(&addr));
-        let Some((sec, flags, _, _, &sec_align)) = found else {
+        let Some((sec, flags, _, _, sec_align)) = found else {
             errors.push(format!("{name} at {addr:#x}: in no section"));
             continue;
         };
-        let copy = (1u64 << addr.trailing_zeros().min(63)).min(sec_align.max(1));
+        let copy = (1u64 << addr.trailing_zeros().min(63)).min((*sec_align).max(1));
         let limit = (2 * natural_align(size)).max(COPY_ALIGN_LIMIT);
         checked += 1;
         if copy > limit {
