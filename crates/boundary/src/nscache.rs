@@ -42,7 +42,7 @@ impl nscache::Memory for Memory {
         let _ = raw::munmap(addr, len);
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
-        conv::shared_words(addr, n)
+        conv::shared_words(self, addr, n)
     }
     fn pages(&self) -> &dyn niji_rt::chunks::ChunkPages {
         &crate::heap::KernelPages
@@ -55,7 +55,7 @@ impl nscache::Memory for Memory {
 #[inline(always)]
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
 pub(crate) fn start(secure: bool) {
-    let off = !secure && process::getenv(crate::startup_names::NIJI_NSCACHE).map(strz::env_value) == Some(&b"0"[..]);
+    let off = !secure && process::getenv(crate::startup_names::NIJI_NSCACHE).is_some_and(|a| strz::with_env_value(a, |v| v == b"0"));
     NSCACHE.start(off, secure, Some(b"/dev/shm/"));
 }
 

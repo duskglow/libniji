@@ -543,6 +543,17 @@ pub(crate) fn set_robust_list(head: usize, len: usize) -> KResult<()> {
         unsafe { niji_sys_set_robust_list(ptr::with_exposed_provenance_mut(head), len as i64) }).map(|_| ())
 }
 
+/// `rseq`: register this thread's restartable-sequences area at `addr`. Contract: `addr` is the
+/// 32-aligned address of a live `Rseq` area that stays mapped while this thread runs (its thread
+/// descriptor's `rseq` field).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+pub(crate) fn rseq(addr: usize, flags: u32, sig: u32) -> KResult<()> {
+    Errno::decode(
+        // UNSAFE(extern) SAFETY: C caller contract or boundary wrapper supplies valid arguments for `rseq(2)`.
+        unsafe { niji_sys_rseq(ptr::with_exposed_provenance_mut(addr), size_of::<niji_kernel::uapi::Rseq>() as i64, i64::from(flags), i64::from(sig)) }).map(|_| ())
+}
+
 /// `process_vm_writev`: copy local buffers into another process. Contract: the remote ranges
 /// are not memory this process's Rust code references (a target sharing this address space
 /// would make this an arbitrary write).

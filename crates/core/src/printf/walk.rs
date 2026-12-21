@@ -616,11 +616,11 @@ mod tests {
     struct WalkEnv;
 
     impl Env for WalkEnv {
-        fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
+        fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
             let t = TEXTS[(addr - 1).min(2)];
             &t[..max.unwrap_or(t.len()).min(t.len())]
         }
-        fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32] {
+        fn wide(&self, addr: usize, max: Option<usize>) -> &[i32] {
             let t = WIDES[(addr - 1).min(2)];
             &t[..max.unwrap_or(t.len()).min(t.len())]
         }

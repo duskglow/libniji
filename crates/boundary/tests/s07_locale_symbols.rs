@@ -183,7 +183,7 @@ fn tb_read_locale_matches_thread_block() {
     // Trace: no spec clause (thread-block access plumbing); S2 tb-field, D-X.16, D-X.58.
     use core::sync::atomic::Ordering::Relaxed;
     use niji_boundary::tb;
-    let both = || (tb::read::<tb::Locale>(), tb::current().locale.load(Relaxed));
+    let both = || (tb::read::<tb::Locale>(), tb::with_current(|b| b.locale.load(Relaxed)));
     let start = std::sync::Arc::new(std::sync::Barrier::new(4));
     let threads: Vec<_> = (0..4)
         .map(|i| {
@@ -210,7 +210,7 @@ fn tb_read_locale_matches_thread_block() {
     seen.sort_unstable();
     seen.dedup();
     assert_eq!(seen.len(), 4, "each thread had its own locale object");
-    assert_eq!(tb::read::<tb::Locale>(), tb::current().locale.load(Relaxed), "main thread");
+    assert_eq!(tb::read::<tb::Locale>(), tb::with_current(|b| b.locale.load(Relaxed)), "main thread");
 }
 
 /// A forked child's only thread continues the thread that called `fork` (POSIX `fork`: the

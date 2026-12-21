@@ -459,7 +459,7 @@ pub fn early_init(info: usize) {
         die(b"cannot open /dev/null on a closed standard descriptor");
     }
     let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map_or(Tunables::default(), |v| {
-        let t = Tunables::parse(strz::env_value(v), secure);
+        let t = strz::with_env_value(v, |s| Tunables::parse(s, secure));
         // COMPAT-19: only a start with this tunable can have accepted an executable-stack object.
         if t.exec_stack == Some(true) {
             exec_stacks_at_start();
@@ -501,10 +501,11 @@ static PROGRAM_INIT: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: Option<Fn0>, rtld_fini: Option<Fn0>) -> ! {
     let n_args = usize::try_from(argc).unwrap_or(0);
     let envp = argv_addr.wrapping_add(n_args.wrapping_add(1).wrapping_mul(8));
-    let t = tb::current();
-    if let Ok(tid) = CSys.set_tid_address(&t.tid) {
-        t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
-    }
+    tb::with_current(|t| {
+        if let Ok(tid) = CSys.set_tid_address(&t.tid) {
+            t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
+        }
+    });
     // Threads need the loader's TLS interface (DL-15): without it, as under another loader.
     if !crate::thread::loader_tls_ready() {
         crate::thread::forbid();
@@ -666,10 +667,11 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         // Another `ld.so` owns the modules' TLS: no threads until phase 14 (D-22.10).
         crate::thread::forbid();
     }
-    let t = tb::current();
-    if let Ok(tid) = CSys.set_tid_address(&t.tid) {
-        t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
-    }
+    tb::with_current(|t| {
+        if let Ok(tid) = CSys.set_tid_address(&t.tid) {
+            t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
+        }
+    });
 
     // 2. Secure mode.
     let secure = aux.get(AT_SECURE).is_some_and(|v| v != 0);

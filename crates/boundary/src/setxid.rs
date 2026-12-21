@@ -83,21 +83,23 @@ pub(crate) fn broadcast(nr: i64, a: i64, b: i64, c: i64) -> KResult<i64> {
     let me = raw::syscall(nr, [a, b, c, 0, 0, 0])?;
     // The name-service cache re-keys before its next lookup (D-16.10).
     niji_legacy::nscache::NSCACHE.credentials_changed();
-    let Some(me_desc) = thread::current() else {
+    let Some(g) = thread::with_current_desc(|me_desc| {
+        let g = match GENERATION.load(Relaxed).wrapping_add(GEN_STEP) {
+            0 => GEN_STEP,
+            v => v,
+        };
+        for (slot, v) in REQUEST.iter().zip([nr, a, b, c]) {
+            slot.store(v, Relaxed);
+        }
+        FAILED.store(0, Relaxed);
+        // Sentinel of 1 while walking the list so PENDING cannot hit 0 before all targets are claimed.
+        PENDING.store(1, Relaxed);
+        ACTIVE.store(g, Release);
+        me_desc.setxid.store(g, Relaxed);
+        g
+    }) else {
         return Ok(me);
     };
-    let g = match GENERATION.load(Relaxed).wrapping_add(GEN_STEP) {
-        0 => GEN_STEP,
-        v => v,
-    };
-    for (slot, v) in REQUEST.iter().zip([nr, a, b, c]) {
-        slot.store(v, Relaxed);
-    }
-    FAILED.store(0, Relaxed);
-    // Sentinel of 1 while walking the list so PENDING cannot hit 0 before all targets are claimed.
-    PENDING.store(1, Relaxed);
-    ACTIVE.store(g, Release);
-    me_desc.setxid.store(g, Relaxed);
     let own = tb::tp();
     let pid = CSys.getpid();
     // Single list-locked pass: claim each live thread in PENDING before signalling it, and
@@ -107,7 +109,7 @@ pub(crate) fn broadcast(nr: i64, a: i64, b: i64, c: i64) -> KResult<i64> {
             return;
         }
         // The list lock is held here: the TID comes from the listed block directly.
-        let tid = i32::try_from(tb::listed(d.tp.load(Relaxed)).tid.load(Acquire)).unwrap_or(0);
+        let tid = i32::try_from(tb::with_listed(d.tp.load(Relaxed), |b| b.tid.load(Acquire))).unwrap_or(0);
         if tid == 0 {
             return;
         }

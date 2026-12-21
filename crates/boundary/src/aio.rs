@@ -240,8 +240,8 @@ fn as_i64(v: usize) -> i64 {
     i64::from_ne_bytes(v.to_ne_bytes())
 }
 
-fn block_of(cb: usize) -> Option<&'static [AtomicUsize]> {
-    conv::named_words(cb, CB_WORDS)
+fn block_of<'a>(scope: &'a conv::Scope<'_>, cb: usize) -> Option<&'a [AtomicUsize]> {
+    conv::named_words(scope, cb, CB_WORDS)
 }
 
 /// Store a request's final status: the return value, then the error (the word `aio_error`
@@ -395,15 +395,18 @@ const G_EVENT: usize = 2;
 const G_WORDS: usize = G_EVENT + E_WORDS;
 
 fn rec(a: usize) -> &'static [AtomicUsize] {
-    tb::words64(a, R_WORDS)
+    // Grow-only pool of atomic records allocated once and never freed for the process lifetime.
+    tb::permanent_words64(a, R_WORDS)
 }
 
 fn node(a: usize) -> &'static [AtomicUsize] {
-    tb::words64(a, N_WORDS)
+    // Grow-only pool of atomic descriptor nodes allocated once and never freed.
+    tb::permanent_words64(a, N_WORDS)
 }
 
 fn group(a: usize) -> &'static [AtomicUsize] {
-    tb::words64(a, G_WORDS)
+    // Grow-only pool of atomic list-group records allocated once and never freed.
+    tb::permanent_words64(a, G_WORDS)
 }
 
 fn event(r: &[AtomicUsize], base: usize) -> &[AtomicUsize] {
@@ -432,18 +435,18 @@ fn alloc(al: Alloc<'_>, free: &AtomicUsize, words: usize) -> KResult<usize> {
     let a = match free.load(Relaxed) {
         0 => niji_legacy::malloc_compat::malloc(heap::ctx(al), words.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
         a => {
-            free.store(w(tb::words64(a, 1), 0), Relaxed);
+            free.store(w(tb::permanent_words64(a, 1), 0), Relaxed);
             a
         }
     };
-    for x in tb::words64(a, words) {
+    for x in tb::permanent_words64(a, words) {
         x.store(0, Relaxed);
     }
     Ok(a)
 }
 
 fn release(free: &AtomicUsize, a: usize) {
-    put(tb::words64(a, 1), 0, free.load(Relaxed));
+    put(tb::permanent_words64(a, 1), 0, free.load(Relaxed));
     free.store(a, Relaxed);
 }
 
@@ -526,8 +529,10 @@ fn set_event(al: Alloc<'_>, ev: &[AtomicUsize], notify: i32, signo: i32, value: 
     put(ev, E_VALUE, usize::try_from(value).unwrap_or(0));
     put(ev, E_FUNCTION, function);
     if notify == SIGEV_THREAD {
-        let src = conv::named_words(attrs, ATTR_WORDS);
-        pthread::attr_copy(al, src, event(ev, E_ATTR)).map_err(|_| Errno::EAGAIN)?;
+        conv::with_scope(|scope| {
+            let src = conv::named_words(scope, attrs, ATTR_WORDS);
+            pthread::attr_copy(al, src, event(ev, E_ATTR)).map_err(|_| Errno::EAGAIN)
+        })?;
     }
     Ok(())
 }
@@ -716,7 +721,7 @@ pub(crate) fn free_records() -> usize {
     let mut a = FREE_REC.load(Relaxed);
     while a != 0 {
         n = n.saturating_add(1);
-        a = w(tb::words64(a, 1), 0);
+        a = w(tb::permanent_words64(a, 1), 0);
     }
     n
 }
@@ -975,12 +980,14 @@ fn wake_workers(waiting: usize) {
 /// notifications (and its list's); the record is freed, or kept for its notification thread.
 fn complete(a: usize, v: KResult<usize>, b: &mut Batch) {
     let r = rec(a);
-    if let Some(c) = block_of(w(r, R_CB)) {
-        match v {
-            Ok(n) => set_status(c, 0, isize::try_from(n).unwrap_or(isize::MAX)),
-            Err(e) => set_status(c, e.get(), -1),
+    conv::with_scope(|scope| {
+        if let Some(c) = block_of(scope, w(r, R_CB)) {
+            match v {
+                Ok(n) => set_status(c, 0, isize::try_from(n).unwrap_or(isize::MAX)),
+                Err(e) => set_status(c, e.get(), -1),
+            }
         }
-    }
+    });
     bump();
     let ev = event(r, R_EVENT);
     let own = notice_of(ev, a);
@@ -1157,7 +1164,7 @@ fn max_workers() -> usize {
 /// environment asked for threads, secure-execution mode, or a seccomp filter.
 fn ring_excluded<K: Uring>(k: &K) -> bool {
     FORCE_WORKERS.load(Relaxed) != 0
-        || crate::process::secure_getenv(b"NIJI_AIO_URING").map(crate::strz::env_value) == Some(&b"0"[..])
+        || crate::process::secure_getenv(b"NIJI_AIO_URING").is_some_and(|a| crate::strz::with_env_value(a, |v| v == b"0"))
         || crate::process::secure()
         || seccomp_filtered(k)
 }
@@ -1298,12 +1305,14 @@ fn enqueue(al: Alloc<'_>, q: &Req, g: usize) -> KResult<()> {
     }
     put(r, R_SEQ, SEQ.fetch_add(1, Relaxed));
     put(r, R_STATE, ST_QUEUED);
-    if let Some(c) = block_of(q.cb) {
-        put(c, W_RETURN, 0);
-        if let Some(x) = c.get(W_ERROR) {
-            x.store(einprogress(), Release);
+    conv::with_scope(|scope| {
+        if let Some(c) = block_of(scope, q.cb) {
+            put(c, W_RETURN, 0);
+            if let Some(x) = c.get(W_ERROR) {
+                x.store(einprogress(), Release);
+            }
         }
-    }
+    });
     if g != 0 {
         let gw = group(g);
         put(gw, G_REMAINING, w(gw, G_REMAINING).saturating_add(1));
@@ -1316,8 +1325,10 @@ fn enqueue(al: Alloc<'_>, q: &Req, g: usize) -> KResult<()> {
 }
 
 fn submit(al: Alloc<'_>, cb: usize, op: usize) -> KResult<()> {
-    let c = block_of(cb).ok_or(Errno::EINVAL)?;
-    let q = read_req(cb, c, op);
+    let q = conv::with_scope(|scope| {
+        let c = block_of(scope, cb).ok_or(Errno::EINVAL)?;
+        Ok(read_req(cb, c, op))
+    })?;
     check(&q)?;
     let _g = lock();
     enqueue(al, &q, 0)
@@ -1340,26 +1351,32 @@ pub fn fsync(al: Alloc<'_>, op: i32, cb: usize) -> KResult<()> {
         O_DSYNC => OP_DSYNC,
         _ => return Err(Errno::EINVAL),
     };
-    let c = block_of(cb).ok_or(Errno::EINVAL)?;
-    let fd = lo32(w(c, W_FD_OP));
+    let fd = conv::with_scope(|scope| {
+        let c = block_of(scope, cb).ok_or(Errno::EINVAL)?;
+        Ok(lo32(w(c, W_FD_OP)))
+    })?;
     CSys.fcntl_int(Fd::new(fd), FcntlInt::GetFd, 0).map_err(|_| Errno::EBADF)?;
     submit(al, cb, kind)
 }
 
 /// `aio_error(cb)`: the request's error, `EINPROGRESS` while it runs.
 pub fn error(cb: usize) -> KResult<i32> {
-    let c = block_of(cb).ok_or(Errno::EINVAL)?;
-    Ok(lo32(c.get(W_ERROR).map_or(0, |x| x.load(Acquire))))
+    conv::with_scope(|scope| {
+        let c = block_of(scope, cb).ok_or(Errno::EINVAL)?;
+        Ok(lo32(c.get(W_ERROR).map_or(0, |x| x.load(Acquire))))
+    })
 }
 
 /// `aio_return(cb)`: the request's result (-1 without `errno` while it runs or when it failed;
 /// `EINVAL` for a NULL or misaligned block).
 pub fn status(cb: usize) -> (isize, Option<Errno>) {
-    let Some(c) = block_of(cb) else { return (-1, Some(Errno::EINVAL)) };
-    if lo32(c.get(W_ERROR).map_or(0, |x| x.load(Acquire))) == Errno::EINPROGRESS.get() {
-        return (-1, None);
-    }
-    (isize::from_ne_bytes(w(c, W_RETURN).to_ne_bytes()), None)
+    conv::with_scope(|scope| {
+        let Some(c) = block_of(scope, cb) else { return (-1, Some(Errno::EINVAL)) };
+        if lo32(c.get(W_ERROR).map_or(0, |x| x.load(Acquire))) == Errno::EINPROGRESS.get() {
+            return (-1, None);
+        }
+        (isize::from_ne_bytes(w(c, W_RETURN).to_ne_bytes()), None)
+    })
 }
 
 /// `aio_init(init)`: the most worker threads (`aio_threads`, at least 1).
@@ -1377,7 +1394,7 @@ fn entries(list: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
 }
 
 fn in_progress(cb: usize) -> bool {
-    block_of(cb).is_some_and(|c| c.get(W_ERROR).is_some_and(|x| lo32(x.load(Acquire)) == Errno::EINPROGRESS.get()))
+    conv::with_scope(|scope| block_of(scope, cb).is_some_and(|c| c.get(W_ERROR).is_some_and(|x| lo32(x.load(Acquire)) == Errno::EINPROGRESS.get())))
 }
 
 /// The end of a relative timeout on `CLOCK_MONOTONIC`; `None` when it has already passed (zero
@@ -1468,36 +1485,38 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
         0
     };
     let (mut refused, mut short) = (false, false);
-    for a in entries(list).filter(|&a| a != 0) {
-        let Some(c) = block_of(a) else { continue };
-        let op = match hi32(w(c, W_FD_OP)) {
-            LIO_READ => OP_READ,
-            LIO_WRITE => OP_WRITE,
-            LIO_NOP => continue,
-            _ => {
-                set_status(c, Errno::EINVAL.get(), -1);
+    conv::with_scope(|scope| {
+        for a in entries(list).filter(|&a| a != 0) {
+            let Some(c) = block_of(scope, a) else { continue };
+            let op = match hi32(w(c, W_FD_OP)) {
+                LIO_READ => OP_READ,
+                LIO_WRITE => OP_WRITE,
+                LIO_NOP => continue,
+                _ => {
+                    set_status(c, Errno::EINVAL.get(), -1);
+                    continue;
+                }
+            };
+            if short {
+                set_status(c, Errno::EAGAIN.get(), 0);
                 continue;
             }
-        };
-        if short {
-            set_status(c, Errno::EAGAIN.get(), 0);
-            continue;
+            let q = read_req(a, c, op);
+            if let Err(e) = check(&q) {
+                set_status(c, e.get(), -1);
+                refused = true;
+                continue;
+            }
+            let r = {
+                let _g = lock();
+                enqueue(al, &q, g)
+            };
+            if r.is_err() {
+                set_status(c, Errno::EAGAIN.get(), 0);
+                short = true;
+            }
         }
-        let q = read_req(a, c, op);
-        if let Err(e) = check(&q) {
-            set_status(c, e.get(), -1);
-            refused = true;
-            continue;
-        }
-        let r = {
-            let _g = lock();
-            enqueue(al, &q, g)
-        };
-        if r.is_err() {
-            set_status(c, Errno::EAGAIN.get(), 0);
-            short = true;
-        }
-    }
+    });
     if g != 0 {
         let mut b = Batch::new();
         {
@@ -1512,7 +1531,7 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
     if mode == LIO_NOWAIT {
         return if refused { Err(Errno::EINVAL) } else { Ok(()) };
     }
-    let counted = |a: usize| block_of(a).is_some_and(|c| hi32(w(c, W_FD_OP)) != LIO_NOP);
+    let counted = |a: usize| conv::with_scope(|scope| block_of(scope, a).is_some_and(|c| hi32(w(c, W_FD_OP)) != LIO_NOP));
     loop {
         LIST_WAITERS.fetch_add(1, SeqCst);
         let seen = LIST_DONE.load(SeqCst);
@@ -1530,7 +1549,9 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
             Err(e) => return Err(e),
         }
     }
-    let failed = entries(list).filter(|&a| a != 0 && counted(a)).any(|a| block_of(a).is_some_and(|c| lo32(w(c, W_ERROR)) != 0));
+    let failed = conv::with_scope(|scope| {
+        entries(list).filter(|&a| a != 0 && counted(a)).any(|a| block_of(scope, a).is_some_and(|c| lo32(w(c, W_ERROR)) != 0))
+    });
     if failed { Err(Errno::EIO) } else { Ok(()) }
 }
 
@@ -1540,8 +1561,11 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
 pub fn cancel(al: Alloc<'_>, fd: Fd, cb: usize) -> KResult<i32> {
     CSys.fcntl_int(fd, FcntlInt::GetFd, 0).map_err(|_| Errno::EBADF)?;
     if cb != 0 {
-        let c = block_of(cb).ok_or(Errno::EINVAL)?;
-        if lo32(w(c, W_FD_OP)) != fd.raw() {
+        let cb_fd = conv::with_scope(|scope| {
+            let c = block_of(scope, cb).ok_or(Errno::EINVAL)?;
+            Ok(lo32(w(c, W_FD_OP)))
+        })?;
+        if cb_fd != fd.raw() {
             return Err(Errno::EINVAL);
         }
         let mut b = Batch::new();
@@ -1939,12 +1963,12 @@ fn ring_close() {
     }
 }
 
-/// The ring's views, as the helper uses them.
-struct Ring {
+/// The ring's views, bounded to the helper's scope.
+struct Ring<'a> {
     fd: i32,
-    sq: &'static [AtomicU32],
-    sqes: &'static [AtomicU32],
-    cq: &'static [AtomicU32],
+    sq: &'a [AtomicU32],
+    sqes: &'a [AtomicU32],
+    cq: &'a [AtomicU32],
     o: [usize; 9],
 }
 
@@ -1952,11 +1976,11 @@ fn map_at(i: usize) -> usize {
     MAPS.get(i).map_or(0, |x| x.load(Acquire))
 }
 
-impl Ring {
-    fn load() -> Option<Ring> {
-        let sq = conv::ring_words(map_at(0), map_at(1) / 4)?;
-        let sqes = conv::ring_words(map_at(2), map_at(3) / 4)?;
-        let cq = if map_at(4) == 0 { sq } else { conv::ring_words(map_at(4), map_at(5) / 4)? };
+impl<'a> Ring<'a> {
+    fn load(scope: &'a conv::Scope<'_>) -> Option<Ring<'a>> {
+        let sq = conv::ring_words(scope, map_at(0), map_at(1) / 4)?;
+        let sqes = conv::ring_words(scope, map_at(2), map_at(3) / 4)?;
+        let cq = if map_at(4) == 0 { sq } else { conv::ring_words(scope, map_at(4), map_at(5) / 4)? };
         let mut o = [0usize; 9];
         for (d, s) in o.iter_mut().zip(OFFS.iter()) {
             *d = s.load(Acquire);
@@ -2186,7 +2210,8 @@ fn ring_final(al: Alloc<'_>, a: usize, v: KResult<usize>) {
 extern "C" fn helper_main(_: usize) -> usize {
     // A thread the library started, never a fork child or a signal handler.
     let al = crate::heap::grant();
-    let Some(ring) = Ring::load() else { park() };
+    conv::with_scope(|scope| {
+    let Some(ring) = Ring::load(scope) else { park() };
     let ev = EVENT_FD.load(Acquire);
     let mut armed = false;
     loop {
@@ -2282,11 +2307,12 @@ extern "C" fn helper_main(_: usize) -> usize {
             Some(_) => {}
         }
     }
+    })
 }
 
 /// Under the lock: stop using the ring; the entries the kernel has not consumed go back to the
 /// ready list for the workers.
-fn abandon(ring: &Ring) {
+fn abandon(ring: &Ring<'_>) {
     if ENGINE.load(Relaxed) == ENGINE_RING {
         DEAD.store(1, Release);
         ENGINE.store(ENGINE_WORKERS, Relaxed);
@@ -2305,7 +2331,7 @@ fn abandon(ring: &Ring) {
 }
 
 /// The helper once the ring is abandoned: collect what the kernel still holds, then rest.
-fn drain(al: Alloc<'_>, ring: &Ring) -> ! {
+fn drain(al: Alloc<'_>, ring: &Ring<'_>) -> ! {
     {
         let _g = lock();
         abandon(ring);

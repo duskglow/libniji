@@ -25,8 +25,8 @@ use crate::thread;
 
 /// The calling thread's result slot `i`; `ENOMEM` when the thread has none and none can be made
 /// (never a buffer shared with other threads, D-C0.2).
-fn slot(i: usize) -> KResult<&'static Buf<32>> {
-    thread::result_slot(i).ok_or(Errno::ENOMEM)
+fn with_slot<R>(i: usize, f: impl FnOnce(&Buf<32>) -> R) -> KResult<R> {
+    thread::with_result_slot(i, |s| s.ok_or(Errno::ENOMEM).map(f))
 }
 
 /// Store `text` and its terminator in a library-owned buffer: its address.
@@ -102,7 +102,8 @@ pub fn network(text: KResult<&[u8]>) -> KResult<u32> {
 
 /// `inet_ntoa(in)`: the text in the calling thread's slot (`ENOMEM` without one).
 pub fn ntoa(a: u32) -> KResult<usize> {
-    Ok(store_z(slot(SLOT_INET_NTOA)?, addr::format_v4(a.to_ne_bytes()).as_bytes()))
+    let text = addr::format_v4(a.to_ne_bytes());
+    with_slot(SLOT_INET_NTOA, |b| store_z(b, text.as_bytes()))
 }
 
 /// `inet_makeaddr(net, host)`: network order.
@@ -175,9 +176,10 @@ pub fn nsap_ntoa<'a>(len: i32, src: impl FnOnce(usize) -> KResult<&'a [u8]>, out
         None => {
             let mut text = [0u8; 640];
             let w = ic::nsap_ntoa(src(n)?, &mut text);
-            let buf = crate::users::result_buf::<640>(crate::users::NSAP_NTOA)?;
-            buf.store(text.get(..w).unwrap_or(&[0]));
-            Ok(buf.addr())
+            crate::users::with_result_buf::<640, _>(crate::users::NSAP_NTOA, |buf| {
+                buf.store(text.get(..w).unwrap_or(&[0]));
+                buf.addr()
+            })
         }
     }
 }
@@ -323,22 +325,23 @@ pub fn indextoname(index: u32, buf: Option<&mut [u8; iface::IF_NAMESIZE]>) -> KR
     Ok(buf.as_ptr().expose_provenance())
 }
 
-/// A zeroed caller-owned block of `n` bytes and its address.
-fn block(n: usize) -> KResult<(&'static mut [u8], usize)> {
+/// Allocate a zeroed caller-owned block of `n` bytes, fill it inside `fill`, and release it on failure.
+fn with_block(n: usize, fill: impl FnOnce(&mut [u8], usize) -> Option<()>) -> KResult<usize> {
     let p = caller_alloc::calloc(n.max(1), 1);
-    let s = conv::fresh::<u8>(p, n.max(1)).ok_or(Errno::ENOMEM)?;
-    Ok((s, p.expose_provenance()))
+    let base = p.expose_provenance();
+    let ok = conv::with_fresh::<u8, _>(p, n.max(1), |out| fill(out, base).is_some()).ok_or(Errno::ENOMEM)?;
+    if !ok {
+        caller_alloc::release(base);
+        return Err(Errno::ENOMEM);
+    }
+    Ok(base)
 }
 
 /// `if_nameindex()`: the caller-owned array, or NULL with `errno`.
 pub fn nameindex() -> KResult<usize> {
     let links = iface::links(&CSys)?;
-    let (out, base) = block(net_compat::nameindex_size(&links).ok_or(Errno::ENOMEM)?)?;
-    if net_compat::nameindex_fill(&links, out, base).is_none() {
-        caller_alloc::release(base);
-        return Err(Errno::ENOMEM);
-    }
-    Ok(base)
+    let size = net_compat::nameindex_size(&links).ok_or(Errno::ENOMEM)?;
+    with_block(size, |out, base| net_compat::nameindex_fill(&links, out, base))
 }
 
 /// `getifaddrs(&ifap)`: the caller-owned list in `*ifap`.
@@ -351,12 +354,7 @@ pub fn getifaddrs(ifap: Option<&mut usize>) -> KResult<()> {
         *ifap = 0;
         return Ok(());
     }
-    let (out, base) = block(size)?;
-    if net_compat::ifaddrs_fill(&links, &addrs, out, base).is_none() {
-        caller_alloc::release(base);
-        return Err(Errno::ENOMEM);
-    }
-    *ifap = base;
+    *ifap = with_block(size, |out, base| net_compat::ifaddrs_fill(&links, &addrs, out, base))?;
     Ok(())
 }
 
@@ -592,9 +590,10 @@ pub fn ether_aton_r(text: KResult<&[u8]>, out: Option<&mut [u8; 6]>) -> KResult<
 pub fn ether_aton(text: KResult<&[u8]>) -> KResult<usize> {
     let p = ether::parse(text?);
     let Some(a) = p.address() else { return Ok(0) };
-    let buf = slot(SLOT_ETHER_ATON)?;
-    buf.store(&a);
-    Ok(buf.addr())
+    with_slot(SLOT_ETHER_ATON, |buf| {
+        buf.store(&a);
+        buf.addr()
+    })
 }
 
 /// `ether_ntoa_r(addr, buf)`: the text in `buf` (at least 18 bytes, the caller's contract).
@@ -608,7 +607,7 @@ pub fn ether_ntoa_r(a: Option<&[u8; 6]>, out: KResult<&mut [u8]>) -> KResult<usi
 /// `ether_ntoa(addr)`: the text in the calling thread's slot.
 pub fn ether_ntoa(a: Option<&[u8; 6]>) -> KResult<usize> {
     let t = ether::format(*a.ok_or(Errno::EFAULT)?);
-    Ok(store_z(slot(SLOT_ETHER_NTOA)?, t.as_bytes()))
+    with_slot(SLOT_ETHER_NTOA, |b| store_z(b, t.as_bytes()))
 }
 
 /// `ether_line(line, addr, hostname)`: 0, or -1 for a line without an address and a name;

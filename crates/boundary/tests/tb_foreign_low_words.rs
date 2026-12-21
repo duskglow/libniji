@@ -55,18 +55,17 @@ fn ask() -> [usize; 6] {
 fn foreign_block_low_words_neither_trusted_nor_written() {
     // Trace: no spec clause (D-X.60: a thread block another library made).
     std::thread::spawn(|| {
-        let b = tb::current();
         // The garbage first: the thread's first allocation (its cache, its node hint) and first
         // destructor happen with it in place.
-        let saved = low(b);
+        let saved = tb::with_current(low);
         let planted = (0x5a5a_5a5a, 0x7fff_fff0, 0x18, 0x8, 0xa5a5);
-        put(b, planted);
+        tb::with_current(|b| put(b, planted));
         // The cache word as the heap's general paths read it (KernelPages): the registry's, never
         // the planted 0x90 (8 is no cache's address).
         let word = niji_boundary::selftest::heap_cache_word().1;
         let during = ask();
-        let after = low(b);
-        put(b, saved);
+        let after = tb::with_current(low);
+        tb::with_current(|b| put(b, saved));
         let first = ask();
         let expect = [1, 1, 4242, 1, 1, 1];
         assert_eq!(first, expect, "the answers with the block as the other library left it");

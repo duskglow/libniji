@@ -65,9 +65,10 @@ fn with_tty_name<T>(fd: i32, then: impl FnOnce(&[u8]) -> KResult<T>) -> KResult<
 pub fn ttyname(fd: i32) -> KResult<usize> {
     // The name and its terminator.
     with_tty_name(fd, |name| {
-        let buf = crate::users::result_buf::<PATH_MAX>(crate::users::TTYNAME)?;
-        buf.store(name);
-        Ok(buf.addr())
+        crate::users::with_result_buf::<PATH_MAX, _>(crate::users::TTYNAME, |buf| {
+            buf.store(name);
+            buf.addr()
+        })
     })
 }
 
@@ -98,9 +99,11 @@ fn slave_name(fd: i32, out: &mut [u8]) -> KResult<usize> {
 pub fn ptsname(fd: i32) -> KResult<usize> {
     let mut name = [0u8; 20];
     let len = slave_name(fd, &mut name)?;
-    let buf = crate::users::result_buf::<20>(crate::users::PTSNAME)?;
-    buf.store(name.get(..=len).ok_or(Errno::ERANGE)?);
-    Ok(buf.addr())
+    let bytes = name.get(..=len).ok_or(Errno::ERANGE)?;
+    crate::users::with_result_buf::<20, _>(crate::users::PTSNAME, |buf| {
+        buf.store(bytes);
+        buf.addr()
+    })
 }
 
 /// `ptsname_r(fd, buf, size)`: a NULL buffer is `EINVAL` (ptsname(3)), then the master's
@@ -123,7 +126,7 @@ fn pair(name: usize, termp: Option<&struct_termios>, winp: Option<&struct_winsiz
     if name != 0 {
         let mut text = [0u8; 20];
         match slave_name(m.raw(), &mut text) {
-            Ok(len) => conv::out_bytes(name, len.saturating_add(1)).copy_from_slice(text.get(..=len).unwrap_or(&[0])),
+            Ok(len) => conv::with_out_bytes(name, len.saturating_add(1), |out| out.copy_from_slice(text.get(..=len).unwrap_or(&[0]))),
             Err(e) => {
                 let _ = CSys.close(m);
                 let _ = CSys.close(s);
@@ -184,29 +187,30 @@ const TTYENT_SIZE: usize = 48;
 fn store_entry(e: &TtyLine<'_>) -> KResult<usize> {
     let comment = e.comment.map(|c| c.iter().copied());
     let need = [Some(e.name), e.getty, e.kind, e.window].iter().flatten().map(|f| f.len().saturating_add(1)).sum::<usize>().saturating_add(comment.clone().map_or(0, |c| c.count().saturating_add(1)));
-    let (entry, all) = crate::users::block_bytes(crate::users::TTYENT, need.saturating_add(TTYENT_SIZE))?;
-    let (head, block) = all.split_at_mut(TTYENT_SIZE);
-    let addr = entry.saturating_add(TTYENT_SIZE);
-    let mut used = 0usize;
-    let mut put = |bytes: &mut dyn Iterator<Item = u8>| -> usize {
-        let at = used;
-        for b in bytes.chain(core::iter::once(0)) {
-            if let Some(slot) = block.get_mut(used) {
-                *slot = b;
+    crate::users::with_block_bytes(crate::users::TTYENT, need.saturating_add(TTYENT_SIZE), |entry, all| {
+        let (head, block) = all.split_at_mut(TTYENT_SIZE);
+        let addr = entry.saturating_add(TTYENT_SIZE);
+        let mut used = 0usize;
+        let mut put = |bytes: &mut dyn Iterator<Item = u8>| -> usize {
+            let at = used;
+            for b in bytes.chain(core::iter::once(0)) {
+                if let Some(slot) = block.get_mut(used) {
+                    *slot = b;
+                }
+                used = used.saturating_add(1);
             }
-            used = used.saturating_add(1);
+            addr.saturating_add(at)
+        };
+        let mut field = |f: Option<Field<'_>>| f.map_or(0, |f| put(&mut f.bytes()));
+        let words = [field(Some(e.name)), field(e.getty), field(e.kind), 0, field(e.window)];
+        let comment = e.comment.map_or(0, |c| put(&mut c.iter().copied()));
+        let status = usize::try_from(u32::from_ne_bytes(e.status.to_ne_bytes())).unwrap_or(0);
+        let words = [words[0], words[1], words[2], status, words[4], comment];
+        for (d, w) in head.as_chunks_mut::<8>().0.iter_mut().zip(words) {
+            d.copy_from_slice(&w.to_ne_bytes());
         }
-        addr.saturating_add(at)
-    };
-    let mut field = |f: Option<Field<'_>>| f.map_or(0, |f| put(&mut f.bytes()));
-    let words = [field(Some(e.name)), field(e.getty), field(e.kind), 0, field(e.window)];
-    let comment = e.comment.map_or(0, |c| put(&mut c.iter().copied()));
-    let status = usize::try_from(u32::from_ne_bytes(e.status.to_ne_bytes())).unwrap_or(0);
-    let words = [words[0], words[1], words[2], status, words[4], comment];
-    for (d, w) in head.as_chunks_mut::<8>().0.iter_mut().zip(words) {
-        d.copy_from_slice(&w.to_ne_bytes());
-    }
-    Ok(entry)
+        entry
+    })
 }
 
 /// `setttyent()`: open the table (if it is not open) at its first entry.

@@ -81,10 +81,12 @@ pub fn c_family_fresh_fill(n: usize) -> Option<u8> {
         return None;
     }
     let addr = p.expose_provenance();
-    let bytes = crate::conv::out_bytes(addr, n);
-    let first = bytes.first().copied();
-    let same = bytes.iter().all(|&b| Some(b) == first);
-    // The block goes back; `bytes` is not used again.
+    let (first, same) = crate::conv::with_out_bytes(addr, n, |bytes| {
+        let first = bytes.first().copied();
+        let same = bytes.iter().all(|&b| Some(b) == first);
+        (first, same)
+    });
+    // The block goes back; the scoped borrow above has ended.
     crate::caller_alloc::release(addr);
     first.filter(|_| same)
 }

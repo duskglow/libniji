@@ -25,7 +25,7 @@ struct Process;
 
 impl Host for Process {
     fn text(&self, addr: usize) -> &[u8] {
-        conv::session_text(addr)
+        conv::session_text(self, addr)
     }
 
     fn program(&self) -> &[u8] {

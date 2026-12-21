@@ -103,17 +103,22 @@ struct CArgs {
 }
 
 impl CArgs {
-    /// The word holding element `i`'s address.
-    fn word(&self, i: usize) -> Option<&'static AtomicUsize> {
+    /// The address of the word holding element `i`'s address.
+    fn word_addr(&self, i: usize) -> Option<usize> {
         if i >= self.n {
             return None;
         }
-        tb::c_word(self.base.checked_add(i.checked_mul(8)?)?)
+        self.base.checked_add(i.checked_mul(8)?)
+    }
+
+    /// Element `i`'s address word, if in range.
+    fn load(&self, i: usize) -> Option<usize> {
+        tb::with_c_word(self.word_addr(i)?, |w| w.load(Relaxed))
     }
 
     /// The address of the bytes `s` names (0 when there is no element).
     fn addr(&self, s: Span) -> usize {
-        self.word(s.index).map_or(0, |w| w.load(Relaxed).wrapping_add(s.start))
+        self.load(s.index).map_or(0, |w| w.wrapping_add(s.start))
     }
 }
 
@@ -122,14 +127,17 @@ impl Args for CArgs {
         self.n
     }
     fn text(&self, i: usize) -> &[u8] {
-        self.word(i).map_or(&[], |w| conv::caller_text(w.load(Relaxed)))
+        self.load(i).map_or(&[], conv::caller_text)
     }
     fn swap(&mut self, i: usize, j: usize) {
-        if let (Some(a), Some(b)) = (self.word(i), self.word(j)) {
-            let t = a.load(Relaxed);
-            a.store(b.load(Relaxed), Relaxed);
-            b.store(t, Relaxed);
-        }
+        let (Some(ia), Some(ja)) = (self.word_addr(i), self.word_addr(j)) else { return };
+        conv::with_scope(|scope| {
+            if let (Some(a), Some(b)) = (tb::c_word(scope, ia), tb::c_word(scope, ja)) {
+                let t = a.load(Relaxed);
+                a.store(b.load(Relaxed), Relaxed);
+                b.store(t, Relaxed);
+            }
+        });
     }
 }
 
@@ -138,24 +146,22 @@ struct CLongs(usize);
 
 /// The `int` at `addr` (0 when unreadable).
 fn int_at(addr: Option<usize>) -> i32 {
-    addr.and_then(tb::c_int).map_or(0, |w| i32::from_ne_bytes(w.load(Relaxed).to_ne_bytes()))
+    addr.and_then(|a| tb::with_c_int(a, |w| i32::from_ne_bytes(w.load(Relaxed).to_ne_bytes()))).unwrap_or(0)
 }
 
 /// Store `v` in the `int` at `addr` (nothing when there is none).
 fn set_int(addr: usize, v: i32) {
-    if let Some(w) = tb::c_int(addr) {
-        w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed);
-    }
+    tb::with_c_int(addr, |w| w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed));
 }
 
 impl Longs for CLongs {
     fn entry(&self, i: usize) -> Option<LongOpt<'_>> {
         let at = self.0.checked_add(i.checked_mul(OPTION_SIZE)?)?;
-        let name = tb::c_word(at)?.load(Relaxed);
+        let name = tb::with_c_word(at, |w| w.load(Relaxed))?;
         if name == 0 {
             return None;
         }
-        let flag = at.checked_add(16).and_then(tb::c_word).map_or(0, |w| w.load(Relaxed));
+        let flag = at.checked_add(16).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).unwrap_or(0);
         Some(LongOpt { name: conv::caller_text(name), has_arg: HasArg::of(int_at(at.checked_add(8))), flag, val: int_at(at.checked_add(24)) })
     }
 }
@@ -202,7 +208,7 @@ pub fn getopt(argc: i32, argv: usize, optstring: &[u8], longopts: usize, longind
             };
             (code, arg.map_or(0, |a| args.addr(a)))
         }
-        Event::Operand(i) => (1, args.word(i).map_or(0, |w| w.load(Relaxed))),
+        Event::Operand(i) => (1, args.load(i).unwrap_or(0)),
         Event::MissingShort(_) | Event::MissingLong { .. } if quiet => (i32::from(b':'), 0),
         _ => {
             if !quiet && data::opterr.load(Relaxed) != 0 {
@@ -254,44 +260,46 @@ pub(crate) fn diagnose<A: Args + ?Sized, L: Longs + ?Sized>(prog: &[u8], args: &
 
 /// `getsubopt(&opts, tokens, &value)`: the addresses of the three arguments.
 pub fn getsubopt(optionp: usize, tokens: usize, valuep: usize) -> i32 {
-    let value = tb::c_word(valuep);
-    let set_value = |v: usize| {
-        if let Some(w) = value {
-            w.store(v, Relaxed);
-        }
-    };
-    let Some(cursor) = tb::c_word(optionp) else { return -1 };
-    let start = cursor.load(Relaxed);
-    let text = conv::caller_text_mut(start);
-    let names = (0..usize::MAX).map_while(|i| {
-        let w = tb::c_word(tokens.checked_add(i.checked_mul(8)?)?)?.load(Relaxed);
-        (w != 0).then(|| conv::caller_text(w))
-    });
-    let Some(s) = getopt::subopt(text, names) else {
-        set_value(0);
-        return -1;
-    };
-    if let Some(comma) = text.get_mut(s.end) {
-        *comma = 0;
-    }
-    let r = match s.token {
-        Some(i) => {
-            match s.value {
-                Some(v) => {
-                    if let Some(eq) = text.get_mut(s.name_end) {
-                        *eq = 0;
-                    }
-                    set_value(start.wrapping_add(v));
-                }
-                None => set_value(0),
+    conv::with_scope(|scope| {
+        let value = tb::c_word(scope, valuep);
+        let set_value = |v: usize| {
+            if let Some(w) = value {
+                w.store(v, Relaxed);
             }
-            i32::try_from(i).unwrap_or(i32::MAX)
+        };
+        let Some(cursor) = tb::c_word(scope, optionp) else { return -1 };
+        let start = cursor.load(Relaxed);
+        let text = conv::caller_text_mut(start);
+        let names = (0..usize::MAX).map_while(|i| {
+            let w = tb::c_word(scope, tokens.checked_add(i.checked_mul(8)?)?)?.load(Relaxed);
+            (w != 0).then(|| conv::caller_text(w))
+        });
+        let Some(s) = getopt::subopt(text, names) else {
+            set_value(0);
+            return -1;
+        };
+        if let Some(comma) = text.get_mut(s.end) {
+            *comma = 0;
         }
-        None => {
-            set_value(start);
-            -1
-        }
-    };
-    cursor.store(start.wrapping_add(s.next), Relaxed);
-    r
+        let r = match s.token {
+            Some(i) => {
+                match s.value {
+                    Some(v) => {
+                        if let Some(eq) = text.get_mut(s.name_end) {
+                            *eq = 0;
+                        }
+                        set_value(start.wrapping_add(v));
+                    }
+                    None => set_value(0),
+                }
+                i32::try_from(i).unwrap_or(i32::MAX)
+            }
+            None => {
+                set_value(start);
+                -1
+            }
+        };
+        cursor.store(start.wrapping_add(s.next), Relaxed);
+        r
+    })
 }

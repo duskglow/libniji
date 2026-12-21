@@ -132,9 +132,10 @@ fn new_entry() -> Option<&'static [AtomicU64]> {
 
 /// Under [`LOCK`]: the print string of an entry.
 fn print_string(a: &[AtomicU64]) -> &'static [u8] {
+    // Entries store leaked `TryVec<u8>` slices (`define`), immutable and never freed.
     match word(a, 2) {
         0 => b"",
-        len => conv::mapped_bytes(word(a, 1), len),
+        len => conv::permanent_bytes(word(a, 1), len),
     }
 }
 
@@ -201,13 +202,15 @@ fn read_environment() {
     if ENV_READ.load(Relaxed) {
         return;
     }
-    let var = |name: &[u8]| process::getenv(name).map(strz::env_value);
-    SELECTED.store(var(b"MSGVERB").map_or(ALL, msgverb), Relaxed);
-    for element in var(b"SEV_LEVEL").unwrap_or(b"").split(|&b| b == b':') {
-        if let Some((level, string)) = sev_level_element(element) {
-            define(level, Some(string));
+    conv::with_scope(|scope| {
+        let var = |name: &[u8]| process::getenv(name).map(|a| strz::env_value(scope, a));
+        SELECTED.store(var(b"MSGVERB").map_or(ALL, msgverb), Relaxed);
+        for element in var(b"SEV_LEVEL").unwrap_or(b"").split(|&b| b == b':') {
+            if let Some((level, string)) = sev_level_element(element) {
+                define(level, Some(string));
+            }
         }
-    }
+    });
     ENV_READ.store(true, Release);
 }
 

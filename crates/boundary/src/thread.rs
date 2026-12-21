@@ -229,53 +229,55 @@ pub(crate) fn read_at_start() {
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
 #[inline(always)]
 pub(crate) fn init_initial(static_program: bool) {
-    let d = if static_program {
-        // The area startup mapped holds the descriptor and keys after the block (zeroed).
-        let tp = tb::tp();
-        let daddr = tp + niji_rt::tls::BLOCK_SIZE;
-        let d = tb::desc_at(daddr);
-        d.init_robust(addr_of(&d.robust));
-        d.keys.store(daddr + rt::DESC_SIZE, Relaxed);
-        d.slots.store(daddr + rt::DESC_SIZE + KEY_AREA, Relaxed);
-        d.tp.store(tp, Relaxed);
-        tb::current().thread.store(daddr, Release);
-        d
-    } else {
-        // libniji's `ld.so` ran the program's `.preinit_array` and every shared object's
-        // initialisation before this, in a process not yet the runtime's: the words they gave
-        // this thread are in its registry entry. They move to its own block first (D-22.20).
-        carry_initial_words();
-        let b = tb::current();
-        let d = match b.thread.load(Acquire) {
-            0 => {
-                let Ok(d) = adopt_into(b) else { return };
-                d
+    conv::with_scope(|scope| {
+        let d = if static_program {
+            // The area startup mapped holds the descriptor and keys after the block (zeroed).
+            let tp = tb::tp();
+            let daddr = tp + niji_rt::tls::BLOCK_SIZE;
+            let d = tb::desc_at(scope, daddr);
+            d.init_robust(addr_of(&d.robust));
+            d.keys.store(daddr + rt::DESC_SIZE, Relaxed);
+            d.slots.store(daddr + rt::DESC_SIZE + KEY_AREA, Relaxed);
+            d.tp.store(tp, Relaxed);
+            tb::current_in(scope).thread.store(daddr, Release);
+            d
+        } else {
+            // libniji's `ld.so` ran the program's `.preinit_array` and every shared object's
+            // initialisation before this, in a process not yet the runtime's: the words they gave
+            // this thread are in its registry entry. They move to its own block first (D-22.20).
+            carry_initial_words();
+            let b = tb::current_in(scope);
+            let d = match b.thread.load(Acquire) {
+                0 => {
+                    let Ok(d) = adopt_into(scope, b) else { return };
+                    d
+                }
+                a => tb::desc_at(scope, a),
+            };
+            d.flags.fetch_and(!DESC_ADOPTED, AcqRel);
+            if LOADER_RSEQ.load(Acquire) {
+                // libniji's loader registered this thread's area at tp + RSEQ_OFFSET (D-3.21).
+                LOADER_RSEQ_TP.store(tb::tp(), Release);
             }
-            a => tb::desc_at(a),
+            d
         };
-        d.flags.fetch_and(!DESC_ADOPTED, AcqRel);
-        if LOADER_RSEQ.load(Acquire) {
-            // libniji's loader registered this thread's area at tp + RSEQ_OFFSET (D-3.21).
-            LOADER_RSEQ_TP.store(tb::tp(), Release);
-        }
-        d
-    };
-    // Joinable like any other (§22.1); its mapping is not the runtime's (no base), and the TID
-    // word startup gave `set_tid_address` wakes its joiners.
-    d.flags.fetch_or(DESC_CREATED, AcqRel);
-    d.tp.store(tb::tp(), Relaxed);
-    OWNED.store(true, Release);
-    OWNED_HERE.store(usize::MAX, Release);
-    // D-X.60: the heap's C entries take their plain paths (no further test of whose block), and
-    // so do the library's own allocations unless they are routed (ruling #7583).
-    crate::heap::DEBUG.clear_foreign();
-    crate::heap::open_own_fast();
-    // The thread mode starts alone here, where the runtime takes the initial thread (it then
-    // creates every thread), unless one was created already (D-22.38).
-    niji_rt::thread::mode::start();
-    LIVE.store(1, Release);
-    register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
-    list_insert(d);
+        // Joinable like any other (§22.1); its mapping is not the runtime's (no base), and the TID
+        // word startup gave `set_tid_address` wakes its joiners.
+        d.flags.fetch_or(DESC_CREATED, AcqRel);
+        d.tp.store(tb::tp(), Relaxed);
+        OWNED.store(true, Release);
+        OWNED_HERE.store(usize::MAX, Release);
+        // D-X.60: the heap's C entries take their plain paths (no further test of whose block), and
+        // so do the library's own allocations unless they are routed (ruling #7583).
+        crate::heap::DEBUG.clear_foreign();
+        crate::heap::open_own_fast();
+        // The thread mode starts alone here, where the runtime takes the initial thread (it then
+        // creates every thread), unless one was created already (D-22.38).
+        niji_rt::thread::mode::start();
+        LIVE.store(1, Release);
+        register_kernel_areas(d, RSEQ_OWNED.load(Acquire));
+        list_insert(d);
+    });
 }
 
 /// A dynamically linked program under libniji's `ld.so`, which registered the initial thread's rseq
@@ -285,9 +287,9 @@ pub(crate) fn set_loader_rseq(on: bool) {
     LOADER_RSEQ.store(on, Release);
 }
 
-fn register_kernel_areas(d: &'static Thread, rseq: bool) {
+fn register_kernel_areas(d: &Thread, rseq: bool) {
     let _ = raw::set_robust_list(addr_of(&d.robust), 24);
-    if rseq && CSys.rseq(rseq_static(d), 0, RSEQ_SIG).is_ok() {
+    if rseq && raw::rseq(addr_of(&d.rseq), 0, RSEQ_SIG).is_ok() {
         d.flags.fetch_or(DESC_RSEQ, AcqRel);
         // Published once registration works (§22.9); 0 means "none" to applications.
         crate::data::__rseq_offset.store(isize::try_from(niji_rt::tls::RSEQ_OFFSET).unwrap_or(0), Release);
@@ -295,22 +297,20 @@ fn register_kernel_areas(d: &'static Thread, rseq: bool) {
     }
 }
 
-fn rseq_static(d: &'static Thread) -> &'static niji_kernel::uapi::Rseq {
-    &d.rseq
-}
-
-/// The calling thread's rseq area when libniji registered it (D-3.21): a thread libniji created, or
-/// a static program's initial thread, whose descriptor's area registration succeeded
-/// (`DESC_RSEQ`); or a dynamic program's initial thread, whose area libniji's loader registered at
-/// tp + RSEQ_OFFSET. `None` for every other thread (another C library's registration is not
-/// libniji's to read).
-pub(crate) fn own_rseq() -> Option<&'static niji_kernel::uapi::Rseq> {
-    if let Some(d) = current()
+/// The calling thread's rseq area when libniji registered it (D-3.21), bounded to `scope`.
+pub(crate) fn own_rseq<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a niji_kernel::uapi::Rseq> {
+    if let Some(d) = current(scope)
         && d.flags.load(Acquire) & DESC_RSEQ != 0 {
             return Some(&d.rseq);
         }
     let tp = tb::tp();
-    (tp != 0 && LOADER_RSEQ_TP.load(Acquire) == tp).then(|| tb::rseq_at(tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET)))
+    (tp != 0 && LOADER_RSEQ_TP.load(Acquire) == tp).then(|| tb::rseq_at(scope, tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET)))
+}
+
+/// Run `f` with the calling thread's registered rseq area, if libniji owns it.
+#[inline(always)]
+pub(crate) fn with_own_rseq<R>(f: impl FnOnce(&niji_kernel::uapi::Rseq) -> R) -> Option<R> {
+    conv::with_scope(|scope| own_rseq(scope).map(f))
 }
 
 fn addr_of<T>(r: &T) -> usize {
@@ -405,32 +405,39 @@ static SHADOW_HEAD: AtomicUsize = AtomicUsize::new(0);
 pub(crate) struct Spare(pub(crate) [AtomicUsize; niji_rt::tls::BLOCK_SIZE / 8]);
 static SPARE: Spare = Spare([const { AtomicUsize::new(0) }; niji_rt::tls::BLOCK_SIZE / 8]);
 
-/// The block holding the calling thread's words at 0x9c-0x187: its own block in a process the
-/// runtime started (one test of a private byte), else [`foreign_words`].
+/// The block holding the calling thread's words at 0x9c-0x187, bounded to `scope`: its own block
+/// in a process the runtime started (one test of a private byte), else [`foreign_words`].
 #[inline]
-pub(crate) fn words() -> &'static niji_rt::tls::ThreadBlock {
-    if owned() { tb::current() } else { foreign_words() }
+pub(crate) fn words<'a>(scope: &'a conv::Scope<'_>) -> &'a niji_rt::tls::ThreadBlock {
+    if owned() { tb::current_in(scope) } else { foreign_words(scope) }
 }
 
-/// [`words`] in a process the runtime did not start: the registry entry of the calling thread.
+/// Run `f` with the block holding the calling thread's words.
+#[inline(always)]
+pub(crate) fn with_words<R>(f: impl FnOnce(&niji_rt::tls::ThreadBlock) -> R) -> R {
+    conv::with_scope(|scope| f(words(scope)))
+}
+
+/// [`words`] in a process the runtime did not start, bounded to `scope`.
 #[cold]
 #[inline(never)]
-pub(crate) fn foreign_words() -> &'static niji_rt::tls::ThreadBlock {
+pub(crate) fn foreign_words<'a>(scope: &'a conv::Scope<'_>) -> &'a niji_rt::tls::ThreadBlock {
     let tid = u32::try_from(CSys.gettid()).unwrap_or(0);
-    let Some(s) = shadow_entry(tb::tp()) else { return tb::spare_at(addr_of(&SPARE)) };
+    let Some(s) = shadow_entry(tb::tp()) else { return tb::spare_at(&SPARE) };
     if s.tid.load(Acquire) != tid {
-        // Another TID at this thread pointer: a new thread on a reused block (empty words), or
-        // a forked child's only thread, which continues its parent's thread and keeps its words
-        // (a fork by any library: no hook of libniji's need run). A thread whose TID is the
-        // process ID is a process's first thread, and a process's first thread finds an entry
-        // already keyed by its thread pointer only as a copy made by `fork`.
         if i32::try_from(tid).unwrap_or(0) != CSys.getpid() {
             s.own.store(false, Release);
             clear_words(&s.block);
         }
         s.tid.store(tid, Release);
     }
-    if s.own.load(Acquire) { tb::current() } else { &s.block }
+    if s.own.load(Acquire) { tb::current_in(scope) } else { &s.block }
+}
+
+/// Run `f` with the calling thread's foreign words block.
+#[inline(always)]
+pub(crate) fn with_foreign_words<R>(f: impl FnOnce(&niji_rt::tls::ThreadBlock) -> R) -> R {
+    conv::with_scope(|scope| f(foreign_words(scope)))
 }
 
 /// Whether `b` is the shared [`SPARE`] words (whose resolver state is never freed).
@@ -439,63 +446,52 @@ pub(crate) fn is_spare(b: &niji_rt::tls::ThreadBlock) -> bool {
 }
 
 /// D-X.60: `__errno_location` in a process the runtime did not start: the thread's registry
-/// word (0x80 of a block another library made is that library's). The address stays the
-/// thread's for its life, so every read and write through it agrees; with [`SPARE`] (no memory
-/// for the registry) the foreign threads share one word.
+/// word (0x80 of a block another library made is that library's).
 #[cold]
 #[inline(never)]
 pub(crate) fn foreign_errno() -> *mut core::ffi::c_int {
-    foreign_words().errno.as_ptr()
+    with_foreign_words(|b| b.errno.as_ptr())
 }
 
-/// D-X.60: the heap's cache word of the calling thread: the block's word in a process the
-/// runtime started, else the registry's; `None` with [`SPARE`] (a cache is never shared, so such
-/// a thread allocates with no cache).
-/// Out of line, like [`heap_cache_word`]: only the heap's general paths ([`crate::heap::KernelPages`],
-/// the slow and checked paths) ask, and a call there is smaller than the inlined test at each site
-/// (the start-up text group carries those paths: STARTUP-TEXT-WINDOWS).
+/// D-X.60: the heap's cache word of the calling thread, bounded to `scope`.
 #[inline(never)]
-pub(crate) fn heap_cache_slot() -> Option<&'static AtomicUsize> {
-    if owned() { Some(&tb::current().heap_cache) } else { foreign_heap_cache_slot() }
+pub(crate) fn heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a AtomicUsize> {
+    if owned() { Some(&tb::current_in(scope).heap_cache) } else { foreign_heap_cache_slot(scope) }
 }
 
-/// D-X.60: [`heap_cache_slot`]'s value (0: none), the cache word as the heap's general paths read
-/// it ([`crate::heap::KernelPages`]): the block's word 0x90 (one `%fs`-relative load, HEAP-CUTS2 C4)
-/// in a process the runtime started, else the registry's. The fast paths read the block's word
-/// with no test ([`crate::heap::OwnPages`]). Out of line: the general paths read it at a dozen
-/// sites, several inlined into the start-up allocation (`Debug::alloc_checked`), and the inlined
-/// test with its cold call at each of them cost about 700 bytes of start-up text.
+/// [`heap_cache_slot`] scoped to [`crate::heap::KernelPages`] (`Pages::cache_slot`).
+#[inline(never)]
+pub(crate) fn heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages) -> Option<&'a AtomicUsize> {
+    if owned() { Some(&tb::current_for_pages(pages).heap_cache) } else { foreign_heap_cache_slot_for_pages(pages) }
+}
+
+/// D-X.60: [`heap_cache_slot`]'s value (0: none), the cache word as the heap's general paths read it.
 #[inline(never)]
 pub(crate) fn heap_cache_word() -> usize {
     if owned() { tb::read::<tb::HeapCache>() } else { foreign_heap_cache() }
 }
 
-/// [`heap_cache_slot`] in a process the runtime did not start. Out of line so that only this cold
-/// path addresses [`SPARE`]: inlined into the heap's start-up allocation, the test put SPARE's page
-/// among the written start-up pages (STARTUP-DATA-WINDOWS, D-X.62) although only a foreign thread
-/// can be given it.
-///
-/// The same word [`foreign_words`] gives, found by thread pointer alone, with no system call
-/// (HEAP-FOREIGN-TB-SPEED): the heap reads it on every operation of a foreign thread, and the
-/// kernel TID test of [`foreign_words`] (a `gettid` per call) roughly doubled their time. The
-/// test is not needed for this word: what a new TID at the pointer changes ([`clear_words`], the
-/// `own` reset) never touches the cache word, which passes to the block's next thread (one owner
-/// at a time), and `own` is set only between [`claim_own`] and [`release_own`] of a thread
-/// `create` made, which run on that thread at that pointer, so it is clear for any other thread
-/// there. No chunk mappable: `None` (no cache), as [`SPARE`] answers.
+/// [`heap_cache_slot`] in a process the runtime did not start, bounded to `scope`.
 #[cold]
 #[inline(never)]
-fn foreign_heap_cache_slot() -> Option<&'static AtomicUsize> {
+fn foreign_heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a AtomicUsize> {
     let s = shadow_entry(tb::tp())?;
-    Some(if s.own.load(Acquire) { &tb::current().heap_cache } else { &s.block.heap_cache })
+    Some(if s.own.load(Acquire) { &tb::current_in(scope).heap_cache } else { &s.block.heap_cache })
 }
 
-/// [`heap_cache_slot`]'s value (0: none) in a process the runtime did not start: the heap's
-/// fast paths read it here instead of the block's word 0x90.
+/// [`heap_cache_slot_for_pages`] in a process the runtime did not start.
+#[cold]
+#[inline(never)]
+fn foreign_heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages) -> Option<&'a AtomicUsize> {
+    let s = shadow_entry(tb::tp())?;
+    Some(if s.own.load(Acquire) { &tb::current_for_pages(pages).heap_cache } else { &s.block.heap_cache })
+}
+
+/// [`heap_cache_slot`]'s value (0: none) in a process the runtime did not start.
 #[cold]
 #[inline(never)]
 pub(crate) fn foreign_heap_cache() -> usize {
-    foreign_heap_cache_slot().map_or(0, |s| s.load(Relaxed))
+    conv::with_scope(|scope| foreign_heap_cache_slot(scope).map_or(0, |s| s.load(Relaxed)))
 }
 
 /// Empty words (a new thread's). The heap cache word is kept: the cache of the block's dead
@@ -597,28 +593,30 @@ fn carry_initial_words() {
         }
         c = chunk.next.load(Acquire);
     };
-    let (from, to) = (&s.block, tb::current());
-    let move_word = |f: &AtomicUsize, t: &AtomicUsize| match f.swap(0, AcqRel) {
-        0 => {}
-        v => t.store(v, Release),
-    };
-    let words = |b: &'static niji_rt::tls::ThreadBlock| {
-        [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
-            .into_iter()
-            .chain(&b.lconv)
-            .chain(&b.cache)
-    };
-    words(from).zip(words(to)).for_each(|(f, t)| move_word(f, t));
-    for (f, t) in [(&from.errno, &to.errno), (&from.h_errno, &to.h_errno)] {
-        match f.swap(0, AcqRel) {
+    tb::with_current(|to| {
+        let from = &s.block;
+        let move_word = |f: &AtomicUsize, t: &AtomicUsize| match f.swap(0, AcqRel) {
             0 => {}
             v => t.store(v, Release),
+        };
+        let words = |b: &niji_rt::tls::ThreadBlock| {
+            [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
+                .into_iter()
+                .chain(&b.lconv)
+                .chain(&b.cache)
+        };
+        words(from).zip(words(to)).for_each(|(f, t)| move_word(f, t));
+        for (f, t) in [(&from.errno, &to.errno), (&from.h_errno, &to.h_errno)] {
+            match f.swap(0, AcqRel) {
+                0 => {}
+                v => t.store(v, Release),
+            }
         }
-    }
-    match from.node.swap(0, AcqRel) {
-        0 => {}
-        v => to.node.store(v, Release),
-    }
+        match from.node.swap(0, AcqRel) {
+            0 => {}
+            v => to.node.store(v, Release),
+        }
+    });
 }
 
 /// In a process the runtime did not start: the calling thread, which `create` made, keeps its
@@ -647,32 +645,50 @@ fn release_own() {
     }
 }
 
-/// The calling thread's descriptor, if it has one.
-pub(crate) fn current() -> Option<&'static Thread> {
-    match words().thread.load(Acquire) {
+/// The calling thread's descriptor, if it has one, bounded to `scope`.
+pub(crate) fn current<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a Thread> {
+    match words(scope).thread.load(Acquire) {
         0 => None,
-        a => Some(tb::desc_at(a)),
+        a => Some(tb::desc_at(scope, a)),
     }
+}
+
+/// Run `f` with the calling thread's descriptor, if it has one.
+#[inline(always)]
+pub(crate) fn with_current_desc<R>(f: impl FnOnce(&Thread) -> R) -> Option<R> {
+    conv::with_scope(|scope| current(scope).map(f))
 }
 
 /// The calling thread's descriptor, made on first need for a thread the runtime did not
-/// create (D-22.10): a mapping of its own for the descriptor and the key area.
-pub(crate) fn desc() -> KResult<&'static Thread> {
-    match current() {
+/// create (D-22.10), bounded to `scope`.
+pub(crate) fn desc<'a>(scope: &'a conv::Scope<'_>) -> KResult<&'a Thread> {
+    match current(scope) {
         Some(d) => Ok(d),
-        None => adopt(),
+        None => adopt(scope),
     }
 }
 
-fn adopt() -> KResult<&'static Thread> {
-    adopt_into(words())
+/// Run `f` with the calling thread's descriptor (adopting the thread on first need).
+#[inline(always)]
+pub(crate) fn with_desc<R>(f: impl FnOnce(&Thread) -> R) -> KResult<R> {
+    conv::with_scope(|scope| Ok(f(desc(scope)?)))
+}
+
+/// The calling thread's descriptor, scoped to [`crate::sync::ThreadCtx`] (`Ctx::robust`).
+pub(crate) fn desc_for_sync<'a>(ctx: &'a crate::sync::ThreadCtx) -> KResult<&'a Thread> {
+    let a = conv::with_scope(|scope| Ok(addr_of(desc(scope)?)))?;
+    Ok(tb::desc_for_sync(ctx, a))
+}
+
+fn adopt<'a>(scope: &'a conv::Scope<'_>) -> KResult<&'a Thread> {
+    adopt_into(scope, words(scope))
 }
 
 /// [`adopt`] with the words `b` as the thread's: a descriptor of its own, stored in `b`.
-fn adopt_into(b: &'static niji_rt::tls::ThreadBlock) -> KResult<&'static Thread> {
+fn adopt_into<'a>(scope: &'a conv::Scope<'_>, b: &niji_rt::tls::ThreadBlock) -> KResult<&'a Thread> {
     let len = (rt::DESC_SIZE + KEY_AREA + SLOT_AREA).next_multiple_of(PAGE);
     let base = map_thread(len, 0)?;
-    let d = tb::desc_at(base);
+    let d = tb::desc_at(scope, base);
     d.init_robust(base);
     d.flags.store(DESC_ADOPTED, Release);
     d.keys.store(base + rt::DESC_SIZE, Relaxed);
@@ -682,39 +698,43 @@ fn adopt_into(b: &'static niji_rt::tls::ThreadBlock) -> KResult<&'static Thread>
     Ok(d)
 }
 
-/// The calling thread's result slot `i` (D-H3: `SLOT_STRERROR`, ...), `None` when it has no
-/// descriptor and none can be made.
-pub(crate) fn result_slot(i: usize) -> Option<&'static niji_legacy::result_slots::Buf<SLOT_SIZE>> {
-    if i >= SLOTS {
-        return None;
-    }
-    match desc().ok()?.slots.load(Acquire) {
-        0 => None,
-        a => Some(tb::slot_at(a + i * SLOT_SIZE)),
-    }
+/// Run `f` with the calling thread's result slot `i` (`None` if no descriptor can be made).
+#[inline(always)]
+pub(crate) fn with_result_slot<R>(i: usize, f: impl FnOnce(Option<&niji_legacy::result_slots::Buf<SLOT_SIZE>>) -> R) -> R {
+    conv::with_scope(|scope| {
+        let slot = if i >= SLOTS {
+            None
+        } else {
+            desc(scope).ok().and_then(|d| match d.slots.load(Acquire) {
+                0 => None,
+                a => Some(tb::slot_at(scope, a + i * SLOT_SIZE)),
+            })
+        };
+        f(slot)
+    })
 }
 
-/// The calling thread's result slots from `i` on, as one buffer of `N` bytes (`SLOT_TM`: the
-/// shared `struct tm`), `None` when they would pass the slot area or the thread has no
-/// descriptor and none can be made.
-pub(crate) fn result_area<const N: usize>(i: usize) -> Option<&'static niji_legacy::result_slots::Buf<N>> {
-    if i.checked_mul(SLOT_SIZE)?.checked_add(N)? > SLOT_AREA {
-        return None;
-    }
-    match desc().ok()?.slots.load(Acquire) {
-        0 => None,
-        a => Some(tb::area_at::<N>(a + i * SLOT_SIZE)),
-    }
+/// Run `f` with the calling thread's result slots from `i` on, as one buffer of `N` bytes.
+#[inline(always)]
+pub(crate) fn with_result_area<const N: usize, R>(i: usize, f: impl FnOnce(Option<&niji_legacy::result_slots::Buf<N>>) -> R) -> R {
+    conv::with_scope(|scope| {
+        let area = i.checked_mul(SLOT_SIZE).and_then(|o| o.checked_add(N)).filter(|&end| end <= SLOT_AREA).and_then(|_| {
+            match desc(scope).ok()?.slots.load(Acquire) {
+                0 => None,
+                a => Some(tb::area_at::<N>(scope, a + i * SLOT_SIZE)),
+            }
+        });
+        f(area)
+    })
 }
 
-/// The calling thread's `SLOT_RECORDS` slot as its typed view (the result table word and the
-/// regex scratch busy byte), `None` when the thread has no descriptor and none can be made.
-pub(crate) fn records_slot() -> Option<&'static tb::RecordsSlot> {
+/// The address of the calling thread's `SLOT_RECORDS` slot (`None` if no descriptor can be made).
+pub(crate) fn records_slot_addr() -> Option<usize> {
     const { assert!(rt::SLOT_RECORDS * SLOT_SIZE + size_of::<tb::RecordsSlot>() <= SLOT_AREA) };
-    match desc().ok()?.slots.load(Acquire) {
-        0 => None,
-        a => tb::records_at(a + rt::SLOT_RECORDS * SLOT_SIZE),
-    }
+    conv::with_scope(|scope| {
+        let a = desc(scope).ok()?.slots.load(Acquire);
+        (a != 0).then_some(a + rt::SLOT_RECORDS * SLOT_SIZE)
+    })
 }
 
 fn prot_rw() -> i32 {
@@ -775,24 +795,24 @@ fn map_plain(err: Errno, len: usize, prot: i32) -> KResult<usize> {
 
 // ------------------------------------------------------------------------------ the thread list
 
-fn list_insert(d: &'static Thread) {
+fn list_insert(d: &Thread) {
     let _g = LIST.lock(&CSys);
     link_locked(d);
 }
 
 /// [`list_insert`]'s body, the thread-list lock held by the caller.
 #[inline(always)]
-fn link_locked(d: &'static Thread) {
+fn link_locked(d: &Thread) {
     let me = addr_of(d);
     let head = HEAD.load(Relaxed);
     d.next.store(head, Relaxed);
     d.prev.store(0, Relaxed);
     if head != 0 {
-        tb::desc_at(head).prev.store(me, Relaxed);
+        tb::with_desc_at(head, |h| h.prev.store(me, Relaxed));
     }
     HEAD.store(me, Release);
     // Its ctype words, under the lock that `setlocale`'s update takes (D-5.5).
-    crate::locale::refresh_words(tb::listed(d.tp.load(Relaxed)));
+    tb::with_listed(d.tp.load(Relaxed), crate::locale::refresh_words);
 }
 
 fn list_remove(d: &Thread) {
@@ -808,30 +828,36 @@ fn unlink_locked(d: &Thread) {
             HEAD.store(next, Release);
         }
     } else {
-        tb::desc_at(prev).next.store(next, Relaxed);
+        tb::with_desc_at(prev, |p| p.next.store(next, Relaxed));
     }
     if next != 0 {
-        tb::desc_at(next).prev.store(prev, Relaxed);
+        tb::with_desc_at(next, |n| n.prev.store(prev, Relaxed));
     }
     d.next.store(0, Relaxed);
     d.prev.store(0, Relaxed);
 }
 
-/// The listed descriptor of thread `tp` (a `pthread_t`), or the calling thread's own.
-pub(crate) fn find(tp: usize) -> Option<&'static Thread> {
+/// The listed descriptor of thread `tp` (a `pthread_t`), or the calling thread's own, bounded to `scope`.
+pub(crate) fn find<'a>(scope: &'a conv::Scope<'_>, tp: usize) -> Option<&'a Thread> {
     if tp == tb::tp() {
-        return desc().ok();
+        return desc(scope).ok();
     }
     let _g = LIST.lock(&CSys);
     let mut a = HEAD.load(Acquire);
     while a != 0 {
-        let d = tb::desc_at(a);
+        let d = tb::desc_at(scope, a);
         if d.tp.load(Relaxed) == tp {
             return Some(d);
         }
         a = d.next.load(Relaxed);
     }
     None
+}
+
+/// Run `f` with the listed descriptor of thread `tp` (or the calling thread's own).
+#[inline(always)]
+pub(crate) fn with_find<R>(tp: usize, f: impl FnOnce(&Thread) -> R) -> Option<R> {
+    conv::with_scope(|scope| find(scope, tp).map(f))
 }
 
 /// `__niji_thread_walk(cb, ctx)` (`NIJI_PRIVATE`, DL-16d): libniji's `ld.so` gives a
@@ -858,9 +884,8 @@ pub(crate) extern "C" fn walk_threads(cb: usize, ctx: usize) -> usize {
     let mut listed = false;
     let mut a = HEAD.load(Acquire);
     while a != 0 {
-        let d = tb::desc_at(a);
-        a = d.next.load(Relaxed);
-        let tp = d.tp.load(Relaxed);
+        let (next, tp) = tb::with_desc_at(a, |d| (d.next.load(Relaxed), d.tp.load(Relaxed)));
+        a = next;
         listed |= tp == me;
         call(tp);
     }
@@ -920,26 +945,30 @@ pub(crate) fn stacks_executable() {
     let _g = LIST.lock(&CSys);
     STACKS_EXEC.store(true, Relaxed);
     let mut a = HEAD.load(Acquire);
-    while a != 0 {
-        let d = tb::desc_at(a);
-        a = d.next.load(Relaxed);
-        let base = d.map_base.load(Relaxed);
-        if base != 0 && !d.has(DESC_USER_STACK) {
-            exec_stack(base, d.map_len.load(Relaxed), d.guard.load(Relaxed));
+    conv::with_scope(|scope| {
+        while a != 0 {
+            let d = tb::desc_at(scope, a);
+            a = d.next.load(Relaxed);
+            let base = d.map_base.load(Relaxed);
+            if base != 0 && !d.has(DESC_USER_STACK) {
+                exec_stack(base, d.map_len.load(Relaxed), d.guard.load(Relaxed));
+            }
         }
-    }
+    });
 }
 
 /// Visit every listed thread (the thread-list lock held): for the setxid broadcast, `fork`'s
 /// child and `pthread_getattr_np`.
-pub(crate) fn each(mut f: impl FnMut(&'static Thread)) {
+pub(crate) fn each(mut f: impl FnMut(&Thread)) {
     let _g = LIST.lock(&CSys);
     let mut a = HEAD.load(Acquire);
-    while a != 0 {
-        let d = tb::desc_at(a);
-        a = d.next.load(Relaxed);
-        f(d);
-    }
+    conv::with_scope(|scope| {
+        while a != 0 {
+            let d = tb::desc_at(scope, a);
+            a = d.next.load(Relaxed);
+            f(d);
+        }
+    });
 }
 
 /// `f` with the thread-list lock held, so that it does not interleave with [`each_block`]; in a
@@ -958,24 +987,26 @@ pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
 /// thread's, without the lock): `setlocale` storing the global locale's ctype words (D-5.5).
 /// Out of line: its `publish_global` instance is a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
 #[inline(never)]
-pub(crate) fn each_block(mut f: impl FnMut(&'static niji_rt::tls::ThreadBlock)) {
+pub(crate) fn each_block(mut f: impl FnMut(&niji_rt::tls::ThreadBlock)) {
     if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
-        return f(words());
+        return with_words(f);
     }
     let _g = LIST.lock(&CSys);
     let me = tb::tp();
     let mut listed = false;
     let mut a = HEAD.load(Acquire);
-    while a != 0 {
-        let d = tb::desc_at(a);
-        a = d.next.load(Relaxed);
-        let tp = d.tp.load(Relaxed);
-        listed |= tp == me;
-        f(tb::listed(tp));
-    }
-    if !listed {
-        f(words());
-    }
+    conv::with_scope(|scope| {
+        while a != 0 {
+            let d = tb::desc_at(scope, a);
+            a = d.next.load(Relaxed);
+            let tp = d.tp.load(Relaxed);
+            listed |= tp == me;
+            f(tb::listed(scope, tp));
+        }
+        if !listed {
+            f(words(scope));
+        }
+    });
 }
 
 /// The thread-list lock, for `fork` (D-18.6).
@@ -996,7 +1027,7 @@ pub(crate) fn after_fork_child() {
     // The list lock is free: `fork` took it before the fork, `fork::free_gone_holders` frees it after `_Fork`.
     // Only the words that change are written (D-18.8).
     let mut head = 0;
-    if let Some(d) = current() {
+    with_current_desc(|d| {
         fork::set_if_differs!(d.next, 0);
         fork::set_if_differs!(d.prev, 0);
         fork::set_if_differs!(d.robust[0], addr_of(&d.robust));
@@ -1005,7 +1036,7 @@ pub(crate) fn after_fork_child() {
         if owned() || d.has(DESC_CREATED) {
             head = addr_of(d);
         }
-    }
+    });
     fork::set_if_differs!(HEAD, head);
     fork::set_if_differs!(LIVE, usize::from(OWNED.load(Acquire)));
 }
@@ -1020,40 +1051,46 @@ fn take_mapping(lay: &Layout, loaders: bool) -> KResult<usize> {
         let _g = RECYCLE.lock(&CSys);
         sweep_locked();
         // A cached mapping of the same size and guard.
-        let mut prev: Option<&Thread> = None;
-        let mut a = CACHE.load(Relaxed);
-        while a != 0 {
-            let d = tb::desc_at(a);
-            let next = d.next.load(Relaxed);
-            if d.map_len.load(Relaxed) == lay.len && d.guard.load(Relaxed) == lay.guard {
-                match prev {
-                    Some(p) => p.next.store(next, Relaxed),
-                    None => CACHE.store(next, Relaxed),
+        let found = conv::with_scope(|scope| {
+            let mut prev: Option<&Thread> = None;
+            let mut a = CACHE.load(Relaxed);
+            while a != 0 {
+                let d = tb::desc_at(scope, a);
+                let next = d.next.load(Relaxed);
+                if d.map_len.load(Relaxed) == lay.len && d.guard.load(Relaxed) == lay.guard {
+                    match prev {
+                        Some(p) => p.next.store(next, Relaxed),
+                        None => CACHE.store(next, Relaxed),
+                    }
+                    CACHE_BYTES.fetch_sub(lay.len, Relaxed);
+                    return Some(d.map_base.load(Relaxed));
                 }
-                CACHE_BYTES.fetch_sub(lay.len, Relaxed);
-                let base = d.map_base.load(Relaxed);
-                // The parts above the stack start clean; the stack itself need not. Under
-                // libniji's `ld.so` the area below the thread pointer is its own: its `tls_init`
-                // clears the dtv and writes each block (image and zeros); the free surplus (64 KiB)
-                // is written by the `dlopen` that places a block there, before any read.
-                let span = KEYS.span();
-                let from = if loaders { lay.tp } else { lay.tls };
-                conv::zero_mapped(base + from, lay.keys - from);
-                conv::zero_mapped(base + lay.keys, (span * 16).min(KEY_AREA));
-                return Ok(base);
+                prev = Some(d);
+                a = next;
             }
-            prev = Some(d);
-            a = next;
+            None
+        });
+        if let Some(base) = found {
+            // The parts above the stack start clean; the stack itself need not. Under
+            // libniji's `ld.so` the area below the thread pointer is its own: its `tls_init`
+            // clears the dtv and writes each block (image and zeros); the free surplus (64 KiB)
+            // is written by the `dlopen` that places a block there, before any read.
+            let span = KEYS.span();
+            let from = if loaders { lay.tp } else { lay.tls };
+            conv::zero_mapped(base + from, lay.keys - from);
+            conv::zero_mapped(base + lay.keys, (span * 16).min(KEY_AREA));
+            return Ok(base);
         }
     }
     map_thread(lay.len, lay.guard)
 }
 
-/// Return a reclaimed thread's mapping (its TID word clear): to the cache, or unmapped.
-fn release_mapping(d: &Thread) {
+/// Return a reclaimed thread's mapping (its TID word clear) to the cache, or return
+/// `Some((base, len))` for the caller to unmap after the borrow of `d` ends.
+fn release_mapping_deferred(d: &Thread) -> Option<(usize, usize)> {
     let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
     if base == 0 {
-        return;
+        return None;
     }
     if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
         if CACHE.load(Relaxed) != 0 {
@@ -1063,9 +1100,9 @@ fn release_mapping(d: &Thread) {
         d.next.store(CACHE.load(Relaxed), Relaxed);
         CACHE.store(addr_of(d), Relaxed);
         CACHE_BYTES.fetch_add(len, Relaxed);
-        return;
+        return None;
     }
-    let _ = raw::munmap(base, len);
+    Some((base, len))
 }
 
 /// Give back the pages a cached mapping's stack used (D-22.9): from the guard's top to
@@ -1083,29 +1120,37 @@ fn drop_stack_pages(d: &Thread) {
 
 /// Reclaim the exited detached threads whose TID word the kernel has cleared (RECYCLE held).
 fn sweep_locked() {
-    let mut prev: Option<&Thread> = None;
+    let mut prev_addr = 0usize;
     let mut a = DEAD.load(Relaxed);
     while a != 0 {
-        let d = tb::desc_at(a);
-        let next = d.next.load(Relaxed);
-        if tb::listed(d.tp.load(Relaxed)).tid.load(Acquire) == 0 {
-            match prev {
-                Some(p) => p.next.store(next, Relaxed),
-                None => DEAD.store(next, Relaxed),
-            }
-            let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
-            if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
-                if CACHE.load(Relaxed) != 0 {
-                    drop_stack_pages(d);
+        let (next, unmap) = conv::with_scope(|scope| {
+            let d = tb::desc_at(scope, a);
+            let next = d.next.load(Relaxed);
+            if tb::listed(scope, d.tp.load(Relaxed)).tid.load(Acquire) == 0 {
+                if prev_addr != 0 {
+                    tb::desc_at(scope, prev_addr).next.store(next, Relaxed);
+                } else {
+                    DEAD.store(next, Relaxed);
                 }
-                d.next.store(CACHE.load(Relaxed), Relaxed);
-                CACHE.store(a, Relaxed);
-                CACHE_BYTES.fetch_add(len, Relaxed);
+                let (base, len) = (d.map_base.load(Relaxed), d.map_len.load(Relaxed));
+                if !d.has(DESC_USER_STACK) && CACHE_BYTES.load(Relaxed) + len <= CACHE_MAX {
+                    if CACHE.load(Relaxed) != 0 {
+                        drop_stack_pages(d);
+                    }
+                    d.next.store(CACHE.load(Relaxed), Relaxed);
+                    CACHE.store(a, Relaxed);
+                    CACHE_BYTES.fetch_add(len, Relaxed);
+                    (next, None)
+                } else {
+                    (next, Some((base, len)))
+                }
             } else {
-                let _ = raw::munmap(base, len);
+                prev_addr = a;
+                (next, None)
             }
-        } else {
-            prev = Some(d);
+        });
+        if let Some((base, len)) = unmap {
+            let _ = raw::munmap(base, len);
         }
         a = next;
     }
@@ -1130,16 +1175,25 @@ pub(crate) fn create_kept(a: &Attr, start: usize, arg: usize) -> KResult<usize> 
 /// longer runs on its stack): waiting for that when `wait`, else only if it has happened. True
 /// when reclaimed (`tp` is then gone); false (`wait` unset) while the thread still runs.
 pub(crate) fn release_kept(tp: usize, wait: bool) -> bool {
-    let b = tb::listed(tp);
-    if wait {
-        let _ = wait_tid(b, None, false);
-    } else if b.tid.load(Acquire) != 0 {
-        return false;
+    let unmap = conv::with_scope(|scope| {
+        let b = tb::listed(scope, tp);
+        if wait {
+            let _ = wait_tid(b, None, false);
+        } else if b.tid.load(Acquire) != 0 {
+            return Err(());
+        }
+        let d = tb::desc_at(scope, b.thread.load(Acquire));
+        list_remove(d);
+        Ok(release_mapping_deferred(d))
+    });
+    match unmap {
+        Ok(Some((base, len))) => {
+            let _ = raw::munmap(base, len);
+            true
+        }
+        Ok(None) => true,
+        Err(()) => false,
     }
-    let d = tb::desc_at(b.thread.load(Acquire));
-    list_remove(d);
-    release_mapping(d);
-    true
 }
 
 /// [`create`] for a thread of the library's own that never exits (the `SIGEV_THREAD` timers'
@@ -1188,103 +1242,118 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
         && t.addr != 0 {
             conv::copy_mapped(t.addr, base + lay.tls, t.filesz);
         }
-    let me = tb::current();
-    let b = tb::fresh(tp);
-    b.tcb.store(tp, Relaxed);
-    b.self_ptr.store(tp, Relaxed);
-    b.stack_guard.store(me.stack_guard.load(Relaxed), Relaxed);
-    b.pointer_guard.store(me.pointer_guard.load(Relaxed), Relaxed);
-    b.multiple_threads.store(1, Relaxed);
-    b.flags.store(FLAG_OWN, Relaxed);
-    b.tid.store(0, Relaxed);
-    // A new thread uses the global locale, whatever its creator uses (D-5.5 probes); its ctype
-    // words are stored when it is listed.
-    b.locale.store(0, Relaxed);
     let daddr = base + lay.desc;
-    b.thread.store(daddr, Release);
-    let d = tb::desc_at(daddr);
-    d.init_robust(addr_of(&d.robust));
-    let mut flags = DESC_CREATED;
-    if c11 {
-        flags |= DESC_C11;
-    }
-    if a.stack.is_some() {
-        flags |= DESC_USER_STACK;
-    }
-    // The scheduling record `pthread_getattr_np` reports (D-22.35): the attribute's, or a copy
-    // of the creator's (known or not, as the kernel copies the creator's actual scheduling).
-    let known = DESC_POLICY_KNOWN | DESC_PRIO_KNOWN;
-    let (policy, prio) = match a.sched {
-        Some(s) => {
-            flags |= DESC_SCHED_EXPLICIT | known;
-            s
+    let outcome: Result<usize, (Errno, Option<(usize, usize)>)> = conv::with_scope(|scope| {
+        let me = tb::current_in(scope);
+        let b = tb::fresh(scope, tp);
+        b.tcb.store(tp, Relaxed);
+        b.self_ptr.store(tp, Relaxed);
+        b.stack_guard.store(me.stack_guard.load(Relaxed), Relaxed);
+        b.pointer_guard.store(me.pointer_guard.load(Relaxed), Relaxed);
+        b.multiple_threads.store(1, Relaxed);
+        b.flags.store(FLAG_OWN, Relaxed);
+        b.tid.store(0, Relaxed);
+        // A new thread uses the global locale, whatever its creator uses (D-5.5 probes); its ctype
+        // words are stored when it is listed.
+        b.locale.store(0, Relaxed);
+        b.thread.store(daddr, Release);
+        let d = tb::desc_at(scope, daddr);
+        d.init_robust(addr_of(&d.robust));
+        let mut flags = DESC_CREATED;
+        if c11 {
+            flags |= DESC_C11;
         }
-        None => current().map_or((0, 0), |c| {
-            flags |= c.flags.load(Acquire) & known;
-            (c.sched_policy.load(Relaxed), c.sched_prio.load(Relaxed))
-        }),
-    };
-    d.sched_policy.store(policy, Relaxed);
-    d.sched_prio.store(prio, Relaxed);
-    d.flags.store(flags, Relaxed);
-    d.join.store(if a.detached { rt::DETACHED } else { JOINABLE }, Relaxed);
-    // A kept thread's token is its creator's from the start ([`create_kept`]).
-    d.reclaim.store(u32::from(kept), Relaxed);
-    d.start.store(start, Relaxed);
-    d.arg.store(arg, Relaxed);
-    d.map_base.store(base, Relaxed);
-    d.map_len.store(lay.len, Relaxed);
-    // The stack `pthread_getattr_np` reports (D-22.32): the caller's own, or the part of the
-    // mapping's stack the layout reports (no guard, no TLS block).
-    let (lo, size) = a.stack.unwrap_or((base + lay.stack_lo, lay.stack_size));
-    d.stack_lo.store(lo, Relaxed);
-    d.stack_size.store(size, Relaxed);
-    d.guard.store(if a.stack.is_some() { 0 } else { lay.guard }, Relaxed);
-    d.keys.store(base + lay.keys, Relaxed);
-    d.slots.store(base + lay.keys + KEY_AREA, Relaxed);
-    d.tp.store(tp, Relaxed);
-    let handshake = a.sched.is_some() || a.affinity.is_some();
-    if let Some((mask, len)) = a.affinity {
-        d.affinity.store(mask, Relaxed);
-        d.affinity_len.store(len, Relaxed);
-    }
-    // The two words the C layer pops in the new thread: the entry and its argument.
-    conv::store_words(sp, [entry_addr(), daddr]);
-
-    // The internal signal's handler (D-20.1, lazy by owner ruling #7075): before the first thread
-    // the library could send it to exists. Only a process the products started owns signal 32.
-    #[cfg(feature = "runtime")]
-    crate::cancel::install();
-    me.multiple_threads.store(1, Relaxed);
-    SINGLE_THREADED.store(0, Release);
-    // Before the clone: from here on every mutex operation uses atomics (the new thread reads
-    // the cleared byte, written before the clone system call).
-    niji_rt::thread::mode::leave();
-    let r = clone_listed(a, d, b, &lay, base, sp);
-    if r < 0 {
         if a.stack.is_some() {
-            let _ = raw::munmap(base, lay.len);
-        } else {
-            release_mapping(d);
+            flags |= DESC_USER_STACK;
         }
-        return Err(Errno::decode(r).err().map_or(Errno::EAGAIN, |e| if e == Errno::ENOMEM { Errno::EAGAIN } else { e }));
-    }
-    if handshake {
-        while d.started.load(Acquire) == 0 {
-            let _ = futex::wait(&CSys, &d.started, 0, Scope::Private);
-        }
-        let e = d.start_error.load(Acquire);
-        if e != 0 {
-            // The thread ended without running `start`: wait for the kernel, then reclaim.
-            wait_tid(b, None, false).ok();
-            list_remove(d);
-            if kept || d.take_reclaim() {
-                release_mapping(d);
+        // The scheduling record `pthread_getattr_np` reports (D-22.35): the attribute's, or a copy
+        // of the creator's (known or not, as the kernel copies the creator's actual scheduling).
+        let known = DESC_POLICY_KNOWN | DESC_PRIO_KNOWN;
+        let (policy, prio) = match a.sched {
+            Some(s) => {
+                flags |= DESC_SCHED_EXPLICIT | known;
+                s
             }
-            return Err(i32::try_from(e).ok().and_then(Errno::new).unwrap_or(Errno::EINVAL));
+            None => current(scope).map_or((0, 0), |c| {
+                flags |= c.flags.load(Acquire) & known;
+                (c.sched_policy.load(Relaxed), c.sched_prio.load(Relaxed))
+            }),
+        };
+        d.sched_policy.store(policy, Relaxed);
+        d.sched_prio.store(prio, Relaxed);
+        d.flags.store(flags, Relaxed);
+        d.join.store(if a.detached { rt::DETACHED } else { JOINABLE }, Relaxed);
+        // A kept thread's token is its creator's from the start ([`create_kept`]).
+        d.reclaim.store(u32::from(kept), Relaxed);
+        d.start.store(start, Relaxed);
+        d.arg.store(arg, Relaxed);
+        d.map_base.store(base, Relaxed);
+        d.map_len.store(lay.len, Relaxed);
+        // The stack `pthread_getattr_np` reports (D-22.32): the caller's own, or the part of the
+        // mapping's stack the layout reports (no guard, no TLS block).
+        let (lo, size) = a.stack.unwrap_or((base + lay.stack_lo, lay.stack_size));
+        d.stack_lo.store(lo, Relaxed);
+        d.stack_size.store(size, Relaxed);
+        d.guard.store(if a.stack.is_some() { 0 } else { lay.guard }, Relaxed);
+        d.keys.store(base + lay.keys, Relaxed);
+        d.slots.store(base + lay.keys + KEY_AREA, Relaxed);
+        d.tp.store(tp, Relaxed);
+        let handshake = a.sched.is_some() || a.affinity.is_some();
+        if let Some((mask, len)) = a.affinity {
+            d.affinity.store(mask, Relaxed);
+            d.affinity_len.store(len, Relaxed);
+        }
+        // The two words the C layer pops in the new thread: the entry and its argument.
+        conv::store_words(sp, [entry_addr(), daddr]);
+
+        // The internal signal's handler (D-20.1, lazy by owner ruling #7075): before the first thread
+        // the library could send it to exists. Only a process the products started owns signal 32.
+        #[cfg(feature = "runtime")]
+        crate::cancel::install();
+        me.multiple_threads.store(1, Relaxed);
+        SINGLE_THREADED.store(0, Release);
+        // Before the clone: from here on every mutex operation uses atomics (the new thread reads
+        // the cleared byte, written before the clone system call).
+        niji_rt::thread::mode::leave();
+        let r = clone_listed(a, d, b, &lay, base, sp);
+        if r < 0 {
+            let unmap = if a.stack.is_some() {
+                Some((base, lay.len))
+            } else {
+                release_mapping_deferred(d)
+            };
+            let err = Errno::decode(r).err().map_or(Errno::EAGAIN, |e| if e == Errno::ENOMEM { Errno::EAGAIN } else { e });
+            return Err((err, unmap));
+        }
+        if handshake {
+            while d.started.load(Acquire) == 0 {
+                let _ = futex::wait(&CSys, &d.started, 0, Scope::Private);
+            }
+            let e = d.start_error.load(Acquire);
+            if e != 0 {
+                // The thread ended without running `start`: wait for the kernel, then reclaim.
+                wait_tid(b, None, false).ok();
+                list_remove(d);
+                let unmap = if kept || d.take_reclaim() {
+                    release_mapping_deferred(d)
+                } else {
+                    None
+                };
+                let err = i32::try_from(e).ok().and_then(Errno::new).unwrap_or(Errno::EINVAL);
+                return Err((err, unmap));
+            }
+        }
+        Ok(tp)
+    });
+    match outcome {
+        Ok(tp) => Ok(tp),
+        Err((err, unmap)) => {
+            if let Some((ubase, ulen)) = unmap {
+                let _ = raw::munmap(ubase, ulen);
+            }
+            Err(err)
         }
     }
-    Ok(tp)
 }
 
 /// Link `d` into the thread list, then serialize the kernel `clone` against `setxid` broadcasts
@@ -1296,7 +1365,7 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
 #[allow(unsafe_code)]
 fn clone_listed(
     a: &Attr,
-    d: &'static Thread,
+    d: &Thread,
     b: &niji_rt::tls::ThreadBlock,
     lay: &Layout,
     base: usize,
@@ -1393,31 +1462,31 @@ fn entry_addr() -> usize {
 #[allow(unsafe_code)]
 extern "C" fn entry(daddr: usize) -> i32 {
     claim_own();
-    let d = tb::desc_at(daddr);
-    register_kernel_areas(d, RSEQ_OWNED.load(Acquire) || LOADER_RSEQ.load(Acquire));
-    if d.started.load(Relaxed) == 0 && (d.has(DESC_SCHED_EXPLICIT) || d.affinity.load(Relaxed) != 0) {
-        let verdict = apply_start_attrs(d).err().map_or(0, |e| u32::try_from(e.get()).unwrap_or(22));
-        d.start_error.store(verdict, Release);
-        d.started.store(1, Release);
-        let _ = futex::wake(&CSys, &d.started, 1, Scope::Private);
-        if verdict != 0 {
-            // Signals are still blocked here; mark exited under LIST and release any in-flight
-            // setxid claim before exit_thread discards pending signals.
-            {
-                let _g = LIST.lock(&CSys);
-                d.flags.fetch_or(DESC_EXITED, AcqRel);
+    let (f, a) = tb::with_desc_at(daddr, |d| {
+        register_kernel_areas(d, RSEQ_OWNED.load(Acquire) || LOADER_RSEQ.load(Acquire));
+        if d.started.load(Relaxed) == 0 && (d.has(DESC_SCHED_EXPLICIT) || d.affinity.load(Relaxed) != 0) {
+            let verdict = apply_start_attrs(d).err().map_or(0, |e| u32::try_from(e.get()).unwrap_or(22));
+            d.start_error.store(verdict, Release);
+            d.started.store(1, Release);
+            let _ = futex::wake(&CSys, &d.started, 1, Scope::Private);
+            if verdict != 0 {
+                // Signals are still blocked here; mark exited under LIST and release any in-flight
+                // setxid claim before exit_thread discards pending signals.
+                {
+                    let _g = LIST.lock(&CSys);
+                    d.flags.fetch_or(DESC_EXITED, AcqRel);
+                }
+                crate::setxid::thread_exiting(d);
+                LIVE.fetch_sub(1, AcqRel);
+                release_own();
+                raw::exit_thread(0);
             }
-            crate::setxid::thread_exiting(d);
-            LIVE.fetch_sub(1, AcqRel);
-            release_own();
-            raw::exit_thread(0);
         }
-    }
-    // Never leave the internal signal blocked when unmasking for user code.
-    let internal_bit = 1u64 << (crate::cancel::SIG_INTERNAL - 1);
-    let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed) & !internal_bit)));
-    let f = d.start.load(Relaxed);
-    let a = d.arg.load(Relaxed);
+        // Never leave the internal signal blocked when unmasking for user code.
+        let internal_bit = 1u64 << (crate::cancel::SIG_INTERNAL - 1);
+        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed) & !internal_bit)));
+        (d.start.load(Relaxed), d.arg.load(Relaxed))
+    });
     let r =
         // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
         unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), 0, 0) };
@@ -1433,7 +1502,7 @@ fn apply_start_attrs(d: &Thread) -> KResult<()> {
     }
     let (mask, len) = (d.affinity.load(Relaxed), d.affinity_len.load(Relaxed));
     if mask != 0 {
-        CSys.sched_setaffinity(tid, conv::mapped_bytes(mask, len))?;
+        conv::with_mapped_bytes(mask, len, |b| CSys.sched_setaffinity(tid, b))?;
     }
     Ok(())
 }
@@ -1446,60 +1515,62 @@ fn apply_start_attrs(d: &Thread) -> KResult<()> {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 pub(crate) fn finish(result: usize) -> ! {
-    let d = desc().ok();
-    if let Some(d) = d {
-        d.result.store(result, Release);
-        d.cancel.fetch_or(rt::CANCEL_ACTING, AcqRel);
-    }
-    crate::process::run_thread_dtors();
-    if let Some(d) = d {
-        run_key_destructors(d);
-        // A `SIGEV_THREAD` notification ends here however its function left (D-23.3).
-        crate::timer::thread_ending(d.start.load(Relaxed), d.arg.load(Relaxed));
-    }
-    // After every destructor: one calling getpw*/netdb functions allocates the thread's
-    // result table or resolver state again, which only these release.
-    crate::users::thread_ending();
-    crate::resolv::thread_ending();
-    crate::dlerr::thread_ending();
-    // The loader's last word on this thread (its static area goes with the mapping).
-    let release = LOADER_RELEASE.load(Acquire);
-    if release != 0 {
-        let _ =
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { ffi::niji_machine_call3(release, i64::from_ne_bytes(tb::tp().to_ne_bytes()), 0, 0) };
-    }
-    crate::heap::HEAP.park(&CSys, &crate::heap::KernelPages);
-    if LIVE.fetch_sub(1, AcqRel) == 1 && OWNED.load(Acquire) {
-        crate::process::exit(0);
-    }
-    if let Some(d) = d.filter(|d| d.has(DESC_CREATED)) {
-        // Block signals before marking exited under LIST so a concurrent setxid broadcast
-        // either skips this thread or has already claimed it for `thread_exiting`.
-        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
-        let detached_reclaim = {
-            let _g = LIST.lock(&CSys);
-            d.flags.fetch_or(DESC_EXITED, AcqRel);
-            if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
-                unlink_locked(d);
-                true
-            } else {
-                false
+    conv::with_scope(|scope| {
+        let d = desc(scope).ok();
+        if let Some(d) = d {
+            d.result.store(result, Release);
+            d.cancel.fetch_or(rt::CANCEL_ACTING, AcqRel);
+        }
+        crate::process::run_thread_dtors();
+        if let Some(d) = d {
+            run_key_destructors(d);
+            // A `SIGEV_THREAD` notification ends here however its function left (D-23.3).
+            crate::timer::thread_ending(d.start.load(Relaxed), d.arg.load(Relaxed));
+        }
+        // After every destructor: one calling getpw*/netdb functions allocates the thread's
+        // result table or resolver state again, which only these release.
+        crate::users::thread_ending();
+        crate::resolv::thread_ending();
+        crate::dlerr::thread_ending();
+        // The loader's last word on this thread (its static area goes with the mapping).
+        let release = LOADER_RELEASE.load(Acquire);
+        if release != 0 {
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(release, i64::from_ne_bytes(tb::tp().to_ne_bytes()), 0, 0) };
+        }
+        crate::heap::HEAP.park(&CSys, &crate::heap::KernelPages);
+        if LIVE.fetch_sub(1, AcqRel) == 1 && OWNED.load(Acquire) {
+            crate::process::exit(0);
+        }
+        if let Some(d) = d.filter(|d| d.has(DESC_CREATED)) {
+            // Block signals before marking exited under LIST so a concurrent setxid broadcast
+            // either skips this thread or has already claimed it for `thread_exiting`.
+            let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+            let detached_reclaim = {
+                let _g = LIST.lock(&CSys);
+                d.flags.fetch_or(DESC_EXITED, AcqRel);
+                if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
+                    unlink_locked(d);
+                    true
+                } else {
+                    false
+                }
+            };
+            crate::setxid::thread_exiting(d);
+            if detached_reclaim {
+                let _g = RECYCLE.lock(&CSys);
+                d.next.store(DEAD.load(Relaxed), Relaxed);
+                DEAD.store(addr_of(d), Relaxed);
             }
-        };
-        crate::setxid::thread_exiting(d);
-        if detached_reclaim {
-            let _g = RECYCLE.lock(&CSys);
-            d.next.store(DEAD.load(Relaxed), Relaxed);
-            DEAD.store(addr_of(d), Relaxed);
+            // A notification on a caller-supplied stack is leaving it (D-23.3, D-25.5, D-11.11).
+            if d.has(DESC_USER_STACK) {
+                crate::stacks::thread_ending(d.tp.load(Relaxed));
+            }
         }
-        // A notification on a caller-supplied stack is leaving it (D-23.3, D-25.5, D-11.11).
-        if d.has(DESC_USER_STACK) {
-            crate::stacks::thread_ending(d.tp.load(Relaxed));
-        }
-    }
-    release_own();
-    raw::exit_thread(0)
+        release_own();
+        raw::exit_thread(0)
+    })
 }
 
 /// The key destructors of the calling thread (§22.6), up to four rounds.
@@ -1510,18 +1581,23 @@ pub(crate) fn run_key_destructors(d: &Thread) {
     if keys == 0 {
         return;
     }
-    let sp = Specific::new(tb::keys_at(keys));
-    sp.run_destructors(&KEYS, |f, v| {
-        let _ =
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
+    tb::with_keys_at(keys, |k| {
+        let sp = Specific::new(k);
+        sp.run_destructors(&KEYS, |f, v| {
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
+        });
     });
 }
 
-/// The calling thread's key area.
-pub(crate) fn specific() -> KResult<Specific<'static>> {
-    let d = desc()?;
-    Ok(Specific::new(tb::keys_at(d.keys.load(Acquire))))
+/// Run `f` on the calling thread's key area.
+#[inline(always)]
+pub(crate) fn with_specific<R>(f: impl FnOnce(Specific<'_>) -> R) -> KResult<R> {
+    conv::with_scope(|scope| {
+        let d = desc(scope)?;
+        Ok(f(Specific::new(tb::keys_at(scope, d.keys.load(Acquire)))))
+    })
 }
 
 // ------------------------------------------------------------------------------ join, detach
@@ -1555,73 +1631,82 @@ pub enum JoinWait<'a> {
 
 /// `pthread_join` and its `_np` forms: the thread's result.
 pub(crate) fn join(tp: usize, how: JoinWait<'_>) -> KResult<usize> {
-    let me = desc()?;
-    if tp == tb::tp() {
-        return Err(Errno::EDEADLK);
-    }
-    let d = find(tp).ok_or(Errno::ESRCH)?;
-    if !d.has(DESC_CREATED) {
-        return Err(Errno::EINVAL);
-    }
-    if d.joining.load(Acquire) == addr_of(me) {
-        return Err(Errno::EDEADLK);
-    }
-    if !rt::claim_join(&d.join) {
-        return Err(Errno::EINVAL);
-    }
-    let b = tb::listed(tp);
-    me.joining.store(addr_of(d), Release);
-    let waited = match how {
-        JoinWait::Block => wait_tid(b, None, true),
-        JoinWait::Try => {
-            if b.tid.load(Acquire) == 0 { Ok(()) } else { Err(Errno::EBUSY) }
+    let (result, unmap) = conv::with_scope(|scope| {
+        let me = desc(scope)?;
+        if tp == tb::tp() {
+            return Err(Errno::EDEADLK);
         }
-        // A thread that has ended is joined whatever the deadline; one that still runs makes
-        // an invalid tv_nsec EINVAL, whatever tv_sec (§22.1; D-22.26).
-        JoinWait::Until(c, t) => {
-            if b.tid.load(Acquire) == 0 {
-                Ok(())
-            } else if !(0..1_000_000_000).contains(&t.nsec) {
-                Err(Errno::EINVAL)
-            } else {
-                wait_tid(b, Some((c, t)), true)
+        let d = find(scope, tp).ok_or(Errno::ESRCH)?;
+        if !d.has(DESC_CREATED) {
+            return Err(Errno::EINVAL);
+        }
+        if d.joining.load(Acquire) == addr_of(me) {
+            return Err(Errno::EDEADLK);
+        }
+        if !rt::claim_join(&d.join) {
+            return Err(Errno::EINVAL);
+        }
+        let b = tb::listed(scope, tp);
+        me.joining.store(addr_of(d), Release);
+        let waited = match how {
+            JoinWait::Block => wait_tid(b, None, true),
+            JoinWait::Try => {
+                if b.tid.load(Acquire) == 0 { Ok(()) } else { Err(Errno::EBUSY) }
             }
+            // A thread that has ended is joined whatever the deadline; one that still runs makes
+            // an invalid tv_nsec EINVAL, whatever tv_sec (§22.1; D-22.26).
+            JoinWait::Until(c, t) => {
+                if b.tid.load(Acquire) == 0 {
+                    Ok(())
+                } else if !(0..1_000_000_000).contains(&t.nsec) {
+                    Err(Errno::EINVAL)
+                } else {
+                    wait_tid(b, Some((c, t)), true)
+                }
+            }
+        };
+        me.joining.store(0, Release);
+        if let Err(e) = waited {
+            // Still joinable (a cancelled join leaves the target as it was).
+            d.join.store(JOINABLE, Release);
+            if e == Errno::ECANCELED {
+                crate::cancel::unwind(usize::MAX);
+            }
+            return Err(e);
         }
-    };
-    me.joining.store(0, Release);
-    if let Err(e) = waited {
-        // Still joinable (a cancelled join leaves the target as it was).
-        d.join.store(JOINABLE, Release);
-        if e == Errno::ECANCELED {
-            crate::cancel::unwind(usize::MAX);
-        }
-        return Err(e);
-    }
-    let result = d.result.load(Acquire);
-    list_remove(d);
-    if d.take_reclaim() {
-        release_mapping(d);
+        let result = d.result.load(Acquire);
+        list_remove(d);
+        let unmap = if d.take_reclaim() { release_mapping_deferred(d) } else { None };
+        Ok((result, unmap))
+    })?;
+    if let Some((base, len)) = unmap {
+        let _ = raw::munmap(base, len);
     }
     Ok(result)
 }
 
 /// `pthread_detach`.
 pub(crate) fn detach(tp: usize) -> KResult<()> {
-    let d = find(tp).ok_or(Errno::ESRCH)?;
-    if !d.has(DESC_CREATED) {
-        return Err(Errno::EINVAL);
-    }
-    let exited = rt::detach(&d.join, d.has(DESC_EXITED)).ok_or(Errno::EINVAL)?;
-    if exited && d.take_reclaim() {
-        list_remove(d);
-        let b = tb::listed(tp);
-        if b.tid.load(Acquire) == 0 {
-            release_mapping(d);
-        } else {
+    let unmap = conv::with_scope(|scope| {
+        let d = find(scope, tp).ok_or(Errno::ESRCH)?;
+        if !d.has(DESC_CREATED) {
+            return Err(Errno::EINVAL);
+        }
+        let exited = rt::detach(&d.join, d.has(DESC_EXITED)).ok_or(Errno::EINVAL)?;
+        if exited && d.take_reclaim() {
+            list_remove(d);
+            let b = tb::listed(scope, tp);
+            if b.tid.load(Acquire) == 0 {
+                return Ok(release_mapping_deferred(d));
+            }
             let _g = RECYCLE.lock(&CSys);
             d.next.store(DEAD.load(Relaxed), Relaxed);
             DEAD.store(addr_of(d), Relaxed);
         }
+        Ok(None)
+    })?;
+    if let Some((base, len)) = unmap {
+        let _ = raw::munmap(base, len);
     }
     Ok(())
 }
@@ -1632,11 +1717,13 @@ pub(crate) fn tid_of(tp: usize) -> KResult<i32> {
     if tp == tb::tp() {
         return Ok(own_tid());
     }
-    let _ = find(tp).ok_or(Errno::ESRCH)?;
-    match tb::listed(tp).tid.load(Acquire) {
-        0 => Err(Errno::ESRCH),
-        t => i32::try_from(t).map_err(|_| Errno::ESRCH),
-    }
+    conv::with_scope(|scope| {
+        let _ = find(scope, tp).ok_or(Errno::ESRCH)?;
+        match tb::listed(scope, tp).tid.load(Acquire) {
+            0 => Err(Errno::ESRCH),
+            t => i32::try_from(t).map_err(|_| Errno::ESRCH),
+        }
+    })
 }
 
 /// MUTEX-3: the calling thread's TID when the block's word holds it (a thread libniji runs and
@@ -1700,36 +1787,37 @@ mod tests {
                 println!("skipped: the runtime started this process, so it keeps no registry");
                 return;
             }
-            let b = foreign_words();
-            let Some(s) = shadow_entry(tb::tp()) else {
-                println!("skipped: no registry chunk could be mapped (ENOMEM): the shared spare words have no reuse");
-                return;
-            };
-            assert!(core::ptr::eq(b, &s.block), "the thread's words are its registry entry's");
-            fn full(b: &niji_rt::tls::ThreadBlock) -> Vec<&AtomicUsize> {
-                [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
-                    .into_iter()
-                    .chain(&b.lconv)
-                    .chain(&b.cache)
-                    .collect()
-            }
-            let small = |b: &'static niji_rt::tls::ThreadBlock| [&b.flags, &b.node];
-            let saved: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
-            let (errno, h_errno) = (b.errno.load(Relaxed), b.h_errno.load(Relaxed));
-            let heap = b.heap_cache.load(Relaxed);
-            // Decoys: a dead thread's values (never dereferenced: only `foreign_words` runs).
-            for (k, w) in full(b).into_iter().enumerate() {
-                if !core::ptr::eq(w, &b.heap_cache) {
-                    w.store(0xdead_0000_0000_1000usize.wrapping_add(k.wrapping_mul(8)), Relaxed);
+            conv::with_scope(|scope| {
+                let b = foreign_words(scope);
+                let Some(s) = shadow_entry(tb::tp()) else {
+                    println!("skipped: no registry chunk could be mapped (ENOMEM): the shared spare words have no reuse");
+                    return;
+                };
+                assert!(core::ptr::eq(b, &s.block), "the thread's words are its registry entry's");
+                fn full(b: &niji_rt::tls::ThreadBlock) -> Vec<&AtomicUsize> {
+                    [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
+                        .into_iter()
+                        .chain(&b.lconv)
+                        .chain(&b.cache)
+                        .collect()
                 }
-            }
-            b.errno.store(5, Relaxed);
-            b.h_errno.store(3, Relaxed);
-            small(b)[0].store(1, Relaxed);
-            small(b)[1].store(2, Relaxed);
-            let tid = s.tid.load(Acquire);
-            s.tid.store(tid.wrapping_add(1), Release);
-            let again = foreign_words();
+                let small = |b: &niji_rt::tls::ThreadBlock| [&b.flags, &b.node];
+                let saved: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
+                let (errno, h_errno) = (b.errno.load(Relaxed), b.h_errno.load(Relaxed));
+                let heap = b.heap_cache.load(Relaxed);
+                // Decoys: a dead thread's values (never dereferenced: only `foreign_words` runs).
+                for (k, w) in full(b).into_iter().enumerate() {
+                    if !core::ptr::eq(w, &b.heap_cache) {
+                        w.store(0xdead_0000_0000_1000usize.wrapping_add(k.wrapping_mul(8)), Relaxed);
+                    }
+                }
+                b.errno.store(5, Relaxed);
+                b.h_errno.store(3, Relaxed);
+                small(b)[0].store(1, Relaxed);
+                small(b)[1].store(2, Relaxed);
+                let tid = s.tid.load(Acquire);
+                s.tid.store(tid.wrapping_add(1), Release);
+                let again = foreign_words(scope);
             let named = ["tls_dtors", "heap_cache", "thread", "locale", "ctype_b", "ctype_toupper", "ctype_tolower", "res", "view", "wclass"];
             let after: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
             let rest = [b.errno.load(Relaxed), b.h_errno.load(Relaxed)];
@@ -1748,6 +1836,7 @@ mod tests {
             }
             assert_eq!(rest, [0, 0], "errno and h_errno of a reused entry");
             assert_eq!((flags, node), (0, 0), "flags and node of a reused entry");
+            });
         })
         .join()
         .unwrap();

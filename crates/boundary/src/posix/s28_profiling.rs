@@ -440,27 +440,29 @@ fn out_name(buf: &mut [u8; 4096]) -> Option<usize> {
         len = end;
         Some(())
     };
-    match crate::process::secure_getenv(b"GMON_OUT_PREFIX").map(crate::strz::env_value) {
-        Some(prefix) => {
-            let mut digits = [0u8; 20];
-            let mut at = digits.len();
-            let mut pid = u64::try_from(CSys.getpid()).unwrap_or(0);
-            loop {
-                at = at.checked_sub(1)?;
-                *digits.get_mut(at)? = b'0'.wrapping_add(u8::try_from(pid % 10).unwrap_or(0));
-                pid /= 10;
-                if pid == 0 {
-                    break;
+    crate::conv::with_scope(|scope| {
+        match crate::process::secure_getenv(b"GMON_OUT_PREFIX").map(|a| crate::strz::env_value(scope, a)) {
+            Some(prefix) => {
+                let mut digits = [0u8; 20];
+                let mut at = digits.len();
+                let mut pid = u64::try_from(CSys.getpid()).unwrap_or(0);
+                loop {
+                    at = at.checked_sub(1)?;
+                    *digits.get_mut(at)? = b'0'.wrapping_add(u8::try_from(pid % 10).unwrap_or(0));
+                    pid /= 10;
+                    if pid == 0 {
+                        break;
+                    }
                 }
+                put(prefix)?;
+                put(b".")?;
+                put(digits.get(at..)?)?;
             }
-            put(prefix)?;
-            put(b".")?;
-            put(digits.get(at..)?)?;
+            None => put(b"gmon.out")?,
         }
-        None => put(b"gmon.out")?,
-    }
-    put(b"\0")?;
-    Some(len)
+        put(b"\0")?;
+        Some(len)
+    })
 }
 
 // UNSAFE(slice): write_out views the histogram monstartup mapped, which is never unmapped.

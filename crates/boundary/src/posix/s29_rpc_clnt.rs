@@ -119,18 +119,21 @@ pub struct CreateErrC {
 /// thread exit); this process-wide record is used only by a thread whose block cannot be had.
 static CREATEERR: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
-/// The calling thread's `rpc_createerr` block (32 bytes, zeroed when made, never moves).
-fn createerr_block<'a>() -> Option<(usize, &'a mut [u8])> {
-    crate::users::block_bytes(crate::users::RPC_CREATEERR, size_of::<CreateErrC>()).ok()
+/// Run `f` with the calling thread's `rpc_createerr` block (32 bytes, zeroed when made, never moves).
+fn with_createerr_block<R>(f: impl FnOnce(usize, &mut [u8]) -> R) -> Option<R> {
+    crate::users::with_block_bytes(crate::users::RPC_CREATEERR, size_of::<CreateErrC>(), f).ok()
 }
 
 fn set_createerr(stat: c_int, err: RpcErrC) {
     let w = |v: c_int| u64::from(u32::from_ne_bytes(v.to_ne_bytes()));
     let words = [w(stat), w(err.re_status), err.a, err.b];
-    if let Some((_, b)) = createerr_block() {
+    if with_createerr_block(|_, b| {
         for (c, v) in b.as_chunks_mut::<8>().0.iter_mut().zip(words) {
             c.copy_from_slice(&v.to_ne_bytes());
         }
+    })
+    .is_some()
+    {
         return;
     }
     for (c, v) in CREATEERR.iter().zip(words) {
@@ -140,11 +143,13 @@ fn set_createerr(stat: c_int, err: RpcErrC) {
 
 fn createerr() -> (c_int, c_int, u64) {
     let mut words = [0u64; 4];
-    if let Some((_, b)) = createerr_block() {
+    if with_createerr_block(|_, b| {
         for (o, c) in words.iter_mut().zip(b.as_chunks::<8>().0.iter()) {
             *o = u64::from_ne_bytes(*c);
         }
-    } else {
+    })
+    .is_none()
+    {
         for (o, c) in words.iter_mut().zip(CREATEERR.iter()) {
             *o = c.load(Relaxed);
         }
@@ -204,10 +209,8 @@ fn call_failed() -> c_int {
 crate::internal_entry! {
 /// `__rpc_thread_createerr`: the calling thread's `rpc_createerr` record.
 pub extern "C" fn niji_compat___rpc_thread_createerr() -> *mut CreateErrC {
-    match createerr_block() {
-        Some((addr, _)) => ptr::with_exposed_provenance_mut(addr),
-        None => CREATEERR.as_ptr().cast::<CreateErrC>().cast_mut(),
-    }
+    crate::users::block_addr(crate::users::RPC_CREATEERR, size_of::<CreateErrC>())
+        .map_or_else(|_| CREATEERR.as_ptr().cast::<CreateErrC>().cast_mut(), ptr::with_exposed_provenance_mut)
 }}
 
 crate::internal_entry! {
@@ -385,10 +388,9 @@ pub extern "C" fn niji_compat__rpc_dtablesize() -> c_int {
     getdtablesize()
 }}
 
-/// The printers' buffer: the calling thread's block (probed: the host glibc's texts are per
-/// thread; D-C0.2), made on first use and freed at thread exit; `None` without memory.
-fn text_buf<'a>() -> Option<&'a mut [u8]> {
-    crate::users::block_bytes(crate::users::RPC_TEXT, TEXT_SIZE).ok().map(|(_, b)| b)
+/// Run `f` with the printers' per-thread buffer (made on first use, freed at thread exit).
+fn with_text_buf<R>(f: impl FnOnce(usize, &mut [u8]) -> R) -> Option<R> {
+    crate::users::with_block_bytes(crate::users::RPC_TEXT, TEXT_SIZE, f).ok()
 }
 
 // UNSAFE(slice): a NUL-terminated C string of the caller (or of strerror).
@@ -406,12 +408,13 @@ fn errtext<'a>(e: u64) -> &'a [u8] {
 }
 
 fn render(f: impl FnOnce(&mut Text<'_>)) -> *mut c_char {
-    let Some(b) = text_buf() else { return ptr::null_mut() };
-    let p = b.as_mut_ptr();
-    let mut t = Text::new(b);
-    f(&mut t);
-    t.finish();
-    p.cast()
+    with_text_buf(|addr, b| {
+        let mut t = Text::new(b);
+        f(&mut t);
+        t.finish();
+        ptr::with_exposed_provenance_mut(addr)
+    })
+    .unwrap_or(ptr::null_mut())
 }
 
 fn emit(p: *const c_char) {

@@ -56,7 +56,9 @@ fn ctx() -> Ctx<'static, CSys> {
 fn with_hosts<R>(f: impl FnOnce(&Ctx<'_, CSys>) -> R) -> R {
     hconf_env();
     let mut c = ctx().with_multi();
-    nss::HOST_CONF.diagnose(&CSys, c.paths.host_conf, |n| crate::process::secure_getenv(n).map(crate::strz::env_value));
+    conv::with_scope(|scope| {
+        nss::HOST_CONF.diagnose(&CSys, c.paths.host_conf, |n| crate::process::secure_getenv(n).map(|a| crate::strz::env_value(scope, a)));
+    });
     let resolver = if c.spec(niji::names::nss::Database::Hosts).has(niji::names::nss::Service::Dns) { crate::resolv::host_resolver_pristine() } else { None };
     // A thread whose program changed `_res` bypasses the name-service cache (D-16.10).
     if resolver.as_ref().is_some_and(|(_, clean)| !clean) {
@@ -72,9 +74,11 @@ fn with_hosts<R>(f: impl FnOnce(&Ctx<'_, CSys>) -> R) -> R {
 /// lookup only, and like `HOSTALIASES` not in secure-execution mode; `RESOLV_HOST_CONF` names
 /// the file read in place of `/etc/host.conf` (observed: a missing one gives the defaults).
 fn hconf_env() {
-    nss::HOST_CONF.env_once(&CSys, || {
-        let get = |n: &[u8]| crate::process::secure_getenv(n).map(crate::strz::env_value);
-        (niji::names::hostconf::Env::read(get), get(b"RESOLV_HOST_CONF"))
+    conv::with_scope(|scope| {
+        nss::HOST_CONF.env_once(&CSys, || {
+            let get = |n: &[u8]| crate::process::secure_getenv(n).map(|a| crate::strz::env_value(scope, a));
+            (niji::names::hostconf::Env::read(get), get(b"RESOLV_HOST_CONF"))
+        });
     });
 }
 
@@ -99,17 +103,17 @@ pub fn h_errno_location() -> *mut c_int {
     if crate::thread::owned() {
         return core::ptr::with_exposed_provenance_mut(tb::tp().wrapping_add(H_ERRNO_OFFSET));
     }
-    core::ptr::from_ref(&crate::thread::foreign_words().h_errno).cast::<c_int>().cast_mut()
+    crate::thread::with_foreign_words(|b| core::ptr::from_ref(&b.h_errno).cast::<c_int>().cast_mut())
 }
 
 /// This thread's `h_errno`.
 pub fn h_errno() -> i32 {
-    crate::thread::words().h_errno.load(Relaxed)
+    crate::thread::with_words(|b| b.h_errno.load(Relaxed))
 }
 
 /// Set this thread's `h_errno`.
 pub fn set_h_errno(v: i32) {
-    crate::thread::words().h_errno.store(v, Relaxed);
+    crate::thread::with_words(|b| b.h_errno.store(v, Relaxed));
 }
 
 /// The `h_errno` of a failure (an argument error is `NETDB_INTERNAL`).
@@ -842,7 +846,7 @@ pub fn getnetgrent(cells: [Option<&mut usize>; 3]) -> i32 {
             NETGR_SIZE.store(n, Relaxed);
         })
         .ok()?;
-        put_triple(t, conv::own_bytes(addr, need)?, addr)
+        conv::with_own_bytes(addr, need, |b| put_triple(t, b, addr))?
     });
     match r {
         Ok(Some(Some(addrs))) => {
@@ -983,25 +987,28 @@ fn build(found: &gai::Found) -> Option<usize> {
     let canon_at = base.checked_add(n.checked_mul(ENTRY)?)?;
     let built = (|| {
         if let Some(c) = &found.canon {
-            niji::net::copy_z(c, conv::own_bytes(canon_at, canon_len)?)?;
+            conv::with_own_bytes(canon_at, canon_len, |dst| niji::net::copy_z(c, dst))??;
         }
         for (i, e) in found.entries.iter().enumerate() {
             let at = base.checked_add(i.checked_mul(ENTRY)?)?;
-            let (rec, bytes, after) = conv::own_record::<struct_addrinfo>(at, ENTRY)?;
-            let len = sockaddr(e, bytes)?;
-            *rec = struct_addrinfo {
-                ai_flags: found.flags,
-                ai_family: match e.ip {
-                    Ip::V4(_) => AF_INET,
-                    Ip::V6(_) => AF_INET6,
-                },
-                ai_socktype: e.socktype,
-                ai_protocol: e.protocol,
-                ai_addrlen: len,
-                ai_addr: after,
-                ai_canonname: if i == 0 && found.canon.is_some() { canon_at } else { 0 },
-                ai_next: if i.checked_add(1)? < n { at.checked_add(ENTRY)? } else { 0 },
-            };
+            let next = if i.checked_add(1)? < n { at.checked_add(ENTRY)? } else { 0 };
+            conv::with_own_record::<struct_addrinfo, _>(at, ENTRY, |rec, bytes, after| {
+                let len = sockaddr(e, bytes)?;
+                *rec = struct_addrinfo {
+                    ai_flags: found.flags,
+                    ai_family: match e.ip {
+                        Ip::V4(_) => AF_INET,
+                        Ip::V6(_) => AF_INET6,
+                    },
+                    ai_socktype: e.socktype,
+                    ai_protocol: e.protocol,
+                    ai_addrlen: len,
+                    ai_addr: after,
+                    ai_canonname: if i == 0 && found.canon.is_some() { canon_at } else { 0 },
+                    ai_next: next,
+                };
+                Some(())
+            })??;
         }
         Some(())
     })();

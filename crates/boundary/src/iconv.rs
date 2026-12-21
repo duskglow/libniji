@@ -43,9 +43,12 @@ pub fn open(al: Alloc<'_>, to: KResult<&[u8]>, from: KResult<&[u8]>) -> KResult<
         state: State::default(),
     };
     let addr = heap::alloc_words(al, tb::ICONV_WORDS).ok_or(Errno::ENOMEM)?;
-    let words = tb::iconv_object(addr).ok_or(Errno::ENOMEM)?;
-    store(words, &conv);
-    words.first().ok_or(Errno::ENOMEM)?.store(TAG, Relaxed);
+    tb::with_iconv_object(addr, |words| {
+        store(words, &conv);
+        words.first().ok_or(Errno::ENOMEM)?.store(TAG, Relaxed);
+        Ok(())
+    })
+    .ok_or(Errno::ENOMEM)??;
     Ok(addr)
 }
 
@@ -55,52 +58,57 @@ fn store(words: &[AtomicUsize], conv: &Conv) {
     }
 }
 
-/// The live descriptor at `cd`, or `EBADF`.
+/// Run `f` on the live descriptor at `cd`, or `EBADF`.
 // LAYOUT-HOTKEY-INLINE-STABLE-4: always inlined into its keyed callers (convert, close), so it has no
 // key a libm growth could kill; a fixed boundary cost 34 instructions per iconv() call (wl_percall).
 #[inline(always)]
-fn load(cd: usize) -> KResult<(&'static [AtomicUsize], Conv)> {
-    let words = tb::iconv_object(cd).ok_or(Errno::EBADF)?;
-    if words.first().map(|w| w.load(Relaxed)) != Some(TAG) {
-        return Err(Errno::EBADF);
-    }
-    let mut v = [0usize; 6];
-    for (slot, w) in v.iter_mut().zip(words.iter().skip(1)) {
-        *slot = w.load(Relaxed);
-    }
-    let conv = Conv::from_words(v, &tb::charmap_at).ok_or(Errno::EBADF)?;
-    Ok((words, conv))
+fn with_loaded<R>(cd: usize, f: impl FnOnce(&[AtomicUsize], Conv) -> R) -> KResult<R> {
+    tb::with_iconv_object(cd, |words| {
+        if words.first().map(|w| w.load(Relaxed)) != Some(TAG) {
+            return Err(Errno::EBADF);
+        }
+        let mut v = [0usize; 6];
+        for (slot, w) in v.iter_mut().zip(words.iter().skip(1)) {
+            *slot = w.load(Relaxed);
+        }
+        let conv = Conv::from_words(v, &tb::charmap_at).ok_or(Errno::EBADF)?;
+        Ok(f(words, conv))
+    })
+    .ok_or(Errno::EBADF)?
 }
 
 /// `iconv(cd, …)`: the irreversible conversions, or the error; the pointers and counts
 /// advance past what was converted either way.
 pub(crate) fn convert(cd: usize, args: KResult<IconvArgs<'_>>) -> KResult<usize> {
-    let (words, mut conv) = load(cd)?;
-    let r = match args? {
-        IconvArgs::Reset => {
-            conv.reset();
-            Ok(0)
-        }
-        IconvArgs::Flush(mut out) => {
-            let o = conv.flush(out.room());
-            out.advance(o.written);
-            o.result
-        }
-        IconvArgs::Convert(mut input, mut out) => {
-            let o = conv.convert(input.bytes(), out.room(), locale::current());
-            input.advance(o.read);
-            out.advance(o.written);
-            o.result
-        }
-    };
-    store(words, &conv);
-    r
+    with_loaded(cd, |words, mut conv| {
+        let r = match args? {
+            IconvArgs::Reset => {
+                conv.reset();
+                Ok(0)
+            }
+            IconvArgs::Flush(mut out) => {
+                let o = conv.flush(out.room());
+                out.advance(o.written);
+                o.result
+            }
+            IconvArgs::Convert(mut input, mut out) => {
+                let o = conv.convert(input.bytes(), out.room(), locale::current());
+                input.advance(o.read);
+                out.advance(o.written);
+                o.result
+            }
+        };
+        store(words, &conv);
+        r
+    })?
 }
 
 /// `iconv_close(cd)`.
 pub fn close(cd: usize) -> KResult<()> {
-    let (words, _) = load(cd)?;
-    words.first().ok_or(Errno::EBADF)?.store(0, Relaxed);
+    with_loaded(cd, |words, _| {
+        words.first().ok_or(Errno::EBADF)?.store(0, Relaxed);
+        Ok(())
+    })??;
     heap::free_words(cd);
     Ok(())
 }

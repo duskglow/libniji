@@ -67,9 +67,7 @@ fn seal_of(fp: usize) -> usize {
 
 /// Bind the record at `ext` (in a slot) to the `FILE` at `fp`.
 fn seal(ext: usize, fp: usize) {
-    if let Some(w) = tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)) {
-        w.store(seal_of(fp), Release);
-    }
+    tb::with_c_word(ext.wrapping_sub(SEAL_BEFORE_EXT), |w| w.store(seal_of(fp), Release));
 }
 
 /// The library's side of the stream operations.
@@ -121,13 +119,11 @@ impl Env for Glue {
     }
 
     fn load_word(&self, addr: usize) -> usize {
-        tb::c_word(addr).map_or(0, |w| w.load(Relaxed))
+        tb::with_c_word(addr, |w| w.load(Relaxed)).unwrap_or(0)
     }
 
     fn store_word(&self, addr: usize, v: usize) {
-        if let Some(w) = tb::c_word(addr) {
-            w.store(v, Relaxed);
-        }
+        tb::with_c_word(addr, |w| w.store(v, Relaxed));
     }
 
     fn malloc(&self, n: usize) -> usize {
@@ -180,7 +176,7 @@ impl Env for Glue {
         if ext <= SEAL_BEFORE_EXT || !ext.is_multiple_of(8) {
             return false;
         }
-        tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)).is_some_and(|seal| seal.load(Relaxed) == seal_of(fp))
+        tb::with_c_word(ext.wrapping_sub(SEAL_BEFORE_EXT), |seal| seal.load(Relaxed) == seal_of(fp)).unwrap_or(false)
     }
 
     fn lock_of(&self, ext: usize) -> &StreamLock {
@@ -234,25 +230,26 @@ fn fresh_slot() -> Slot {
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
-    let slot: &mut Slot = if from == Source::Caller {
-        caller_alloc::new_value(fresh_slot())?
-    } else {
-        if let Some(fp) = reuse_slot() {
-            return Ok(fp);
+    let init = |slot: &mut Slot| -> usize {
+        let fp = addr_of(&*slot);
+        if let (Some(l), Some(e)) = (slot.file.get(word::LOCK), slot.file.get(word::EXT)) {
+            l.store(addr_of(&slot.lock), Relaxed);
+            e.store(addr_of(&slot.ext), Relaxed);
         }
-        match TryBox::new(fresh_slot()) {
-            Ok(b) => b.leak(),
-            // Routed and the replacement refused: the reserve (a standard stream's slot, T22).
-            Err(_) => conv::fresh_value(crate::heap::routed_reserve(al, size_of::<Slot>()), fresh_slot()).ok_or(Errno::ENOMEM)?,
-        }
+        seal(addr_of(&slot.ext), fp);
+        fp
     };
-    let fp = addr_of(&*slot);
-    if let (Some(l), Some(e)) = (slot.file.get(word::LOCK), slot.file.get(word::EXT)) {
-        l.store(addr_of(&slot.lock), Relaxed);
-        e.store(addr_of(&slot.ext), Relaxed);
+    if from == Source::Caller {
+        return caller_alloc::with_new_value(fresh_slot(), init);
     }
-    seal(addr_of(&slot.ext), fp);
-    Ok(fp)
+    if let Some(fp) = reuse_slot() {
+        return Ok(fp);
+    }
+    match TryBox::new(fresh_slot()) {
+        Ok(b) => Ok(init(b.leak())),
+        // Routed and the replacement refused: the reserve (a standard stream's slot, T22).
+        Err(_) => conv::with_fresh_value(crate::heap::routed_reserve(al, size_of::<Slot>()), fresh_slot(), init).ok_or(Errno::ENOMEM),
+    }
 }
 
 /// A library slot from the free list, its `FILE` words zeroed but `_lock` and the record's.
@@ -283,9 +280,7 @@ fn reuse_slot() -> Option<usize> {
 /// cleared first so a stale `FILE *` is refused immediately; if an outer cookie operation still
 /// pins the slot, the actual free is deferred until the outermost cookie operation returns.
 fn release_slot(fp: usize, ext: usize) {
-    if let Some(w) = tb::c_word(ext.wrapping_sub(SEAL_BEFORE_EXT)) {
-        w.store(0, Release);
-    }
+    tb::with_c_word(ext.wrapping_sub(SEAL_BEFORE_EXT), |w| w.store(0, Release));
     if tb::slot_use_state(&Glue, ext.wrapping_sub(USE_BEFORE_EXT)).is_some_and(|u| u.load(Acquire) != 0)
         && release_slot_defer(ext)
     {
@@ -2418,11 +2413,12 @@ pub fn tmpnam(buf: usize, reentrant: bool) -> KResult<usize> {
     let name = name.as_slice();
     if buf == 0 {
         // The calling thread's buffer, the same at each of its calls (D-C0.2).
-        let own = crate::users::result_buf::<L_TMPNAM>(crate::users::TMPNAM)?;
-        own.store(name);
-        return Ok(own.addr());
+        return crate::users::with_result_buf::<L_TMPNAM, _>(crate::users::TMPNAM, |own| {
+            own.store(name);
+            own.addr()
+        });
     }
-    conv::out_bytes(buf, name.len()).copy_from_slice(name);
+    conv::with_out_bytes(buf, name.len(), |b| b.copy_from_slice(name));
     Ok(buf)
 }
 
@@ -2431,13 +2427,15 @@ pub fn tmpnam(buf: usize, reentrant: bool) -> KResult<usize> {
 /// the prefix is the first five bytes of `pfx`, or `file` when it is NULL or empty.
 pub fn tempnam(dir: KResult<Option<&[u8]>>, pfx: KResult<Option<&[u8]>>) -> KResult<usize> {
     let (dir, pfx) = (dir?, pfx?);
-    let env = crate::process::secure_getenv(b"TMPDIR").map(crate::strz::env_value);
-    let chosen = [env, dir, Some(P_TMPDIR)].into_iter().flatten().find(|d| is_dir(d)).ok_or(Errno::ENOENT)?;
-    let prefix = match pfx {
-        Some(p) if !p.is_empty() => p.get(..PREFIX_MAX).unwrap_or(p),
-        _ => DEFAULT_PREFIX,
-    };
-    let name = fresh_name(chosen, prefix)?;
+    let name = conv::with_scope(|scope| {
+        let env = crate::process::secure_getenv(b"TMPDIR").map(|a| crate::strz::env_value(scope, a));
+        let chosen = [env, dir, Some(P_TMPDIR)].into_iter().flatten().find(|d| is_dir(d)).ok_or(Errno::ENOENT)?;
+        let prefix = match pfx {
+            Some(p) if !p.is_empty() => p.get(..PREFIX_MAX).unwrap_or(p),
+            _ => DEFAULT_PREFIX,
+        };
+        fresh_name(chosen, prefix)
+    })?;
     let text = name.as_slice();
     caller_alloc::dup_z(text.get(..text.len().saturating_sub(1)).unwrap_or(text))
 }
@@ -2448,6 +2446,6 @@ pub fn ctermid(buf: usize) -> usize {
     if buf == 0 {
         return TTY.as_ptr().expose_provenance();
     }
-    conv::out_bytes(buf, TTY.len()).copy_from_slice(TTY);
+    conv::with_out_bytes(buf, TTY.len(), |b| b.copy_from_slice(TTY));
     buf
 }

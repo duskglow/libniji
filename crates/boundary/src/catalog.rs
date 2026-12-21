@@ -140,25 +140,31 @@ fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
     let Ok(copy) = CSys.mmap(0, map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).map(|r| r.addr()) else {
         return Load::Missing(Errno::ENOMEM);
     };
-    let Some(dst) = conv::own_bytes(copy, size) else {
-        let _ = raw::munmap(copy, map_len);
-        return Load::Missing(Errno::ENOMEM);
-    };
-    let mut got = 0usize;
-    while let Some(rest) = dst.get_mut(got..).filter(|r| !r.is_empty()) {
-        #[cfg(feature = "selftest")]
-        READS.fetch_add(1, Relaxed);
-        match CSys.pread(fd, rest, i64::try_from(got).unwrap_or(i64::MAX)) {
-            Ok(0) => break,
-            Ok(n) => got = got.saturating_add(n),
-            Err(Errno::EINTR) => {}
-            Err(e) => {
-                let _ = raw::munmap(copy, map_len);
-                return Load::Missing(e);
+    let read_res = conv::with_own_bytes(copy, size, |dst| {
+        let mut got = 0usize;
+        while let Some(rest) = dst.get_mut(got..).filter(|r| !r.is_empty()) {
+            #[cfg(feature = "selftest")]
+            READS.fetch_add(1, Relaxed);
+            match CSys.pread(fd, rest, i64::try_from(got).unwrap_or(i64::MAX)) {
+                Ok(0) => break,
+                Ok(n) => got = got.saturating_add(n),
+                Err(Errno::EINTR) => {}
+                Err(e) => return Err(e),
             }
         }
+        Ok(got)
+    });
+    match read_res {
+        Some(Ok(got)) => Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id }),
+        Some(Err(e)) => {
+            let _ = raw::munmap(copy, map_len);
+            Load::Missing(e)
+        }
+        None => {
+            let _ = raw::munmap(copy, map_len);
+            Load::Missing(Errno::ENOMEM)
+        }
     }
-    Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id })
 }
 
 /// The image of the regular file at `path`: a compiled catalog's by [`image_of`]; a text file's
@@ -196,12 +202,12 @@ fn open_image(path: &[u8], text: bool) -> Load {
 }
 
 impl intl::Host for Catalogs {
-    fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8] {
-        if len == 0 || addr == 0 { &[] } else { conv::mapped_bytes(addr, len) }
+    fn bytes_at(&self, addr: usize, len: usize) -> &[u8] {
+        if len == 0 || addr == 0 { &[] } else { conv::mapped_bytes_for_catalog(self, addr, len) }
     }
 
-    fn words_at(&self, addr: usize, n: usize) -> &'static [AtomicUsize] {
-        if n == 0 || addr == 0 { &[] } else { tb::words64(addr, n) }
+    fn words_at(&self, addr: usize, n: usize) -> &[AtomicUsize] {
+        if n == 0 || addr == 0 { &[] } else { tb::words64_for_catalog(self, addr, n) }
     }
 
     fn load(&self, path: &[u8]) -> Load {
@@ -224,12 +230,12 @@ impl intl::Host for Catalogs {
         with_path(path, |p| CSys.fstatat(Fd::CWD, p, 0)).ok().map(|st| identity(&st))
     }
 
-    fn language(&self) -> Option<&'static [u8]> {
+    fn language(&self) -> Option<&[u8]> {
         niji_kernel::phase! { first_use(gettext), zeroed;
             // Remembered across lookups (GETTEXT-ENV-SCAN): `translate` holds its lock here.
             static LANGUAGE: process::EnvMemo = process::EnvMemo::new();
         }
-        if process::secure() { None } else { LANGUAGE.getenv(b"LANGUAGE") }.map(strz::env_value)
+        if process::secure() { None } else { LANGUAGE.getenv(b"LANGUAGE") }.map(|a| strz::env_value_for_catalog(self, a))
     }
 
     fn locale(&self) -> &'static Locale {
@@ -314,36 +320,38 @@ pub fn bind_textdomain_codeset(domain: KResult<Option<&[u8]>>, codeset: KResult<
 /// `catopen(name, flag)`: the descriptor, or the error (a NULL name is `EINVAL`, decision).
 pub fn catopen(al: Alloc<'_>, name: KResult<&[u8]>, flag: i32) -> KResult<usize> {
     let name = name.map_err(|_| Errno::EINVAL)?;
-    let lang;
-    let locale: &[u8] = if flag == NL_CAT_LOCALE {
-        locale::current().name(Cat::Messages)
-    } else {
-        lang = process::getenv(b"LANG").map(strz::env_value).filter(|v| !v.is_empty());
-        lang.unwrap_or(b"C")
-    };
-    let nlspath = process::secure_getenv(b"NLSPATH").map(strz::env_value);
-    let img = intl::catopen(&Catalogs, nlspath, name, locale)?;
+    let img = conv::with_scope(|scope| {
+        let lang;
+        let locale: &[u8] = if flag == NL_CAT_LOCALE {
+            locale::current().name(Cat::Messages)
+        } else {
+            lang = process::getenv(b"LANG").map(|a| strz::env_value(scope, a)).filter(|v| !v.is_empty());
+            lang.unwrap_or(b"C")
+        };
+        let nlspath = process::secure_getenv(b"NLSPATH").map(|a| strz::env_value(scope, a));
+        intl::catopen(&Catalogs, nlspath, name, locale)
+    })?;
     let Some(cd) = heap::alloc_words(al, CAT_WORDS) else {
         intl::Host::unload(&Catalogs, &img);
         return Err(Errno::ENOMEM);
     };
-    let w = tb::words64(cd, CAT_WORDS);
-    for (slot, v) in w.iter().skip(1).zip([img.addr, img.len, img.file_len, img.map_len]) {
-        slot.store(v, Relaxed);
-    }
-    if let Some(t) = w.first() {
-        t.store(TAG, Release);
-    }
+    tb::with_words64(cd, CAT_WORDS, |w| {
+        for (slot, v) in w.iter().skip(1).zip([img.addr, img.len, img.file_len, img.map_len]) {
+            slot.store(v, Relaxed);
+        }
+        if let Some(t) = w.first() {
+            t.store(TAG, Release);
+        }
+    });
     Ok(cd)
 }
 
-/// The words of a live descriptor, or `EBADF`. `(nl_catd)-1`, NULL and misaligned values are
-/// rejected; any other value must be a descriptor `catopen` returned (spec §7.8).
-fn descriptor(cd: usize) -> KResult<&'static [AtomicUsize]> {
+/// The words of a live descriptor, bounded to `scope`, or `EBADF`.
+fn descriptor<'a>(scope: &'a conv::Scope<'_>, cd: usize) -> KResult<&'a [AtomicUsize]> {
     if cd == 0 || cd == usize::MAX || !cd.is_multiple_of(8) {
         return Err(Errno::EBADF);
     }
-    let w = tb::words64(cd, CAT_WORDS);
+    let w = tb::words64(scope, cd, CAT_WORDS);
     if w.first().map(|t| t.load(Acquire)) != Some(TAG) {
         return Err(Errno::EBADF);
     }
@@ -358,25 +366,30 @@ fn word(w: &[AtomicUsize], i: usize) -> usize {
 /// `ENOMSG` for a message the catalog lacks (negative numbers included), `EBADF` for an invalid
 /// descriptor (spec §7.8 and C0.1, POSIX; the reference leaves `errno` alone in both cases).
 pub fn catgets(cd: usize, set: i32, msg: i32, default: usize) -> (usize, Option<Errno>) {
-    let w = match descriptor(cd) {
-        Ok(w) => w,
-        Err(e) => return (default, Some(e)),
-    };
-    let (addr, len, file_len) = (word(w, 1), word(w, 2), word(w, 3));
-    let found = xopen::Cat::parse_header(conv::mapped_bytes(addr, len), file_len).and_then(|c| c.get(set, msg));
-    match found.and_then(|off| addr.checked_add(off)) {
-        Some(a) => (a, None),
-        None => (default, Some(Errno::ENOMSG)),
-    }
+    conv::with_scope(|scope| {
+        let w = match descriptor(scope, cd) {
+            Ok(w) => w,
+            Err(e) => return (default, Some(e)),
+        };
+        let (addr, len, file_len) = (word(w, 1), word(w, 2), word(w, 3));
+        let found = conv::with_mapped_bytes(addr, len, |b| xopen::Cat::parse_header(b, file_len).and_then(|c| c.get(set, msg)));
+        match found.and_then(|off| addr.checked_add(off)) {
+            Some(a) => (a, None),
+            None => (default, Some(Errno::ENOMSG)),
+        }
+    })
 }
 
 /// `catclose(cd)`.
 pub fn catclose(cd: usize) -> KResult<()> {
-    let w = descriptor(cd)?;
-    let img = Image { addr: word(w, 1), len: word(w, 2), file_len: word(w, 3), map_len: word(w, 4), id: [0; 4] };
-    if let Some(t) = w.first() {
-        t.store(0, Release);
-    }
+    let img = conv::with_scope(|scope| {
+        let w = descriptor(scope, cd)?;
+        let img = Image { addr: word(w, 1), len: word(w, 2), file_len: word(w, 3), map_len: word(w, 4), id: [0; 4] };
+        if let Some(t) = w.first() {
+            t.store(0, Release);
+        }
+        Ok(img)
+    })?;
     intl::Host::unload(&Catalogs, &img);
     heap::free_words(cd);
     Ok(())

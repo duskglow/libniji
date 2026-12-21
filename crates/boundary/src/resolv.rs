@@ -44,56 +44,54 @@ use crate::sys::CSys;
 /// The thread's state: its address (`__res_state()`).
 pub fn res_state() -> usize {
     // D-X.58: the thread's own words (its block only in a process the runtime started).
-    let b = crate::thread::words();
-    let a = b.res.load(Relaxed);
-    if a != 0 {
-        return a;
-    }
-    let a = if CSys.gettid() == CSys.getpid() {
-        core::ptr::addr_of!(data::_res).expose_provenance()
-    } else {
-        // The state and, after it, the fingerprint the name-service cache compares (`pristine`).
-        let p = caller_alloc::calloc(STATE_SIZE.saturating_add(8), 1);
-        p.expose_provenance()
-    };
-    b.res.store(a, Relaxed);
-    a
+    crate::thread::with_words(|b| {
+        let a = b.res.load(Relaxed);
+        if a != 0 {
+            return a;
+        }
+        let a = if CSys.gettid() == CSys.getpid() {
+            core::ptr::addr_of!(data::_res).expose_provenance()
+        } else {
+            // The state and, after it, the fingerprint the name-service cache compares (`pristine`).
+            let p = caller_alloc::calloc(STATE_SIZE.saturating_add(8), 1);
+            p.expose_provenance()
+        };
+        b.res.store(a, Relaxed);
+        a
+    })
 }
 
 /// Free the calling thread's state (at its exit).
 pub(crate) fn thread_ending() {
-    let b = crate::thread::words();
-    if crate::thread::is_spare(b) {
-        // Shared by every foreign thread (no registry memory): never freed.
-        return;
-    }
-    let a = b.res.swap(0, Relaxed);
-    if a != 0 && a != core::ptr::addr_of!(data::_res).expose_provenance() {
-        if let Some(st) = own_state(a) {
-            free_ext(&mut State(st));
+    let a = crate::thread::with_words(|b| {
+        if crate::thread::is_spare(b) {
+            // Shared by every foreign thread (no registry memory): never freed.
+            return 0;
         }
+        b.res.swap(0, Relaxed)
+    });
+    if a != 0 && a != core::ptr::addr_of!(data::_res).expose_provenance() {
+        let _ = with_own_state(a, |st| free_ext(&mut State(st)));
         caller_alloc::release(a);
     }
 }
 
-fn own_state(addr: usize) -> Option<&'static mut [u8; STATE_SIZE]> {
-    conv::own_bytes(addr, STATE_SIZE).and_then(|b| <&mut [u8; STATE_SIZE]>::try_from(b).ok())
+fn with_own_state<R>(addr: usize, f: impl FnOnce(&mut [u8; STATE_SIZE]) -> R) -> Option<R> {
+    conv::with_own_bytes(addr, STATE_SIZE, |b| <&mut [u8; STATE_SIZE]>::try_from(b).ok().map(f)).flatten()
 }
 
 fn caller_state(st: KResult<&mut [u8]>) -> KResult<&mut [u8; STATE_SIZE]> {
     <&mut [u8; STATE_SIZE]>::try_from(st?).map_err(|_| Errno::EINVAL)
 }
 
-/// The environment the configuration reads: `LOCALDOMAIN`, `RES_OPTIONS` and `HOSTALIASES`, ignored in secure-execution mode (owner
-/// ruling 2026-10-03; ld.so(8) lists them as removed there): a set-user-ID program must not
-/// resolve names as its caller steers. The name-service cache keys hosts by the effective
-/// configuration this produces (D-16.10), so an ignored value never reaches a key.
-fn env_value(name: &[u8]) -> Option<&'static [u8]> {
-    crate::process::secure_getenv(name).map(crate::strz::env_value)
+/// The environment the configuration reads: `LOCALDOMAIN`, `RES_OPTIONS` and `HOSTALIASES`, ignored
+/// in secure-execution mode, bounded to `scope`.
+fn env_value<'a>(scope: &'a conv::Scope<'_>, name: &[u8]) -> Option<&'a [u8]> {
+    crate::process::secure_getenv(name).map(|a| crate::strz::env_value(scope, a))
 }
 
-fn env() -> Env<'static> {
-    Env { localdomain: env_value(b"LOCALDOMAIN"), res_options: env_value(b"RES_OPTIONS") }
+fn env<'a>(scope: &'a conv::Scope<'_>) -> Env<'a> {
+    Env { localdomain: env_value(scope, b"LOCALDOMAIN"), res_options: env_value(scope, b"RES_OPTIONS") }
 }
 
 /// Free the IPv6 server addresses a state libniji initialized holds.
@@ -115,7 +113,7 @@ fn init_state(bytes: &mut [u8; STATE_SIZE], addr: usize) -> KResult<()> {
     let mut st = State(bytes);
     free_ext(&mut st);
     let generation = RESOLV_CONF.generation(&CSys, PATH_RESCONF);
-    let c = resolv::load(&CSys, PATH_RESCONF, env())?;
+    let c = conv::with_scope(|scope| resolv::load(&CSys, PATH_RESCONF, env(scope)))?;
     let v6 = st.fill(&c, addr, generation, resolv::random_id(&CSys));
     for (i, s) in v6.iter().enumerate() {
         if let Some(s) = s {
@@ -132,15 +130,14 @@ fn init_state(bytes: &mut [u8; STATE_SIZE], addr: usize) -> KResult<()> {
 /// The configuration fingerprint of the initial thread's `_res` when libniji last read it.
 static MAIN_PRINT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-/// Where the fingerprint of the calling thread's state at `addr` is kept: `Ok` for `_res`
-/// (`MAIN_PRINT`), `Err` with the 8 bytes after a state the library allocated, `None` for a
-/// caller's state.
-fn print_slot(addr: usize) -> Option<core::result::Result<(), &'static mut [u8]>> {
+/// Whether `addr` is the initial thread's `_res` (`Some(true)`), this thread's own allocated
+/// state (`Some(false)`), or a caller-provided state (`None`).
+fn is_main_state(addr: usize) -> Option<bool> {
     if addr == core::ptr::addr_of!(data::_res).expose_provenance() {
-        return Some(Ok(()));
+        return Some(true);
     }
-    if addr != 0 && crate::thread::words().res.load(Relaxed) == addr {
-        return conv::own_bytes(addr.saturating_add(STATE_SIZE), 8).map(Err);
+    if addr != 0 && crate::thread::with_words(|b| b.res.load(Relaxed)) == addr {
+        return Some(false);
     }
     None
 }
@@ -149,20 +146,21 @@ fn print_slot(addr: usize) -> Option<core::result::Result<(), &'static mut [u8]>
 /// showed, so that a later change by the program is seen (D-16.10: such a thread's host lookups
 /// bypass the name-service cache).
 fn record_pristine(bytes: &mut [u8; STATE_SIZE], addr: usize) {
-    let Some(slot) = print_slot(addr) else { return };
+    let Some(main) = is_main_state(addr) else { return };
     let print = config_of(bytes, addr).map_or(0, |c| niji_legacy::nscache::config_fingerprint(&c)) | 1;
-    match slot {
-        Ok(()) => MAIN_PRINT.store(print, Relaxed),
-        Err(b) => b.copy_from_slice(&print.to_ne_bytes()),
+    if main {
+        MAIN_PRINT.store(print, Relaxed);
+    } else {
+        let _ = conv::with_own_bytes(addr.saturating_add(STATE_SIZE), 8, |b| b.copy_from_slice(&print.to_ne_bytes()));
     }
 }
 
 /// Whether the configuration `c` the thread's state at `addr` shows is the one libniji read (the
 /// program did not change `_res` since).
 fn pristine(c: &Config, addr: usize) -> bool {
-    let recorded = match print_slot(addr) {
-        Some(Ok(())) => MAIN_PRINT.load(Relaxed),
-        Some(Err(b)) => <[u8; 8]>::try_from(&*b).map_or(0, u64::from_ne_bytes),
+    let recorded = match is_main_state(addr) {
+        Some(true) => MAIN_PRINT.load(Relaxed),
+        Some(false) => conv::with_own_bytes(addr.saturating_add(STATE_SIZE), 8, |b| <[u8; 8]>::try_from(&*b).map_or(0, u64::from_ne_bytes)).unwrap_or(0),
         None => 0,
     };
     recorded != 0 && recorded == niji_legacy::nscache::config_fingerprint(c) | 1
@@ -170,62 +168,66 @@ fn pristine(c: &Config, addr: usize) -> bool {
 
 /// The configuration a state shows (see `resolv_compat`), extended from the file.
 fn config_of(bytes: &mut [u8; STATE_SIZE], addr: usize) -> KResult<Config> {
-    let st = State(bytes);
-    let mut search: TryVec<&[u8]> = TryVec::new();
-    let defd = addr.saturating_add(128)..addr.saturating_add(384);
-    let mut inside: [Option<(usize, usize)>; 6] = [None; 6];
-    let mut outside: [Option<&'static [u8]>; 6] = [None; 6];
-    for (i, &a) in st.search_addrs().iter().enumerate() {
-        if a == 0 {
-            break;
-        }
-        if defd.contains(&a) {
-            let at = a.saturating_sub(addr);
-            let len = st.0.get(at..384).map_or(0, |s| s.iter().position(|&c| c == 0).unwrap_or(s.len()));
-            if let Some(slot) = inside.get_mut(i) {
-                *slot = Some((at, len));
+    conv::with_scope(|scope| {
+        let st = State(bytes);
+        let mut search: TryVec<&[u8]> = TryVec::new();
+        let defd = addr.saturating_add(128)..addr.saturating_add(384);
+        let mut inside: [Option<(usize, usize)>; 6] = [None; 6];
+        let mut outside: [Option<&[u8]>; 6] = [None; 6];
+        for (i, &a) in st.search_addrs().iter().enumerate() {
+            if a == 0 {
+                break;
             }
-        } else if let Some(slot) = outside.get_mut(i) {
-            *slot = conv::named_text(a);
+            if defd.contains(&a) {
+                let at = a.saturating_sub(addr);
+                let len = st.0.get(at..384).map_or(0, |s| s.iter().position(|&c| c == 0).unwrap_or(s.len()));
+                if let Some(slot) = inside.get_mut(i) {
+                    *slot = Some((at, len));
+                }
+            } else if let Some(slot) = outside.get_mut(i) {
+                *slot = conv::named_text(scope, a);
+            }
         }
-    }
-    let mut v6 = [None; 3];
-    for (i, slot) in v6.iter_mut().enumerate() {
-        let fam_at = 20usize.saturating_add(i.saturating_mul(16));
-        let fam = st.0.get(fam_at..fam_at.saturating_add(2)).and_then(|b| <[u8; 2]>::try_from(b).ok()).map_or(1, u16::from_ne_bytes);
-        let a = st.ext_addr(i);
-        if fam == 0 && a != 0 {
-            *slot = conv::named_bytes(a, 28).and_then(|b| <[u8; 28]>::try_from(b).ok());
+        let mut v6 = [None; 3];
+        for (i, slot) in v6.iter_mut().enumerate() {
+            let fam_at = 20usize.saturating_add(i.saturating_mul(16));
+            let fam = st.0.get(fam_at..fam_at.saturating_add(2)).and_then(|b| <[u8; 2]>::try_from(b).ok()).map_or(1, u16::from_ne_bytes);
+            let a = st.ext_addr(i);
+            if fam == 0 && a != 0 {
+                *slot = conv::named_bytes(scope, a, 28).and_then(|b| <[u8; 28]>::try_from(b).ok());
+            }
         }
-    }
-    for (inn, out) in inside.iter().zip(outside.iter()) {
-        match (inn, out) {
-            (Some((at, len)), _) => search.push(st.0.get(*at..at.saturating_add(*len)).unwrap_or(&[]))?,
-            (None, Some(t)) => search.push(t)?,
-            (None, None) => break,
+        for (inn, out) in inside.iter().zip(outside.iter()) {
+            match (inn, out) {
+                (Some((at, len)), _) => search.push(st.0.get(*at..at.saturating_add(*len)).unwrap_or(&[]))?,
+                (None, Some(t)) => search.push(t)?,
+                (None, None) => break,
+            }
         }
-    }
-    let servers = st.servers(&v6)?;
-    let mut c = st.config(servers, &search)?;
-    if (c.servers.len() == 3 || c.search.len() == 6)
-        && let Ok(full) = resolv::load(&CSys, PATH_RESCONF, env()) {
-            resolv::extend(&mut c, &full)?;
-        }
-    Ok(c)
+        let servers = st.servers(&v6)?;
+        let mut c = st.config(servers, &search)?;
+        if (c.servers.len() == 3 || c.search.len() == 6)
+            && let Ok(full) = resolv::load(&CSys, PATH_RESCONF, env(scope)) {
+                resolv::extend(&mut c, &full)?;
+            }
+        Ok(c)
+    })
 }
 
-/// The calling thread's `_res`, read or read again as the module documentation says.
-fn thread_state() -> KResult<(&'static mut [u8; STATE_SIZE], usize)> {
+/// Run `f` on the calling thread's `_res`, reading or reloading it first as needed.
+fn with_thread_state<R>(f: impl FnOnce(&mut [u8; STATE_SIZE], usize) -> R) -> KResult<R> {
     let addr = res_state();
-    let bytes = own_state(addr).ok_or(Errno::ENOMEM)?;
-    let st = State(bytes);
-    let generation = RESOLV_CONF.generation(&CSys, PATH_RESCONF);
-    let stale = matches!(st.generation(), Some(g) if g != generation) && st.options() & RES_NORELOAD == 0;
-    let bytes = st.0;
-    if bytes.get(8).is_some_and(|&b| u64::from(b) & RES_INIT == 0) || stale {
-        init_state(bytes, addr)?;
-    }
-    Ok((bytes, addr))
+    with_own_state(addr, |bytes| {
+        let st = State(bytes);
+        let generation = RESOLV_CONF.generation(&CSys, PATH_RESCONF);
+        let stale = matches!(st.generation(), Some(g) if g != generation) && st.options() & RES_NORELOAD == 0;
+        let bytes = st.0;
+        if bytes.get(8).is_some_and(|&b| u64::from(b) & RES_INIT == 0) || stale {
+            init_state(bytes, addr)?;
+        }
+        Ok(f(bytes, addr))
+    })
+    .ok_or(Errno::ENOMEM)?
 }
 
 /// A caller's state, initialized if it is not.
@@ -240,13 +242,18 @@ fn ready(bytes: &mut [u8; STATE_SIZE], addr: usize) -> KResult<Config> {
 /// whether the thread's `_res` is as libniji read it (the name-service cache serves only such a
 /// thread, D-16.10).
 pub(crate) fn host_resolver_pristine() -> Option<(Resolver, bool)> {
-    let (bytes, addr) = thread_state().ok()?;
-    let conf = config_of(bytes, addr).ok()?;
-    let clean = pristine(&conf, addr);
-    let aliases = env_value(b"HOSTALIASES").and_then(|p| {
-        let mut z: TryVec<u8> = TryVec::from_slice(p).ok()?;
-        z.push(0).ok()?;
-        niji::system::read_file(&CSys, &z).ok()
+    let (conf, clean) = with_thread_state(|bytes, addr| {
+        let conf = config_of(bytes, addr).ok()?;
+        let clean = pristine(&conf, addr);
+        Some((conf, clean))
+    })
+    .ok()??;
+    let aliases = conv::with_scope(|scope| {
+        env_value(scope, b"HOSTALIASES").and_then(|p| {
+            let mut z: TryVec<u8> = TryVec::from_slice(p).ok()?;
+            z.push(0).ok()?;
+            niji::system::read_file(&CSys, &z).ok()
+        })
     });
     Some((Resolver { conf, aliases }, clean))
 }
@@ -254,7 +261,7 @@ pub(crate) fn host_resolver_pristine() -> Option<(Resolver, bool)> {
 /// `res_init()`: read the configuration into the thread's `_res` (0).
 pub fn init() -> i32 {
     let addr = res_state();
-    match own_state(addr).map(|b| init_state(b, addr)) {
+    match with_own_state(addr, |b| init_state(b, addr)) {
         Some(Ok(())) => 0,
         Some(Err(e)) => {
             errno::set(e);
@@ -288,9 +295,7 @@ pub fn nclose(st: KResult<&mut [u8]>) {
 
 /// `res_close()`.
 pub fn close() {
-    if let Some(b) = own_state(res_state()) {
-        free_ext(&mut State(b));
-    }
+    let _ = with_own_state(res_state(), |b| free_ext(&mut State(b)));
 }
 
 /// Report a failure: `h_errno`, the state's `res_h_errno`, `errno`.
@@ -321,22 +326,26 @@ pub enum Which<'a> {
 }
 
 fn with_state(w: Which<'_>, f: impl FnOnce(&Config) -> core::result::Result<usize, Fail>) -> i32 {
-    let got = match w {
-        Which::Thread => thread_state(),
-        Which::Caller(st) => caller_state(st).map(|b| {
-            let addr = core::ptr::from_ref(&*b).expose_provenance();
-            (b, addr)
-        }),
+    let run = |bytes: &mut [u8; STATE_SIZE], addr: usize| -> i32 {
+        let c = match ready(bytes, addr) {
+            Ok(c) => c,
+            Err(e) => return fail(Some(bytes), Fail { h: resolv_h::NETDB_INTERNAL, errno: Some(e) }),
+        };
+        len_of(f(&c), Some(bytes))
     };
-    let (bytes, addr) = match got {
-        Ok(x) => x,
-        Err(e) => return fail(None, Fail { h: resolv_h::NETDB_INTERNAL, errno: Some(e) }),
-    };
-    let c = match ready(bytes, addr) {
-        Ok(c) => c,
-        Err(e) => return fail(Some(bytes), Fail { h: resolv_h::NETDB_INTERNAL, errno: Some(e) }),
-    };
-    len_of(f(&c), Some(bytes))
+    match w {
+        Which::Thread => match with_thread_state(run) {
+            Ok(r) => r,
+            Err(e) => fail(None, Fail { h: resolv_h::NETDB_INTERNAL, errno: Some(e) }),
+        },
+        Which::Caller(st) => match caller_state(st) {
+            Ok(bytes) => {
+                let addr = core::ptr::from_ref(&*bytes).expose_provenance();
+                run(bytes, addr)
+            }
+            Err(e) => fail(None, Fail { h: resolv_h::NETDB_INTERNAL, errno: Some(e) }),
+        },
+    }
 }
 
 mod resolv_h {
@@ -354,10 +363,12 @@ pub fn query(w: Which<'_>, name: KResult<&[u8]>, class: i32, rtype: i32, answer:
 
 /// `res_nsearch`/`res_search`.
 pub fn search(w: Which<'_>, name: KResult<&[u8]>, class: i32, rtype: i32, answer: KResult<&mut [u8]>) -> i32 {
-    let aliases = env_value(b"HOSTALIASES").and_then(|p| {
-        let mut z: TryVec<u8> = TryVec::from_slice(p).ok()?;
-        z.push(0).ok()?;
-        niji::system::read_file(&CSys, &z).ok()
+    let aliases = conv::with_scope(|scope| {
+        env_value(scope, b"HOSTALIASES").and_then(|p| {
+            let mut z: TryVec<u8> = TryVec::from_slice(p).ok()?;
+            z.push(0).ok()?;
+            niji::system::read_file(&CSys, &z).ok()
+        })
     });
     with_state(w, |c| resolv::nsearch(&CSys, c, name.map_err(bad_arg)?, class, rtype, answer.map_err(bad_arg)?, aliases.as_deref()))
 }
@@ -376,7 +387,7 @@ pub fn send(w: Which<'_>, query: KResult<&[u8]>, answer: KResult<&mut [u8]>) -> 
 #[allow(clippy::too_many_arguments)] // the C call's arguments
 pub fn mkquery(w: Which<'_>, op: i32, name: KResult<&[u8]>, class: i32, rtype: i32, data: KResult<Option<&[u8]>>, buf: KResult<&mut [u8]>) -> i32 {
     let options = match w {
-        Which::Thread => thread_state().map(|(b, _)| State(b).options()),
+        Which::Thread => with_thread_state(|b, _| State(b).options()),
         Which::Caller(st) => caller_state(st).and_then(|b| {
             let addr = core::ptr::from_ref(&*b).expose_provenance();
             if State(b).options() & RES_INIT == 0 {
@@ -399,8 +410,8 @@ pub fn randomid() -> u32 {
 
 /// `res_isourserver(sin)`: 1 when the IPv4 address and port are a server of `_res`.
 pub fn is_our_server(sa: Option<&niji_abi::layout::struct_sockaddr_in>) -> i32 {
-    let (Some(sa), Ok((bytes, addr))) = (sa, thread_state()) else { return 0 };
-    let Ok(c) = config_of(bytes, addr) else { return 0 };
+    let Some(sa) = sa else { return 0 };
+    let Ok(Ok(c)) = with_thread_state(config_of) else { return 0 };
     let ip = niji::names::Ip::V4(sa.sin_addr.s_addr.to_ne_bytes());
     let port = u16::from_be(sa.sin_port);
     i32::from(c.servers.iter().any(|s| s.ip == ip && s.port == port))
@@ -425,8 +436,8 @@ fn count_or_emsgsize(r: Option<usize>) -> i32 {
 /// The compressed name at `src` as text into `dst`; the bytes it takes at `src`. The root name is
 /// the empty text for `dn_expand` and "." (as `ns_name_ntop` writes it) for `ns_name_uncompress`.
 fn expand(msg: usize, eom: usize, src: usize, dst: KResult<&mut [u8]>, root_dot: bool) -> i32 {
-    count_or_emsgsize((|| -> Option<usize> {
-        let m = conv::named_bytes(msg, eom.checked_sub(msg)?)?;
+    count_or_emsgsize(conv::with_scope(|scope| {
+        let m = conv::named_bytes(scope, msg, eom.checked_sub(msg)?)?;
         let at = src.checked_sub(msg)?;
         let mut w = [0u8; MAXCDNAME + 1];
         let (n, used) = name::unpack(m, at, &mut w).ok()?;
@@ -437,7 +448,7 @@ fn expand(msg: usize, eom: usize, src: usize, dst: KResult<&mut [u8]>, root_dot:
             name::expand_text(wire, dst.ok()?).ok()?;
         }
         Some(used)
-    })())
+    }))
 }
 
 /// `dn_expand(msg, eom, src, dst, dstsiz)`: the bytes the name takes at `src`, or -1.
@@ -453,22 +464,23 @@ pub fn name_uncompress(msg: usize, eom: usize, src: usize, dst: KResult<&mut [u8
 /// `ns_name_unpack(msg, eom, src, dst, dstsiz)`: the wire name into `dst`; the bytes taken at
 /// `src`.
 pub fn name_unpack(msg: usize, eom: usize, src: usize, dst: KResult<&mut [u8]>) -> i32 {
-    count_or_emsgsize((|| -> Option<usize> {
-        let m = conv::named_bytes(msg, eom.checked_sub(msg)?)?;
+    count_or_emsgsize(conv::with_scope(|scope| {
+        let m = conv::named_bytes(scope, msg, eom.checked_sub(msg)?)?;
         let (_, used) = name::unpack(m, src.checked_sub(msg)?, dst.ok()?).ok()?;
         Some(used)
-    })())
+    }))
 }
 
 /// `dn_skipname(ptr, eom)`: the bytes the name takes, or -1 (`EMSGSIZE`).
 pub fn dn_skipname(ptr: usize, eom: usize) -> i32 {
-    count_or_emsgsize(eom.checked_sub(ptr).and_then(|n| conv::named_bytes(ptr, n)).and_then(|m| name::skip(m).ok()))
+    count_or_emsgsize(conv::with_scope(|scope| eom.checked_sub(ptr).and_then(|n| conv::named_bytes(scope, ptr, n)).and_then(|m| name::skip(m).ok())))
 }
 
 /// `ns_name_skip(&ptr, eom)`: 0 and `*ptr` past the name, or -1.
 pub fn name_skip(ptr: Option<&mut usize>, eom: usize) -> i32 {
     let Some(p) = ptr else { return -1 };
-    match eom.checked_sub(*p).and_then(|n| conv::named_bytes(*p, n)).and_then(|m| name::skip(m).ok()) {
+    let skipped = conv::with_scope(|scope| eom.checked_sub(*p).and_then(|n| conv::named_bytes(scope, *p, n)).and_then(|m| name::skip(m).ok()));
+    match skipped {
         Some(n) => {
             *p = p.saturating_add(n);
             0
@@ -484,19 +496,21 @@ pub fn name_skip(ptr: Option<&mut usize>, eom: usize) -> i32 {
 /// then names, NULL at the end): the message start and the number of names, whose offsets go
 /// to the start of `out` (at least `slots - 1` entries).
 fn ptr_list(dnptrs: usize, slots: usize, out: &mut [usize]) -> Option<(usize, usize)> {
-    let raw = conv::named_bytes(dnptrs, slots.checked_mul(8)?)?;
-    let word = |i: usize| raw.get(i.checked_mul(8)?..i.checked_mul(8)?.checked_add(8)?).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(usize::from_ne_bytes);
-    let base = word(0)?;
-    let mut count = 0usize;
-    for i in 1..slots {
-        let p = word(i)?;
-        if p == 0 {
-            break;
+    conv::with_scope(|scope| {
+        let raw = conv::named_bytes(scope, dnptrs, slots.checked_mul(8)?)?;
+        let word = |i: usize| raw.get(i.checked_mul(8)?..i.checked_mul(8)?.checked_add(8)?).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(usize::from_ne_bytes);
+        let base = word(0)?;
+        let mut count = 0usize;
+        for i in 1..slots {
+            let p = word(i)?;
+            if p == 0 {
+                break;
+            }
+            *out.get_mut(count)? = p.checked_sub(base)?;
+            count = count.checked_add(1)?;
         }
-        *out.get_mut(count)? = p.checked_sub(base)?;
-        count = count.checked_add(1)?;
-    }
-    Some((base, count))
+        Some((base, count))
+    })
 }
 
 /// The compression lists [`name_pack`] keeps on the stack (longer ones are on the heap).
@@ -504,18 +518,19 @@ const SMALL_LIST: usize = 32;
 
 /// Write the compression list back after packing (a new entry, then NULL, when room).
 fn ptr_list_store(dnptrs: usize, base: usize, names: &[usize], slots: usize) {
-    let Some(raw) = conv::named_bytes_mut(dnptrs, slots.saturating_mul(8)) else { return };
-    let mut put = |i: usize, v: usize| {
-        if let Some(d) = raw.get_mut(i.saturating_mul(8)..i.saturating_mul(8).saturating_add(8)) {
-            d.copy_from_slice(&v.to_ne_bytes());
+    let _ = conv::with_named_bytes_mut(dnptrs, slots.saturating_mul(8), |raw| {
+        let mut put = |i: usize, v: usize| {
+            if let Some(d) = raw.get_mut(i.saturating_mul(8)..i.saturating_mul(8).saturating_add(8)) {
+                d.copy_from_slice(&v.to_ne_bytes());
+            }
+        };
+        for (i, &n) in names.iter().enumerate() {
+            put(i.saturating_add(1), base.saturating_add(n));
         }
-    };
-    for (i, &n) in names.iter().enumerate() {
-        put(i.saturating_add(1), base.saturating_add(n));
-    }
-    if names.len().saturating_add(1) < slots {
-        put(names.len().saturating_add(1), 0);
-    }
+        if names.len().saturating_add(1) < slots {
+            put(names.len().saturating_add(1), 0);
+        }
+    });
 }
 
 /// `ns_name_pack(src, dst, dstsiz, dnptrs, lastdnptr)` (`wire` the source name), and through it
@@ -523,8 +538,7 @@ fn ptr_list_store(dnptrs: usize, base: usize, names: &[usize], slots: usize) {
 pub fn name_pack(wire: &[u8], dst: usize, dstsiz: usize, dnptrs: usize, last: usize) -> i32 {
     let r = (|| -> Option<usize> {
         if dnptrs == 0 {
-            let out = conv::named_bytes_mut(dst, dstsiz)?;
-            return name::pack(wire, out, 0, dstsiz, None).ok();
+            return conv::with_named_bytes_mut(dst, dstsiz, |out| name::pack(wire, out, 0, dstsiz, None).ok())?;
         }
         let slots = (if last == 0 { dnptrs.checked_add(16)? } else { last }).checked_sub(dnptrs)? / 8;
         let room = slots.saturating_sub(1);
@@ -538,10 +552,10 @@ pub fn name_pack(wire: &[u8], dst: usize, dstsiz: usize, dnptrs: usize, last: us
         };
         let (base, count) = ptr_list(dnptrs, slots, store)?;
         let at = dst.checked_sub(base)?;
-        let region = conv::named_bytes_mut(base, at.checked_add(dstsiz)?)?;
+        let region_len = at.checked_add(dstsiz)?;
         let list = store.get_mut(..slots.saturating_sub(2).max(count))?;
         let mut c = Compress { names: list, len: count, record: last != 0 };
-        let n = name::pack(wire, region, at, dstsiz, Some(&mut c)).ok()?;
+        let n = conv::with_named_bytes_mut(base, region_len, |region| name::pack(wire, region, at, dstsiz, Some(&mut c)).ok())??;
         let used = c.len;
         if last != 0 {
             ptr_list_store(dnptrs, base, store.get(..used).unwrap_or(&[]), slots);
@@ -573,22 +587,23 @@ pub fn dn_comp(text: KResult<&[u8]>, dst: usize, len: i32, dnptrs: usize, last: 
 /// `src`.
 pub fn name_rollback(src: usize, dnptrs: usize, last: usize) {
     let Some(slots) = last.checked_sub(dnptrs).map(|n| n / 8) else { return };
-    let Some(raw) = conv::named_bytes_mut(dnptrs, slots.saturating_mul(8)) else { return };
-    for chunk in raw.as_chunks_mut::<8>().0.iter_mut() {
-        let p = usize::from_ne_bytes(*chunk);
-        if p == 0 {
-            return;
+    let _ = conv::with_named_bytes_mut(dnptrs, slots.saturating_mul(8), |raw| {
+        for chunk in raw.as_chunks_mut::<8>().0.iter_mut() {
+            let p = usize::from_ne_bytes(*chunk);
+            if p == 0 {
+                return;
+            }
+            if p >= src {
+                chunk.copy_from_slice(&0usize.to_ne_bytes());
+                return;
+            }
         }
-        if p >= src {
-            chunk.copy_from_slice(&0usize.to_ne_bytes());
-            return;
-        }
-    }
+    });
 }
 
 /// `ns_name_ntop(src, dst, dstsiz)`: the bytes written with the terminator, or -1.
 pub fn name_ntop(src: usize, dst: KResult<&mut [u8]>) -> i32 {
-    let r = (|| -> Option<usize> { name::ntop(conv::named_wire(src)?, dst.ok()?).ok() })();
+    let r = conv::with_scope(|scope| name::ntop(conv::named_wire(scope, src)?, dst.ok()?).ok());
     r.and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| {
         errno::set(Errno::EMSGSIZE);
         -1
@@ -597,7 +612,7 @@ pub fn name_ntop(src: usize, dst: KResult<&mut [u8]>) -> i32 {
 
 /// `ns_name_ntol(src, dst, dstsiz)`.
 pub fn name_ntol(src: usize, dst: KResult<&mut [u8]>) -> i32 {
-    let r = (|| -> Option<usize> { name::ntol(conv::named_wire(src)?, dst.ok()?).ok() })();
+    let r = conv::with_scope(|scope| name::ntol(conv::named_wire(scope, src)?, dst.ok()?).ok());
     r.and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| {
         errno::set(Errno::EMSGSIZE);
         -1
@@ -632,10 +647,10 @@ pub fn name_compress(src: KResult<&[u8]>, dst: usize, dstsiz: usize, dnptrs: usi
 
 /// `ns_name_pack` with the source name read at `src`.
 pub fn name_pack_at(src: usize, dst: usize, dstsiz: usize, dnptrs: usize, last: usize) -> i32 {
-    match conv::named_wire(src) {
+    conv::with_scope(|scope| match conv::named_wire(scope, src) {
         Some(w) => name_pack(w, dst, dstsiz, dnptrs, last),
         None => -1,
-    }
+    })
 }
 
 /// The name checks.
@@ -683,8 +698,8 @@ pub fn count_labels(name: KResult<&[u8]>) -> i32 {
 // ------------------------------------------------------------------------------ messages
 
 /// The bytes of the message an `ns_msg` describes.
-fn handle_msg(h: &ns_msg) -> Option<&'static [u8]> {
-    conv::named_bytes(h._msg, h._eom.checked_sub(h._msg)?)
+fn handle_msg<'a>(scope: &'a conv::Scope<'_>, h: &ns_msg) -> Option<&'a [u8]> {
+    conv::named_bytes(scope, h._msg, h._eom.checked_sub(h._msg)?)
 }
 
 /// `ns_initparse(msg, msglen, handle)`: 0, or -1 with `EMSGSIZE`.
@@ -718,10 +733,10 @@ pub fn initparse(m: KResult<&[u8]>, h: Option<&mut ns_msg>) -> i32 {
 
 /// `ns_skiprr(ptr, eom, section, count)`: the bytes, or -1.
 pub fn skiprr(ptr: usize, eom: usize, section: i32, count: i32) -> i32 {
-    let r = (|| -> Option<usize> {
-        let m = conv::named_bytes(ptr, eom.checked_sub(ptr)?)?;
+    let r = conv::with_scope(|scope| {
+        let m = conv::named_bytes(scope, ptr, eom.checked_sub(ptr)?)?;
         msg::skiprr(m, 0, usize::try_from(section).ok()?, usize::try_from(count).ok()?).ok()
-    })();
+    });
     r.and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| {
         errno::set(Errno::EMSGSIZE);
         -1
@@ -735,8 +750,8 @@ pub fn skiprr(ptr: usize, eom: usize, section: i32, count: i32) -> i32 {
 /// `rrnum` is `ENODEV`. A failed call leaves the handle as it was.
 pub fn parserr(h: Option<&mut ns_msg>, section: i32, rrnum: i32, rr: Option<&mut ns_rr>) -> i32 {
     let (Some(h), Some(rr)) = (h, rr) else { return -1 };
-    let r = (|| -> core::result::Result<(), Errno> {
-        let m = handle_msg(h).ok_or(Errno::EMSGSIZE)?;
+    let r = conv::with_scope(|scope| -> core::result::Result<(), Errno> {
+        let m = handle_msg(scope, h).ok_or(Errno::EMSGSIZE)?;
         let p = msg::Parsed { header: msg::Header { id: h._id, flags: h._flags, counts: h._counts }, sections: h._sections.map(|s| s.checked_sub(h._msg)) };
         let s = usize::try_from(section).map_err(|_| Errno::ENODEV)?;
         if s >= 4 {
@@ -763,7 +778,7 @@ pub fn parserr(h: Option<&mut ns_msg>, section: i32, rrnum: i32, rr: Option<&mut
         h._rrnum = rrnum.saturating_add(1);
         h._msg_ptr = h._msg.saturating_add(r.next);
         Ok(())
-    })();
+    });
     match r {
         Ok(()) => 0,
         Err(e) => {
@@ -791,31 +806,33 @@ fn finish_text(t: &[u8], out: KResult<&mut [u8]>) -> i32 {
 /// `ns_sprintrr(handle, rr, name_ctx, origin, buf, buflen)`: the text's length, or -1.
 pub fn sprintrr(h: Option<&ns_msg>, rr: Option<&ns_rr>, ctx: KResult<Option<&[u8]>>, origin: KResult<Option<&[u8]>>, out: KResult<&mut [u8]>) -> i32 {
     let (Some(h), Some(rr)) = (h, rr) else { return -1 };
-    let Some(m) = handle_msg(h) else { return -1 };
-    let owner_len = rr.name.iter().position(|&c| c == 0).unwrap_or(rr.name.len());
-    let owner: TryVec<u8> = match rr.name.get(..owner_len).map(|n| n.iter().map(|&c| c.to_ne_bytes()[0])) {
-        Some(it) => {
-            let mut v = TryVec::new();
-            for c in it {
-                if v.push(c).is_err() {
-                    return -1;
+    conv::with_scope(|scope| {
+        let Some(m) = handle_msg(scope, h) else { return -1 };
+        let owner_len = rr.name.iter().position(|&c| c == 0).unwrap_or(rr.name.len());
+        let owner: TryVec<u8> = match rr.name.get(..owner_len).map(|n| n.iter().map(|&c| c.to_ne_bytes()[0])) {
+            Some(it) => {
+                let mut v = TryVec::new();
+                for c in it {
+                    if v.push(c).is_err() {
+                        return -1;
+                    }
                 }
+                v
             }
-            v
+            None => TryVec::new(),
+        };
+        let at = rr.rdata.checked_sub(h._msg).filter(|&o| o.saturating_add(usize::from(rr.rdlength)) <= m.len());
+        let rdata = at.and_then(|o| m.get(o..o.saturating_add(usize::from(rr.rdlength)))).unwrap_or(&[]);
+        let rec = text::Record { owner: &owner, class: rr.rr_class, rtype: rr.r#type, ttl: u64::from(rr.ttl), rdata, rdata_at: at };
+        let mut t = TryVec::new();
+        match text::sprintrr(m, &rec, ctx.ok().flatten(), origin.ok().flatten(), &mut t) {
+            Ok(()) => finish_text(&t, out),
+            Err(e) => {
+                errno::set(e);
+                -1
+            }
         }
-        None => TryVec::new(),
-    };
-    let at = rr.rdata.checked_sub(h._msg).filter(|&o| o.saturating_add(usize::from(rr.rdlength)) <= m.len());
-    let rdata = at.and_then(|o| m.get(o..o.saturating_add(usize::from(rr.rdlength)))).unwrap_or(&[]);
-    let rec = text::Record { owner: &owner, class: rr.rr_class, rtype: rr.r#type, ttl: u64::from(rr.ttl), rdata, rdata_at: at };
-    let mut t = TryVec::new();
-    match text::sprintrr(m, &rec, ctx.ok().flatten(), origin.ok().flatten(), &mut t) {
-        Ok(()) => finish_text(&t, out),
-        Err(e) => {
-            errno::set(e);
-            -1
-        }
-    }
+    })
 }
 
 /// `ns_sprintrrf(msg, msglen, name, class, type, ttl, rdata, rdlen, name_ctx, origin, buf,
@@ -825,52 +842,54 @@ pub fn sprintrrf(m: KResult<&[u8]>, owner: KResult<&[u8]>, class: i32, rtype: i3
     let (Ok(m), Ok(owner)) = (m, owner) else { return -1 };
     let base = m.as_ptr().expose_provenance();
     let at = rdata.checked_sub(base).filter(|&o| o.saturating_add(rdlen) <= m.len());
-    let data = match at {
-        Some(o) => m.get(o..o.saturating_add(rdlen)).unwrap_or(&[]),
-        None => conv::named_bytes(rdata, rdlen).unwrap_or(&[]),
-    };
-    let rec = text::Record { owner, class: u16::try_from(class).unwrap_or(0), rtype: u16::try_from(rtype).unwrap_or(0), ttl, rdata: data, rdata_at: at };
-    let mut t = TryVec::new();
-    match text::sprintrr(m, &rec, ctx.ok().flatten(), origin.ok().flatten(), &mut t) {
-        Ok(()) => finish_text(&t, out),
-        Err(e) => {
-            errno::set(e);
-            -1
+    conv::with_scope(|scope| {
+        let data = match at {
+            Some(o) => m.get(o..o.saturating_add(rdlen)).unwrap_or(&[]),
+            None => conv::named_bytes(scope, rdata, rdlen).unwrap_or(&[]),
+        };
+        let rec = text::Record { owner, class: u16::try_from(class).unwrap_or(0), rtype: u16::try_from(rtype).unwrap_or(0), ttl, rdata: data, rdata_at: at };
+        let mut t = TryVec::new();
+        match text::sprintrr(m, &rec, ctx.ok().flatten(), origin.ok().flatten(), &mut t) {
+            Ok(()) => finish_text(&t, out),
+            Err(e) => {
+                errno::set(e);
+                -1
+            }
         }
-    }
+    })
 }
 
 /// `res_nameinquery(name, type, class, buf, eom)`: 1, 0, or -1.
 pub fn nameinquery(name: KResult<&[u8]>, rtype: i32, class: i32, buf: usize, eom: usize) -> i32 {
-    let r = (|| -> Option<bool> {
-        let m = conv::named_bytes(buf, eom.checked_sub(buf)?)?;
+    let r = conv::with_scope(|scope| {
+        let m = conv::named_bytes(scope, buf, eom.checked_sub(buf)?)?;
         msg::name_in_query(name.ok()?, u16::try_from(rtype).ok()?, u16::try_from(class).ok()?, m).ok()
-    })();
+    });
     r.map_or(-1, i32::from)
 }
 
 /// `res_queriesmatch(buf1, eom1, buf2, eom2)`: 1, 0, or -1.
 pub fn queriesmatch(b1: usize, e1: usize, b2: usize, e2: usize) -> i32 {
-    let r = (|| -> Option<bool> {
-        let a = conv::named_bytes(b1, e1.checked_sub(b1)?)?;
-        let b = conv::named_bytes(b2, e2.checked_sub(b2)?)?;
+    let r = conv::with_scope(|scope| {
+        let a = conv::named_bytes(scope, b1, e1.checked_sub(b1)?)?;
+        let b = conv::named_bytes(scope, b2, e2.checked_sub(b2)?)?;
         msg::queries_match(a, b).ok()
-    })();
+    });
     r.map_or(-1, i32::from)
 }
 
 /// The 16- or 32-bit big-endian value at `p` (`ns_get16`, `ns_get32`, `_getshort`, `_getlong`).
 pub fn get_be(p: usize, n: usize) -> u64 {
-    conv::named_bytes(p, n).map_or(0, |b| b.iter().fold(0u64, |v, &x| v << 8 | u64::from(x)))
+    conv::with_scope(|scope| conv::named_bytes(scope, p, n).map_or(0, |b| b.iter().fold(0u64, |v, &x| v << 8 | u64::from(x))))
 }
 
 /// Store the low `n` bytes of `v` big-endian at `p` (`ns_put16`, `ns_put32`, `putshort`,
 /// `putlong`).
 pub fn put_be(v: u64, p: usize, n: usize) {
-    if let Some(d) = conv::named_bytes_mut(p, n) {
+    let _ = conv::with_named_bytes_mut(p, n, |d| {
         let b = v.to_be_bytes();
         d.copy_from_slice(b.get(8usize.saturating_sub(n)..).unwrap_or(&[]));
-    }
+    });
 }
 
 // ------------------------------------------------------------------------------ texts
@@ -882,11 +901,11 @@ fn static_text<const N: usize>(kind: usize, text: &[u8]) -> usize {
     let n = text.len().min(N.saturating_sub(1));
     b.get_mut(..n).unwrap_or(&mut []).copy_from_slice(text.get(..n).unwrap_or(&[]));
     // The calling thread's buffer of `kind` (D-C0.2); without one, NULL with `ENOMEM`.
-    match crate::users::result_buf::<N>(kind) {
-        Ok(buf) => {
-            buf.store(&b);
-            buf.addr()
-        }
+    match crate::users::with_result_buf::<N, _>(kind, |buf| {
+        buf.store(&b);
+        buf.addr()
+    }) {
+        Ok(addr) => addr,
         Err(e) => {
             crate::errno::set(e);
             0
@@ -1017,7 +1036,7 @@ pub fn loc_ntoa(binary: KResult<&[u8]>, ascii: usize) -> usize {
     if ascii == 0 {
         return static_text::<128>(crate::users::LOC_NTOA, &t);
     }
-    match conv::named_bytes_mut(ascii, t.len().saturating_add(1)).and_then(|o| niji::net::copy_z(&t, o)) {
+    match conv::with_named_bytes_mut(ascii, t.len().saturating_add(1), |o| niji::net::copy_z(&t, o)).flatten() {
         Some(_) => ascii,
         None => 0,
     }
@@ -1027,22 +1046,26 @@ pub fn loc_ntoa(binary: KResult<&[u8]>, ascii: usize) -> usize {
 fn syms(p: usize) -> TryVec<(i32, usize, usize)> {
     let mut out = TryVec::new();
     let mut at = p;
-    for _ in 0..4096 {
-        let Some(b) = conv::named_bytes(at, 24) else { break };
-        let num = i32::from_ne_bytes(<[u8; 4]>::try_from(b.get(..4).unwrap_or(&[0; 4])).unwrap_or([0; 4]));
-        let name = usize::from_ne_bytes(<[u8; 8]>::try_from(b.get(8..16).unwrap_or(&[0; 8])).unwrap_or([0; 8]));
-        let human = usize::from_ne_bytes(<[u8; 8]>::try_from(b.get(16..24).unwrap_or(&[0; 8])).unwrap_or([0; 8]));
-        if name == 0 || out.push((num, name, human)).is_err() {
-            break;
+    conv::with_scope(|scope| {
+        for _ in 0..4096 {
+            let Some(b) = conv::named_bytes(scope, at, 24) else { break };
+            let num = i32::from_ne_bytes(<[u8; 4]>::try_from(b.get(..4).unwrap_or(&[0; 4])).unwrap_or([0; 4]));
+            let name = usize::from_ne_bytes(<[u8; 8]>::try_from(b.get(8..16).unwrap_or(&[0; 8])).unwrap_or([0; 8]));
+            let human = usize::from_ne_bytes(<[u8; 8]>::try_from(b.get(16..24).unwrap_or(&[0; 8])).unwrap_or([0; 8]));
+            if name == 0 || out.push((num, name, human)).is_err() {
+                break;
+            }
+            at = at.saturating_add(24);
         }
-        at = at.saturating_add(24);
-    }
+    });
     out
 }
 
 /// `sym_ston(syms, name, success)`.
 pub fn sym_ston(table: usize, name: KResult<&[u8]>, ok: Option<&mut i32>) -> i32 {
-    let found = name.ok().and_then(|n| syms(table).iter().find(|e| conv::named_text(e.1).is_some_and(|t| t.eq_ignore_ascii_case(n))).map(|e| e.0));
+    let found = conv::with_scope(|scope| {
+        name.ok().and_then(|n| syms(table).iter().find(|e| conv::named_text(scope, e.1).is_some_and(|t| t.eq_ignore_ascii_case(n))).map(|e| e.0))
+    });
     if let Some(o) = ok {
         *o = i32::from(found.is_some());
     }
@@ -1082,7 +1105,7 @@ fn put(fp: usize, t: &[u8]) {
 /// The calling thread's `_res.pfcode`, its state read or read again as for every use.
 #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
 pub(crate) fn thread_pfcode() -> u64 {
-    thread_state().map_or(0, |(b, _)| State(b).pfcode())
+    with_thread_state(|b, _| State(b).pfcode()).unwrap_or(0)
 }
 
 /// [`thread_pfcode`] in the libresolv product: the C library's, through its private entry.
@@ -1107,8 +1130,11 @@ fn standard_output() -> usize {
 pub fn fp_nquery(m: usize, len: i32, fp: usize) {
     let pfcode = thread_pfcode();
     let mut t = TryVec::new();
-    let bytes = usize::try_from(len).ok().and_then(|n| conv::named_bytes(m, n)).unwrap_or(&[]);
-    if text::nquery(bytes, pfcode, &mut t).is_ok() {
+    let ok = conv::with_scope(|scope| {
+        let bytes = usize::try_from(len).ok().and_then(|n| conv::named_bytes(scope, m, n)).unwrap_or(&[]);
+        text::nquery(bytes, pfcode, &mut t).is_ok()
+    });
+    if ok {
         put(fp, &t);
     }
 }
@@ -1134,12 +1160,14 @@ pub fn fp_resstat(st: KResult<&mut [u8]>, fp: usize) {
 
 /// The name at `cp` of the message at `msg` (`len` bytes): its text and the bytes it takes.
 fn name_in(cp: usize, m: usize, len: usize) -> Option<(TryVec<u8>, usize)> {
-    let bytes = conv::named_bytes(m, len)?;
-    let mut w = [0u8; MAXCDNAME + 1];
-    let (n, used) = name::unpack(bytes, cp.checked_sub(m)?, &mut w).ok()?;
-    let mut t = [0u8; MAXDNAME];
-    let k = name::expand_text(w.get(..n)?, &mut t).ok()?;
-    Some((TryVec::from_slice(t.get(..k.saturating_sub(1))?).ok()?, used))
+    conv::with_scope(|scope| {
+        let bytes = conv::named_bytes(scope, m, len)?;
+        let mut w = [0u8; MAXCDNAME + 1];
+        let (n, used) = name::unpack(bytes, cp.checked_sub(m)?, &mut w).ok()?;
+        let mut t = [0u8; MAXDNAME];
+        let k = name::expand_text(w.get(..n)?, &mut t).ok()?;
+        Some((TryVec::from_slice(t.get(..k.saturating_sub(1))?).ok()?, used))
+    })
 }
 
 /// `p_cdnname(cp, msg, len, file)` (`fq`: `p_fqname`, with a final dot): the address after

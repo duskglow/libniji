@@ -136,8 +136,8 @@ fn table() -> env_table::Store<'static> {
     env_table::Store { seq: &TABLE_SEQ, n: &TABLE_N, env: &TABLE_ENV }
 }
 
-fn table_slots() -> &'static [AtomicUsize] {
-    conv::env_table_words(TABLE_ADDR.load(Relaxed), TABLE_LEN.load(Relaxed))
+fn table_slots<'a>(scope: &'a conv::Scope<'_>) -> &'a [AtomicUsize] {
+    conv::env_table_words(scope, TABLE_ADDR.load(Relaxed), TABLE_LEN.load(Relaxed))
 }
 
 /// The table's answer for the `len` bytes at `name` (`getenv_raw`'s: the value address, 0 for
@@ -149,7 +149,7 @@ fn table_getenv(name: usize, len: usize) -> Option<usize> {
     let mut text = conv::env_text();
     let name = text.read_at(name, len)?;
     let h = env_table::hash(name);
-    match table().lookup(table_slots, ffi::environ.load(Acquire), name, h, &conv::env_text(), &mut conv::env_text()) {
+    match conv::with_scope(|scope| table().lookup(|| table_slots(scope), ffi::environ.load(Acquire), name, h, &conv::env_text(), &mut conv::env_text())) {
         env_table::Answer::Found(_, p) => p.checked_add(len)?.checked_add(1),
         env_table::Answer::Absent => Some(0),
         env_table::Answer::Unknown => None,
@@ -176,7 +176,7 @@ fn table_rebuild(al: Alloc<'_>) {
             }
         }
     }
-    t.build(table_slots(), env, &mem);
+    conv::with_scope(|scope| t.build(table_slots(scope), env, &mem));
 }
 
 /// After a writer call (writers' lock held) that found `environ` at `before` and replaced the
@@ -186,7 +186,7 @@ fn table_rebuild(al: Alloc<'_>) {
 fn table_written(al: Alloc<'_>, before: usize, r: Result<Option<usize>, ()>) {
     let ok = match r {
         Ok(Some(_)) => before == TABLE_ENV.load(Relaxed) && table().built(),
-        Ok(None) => before == TABLE_ENV.load(Relaxed) && table().appended(table_slots(), ffi::environ.load(Acquire), &conv::env_text()),
+        Ok(None) => before == TABLE_ENV.load(Relaxed) && conv::with_scope(|scope| table().appended(table_slots(scope), ffi::environ.load(Acquire), &conv::env_text())),
         Err(()) => false,
     };
     if !ok {
@@ -393,7 +393,7 @@ pub fn unsetenv(al: Alloc<'_>, name: &[u8]) -> KResult<()> {
 /// the entry while it is read.
 pub fn getenv_into(name: &[u8], out: &mut [u8]) -> Option<usize> {
     let _g = ENV_LOCK.lock(&CSys);
-    getenv(name).map(|a| conv::copy_out(crate::strz::env_value(a), out))
+    getenv(name).map(|a| crate::strz::with_env_value(a, |v| conv::copy_out(v, out)))
 }
 
 /// The number of entries in the environment.
@@ -583,7 +583,7 @@ pub fn thread_atexit(al: Alloc<'_>, f: usize, obj: usize, dso: usize) -> bool {
         Some(b) => {
             let pin = if dso == 0 { 0 } else { loader_pin(0, dso) };
             // D-X.60: the calling thread's words (0x88 is another library's in a block it made).
-            exit_handlers::thread_atexit(&crate::thread::words().tls_dtors, &KernelPages, b.addr, f, obj, pin);
+            crate::thread::with_words(|w| exit_handlers::thread_atexit(&w.tls_dtors, &KernelPages, b.addr, f, obj, pin));
             true
         }
         None => false,
@@ -592,11 +592,13 @@ pub fn thread_atexit(al: Alloc<'_>, f: usize, obj: usize, dso: usize) -> bool {
 
 /// Run the calling thread's C++ `thread_local` destructors, dropping each one's pin after it ran.
 pub fn run_thread_dtors() {
-    exit_handlers::run_thread_dtors(&crate::thread::words().tls_dtors, &KernelPages, &mut conv::CCalls, |n, pin| {
-        let _ = HEAP.free(&CSys, &KernelPages, n);
-        if pin != 0 {
-            let _ = loader_pin(1, pin);
-        }
+    crate::thread::with_words(|w| {
+        exit_handlers::run_thread_dtors(&w.tls_dtors, &KernelPages, &mut conv::CCalls, |n, pin| {
+            let _ = HEAP.free(&CSys, &KernelPages, n);
+            if pin != 0 {
+                let _ = loader_pin(1, pin);
+            }
+        });
     });
 }
 

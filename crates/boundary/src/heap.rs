@@ -146,7 +146,7 @@ impl Pages for KernelPages {
         }
     }
     fn cache_slot(&self) -> Option<&AtomicUsize> {
-        crate::thread::heap_cache_slot()
+        crate::thread::heap_cache_slot_for_pages(self)
     }
     #[inline(always)]
     fn cache_word(&self) -> usize {
@@ -346,25 +346,27 @@ niji_kernel::phase! { startup(heap), zeroed;
 /// libniji does not own the thread's registration or the kernel does not fill `node_id` (its
 /// `AT_RSEQ_FEATURE_SIZE` is absent or too small for the field). A plain load, no system call.
 pub fn rseq_node() -> Option<usize> {
-    let area = crate::thread::own_rseq()?;
-    let filled = match RSEQ_NODE.load(Relaxed) {
-        0 => {
-            let yes = niji_kernel::uapi::Rseq::node_id_filled(
-                crate::process::auxval(niji_kernel::uapi::AT_RSEQ_FEATURE_SIZE),
-                niji_rt::thread::RSEQ_SIZE,
-            );
-            RSEQ_NODE.store(if yes { 2 } else { 1 }, Relaxed);
-            yes
-        }
-        v => v == 2,
-    };
-    filled.then(|| usize::try_from(area.node_id()).unwrap_or(0))
+    crate::thread::with_own_rseq(|area| {
+        let filled = match RSEQ_NODE.load(Relaxed) {
+            0 => {
+                let yes = niji_kernel::uapi::Rseq::node_id_filled(
+                    crate::process::auxval(niji_kernel::uapi::AT_RSEQ_FEATURE_SIZE),
+                    niji_rt::thread::RSEQ_SIZE,
+                );
+                RSEQ_NODE.store(if yes { 2 } else { 1 }, Relaxed);
+                yes
+            }
+            v => v == 2,
+        };
+        filled.then(|| usize::try_from(area.node_id()).unwrap_or(0))
+    })
+    .flatten()
 }
 
 /// Whether libniji registered the calling thread's rseq area, so its `node_id` is libniji's to read
 /// (D-3.21). A thread another C library registered (or none did) answers false.
 pub fn rseq_owned() -> bool {
-    crate::thread::own_rseq().is_some()
+    crate::thread::with_own_rseq(|_| ()).is_some()
 }
 
 /// The calling thread's NUMA node (D-3.12), asked only when the heap chooses a cache or a
@@ -374,18 +376,19 @@ pub fn rseq_owned() -> bool {
 /// path. A thread that migrates is noticed at its next slow path.
 fn node_hint() -> usize {
     // D-X.60: the calling thread's words (0x98 is another library's in a block it made).
-    let tb = crate::thread::words();
-    if let Some(n) = rseq_node() {
-        tb.node.store(u32::try_from(n).unwrap_or(0).saturating_add(1), Relaxed);
-        return n;
-    }
-    match CSys.getcpu() {
-        Ok((_, node)) => {
-            tb.node.store(node.saturating_add(1), Relaxed);
-            usize::try_from(node).unwrap_or(0)
+    crate::thread::with_words(|tb| {
+        if let Some(n) = rseq_node() {
+            tb.node.store(u32::try_from(n).unwrap_or(0).saturating_add(1), Relaxed);
+            return n;
         }
-        Err(_) => usize::try_from(tb.node.load(Relaxed).saturating_sub(1)).unwrap_or(0),
-    }
+        match CSys.getcpu() {
+            Ok((_, node)) => {
+                tb.node.store(node.saturating_add(1), Relaxed);
+                usize::try_from(node).unwrap_or(0)
+            }
+            Err(_) => usize::try_from(tb.node.load(Relaxed).saturating_sub(1)).unwrap_or(0),
+        }
+    })
 }
 
 /// The heap with its kernel and memory source, as the C-shaped calls take it. Private: an
@@ -970,7 +973,7 @@ fn begin(allocating: bool) -> u32 {
 #[inline(never)]
 fn begin_environ(allocating: bool) -> u32 {
     if DEBUG.take_environ() {
-        if let Some(v) = crate::process::getenv(TEST_PERTURB).map(crate::strz::env_value).and_then(malloc_debug::perturb_value) {
+        if let Some(v) = crate::process::getenv(TEST_PERTURB).and_then(|a| crate::strz::with_env_value(a, malloc_debug::perturb_value)) {
             DEBUG.set_perturb(i32::from(v));
         }
     }
@@ -984,7 +987,7 @@ impl Mem for BlockMem {
     fn words(&self, addr: usize, n: usize) -> &[AtomicUsize] {
         // The table: a heap block the debugging state allocated for itself and owns; or the
         // quarantine rings: an anonymous read-write mapping it made and never unmaps.
-        crate::tb::words64(addr, n)
+        crate::tb::words64_for_mem(self, addr, n)
     }
     fn read(&self, addr: usize, out: &mut [u8]) {
         // UNSAFE(slice): bytes of a heap block become a slice to read.
@@ -1376,11 +1379,11 @@ fn debug_free(p: usize) -> Result<(), Misuse> {
 #[cold]
 #[inline(never)]
 fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
-    let b = match crate::thread::heap_cache_slot() {
+    let b = crate::conv::with_scope(|scope| match crate::thread::heap_cache_slot(scope) {
         Some(s) => HEAP.alloc(A, &CSys, &foreign::ForeignPages(s), n, align),
         // No cache word (the registry had no room): `Heap::alloc`'s fast path finds no cache.
         None => HEAP.alloc_slow(A, &CSys, &KernelPages, n, align),
-    };
+    });
     let b = b.ok_or(Errno::ENOMEM)?;
     if zero {
         zero_fresh(b.addr, n);
@@ -1393,11 +1396,11 @@ fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
 #[cold]
 #[inline(never)]
 fn foreign_free(p: usize) -> Result<(), Misuse> {
-    match crate::thread::heap_cache_slot() {
+    crate::conv::with_scope(|scope| match crate::thread::heap_cache_slot(scope) {
         Some(s) => HEAP.free(&CSys, &foreign::ForeignPages(s), p),
         // No cache word: `Heap::free`'s fast path finds no cache.
         None => HEAP.free_slow(&CSys, &KernelPages, p),
-    }
+    })
 }
 
 #[cold]
@@ -1444,8 +1447,10 @@ pub fn mprobe(p: usize) -> core::ffi::c_int {
 /// `mtrace()`: `MALLOC_TRACE` through `secure_getenv`, so a secure process never creates or
 /// appends to a file its caller's environment names.
 pub fn mtrace() {
-    let path = crate::process::secure_getenv(b"MALLOC_TRACE").map(crate::strz::env_value);
-    DEBUG.mtrace(&CSys, path);
+    crate::conv::with_scope(|scope| {
+        let path = crate::process::secure_getenv(b"MALLOC_TRACE").map(|a| crate::strz::env_value(scope, a));
+        DEBUG.mtrace(&CSys, path);
+    });
 }
 
 /// `muntrace()`.
@@ -1472,7 +1477,8 @@ fn drain() -> &'static Ctx<'static, CSys, KernelPages> {
 /// static-PIE one).
 #[inline(always)]
 pub fn perturb_from_start(tunable: Option<u8>) {
-    let env = crate::process::getenv(crate::startup_names::MALLOC_PERTURB).map(crate::strz::env_value).and_then(malloc_debug::perturb_value);
+    let env = crate::process::getenv(crate::startup_names::MALLOC_PERTURB)
+        .and_then(|a| crate::strz::with_env_value(a, malloc_debug::perturb_value));
     if let Some(v) = tunable.or(env) {
         DEBUG.set_perturb(i32::from(v));
     }
@@ -1489,17 +1495,18 @@ pub fn perturb_from_start(tunable: Option<u8>) {
 #[cold]
 #[inline(never)]
 pub fn tunables_from_start(value: usize, secure: bool) -> Option<u8> {
-    let text = crate::strz::env_value(value);
-    if let Some(n) = niji::config::Tunables::malloc_keep_empty_slabs(text, secure) {
-        HEAP.set_keep_empty(n);
-    }
-    if let Some(n) = niji::config::Tunables::malloc_handover_large_bytes(text, secure) {
-        HEAP.set_handover_large(n);
-    }
-    if let Some(n) = niji::config::Tunables::malloc_keep_large_bytes(text, secure) {
-        HEAP.set_keep_large(n);
-    }
-    niji::config::Tunables::malloc_perturb(text, secure)
+    crate::strz::with_env_value(value, |text| {
+        if let Some(n) = niji::config::Tunables::malloc_keep_empty_slabs(text, secure) {
+            HEAP.set_keep_empty(n);
+        }
+        if let Some(n) = niji::config::Tunables::malloc_handover_large_bytes(text, secure) {
+            HEAP.set_handover_large(n);
+        }
+        if let Some(n) = niji::config::Tunables::malloc_keep_large_bytes(text, secure) {
+            HEAP.set_keep_large(n);
+        }
+        niji::config::Tunables::malloc_perturb(text, secure)
+    })
 }
 
 /// Text written to a stream a line at a time (`malloc_stats`, `malloc_info`), without
@@ -1665,9 +1672,9 @@ mod foreign {
     /// instead of an out-of-line call and a registry probe per read. The same word
     /// [`KernelPages`] reads; everything else, the slow paths included ([`Pages::General`]), is
     /// [`KernelPages`]'s.
-    pub(super) struct ForeignPages(pub(super) &'static AtomicUsize);
+    pub(super) struct ForeignPages<'a>(pub(super) &'a AtomicUsize);
 
-    impl Pages for ForeignPages {
+    impl Pages for ForeignPages<'_> {
         type General = KernelPages;
         #[inline(always)]
         fn general(&self) -> &KernelPages {

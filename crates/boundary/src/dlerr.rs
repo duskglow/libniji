@@ -39,34 +39,34 @@ const MAP_PRIVATE_ANON: i32 = 0x22;
 
 /// The calling thread's record (0: none yet), made now when `make` and missing.
 fn record(make: bool) -> usize {
-    let slot = &tb::current().dlerror;
-    let r = slot.load(Relaxed);
-    if r != 0 || !make {
-        return r;
-    }
-    let Some(at) = map(RECORD) else { return 0 };
-    slot.store(at, Relaxed);
-    at
+    tb::with_current(|b| {
+        let slot = &b.dlerror;
+        let r = slot.load(Relaxed);
+        if r != 0 || !make {
+            return r;
+        }
+        let Some(at) = map(RECORD) else { return 0 };
+        slot.store(at, Relaxed);
+        at
+    })
 }
 
 /// A new record of `size` bytes (a multiple of the page), its size word set, or `None`.
 fn map(size: usize) -> Option<usize> {
     let at = raw::mmap(0, size, PROT_RW, MAP_PRIVATE_ANON, -1, 0).ok()?;
-    put(header(at), SIZE, u64::try_from(size).unwrap_or(0));
+    with_header(at, |h| put(h, SIZE, u64::try_from(size).unwrap_or(0)));
     Some(at)
 }
 
-/// The header words of the record at `r` (non-zero).
-fn header(r: usize) -> &'static mut [u8] {
-    // UNSAFE(slice): the header of one of the calling thread's dlerror records.
+/// Run `f` with exclusive access to the header words of the record at `r` (non-zero).
+#[inline(always)]
+fn with_header<R>(r: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+    // UNSAFE(slice): the header of one of the calling thread's dlerror records, scoped to `f`.
     #[allow(unsafe_code)]
-    // SAFETY: `r` is the address of a live private mapping of at least RECORD (> TEXT) bytes made
-    // by `map` for the calling thread and reachable only from its own block; only this thread
-    // touches it (each `dl*` call and `dlerror` run on the thread whose record it is), and no other
-    // reference to it is live.
-    unsafe {
-        conv::bytes_at_mut(r, TEXT)
-    }
+    // SAFETY: `r` is a live private mapping of at least RECORD (> TEXT) bytes owned by this
+    // thread; no other reference to it is live during `f`.
+    let h = unsafe { conv::bytes_at_mut(r, TEXT) };
+    f(h)
 }
 
 /// The word at `off` of a header.
@@ -83,24 +83,17 @@ fn put(h: &mut [u8], off: usize, v: u64) {
 
 /// The size of the record at `r` (non-zero), as `map` recorded it.
 fn size_of(r: usize) -> usize {
-    usize::try_from(get(header(r), SIZE)).unwrap_or(RECORD).max(RECORD)
+    usize::try_from(with_header(r, |h| get(h, SIZE))).unwrap_or(RECORD).max(RECORD)
 }
 
-/// The whole record at `r` (non-zero).
-fn bytes(r: usize) -> &'static mut [u8] {
-    first(r, size_of(r))
-}
-
-/// The first `n` bytes of the record at `r` (non-zero); `n` is at most its size: [`RECORD`] (the
-/// least any record has) or the record's size word.
-fn first(r: usize, n: usize) -> &'static mut [u8] {
-    // UNSAFE(slice): the calling thread's dlerror record.
+/// Run `f` with exclusive access to the first `n` bytes of the record at `r` (non-zero).
+#[inline(always)]
+fn with_first<R>(r: usize, n: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+    // UNSAFE(slice): the calling thread's dlerror record, scoped to `f`.
     #[allow(unsafe_code)]
-    // SAFETY: as for `header`; `n` is at most the size `map` gave the mapping (every record has at
-    // least RECORD bytes, and its size word keeps its size).
-    unsafe {
-        conv::bytes_at_mut(r, n)
-    }
+    // SAFETY: as for `with_header`; `n` is at most the mapping's recorded size.
+    let b = unsafe { conv::bytes_at_mut(r, n) };
+    f(b)
 }
 
 /// Unmap the record at `r` (non-zero) if it is mapped.
@@ -129,9 +122,11 @@ pub fn set(parts: &[&[u8]]) {
         set_long(r, parts, need);
         return;
     }
-    let (head, text) = first(r, RECORD).split_at_mut(TEXT);
-    compose(text, parts);
-    put(head, PENDING, 1);
+    with_first(r, RECORD, |buf| {
+        let (head, text) = buf.split_at_mut(TEXT);
+        compose(text, parts);
+        put(head, PENDING, 1);
+    });
 }
 
 /// [`set`]'s rare half, for a text of `need` bytes with its header and NUL, more than [`RECORD`]:
@@ -141,9 +136,12 @@ pub fn set(parts: &[&[u8]]) {
 #[inline(never)]
 fn set_long(r: usize, parts: &[&[u8]], need: usize) {
     let r = if need > size_of(r) { grow(r, need) } else { r };
-    let (head, text) = bytes(r).split_at_mut(TEXT);
-    compose(text, parts);
-    put(head, PENDING, 1);
+    let len = size_of(r);
+    with_first(r, len, |buf| {
+        let (head, text) = buf.split_at_mut(TEXT);
+        compose(text, parts);
+        put(head, PENDING, 1);
+    });
 }
 
 /// [`set_long`]'s mapping step: a record of `need` bytes replaces `r`, the calling thread's, and is
@@ -152,15 +150,15 @@ fn set_long(r: usize, parts: &[&[u8]], need: usize) {
 /// record's old one; one made since (its text never returned) is unmapped now.
 fn grow(r: usize, need: usize) -> usize {
     let Some(at) = need.checked_next_multiple_of(PAGE).and_then(map) else { return r };
-    let old = addr(get(header(r), OLD));
+    let old = addr(with_header(r, |h| get(h, OLD)));
     let keep = if old != 0 {
         unmap(r);
         old
     } else {
         r
     };
-    put(header(at), OLD, u64::try_from(keep).unwrap_or(0));
-    tb::current().dlerror.store(at, Relaxed);
+    with_header(at, |h| put(h, OLD, u64::try_from(keep).unwrap_or(0)));
+    tb::with_current(|b| b.dlerror.store(at, Relaxed));
     at
 }
 
@@ -192,7 +190,7 @@ fn compose(buf: &mut [u8], parts: &[&[u8]]) -> usize {
 pub fn clear() {
     let r = record(false);
     if r != 0 {
-        put(header(r), PENDING, 0);
+        with_header(r, |h| put(h, PENDING, 0));
     }
 }
 
@@ -202,7 +200,7 @@ pub fn clear() {
 /// that never failed pays one load.
 #[inline]
 pub(crate) fn thread_ending() {
-    if tb::current().dlerror.load(Relaxed) != 0 {
+    if tb::with_current(|b| b.dlerror.load(Relaxed)) != 0 {
         release();
     }
 }
@@ -211,9 +209,9 @@ pub(crate) fn thread_ending() {
 #[cold]
 #[inline(never)]
 fn release() {
-    let r = tb::current().dlerror.swap(0, Relaxed);
+    let r = tb::with_current(|b| b.dlerror.swap(0, Relaxed));
     if r != 0 {
-        let old = addr(get(header(r), OLD));
+        let old = addr(with_header(r, |h| get(h, OLD)));
         if old != 0 {
             unmap(old);
         }
@@ -229,14 +227,14 @@ pub fn take() -> usize {
     if r == 0 {
         return 0;
     }
-    let old = addr(get(header(r), OLD));
+    let old = addr(with_header(r, |h| get(h, OLD)));
     if old != 0 {
         drop_old(r, old);
     }
-    if get(header(r), PENDING) == 0 {
+    if with_header(r, |h| get(h, PENDING)) == 0 {
         return 0;
     }
-    put(header(r), PENDING, 0);
+    with_header(r, |h| put(h, PENDING, 0));
     r.wrapping_add(TEXT)
 }
 
@@ -244,7 +242,7 @@ pub fn take() -> usize {
 #[cold]
 #[inline(never)]
 fn drop_old(r: usize, old: usize) {
-    put(header(r), OLD, 0);
+    with_header(r, |h| put(h, OLD, 0));
     unmap(old);
 }
 

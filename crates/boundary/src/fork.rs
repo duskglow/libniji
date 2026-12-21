@@ -38,7 +38,7 @@ niji_kernel::phase! { startup(fork), zeroed;
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
-    tb::words64(addr, 5)
+    tb::permanent_words64(addr, 5)
 }
 
 /// `__register_atfork(prepare, parent, child, dso)` / `pthread_atfork`: `ENOMEM` without
@@ -180,9 +180,8 @@ fn unlock_all(child: bool) {
 /// `clone(SIGCHLD | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID)` naming the thread block's TID
 /// word, so the child's block holds its own TID (D-18.6).
 fn raw_fork() -> KResult<i32> {
-    let b = tb::current();
     let flags = u64::try_from(SIGCHLD).unwrap_or(17) | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID;
-    let tid = core::ptr::from_ref(&b.tid).expose_provenance();
+    let tid = tb::with_current(|b| core::ptr::from_ref(&b.tid).expose_provenance());
     let tid = i64::from_ne_bytes(tid.to_ne_bytes());
     let r = raw::syscall(crate::nr::CLONE, [i64::from_ne_bytes(flags.to_ne_bytes()), 0, 0, tid, 0, 0])?;
     Ok(i32::try_from(r).unwrap_or(0))
@@ -540,7 +539,7 @@ mod tests {
         }
         crate::thread::serialized(|| ());
         // The `DIR` the gone thread was in is retired, so `readdir` refuses it at once.
-        if crate::dirtree::dir_lock(HELD_DIR.load(SeqCst)).is_ok() || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
+        if crate::dirtree::dir_is_valid(HELD_DIR.load(SeqCst)) || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
             return 3;
         }
         // Its slot lock and the free lists' lock are taken.
@@ -564,19 +563,21 @@ mod tests {
         HELD_DIR.store(held, SeqCst);
         FREE_DIR.store(free, SeqCst);
         let holder = std::thread::spawn(move || {
-            let dir = crate::dirtree::dir_lock(held).expect("the DIR's lock");
-            crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
-            dir.lock_raw(&CSys, Scope::Private);
-            crate::terminal::TTY_LOCK.lock_raw(&CSys, Scope::Private);
-            crate::thread::LIST.lock_raw(&CSys, Scope::Private);
-            STEP.store(1, SeqCst);
-            wait_step(2);
-            crate::thread::LIST.unlock(&CSys, Scope::Private);
-            STEP.store(3, SeqCst);
-            wait_step(4);
-            crate::terminal::TTY_LOCK.unlock(&CSys, Scope::Private);
-            dir.unlock(&CSys, Scope::Private);
-            crate::dirtree::POOL.unlock(&CSys, Scope::Private);
+            crate::dirtree::with_dir_lock(held, |dir| {
+                crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
+                dir.lock_raw(&CSys, Scope::Private);
+                crate::terminal::TTY_LOCK.lock_raw(&CSys, Scope::Private);
+                crate::thread::LIST.lock_raw(&CSys, Scope::Private);
+                STEP.store(1, SeqCst);
+                wait_step(2);
+                crate::thread::LIST.unlock(&CSys, Scope::Private);
+                STEP.store(3, SeqCst);
+                wait_step(4);
+                crate::terminal::TTY_LOCK.unlock(&CSys, Scope::Private);
+                dir.unlock(&CSys, Scope::Private);
+                crate::dirtree::POOL.unlock(&CSys, Scope::Private);
+            })
+            .expect("the DIR's lock");
         });
         wait_step(1);
         // `_Fork` takes no lock; `fork` takes the thread list itself, so the holder drops it first.
@@ -889,7 +890,7 @@ mod tests {
     fn locale_perm_place_across_multithreaded_fork() {
         let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
-        let warm = crate::locale::perm_place(16, 8).expect("warm perm_place");
+        let warm = crate::locale::perm_place(16, 8).expect("warm perm_place").addr();
         // 1. `_Fork` while another thread holds PERM_LOCK with torn bounds.
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));
@@ -914,7 +915,7 @@ mod tests {
                 CSys.exit_group(2);
             }
             let Ok(at) = crate::locale::perm_place(64, 8) else { CSys.exit_group(3) };
-            for b in crate::tb::uninit_slice_at::<u8>(at, 64) {
+            for b in crate::tb::permanent_uninit_slice::<u8>(at, 64).unwrap_or(&mut []) {
                 b.write(0x5a);
             }
             CSys.exit_group(0);
@@ -933,7 +934,7 @@ mod tests {
                     break;
                 }
                 if let Ok(at) = crate::locale::perm_place(2048, 8) {
-                    for b in crate::tb::uninit_slice_at::<u8>(at, 2048) {
+                    for b in crate::tb::permanent_uninit_slice::<u8>(at, 2048).unwrap_or(&mut []) {
                         b.write(0xa5);
                     }
                 }
@@ -944,7 +945,7 @@ mod tests {
             let pid = super::fork().expect("fork");
             if pid == 0 {
                 let Ok(at) = crate::locale::perm_place(256, 8) else { CSys.exit_group(1) };
-                for b in crate::tb::uninit_slice_at::<u8>(at, 256) {
+                for b in crate::tb::permanent_uninit_slice::<u8>(at, 256).unwrap_or(&mut []) {
                     b.write(0x3c);
                 }
                 CSys.exit_group(0);

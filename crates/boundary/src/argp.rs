@@ -100,24 +100,20 @@ fn element(base: usize, i: usize, size: usize) -> usize {
 
 /// The pointer-sized C field at `addr` (0 when unreadable).
 fn word(addr: usize) -> usize {
-    tb::c_word(addr).map_or(0, |w| w.load(Relaxed))
+    tb::with_c_word(addr, |w| w.load(Relaxed)).unwrap_or(0)
 }
 
 fn set_word(addr: usize, v: usize) {
-    if let Some(w) = tb::c_word(addr) {
-        w.store(v, Relaxed);
-    }
+    tb::with_c_word(addr, |w| w.store(v, Relaxed));
 }
 
 /// The C `int` at `addr` (0 when unreadable).
 fn int(addr: usize) -> i32 {
-    tb::c_int(addr).map_or(0, |w| i32::from_ne_bytes(w.load(Relaxed).to_ne_bytes()))
+    tb::with_c_int(addr, |w| i32::from_ne_bytes(w.load(Relaxed).to_ne_bytes())).unwrap_or(0)
 }
 
 fn set_int(addr: usize, v: i32) {
-    if let Some(w) = tb::c_int(addr) {
-        w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed);
-    }
+    tb::with_c_int(addr, |w| w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed));
 }
 
 /// The C text at `addr`, if any.
@@ -263,15 +259,17 @@ fn put(fp: usize, parts: &[&[u8]]) {
 
 /// The help layout, with `ARGP_HELP_FMT`'s problems reported as `name: ...` on `stderr`.
 fn format(name: &[u8]) -> Format {
-    let env = |n: &[u8]| process::getenv(n).map(strz::env_value);
-    Format::new(env(b"ARGP_HELP_FMT"), env(b"COLUMNS"), |e| {
-        let saved = errno::get();
-        match e {
-            FormatError::Unknown(n) => report::emit(&[name, b": ", n, b": Unknown ARGP_HELP_FMT parameter\n"], true, saved),
-            FormatError::NeedsValue(n) => report::emit(&[name, b": ", n, b": ARGP_HELP_FMT parameter requires a value\n"], true, saved),
-            FormatError::BadValue(n, v) => report::emit(&[name, b": ", v, b": Invalid value for ARGP_HELP_FMT parameter ", n, b"\n"], true, saved),
-            FormatError::Garbage(t) => report::emit(&[name, b": Garbage in ARGP_HELP_FMT: ", t, b"\n"], true, saved),
-        }
+    conv::with_scope(|scope| {
+        let env = |n: &[u8]| process::getenv(n).map(|a| strz::env_value(scope, a));
+        Format::new(env(b"ARGP_HELP_FMT"), env(b"COLUMNS"), |e| {
+            let saved = errno::get();
+            match e {
+                FormatError::Unknown(n) => report::emit(&[name, b": ", n, b": Unknown ARGP_HELP_FMT parameter\n"], true, saved),
+                FormatError::NeedsValue(n) => report::emit(&[name, b": ", n, b": ARGP_HELP_FMT parameter requires a value\n"], true, saved),
+                FormatError::BadValue(n, v) => report::emit(&[name, b": ", v, b": Invalid value for ARGP_HELP_FMT parameter ", n, b"\n"], true, saved),
+                FormatError::Garbage(t) => report::emit(&[name, b": Garbage in ARGP_HELP_FMT: ", t, b"\n"], true, saved),
+            }
+        })
     })
 }
 
@@ -439,12 +437,12 @@ fn hang(arg: Option<&[u8]>) {
 struct StateArgs(usize);
 
 impl StateArgs {
-    /// The word holding element `i`'s address.
-    fn slot(&self, i: usize) -> Option<&'static AtomicUsize> {
+    /// The address of the word holding element `i`'s address.
+    fn slot_addr(&self, i: usize) -> Option<usize> {
         if i >= self.count() {
             return None;
         }
-        tb::c_word(element(word(field(self.0, S_ARGV)), i, 8))
+        Some(element(word(field(self.0, S_ARGV)), i, 8))
     }
 }
 
@@ -456,14 +454,17 @@ impl Args for StateArgs {
         usize::try_from(int(field(self.0, S_ARGC))).unwrap_or(0)
     }
     fn text(&self, i: usize) -> &[u8] {
-        self.slot(i).map_or(&[], |w| conv::caller_text(w.load(Relaxed)))
+        self.slot_addr(i).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).map_or(&[], conv::caller_text)
     }
     fn swap(&mut self, i: usize, j: usize) {
-        if let (Some(a), Some(b)) = (self.slot(i), self.slot(j)) {
-            let t = a.load(Relaxed);
-            a.store(b.load(Relaxed), Relaxed);
-            b.store(t, Relaxed);
-        }
+        let (Some(ia), Some(ja)) = (self.slot_addr(i), self.slot_addr(j)) else { return };
+        conv::with_scope(|scope| {
+            if let (Some(a), Some(b)) = (tb::c_word(scope, ia), tb::c_word(scope, ja)) {
+                let t = a.load(Relaxed);
+                a.store(b.load(Relaxed), Relaxed);
+                b.store(t, Relaxed);
+            }
+        });
     }
 }
 

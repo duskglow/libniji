@@ -149,10 +149,10 @@ fn compile_block(pattern: &[u8], syn: u64) -> Result<(usize, usize, usize, bool)
 /// the required bytes (if any) and whether they are the whole pattern, whether they begin every
 /// match, whether they are an end-anchored literal and a '\n' (`regex::end_prefilter`), and the
 /// program's words.
-type BlockParts = (usize, u64, Option<(&'static [u8], bool)>, bool, bool, &'static [u8]);
+type BlockParts<'a> = (usize, u64, Option<(&'a [u8], bool)>, bool, bool, &'a [u8]);
 
-fn block_parts(addr: usize, len: usize) -> Result<BlockParts, ReError> {
-    let bytes = conv::regex_bytes(addr, len).ok_or(ReError::BadPat)?;
+fn block_parts<'a>(scope: &'a conv::Scope<'_>, addr: usize, len: usize) -> Result<BlockParts<'a>, ReError> {
+    let bytes = conv::regex_bytes(scope, addr, len).ok_or(ReError::BadPat)?;
     let (handle, serial, n, whole, rest) = read_head(bytes)?;
     if n == u32::MAX {
         return Ok((handle, serial, None, false, false, rest));
@@ -171,15 +171,15 @@ fn pre_answer(lead: Option<(&[u8], bool)>, leading: bool, end: bool, subject: &[
     }
 }
 
-/// The locale and program of a compiled block.
-fn load_block(addr: usize, len: usize) -> Result<(&'static niji::locale::Locale, ProgRef<'static>), ReError> {
-    let (handle, _, _, _, _, rest) = block_parts(addr, len)?;
+/// The locale and program of a compiled block, bounded to `scope`.
+fn load_block<'a>(scope: &'a conv::Scope<'_>, addr: usize, len: usize) -> Result<(&'static niji::locale::Locale, ProgRef<'a>), ReError> {
+    let (handle, _, _, _, _, rest) = block_parts(scope, addr, len)?;
     let prog = ProgRef::from_bytes(rest).ok_or(ReError::BadPat)?;
     Ok((locale::by_handle(handle), prog))
 }
 
-fn load(re: &regex_t) -> Result<(&'static niji::locale::Locale, ProgRef<'static>), ReError> {
-    load_block(re.buffer, usize::try_from(re.used).map_err(|_| ReError::BadPat)?)
+fn load<'a>(scope: &'a conv::Scope<'_>, re: &regex_t) -> Result<(&'static niji::locale::Locale, ProgRef<'a>), ReError> {
+    load_block(scope, re.buffer, usize::try_from(re.used).map_err(|_| ReError::BadPat)?)
 }
 
 fn store(re: &mut regex_t, block: (usize, usize, usize, bool), syn: u64) {
@@ -220,71 +220,75 @@ pub fn regcomp(preg: Option<&mut regex_t>, pattern: KResult<&[u8]>, cflags: c_in
 /// `regexec`: 0, `REG_NOMATCH`, or an error code.
 pub fn regexec(preg: Option<&regex_t>, string: usize, nmatch: usize, pmatch: usize, eflags: c_int) -> c_int {
     let Some(re) = preg else { return REG_BADPAT };
-    // Parse the block once (D-14.12 fixed-cost fold): the lead for the prefilter and the program
-    // words for the engine come from one `block_parts`, not two.
-    let (handle, serial, lead, leading, end, rest) = match usize::try_from(re.used).map_err(|_| ReError::BadPat).and_then(|n| block_parts(re.buffer, n)) {
-        Ok(p) => p,
-        Err(e) => return e.code(),
-    };
-    let no_sub = bits(re) & NO_SUB != 0;
-    let want = if no_sub { 0 } else { nmatch };
-    let startend = eflags & REG_STARTEND != 0;
-    let view = if startend { want.max(1) } else { want };
-    let pm = if view == 0 { None } else { conv::regmatch_array(pmatch, view) };
-    let (so, eo, subject) = if startend {
-        let Some(first) = pm.as_ref().and_then(|p| p.first()) else { return REG_BADPAT };
-        let (Ok(so), Ok(eo)) = (usize::try_from(first.rm_so), usize::try_from(first.rm_eo)) else { return regex::NOMATCH };
-        if so > eo {
-            return regex::NOMATCH;
-        }
-        let Some(s) = conv::regex_bytes(string, eo) else { return REG_BADPAT };
-        (so, eo, s)
-    } else {
-        let Some(s) = conv::regex_subject_z(string) else { return REG_BADPAT };
-        (0, s.len(), s)
-    };
-    if i32::try_from(eo).is_err() {
-        return REG_ESPACE;
-    }
-    let opts = Options { not_bol: eflags & REG_NOTBOL != 0, not_eol: eflags & REG_NOTEOL != 0, newline_anchor: bits(re) & NEWLINE_ANCHOR != 0, budget: budget(), ..Options::default() };
-    // The window ends where the subject does (`eo`): a plain string's earliest occurrence is its
-    // match, and without the required bytes there is none.
-    // When the bytes begin every match, the engine starts at their first occurrence (RE-SEARCH-2).
-    let pre = pre_answer(lead, leading, end, subject, so, &opts);
-    let first = if let Prefilter::From(k) = pre { k } else { so };
-    let r = match pre {
-        Prefilter::Match(start, end) => Ok(Some(Match { start, end, groups: regex::Groups::new() })),
-        Prefilter::NoMatch => Ok(None),
-        Prefilter::From(_) | Prefilter::Engine => match ProgRef::from_bytes(rest) {
-            Some(prog) => {
-                let mut src = ThreadScratch::acquire();
-                let (loc, window) = (locale::by_handle(handle), Window { first, last: eo, backward: false });
-                if want == 0 {
-                    // Existence only (D-14.13): the lazy DFA, keyed by the block's serial; no
-                    // offsets are reported, so the match's are never read.
-                    regex::exists_with(&prog, loc, subject, window, &opts, serial, &mut src).map(|found| found.then(|| Match { start: 0, end: 0, groups: regex::Groups::new() }))
-                } else {
-                    // Positions (D-14.16): the DFA's span passes, then the subexpressions on the span.
-                    regex::search_with(&prog, loc, subject, window, &opts, want > 1, serial, &mut src)
+    conv::with_scope(|scope| {
+        conv::with_mut_scope(|mscope| {
+            // Parse the block once (D-14.12 fixed-cost fold): the lead for the prefilter and the program
+            // words for the engine come from one `block_parts`, not two.
+            let (handle, serial, lead, leading, end, rest) = match usize::try_from(re.used).map_err(|_| ReError::BadPat).and_then(|n| block_parts(scope, re.buffer, n)) {
+                Ok(p) => p,
+                Err(e) => return e.code(),
+            };
+            let no_sub = bits(re) & NO_SUB != 0;
+            let want = if no_sub { 0 } else { nmatch };
+            let startend = eflags & REG_STARTEND != 0;
+            let view = if startend { want.max(1) } else { want };
+            let pm = if view == 0 { None } else { conv::regmatch_array(mscope, pmatch, view) };
+            let (so, eo, subject) = if startend {
+                let Some(first) = pm.as_ref().and_then(|p| p.first()) else { return REG_BADPAT };
+                let (Ok(so), Ok(eo)) = (usize::try_from(first.rm_so), usize::try_from(first.rm_eo)) else { return regex::NOMATCH };
+                if so > eo {
+                    return regex::NOMATCH;
+                }
+                let Some(s) = conv::regex_bytes(scope, string, eo) else { return REG_BADPAT };
+                (so, eo, s)
+            } else {
+                let Some(s) = conv::regex_subject_z(scope, string) else { return REG_BADPAT };
+                (0, s.len(), s)
+            };
+            if i32::try_from(eo).is_err() {
+                return REG_ESPACE;
+            }
+            let opts = Options { not_bol: eflags & REG_NOTBOL != 0, not_eol: eflags & REG_NOTEOL != 0, newline_anchor: bits(re) & NEWLINE_ANCHOR != 0, budget: budget(), ..Options::default() };
+            // The window ends where the subject does (`eo`): a plain string's earliest occurrence is its
+            // match, and without the required bytes there is none.
+            // When the bytes begin every match, the engine starts at their first occurrence (RE-SEARCH-2).
+            let pre = pre_answer(lead, leading, end, subject, so, &opts);
+            let first = if let Prefilter::From(k) = pre { k } else { so };
+            let r = match pre {
+                Prefilter::Match(start, end) => Ok(Some(Match { start, end, groups: regex::Groups::new() })),
+                Prefilter::NoMatch => Ok(None),
+                Prefilter::From(_) | Prefilter::Engine => match ProgRef::from_bytes(rest) {
+                    Some(prog) => {
+                        let mut src = ThreadScratch::acquire();
+                        let (loc, window) = (locale::by_handle(handle), Window { first, last: eo, backward: false });
+                        if want == 0 {
+                            // Existence only (D-14.13): the lazy DFA, keyed by the block's serial; no
+                            // offsets are reported, so the match's are never read.
+                            regex::exists_with(&prog, loc, subject, window, &opts, serial, &mut src).map(|found| found.then(|| Match { start: 0, end: 0, groups: regex::Groups::new() }))
+                        } else {
+                            // Positions (D-14.16): the DFA's span passes, then the subexpressions on the span.
+                            regex::search_with(&prog, loc, subject, window, &opts, want > 1, serial, &mut src)
+                        }
+                    }
+                    None => Err(ReError::BadPat),
+                },
+            };
+            match r {
+                Err(e) => e.code(),
+                Ok(None) => regex::NOMATCH,
+                Ok(Some(m)) => {
+                    if let Some(p) = pm {
+                        for (i, slot) in p.iter_mut().take(want).enumerate() {
+                            let (s, e) = entry(&m, i);
+                            slot.rm_so = s;
+                            slot.rm_eo = e;
+                        }
+                    }
+                    0
                 }
             }
-            None => Err(ReError::BadPat),
-        },
-    };
-    match r {
-        Err(e) => e.code(),
-        Ok(None) => regex::NOMATCH,
-        Ok(Some(m)) => {
-            if let Some(p) = pm {
-                for (i, slot) in p.iter_mut().take(want).enumerate() {
-                    let (s, e) = entry(&m, i);
-                    slot.rm_so = s;
-                    slot.rm_eo = e;
-                }
-            }
-            0
-        }
-    }
+        })
+    })
 }
 
 /// The calling thread's scratch for searches too large for the stack (D-14.11): one block per
@@ -299,63 +303,52 @@ struct ThreadScratch {
     /// The claim was tried (on the first need for scratch, so a search that stays on its stack
     /// never touches the busy flag).
     tried: bool,
-    /// The thread's records slot while this search holds its scratch.
-    slot: Option<&'static crate::tb::RecordsSlot>,
-    /// The thread's result table, fetched once per search (not once per block).
-    table: Option<&'static crate::users::Table>,
+    /// RAII claim on the calling thread's scratch blocks; releasing it clears the busy flag.
+    claim: Option<crate::users::ScratchClaim>,
 }
 
 impl ThreadScratch {
     /// The guard for one search; it claims the thread's scratch on first need and releases the
     /// claim when dropped.
     fn acquire() -> Self {
-        ThreadScratch { tried: false, slot: None, table: None }
+        ThreadScratch { tried: false, claim: None }
     }
 
-    /// The thread's result table when this search holds the thread's scratch (claiming it and
-    /// fetching the table on the first call only).
-    fn table(&mut self) -> Option<&'static crate::users::Table> {
+    /// The active claim when this search holds the thread's scratch (claiming on first call only).
+    fn claim(&mut self) -> Option<&mut crate::users::ScratchClaim> {
         if !self.tried {
             self.tried = true;
-            self.slot = crate::users::scratch_claim();
-            self.table = self.slot.and_then(|s| crate::users::table_of(s).ok());
+            self.claim = crate::users::scratch_claim();
         }
-        self.table
-    }
-}
-
-impl Drop for ThreadScratch {
-    fn drop(&mut self) {
-        if let Some(s) = self.slot {
-            crate::users::scratch_release(s);
-        }
+        self.claim.as_mut()
     }
 }
 
 /// The u32 words of the lazy-DFA state store (D-14.12): a fixed 32 KiB per thread.
 const DFA_STORE_U32S: usize = 8192;
 
-fn thread_array<T: conv::CPod>(table: &crate::users::Table, kind: usize, n: usize) -> Option<&'static mut [T]> {
-    let bytes = n.checked_mul(size_of::<T>())?;
-    let addr = crate::users::block_addr_in(table, kind, bytes.max(1)).ok()?;
-    conv::own_array(addr, n)
-}
-
 impl ScratchSource for ThreadScratch {
     fn scratch(&mut self, need: &ScratchNeed) -> Option<ScratchMem<'_>> {
-        let table = self.table()?;
+        let claim = self.claim()?;
         use crate::users::{REGEX_I32, REGEX_U32, REGEX_U64, REGEX_USIZE};
-        Some(ScratchMem {
-            u32s: thread_array(table, REGEX_U32, need.u32s)?,
-            u64s: thread_array(table, REGEX_U64, need.u64s)?,
-            i32s: thread_array(table, REGEX_I32, need.i32s)?,
-            usizes: thread_array(table, REGEX_USIZE, need.usizes)?,
-        })
+        let a0 = claim.block_addr(REGEX_U32, need.u32s.checked_mul(size_of::<u32>())?.max(1)).ok()?;
+        let a1 = claim.block_addr(REGEX_U64, need.u64s.checked_mul(size_of::<u64>())?.max(1)).ok()?;
+        let a2 = claim.block_addr(REGEX_I32, need.i32s.checked_mul(size_of::<i32>())?.max(1)).ok()?;
+        let a3 = claim.block_addr(REGEX_USIZE, need.usizes.checked_mul(size_of::<usize>())?.max(1)).ok()?;
+        let (u32s, u64s, i32s, usizes) = conv::own_array_quad(
+            claim,
+            (a0, need.u32s),
+            (a1, need.u64s),
+            (a2, need.i32s),
+            (a3, need.usizes),
+        )?;
+        Some(ScratchMem { u32s, u64s, i32s, usizes })
     }
 
     fn dfa_store(&mut self) -> Option<&mut [u32]> {
-        let table = self.table()?;
-        thread_array::<u32>(table, crate::users::REGEX_DFA, DFA_STORE_U32S)
+        let claim = self.claim()?;
+        let a = claim.block_addr(crate::users::REGEX_DFA, DFA_STORE_U32S.checked_mul(size_of::<u32>())?.max(1)).ok()?;
+        conv::own_array(claim, a, DFA_STORE_U32S)
     }
 }
 
@@ -432,14 +425,19 @@ pub fn re_compile_pattern(pattern: KResult<&[u8]>, buffer: Option<&mut regex_t>)
 /// the marks are a superset, never missing a possible start.
 pub fn re_compile_fastmap(buffer: Option<&mut regex_t>) -> c_int {
     let Some(b) = buffer else { return -2 };
-    let Ok((_, prog)) = load(b) else { return -2 };
-    if let Some(map) = conv::regex_bytes_mut(b.fastmap, 256) {
-        for (c, x) in (0u8..=255).zip(map.iter_mut()) {
-            *x = u8::from(prog.can_start_with(c));
+    conv::with_scope(|scope| {
+        let Ok((_, prog)) = load(scope, b) else { return -2 };
+        if conv::with_regex_bytes_mut(b.fastmap, 256, |map| {
+            for (c, x) in (0u8..=255).zip(map.iter_mut()) {
+                *x = u8::from(prog.can_start_with(c));
+            }
+        })
+        .is_some()
+        {
+            set_bits(b, bits(b) | FASTMAP_ACCURATE);
         }
-        set_bits(b, bits(b) | FASTMAP_ACCURATE);
-    }
-    0
+        0
+    })
 }
 
 /// `re_set_registers`.
@@ -477,22 +475,23 @@ pub struct GnuArgs {
     pub anchored: bool,
 }
 
-fn text(addr: usize, len: i32) -> Option<&'static [u8]> {
+fn text<'a>(scope: &'a conv::Scope<'_>, addr: usize, len: i32) -> Option<&'a [u8]> {
     let n = usize::try_from(len).ok()?;
-    if n == 0 { Some(&[]) } else { conv::regex_bytes(addr, n) }
+    if n == 0 { Some(&[]) } else { conv::regex_bytes(scope, addr, n) }
 }
 
 /// `re_search`, `re_search_2`, `re_match`, `re_match_2`: the start (or the length matched),
 /// -1 for no match, -2 for an error.
 pub fn gnu_search(buffer: Option<&mut regex_t>, a: GnuArgs, regs: Option<&mut struct_re_registers>) -> i32 {
     let Some(b) = buffer else { return -2 };
-    let Ok((handle, serial, lead, leading, end, rest)) = usize::try_from(b.used).map_err(|_| ReError::BadPat).and_then(|n| block_parts(b.buffer, n)) else { return -2 };
+    conv::with_scope(|scope| {
+    let Ok((handle, serial, lead, leading, end, rest)) = usize::try_from(b.used).map_err(|_| ReError::BadPat).and_then(|n| block_parts(scope, b.buffer, n)) else { return -2 };
     // A negative size is no match, -1, as glibc does (T26: ptx passes `limit - cursor`, which
     // can be negative, and treats -2 as fatal).
     if a.s1.1 < 0 || a.s2.1 < 0 {
         return -1;
     }
-    let (Some(t1), Some(t2)) = (text(a.s1.0, a.s1.1), text(a.s2.0, a.s2.1)) else { return -2 };
+    let (Some(t1), Some(t2)) = (text(scope, a.s1.0, a.s1.1), text(scope, a.s2.0, a.s2.1)) else { return -2 };
     let joined;
     let whole: &[u8] = if t2.is_empty() {
         t1
@@ -580,6 +579,7 @@ pub fn gnu_search(buffer: Option<&mut regex_t>, a: GnuArgs, regs: Option<&mut st
         }
     let at = if a.anchored { m.end.saturating_sub(m.start) } else { m.start };
     i32::try_from(at).unwrap_or(-2)
+    })
 }
 
 /// Store a match in the registers, allocating or growing them as `regs_allocated` says.
@@ -616,13 +616,14 @@ fn fill_registers(b: &mut regex_t, r: &mut struct_re_registers, m: &Match, nsub:
         r.num_regs = u32::try_from(alloc_n).map_err(|_| ())?;
     }
     let n = usize::try_from(r.num_regs).map_err(|_| ())?;
-    let (Some(starts), Some(ends)) = (conv::regoff_array(r.start, n), conv::regoff_array(r.end, n)) else { return Err(()) };
-    for (i, (s, e)) in starts.iter_mut().zip(ends.iter_mut()).enumerate() {
-        let (a, z) = entry(m, i);
-        *s = a;
-        *e = z;
-    }
-    Ok(())
+    conv::with_regoff_pair(r.start, r.end, n, |starts, ends| {
+        for (i, (s, e)) in starts.iter_mut().zip(ends.iter_mut()).enumerate() {
+            let (a, z) = entry(m, i);
+            *s = a;
+            *e = z;
+        }
+    })
+    .ok_or(())
 }
 
 // ------------------------------------------------------------------------------ BSD
@@ -652,13 +653,15 @@ pub fn re_exec(string: KResult<&[u8]>) -> c_int {
     let _g = bsd::LOCK.lock();
     let (addr, len) = (bsd::PATTERN.load(Relaxed), bsd::PATTERN_LEN.load(Relaxed));
     let (Ok(s), true) = (string, addr != 0) else { return 0 };
-    let Ok((loc, prog)) = load_block(addr, len) else { return -1 };
-    let opts = Options { newline_anchor: true, budget: budget(), ..Options::default() };
-    match regex::exec_in(&prog, loc, s, Window { first: 0, last: s.len(), backward: false }, &opts, false) {
-        Ok(Some(_)) => 1,
-        Ok(None) => 0,
-        Err(_) => -1,
-    }
+    conv::with_scope(|scope| {
+        let Ok((loc, prog)) = load_block(scope, addr, len) else { return -1 };
+        let opts = Options { newline_anchor: true, budget: budget(), ..Options::default() };
+        match regex::exec_in(&prog, loc, s, Window { first: 0, last: s.len(), backward: false }, &opts, false) {
+            Ok(Some(_)) => 1,
+            Ok(None) => 0,
+            Err(_) => -1,
+        }
+    })
 }
 
 #[cfg(test)]

@@ -110,8 +110,7 @@ fn foreign_block_words_neither_trusted_nor_written() {
     // (the decoy aims it at zero words) would resolve to "C", so reading it changes an answer.
     assert!(!lc::setlocale(6, c"C.UTF-8".as_ptr()).is_null(), "C.UTF-8 is available");
     std::thread::spawn(move || {
-        let b = tb::current();
-        let saved = words(b);
+        let saved = tb::with_current(words);
         let first = ask(fds);
         let decoy = DECOY.as_ptr() as usize;
         let table = decoy + 2048;
@@ -121,10 +120,10 @@ fn foreign_block_words_neither_trusted_nor_written() {
         planted[0] = u32::MAX as usize;
         planted[1] = decoy;
         planted[18] = 0x5a5a;
-        put(b, &planted);
+        tb::with_current(|b| put(b, &planted));
         let during = ask(fds);
-        let after = words(b);
-        put(b, &saved);
+        let after = tb::with_current(words);
+        tb::with_current(|b| put(b, &saved));
         let expect = [
             usize::from(b'A'),
             usize::from(b'q'),

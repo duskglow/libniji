@@ -22,7 +22,7 @@ pub fn set(e: Errno) {
 /// Products: out of line, like [`set_raw`].
 #[cfg_attr(feature = "runtime", inline(never))]
 pub fn get() -> i32 {
-    conv::errno_cell(__errno_location()).map_or(0, |c| c.load(Ordering::Relaxed))
+    conv::with_errno_cell(__errno_location(), |c| c.load(Ordering::Relaxed)).unwrap_or(0)
 }
 
 /// Set the raw value (tests that need to zero `errno`, as C programs do, use this).
@@ -31,7 +31,5 @@ pub fn get() -> i32 {
 /// `errno` is set on failure paths, where the call and return cost two instructions.
 #[cfg_attr(feature = "runtime", inline(never))]
 pub fn set_raw(v: i32) {
-    if let Some(cell) = conv::errno_cell(__errno_location()) {
-        cell.store(v, Ordering::Relaxed);
-    }
+    conv::with_errno_cell(__errno_location(), |cell| cell.store(v, Ordering::Relaxed));
 }

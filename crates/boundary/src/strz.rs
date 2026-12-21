@@ -556,12 +556,44 @@ unsafe fn scan<T: Copy + PartialEq + Default>(p: *const T, limit: usize) -> usiz
     n
 }
 
-/// The value of an environment variable at `addr` (an address `process::getenv` returned), for
-/// use before the environment next changes. Crate-private contract: `addr` is such an address.
-pub(crate) fn env_value(addr: usize) -> &'static [u8] {
+/// The value of an environment variable at `addr` (an address `process::getenv` returned),
+/// bounded to `_scope` because `setenv`/`unsetenv`/`putenv` may free or replace entries.
+/// Crate-private contract: `addr` is an address returned by `process::getenv` and stays valid for
+/// the lifetime of `_scope`.
+#[inline(always)]
+pub(crate) fn env_value<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a NUL-terminated environment string that stays put while it is used.
+    // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
+    unsafe {
+        strz(core::ptr::with_exposed_provenance::<i8>(addr)).unwrap_or(&[])
+    }
+}
+
+/// Run `f` with the environment variable value at `addr`, scoping the borrow strictly to `f`.
+/// Crate-private contract: as [`env_value`].
+#[inline(always)]
+pub(crate) fn with_env_value<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) -> R {
+    crate::conv::with_scope(|scope| f(env_value(scope, addr)))
+}
+
+/// [`env_value`] scoped to a [`crate::locale::Glue`] trait receiver (`Mapper::locpath`).
+#[inline(always)]
+pub(crate) fn env_value_for_locale<'a>(_scope: &'a crate::locale::Glue, addr: usize) -> &'a [u8] {
+    // UNSAFE(slice): the contract of `env_value`, bounded to the `Glue` borrow.
+    #[allow(unsafe_code)]
+    // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
+    unsafe {
+        strz(core::ptr::with_exposed_provenance::<i8>(addr)).unwrap_or(&[])
+    }
+}
+
+/// [`env_value`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::language`).
+#[inline(always)]
+pub(crate) fn env_value_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs, addr: usize) -> &'a [u8] {
+    // UNSAFE(slice): the contract of `env_value`, bounded to the `Catalogs` borrow.
+    #[allow(unsafe_code)]
+    // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
     unsafe {
         strz(core::ptr::with_exposed_provenance::<i8>(addr)).unwrap_or(&[])
     }
@@ -572,10 +604,11 @@ pub(crate) fn env_value(addr: usize) -> &'static [u8] {
 /// `tm_zone` of a `struct tm` the C caller passed, which is NULL or points to a string (the
 /// library's own results always do; a caller's are the caller's contract, as for any pointer
 /// in a structure it passes).
-pub(crate) fn tm_zone<'a>(addr: usize) -> Option<&'a [u8]> {
-    // UNSAFE(slice): the contract above.
+#[inline(always)]
+pub(crate) fn tm_zone<'a, T: ?Sized>(_owner: &'a T, addr: usize) -> Option<&'a [u8]> {
+    // UNSAFE(slice): the contract above, bounded to `_owner`.
     #[allow(unsafe_code)]
-    // SAFETY: NULL (handled by `strz`) or a NUL-terminated string that the call does not outlive.
+    // SAFETY: NULL (handled by `strz`) or a NUL-terminated string valid for `_owner`.
     unsafe {
         strz(core::ptr::with_exposed_provenance::<i8>(addr)).ok()
     }
@@ -2784,21 +2817,21 @@ pub(crate) mod portable {
 
 /// A C string read in bounded chunks as a scan goes (scanf's input, D-12.37): never measured
 /// first. The position moves only over units a chunk held, none of them the terminator.
-pub struct Chunks<T> {
+pub struct Chunks<'a, T> {
     p: *const T,
     at: usize,
     /// Units of the last chunk not yet taken.
     lent: usize,
+    _life: core::marker::PhantomData<&'a [T]>,
 }
 
-impl<T> Chunks<T> {
+impl<'a, T> Chunks<'a, T> {
     /// # Safety
-    /// `p` is NULL or points to units up to a zero unit, valid and unchanged while the value is
-    /// used.
+    /// `p` is NULL or points to units up to a zero unit, valid and unchanged for `'a`.
     // UNSAFE(slice): the caller vouches for the string the chunks are read from.
     #[allow(unsafe_code)]
-    pub unsafe fn new(p: *const T) -> Chunks<T> {
-        Chunks { p, at: 0, lent: 0 }
+    pub unsafe fn new(p: *const T) -> Chunks<'a, T> {
+        Chunks { p, at: 0, lent: 0, _life: core::marker::PhantomData }
     }
 
     /// Take the first `used` units of the last chunk (no more than it held).
@@ -2809,12 +2842,12 @@ impl<T> Chunks<T> {
     }
 }
 
-impl Chunks<i8> {
+impl<'a> Chunks<'a, i8> {
     /// The next chunk: at most `n` bytes from the position, up to the terminator (empty at
     /// it).
     // UNSAFE(slice): the string of `new`'s contract, read through `strz_n`.
     #[allow(unsafe_code)]
-    pub fn next(&mut self, n: usize) -> KResult<&'static [u8]> {
+    pub fn next(&mut self, n: usize) -> KResult<&'a [u8]> {
         // UNSAFE(slice) SAFETY: `new`'s contract; every byte before `at` was in a chunk, so it
         // is not the terminator and `p + at` is still in the string; at most `n` bytes are read.
         let c = unsafe { strz_n(self.p.wrapping_add(self.at), n) }?;
@@ -2823,11 +2856,11 @@ impl Chunks<i8> {
     }
 }
 
-impl Chunks<i32> {
+impl<'a> Chunks<'a, i32> {
     /// The next chunk: at most `n` units from the position, up to the terminator.
     // UNSAFE(slice): the wide string of `new`'s contract, read through `wcsz_n`.
     #[allow(unsafe_code)]
-    pub fn next(&mut self, n: usize) -> KResult<&'static [i32]> {
+    pub fn next(&mut self, n: usize) -> KResult<&'a [i32]> {
         // UNSAFE(slice) SAFETY: as for the byte form: `p + at` is still in the wide string; at
         // most `n` units are read.
         let c = unsafe { wcsz_n(self.p.wrapping_add(self.at), n) }?;
@@ -2919,5 +2952,54 @@ mod tests {
                 assert_eq!((t.known, t.ended), (len.min(rest), len < rest), "a text of {len} bytes, {rest} to its group's end: first window");
             }
         }
+    }
+
+    #[test]
+    // UNSAFE(slice): `Chunks::new` reads live NUL-terminated test buffers.
+    #[allow(unsafe_code)]
+    fn scoped_env_value_and_chunks_respect_bounds_and_null() {
+        // Clauses: no spec clause (bounded-lifetime `env_value`, `tm_zone`, and `Chunks<'a, T>`).
+        let text = b"alpha=beta\0";
+        let addr = text.as_ptr().expose_provenance();
+        assert_eq!(with_env_value(0, |s| s.to_vec()), Vec::<u8>::new());
+        assert_eq!(with_env_value(addr, |s| s.to_vec()), b"alpha=beta".to_vec());
+        crate::conv::with_scope(|scope| {
+            assert_eq!(env_value(scope, 0), &b""[..]);
+            assert_eq!(env_value(scope, addr), b"alpha=beta");
+        });
+        let owner = ();
+        assert_eq!(tm_zone(&owner, 0), None);
+        assert_eq!(tm_zone(&owner, addr), Some(&b"alpha=beta"[..]));
+
+        // `Chunks<'a, i8>`: NULL rejected, multi-step chunking advances accurately to NUL.
+        // UNSAFE(slice) SAFETY: NULL is accepted by `Chunks::new` and rejected by `next`.
+        let mut null_c = unsafe { Chunks::<i8>::new(core::ptr::null()) };
+        assert!(null_c.next(4).is_err());
+        let src = b"abcdefg\0";
+        // UNSAFE(slice) SAFETY: `src` is NUL-terminated and outlives `chunks`.
+        let mut chunks = unsafe { Chunks::new(src.as_ptr().cast::<i8>()) };
+        let c1 = chunks.next(3).unwrap();
+        assert_eq!(c1, b"abc");
+        chunks.take(2);
+        let c2 = chunks.next(3).unwrap();
+        assert_eq!(c2, b"cde");
+        chunks.take(10); // clamped to lent (3)
+        let c3 = chunks.next(10).unwrap();
+        assert_eq!(c3, b"fg");
+        chunks.take(2);
+        assert_eq!(chunks.next(4).unwrap(), b"");
+
+        // `Chunks<'a, i32>`: NULL rejected, multi-step wide chunking advances to 0.
+        // UNSAFE(slice) SAFETY: NULL is accepted by `Chunks::new` and rejected by `next`.
+        let mut null_w = unsafe { Chunks::<i32>::new(core::ptr::null()) };
+        assert!(null_w.next(4).is_err());
+        let wsrc = [10i32, 20, 30, 40, 0];
+        // UNSAFE(slice) SAFETY: `wsrc` is zero-terminated and outlives `wchunks`.
+        let mut wchunks = unsafe { Chunks::new(wsrc.as_ptr()) };
+        assert_eq!(wchunks.next(2).unwrap(), &[10, 20]);
+        wchunks.take(2);
+        assert_eq!(wchunks.next(5).unwrap(), &[30, 40]);
+        wchunks.take(2);
+        assert_eq!(wchunks.next(2).unwrap(), &[]);
     }
 }

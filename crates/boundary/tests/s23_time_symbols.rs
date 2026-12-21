@@ -558,8 +558,10 @@ fn tz_period_words_per_thread_and_fork() {
         static PARENT: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
         fn words() -> [usize; 3] {
             let r = [tb::read::<tb::TzPeriod0>(), tb::read::<tb::TzPeriod1>(), tb::read::<tb::TzPeriod2>()];
-            let c = &tb::current().cache;
-            assert_eq!(r, [0, 1, 2].map(|i| c[CACHE_TZ_PERIOD + i].load(Relaxed)), "tb::read vs the block");
+            tb::with_current(|b| {
+                let c = &b.cache;
+                assert_eq!(r, [0, 1, 2].map(|i| c[CACHE_TZ_PERIOD + i].load(Relaxed)), "tb::read vs the block");
+            });
             r
         }
         fn kind_at(t: i64) -> (i32, i32) {

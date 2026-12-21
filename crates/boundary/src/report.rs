@@ -83,12 +83,16 @@ pub fn strerror(e: i32) -> usize {
     }
     let mut b = [0u8; 32];
     let n = unknown(e, &mut b);
-    let Some(buf) = crate::thread::result_slot(niji_rt::thread::SLOT_STRERROR) else {
-        errno::set(Errno::ENOMEM);
-        return text_addr(Some(UNKNOWN_ERROR));
-    };
-    buf.store(b.get(..=n).unwrap_or(&[]));
-    buf.addr()
+    crate::thread::with_result_slot(niji_rt::thread::SLOT_STRERROR, |slot| match slot {
+        Some(buf) => {
+            buf.store(b.get(..=n).unwrap_or(&[]));
+            buf.addr()
+        }
+        None => {
+            errno::set(Errno::ENOMEM);
+            text_addr(Some(UNKNOWN_ERROR))
+        }
+    })
 }
 
 /// `strerror`'s text for a thread without a result slot.

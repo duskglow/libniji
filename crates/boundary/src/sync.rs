@@ -44,11 +44,11 @@ impl Ctx for ThreadCtx {
         thread::fast_tid()
     }
     fn robust(&self) -> Option<&[AtomicUsize; 3]> {
-        thread::desc().ok().map(|d| &d.robust)
+        thread::desc_for_sync(self).ok().map(|d| &d.robust)
     }
     fn links(&self, entry: usize) -> Option<&[AtomicUsize]> {
         // An entry on the calling thread's robust list: a mutex it holds, live (§22.4).
-        entry.checked_sub(8).map(|a| tb::words64(a, 2))
+        entry.checked_sub(8).map(|a| tb::words64_for_sync(self, a, 2))
     }
     // UNSAFE(extern): calls the C/assembly FFI layer.
     #[allow(unsafe_code)]
@@ -66,37 +66,39 @@ impl Ctx for ThreadCtx {
                 (FUTEX_WAIT_BITSET | private | clk, core::ptr::from_ref(t).expose_provenance(), FUTEX_BITSET_MATCH_ANY)
             }
         };
-        let d = if cancellable { thread::current() } else { None };
-        let r = match d {
-            // A cancellation point (D-22.11): the request is checked inside the window.
-            Some(d) => {
-                let r =
-                    // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
-                    unsafe { ffi::niji_machine_syscall_cancel(
-                    &d.cancel,
-                    202,
-                    i64::from_ne_bytes(word.as_ptr().expose_provenance().to_ne_bytes()),
-                    i64::from(op),
-                    i64::from(expected),
-                    i64::from_ne_bytes(ts.to_ne_bytes()),
-                    0,
-                    i64::from(mask),
-                ) };
-                // D-22.11 (FUTEX-DUE): the found_due rule of the other points. -ECANCELED, or an
-                // interruption, acts only while a request is due; a kernel's own ECANCELED with none
-                // due (a seccomp filter) is a wake without a reason, which every caller re-checks.
-                // Only the two codes reach the request load (the timeout path pays two compares).
-                if crate::sys::found_due(&d.cancel, r) {
-                    return Err(Errno::ECANCELED);
+        crate::conv::with_scope(|sc| {
+            let d = if cancellable { thread::current(sc) } else { None };
+            let r = match d {
+                // A cancellation point (D-22.11): the request is checked inside the window.
+                Some(d) => {
+                    let r =
+                        // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
+                        unsafe { ffi::niji_machine_syscall_cancel(
+                        &d.cancel,
+                        202,
+                        i64::from_ne_bytes(word.as_ptr().expose_provenance().to_ne_bytes()),
+                        i64::from(op),
+                        i64::from(expected),
+                        i64::from_ne_bytes(ts.to_ne_bytes()),
+                        0,
+                        i64::from(mask),
+                    ) };
+                    // D-22.11 (FUTEX-DUE): the found_due rule of the other points. -ECANCELED, or an
+                    // interruption, acts only while a request is due; a kernel's own ECANCELED with none
+                    // due (a seccomp filter) is a wake without a reason, which every caller re-checks.
+                    // Only the two codes reach the request load (the timeout path pays two compares).
+                    if crate::sys::found_due(&d.cancel, r) {
+                        return Err(Errno::ECANCELED);
+                    }
+                    if r == -125 {
+                        return Ok(());
+                    }
+                    r
                 }
-                if r == -125 {
-                    return Ok(());
-                }
-                r
-            }
-            None => return niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline),
-        };
-        Errno::decode(r).map(drop)
+                None => return niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline),
+            };
+            Errno::decode(r).map(drop)
+        })
     }
 }
 
@@ -481,8 +483,8 @@ const OLD_WORDS: usize = size_of::<niji_abi::layout::pthread_cond_t>() / 4;
 /// The reference word (the block's last): callers inside it, plus this bit once destroyed.
 const OLD_DEAD: u32 = 1 << 31;
 
-fn old_view<'a>(p: usize) -> KResult<(&'a AtomicU32, &'a [AtomicU32])> {
-    crate::conv::old_cond_block(p, OLD_WORDS + 1)
+fn old_view<'a>(scope: &'a crate::conv::Scope<'_>, p: usize) -> KResult<(&'a AtomicU32, &'a [AtomicU32])> {
+    crate::conv::old_cond_block(scope, p, OLD_WORDS + 1)
 }
 
 /// The old object's one word.
@@ -530,15 +532,18 @@ fn old_block(al: Alloc<'_>, word: &AtomicUsize, h: OldHeap) -> KResult<usize> {
 /// Detach the word's block and free it unless a caller is inside (then the last one out does).
 fn old_destroy(word: &AtomicUsize, h: OldHeap) -> KResult<()> {
     let p = word.swap(0, AcqRel);
-    if p != 0 && old_view(p)?.0.fetch_or(OLD_DEAD, AcqRel) == 0 {
+    if p != 0 && crate::conv::with_scope(|scope| Ok(old_view(scope, p)?.0.fetch_or(OLD_DEAD, AcqRel) == 0))? {
         (h.free)(p);
     }
     Ok(())
 }
 
 /// A caller leaves block `p`: the last one out of a destroyed block frees it.
-fn old_leave(refs: &AtomicU32, p: usize, h: OldHeap) {
-    if refs.fetch_sub(1, AcqRel) == OLD_DEAD | 1 {
+fn old_leave(p: usize, h: OldHeap) {
+    let last = crate::conv::with_scope(|scope| {
+        old_view(scope, p).is_ok_and(|(refs, _)| refs.fetch_sub(1, AcqRel) == OLD_DEAD | 1)
+    });
+    if last {
         (h.free)(p);
     }
 }
@@ -566,11 +571,13 @@ pub fn old_cond_wait(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, m: MutexParts<'_
     let m = mutex_of(m)?;
     let at = if timed { Some(at.ok_or(Errno::EINVAL)?) } else { None };
     let p = old_block(al, word, OLD_HEAP)?;
-    let (refs, cv) = old_view(p)?;
-    refs.fetch_add(1, AcqRel);
-    let r = Cond::new(cv).wait(&ThreadCtx, &m, at.map(|t| (Clock::Realtime, t)));
+    let r = crate::conv::with_scope(|scope| {
+        let (refs, cv) = old_view(scope, p)?;
+        refs.fetch_add(1, AcqRel);
+        Ok(Cond::new(cv).wait(&ThreadCtx, &m, at.map(|t| (Clock::Realtime, t))))
+    })?;
     // Leave the block before acting on a cancellation (`acted` does not return then).
-    old_leave(refs, p, OLD_HEAP);
+    old_leave(p, OLD_HEAP);
     acted(r)
 }
 
@@ -581,11 +588,14 @@ pub fn old_cond_signal(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, all: bool) -> 
 
 fn old_signal(al: Alloc<'_>, word: &AtomicUsize, all: bool, h: OldHeap) -> KResult<()> {
     let p = old_block(al, word, h)?;
-    let (refs, cv) = old_view(p)?;
-    refs.fetch_add(1, AcqRel);
-    let k = Cond::new(cv);
-    if all { k.broadcast(&ThreadCtx) } else { k.signal(&ThreadCtx) }
-    old_leave(refs, p, h);
+    crate::conv::with_scope(|scope| {
+        let (refs, cv) = old_view(scope, p)?;
+        refs.fetch_add(1, AcqRel);
+        let k = Cond::new(cv);
+        if all { k.broadcast(&ThreadCtx) } else { k.signal(&ThreadCtx) }
+        Ok(())
+    })?;
+    old_leave(p, h);
     Ok(())
 }
 
@@ -758,9 +768,7 @@ pub fn barrier_wait(b: KResult<&[AtomicU32]>) -> c_int {
 
 extern "C" fn once_cancelled(word: usize) {
     // The record's argument: the once object's word (live: the caller's object).
-    if let Some(w) = tb::words32_of(word) {
-        ps::once_reset(&CSys, w);
-    }
+    tb::with_words32_of(word, |w| ps::once_reset(&CSys, w));
 }
 
 #[allow(clippy::as_conversions)] // a function pointer's address: the only spelling Rust has
@@ -892,8 +900,9 @@ static NAMED_MORE: AtomicUsize = AtomicUsize::new(0);
 
 /// A chunk's words: the header, then its entries. `at` is a chunk address [`named_grow`] listed.
 fn named_chunk(at: usize) -> &'static [AtomicUsize] {
-    let n = tb::words64(at, CHUNK_HEAD).get(1).map_or(0, |w| w.load(Relaxed));
-    tb::words64(at, n.saturating_mul(ENTRY).saturating_add(CHUNK_HEAD))
+    // Chunks are allocated via `TryVec::leak()` and never freed or moved for the process lifetime.
+    let n = tb::permanent_words64(at, CHUNK_HEAD).get(1).map_or(0, |w| w.load(Relaxed));
+    tb::permanent_words64(at, n.saturating_mul(ENTRY).saturating_add(CHUNK_HEAD))
 }
 
 /// Under [`NAMED_LOCK`]: every entry, the static area's first, then the chunks', newest first.
@@ -1158,14 +1167,16 @@ mod old_cond_tests {
     fn old_cond_waiter_inside_keeps_the_block() {
         let w = AtomicUsize::new(0);
         let p = old_block(crate::heap::test_grant(), &w, WAITER).unwrap();
-        let (refs, _) = old_view(p).unwrap();
-        refs.fetch_add(2, core::sync::atomic::Ordering::AcqRel); // two waiters inside
+        crate::conv::with_scope(|scope| {
+            let (refs, _) = old_view(scope, p).unwrap();
+            refs.fetch_add(2, core::sync::atomic::Ordering::AcqRel); // two waiters inside
+        });
         old_destroy(&w, WAITER).unwrap();
         assert_eq!(w.load(Relaxed), 0);
         assert_eq!(LIVE_WAITER.load(Relaxed), 1, "destroy after a broadcast keeps the block for its waiters");
-        old_leave(refs, p, WAITER);
+        old_leave(p, WAITER);
         assert_eq!(LIVE_WAITER.load(Relaxed), 1, "one waiter still inside");
-        old_leave(refs, p, WAITER);
+        old_leave(p, WAITER);
         assert_eq!(LIVE_WAITER.load(Relaxed), 0, "the last one out frees it");
     }
 
@@ -1192,34 +1203,37 @@ mod old_cond_tests {
             FREED_PIN.store(0, SeqCst);
             let w = Arc::new(AtomicUsize::new(0));
             let p = old_block(crate::heap::test_grant(), &w, PIN_HEAP).unwrap();
-            let (_, cv) = old_view(p).unwrap();
-            let c_lock = cv.get(1).unwrap();
-            // Hold the condvar's internal lock so `old_signal` blocks inside `Cond::lock`.
-            c_lock.store(1, SeqCst);
+            let live_during_signal = crate::conv::with_scope(|scope| {
+                let (_, cv) = old_view(scope, p).unwrap();
+                let c_lock = cv.get(1).unwrap();
+                // Hold the condvar's internal lock so `old_signal` blocks inside `Cond::lock`.
+                c_lock.store(1, SeqCst);
 
-            let (tx, rx) = std::sync::mpsc::channel();
-            let w2 = Arc::clone(&w);
-            let h = std::thread::spawn(move || {
-                old_signal(crate::heap::test_grant(), &w2, all, PIN_HEAP).unwrap();
-                let _ = tx.send(());
+                let (tx, rx) = std::sync::mpsc::channel();
+                let w2 = Arc::clone(&w);
+                let h = std::thread::spawn(move || {
+                    old_signal(crate::heap::test_grant(), &w2, all, PIN_HEAP).unwrap();
+                    let _ = tx.send(());
+                });
+
+                let start = Instant::now();
+                while c_lock.load(SeqCst) != 2 {
+                    assert!(start.elapsed() < Duration::from_secs(3), "all={all}: signaler did not enter Cond::lock");
+                    std::thread::yield_now();
+                }
+
+                // Destroy while `old_signal`/`old_broadcast` is inside: block must stay pinned.
+                old_destroy(&w, PIN_HEAP).unwrap();
+                let live = LIVE_PIN.load(SeqCst);
+
+                // Release the internal lock so `old_signal` finishes and calls `old_leave`.
+                c_lock.swap(0, Release);
+                let _ = niji_rt::futex::wake(&CSys, c_lock, 1, Scope::Private);
+
+                assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "all={all}: signaler deadlocked");
+                h.join().unwrap();
+                live
             });
-
-            let start = Instant::now();
-            while c_lock.load(SeqCst) != 2 {
-                assert!(start.elapsed() < Duration::from_secs(3), "all={all}: signaler did not enter Cond::lock");
-                std::thread::yield_now();
-            }
-
-            // Destroy while `old_signal`/`old_broadcast` is inside: block must stay pinned.
-            old_destroy(&w, PIN_HEAP).unwrap();
-            let live_during_signal = LIVE_PIN.load(SeqCst);
-
-            // Release the internal lock so `old_signal` finishes and calls `old_leave`.
-            c_lock.swap(0, Release);
-            let _ = niji_rt::futex::wake(&CSys, c_lock, 1, Scope::Private);
-
-            assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "all={all}: signaler deadlocked");
-            h.join().unwrap();
 
             assert_eq!(w.load(SeqCst), 0, "all={all}: destroy detached the word");
             assert_eq!(live_during_signal, 1, "all={all}: destroy must not free block while signal/broadcast is inside");
@@ -1277,13 +1291,15 @@ mod old_cond_tests {
                 let waiter = std::thread::spawn(move || {
                     let m = Mutex::new(mw2.as_slice(), ml2.as_slice(), 0);
                     let p = old_block(crate::heap::test_grant(), &w2, RACE_HEAP).unwrap();
-                    let (refs, cv) = old_view(p).unwrap();
-                    refs.fetch_add(1, AcqRel);
-                    m.lock(&TestCtx, LockWait::Block).unwrap();
-                    r2.store(1, SeqCst);
-                    Cond::new(cv).wait(&TestCtx, &m, None).unwrap();
-                    m.unlock(&TestCtx).unwrap();
-                    old_leave(refs, p, RACE_HEAP);
+                    crate::conv::with_scope(|scope| {
+                        let (refs, cv) = old_view(scope, p).unwrap();
+                        refs.fetch_add(1, AcqRel);
+                        m.lock(&TestCtx, LockWait::Block).unwrap();
+                        r2.store(1, SeqCst);
+                        Cond::new(cv).wait(&TestCtx, &m, None).unwrap();
+                        m.unlock(&TestCtx).unwrap();
+                    });
+                    old_leave(p, RACE_HEAP);
                     // POSIX allows destroying immediately once the waiter wakes.
                     old_destroy(&w2, RACE_HEAP).unwrap();
                     let _ = tx.send(());

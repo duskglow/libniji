@@ -218,7 +218,8 @@ const ATTR: usize = 15;
 const WORDS: usize = ATTR + ATTR_WORDS;
 
 fn record(addr: usize) -> &'static [AtomicUsize] {
-    tb::words64(addr, WORDS)
+    // Grow-only pool of atomic timer records allocated once and never freed for the process lifetime.
+    tb::permanent_words64(addr, WORDS)
 }
 
 fn word(r: &[AtomicUsize], i: usize) -> usize {

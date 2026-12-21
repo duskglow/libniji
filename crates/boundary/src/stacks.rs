@@ -86,7 +86,8 @@ const F_LEAVING: usize = 1;
 const F_REAPING: usize = 2;
 
 fn rec(a: usize) -> &'static [AtomicUsize] {
-    tb::words64(a, WORDS)
+    // Grow-only pool of atomic stack records allocated once and never freed for the process lifetime.
+    tb::permanent_words64(a, WORDS)
 }
 
 fn w(r: &[AtomicUsize], i: usize) -> usize {

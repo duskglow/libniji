@@ -70,9 +70,9 @@ impl Executable {
         Executable { phdr, words, phnum, bias: process::exe_bias(words, phnum, phdr) }
     }
 
-    /// The executable as an object to unwind through.
-    fn object(&self) -> Object<'static> {
-        let mut o = unwind::object(self.words, self.phnum, self.bias, conv::loaded);
+    /// The executable as an object to unwind through, bounded to `scope`.
+    fn object<'a>(&self, scope: &'a conv::Scope<'_>) -> Object<'a> {
+        let mut o = unwind::object(self.words, self.phnum, self.bias, |a, n| conv::loaded(scope, a, n));
         let (start, end) = (ffi::niji_link_eh_frame_start(), ffi::niji_link_eh_frame_end());
         if !o.has_cfi() && start != 0 && start < end && o.contains(start) {
             o.set_frames(start, end);
@@ -87,16 +87,16 @@ impl Executable {
 }
 
 /// The image this library is linked into, when it is not the executable (the shared product).
-fn library(exe: &Executable) -> Option<Object<'static>> {
+fn library<'a>(scope: &'a conv::Scope<'_>, exe: &Executable) -> Option<Object<'a>> {
     let ehdr = ffi::niji_link_ehdr();
-    let (phoff, phnum) = unwind::program_headers(conv::loaded(ehdr, EHDR_LEN))?;
+    let (phoff, phnum) = unwind::program_headers(conv::loaded(scope, ehdr, EHDR_LEN))?;
     let phdr = ehdr.checked_add(phoff)?;
     if exe.phdr == phdr {
         return None;
     }
-    let words = conv::image_program_headers(phdr, phnum.saturating_mul(PHDR_WORDS));
+    let words = conv::image_program_headers(scope, phdr, phnum.saturating_mul(PHDR_WORDS));
     let bias = unwind::bias_of(words, phnum, ehdr)?;
-    Some(unwind::object(words, phnum, bias, conv::loaded))
+    Some(unwind::object(words, phnum, bias, |a, n| conv::loaded(scope, a, n)))
 }
 
 /// The registers `getcontext`'s primitive stored in `uc`.
@@ -136,12 +136,14 @@ pub fn capture(out: &mut [u8], entry: usize) -> c_int {
         // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
         unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
-    let objects = [exe.object(), library(&exe).unwrap_or_default()];
     let mut slots = out.as_chunks_mut::<WORD>().0.iter_mut();
-    let n = unwind::trace(&objects, &OwnMemory::new(&CSys), registers(&uc), entry, max, |pc| {
-        if let Some(s) = slots.next() {
-            s.copy_from_slice(&pc.to_ne_bytes());
-        }
+    let n = conv::with_scope(|scope| {
+        let objects = [exe.object(scope), library(scope, &exe).unwrap_or_default()];
+        unwind::trace(&objects, &OwnMemory::new(&CSys), registers(&uc), entry, max, |pc| {
+            if let Some(s) = slots.next() {
+                s.copy_from_slice(&pc.to_ne_bytes());
+            }
+        })
     });
     c_int::try_from(n).unwrap_or(c_int::MAX)
 }
@@ -160,8 +162,10 @@ pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
         // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
         unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
-    let objects = [exe.object(), library(&exe).unwrap_or_default()];
-    let pc = unwind::caller(&objects, &OwnMemory::new(&CSys), registers(&uc), inside, 32);
+    let pc = conv::with_scope(|scope| {
+        let objects = [exe.object(scope), library(scope, &exe).unwrap_or_default()];
+        unwind::caller(&objects, &OwnMemory::new(&CSys), registers(&uc), inside, 32)
+    });
     let mut b = niji::num::format::Bounded::new(out);
     match pc {
         Some(pc) => {
@@ -213,7 +217,7 @@ pub(crate) fn handler_possible() -> bool {
     if walk == 0 {
         return true;
     }
-    let own_phdr = unwind::program_headers(conv::loaded(ffi::niji_link_ehdr(), EHDR_LEN)).map_or(0, |(off, _)| ffi::niji_link_ehdr().wrapping_add(off));
+    let own_phdr = conv::with_scope(|scope| unwind::program_headers(conv::loaded(scope, ffi::niji_link_ehdr(), EHDR_LEN)).map_or(0, |(off, _)| ffi::niji_link_ehdr().wrapping_add(off)));
     let loader = process::auxval(AT_BASE).and_then(|b| usize::try_from(b).ok()).unwrap_or(0);
     let scan = Scan { own_phdr, loader, key: Cell::new(0), found: Cell::new(false), from_cache: Cell::new(false) };
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
@@ -253,12 +257,14 @@ extern "C" fn scan_object(info: &struct_dl_phdr_info, _size: usize, scan: &Scan)
         return 0;
     }
     let phnum = usize::from(info.dlpi_phnum);
-    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
     let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
-    let obj = unwind::object(words, phnum, bias, conv::loaded);
-    // The loader (`ld.so`, linked at 0: its bias is its base) links its own copies of this
-    // library's guards; they do not count, as this library's own are skipped by the walk.
-    let has = if scan.loader != 0 && bias == scan.loader { unwind::object_has_lsda_handler(&obj) } else { unwind::object_has_handler(&obj, &[]) };
+    let has = conv::with_scope(|scope| {
+        let words = conv::image_program_headers(scope, info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
+        let obj = unwind::object(words, phnum, bias, |a, n| conv::loaded(scope, a, n));
+        // The loader (`ld.so`, linked at 0: its bias is its base) links its own copies of this
+        // library's guards; they do not count, as this library's own are skipped by the walk.
+        if scan.loader != 0 && bias == scan.loader { unwind::object_has_lsda_handler(&obj) } else { unwind::object_has_handler(&obj, &[]) }
+    });
     if has {
         scan.found.set(true);
         return 1;
@@ -281,8 +287,10 @@ pub(crate) fn handler_on_stack() -> bool {
         // UNSAFE(extern) SAFETY: `uc` is a valid exclusive 968-byte `ucontext_t` buffer.
         unsafe { ffi::niji_machine_getcontext(&mut uc) };
     let exe = Executable::find();
-    let objects = [exe.object(), library(&exe).unwrap_or_default()];
-    unwind::handler_above(&objects, frame_object, &own_guards(), &OwnMemory::new(&CSys), registers(&uc), EXIT_WALK_FRAMES)
+    conv::with_scope(|scope| {
+        let objects = [exe.object(scope), library(scope, &exe).unwrap_or_default()];
+        unwind::handler_above(&objects, |pc| frame_object(scope, pc), &own_guards(), &OwnMemory::new(&CSys), registers(&uc), EXIT_WALK_FRAMES)
+    })
 }
 
 /// The functions of this library whose frames carry a personality routine for its own undo
@@ -307,7 +315,7 @@ struct Found {
 /// `dl_iterate_phdr`); `None` when no object holds it or in a program `ld.so` did not start.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn frame_object(pc: usize) -> Option<Object<'static>> {
+fn frame_object<'a>(scope: &'a conv::Scope<'_>, pc: usize) -> Option<Object<'a>> {
     let walk = crate::posix::s27_dynlink::LOADER_ITERATE.load(Acquire);
     if walk == 0 {
         return None;
@@ -323,17 +331,20 @@ fn frame_object(pc: usize) -> Option<Object<'static>> {
         return None;
     }
     let phnum = found.phnum.get();
-    let words = conv::image_program_headers(found.phdr.get(), phnum.saturating_mul(PHDR_WORDS));
-    Some(unwind::object(words, phnum, found.bias.get(), conv::loaded))
+    let words = conv::image_program_headers(scope, found.phdr.get(), phnum.saturating_mul(PHDR_WORDS));
+    Some(unwind::object(words, phnum, found.bias.get(), |a, n| conv::loaded(scope, a, n)))
 }
 
 /// The loader walk's callback for [`frame_object`]: 1 (which ends the walk) when the object's
 /// loadable segments hold `found.pc`, its program headers and bias then stored in `found`.
 extern "C" fn holds_pc(info: &struct_dl_phdr_info, _size: usize, found: &Found) -> c_int {
     let phnum = usize::from(info.dlpi_phnum);
-    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
     let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
-    if !unwind::in_object(words, phnum, bias, found.pc) {
+    let inside = conv::with_scope(|scope| {
+        let words = conv::image_program_headers(scope, info.dlpi_phdr, phnum.saturating_mul(PHDR_WORDS));
+        unwind::in_object(words, phnum, bias, found.pc)
+    });
+    if !inside {
         return 0;
     }
     found.phdr.set(info.dlpi_phdr);
@@ -369,24 +380,26 @@ pub fn symbols(array: &[u8]) -> KResult<usize> {
     }
     let size = total.max(1);
     let p = caller_alloc::calloc(size, 1);
-    let block = conv::fresh::<u8>(p, size).ok_or(Errno::ENOMEM)?;
     let base = p.expose_provenance();
-    let (pointers, texts) = block.split_at_mut_checked(table).ok_or(Errno::ENOMEM)?;
-    let mut at = 0usize;
-    for (slot, addr) in pointers.as_chunks_mut::<WORD>().0.iter_mut().zip(addresses(array)) {
-        slot.copy_from_slice(&base.wrapping_add(table).wrapping_add(at).to_ne_bytes());
-        for part in text(&exe, name, addr, false).parts() {
-            for &b in part {
-                if let Some(d) = texts.get_mut(at) {
-                    *d = b;
+    conv::with_fresh::<u8, _>(p, size, |block| {
+        let (pointers, texts) = block.split_at_mut_checked(table).ok_or(Errno::ENOMEM)?;
+        let mut at = 0usize;
+        for (slot, addr) in pointers.as_chunks_mut::<WORD>().0.iter_mut().zip(addresses(array)) {
+            slot.copy_from_slice(&base.wrapping_add(table).wrapping_add(at).to_ne_bytes());
+            for part in text(&exe, name, addr, false).parts() {
+                for &b in part {
+                    if let Some(d) = texts.get_mut(at) {
+                        *d = b;
+                    }
+                    at = at.saturating_add(1);
                 }
-                at = at.saturating_add(1);
             }
+            // The terminating NUL: the block is zeroed.
+            at = at.saturating_add(1);
         }
-        // The terminating NUL: the block is zeroed.
-        at = at.saturating_add(1);
-    }
-    Ok(base)
+        Ok(base)
+    })
+    .ok_or(Errno::ENOMEM)?
 }
 
 /// `backtrace_symbols_fd(array, n, fd)`: each text and a newline written to `fd`, one `writev`
