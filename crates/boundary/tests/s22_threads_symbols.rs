@@ -1355,12 +1355,12 @@ fn sym_pthread_sigmask() {
         let mut set = niji_abi::layout::sigset_t { __val: [0; 16] };
         sig::sigaddset(Some(&mut set), 10);
         let mut old = niji_abi::layout::sigset_t { __val: [9; 16] };
-        assert_eq!(sig::pthread_sigmask(0, Some(&set), Some(&mut old)), 0);
+        assert_eq!(sig::pthread_sigmask(0, core::ptr::from_ref(&set), core::ptr::from_mut(&mut old)), 0);
         let mut now = niji_abi::layout::sigset_t { __val: [0; 16] };
-        sig::pthread_sigmask(0, None, Some(&mut now));
+        sig::pthread_sigmask(0, core::ptr::null(), core::ptr::from_mut(&mut now));
         assert_eq!(sig::sigismember(Some(&now), 10), 1);
         errno::set_raw(0);
-        assert_eq!(sig::pthread_sigmask(9, Some(&set), None), 22, "the error number, returned");
+        assert_eq!(sig::pthread_sigmask(9, core::ptr::from_ref(&set), core::ptr::null_mut()), 22, "the error number, returned");
         assert_eq!(errno::get(), 0, "errno untouched");
     })
     .join()

@@ -152,7 +152,7 @@ fn exp2_logb_pow_fma_build_matches_baseline_bit_for_bit() {
 /// `sincos` through its export, as one value pair of bits.
 fn sincos_bits(x: f64) -> (u64, u64) {
     let (mut s, mut c) = (0.0, 0.0);
-    m::sincos(x, Some(&mut s), Some(&mut c));
+    m::sincos(x, core::ptr::from_mut(&mut s), core::ptr::from_mut(&mut c));
     (s.to_bits(), c.to_bits())
 }
 

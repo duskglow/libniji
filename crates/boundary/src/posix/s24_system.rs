@@ -23,52 +23,69 @@ use crate::conv;
 use crate::export;
 use crate::ffi;
 use crate::nr;
-use crate::posix::s03_memory;
+use crate::posix::{cptr, s03_memory};
 use crate::process;
 use crate::raw;
 use crate::ret;
 use crate::strz;
 use crate::sys::CSys;
 
-/// `prlimit64` for the setters: when the process sets its own `RLIMIT_AS`, the heap's copy of it
-/// follows (D-3.27: the heap reads the limit at start-up, not after it).
-fn set_limit(pid: c_int, resource: c_int, new: Option<&Rlimit>) -> Result<Rlimit, Errno> {
-    let r = CSys.prlimit(pid, conv::bits(resource), new);
-    if let (Ok(_), Some(l)) = (&r, new)
-        && conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS && (pid == 0 || pid == CSys.getpid()) {
-            crate::heap::note_address_limit(l.cur);
-        }
-    r
+/// `prlimit64` for the setters: forwards raw pointers so `new == old` and kernel `EFAULT` work
+/// without UB. When the process sets its own `RLIMIT_AS`, the heap's cached limit follows.
+fn set_limit(pid: c_int, resource: c_int, new: *const Rlimit, old: *mut Rlimit) -> Result<(), Errno> {
+    raw::prlimit64(pid, conv::bits(resource), new, old)?;
+    if !new.is_null()
+        && conv::bits(resource) == niji_kernel::uapi::RLIMIT_AS
+        && (pid == 0 || pid == CSys.getpid())
+        && let Ok(cur) = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_AS, None)
+    {
+        crate::heap::note_address_limit(cur.cur);
+    }
+    Ok(())
+}
+
+fn get_limit(resource: c_int, rl: *mut Rlimit) -> Result<(), Errno> {
+    if rl.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    raw::prlimit64(0, conv::bits(resource), core::ptr::null(), rl)
+}
+
+fn set_limit_req(resource: c_int, rl: *const Rlimit) -> Result<(), Errno> {
+    if rl.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    set_limit(0, resource, rl, core::ptr::null_mut())
 }
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getrlimit(resource: c_int, rl: Option<&mut Rlimit>) -> c_int {
-    ret::store(rl, CSys.prlimit(0, conv::bits(resource), None))
+pub extern "C" fn getrlimit(resource: c_int, rl: *mut Rlimit) -> c_int {
+    ret::zero(get_limit(resource, rl))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getrlimit64(resource: c_int, rl: Option<&mut Rlimit>) -> c_int {
-    ret::store(rl, CSys.prlimit(0, conv::bits(resource), None))
+pub extern "C" fn getrlimit64(resource: c_int, rl: *mut Rlimit) -> c_int {
+    ret::zero(get_limit(resource, rl))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn setrlimit(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
+pub extern "C" fn setrlimit(resource: c_int, rl: *const Rlimit) -> c_int {
+    ret::zero(set_limit_req(resource, rl))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn setrlimit64(resource: c_int, rl: Option<&Rlimit>) -> c_int {
-    ret::zero(conv::req(rl).and_then(|l| set_limit(0, resource, Some(l))).map(drop))
+pub extern "C" fn setrlimit64(resource: c_int, rl: *const Rlimit) -> c_int {
+    ret::zero(set_limit_req(resource, rl))
 }}
 
 export! { "GLIBC_2.13";
-pub extern "C" fn prlimit(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, set_limit(pid, resource, new))
+pub extern "C" fn prlimit(pid: c_int, resource: c_int, new: *const Rlimit, old: *mut Rlimit) -> c_int {
+    ret::zero(set_limit(pid, resource, new, old))
 }}
 
 export! { "GLIBC_2.13";
-pub extern "C" fn prlimit64(pid: c_int, resource: c_int, new: Option<&Rlimit>, old: Option<&mut Rlimit>) -> c_int {
-    ret::store_if(old, set_limit(pid, resource, new))
+pub extern "C" fn prlimit64(pid: c_int, resource: c_int, new: *const Rlimit, old: *mut Rlimit) -> c_int {
+    ret::zero(set_limit(pid, resource, new, old))
 }}
 
 export! { "NIJI_PRIVATE";
@@ -82,14 +99,22 @@ pub extern "C" fn vlimit(resource: c_int, value: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getrusage(who: c_int, usage: Option<&mut Rusage>) -> c_int {
-    ret::store(usage, CSys.getrusage(who))
+pub extern "C" fn getrusage(who: c_int, usage: *mut Rusage) -> c_int {
+    ret::zero(raw::getrusage(who, usage))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn vtimes(current: Option<&mut sys_compat::Vtimes>, child: Option<&mut sys_compat::Vtimes>) -> c_int {
-    ret::store_both(current, child, sys_compat::vtimes(&CSys))
+pub extern "C" fn vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> c_int {
+    ret::zero(vtimes_raw(current, child))
 }}
+
+fn vtimes_raw(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> Result<(), Errno> {
+    cptr::check_opt_mut(current)?;
+    cptr::check_opt_mut(child)?;
+    let (a, b) = sys_compat::vtimes(&CSys)?;
+    cptr::write_opt(current, a)?;
+    cptr::write_opt(child, b)
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn nice(inc: c_int) -> c_int {
@@ -107,13 +132,13 @@ pub extern "C" fn setpriority(which: c_int, who: c_uint, prio: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sched_setscheduler(pid: c_int, policy: c_int, param: Option<&SchedParam>) -> c_int {
-    ret::zero(conv::req(param).and_then(|p| CSys.sched_setscheduler(pid, conv::bits(policy), p)))
+pub extern "C" fn sched_setscheduler(pid: c_int, policy: c_int, param: *const SchedParam) -> c_int {
+    ret::zero(raw::sched_setscheduler(pid, conv::bits(policy), param))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __sched_setscheduler(pid: c_int, policy: c_int, param: Option<&SchedParam>) -> c_int {
-    ret::zero(conv::req(param).and_then(|p| CSys.sched_setscheduler(pid, conv::bits(policy), p)))
+pub extern "C" fn __sched_setscheduler(pid: c_int, policy: c_int, param: *const SchedParam) -> c_int {
+    ret::zero(raw::sched_setscheduler(pid, conv::bits(policy), param))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -142,18 +167,18 @@ pub extern "C" fn sched_getattr(pid: c_int, attr: *mut c_void, size: c_uint, fla
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sched_setparam(pid: c_int, param: Option<&SchedParam>) -> c_int {
-    ret::zero(conv::req(param).and_then(|p| CSys.sched_setparam(pid, p)))
+pub extern "C" fn sched_setparam(pid: c_int, param: *const SchedParam) -> c_int {
+    ret::zero(raw::sched_setparam(pid, param))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sched_getparam(pid: c_int, param: Option<&mut SchedParam>) -> c_int {
-    ret::store(param, CSys.sched_getparam(pid))
+pub extern "C" fn sched_getparam(pid: c_int, param: *mut SchedParam) -> c_int {
+    ret::zero(raw::sched_getparam(pid, param))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __sched_getparam(pid: c_int, param: Option<&mut SchedParam>) -> c_int {
-    ret::store(param, CSys.sched_getparam(pid))
+pub extern "C" fn __sched_getparam(pid: c_int, param: *mut SchedParam) -> c_int {
+    ret::zero(raw::sched_getparam(pid, param))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -177,8 +202,8 @@ pub extern "C" fn __sched_get_priority_max(policy: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sched_rr_get_interval(pid: c_int, ts: Option<&mut Timespec>) -> c_int {
-    ret::store(ts, CSys.sched_rr_get_interval(pid))
+pub extern "C" fn sched_rr_get_interval(pid: c_int, ts: *mut Timespec) -> c_int {
+    ret::zero(raw::sched_rr_get_interval(pid, ts))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -204,9 +229,17 @@ pub extern "C" fn sched_getaffinity(pid: c_int, size: size_t, mask: *mut c_void)
 }}
 
 export! { "GLIBC_2.29";
-pub extern "C" fn getcpu(cpu: Option<&mut c_uint>, node: Option<&mut c_uint>) -> c_int {
-    ret::store_both(cpu, node, CSys.getcpu())
+pub extern "C" fn getcpu(cpu: *mut c_uint, node: *mut c_uint) -> c_int {
+    ret::zero(getcpu_raw(cpu, node))
 }}
+
+fn getcpu_raw(cpu: *mut c_uint, node: *mut c_uint) -> Result<(), Errno> {
+    cptr::check_opt_mut(cpu)?;
+    cptr::check_opt_mut(node)?;
+    let (c, n) = CSys.getcpu()?;
+    cptr::write_opt(cpu, c)?;
+    cptr::write_opt(node, n)
+}
 
 export! { "GLIBC_2.6";
 pub extern "C" fn sched_getcpu() -> c_int {
@@ -357,8 +390,8 @@ fn addr_word<T>(p: *const T) -> i64 {
 // ------------------------------------------------------------------------------ §24.5 identity
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn uname(u: Option<&mut Utsname>) -> c_int {
-    ret::store(u, CSys.uname())
+pub extern "C" fn uname(u: *mut Utsname) -> c_int {
+    ret::zero(raw::uname(u))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -410,11 +443,10 @@ pub extern "C" fn gnu_get_libc_release() -> *const c_char {
 // ------------------------------------------------------------------------------ §24.6 status and control
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sysinfo(info: Option<&mut Sysinfo>) -> c_int {
+pub extern "C" fn sysinfo(info: *mut Sysinfo) -> c_int {
     // A thin wrapper (§24.6): the kernel writes into the caller's structure and answers a NULL
-    // one with EFAULT itself, so a tracer sees the call as the caller made it.
-    let p = info.map_or(core::ptr::null(), |i| core::ptr::from_mut(i).cast_const());
-    ret::zero(raw::syscall(nr::SYSINFO, [addr_word(p), 0, 0, 0, 0, 0]).map(drop))
+    // or bad pointer with EFAULT itself, so a tracer sees the call as the caller made it.
+    ret::zero(raw::syscall(nr::SYSINFO, [addr_word(info.cast_const()), 0, 0, 0, 0, 0]).map(drop))
 }}
 
 export! { "GLIBC_2.2.5";

@@ -84,12 +84,12 @@ fn mask(how: i32) {
     let mut set = sigset_t { __val: [0; 16] };
     sig::sigemptyset(Some(&mut set));
     sig::sigaddset(Some(&mut set), SIGALRM);
-    assert_eq!(sig::sigprocmask(how, Some(&set), None), 0);
+    assert_eq!(sig::sigprocmask(how, core::ptr::from_ref(&set), core::ptr::null_mut()), 0);
 }
 
 fn timer(us: i64) {
     let t = Timeval { sec: 0, usec: us };
-    assert_eq!(tm::setitimer(ITIMER_REAL, Some(&Itimerval { interval: t, value: t }), None), 0);
+    assert_eq!(tm::setitimer(ITIMER_REAL, core::ptr::from_ref(&Itimerval { interval: t, value: t }), core::ptr::null_mut()), 0);
 }
 
 fn signal_body() -> bool {
@@ -116,7 +116,7 @@ fn signal_body() -> bool {
     mask(SIG_BLOCK);
     let mut act = CSigaction::new(on_alarm as extern "C" fn(i32) as usize, SigSet::empty(), 0);
     act.flags = SA_RESTART;
-    assert_eq!(sig::sigaction(SIGALRM, Some(&act), None), 0);
+    assert_eq!(sig::sigaction(SIGALRM, core::ptr::from_ref(&act), core::ptr::null_mut()), 0);
     timer(1000);
     let start = std::time::Instant::now();
     let (mut outer_bad, mut runs) = (0u32, 0u32);

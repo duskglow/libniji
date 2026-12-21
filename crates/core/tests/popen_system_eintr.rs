@@ -112,13 +112,13 @@ fn status_field(out: &str, key: &str) -> u64 {
 /// Install `count_signal` for `sig` WITHOUT `SA_RESTART`.
 fn catch(sig: i32) {
     let sa = niji_legacy::signal_compat::CSigaction::new(handler_addr(), niji_kernel::uapi::SigSet::empty(), 0);
-    assert_eq!(sg::sigaction(sig, Some(&sa), None), 0);
+    assert_eq!(sg::sigaction(sig, core::ptr::from_ref(&sa), core::ptr::null_mut()), 0);
 }
 
 /// The disposition of `sig`: "default", "ignored", "handler" or "other".
 fn disp(sig: i32) -> &'static str {
     let mut sa = niji_legacy::signal_compat::CSigaction::new(0, niji_kernel::uapi::SigSet::empty(), 0);
-    sg::sigaction(sig, None, Some(&mut sa));
+    sg::sigaction(sig, core::ptr::null(), core::ptr::from_mut(&mut sa));
     match sa.handler {
         0 => "default",
         1 => "ignored",
@@ -226,7 +226,7 @@ fn system_signal_state_during_and_after() {
             let script = format!("grep -E '^Sig(Blk|Ign):' /proc/{}/task/{}/status | sed 's/^/R:caller /'", x::getpid(), x::gettid());
             let r = x::system(cs(&script).as_ptr());
             let mut m = niji_abi::layout::sigset_t { __val: [0; 16] };
-            sg::sigprocmask(0, None, Some(&mut m));
+            sg::sigprocmask(0, core::ptr::null(), core::ptr::from_mut(&mut m));
             say(&format!("R:after {r} int={} quit={} chld={} blocked={} hits={}\n", disp(SIGINT), disp(SIGQUIT), disp(SIGCHLD), sg::sigismember(Some(&m), SIGCHLD), HITS.load(Ordering::SeqCst)));
             sg::signal(SIGINT, 1);
             let r = x::system(cs("exit 0").as_ptr());

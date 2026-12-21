@@ -207,6 +207,41 @@ pub(crate) fn close_point(fd: Fd) -> i64 {
     r
 }
 
+/// `clock_nanosleep(2)` with raw caller pointers (supports `req == rem` aliasing and kernel `EFAULT`).
+pub(crate) fn clock_nanosleep_raw<const CP: bool>(clock: i32, flags: u32, req: *const Timespec, rem: *mut Timespec) -> KResult<()> {
+    unit(call::<CP>(nr::CLOCK_NANOSLEEP, [i64::from(clock), u(flags), req.cast::<c_void>().raw(), rem.cast::<c_void>().raw(), 0, 0]))
+}
+
+/// `pselect6(2)` with raw caller fd_set pointers (supports aliasing `r`/`w`/`e` and kernel `EFAULT`).
+pub(crate) fn pselect6_raw<const CP: bool>(
+    nfds: u32,
+    r: *mut FdSet,
+    w: *mut FdSet,
+    e: *mut FdSet,
+    timeout: *mut Timespec,
+    mask: Option<&SigSet>,
+) -> KResult<usize> {
+    if nfds > 1024 {
+        return Err(Errno::EINVAL);
+    }
+    let sig = mask.map(|mk| [ptr::from_ref(mk).expose_provenance(), 8usize]);
+    let sigp: *const c_void = sig.as_ref().map_or(ptr::null(), |s| s.as_ptr().cast());
+    size(call::<CP>(
+        nr::PSELECT6,
+        [u(nfds), r.cast::<c_void>().raw(), w.cast::<c_void>().raw(), e.cast::<c_void>().raw(), timeout.cast::<c_void>().raw(), sigp.raw()],
+    ))
+}
+
+/// `mq_timedsend(2)` with raw caller timeout pointer.
+pub(crate) fn mq_timedsend_raw<const CP: bool>(fd: Fd, msg: &[u8], prio: u32, timeout: *const Timespec) -> KResult<()> {
+    unit(call::<CP>(nr::MQ_TIMEDSEND, [f(fd), b(msg).raw(), z(msg.len()), u(prio), timeout.cast::<c_void>().raw(), 0]))
+}
+
+/// `mq_timedreceive(2)` with raw caller priority and timeout pointers.
+pub(crate) fn mq_timedreceive_raw<const CP: bool>(fd: Fd, buf: &mut [u8], prio: *mut u32, timeout: *const Timespec) -> KResult<usize> {
+    size(call::<CP>(nr::MQ_TIMEDRECEIVE, [f(fd), bm(buf).raw(), z(buf.len()), prio.cast::<c_void>().raw(), timeout.cast::<c_void>().raw(), 0]))
+}
+
 /// A blocking system call by number, a cancellation point in the `CP` kernel.
 macro_rules! sc {
     ($nr:expr; $($arg:expr),* $(,)?) => {{
@@ -477,10 +512,10 @@ impl<const CP: bool> CSysImpl<CP> {
     /// `gettimeofday(tv, NULL)` through the vDSO when its slot is already resolved; `Err(tv)` gives
     /// `tv` back otherwise (as [`Self::vdso_time_ready`]). The zone is never asked of it (D-23.1).
     #[inline(always)]
-    pub fn vdso_gettimeofday_ready<'a>(&self, tv: Option<&'a mut Timeval>) -> Result<KResult<()>, Option<&'a mut Timeval>> {
+    pub fn vdso_gettimeofday_ready(&self, tv: *mut Timeval) -> Result<KResult<()>, *mut Timeval> {
         match vdso_ready(V_GETTIMEOFDAY) {
             0 => Err(tv),
-            func => Ok(unit(ffi::niji_machine_vtail2(om(tv), ptr::null_mut(), func))),
+            func => Ok(unit(ffi::niji_machine_vtail2(tv.cast(), ptr::null_mut(), func))),
         }
     }
 
@@ -488,8 +523,8 @@ impl<const CP: bool> CSysImpl<CP> {
     /// when the kernel has no vDSO `gettimeofday`. Resolves the slot on the first call. The zone
     /// is never asked of it (D-23.1).
     #[inline(always)]
-    pub fn vdso_gettimeofday(&self, tv: Option<&mut Timeval>) -> Option<KResult<()>> {
-        vdso_fn(V_GETTIMEOFDAY).map(|func| unit(ffi::niji_machine_vtail2(om(tv), ptr::null_mut(), func)))
+    pub fn vdso_gettimeofday(&self, tv: *mut Timeval) -> Option<KResult<()>> {
+        vdso_fn(V_GETTIMEOFDAY).map(|func| unit(ffi::niji_machine_vtail2(tv.cast(), ptr::null_mut(), func)))
     }
 
     /// `gettimeofday` through the system call.

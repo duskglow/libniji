@@ -147,41 +147,41 @@ fn single(test: &str, body: fn(&CSys) -> i32) {
 #[test]
 fn sym_adjtime() {
     let mut old = Timeval { sec: 9, usec: 9 };
-    assert_eq!(s::adjtime(None, Some(&mut old)), 0, "NULL delta: only read the pending slew");
+    assert_eq!(s::adjtime(core::ptr::null(), core::ptr::from_mut(&mut old)), 0, "NULL delta: only read the pending slew");
     assert!(old.sec.abs() < 3600 && old.usec.abs() < 1_000_000);
     errno::set_raw(0);
-    assert!(fails(s::adjtime(Some(&Timeval { sec: 1_000_000, usec: 0 }), None) as isize, EINVAL), "beyond glibc's range");
+    assert!(fails(s::adjtime(core::ptr::from_ref(&Timeval { sec: 1_000_000, usec: 0 }), core::ptr::null_mut()) as isize, EINVAL), "beyond glibc's range");
     if !root() {
-        assert!(fails(s::adjtime(Some(&Timeval { sec: 0, usec: 1 }), None) as isize, EPERM));
+        assert!(fails(s::adjtime(core::ptr::from_ref(&Timeval { sec: 0, usec: 1 }), core::ptr::null_mut()) as isize, EPERM));
     }
 }
 
 #[test]
 fn sym___adjtimex() {
     let mut tx = Timex::default();
-    let state = s::__adjtimex(Some(&mut tx));
+    let state = s::__adjtimex(core::ptr::from_mut(&mut tx));
     assert!((0..=5).contains(&state), "TIME_OK .. TIME_ERROR: {state}");
     assert!(tx.tick > 0 && tx.precision > 0, "the kernel filled the record");
     errno::set_raw(0);
     tx.modes = 0x0001; // ADJ_OFFSET
     if !root() {
-        assert!(fails(s::__adjtimex(Some(&mut tx)) as isize, EPERM));
+        assert!(fails(s::__adjtimex(core::ptr::from_mut(&mut tx)) as isize, EPERM));
     }
-    assert!(fails(s::__adjtimex(None) as isize, EFAULT));
+    assert!(fails(s::__adjtimex(core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_adjtimex() {
     let mut tx = Timex::default();
-    let state = s::adjtimex(Some(&mut tx));
+    let state = s::adjtimex(core::ptr::from_mut(&mut tx));
     assert!((0..=5).contains(&state), "TIME_OK .. TIME_ERROR: {state}");
     assert!(tx.tick > 0 && tx.precision > 0, "the kernel filled the record");
     errno::set_raw(0);
     tx.modes = 0x0001; // ADJ_OFFSET
     if !root() {
-        assert!(fails(s::adjtimex(Some(&mut tx)) as isize, EPERM));
+        assert!(fails(s::adjtimex(core::ptr::from_mut(&mut tx)) as isize, EPERM));
     }
-    assert!(fails(s::adjtimex(None) as isize, EFAULT));
+    assert!(fails(s::adjtimex(core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
@@ -197,19 +197,19 @@ fn sym_alarm() {
         // ITIMER_REAL is the same timer, both ways.
         let mut cur = itv(9, 9);
         s::alarm(3);
-        if s::getitimer(ITIMER_REAL, Some(&mut cur)) != 0 || us(cur.interval) != 0 || !(2_000_000..=3_000_000).contains(&us(cur.value)) {
+        if s::getitimer(ITIMER_REAL, core::ptr::from_mut(&mut cur)) != 0 || us(cur.interval) != 0 || !(2_000_000..=3_000_000).contains(&us(cur.value)) {
             return 3;
         }
-        s::setitimer(ITIMER_REAL, Some(&itv(4_000_000, 250_000)), None);
-        if s::alarm(0) != 4 || s::getitimer(ITIMER_REAL, Some(&mut cur)) != 0 || cur != itv(0, 0) {
+        s::setitimer(ITIMER_REAL, core::ptr::from_ref(&itv(4_000_000, 250_000)), core::ptr::null_mut());
+        if s::alarm(0) != 4 || s::getitimer(ITIMER_REAL, core::ptr::from_mut(&mut cur)) != 0 || cur != itv(0, 0) {
             return 4;
         }
         // The remainder is rounded to the nearest second (and a partial second is never 0).
-        s::setitimer(ITIMER_REAL, Some(&itv(1_600_000, 0)), None);
+        s::setitimer(ITIMER_REAL, core::ptr::from_ref(&itv(1_600_000, 0)), core::ptr::null_mut());
         if s::alarm(0) != 2 {
             return 5;
         }
-        s::setitimer(ITIMER_REAL, Some(&itv(300_000, 0)), None);
+        s::setitimer(ITIMER_REAL, core::ptr::from_ref(&itv(300_000, 0)), core::ptr::null_mut());
         if s::alarm(0) != 1 {
             return 6;
         }
@@ -265,9 +265,9 @@ fn sym_clock() {
 #[test]
 fn sym_clock_adjtime() {
     let mut tx = Timex::default();
-    assert!(s::clock_adjtime(0, Some(&mut tx)) >= 0);
+    assert!(s::clock_adjtime(0, core::ptr::from_mut(&mut tx)) >= 0);
     errno::set_raw(0);
-    assert!(fails(s::clock_adjtime(1, Some(&mut tx)) as isize, EINVAL) || errno::get() == 95, "only CLOCK_REALTIME and PTP clocks");
+    assert!(fails(s::clock_adjtime(1, core::ptr::from_mut(&mut tx)) as isize, EINVAL) || errno::get() == 95, "only CLOCK_REALTIME and PTP clocks");
 }
 
 #[test]
@@ -316,12 +316,12 @@ fn sym_clock_nanosleep() {
     s::clock_gettime(1, Some(&mut now_));
     let until = Timespec { sec: now_.sec, nsec: now_.nsec + 10_000_000 };
     let until = if until.nsec >= 1_000_000_000 { Timespec { sec: until.sec + 1, nsec: until.nsec - 1_000_000_000 } } else { until };
-    assert_eq!(s::clock_nanosleep(1, 1, Some(&until), None), 0, "TIMER_ABSTIME");
+    assert_eq!(s::clock_nanosleep(1, 1, core::ptr::from_ref(&until), core::ptr::null_mut()), 0, "TIMER_ABSTIME");
     let mut after = Timespec::default();
     s::clock_gettime(1, Some(&mut after));
     assert!((after.sec, after.nsec) >= (until.sec, until.nsec));
     errno::set_raw(0);
-    assert_eq!(s::clock_nanosleep(3, 0, Some(&now_), None), EINVAL, "the thread CPU clock; returned, not in errno");
+    assert_eq!(s::clock_nanosleep(3, 0, core::ptr::from_ref(&now_), core::ptr::null_mut()), EINVAL, "the thread CPU clock; returned, not in errno");
     assert_eq!(errno::get(), 0);
     // The process CPU clock advances only while a thread of this process runs: a thread spins
     // until the sleep returns (under cargo-nextest the test is alone in its process, and a sleep
@@ -335,7 +335,7 @@ fn sym_clock_nanosleep() {
             }
         })
     };
-    let r = s::clock_nanosleep(2, 0, Some(&Timespec { sec: 0, nsec: 1000 }), None);
+    let r = s::clock_nanosleep(2, 0, core::ptr::from_ref(&Timespec { sec: 0, nsec: 1000 }), core::ptr::null_mut());
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     spin.join().unwrap();
     assert_eq!(r, 0, "the process CPU clock");
@@ -347,10 +347,10 @@ fn sym_clock_settime() {
     s::clock_gettime(0, Some(&mut ts));
     errno::set_raw(0);
     if !root() {
-        assert!(fails(s::clock_settime(0, Some(&ts)) as isize, EPERM), "CAP_SYS_TIME");
+        assert!(fails(s::clock_settime(0, core::ptr::from_ref(&ts)) as isize, EPERM), "CAP_SYS_TIME");
     }
-    assert!(fails(s::clock_settime(1, Some(&ts)) as isize, EINVAL), "CLOCK_MONOTONIC is not settable");
-    assert!(fails(s::clock_settime(0, None) as isize, EFAULT));
+    assert!(fails(s::clock_settime(1, core::ptr::from_ref(&ts)) as isize, EINVAL), "CLOCK_MONOTONIC is not settable");
+    assert!(fails(s::clock_settime(0, core::ptr::null()) as isize, EFAULT));
 }
 
 #[test]
@@ -416,24 +416,24 @@ fn sym_ftime() {
 fn sym_getitimer() {
     single("sym_getitimer", |k| {
         let mut cur = itv(7, 7);
-        if s::getitimer(ITIMER_VIRTUAL, Some(&mut cur)) != 0 || cur != itv(0, 0) {
+        if s::getitimer(ITIMER_VIRTUAL, core::ptr::from_mut(&mut cur)) != 0 || cur != itv(0, 0) {
             return 1;
         }
-        if s::setitimer(ITIMER_VIRTUAL, Some(&itv(1_000_000, 20_000)), None) != 0 {
+        if s::setitimer(ITIMER_VIRTUAL, core::ptr::from_ref(&itv(1_000_000, 20_000)), core::ptr::null_mut()) != 0 {
             return 2;
         }
         // (The kernel reports a CPU-time timer rounded up to its tick.)
-        if s::getitimer(ITIMER_VIRTUAL, Some(&mut cur)) != 0 || us(cur.interval) != 20_000 || !(900_000..=1_100_000).contains(&us(cur.value)) {
+        if s::getitimer(ITIMER_VIRTUAL, core::ptr::from_mut(&mut cur)) != 0 || us(cur.interval) != 20_000 || !(900_000..=1_100_000).contains(&us(cur.value)) {
             return 3;
         }
         // An unknown timer (the object untouched), and a NULL object.
         let mut keep = itv(7, 7);
         errno::set_raw(0);
-        if s::getitimer(3, Some(&mut keep)) != -1 || errno::get() != EINVAL || keep != itv(7, 7) {
+        if s::getitimer(3, core::ptr::from_mut(&mut keep)) != -1 || errno::get() != EINVAL || keep != itv(7, 7) {
             return 4;
         }
         errno::set_raw(0);
-        if s::getitimer(ITIMER_REAL, None) != -1 || errno::get() != EFAULT {
+        if s::getitimer(ITIMER_REAL, core::ptr::null_mut()) != -1 || errno::get() != EFAULT {
             return 5;
         }
         let _ = k;
@@ -444,10 +444,10 @@ fn sym_getitimer() {
 fn sym___gettimeofday() {
     let mut tv = Timeval { sec: 0, usec: -1 };
     let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
-    assert_eq!(s::__gettimeofday(Some(&mut tv), Some(&mut tz)), 0);
+    assert_eq!(s::__gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::from_mut(&mut tz)), 0);
     assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds");
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "the obsolete zone is zero-filled");
-    assert_eq!(s::__gettimeofday(None, None), 0);
+    assert_eq!(s::__gettimeofday(core::ptr::null_mut(), core::ptr::null_mut()), 0);
 }
 
 #[test]
@@ -456,17 +456,17 @@ fn sym_gettimeofday() {
     // stored all the same. The zone calls below then run with the slots resolved.
     for _ in 0..2 {
         let mut tv = Timeval { sec: 0, usec: -1 };
-        assert_eq!(s::gettimeofday(Some(&mut tv), None), 0);
+        assert_eq!(s::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::null_mut()), 0);
         assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds without a zone");
     }
     let mut tv = Timeval { sec: 0, usec: -1 };
     let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
-    assert_eq!(s::gettimeofday(Some(&mut tv), Some(&mut tz)), 0);
+    assert_eq!(s::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::from_mut(&mut tz)), 0);
     assert!((tv.sec as f64 - now()).abs() < 2.0 && (0..1_000_000).contains(&tv.usec), "microseconds");
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "the obsolete zone is zero-filled");
-    assert_eq!(s::gettimeofday(None, None), 0);
+    assert_eq!(s::gettimeofday(core::ptr::null_mut(), core::ptr::null_mut()), 0);
     let mut tz = Timezone { minuteswest: 7, dsttime: 7 };
-    assert_eq!(s::gettimeofday(None, Some(&mut tz)), 0);
+    assert_eq!(s::gettimeofday(core::ptr::null_mut(), core::ptr::from_mut(&mut tz)), 0);
     assert_eq!((tz.minuteswest, tz.dsttime), (0, 0), "a zone alone is zero-filled");
 }
 
@@ -626,12 +626,12 @@ fn sym_nanosleep() {
     let t = Instant::now();
     let req = Timespec { sec: 0, nsec: 15_000_000 };
     let mut rem = Timespec { sec: 9, nsec: 9 };
-    assert_eq!(s::nanosleep(Some(&req), Some(&mut rem)), 0);
+    assert_eq!(s::nanosleep(core::ptr::from_ref(&req), core::ptr::from_mut(&mut rem)), 0);
     spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(15));
     errno::set_raw(0);
-    assert!(fails(s::nanosleep(Some(&Timespec { sec: 0, nsec: 1_000_000_000 }), None) as isize, EINVAL));
-    assert!(fails(s::nanosleep(Some(&Timespec { sec: -1, nsec: 0 }), None) as isize, EINVAL));
-    assert!(fails(s::nanosleep(None, None) as isize, EFAULT));
+    assert!(fails(s::nanosleep(core::ptr::from_ref(&Timespec { sec: 0, nsec: 1_000_000_000 }), core::ptr::null_mut()) as isize, EINVAL));
+    assert!(fails(s::nanosleep(core::ptr::from_ref(&Timespec { sec: -1, nsec: 0 }), core::ptr::null_mut()) as isize, EINVAL));
+    assert!(fails(s::nanosleep(core::ptr::null(), core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
@@ -639,26 +639,26 @@ fn sym___nanosleep() {
     let t = Instant::now();
     let req = Timespec { sec: 0, nsec: 15_000_000 };
     let mut rem = Timespec { sec: 9, nsec: 9 };
-    assert_eq!(s::__nanosleep(Some(&req), Some(&mut rem)), 0);
+    assert_eq!(s::__nanosleep(core::ptr::from_ref(&req), core::ptr::from_mut(&mut rem)), 0);
     spectest::elapsed::assert_not_before("not before its time", t, Duration::from_millis(15));
     errno::set_raw(0);
-    assert!(fails(s::__nanosleep(Some(&Timespec { sec: 0, nsec: 1_000_000_000 }), None) as isize, EINVAL));
-    assert!(fails(s::__nanosleep(Some(&Timespec { sec: -1, nsec: 0 }), None) as isize, EINVAL));
-    assert!(fails(s::__nanosleep(None, None) as isize, EFAULT));
+    assert!(fails(s::__nanosleep(core::ptr::from_ref(&Timespec { sec: 0, nsec: 1_000_000_000 }), core::ptr::null_mut()) as isize, EINVAL));
+    assert!(fails(s::__nanosleep(core::ptr::from_ref(&Timespec { sec: -1, nsec: 0 }), core::ptr::null_mut()) as isize, EINVAL));
+    assert!(fails(s::__nanosleep(core::ptr::null(), core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_ntp_adjtime() {
     let mut tx = Timex::default();
-    let state = s::ntp_adjtime(Some(&mut tx));
+    let state = s::ntp_adjtime(core::ptr::from_mut(&mut tx));
     assert!((0..=5).contains(&state), "TIME_OK .. TIME_ERROR: {state}");
     assert!(tx.tick > 0 && tx.precision > 0, "the kernel filled the record");
     errno::set_raw(0);
     tx.modes = 0x0001; // ADJ_OFFSET
     if !root() {
-        assert!(fails(s::ntp_adjtime(Some(&mut tx)) as isize, EPERM));
+        assert!(fails(s::ntp_adjtime(core::ptr::from_mut(&mut tx)) as isize, EPERM));
     }
-    assert!(fails(s::ntp_adjtime(None) as isize, EFAULT));
+    assert!(fails(s::ntp_adjtime(core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
@@ -686,18 +686,18 @@ fn sym_ntp_gettimex() {
 fn sym_setitimer() {
     single("sym_setitimer", |_| {
         let mut old = itv(7, 7);
-        if s::setitimer(ITIMER_REAL, Some(&itv(3_000_000, 250_000)), Some(&mut old)) != 0 || old != itv(0, 0) {
+        if s::setitimer(ITIMER_REAL, core::ptr::from_ref(&itv(3_000_000, 250_000)), core::ptr::from_mut(&mut old)) != 0 || old != itv(0, 0) {
             return 1;
         }
         // The old setting; ITIMER_REAL is alarm's timer.
-        if s::setitimer(ITIMER_REAL, Some(&itv(3_000_000, 250_000)), Some(&mut old)) != 0 || us(old.interval) != 250_000 || us(old.value) > 3_000_000 {
+        if s::setitimer(ITIMER_REAL, core::ptr::from_ref(&itv(3_000_000, 250_000)), core::ptr::from_mut(&mut old)) != 0 || us(old.interval) != 250_000 || us(old.value) > 3_000_000 {
             return 2;
         }
         if s::alarm(0) != 3 {
             return 3;
         }
         let mut cur = itv(7, 7);
-        if s::getitimer(ITIMER_REAL, Some(&mut cur)) != 0 || cur != itv(0, 0) {
+        if s::getitimer(ITIMER_REAL, core::ptr::from_mut(&mut cur)) != 0 || cur != itv(0, 0) {
             return 4;
         }
         // Invalid timers and fields (the old object untouched).
@@ -712,13 +712,13 @@ fn sym_setitimer() {
         for (i, (which, v)) in bad.iter().enumerate() {
             let mut keep = itv(7, 7);
             errno::set_raw(0);
-            if s::setitimer(*which, Some(v), Some(&mut keep)) != -1 || errno::get() != EINVAL || keep != itv(7, 7) {
+            if s::setitimer(*which, core::ptr::from_ref(v), core::ptr::from_mut(&mut keep)) != -1 || errno::get() != EINVAL || keep != itv(7, 7) {
                 return 10 + i as i32;
             }
         }
         // A NULL setting is EFAULT (S6; glibc passes it to the kernel, which takes it as zero).
         errno::set_raw(0);
-        if s::setitimer(ITIMER_REAL, None, None) != -1 || errno::get() != EFAULT {
+        if s::setitimer(ITIMER_REAL, core::ptr::null(), core::ptr::null_mut()) != -1 || errno::get() != EFAULT {
             return 5;
         }
         0
@@ -729,11 +729,11 @@ fn sym_settimeofday() {
     let tv = Timeval { sec: 1, usec: 0 };
     let tz = Timezone { minuteswest: 0, dsttime: 0 };
     errno::set_raw(0);
-    assert!(fails(s::settimeofday(Some(&tv), Some(&tz)) as isize, EINVAL), "a time zone with a time (2.31+)");
-    assert!(fails(s::settimeofday(Some(&Timeval { sec: 1, usec: 1_000_000 }), None) as isize, EINVAL));
+    assert!(fails(s::settimeofday(core::ptr::from_ref(&tv), core::ptr::from_ref(&tz)) as isize, EINVAL), "a time zone with a time (2.31+)");
+    assert!(fails(s::settimeofday(core::ptr::from_ref(&Timeval { sec: 1, usec: 1_000_000 }), core::ptr::null()) as isize, EINVAL));
     if !root() {
-        assert!(fails(s::settimeofday(Some(&tv), None) as isize, EPERM));
-        assert!(fails(s::settimeofday(None, Some(&tz)) as isize, EPERM), "the zone-only call reaches the kernel");
+        assert!(fails(s::settimeofday(core::ptr::from_ref(&tv), core::ptr::null()) as isize, EPERM));
+        assert!(fails(s::settimeofday(core::ptr::null(), core::ptr::from_ref(&tz)) as isize, EPERM), "the zone-only call reaches the kernel");
     }
 }
 
@@ -858,18 +858,18 @@ fn sym_timer_gettime() {
     for ev in [none(), thread_event(0)] {
         let t = create(1, Some(&ev)).unwrap();
         let mut cur = its(ms(7), ms(7));
-        assert_eq!(s::timer_gettime(tid(t), Some(&mut cur)), 0);
+        assert_eq!(s::timer_gettime(tid(t), core::ptr::from_mut(&mut cur)), 0);
         assert_eq!(cur, Itimerspec::default(), "disarmed");
-        s::timer_settime(tid(t), 0, Some(&its(ms(5000), ms(250))), None);
-        assert_eq!(s::timer_gettime(tid(t), Some(&mut cur)), 0);
+        s::timer_settime(tid(t), 0, core::ptr::from_ref(&its(ms(5000), ms(250))), core::ptr::null_mut());
+        assert_eq!(s::timer_gettime(tid(t), core::ptr::from_mut(&mut cur)), 0);
         assert_eq!(cur.interval, ms(250));
         assert!((4_000_000_000..=5_000_000_000).contains(&ns(cur.value)), "{cur:?}");
         errno::set_raw(0);
-        assert_eq!(s::timer_gettime(tid(t), None), -1);
+        assert_eq!(s::timer_gettime(tid(t), core::ptr::null_mut()), -1);
         assert_eq!(errno::get(), EFAULT);
         s::timer_delete(tid(t));
         errno::set_raw(0);
-        assert_eq!(s::timer_gettime(tid(t), Some(&mut cur)), -1, "a deleted timer");
+        assert_eq!(s::timer_gettime(tid(t), core::ptr::from_mut(&mut cur)), -1, "a deleted timer");
         assert_eq!(errno::get(), EINVAL);
     }
 }
@@ -878,23 +878,23 @@ fn sym_timer_settime() {
     for ev in [none(), thread_event(0)] {
         let t = create(1, Some(&ev)).unwrap();
         let mut old = its(ms(7), ms(7));
-        assert_eq!(s::timer_settime(tid(t), 0, Some(&its(ms(5000), ms(0))), Some(&mut old)), 0);
+        assert_eq!(s::timer_settime(tid(t), 0, core::ptr::from_ref(&its(ms(5000), ms(0))), core::ptr::from_mut(&mut old)), 0);
         assert_eq!(old, Itimerspec::default(), "it was disarmed");
-        assert_eq!(s::timer_settime(tid(t), 0, Some(&its(ms(3000), ms(100))), Some(&mut old)), 0);
+        assert_eq!(s::timer_settime(tid(t), 0, core::ptr::from_ref(&its(ms(3000), ms(100))), core::ptr::from_mut(&mut old)), 0);
         assert!((4_000_000_000..=5_000_000_000).contains(&ns(old.value)) && ns(old.interval) == 0, "{old:?}");
         // Absolute, on the timer's clock.
         let mut now = Timespec::default();
         s::clock_gettime(1, Some(&mut now));
         let at = Timespec { sec: now.sec + 2, nsec: now.nsec };
-        assert_eq!(s::timer_settime(tid(t), 1, Some(&its(at, ms(0))), None), 0);
+        assert_eq!(s::timer_settime(tid(t), 1, core::ptr::from_ref(&its(at, ms(0))), core::ptr::null_mut()), 0);
         let mut cur = Itimerspec::default();
-        s::timer_gettime(tid(t), Some(&mut cur));
+        s::timer_gettime(tid(t), core::ptr::from_mut(&mut cur));
         assert!((1_000_000_000..=2_000_000_000).contains(&ns(cur.value)), "{cur:?}");
         // Unknown flags are ignored.
-        assert_eq!(s::timer_settime(tid(t), 2, Some(&its(ms(0), ms(0))), None), 0);
-        assert_eq!(s::timer_settime(tid(t), -2, Some(&its(ms(0), ms(0))), None), 0);
+        assert_eq!(s::timer_settime(tid(t), 2, core::ptr::from_ref(&its(ms(0), ms(0))), core::ptr::null_mut()), 0);
+        assert_eq!(s::timer_settime(tid(t), -2, core::ptr::from_ref(&its(ms(0), ms(0))), core::ptr::null_mut()), 0);
         // Invalid settings: EINVAL, and the timer unchanged.
-        s::timer_settime(tid(t), 0, Some(&its(ms(5000), ms(0))), None);
+        s::timer_settime(tid(t), 0, core::ptr::from_ref(&its(ms(5000), ms(0))), core::ptr::null_mut());
         let bad = [
             its(Timespec { sec: 0, nsec: 1_000_000_000 }, ms(0)),
             its(ms(1000), Timespec { sec: 0, nsec: 1_000_000_000 }),
@@ -903,17 +903,17 @@ fn sym_timer_settime() {
         ];
         for b in &bad {
             errno::set_raw(0);
-            assert_eq!(s::timer_settime(tid(t), 0, Some(b), None), -1, "{b:?}");
+            assert_eq!(s::timer_settime(tid(t), 0, core::ptr::from_ref(b), core::ptr::null_mut()), -1, "{b:?}");
             assert_eq!(errno::get(), EINVAL);
         }
         errno::set_raw(0);
-        assert_eq!(s::timer_settime(tid(t), 0, None, None), -1, "NULL setting");
+        assert_eq!(s::timer_settime(tid(t), 0, core::ptr::null(), core::ptr::null_mut()), -1, "NULL setting");
         assert_eq!(errno::get(), EINVAL);
-        s::timer_gettime(tid(t), Some(&mut cur));
+        s::timer_gettime(tid(t), core::ptr::from_mut(&mut cur));
         assert!(ns(cur.value) > 4_000_000_000, "unchanged: {cur:?}");
         s::timer_delete(tid(t));
         errno::set_raw(0);
-        assert_eq!(s::timer_settime(tid(t), 0, Some(&its(ms(1), ms(0))), None), -1, "a deleted timer");
+        assert_eq!(s::timer_settime(tid(t), 0, core::ptr::from_ref(&its(ms(1), ms(0))), core::ptr::null_mut()), -1, "a deleted timer");
         assert_eq!(errno::get(), EINVAL);
     }
 }
@@ -942,52 +942,52 @@ fn sym_timerfd_create() {
 fn sym_timerfd_gettime() {
     let fd = s::timerfd_create(1, TFD_CLOEXEC);
     let mut cur = its(ms(7), ms(7));
-    assert_eq!(s::timerfd_gettime(fd, Some(&mut cur)), 0);
+    assert_eq!(s::timerfd_gettime(fd, core::ptr::from_mut(&mut cur)), 0);
     assert_eq!(cur, Itimerspec::default(), "disarmed");
-    s::timerfd_settime(fd, 0, Some(&its(ms(5000), ms(20))), None);
-    assert_eq!(s::timerfd_gettime(fd, Some(&mut cur)), 0);
+    s::timerfd_settime(fd, 0, core::ptr::from_ref(&its(ms(5000), ms(20))), core::ptr::null_mut());
+    assert_eq!(s::timerfd_gettime(fd, core::ptr::from_mut(&mut cur)), 0);
     assert!(cur.interval == ms(20) && (4_000_000_000..=5_000_000_000).contains(&ns(cur.value)), "{cur:?}");
     errno::set_raw(0);
-    assert_eq!(s::timerfd_gettime(fd, None), -1);
+    assert_eq!(s::timerfd_gettime(fd, core::ptr::null_mut()), -1);
     assert_eq!(errno::get(), EFAULT);
     let _ = CSys.close(Fd::new(fd));
     errno::set_raw(0);
-    assert_eq!(s::timerfd_gettime(931, Some(&mut cur)), -1, "a closed descriptor");
+    assert_eq!(s::timerfd_gettime(931, core::ptr::from_mut(&mut cur)), -1, "a closed descriptor");
     assert_eq!(errno::get(), EBADF);
 }
 #[test]
 fn sym_timerfd_settime() {
     let fd = s::timerfd_create(1, TFD_CLOEXEC);
     let mut old = its(ms(7), ms(7));
-    assert_eq!(s::timerfd_settime(fd, 0, Some(&its(ms(5000), ms(20))), Some(&mut old)), 0);
+    assert_eq!(s::timerfd_settime(fd, 0, core::ptr::from_ref(&its(ms(5000), ms(20))), core::ptr::from_mut(&mut old)), 0);
     assert_eq!(old, Itimerspec::default());
-    assert_eq!(s::timerfd_settime(fd, 0, Some(&its(ms(0), ms(0))), Some(&mut old)), 0, "disarm");
+    assert_eq!(s::timerfd_settime(fd, 0, core::ptr::from_ref(&its(ms(0), ms(0))), core::ptr::from_mut(&mut old)), 0, "disarm");
     assert!(old.interval == ms(20) && ns(old.value) > 4_000_000_000, "{old:?}");
     let mut now = Timespec::default();
     s::clock_gettime(1, Some(&mut now));
-    assert_eq!(s::timerfd_settime(fd, 1, Some(&its(Timespec { sec: now.sec + 2, nsec: 0 }, ms(0))), None), 0, "TFD_TIMER_ABSTIME");
+    assert_eq!(s::timerfd_settime(fd, 1, core::ptr::from_ref(&its(Timespec { sec: now.sec + 2, nsec: 0 }, ms(0))), core::ptr::null_mut()), 0, "TFD_TIMER_ABSTIME");
     for (flags, v) in [(4, its(ms(1), ms(0))), (0, its(Timespec { sec: 0, nsec: 1_000_000_000 }, ms(0))), (0, its(Timespec { sec: -1, nsec: 0 }, ms(0)))] {
         errno::set_raw(0);
-        assert_eq!(s::timerfd_settime(fd, flags, Some(&v), None), -1, "flags {flags}, {v:?}");
+        assert_eq!(s::timerfd_settime(fd, flags, core::ptr::from_ref(&v), core::ptr::null_mut()), -1, "flags {flags}, {v:?}");
         assert_eq!(errno::get(), EINVAL);
     }
     errno::set_raw(0);
-    assert_eq!(s::timerfd_settime(fd, 0, None, None), -1, "NULL setting");
+    assert_eq!(s::timerfd_settime(fd, 0, core::ptr::null(), core::ptr::null_mut()), -1, "NULL setting");
     assert_eq!(errno::get(), EFAULT);
     let _ = CSys.close(Fd::new(fd));
     // TFD_TIMER_CANCEL_ON_SET is accepted on a realtime timer (it acts only with ABSTIME).
     let fd = s::timerfd_create(0, TFD_CLOEXEC);
-    assert_eq!(s::timerfd_settime(fd, 2, Some(&its(ms(0), ms(0))), None), 0);
-    assert_eq!(s::timerfd_settime(fd, 3, Some(&its(Timespec { sec: now.sec + 1_000_000_000, nsec: 0 }, ms(0))), None), 0);
+    assert_eq!(s::timerfd_settime(fd, 2, core::ptr::from_ref(&its(ms(0), ms(0))), core::ptr::null_mut()), 0);
+    assert_eq!(s::timerfd_settime(fd, 3, core::ptr::from_ref(&its(Timespec { sec: now.sec + 1_000_000_000, nsec: 0 }, ms(0))), core::ptr::null_mut()), 0);
     let _ = CSys.close(Fd::new(fd));
     // Not a timer, and not a descriptor.
     let [r, w] = CSys.pipe2(0x80000).unwrap();
     errno::set_raw(0);
-    assert_eq!(s::timerfd_settime(r.raw(), 0, Some(&its(ms(1), ms(0))), None), -1, "a pipe");
+    assert_eq!(s::timerfd_settime(r.raw(), 0, core::ptr::from_ref(&its(ms(1), ms(0))), core::ptr::null_mut()), -1, "a pipe");
     assert_eq!(errno::get(), EINVAL);
     let _ = (CSys.close(r), CSys.close(w));
     errno::set_raw(0);
-    assert_eq!(s::timerfd_settime(932, 0, Some(&its(ms(1), ms(0))), None), -1, "a closed descriptor");
+    assert_eq!(s::timerfd_settime(932, 0, core::ptr::from_ref(&its(ms(1), ms(0))), core::ptr::null_mut()), -1, "a closed descriptor");
     assert_eq!(errno::get(), EBADF);
 }
 #[test]
@@ -1074,11 +1074,11 @@ fn sym_ualarm() {
         // It sets ITIMER_REAL, period included.
         s::ualarm(300_000, 100_000);
         let mut cur = itv(7, 7);
-        if s::getitimer(ITIMER_REAL, Some(&mut cur)) != 0 || us(cur.interval) != 100_000 || !(200_000..=300_000).contains(&us(cur.value)) {
+        if s::getitimer(ITIMER_REAL, core::ptr::from_mut(&mut cur)) != 0 || us(cur.interval) != 100_000 || !(200_000..=300_000).contains(&us(cur.value)) {
             return 4;
         }
         s::ualarm(0, 0);
-        if s::getitimer(ITIMER_REAL, Some(&mut cur)) != 0 || cur != itv(0, 0) {
+        if s::getitimer(ITIMER_REAL, core::ptr::from_mut(&mut cur)) != 0 || cur != itv(0, 0) {
             return 5;
         }
         // The microseconds left on alarm's timer; beyond useconds_t, the largest value that is

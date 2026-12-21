@@ -9,6 +9,7 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_void};
 use niji_abi::layout::sigset_t;
+use niji_kernel::errno::KResult;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{SigInfo, StackT, Timespec};
 use niji_legacy::signal_compat::{self, CSigaction, CSigstack, CSigvec};
@@ -16,6 +17,7 @@ use niji_legacy::signal_compat::{self, CSigaction, CSigstack, CSigvec};
 use crate::cancel;
 use crate::conv;
 use crate::export;
+use crate::posix::cptr;
 use crate::raw;
 use crate::ret;
 use crate::strz;
@@ -37,14 +39,21 @@ pub extern "C" fn __libc_allocate_rtsig(high: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigaction(sig: c_int, act: Option<&CSigaction>, oact: Option<&mut CSigaction>) -> c_int {
-    ret::store_if(oact, signal_compat::sigaction(sig, act, sys::restorer_addr(), raw::sigaction))
+pub extern "C" fn sigaction(sig: c_int, act: *const CSigaction, oact: *mut CSigaction) -> c_int {
+    ret::zero(sigaction_raw(sig, act, oact))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __sigaction(sig: c_int, act: Option<&CSigaction>, oact: Option<&mut CSigaction>) -> c_int {
-    ret::store_if(oact, signal_compat::sigaction(sig, act, sys::restorer_addr(), raw::sigaction))
+pub extern "C" fn __sigaction(sig: c_int, act: *const CSigaction, oact: *mut CSigaction) -> c_int {
+    ret::zero(sigaction_raw(sig, act, oact))
 }}
+
+fn sigaction_raw(sig: c_int, act: *const CSigaction, oact: *mut CSigaction) -> KResult<()> {
+    cptr::check_opt_mut(oact)?;
+    let new = cptr::read_opt(act)?;
+    let prev = signal_compat::sigaction(sig, new.as_ref(), sys::restorer_addr(), raw::sigaction)?;
+    cptr::write_opt(oact, prev)
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn signal(sig: c_int, handler: usize) -> usize {
@@ -97,9 +106,16 @@ pub extern "C" fn sigignore(sig: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigvec(sig: c_int, vec: Option<&CSigvec>, ovec: Option<&mut CSigvec>) -> c_int {
-    ret::store_if(ovec, signal_compat::sigvec(sig, vec, sys::restorer_addr(), raw::sigaction))
+pub extern "C" fn sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> c_int {
+    ret::zero(sigvec_raw(sig, vec, ovec))
 }}
+
+fn sigvec_raw(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> KResult<()> {
+    cptr::check_opt_mut(ovec)?;
+    let new = cptr::read_opt(vec)?;
+    let prev = signal_compat::sigvec(sig, new.as_ref(), sys::restorer_addr(), raw::sigaction)?;
+    cptr::write_opt(ovec, prev)
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn sigreturn(_context: *mut c_void) -> c_int {
@@ -117,21 +133,26 @@ pub extern "C" fn raise(sig: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigprocmask(how: c_int, set: Option<&sigset_t>, oset: Option<&mut sigset_t>) -> c_int {
-    ret::zero(signal_compat::sigprocmask(&CSys, how, set).map(|old| report_mask(oset, old)))
+pub extern "C" fn sigprocmask(how: c_int, set: *const sigset_t, oset: *mut sigset_t) -> c_int {
+    ret::zero(sigprocmask_raw(how, set, oset))
 }}
 
 export! { "GLIBC_2.32";
-pub extern "C" fn pthread_sigmask(how: c_int, set: Option<&sigset_t>, oset: Option<&mut sigset_t>) -> c_int {
-    ret::errnum(signal_compat::sigprocmask(&CSys, how, set).map(|old| report_mask(oset, old)))
+pub extern "C" fn pthread_sigmask(how: c_int, set: *const sigset_t, oset: *mut sigset_t) -> c_int {
+    ret::errnum(sigprocmask_raw(how, set, oset))
 }}
 
-/// The old mask of `sigprocmask`/`pthread_sigmask` into the caller's set: only the first word
-/// (the kernel's 64 signals) is written; the rest of the caller's `sigset_t` keeps its bytes.
-fn report_mask(oset: Option<&mut sigset_t>, old: u64) {
-    if let Some(o) = oset {
-        o.__val[0] = old;
-    }
+/// `sigprocmask`/`pthread_sigmask` on raw pointers: reads only the first word of `set` before the
+/// kernel call and writes only the first word of `oset` (leaving words 1..15 intact).
+fn sigprocmask_raw(how: c_int, set: *const sigset_t, oset: *mut sigset_t) -> KResult<()> {
+    cptr::check_opt_mut(oset)?;
+    let input = cptr::read_opt(set.cast::<u64>())?.map(|w0| {
+        let mut s = sigset_t { __val: [0; 16] };
+        s.__val[0] = w0;
+        s
+    });
+    let old = signal_compat::sigprocmask(&CSys, how, input.as_ref())?;
+    cptr::write_opt(oset.cast::<u64>(), old)
 }
 
 export! { "GLIBC_2.2.5";
@@ -180,14 +201,21 @@ pub extern "C" fn sigisemptyset(set: Option<&sigset_t>) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigandset(dest: Option<&mut sigset_t>, a: Option<&sigset_t>, b: Option<&sigset_t>) -> c_int {
-    ret::zero(conv::req(dest).and_then(|d| conv::req(a).and_then(|a| conv::req(b).map(|b| signal_compat::combine_into(d, a, b, false)))))
+pub extern "C" fn sigandset(dest: *mut sigset_t, a: *const sigset_t, b: *const sigset_t) -> c_int {
+    ret::zero(combine_sets(dest, a, b, false))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigorset(dest: Option<&mut sigset_t>, a: Option<&sigset_t>, b: Option<&sigset_t>) -> c_int {
-    ret::zero(conv::req(dest).and_then(|d| conv::req(a).and_then(|a| conv::req(b).map(|b| signal_compat::combine_into(d, a, b, true)))))
+pub extern "C" fn sigorset(dest: *mut sigset_t, a: *const sigset_t, b: *const sigset_t) -> c_int {
+    ret::zero(combine_sets(dest, a, b, true))
 }}
+
+fn combine_sets(dest: *mut sigset_t, a: *const sigset_t, b: *const sigset_t, or: bool) -> KResult<()> {
+    cptr::check_mut(dest)?;
+    let av = cptr::read(a)?;
+    let bv = cptr::read(b)?;
+    cptr::write(dest, signal_compat::combine(&av, &bv, or))
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn sigblock(mask: c_int) -> c_int {
@@ -280,14 +308,20 @@ pub extern "C" fn signalfd(fd: c_int, mask: Option<&sigset_t>, flags: c_int) -> 
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigaltstack(ss: Option<&StackT>, oss: Option<&mut StackT>) -> c_int {
-    ret::store_if(oss, raw::sigaltstack(ss))
+pub extern "C" fn sigaltstack(ss: *const StackT, oss: *mut StackT) -> c_int {
+    ret::zero(raw::sigaltstack_raw(ss, oss))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sigstack(ss: Option<&CSigstack>, oss: Option<&mut CSigstack>) -> c_int {
-    ret::store_if(oss, signal_compat::sigstack(ss.is_some(), || raw::sigaltstack(None)))
+pub extern "C" fn sigstack(ss: *const CSigstack, oss: *mut CSigstack) -> c_int {
+    ret::zero(sigstack_raw(ss, oss))
 }}
+
+fn sigstack_raw(ss: *const CSigstack, oss: *mut CSigstack) -> KResult<()> {
+    cptr::check_opt_mut(oss)?;
+    let old = signal_compat::sigstack(!ss.is_null(), || raw::sigaltstack(None))?;
+    cptr::write_opt(oss, old)
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strsignal(sig: c_int) -> *mut c_char {

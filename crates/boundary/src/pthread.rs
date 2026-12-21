@@ -561,9 +561,11 @@ pub fn thrd_equal(a: niji_abi::layout::thrd_t, b: niji_abi::layout::thrd_t) -> c
 }
 
 /// `thrd_sleep`: 0, -1 if interrupted (the rest stored), another negative value on error.
-pub fn thrd_sleep(d: Option<&Timespec>, rem: Option<&mut Timespec>) -> c_int {
-    let Some(d) = d else { return -2 };
-    match CSys.clock_nanosleep(0, 0, d, rem) {
+pub fn thrd_sleep(d: *const Timespec, rem: *mut Timespec) -> c_int {
+    if d.is_null() {
+        return -2;
+    }
+    match crate::raw::clock_nanosleep(0, 0, d, rem) {
         Ok(()) => 0,
         Err(Errno::EINTR) => -1,
         Err(_) => -2,

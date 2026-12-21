@@ -1104,19 +1104,19 @@ fn sym_getpwuid_r() {
 #[test]
 fn sym_getresgid() {
     let (mut r, mut e, mut v) = (u32::MAX, u32::MAX, u32::MAX);
-    assert_eq!(s::getresgid(Some(&mut r), Some(&mut e), Some(&mut v)), 0);
+    assert_eq!(s::getresgid(core::ptr::from_mut(&mut r), core::ptr::from_mut(&mut e), core::ptr::from_mut(&mut v)), 0);
     assert_eq!(vec![r, e, v], status("Gid:")[..3].to_vec(), "real, effective, saved");
     errno::set_raw(0);
-    assert_eq!((s::getresgid(Some(&mut r), None, Some(&mut v)), errno::get()), (-1, EFAULT));
+    assert_eq!((s::getresgid(core::ptr::from_mut(&mut r), core::ptr::null_mut(), core::ptr::from_mut(&mut v)), errno::get()), (-1, EFAULT));
 }
 
 #[test]
 fn sym_getresuid() {
     let (mut r, mut e, mut v) = (u32::MAX, u32::MAX, u32::MAX);
-    assert_eq!(s::getresuid(Some(&mut r), Some(&mut e), Some(&mut v)), 0);
+    assert_eq!(s::getresuid(core::ptr::from_mut(&mut r), core::ptr::from_mut(&mut e), core::ptr::from_mut(&mut v)), 0);
     assert_eq!(vec![r, e, v], status("Uid:")[..3].to_vec(), "real, effective, saved");
     errno::set_raw(0);
-    assert_eq!((s::getresuid(Some(&mut r), None, Some(&mut v)), errno::get()), (-1, EFAULT));
+    assert_eq!((s::getresuid(core::ptr::from_mut(&mut r), core::ptr::null_mut(), core::ptr::from_mut(&mut v)), errno::get()), (-1, EFAULT));
 }
 
 #[test]
@@ -1344,10 +1344,10 @@ fn sym_getutid_r() {
     s::pututline(Some(&ut(USER_PROCESS, 1, "pts/0", "ts/0", "alice")));
     s::setutent();
     let (mut u, mut res) = (UT0, 0usize);
-    assert_eq!(s::getutid_r(Some(&ut(DEAD_PROCESS, 0, "", "ts/0", "")), Some(&mut u), Some(&mut res)), 0);
+    assert_eq!(s::getutid_r(core::ptr::from_ref(&ut(DEAD_PROCESS, 0, "", "ts/0", "")), core::ptr::from_mut(&mut u), core::ptr::from_mut(&mut res)), 0);
     assert_eq!(ut_text(&u), "7 pts/0 ts/0 alice");
     errno::set_raw(0);
-    assert_eq!(s::getutid_r(Some(&ut(DEAD_PROCESS, 0, "", "ts/0", "")), Some(&mut u), Some(&mut res)), -1);
+    assert_eq!(s::getutid_r(core::ptr::from_ref(&ut(DEAD_PROCESS, 0, "", "ts/0", "")), core::ptr::from_mut(&mut u), core::ptr::from_mut(&mut res)), -1);
     assert_eq!((res, errno::get()), (0, ESRCH));
     s::endutent();
 }
@@ -1383,9 +1383,9 @@ fn sym_getutline_r() {
     s::pututline(Some(&ut(LOGIN_PROCESS, 2, "tty3", "3", "LOGIN")));
     s::setutent();
     let (mut u, mut res) = (UT0, 0usize);
-    assert_eq!(s::getutline_r(Some(&ut(0, 0, "tty3", "", "")), Some(&mut u), Some(&mut res)), 0);
+    assert_eq!(s::getutline_r(core::ptr::from_ref(&ut(0, 0, "tty3", "", "")), core::ptr::from_mut(&mut u), core::ptr::from_mut(&mut res)), 0);
     assert_eq!((ut_text(&u), res != 0), ("6 tty3 3 LOGIN".to_string(), true));
-    assert_eq!(s::getutline_r(Some(&ut(0, 0, "tty3", "", "")), Some(&mut u), Some(&mut res)), -1);
+    assert_eq!(s::getutline_r(core::ptr::from_ref(&ut(0, 0, "tty3", "", "")), core::ptr::from_mut(&mut u), core::ptr::from_mut(&mut res)), -1);
     s::endutent();
 }
 
@@ -1394,7 +1394,7 @@ fn sym_getutmp() {
     let mut x = ut(USER_PROCESS, 9, "pts/9", "p9", "carol");
     x.ut_tv.tv_sec = 1234;
     let mut u = UT0;
-    s::getutmp(Some(&x), Some(&mut u));
+    s::getutmp(core::ptr::from_ref(&x), core::ptr::from_mut(&mut u));
     assert_eq!((ut_text(&u), u.ut_tv.tv_sec, field(&u.ut_host)), ("7 pts/9 p9 carol".to_string(), 1234, "host.example".to_string()));
 }
 
@@ -1402,7 +1402,7 @@ fn sym_getutmp() {
 fn sym_getutmpx() {
     let u = ut(DEAD_PROCESS, 3, "tty4", "4", "");
     let mut x = UT0;
-    s::getutmpx(Some(&u), Some(&mut x));
+    s::getutmpx(core::ptr::from_ref(&u), core::ptr::from_mut(&mut x));
     assert_eq!(ut_text(&x), "8 tty4 4 ");
 }
 

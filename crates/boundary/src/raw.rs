@@ -490,6 +490,165 @@ pub(crate) fn sigaltstack(ss: Option<&niji_kernel::uapi::StackT>) -> KResult<nij
     Errno::decode(rc).map(|_| old)
 }
 
+/// `sigaltstack(ss, oss)` forwarding raw caller pointers (supports `ss == oss` and kernel `EFAULT`).
+pub(crate) fn sigaltstack_raw(ss: *const niji_kernel::uapi::StackT, oss: *mut niji_kernel::uapi::StackT) -> KResult<()> {
+    Errno::decode(niji_sys_sigaltstack(ss.cast(), oss.cast())).map(|_| ())
+}
+
+/// `clock_settime(clock, ts)` forwarding the raw caller pointer.
+pub(crate) fn clock_settime(clock: i32, ts: *const niji_kernel::uapi::Timespec) -> KResult<()> {
+    Errno::decode(niji_sys_clock_settime(i64::from(clock), ts.cast())).map(|_| ())
+}
+
+/// `clock_adjtime(clock, tx)` forwarding the raw caller pointer.
+pub(crate) fn clock_adjtime(clock: i32, tx: *mut niji_kernel::uapi::Timex) -> KResult<i32> {
+    Errno::decode(niji_sys_clock_adjtime(i64::from(clock), tx.cast())).map(|v| v as i32)
+}
+
+/// `clock_nanosleep(clock, flags, req, rem)` (non-cancellable) forwarding raw caller pointers.
+pub(crate) fn clock_nanosleep(clock: i32, flags: u32, req: *const niji_kernel::uapi::Timespec, rem: *mut niji_kernel::uapi::Timespec) -> KResult<()> {
+    Errno::decode(niji_sys_clock_nanosleep(i64::from(clock), i64::from(flags), req.cast(), rem.cast())).map(|_| ())
+}
+
+/// `setitimer(which, new, old)` forwarding raw caller pointers; NULL `new` is `EFAULT`.
+pub(crate) fn setitimer(which: u32, new: *const niji_kernel::uapi::Itimerval, old: *mut niji_kernel::uapi::Itimerval) -> KResult<()> {
+    if new.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_setitimer(i64::from(which), new.cast(), old.cast())).map(|_| ())
+}
+
+/// `getitimer(which, cur)` forwarding the raw caller pointer.
+pub(crate) fn getitimer(which: u32, cur: *mut niji_kernel::uapi::Itimerval) -> KResult<()> {
+    Errno::decode(niji_sys_getitimer(i64::from(which), cur.cast())).map(|_| ())
+}
+
+/// `timer_settime(id, flags, new, old)` forwarding raw caller pointers.
+pub(crate) fn timer_settime(id: i32, flags: u32, new: *const niji_kernel::uapi::Itimerspec, old: *mut niji_kernel::uapi::Itimerspec) -> KResult<()> {
+    Errno::decode(niji_sys_timer_settime(i64::from(id), i64::from(flags), new.cast(), old.cast())).map(|_| ())
+}
+
+/// `timer_gettime(id, cur)` forwarding the raw caller pointer.
+pub(crate) fn timer_gettime(id: i32, cur: *mut niji_kernel::uapi::Itimerspec) -> KResult<()> {
+    Errno::decode(niji_sys_timer_gettime(i64::from(id), cur.cast())).map(|_| ())
+}
+
+/// `timerfd_settime(fd, flags, new, old)` forwarding raw caller pointers; NULL `new` is `EFAULT`.
+pub(crate) fn timerfd_settime(fd: niji_kernel::fd::Fd, flags: u32, new: *const niji_kernel::uapi::Itimerspec, old: *mut niji_kernel::uapi::Itimerspec) -> KResult<()> {
+    if new.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_timerfd_settime(i64::from(fd.raw()), i64::from(flags), new.cast(), old.cast())).map(|_| ())
+}
+
+/// `timerfd_gettime(fd, cur)` forwarding the raw caller pointer.
+pub(crate) fn timerfd_gettime(fd: niji_kernel::fd::Fd, cur: *mut niji_kernel::uapi::Itimerspec) -> KResult<()> {
+    Errno::decode(niji_sys_timerfd_gettime(i64::from(fd.raw()), cur.cast())).map(|_| ())
+}
+
+/// `sendfile(out, in, off, count)` forwarding the raw offset pointer.
+pub(crate) fn sendfile(out: niji_kernel::fd::Fd, input: niji_kernel::fd::Fd, off: *mut i64, count: usize) -> KResult<usize> {
+    Errno::decode(niji_sys_sendfile(i64::from(out.raw()), i64::from(input.raw()), off.cast(), count as i64)).map(|v| v as usize)
+}
+
+/// `copy_file_range(in, in_off, out, out_off, len, flags)` forwarding raw offset pointers.
+pub(crate) fn copy_file_range(
+    input: niji_kernel::fd::Fd,
+    in_off: *mut i64,
+    out: niji_kernel::fd::Fd,
+    out_off: *mut i64,
+    len: usize,
+    flags: u32,
+) -> KResult<usize> {
+    Errno::decode(niji_sys_copy_file_range(i64::from(input.raw()), in_off.cast(), i64::from(out.raw()), out_off.cast(), len as i64, i64::from(flags)))
+        .map(|v| v as usize)
+}
+
+/// `splice(in, in_off, out, out_off, len, flags)` forwarding raw offset pointers.
+pub(crate) fn splice(
+    input: niji_kernel::fd::Fd,
+    in_off: *mut i64,
+    out: niji_kernel::fd::Fd,
+    out_off: *mut i64,
+    len: usize,
+    flags: u32,
+) -> KResult<usize> {
+    Errno::decode(niji_sys_splice(i64::from(input.raw()), in_off.cast(), i64::from(out.raw()), out_off.cast(), len as i64, i64::from(flags)))
+        .map(|v| v as usize)
+}
+
+/// `prlimit64(pid, resource, new, old)` forwarding raw caller pointers.
+pub(crate) fn prlimit64(pid: i32, resource: u32, new: *const niji_kernel::uapi::Rlimit, old: *mut niji_kernel::uapi::Rlimit) -> KResult<()> {
+    Errno::decode(niji_sys_prlimit64(i64::from(pid), i64::from(resource), new.cast(), old.cast())).map(|_| ())
+}
+
+/// `getrusage(who, usage)` forwarding the raw caller pointer.
+pub(crate) fn getrusage(who: i32, usage: *mut niji_kernel::uapi::Rusage) -> KResult<()> {
+    Errno::decode(niji_sys_getrusage(i64::from(who), usage.cast())).map(|_| ())
+}
+
+/// `sched_setscheduler(pid, policy, param)` forwarding the raw pointer; NULL `param` is `EFAULT`.
+pub(crate) fn sched_setscheduler(pid: i32, policy: u32, param: *const niji_kernel::uapi::SchedParam) -> KResult<()> {
+    if param.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_sched_setscheduler(i64::from(pid), i64::from(policy), param.cast())).map(|_| ())
+}
+
+/// `sched_setparam(pid, param)` forwarding the raw pointer; NULL `param` is `EFAULT`.
+pub(crate) fn sched_setparam(pid: i32, param: *const niji_kernel::uapi::SchedParam) -> KResult<()> {
+    if param.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_sched_setparam(i64::from(pid), param.cast())).map(|_| ())
+}
+
+/// `sched_getparam(pid, param)` forwarding the raw pointer; NULL `param` is `EFAULT`.
+pub(crate) fn sched_getparam(pid: i32, param: *mut niji_kernel::uapi::SchedParam) -> KResult<()> {
+    if param.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_sched_getparam(i64::from(pid), param.cast())).map(|_| ())
+}
+
+/// `sched_rr_get_interval(pid, ts)` forwarding the raw pointer; NULL `ts` is `EFAULT`.
+pub(crate) fn sched_rr_get_interval(pid: i32, ts: *mut niji_kernel::uapi::Timespec) -> KResult<()> {
+    if ts.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Errno::decode(niji_sys_sched_rr_get_interval(i64::from(pid), ts.cast())).map(|_| ())
+}
+
+/// `uname(u)` forwarding the raw caller pointer.
+pub(crate) fn uname(u: *mut niji_kernel::uapi::Utsname) -> KResult<()> {
+    Errno::decode(niji_sys_uname(u.cast())).map(|_| ())
+}
+
+/// `pipe2(fds, flags)` forwarding the raw caller pointer.
+pub(crate) fn pipe2(fds: *mut [i32; 2], flags: u32) -> KResult<()> {
+    Errno::decode(niji_sys_pipe2(fds.cast(), i64::from(flags))).map(|_| ())
+}
+
+/// `semtimedop(id, ops, timeout)` forwarding the raw timeout pointer.
+pub(crate) fn semtimedop(id: i32, ops: &[niji_kernel::uapi::Sembuf], timeout: *const niji_kernel::uapi::Timespec) -> KResult<()> {
+    Errno::decode(niji_sys_semtimedop(i64::from(id), ops.as_ptr().cast(), ops.len() as i64, timeout.cast())).map(|_| ())
+}
+
+/// `mq_getsetattr(fd, new, old)` forwarding raw caller pointers.
+pub(crate) fn mq_getsetattr(fd: niji_kernel::fd::Fd, new: *const niji_kernel::uapi::MqAttr, old: *mut niji_kernel::uapi::MqAttr) -> KResult<()> {
+    Errno::decode(niji_sys_mq_getsetattr(i64::from(fd.raw()), new.cast(), old.cast())).map(|_| ())
+}
+
+/// `getresuid(r, e, s)` forwarding raw caller pointers.
+pub(crate) fn getresuid(r: *mut u32, e: *mut u32, s: *mut u32) -> KResult<()> {
+    Errno::decode(niji_sys_getresuid(r.cast(), e.cast(), s.cast())).map(|_| ())
+}
+
+/// `getresgid(r, e, s)` forwarding raw caller pointers.
+pub(crate) fn getresgid(r: *mut u32, e: *mut u32, s: *mut u32) -> KResult<()> {
+    Errno::decode(niji_sys_getresgid(r.cast(), e.cast(), s.cast())).map(|_| ())
+}
+
 /// `rt_sigaction` installing the three-argument handler at `handler` (`SA_SIGINFO`) with the
 /// library's restorer. Contract: `handler` is an `extern "C" fn(i32, *mut SigInfo, *mut c_void)`
 /// that is async-signal-safe for what it touches (the library's internal signal, D-20.1).

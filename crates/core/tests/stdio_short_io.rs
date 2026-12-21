@@ -416,7 +416,7 @@ extern "C" fn on_alarm(_sig: c_int) {
 /// A `SIGALRM` handler without `SA_RESTART` (flags 0): a blocked read or write comes back `EINTR`.
 fn install_alarm() {
     let sa = CSigaction::new(on_alarm as *const () as usize, niji_kernel::uapi::SigSet::empty(), 0);
-    assert_eq!(sg::sigaction(SIGALRM, Some(&sa), None), 0);
+    assert_eq!(sg::sigaction(SIGALRM, core::ptr::from_ref(&sa), core::ptr::null_mut()), 0);
 }
 
 /// Run `f` (which blocks in a stream call on this thread) and send it `SIGALRM` once the thread

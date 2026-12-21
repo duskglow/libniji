@@ -182,7 +182,7 @@ fn syslog_stream_send_interrupted_by_signals() {
     // Trace: s26_1_c_2 (the whole record and its NUL arrive), EINTR during the send.
     alone("syslog_stream_send_interrupted_by_signals", || {
         let a = CSigaction::new(handler(on_usr1), SigSet::empty(), 0); // no SA_RESTART
-        assert_eq!(sg::sigaction(SIGUSR1, Some(&a), None), 0);
+        assert_eq!(sg::sigaction(SIGUSR1, core::ptr::from_ref(&a), core::ptr::null_mut()), 0);
         let s = scratch::Scratch::sock_dir("s26-stream-eintr");
         let (sock, cons) = (z(&s.join("log")), z(&s.join("console")));
         let ls = UnixListener::bind(s.join("log")).unwrap();

@@ -108,6 +108,8 @@ use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::thread::Attr;
 
 use crate::diag::{self, Topic};
+use crate::posix::cptr;
+use crate::raw;
 use crate::sys::CSys;
 use crate::{ffi, heap, pthread, stacks, tb, thread};
 
@@ -320,14 +322,21 @@ pub fn delete(t: usize) -> KResult<()> {
     }
 }
 
-/// `timer_settime(t, flags, new, &old)`: the previous setting. Flags other than
-/// `TIMER_ABSTIME` are ignored (as the kernel's timers ignore them); a NULL setting is
+/// `timer_settime(t, flags, new, old)`: reads `new` before writing `old` so in-place aliasing
+/// (`new == old`) is sound. Flags other than `TIMER_ABSTIME` are ignored; a NULL `new` is
 /// `EINVAL`. Async-signal-safe.
-pub fn settime(t: usize, flags: i32, new: Option<&Itimerspec>) -> KResult<Itimerspec> {
-    let new = new.ok_or(Errno::EINVAL)?;
+pub fn settime(t: usize, flags: i32, new: *const Itimerspec, old: *mut Itimerspec) -> KResult<()> {
+    if new.is_null() {
+        return Err(Errno::EINVAL);
+    }
     match id(t)? {
-        Id::Kernel(k) => CSys.timer_settime(k, u32::from_ne_bytes(flags.to_ne_bytes()), new),
-        Id::Thread(serial) => settime_thread(serial, flags, new),
+        Id::Kernel(k) => raw::timer_settime(k, u32::from_ne_bytes(flags.to_ne_bytes()), new, old),
+        Id::Thread(serial) => {
+            cptr::check_opt_mut(old)?;
+            let new_val = cptr::read(new)?;
+            let prev = settime_thread(serial, flags, &new_val)?;
+            cptr::write_opt(old, prev)
+        }
     }
 }
 
@@ -393,10 +402,13 @@ fn settime_thread(serial: usize, flags: i32, new: &Itimerspec) -> KResult<Itimer
 }
 
 /// `timer_gettime`. Async-signal-safe.
-pub fn gettime(t: usize) -> KResult<Itimerspec> {
+pub fn gettime(t: usize, cur: *mut Itimerspec) -> KResult<()> {
     match id(t)? {
-        Id::Kernel(k) => CSys.timer_gettime(k),
-        Id::Thread(serial) => pinned(serial, |r| CSys.timerfd_gettime(fd_of(r))),
+        Id::Kernel(k) => raw::timer_gettime(k, cur),
+        Id::Thread(serial) => {
+            let v = pinned(serial, |r| CSys.timerfd_gettime(fd_of(r)))?;
+            cptr::write(cur, v)
+        }
     }
 }
 

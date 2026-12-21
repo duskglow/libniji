@@ -37,6 +37,7 @@ use niji_legacy::nss_files::{self as files, Key};
 
 use crate::caller_alloc;
 use crate::conv::{self, CPod};
+use crate::posix::cptr;
 use crate::stdio::{self, Locking};
 use crate::sys::CSys;
 use crate::tb::RecordsSlot;
@@ -1033,16 +1034,50 @@ pub fn getutent_r(out: Option<&mut struct_utmp>, result: Option<&mut usize>) -> 
     utmp_r(UTMP_DB.next(&CSys), out, result)
 }
 
+/// The `_r` forms on raw pointers (supports `key == out` aliasing and unaligned `EFAULT`).
+fn utmp_r_raw(r: KResult<Option<Utmp>>, out: *mut struct_utmp, result: *mut usize) -> i32 {
+    if cptr::write(result, 0).is_err() {
+        crate::errno::set(Errno::EFAULT);
+        return -1;
+    }
+    let r = r.and_then(|u| match u {
+        Some(u) => {
+            cptr::write(out, pack::utmp(&u))?;
+            Ok(Some(out.expose_provenance()))
+        }
+        None => Ok(None),
+    });
+    match r {
+        Ok(Some(a)) => {
+            let _ = cptr::write(result, a);
+            0
+        }
+        Ok(None) => -1,
+        Err(e) => {
+            crate::errno::set(e);
+            -1
+        }
+    }
+}
+
 /// `getutid_r(key, buf, &result)`.
-pub fn getutid_r(key: Option<&struct_utmp>, out: Option<&mut struct_utmp>, result: Option<&mut usize>) -> i32 {
-    let r = key.ok_or(Errno::EINVAL).and_then(|k| UTMP_DB.find_id(&CSys, &pack::utmp_in(k))).map(Some);
-    utmp_r(r, out, result)
+pub fn getutid_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> i32 {
+    let r = if key.is_null() {
+        Err(Errno::EINVAL)
+    } else {
+        cptr::read(key).and_then(|k| UTMP_DB.find_id(&CSys, &pack::utmp_in(&k))).map(Some)
+    };
+    utmp_r_raw(r, out, result)
 }
 
 /// `getutline_r(key, buf, &result)`.
-pub fn getutline_r(key: Option<&struct_utmp>, out: Option<&mut struct_utmp>, result: Option<&mut usize>) -> i32 {
-    let r = key.ok_or(Errno::EINVAL).and_then(|k| UTMP_DB.find_line(&CSys, &pack::utmp_in(k))).map(Some);
-    utmp_r(r, out, result)
+pub fn getutline_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> i32 {
+    let r = if key.is_null() {
+        Err(Errno::EINVAL)
+    } else {
+        cptr::read(key).and_then(|k| UTMP_DB.find_line(&CSys, &pack::utmp_in(&k))).map(Some)
+    };
+    utmp_r_raw(r, out, result)
 }
 
 /// `pututline(rec)`: the caller's record, as the reference returns it.
@@ -1060,9 +1095,11 @@ pub fn updwtmp(file: KResult<&[u8]>, rec: Option<&struct_utmp>) -> KResult<()> {
 }
 
 /// `getutmp(ux, u)` and `getutmpx(u, ux)`: the two layouts are the same (Appendix C).
-pub fn copy_utmp(from: Option<&struct_utmp>, to: Option<&mut struct_utmp>) -> KResult<()> {
-    *to.ok_or(Errno::EFAULT)? = *from.ok_or(Errno::EFAULT)?;
-    Ok(())
+/// Reads `from` before writing `to` so in-place aliasing (`from == to`) is sound.
+pub fn copy_utmp(from: *const struct_utmp, to: *mut struct_utmp) -> KResult<()> {
+    cptr::check_mut(to)?;
+    let v = cptr::read(from)?;
+    cptr::write(to, v)
 }
 
 /// `login(rec)`: a copy of `rec` as a user process of this process on the session's terminal

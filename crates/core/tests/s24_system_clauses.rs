@@ -64,7 +64,7 @@ fn alone(name: &str, body: impl FnOnce() -> bool) {
 
 fn rlimit(res: i32) -> Rlimit {
     let mut l = Rlimit { cur: 0, max: 0 };
-    assert_eq!(x::getrlimit(res, Some(&mut l)), 0);
+    assert_eq!(x::getrlimit(res, core::ptr::from_mut(&mut l)), 0);
     l
 }
 
@@ -88,7 +88,7 @@ fn s24_1_c_0() {
     alone("s24_1_c_0", || {
         let l = rlimit(7);
         let lower = Rlimit { cur: l.cur.min(100), max: l.max };
-        let set = x::setrlimit(7, Some(&lower)) == 0;
+        let set = x::setrlimit(7, core::ptr::from_ref(&lower)) == 0;
         let now = rlimit(7);
         set && now == lower && now.cur <= now.max
     });
@@ -103,7 +103,7 @@ fn s24_1_c_1() {
     }
     errno::set_raw(0);
     let mut l = Rlimit { cur: 0, max: 0 };
-    assert_eq!((x::getrlimit(16, Some(&mut l)), errno::get()), (-1, Errno::EINVAL.get()), "RLIM_NLIMITS is not a resource");
+    assert_eq!((x::getrlimit(16, core::ptr::from_mut(&mut l)), errno::get()), (-1, Errno::EINVAL.get()), "RLIM_NLIMITS is not a resource");
 }
 
 #[test]
@@ -122,9 +122,9 @@ fn s24_1_c_3() {
     alone("s24_1_c_3", || {
         let l = rlimit(4);
         let lower = l.max.min(1 << 20);
-        let lowered = x::setrlimit(4, Some(&Rlimit { cur: 0, max: lower })) == 0;
+        let lowered = x::setrlimit(4, core::ptr::from_ref(&Rlimit { cur: 0, max: lower })) == 0;
         errno::set_raw(0);
-        let raised = x::setrlimit(4, Some(&Rlimit { cur: 0, max: RLIM_INFINITY }));
+        let raised = x::setrlimit(4, core::ptr::from_ref(&Rlimit { cur: 0, max: RLIM_INFINITY }));
         lowered && (root() || (raised == -1 && errno::get() == Errno::EPERM.get()))
     });
 }
@@ -134,9 +134,9 @@ fn s24_1_c_4() {
     let child = std::process::Command::new("sleep").arg("5").spawn().unwrap();
     let pid = child.id() as i32;
     let mut l = Rlimit { cur: 0, max: 0 };
-    assert_eq!(x::prlimit(pid, 7, None, Some(&mut l)), 0, "another process's limit");
+    assert_eq!(x::prlimit(pid, 7, core::ptr::null(), core::ptr::from_mut(&mut l)), 0, "another process's limit");
     let new = Rlimit { cur: 64, max: l.max };
-    assert_eq!(x::prlimit(pid, 7, Some(&new), None), 0, "set on the child (same credentials)");
+    assert_eq!(x::prlimit(pid, 7, core::ptr::from_ref(&new), core::ptr::null_mut()), 0, "set on the child (same credentials)");
     let text = std::fs::read_to_string(format!("/proc/{pid}/limits")).unwrap();
     let row = text.lines().find(|r| r.starts_with("Max open files")).unwrap();
     assert!(row.split_whitespace().any(|w| w == "64"));
@@ -159,9 +159,9 @@ fn s24_2_c_0() {
     let mut kids = Rusage::default();
     let mut th = Rusage::default();
     std::process::Command::new("true").status().unwrap();
-    assert_eq!(x::getrusage(0, Some(&mut me)), 0);
-    assert_eq!(x::getrusage(-1, Some(&mut kids)), 0);
-    assert_eq!(x::getrusage(1, Some(&mut th)), 0);
+    assert_eq!(x::getrusage(0, core::ptr::from_mut(&mut me)), 0);
+    assert_eq!(x::getrusage(-1, core::ptr::from_mut(&mut kids)), 0);
+    assert_eq!(x::getrusage(1, core::ptr::from_mut(&mut th)), 0);
     assert!(me.maxrss > 0 && me.minflt > 0, "max RSS and faults");
     assert!(kids.maxrss > 0, "the waited-for child counted");
     assert!(me.nvcsw + me.nivcsw > 0, "context switches");
@@ -323,7 +323,7 @@ fn s24_4_c_4() {
 #[test]
 fn s24_5_c_1() {
     let mut u = niji_kernel::uapi::Utsname::default();
-    assert_eq!(x::uname(Some(&mut u)), 0);
+    assert_eq!(x::uname(core::ptr::from_mut(&mut u)), 0);
     let k = CSys.uname().unwrap();
     assert_eq!((u.sysname, u.nodename, u.release, u.version, u.machine, u.domainname), (k.sysname, k.nodename, k.release, k.version, k.machine, k.domainname), "the kernel's fields");
     assert!(u.sysname.starts_with(b"Linux\0"));
@@ -395,7 +395,7 @@ fn s24_6_c_1() {
 #[test]
 fn s24_6_c_2() {
     let mut i = niji_kernel::uapi::Sysinfo::default();
-    assert_eq!(x::sysinfo(Some(&mut i)), 0);
+    assert_eq!(x::sysinfo(core::ptr::from_mut(&mut i)), 0);
     let k = CSys.sysinfo().unwrap();
     assert_eq!((i.totalram, i.totalswap, i.mem_unit), (k.totalram, k.totalswap, k.mem_unit));
     assert!(i.uptime > 0 && i.procs > 0 && i.freeram <= i.totalram);
@@ -461,11 +461,11 @@ fn s24_6_c_2_caller_pointer() {
                 return 100; // PR_SET_SECCOMP, SECCOMP_MODE_FILTER
             }
             errno::set_raw(0);
-            if x::sysinfo(None) != -1 || errno::get() != 121 {
+            if x::sysinfo(core::ptr::null_mut()) != -1 || errno::get() != 121 {
                 return 10;
             }
             errno::set_raw(0);
-            if x::sysinfo(Some(&mut si)) != 0 || si.procs == 0 || si.uptime <= 0 || si.mem_unit == 0 {
+            if x::sysinfo(core::ptr::from_mut(&mut si)) != 0 || si.procs == 0 || si.uptime <= 0 || si.mem_unit == 0 {
                 return 11;
             }
             0
@@ -476,7 +476,7 @@ fn s24_6_c_2_caller_pointer() {
     let mut status = 0i32;
     assert_eq!(x::niji_syscall7(61, pid, (&raw mut status) as i64, 0, 0, 0, 0), pid, "wait4");
     errno::set_raw(0);
-    assert_eq!((x::sysinfo(None), errno::get()), (-1, Errno::EFAULT.get()), "sysinfo(NULL): the kernel's EFAULT");
+    assert_eq!((x::sysinfo(core::ptr::null_mut()), errno::get()), (-1, Errno::EFAULT.get()), "sysinfo(NULL): the kernel's EFAULT");
     if status == 100 << 8 {
         eprintln!("s24_6_c_2_caller_pointer: seccomp filter unavailable here, not checked");
         return;
@@ -703,7 +703,7 @@ fn s24_3_c_3() {
     assert_eq!(x::sched_getscheduler(0), SCHED_OTHER);
     let (set, seen) = std::thread::spawn(|| {
         let p = niji_kernel::uapi::SchedParam { priority: 0 };
-        (x::sched_setscheduler(0, SCHED_BATCH, Some(&p)), x::sched_getscheduler(0))
+        (x::sched_setscheduler(0, SCHED_BATCH, core::ptr::from_ref(&p)), x::sched_getscheduler(0))
     })
     .join()
     .unwrap();
@@ -725,7 +725,7 @@ fn s24_3_c_5() {
     let cpu = x::sched_getcpu();
     assert!(cpu >= 0 && i64::from(cpu) < system::nprocs_conf(&CSys) * 2);
     let (mut c, mut n) = (u32::MAX, u32::MAX);
-    assert_eq!(x::getcpu(Some(&mut c), Some(&mut n)), 0);
+    assert_eq!(x::getcpu(core::ptr::from_mut(&mut c), core::ptr::from_mut(&mut n)), 0);
     assert!(c != u32::MAX && n != u32::MAX);
 }
 

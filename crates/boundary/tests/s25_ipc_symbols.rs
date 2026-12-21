@@ -148,7 +148,7 @@ fn queue(name: &CStr, n: i64) -> i32 {
 
 fn attr_of(q: i32) -> MqAttr {
     let mut a = MqAttr::default();
-    assert_eq!(s::mq_getattr(q, Some(&mut a)), 0);
+    assert_eq!(s::mq_getattr(q, core::ptr::from_mut(&mut a)), 0);
     a
 }
 
@@ -224,7 +224,7 @@ fn sym_mq_send() {
         assert_eq!(s::mq_send(q, c"abc".as_ptr(), 3, 7), 0);
         let mut b = [0u8; 8];
         let mut p = 0;
-        assert_eq!(s::mq_receive(q, b.as_mut_ptr().cast(), 8, Some(&mut p)), 3);
+        assert_eq!(s::mq_receive(q, b.as_mut_ptr().cast(), 8, core::ptr::from_mut(&mut p)), 3);
         assert_eq!((&b[..3], p), (&b"abc"[..], 7), "the bytes and the priority");
         errno::set_raw(0);
         assert!(fails(s::mq_send(q, c"123456789".as_ptr(), 9, 0) as isize, EMSGSIZE));
@@ -244,12 +244,12 @@ fn sym_mq_receive() {
         let q = mq(c"/r", O_RDWR | O_CREAT | O_NONBLOCK, Some(&MqAttr::new(2, 8)));
         s::mq_send(q, c"xy".as_ptr(), 2, 3);
         let mut b = [0u8; 8];
-        assert_eq!(s::mq_receive(q, b.as_mut_ptr().cast(), 8, None), 2, "the length; a NULL priority");
+        assert_eq!(s::mq_receive(q, b.as_mut_ptr().cast(), 8, core::ptr::null_mut()), 2, "the length; a NULL priority");
         errno::set_raw(0);
-        assert!(fails(s::mq_receive(q, b.as_mut_ptr().cast(), 8, None), EAGAIN), "empty, non-blocking");
-        assert!(fails(s::mq_receive(q, b.as_mut_ptr().cast(), 7, None), EMSGSIZE), "below mq_msgsize");
+        assert!(fails(s::mq_receive(q, b.as_mut_ptr().cast(), 8, core::ptr::null_mut()), EAGAIN), "empty, non-blocking");
+        assert!(fails(s::mq_receive(q, b.as_mut_ptr().cast(), 7, core::ptr::null_mut()), EMSGSIZE), "below mq_msgsize");
         let w = mq(c"/r", O_WRONLY, None);
-        assert!(fails(s::mq_receive(w, b.as_mut_ptr().cast(), 8, None), EBADF));
+        assert!(fails(s::mq_receive(w, b.as_mut_ptr().cast(), 8, core::ptr::null_mut()), EBADF));
         s::mq_close(q);
         s::mq_close(w);
         s::mq_unlink(c"/r".as_ptr());
@@ -260,11 +260,11 @@ fn sym_mq_receive() {
 fn sym_mq_timedsend() {
     in_ipc_ns("sym_mq_timedsend", || {
         let q = queue(c"/ts", 1);
-        assert_eq!(s::mq_timedsend(q, c"a".as_ptr(), 1, 0, None), 0, "a NULL timeout with room");
+        assert_eq!(s::mq_timedsend(q, c"a".as_ptr(), 1, 0, core::ptr::null()), 0, "a NULL timeout with room");
         let past = Timespec { sec: 0, nsec: 0 };
         errno::set_raw(0);
-        assert!(fails(s::mq_timedsend(q, c"b".as_ptr(), 1, 0, Some(&past)) as isize, ETIMEDOUT), "full");
-        assert!(fails(s::mq_timedsend(q, c"b".as_ptr(), 1, 0, Some(&Timespec { sec: 0, nsec: -1 })) as isize, EINVAL));
+        assert!(fails(s::mq_timedsend(q, c"b".as_ptr(), 1, 0, core::ptr::from_ref(&past)) as isize, ETIMEDOUT), "full");
+        assert!(fails(s::mq_timedsend(q, c"b".as_ptr(), 1, 0, core::ptr::from_ref(&Timespec { sec: 0, nsec: -1 })) as isize, EINVAL));
         s::mq_close(q);
         s::mq_unlink(c"/ts".as_ptr());
     });
@@ -277,12 +277,12 @@ fn sym_mq_timedreceive() {
         let mut b = [0u8; 8];
         let past = Timespec { sec: 0, nsec: 0 };
         errno::set_raw(0);
-        assert!(fails(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, None, Some(&past)), ETIMEDOUT), "empty");
+        assert!(fails(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, core::ptr::null_mut(), core::ptr::from_ref(&past)), ETIMEDOUT), "empty");
         s::mq_send(q, c"m".as_ptr(), 1, 4);
         let mut p = 0;
-        assert_eq!(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, Some(&mut p), Some(&past)), 1, "a message waiting: no wait");
+        assert_eq!(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, core::ptr::from_mut(&mut p), core::ptr::from_ref(&past)), 1, "a message waiting: no wait");
         assert_eq!(p, 4);
-        assert!(fails(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, None, Some(&Timespec { sec: -1, nsec: 0 })), EINVAL));
+        assert!(fails(s::mq_timedreceive(q, b.as_mut_ptr().cast(), 8, core::ptr::null_mut(), core::ptr::from_ref(&Timespec { sec: -1, nsec: 0 })), EINVAL));
         s::mq_close(q);
         s::mq_unlink(c"/tr".as_ptr());
     });
@@ -314,10 +314,10 @@ fn sym_mq_getattr() {
         s::mq_send(q, c"m".as_ptr(), 1, 0);
         let a = attr_of(q);
         assert_eq!((a.flags, a.maxmsg, a.msgsize, a.curmsgs), (i64::from(O_NONBLOCK), 5, 8, 1));
-        assert_eq!(s::mq_getattr(q, None), 0, "NULL: nothing stored");
+        assert_eq!(s::mq_getattr(q, core::ptr::null_mut()), 0, "NULL: nothing stored");
         errno::set_raw(0);
         let mut a = MqAttr::default();
-        assert!(fails(s::mq_getattr(-1, Some(&mut a)) as isize, EBADF));
+        assert!(fails(s::mq_getattr(-1, core::ptr::from_mut(&mut a)) as isize, EBADF));
         s::mq_close(q);
         s::mq_unlink(c"/g".as_ptr());
     });
@@ -330,13 +330,13 @@ fn sym_mq_setattr() {
         let mut new = MqAttr::new(9, 9);
         new.flags = i64::from(O_NONBLOCK);
         let mut old = MqAttr::default();
-        assert_eq!(s::mq_setattr(q, Some(&new), Some(&mut old)), 0);
+        assert_eq!(s::mq_setattr(q, core::ptr::from_ref(&new), core::ptr::from_mut(&mut old)), 0);
         assert_eq!((old.flags, old.maxmsg), (0, 2), "the old attributes");
         assert_eq!(attr_of(q).flags, i64::from(O_NONBLOCK));
-        assert_eq!(s::mq_setattr(q, None, None), 0);
+        assert_eq!(s::mq_setattr(q, core::ptr::null(), core::ptr::null_mut()), 0);
         new.flags = 0o2000;
         errno::set_raw(0);
-        assert!(fails(s::mq_setattr(q, Some(&new), None) as isize, EINVAL), "a flag other than O_NONBLOCK");
+        assert!(fails(s::mq_setattr(q, core::ptr::from_ref(&new), core::ptr::null_mut()) as isize, EINVAL), "a flag other than O_NONBLOCK");
         s::mq_close(q);
         s::mq_unlink(c"/sa".as_ptr());
     });
@@ -407,7 +407,7 @@ fn sym_msgsnd() {
 #[test]
 fn sym___pipe() {
     let mut fds = [-1; 2];
-    assert_eq!(s::__pipe(Some(&mut fds)), 0);
+    assert_eq!(s::__pipe(core::ptr::from_mut(&mut fds)), 0);
     assert_eq!(io::write(fds[1], b"through".as_ptr().cast(), 7), 7, "[1] is the write end");
     let mut b = [0u8; 7];
     assert_eq!(io::read(fds[0], b.as_mut_ptr().cast(), 7), 7);
@@ -416,13 +416,13 @@ fn sym___pipe() {
     io::close(fds[0]);
     io::close(fds[1]);
     errno::set_raw(0);
-    assert!(fails(s::__pipe(None) as isize, EFAULT));
+    assert!(fails(s::__pipe(core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_pipe() {
     let mut fds = [-1; 2];
-    assert_eq!(s::pipe(Some(&mut fds)), 0);
+    assert_eq!(s::pipe(core::ptr::from_mut(&mut fds)), 0);
     assert_eq!(io::write(fds[1], b"through".as_ptr().cast(), 7), 7, "[1] is the write end");
     let mut b = [0u8; 7];
     assert_eq!(io::read(fds[0], b.as_mut_ptr().cast(), 7), 7);
@@ -431,20 +431,20 @@ fn sym_pipe() {
     io::close(fds[0]);
     io::close(fds[1]);
     errno::set_raw(0);
-    assert!(fails(s::pipe(None) as isize, EFAULT));
+    assert!(fails(s::pipe(core::ptr::null_mut()) as isize, EFAULT));
 }
 
 #[test]
 fn sym_pipe2() {
     let mut fds = [-1; 2];
-    assert_eq!(s::pipe2(Some(&mut fds), 0o2000000 | 0o4000), 0, "O_CLOEXEC | O_NONBLOCK");
+    assert_eq!(s::pipe2(core::ptr::from_mut(&mut fds), 0o2000000 | 0o4000), 0, "O_CLOEXEC | O_NONBLOCK");
     assert_eq!(io::niji_fcntl3(fds[0], 1, 0), 1);
     let mut b = [0u8; 1];
     errno::set_raw(0);
     assert!(fails(io::read(fds[0], b.as_mut_ptr().cast(), 1), EAGAIN));
     io::close(fds[0]);
     io::close(fds[1]);
-    assert!(fails(s::pipe2(Some(&mut fds), 0o1) as isize, EINVAL));
+    assert!(fails(s::pipe2(core::ptr::from_mut(&mut fds), 0o1) as isize, EINVAL));
 }
 
 #[test]
@@ -502,9 +502,9 @@ fn sym_semtimedop() {
     let mut down = [Sembuf { num: 0, op: -1, flg: 0 }];
     let ts = Timespec { sec: 0, nsec: 20_000_000 };
     errno::set_raw(0);
-    assert!(fails(s::semtimedop(id, down.as_mut_ptr().cast(), 1, Some(&ts)) as isize, EAGAIN), "the timeout");
+    assert!(fails(s::semtimedop(id, down.as_mut_ptr().cast(), 1, core::ptr::from_ref(&ts)) as isize, EAGAIN), "the timeout");
     let bad = Timespec { sec: 0, nsec: 2_000_000_000 };
-    assert!(fails(s::semtimedop(id, down.as_mut_ptr().cast(), 1, Some(&bad)) as isize, EINVAL));
+    assert!(fails(s::semtimedop(id, down.as_mut_ptr().cast(), 1, core::ptr::from_ref(&bad)) as isize, EINVAL));
     s::niji_semctl4(id, 0, IPC_RMID, 0);
 }
 
