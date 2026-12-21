@@ -12,6 +12,7 @@
 //! length 0 is an empty slice; a length no object can have (above `isize::MAX`) is `EFAULT`.
 
 use core::ffi::{c_int, c_void};
+use core::mem::MaybeUninit;
 use core::sync::atomic::AtomicI32;
 
 use niji_kernel::errno::{Errno, KResult};
@@ -75,7 +76,7 @@ pub(crate) fn region_bytes(region: &mut Region) -> Option<&mut [u8]> {
 /// sound view of such memory, and `AtomicU32` has the size and alignment of `u32` (mappings are
 /// page-aligned).
 pub(crate) fn region_words(region: &Region) -> Option<&[core::sync::atomic::AtomicU32]> {
-    if !region.is_shared_words() {
+    if !region.is_shared_words() || !region.addr().is_multiple_of(4) {
         return None;
     }
     let ptr = core::ptr::with_exposed_provenance::<core::sync::atomic::AtomicU32>(region.addr());
@@ -181,7 +182,8 @@ pub(crate) unsafe fn buf<'a>(p: *const c_void, n: usize) -> KResult<&'a [u8]> {
     }
 }
 
-/// `n` writable bytes at `p`.
+/// `n` writable, initialized bytes at `p`. Pure write-only callers that may receive
+/// uninitialized C output buffers should use [`buf_uninit`].
 ///
 /// # Safety
 /// As for [`buf`], and the bytes are writable and not otherwise referenced for the returned
@@ -198,6 +200,24 @@ pub(crate) unsafe fn buf_mut<'a>(p: *mut c_void, n: usize) -> KResult<&'a mut [u
     // SAFETY: non-NULL, n <= isize::MAX (checked); validity is the caller's contract.
     unsafe {
         Ok(core::slice::from_raw_parts_mut(p.cast::<u8>(), n))
+    }
+}
+
+/// `n` writable, possibly uninitialized bytes at `p`.
+///
+/// # Safety
+/// `p` is NULL with `n == 0`, or points to `n` writable bytes not otherwise referenced for `'a`.
+// UNSAFE(slice): viewing a write-only C output buffer as `MaybeUninit<u8>` requires no prior init.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn buf_uninit<'a>(p: *mut c_void, n: usize) -> KResult<&'a mut [MaybeUninit<u8>]> {
+    if !check(p.cast_const(), n)? {
+        return Ok(&mut []);
+    }
+    // UNSAFE(slice): see the function's safety contract.
+    #[allow(unsafe_code)]
+    // SAFETY: non-NULL, n <= isize::MAX (checked); `MaybeUninit<u8>` has no init requirement.
+    unsafe {
+        Ok(core::slice::from_raw_parts_mut(p.cast::<MaybeUninit<u8>>(), n))
     }
 }
 
@@ -229,12 +249,12 @@ pub(crate) unsafe fn wide_mut<'a>(p: *mut i32, n: usize) -> KResult<&'a mut [i32
 /// Proof: `p` came from `calloc(n, size_of::<T>())`, so it is aligned for any fundamental type,
 /// holds `n` initialised (zero) units, and nothing else references it yet.
 pub(crate) fn fresh<'a, T: Copy + Default>(p: *mut c_void, n: usize) -> Option<&'a mut [T]> {
-    if p.is_null() || n == 0 || isize::try_from(n.checked_mul(size_of::<T>())?).is_err() {
+    if p.is_null() || n == 0 || !p.cast::<T>().is_aligned() || isize::try_from(n.checked_mul(size_of::<T>())?).is_err() {
         return None;
     }
     // UNSAFE(slice): fresh allocator memory becomes a slice only through `from_raw_parts_mut`.
     #[allow(unsafe_code)]
-    // SAFETY: see the proof above (zeroed is a valid value of every `T` used here: integers).
+    // SAFETY: non-NULL, aligned, size checked; zeroed is valid for every `T` used here.
     unsafe {
         Some(core::slice::from_raw_parts_mut(p.cast::<T>(), n))
     }
@@ -250,10 +270,10 @@ pub(crate) fn fresh<'a, T: Copy + Default>(p: *mut c_void, n: usize) -> Option<&
 /// whole here before the reference to it is made.
 pub(crate) fn fresh_value<T>(p: *mut c_void, value: T) -> Option<&'static mut T> {
     const { assert!(align_of::<T>() <= 16 && !core::mem::needs_drop::<T>() && size_of::<T>() > 0) };
-    if p.is_null() {
+    let t = p.cast::<T>();
+    if t.is_null() || !t.is_aligned() {
         return None;
     }
-    let t = p.cast::<T>();
     // UNSAFE(slice): fresh allocator memory becomes a value only through a raw write.
     #[allow(unsafe_code)]
     // SAFETY: see the proof above.
@@ -392,93 +412,74 @@ unsafe fn small_copy(d: *mut u8, s: *const u8, n: usize) {
 /// thread's lifetime; it is only ever accessed as an atomic here, and the returned reference
 /// is used at once by the caller (never stored).
 pub(crate) fn errno_cell<'a>(p: *mut i32) -> Option<&'a AtomicI32> {
-    if p.is_null() {
+    if p.is_null() || !p.is_aligned() {
         return None;
     }
     // UNSAFE(slice): the C library's per-thread cell becomes a reference.
     #[allow(unsafe_code)]
-    // SAFETY: see the proof above; `AtomicI32` has the layout of `i32`.
+    // SAFETY: non-NULL and aligned (checked); `AtomicI32` has the layout of `i32`.
     unsafe {
         Some(AtomicI32::from_ptr(p))
     }
 }
 
 /// Copy `src` into the start of `dst`; returns the units copied (the shorter length). The two
-/// are disjoint by construction (a `&mut` and a `&`). In the measured size range the AVX2 copy
-/// runs when the CPU and OS support it (owner ruling 2026-10-05, PJ-7); otherwise large copies
-/// use `rep movsb` when the CPU has ERMS (OD-C2 b, P7), except where it is slow
-/// (`erms_placement_ok`); the other copies from 128 bytes take the AVX2 or SSE2 copy (any size,
-/// COPY-INTERNAL); the rest use the `niji-mem` loops, in descending address order when the
-/// destination sits a short distance above the source modulo 4 KiB (`back_better`).
+/// are disjoint by construction (a `&mut` and a `&`). Below [`LOOPS_ONLY_BELOW`] bytes the
+/// `niji-mem` loops run; from [`LOOPS_ONLY_BELOW`] bytes on [`copy_large`] selects AVX2, ERMS,
+/// or SSE2.
 pub fn copy_units<T: Unit>(dst: &mut [T], src: &[T]) -> usize {
     let n = dst.len().min(src.len());
     let bytes = n.saturating_mul(size_of::<T>());
     if bytes < LOOPS_ONLY_BELOW {
         return bytes::copy(dst, src);
     }
-    copy_large(dst, src, n, bytes)
+    // UNSAFE(slice): `dst` and `src` are valid disjoint slices of at least `bytes` bytes.
+    #[allow(unsafe_code)]
+    // SAFETY: `bytes >= LOOPS_ONLY_BELOW == AVX2_COPY_MIN`, disjoint by `&mut` and `&`.
+    unsafe {
+        copy_large(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
+    }
+    n
 }
 
-/// [`copy_units`] from [`LOOPS_ONLY_BELOW`] bytes on: kept out of line so that small copies
-/// pay none of the path choice (no flag load, no saved registers; PJ-7 measured 1.5 ns at 64
-/// bytes on Haswell-EP host with it inline).
+/// Disjoint copy of `bytes >= LOOPS_ONLY_BELOW` bytes from `s` to `d`, kept out of line so that
+/// small copies pay none of the path choice.
+///
+/// # Safety
+/// `bytes >= crate::cpu::AVX2_COPY_MIN`, and `d` and `s` are non-NULL, disjoint, and valid for
+/// writing and reading `bytes` bytes respectively.
+// UNSAFE(slice): dispatches raw disjoint regions to the machine copy kernels.
+#[allow(unsafe_code)]
 #[inline(never)]
-fn copy_large<T: Unit>(dst: &mut [T], src: &[T], n: usize, bytes: usize) -> usize {
-    let (da, sa) = (dst.as_ptr().addr(), src.as_ptr().addr());
-    if bytes < crate::cpu::AVX2_COPY_END && crate::cpu::copy_avx2() && crate::dispatch::avx2() && bytes >= crate::cpu::AVX2_COPY_MIN {
-        // The CPU class's `rep movsb` window (MEMCPY-POLICY-2), else the AVX2 copy. Proof
-        // obligations of the declarations (`ffi`): both regions valid and disjoint (a `&mut`
-        // and a `&`), 64 <= 128 <= bytes, AVX2 (the flags above) for the AVX2 copy.
+unsafe fn copy_large(d: *mut c_void, s: *const c_void, bytes: usize) {
+    const { assert!(LOOPS_ONLY_BELOW >= crate::cpu::AVX2_COPY_MIN) };
+    let (da, sa) = (d.addr(), s.addr());
+    if bytes < crate::cpu::AVX2_COPY_END && crate::cpu::copy_avx2() && crate::dispatch::avx2() {
         if crate::hot::avx2_erms(da, sa, bytes) {
-            let _ = ffi::niji_machine_copy_erms_a64(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
+            let _ = ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes);
         } else {
-            ffi::niji_machine_copy_avx2(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
+            ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes);
         }
-        return n;
+        return;
     }
-    // `rep movsb`, plain or head-aligned, on ERMS CPUs (`hot::erms_kernel`,
-    // MEMCPY-NONAVX2-THRESHOLD). Proof obligations of the declarations (`ffi`): both regions
-    // valid and disjoint (a `&mut` and a `&`), 64 <= 128 <= bytes.
-    let k = if bytes >= crate::cpu::copy_erms_min() && crate::cpu::erms() { crate::hot::erms_kernel(da, sa, bytes) } else { crate::hot::Bulk::Sse2 };
-    if k == crate::hot::Bulk::ErmsA64 {
-        let _ = ffi::niji_machine_copy_erms_a64(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
-        n
-    } else if k == crate::hot::Bulk::Erms {
-        ffi::niji_machine_copy_erms(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
-        n
-    } else if bytes >= crate::cpu::AVX2_COPY_MIN && crate::cpu::copy_avx2() && crate::dispatch::avx2() {
-        // Above 64 KiB where `rep movsb` is not used (no ERMS, e.g. Zen 1): the AVX2 copy, not the
-        // loops (COPY-INTERNAL: 64 KiB + 1 took 39,100 instructions in the loops on Zen 1, the
-        // kernel picks the order from the placement itself). Proof obligation of the declaration
-        // (`ffi`): AVX2 (the flags above), 64 <= 128 <= bytes, both regions valid and disjoint.
-        ffi::niji_machine_copy_avx2(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
-        n
-    } else if bytes >= crate::cpu::AVX2_COPY_MIN {
-        // Without AVX2 (MEM-FALLBACK): the SSE2 build of the same copy, which picks the order
-        // from the placement as the AVX2 one does; above 64 KiB too where `rep movsb` is not used
-        // (COPY-INTERNAL). Proof obligation of the declaration (`ffi`): 64 <= 128 <= bytes, both
-        // regions valid (a `&mut [T]` and a `&[T]` of `n` units).
-        let _ = ffi::niji_machine_move_sse2(dst.as_mut_ptr().cast(), src.as_ptr().cast(), bytes);
-        n
-    } else if back_better(da, sa) {
-        bytes::copy_back(dst, src)
+    let k = if bytes >= crate::cpu::copy_erms_min() && crate::cpu::erms() {
+        crate::hot::erms_kernel(da, sa, bytes)
     } else {
-        bytes::copy(dst, src)
+        crate::hot::Bulk::Sse2
+    };
+    if k == crate::hot::Bulk::ErmsA64 {
+        let _ = ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes);
+    } else if k == crate::hot::Bulk::Erms {
+        ffi::niji_machine_copy_erms(d.cast(), s.cast(), bytes);
+    } else if crate::cpu::copy_avx2() && crate::dispatch::avx2() {
+        ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes);
+    } else {
+        let _ = ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes);
     }
 }
 
-/// Below this many bytes every copy takes the forward loops: the placement makes no measurable
-/// difference there and the checks would cost more than they save (measured, PJ-7).
+/// Below this many bytes every copy takes the forward loops.
 const LOOPS_ONLY_BELOW: usize = 128;
-
-/// Whether the loops should copy from the end: the destination starts 1 to 255 bytes after the
-/// source modulo 4 KiB, where an ascending copy's loads share their low 12 address bits with
-/// stores issued shortly before (4 KiB aliasing). Measured (PJ-7), 4 KiB at +100 bytes: 161
-/// against 85 ns on Haswell (Haswell-EP host), 116 against 98 on Zen 1 (Zen 1 host); at +16 and +511 the two
-/// orders are within 6% on both, the descending one the slower at +511 on Zen 1.
-fn back_better(dst: usize, src: usize) -> bool {
-    dst.wrapping_sub(src).wrapping_sub(1) & 4095 < 255
-}
 
 /// Bytes above which `rep movsb` is used whatever the placement: beyond the largest size
 /// measured. On Haswell (Haswell-EP host, PJ-7) the slow placements stay slow up to 64 KiB: 16 KiB at
@@ -506,28 +507,89 @@ pub(crate) fn copy_out(src: &[u8], out: &mut [u8]) -> usize {
     src.len()
 }
 
-/// Set every byte of `dst` to `v` (`memset`): `rep stosb` for large fills on ERMS CPUs. The
-/// bytes before the first 64-byte boundary are set by the loops first, so `rep stosb` always
-/// starts aligned: measured on Haswell (Haswell-EP host), 4 KiB at 16 bytes past a boundary took 86 ns
-/// against 42 aligned (glibc: 82 there).
-pub fn fill(dst: &mut [u8], v: u8) {
-    if dst.len() >= crate::cpu::fill_erms_min() && crate::cpu::erms() {
-        let head = dst.as_ptr().addr().wrapping_neg() & 63;
-        let (lead, rest) = dst.split_at_mut(head.min(dst.len()));
-        bytes::fill(lead, v);
-        ffi::niji_machine_fill_erms(rest.as_mut_ptr(), i32::from(v), rest.len());
-    } else if dst.len() > 128 && crate::dispatch::avx2() {
-        // Without `rep stosb` (MEM-FALLBACK): the AVX2 fill. Proof obligation of the declaration
-        // (`ffi`): AVX2 with the YMM state saved (the kernel flag; before the startup decision it
-        // is false and the loop runs), 128 < len, `dst` a `&mut [u8]`.
-        let _ = ffi::niji_machine_fill_avx2(dst.as_mut_ptr(), i32::from(v), dst.len());
-    } else if dst.len() > 128 {
-        // MEMSET-4K-SSE2: the SSE2 fill. Proof obligation of the declaration (`ffi`): 128 < len,
-        // `dst` a `&mut [u8]`.
-        let _ = ffi::niji_machine_fill_sse2(dst.as_mut_ptr(), i32::from(v), dst.len());
-    } else {
-        bytes::fill(dst, v);
+/// Set `n` bytes at `d` to `v` without requiring prior initialization or forming `&mut [u8]`.
+///
+/// # Safety
+/// `n == 0`, or `d` is non-NULL and valid for writing `n` bytes (`n <= isize::MAX`), not
+/// otherwise referenced during the call.
+// UNSAFE(slice): writes raw memory through the hot and machine fill kernels.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn fill_bytes_raw(d: *mut u8, v: u8, n: usize) {
+    if n == 0 {
+        return;
     }
+    if n >= crate::cpu::fill_erms_min() && crate::cpu::erms() {
+        let head = d.addr().wrapping_neg() & 63;
+        let lead = head.min(n);
+        if lead != 0 {
+            // UNSAFE(slice): aligned-head prefix of `1..=63` bytes inside `d..d+n`.
+            #[allow(unsafe_code)]
+            // SAFETY: `1 <= lead <= 63 <= SMALL_MAX`, inside `d..d+n`.
+            unsafe {
+                crate::hot::fill_small_raw(d, v, lead);
+            }
+        }
+        ffi::niji_machine_fill_erms(d.wrapping_add(lead), i32::from(v), n.wrapping_sub(lead));
+    } else if n > 128 && crate::dispatch::avx2() {
+        let _ = ffi::niji_machine_fill_avx2(d, i32::from(v), n);
+    } else if n > 128 {
+        let _ = ffi::niji_machine_fill_sse2(d, i32::from(v), n);
+    } else {
+        // UNSAFE(slice): `1 <= n <= 128 == SMALL_MAX` bytes inside `d..d+n`.
+        #[allow(unsafe_code)]
+        // SAFETY: `1 <= n <= SMALL_MAX`, valid per the function's contract.
+        unsafe {
+            crate::hot::fill_small_raw(d, v, n);
+        }
+    }
+}
+
+/// Set every byte of `dst` to `v` (`memset`).
+pub fn fill(dst: &mut [u8], v: u8) {
+    // UNSAFE(slice): `dst` is valid for writing `dst.len()` bytes.
+    #[allow(unsafe_code)]
+    // SAFETY: `dst` is a valid exclusive slice.
+    unsafe {
+        fill_bytes_raw(dst.as_mut_ptr(), v, dst.len());
+    }
+}
+
+/// Set every byte of write-only `dst` to `v` without requiring prior initialization.
+pub(crate) fn fill_uninit(dst: &mut [MaybeUninit<u8>], v: u8) {
+    // UNSAFE(slice): `dst` is valid for writing `dst.len()` bytes.
+    #[allow(unsafe_code)]
+    // SAFETY: `dst` is a valid exclusive `MaybeUninit<u8>` slice.
+    unsafe {
+        fill_bytes_raw(dst.as_mut_ptr().cast::<u8>(), v, dst.len());
+    }
+}
+
+/// Copy `src` into the start of write-only `dst`; returns the bytes copied.
+pub(crate) fn copy_to_uninit(dst: &mut [MaybeUninit<u8>], src: &[u8]) -> usize {
+    let n = dst.len().min(src.len());
+    if n != 0 {
+        // UNSAFE(slice): `dst` and `src` are valid disjoint slices of at least `n` bytes.
+        #[allow(unsafe_code)]
+        // SAFETY: `n <= dst.len()` and `n <= src.len()`, non-overlapping by Rust aliasing rules.
+        unsafe {
+            move_bytes_raw(dst.as_mut_ptr().cast::<c_void>(), src.as_ptr().cast::<c_void>(), n);
+        }
+    }
+    n
+}
+
+/// Swap adjacent byte pairs from `src` into write-only `dst` (`swab`); an odd final byte is dropped.
+pub(crate) fn swap_pairs_uninit(dst: &mut [MaybeUninit<u8>], src: &[u8]) {
+    for (d, s) in dst.as_chunks_mut::<2>().0.iter_mut().zip(src.as_chunks::<2>().0.iter()) {
+        let ([d0, d1], [s0, s1]) = (d, s);
+        d0.write(*s1);
+        d1.write(*s0);
+    }
+}
+
+/// Set every unit of write-only `dst` to `v` (`wmemset`).
+pub(crate) fn fill_w_uninit(dst: &mut [MaybeUninit<i32>], v: i32) {
+    dst.fill(MaybeUninit::new(v));
 }
 
 /// How common a byte is in text, high = common (the pair scanner prefers the rarest bytes of the
@@ -751,62 +813,108 @@ pub(crate) unsafe fn move_units<T: Unit>(d: *mut c_void, s: *const c_void, n: us
     if n == 0 {
         return Ok(0);
     }
-    if d.is_null() || s.is_null() {
+    if d.is_null() || s.is_null() || !d.cast::<T>().is_aligned() || !s.cast::<T>().is_aligned() {
         return Err(Errno::EFAULT);
     }
     // UNSAFE(slice): the regions after the checks.
-    // SAFETY: the caller's contract; n > 0, both non-NULL, `bytes` = n units, checked above.
+    // SAFETY: the caller's contract; n > 0, both non-NULL and aligned, `bytes` = n units.
     Ok(unsafe { move_regions::<T>(d, s, n, bytes) })
 }
 
+/// Overlap-safe raw copy of `bytes` bytes from `s` to `d` without forming slices.
+///
+/// # Safety
+/// `bytes == 0`, or `d` is non-NULL and valid for writing and `s` is non-NULL and valid for
+/// reading `bytes` bytes (`bytes <= isize::MAX`), not otherwise referenced during the call.
+// UNSAFE(slice): moves raw memory through the hot and machine copy kernels without aliasing views.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn move_bytes_raw(d: *mut c_void, s: *const c_void, bytes: usize) {
+    let (da, sa) = (d.addr(), s.cast::<u8>().addr());
+    if bytes == 0 || da == sa {
+        return;
+    }
+    if bytes < crate::cpu::AVX2_COPY_MIN {
+        // UNSAFE(slice): `1 <= bytes < 128 <= SMALL_MAX`, overlap-safe and alignment-free.
+        #[allow(unsafe_code)]
+        // SAFETY: the function's contract covers `bytes` bytes at `d` and `s`.
+        unsafe {
+            crate::hot::move_small_raw(d.cast::<u8>(), s.cast::<u8>(), bytes);
+        }
+        return;
+    }
+    let disjoint = da.wrapping_sub(sa) >= bytes && sa.wrapping_sub(da) >= bytes;
+    if disjoint {
+        // UNSAFE(slice): disjoint regions of at least `AVX2_COPY_MIN` bytes.
+        #[allow(unsafe_code)]
+        // SAFETY: `bytes >= AVX2_COPY_MIN`, disjoint (checked), valid per contract.
+        unsafe {
+            copy_large(d, s, bytes);
+        }
+        return;
+    }
+    if crate::cpu::copy_avx2() && crate::dispatch::avx2() {
+        let _ = ffi::niji_machine_move_avx2(d.cast(), s.cast(), bytes);
+    } else {
+        let _ = ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes);
+    }
+}
+
 /// [`move_units`] after its checks, also the library's internal `memcpy` and `memmove`
-/// (D-X.15): `n` units (`bytes` bytes) from `s` to `d`, correct under overlap; the units moved.
+/// (D-X.15): `n` units (`bytes` bytes) from `s` to `d`, correct under overlap and arbitrary
+/// alignment; the units moved.
 ///
 /// # Safety
 /// `n > 0`, `bytes == n * size_of::<T>() <= isize::MAX`, `d` and `s` non-NULL, and the
 /// [`move_units`] contract.
-// UNSAFE(slice): two C regions become slices; overlap decides between two views and one.
+// UNSAFE(slice): raw byte-level move without forming aliasing or misaligned slices.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn move_regions<T: Unit>(d: *mut c_void, s: *const c_void, n: usize, bytes: usize) -> usize {
-    let (da, sa) = (d.addr(), s.cast::<u8>().addr());
-    let overlap = da < sa.wrapping_add(bytes) && sa < da.wrapping_add(bytes);
-    if !overlap {
-        // UNSAFE(slice): two disjoint C regions become slices.
-        #[allow(unsafe_code)]
-        // SAFETY: the caller's contract; the regions are disjoint, so the views do not alias.
-        let dst = unsafe { core::slice::from_raw_parts_mut(d.cast::<T>(), n) };
-        // UNSAFE(slice): the source region.
-        #[allow(unsafe_code)]
-        // SAFETY: as above.
-        let src = unsafe { core::slice::from_raw_parts(s.cast::<T>(), n) };
-        return copy_units(dst, src);
-    }
-    // Overlapping, from 128 bytes on with AVX2, any size: the assembly copy, which picks the
-    // direction from the overlap (MEM-BULK; the loops below took 4x its instructions).
-    if bytes >= crate::cpu::AVX2_COPY_MIN && crate::cpu::copy_avx2() && crate::dispatch::avx2() {
-        // Proof obligation of the declaration (`ffi`): AVX2 (the flags above), 64 <= 128 <= bytes,
-        // both regions valid for `bytes` bytes and non-NULL (this function's contract).
-        let _ = ffi::niji_machine_move_avx2(d.cast(), s.cast(), bytes);
-        return n;
-    }
-    // Without AVX2 (MEM-FALLBACK): the SSE2 build of the same copy, any size from 128 bytes.
-    if bytes >= crate::cpu::AVX2_COPY_MIN {
-        // Proof obligation of the declaration (`ffi`): 64 <= 128 <= bytes, both regions valid for
-        // `bytes` bytes and non-NULL (this function's contract).
-        let _ = ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes);
-        return n;
-    }
-    // One view from the lower start to the higher end (contiguous because the regions overlap).
-    let (lo, lo_ptr) = if da <= sa { (da, d.cast::<T>()) } else { (sa, s.cast_mut().cast::<T>()) };
-    let unit = size_of::<T>().max(1);
-    let span = da.max(sa).wrapping_sub(lo).wrapping_add(bytes).checked_div(unit).unwrap_or(0);
-    let (so, dof) = (sa.wrapping_sub(lo).checked_div(unit).unwrap_or(0), da.wrapping_sub(lo).checked_div(unit).unwrap_or(0));
-    // UNSAFE(slice): the union of two overlapping C regions becomes one slice.
+    // UNSAFE(slice): see the function's contract.
     #[allow(unsafe_code)]
-    // SAFETY: both regions are valid (caller's contract) and they overlap, so their union is
-    // one contiguous valid region; it is the only view created.
-    let buf = unsafe { core::slice::from_raw_parts_mut(lo_ptr, span) };
-    if bytes::move_within(buf, so, dof, n) { n } else { 0 }
+    // SAFETY: the function's contract covers `bytes` bytes at `d` and `s`.
+    unsafe {
+        move_bytes_raw(d, s, bytes);
+    }
+    n
+}
+
+/// `memccpy`: scan `s` up to `n` bytes using the page-safe `memchr` scanner without forming a
+/// full-length slice past the stop byte, copy up to and including the first `(c as u8)` (or `n`
+/// bytes if absent), and return `d + idx + 1` or NULL.
+///
+/// # Safety
+/// `n == 0`, or `s` is readable in order up to the first `(c as u8)` or `n` bytes, and `d` is
+/// writable for as many bytes, non-overlapping with `s`.
+// UNSAFE(slice): page-safe scan and raw copy of bounded C memory without over-slicing.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn copy_until_byte(d: *mut c_void, s: *const c_void, c: c_int, n: usize) -> *mut c_void {
+    if n == 0 {
+        return core::ptr::null_mut();
+    }
+    if d.is_null() || s.is_null() || isize::try_from(n).is_err() {
+        crate::ret::fatal(Errno::EFAULT);
+    }
+    // UNSAFE(slice): page-safe bounded scan up to the first `c` or `n` bytes.
+    #[allow(unsafe_code)]
+    // SAFETY: `s` is non-NULL, `1 <= n <= isize::MAX`, readable up to `c` or `n` bytes.
+    let hit = unsafe { crate::strz::find_n(s.cast::<u8>(), c, n) };
+    if !hit.is_null() {
+        let len = hit.addr().wrapping_sub(s.addr()).wrapping_add(1);
+        // UNSAFE(slice): raw copy of only the `len` bytes up to and including `c`.
+        #[allow(unsafe_code)]
+        // SAFETY: `1 <= len <= n <= isize::MAX`; both `d` and `s` are valid for `len` bytes.
+        unsafe {
+            move_bytes_raw(d, s, len);
+        }
+        return d.cast::<u8>().wrapping_add(len).cast::<c_void>();
+    }
+    // UNSAFE(slice): `c` was not found in `n` bytes; raw copy of all `n` bytes.
+    #[allow(unsafe_code)]
+    // SAFETY: `1 <= n <= isize::MAX`; both `d` and `s` are valid for `n` bytes.
+    unsafe {
+        move_bytes_raw(d, s, n);
+    }
+    core::ptr::null_mut()
 }
 
 // ------------------------------------------------------------------------- internal copies
@@ -854,7 +962,7 @@ pub(crate) unsafe fn internal_fill(d: *mut c_void, c: c_int, n: usize) -> *mut c
     }
     if n != 0 {
         // UNSAFE(slice) SAFETY: the function's contract; n > 0, so d is non-NULL.
-        fill(unsafe { core::slice::from_raw_parts_mut(d.cast::<u8>(), n) }, byte(c));
+        unsafe { fill_bytes_raw(d.cast::<u8>(), byte(c), n) };
     }
     d
 }
@@ -894,18 +1002,18 @@ pub(crate) unsafe fn buf_w<'a>(p: *const i32, n: usize) -> KResult<&'a [i32]> {
     if n == 0 {
         return Ok(&[]);
     }
-    if p.is_null() || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
+    if p.is_null() || !p.is_aligned() || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
         return Err(Errno::EFAULT);
     }
     // UNSAFE(slice): see the function's safety contract.
     #[allow(unsafe_code)]
-    // SAFETY: non-NULL, size checked; validity is the caller's contract.
+    // SAFETY: non-NULL, aligned, size checked; validity is the caller's contract.
     unsafe {
         Ok(core::slice::from_raw_parts(p, n))
     }
 }
 
-/// `n` writable `wchar_t` units at `p`.
+/// `n` writable `wchar_t` units at `p`; a misaligned address is `EFAULT`.
 ///
 /// # Safety
 /// As for [`buf_mut`], in units of four bytes.
@@ -916,14 +1024,36 @@ pub(crate) unsafe fn buf_w_mut<'a>(p: *mut i32, n: usize) -> KResult<&'a mut [i3
     if n == 0 {
         return Ok(&mut []);
     }
-    if p.is_null() || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
+    if p.is_null() || !p.is_aligned() || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
         return Err(Errno::EFAULT);
     }
     // UNSAFE(slice): see the function's safety contract.
     #[allow(unsafe_code)]
-    // SAFETY: non-NULL, size checked; validity is the caller's contract.
+    // SAFETY: non-NULL, aligned, size checked; validity is the caller's contract.
     unsafe {
         Ok(core::slice::from_raw_parts_mut(p, n))
+    }
+}
+
+/// `n` writable, possibly uninitialized `wchar_t` units at `p`; a misaligned address is `EFAULT`.
+///
+/// # Safety
+/// `p` is NULL with `n == 0`, or points to `n` writable `i32` units not otherwise referenced
+/// for `'a`.
+// UNSAFE(slice): a write-only C wide buffer becomes a `MaybeUninit<i32>` slice.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn buf_w_uninit<'a>(p: *mut i32, n: usize) -> KResult<&'a mut [MaybeUninit<i32>]> {
+    if n == 0 {
+        return Ok(&mut []);
+    }
+    if p.is_null() || !p.is_aligned() || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
+        return Err(Errno::EFAULT);
+    }
+    // UNSAFE(slice): see the function's safety contract.
+    #[allow(unsafe_code)]
+    // SAFETY: non-NULL, aligned, size checked; `MaybeUninit<i32>` has no init requirement.
+    unsafe {
+        Ok(core::slice::from_raw_parts_mut(p.cast::<MaybeUninit<i32>>(), n))
     }
 }
 
@@ -986,12 +1116,12 @@ impl<T> Dest<T> for CDest<T> {
         if n == 0 {
             return Ok(&mut []);
         }
-        if self.p.is_null() || n.checked_mul(size_of::<T>()).is_none_or(|b| isize::try_from(b).is_err()) {
+        if self.p.is_null() || !self.p.is_aligned() || n.checked_mul(size_of::<T>()).is_none_or(|b| isize::try_from(b).is_err()) {
             return Err(Errno::EFAULT);
         }
         // UNSAFE(slice): the destination's units become a slice when the operation asks.
         #[allow(unsafe_code)]
-        // SAFETY: the constructor's contract covers every length the operation requests.
+        // SAFETY: non-NULL, aligned, size checked; the constructor's contract covers `n` units.
         unsafe {
             Ok(core::slice::from_raw_parts_mut(self.p, n))
         }
@@ -1321,7 +1451,7 @@ pub(crate) fn byte_c(c: i8) -> u8 {
 impl ArgzVar<'_> {
     /// The current bytes.
     pub(crate) fn bytes(&self) -> &[u8] {
-        if self.argz.is_null() || *self.len == 0 {
+        if self.argz.is_null() || *self.len == 0 || isize::try_from(*self.len).is_err() {
             return &[];
         }
         // UNSAFE(slice): see `argz`.
@@ -1362,7 +1492,7 @@ impl ArgzVar<'_> {
 #[allow(unsafe_code)]
 pub(crate) unsafe fn argv<'a>(argv: *const *mut i8) -> KResult<alloc::vec::Vec<&'a [u8]>> {
     let mut v = alloc::vec::Vec::new();
-    if argv.is_null() {
+    if argv.is_null() || !argv.is_aligned() {
         return Err(Errno::EFAULT);
     }
     let mut i = 0usize;
@@ -1508,9 +1638,9 @@ impl niji_legacy::search_c::CWords for CText {
         // UNSAFE(slice): see `ctext`.
         #[allow(unsafe_code)]
         // SAFETY: the constructor's contract.
-        let b = unsafe { buf_mut(core::ptr::with_exposed_provenance_mut(at), size_of::<usize>()) };
+        let b = unsafe { buf_uninit(core::ptr::with_exposed_provenance_mut(at), size_of::<usize>()) };
         if let Ok(b) = b {
-            b.copy_from_slice(&v.to_ne_bytes());
+            copy_to_uninit(b, &v.to_ne_bytes());
         }
     }
     fn alloc(&mut self, words: usize) -> Option<usize> {
@@ -1590,10 +1720,18 @@ pub(crate) unsafe fn elements_room<'a>(p: *mut c_void, n: usize, size: usize) ->
 // UNSAFE(slice): a fresh heap block becomes a byte slice to clear.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn zero_at(addr: usize, len: usize) {
+    // UNSAFE(slice): a fresh heap block becomes a write-only slice to clear.
+    #[allow(unsafe_code)]
     // SAFETY: the caller's contract.
-    if let Ok(b) = unsafe { buf_mut(core::ptr::with_exposed_provenance_mut(addr), len) } {
-        niji::bytes::fill(b, 0);
+    if let Ok(b) = unsafe { buf_uninit(core::ptr::with_exposed_provenance_mut(addr), len) } {
+        fill_uninit(b, 0);
     }
+}
+
+/// Zero `buf` so that the stores survive every optimisation, without requiring prior initialization.
+pub(crate) fn secure_zero_uninit(buf: &mut [MaybeUninit<u8>]) {
+    buf.fill(MaybeUninit::new(0));
+    ffi::niji_machine_barrier(buf.as_ptr().cast::<u8>());
 }
 
 /// Zero `buf` so that the stores survive every optimisation (D-X.11, D-4.9): the one
@@ -1654,7 +1792,7 @@ impl niji_legacy::obstack::CCall for CCalls {
 // UNSAFE(slice): memory the kernel set up at `execve` becomes a slice.
 #[allow(unsafe_code)]
 pub(crate) unsafe fn words_at(addr: usize, n: usize) -> &'static [u64] {
-    if n == 0 || addr == 0 {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): see the function's contract.
@@ -1850,7 +1988,7 @@ pub(crate) fn session_text<'a>(addr: usize) -> &'a [u8] {
 #[allow(unsafe_code)]
 #[cfg(feature = "runtime")]
 pub(crate) unsafe fn headers_at(addr: usize, n: usize) -> &'static [[u64; niji_rt::start::PHDR_WORDS]] {
-    if n == 0 || addr == 0 {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) {
         return &[];
     }
     // UNSAFE(slice): see the function's contract.
@@ -2016,6 +2154,26 @@ pub(crate) fn iovcnt(n: c_int) -> i64 {
     if (0..=1024).contains(&n) { i64::from(n) } else { -1 }
 }
 
+/// `p` as `&'a mut T` when non-NULL and aligned for `T`, else `None`.
+///
+/// # Safety
+/// When non-NULL and aligned, `p` points to a writable `T` not otherwise referenced for `'a`.
+// UNSAFE(slice): converts a validated C pointer into a mutable reference.
+#[allow(unsafe_code)]
+#[inline(always)]
+unsafe fn aligned_mut<'a, T>(p: *mut u8) -> Option<&'a mut T> {
+    let q = p.cast::<T>();
+    if !q.is_aligned() {
+        return None;
+    }
+    // UNSAFE(slice): see the function's contract.
+    #[allow(unsafe_code)]
+    // SAFETY: aligned (checked); `as_mut` checks NULL; validity is the caller's contract.
+    unsafe {
+        q.as_mut()
+    }
+}
+
 /// `fcntl`'s third argument, typed by the command (T7): an integer (the low 32 bits for the
 /// commands that take an `int`), or a pointer to the command's structure.
 ///
@@ -2032,17 +2190,16 @@ pub(crate) unsafe fn fcntl_arg<'a>(cmd: c_int, arg: usize) -> niji_legacy::io_co
         FcntlKind::Int(c) => FcntlArg::Int(c, i64::from(i32::from_ne_bytes(u32::try_from(arg & 0xffff_ffff).unwrap_or(0).to_ne_bytes()))),
         // UNSAFE(slice): the command's `struct flock`.
         #[allow(unsafe_code)]
-        // SAFETY: the caller's contract; `as_mut` checks NULL, and a C object of the type is
-        // aligned for it.
-        FcntlKind::Lock(c) => FcntlArg::Lock(c, unsafe { p.cast::<niji_kernel::uapi::Flock>().as_mut() }),
+        // SAFETY: the caller's contract; `aligned_mut` checks alignment and NULL.
+        FcntlKind::Lock(c) => FcntlArg::Lock(c, unsafe { aligned_mut::<niji_kernel::uapi::Flock>(p) }),
         // UNSAFE(slice): the command's `struct f_owner_ex`.
         #[allow(unsafe_code)]
         // SAFETY: as above.
-        FcntlKind::OwnerEx(set) => FcntlArg::OwnerEx(set, unsafe { p.cast::<niji_kernel::uapi::FOwnerEx>().as_mut() }),
+        FcntlKind::OwnerEx(set) => FcntlArg::OwnerEx(set, unsafe { aligned_mut::<niji_kernel::uapi::FOwnerEx>(p) }),
         // UNSAFE(slice): the command's `uint64_t`.
         #[allow(unsafe_code)]
         // SAFETY: as above.
-        FcntlKind::Hint(c) => FcntlArg::Hint(c, unsafe { p.cast::<u64>().as_mut() }),
+        FcntlKind::Hint(c) => FcntlArg::Hint(c, unsafe { aligned_mut::<u64>(p) }),
         FcntlKind::Unknown => FcntlArg::Unknown,
     }
 }
@@ -2431,26 +2588,30 @@ pub(crate) fn opt_fd(n: c_int) -> Option<Fd> {
 /// thread's TLS block, descriptor and key entries). Crate-private contract: nothing else
 /// references those bytes while this runs (the thread that used them has exited).
 pub(crate) fn zero_mapped(addr: usize, len: usize) {
+    if addr == 0 || len == 0 {
+        return;
+    }
     // UNSAFE(slice): the runtime's own memory, unreferenced (contract above).
     #[allow(unsafe_code)]
     // SAFETY: the contract above.
-    let b = unsafe { bytes_at_mut(addr, len) };
-    fill(b, 0);
+    unsafe {
+        fill_bytes_raw(core::ptr::with_exposed_provenance_mut::<u8>(addr), 0, len);
+    }
 }
 
 /// Copy `len` bytes from the executable's TLS image at `from` into a new thread's TLS block
 /// at `to`. Crate-private contract: `from` is the loaded `PT_TLS` image; `to` is in the
 /// creator's fresh mapping.
 pub(crate) fn copy_mapped(from: usize, to: usize, len: usize) {
-    // UNSAFE(slice): the image, mapped with the executable.
+    if from == 0 || to == 0 || len == 0 {
+        return;
+    }
+    // UNSAFE(slice): the image and the new TLS block (contract above).
     #[allow(unsafe_code)]
     // SAFETY: the contract above.
-    let src = unsafe { bytes_at(from, len) };
-    // UNSAFE(slice): the new TLS block.
-    #[allow(unsafe_code)]
-    // SAFETY: the contract above.
-    let dst = unsafe { bytes_at_mut(to, len) };
-    let _ = copy_units(dst, src);
+    unsafe {
+        move_bytes_raw(core::ptr::with_exposed_provenance_mut(to), core::ptr::with_exposed_provenance(from), len);
+    }
 }
 
 /// Entry `i` of the NULL-terminated array of C strings at `addr` that an exec or spawn call
@@ -2726,11 +2887,15 @@ pub(crate) fn store_int(addr: usize, size: usize, value: i64) {
         return;
     }
     let bytes = value.to_ne_bytes();
-    // UNSAFE(slice): the contract above.
-    #[allow(unsafe_code)]
-    // SAFETY: the C caller's contract for the argument.
-    let dst = unsafe { bytes_at_mut(addr, size.min(8)) };
-    dst.copy_from_slice(bytes.get(..dst.len()).unwrap_or(&[]));
+    let n = size.min(8);
+    if let Some(src) = bytes.get(..n) {
+        // UNSAFE(slice): the contract above.
+        #[allow(unsafe_code)]
+        // SAFETY: the C caller's contract for the argument.
+        if let Ok(dst) = unsafe { buf_uninit(core::ptr::with_exposed_provenance_mut(addr), n) } {
+            copy_to_uninit(dst, src);
+        }
+    }
 }
 
 /// Bytes the formatted-output functions write into a caller's buffer at `addr` (`sprintf`).
@@ -3026,10 +3191,10 @@ pub(crate) unsafe fn fe_arg<'a, T>(p: *const T) -> FeArg<'a, T> {
     match p.addr() {
         usize::MAX => FeArg::Default,
         a if a == usize::MAX - 1 => FeArg::NoMask,
+        _ if !p.is_aligned() => FeArg::Null,
         // UNSAFE(slice): the caller's object.
         #[allow(unsafe_code)]
-        // SAFETY: the caller's contract; `as_ref` checks NULL, and a C object of the type is
-        // aligned for it.
+        // SAFETY: aligned (checked); `as_ref` checks NULL; validity is the caller's contract.
         _ => unsafe { p.as_ref() }.map_or(FeArg::Null, FeArg::Object),
     }
 }
@@ -3113,6 +3278,222 @@ mod tests {
         assert_eq!(check(p, usize::MAX), Err(Errno::EFAULT));
         assert_eq!(check(p, 1), Ok(true));
         assert_eq!(fd(-100), Fd::CWD);
+    }
+
+    #[test]
+    fn misaligned_pointers_are_rejected_as_efault() {
+        // Clauses: no spec clause (alignment validation for typed C pointer conversions in conv.rs).
+        use niji_kernel::ops::{FcntlHint, FcntlLock};
+        use niji_legacy::io_compat::{FcntlArg, F_GETOWN_EX};
+
+        let mut storage = [0u64; 16];
+        let base = storage.as_mut_ptr().cast::<u8>();
+        let unaligned_1 = base.wrapping_add(1);
+        let unaligned_2 = base.wrapping_add(2);
+
+        // buf_w rejects misaligned non-empty views and accepts aligned or zero-length views.
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned pointer is rejected before dereference.
+        let r = unsafe { buf_w(unaligned_1.cast::<i32>(), 1) };
+        assert_eq!(r, Err(Errno::EFAULT));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned pointer is rejected before dereference.
+        let r = unsafe { buf_w(unaligned_2.cast::<i32>(), 2) };
+        assert_eq!(r, Err(Errno::EFAULT));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: zero length returns empty slice without dereference.
+        let r = unsafe { buf_w(unaligned_1.cast::<i32>(), 0) };
+        assert_eq!(r, Ok(&[][..]));
+        // UNSAFE(slice): test buffer is live and 8-aligned.
+        #[allow(unsafe_code)]
+        // SAFETY: `base` is aligned and holds 32 initialized `i32` units.
+        let r = unsafe { buf_w(base.cast::<i32>(), 2) };
+        assert_eq!(r, Ok(&[0i32, 0][..]));
+
+        // buf_w_mut and buf_w_uninit reject misaligned non-empty views.
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned pointer is rejected before dereference.
+        let r = unsafe { buf_w_mut(unaligned_1.cast::<i32>(), 1) };
+        assert_eq!(r, Err(Errno::EFAULT));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: zero length returns empty slice without dereference.
+        let r = unsafe { buf_w_mut(unaligned_1.cast::<i32>(), 0) };
+        assert_eq!(r, Ok(&mut [][..]));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned pointer is rejected before dereference.
+        let r = unsafe { buf_w_uninit(unaligned_1.cast::<i32>(), 1) };
+        assert!(r.is_err());
+
+        // CDest::get rejects misaligned destinations for align > 1.
+        // UNSAFE(slice): constructing a destination over the test buffer.
+        #[allow(unsafe_code)]
+        // SAFETY: `CDest::get` checks alignment before creating a slice.
+        let mut bad_dest = unsafe { dest::<i32, u8>(unaligned_1) };
+        assert_eq!(bad_dest.get(1), Err(Errno::EFAULT));
+        assert_eq!(bad_dest.get(0), Ok(&mut [][..]));
+        // UNSAFE(slice): constructing a pointer-array destination over a misaligned address.
+        #[allow(unsafe_code)]
+        // SAFETY: `CDest::get` checks alignment before creating a slice.
+        let mut bad_ptrs = unsafe { ptrs_mut(unaligned_1.cast()) };
+        assert_eq!(bad_ptrs.get(1), Err(Errno::EFAULT));
+        // UNSAFE(slice): constructing an aligned destination over the test buffer.
+        #[allow(unsafe_code)]
+        // SAFETY: `base` is 8-aligned and holds 32 `i32` units.
+        let mut ok_dest = unsafe { dest::<i32, u8>(base) };
+        assert_eq!(ok_dest.get(2).unwrap().len(), 2);
+
+        // move_units<i32> rejects misaligned dst or src, accepts n == 0 and aligned pointers.
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned `d` is rejected before access.
+        let r = unsafe { move_units::<i32>(unaligned_1.cast(), base.cast(), 1) };
+        assert_eq!(r, Err(Errno::EFAULT));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: misaligned `s` is rejected before access.
+        let r = unsafe { move_units::<i32>(base.cast(), unaligned_1.cast(), 1) };
+        assert_eq!(r, Err(Errno::EFAULT));
+        // UNSAFE(slice): test buffer is live for the call.
+        #[allow(unsafe_code)]
+        // SAFETY: n == 0 touches neither pointer.
+        let r = unsafe { move_units::<i32>(unaligned_1.cast(), unaligned_2.cast(), 0) };
+        assert_eq!(r, Ok(0));
+        // UNSAFE(slice): test buffer is live and 8-aligned.
+        #[allow(unsafe_code)]
+        // SAFETY: both pointers are 8-aligned inside `storage`.
+        let r = unsafe { move_units::<i32>(base.cast(), base.wrapping_add(16).cast(), 2) };
+        assert_eq!(r, Ok(2));
+
+        // fcntl_arg returns None (which fcntl maps to EFAULT) for misaligned pointers.
+        let bad_addr = unaligned_1.expose_provenance();
+        let ok_addr = base.expose_provenance();
+        // UNSAFE(slice): misaligned pointer is rejected before dereference.
+        #[allow(unsafe_code)]
+        // SAFETY: `fcntl_arg` checks alignment before creating `&mut Flock`.
+        let lock_bad = unsafe { fcntl_arg(FcntlLock::GetLk.code() as c_int, bad_addr) };
+        assert!(matches!(lock_bad, FcntlArg::Lock(_, None)));
+        // UNSAFE(slice): misaligned pointer is rejected before dereference.
+        #[allow(unsafe_code)]
+        // SAFETY: `fcntl_arg` checks alignment before creating `&mut FOwnerEx`.
+        let owner_bad = unsafe { fcntl_arg(F_GETOWN_EX as c_int, bad_addr) };
+        assert!(matches!(owner_bad, FcntlArg::OwnerEx(_, None)));
+        // UNSAFE(slice): misaligned pointer is rejected before dereference.
+        #[allow(unsafe_code)]
+        // SAFETY: `fcntl_arg` checks alignment before creating `&mut u64`.
+        let hint_bad = unsafe { fcntl_arg(FcntlHint::GetRwHint.code() as c_int, bad_addr) };
+        assert!(matches!(hint_bad, FcntlArg::Hint(_, None)));
+        // UNSAFE(slice): aligned test buffer has room for `Flock`, `FOwnerEx`, and `u64`.
+        #[allow(unsafe_code)]
+        // SAFETY: `ok_addr` is 8-aligned and points to 128 initialized bytes.
+        let lock_ok = unsafe { fcntl_arg(FcntlLock::GetLk.code() as c_int, ok_addr) };
+        assert!(matches!(lock_ok, FcntlArg::Lock(_, Some(_))));
+        // UNSAFE(slice): aligned test buffer has room for `u64`.
+        #[allow(unsafe_code)]
+        // SAFETY: `ok_addr` is 8-aligned and points to 128 initialized bytes.
+        let hint_ok = unsafe { fcntl_arg(FcntlHint::GetRwHint.code() as c_int, ok_addr) };
+        assert!(matches!(hint_ok, FcntlArg::Hint(_, Some(_))));
+
+        // Sibling helpers reject misaligned pointers as well.
+        // UNSAFE(slice): misaligned pointer is rejected before dereference.
+        #[allow(unsafe_code)]
+        // SAFETY: `fe_arg` checks alignment before creating `&u64`.
+        let fe_bad = unsafe { fe_arg(unaligned_1.cast::<u64>()) };
+        assert!(matches!(fe_bad, FeArg::Null));
+        assert!(errno_cell(unaligned_1.cast::<i32>()).is_none());
+        assert!(fresh::<i32>(unaligned_1.cast(), 1).is_none());
+        assert!(fresh_value::<u64>(unaligned_1.cast(), 7).is_none());
+        // UNSAFE(slice): misaligned pointer is rejected before dereference.
+        #[allow(unsafe_code)]
+        // SAFETY: `argv` checks alignment before reading.
+        let argv_bad = unsafe { argv(unaligned_1.cast::<*mut i8>()) };
+        assert_eq!(argv_bad, Err(Errno::EFAULT));
+        // UNSAFE(slice): misaligned address returns empty slice.
+        #[allow(unsafe_code)]
+        // SAFETY: `words_at` checks 8-byte alignment before creating a slice.
+        let words_bad = unsafe { words_at(bad_addr, 1) };
+        assert!(words_bad.is_empty());
+    }
+
+    #[test]
+    fn move_regions_i32_overlap_aligned_and_misaligned_offsets() {
+        // Clauses: no spec clause (move_regions<i32> overlap soundness without aliasing &mut or offset truncation).
+        let orig: [u8; 256] = core::array::from_fn(|i| (i * 13 + 5) as u8);
+        // Exercise both small (< 128 B) and large (>= 128 B) unit counts, with aligned (0, +/-4, +/-8)
+        // and misaligned (+/-1, +/-2, +/-3, +/-6) byte deltas in both overlap directions.
+        for n in [1usize, 5, 17, 40] {
+            let bytes = n * size_of::<i32>();
+            for delta in [-8isize, -6, -4, -3, -2, -1, 0, 1, 2, 3, 4, 6, 8] {
+                let s_off = 32usize;
+                let d_off = (s_off as isize + delta) as usize;
+                let mut buf = orig;
+                let mut want = orig;
+                want.copy_within(s_off..s_off + bytes, d_off);
+                let base = buf.as_mut_ptr();
+                // UNSAFE(slice): both overlapping ranges lie inside `buf`.
+                #[allow(unsafe_code)]
+                // SAFETY: `s_off + bytes <= 256` and `d_off + bytes <= 256`.
+                let moved = unsafe {
+                    move_regions::<i32>(
+                        base.wrapping_add(d_off).cast(),
+                        base.wrapping_add(s_off).cast_const().cast(),
+                        n,
+                        bytes,
+                    )
+                };
+                assert_eq!(moved, n, "n {n} delta {delta}");
+                assert_eq!(buf, want, "n {n} delta {delta}");
+            }
+        }
+    }
+
+    #[test]
+    fn buf_uninit_and_fill_uninit_write_without_reading_uninit() {
+        // Clauses: no spec clause (write-only MaybeUninit<u8> / MaybeUninit<i32> helpers).
+        let mut raw = [MaybeUninit::<u8>::uninit(); 300];
+        for len in [0usize, 1, 7, 16, 64, 128, 129, 300] {
+            // UNSAFE(slice): `raw` is writable for `len` bytes.
+            #[allow(unsafe_code)]
+            // SAFETY: `len <= raw.len()`.
+            let dst = unsafe { buf_uninit(raw.as_mut_ptr().cast(), len) }.unwrap();
+            fill_uninit(dst, 0x5c);
+            for slot in &raw[..len] {
+                // UNSAFE(slice): `fill_uninit` initialized every byte in `..len`.
+                #[allow(unsafe_code)]
+                // SAFETY: initialized by `fill_uninit` above.
+                let v = unsafe { slot.assume_init() };
+                assert_eq!(v, 0x5c, "len {len}");
+            }
+        }
+        // UNSAFE(slice): testing NULL checks on `buf_uninit`.
+        #[allow(unsafe_code)]
+        // SAFETY: NULL with 0 returns empty; NULL with 1 returns EFAULT.
+        let r0 = unsafe { buf_uninit(core::ptr::null_mut(), 0) };
+        assert!(r0.is_ok_and(|s| s.is_empty()));
+        // UNSAFE(slice): testing NULL check on `buf_uninit`.
+        #[allow(unsafe_code)]
+        // SAFETY: NULL with non-zero length is rejected before dereference.
+        let r1 = unsafe { buf_uninit(core::ptr::null_mut(), 1) };
+        assert!(r1.is_err());
+
+        let mut wraw = [MaybeUninit::<i32>::uninit(); 8];
+        // UNSAFE(slice): `wraw` is aligned and writable for 8 `i32` units.
+        #[allow(unsafe_code)]
+        // SAFETY: aligned and writable for 8 units.
+        let wdst = unsafe { buf_w_uninit(wraw.as_mut_ptr().cast(), 8) }.unwrap();
+        fill_w_uninit(wdst, -42);
+        for slot in &wraw {
+            // UNSAFE(slice): `fill_w_uninit` initialized every unit.
+            #[allow(unsafe_code)]
+            // SAFETY: initialized by `fill_w_uninit` above.
+            let v = unsafe { slot.assume_init() };
+            assert_eq!(v, -42);
+        }
     }
 }
 

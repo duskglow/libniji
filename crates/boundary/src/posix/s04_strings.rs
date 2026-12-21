@@ -131,13 +131,13 @@ pub extern "C" fn hot_fill_rest(d: *mut c_void, c: c_int, n: size_t) -> *mut c_v
 export! { "GLIBC_2.2.5";
 pub extern "C" fn bzero(d: *mut c_void, n: size_t) {
     // UNSAFE(slice) SAFETY: d is valid for writing n bytes (§4.2).
-    ret::unit(unsafe { conv::buf_mut(d, n) }.map(|b| conv::fill(b, 0)))
+    ret::unit(unsafe { conv::buf_uninit(d, n) }.map(|b| conv::fill_uninit(b, 0)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __bzero(d: *mut c_void, n: size_t) {
     // UNSAFE(slice) SAFETY: d is valid for writing n bytes (§4.2).
-    ret::unit(unsafe { conv::buf_mut(d, n) }.map(|b| conv::fill(b, 0)))
+    ret::unit(unsafe { conv::buf_uninit(d, n) }.map(|b| conv::fill_uninit(b, 0)))
 }}
 
 export! { "GLIBC_2.25";
@@ -160,8 +160,8 @@ pub extern "C" fn bcopy(s: *const c_void, d: *mut c_void, n: size_t) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn memccpy(d: *mut c_void, s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: d and s are valid, non-overlapping regions of n bytes (§4.2).
-    ret::found(d.cast::<u8>(), unsafe { conv::buf(s, n) }.and_then(|src| unsafe { conv::buf_mut(d, n) }.map(|dst| bytes::copy_until(dst, src, conv::byte(c))))).cast()
+    // UNSAFE(slice) SAFETY: s is readable up to the first c or n bytes, d is writable for as many bytes, non-overlapping (§4.2).
+    unsafe { conv::copy_until_byte(d, s, c, n) }
 }}
 
 export! { asm "GLIBC_2.2.5";
@@ -303,7 +303,7 @@ pub extern "C" fn memfrob(s: *mut c_void, n: size_t) -> *mut c_void {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn swab(from: *const c_void, to: *mut c_void, n: ssize_t) {
     // UNSAFE(slice) SAFETY: from and to are distinct regions of n bytes (§4.12).
-    ret::unit(unsafe { conv::buf(from, conv::count(n)) }.and_then(|s| unsafe { conv::buf_mut(to, conv::count(n)) }.map(|d| bytes::swap_pairs(d, s))))
+    ret::unit(unsafe { conv::buf(from, conv::count(n)) }.and_then(|s| unsafe { conv::buf_uninit(to, conv::count(n)) }.map(|d| conv::swap_pairs_uninit(d, s))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1358,11 +1358,11 @@ pub extern "C" fn __wmempcpy_chk(d: *mut wchar_t, s: *const wchar_t, n: size_t, 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wmemset(d: *mut wchar_t, c: wchar_t, n: size_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: d is writable for n units (§4.2).
-    ret::same(d, unsafe { conv::buf_w_mut(d, n) }.map(|b| bytes::fill(b, c)))
+    ret::same(d, unsafe { conv::buf_w_uninit(d, n) }.map(|b| conv::fill_w_uninit(b, c)))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __wmemset_chk(d: *mut wchar_t, c: wchar_t, n: size_t, destlen: size_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: as wmemset, after the fortify check (destlen in wchar_t units).
-    ret::same(d, unsafe { conv::buf_w_mut(d, conv::chk(n, destlen)) }.map(|b| bytes::fill(b, c)))
+    ret::same(d, unsafe { conv::buf_w_uninit(d, conv::chk(n, destlen)) }.map(|b| conv::fill_w_uninit(b, c)))
 }}
