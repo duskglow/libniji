@@ -17,7 +17,7 @@
 //!   (`, version <v>` for a versioned reference) on standard error and status 127, the reference's
 //!   text and status (black-box probe).
 
-use super::{dlsym, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, CAP, SHN_ABS, STATE};
+use super::{dlsym, ensure_scope_scratch, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, SHN_ABS, SMALL_SCOPE, STATE};
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicU64, Ordering::Release};
@@ -125,20 +125,21 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
         Some((name, me.reference_want(sym).ok()?))
     });
     let (Some((slot, _)), Some((name, want))) = (entry, sym) else {
-        let mut path = PathBuf::default();
-        fatal(l, &[dlsym::object_name(l, i, &mut path), b": invalid lazy binding entry"]);
+        fatal_object(l, i, b": invalid lazy binding entry");
     };
+    if !ensure_scope_scratch(l, n_objs) {
+        fatal_object(l, i, b": cannot allocate memory");
+    }
     with_scratch_mut(l, |s| {
         let (s_buf, s_local) = match s {
             Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
             None => (None, None),
         };
-        let (mut buf0, mut local0) = ([0usize; CAP], [0u32; CAP]);
+        let (mut buf0, mut local0) = ([0usize; SMALL_SCOPE], [0u32; SMALL_SCOPE]);
         let buf = room(&mut buf0, s_buf, n_objs, 0);
         let local = room(&mut local0, s_local, n_objs, 0);
         let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
-            let mut path = PathBuf::default();
-            fatal(l, &[dlsym::object_name(l, i, &mut path), b": cannot allocate memory"]);
+            fatal_object(l, i, b": cannot allocate memory");
         };
         let mark = l.unique_len();
         let syms = syms_of(&l.syms, n_objs);
@@ -164,8 +165,17 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
     })
 }
 
+/// Fatal lazy-binding error naming object `i`, out of line so `PathBuf` stays off the hot stack.
+#[cold]
+#[inline(never)]
+fn fatal_object(l: &Loader, i: usize, msg: &[u8]) -> ! {
+    let mut path = PathBuf::default();
+    fatal(l, &[dlsym::object_name(l, i, &mut path), msg]);
+}
+
 /// The end of a call whose symbol `name` (wanted as `want`) no object in object `i`'s scope defines.
 #[cold]
+#[inline(never)]
 fn undefined(l: &Loader, i: usize, name: &[u8], want: Want<'_>) -> ! {
     let mut path = PathBuf::default();
     let obj = dlsym::object_name(l, i, &mut path);
@@ -179,6 +189,7 @@ fn undefined(l: &Loader, i: usize, name: &[u8], want: Want<'_>) -> ! {
 
 /// `<program>: symbol lookup error: ` and `parts` on standard error, then status 127.
 #[cold]
+#[inline(never)]
 fn fatal(l: &Loader, parts: &[&[u8]]) -> ! {
     let mut prog = PathBuf::default();
     let argv0 = dlsym::object_name(l, 0, &mut prog);
@@ -190,31 +201,164 @@ fn fatal(l: &Loader, parts: &[&[u8]]) -> ! {
     crate::ld::io::exit(niji_ld::program::FAILURE)
 }
 
+/// Minimum reserved slots when a lazy binding list first grows in the dependency arena.
+const BIND_MIN_CAP: usize = 8;
+
+/// Append `j` to a node's lazily bound span in `deps` using amortized O(1) geometric growth:
+/// writes in place when reserved capacity remains, extends in place at the arena top when possible,
+/// and otherwise allocates a doubled span (falling back to exact size on tight memory). Returns
+/// `false` if the arena cannot grow or offsets overflow `u32`.
+fn append_bind<const N: usize, const G: usize>(
+    deps: &crate::ld::table::Arena<u32, N, G>,
+    binds: &core::cell::Cell<(u32, u32)>,
+    binds_cap: &core::cell::Cell<u32>,
+    j: u32,
+) -> bool {
+    let old = binds.get();
+    let start = usize::try_from(old.0).unwrap_or(0);
+    let n = usize::try_from(old.1).unwrap_or(0);
+    let cap = usize::try_from(binds_cap.get()).unwrap_or(0).max(n);
+    let next = n.saturating_add(1);
+    let Ok(next32) = u32::try_from(next) else {
+        return false;
+    };
+    if n < cap && cap > 0 && deps.write_at(start.saturating_add(n), j) {
+        binds.set((old.0, next32));
+        return true;
+    }
+    let grow_cap = cap.saturating_mul(2).max(next).max(BIND_MIN_CAP);
+    if cap > 0
+        && let Ok(grow_cap32) = u32::try_from(grow_cap)
+        && deps.extend_span_in_place(start, cap, grow_cap)
+        && deps.write_at(start.saturating_add(n), j)
+    {
+        binds.set((old.0, next32));
+        binds_cap.set(grow_cap32);
+        return true;
+    }
+    let (alloc_cap, new_start) = match deps.alloc_span(grow_cap) {
+        Some(s) => (grow_cap, Some(s)),
+        None => (next, deps.alloc_span(next)),
+    };
+    let Some(s) = new_start else {
+        return false;
+    };
+    let (Ok(s32), Ok(cap32)) = (u32::try_from(s), u32::try_from(alloc_cap)) else {
+        return false;
+    };
+    for k in 0..n {
+        let Some(&v) = deps.get(start, n).and_then(|span| span.get(k)) else {
+            return false;
+        };
+        if !deps.write_at(s.saturating_add(k), v) {
+            return false;
+        }
+    }
+    if !deps.write_at(s.saturating_add(n), j) {
+        return false;
+    }
+    binds.set((s32, next32));
+    binds_cap.set(cap32);
+    true
+}
+
 /// Object `j` joins the bindings of object `i` (a `JUMP_SLOT` the lazy binding entry bound), as
-/// `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. A new span of the
-/// old list and `j` (the old span is reclaimed with the arena's top); when it cannot be made, `j` is
-/// never unloaded instead, as there.
+/// `super::record_binds` records a load's: `dlclose` keeps `j` while `i` stays. Uses geometric
+/// arena growth via [`append_bind`]; on exhaustion `j` becomes `nodelete`.
 fn add_bind(l: &Loader, i: usize, j: usize) {
     if i == j || j < l.n_start.get() || l.deps_of(i).contains(&ix32(j)) || l.binds_of(i).contains(&ix32(j)) {
         return;
     }
-    let old = l.nodes.get(i).map_or((0, 0), |nd| nd.binds.get());
-    let n = usize::try_from(old.1).unwrap_or(0);
-    let made = l.deps.open(n.saturating_add(1)).and_then(|start| {
-        for k in 0..n {
-            let v = l.dep_span(old).get(k).copied()?;
-            l.deps.push(v).then_some(())?;
+    let ok = l.nodes.get(i).is_some_and(|nd| append_bind(&l.deps, &nd.binds, &nd.binds_cap, ix32(j)));
+    if !ok
+        && let Some(target) = l.nodes.get(j)
+    {
+        target.nodelete.set(true);
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions
+)]
+mod tests {
+    use super::{append_bind, BIND_MIN_CAP};
+    use crate::ld::table::Arena;
+    use core::cell::Cell;
+
+    /// no spec clause (internal lazy-bind arena scaling): growing a binding list across multiple
+    /// doublings and arena generations stays O(K) in arena entries (both in-place at the arena top
+    /// and when interleaved with other spans), preserves all prior bindings and foreign spans, and
+    /// fails cleanly without corrupting state when the arena is exhausted.
+    #[test]
+    fn lazy_bind_arena_growth_is_amortized_linear_and_stable() {
+        // Interleaved allocations prevent in-place extension, exercising geometric doubling across
+        // generations (inline N = 16 -> gen 1 = 16 -> gen 2 = 32 -> ...).
+        let arena: Arena<u32, 16, 8> = Arena::new_zeroed(0);
+        let binds = Cell::new((0u32, 0u32));
+        let cap = Cell::new(0u32);
+        let mut anchors: std::vec::Vec<(usize, u32)> = std::vec::Vec::new();
+        let count = 256u32;
+        for k in 0..count {
+            assert!(append_bind(&arena, &binds, &cap, 1000 + k), "append {k}");
+            // Pin a 1-entry foreign span right after every bind so `extend_span_in_place` cannot fire.
+            let a = arena.alloc_span(1).unwrap();
+            assert!(arena.write_at(a, 0xdead_0000 + k));
+            anchors.push((a, 0xdead_0000 + k));
         }
-        l.deps.push(ix32(j)).then_some(start)
-    });
-    match (made, l.nodes.get(i)) {
-        (Some(start), Some(nd)) => {
-            nd.binds.set((u32::try_from(start).unwrap_or(0), u32::try_from(n.saturating_add(1)).unwrap_or(0)));
+        let (start, len) = binds.get();
+        assert_eq!(len, count);
+        assert!(cap.get() >= count && cap.get() >= BIND_MIN_CAP as u32);
+        // Linear O(K^2) growth would consume > 32,000 entries; geometric doubling stays well under 6*K.
+        assert!(
+            arena.top() <= (count as usize) * 6,
+            "arena top {} exceeded linear bound for {} binds",
+            arena.top(),
+            count
+        );
+        let got = arena.get(start as usize, len as usize).unwrap();
+        for k in 0..count {
+            assert_eq!(got[k as usize], 1000 + k, "binding {k}");
         }
-        _ => {
-            if let Some(nd) = l.nodes.get(j) {
-                nd.nodelete.set(true);
-            }
+        for (off, val) in anchors {
+            assert_eq!(arena.get(off, 1), Some(&[val][..]), "foreign span at {off} must stay stable");
         }
+        arena.release_gens();
+
+        // Uninterrupted growth at the arena top extends in place within a generation.
+        let arena2: Arena<u32, 64, 4> = Arena::new_zeroed(0);
+        let binds2 = Cell::new((0u32, 0u32));
+        let cap2 = Cell::new(0u32);
+        for k in 0..48u32 {
+            assert!(append_bind(&arena2, &binds2, &cap2, 200 + k));
+        }
+        let (s2, l2) = binds2.get();
+        assert_eq!(s2, 0, "in-place extension keeps the initial offset within generation 0");
+        assert_eq!(l2, 48);
+        assert_eq!(cap2.get(), 64);
+        assert_eq!(arena2.top(), 64);
+        let got2 = arena2.get(0, 48).unwrap();
+        for k in 0..48u32 {
+            assert_eq!(got2[k as usize], 200 + k);
+        }
+        arena2.release_gens();
+
+        // Exhaustion on a 2-generation arena (8 inline + 8 in gen 1) falls back to exact size and
+        // then returns false without disturbing existing entries.
+        let small: Arena<u32, 8, 1> = Arena::new_zeroed(0);
+        let sb = Cell::new((0u32, 0u32));
+        let sc = Cell::new(0u32);
+        for k in 0..8u32 {
+            assert!(append_bind(&small, &sb, &sc, k));
+        }
+        assert!(!append_bind(&small, &sb, &sc, 99), "past max generation capacity returns false");
+        let (ss, sl) = sb.get();
+        assert_eq!(small.get(ss as usize, sl as usize), Some(&[0, 1, 2, 3, 4, 5, 6, 7][..]));
+        small.release_gens();
     }
 }

@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, clippy::cast_possible_truncation)]
 
 use niji_ld::elf::Sym;
-use niji_ld::reloc::{GrowTable, RelocError, Stack, UniqueEntry};
+use niji_ld::reloc::{unique_key_hash, GrowTable, RelocError, Stack, UniqueEntry};
 use niji_ld::symbols::{Def, Found, LookupError, UniqueRegistry, UNIQUE_NO_MEMORY};
 
 /// A `Vec` that refuses to hold more than `cap` items.
@@ -101,4 +101,60 @@ fn unique_table_out_of_memory_keeps_the_table_and_says_what_ran_out() {
     let s = String::from_utf8_lossy(text);
     assert!(s.contains("cannot allocate memory") && s.contains("unique symbol table") && !s.contains("malformed"), "{s}");
     assert_eq!(RelocError::Lookup(LookupError::NoSymtab).message(), b"malformed symbol tables\n", "a real table fault still says so");
+}
+
+/// s27_1_g_0: colliding bucket indices, duplicate `(name, version)` entries across namespaces via
+/// `find_where`, and `truncate` rollback preserve exact insertion order and probe chains.
+#[test]
+fn s27_1_g_0_unique_table_collisions_find_where_order_and_truncate_chains() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    // Find 8 distinct names that map to the exact same low 5 bits (bucket 0 mod 32) to force a
+    // long linear-probe cluster.
+    let mut cluster: Vec<Vec<u8>> = Vec::new();
+    for k in 0..10_000usize {
+        let cand = format!("sym_cluster_{k}").into_bytes();
+        if (unique_key_hash(&cand, b"") & 31) == 0 {
+            cluster.push(cand);
+            if cluster.len() == 8 {
+                break;
+            }
+        }
+    }
+    assert_eq!(cluster.len(), 8);
+    for (i, name) in cluster.iter().enumerate() {
+        t.record(name, b"", found(i + 1, i as u64)).unwrap();
+    }
+    // Duplicate key for cluster[0] in a second namespace (obj 100 and obj 200).
+    let mark = t.len();
+    t.record(&cluster[0], b"", found(100, 100)).unwrap();
+    t.record(&cluster[0], b"", found(200, 200)).unwrap();
+    // Same name, distinct versions must not collide into each other's result.
+    t.record(&cluster[0], b"VER_A", found(101, 101)).unwrap();
+    t.record(&cluster[0], b"VER_B", found(102, 102)).unwrap();
+
+    // `find_where` returns the FIRST matching entry in insertion order.
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj >= 100), Some(found(100, 100)));
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj == 200), Some(found(200, 200)));
+    assert_eq!(t.find(&cluster[0], b""), Some(found(1, 0)));
+    assert_eq!(t.find(&cluster[0], b"VER_A"), Some(found(101, 101)));
+    assert_eq!(t.find(&cluster[0], b"VER_B"), Some(found(102, 102)));
+
+    // Truncating removes the tail of the probe cluster without breaking lookups of earlier entries.
+    t.truncate(mark);
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj >= 100), None);
+    assert_eq!(t.find(&cluster[0], b"VER_A"), None);
+    for (i, name) in cluster.iter().enumerate() {
+        assert_eq!(t.find(name, b""), Some(found(i + 1, i as u64)), "cluster entry {i} intact after truncate");
+    }
+
+    // Truncating into the middle of the cluster and re-inserting keeps remaining entries reachable.
+    t.truncate(4);
+    for i in 0..4 {
+        assert_eq!(t.find(&cluster[i], b""), Some(found(i + 1, i as u64)));
+    }
+    for i in 4..8 {
+        assert_eq!(t.find(&cluster[i], b""), None);
+    }
+    t.record(&cluster[7], b"", found(77, 77)).unwrap();
+    assert_eq!(t.find(&cluster[7], b""), Some(found(77, 77)));
 }

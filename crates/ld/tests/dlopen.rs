@@ -967,3 +967,63 @@ int main(int argc, char **argv) {
     );
     std::fs::remove_dir_all(&d).ok();
 }
+
+
+/// s27_1_c_1_2: lazily binding PLT slots across 24 distinct `RTLD_GLOBAL` definers (crossing
+/// multiple geometric arena doublings in `add_bind`) keeps every definer alive across `dlclose`
+/// until the caller itself is unloaded.
+#[test]
+fn s27_1_c_1_2_rtld_lazy_many_definers_keeps_all_alive() {
+    let Some((d, ld, libc, crt1)) = setup("lazymany") else { return };
+    let n_defs = 24usize;
+    let mut caller_src = String::new();
+    for k in 0..n_defs {
+        caller_src.push_str(&format!("extern int ldef_{k}(void);\n"));
+    }
+    caller_src.push_str("int call_all(void) {\n    int s = 0;\n");
+    for k in 0..n_defs {
+        caller_src.push_str(&format!("    s += ldef_{k}();\n"));
+    }
+    caller_src.push_str("    return s;\n}\n");
+    cc(&d, "liblazycaller.so", &caller_src, &["-nostdlib", "-fPIC", "-shared", "-O1", "-Wl,-z,lazy"]);
+    for k in 0..n_defs {
+        cc(&d, &format!("libldef{k}.so"), &format!("int ldef_{k}(void) {{ return {}; }}\n", k + 1), &["-nostdlib", "-fPIC", "-shared", "-O1"]);
+    }
+    let prog_src = format!(
+        r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+int main(int argc, char **argv) {{
+    if (argc < 2) return 99;
+    char path[4096];
+    snprintf(path, sizeof path, "%s/liblazycaller.so", argv[1]);
+    void *c = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+    if (!c) {{ fprintf(stderr, "caller: %s\n", dlerror()); return 1; }}
+    void *defs[{n_defs}];
+    for (int k = 0; k < {n_defs}; k++) {{
+        snprintf(path, sizeof path, "%s/libldef%d.so", argv[1], k);
+        defs[k] = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+        if (!defs[k]) {{ fprintf(stderr, "def %d: %s\n", k, dlerror()); return 2; }}
+    }}
+    int (*call_all)(void) = (int (*)(void))dlsym(c, "call_all");
+    if (!call_all) return 3;
+    int want = {n_defs} * ({n_defs} + 1) / 2;
+    if (call_all() != want) return 4;
+    for (int k = 0; k < {n_defs}; k++) {{
+        if (dlclose(defs[k]) != 0) return 5;
+    }}
+    /* Every definer must remain mapped while the caller is still open. */
+    if (call_all() != want) return 6;
+    if (dlclose(c) != 0) return 7;
+    return 0;
+}}
+"#
+    );
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(&d, "lazymanyprog", &prog_src, &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    use std::os::unix::process::ExitStatusExt;
+    let o = Command::new(&p).arg(&d).env_remove("LD_BIND_NOW").output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "lazy many definers check {:?} failed; stderr: {err}", o.status.code());
+    std::fs::remove_dir_all(&d).ok();
+}
