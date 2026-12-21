@@ -3418,11 +3418,11 @@ fn ldbits_poisoned_and_uninit_padding() {
         assert_eq!(txt(&buf), "1.500");
 
         let mut out = LdBits { mant: 0, se: 0, pad: [MaybeUninit::new(0xa5a5); 3] };
-        assert_eq!(m::canonicalizel(Some(&mut out), Some(&v)), 0);
+        assert_eq!(m::canonicalizel(&raw mut out, &raw const v), 0);
         assert_eq!(out.to_bits(), clean.to_bits());
 
         let mut out2 = LdBits { mant: 0, se: 0, pad: [MaybeUninit::uninit(); 3] };
-        assert_eq!(m::canonicalizef64x(Some(&mut out2), Some(&v)), 0);
+        assert_eq!(m::canonicalizef64x(&raw mut out2, &raw const v), 0);
         assert_eq!(out2.to_bits(), clean.to_bits());
     }
 }
