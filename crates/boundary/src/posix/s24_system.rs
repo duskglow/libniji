@@ -316,9 +316,7 @@ pub extern "C" fn niji_syscall7(nr: c_long, a: c_long, b: c_long, c: c_long, d: 
     ret::long(raw::syscall(nr, [a, b, c, d, e, f]))
 }}
 
-export! { "NIJI_PRIVATE";
-pub extern "C" fn niji_syscall_va(nr: c_long, ap: *mut c_void) -> c_long {
-    let ap = conv::addr(ap);
+fn syscall_va(nr: c_long, ap: usize) -> Result<c_long, Errno> {
     // The first five variadic arguments live in the register save area (%rsi..%r9); only the
     // sixth reads the caller's stack (8(%rsp)), so fetch it only when `nr` uses it.
     let a = ffi::niji_va_long(ap);
@@ -327,7 +325,12 @@ pub extern "C" fn niji_syscall_va(nr: c_long, ap: *mut c_void) -> c_long {
     let d = ffi::niji_va_long(ap);
     let e = ffi::niji_va_long(ap);
     let f = if syscall_needs_arg6(nr, b) { ffi::niji_va_long(ap) } else { 0 };
-    ret::long(raw::syscall(nr, [a, b, c, d, e, f]))
+    raw::syscall(nr, [a, b, c, d, e, f])
+}
+
+export! { "NIJI_PRIVATE";
+pub extern "C" fn niji_syscall_va(nr: c_long, ap: *mut c_void) -> c_long {
+    ret::long(syscall_va(nr, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";

@@ -11,6 +11,7 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_short, c_uint, c_ulong, c_void, mode_t, pid_t};
 use niji_abi::layout::{sigset_t, FILE};
+use niji_kernel::errno::KResult;
 use niji_kernel::fd::Fd;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{CLONE_CHILD_CLEARTID, CLONE_CHILD_SETTID, CLONE_PARENT_SETTID, CLONE_PIDFD, CLONE_SETTLS, Rusage, SchedParam, SigInfo};
@@ -81,9 +82,7 @@ pub extern "C" fn niji_clone7(func: usize, stack: usize, flags: c_int, arg: usiz
     ret::int32(fork::clone(func, stack, flags, arg, ptid, tls, ctid))
 }}
 
-export! { "NIJI_PRIVATE";
-pub extern "C" fn niji_clone_va(func: usize, stack: usize, flags: c_int, arg: usize, ap: *mut c_void) -> c_int {
-    let ap = conv::addr(ap);
+fn clone_va(func: usize, stack: usize, flags: c_int, arg: usize, ap: usize) -> KResult<c_int> {
     let fl = u64::from(u32::from_ne_bytes(flags.to_ne_bytes()));
     let need_ctid = fl & (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID) != 0;
     let need_tls = need_ctid || (fl & CLONE_SETTLS != 0);
@@ -91,7 +90,12 @@ pub extern "C" fn niji_clone_va(func: usize, stack: usize, flags: c_int, arg: us
     let ptid = if need_ptid { usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes()) } else { 0 };
     let tls = if need_tls { usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes()) } else { 0 };
     let ctid = if need_ctid { usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes()) } else { 0 };
-    ret::int32(fork::clone(func, stack, flags, arg, ptid, tls, ctid))
+    fork::clone(func, stack, flags, arg, ptid, tls, ctid)
+}
+
+export! { "NIJI_PRIVATE";
+pub extern "C" fn niji_clone_va(func: usize, stack: usize, flags: c_int, arg: usize, ap: *mut c_void) -> c_int {
+    ret::int32(clone_va(func, stack, flags, arg, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.3.2";
