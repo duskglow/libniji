@@ -2034,7 +2034,7 @@ mcheck_check_all	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:232	heap::c
 mcheck_pedantic	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:227	heap::mcheck
 mcount		csys/src/machine/mcount.S:37	niji_mcount_save
 memalign	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:102	ret::null
-memccpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:162	ret::found
+memccpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:162	conv::copy_until_byte
 memchr	GLIBC_2.2.5	csys/src/machine/scan.S:2826	niji_hot_memchr_rest
 memcmp	GLIBC_2.2.5	csys/src/machine/fold.S:604	niji_hot_compare_rescan
 memcpy	GLIBC_2.14	csys/src/machine/fold.S:51	niji_hot_move_rest
@@ -2610,9 +2610,9 @@ niji_hypotl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3345	mre
 niji_ilogbf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3362	mret::ret
 niji_ilogbf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3385	mret::ret
 niji_ilogbl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3390	mret::ret
-niji_internal_memcpy		crates/boundary/src/conv.rs:864	
-niji_internal_memmove		crates/boundary/src/conv.rs:872	
-niji_internal_memset		crates/boundary/src/conv.rs:880	
+niji_internal_memcpy		crates/boundary/src/conv.rs:971	
+niji_internal_memmove		crates/boundary/src/conv.rs:979	
+niji_internal_memset		crates/boundary/src/conv.rs:987	
 niji_ioctl3	NIJI_PRIVATE	crates/boundary/src/posix/s11_lowio.rs:340	ret::int
 niji_isinfl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3405	mret::pure
 niji_isnanl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3420	mret::pure
