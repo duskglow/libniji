@@ -998,21 +998,21 @@ impl Mem for BlockMem {
         }
     }
     fn write(&self, addr: usize, bytes: &[u8]) {
-        // UNSAFE(slice): bytes of a heap block become a slice to write.
+        // UNSAFE(slice): bytes of a heap block become a write-only slice to populate.
         #[allow(unsafe_code)]
         // SAFETY: as `read`: the guards of a block the calling operation just allocated.
-        let b = unsafe { crate::conv::buf_mut(core::ptr::with_exposed_provenance_mut(addr), bytes.len()) };
+        let b = unsafe { crate::conv::buf_uninit(core::ptr::with_exposed_provenance_mut(addr), bytes.len()) };
         if let Ok(b) = b {
-            niji::bytes::copy(b, bytes);
+            crate::conv::copy_to_uninit(b, bytes);
         }
     }
     fn fill(&self, addr: usize, len: usize, byte: u8) {
-        // UNSAFE(slice): bytes of a heap block become a slice to fill.
+        // UNSAFE(slice): bytes of a heap block become a write-only slice to fill.
         #[allow(unsafe_code)]
         // SAFETY: as `write`: a block the calling operation allocated or is releasing.
-        let b = unsafe { crate::conv::buf_mut(core::ptr::with_exposed_provenance_mut(addr), len) };
+        let b = unsafe { crate::conv::buf_uninit(core::ptr::with_exposed_provenance_mut(addr), len) };
         if let Ok(b) = b {
-            niji::bytes::fill(b, byte);
+            crate::conv::fill_uninit(b, byte);
         }
     }
     fn copy(&self, from: usize, to: usize, len: usize) {
