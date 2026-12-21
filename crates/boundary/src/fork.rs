@@ -207,6 +207,8 @@ pub(crate) const USED_MQUEUE: u32 = 64;
 pub(crate) const USED_SYSLOG: u32 = 128;
 /// `system` or `popen` took its lock.
 pub(crate) const USED_SPAWN: u32 = 256;
+/// `profil` or `sprofil` updated its sampling configuration.
+pub(crate) const USED_PROFIL: u32 = 512;
 
 /// A lock guarding state that [`child_reset`] resets only under its subsystem's `USED` bit:
 /// taking it sets the bit first, so no path writes that state unmarked.
@@ -387,6 +389,9 @@ fn child_reset(used: u32, parent_tid: u32) {
     crate::stdio::after_fork_in_child(parent_tid);
     if used & USED_SPAWN != 0 {
         crate::spawn::after_fork_child();
+    }
+    if used & USED_PROFIL != 0 {
+        crate::posix::s28_profiling::after_fork_child();
     }
     niji_legacy::nscache::NSCACHE.after_fork_child();
     set_if_differs!(crate::data::__libc_single_threaded, 1);
