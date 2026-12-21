@@ -114,17 +114,14 @@ impl Env for Glue {
         u32::try_from(thread::own_tid()).unwrap_or(0)
     }
 
-    #[inline(always)]
     fn bytes(&self, addr: usize, len: usize) -> &mut [u8] {
         tb::stream_bytes(self, addr, len)
     }
 
-    #[inline(always)]
     fn load_word(&self, addr: usize) -> usize {
         tb::with_c_word(addr, |w| w.load(Relaxed)).unwrap_or(0)
     }
 
-    #[inline(always)]
     fn store_word(&self, addr: usize, v: usize) {
         tb::with_c_word(addr, |w| w.store(v, Relaxed));
     }
@@ -167,7 +164,6 @@ impl Env for Glue {
         &data::_IO_list_all
     }
 
-    #[inline(always)]
     fn file_at(&self, addr: usize) -> &[AtomicUsize] {
         tb::file_words(addr).unwrap_or(&[])
     }
@@ -183,12 +179,10 @@ impl Env for Glue {
         tb::with_c_word(ext.wrapping_sub(SEAL_BEFORE_EXT), |seal| seal.load(Relaxed) == seal_of(fp)).unwrap_or(false)
     }
 
-    #[inline(always)]
     fn lock_of(&self, ext: usize) -> &StreamLock {
         tb::stream_lock_at(self, ext.wrapping_sub(LOCK_BEFORE_EXT))
     }
 
-    #[inline(always)]
     fn with_ext<R>(&self, addr: usize, f: impl FnOnce(&mut Ext) -> R) -> R {
         tb::with_stream_ext(addr, f)
     }
@@ -236,7 +230,7 @@ fn fresh_slot() -> Slot {
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
-    let init = |slot: &mut Slot| -> usize {
+    fn init_slot(slot: &mut Slot) -> usize {
         let fp = addr_of(&*slot);
         if let (Some(l), Some(e)) = (slot.file.get(word::LOCK), slot.file.get(word::EXT)) {
             l.store(addr_of(&slot.lock), Relaxed);
@@ -244,17 +238,17 @@ fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
         }
         seal(addr_of(&slot.ext), fp);
         fp
-    };
+    }
     if from == Source::Caller {
-        return caller_alloc::with_new_value(fresh_slot(), init);
+        return caller_alloc::with_new_value(fresh_slot(), init_slot);
     }
     if let Some(fp) = reuse_slot() {
         return Ok(fp);
     }
     match TryBox::new(fresh_slot()) {
-        Ok(b) => Ok(init(b.leak())),
+        Ok(b) => Ok(init_slot(b.leak())),
         // Routed and the replacement refused: the reserve (a standard stream's slot, T22).
-        Err(_) => conv::with_fresh_value(crate::heap::routed_reserve(al, size_of::<Slot>()), fresh_slot(), init).ok_or(Errno::ENOMEM),
+        Err(_) => conv::with_fresh_value(crate::heap::routed_reserve(al, size_of::<Slot>()), fresh_slot(), init_slot).ok_or(Errno::ENOMEM),
     }
 }
 

@@ -37,7 +37,6 @@ niji_kernel::phase! { startup(fork), zeroed;
 }
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
-#[inline(always)]
 fn node(addr: usize) -> &'static [AtomicUsize] {
     tb::permanent_words64(addr, 5)
 }

@@ -560,7 +560,6 @@ unsafe fn scan<T: Copy + PartialEq + Default>(p: *const T, limit: usize) -> usiz
 /// bounded to `_scope` because `setenv`/`unsetenv`/`putenv` may free or replace entries.
 /// Crate-private contract: `addr` is an address returned by `process::getenv` and stays valid for
 /// the lifetime of `_scope`.
-#[inline(always)]
 pub(crate) fn env_value<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
@@ -578,7 +577,6 @@ pub(crate) fn with_env_value<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) -> R {
 }
 
 /// [`env_value`] scoped to a [`crate::locale::Glue`] trait receiver (`Mapper::locpath`).
-#[inline(always)]
 pub(crate) fn env_value_for_locale(_scope: &crate::locale::Glue, addr: usize) -> &[u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Glue` borrow.
     #[allow(unsafe_code)]
@@ -589,7 +587,6 @@ pub(crate) fn env_value_for_locale(_scope: &crate::locale::Glue, addr: usize) ->
 }
 
 /// [`env_value`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::language`).
-#[inline(always)]
 pub(crate) fn env_value_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize) -> &[u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Catalogs` borrow.
     #[allow(unsafe_code)]
@@ -604,7 +601,6 @@ pub(crate) fn env_value_for_catalog(_scope: &crate::catalog::Catalogs, addr: usi
 /// `tm_zone` of a `struct tm` the C caller passed, which is NULL or points to a string (the
 /// library's own results always do; a caller's are the caller's contract, as for any pointer
 /// in a structure it passes).
-#[inline(always)]
 pub(crate) fn tm_zone<T: ?Sized>(_owner: &T, addr: usize) -> Option<&[u8]> {
     // UNSAFE(slice): the contract above, bounded to `_owner`.
     #[allow(unsafe_code)]

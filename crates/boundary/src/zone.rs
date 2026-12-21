@@ -47,20 +47,22 @@ impl ZoneObjects for Glue {
 /// into the `environ` array or an edit of the string in place is seen at once, as glibc sees it.
 /// There is no cache keyed on a change counter or the array's address. `TZDIR` is scanned only
 /// when `TZ` changed (glibc reads it only when it loads a zone file) and by the explicit `tzset`.
-#[inline(always)]
-fn with_env<R>(f: impl FnOnce(Env<'_, '_>) -> R) -> R {
+fn select_env(always: bool, check_current: bool) -> &'static Zone {
     conv::with_scope(|scope| {
         let tz = process::getenv(b"TZ").map(|a| strz::env_value(scope, a));
         let tzdir = || process::secure_getenv(b"TZDIR").map(|a| strz::env_value(scope, a));
-        f(Env { tz, tzdir: &tzdir, secure: &process::secure, default: time::LOCALTIME })
+        let env = Env { tz, tzdir: &tzdir, secure: &process::secure, default: time::LOCALTIME };
+        if check_current {
+            tc::current(&CSys, &Glue, env, &data::tz_globals())
+        } else {
+            tc::select(&CSys, &Glue, env, &data::tz_globals(), always)
+        }
     })
 }
 
 /// `tzset`: select the zone `TZ` names and write the globals.
 pub fn tzset() {
-    with_env(|e| {
-        tc::select(&CSys, &Glue, e, &data::tz_globals(), true);
-    });
+    let _ = select_env(true, false);
 }
 
 /// `niji_tz_invalidate` (D-X.13): every kept zone read from a file is checked against its file
@@ -74,12 +76,12 @@ pub fn invalidate() -> KResult<()> {
 
 /// An implicit `tzset`: the zone `TZ` names now.
 pub(crate) fn implicit() -> &'static Zone {
-    with_env(|e| tc::select(&CSys, &Glue, e, &data::tz_globals(), false))
+    select_env(false, false)
 }
 
 /// The zone last selected.
 fn current() -> &'static Zone {
-    tc::selected(&Glue).unwrap_or_else(|| with_env(|e| tc::current(&CSys, &Glue, e, &data::tz_globals())))
+    tc::selected(&Glue).unwrap_or_else(|| select_env(false, true))
 }
 
 pub(crate) fn addr(b: &[u8]) -> usize {

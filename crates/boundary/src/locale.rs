@@ -792,7 +792,7 @@ fn ctype_fill(slot: usize) -> usize {
 
 /// Run `f` on the table at `word` (the entry for character 0, `ZERO` entries of `UNIT` bytes
 /// before it), as the bytes of its 384 entries.
-#[inline(always)]
+#[inline]
 fn with_table_bytes<const UNIT: usize, R>(word: usize, f: impl FnOnce(&[u8]) -> R) -> R {
     // The word holds an address `tables` gave (a static, or a mapped locale file whose byte
     // tables `CtypeFile::parse` checked to be complete), or one a program stored through

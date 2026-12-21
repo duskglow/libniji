@@ -129,7 +129,6 @@ pub(crate) fn region_words(region: &Region) -> Option<&[core::sync::atomic::Atom
 /// the cache's reader count, which keeps the mapping from being unmapped. Other processes of the
 /// user may change the words at any time, so atomics are the only view; nothing is assumed about
 /// their values (the table format checks every one).
-#[inline(always)]
 pub(crate) fn shared_words(_scope: &crate::nscache::Memory, addr: usize, n: usize) -> &[core::sync::atomic::AtomicU64] {
     if addr == 0 || addr & 7 != 0 || n == 0 || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
@@ -279,7 +278,7 @@ pub(crate) unsafe fn wide_mut<'a>(p: *mut i32, n: usize) -> KResult<&'a mut [i32
 ///
 /// Proof: `p` came from `calloc(n, size_of::<T>())`, so it is aligned for any fundamental type,
 /// holds `n` initialised (zero) units, and nothing else references it during `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_fresh<T: Copy + Default, R>(p: *mut c_void, n: usize, f: impl FnOnce(&mut [T]) -> R) -> Option<R> {
     if p.is_null() || n == 0 || !p.cast::<T>().is_aligned() || isize::try_from(n.checked_mul(size_of::<T>())?).is_err() {
         return None;
@@ -299,7 +298,7 @@ pub(crate) fn with_fresh<T: Copy + Default, R>(p: *mut c_void, n: usize, f: impl
 /// 16-aligned) and is not NULL: aligned for any fundamental type
 /// (`align_of::<T>() <= 16`, checked at compile time), referenced by nothing else, and written
 /// whole here before the reference to it is made.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_fresh_value<T, R>(p: *mut c_void, value: T, f: impl FnOnce(&mut T) -> R) -> Option<R> {
     const { assert!(align_of::<T>() <= 16 && !core::mem::needs_drop::<T>() && size_of::<T>() > 0) };
     let t = p.cast::<T>();
@@ -441,7 +440,7 @@ unsafe fn small_copy(d: *mut u8, s: *const u8, n: usize) {
 ///
 /// Proof: the C ABI (spec Appendix C.9) guarantees a valid, aligned `int` for the calling
 /// thread's lifetime; it is only ever accessed as an atomic here.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_errno_cell<R>(p: *mut i32, f: impl FnOnce(&AtomicI32) -> R) -> Option<R> {
     if p.is_null() || !p.is_aligned() {
         return None;
@@ -1861,7 +1860,6 @@ impl niji_legacy::obstack::CCall for CCalls {
 /// `addr` is 8-aligned and `n` words there are readable and unmodified for `'a`.
 // UNSAFE(slice): validated raw memory becomes a word slice.
 #[allow(unsafe_code)]
-#[inline(always)]
 pub(crate) unsafe fn words_at<'a>(addr: usize, n: usize) -> &'a [u64] {
     if n == 0 || addr == 0 || !addr.is_multiple_of(8) {
         return &[];
@@ -1898,7 +1896,6 @@ pub(crate) fn loader_ctype_copies(note: usize) -> [usize; 6] {
 // UNSAFE(slice): validated raw memory becomes a byte slice.
 #[allow(unsafe_code)]
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))] // the products' startup
-#[inline(always)]
 pub(crate) unsafe fn bytes_at<'a>(addr: usize, n: usize) -> &'a [u8] {
     if n == 0 || addr == 0 {
         return &[];
@@ -1917,7 +1914,6 @@ pub(crate) unsafe fn bytes_at<'a>(addr: usize, n: usize) -> &'a [u8] {
 /// `n` bytes at `addr` are writable, initialized, and exclusively accessible for `'a`.
 // UNSAFE(slice): validated raw memory becomes a mutable byte slice.
 #[allow(unsafe_code)]
-#[inline(always)]
 pub(crate) unsafe fn bytes_at_mut<'a>(addr: usize, n: usize) -> &'a mut [u8] {
     if n == 0 || addr == 0 {
         return &mut [];
@@ -2012,7 +2008,7 @@ pub(crate) fn process_text(addr: usize) -> &'static [u8] {
 /// [`env_find_from`] just found in the loader's environment vector (`dispatch::niji_libm_start`),
 /// scoping the borrow strictly to `f`.
 #[cfg(feature = "libm")]
-#[inline(always)]
+#[inline]
 pub(crate) fn with_env_value_text<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) -> R {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
@@ -2050,7 +2046,6 @@ pub(crate) fn caller_text_mut<'a>(addr: usize) -> &'a mut [u8] {
 /// The identifier `openlog` keeps by pointer (spec §26.1 ⚑ HIST): the C text at `addr` (empty
 /// for NULL), bounded to `_host`. Crate-private contract: the C contract makes the caller keep
 /// the string valid for the whole logging session.
-#[inline(always)]
 pub(crate) fn session_text<S: ?Sized>(_host: &S, addr: usize) -> &[u8] {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
@@ -2097,7 +2092,6 @@ pub(crate) fn program_headers(addr: usize, n: usize) -> &'static [u64] {
 /// The `len` bytes at `addr` of a loaded object's read-only memory, bounded to `_scope`
 /// (`dlopen`ed DSOs may be unloaded by `dlclose`). Crate-private contract: `addr` and `len` name
 /// a non-writable `PT_LOAD` segment or ELF header of an object that stays mapped for `_scope`.
-#[inline(always)]
 pub(crate) fn loaded<'a>(_scope: &'a Scope<'_>, addr: usize, len: usize) -> &'a [u8] {
     if addr == 0 || isize::try_from(len).is_err() || addr.checked_add(len).is_none() {
         return &[];
@@ -2112,7 +2106,6 @@ pub(crate) fn loaded<'a>(_scope: &'a Scope<'_>, addr: usize, len: usize) -> &'a 
 
 /// The `n` words of program headers at `addr` for a loaded object, bounded to `_scope`
 /// (`dlopen`ed DSOs may be unloaded by `dlclose`). Crate-private contract: as [`loaded`].
-#[inline(always)]
 pub(crate) fn image_program_headers<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> &'a [u64] {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
@@ -2728,7 +2721,7 @@ pub(crate) fn store_words_user<const N: usize>(addr: usize, words: [usize; N]) -
 /// Crate-private contract: `addr` came from `caller_alloc::calloc` with at least `len` bytes
 /// (so it is aligned for any C type and initialised), the library still owns it, and nothing
 /// else references it during `f`. `T` is plain data, valid for every bit pattern (`CPod`).
-#[inline(always)]
+#[inline]
 pub(crate) fn with_own_record<T: CPod, R>(addr: usize, len: usize, f: impl FnOnce(&mut T, &mut [u8], usize) -> R) -> Option<R> {
     let rest = len.checked_sub(size_of::<T>())?;
     let after = addr.checked_add(size_of::<T>())?;
@@ -2748,7 +2741,6 @@ pub(crate) fn with_own_record<T: CPod, R>(addr: usize, len: usize, f: impl FnOnc
 
 /// The first `len` bytes of a block the library allocated for its own results, bounded to an
 /// exclusive `_scope`. Crate-private contract: as [`with_own_record`].
-#[inline(always)]
 pub(crate) fn own_bytes<'a>(_scope: &'a mut Scope<'_>, addr: usize, len: usize) -> Option<&'a mut [u8]> {
     if addr == 0 || isize::try_from(len).is_err() {
         return None;
@@ -2768,7 +2760,6 @@ pub(crate) fn with_own_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8
 
 /// The `len` read-only bytes at `addr`, bounded to `_scope`. Crate-private contract: `len` bytes
 /// at `addr` are mapped, readable, and unmodified for the lifetime of `_scope`.
-#[inline(always)]
 pub(crate) fn mapped_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, len: usize) -> &'a [u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &[];
@@ -2788,7 +2779,6 @@ pub(crate) fn with_mapped_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&[u8]
 }
 
 /// [`mapped_bytes`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::bytes_at`).
-#[inline(always)]
 pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, len: usize) -> &[u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &[];
@@ -2804,7 +2794,6 @@ pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: 
 /// Process-lifetime immortal read-only bytes at `addr` (`len` bytes): genuinely never unmapped,
 /// freed, or mutated for the rest of the process (recorded `global_locale` file mappings and
 /// interned names, and leaked `fmtmsg` severity strings).
-#[inline(always)]
 pub(crate) fn permanent_bytes(addr: usize, len: usize) -> &'static [u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &[];
@@ -2966,7 +2955,6 @@ pub(crate) unsafe fn opt_obj32<'a, T>(p: *const T) -> KResult<Option<&'a [core::
 /// `addr` is 0 or points to a readable C string (or `max` readable bytes) unmodified for `'a`.
 // UNSAFE(slice): converts a printf `%s` argument address into a bounded byte slice.
 #[allow(unsafe_code)]
-#[inline(always)]
 unsafe fn printf_text_raw<'a>(addr: usize, max: Option<usize>) -> &'a [u8] {
     let p = core::ptr::with_exposed_provenance::<i8>(addr);
     let r = match max {
@@ -2988,7 +2976,6 @@ unsafe fn printf_text_raw<'a>(addr: usize, max: Option<usize>) -> &'a [u8] {
 /// `addr` is 0 or points to a readable wide string (or `max` readable units) unmodified for `'a`.
 // UNSAFE(slice): converts a printf `%ls` argument address into a bounded wide slice.
 #[allow(unsafe_code)]
-#[inline(always)]
 unsafe fn printf_wide_raw<'a>(addr: usize, max: Option<usize>) -> &'a [i32] {
     let p = core::ptr::with_exposed_provenance::<i32>(addr);
     let r = match max {
@@ -3007,7 +2994,6 @@ unsafe fn printf_wide_raw<'a>(addr: usize, max: Option<usize>) -> &'a [i32] {
 /// The text a `%s` argument points at (§12.6), bounded to `_scope`: up to its NUL, at most `max`
 /// bytes. Crate-private contract: `addr` is the non-NULL pointer the format's argument gave, valid
 /// for the lifetime of `_scope`.
-#[inline(always)]
 pub(crate) fn printf_text<'a>(_scope: &'a Scope<'_>, addr: usize, max: Option<usize>) -> &'a [u8] {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
@@ -3018,7 +3004,6 @@ pub(crate) fn printf_text<'a>(_scope: &'a Scope<'_>, addr: usize, max: Option<us
 }
 
 /// [`printf_text`] scoped to a [`crate::printf::Env`] trait receiver (`pf::Env::text`).
-#[inline(always)]
 pub(crate) fn printf_text_for_env(_scope: &crate::printf::Env, addr: usize, max: Option<usize>) -> &[u8] {
     // UNSAFE(slice): the contract of `printf_text`, bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3029,7 +3014,6 @@ pub(crate) fn printf_text_for_env(_scope: &crate::printf::Env, addr: usize, max:
 }
 
 /// The wide string a `%ls` argument points at, scoped to [`crate::printf::Env`].
-#[inline(always)]
 pub(crate) fn printf_wide_for_env(_scope: &crate::printf::Env, addr: usize, max: Option<usize>) -> &[i32] {
     // UNSAFE(slice): the contract of `printf_text`, for a wide string bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3040,7 +3024,6 @@ pub(crate) fn printf_wide_for_env(_scope: &crate::printf::Env, addr: usize, max:
 }
 
 /// [`printf_text`] scoped to a [`crate::printf::LazyEnv`] trait receiver (`pf::Env::text`).
-#[inline(always)]
 pub(crate) fn printf_text_for_lazy(_scope: &crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &[u8] {
     // UNSAFE(slice): the contract of `printf_text`, bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3051,7 +3034,6 @@ pub(crate) fn printf_text_for_lazy(_scope: &crate::printf::LazyEnv, addr: usize,
 }
 
 /// The wide string a `%ls` argument points at, scoped to [`crate::printf::LazyEnv`].
-#[inline(always)]
 pub(crate) fn printf_wide_for_lazy(_scope: &crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &[i32] {
     // UNSAFE(slice): the contract of `printf_text`, for a wide string bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3083,7 +3065,7 @@ pub(crate) fn store_int(addr: usize, size: usize, value: i64) {
 /// Run `f` with `len` writable bytes of a caller's output buffer at `addr` (`sprintf`, `scanf`),
 /// scoping the mutable borrow strictly to `f`. Crate-private contract: the C caller's contract
 /// makes `len` bytes at `addr` writable and exclusively accessible for `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_out_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
@@ -3093,7 +3075,6 @@ pub(crate) fn with_out_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8
 }
 
 /// Mutable output buffer slice scoped to `&mut ToBuffer` (`Out::room`).
-#[inline(always)]
 pub(crate) fn out_bytes_for_buf(_scope: &mut crate::printf::ToBuffer, addr: usize, len: usize) -> &mut [u8] {
     // UNSAFE(slice): the contract of `with_out_bytes`, bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3113,7 +3094,6 @@ pub(crate) fn out_bytes_for_buf(_scope: &mut crate::printf::ToBuffer, addr: usiz
 // structure, or from a C argument the function's contract gives the same meaning).
 
 /// The C string at `addr` that a resolver structure names, bounded to `_scope`; `None` for NULL.
-#[inline(always)]
 pub(crate) fn named_text<'a>(_scope: &'a Scope<'_>, addr: usize) -> Option<&'a [u8]> {
     if addr == 0 {
         return None;
@@ -3125,7 +3105,6 @@ pub(crate) fn named_text<'a>(_scope: &'a Scope<'_>, addr: usize) -> Option<&'a [
 }
 
 /// The `n` bytes at `addr` that a resolver structure or argument names, bounded to `_scope`.
-#[inline(always)]
 pub(crate) fn named_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> Option<&'a [u8]> {
     if addr == 0 || isize::try_from(n).is_err() {
         return None;
@@ -3138,7 +3117,7 @@ pub(crate) fn named_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> O
 
 /// Run `f` on `n` writable bytes at `addr` that a resolver argument names, scoping the mutable
 /// borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_named_bytes_mut<R>(addr: usize, n: usize, f: impl FnOnce(&mut [u8]) -> R) -> Option<R> {
     if addr == 0 || isize::try_from(n).is_err() {
         return None;
@@ -3152,7 +3131,6 @@ pub(crate) fn with_named_bytes_mut<R>(addr: usize, n: usize, f: impl FnOnce(&mut
 
 /// The environment contract table's `n` slots at `addr` as atomics, bounded to `_scope` (D-1.12).
 /// Crate-private contract: `addr` is 0 or an 8-aligned block of `n` words allocated for the table.
-#[inline(always)]
 pub(crate) fn env_table_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> &'a [core::sync::atomic::AtomicUsize] {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
@@ -3167,7 +3145,6 @@ pub(crate) fn env_table_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) 
 
 /// The `n` 64-bit words at `addr` as atomics, bounded to `_scope`: a `struct gaicb`, `struct aiocb`,
 /// or `pthread_attr_t` while its request is pending. `None` for NULL, misaligned, or oversized.
-#[inline(always)]
 pub(crate) fn named_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> Option<&'a [core::sync::atomic::AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return None;
@@ -3180,7 +3157,6 @@ pub(crate) fn named_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> O
 
 /// The `n` 32-bit words at `addr` as atomics, bounded to `_scope`: an io_uring instance's rings or
 /// submission entries (unmapped in a `fork` child). `None` for 0, misaligned, or oversized.
-#[inline(always)]
 pub(crate) fn ring_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> Option<&'a [core::sync::atomic::AtomicU32]> {
     if addr == 0 || !addr.is_multiple_of(4) || n.checked_mul(4).is_none_or(|b| isize::try_from(b).is_err()) {
         return None;
@@ -3192,7 +3168,6 @@ pub(crate) fn ring_words<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> Op
 }
 
 /// The wire name at `addr` (labels up to the zero byte; at most 256 bytes read), bounded to `_scope`.
-#[inline(always)]
 pub(crate) fn named_wire<'a>(scope: &'a Scope<'_>, addr: usize) -> Option<&'a [u8]> {
     if addr == 0 {
         return None;
@@ -3246,7 +3221,6 @@ impl CPod for u64 {}
 impl CPod for usize {}
 
 /// The `n` bytes of a compiled regex block or of a subject of known length, bounded to `_scope`.
-#[inline(always)]
 pub(crate) fn regex_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> Option<&'a [u8]> {
     if addr == 0 || isize::try_from(n).is_err() {
         return None;
@@ -3258,7 +3232,6 @@ pub(crate) fn regex_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, n: usize) -> O
 }
 
 /// The NUL-terminated subject at `addr` (without its terminator), bounded to `_scope`.
-#[inline(always)]
 pub(crate) fn regex_subject_z<'a>(_scope: &'a Scope<'_>, addr: usize) -> Option<&'a [u8]> {
     // UNSAFE(slice): the contract above, bounded to `_scope`.
     #[allow(unsafe_code)]
@@ -3267,7 +3240,7 @@ pub(crate) fn regex_subject_z<'a>(_scope: &'a Scope<'_>, addr: usize) -> Option<
 }
 
 /// Run `f` on `n` writable bytes of a fastmap, scoping the mutable borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_regex_bytes_mut<R>(addr: usize, n: usize, f: impl FnOnce(&mut [u8]) -> R) -> Option<R> {
     if addr == 0 || isize::try_from(n).is_err() {
         return None;
@@ -3281,7 +3254,6 @@ pub(crate) fn with_regex_bytes_mut<R>(addr: usize, n: usize, f: impl FnOnce(&mut
 
 /// The `n` elements of a thread-local scratch block (`regexec`'s DFA store), bounded exclusively
 /// to `_claim`.
-#[inline(always)]
 pub(crate) fn own_array<T: CPod>(_claim: &mut crate::users::ScratchClaim, addr: usize, n: usize) -> Option<&mut [T]> {
     let n = i64::try_from(n).ok()?;
     if addr == 0 {
@@ -3300,7 +3272,6 @@ pub(crate) type OwnArrayQuad<'a, T0, T1, T2, T3> = (&'a mut [T0], &'a mut [T1], 
 /// Four pairwise-disjoint thread-local scratch slices (`regexec`'s search scratch), bounded
 /// exclusively to `_claim`. Returns `None` if any address is NULL, misaligned, oversized, or if
 /// any two non-empty spans overlap.
-#[inline(always)]
 pub(crate) fn own_array_quad<T0: CPod, T1: CPod, T2: CPod, T3: CPod>(
     _claim: &mut crate::users::ScratchClaim,
     a0: (usize, usize),
@@ -3347,7 +3318,6 @@ pub(crate) fn own_array_quad<T0: CPod, T1: CPod, T2: CPod, T3: CPod>(
 }
 
 /// The `n` entries of a `pmatch` array, bounded to an exclusive `_scope`.
-#[inline(always)]
 pub(crate) fn regmatch_array<'a>(_scope: &'a mut Scope<'_>, addr: usize, n: usize) -> Option<&'a mut [niji_abi::layout::regmatch_t]> {
     let n = i64::try_from(n).ok()?;
     if addr == 0 {
@@ -3362,7 +3332,7 @@ pub(crate) fn regmatch_array<'a>(_scope: &'a mut Scope<'_>, addr: usize, n: usiz
 /// Run `f` on the disjoint `(start, end)` `regoff_t` arrays of `n` entries, scoping both mutable
 /// borrows strictly to `f`. Returns `None` if either address is NULL, misaligned, oversized, or if
 /// the two non-empty arrays overlap.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_regoff_pair<R>(start: usize, end: usize, n: usize, f: impl FnOnce(&mut [i32], &mut [i32]) -> R) -> Option<R> {
     if start == 0 || end == 0 {
         return None;
@@ -3393,7 +3363,7 @@ pub(crate) fn with_regoff_pair<R>(start: usize, end: usize, n: usize, f: impl Fn
 
 /// Run `f` on the `n` pointer words of a result vector an earlier `glob` or `wordexp` call
 /// allocated, scoping the borrow strictly to `f`. `None` for NULL, misaligned, or oversized.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_result_vector<R>(addr: usize, n: usize, f: impl FnOnce(&[u64]) -> R) -> Option<R> {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return None;
@@ -3407,7 +3377,7 @@ pub(crate) fn with_result_vector<R>(addr: usize, n: usize, f: impl FnOnce(&[u64]
 
 /// Run `f` on the `d_type` and name of the `struct dirent` a `gl_readdir` callback returned,
 /// scoping the borrow strictly to `f`. `None` for NULL.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_alt_dirent<R>(addr: usize, f: impl FnOnce(u8, &[u8]) -> R) -> Option<R> {
     let (kind_at, name_at) = (addr.checked_add(18)?, addr.checked_add(19)?);
     if addr == 0 {
@@ -3461,7 +3431,6 @@ pub(crate) unsafe fn fe_arg<'a, T>(p: *const T) -> FeArg<'a, T> {
 /// (reference word, condition variable), bounded to `_scope`. Only sync.rs calls it, with an
 /// address its own `old_block` allocated (`n` words, heap-aligned) and has not freed while
 /// `_scope` lives.
-#[inline(always)]
 pub(crate) fn old_cond_block<'a>(_scope: &'a Scope<'_>, p: usize, n: usize) -> KResult<(&'a core::sync::atomic::AtomicU32, &'a [core::sync::atomic::AtomicU32])> {
     if p == 0 || !p.is_multiple_of(4) {
         return Err(Errno::EINVAL);

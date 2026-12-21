@@ -298,7 +298,6 @@ fn register_kernel_areas(d: &Thread, rseq: bool) {
 }
 
 /// The calling thread's rseq area when libniji registered it (D-3.21), bounded to `scope`.
-#[inline(always)]
 pub(crate) fn own_rseq<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a niji_kernel::uapi::Rseq> {
     if let Some(d) = current(scope)
         && d.flags.load(Acquire) & DESC_RSEQ != 0 {
@@ -408,7 +407,7 @@ static SPARE: Spare = Spare([const { AtomicUsize::new(0) }; niji_rt::tls::BLOCK_
 
 /// The block holding the calling thread's words at 0x9c-0x187, bounded to `scope`: its own block
 /// in a process the runtime started (one test of a private byte), else [`foreign_words`].
-#[inline(always)]
+#[inline]
 pub(crate) fn words<'a>(scope: &'a conv::Scope<'_>) -> &'a niji_rt::tls::ThreadBlock {
     if owned() { tb::current_in(scope) } else { foreign_words(scope) }
 }
@@ -647,7 +646,6 @@ fn release_own() {
 }
 
 /// The calling thread's descriptor, if it has one, bounded to `scope`.
-#[inline(always)]
 pub(crate) fn current<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a Thread> {
     match words(scope).thread.load(Acquire) {
         0 => None,
@@ -663,7 +661,6 @@ pub(crate) fn with_current_desc<R>(f: impl FnOnce(&Thread) -> R) -> Option<R> {
 
 /// The calling thread's descriptor, made on first need for a thread the runtime did not
 /// create (D-22.10), bounded to `scope`.
-#[inline(always)]
 pub(crate) fn desc<'a>(scope: &'a conv::Scope<'_>) -> KResult<&'a Thread> {
     match current(scope) {
         Some(d) => Ok(d),
@@ -678,7 +675,6 @@ pub(crate) fn with_desc<R>(f: impl FnOnce(&Thread) -> R) -> KResult<R> {
 }
 
 /// The calling thread's descriptor, scoped to [`crate::sync::ThreadCtx`] (`Ctx::robust`).
-#[inline(always)]
 pub(crate) fn desc_for_sync(ctx: &crate::sync::ThreadCtx) -> KResult<&Thread> {
     let a = conv::with_scope(|scope| Ok(addr_of(desc(scope)?)))?;
     Ok(tb::desc_for_sync(ctx, a))
@@ -702,34 +698,35 @@ fn adopt_into<'a>(scope: &'a conv::Scope<'_>, b: &niji_rt::tls::ThreadBlock) -> 
     Ok(d)
 }
 
+fn result_slot_in<'a>(scope: &'a conv::Scope<'_>, i: usize) -> Option<&'a niji_legacy::result_slots::Buf<SLOT_SIZE>> {
+    if i >= SLOTS {
+        return None;
+    }
+    desc(scope).ok().and_then(|d| match d.slots.load(Acquire) {
+        0 => None,
+        a => Some(tb::slot_at(scope, a + i * SLOT_SIZE)),
+    })
+}
+
 /// Run `f` with the calling thread's result slot `i` (`None` if no descriptor can be made).
 #[inline(always)]
 pub(crate) fn with_result_slot<R>(i: usize, f: impl FnOnce(Option<&niji_legacy::result_slots::Buf<SLOT_SIZE>>) -> R) -> R {
-    conv::with_scope(|scope| {
-        let slot = if i >= SLOTS {
-            None
-        } else {
-            desc(scope).ok().and_then(|d| match d.slots.load(Acquire) {
-                0 => None,
-                a => Some(tb::slot_at(scope, a + i * SLOT_SIZE)),
-            })
-        };
-        f(slot)
+    conv::with_scope(|scope| f(result_slot_in(scope, i)))
+}
+
+fn result_area_in<'a, const N: usize>(scope: &'a conv::Scope<'_>, i: usize) -> Option<&'a niji_legacy::result_slots::Buf<N>> {
+    i.checked_mul(SLOT_SIZE).and_then(|o| o.checked_add(N)).filter(|&end| end <= SLOT_AREA).and_then(|_| {
+        match desc(scope).ok()?.slots.load(Acquire) {
+            0 => None,
+            a => Some(tb::area_at::<N>(scope, a + i * SLOT_SIZE)),
+        }
     })
 }
 
 /// Run `f` with the calling thread's result slots from `i` on, as one buffer of `N` bytes.
 #[inline(always)]
 pub(crate) fn with_result_area<const N: usize, R>(i: usize, f: impl FnOnce(Option<&niji_legacy::result_slots::Buf<N>>) -> R) -> R {
-    conv::with_scope(|scope| {
-        let area = i.checked_mul(SLOT_SIZE).and_then(|o| o.checked_add(N)).filter(|&end| end <= SLOT_AREA).and_then(|_| {
-            match desc(scope).ok()?.slots.load(Acquire) {
-                0 => None,
-                a => Some(tb::area_at::<N>(scope, a + i * SLOT_SIZE)),
-            }
-        });
-        f(area)
-    })
+    conv::with_scope(|scope| f(result_area_in::<N>(scope, i)))
 }
 
 /// The address of the calling thread's `SLOT_RECORDS` slot (`None` if no descriptor can be made).
