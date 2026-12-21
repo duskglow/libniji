@@ -305,6 +305,8 @@ fn repeats(file: Option<&[u8]>, line: u32) -> bool {
 /// The `err`, `warn`, `error` and `error_at_line` families (`fmt` with the arguments of the
 /// `va_list` at `ap`). The `err` forms, and the `error` forms with a non-zero `status`, end
 /// the process.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn report(kind: Kind, status: i32, errnum: i32, file: KResult<Option<&[u8]>>, line: u32, fmt: KResult<Option<&[u8]>>, ap: usize) {
     let saved = errno::get();
     let fmt = fmt.ok().flatten();
@@ -337,7 +339,9 @@ pub fn report(kind: Kind, status: i32, errnum: i32, file: KResult<Option<&[u8]>>
                     [program_name(ffi::program_invocation_name.load(Relaxed)), if file.is_some() { b":" } else { b": " }]
                 } else {
                     // The program's own `void (*)(void)`, set for exactly this use (§2.3).
-                    let _ = ffi::niji_machine_call0(hook);
+                    let _ =
+                        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                        unsafe { ffi::niji_machine_call0(hook) };
                     [&[], &[]]
                 };
                 let mut d = [0u8; 10];

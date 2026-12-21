@@ -655,6 +655,8 @@ fn refresh_views_of(loc: usize) {
 }
 
 /// After the global locale changed: the words of every thread that uses it.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn publish_global() {
     crate::thread::each_block(|b| {
         if b.locale.load(Acquire) == 0 {
@@ -662,7 +664,8 @@ fn publish_global() {
         }
     });
     if let Some(at) = compat_ctype_objects() {
-        crate::ffi::compat_ctype_store(&at, &compat_ctype_words(view_of(GLOBAL).locale()));
+        // UNSAFE(extern) SAFETY: each non-zero target address is the loader's writable COPY relocation of the legacy ctype object.
+        unsafe { crate::ffi::compat_ctype_store(&at, &compat_ctype_words(view_of(GLOBAL).locale())) };
     }
 }
 

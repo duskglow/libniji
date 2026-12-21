@@ -648,7 +648,12 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
         if (f.starts_with("crates/") && f.ends_with(".rs") && !f.contains("/tests/")) || (f.starts_with("fuzz/") && (f.ends_with(".rs") || f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("rust-toolchain.toml"))) {
             sel.xtask_cmds.insert("fuzz-check".to_string());
         }
-        if f == "crates/boundary/src/ffi.rs" || f.starts_with("csys/include/") || f.starts_with("csys/src/machine/") {
+        if matches!(
+            f,
+            "crates/boundary/src/ffi.rs" | "crates/boundary/src/caller_alloc.rs" | "crates/boundary/src/arch/mod.rs"
+        ) || f.starts_with("csys/include/")
+            || f.starts_with("csys/src/machine/")
+        {
             sel.k5 = true;
         }
         sel.gen_prechecks.extend(gen_prechecks_for(f).into_iter().map(String::from));

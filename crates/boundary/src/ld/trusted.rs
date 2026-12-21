@@ -29,10 +29,14 @@ pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32,
 /// (the overflow rule covers it, outside secure mode only), and when whether it is mapped cannot
 /// be told (D-X.1008). A root-owned loader reads no /proc file ([`trust::loader_owner_of`]);
 /// otherwise the loader reads the overflow ID at most once (`niji::time::OverflowUid`, D-X.1007).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn loader_owner(path_addr: usize) -> Option<u32> {
     let path: *const c_void = if path_addr == 0 { c"/proc/self/exe".as_ptr().cast() } else { core::ptr::with_exposed_provenance(path_addr) };
     let mut st = Stat::default();
-    if crate::ffi_sys::niji_sys_newfstatat(AT_FDCWD, path, core::ptr::from_mut(&mut st).cast::<c_void>(), 0) != 0 {
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `newfstatat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_newfstatat(AT_FDCWD, path, core::ptr::from_mut(&mut st).cast::<c_void>(), 0) } != 0 {
         return None;
     }
     trust::loader_owner_of(st.uid, owner_map)

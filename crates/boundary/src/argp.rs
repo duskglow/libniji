@@ -287,6 +287,8 @@ fn input_of(state: usize, argp: usize) -> usize {
 
 /// Parser `p`'s help filter applied to `t` (with `key`). The filter receives a NUL-terminated
 /// copy of the text; a different text it returns is copied and freed.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn filter(tree: &CTree<'_>, state: usize, p: usize, key: i32, t: Option<&[u8]>) -> Filtered {
     let f = tree.filters.get(p).copied().unwrap_or(0);
     if f == 0 {
@@ -303,7 +305,9 @@ fn filter(tree: &CTree<'_>, state: usize, p: usize, key: i32, t: Option<&[u8]>) 
         None => 0,
     };
     let input = input_of(state, tree.argps.get(p).copied().unwrap_or(0));
-    let r = usize::from_ne_bytes(ffi::niji_machine_call3(f, i64::from(key), w(given), w(input)).to_ne_bytes());
+    let r = usize::from_ne_bytes(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(f, i64::from(key), w(given), w(input)) }.to_ne_bytes());
     if r == 0 {
         return Filtered::Omit;
     }
@@ -406,11 +410,15 @@ pub fn failure(state: usize, status: i32, errnum: i32, fmt: KResult<Option<&[u8]
 }
 
 /// `--version`: the hook, else the version text, on the state's `out_stream`; then exit 0.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn version(state: usize) {
     let out = word(field(state, S_OUT));
     let hook = ffi::argp_program_version_hook.load(Relaxed);
     if hook != 0 {
-        let _ = ffi::niji_machine_call3(hook, w(out), w(state), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(hook, w(out), w(state), 0) };
     } else if let Some(v) = program_text(ffi::argp_program_version.load(Relaxed)) {
         put(out, &[v, b"\n"]);
     }
@@ -523,6 +531,8 @@ impl Host for Run<'_, '_> {
         &mut self.args
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn call(&mut self, parser: usize, key: i32, arg: Arg, view: &mut View) -> i32 {
         let f = self.tree.fns.get(parser).copied().unwrap_or(0);
         if f == 0 {
@@ -531,7 +541,9 @@ impl Host for Run<'_, '_> {
         self.put_view(Some(parser), view);
         let a = self.arg_addr(arg);
         // The program's own `argp_parser_t`, given for exactly this use (§1.7).
-        let r = c_int(ffi::niji_machine_call3(f, i64::from(key), w(a), w(self.state)));
+        let r = c_int(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, i64::from(key), w(a), w(self.state)) });
         self.get_view(Some(parser), view);
         r
     }

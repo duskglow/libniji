@@ -24,9 +24,13 @@ use super::table::PathStore;
 pub(super) type FileId = (u64, u64);
 
 /// The `st_mode` of the open descriptor `fd` (0 when `fstat` fails: no bit set, never admitted).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn file_mode(fd: i32) -> u32 {
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(i64::from(fd), core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(i64::from(fd), core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0 {
         return 0;
     }
     st.mode
@@ -34,22 +38,34 @@ pub(super) fn file_mode(fd: i32) -> u32 {
 
 /// Open and map read-only the regular file at the NUL-terminated path `path`: (descriptor,
 /// mapping, bytes, identity). Non-blocking so a FIFO never stalls the loader.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn open_file(path: usize) -> Option<(i32, usize, &'static [u8], FileId)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0
         || st.mode & niji_kernel::uapi::S_IFMT != niji_kernel::uapi::S_IFREG
     {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return None;
     }
     let Some(len) = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE) else {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return None;
     };
     let Ok(at) = map_view(fd32, len) else {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return None;
     };
     // UNSAFE(slice): an object file, mapped read-only above.
@@ -508,6 +524,8 @@ pub(super) fn image_view(
 /// that page before the relocator writes it (a read fault and a copy-on-write fault become one).
 // The span index stays below `spans.len()` (checked before each store).
 #[allow(clippy::indexing_slicing)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn image_spans(
     file: Option<i32>,
     probe: niji_ld::elf::Elf<'static>,
@@ -557,7 +575,9 @@ fn image_spans(
         Some(fd) => {
             let off = dynph.vaddr.wrapping_sub(p.vaddr).checked_add(p.offset).and_then(|o| i64::try_from(o).ok()).ok_or(no_dynamic)?;
             let n = i64::try_from(dlen).map_err(|_| no_dynamic)?;
-            if crate::ffi_sys::niji_sys_pread64(i64::from(fd), buf.as_mut_ptr().cast::<c_void>(), n, off) != n {
+            if
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `pread64(2)`.
+                unsafe { crate::ffi_sys::niji_sys_pread64(i64::from(fd), buf.as_mut_ptr().cast::<c_void>(), n, off) } != n {
                 return Err(no_dynamic);
             }
         }
@@ -712,8 +732,12 @@ impl niji_ld::reloc::Image for ProcImage {
         debug::note_copy(to, from, len);
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn call(&mut self, resolver: u64) -> u64 {
-        let v = crate::ffi::niji_machine_call0(word(resolver).unwrap_or(0));
+        let v =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call0(word(resolver).unwrap_or(0)) };
         u64::from_ne_bytes(v.to_ne_bytes())
     }
 
@@ -815,13 +839,17 @@ pub(super) fn program_file(name: &'static [u8], env: &List<'_>) -> &'static [u8]
 /// mapped on failure). The program and its load bias. Read from its headers as a start dependency is
 /// ([`program_from_headers`], D-27.92): no whole-file view, so four mapping calls fewer; any file
 /// those headers do not settle goes through [`program_by_view`], which gives every refusal.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn load(path: usize, page: u64, ld: &start::LdEnv<'_>, secure: bool) -> (start::Program, usize) {
     let (fd32, len) = open_program(path);
     let loaded = match program_from_headers(fd32, len, page) {
         Some(loaded) => loaded,
         None => program_by_view(path, fd32, len, page, ld, secure),
     };
-    let _ = crate::ffi_sys::niji_sys_close(i64::from(fd32));
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd32)) };
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     (start::Program { phdr: at(loaded.phdr), phnum: usize::from(loaded.phnum), entry: at(loaded.entry) }, at(loaded.bias))
 }
@@ -846,6 +874,8 @@ fn program_from_headers(fd: i32, len: usize, page: u64) -> Option<map::Loaded> {
 /// with every refusal and COMPAT-19's executable-stack acceptance. Ends the start on a refusal.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn program_by_view(path: usize, fd32: i32, len: usize, page: u64, ld: &start::LdEnv<'_>, secure: bool) -> map::Loaded {
     let fail = |msg: &[u8]| -> ! { fail_program(path, msg) };
     let fd = i64::from(fd32);
@@ -866,7 +896,9 @@ fn program_by_view(path: usize, fd32: i32, len: usize, page: u64, ld: &start::Ld
     };
     unmap_view(file_at, len);
     loaded.unwrap_or_else(|e| {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         fail(e.message())
     })
 }
@@ -886,9 +918,13 @@ pub(super) fn fail_program(path: usize, msg: &[u8]) -> ! {
 /// LDSO-RUN-PROGRAM for running, LDSO-PROGRAM-OPTIONS-REST for `--list`). Cold: program mode only.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn open_program(path: usize) -> (i32, usize) {
     let fail = |msg: &[u8]| -> ! { fail_program(path, msg) };
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(path), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     if fd < 0 {
         fail(match fd {
             -2 => niji_ld::dlopen::FILE_MISSING,
@@ -898,17 +934,25 @@ pub(super) fn open_program(path: usize) -> (i32, usize) {
     }
     let fd32 = i32::try_from(fd).unwrap_or(-1);
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0 {
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         fail(b"cannot read file data");
     }
     let kind = st.mode & niji_kernel::uapi::S_IFMT;
     if kind == niji_kernel::uapi::S_IFDIR {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         fail(b"cannot read file data: Error 21");
     }
     if kind != niji_kernel::uapi::S_IFREG {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         fail(b"cannot read file data: not a regular file");
     }
     let len = usize::try_from(st.size).ok().filter(|&n| n >= niji_ld::elf::EHDR_SIZE).unwrap_or_else(|| fail(b"file too short"));
@@ -990,9 +1034,13 @@ impl map::Mapper for StartMapper {
 
     /// One `pread` from the object's descriptor into the page `map_segment` just mapped writable
     /// ([`open_start`] holds only the file's headers).
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn store_file(&mut self, at: u64, len: u64, offset: u64) -> Result<(), ()> {
         let (n, off) = (i64::try_from(len).map_err(|_| ())?, i64::try_from(offset).map_err(|_| ())?);
-        let got = crate::ffi_sys::niji_sys_pread64(i64::from(self.fd), core::ptr::with_exposed_provenance_mut::<c_void>(word(at)?), n, off);
+        let got =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `pread64(2)`.
+            unsafe { crate::ffi_sys::niji_sys_pread64(i64::from(self.fd), core::ptr::with_exposed_provenance_mut::<c_void>(word(at)?), n, off) };
         if got == n { Ok(()) } else { Err(()) }
     }
 
@@ -1256,19 +1304,27 @@ pub(super) fn views_close() {
 
 /// Open the NUL-terminated `path` and map the whole file read-only: the file and its descriptor
 /// (list mode; [`open_file`] is the run path's opener, which also gives the file's identity).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn open_whole(path: &[u8]) -> Option<(&'static [u8], i64)> {
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     if fd < 0 {
         return None;
     }
     let mut st = niji_kernel::uapi::Stat::default();
-    let len = (crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0
+    let len = (
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } == 0
         && st.mode & niji_kernel::uapi::S_IFMT == niji_kernel::uapi::S_IFREG)
         .then(|| usize::try_from(st.size).ok().filter(|&n| n > 0))
         .flatten();
     let at = len.and_then(|len| map_view(i32::try_from(fd).unwrap_or(-1), len).ok());
     let (Some(len), Some(at)) = (len, at) else {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return None;
     };
     // UNSAFE(slice): a file mapped read-only above, never unmapped while the slice is in use.
@@ -1324,11 +1380,15 @@ pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &m
 /// The binding guard (TRUSTED-FILES-DESIGN section 4) on a candidate checked through its whole-file
 /// view: one that may not answer `bind`'s lookup is unmapped, closed, reported and skipped (and
 /// `checked` cleared).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn bind_view(view: (i32, usize, &'static [u8], FileId), path: &[u8], bind: Bind<'_>, st: &niji_kernel::uapi::Stat, checked: &mut Option<Checked<'static>>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     let (fd, at, file, _) = view;
     if !bind.binds(|| super::trusted::soname_of_view(file)) {
         unmap_view(at, file.len());
-        let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd)) };
         *checked = None;
         return Err(unbound(st, path));
     }
@@ -1344,20 +1404,32 @@ fn unbound(st: &niji_kernel::uapi::Stat, path: &[u8]) -> Unusable {
     Unusable::Skip
 }
 
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, st: &mut niji_kernel::uapi::Stat) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     *checked = None;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
     let refuse = |r: Refusal| {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         if r.skipped_at_start() { Unusable::Skip } else { Unusable::Refused(r) }
     };
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) != 0 {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) } != 0 {
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return Err(Unusable::Skip);
     }
     if bind.refuses_mode(st.mode) {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
@@ -1374,10 +1446,14 @@ fn open_candidate_in(path: &[u8], page: u64, env: &List<'_>, checked: &mut Optio
 
 /// [`open_candidate`] after its `fstat`: the open regular file `fd` of `len` bytes (at least an
 /// ELF header's), identity `id`, mapped whole read-only and checked.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn view_candidate(fd32: i32, len: usize, id: FileId, page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>) -> Result<(i32, usize, &'static [u8], FileId), Unusable> {
     let fd = i64::from(fd32);
     let refuse = |r: Refusal| {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         if r.skipped_at_start() { Unusable::Skip } else { Unusable::Refused(r) }
     };
     let Ok(at) = map_view(fd32, len) else { return Err(refuse(Refusal::Truncated)) };
@@ -1439,8 +1515,12 @@ impl Found {
 
     /// The candidate not used after all: its descriptor closed, its view or its mapping released
     /// (its image view's buffers stay in their arena: [`scratch`]).
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     pub(super) fn release(self) {
-        let _ = crate::ffi_sys::niji_sys_close(i64::from(self.fd()));
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(i64::from(self.fd())) };
         match self {
             Found::View(_, at, file, _) => unmap_view(at, file.len()),
             Found::Mapped(m) => m.loaded.unmap(&mut StartMapper { fd: m.fd }),
@@ -1485,22 +1565,34 @@ impl Bind<'_> {
 /// (a cache hit whose `DT_SONAME` does not bind is released, reported and skipped), so the
 /// accepted [`Found`] is built once, in place: in `found` (left as it was when the candidate is
 /// not used).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut Option<Checked<'static>>, bind: Bind<'_>, found: &mut Option<Found>) -> Result<(), Unusable> {
     let mut st = niji_kernel::uapi::Stat::default();
     let st = &mut st;
     *checked = None;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0).ok_or(Unusable::Skip)?;
     let refuse = |r: Refusal| {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         if r.skipped_at_start() { Unusable::Skip } else { Unusable::Refused(r) }
     };
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) != 0 {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(st).cast::<c_void>()) } != 0 {
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         return Err(Unusable::Skip);
     }
     if bind.refuses_mode(st.mode) {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
         super::trusted::report_binding(st, path, super::trusted::Reason::Writable);
         return Err(Unusable::Skip);
     }
@@ -1531,7 +1623,9 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
         Ok(l) => l,
         Err(e) => {
             if !bind.binds(|| None) {
-                let _ = crate::ffi_sys::niji_sys_close(fd);
+                let _ =
+                    // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                    unsafe { crate::ffi_sys::niji_sys_close(fd) };
                 return Err(unbound(st, path));
             }
             *found = Some(Found::Unmapped(fd32, id, e));
@@ -1541,7 +1635,9 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
     match image_object(fd32, head, &elf, loaded.bias, path) {
         Ok((elf, dynm)) => {
             if !bind.binds(|| dyn_string(&dynm, niji_ld::elf::dt::SONAME)) {
-                let _ = crate::ffi_sys::niji_sys_close(fd);
+                let _ =
+                    // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                    unsafe { crate::ffi_sys::niji_sys_close(fd) };
                 loaded.unmap(&mut StartMapper { fd: fd32 });
                 return Err(unbound(st, path));
             }
@@ -1563,6 +1659,8 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
 /// ELF header and that table, and checks the table's range against the bytes it is given (here a
 /// range past them is past the file). `Ok(None)` when the table ends past [`HEAD_READ`] or the arena
 /// is full: the caller reads the file whole.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn read_headers(fd: i32, len: usize) -> Result<Option<&'static mut [u8]>, Refusal> {
     let first = len.min(HEAD_READ);
     let Some(at) = arena_take(first) else { return Ok(None) };
@@ -1572,7 +1670,9 @@ fn read_headers(fd: i32, len: usize) -> Result<Option<&'static mut [u8]>, Refusa
     // words that nothing reads or writes as words; no other slice in use covers these bytes
     // (`ARENA_USED` moves back only over given-up bytes); they live for the process.
     let buf = unsafe { conv::bytes_at_mut(at, first) };
-    let got = crate::ffi_sys::niji_sys_pread64(i64::from(fd), buf.as_mut_ptr().cast::<c_void>(), i64::try_from(first).unwrap_or(0), 0);
+    let got =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `pread64(2)`.
+        unsafe { crate::ffi_sys::niji_sys_pread64(i64::from(fd), buf.as_mut_ptr().cast::<c_void>(), i64::try_from(first).unwrap_or(0), 0) };
     if usize::try_from(got).ok() != Some(first) {
         // Shorter than its `fstat` size: the file changed under the search.
         arena_give_back(buf);

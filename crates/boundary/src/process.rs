@@ -453,7 +453,7 @@ pub fn putenv(al: Alloc<'_>, string: usize) -> KResult<()> {
 
 /// `clearenv()`.
 pub fn clearenv(al: Alloc<'_>) -> KResult<()> {
-    with_env(al, 
+    with_env(al,
         |st, mem| {
             environ::clearenv(st, mem);
             Ok(())
@@ -562,13 +562,17 @@ niji_kernel::phase! { startup(thread), zeroed;
 }
 
 /// The loader's pin step `(op, arg)` ([`LOADER_PIN`]); 0 without a loader.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn loader_pin(op: usize, arg: usize) -> usize {
     let f = LOADER_PIN.load(Acquire);
     if f == 0 {
         return 0;
     }
     let a = |v: usize| i64::from_ne_bytes(w(v).to_ne_bytes());
-    usize::try_from(ffi::niji_machine_call3(f, a(op), a(arg), 0)).unwrap_or(0)
+    usize::try_from(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(f, a(op), a(arg), 0) }).unwrap_or(0)
 }
 
 /// `__cxa_thread_atexit_impl(f, obj, dso)` for the calling thread; `false` without memory. A

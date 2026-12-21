@@ -62,6 +62,8 @@ static FINI_DONE: AtomicBool = AtomicBool::new(false);
 /// termination function the program gets in `%rdx`. First of all, `early` (the C library's
 /// `__niji_libc_early_init`, design §14, D-27.22) gets the initial stack, so every constructor,
 /// `.preinit_array` included, sees an initialised C library.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usize, early: Option<u64>, rseq_size: usize) -> usize {
     let n = hooks.len();
     let mut order: Table<usize, INLINE> = Table::new(0);
@@ -84,7 +86,9 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
     let args = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
     let (a, b, c) = (i64::from_ne_bytes(argc.to_ne_bytes()), args(argv), args(envp));
     let call = |f: u64| {
-        let _ = crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c) };
     };
     if let Some(f) = early {
         let mut auxv = envp;
@@ -122,7 +126,9 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
             ctype_copies: super::image::ctype_copies_address(),
         };
         let at = core::ptr::from_ref(&info).expose_provenance();
-        let _ = crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), args(at), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), args(at), 0, 0) };
     } else if EXEC_STACK.load(Relaxed) {
         // COMPAT-19 without libniji's C library: an accepted object asked for an executable stack
         // (set only on that branch). With it, `f` above does this itself (D-27.66, ruling #6941).
@@ -161,6 +167,8 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
 /// reverse, then its `DT_FINI`. Without `dlopen`, the objects in [`init::fini_order`], the program
 /// first; with it, the start-time and `dlopen`ed objects as one sequence ([`dlopen::fini_exit`],
 /// DL-EXIT-ORDER-PROBE). Runs once.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn fini_all() {
     if FINI_DONE.swap(true, AcqRel) {
         return;
@@ -177,7 +185,9 @@ extern "C" fn fini_all() {
     }
     for &(_, [addr, len, fini]) in start {
         for f in init::fini_calls(fini, array_words(init::Array { addr, len })) {
-            let _ = crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0));
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0)) };
         }
     }
 }

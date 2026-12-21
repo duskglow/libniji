@@ -51,6 +51,8 @@ enum Answer {
 
 /// `dlsym(handle, name)` (`version` 0) or `dlvsym(handle, name, version)` called from `caller`: the
 /// address, or 0 with the calling thread's dlerror text set.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn entry(handle: usize, name: usize, version: usize, caller: usize) -> usize {
     CALL.lock();
     STATE.lock();
@@ -65,7 +67,9 @@ extern "C" fn entry(handle: usize, name: usize, version: usize, caller: usize) -
         }
         Some(Answer::Resolve(r)) => {
             dlerr::clear();
-            usize::from_ne_bytes(crate::ffi::niji_machine_call0(r).to_ne_bytes())
+            usize::from_ne_bytes(
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes())
         }
         None => 0,
     };

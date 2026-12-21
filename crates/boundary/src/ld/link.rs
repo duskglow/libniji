@@ -41,6 +41,8 @@ use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 /// path for `ld.so PROGRAM`, else `argv[0]`).
 // Indices stay below `n`; every per-object table is reserved to `n + 1` entries before each store.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static [u8], sp: usize, env: &List<'_>, origin: Origin, preloads: &Preloads<'_>) -> ! {
     use niji_ld::reloc::Obj;
     let prog_name = name;
@@ -253,7 +255,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             // A candidate read from its headers is mapped already, by the plan they gave (LD-START-MAPS).
             // A view-path object is mapped below, from its descriptor; it is closed after that.
             if !matches!(f, Found::View(..)) {
-                let _ = crate::ffi_sys::niji_sys_close(i64::from(f.fd()));
+                let _ =
+                    // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                    unsafe { crate::ffi_sys::niji_sys_close(i64::from(f.fd())) };
             }
             let (loaded, dynm) = match f {
                 Found::Mapped(m) => {
@@ -271,7 +275,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                             other => other,
                         },
                     };
-                    let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
+                    let _ =
+                        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                        unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd)) };
                     let loaded = loaded.unwrap_or_else(|e| fail_with(&[name, b": ", e.message()], program::FAILURE));
                     keep_map(&mut maps, &mut nm, (at, file.len()), name);
                     match checked {
@@ -304,6 +310,8 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 /// objects whose records can be kept (see [`link`]).
 #[inline(never)]
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn finish(
     prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
     phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)],
@@ -520,7 +528,9 @@ fn finish(
     if let Some(lock) = shstk_lock {
         // From here no frame older than this call returns: the initialisers and the program run on
         // the new shadow stack, and this function ends in the program-entry transfer.
-        let _ = crate::arch::niji_machine_ld_shstk_enter(lock);
+        let _ =
+            // UNSAFE(extern) SAFETY: called from the non-returning startup frame so the shadow-stack jump return is valid.
+            unsafe { crate::arch::niji_machine_ld_shstk_enter(lock) };
     }
     let fini = run_init(&hooks[..n], edges, sp, early.map(|f| f.early_init), rseq_size);
     crate::arch::enter(sp, prog.entry, fini)
@@ -757,12 +767,16 @@ impl Origin {
 /// see one directory.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn program_origin(path: usize, out: &mut PathBuf) -> bool {
     let mut buf = [0u8; search::PATH_MAX];
     let cap = i64::try_from(buf.len()).unwrap_or(0);
     out.clear();
     if path == 0 {
-        let n = niji_sys_readlinkat(AT_FDCWD, c"/proc/self/exe".as_ptr().cast(), buf.as_mut_ptr().cast(), cap);
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `readlinkat(2)`.
+            unsafe { niji_sys_readlinkat(AT_FDCWD, c"/proc/self/exe".as_ptr().cast(), buf.as_mut_ptr().cast(), cap) };
         // A full buffer may be a cut path; a relative one is not the kernel's.
         let exe = usize::try_from(n).ok().filter(|&n| n < buf.len()).and_then(|n| buf.get(..n)).filter(|p| p.first() == Some(&b'/'));
         return exe.is_some_and(|exe| out.push(dir_of(exe)));
@@ -770,7 +784,9 @@ pub(super) fn program_origin(path: usize, out: &mut PathBuf) -> bool {
     let given = c_string(path);
     if given.first() != Some(&b'/') {
         // The getcwd system call's length counts the NUL; a directory it cannot reach is not absolute.
-        let n = niji_sys_getcwd(buf.as_mut_ptr().cast(), cap);
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `getcwd(2)`.
+            unsafe { niji_sys_getcwd(buf.as_mut_ptr().cast(), cap) };
         if let Some(cwd) = usize::try_from(n).ok().and_then(|n| buf.get(..n.checked_sub(1)?)).filter(|c| c.first() == Some(&b'/')) {
             let cwd = if cwd == b"/" { &[][..] } else { cwd };
             if out.push(cwd) && out.push(b"/") && out.push(dir_of(given)) {

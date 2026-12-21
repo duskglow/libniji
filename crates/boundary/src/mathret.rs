@@ -1152,16 +1152,20 @@ fn elem_switched<A: Denorm, R: CVal<C = R> + Denorm>(
 /// the write. The values written are `MX_DEFAULT` and a word the hardware gave plus flag bits, so
 /// no reserved bit is set and the `MXCSR_MASK` filter of `CSys::set_mxcsr` is not needed.
 #[inline(always)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn elem_rounding_switched<A: Denorm, R: CVal<C = R> + Denorm>(
     x: A,
     saved: u32,
     f: impl FnOnce(A, Rounding) -> (R, Status),
 ) -> R {
-    crate::ffi::niji_machine_mxcsr_set(fpu::MX_DEFAULT_WORD);
+    // UNSAFE(extern) SAFETY: caller masked reserved MXCSR bits against `niji_machine_mxcsr_mask()`.
+    unsafe { crate::ffi::niji_machine_mxcsr_set(fpu::MX_DEFAULT_WORD) };
     // As in `elem_switched`: the barriers keep the computation between the two writes.
     let x = core::hint::black_box(x);
     let (v, st) = core::hint::black_box(f(x, fpu::rounding_of(saved)));
-    crate::ffi::niji_machine_mxcsr_set(fpu::with_flags(saved, st.flags));
+    // UNSAFE(extern) SAFETY: caller masked reserved MXCSR bits against `niji_machine_mxcsr_mask()`.
+    unsafe { crate::ffi::niji_machine_mxcsr_set(fpu::with_flags(saved, st.flags)) };
     store_error(st.error);
     v
 }

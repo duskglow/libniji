@@ -147,9 +147,13 @@ impl Env for Glue {
         caller_alloc::free(core::ptr::with_exposed_provenance_mut(addr));
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn call3(&self, f: usize, a: usize, b: usize, c: usize) -> isize {
         let w = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-        isize::try_from(ffi::niji_machine_call3(f, w(a), w(b), w(c))).unwrap_or(-1)
+        isize::try_from(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, w(a), w(b), w(c)) }).unwrap_or(-1)
     }
 
     fn errno(&self) -> i32 {

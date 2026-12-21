@@ -75,6 +75,8 @@ enum Bound {
 /// The lazy binding entry's resolver (`ld::niji_ld_lazy_resolve`): binds `JUMP_SLOT` entry `index`
 /// of the object whose node is `handle` and returns the definition's address (the entry jumps
 /// there). A definition still missing ends the process (module documentation).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     CALL.lock();
     STATE.lock();
@@ -83,7 +85,9 @@ pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     STATE.unlock();
     let at = match bound {
         Bound::At(a) => a,
-        Bound::Resolve(r) => usize::from_ne_bytes(crate::ffi::niji_machine_call0(r).to_ne_bytes()),
+        Bound::Resolve(r) => usize::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes()),
     };
     store_slot(slot, at);
     CALL.unlock();

@@ -392,9 +392,12 @@ unsafe fn move_large(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void 
             // caller's contract; disjoint regions for `rep movsb` (`avx2_erms`); AVX2 with the YMM
             // state saved (the kernel flag, `dispatch`) and 128 <= 129 <= n for the AVX2 move.
             if avx2_erms(d.addr(), s.addr(), n) {
-                return crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n).cast();
+                return
+                    // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+                    unsafe { crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n) }.cast();
             }
-            crate::ffi::niji_machine_move_avx2(d.cast(), s.cast(), n).cast()
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_move_avx2(d.cast(), s.cast(), n) }.cast()
         }
         // UNSAFE(hot-kernel) SAFETY: the function's contract, 129 <= n <= 64 KiB (`bulk_move`).
         #[allow(unsafe_code)]
@@ -420,11 +423,16 @@ unsafe fn move_fallback(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_vo
     // above), the caller's contract; disjoint regions for `rep movsb` (`fallback_move`).
     match fallback_move(d.addr(), s.addr(), n) {
         Bulk::Erms => {
-            crate::ffi::niji_machine_copy_erms(d.cast(), s.cast(), n);
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_copy_erms(d.cast(), s.cast(), n) };
             d
         }
-        Bulk::ErmsA64 => crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n).cast(),
-        _ => crate::ffi::niji_machine_move_sse2(d.cast(), s.cast(), n).cast(),
+        Bulk::ErmsA64 =>
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n) }.cast(),
+        _ =>
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_move_sse2(d.cast(), s.cast(), n) }.cast(),
     }
 }
 
@@ -467,7 +475,8 @@ unsafe fn fill_large(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
             }
             // Proof obligation of the declaration (`ffi`): AVX2 with the YMM state saved (the
             // kernel flag, `dispatch`), 128 < n, `d` non-NULL (tested above), the caller's contract.
-            crate::ffi::niji_machine_fill_avx2(d.cast(), i32::from(c), n).cast()
+            // UNSAFE(hot-kernel) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_fill_avx2(d.cast(), i32::from(c), n) }.cast()
         }
         Bulk::Sse2 => {
             if d.is_null() {
@@ -475,7 +484,8 @@ unsafe fn fill_large(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
             }
             // Proof obligation of the declaration (`ffi`): SMALL_MAX (128) < n, `d` non-NULL
             // (tested above), the caller's contract.
-            crate::ffi::niji_machine_fill_sse2(d.cast(), i32::from(c), n).cast()
+            // UNSAFE(hot-kernel) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_fill_sse2(d.cast(), i32::from(c), n) }.cast()
         }
         // UNSAFE(hot-kernel) SAFETY: the function's contract, unchanged.
         #[allow(unsafe_code)]
@@ -503,7 +513,8 @@ unsafe fn fill_rep(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
     unsafe { fill_upto64(d.cast(), c, 64) };
     // Proof obligation of the declaration (`ffi`): `[d + head, d + n)` lies inside the caller's
     // region (head <= 63 < n).
-    crate::ffi::niji_machine_fill_erms(d.cast::<u8>().wrapping_add(head), i32::from(c), n.wrapping_sub(head));
+    // UNSAFE(hot-kernel) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_fill_erms(d.cast::<u8>().wrapping_add(head), i32::from(c), n.wrapping_sub(head)) };
     d
 }
 
@@ -700,7 +711,8 @@ pub unsafe fn move_bytes(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_v
     // `memmove` themselves; the folded classes run there (a NULL `d` or `s` must reach the load or
     // store that faults on page zero, UB in Rust) and every other size comes back to
     // [`move_rest`]. Proof obligation of the declaration (`ffi`): the caller's contract.
-    crate::ffi::niji_machine_memmove(d.cast(), s.cast(), n).cast()
+    // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_memmove(d.cast(), s.cast(), n) }.cast()
 }
 
 /// [`move_bytes`] returning `d + n` (`mempcpy`): the direct entry `niji_machine_mempcpy`
@@ -714,7 +726,8 @@ pub unsafe fn move_bytes(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_v
 #[inline(always)]
 pub unsafe fn move_bytes_past(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
     // Proof obligation of the declaration (`ffi`): the caller's contract.
-    crate::ffi::niji_machine_mempcpy(d.cast(), s.cast(), n).cast()
+    // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_mempcpy(d.cast(), s.cast(), n) }.cast()
 }
 
 /// The fill entry's other sizes, as [`move_rest`].
@@ -769,7 +782,8 @@ pub(crate) unsafe fn fill_big(d: *mut c_void, c: c_int, n: usize) -> *mut c_void
 pub unsafe fn set_bytes(d: *mut c_void, c: c_int, n: usize) -> *mut c_void {
     // The direct entry, as in `move_bytes` (`memset` itself in the products); it takes `c` as C's
     // `int` and uses its low byte (`(unsigned char)c`). Other sizes come back to [`fill_rest`].
-    crate::ffi::niji_machine_memset(d.cast(), c, n).cast()
+    // UNSAFE(hot-kernel) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_memset(d.cast(), c, n) }.cast()
 }
 
 /// The library's internal copy (D-X.15): as [`move_bytes`] without the C-contract checks.
@@ -791,7 +805,8 @@ pub(crate) unsafe fn internal_move(d: *mut c_void, s: *const c_void, n: usize) -
         // the fstatat struct, took 85 instructions through `internal_large`). Proof obligation
         // of the declaration (`ffi`): 65 <= n <= 256 (tested here), both regions valid and
         // non-NULL (the function's contract with n > 0).
-        crate::ffi::niji_machine_move_mid(d.cast(), s.cast(), n);
+        // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+        unsafe { crate::ffi::niji_machine_move_mid(d.cast(), s.cast(), n) };
         return true;
     }
     // 257 bytes to 64 KiB: the export's kernels (COPY-INTERNAL; the slice path cost 45
@@ -820,19 +835,28 @@ unsafe fn internal_large(d: *mut c_void, s: *const c_void, n: usize) {
     // flag, `dispatch`) for the AVX2 move; 128 <= 257 <= n, both non-NULL and valid (the function's
     // contract); disjoint regions for `rep movsb` (`fallback_move`).
     if crate::dispatch::avx2() && avx2_erms(d.addr(), s.addr(), n) {
-        let _ = crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n);
+        let _ =
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n) };
     } else if crate::dispatch::avx2() {
-        let _ = crate::ffi::niji_machine_move_avx2(d.cast(), s.cast(), n);
+        let _ =
+            // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { crate::ffi::niji_machine_move_avx2(d.cast(), s.cast(), n) };
     } else {
         match fallback_move(d.addr(), s.addr(), n) {
             Bulk::Erms => {
-                crate::ffi::niji_machine_copy_erms(d.cast(), s.cast(), n);
+                // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+                unsafe { crate::ffi::niji_machine_copy_erms(d.cast(), s.cast(), n) };
             }
             Bulk::ErmsA64 => {
-                let _ = crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n);
+                let _ =
+                    // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+                    unsafe { crate::ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), n) };
             }
             _ => {
-                let _ = crate::ffi::niji_machine_move_sse2(d.cast(), s.cast(), n);
+                let _ =
+                    // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+                    unsafe { crate::ffi::niji_machine_move_sse2(d.cast(), s.cast(), n) };
             }
         }
     }
@@ -1769,7 +1793,8 @@ pub unsafe fn equal_bytes(a: *const c_void, b: *const c_void, n: usize) -> c_int
 #[inline(always)]
 pub unsafe fn compare_direct(a: *const c_void, b: *const c_void, n: usize) -> c_int {
     // Proof obligation of the declaration (`ffi`): the caller's contract.
-    crate::ffi::niji_machine_compare(a.cast(), b.cast(), n)
+    // UNSAFE(hot-kernel) SAFETY: both input buffers are readable for `n` bytes under the caller's contract.
+    unsafe { crate::ffi::niji_machine_compare(a.cast(), b.cast(), n) }
 }
 
 /// `bcmp`/`__memcmpeq` through their direct entry, as [`compare_direct`].
@@ -1781,7 +1806,8 @@ pub unsafe fn compare_direct(a: *const c_void, b: *const c_void, n: usize) -> c_
 #[inline(always)]
 pub unsafe fn equal_direct(a: *const c_void, b: *const c_void, n: usize) -> c_int {
     // Proof obligation of the declaration (`ffi`): the caller's contract.
-    crate::ffi::niji_machine_equal(a.cast(), b.cast(), n)
+    // UNSAFE(hot-kernel) SAFETY: both input buffers are readable for `n` bytes under the caller's contract.
+    unsafe { crate::ffi::niji_machine_equal(a.cast(), b.cast(), n) }
 }
 
 /// The compare entry's other cases (0-7 bytes, above 64, folding off): the checked entry with the

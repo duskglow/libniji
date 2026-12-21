@@ -835,6 +835,219 @@ fn strip_lint_attrs(mut s: &str) -> &str {
     }
 }
 
+/// Identifiers forbidden inside an `UNSAFE(extern)` call block: slice creation, transmutation,
+/// raw memory operations, unchecked constructors, and inline assembly belong in their own audited
+/// categories, never under `extern`.
+const EXTERN_FORBIDDEN_IDENTS: &[&str] = &[
+    "from_raw_parts",
+    "from_raw_parts_mut",
+    "transmute",
+    "transmute_copy",
+    "copy_nonoverlapping",
+    "write_bytes",
+    "read_volatile",
+    "write_volatile",
+    "read_unaligned",
+    "write_unaligned",
+    "drop_in_place",
+    "unreachable_unchecked",
+    "assume_init",
+    "assume_init_read",
+    "assume_init_ref",
+    "assume_init_mut",
+    "assume_init_drop",
+    "from_utf8_unchecked",
+    "from_utf8_unchecked_mut",
+    "get_unchecked",
+    "get_unchecked_mut",
+    "new_unchecked",
+    "asm",
+    "global_asm",
+    "naked_asm",
+];
+
+const EXTERN_FORBIDDEN_PTR_METHODS: &[&str] = &[
+    "read",
+    "write",
+    "offset",
+    "byte_offset",
+    "byte_add",
+    "byte_sub",
+    "copy_to",
+    "copy_from",
+    "copy_to_nonoverlapping",
+    "copy_from_nonoverlapping",
+];
+
+/// Whether `toks[i]` (`unsafe`) starts a safe function-pointer type (`unsafe fn(` or
+/// `unsafe extern ["..."] fn(`) rather than an unsafe block, item, or extern block.
+fn is_fn_ptr_type_unsafe(src: &str, toks: &[Tok], i: usize) -> bool {
+    if !is_ident(src, toks[i], "unsafe") {
+        return false;
+    }
+    let mut j = i + 1;
+    if toks.get(j).is_some_and(|&t| is_ident(src, t, "extern")) {
+        j += 1;
+        if toks.get(j).is_some_and(|t| t.kind == Kind::Lit) {
+            j += 1;
+        }
+    }
+    toks.get(j).is_some_and(|&t| is_ident(src, t, "fn"))
+        && toks.get(j + 1).is_some_and(|t| t.kind == Kind::Punct(b'('))
+}
+
+/// 1-based line ranges `(start_line, end_line)` of all `unsafe extern ... { ... }` blocks.
+fn extern_block_line_spans(src: &str, toks: &[Tok], starts: &[usize]) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if is_ident(src, toks[i], "unsafe") && toks.get(i + 1).is_some_and(|&t| is_ident(src, t, "extern")) {
+            let mut b = i + 2;
+            if toks.get(b).is_some_and(|t| t.kind == Kind::Lit) {
+                b += 1;
+            }
+            if toks.get(b).is_some_and(|t| t.kind == Kind::Punct(b'{'))
+                && let Some(end) = rustlex::close_of(toks, b)
+            {
+                spans.push((byte_line(starts, toks[i].start), byte_line(starts, toks[end - 1].end)));
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    spans
+}
+
+/// Reject any `safe fn` inside an `unsafe extern` block whose parameter list contains `*const` or `*mut`.
+fn safe_extern_raw_ptr_errors(rel: &str, src: &str, toks: &[Tok], starts: &[usize]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        if is_ident(src, toks[i], "unsafe") && toks.get(i + 1).is_some_and(|&t| is_ident(src, t, "extern")) {
+            let mut b = i + 2;
+            if toks.get(b).is_some_and(|t| t.kind == Kind::Lit) {
+                b += 1;
+            }
+            if toks.get(b).is_some_and(|t| t.kind == Kind::Punct(b'{'))
+                && let Some(end) = rustlex::close_of(toks, b)
+            {
+                let mut k = b + 1;
+                while k + 3 < end - 1 {
+                    if is_ident(src, toks[k], "safe")
+                        && is_ident(src, toks[k + 1], "fn")
+                        && toks[k + 2].kind == Kind::Ident
+                        && toks[k + 3].kind == Kind::Punct(b'(')
+                        && let Some(pe) = rustlex::close_of(toks, k + 3)
+                    {
+                        let has_raw = toks[k + 4..pe - 1].windows(2).any(|w| {
+                            w[0].kind == Kind::Punct(b'*')
+                                && w[1].kind == Kind::Ident
+                                && matches!(tok_str(src, w[1]), "const" | "mut")
+                        });
+                        if has_raw {
+                            let ln = byte_line(starts, toks[k].start);
+                            errors.push(format!(
+                                "{rel}:{ln}: `safe fn {}` in `unsafe extern` takes a raw pointer parameter; remove `safe`",
+                                tok_str(src, toks[k + 2])
+                            ));
+                        }
+                        k = pe;
+                        continue;
+                    }
+                    k += 1;
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    errors
+}
+
+/// Validate an `UNSAFE(extern)` `unsafe { ... }` block on 0-based line `line0`: it must call an
+/// FFI function and must not contain slice/transmute/pointer-deref/unchecked operations.
+fn check_extern_call_block(src: &str, toks: &[Tok], starts: &[usize], line0: usize) -> Result<(), String> {
+    let target_ln = line0 + 1;
+    let mut found = false;
+    for i in 0..toks.len().saturating_sub(1) {
+        if !is_ident(src, toks[i], "unsafe")
+            || toks[i + 1].kind != Kind::Punct(b'{')
+            || byte_line(starts, toks[i].start) != target_ln
+        {
+            continue;
+        }
+        found = true;
+        let Some(end) = rustlex::close_of(toks, i + 1) else {
+            return Err("unclosed `extern` unsafe block".to_string());
+        };
+        let inner = &toks[i + 2..end - 1];
+        let mut has_ffi_call = false;
+        for (k, &t) in inner.iter().enumerate() {
+            if t.kind == Kind::Punct(b'*') {
+                let is_raw_ty = inner
+                    .get(k + 1)
+                    .is_some_and(|&n| n.kind == Kind::Ident && matches!(tok_str(src, n), "const" | "mut"));
+                let is_mul = k > 0 && is_purity_operand(src, inner[k - 1]);
+                if !is_raw_ty && !is_mul {
+                    return Err("pointer dereference `*` is not permitted in an `extern` unsafe block".to_string());
+                }
+                continue;
+            }
+            if t.kind != Kind::Ident {
+                continue;
+            }
+            let w = tok_str(src, t);
+            if w == "unsafe" && !is_fn_ptr_type_unsafe(src, inner, k) {
+                return Err("nested `unsafe` is not permitted in an `extern` unsafe block".to_string());
+            }
+            if EXTERN_FORBIDDEN_IDENTS.contains(&w) {
+                return Err(format!("`{w}` is not permitted in an `extern` unsafe block"));
+            }
+            if k >= 1
+                && inner[k - 1].kind == Kind::Punct(b'.')
+                && inner.get(k + 1).is_some_and(|n| n.kind == Kind::Punct(b'('))
+                && EXTERN_FORBIDDEN_PTR_METHODS.contains(&w)
+            {
+                return Err(format!("pointer method `.{w}()` is not permitted in an `extern` unsafe block"));
+            }
+            if k >= 3
+                && inner[k - 1].kind == Kind::Punct(b':')
+                && inner[k - 2].kind == Kind::Punct(b':')
+                && is_ident(src, inner[k - 3], "ptr")
+                && matches!(w, "read" | "write" | "copy" | "replace" | "swap" | "offset" | "add" | "sub")
+            {
+                return Err(format!("`ptr::{w}` is not permitted in an `extern` unsafe block"));
+            }
+            if inner.get(k + 1).is_some_and(|n| n.kind == Kind::Punct(b'('))
+                && (k == 0 || (inner[k - 1].kind != Kind::Punct(b'.') && !is_ident(src, inner[k - 1], "fn")))
+            {
+                let prev_mod = (k >= 3
+                    && inner[k - 1].kind == Kind::Punct(b':')
+                    && inner[k - 2].kind == Kind::Punct(b':')
+                    && inner[k - 3].kind == Kind::Ident)
+                    .then(|| tok_str(src, inner[k - 3]));
+                let is_ffi = matches!(prev_mod, Some("ffi" | "ffi_sys"))
+                    || (prev_mod == Some("caller_alloc") && matches!(w, "fwrite" | "strlen" | "strnlen"))
+                    || (prev_mod == Some("arch") && w.starts_with("niji_"))
+                    || w.starts_with("niji_")
+                    || matches!(w, "c_malloc" | "c_calloc" | "c_realloc" | "c_free" | "compat_ctype_store" | "fwrite" | "strlen" | "strnlen");
+                if is_ffi {
+                    has_ffi_call = true;
+                }
+            }
+        }
+        if !has_ffi_call {
+            return Err("an `extern` unsafe block must call an FFI function".to_string());
+        }
+    }
+    if !found {
+        return Err("could not locate `extern` unsafe block".to_string());
+    }
+    Ok(())
+}
+
 /// `(1-based line, "allow" | "expect")` for every attribute enabling `unsafe_code`.
 fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
     let (_, toks) = rustlex::lex(src).ok_or_else(|| "could not lex source".to_string())?;
@@ -921,9 +1134,26 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                 errors.push(format!("{}: missing #![forbid(unsafe_code)] (niji-native allows unsafe code only in {NATIVE_FILE})", f.display()));
             }
             let asm = asm_lines(&src).map_err(|e| format!("{}: {e}", f.display()))?;
+            let (_, toks) = rustlex::lex(&src).ok_or_else(|| format!("{}: could not lex source", f.display()))?;
+            let starts = line_starts(&src);
+            if !dir.ends_with("xtask") {
+                let rel_root = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
+                errors.extend(safe_extern_raw_ptr_errors(&rel_root, &src, &toks, &starts));
+            }
+            let extern_spans = extern_block_line_spans(&src, &toks, &starts);
             let code_lines: Vec<&str> = code.lines().collect();
             for (n, line) in code.lines().enumerate() {
                 if !words(line).any(|w| w == "unsafe") {
+                    continue;
+                }
+                let ln = n + 1;
+                // Ignore lines whose only `unsafe` tokens are safe function-pointer types (`unsafe [extern "..."] fn(`).
+                let has_non_fnptr_unsafe = toks.iter().enumerate().any(|(ti, &t)| {
+                    is_ident(&src, t, "unsafe")
+                        && byte_line(&starts, t.start) == ln
+                        && !is_fn_ptr_type_unsafe(&src, &toks, ti)
+                });
+                if !has_non_fnptr_unsafe {
                     continue;
                 }
                 // D-X.243: a section is named only by phase (`niji_kernel::phase!`), so placement is
@@ -964,7 +1194,13 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     continue;
                 }
                 let l = line.trim();
-                let (cat, allowed_in): (&str, &[&str]) = if l.contains("unsafe extern") {
+                let in_extern_blk = extern_spans.iter().any(|&(s, e)| ln > s && ln < e);
+                if in_extern_blk && l.contains("unsafe fn ") && !l.contains("unsafe {") {
+                    continue;
+                }
+                let is_extern_header = extern_spans.iter().any(|&(s, _)| s == ln);
+                let is_unsafe_fn = l.contains("unsafe fn ") || (l.contains("unsafe extern") && l.contains(" fn "));
+                let (cat, allowed_in): (&str, &[&str]) = if is_extern_header {
                     ("extern", &["src/ffi.rs", "src/ffi_sys.rs", "src/ffi_sys_aarch64.rs", "src/caller_alloc.rs", "src/arch/"])
                 } else if l.contains("unsafe(no_mangle)") || l.contains("unsafe(export_name") {
                     ("export", &["src/export.rs", "src/data.rs", "src/ld.rs", "src/ld/entry.rs", "src/ld/tls.rs", "src/ldconfig.rs", "src/localedef.rs"])
@@ -988,11 +1224,16 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                         errors.push(format!("{}:{}: a `process-flag` block may only be one of {} (D-X.58, D-X.156)", f.display(), n + 1, allowed.join(", ")));
                     }
                     ("process-flag", &PROCESS_FLAG_FILES)
-                } else if (l.contains("unsafe fn") || l.contains("unsafe {")) && rel.starts_with("src/hot/") {
+                } else if (is_unsafe_fn || l.contains("unsafe {")) && rel.starts_with("src/hot/") {
                     // Owner ruling 2026-10-08 (plan S2, D-4.22): the small copy and fill kernels (the `hot`
                     // module, one directory since LIBM-HOT-PER-FAMILY).
                     ("hot-kernel", &["src/hot/"])
-                } else if l.contains("unsafe fn") || l.contains("unsafe {") {
+                } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("extern") {
+                    if let Err(msg) = check_extern_call_block(&src, &toks, &starts, n) {
+                        errors.push(format!("{}:{}: {msg}", f.display(), n + 1));
+                    }
+                    ("extern", &["src/"])
+                } else if is_unsafe_fn || l.contains("unsafe {") {
                     ("slice", &["src/conv.rs", "src/strz.rs", "src/heap.rs", "src/tb.rs", "src/runtime.rs", "src/bootstrap.rs", "src/ld.rs", "src/ldconfig.rs", "src/ld/", "src/trusted.rs", "src/dlerr.rs", "src/posix/", "src/native/", "src/selftest/failalloc.rs"])
                 } else {
                     errors.push(format!("{}:{}: `unsafe` form not in any permitted category", f.display(), n + 1));
@@ -2067,5 +2308,113 @@ fn f() {
         assert!(opaque_findings("t.rs", ok_nb).unwrap().is_empty());
         let ok_waiver = "// opaque-ok: direct call needed here\nuse niji_boundary::posix::s03_memory::malloc;\nfn f() { malloc(8); }\n";
         assert!(opaque_findings("t.rs", ok_waiver).unwrap().is_empty());
+    }
+
+    // no spec clause: `UNSAFE(extern)` permits FFI call blocks in boundary/src while rejecting non-FFI or slice/deref/transmute blocks and raw-pointer `safe fn` decls.
+    #[test]
+    fn unsafe_audit_enforces_extern_call_blocks_and_no_raw_ptr_safe_fn() {
+        // 1. Valid UNSAFE(extern) call block outside the `slice` file allowlist passes.
+        let root = tmp_tree("extern-ok");
+        write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+        write_rel(
+            &root,
+            "crates/boundary/src/sys.rs",
+            concat!(
+                "// UNSAFE(extern): calls the C syscall wrapper.\n",
+                "#[allow(unsafe_code)]\n",
+                "fn f(p: *const u8, n: usize) -> i64 {\n",
+                "    // UNSAFE(extern) SAFETY: valid buffer.\n",
+                "    unsafe { ffi_sys::niji_test_write(1, p.cast(), n as i64) }\n",
+                "}\n",
+                "fn fp() -> usize { ffi::niji_test_restorer as unsafe extern \"C\" fn() as usize }\n",
+            ),
+        );
+        unsafe_audit(&root).unwrap();
+        let _ = fs::remove_dir_all(&root);
+
+        // 2. UNSAFE(extern) block without an FFI call is rejected.
+        let root = tmp_tree("extern-no-ffi");
+        write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+        write_rel(
+            &root,
+            "crates/boundary/src/sys.rs",
+            concat!(
+                "// UNSAFE(extern): bad.\n",
+                "#[allow(unsafe_code)]\n",
+                "fn f() -> i32 {\n",
+                "    // UNSAFE(extern) SAFETY: none.\n",
+                "    unsafe { helper() }\n",
+                "}\n",
+            ),
+        );
+        assert!(unsafe_audit(&root).is_err(), "non-FFI UNSAFE(extern) block escaped");
+        let _ = fs::remove_dir_all(&root);
+
+        // 3. UNSAFE(extern) block smuggling `from_raw_parts`, `transmute`, or pointer deref `*p` is rejected.
+        for bad_body in [
+            "ffi_sys::niji_test_read(0, core::slice::from_raw_parts_mut(p, 1).as_mut_ptr().cast(), 1)",
+            "ffi::niji_test_call0(core::mem::transmute(p))",
+            "ffi_sys::niji_test_close(*p)",
+        ] {
+            let root = tmp_tree("extern-smuggle");
+            write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+            write_rel(
+                &root,
+                "crates/boundary/src/sys.rs",
+                &format!(
+                    "// UNSAFE(extern): smuggle.\n#[allow(unsafe_code)]\nfn f(p: *mut u8) -> i64 {{\n    // UNSAFE(extern) SAFETY: test.\n    unsafe {{ {bad_body} }}\n}}\n"
+                ),
+            );
+            assert!(unsafe_audit(&root).is_err(), "{bad_body} escaped UNSAFE(extern)");
+            let _ = fs::remove_dir_all(&root);
+        }
+
+        // 4. `UNSAFE(slice)` outside the slice allowlist is still rejected.
+        let root = tmp_tree("slice-blocked");
+        write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+        write_rel(
+            &root,
+            "crates/boundary/src/sys.rs",
+            concat!(
+                "// UNSAFE(slice): not allowed here.\n",
+                "#[allow(unsafe_code)]\n",
+                "fn f(p: *const u8) -> u8 {\n",
+                "    // UNSAFE(slice) SAFETY: test.\n",
+                "    unsafe { *p }\n",
+                "}\n",
+            ),
+        );
+        assert!(unsafe_audit(&root).is_err(), "slice outside allowlist escaped");
+        let _ = fs::remove_dir_all(&root);
+
+        // 5. `safe fn` with raw pointer parameter inside `unsafe extern` is rejected across crates/,
+        //    while returning a raw pointer or taking `&mut [u32; 4]` passes.
+        let root = tmp_tree("safe-raw-ptr");
+        write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
+        write_rel(
+            &root,
+            "crates/boundary/src/ffi.rs",
+            concat!(
+                "// UNSAFE(extern): test.\n",
+                "#[allow(unsafe_code)]\n",
+                "unsafe extern \"C\" {\n",
+                "    pub(crate) safe fn niji_bad(p: *const u8) -> usize;\n",
+                "}\n",
+            ),
+        );
+        assert!(unsafe_audit(&root).is_err(), "raw-pointer safe fn escaped unsafe_audit");
+        write_rel(
+            &root,
+            "crates/boundary/src/ffi.rs",
+            concat!(
+                "// UNSAFE(extern): test.\n",
+                "#[allow(unsafe_code)]\n",
+                "unsafe extern \"C\" {\n",
+                "    pub(crate) safe fn niji_ok(out: &mut [u32; 4]) -> *mut i32;\n",
+                "}\n",
+            ),
+        );
+        unsafe_audit(&root).unwrap();
+        let _ = fs::remove_dir_all(&root);
     }
 }

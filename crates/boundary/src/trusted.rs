@@ -43,18 +43,24 @@ pub(crate) fn identity(st: &Stat) -> Identity {
 /// its type, never waited for). A file that cannot be opened or is empty is `Absent` (one that
 /// cannot be mapped, `Unmapped`), as it is for every reader today; the descriptor is closed before
 /// returning, and the mapping outlives it.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, map: impl FnOnce(i32, usize) -> Option<usize>) -> Opened {
     if path.first().is_none_or(|&b| b == 0) || path.last() != Some(&0) {
         return Opened::Absent;
     }
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: boundary caller supplies valid arguments for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, path.as_ptr().cast(), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     if fd < 0 {
         return Opened::Absent;
     }
     let mut st = Stat::default();
     // Every way out closes `fd` at the one place below, so the start path holds one `close`.
     let found = 'judged: {
-        if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+        if
+            // UNSAFE(extern) SAFETY: boundary caller supplies valid arguments for `fstat(2)`.
+            unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0 {
             break 'judged Err(Opened::Absent);
         }
         let facts = Facts { mode: st.mode, uid: st.uid, size: st.size, id: identity(&st) };
@@ -72,7 +78,9 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
             },
         }
     };
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let _ =
+        // UNSAFE(extern) SAFETY: boundary caller supplies valid arguments for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     let (at, len) = match found {
         Ok(f) => f,
         Err(o) => return o,

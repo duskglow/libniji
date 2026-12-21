@@ -1135,6 +1135,8 @@ pub(crate) fn episodes(who: Notifier) -> (usize, usize) {
 
 /// A notification thread's start routine: the timer's function with its value, unless the
 /// timer was deleted since the expiry.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn notify(serial: usize) -> usize {
     let call = {
         let _g = LOCK.lock(&CSys);
@@ -1146,7 +1148,9 @@ extern "C" fn notify(serial: usize) -> usize {
     trace(30, usize::from(call.is_some()));
     if let Some((f, v)) = call {
         // `void f(union sigval)`: the 8-byte union is passed as an integer (psABI).
-        let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
     }
     0
 }

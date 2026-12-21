@@ -456,9 +456,12 @@ unsafe fn copy_large(d: *mut c_void, s: *const c_void, bytes: usize) {
     let (da, sa) = (d.addr(), s.addr());
     if bytes < crate::cpu::AVX2_COPY_END && crate::cpu::copy_avx2() && crate::dispatch::avx2() {
         if crate::hot::avx2_erms(da, sa, bytes) {
-            let _ = ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes);
+            let _ =
+                // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+                unsafe { ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes) };
         } else {
-            ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes);
+            // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes) };
         }
         return;
     }
@@ -468,13 +471,19 @@ unsafe fn copy_large(d: *mut c_void, s: *const c_void, bytes: usize) {
         crate::hot::Bulk::Sse2
     };
     if k == crate::hot::Bulk::ErmsA64 {
-        let _ = ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes);
+        let _ =
+            // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_copy_erms_a64(d.cast(), s.cast(), bytes) };
     } else if k == crate::hot::Bulk::Erms {
-        ffi::niji_machine_copy_erms(d.cast(), s.cast(), bytes);
+        // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+        unsafe { ffi::niji_machine_copy_erms(d.cast(), s.cast(), bytes) };
     } else if crate::cpu::copy_avx2() && crate::dispatch::avx2() {
-        ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes);
+        // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+        unsafe { ffi::niji_machine_copy_avx2(d.cast(), s.cast(), bytes) };
     } else {
-        let _ = ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes);
+        let _ =
+            // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes) };
     }
 }
 
@@ -529,11 +538,16 @@ pub(crate) unsafe fn fill_bytes_raw(d: *mut u8, v: u8, n: usize) {
                 crate::hot::fill_small_raw(d, v, lead);
             }
         }
-        ffi::niji_machine_fill_erms(d.wrapping_add(lead), i32::from(v), n.wrapping_sub(lead));
+        // UNSAFE(extern) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+        unsafe { ffi::niji_machine_fill_erms(d.wrapping_add(lead), i32::from(v), n.wrapping_sub(lead)) };
     } else if n > 128 && crate::dispatch::avx2() {
-        let _ = ffi::niji_machine_fill_avx2(d, i32::from(v), n);
+        let _ =
+            // UNSAFE(extern) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_fill_avx2(d, i32::from(v), n) };
     } else if n > 128 {
-        let _ = ffi::niji_machine_fill_sse2(d, i32::from(v), n);
+        let _ =
+            // UNSAFE(extern) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_fill_sse2(d, i32::from(v), n) };
     } else {
         // UNSAFE(slice): `1 <= n <= 128 == SMALL_MAX` bytes inside `d..d+n`.
         #[allow(unsafe_code)]
@@ -681,6 +695,8 @@ pub fn find_slice_ci(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// `find_slice` (`ci` false) and `find_slice_ci` under the ASCII fold (`ci` true).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn find_core(hay: &[u8], needle: &[u8], ci: bool) -> Option<usize> {
     let (Some(&b0), Some(&b1)) = (needle.first(), needle.last()) else { return Some(0) };
     let m = needle.len();
@@ -719,9 +735,11 @@ fn find_core(hay: &[u8], needle: &[u8], ci: bool) -> Option<usize> {
                     (false, true) => 2,
                     (true, true) => 3,
                 };
-                ffi::niji_machine_pairscan_ci(h.as_ptr(), rest, off, i32::from(fold(c0)), i32::from(fold(c1)), flags)
+                // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+                unsafe { ffi::niji_machine_pairscan_ci(h.as_ptr(), rest, off, i32::from(fold(c0)), i32::from(fold(c1)), flags) }
             } else {
-                ffi::niji_machine_pairscan(h.as_ptr(), rest, off, i32::from(c0), i32::from(c1))
+                // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+                unsafe { ffi::niji_machine_pairscan(h.as_ptr(), rest, off, i32::from(c0), i32::from(c1)) }
             };
             if i >= rest {
                 if i == rest {
@@ -761,10 +779,14 @@ fn find_core(hay: &[u8], needle: &[u8], ci: bool) -> Option<usize> {
 /// over the shorter length, then by length). The C layer finds the first difference; the check
 /// here confirms the bytes there differ (`settle_compare`), and the order comes from those two
 /// bytes.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn compare(a: &[u8], b: &[u8]) -> core::cmp::Ordering {
     crate::cpu::ready();
     let n = a.len().min(b.len());
-    let i = ffi::niji_machine_memcmp(a.as_ptr(), b.as_ptr(), n);
+    let i =
+        // UNSAFE(extern) SAFETY: both input buffers are readable for `n` bytes under the caller's contract.
+        unsafe { ffi::niji_machine_memcmp(a.as_ptr(), b.as_ptr(), n) };
     settle_compare(a, b, i)
 }
 
@@ -853,9 +875,13 @@ pub(crate) unsafe fn move_bytes_raw(d: *mut c_void, s: *const c_void, bytes: usi
         return;
     }
     if crate::cpu::copy_avx2() && crate::dispatch::avx2() {
-        let _ = ffi::niji_machine_move_avx2(d.cast(), s.cast(), bytes);
+        let _ =
+            // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_move_avx2(d.cast(), s.cast(), bytes) };
     } else {
-        let _ = ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes);
+        let _ =
+            // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+            unsafe { ffi::niji_machine_move_sse2(d.cast(), s.cast(), bytes) };
     }
 }
 
@@ -1674,9 +1700,10 @@ impl niji_legacy::search_c::CWords for CText {
         if env == 0 || name.is_empty() || name.contains(&0) {
             return niji_legacy::environ::find_scan(env, name, self).ok_or_else(|| niji_legacy::environ::count(env, self));
         }
-        // The scanner's contract: `env` is a NULL-terminated array of strings (the constructor's,
-        // as for `word`); `name` is `name.len()` readable bytes holding no NUL (checked above).
-        let r = ffi::niji_machine_env_slot(env, name.as_ptr(), name.len());
+        // UNSAFE(extern): scans the process environment array in assembly.
+        #[allow(unsafe_code)]
+        // UNSAFE(extern) SAFETY: `env` is a NULL-terminated array of C strings and `name` is a live NUL-free slice.
+        let r = unsafe { ffi::niji_machine_env_slot(core::ptr::with_exposed_provenance(env), name.as_ptr(), name.len()) };
         // The stop slot is in the array at or after `env`, a whole number of pointers on.
         let i = r.slot.wrapping_sub(env).checked_div(size_of::<usize>()).unwrap_or(0);
         if r.entry == 0 { Err(i) } else { Ok((i, r.entry)) }
@@ -1728,9 +1755,12 @@ pub(crate) unsafe fn zero_at(addr: usize, len: usize) {
 }
 
 /// Zero `buf` so that the stores survive every optimisation, without requiring prior initialization.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn secure_zero_uninit(buf: &mut [MaybeUninit<u8>]) {
     buf.fill(MaybeUninit::new(0));
-    ffi::niji_machine_barrier(buf.as_ptr().cast::<u8>());
+    // UNSAFE(extern) SAFETY: `niji_machine_barrier` is an opaque compiler barrier that never dereferences `p`.
+    unsafe { ffi::niji_machine_barrier(buf.as_ptr().cast::<u8>()) };
 }
 
 /// Zero `buf` so that the stores survive every optimisation (D-X.11, D-4.9): the one
@@ -1741,8 +1771,12 @@ pub(crate) fn secure_zero_uninit(buf: &mut [MaybeUninit<u8>]) {
 /// call may read the whole object the pointer reaches, so every zero store before it is live
 /// and is performed, in full, before the call; the barrier then returns without touching
 /// memory.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn secure_zero(buf: &mut [u8]) {
-    bytes::wipe(buf, |w| ffi::niji_machine_barrier(w.as_ptr()));
+    bytes::wipe(buf, |w|
+        // UNSAFE(extern) SAFETY: `niji_machine_barrier` is an opaque compiler barrier that never dereferences `p`.
+        unsafe { ffi::niji_machine_barrier(w.as_ptr()) });
 }
 
 /// Copy `len` bytes between two distinct memory blocks (an obstack object moving to a new
@@ -1770,12 +1804,20 @@ pub(crate) unsafe fn copy_at(from: usize, to: usize, len: usize) {
 pub(crate) struct CCalls;
 
 impl niji_legacy::obstack::CCall for CCalls {
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn call3(&mut self, f: usize, a: usize, b: usize, c: usize) -> usize {
         let w = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-        usize::from_ne_bytes(crate::ffi::niji_machine_call3(f, w(a), w(b), w(c)).to_ne_bytes())
+        usize::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(f, w(a), w(b), w(c)) }.to_ne_bytes())
     }
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn call0(&mut self, f: usize) {
-        let _ = crate::ffi::niji_machine_call0(f);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call0(f) };
     }
     fn fatal(&mut self) -> ! {
         crate::ret::abort()
@@ -1902,7 +1944,10 @@ pub(crate) fn env_find_from(env: usize, at: usize, name: &[u8]) -> Option<usize>
     // writers have not shortened since); `name` is a slice without NUL.
     // Slot `at` of that array: its address does not wrap (the array is in memory).
     let from = env.wrapping_add(at.wrapping_mul(size_of::<usize>()));
-    let p = ffi::niji_machine_env_find(from, name.as_ptr(), name.len());
+    // UNSAFE(extern): scans the process environment array from slot `at` in assembly.
+    #[allow(unsafe_code)]
+    // UNSAFE(extern) SAFETY: `from` points into a NULL-terminated `environ` array and `name` is a live NUL-free slice.
+    let p = unsafe { ffi::niji_machine_env_find(core::ptr::with_exposed_provenance(from), name.as_ptr(), name.len()) };
     (p != 0).then_some(p)
 }
 
@@ -1913,7 +1958,10 @@ pub(crate) fn env_find_raw(name: *const u8, len: usize) -> Option<usize> {
     // array of strings (its contract, as for `env_text`); `name` is `len` readable bytes, none
     // of them NUL (a measured C string, or a slice `env_find` checked).
     let env = ffi::environ.load(core::sync::atomic::Ordering::Acquire);
-    let p = ffi::niji_machine_env_find(env, name, len);
+    // UNSAFE(extern): scans the process environment array in assembly.
+    #[allow(unsafe_code)]
+    // UNSAFE(extern) SAFETY: `env` is 0 or a NULL-terminated `environ` array and `name` is readable for `len` NUL-free bytes.
+    let p = unsafe { ffi::niji_machine_env_find(core::ptr::with_exposed_provenance(env), name, len) };
     (p != 0).then_some(p)
 }
 

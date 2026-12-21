@@ -50,6 +50,8 @@ impl Ctx for ThreadCtx {
         // An entry on the calling thread's robust list: a mutex it holds, live (§22.4).
         entry.checked_sub(8).map(|a| tb::words64(a, 2))
     }
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, cancellable: bool) -> KResult<()> {
         let private = if scope == Scope::Private { FUTEX_PRIVATE_FLAG } else { 0 };
         // A deadline with a negative tv_sec has passed (`futex::past`), but the kernel rejects
@@ -68,7 +70,9 @@ impl Ctx for ThreadCtx {
         let r = match d {
             // A cancellation point (D-22.11): the request is checked inside the window.
             Some(d) => {
-                let r = ffi::niji_machine_syscall_cancel(
+                let r =
+                    // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
+                    unsafe { ffi::niji_machine_syscall_cancel(
                     &d.cancel,
                     202,
                     i64::from_ne_bytes(word.as_ptr().expose_provenance().to_ne_bytes()),
@@ -77,7 +81,7 @@ impl Ctx for ThreadCtx {
                     i64::from_ne_bytes(ts.to_ne_bytes()),
                     0,
                     i64::from(mask),
-                );
+                ) };
                 // D-22.11 (FUTEX-DUE): the found_due rule of the other points. -ECANCELED, or an
                 // interruption, acts only while a request is due; a kernel's own ECANCELED with none
                 // due (a seccomp filter) is a wake without a reason, which every caller re-checks.
@@ -768,12 +772,16 @@ fn once_cancelled_addr() -> usize {
 /// `niji_machine_once` (machine/once.S), so that a C++ exception unwinds through no Rust frame
 /// (S11): if it is cancelled or an exception leaves it, the object is reset (§22.5) and a later
 /// call runs it again.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn once(w: KResult<&[AtomicU32]>, init: usize) -> KResult<()> {
     let word = word0(w)?;
     if init == 0 {
         return Err(Errno::EINVAL);
     }
-    match ffi::niji_machine_once(word.as_ptr().expose_provenance(), init) {
+    match
+        // UNSAFE(extern) SAFETY: `once` points to a live `pthread_once_t` and `init` is the caller's `void (*)(void)` routine.
+        unsafe { ffi::niji_machine_once(word.as_ptr().expose_provenance(), init) } {
         0 => Ok(()),
         e => Err(Errno::new(e).unwrap_or(Errno::EINVAL)),
     }
