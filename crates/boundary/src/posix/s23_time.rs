@@ -15,9 +15,12 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void, locale_t, size_t, wchar_t};
 use niji_abi::layout::{struct_ntptimeval, struct_timeb, struct_tm};
-use niji_kernel::errno::KResult;
+use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{Itimerspec, Itimerval, SigEvent, Timespec, Timeval, Timex, Timezone, Tms, CLOCK_REALTIME};
+use niji_kernel::uapi::{
+    Itimerspec, Itimerval, SigEvent, Timespec, Timeval, Timex, Timezone, Tms, CLOCK_MONOTONIC, CLOCK_PROCESS_CPUTIME_ID,
+    CLOCK_REALTIME, CLOCK_THREAD_CPUTIME_ID,
+};
 use niji_legacy::clock_compat;
 use niji_legacy::time_compat::ASCTIME_LEN;
 
@@ -25,9 +28,11 @@ use crate::cancel;
 use crate::conv;
 use crate::export;
 use crate::locale;
+use crate::posix::cptr;
+use crate::raw;
 use crate::ret;
 use crate::strz;
-use crate::sys::{CSys, CP};
+use crate::sys::{self, CSys, CP};
 use crate::timefmt;
 use crate::timer;
 use crate::zone;
@@ -65,27 +70,26 @@ fn time_slow(mut t: Option<&mut i64>) -> i64 {
 }
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+pub extern "C" fn gettimeofday(tv: *mut Timeval, tz: *mut Timezone) -> c_int {
     read_timeofday(tv, tz)
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __gettimeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
+pub extern "C" fn __gettimeofday(tv: *mut Timeval, tz: *mut Timezone) -> c_int {
     read_timeofday(tv, tz)
 }}
 
 /// `gettimeofday` per call: without a zone and with the vDSO slot resolved, the vDSO stores the
 /// time itself; everything else is [`timeofday_slow`], out of line.
 #[inline(always)]
-fn read_timeofday(tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    let tv = match tz {
-        None => match CSys.vdso_gettimeofday_ready(tv) {
+fn read_timeofday(tv: *mut Timeval, tz: *mut Timezone) -> c_int {
+    if tz.is_null() {
+        match CSys.vdso_gettimeofday_ready(tv) {
             Ok(Ok(())) => return 0,
             Ok(r) => return timeofday_failed(r),
-            Err(tv) => tv,
-        },
-        Some(_) => tv,
-    };
+            Err(_) => {}
+        }
+    }
     timeofday_slow(tv, tz)
 }
 
@@ -101,13 +105,17 @@ fn timeofday_failed(r: KResult<()>) -> c_int {
 /// kernel without a vDSO `gettimeofday`.
 #[cold]
 #[inline(never)]
-fn timeofday_slow(mut tv: Option<&mut Timeval>, tz: Option<&mut Timezone>) -> c_int {
-    if tz.is_none()
-        && let Some(r) = CSys.vdso_gettimeofday(tv.as_deref_mut())
+fn timeofday_slow(tv: *mut Timeval, tz: *mut Timezone) -> c_int {
+    if tz.is_null()
+        && let Some(r) = CSys.vdso_gettimeofday(tv)
     {
         return ret::zero(r);
     }
-    ret::store_both(tv, tz, clock_compat::gettimeofday(&CSys))
+    ret::zero(cptr::check_opt_mut(tv).and_then(|_| cptr::check_opt_mut(tz)).and_then(|_| {
+        let (v, z) = clock_compat::gettimeofday(&CSys)?;
+        cptr::write_opt(tv, v)?;
+        cptr::write_opt(tz, z)
+    }))
 }
 
 export! { "GLIBC_2.2.5";
@@ -136,14 +144,20 @@ pub extern "C" fn timespec_getres(ts: Option<&mut Timespec>, base: c_int) -> c_i
 }}
 
 export! { "GLIBC_2.17";
-pub extern "C" fn clock_settime(clock: c_int, ts: Option<&Timespec>) -> c_int {
-    ret::zero(conv::req(ts).and_then(|t| CSys.clock_settime(clock, t)))
+pub extern "C" fn clock_settime(clock: c_int, ts: *const Timespec) -> c_int {
+    ret::zero(raw::clock_settime(clock, ts))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn settimeofday(tv: Option<&Timeval>, tz: Option<&Timezone>) -> c_int {
-    ret::zero(clock_compat::settimeofday(&CSys, tv, tz))
+pub extern "C" fn settimeofday(tv: *const Timeval, tz: *const Timezone) -> c_int {
+    ret::zero(settimeofday_raw(tv, tz))
 }}
+
+fn settimeofday_raw(tv: *const Timeval, tz: *const Timezone) -> KResult<()> {
+    let tv = cptr::read_opt(tv)?;
+    let tz = cptr::read_opt(tz)?;
+    clock_compat::settimeofday(&CSys, tv.as_ref(), tz.as_ref())
+}
 
 // `stime` is a compat-only symbol: `stime@GLIBC_2.2.5`, no default version in 2.39. Old binaries
 // resolve it in `libc.so.6`; a program linked anew (static or dynamic) must not find it, so the
@@ -157,28 +171,35 @@ pub extern "C" fn niji_compat_stime(t: Option<&i64>) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn adjtime(delta: Option<&Timeval>, old: Option<&mut Timeval>) -> c_int {
-    ret::store_if(old, clock_compat::adjtime(&CSys, delta))
+pub extern "C" fn adjtime(delta: *const Timeval, old: *mut Timeval) -> c_int {
+    ret::zero(adjtime_raw(delta, old))
+}}
+
+fn adjtime_raw(delta: *const Timeval, old: *mut Timeval) -> KResult<()> {
+    cptr::check_opt_mut(old)?;
+    let d = cptr::read_opt(delta)?;
+    let prev = clock_compat::adjtime(&CSys, d.as_ref())?;
+    cptr::write_opt(old, prev)
+}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn adjtimex(tx: *mut Timex) -> c_int {
+    ret::int32(raw::clock_adjtime(CLOCK_REALTIME, tx))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn adjtimex(tx: Option<&mut Timex>) -> c_int {
-    ret::int32(conv::req(tx).and_then(|t| CSys.clock_adjtime(CLOCK_REALTIME, t)))
+pub extern "C" fn __adjtimex(tx: *mut Timex) -> c_int {
+    ret::int32(raw::clock_adjtime(CLOCK_REALTIME, tx))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __adjtimex(tx: Option<&mut Timex>) -> c_int {
-    ret::int32(conv::req(tx).and_then(|t| CSys.clock_adjtime(CLOCK_REALTIME, t)))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn ntp_adjtime(tx: Option<&mut Timex>) -> c_int {
-    ret::int32(conv::req(tx).and_then(|t| CSys.clock_adjtime(CLOCK_REALTIME, t)))
+pub extern "C" fn ntp_adjtime(tx: *mut Timex) -> c_int {
+    ret::int32(raw::clock_adjtime(CLOCK_REALTIME, tx))
 }}
 
 export! { "GLIBC_2.14";
-pub extern "C" fn clock_adjtime(clock: c_int, tx: Option<&mut Timex>) -> c_int {
-    ret::int32(conv::req(tx).and_then(|t| CSys.clock_adjtime(clock, t)))
+pub extern "C" fn clock_adjtime(clock: c_int, tx: *mut Timex) -> c_int {
+    ret::int32(raw::clock_adjtime(clock, tx))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -202,19 +223,39 @@ pub extern "C" fn usleep(us: c_uint) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn nanosleep(req: Option<&Timespec>, rem: Option<&mut Timespec>) -> c_int {
-    cancel::point(ret::zero(conv::req(req).and_then(|r| clock_compat::nanosleep(&CP, r, rem))))
+pub extern "C" fn nanosleep(req: *const Timespec, rem: *mut Timespec) -> c_int {
+    cancel::point(ret::zero(nanosleep_raw(req, rem)))
 }}
 
 export! { "GLIBC_2.2.6";
-pub extern "C" fn __nanosleep(req: Option<&Timespec>, rem: Option<&mut Timespec>) -> c_int {
-    cancel::point(ret::zero(conv::req(req).and_then(|r| clock_compat::nanosleep(&CP, r, rem))))
+pub extern "C" fn __nanosleep(req: *const Timespec, rem: *mut Timespec) -> c_int {
+    cancel::point(ret::zero(nanosleep_raw(req, rem)))
 }}
 
+fn nanosleep_raw(req: *const Timespec, rem: *mut Timespec) -> KResult<()> {
+    if req.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    sys::clock_nanosleep_raw::<true>(CLOCK_MONOTONIC, 0, req, rem)
+}
+
 export! { "GLIBC_2.17";
-pub extern "C" fn clock_nanosleep(clock: c_int, flags: c_int, req: Option<&Timespec>, rem: Option<&mut Timespec>) -> c_int {
-    cancel::point(ret::errnum(conv::req(req).and_then(|r| clock_compat::clock_nanosleep(&CP, clock, flags, r, rem))))
+pub extern "C" fn clock_nanosleep(clock: c_int, flags: c_int, req: *const Timespec, rem: *mut Timespec) -> c_int {
+    cancel::point(ret::errnum(clock_nanosleep_raw(clock, flags, req, rem)))
 }}
+
+fn clock_nanosleep_raw(clock: c_int, flags: c_int, req: *const Timespec, rem: *mut Timespec) -> KResult<()> {
+    if req.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    let clock = match clock {
+        CLOCK_THREAD_CPUTIME_ID => return Err(Errno::EINVAL),
+        CLOCK_PROCESS_CPUTIME_ID => ((!0i32) << 3) | 2,
+        c => c,
+    };
+    let flags = u32::try_from(flags).map_err(|_| Errno::EINVAL)?;
+    sys::clock_nanosleep_raw::<true>(clock, flags, req, rem)
+}
 
 // ------------------------------------------------------------------------------ §23.4 timers
 
@@ -230,14 +271,14 @@ pub extern "C" fn ualarm(value: c_uint, interval: c_uint) -> c_uint {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn setitimer(which: c_int, new: Option<&Itimerval>, old: Option<&mut Itimerval>) -> c_int {
+pub extern "C" fn setitimer(which: c_int, new: *const Itimerval, old: *mut Itimerval) -> c_int {
     // A NULL setting is EFAULT (S6; the kernel would take it as zero, which it deprecates).
-    ret::store_if(old, conv::req(new).and_then(|n| CSys.setitimer(conv::bits(which), n)))
+    ret::zero(raw::setitimer(conv::bits(which), new, old))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getitimer(which: c_int, cur: Option<&mut Itimerval>) -> c_int {
-    ret::store(cur, CSys.getitimer(conv::bits(which)))
+pub extern "C" fn getitimer(which: c_int, cur: *mut Itimerval) -> c_int {
+    ret::zero(raw::getitimer(conv::bits(which), cur))
 }}
 
 export! { "GLIBC_2.34";
@@ -252,13 +293,13 @@ pub extern "C" fn timer_delete(id: *mut c_void) -> c_int {
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn timer_settime(id: *mut c_void, flags: c_int, new: Option<&Itimerspec>, old: Option<&mut Itimerspec>) -> c_int {
-    ret::store_if(old, timer::settime(conv::addr(id), flags, new))
+pub extern "C" fn timer_settime(id: *mut c_void, flags: c_int, new: *const Itimerspec, old: *mut Itimerspec) -> c_int {
+    ret::zero(timer::settime(conv::addr(id), flags, new, old))
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn timer_gettime(id: *mut c_void, cur: Option<&mut Itimerspec>) -> c_int {
-    ret::store(cur, timer::gettime(conv::addr(id)))
+pub extern "C" fn timer_gettime(id: *mut c_void, cur: *mut Itimerspec) -> c_int {
+    ret::zero(timer::gettime(conv::addr(id), cur))
 }}
 
 export! { "GLIBC_2.34";
@@ -272,13 +313,13 @@ pub extern "C" fn timerfd_create(clock: c_int, flags: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.8";
-pub extern "C" fn timerfd_settime(fd: c_int, flags: c_int, new: Option<&Itimerspec>, old: Option<&mut Itimerspec>) -> c_int {
-    ret::store_if(old, conv::req(new).and_then(|n| CSys.timerfd_settime(conv::fd(fd), conv::bits(flags), n)))
+pub extern "C" fn timerfd_settime(fd: c_int, flags: c_int, new: *const Itimerspec, old: *mut Itimerspec) -> c_int {
+    ret::zero(raw::timerfd_settime(conv::fd(fd), conv::bits(flags), new, old))
 }}
 
 export! { "GLIBC_2.8";
-pub extern "C" fn timerfd_gettime(fd: c_int, cur: Option<&mut Itimerspec>) -> c_int {
-    ret::store(cur, CSys.timerfd_gettime(conv::fd(fd)))
+pub extern "C" fn timerfd_gettime(fd: c_int, cur: *mut Itimerspec) -> c_int {
+    ret::zero(raw::timerfd_gettime(conv::fd(fd), cur))
 }}
 
 // ------------------------------------------------------------------------------ §23.5 broken-down time

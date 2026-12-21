@@ -241,7 +241,7 @@ fn timer_notification_attributes() {
     let t = timer(&SigEvent::thread(TIMER_SIZED as u64, observe_addr(), attr_word(&mut a)));
     assert_eq!(th::pthread_attr_destroy(&mut *a), 0);
     drop(a);
-    assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+    assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
     assert!(until(|| SEEN[TIMER_SIZED].calls.load(SeqCst) == 1), "notified");
     check(TIMER_SIZED, "timer, stack size", None);
     assert_eq!(tm::timer_delete(t), 0);
@@ -254,11 +254,11 @@ fn timer_notification_attributes() {
     let t2 = timer(&SigEvent::thread(TIMER_OWN as u64, observe_addr(), attr_word(&mut a)));
     assert_eq!(th::pthread_attr_destroy(&mut *a), 0);
     drop(a);
-    assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 200_000)), None), 0);
-    assert_eq!(tm::timer_settime(t2, 0, Some(&its(1_100_000, 200_000)), None), 0);
+    assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 200_000)), core::ptr::null_mut()), 0);
+    assert_eq!(tm::timer_settime(t2, 0, core::ptr::from_ref(&its(1_100_000, 200_000)), core::ptr::null_mut()), 0);
     assert!(until(|| SEEN[TIMER_OWN].calls.load(SeqCst) >= 40), "notified again and again");
     for t in [t, t2] {
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut()), 0);
         assert_eq!(tm::timer_delete(t), 0);
     }
     check(TIMER_OWN, "timer, caller's stack", Some(lo));
@@ -315,13 +315,13 @@ fn timer_expiries_without_a_thread() {
         // The helper was made with the timer; from here no notification thread can be.
         niji_boundary::selftest::forbid_threads();
         let before = niji_boundary::selftest::refused_threads();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 1_000_000)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 1_000_000)), core::ptr::null_mut()), 0);
         // Each refused notification read at least one expiration.
         assert!(until(|| niji_boundary::selftest::refused_threads() >= before + 5), "the expirations were due and their threads refused");
         assert_eq!(LOST_CALLS.load(SeqCst), 0, "no thread, no call");
         niji_boundary::selftest::allow_threads();
         assert!(until(|| LOST_CALLS.load(SeqCst) >= 1), "notified once a thread can be made");
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut()), 0);
         let overrun = LOST_OVERRUN.load(SeqCst);
         assert!(overrun >= 5, "the first notification counts the expirations that had no thread: overrun {overrun}");
         assert_eq!(tm::timer_delete(t), 0);
@@ -444,7 +444,7 @@ fn timer_notification_retried() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let (e0, r0, s0) = (episodes(), refused(), schedule_mark());
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         // The refusal and 8 retries, each refused: 9 delays, the last two at the ceiling. The
         // 8th retry, which chose the 9th, waited the 8 delays before it (2270 ms).
         assert!(until(|| schedule_since(s0).len() >= 9), "the refused notification is retried: {:?} {}", schedule_since(s0), timer_events());
@@ -468,7 +468,7 @@ fn timer_notification_retried() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let armed = since_epoch();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(10_000_000, 10_000_000)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(10_000_000, 10_000_000)), core::ptr::null_mut()), 0);
         std::thread::sleep(ms(200));
         let allowed = since_epoch();
         niji_boundary::selftest::allow_threads();
@@ -477,7 +477,7 @@ fn timer_notification_retried() {
         // for the clocks. It is the FIRST call's: the timer notifies again once that call
         // returns, and under load the test may run only after the second.
         let (overrun, called) = (RETRY_FIRST_OVERRUN.load(SeqCst), RETRY_FIRST_AT.load(SeqCst));
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut()), 0);
         let (lo, hi) = ((allowed - armed) / 10_000_000, (called - armed) / 10_000_000);
         let total = u64::try_from(overrun).unwrap() + 1;
         assert!(lo.saturating_sub(1) <= total && total <= hi + 1, "first notification stands for {total} expirations; {lo}..={hi} were due");
@@ -488,7 +488,7 @@ fn timer_notification_retried() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let r1 = refused();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         assert!(until(|| refused() > r1), "the expiry's thread was refused");
         assert_eq!(tm::timer_delete(t), 0);
         let r2 = refused();
@@ -504,20 +504,20 @@ fn timer_notification_retried() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let (r3, s3) = (refused(), schedule_mark());
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         assert!(until(|| refused() > r3), "the expiry's thread was refused");
         // The attempt at 1270 ms has scheduled its retry (the 8th step), 1 s away: the disarm
         // comes clear of an attempt in progress (one it overlaps is step 5), and the wait runs
         // past the retry it dropped.
         assert!(until(|| schedule_since(s3).len() >= 8), "the refused notification is retried: {:?}", schedule_since(s3));
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut()), 0);
         let (r4, s4) = (refused(), schedule_mark());
         std::thread::sleep(ms(1200));
         assert_eq!(refused(), r4, "no retry after the timer was disarmed");
         niji_boundary::selftest::allow_threads();
         std::thread::sleep(ms(100));
         assert_eq!(RETRY_CALLS.load(SeqCst), 0, "the dropped expiry is not notified");
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "a new arming is never notified after a dropped retry: {}", timer_events());
         // Notified at its expiry: no retry was scheduled since the disarm (at most the reset).
         let steps = schedule_since(s4);
@@ -532,14 +532,14 @@ fn timer_notification_retried() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let r5 = refused();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         // The refusal and its retries at 10, 30, 70, 150, 310, 630 ms; the one at 1270 ms is held.
         assert!(until(|| refused() >= r5 + 7), "the expiry's thread was refused and retried");
         niji_boundary::selftest::hold_refused_threads(true);
         assert!(until(|| refused() >= r5 + 8), "the retry at 1270 ms was refused");
         // The held attempt has not yet chosen its next retry.
         let s5 = schedule_mark();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(20_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(20_000_000, 0)), core::ptr::null_mut()), 0);
         niji_boundary::selftest::allow_threads();
         niji_boundary::selftest::hold_refused_threads(false);
         assert!(until(|| RETRY_CALLS.load(SeqCst) == 1), "the new setting is never notified: {}", timer_events());
@@ -574,7 +574,7 @@ fn timer_retry_back_off_ceiling_and_reset() {
         niji_boundary::selftest::forbid_threads();
         let (e0, r0, s0) = (episodes(), refused(), schedule_mark());
         // Period 5 s: the second expiry comes after the first notification (about 3.3 s in).
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 5_000_000_000)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 5_000_000_000)), core::ptr::null_mut()), 0);
         assert!(until(|| refused() > r0), "the first expiry's thread was refused");
         // The refusal held past the ceiling: the 8th and 9th delays are 1 s (without the
         // ceiling, 1.28 s and 2.56 s).
@@ -639,7 +639,7 @@ fn occupy_stack(a: &mut pthread_attr_t) -> *mut c_void {
     let occupant = timer(&SigEvent::thread(0, blocker as extern "C" fn(usize) as usize as u64, attr_word(a)));
     let b0 = BLOCKED.load(SeqCst);
     BLOCK.store(1, SeqCst);
-    assert_eq!(tm::timer_settime(occupant, 0, Some(&its(1_000_000, 0)), None), 0);
+    assert_eq!(tm::timer_settime(occupant, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
     assert!(until(|| BLOCKED.load(SeqCst) > b0), "the occupant runs on the stack");
     occupant
 }
@@ -665,9 +665,9 @@ fn timer_abandoned_notification_retried() {
             // 1. The occupant's thread holds the stack; the timer's notification waits for it.
             let b0 = BLOCKED.load(SeqCst);
             BLOCK.store(1, SeqCst);
-            assert_eq!(tm::timer_settime(occupant, 0, Some(&its(1_000_000, 0)), None), 0);
+            assert_eq!(tm::timer_settime(occupant, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
             assert!(until(|| BLOCKED.load(SeqCst) > b0), "{what}: the occupant runs on the stack");
-            assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, interval)), None), 0);
+            assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, interval)), core::ptr::null_mut()), 0);
             assert!(until(|| niji_boundary::selftest::notifications_queued_for_stacks() == 1), "{what}: the expiry's notification waits for the stack");
             // 2. The stack is freed while no thread can be made: the notification is abandoned.
             let (e0, a0, s0) = (episodes(), niji_boundary::selftest::timer_notifications_abandoned(), schedule_mark());
@@ -695,7 +695,7 @@ fn timer_abandoned_notification_retried() {
                 assert!(overrun >= 4, "periodic: the expirations while refused (400 ms of 50 ms periods) join the overrun: {overrun}");
             }
             for t in [t, occupant] {
-                assert_eq!(tm::timer_settime(t, 0, Some(&its(0, 0)), None), 0);
+                assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(0, 0)), core::ptr::null_mut()), 0);
                 assert_eq!(tm::timer_delete(t), 0);
             }
         }
@@ -729,7 +729,7 @@ fn timer_deleted_while_waiting_never_called() {
             assert_eq!(th::pthread_attr_destroy(&mut *a), 0);
             drop(a);
             let c0 = DELETED_CALLS.load(SeqCst);
-            assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+            assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
             assert!(until(|| st() == 1), "{what}: the expiry's notification waits for the stack");
             match what {
                 "queued" => {
@@ -780,11 +780,11 @@ fn timer_set_while_the_helper_reads() {
         niji_boundary::selftest::forbid_threads();
         let h0 = niji_boundary::selftest::held_timer_reads();
         niji_boundary::selftest::hold_timer_reads(true);
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         assert!(until(|| niji_boundary::selftest::held_timer_reads() > h0), "the helper took the expiry and is held before its read");
         // The new setting expires 1 ns after it is made; the helper reads only after 100 ms.
         let addr = t.addr();
-        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, Some(&its(1, 0)), None));
+        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, core::ptr::from_ref(&its(1, 0)), core::ptr::null_mut()));
         std::thread::sleep(ms(100));
         let r0 = refused();
         niji_boundary::selftest::hold_timer_reads(false);
@@ -810,13 +810,13 @@ fn timer_set_while_the_helper_reads() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let r0 = refused();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         assert!(until(|| refused() > r0), "the expiry's thread was refused");
         let (s0, d0) = niji_boundary::selftest::held_timer_sets();
         let m0 = niji_boundary::selftest::timer_sets_met_reads();
         niji_boundary::selftest::hold_timer_sets(true);
         let addr = t.addr();
-        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, Some(&its(1, 0)), None));
+        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, core::ptr::from_ref(&its(1, 0)), core::ptr::null_mut()));
         assert!(until(|| niji_boundary::selftest::held_timer_sets().0 > s0), "the setting is held in progress");
         // Either order of the retry's read and the setter's counting in is allowed. Usually the
         // setter counts in first and the retry puts its read off. Under load the retry (10 ms
@@ -858,7 +858,7 @@ fn timer_set_while_the_helper_reads() {
         let f0 = niji_boundary::selftest::forced_timer_reads();
         niji_boundary::selftest::hold_timer_sets_late(true);
         let addr = t.addr();
-        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, Some(&its(1, 0)), None));
+        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, core::ptr::from_ref(&its(1, 0)), core::ptr::null_mut()));
         assert!(until(|| niji_boundary::selftest::held_timer_sets().0 > s0), "the setting is held after setting the descriptor");
         let dl = timeout::deadline(Duration::from_secs(5));
         while niji_boundary::selftest::held_timer_sets().1 == d0 && Instant::now() < dl {
@@ -893,7 +893,7 @@ fn timer_set_while_the_helper_reads() {
         let r0 = refused();
         niji_boundary::selftest::hold_timer_sets_done(true);
         let addr = t.addr();
-        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, Some(&its(1, 0)), None));
+        let setter = std::thread::spawn(move || tm::timer_settime(core::ptr::without_provenance_mut(addr), 0, core::ptr::from_ref(&its(1, 0)), core::ptr::null_mut()));
         assert!(until(|| niji_boundary::selftest::held_timer_sets().0 > s0), "the setting is held once done with the timer's state");
         assert!(until(|| refused() > r0), "the new setting's expiry was read and its thread refused while the setter was held; timer events: {}", timer_events());
         // The helper schedules the retry after the refusal, under the timers' lock.
@@ -939,7 +939,7 @@ fn timer_episodes_reported_on_the_diagnostic_channel() {
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let r0 = refused();
-        assert_eq!(tm::timer_settime(t, 0, Some(&its(1_000_000, 0)), None), 0);
+        assert_eq!(tm::timer_settime(t, 0, core::ptr::from_ref(&its(1_000_000, 0)), core::ptr::null_mut()), 0);
         // The first refusal and at least three retries (10, 30, 70 ms after it).
         assert!(until(|| refused() > r0 + 3), "the expiry's thread was refused and retried");
         niji_boundary::selftest::allow_threads();
@@ -1038,7 +1038,7 @@ extern "C" fn again(slot: usize) {
     let round = s.calls.load(SeqCst);
     let q = AGAIN_QUEUE.load(SeqCst);
     let mut buf = [0 as core::ffi::c_char; 8];
-    mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), None);
+    mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), core::ptr::null_mut());
     if round + 1 < AGAIN_ROUNDS {
         let ev = SigEvent::thread(slot as u64, again as extern "C" fn(usize) as usize as u64, AGAIN_ATTR.load(SeqCst) as u64);
         if mq::mq_notify(q, Some(&ev)) == 0 {
@@ -1224,7 +1224,7 @@ fn aio_close_notifies_the_cancelled_request() {
     // call hands it to the timers' helper instead of starting the thread).
     let Some(engine) = per_engine("aio_close_notifies_the_cancelled_request") else { return };
     let mut p = [-1; 2];
-    assert_eq!(mq::pipe(Some(&mut p)), 0);
+    assert_eq!(mq::pipe(core::ptr::from_mut(&mut p)), 0);
     let (mut ba, mut bb) = ([0u8; 3], [0u8; 3]);
     let mut a = Cb { fildes: p[0], buf: ba.as_mut_ptr().addr(), nbytes: 3, notify: SIGEV_NONE, ..Cb::default() };
     let mut b = Cb { fildes: p[0], buf: bb.as_mut_ptr().addr(), nbytes: 3, value: AIO_CLOSED as u64, notify: SIGEV_THREAD, function: observe as extern "C" fn(usize) as usize, ..Cb::default() };
@@ -1351,7 +1351,7 @@ fn mq_refused_notification_retried() {
         assert_eq!((e1.0 - e0.0, e1.1 - e0.1), (1, 1), "one failure episode, ended by the start");
         // The new registration notifies with the next message on the empty queue.
         let mut buf = [0 as core::ffi::c_char; 8];
-        assert_eq!(mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), None), 1);
+        assert_eq!(mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), core::ptr::null_mut()), 1);
         assert_eq!(mq::mq_send(q, c"n".as_ptr(), 1, 0), 0);
         assert!(until(|| RETRIED_CALLS.load(SeqCst) == 2), "the new registration notifies");
         settle(2, "the new registration");
@@ -1395,7 +1395,7 @@ fn mq_abandoned_notification_retried() {
         assert_eq!(niji_boundary::selftest::notifications_queued_for_stacks(), 0, "nothing left waiting");
         // 4. The message used the registration up: the queue takes a new one, on the free stack.
         let mut buf = [0 as core::ffi::c_char; 8];
-        assert_eq!(mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), None), 1);
+        assert_eq!(mq::mq_receive(q, buf.as_mut_ptr(), buf.len(), core::ptr::null_mut()), 1);
         assert_eq!(mq::mq_notify(q, Some(&ev)), 0);
         assert_eq!(mq::mq_send(q, c"n".as_ptr(), 1, 0), 0);
         assert!(until(|| RETRIED_CALLS.load(SeqCst) == 2), "the new registration notifies");

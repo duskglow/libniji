@@ -296,6 +296,76 @@ fn ldso_search_secure_ignores_library_path() {
     assert_eq!(secure.status.code(), Some(13), "secure: LD_LIBRARY_PATH ignored, DT_RUNPATH used: {}", String::from_utf8_lossy(&secure.stderr));
 }
 
+/// s27_1_c_1_1, threat model rules 2 and 3: in a set-group-ID (`AT_SECURE=1`) start, a
+/// slash-containing `DT_NEEDED` that is relative (`sub/librel.so`) or contains `..`
+/// (`<dir>/sub/../sub/librel.so`) is refused at startup, whereas the same programs run in plain
+/// mode.
+#[test]
+fn ldso_search_secure_rejects_relative_and_traversal_needed() {
+    let (Some(ld), true) = (product(), cc_ok()) else { return eprintln!("SKIP: no product or no cc") };
+    let id = |a: &str| String::from_utf8(Command::new("id").arg(a).output().unwrap().stdout).unwrap();
+    let primary = id("-g").trim().to_owned();
+    let Some(group) = id("-G").split_whitespace().find(|g| *g != primary).map(str::to_owned) else {
+        return eprintln!("SKIP: the user has no supplementary group (a set-group-ID file needs one without root)");
+    };
+    let d = dir("secure-needed");
+    lib(&d, STEP, 17, "sub/librel.so", "", &[]);
+    let p_rel = prog(&d, &ld, "p_rel", &["sub/librel.so".to_owned()]);
+    let dotdot = format!("{}/sub/../sub/librel.so", s(&d));
+    let p_dotdot = prog(&d, &ld, "p_dotdot", &[dotdot]);
+    let probe = prog_from(&d, &ld, SECURE, "p_probe", &[]);
+
+    // Control: in plain mode both load `sub/librel.so` and exit 17.
+    for (what, p) in [("relative", &p_rel), ("dotdot", &p_dotdot)] {
+        let mut c = timed(p);
+        c.current_dir(&d);
+        let o = output(with_llp(c, None));
+        assert_eq!(o.status.code(), Some(17), "plain {what}: {}", String::from_utf8_lossy(&o.stderr));
+    }
+
+    // Place set-group-ID copies in a directory whose filesystem honours g+s (`d`, else temp_dir).
+    let tmp = std::env::temp_dir().join(format!("niji-ldso-sec-needed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let mut found = None;
+    for dir_cand in [d.to_path_buf(), tmp.clone()] {
+        if std::fs::create_dir_all(&dir_cand).is_err() {
+            continue;
+        }
+        let mk_sgid = |src: &Path, name: &str| {
+            let dst = dir_cand.join(name);
+            std::fs::copy(src, &dst).unwrap();
+            assert!(Command::new("chgrp").arg(&group).arg(&dst).status().unwrap().success());
+            assert!(Command::new("chmod").arg("g+s").arg(&dst).status().unwrap().success());
+            dst
+        };
+        let sg_probe = mk_sgid(&probe, "probe-sgid");
+        if output(timed(&sg_probe)).status.code() == Some(1) {
+            let sg_rel = mk_sgid(&p_rel, "rel-sgid");
+            let sg_dotdot = mk_sgid(&p_dotdot, "dotdot-sgid");
+            found = Some((sg_rel, sg_dotdot));
+            break;
+        }
+    }
+    let Some((sg_rel, sg_dotdot)) = found else {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return eprintln!("SKIP: the kernel did not set AT_SECURE (nosuid file system or no_new_privs)");
+    };
+
+    for (what, p) in [("relative DT_NEEDED", &sg_rel), (".. DT_NEEDED", &sg_dotdot)] {
+        let mut c = timed(p);
+        c.current_dir(&d);
+        let o = output(with_llp(c, None));
+        assert_eq!(
+            o.status.code(),
+            Some(127),
+            "AT_SECURE=1 must reject {what}: stdout={}, stderr={}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
 /// The cache is opened only when a search reaches it, and once per start: a program whose only
 /// `DT_NEEDED` entry is a path opens no cache; one needing a system library (found in the cache) and
 /// then a missing one opens it exactly once and ends with the missing library's message, status 127.

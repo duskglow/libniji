@@ -72,6 +72,9 @@ pub(super) fn print_selection(repo: &Repo, files: &[String], sel: &Selection) {
     for c in &sel.xtask_cmds {
         println!("xtask: cargo xtask {c}");
     }
+    if sel.header_check && !sel.xtask_tests {
+        println!("header-check: python3 -I header_check.py (C/C++ header compilation)");
+    }
     for (c, why) in &sel.libs {
         println!("lib: {c}  [{why}]");
     }

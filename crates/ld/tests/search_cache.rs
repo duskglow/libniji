@@ -258,6 +258,62 @@ fn search_secure_rules() {
     assert!(open.iter().any(|p| p.starts_with("/tmp/evil/sub/")) && open.iter().any(|p| p.starts_with("/env1/")));
 }
 
+/// s27_1_c_1_1, threat model rules 2 and 3: in secure mode (`AT_SECURE=1`), `search::expand` and
+/// `search::search` reject relative slash-containing paths, `..` path-traversal components, and
+/// non-leading or non-boundary `$ORIGIN` expansions, while keeping valid leading `$ORIGIN` in a
+/// trusted directory and plain-mode behaviour intact.
+#[test]
+fn search_secure_rejects_traversal_and_non_leading_origin() {
+    let trusted_dir = if PREFIX == "/" {
+        Native::SYSTEM_DIRS[0].as_bytes().to_vec()
+    } else {
+        let mut own = search::PathBuf::default();
+        assert!(search::own_lib(b"", &mut own));
+        own.as_bytes().to_vec()
+    };
+    let sec = ctx(true, None, None);
+    let plain = ctx(false, None, None);
+    let mut out = search::PathBuf::default();
+    for bad in [
+        &b"sub/libfoo.so"[..],
+        b"./libfoo.so",
+        b"../libfoo.so",
+        b"/usr/lib/../tmp",
+        b"/usr/lib/..",
+        b"/../tmp",
+        b"$ORIGIN/..",
+        b"$ORIGIN/../tmp",
+        b"${ORIGIN}/../../tmp",
+        b"/usr/lib/$ORIGIN",
+        b"/tmp/${ORIGIN}/sub",
+        b"a/$ORIGIN",
+        b"$ORIGIN/$ORIGIN",
+        b"${ORIGIN}evil",
+        b"${ORIGIN}evil/sub",
+    ] {
+        assert!(
+            !search::expand::<Native>(bad, Some(&trusted_dir), &sec, &mut out),
+            "secure expand must reject {:?}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+    for good in [&b"$ORIGIN"[..], b"${ORIGIN}", b"$ORIGIN/sub", b"${ORIGIN}/sub", b"/usr/lib/foo..bar"] {
+        assert!(
+            search::expand::<Native>(good, Some(&trusted_dir), &sec, &mut out),
+            "secure expand must accept {:?}",
+            String::from_utf8_lossy(good)
+        );
+    }
+    // Slash-containing DT_NEEDED / dlopen name through search::search in secure mode.
+    let scope = Scope { rpath: None, runpath: None, origin: Some(&trusted_dir) };
+    assert!(candidates("sub/libfoo.so", &[scope], &sec).is_empty(), "secure search rejects relative slash path");
+    assert!(candidates("/usr/lib/../tmp/libfoo.so", &[scope], &sec).is_empty(), "secure search rejects .. traversal");
+    assert!(candidates("/usr/$ORIGIN/libfoo.so", &[scope], &sec).is_empty(), "secure search rejects non-leading $ORIGIN");
+    // Outside secure mode, relative paths and `..` remain allowed.
+    assert!(search::expand::<Native>(b"$ORIGIN/../a/inner", Some(b"/opt/b"), &plain, &mut out));
+    assert!(search::expand::<Native>(b"sub/libfoo.so", Some(b"/opt/b"), &plain, &mut out));
+}
+
 /// s27_1_c_1_1, R14-3 (a), threat model rule 9: libniji's sonames resolve to `<prefix>/<libdir>` only (never
 /// RPATH, RUNPATH or the cache); LD_LIBRARY_PATH may override outside secure mode only.
 #[test]

@@ -85,18 +85,35 @@ static MEM_OPS: XdrOps = XdrOps {
 
 // --- the memory stream -------------------------------------------------------------------
 
+fn valid_ptr<T>(p: *const T) -> bool {
+    !p.is_null() && p.is_aligned()
+}
+
+fn valid_mut<T>(p: *mut T) -> bool {
+    valid_ptr(p.cast_const())
+}
+
 /// Claims `n` bytes of a memory stream: the current byte, then the stream moves past them. A miss
 /// changes nothing.
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn mem_take(x: *mut Xdr, n: c_uint) -> Option<*mut c_char> {
-    // UNSAFE(slice) SAFETY: x is the caller's memory stream, valid and unaliased for the call.
+    if !valid_mut(x) {
+        return None;
+    }
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
     let xr = unsafe { &mut *x };
     let left = rules::take(xr.x_handy, n)?;
     let at = xr.x_private;
-    // UNSAFE(slice) SAFETY: x_private has x_handy >= n bytes after it (xdrmem_create's contract,
-    // §29.1; rules::take checked n), so the result stays within the buffer or one past it.
-    xr.x_private = unsafe { at.add(rules::count(n)) };
+    if n == 0 {
+        return Some(at);
+    }
+    let count = rules::count(n);
+    if at.is_null() || at.addr().checked_add(count).is_none() {
+        return None;
+    }
+    // UNSAFE(slice) SAFETY: x_private is non-null and has x_handy >= n bytes after it.
+    xr.x_private = unsafe { at.add(count) };
     xr.x_handy = left;
     Some(at)
 }
@@ -104,14 +121,14 @@ fn mem_take(x: *mut Xdr, n: c_uint) -> Option<*mut c_char> {
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn mem_get_word(x: *mut Xdr) -> Option<u32> {
-    // UNSAFE(slice) SAFETY: mem_take granted 4 bytes at the pointer.
+    // UNSAFE(slice) SAFETY: mem_take granted 4 non-null bytes at the pointer.
     mem_take(x, 4).map(|at| u32::from_be_bytes(unsafe { at.cast::<[u8; 4]>().read_unaligned() }))
 }
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn mem_put_word(x: *mut Xdr, w: u32) -> c_int {
-    // UNSAFE(slice) SAFETY: mem_take granted 4 bytes at the pointer.
+    // UNSAFE(slice) SAFETY: mem_take granted 4 non-null bytes at the pointer.
     c_int::from(mem_take(x, 4).map(|at| unsafe { at.cast::<[u8; 4]>().write_unaligned(w.to_be_bytes()) }).is_some())
 }
 
@@ -119,7 +136,10 @@ fn mem_put_word(x: *mut Xdr, w: u32) -> c_int {
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_getlong(x: *mut Xdr, lp: *mut c_long) -> c_int {
-    // UNSAFE(slice) SAFETY: lp is the caller's long (x_getlong's contract).
+    if !valid_mut(lp) {
+        return 0;
+    }
+    // UNSAFE(slice) SAFETY: lp was checked non-null and aligned above.
     c_int::from(mem_get_word(x).map(|w| unsafe { lp.write(rules::long_from_wire(w)) }).is_some())
 }
 
@@ -127,9 +147,11 @@ extern "C" fn mem_getlong(x: *mut Xdr, lp: *mut c_long) -> c_int {
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_putlong(x: *mut Xdr, lp: *const c_long) -> c_int {
-    // The low 32 bits go out unchecked (the probe: 0x1ffffffff writes ffffffff); range checks
-    // belong to the filters.
-    // UNSAFE(slice) SAFETY: lp is the caller's long (x_putlong's contract).
+    if !valid_ptr(lp) {
+        return 0;
+    }
+    // The low 32 bits go out unchecked; range checks belong to the filters.
+    // UNSAFE(slice) SAFETY: lp was checked non-null and aligned above.
     mem_put_word(x, rules::low32(unsafe { lp.read() }))
 }
 
@@ -137,7 +159,10 @@ extern "C" fn mem_putlong(x: *mut Xdr, lp: *const c_long) -> c_int {
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_getint32(x: *mut Xdr, ip: *mut i32) -> c_int {
-    // UNSAFE(slice) SAFETY: ip is the caller's int32_t (x_getint32's contract).
+    if !valid_mut(ip) {
+        return 0;
+    }
+    // UNSAFE(slice) SAFETY: ip was checked non-null and aligned above.
     c_int::from(mem_get_word(x).map(|w| unsafe { ip.write(rules::i32_of_word(w)) }).is_some())
 }
 
@@ -145,7 +170,10 @@ extern "C" fn mem_getint32(x: *mut Xdr, ip: *mut i32) -> c_int {
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_putint32(x: *mut Xdr, ip: *const i32) -> c_int {
-    // UNSAFE(slice) SAFETY: ip is the caller's int32_t (x_putint32's contract).
+    if !valid_ptr(ip) {
+        return 0;
+    }
+    // UNSAFE(slice) SAFETY: ip was checked non-null and aligned above.
     mem_put_word(x, rules::word_of_i32(unsafe { ip.read() }))
 }
 
@@ -153,48 +181,79 @@ extern "C" fn mem_putint32(x: *mut Xdr, ip: *const i32) -> c_int {
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_getbytes(x: *mut Xdr, addr: *mut c_char, len: c_uint) -> c_int {
-    // UNSAFE(slice) SAFETY: mem_take granted len bytes; addr has room for len (x_getbytes's contract).
-    c_int::from(mem_take(x, len).map(|at| unsafe { ptr::copy_nonoverlapping(at, addr, rules::count(len)) }).is_some())
+    if !valid_mut(x) {
+        return 0;
+    }
+    if len == 0 {
+        return 1;
+    }
+    if addr.is_null() {
+        return 0;
+    }
+    let Some(at) = mem_take(x, len) else { return 0 };
+    // UNSAFE(slice) SAFETY: len > 0; mem_take granted non-null at; addr is non-null with room for len.
+    unsafe { ptr::copy_nonoverlapping(at, addr, rules::count(len)) };
+    1
 }
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_putbytes(x: *mut Xdr, addr: *const c_char, len: c_uint) -> c_int {
-    // UNSAFE(slice) SAFETY: mem_take granted len bytes; addr holds len (x_putbytes's contract).
-    c_int::from(mem_take(x, len).map(|at| unsafe { ptr::copy_nonoverlapping(addr, at, rules::count(len)) }).is_some())
+    if !valid_mut(x) {
+        return 0;
+    }
+    if len == 0 {
+        return 1;
+    }
+    if addr.is_null() {
+        return 0;
+    }
+    let Some(at) = mem_take(x, len) else { return 0 };
+    // UNSAFE(slice) SAFETY: len > 0; mem_take granted non-null at; addr is non-null with len bytes.
+    unsafe { ptr::copy_nonoverlapping(addr, at, rules::count(len)) };
+    1
 }
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_getpostn(x: *const Xdr) -> c_uint {
-    // UNSAFE(slice) SAFETY: x is the caller's memory stream.
+    if !valid_ptr(x) {
+        return c_uint::MAX;
+    }
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
     let xr = unsafe { &*x };
-    // UNSAFE(slice) SAFETY: both pointers are in the stream's buffer, x_private at or after x_base.
-    let off = unsafe { xr.x_private.offset_from(xr.x_base) };
-    // The offset lies in 0..=size and size is a c_uint, so the conversion is exact.
-    c_uint::try_from(off).unwrap_or(c_uint::MAX)
+    if xr.x_private.is_null() != xr.x_base.is_null() {
+        return c_uint::MAX;
+    }
+    xr.x_private.addr().checked_sub(xr.x_base.addr()).and_then(|d| c_uint::try_from(d).ok()).unwrap_or(c_uint::MAX)
 }
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 extern "C" fn mem_setpostn(x: *mut Xdr, pos: c_uint) -> c_int {
-    let Some(left) = rules::seek(mem_getpostn(x), unsafe_handy(x), pos) else { return 0 };
-    // UNSAFE(slice) SAFETY: x is the caller's memory stream, valid and unaliased for the call.
+    if !valid_mut(x) {
+        return 0;
+    }
+    let cur = mem_getpostn(x);
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
     let xr = unsafe { &mut *x };
-    // UNSAFE(slice) SAFETY: rules::seek kept pos within the buffer's end (the end included).
-    xr.x_private = unsafe { xr.x_base.add(rules::count(pos)) };
+    let Some(left) = rules::seek(cur, xr.x_handy, pos) else { return 0 };
+    if pos == 0 {
+        xr.x_private = xr.x_base;
+        xr.x_handy = left;
+        return 1;
+    }
+    let count = rules::count(pos);
+    if xr.x_base.is_null() || xr.x_base.addr().checked_add(count).is_none() {
+        return 0;
+    }
+    // UNSAFE(slice) SAFETY: x_base is non-null and rules::seek kept pos within the buffer's end.
+    xr.x_private = unsafe { xr.x_base.add(count) };
     xr.x_handy = left;
     1
-}
-
-// UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
-#[allow(unsafe_code)]
-fn unsafe_handy(x: *const Xdr) -> c_uint {
-    // UNSAFE(slice) SAFETY: x is a memory stream (the caller's XDR).
-    unsafe { (*x).x_handy }
 }
 
 #[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C callback: its pointer arguments are the C caller's contract")]
@@ -204,65 +263,71 @@ extern "C" fn mem_inline(x: *mut Xdr, len: c_uint) -> *mut i32 {
 
 extern "C" fn mem_destroy(_x: *mut Xdr) {}
 
-crate::internal_entry! {
-/// `xdrmem_create`: a stream over `size` bytes at `addr`; `x_public` is left to the caller.
-pub extern "C" fn niji_compat_xdrmem_create(x: *mut Xdr, addr: *mut c_char, size: c_uint, op: c_int) {
-    // UNSAFE(slice) SAFETY: x is the caller's XDR (xdrmem_create's contract, §29.1).
+// UNSAFE(slice): initializes the caller's XDR after validating non-null and alignment.
+#[allow(unsafe_code)]
+fn xdrmem_create_impl(x: *mut Xdr, addr: *mut c_char, size: c_uint, op: c_int) {
+    if !valid_mut(x) {
+        return;
+    }
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
     let xr = unsafe { &mut *x };
     xr.x_op = op;
     xr.x_ops = &MEM_OPS;
     xr.x_private = addr;
     xr.x_base = addr;
     xr.x_handy = size;
+}
+
+crate::internal_entry! {
+/// `xdrmem_create`: a stream over `size` bytes at `addr`; `x_public` is left to the caller.
+pub extern "C" fn niji_compat_xdrmem_create(x: *mut Xdr, addr: *mut c_char, size: c_uint, op: c_int) {
+    xdrmem_create_impl(x, addr, size, op)
 }}
 
 // --- dispatch through the caller's table -------------------------------------------------
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
-fn op(x: *const Xdr) -> c_int {
-    // UNSAFE(slice) SAFETY: x is the caller's XDR (every filter's contract).
-    unsafe { (*x).x_op }
+fn op(x: *const Xdr) -> Option<c_int> {
+    if !valid_ptr(x) {
+        return None;
+    }
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
+    Some(unsafe { (*x).x_op })
 }
 
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
-fn ops(x: *const Xdr) -> &'static XdrOps {
-    // UNSAFE(slice) SAFETY: x is the caller's XDR (every filter's contract).
+fn ops(x: *const Xdr) -> Option<&'static XdrOps> {
+    if !valid_ptr(x) {
+        return None;
+    }
+    // UNSAFE(slice) SAFETY: x was checked non-null and aligned above.
     let table = unsafe { (*x).x_ops };
-    // UNSAFE(slice) SAFETY: a stream's x_ops names a table that outlives it (its creator's contract).
-    unsafe { &*table }
+    if !valid_ptr(table) {
+        return None;
+    }
+    // UNSAFE(slice) SAFETY: table is non-null, aligned, and outlives the stream.
+    Some(unsafe { &*table })
 }
 
-// UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
-#[allow(unsafe_code)]
 fn get_word(x: *mut Xdr) -> Option<u32> {
     let mut l: c_long = 0;
-    let f = ops(x).x_getlong?;
-    // The stream's own operation, called with its stream and a long.
+    let f = ops(x)?.x_getlong?;
     (f(x, &mut l) != 0).then_some(rules::low32(l))
 }
 
-// UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
-#[allow(unsafe_code)]
 fn put_word(x: *mut Xdr, w: u32) -> bool {
     let l: c_long = rules::long_from_wire(w);
-    // The stream's own operation, called with its stream and a long.
-    ops(x).x_putlong.is_some_and(|f| f(x, &l) != 0)
+    ops(x).and_then(|t| t.x_putlong).is_some_and(|f| f(x, &l) != 0)
 }
 
-// UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
-#[allow(unsafe_code)]
 fn get_bytes(x: *mut Xdr, at: *mut c_char, n: c_uint) -> bool {
-    // The stream's own operation; at has room for n (the filter's contract).
-    ops(x).x_getbytes.is_some_and(|f| f(x, at, n) != 0)
+    ops(x).and_then(|t| t.x_getbytes).is_some_and(|f| f(x, at, n) != 0)
 }
 
-// UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
-#[allow(unsafe_code)]
 fn put_bytes(x: *mut Xdr, at: *const c_char, n: c_uint) -> bool {
-    // The stream's own operation; at holds n (the filter's contract).
-    ops(x).x_putbytes.is_some_and(|f| f(x, at, n) != 0)
+    ops(x).and_then(|t| t.x_putbytes).is_some_and(|f| f(x, at, n) != 0)
 }
 
 /// A one-word item: `to` maps the value to its word (`None`: out of range, nothing written),
@@ -271,11 +336,21 @@ fn put_bytes(x: *mut Xdr, at: *const c_char, n: c_uint) -> bool {
 #[allow(unsafe_code)]
 fn word<T: Copy>(x: *mut Xdr, p: *mut T, to: impl Fn(T) -> Option<u32>, from: impl Fn(u32) -> T) -> c_int {
     match op(x) {
-        // UNSAFE(slice) SAFETY: p is the caller's object (the filter's contract).
-        XDR_ENCODE => c_int::from(to(unsafe { p.read() }).is_some_and(|w| put_word(x, w))),
-        // UNSAFE(slice) SAFETY: as above.
-        XDR_DECODE => c_int::from(get_word(x).map(|w| unsafe { p.write(from(w)) }).is_some()),
-        XDR_FREE => 1,
+        Some(XDR_ENCODE) => {
+            if !valid_mut(p) {
+                return 0;
+            }
+            // UNSAFE(slice) SAFETY: p was checked non-null and aligned above.
+            c_int::from(to(unsafe { p.read() }).is_some_and(|w| put_word(x, w)))
+        }
+        Some(XDR_DECODE) => {
+            if !valid_mut(p) {
+                return 0;
+            }
+            // UNSAFE(slice) SAFETY: p was checked non-null and aligned above.
+            c_int::from(get_word(x).map(|w| unsafe { p.write(from(w)) }).is_some())
+        }
+        Some(XDR_FREE) => 1,
         _ => 0,
     }
 }
@@ -286,19 +361,25 @@ fn word<T: Copy>(x: *mut Xdr, p: *mut T, to: impl Fn(T) -> Option<u32>, from: im
 #[allow(unsafe_code)]
 fn hyper<T: Copy>(x: *mut Xdr, p: *mut T, to: impl Fn(T) -> u64, from: impl Fn(u64) -> T) -> c_int {
     match op(x) {
-        XDR_ENCODE => {
-            // UNSAFE(slice) SAFETY: p is the caller's object (the filter's contract).
+        Some(XDR_ENCODE) => {
+            if !valid_mut(p) {
+                return 0;
+            }
+            // UNSAFE(slice) SAFETY: p was checked non-null and aligned above.
             let [hi, lo] = rules::hyper_words(to(unsafe { p.read() }));
             c_int::from(put_word(x, hi) && put_word(x, lo))
         }
-        XDR_DECODE => {
+        Some(XDR_DECODE) => {
+            if !valid_mut(p) {
+                return 0;
+            }
             let Some(hi) = get_word(x) else { return 0 };
             let Some(lo) = get_word(x) else { return 0 };
-            // UNSAFE(slice) SAFETY: as above.
+            // UNSAFE(slice) SAFETY: p was checked non-null and aligned above.
             unsafe { p.write(from(rules::hyper_join(hi, lo))) };
             1
         }
-        XDR_FREE => 1,
+        Some(XDR_FREE) => 1,
         _ => 0,
     }
 }
@@ -367,33 +448,43 @@ pub extern "C" fn niji_compat_xdr_void() -> c_int {
     1
 }}
 
-crate::internal_entry! {
-/// `xdr_opaque`: `cnt` bytes then zero padding to a unit; decode skips the padding unread.
-pub extern "C" fn niji_compat_xdr_opaque(x: *mut Xdr, cp: *mut c_char, cnt: c_uint) -> c_int {
+fn xdr_opaque_impl(x: *mut Xdr, cp: *mut c_char, cnt: c_uint) -> c_int {
+    let Some(o) = op(x) else { return 0 };
     if cnt == 0 {
         return 1;
     }
+    if o != XDR_FREE && cp.is_null() {
+        return 0;
+    }
     let pad = rules::pad(cnt);
     let mut crud: [c_char; 4] = [0; 4];
-    match op(x) {
+    match o {
         XDR_DECODE => c_int::from(get_bytes(x, cp, cnt) && (pad == 0 || get_bytes(x, crud.as_mut_ptr(), pad))),
         XDR_ENCODE => c_int::from(put_bytes(x, cp, cnt) && (pad == 0 || put_bytes(x, crud.as_ptr(), pad))),
         XDR_FREE => 1,
         _ => 0,
     }
-}}
+}
 
 crate::internal_entry! {
-/// `xdr_bytes`: a length word (checked against `maxsize` after it went through the stream), then
-/// opaque data; decode allocates when `*cpp` is NULL; free releases it.
-pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
+/// `xdr_opaque`: `cnt` bytes then zero padding to a unit; decode skips the padding unread.
+pub extern "C" fn niji_compat_xdr_opaque(x: *mut Xdr, cp: *mut c_char, cnt: c_uint) -> c_int {
+    xdr_opaque_impl(x, cp, cnt)
+}}
+
+// UNSAFE(slice): reads validated caller pointers `cpp` and `sizep` (§29.1).
+#[allow(unsafe_code)]
+fn xdr_bytes_impl(al: Alloc<'_>, x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
+    let Some(o) = op(x) else { return 0 };
+    if !valid_mut(cpp) || !valid_mut(sizep) {
+        return 0;
+    }
     if niji_compat_xdr_u_int(x, sizep) == 0 {
         return 0;
     }
-    let o = op(x);
-    // UNSAFE(slice) SAFETY: sizep is the caller's length (xdr_bytes's contract).
+    // UNSAFE(slice) SAFETY: sizep was checked non-null and aligned above.
     let n = unsafe { sizep.read() };
-    // UNSAFE(slice) SAFETY: cpp is the caller's pointer slot (xdr_bytes's contract).
+    // UNSAFE(slice) SAFETY: cpp was checked non-null and aligned above.
     let sp = unsafe { cpp.read() };
     if o != XDR_FREE && !rules::len_ok(n, maxsize) {
         return 0;
@@ -401,13 +492,20 @@ pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, size
     match o {
         XDR_DECODE if n == 0 => 1,
         XDR_DECODE => {
-            let Some(sp) = target(crate::heap::grant(), cpp, sp, n) else { return 0 };
+            let Some(sp) = target(al, cpp, sp, n) else { return 0 };
             niji_compat_xdr_opaque(x, sp, n)
         }
         XDR_ENCODE => niji_compat_xdr_opaque(x, sp, n),
         XDR_FREE => release(cpp, sp),
         _ => 0,
     }
+}
+
+crate::internal_entry! {
+/// `xdr_bytes`: a length word (checked against `maxsize` after it went through the stream), then
+/// opaque data; decode allocates when `*cpp` is NULL; free releases it.
+pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
+    xdr_bytes_impl(heap::grant(), x, cpp, sizep, maxsize)
 }}
 
 /// The decode target: the caller's buffer, or `n` new bytes stored in `*cpp`.
@@ -417,11 +515,14 @@ fn target(al: Alloc<'_>, cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> O
     if !sp.is_null() {
         return Some(sp);
     }
+    if !valid_mut(cpp) {
+        return None;
+    }
     let fresh = heap::malloc_entry(al, rules::count(n)).cast::<c_char>();
     if fresh.is_null() {
         return None;
     }
-    // UNSAFE(slice) SAFETY: cpp is the caller's pointer slot.
+    // UNSAFE(slice) SAFETY: cpp was checked non-null and aligned above.
     unsafe { cpp.write(fresh) };
     Some(fresh)
 }
@@ -430,28 +531,32 @@ fn target(al: Alloc<'_>, cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> O
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn release(cpp: *mut *mut c_char, sp: *mut c_char) -> c_int {
+    if !valid_mut(cpp) {
+        return 0;
+    }
     if !sp.is_null() {
         heap::free_entry(sp.expose_provenance());
-        // UNSAFE(slice) SAFETY: cpp is the caller's pointer slot.
+        // UNSAFE(slice) SAFETY: cpp was checked non-null and aligned above.
         unsafe { cpp.write(ptr::null_mut()) };
     }
     1
 }
 
-crate::internal_entry! {
-/// `xdr_string`: a length word, the bytes and padding; encode of NULL fails; a length above
-/// `maxsize` fails after the length word; decode allocates length + 1 when `*cpp` is NULL and
-/// ends the string with a NUL; free releases it.
-pub extern "C" fn niji_compat_xdr_string(x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
-    let o = op(x);
-    // UNSAFE(slice) SAFETY: cpp is the caller's pointer slot (xdr_string's contract).
+// UNSAFE(slice): reads validated caller pointer `cpp` and writes terminating NUL on decode (§29.1).
+#[allow(unsafe_code)]
+fn xdr_string_impl(al: Alloc<'_>, x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
+    let Some(o) = op(x) else { return 0 };
+    if !valid_mut(cpp) {
+        return 0;
+    }
+    // UNSAFE(slice) SAFETY: cpp was checked non-null and aligned above.
     let sp = unsafe { cpp.read() };
     let mut size: c_uint = 0;
     match o {
         XDR_FREE => return release(cpp, sp),
         XDR_ENCODE if sp.is_null() => return 0,
-        // A string longer than UINT32_MAX bytes has no XDR length and fails (not probed).
-        // UNSAFE(slice) SAFETY: an encoded string is NUL-terminated (the contract).
+        // A string longer than UINT32_MAX bytes has no XDR length and fails.
+        // UNSAFE(slice) SAFETY: sp was checked non-null; an encoded string is NUL-terminated.
         XDR_ENCODE => match c_uint::try_from(unsafe { CStr::from_ptr(sp) }.count_bytes()) {
             Ok(n) => size = n,
             Err(_) => return 0,
@@ -464,15 +569,27 @@ pub extern "C" fn niji_compat_xdr_string(x: *mut Xdr, cpp: *mut *mut c_char, max
     let Some(room) = rules::string_room(size, maxsize) else { return 0 };
     match o {
         XDR_DECODE => {
-            let Some(sp) = target(crate::heap::grant(), cpp, sp, room) else { return 0 };
+            let Some(sp) = target(al, cpp, sp, room) else { return 0 };
+            let count = rules::count(size);
+            if sp.addr().checked_add(count).is_none() {
+                return 0;
+            }
             // UNSAFE(slice) SAFETY: the target holds room = size + 1 bytes, so byte `size` is in it.
-            let end = unsafe { sp.add(rules::count(size)) };
+            let end = unsafe { sp.add(count) };
             // UNSAFE(slice) SAFETY: end is the target's last byte (above).
             unsafe { end.write(0) };
             niji_compat_xdr_opaque(x, sp, size)
         }
         _ => niji_compat_xdr_opaque(x, sp, size),
     }
+}
+
+crate::internal_entry! {
+/// `xdr_string`: a length word, the bytes and padding; encode of NULL fails; a length above
+/// `maxsize` fails after the length word; decode allocates length + 1 when `*cpp` is NULL and
+/// ends the string with a NUL; free releases it.
+pub extern "C" fn niji_compat_xdr_string(x: *mut Xdr, cpp: *mut *mut c_char, maxsize: c_uint) -> c_int {
+    xdr_string_impl(heap::grant(), x, cpp, maxsize)
 }}
 
 crate::internal_entry! {
@@ -556,3 +673,123 @@ crate::internal_entry! {
 pub extern "C" fn niji_compat___sysctl(_name: *mut c_int, _nlen: c_int, _old: *mut c_void, _oldlen: *mut size_t, _new: *mut c_void, _newlen: size_t) -> c_int {
     ret::zero(stubs::removed())
 }}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::*;
+
+    fn blank(op: c_int) -> Xdr {
+        Xdr {
+            x_op: op,
+            x_ops: ptr::null(),
+            x_public: ptr::null_mut(),
+            x_private: ptr::null_mut(),
+            x_base: ptr::null_mut(),
+            x_handy: 0,
+        }
+    }
+
+    /// no spec clause: `xdrmem` guards zero-length NULL `copy_nonoverlapping` and rejects NULL/unaligned pointers.
+    #[test]
+    fn mem_zero_len_and_null_or_unaligned_pointers() {
+        let mut raw_xdr = [0u64; 16];
+        let bad_xdr = raw_xdr.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<Xdr>();
+
+        niji_compat_xdrmem_create(ptr::null_mut(), ptr::null_mut(), 0, XDR_ENCODE);
+        niji_compat_xdrmem_create(bad_xdr, ptr::null_mut(), 0, XDR_ENCODE);
+        assert_eq!(mem_getbytes(ptr::null_mut(), ptr::null_mut(), 0), 0);
+        assert_eq!(mem_putbytes(ptr::null_mut(), ptr::null(), 0), 0);
+        assert_eq!(mem_getbytes(bad_xdr, ptr::null_mut(), 0), 0);
+        assert_eq!(mem_putbytes(bad_xdr, ptr::null(), 0), 0);
+        assert_eq!(mem_getpostn(ptr::null()), c_uint::MAX);
+        assert_eq!(mem_getpostn(bad_xdr), c_uint::MAX);
+        assert_eq!(mem_setpostn(ptr::null_mut(), 0), 0);
+        assert_eq!(mem_setpostn(bad_xdr, 0), 0);
+        assert!(mem_inline(ptr::null_mut(), 4).is_null());
+        assert!(mem_inline(bad_xdr, 4).is_null());
+
+        let mut x = blank(XDR_ENCODE);
+        niji_compat_xdrmem_create(&mut x, ptr::null_mut(), 0, XDR_ENCODE);
+        assert_eq!(mem_getbytes(&mut x, ptr::null_mut(), 0), 1);
+        assert_eq!(mem_putbytes(&mut x, ptr::null(), 0), 1);
+        assert_eq!(mem_getbytes(&mut x, ptr::null_mut(), 4), 0);
+        assert_eq!(mem_putbytes(&mut x, ptr::null(), 4), 0);
+        assert_eq!(mem_getpostn(&x), 0);
+        assert_eq!(mem_setpostn(&mut x, 0), 1);
+        assert_eq!(mem_setpostn(&mut x, 4), 0);
+
+        let mut buf = [0u8; 16];
+        niji_compat_xdrmem_create(&mut x, buf.as_mut_ptr().cast(), 16, XDR_ENCODE);
+        assert_eq!(mem_getbytes(&mut x, ptr::null_mut(), 0), 1);
+        assert_eq!(mem_putbytes(&mut x, ptr::null(), 0), 1);
+        assert_eq!(x.x_handy, 16);
+        assert_eq!(mem_getbytes(&mut x, ptr::null_mut(), 4), 0);
+        assert_eq!(mem_putbytes(&mut x, ptr::null(), 4), 0);
+        assert_eq!(x.x_handy, 16);
+
+        let mut raw_val = [0u64; 2];
+        let bad_long = raw_val.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<c_long>();
+        let bad_i32 = raw_val.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<i32>();
+        assert_eq!(mem_getlong(&mut x, ptr::null_mut()), 0);
+        assert_eq!(mem_putlong(&mut x, ptr::null()), 0);
+        assert_eq!(mem_getlong(&mut x, bad_long), 0);
+        assert_eq!(mem_putlong(&mut x, bad_long.cast_const()), 0);
+        assert_eq!(mem_getint32(&mut x, ptr::null_mut()), 0);
+        assert_eq!(mem_putint32(&mut x, ptr::null()), 0);
+        assert_eq!(mem_getint32(&mut x, bad_i32), 0);
+        assert_eq!(mem_putint32(&mut x, bad_i32.cast_const()), 0);
+        assert_eq!(x.x_handy, 16);
+    }
+
+    /// no spec clause: XDR filters reject NULL/unaligned stream, ops table, and caller object pointers.
+    #[test]
+    fn filters_reject_null_and_unaligned_pointers() {
+        let mut raw = [0u64; 16];
+        let bad_xdr = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<Xdr>();
+        let bad_i32 = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<c_int>();
+        let bad_i64 = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<i64>();
+        let bad_cpp = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<*mut c_char>();
+        let bad_sz = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<c_uint>();
+        let mut v: c_int = 7;
+        let mut h: i64 = 9;
+        let mut cp: *mut c_char = ptr::null_mut();
+        let mut sz: c_uint = 0;
+
+        assert_eq!(niji_compat_xdr_int(ptr::null_mut(), &mut v), 0);
+        assert_eq!(niji_compat_xdr_int(bad_xdr, &mut v), 0);
+        assert_eq!(niji_compat_xdr_hyper(ptr::null_mut(), &mut h), 0);
+        assert_eq!(niji_compat_xdr_opaque(ptr::null_mut(), ptr::null_mut(), 0), 0);
+        assert_eq!(niji_compat_xdr_bytes(ptr::null_mut(), &mut cp, &mut sz, 16), 0);
+        assert_eq!(niji_compat_xdr_string(ptr::null_mut(), &mut cp, 16), 0);
+
+        let mut no_ops = blank(XDR_ENCODE);
+        assert_eq!(niji_compat_xdr_int(&mut no_ops, &mut v), 0);
+        no_ops.x_ops = raw.as_ptr().cast::<u8>().wrapping_add(1).cast::<XdrOps>();
+        assert_eq!(niji_compat_xdr_int(&mut no_ops, &mut v), 0);
+
+        let mut buf = [0u8; 32];
+        let mut x = blank(XDR_ENCODE);
+        niji_compat_xdrmem_create(&mut x, buf.as_mut_ptr().cast(), 32, XDR_ENCODE);
+        assert_eq!(niji_compat_xdr_int(&mut x, ptr::null_mut()), 0);
+        assert_eq!(niji_compat_xdr_int(&mut x, bad_i32), 0);
+        assert_eq!(niji_compat_xdr_hyper(&mut x, ptr::null_mut()), 0);
+        assert_eq!(niji_compat_xdr_hyper(&mut x, bad_i64), 0);
+        assert_eq!(niji_compat_xdr_opaque(&mut x, ptr::null_mut(), 4), 0);
+        assert_eq!(niji_compat_xdr_opaque(&mut x, ptr::null_mut(), 0), 1);
+        assert_eq!(niji_compat_xdr_bytes(&mut x, ptr::null_mut(), &mut sz, 16), 0);
+        assert_eq!(niji_compat_xdr_bytes(&mut x, bad_cpp, &mut sz, 16), 0);
+        assert_eq!(niji_compat_xdr_bytes(&mut x, &mut cp, ptr::null_mut(), 16), 0);
+        assert_eq!(niji_compat_xdr_bytes(&mut x, &mut cp, bad_sz, 16), 0);
+        assert_eq!(niji_compat_xdr_string(&mut x, ptr::null_mut(), 16), 0);
+        assert_eq!(niji_compat_xdr_string(&mut x, bad_cpp, 16), 0);
+        assert_eq!(x.x_handy, 32);
+
+        x.x_op = XDR_DECODE;
+        assert_eq!(niji_compat_xdr_int(&mut x, ptr::null_mut()), 0);
+        assert_eq!(niji_compat_xdr_int(&mut x, bad_i32), 0);
+        assert_eq!(niji_compat_xdr_hyper(&mut x, ptr::null_mut()), 0);
+        assert_eq!(niji_compat_xdr_hyper(&mut x, bad_i64), 0);
+        assert_eq!(x.x_handy, 32);
+    }
+}

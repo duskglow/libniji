@@ -106,20 +106,20 @@ fn math_translation_reports_errno_flags_and_out_parameters() {
     assert_eq!(observe(|| assert_eq!(m::lrint(1e300), i64::MIN)), (0, Flags::INVALID));
     assert_eq!(observe(|| assert_eq!(m::logb(0.0), f64::NEG_INFINITY)), (0, Flags::DIVBYZERO));
     let mut e = 0;
-    assert_eq!(m::frexp(48.0, Some(&mut e)), 0.75);
+    assert_eq!(m::frexp(48.0, core::ptr::from_mut(&mut e)), 0.75);
     assert_eq!(e, 6);
     let mut q = 99;
-    assert_eq!(m::remquo(7.5, 2.0, Some(&mut q)), -0.5);
+    assert_eq!(m::remquo(7.5, 2.0, core::ptr::from_mut(&mut q)), -0.5);
     assert_eq!(q, 4);
     let mut ip = LdBits::from_bits(0);
     let half = LdBits::from_bits((0x3ffeu128 << 64) | (1u128 << 63));
     let two_and_half = LdBits::from_bits((0x4000u128 << 64) | (0xa0u128 << 56));
-    assert_eq!(m::niji_modfl_bits(two_and_half, Some(&mut ip)).to_bits(), half.to_bits());
+    assert_eq!(m::niji_modfl_bits(two_and_half, core::ptr::from_mut(&mut ip)).to_bits(), half.to_bits());
     assert_eq!(ip.to_bits(), (0x4000u128 << 64) | (1u128 << 63));
     let mut out = 0.0f64;
-    assert_eq!(m::setpayload(Some(&mut out), 5.0), 0);
+    assert_eq!(m::setpayload(core::ptr::from_mut(&mut out), 5.0), 0);
     assert_eq!(out.to_bits(), 0x7ff8_0000_0000_0005);
-    assert_eq!(m::totalorder(Some(&-0.0), Some(&0.0)), 1);
+    assert_eq!(m::totalorder(core::ptr::from_ref(&-0.0), core::ptr::from_ref(&0.0)), 1);
     assert_eq!(observe(|| assert_eq!(m::fromfp(1e10, 0, 8), 127)), (33, Flags::INVALID));
     fpu::clear(&CSys, Flags::ALL);
 }
@@ -471,7 +471,7 @@ fn double_trig_entries() -> [(&'static str, fn(f64, f64) -> f64, fn(f64, f64, ni
 /// `sincos` through its export.
 fn sincos_pair(x: f64) -> (f64, f64) {
     let (mut s, mut c) = (0.0, 0.0);
-    m::sincos(x, Some(&mut s), Some(&mut c));
+    m::sincos(x, core::ptr::from_mut(&mut s), core::ptr::from_mut(&mut c));
     (s, c)
 }
 
@@ -630,7 +630,7 @@ fn math_float_sincos_fast_entry_matches_the_envelope_in_every_mode() {
     use niji_math::real::Real;
     let pair = |x: f32| {
         let (mut s, mut c) = (0f32, 0f32);
-        m::sincosf(x, Some(&mut s), Some(&mut c));
+        m::sincosf(x, core::ptr::from_mut(&mut s), core::ptr::from_mut(&mut c));
         u64::from(s.to_bits()) << 32 | u64::from(c.to_bits())
     };
     let edges: [f32; 6] = [1.490_116_1e-8, 1.490_116_2e-8, 524_287.97, 524_288.0, std::f32::consts::FRAC_PI_4, std::f32::consts::FRAC_PI_2];
@@ -916,9 +916,9 @@ fn math_software_paths_honour_the_callers_ftz_and_daz() {
         ("ilogb(1e-310)", &|| u64::from(m::ilogb(1e-310).cast_unsigned()), Some(&|| u64::from(m::ilogb(0.0).cast_unsigned())), Res::Int),
         ("fromfp(1e-310,up,8)", &|| m::fromfp(1e-310, 0, 8).cast_unsigned(), Some(&|| m::fromfp(0.0, 0, 8).cast_unsigned()), Res::Int),
         ("lround(2.5)", &|| m::lround(2.5).cast_unsigned(), None, Res::Int),
-        ("remquo(1e-307,3e-308)", &|| d(m::remquo(1e-307, 3e-308, Some(&mut 0))), None, Res::F64),
-        ("modf(-1e-310)", &|| d(m::modf(-1e-310, Some(&mut 0.0))), Some(&|| d(m::modf(-0.0, Some(&mut 0.0)))), Res::F64),
-        ("frexp(1e-310)", &|| d(m::frexp(1e-310, Some(&mut 0))), Some(&|| d(m::frexp(0.0, Some(&mut 0)))), Res::F64),
+        ("remquo(1e-307,3e-308)", &|| d(m::remquo(1e-307, 3e-308, core::ptr::from_mut(&mut 0))), None, Res::F64),
+        ("modf(-1e-310)", &|| d(m::modf(-1e-310, core::ptr::from_mut(&mut 0.0))), Some(&|| d(m::modf(-0.0, core::ptr::from_mut(&mut 0.0)))), Res::F64),
+        ("frexp(1e-310)", &|| d(m::frexp(1e-310, core::ptr::from_mut(&mut 0))), Some(&|| d(m::frexp(0.0, core::ptr::from_mut(&mut 0)))), Res::F64),
     ];
     let flush = |b: u64, r: Res| -> Option<u64> {
         let (exp, sign) = match r {
@@ -1813,7 +1813,7 @@ fn elementary_float_double_and_long_double_members() {
     assert_eq!(observe(|| assert_eq!(m::niji_log2l_bits(LdBits::from_bits(0)).to_bits(), (0xffffu128 << 64) | (1u128 << 63))), (34, Flags::DIVBYZERO));
     assert_eq!(observe(|| assert_eq!(m::niji_powl_bits(LdBits::from_bits(one + (1u128 << 64)), LdBits::from_bits(one + (3u128 << 64))).to_bits(), (0x4007u128 << 64) | (1u128 << 63))), (0, Flags(0))); // 2^8 = 256
     let (mut sl, mut cl) = (LdBits::from_bits(9), LdBits::from_bits(9));
-    assert_eq!(observe(|| m::niji_sincosl_bits(LdBits::from_bits(0), Some(&mut sl), Some(&mut cl))), (0, Flags(0)));
+    assert_eq!(observe(|| m::niji_sincosl_bits(LdBits::from_bits(0), core::ptr::from_mut(&mut sl), core::ptr::from_mut(&mut cl))), (0, Flags(0)));
     assert_eq!((sl.to_bits(), cl.to_bits()), (0, one));
     // _Float128: exp(0) = 1 exactly, through the bit-level forwarder the C wrapper calls.
     let q = |hi: u64| niji_abi::ctypes::F128Bits::from_bits(u128::from(hi) << 64);
@@ -1826,10 +1826,10 @@ fn elementary_float_double_and_long_double_members() {
     assert_eq!(observe(|| assert!(m::acosf32(2.0).is_nan())), (33, Flags::INVALID));
     assert_eq!(observe(|| assert_eq!(m::atanhf64(-1.0), f64::NEG_INFINITY)), (34, Flags::DIVBYZERO));
     let (mut s, mut c) = (9.0, 9.0);
-    assert_eq!(observe(|| m::sincos(0.0, Some(&mut s), Some(&mut c))), (0, Flags(0)));
+    assert_eq!(observe(|| m::sincos(0.0, core::ptr::from_mut(&mut s), core::ptr::from_mut(&mut c))), (0, Flags(0)));
     assert_eq!((s, c), (0.0, 1.0));
     let (mut sf, mut cf) = (0.0f32, 0.0f32);
-    assert_eq!(observe(|| m::sincosf(f32::INFINITY, Some(&mut sf), Some(&mut cf))), (33, Flags::INVALID));
+    assert_eq!(observe(|| m::sincosf(f32::INFINITY, core::ptr::from_mut(&mut sf), core::ptr::from_mut(&mut cf))), (33, Flags::INVALID));
     assert!(sf.is_nan() && cf.is_nan());
     fpu::clear(&CSys, Flags::ALL);
 }
@@ -1858,7 +1858,7 @@ fn special_float_double_and_long_double_members() {
     assert_eq!(m::gammaf(3.0), core::f32::consts::LN_2);
     assert_eq!(sg(), 1);
     let mut s = 0;
-    assert!(m::lgamma_r(-1.5, Some(&mut s)) > 0.0 && s == 1);
+    assert!(m::lgamma_r(-1.5, core::ptr::from_mut(&mut s)) > 0.0 && s == 1);
     assert_eq!(sg(), 1, "lgamma_r leaves signgam");
     assert_eq!(observe(|| assert!(m::tgamma(-2.0).is_nan())), (33, Flags::INVALID)); // EDOM
     assert_eq!(observe(|| assert_eq!(m::tgamma(5.0), 24.0)), (0, Flags(0)));
@@ -1875,7 +1875,7 @@ fn special_float_double_and_long_double_members() {
     assert_eq!(observe(|| assert!(m::niji_lgammal_bits(neg_half).to_bits() > half.to_bits())), (0, Flags::INEXACT));
     assert_eq!(sg(), -1);
     let mut s = 0;
-    assert_eq!(observe(|| assert_eq!(m::niji_lgammaf64x_r_bits(one, Some(&mut s)).to_bits(), 0)), (0, Flags(0)));
+    assert_eq!(observe(|| assert_eq!(m::niji_lgammaf64x_r_bits(one, core::ptr::from_mut(&mut s)).to_bits(), 0)), (0, Flags(0)));
     assert_eq!((s, sg()), (1, -1), "lgammal_r leaves signgam");
     assert_eq!(observe(|| assert_eq!(m::niji_gammal_bits(ld(0xbfff, 1 << 63)).to_bits(), ld(0x7fff, 1 << 63).to_bits())), (34, Flags::DIVBYZERO)); // pole at −1
     assert_eq!(sg(), 1);

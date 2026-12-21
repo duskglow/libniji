@@ -152,6 +152,8 @@ pub enum RacePoint {
     Parking,
     /// A trim has taken a shard's pool out and not yet put its caches back.
     PoolDetached,
+    /// A lock-free segment lookup has loaded the generation count and not yet read the capacity.
+    FindSeg,
 }
 
 /// The fundamental alignment (`alignof(max_align_t)`).
@@ -1314,8 +1316,10 @@ impl Heap {
     #[inline]
     fn find_seg<P: Pages>(&self, pages: &P, addr: usize) -> Option<(usize, usize)> {
         let key = w64(addr >> SEG_SHIFT);
+        let ngens = self.seg.ngens.load(Acquire);
+        pages.race_point(RacePoint::FindSeg);
         let c = self.seg.cap.load(Relaxed);
-        for g in 0..self.seg.ngens.load(Acquire) {
+        for g in 0..ngens {
             let table = pages.words(self.seg.hash[g].load(Acquire), gen_len(g, c) * 2);
             let mut i = seg_slot(key, table.len());
             for _ in 0..table.len() {

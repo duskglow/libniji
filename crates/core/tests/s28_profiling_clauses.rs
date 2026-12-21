@@ -120,12 +120,12 @@ fn spin_until(what: &str, buf: &[AtomicU16], off: usize, want: u64) -> u64 {
 
 fn itimer() -> Itimerval {
     let mut it = Itimerval::default();
-    assert_eq!(tm::getitimer(ITIMER_PROF, Some(&mut it)), 0);
+    assert_eq!(tm::getitimer(ITIMER_PROF, core::ptr::from_mut(&mut it)), 0);
     it
 }
 fn disposition() -> usize {
     let mut old = CSigaction::new(0, SigSet::empty(), 0);
-    assert_eq!(sg::sigaction(SIGPROF, None, Some(&mut old)), 0);
+    assert_eq!(sg::sigaction(SIGPROF, core::ptr::null(), core::ptr::from_mut(&mut old)), 0);
     old.handler
 }
 fn assert_stopped(what: &str, handler: usize) {

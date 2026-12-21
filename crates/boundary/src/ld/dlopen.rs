@@ -11,8 +11,8 @@
 //!   store; `dlclose` ([`close_entry`], DL-17) unlinks what it unloads.
 //! * **Locks.** The writer lock [`CALL`], re-entrant for its owner (a constructor may call
 //!   `dlopen`), held for the whole call; inside it [`STATE`] while the call changes the loader's
-//!   state, which `fork` waits for (DL-16c). The `&mut Loader` borrow ends before any constructor
-//!   runs. Readers take neither (`super::readers`); the lock order is written at [`CALL`].
+//!   state, which `fork` waits for (DL-16c). `STATE` is released before any IFUNC resolver or
+//!   constructor runs. Readers take neither (`super::readers`); the lock order is written at [`CALL`].
 //! * **A new set.** The name is found (the caller's object as requester), every object of the set
 //!   is opened, checked ([`niji_ld::dlopen::check`]), identified by (`st_dev`, `st_ino`) and
 //!   mapped; versions are checked; pass 1 of the relocation resolves every reference of the whole
@@ -38,12 +38,13 @@ use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entri
 use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
 use super::{AT_FDCWD, AUXV_WORDS_MAX, INITIAL_TAIL, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, START_INTERP, START_N, START_ARGS, START_ORIGIN, START_PAGE, START_RUN_PATH};
 use crate::{conv, dlerr, raw, tb};
+use core::cell::{Cell, UnsafeCell};
 use core::ffi::c_void;
 use core::mem::MaybeUninit;
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize};
 use niji_kernel::auxv::Auxv;
-use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY, SEEK_END};
+use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::cache::Cache;
 use niji_ld::dlopen::{self as dl, Mode, Refusal};
@@ -103,17 +104,119 @@ type Names = Arena<u8, NAMES, NAMES_GENS>;
 const DEPS: usize = 16 * 1024;
 const DEPS_GENS: usize = 18;
 type Deps = Arena<u32, DEPS, DEPS_GENS>;
+/// One `STB_GNU_UNIQUE` binding entry: key offset/lengths in [`Unique::bytes`], bound definition,
+/// pending `load_set` attempt tag (`0` once committed), and `alive` flag (cleared on unwind/unload
+/// so reused object slots can never match stale definitions).
+#[derive(Clone, Copy)]
+struct UniqueRow {
+    hash: u32,
+    at: usize,
+    name_len: usize,
+    version_len: usize,
+    found: SymFound,
+    pending_tag: u64,
+    alive: bool,
+}
+
 /// The unique-symbol table: (name, version) keys and the bytes of their strings, each in its own
 /// mapping that grows as needed (no count of unique names is too many; C++ libraries define
 /// hundreds). Only a failed mapping makes the binding that needed the entry fail, with a text that
-/// says memory ran out.
-type Unique = reloc::GrowTable<MapStack<reloc::UniqueEntry>, MapStack<u8>>;
+/// says memory ran out. All-zero is the empty table.
+#[repr(C)]
+struct Unique {
+    entries: MapStack<UniqueRow>,
+    bytes: MapStack<u8>,
+}
 
-/// A [`reloc::Stack`] in an anonymous private mapping of its own, moved and grown by `mremap` (the
+impl Unique {
+    fn len(&self) -> usize {
+        self.entries.items().len()
+    }
+
+    fn truncate(&mut self, n: usize) {
+        if let Some(e) = self.entries.items().get(n) {
+            let at = e.at;
+            self.entries.truncate(n);
+            self.bytes.truncate(at);
+        }
+    }
+
+    fn find_where(&self, name: &[u8], version: &[u8], my_tag: u64, keep: impl Fn(&SymFound, bool) -> bool) -> Option<SymFound> {
+        let hash = symbols::gnu_hash(name);
+        let bytes = self.bytes.items();
+        let key = |e: &UniqueRow| -> Option<(&[u8], &[u8])> {
+            let mid = e.at.checked_add(e.name_len)?;
+            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
+        };
+        self.entries
+            .items()
+            .iter()
+            .find(|e| e.alive && (e.pending_tag == 0 || e.pending_tag == my_tag) && e.hash == hash && e.name_len == name.len() && keep(&e.found, e.pending_tag != 0) && key(e) == Some((name, version)))
+            .map(|e| e.found)
+    }
+
+    fn record(&mut self, name: &[u8], version: &[u8], found: SymFound, pending_tag: u64) -> Result<(), LookupError> {
+        let at = self.bytes.items().len();
+        if !self.bytes.try_extend(name) || !self.bytes.try_extend(version) {
+            self.bytes.truncate(at);
+            return Err(LookupError::NoMemory);
+        }
+        let row = UniqueRow { hash: symbols::gnu_hash(name), at, name_len: name.len(), version_len: version.len(), found, pending_tag, alive: true };
+        if !self.entries.try_extend(&[row]) {
+            self.bytes.truncate(at);
+            return Err(LookupError::NoMemory);
+        }
+        Ok(())
+    }
+
+    /// Committed, alive defining objects recorded from index `from`.
+    fn committed_owners(&self, from: usize) -> impl Iterator<Item = usize> + '_ {
+        self.entries.items().get(from..).unwrap_or(&[]).iter().filter(|e| e.alive && e.pending_tag == 0).map(|e| e.found.obj)
+    }
+
+    /// Commit every alive entry recorded under `tag` and report each defining object.
+    fn commit_tag(&mut self, tag: u64, mut on_owner: impl FnMut(usize)) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.pending_tag == tag {
+                e.pending_tag = 0;
+                on_owner(e.found.obj);
+            }
+        }
+    }
+
+    /// Invalidate entries recorded under `tag` or defined by objects in `base..k`.
+    fn purge_tag(&mut self, tag: u64, base: usize, k: usize) {
+        for e in self.entries.items_mut() {
+            if e.alive && ((tag != 0 && e.pending_tag == tag) || (base..k).contains(&e.found.obj)) {
+                e.alive = false;
+            }
+        }
+    }
+
+    /// Invalidate entries defined by object `obj`.
+    fn purge_obj(&mut self, obj: usize) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.found.obj == obj {
+                e.alive = false;
+            }
+        }
+    }
+
+    /// Invalidate every uncommitted entry (e.g. after `fork` abandons another thread's Pass 2 load).
+    fn purge_pending(&mut self) {
+        for e in self.entries.items_mut() {
+            if e.alive && e.pending_tag != 0 {
+                e.alive = false;
+            }
+        }
+    }
+}
+
+/// A growable stack in an anonymous private mapping of its own, moved and grown by `mremap` (the
 /// loader runs under its lock and calls no allocator). All zero is the empty stack, as the zeroed
 /// `Loader` holds it. The mapping is never released: a namespace's table lives as long as it.
 #[derive(Debug)]
-pub(super) struct MapStack<T> {
+struct MapStack<T> {
     at: usize,
     len: usize,
     cap: usize,
@@ -142,9 +245,19 @@ impl<T: Copy> MapStack<T> {
         self.cap = bytes.checked_div(size).unwrap_or(0);
         true
     }
-}
 
-impl<T: Copy> reloc::Stack<T> for MapStack<T> {
+    fn items_mut(&mut self) -> &mut [T] {
+        if self.at == 0 {
+            return &mut [];
+        }
+        // UNSAFE(slice): the written prefix of the stack's own mapping, borrowed uniquely.
+        #[allow(unsafe_code)]
+        // SAFETY: as for `items`; `&mut self` guarantees exclusive access to the `len <= cap` written items.
+        unsafe {
+            core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<T>(self.at), self.len)
+        }
+    }
+
     fn items(&self) -> &[T] {
         if self.at == 0 {
             return &[];
@@ -197,7 +310,7 @@ const SHN_ABS: u16 = 0xfff1;
 #[repr(C)]
 struct Recs<T: Copy> {
     published: Grown<MaybeUninit<T>, CAP, OBJ_GENS>,
-    wide: Records<T>,
+    wide: UnsafeCell<Records<T>>,
 }
 
 impl<T: Copy> Recs<T> {
@@ -205,29 +318,51 @@ impl<T: Copy> Recs<T> {
     /// the attempt's new ones, written before `k` is advanced). Empty when they are not.
     fn upto(&self, k: usize) -> &[T] {
         if k > CAP {
-            return self.wide.slice(k).unwrap_or(&[]);
+            // UNSAFE(slice): the lock-held contiguous copy of the records past generation 0.
+            #[allow(unsafe_code)]
+            // SAFETY: caller holds `STATE` exclusively and does not mutate `wide` while the
+            // returned slice lives.
+            let wide = unsafe { &*self.wide.get() };
+            return wide.slice(k).unwrap_or(&[]);
         }
         let k = k.min(CAP);
-        // UNSAFE(slice): the initialised prefix of a MaybeUninit array.
+        // UNSAFE(slice): the initialised prefix of generation 0's MaybeUninit array.
         #[allow(unsafe_code)]
-        // SAFETY: as documented above: `k <= CAP` records of the array in place are written.
+        // SAFETY: `k <= CAP` records of generation 0 are initialised; only shared reads occur on
+        // `0..k` while this borrow lives.
         unsafe {
-            core::slice::from_raw_parts(self.published.inline().as_ptr().cast::<T>(), k)
+            core::slice::from_raw_parts(self.published.inline_ptr().cast::<T>(), k)
         }
     }
 
     /// Room for records `0..len`: the published generations, and past [`CAP`] the lock-held copy
     /// (filled with the `written` records the first time); `false` when a mapping cannot be made.
-    fn reserve(&mut self, len: usize, written: usize) -> bool {
+    fn reserve(&self, len: usize, written: usize) -> bool {
         if len <= CAP {
             return true;
         }
-        if !self.published.reserve(len) || !self.wide.reserve(len) {
+        if !self.published.reserve(len) {
             return false;
         }
-        for i in self.wide.len()..written.min(CAP) {
-            let Some(&r) = self.upto(written.min(CAP)).get(i) else { return false };
-            if !self.wide.set(i, r) {
+        let wide_len = {
+            // UNSAFE(slice): grow the lock-held contiguous copy under `STATE`.
+            #[allow(unsafe_code)]
+            // SAFETY: caller holds `STATE` exclusively and no `upto` slice into `wide` is live.
+            let wide = unsafe { &mut *self.wide.get() };
+            if !wide.reserve(len) {
+                return false;
+            }
+            wide.len()
+        };
+        let init_cap = written.min(CAP);
+        for i in wide_len..init_cap {
+            let Some(&r) = self.upto(init_cap).get(i) else { return false };
+            // UNSAFE(slice): mirror generation 0 record `i` into the lock-held wide buffer.
+            #[allow(unsafe_code)]
+            // SAFETY: caller holds `STATE` exclusively; the `upto(init_cap)` borrow was over
+            // `published` (not `wide`) and has ended before this mutable borrow of `wide`.
+            let ok = unsafe { (&mut *self.wide.get()).set(i, r) };
+            if !ok {
                 return false;
             }
         }
@@ -235,12 +370,14 @@ impl<T: Copy> Recs<T> {
     }
 
     /// Write record `i` in both copies (the room reserved).
-    fn set(&mut self, i: usize, v: T) {
-        if let Some(s) = self.published.get_mut(i) {
-            *s = MaybeUninit::new(v);
-        }
-        if i >= CAP || self.wide.len() > 0 {
-            let _ = self.wide.set(i, v);
+    fn set(&self, i: usize, v: T) {
+        let _ = self.published.write(i, MaybeUninit::new(v));
+        // UNSAFE(slice): mirror record `i` in the lock-held wide buffer once allocated.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no `upto` slice into `wide` is live.
+        let wide = unsafe { &mut *self.wide.get() };
+        if i >= CAP || wide.len() > 0 {
+            let _ = wide.set(i, v);
         }
     }
 
@@ -275,6 +412,8 @@ struct Uniq<'a> {
     /// definer is in: each namespace has its own table (the entries of one table, filtered).
     space: u16,
     nodes: &'a Nodes,
+    /// Pending `load_set` tag (`0` for committed `dlsym`/`lazy` lookups).
+    tag: u64,
 }
 
 /// The bindings one `dlopen`'s relocations made (DL-17): per new object (index - `base`), a row of
@@ -302,19 +441,19 @@ impl Binds {
 impl UniqueRegistry for Uniq<'_> {
     fn find(&self, name: &[u8], version: &[u8]) -> Option<SymFound> {
         let space = self.space;
-        let mine = |f: &SymFound| self.nodes.get(f.obj).is_some_and(|nd| nd.ns == space);
+        let mine = |f: &SymFound, own_pending: bool| self.nodes.get(f.obj).is_some_and(|nd| !nd.gone.get() && (own_pending || !nd.loading.get()) && nd.ns.get() == space);
         if space != 0 {
             // No start-time binding outside the base namespace: a miss is looked up in the scope.
-            return self.table.find_where(name, version, mine);
+            return self.table.find_where(name, version, self.tag, mine);
         }
-        self.table.find_where(name, version, mine).or_else(|| {
+        self.table.find_where(name, version, self.tag, mine).or_else(|| {
             let want = if version.is_empty() { Want::Default } else { Want::Version(version) };
             let f = symbols::lookup(self.syms, symbols::Scope::global(self.start), &Request::new(name, want), &mut symbols::ScopeOrder).ok()??;
             (f.def.st.bind() == STB_GNU_UNIQUE).then_some(f)
         })
     }
     fn record(&mut self, name: &[u8], version: &[u8], found: SymFound) -> Result<(), LookupError> {
-        self.table.record(name, version, found)
+        self.table.record(name, version, found, self.tag)
     }
     fn bound(&mut self, by: usize, found: &SymFound) {
         let Some(b) = self.binds.as_deref_mut() else { return };
@@ -330,6 +469,7 @@ const DT_RPATH: u64 = 15;
 const DT_RUNPATH: u64 = 29;
 const S_IFMT: u32 = 0o170_000;
 const S_IFDIR: u32 = 0o040_000;
+const S_IFREG: u32 = 0o100_000;
 const MAP_NORESERVE_I32: i32 = 0x4000;
 const FUTEX_WAIT_PRIVATE: i64 = 128;
 const FUTEX_WAKE_PRIVATE: i64 = 129;
@@ -339,79 +479,81 @@ const FUTEX_WAKE_PRIVATE: i64 = 129;
 #[repr(C)]
 struct Node {
     /// `l_addr`: the load bias.
-    l_addr: usize,
+    l_addr: Cell<usize>,
     /// `l_name`: the NUL-terminated name (`""` for the program).
-    l_name: usize,
+    l_name: Cell<usize>,
     /// `l_ld`: the run-time address of the dynamic section.
-    l_ld: usize,
+    l_ld: Cell<usize>,
     /// `l_next`: the next node, published with Release.
     l_next: AtomicUsize,
     /// `l_prev`.
-    l_prev: usize,
+    l_prev: AtomicUsize,
     /// The file's identity (start-time program: `u64::MAX`).
-    dev: u64,
-    ino: u64,
+    dev: Cell<u64>,
+    ino: Cell<u64>,
     /// The mapped range [`lo`, `hi`): which object a caller address is in.
-    lo: usize,
-    hi: usize,
+    lo: Cell<usize>,
+    hi: Cell<usize>,
     /// Direct `dlopen` calls holding it (saturating, DL-17 reads it).
-    opens: u32,
+    opens: Cell<u32>,
     /// Pending C++ `thread_local` destructors of any thread registered with an address in it
     /// ([`pin_entry`], spec s1_2_c_6): it stays loaded while any is left.
-    pins: u32,
+    pins: Cell<u32>,
     /// Never unloaded (initial, `RTLD_NODELETE`, `DF_1_NODELETE`, or `opens` or `pins` saturated).
-    nodelete: bool,
+    nodelete: Cell<bool>,
     /// In the global scope.
-    global: bool,
+    global: Cell<bool>,
     /// Its link-map namespace (DL-22, D-27.110; 0 the base one): in the padding before `deps`.
-    ns: u16,
+    ns: Cell<u16>,
     /// Its dependencies (indices), a span of the dependency arena.
-    deps: (u32, u32),
+    deps: Cell<(u32, u32)>,
     /// Its path (a span of the path arena, NUL after it): `$ORIGIN` and messages.
-    path: (u32, u32),
+    path: Cell<(u32, u32)>,
     /// Its finalisation words: `DT_FINI_ARRAY` address and length, `DT_FINI`.
-    fini: [u64; 3],
+    fini: Cell<[u64; 3]>,
     /// A `dlopen`ed object's read-only file mapping (address, length), which its `Obj` reads.
-    file: (usize, usize),
+    file: Cell<(usize, usize)>,
     /// A `dlopen`ed object's reservation (base, span): what DL-17 (and a failed attempt) unmaps.
-    reserve: (u64, u64),
+    reserve: Cell<(u64, u64)>,
     /// A `dlopen`ed object: the root of the call that loaded it, whose local scope it was relocated
     /// with (`RTLD_NEXT` and `RTLD_DEFAULT` from it search that scope, probe P-5); itself once that
     /// root is unloaded.
-    root: u32,
+    root: Cell<u32>,
     /// The objects its relocations bound to outside itself (indices), a span of the dependency
     /// arena: they stay loaded while it does (DL-17, probe `== close` C-3).
-    binds: (u32, u32),
+    binds: Cell<(u32, u32)>,
     /// `dlclose` (or the exit) is running its finalisers (DL-17).
-    finalising: bool,
+    finalising: Cell<bool>,
     /// Unloaded (DL-17): out of the chain, the scopes and the readers' table; its memory is
     /// unmapped and the slot reusable once `freed`.
-    gone: bool,
-    freed: bool,
+    gone: Cell<bool>,
+    freed: Cell<bool>,
+    /// Reserved by an in-flight `dlopen` while Pass 2 IFUNC resolvers run outside `STATE`.
+    loading: Cell<bool>,
 }
 
-/// The loader's state (module documentation).
+/// The loader's state (module documentation). Every mutable field uses interior mutability so
+/// writers hold `&Loader` (never `&mut Loader`), avoiding aliasing with lock-free readers.
 #[repr(C)]
 struct Loader {
     /// Objects loaded (`objs[..n]`, `syms[..n]` initialised).
-    n: usize,
+    n: Cell<usize>,
     /// Entries of `global`.
-    n_global: usize,
+    n_global: Cell<usize>,
     /// The start-time objects (`ld.so` included when it joined at adoption), and how many of them
     /// are global: the start's own global scope, `global[..n_start_global]`.
-    n_start: usize,
-    n_start_global: usize,
+    n_start: Cell<usize>,
+    n_start_global: Cell<usize>,
     /// The namespace's `STB_GNU_UNIQUE` table (plan §2): the first definition bound for a (name,
-    /// version) is every later binding's; `unique_mark` is its length when a `dlopen` began.
-    unique: Unique,
-    unique_mark: usize,
+    /// version) is every later binding's.
+    unique: UnsafeCell<Unique>,
     /// The namespace the `dlopen` or `dlmopen` in progress loads into (DL-22; 0 otherwise): the
     /// objects it matches by name or file are this namespace's and the shared ones ([`Loader::shared`]).
-    space: u16,
+    space: Cell<u16>,
     /// `dlopen`ed objects whose constructors started, in that order (destructors run backwards).
     n_log: AtomicUsize,
-    log: Spill<u32, CAP>,
-    global: Spill<usize, CAP>,
+    log: UnsafeCell<Spill<u32, CAP>>,
+    global: UnsafeCell<Spill<usize, CAP>>,
     /// The link-map nodes: the first [`CAP`] in [`NODES`] (DL-23), then the directory of their
     /// later generations.
     nodes: Nodes,
@@ -421,49 +563,51 @@ struct Loader {
     readers: Gens<CAP, OBJ_GENS>,
     /// Objects every table and the scratch of `dlclose` and the exit have room for ([`grow_to`];
     /// below [`CAP`]: [`CAP`]).
-    room: usize,
+    room: Cell<usize>,
     /// [`Scratch`]'s address once the count passed [`CAP`] (0: not made).
-    scratch: usize,
+    scratch: Cell<usize>,
     /// Finalisers of a `dlclose` or the exit past a [`Finis`]'s [`CAP`] in place: entries
     /// `0..fin_top` belong to the calls in progress (nested by a destructor's `dlclose`, last in
     /// first out). Never moved: [`Finis::run`] reads them without the loader.
     fin: Grown<Fin, CAP, OBJ_GENS>,
-    fin_top: usize,
+    fin_top: Cell<usize>,
     /// The dependency lists (`Node::deps`, `Node::binds`) and the paths (`Node::path`): spans of
     /// arenas that grow by generations never moved ([`Arena`]); their tops are the attempt marks.
     deps: Deps,
     names: Names,
-    /// The static surplus's places for `dlopen`ed modules (DL-16d) and their count when the
-    /// current `load_set` began ([`unwind`] takes back the later ones).
-    surplus: ltls::Surplus<super::Places>,
-    tls_mark: usize,
+    /// The static surplus's places for `dlopen`ed modules (DL-16d).
+    surplus: UnsafeCell<ltls::Surplus<super::Places>>,
     /// `__niji_thread_walk`'s address once looked up (0: not yet).
-    thread_walk: usize,
+    thread_walk: Cell<usize>,
     /// The C library's object index once the first load into a namespace other than the base one
     /// looked it up (0: not yet, or none; index 0 is the program): [`Loader::shared`] (DL-22).
-    libc: usize,
+    libc: Cell<usize>,
     /// `__niji_owner_unload`'s address once looked up (0: not yet).
-    owner_unload: usize,
+    owner_unload: Cell<usize>,
     /// The TLS module IDs of `dlopen`ed modules (DL-17: an unloaded module's ID is reused).
-    ids: ltls::ModuleIds,
+    ids: UnsafeCell<ltls::ModuleIds>,
     /// The free bits of module IDs past the ones `ids` holds (DL-PROCESS-OBJECTS part 3), grown by
     /// the `dlopen` that takes such an ID ([`tls_room_past`]).
-    ids_more: Wide<u64>,
+    ids_more: UnsafeCell<Wide<u64>>,
     /// Unloaded objects still mapped: (index, whether the reader parity flipped since it was
     /// unpublished; [`reclaim`]).
-    n_retired: usize,
-    retired: Spill<(u32, bool), CAP>,
+    n_retired: Cell<usize>,
+    retired: UnsafeCell<Spill<(u32, bool), CAP>>,
     /// Freed slots below `n` (unloaded, unmapped, their grace period over): a new set that fits in
     /// a run of them goes there instead of the top ([`settle`]).
-    holes: usize,
+    holes: Cell<usize>,
     /// A set went below the top at least once: index order is no longer load order, so the chain's
     /// tail is found by walking it ([`chain_tail`]).
-    reordered: bool,
+    reordered: Cell<bool>,
+    /// Monotonic counter incremented on every set publication (detects nested Pass 2 publications).
+    publish_seq: Cell<u64>,
+    /// Monotonic non-zero tag assigned to each `load_set` attempt's pending `STB_GNU_UNIQUE` rows.
+    unique_tag: Cell<u64>,
     /// The program's `$ORIGIN` (DL-RUNPATH, [`program_origin`]): `origin[..origin_len]`, published
     /// once (`origin_len` 0: not known); `origin_tried` once looked up.
-    origin_tried: bool,
+    origin_tried: Cell<bool>,
     origin_len: AtomicUsize,
-    origin: [u8; search::PATH_MAX],
+    origin: UnsafeCell<[u8; search::PATH_MAX]>,
 }
 
 /// One finaliser entry of a [`Finis`] past its [`CAP`] in place.
@@ -480,7 +624,7 @@ impl ZeroValid for Fin {}
 /// exit's order, a new set's scope, `dlsym`'s scope), in a mapping of its own made by the `dlopen`
 /// that first passes [`CAP`] and sized by every `dlopen` that grows the count ([`grow_to`]), so
 /// `dlclose` and the exit never allocate. Within [`CAP`] the stack arrays serve, as before. Taken
-/// only by the lock holder, once per call ([`scratch`]).
+/// only by the lock holder, non-recursively ([`with_scratch_mut`]).
 struct Scratch {
     keep: Wide<bool>,
     stack: Wide<u32>,
@@ -503,20 +647,21 @@ impl Scratch {
     }
 }
 
-/// The loader's [`Scratch`] (`None` while the count never passed [`CAP`]). The caller holds the
-/// lock and takes it once per call, before any foreign code runs and with no other borrow of it
-/// live, as [`loader`] does.
-fn scratch(l: &Loader) -> Option<&'static mut Scratch> {
-    if l.scratch == 0 {
-        return None;
+/// Run `f` with the loader's [`Scratch`] (`None` while the count never passed [`CAP`]). The caller
+/// holds `STATE` and calls this non-recursively, before any foreign code runs, so the borrow ends
+/// when `f` returns.
+fn with_scratch_mut<R>(l: &Loader, f: impl FnOnce(Option<&mut Scratch>) -> R) -> R {
+    let at = l.scratch.get();
+    if at == 0 {
+        return f(None);
     }
     // UNSAFE(slice): the loader's scratch in its own mapping.
     #[allow(unsafe_code)]
-    // SAFETY: `l.scratch` is a private read-write mapping of `size_of::<Scratch>()` bytes, page
+    // SAFETY: `at` is a private read-write mapping of `size_of::<Scratch>()` bytes, page
     // aligned, made by `grow_to` and never unmapped; all-zero is a valid `Scratch` (empty buffers).
-    // Only the lock holder calls this, once per call with no borrow of it surviving the call, and
-    // no foreign code runs while it is borrowed.
-    Some(unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Scratch>(l.scratch) })
+    // Only the `STATE` lock holder calls this, non-recursively, and the borrow ends when `f` returns.
+    let s = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Scratch>(at) };
+    f(Some(s))
 }
 
 /// `n` entries of scratch filled with `fill`: `inline` (the stack array within [`CAP`]) when it holds
@@ -574,27 +719,16 @@ fn gen0_nodes() -> &'static [Node; CAP] {
     // UNSAFE(slice): the link-map nodes in `ld.so`'s data.
     #[allow(unsafe_code)]
     // SAFETY: NODES.nodes is a zero-filled, 64-byte aligned array of CAP Nodes (all-zero is a valid
-    // Node; its words are atomics, readable through a shared reference). Reached only by the start
-    // (one thread, before any `Loader` exists) and through the one live `&Loader` ([`Nodes`]);
-    // readers read published fields by address.
+    // Node; every field uses interior mutability `Cell`/`AtomicUsize`, so a shared reference never
+    // aliases lock-free readers reading published fields).
     unsafe { &*core::ptr::with_exposed_provenance::<[Node; CAP]>(nodes_base()) }
-}
-
-/// [`gen0_nodes`] for their one writer.
-fn gen0_nodes_mut() -> &'static mut [Node; CAP] {
-    // UNSAFE(slice): the link-map nodes in `ld.so`'s data, for their one writer.
-    #[allow(unsafe_code)]
-    // SAFETY: as in `gen0_nodes`; reached only by the start (one thread, before any `Loader`
-    // exists) and through the one live `&mut Loader` ([`Nodes`]), so no other reference to the
-    // nodes is live (readers hold none: they read by address).
-    unsafe { &mut *core::ptr::with_exposed_provenance_mut::<[Node; CAP]>(nodes_base()) }
 }
 
 /// The loader's view of the link-map nodes (DL-PROCESS-OBJECTS part 2): the first [`CAP`] in
 /// [`NODES`], then generations never moved ([`Gens`]), so a node's address (a handle, a link map)
-/// stays valid for the process. A field of [`Loader`], so the `&mut Loader` holder (one at a time,
-/// under the lock) is their one writer, as when they were the loader's own bytes. All-zero is the
-/// view with no later generation.
+/// stays valid for the process. Accessed only via shared `&Node` references (interior mutability)
+/// so writers under `STATE` never alias lock-free readers. All-zero is the view with no later
+/// generation.
 #[repr(C)]
 struct Nodes {
     gens: Gens<CAP, OBJ_GENS>,
@@ -628,23 +762,8 @@ impl Nodes {
         #[allow(unsafe_code)]
         // SAFETY: `at` is node `i` of a generation `reserve` mapped (read-write, page aligned, never
         // unmapped; a node is 176 bytes, so every one is 8-byte aligned); all-zero is a valid Node;
-        // the borrow of the loader keeps its one writer away; readers read by address.
+        // every field uses interior mutability, so shared references never alias lock-free readers.
         Some(unsafe { &*core::ptr::with_exposed_provenance::<Node>(at) })
-    }
-
-    fn get_mut(&mut self, i: usize) -> Option<&mut Node> {
-        if i < CAP {
-            return gen0_nodes_mut().get_mut(i);
-        }
-        let at = self.addr(i);
-        if at == 0 {
-            return None;
-        }
-        // UNSAFE(slice): one node of a mapped generation, for its one writer.
-        #[allow(unsafe_code)]
-        // SAFETY: as in `get`; `&mut self` is reached only through the one `&mut Loader`, so no other
-        // reference to the node is live (readers hold none: they read by address).
-        Some(unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Node>(at) })
     }
 
     /// Nodes `0..n` in order (as far as they are mapped).
@@ -661,20 +780,6 @@ impl core::ops::Index<usize> for Nodes {
         match self.get(i) {
             Some(n) => n,
             None => &gen0_nodes()[i],
-        }
-    }
-}
-
-impl core::ops::IndexMut<usize> for Nodes {
-    // As `index`.
-    #[allow(clippy::indexing_slicing)]
-    fn index_mut(&mut self, i: usize) -> &mut Node {
-        if i < CAP || self.addr(i) == 0 {
-            return &mut gen0_nodes_mut()[i];
-        }
-        match self.get_mut(i) {
-            Some(n) => n,
-            None => &mut gen0_nodes_mut()[i],
         }
     }
 }
@@ -698,10 +803,13 @@ pub(super) fn start_name(k: usize) -> usize {
 /// program's) and no `l_next` yet ([`link_next`]). `name` is a NUL-terminated string kept for the
 /// process's lifetime. The node's address, or 0 when `k` is past the nodes ([`CAP`]).
 pub(super) fn start_node(k: usize, l_addr: usize, name: usize, l_ld: usize, prev: usize) -> usize {
-    let Some(node) = gen0_nodes_mut().get_mut(k) else { return 0 };
-    (node.l_addr, node.l_name, node.l_ld, node.l_prev) = (l_addr, name, l_ld, prev);
+    let Some(node) = gen0_nodes().get(k) else { return 0 };
+    node.l_addr.set(l_addr);
+    node.l_name.set(name);
+    node.l_ld.set(l_ld);
+    node.l_prev.store(prev, Relaxed);
     node.l_next.store(0, Relaxed);
-    core::ptr::from_ref(&*node).expose_provenance()
+    core::ptr::from_ref(node).expose_provenance()
 }
 
 /// Link `next` after start-time node `k` (DL-23, [`super::link`], one thread).
@@ -724,9 +832,13 @@ impl Reentrant {
         Reentrant { word: AtomicU32::new(0), owner: AtomicUsize::new(0), depth: AtomicUsize::new(0) }
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn futex(&self, op: i64, val: u32) {
         let addr = self.word.as_ptr().cast::<c_void>();
-        let _ = crate::ffi_sys::niji_sys_futex(addr, op, i64::from(val), core::ptr::null(), core::ptr::null_mut(), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `futex(2)`.
+            unsafe { crate::ffi_sys::niji_sys_futex(addr, op, i64::from(val), core::ptr::null(), core::ptr::null_mut(), 0) };
     }
 
     fn lock(&self) {
@@ -1081,12 +1193,57 @@ extern "C" fn fork_step(step: usize) -> usize {
         0 => STATE.lock(),
         1 => STATE.unlock(),
         _ => {
+            super::readers::after_fork_child();
+            if !CALL.held_by_caller() && LOADER.load(Acquire) != 0 {
+                cleanup_abandoned_loading();
+            }
             STATE.unlock();
             CALL.reset_in_child();
-            super::readers::after_fork_child();
         }
     }
     0
+}
+
+/// Unwind any in-flight Pass 2 `loading` slots owned by a thread that vanished across `fork` so
+/// they cannot stay permanently pinned or return unusable handles in the child.
+#[cold]
+#[inline(never)]
+fn cleanup_abandoned_loading() {
+    let Some(l) = loader() else { return };
+    let ln = l.n.get();
+    let mut any = false;
+    for i in l.n_start.get()..ln {
+        if l.nodes.get(i).is_some_and(|nd| !nd.gone.get() && nd.loading.get()) {
+            any = true;
+            unwind_objects(l, i, i.saturating_add(1));
+            l.with_unique_mut(|u| u.purge_obj(i));
+            if let Some(nd) = l.nodes.get(i) {
+                free_slot(nd);
+            }
+            l.holes.set(l.holes.get().saturating_add(1));
+        }
+    }
+    if any {
+        l.with_unique_mut(|u| u.purge_pending());
+        let ng = l.n_global.get();
+        let w = l.with_global_mut(|global| {
+            let mut w = 0usize;
+            for r in 0..ng {
+                let g = global.get(r).copied().unwrap_or(usize::MAX);
+                if !l.gone(g) {
+                    if let Some(slot) = global.get_mut(w) {
+                        *slot = g;
+                    }
+                    w = w.saturating_add(1);
+                }
+            }
+            w
+        });
+        l.n_global.set(w);
+        l.space.set(0);
+        lazy::after_load();
+        reclaim(l);
+    }
 }
 
 /// `dlopen(file, mode)` (`lmid` [`LMID_CALLER`]) or `dlmopen(lmid, file, mode)` called from
@@ -1105,7 +1262,7 @@ extern "C" fn entry(file: usize, mode: i32, caller: usize, lmid: i64) -> usize {
 }
 
 /// The address of node `i` (its link map) once the loader's state exists, else 0; no reference to
-/// the state is made (readers call this while a `dlopen` may hold `&mut Loader`).
+/// the state is made.
 pub(super) fn node_address(i: usize) -> usize {
     let at = LOADER.load(Acquire);
     if at == 0 {
@@ -1125,39 +1282,47 @@ pub(super) fn reader_entry(i: usize) -> usize {
     Gens::<CAP, OBJ_GENS>::at_in(at.wrapping_add(core::mem::offset_of!(Loader, readers)), 0, super::readers::ENTRY_BYTES, i)
 }
 
-/// The loader, made (with the start-time objects) at the first call. The caller holds the lock
-/// and drops the borrow before any foreign code runs, so no two `&mut Loader` are ever live.
-fn loader() -> Option<&'static mut Loader> {
+/// Initialise a freshly mapped [`Loader`] at `at` before it is published in [`LOADER`].
+/// Any borrow of `at` ends before this returns so the caller can `munmap` on failure without a
+/// dangling reference.
+fn init_loader(at: usize) -> bool {
+    // UNSAFE(slice): freshly mapped loader state, not yet published to any other thread.
+    #[allow(unsafe_code)]
+    // SAFETY: `at` is a private read-write mapping of `size_of::<Loader>()` bytes, page-aligned,
+    // just mapped by `loader()` and not yet published in `LOADER`; a zeroed `Loader` is valid.
+    // The borrow ends before this function returns.
+    let l: &Loader = unsafe { &*core::ptr::with_exposed_provenance::<Loader>(at) };
+    if !adopt_start(l) {
+        return false;
+    }
+    if origin_listed(l) {
+        look_up_origin(l);
+    }
+    dladdr::keep_start_paths(l);
+    // After the kept paths: a start-time object without `DT_SONAME` has its given name by now.
+    adopt_deps(l, l.n_start.get())
+}
+
+/// The loader, made (with the start-time objects) at the first call. Returns `&'static Loader`
+/// (never `&mut Loader`), with interior mutability for lock-held fields, so lock-free readers
+/// never alias a `&mut` over concurrently read loader tables.
+fn loader() -> Option<&'static Loader> {
     let mut at = LOADER.load(Acquire);
-    let fresh = at == 0;
-    if fresh {
+    if at == 0 {
         let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32 | MAP_NORESERVE_I32;
         at = raw::mmap(0, size_of::<Loader>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0).ok()?;
-    }
-    // UNSAFE(slice): the loader's state in its own mapping.
-    #[allow(unsafe_code)]
-    // SAFETY: `at` is a private read-write mapping of size_of::<Loader>() bytes, page-aligned, made
-    // above or by an earlier call and never unmapped. A zeroed Loader is valid (integers, atomics,
-    // bools, MaybeUninit). Only the lock holder calls this, and every caller drops the borrow before
-    // foreign code (a constructor that may re-enter) runs, so this is the only live reference.
-    let l = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Loader>(at) };
-    if fresh {
-        if !adopt_start(l) {
-            let _ = raw::munmap(at, size_of::<Loader>());
-            return None;
-        }
-        if origin_listed(l) {
-            look_up_origin(l);
-        }
-        dladdr::keep_start_paths(l);
-        // After the kept paths: a start-time object without `DT_SONAME` has its given name by now.
-        if !adopt_deps(l, l.n_start) {
+        if !init_loader(at) {
             let _ = raw::munmap(at, size_of::<Loader>());
             return None;
         }
         LOADER.store(at, Release);
     }
-    Some(l)
+    // UNSAFE(slice): the published loader state in its own mapping.
+    #[allow(unsafe_code)]
+    // SAFETY: `at` is a private read-write mapping of `size_of::<Loader>()` bytes, page-aligned,
+    // initialised before `LOADER` was published and never unmapped; every mutable field is wrapped
+    // in `Cell`, `Atomic*`, or `UnsafeCell`.
+    Some(unsafe { &*core::ptr::with_exposed_provenance::<Loader>(at) })
 }
 
 impl Loader {
@@ -1165,12 +1330,131 @@ impl Loader {
         self.nodes.addr(i)
     }
 
+    /// Exclusively access the lock-held `STB_GNU_UNIQUE` table.
+    pub(super) fn with_unique_mut<R>(&self, f: impl FnOnce(&mut Unique) -> R) -> R {
+        // UNSAFE(slice): lock-held unique-symbol table.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no other borrow of `unique` is live.
+        let table = unsafe { &mut *self.unique.get() };
+        f(table)
+    }
+
+    /// Current entry count of the `STB_GNU_UNIQUE` table.
+    pub(super) fn unique_len(&self) -> usize {
+        // UNSAFE(slice): read length of the lock-held unique-symbol table.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no mutable borrow of `unique` is live.
+        unsafe { (&*self.unique.get()).len() }
+    }
+
+    /// Allocate a non-zero tag for one `load_set` attempt's pending `STB_GNU_UNIQUE` rows.
+    fn next_unique_tag(&self) -> u64 {
+        let next = self.unique_tag.get().wrapping_add(1);
+        let tag = if next == 0 { 1 } else { next };
+        self.unique_tag.set(tag);
+        tag
+    }
+
+    /// Exclusively access the lock-held global scope list.
+    fn with_global_mut<R>(&self, f: impl FnOnce(&mut Spill<usize, CAP>) -> R) -> R {
+        // UNSAFE(slice): lock-held global scope list.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no slice borrow of `global` is live.
+        let global = unsafe { &mut *self.global.get() };
+        f(global)
+    }
+
+    /// Exclusively access the lock-held constructor log list.
+    fn with_log_mut<R>(&self, f: impl FnOnce(&mut Spill<u32, CAP>) -> R) -> R {
+        // UNSAFE(slice): lock-held constructor log list.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no slice borrow of `log` is live.
+        let log = unsafe { &mut *self.log.get() };
+        f(log)
+    }
+
+    /// Exclusively access the lock-held retired objects list.
+    fn with_retired_mut<R>(&self, f: impl FnOnce(&mut Spill<(u32, bool), CAP>) -> R) -> R {
+        // UNSAFE(slice): lock-held retired objects list.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no other borrow of `retired` is live.
+        let retired = unsafe { &mut *self.retired.get() };
+        f(retired)
+    }
+
+    /// Exclusively access the lock-held static TLS surplus allocator.
+    fn with_surplus_mut<R>(&self, f: impl FnOnce(&mut ltls::Surplus<super::Places>) -> R) -> R {
+        // UNSAFE(slice): lock-held static TLS surplus allocator.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no other borrow of `surplus` is live.
+        let surplus = unsafe { &mut *self.surplus.get() };
+        f(surplus)
+    }
+
+    /// Whether the static TLS surplus table is currently full.
+    fn surplus_is_full(&self) -> bool {
+        // UNSAFE(slice): query lock-held static TLS surplus allocator.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no mutable borrow of `surplus` is live.
+        unsafe { (&*self.surplus.get()).is_full() }
+    }
+
+    /// Exclusively access the lock-held TLS module ID allocator and its overflow bitmap.
+    fn with_ids_mut<R>(&self, f: impl FnOnce(&mut ltls::ModuleIds, &mut Wide<u64>) -> R) -> R {
+        // UNSAFE(slice): lock-held TLS module ID allocator.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no other borrow of `ids` is live.
+        let ids = unsafe { &mut *self.ids.get() };
+        // UNSAFE(slice): lock-held overflow bitmap for TLS module IDs.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively; `ids_more` is disjoint from `ids` and no other
+        // borrow of `ids_more` is live.
+        let more = unsafe { &mut *self.ids_more.get() };
+        f(ids, more)
+    }
+
+    /// Highest module ID currently tracked by the TLS module ID allocator.
+    fn ids_top(&self, floor: u64) -> u64 {
+        // UNSAFE(slice): query lock-held TLS module ID allocator.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and no mutable borrow of `ids` is live.
+        unsafe { (&*self.ids.get()).top(floor) }
+    }
+
+    /// Published program `$ORIGIN` bytes (empty if unknown).
+    fn origin_bytes(&self) -> &[u8] {
+        let len = self.origin_len.load(Relaxed).min(search::PATH_MAX);
+        if len == 0 {
+            return &[];
+        }
+        // UNSAFE(slice): published prefix of the program `$ORIGIN` buffer.
+        #[allow(unsafe_code)]
+        // SAFETY: `origin[..len]` was written once before `origin_len` was stored with Release and
+        // is never mutated again.
+        unsafe { core::slice::from_raw_parts(self.origin.get().cast::<u8>(), len) }
+    }
+
+    /// Publish the program `$ORIGIN` bytes once (before `origin_len` becomes non-zero).
+    fn set_origin(&self, dir: &[u8]) {
+        if dir.is_empty() || dir.len() > search::PATH_MAX {
+            return;
+        }
+        // UNSAFE(slice): write the program `$ORIGIN` buffer once before publishing `origin_len`.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively; `origin_len` is still 0, so no reader reads
+        // `origin`; `dir.len() <= search::PATH_MAX` fits inside the buffer.
+        unsafe {
+            core::ptr::copy_nonoverlapping(dir.as_ptr(), self.origin.get().cast::<u8>(), dir.len());
+        }
+        self.origin_len.store(dir.len(), Release);
+    }
+
     /// Room in every object table for objects `0..len` and, past [`CAP`], the scratch of the calls
     /// that must not allocate (DL-PROCESS-OBJECTS part 2): called before object `len - 1` is written
     /// (`written` records are). `false` when a mapping cannot be made (the call fails with
     /// `cannot allocate memory`; what was mapped stays, as every generation does).
-    fn grow_to(&mut self, len: usize, written: usize) -> bool {
-        if len <= self.room.max(CAP) {
+    fn grow_to(&self, len: usize, written: usize) -> bool {
+        if len <= self.room.get().max(CAP) {
             return true;
         }
         grow_cold(self, len, written)
@@ -1178,7 +1462,7 @@ impl Loader {
 
     /// Copy `s` and a NUL into the path arena: its span; `None` only when the arena cannot grow (no
     /// memory).
-    fn keep(&mut self, s: &[u8]) -> Option<(u32, u32)> {
+    fn keep(&self, s: &[u8]) -> Option<(u32, u32)> {
         let start = self.names.append(s, 0)?;
         Some((u32::try_from(start).ok()?, u32::try_from(s.len()).ok()?))
     }
@@ -1189,8 +1473,8 @@ impl Loader {
     }
 
     fn path(&self, i: usize) -> &[u8] {
-        let Some(&Node { path, .. }) = self.nodes.get(i) else { return b"" };
-        self.path_span(path).unwrap_or(b"")
+        let Some(nd) = self.nodes.get(i) else { return b"" };
+        self.path_span(nd.path.get()).unwrap_or(b"")
     }
 
     /// The entries of dependency-arena span `(a, b)`.
@@ -1199,16 +1483,21 @@ impl Loader {
     }
 
     fn deps_of(&self, i: usize) -> &[u32] {
-        self.nodes.get(i).map_or(&[], |nd| self.dep_span(nd.deps))
+        self.nodes.get(i).map_or(&[], |nd| self.dep_span(nd.deps.get()))
     }
 
     fn binds_of(&self, i: usize) -> &[u32] {
-        self.nodes.get(i).map_or(&[], |nd| self.dep_span(nd.binds))
+        self.nodes.get(i).map_or(&[], |nd| self.dep_span(nd.binds.get()))
     }
 
     /// Whether object `j` is unloaded (its memory may be gone: never read its `Obj`).
     fn gone(&self, j: usize) -> bool {
-        self.nodes.get(j).is_none_or(|nd| nd.gone)
+        self.nodes.get(j).is_none_or(|nd| nd.gone.get())
+    }
+
+    /// Whether object `j` is currently reserved by an in-flight Pass 2 `dlopen`.
+    pub(super) fn loading(&self, j: usize) -> bool {
+        self.nodes.get(j).is_some_and(|nd| nd.loading.get())
     }
 
     /// The index of the node at `addr`.
@@ -1218,25 +1507,53 @@ impl Loader {
 
     /// The global scope.
     fn global(&self) -> &[usize] {
-        self.global.slice(self.n_global).unwrap_or(&[])
+        // UNSAFE(slice): read lock-held global scope prefix.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and does not mutate `global` while the slice lives.
+        let global = unsafe { &*self.global.get() };
+        global.slice(self.n_global.get()).unwrap_or(&[])
+    }
+
+    /// The start-time global scope prefix (`global[..n_start_global]`).
+    pub(super) fn start_global(&self) -> &[usize] {
+        // UNSAFE(slice): read lock-held start-time global scope prefix.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and does not mutate `global` while the slice lives.
+        let global = unsafe { &*self.global.get() };
+        global.slice(self.n_start_global.get()).unwrap_or(&[])
     }
 
     /// The constructor log.
     fn log(&self) -> &[u32] {
-        self.log.slice(self.n_log.load(Relaxed)).unwrap_or(&[])
+        // UNSAFE(slice): read lock-held constructor log prefix.
+        #[allow(unsafe_code)]
+        // SAFETY: caller holds `STATE` exclusively and does not mutate `log` while the slice lives.
+        let log = unsafe { &*self.log.get() };
+        log.slice(self.n_log.load(Relaxed)).unwrap_or(&[])
     }
 
-    /// The object whose `DT_SONAME` is `name`, among the first `k`.
+    /// The object whose `DT_SONAME` is `name`, among the first `k` (excluding in-flight Pass 2 slots).
     fn by_soname(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname == Some(name) && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname == Some(name) && self.in_space(j))
     }
 
     /// An object without `DT_SONAME` loaded by the bare name `name` (a `DT_NEEDED` entry or a
-    /// `dlopen` name; probed: the reference matches that name too).
+    /// `dlopen` name; probed: the reference matches that name too), excluding in-flight Pass 2 slots.
     fn by_given(&self, name: &[u8], k: usize) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone) && o.soname.is_none() && o.name == name && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname.is_none() && o.name == name && self.in_space(j))
+    }
+
+    /// Whether an in-flight Pass 2 object (`loading == true`) in the current namespace already claims
+    /// bare name `name` (by `DT_SONAME` or given name).
+    fn in_flight_name(&self, name: &[u8], k: usize) -> bool {
+        let objs = self.objs_upto(k);
+        objs.iter().enumerate().any(|(j, o)| {
+            self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && nd.loading.get())
+                && self.in_space(j)
+                && (o.soname == Some(name) || (o.soname.is_none() && o.name == name))
+        })
     }
 
     /// `objs[..k]` (`k` may pass `n` by the objects of the attempt in progress).
@@ -1252,17 +1569,18 @@ impl Loader {
     /// The C library is the start object with the private start interface (`NIJI_PRIVATE`), not a
     /// name: [`libc_of`] records it before the first object enters another namespace.
     fn shared(&self, j: usize) -> bool {
-        if j != 0 && j == self.libc {
+        if j != 0 && j == self.libc.get() {
             return true;
         }
-        let Some(o) = self.objs_upto(self.n.max(j.saturating_add(1))).get(j) else { return false };
+        let Some(o) = self.objs_upto(self.n.get().max(j.saturating_add(1))).get(j) else { return false };
         matches!(o.soname, Some(s) if s == Native::INTERP.as_bytes())
     }
 
     /// Whether object `j` can be matched by the call in progress: it is in [`Loader::space`], or
     /// shared.
     fn in_space(&self, j: usize) -> bool {
-        self.nodes.get(j).is_some_and(|nd| nd.ns == self.space) || (self.space != 0 && self.shared(j))
+        let sp = self.space.get();
+        self.nodes.get(j).is_some_and(|nd| nd.ns.get() == sp) || (sp != 0 && self.shared(j))
     }
 
     /// Namespace `ns`'s global scope into `out` (room for every object): its length. The base
@@ -1310,22 +1628,24 @@ fn range(o: &Obj<'_>) -> (usize, usize) {
 }
 
 /// Fill node `i` of `o`, not yet linked.
-fn describe(l: &mut Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u64), prefix: bool) {
+fn describe(l: &Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u64), prefix: bool) {
     let (lo, hi) = range(o);
     let dynv = o.elf().find(pt::DYNAMIC).map_or(0, |p| p.vaddr);
     let prev = if i == 0 { 0 } else { l.node_addr(i.wrapping_sub(1)) };
-    if let Some(node) = l.nodes.get_mut(i) {
+    if let Some(node) = l.nodes.get(i) {
         // A start-time node the start linked (DL-23) keeps its public prefix: the chain a debugger
         // or a program may be walking is never cut.
         if prefix {
-            node.l_addr = usize::try_from(o.bias).unwrap_or(0);
-            node.l_name = name;
-            node.l_ld = usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0);
+            node.l_addr.set(usize::try_from(o.bias).unwrap_or(0));
+            node.l_name.set(name);
+            node.l_ld.set(usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0));
             node.l_next.store(0, Relaxed);
-            node.l_prev = prev;
+            node.l_prev.store(prev, Relaxed);
         }
-        (node.dev, node.ino) = id;
-        (node.lo, node.hi) = (lo, hi);
+        node.dev.set(id.0);
+        node.ino.set(id.1);
+        node.lo.set(lo);
+        node.hi.set(hi);
     }
 }
 
@@ -1456,7 +1776,7 @@ fn start_scope_if_made() -> Option<&'static StartScope> {
 /// no object named it at start. False when `link` did not run (no records).
 // Indices stay below CAP (checked).
 #[allow(clippy::indexing_slicing)]
-fn adopt_start(l: &mut Loader) -> bool {
+fn adopt_start(l: &Loader) -> bool {
     let n = START_N.load(Acquire);
     if n == 0 || n >= CAP {
         return false;
@@ -1478,9 +1798,9 @@ fn adopt_start(l: &mut Loader) -> bool {
         // `l_name` when the start linked none: the program's is "", another object's its DT_SONAME (NUL-terminated in the
         // string table the view holds).
         // A node the start linked keeps its name (the path the start found the object by).
-        let linked = l.nodes[k].l_ld != 0;
+        let linked = l.nodes[k].l_ld.get() != 0;
         let name = if linked {
-            l.nodes[k].l_name
+            l.nodes[k].l_name.get()
         } else if k == 0 {
             c"".as_ptr().expose_provenance()
         } else {
@@ -1488,23 +1808,26 @@ fn adopt_start(l: &mut Loader) -> bool {
         };
         let id = if k == interp { (u64::MAX, u64::MAX) } else { (w[3], w[4]) };
         describe(l, k, &o, name, id, !linked);
-        l.nodes[k].nodelete = true;
+        l.nodes[k].nodelete.set(true);
         // At start every object was in the global scope. An `ld.so` that joins now joins it last,
         // where the C library naming it would put it (D-27.65), so `dlsym`'s
         // `RTLD_DEFAULT`/`RTLD_NEXT` find its exports (`_dl_get_tls_static_info`, `__tls_get_addr`).
-        l.nodes[k].global = true;
-        if let Some(g) = l.global.get_mut(l.n_global) {
-            *g = k;
-        }
-        l.n_global = l.n_global.saturating_add(1);
+        l.nodes[k].global.set(true);
+        let ng = l.n_global.get();
+        l.with_global_mut(|global| {
+            if let Some(g) = global.get_mut(ng) {
+                *g = k;
+            }
+        });
+        l.n_global.set(ng.saturating_add(1));
         if k > 0 && !linked {
             let me = l.node_addr(k);
             l.nodes[k.wrapping_sub(1)].l_next.store(me, Relaxed);
         }
-        l.n = k.saturating_add(1);
+        l.n.set(k.saturating_add(1));
     }
-    l.n_start = total;
-    l.n_start_global = l.n_global;
+    l.n_start.set(total);
+    l.n_start_global.set(l.n_global.get());
     adopt_tls(l, n, interp)
 }
 
@@ -1512,16 +1835,18 @@ fn adopt_start(l: &mut Loader) -> bool {
 /// segments in the same order as `link` placed them (`ltls::layout` is deterministic), so `dlsym` of
 /// an `STT_TLS` symbol finds the calling thread's block (plan §2).
 #[allow(clippy::indexing_slicing)] // both tables hold n entries (reserved)
-fn adopt_tls(l: &mut Loader, n: usize, interp: usize) -> bool {
+fn adopt_tls(l: &Loader, n: usize, interp: usize) -> bool {
     let mut mods: Table<Option<Module>, INLINE> = Table::new(None);
     let mut placed: Table<Option<Placed>, INLINE> = Table::new(None);
-    let Some(objs) = l.objs_upto(n).get(..n) else { return false };
     if mods.reserve(n).is_err() || placed.reserve(n).is_err() {
         return false;
     }
-    for (k, o) in objs.iter().enumerate() {
-        if k != interp {
-            mods[k] = o.elf().find(pt::TLS).map(|ph| Module::of(&ph));
+    {
+        let Some(objs) = l.objs_upto(n).get(..n) else { return false };
+        for (k, o) in objs.iter().enumerate() {
+            if k != interp {
+                mods[k] = o.elf().find(pt::TLS).map(|ph| Module::of(&ph));
+            }
         }
     }
     if ltls::layout::<Native>(&mods[..n], &mut placed[..n], INITIAL_TAIL, super::tls::surplus_bytes()).is_err() {
@@ -1540,7 +1865,7 @@ fn adopt_tls(l: &mut Loader, n: usize, interp: usize) -> bool {
 /// after `keep_start_paths`; D-27.108, probed), a name with a `/` the object at that path by
 /// (`st_dev`, `st_ino`). False only when the dependency arena cannot grow (no memory).
 #[allow(clippy::indexing_slicing)] // q < total < CAP
-fn adopt_deps(l: &mut Loader, total: usize) -> bool {
+fn adopt_deps(l: &Loader, total: usize) -> bool {
     for q in 0..total {
         let o = l.objs_upto(total)[q];
         // Room for every entry first: one list is one span.
@@ -1551,30 +1876,38 @@ fn adopt_deps(l: &mut Loader, total: usize) -> bool {
                     return None;
                 }
                 let id = file_id(needed)?;
-                l.nodes.upto(total).position(|nd| (nd.dev, nd.ino) == id)
+                l.nodes.upto(total).position(|nd| (nd.dev.get(), nd.ino.get()) == id)
             });
             let Some(j) = j else { continue };
             if !l.deps.push(ix32(j)) {
                 return false;
             }
         }
-        l.nodes[q].deps = (u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0));
+        l.nodes[q].deps.set((u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0)));
     }
     true
 }
 
 /// The (`st_dev`, `st_ino`) of the file at `path` (no NUL in it), or `None`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn file_id(path: &[u8]) -> Option<(u64, u64)> {
     let mut buf = PathBuf::default();
     if !buf.push(path) {
         return None;
     }
     let c = buf.c_str()?;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     let _ = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let mut st = niji_kernel::uapi::Stat::default();
-    let ok = crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0;
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let ok =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } == 0;
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     ok.then_some((st.dev, st.ino))
 }
 
@@ -1596,11 +1929,15 @@ impl Ctors {
     }
 
     /// Run each object's `DT_INIT` then `DT_INIT_ARRAY` with the initial `(argc, argv, envp)`.
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn run(&self) {
         let [a, b, c] = [0, 1, 2].map(|i| i64::from_ne_bytes(u64::try_from(start_arg(i)).unwrap_or(0).to_ne_bytes()));
         for &(f, addr, len) in self.calls.iter() {
             for f in init::init_calls(f, array_words(init::Array { addr, len })) {
-                let _ = crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c);
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c) };
             }
         }
     }
@@ -1645,83 +1982,86 @@ fn fini_exit_loaded(start: &[(usize, [u64; 3])]) -> bool {
 /// objects in the constructor log, not unloaded or finalising, in load order (by index until a set
 /// went below the top, then along the chain). A `dlopen`ed unit runs before each unit it needs or
 /// bound to.
-fn exit_set(l: &mut Loader, start: &[(usize, [u64; 3])], f: &mut Finis) {
+fn exit_set(l: &Loader, start: &[(usize, [u64; 3])], f: &mut Finis) {
     const NONE: u32 = u32::MAX;
     let as32 = ix32;
     let m = start.len().min(CAP);
     // Within CAP objects the stack arrays, else the scratch the growing `dlopen` reserved.
-    let s = scratch(l);
-    let (s_pos, s_unit, s_rank, s_logged, s_order, s_walk) = match s {
-        Some(s) => (Some(&mut s.pos), Some(&mut s.unit), Some(&mut s.rank), Some(&mut s.logged), Some(&mut s.order), Some(&mut s.walk)),
-        None => (None, None, None, None, None, None),
-    };
-    let total = l.n.max(m);
-    let (mut pos0, mut unit0, mut rank0, mut logged0, mut out0) = ([NONE; CAP], [NONE; CAP], [0u32; CAP], [NONE; CAP], [0u32; CAP]);
-    let mut walk0 = [init::ExitWalk::default(); CAP];
-    // `pos[node]`: its unit; `unit[u]`: a dlopen unit's node; `rank[u]`: higher = initialised later.
-    let pos = room(&mut pos0, s_pos, total, NONE);
-    let unit = room(&mut unit0, s_unit, total, NONE);
-    let rank = room(&mut rank0, s_rank, total, 0);
-    let logged = room(&mut logged0, s_logged, total, NONE);
-    let out = room(&mut out0, s_order, total, 0);
-    let walk = room(&mut walk0, s_walk, total, init::ExitWalk::default());
-    for (u, &(i, _)) in start.iter().take(m).enumerate() {
-        if let (Some(p), Some(r)) = (pos.get_mut(i), rank.get_mut(u)) {
-            *p = as32(u);
-            *r = as32(m.saturating_sub(u));
+    with_scratch_mut(l, |s| {
+        let (s_pos, s_unit, s_rank, s_logged, s_order, s_walk) = match s {
+            Some(s) => (Some(&mut s.pos), Some(&mut s.unit), Some(&mut s.rank), Some(&mut s.logged), Some(&mut s.order), Some(&mut s.walk)),
+            None => (None, None, None, None, None, None),
+        };
+        let ln = l.n.get();
+        let total = ln.max(m);
+        let (mut pos0, mut unit0, mut rank0, mut logged0, mut out0) = ([NONE; CAP], [NONE; CAP], [0u32; CAP], [NONE; CAP], [0u32; CAP]);
+        let mut walk0 = [init::ExitWalk::default(); CAP];
+        // `pos[node]`: its unit; `unit[u]`: a dlopen unit's node; `rank[u]`: higher = initialised later.
+        let pos = room(&mut pos0, s_pos, total, NONE);
+        let unit = room(&mut unit0, s_unit, total, NONE);
+        let rank = room(&mut rank0, s_rank, total, 0);
+        let logged = room(&mut logged0, s_logged, total, NONE);
+        let out = room(&mut out0, s_order, total, 0);
+        let walk = room(&mut walk0, s_walk, total, init::ExitWalk::default());
+        for (u, &(i, _)) in start.iter().take(m).enumerate() {
+            if let (Some(p), Some(r)) = (pos.get_mut(i), rank.get_mut(u)) {
+                *p = as32(u);
+                *r = as32(m.saturating_sub(u));
+            }
         }
-    }
-    let n_log = l.log().len();
-    for (k, &i) in l.log().iter().enumerate() {
-        if let Some(x) = logged.get_mut(ix(i)) {
-            *x = as32(k);
+        let n_log = l.log().len();
+        for (k, &i) in l.log().iter().enumerate() {
+            if let Some(x) = logged.get_mut(ix(i)) {
+                *x = as32(k);
+            }
         }
-    }
-    let mut n = m;
-    // Load order: by index, or along the chain once a set went below the top ([`settle`]).
-    let mut cur = if l.reordered { chain_next(l, 0) } else { Some(l.n_start).filter(|&i| i < l.n) };
-    for _ in 0..l.n {
-        let Some(i) = cur else { break };
-        cur = if l.reordered { chain_next(l, i) } else { Some(i.wrapping_add(1)).filter(|&j| j < l.n) };
-        let k = logged.get(i).copied().unwrap_or(NONE);
-        if k == NONE || l.nodes.get(i).is_none_or(|nd| nd.gone || nd.finalising) {
-            continue;
+        let mut n = m;
+        // Load order: by index, or along the chain once a set went below the top ([`settle`]).
+        let reordered = l.reordered.get();
+        let mut cur = if reordered { chain_next(l, 0) } else { Some(l.n_start.get()).filter(|&i| i < ln) };
+        for _ in 0..ln {
+            let Some(i) = cur else { break };
+            cur = if reordered { chain_next(l, i) } else { Some(i.wrapping_add(1)).filter(|&j| j < ln) };
+            let k = logged.get(i).copied().unwrap_or(NONE);
+            if k == NONE || l.nodes.get(i).is_none_or(|nd| nd.gone.get() || nd.finalising.get() || nd.loading.get()) {
+                continue;
+            }
+            let (Some(p), Some(x), Some(r)) = (pos.get_mut(i), unit.get_mut(n), rank.get_mut(n)) else { break };
+            *p = as32(n);
+            *x = as32(i);
+            *r = as32(m.saturating_add(1).saturating_add(ix(k)));
+            n = n.saturating_add(1);
         }
-        let (Some(p), Some(x), Some(r)) = (pos.get_mut(i), unit.get_mut(n), rank.get_mut(n)) else { break };
-        *p = as32(n);
-        *x = as32(i);
-        *r = as32(m.saturating_add(1).saturating_add(ix(k)));
-        n = n.saturating_add(1);
-    }
-    let lr: &Loader = l;
-    let succ = |v: usize, e: usize| -> Option<usize> {
-        if v < m {
-            let w = v.saturating_add(1);
-            return (e == 0 && w < m).then_some(w);
+        let lr: &Loader = l;
+        let succ = |v: usize, e: usize| -> Option<usize> {
+            if v < m {
+                let w = v.saturating_add(1);
+                return (e == 0 && w < m).then_some(w);
+            }
+            let i = ix(*unit.get(v)?);
+            let targets = lr.deps_of(i).iter().chain(lr.binds_of(i)).map(|&j| pos.get(ix(j)).copied().unwrap_or(NONE));
+            targets.filter(|&p| p != NONE && ix(p) != v).nth(e).map(ix)
+        };
+        let len = init::exit_order(n, succ, rank.get(..n).unwrap_or(&[]), out, walk).unwrap_or(0);
+        let order = out.get(..len).unwrap_or(&[]);
+        if order.is_empty() && n > 0 {
+            // Not reached (the scratch has room for every unit, every edge is a unit): the `dlopen`ed
+            // objects the last initialised first, then the start-time ones.
+            for k in (0..n_log).rev() {
+                let j = l.log().get(k).map_or(usize::MAX, |&i| ix(i));
+                f.add(l, j);
+            }
+            start.iter().take(m).for_each(|&(i, w)| f.push(l, i, w));
+            return;
         }
-        let i = ix(*unit.get(v)?);
-        let targets = lr.deps_of(i).iter().chain(lr.binds_of(i)).map(|&j| pos.get(ix(j)).copied().unwrap_or(NONE));
-        targets.filter(|&p| p != NONE && ix(p) != v).nth(e).map(ix)
-    };
-    let len = init::exit_order(n, succ, rank.get(..n).unwrap_or(&[]), out, walk).unwrap_or(0);
-    let order = out.get(..len).unwrap_or(&[]);
-    if order.is_empty() && n > 0 {
-        // Not reached (the scratch has room for every unit, every edge is a unit): the `dlopen`ed
-        // objects the last initialised first, then the start-time ones.
-        for k in (0..n_log).rev() {
-            let j = l.log().get(k).map_or(usize::MAX, |&i| ix(i));
-            f.add(l, j);
+        for &u in order {
+            let u = ix(u);
+            match start.get(u) {
+                Some(&(i, w)) if u < m => f.push(l, i, w),
+                _ => f.add(l, unit.get(u).map_or(usize::MAX, |&i| ix(i))),
+            }
         }
-        start.iter().take(m).for_each(|&(i, w)| f.push(l, i, w));
-        return;
-    }
-    for &u in order {
-        let u = ix(u);
-        match start.get(u) {
-            Some(&(i, w)) if u < m => f.push(l, i, w),
-            _ => f.add(l, unit.get(u).map_or(usize::MAX, |&i| ix(i))),
-        }
-    }
+    });
 }
 
 /// The finalisers of the objects one `dlclose` (or the exit) unloads, in the order they run.
@@ -1743,37 +2083,37 @@ impl Finis {
     const NONE: Finis = Finis { calls: [[0; 3]; CAP], idx: [0; CAP], len: 0, from: 0, store: 0, ranges: [(0, 0); CAP], owner_unload: 0 };
 
     /// Add object `i` (loaded, not finalising yet) and mark it finalising.
-    fn add(&mut self, l: &mut Loader, i: usize) {
+    fn add(&mut self, l: &Loader, i: usize) {
         let Some(node) = l.nodes.get(i) else { return };
-        if node.gone || node.finalising || i >= l.n {
+        if node.gone.get() || node.finalising.get() || node.loading.get() || i >= l.n.get() {
             return;
         }
-        let e = Fin { call: node.fini, range: (node.lo, node.hi), idx: ix32(i) };
-        if self.put(l, e)
-            && let Some(node) = l.nodes.get_mut(i) {
-                node.finalising = true;
-            }
+        let e = Fin { call: node.fini.get(), range: (node.lo.get(), node.hi.get()), idx: ix32(i) };
+        if self.put(l, e) {
+            node.finalising.set(true);
+        }
     }
 
     /// Add a start-time object's finalisation words (`i`: its node; never unloaded).
-    fn push(&mut self, l: &mut Loader, i: usize, words: [u64; 3]) {
+    fn push(&mut self, l: &Loader, i: usize, words: [u64; 3]) {
         let _ = self.put(l, Fin { call: words, range: (0, 0), idx: ix32(i) });
     }
 
     /// Append `e`: in place within [`CAP`], else in the loader's `fin` store (reserved for every
     /// object by the `dlopen` that grew the count, so this never allocates); `false` when neither
     /// has room (not reached).
-    fn put(&mut self, l: &mut Loader, e: Fin) -> bool {
+    fn put(&mut self, l: &Loader, e: Fin) -> bool {
         if let (Some(c), Some(x), Some(r)) = (self.calls.get_mut(self.len), self.idx.get_mut(self.len), self.ranges.get_mut(self.len)) {
             (*c, *x, *r) = (e.call, e.idx, e.range);
         } else {
             if self.len == CAP {
-                (self.from, self.store) = (l.fin_top, core::ptr::from_ref(&l.fin).expose_provenance());
+                (self.from, self.store) = (l.fin_top.get(), core::ptr::from_ref(&l.fin).expose_provenance());
             }
             let at = self.from.saturating_add(self.len.saturating_sub(CAP));
-            let Some(slot) = l.fin.get_mut(at) else { return false };
-            *slot = e;
-            l.fin_top = at.saturating_add(1);
+            if !l.fin.write(at, e) {
+                return false;
+            }
+            l.fin_top.set(at.saturating_add(1));
         }
         self.len = self.len.saturating_add(1);
         true
@@ -1807,23 +2147,29 @@ impl Finis {
     }
 
     /// Give this call's part of the `fin` store back (its nested calls have ended).
-    fn release(&self, l: &mut Loader) {
+    fn release(&self, l: &Loader) {
         if self.len > CAP {
-            l.fin_top = l.fin_top.min(self.from);
+            l.fin_top.set(l.fin_top.get().min(self.from));
         }
     }
 
     /// Each object's `DT_FINI_ARRAY` in reverse, then its `DT_FINI` (probe `== order`); then, for a
     /// `dlclose`, the C library's step for the opted-in registrations the object owns or whose
     /// handlers it holds (D-27.29), while its code is still mapped.
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn run(&self) {
         let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
         for Fin { call: [addr, len, fini], range: (lo, hi), .. } in (0..self.len).filter_map(|j| self.entry(j)) {
             for f in init::fini_calls(fini, array_words(init::Array { addr, len })) {
-                let _ = crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0));
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0)) };
             }
             if self.owner_unload != 0 {
-                let _ = crate::ffi::niji_machine_call3(self.owner_unload, w(lo), w(hi), 0);
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call3(self.owner_unload, w(lo), w(hi), 0) };
             }
         }
     }
@@ -1892,10 +2238,13 @@ fn pin(dso: usize) -> usize {
     if let Some(l) = loader() {
         // The object holding `dso` (its whole range and extent, as `dlsym` finds a caller).
         let at = dlsym::holder(l, dso);
-        if let Some((i, nd)) = at.filter(|&i| i >= l.n_start).and_then(|i| Some((i, l.nodes.get_mut(i)?))) {
-            nd.pins = nd.pins.saturating_add(1);
+        if let Some((i, nd)) = at.filter(|&i| i >= l.n_start.get()).and_then(|i| Some((i, l.nodes.get(i)?))) {
+            let pins = nd.pins.get().saturating_add(1);
+            nd.pins.set(pins);
             // A saturated count can no longer be dropped exactly: the object stays for good.
-            nd.nodelete |= nd.pins == u32::MAX;
+            if pins == u32::MAX {
+                nd.nodelete.set(true);
+            }
             token = i.saturating_add(1);
         }
     }
@@ -1910,9 +2259,10 @@ fn unpin(token: usize) {
     STATE.lock();
     let mut f = Finis::NONE;
     if let Some(l) = loader()
-        && let Some(nd) = l.nodes.get_mut(i).filter(|nd| !nd.gone && nd.pins > 0) {
-            nd.pins = nd.pins.saturating_sub(1);
-            if nd.pins == 0 && nd.opens == 0 && !nd.nodelete {
+        && let Some(nd) = l.nodes.get(i).filter(|nd| !nd.gone.get() && nd.pins.get() > 0) {
+            let pins = nd.pins.get().saturating_sub(1);
+            nd.pins.set(pins);
+            if pins == 0 && nd.opens.get() == 0 && !nd.nodelete.get() {
                 collect(l, &mut f);
             }
         }
@@ -1937,18 +2287,19 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
         return Ok(());
     }
     let Some(i) = dlsym::handle_index(l, handle) else { return Err(invalid()) };
-    let start = i < l.n_start;
-    let Some(node) = l.nodes.get_mut(i) else { return Err(invalid()) };
+    let start = i < l.n_start.get();
+    let Some(node) = l.nodes.get(i) else { return Err(invalid()) };
     if start {
         // The program and its start-time objects are never unloaded (C-9: 0).
-        node.opens = node.opens.saturating_sub(1);
+        node.opens.set(node.opens.get().saturating_sub(1));
         return Ok(());
     }
-    if node.opens == 0 {
+    if node.opens.get() == 0 {
         return Err(invalid());
     }
-    node.opens = node.opens.saturating_sub(1);
-    if node.opens > 0 || node.nodelete {
+    let opens = node.opens.get().saturating_sub(1);
+    node.opens.set(opens);
+    if opens > 0 || node.nodelete.get() {
         return Ok(());
     }
     collect(l, f);
@@ -1956,37 +2307,39 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
 }
 
 /// Fill `f` with every object no longer live, in finalisation order (marked finalising).
-fn collect(l: &mut Loader, f: &mut Finis) {
-    let s = scratch(l);
-    let (s_keep, s_stack) = match s {
-        Some(s) => (Some(&mut s.keep), Some(&mut s.stack)),
-        None => (None, None),
-    };
-    let (mut keep0, mut stack0) = ([false; CAP], [0u32; CAP]);
-    let keep = room(&mut keep0, s_keep, l.n, false);
-    let stack = room(&mut stack0, s_stack, l.n, 0);
-    live_set(l, &[], keep, stack);
-    let n = l.log().len();
-    for k in (0..n).rev() {
-        let j = l.log().get(k).map_or(usize::MAX, |&j| ix(j));
-        if !keep.get(j).copied().unwrap_or(true) {
-            f.add(l, j);
+fn collect(l: &Loader, f: &mut Finis) {
+    let ln = l.n.get();
+    with_scratch_mut(l, |s| {
+        let (s_keep, s_stack) = match s {
+            Some(s) => (Some(&mut s.keep), Some(&mut s.stack)),
+            None => (None, None),
+        };
+        let (mut keep0, mut stack0) = ([false; CAP], [0u32; CAP]);
+        let keep = room(&mut keep0, s_keep, ln, false);
+        let stack = room(&mut stack0, s_stack, ln, 0);
+        live_set(l, &[], keep, stack);
+        let n = l.log().len();
+        for k in (0..n).rev() {
+            let j = l.log().get(k).map_or(usize::MAX, |&j| ix(j));
+            if !keep.get(j).copied().unwrap_or(true) {
+                f.add(l, j);
+            }
         }
-    }
-    // A published object the log could not hold: after the logged ones.
-    for j in (0..l.n).rev() {
-        if !keep.get(j).copied().unwrap_or(true) {
-            f.add(l, j);
+        // A published object the log could not hold: after the logged ones.
+        for j in (0..ln).rev() {
+            if !keep.get(j).copied().unwrap_or(true) {
+                f.add(l, j);
+            }
         }
-    }
-    if f.len > 0 {
-        f.owner_unload = owner_unload(l);
-    }
+        if f.len > 0 {
+            f.owner_unload = owner_unload(l);
+        }
+    });
 }
 
-/// Which objects stay (plan §1): every object that is initial, `nodelete`, open, pinned, or finalising in
-/// an outer call (`set`'s own excepted), and every object reachable from one through its
-/// dependencies and its relocations' bindings.
+/// Which objects stay (plan §1): every object that is initial, `nodelete`, open, pinned, in-flight
+/// (`loading`), or finalising in an outer call (`set`'s own excepted), and every object reachable
+/// from one through its dependencies and its relocations' bindings.
 /// `keep` and `stack` hold `l.n` entries (`keep` all false).
 fn live_set(l: &Loader, set: &[bool], keep: &mut [bool], stack: &mut [u32]) {
     let mut sp = 0usize;
@@ -1998,9 +2351,12 @@ fn live_set(l: &Loader, set: &[bool], keep: &mut [bool], stack: &mut [u32]) {
                 *sp = sp.saturating_add(1);
             }
     };
-    for (i, nd) in l.nodes.upto(l.n).enumerate() {
+    let n_start = l.n_start.get();
+    for (i, nd) in l.nodes.upto(l.n.get()).enumerate() {
         let mine = set.get(i).copied().unwrap_or(false);
-        if !nd.gone && (i < l.n_start || nd.nodelete || nd.opens > 0 || nd.pins > 0 || (nd.finalising && !mine)) {
+        if !nd.gone.get()
+            && (i < n_start || nd.nodelete.get() || nd.opens.get() > 0 || nd.pins.get() > 0 || nd.loading.get() || (nd.finalising.get() && !mine))
+        {
             push(keep, stack, &mut sp, i);
         }
     }
@@ -2021,91 +2377,100 @@ fn live_set(l: &Loader, set: &[bool], keep: &mut [bool], stack: &mut [u32]) {
 fn close_end(f: &Finis) {
     let Some(l) = loader() else { return };
     f.release(l);
-    let s = scratch(l);
-    let (s_set, s_keep, s_stack, s_out) = match s {
-        Some(s) => (Some(&mut s.set), Some(&mut s.keep), Some(&mut s.stack), Some(&mut s.out)),
-        None => (None, None, None, None),
-    };
-    let (mut set0, mut keep0, mut stack0, mut out0) = ([false; CAP], [false; CAP], [0u32; CAP], [0u32; CAP]);
-    let set = room(&mut set0, s_set, l.n, false);
-    for j in f.set() {
-        if let Some(b) = set.get_mut(j) {
-            *b = true;
+    let ln = l.n.get();
+    let n_out = with_scratch_mut(l, |s| {
+        let (s_set, s_keep, s_stack, s_out) = match s {
+            Some(s) => (Some(&mut s.set), Some(&mut s.keep), Some(&mut s.stack), Some(&mut s.out)),
+            None => (None, None, None, None),
+        };
+        let (mut set0, mut keep0, mut stack0, mut out0) = ([false; CAP], [false; CAP], [0u32; CAP], [0u32; CAP]);
+        let set = room(&mut set0, s_set, ln, false);
+        for j in f.set() {
+            if let Some(b) = set.get_mut(j) {
+                *b = true;
+            }
         }
-    }
-    let keep = room(&mut keep0, s_keep, l.n, false);
-    live_set(l, set, keep, room(&mut stack0, s_stack, l.n, 0));
-    let mut tls = super::NewTls::none();
-    let mut generation = super::tls_generation();
-    let out = room(&mut out0, s_out, l.n, 0);
-    let mut n_out = 0usize;
-    for j in f.set() {
-        if let Some(nd) = l.nodes.get_mut(j) {
-            nd.finalising = false;
-        }
-        if keep.get(j).copied().unwrap_or(true) {
-            continue;
+        let keep = room(&mut keep0, s_keep, ln, false);
+        live_set(l, set, keep, room(&mut stack0, s_stack, ln, 0));
+        let mut tls = super::NewTls::none();
+        let mut generation = super::tls_generation();
+        let out = room(&mut out0, s_out, ln, 0);
+        let mut n_out = 0usize;
+        for j in f.set() {
+            if let Some(nd) = l.nodes.get(j) {
+                nd.finalising.set(false);
+            }
+            if keep.get(j).copied().unwrap_or(true) {
+                continue;
+            }
+            if n_out == 0 {
+                super::debug::change(niji_ld::debug::State::Delete);
+            }
+            if let Some(id) = unload(l, j) {
+                // Words other than the ID are not read for a release. A batch the table cannot grow
+                // for is released at once, as a `dlclose` of its own would (the storage it filled is
+                // kept, so the next push has room): any number of modules goes, with no memory.
+                let m = [0, 0, 0, id, 0];
+                if tls.mods.push(m).is_err() {
+                    super::release_tls(thread_walk(l), &mut tls, generation);
+                    tls.mods.clear();
+                    let _ = tls.mods.push(m);
+                }
+                generation = l.with_ids_mut(|ids, more| ids.release(id, generation, more.all_mut()));
+            }
+            if let Some(o) = out.get_mut(n_out) {
+                *o = ix32(j);
+                n_out = n_out.saturating_add(1);
+            }
         }
         if n_out == 0 {
-            super::debug::change(niji_ld::debug::State::Delete);
+            return 0;
         }
-        if let Some(id) = unload(l, j) {
-            // Words other than the ID are not read for a release. A batch the table cannot grow
-            // for is released at once, as a `dlclose` of its own would (the storage it filled is
-            // kept, so the next push has room): any number of modules goes, with no memory.
-            let m = [0, 0, 0, id, 0];
-            if tls.mods.push(m).is_err() {
-                super::release_tls(thread_walk(l), &mut tls, generation);
-                tls.mods.clear();
-                let _ = tls.mods.push(m);
+        super::debug::change(niji_ld::debug::State::Consistent);
+        // A survivor relocated with an unloaded root's scope now searches its own (`dlsym`'s
+        // `RTLD_DEFAULT`/`RTLD_NEXT`).
+        for i in l.n_start.get()..ln {
+            let r = l.nodes.get(i).map_or(0, |nd| ix(nd.root.get()));
+            if !l.gone(i) && l.gone(r)
+                && let Some(nd) = l.nodes.get(i) {
+                    nd.root.set(ix32(i));
+                }
+        }
+        if !tls.mods.is_empty() {
+            super::release_tls(thread_walk(l), &mut tls, generation);
+        }
+        l.with_retired_mut(|retired| {
+            let mut n_ret = l.n_retired.get();
+            for &j in out.get(..n_out).unwrap_or(&[]) {
+                // Never short: `grow_to` gave the list room for every object.
+                if let Some(r) = retired.get_mut(n_ret) {
+                    *r = (j, false);
+                    n_ret = n_ret.saturating_add(1);
+                }
             }
-            generation = l.ids.release(id, generation, l.ids_more.all_mut());
-        }
-        if let Some(o) = out.get_mut(n_out) {
-            *o = ix32(j);
-            n_out = n_out.saturating_add(1);
-        }
+            l.n_retired.set(n_ret);
+        });
+        n_out
+    });
+    if n_out > 0 {
+        reclaim(l);
     }
-    if n_out == 0 {
-        return;
-    }
-    super::debug::change(niji_ld::debug::State::Consistent);
-    // A survivor relocated with an unloaded root's scope now searches its own (`dlsym`'s
-    // `RTLD_DEFAULT`/`RTLD_NEXT`).
-    for i in l.n_start..l.n {
-        let r = l.nodes.get(i).map_or(0, |nd| ix(nd.root));
-        if !l.gone(i) && l.gone(r)
-            && let Some(nd) = l.nodes.get_mut(i) {
-                nd.root = ix32(i);
-            }
-    }
-    if !tls.mods.is_empty() {
-        super::release_tls(thread_walk(l), &mut tls, generation);
-    }
-    for &j in out.get(..n_out).unwrap_or(&[]) {
-        // Never short: `grow_to` gave the list room for every object.
-        if let Some(r) = l.retired.get_mut(l.n_retired) {
-            *r = (j, false);
-            l.n_retired = l.n_retired.saturating_add(1);
-        }
-    }
-    reclaim(l);
 }
 
 /// Unpublish object `j`: the readers' table (and `dlpi_subs`), the chain, the global scope, the
 /// constructor log, its static TLS place; its TLS module ID when it had one.
-fn unload(l: &mut Loader, j: usize) -> Option<u64> {
+fn unload(l: &Loader, j: usize) -> Option<u64> {
     super::readers::unpublish(j);
-    let (prev, next) = l.nodes.get(j).map_or((0, 0), |nd| (nd.l_prev, nd.l_next.load(Relaxed)));
+    let (prev, next) = l.nodes.get(j).map_or((0, 0), |nd| (nd.l_prev.load(Relaxed), nd.l_next.load(Relaxed)));
     if let Some(p) = l.index_of(prev).and_then(|p| l.nodes.get(p)) {
         p.l_next.store(next, Release);
     }
-    if let Some(nx) = l.index_of(next).and_then(|x| l.nodes.get_mut(x)) {
-        nx.l_prev = prev;
+    if let Some(nx) = l.index_of(next).and_then(|x| l.nodes.get(x)) {
+        nx.l_prev.store(prev, Release);
     }
     // The head of another namespace's chain (the base one's, the program, is never unloaded):
     // the namespace's `r_map` moves on (null once empty, N-9), and its scope root goes with it.
-    let ns = l.nodes.get(j).map_or(0, |nd| nd.ns);
+    let ns = l.nodes.get(j).map_or(0, |nd| nd.ns.get());
     if let Some(s) = (ns != 0).then(|| super::debug::space(usize::from(ns))).flatten() {
         // Its `next` is a node, or the shared objects' link maps (or none) after the last one.
         let node_next = l.index_of(next).is_some();
@@ -2119,39 +2484,48 @@ fn unload(l: &mut Loader, j: usize) -> Option<u64> {
             s.set_root(None);
         }
     }
-    let mut w = 0usize;
-    for r in 0..l.n_global {
-        let g = l.global.get(r).copied().unwrap_or(j);
-        if g != j {
-            if let Some(slot) = l.global.get_mut(w) {
-                *slot = g;
+    let ng = l.n_global.get();
+    let w = l.with_global_mut(|global| {
+        let mut w = 0usize;
+        for r in 0..ng {
+            let g = global.get(r).copied().unwrap_or(j);
+            if g != j {
+                if let Some(slot) = global.get_mut(w) {
+                    *slot = g;
+                }
+                w = w.saturating_add(1);
             }
-            w = w.saturating_add(1);
         }
-    }
-    l.n_global = w;
-    let n = l.log().len();
-    let mut w = 0usize;
-    for r in 0..n {
-        let g = l.log.get(r).copied().unwrap_or(0);
-        if ix(g) != j {
-            if let Some(slot) = l.log.get_mut(w) {
-                *slot = g;
+        w
+    });
+    l.n_global.set(w);
+    let n = l.n_log.load(Relaxed);
+    let w = l.with_log_mut(|log| {
+        let mut w = 0usize;
+        for r in 0..n {
+            let g = log.get(r).copied().unwrap_or(0);
+            if ix(g) != j {
+                if let Some(slot) = log.get_mut(w) {
+                    *slot = g;
+                }
+                w = w.saturating_add(1);
             }
-            w = w.saturating_add(1);
         }
-    }
+        w
+    });
     l.n_log.store(w, Release);
-    let tls = l.objs_upto(l.n).get(j).and_then(|o| o.tls);
+    l.with_unique_mut(|u| u.purge_obj(j));
+    let tls = l.objs_upto(l.n.get()).get(j).and_then(|o| o.tls);
     // The node's own `l_next`, range and path stay as they were until the slot is reused: a
     // `dladdr` reader standing on it ([`View`]) walks on to the live chain. Lookups under the lock
     // skip it by `gone`.
-    if let Some(nd) = l.nodes.get_mut(j) {
-        nd.gone = true;
-        nd.global = false;
-        nd.opens = 0;
-        nd.pins = 0;
-        (nd.dev, nd.ino) = (u64::MAX, u64::MAX.wrapping_sub(1));
+    if let Some(nd) = l.nodes.get(j) {
+        nd.gone.set(true);
+        nd.global.set(false);
+        nd.opens.set(0);
+        nd.pins.set(0);
+        nd.dev.set(u64::MAX);
+        nd.ino.set(u64::MAX.wrapping_sub(1));
     }
     let p = tls?;
     if p.tp_offset == ltls::NO_STATIC {
@@ -2159,7 +2533,9 @@ fn unload(l: &mut Loader, j: usize) -> Option<u64> {
         // records of the module go now.
         super::tls::desc_release(p.module);
     } else {
-        let _ = l.surplus.free(p.tp_offset);
+        l.with_surplus_mut(|s| {
+            let _ = s.free(p.tp_offset);
+        });
     }
     Some(p.module)
 }
@@ -2169,51 +2545,59 @@ fn unload(l: &mut Loader, j: usize) -> Option<u64> {
 /// flips once the readers of the one before have left ([`readers::drained`](super::readers::drained)),
 /// and the object is unmapped when the readers counted before that flip have left in turn. With no
 /// reader inside, both steps happen at once; otherwise at a later `dlopen`/`dlclose`.
-fn reclaim(l: &mut Loader) {
+fn reclaim(l: &Loader) {
     for _ in 0..2 {
         if !super::readers::drained() {
             break;
         }
-        let (mut w, mut waiting) = (0usize, false);
-        for r in 0..l.n_retired {
-            let (j, flipped) = l.retired.get(r).copied().unwrap_or((0, false));
-            if flipped {
-                if let Some(nd) = l.nodes.get_mut(ix(j)) {
-                    map::Mapper::unmap(&mut SysMapper { fd: -1 }, nd.reserve.0, nd.reserve.1);
-                    let _ = raw::munmap(nd.file.0, nd.file.1);
-                    nd.freed = true;
-                    l.holes = l.holes.saturating_add(1);
+        let waiting = l.with_retired_mut(|retired| {
+            let (mut w, mut waiting) = (0usize, false);
+            let n_retired = l.n_retired.get();
+            for r in 0..n_retired {
+                let (j, flipped) = retired.get(r).copied().unwrap_or((0, false));
+                if flipped {
+                    if let Some(nd) = l.nodes.get(ix(j)) {
+                        let (res_base, res_span) = nd.reserve.get();
+                        let (file_at, file_len) = nd.file.get();
+                        map::Mapper::unmap(&mut SysMapper { fd: -1 }, res_base, res_span);
+                        let _ = raw::munmap(file_at, file_len);
+                        nd.freed.set(true);
+                        l.holes.set(l.holes.get().saturating_add(1));
+                    }
+                    continue;
                 }
-                continue;
+                if let Some(slot) = retired.get_mut(w) {
+                    *slot = (j, true);
+                }
+                (w, waiting) = (w.saturating_add(1), true);
             }
-            if let Some(slot) = l.retired.get_mut(w) {
-                *slot = (j, true);
-            }
-            (w, waiting) = (w.saturating_add(1), true);
-        }
-        l.n_retired = w;
+            l.n_retired.set(w);
+            waiting
+        });
         if !waiting {
             break;
         }
         super::readers::flip();
     }
-    let mut n = l.n;
-    while n > l.n_start && l.nodes.get(n.wrapping_sub(1)).is_some_and(|nd| nd.gone && nd.freed) {
+    let old_n = l.n.get();
+    let n_start = l.n_start.get();
+    let mut n = old_n;
+    while n > n_start && l.nodes.get(n.wrapping_sub(1)).is_some_and(|nd| nd.gone.get() && nd.freed.get()) {
         n = n.wrapping_sub(1);
     }
-    if n < l.n {
-        l.holes = l.holes.saturating_sub(l.n.wrapping_sub(n));
-        l.n = n;
+    if n < old_n {
+        l.holes.set(l.holes.get().saturating_sub(old_n.wrapping_sub(n)));
+        l.n.set(n);
         let end = |(a, b): (u32, u32)| usize::try_from(a).unwrap_or(0).saturating_add(usize::try_from(b).unwrap_or(0));
-        let deps_top = l.nodes.upto(n).filter(|nd| !nd.gone).map(|nd| end(nd.deps).max(end(nd.binds))).max().unwrap_or(0);
+        let deps_top = l.nodes.upto(n).filter(|nd| !nd.gone.get()).map(|nd| end(nd.deps.get()).max(end(nd.binds.get()))).max().unwrap_or(0);
         // A path stays until its slot is freed: an unloaded object in its grace period may still
         // be named to a reader standing on it (`l_name`, `dlpi_name`, `dli_fname`).
-        let names_top = l.nodes.upto(n).filter(|nd| !nd.freed && nd.path.1 > 0).map(|nd| end(nd.path).saturating_add(1)).max().unwrap_or(0);
+        let names_top = l.nodes.upto(n).filter(|nd| !nd.freed.get() && nd.path.get().1 > 0).map(|nd| end(nd.path.get()).saturating_add(1)).max().unwrap_or(0);
         l.deps.set_top(deps_top);
         l.names.set_top(names_top);
     }
-    RETIRED.store(l.n_retired, Relaxed);
-    TOP.store(l.n, Relaxed);
+    RETIRED.store(l.n_retired.get(), Relaxed);
+    TOP.store(l.n.get(), Relaxed);
 }
 
 /// Retired objects past which a `dlopen` or `dlclose` first waits for the readers to drain
@@ -2247,6 +2631,8 @@ const CLOCK_MONOTONIC: i64 = 1;
 /// reader); the call then goes on and grows the tables past their first generation (failing
 /// only when no memory is left for them). Each drain lets [`reclaim`] unmap what was flipped before it, so the loop
 /// ends once the readers present now have left.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn room_wait() {
     while room_short() {
         if CALL.held_by_caller() || super::readers::inside() {
@@ -2264,7 +2650,9 @@ fn room_wait() {
         }
         while !super::readers::drained() {
             let ts = [0i64, ROOM_POLL_NS];
-            let _ = crate::ffi_sys::niji_sys_clock_nanosleep(CLOCK_MONOTONIC, 0, ts.as_ptr().cast::<c_void>(), core::ptr::null_mut());
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `clock_nanosleep(2)`.
+                unsafe { crate::ffi_sys::niji_sys_clock_nanosleep(CLOCK_MONOTONIC, 0, ts.as_ptr().cast::<c_void>(), core::ptr::null_mut()) };
         }
     }
 }
@@ -2274,24 +2662,25 @@ fn room_wait() {
 /// grow (no memory) the definer becomes `nodelete` instead (it then stays, never unmapped under its
 /// user), so this never fails the call.
 /// Objects past `k` up to `end` are loaded ones above a set that went below the top.
-fn record_binds(l: &mut Loader, base: usize, k: usize, end: usize, b: &Binds) {
+fn record_binds(l: &Loader, base: usize, k: usize, end: usize, b: &Binds) {
+    let n_start = l.n_start.get();
     for i in base..k {
         let wanted = |l: &Loader, j: usize| b.has(i, j) && !l.deps_of(i).contains(&ix32(j));
         // Room for the whole list first: one list is one span. Without it the list holds what the
         // rest of its generation takes.
-        let most = (l.n_start..end).filter(|&j| wanted(l, j)).count();
+        let most = (n_start..end).filter(|&j| wanted(l, j)).count();
         let start = l.deps.open(most).unwrap_or_else(|| l.deps.top());
-        for j in l.n_start..end {
+        for j in n_start..end {
             if !wanted(l, j) {
                 continue;
             }
             if !l.deps.push(ix32(j))
-                && let Some(nd) = l.nodes.get_mut(j) {
-                    nd.nodelete = true;
+                && let Some(nd) = l.nodes.get(j) {
+                    nd.nodelete.set(true);
                 }
         }
-        if let Some(nd) = l.nodes.get_mut(i) {
-            nd.binds = (u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0));
+        if let Some(nd) = l.nodes.get(i) {
+            nd.binds.set((u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0)));
         }
     }
 }
@@ -2383,10 +2772,10 @@ impl Drop for Env {
 /// The search scope of object `i`: its `DT_RPATH`, `DT_RUNPATH` and `$ORIGIN` (the directory of
 /// the path it was opened by; unknown for a start-time object without one).
 fn scope_of(l: &Loader, i: usize) -> Scope<'static> {
-    let Some(o) = l.objs_upto(l.n.max(i.saturating_add(1))).get(i).copied() else { return Scope::default() };
+    let Some(o) = l.objs_upto(l.n.get().max(i.saturating_add(1))).get(i).copied() else { return Scope::default() };
     let origin = if i == 0 {
         // The program's has no path of its own ([`look_up_origin`]).
-        l.origin.get(..l.origin_len.load(Relaxed)).filter(|d| !d.is_empty())
+        Some(l.origin_bytes()).filter(|d| !d.is_empty())
     } else {
         let path = l.path(i);
         path.iter().rposition(|&b| b == b'/').and_then(|p| path.get(..p.max(1)))
@@ -2406,7 +2795,7 @@ fn scope_of(l: &Loader, i: usize) -> Scope<'static> {
 
 /// Whether a search can expand the program's `$ORIGIN`: a token in its `DT_RPATH` or `DT_RUNPATH`.
 fn origin_listed(l: &Loader) -> bool {
-    let Some(o) = l.objs_upto(l.n).first() else { return false };
+    let Some(o) = l.objs_upto(l.n.get()).first() else { return false };
     [DT_RPATH, DT_RUNPATH].into_iter().any(|t| dyn_string(&o.dynm, t).is_some_and(|s| s.contains(&b'$')))
 }
 
@@ -2415,11 +2804,11 @@ fn origin_listed(l: &Loader) -> bool {
 /// `RTLD_DI_ORIGIN` expand it as the start did. Cold: only for a search that can expand it.
 #[cold]
 #[inline(never)]
-fn look_up_origin(l: &mut Loader) {
-    if l.origin_tried {
+fn look_up_origin(l: &Loader) {
+    if l.origin_tried.get() {
         return;
     }
-    l.origin_tried = true;
+    l.origin_tried.set(true);
     let mut out = PathBuf::default();
     let len = START_ORIGIN[1].load(Acquire);
     if len != 0 {
@@ -2434,16 +2823,12 @@ fn look_up_origin(l: &mut Loader) {
     } else if !super::link::program_origin(START_RUN_PATH.load(Relaxed), &mut out) {
         return;
     }
-    let dir = out.as_bytes();
-    if let Some(d) = l.origin.get_mut(..dir.len()) {
-        d.copy_from_slice(dir);
-        l.origin_len.store(dir.len(), Release);
-    }
+    l.set_origin(out.as_bytes());
 }
 
 /// [`candidate`] under `RTLD_NOLOAD`, given the file's [`dl::noload_fault`]: the file dropped, then
 /// "not loaded" (NULL, no text), passed over in a search, or refused with its text.
-fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched: bool, drop_file: impl FnOnce()) -> Option<Found> {
+fn noload_answer(l: &Loader, fault: Option<Refusal>, shown: &[u8], searched: bool, drop_file: impl FnOnce()) -> Option<Found> {
     drop_file();
     match fault {
         None => Some(Found::NotLoaded),
@@ -2455,10 +2840,14 @@ fn noload_answer(l: &mut Loader, fault: Option<Refusal>, shown: &[u8], searched:
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
-fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
     let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
     // cause kept for the text ([`find`]).
     if fd.checked_neg() == Some(i64::from(niji_kernel::Errno::ENAMETOOLONG.get())) {
@@ -2466,11 +2855,15 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
     }
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let close = || {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
     };
     let shown = path.strip_suffix(b"\0").unwrap_or(path);
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0 {
         close();
         return None;
     }
@@ -2480,22 +2873,29 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
         super::trusted::report_binding(&st, path, super::trusted::Reason::Writable);
         return None;
     }
-    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone && (nd.dev, nd.ino) == (st.dev, st.ino)) && l.in_space(j)) {
+    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (nd.dev.get(), nd.ino.get()) == (st.dev, st.ino)) && l.in_space(j)) {
         close();
         // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
         if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
             super::trusted::report_binding(&st, path, super::trusted::Reason::Soname);
             return None;
         }
+        if l.loading(j) {
+            return Some(if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) });
+        }
         return Some(Found::Loaded(j));
     }
-    let refused = |l: &mut Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
-    if st.mode & S_IFMT == S_IFDIR {
+    let refused = |l: &Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
+    let kind = st.mode & S_IFMT;
+    if kind == S_IFDIR {
         close();
         return refused(l, Refusal::Directory);
     }
-    let size = crate::ffi_sys::niji_sys_lseek(fd, 0, i64::from(SEEK_END));
-    let Some(len) = usize::try_from(size).ok().filter(|&s| s >= niji_ld::elf::EHDR_SIZE) else {
+    if kind != S_IFREG {
+        close();
+        return Some(Found::Full(b"cannot read file data: not a regular file"));
+    }
+    let Some(len) = usize::try_from(st.size).ok().filter(|&s| s >= niji_ld::elf::EHDR_SIZE) else {
         close();
         return refused(l, Refusal::TooShort);
     };
@@ -2544,6 +2944,10 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
         drop_file();
         return refused(l, Refusal::NoDynamic);
     };
+    if init::checked_hooks(&dynm, 0, false).is_err() {
+        drop_file();
+        return refused(l, Refusal::Malformed);
+    }
     // A cache entry whose object names another soname than the name looked up is not the name's library: skipped, the search goes on.
     if !bind.binds(|| dyn_string(&dynm, DT_SONAME)) {
         drop_file();
@@ -2602,35 +3006,42 @@ fn candidate(l: &mut Loader, path: &[u8], bind: super::image::Bind<'static>, k: 
     l.syms.set(k, sym);
     let name = l.names.addr(usize::try_from(span.0).unwrap_or(usize::MAX));
     describe(l, k, &o, name, (st.dev, st.ino), true);
-    let l_space = l.space;
-    let node = &mut l.nodes[k];
-    node.path = span;
-    node.deps = (0, 0);
-    node.opens = 0;
-    node.pins = 0;
-    node.global = false;
-    node.ns = l_space;
-    node.nodelete = dynm.get(dl::DT_FLAGS_1).is_some_and(|f| f & dl::DF_1_NODELETE != 0);
-    node.fini = [0; 3];
-    node.file = (at, len);
-    node.reserve = (loaded.base, loaded.span);
-    node.binds = (0, 0);
-    (node.finalising, node.gone, node.freed) = (false, false, false);
+    let node = &l.nodes[k];
+    node.path.set(span);
+    node.deps.set((0, 0));
+    node.opens.set(0);
+    node.pins.set(0);
+    node.global.set(false);
+    node.ns.set(l.space.get());
+    node.nodelete.set(dynm.get(dl::DT_FLAGS_1).is_some_and(|f| f & dl::DF_1_NODELETE != 0));
+    node.fini.set([0; 3]);
+    node.file.set((at, len));
+    node.reserve.set((loaded.base, loaded.span));
+    node.binds.set((0, 0));
+    node.finalising.set(false);
+    node.gone.set(false);
+    node.freed.set(false);
+    node.loading.set(false);
     // Its reader entry, invisible until the set is published.
-    super::readers::stage(k, node.l_addr, name, usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
+    super::readers::stage(k, node.l_addr.get(), name, usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
     Some(Found::New(k))
 }
+
+const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in progress";
 
 /// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
 /// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
 /// with `chain` as requesters.
-fn find(l: &mut Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: usize, noload: bool, page: u64) -> Found {
+fn find(l: &Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: usize, noload: bool, page: u64) -> Found {
     let bare = dl::bare(name);
     if bare {
         if let Some(j) = l.by_soname(name, k).or_else(|| l.by_given(name, k)) {
             return Found::Loaded(j);
         }
-    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name != 0 && c_string(nd.l_name) == name)) {
+        if l.in_flight_name(name, k) {
+            return if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
+        }
+    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == name)) {
         // `ld.so` by the path its link map is named by (its `PT_INTERP` path), RTLD_NOLOAD included
         // (probed: another path to its file is not it).
         return Found::Loaded(j);
@@ -2707,7 +3118,7 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
     };
     reclaim(l);
     let space = match lmid {
-        LMID_CALLER => l.nodes.get(dlsym::caller_index(l, caller)).map_or(0, |nd| nd.ns),
+        LMID_CALLER => l.nodes.get(dlsym::caller_index(l, caller)).map_or(0, |nd| nd.ns.get()),
         LM_ID_BASE => 0,
         LM_ID_NEWLM => match super::debug::space_new().and_then(|k| u16::try_from(k).ok()) {
             Some(k) => k,
@@ -2742,11 +3153,12 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         dlerr::clear();
         return (h, Ctors::none());
     }
-    l.space = space;
+    let prev_space = l.space.replace(space);
+    let prev_lazy = lazy::active();
     lazy::during_load(m);
     let r = load_set(l, given, m, caller);
-    lazy::after_load();
-    l.space = 0;
+    lazy::restore(prev_lazy);
+    l.space.set(prev_space);
     match r {
         // Also an `RTLD_NOLOAD` open of a file not loaded (handle 0): it clears the pending text.
         Ok((h, ctors)) => {
@@ -2770,18 +3182,22 @@ fn vdso_handle(given: &[u8]) -> Option<usize> {
 }
 
 /// One more `dlopen` of loaded object `i`: count, `RTLD_NODELETE`, `RTLD_GLOBAL` promotion.
-fn reopen(l: &mut Loader, i: usize, m: Mode) {
-    let promote = m.global && l.nodes.get(i).is_some_and(|n| !n.global);
-    if let Some(node) = l.nodes.get_mut(i) {
-        let (opens, pin) = dl::reopen(node.opens);
-        node.opens = opens;
-        node.nodelete |= pin || m.nodelete;
+fn reopen(l: &Loader, i: usize, m: Mode) {
+    let promote = m.global && l.nodes.get(i).is_some_and(|n| !n.global.get());
+    if let Some(node) = l.nodes.get(i) {
+        let (opens, pin) = dl::reopen(node.opens.get());
+        node.opens.set(opens);
+        if pin || m.nodelete {
+            node.nodelete.set(true);
+        }
     }
     if promote {
-        let mut local0 = [0u32; CAP];
-        let local = room(&mut local0, scratch(l).map(|s| &mut s.local), l.n, 0);
-        let len = local_scope(l, i, local);
-        make_global(l, local.get(..len).unwrap_or(&[]));
+        with_scratch_mut(l, |s| {
+            let mut local0 = [0u32; CAP];
+            let local = room(&mut local0, s.map(|s| &mut s.local), l.n.get(), 0);
+            let len = local_scope(l, i, local);
+            make_global(l, local.get(..len).unwrap_or(&[]));
+        });
     }
 }
 
@@ -2809,61 +3225,121 @@ fn local_scope(l: &Loader, root: usize, out: &mut [u32]) -> usize {
 }
 
 /// Append `set`'s objects that are not global yet to the global scope (`RTLD_GLOBAL`).
-fn make_global(l: &mut Loader, set: &[u32]) {
-    for &i in set {
-        let i = ix(i);
-        let Some(node) = l.nodes.get_mut(i) else { continue };
-        if node.global {
-            continue;
+fn make_global(l: &Loader, set: &[u32]) {
+    l.with_global_mut(|global| {
+        let mut ng = l.n_global.get();
+        for &i in set {
+            let i = ix(i);
+            let Some(node) = l.nodes.get(i) else { continue };
+            if node.gone.get() || node.loading.get() || node.global.get() {
+                continue;
+            }
+            node.global.set(true);
+            // Never short: `grow_to` gave the scope room for every object.
+            if let Some(slot) = global.get_mut(ng) {
+                *slot = i;
+                ng = ng.saturating_add(1);
+            }
         }
-        node.global = true;
-        // Never short: `grow_to` gave the scope room for every object.
-        if let Some(slot) = l.global.get_mut(l.n_global) {
-            *slot = i;
-            l.n_global = l.n_global.saturating_add(1);
+        l.n_global.set(ng);
+    });
+}
+
+/// Unmap `base..k` and release their TLS placements and module IDs (shared by [`unwind`] and
+/// [`unwind_reserved`]).
+fn unwind_objects(l: &Loader, base: usize, k: usize) {
+    // A failed first set of a namespace leaves it empty again (its id free, N-5).
+    for i in base..k {
+        let space = l.nodes.get(i).map_or(0, |nd| nd.ns.get());
+        if let Some(s) = (space != 0).then(|| super::debug::space(usize::from(space))).flatten()
+            && s.root() == Some(i) {
+                s.set_root(None);
+            }
+    }
+    for node in (base..k).filter_map(|i| l.nodes.get(i)) {
+        let (res_base, res_span) = node.reserve.get();
+        let (file_at, file_len) = node.file.get();
+        map::Mapper::unmap(&mut SysMapper { fd: -1 }, res_base, res_span);
+        let _ = raw::munmap(file_at, file_len);
+    }
+    super::readers::count_unmapped(k.saturating_sub(base));
+    let cap = l.n.get().max(k);
+    for i in (base..k).rev() {
+        let tls = l.objs_upto(cap).get(i).and_then(|o| o.tls);
+        if let Some(p) = tls {
+            if p.tp_offset == ltls::NO_STATIC {
+                super::tls::desc_release(p.module);
+            } else {
+                l.with_surplus_mut(|s| {
+                    let _ = s.free(p.tp_offset);
+                });
+            }
+            l.with_ids_mut(|ids, more| ids.put_back(p.module, more.all_mut()));
         }
     }
 }
 
-/// Unmap the objects `base..k` of a failed attempt and rewind the arenas and the unique table.
-fn unwind(l: &mut Loader, base: usize, k: usize, names_top: usize, deps_top: usize) {
-    // A failed first set of a namespace leaves it empty again (its id free, N-5).
-    if let Some(s) = (l.space != 0).then(|| super::debug::space(usize::from(l.space))).flatten()
-        && s.root().is_some_and(|r| (base..k).contains(&r)) {
-            s.set_root(None);
-        }
-    for node in (base..k).filter_map(|i| l.nodes.get(i)) {
-        map::Mapper::unmap(&mut SysMapper { fd: -1 }, node.reserve.0, node.reserve.1);
-        let _ = raw::munmap(node.file.0, node.file.1);
-    }
-    super::readers::count_unmapped(k.saturating_sub(base));
-    for i in (base..k).rev() {
-        if let Some(p) = l.objs_upto(k).get(i).and_then(|o| o.tls) {
-            if p.tp_offset == ltls::NO_STATIC {
-                super::tls::desc_release(p.module);
-            }
-            l.ids.put_back(p.module, l.ids_more.all_mut());
-        }
-    }
+/// Unmap the objects `base..k` of a failed attempt before Pass 2 unlocked `STATE`, and rewind the
+/// arenas and the unique table.
+fn unwind(l: &Loader, base: usize, k: usize, names_top: usize, deps_top: usize, unique_mark: usize) {
+    unwind_objects(l, base, k);
     l.names.set_top(names_top);
     l.deps.set_top(deps_top);
-    l.unique.truncate(l.unique_mark);
-    l.surplus.rollback(l.tls_mark);
-    if base < l.n {
+    l.with_unique_mut(|u| u.truncate(unique_mark));
+    if base < l.n.get() {
         // A set [`settle`] moved below the top: its slots are freed slots again.
         for i in base..k {
-            if let Some(nd) = l.nodes.get_mut(i) {
+            if let Some(nd) = l.nodes.get(i) {
                 free_slot(nd);
             }
         }
-        l.holes = l.holes.saturating_add(k.saturating_sub(base));
+        l.holes.set(l.holes.get().saturating_add(k.saturating_sub(base)));
     }
 }
 
+/// Unmap `base..k` after Pass 2 reserved them and released `STATE`: invalidates pending/owned
+/// `STB_GNU_UNIQUE` rows, scrubs any global-scope references to `base..k`, frees only `base..k`,
+/// and lets [`reclaim`] shrink `n` and the arenas without disturbing objects loaded by nested calls.
+fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64) {
+    unwind_objects(l, base, k);
+    l.with_unique_mut(|u| u.purge_tag(unique_tag, base, k));
+    let ng = l.n_global.get();
+    let w = l.with_global_mut(|global| {
+        let mut w = 0usize;
+        for r in 0..ng {
+            let g = global.get(r).copied().unwrap_or(base);
+            if !(base..k).contains(&g) {
+                if let Some(slot) = global.get_mut(w) {
+                    *slot = g;
+                }
+                w = w.saturating_add(1);
+            }
+        }
+        w
+    });
+    l.n_global.set(w);
+    for i in base..k {
+        if let Some(nd) = l.nodes.get(i) {
+            free_slot(nd);
+        }
+    }
+    l.holes.set(l.holes.get().saturating_add(k.saturating_sub(base)));
+    reclaim(l);
+}
+
 /// Mark `nd` an unused slot: unloaded and freed, matching no file.
-fn free_slot(nd: &mut Node) {
-    (nd.gone, nd.freed, nd.opens, nd.pins, nd.global) = (true, true, 0, 0, false);
-    (nd.dev, nd.ino) = (u64::MAX, u64::MAX.wrapping_sub(1));
+fn free_slot(nd: &Node) {
+    nd.gone.set(true);
+    nd.freed.set(true);
+    nd.loading.set(false);
+    nd.finalising.set(false);
+    nd.opens.set(0);
+    nd.pins.set(0);
+    nd.global.set(false);
+    nd.deps.set((0, 0));
+    nd.binds.set((0, 0));
+    nd.dev.set(u64::MAX);
+    nd.ino.set(u64::MAX.wrapping_sub(1));
 }
 
 /// Move the new set `t..k`, written at the top and not yet relocated or published, into the first
@@ -2873,12 +3349,12 @@ fn free_slot(nd: &mut Node) {
 /// dependency lists are renumbered. The top slots it leaves are unused again (at and past `n`).
 #[cold]
 #[inline(never)]
-fn settle(l: &mut Loader, t: usize, k: usize) -> Option<usize> {
+fn settle(l: &Loader, t: usize, k: usize) -> Option<usize> {
     let s = k.checked_sub(t).filter(|&s| s > 0)?;
     let mut run = 0usize;
     let mut h = None;
-    for i in l.n_start..t {
-        run = if l.nodes.get(i).is_some_and(|nd| nd.gone && nd.freed) { run.saturating_add(1) } else { 0 };
+    for i in l.n_start.get()..t {
+        run = if l.nodes.get(i).is_some_and(|nd| nd.gone.get() && nd.freed.get()) { run.saturating_add(1) } else { 0 };
         if run == s {
             h = Some(i.wrapping_add(1).wrapping_sub(s));
             break;
@@ -2887,7 +3363,7 @@ fn settle(l: &mut Loader, t: usize, k: usize) -> Option<usize> {
     let h = h?;
     // Everything the move reads is there before anything moves: it never stops half way.
     let whole = |i: usize| {
-        let deps = l.nodes.get(i).map(|nd| nd.deps);
+        let deps = l.nodes.get(i).map(|nd| nd.deps.get());
         l.objs_upto(k).get(i).is_some() && syms_of(&l.syms, k).get(i).is_some() && deps.is_some_and(|d| d.1 == 0 || l.dep_span(d).len() == ix(d.1))
     };
     if !(t..k).all(whole) || !(h..h.wrapping_add(s)).all(|i| l.nodes.get(i).is_some()) {
@@ -2901,25 +3377,49 @@ fn settle(l: &mut Loader, t: usize, k: usize) -> Option<usize> {
         let (src, dst) = (t.wrapping_add(m), h.wrapping_add(m));
         let (Some(o), Some(sy)) = (l.objs_upto(k).get(src).copied(), syms_of(&l.syms, k).get(src).copied()) else { continue };
         let Some(nd) = l.nodes.get(src) else { continue };
-        let w = (nd.l_addr, nd.l_name, nd.l_ld, nd.dev, nd.ino, nd.lo, nd.hi, nd.nodelete, nd.ns, nd.deps, nd.path, nd.file, nd.reserve);
+        let w = (
+            nd.l_addr.get(), nd.l_name.get(), nd.l_ld.get(), nd.dev.get(), nd.ino.get(),
+            nd.lo.get(), nd.hi.get(), nd.nodelete.get(), nd.ns.get(), nd.deps.get(),
+            nd.path.get(), nd.file.get(), nd.reserve.get(),
+        );
         // Checked above: the span is inside one mapped generation.
         let _ = l.deps.rewrite(ix(w.9 .0), ix(w.9 .1), to);
         l.objs.set(dst, o);
         l.syms.set(dst, sy);
         let prev = l.node_addr(dst.wrapping_sub(1));
-        let Some(d) = l.nodes.get_mut(dst) else { continue };
-        (d.l_addr, d.l_name, d.l_ld, d.dev, d.ino, d.lo, d.hi, d.nodelete, d.ns, d.deps, d.path, d.file, d.reserve) = w;
+        let Some(d) = l.nodes.get(dst) else { continue };
+        d.l_addr.set(w.0);
+        d.l_name.set(w.1);
+        d.l_ld.set(w.2);
+        d.dev.set(w.3);
+        d.ino.set(w.4);
+        d.lo.set(w.5);
+        d.hi.set(w.6);
+        d.nodelete.set(w.7);
+        d.ns.set(w.8);
+        d.deps.set(w.9);
+        d.path.set(w.10);
+        d.file.set(w.11);
+        d.reserve.set(w.12);
         d.l_next.store(0, Relaxed);
-        d.l_prev = prev;
-        (d.opens, d.pins, d.global, d.fini, d.binds, d.root) = (0, 0, false, [0; 3], (0, 0), 0);
-        (d.finalising, d.gone, d.freed) = (false, false, false);
+        d.l_prev.store(prev, Relaxed);
+        d.opens.set(0);
+        d.pins.set(0);
+        d.global.set(false);
+        d.fini.set([0; 3]);
+        d.binds.set((0, 0));
+        d.root.set(0);
+        d.finalising.set(false);
+        d.gone.set(false);
+        d.freed.set(false);
+        d.loading.set(false);
         super::readers::restage(src, dst);
-        if let Some(nd) = l.nodes.get_mut(src) {
+        if let Some(nd) = l.nodes.get(src) {
             free_slot(nd);
         }
     }
-    l.holes = l.holes.saturating_sub(s);
-    l.reordered = true;
+    l.holes.set(l.holes.get().saturating_sub(s));
+    l.reordered.set(true);
     super::readers::reorder();
     Some(h)
 }
@@ -2930,7 +3430,7 @@ fn settle(l: &mut Loader, t: usize, k: usize) -> Option<usize> {
 #[inline(never)]
 fn chain_tail(l: &Loader) -> usize {
     let mut i = 0usize;
-    for _ in 0..l.n {
+    for _ in 0..l.n.get() {
         match chain_next(l, i) {
             Some(j) => i = j,
             None => break,
@@ -2950,12 +3450,13 @@ fn chain_next(l: &Loader, i: usize) -> Option<usize> {
 /// maps (N-9). One Release store publishes it, as in the base namespace.
 #[cold]
 #[inline(never)]
-fn link_in_space(l: &mut Loader, base: usize, k: usize) {
-    let Some(s) = super::debug::space(usize::from(l.space)) else { return };
+fn link_in_space(l: &Loader, base: usize, k: usize) {
+    let Some(s) = super::debug::space(usize::from(l.space.get())) else { return };
     let last = k.saturating_sub(1);
     let head = s.head();
+    let ln = l.n.get();
     let tail = l.index_of(head).map(|mut i| {
-        for _ in 0..l.n {
+        for _ in 0..ln {
             match chain_next(l, i) {
                 Some(j) => i = j,
                 None => break,
@@ -2966,21 +3467,22 @@ fn link_in_space(l: &mut Loader, base: usize, k: usize) {
     let prev = tail.map_or(0, |t| l.node_addr(t));
     // The shared objects' link maps go after the set: the C library, then `ld.so` (ruling #9393).
     let mut maps = [(0usize, 0usize, 0usize); 2];
-    for j in 0..l.n_start {
+    let libc = l.libc.get();
+    for j in 0..l.n_start.get() {
         if !l.shared(j) {
             continue;
         }
-        let at = usize::from(j != l.libc);
+        let at = usize::from(j != libc);
         if let (Some(m), Some(nd)) = (maps.get_mut(at), l.nodes.get(j)) {
-            *m = (nd.l_addr, nd.l_name, nd.l_ld);
+            *m = (nd.l_addr.get(), nd.l_name.get(), nd.l_ld.get());
         }
     }
     let after = s.link_shared(maps, l.node_addr(last));
     if let Some(nd) = l.nodes.get(last) {
         nd.l_next.store(after, Relaxed);
     }
-    if let Some(nd) = l.nodes.get_mut(base) {
-        nd.l_prev = prev;
+    if let Some(nd) = l.nodes.get(base) {
+        nd.l_prev.store(prev, Relaxed);
     }
     let first = l.node_addr(base);
     match tail.and_then(|t| l.nodes.get(t)) {
@@ -2989,27 +3491,29 @@ fn link_in_space(l: &mut Loader, base: usize, k: usize) {
     }
 }
 
-/// Pin the definers of the unique-table entries recorded since mark `from`: an object whose
+/// Pin the definers of committed unique-table entries recorded since mark `from`: an object whose
 /// `STB_GNU_UNIQUE` definition was bound is never unloaded (plan §1, design §5).
-fn pin_unique(l: &mut Loader, from: usize) {
-    let mut owners = [0u32; 64];
-    let mut from = from;
-    loop {
-        let mut n = 0usize;
-        for (slot, o) in owners.iter_mut().zip(l.unique.owners(from)) {
-            *slot = ix32(o);
-            n = n.saturating_add(1);
+fn pin_unique(l: &Loader, from: usize) {
+    l.with_unique_mut(|u| {
+        for obj in u.committed_owners(from) {
+            if let Some(node) = l.nodes.get(obj)
+                && !node.gone.get() {
+                    node.nodelete.set(true);
+                }
         }
-        for &o in owners.get(..n).unwrap_or(&[]) {
-            if let Some(node) = l.nodes.get_mut(ix(o)) {
-                node.nodelete = true;
-            }
-        }
-        if n < owners.len() {
-            return;
-        }
-        from = from.saturating_add(n);
-    }
+    });
+}
+
+/// Commit and pin every alive `STB_GNU_UNIQUE` entry recorded by `load_set` attempt `tag`.
+fn pin_and_commit_unique(l: &Loader, tag: u64) {
+    l.with_unique_mut(|u| {
+        u.commit_tag(tag, |obj| {
+            if let Some(node) = l.nodes.get(obj)
+                && !node.gone.get() {
+                    node.nodelete.set(true);
+                }
+        });
+    });
 }
 
 /// Give each new object (`base..k`) with `PT_TLS` a module ID and a place in the static surplus
@@ -3017,7 +3521,7 @@ fn pin_unique(l: &mut Loader, from: usize) {
 /// [`super::publish_tls`]; `new.mods` stays empty for a set without TLS. Nothing is written to any
 /// thread yet. A block that has no place fails with `<path>: cannot allocate memory in static TLS
 /// block` (dynamic blocks are DL-19's), as does a C library without the thread walk.
-fn place_tls(l: &mut Loader, base: usize, k: usize, new: &mut super::NewTls) -> Result<(), Fail> {
+fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::NewTls) -> Result<(), Fail> {
     let (lo, hi, tp_align) = super::surplus();
     for i in base..k {
         let Some(mut o) = l.objs_upto(k).get(i).copied() else { continue };
@@ -3031,7 +3535,7 @@ fn place_tls(l: &mut Loader, base: usize, k: usize, new: &mut super::NewTls) -> 
             return Err(refused(l));
         }
         let floor = super::module_floor();
-        if (l.surplus.is_full() || l.ids.top(floor) >= MODS_IN_PLACE) && !tls_room_past(l, floor) {
+        if (l.surplus_is_full() || l.ids_top(floor) >= MODS_IN_PLACE) && !tls_room_past(l, floor) {
             return Err(fail_parts(&[l_path_static(l, i), NO_MEMORY]));
         }
         // Only an object marked `DF_STATIC_TLS` (initial-exec accesses) needs a place in every
@@ -3039,7 +3543,7 @@ fn place_tls(l: &mut Loader, base: usize, k: usize, new: &mut super::NewTls) -> 
         // surplus stays for the objects that need it.
         let static_tls = o.dynm.get(dt::FLAGS).is_some_and(|f| f & dt::DF_STATIC_TLS != 0);
         let off = if static_tls {
-            let Some(off) = l.surplus.place::<Native>(lo, hi, tp_align, &m) else { return Err(refused(l)) };
+            let Some(off) = l.with_surplus_mut(|s| s.place::<Native>(lo, hi, tp_align, &m)) else { return Err(refused(l)) };
             off
         } else {
             let align = m.align.max(1);
@@ -3048,18 +3552,20 @@ fn place_tls(l: &mut Loader, base: usize, k: usize, new: &mut super::NewTls) -> 
             }
             ltls::NO_STATIC
         };
-        let free = |l: &mut Loader| {
+        let free = |l: &Loader| {
             if static_tls {
-                let _ = l.surplus.free(off);
+                l.with_surplus_mut(|s| {
+                    let _ = s.free(off);
+                });
             }
         };
-        let Some(id) = l.ids.take(floor, l.ids_more.all_mut()) else {
+        let Some(id) = l.with_ids_mut(|ids, more| ids.take(floor, more.all_mut())) else {
             free(l);
             return Err(refused(l));
         };
         let word = if static_tls { u64::from_ne_bytes(off.to_ne_bytes()) } else { ltls::DYNAMIC | m.align.max(1) };
         if new.mods.push([o.bias.wrapping_add(m.vaddr), m.filesz, m.memsz, id, word]).is_err() {
-            l.ids.put_back(id, l.ids_more.all_mut());
+            l.with_ids_mut(|ids, more| ids.put_back(id, more.all_mut()));
             free(l);
             return Err(fail_parts(&[l_path_static(l, i), NO_MEMORY]));
         }
@@ -3079,12 +3585,12 @@ const MODS_IN_PLACE: u64 = ltls::MODULES_MAX as u64;
 /// (the store and words grown so far stay, as every table's generations do).
 #[cold]
 #[inline(never)]
-fn tls_room_past(l: &mut Loader, floor: u64) -> bool {
-    if l.surplus.is_full() && !l.surplus.store_mut().grow() {
+fn tls_room_past(l: &Loader, floor: u64) -> bool {
+    if l.surplus_is_full() && !l.with_surplus_mut(|s| s.store_mut().grow()) {
         return false;
     }
-    let next = l.ids.top(floor).saturating_add(1);
-    l.ids_more.reserve(ltls::ModuleIds::words_for(next)) && super::reserve_thread_mods(next)
+    let next = l.ids_top(floor).saturating_add(1);
+    l.with_ids_mut(|_, more| more.reserve(ltls::ModuleIds::words_for(next))) && super::reserve_thread_mods(next)
 }
 
 /// [`Loader::grow_to`] past the room the tables have (more than [`CAP`] objects, rare): every
@@ -3093,7 +3599,7 @@ fn tls_room_past(l: &mut Loader, floor: u64) -> bool {
 /// moves only when all of them have it.
 #[cold]
 #[inline(never)]
-fn grow_cold(l: &mut Loader, len: usize, written: usize) -> bool {
+fn grow_cold(l: &Loader, len: usize, written: usize) -> bool {
     if len > Gens::<CAP, OBJ_GENS>::MOST {
         return false;
     }
@@ -3102,21 +3608,21 @@ fn grow_cold(l: &mut Loader, len: usize, written: usize) -> bool {
         && l.syms.reserve(len, written)
         && l.readers.reserve(super::readers::ENTRY_BYTES, len)
         && l.fin.reserve(len)
-        && l.global.reserve(len)
-        && l.log.reserve(len)
-        && l.retired.reserve(len);
+        && l.with_global_mut(|g| g.reserve(len))
+        && l.with_log_mut(|log| log.reserve(len))
+        && l.with_retired_mut(|r| r.reserve(len));
     if !tables {
         return false;
     }
-    if l.scratch == 0 {
+    if l.scratch.get() == 0 {
         let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32 | MAP_NORESERVE_I32;
         let Ok(at) = raw::mmap(0, size_of::<Scratch>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0) else { return false };
-        l.scratch = at;
+        l.scratch.set(at);
     }
-    if !scratch(l).is_some_and(|s| s.reserve(len)) {
+    if !with_scratch_mut(l, |s| s.is_some_and(|s| s.reserve(len))) {
         return false;
     }
-    l.room = len;
+    l.room.set(len);
     true
 }
 
@@ -3125,25 +3631,25 @@ fn grow_cold(l: &mut Loader, len: usize, written: usize) -> bool {
 /// a program that never calls `dlmopen` never looks.
 #[cold]
 #[inline(never)]
-fn libc_of(l: &mut Loader) {
-    if l.libc != 0 {
+fn libc_of(l: &Loader) {
+    if l.libc.get() != 0 {
         return;
     }
     let req = Request::new(start::private::THREAD_WALK, Want::Version(start::private::NODE));
-    let n = START_N.load(Acquire).min(l.n);
-    l.libc = syms_of(&l.syms, n).iter().position(|s| s.lookup(&req).ok().flatten().is_some()).unwrap_or(0);
+    let n = START_N.load(Acquire).min(l.n.get());
+    l.libc.set(syms_of(&l.syms, n).iter().position(|s| s.lookup(&req).ok().flatten().is_some()).unwrap_or(0));
 }
 
 /// The C library's `__niji_thread_walk` (a start object's, at `NIJI_PRIVATE`), looked up once
 /// by the first `dlopen` that loads TLS; 0 when no start object has it.
-fn thread_walk(l: &mut Loader) -> usize {
-    if l.thread_walk == 0 {
+fn thread_walk(l: &Loader) -> usize {
+    if l.thread_walk.get() == 0 {
         let req = Request::new(start::private::THREAD_WALK, Want::Version(start::private::NODE));
-        let n = START_N.load(Acquire).min(l.n);
+        let n = START_N.load(Acquire).min(l.n.get());
         let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
-        l.thread_walk = found.and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
+        l.thread_walk.set(found.and_then(|a| usize::try_from(a).ok()).unwrap_or(0));
     }
-    l.thread_walk
+    l.thread_walk.get()
 }
 
 /// COMPAT-19: whether the start-time `GLIBC_TUNABLES` (the environment and auxiliary vector the
@@ -3166,6 +3672,8 @@ fn exec_stack_accepted(fd: i32) -> bool {
 /// (`permissive`; without that function, in the calling thread).
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn shstk_unmarked(l: &Loader) -> bool {
     use niji_ld::shstk::{on_dlopen, OnDlopen, ShstkMode};
     let m = niji_ld::shstk::mode_of(super::entry::SHSTK_WANTED.load(Relaxed) & !super::entry::EXEC_STACK_LISTED).unwrap_or(ShstkMode::Default);
@@ -3174,11 +3682,13 @@ fn shstk_unmarked(l: &Loader) -> bool {
         OnDlopen::Refuse => false,
         OnDlopen::Disable => {
             let req = Request::new(start::private::SHSTK_OFF, Want::Version(start::private::NODE));
-            let n = START_N.load(Acquire).min(l.n);
+            let n = START_N.load(Acquire).min(l.n.get());
             let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
             match found.and_then(|a| usize::try_from(a).ok()) {
                 Some(f) => {
-                    let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+                    let _ =
+                        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                        unsafe { crate::ffi::niji_machine_call3(f, 0, 0, 0) };
                 }
                 None => {
                     // ARCH(x86_64): arch_prctl(158) ARCH_SHSTK_DISABLE (0x5002) of ARCH_SHSTK_SHSTK (1).
@@ -3194,12 +3704,16 @@ fn shstk_unmarked(l: &Loader) -> bool {
 /// an object asking for an executable stack is accepted; nothing when no start object has it.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn call_stack_exec(l: &Loader) {
     let req = Request::new(start::private::STACK_EXEC, Want::Version(start::private::NODE));
-    let n = START_N.load(Acquire).min(l.n);
+    let n = START_N.load(Acquire).min(l.n.get());
     let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
     if let Some(f) = found.and_then(|a| usize::try_from(a).ok()) {
-        let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(f, 0, 0, 0) };
     }
 }
 
@@ -3221,14 +3735,14 @@ pub(super) fn stacks_executable_at_start() {
 
 /// The C library's `__niji_owner_unload` (a start object's, at `NIJI_PRIVATE`; D-27.29),
 /// looked up once by the first `dlclose` that unloads an object; 0 when no start object has it.
-fn owner_unload(l: &mut Loader) -> usize {
-    if l.owner_unload == 0 {
+fn owner_unload(l: &Loader) -> usize {
+    if l.owner_unload.get() == 0 {
         let req = Request::new(start::private::OWNER_UNLOAD, Want::Version(start::private::NODE));
-        let n = START_N.load(Acquire).min(l.n);
+        let n = START_N.load(Acquire).min(l.n.get());
         let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
-        l.owner_unload = found.and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
+        l.owner_unload.set(found.and_then(|a| usize::try_from(a).ok()).unwrap_or(0));
     }
-    l.owner_unload
+    l.owner_unload.get()
 }
 
 /// The text of a failed attempt that found `f` for `name`.
@@ -3246,21 +3760,96 @@ fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8
     &out[..]
 }
 
+/// Pass 2 dry-run [`reloc::Image`]: collects each IFUNC `(resolver, store_addr, addend_base,
+/// width)` under `STATE` without invoking user code or mutating the image.
+struct CollectIfuncs {
+    calls: Table<(u64, u64, u64, u8), INLINE>,
+    pending: Option<u64>,
+    has_narrow: bool,
+    oom: bool,
+}
+
+impl CollectIfuncs {
+    fn new() -> Self {
+        Self { calls: Table::new((0, 0, 0, 0)), pending: None, has_narrow: false, oom: false }
+    }
+}
+
+impl reloc::Image for CollectIfuncs {
+    fn store(&mut self, at: u64, bytes: &[u8]) {
+        let Some(resolver) = self.pending.take() else { return };
+        let w = u8::try_from(bytes.len()).unwrap_or(0);
+        let base = if w == 8 {
+            <[u8; 8]>::try_from(bytes).map_or(0, u64::from_le_bytes)
+        } else {
+            self.has_narrow = true;
+            0
+        };
+        if self.calls.push((resolver, at, base, w)).is_err() {
+            self.oom = true;
+        }
+    }
+    fn load(&mut self, at: u64, out: &mut [u8]) {
+        reloc::Image::load(&mut ProcImage, at, out);
+    }
+    fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
+    fn call(&mut self, resolver: u64) -> u64 {
+        self.pending = Some(resolver);
+        0
+    }
+    fn protect(&mut self, _at: u64, _len: u64, _prot: i32) -> Result<(), ()> {
+        Ok(())
+    }
+    fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
+        reloc::Image::lazy_words(&mut ProcImage, i)
+    }
+}
+
+/// Pass 2 replay [`reloc::Image`] for rare non-8-byte IFUNC relocations: feeds pre-computed
+/// resolver results without running user code under `STATE`.
+struct ReplayIfuncs<'a> {
+    vals: &'a [u64],
+    cursor: usize,
+}
+
+impl reloc::Image for ReplayIfuncs<'_> {
+    fn store(&mut self, at: u64, bytes: &[u8]) {
+        reloc::Image::store(&mut ProcImage, at, bytes);
+    }
+    fn load(&mut self, at: u64, out: &mut [u8]) {
+        reloc::Image::load(&mut ProcImage, at, out);
+    }
+    fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
+    fn call(&mut self, _resolver: u64) -> u64 {
+        let v = self.vals.get(self.cursor).copied().unwrap_or(0);
+        self.cursor = self.cursor.saturating_add(1);
+        v
+    }
+    fn protect(&mut self, _at: u64, _len: u64, _prot: i32) -> Result<(), ()> {
+        Ok(())
+    }
+    fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
+        reloc::Image::lazy_words(&mut ProcImage, i)
+    }
+}
+
 /// Load `given` and the objects it needs as one new set, or re-open it (module documentation).
 // Indices below CAP are checked before each store; the per-object tables hold `k - base` entries.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_lines)]
-fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
-    let mut base = l.n;
+    let mut base = l.n.get();
     let (names_top, deps_top) = (l.names.top(), l.deps.top());
-    l.unique_mark = l.unique.len();
-    l.tls_mark = l.surplus.len();
+    let unique_mark = l.unique_len();
+    let unique_tag = l.next_unique_tag();
     let who = dlsym::caller_index(l, caller);
     let env = Env::read();
     // The program's `$ORIGIN` for its own `$ORIGIN` name or an LD_LIBRARY_PATH token (its lists'
     // tokens looked it up when the loader was made).
     let token = |s: Option<&[u8]>| s.is_some_and(|s| s.contains(&b'$'));
-    if !l.origin_tried && ((who == 0 && token(Some(given))) || token(env.library_path)) {
+    if !l.origin_tried.get() && ((who == 0 && token(Some(given))) || token(env.library_path)) {
         look_up_origin(l);
     }
     let chain = [scope_of(l, who), scope_of(l, 0)];
@@ -3276,7 +3865,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         Found::New(_) => k += 1,
         f => {
             let t = fail_text(l, given, f, who);
-            unwind(l, base, base, names_top, deps_top);
+            unwind(l, base, base, names_top, deps_top, unique_mark);
             return Err(t);
         }
     }
@@ -3289,13 +3878,13 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
         // Room for every entry first: one list is one span (the arena grows; only memory bounds it).
         let Some(dep_start) = l.deps.open(o.dynm.needed().count()) else {
             let t = fail_parts(&[given, NO_MEMORY]);
-            unwind(l, base, k, names_top, deps_top);
+            unwind(l, base, k, names_top, deps_top, unique_mark);
             return Err(t);
         };
         for needed in o.dynm.needed() {
             let Ok(needed) = needed else {
                 let t = fail_parts(&[l_path_static(l, q), b": ", Refusal::Malformed.text()]);
-                unwind(l, base, k, names_top, deps_top);
+                unwind(l, base, k, names_top, deps_top, unique_mark);
                 return Err(t);
             };
             let chain = [scope_of(l, q), scope_of(l, 0)];
@@ -3312,12 +3901,12 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
                 }
                 Found::Missing => {
                     let t = fail_parts(&[needed, b": ", dl::FILE_MISSING]);
-                    unwind(l, base, k, names_top, deps_top);
+                    unwind(l, base, k, names_top, deps_top, unique_mark);
                     return Err(t);
                 }
                 f => {
                     let t = fail_text(l, needed, f, who);
-                    unwind(l, base, k, names_top, deps_top);
+                    unwind(l, base, k, names_top, deps_top, unique_mark);
                     return Err(t);
                 }
             };
@@ -3325,172 +3914,330 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
             // The push stays in the room `open` found (one entry per `DT_NEEDED` entry at most).
             if edge_full || !l.deps.push(ix32(j)) {
                 let t = fail_parts(&[given, NO_MEMORY]);
-                unwind(l, base, k, names_top, deps_top);
+                unwind(l, base, k, names_top, deps_top, unique_mark);
                 return Err(t);
             }
         }
-        l.nodes[q].deps = (u32::try_from(dep_start).unwrap_or(0), u32::try_from(l.deps.top() - dep_start).unwrap_or(0));
+        l.nodes[q].deps.set((u32::try_from(dep_start).unwrap_or(0), u32::try_from(l.deps.top() - dep_start).unwrap_or(0)));
         q += 1;
     }
     // The whole set is known: when freed slots below the top can hold it, it goes to the first run
     // that does (a process that closes objects out of order keeps its tables at what it holds).
-    if l.holes >= k - base
+    if l.holes.get() >= k - base
         && let Some(h) = settle(l, base, k) {
             (base, k) = (h, h + (k - base));
         }
     // Every loaded object and the set: `end` is `k` unless the set went below the top.
-    let end = k.max(l.n);
+    let end = k.max(l.n.get());
     // The set's per-object tables, sized now, while the attempt can still be unwound: from here on
     // only a relocation, version or TLS failure can stop it.
     let Some(mut set_tables) = SetTables::new(base, k - base, end) else {
         let t = fail_parts(&[given, NO_MEMORY]);
-        unwind(l, base, k, names_top, deps_top);
+        unwind(l, base, k, names_top, deps_top, unique_mark);
         return Err(t);
     };
     // Versions, then pass 1 over the whole set: no foreign code yet.
     // The new set's requirements only (D-27.113): every other object's were checked when it was loaded.
-    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j)) {
+    if let Err(e) = reloc::check_versions_of(l.objs_upto(end), base..k, |j| !l.gone(j) && !l.loading(j)) {
         let t = version_text(l, end, e);
-        unwind(l, base, k, names_top, deps_top);
+        unwind(l, base, k, names_top, deps_top, unique_mark);
         return Err(t);
     }
     // Static TLS places before relocation (its TPOFF / DTPMOD values need them, DL-16d).
     let mut new_tls = super::NewTls::none();
     if let Err(t) = place_tls(l, base, k, &mut new_tls) {
-        unwind(l, base, k, names_top, deps_top);
+        unwind(l, base, k, names_top, deps_top, unique_mark);
         return Err(t);
     }
-    // Within CAP objects the stack arrays, else the scratch `grow_to` reserved for every object.
-    let (s_local, s_scope, s_seen) = match scratch(l) {
-        Some(s) => (Some(&mut s.local), Some(&mut s.scope), Some(&mut s.seen)),
-        None => (None, None, None),
-    };
-    let (mut local0, mut scope0, mut seen0) = ([0u32; CAP], [0usize; CAP], [false; CAP]);
-    let local = room(&mut local0, s_local, end, 0);
-    let llen = local_scope(l, base, local);
-    // The new set's scope (plan §2): the global scope, then the root's local scope; with
-    // `RTLD_DEEPBIND` the local scope first. Each object once.
-    let scope = room(&mut scope0, s_scope, end, 0);
-    let mut sn = 0usize;
-    let seen = room(&mut seen0, s_seen, end, false);
-    if l.space == 0 {
-        let global = l.global().iter().copied();
-        let local_it = local[..llen].iter().map(|&i| ix(i));
-        let mut push = |i: usize| {
-            if i < seen.len() && !seen[i] && sn < scope.len() {
-                seen[i] = true;
-                scope[sn] = i;
-                sn += 1;
-            }
-        };
-        if m.deepbind {
-            local_it.chain(global).for_each(&mut push);
-        } else {
-            global.chain(local_it).for_each(&mut push);
-        }
-    } else {
-        // Another namespace (DL-22): the first set into an empty one is its global scope (N-2).
-        if let Some(s) = super::debug::space(usize::from(l.space)).filter(|s| s.head() == 0 && s.root().is_none()) {
-            s.set_root(Some(base));
-        }
-        match space_scope(l, &local[..llen], m.deepbind, scope, seen) {
-            Some(n) => sn = n,
-            None => {
-                let t = fail_parts(&[given, NO_MEMORY]);
-                unwind(l, base, k, names_top, deps_top);
-                return Err(t);
-            }
-        }
-    }
     for i in base..k {
-        l.nodes[i].root = ix32(base);
+        l.nodes[i].root.set(ix32(base));
     }
-    let start = l.global.slice(l.n_start_global).unwrap_or(&[]);
-    let (objs, syms) = (objs_of(&l.objs, end), syms_of(&l.syms, end));
-    let set = Objects { objs, syms, global: &scope[..sn] };
-    let SetTables { binds, deferred, order, work, ctors } = &mut set_tables;
-    let mut unique = Uniq { table: &mut l.unique, syms, start, binds: Some(binds), space: l.space, nodes: &l.nodes };
-    // One memo room for both passes of the set, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
-    let mut room = MemoMap::default();
-    let mut memo = reloc::SymbolMemo::new(&mut room);
-    for i in (base..k).rev() {
-        match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
-            Ok(d) => deferred[i - base] = d,
-            Err(e) => {
-                let t = reloc_text(l, i, e);
-                unwind(l, base, k, names_top, deps_top);
-                return Err(t);
+    // Pass 1 in its own scope so every `Scratch`, `objs`, `syms`, and `unique` borrow ends before
+    // Pass 2 releases `STATE` to run user IFUNC resolvers.
+    let mut local_saved: Table<u32, INLINE> = Table::new(0);
+    let mut scope_saved: Table<usize, INLINE> = Table::new(0);
+    let has_deferred = with_scratch_mut(l, |s| -> Result<bool, Fail> {
+        let (s_local, s_scope, s_seen) = match s {
+            Some(s) => (Some(&mut s.local), Some(&mut s.scope), Some(&mut s.seen)),
+            None => (None, None, None),
+        };
+        let (mut local0, mut scope0, mut seen0) = ([0u32; CAP], [0usize; CAP], [false; CAP]);
+        let local = room(&mut local0, s_local, end, 0);
+        let llen = local_scope(l, base, local);
+        // The new set's scope (plan §2): the global scope, then the root's local scope; with
+        // `RTLD_DEEPBIND` the local scope first. Each object once.
+        let scope = room(&mut scope0, s_scope, end, 0);
+        let mut sn = 0usize;
+        let seen = room(&mut seen0, s_seen, end, false);
+        let cur_space = l.space.get();
+        if cur_space == 0 {
+            let global = l.global().iter().copied();
+            let local_it = local[..llen].iter().map(|&i| ix(i));
+            let mut push = |i: usize| {
+                if i < seen.len() && !seen[i] && sn < scope.len() {
+                    seen[i] = true;
+                    scope[sn] = i;
+                    sn += 1;
+                }
+            };
+            if m.deepbind {
+                local_it.chain(global).for_each(&mut push);
+            } else {
+                global.chain(local_it).for_each(&mut push);
+            }
+        } else {
+            // Another namespace (DL-22): the first set into an empty one is its global scope (N-2).
+            if let Some(s) = super::debug::space(usize::from(cur_space)).filter(|s| s.head() == 0 && s.root().is_none()) {
+                s.set_root(Some(base));
+            }
+            match space_scope(l, &local[..llen], m.deepbind, scope, seen) {
+                Some(n) => sn = n,
+                None => {
+                    let t = fail_parts(&[given, NO_MEMORY]);
+                    unwind(l, base, k, names_top, deps_top, unique_mark);
+                    return Err(t);
+                }
             }
         }
-    }
-    // Pass 2: the IFUNC resolvers, only now (ruling #5125).
-    for i in (base..k).rev().filter(|&i| deferred[i - base]) {
-        if let Err(e) = reloc::relocate_deferred::<Native, _>(&set, i, &mut ProcImage, &mut unique, &mut memo) {
+        let start = l.start_global();
+        let (objs, syms) = (objs_of(&l.objs, end), syms_of(&l.syms, end));
+        let set = Objects { objs, syms, global: &scope[..sn] };
+        let SetTables { binds, deferred, .. } = &mut set_tables;
+        // One memo room for pass 1, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+        let mut room_memo = MemoMap::default();
+        let mut memo = reloc::SymbolMemo::new(&mut room_memo);
+        let pass1 = l.with_unique_mut(|table| {
+            let mut unique = Uniq { table, syms, start, binds: Some(binds), space: cur_space, nodes: &l.nodes, tag: unique_tag };
+            for i in (base..k).rev() {
+                match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
+                    Ok(d) => deferred[i - base] = d,
+                    Err(e) => return Err((i, e)),
+                }
+            }
+            Ok(())
+        });
+        if let Err((i, e)) = pass1 {
             let t = reloc_text(l, i, e);
-            unwind(l, base, k, names_top, deps_top);
+            unwind(l, base, k, names_top, deps_top, unique_mark);
+            return Err(t);
+        }
+        let any_deferred = (0..(k - base)).any(|j| deferred[j]);
+        if m.global {
+            if local_saved.reserve(llen).is_err() {
+                let t = fail_parts(&[given, NO_MEMORY]);
+                unwind(l, base, k, names_top, deps_top, unique_mark);
+                return Err(t);
+            }
+            local_saved[..llen].copy_from_slice(&local[..llen]);
+        }
+        if any_deferred {
+            if scope_saved.reserve(sn).is_err() {
+                let t = fail_parts(&[given, NO_MEMORY]);
+                unwind(l, base, k, names_top, deps_top, unique_mark);
+                return Err(t);
+            }
+            scope_saved[..sn].copy_from_slice(&scope[..sn]);
+        }
+        Ok(any_deferred)
+    })?;
+    // Record Pass 1 bindings before Pass 2 so any re-entrant `dlclose` inside an IFUNC resolver
+    // keeps every definer bound by `base..k` alive.
+    record_binds(l, base, k, end, &set_tables.binds);
+    // Pass 2: run user IFUNC resolvers outside `STATE` with `base..k` reserved (`loading = true`)
+    // so re-entrant `dlopen`/`dlsym`/`dlclose`/lazy-bind cannot alias borrows or overwrite slots.
+    let mut reserved = false;
+    let seq_before = l.publish_seq.get();
+    if has_deferred {
+        l.n.set(end);
+        for i in base..k {
+            l.nodes[i].loading.set(true);
+        }
+        reserved = true;
+        let saved_space = l.space.get();
+        let saved_lazy = lazy::active();
+        let mut active_scope: Table<usize, INLINE> = Table::new(0);
+        if active_scope.reserve(scope_saved.len()).is_err() {
+            let t = fail_parts(&[given, NO_MEMORY]);
+            unwind_reserved(l, base, k, unique_tag);
+            return Err(t);
+        }
+        let mut room_memo = MemoMap::default();
+        let mut memo = reloc::SymbolMemo::new(&mut room_memo);
+        for i in (base..k).rev().filter(|&i| set_tables.deferred[i - base]) {
+            let mut asn = 0usize;
+            for &o in scope_saved.iter() {
+                if !l.gone(o) {
+                    active_scope[asn] = o;
+                    asn += 1;
+                }
+            }
+            let cur_n = l.n.get();
+            let mut collect = CollectIfuncs::new();
+            l.space.set(saved_space);
+            lazy::restore(saved_lazy);
+            let dry = {
+                let start = l.start_global();
+                let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
+                let set = Objects { objs, syms, global: &active_scope[..asn] };
+                l.with_unique_mut(|table| {
+                    let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes, tag: unique_tag };
+                    reloc::relocate_deferred::<Native, _>(&set, i, &mut collect, &mut unique, &mut memo)
+                })
+            };
+            if let Err(e) = dry {
+                let t = reloc_text(l, i, e);
+                unwind_reserved(l, base, k, unique_tag);
+                return Err(t);
+            }
+            if collect.oom {
+                let t = fail_parts(&[given, NO_MEMORY]);
+                unwind_reserved(l, base, k, unique_tag);
+                return Err(t);
+            }
+            // All loader borrows ended; clear transient load flags and unlock `STATE` before
+            // invoking user IFUNC resolvers.
+            l.space.set(0);
+            lazy::after_load();
+            STATE.unlock();
+            let mut all_vals: Table<u64, INLINE> = Table::new(0);
+            let mut vals_oom = false;
+            let record_all = collect.has_narrow;
+            for &(resolver, store_p, zero_val, width) in collect.calls.iter() {
+                let s = u64::from_ne_bytes(
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)) }.to_ne_bytes());
+                if record_all {
+                    if all_vals.push(s).is_err() {
+                        vals_oom = true;
+                    }
+                } else if width == 8 {
+                    reloc::Image::store(&mut ProcImage, store_p, &zero_val.wrapping_add(s).to_le_bytes());
+                }
+            }
+            STATE.lock();
+            l.space.set(saved_space);
+            lazy::restore(saved_lazy);
+            if vals_oom {
+                let t = fail_parts(&[given, NO_MEMORY]);
+                unwind_reserved(l, base, k, unique_tag);
+                return Err(t);
+            }
+            if record_all {
+                let mut asn = 0usize;
+                for &o in scope_saved.iter() {
+                    if !l.gone(o) {
+                        active_scope[asn] = o;
+                        asn += 1;
+                    }
+                }
+                let cur_n = l.n.get();
+                let mut replay = ReplayIfuncs { vals: &all_vals, cursor: 0 };
+                let rep = {
+                    let start = l.start_global();
+                    let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
+                    let set = Objects { objs, syms, global: &active_scope[..asn] };
+                    l.with_unique_mut(|table| {
+                        let mut unique = Uniq { table, syms, start, binds: None, space: saved_space, nodes: &l.nodes, tag: unique_tag };
+                        reloc::relocate_deferred::<Native, _>(&set, i, &mut replay, &mut unique, &mut memo)
+                    })
+                };
+                if let Err(e) = rep {
+                    let t = reloc_text(l, i, e);
+                    unwind_reserved(l, base, k, unique_tag);
+                    return Err(t);
+                }
+            }
+        }
+        l.space.set(saved_space);
+        lazy::restore(saved_lazy);
+    }
+    // Re-fetch `objs` at current `n`: a nested `dlopen` may have grown `wide`, and a nested
+    // `dlclose` may have reclaimed freed tail slots above `k` (never resurrect `l.n..end`).
+    let cur_n = l.n.get().max(k);
+    {
+        let objs = objs_of(&l.objs, cur_n);
+        // Each new dynamic array's address entries as run-time addresses, before any reader or
+        // constructor sees the object (DL-DYNAMIC-RELOC).
+        for o in &objs[base..k] {
+            reloc::publish_dynamic(o, &mut ProcImage);
+        }
+        if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage, page) {
+            let t = fail_parts(&[l_path_static(l, base + i), b": cannot apply additional memory protection after relocation"]);
+            if reserved {
+                unwind_reserved(l, base, k, unique_tag);
+            } else {
+                unwind(l, base, k, names_top, deps_top, unique_mark);
+            }
             return Err(t);
         }
     }
-    // Each new dynamic array's address entries as run-time addresses, before any reader or
-    // constructor sees the object (DL-DYNAMIC-RELOC).
-    for o in &objs[base..k] {
-        reloc::publish_dynamic(o, &mut ProcImage);
-    }
-    if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage, page) {
-        let t = fail_parts(&[l_path_static(l, base + i), b": cannot apply additional memory protection after relocation"]);
-        unwind(l, base, k, names_top, deps_top);
-        return Err(t);
-    }
-    record_binds(l, base, k, end, binds);
     // Every thread gets the new modules' blocks, and later threads the table, before any code
     // can reach them (DL-16d; nothing below fails).
     if !new_tls.mods.is_empty() {
-        super::publish_tls(l.thread_walk, &mut new_tls);
+        super::publish_tls(l.thread_walk.get(), &mut new_tls);
     }
     // Publication, after pass 2 and before the constructors (plan §4): one Release store links the
     // whole new set into the chain, one makes it visible to the readers (`dl_iterate_phdr`,
     // `_dl_find_object`) with `dlpi_adds`. The debugger rendezvous announces it around the change.
+    if l.publish_seq.get() != seq_before {
+        l.reordered.set(true);
+        super::readers::reorder();
+    }
+    for i in base..k {
+        l.nodes[i].loading.set(false);
+    }
     super::debug::change(niji_ld::debug::State::Add);
     for i in base..k {
         let next = if i + 1 < k { l.node_addr(i + 1) } else { 0 };
         l.nodes[i].l_next.store(next, Relaxed);
     }
-    if l.space == 0 {
+    if l.space.get() == 0 {
         // The chain's tail, after which the set goes (the chain is in load order, probe P-12): the
         // last object of the base namespace below the set that is not unloaded (the program at
-        // least), or, once a set went below the top, the chain's own last node.
-        let tail = if l.reordered { chain_tail(l) } else { (0..base).rev().find(|&i| !l.nodes[i].gone && l.nodes[i].ns == 0).unwrap_or(0) };
-        l.n = end;
+        // least), or, once a set went below the top or a nested load published, the chain's last node.
+        let tail = if l.reordered.get() {
+            chain_tail(l)
+        } else {
+            (0..base).rev().find(|&i| !l.nodes[i].gone.get() && !l.nodes[i].loading.get() && l.nodes[i].ns.get() == 0).unwrap_or(0)
+        };
+        l.n.set(cur_n);
         let first = l.node_addr(base);
-        l.nodes[base].l_prev = l.node_addr(tail);
+        l.nodes[base].l_prev.store(l.node_addr(tail), Relaxed);
         l.nodes[tail].l_next.store(first, Release);
     } else {
-        l.n = end;
+        l.n.set(cur_n);
         link_in_space(l, base, k);
     }
+    l.publish_seq.set(l.publish_seq.get().wrapping_add(1));
     super::readers::publish(base, k);
     super::debug::change(niji_ld::debug::State::Consistent);
-    l.nodes[base].opens = 1;
-    l.nodes[base].nodelete |= m.nodelete;
-    pin_unique(l, l.unique_mark);
+    let (opens, pin) = dl::reopen(l.nodes[base].opens.get());
+    l.nodes[base].opens.set(opens);
+    if pin || m.nodelete {
+        l.nodes[base].nodelete.set(true);
+    }
+    pin_and_commit_unique(l, unique_tag);
     if m.global {
-        make_global(l, &local[..llen]);
+        make_global(l, &local_saved);
     }
     // Constructors of the new set, dependencies first (D-27.19).
+    let SetTables { order, work, ctors, .. } = &mut set_tables;
     let len = init::init_order(k - base, &edges, order, work).unwrap_or(0);
     for &j in &order[..len] {
         let i = base + j;
-        let o = l.objs_upto(k)[i];
-        let h = init::hooks(&o.dynm, o.bias, false);
-        l.nodes[i].fini = [h.fini_array.addr, h.fini_array.len, h.fini];
+        let o = l.objs_upto(cur_n)[i];
+        let h = init::checked_hooks(&o.dynm, o.bias, false).unwrap_or_default();
+        l.nodes[i].fini.set([h.fini_array.addr, h.fini_array.len, h.fini]);
         // Never fails: `SetTables::new` gave the table room for every new object.
         let _ = ctors.calls.push((h.init, h.init_array.addr, h.init_array.len));
         let n = l.n_log.load(Relaxed);
         // Never short: `grow_to` gave the log room for every object.
-        if let Some(slot) = l.log.get_mut(n) {
-            *slot = ix32(i);
-            l.n_log.store(n + 1, Release);
-        }
+        l.with_log_mut(|log| {
+            if let Some(slot) = log.get_mut(n) {
+                *slot = ix32(i);
+                l.n_log.store(n + 1, Release);
+            }
+        });
     }
     Ok((l.node_addr(base), set_tables.ctors))
 }
@@ -3503,7 +4250,7 @@ fn load_set(l: &mut Loader, given: &'static [u8], m: Mode, caller: usize) -> Res
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `sn` stays below `scope.len()`
 fn space_scope(l: &Loader, local: &[u32], deepbind: bool, scope: &mut [usize], seen: &mut [bool]) -> Option<usize> {
     let (mut g0, mut gl0) = ([0usize; CAP], [0u32; CAP]);
-    let gn = l.global_of(l.space, &mut g0, &mut gl0)?;
+    let gn = l.global_of(l.space.get(), &mut g0, &mut gl0)?;
     let mut sn = 0usize;
     let mut push = |i: usize| {
         if i < seen.len() && !seen[i] && sn < scope.len() {
@@ -3559,7 +4306,7 @@ fn fail_parts(parts: &[&[u8]]) -> Fail {
 /// The path of object `i` (its name when it has none) as a `'static` slice.
 fn l_path_static(l: &Loader, i: usize) -> &'static [u8] {
     let p = l.path(i);
-    let p = if p.is_empty() { l.objs_upto(l.n.max(i.saturating_add(1))).get(i).map_or(&b"?"[..], |o| o.name) } else { p };
+    let p = if p.is_empty() { l.objs_upto(l.n.get().max(i.saturating_add(1))).get(i).map_or(&b"?"[..], |o| o.name) } else { p };
     // UNSAFE(slice): bytes in the loader's mapping or an object's image, both kept for the process.
     #[allow(unsafe_code)]
     // SAFETY: the slice is copied into the dlerror record (`fail_parts`) before any arena rewind.

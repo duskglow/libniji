@@ -108,6 +108,8 @@ use niji_legacy::pthread_compat::ATTR_WORDS;
 use niji_rt::thread::Attr;
 
 use crate::diag::{self, Topic};
+use crate::posix::cptr;
+use crate::raw;
 use crate::sys::CSys;
 use crate::{ffi, heap, pthread, stacks, tb, thread};
 
@@ -320,14 +322,21 @@ pub fn delete(t: usize) -> KResult<()> {
     }
 }
 
-/// `timer_settime(t, flags, new, &old)`: the previous setting. Flags other than
-/// `TIMER_ABSTIME` are ignored (as the kernel's timers ignore them); a NULL setting is
+/// `timer_settime(t, flags, new, old)`: reads `new` before writing `old` so in-place aliasing
+/// (`new == old`) is sound. Flags other than `TIMER_ABSTIME` are ignored; a NULL `new` is
 /// `EINVAL`. Async-signal-safe.
-pub fn settime(t: usize, flags: i32, new: Option<&Itimerspec>) -> KResult<Itimerspec> {
-    let new = new.ok_or(Errno::EINVAL)?;
+pub fn settime(t: usize, flags: i32, new: *const Itimerspec, old: *mut Itimerspec) -> KResult<()> {
+    if new.is_null() {
+        return Err(Errno::EINVAL);
+    }
     match id(t)? {
-        Id::Kernel(k) => CSys.timer_settime(k, u32::from_ne_bytes(flags.to_ne_bytes()), new),
-        Id::Thread(serial) => settime_thread(serial, flags, new),
+        Id::Kernel(k) => raw::timer_settime(k, u32::from_ne_bytes(flags.to_ne_bytes()), new, old),
+        Id::Thread(serial) => {
+            cptr::check_opt_mut(old)?;
+            let new_val = cptr::read(new)?;
+            let prev = settime_thread(serial, flags, &new_val)?;
+            cptr::write_opt(old, prev)
+        }
     }
 }
 
@@ -393,10 +402,13 @@ fn settime_thread(serial: usize, flags: i32, new: &Itimerspec) -> KResult<Itimer
 }
 
 /// `timer_gettime`. Async-signal-safe.
-pub fn gettime(t: usize) -> KResult<Itimerspec> {
+pub fn gettime(t: usize, cur: *mut Itimerspec) -> KResult<()> {
     match id(t)? {
-        Id::Kernel(k) => CSys.timer_gettime(k),
-        Id::Thread(serial) => pinned(serial, |r| CSys.timerfd_gettime(fd_of(r))),
+        Id::Kernel(k) => raw::timer_gettime(k, cur),
+        Id::Thread(serial) => {
+            let v = pinned(serial, |r| CSys.timerfd_gettime(fd_of(r)))?;
+            cptr::write(cur, v)
+        }
     }
 }
 
@@ -1123,6 +1135,8 @@ pub(crate) fn episodes(who: Notifier) -> (usize, usize) {
 
 /// A notification thread's start routine: the timer's function with its value, unless the
 /// timer was deleted since the expiry.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn notify(serial: usize) -> usize {
     let call = {
         let _g = LOCK.lock(&CSys);
@@ -1134,7 +1148,9 @@ extern "C" fn notify(serial: usize) -> usize {
     trace(30, usize::from(call.is_some()));
     if let Some((f, v)) = call {
         // `void f(union sigval)`: the 8-byte union is passed as an integer (psABI).
-        let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
     }
     0
 }

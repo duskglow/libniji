@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use niji_ld::arch::{Arch, Native};
-use niji_ld::init::{self, OrderError, Walk};
+use niji_ld::elf::{dt, pt, Elf};
+use niji_ld::init::{self, Array, HooksError, OrderError, Walk};
 
 fn init(n: usize, edges: &[(u8, u8)]) -> Vec<usize> {
     let (mut out, mut work) = (vec![0usize; n], vec![Walk::default(); n]);
@@ -113,6 +114,97 @@ fn init_order_calls_of_one_object() {
     let fini: Vec<u64> = init::fini_calls(0x10, &[0x20, 0x30]).collect();
     assert_eq!(fini, [0x30, 0x20, 0x10], "DT_FINI_ARRAY runs in reverse, then DT_FINI");
     assert_eq!(init::init_calls(0, &[]).count(), 0);
+}
+
+/// Patch the first `PT_DYNAMIC` entry with `tag` in `elf_bytes` to `(new_tag, new_val)`.
+fn patch_dyn_entry(elf_bytes: &mut [u8], tag: u64, new_tag: u64, new_val: u64) -> bool {
+    let elf = Elf::parse::<Native>(elf_bytes).unwrap();
+    let dynph = elf.find(pt::DYNAMIC).unwrap();
+    let (off, len) = (usize::try_from(dynph.offset).unwrap(), usize::try_from(dynph.filesz).unwrap());
+    for at in (off..off + len).step_by(16) {
+        let t = u64::from_le_bytes(elf_bytes[at..at + 8].try_into().unwrap());
+        if t == dt::NULL {
+            break;
+        }
+        if t == tag {
+            elf_bytes[at..at + 8].copy_from_slice(&new_tag.to_le_bytes());
+            elf_bytes[at + 8..at + 16].copy_from_slice(&new_val.to_le_bytes());
+            return true;
+        }
+    }
+    false
+}
+
+/// no spec clause: `init::checked_hooks` and `init::hooks` reject unaligned addresses, invalid
+/// sizes (non-multiple-of-8 or above `isize::MAX`), and ranges outside `PT_LOAD` for
+/// `DT_PREINIT_ARRAY`, `DT_INIT_ARRAY`, and `DT_FINI_ARRAY`.
+#[test]
+fn checked_hooks_rejects_malformed_init_fini_and_preinit_arrays() {
+    let base = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+    let elf = Elf::parse::<Native>(&base).unwrap();
+    let dynm = elf.dynamic().unwrap().unwrap();
+    let bias = 0x1000_0000u64;
+    let valid = init::checked_hooks(&dynm, bias, false).expect("test executable has valid hooks");
+    assert_eq!(init::hooks(&dynm, bias, false), valid);
+    let init_v = dynm.get(dt::INIT_ARRAY).expect("test executable has DT_INIT_ARRAY");
+    let fini_v = dynm.get(dt::FINI_ARRAY).expect("test executable has DT_FINI_ARRAY");
+
+    // Unaligned DT_INIT_ARRAY.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAY, dt::INIT_ARRAY, init_v + 1));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::Unaligned));
+    assert_eq!(init::hooks(&d, bias, false).init_array, Array::default());
+
+    // Unaligned DT_FINI_ARRAY.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::FINI_ARRAY, dt::FINI_ARRAY, fini_v + 3));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::Unaligned));
+    assert_eq!(init::hooks(&d, bias, false).fini_array, Array::default());
+
+    // Out-of-PT_LOAD DT_INIT_ARRAY.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAY, dt::INIT_ARRAY, 0x7fff_0000_0000));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::OutsideLoad));
+    assert_eq!(init::hooks(&d, bias, false).init_array, Array::default());
+
+    // Out-of-PT_LOAD DT_FINI_ARRAY.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::FINI_ARRAY, dt::FINI_ARRAY, 0x7fff_0000_0000));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::OutsideLoad));
+    assert_eq!(init::hooks(&d, bias, false).fini_array, Array::default());
+
+    // Huge DT_INIT_ARRAYSZ (> isize::MAX).
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAYSZ, dt::INIT_ARRAYSZ, 0x8000_0000_0000_0000));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::BadSize));
+    assert_eq!(init::hooks(&d, bias, false).init_array, Array::default());
+
+    // Non-multiple-of-8 DT_FINI_ARRAYSZ.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::FINI_ARRAYSZ, dt::FINI_ARRAYSZ, 12));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::BadSize));
+    assert_eq!(init::hooks(&d, bias, false).fini_array, Array::default());
+
+    // Size overflowing past PT_LOAD end (aligned, <= isize::MAX).
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAYSZ, dt::INIT_ARRAYSZ, 0x4000_0000));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, false), Err(HooksError::OutsideLoad));
+
+    // Malformed DT_PREINIT_ARRAY: rejected for the program, ignored for a shared object.
+    let mut bad = base.clone();
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAY, dt::PREINIT_ARRAY, init_v + 2));
+    assert!(patch_dyn_entry(&mut bad, dt::INIT_ARRAYSZ, dt::PREINIT_ARRAYSZ, 8));
+    let d = Elf::parse::<Native>(&bad).unwrap().dynamic().unwrap().unwrap();
+    assert_eq!(init::checked_hooks(&d, bias, true), Err(HooksError::Unaligned));
+    assert_eq!(init::hooks(&d, bias, true).preinit, Array::default());
+    assert!(init::checked_hooks(&d, bias, false).is_ok());
 }
 
 // ------------------------------------------------------------------ (2) the corpus under ld.so

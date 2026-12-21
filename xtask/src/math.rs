@@ -147,8 +147,8 @@ impl CType {
             CType::Void => "()".into(),
             CType::Float(f) => f.rust().into(),
             CType::Int(_, r) => (*r).into(),
-            CType::PtrFloat(f, m) => format!("Option<&{}{}>", if *m { "mut " } else { "" }, f.rust()),
-            CType::PtrInt(m) => format!("Option<&{}c_int>", if *m { "mut " } else { "" }),
+            CType::PtrFloat(f, m) => format!("*{} {}", if *m { "mut" } else { "const" }, f.rust()),
+            CType::PtrInt(m) => format!("*{} c_int", if *m { "mut" } else { "const" }),
             CType::Str => "*const c_char".into(),
             CType::Complex(f) => format!("mret::Complex<{}>", f.rust()),
         }

@@ -370,12 +370,16 @@ fn notify(g: usize) {
 }
 
 /// A `SIGEV_THREAD` notification's start routine: the function with the value.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn notifier(g: usize) -> usize {
     let Some(grp) = group_at(g) else { return 0 };
     let (f, v) = (us(gw(grp, G_FUNCTION).load(Relaxed)), gw(grp, G_VALUE).load(Relaxed));
     free_group(g, grp);
     // `void f(union sigval)`: the 8-byte union is passed as an integer (psABI).
-    let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
     0
 }
 

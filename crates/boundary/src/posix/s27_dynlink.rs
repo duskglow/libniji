@@ -97,12 +97,28 @@ pub static LOADER_FIND: AtomicUsize = AtomicUsize::new(0);
 /// The loader's `fork` step (see [`LOADER_ITERATE`] and [`loader_fork`]).
 pub static LOADER_FORK: AtomicUsize = AtomicUsize::new(0);
 
+// UNSAFE(extern): invokes a loader-provided 3-argument C entry point registered during `early_init`.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn loader_call3(f: usize, a: i64, b: i64, c: i64) -> i64 {
+    // UNSAFE(extern) SAFETY: `f` is a non-zero `ld.so` entry address published in `StartInfo` with this 3-arg C ABI.
+    unsafe { crate::ffi::niji_machine_call3(f, a, b, c) }
+}
+
+// UNSAFE(extern): invokes a loader-provided 4-argument C entry point registered during `early_init`.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn loader_call4(f: usize, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    // UNSAFE(extern) SAFETY: `f` is a non-zero `ld.so` entry address published in `StartInfo` with this 4-arg C ABI.
+    unsafe { crate::ffi::niji_machine_call4(f, a, b, c, d) }
+}
+
 /// `fork`'s loader step (`crate::fork`): 0 before the clone, 1 in the parent, 2 in the child.
 /// Nothing in a program `ld.so` did not start.
 pub(crate) fn loader_fork(step: i64) {
     let f = LOADER_FORK.load(Ordering::Acquire);
     if f != 0 {
-        let _ = crate::ffi::niji_machine_call3(f, step, 0, 0);
+        let _ = loader_call3(f, step, 0, 0);
     }
 }
 
@@ -117,7 +133,7 @@ pub extern "C" fn dl_iterate_phdr(cb: Callback, data: *mut c_void) -> c_int {
         #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
         let f = (cb as *const ()).expose_provenance();
         let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-        return int_result(crate::ffi::niji_machine_call3(walk, w(f), w(data.expose_provenance()), 0));
+        return int_result(loader_call3(walk, w(f), w(data.expose_provenance()), 0));
     }
     let words = process::AUXV_WORDS.load(core::sync::atomic::Ordering::Acquire);
     let addr = process::AUXV_ADDR.load(core::sync::atomic::Ordering::Acquire);
@@ -229,7 +245,7 @@ pub extern "C" fn _dl_find_object(pc: *mut c_void, result: *mut struct_dl_find_o
     let find = LOADER_FIND.load(Ordering::Acquire);
     if find != 0 {
         let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-        return int_result(crate::ffi::niji_machine_call3(find, w(pc.expose_provenance()), w(result.expose_provenance()), 0));
+        return int_result(loader_call3(find, w(pc.expose_provenance()), w(result.expose_provenance()), 0));
     }
     let pc = pc.addr();
     let words = process::AUXV_WORDS.load(core::sync::atomic::Ordering::Acquire);
@@ -297,7 +313,7 @@ pub extern "C" fn niji_dl_open(file: *const c_char, mode: c_int, caller: usize) 
         return core::ptr::null_mut();
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), LMID_CALLER);
+    let r = loader_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), LMID_CALLER);
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
 
@@ -318,7 +334,7 @@ pub extern "C" fn niji_dl_mopen(lmid: c_long, file: *const c_char, mode: c_int, 
     // `LMID_CALLER` is `dlopen`'s own: from `dlmopen` it is a namespace that does not exist.
     let lmid = if lmid == LMID_CALLER { i64::MAX } else { lmid };
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), lmid);
+    let r = loader_call4(f, w(file.expose_provenance()), i64::from(mode), w(caller), lmid);
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
 
@@ -350,7 +366,7 @@ pub extern "C" fn niji_dl_sym(handle: *mut c_void, name: *const c_char, version:
         return dl_sym_static(version);
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call4(f, w(handle.expose_provenance()), w(name.expose_provenance()), w(version.expose_provenance()), w(caller));
+    let r = loader_call4(f, w(handle.expose_provenance()), w(name.expose_provenance()), w(version.expose_provenance()), w(caller));
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
 
@@ -403,7 +419,7 @@ pub extern "C" fn dlclose(handle: *mut c_void) -> c_int {
         return -1;
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call3(f, w(handle.expose_provenance()), 0, 0);
+    let r = loader_call3(f, w(handle.expose_provenance()), 0, 0);
     if r == 0 { 0 } else { -1 }
 }}
 
@@ -429,7 +445,7 @@ fn dl_addr(addr: *const c_void, info: *mut c_void, extra: *mut *mut c_void, flag
         return 0;
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call4(f, w(addr.expose_provenance()), w(info.expose_provenance()), w(extra.expose_provenance()), i64::from(flags));
+    let r = loader_call4(f, w(addr.expose_provenance()), w(info.expose_provenance()), w(extra.expose_provenance()), i64::from(flags));
     c_int::try_from(r).unwrap_or(0)
 }
 
@@ -460,6 +476,6 @@ pub extern "C" fn dlinfo(handle: *mut c_void, request: c_int, arg: *mut c_void) 
         return -1;
     }
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
-    let r = crate::ffi::niji_machine_call3(f, w(handle.expose_provenance()), i64::from(request), w(arg.expose_provenance()));
+    let r = loader_call3(f, w(handle.expose_provenance()), i64::from(request), w(arg.expose_provenance()));
     c_int::try_from(r).unwrap_or(-1)
 }}

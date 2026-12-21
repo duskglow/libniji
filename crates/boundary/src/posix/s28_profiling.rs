@@ -9,7 +9,7 @@
 //! pcs: the executable's load bias is subtracted from every pc written (0 for a non-PIE; a PIE's
 //! load address), so gprof matches them with the executable's symbols (probe-settled, SL-CRT-2).
 
-use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU16, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
+use core::sync::atomic::{compiler_fence, fence, AtomicBool, AtomicI32, AtomicU16, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release, SeqCst}};
 
 use niji::prof::{self, Arcs, Text};
 use niji_abi::ctypes::{c_int, c_uint, c_void};
@@ -37,7 +37,18 @@ pub struct Prof {
     scale: u64,
 }
 
-/// The sampling state the `SIGPROF` handler reads.
+/// Serialises sampling configuration writers (`profil`, `sprofil`, `moncontrol`). Never taken
+/// by `on_sigprof`, which reads the seqlock without blocking.
+static CONFIG_LOCK: crate::fork::ResetLock = crate::fork::ResetLock::new(crate::fork::USED_PROFIL);
+/// Seqlock sequence counter for sampling configuration: even = stable, odd = update in progress.
+static SEQ: AtomicUsize = AtomicUsize::new(0);
+/// Active sampling mode: off, single `profil` buffer, or `sprofil` region table.
+static MODE: AtomicU8 = AtomicU8::new(MODE_OFF);
+const MODE_OFF: u8 = 0;
+const MODE_SINGLE: u8 = 1;
+const MODE_REGIONS: u8 = 2;
+
+/// The sampling state the `SIGPROF` handler reads under [`SEQ`].
 static BUF: AtomicUsize = AtomicUsize::new(0);
 static NBINS: AtomicUsize = AtomicUsize::new(0);
 static OFFSET: AtomicUsize = AtomicUsize::new(0);
@@ -49,6 +60,105 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static OLD_HANDLER: AtomicUsize = AtomicUsize::new(0);
 static OLD_FLAGS: AtomicI32 = AtomicI32::new(0);
 static OLD_MASK: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SampleConfig {
+    Off,
+    Single { buf: usize, nbins: usize, offset: usize, scale: u64 },
+    Regions { regions: usize, nregions: usize, wide: bool },
+}
+
+/// Reset the profiling writer lock and any mid-update seqlock state in a `fork` child.
+pub(crate) fn after_fork_child() {
+    CONFIG_LOCK.reset();
+    let seq = SEQ.load(Relaxed);
+    if seq & 1 != 0 {
+        MODE.store(MODE_OFF, Relaxed);
+        SEQ.store(seq.wrapping_add(1), Release);
+    }
+}
+
+/// Publish a complete sampling configuration tear-free under [`CONFIG_LOCK`].
+fn publish_config(cfg: SampleConfig) {
+    let seq = SEQ.load(Relaxed) & !1;
+    SEQ.store(seq.wrapping_add(1), Relaxed);
+    fence(Release);
+    compiler_fence(SeqCst);
+    match cfg {
+        SampleConfig::Off => {
+            MODE.store(MODE_OFF, Relaxed);
+            BUF.store(0, Relaxed);
+            NBINS.store(0, Relaxed);
+            OFFSET.store(0, Relaxed);
+            SCALE.store(0, Relaxed);
+            REGIONS.store(0, Relaxed);
+            NREGIONS.store(0, Relaxed);
+            WIDE.store(false, Relaxed);
+        }
+        SampleConfig::Single { buf, nbins, offset, scale } => {
+            MODE.store(MODE_SINGLE, Relaxed);
+            BUF.store(buf, Relaxed);
+            NBINS.store(nbins, Relaxed);
+            OFFSET.store(offset, Relaxed);
+            SCALE.store(scale, Relaxed);
+            REGIONS.store(0, Relaxed);
+            NREGIONS.store(0, Relaxed);
+            WIDE.store(false, Relaxed);
+        }
+        SampleConfig::Regions { regions, nregions, wide } => {
+            MODE.store(MODE_REGIONS, Relaxed);
+            BUF.store(0, Relaxed);
+            NBINS.store(0, Relaxed);
+            OFFSET.store(0, Relaxed);
+            SCALE.store(0, Relaxed);
+            REGIONS.store(regions, Relaxed);
+            NREGIONS.store(nregions, Relaxed);
+            WIDE.store(wide, Relaxed);
+        }
+    }
+    compiler_fence(SeqCst);
+    SEQ.store(seq.wrapping_add(2), Release);
+}
+
+/// Wait-free, async-signal-safe snapshot of the sampling configuration. Returns `None` when
+/// sampling is off or an update is in progress (never spins or blocks).
+#[inline]
+fn load_snapshot() -> Option<SampleConfig> {
+    load_snapshot_with(|| ())
+}
+
+#[inline]
+fn load_snapshot_with(on_mid: impl FnOnce()) -> Option<SampleConfig> {
+    let s1 = SEQ.load(Acquire);
+    if s1 & 1 != 0 {
+        return None;
+    }
+    compiler_fence(SeqCst);
+    let mode = MODE.load(Relaxed);
+    let cfg = if mode == MODE_SINGLE {
+        SampleConfig::Single {
+            buf: BUF.load(Relaxed),
+            nbins: NBINS.load(Relaxed),
+            offset: OFFSET.load(Relaxed),
+            scale: SCALE.load(Relaxed),
+        }
+    } else if mode == MODE_REGIONS {
+        SampleConfig::Regions {
+            regions: REGIONS.load(Relaxed),
+            nregions: NREGIONS.load(Relaxed),
+            wide: WIDE.load(Relaxed),
+        }
+    } else {
+        return None;
+    };
+    on_mid();
+    fence(Acquire);
+    compiler_fence(SeqCst);
+    if SEQ.load(Relaxed) != s1 {
+        return None;
+    }
+    Some(cfg)
+}
 
 /// `monstartup`'s tables: none, mapped and off, mapped and on, failed.
 static MON: AtomicU8 = AtomicU8::new(MON_NONE);
@@ -62,15 +172,74 @@ static KEYS: AtomicUsize = AtomicUsize::new(0);
 static COUNTS: AtomicUsize = AtomicUsize::new(0);
 static SLOTS: AtomicUsize = AtomicUsize::new(0);
 
-// UNSAFE(slice): bump views profil counter addresses the caller handed in as atomics.
+fn aligned_nonnull<T>(ptr: *const T) -> bool {
+    !ptr.is_null() && ptr.is_aligned()
+}
+
+// UNSAFE(slice): bump_at views validated profil counter addresses as atomics.
 #[allow(unsafe_code)]
-fn bump(addr: usize, wide: bool) {
+fn bump_at(base: usize, index: usize, wide: bool) -> bool {
+    if base == 0 {
+        return false;
+    }
+    let unit = if wide { core::mem::size_of::<AtomicU32>() } else { core::mem::size_of::<AtomicU16>() };
+    let Some(offset) = index.checked_mul(unit) else { return false };
+    let Some(addr) = base.checked_add(offset) else { return false };
+    if addr.checked_add(unit).is_none() {
+        return false;
+    }
     if wide {
-        // UNSAFE(slice) SAFETY: addr is a 4-aligned counter inside a caller's sprofil region.
-        unsafe { &*core::ptr::with_exposed_provenance::<AtomicU32>(addr) }.fetch_add(1, Relaxed);
+        let ptr = core::ptr::with_exposed_provenance::<AtomicU32>(addr);
+        if !aligned_nonnull(ptr) {
+            return false;
+        }
+        // UNSAFE(slice) SAFETY: ptr is non-null, 4-aligned, and inside the caller's sprofil region.
+        unsafe { &*ptr }.fetch_add(1, Relaxed);
     } else {
-        // UNSAFE(slice) SAFETY: addr is a 2-aligned counter inside the profil buffer or region.
-        unsafe { &*core::ptr::with_exposed_provenance::<AtomicU16>(addr) }.fetch_add(1, Relaxed);
+        let ptr = core::ptr::with_exposed_provenance::<AtomicU16>(addr);
+        if !aligned_nonnull(ptr) {
+            return false;
+        }
+        // UNSAFE(slice) SAFETY: ptr is non-null, 2-aligned, and inside the caller's profil buffer or region.
+        unsafe { &*ptr }.fetch_add(1, Relaxed);
+    }
+    true
+}
+
+// UNSAFE(slice): reads the caller's sprofil region table after validating alignment and bounds.
+#[allow(unsafe_code)]
+fn sample_regions(pc: usize, regions: usize, nregions: usize, wide: bool) -> bool {
+    if regions == 0 || nregions == 0 {
+        return false;
+    }
+    let Some(bytes) = nregions.checked_mul(core::mem::size_of::<Prof>()) else { return false };
+    if isize::try_from(bytes).is_err() || regions.checked_add(bytes).is_none() {
+        return false;
+    }
+    let ptr = core::ptr::with_exposed_provenance::<Prof>(regions);
+    if !aligned_nonnull(ptr) {
+        return false;
+    }
+    let unit = if wide { 4 } else { 2 };
+    // UNSAFE(slice) SAFETY: ptr is non-null, Prof-aligned, bytes <= isize::MAX, and sprofil's
+    // caller keeps its nregions entries alive while profiling runs.
+    let table = unsafe { core::slice::from_raw_parts(ptr, nregions) };
+    for r in table {
+        if let Some(i) = prof::profil_bin(pc, r.off, r.scale, r.size.checked_div(unit).unwrap_or(0)) {
+            return bump_at(r.base, i, wide);
+        }
+    }
+    false
+}
+
+fn sample_pc(pc: usize) -> bool {
+    let Some(cfg) = load_snapshot() else { return false };
+    match cfg {
+        SampleConfig::Off => false,
+        SampleConfig::Single { buf, nbins, offset, scale } => {
+            prof::profil_bin(pc, offset, scale, nbins).is_some_and(|i| bump_at(buf, i, false))
+        }
+        SampleConfig::Regions { regions, nregions, wide } => sample_regions(pc, regions, nregions, wide),
     }
 }
 
@@ -79,7 +248,7 @@ fn handler_addr() -> usize {
     on_sigprof as extern "C" fn(c_int, *mut c_void, *mut c_void) as usize
 }
 
-// UNSAFE(slice): the SIGPROF handler reads the interrupted pc and the caller's sprofil regions.
+// UNSAFE(slice): the SIGPROF handler reads the interrupted pc from the kernel ucontext.
 #[allow(unsafe_code)]
 extern "C" fn on_sigprof(_sig: c_int, _info: *mut c_void, ctx: *mut c_void) {
     if ctx.is_null() {
@@ -87,23 +256,7 @@ extern "C" fn on_sigprof(_sig: c_int, _info: *mut c_void, ctx: *mut c_void) {
     }
     // UNSAFE(slice) SAFETY: the kernel passes the interrupted context to an SA_SIGINFO handler.
     let pc = unsafe { ctx.cast::<u8>().wrapping_add(UC_RIP).cast::<usize>().read_unaligned() };
-    let n = NREGIONS.load(Acquire);
-    if n == 0 {
-        if let Some(i) = prof::profil_bin(pc, OFFSET.load(Relaxed), SCALE.load(Relaxed), NBINS.load(Relaxed)) {
-            bump(BUF.load(Relaxed).wrapping_add(i.wrapping_mul(2)), false);
-        }
-        return;
-    }
-    let wide = WIDE.load(Relaxed);
-    let unit = if wide { 4 } else { 2 };
-    // UNSAFE(slice) SAFETY: sprofil's caller keeps its n regions alive while profiling runs.
-    let regions = unsafe { core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<Prof>(REGIONS.load(Relaxed)), n) };
-    for r in regions {
-        if let Some(i) = prof::profil_bin(pc, r.off, r.scale, r.size.checked_div(unit).unwrap_or(0)) {
-            bump(r.base.wrapping_add(i.wrapping_mul(unit)), wide);
-            return;
-        }
-    }
+    let _ = sample_pc(pc);
 }
 
 fn timer(usec: i64) -> KResult<()> {
@@ -145,16 +298,34 @@ fn sampling(on: bool) -> KResult<()> {
 }
 
 fn profil_set(buf: usize, size: usize, offset: usize, scale: u64) -> KResult<c_int> {
+    let _g = CONFIG_LOCK.lock(&CSys);
     if buf == 0 {
+        publish_config(SampleConfig::Off);
         sampling(false)?;
         return Ok(0);
     }
-    NREGIONS.store(0, Release);
-    BUF.store(buf, Relaxed);
-    NBINS.store(size / 2, Relaxed);
-    OFFSET.store(offset, Relaxed);
-    SCALE.store(scale, Release);
+    publish_config(SampleConfig::Single { buf, nbins: size / 2, offset, scale });
     sampling(true).map(|()| 0)
+}
+
+fn sprofil_set(regions: *const Prof, count: c_int, tvp: Option<&mut Timeval>, flags: c_uint) -> KResult<c_int> {
+    let _g = CONFIG_LOCK.lock(&CSys);
+    let n = usize::try_from(count).unwrap_or(0);
+    let r = if regions.is_null() || n == 0 {
+        publish_config(SampleConfig::Off);
+        sampling(false).map(|()| 0)
+    } else {
+        publish_config(SampleConfig::Regions {
+            regions: regions.addr(),
+            nregions: n,
+            wide: flags & 1 != 0,
+        });
+        sampling(true).map(|()| 0)
+    };
+    if let (Ok(_), Some(tv)) = (&r, tvp) {
+        *tv = Timeval { sec: 0, usec: prof::TICK_USEC };
+    }
+    r
 }
 
 export! { "GLIBC_2.2.5";
@@ -164,19 +335,7 @@ pub extern "C" fn profil(buf: *mut u16, size: usize, offset: usize, scale: c_uin
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn sprofil(regions: *const Prof, count: c_int, tvp: Option<&mut Timeval>, flags: c_uint) -> c_int {
-    let n = usize::try_from(count).unwrap_or(0);
-    let r = if regions.is_null() || n == 0 {
-        sampling(false).map(|()| 0)
-    } else {
-        WIDE.store(flags & 1 != 0, Relaxed);
-        REGIONS.store(regions.addr(), Relaxed);
-        NREGIONS.store(n, Release);
-        sampling(true).map(|()| 0)
-    };
-    if let (Ok(_), Some(tv)) = (&r, tvp) {
-        *tv = Timeval { sec: 0, usec: prof::TICK_USEC };
-    }
-    ret::int32(r)
+    ret::int32(sprofil_set(regions, count, tvp, flags))
 }}
 
 fn text() -> Text {
@@ -234,7 +393,7 @@ pub extern "C" fn moncontrol(mode: c_int) {
         }
     } else {
         MON.store(MON_OFF, Release);
-        let _ = sampling(false);
+        let _ = profil_set(0, 0, 0, 0);
     }
 }}
 
@@ -265,8 +424,11 @@ pub fn probe_sites() -> [usize; 3] {
 }
 
 /// Test fixture: call the mcount site (`mcount`) or the fentry site `n` times from the probe caller.
+// UNSAFE(extern): invokes the assembly mcount/fentry probe fixture.
+#[allow(unsafe_code)]
 pub fn probe_run(mcount: bool, n: u32) {
-    crate::ffi::niji_machine_probe_run(u32::from(mcount), n);
+    // UNSAFE(extern) SAFETY: test fixture invokes the crate's own mcount/fentry probe sites.
+    unsafe { crate::ffi::niji_machine_probe_run(u32::from(mcount), n) };
 }
 
 /// `gmon.out` or `$GMON_OUT_PREFIX.<pid>` (secure_getenv), NUL-terminated, in `buf`: its length.
@@ -374,4 +536,199 @@ pub extern "C" fn __cyg_profile_func_enter(_this_fn: *mut c_void, _call_site: *m
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __cyg_profile_func_exit(_this_fn: *mut c_void, _call_site: *mut c_void) {}
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::*;
+
+    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn reset_state() {
+        let _g = CONFIG_LOCK.lock(&CSys);
+        let cur = SEQ.load(Relaxed);
+        if cur & 1 != 0 {
+            SEQ.store(cur.wrapping_add(1), Release);
+        }
+        publish_config(SampleConfig::Off);
+    }
+
+    /// no spec clause: `bump_at` and `profil` ignore null, misaligned, and overflowing counters without UB.
+    #[test]
+    fn profil_misaligned_and_null_buffers_are_ignored() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reset_state();
+        assert!(!bump_at(0, 0, false));
+        assert!(!bump_at(0, 0, true));
+        assert!(!bump_at(usize::MAX - 1, 1, false));
+        assert!(!bump_at(usize::MAX - 3, 1, true));
+
+        let mut raw = [0u64; 4];
+        let odd = raw.as_mut_ptr().cast::<u8>().wrapping_add(1).addr();
+        let mod2 = raw.as_mut_ptr().cast::<u8>().wrapping_add(2).addr();
+        assert!(!bump_at(odd, 0, false));
+        assert!(!bump_at(odd, 0, true));
+        assert!(!bump_at(mod2, 0, true));
+        assert!(raw.iter().all(|&b| b == 0));
+
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(SampleConfig::Single { buf: odd, nbins: 4, offset: 0x1000, scale: 0x10000 });
+        }
+        assert!(!sample_pc(0x1002));
+        assert!(raw.iter().all(|&b| b == 0));
+
+        let mut aligned = [0u16; 8];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(SampleConfig::Single {
+                buf: aligned.as_mut_ptr().addr(),
+                nbins: aligned.len(),
+                offset: 0x2000,
+                scale: 0x10000,
+            });
+        }
+        assert!(sample_pc(0x2004));
+        assert_eq!(aligned[2], 1);
+        reset_state();
+    }
+
+    /// no spec clause: `sprofil` rejects misaligned region tables/buffers and publishes shrinking tables atomically.
+    #[test]
+    fn sprofil_misaligned_region_and_shrinking_table() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reset_state();
+
+        let mut raw_table = [0u64; 8];
+        let odd_table = raw_table.as_mut_ptr().cast::<u8>().wrapping_add(1).addr();
+        assert!(!sample_regions(0x1000, odd_table, 1, false));
+        assert!(!sample_regions(0x1000, raw_table.as_ptr().addr(), usize::MAX, false));
+
+        let mut raw_buf = [0u64; 4];
+        let odd_buf = raw_buf.as_mut_ptr().cast::<u8>().wrapping_add(1).addr();
+        let mod2_buf = raw_buf.as_mut_ptr().cast::<u8>().wrapping_add(2).addr();
+        let bad_regions = [
+            Prof { base: odd_buf, size: 16, off: 0x1000, scale: 0x10000 },
+            Prof { base: mod2_buf, size: 16, off: 0x2000, scale: 0x10000 },
+        ];
+        assert!(!sample_regions(0x1000, bad_regions.as_ptr().addr(), bad_regions.len(), false));
+        assert!(!sample_regions(0x2000, bad_regions.as_ptr().addr(), bad_regions.len(), true));
+        assert!(raw_buf.iter().all(|&b| b == 0));
+
+        let mut b0 = [0u32; 4];
+        let mut b1 = [0u32; 4];
+        let mut b2 = [0u32; 4];
+        let mut b3 = [0u32; 4];
+        let big = [
+            Prof { base: b0.as_mut_ptr().addr(), size: 16, off: 0x1000, scale: 0x10000 },
+            Prof { base: b1.as_mut_ptr().addr(), size: 16, off: 0x2000, scale: 0x10000 },
+            Prof { base: b2.as_mut_ptr().addr(), size: 16, off: 0x3000, scale: 0x10000 },
+            Prof { base: b3.as_mut_ptr().addr(), size: 16, off: 0x4000, scale: 0x10000 },
+        ];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(SampleConfig::Regions { regions: big.as_ptr().addr(), nregions: big.len(), wide: true });
+        }
+        assert!(sample_pc(0x4000));
+        assert_eq!(b3[0], 1);
+
+        let small = [Prof { base: b0.as_mut_ptr().addr(), size: 16, off: 0x1000, scale: 0x10000 }];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(SampleConfig::Regions { regions: small.as_ptr().addr(), nregions: small.len(), wide: true });
+        }
+        assert_eq!(
+            load_snapshot(),
+            Some(SampleConfig::Regions { regions: small.as_ptr().addr(), nregions: 1, wide: true })
+        );
+        assert!(!sample_pc(0x4000));
+        assert_eq!(b3[0], 1);
+        assert!(sample_pc(0x1002));
+        assert_eq!(b0[1], 1);
+        reset_state();
+    }
+
+    /// no spec clause: `on_sigprof` / `load_snapshot` skips mid-update snapshots without blocking and never sees torn configs.
+    #[test]
+    fn seqlock_skips_mid_update_and_prevents_tearing() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reset_state();
+
+        let mut bins = [0u16; 8];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(SampleConfig::Single {
+                buf: bins.as_mut_ptr().addr(),
+                nbins: bins.len(),
+                offset: 0x3000,
+                scale: 0x10000,
+            });
+        }
+
+        let even = SEQ.load(Relaxed);
+        assert_eq!(even & 1, 0);
+        SEQ.store(even.wrapping_add(1), Release);
+        assert_eq!(load_snapshot(), None);
+        let mut fake_ctx = [0u8; 256];
+        let pc: usize = 0x3006;
+        fake_ctx[UC_RIP..UC_RIP + core::mem::size_of::<usize>()].copy_from_slice(&pc.to_ne_bytes());
+        on_sigprof(SIGPROF, core::ptr::null_mut(), fake_ctx.as_mut_ptr().cast());
+        assert_eq!(bins[3], 0, "mid-update sample must be dropped");
+
+        SEQ.store(even.wrapping_add(2), Release);
+        assert_eq!(load_snapshot_with(|| { SEQ.fetch_add(2, Release); }), None);
+
+        on_sigprof(SIGPROF, core::ptr::null_mut(), fake_ctx.as_mut_ptr().cast());
+        assert_eq!(bins[3], 1);
+
+        let cfg_a = SampleConfig::Single { buf: 0x10000, nbins: 16, offset: 0x1000, scale: 0x10000 };
+        let cfg_b = SampleConfig::Single { buf: 0x20000, nbins: 64, offset: 0x9000, scale: 0x08000 };
+        let cfg_c = SampleConfig::Regions { regions: 0x30000, nregions: 4, wide: true };
+        let cfg_d = SampleConfig::Regions { regions: 0x40000, nregions: 1, wide: false };
+        let valid = [cfg_a, cfg_b, cfg_c, cfg_d];
+        {
+            let _g = CONFIG_LOCK.lock(&CSys);
+            publish_config(valid[0]);
+        }
+
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let stop_w = stop.clone();
+        let writer = std::thread::spawn(move || {
+            let mut k = 0usize;
+            while !stop_w.load(Relaxed) {
+                let _g = CONFIG_LOCK.lock(&CSys);
+                publish_config(valid[k & 3]);
+                k = k.wrapping_add(1);
+            }
+        });
+
+        let mut seen = 0usize;
+        for _ in 0..50_000 {
+            if let Some(snap) = load_snapshot() {
+                assert!(valid.contains(&snap), "torn snapshot observed: {snap:?}");
+                seen += 1;
+            }
+        }
+        stop.store(true, Relaxed);
+        writer.join().expect("writer");
+        assert!(seen > 0);
+        reset_state();
+    }
+
+    /// no spec clause: `after_fork_child` resets an interrupted writer lock and odd seqlock sequence.
+    #[test]
+    fn after_fork_child_clears_interrupted_update_and_lock() {
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        reset_state();
+        CONFIG_LOCK.lock_raw(&CSys, niji_rt::futex::Scope::Private);
+        let cur = SEQ.load(Relaxed) & !1;
+        SEQ.store(cur.wrapping_add(1), Release);
+        after_fork_child();
+        assert_eq!(SEQ.load(Acquire) & 1, 0);
+        assert_eq!(load_snapshot(), None);
+        let _g = CONFIG_LOCK.lock(&CSys);
+        drop(_g);
+        reset_state();
+    }
 }

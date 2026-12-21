@@ -865,7 +865,7 @@ fn s11_5_c_4_9() {
 #[test]
 fn s11_5_c_5() {
     let mut l = niji_kernel::uapi::Rlimit { cur: 0, max: 0 };
-    niji_boundary::posix::s24_system::getrlimit(7, Some(&mut l));
+    niji_boundary::posix::s24_system::getrlimit(7, core::ptr::from_mut(&mut l));
     assert_eq!(niji_boundary::posix::s24_system::getdtablesize() as u64, l.cur.min(i32::MAX as u64), "RLIMIT_NOFILE's soft limit");
 }
 
@@ -901,7 +901,7 @@ fn s11_7_c_1() {
     rs.set(w);
     ws.set(w);
     let mut tv = Timeval { sec: 1, usec: 0 };
-    assert_eq!(x::select(r.max(w) + 1, Some(&mut rs), Some(&mut ws), None, Some(&mut tv)), 2);
+    assert_eq!(x::select(r.max(w) + 1, core::ptr::from_mut(&mut rs), core::ptr::from_mut(&mut ws), core::ptr::null_mut(), core::ptr::from_mut(&mut tv)), 2);
     assert!(rs.bits[(r / 64) as usize] >> (r % 64) & 1 == 1 && rs.bits[(w / 64) as usize] >> (w % 64) & 1 == 0, "rewritten");
     assert!(tv.sec < 1 || tv.usec < 1_000_000, "the remaining time");
     x::close(r);
@@ -918,7 +918,7 @@ fn s11_7_c_2() {
     let ts = Timespec { sec: 0, nsec: 5_000_000 };
     let mut m = niji_abi::layout::sigset_t { __val: [0; 16] };
     m.__val[0] = 1 << 9;
-    assert_eq!(x::pselect(r + 1, Some(&mut rs), None, None, Some(&ts), Some(&m)), 0);
+    assert_eq!(x::pselect(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_ref(&ts), core::ptr::from_ref(&m)), 0);
     assert_eq!(ts.nsec, 5_000_000);
     x::close(r);
     x::close(w);
@@ -1046,7 +1046,7 @@ fn s11_7_f_0() {
     x::close(w);
     let mut rs = FdSet::default();
     rs.set(w);
-    assert!(err(x::select(w + 1, Some(&mut rs), None, None, Some(&mut Timeval { sec: 0, usec: 0 })) as isize, Errno::EBADF), "not open");
+    assert!(err(x::select(w + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut Timeval { sec: 0, usec: 0 })) as isize, Errno::EBADF), "not open");
     x::close(r);
 }
 
@@ -1168,7 +1168,7 @@ fn s11_8_c_8() {
 /// byte of `fd` into a pipe of its own.
 fn sendfile_to_pipe_refused(fd: i32) -> bool {
     let (r, w) = pipe();
-    let n = x::sendfile(w, fd, Some(&mut 0), 1);
+    let n = x::sendfile(w, fd, core::ptr::from_mut(&mut 0), 1);
     x::close(r);
     x::close(w);
     if n == -1 && kernel::before(5, 12) {
@@ -1187,7 +1187,7 @@ fn s11_9_c_0() {
     if sendfile_to_pipe_refused(a) {
         return;
     }
-    assert_eq!(x::sendfile(w, a, None, 9), 9);
+    assert_eq!(x::sendfile(w, a, core::ptr::null_mut(), 9), 9);
     let mut b = [0u8; 9];
     x::read(r, b.as_mut_ptr().cast(), 9);
     assert_eq!(&b, b"in-kernel");
@@ -1201,7 +1201,7 @@ fn s11_9_c_1() {
     let (_f, a) = file("c91a", b"0123456789");
     x::lseek(a, 0, 0);
     let (_f, b) = file("c91b", b"");
-    assert_eq!(x::sendfile(b, a, None, 10), 10, "out may be a regular file");
+    assert_eq!(x::sendfile(b, a, core::ptr::null_mut(), 10), 10, "out may be a regular file");
     assert_eq!(x::lseek(a, 0, 1), 10, "without an offset variable, the input offset advances");
     x::close(a);
     x::close(b);
@@ -1214,7 +1214,7 @@ fn s11_9_c_2() {
     let (_f, b) = file("c92b", b"");
     let mut total = 0;
     while total < 100_000 {
-        let n = x::copy_file_range(a, None, b, None, 100_000 - total, 0);
+        let n = x::copy_file_range(a, core::ptr::null_mut(), b, core::ptr::null_mut(), 100_000 - total, 0);
         assert!(n > 0);
         total += n as usize;
     }
@@ -1231,7 +1231,7 @@ fn s11_9_c_3() {
     let mut v = [IoVecMut::new(&mut data)];
     assert_eq!(x::vmsplice(w, v.as_mut_ptr().cast(), 1, 0), 2);
     assert_eq!(x::tee(r, w2, 2, 0), 2);
-    assert_eq!(x::splice(r, None, w2, None, 2, 0), 2);
+    assert_eq!(x::splice(r, core::ptr::null_mut(), w2, core::ptr::null_mut(), 2, 0), 2);
     let mut b = [0u8; 4];
     assert_eq!(x::read(r2, b.as_mut_ptr().cast(), 4), 4);
     assert_eq!(&b, b"vmvm");
@@ -1247,7 +1247,7 @@ fn s11_9_g_0() {
     if sendfile_to_pipe_refused(a) {
         return;
     }
-    assert_eq!(x::sendfile(w, a, Some(&mut 0), 1000), 5, "short: the file's end");
+    assert_eq!(x::sendfile(w, a, core::ptr::from_mut(&mut 0), 1000), 5, "short: the file's end");
     for f in [a, r, w] {
         x::close(f);
     }
@@ -1257,9 +1257,9 @@ fn s11_9_g_0() {
 fn s11_9_f_0() {
     let (_f, a) = file("f90", b"x");
     errno::set_raw(0);
-    assert!(err(x::splice(a, None, a, None, 1, 0), Errno::EINVAL), "neither end a pipe");
+    assert!(err(x::splice(a, core::ptr::null_mut(), a, core::ptr::null_mut(), 1, 0), Errno::EINVAL), "neither end a pipe");
     let (r, w) = pipe();
-    assert!(err(x::copy_file_range(r, None, a, None, 1, 0), Errno::EINVAL), "not regular files: no emulation");
+    assert!(err(x::copy_file_range(r, core::ptr::null_mut(), a, core::ptr::null_mut(), 1, 0), Errno::EINVAL), "not regular files: no emulation");
     for f in [a, r, w] {
         x::close(f);
     }

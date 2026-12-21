@@ -797,6 +797,11 @@ fn link_locked(d: &'static Thread) {
 
 fn list_remove(d: &Thread) {
     let _g = LIST.lock(&CSys);
+    unlink_locked(d);
+}
+
+/// [`list_remove`]'s body, the thread-list lock held by the caller.
+fn unlink_locked(d: &Thread) {
     let (next, prev) = (d.next.load(Relaxed), d.prev.load(Relaxed));
     if prev == 0 {
         if HEAD.load(Relaxed) == addr_of(d) {
@@ -836,13 +841,17 @@ pub(crate) fn find(tp: usize) -> Option<&'static Thread> {
 /// the loader publishes its table for later creations within the same critical section. A thread
 /// is visited while its mapping lives (it leaves the list before that is released). Returns 0.
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) extern "C" fn walk_threads(cb: usize, ctx: usize) -> usize {
     if cb == 0 {
         return 0;
     }
     let call = |tp: usize| {
         let w = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-        let _ = ffi::niji_machine_call3(cb, w(ctx), w(tp), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(cb, w(ctx), w(tp), 0) };
     };
     let me = tb::tp();
     let _g = LIST.lock(&CSys);
@@ -1234,12 +1243,6 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     d.keys.store(base + lay.keys, Relaxed);
     d.slots.store(base + lay.keys + KEY_AREA, Relaxed);
     d.tp.store(tp, Relaxed);
-    // The new thread starts with every signal blocked and sets its own mask: the creator blocks
-    // them here, until the clone is made, and the call's old mask is the creator's, the one the
-    // thread inherits unless the attribute names one. One call, not a query and a change.
-    let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
-    let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
-    d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
     let handshake = a.sched.is_some() || a.affinity.is_some();
     if let Some((mask, len)) = a.affinity {
         d.affinity.store(mask, Relaxed);
@@ -1257,40 +1260,8 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     // Before the clone: from here on every mutex operation uses atomics (the new thread reads
     // the cleared byte, written before the clone system call).
     niji_rt::thread::mode::leave();
-    {
-        let _g = LIST.lock(&CSys);
-        // The loader's area (its hook is set exactly when the image address is 0, at start-up):
-        // its `tls_init` writes every module's block, the dtv and the block's dtv word (a reused
-        // mapping held an earlier thread's bytes there; no store above touches that word). Under
-        // the list lock, with the listing: a `dlopen` that adds a module walks the list under this
-        // lock (`__niji_thread_walk`), so this thread either reads the loader's table after that
-        // walk or is listed for it, and gets the module's block exactly once (DL-16d,
-        // plan/ph14/dl-16-dlopen.md §5 point 1). The hook word, not the image kept live from the
-        // top: the static path pays one compare here and nothing else.
-        let init = LOADER_INIT.load(Acquire);
-        if init != 0 {
-            let _ = ffi::niji_machine_call3(init, i64::from_ne_bytes(tp.to_ne_bytes()), 0, 0);
-        }
-        // COMPAT-19: checked under the list lock that `stacks_executable` sets the flag under, so
-        // this thread is either listed for its walk or sees the flag (a reused mapping included).
-        if STACKS_EXEC.load(Relaxed) && a.stack.is_none() {
-            exec_stack(base, lay.len, lay.guard);
-        }
-        link_locked(d);
-    }
-    LIVE.fetch_add(1, AcqRel);
-    let r = if ffi::niji_machine_ssp() == 0 {
-        ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp)
-    } else {
-        clone3_thread(sp, lo, &b.tid, tp)
-    };
-    // The creator's own mask again (unchanged if blocking failed).
-    if let Ok(old) = blocked {
-        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
-    }
+    let r = clone_listed(a, d, b, &lay, base, sp);
     if r < 0 {
-        list_remove(d);
-        LIVE.fetch_sub(1, AcqRel);
         if a.stack.is_some() {
             let _ = raw::munmap(base, lay.len);
         } else {
@@ -1316,6 +1287,70 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
     Ok(tp)
 }
 
+/// Link `d` into the thread list, then serialize the kernel `clone` against `setxid` broadcasts
+/// without nesting `setxid::SERIAL` and `LIST` (so concurrent `fork` cannot AB-BA deadlock
+/// regardless of `LIST`/`SERIAL` lock order). Signals are blocked only after `SERIAL` is held so
+/// a concurrent broadcast can still deliver `SIG_INTERNAL` to the creator before it clones, and
+/// once `clone` returns under `SERIAL` the listed child already has its real TID.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn clone_listed(
+    a: &Attr,
+    d: &'static Thread,
+    b: &niji_rt::tls::ThreadBlock,
+    lay: &Layout,
+    base: usize,
+    sp: usize,
+) -> i64 {
+    let tp = d.tp.load(Relaxed);
+    let lo = d.stack_lo.load(Relaxed);
+    {
+        let _g = LIST.lock(&CSys);
+        // The loader's area (its hook is set when the image address is 0, at start-up): its
+        // `tls_init` writes every module's block, the dtv and the block's dtv word under the list
+        // lock so a concurrent `dlopen` walk sees either the table or this thread.
+        let init = LOADER_INIT.load(Acquire);
+        if init != 0 {
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(init, i64::from_ne_bytes(tp.to_ne_bytes()), 0, 0) };
+        }
+        // Checked under the list lock that `stacks_executable` sets the flag under, so this thread
+        // is either listed for its walk or sees the flag (a reused mapping included).
+        if STACKS_EXEC.load(Relaxed) && a.stack.is_none() {
+            exec_stack(base, lay.len, lay.guard);
+        }
+        link_locked(d);
+    }
+    LIVE.fetch_add(1, AcqRel);
+    let r = {
+        let _xid = crate::setxid::lock().lock(&CSys);
+        // The new thread starts with every signal blocked and sets its own mask: the creator
+        // blocks them here until the clone is made, and the call's old mask is what the thread
+        // inherits unless the attribute names one.
+        let blocked = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+        let creator_mask = blocked.as_ref().map_or(0, |m| m.0);
+        d.sigmask.store(a.sigmask.unwrap_or(creator_mask), Relaxed);
+        d.setxid.store(crate::setxid::current_generation(), Release);
+        let r = if ffi::niji_machine_ssp() == 0 {
+            // UNSAFE(extern) SAFETY: child stack, TLS block, and clone arguments are initialized and outlive the clone transition.
+            unsafe { ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, &b.tid, &b.tid, tp) }
+        } else {
+            clone3_thread(sp, lo, &b.tid, tp)
+        };
+        // Restore the creator's mask before releasing SERIAL so a subsequent broadcast reaches it.
+        if let Ok(old) = blocked {
+            let _ = CSys.sigprocmask(SIG_SETMASK, Some(&old));
+        }
+        r
+    };
+    if r < 0 {
+        list_remove(d);
+        LIVE.fetch_sub(1, AcqRel);
+    }
+    r
+}
+
 /// The thread's `clone` while the creator's shadow stack is on (D-22.29): `clone3` with the stack
 /// as `lo` and `sp - lo`, so the kernel gives the new thread a shadow stack the size of its stack
 /// rather than of RLIMIT_STACK (the size `clone` without a size gets). Where `clone3` is refused
@@ -1323,6 +1358,8 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
 #[cold]
 #[inline(never)]
 #[allow(clippy::as_conversions)] // addresses and sizes into the kernel's u64 fields (x86-64: lossless)
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn clone3_thread(sp: usize, lo: usize, tid: &AtomicU32, tp: usize) -> i64 {
     let word = core::ptr::from_ref(tid).expose_provenance() as u64;
     let args = CloneArgs {
@@ -1334,9 +1371,13 @@ fn clone3_thread(sp: usize, lo: usize, tid: &AtomicU32, tp: usize) -> i64 {
         tls: tp as u64,
         ..CloneArgs::default()
     };
-    let r = ffi::niji_machine_clone3_thread(core::ptr::from_ref(&args).cast(), size_of::<CloneArgs>() as i64);
+    let r =
+        // UNSAFE(extern) SAFETY: child stack, TLS block, and clone arguments are initialized and outlive the clone transition.
+        unsafe { ffi::niji_machine_clone3_thread(core::ptr::from_ref(&args).cast(), size_of::<CloneArgs>() as i64) };
     if matches!(Errno::decode(r), Err(Errno::ENOSYS)) {
-        return ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, tid, tid, tp);
+        return
+            // UNSAFE(extern) SAFETY: child stack, TLS block, and clone arguments are initialized and outlive the clone transition.
+            unsafe { ffi::niji_machine_clone_thread(CLONE_FLAGS, sp, tid, tid, tp) };
     }
     r
 }
@@ -1348,6 +1389,8 @@ fn entry_addr() -> usize {
 }
 
 /// The new thread's first Rust frame (called by the C layer on its stack).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn entry(daddr: usize) -> i32 {
     claim_own();
     let d = tb::desc_at(daddr);
@@ -1358,14 +1401,26 @@ extern "C" fn entry(daddr: usize) -> i32 {
         d.started.store(1, Release);
         let _ = futex::wake(&CSys, &d.started, 1, Scope::Private);
         if verdict != 0 {
+            // Signals are still blocked here; mark exited under LIST and release any in-flight
+            // setxid claim before exit_thread discards pending signals.
+            {
+                let _g = LIST.lock(&CSys);
+                d.flags.fetch_or(DESC_EXITED, AcqRel);
+            }
+            crate::setxid::thread_exiting(d);
             LIVE.fetch_sub(1, AcqRel);
+            release_own();
             raw::exit_thread(0);
         }
     }
-    let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed))));
+    // Never leave the internal signal blocked when unmasking for user code.
+    let internal_bit = 1u64 << (crate::cancel::SIG_INTERNAL - 1);
+    let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(d.sigmask.load(Relaxed) & !internal_bit)));
     let f = d.start.load(Relaxed);
     let a = d.arg.load(Relaxed);
-    let r = ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), 0, 0);
+    let r =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(a.to_ne_bytes()), 0, 0) };
     finish(usize::from_ne_bytes(r.to_ne_bytes()))
 }
 
@@ -1388,6 +1443,8 @@ fn apply_start_attrs(d: &Thread) -> KResult<()> {
 /// The calling thread's exit sequence (§22.1): its result, `thread_local` destructors, key
 /// destructors, the heap cache, then the thread-only `exit` (or `exit(0)` for the last thread
 /// of a process libniji started). Cleanup buffers have already run (`crate::cancel`).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn finish(result: usize) -> ! {
     let d = desc().ok();
     if let Some(d) = d {
@@ -1408,16 +1465,30 @@ pub(crate) fn finish(result: usize) -> ! {
     // The loader's last word on this thread (its static area goes with the mapping).
     let release = LOADER_RELEASE.load(Acquire);
     if release != 0 {
-        let _ = ffi::niji_machine_call3(release, i64::from_ne_bytes(tb::tp().to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(release, i64::from_ne_bytes(tb::tp().to_ne_bytes()), 0, 0) };
     }
     crate::heap::HEAP.park(&CSys, &crate::heap::KernelPages);
     if LIVE.fetch_sub(1, AcqRel) == 1 && OWNED.load(Acquire) {
         crate::process::exit(0);
     }
     if let Some(d) = d.filter(|d| d.has(DESC_CREATED)) {
-        d.flags.fetch_or(DESC_EXITED, AcqRel);
-        if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
-            list_remove(d);
+        // Block signals before marking exited under LIST so a concurrent setxid broadcast
+        // either skips this thread or has already claimed it for `thread_exiting`.
+        let _ = CSys.sigprocmask(SIG_SETMASK, Some(&SigSet(!0)));
+        let detached_reclaim = {
+            let _g = LIST.lock(&CSys);
+            d.flags.fetch_or(DESC_EXITED, AcqRel);
+            if d.join.load(Acquire) == rt::DETACHED && d.take_reclaim() {
+                unlink_locked(d);
+                true
+            } else {
+                false
+            }
+        };
+        crate::setxid::thread_exiting(d);
+        if detached_reclaim {
             let _g = RECYCLE.lock(&CSys);
             d.next.store(DEAD.load(Relaxed), Relaxed);
             DEAD.store(addr_of(d), Relaxed);
@@ -1432,6 +1503,8 @@ pub(crate) fn finish(result: usize) -> ! {
 }
 
 /// The key destructors of the calling thread (§22.6), up to four rounds.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn run_key_destructors(d: &Thread) {
     let keys = d.keys.load(Acquire);
     if keys == 0 {
@@ -1439,7 +1512,9 @@ pub(crate) fn run_key_destructors(d: &Thread) {
     }
     let sp = Specific::new(tb::keys_at(keys));
     sp.run_destructors(&KEYS, |f, v| {
-        let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(v.to_ne_bytes()), 0, 0) };
     });
 }
 

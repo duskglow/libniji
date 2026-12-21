@@ -41,6 +41,8 @@ use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 /// path for `ld.so PROGRAM`, else `argv[0]`).
 // Indices stay below `n`; every per-object table is reserved to `n + 1` entries before each store.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static [u8], sp: usize, env: &List<'_>, origin: Origin, preloads: &Preloads<'_>) -> ! {
     use niji_ld::reloc::Obj;
     let prog_name = name;
@@ -124,7 +126,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             let mut found = None;
             // What the search's check read of `found` (`None` for a file found by path).
             let mut checked = None;
-            if (bare || pre.is_some()) && !is_interp {
+            if (bare || pre.is_some() || env.secure || name.contains(&b'$')) && !is_interp {
                 // The requester chain: this object, then each first requester up to the program.
                 let mut chain: Table<Scope<'_>, INLINE> = Table::new(Scope::default());
                 let (mut depth, mut k) = (0usize, q);
@@ -243,7 +245,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 continue;
             }
             let Some(f) = found else { continue };
-            if !bare && pre.is_none() {
+            if paths[n].is_empty() && !bare && pre.is_none() {
                 // Kept (NUL-terminated) as its link map's name: the DT_NEEDED string is in a mapping
                 // released below.
                 paths[n] = store.keep(name).unwrap_or_else(|_| no_memory(name));
@@ -253,7 +255,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             // A candidate read from its headers is mapped already, by the plan they gave (LD-START-MAPS).
             // A view-path object is mapped below, from its descriptor; it is closed after that.
             if !matches!(f, Found::View(..)) {
-                let _ = crate::ffi_sys::niji_sys_close(i64::from(f.fd()));
+                let _ =
+                    // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                    unsafe { crate::ffi_sys::niji_sys_close(i64::from(f.fd())) };
             }
             let (loaded, dynm) = match f {
                 Found::Mapped(m) => {
@@ -271,7 +275,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                             other => other,
                         },
                     };
-                    let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
+                    let _ =
+                        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                        unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd)) };
                     let loaded = loaded.unwrap_or_else(|e| fail_with(&[name, b": ", e.message()], program::FAILURE));
                     keep_map(&mut maps, &mut nm, (at, file.len()), name);
                     match checked {
@@ -304,6 +310,8 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 /// objects whose records can be kept (see [`link`]).
 #[inline(never)]
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn finish(
     prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
     phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)],
@@ -408,10 +416,33 @@ fn finish(
     // (`ScopeOrder`): no table to fill, so no count of unique names can make the start fail.
     let mut unique = niji_ld::symbols::ScopeOrder;
     // Reverse load order (L14-8), the interpreter left out: it relocated itself at its start.
+    // Pass 1 across all objects before pass 2 runs any deferred IFUNC resolver, so a dependency's
+    // resolver sees relocated GOT/PLT/COPY entries in earlier objects including the program.
     // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
-    let relocated = (0..n).rev().filter(|&k| Some(k) != interp).try_for_each(|k| reloc::relocate::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo).map_err(|error| reloc::Failure { obj: k, error }));
+    let mut deferred_mask = 0u64;
+    let mut deferred_hi = false;
+    let mut relocated = Ok(());
+    for k in (0..n).rev().filter(|&k| Some(k) != interp) {
+        match reloc::relocate_first::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo) {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Some(bit) = u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
+                    deferred_mask |= bit;
+                } else {
+                    deferred_hi = true;
+                }
+            }
+            Err(error) => {
+                relocated = Err(reloc::Failure { obj: k, error });
+                break;
+            }
+        }
+    }
+    if relocated.is_ok() && (deferred_mask != 0 || deferred_hi) {
+        relocated = relocate_start_deferred(&set, n, interp, deferred_mask, deferred_hi, &mut unique, &mut memo);
+    }
     drop(room);
     if let Err(f) = relocated {
         let name = objs.get(f.obj).map_or(&b"?"[..], |o| o.name);
@@ -497,10 +528,46 @@ fn finish(
     if let Some(lock) = shstk_lock {
         // From here no frame older than this call returns: the initialisers and the program run on
         // the new shadow stack, and this function ends in the program-entry transfer.
-        let _ = crate::arch::niji_machine_ld_shstk_enter(lock);
+        let _ =
+            // UNSAFE(extern) SAFETY: called from the non-returning startup frame so the shadow-stack jump return is valid.
+            unsafe { crate::arch::niji_machine_ld_shstk_enter(lock) };
     }
     let fini = run_init(&hooks[..n], edges, sp, early.map(|f| f.early_init), rseq_size);
     crate::arch::enter(sp, prog.entry, fini)
+}
+
+/// Pass 2 of start-time relocation: deferred IFUNC resolvers in reverse load order after every
+/// start-time object has completed pass 1. Dependencies run first, then any program `COPY`
+/// overlapping a dependency's IFUNC-initialized slot is refreshed, then the program runs.
+/// Cold: skipped when no object defers an IFUNC.
+#[cold]
+#[inline(never)]
+fn relocate_start_deferred<'a>(
+    set: &niji_ld::reloc::Objects<'_, 'a>, n: usize, interp: Option<usize>,
+    deferred_mask: u64, deferred_hi: bool,
+    unique: &mut dyn niji_ld::symbols::UniqueRegistry, memo: &mut niji_ld::reloc::SymbolMemo<'_>,
+) -> Result<(), niji_ld::reloc::Failure<'a>> {
+    let needed = |k: usize| match u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
+        Some(bit) => deferred_mask & bit != 0,
+        None => deferred_hi,
+    };
+    let mut dep_deferred = false;
+    for k in (1..n).rev().filter(|&k| Some(k) != interp) {
+        if needed(k) {
+            dep_deferred = true;
+            niji_ld::reloc::relocate_deferred::<Native, _>(set, k, &mut ProcImage, unique, memo)
+                .map_err(|error| niji_ld::reloc::Failure { obj: k, error })?;
+        }
+    }
+    if dep_deferred {
+        niji_ld::reloc::refresh_ifunc_copies::<Native, _>(set, |d| Some(d) != interp && needed(d), &mut ProcImage, unique)
+            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
+    }
+    if n > 0 && Some(0) != interp && needed(0) {
+        niji_ld::reloc::relocate_deferred::<Native, _>(set, 0, &mut ProcImage, unique, memo)
+            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
+    }
+    Ok(())
 }
 
 /// The start's rarely set byte `SHSTK_WANTED` is not 0: COMPAT-19's allowlist accepted a start
@@ -700,12 +767,16 @@ impl Origin {
 /// see one directory.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn program_origin(path: usize, out: &mut PathBuf) -> bool {
     let mut buf = [0u8; search::PATH_MAX];
     let cap = i64::try_from(buf.len()).unwrap_or(0);
     out.clear();
     if path == 0 {
-        let n = niji_sys_readlinkat(AT_FDCWD, c"/proc/self/exe".as_ptr().cast(), buf.as_mut_ptr().cast(), cap);
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `readlinkat(2)`.
+            unsafe { niji_sys_readlinkat(AT_FDCWD, c"/proc/self/exe".as_ptr().cast(), buf.as_mut_ptr().cast(), cap) };
         // A full buffer may be a cut path; a relative one is not the kernel's.
         let exe = usize::try_from(n).ok().filter(|&n| n < buf.len()).and_then(|n| buf.get(..n)).filter(|p| p.first() == Some(&b'/'));
         return exe.is_some_and(|exe| out.push(dir_of(exe)));
@@ -713,7 +784,9 @@ pub(super) fn program_origin(path: usize, out: &mut PathBuf) -> bool {
     let given = c_string(path);
     if given.first() != Some(&b'/') {
         // The getcwd system call's length counts the NUL; a directory it cannot reach is not absolute.
-        let n = niji_sys_getcwd(buf.as_mut_ptr().cast(), cap);
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `getcwd(2)`.
+            unsafe { niji_sys_getcwd(buf.as_mut_ptr().cast(), cap) };
         if let Some(cwd) = usize::try_from(n).ok().and_then(|n| buf.get(..n.checked_sub(1)?)).filter(|c| c.first() == Some(&b'/')) {
             let cwd = if cwd == b"/" { &[][..] } else { cwd };
             if out.push(cwd) && out.push(b"/") && out.push(dir_of(given)) {

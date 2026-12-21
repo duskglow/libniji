@@ -45,7 +45,7 @@ fn main() {
         }),
         ("gettimeofday", &mut || {
             let mut tv = Timeval::default();
-            black_box(tm::gettimeofday(Some(&mut tv), None));
+            black_box(tm::gettimeofday(core::ptr::from_mut(&mut tv), core::ptr::null_mut()));
         }),
         ("sysconf_pagesize", &mut || {
             black_box(sy::sysconf(30));
@@ -59,7 +59,7 @@ fn main() {
         }),
         ("sigprocmask_query", &mut || {
             let mut s = sigset_t { __val: [0; 16] };
-            black_box(sg::sigprocmask(0, None, Some(&mut s)));
+            black_box(sg::sigprocmask(0, core::ptr::null(), core::ptr::from_mut(&mut s)));
         }),
         ("stat_root", &mut || {
             let mut st = Stat::default();

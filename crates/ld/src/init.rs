@@ -18,7 +18,7 @@
 //!   in reverse, then `DT_FINI`): the functions to call for one object (ELF gABI "Initialization
 //!   and Termination Functions").
 
-use crate::elf::{dt, Dynamic};
+use crate::elf::{dt, pt, Dynamic};
 
 /// Why an order cannot be computed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,23 +155,81 @@ pub struct Hooks {
     pub fini: u64,
 }
 
+/// Why an object's `DT_PREINIT_ARRAY`, `DT_INIT_ARRAY`, or `DT_FINI_ARRAY` is malformed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HooksError {
+    /// The array address is not 8-byte aligned.
+    Unaligned,
+    /// The array byte size is not a multiple of 8 or exceeds `isize::MAX`.
+    BadSize,
+    /// The array range lies outside every `PT_LOAD` segment or overflows.
+    OutsideLoad,
+}
+
+/// Validate and extract one function-pointer array (`DT_PREINIT_ARRAY`, `DT_INIT_ARRAY`, or
+/// `DT_FINI_ARRAY`): 8-byte alignment, byte size multiple of 8 and within `isize::MAX`, and whole
+/// containment of `[vaddr, vaddr + size)` in a `PT_LOAD` segment of `d.elf()`.
+fn checked_array(d: &Dynamic<'_>, bias: u64, addr_tag: u64, size_tag: u64) -> Result<Array, HooksError> {
+    let size = d.get(size_tag).unwrap_or(0);
+    if size == 0 {
+        return Ok(Array::default());
+    }
+    if !size.is_multiple_of(8) || usize::try_from(size).ok().is_none_or(|b| b > isize::MAX.unsigned_abs()) {
+        return Err(HooksError::BadSize);
+    }
+    let Some(v) = d.get(addr_tag).filter(|&v| v != 0) else {
+        return Err(HooksError::OutsideLoad);
+    };
+    let runtime = v.wrapping_add(bias);
+    if !v.is_multiple_of(8) || !runtime.is_multiple_of(8) {
+        return Err(HooksError::Unaligned);
+    }
+    let Some(end) = v.checked_add(size) else {
+        return Err(HooksError::OutsideLoad);
+    };
+    if runtime == 0 || runtime.checked_add(size).is_none() {
+        return Err(HooksError::OutsideLoad);
+    }
+    let in_load = d.elf().program_headers().any(|p| {
+        p.p_type == pt::LOAD && p.vaddr <= v && p.vaddr.checked_add(p.memsz).is_some_and(|e| end <= e)
+    });
+    if !in_load {
+        return Err(HooksError::OutsideLoad);
+    }
+    Ok(Array { addr: runtime, len: size / 8 })
+}
+
+/// Validate and extract the hooks of the object with dynamic array `d` and load bias `bias`;
+/// `program` says whether it is the program (only the program's `DT_PREINIT_ARRAY` counts).
+///
+/// # Errors
+///
+/// [`HooksError`] when a non-empty `DT_PREINIT_ARRAY` (program only), `DT_INIT_ARRAY`, or
+/// `DT_FINI_ARRAY` is unaligned, has an invalid byte size, or lies outside every `PT_LOAD` segment.
+pub fn checked_hooks(d: &Dynamic<'_>, bias: u64, program: bool) -> Result<Hooks, HooksError> {
+    let at = |tag| d.get(tag).filter(|&v| v != 0).map_or(0, |v| v.wrapping_add(bias));
+    let preinit = if program { checked_array(d, bias, dt::PREINIT_ARRAY, dt::PREINIT_ARRAYSZ)? } else { Array::default() };
+    let init_array = checked_array(d, bias, dt::INIT_ARRAY, dt::INIT_ARRAYSZ)?;
+    let fini_array = checked_array(d, bias, dt::FINI_ARRAY, dt::FINI_ARRAYSZ)?;
+    Ok(Hooks {
+        preinit,
+        init: at(dt::INIT),
+        init_array,
+        fini_array,
+        fini: at(dt::FINI),
+    })
+}
+
 /// The hooks of the object with dynamic array `d` and load bias `bias`; `program` says whether it
-/// is the program (only the program's `DT_PREINIT_ARRAY` counts).
+/// is the program (only the program's `DT_PREINIT_ARRAY` counts). Malformed arrays are dropped.
 #[must_use]
 pub fn hooks(d: &Dynamic<'_>, bias: u64, program: bool) -> Hooks {
     let at = |tag| d.get(tag).filter(|&v| v != 0).map_or(0, |v| v.wrapping_add(bias));
-    let array = |addr, size| {
-        let a = at(addr);
-        if a == 0 {
-            return Array::default();
-        }
-        Array { addr: a, len: d.get(size).unwrap_or(0) / 8 }
-    };
     Hooks {
-        preinit: if program { array(dt::PREINIT_ARRAY, dt::PREINIT_ARRAYSZ) } else { Array::default() },
+        preinit: if program { checked_array(d, bias, dt::PREINIT_ARRAY, dt::PREINIT_ARRAYSZ).unwrap_or_default() } else { Array::default() },
         init: at(dt::INIT),
-        init_array: array(dt::INIT_ARRAY, dt::INIT_ARRAYSZ),
-        fini_array: array(dt::FINI_ARRAY, dt::FINI_ARRAYSZ),
+        init_array: checked_array(d, bias, dt::INIT_ARRAY, dt::INIT_ARRAYSZ).unwrap_or_default(),
+        fini_array: checked_array(d, bias, dt::FINI_ARRAY, dt::FINI_ARRAYSZ).unwrap_or_default(),
         fini: at(dt::FINI),
     }
 }

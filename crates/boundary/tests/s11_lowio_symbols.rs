@@ -635,12 +635,12 @@ fn sym_copy_file_range() {
     let (_f, a) = file("cfr_a", b"copy me");
     let (_f, b) = file("cfr_b", b"");
     let (mut ia, mut ob) = (0i64, 0i64);
-    assert_eq!(s::copy_file_range(a, Some(&mut ia), b, Some(&mut ob), 7, 0), 7);
+    assert_eq!(s::copy_file_range(a, core::ptr::from_mut(&mut ia), b, core::ptr::from_mut(&mut ob), 7, 0), 7);
     let mut buf = [0u8; 7];
     s::pread(b, buf.as_mut_ptr().cast(), 7, 0);
     assert_eq!(&buf, b"copy me");
     errno::set_raw(0);
-    assert!(fails(s::copy_file_range(a, None, b, None, 1, 1), EINVAL), "flags must be 0");
+    assert!(fails(s::copy_file_range(a, core::ptr::null_mut(), b, core::ptr::null_mut(), 1, 1), EINVAL), "flags must be 0");
     s::close(a);
     s::close(b);
 }
@@ -1815,12 +1815,12 @@ fn sym_pselect() {
     rs.set(r);
     let ts = Timespec { sec: 0, nsec: 1_000_000 };
     let mask = sigset(0);
-    assert_eq!(s::pselect(r + 1, Some(&mut rs), None, None, Some(&ts), Some(&mask)), 0);
+    assert_eq!(s::pselect(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_ref(&ts), core::ptr::from_ref(&mask)), 0);
     assert_eq!(ts.nsec, 1_000_000, "the caller's timeout is not modified");
     s::write(w, b"x".as_ptr().cast(), 1);
     let mut rs = FdSet::default();
     rs.set(r);
-    assert_eq!(s::pselect(r + 1, Some(&mut rs), None, None, None, None), 1);
+    assert_eq!(s::pselect(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null(), core::ptr::null()), 1);
     s::close(r);
     s::close(w);
 }
@@ -1979,17 +1979,17 @@ fn sym___select() {
     let mut rs = FdSet::default();
     rs.set(r);
     let mut tv = Timeval { sec: 0, usec: 0 };
-    assert_eq!(s::__select(r + 1, Some(&mut rs), None, None, Some(&mut tv)), 0, "timeout");
+    assert_eq!(s::__select(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut tv)), 0, "timeout");
     s::write(w, b"x".as_ptr().cast(), 1);
     let mut rs = FdSet::default();
     rs.set(r);
     let mut tv = Timeval { sec: 5, usec: 0 };
-    assert_eq!(s::__select(r + 1, Some(&mut rs), None, None, Some(&mut tv)), 1);
+    assert_eq!(s::__select(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut tv)), 1);
     assert!(rs.bits[(r / 64) as usize] >> (r % 64) & 1 == 1, "rewritten with the ready set");
     assert!(tv.sec <= 5, "the remaining time");
     errno::set_raw(0);
     let mut bad = Timeval { sec: 0, usec: 2_000_000 };
-    assert_eq!((s::__select(0, None, None, None, Some(&mut bad)), errno::get()), (-1, EINVAL));
+    assert_eq!((s::__select(0, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut bad)), errno::get()), (-1, EINVAL));
     s::close(r);
     s::close(w);
 }
@@ -2000,17 +2000,17 @@ fn sym_select() {
     let mut rs = FdSet::default();
     rs.set(r);
     let mut tv = Timeval { sec: 0, usec: 0 };
-    assert_eq!(s::select(r + 1, Some(&mut rs), None, None, Some(&mut tv)), 0, "timeout");
+    assert_eq!(s::select(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut tv)), 0, "timeout");
     s::write(w, b"x".as_ptr().cast(), 1);
     let mut rs = FdSet::default();
     rs.set(r);
     let mut tv = Timeval { sec: 5, usec: 0 };
-    assert_eq!(s::select(r + 1, Some(&mut rs), None, None, Some(&mut tv)), 1);
+    assert_eq!(s::select(r + 1, core::ptr::from_mut(&mut rs), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut tv)), 1);
     assert!(rs.bits[(r / 64) as usize] >> (r % 64) & 1 == 1, "rewritten with the ready set");
     assert!(tv.sec <= 5, "the remaining time");
     errno::set_raw(0);
     let mut bad = Timeval { sec: 0, usec: 2_000_000 };
-    assert_eq!((s::select(0, None, None, None, Some(&mut bad)), errno::get()), (-1, EINVAL));
+    assert_eq!((s::select(0, core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::from_mut(&mut bad)), errno::get()), (-1, EINVAL));
     s::close(r);
     s::close(w);
 }
@@ -2021,7 +2021,7 @@ fn sym_select() {
 fn sendfile_to_pipe_refused(fd: i32) -> bool {
     let (r, w) = pipe();
     errno::set_raw(0);
-    let n = s::sendfile(w, fd, Some(&mut 0), 1);
+    let n = s::sendfile(w, fd, core::ptr::from_mut(&mut 0), 1);
     let e = errno::get();
     for f in [r, w] {
         s::close(f);
@@ -2045,7 +2045,7 @@ fn sym_sendfile() {
         }
         return;
     }
-    assert_eq!(s::sendfile(w, fd, Some(&mut off), 5), 5);
+    assert_eq!(s::sendfile(w, fd, core::ptr::from_mut(&mut off), 5), 5);
     assert_eq!(off, 7, "the offset variable advances");
     let mut b = [0u8; 5];
     s::read(r, b.as_mut_ptr().cast(), 5);
@@ -2066,7 +2066,7 @@ fn sym_sendfile64() {
         }
         return;
     }
-    assert_eq!(s::sendfile64(w, fd, Some(&mut off), 5), 5);
+    assert_eq!(s::sendfile64(w, fd, core::ptr::from_mut(&mut off), 5), 5);
     assert_eq!(off, 7, "the offset variable advances");
     let mut b = [0u8; 5];
     s::read(r, b.as_mut_ptr().cast(), 5);
@@ -2081,9 +2081,9 @@ fn sym_splice() {
     let (_f, fd) = file("splice", b"spliced");
     let (r, w) = pipe();
     let mut off = 0i64;
-    assert_eq!(s::splice(fd, Some(&mut off), w, None, 7, 0), 7);
+    assert_eq!(s::splice(fd, core::ptr::from_mut(&mut off), w, core::ptr::null_mut(), 7, 0), 7);
     errno::set_raw(0);
-    assert!(fails(s::splice(fd, None, fd, None, 1, 0), EINVAL), "one end must be a pipe");
+    assert!(fails(s::splice(fd, core::ptr::null_mut(), fd, core::ptr::null_mut(), 1, 0), EINVAL), "one end must be a pipe");
     for f in [fd, r, w] {
         s::close(f);
     }

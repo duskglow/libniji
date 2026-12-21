@@ -343,7 +343,7 @@ fn qualified_include_forms() {
     ] {
         assert_eq!(first_include(src), Some(Include::Other), "{src}");
     }
-    for src in ["fn include() {}\n", "let x = m.include_str;\n", "use std::include_str;\n"] {
+    for src in ["fn include() {}\n", "let x = m.include_str;\n", "struct S {\n    a: u8,\n    include: u8,\n}\n"] {
         assert_eq!(first_include(src), None, "{src}");
     }
 
@@ -379,4 +379,56 @@ fn qualified_include_forms() {
     );
     let files = ["../crates/p/Cargo.toml", "../crates/p/data/x.txt", "../crates/p/src/lib.rs"];
     assert_eq!(deps(&x).unwrap().files, set(&files));
+}
+
+// No spec clause (tooling). A `use` that imports an include macro (any path, renamed by
+// `as` or not, alone or in a `{ ... }` group, `pub` or not) fails closed: the calls under the new name are no include
+// name the scan knows, so the file they read would never join the key. The build fails at the `use`, naming its line.
+#[test]
+fn imported_include_fails_closed() {
+    for mac in ["include", "include_str", "include_bytes", "r#include_str"] {
+        for form in [
+            format!("use std::{mac} as inc;\n"),
+            format!("use ::core::{mac} as inc;\n"),
+            format!("use std::{mac};\n"),
+            format!("use {mac} as inc;\n"),
+            format!("pub(crate) use std::{{fs, {mac} as inc}};\n"),
+            format!("use std::{{collections::{{BTreeMap, BTreeSet}}, {mac} as inc}};\n"),
+            format!("use std::{{{mac} as _}};\n"),
+        ] {
+            assert_eq!(first_include(&form), Some(Include::Other), "{form}");
+        }
+    }
+    for src in ["use std::fs;\nfn include() {}\n", "use std::fs as include_str_x;\n"] {
+        assert_eq!(first_include(src), None, "{src}");
+    }
+
+    let renamed = "use std::include_str as inc;\npub(crate) fn run() {}\nconst Q: &str = inc!(\"a/q.tsv\");\n";
+    let x = tree(
+        "renamed",
+        &[
+            ("build.rs", "fn main() {}\n"),
+            ("src/main.rs", MAIN),
+            ("src/a.rs", renamed),
+            ("src/b.rs", ""),
+            ("src/c.rs", ""),
+            ("src/d.rs", ""),
+            ("src/e.rs", ""),
+        ],
+    );
+    let err = closure(&x).unwrap_err();
+    assert!(err.starts_with("src/a.rs:1: an include of no literal path"), "{err}");
+    assert!(err.contains("a `use` of an include macro"), "{err}");
+    let x = tree(
+        "renamed-dep",
+        &[
+            ("Cargo.toml", "[package]\nname = \"xtask\"\n\n[dependencies]\np = { path = \"../crates/p\" }\n"),
+            ("../Cargo.toml", "[workspace]\n"),
+            ("../crates/p/Cargo.toml", "[dependencies]\n"),
+            ("../crates/p/src/lib.rs", "use std::{include_bytes as inc};\n\npub const X: &[u8] = inc!(\"../data/x.txt\");\n"),
+            ("../crates/p/data/x.txt", "x\n"),
+        ],
+    );
+    let Err(err) = deps(&x) else { panic!("a renamed include in a dependency fails") };
+    assert!(err.starts_with("../crates/p/src/lib.rs:1: an include of no literal path"), "{err}");
 }

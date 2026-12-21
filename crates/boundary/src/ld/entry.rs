@@ -71,6 +71,8 @@ pub(super) fn report_nonshared(elf: &niji_ld::elf::Elf<'_>, name: &[u8]) {
 /// Register the initial thread's rseq area at `tp + RSEQ_OFFSET` (inside the area [`map_area`]
 /// mapped, zero-filled) and publish `__rseq_offset`/`__rseq_size`: before relocation, so a
 /// program's copy of them reads the final values. The registered size (0: none).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn register_rseq(tp: usize) -> usize {
     if !RSEQ_WANTED.load(Relaxed) {
         return 0;
@@ -87,7 +89,9 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     // reference to the area is live while the word is written.
     let mut mem = unsafe { conv::ctext() };
     mem.set_word(at, 0, 0);
-    let ok = crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) == 0;
+    let ok =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `rseq(2)`.
+        unsafe { crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) } == 0;
     if !ok {
         return 0;
     }
@@ -386,6 +390,8 @@ struct Start {
 /// as the kernel enters it, with nothing of the loader's start. Cold: an exec'd program never comes here.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize, options: &program::Options<'static>, env: &List<'_>) -> ! {
     // `--library-path` replaces LD_LIBRARY_PATH for the search (the environment keeps its value);
     // dlopen reads the same choices later (`state::program_options`).
@@ -409,7 +415,9 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
         // Only a path is opened (no search, never the working directory for a bare name, D-27.69):
         // a name without `/` verifies as no program, status 1.
         let file = Some(name).filter(|n| n.contains(&b'/')).and_then(open_whole).map(|(f, fd)| {
-            let _ = crate::ffi_sys::niji_sys_close(fd);
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(fd) };
             f
         });
         exit(program::verify_status::<Native>(file))
@@ -555,8 +563,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let name = if path != 0 { path } else { usize::try_from(stack_word(sp.wrapping_add(8))).unwrap_or(0) };
         super::state::keep_program_name(name);
         if path == 0 {
-            let interp = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).find(|h| h.first().is_some_and(|w| lo32(*w) == niji_ld::elf::pt::INTERP)).and_then(|h| h.get(2));
-            super::state::keep_loader_path(interp.map_or(0, |v| bias.wrapping_add(usize::try_from(*v).unwrap_or(0))));
+            super::state::keep_loader_path(validated_interp(headers, prog.phnum, bias));
         }
         // The preload file: one open per start when it is absent (the reference's one `access`).
         // Its path is made when the loader is built: no path buffer in this frame, which `link` sits under.
@@ -623,6 +630,49 @@ pub(super) struct List<'a> {
     pub(super) base: usize,
 }
 
+/// Validated `(p_vaddr, p_filesz)` of the program's `PT_INTERP` header when it is non-empty,
+/// bounded by [`search::PATH_MAX`], and wholly contained in a readable `PT_LOAD`'s file-backed
+/// bytes.
+fn interp_span(headers: &[u64], phnum: usize) -> Option<(u64, usize)> {
+    let phs = headers.as_chunks::<PHDR_WORDS>().0;
+    let ph = phs.iter().take(phnum).find(|h| h.first().is_some_and(|&w| lo32(w) == niji_ld::elf::pt::INTERP))?;
+    let vaddr = *ph.get(2)?;
+    let filesz = *ph.get(4)?;
+    let len = usize::try_from(filesz).ok().filter(|&n| (2..=search::PATH_MAX).contains(&n))?;
+    let end = vaddr.checked_add(filesz)?;
+    let mapped = phs.iter().take(phnum).any(|s| {
+        let w0 = s.first().copied().unwrap_or(0);
+        let sv = s.get(2).copied().unwrap_or(0);
+        let sf = s.get(4).copied().unwrap_or(0);
+        lo32(w0) == niji_ld::elf::pt::LOAD
+            && lo32(w0 >> 32) & 4 != 0
+            && sv <= vaddr
+            && sv.checked_add(sf).is_some_and(|e| end <= e)
+    });
+    mapped.then_some((vaddr, len))
+}
+
+/// Whether `bytes` (the program's `PT_INTERP` span) holds a non-empty, NUL-terminated path.
+fn valid_interp_bytes(bytes: &[u8]) -> bool {
+    bytes.len() >= 2 && bytes.len() <= search::PATH_MAX && bytes.first() != Some(&0) && bytes.contains(&0)
+}
+
+/// Run-time address of the program's validated `PT_INTERP` string, or `0` when absent or invalid.
+fn validated_interp(headers: &[u64], phnum: usize, bias: usize) -> usize {
+    let Some((vaddr, len)) = interp_span(headers, phnum) else { return 0 };
+    let Ok(off) = usize::try_from(vaddr) else { return 0 };
+    let at = bias.wrapping_add(off);
+    if at == 0 || at.checked_add(len).is_none() {
+        return 0;
+    }
+    // UNSAFE(slice): PT_INTERP bytes inside a verified readable PT_LOAD of the mapped program.
+    #[allow(unsafe_code)]
+    // SAFETY: `interp_span` verified `[vaddr, vaddr + len)` lies wholly inside a readable
+    // `PT_LOAD`'s file-backed range of the mapped program, readable for the process's lifetime.
+    let bytes = unsafe { conv::bytes_at(at, len) };
+    if valid_interp_bytes(bytes) { at } else { 0 }
+}
+
 impl List<'_> {
     /// The search context of program start and of the dependency list, with `cache`.
     pub(super) fn ctx<'c>(&'c self, cache: CacheRef<'c>) -> Ctx<'c> {
@@ -635,5 +685,73 @@ impl List<'_> {
             cache,
             libs_log: self.libs_log,
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::{PHDR_WORDS, interp_span, valid_interp_bytes, validated_interp};
+    use niji_ld::elf::pt;
+    use niji_ld::search::PATH_MAX;
+
+    fn phdr(p_type: u32, p_flags: u32, p_vaddr: u64, p_filesz: u64) -> [u64; PHDR_WORDS] {
+        [u64::from(p_type) | (u64::from(p_flags) << 32), 0, p_vaddr, p_vaddr, p_filesz, p_filesz, 8]
+    }
+
+    /// no spec clause (PT_INTERP validation for `keep_loader_path`): rejects missing, zero-length,
+    /// 1-byte, oversized, overflowing, unmapped, non-readable, empty, and non-NUL-terminated
+    /// `PT_INTERP` headers; accepts a valid NUL-terminated path inside a readable `PT_LOAD`.
+    #[test]
+    fn pt_interp_validation_checks_bounds_mapping_and_nul() {
+        let load = phdr(pt::LOAD, 4, 0x1000, 0x2000);
+        // Missing PT_INTERP.
+        assert_eq!(interp_span(&load, 1), None);
+        // Zero, 1-byte, oversized, overflowing, outside PT_LOAD, extending past filesz.
+        for bad in [
+            phdr(pt::INTERP, 4, 0x1000, 0),
+            phdr(pt::INTERP, 4, 0x1000, 1),
+            phdr(pt::INTERP, 4, 0x1000, u64::try_from(PATH_MAX).unwrap() + 1),
+            phdr(pt::INTERP, 4, u64::MAX - 4, 16),
+            phdr(pt::INTERP, 4, 0x5000, 16),
+            phdr(pt::INTERP, 4, 0x2ff8, 16),
+        ] {
+            let h: Vec<u64> = load.into_iter().chain(bad).collect();
+            assert_eq!(interp_span(&h, 2), None, "bad header {bad:?}");
+        }
+        // Non-readable PT_LOAD (PF_R = 0).
+        let no_read: Vec<u64> = phdr(pt::LOAD, 2, 0x1000, 0x2000).into_iter().chain(phdr(pt::INTERP, 4, 0x1000, 16)).collect();
+        assert_eq!(interp_span(&no_read, 2), None);
+        // Byte validation.
+        assert!(!valid_interp_bytes(b""));
+        assert!(!valid_interp_bytes(b"\0"));
+        assert!(!valid_interp_bytes(b"\0\0"));
+        assert!(!valid_interp_bytes(b"/lib64/ld.so"));
+        assert!(valid_interp_bytes(b"/lib64/ld-linux-x86-64.so.2\0"));
+
+        // Live mapped bytes through `validated_interp`.
+        let valid_bytes = b"/lib64/ld-linux-x86-64.so.2\0";
+        let bias = valid_bytes.as_ptr().expose_provenance();
+        let ok_hdrs: Vec<u64> = phdr(pt::LOAD, 4, 0, u64::try_from(valid_bytes.len()).unwrap())
+            .into_iter()
+            .chain(phdr(pt::INTERP, 4, 0, u64::try_from(valid_bytes.len()).unwrap()))
+            .collect();
+        assert_eq!(validated_interp(&ok_hdrs, 2, bias), bias);
+
+        let unterminated = b"/lib64/ld-linux-x86-64.so.2";
+        let u_bias = unterminated.as_ptr().expose_provenance();
+        let bad_hdrs: Vec<u64> = phdr(pt::LOAD, 4, 0, u64::try_from(unterminated.len()).unwrap())
+            .into_iter()
+            .chain(phdr(pt::INTERP, 4, 0, u64::try_from(unterminated.len()).unwrap()))
+            .collect();
+        assert_eq!(validated_interp(&bad_hdrs, 2, u_bias), 0);
+
+        let empty_interp = b"\0/lib64/ld.so\0";
+        let e_bias = empty_interp.as_ptr().expose_provenance();
+        let empty_hdrs: Vec<u64> = phdr(pt::LOAD, 4, 0, u64::try_from(empty_interp.len()).unwrap())
+            .into_iter()
+            .chain(phdr(pt::INTERP, 4, 0, u64::try_from(empty_interp.len()).unwrap()))
+            .collect();
+        assert_eq!(validated_interp(&empty_hdrs, 2, e_bias), 0);
     }
 }

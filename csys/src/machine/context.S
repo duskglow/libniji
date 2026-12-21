@@ -2,10 +2,12 @@
  *
  * ucontext_t offsets (spec/abi/layouts.tsv): uc_link 8, gregs at 40 (R8 0, R9 1, R12 4,
  * R13 5, R14 6, R15 7, RDI 8, RSI 9, RBP 10, RBX 11, RDX 12, RAX 13, RCX 14, RSP 15, RIP 16,
- * eight bytes each), fpregs (a pointer) at 224, uc_sigmask at 296, __fpregs_mem at 424 (its
- * mxcsr at 448), __ssp at 936. As glibc, getcontext records the x87 environment and MXCSR (not
- * the registers' contents, which the ABI does not preserve across calls) and points fpregs at
- * __fpregs_mem.
+ * eight bytes each), fpregs (a pointer) at 224, uc_sigmask at 296, __fpregs_mem at 424 (struct
+ * _libc_fpstate: cwd at 0, swd at 2, mxcsr at 24), __ssp at 936. getcontext and swapcontext
+ * record cwd, swd and mxcsr in __fpregs_mem and point fpregs at it (the ABI does not preserve
+ * FP register contents across calls); setcontext skips FP restore when fpregs is NULL and
+ * otherwise loads cwd and mxcsr through fpregs (which in a kernel signal frame points to an
+ * external FXSAVE _fpstate).
  *
  * Shadow stack (D-21.5, D-21.7). __ssp[0] is the raw shadow-stack pointer (SSP) of the capturing
  * call: the context resumes at __ssp[0] + 8, the SSP that call returns to. It is 0 when the
@@ -62,6 +64,7 @@ niji_machine_getcontext:
 	movq %rcx, 0xa8(%rdi)		/* RIP: the return address */
 	leaq 8(%rsp), %rcx
 	movq %rcx, 0xa0(%rdi)		/* RSP: the caller's, once this returns */
+	movq $0, 0x90(%rdi)		/* RAX: the saved context returns 0 */
 	xorl %eax, %eax
 	rdsspq %rax
 	movq %rax, 936(%rdi)		/* __ssp[0]: the raw SSP (D-21.7) */
@@ -70,9 +73,9 @@ niji_machine_getcontext:
 	movq $0, (%rdi)			/* uc_flags: a user context (D-21.7) */
 9:	leaq 0x1a8(%rdi), %rcx
 	movq %rcx, 0xe0(%rdi)		/* fpregs = &__fpregs_mem */
-	fnstenv (%rcx)
-	fldenv (%rcx)			/* fnstenv masks the x87 exceptions: put them back */
-	stmxcsr 0x1c0(%rdi)
+	fnstcw (%rcx)			/* __fpregs_mem.cwd */
+	fnstsw 2(%rcx)			/* __fpregs_mem.swd */
+	stmxcsr 24(%rcx)		/* __fpregs_mem.mxcsr */
 	leaq 0x128(%rdi), %rdx		/* rt_sigprocmask(SIG_BLOCK, NULL, &uc->uc_sigmask, 8) */
 	xorl %esi, %esi
 	xorl %edi, %edi
@@ -83,8 +86,8 @@ niji_machine_getcontext:
 	ret
 	.size niji_machine_getcontext, .-niji_machine_getcontext
 
-/* int niji_machine_setcontext(const ucontext_t *uc): resumes uc (its mask, x87 environment,
- * MXCSR, shadow stack and registers). Does not return. */
+/* int niji_machine_setcontext(const ucontext_t *uc): resumes uc (its mask, x87 control word
+ * and MXCSR when fpregs is non-NULL, shadow stack and registers). Does not return. */
 	.globl niji_machine_setcontext
 	.hidden niji_machine_setcontext
 	.type niji_machine_setcontext, @function
@@ -110,8 +113,12 @@ niji_machine_setcontext:
 	testq %rax, %rax
 	jnz 3f
 2:	movq 0xe0(%rdx), %rcx
-	fldenv (%rcx)
-	ldmxcsr 0x1c0(%rdx)
+	testq %rcx, %rcx
+	jz .Lskip_fp
+	fnclex
+	fldcw (%rcx)
+	ldmxcsr 24(%rcx)
+.Lskip_fp:
 	movq 0xa0(%rdx), %rsp
 	movq 0x80(%rdx), %rbx
 	movq 0x78(%rdx), %rbp
@@ -125,8 +132,8 @@ niji_machine_setcontext:
 	movq 0x98(%rdx), %rcx
 	movq 0x28(%rdx), %r8
 	movq 0x30(%rdx), %r9
+	movq 0x90(%rdx), %rax
 	movq 0x88(%rdx), %rdx
-	xorl %eax, %eax
 	jmpq *%r11
 /* With a shadow stack (SSP in %rax): switch to the context's, or pop this one up to it. */
 3:	testb $2, (%rdx)		/* uc_flags UC_SIGCONTEXT_SS: a kernel signal frame */
@@ -200,9 +207,9 @@ niji_machine_swapcontext:
 	movq $0, (%rdi)			/* uc_flags: a user context (D-21.7) */
 9:	leaq 0x1a8(%rdi), %rcx
 	movq %rcx, 0xe0(%rdi)
-	fnstenv (%rcx)
-	fldenv (%rcx)
-	stmxcsr 0x1c0(%rdi)
+	fnstcw (%rcx)			/* __fpregs_mem.cwd */
+	fnstsw 2(%rcx)			/* __fpregs_mem.swd */
+	stmxcsr 24(%rcx)		/* __fpregs_mem.mxcsr */
 	pushq %rsi
 	movq 0x128(%rsi), %rax		/* to's mask without signal 32 (as setcontext) */
 	btrq $31, %rax

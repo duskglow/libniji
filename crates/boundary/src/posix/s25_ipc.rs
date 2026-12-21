@@ -26,22 +26,22 @@ use crate::mqueue;
 use crate::raw;
 use crate::ret;
 use crate::strz;
-use crate::sys::{CSys, CP};
+use crate::sys::{self, CSys, CP};
 use crate::timer;
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn pipe(fds: Option<&mut [c_int; 2]>) -> c_int {
-    ret::pair(fds, CSys.pipe2(0))
+pub extern "C" fn pipe(fds: *mut [c_int; 2]) -> c_int {
+    ret::zero(raw::pipe2(fds, 0))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __pipe(fds: Option<&mut [c_int; 2]>) -> c_int {
-    ret::pair(fds, CSys.pipe2(0))
+pub extern "C" fn __pipe(fds: *mut [c_int; 2]) -> c_int {
+    ret::zero(raw::pipe2(fds, 0))
 }}
 
 export! { "GLIBC_2.9";
-pub extern "C" fn pipe2(fds: Option<&mut [c_int; 2]>, flags: c_int) -> c_int {
-    ret::pair(fds, CSys.pipe2(conv::bits(flags)))
+pub extern "C" fn pipe2(fds: *mut [c_int; 2], flags: c_int) -> c_int {
+    ret::zero(raw::pipe2(fds, conv::bits(flags)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -90,9 +90,9 @@ pub extern "C" fn semop(id: c_int, ops: *mut c_void, n: size_t) -> c_int {
 }}
 
 export! { "GLIBC_2.3.3";
-pub extern "C" fn semtimedop(id: c_int, ops: *mut c_void, n: size_t, timeout: Option<&Timespec>) -> c_int {
+pub extern "C" fn semtimedop(id: c_int, ops: *mut c_void, n: size_t, timeout: *const Timespec) -> c_int {
     // UNSAFE(slice) SAFETY: ops holds n sembuf entries (§25.2).
-    ret::zero(unsafe { conv::array::<Sembuf>(ops, conv::count_sz(n)) }.and_then(|o| CSys.semtimedop(id, o, timeout)))
+    ret::zero(unsafe { conv::array::<Sembuf>(ops, conv::count_sz(n)) }.and_then(|o| raw::semtimedop(id, o, timeout)))
 }}
 
 export! { "NIJI_PRIVATE";
@@ -154,21 +154,21 @@ pub extern "C" fn mq_send(q: c_int, msg: *const c_char, len: size_t, prio: c_uin
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn mq_timedsend(q: c_int, msg: *const c_char, len: size_t, prio: c_uint, timeout: Option<&Timespec>) -> c_int {
+pub extern "C" fn mq_timedsend(q: c_int, msg: *const c_char, len: size_t, prio: c_uint, timeout: *const Timespec) -> c_int {
     // UNSAFE(slice) SAFETY: msg holds len readable bytes (§25.3).
-    cancel::point(ret::zero(unsafe { conv::buf(msg.cast(), len) }.and_then(|m| CP.mq_timedsend(conv::fd(q), m, prio, timeout))))
+    cancel::point(ret::zero(unsafe { conv::buf(msg.cast(), len) }.and_then(|m| sys::mq_timedsend_raw::<true>(conv::fd(q), m, prio, timeout))))
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn mq_receive(q: c_int, buf: *mut c_char, len: size_t, prio: Option<&mut c_uint>) -> ssize_t {
+pub extern "C" fn mq_receive(q: c_int, buf: *mut c_char, len: size_t, prio: *mut c_uint) -> ssize_t {
     // UNSAFE(slice) SAFETY: buf has room for len bytes (§25.3).
-    cancel::point(ret::ssize(unsafe { conv::buf_mut(buf.cast(), len) }.and_then(|b| CP.mq_timedreceive(conv::fd(q), b, prio, None))))
+    cancel::point(ret::ssize(unsafe { conv::buf_mut(buf.cast(), len) }.and_then(|b| sys::mq_timedreceive_raw::<true>(conv::fd(q), b, prio, core::ptr::null()))))
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn mq_timedreceive(q: c_int, buf: *mut c_char, len: size_t, prio: Option<&mut c_uint>, timeout: Option<&Timespec>) -> ssize_t {
+pub extern "C" fn mq_timedreceive(q: c_int, buf: *mut c_char, len: size_t, prio: *mut c_uint, timeout: *const Timespec) -> ssize_t {
     // UNSAFE(slice) SAFETY: buf has room for len bytes (§25.3).
-    cancel::point(ret::ssize(unsafe { conv::buf_mut(buf.cast(), len) }.and_then(|b| CP.mq_timedreceive(conv::fd(q), b, prio, timeout))))
+    cancel::point(ret::ssize(unsafe { conv::buf_mut(buf.cast(), len) }.and_then(|b| sys::mq_timedreceive_raw::<true>(conv::fd(q), b, prio, timeout))))
 }}
 
 export! { "GLIBC_2.34";
@@ -178,13 +178,13 @@ pub extern "C" fn mq_notify(q: c_int, event: Option<&SigEvent>) -> c_int {
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn mq_getattr(q: c_int, attr: Option<&mut MqAttr>) -> c_int {
-    ret::store_if(attr, CSys.mq_getsetattr(conv::fd(q), None))
+pub extern "C" fn mq_getattr(q: c_int, attr: *mut MqAttr) -> c_int {
+    ret::zero(raw::mq_getsetattr(conv::fd(q), core::ptr::null(), attr))
 }}
 
 export! { "GLIBC_2.34";
-pub extern "C" fn mq_setattr(q: c_int, new: Option<&MqAttr>, old: Option<&mut MqAttr>) -> c_int {
-    ret::store_if(old, CSys.mq_getsetattr(conv::fd(q), new))
+pub extern "C" fn mq_setattr(q: c_int, new: *const MqAttr, old: *mut MqAttr) -> c_int {
+    ret::zero(raw::mq_getsetattr(conv::fd(q), new, old))
 }}
 
 // ------------------------------------------------------------------------------ POSIX shared memory (§25.4)

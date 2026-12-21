@@ -687,3 +687,35 @@ fn old_pthread_sigmask_binds_and_matches_the_reference() {
     assert!(differ.is_empty(), "libniji against the reference (D-20.1 applied to 32 and 33), {} cases differ:\n{}", differ.len(), differ.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
     assert_eq!(cases, 280, "sigprocmask's and pthread_sigmask's cases all compared");
 }
+
+#[test]
+fn static_pie_shstk_tunable_uses_exe_bias() {
+    // no spec clause (D-21.6, D-27.12): a GNU-ld static PIE linked without PT_PHDR uses
+    // EXE_BIAS when shstk_static_start inspects PT_GNU_PROPERTY, rather than dereferencing an
+    // unrelocated near-NULL address.
+    if tools_missing() {
+        return;
+    }
+    let (w, lib) = work("static-pie-shstk");
+    let src = s(&root().join("crates/core/tests/oracle/crt_init_fini.c"));
+    let obj = w.join("spie.o");
+    drive("cc", None, &["-std=gnu17".into(), "-O1".into(), "-fcf-protection=full".into(), "-fPIE".into(), "-c".into(), src, "-o".into(), s(&obj)]);
+    let exe = w.join("spie");
+    let trace = drive("cc", Some(&lib), &["-static-pie".into(), s(&obj), "-o".into(), s(&exe)]);
+    assert_eq!(start_files(&trace, &lib), set(&["rcrt1.o", "crti.o", "crtn.o"]), "static-pie start files");
+
+    let ph = Command::new("readelf").arg("-lW").arg(&exe).output().unwrap();
+    assert!(ph.status.success());
+    let ph_text = String::from_utf8_lossy(&ph.stdout);
+    assert!(ph_text.lines().any(|l| l.split_whitespace().next() == Some("GNU_PROPERTY")), "static PIE has no PT_GNU_PROPERTY:\n{ph_text}");
+    assert!(!ph_text.lines().any(|l| l.split_whitespace().next() == Some("PHDR")), "expected static PIE without PT_PHDR:\n{ph_text}");
+
+    for tunable in ["glibc.cpu.hwcaps=SHSTK", "glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive"] {
+        let mut cmd = Command::new("timeout");
+        cmd.arg(timeout::secs(30)).arg(&exe).current_dir(&w).env_clear().env("GLIBC_TUNABLES", tunable);
+        let o = cmd.output().unwrap();
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(o.status.success(), "{tunable}: {:?}\nstdout:\n{out}stderr:\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+        assert_eq!(out, HELLO, "{tunable}");
+    }
+}

@@ -95,6 +95,17 @@ pub(super) fn text_matches(text: &str, re: &str) -> bool {
     child.wait().is_ok_and(|s| s.success())
 }
 
+/// The catcher text for a log whose build failed to compile.
+pub(super) const BUILD_FAILED_CATCHER: &str = "the build (the mutant does not compile)";
+
+/// Whether `log` reports a Rust or build-script compilation failure rather than a test failure.
+pub fn is_compile_error(log: &str) -> bool {
+    log.lines().any(|line| {
+        let t = line.trim();
+        t.starts_with("error: could not compile") || t.starts_with("error: failed to run custom build command for")
+    })
+}
+
 /// XTASK-PLANTS-CATCHER: what caught a plant, read from its command's log: `<test binary> <test name>` of the
 /// first failing test the log names, so a run's record says which test is the evidence for the plant.
 ///
@@ -134,17 +145,17 @@ pub fn catcher(log: &str) -> String {
             }
         } else if let Some(args) = t.strip_prefix("error: test failed, to rerun pass `") {
             rerun = rerun.or_else(|| Some(args.split('`').next().unwrap_or("").to_string()));
-        } else if t.starts_with("error: could not compile") {
+        } else if t.starts_with("error: could not compile") || t.starts_with("error: failed to run custom build command for") {
             compile = true;
         }
     }
-    let binary = binary.or(rerun.map(|args| format!("`{args}`")));
+    let binary = binary.or_else(|| rerun.as_ref().map(|args| format!("`{args}`")));
     match panic {
         Some((b, thread)) if thread != "main" && thread != "<unnamed>" => named(&b, &thread),
         Some((b, thread)) => format!("{} (a panic outside a named test, thread '{thread}')", b.or(binary).unwrap_or_else(|| "a binary the log does not name".into())),
+        None if compile && rerun.is_none() => BUILD_FAILED_CATCHER.into(),
         None => match binary {
             Some(b) => format!("{b} (the log names no failing test)"),
-            None if compile => "the build (the mutant does not compile)".into(),
             None => super::skips::NOTHING_NAMED.into(),
         },
     }

@@ -196,7 +196,8 @@ fn s0_6_c0_4_0() {
 }
 /// C0.5: `__<name>_chk` is `<name>` with the destination's size: within it the same result, beyond
 /// it `__chk_fail`'s "buffer overflow detected" and SIGABRT (`conformance/c/s02_chk_fail.c`);
-/// the format forms reject `%n` in writable memory (`conformance/c/s12_symbols_printf_chk.c`).
+/// the format forms reject `%n` in writable memory (`conformance/c/s12_symbols_printf_chk.c`,
+/// `conformance/c/s12_fortify_printf_dso.c`).
 #[test]
 fn s0_6_c0_5_0() {
     use niji_boundary::posix::s04_strings as st;
@@ -208,7 +209,7 @@ fn s0_6_c0_5_0() {
     let mut c = [0 as core::ffi::c_char; 8];
     assert_eq!(st::__strcpy_chk(c.as_mut_ptr(), src.as_ptr().cast(), 8), c.as_mut_ptr());
     assert_eq!(c.map(|v| v as u8), src);
-    conformance(&["s02_chk_fail", "s12_symbols_printf_chk"]);
+    conformance(&["s02_chk_fail", "s12_symbols_printf_chk", "s12_fortify_printf_dso"]);
 }
 /// C0.6 (versioned names): the products keep both `memcpy` contracts (`memcpy@GLIBC_2.2.5`, the
 /// overlap-safe old version checked by `s04_strings_symbols.rs`

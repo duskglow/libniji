@@ -164,6 +164,8 @@ fn reloc_apply_x86_64_arithmetic() {
 enum Ev {
     /// A store into object `.0`; `.1`: it is a resolver's result.
     Store(usize, bool),
+    /// A COPY into object `.0` (pass 1 or post-IFUNC refresh).
+    Copy(usize),
     /// A resolver of object `.0` called.
     Call(usize),
 }
@@ -199,7 +201,9 @@ impl Image for Model {
     }
     fn copy(&mut self, to: u64, from: u64, len: u64) {
         let src = self.bytes(from, len as usize).to_vec();
-        self.store(to, &src);
+        let o = self.obj(to);
+        self.log.push(Ev::Copy(o));
+        self.bytes(to, src.len()).copy_from_slice(&src);
     }
     fn call(&mut self, resolver: u64) -> u64 {
         self.log.push(Ev::Call(self.obj(resolver)));
@@ -277,6 +281,7 @@ fn reloc_model_corpus_one_object_per_type() {
     for (sym, what) in [(&b"a_lifunc_ptr"[..], "IRELATIVE"), (&b"a_ifunc_ptr"[..], "64 bound to an IFUNC")] {
         let ifp = word(&mut m, bias(1) + sym_value(pa, sym));
         assert!(ifp > 0xabc0_0000_0000 && (m.spans[1].0..m.spans[1].1).contains(&(ifp - 0xabc0_0000_0000)), "{what} holds its resolver's result: {ifp:#x}");
+        assert_eq!(word(&mut m, bias(0) + sym_value(&files[0], sym)), ifp, "program COPY of {what} refreshed after pass 2");
     }
     // GLOB_DAT / JUMP_SLOT of every object hold S of the definition the scope finds first. Count
     // the relocations that need a resolver: each IRELATIVE, and each symbol reference bound to an IFUNC.
@@ -317,7 +322,7 @@ fn reloc_model_corpus_one_object_per_type() {
         let Ev::Call(j) = m.log[k] else { unreachable!() };
         for e in &m.log[k..] {
             if let Ev::Store(o, false) = *e {
-                assert!(o < j, "IFUNC resolver of object {j} ran before object {o} was relocated: {:?}", m.log);
+                panic!("IFUNC resolver of object {j} ran before pass 1 finished object {o}: {:?}", m.log);
             }
         }
     }
@@ -2110,5 +2115,78 @@ fn reloc_ldso_textrel_program_text_rx_before_it_runs() {
         }
         let (code, sig, err) = run(&mut cmd);
         assert_eq!((code, sig), (Some(0), None), "text-relocated program ({how}): 10 = text not r-x when it runs, 11 = wrong word; stderr: {err}");
+    }
+}
+
+/// s27_1_g_0, threat model rule 6: startup relocation completes pass 1 across every object
+/// (including the main executable's RELATIVE and COPY relocations) before pass 2 invokes any
+/// dependency's IFUNC resolver. A dependency's IFUNC resolver reads a RELATIVE-relocated pointer
+/// exported by the main executable and a COPY-relocated global; both must hold their final values.
+#[test]
+fn reloc_ldso_startup_dep_ifunc_reads_main_relocated_got() {
+    let (true, Some(ld)) = (cc_ok(), product()) else { return };
+    let d = dir("startup-ifunc");
+    let libb = build(&d, "libb.so", "int b_shared = 77;\n", &["-fPIC", "-shared"]);
+    let libdep_src = r#"
+extern int main_target;
+extern int *volatile main_ptr;
+extern int b_shared;
+static int impl_ok(void) { return 42; }
+static int impl_bad_ptr(void) { return 1; }
+static int impl_bad_val(void) { return 2; }
+static int impl_bad_copy(void) { return 3; }
+static int (*pick(void))(void) {
+    int *p = main_ptr;
+    if (p != &main_target) return impl_bad_ptr;
+    if (*p != 42) return impl_bad_val;
+    if (b_shared != 77) return impl_bad_copy;
+    return impl_ok;
+}
+static int dep_local_ifunc(void) __attribute__((ifunc("pick")));
+int (*dep_ifunc_ptr)(void) = dep_local_ifunc;
+int dep_ifunc(void) __attribute__((ifunc("pick")));
+"#;
+    let libdep = build(
+        &d,
+        "libdep.so",
+        libdep_src,
+        &["-fPIC", "-shared", "-Wl,--no-as-needed", "-Wl,--allow-shlib-undefined", libb.to_str().unwrap()],
+    );
+    let prog_src = r#"
+extern int dep_ifunc(void);
+extern int (*dep_ifunc_ptr)(void);
+extern int b_shared;
+int main_target = 42;
+int *main_ptr = &main_target;
+void _start(void) {
+    int r1 = dep_ifunc_ptr();
+    int r2 = dep_ifunc();
+    int code = (r1 != 42) ? r1 : (r2 != 42) ? (10 + r2) : (b_shared != 77) ? 20 : 0;
+    __asm__ volatile("syscall" :: "a"(231), "D"(code));
+    __builtin_unreachable();
+}
+"#;
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let prog = build(
+        &d,
+        "p_ifunc",
+        prog_src,
+        &[
+            "-fPIE",
+            "-pie",
+            "-Wl,--export-dynamic",
+            "-Wl,--no-as-needed",
+            &interp,
+            libdep.to_str().unwrap(),
+            libb.to_str().unwrap(),
+        ],
+    );
+    for (how, mut cmd) in [("kernel-started", Command::new(&prog)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&prog); c })] {
+        let (code, sig, err) = run(&mut cmd);
+        assert_eq!(
+            (code, sig),
+            (Some(0), None),
+            "startup dep IFUNC reading main relocated GOT/COPY ({how}): 1=unrelocated main_ptr, 2=bad *main_ptr, 3=unrelocated COPY; stderr: {err}"
+        );
     }
 }

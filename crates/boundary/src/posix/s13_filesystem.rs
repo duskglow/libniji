@@ -210,49 +210,94 @@ pub extern "C" fn gnu_dev_makedev(major: c_uint, minor: c_uint) -> u64 {
     fs::makedev(major, minor)
 }}
 
+// UNSAFE(extern): forwards the C `stat` contract to the direct assembly syscall entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_stat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
+    let p = buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast());
+    // UNSAFE(extern) SAFETY: `path` is NULL or a C string and `p` is NULL or a valid `Stat` pointer.
+    unsafe { crate::ffi::niji_machine_stat(path, p) }
+}
+
+// UNSAFE(extern): forwards the C `lstat` contract to the direct assembly syscall entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_lstat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
+    let p = buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast());
+    // UNSAFE(extern) SAFETY: `path` is NULL or a C string and `p` is NULL or a valid `Stat` pointer.
+    unsafe { crate::ffi::niji_machine_lstat(path, p) }
+}
+
+// UNSAFE(extern): forwards the C `fstat` contract to the direct assembly syscall entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_fstat(fd: c_int, buf: Option<&mut Stat>) -> c_int {
+    let p = buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast());
+    // UNSAFE(extern) SAFETY: `p` is NULL or a valid `Stat` pointer; kernel validates `fd`.
+    unsafe { crate::ffi::niji_machine_fstat(fd, p) }
+}
+
+// UNSAFE(extern): forwards the C `fstatat` contract to the direct assembly syscall entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_fstatat(dirfd: c_int, path: *const c_char, buf: Option<&mut Stat>, flags: c_int) -> c_int {
+    let p = buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast());
+    // UNSAFE(extern) SAFETY: `path` is NULL or a C string and `p` is NULL or a valid `Stat` pointer.
+    unsafe { crate::ffi::niji_machine_fstatat(dirfd, path, p, flags) }
+}
+
+// UNSAFE(extern): forwards the C `statx` contract to the direct assembly syscall entry.
+#[allow(unsafe_code)]
+#[inline(always)]
+fn call_statx(dirfd: c_int, path: *const c_char, flags: c_int, mask: c_uint, buf: Option<&mut Statx>) -> c_int {
+    let p = buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast());
+    // UNSAFE(extern) SAFETY: `path` is NULL or a C string and `p` is NULL or a valid `Statx` pointer.
+    unsafe { crate::ffi::niji_machine_statx(dirfd, path, flags, mask, p) }
+}
+
 export! { asm "GLIBC_2.33";
 pub extern "C" fn stat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_stat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_stat(path, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn stat64(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_stat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_stat(path, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn lstat(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_lstat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_lstat(path, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn lstat64(path: *const c_char, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_lstat(path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_lstat(path, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn fstat(fd: c_int, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_fstat(fd, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_fstat(fd, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn fstat64(fd: c_int, buf: Option<&mut Stat>) -> c_int {
-    crate::ffi::niji_machine_fstat(fd, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_fstat(fd, buf)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn fstatat(dirfd: c_int, path: *const c_char, buf: Option<&mut Stat>, flags: c_int) -> c_int {
-    crate::ffi::niji_machine_fstatat(dirfd, path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()), flags)
+    call_fstatat(dirfd, path, buf, flags)
 }}
 
 export! { asm "GLIBC_2.33";
 pub extern "C" fn fstatat64(dirfd: c_int, path: *const c_char, buf: Option<&mut Stat>, flags: c_int) -> c_int {
-    crate::ffi::niji_machine_fstatat(dirfd, path, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()), flags)
+    call_fstatat(dirfd, path, buf, flags)
 }}
 
 export! { asm "GLIBC_2.28";
 pub extern "C" fn statx(dirfd: c_int, path: *const c_char, flags: c_int, mask: c_uint, buf: Option<&mut Statx>) -> c_int {
-    crate::ffi::niji_machine_statx(dirfd, path, flags, mask, buf.map_or(core::ptr::null_mut(), |b| core::ptr::from_mut(b).cast()))
+    call_statx(dirfd, path, flags, mask, buf)
 }}
 
 export! { local "niji_statx_rest";

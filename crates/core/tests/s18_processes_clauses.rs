@@ -493,7 +493,7 @@ fn s18_3_c_0() {
         sg::signal(SIGUSR2, handler(count_signal));
         let mut set = sigset_t { __val: [0; 16] };
         sg::sigaddset(Some(&mut set), SIGTERM);
-        sg::sigprocmask(0, Some(&set), None);
+        sg::sigprocmask(0, core::ptr::from_ref(&set), core::ptr::null_mut());
         sg::raise(SIGTERM);
         let f = CSys.openat(Fd::CWD, niji_kernel::kpath!("/dev/null"), 0, 0).unwrap();
         CSys.dup2(f, Fd::new(7)).unwrap();
@@ -856,7 +856,7 @@ fn s18_4_c_2_3() {
         sg::signal(SIGUSR2, handler(count_signal));
         let mut hup = sigset_t { __val: [0; 16] };
         sg::sigaddset(Some(&mut hup), 1);
-        sg::sigprocmask(0, Some(&hup), None);
+        sg::sigprocmask(0, core::ptr::from_ref(&hup), core::ptr::null_mut());
         let report = |tag: &str, at: Option<&CSpawnAttr>| {
             let (r, out, _) = run_prog(GREP, &GREP_SIGNALS, |_| {}, at);
             let o = out.lines().map(|l| format!("R:{tag} {l}\n")).collect::<String>();
@@ -1495,7 +1495,7 @@ fn s18_6_f_0() {
         say(&format!("R:ignored {r} {}\n", errno::get()));
         sg::signal(SIGCHLD, 0);
         let sa = niji_legacy::signal_compat::CSigaction::new(handler(on_alarm), niji_kernel::uapi::SigSet::empty(), 0);
-        sg::sigaction(SIGALRM, Some(&sa), None);
+        sg::sigaction(SIGALRM, core::ptr::from_ref(&sa), core::ptr::null_mut());
         let (_, pid) = spawn_sh("sleep 1", None, None);
         // The signal goes to this thread (the harness has others).
         let (me, tid) = (x::getpid(), x::gettid());
@@ -1539,7 +1539,7 @@ fn s18_7_c_1() {
         let script = format!("grep -E '^Sig(Blk|Ign):' /proc/{}/task/{}/status | sed 's/^/R:caller /'; {REPORT_SIGNALS} | sed 's/^/R:shell /'", x::getpid(), x::gettid());
         say(&format!("R:status {}\n", c(&script)));
         let mut sa = niji_legacy::signal_compat::CSigaction::new(0, niji_kernel::uapi::SigSet::empty(), 0);
-        sg::sigaction(SIGINT, None, Some(&mut sa));
+        sg::sigaction(SIGINT, core::ptr::null(), core::ptr::from_mut(&mut sa));
         say(&format!("R:restored {}\n", sa.handler == handler(count_signal)));
         true
     });
@@ -1619,7 +1619,7 @@ fn s18_7_t_0() {
         sg::signal(SIGQUIT, handler(count_signal));
         let disp = |sig: i32| {
             let mut sa = niji_legacy::signal_compat::CSigaction::new(0, niji_kernel::uapi::SigSet::empty(), 0);
-            sg::sigaction(sig, None, Some(&mut sa));
+            sg::sigaction(sig, core::ptr::null(), core::ptr::from_mut(&mut sa));
             match sa.handler {
                 0 => "default",
                 1 => "ignored",
@@ -1636,7 +1636,7 @@ fn s18_7_t_0() {
         let short = x::system(cs("exit 6").as_ptr());
         let during = format!("{} {}", disp(SIGINT), disp(SIGQUIT));
         let mut m = sigset_t { __val: [0; 16] };
-        sg::sigprocmask(0, None, Some(&mut m));
+        sg::sigprocmask(0, core::ptr::null(), core::ptr::from_mut(&mut m));
         let chld = sg::sigismember(Some(&m), SIGCHLD);
         drop(std::fs::OpenOptions::new().write(true).open(&fifo).unwrap());
         let first = long.join().unwrap();

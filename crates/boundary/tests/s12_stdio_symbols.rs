@@ -199,7 +199,7 @@ fn high_fd(path: &str, flags: c_int, high: c_int) -> c_int {
 /// A read stream on the read end of a pipe (a stream that cannot seek).
 fn pipe_stream() -> *mut FILE {
     let mut p = [0 as c_int; 2];
-    assert_eq!(niji_boundary::posix::s25_ipc::pipe(Some(&mut p)), 0);
+    assert_eq!(niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p)), 0);
     io::close(p[1]);
     let fp = x::fdopen(p[0], c"r".as_ptr());
     assert!(!fp.is_null());

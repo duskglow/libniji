@@ -4,7 +4,7 @@
 //! cancellation, priority protection, the C11 forms, and named semaphores.
 
 use niji_rt::cap::Alloc;
-use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{Relaxed, Release}};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 use niji_abi::ctypes::c_int;
 use niji_kernel::errno::{Errno, KResult};
@@ -50,6 +50,8 @@ impl Ctx for ThreadCtx {
         // An entry on the calling thread's robust list: a mutex it holds, live (§22.4).
         entry.checked_sub(8).map(|a| tb::words64(a, 2))
     }
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, cancellable: bool) -> KResult<()> {
         let private = if scope == Scope::Private { FUTEX_PRIVATE_FLAG } else { 0 };
         // A deadline with a negative tv_sec has passed (`futex::past`), but the kernel rejects
@@ -68,7 +70,9 @@ impl Ctx for ThreadCtx {
         let r = match d {
             // A cancellation point (D-22.11): the request is checked inside the window.
             Some(d) => {
-                let r = ffi::niji_machine_syscall_cancel(
+                let r =
+                    // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
+                    unsafe { ffi::niji_machine_syscall_cancel(
                     &d.cancel,
                     202,
                     i64::from_ne_bytes(word.as_ptr().expose_provenance().to_ne_bytes()),
@@ -77,7 +81,7 @@ impl Ctx for ThreadCtx {
                     i64::from_ne_bytes(ts.to_ne_bytes()),
                     0,
                     i64::from(mask),
-                );
+                ) };
                 // D-22.11 (FUTEX-DUE): the found_due rule of the other points. -ECANCELED, or an
                 // interruption, acts only while a request is due; a kernel's own ECANCELED with none
                 // due (a seccomp filter) is a wake without a reason, which every caller re-checks.
@@ -468,12 +472,13 @@ pub fn cond_broadcast(c: KResult<&[AtomicU32]>) -> KResult<()> {
 // the address of a heap block: libniji's condition variable (all-zero = default, CLOCK_REALTIME,
 // private) plus a reference word. This is the one sync object that holds a pointer (an exception
 // to D-22.1, which the old ABI forces: it is never process-shared). The reference word counts the
-// waiters inside the block, so a destroy right after a broadcast (allowed by POSIX) cannot free the
-// block under a woken waiter that has not yet returned; the last one out frees it.
+// callers (waiters and signalers) inside the block, so a destroy right after a signal or broadcast
+// (allowed by POSIX) cannot free the block under a woken waiter or signaler that has not yet
+// returned; the last one out frees it.
 
 /// Words of libniji's condition variable in an old block (`pthread_cond_t`'s size).
 const OLD_WORDS: usize = size_of::<niji_abi::layout::pthread_cond_t>() / 4;
-/// The reference word (the block's last): waiters inside it, plus this bit once destroyed.
+/// The reference word (the block's last): callers inside it, plus this bit once destroyed.
 const OLD_DEAD: u32 = 1 << 31;
 
 fn old_view<'a>(p: usize) -> KResult<(&'a AtomicU32, &'a [AtomicU32])> {
@@ -522,18 +527,18 @@ fn old_block(al: Alloc<'_>, word: &AtomicUsize, h: OldHeap) -> KResult<usize> {
     }
 }
 
-/// Detach the word's block and free it unless a waiter is inside (then the last one out does).
+/// Detach the word's block and free it unless a caller is inside (then the last one out does).
 fn old_destroy(word: &AtomicUsize, h: OldHeap) -> KResult<()> {
-    let p = word.swap(0, core::sync::atomic::Ordering::AcqRel);
-    if p != 0 && old_view(p)?.0.fetch_or(OLD_DEAD, core::sync::atomic::Ordering::AcqRel) == 0 {
+    let p = word.swap(0, AcqRel);
+    if p != 0 && old_view(p)?.0.fetch_or(OLD_DEAD, AcqRel) == 0 {
         (h.free)(p);
     }
     Ok(())
 }
 
-/// A waiter leaves block `p`: the last one out of a destroyed block frees it.
+/// A caller leaves block `p`: the last one out of a destroyed block frees it.
 fn old_leave(refs: &AtomicU32, p: usize, h: OldHeap) {
-    if refs.fetch_sub(1, core::sync::atomic::Ordering::AcqRel) == OLD_DEAD | 1 {
+    if refs.fetch_sub(1, AcqRel) == OLD_DEAD | 1 {
         (h.free)(p);
     }
 }
@@ -549,7 +554,7 @@ pub fn old_cond_init(c: KResult<&[AtomicUsize]>, attr: KResult<Option<&[AtomicU3
 }
 
 /// `pthread_cond_destroy@GLIBC_2.2.5`: detach the block (the word is zero again, a fresh
-/// condition variable) and free it unless a waiter is still inside (then the last one frees it).
+/// condition variable) and free it unless a caller is still inside (then the last one frees it).
 pub fn old_cond_destroy(c: KResult<&[AtomicUsize]>) -> KResult<()> {
     old_destroy(old_word(c)?, OLD_HEAP)
 }
@@ -562,7 +567,7 @@ pub fn old_cond_wait(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, m: MutexParts<'_
     let at = if timed { Some(at.ok_or(Errno::EINVAL)?) } else { None };
     let p = old_block(al, word, OLD_HEAP)?;
     let (refs, cv) = old_view(p)?;
-    refs.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+    refs.fetch_add(1, AcqRel);
     let r = Cond::new(cv).wait(&ThreadCtx, &m, at.map(|t| (Clock::Realtime, t)));
     // Leave the block before acting on a cancellation (`acted` does not return then).
     old_leave(refs, p, OLD_HEAP);
@@ -575,8 +580,12 @@ pub fn old_cond_signal(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, all: bool) -> 
 }
 
 fn old_signal(al: Alloc<'_>, word: &AtomicUsize, all: bool, h: OldHeap) -> KResult<()> {
-    let k = Cond::new(old_view(old_block(al, word, h)?)?.1);
+    let p = old_block(al, word, h)?;
+    let (refs, cv) = old_view(p)?;
+    refs.fetch_add(1, AcqRel);
+    let k = Cond::new(cv);
     if all { k.broadcast(&ThreadCtx) } else { k.signal(&ThreadCtx) }
+    old_leave(refs, p, h);
     Ok(())
 }
 
@@ -734,7 +743,7 @@ pub fn barrier_init(b: KResult<&[AtomicU32]>, attr: KResult<Option<&[AtomicU32]>
 
 /// `pthread_barrier_destroy`.
 pub fn barrier_destroy(b: KResult<&[AtomicU32]>) -> KResult<()> {
-    b.map(drop)
+    Barrier::new(b?).destroy(&ThreadCtx)
 }
 
 /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD`, 0, or an error number.
@@ -763,12 +772,16 @@ fn once_cancelled_addr() -> usize {
 /// `niji_machine_once` (machine/once.S), so that a C++ exception unwinds through no Rust frame
 /// (S11): if it is cancelled or an exception leaves it, the object is reset (§22.5) and a later
 /// call runs it again.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn once(w: KResult<&[AtomicU32]>, init: usize) -> KResult<()> {
     let word = word0(w)?;
     if init == 0 {
         return Err(Errno::EINVAL);
     }
-    match ffi::niji_machine_once(word.as_ptr().expose_provenance(), init) {
+    match
+        // UNSAFE(extern) SAFETY: `once` points to a live `pthread_once_t` and `init` is the caller's `void (*)(void)` routine.
+        unsafe { ffi::niji_machine_once(word.as_ptr().expose_provenance(), init) } {
         0 => Ok(()),
         e => Err(Errno::new(e).unwrap_or(Errno::EINVAL)),
     }
@@ -866,8 +879,10 @@ const ENTRY: usize = 3;
 const NAMED_FIRST: usize = 16;
 /// Header words of a chunk: the next (older) chunk's address (0: none), its entry count.
 const CHUNK_HEAD: usize = 2;
-/// Serialises every use of the table (lookups included: nothing reads it without the lock).
-pub(crate) static NAMED_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::NAMED_SEM }> = niji_rt::sync::GroupMutex::new();
+niji_kernel::phase! { startup(fork), zeroed;
+    /// Serialises every use of the table (lookups included: nothing reads it without the lock).
+    pub(crate) static NAMED_LOCK: niji_rt::sync::RawMutex = niji_rt::sync::RawMutex::new();
+}
 static NAMED: [AtomicUsize; ENTRY * NAMED_FIRST] = [const { AtomicUsize::new(0) }; ENTRY * NAMED_FIRST];
 /// The newest chunk (0: none yet). A chunk is made only when every entry is in use, with twice the
 /// entries of the one before it (the static area counts as the first), from fallible allocation;
@@ -883,13 +898,13 @@ fn named_chunk(at: usize) -> &'static [AtomicUsize] {
 
 /// Under [`NAMED_LOCK`]: every entry, the static area's first, then the chunks', newest first.
 fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize; ENTRY]> {
-    let mut at = NAMED_MORE.load(Relaxed);
+    let mut at = NAMED_MORE.load(Acquire);
     let chunks = core::iter::from_fn(move || {
         if at == 0 {
             return None;
         }
         let c = named_chunk(at);
-        at = c.first().map_or(0, |w| w.load(Relaxed));
+        at = c.first().map_or(0, |w| w.load(Acquire));
         Some(c.get(CHUNK_HEAD..).unwrap_or(&[]))
     });
     NAMED.as_chunks::<ENTRY>().0.iter().chain(chunks.flat_map(|c| c.as_chunks::<ENTRY>().0.iter()))
@@ -898,7 +913,7 @@ fn named_entries() -> impl Iterator<Item = &'static [AtomicUsize; ENTRY]> {
 /// Under [`NAMED_LOCK`], every entry in use: a new chunk, listed; its first entry. `ENOMEM` when
 /// it cannot be allocated (or its size computed).
 fn named_grow() -> KResult<&'static [AtomicUsize]> {
-    let newest = NAMED_MORE.load(Relaxed);
+    let newest = NAMED_MORE.load(Acquire);
     let last = if newest == 0 { NAMED_FIRST } else { named_chunk(newest).get(1).map_or(0, |w| w.load(Relaxed)) };
     let n = last.checked_mul(2).ok_or(Errno::ENOMEM)?;
     let words = n.checked_mul(ENTRY).and_then(|w| w.checked_add(CHUNK_HEAD)).ok_or(Errno::ENOMEM)?;
@@ -909,7 +924,7 @@ fn named_grow() -> KResult<&'static [AtomicUsize]> {
         *count = n;
     }
     let at = v.leak().as_mut_ptr().expose_provenance();
-    NAMED_MORE.store(at, Relaxed);
+    NAMED_MORE.store(at, Release);
     named_chunk(at).get(CHUNK_HEAD..CHUNK_HEAD.saturating_add(ENTRY)).ok_or(Errno::ENOMEM)
 }
 
@@ -1019,12 +1034,14 @@ fn sem_map(fd: Fd) -> KResult<usize> {
     let addr = raw::mmap(0, SEM_SIZE, prot, flags, fd.raw(), 0)?;
     set_word(slot, 0, key);
     set_word(slot, 1, addr);
-    set_word(slot, 2, 1);
+    if let Some(w) = slot.get(2) {
+        w.store(1, Release);
+    }
     Ok(addr)
 }
 
 fn word(e: &[AtomicUsize], i: usize) -> usize {
-    e.get(i).map_or(0, |w| w.load(Relaxed))
+    e.get(i).map_or(0, |w| w.load(Acquire))
 }
 
 fn set_word(e: &[AtomicUsize], i: usize, v: usize) {
@@ -1037,7 +1054,7 @@ fn set_word(e: &[AtomicUsize], i: usize, v: usize) {
 pub fn sem_close(addr: usize) -> KResult<()> {
     let _g = NAMED_LOCK.lock(&CSys);
     let e = named_entries().find(|&e| word(e, 2) != 0 && word(e, 1) == addr).ok_or(Errno::EINVAL)?;
-    if e.get(2).map_or(0, |n| n.fetch_sub(1, Relaxed)) == 1 {
+    if e.get(2).map_or(0, |n| n.fetch_sub(1, AcqRel)) == 1 {
         let _ = raw::munmap(addr, SEM_SIZE);
         set_word(e, 0, 0);
         set_word(e, 1, 0);
@@ -1150,5 +1167,223 @@ mod old_cond_tests {
         assert_eq!(LIVE_WAITER.load(Relaxed), 1, "one waiter still inside");
         old_leave(refs, p, WAITER);
         assert_eq!(LIVE_WAITER.load(Relaxed), 0, "the last one out frees it");
+    }
+
+    static LIVE_PIN: AtomicIsize = AtomicIsize::new(0);
+    static FREED_PIN: AtomicUsize = AtomicUsize::new(0);
+    const PIN_HEAP: OldHeap = OldHeap {
+        alloc: |al, n| (OLD_HEAP.alloc)(al, n).inspect(|_| { LIVE_PIN.fetch_add(1, core::sync::atomic::Ordering::SeqCst); }),
+        // Defer the real free until after the signaler joins so a broken mutant fails cleanly.
+        free: |p| {
+            FREED_PIN.store(p, core::sync::atomic::Ordering::SeqCst);
+            LIVE_PIN.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+        },
+    };
+
+    #[test]
+    fn old_cond_signal_and_broadcast_pin_block_across_destroy() {
+        // Clauses: s22_5_c_1_2, s22_5_c_1.
+        use core::sync::atomic::Ordering::SeqCst;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        for all in [false, true] {
+            LIVE_PIN.store(0, SeqCst);
+            FREED_PIN.store(0, SeqCst);
+            let w = Arc::new(AtomicUsize::new(0));
+            let p = old_block(crate::heap::test_grant(), &w, PIN_HEAP).unwrap();
+            let (_, cv) = old_view(p).unwrap();
+            let c_lock = cv.get(1).unwrap();
+            // Hold the condvar's internal lock so `old_signal` blocks inside `Cond::lock`.
+            c_lock.store(1, SeqCst);
+
+            let (tx, rx) = std::sync::mpsc::channel();
+            let w2 = Arc::clone(&w);
+            let h = std::thread::spawn(move || {
+                old_signal(crate::heap::test_grant(), &w2, all, PIN_HEAP).unwrap();
+                let _ = tx.send(());
+            });
+
+            let start = Instant::now();
+            while c_lock.load(SeqCst) != 2 {
+                assert!(start.elapsed() < Duration::from_secs(3), "all={all}: signaler did not enter Cond::lock");
+                std::thread::yield_now();
+            }
+
+            // Destroy while `old_signal`/`old_broadcast` is inside: block must stay pinned.
+            old_destroy(&w, PIN_HEAP).unwrap();
+            let live_during_signal = LIVE_PIN.load(SeqCst);
+
+            // Release the internal lock so `old_signal` finishes and calls `old_leave`.
+            c_lock.swap(0, Release);
+            let _ = niji_rt::futex::wake(&CSys, c_lock, 1, Scope::Private);
+
+            assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "all={all}: signaler deadlocked");
+            h.join().unwrap();
+
+            assert_eq!(w.load(SeqCst), 0, "all={all}: destroy detached the word");
+            assert_eq!(live_during_signal, 1, "all={all}: destroy must not free block while signal/broadcast is inside");
+            assert_eq!(LIVE_PIN.load(SeqCst), 0, "all={all}: signal/broadcast must free destroyed block on exit");
+            assert_eq!(FREED_PIN.load(SeqCst), p, "all={all}: freed the allocated block");
+            (OLD_HEAP.free)(p);
+        }
+    }
+
+    static LIVE_RACE: AtomicIsize = AtomicIsize::new(0);
+    const RACE_HEAP: OldHeap = OldHeap {
+        alloc: |al, n| (OLD_HEAP.alloc)(al, n).inspect(|_| { LIVE_RACE.fetch_add(1, core::sync::atomic::Ordering::SeqCst); }),
+        free: |p| {
+            LIVE_RACE.fetch_sub(1, core::sync::atomic::Ordering::SeqCst);
+            (OLD_HEAP.free)(p);
+        },
+    };
+
+    /// Test context waiting via `futex::wait_until` directly (no runtime TCB needed).
+    struct TestCtx;
+    impl Ctx for TestCtx {
+        type S = CSys;
+        fn sys(&self) -> &CSys {
+            &CSys
+        }
+        fn tid(&self) -> u32 {
+            u32::try_from(CSys.gettid()).unwrap_or(0)
+        }
+        fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+            None
+        }
+        fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+            None
+        }
+    }
+
+    #[test]
+    fn old_cond_signal_and_broadcast_race_immediate_destroy_after_wake() {
+        // Clauses: s22_5_c_1_2, s22_5_c_1.
+        use core::sync::atomic::Ordering::SeqCst;
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        LIVE_RACE.store(0, SeqCst);
+        for all in [false, true] {
+            for round in 0..200u32 {
+                let w = Arc::new(AtomicUsize::new(0));
+                let mw: Arc<[AtomicU32; 10]> = Arc::new(core::array::from_fn(|_| AtomicU32::new(0)));
+                let ml: Arc<[AtomicUsize; 2]> = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+                Mutex::new(mw.as_slice(), ml.as_slice(), 0).init(ps::MUTEX_NORMAL, 0);
+                let ready = Arc::new(AtomicU32::new(0));
+                let (tx, rx) = std::sync::mpsc::channel();
+
+                let (w2, mw2, ml2, r2) = (Arc::clone(&w), Arc::clone(&mw), Arc::clone(&ml), Arc::clone(&ready));
+                let waiter = std::thread::spawn(move || {
+                    let m = Mutex::new(mw2.as_slice(), ml2.as_slice(), 0);
+                    let p = old_block(crate::heap::test_grant(), &w2, RACE_HEAP).unwrap();
+                    let (refs, cv) = old_view(p).unwrap();
+                    refs.fetch_add(1, AcqRel);
+                    m.lock(&TestCtx, LockWait::Block).unwrap();
+                    r2.store(1, SeqCst);
+                    Cond::new(cv).wait(&TestCtx, &m, None).unwrap();
+                    m.unlock(&TestCtx).unwrap();
+                    old_leave(refs, p, RACE_HEAP);
+                    // POSIX allows destroying immediately once the waiter wakes.
+                    old_destroy(&w2, RACE_HEAP).unwrap();
+                    let _ = tx.send(());
+                });
+
+                let start = Instant::now();
+                while ready.load(SeqCst) == 0 {
+                    assert!(start.elapsed() < Duration::from_secs(3), "all={all} round={round}: waiter not ready");
+                    std::thread::yield_now();
+                }
+                let m = Mutex::new(mw.as_slice(), ml.as_slice(), 0);
+                // Taking and releasing `m` guarantees the waiter has entered `Cond::wait` and
+                // unlocked `m`, and lets the woken waiter immediately race `old_destroy`.
+                m.lock(&TestCtx, LockWait::Block).unwrap();
+                m.unlock(&TestCtx).unwrap();
+                old_signal(crate::heap::test_grant(), &w, all, RACE_HEAP).unwrap();
+
+                assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "all={all} round={round}: waiter did not wake");
+                waiter.join().unwrap();
+                assert_eq!(w.load(SeqCst), 0, "all={all} round={round}: word detached");
+            }
+        }
+        assert_eq!(LIVE_RACE.load(SeqCst), 0, "every allocated block freed exactly once");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod barrier_tests {
+    use super::*;
+
+    #[test]
+    fn barrier_destroy_drains_exiting_wave_and_reports_ebusy() {
+        // Clauses: s22_5_c_4 (D-22.4).
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        // 1. Live blocked waiter: `barrier_destroy` must report `EBUSY` until the wave completes.
+        let b: Arc<[AtomicU32; 8]> = Arc::new(core::array::from_fn(|_| AtomicU32::new(0)));
+        barrier_init(Ok(b.as_slice()), Ok(None), 2).unwrap();
+        let b2 = Arc::clone(&b);
+        let waiter = std::thread::spawn(move || barrier_wait(Ok(b2.as_slice())));
+
+        let start = Instant::now();
+        while b[1].load(Acquire) != 1 {
+            assert!(start.elapsed() < Duration::from_secs(3), "waiter did not enter barrier");
+            std::thread::yield_now();
+        }
+        let busy = barrier_destroy(Ok(b.as_slice()));
+        let r_main = barrier_wait(Ok(b.as_slice()));
+        let r_waiter = waiter.join().unwrap();
+        assert_eq!(busy, Err(Errno::EBUSY), "destroy while a waiter is blocked must return EBUSY");
+        assert!(
+            (r_main == ps::BARRIER_SERIAL && r_waiter == 0) || (r_main == 0 && r_waiter == ps::BARRIER_SERIAL),
+            "exactly one thread gets SERIAL and the other gets 0 (got {r_main}, {r_waiter})"
+        );
+        assert_eq!(barrier_destroy(Ok(b.as_slice())), Ok(()), "destroy succeeds after wave completes");
+
+        // 2. Draining wave (`B_OUT > 0`): `barrier_destroy` must block until `B_OUT == 0`.
+        barrier_init(Ok(b.as_slice()), Ok(None), 2).unwrap();
+        b[4].store(1, Release);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let b3 = Arc::clone(&b);
+        let destroyer = std::thread::spawn(move || {
+            let r = barrier_destroy(Ok(b3.as_slice()));
+            let _ = tx.send(r);
+        });
+
+        let mut saw_waiter = false;
+        let mut early = None;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if b[4].load(Acquire) == (1 | (1 << 31)) {
+                saw_waiter = true;
+                break;
+            }
+            if let Ok(r) = rx.try_recv() {
+                early = Some(r);
+                break;
+            }
+            std::thread::yield_now();
+        }
+        if early.is_none() {
+            early = rx.try_recv().ok();
+        }
+        b[4].store(0, Release);
+        let _ = niji_rt::futex::wake_all(&CSys, &b[4], Scope::Private);
+        let result = early.or_else(|| rx.recv_timeout(Duration::from_secs(3)).ok());
+        destroyer.join().unwrap();
+        assert!(saw_waiter && early.is_none(), "barrier_destroy returned before B_OUT drained");
+        assert_eq!(result, Some(Ok(())), "barrier_destroy must succeed once B_OUT reaches 0");
+
+        // 3. Exported C entry point: NULL -> EINVAL, valid init/wait/destroy -> 0.
+        assert_eq!(
+            crate::posix::s22_threads::pthread_barrier_destroy(core::ptr::null_mut()),
+            Errno::EINVAL.get()
+        );
+        let mut pb = niji_abi::layout::pthread_barrier_t { __size: [0; 32] };
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_init(&mut pb, core::ptr::null(), 1), 0);
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_wait(&mut pb), ps::BARRIER_SERIAL);
+        assert_eq!(crate::posix::s22_threads::pthread_barrier_destroy(&mut pb), 0);
     }
 }

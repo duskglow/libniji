@@ -125,6 +125,63 @@ __attribute__((constructor)) static void c(void) { tls_addr = &tls_v; }
 /* an initial dependency's TLS (initial-exec: a start-time module) */
 __attribute__((tls_model("initial-exec"))) __thread int dep_tls = 7;
 void *dep_tls_addr(void) { return &dep_tls; }
+#elif KIND == 8
+/* inner DSO opened re-entrantly from another DSO's Pass 2 IFUNC resolver */
+int inner_val(void) { return 77; }
+__attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 80; }
+#elif KIND == 9
+/* DSO whose Pass 2 IFUNC resolvers re-entrantly call dlopen, dlsym, dladdr, failing dlopen, and self-dlopen */
+extern void *reent_inner_handle;
+extern int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null, reent_self_noload_null, reent_self_global_null;
+static int impl1(void) { return 100 + reent_inner_rc; }
+static int impl2(void) { return 200 + reent_inner_rc; }
+static void *resolve1(void) {
+    char p[4200];
+    snprintf(p, sizeof p, "%s/libifunc_reent.so", dir);
+    reent_self_noload_null = (dlopen(p, RTLD_NOW | RTLD_NOLOAD) == NULL);
+    reent_self_global_null = (dlopen(p, RTLD_NOW | RTLD_GLOBAL) == NULL);
+    snprintf(p, sizeof p, "%s/libinner.so", dir);
+    void *h = dlopen(p, RTLD_NOW | RTLD_GLOBAL);
+    reent_inner_handle = h;
+    if (h) {
+        int (*fn1)(void) = (int (*)(void))dlsym(h, "inner_val");
+        int (*fn2)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "inner_val");
+        if (fn1 && fn1 == fn2) reent_inner_rc = fn1();
+        Dl_info info;
+        if (fn1 && dladdr((void *)fn1, &info) != 0 && info.dli_fname && strstr(info.dli_fname, "/libinner.so"))
+            reent_dladdr_ok = 1;
+    }
+    snprintf(p, sizeof p, "%s/libneedsgone.so", dir);
+    reent_fail_null = (dlopen(p, RTLD_NOW) == NULL);
+    reent_self_listed = dl_iterate_phdr(listed_cb, "/libifunc_reent.so");
+    reent_inner_listed = dl_iterate_phdr(listed_cb, "/libinner.so");
+    return (void *)impl1;
+}
+static void *resolve2(void) {
+    return (void *)impl2;
+}
+int reent_fn(void) __attribute__((ifunc("resolve1")));
+int reent_fn2(void) __attribute__((ifunc("resolve2")));
+int (*reent_ptr)(void) = reent_fn;
+int (*reent_ptr2)(void) = reent_fn2;
+__attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 90; }
+#elif KIND == 10
+/* normal DSO with both DT_INIT_ARRAY and DT_FINI_ARRAY for malformed-ELF mutation tests */
+__attribute__((constructor)) static void c(void) { ctor_log[n_log++] = 100; }
+__attribute__((destructor)) static void d(void) { ctor_log[n_log++] = 101; }
+int good_arr_fn(void) { return 10; }
+#elif KIND == 11
+/* DSO whose Pass 2 IFUNC resolver pauses on slow_in/slow_out so another thread can fork() mid-Pass-2 */
+static int slow_ifunc_impl(void) { return 111; }
+static void *slow_ifunc_resolve(void) {
+    if (slow_in >= 0) {
+        char b = 1;
+        if (write(slow_in, &b, 1) != 1 || read(slow_out, &b, 1) != 1) abort();
+    }
+    return (void *)slow_ifunc_impl;
+}
+int slow_ifunc_fn(void) __attribute__((ifunc("slow_ifunc_resolve")));
+int (*slow_ifunc_ptr)(void) = slow_ifunc_fn;
 #endif
 "#;
 
@@ -139,6 +196,8 @@ const PROG: &str = r#"#define _GNU_SOURCE
 #include <sys/wait.h>
 #include <unistd.h>
 int resolver_saw[16], ctor_saw[16], ctor_log[64], n_log, slow_in, slow_out;
+void *reent_inner_handle;
+int reent_inner_rc, reent_self_listed, reent_inner_listed, reent_dladdr_ok, reent_fail_null, reent_self_noload_null, reent_self_global_null;
 void *tls_addr;
 char dir[4096];
 #define FAIL(n, ...) do { fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); return n; } while (0)
@@ -285,6 +344,106 @@ static int forking(void) {
     return 0;
 }
 
+static int reentrant_ifunc(void) {
+    n_log = 0;
+    void *h = dlopen(at("libifunc_reent.so"), RTLD_NOW);
+    if (!h) FAIL(50, "dlopen libifunc_reent: %s", dlerror());
+    if (!reent_inner_handle) FAIL(51, "nested dlopen(libinner) inside IFUNC resolver returned NULL");
+    if (h == reent_inner_handle) FAIL(52, "outer and nested dlopen collided on the same handle/slot");
+    if (reent_inner_rc != 77) FAIL(53, "dlsym(inner_val) inside IFUNC resolver gave %d, want 77", reent_inner_rc);
+    if (!reent_dladdr_ok) FAIL(54, "dladdr on nested DSO inside IFUNC resolver failed");
+    if (!reent_fail_null) FAIL(55, "nested failing dlopen inside IFUNC resolver did not return NULL");
+    if (!reent_self_noload_null) FAIL(66, "in-flight self dlopen(RTLD_NOLOAD) unexpectedly matched");
+    if (!reent_self_global_null) FAIL(67, "in-flight self dlopen(RTLD_NOW|RTLD_GLOBAL) unexpectedly matched");
+    if (dlsym(RTLD_DEFAULT, "reent_ptr") != NULL) FAIL(68, "in-flight self dlopen(RTLD_GLOBAL) leaked outer DSO into global scope");
+    if (reent_self_listed != 0) FAIL(56, "outer DSO was published before its IFUNC resolver finished");
+    if (reent_inner_listed == 0) FAIL(57, "nested DSO was not published during outer IFUNC resolver");
+    if (n_log != 2 || ctor_log[0] != 80 || ctor_log[1] != 90) FAIL(58, "ctor order: n=%d [%d, %d]", n_log, ctor_log[0], ctor_log[1]);
+    int (**p1)(void) = (int (**)(void))dlsym(h, "reent_ptr");
+    int (**p2)(void) = (int (**)(void))dlsym(h, "reent_ptr2");
+    if (!p1 || !*p1 || (*p1)() != 177) FAIL(59, "reent_ptr returned %d, want 177", (p1 && *p1) ? (*p1)() : -1);
+    if (!p2 || !*p2 || (*p2)() != 277) FAIL(60, "reent_ptr2 returned %d, want 277", (p2 && *p2) ? (*p2)() : -1);
+    struct walk w = walk();
+    int saw_outer = 0, saw_inner = 0;
+    for (int k = 0; k < w.n && k < 64; k++) {
+        if (strstr(w.names[k], "/libifunc_reent.so")) saw_outer = 1;
+        if (strstr(w.names[k], "/libinner.so")) saw_inner = 1;
+    }
+    if (!saw_outer || !saw_inner) FAIL(61, "dl_iterate_phdr missing object: outer=%d inner=%d", saw_outer, saw_inner);
+    /* Verify neither outer nor nested DSO was orphaned from the link_map l_next chain. */
+    struct link_map *lm = (struct link_map *)dlopen(NULL, RTLD_NOW);
+    int chain_outer = 0, chain_inner = 0;
+    for (int steps = 0; lm && steps < 128; lm = lm->l_next, steps++) {
+        if ((void *)lm == h) chain_outer = 1;
+        if ((void *)lm == reent_inner_handle) chain_inner = 1;
+    }
+    if (!chain_outer || !chain_inner) FAIL(65, "link_map chain orphaned object: outer=%d inner=%d", chain_outer, chain_inner);
+    if (dlclose(h) != 0) FAIL(62, "dlclose outer: %s", dlerror());
+    int (*inner_fn)(void) = (int (*)(void))dlsym(reent_inner_handle, "inner_val");
+    if (!inner_fn || inner_fn() != 77) FAIL(63, "inner DSO corrupted after closing outer");
+    if (dlclose(reent_inner_handle) != 0) FAIL(64, "dlclose inner: %s", dlerror());
+    return 0;
+}
+
+static void *slow_ifunc_opener(void *a) { (void)a; return dlopen(at("libslow_ifunc.so"), RTLD_NOW); }
+static int fork_ifunc(void) {
+    int in[2], out[2];
+    if (pipe(in) || pipe(out)) FAIL(92, "pipe");
+    slow_in = in[1]; slow_out = out[0];
+    pthread_t t; char b;
+    if (pthread_create(&t, 0, slow_ifunc_opener, 0) != 0) FAIL(93, "pthread_create");
+    if (read(in[0], &b, 1) != 1) FAIL(94, "the slow IFUNC resolver did not start");
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(60);
+        slow_in = -1;
+        if (dlopen(at("libslow_ifunc.so"), RTLD_NOW | RTLD_NOLOAD) != NULL) _exit(11);
+        void *h = dlopen(at("libslow_ifunc.so"), RTLD_NOW);
+        if (!h) _exit(12);
+        int (**p)(void) = (int (**)(void))dlsym(h, "slow_ifunc_ptr");
+        if (!p || !*p || (*p)() != 111) _exit(13);
+        if (dlclose(h) != 0) _exit(14);
+        _exit(0);
+    }
+    if (pid < 0) FAIL(95, "fork");
+    int st = 0;
+    if (waitpid(pid, &st, 0) != pid || !WIFEXITED(st) || WEXITSTATUS(st) != 0) FAIL(96, "child failed after fork mid-Pass-2 (status %#x)", st);
+    b = 1;
+    if (write(out[1], &b, 1) != 1) FAIL(97, "release");
+    void *h = 0;
+    pthread_join(t, &h);
+    if (!h) FAIL(98, "parent slow_ifunc dlopen failed");
+    int (**p)(void) = (int (**)(void))dlsym(h, "slow_ifunc_ptr");
+    if (!p || !*p || (*p)() != 111) FAIL(99, "parent slow_ifunc_ptr failed");
+    if (dlclose(h) != 0) FAIL(100, "parent dlclose failed");
+    return 0;
+}
+
+static int malformed_arrays(void) {
+    static const char *const bad[] = {
+        "libbad_init_unaligned.so",
+        "libbad_init_outside.so",
+        "libbad_init_huge.so",
+        "libbad_fini_unaligned.so",
+        "libbad_fini_outside.so",
+        "libbad_fini_badsize.so",
+    };
+    n_log = 0;
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        dlerror();
+        void *h = dlopen(at(bad[i]), RTLD_NOW);
+        const char *e = dlerror();
+        if (h != NULL) FAIL(70 + (int)i, "%s unexpectedly opened", bad[i]);
+        if (!e || !strstr(e, "malformed ELF object")) FAIL(80 + (int)i, "%s unexpected error: %s", bad[i], e ? e : "(null)");
+    }
+    if (n_log != 0) FAIL(88, "malformed DSO ran a constructor/destructor (%d)", n_log);
+    void *h = dlopen(at("libgood_arr.so"), RTLD_NOW);
+    if (!h) FAIL(89, "valid libgood_arr.so failed after refusals: %s", dlerror());
+    if (dlclose(h) != 0) FAIL(90, "dlclose libgood_arr.so: %s", dlerror());
+    if (n_log != 2 || ctor_log[0] != 100 || ctor_log[1] != 101) FAIL(91, "libgood_arr ctor/dtor log %d [%d, %d]", n_log, ctor_log[0], ctor_log[1]);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) return 2;
     snprintf(dir, sizeof dir, "%s", argv[1]);
@@ -292,6 +451,9 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[2], "readers")) return readers();
     if (!strcmp(argv[2], "concurrent")) return concurrent();
     if (!strcmp(argv[2], "fork")) return forking();
+    if (!strcmp(argv[2], "reentrant_ifunc")) return reentrant_ifunc();
+    if (!strcmp(argv[2], "fork_ifunc")) return fork_ifunc();
+    if (!strcmp(argv[2], "malformed_arrays")) return malformed_arrays();
     return 3;
 }
 "#;
@@ -331,6 +493,10 @@ fn corpus(d: &Path, ld: &Path, libc: &Path, crt1: &Path) -> PathBuf {
     kinds.push(("libthrough.so".into(), "-DKIND=5".into()));
     kinds.push(("libtls.so".into(), "-DKIND=6".into()));
     kinds.push(("libdeptls.so".into(), "-DKIND=7".into()));
+    kinds.push(("libinner.so".into(), "-DKIND=8".into()));
+    kinds.push(("libifunc_reent.so".into(), "-DKIND=9".into()));
+    kinds.push(("libgood_arr.so".into(), "-DKIND=10".into()));
+    kinds.push(("libslow_ifunc.so".into(), "-DKIND=11".into()));
     for (out, defs) in &kinds {
         let mut flags: Vec<&str> = shared.to_vec();
         flags.extend(defs.split(' '));
@@ -413,5 +579,55 @@ fn s27_1_c_8_cxx_exception_through_dlopened_object() {
     use std::os::unix::process::ExitStatusExt;
     let o = Command::new(&prog).arg(&d).output().unwrap();
     assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "C++ throw through a dlopen'd object; stderr: {}", String::from_utf8_lossy(&o.stderr));
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// Patch the first `PT_DYNAMIC` entry with `tag` in `so` to `new_val`.
+fn mutate_dyn_val(so: &mut [u8], tag: u64, new_val: u64) {
+    let elf = Elf::parse::<Native>(so).unwrap();
+    let dynph = elf.find(niji_ld::elf::pt::DYNAMIC).unwrap();
+    let (off, len) = (dynph.offset as usize, dynph.filesz as usize);
+    let at = (off..off + len).step_by(16).find(|&o| so[o..o + 8] == tag.to_le_bytes()).expect("dynamic tag present");
+    so[at + 8..at + 16].copy_from_slice(&new_val.to_le_bytes());
+}
+
+/// s27_1_c_1: a Pass 2 IFUNC resolver inside a `dlopen`'d DSO may re-entrantly call `dlopen`,
+/// `dlsym`, `dladdr`, and `dl_iterate_phdr` (including a failing nested `dlopen`) without aliasing
+/// loader state, overwriting the outer set's slots, or corrupting the link-map chain.
+#[test]
+fn s27_1_c_1_ifunc_resolver_reentrant_dlopen_and_dlsym() {
+    let Some((d, ld, libc, crt1)) = setup("reent_ifunc") else { return };
+    let prog = corpus(&d, &ld, &libc, &crt1);
+    run(&d, &ld, &prog, "reentrant_ifunc");
+    run(&d, &ld, &prog, "fork_ifunc");
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// s27_1_f_0: `dlopen` rejects shared objects with unaligned, out-of-`PT_LOAD`, huge, or
+/// non-8-byte-multiple `DT_INIT_ARRAY`/`DT_FINI_ARRAY` entries cleanly as malformed ELF objects
+/// without UB or crashing.
+#[test]
+fn s27_1_f_0_malformed_init_fini_arrays_rejected() {
+    let Some((d, ld, libc, crt1)) = setup("malformed_arr") else { return };
+    let prog = corpus(&d, &ld, &libc, &crt1);
+    let good = std::fs::read(d.join("libgood_arr.so")).unwrap();
+    let elf = Elf::parse::<Native>(&good).unwrap();
+    let dynm = elf.dynamic().unwrap().unwrap();
+    let init_v = dynm.get(niji_ld::elf::dt::INIT_ARRAY).unwrap();
+    let fini_v = dynm.get(niji_ld::elf::dt::FINI_ARRAY).unwrap();
+    let cases: [(&str, u64, u64); 6] = [
+        ("libbad_init_unaligned.so", niji_ld::elf::dt::INIT_ARRAY, init_v + 1),
+        ("libbad_init_outside.so", niji_ld::elf::dt::INIT_ARRAY, 0x7fff_0000_0000),
+        ("libbad_init_huge.so", niji_ld::elf::dt::INIT_ARRAYSZ, 0x8000_0000_0000_0000),
+        ("libbad_fini_unaligned.so", niji_ld::elf::dt::FINI_ARRAY, fini_v + 1),
+        ("libbad_fini_outside.so", niji_ld::elf::dt::FINI_ARRAY, 0x7fff_0000_0000),
+        ("libbad_fini_badsize.so", niji_ld::elf::dt::FINI_ARRAYSZ, 12),
+    ];
+    for (name, tag, val) in cases {
+        let mut copy = good.clone();
+        mutate_dyn_val(&mut copy, tag, val);
+        std::fs::write(d.join(name), &copy).unwrap();
+    }
+    run(&d, &ld, &prog, "malformed_arrays");
     std::fs::remove_dir_all(&d).ok();
 }

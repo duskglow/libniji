@@ -2,8 +2,8 @@
 //! surplus for `dlopen`ed modules, the module table every new thread copies, the dtv and its
 //! generation, and `__tls_get_addr`.
 
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize};
-use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, fence};
+use core::sync::atomic::Ordering::{Acquire, Relaxed, Release, SeqCst};
 use niji_ld::arch::{Arch, Native};
 use niji_ld::tls::{self as ltls, Area, Module, Placed};
 use niji_rt::tls::{ThreadBlock, FLAG_OWN};
@@ -146,10 +146,17 @@ pub(super) fn thread_mod(i: usize) -> Option<&'static [AtomicU64; 5]> {
 /// ([`reserve_thread_mods`]) before the walk publishes the entry; read without a lock below
 /// [`THREAD_MODS_LEN`] (Acquire), like the entries in place.
 static THREAD_MODS_PAST: Gens<{ ltls::MODULES_MAX }, MODS_GENS> = Gens::new();
+/// Per-slot sequence counters for [`THREAD_MODS`]: even when quiescent, odd while a writer updates
+/// or clears the entry. Never written at startup (0 is quiescent).
+static THREAD_MODS_SEQ: [AtomicU64; ltls::MODULES_MAX] = [const { AtomicU64::new(0) }; ltls::MODULES_MAX];
+/// Sequence counters for module table entries past [`ltls::MODULES_MAX`].
+static THREAD_MODS_SEQ_PAST: Gens<{ ltls::MODULES_MAX }, MODS_GENS> = Gens::new();
 /// Generations past the first: `MODULES_MAX << MODS_GENS` is 2^32 entries.
 const MODS_GENS: usize = 23;
 /// One module table entry's bytes.
 const MOD_BYTES: usize = core::mem::size_of::<[AtomicU64; 5]>();
+/// One sequence counter's bytes.
+const SEQ_BYTES: usize = core::mem::size_of::<AtomicU64>();
 
 /// [`thread_mod`] past the entries in place: `None` when its generation is not mapped.
 #[cold]
@@ -169,12 +176,35 @@ fn thread_mod_past(i: usize) -> Option<&'static [AtomicU64; 5]> {
     Some(unsafe { &*core::ptr::with_exposed_provenance::<[AtomicU64; 5]>(at) })
 }
 
+/// Sequence counter for entry `i` of [`THREAD_MODS`], `None` when its generation is not mapped.
+fn slot_seq(i: usize) -> Option<&'static AtomicU64> {
+    THREAD_MODS_SEQ.get(i).or_else(|| slot_seq_past(i))
+}
+
+/// [`slot_seq`] past the entries in place: `None` when its generation is not mapped.
+#[cold]
+#[inline(never)]
+fn slot_seq_past(i: usize) -> Option<&'static AtomicU64> {
+    if i < ltls::MODULES_MAX {
+        return None;
+    }
+    let at = THREAD_MODS_SEQ_PAST.at(0, SEQ_BYTES, i);
+    if at == 0 {
+        return None;
+    }
+    // UNSAFE(slice): one sequence word of a mapped generation of the module table.
+    #[allow(unsafe_code)]
+    // SAFETY: `at` is entry `i` of a generation `reserve_thread_mods` mapped read-write (page
+    // aligned, 8-byte words), never unmapped; every access goes through the atomic.
+    Some(unsafe { &*core::ptr::with_exposed_provenance::<AtomicU64>(at) })
+}
+
 /// Room in the module table for module `id` (entry `id - 1`): its generation mapped. Called by
 /// `dlopen` (loader lock held) for an ID it takes, before the walk publishes it; `false` when the
 /// mapping cannot be made.
 pub(super) fn reserve_thread_mods(id: u64) -> bool {
     let Ok(len) = usize::try_from(id) else { return false };
-    len <= ltls::MODULES_MAX || THREAD_MODS_PAST.reserve(MOD_BYTES, len)
+    len <= ltls::MODULES_MAX || (THREAD_MODS_PAST.reserve(MOD_BYTES, len) && THREAD_MODS_SEQ_PAST.reserve(SEQ_BYTES, len))
 }
 
 /// The static surplus's place store (DL-PROCESS-OBJECTS part 3): the first [`ltls::MODULES_MAX`]
@@ -227,15 +257,73 @@ pub(super) static THREAD_TLS_ALIGN: AtomicU64 = AtomicU64::new(0);
 static SURPLUS_LO: AtomicU64 = AtomicU64::new(0);
 static SURPLUS_HI: AtomicU64 = AtomicU64::new(0);
 
+/// Write one 5-word slot `[src, filesz, memsz, module, off]` in publication/clear order:
+/// payload words before `src` and `module` (Release) on publish; `module` and `src` zeroed
+/// (Release) before payload words on clear.
+fn store_slot_words(slot: &[AtomicU64; 5], words: [u64; 5]) {
+    let [s_src, s_filesz, s_memsz, s_module, s_off] = slot;
+    let [src, filesz, memsz, module, off] = words;
+    if module == 0 {
+        s_module.store(0, Release);
+        s_src.store(0, Release);
+        s_filesz.store(0, Relaxed);
+        s_memsz.store(0, Relaxed);
+        s_off.store(0, Relaxed);
+    } else {
+        s_filesz.store(filesz, Relaxed);
+        s_memsz.store(memsz, Relaxed);
+        s_off.store(off, Relaxed);
+        s_src.store(src, Release);
+        s_module.store(module, Release);
+    }
+}
+
+/// Update entry `i` of [`THREAD_MODS`] under its per-slot seqlock (single writer: loader and
+/// thread-list locks held). Ends with a `SeqCst` even store so concurrent `tls_slow` callers see
+/// the version change after any dtv slot CAS.
+fn write_slot(i: usize, words: [u64; 5]) {
+    let Some(slot) = thread_mod(i) else { return };
+    let seq = slot_seq(i);
+    if let Some(s) = seq {
+        let v = s.load(Relaxed);
+        s.store(v.wrapping_add(1), Relaxed);
+        fence(Release);
+    }
+    store_slot_words(slot, words);
+    if let Some(s) = seq {
+        let v = s.load(Relaxed);
+        s.store(v.wrapping_add(1), SeqCst);
+    }
+}
+
+/// Read entry `i` of [`THREAD_MODS`] consistently together with its quiescent seqlock version.
+fn read_slot(i: usize) -> Option<([u64; 5], u64)> {
+    let slot = thread_mod(i)?;
+    let seq = slot_seq(i);
+    let [s_src, s_filesz, s_memsz, s_module, s_off] = slot;
+    loop {
+        let s1 = seq.map_or(0, |s| s.load(Acquire));
+        if s1 & 1 != 0 {
+            core::hint::spin_loop();
+            continue;
+        }
+        let module = s_module.load(Acquire);
+        let w = [s_src.load(Relaxed), s_filesz.load(Relaxed), s_memsz.load(Relaxed), module, s_off.load(Relaxed)];
+        fence(Acquire);
+        let s2 = seq.map_or(0, |s| s.load(Relaxed));
+        if s1 == s2 {
+            return Some((w, s1));
+        }
+    }
+}
+
 /// Record what [`fill_static`] needs to repeat the initial thread's static area in another thread:
 /// each placed module's image (`biases[i]` + `p_vaddr`, `p_filesz`), `p_memsz`, module ID and offset.
 fn record_thread_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Option<Placed>], area: &Area) {
     let mut n = 0usize;
     for ((m, p), b) in mods.iter().zip(placed).zip(biases) {
         let (Some(m), Some(p), Some(slot)) = (m, p, thread_mod(n)) else { continue };
-        for (w, v) in slot.iter().zip([b.wrapping_add(m.vaddr), m.filesz, m.memsz, p.module, u64::from_ne_bytes(p.tp_offset.to_ne_bytes())]) {
-            w.store(v, Relaxed);
-        }
+        store_slot_words(slot, [b.wrapping_add(m.vaddr), m.filesz, m.memsz, p.module, u64::from_ne_bytes(p.tp_offset.to_ne_bytes())]);
         n = n.wrapping_add(1);
     }
     // ARCH(x86_64): variant II, the blocks and the surplus in the `area.tp` bytes below TP; variant I
@@ -251,8 +339,7 @@ fn record_thread_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Option<P
 
 /// Entry `i` of [`THREAD_MODS`]: `[image address, p_filesz, p_memsz, module ID, offset]`.
 fn module_words(i: usize) -> Option<[u64; 5]> {
-    let slot = thread_mod(i)?;
-    Some(core::array::from_fn(|j| slot.get(j).map_or(0, |w| w.load(Relaxed))))
+    read_slot(i).map(|(w, _)| w)
 }
 
 /// The dtv word of module `module`.
@@ -354,13 +441,15 @@ pub(super) struct NewTls {
     generation: u64,
     /// The modules are unloaded ([`release_tls`], DL-17), not added.
     release: bool,
+    /// Whether the release walk has already snapshotted and cleared [`THREAD_MODS`] entries.
+    cleared: bool,
 }
 
 impl NewTls {
     /// No modules (nothing written, nothing mapped).
     #[inline(always)]
     pub(super) fn none() -> NewTls {
-        NewTls { mods: Table::new([0; 5]), generation: 0, release: false }
+        NewTls { mods: Table::new([0; 5]), generation: 0, release: false, cleared: false }
     }
 }
 
@@ -415,6 +504,8 @@ fn dtv_room(tp: usize, dtv: usize) -> usize {
 /// the table does not hold).
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'static [AtomicU64] {
     let fail = || -> ! { refuse(b"ld.so: __tls_get_addr: cannot allocate a larger TLS vector\n") };
     let header = usize::try_from(ltls::DTV_HEADER).unwrap_or(0);
@@ -446,7 +537,9 @@ fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'s
         let visit = (grow_visit as *const ()).expose_provenance();
         let ctx = core::ptr::from_mut::<Grow>(&mut grow).expose_provenance();
         let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-        let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
     }
     dtv_words(dtv, words)
 }
@@ -492,6 +585,8 @@ extern "C" fn tls_noop(_ctx: usize, _tp: usize) -> usize {
 /// before (a walk holds the thread-list lock throughout), so nothing writes them any more.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn release_grown(tp: usize, at: usize) {
     let mut v = at;
     let mut home = at;
@@ -504,7 +599,9 @@ fn release_grown(tp: usize, at: usize) {
     if walk != 0 {
         #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
         let noop = (tls_noop as *const ()).expose_provenance();
-        let _ = crate::ffi::niji_machine_call3(walk, i64::from_ne_bytes(noop.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, i64::from_ne_bytes(noop.to_ne_bytes()), 0, 0) };
     }
     let mut v = at;
     while v != 0 && v != home {
@@ -520,20 +617,23 @@ pub(super) fn tls_generation() -> u64 {
     GENERATION.load(Relaxed)
 }
 
-/// Take `gone`'s modules (`mods[..len]`, ID in word 3) out of [`THREAD_MODS`] at the end of the C
-/// library's thread walk (its thread-list lock held, as [`publish_tls`]) and make `generation`
-/// current: a thread whose dtv still names an old block repairs it in [`tls_slow`] (DL-17). A
-/// static block's bytes belong to the surplus place, freed already; each thread's on-demand block
-/// (DL-19) is unmapped by the walk's step for that thread ([`tls_visit`]).
+/// Take `gone`'s modules (`mods[..len]`, ID in word 3) out of [`THREAD_MODS`] under the C
+/// library's thread-list lock, clear each thread's dtv slot (unmapping on-demand blocks, zeroing
+/// static-surplus slots too), and make `generation` current.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
     gone.generation = generation;
     gone.release = true;
+    gone.cleared = false;
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let visit = (tls_visit as *const ()).expose_provenance();
-    let ctx = core::ptr::from_ref::<NewTls>(gone).expose_provenance();
+    let ctx = core::ptr::from_mut::<NewTls>(gone).expose_provenance();
     let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
     if walk != 0 {
-        let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
     }
 }
 
@@ -542,52 +642,87 @@ pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
 /// with on-demand blocks (DL-19; its offset word is `ltls::DYNAMIC | align`) has `ltls::NO_STATIC`.
 pub(super) fn initial_place(image: u64) -> Option<Placed> {
     let place = |w: [u64; 5]| {
-        let tp_offset = if ltls::dynamic_align(w[4]).is_some() { ltls::NO_STATIC } else { i64::from_ne_bytes(w[4].to_ne_bytes()) };
-        Placed { module: w[3], tp_offset }
+        let [_, _, _, module, off] = w;
+        let tp_offset = if ltls::dynamic_align(off).is_some() { ltls::NO_STATIC } else { i64::from_ne_bytes(off.to_ne_bytes()) };
+        Placed { module, tp_offset }
     };
-    (0..THREAD_MODS_LEN.load(Acquire)).filter_map(module_words).find(|w| w[0] == image).map(place)
+    (0..THREAD_MODS_LEN.load(Acquire)).filter_map(module_words).find(|&[src, _, _, module, _]| module != 0 && src == image).map(place)
 }
 
 /// Give `new`'s modules to every thread (DL-16d, plan/ph14/dl-16-dlopen.md §5 points 1 and 3):
 /// the C library's `walk` calls [`tls_visit`] for each listed thread, then once with 0, all under
 /// its thread-list lock. Called by `dlopen` (loader lock held) after relocation, before publication.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn publish_tls(walk: usize, new: &mut NewTls) {
     new.generation = GENERATION.load(Relaxed).wrapping_add(1);
+    new.release = false;
+    new.cleared = false;
     WALK.store(walk, Release);
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let visit = (tls_visit as *const ()).expose_provenance();
-    let ctx = core::ptr::from_ref::<NewTls>(new).expose_provenance();
+    let ctx = core::ptr::from_mut::<NewTls>(new).expose_provenance();
     let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-    let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
 }
 
-/// One step of the C library's thread walk ([`publish_tls`]), its thread-list lock held. For a
-/// thread `tp`: each new module's block gets its image and zeros, then the thread's dtv its slots,
-/// the slot count and the new generation (eagerly; a thread whose vector is still behind repairs it
-/// in [`tls_slow`]). For `tp` 0, the end of the walk: the modules join [`THREAD_MODS`] (so a thread
-/// created from now on fills them itself) and the generation moves on.
+/// Clear one thread's dtv `slot` for an unloaded module: unmap an on-demand block (never a
+/// static/TCB address) and zero static-surplus slots so a reused module ID never inherits a stale
+/// pointer.
+fn release_dtv_slot(tp: usize, slot: &AtomicU64, memsz: u64, off: u64) {
+    if ltls::dynamic_align(off).is_some() {
+        block_free_for(tp, slot.swap(0, SeqCst), memsz);
+    } else {
+        slot.store(0, SeqCst);
+    }
+}
+
+/// One step of the C library's thread walk ([`publish_tls`], [`release_tls`]), its thread-list
+/// lock held. For release: on the first step, snapshot and clear each module's [`THREAD_MODS`]
+/// entry before visiting threads so a concurrent `tls_slow` observes the sequence change before
+/// any dtv slot is cleared. For publish: populate each thread's blocks and dtv, then publish
+/// [`THREAD_MODS`] entries at `tp == 0` and advance [`GENERATION`].
 extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
     // UNSAFE(slice): the walk's context.
     #[allow(unsafe_code)]
-    // SAFETY: [`publish_tls`] passes the address of a live `NewTls` on its stack and the walk calls
-    // back before `publish_tls` returns.
-    let Some(new) = (unsafe { core::ptr::with_exposed_provenance::<NewTls>(ctx).as_ref() }) else { return 0 };
+    // SAFETY: [`publish_tls`] and [`release_tls`] pass the address of a live `NewTls` on their
+    // stack and the walk invokes this callback sequentially on the same thread before returning.
+    let Some(new) = (unsafe { core::ptr::with_exposed_provenance_mut::<NewTls>(ctx).as_mut() }) else { return 0 };
+    if new.release && !new.cleared {
+        for m in new.mods.iter_mut() {
+            let [_, _, _, id, _] = *m;
+            let Some(i) = usize::try_from(id).ok().and_then(|x| x.checked_sub(1)) else {
+                *m = [0; 5];
+                continue;
+            };
+            let w = module_words(i).unwrap_or([0; 5]);
+            let [_, _, _, wid, _] = w;
+            if wid == id {
+                *m = w;
+                write_slot(i, [0; 5]);
+            } else {
+                *m = [0; 5];
+            }
+        }
+        new.cleared = true;
+    }
     let mods: &[[u64; 5]] = &new.mods;
     if tp == 0 {
-        // Entry `id - 1` holds module `id` (DL-17: a released ID's entry is all zero until reused).
-        let mut n = THREAD_MODS_LEN.load(Relaxed);
-        for m in mods {
-            let Some(slot) = usize::try_from(m[3]).ok().and_then(|id| id.checked_sub(1)).and_then(thread_mod) else { continue };
-            let words = if new.release { [0; 5] } else { *m };
-            slot.iter().zip(words).for_each(|(w, v)| w.store(v, Relaxed));
-            if !new.release {
-                n = n.max(usize::try_from(m[3]).unwrap_or(0));
-                if ltls::dynamic_align(m[4]).is_some() {
+        if !new.release {
+            let mut n = THREAD_MODS_LEN.load(Relaxed);
+            for &m in mods {
+                let [_, _, _, id, off] = m;
+                let Some(i) = usize::try_from(id).ok().and_then(|x| x.checked_sub(1)) else { continue };
+                write_slot(i, m);
+                n = n.max(usize::try_from(id).unwrap_or(0));
+                if ltls::dynamic_align(off).is_some() {
                     DYNAMIC_SEEN.store(true, Release);
                 }
             }
+            THREAD_MODS_LEN.store(n, Release);
         }
-        THREAD_MODS_LEN.store(n, Release);
         GENERATION.store(new.generation, Release);
         return 0;
     }
@@ -601,15 +736,13 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
     let at = b.dtv.load(Acquire);
     let dtv = dtv_words(at, dtv_room(tp, at));
     if new.release {
-        // The thread's on-demand blocks of the modules going (DL-19), from their entries (still in
-        // the table until the walk's end). The swap pairs with the thread's own at its exit
-        // ([`release_blocks`]): one of the two frees each block.
-        for m in mods {
-            let Some(w) = usize::try_from(m[3]).ok().and_then(|id| id.checked_sub(1)).and_then(module_words) else { continue };
-            if w[3] == m[3] && ltls::dynamic_align(w[4]).is_some()
-                && let Some(s) = dtv_slot(m[3]).and_then(|i| dtv.get(i)) {
-                    block_free(s.swap(0, AcqRel), w[2]);
-                }
+        for &[_, _, memsz, id, off] in mods {
+            if id == 0 {
+                continue;
+            }
+            if let Some(s) = dtv_slot(id).and_then(|i| dtv.get(i)) {
+                release_dtv_slot(tp, s, memsz, off);
+            }
         }
         return 0;
     }
@@ -626,13 +759,13 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
             block
         };
         if let Some(w) = dtv_slot(module).and_then(|i| dtv.get(i)) {
-            w.store(block, Relaxed);
+            w.store(block, Release);
             count = Some(count.map_or(module, |c: u64| c.max(module)));
         }
     }
     if let (Some(c), [g, n, ..]) = (count, dtv) {
-        n.store(c.max(n.load(Relaxed)), Release);
-        g.store(new.generation, Release);
+        n.fetch_max(c, Release);
+        g.fetch_max(new.generation, Release);
     }
     0
 }
@@ -754,28 +887,82 @@ fn block_image(block: usize, src: u64, len: u64) -> Option<()> {
     Some(())
 }
 
-/// Free the on-demand block at `block` of a module of `p_memsz` `memsz` ([`block_alloc`]).
-fn block_free(block: u64, memsz: u64) {
-    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
-        && at != 0 {
-            let _ = raw::munmap(at, len);
-        }
+/// Whether `addr` falls inside `[tp - below, tp + above)` (a thread's static TLS and TCB area).
+fn is_static_area(tp: usize, below: usize, above: usize, addr: usize) -> bool {
+    let lo = tp.saturating_sub(below);
+    let hi = tp.saturating_add(above);
+    addr >= lo && addr < hi
 }
 
-/// Free the on-demand blocks of the ending thread at `tp` (DL-19). Each slot is taken with a swap:
-/// a `dlclose` walking the threads now ([`tls_visit`]) takes it the same way, so exactly one of them
-/// frees each block. A module whose table entry is already cleared was taken by that walk.
+/// Free a freshly mapped on-demand block at `block` of a module of `p_memsz` `memsz`.
+fn block_free(block: u64, memsz: u64) {
+    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
+        && at != 0
+    {
+        let _ = raw::munmap(at, len);
+    }
+}
+
+/// Free an on-demand block from thread `tp`'s dtv, refusing non-page-aligned pointers and any
+/// address inside `[tp - below, tp + INITIAL_TAIL)`.
+fn block_free_checked(tp: usize, below: usize, block: u64, memsz: u64) {
+    let page = usize::try_from(PAGE).unwrap_or(4096);
+    let above = usize::try_from(INITIAL_TAIL).unwrap_or(0);
+    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
+        && at != 0
+        && at.is_multiple_of(page)
+        && !is_static_area(tp, below, above, at)
+    {
+        let _ = raw::munmap(at, len);
+    }
+}
+
+/// Free an on-demand block from thread `tp`'s dtv using the process's recorded static TLS extent.
+fn block_free_for(tp: usize, block: u64, memsz: u64) {
+    let below = usize::try_from(SURPLUS_HI.load(Relaxed)).unwrap_or(0);
+    block_free_checked(tp, below, block, memsz);
+}
+
+/// Free the on-demand blocks of the ending thread at `tp` (DL-19), serialized under the C
+/// library's thread-list lock via the walk when registered so `THREAD_MODS` and `dtv` cannot race
+/// with `dlopen` or `dlclose`.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn release_blocks(tp: usize) {
+    let walk = WALK.load(Acquire);
+    if walk == 0 {
+        release_blocks_locked(tp);
+        return;
+    }
+    #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
+    let visit = (release_blocks_visit as *const ()).expose_provenance();
+    let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(tp), 0) };
+}
+
+/// Walk callback for [`release_blocks`]: runs once at `tp == 0` under the thread-list lock.
+extern "C" fn release_blocks_visit(ctx: usize, tp: usize) -> usize {
+    if tp == 0 {
+        release_blocks_locked(ctx);
+    }
+    0
+}
+
+/// Free every on-demand block in thread `tp`'s dtv (thread-list lock held when `WALK != 0`).
+fn release_blocks_locked(tp: usize) {
     let at = crate::tb::listed(tp).dtv.load(Acquire);
     let dtv = dtv_words(at, dtv_room(tp, at));
     for w in (0..THREAD_MODS_LEN.load(Acquire)).filter_map(module_words) {
-        if w[3] == 0 || ltls::dynamic_align(w[4]).is_none() {
+        let [_, _, memsz, id, off] = w;
+        if id == 0 || ltls::dynamic_align(off).is_none() {
             continue;
         }
-        if let Some(s) = dtv_slot(w[3]).and_then(|i| dtv.get(i)) {
-            block_free(s.swap(0, AcqRel), w[2]);
+        if let Some(s) = dtv_slot(id).and_then(|i| dtv.get(i)) {
+            block_free_for(tp, s.swap(0, SeqCst), memsz);
         }
     }
 }
@@ -809,74 +996,156 @@ pub extern "C" fn __tls_get_addr(ti: usize) -> usize {
     // `THREAD_DTV_WORDS` words; `ltls::lookup` reads a slot only after checking it against the count
     // in word 1.
     let words = dtv_words(dtv, usize::try_from(THREAD_DTV_WORDS.load(Relaxed)).unwrap_or(0));
-    let word = |i: u64| -> u64 { usize::try_from(i).ok().and_then(|i| words.get(i)).map_or(0, |w| w.load(Relaxed)) };
-    match ltls::lookup::<Native>(word, GENERATION.load(Relaxed), module, offset).and_then(|a| usize::try_from(a).ok()) {
+    let word = |i: u64| -> u64 { usize::try_from(i).ok().and_then(|i| words.get(i)).map_or(0, |w| w.load(Acquire)) };
+    match ltls::lookup::<Native>(word, GENERATION.load(Acquire), module, offset).and_then(|a| usize::try_from(a).ok()) {
         Some(a) => a,
         None => tls_slow(words, module, offset),
     }
 }
 
+/// Result of one [`tls_slow`] pass inside [`super::readers::read_section`].
+enum SlowStep {
+    /// Resolved block base address for the requested module.
+    Found(u64),
+    /// The thread's dtv needs growth to cover `module` within `n` modules.
+    Grow(usize),
+    /// A concurrent update invalidated the observed slot or generation; retry.
+    Retry,
+    /// The module is not present in [`THREAD_MODS`].
+    Missing,
+}
+
+/// One pass of [`tls_slow`] under [`super::readers::read_section`]: keeps any DSO image whose
+/// `.tdata` is copied by [`block_alloc`] mapped until the pass returns, reads each [`THREAD_MODS`]
+/// entry atomically through its seqlock, and validates any dtv slot installation against the
+/// slot's sequence counter.
+fn tls_slow_pass(dtv: &[AtomicU64], tp: u64, module: u64) -> SlowStep {
+    let generation = GENERATION.load(Acquire);
+    let n = THREAD_MODS_LEN.load(Acquire);
+    if dtv_slot(module).is_some_and(|s| s >= dtv.len()) && usize::try_from(module).is_ok_and(|m| m <= n) {
+        return SlowStep::Grow(n);
+    }
+    let mut found = None;
+    let mut count = 0u64;
+    let mut stale = false;
+    for i in 0..n {
+        let Some((w, seq)) = read_slot(i) else { continue };
+        let [src, filesz, memsz, id, off] = w;
+        if id == 0 {
+            continue;
+        }
+        let slot = dtv_slot(id).and_then(|s| dtv.get(s));
+        let block = if let Some(align) = ltls::dynamic_align(off) {
+            let mut block = slot.map_or(0, |s| s.load(Acquire));
+            if block == 0 && id == module {
+                let Some(s) = slot else { return SlowStep::Missing };
+                let alloc = u64::try_from(block_alloc([src, filesz, memsz], align)).unwrap_or(0);
+                if slot_seq(i).is_some_and(|sq| sq.load(Acquire) != seq) {
+                    block_free(alloc, memsz);
+                    return SlowStep::Retry;
+                }
+                if s.compare_exchange(0, alloc, SeqCst, Acquire).is_err() {
+                    block_free(alloc, memsz);
+                    return SlowStep::Retry;
+                }
+                if slot_seq(i).is_some_and(|sq| sq.load(SeqCst) != seq) {
+                    if s.compare_exchange(alloc, 0, SeqCst, Relaxed).is_ok() {
+                        block_free(alloc, memsz);
+                    }
+                    return SlowStep::Retry;
+                }
+                block = alloc;
+            }
+            block
+        } else {
+            let block = tp.wrapping_add_signed(i64::from_ne_bytes(off.to_ne_bytes()));
+            if let Some(s) = slot
+                && s.load(Acquire) != block
+            {
+                if slot_seq(i).is_some_and(|sq| sq.load(Acquire) != seq) {
+                    stale = true;
+                    continue;
+                }
+                match s.compare_exchange(0, block, SeqCst, Acquire) {
+                    Ok(_) => {
+                        if slot_seq(i).is_some_and(|sq| sq.load(SeqCst) != seq) {
+                            let _ = s.compare_exchange(block, 0, SeqCst, Relaxed);
+                            stale = true;
+                            continue;
+                        }
+                    }
+                    Err(cur) if cur != block => {
+                        stale = true;
+                        continue;
+                    }
+                    Err(_) => {}
+                }
+            }
+            block
+        };
+        if slot.is_some() {
+            count = count.max(id);
+        }
+        if id == module {
+            found = Some(block);
+        }
+    }
+    if !stale
+        && GENERATION.load(Acquire) == generation
+        && THREAD_MODS_LEN.load(Acquire) == n
+        && let [g, c, ..] = dtv
+    {
+        c.fetch_max(count, Release);
+        g.fetch_max(generation, Release);
+    }
+    if let Some(b) = found {
+        return if b != 0 { SlowStep::Found(b) } else { SlowStep::Retry };
+    }
+    if stale || GENERATION.load(Acquire) != generation || THREAD_MODS_LEN.load(Acquire) != n {
+        SlowStep::Retry
+    } else {
+        SlowStep::Missing
+    }
+}
+
 /// `__tls_get_addr`'s slow path (DL-16d, plan §5 point 3): the calling thread's vector is behind
-/// the generation (a module `dlopen`ed since it was filled) or lacks the slot. Every slot is filled
-/// again from [`THREAD_MODS`] (static blocks: thread pointer + offset), then the count and the
-/// generation read first; the address follows. A module the table does not hold aborts (s27_3_f_0).
+/// the generation (a module `dlopen`ed since it was filled) or lacks the slot. Scans [`THREAD_MODS`]
+/// and allocates any needed on-demand block inside [`super::readers::read_section`] so `.tdata`
+/// cannot be unmapped concurrently. A module the table does not hold aborts (s27_3_f_0).
 #[cold]
 #[inline(never)]
 fn tls_slow(dtv: &[AtomicU64], module: u64, offset: u64) -> usize {
     // A grown vector (DL-PROCESS-OBJECTS part 3) has more words than the fast path reads: a current
     // one answers here, else it is the vector to fill.
     let me = crate::tb::tp();
-    let at = crate::tb::read::<crate::tb::Dtv>();
+    let mut at = crate::tb::read::<crate::tb::Dtv>();
     let mut dtv = dtv;
     if !in_place(me, at) {
         dtv = dtv_words(at, dtv_room(me, at));
-        let word = |i: u64| -> u64 { usize::try_from(i).ok().and_then(|i| dtv.get(i)).map_or(0, |w| w.load(Relaxed)) };
-        if let Some(a) = ltls::lookup::<Native>(word, GENERATION.load(Relaxed), module, offset).and_then(|a| usize::try_from(a).ok()) {
+        let word = |i: u64| -> u64 { usize::try_from(i).ok().and_then(|i| dtv.get(i)).map_or(0, |w| w.load(Acquire)) };
+        if let Some(a) = ltls::lookup::<Native>(word, GENERATION.load(Acquire), module, offset).and_then(|a| usize::try_from(a).ok()) {
             return a;
         }
     }
-    let generation = GENERATION.load(Acquire);
-    let n = THREAD_MODS_LEN.load(Acquire);
-    if dtv_slot(module).is_some_and(|s| s >= dtv.len()) && usize::try_from(module).is_ok_and(|m| m <= n) {
-        dtv = grow_dtv(me, at, dtv.len(), module, n);
-    }
     let tp = u64::try_from(me).unwrap_or(0);
-    let mut found = None;
-    let mut count = 0u64;
-    // A released ID's entry (module word 0, DL-17) is skipped.
-    for w in (0..n).filter_map(module_words).filter(|w| w[3] != 0) {
-        let slot = dtv_slot(w[3]).and_then(|i| dtv.get(i));
-        let block = if let Some(align) = ltls::dynamic_align(w[4]) {
-            // An on-demand block (DL-19): the slot is the thread's own (0 until made). The module
-            // asked for gets its block now.
-            let mut block = slot.map_or(0, |s| s.load(Relaxed));
-            if block == 0 && w[3] == module {
-                let Some(s) = slot else { refuse(b"ld.so: __tls_get_addr: no TLS block for this module in this thread\n") };
-                block = u64::try_from(block_alloc([w[0], w[1], w[2]], align)).unwrap_or(0);
-                s.store(block, Release);
-            }
-            block
-        } else {
-            let block = tp.wrapping_add_signed(i64::from_ne_bytes(w[4].to_ne_bytes()));
-            if let Some(s) = slot {
-                s.store(block, Relaxed);
-            }
-            block
-        };
-        if slot.is_some() {
-            count = count.max(w[3]);
+    loop {
+        let n = THREAD_MODS_LEN.load(Acquire);
+        if dtv_slot(module).is_some_and(|s| s >= dtv.len()) && usize::try_from(module).is_ok_and(|m| m <= n) {
+            dtv = grow_dtv(me, at, dtv.len(), module, n);
+            at = crate::tb::read::<crate::tb::Dtv>();
         }
-        if w[3] == module {
-            found = Some(block);
+        match super::readers::read_section(|_| tls_slow_pass(dtv, tp, module)) {
+            SlowStep::Found(b) => match usize::try_from(b.wrapping_add(offset).wrapping_add(Native::DTP_BIAS)) {
+                Ok(a) => return a,
+                Err(_) => refuse(b"ld.so: __tls_get_addr: no TLS block for this module in this thread\n"),
+            },
+            SlowStep::Grow(need_n) => {
+                dtv = grow_dtv(me, at, dtv.len(), module, need_n);
+                at = crate::tb::read::<crate::tb::Dtv>();
+            }
+            SlowStep::Retry => {}
+            SlowStep::Missing => refuse(b"ld.so: __tls_get_addr: no TLS block for this module in this thread\n"),
         }
-    }
-    if let [g, c, ..] = dtv {
-        c.store(count, Release);
-        g.store(generation, Release);
-    }
-    match found.map(|b| b.wrapping_add(offset).wrapping_add(Native::DTP_BIAS)).and_then(|a| usize::try_from(a).ok()) {
-        Some(a) => a,
-        None => refuse(b"ld.so: __tls_get_addr: no TLS block for this module in this thread\n"),
     }
 }
 
@@ -1026,3 +1295,254 @@ pub(super) fn surplus_bytes() -> u64 {
 pub(super) fn ask_surplus(bytes: u64) {
     SURPLUS_ASKED.store(bytes.saturating_add(ltls::SURPLUS_FIXED), Relaxed);
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions
+)]
+mod tests {
+    use super::{
+        INITIAL_TAIL, block_free_checked, is_static_area, read_slot, release_dtv_slot, slot_seq,
+        store_slot_words, thread_mod, write_slot,
+    };
+    use crate::raw;
+    use crate::sys::CSys;
+    use core::sync::atomic::{
+        AtomicBool, AtomicU64, AtomicUsize,
+        Ordering::{Acquire, Relaxed, Release},
+    };
+    use niji_kernel::errno::Errno;
+    use niji_kernel::sys::Sys;
+    use niji_ld::tls as ltls;
+
+    fn page_mapped(addr: usize) -> bool {
+        let mut vec = [0u8; 1];
+        raw::mincore(addr & !4095, 4096, &mut vec).is_ok()
+    }
+
+    fn page_unmapped(addr: usize) -> bool {
+        let mut vec = [0u8; 1];
+        raw::mincore(addr & !4095, 4096, &mut vec) == Err(Errno::ENOMEM)
+    }
+
+    fn map_pages(pages: usize) -> Result<usize, Errno> {
+        let prot = i32::try_from(niji_kernel::uapi::PROT_READ | niji_kernel::uapi::PROT_WRITE)
+            .map_err(|_| Errno::EINVAL)?;
+        let flags = i32::try_from(niji_kernel::uapi::MAP_PRIVATE | niji_kernel::uapi::MAP_ANONYMOUS)
+            .map_err(|_| Errno::EINVAL)?;
+        raw::mmap(0, pages * 4096, prot, flags, -1, 0)
+    }
+
+    /// no spec clause (internal `THREAD_MODS` seqlock contract): `write_slot` advances the per-slot
+    /// sequence counter on publish and clear, `read_slot` waits out an odd in-progress write so it
+    /// never observes a torn `[id, 0]` record, and concurrent publish/clear/reuse transitions never
+    /// produce torn combinations.
+    #[test]
+    fn slot_seqlock_blocks_odd_writer_and_prevents_torn_reads() {
+        let idx = 200usize;
+        let id = u64::try_from(idx + 1).unwrap();
+        let dyn_rec = [0x1111_0000, 0x40, 0x80, id, ltls::DYNAMIC | 64];
+
+        let (w0, seq0) = read_slot(idx).unwrap();
+        assert_eq!(w0, [0; 5]);
+        assert_eq!(seq0 & 1, 0);
+
+        write_slot(idx, dyn_rec);
+        let (w1, seq1) = read_slot(idx).unwrap();
+        assert_eq!(w1, dyn_rec);
+        assert_eq!(seq1, seq0.wrapping_add(2), "write_slot must advance slot_seq by 2");
+
+        write_slot(idx, [0; 5]);
+        let (w2, seq2) = read_slot(idx).unwrap();
+        assert_eq!(w2, [0; 5]);
+        assert_eq!(seq2, seq0.wrapping_add(4));
+
+        // Deterministic odd-seq wait: leave a torn record (`module == id`, `off == 0`) while
+        // `slot_seq` is odd and confirm `read_slot` waits until the writer completes `off` and
+        // publishes the even sequence.
+        let seq = slot_seq(idx).unwrap();
+        let slot = thread_mod(idx).unwrap();
+        seq.store(seq2.wrapping_add(1), Release);
+        slot[0].store(0x2222_0000, Relaxed);
+        slot[1].store(0x20, Relaxed);
+        slot[2].store(0x40, Relaxed);
+        slot[3].store(id, Release);
+        slot[4].store(0, Relaxed);
+
+        let started = std::sync::Arc::new(AtomicBool::new(false));
+        let started_bg = std::sync::Arc::clone(&started);
+        let reader = std::thread::spawn(move || {
+            started_bg.store(true, Release);
+            read_slot(idx).unwrap()
+        });
+        while !started.load(Acquire) {
+            std::thread::yield_now();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        slot[4].store(ltls::DYNAMIC | 32, Release);
+        seq.store(seq2.wrapping_add(2), Release);
+
+        let (w3, seq3) = reader.join().unwrap();
+        assert_eq!(seq3, seq2.wrapping_add(2));
+        assert_eq!(w3, [0x2222_0000, 0x20, 0x40, id, ltls::DYNAMIC | 32]);
+        assert_eq!(ltls::dynamic_align(w3[4]), Some(32));
+        write_slot(idx, [0; 5]);
+
+        // Multithreaded stress on a reused slot alternating dynamic, cleared, and static records.
+        let sidx = 201usize;
+        let sid = u64::try_from(sidx + 1).unwrap();
+        let rec_dyn = [0xaaaa_0000, 0x100, 0x200, sid, ltls::DYNAMIC | 64];
+        let rec_zero = [0u64; 5];
+        let rec_stat = [0xbbbb_0000, 0x80, 0x100, sid, u64::from_ne_bytes((-64i64).to_ne_bytes())];
+        let ready = std::sync::Arc::new(AtomicUsize::new(0));
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let mut readers = Vec::new();
+        for _ in 0..2 {
+            let ready_r = std::sync::Arc::clone(&ready);
+            let done_r = std::sync::Arc::clone(&done);
+            readers.push(std::thread::spawn(move || {
+                ready_r.fetch_add(1, Release);
+                let mut count = 0usize;
+                loop {
+                    let (w, sq) = read_slot(sidx).unwrap();
+                    assert_eq!(sq & 1, 0, "read_slot returned an odd sequence {sq}");
+                    assert!(
+                        w == rec_dyn || w == rec_zero || w == rec_stat,
+                        "torn THREAD_MODS record observed: {w:#x?}"
+                    );
+                    count += 1;
+                    if done_r.load(Acquire) {
+                        break;
+                    }
+                }
+                count
+            }));
+        }
+        while ready.load(Acquire) < 2 {
+            std::thread::yield_now();
+        }
+        for _ in 0..20_000 {
+            write_slot(sidx, rec_dyn);
+            write_slot(sidx, rec_zero);
+            write_slot(sidx, rec_stat);
+            write_slot(sidx, rec_zero);
+        }
+        done.store(true, Release);
+        for r in readers {
+            assert!(r.join().unwrap() > 0);
+        }
+        write_slot(sidx, rec_zero);
+    }
+
+    /// Runs in a `raw::fork` single-threaded child so no sibling test thread can reuse an
+    /// unmapped VMA address before the mapping probe runs. Uses only raw syscalls and atomics
+    /// (no heap allocation or std locks).
+    fn release_dtv_slot_child() -> i32 {
+        let Ok(base) = map_pages(3) else { return 1 };
+        let tp = base + 4096;
+        if !page_mapped(base) || !page_mapped(tp) {
+            return 2;
+        }
+
+        // Static-surplus release must zero the slot and leave the mapping intact.
+        let static_off = u64::from_ne_bytes((-64i64).to_ne_bytes());
+        let slot = AtomicU64::new((tp - 64) as u64);
+        release_dtv_slot(tp, &slot, 64, static_off);
+        if slot.load(Acquire) != 0 {
+            return 3;
+        }
+        if !page_mapped(base) || !page_mapped(tp) {
+            return 4;
+        }
+
+        // Even if a dynamic slot somehow held `tp`, releasing it must zero the slot and never unmap `tp`.
+        let tcb_slot = AtomicU64::new(tp as u64);
+        release_dtv_slot(tp, &tcb_slot, 4096, ltls::DYNAMIC | 64);
+        if tcb_slot.load(Acquire) != 0 {
+            return 5;
+        }
+        if !page_mapped(tp) {
+            return 6;
+        }
+
+        // A page-aligned static-surplus pointer below `tp` must not be unmapped either.
+        block_free_checked(tp, 4096, base as u64, 4096);
+        if !page_mapped(base) {
+            return 7;
+        }
+
+        // A genuine on-demand block outside `[tp - below, tp + INITIAL_TAIL)` is unmapped and zeroed.
+        let Ok(blk) = map_pages(3) else { return 8 };
+        if !page_mapped(blk) || !page_mapped(blk + 4096) || !page_mapped(blk + 2 * 4096) {
+            return 9;
+        }
+        let dyn_slot = AtomicU64::new(blk as u64);
+        release_dtv_slot(tp, &dyn_slot, 3 * 4096, ltls::DYNAMIC | 64);
+        if dyn_slot.load(Acquire) != 0 {
+            return 10;
+        }
+        if !page_unmapped(blk) || !page_unmapped(blk + 4096) || !page_unmapped(blk + 2 * 4096) {
+            return 11;
+        }
+
+        let _ = raw::munmap(base, 3 * 4096);
+        0
+    }
+
+    /// s27_1_c_4, s27_3_c_0 (no spec clause for internal guard): unloading a static-surplus module
+    /// zeroes the thread's dtv slot without unmapping it, `block_free_for`/`block_free_checked`
+    /// never unmaps `tp` or static-surplus addresses, and valid on-demand blocks are unmapped.
+    #[test]
+    fn release_dtv_slot_zeros_static_surplus_without_unmapping() {
+        let pid = raw::fork().expect("fork");
+        if pid == 0 {
+            CSys.exit_group(release_dtv_slot_child());
+        }
+        let status = loop {
+            match CSys.wait4(pid, 0, None) {
+                Ok((_, st)) => break st,
+                Err(Errno::EINTR) => continue,
+                Err(e) => panic!("wait4({pid}) failed: {e:?}"),
+            }
+        };
+        let (code, sig) = ((status >> 8) & 0xff, status & 0x7f);
+        assert_eq!(
+            (code, sig),
+            (0, 0),
+            "release_dtv_slot child failed (code={code}, sig={sig}): \
+             1=map base, 2=base unmapped, 3=static slot nonzero, 4=static unmapped, \
+             5=tcb slot nonzero, 6=tp unmapped, 7=surplus page unmapped, \
+             8=map blk, 9=blk unmapped, 10=dyn slot nonzero, 11=dyn blk leaked"
+        );
+    }
+
+    /// no spec clause: `is_static_area` covers `[tp - below, tp + above)` and excludes outside
+    /// addresses; `store_slot_words` publishes and clears all five words.
+    #[test]
+    fn static_area_bounds_and_slot_word_store() {
+        let tp = 0x7000_0000usize;
+        let below = 4096usize;
+        let above = usize::try_from(INITIAL_TAIL).unwrap();
+        assert!(is_static_area(tp, below, above, tp - below));
+        assert!(is_static_area(tp, below, above, tp - 8));
+        assert!(is_static_area(tp, below, above, tp));
+        assert!(is_static_area(tp, below, above, tp + above - 1));
+        assert!(!is_static_area(tp, below, above, tp - below - 4096));
+        assert!(!is_static_area(tp, below, above, tp + above));
+
+        let slot = thread_mod(202).unwrap();
+        let rec = [0x4444_0000, 16, 32, 203, ltls::DYNAMIC | 16];
+        store_slot_words(slot, rec);
+        let got: [u64; 5] = core::array::from_fn(|j| slot[j].load(Acquire));
+        assert_eq!(got, rec);
+        store_slot_words(slot, [0; 5]);
+        let cleared: [u64; 5] = core::array::from_fn(|j| slot[j].load(Acquire));
+        assert_eq!(cleared, [0; 5]);
+    }
+}
+

@@ -663,6 +663,8 @@ fn notification_addr() -> usize {
 }
 
 /// A `SIGEV_THREAD` notification's start routine: the function with the value.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn notification(block: usize) -> usize {
     let (f, v) = {
         let _g = lock();
@@ -672,7 +674,9 @@ extern "C" fn notification(block: usize) -> usize {
         fv
     };
     // `void f(union sigval)`: the 8-byte union is passed as an integer (psABI).
-    let _ = ffi::niji_machine_call3(f, as_i64(v), 0, 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(f, as_i64(v), 0, 0) };
     0
 }
 

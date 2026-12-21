@@ -15,8 +15,9 @@ use niji_legacy::cred_compat;
 use crate::conv;
 use crate::export;
 use crate::nr;
-use crate::setxid;
+use crate::raw;
 use crate::ret;
+use crate::setxid;
 use crate::strz;
 use crate::sys::CSys;
 use crate::users;
@@ -42,13 +43,13 @@ pub extern "C" fn getegid() -> c_uint {
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getresuid(r: Option<&mut c_uint>, e: Option<&mut c_uint>, s: Option<&mut c_uint>) -> c_int {
-    ret::triple(r, e, s, CSys.getresuid())
+pub extern "C" fn getresuid(r: *mut c_uint, e: *mut c_uint, s: *mut c_uint) -> c_int {
+    ret::zero(raw::getresuid(r, e, s))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getresgid(r: Option<&mut c_uint>, e: Option<&mut c_uint>, s: Option<&mut c_uint>) -> c_int {
-    ret::triple(r, e, s, CSys.getresgid())
+pub extern "C" fn getresgid(r: *mut c_uint, e: *mut c_uint, s: *mut c_uint) -> c_int {
+    ret::zero(raw::getresgid(r, e, s))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -555,22 +556,22 @@ pub extern "C" fn getutent_r(out: Option<&mut struct_utmp>, result: Option<&mut 
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getutid_r(key: Option<&struct_utmp>, out: Option<&mut struct_utmp>, result: Option<&mut usize>) -> c_int {
+pub extern "C" fn getutid_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> c_int {
     users::getutid_r(key, out, result)
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getutline_r(key: Option<&struct_utmp>, out: Option<&mut struct_utmp>, result: Option<&mut usize>) -> c_int {
+pub extern "C" fn getutline_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> c_int {
     users::getutline_r(key, out, result)
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getutmp(ux: Option<&struct_utmp>, u: Option<&mut struct_utmp>) {
+pub extern "C" fn getutmp(ux: *const struct_utmp, u: *mut struct_utmp) {
     ret::unit(users::copy_utmp(ux, u))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn getutmpx(u: Option<&struct_utmp>, ux: Option<&mut struct_utmp>) {
+pub extern "C" fn getutmpx(u: *const struct_utmp, ux: *mut struct_utmp) {
     ret::unit(users::copy_utmp(u, ux))
 }}
 

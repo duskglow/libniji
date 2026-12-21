@@ -109,10 +109,10 @@ fn line_of(u: &users::Utmp) -> String {
 #[test]
 fn s17_1_c_0() {
     let (mut r, mut e, mut s) = (0, 0, 0);
-    x::getresuid(Some(&mut r), Some(&mut e), Some(&mut s));
+    x::getresuid(core::ptr::from_mut(&mut r), core::ptr::from_mut(&mut e), core::ptr::from_mut(&mut s));
     assert_eq!((r, e), (x::getuid(), x::geteuid()), "real and effective, and the saved one");
     let (mut gr, mut ge, mut gs) = (0, 0, 0);
-    x::getresgid(Some(&mut gr), Some(&mut ge), Some(&mut gs));
+    x::getresgid(core::ptr::from_mut(&mut gr), core::ptr::from_mut(&mut ge), core::ptr::from_mut(&mut gs));
     assert_eq!((gr, ge), (x::getgid(), x::getegid()));
     let n = x::getgroups(0, null_mut());
     assert!(n >= 0, "getgroups(0, NULL): the count");
