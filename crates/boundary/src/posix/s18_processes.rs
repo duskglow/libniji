@@ -90,12 +90,24 @@ fn clone_va(func: usize, stack: usize, flags: c_int, arg: usize, ap: usize) -> K
     let need_ctid = fl & (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID) != 0;
     let need_tls = need_ctid || (fl & CLONE_SETTLS != 0);
     let need_ptid = need_tls || (fl & (CLONE_PARENT_SETTID | CLONE_PIDFD) != 0);
-    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
-    let ptid = if need_ptid { usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes()) } else { 0 };
-    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
-    let tls = if need_tls { usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes()) } else { 0 };
-    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
-    let ctid = if need_ctid { usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes()) } else { 0 };
+    let ptid = if need_ptid {
+        // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
+        usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes())
+    } else {
+        0
+    };
+    let tls = if need_tls {
+        // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
+        usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes())
+    } else {
+        0
+    };
+    let ctid = if need_ctid {
+        // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `clone` adapter and `flags` guarantees this argument exists.
+        usize::from_ne_bytes(unsafe { ffi::niji_va_long(ap_ptr) }.to_ne_bytes())
+    } else {
+        0
+    };
     fork::clone(func, stack, flags, arg, ptid, tls, ctid)
 }
 

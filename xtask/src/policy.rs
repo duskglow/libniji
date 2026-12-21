@@ -984,8 +984,7 @@ fn check_extern_call_block(src: &str, toks: &[Tok], starts: &[usize], line0: usi
         };
         let inner = &toks[i + 2..end - 1];
         let mut has_ffi_call = false;
-        for k in 0..inner.len() {
-            let t = inner[k];
+        for (k, &t) in inner.iter().enumerate() {
             if t.kind == Kind::Punct(b'*') {
                 let is_raw_ty = inner
                     .get(k + 1)

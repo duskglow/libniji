@@ -435,7 +435,8 @@ fn scan(dirfd: i64, dir: &[u8], path: &[u8], shadow: Option<i64>, bufs: &mut [u8
 fn present(dirfd: i64, name_z: &[u8]) -> bool {
     let mut st = Stat::default();
     // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `newfstatat(2)`.
-    unsafe { crate::ffi_sys::niji_sys_newfstatat(dirfd, name_z.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(AT_SYMLINK_NOFOLLOW)) } != NO_ENTRY
+    let rc = unsafe { crate::ffi_sys::niji_sys_newfstatat(dirfd, name_z.as_ptr().cast(), core::ptr::from_mut(&mut st).cast::<c_void>(), i64::from(AT_SYMLINK_NOFOLLOW)) };
+    rc != NO_ENTRY
 }
 
 /// Whether fragment `name_z` of `dirfd` is a trusted regular file (not a symlink: its directory

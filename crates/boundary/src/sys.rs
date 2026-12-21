@@ -107,9 +107,10 @@ fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn point4(nr: i64, a0: i64, a1: i64, a2: i64, a3: i64) -> i64 {
-    let Some(d) = crate::thread::current() else { return
+    let Some(d) = crate::thread::current() else {
         // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `syscall(2)`.
-        unsafe { niji_sys_syscall(nr, a0, a1, a2, a3, 0, 0) } };
+        return unsafe { niji_sys_syscall(nr, a0, a1, a2, a3, 0, 0) };
+    };
     let r =
         // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
         unsafe { ffi::niji_machine_syscall_cancel4(&d.cancel, nr, a0, a1, a2, a3) };
@@ -2770,13 +2771,15 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     #[allow(unsafe_code)]
     fn setfsuid(&self, uid: u32) -> u32 {
         // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `setfsuid(2)`.
-        unsafe { niji_sys_setfsuid(u(uid)) } as u32
+        let r = unsafe { niji_sys_setfsuid(u(uid)) };
+        r as u32
     }
     // UNSAFE(extern): calls the C/assembly FFI layer.
     #[allow(unsafe_code)]
     fn setfsgid(&self, gid: u32) -> u32 {
         // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `setfsgid(2)`.
-        unsafe { niji_sys_setfsgid(u(gid)) } as u32
+        let r = unsafe { niji_sys_setfsgid(u(gid)) };
+        r as u32
     }
     fn getpgrp(&self) -> i32 {
         niji_sys_getpgrp() as i32

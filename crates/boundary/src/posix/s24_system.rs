@@ -365,8 +365,12 @@ fn syscall_va(nr: c_long, ap: usize) -> Result<c_long, Errno> {
     let d = unsafe { ffi::niji_va_long(ap_ptr) };
     // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *`; slot 4 is in the register save area.
     let e = unsafe { ffi::niji_va_long(ap_ptr) };
-    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` and `syscall_needs_arg6` verified `nr` takes a 6th argument.
-    let f = if syscall_needs_arg6(nr, b) { unsafe { ffi::niji_va_long(ap_ptr) } } else { 0 };
+    let f = if syscall_needs_arg6(nr, b) {
+        // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` and `syscall_needs_arg6` verified `nr` takes a 6th argument.
+        unsafe { ffi::niji_va_long(ap_ptr) }
+    } else {
+        0
+    };
     raw::syscall(nr, [a, b, c, d, e, f])
 }
 

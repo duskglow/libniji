@@ -242,7 +242,8 @@ pub(crate) fn exit_thread(status: i32) -> ! {
 #[allow(unsafe_code)]
 pub(crate) fn brk(addr: usize) -> usize {
     // UNSAFE(extern) SAFETY: C caller contract or boundary wrapper supplies valid arguments for `brk(2)`.
-    unsafe { niji_sys_brk(addr as i64) } as usize
+    let r = unsafe { niji_sys_brk(addr as i64) };
+    r as usize
 }
 
 /// `munmap` of `[addr, addr + len)`. Contract: the range is a mapping the caller made (the
