@@ -4,6 +4,7 @@
 //! `thrd_sleep`, `prlimit`, `getcpu`, `vtimes`, `mq_setattr`, `getresuid`, `getutmp`) and
 //! unaligned/invalid pointer `EFAULT` handling.
 
+#![no_builtins] // calls to libc names (sincos, sincosf) reach libniji's export, not LLVM's folding
 #![allow(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -185,7 +186,7 @@ fn time_timers_and_clocks_in_place_aliasing_and_efault() {
     assert_eq!(errno::get(), EFAULT);
 }
 
-/// Clauses: s20_2_c_1, s20_3_c_1, s20_3_c_2, s20_7_c_1: `sigorset`, `sigandset`, `sigprocmask`,
+/// Clauses: s20_2_c_1, s20_3_c_1, s20_3_c_2, s20_7_c_0: `sigorset`, `sigandset`, `sigprocmask`,
 /// `pthread_sigmask`, `sigaction`, and `sigaltstack` support in-place pointer aliasing and reject
 /// unaligned/invalid pointers with `EFAULT` without mutating state.
 #[test]
@@ -278,7 +279,7 @@ fn signals_in_place_aliasing_and_efault() {
     assert_eq!(errno::get(), EFAULT);
 }
 
-/// Clauses: s10_10_c_1, s10_4_c_1, s10_11_c_1: `canonicalize` (all IEC 60559 precisions),
+/// Clauses: s10_2_t_r16, s10_3_c_r4, s10_1_c_4: `canonicalize` (all IEC 60559 precisions),
 /// `sincos`/`sincosf`, and `totalorder`/`totalordermag` accept aliased raw pointers cleanly.
 #[test]
 fn math_in_place_aliasing_and_invalid_ptrs() {
@@ -395,7 +396,7 @@ fn lowio_aliasing_and_efault() {
     }
 }
 
-/// Clauses: s24_1_c_1, s24_2_c_1, s24_3_c_1, s24_5_c_1, s24_6_c_1: `prlimit`, `getrlimit`,
+/// Clauses: s24_1_c_1, s24_2_c_0, s24_3_c_1, s24_5_c_1, s24_6_c_1: `prlimit`, `getrlimit`,
 /// `setrlimit`, `getrusage`, `vtimes`, `getcpu`, `sched_*`, `uname`, and `sysinfo` handle
 /// in-place aliasing and report `EFAULT` on NULL or invalid pointers.
 #[test]
@@ -459,7 +460,7 @@ fn system_aliasing_and_efault() {
     assert_eq!(errno::get(), EFAULT);
 }
 
-/// Clauses: s25_1_c_1, s25_3_c_1, s17_1_c_1, s17_6_c_1: `pipe`/`pipe2`, `mq_setattr`,
+/// Clauses: s25_1_c_0, s25_3_c_1, s17_1_c_0, s17_6_c_1: `pipe`/`pipe2`, `mq_setattr`,
 /// `getresuid`/`getresgid`, `getutmp`/`getutmpx`, and `getutid_r` handle aliased pointers and
 /// invalid/unaligned pointers with `EFAULT`.
 #[test]
