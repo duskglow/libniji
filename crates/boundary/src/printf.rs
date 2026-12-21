@@ -1111,7 +1111,7 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
         } else {
             ensure_plans(&mut ext.printf_plans)
         };
-        let run = |route: pf::Planned, kept: Option<&pf::SimpleFormat>| {
+        let mut run = |route: pf::Planned, kept: Option<&pf::SimpleFormat>| {
             if ext.state.policy == niji::stream::Policy::Unbuffered {
                 let mut stage = ([0u8; STAGE], 0);
                 to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))

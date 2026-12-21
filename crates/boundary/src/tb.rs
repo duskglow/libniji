@@ -230,6 +230,18 @@ pub(crate) unsafe fn at<'a>(tp: usize) -> &'a ThreadBlock {
     }
 }
 
+/// The initial thread's TID word, for `set_tid_address(2)` during startup (`runtime.rs`).
+/// Process-lifetime immortal: the initial thread's block is mapped once at startup and is never
+/// unmapped or recycled.
+#[cfg(feature = "runtime")]
+pub(crate) fn initial_tid() -> &'static AtomicU32 {
+    // UNSAFE(slice): the initial thread's own block lives for the rest of the process.
+    #[allow(unsafe_code)]
+    // SAFETY: called only on the initial thread during startup; its ThreadBlock is never unmapped or recycled.
+    let b = unsafe { at(tp()) };
+    &b.tid
+}
+
 /// Run `f` with a scoped borrow of the calling thread's block (non-main thread blocks are
 /// recycled after thread exit, so no `&'static ThreadBlock` is exposed).
 #[inline(always)]

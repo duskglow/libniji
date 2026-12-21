@@ -1196,13 +1196,14 @@ pub fn p_fqnname(cp: usize, m: usize, len: i32, out: KResult<&mut [u8]>) -> usiz
 
 /// `hostalias(name)` (`res_hostalias` with `buf`): the name `HOSTALIASES` gives, or NULL.
 pub fn hostalias(st_options: Option<u64>, name: KResult<&[u8]>, buf: Option<&mut [u8]>) -> usize {
-    let options = st_options.unwrap_or_else(|| thread_state().map_or(0, |(b, _)| State(b).options()));
+    let options = st_options.unwrap_or_else(|| with_thread_state(|b, _| State(b).options()).unwrap_or(0));
     if options & niji::names::dns::conf::RES_NOALIASES != 0 {
         return 0;
     }
     let Ok(name) = name else { return 0 };
-    let Some(p) = env_value(b"HOSTALIASES") else { return 0 };
-    let Ok(mut z) = TryVec::from_slice(p) else { return 0 };
+    let Some(mut z) = conv::with_scope(|scope| env_value(scope, b"HOSTALIASES").and_then(|p| TryVec::from_slice(p).ok())) else {
+        return 0;
+    };
     if z.push(0).is_err() {
         return 0;
     }

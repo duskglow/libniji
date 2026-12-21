@@ -599,13 +599,13 @@ fn carry_initial_words() {
             0 => {}
             v => t.store(v, Release),
         };
-        let words = |b: &niji_rt::tls::ThreadBlock| {
+        fn block_words(b: &niji_rt::tls::ThreadBlock) -> impl Iterator<Item = &AtomicUsize> {
             [&b.tls_dtors, &b.heap_cache, &b.thread, &b.locale, &b.ctype_b, &b.ctype_toupper, &b.ctype_tolower, &b.res, &b.view, &b.wclass]
                 .into_iter()
                 .chain(&b.lconv)
                 .chain(&b.cache)
-        };
-        words(from).zip(words(to)).for_each(|(f, t)| move_word(f, t));
+        }
+        block_words(from).zip(block_words(to)).for_each(|(f, t)| move_word(f, t));
         for (f, t) in [(&from.errno, &to.errno), (&from.h_errno, &to.h_errno)] {
             match f.swap(0, AcqRel) {
                 0 => {}

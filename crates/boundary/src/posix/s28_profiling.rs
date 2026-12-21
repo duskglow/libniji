@@ -434,13 +434,13 @@ pub fn probe_run(mcount: bool, n: u32) {
 /// `gmon.out` or `$GMON_OUT_PREFIX.<pid>` (secure_getenv), NUL-terminated, in `buf`: its length.
 fn out_name(buf: &mut [u8; 4096]) -> Option<usize> {
     let mut len = 0usize;
-    let mut put = |bytes: &[u8]| -> Option<()> {
-        let end = len.checked_add(bytes.len()).filter(|&e| e < 4096)?;
-        buf.get_mut(len..end)?.copy_from_slice(bytes);
-        len = end;
-        Some(())
-    };
     crate::conv::with_scope(|scope| {
+        let mut put = |bytes: &[u8]| -> Option<()> {
+            let end = len.checked_add(bytes.len()).filter(|&e| e < 4096)?;
+            buf.get_mut(len..end)?.copy_from_slice(bytes);
+            len = end;
+            Some(())
+        };
         match crate::process::secure_getenv(b"GMON_OUT_PREFIX").map(|a| crate::strz::env_value(scope, a)) {
             Some(prefix) => {
                 let mut digits = [0u8; 20];
@@ -460,9 +460,9 @@ fn out_name(buf: &mut [u8; 4096]) -> Option<usize> {
             }
             None => put(b"gmon.out")?,
         }
-        put(b"\0")?;
-        Some(len)
-    })
+        put(b"\0")
+    })?;
+    Some(len)
 }
 
 // UNSAFE(slice): write_out views the histogram monstartup mapped, which is never unmapped.
