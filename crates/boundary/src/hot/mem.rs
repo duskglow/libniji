@@ -507,6 +507,36 @@ unsafe fn fill_rep(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
     d
 }
 
+/// Overlap-safe copy of `1 <= n <= SMALL_MAX` bytes from `s` to `d` without forming slices.
+///
+/// # Safety
+/// The kernel contract (module documentation).
+// UNSAFE(hot-kernel): exposes `move_small` for raw-pointer moves in `conv`.
+#[allow(unsafe_code)]
+#[inline(never)]
+pub(crate) unsafe fn move_small_raw(d: *mut u8, s: *const u8, n: usize) {
+    // UNSAFE(hot-kernel) SAFETY: the function's contract.
+    #[allow(unsafe_code)]
+    unsafe {
+        move_small(d, s, n);
+    }
+}
+
+/// Fill `1 <= n <= SMALL_MAX` bytes at `d` with `c` without forming slices.
+///
+/// # Safety
+/// `1 <= n <= SMALL_MAX` and `d` is valid for writing `n` bytes.
+// UNSAFE(hot-kernel): exposes `fill_small` for raw-pointer fills in `conv`.
+#[allow(unsafe_code)]
+#[inline(never)]
+pub(crate) unsafe fn fill_small_raw(d: *mut u8, c: u8, n: usize) {
+    // UNSAFE(hot-kernel) SAFETY: the function's contract.
+    #[allow(unsafe_code)]
+    unsafe {
+        fill_small(d, c, n);
+    }
+}
+
 /// The checked fill for sizes outside the kernels' range (and 0).
 ///
 /// # Safety
@@ -517,9 +547,9 @@ unsafe fn fill_rep(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
 unsafe fn fill_checked(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
     // UNSAFE(hot-kernel) SAFETY: the function's contract, unchanged.
     #[allow(unsafe_code)]
-    let r = unsafe { conv::buf_mut(d, n) };
+    let r = unsafe { conv::buf_uninit(d, n) };
     // `black_box`: as in `move_checked`.
-    ret::same(core::hint::black_box(d), r.map(|b| conv::fill(b, c)))
+    ret::same(core::hint::black_box(d), r.map(|b| conv::fill_uninit(b, c)))
 }
 
 /// The copy entry's other sizes (from the direct entry, machine/fold.S): 65-128 always, every kernel size without NULL folding (both

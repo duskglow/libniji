@@ -1002,3 +1002,116 @@ fn concurrent_dlopen_dlclose_and_tls_get_addr_across_reused_module_ids() {
     assert_eq!(o.status.code(), Some(0), "on libniji: {out} {}", String::from_utf8_lossy(&o.stderr));
     assert!(out.contains("concurrent tls reuse: ok"), "unexpected stdout: {out}");
 }
+
+/// Read the first four code bytes of every defined `STT_FUNC` symbol in `elf` whose name begins
+/// with `prefix` (works on both relocatable `.o` files and linked ELF64 shared objects).
+fn elf_func_prologues(elf: &[u8], prefix: &str) -> Vec<(String, [u8; 4])> {
+    let u16_at = |at: usize| -> u16 {
+        let b: [u8; 2] = elf.get(at..at.checked_add(2).unwrap()).unwrap().try_into().unwrap();
+        u16::from_le_bytes(b)
+    };
+    let u32_at = |at: usize| -> u32 {
+        let b: [u8; 4] = elf.get(at..at.checked_add(4).unwrap()).unwrap().try_into().unwrap();
+        u32::from_le_bytes(b)
+    };
+    let u64_at = |at: usize| -> u64 {
+        let b: [u8; 8] = elf.get(at..at.checked_add(8).unwrap()).unwrap().try_into().unwrap();
+        u64::from_le_bytes(b)
+    };
+    assert!(elf.starts_with(b"\x7fELF\x02\x01"), "expected ELF64 little-endian object");
+    let shoff = usize::try_from(u64_at(40)).unwrap();
+    let shentsize = usize::from(u16_at(58));
+    let shnum = usize::from(u16_at(60));
+    let sh_at = |idx: usize| shoff.checked_add(idx.checked_mul(shentsize).unwrap()).unwrap();
+
+    let mut out = Vec::new();
+    for i in 0..shnum {
+        let sh = sh_at(i);
+        if u32_at(sh.checked_add(4).unwrap()) != 2 {
+            continue; // not SHT_SYMTAB
+        }
+        let sym_off = usize::try_from(u64_at(sh.checked_add(24).unwrap())).unwrap();
+        let sym_size = usize::try_from(u64_at(sh.checked_add(32).unwrap())).unwrap();
+        let str_idx = usize::try_from(u32_at(sh.checked_add(40).unwrap())).unwrap();
+        let sym_ent = usize::try_from(u64_at(sh.checked_add(56).unwrap())).unwrap();
+        let str_sh = sh_at(str_idx);
+        let str_off = usize::try_from(u64_at(str_sh.checked_add(24).unwrap())).unwrap();
+        let str_size = usize::try_from(u64_at(str_sh.checked_add(32).unwrap())).unwrap();
+        let strtab = elf.get(str_off..str_off.checked_add(str_size).unwrap()).unwrap();
+
+        let count = sym_size.checked_div(sym_ent).unwrap();
+        for s in 0..count {
+            let e = sym_off.checked_add(s.checked_mul(sym_ent).unwrap()).unwrap();
+            let st_name = usize::try_from(u32_at(e)).unwrap();
+            let st_info = *elf.get(e.checked_add(4).unwrap()).unwrap();
+            let st_shndx = usize::from(u16_at(e.checked_add(6).unwrap()));
+            let st_value = u64_at(e.checked_add(8).unwrap());
+            if st_info & 0xf != 2 || st_shndx == 0 || st_shndx >= shnum {
+                continue; // not a defined STT_FUNC in a normal section
+            }
+            let raw = strtab.get(st_name..).unwrap();
+            let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+            let name = core::str::from_utf8(raw.get(..end).unwrap()).unwrap_or("");
+            if !name.starts_with(prefix) {
+                continue;
+            }
+            let sec = sh_at(st_shndx);
+            let sec_addr = u64_at(sec.checked_add(16).unwrap());
+            let sec_off = usize::try_from(u64_at(sec.checked_add(24).unwrap())).unwrap();
+            let rel = usize::try_from(st_value.checked_sub(sec_addr).unwrap()).unwrap();
+            let off = sec_off.checked_add(rel).unwrap();
+            let bytes: [u8; 4] = elf.get(off..off.checked_add(4).unwrap()).unwrap().try_into().unwrap();
+            out.push((name.to_string(), bytes));
+        }
+    }
+    out
+}
+
+/// no spec clause (x86-64 psABI / Intel CET IBT): every TLSDESC trampoline in `tlsdesc.S` is
+/// entered via indirect `call *(%rax)` and must begin with `endbr64` (`f3 0f 1e fa`).
+#[test]
+fn tlsdesc_entry_points_begin_with_endbr64() {
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler; tlsdesc.S endbr64 check skipped");
+        return;
+    }
+    let d = Scratch::new("niji-tlsdesc-endbr64");
+    let obj = d.0.join("tlsdesc.o");
+    let src = root().join("csys/src/machine/tlsdesc.S");
+    cc(&d.0, &["-c", src.to_str().unwrap(), "-o", obj.to_str().unwrap()]);
+    let bytes = std::fs::read(&obj).unwrap();
+    let entries = elf_func_prologues(&bytes, "niji_machine_ld_tlsdesc_");
+    const ENDBR64: [u8; 4] = [0xf3, 0x0f, 0x1e, 0xfa];
+    for req in ["niji_machine_ld_tlsdesc_static", "niji_machine_ld_tlsdesc_dynamic", "niji_machine_ld_tlsdesc_ondemand"] {
+        let got = entries.iter().find(|(n, _)| n == req).map(|(_, b)| *b);
+        assert_eq!(got, Some(ENDBR64), "{req} in tlsdesc.o must begin with endbr64 (f3 0f 1e fa), got {got:02x?}");
+    }
+    for (name, got) in &entries {
+        assert_eq!(*got, ENDBR64, "{name} in tlsdesc.o must begin with endbr64 (f3 0f 1e fa), got {got:02x?}");
+    }
+}
+
+/// no spec clause (x86-64 psABI / Intel CET IBT): every TLSDESC trampoline symbol present in the
+/// built `ld.so` and `libc.so.6` products begins with `endbr64` (`f3 0f 1e fa`).
+#[test]
+fn ld_so_tlsdesc_entries_begin_with_endbr64() {
+    const ENDBR64: [u8; 4] = [0xf3, 0x0f, 0x1e, 0xfa];
+    let ld_path = root().join("target/niji/ld-linux-x86-64.so.2");
+    let libc_path = root().join("target/niji/libc.so.6");
+    assert!(ld_path.exists() && libc_path.exists(), "the products are missing: run `cargo xtask so`");
+
+    let ld_bytes = std::fs::read(&ld_path).unwrap();
+    let ld_entries = elf_func_prologues(&ld_bytes, "niji_machine_ld_tlsdesc_");
+    for req in ["niji_machine_ld_tlsdesc_static", "niji_machine_ld_tlsdesc_dynamic", "niji_machine_ld_tlsdesc_ondemand"] {
+        let got = ld_entries.iter().find(|(n, _)| n == req).map(|(_, b)| *b);
+        assert_eq!(got, Some(ENDBR64), "{req} in ld-linux-x86-64.so.2 must begin with endbr64, got {got:02x?}");
+    }
+    for (name, got) in &ld_entries {
+        assert_eq!(*got, ENDBR64, "{name} in ld-linux-x86-64.so.2 must begin with endbr64, got {got:02x?}");
+    }
+
+    let libc_bytes = std::fs::read(&libc_path).unwrap();
+    for (name, got) in elf_func_prologues(&libc_bytes, "niji_machine_ld_tlsdesc_") {
+        assert_eq!(got, ENDBR64, "{name} in libc.so.6 must begin with endbr64, got {got:02x?}");
+    }
+}

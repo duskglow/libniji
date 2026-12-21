@@ -21,6 +21,7 @@ use niji_legacy::sys_compat;
 
 use crate::conv;
 use crate::export;
+use crate::ffi;
 use crate::nr;
 use crate::posix::{cptr, s03_memory};
 use crate::process;
@@ -329,9 +330,40 @@ pub extern "C" fn getdtablesize() -> c_int {
     ret::int(sys_compat::sysconf(&CSys, &CSys, &process::ProcessAux, 4).map(|v| v.unwrap_or(2_147_483_647)))
 }}
 
+/// Whether x86-64 Linux system call `nr` (with second argument `a2`) consumes a sixth kernel
+/// argument (the seventh C argument of `syscall(2)`, passed on the caller's stack).
+fn syscall_needs_arg6(nr: c_long, a2: c_long) -> bool {
+    if nr == 202 {
+        // futex(uaddr, op, val, timeout/val2, uaddr2, val3): kernel narrows op to 32-bit int;
+        // only ops using val3 take arg6.
+        return matches!((a2 & 0xffff_ffff) & !(128 | 256), 4 | 5 | 9 | 10 | 12);
+    }
+    // mmap, sendto, recvfrom, mbind, pselect6, splice, move_pages, epoll_pwait,
+    // process_vm_readv, process_vm_writev, copy_file_range, preadv2, pwritev2,
+    // io_pgetevents, io_uring_enter, epoll_pwait2, futex_wait, setxattrat, getxattrat.
+    matches!(nr, 9 | 44 | 45 | 237 | 270 | 275 | 279 | 281 | 310 | 311 | 326 | 327 | 328 | 333 | 426 | 441 | 455 | 463 | 464)
+}
+
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_syscall7(nr: c_long, a: c_long, b: c_long, c: c_long, d: c_long, e: c_long, f: c_long) -> c_long {
     ret::long(raw::syscall(nr, [a, b, c, d, e, f]))
+}}
+
+fn syscall_va(nr: c_long, ap: usize) -> Result<c_long, Errno> {
+    // The first five variadic arguments live in the register save area (%rsi..%r9); only the
+    // sixth reads the caller's stack (8(%rsp)), so fetch it only when `nr` uses it.
+    let a = ffi::niji_va_long(ap);
+    let b = ffi::niji_va_long(ap);
+    let c = ffi::niji_va_long(ap);
+    let d = ffi::niji_va_long(ap);
+    let e = ffi::niji_va_long(ap);
+    let f = if syscall_needs_arg6(nr, b) { ffi::niji_va_long(ap) } else { 0 };
+    raw::syscall(nr, [a, b, c, d, e, f])
+}
+
+export! { "NIJI_PRIVATE";
+pub extern "C" fn niji_syscall_va(nr: c_long, ap: *mut c_void) -> c_long {
+    ret::long(syscall_va(nr, conv::addr(ap)))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -542,3 +574,28 @@ pub extern "C" fn modify_ldt(func: c_int, ptr: *mut c_void, bytecount: c_ulong) 
         }
     }))
 }}
+
+#[cfg(test)]
+mod tests {
+    use super::syscall_needs_arg6;
+
+    // s24_6_c_5 (no spec clause for stack-frame boundary): only 6-argument x86-64 Linux syscalls
+    // request the seventh C argument from the caller's stack.
+    #[test]
+    fn syscall_arg6_classification() {
+        assert!(!syscall_needs_arg6(39, 0)); // getpid
+        assert!(!syscall_needs_arg6(3, 0)); // close
+        assert!(!syscall_needs_arg6(202, 0)); // futex FUTEX_WAIT
+        assert!(!syscall_needs_arg6(202, 1 | 128)); // futex FUTEX_WAKE_PRIVATE
+        assert!(!syscall_needs_arg6(100_000, 0)); // unknown -> ENOSYS
+        assert!(syscall_needs_arg6(9, 0)); // mmap
+        assert!(syscall_needs_arg6(44, 0)); // sendto
+        assert!(syscall_needs_arg6(45, 0)); // recvfrom
+        assert!(syscall_needs_arg6(202, 9 | 128)); // futex FUTEX_WAIT_BITSET_PRIVATE
+        assert!(syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0009u64.to_ne_bytes()))); // futex FUTEX_WAIT_BITSET with non-zero upper 32 bits
+        assert!(syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0089u64.to_ne_bytes()))); // futex FUTEX_WAIT_BITSET_PRIVATE with non-zero upper 32 bits
+        assert!(!syscall_needs_arg6(202, i64::from_ne_bytes(0xdead_beef_0000_0000u64.to_ne_bytes()))); // futex FUTEX_WAIT with non-zero upper 32 bits
+        assert!(syscall_needs_arg6(281, 0)); // epoll_pwait
+        assert!(syscall_needs_arg6(426, 0)); // io_uring_enter
+    }
+}

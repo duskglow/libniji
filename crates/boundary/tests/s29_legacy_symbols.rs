@@ -574,6 +574,209 @@ fn sym_xdrstdio_create() {
     assert_eq!(fclose(fp), 0);
     let _ = std::fs::remove_file(path.to_str().unwrap());
 }
+
+/// no spec clause: re-entrant XDR calls (and destroy) inside `readit`/`writeit` callbacks must not
+/// alias `RecState` or corrupt/UAF the stream.
+#[test]
+fn xdrrec_reentrant_callbacks_do_not_alias_or_corrupt() {
+    use core::cell::Cell;
+    use core::ffi::{c_char, c_int};
+    use niji_boundary::posix::s29_legacy::Xdr;
+    use niji_boundary::posix::s29_xdr_streams as xs;
+    use niji_boundary::selftest::opaque;
+    use xdr_streams::*;
+
+    thread_local! {
+        static TARGET_X: Cell<*mut Xdr> = const { Cell::new(core::ptr::null_mut()) };
+        static HITS: Cell<u32> = const { Cell::new(0) };
+        static DO_DESTROY: Cell<bool> = const { Cell::new(false) };
+        static RD_DATA: core::cell::RefCell<(Vec<u8>, usize)> = const { core::cell::RefCell::new((Vec::new(), 0)) };
+        static WR_DATA: core::cell::RefCell<Vec<Vec<u8>>> = const { core::cell::RefCell::new(Vec::new()) };
+    }
+
+    extern "C" fn reentrant_wr(_h: *mut c_char, b: *mut c_char, n: c_int) -> c_int {
+        let len = usize::try_from(n).unwrap_or(0);
+        let mut v = vec![0u8; len];
+        if len > 0 {
+            opaque::memcpy(v.as_mut_ptr().cast(), b.cast_const().cast(), len);
+        }
+        WR_DATA.with_borrow_mut(|w| w.push(v));
+        let x = TARGET_X.get();
+        if !x.is_null() {
+            HITS.set(HITS.get().saturating_add(1));
+            if DO_DESTROY.get() {
+                (xs::REC_OPS.x_destroy.unwrap())(x);
+            } else {
+                let probe = 99i32;
+                assert_eq!((xs::REC_OPS.x_putint32.unwrap())(x, &probe), 0, "re-entrant putint32 must fail");
+                assert_eq!((xs::REC_OPS.x_getpostn.unwrap())(x), u32::MAX, "re-entrant getpostn must report unknown");
+                assert!((xs::REC_OPS.x_inline.unwrap())(x, 4).is_null(), "re-entrant inline must return NULL");
+                assert_eq!(xs::niji_compat_xdrrec_endofrecord(x, 1), 0, "re-entrant endofrecord must fail");
+            }
+        }
+        n
+    }
+
+    extern "C" fn reentrant_rd(_h: *mut c_char, b: *mut c_char, n: c_int) -> c_int {
+        let x = TARGET_X.get();
+        if !x.is_null() {
+            HITS.set(HITS.get().saturating_add(1));
+            let mut probe = 0x5ai32;
+            assert_eq!((xs::REC_OPS.x_getint32.unwrap())(x, &mut probe), 0, "re-entrant getint32 must fail");
+            assert_eq!(probe, 0x5a);
+            assert_eq!(xs::niji_compat_xdrrec_skiprecord(x), 0, "re-entrant skiprecord must fail");
+            assert_eq!(xs::niji_compat_xdrrec_eof(x), 1, "re-entrant eof must report true");
+        }
+        RD_DATA.with_borrow_mut(|(data, off)| {
+            let cap = usize::try_from(n).unwrap_or(0);
+            let k = data.len().saturating_sub(*off).min(cap);
+            if k == 0 {
+                return -1;
+            }
+            opaque::memcpy(b.cast(), data.get(*off..).unwrap_or_default().as_ptr().cast(), k);
+            *off = off.saturating_add(k);
+            c_int::try_from(k).unwrap_or(-1)
+        })
+    }
+
+    WR_DATA.with_borrow_mut(Vec::clear);
+    HITS.set(0);
+    DO_DESTROY.set(false);
+    let mut x = blank(0);
+    let xp: *mut Xdr = &raw mut x;
+    xs::niji_compat_xdrrec_create(xp, 0, 0, core::ptr::null_mut(), Some(reentrant_rd), Some(reentrant_wr));
+    TARGET_X.set(xp);
+    let v42 = 42i32;
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(xp, &v42), 1);
+    assert_eq!(xs::niji_compat_xdrrec_endofrecord(xp, 1), 1);
+    assert_eq!(HITS.get(), 1);
+    assert_eq!(WR_DATA.with_borrow(|w| w.iter().map(|b| unhex(b)).collect::<Vec<_>>()), ["800000040000002a"]);
+    let v7 = 7i32;
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(xp, &v7), 1);
+    assert_eq!(xs::niji_compat_xdrrec_endofrecord(xp, 1), 1);
+    assert_eq!(HITS.get(), 2);
+    TARGET_X.set(core::ptr::null_mut());
+    (xs::REC_OPS.x_destroy.unwrap())(xp);
+
+    RD_DATA.with_borrow_mut(|s| *s = (hex("80000008 0000000b 00000016"), 0));
+    HITS.set(0);
+    let mut x = blank(1);
+    let xp: *mut Xdr = &raw mut x;
+    xs::niji_compat_xdrrec_create(xp, 0, 0, core::ptr::null_mut(), Some(reentrant_rd), Some(reentrant_wr));
+    TARGET_X.set(xp);
+    assert_eq!(xs::niji_compat_xdrrec_skiprecord(xp), 1);
+    let mut a = 0i32;
+    let mut b = 0i32;
+    assert_eq!((xs::REC_OPS.x_getint32.unwrap())(xp, &mut a), 1);
+    assert_eq!((xs::REC_OPS.x_getint32.unwrap())(xp, &mut b), 1);
+    assert_eq!((a, b), (0xb, 0x16));
+    assert_eq!(HITS.get(), 1);
+    TARGET_X.set(core::ptr::null_mut());
+    (xs::REC_OPS.x_destroy.unwrap())(xp);
+
+    WR_DATA.with_borrow_mut(Vec::clear);
+    HITS.set(0);
+    DO_DESTROY.set(true);
+    let mut x = blank(0);
+    let xp: *mut Xdr = &raw mut x;
+    xs::niji_compat_xdrrec_create(xp, 0, 0, core::ptr::null_mut(), Some(reentrant_rd), Some(reentrant_wr));
+    TARGET_X.set(xp);
+    let v99 = 99i32;
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(xp, &v99), 1);
+    assert_eq!(xs::niji_compat_xdrrec_endofrecord(xp, 1), 1);
+    assert_eq!(HITS.get(), 1);
+    TARGET_X.set(core::ptr::null_mut());
+    DO_DESTROY.set(false);
+    assert!(x.x_private.is_null(), "re-entrant destroy must detach x_private");
+    let v1 = 1i32;
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(&raw mut x, &v1), 0, "subsequent calls on destroyed stream must fail");
+}
+
+/// no spec clause: `xdrrec` and `xdrstdio` ops reject NULL/unaligned pointers and allow zero-length NULL byte ops.
+#[test]
+fn xdr_streams_null_and_unaligned_pointers() {
+    use core::ffi::{c_char, c_long};
+    use niji_boundary::posix::s29_legacy::Xdr;
+    use niji_boundary::posix::s29_xdr_streams as xs;
+    use xdr_streams::*;
+
+    let mut raw_xdr = [0u64; 16];
+    let bad_xdr = raw_xdr.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<Xdr>();
+    let mut raw_val = [0u64; 2];
+    let bad_long = raw_val.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<c_long>();
+    let bad_i32 = raw_val.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<i32>();
+    let mut lv: c_long = 1;
+    let mut iv: i32 = 2;
+
+    xs::niji_compat_xdrrec_create(core::ptr::null_mut(), 0, 0, core::ptr::null_mut(), None, None);
+    xs::niji_compat_xdrrec_create(bad_xdr, 0, 0, core::ptr::null_mut(), None, None);
+    xs::niji_compat_xdrstdio_create(core::ptr::null_mut(), core::ptr::null_mut(), 0);
+    xs::niji_compat_xdrstdio_create(bad_xdr, core::ptr::null_mut(), 0);
+
+    let mut null_priv = blank(0);
+    let mut bad_priv = blank(0);
+    bad_priv.x_private = raw_val.as_mut_ptr().cast::<u8>().wrapping_add(1).cast::<c_char>();
+    for x in [core::ptr::null_mut(), bad_xdr, &raw mut null_priv, &raw mut bad_priv] {
+        assert_eq!((xs::REC_OPS.x_getlong.unwrap())(x, &mut lv), 0);
+        assert_eq!((xs::REC_OPS.x_putlong.unwrap())(x, &lv), 0);
+        assert_eq!((xs::REC_OPS.x_getint32.unwrap())(x, &mut iv), 0);
+        assert_eq!((xs::REC_OPS.x_putint32.unwrap())(x, &iv), 0);
+        assert_eq!((xs::REC_OPS.x_getbytes.unwrap())(x, core::ptr::null_mut(), 0), 0);
+        assert_eq!((xs::REC_OPS.x_putbytes.unwrap())(x, core::ptr::null(), 0), 0);
+        assert_eq!((xs::REC_OPS.x_getpostn.unwrap())(x), u32::MAX);
+        assert!((xs::REC_OPS.x_inline.unwrap())(x, 4).is_null());
+        assert_eq!(xs::niji_compat_xdrrec_endofrecord(x, 1), 0);
+        assert_eq!(xs::niji_compat_xdrrec_skiprecord(x), 0);
+        assert_eq!(xs::niji_compat_xdrrec_eof(x), 1);
+        (xs::REC_OPS.x_destroy.unwrap())(x);
+    }
+
+    let mut p = pipe("80000008 00000001 00000002", 64);
+    let mut x = rec(1, 0, &mut p);
+    assert_eq!(xs::niji_compat_xdrrec_skiprecord(&mut x), 1);
+    assert_eq!((xs::REC_OPS.x_getlong.unwrap())(&mut x, core::ptr::null_mut()), 0);
+    assert_eq!((xs::REC_OPS.x_getlong.unwrap())(&mut x, bad_long), 0);
+    assert_eq!((xs::REC_OPS.x_putlong.unwrap())(&mut x, core::ptr::null()), 0);
+    assert_eq!((xs::REC_OPS.x_putlong.unwrap())(&mut x, bad_long.cast_const()), 0);
+    assert_eq!((xs::REC_OPS.x_getint32.unwrap())(&mut x, core::ptr::null_mut()), 0);
+    assert_eq!((xs::REC_OPS.x_getint32.unwrap())(&mut x, bad_i32), 0);
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(&mut x, core::ptr::null()), 0);
+    assert_eq!((xs::REC_OPS.x_putint32.unwrap())(&mut x, bad_i32.cast_const()), 0);
+    assert_eq!((xs::REC_OPS.x_getbytes.unwrap())(&mut x, core::ptr::null_mut(), 0), 1);
+    assert_eq!((xs::REC_OPS.x_putbytes.unwrap())(&mut x, core::ptr::null(), 0), 1);
+    assert_eq!((xs::REC_OPS.x_getbytes.unwrap())(&mut x, core::ptr::null_mut(), 4), 0);
+    assert_eq!((xs::REC_OPS.x_putbytes.unwrap())(&mut x, core::ptr::null(), 4), 0);
+    assert_eq!(get(&mut x), "1/1");
+    destroy(&mut x);
+
+    for x in [core::ptr::null_mut(), bad_xdr, &raw mut null_priv] {
+        assert_eq!((xs::STDIO_OPS.x_getlong.unwrap())(x, &mut lv), 0);
+        assert_eq!((xs::STDIO_OPS.x_putlong.unwrap())(x, &lv), 0);
+        assert_eq!((xs::STDIO_OPS.x_getint32.unwrap())(x, &mut iv), 0);
+        assert_eq!((xs::STDIO_OPS.x_putint32.unwrap())(x, &iv), 0);
+        assert_eq!((xs::STDIO_OPS.x_getbytes.unwrap())(x, core::ptr::null_mut(), 0), 0);
+        assert_eq!((xs::STDIO_OPS.x_putbytes.unwrap())(x, core::ptr::null(), 0), 0);
+        assert_eq!((xs::STDIO_OPS.x_getpostn.unwrap())(x), u32::MAX);
+        assert_eq!((xs::STDIO_OPS.x_setpostn.unwrap())(x, 0), 0);
+        (xs::STDIO_OPS.x_destroy.unwrap())(x);
+    }
+
+    let path = tmp("nullcheck", &hex("00000005"));
+    let fp = fopen(path.as_ptr(), c"r".as_ptr());
+    assert!(!fp.is_null());
+    let mut sx = blank(1);
+    xs::niji_compat_xdrstdio_create(&mut sx, fp, 1);
+    assert_eq!((xs::STDIO_OPS.x_getlong.unwrap())(&mut sx, core::ptr::null_mut()), 0);
+    assert_eq!((xs::STDIO_OPS.x_getlong.unwrap())(&mut sx, bad_long), 0);
+    assert_eq!((xs::STDIO_OPS.x_getint32.unwrap())(&mut sx, core::ptr::null_mut()), 0);
+    assert_eq!((xs::STDIO_OPS.x_getint32.unwrap())(&mut sx, bad_i32), 0);
+    assert_eq!((xs::STDIO_OPS.x_getbytes.unwrap())(&mut sx, core::ptr::null_mut(), 0), 1);
+    assert_eq!((xs::STDIO_OPS.x_getbytes.unwrap())(&mut sx, core::ptr::null_mut(), 4), 0);
+    assert_eq!(get(&mut sx), "1/5");
+    destroy(&mut sx);
+    assert_eq!(fclose(fp), 0);
+    let _ = std::fs::remove_file(path.to_str().unwrap());
+}
 symbol!(sym_xencrypt, "xencrypt", "29", "2.2.5", r##""##);
 symbol!(sym_xprt_register, "xprt_register", "29", "2.2.5", r##""##);
 symbol!(sym_xprt_unregister, "xprt_unregister", "29", "2.2.5", r##""##);
