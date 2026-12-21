@@ -356,19 +356,80 @@ const ADMIN: &str = "/etc/niji/execstack.d";
 /// The vendor's fragments.
 const VENDOR: &str = "/usr/lib/niji/execstack.d";
 
-/// The namespace's base (`$D` the corpus directory): a tmpfs on `$D/ns` holding the overlays'
-/// upper directories and `$D/ns/obj`, a trusted directory holding a copy of `libx.so`; both
-/// fragment directories made (empty, root-owned, mode 0755).
+/// The namespace's base (`$D` the corpus directory, `$LD` the loader): pivots to a fresh
+/// namespace-root-owned tmpfs root with `/usr` owned by root and writable overlays on `/etc` and
+/// `/usr/lib`, so every ancestor from `/` to `/usr/lib/niji/obj/libx.so` and both fragment
+/// directories are namespace-root-owned (mode 0755).
 const NS_BASE: &str = r#"set -e
+PATH="$PATH:/usr/sbin:/sbin"
 mount -t tmpfs -o mode=0755 t "$D/ns"
-mkdir "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl" "$D/ns/obj"
-mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" /etc
+mkdir -m 0755 "$D/ns/root" "$D/ns/ue" "$D/ns/we" "$D/ns/ul" "$D/ns/wl"
+mount -t tmpfs -o mode=0755 t "$D/ns/root"
+R="$D/ns/root"
+mkdir -m 0755 "$R/old" "$R/etc" "$R/usr" "$R/usr/lib" "$R/proc" "$R/dev" "$R/run" "$R/tmp"
+mount -t overlay o -o "lowerdir=/etc,upperdir=$D/ns/ue,workdir=$D/ns/we" "$R/etc"
 # the host's cache shows an unmapped owner here and would add a record to every case
-rm -f /etc/ld.so.cache
-mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" /usr/lib
-mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d
-chmod 0755 /etc/niji /etc/niji/execstack.d /usr/lib/niji /usr/lib/niji/execstack.d
-cp "$D/libx.so" "$D/ns/obj/libx.so""#;
+rm -f "$R/etc/ld.so.cache"
+mount -t overlay o -o "lowerdir=/usr/lib,upperdir=$D/ns/ul,workdir=$D/ns/wl" "$R/usr/lib"
+for e in /usr/*; do
+  b=$(basename "$e")
+  [ "$b" = lib ] && continue
+  if [ -L "$e" ]; then
+    ln -s "$(readlink "$e")" "$R/usr/$b"
+  elif [ -d "$e" ]; then
+    mkdir -m 0755 "$R/usr/$b"
+    mount --rbind "$e" "$R/usr/$b"
+  fi
+done
+for b in bin sbin lib lib64 lib32 libx32; do
+  e="/$b"
+  if [ -L "$e" ]; then
+    ln -s "$(readlink "$e")" "$R/$b"
+  elif [ -d "$e" ]; then
+    mkdir -m 0755 "$R/$b"
+    mount --rbind "$e" "$R/$b"
+  fi
+done
+mount -t proc proc "$R/proc"
+case "$D" in
+  /dev/*)
+    mount -t tmpfs -o mode=0755 t "$R/dev"
+    for n in null zero urandom; do
+      [ -e "/dev/$n" ] && touch "$R/dev/$n" && mount --bind "/dev/$n" "$R/dev/$n"
+    done
+    if [ -L /dev/log ]; then
+      ln -s "$(readlink /dev/log)" "$R/dev/log"
+    elif [ -e /dev/log ]; then
+      touch "$R/dev/log" && mount --bind /dev/log "$R/dev/log"
+    fi
+    ;;
+  *)
+    mount --rbind /dev "$R/dev"
+    ;;
+esac
+if [ -e /dev/log ] || [ -L /dev/log ]; then
+  t=$(readlink -f /dev/log || true)
+  case "$t" in
+    /dev/*) ;;
+    /*) mkdir -p "$R$(dirname "$t")" ;;
+  esac
+fi
+T=$(dirname "$D")
+mkdir -p "$R$T"
+mount --bind "$T" "$R$T"
+LDDIR=$(dirname "$LD")
+if [ ! -e "$R$LDDIR" ]; then
+  mkdir -p "$R$LDDIR"
+  mount --bind "$LDDIR" "$R$LDDIR"
+fi
+cd "$R"
+pivot_root . old
+cd /
+umount -l /old
+rmdir /old 2>/dev/null || true
+mkdir -p /etc/niji/execstack.d /usr/lib/niji/execstack.d /usr/lib/niji/obj
+chmod 0755 /etc /etc/niji /etc/niji/execstack.d /usr /usr/lib /usr/lib/niji /usr/lib/niji/execstack.d /usr/lib/niji/obj
+cp "$D/libx.so" /usr/lib/niji/obj/libx.so"#;
 
 /// Whether this system can run the namespace cases; prints the reason when not.
 fn ns_ok(c: &Corpus) -> bool {
@@ -390,15 +451,15 @@ fn ns_ok(c: &Corpus) -> bool {
 /// Status 98: the base failed; a failing setup panics.
 fn ns(c: &Corpus, setup: &str, argv: &[&str]) -> Output {
     std::fs::create_dir_all(c.d.join("ns")).unwrap();
-    let script = format!("umask 022\n({NS_BASE}\n) || exit 98\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
-    let o = contain::user_ids("sh").args(["-c", &script, "sh"]).args(argv).env("D", &c.d).output().unwrap();
+    let script = format!("umask 022\n({NS_BASE}\n) || exit 98\ncd /\n(set -e\n{setup}\n) || exit 99\nexec env -i \"$@\"\n");
+    let o = contain::user_ids("sh").args(["-c", &script, "sh"]).args(argv).env("D", &c.d).env("LD", &c.ld).output().unwrap();
     assert_ne!(o.status.code(), Some(99), "setup failed: {setup}: {}", String::from_utf8_lossy(&o.stderr));
     o
 }
 
-/// `$D/ns/obj/<name>`: a path in the namespace's trusted object directory.
-fn obj(c: &Corpus, name: &str) -> String {
-    format!("{}/ns/obj/{name}", c.d.display())
+/// `/usr/lib/niji/obj/<name>`: a path whose ancestors from `/` are all trusted in the namespace.
+fn obj(_c: &Corpus, name: &str) -> String {
+    format!("/usr/lib/niji/obj/{name}")
 }
 
 /// The setup writing fragment `dir/name` holding `body` (shell-quoted with single quotes).
@@ -501,7 +562,7 @@ fn exec_stack_allowlist_untrusted() {
     let x = obj(&c, "libx.so");
     let frag = format!("{ADMIN}/x.conf");
     let listed = fragment(ADMIN, "x.conf", &format!("{x}\n"));
-    let dir = format!("{}/ns/obj", c.d.display());
+    let dir = "/usr/lib/niji/obj";
     assert_eq!(ns_dlopen(&c, &p, &format!("{listed}chown 0:0 {frag} {x}\nchmod 0644 {frag}\n"), &[], &x), opened(""), "control");
     for (change, what) in [
         (format!("chown 1 {frag}"), "fragment owned by another user"),
@@ -559,7 +620,7 @@ fn exec_stack_allowlist_literal() {
     }
     let p = c.prog("prog", PROG, &[]);
     let x = obj(&c, "libx.so");
-    let dir = format!("{}/ns/obj", c.d.display());
+    let dir = "/usr/lib/niji/obj";
     for line in [format!("{dir}/*.so"), format!("{dir}/libx.s?"), format!("{dir}/lib[x].so"), format!("{dir}/"), format!("{dir}/*"), format!("{x} "), format!(" {x}"), format!("{x}\r"), "*".to_owned()] {
         assert_eq!(ns_dlopen(&c, &p, &fragment(ADMIN, "x.conf", &format!("{line}\n")), &[], &x), refused(&p, &x), "line {line:?}");
     }
@@ -614,7 +675,7 @@ fn exec_stack_allowlist_start() {
     std::fs::create_dir_all(&ydir).unwrap();
     let libc = &c.flags[c.flags.len() - 3];
     cc(&ydir, "liby.so", "int y_fn(void) { return 1; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-z,execstack", "-Wl,-soname,liby.so", libc]);
-    let objdir = format!("{}/ns/obj", c.d.display());
+    let objdir = "/usr/lib/niji/obj";
     let rpath = format!("-Wl,-rpath,{objdir}");
     let lflag = format!("-L{}", ydir.display());
     let pd = c.prog("prog-dep", PROG, &[&lflag, "-l:liby.so", &rpath]);
@@ -732,6 +793,35 @@ fn exec_stack_allowlist_reports_ignored() {
         assert_eq!(got.len(), 1, "{change}: one record: {got:?}");
         let want = format!("]: ignored {file} ({reason})");
         assert!(got[0].starts_with("<82>niji-trust[") && got[0].contains(&want) && got[0].ends_with(&format!("for {x}")), "{change}: {got:?}");
+    }
+    let _ = std::fs::remove_dir_all(&c.d);
+}
+
+/// no spec clause (COMPAT-19 amendment: every ancestor directory of a listed object must be
+/// trusted and not a symlink). An object in `/usr/lib/niji/anc/sub/libx.so` where `sub` stays
+/// root-owned `0755` is accepted when `anc` is root-owned `0755`, and refused when `anc` is
+/// group-writable, other-writable, or owned by another user.
+#[test]
+fn exec_stack_allowlist_untrusted_ancestor() {
+    let Some(c) = corpus("anc") else { return };
+    if !ns_ok(&c) {
+        return;
+    }
+    let p = c.prog("prog", PROG, &[]);
+    let anc = "/usr/lib/niji/anc";
+    let sub = "/usr/lib/niji/anc/sub";
+    let x = "/usr/lib/niji/anc/sub/libx.so";
+    let base = format!(
+        "mkdir -p {sub}\nchmod 0755 {anc} {sub}\ncp /usr/lib/niji/obj/libx.so {x}\n{}",
+        fragment(ADMIN, "anc.conf", &format!("{x}\n"))
+    );
+    assert_eq!(ns_dlopen(&c, &p, &base, &[], x), opened(""), "control: all ancestors trusted");
+    for (change, what) in [
+        (format!("chmod g+w {anc}"), "ancestor group-writable"),
+        (format!("chmod o+w {anc}"), "ancestor other-writable"),
+        (format!("chown 1 {anc}"), "ancestor owned by another user"),
+    ] {
+        assert_eq!(ns_dlopen(&c, &p, &format!("{base}{change}\n"), &[], x), refused(&p, x), "{what}");
     }
     let _ = std::fs::remove_dir_all(&c.d);
 }

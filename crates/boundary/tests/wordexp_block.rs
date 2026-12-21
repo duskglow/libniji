@@ -9,7 +9,7 @@ use core::ffi::c_void;
 use std::ffi::CString;
 
 use niji_abi::layout::wordexp_t;
-use niji_boundary::posix::s04_strings::memcpy;
+use niji_boundary::selftest::opaque;
 use niji_boundary::posix::s14_search as s;
 
 const DOOFFS: i32 = 1;
@@ -24,7 +24,7 @@ fn in_use() -> i64 {
 
 fn word(addr: usize, i: usize) -> usize {
     let mut v = 0usize;
-    memcpy((&raw mut v).cast(), core::ptr::with_exposed_provenance::<c_void>(addr + 8 * i), 8);
+    opaque::memcpy((&raw mut v).cast(), core::ptr::with_exposed_provenance::<c_void>(addr + 8 * i), 8);
     v
 }
 
@@ -32,7 +32,7 @@ fn text(p: usize) -> String {
     let mut out = Vec::new();
     loop {
         let mut ch = 0u8;
-        memcpy((&raw mut ch).cast(), core::ptr::with_exposed_provenance::<c_void>(p + out.len()), 1);
+        opaque::memcpy((&raw mut ch).cast(), core::ptr::with_exposed_provenance::<c_void>(p + out.len()), 1);
         if ch == 0 {
             return String::from_utf8_lossy(&out).into_owned();
         }

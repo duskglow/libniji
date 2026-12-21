@@ -890,3 +890,80 @@ fn s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called() {
     assert_eq!(got, (Some(127), want, String::new()), "a call that finds no definition (status, stderr, stdout)");
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// s27_1_c_1, s27_1_c_5: `dlopen` (and `ld.so PROGRAM`) on a FIFO with no writer or a non-regular
+/// device fails immediately without blocking under loader locks, returns a descriptive `dlerror`
+/// text, and leaves `dlopen` working afterwards. Guarded by both `alarm(10)` and `timeout 15`.
+#[test]
+fn s27_1_c_1_dlopen_fifo_fails_without_blocking() {
+    let Some((d, ld, libc, crt1)) = setup("fifo") else { return };
+    let fifo = d.join("named.fifo");
+    let _ = std::fs::remove_file(&fifo);
+    assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success(), "mkfifo failed");
+    cc(&d, "libok.so", LIB_OK, &["-nostdlib", "-fPIC", "-shared"]);
+    let prog_src = r#"#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int dl_ctor_count;
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    alarm(10);
+    const char *fifo = argv[1];
+    const char *ok_so = argv[2];
+    void *h = dlopen(fifo, RTLD_NOW);
+    const char *e = dlerror();
+    if (h != NULL || !e || !strstr(e, "not a regular file")) {
+        fprintf(stderr, "fifo RTLD_NOW: h=%p e=%s\n", h, e ? e : "(null)");
+        return 1;
+    }
+    if (dlerror() != NULL) return 2;
+    h = dlopen(fifo, RTLD_NOW | RTLD_NOLOAD);
+    e = dlerror();
+    if (h != NULL || !e || !strstr(e, "not a regular file")) {
+        fprintf(stderr, "fifo NOLOAD: h=%p e=%s\n", h, e ? e : "(null)");
+        return 3;
+    }
+    h = dlopen("/dev/null", RTLD_NOW);
+    e = dlerror();
+    if (h != NULL || !e || !strstr(e, "not a regular file")) {
+        fprintf(stderr, "/dev/null: h=%p e=%s\n", h, e ? e : "(null)");
+        return 4;
+    }
+    h = dlopen(ok_so, RTLD_NOW);
+    if (!h || dl_ctor_count != 1) {
+        fprintf(stderr, "subsequent dlopen failed: %s\n", dlerror());
+        return 5;
+    }
+    return 0;
+}
+"#;
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(
+        &d,
+        "fifoprog",
+        prog_src,
+        &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"],
+    );
+    let o = Command::new("timeout").arg("15").arg(&p).arg(&fifo).arg(d.join("libok.so")).output().unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "dlopen FIFO watchdog test failed (124=timeout/hang): stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    // `ld.so <fifo>` also fails immediately with status 127 without blocking.
+    let o = Command::new("timeout").arg("15").arg(&ld).arg(&fifo).output().unwrap();
+    assert_eq!(
+        o.status.code(),
+        Some(127),
+        "ld.so <fifo> failed (124=timeout/hang): stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("not a regular file"),
+        "ld.so <fifo> stderr: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    std::fs::remove_dir_all(&d).ok();
+}

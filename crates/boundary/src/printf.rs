@@ -1026,6 +1026,7 @@ impl<'a> ToStream<'a> {
 
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
+#[inline(never)]
 fn send(file: &'static [core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
@@ -1079,8 +1080,13 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
     }
     stdio::with(fp, Locking::Locked, |_, file, ext| {
         // The stream's plan cache (D-12.21), under its lock; `%s` alone has its own path.
-        // A hit lends the kept plan (no copy; TAR-TV).
-        let (route, kept) = if fmt == b"%s" { (pf::Planned::Unknown, None) } else { plan_cache(&mut ext.printf_plans).map_or((pf::Planned::Unknown, None), |c| c.route(fmt)) };
+        // A hit lends the kept plan (no copy; TAR-TV). Cookie streams bypass the cache so
+        // re-entrant `fprintf` inside a write callback cannot alias `&mut KeptPlans`.
+        let (route, kept) = if fmt == b"%s" || matches!(ext.kind, sc::Kind::Cookie(_)) {
+            (pf::Planned::Unknown, None)
+        } else {
+            plan_cache(&mut ext.printf_plans).map_or((pf::Planned::Unknown, None), |c| c.route(fmt))
+        };
         if ext.state.policy == niji::stream::Policy::Unbuffered {
             let mut stage = ([0u8; STAGE], 0);
             to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))

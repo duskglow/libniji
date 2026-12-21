@@ -109,18 +109,17 @@ pub(super) fn math_class(path: &str) -> Option<Class> {
 }
 
 /// xtask modules that only implement report or audit commands: (module, the xtask commands to
-/// run when it changes). `policy.rs` (purity, unsafe-audit, csys-audit) runs in every selection
-/// anyway. A module here must not be used by another xtask module outside this table, `main.rs`
-/// and this command (the unit test `audit_modules_are_leaves` checks it); every other xtask
-/// change escalates to FULL.
+/// run when it changes). A module here must not be used by another xtask module outside this
+/// table, `main.rs` and this command (the unit test `audit_modules_are_leaves` checks it); every
+/// other xtask change escalates to FULL. Modules that register checks in `STATIC_CHECKS` (or
+/// helper modules they call) select `"static"` so their own static checks run when they change.
 pub(super) const XTASK_AUDITS: &[(&str, &[&str])] = &[
-    ("xtask/src/policy.rs", &[]),
-    // The one-engine rules, run by policy.rs's purity (as policy.rs: every selection).
-    ("xtask/src/engine_lint.rs", &[]),
-    ("xtask/src/forkalloc.rs", &["fork-locks"]),
-    ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant"]),
-    ("xtask/src/fs_order.rs", &[]),
-    ("xtask/src/trust_open.rs", &[]),
+    ("xtask/src/policy.rs", &["static"]),
+    ("xtask/src/engine_lint.rs", &["static"]),
+    ("xtask/src/forkalloc.rs", &["fork-locks", "static"]),
+    ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant", "static"]),
+    ("xtask/src/fs_order.rs", &["static"]),
+    ("xtask/src/trust_open.rs", &["static"]),
     // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
     // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by it only.
