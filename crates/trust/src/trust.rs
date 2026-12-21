@@ -550,10 +550,12 @@ mod tests {
     #[test]
     fn uid_map_scan() {
         // The field parser: digits with an optional `+`, nothing else, no overflow.
+        assert_eq!(number(b"0"), Some(0));
+        assert_eq!(number(b"9"), Some(9));
         assert_eq!(number(b"65534"), Some(65_534));
         assert_eq!(number(b"+7"), Some(7));
         assert_eq!(number(b"4294967295"), Some(u32::MAX));
-        for bad in [&b""[..], b"+", b"-1", b"4294967296", b"12a", b" 1", b"\xd9\xa1"] {
+        for bad in [&b""[..], b"+", b"++1", b"-1", b"4294967296", b"4294967300", b"1/", b"1:", b"12a", b" 1", b"\xd9\xa1"] {
             assert_eq!(number(bad), None, "{bad:?}");
         }
         let mut s = UidMapScan::new(65534);

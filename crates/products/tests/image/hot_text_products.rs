@@ -1701,6 +1701,46 @@ fn init_startup_state_statics_are_in_data1() {
     }
 }
 
+/// The overflow-ID cache (`niji::time::OVERFLOW_UID`) is zero-initialised first-use `localtime`
+/// state (`phase! { first_use(localtime), zeroed }`): `xtask/src/coldbss.rs::move_startup_state`
+/// places it in the first-call cluster (`.lbss`, or `.data1` outside the lead member) instead of
+/// a `.bss.*` page of its own, which would add two faults to the first `localtime_r` inside a user
+/// namespace (within `LOCALTIME_RATIO`'s slack). no spec clause (layout of the products).
+#[test]
+fn init_localtime_overflow_uid_is_in_the_first_use_cluster() {
+    let report = std::fs::read_to_string(generated_list("startup-state.tsv")).expect("startup-state.tsv");
+    let phase_section = ".bss.niji.phase.use.4localtime.niji::time::OVERFLOW_UID";
+    let placed: Vec<&str> = report
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split('\t');
+            let (_, section, dest) = (f.next()?, f.next()?, f.next()?);
+            (section == phase_section).then_some(dest)
+        })
+        .collect();
+    assert!(
+        !placed.is_empty() && placed.iter().all(|d| *d == ".lbss" || *d == ".data1"),
+        "localtime state: {phase_section} is not placed in .lbss/.data1 in startup-state.tsv (got {placed:?})"
+    );
+
+    let out = Command::new("objdump").arg("-t").arg(root().join("target/niji/libc.a")).output().expect("objdump");
+    assert!(out.status.success(), "objdump -t libc.a: {}", String::from_utf8_lossy(&out.stderr));
+    let table = String::from_utf8_lossy(&out.stdout).into_owned();
+    let suffix = "4niji4time12OVERFLOW_UID";
+    let sections: Vec<&str> = table
+        .lines()
+        .filter(|l| l.split_whitespace().last().is_some_and(|n| symbol_stem(n).ends_with(suffix)))
+        // `<value> <flags> <section>\t<size> [.hidden ]<name>`
+        .filter_map(|l| l.split_once('\t').and_then(|(a, _)| a.split_whitespace().last()))
+        .filter(|s| *s != "*UND*")
+        .collect();
+    assert!(!sections.is_empty(), "localtime state: no definition of *{suffix} in libc.a");
+    assert!(
+        sections.iter().all(|s| *s == ".lbss" || *s == ".data1"),
+        "localtime state: *{suffix} is in {sections:?}, want .lbss or .data1 (missing phase! declaration?)"
+    );
+}
+
 /// The kernel's fault-around window (64 KiB on the reference hosts): a static program's first text
 /// fault maps the 16 pages from the start of its executable segment.
 const FIRST_WINDOW: u64 = 0x10000;
