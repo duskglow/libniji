@@ -158,3 +158,23 @@ fn s27_1_g_0_unique_table_collisions_find_where_order_and_truncate_chains() {
     t.record(&cluster[7], b"", found(77, 77)).unwrap();
     assert_eq!(t.find(&cluster[7], b""), Some(found(77, 77)));
 }
+
+
+/// s27_1_g_0: repeated `record` and `truncate` rollback cycles (as from failed `dlopen` attempts)
+/// reclaim bucket slots so later unique symbols are never dropped when the table stays small.
+#[test]
+fn s27_1_g_0_unique_table_repeated_truncate_reclaims_buckets() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    t.record(b"anchor_sym", b"", found(1, 1)).unwrap();
+    let mark = t.len();
+    for round in 0..64usize {
+        let name = format!("rolled_back_sym_{round}").into_bytes();
+        t.record(&name, b"", found(2, round as u64)).unwrap();
+        assert_eq!(t.find(&name, b""), Some(found(2, round as u64)), "round {round} visible before rollback");
+        t.truncate(mark);
+        assert_eq!(t.find(&name, b""), None, "round {round} gone after rollback");
+    }
+    t.record(b"final_sym", b"", found(3, 99)).unwrap();
+    assert_eq!(t.find(b"anchor_sym", b""), Some(found(1, 1)));
+    assert_eq!(t.find(b"final_sym", b""), Some(found(3, 99)), "new key after 64 rollbacks must be indexed");
+}
