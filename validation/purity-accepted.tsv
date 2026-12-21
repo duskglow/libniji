@@ -530,7 +530,6 @@ crates/boundary/src/posix/s24_system.rs	getloadavg	op:?	1
 crates/boundary/src/posix/s24_system.rs	ioperm	op:!=	1
 crates/boundary/src/posix/s24_system.rs	modify_ldt	kw:let	1
 crates/boundary/src/posix/s24_system.rs	modify_ldt	kw:match	1
-crates/boundary/src/posix/s24_system.rs	sysinfo	kw:let	1
 crates/boundary/src/posix/s25_ipc.rs	ftok	kw:match	1
 crates/boundary/src/posix/s27_dynlink.rs	__x86_get_cpuid_feature_leaf	kw:for	2
 crates/boundary/src/posix/s27_dynlink.rs	__x86_get_cpuid_feature_leaf	kw:if	1

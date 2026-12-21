@@ -11,16 +11,18 @@
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ulong, c_void, size_t, ssize_t};
 use niji_abi::layout::{sigset_t, struct_aioinit};
+use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 use niji_kernel::mem::{IoVec, IoVecMut, RemoteIoVec};
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{EpollEvent, FdSet, PollFd, SigEvent, Timespec, Timeval};
+use niji_kernel::uapi::{EpollEvent, FdSet, PollFd, SigEvent, SigSet, Timespec, Timeval};
 use niji_legacy::io_compat;
 
 use crate::aio;
 use crate::cancel;
 use crate::conv;
 use crate::export;
+use crate::posix::cptr;
 use crate::raw;
 use crate::ret;
 use crate::strz;
@@ -342,19 +344,49 @@ pub extern "C" fn niji_ioctl3(fd: c_int, request: c_ulong, arg: usize) -> c_int 
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn select(nfds: c_int, r: Option<&mut FdSet>, w: Option<&mut FdSet>, e: Option<&mut FdSet>, timeout: Option<&mut Timeval>) -> c_int {
-    cancel::point(ret::count(io_compat::select(&CP, nfds, r, w, e, timeout)))
+pub extern "C" fn select(nfds: c_int, r: *mut FdSet, w: *mut FdSet, e: *mut FdSet, timeout: *mut Timeval) -> c_int {
+    cancel::point(ret::count(select_raw::<true>(nfds, r, w, e, timeout)))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn __select(nfds: c_int, r: Option<&mut FdSet>, w: Option<&mut FdSet>, e: Option<&mut FdSet>, timeout: Option<&mut Timeval>) -> c_int {
-    ret::count(io_compat::select(&CSys, nfds, r, w, e, timeout))
+pub extern "C" fn __select(nfds: c_int, r: *mut FdSet, w: *mut FdSet, e: *mut FdSet, timeout: *mut Timeval) -> c_int {
+    ret::count(select_raw::<false>(nfds, r, w, e, timeout))
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn pselect(nfds: c_int, r: Option<&mut FdSet>, w: Option<&mut FdSet>, e: Option<&mut FdSet>, timeout: Option<&Timespec>, mask: Option<&sigset_t>) -> c_int {
-    cancel::point(ret::count(io_compat::pselect(&CP, nfds, r, w, e, timeout, conv::sigmask(mask))))
+pub extern "C" fn pselect(nfds: c_int, r: *mut FdSet, w: *mut FdSet, e: *mut FdSet, timeout: *const Timespec, mask: *const sigset_t) -> c_int {
+    cancel::point(ret::count(pselect_raw(nfds, r, w, e, timeout, mask)))
 }}
+
+fn select_raw<const CANCEL: bool>(nfds: c_int, r: *mut FdSet, w: *mut FdSet, e: *mut FdSet, timeout: *mut Timeval) -> KResult<usize> {
+    let n = u32::try_from(nfds).map_err(|_| Errno::EINVAL)?;
+    if timeout.is_null() {
+        return sys::pselect6_raw::<CANCEL>(n, r, w, e, core::ptr::null_mut(), None);
+    }
+    let tv = cptr::read(timeout)?;
+    if tv.sec < 0 || !(0..1_000_000).contains(&tv.usec) {
+        return Err(Errno::EINVAL);
+    }
+    let mut ts = Timespec { sec: tv.sec, nsec: tv.usec.saturating_mul(1000) };
+    let res = sys::pselect6_raw::<CANCEL>(n, r, w, e, core::ptr::from_mut(&mut ts), None);
+    let _ = cptr::write(timeout, Timeval { sec: ts.sec, usec: ts.nsec / 1000 });
+    res
+}
+
+fn pselect_raw(
+    nfds: c_int,
+    r: *mut FdSet,
+    w: *mut FdSet,
+    e: *mut FdSet,
+    timeout: *const Timespec,
+    mask: *const sigset_t,
+) -> KResult<usize> {
+    let n = u32::try_from(nfds).map_err(|_| Errno::EINVAL)?;
+    let mut ts = cptr::read_opt(timeout)?;
+    let sig = cptr::read_opt(mask.cast::<u64>())?.map(|w0| SigSet(w0 & !(1u64 << 31)));
+    let tsp = ts.as_mut().map_or(core::ptr::null_mut(), core::ptr::from_mut);
+    sys::pselect6_raw::<true>(n, r, w, e, tsp, sig.as_ref())
+}
 
 export! { "GLIBC_2.15";
 pub extern "C" fn __fdelt_chk(d: c_long) -> c_long {
@@ -490,23 +522,23 @@ pub extern "C" fn fallocate64(fd: c_int, mode: c_int, off: i64, len: i64) -> c_i
 }}
 
 export! { "GLIBC_2.2.5";
-pub extern "C" fn sendfile(out: c_int, input: c_int, off: Option<&mut i64>, count: size_t) -> ssize_t {
-    ret::ssize(CSys.sendfile(conv::fd(out), conv::fd(input), off, count))
+pub extern "C" fn sendfile(out: c_int, input: c_int, off: *mut i64, count: size_t) -> ssize_t {
+    ret::ssize(raw::sendfile(conv::fd(out), conv::fd(input), off, count))
 }}
 
 export! { "GLIBC_2.3";
-pub extern "C" fn sendfile64(out: c_int, input: c_int, off: Option<&mut i64>, count: size_t) -> ssize_t {
-    ret::ssize(CSys.sendfile(conv::fd(out), conv::fd(input), off, count))
+pub extern "C" fn sendfile64(out: c_int, input: c_int, off: *mut i64, count: size_t) -> ssize_t {
+    ret::ssize(raw::sendfile(conv::fd(out), conv::fd(input), off, count))
 }}
 
 export! { "GLIBC_2.27";
-pub extern "C" fn copy_file_range(input: c_int, in_off: Option<&mut i64>, out: c_int, out_off: Option<&mut i64>, len: size_t, flags: c_uint) -> ssize_t {
-    ret::ssize(CSys.copy_file_range(conv::fd(input), in_off, conv::fd(out), out_off, len, flags))
+pub extern "C" fn copy_file_range(input: c_int, in_off: *mut i64, out: c_int, out_off: *mut i64, len: size_t, flags: c_uint) -> ssize_t {
+    ret::ssize(raw::copy_file_range(conv::fd(input), in_off, conv::fd(out), out_off, len, flags))
 }}
 
 export! { "GLIBC_2.5";
-pub extern "C" fn splice(input: c_int, in_off: Option<&mut i64>, out: c_int, out_off: Option<&mut i64>, len: size_t, flags: c_uint) -> ssize_t {
-    ret::ssize(CSys.splice(conv::fd(input), in_off, conv::fd(out), out_off, len, flags))
+pub extern "C" fn splice(input: c_int, in_off: *mut i64, out: c_int, out_off: *mut i64, len: size_t, flags: c_uint) -> ssize_t {
+    ret::ssize(raw::splice(conv::fd(input), in_off, conv::fd(out), out_off, len, flags))
 }}
 
 export! { "GLIBC_2.5";

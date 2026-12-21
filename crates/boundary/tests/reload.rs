@@ -483,7 +483,7 @@ fn vm_size() -> u64 {
 /// Limit the address space to what is in use now plus `slack` bytes.
 fn limit_address_space(slack: u64, max: u64) {
     let rl = niji_kernel::uapi::Rlimit { cur: vm_size() + slack, max };
-    assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, Some(&rl)), 0);
+    assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, core::ptr::from_ref(&rl)), 0);
 }
 
 #[test]
@@ -500,7 +500,7 @@ fn a_load_that_runs_out_of_memory_fails_with_enomem() {
         let names: Vec<CString> = (0..N).map(|k| c(&format!("l{k}.UTF-8"))).collect();
         let mut handles = Vec::with_capacity(N);
         let mut old = niji_kernel::uapi::Rlimit { cur: 0, max: 0 };
-        assert_eq!(niji_boundary::posix::s24_system::getrlimit(RLIMIT_AS, Some(&mut old)), 0);
+        assert_eq!(niji_boundary::posix::s24_system::getrlimit(RLIMIT_AS, core::ptr::from_mut(&mut old)), 0);
         limit_address_space(16 << 20, old.max);
         let mut failed = None;
         for (k, n) in names.iter().enumerate() {
@@ -518,7 +518,7 @@ fn a_load_that_runs_out_of_memory_fails_with_enomem() {
             *e = if h.is_null() { niji_boundary::errno::get() } else { -1 };
         }
         let made_again = niji_legacy::global_locale::mappings();
-        assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, Some(&old)), 0);
+        assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, core::ptr::from_ref(&old)), 0);
         let (k, errno) = failed.expect("the address-space limit stops a load");
         assert_eq!(errno, ENOMEM, "newlocale of l{k} under the limit: ENOMEM, not a missing locale");
         assert_eq!(again, [ENOMEM; 20], "the load keeps failing the same way");
@@ -549,7 +549,7 @@ fn a_load_that_runs_out_of_memory_fails_with_enomem() {
             }
             selected += 1;
         }
-        assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, Some(&old)), 0);
+        assert_eq!(niji_boundary::posix::s24_system::setrlimit(RLIMIT_AS, core::ptr::from_ref(&old)), 0);
         assert!(selected < rest.len(), "the address-space limit stops a setlocale");
         assert_eq!(set_errno, ENOMEM, "setlocale under the limit: ENOMEM");
         println!("loaded {k} before ENOMEM; setlocale selected {selected} more");

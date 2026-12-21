@@ -31,17 +31,17 @@ pub extern "C" fn fetestexcept(excepts: c_int) -> c_int {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn fegetexceptflag(flagp: Option<&mut fexcept_t>, excepts: c_int) -> c_int {
+pub extern "C" fn fegetexceptflag(flagp: *mut fexcept_t, excepts: c_int) -> c_int {
     mret::store_fexcept(flagp, fpu::test(&CSys, Flags::from_c(excepts)))
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn fesetexceptflag(flagp: Option<&fexcept_t>, excepts: c_int) -> c_int {
+pub extern "C" fn fesetexceptflag(flagp: *const fexcept_t, excepts: c_int) -> c_int {
     mret::done(|| fpu::restore_flags(&CSys, mret::fexcept(flagp), Flags::from_c(excepts)))
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn fetestexceptflag(flagp: Option<&fexcept_t>, excepts: c_int) -> c_int {
+pub extern "C" fn fetestexceptflag(flagp: *const fexcept_t, excepts: c_int) -> c_int {
     mret::fexcept(flagp).and(Flags::from_c(excepts)).to_c()
 }}
 
@@ -61,7 +61,7 @@ pub extern "C" fn fesetround(round: c_int) -> c_int {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn fegetenv(envp: Option<&mut fenv_t>) -> c_int {
+pub extern "C" fn fegetenv(envp: *mut fenv_t) -> c_int {
     mret::store_env(envp, fpu::get_env(&CSys))
 }}
 
@@ -72,7 +72,7 @@ pub extern "C" fn fesetenv(envp: *const fenv_t) -> c_int {
 }}
 
 export! { libm "GLIBC_2.2.5";
-pub extern "C" fn feholdexcept(envp: Option<&mut fenv_t>) -> c_int {
+pub extern "C" fn feholdexcept(envp: *mut fenv_t) -> c_int {
     mret::store_env(envp, fpu::hold(&CSys))
 }}
 
@@ -83,7 +83,7 @@ pub extern "C" fn feupdateenv(envp: *const fenv_t) -> c_int {
 }}
 
 export! { libm "GLIBC_2.25";
-pub extern "C" fn fegetmode(modep: Option<&mut femode_t>) -> c_int {
+pub extern "C" fn fegetmode(modep: *mut femode_t) -> c_int {
     mret::store_mode(modep, fpu::get_mode(&CSys))
 }}
 

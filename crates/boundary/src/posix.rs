@@ -9,6 +9,7 @@
 //! block that converts a pointer received from C (category *slice*), each preceded by its
 //! `// UNSAFE(slice): ...` comment, and in the `export!` expansion (category *export*).
 
+pub(crate) mod cptr;
 pub mod s01_startup;
 pub mod s02_diagnostics;
 pub mod s03_memory;

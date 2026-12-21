@@ -500,7 +500,7 @@ fn sym___backtrace_symbols() {
 /// What `backtrace_symbols_fd` (`f`) writes for `addrs`.
 fn symbols_fd(addrs: &[usize], f: impl Fn(Addrs, i32, i32)) -> String {
     let mut p = [0i32; 2];
-    assert_eq!(niji_boundary::posix::s25_ipc::pipe(Some(&mut p)), 0);
+    assert_eq!(niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p)), 0);
     f(addrs.as_ptr().cast(), addrs.len() as i32, p[1]);
     niji_boundary::posix::s11_lowio::close(p[1]);
     let mut b = vec![0u8; 4096];

@@ -953,7 +953,7 @@ fn sym_isfdtype() {
     assert_eq!(s::isfdtype(a, S_IFSOCK), 1);
     assert_eq!(s::isfdtype(a, S_IFIFO), 0);
     let mut p = [-1; 2];
-    niji_boundary::posix::s25_ipc::pipe(Some(&mut p));
+    niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p));
     assert_eq!(s::isfdtype(p[0], S_IFIFO), 1);
     errno::set_raw(0);
     assert!(fails(s::isfdtype(0x7fff_0000, S_IFSOCK) as isize, EBADF));

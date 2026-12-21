@@ -108,7 +108,7 @@ pub extern "C" fn thrd_equal(a: thrd_t, b: thrd_t) -> c_int {
 }}
 
 export! { "GLIBC_2.28";
-pub extern "C" fn thrd_sleep(duration: Option<&Timespec>, remaining: Option<&mut Timespec>) -> c_int {
+pub extern "C" fn thrd_sleep(duration: *const Timespec, remaining: *mut Timespec) -> c_int {
     pthread::thrd_sleep(duration, remaining)
 }}
 
@@ -376,7 +376,7 @@ type UnwindNextFn = extern "C" fn(*mut __pthread_unwind_buf_t) -> !;
 #[cfg(feature = "runtime")]
 type MutexFn = extern "C" fn(*mut pthread_mutex_t) -> c_int;
 #[cfg(feature = "runtime")]
-type SigmaskFn = extern "C" fn(c_int, Option<&sigset_t>, Option<&mut sigset_t>) -> c_int;
+type SigmaskFn = extern "C" fn(c_int, *const sigset_t, *mut sigset_t) -> c_int;
 
 /// Names a static program may reference only weakly, which every static link takes (D-22.16,
 /// D-X.242: libc.a's split members leave a weak reference unresolved unless a strong one pulls the

@@ -234,7 +234,7 @@ fn ttyname_without_proc() {
         let mut b = [0 as c_char; 64];
         let r = tm::ttyname_r(s, b.as_mut_ptr(), b.len());
         let mut p = [-1; 2];
-        check("pipe", ipc::pipe(Some(&mut p)), 0)?;
+        check("pipe", ipc::pipe(core::ptr::from_mut(&mut p)), 0)?;
         let r2 = tm::ttyname_r(p[0], b.as_mut_ptr().wrapping_add(32), 32);
         for fd in [m, s, p[0], p[1]] {
             lo::close(fd);
@@ -302,7 +302,7 @@ fn closefrom_without_proc() {
     // where close_range fails, so without /proc every descriptor from `lo` up is closed.
     without_proc("closefrom_without_proc", &[], || {
         let mut p = [-1; 2];
-        check("pipe", ipc::pipe(Some(&mut p)), 0)?;
+        check("pipe", ipc::pipe(core::ptr::from_mut(&mut p)), 0)?;
         check("dup2", (lo::dup2(p[0], 700), lo::dup2(p[1], 701), lo::dup2(p[0], 950)), (700, 701, 950))?;
         lo::closefrom(701);
         let open = |fd: i32| lo::dup2(fd, fd) == fd;

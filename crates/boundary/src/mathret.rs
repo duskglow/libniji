@@ -4,7 +4,7 @@
 //! error. This is the only place math touches either.
 //!
 //! `long double` and `_Float128` arrive as bit structs (`LdBits`, `F128Bits`) from the C
-//! forwarders (OD-C4); out-parameters arrive as `Option<&mut T>`, and a NULL one where the C
+//! forwarders (OD-C4); out-parameters arrive as raw pointers, and a NULL or misaligned one where the C
 //! interface has no error channel is a diagnostic plus abort (S6).
 
 use niji_abi::ctypes::{c_int, F128Bits, LdBits};
@@ -18,13 +18,14 @@ use niji_rt::fpu;
 use crate::conv;
 use crate::hot::fpregs::{self, Pin};
 use crate::errno;
+use crate::posix::cptr;
 use crate::ret;
 use crate::sys::CSys;
 
 /// A value of `niji-math` and its C representation.
 pub trait CVal: Sized {
     /// The C type.
-    type C;
+    type C: Copy;
     /// To C.
     fn c(self) -> Self::C;
     /// From C.
@@ -417,19 +418,19 @@ impl Soft {
     /// [`ret_out`] under the caller's environment: the returned part is flushed (`modf`'s
     /// fraction; `frexp`'s significand is never subnormal), the stored part is not.
     #[inline]
-    pub fn ret_out<A: CVal + Denorm, B: CVal>(self, r: ((A, B), Status), out: Option<&mut B::C>) -> A::C {
+    pub fn ret_out<A: CVal + Denorm, B: CVal>(self, r: ((A, B), Status), out: *mut B::C) -> A::C {
         let ((a, b), st) = r;
-        *ret::must(conv::req(out)) = b.c();
+        ret::must(cptr::write(out, b.c()));
         self.ret((a, st))
     }
 
     /// [`remquo`] under the caller's environment.
     #[inline]
-    pub fn remquo<T: CVal + Denorm>(self, r: ((T, Option<i32>), Status), quo: Option<&mut c_int>) -> T::C {
+    pub fn remquo<T: CVal + Denorm>(self, r: ((T, Option<i32>), Status), quo: *mut c_int) -> T::C {
         let ((v, q), st) = r;
-        let dst = ret::must(conv::req(quo));
+        let dst = ret::must(cptr::check_mut(quo));
         if let Some(q) = q {
-            *dst = q;
+            ret::must(cptr::write(dst, q));
         }
         self.ret((v, st))
     }
@@ -716,48 +717,49 @@ pub fn pure<T: CVal>(v: T) -> T::C {
 }
 
 /// The value behind a required `const T *` operand.
-pub fn get<T: CVal>(p: Option<&T::C>) -> T {
-    T::of(ret::must(conv::req(p)))
+pub fn get<T: CVal>(p: *const T::C) -> T {
+    let v = ret::must(cptr::read(p));
+    T::of(&v)
 }
 
 /// A result with a second result stored through a required out-parameter (`frexp`, `modf`).
-pub fn ret_out<A: CVal, B: CVal>(r: ((A, B), Status), out: Option<&mut B::C>) -> A::C {
+pub fn ret_out<A: CVal, B: CVal>(r: ((A, B), Status), out: *mut B::C) -> A::C {
     let ((a, b), st) = r;
-    *ret::must(conv::req(out)) = b.c();
+    ret::must(cptr::write(out, b.c()));
     ret((a, st))
 }
 
 /// `remquo`: the quotient bits are stored when the function defines them.
-pub fn remquo<T: CVal>(r: ((T, Option<i32>), Status), quo: Option<&mut c_int>) -> T::C {
+pub fn remquo<T: CVal>(r: ((T, Option<i32>), Status), quo: *mut c_int) -> T::C {
     let ((v, q), st) = r;
-    let dst = ret::must(conv::req(quo));
+    let dst = ret::must(cptr::check_mut(quo));
     if let Some(q) = q {
-        *dst = q;
+        ret::must(cptr::write(dst, q));
     }
     ret((v, st))
 }
 
 /// `setpayload`/`setpayloadsig`: the NaN stored and 0, or +0 stored and 1.
-pub fn payload<T: CVal + Float>(r: Option<T>, out: Option<&mut T::C>) -> c_int {
-    let dst = ret::must(conv::req(out));
+pub fn payload<T: CVal + Float>(r: Option<T>, out: *mut T::C) -> c_int {
+    let dst = ret::must(cptr::check_mut(out));
     match r {
         Some(v) => {
-            *dst = v.c();
+            ret::must(cptr::write(dst, v.c()));
             0
         }
         None => {
-            *dst = float::zero::<T>(false).c();
+            ret::must(cptr::write(dst, float::zero::<T>(false).c()));
             1
         }
     }
 }
 
 /// `canonicalize`: the canonical encoding stored and 0, or nothing stored and 1.
-pub fn canonical<T: CVal>(r: Option<(T, Status)>, out: Option<&mut T::C>) -> c_int {
-    let dst = ret::must(conv::req(out));
+pub fn canonical<T: CVal>(r: Option<(T, Status)>, out: *mut T::C) -> c_int {
+    let dst = ret::must(cptr::check_mut(out));
     match r {
         Some((v, st)) => {
-            *dst = ret((v, st));
+            ret::must(cptr::write(dst, ret((v, st))));
             0
         }
         None => 1,
@@ -794,13 +796,13 @@ pub fn set_round(r: Option<Rounding>) -> c_int {
 }
 
 /// The flags saved in a `fexcept_t` (required).
-pub fn fexcept(p: Option<&fexcept_t>) -> fpu::Flags {
-    fpu::Flags::from_c(i32::from(ret::must(conv::req(p)).0))
+pub fn fexcept(p: *const fexcept_t) -> fpu::Flags {
+    fpu::Flags::from_c(i32::from(ret::must(cptr::read(p)).0))
 }
 
 /// `fegetexceptflag`: store the flags; 0.
-pub fn store_fexcept(p: Option<&mut fexcept_t>, f: fpu::Flags) -> c_int {
-    *ret::must(conv::req(p)) = fexcept_t(u16::from(f.0));
+pub fn store_fexcept(p: *mut fexcept_t, f: fpu::Flags) -> c_int {
+    ret::must(cptr::write(p, fexcept_t(u16::from(f.0))));
     0
 }
 
@@ -841,8 +843,8 @@ fn env_of(f: &fenv_t) -> fpu::Env {
 }
 
 /// `fegetenv`/`feholdexcept`: store the environment; 0.
-pub fn store_env(p: Option<&mut fenv_t>, e: fpu::Env) -> c_int {
-    *ret::must(conv::req(p)) = fenv_of(&e);
+pub fn store_env(p: *mut fenv_t, e: fpu::Env) -> c_int {
+    ret::must(cptr::write(p, fenv_of(&e)));
     0
 }
 
@@ -857,8 +859,8 @@ pub(crate) fn env(a: conv::FeArg<'_, fenv_t>) -> fpu::Env {
 }
 
 /// `fegetmode`: store the control modes; 0.
-pub fn store_mode(p: Option<&mut femode_t>, m: fpu::Mode) -> c_int {
-    *ret::must(conv::req(p)) = femode_t { __control_word: m.control, __glibc_reserved: 0, __mxcsr: m.mxcsr };
+pub fn store_mode(p: *mut femode_t, m: fpu::Mode) -> c_int {
+    ret::must(cptr::write(p, femode_t { __control_word: m.control, __glibc_reserved: 0, __mxcsr: m.mxcsr }));
     0
 }
 
@@ -1181,13 +1183,13 @@ pub fn lgamma<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, R
 
 /// `lgamma_r`: [`elem`], with the sign of `Γ(x)` stored through the required out-parameter
 /// (`signgam` untouched).
-pub fn lgamma_r<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) -> ((R, Status), i32), out: Option<&mut c_int>) -> R::C {
-    let dst = ret::must(conv::req(out));
+pub fn lgamma_r<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) -> ((R, Status), i32), out: *mut c_int) -> R::C {
+    let dst = ret::must(cptr::check_mut(out));
     let (e, mode) = enter(unit);
     let x = core::hint::black_box(e.operand(x));
     let ((v, mut st), sign) = core::hint::black_box(f(x, mode));
     let v = e.result(v, &mut st);
-    *dst = sign;
+    ret::must(cptr::write(dst, sign));
     exit(e, st);
     v.c()
 }
@@ -1356,14 +1358,14 @@ pub fn cplx_real<C: CPart, R: CVal + Denorm>(z: Complex<C>, unit: Unit, f: impl 
 }
 
 /// `sincos`: [`elem`] with the two results stored through required out-parameters.
-pub fn sincos<A: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) -> ((A, A), Status), s: Option<&mut A::C>, c: Option<&mut A::C>) {
-    let (s, c) = (ret::must(conv::req(s)), ret::must(conv::req(c)));
+pub fn sincos<A: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) -> ((A, A), Status), s: *mut A::C, c: *mut A::C) {
+    let (s, c) = (ret::must(cptr::check_mut(s)), ret::must(cptr::check_mut(c)));
     let (e, mode) = enter(unit);
     let x = core::hint::black_box(e.operand(x));
     let ((sv, cv), mut st) = core::hint::black_box(f(x, mode));
     let (sv, cv) = e.result((sv, cv), &mut st);
-    *s = sv.c();
-    *c = cv.c();
+    ret::must(cptr::write(s, sv.c()));
+    ret::must(cptr::write(c, cv.c()));
     exit(e, st);
 }
 
@@ -1376,17 +1378,17 @@ pub fn sincos_fast<const HW: u8, A: CVal<C = A> + Denorm + Pin>(
     x: A,
     fast: impl FnOnce(A) -> Option<(A, A)>,
     f: impl FnOnce(A, Rounding) -> ((A, A), Status),
-    s: Option<&mut A>,
-    c: Option<&mut A>,
+    s: *mut A,
+    c: *mut A,
 ) {
-    let (s, c) = (ret::must(conv::req(s)), ret::must(conv::req(c)));
+    let (s, c) = (ret::must(cptr::check_mut(s)), ret::must(cptr::check_mut(c)));
     let (saved, in_place) = peek();
     let x = if in_place {
         // The barrier as in `elem_fast`.
         let x = x.pin();
         if let Some((sv, cv)) = fast(x) {
-            *s = sv;
-            *c = cv;
+            ret::must(cptr::write(s, sv));
+            ret::must(cptr::write(c, cv));
             return;
         }
         x
@@ -1404,19 +1406,19 @@ fn sincos_fast_cold<const HW: u8, A: CVal<C = A> + Denorm>(
     saved: u32,
     in_place: bool,
     f: impl FnOnce(A, Rounding) -> ((A, A), Status),
-    s: &mut A,
-    c: &mut A,
+    s: *mut A,
+    c: *mut A,
 ) {
     if in_place {
         let ((sv, cv), st) = core::hint::black_box(f(x, Rounding::Nearest));
         debug_assert!(st.hw.0 & !HW == 0, "the compile-time hw set misses a bit the computation reports");
-        *s = sv;
-        *c = cv;
+        ret::must(cptr::write(s, sv));
+        ret::must(cptr::write(c, cv));
         fpu::settle(&CSys, saved, st.flags, fpu::Flags(HW | FAST_ATTEMPT_HW.0));
         store_error(st.error);
         return;
     }
-    sincos(x, Unit::Sse, f, Some(s), Some(c));
+    sincos(x, Unit::Sse, f, s, c);
 }
 
 #[cfg(test)]

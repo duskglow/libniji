@@ -63,7 +63,7 @@ extern "C" fn count(_sig: i32) {
 extern "C" fn observe(_sig: i32) {
     HITS.fetch_add(1, Ordering::SeqCst);
     let mut m = sigset_t { __val: [0; 16] };
-    x::sigprocmask(0, None, Some(&mut m));
+    x::sigprocmask(0, core::ptr::null(), core::ptr::from_mut(&mut m));
     SEEN_MASK.store(m.__val[0], Ordering::SeqCst);
     SEEN_TID.store(CSys.gettid(), Ordering::SeqCst);
     let local = 0u8;
@@ -118,7 +118,7 @@ fn set_of(sigs: &[i32]) -> sigset_t {
 
 fn mask_now() -> u64 {
     let mut m = sigset_t { __val: [0; 16] };
-    x::sigprocmask(0, None, Some(&mut m));
+    x::sigprocmask(0, core::ptr::null(), core::ptr::from_mut(&mut m));
     m.__val[0]
 }
 
@@ -169,10 +169,10 @@ fn s20_1_c_1() {
     // Standard signals do not queue: two while blocked are delivered once.
     alone("s20_1_c_1", || {
         x::signal(SIGUSR1, h(count));
-        x::sigprocmask(0, Some(&set_of(&[SIGUSR1])), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         x::raise(SIGUSR1);
         x::raise(SIGUSR1);
-        x::sigprocmask(1, Some(&set_of(&[SIGUSR1])), None);
+        x::sigprocmask(1, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
         HITS.load(Ordering::SeqCst) == 1
     });
 }
@@ -184,7 +184,7 @@ fn s20_1_c_2() {
     // Real-time signals queue, carry a value, and are dequeued lowest first.
     alone("s20_1_c_2", || {
         let set = set_of(&[35, 40]);
-        x::sigprocmask(0, Some(&set), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set), core::ptr::null_mut());
         x::raise(40);
         x::raise(35);
         x::raise(40);
@@ -207,13 +207,13 @@ fn s20_2_c_1() {
     alone("s20_2_c_1", || {
         let mut old = act(9, 9, &[]);
         let a = act(h(observe), 0, &[SIGHUP]);
-        let set = x::sigaction(SIGUSR1, Some(&a), Some(&mut old)) == 0 && old.handler == 0;
+        let set = x::sigaction(SIGUSR1, core::ptr::from_ref(&a), core::ptr::from_mut(&mut old)) == 0 && old.handler == 0;
         x::raise(SIGUSR1);
         let mask = SEEN_MASK.load(Ordering::SeqCst);
         let mut ign = act(1, 0, &[]);
-        x::sigaction(SIGUSR2, Some(&ign), None);
+        x::sigaction(SIGUSR2, core::ptr::from_ref(&ign), core::ptr::null_mut());
         x::raise(SIGUSR2);
-        x::sigaction(SIGUSR2, None, Some(&mut ign));
+        x::sigaction(SIGUSR2, core::ptr::null(), core::ptr::from_mut(&mut ign));
         set && mask & bit(SIGUSR1) != 0 && mask & bit(SIGHUP) != 0 && ign.handler == 1 && mask_now() & bit(SIGHUP) == 0
     });
 }
@@ -222,7 +222,7 @@ fn s20_2_c_1() {
 fn s20_2_c_1_1() {
     alone("s20_2_c_1_1", || {
         let a = act(three as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO, &[]);
-        x::sigaction(SIGUSR1, Some(&a), None);
+        x::sigaction(SIGUSR1, core::ptr::from_ref(&a), core::ptr::null_mut());
         x::raise(SIGUSR1);
         INFO_CODE.load(Ordering::SeqCst) == -6 && CTX_SEEN.load(Ordering::SeqCst) == 1
     });
@@ -233,9 +233,9 @@ fn s20_2_c_1_2() {
     // SA_RESTART resumes a blocking read; without it the read fails with EINTR (C0.3).
     alone("s20_2_c_1_2", || {
         let mut p = [-1; 2];
-        niji_boundary::posix::s25_ipc::pipe(Some(&mut p));
+        niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p));
         let (r, w) = (p[0], p[1]);
-        x::sigaction(SIGALRM, Some(&act(h(count), SA_RESTART, &[])), None);
+        x::sigaction(SIGALRM, core::ptr::from_ref(&act(h(count), SA_RESTART, &[])), core::ptr::null_mut());
         later(SIGALRM, 50);
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(200));
@@ -243,7 +243,7 @@ fn s20_2_c_1_2() {
         });
         let mut b = [0u8; 1];
         let restarted = io::read(r, b.as_mut_ptr().cast(), 1) == 1 && HITS.load(Ordering::SeqCst) == 1;
-        x::sigaction(SIGALRM, Some(&act(h(count), 0, &[])), None);
+        x::sigaction(SIGALRM, core::ptr::from_ref(&act(h(count), 0, &[])), core::ptr::null_mut());
         later(SIGALRM, 50);
         errno::set_raw(0);
         let interrupted = io::read(r, b.as_mut_ptr().cast(), 1) == -1 && errno::get() == Errno::EINTR.get();
@@ -254,19 +254,19 @@ fn s20_2_c_1_2() {
 #[test]
 fn s20_2_c_1_3() {
     alone("s20_2_c_1_3", || {
-        x::sigaction(SIGUSR1, Some(&act(h(reenter), 0, &[])), None);
+        x::sigaction(SIGUSR1, core::ptr::from_ref(&act(h(reenter), 0, &[])), core::ptr::null_mut());
         x::raise(SIGUSR1);
         let deferred = MAX_DEPTH.load(Ordering::SeqCst) == 1 && HITS.load(Ordering::SeqCst) == 2;
         HITS.store(0, Ordering::SeqCst);
         MAX_DEPTH.store(0, Ordering::SeqCst);
-        x::sigaction(SIGUSR2, Some(&act(h(reenter), SA_NODEFER, &[])), None);
+        x::sigaction(SIGUSR2, core::ptr::from_ref(&act(h(reenter), SA_NODEFER, &[])), core::ptr::null_mut());
         x::raise(SIGUSR2);
         let nested = MAX_DEPTH.load(Ordering::SeqCst) == 2;
         HITS.store(0, Ordering::SeqCst);
-        x::sigaction(SIGHUP, Some(&act(h(count), SA_RESETHAND, &[])), None);
+        x::sigaction(SIGHUP, core::ptr::from_ref(&act(h(count), SA_RESETHAND, &[])), core::ptr::null_mut());
         x::raise(SIGHUP);
         let mut after = act(9, 0, &[]);
-        x::sigaction(SIGHUP, None, Some(&mut after));
+        x::sigaction(SIGHUP, core::ptr::null(), core::ptr::from_mut(&mut after));
         deferred && nested && after.handler == 0
     });
 }
@@ -278,8 +278,8 @@ fn s20_2_c_1_4() {
         let mut ss = StackT::default();
         ss.sp = mem.as_mut_ptr() as usize;
         ss.size = mem.len();
-        x::sigaltstack(Some(&ss), None);
-        x::sigaction(SIGUSR1, Some(&act(h(observe), SA_ONSTACK, &[])), None);
+        x::sigaltstack(core::ptr::from_ref(&ss), core::ptr::null_mut());
+        x::sigaction(SIGUSR1, core::ptr::from_ref(&act(h(observe), SA_ONSTACK, &[])), core::ptr::null_mut());
         x::raise(SIGUSR1);
         let sp = SEEN_SP.load(Ordering::SeqCst);
         sp >= ss.sp && sp < ss.sp + ss.size
@@ -289,7 +289,7 @@ fn s20_2_c_1_4() {
 #[test]
 fn s20_2_c_1_5() {
     alone("s20_2_c_1_5", || {
-        x::sigaction(SIGCHLD, Some(&act(h(count), SA_NOCLDSTOP, &[])), None);
+        x::sigaction(SIGCHLD, core::ptr::from_ref(&act(h(count), SA_NOCLDSTOP, &[])), core::ptr::null_mut());
         let mut child = std::process::Command::new("sleep").arg("5").spawn().unwrap();
         let pid = child.id() as i32;
         x::kill(pid, SIGSTOP);
@@ -298,8 +298,8 @@ fn s20_2_c_1_5() {
         x::kill(pid, SIGKILL);
         let _ = child.wait();
         let mut a = act(0, 0, &[]);
-        x::sigaction(SIGCHLD, Some(&act(0, SA_NOCLDWAIT, &[])), None);
-        x::sigaction(SIGCHLD, None, Some(&mut a));
+        x::sigaction(SIGCHLD, core::ptr::from_ref(&act(0, SA_NOCLDWAIT, &[])), core::ptr::null_mut());
+        x::sigaction(SIGCHLD, core::ptr::null(), core::ptr::from_mut(&mut a));
         quiet && a.flags & SA_NOCLDWAIT != 0
     });
 }
@@ -316,7 +316,7 @@ fn s20_2_c_2() {
         x::raise(SIGUSR2);
         let unblocked = SEEN_MASK.load(Ordering::SeqCst) & bit(SIGUSR2) == 0;
         let mut a = act(9, 0, &[]);
-        x::sigaction(SIGUSR2, None, Some(&mut a));
+        x::sigaction(SIGUSR2, core::ptr::null(), core::ptr::from_mut(&mut a));
         bsd && unblocked && a.handler == 0 && a.flags & SA_RESTART == 0
     });
 }
@@ -327,7 +327,7 @@ fn s20_2_c_3() {
         x::signal(SIGALRM, h(count));
         x::siginterrupt(SIGALRM, 1);
         let mut p = [-1; 2];
-        niji_boundary::posix::s25_ipc::pipe(Some(&mut p));
+        niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut p));
         later(SIGALRM, 50);
         let mut b = [0u8; 1];
         errno::set_raw(0);
@@ -362,7 +362,7 @@ fn s20_2_c_5() {
 fn s20_2_c_6() {
     alone("s20_2_c_6", || {
         let v = signal_compat::CSigvec { handler: h(count), mask: 0, flags: 0 };
-        x::sigvec(SIGUSR2, Some(&v), None);
+        x::sigvec(SIGUSR2, core::ptr::from_ref(&v), core::ptr::null_mut());
         x::raise(SIGUSR2);
         HITS.load(Ordering::SeqCst) == 1
     });
@@ -396,9 +396,9 @@ fn s20_2_f_0() {
     let a = act(h(count), 0, &[]);
     errno::set_raw(0);
     for sig in [0, 65, 32, SIGKILL, SIGSTOP] {
-        assert_eq!((x::sigaction(sig, Some(&a), None), errno::get()), (-1, Errno::EINVAL.get()), "signal {sig}");
+        assert_eq!((x::sigaction(sig, core::ptr::from_ref(&a), core::ptr::null_mut()), errno::get()), (-1, Errno::EINVAL.get()), "signal {sig}");
     }
-    assert_eq!((x::sigaction(SIGKILL, Some(&act(1, 0, &[])), None), errno::get()), (-1, Errno::EINVAL.get()), "nor ignore it");
+    assert_eq!((x::sigaction(SIGKILL, core::ptr::from_ref(&act(1, 0, &[])), core::ptr::null_mut()), errno::get()), (-1, Errno::EINVAL.get()), "nor ignore it");
     // OD-8: no route changes the internal signal's action: sigaction, signal, sigset,
     // sigignore, sighold, sigrelse, siginterrupt (the kernel's action read back raw).
     conformance(&["s20_internal_signal"]);
@@ -409,14 +409,14 @@ fn s20_3_c_1() {
     alone("s20_3_c_1", || {
         let before = mask_now();
         let other = std::thread::spawn(|| {
-            x::pthread_sigmask(0, Some(&set_of(&[SIGUSR1])), None);
+            x::pthread_sigmask(0, core::ptr::from_ref(&set_of(&[SIGUSR1])), core::ptr::null_mut());
             mask_now()
         })
         .join()
         .unwrap();
         errno::set_raw(0);
-        let errnum = x::pthread_sigmask(5, Some(&set_of(&[1])), None) == Errno::EINVAL.get() && errno::get() == 0;
-        let errno_conv = x::sigprocmask(5, Some(&set_of(&[1])), None) == -1 && errno::get() == Errno::EINVAL.get();
+        let errnum = x::pthread_sigmask(5, core::ptr::from_ref(&set_of(&[1])), core::ptr::null_mut()) == Errno::EINVAL.get() && errno::get() == 0;
+        let errno_conv = x::sigprocmask(5, core::ptr::from_ref(&set_of(&[1])), core::ptr::null_mut()) == -1 && errno::get() == Errno::EINVAL.get();
         other & bit(SIGUSR1) != 0 && mask_now() == before && errnum && errno_conv
     });
 }
@@ -426,9 +426,9 @@ fn s20_3_c_2() {
     let a = set_of(&[1, 2]);
     let b = set_of(&[2, 3]);
     let mut d = sigset_t { __val: [0; 16] };
-    x::sigandset(Some(&mut d), Some(&a), Some(&b));
+    x::sigandset(core::ptr::from_mut(&mut d), core::ptr::from_ref(&a), core::ptr::from_ref(&b));
     assert_eq!(d.__val[0], 0b10);
-    x::sigorset(Some(&mut d), Some(&a), Some(&b));
+    x::sigorset(core::ptr::from_mut(&mut d), core::ptr::from_ref(&a), core::ptr::from_ref(&b));
     assert_eq!(d.__val[0], 0b111);
     assert_eq!(x::sigisemptyset(Some(&set_of(&[]))), 1);
     let mut raw = sigset_t { __val: [0; 16] };
@@ -451,7 +451,7 @@ fn s20_3_c_4() {
     alone("s20_3_c_4", || {
         x::signal(SIGUSR1, h(count));
         x::signal(SIGUSR2, h(count));
-        x::sigprocmask(0, Some(&set_of(&[SIGUSR1, SIGUSR2])), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set_of(&[SIGUSR1, SIGUSR2])), core::ptr::null_mut());
         later(SIGUSR1, 30);
         let xsi = x::__xpg_sigpause(SIGUSR1) == -1;
         let after_xsi = mask_now() & bit(SIGUSR2) != 0 && HITS.load(Ordering::SeqCst) == 1;
@@ -465,11 +465,11 @@ fn s20_3_c_4() {
 fn s20_3_g_0() {
     alone("s20_3_g_0", || {
         let all = sigset_t { __val: [u64::MAX; 16] };
-        x::sigprocmask(2, Some(&all), None);
+        x::sigprocmask(2, core::ptr::from_ref(&all), core::ptr::null_mut());
         let m = mask_now();
         let mut raw = sigset_t { __val: [0; 16] };
         x::__sigaddset(Some(&mut raw), 32);
-        x::sigprocmask(0, Some(&raw), None);
+        x::sigprocmask(0, core::ptr::from_ref(&raw), core::ptr::null_mut());
         let k = signal_compat::kernel_set(&all);
         m & bit(SIGKILL) == 0 && m & bit(SIGSTOP) == 0 && m & bit(32) == 0 && mask_now() & bit(32) == 0 && !k.contains(32)
     });
@@ -545,7 +545,7 @@ fn s20_4_c_4() {
             }
             HITS.fetch_add(1, Ordering::SeqCst);
         }
-        x::sigaction(40, Some(&act(val as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO, &[])), None);
+        x::sigaction(40, core::ptr::from_ref(&act(val as extern "C" fn(i32, Option<&SigInfo>, *mut core::ffi::c_void) as usize, SA_SIGINFO, &[])), core::ptr::null_mut());
         let me = std::process::id() as i32;
         let ra = (x::sigqueue(me, 40, 1), errno::get());
         let rb = (x::sigqueue(me, 40, 2), errno::get());
@@ -617,7 +617,7 @@ fn s20_5_c_1() {
 fn s20_5_c_2() {
     alone("s20_5_c_2", || {
         x::signal(SIGUSR1, h(observe));
-        x::sigprocmask(2, Some(&set_of(&[SIGUSR1, SIGHUP])), None);
+        x::sigprocmask(2, core::ptr::from_ref(&set_of(&[SIGUSR1, SIGHUP])), core::ptr::null_mut());
         later(SIGUSR1, 30);
         let r = x::sigsuspend(Some(&set_of(&[SIGHUP])));
         let during = SEEN_MASK.load(Ordering::SeqCst);
@@ -629,7 +629,7 @@ fn s20_5_c_2() {
 fn s20_5_c_3() {
     alone("s20_5_c_3", || {
         let set = set_of(&[SIGUSR2]);
-        x::sigprocmask(0, Some(&set), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set), core::ptr::null_mut());
         later(SIGUSR2, 20);
         let mut got = 0;
         errno::set_raw(0);
@@ -642,7 +642,7 @@ fn s20_5_c_3() {
 fn s20_5_c_4() {
     alone("s20_5_c_4", || {
         let set = set_of(&[SIGUSR1]);
-        x::sigprocmask(0, Some(&set), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set), core::ptr::null_mut());
         x::raise(SIGUSR1);
         let mut info = SigInfo::default();
         let got = x::sigwaitinfo(Some(&set), Some(&mut info)) == SIGUSR1 && info.signo == SIGUSR1;
@@ -656,7 +656,7 @@ fn s20_5_c_4() {
 #[test]
 fn s20_5_c_5() {
     alone("s20_5_c_5", || {
-        x::sigprocmask(0, Some(&set_of(&[SIGINT, SIGTERM])), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set_of(&[SIGINT, SIGTERM])), core::ptr::null_mut());
         x::raise(SIGTERM);
         let mut p = sigset_t { __val: [0; 16] };
         x::sigpending(Some(&mut p)) == 0 && p.__val[0] == bit(SIGTERM)
@@ -672,7 +672,7 @@ fn s20_5_x_0() {
 fn s20_6_c_0() {
     alone("s20_6_c_0", || {
         let set = set_of(&[SIGUSR1, SIGUSR2]);
-        x::sigprocmask(0, Some(&set), None);
+        x::sigprocmask(0, core::ptr::from_ref(&set), core::ptr::null_mut());
         let fd = x::signalfd(-1, Some(&set), 0o4000);
         x::raise(SIGUSR2);
         let mut rec = [0u32; 32];
@@ -692,16 +692,16 @@ fn s20_7_c_0() {
         ss.sp = mem.as_mut_ptr() as usize;
         ss.size = mem.len();
         ss.flags = (1u32 << 31) as i32; // SS_AUTODISARM
-        let set = x::sigaltstack(Some(&ss), None) == 0;
-        x::sigaction(SIGUSR1, Some(&act(h(observe), SA_ONSTACK, &[])), None);
+        let set = x::sigaltstack(core::ptr::from_ref(&ss), core::ptr::null_mut()) == 0;
+        x::sigaction(SIGUSR1, core::ptr::from_ref(&act(h(observe), SA_ONSTACK, &[])), core::ptr::null_mut());
         x::raise(SIGUSR1);
         let sp = SEEN_SP.load(Ordering::SeqCst);
         let on = sp >= ss.sp && sp < ss.sp + ss.size;
         let mut off = StackT::default();
         off.flags = 2; // SS_DISABLE
-        x::sigaltstack(Some(&off), None);
+        x::sigaltstack(core::ptr::from_ref(&off), core::ptr::null_mut());
         let mut now = StackT::default();
-        x::sigaltstack(None, Some(&mut now));
+        x::sigaltstack(core::ptr::null(), core::ptr::from_mut(&mut now));
         set && on && now.flags & 2 != 0
     });
 }
@@ -718,9 +718,9 @@ fn s20_7_i_0() {
         ss.sp = mem.as_mut_ptr() as usize;
         ss.size = min.min(2048) - 1;
         errno::set_raw(0);
-        let small = x::sigaltstack(Some(&ss), None) == -1 && errno::get() == Errno::ENOMEM.get();
+        let small = x::sigaltstack(core::ptr::from_ref(&ss), core::ptr::null_mut()) == -1 && errno::get() == Errno::ENOMEM.get();
         ss.size = niji_boundary::posix::s24_system::sysconf(250) as usize;
-        small && x::sigaltstack(Some(&ss), None) == 0
+        small && x::sigaltstack(core::ptr::from_ref(&ss), core::ptr::null_mut()) == 0
     });
     // Under _GNU_SOURCE the macros are sysconf's values in a C program (s20_7_i_0's HIST note).
     conformance(&["s20_sigstksz_dynamic"]);
@@ -767,7 +767,7 @@ fn s20_8_c_3() {
 #[test]
 fn s20_9_c_0() {
     alone("s20_9_c_0", || {
-        x::sigaction(SIGUSR1, Some(&act(h(observe), 0, &[SIGTERM])), None);
+        x::sigaction(SIGUSR1, core::ptr::from_ref(&act(h(observe), 0, &[SIGTERM])), core::ptr::null_mut());
         let me = CSys.gettid();
         errno::set_raw(4321);
         x::raise(SIGUSR1);
