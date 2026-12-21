@@ -1,0 +1,33 @@
+{
+  "task": "TRUST-LOCALTIME-FAULTS-2",
+  "result": "Merged onto origin/next dc8557302 (with COPYRELOC-ALIGN-GUARD 4379eb432); added deterministic OVERFLOW_UID first-use cluster placement test (startup-state.tsv + libc.a symtab), overflowuid /proc parse test, trust::number boundary tests, and 7 plants (all caught); gate, plants, and precheck green on cac2b455f",
+  "branch": "task/trust-localtime-faults",
+  "head": "cac2b455f",
+  "jobs": [],
+  "rulings": [],
+  "informational": [
+    "Supersedes run-1 incomplete handoff/reports/TRUST-LOCALTIME-FAULTS.json; COPYRELOC-ALIGN-GUARD (4379eb432) resolved the DYN_TRUE_BOUND 47 vs 45 copy-relocation alignment hazard",
+    "init_first_localtime_r_stays_within_its_page_fault_bound kept enough LOCALTIME_RATIO headroom for +2 faults to survive; replaced in overflow-uid-own-page by hot_text_products::init_localtime_overflow_uid_is_in_the_first_use_cluster",
+    "first-call .lbss cluster is split across archive members (SECURE.0 / GENERATION apart from ENV_OWNED / TABLE_ON): a coldbss ordering fix, worth its own story",
+    "LOCALTIME_RATIO row is not re-based (D-X.264(4))"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "faults",
+      "what": "start-up + first localtime_r under unshare -r (harness, keke Zen 1; run 1)",
+      "before": 42,
+      "after": 38,
+      "unit": "page faults",
+      "measured": true
+    },
+    {
+      "kind": "coverage",
+      "what": "deterministic placement + behavioral plants in handoff/TRUST-LOCALTIME-FAULTS-2-plants.txt",
+      "before": 0,
+      "after": 7,
+      "unit": "plants caught",
+      "measured": true
+    }
+  ]
+}
