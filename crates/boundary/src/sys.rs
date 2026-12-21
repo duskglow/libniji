@@ -561,7 +561,7 @@ impl<const CP: bool> CSysImpl<CP> {
     #[inline(always)]
     // UNSAFE(extern): calls the C/assembly FFI layer.
     #[allow(unsafe_code)]
-    pub fn vdso_gettimeofday_ready(&self, tv: *mut Timeval) -> Result<KResult<()>, *mut Timeval> {
+    pub(crate) fn vdso_gettimeofday_ready(&self, tv: *mut Timeval) -> Result<KResult<()>, *mut Timeval> {
         match vdso_ready(V_GETTIMEOFDAY) {
             0 => Err(tv),
             func => Ok(unit(
@@ -576,7 +576,7 @@ impl<const CP: bool> CSysImpl<CP> {
     #[inline(always)]
     // UNSAFE(extern): calls the C/assembly FFI layer.
     #[allow(unsafe_code)]
-    pub fn vdso_gettimeofday(&self, tv: *mut Timeval) -> Option<KResult<()>> {
+    pub(crate) fn vdso_gettimeofday(&self, tv: *mut Timeval) -> Option<KResult<()>> {
         vdso_fn(V_GETTIMEOFDAY).map(|func| unit(
             // UNSAFE(extern) SAFETY: vDSO function address was resolved from the kernel vDSO image with matching C ABI and valid buffer pointers.
             unsafe { ffi::niji_machine_vtail2(tv.cast(), ptr::null_mut(), func) }))

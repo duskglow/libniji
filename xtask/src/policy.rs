@@ -2324,9 +2324,9 @@ fn f() {
                 "#[allow(unsafe_code)]\n",
                 "fn f(p: *const u8, n: usize) -> i64 {\n",
                 "    // UNSAFE(extern) SAFETY: valid buffer.\n",
-                "    unsafe { ffi_sys::niji_sys_write(1, p.cast(), n as i64) }\n",
+                "    unsafe { ffi_sys::niji_test_write(1, p.cast(), n as i64) }\n",
                 "}\n",
-                "fn fp() -> usize { ffi::niji_machine_restorer as unsafe extern \"C\" fn() as usize }\n",
+                "fn fp() -> usize { ffi::niji_test_restorer as unsafe extern \"C\" fn() as usize }\n",
             ),
         );
         unsafe_audit(&root).unwrap();
@@ -2352,9 +2352,9 @@ fn f() {
 
         // 3. UNSAFE(extern) block smuggling `from_raw_parts`, `transmute`, or pointer deref `*p` is rejected.
         for bad_body in [
-            "ffi_sys::niji_sys_read(0, core::slice::from_raw_parts_mut(p, 1).as_mut_ptr().cast(), 1)",
-            "ffi::niji_machine_call0(core::mem::transmute(p))",
-            "ffi_sys::niji_sys_close(*p)",
+            "ffi_sys::niji_test_read(0, core::slice::from_raw_parts_mut(p, 1).as_mut_ptr().cast(), 1)",
+            "ffi::niji_test_call0(core::mem::transmute(p))",
+            "ffi_sys::niji_test_close(*p)",
         ] {
             let root = tmp_tree("extern-smuggle");
             write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");

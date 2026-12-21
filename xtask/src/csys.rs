@@ -507,9 +507,10 @@ fn c_type_class(raw: &str, is_param: bool) -> Result<TypeClass, String> {
         .split_whitespace()
         .filter(|w| !matches!(*w, "const" | "volatile" | "restrict" | "extern" | "static" | "inline" | "_Noreturn"))
         .collect();
-    if is_param && words.len() >= 2 && words.first() != Some(&"struct") && !C_TYPE_KEYWORDS.contains(words.last().unwrap_or(&"")) {
-        words.pop();
-    } else if is_param && words.len() >= 3 && words.first() == Some(&"struct") {
+    if is_param
+        && ((words.len() >= 2 && words.first() != Some(&"struct") && !C_TYPE_KEYWORDS.contains(words.last().unwrap_or(&"")))
+            || (words.len() >= 3 && words.first() == Some(&"struct")))
+    {
         words.pop();
     }
     if words.first() == Some(&"struct") {
@@ -609,7 +610,7 @@ struct RustExternDecl {
     sig: FnSig,
 }
 
-fn tok_text<'a>(src: &'a str, t: Tok) -> &'a str {
+fn tok_text(src: &str, t: Tok) -> &str {
     &src[t.start..t.end]
 }
 
@@ -1019,35 +1020,35 @@ mod tests {
     #[test]
     fn k5_checks_multiline_types_arity_missing_and_raw_ptr_safe_fn() {
         let hdr = r#"
-uint64_t niji_machine_clean_upper_call(
+uint64_t niji_test_clean_call(
     int (*f)(const char *, const char *),
     const char *a,
     const char *b,
     int *out);
-void *niji_caller_realloc(void *p, size_t n);
-void niji_machine_ld_enter(uintptr_t sp, uintptr_t entry, uintptr_t fini);
-uint32_t niji_machine_mxcsr_get(void);
+void *niji_test_realloc(void *p, size_t n);
+void niji_test_enter(uintptr_t sp, uintptr_t entry, uintptr_t fini);
+uint32_t niji_test_mxcsr_get(void);
 "#;
         let ok_ffi = r#"
 unsafe extern "C" {
-    pub(crate) unsafe fn niji_machine_clean_upper_call(
+    pub(crate) unsafe fn niji_test_clean_call(
         f: unsafe extern "C" fn(*const u8, *const u8) -> i32,
         a: *const u8,
         b: *const u8,
         out: &mut i32,
     ) -> u64;
-    pub(crate) safe fn niji_machine_mxcsr_get() -> u32;
+    pub(crate) safe fn niji_test_mxcsr_get() -> u32;
 }
 "#;
         let ok_alloc = r#"
 unsafe extern "C" {
-    #[link_name = "niji_caller_realloc"]
+    #[link_name = "niji_test_realloc"]
     fn c_realloc(p: *mut c_void, n: usize) -> *mut c_void;
 }
 "#;
         let ok_arch = r#"
 unsafe extern "C" {
-    pub(crate) fn niji_machine_ld_enter(sp: usize, entry: usize, fini: usize) -> !;
+    pub(crate) fn niji_test_enter(sp: usize, entry: usize, fini: usize) -> !;
 }
 "#;
         check_k5(
@@ -1058,7 +1059,7 @@ unsafe extern "C" {
 
         // Arity mismatch.
         let bad_arity = r#"unsafe extern "C" {
-    pub(crate) fn niji_machine_ld_enter(sp: usize, entry: usize) -> !;
+    pub(crate) fn niji_test_enter(sp: usize, entry: usize) -> !;
 }
 "#;
         let err = check_k5(&[("niji_csys.h", hdr)], &[("arch/mod.rs", bad_arity)]).unwrap_err();
@@ -1066,7 +1067,7 @@ unsafe extern "C" {
 
         // Parameter type class mismatch (integer vs pointer).
         let bad_param = r#"unsafe extern "C" {
-    #[link_name = "niji_caller_realloc"]
+    #[link_name = "niji_test_realloc"]
     fn c_realloc(p: usize, n: usize) -> *mut c_void;
 }
 "#;
@@ -1075,7 +1076,7 @@ unsafe extern "C" {
 
         // Parameter width mismatch (u32 vs size_t).
         let bad_width = r#"unsafe extern "C" {
-    #[link_name = "niji_caller_realloc"]
+    #[link_name = "niji_test_realloc"]
     fn c_realloc(p: *mut c_void, n: u32) -> *mut c_void;
 }
 "#;
@@ -1084,7 +1085,7 @@ unsafe extern "C" {
 
         // Return type mismatch.
         let bad_ret = r#"unsafe extern "C" {
-    pub(crate) safe fn niji_machine_mxcsr_get() -> u64;
+    pub(crate) safe fn niji_test_mxcsr_get() -> u64;
 }
 "#;
         let err = check_k5(&[("niji_csys.h", hdr)], &[("ffi.rs", bad_ret)]).unwrap_err();
@@ -1092,7 +1093,7 @@ unsafe extern "C" {
 
         // Missing C declaration.
         let missing = r#"unsafe extern "C" {
-    pub(crate) fn niji_machine_missing(x: u32);
+    pub(crate) fn niji_test_missing(x: u32);
 }
 "#;
         let err = check_k5(&[("niji_csys.h", hdr)], &[("ffi.rs", missing)]).unwrap_err();
@@ -1100,7 +1101,7 @@ unsafe extern "C" {
 
         // Raw-pointer `safe fn` rejection.
         let raw_ptr_safe = r#"unsafe extern "C" {
-    #[link_name = "niji_caller_realloc"]
+    #[link_name = "niji_test_realloc"]
     safe fn c_realloc(p: *mut c_void, n: usize) -> *mut c_void;
 }
 "#;

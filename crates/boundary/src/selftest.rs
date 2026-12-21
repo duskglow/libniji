@@ -779,6 +779,7 @@ pub fn strcmp_clean_upper(a: &[u8], b: &[u8]) -> (i32, u64) {
 /// contract for `n` (or fault in the caller's child), `at` is writable.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "selftest entry called by unsafe-forbidden integration tests")]
 pub fn strncmp_with_writer_at_reread(a: *const u8, b: *const u8, n: usize, fill: u32, at: *mut u8, to: u8) -> KResult<Option<(i32, bool)>> {
     #[cfg(not(niji_portable_scan))]
     {
@@ -804,6 +805,7 @@ pub fn strncmp_with_writer_at_reread(a: *const u8, b: *const u8, n: usize, fill:
 /// NUL-terminated strings (the guard-page tests place them before an unmapped page).
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "selftest entry called by unsafe-forbidden integration tests")]
 pub fn strdiff(a: *const u8, b: *const u8) -> usize {
     // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
     unsafe { crate::ffi::niji_machine_strdiff(a, b) }.index
@@ -813,6 +815,7 @@ pub fn strdiff(a: *const u8, b: *const u8) -> usize {
 /// string at `a` up to the index [`strdiff`] returns has bit 7 set. Same contract as [`strdiff`].
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
+#[allow(clippy::not_unsafe_ptr_arg_deref, reason = "selftest entry called by unsafe-forbidden integration tests")]
 pub fn strdiff_high(a: *const u8, b: *const u8) -> bool {
     // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
     unsafe { crate::ffi::niji_machine_strdiff(a, b) }.high != 0

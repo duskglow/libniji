@@ -219,9 +219,10 @@ pub(crate) fn ptrace_peek(request: i64, pid: i64, addr: u64) -> KResult<i64> {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 pub(crate) fn arch_prctl(code: i32, addr: u64) -> KResult<i64> {
-    Errno::decode(
-        // UNSAFE(extern) SAFETY: C caller contract or boundary wrapper supplies valid arguments for `arch_prctl(2)`.
-        unsafe { niji_sys_arch_prctl(i64::from(code), addr as i64) }).map(|v| v as i64)
+    // ARCH(x86_64): the arch_prctl system call, x86_64 only (A-3)
+    // UNSAFE(extern) SAFETY: C caller contract or boundary wrapper supplies valid arguments for `arch_prctl(2)`.
+    let r = unsafe { niji_sys_arch_prctl(i64::from(code), addr as i64) };
+    Errno::decode(r).map(|v| v as i64)
 }
 
 /// `exit`: end the calling thread only. Contract: no other thread holds references into this
