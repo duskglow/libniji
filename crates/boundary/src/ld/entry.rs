@@ -71,6 +71,8 @@ pub(super) fn report_nonshared(elf: &niji_ld::elf::Elf<'_>, name: &[u8]) {
 /// Register the initial thread's rseq area at `tp + RSEQ_OFFSET` (inside the area [`map_area`]
 /// mapped, zero-filled) and publish `__rseq_offset`/`__rseq_size`: before relocation, so a
 /// program's copy of them reads the final values. The registered size (0: none).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn register_rseq(tp: usize) -> usize {
     if !RSEQ_WANTED.load(Relaxed) {
         return 0;
@@ -87,7 +89,9 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     // reference to the area is live while the word is written.
     let mut mem = unsafe { conv::ctext() };
     mem.set_word(at, 0, 0);
-    let ok = crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) == 0;
+    let ok =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `rseq(2)`.
+        unsafe { crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) } == 0;
     if !ok {
         return 0;
     }
@@ -386,6 +390,8 @@ struct Start {
 /// as the kernel enters it, with nothing of the loader's start. Cold: an exec'd program never comes here.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize, options: &program::Options<'static>, env: &List<'_>) -> ! {
     // `--library-path` replaces LD_LIBRARY_PATH for the search (the environment keeps its value);
     // dlopen reads the same choices later (`state::program_options`).
@@ -409,7 +415,9 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
         // Only a path is opened (no search, never the working directory for a bare name, D-27.69):
         // a name without `/` verifies as no program, status 1.
         let file = Some(name).filter(|n| n.contains(&b'/')).and_then(open_whole).map(|(f, fd)| {
-            let _ = crate::ffi_sys::niji_sys_close(fd);
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(fd) };
             f
         });
         exit(program::verify_status::<Native>(file))

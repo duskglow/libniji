@@ -832,9 +832,13 @@ impl Reentrant {
         Reentrant { word: AtomicU32::new(0), owner: AtomicUsize::new(0), depth: AtomicUsize::new(0) }
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn futex(&self, op: i64, val: u32) {
         let addr = self.word.as_ptr().cast::<c_void>();
-        let _ = crate::ffi_sys::niji_sys_futex(addr, op, i64::from(val), core::ptr::null(), core::ptr::null_mut(), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `futex(2)`.
+            unsafe { crate::ffi_sys::niji_sys_futex(addr, op, i64::from(val), core::ptr::null(), core::ptr::null_mut(), 0) };
     }
 
     fn lock(&self) {
@@ -1885,17 +1889,25 @@ fn adopt_deps(l: &Loader, total: usize) -> bool {
 }
 
 /// The (`st_dev`, `st_ino`) of the file at `path` (no NUL in it), or `None`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn file_id(path: &[u8]) -> Option<(u64, u64)> {
     let mut buf = PathBuf::default();
     if !buf.push(path) {
         return None;
     }
     let c = buf.c_str()?;
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(c.as_ptr().expose_provenance()), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     let _ = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let mut st = niji_kernel::uapi::Stat::default();
-    let ok = crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) == 0;
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let ok =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } == 0;
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     ok.then_some((st.dev, st.ino))
 }
 
@@ -1917,11 +1929,15 @@ impl Ctors {
     }
 
     /// Run each object's `DT_INIT` then `DT_INIT_ARRAY` with the initial `(argc, argv, envp)`.
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn run(&self) {
         let [a, b, c] = [0, 1, 2].map(|i| i64::from_ne_bytes(u64::try_from(start_arg(i)).unwrap_or(0).to_ne_bytes()));
         for &(f, addr, len) in self.calls.iter() {
             for f in init::init_calls(f, array_words(init::Array { addr, len })) {
-                let _ = crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c);
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), a, b, c) };
             }
         }
     }
@@ -2140,14 +2156,20 @@ impl Finis {
     /// Each object's `DT_FINI_ARRAY` in reverse, then its `DT_FINI` (probe `== order`); then, for a
     /// `dlclose`, the C library's step for the opted-in registrations the object owns or whose
     /// handlers it holds (D-27.29), while its code is still mapped.
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn run(&self) {
         let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
         for Fin { call: [addr, len, fini], range: (lo, hi), .. } in (0..self.len).filter_map(|j| self.entry(j)) {
             for f in init::fini_calls(fini, array_words(init::Array { addr, len })) {
-                let _ = crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0));
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0)) };
             }
             if self.owner_unload != 0 {
-                let _ = crate::ffi::niji_machine_call3(self.owner_unload, w(lo), w(hi), 0);
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call3(self.owner_unload, w(lo), w(hi), 0) };
             }
         }
     }
@@ -2609,6 +2631,8 @@ const CLOCK_MONOTONIC: i64 = 1;
 /// reader); the call then goes on and grows the tables past their first generation (failing
 /// only when no memory is left for them). Each drain lets [`reclaim`] unmap what was flipped before it, so the loop
 /// ends once the readers present now have left.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn room_wait() {
     while room_short() {
         if CALL.held_by_caller() || super::readers::inside() {
@@ -2626,7 +2650,9 @@ fn room_wait() {
         }
         while !super::readers::drained() {
             let ts = [0i64, ROOM_POLL_NS];
-            let _ = crate::ffi_sys::niji_sys_clock_nanosleep(CLOCK_MONOTONIC, 0, ts.as_ptr().cast::<c_void>(), core::ptr::null_mut());
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `clock_nanosleep(2)`.
+                unsafe { crate::ffi_sys::niji_sys_clock_nanosleep(CLOCK_MONOTONIC, 0, ts.as_ptr().cast::<c_void>(), core::ptr::null_mut()) };
         }
     }
 }
@@ -2814,10 +2840,14 @@ fn noload_answer(l: &Loader, fault: Option<Refusal>, shown: &[u8], searched: boo
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
     let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
-    let fd = crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0);
+    let fd =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `openat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_openat(AT_FDCWD, core::ptr::with_exposed_provenance(cpath), i64::from(O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC), 0) };
     // A name the kernel refuses as too long: passed over like any unopened candidate, with its
     // cause kept for the text ([`find`]).
     if fd.checked_neg() == Some(i64::from(niji_kernel::Errno::ENAMETOOLONG.get())) {
@@ -2825,11 +2855,15 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
     }
     let fd32 = i32::try_from(fd).ok().filter(|&f| f >= 0)?;
     let close = || {
-        let _ = crate::ffi_sys::niji_sys_close(fd);
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(fd) };
     };
     let shown = path.strip_suffix(b"\0").unwrap_or(path);
     let mut st = niji_kernel::uapi::Stat::default();
-    if crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) != 0 {
+    if
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `fstat(2)`.
+        unsafe { crate::ffi_sys::niji_sys_fstat(fd, core::ptr::from_mut(&mut st).cast::<c_void>()) } != 0 {
         close();
         return None;
     }
@@ -3638,6 +3672,8 @@ fn exec_stack_accepted(fd: i32) -> bool {
 /// (`permissive`; without that function, in the calling thread).
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn shstk_unmarked(l: &Loader) -> bool {
     use niji_ld::shstk::{on_dlopen, OnDlopen, ShstkMode};
     let m = niji_ld::shstk::mode_of(super::entry::SHSTK_WANTED.load(Relaxed) & !super::entry::EXEC_STACK_LISTED).unwrap_or(ShstkMode::Default);
@@ -3650,7 +3686,9 @@ fn shstk_unmarked(l: &Loader) -> bool {
             let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
             match found.and_then(|a| usize::try_from(a).ok()) {
                 Some(f) => {
-                    let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+                    let _ =
+                        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                        unsafe { crate::ffi::niji_machine_call3(f, 0, 0, 0) };
                 }
                 None => {
                     // ARCH(x86_64): arch_prctl(158) ARCH_SHSTK_DISABLE (0x5002) of ARCH_SHSTK_SHSTK (1).
@@ -3666,12 +3704,16 @@ fn shstk_unmarked(l: &Loader) -> bool {
 /// an object asking for an executable stack is accepted; nothing when no start object has it.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn call_stack_exec(l: &Loader) {
     let req = Request::new(start::private::STACK_EXEC, Want::Version(start::private::NODE));
     let n = START_N.load(Acquire).min(l.n.get());
     let found = l.objs_upto(n).iter().zip(syms_of(&l.syms, n)).find_map(|(o, s)| s.lookup(&req).ok().flatten().map(|d| o.bias.wrapping_add(d.st.value)));
     if let Some(f) = found.and_then(|a| usize::try_from(a).ok()) {
-        let _ = crate::ffi::niji_machine_call3(f, 0, 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(f, 0, 0, 0) };
     }
 }
 
@@ -3794,6 +3836,8 @@ impl reloc::Image for ReplayIfuncs<'_> {
 /// Load `given` and the objects it needs as one new set, or re-open it (module documentation).
 // Indices below CAP are checked before each store; the per-object tables hold `k - base` entries.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_lines)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
     let mut base = l.n.get();
@@ -4059,7 +4103,9 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
             let mut vals_oom = false;
             let record_all = collect.has_narrow;
             for &(resolver, store_p, zero_val, width) in collect.calls.iter() {
-                let s = u64::from_ne_bytes(crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)).to_ne_bytes());
+                let s = u64::from_ne_bytes(
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)) }.to_ne_bytes());
                 if record_all {
                     if all_vals.push(s).is_err() {
                         vals_oom = true;

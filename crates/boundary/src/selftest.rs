@@ -745,21 +745,28 @@ pub fn robust_list_owner_died() -> KResult<u32> {
 
 /// The positive control for [`strcmp_clean_upper`]: the same clean entry around a call that sets
 /// ymm15 to all ones; must return nonzero (AVX2 CPUs only; machine code in csys/).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn dirty_upper_probe() -> u64 {
     let mut r = -1;
     let n = core::ptr::null();
-    crate::ffi::niji_machine_clean_upper_call(crate::ffi::niji_machine_ymm15_dirty_cmp, n, n, &mut r)
+    // UNSAFE(extern) SAFETY: selftest harness provides valid strings, target pointers, and AVX2/SIGTRAP preconditions.
+    unsafe { crate::ffi::niji_machine_clean_upper_call(crate::ffi::niji_machine_ymm15_dirty_cmp, n, n, &mut r) }
 }
 
 /// `strcmp` of the NUL-terminated byte strings `a` and `b`, entered with clean upper halves
 /// (`vzeroupper` just before, no code in between); returns the sign and the OR of the upper
 /// halves of ymm0..ymm15 afterwards: 0 when the kernel left no upper state behind (D-4.38).
 /// AVX2 CPUs only (either scan path).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn strcmp_clean_upper(a: &[u8], b: &[u8]) -> (i32, u64) {
     assert!(a.contains(&0) && b.contains(&0), "both strings need a terminator");
     let mut r = 0;
     let f = crate::ffi::niji_machine_strcmp;
-    let upper = crate::ffi::niji_machine_clean_upper_call(f, a.as_ptr(), b.as_ptr(), &mut r);
+    let upper =
+        // UNSAFE(extern) SAFETY: selftest harness provides valid strings, target pointers, and AVX2/SIGTRAP preconditions.
+        unsafe { crate::ffi::niji_machine_clean_upper_call(f, a.as_ptr(), b.as_ptr(), &mut r) };
     (r, upper)
 }
 
@@ -770,6 +777,8 @@ pub fn strcmp_clean_upper(a: &[u8], b: &[u8]) -> (i32, u64) {
 /// Returns the result and whether the store happened (the re-read was reached); `None` on a
 /// build without the assembly kernels. Test-only contract: `a` and `b` satisfy the strncmp
 /// contract for `n` (or fault in the caller's child), `at` is writable.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn strncmp_with_writer_at_reread(a: *const u8, b: *const u8, n: usize, fill: u32, at: *mut u8, to: u8) -> KResult<Option<(i32, bool)>> {
     #[cfg(not(niji_portable_scan))]
     {
@@ -777,7 +786,9 @@ pub fn strncmp_with_writer_at_reread(a: *const u8, b: *const u8, n: usize, fill:
         let before = crate::ffi::niji_machine_strncmp_step_stores();
         let handler = crate::ffi::niji_machine_strncmp_step_trap as usize;
         let old = raw::install_action(SIGTRAP, handler, 0, SigSet::empty())?;
-        let r = crate::ffi::niji_machine_strncmp_stepped(a, b, n, fill, at, i32::from(to));
+        let r =
+            // UNSAFE(extern) SAFETY: selftest harness provides valid strings, target pointers, and AVX2/SIGTRAP preconditions.
+            unsafe { crate::ffi::niji_machine_strncmp_stepped(a, b, n, fill, at, i32::from(to)) };
         raw::restore_action(SIGTRAP, &old)?;
         Ok(Some((r, crate::ffi::niji_machine_strncmp_step_stores() != before)))
     }
@@ -791,23 +802,32 @@ pub fn strncmp_with_writer_at_reread(a: *const u8, b: *const u8, n: usize, fill:
 /// `niji_machine_strdiff` (D-4.37) on the strings at `a` and `b`: the first index at which
 /// they differ or `a`'s byte is the terminator. Test-only contract: both are readable
 /// NUL-terminated strings (the guard-page tests place them before an unmapped page).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn strdiff(a: *const u8, b: *const u8) -> usize {
-    crate::ffi::niji_machine_strdiff(a, b).index
+    // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+    unsafe { crate::ffi::niji_machine_strdiff(a, b) }.index
 }
 
 /// `niji_machine_strdiff`'s second word (STRCOLL-4, D-4.37) as a flag: whether a byte of the
 /// string at `a` up to the index [`strdiff`] returns has bit 7 set. Same contract as [`strdiff`].
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn strdiff_high(a: *const u8, b: *const u8) -> bool {
-    crate::ffi::niji_machine_strdiff(a, b).high != 0
+    // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+    unsafe { crate::ffi::niji_machine_strdiff(a, b) }.high != 0
 }
 
 /// Force the scanners' path (D-4.14): `true` for AVX2, `false` for SSE2. Returns `false`
 /// (and changes nothing) if AVX2 is asked for on a CPU or OS without it.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn set_scan_avx2(avx2: bool) -> bool {
     if avx2 && !crate::cpu::avx2() {
         return false;
     }
-    crate::ffi::niji_machine_set_scan_level(u32::from(avx2));
+    // UNSAFE(extern) SAFETY: AVX2 level (1) is selected only after CPU feature and OS YMM-state verification.
+    unsafe { crate::ffi::niji_machine_set_scan_level(u32::from(avx2)) };
     crate::cpu::force_casecmp_kernel(Some(if avx2 { crate::cpu::CASECMP_AVX2 } else { crate::cpu::CASECMP_SSE2 }));
     true
 }
@@ -816,12 +836,16 @@ pub fn set_scan_avx2(avx2: bool) -> bool {
 /// (TIMING-N100-STRSTR-64), so a test checks the scanner's exact contract (the first candidate or
 /// the terminator, not merely a unit that `strstr`'s compare rejects). `None`, without a call,
 /// when `s` breaks the scanner's proof obligation: no 0 byte in `s`, or one before `off`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn strpair(s: &[u8], off: usize, c0: u8, c1: u8) -> Option<usize> {
     let end = s.iter().position(|&b| b == 0)?;
     if end < off {
         return None;
     }
-    Some(crate::ffi::niji_machine_strpair(s.as_ptr().wrapping_add(off), off, i32::from(c0), i32::from(c1)))
+    Some(
+        // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
+        unsafe { crate::ffi::niji_machine_strpair(s.as_ptr().wrapping_add(off), off, i32::from(c0), i32::from(c1)) })
 }
 
 /// Force the `strcasecmp`/`strncasecmp` kernel (CASECMP): 0 = none (the measured path), 1 = SSE2,
@@ -1090,48 +1114,63 @@ pub fn copy_class_word() -> (usize, bool) {
 
 /// The AVX2 copy into `dst` from `src` (the size range and placement checks are bypassed):
 /// the bytes copied, or `None` (nothing copied) on a CPU or OS without AVX2 or below 128 bytes.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn copy_avx2(dst: &mut [u8], src: &[u8]) -> Option<usize> {
     let n = dst.len().min(src.len());
     if n < 128 || !crate::cpu::avx2() {
         return None;
     }
-    crate::ffi::niji_machine_copy_avx2(dst.as_mut_ptr(), src.as_ptr(), n);
+    // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_copy_avx2(dst.as_mut_ptr(), src.as_ptr(), n) };
     Some(n)
 }
 
 /// The AVX2 copy over regions that may overlap inside `buf` (MEM-BULK): `n` bytes from offset
 /// `src` to offset `dst`, the direction chosen by the routine. The bytes moved, or `None` (nothing
 /// moved) on a CPU or OS without AVX2, below 128 bytes, or when a range leaves `buf`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn move_avx2(buf: &mut [u8], src: usize, dst: usize, n: usize) -> Option<usize> {
     let end = src.max(dst).checked_add(n)?;
     if n < 128 || end > buf.len() || !crate::cpu::avx2() {
         return None;
     }
     let p = buf.as_mut_ptr();
-    let _ = crate::ffi::niji_machine_move_avx2(p.wrapping_add(dst), p.wrapping_add(src).cast_const(), n);
+    let _ =
+        // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+        unsafe { crate::ffi::niji_machine_move_avx2(p.wrapping_add(dst), p.wrapping_add(src).cast_const(), n) };
     Some(n)
 }
 
 /// The SSE2 move over regions that may overlap inside `buf` (MEM-FALLBACK): `n` bytes from
 /// offset `src` to offset `dst`, the direction chosen by the routine. The bytes moved, or `None`
 /// (nothing moved) below 64 bytes or when a range leaves `buf`. Runs on every x86-64 CPU.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn move_sse2(buf: &mut [u8], src: usize, dst: usize, n: usize) -> Option<usize> {
     let end = src.max(dst).checked_add(n)?;
     if n < 64 || end > buf.len() {
         return None;
     }
     let p = buf.as_mut_ptr();
-    let _ = crate::ffi::niji_machine_move_sse2(p.wrapping_add(dst), p.wrapping_add(src).cast_const(), n);
+    let _ =
+        // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+        unsafe { crate::ffi::niji_machine_move_sse2(p.wrapping_add(dst), p.wrapping_add(src).cast_const(), n) };
     Some(n)
 }
 
 /// The AVX2 fill of `buf` with `c` (MEM-FALLBACK; the size and ERMS checks are bypassed): the
 /// bytes set, or `None` (nothing written) on a CPU or OS without AVX2 or below 128 bytes.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn fill_avx2(buf: &mut [u8], c: u8) -> Option<usize> {
     if buf.len() < 128 || !crate::cpu::avx2() {
         return None;
     }
-    let _ = crate::ffi::niji_machine_fill_avx2(buf.as_mut_ptr(), i32::from(c), buf.len());
+    let _ =
+        // UNSAFE(extern) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+        unsafe { crate::ffi::niji_machine_fill_avx2(buf.as_mut_ptr(), i32::from(c), buf.len()) };
     Some(buf.len())
 }
 
@@ -1192,15 +1231,21 @@ pub fn copy_loops(dst: &mut [u8], src: &[u8], back: bool) -> usize {
 
 /// `rep movsb` into `dst` from `src`, whatever the size (the threshold and the CPU check are
 /// bypassed; ERMS only affects speed). Returns the bytes copied.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn copy_erms(dst: &mut [u8], src: &[u8]) -> usize {
     let n = dst.len().min(src.len());
-    crate::ffi::niji_machine_copy_erms(dst.as_mut_ptr(), src.as_ptr(), n);
+    // UNSAFE(extern) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_copy_erms(dst.as_mut_ptr(), src.as_ptr(), n) };
     n
 }
 
 /// `rep stosb` over `dst`, whatever the size.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn fill_erms(dst: &mut [u8], v: u8) {
-    crate::ffi::niji_machine_fill_erms(dst.as_mut_ptr(), i32::from(v), dst.len());
+    // UNSAFE(extern) SAFETY: destination region is valid for writing `n` bytes and meets the kernel's size/CPU preconditions.
+    unsafe { crate::ffi::niji_machine_fill_erms(dst.as_mut_ptr(), i32::from(v), dst.len()) };
 }
 
 /// The NUMA node holding the page at `addr` (`get_mempolicy`), through `raw`; `ENOSYS`

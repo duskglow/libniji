@@ -349,15 +349,24 @@ pub extern "C" fn niji_syscall7(nr: c_long, a: c_long, b: c_long, c: c_long, d: 
     ret::long(raw::syscall(nr, [a, b, c, d, e, f]))
 }}
 
+// UNSAFE(extern): reads variadic `syscall(2)` arguments from the C adapter's `va_list`.
+#[allow(unsafe_code)]
 fn syscall_va(nr: c_long, ap: usize) -> Result<c_long, Errno> {
+    let ap_ptr = core::ptr::with_exposed_provenance_mut(ap);
     // The first five variadic arguments live in the register save area (%rsi..%r9); only the
     // sixth reads the caller's stack (8(%rsp)), so fetch it only when `nr` uses it.
-    let a = ffi::niji_va_long(ap);
-    let b = ffi::niji_va_long(ap);
-    let c = ffi::niji_va_long(ap);
-    let d = ffi::niji_va_long(ap);
-    let e = ffi::niji_va_long(ap);
-    let f = if syscall_needs_arg6(nr, b) { ffi::niji_va_long(ap) } else { 0 };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` from the C `syscall` adapter; slot 0 is in the register save area.
+    let a = unsafe { ffi::niji_va_long(ap_ptr) };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *`; slot 1 is in the register save area.
+    let b = unsafe { ffi::niji_va_long(ap_ptr) };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *`; slot 2 is in the register save area.
+    let c = unsafe { ffi::niji_va_long(ap_ptr) };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *`; slot 3 is in the register save area.
+    let d = unsafe { ffi::niji_va_long(ap_ptr) };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *`; slot 4 is in the register save area.
+    let e = unsafe { ffi::niji_va_long(ap_ptr) };
+    // UNSAFE(extern) SAFETY: `ap_ptr` is the live `va_list *` and `syscall_needs_arg6` verified `nr` takes a 6th argument.
+    let f = if syscall_needs_arg6(nr, b) { unsafe { ffi::niji_va_long(ap_ptr) } } else { 0 };
     raw::syscall(nr, [a, b, c, d, e, f])
 }
 

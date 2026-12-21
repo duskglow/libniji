@@ -28,6 +28,8 @@ use crate::{conv, fork, ret};
 
 /// The owner word of an entry registered from return address `ret`: the lowest mapped address of
 /// the module holding `ret`, 0 (the process) when no module holds it or no loader runs.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn module_of(ret_addr: usize) -> usize {
     let find = crate::posix::s27_dynlink::LOADER_FIND.load(Acquire);
     if find == 0 || ret_addr == 0 {
@@ -36,7 +38,9 @@ pub fn module_of(ret_addr: usize) -> usize {
     let mut r = struct_dl_find_object { dlfo_flags: 0, dlfo_map_start: 0, dlfo_map_end: 0, dlfo_link_map: 0, dlfo_eh_frame: 0, __dflo_reserved: [0; 7] };
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
     let at = core::ptr::from_mut(&mut r).expose_provenance();
-    if crate::ffi::niji_machine_call3(find, w(ret_addr), w(at), 0) != 0 {
+    if
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(find, w(ret_addr), w(at), 0) } != 0 {
         return 0;
     }
     r.dlfo_map_start

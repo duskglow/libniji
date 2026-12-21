@@ -504,6 +504,8 @@ fn dtv_room(tp: usize, dtv: usize) -> usize {
 /// the table does not hold).
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'static [AtomicU64] {
     let fail = || -> ! { refuse(b"ld.so: __tls_get_addr: cannot allocate a larger TLS vector\n") };
     let header = usize::try_from(ltls::DTV_HEADER).unwrap_or(0);
@@ -535,7 +537,9 @@ fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'s
         let visit = (grow_visit as *const ()).expose_provenance();
         let ctx = core::ptr::from_mut::<Grow>(&mut grow).expose_provenance();
         let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-        let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
     }
     dtv_words(dtv, words)
 }
@@ -581,6 +585,8 @@ extern "C" fn tls_noop(_ctx: usize, _tp: usize) -> usize {
 /// before (a walk holds the thread-list lock throughout), so nothing writes them any more.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn release_grown(tp: usize, at: usize) {
     let mut v = at;
     let mut home = at;
@@ -593,7 +599,9 @@ fn release_grown(tp: usize, at: usize) {
     if walk != 0 {
         #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
         let noop = (tls_noop as *const ()).expose_provenance();
-        let _ = crate::ffi::niji_machine_call3(walk, i64::from_ne_bytes(noop.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, i64::from_ne_bytes(noop.to_ne_bytes()), 0, 0) };
     }
     let mut v = at;
     while v != 0 && v != home {
@@ -612,6 +620,8 @@ pub(super) fn tls_generation() -> u64 {
 /// Take `gone`'s modules (`mods[..len]`, ID in word 3) out of [`THREAD_MODS`] under the C
 /// library's thread-list lock, clear each thread's dtv slot (unmapping on-demand blocks, zeroing
 /// static-surplus slots too), and make `generation` current.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
     gone.generation = generation;
     gone.release = true;
@@ -621,7 +631,9 @@ pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
     let ctx = core::ptr::from_mut::<NewTls>(gone).expose_provenance();
     let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
     if walk != 0 {
-        let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
     }
 }
 
@@ -640,6 +652,8 @@ pub(super) fn initial_place(image: u64) -> Option<Placed> {
 /// Give `new`'s modules to every thread (DL-16d, plan/ph14/dl-16-dlopen.md §5 points 1 and 3):
 /// the C library's `walk` calls [`tls_visit`] for each listed thread, then once with 0, all under
 /// its thread-list lock. Called by `dlopen` (loader lock held) after relocation, before publication.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn publish_tls(walk: usize, new: &mut NewTls) {
     new.generation = GENERATION.load(Relaxed).wrapping_add(1);
     new.release = false;
@@ -649,7 +663,9 @@ pub(super) fn publish_tls(walk: usize, new: &mut NewTls) {
     let visit = (tls_visit as *const ()).expose_provenance();
     let ctx = core::ptr::from_mut::<NewTls>(new).expose_provenance();
     let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-    let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(ctx), 0) };
 }
 
 /// Clear one thread's dtv `slot` for an unloaded module: unmap an on-demand block (never a
@@ -912,6 +928,8 @@ fn block_free_for(tp: usize, block: u64, memsz: u64) {
 /// with `dlopen` or `dlclose`.
 #[cold]
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn release_blocks(tp: usize) {
     let walk = WALK.load(Acquire);
     if walk == 0 {
@@ -921,7 +939,9 @@ fn release_blocks(tp: usize) {
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let visit = (release_blocks_visit as *const ()).expose_provenance();
     let arg = |v: usize| i64::from_ne_bytes(v.to_ne_bytes());
-    let _ = crate::ffi::niji_machine_call3(walk, arg(visit), arg(tp), 0);
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(walk, arg(visit), arg(tp), 0) };
 }
 
 /// Walk callback for [`release_blocks`]: runs once at `tp == 0` under the thread-list lock.

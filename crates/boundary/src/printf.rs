@@ -164,6 +164,8 @@ fn count_size(len: Len) -> usize {
 
 /// Whether `addr` lies in a read-only loadable segment of the executable or a loaded DSO (D-12.4).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn format_is_read_only(addr: usize) -> bool {
     if crate::process::is_read_only(addr) {
         return true;
@@ -176,7 +178,9 @@ fn format_is_read_only(addr: usize) -> bool {
     let cb = (dso_read_only as extern "C" fn(&niji_abi::layout::struct_dl_phdr_info, usize, usize) -> core::ffi::c_int
         as *const ())
         .expose_provenance();
-    c_int(ffi::niji_machine_call3(walk, word(cb), word(addr), 0)) != 0
+    c_int(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(walk, word(cb), word(addr), 0) }) != 0
 }
 
 /// Loader walk callback for [`format_is_read_only`]: returns 1 (ending the walk) when `addr` lies
@@ -261,6 +265,8 @@ impl pf::Env for Env {
         self.rounding
     }
 
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
     fn custom(&mut self, call: &pf::Call<'_>) -> KResult<pf::Custom> {
         let Some((handler, _)) = reg::handler(call.conv.letter) else { return Ok(pf::Custom::Declined(TryVec::new())) };
         let info = Info::call(call).to_c();
@@ -284,7 +290,9 @@ impl pf::Env for Env {
             // Byte-oriented from the start, as the destination is: wide output to it fails.
             let _ = stdio::fwide(fp, -1);
         }
-        let r = c_int(ffi::niji_machine_call3(handler, word(fp), word(addr_of(&info)), word(ptrs.as_slice().as_ptr().expose_provenance())));
+        let r = c_int(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(handler, word(fp), word(addr_of(&info)), word(ptrs.as_slice().as_ptr().expose_provenance())) });
         let failure = Errno::new(errno::get()).unwrap_or(Errno::EINVAL);
         let closed = stdio::fclose(fp);
         let (buf, len) = (vars[0].load(Relaxed), vars[1].load(Relaxed));
@@ -348,6 +356,8 @@ const ARGS_MAX: usize = 4096;
 
 /// Call the argument function `f` with room for `n` types: its result, the types and the
 /// object sizes it stored.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn arginfo(f: usize, info: &Info, n: usize) -> KResult<(i32, TryVec<i32>, TryVec<i32>)> {
     let mut types: TryVec<AtomicI32> = TryVec::with_capacity(n.max(1))?;
     let mut sizes: TryVec<AtomicI32> = TryVec::with_capacity(n.max(1))?;
@@ -356,7 +366,9 @@ fn arginfo(f: usize, info: &Info, n: usize) -> KResult<(i32, TryVec<i32>, TryVec
         sizes.push(AtomicI32::new(0))?;
     }
     let c = info.to_c();
-    let r = c_int(ffi::niji_machine_call4(f, word(addr_of(&c)), word(n), word(types.as_slice().as_ptr().expose_provenance()), word(sizes.as_slice().as_ptr().expose_provenance())));
+    let r = c_int(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call4(f, word(addr_of(&c)), word(n), word(types.as_slice().as_ptr().expose_provenance()), word(sizes.as_slice().as_ptr().expose_provenance())) });
     let mut t: TryVec<i32> = TryVec::with_capacity(n)?;
     let mut s: TryVec<i32> = TryVec::with_capacity(n)?;
     for (a, b) in types.iter().zip(sizes.iter()).take(n) {
@@ -781,6 +793,8 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 /// The rest of [`format_at`] once `fmt` is parsed: the fortified `%n` rule, the arguments,
 /// the rendering.
 #[inline]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     let mut env = Env::new();
     if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
@@ -800,7 +814,9 @@ fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<
             mem.push(Object::default())?;
         }
         let addr = mem.as_slice().as_ptr().expose_provenance();
-        let _ = ffi::niji_machine_call3(f, word(addr), word(ap), 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, word(addr), word(ap), 0) };
         objects.push(mem)?;
         Ok(Arg::User(addr))
     };

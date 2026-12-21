@@ -101,9 +101,13 @@ fn register_with(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso
     Ok(())
 }
 
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn call(f: usize) {
     if f != 0 {
-        let _ = ffi::niji_machine_call0(f);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call0(f) };
     }
 }
 
@@ -437,6 +441,8 @@ pub fn fork_raw() -> KResult<i32> {
 
 /// `clone(fn, stack, flags, arg, ptid, tls, ctid)`: the child runs `fn(arg)` on `stack` and
 /// exits with its result. `EINVAL` without a function or a stack.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: usize, ctid: usize) -> KResult<i32> {
     if f == 0 || stack < 16 {
         return Err(Errno::EINVAL);
@@ -452,7 +458,9 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
     if flags & CLONE_VM != 0 && flags & CLONE_VFORK == 0 {
         thread::leave_lock_alone();
     }
-    let r = ffi::niji_machine_clone_raw(flags, sp, ptid, ctid, tls);
+    let r =
+        // UNSAFE(extern) SAFETY: child stack, TLS block, and clone arguments are initialized and outlive the clone transition.
+        unsafe { ffi::niji_machine_clone_raw(flags, sp, ptid, ctid, tls) };
     Errno::decode(r).map(|v| i32::try_from(v).unwrap_or(0))
 }
 

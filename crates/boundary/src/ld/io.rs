@@ -7,9 +7,13 @@ use crate::conv;
 use crate::ffi_sys::{niji_sys_exit_group, niji_sys_write};
 
 /// Write all of `bytes` to `fd` (short writes continued; errors give up: there is nowhere to report them).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn write_all(fd: i64, mut bytes: &[u8]) {
     while !bytes.is_empty() {
-        let n = niji_sys_write(fd, bytes.as_ptr().cast::<c_void>(), i64::try_from(bytes.len()).unwrap_or(i64::MAX));
+        let n =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `write(2)`.
+            unsafe { niji_sys_write(fd, bytes.as_ptr().cast::<c_void>(), i64::try_from(bytes.len()).unwrap_or(i64::MAX)) };
         match usize::try_from(n) {
             Ok(n) if n > 0 => bytes = bytes.get(n..).unwrap_or(&[]),
             _ => return,
@@ -33,9 +37,12 @@ fn write_libs_line(parts: &[&[u8]]) {
 }
 
 /// End the process with `status`.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn exit(status: i32) -> ! {
     loop {
-        niji_sys_exit_group(i64::from(status));
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `exit_group(2)`.
+        unsafe { niji_sys_exit_group(i64::from(status)) };
     }
 }
 

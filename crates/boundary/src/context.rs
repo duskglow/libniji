@@ -58,13 +58,15 @@ fn end_addr() -> usize {
 
 #[allow(clippy::as_conversions)] // as above
 fn start_context_addr() -> usize {
-    ffi::niji_machine_start_context as extern "C" fn() as usize
+    ffi::niji_machine_start_context as unsafe extern "C" fn() as usize
 }
 
 /// `makecontext(uc, func, argc, ...)`: `uc` resumes in `func` with `argc` register-sized
 /// arguments on `uc.uc_stack` (glibc accepts 64-bit values on x86-64, §21.2), returning to
 /// `uc.uc_link` or ending the thread. `stack` is the stack's words (from its lowest 8-aligned
 /// address); `ap` is the adapter's `va_list *`.
+// UNSAFE(extern): reads `argc` variadic words from the C `makecontext` adapter's `va_list`.
+#[allow(unsafe_code)]
 pub fn make(uc: KResult<&[AtomicUsize]>, stack: KResult<(usize, &[AtomicUsize])>, func: usize, argc: i32, ap: usize) {
     let (Ok(uc), Ok((base, stack))) = (uc, stack) else { return };
     let Ok(argc) = usize::try_from(argc) else { return };
@@ -91,8 +93,11 @@ pub fn make(uc: KResult<&[AtomicUsize]>, stack: KResult<(usize, &[AtomicUsize])>
         shadow_stack(uc, get(uc, W_SS_SIZE));
     }
     for i in 0..argc {
-        // One argument per call, exactly argc of them (the obligation of `niji_va_long`).
-        let v = usize::from_ne_bytes(ffi::niji_va_long(ap).to_ne_bytes());
+        let v = usize::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: `ap` is the live `va_list *` from the C adapter and the loop runs exactly `argc` times.
+            unsafe { ffi::niji_va_long(core::ptr::with_exposed_provenance_mut(ap)) }
+                .to_ne_bytes(),
+        );
         match ARG_REGS.get(i) {
             Some(&r) => put(uc, W_GREGS + r, v),
             None => put(stack, at(i - 5), v),
@@ -279,6 +284,8 @@ pub(crate) use registry::after_fork_child;
 
 /// `__longjmp_chk(env, val)`: aborts if the jump would land below the current stack pointer,
 /// unless it leaves the alternate signal stack for the stack it interrupted (§21.1).
+// UNSAFE(extern): performs the validated non-local jump for `__longjmp_chk`.
+#[allow(unsafe_code)]
 pub fn longjmp_chk(env: KResult<&[AtomicUsize]>, val: i32) -> ! {
     let Ok(env) = env else { crate::process::fortify_fail(b"longjmp causes uninitialized stack frame") };
     let guard = tb::current().pointer_guard.load(Relaxed);
@@ -290,7 +297,8 @@ pub fn longjmp_chk(env: KResult<&[AtomicUsize]>, val: i32) -> ! {
             crate::process::fortify_fail(b"longjmp causes uninitialized stack frame");
         }
     }
-    ffi::niji_machine_siglongjmp(env.as_ptr().expose_provenance(), val)
+    // UNSAFE(extern) SAFETY: `env` is a valid jump buffer initialized in a live outer frame (stack order verified above).
+    unsafe { ffi::niji_machine_siglongjmp(env.as_ptr().cast_mut().cast(), val) }
 }
 
 #[cfg(test)]

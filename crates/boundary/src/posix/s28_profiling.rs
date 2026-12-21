@@ -424,8 +424,11 @@ pub fn probe_sites() -> [usize; 3] {
 }
 
 /// Test fixture: call the mcount site (`mcount`) or the fentry site `n` times from the probe caller.
+// UNSAFE(extern): invokes the assembly mcount/fentry probe fixture.
+#[allow(unsafe_code)]
 pub fn probe_run(mcount: bool, n: u32) {
-    crate::ffi::niji_machine_probe_run(u32::from(mcount), n);
+    // UNSAFE(extern) SAFETY: test fixture invokes the crate's own mcount/fentry probe sites.
+    unsafe { crate::ffi::niji_machine_probe_run(u32::from(mcount), n) };
 }
 
 /// `gmon.out` or `$GMON_OUT_PREFIX.<pid>` (secure_getenv), NUL-terminated, in `buf`: its length.

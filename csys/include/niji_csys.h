@@ -97,6 +97,7 @@ const void *niji_machine_memrchr_entry(const void *s, int c, size_t n);
 int niji_machine_strncmp(const char *a, const char *b, size_t n);
 /* Selftest hooks (feature "selftest"; D-4.29): rescan counter, ymm15 upper-half probes. */
 uint64_t niji_machine_strcmp_rescan_count(void);
+uint64_t niji_machine_clean_upper_call(int (*f)(const char *, const char *), const char *a, const char *b, int *out);
 void niji_machine_ymm15_dirty(void);
 int niji_machine_ymm15_dirty_cmp(const char *a, const char *b);
 uint64_t niji_machine_ymm15_upper(void);
@@ -224,6 +225,13 @@ uintptr_t niji_link_ehdr(void);
 uintptr_t niji_link_image_header(void);
 uintptr_t niji_link_eh_frame_start(void);
 uintptr_t niji_link_eh_frame_end(void);
+/* Loader machine primitives (src/machine/entry.S, tlsdesc.S, lazy.S). */
+void niji_machine_ld_entry(void);
+void niji_machine_ld_enter(uintptr_t sp, uintptr_t entry, uintptr_t fini);
+long niji_machine_ld_shstk_enter(unsigned long lock);
+void niji_machine_ld_tlsdesc_static(void);
+void niji_machine_ld_tlsdesc_ondemand(void);
+void niji_machine_ld_lazy_bind(void);
 
 /* Class sys (generated from csys/syscalls.tsv). */
 #include "niji_sys.h"

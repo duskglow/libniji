@@ -369,7 +369,7 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 /// `--gc-sections`, and with it the once machinery and the thread state it reaches.
 #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
 #[used]
-static NIJI_LINK_EDGE_PTHREAD_ONCE: extern "C" fn(usize, usize) -> i32 = crate::ffi::niji_machine_once;
+static NIJI_LINK_EDGE_PTHREAD_ONCE: unsafe extern "C" fn(usize, usize) -> i32 = crate::ffi::niji_machine_once;
 
 #[cfg(feature = "runtime")]
 type UnwindNextFn = extern "C" fn(*mut __pthread_unwind_buf_t) -> !;
@@ -1161,11 +1161,15 @@ extern "C" fn guard_undo<S, B, R>(f: usize) {
 /// unwinder passes them by their call-frame information alone (D-14.6).
 #[allow(clippy::as_conversions)] // function pointers' addresses: the only spelling Rust has
 pub(crate) fn guarded<S, R>(state: &mut S, body: impl FnOnce(&mut S) -> R, undo: fn(&mut S)) -> Option<R> {
+    // UNSAFE(extern): runs the guarded closure inside `machine/guard.S`'s unwind-personality frame.
+    #[allow(unsafe_code)]
     fn go<S, B: FnOnce(&mut S) -> R, R>(state: &mut S, body: B, undo: fn(&mut S)) -> Option<R> {
         let mut fr = GuardFrame { state, body: Some(body), undo, out: None };
         let run = guard_run::<S, B, R> as extern "C" fn(usize) -> i64 as usize;
         let und = guard_undo::<S, B, R> as extern "C" fn(usize) as usize;
-        let _ = crate::ffi::niji_machine_guard(run, core::ptr::from_mut(&mut fr).expose_provenance(), und);
+        // UNSAFE(extern) SAFETY: `run` and `und` are valid `extern "C"` callbacks matching `GuardFrame`,
+        // and `fr` lives for the duration of the call.
+        let _ = unsafe { crate::ffi::niji_machine_guard(run, core::ptr::from_mut(&mut fr).expose_provenance(), und) };
         fr.out
     }
     go(state, body, undo)

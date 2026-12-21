@@ -1310,6 +1310,8 @@ fn entry_points() -> [usize; 25] {
 /// Report a problem [`DEBUG`] found (any status but `MCHECK_OK` and `MCHECK_DISABLED`) to the
 /// program's `abortfn`, or print mcheck(3)'s message for it and abort (the default handler).
 /// Never called with the debugging lock held, so `abortfn` may allocate.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn report(status: i32) {
     if status == malloc_debug::MCHECK_OK || status == malloc_debug::MCHECK_DISABLED {
         return;
@@ -1320,7 +1322,9 @@ fn report(status: i32) {
             crate::ret::abort()
         }
         f => {
-            let _ = crate::ffi::niji_machine_call3(f, i64::from(status), 0, 0);
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { crate::ffi::niji_machine_call3(f, i64::from(status), 0, 0) };
         }
     }
 }

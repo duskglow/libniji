@@ -275,11 +275,14 @@ pub fn avx2_in(state: u8) -> bool {
 /// feature off, or ask for it (honoured only if the CPU has it), and set the thresholds.
 // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub fn init_with(t: &Tunables) -> u8 {
     let f = features();
     let avx2 = avx2_wanted(&f, t);
     let erms = f.erms() && t.erms.unwrap_or(true);
-    ffi::niji_machine_set_scan_level(u32::from(avx2));
+    // UNSAFE(extern) SAFETY: AVX2 level (1) is selected only after CPU feature and OS YMM-state verification.
+    unsafe { ffi::niji_machine_set_scan_level(u32::from(avx2)) };
     // The hot kernels' builds (D-4.25): the same decision as the scanners'.
     crate::dispatch::select(avx2);
     // The math kernels' FMA builds (D-10.25): `glibc.cpu.hwcaps=-FMA` keeps the baseline.

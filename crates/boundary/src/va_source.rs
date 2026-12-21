@@ -34,17 +34,26 @@ impl Default for LongDouble {
 pub struct CVa(pub usize);
 
 impl VaSource for CVa {
+    // UNSAFE(extern): reads the next integer argument from the C adapter's live `va_list`.
+    #[allow(unsafe_code)]
     fn int(&mut self) -> u64 {
-        u64::from_ne_bytes(ffi::niji_va_long(self.0).to_ne_bytes())
+        // UNSAFE(extern) SAFETY: `self.0` is a live `va_list *` from the C variadic adapter and the format expects an integer argument.
+        u64::from_ne_bytes(unsafe { ffi::niji_va_long(core::ptr::with_exposed_provenance_mut(self.0)) }.to_ne_bytes())
     }
 
+    // UNSAFE(extern): reads the next `double` argument from the C adapter's live `va_list`.
+    #[allow(unsafe_code)]
     fn double(&mut self) -> u64 {
-        ffi::niji_va_double(self.0).to_bits()
+        // UNSAFE(extern) SAFETY: `self.0` is a live `va_list *` from the C variadic adapter and the format expects a `double` argument.
+        unsafe { ffi::niji_va_double(core::ptr::with_exposed_provenance_mut(self.0)) }.to_bits()
     }
 
+    // UNSAFE(extern): reads the next `long double` argument from the C adapter's live `va_list`.
+    #[allow(unsafe_code)]
     fn long_double(&mut self) -> u128 {
         let mut slot = LongDouble::default();
-        ffi::niji_va_ldouble(self.0, &mut slot);
+        // UNSAFE(extern) SAFETY: `self.0` is a live `va_list *` from the C variadic adapter and `slot` is 16-byte aligned for x87 store.
+        unsafe { ffi::niji_va_ldouble(core::ptr::with_exposed_provenance_mut(self.0), &mut slot) };
         (u128::from(slot.se) << 64) | u128::from(slot.mant)
     }
 }

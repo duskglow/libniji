@@ -153,6 +153,8 @@ pub(crate) fn publish_dynamic(r: &Relocated) -> Result<(), BootError> {
 /// Pass 2: each IRELATIVE entry's resolver (bias + addend) is called and its result stored. Runs
 /// after pass 1 and after the CPU paths are chosen, before the RELRO segment is protected.
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(crate) fn irelative(r: &Relocated) -> Result<(), BootError> {
     // The writer holds no view between stores: each is made after its resolver returns.
     let mut writer = Writer::new(boot::image(r.headers, r.phnum)?, Mapped(r.bias));
@@ -163,7 +165,9 @@ pub(crate) fn irelative(r: &Relocated) -> Result<(), BootError> {
         let table = unsafe { conv::bytes_at(addr, len) };
         for (offset, addend) in boot::irelative::<Native>(table) {
             let resolver = usize::try_from(addend).unwrap_or(0).wrapping_add(r.bias);
-            let value = ffi::niji_machine_call0(resolver);
+            let value =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call0(resolver) };
             // The view is made after the resolver returns: the resolver may use the segment.
             writer.store(offset, u64::from_ne_bytes(value.to_ne_bytes()))?;
         }

@@ -499,10 +499,14 @@ pub(super) fn find_object_address() -> usize {
 }
 
 /// Call `cb(info, size, data)`: its `int` result.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn call(cb: usize, info: &struct_dl_phdr_info, data: usize) -> i32 {
     let w = |v: usize| i64::from_ne_bytes(u64::try_from(v).unwrap_or(0).to_ne_bytes());
     let at = core::ptr::from_ref(info).expose_provenance();
-    int_result(crate::ffi::niji_machine_call3(cb, w(at), w(size_of::<struct_dl_phdr_info>()), w(data)))
+    int_result(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { crate::ffi::niji_machine_call3(cb, w(at), w(size_of::<struct_dl_phdr_info>()), w(data)) })
 }
 
 /// `dl_iterate_phdr(cb, data)` in a program `ld.so` started: every published object in chain

@@ -292,6 +292,8 @@ pub(crate) fn retry_due(al: Alloc<'_>, now: usize) -> Option<usize> {
 
 /// A notification thread: the registration's function with its value (the record is freed
 /// first, so the function may register again).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn notification(key: usize) -> usize {
     let call = {
         let _g = LOCK.lock(&CSys);
@@ -302,7 +304,9 @@ extern "C" fn notification(key: usize) -> usize {
         })
     };
     if let Some((function, value)) = call {
-        let _ = ffi::niji_machine_call3(function, i64::from_ne_bytes(value.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(function, i64::from_ne_bytes(value.to_ne_bytes()), 0, 0) };
     }
     0
 }

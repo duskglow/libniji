@@ -120,13 +120,15 @@ fn continue_unwind(buf: usize, result: usize, first: bool) -> ! {
 /// records and the exit sequence. The old-style records of frames newer than the buffer (below
 /// it on the stack) run before the jump to it: the buffer's handler runs on the stack those
 /// frames held, and their records point into them.
+// UNSAFE(extern): transfers control to the thread's saved cleanup jump buffer.
+#[allow(unsafe_code)]
 fn fallback(buf: usize, result: usize) -> ! {
     if buf != 0 {
         if let Ok(d) = thread::desc() {
             run_old_records_below(d, buf);
         }
-        // The buffer was filled by `__sigsetjmp(buf, 0)` in a live frame of this thread.
-        ffi::niji_machine_siglongjmp(buf, 1);
+        // UNSAFE(extern) SAFETY: `buf` was filled by `__sigsetjmp(buf, 0)` in a live frame of this thread.
+        unsafe { ffi::niji_machine_siglongjmp(core::ptr::with_exposed_provenance_mut(buf), 1) };
     }
     run_old_records();
     thread::finish(result)
@@ -178,6 +180,8 @@ fn as_i64(v: usize) -> i64 {
 /// otherwise as the program's own references resolve them (D-22.19, `dlsym(RTLD_DEFAULT, ..)`:
 /// `libgcc_s.so.1`, or another unwinder the program loaded), looked up now and never cached (a
 /// later `dlopen` or `dlclose` changes the answer). `None` in a process without an unwinder.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn unwinder() -> Option<(usize, usize)> {
     let force = ffi::niji_machine_unwind_force();
     if force != 0 {
@@ -190,7 +194,9 @@ fn unwinder() -> Option<(usize, usize)> {
     if entry == 0 {
         return None;
     }
-    let find = |name: &[u8]| usize::from_ne_bytes(ffi::niji_machine_call4(entry, 0, as_i64(name.as_ptr().expose_provenance()), 0, 0).to_ne_bytes());
+    let find = |name: &[u8]| usize::from_ne_bytes(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call4(entry, 0, as_i64(name.as_ptr().expose_provenance()), 0, 0) }.to_ne_bytes());
     let force = find(b"_Unwind_ForcedUnwind\0");
     if force == 0 {
         return None;
@@ -223,6 +229,8 @@ fn forced_unwind(first: bool) {
 /// Start the exit's unwind with `force` (`_Unwind_ForcedUnwind`) and `get_cfa`; returns only
 /// when it could not start.
 #[inline]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn start_unwind(d: &niji_rt::thread::Thread, force: usize, get_cfa: usize) {
     let w = &d.unwind.words;
     set(w, niji_rt::thread::UNWIND_CLASS, usize::from_ne_bytes(EXIT_CLASS.to_ne_bytes()));
@@ -230,7 +238,9 @@ fn start_unwind(d: &niji_rt::thread::Thread, force: usize, get_cfa: usize) {
     set(w, niji_rt::thread::UNWIND_PRIVATE1, 0);
     set(w, niji_rt::thread::UNWIND_PRIVATE2, 0);
     set(w, niji_rt::thread::UNWIND_LAST_CFA, 0);
-    let _ = ffi::niji_machine_call3(force, as_i64(addr(w)), as_i64(stop_addr()), as_i64(get_cfa));
+    let _ =
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(force, as_i64(addr(w)), as_i64(stop_addr()), as_i64(get_cfa)) };
 }
 
 /// The stop function (`_Unwind_Stop_Fn`) of [`forced_unwind`], called for each frame before its
@@ -239,17 +249,21 @@ fn start_unwind(d: &niji_rt::thread::Thread, force: usize, get_cfa: usize) {
 /// canonical frame address), the unwind continues there (its handler calls
 /// `__pthread_unwind_next`, which starts a new unwind). After the outermost frame the exit goes
 /// on as without an unwinder. Its own frames hold nothing to drop (S11).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 extern "C" fn stop(_version: c_int, actions: c_int, _class: u64, _exc: usize, ctx: usize, get_cfa: usize) -> c_int {
     let Ok(d) = thread::desc() else { return 0 };
     if actions & UA_END_OF_STACK != 0 {
         fallback(d.cleanup_jmp.load(Acquire), d.result.load(Acquire));
     }
-    let cfa = usize::from_ne_bytes(ffi::niji_machine_call3(get_cfa, as_i64(ctx), 0, 0).to_ne_bytes());
+    let cfa = usize::from_ne_bytes(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(get_cfa, as_i64(ctx), 0, 0) }.to_ne_bytes());
     run_old_records_below(d, word(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA));
     let head = d.cleanup_jmp.load(Acquire);
     if head != 0 && head < cfa {
-        // The buffer was filled by `__sigsetjmp(buf, 0)` in this frame, which is still live.
-        ffi::niji_machine_siglongjmp(head, 1);
+        // UNSAFE(extern) SAFETY: `head` was filled by `__sigsetjmp(buf, 0)` in this live frame.
+        unsafe { ffi::niji_machine_siglongjmp(core::ptr::with_exposed_provenance_mut(head), 1) };
     }
     set(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA, cfa);
     0
@@ -311,17 +325,23 @@ fn with_program_unwinder() -> bool {
 /// The unwinder the program links, through the entry it exports (`__niji_program_unwinder(0)`:
 /// `_Unwind_ForcedUnwind`, `(1)`: `_Unwind_GetCFA`; D-22.24), looked up with the loader's `dlsym`
 /// as [`unwinder`] does; `None` when the program exports no entry or links no unwinder.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn program_unwinder() -> Option<(usize, usize)> {
     let entry = crate::posix::s27_dynlink::LOADER_DLSYM.load(Acquire);
     if entry == 0 {
         return None;
     }
     let name = b"__niji_program_unwinder\0";
-    let program = usize::from_ne_bytes(ffi::niji_machine_call4(entry, 0, as_i64(name.as_ptr().expose_provenance()), 0, 0).to_ne_bytes());
+    let program = usize::from_ne_bytes(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call4(entry, 0, as_i64(name.as_ptr().expose_provenance()), 0, 0) }.to_ne_bytes());
     if program == 0 {
         return None;
     }
-    let get = |which: i64| usize::from_ne_bytes(ffi::niji_machine_call3(program, which, 0, 0).to_ne_bytes());
+    let get = |which: i64| usize::from_ne_bytes(
+        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+        unsafe { ffi::niji_machine_call3(program, which, 0, 0) }.to_ne_bytes());
     let (force, cfa) = (get(0), get(1));
     (force != 0 && cfa != 0).then_some((force, cfa))
 }
@@ -417,9 +437,13 @@ fn unwound_guard() {
     }
 }
 
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 fn call(f: usize, arg: usize) {
     if f != 0 {
-        let _ = ffi::niji_machine_call3(f, i64::from_ne_bytes(arg.to_ne_bytes()), 0, 0);
+        let _ =
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(f, i64::from_ne_bytes(arg.to_ne_bytes()), 0, 0) };
     }
 }
 

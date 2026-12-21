@@ -49,6 +49,8 @@ fn hex16(v: u64) -> [u8; 16] {
 /// libraries name it last), at its breadth-first place; a program with no `DT_NEEDED` is
 /// `statically linked`, status 0 (DL-TRACE-INTERP probe, spec/behaviour/dynlink.md). `invoked` is
 /// the loader's own path when it was run as a program, `None` when the kernel started it.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: Option<&'static [u8]>) -> ! {
     let mut path = PathBuf::default();
     let fail = |what: &[u8], msg: &[u8]| -> ! {
@@ -63,12 +65,16 @@ pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: O
     let named = path.c_str().filter(|_| strict && pushed).map(|c| c.as_ptr().expose_provenance());
     if let Some(at) = named {
         let (fd, _) = open_program(at);
-        let _ = crate::ffi_sys::niji_sys_close(i64::from(fd));
+        let _ =
+            // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+            unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd)) };
     }
     let Some((file, fd)) = (if pushed { path.c_str().and_then(open_whole) } else { None }) else {
         fail(prog, b"cannot open shared object file\n")
     };
-    let _ = crate::ffi_sys::niji_sys_close(fd);
+    let _ =
+        // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+        unsafe { crate::ffi_sys::niji_sys_close(fd) };
     if let Some(at) = named.filter(|_| !file.starts_with(b"\x7fELF")) {
         fail_program(at, b"invalid ELF header");
     }
@@ -176,7 +182,9 @@ pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: O
             };
             let found = hit_path.as_bytes();
             let loaded = map::load::<Native, _>(&mut SysMapper { fd: i32::try_from(fd).unwrap_or(-1) }, f, env.page);
-            let _ = crate::ffi_sys::niji_sys_close(fd);
+            let _ =
+                // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `close(2)`.
+                unsafe { crate::ffi_sys::niji_sys_close(fd) };
             let loaded = loaded.unwrap_or_else(|e| fail(found, e.message()));
             let path = store.keep(found).unwrap_or_else(|_| fail(found, b"cannot allocate memory\n"));
             let soname = dynamic_of(f).and_then(|x| dyn_string(&x, elf::dt::SONAME)).unwrap_or(b"");
