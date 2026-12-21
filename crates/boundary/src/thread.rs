@@ -298,6 +298,7 @@ fn register_kernel_areas(d: &Thread, rseq: bool) {
 }
 
 /// The calling thread's rseq area when libniji registered it (D-3.21), bounded to `scope`.
+#[inline(always)]
 pub(crate) fn own_rseq<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a niji_kernel::uapi::Rseq> {
     if let Some(d) = current(scope)
         && d.flags.load(Acquire) & DESC_RSEQ != 0 {
@@ -407,7 +408,7 @@ static SPARE: Spare = Spare([const { AtomicUsize::new(0) }; niji_rt::tls::BLOCK_
 
 /// The block holding the calling thread's words at 0x9c-0x187, bounded to `scope`: its own block
 /// in a process the runtime started (one test of a private byte), else [`foreign_words`].
-#[inline]
+#[inline(always)]
 pub(crate) fn words<'a>(scope: &'a conv::Scope<'_>) -> &'a niji_rt::tls::ThreadBlock {
     if owned() { tb::current_in(scope) } else { foreign_words(scope) }
 }
@@ -461,7 +462,7 @@ pub(crate) fn heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a Atom
 
 /// [`heap_cache_slot`] scoped to [`crate::heap::KernelPages`] (`Pages::cache_slot`).
 #[inline(never)]
-pub(crate) fn heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages) -> Option<&'a AtomicUsize> {
+pub(crate) fn heap_cache_slot_for_pages(pages: &crate::heap::KernelPages) -> Option<&AtomicUsize> {
     if owned() { Some(&tb::current_for_pages(pages).heap_cache) } else { foreign_heap_cache_slot_for_pages(pages) }
 }
 
@@ -482,7 +483,7 @@ fn foreign_heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a AtomicU
 /// [`heap_cache_slot_for_pages`] in a process the runtime did not start.
 #[cold]
 #[inline(never)]
-fn foreign_heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages) -> Option<&'a AtomicUsize> {
+fn foreign_heap_cache_slot_for_pages(pages: &crate::heap::KernelPages) -> Option<&AtomicUsize> {
     let s = shadow_entry(tb::tp())?;
     Some(if s.own.load(Acquire) { &tb::current_for_pages(pages).heap_cache } else { &s.block.heap_cache })
 }
@@ -646,6 +647,7 @@ fn release_own() {
 }
 
 /// The calling thread's descriptor, if it has one, bounded to `scope`.
+#[inline(always)]
 pub(crate) fn current<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a Thread> {
     match words(scope).thread.load(Acquire) {
         0 => None,
@@ -661,6 +663,7 @@ pub(crate) fn with_current_desc<R>(f: impl FnOnce(&Thread) -> R) -> Option<R> {
 
 /// The calling thread's descriptor, made on first need for a thread the runtime did not
 /// create (D-22.10), bounded to `scope`.
+#[inline(always)]
 pub(crate) fn desc<'a>(scope: &'a conv::Scope<'_>) -> KResult<&'a Thread> {
     match current(scope) {
         Some(d) => Ok(d),
@@ -675,7 +678,8 @@ pub(crate) fn with_desc<R>(f: impl FnOnce(&Thread) -> R) -> KResult<R> {
 }
 
 /// The calling thread's descriptor, scoped to [`crate::sync::ThreadCtx`] (`Ctx::robust`).
-pub(crate) fn desc_for_sync<'a>(ctx: &'a crate::sync::ThreadCtx) -> KResult<&'a Thread> {
+#[inline(always)]
+pub(crate) fn desc_for_sync(ctx: &crate::sync::ThreadCtx) -> KResult<&Thread> {
     let a = conv::with_scope(|scope| Ok(addr_of(desc(scope)?)))?;
     Ok(tb::desc_for_sync(ctx, a))
 }
@@ -1801,7 +1805,9 @@ mod tests {
                         .chain(&b.cache)
                         .collect()
                 }
-                let small = |b: &niji_rt::tls::ThreadBlock| [&b.flags, &b.node];
+                fn small(b: &niji_rt::tls::ThreadBlock) -> [&AtomicU32; 2] {
+                    [&b.flags, &b.node]
+                }
                 let saved: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
                 let (errno, h_errno) = (b.errno.load(Relaxed), b.h_errno.load(Relaxed));
                 let heap = b.heap_cache.load(Relaxed);
@@ -1818,24 +1824,24 @@ mod tests {
                 let tid = s.tid.load(Acquire);
                 s.tid.store(tid.wrapping_add(1), Release);
                 let again = foreign_words(scope);
-            let named = ["tls_dtors", "heap_cache", "thread", "locale", "ctype_b", "ctype_toupper", "ctype_tolower", "res", "view", "wclass"];
-            let after: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
-            let rest = [b.errno.load(Relaxed), b.h_errno.load(Relaxed)];
-            let (flags, node, tid_after) = (small(b)[0].load(Relaxed), small(b)[1].load(Relaxed), s.tid.load(Acquire));
-            for (w, v) in full(b).into_iter().zip(&saved) {
-                w.store(*v, Relaxed);
-            }
-            b.errno.store(errno, Relaxed);
-            b.h_errno.store(h_errno, Relaxed);
-            assert!(core::ptr::eq(again, b), "the same entry answers for the new thread");
-            assert_eq!(tid_after, tid, "the entry now carries the calling thread's TID");
-            for (k, v) in after.iter().enumerate() {
-                let name = named.get(k).copied().unwrap_or(if k < named.len() + 12 { "lconv" } else { "cache" });
-                let want = if k == 1 { heap } else { 0 };
-                assert_eq!(*v, want, "word {k} ({name}) of a reused entry");
-            }
-            assert_eq!(rest, [0, 0], "errno and h_errno of a reused entry");
-            assert_eq!((flags, node), (0, 0), "flags and node of a reused entry");
+                let named = ["tls_dtors", "heap_cache", "thread", "locale", "ctype_b", "ctype_toupper", "ctype_tolower", "res", "view", "wclass"];
+                let after: Vec<usize> = full(b).iter().map(|w| w.load(Relaxed)).collect();
+                let rest = [b.errno.load(Relaxed), b.h_errno.load(Relaxed)];
+                let (flags, node, tid_after) = (small(b)[0].load(Relaxed), small(b)[1].load(Relaxed), s.tid.load(Acquire));
+                for (w, v) in full(b).into_iter().zip(&saved) {
+                    w.store(*v, Relaxed);
+                }
+                b.errno.store(errno, Relaxed);
+                b.h_errno.store(h_errno, Relaxed);
+                assert!(core::ptr::eq(again, b), "the same entry answers for the new thread");
+                assert_eq!(tid_after, tid, "the entry now carries the calling thread's TID");
+                for (k, v) in after.iter().enumerate() {
+                    let name = named.get(k).copied().unwrap_or(if k < named.len() + 12 { "lconv" } else { "cache" });
+                    let want = if k == 1 { heap } else { 0 };
+                    assert_eq!(*v, want, "word {k} ({name}) of a reused entry");
+                }
+                assert_eq!(rest, [0, 0], "errno and h_errno of a reused entry");
+                assert_eq!((flags, node), (0, 0), "flags and node of a reused entry");
             });
         })
         .join()

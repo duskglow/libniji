@@ -130,7 +130,7 @@ pub(crate) fn region_words(region: &Region) -> Option<&[core::sync::atomic::Atom
 /// user may change the words at any time, so atomics are the only view; nothing is assumed about
 /// their values (the table format checks every one).
 #[inline(always)]
-pub(crate) fn shared_words<'a>(_scope: &'a crate::nscache::Memory, addr: usize, n: usize) -> &'a [core::sync::atomic::AtomicU64] {
+pub(crate) fn shared_words(_scope: &crate::nscache::Memory, addr: usize, n: usize) -> &[core::sync::atomic::AtomicU64] {
     if addr == 0 || addr & 7 != 0 || n == 0 || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
     }
@@ -1861,6 +1861,7 @@ impl niji_legacy::obstack::CCall for CCalls {
 /// `addr` is 8-aligned and `n` words there are readable and unmodified for `'a`.
 // UNSAFE(slice): validated raw memory becomes a word slice.
 #[allow(unsafe_code)]
+#[inline(always)]
 pub(crate) unsafe fn words_at<'a>(addr: usize, n: usize) -> &'a [u64] {
     if n == 0 || addr == 0 || !addr.is_multiple_of(8) {
         return &[];
@@ -1897,6 +1898,7 @@ pub(crate) fn loader_ctype_copies(note: usize) -> [usize; 6] {
 // UNSAFE(slice): validated raw memory becomes a byte slice.
 #[allow(unsafe_code)]
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))] // the products' startup
+#[inline(always)]
 pub(crate) unsafe fn bytes_at<'a>(addr: usize, n: usize) -> &'a [u8] {
     if n == 0 || addr == 0 {
         return &[];
@@ -1915,6 +1917,7 @@ pub(crate) unsafe fn bytes_at<'a>(addr: usize, n: usize) -> &'a [u8] {
 /// `n` bytes at `addr` are writable, initialized, and exclusively accessible for `'a`.
 // UNSAFE(slice): validated raw memory becomes a mutable byte slice.
 #[allow(unsafe_code)]
+#[inline(always)]
 pub(crate) unsafe fn bytes_at_mut<'a>(addr: usize, n: usize) -> &'a mut [u8] {
     if n == 0 || addr == 0 {
         return &mut [];
@@ -2048,7 +2051,7 @@ pub(crate) fn caller_text_mut<'a>(addr: usize) -> &'a mut [u8] {
 /// for NULL), bounded to `_host`. Crate-private contract: the C contract makes the caller keep
 /// the string valid for the whole logging session.
 #[inline(always)]
-pub(crate) fn session_text<'a, S: ?Sized>(_host: &'a S, addr: usize) -> &'a [u8] {
+pub(crate) fn session_text<S: ?Sized>(_host: &S, addr: usize) -> &[u8] {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
     // SAFETY: NULL or a NUL-terminated string that `openlog`'s contract keeps valid while the
@@ -2786,7 +2789,7 @@ pub(crate) fn with_mapped_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&[u8]
 
 /// [`mapped_bytes`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::bytes_at`).
 #[inline(always)]
-pub(crate) fn mapped_bytes_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs, addr: usize, len: usize) -> &'a [u8] {
+pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, len: usize) -> &[u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
@@ -3016,7 +3019,7 @@ pub(crate) fn printf_text<'a>(_scope: &'a Scope<'_>, addr: usize, max: Option<us
 
 /// [`printf_text`] scoped to a [`crate::printf::Env`] trait receiver (`pf::Env::text`).
 #[inline(always)]
-pub(crate) fn printf_text_for_env<'a>(_scope: &'a crate::printf::Env, addr: usize, max: Option<usize>) -> &'a [u8] {
+pub(crate) fn printf_text_for_env(_scope: &crate::printf::Env, addr: usize, max: Option<usize>) -> &[u8] {
     // UNSAFE(slice): the contract of `printf_text`, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the argument, bounded to `_scope`.
@@ -3027,7 +3030,7 @@ pub(crate) fn printf_text_for_env<'a>(_scope: &'a crate::printf::Env, addr: usiz
 
 /// The wide string a `%ls` argument points at, scoped to [`crate::printf::Env`].
 #[inline(always)]
-pub(crate) fn printf_wide_for_env<'a>(_scope: &'a crate::printf::Env, addr: usize, max: Option<usize>) -> &'a [i32] {
+pub(crate) fn printf_wide_for_env(_scope: &crate::printf::Env, addr: usize, max: Option<usize>) -> &[i32] {
     // UNSAFE(slice): the contract of `printf_text`, for a wide string bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the argument, bounded to `_scope`.
@@ -3038,7 +3041,7 @@ pub(crate) fn printf_wide_for_env<'a>(_scope: &'a crate::printf::Env, addr: usiz
 
 /// [`printf_text`] scoped to a [`crate::printf::LazyEnv`] trait receiver (`pf::Env::text`).
 #[inline(always)]
-pub(crate) fn printf_text_for_lazy<'a>(_scope: &'a crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &'a [u8] {
+pub(crate) fn printf_text_for_lazy(_scope: &crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &[u8] {
     // UNSAFE(slice): the contract of `printf_text`, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the argument, bounded to `_scope`.
@@ -3049,7 +3052,7 @@ pub(crate) fn printf_text_for_lazy<'a>(_scope: &'a crate::printf::LazyEnv, addr:
 
 /// The wide string a `%ls` argument points at, scoped to [`crate::printf::LazyEnv`].
 #[inline(always)]
-pub(crate) fn printf_wide_for_lazy<'a>(_scope: &'a crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &'a [i32] {
+pub(crate) fn printf_wide_for_lazy(_scope: &crate::printf::LazyEnv, addr: usize, max: Option<usize>) -> &[i32] {
     // UNSAFE(slice): the contract of `printf_text`, for a wide string bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the argument, bounded to `_scope`.
@@ -3091,7 +3094,7 @@ pub(crate) fn with_out_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8
 
 /// Mutable output buffer slice scoped to `&mut ToBuffer` (`Out::room`).
 #[inline(always)]
-pub(crate) fn out_bytes_for_buf<'a>(_scope: &'a mut crate::printf::ToBuffer, addr: usize, len: usize) -> &'a mut [u8] {
+pub(crate) fn out_bytes_for_buf(_scope: &mut crate::printf::ToBuffer, addr: usize, len: usize) -> &mut [u8] {
     // UNSAFE(slice): the contract of `with_out_bytes`, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the destination, exclusively borrowed via `_scope`.
@@ -3279,7 +3282,7 @@ pub(crate) fn with_regex_bytes_mut<R>(addr: usize, n: usize, f: impl FnOnce(&mut
 /// The `n` elements of a thread-local scratch block (`regexec`'s DFA store), bounded exclusively
 /// to `_claim`.
 #[inline(always)]
-pub(crate) fn own_array<'a, T: CPod>(_claim: &'a mut crate::users::ScratchClaim, addr: usize, n: usize) -> Option<&'a mut [T]> {
+pub(crate) fn own_array<T: CPod>(_claim: &mut crate::users::ScratchClaim, addr: usize, n: usize) -> Option<&mut [T]> {
     let n = i64::try_from(n).ok()?;
     if addr == 0 {
         return None;
@@ -3291,17 +3294,20 @@ pub(crate) fn own_array<'a, T: CPod>(_claim: &'a mut crate::users::ScratchClaim,
     unsafe { array_mut(core::ptr::with_exposed_provenance_mut::<c_void>(addr), n) }.ok()
 }
 
+/// Four pairwise-disjoint mutable scratch slices returned by [`own_array_quad`].
+pub(crate) type OwnArrayQuad<'a, T0, T1, T2, T3> = (&'a mut [T0], &'a mut [T1], &'a mut [T2], &'a mut [T3]);
+
 /// Four pairwise-disjoint thread-local scratch slices (`regexec`'s search scratch), bounded
 /// exclusively to `_claim`. Returns `None` if any address is NULL, misaligned, oversized, or if
 /// any two non-empty spans overlap.
 #[inline(always)]
-pub(crate) fn own_array_quad<'a, T0: CPod, T1: CPod, T2: CPod, T3: CPod>(
-    _claim: &'a mut crate::users::ScratchClaim,
+pub(crate) fn own_array_quad<T0: CPod, T1: CPod, T2: CPod, T3: CPod>(
+    _claim: &mut crate::users::ScratchClaim,
     a0: (usize, usize),
     a1: (usize, usize),
     a2: (usize, usize),
     a3: (usize, usize),
-) -> Option<(&'a mut [T0], &'a mut [T1], &'a mut [T2], &'a mut [T3])> {
+) -> Option<OwnArrayQuad<'_, T0, T1, T2, T3>> {
     if a0.0 == 0 || a1.0 == 0 || a2.0 == 0 || a3.0 == 0 {
         return None;
     }

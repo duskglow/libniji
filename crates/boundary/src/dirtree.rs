@@ -304,10 +304,9 @@ pub fn readdir_addr(d: usize) -> usize {
     if let Some(a) = conv::with_scope(|scope| {
         if let Ok(slot) = dir_slot(scope, d)
             && let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now()
+            && let Some(Ok(Some(a))) = tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| st.stream.as_mut().map(DirStream::buffered_addr))
         {
-            if let Some(Ok(Some(a))) = tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| st.stream.as_mut().map(DirStream::buffered_addr)) {
-                return Some(a);
-            }
+            return Some(a);
         }
         None
     }) {

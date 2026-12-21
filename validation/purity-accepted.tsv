@@ -600,7 +600,6 @@ crates/boundary/src/posix/s29_rpc_clnt.rs	bindresvport	kw:mut	2
 crates/boundary/src/posix/s29_rpc_clnt.rs	bindresvport	kw:return	3
 crates/boundary/src/posix/s29_rpc_clnt.rs	bindresvport	op:!=	2
 crates/boundary/src/posix/s29_rpc_clnt.rs	bindresvport	op:==	1
-crates/boundary/src/posix/s29_rpc_clnt.rs	niji_compat___rpc_thread_createerr	kw:match	1
 crates/boundary/src/posix/s29_rpc_clnt.rs	niji_compat_clnt_spcreateerror	kw:let	2
 crates/boundary/src/posix/s29_rpc_clnt.rs	niji_compat_clnt_sperror	kw:let	2
 crates/boundary/src/posix/s29_rpc_clnt.rs	niji_compat_clnt_sperror	kw:mut	2

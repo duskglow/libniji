@@ -114,14 +114,17 @@ impl Env for Glue {
         u32::try_from(thread::own_tid()).unwrap_or(0)
     }
 
+    #[inline(always)]
     fn bytes(&self, addr: usize, len: usize) -> &mut [u8] {
         tb::stream_bytes(self, addr, len)
     }
 
+    #[inline(always)]
     fn load_word(&self, addr: usize) -> usize {
         tb::with_c_word(addr, |w| w.load(Relaxed)).unwrap_or(0)
     }
 
+    #[inline(always)]
     fn store_word(&self, addr: usize, v: usize) {
         tb::with_c_word(addr, |w| w.store(v, Relaxed));
     }
@@ -164,6 +167,7 @@ impl Env for Glue {
         &data::_IO_list_all
     }
 
+    #[inline(always)]
     fn file_at(&self, addr: usize) -> &[AtomicUsize] {
         tb::file_words(addr).unwrap_or(&[])
     }
@@ -179,10 +183,12 @@ impl Env for Glue {
         tb::with_c_word(ext.wrapping_sub(SEAL_BEFORE_EXT), |seal| seal.load(Relaxed) == seal_of(fp)).unwrap_or(false)
     }
 
+    #[inline(always)]
     fn lock_of(&self, ext: usize) -> &StreamLock {
         tb::stream_lock_at(self, ext.wrapping_sub(LOCK_BEFORE_EXT))
     }
 
+    #[inline(always)]
     fn with_ext<R>(&self, addr: usize, f: impl FnOnce(&mut Ext) -> R) -> R {
         tb::with_stream_ext(addr, f)
     }

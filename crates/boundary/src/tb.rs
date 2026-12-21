@@ -220,6 +220,7 @@ pub fn read32<F: Field32>() -> u32 {
 /// stays mapped and valid for `'a`.
 // UNSAFE(slice): the thread block becomes a reference.
 #[allow(unsafe_code)]
+#[inline(always)]
 pub(crate) unsafe fn at<'a>(tp: usize) -> &'a ThreadBlock {
     // UNSAFE(slice): see the function's contract; every field is atomic, so shared references
     // from several places (and the thread's own `%fs`-relative accesses) are sound.
@@ -266,7 +267,7 @@ pub(crate) fn current_in<'a>(_scope: &'a crate::conv::Scope<'_>) -> &'a ThreadBl
 
 /// The calling thread's block, scoped to [`crate::heap::KernelPages`] (`Pages::cache_slot`).
 #[inline(always)]
-pub(crate) fn current_for_pages<'a>(_scope: &'a crate::heap::KernelPages) -> &'a ThreadBlock {
+pub(crate) fn current_for_pages(_scope: &crate::heap::KernelPages) -> &ThreadBlock {
     // UNSAFE(slice): the calling thread's own block, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the calling thread stays alive for the lifetime of `_scope`.
@@ -335,7 +336,7 @@ pub(crate) fn with_desc_at<R>(addr: usize, f: impl FnOnce(&Thread) -> R) -> R {
 #[inline(always)]
 // UNSAFE(slice): the calling thread's descriptor becomes a scoped reference.
 #[allow(unsafe_code)]
-pub(crate) fn desc_for_sync<'a>(_scope: &'a crate::sync::ThreadCtx, addr: usize) -> &'a Thread {
+pub(crate) fn desc_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize) -> &Thread {
     // UNSAFE(slice): see `desc_at`; every field is atomic.
     #[allow(unsafe_code)]
     // SAFETY: the calling thread's descriptor stays mapped for `_scope`.
@@ -480,6 +481,7 @@ pub(crate) fn with_keys_at<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) 
 /// `addr` is 4-aligned and `n` words there are readable and writable while the result is used.
 // UNSAFE(slice): a C object's words become atomics.
 #[allow(unsafe_code)]
+#[inline(always)]
 pub(crate) unsafe fn words32_at<'a>(addr: usize, n: usize) -> &'a [AtomicU32] {
     // UNSAFE(slice): see the function's contract.
     #[allow(unsafe_code)]
@@ -495,6 +497,7 @@ pub(crate) unsafe fn words32_at<'a>(addr: usize, n: usize) -> &'a [AtomicU32] {
 /// `addr` is 8-aligned and `n` words there are readable and writable while the result is used.
 // UNSAFE(slice): memory becomes atomic words.
 #[allow(unsafe_code)]
+#[inline(always)]
 pub(crate) unsafe fn words64_at<'a>(addr: usize, n: usize) -> &'a [AtomicUsize] {
     // UNSAFE(slice): see the function's contract.
     #[allow(unsafe_code)]
@@ -650,6 +653,7 @@ pub(crate) fn with_locale_object<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) 
 /// list: an 8-aligned object of `FILE_WORDS` words. Caller-opened slots are freed by `fclose`
 /// (deferred while an active cookie callback holds the slot), so the caller must keep the
 /// returned borrow within the stream's live lifetime.
+#[inline(always)]
 pub(crate) fn file_words<'a>(addr: usize) -> Option<&'a [AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) {
         return None;
@@ -676,6 +680,7 @@ pub(crate) fn file_words_trusted<'a>(addr: usize) -> &'a [AtomicUsize] {
 
 /// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored in a
 /// live slot (or a standard stream's slot), kept alive for the lifetime of `_scope`.
+#[inline(always)]
 pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_legacy::stdio_compat::StreamLock {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
@@ -687,6 +692,7 @@ pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_
 
 /// A stream slot's active-callback use counter. Crate-private contract: `addr` is the 4-aligned
 /// address of `Slot::use_state` in a live stream slot, kept alive for the lifetime of `_scope`.
+#[inline(always)]
 pub(crate) fn slot_use_state(_scope: &crate::stdio::Glue, addr: usize) -> Option<&AtomicU32> {
     if addr == 0 || !addr.is_multiple_of(4) {
         return None;
@@ -726,6 +732,7 @@ pub(crate) fn with_leaked_at<T, R>(addr: usize, f: impl FnOnce(&mut T) -> R) -> 
 /// Memory a stream owns or a caller gave it (a buffer, an `fmemopen` buffer, a growing
 /// buffer). Crate-private contract: `len` bytes at `addr` stay valid and writable for the
 /// lifetime of `_scope`, with no aliasing reference meanwhile.
+#[inline(always)]
 #[allow(clippy::mut_from_ref, reason = "returns exclusive view of stream memory scoped to `_scope`")]
 pub(crate) fn stream_bytes(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &mut [u8] {
     if len == 0 || addr == 0 {
@@ -799,7 +806,7 @@ pub(crate) fn with_dir_state<T, R>(addr: usize, f: impl FnOnce(&mut T) -> R) -> 
 /// An `FTSENT` block `crate::dirtree` allocated, bounded exclusively to `_scope`. Crate-private
 /// contract: `len` bytes at `addr` belong to a live block owned by the locked `FTS` stream.
 #[inline(always)]
-pub(crate) fn walk_block<'a>(_scope: &'a mut crate::dirtree::Blocks, addr: usize, len: usize) -> &'a mut [u8] {
+pub(crate) fn walk_block(_scope: &mut crate::dirtree::Blocks, addr: usize, len: usize) -> &mut [u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &mut [];
     }
@@ -904,7 +911,7 @@ pub(crate) fn with_words64<R>(addr: usize, n: usize, f: impl FnOnce(&[AtomicUsiz
 
 /// [`words64`] scoped to [`crate::heap::BlockMem`] (`Mem::words`).
 #[inline(always)]
-pub(crate) fn words64_for_mem<'a>(_scope: &'a crate::heap::BlockMem, addr: usize, n: usize) -> &'a [AtomicUsize] {
+pub(crate) fn words64_for_mem(_scope: &crate::heap::BlockMem, addr: usize, n: usize) -> &[AtomicUsize] {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
     }
@@ -918,7 +925,7 @@ pub(crate) fn words64_for_mem<'a>(_scope: &'a crate::heap::BlockMem, addr: usize
 
 /// [`words64`] scoped to [`crate::sync::ThreadCtx`] (`Ctx::links`).
 #[inline(always)]
-pub(crate) fn words64_for_sync<'a>(_scope: &'a crate::sync::ThreadCtx, addr: usize, n: usize) -> &'a [AtomicUsize] {
+pub(crate) fn words64_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize, n: usize) -> &[AtomicUsize] {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
     }
@@ -932,7 +939,7 @@ pub(crate) fn words64_for_sync<'a>(_scope: &'a crate::sync::ThreadCtx, addr: usi
 
 /// [`words64`] scoped to [`crate::catalog::Catalogs`] (`intl::Host::words_at`).
 #[inline(always)]
-pub(crate) fn words64_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs, addr: usize, n: usize) -> &'a [AtomicUsize] {
+pub(crate) fn words64_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, n: usize) -> &[AtomicUsize] {
     if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
     }
@@ -1002,7 +1009,8 @@ pub(crate) fn permanent_uninit<T>(alloc: crate::locale::PermAlloc) -> Option<&'s
 
 /// `fresh` as `T`s once every element is written, preserving the input lifetime `'a`.
 /// Crate-private contract: the caller wrote each element of `fresh`.
-pub(crate) fn filled<'a, T>(fresh: &'a mut [core::mem::MaybeUninit<T>]) -> &'a mut [T] {
+#[inline(always)]
+pub(crate) fn filled<T>(fresh: &mut [core::mem::MaybeUninit<T>]) -> &mut [T] {
     let (p, n) = (fresh.as_mut_ptr().cast::<T>(), fresh.len());
     // UNSAFE(slice): the contract above, preserving `'a`.
     #[allow(unsafe_code)]

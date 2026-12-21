@@ -579,7 +579,7 @@ pub(crate) fn with_env_value<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) -> R {
 
 /// [`env_value`] scoped to a [`crate::locale::Glue`] trait receiver (`Mapper::locpath`).
 #[inline(always)]
-pub(crate) fn env_value_for_locale<'a>(_scope: &'a crate::locale::Glue, addr: usize) -> &'a [u8] {
+pub(crate) fn env_value_for_locale(_scope: &crate::locale::Glue, addr: usize) -> &[u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Glue` borrow.
     #[allow(unsafe_code)]
     // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
@@ -590,7 +590,7 @@ pub(crate) fn env_value_for_locale<'a>(_scope: &'a crate::locale::Glue, addr: us
 
 /// [`env_value`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::language`).
 #[inline(always)]
-pub(crate) fn env_value_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs, addr: usize) -> &'a [u8] {
+pub(crate) fn env_value_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize) -> &[u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Catalogs` borrow.
     #[allow(unsafe_code)]
     // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
@@ -605,7 +605,7 @@ pub(crate) fn env_value_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs, ad
 /// library's own results always do; a caller's are the caller's contract, as for any pointer
 /// in a structure it passes).
 #[inline(always)]
-pub(crate) fn tm_zone<'a, T: ?Sized>(_owner: &'a T, addr: usize) -> Option<&'a [u8]> {
+pub(crate) fn tm_zone<T: ?Sized>(_owner: &T, addr: usize) -> Option<&[u8]> {
     // UNSAFE(slice): the contract above, bounded to `_owner`.
     #[allow(unsafe_code)]
     // SAFETY: NULL (handled by `strz`) or a NUL-terminated string valid for `_owner`.
