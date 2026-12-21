@@ -818,7 +818,7 @@ pub(crate) unsafe fn move_units<T: Unit>(d: *mut c_void, s: *const c_void, n: us
     }
     // UNSAFE(slice): the regions after the checks.
     // SAFETY: the caller's contract; n > 0, both non-NULL and aligned, `bytes` = n units.
-    Ok(unsafe { move_regions::<T>(d, s, n, bytes) })
+    Ok(unsafe { move_regions(d, s, n, bytes) })
 }
 
 /// Overlap-safe raw copy of `bytes` bytes from `s` to `d` without forming slices.
@@ -864,11 +864,10 @@ pub(crate) unsafe fn move_bytes_raw(d: *mut c_void, s: *const c_void, bytes: usi
 /// alignment; the units moved.
 ///
 /// # Safety
-/// `n > 0`, `bytes == n * size_of::<T>() <= isize::MAX`, `d` and `s` non-NULL, and the
-/// [`move_units`] contract.
+/// `n > 0`, `bytes <= isize::MAX`, `d` and `s` non-NULL, and the [`move_units`] contract.
 // UNSAFE(slice): raw byte-level move without forming aliasing or misaligned slices.
 #[allow(unsafe_code)]
-pub(crate) unsafe fn move_regions<T: Unit>(d: *mut c_void, s: *const c_void, n: usize, bytes: usize) -> usize {
+pub(crate) unsafe fn move_regions(d: *mut c_void, s: *const c_void, n: usize, bytes: usize) -> usize {
     // UNSAFE(slice): see the function's contract.
     #[allow(unsafe_code)]
     // SAFETY: the function's contract covers `bytes` bytes at `d` and `s`.
@@ -943,7 +942,7 @@ pub(crate) unsafe fn internal_move(d: *mut c_void, s: *const c_void, n: usize) -
     }
     if n != 0 {
         // UNSAFE(slice) SAFETY: the function's contract; n > 0, so both are non-NULL.
-        unsafe { move_regions::<u8>(d, s, n, n) };
+        unsafe { move_regions(d, s, n, n) };
     }
     d
 }
@@ -3439,7 +3438,7 @@ mod tests {
                 #[allow(unsafe_code)]
                 // SAFETY: `s_off + bytes <= 256` and `d_off + bytes <= 256`.
                 let moved = unsafe {
-                    move_regions::<i32>(
+                    move_regions(
                         base.wrapping_add(d_off).cast(),
                         base.wrapping_add(s_off).cast_const().cast(),
                         n,
