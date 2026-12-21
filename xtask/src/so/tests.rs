@@ -1096,11 +1096,12 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
 
 /// COPYRELOC-ALIGN-GUARD (D-X.1012; no spec clause: layout of the products): an exported 8-byte object placed
 /// on a page in a page-aligned `.data1` (one of two `.data1` sections of its object) gives a program that
-/// copy-relocates it a page-aligned `.bss`, and [`copyreloc::copy_object_errors`] names it. Renamed by
-/// [`copyreloc::rename_copy_objects`] (its section only, the alignment of a placed lead lowered to 16) and
-/// laid out by [`RW_FILE_TO_PAGE_END`], it still sits on a page, but the program's copy is aligned to 16 at
-/// most and the check passes. Of two zero-initialised exports, the start-up state one (`.data1`) joins the file
-/// bytes (its page is written before a program's copy reads it) and the other the zero part.
+/// copy-relocates it a page-aligned `.bss`, and [`copyreloc::copy_object_errors`] names it alongside any
+/// small-aligned writable export outside `.niji_copy`/`.niji_copy_bss` (leaving read-only exports in `.rodata`
+/// alone). Renamed by [`copyreloc::rename_copy_objects`] (its section only, the alignment of a placed lead
+/// lowered to 16) and laid out by [`RW_FILE_TO_PAGE_END`], it still sits on a page, but the program's copy is
+/// aligned to 16 at most and the check passes. Of two zero-initialised exports, the start-up state one (`.data1`)
+/// joins the file bytes (its page is written before a program's copy reads it) and the other the zero part.
 #[test]
 fn copy_objects_keep_program_copies_small_aligned() {
     let dir = std::env::temp_dir().join(format!("niji-copyreloc-{}", std::process::id()));
@@ -1110,8 +1111,8 @@ fn copy_objects_keep_program_copies_small_aligned() {
         fs::write(&p, text).expect("write");
         p
     };
-    let src = file("obj.s", "\t.section .data1,\"aw\",@progbits\n\t.balign 4096\nniji_fill:\n\t.fill 4096,1,1\n\t.section .data1,\"aw\",@progbits,unique,1\n\t.balign 4096\n\t.globl niji_obj\n\t.type niji_obj,@object\n\t.size niji_obj,8\nniji_obj:\n\t.quad 1\n\t.section .bss.niji_state,\"aw\",@nobits\n\t.balign 8\n\t.globl niji_state\n\t.type niji_state,@object\n\t.size niji_state,8\nniji_state:\n\t.zero 8\n\t.bss\n\t.balign 8\n\t.globl niji_zero\n\t.type niji_zero,@object\n\t.size niji_zero,8\nniji_zero:\n\t.zero 8\n\t.section .note.GNU-stack,\"\",@progbits\n");
-    let (frag, vers) = (file("rw-end.ld", RW_FILE_TO_PAGE_END), file("v.map", "V1 { global: niji_obj; niji_state; niji_zero; local: *; };\n"));
+    let src = file("obj.s", "\t.section .data1,\"aw\",@progbits\n\t.balign 4096\nniji_fill:\n\t.fill 4096,1,1\n\t.section .data1,\"aw\",@progbits,unique,1\n\t.balign 4096\n\t.globl niji_obj\n\t.type niji_obj,@object\n\t.size niji_obj,8\nniji_obj:\n\t.quad 1\n\t.section .bss.niji_state,\"aw\",@nobits\n\t.balign 8\n\t.globl niji_state\n\t.type niji_state,@object\n\t.size niji_state,8\nniji_state:\n\t.zero 8\n\t.bss\n\t.balign 8\n\t.globl niji_zero\n\t.type niji_zero,@object\n\t.size niji_zero,8\nniji_zero:\n\t.zero 8\n\t.section .rodata,\"a\",@progbits\n\t.balign 8\n\t.globl niji_ro\n\t.type niji_ro,@object\n\t.size niji_ro,8\nniji_ro:\n\t.quad 1\n\t.section .note.GNU-stack,\"\",@progbits\n");
+    let (frag, vers) = (file("rw-end.ld", RW_FILE_TO_PAGE_END), file("v.map", "V1 { global: niji_obj; niji_state; niji_zero; niji_ro; local: *; };\n"));
     let main = file("main.c", "extern long niji_obj;\nint main(void) { return (int)niji_obj; }\n");
     let obj = dir.join("obj.o");
     assert!(Command::new("cc").arg("-c").arg(&src).arg("-o").arg(&obj).status().expect("cc").success());
@@ -1131,9 +1132,22 @@ fn copy_objects_keep_program_copies_small_aligned() {
     };
     let (bss, verdict) = link(&obj, "plain");
     assert_eq!(bss, 4096, "the hazard this guards against is gone from the linker; revisit D-X.1012");
-    assert!(verdict.as_ref().is_err_and(|e| e.contains("niji_obj") && e.contains("aligned to 4096")), "{verdict:?}");
+    assert!(
+        verdict.as_ref().is_err_and(|e| e.contains("niji_obj")
+            && e.contains("aligned to 4096")
+            && e.contains("niji_state")
+            && e.contains("writable, in .data1")
+            && e.contains("niji_zero")
+            && e.contains("writable, in .bss")
+            && !e.contains("niji_ro")),
+        "{verdict:?}"
+    );
     let mut bytes = fs::read(&obj).expect("object");
-    let mut names = copyreloc::rename_copy_objects(&mut bytes, &["niji_obj", "niji_state", "niji_zero"].map(String::from).into()).expect("rename");
+    let mut names = copyreloc::rename_copy_objects(
+        &mut bytes,
+        &["niji_obj", "niji_state", "niji_zero", "niji_ro"].map(String::from).into(),
+    )
+    .expect("rename");
     names.sort();
     assert_eq!(names, ["niji_obj", "niji_state", "niji_zero"]);
     let moved = dir.join("moved.o");
@@ -1145,7 +1159,7 @@ fn copy_objects_keep_program_copies_small_aligned() {
     let syms = out(&["-W", "--dyn-syms"], &dir.join("libmoved.so"));
     assert!(syms.lines().any(|l| l.contains("niji_obj") && l.split_whitespace().nth(1).is_some_and(|v| v.ends_with("000"))), "the object no longer on a page; the test no longer sees the case: {syms}");
     assert!(bss <= copyreloc::COPY_ALIGN_MAX, "program .bss aligned to {bss}");
-    assert_eq!(verdict, Ok(3));
+    assert_eq!(verdict, Ok(4));
     let _ = fs::remove_dir_all(&dir);
 }
 

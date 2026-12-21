@@ -185,7 +185,7 @@ pub fn copy_object_errors(readelf_sw: &str, dynsyms: &str) -> Result<usize, Stri
         let hex = |i: usize| g.get(i).and_then(|s| u64::from_str_radix(s, 16).ok());
         let (Some(addr), Some(size), Some(align)) = (hex(2), hex(4), g.last().and_then(|s| s.parse::<u64>()
             .ok())) else { continue };
-        let flags = if g.len() == 11 { g[6] } else { "" };
+        let flags = if g.len() == 10 { g[6] } else { "" };
         secs.push((g[0].to_string(), flags.to_string(), addr, size, align));
     }
     let (mut errors, mut checked) = (Vec::new(), 0);
@@ -196,12 +196,12 @@ pub fn copy_object_errors(readelf_sw: &str, dynsyms: &str) -> Result<usize, Stri
             continue;
         }
         let (Ok(addr), Ok(size)) = (u64::from_str_radix(value, 16), size.parse::<u64>()) else { continue };
-        let Some((sec, flags, ..)) = secs.iter().find(|(_, _, a, s, _)| *a != 0 && (*a..a + s).contains(&addr)) else {
+        let found = secs.iter().find(|(_, _, a, s, _)| *a != 0 && (*a..a + s).contains(&addr));
+        let Some((sec, flags, _, _, &sec_align)) = found else {
             errors.push(format!("{name} at {addr:#x}: in no section"));
             continue;
         };
-        let sec_align = secs.iter().find(|s| s.0 == *sec).map_or(1, |s| s.4.max(1));
-        let copy = (1u64 << addr.trailing_zeros().min(63)).min(sec_align);
+        let copy = (1u64 << addr.trailing_zeros().min(63)).min(sec_align.max(1));
         let limit = (2 * natural_align(size)).max(COPY_ALIGN_LIMIT);
         checked += 1;
         if copy > limit {
