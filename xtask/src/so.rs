@@ -56,6 +56,7 @@ mod utils;
 mod nonshared;
 mod libm;
 mod libc_so;
+mod copyreloc;
 #[cfg(test)]
 mod tests;
 
