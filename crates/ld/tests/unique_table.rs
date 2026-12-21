@@ -159,9 +159,9 @@ fn s27_1_g_0_unique_table_collisions_find_where_order_and_truncate_chains() {
     assert_eq!(t.find(&cluster[7], b""), Some(found(77, 77)));
 }
 
-
 /// s27_1_g_0: repeated `record` and `truncate` rollback cycles (as from failed `dlopen` attempts)
-/// reclaim bucket slots so later unique symbols are never dropped when the table stays small.
+/// reclaim bucket slots so later unique symbols at fresh indices are never dropped when the table
+/// stays small.
 #[test]
 fn s27_1_g_0_unique_table_repeated_truncate_reclaims_buckets() {
     let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
@@ -175,6 +175,52 @@ fn s27_1_g_0_unique_table_repeated_truncate_reclaims_buckets() {
         assert_eq!(t.find(&name, b""), None, "round {round} gone after rollback");
     }
     t.record(b"final_sym", b"", found(3, 99)).unwrap();
+    t.record(b"final_sym_2", b"", found(4, 100)).unwrap();
     assert_eq!(t.find(b"anchor_sym", b""), Some(found(1, 1)));
-    assert_eq!(t.find(b"final_sym", b""), Some(found(3, 99)), "new key after 64 rollbacks must be indexed");
+    assert_eq!(t.find(b"rolled_back_sym_0", b""), None);
+    assert_eq!(t.find(b"final_sym", b""), Some(found(3, 99)), "first new key after rollbacks must be indexed");
+    assert_eq!(t.find(b"final_sym_2", b""), Some(found(4, 100)), "second new key at fresh index must not be dropped by stale buckets");
+}
+
+/// s27_1_g_0: `truncate` clears stale bucket slots so re-inserting duplicate keys after a rollback
+/// preserves first-recorded lookup order instead of aliasing a later entry.
+#[test]
+fn s27_1_g_0_unique_table_truncate_clears_stale_probe_order() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    let mut bucket0: Vec<Vec<u8>> = Vec::new();
+    let mut away: Option<Vec<u8>> = None;
+    for k in 0..10_000usize {
+        let cand = format!("stale_probe_{k}").into_bytes();
+        let b = unique_key_hash(&cand, b"") & 15;
+        if b == 0 && bucket0.len() < 2 {
+            bucket0.push(cand);
+        } else if b == 8 && away.is_none() {
+            away = Some(cand);
+        }
+        if bucket0.len() == 2 && away.is_some() {
+            break;
+        }
+    }
+    assert_eq!(bucket0.len(), 2);
+    let away = away.unwrap();
+    let (anchor, dup_key) = (&bucket0[0], &bucket0[1]);
+
+    // Entry 0 occupies bucket 0, entry 1 occupies bucket 8, entry 2 probes into bucket 1.
+    t.record(anchor, b"", found(1, 1)).unwrap();
+    let mark = t.len();
+    t.record(&away, b"", found(2, 2)).unwrap();
+    t.record(dup_key, b"", found(3, 3)).unwrap();
+    t.truncate(mark);
+    assert_eq!(t.find(anchor, b""), Some(found(1, 1)));
+    assert_eq!(t.find(&away, b""), None);
+    assert_eq!(t.find(dup_key, b""), None);
+
+    // Re-insert `dup_key` twice: if bucket 1 kept stale slot 3, `find` would hit entry 2 (obj 20)
+    // before entry 1 (obj 10).
+    t.record(dup_key, b"", found(10, 10)).unwrap();
+    t.record(dup_key, b"", found(20, 20)).unwrap();
+    assert_eq!(t.find(dup_key, b""), Some(found(10, 10)), "first definition after rollback must win");
+    assert_eq!(t.find_where(dup_key, b"", |f| f.obj == 20), Some(found(20, 20)));
+    assert_eq!(t.find(anchor, b""), Some(found(1, 1)));
+    assert_eq!(t.find(&away, b""), None);
 }
