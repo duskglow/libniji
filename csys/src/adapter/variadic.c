@@ -42,23 +42,18 @@ void *NIJI_VFWD(mremap)(void *old, size_t old_len, size_t new_len, int flags, ..
 int niji_semctl4(int id, int num, int cmd, uintptr_t arg);
 int NIJI_VFWD(semctl)(int id, int num, int cmd, ...) { va_list ap; va_start(ap, cmd); int r = niji_semctl4(id, num, cmd, va_arg(ap, uintptr_t)); va_end(ap); return r; }
 
-/* §24 (phase 5): ulimit's optional new limit, and syscall's six register-sized arguments, read
- * in order (one statement each: C leaves the order of a call's argument evaluation open). */
+/* §24: ulimit's optional new limit, and syscall's variadic arguments forwarded as a va_list so
+ * Rust reads the seventh argument from the caller's stack only for 6-argument system calls. */
 long niji_ulimit2(int cmd, long newlimit);
-long niji_syscall7(long nr, long a, long b, long c, long d, long e, long f);
+long niji_syscall_va(long nr, va_list *ap);
 long NIJI_VFWD(ulimit)(int cmd, ...) { va_list ap; va_start(ap, cmd); long r = niji_ulimit2(cmd, va_arg(ap, long)); va_end(ap); return r; }
 long NIJI_VFWD(syscall)(long nr, ...)
 {
     va_list ap;
     va_start(ap, nr);
-    long a = va_arg(ap, long);
-    long b = va_arg(ap, long);
-    long c = va_arg(ap, long);
-    long d = va_arg(ap, long);
-    long e = va_arg(ap, long);
-    long f = va_arg(ap, long);
+    long r = niji_syscall_va(nr, &ap);
     va_end(ap);
-    return niji_syscall7(nr, a, b, c, d, e, f);
+    return r;
 }
 
 /* §21.2 (phase 6): makecontext's int arguments. The va_list goes to Rust, which reads exactly
@@ -81,22 +76,20 @@ void *NIJI_VFWD(sem_open)(const char *name, int oflag, ...)
     return niji_sem_open4(name, oflag, mode, value);
 }
 
-/* §18.2 (phase 6): clone's optional ptid, tls and ctid, read unconditionally (used only as the
- * flags ask). */
-int niji_clone7(uintptr_t fn, uintptr_t stack, int flags, uintptr_t arg, uintptr_t ptid, uintptr_t tls, uintptr_t ctid);
-#define CLONE7(name) \
+/* §18.2: clone's optional ptid, tls and ctid forwarded as a va_list so Rust reads only the
+ * arguments requested by flags. */
+int niji_clone_va(uintptr_t fn, uintptr_t stack, int flags, uintptr_t arg, va_list *ap);
+#define CLONE_VA(name) \
 int name(int (*fn)(void *), void *stack, int flags, void *arg, ...) \
 { \
     va_list ap; \
     va_start(ap, arg); \
-    uintptr_t ptid = va_arg(ap, uintptr_t); \
-    uintptr_t tls = va_arg(ap, uintptr_t); \
-    uintptr_t ctid = va_arg(ap, uintptr_t); \
+    int r = niji_clone_va((uintptr_t)fn, (uintptr_t)stack, flags, (uintptr_t)arg, &ap); \
     va_end(ap); \
-    return niji_clone7((uintptr_t)fn, (uintptr_t)stack, flags, (uintptr_t)arg, ptid, tls, ctid); \
+    return r; \
 }
-CLONE7(NIJI_VFWD(clone))
-CLONE7(NIJI_VFWD(__clone))
+CLONE_VA(NIJI_VFWD(clone))
+CLONE_VA(NIJI_VFWD(__clone))
 
 /* §18.3 (phase 11): the l forms of exec. The va_list goes to Rust, which reads the arguments
  * after arg0 up to the NULL (and, for execle, the environment after it) through
