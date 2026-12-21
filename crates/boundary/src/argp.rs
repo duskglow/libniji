@@ -484,8 +484,8 @@ impl Run<'_, '_> {
     fn arg_addr(&self, a: Arg) -> usize {
         match a {
             Arg::None => 0,
-            Arg::Span(s) => self.args.slot(s.index).map_or(0, |w| w.load(Relaxed).wrapping_add(s.start)),
-            Arg::Element(i) => self.args.slot(i).map_or(0, |w| w.load(Relaxed)),
+            Arg::Span(s) => self.args.slot_addr(s.index).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).map_or(0, |v| v.wrapping_add(s.start)),
+            Arg::Element(i) => self.args.slot_addr(i).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).unwrap_or(0),
         }
     }
 

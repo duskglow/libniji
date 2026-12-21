@@ -3311,7 +3311,7 @@ pub(crate) fn own_array_quad<'a, T0: CPod, T1: CPod, T2: CPod, T3: CPod>(
         (a2.0, a2.1.checked_mul(size_of::<T2>())?),
         (a3.0, a3.1.checked_mul(size_of::<T3>())?),
     ];
-    for i in 0..4 {
+    for i in 0usize..4 {
         for j in i.saturating_add(1)..4 {
             let &(sa, sl) = spans.get(i)?;
             let &(sb, tl) = spans.get(j)?;

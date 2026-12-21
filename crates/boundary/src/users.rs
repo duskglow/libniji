@@ -157,7 +157,7 @@ pub(crate) struct ScratchClaim {
 impl ScratchClaim {
     /// Address of the calling thread's scratch block for `kind`, grown to at least `need` bytes.
     pub(crate) fn block_addr(&self, kind: usize, need: usize) -> KResult<usize> {
-        crate::tb::with_table_words::<TABLE_WORDS>(self.table_addr, |t| block_addr_in(t, kind, need))
+        crate::tb::with_table_words::<TABLE_WORDS, _>(self.table_addr, |t| block_addr_in(t, kind, need))
             .ok_or(Errno::ENOMEM)?
     }
 }
@@ -222,7 +222,7 @@ fn table_addr_at(slot_addr: usize) -> KResult<usize> {
 fn with_table<R>(f: impl FnOnce(&Table) -> R) -> KResult<R> {
     let slot_addr = thread::records_slot_addr().ok_or(Errno::ENOMEM)?;
     let t = table_addr_at(slot_addr)?;
-    crate::tb::with_table_words::<TABLE_WORDS>(t, f).ok_or(Errno::ENOMEM)
+    crate::tb::with_table_words::<TABLE_WORDS, _>(t, f).ok_or(Errno::ENOMEM)
 }
 
 /// The address of the calling thread's block for `kind`, with at least `need` bytes (kept
@@ -298,7 +298,7 @@ pub(crate) fn thread_ending() {
     if t == 0 {
         return;
     }
-    crate::tb::with_table_words::<TABLE_WORDS>(t, |words| {
+    crate::tb::with_table_words::<TABLE_WORDS, _>(t, |words| {
         for kind in 0..KINDS {
             caller_alloc::release(words.word(kind.saturating_mul(2)));
         }
@@ -703,11 +703,11 @@ pub fn getusershell() -> usize {
         let mut z = [0u8; 4097];
         // A longer line is no path the kernel would take; it is cut to fit.
         let _ = niji::net::copy_z(s.get(..s.len().min(4096)).unwrap_or(&[]), &mut z);
-        match result_buf::<4097>(USER_SHELL) {
-            Ok(buf) => {
-                buf.store(&z);
-                buf.addr()
-            }
+        match with_result_buf::<4097, _>(USER_SHELL, |buf| {
+            buf.store(&z);
+            buf.addr()
+        }) {
+            Ok(addr) => addr,
             Err(e) => {
                 crate::errno::set(e);
                 0
@@ -741,9 +741,10 @@ fn login_name<T>(f: impl FnOnce(&[u8]) -> T) -> KResult<T> {
 /// `getlogin()`: the name in the calling thread's block.
 pub fn getlogin() -> KResult<usize> {
     login_name(|name| -> KResult<usize> {
-        let (addr, bytes) = block_bytes(LOGIN, name.len().saturating_add(1))?;
-        niji::net::copy_z(name, bytes).ok_or(Errno::ENOMEM)?;
-        Ok(addr)
+        with_block_bytes(LOGIN, name.len().saturating_add(1), |addr, bytes| {
+            niji::net::copy_z(name, bytes).ok_or(Errno::ENOMEM)?;
+            Ok(addr)
+        })?
     })?
 }
 
