@@ -522,7 +522,7 @@ fn free_record(al: Alloc<'_>) -> KResult<usize> {
         }
         a = next_of(r);
     }
-    let a = niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
+    let a = heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, WORDS.saturating_mul(8))).map_err(|_| Errno::ENOMEM)?;
     let r = record(a);
     for w in r {
         w.store(0, Relaxed);

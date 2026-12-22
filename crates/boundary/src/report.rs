@@ -256,21 +256,25 @@ fn word(b: &[u8]) -> u64 {
 /// Whether the remembered name's bytes past [`LAST_FIXED`] are `rest` (its length is
 /// compared separately).
 fn more_equal(rest: &[u8]) -> bool {
-    rest.chunks(8).enumerate().all(|(i, c)| LAST_MORE.get(&KernelPages, i, 1).and_then(|w| w.first()).is_some_and(|w| w.load(Relaxed) == word(c)))
+    KernelPages::with(|pages| {
+        rest.chunks(8).enumerate().all(|(i, c)| LAST_MORE.get(pages, i, 1).and_then(|w| w.first()).is_some_and(|w| w.load(Relaxed) == word(c)))
+    })
 }
 
 /// Keep `rest` as the remembered name's bytes past [`LAST_FIXED`]; false without memory.
 #[cold]
 #[inline(never)]
 fn more_store(rest: &[u8]) -> bool {
-    for (i, c) in rest.chunks(8).enumerate() {
-        if !LAST_MORE.reserve(&KernelPages, i, 1) {
-            return false;
+    KernelPages::with(|pages| {
+        for (i, c) in rest.chunks(8).enumerate() {
+            if !LAST_MORE.reserve(pages, i, 1) {
+                return false;
+            }
+            let Some(w) = LAST_MORE.get(pages, i, 1).and_then(|w| w.first()) else { return false };
+            w.store(word(c), Relaxed);
         }
-        let Some(w) = LAST_MORE.get(&KernelPages, i, 1).and_then(|w| w.first()) else { return false };
-        w.store(word(c), Relaxed);
-    }
-    true
+        true
+    })
 }
 
 /// A file name's bytes for [`LAST_NAME`] and those past it.

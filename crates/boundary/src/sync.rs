@@ -25,13 +25,23 @@ use crate::{cancel, ffi, raw, tb, thread};
 /// A mutex's parts (`crate::conv::mutex`).
 pub type MutexParts<'a> = KResult<(&'a [AtomicU32], &'a [AtomicUsize], usize)>;
 
-/// The calling thread, as the objects see it.
-pub struct ThreadCtx;
+/// The calling thread, as the objects see it, anchored to a rank-2 borrow scope so `&ThreadCtx`
+/// cannot promote to `'static`.
+pub struct ThreadCtx<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
+
+impl ThreadCtx<'_> {
+    /// Run `f` with a scoped `ThreadCtx` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&ThreadCtx<'id>) -> R) -> R {
+        let ctx = ThreadCtx(core::marker::PhantomData);
+        f(&ctx)
+    }
+}
 
 /// {0, 0}: a deadline already past on both clocks that the kernel accepts.
 static EPOCH: Timespec = Timespec { sec: 0, nsec: 0 };
 
-impl Ctx for ThreadCtx {
+impl Ctx for ThreadCtx<'_> {
     type S = CSys;
     fn sys(&self) -> &CSys {
         &CSys
@@ -183,13 +193,15 @@ fn protect_restore(m: &Mutex<'_>) {
 /// `pthread_mutex_lock` and its forms.
 pub fn mutex_lock(m: MutexParts<'_>, how: LockWait<'_>) -> KResult<()> {
     let m = mutex_of(m)?;
-    m.lock(&ThreadCtx, how)?;
-    if m.protected()
-        && let Err(e) = protect_raise(&m) {
-            m.unlock(&ThreadCtx)?;
-            return Err(e);
-        }
-    Ok(())
+    ThreadCtx::with(|ctx| {
+        m.lock(ctx, how)?;
+        if m.protected()
+            && let Err(e) = protect_raise(&m) {
+                m.unlock(ctx)?;
+                return Err(e);
+            }
+        Ok(())
+    })
 }
 
 /// `pthread_mutex_lock`.
@@ -202,7 +214,7 @@ pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
     // spills nothing to the stack: every store ahead of the LOCK-prefixed instruction must drain
     // before it completes, and the spilled parts cost more cycles than the instructions showed.
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
+    if ThreadCtx::with(|ctx| Mutex::new(w, l, e).lock_fast(ctx, Live)) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, false)
@@ -221,7 +233,7 @@ fn mutex_lock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, try_only: bool)
 #[inline]
 pub fn mutex_trylock(m: MutexParts<'_>) -> KResult<()> {
     let (w, l, e) = m?;
-    if Mutex::new(w, l, e).lock_fast(&ThreadCtx, Live) {
+    if ThreadCtx::with(|ctx| Mutex::new(w, l, e).lock_fast(ctx, Live)) {
         return Ok(());
     }
     mutex_lock_slow(w, l, e, true)
@@ -251,7 +263,7 @@ pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
     // export has one call site and LLVM keeps its frame (a push, one more store for the `xchg`
     // to drain) off the uncontended release.
     let (w, l, e) = m?;
-    let r = Mutex::new(w, l, e).unlock_fast_deferred(&ThreadCtx, Live);
+    let r = ThreadCtx::with(|ctx| Mutex::new(w, l, e).unlock_fast_deferred(ctx, Live));
     if r == FastUnlock::Done {
         return Ok(());
     }
@@ -266,10 +278,10 @@ fn mutex_unlock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, wake: bool) -
     let m = Mutex::new(w, l, e);
     if wake {
         // Released by `unlock_fast_deferred`, which saw a waiter's mark.
-        m.wake_one(&ThreadCtx);
+        ThreadCtx::with(|ctx| m.wake_one(ctx));
         return Ok(());
     }
-    m.unlock(&ThreadCtx)?;
+    ThreadCtx::with(|ctx| m.unlock(ctx))?;
     if m.protected() {
         protect_restore(&m);
     }
@@ -278,7 +290,7 @@ fn mutex_unlock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, wake: bool) -
 
 /// `pthread_mutex_consistent`.
 pub fn mutex_consistent(m: MutexParts<'_>) -> KResult<()> {
-    mutex_of(m)?.consistent(&ThreadCtx)
+    ThreadCtx::with(|ctx| mutex_of(m)?.consistent(ctx))
 }
 
 /// `pthread_mutex_getprioceiling`.
@@ -294,7 +306,7 @@ pub fn mutex_setprioceiling(m: MutexParts<'_>, ceiling: c_int) -> KResult<c_int>
         return Err(Errno::EINVAL);
     }
     let c = u32::try_from(ceiling).map_err(|_| Errno::EINVAL)?;
-    Ok(c_int::try_from(mutex_of(m)?.set_prioceiling(&ThreadCtx, c)?).unwrap_or(0))
+    Ok(c_int::try_from(ThreadCtx::with(|ctx| mutex_of(m)?.set_prioceiling(ctx, c))?).unwrap_or(0))
 }
 
 // ------------------------------------------------------------------------------ mutex attributes
@@ -450,18 +462,20 @@ pub fn cond_wait(c: KResult<&[AtomicU32]>, m: MutexParts<'_>, clock: Option<c_in
     } else {
         None
     };
-    acted(c.wait(&ThreadCtx, &m, deadline))
+    acted(ThreadCtx::with(|ctx| c.wait(ctx, &m, deadline)))
 }
 
 /// `pthread_cond_signal`.
 pub fn cond_signal(c: KResult<&[AtomicU32]>) -> KResult<()> {
-    Cond::new(c?).signal(&ThreadCtx);
+    let c = c?;
+    ThreadCtx::with(|ctx| Cond::new(c).signal(ctx));
     Ok(())
 }
 
 /// `pthread_cond_broadcast`.
 pub fn cond_broadcast(c: KResult<&[AtomicU32]>) -> KResult<()> {
-    Cond::new(c?).broadcast(&ThreadCtx);
+    let c = c?;
+    ThreadCtx::with(|ctx| Cond::new(c).broadcast(ctx));
     Ok(())
 }
 
@@ -574,7 +588,7 @@ pub fn old_cond_wait(al: Alloc<'_>, c: KResult<&[AtomicUsize]>, m: MutexParts<'_
     let r = crate::conv::with_scope(|scope| {
         let (refs, cv) = old_view(scope, p)?;
         refs.fetch_add(1, AcqRel);
-        Ok(Cond::new(cv).wait(&ThreadCtx, &m, at.map(|t| (Clock::Realtime, t))))
+        Ok(ThreadCtx::with(|ctx| Cond::new(cv).wait(ctx, &m, at.map(|t| (Clock::Realtime, t)))))
     })?;
     // Leave the block before acting on a cancellation (`acted` does not return then).
     old_leave(p, OLD_HEAP);
@@ -592,7 +606,7 @@ fn old_signal(al: Alloc<'_>, word: &AtomicUsize, all: bool, h: OldHeap) -> KResu
         let (refs, cv) = old_view(scope, p)?;
         refs.fetch_add(1, AcqRel);
         let k = Cond::new(cv);
-        if all { k.broadcast(&ThreadCtx) } else { k.signal(&ThreadCtx) }
+        ThreadCtx::with(|ctx| if all { k.broadcast(ctx) } else { k.signal(ctx) });
         Ok(())
     })?;
     old_leave(p, h);
@@ -659,37 +673,44 @@ fn wait_of<'t>(clock: Option<c_int>, at: Option<&'t Timespec>) -> KResult<LockWa
 
 /// `pthread_rwlock_rdlock`.
 pub fn rwlock_rdlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
-    RwLock::new(l?).read(&ThreadCtx, LockWait::Block)
+    let l = l?;
+    ThreadCtx::with(|ctx| RwLock::new(l).read(ctx, LockWait::Block))
 }
 
 /// `pthread_rwlock_tryrdlock`.
 pub fn rwlock_tryrdlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
-    RwLock::new(l?).read(&ThreadCtx, LockWait::Try)
+    let l = l?;
+    ThreadCtx::with(|ctx| RwLock::new(l).read(ctx, LockWait::Try))
 }
 
 /// `pthread_rwlock_timedrdlock`/`clockrdlock`.
 pub fn rwlock_timedrdlock(l: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<&Timespec>) -> KResult<()> {
-    RwLock::new(l?).read(&ThreadCtx, wait_of(clock, at)?)
+    let (l, w) = (l?, wait_of(clock, at)?);
+    ThreadCtx::with(|ctx| RwLock::new(l).read(ctx, w))
 }
 
 /// `pthread_rwlock_wrlock`.
 pub fn rwlock_wrlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
-    RwLock::new(l?).write(&ThreadCtx, LockWait::Block)
+    let l = l?;
+    ThreadCtx::with(|ctx| RwLock::new(l).write(ctx, LockWait::Block))
 }
 
 /// `pthread_rwlock_trywrlock`.
 pub fn rwlock_trywrlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
-    RwLock::new(l?).write(&ThreadCtx, LockWait::Try)
+    let l = l?;
+    ThreadCtx::with(|ctx| RwLock::new(l).write(ctx, LockWait::Try))
 }
 
 /// `pthread_rwlock_timedwrlock`/`clockwrlock`.
 pub fn rwlock_timedwrlock(l: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<&Timespec>) -> KResult<()> {
-    RwLock::new(l?).write(&ThreadCtx, wait_of(clock, at)?)
+    let (l, w) = (l?, wait_of(clock, at)?);
+    ThreadCtx::with(|ctx| RwLock::new(l).write(ctx, w))
 }
 
 /// `pthread_rwlock_unlock`.
 pub fn rwlock_unlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
-    RwLock::new(l?).unlock(&ThreadCtx)
+    let l = l?;
+    ThreadCtx::with(|ctx| RwLock::new(l).unlock(ctx))
 }
 
 // ------------------------------------------------------------------------------ spin locks, barriers
@@ -753,13 +774,14 @@ pub fn barrier_init(b: KResult<&[AtomicU32]>, attr: KResult<Option<&[AtomicU32]>
 
 /// `pthread_barrier_destroy`.
 pub fn barrier_destroy(b: KResult<&[AtomicU32]>) -> KResult<()> {
-    Barrier::new(b?).destroy(&ThreadCtx)
+    let b = b?;
+    ThreadCtx::with(|ctx| Barrier::new(b).destroy(ctx))
 }
 
 /// `pthread_barrier_wait`: `PTHREAD_BARRIER_SERIAL_THREAD`, 0, or an error number.
 pub fn barrier_wait(b: KResult<&[AtomicU32]>) -> c_int {
     match b {
-        Ok(w) => Barrier::new(w).wait(&ThreadCtx),
+        Ok(w) => ThreadCtx::with(|ctx| Barrier::new(w).wait(ctx)),
         Err(e) => e.get(),
     }
 }
@@ -858,17 +880,20 @@ pub fn sem_post(s: KResult<&[AtomicU32]>) -> KResult<()> {
 
 /// `sem_wait` (a cancellation point).
 pub fn sem_wait(s: KResult<&[AtomicU32]>) -> KResult<()> {
-    acted(Sem::new(s?).wait(&ThreadCtx, LockWait::Block))
+    let s = s?;
+    acted(ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, LockWait::Block)))
 }
 
 /// `sem_trywait`.
 pub fn sem_trywait(s: KResult<&[AtomicU32]>) -> KResult<()> {
-    Sem::new(s?).wait(&ThreadCtx, LockWait::Try)
+    let s = s?;
+    ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, LockWait::Try))
 }
 
 /// `sem_timedwait`/`sem_clockwait` (cancellation points).
 pub fn sem_timedwait(s: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<&Timespec>) -> KResult<()> {
-    acted(Sem::new(s?).wait(&ThreadCtx, wait_of(clock, at)?))
+    let (s, w) = (s?, wait_of(clock, at)?);
+    acted(ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, w)))
 }
 
 /// `sem_getvalue`.

@@ -70,7 +70,7 @@ pub fn pthread_atfork(al: Alloc<'_>, prepare: usize, parent: usize, child: usize
 /// opted-in exit entries it owns or whose handler it holds, most recent first, and forget such
 /// quick-exit and atfork entries.
 pub fn unload(lo: usize, hi: usize) {
-    exit_handlers::finalize_range(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, &KernelPages, lo, hi, &mut conv::CCalls);
+    KernelPages::with(|pages| exit_handlers::finalize_range(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, pages, lo, hi, &mut conv::CCalls));
     fork::forget_opted(lo, hi);
 }
 

@@ -535,41 +535,41 @@ fn every_segment_byte_is_advised_against_huge_pages() {
 
 /// The real page source with a cache word of its own: the heap's segments in this (host C
 /// library) process, mapped and advised as libniji's are.
-struct RealPages;
+struct RealPages<'a, 'id>(&'a niji_boundary::heap::KernelPages<'id>);
 
 static REAL_SLOT: AtomicUsize = AtomicUsize::new(0);
 
-impl Pages for RealPages {
+impl Pages for RealPages<'_, '_> {
     type General = Self;
     fn general(&self) -> &Self {
         self
     }
     fn map(&self, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
-        niji_boundary::heap::KernelPages.map(len, align, node)
+        self.0.map(len, align, node)
     }
     fn unmap(&self, addr: usize, len: usize) {
-        niji_boundary::heap::KernelPages.unmap(addr, len);
+        self.0.unmap(addr, len);
     }
     fn discard(&self, addr: usize, len: usize) {
-        niji_boundary::heap::KernelPages.discard(addr, len);
+        self.0.discard(addr, len);
     }
     fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
-        niji_boundary::heap::KernelPages.remap(addr, old_len, new_len)
+        self.0.remap(addr, old_len, new_len)
     }
     fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize> {
-        niji_boundary::heap::KernelPages.map_room(head, len, room, align, node)
+        self.0.map_room(head, len, room, align, node)
     }
     fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
-        niji_boundary::heap::KernelPages.grow(addr, len, node)
+        self.0.grow(addr, len, node)
     }
     fn wipe(&self, addr: usize, len: usize) {
-        niji_boundary::heap::KernelPages.wipe(addr, len);
+        self.0.wipe(addr, len);
     }
     fn no_huge(&self, addr: usize, len: usize) {
-        niji_boundary::heap::KernelPages.no_huge(addr, len);
+        self.0.no_huge(addr, len);
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
-        niji_boundary::heap::KernelPages.words(addr, n)
+        self.0.words(addr, n)
     }
     fn allowed_nodes(&self) -> usize {
         1
@@ -607,23 +607,26 @@ fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
         eprintln!("skipped: this kernel has no transparent huge pages, so MADV_NOHUGEPAGE is refused and no mapping shows nh");
         return;
     }
-    let heap = Heap::new();
-    let mut blocks = Vec::new();
-    for _ in 0..20 * 1024 {
-        blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &RealPages, 1024, ALIGN).unwrap().addr);
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    for &b in blocks.iter().step_by(256) {
-        let flags = vm_flags_at(b);
-        assert!(flags.is_some(), "block {b:#x} is in a mapping");
-        let flags = flags.unwrap();
-        assert!(flags.split_whitespace().any(|f| f == "nh"), "block {b:#x}: segment mapping without nh: VmFlags {flags}");
-        seen.insert(b >> SEG.trailing_zeros());
-    }
-    assert!(seen.len() >= 2, "a later segment was checked too: {seen:x?}");
-    for b in blocks {
-        heap.free(&CSys, &RealPages, b).unwrap();
-    }
+    niji_boundary::heap::KernelPages::with(|kp| {
+        let real = RealPages(kp);
+        let heap = Heap::new();
+        let mut blocks = Vec::new();
+        for _ in 0..20 * 1024 {
+            blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &real, 1024, ALIGN).unwrap().addr);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for &b in blocks.iter().step_by(256) {
+            let flags = vm_flags_at(b);
+            assert!(flags.is_some(), "block {b:#x} is in a mapping");
+            let flags = flags.unwrap();
+            assert!(flags.split_whitespace().any(|f| f == "nh"), "block {b:#x}: segment mapping without nh: VmFlags {flags}");
+            seen.insert(b >> SEG.trailing_zeros());
+        }
+        assert!(seen.len() >= 2, "a later segment was checked too: {seen:x?}");
+        for b in blocks {
+            heap.free(&CSys, &real, b).unwrap();
+        }
+    });
 }
 
 #[test]

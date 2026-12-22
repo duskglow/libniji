@@ -313,7 +313,7 @@ fn filter(tree: &CTree<'_>, state: usize, p: usize, key: i32, t: Option<&[u8]>) 
         return Filtered::Same;
     }
     let replaced = conv::with_scope(|scope| TryVec::from_slice(conv::caller_text(scope, r)));
-    stdio::Glue.free(r);
+    stdio::Glue::with(|g| g.free(r));
     replaced.map_or(Filtered::Omit, Filtered::Text)
 }
 

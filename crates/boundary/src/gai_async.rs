@@ -143,10 +143,10 @@ fn free_group(g: usize, grp: &[AtomicU64]) {
 }
 
 /// Group `g`'s words; `None` past the groups mapped so far.
-fn group_at(g: usize) -> Option<&'static [AtomicU64]> {
+fn group_at<'a>(pages: &'a KernelPages<'_>, g: usize) -> Option<&'a [AtomicU64]> {
     match g.checked_sub(GROUPS_INLINE) {
         None => GROUP.get(g.checked_mul(G_WORDS)?..g.checked_add(1)?.checked_mul(G_WORDS)?),
-        Some(j) => GROUP_MORE.get(&KernelPages, j, G_WORDS),
+        Some(j) => GROUP_MORE.get(pages, j, G_WORDS),
     }
 }
 
@@ -177,16 +177,16 @@ fn wd(v: usize) -> u64 {
 }
 
 /// Under [`LOCK`]: queue slot `i` (below [`CAP`]).
-fn qslot(i: usize) -> Option<&'static AtomicU64> {
+fn qslot<'a>(pages: &'a KernelPages<'_>, i: usize) -> Option<&'a AtomicU64> {
     match i.checked_sub(QUEUE_INLINE) {
         None => QUEUED.get(i),
-        Some(j) => QUEUE_MORE.get(&KernelPages, j, 1)?.first(),
+        Some(j) => QUEUE_MORE.get(pages, j, 1)?.first(),
     }
 }
 
 /// Under [`LOCK`]: the slot of the `k`-th queued request (from the oldest).
-fn queued(k: usize) -> Option<&'static AtomicU64> {
-    qslot(HEAD.load(Relaxed).checked_add(k)?.checked_rem(CAP.load(Relaxed))?)
+fn queued<'a>(pages: &'a KernelPages<'_>, k: usize) -> Option<&'a AtomicU64> {
+    qslot(pages, HEAD.load(Relaxed).checked_add(k)?.checked_rem(CAP.load(Relaxed))?)
 }
 
 fn cb<'a>(scope: &'a conv::Scope<'_>, addr: usize) -> Option<&'a [AtomicUsize]> {
@@ -275,7 +275,7 @@ fn notifier_addr() -> usize {
 /// Under the lock: the oldest queued request (marked running), or 0.
 fn pop() -> usize {
     while LEN.load(Relaxed) > 0 {
-        let a = queued(0).map_or(0, |s| us(s.swap(0, Relaxed)));
+        let a = KernelPages::with(|pages| queued(pages, 0).map_or(0, |s| us(s.swap(0, Relaxed))));
         HEAD.store(HEAD.load(Relaxed).wrapping_add(1).checked_rem(CAP.load(Relaxed)).unwrap_or(0), Relaxed);
         LEN.fetch_sub(1, Relaxed);
         if a != 0 {
@@ -296,9 +296,11 @@ fn push(addr: usize) -> bool {
     if len >= CAP.load(Relaxed) && !grow() {
         return false;
     }
-    if let Some(s) = queued(len) {
-        s.store(wd(addr), Relaxed);
-    }
+    KernelPages::with(|pages| {
+        if let Some(s) = queued(pages, len) {
+            s.store(wd(addr), Relaxed);
+        }
+    });
     LEN.store(len.saturating_add(1), Relaxed);
     true
 }
@@ -309,32 +311,36 @@ fn push(addr: usize) -> bool {
 #[cold]
 #[inline(never)]
 fn grow() -> bool {
-    let cap = CAP.load(Relaxed);
-    let Some(j) = cap.checked_sub(QUEUE_INLINE) else { return false };
-    let Some((_, _, _, more)) = Chunks::place(j, 1) else { return false };
-    if !QUEUE_MORE.reserve(&KernelPages, j, 1) {
-        return false;
-    }
-    for t in 0..HEAD.load(Relaxed) {
-        let v = qslot(t).map_or(0, |s| s.swap(0, Relaxed));
-        if let Some(s) = cap.checked_add(t).and_then(qslot) {
-            s.store(v, Relaxed);
+    KernelPages::with(|pages| {
+        let cap = CAP.load(Relaxed);
+        let Some(j) = cap.checked_sub(QUEUE_INLINE) else { return false };
+        let Some((_, _, _, more)) = Chunks::place(j, 1) else { return false };
+        if !QUEUE_MORE.reserve(pages, j, 1) {
+            return false;
         }
-    }
-    CAP.store(cap.saturating_add(more), Relaxed);
-    true
+        for t in 0..HEAD.load(Relaxed) {
+            let v = qslot(pages, t).map_or(0, |s| s.swap(0, Relaxed));
+            if let Some(s) = cap.checked_add(t).and_then(|i| qslot(pages, i)) {
+                s.store(v, Relaxed);
+            }
+        }
+        CAP.store(cap.saturating_add(more), Relaxed);
+        true
+    })
 }
 
 /// Under the lock: take `addr` off the queue (leaving a hole the workers skip).
 fn unqueue(addr: usize) -> bool {
-    for k in 0..LEN.load(Relaxed) {
-        if let Some(s) = queued(k)
-            && us(s.load(Relaxed)) == addr {
-                s.store(0, Relaxed);
-                return true;
-            }
-    }
-    false
+    KernelPages::with(|pages| {
+        for k in 0..LEN.load(Relaxed) {
+            if let Some(s) = queued(pages, k)
+                && us(s.load(Relaxed)) == addr {
+                    s.store(0, Relaxed);
+                    return true;
+                }
+        }
+        false
+    })
 }
 
 /// Under the lock: start workers while requests wait and none is idle. Whether a worker can
@@ -353,33 +359,40 @@ fn workers() -> bool {
 
 /// A list's notification (its group `g` is then free).
 fn notify(g: usize) {
-    let Some(grp) = group_at(g) else { return };
-    match int_of(gw(grp, G_NOTIFY).load(Relaxed)) {
-        SIGEV_SIGNAL => {
-            let pid = CSys.getpid();
-            let signo = int_of(gw(grp, G_SIGNO).load(Relaxed));
-            let mut info = SigInfo::queued(signo, pid, CSys.getuid(), gw(grp, G_VALUE).load(Relaxed));
-            info.code = SI_ASYNCNL;
-            let _ = CSys.sigqueueinfo(pid, signo, &info);
-            free_group(g, grp);
-        }
-        SIGEV_THREAD => {
-            let a = Attr { detached: true, sigmask: Some(APP_SIGNALS), ..Attr::default() };
-            if thread::create(&a, notifier_addr(), g, false).is_err() {
+    KernelPages::with(|pages| {
+        let Some(grp) = group_at(pages, g) else { return };
+        match int_of(gw(grp, G_NOTIFY).load(Relaxed)) {
+            SIGEV_SIGNAL => {
+                let pid = CSys.getpid();
+                let signo = int_of(gw(grp, G_SIGNO).load(Relaxed));
+                let mut info = SigInfo::queued(signo, pid, CSys.getuid(), gw(grp, G_VALUE).load(Relaxed));
+                info.code = SI_ASYNCNL;
+                let _ = CSys.sigqueueinfo(pid, signo, &info);
                 free_group(g, grp);
             }
+            SIGEV_THREAD => {
+                let a = Attr { detached: true, sigmask: Some(APP_SIGNALS), ..Attr::default() };
+                if thread::create(&a, notifier_addr(), g, false).is_err() {
+                    free_group(g, grp);
+                }
+            }
+            _ => free_group(g, grp),
         }
-        _ => free_group(g, grp),
-    }
+    });
 }
 
 /// A `SIGEV_THREAD` notification's start routine: the function with the value.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 extern "C" fn notifier(g: usize) -> usize {
-    let Some(grp) = group_at(g) else { return 0 };
-    let (f, v) = (us(gw(grp, G_FUNCTION).load(Relaxed)), gw(grp, G_VALUE).load(Relaxed));
-    free_group(g, grp);
+    let Some((f, v)) = KernelPages::with(|pages| {
+        let grp = group_at(pages, g)?;
+        let out = (us(gw(grp, G_FUNCTION).load(Relaxed)), gw(grp, G_VALUE).load(Relaxed));
+        free_group(g, grp);
+        Some(out)
+    }) else {
+        return 0;
+    };
     // `void f(union sigval)`: the 8-byte union is passed as an integer (psABI).
     let _ =
         // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
@@ -391,38 +404,40 @@ extern "C" fn notifier(g: usize) -> usize {
 /// are in use (`None`: no memory for them). The search starts at [`GROUP_HINT`] and goes round
 /// to group 0 once before it maps more.
 fn group(e: &SigEvent, n: usize) -> Option<usize> {
-    let start = GROUP_HINT.load(Relaxed);
-    let mut i = start;
-    let mut round = start == 0;
-    loop {
-        let g = match group_at(i) {
-            Some(g) => g,
-            None if !round => {
-                round = true;
-                i = 0;
-                continue;
-            }
-            None => {
-                let _g = LOCK.lock(&CSys);
-                if !GROUP_MORE.reserve(&KernelPages, i.checked_sub(GROUPS_INLINE)?, G_WORDS) {
-                    return None;
+    KernelPages::with(|pages| {
+        let start = GROUP_HINT.load(Relaxed);
+        let mut i = start;
+        let mut round = start == 0;
+        loop {
+            let g = match group_at(pages, i) {
+                Some(g) => g,
+                None if !round => {
+                    round = true;
+                    i = 0;
+                    continue;
                 }
-                group_at(i)?
+                None => {
+                    let _g = LOCK.lock(&CSys);
+                    if !GROUP_MORE.reserve(pages, i.checked_sub(GROUPS_INLINE)?, G_WORDS) {
+                        return None;
+                    }
+                    group_at(pages, i)?
+                }
+            };
+            if gw(g, G_USED).compare_exchange(0, 1, AcqRel, Relaxed).is_ok() {
+                // Past this group, unless a group was freed (the hint lowered) meanwhile.
+                let _ = GROUP_HINT.compare_exchange(start, i.saturating_add(1), Relaxed, Relaxed);
+                gw(g, G_REMAINING).store(wd(n), Relaxed);
+                gw(g, G_NOTIFY).store(word_of(e.notify), Relaxed);
+                gw(g, G_SIGNO).store(word_of(e.signo), Relaxed);
+                gw(g, G_VALUE).store(e.value, Relaxed);
+                let [f, _] = e.thread_words();
+                gw(g, G_FUNCTION).store(f, Relaxed);
+                return Some(i);
             }
-        };
-        if gw(g, G_USED).compare_exchange(0, 1, AcqRel, Relaxed).is_ok() {
-            // Past this group, unless a group was freed (the hint lowered) meanwhile.
-            let _ = GROUP_HINT.compare_exchange(start, i.saturating_add(1), Relaxed, Relaxed);
-            gw(g, G_REMAINING).store(wd(n), Relaxed);
-            gw(g, G_NOTIFY).store(word_of(e.notify), Relaxed);
-            gw(g, G_SIGNO).store(word_of(e.signo), Relaxed);
-            gw(g, G_VALUE).store(e.value, Relaxed);
-            let [f, _] = e.thread_words();
-            gw(g, G_FUNCTION).store(f, Relaxed);
-            return Some(i);
+            i = i.checked_add(1)?;
         }
-        i = i.checked_add(1)?;
-    }
+    })
 }
 
 /// `getaddrinfo_a(mode, list, nitems, sevp)` (`list`: the entries' addresses, 0 for NULL).
@@ -486,9 +501,11 @@ pub fn getaddrinfo_a(mode: i32, list: KList<'_>, sig: Option<&SigEvent>) -> i32 
                         }
                     }
                 });
-                if let Some((g, grp)) = g.and_then(|g| Some((g, group_at(g)?))) {
-                    free_group(g, grp);
-                }
+                KernelPages::with(|pages| {
+                    if let Some((g, grp)) = g.and_then(|g| Some((g, group_at(pages, g)?))) {
+                        free_group(g, grp);
+                    }
+                });
                 return failure;
             }
             true
@@ -564,20 +581,22 @@ pub fn gai_cancel(req: usize) -> i32 {
         let _g = LOCK.lock(&CSys);
         if req == 0 {
             let mut running = WORKERS.load(Relaxed) > IDLE.load(Relaxed);
-            for k in 0..LEN.load(Relaxed) {
-                if let Some(s) = queued(k) {
-                    let a = us(s.load(Relaxed));
-                    if a != 0 && n < canceled.len() {
-                        s.store(0, Relaxed);
-                        if let Some(slot) = canceled.get_mut(n) {
-                            *slot = a;
+            KernelPages::with(|pages| {
+                for k in 0..LEN.load(Relaxed) {
+                    if let Some(s) = queued(pages, k) {
+                        let a = us(s.load(Relaxed));
+                        if a != 0 && n < canceled.len() {
+                            s.store(0, Relaxed);
+                            if let Some(slot) = canceled.get_mut(n) {
+                                *slot = a;
+                            }
+                            n = n.saturating_add(1);
+                        } else if a != 0 {
+                            running = true;
                         }
-                        n = n.saturating_add(1);
-                    } else if a != 0 {
-                        running = true;
                     }
                 }
-            }
+            });
             if n > 0 {
                 EAI_CANCELED
             } else if running {
@@ -622,10 +641,12 @@ pub(crate) fn after_fork_child() {
     LEN.store(0, Relaxed);
     WORKERS.store(0, Relaxed);
     IDLE.store(0, Relaxed);
-    let mut g = 0usize;
-    while let Some(grp) = group_at(g) {
-        gw(grp, G_USED).store(0, Relaxed);
-        g = g.saturating_add(1);
-    }
+    KernelPages::with(|pages| {
+        let mut g = 0usize;
+        while let Some(grp) = group_at(pages, g) {
+            gw(grp, G_USED).store(0, Relaxed);
+            g = g.saturating_add(1);
+        }
+    });
     GROUP_HINT.store(0, Relaxed);
 }

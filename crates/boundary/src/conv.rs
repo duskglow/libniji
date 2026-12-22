@@ -129,7 +129,7 @@ pub(crate) fn region_words(region: &Region) -> Option<&[core::sync::atomic::Atom
 /// the cache's reader count, which keeps the mapping from being unmapped. Other processes of the
 /// user may change the words at any time, so atomics are the only view; nothing is assumed about
 /// their values (the table format checks every one).
-pub(crate) fn shared_words(_scope: &crate::nscache::Memory, addr: usize, n: usize) -> &[core::sync::atomic::AtomicU64] {
+pub(crate) fn shared_words<'a>(_scope: &'a crate::nscache::Memory<'_>, addr: usize, n: usize) -> &'a [core::sync::atomic::AtomicU64] {
     if addr == 0 || addr & 7 != 0 || n == 0 || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
         return &[];
     }
@@ -2077,13 +2077,13 @@ pub(crate) fn with_caller_text_mut<R>(addr: usize, f: impl FnOnce(&mut [u8]) -> 
 }
 
 /// The identifier `openlog` keeps by pointer (spec §26.1 ⚑ HIST): the C text at `addr` (empty
-/// for NULL), bounded to `_host`. Crate-private contract: the C contract makes the caller keep
+/// for NULL), bounded to `_scope`. Crate-private contract: the C contract makes the caller keep
 /// the string valid for the whole logging session.
-pub(crate) fn session_text<S: ?Sized>(_host: &S, addr: usize) -> &[u8] {
+pub(crate) fn session_text<'a>(_scope: &'a Scope<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
     // SAFETY: NULL or a NUL-terminated string that `openlog`'s contract keeps valid while the
-    // logging session lasts, bounded to `_host`.
+    // logging session lasts, bounded to `_scope`.
     unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
 }
 
@@ -2812,7 +2812,7 @@ pub(crate) fn with_mapped_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&[u8]
 }
 
 /// [`mapped_bytes`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::bytes_at`).
-pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, len: usize) -> &[u8] {
+pub(crate) fn mapped_bytes_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs<'_>, addr: usize, len: usize) -> &'a [u8] {
     if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
@@ -3100,15 +3100,22 @@ pub(crate) fn store_int(addr: usize, size: usize, value: i64) {
 /// makes `len` bytes at `addr` writable and exclusively accessible for `f`.
 #[inline]
 pub(crate) fn with_out_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
-    // UNSAFE(slice): the contract above.
-    #[allow(unsafe_code)]
-    // SAFETY: the C caller's contract for the destination, bounded to `f`.
-    let dst = unsafe { bytes_at_mut(addr, len) };
+    let dst = if isize::try_from(len).is_err() {
+        &mut []
+    } else {
+        // UNSAFE(slice): the contract above.
+        #[allow(unsafe_code)]
+        // SAFETY: the C caller's contract for the destination, bounded to `f`.
+        unsafe { bytes_at_mut(addr, len) }
+    };
     f(dst)
 }
 
 /// Mutable output buffer slice scoped to `&mut ToBuffer` (`Out::room`).
 pub(crate) fn out_bytes_for_buf(_scope: &mut crate::printf::ToBuffer, addr: usize, len: usize) -> &mut [u8] {
+    if isize::try_from(len).is_err() {
+        return &mut [];
+    }
     // UNSAFE(slice): the contract of `with_out_bytes`, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the C caller's contract for the destination, exclusively borrowed via `_scope`.
@@ -3465,7 +3472,8 @@ pub(crate) unsafe fn fe_arg<'a, T>(p: *const T) -> FeArg<'a, T> {
 /// address its own `old_block` allocated (`n` words, heap-aligned) and has not freed while
 /// `_scope` lives.
 pub(crate) fn old_cond_block<'a>(_scope: &'a Scope<'_>, p: usize, n: usize) -> KResult<(&'a core::sync::atomic::AtomicU32, &'a [core::sync::atomic::AtomicU32])> {
-    if p == 0 || !p.is_multiple_of(4) {
+    const MAX_WORDS32: usize = usize::MAX >> 3;
+    if p == 0 || !p.is_multiple_of(4) || n > MAX_WORDS32 {
         return Err(Errno::EINVAL);
     }
     // UNSAFE(slice): see the function's contract, bounded to `_scope`.
@@ -3835,6 +3843,7 @@ mod tests {
         with_own_bytes(b_addr, 4, |b| b[2] = 99).unwrap();
         assert_eq!(bytes_buf[2], 99);
         assert_eq!(with_out_bytes(0, 4, |b| b.len()), 0);
+        assert_eq!(with_out_bytes(b_addr, usize::MAX, |b| b.len()), 0);
         with_out_bytes(b_addr, 4, |b| b[0] = 77);
         assert_eq!(with_mapped_bytes(0, 4, |b| b.len()), 0);
         assert_eq!(with_mapped_bytes(b_addr, 4, |b| [b[0], b[2]]), [77, 99]);
@@ -3908,6 +3917,7 @@ mod tests {
             assert!(env_table_words(scope, w64a.wrapping_add(1), 2).is_empty());
             assert_eq!(env_table_words(scope, w64a, 2)[0].load(Relaxed), 7);
             assert!(old_cond_block(scope, w32a.wrapping_add(2), 2).is_err());
+            assert!(old_cond_block(scope, w32a, usize::MAX).is_err());
             let (refs, cv) = old_cond_block(scope, w32a, 2).unwrap();
             assert_eq!((refs.load(Relaxed), cv[0].load(Relaxed)), (5, 3));
 
@@ -3915,6 +3925,8 @@ mod tests {
             let caddr = cstr.as_ptr().expose_provenance();
             assert_eq!(process_text(scope, 0), b"");
             assert_eq!(process_text(scope, caddr), b"abc");
+            assert_eq!(session_text(scope, 0), b"");
+            assert_eq!(session_text(scope, caddr), b"abc");
             assert_eq!(caller_text(scope, 0), b"");
             assert_eq!(caller_text(scope, caddr), b"abc");
             assert_eq!(with_caller_text_mut(0, |s| s.len()), 0);

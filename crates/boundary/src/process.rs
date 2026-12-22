@@ -542,12 +542,12 @@ niji_kernel::phase! { first_use(setlocale), zeroed;
 
 /// Register an entry; `false` without memory.
 pub fn register(e: Entry) -> bool {
-    EXIT_HANDLERS.register(&CSys, &KernelPages, e)
+    KernelPages::with(|pages| EXIT_HANDLERS.register(&CSys, pages, e))
 }
 
 /// Register a quick-exit entry.
 pub fn register_quick(e: Entry) -> bool {
-    QUICK_HANDLERS.register(&CSys, &KernelPages, e)
+    KernelPages::with(|pages| QUICK_HANDLERS.register(&CSys, pages, e))
 }
 
 /// The entry for a registration call.
@@ -583,7 +583,7 @@ pub fn thread_atexit(al: Alloc<'_>, f: usize, obj: usize, dso: usize) -> bool {
         Some(b) => {
             let pin = if dso == 0 { 0 } else { loader_pin(0, dso) };
             // D-X.60: the calling thread's words (0x88 is another library's in a block it made).
-            crate::thread::with_words(|w| exit_handlers::thread_atexit(&w.tls_dtors, &KernelPages, b.addr, f, obj, pin));
+            KernelPages::with(|pages| crate::thread::with_words(|w| exit_handlers::thread_atexit(&w.tls_dtors, pages, b.addr, f, obj, pin)));
             true
         }
         None => false,
@@ -592,12 +592,14 @@ pub fn thread_atexit(al: Alloc<'_>, f: usize, obj: usize, dso: usize) -> bool {
 
 /// Run the calling thread's C++ `thread_local` destructors, dropping each one's pin after it ran.
 pub fn run_thread_dtors() {
-    crate::thread::with_words(|w| {
-        exit_handlers::run_thread_dtors(&w.tls_dtors, &KernelPages, &mut conv::CCalls, |n, pin| {
-            let _ = HEAP.free(&CSys, &KernelPages, n);
-            if pin != 0 {
-                let _ = loader_pin(1, pin);
-            }
+    KernelPages::with(|pages| {
+        crate::thread::with_words(|w| {
+            exit_handlers::run_thread_dtors(&w.tls_dtors, pages, &mut conv::CCalls, |n, pin| {
+                let _ = HEAP.free(&CSys, pages, n);
+                if pin != 0 {
+                    let _ = loader_pin(1, pin);
+                }
+            });
         });
     });
 }
@@ -611,20 +613,20 @@ pub fn run_thread_dtors() {
 #[inline(never)]
 pub fn exit(status: i32) -> ! {
     run_thread_dtors();
-    exit_handlers::run_all(&EXIT_HANDLERS, &CSys, &KernelPages, status, &mut conv::CCalls);
+    KernelPages::with(|pages| exit_handlers::run_all(&EXIT_HANDLERS, &CSys, pages, status, &mut conv::CCalls));
     crate::stdio::flush_at_exit();
     CSys.exit_group(status)
 }
 
 /// `quick_exit(status)`: only the quick-exit entries, then `_Exit`.
 pub fn quick_exit(status: i32) -> ! {
-    exit_handlers::run_all(&QUICK_HANDLERS, &CSys, &KernelPages, status, &mut conv::CCalls);
+    KernelPages::with(|pages| exit_handlers::run_all(&QUICK_HANDLERS, &CSys, pages, status, &mut conv::CCalls));
     CSys.exit_group(status)
 }
 
 /// `__cxa_finalize(dso)`.
 pub fn finalize(dso: usize) {
-    exit_handlers::finalize(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, &KernelPages, dso, &mut conv::CCalls);
+    KernelPages::with(|pages| exit_handlers::finalize(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, pages, dso, &mut conv::CCalls));
     // The module's `pthread_atfork` handlers go too (DL-17, DL-ATFORK-FINALIZE).
     crate::fork::forget_dso(dso);
 }

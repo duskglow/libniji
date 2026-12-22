@@ -253,26 +253,27 @@ fn locale_files_take_the_verdict() {
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
         p.as_os_str().as_encoded_bytes().to_vec()
     };
-    let g = niji_boundary::locale::Glue;
-    let bytes = [7u8; 64];
-    let (_, len, _) = g.map(&put("LC_CTYPE", 0o644, &bytes), true).unwrap();
-    assert_eq!(len, 64, "the real user's 0644 file");
-    assert_eq!(g.map(&put("LC_TIME", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 category file");
-    assert_eq!(g.map(&put("LC_TIME2", 0o664, &bytes), true).err(), Some(Errno::ENOENT), "0664 category file");
-    assert_eq!(g.map(&put("locale-archive", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 archive");
-    assert_eq!(g.map(d.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "directory");
-    assert_eq!(g.map(&put("empty", 0o644, b""), true).err(), Some(Errno::ENOENT), "empty");
-    let fifo = d.join("LC_FIFO");
-    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
-    assert_eq!(g.map(fifo.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "FIFO (no wait)");
-    let (_, len, _) = g.map(&put("charmap", 0o666, &bytes), false).unwrap();
-    assert_eq!(len, 64, "a 0666 charmap or alias file is not judged");
-    if std::fs::metadata(&d).unwrap().uid() == 0 {
-        let p = put("LC_NUMERIC", 0o644, &bytes);
-        std::os::unix::fs::chown(std::str::from_utf8(&p).unwrap(), Some(12345), None).unwrap();
-        assert_eq!(g.map(&p, true).err(), Some(Errno::ENOENT), "another user's file");
-    } else {
-        eprintln!("skip: the other-owner case needs root to chown a file");
-    }
+    niji_boundary::locale::Glue::with(|g| {
+        let bytes = [7u8; 64];
+        let (_, len, _) = g.map(&put("LC_CTYPE", 0o644, &bytes), true).unwrap();
+        assert_eq!(len, 64, "the real user's 0644 file");
+        assert_eq!(g.map(&put("LC_TIME", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 category file");
+        assert_eq!(g.map(&put("LC_TIME2", 0o664, &bytes), true).err(), Some(Errno::ENOENT), "0664 category file");
+        assert_eq!(g.map(&put("locale-archive", 0o666, &bytes), true).err(), Some(Errno::ENOENT), "0666 archive");
+        assert_eq!(g.map(d.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "directory");
+        assert_eq!(g.map(&put("empty", 0o644, b""), true).err(), Some(Errno::ENOENT), "empty");
+        let fifo = d.join("LC_FIFO");
+        assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        assert_eq!(g.map(fifo.as_os_str().as_encoded_bytes(), true).err(), Some(Errno::ENOENT), "FIFO (no wait)");
+        let (_, len, _) = g.map(&put("charmap", 0o666, &bytes), false).unwrap();
+        assert_eq!(len, 64, "a 0666 charmap or alias file is not judged");
+        if std::fs::metadata(&d).unwrap().uid() == 0 {
+            let p = put("LC_NUMERIC", 0o644, &bytes);
+            std::os::unix::fs::chown(std::str::from_utf8(&p).unwrap(), Some(12345), None).unwrap();
+            assert_eq!(g.map(&p, true).err(), Some(Errno::ENOENT), "another user's file");
+        } else {
+            eprintln!("skip: the other-owner case needs root to chown a file");
+        }
+    });
     let _ = std::fs::remove_dir_all(&d);
 }

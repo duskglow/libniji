@@ -68,7 +68,7 @@ fn z(bytes: &[u8]) -> KResult<TryVec<u8>> {
 
 /// The passwd home directory for `key`.
 fn passwd_home(key: Key<'_>) -> KResult<Option<TryVec<u8>>> {
-    nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key, |p| TryVec::from_slice(p.dir)))?.transpose()
+    crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| TryVec::from_slice(p.dir))))?.transpose()
 }
 
 /// `$HOME` (`None` when unset).

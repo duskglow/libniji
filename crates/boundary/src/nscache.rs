@@ -20,14 +20,23 @@ use niji_legacy::nss::Ctx;
 use crate::sys::CSys;
 use crate::{conv, process, raw, strz};
 
-/// The cache's memory: mappings made here, viewed as atomic words by `conv::shared_words`.
+/// The cache's memory: mappings made here, viewed as atomic words by `conv::shared_words`,
+/// anchored to a rank-2 borrow scope so `&Memory` cannot promote to `'static`.
 #[derive(Debug)]
-pub struct Memory;
+pub struct Memory<'id>(crate::heap::KernelPages<'id>);
 
-/// The one instance.
-pub static MEMORY: Memory = Memory;
+impl Memory<'_> {
+    /// Run `f` with a scoped `Memory` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&Memory<'id>) -> R) -> R {
+        crate::heap::KernelPages::with_owned(|pages| {
+            let mem = Memory(pages);
+            f(&mem)
+        })
+    }
+}
 
-impl nscache::Memory for Memory {
+impl nscache::Memory for Memory<'_> {
     fn map_shared(&self, fd: Fd, len: usize) -> Option<usize> {
         // The `Region` is dropped, which leaks the mapping on purpose: the cache owns it by
         // address and unmaps it through `unmap`.
@@ -45,7 +54,7 @@ impl nscache::Memory for Memory {
         conv::shared_words(self, addr, n)
     }
     fn pages(&self) -> &dyn niji_rt::chunks::ChunkPages {
-        &crate::heap::KernelPages
+        &self.0
     }
 }
 
@@ -68,7 +77,7 @@ fn category(n: u32) -> KResult<Category> {
 
 /// `niji_nscache_enable`: whether it was enabled (1 or 0).
 pub(crate) fn enable(on: u32) -> usize {
-    usize::from(NSCACHE.enable(&CSys, &MEMORY, on != 0))
+    Memory::with(|mem| usize::from(NSCACHE.enable(&CSys, mem, on != 0)))
 }
 
 /// `niji_nscache_category`.
@@ -79,18 +88,24 @@ pub(crate) fn set_category(n: u32, on: u32) -> KResult<usize> {
 /// `niji_nscache_invalidate` (`u32::MAX`: every category).
 pub(crate) fn invalidate(n: u32) -> KResult<()> {
     let which = if n == u32::MAX { None } else { Some(category(n)?) };
-    NSCACHE.invalidate(&CSys, &MEMORY, which);
+    Memory::with(|mem| NSCACHE.invalidate(&CSys, mem, which));
     Ok(())
 }
 
 /// `niji_nscache_status`.
 pub(crate) fn status() -> nscache::Status {
-    NSCACHE.status(&MEMORY)
+    Memory::with(|mem| NSCACHE.status(mem))
 }
 
-/// The process's lookup context with the cache (it serves only the system's files).
-pub fn ctx() -> Ctx<'static, CSys> {
-    Ctx::system(&CSys, &crate::heap::KernelPages).cached(&MEMORY)
+/// The process's lookup context with the cache, borrowed from `mem` (serves only the system's files).
+pub fn ctx_with<'a>(mem: &'a Memory<'_>) -> Ctx<'a, CSys> {
+    use nscache::Memory as _;
+    Ctx::system(&CSys, mem.pages()).cached(mem)
+}
+
+/// Run `f` with the process's lookup context (with the cache; serves only the system's files).
+pub fn with_ctx<R>(f: impl FnOnce(Ctx<'_, CSys>) -> R) -> R {
+    Memory::with(|mem| f(ctx_with(mem)))
 }
 
 // ------------------------------------------------------------------------------ namespaces

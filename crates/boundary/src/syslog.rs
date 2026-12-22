@@ -25,7 +25,7 @@ struct Process<'a, 'id>(&'a conv::Scope<'id>);
 
 impl Host for Process<'_, '_> {
     fn text(&self, addr: usize) -> &[u8] {
-        conv::session_text(self, addr)
+        conv::session_text(self.0, addr)
     }
 
     fn program(&self) -> &[u8] {

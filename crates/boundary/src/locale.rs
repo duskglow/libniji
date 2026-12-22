@@ -33,10 +33,20 @@ use crate::{conv, heap, process, strz, tb};
 /// `LC_GLOBAL_LOCALE`: `(locale_t) -1`.
 pub const GLOBAL: usize = usize::MAX;
 
-/// The POSIX layer's side of locale loading.
-pub struct Glue;
+/// The POSIX layer's side of locale loading, anchored to a rank-2 borrow scope so `&Glue`
+/// cannot promote to `'static`.
+pub struct Glue<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl Objects for Glue {
+impl Glue<'_> {
+    /// Run `f` with a scoped `Glue` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&Glue<'id>) -> R) -> R {
+        let glue = Glue(core::marker::PhantomData);
+        f(&glue)
+    }
+}
+
+impl Objects for Glue<'_> {
     fn view_at(&self, addr: usize) -> &'static LocaleView {
         tb::view_at(addr)
     }
@@ -66,7 +76,7 @@ impl Objects for Glue {
 /// uses (a 256 KiB slab each, so a UTF-8 locale grew a program's heap by a whole segment step);
 /// here they are packed into page chunks of their own instead (LOCALE-ADDRESS-SPACE). A
 /// program whose allocator replaces `malloc` still sees them as `malloc` calls (D-X.156).
-impl Permanent for Glue {
+impl Permanent for Glue<'_> {
     fn slice<T: Copy + 'static>(&self, n: usize, fill: T) -> KResult<&'static mut [T]> {
         if heap::routed() {
             return OnHeap.slice(n, fill);
@@ -291,7 +301,7 @@ fn map_plain(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     mapped
 }
 
-impl Mapper for Glue {
+impl Mapper for Glue<'_> {
     /// A file `map` returned (as version `id`) that is no locale file (bad magic, offsets outside
     /// it): reported once per version, as an ignored file is.
     #[cold]
@@ -396,7 +406,7 @@ pub fn view_of(loc: usize) -> &'static LocaleView {
 /// out of line, the call made every caller save its arguments (LV-4 found the same).
 #[inline]
 fn view_of_special(loc: usize) -> &'static LocaleView {
-    gl::view(&Glue, if loc == GLOBAL || loc == 0 { gl::global_handle() } else { 0 })
+    Glue::with(|g| gl::view(g, if loc == GLOBAL || loc == 0 { gl::global_handle() } else { 0 }))
 }
 
 /// Whether wide character `c` has a class of `mask` in the calling thread's current locale
@@ -621,7 +631,7 @@ pub fn current_handle() -> usize {
 
 /// The locale an interned handle names (`"C"` for a value that names none).
 pub fn by_handle(handle: usize) -> &'static Locale {
-    gl::get(&Glue, handle)
+    Glue::with(|g| gl::get(g, handle))
 }
 
 /// The ABI table pointers of `l`'s `LC_CTYPE` (each at character 0): class masks, `tolower`,
@@ -942,7 +952,7 @@ pub fn tolower(c: i32) -> i32 {
 
 /// Fill a `locale_t` object for the interned locale `handle`.
 fn fill(words: &[AtomicUsize], handle: usize) {
-    let v = gl::view(&Glue, handle);
+    let v = Glue::with(|g| gl::view(g, handle));
     let l = *v.locale();
     let at = core::ptr::from_ref(v).expose_provenance();
     for w in words.iter().take(13) {
@@ -999,10 +1009,10 @@ pub fn newlocale(al: Alloc<'_>, mask: i32, name: Option<&[u8]>, base: usize) -> 
         // `""`: each category from the environment, as `setlocale(cat, "")` takes it.
         conv::with_scope(|scope| {
             let getenv = |k: &[u8]| process::getenv(k).map(|a| strz::env_value(scope, a));
-            gl::newlocale_env(&CSys, &Glue, cats, &getenv, base_locale)
+            Glue::with(|g| gl::newlocale_env(&CSys, g, cats, &getenv, base_locale))
         })?
     } else {
-        gl::newlocale(&CSys, &Glue, cats, name, base_locale)?
+        Glue::with(|g| gl::newlocale(&CSys, g, cats, name, base_locale))?
     };
     // `base` is consumed: reuse its block (D-7.3).
     if base != 0 && base != GLOBAL
@@ -1076,7 +1086,7 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
     let cat = if category == 6 { None } else { Some(Cat::from_number(category)?) };
     // NO-ROW: a query changes nothing, so it skips the environment table and the change check.
     let Some(name) = name else {
-        return gl::global_setlocale_request(&CSys, &Glue, cat, gl::Request::Query);
+        return Glue::with(|g| gl::global_setlocale_request(&CSys, g, cat, gl::Request::Query));
     };
     // `""` is out of line (SETLOCALE-CTYPE-ENV): its lookups would otherwise set up a frame and
     // locals on every named call too (+7 per call on the "C" and "POSIX" rows when inline).
@@ -1084,7 +1094,7 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
         return setlocale_env(cat);
     }
     let before = gl::global_handle();
-    let r = gl::global_setlocale_request(&CSys, &Glue, cat, gl::Request::Name(name));
+    let r = Glue::with(|g| gl::global_setlocale_request(&CSys, g, cat, gl::Request::Name(name)));
     // A changed category may select other message catalogs (§7.7, `_nl_msg_cat_cntr`).
     if gl::global_handle() != before {
         publish_global();
@@ -1124,10 +1134,10 @@ fn setlocale_env(cat: Option<Cat>) -> Option<&'static [u8]> {
         let req = gl::Request::Environment(&getenv);
         let before = gl::global_handle();
         // Answered without the lock when every category keeps its name, else the locked path.
-        let r = match gl::setlocale_env_kept(&Glue, cat, &getenv) {
+        let r = Glue::with(|g| match gl::setlocale_env_kept(g, cat, &getenv) {
             Some(s) => Some(s),
-            None => gl::setlocale_locked(&CSys, &Glue, cat, &req),
-        };
+            None => gl::setlocale_locked(&CSys, g, cat, &req),
+        });
         (before, r)
     });
     // A changed category may select other message catalogs (§7.7, `_nl_msg_cat_cntr`).
@@ -1144,7 +1154,7 @@ fn setlocale_env(cat: Option<Cat>) -> Option<&'static [u8]> {
 /// locale is then unchanged).
 pub fn invalidate() -> Result<(), niji::error::Errno> {
     let before = gl::global_handle();
-    let r = gl::invalidate_and_reload(&CSys, &Glue);
+    let r = Glue::with(|g| gl::invalidate_and_reload(&CSys, g));
     if gl::global_handle() != before {
         publish_global();
         crate::catalog::locale_changed();
@@ -1195,7 +1205,7 @@ fn langinfo_slow(key: Key, l: &Locale) -> usize {
     let empty = EMPTY.as_ptr().expose_provenance();
     // `_NL_LOCALE_NAME(category)`: index 0xffff names the category's locale (glibc 2.26).
     if let Some(cat) = key.locale_name() {
-        return gl::name_z(&CSys, &Glue, l.name(cat)).map_or(empty, |s| s.as_ptr().expose_provenance());
+        return Glue::with(|g| gl::name_z(&CSys, g, l.name(cat))).map_or(empty, |s| s.as_ptr().expose_provenance());
     }
     // An unknown category reads as empty bytes.
     match l.langinfo(key) {

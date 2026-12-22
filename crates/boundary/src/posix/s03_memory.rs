@@ -140,14 +140,14 @@ pub extern "C" fn malloc_usable_size(p: *mut c_void) -> size_t {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn malloc_trim(pad: size_t) -> c_int {
-    ret::truth(malloc_compat::trim(heap::drained(heap::grant()), pad))
+    ret::truth(heap::with_drained(heap::grant(), |c| malloc_compat::trim(c, pad)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mallopt(param: c_int, value: c_int) -> c_int {
     let ok = malloc_compat::mallopt(&heap::DEBUG, param, value);
     // Perturbation may be off now: the blocks it held go back to the heap.
-    heap::drained(heap::grant());
+    heap::with_drained(heap::grant(), |_| ());
     ret::truth(ok)
 }}
 
@@ -155,23 +155,23 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_mallopt(param: c_int, value: c_int) -> c_int {
     let ok = malloc_compat::mallopt(&heap::DEBUG, param, value);
     // Perturbation may be off now: the blocks it held go back to the heap.
-    heap::drained(heap::grant());
+    heap::with_drained(heap::grant(), |_| ());
     ret::truth(ok)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mallinfo() -> struct_mallinfo {
-    malloc_compat::mallinfo(heap::drained(heap::grant()))
+    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo(c))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_mallinfo() -> struct_mallinfo {
-    malloc_compat::mallinfo(heap::drained(heap::grant()))
+    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo(c))
 }}
 
 export! { "GLIBC_2.33";
 pub extern "C" fn mallinfo2() -> struct_mallinfo2 {
-    malloc_compat::mallinfo2(heap::drained(heap::grant()))
+    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo2(c))
 }}
 
 export! { "GLIBC_2.2.5";

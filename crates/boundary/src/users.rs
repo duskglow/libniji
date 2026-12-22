@@ -474,7 +474,7 @@ impl<R: CPod + Copy + 'static> Db<R> {
     /// The next record of the enumeration, `f` stepping over the lines: the `files` source's,
     /// when the database's line names it (D-16.1), else none.
     fn step<T>(&self, f: impl FnMut(&[u8]) -> Step<T>) -> KResult<Option<T>> {
-        if !Ctx::system(&CSys, &crate::heap::KernelPages).enumerates(self.db) {
+        if !crate::heap::KernelPages::with(|pages| Ctx::system(&CSys, pages).enumerates(self.db)) {
             return Ok(None);
         }
         self.cursor.next(&CSys, self.file, f)
@@ -530,42 +530,58 @@ pub(crate) fn packed<R>(r: KResult<Option<Option<R>>>) -> KResult<Option<R>> {
 
 /// `getpwnam(name)` (`Key::Name`) and `getpwuid(uid)` (`Key::Id`).
 pub fn pw_by(key: KResult<Key<'_>>) -> KResult<usize> {
-    found(nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key?, |p| own(PW, |k| pack::passwd(p, k)))))
+    let key = key?;
+    found(crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| own(PW, |k| pack::passwd(p, k))))))
 }
 
 /// `getpwnam_r` and `getpwuid_r`.
 pub fn pw_by_r(key: KResult<Key<'_>>, out: Option<&mut struct_passwd>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key?, |p| pack::passwd(p, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let key = key?;
+        packed(crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| pack::passwd(p, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getgrnam(name)` and `getgrgid(gid)`.
 pub fn gr_by(key: KResult<Key<'_>>) -> KResult<usize> {
-    found(nss::found(nss::group_cached(&CSys, &crate::nscache::MEMORY, key?, |g| own(GR, |k| pack::group(g, k)))))
+    let key = key?;
+    found(crate::nscache::Memory::with(|mem| nss::found(nss::group_cached(&CSys, mem, key, |g| own(GR, |k| pack::group(g, k))))))
 }
 
 /// `getgrnam_r` and `getgrgid_r`.
 pub fn gr_by_r(key: KResult<Key<'_>>, out: Option<&mut struct_group>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::group_cached(&CSys, &crate::nscache::MEMORY, key?, |g| pack::group(g, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let key = key?;
+        packed(crate::nscache::Memory::with(|mem| nss::found(nss::group_cached(&CSys, mem, key, |g| pack::group(g, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getspnam(name)`.
 pub fn sp_by(name: KResult<&[u8]>) -> KResult<usize> {
-    found(nss::found(nss::shadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |s| own(SP, |k| pack::spwd(s, k)))))
+    let name = name?;
+    found(crate::heap::KernelPages::with(|pages| nss::found(nss::shadow(&Ctx::system(&CSys, pages), name, |s| own(SP, |k| pack::spwd(s, k))))))
 }
 
 /// `getspnam_r`.
 pub fn sp_by_r(name: KResult<&[u8]>, out: Option<&mut struct_spwd>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::shadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |s| pack::spwd(s, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let name = name?;
+        packed(crate::heap::KernelPages::with(|pages| nss::found(nss::shadow(&Ctx::system(&CSys, pages), name, |s| pack::spwd(s, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getsgnam(name)`.
 pub fn sg_by(name: KResult<&[u8]>) -> KResult<usize> {
-    found(nss::found(nss::gshadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |g| own(SG, |k| pack::sgrp(g, k)))))
+    let name = name?;
+    found(crate::heap::KernelPages::with(|pages| nss::found(nss::gshadow(&Ctx::system(&CSys, pages), name, |g| own(SG, |k| pack::sgrp(g, k))))))
 }
 
 /// `getsgnam_r`.
 pub fn sg_by_r(name: KResult<&[u8]>, out: Option<&mut struct_sgrp>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::gshadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |g| pack::sgrp(g, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let name = name?;
+        packed(crate::heap::KernelPages::with(|pages| nss::found(nss::gshadow(&Ctx::system(&CSys, pages), name, |g| pack::sgrp(g, &mut Packer::new(buf, base))))))
+    })
 }
 
 // ------------------------------------------------------------------------------ writing records
@@ -623,11 +639,13 @@ pub fn putsgent(g: Option<&struct_sgrp>, fp: usize, text: Text<'_>, list: List<'
 /// ⚑ HIST): 0, or -1 (`errno` unchanged when there is no such user).
 pub fn getpw<'a>(uid: u32, buf: impl FnOnce(usize) -> KResult<&'a mut [u8]>) -> i32 {
     let r = (|| -> KResult<bool> {
-        let line = nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, Key::Id(uid), |p| -> KResult<TryVec<u8>> {
-            let mut line = TryVec::new();
-            users::passwd_line(p, &mut line)?;
-            Ok(line)
-        }))?;
+        let line = crate::nscache::Memory::with(|mem| {
+            nss::found(nss::passwd_cached(&CSys, mem, Key::Id(uid), |p| -> KResult<TryVec<u8>> {
+                let mut line = TryVec::new();
+                users::passwd_line(p, &mut line)?;
+                Ok(line)
+            }))
+        })?;
         let Some(line) = line.transpose()? else { return Ok(false) };
         niji::net::copy_z(&line, buf(line.len().saturating_add(1))?).ok_or(Errno::EFAULT)?;
         Ok(true)
@@ -652,7 +670,7 @@ pub fn getgrouplist<'a>(user: KResult<&[u8]>, group: u32, ngroups: Option<&mut i
         crate::errno::set(Errno::EFAULT);
         return -1;
     };
-    let gids = match nss::group_list(&crate::nscache::ctx(), user, group) {
+    let gids = match crate::nscache::with_ctx(|c| nss::group_list(&c, user, group)) {
         Ok(g) => g,
         Err(e) => {
             crate::errno::set(e);
@@ -671,7 +689,8 @@ pub fn getgrouplist<'a>(user: KResult<&[u8]>, group: u32, ngroups: Option<&mut i
 
 /// `initgroups(user, group)`: the supplementary groups become `user`'s groups and `group`.
 pub fn initgroups(user: KResult<&[u8]>, group: u32) -> KResult<()> {
-    let gids = nss::group_list(&crate::nscache::ctx(), user?, group)?;
+    let user = user?;
+    let gids = crate::nscache::with_ctx(|c| nss::group_list(&c, user, group))?;
     crate::setxid::groups(Ok(&gids))
 }
 
@@ -735,7 +754,7 @@ pub fn ttyslot() -> i32 {
 fn login_name<T>(f: impl FnOnce(&[u8]) -> T) -> KResult<T> {
     let mut line = [0u8; 256];
     let tty = acct::session_tty(&CSys, &mut line).and_then(|n| line.get(..n));
-    acct::login_name(&CSys, &crate::heap::KernelPages, acct::SYSTEM_LOGIN, tty, f)
+    crate::heap::KernelPages::with(|pages| acct::login_name(&CSys, pages, acct::SYSTEM_LOGIN, tty, f))
 }
 
 /// `getlogin()`: the name in the calling thread's block.
@@ -1184,12 +1203,14 @@ const L_CUSERID: usize = 9;
 /// `spec/behaviour/users.md`); a lookup that fails is NULL with its error. The result's address.
 pub fn cuserid(s: usize) -> KResult<usize> {
     let mut name = [0u8; L_CUSERID];
-    let found = nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, Key::Id(CSys.geteuid()), |p| {
-        let n = p.name.len().min(L_CUSERID - 1);
-        if let (Some(d), Some(src)) = (name.get_mut(..n), p.name.get(..n)) {
-            d.copy_from_slice(src);
-        }
-    }))?;
+    let found = crate::nscache::Memory::with(|mem| {
+        nss::found(nss::passwd_cached(&CSys, mem, Key::Id(CSys.geteuid()), |p| {
+            let n = p.name.len().min(L_CUSERID - 1);
+            if let (Some(d), Some(src)) = (name.get_mut(..n), p.name.get(..n)) {
+                d.copy_from_slice(src);
+            }
+        }))
+    })?;
     let Some(()) = found else {
         if s != 0 {
             conv::with_out_bytes(s, 1, |b| b.fill(0));

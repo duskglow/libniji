@@ -299,7 +299,7 @@ impl pf::Env for Env {
         let closed = stdio::fclose(fp);
         let (buf, len) = (vars[0].load(Relaxed), vars[1].load(Relaxed));
         let written = memstream_units(buf, len, call.wide);
-        stdio::Glue.free(buf);
+        stdio::Glue::with(|g| g.free(buf));
         closed?;
         let written = written?;
         Ok(match r {
@@ -340,17 +340,19 @@ fn memstream_units(buf: usize, len: usize, wide: bool) -> KResult<TryVec<u32>> {
     if buf == 0 {
         return Ok(units);
     }
-    let bytes = stdio::Glue.bytes(buf, len.saturating_mul(if wide { 4 } else { 1 }));
-    if wide {
-        for c in bytes.as_chunks::<4>().0.iter() {
-            units.push(u32::from_ne_bytes([c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0), c.get(3).copied().unwrap_or(0)]))?;
+    stdio::Glue::with(|g| {
+        let bytes = g.bytes(buf, len.saturating_mul(if wide { 4 } else { 1 }));
+        if wide {
+            for c in bytes.as_chunks::<4>().0.iter() {
+                units.push(u32::from_ne_bytes([c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0), c.get(3).copied().unwrap_or(0)]))?;
+            }
+        } else {
+            for &b in bytes.iter() {
+                units.push(u32::from(b))?;
+            }
         }
-    } else {
-        for &b in bytes.iter() {
-            units.push(u32::from(b))?;
-        }
-    }
-    Ok(units)
+        Ok(units)
+    })
 }
 
 /// More arguments than this from one argument function is an error (`NL_ARGMAX`).
@@ -1054,7 +1056,7 @@ impl<'a> ToStream<'a> {
 fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
-        *error = sc::write(&stdio::Glue, file, ext, s).error;
+        *error = stdio::Glue::with(|g| sc::write(g, file, ext, s)).error;
         *window = if error.is_none() { sc::Window::open(file, ext) } else { sc::Window::closed() };
     }
 }
@@ -1062,7 +1064,7 @@ fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut
 impl Out<u8> for ToStream<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        if !self.window.put(&stdio::Glue, s) {
+        if !stdio::Glue::with(|g| self.window.put(g, s)) {
             self.put_general(s);
         }
     }
@@ -1080,7 +1082,7 @@ impl Out<u32> for WideToStream<'_> {
     fn put(&mut self, s: &[u32]) {
         for &c in s {
             if self.error.is_none() {
-                self.error = sc::putwc(&stdio::Glue, self.file, self.ext, c, self.enc).err();
+                self.error = stdio::Glue::with(|g| sc::putwc(g, self.file, self.ext, c, self.enc)).err();
             }
         }
     }

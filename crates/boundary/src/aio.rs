@@ -433,7 +433,7 @@ fn lock() -> Held {
 /// Under the lock: a zeroed block of `words` words from `free` or the heap.
 fn alloc(al: Alloc<'_>, free: &AtomicUsize, words: usize) -> KResult<usize> {
     let a = match free.load(Relaxed) {
-        0 => niji_legacy::malloc_compat::malloc(heap::ctx(al), words.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
+        0 => heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, words.saturating_mul(8))).map_err(|_| Errno::EAGAIN)?,
         a => {
             free.store(w(tb::permanent_words64(a, 1), 0), Relaxed);
             a

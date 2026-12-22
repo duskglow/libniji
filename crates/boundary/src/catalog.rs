@@ -60,8 +60,18 @@ pub static FAIL_FILE_MAP: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "selftest")]
 pub static EMPTY_AFTER_FSTAT: AtomicBool = AtomicBool::new(false);
 
-/// The POSIX layer's side of the catalog state.
-pub struct Catalogs;
+/// The POSIX layer's side of the catalog state, anchored to a rank-2 borrow scope so `&Catalogs`
+/// cannot promote to `'static`.
+pub struct Catalogs<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
+
+impl Catalogs<'_> {
+    /// Run `f` with a scoped `Catalogs` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&Catalogs<'id>) -> R) -> R {
+        let catalogs = Catalogs(core::marker::PhantomData);
+        f(&catalogs)
+    }
+}
 
 fn identity(st: &Stat) -> Identity {
     let ns = u64::try_from(st.mtime.sec).unwrap_or(0).wrapping_mul(1_000_000_000).wrapping_add(u64::try_from(st.mtime.nsec).unwrap_or(0));
@@ -201,7 +211,7 @@ fn open_image(path: &[u8], text: bool) -> Load {
     r
 }
 
-impl intl::Host for Catalogs {
+impl intl::Host for Catalogs<'_> {
     fn bytes_at(&self, addr: usize, len: usize) -> &[u8] {
         conv::mapped_bytes_for_catalog(self, addr, len)
     }
@@ -272,7 +282,7 @@ fn text(t: KResult<Option<&[u8]>>) -> Option<&[u8]> {
 /// `dcgettext(domain, msgid, category)`: the translation's address, or `msgid` (its address).
 pub fn dcgettext(domain: KResult<Option<&[u8]>>, msgid: usize, id: KResult<Option<&[u8]>>, category: i32) -> usize {
     let Some(id) = text(id) else { return msgid };
-    intl::translate(&CSys, &Catalogs, text(domain), id, None, category).unwrap_or(msgid)
+    Catalogs::with(|c| intl::translate(&CSys, c, text(domain), id, None, category)).unwrap_or(msgid)
 }
 
 /// `gettext(msgid)`.
@@ -285,19 +295,19 @@ pub fn gettext(msgid: usize, id: KResult<Option<&[u8]>>) -> usize {
 pub fn dcngettext(domain: KResult<Option<&[u8]>>, msgid: usize, id: KResult<Option<&[u8]>>, plural: usize, n: u64, category: i32) -> usize {
     let untranslated = if n == 1 { msgid } else { plural };
     let Some(id) = text(id) else { return untranslated };
-    intl::translate(&CSys, &Catalogs, text(domain), id, Some(n), category).unwrap_or(untranslated)
+    Catalogs::with(|c| intl::translate(&CSys, c, text(domain), id, Some(n), category)).unwrap_or(untranslated)
 }
 
 /// `textdomain(name)`: the default domain's text, or NULL (memory exhausted).
 pub fn textdomain(name: KResult<Option<&[u8]>>) -> usize {
-    intl::textdomain(&CSys, &Catalogs, text(name)).map_or(0, |(a, changed)| {
+    Catalogs::with(|c| intl::textdomain(&CSys, c, text(name))).map_or(0, |(a, changed)| {
         count_change(changed);
         a
     })
 }
 
 fn bind(which: Setting, domain: KResult<Option<&[u8]>>, value: KResult<Option<&[u8]>>) -> usize {
-    let r = intl::bind(&CSys, &Catalogs, which, text(domain), text(value));
+    let r = Catalogs::with(|c| intl::bind(&CSys, c, which, text(domain), text(value)));
     data::_nl_domain_bindings.store(intl::bindings_head(), Release);
     r.map_or(0, |(a, changed)| {
         count_change(changed);
@@ -329,10 +339,10 @@ pub fn catopen(al: Alloc<'_>, name: KResult<&[u8]>, flag: i32) -> KResult<usize>
             lang.unwrap_or(b"C")
         };
         let nlspath = process::secure_getenv(b"NLSPATH").map(|a| strz::env_value(scope, a));
-        intl::catopen(&Catalogs, nlspath, name, locale)
+        Catalogs::with(|c| intl::catopen(c, nlspath, name, locale))
     })?;
     let Some(cd) = heap::alloc_words(al, CAT_WORDS) else {
-        intl::Host::unload(&Catalogs, &img);
+        Catalogs::with(|c| intl::Host::unload(c, &img));
         return Err(Errno::ENOMEM);
     };
     tb::with_words64(cd, CAT_WORDS, |w| {
@@ -390,7 +400,7 @@ pub fn catclose(cd: usize) -> KResult<()> {
         }
         Ok(img)
     })?;
-    intl::Host::unload(&Catalogs, &img);
+    Catalogs::with(|c| intl::Host::unload(c, &img));
     heap::free_words(cd);
     Ok(())
 }

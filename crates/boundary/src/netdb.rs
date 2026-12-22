@@ -47,27 +47,29 @@ use crate::users::{self, ALIAS, HOST, NET, PROTO, RPC, SERV};
 const AF_INET: i32 = 2;
 const AF_INET6: i32 = 10;
 
-fn ctx() -> Ctx<'static, CSys> {
-    crate::nscache::ctx()
+fn with_ctx<R>(f: impl FnOnce(Ctx<'_, CSys>) -> R) -> R {
+    crate::nscache::with_ctx(f)
 }
 
 /// A host lookup's context: the process's switch, the calling thread's resolver for the `dns`
 /// source when the `hosts` line names it (D-16.3), and the thread's locale for IDNA texts.
 fn with_hosts<R>(f: impl FnOnce(&Ctx<'_, CSys>) -> R) -> R {
     hconf_env();
-    let mut c = ctx().with_multi();
-    conv::with_scope(|scope| {
-        nss::HOST_CONF.diagnose(&CSys, c.paths.host_conf, |n| crate::process::secure_getenv(n).map(|a| crate::strz::env_value(scope, a)));
-    });
-    let resolver = if c.spec(niji::names::nss::Database::Hosts).has(niji::names::nss::Service::Dns) { crate::resolv::host_resolver_pristine() } else { None };
-    // A thread whose program changed `_res` bypasses the name-service cache (D-16.10).
-    if resolver.as_ref().is_some_and(|(_, clean)| !clean) {
-        c.cache = None;
-    }
-    c.dns = resolver.as_ref().map(|(r, _)| r);
-    c.locale = Some(crate::locale::current());
-    crate::data::set_hconf(c.multi, c.hconf.is_some_and(|s| s.reorder));
-    f(&c)
+    crate::nscache::Memory::with(|mem| {
+        let mut c = crate::nscache::ctx_with(mem).with_multi();
+        conv::with_scope(|scope| {
+            nss::HOST_CONF.diagnose(&CSys, c.paths.host_conf, |n| crate::process::secure_getenv(n).map(|a| crate::strz::env_value(scope, a)));
+        });
+        let resolver = if c.spec(niji::names::nss::Database::Hosts).has(niji::names::nss::Service::Dns) { crate::resolv::host_resolver_pristine() } else { None };
+        // A thread whose program changed `_res` bypasses the name-service cache (D-16.10).
+        if resolver.as_ref().is_some_and(|(_, clean)| !clean) {
+            c.cache = None;
+        }
+        c.dns = resolver.as_ref().map(|(r, _)| r);
+        c.locale = Some(crate::locale::current());
+        crate::data::set_hconf(c.multi, c.hconf.is_some_and(|s| s.reorder));
+        f(&c)
+    })
 }
 
 /// The `RESOLV_*` variables `host.conf`'s settings take (D-16.13), read at the first host
@@ -88,10 +90,12 @@ fn hconf_env() {
 fn without_switch<R>(f: impl FnOnce(&Ctx<'_, CSys>) -> R) -> R {
     if !crate::data::hconf_filled() {
         hconf_env();
-        let c = ctx().with_multi();
-        crate::data::set_hconf(c.multi, c.hconf.is_some_and(|s| s.reorder));
+        with_ctx(|c| {
+            let c = c.with_multi();
+            crate::data::set_hconf(c.multi, c.hconf.is_some_and(|s| s.reorder));
+        });
     }
-    f(&Ctx::bare(&CSys, &crate::heap::KernelPages, &nss::SYSTEM))
+    crate::heap::KernelPages::with(|pages| f(&Ctx::bare(&CSys, pages, &nss::SYSTEM)))
 }
 
 // ------------------------------------------------------------------------------ h_errno (§16.3)
@@ -376,7 +380,7 @@ pub fn endhostent() {
 
 /// `gethostent()`: the `hosts` lines of the `files` source, each in its own family (D-16.2).
 pub fn gethostent() -> usize {
-    match netdb::next_host(&ctx(), |l| Step::Take(users::own(HOST, |k| pack_host_line(l, k)))) {
+    match with_ctx(|c| netdb::next_host(&c, |l| Step::Take(users::own(HOST, |k| pack_host_line(l, k))))) {
         Ok(Some(Ok(p))) => p,
         Ok(None) => {
             set_h_errno(HOST_NOT_FOUND);
@@ -391,7 +395,7 @@ pub fn gethostent() -> usize {
 
 /// `gethostent_r(ret, buf, buflen, result, h_errnop)`.
 pub fn gethostent_r(out: Option<&mut struct_hostent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>, herr: Option<&mut i32>) -> i32 {
-    r_form(out, buf, result, herr, true, |buf, base| ended(netdb::next_host(&ctx(), |l| step_r(l, buf, base, pack_host_line))))
+    r_form(out, buf, result, herr, true, |buf, base| ended(with_ctx(|c| netdb::next_host(&c, |l| step_r(l, buf, base, pack_host_line)))))
 }
 
 // ------------------------------------------------------------------------------ libresolv compat (LG-7)
@@ -568,10 +572,12 @@ pub fn compat_gethtent() -> usize {
 /// A `networks` lookup's context: the calling thread's resolver when the `networks` line names
 /// `dns` (its answers bypass the name-service cache).
 fn with_networks<R>(f: impl FnOnce(&Ctx<'_, CSys>) -> R) -> R {
-    let mut c = ctx();
-    let resolver = if c.spec(niji::names::nss::Database::Networks).has(niji::names::nss::Service::Dns) { crate::resolv::host_resolver_pristine() } else { None };
-    c.dns = resolver.as_ref().map(|(r, _)| r);
-    f(&c)
+    crate::nscache::Memory::with(|mem| {
+        let mut c = crate::nscache::ctx_with(mem);
+        let resolver = if c.spec(niji::names::nss::Database::Networks).has(niji::names::nss::Service::Dns) { crate::resolv::host_resolver_pristine() } else { None };
+        c.dns = resolver.as_ref().map(|(r, _)| r);
+        f(&c)
+    })
 }
 
 /// The non-`_r` network result (`h_errno` for failures).
@@ -617,7 +623,7 @@ pub fn endnetent() {
 
 /// `getnetent()`.
 pub fn getnetent() -> usize {
-    match netdb::next_net(&ctx(), |n| Step::Take(users::own(NET, |k| pack_net(n, k)))) {
+    match with_ctx(|c| netdb::next_net(&c, |n| Step::Take(users::own(NET, |k| pack_net(n, k))))) {
         Ok(Some(Ok(p))) => p,
         Ok(None) => {
             set_h_errno(HOST_NOT_FOUND);
@@ -632,7 +638,7 @@ pub fn getnetent() -> usize {
 
 /// `getnetent_r(ret, buf, buflen, result, h_errnop)`.
 pub fn getnetent_r(out: Option<&mut struct_netent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>, herr: Option<&mut i32>) -> i32 {
-    r_form(out, buf, result, herr, true, |buf, base| ended(netdb::next_net(&ctx(), |n| step_r(n, buf, base, pack_net))))
+    r_form(out, buf, result, herr, true, |buf, base| ended(with_ctx(|c| netdb::next_net(&c, |n| step_r(n, buf, base, pack_net)))))
 }
 
 // ------------------------------------------------------------------------------ services (§16.5)
@@ -644,22 +650,22 @@ pub fn port_of(port: i32) -> u16 {
 
 /// `getservbyname(name, proto)` (`proto` NULL: any protocol).
 pub fn getservbyname(name: KResult<&[u8]>, proto: KResult<Option<&[u8]>>) -> KResult<usize> {
-    own_found((|| netdb::serv_by_name(&ctx(), name?, proto?, |s| users::own(SERV, |k| pack_serv(s, k))))())
+    own_found((|| { let (n, p) = (name?, proto?); with_ctx(|c| netdb::serv_by_name(&c, n, p, |s| users::own(SERV, |k| pack_serv(s, k)))) })())
 }
 
 /// `getservbyname_r(name, proto, ret, buf, buflen, result)`.
 pub fn getservbyname_r(name: KResult<&[u8]>, proto: KResult<Option<&[u8]>>, out: Option<&mut struct_servent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::serv_by_name(&ctx(), name?, proto?, |s| pack_serv(s, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| { let (n, p) = (name?, proto?); with_ctx(|c| netdb::serv_by_name(&c, n, p, |s| pack_serv(s, &mut Packer::new(buf, base)))) })
 }
 
 /// `getservbyport(port, proto)`.
 pub fn getservbyport(port: i32, proto: KResult<Option<&[u8]>>) -> KResult<usize> {
-    own_found((|| netdb::serv_by_port(&ctx(), port_of(port), proto?, |s| users::own(SERV, |k| pack_serv(s, k))))())
+    own_found((|| { let p = proto?; with_ctx(|c| netdb::serv_by_port(&c, port_of(port), p, |s| users::own(SERV, |k| pack_serv(s, k)))) })())
 }
 
 /// `getservbyport_r(port, proto, ret, buf, buflen, result)`.
 pub fn getservbyport_r(port: i32, proto: KResult<Option<&[u8]>>, out: Option<&mut struct_servent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::serv_by_port(&ctx(), port_of(port), proto?, |s| pack_serv(s, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| { let p = proto?; with_ctx(|c| netdb::serv_by_port(&c, port_of(port), p, |s| pack_serv(s, &mut Packer::new(buf, base)))) })
 }
 
 /// `setservent(stayopen)`.
@@ -674,34 +680,34 @@ pub fn endservent() {
 
 /// `getservent()`.
 pub fn getservent() -> KResult<usize> {
-    own_next(netdb::next_serv(&ctx(), |s| Step::Take(users::own(SERV, |k| pack_serv(s, k)))))
+    own_next(with_ctx(|c| netdb::next_serv(&c, |s| Step::Take(users::own(SERV, |k| pack_serv(s, k))))))
 }
 
 /// `getservent_r(ret, buf, buflen, result)`.
 pub fn getservent_r(out: Option<&mut struct_servent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, true, |buf, base| ended(netdb::next_serv(&ctx(), |s| step_r(s, buf, base, pack_serv))))
+    r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_serv(&c, |s| step_r(s, buf, base, pack_serv)))))
 }
 
 // ------------------------------------------------------------------------------ protocols, RPC (§16.5)
 
 /// `getprotobyname(name)`.
 pub fn getprotobyname(name: KResult<&[u8]>) -> KResult<usize> {
-    own_found((|| netdb::proto_by_name(&ctx(), name?, |p| users::own(PROTO, |k| pack_proto(p, k))))())
+    own_found((|| { let n = name?; with_ctx(|c| netdb::proto_by_name(&c, n, |p| users::own(PROTO, |k| pack_proto(p, k)))) })())
 }
 
 /// `getprotobyname_r(name, ret, buf, buflen, result)`.
 pub fn getprotobyname_r(name: KResult<&[u8]>, out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::proto_by_name(&ctx(), name?, |p| pack_proto(p, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| netdb::proto_by_name(&c, n, |p| pack_proto(p, &mut Packer::new(buf, base)))) })
 }
 
 /// `getprotobynumber(number)`.
 pub fn getprotobynumber(number: i32) -> KResult<usize> {
-    own_found(netdb::proto_by_number(&ctx(), number, |p| users::own(PROTO, |k| pack_proto(p, k))))
+    own_found(with_ctx(|c| netdb::proto_by_number(&c, number, |p| users::own(PROTO, |k| pack_proto(p, k)))))
 }
 
 /// `getprotobynumber_r(number, ret, buf, buflen, result)`.
 pub fn getprotobynumber_r(number: i32, out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::proto_by_number(&ctx(), number, |p| pack_proto(p, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| with_ctx(|c| netdb::proto_by_number(&c, number, |p| pack_proto(p, &mut Packer::new(buf, base)))))
 }
 
 /// `setprotoent(stayopen)`.
@@ -716,32 +722,32 @@ pub fn endprotoent() {
 
 /// `getprotoent()`.
 pub fn getprotoent() -> KResult<usize> {
-    own_next(netdb::next_proto(&ctx(), |p| Step::Take(users::own(PROTO, |k| pack_proto(p, k)))))
+    own_next(with_ctx(|c| netdb::next_proto(&c, |p| Step::Take(users::own(PROTO, |k| pack_proto(p, k))))))
 }
 
 /// `getprotoent_r(ret, buf, buflen, result)`.
 pub fn getprotoent_r(out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, true, |buf, base| ended(netdb::next_proto(&ctx(), |p| step_r(p, buf, base, pack_proto))))
+    r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_proto(&c, |p| step_r(p, buf, base, pack_proto)))))
 }
 
 /// `getrpcbyname(name)`.
 pub fn getrpcbyname(name: KResult<&[u8]>) -> KResult<usize> {
-    own_found((|| netdb::rpc_by_name(&ctx(), name?, |p| users::own(RPC, |k| pack_rpc(p, k))))())
+    own_found((|| { let n = name?; with_ctx(|c| netdb::rpc_by_name(&c, n, |p| users::own(RPC, |k| pack_rpc(p, k)))) })())
 }
 
 /// `getrpcbyname_r(name, ret, buf, buflen, result)`.
 pub fn getrpcbyname_r(name: KResult<&[u8]>, out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::rpc_by_name(&ctx(), name?, |p| pack_rpc(p, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| netdb::rpc_by_name(&c, n, |p| pack_rpc(p, &mut Packer::new(buf, base)))) })
 }
 
 /// `getrpcbynumber(number)`.
 pub fn getrpcbynumber(number: i32) -> KResult<usize> {
-    own_found(netdb::rpc_by_number(&ctx(), number, |p| users::own(RPC, |k| pack_rpc(p, k))))
+    own_found(with_ctx(|c| netdb::rpc_by_number(&c, number, |p| users::own(RPC, |k| pack_rpc(p, k)))))
 }
 
 /// `getrpcbynumber_r(number, ret, buf, buflen, result)`.
 pub fn getrpcbynumber_r(number: i32, out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| netdb::rpc_by_number(&ctx(), number, |p| pack_rpc(p, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| with_ctx(|c| netdb::rpc_by_number(&c, number, |p| pack_rpc(p, &mut Packer::new(buf, base)))))
 }
 
 /// `setrpcent(stayopen)`.
@@ -756,24 +762,24 @@ pub fn endrpcent() {
 
 /// `getrpcent()`.
 pub fn getrpcent() -> KResult<usize> {
-    own_next(netdb::next_rpc(&ctx(), |p| Step::Take(users::own(RPC, |k| pack_rpc(p, k)))))
+    own_next(with_ctx(|c| netdb::next_rpc(&c, |p| Step::Take(users::own(RPC, |k| pack_rpc(p, k))))))
 }
 
 /// `getrpcent_r(ret, buf, buflen, result)`.
 pub fn getrpcent_r(out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, true, |buf, base| ended(netdb::next_rpc(&ctx(), |p| step_r(p, buf, base, pack_rpc))))
+    r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_rpc(&c, |p| step_r(p, buf, base, pack_rpc)))))
 }
 
 // ------------------------------------------------------------------------------ aliases (§16.6)
 
 /// `getaliasbyname(name)`.
 pub fn getaliasbyname(name: KResult<&[u8]>) -> KResult<usize> {
-    own_found((|| nss::alias(&ctx(), name?, |a| users::own(ALIAS, |k| pack_alias(a, k))))())
+    own_found((|| { let n = name?; with_ctx(|c| nss::alias(&c, n, |a| users::own(ALIAS, |k| pack_alias(a, k)))) })())
 }
 
 /// `getaliasbyname_r(name, ret, buf, buflen, result)`.
 pub fn getaliasbyname_r(name: KResult<&[u8]>, out: Option<&mut struct_aliasent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, false, |buf, base| nss::alias(&ctx(), name?, |a| pack_alias(a, &mut Packer::new(buf, base))))
+    r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| nss::alias(&c, n, |a| pack_alias(a, &mut Packer::new(buf, base)))) })
 }
 
 /// `setaliasent()`.
@@ -788,19 +794,19 @@ pub fn endaliasent() {
 
 /// `getaliasent()`.
 pub fn getaliasent() -> KResult<usize> {
-    own_next(netdb::next_alias(&ctx(), |a| Step::Take(users::own(ALIAS, |k| pack_alias(a, k)))))
+    own_next(with_ctx(|c| netdb::next_alias(&c, |a| Step::Take(users::own(ALIAS, |k| pack_alias(a, k))))))
 }
 
 /// `getaliasent_r(ret, buf, buflen, result)`.
 pub fn getaliasent_r(out: Option<&mut struct_aliasent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    r_form(out, buf, result, None, true, |buf, base| ended(netdb::next_alias(&ctx(), |a| step_r(a, buf, base, pack_alias))))
+    r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_alias(&c, |a| step_r(a, buf, base, pack_alias)))))
 }
 
 // ------------------------------------------------------------------------------ netgroups (§16.5)
 
 /// `setnetgrent(group)`: 1 when the group is known, else 0.
 pub fn setnetgrent(group: KResult<&[u8]>) -> i32 {
-    i32::from(group.is_ok_and(|g| NETGROUP_CURSOR.set(&ctx(), g)))
+    i32::from(group.is_ok_and(|g| with_ctx(|c| NETGROUP_CURSOR.set(&c, g))))
 }
 
 /// `endnetgrent()`.
@@ -839,7 +845,7 @@ fn triple_len(t: &[Option<&[u8]>; 3]) -> usize {
 /// at the end.
 pub fn getnetgrent(cells: [Option<&mut usize>; 3]) -> i32 {
     let _g = NETGR_LOCK.lock(&CSys);
-    let r = NETGROUP_CURSOR.next(&ctx(), |t| {
+    let r = with_ctx(|c| NETGROUP_CURSOR.next(&c, |t| {
         let need = triple_len(&t).max(1);
         let addr = users::grown(need, NETGR_ADDR.load(Relaxed), NETGR_SIZE.load(Relaxed), |a, n| {
             NETGR_ADDR.store(a, Relaxed);
@@ -847,7 +853,7 @@ pub fn getnetgrent(cells: [Option<&mut usize>; 3]) -> i32 {
         })
         .ok()?;
         conv::with_own_bytes(addr, need, |b| put_triple(t, b, addr))?
-    });
+    }));
     match r {
         Ok(Some(Some(addrs))) => {
             for (cell, a) in cells.into_iter().zip(addrs) {
@@ -877,7 +883,7 @@ pub fn getnetgrent_r(cells: [Option<&mut usize>; 3], buf: KResult<&mut [u8]>) ->
         return 0;
     };
     let base = buf.as_ptr().expose_provenance();
-    match NETGROUP_CURSOR.next(&ctx(), |t| put_triple(t, buf, base)) {
+    match with_ctx(|c| NETGROUP_CURSOR.next(&c, |t| put_triple(t, buf, base))) {
         Ok(Some(Some(addrs))) => {
             for (cell, a) in cells.into_iter().zip(addrs) {
                 if let Some(c) = cell {
@@ -902,7 +908,7 @@ pub fn getnetgrent_r(cells: [Option<&mut usize>; 3], buf: KResult<&mut [u8]>) ->
 /// match any field), else 0.
 pub fn innetgr(group: KResult<&[u8]>, host: KResult<Option<&[u8]>>, user: KResult<Option<&[u8]>>, domain: KResult<Option<&[u8]>>) -> i32 {
     match (group, host, user, domain) {
-        (Ok(g), Ok(h), Ok(u), Ok(d)) => i32::from(nss::in_netgroup(&ctx(), g, h, u, d)),
+        (Ok(g), Ok(h), Ok(u), Ok(d)) => i32::from(with_ctx(|c| nss::in_netgroup(&c, g, h, u, d))),
         _ => 0,
     }
 }
@@ -911,7 +917,8 @@ pub fn innetgr(group: KResult<&[u8]>, host: KResult<Option<&[u8]>>, user: KResul
 
 /// `__nss_configure_lookup(db, spec)`: 0, or -1 with `EINVAL` (D-16.1).
 pub fn configure_lookup(db: KResult<&[u8]>, spec: KResult<&[u8]>) -> KResult<()> {
-    nss::SWITCH.configure(&CSys, &crate::heap::KernelPages, db.map_err(|_| Errno::EINVAL)?, spec.map_err(|_| Errno::EINVAL)?)
+    let (db, spec) = (db.map_err(|_| Errno::EINVAL)?, spec.map_err(|_| Errno::EINVAL)?);
+    crate::heap::KernelPages::with(|pages| nss::SWITCH.configure(&CSys, pages, db, spec))
 }
 
 // ------------------------------------------------------------------------------ getaddrinfo (§16.2)

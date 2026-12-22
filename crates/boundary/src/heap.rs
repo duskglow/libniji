@@ -33,10 +33,27 @@ niji_kernel::phase! { startup(heap), zeroed;
     pub static HEAP: Heap = Heap::new();
 }
 
-/// The heap's memory source.
-pub struct KernelPages;
+/// The heap's memory source, anchored to a rank-2 borrow scope so `&KernelPages` cannot
+/// promote to `'static`.
+#[derive(Debug)]
+pub struct KernelPages<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl Pages for KernelPages {
+impl KernelPages<'_> {
+    /// Run `f` with a scoped `KernelPages` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&KernelPages<'id>) -> R) -> R {
+        let pages = KernelPages(core::marker::PhantomData);
+        f(&pages)
+    }
+
+    /// Run `f` with an owned zero-sized `KernelPages<'id>` witness (e.g. for `nscache::Memory`).
+    #[inline(always)]
+    pub(crate) fn with_owned<R>(f: impl for<'id> FnOnce(KernelPages<'id>) -> R) -> R {
+        f(KernelPages(core::marker::PhantomData))
+    }
+}
+
+impl Pages for KernelPages<'_> {
     type General = Self;
     #[inline(always)]
     fn general(&self) -> &Self {
@@ -188,7 +205,13 @@ impl Pages for KernelPages {
 /// the same slow paths). Their second copies for this type were about 6 KiB of text ahead of the
 /// 32 KiB-aligned string kernels and, with the inlined `errno` test, moved those kernels and the
 /// text after them by 32 KiB (the coreutils-shaped program 51 faults against 50, Skylake-SP).
-pub struct OwnPages;
+pub struct OwnPages<'id>(KernelPages<'id>);
+
+#[inline(always)]
+fn with_own_pages<R>(f: impl for<'id> FnOnce(&OwnPages<'id>) -> R) -> R {
+    let own = OwnPages(KernelPages(core::marker::PhantomData));
+    f(&own)
+}
 
 /// `len` bytes at a multiple of `align` without mapping `len + align` first (T14): the kernel
 /// picks where `len` bytes go; if that is not aligned, the aligned addresses just above and just
@@ -391,13 +414,6 @@ fn node_hint() -> usize {
     })
 }
 
-/// The heap with its kernel and memory source, as the C-shaped calls take it. Private: an
-/// allocating caller outside this module gets it through [`ctx`], with a token.
-static CTX: Ctx<'static, CSys, KernelPages> = Ctx::new(&HEAP, &CSys, &KernelPages, A);
-
-/// [`CTX`] for the plain `c_*` paths, reached only with [`DEBUG`]'s word clear ([`OwnPages`]).
-static OWN_CTX: Ctx<'static, CSys, OwnPages> = Ctx::new(&HEAP, &CSys, &OwnPages, A);
-
 /// The token for the heap's block entries (`niji_rt::cap`, D-22.38), made here and only here
 /// (`alloc-grant`). Every allocating function of this module that other code calls takes an
 /// `Alloc` of its caller's; only the Rust global allocator ([`Niji`]) uses `A` without one.
@@ -419,20 +435,38 @@ pub(crate) const fn test_grant() -> Alloc<'static> {
     A
 }
 
-/// [`CTX`] for a caller holding the right to allocate.
+/// Scoped heap context for internal callers.
 #[inline(always)]
-pub(crate) fn ctx(_: Alloc<'_>) -> &'static Ctx<'static, CSys, KernelPages> {
-    &CTX
+fn with_ctx_internal<R>(f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
+    KernelPages::with(|pages| {
+        let c = Ctx::new(&HEAP, &CSys, pages, A);
+        f(&c)
+    })
 }
 
-/// Release a block from [`ctx`]'s heap (`malloc_compat::free`); releasing needs no token.
+/// Scoped [`OwnPages`] heap context for the plain `c_*` paths reached with [`DEBUG`]'s word clear.
+#[inline(always)]
+fn with_own_ctx<R>(f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, OwnPages<'id>>) -> R) -> R {
+    with_own_pages(|own| {
+        let c = Ctx::new(&HEAP, &CSys, own, A);
+        f(&c)
+    })
+}
+
+/// Run `f` with a scoped heap context for a caller holding the right to allocate.
+#[inline(always)]
+pub(crate) fn with_ctx<R>(_: Alloc<'_>, f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
+    with_ctx_internal(f)
+}
+
+/// Release a block from the heap (`malloc_compat::free`); releasing needs no token.
 pub(crate) fn release(what: &str, addr: usize) {
-    checked(what, malloc_compat::free(&CTX, addr));
+    checked(what, with_ctx_internal(|c| malloc_compat::free(c, addr)));
 }
 
 /// A block of `32` bytes at 16 for `__cxa_thread_atexit_impl`'s record ([`crate::process`]).
 pub(crate) fn thread_atexit_block(_: Alloc<'_>) -> Option<niji_rt::heap::Block> {
-    HEAP.alloc(A, &CSys, &KernelPages, 32, 16)
+    KernelPages::with(|pages| HEAP.alloc(A, &CSys, pages, 32, 16))
 }
 
 /// The block-level misuse C leaves undefined: a diagnostic and abort (S4), in glibc's words.
@@ -740,7 +774,7 @@ fn release_cold(addr: usize, size: usize) {
 /// replacement ([`routed_alloc`]).
 pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
     if own_fast_open() {
-        if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
+        if let Some(b) = with_own_pages(|own| Heap::alloc_fast(A, own, size, align)) {
             return b.addr;
         }
         return rust_alloc_slow(size, align);
@@ -752,14 +786,14 @@ pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
 /// that `rust_alloc` stays small (the callers that inline it keep their constant alignment).
 #[inline(never)]
 fn rust_alloc_slow(size: usize, align: usize) -> usize {
-    HEAP.alloc_slow(A, &CSys, &KernelPages, size, align).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
+    KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, size, align)).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
 }
 
 /// [`libniji`]'s `alloc_zeroed`: as [`rust_alloc`], zeroed; a block the heap reports as already
 /// zero (fresh pages) is not written again, as `calloc` does.
 pub fn rust_alloc_zeroed(_: Alloc<'_>, size: usize, align: usize) -> usize {
     if own_fast_open() {
-        if let Some(b) = Heap::alloc_fast(A, &OwnPages, size, align) {
+        if let Some(b) = with_own_pages(|own| Heap::alloc_fast(A, own, size, align)) {
             zero_fresh(b.addr, size);
             return b.addr;
         }
@@ -771,7 +805,7 @@ pub fn rust_alloc_zeroed(_: Alloc<'_>, size: usize, align: usize) -> usize {
 /// [`rust_alloc_zeroed`] past its fast path, as [`rust_alloc_slow`].
 #[inline(never)]
 fn rust_alloc_zeroed_slow(size: usize, align: usize) -> usize {
-    zeroed_or_reserve(HEAP.alloc_slow(A, &CSys, &KernelPages, size, align), size, align)
+    zeroed_or_reserve(KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, size, align)), size, align)
 }
 
 /// [`rust_alloc`] and [`rust_alloc_zeroed`] while their fast path is closed: through the
@@ -782,7 +816,7 @@ fn rust_alloc_gated(size: usize, align: usize, zero: bool) -> usize {
     if align <= ALIGN && routed() {
         return routed_alloc(size, zero);
     }
-    let b = HEAP.alloc(A, &CSys, &KernelPages, size, align);
+    let b = KernelPages::with(|pages| HEAP.alloc(A, &CSys, pages, size, align));
     if zero {
         zeroed_or_reserve(b, size, align)
     } else {
@@ -816,14 +850,14 @@ pub fn rust_dealloc(addr: usize, size: usize) {
     if reserve_or_routed(addr) {
         return release_cold(addr, size);
     }
-    checked("free", HEAP.free(&CSys, &KernelPages, addr));
+    checked("free", KernelPages::with(|pages| HEAP.free(&CSys, pages, addr)));
 }
 
 /// [`libniji`]'s `dealloc` of a block allocated above [`ALIGN`]: always the heap's or the
 /// reserve's, routed or not.
 pub fn rust_dealloc_private(addr: usize, size: usize) {
     if !reserve_free(addr, size) {
-        checked("free", HEAP.free(&CSys, &KernelPages, addr));
+        checked("free", KernelPages::with(|pages| HEAP.free(&CSys, pages, addr)));
     }
 }
 
@@ -838,7 +872,7 @@ pub fn rust_dealloc_private(addr: usize, size: usize) {
 /// replacement's `malloc` and `free`.
 pub fn rust_realloc(_: Alloc<'_>, addr: usize, size: usize, align: usize, new_size: usize) -> usize {
     if align <= ALIGN && !reserve_or_routed(addr) {
-        match HEAP.resize(A, &CSys, &KernelPages, addr, new_size, copy_blocks) {
+        match KernelPages::with(|pages| HEAP.resize(A, &CSys, pages, addr, new_size, copy_blocks)) {
             Ok(Some(b)) => return b.addr,
             Ok(None) => {}
             Err(m) => misuse("realloc", m),
@@ -980,10 +1014,20 @@ fn begin_environ(allocating: bool) -> u32 {
     DEBUG.begin(allocating)
 }
 
-/// The memory [`DEBUG`] reads and writes: the guard, user and table bytes of heap blocks.
-pub struct BlockMem;
+/// The memory [`DEBUG`] reads and writes: the guard, user and table bytes of heap blocks,
+/// anchored to a rank-2 borrow scope so `&BlockMem` cannot promote to `'static`.
+pub struct BlockMem<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl Mem for BlockMem {
+impl BlockMem<'_> {
+    /// Run `f` with a scoped `BlockMem` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&BlockMem<'id>) -> R) -> R {
+        let mem = BlockMem(core::marker::PhantomData);
+        f(&mem)
+    }
+}
+
+impl Mem for BlockMem<'_> {
     fn words(&self, addr: usize, n: usize) -> &[AtomicUsize] {
         // The table: a heap block the debugging state allocated for itself and owns; or the
         // quarantine rings: an anonymous read-write mapping it made and never unmaps.
@@ -1068,7 +1112,7 @@ pub(crate) fn c_malloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return debug_alloc(n, ALIGN, false);
     }
-    malloc_compat::malloc(&OWN_CTX, n)
+    with_own_ctx(|c| malloc_compat::malloc(c, n))
 }
 
 /// `malloc`'s entry point (TARC-ALLOC): the heap's fast path inline, everything else (the
@@ -1078,7 +1122,7 @@ pub(crate) fn c_malloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
 #[inline(always)]
 pub(crate) fn malloc_entry(_a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
     if !DEBUG.active()
-        && let Some(b) = Heap::alloc_fast(A, &OwnPages, n, ALIGN) {
+        && let Some(b) = with_own_pages(|own| Heap::alloc_fast(A, own, n, ALIGN)) {
             return core::ptr::with_exposed_provenance_mut(b.addr);
         }
     malloc_general(n)
@@ -1092,10 +1136,10 @@ fn malloc_general(n: usize) -> *mut core::ffi::c_void {
     if DEBUG.active() {
         return crate::ret::null(debug_alloc(n, ALIGN, false));
     }
-    if let Some(b) = Heap::alloc_group(A, &OwnPages, n) {
+    if let Some(b) = with_own_pages(|own| Heap::alloc_group(A, own, n)) {
         return core::ptr::with_exposed_provenance_mut(b.addr);
     }
-    crate::ret::null(HEAP.alloc_slow(A, &CSys, &KernelPages, n, ALIGN).map(|b| b.addr).ok_or(Errno::ENOMEM))
+    crate::ret::null(KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, n, ALIGN)).map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `free`'s entry point (TARC-ALLOC): `free(NULL)` and the heap's fast path inline, the rest in
@@ -1103,7 +1147,7 @@ fn malloc_general(n: usize) -> *mut core::ffi::c_void {
 /// and four real frees per file). The same effect as `checked("free", c_free(p))`.
 #[inline(always)]
 pub(crate) fn free_entry(p: usize) {
-    if p == 0 || (!DEBUG.active() && Heap::free_hint(&OwnPages, p)) {
+    if p == 0 || (!DEBUG.active() && with_own_pages(|own| Heap::free_hint(own, p))) {
         return;
     }
     free_general(p);
@@ -1115,10 +1159,10 @@ pub(crate) fn free_entry(p: usize) {
 fn free_general(p: usize) {
     let r = if DEBUG.active() {
         debug_free(p)
-    } else if Heap::free_seg(&OwnPages, p) {
+    } else if with_own_pages(|own| Heap::free_seg(own, p)) {
         return;
     } else {
-        HEAP.free_slow(&CSys, &KernelPages, p)
+        KernelPages::with(|pages| HEAP.free_slow(&CSys, pages, p))
     };
     checked("free", r);
 }
@@ -1129,7 +1173,7 @@ pub(crate) fn c_calloc(_a: Alloc<'_>, k: usize, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return k.checked_mul(n).ok_or(Errno::ENOMEM).and_then(|t| debug_alloc(t, ALIGN, true));
     }
-    malloc_compat::calloc(&OWN_CTX, k, n, zero_fresh)
+    with_own_ctx(|c| malloc_compat::calloc(c, k, n, zero_fresh))
 }
 
 /// `realloc`.
@@ -1141,9 +1185,9 @@ pub(crate) fn c_realloc(_a: Alloc<'_>, p: usize, n: usize) -> Result<KResult<usi
     // `realloc(NULL, n)` is `malloc(n)` (s3_1_c_3_1): taken here, before the resize path's
     // larger frame (REALLOC-FUSE; about a fifth of real reallocs).
     if p == 0 {
-        return Ok(malloc_compat::malloc(&OWN_CTX, n));
+        return Ok(with_own_ctx(|c| malloc_compat::malloc(c, n)));
     }
-    malloc_compat::realloc(&OWN_CTX, p, n, copy_blocks)
+    with_own_ctx(|c| malloc_compat::realloc(c, p, n, copy_blocks))
 }
 
 /// The first test of the resize path for `realloc(p, n)` (REALLOC-FUSE, REALLOC-ONE-LOOKUP):
@@ -1156,7 +1200,7 @@ pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
     if p == 0 || DEBUG.active() {
         return Fit::Other;
     }
-    Heap::fit(&OwnPages, p, n)
+    with_own_pages(|own| Heap::fit(own, p, n))
 }
 
 /// `realloc(p, n)` of the block [`c_realloc_fit`] found as `h`: moved without a second lookup
@@ -1164,7 +1208,7 @@ pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
 /// block comes only from [`c_realloc_fit`] with [`DEBUG`]'s word clear ([`OwnPages`]).
 #[inline(always)]
 pub(crate) fn c_realloc_held(_a: Alloc<'_>, p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
-    Ok(HEAP.resize_held(A, &CSys, &KernelPages, p, n, h, copy_blocks)?.map(|b| b.addr).ok_or(Errno::ENOMEM))
+    Ok(KernelPages::with(|pages| HEAP.resize_held(A, &CSys, pages, p, n, h, copy_blocks))?.map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `reallocarray`.
@@ -1189,7 +1233,7 @@ pub(crate) fn c_free(p: usize) -> Result<(), Misuse> {
     if DEBUG.active() {
         return debug_free(p);
     }
-    malloc_compat::free(&OWN_CTX, p)
+    with_own_ctx(|c| malloc_compat::free(c, p))
 }
 
 /// `aligned_alloc` (and the native interface's allocation).
@@ -1198,7 +1242,7 @@ pub(crate) fn c_aligned_alloc(_a: Alloc<'_>, align: usize, n: usize) -> KResult<
     if DEBUG.active() {
         return malloc_compat::aligned_request(align).and_then(|a| debug_alloc(n, a, false));
     }
-    malloc_compat::aligned_alloc(&OWN_CTX, align, n)
+    with_own_ctx(|c| malloc_compat::aligned_alloc(c, align, n))
 }
 
 /// `aligned_alloc` with the block zeroed (the native interface).
@@ -1207,7 +1251,7 @@ pub(crate) fn c_aligned_calloc(_a: Alloc<'_>, align: usize, n: usize) -> KResult
     if DEBUG.active() {
         return malloc_compat::aligned_request(align).and_then(|a| debug_alloc(n, a, true));
     }
-    malloc_compat::aligned_calloc(&OWN_CTX, align, n, zero_fresh)
+    with_own_ctx(|c| malloc_compat::aligned_calloc(c, align, n, zero_fresh))
 }
 
 /// `memalign`.
@@ -1216,7 +1260,7 @@ pub(crate) fn c_memalign(_a: Alloc<'_>, align: usize, n: usize) -> KResult<usize
     if DEBUG.active() {
         return malloc_compat::memalign_request(align).and_then(|a| debug_alloc(n, a, false));
     }
-    malloc_compat::memalign(&OWN_CTX, align, n)
+    with_own_ctx(|c| malloc_compat::memalign(c, align, n))
 }
 
 /// `posix_memalign`.
@@ -1227,7 +1271,7 @@ pub(crate) fn c_posix_memalign(_a: Alloc<'_>, mut out: impl niji_legacy::string_
         out.set(p);
         return Ok(());
     }
-    malloc_compat::posix_memalign(&OWN_CTX, out, align, n)
+    with_own_ctx(|c| malloc_compat::posix_memalign(c, out, align, n))
 }
 
 /// `valloc`.
@@ -1236,7 +1280,7 @@ pub(crate) fn c_valloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return debug_alloc(n, PAGE, false);
     }
-    malloc_compat::valloc(&OWN_CTX, n)
+    with_own_ctx(|c| malloc_compat::valloc(c, n))
 }
 
 /// `pvalloc`.
@@ -1245,16 +1289,16 @@ pub(crate) fn c_pvalloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     if DEBUG.active() {
         return malloc_compat::pvalloc_size(n).and_then(|s| debug_alloc(s, PAGE, false));
     }
-    malloc_compat::pvalloc(&OWN_CTX, n)
+    with_own_ctx(|c| malloc_compat::pvalloc(c, n))
 }
 
 /// `malloc_usable_size`: a checked block's requested size.
 #[inline(always)]
 pub(crate) fn c_usable_size(p: usize) -> Result<usize, Misuse> {
     if DEBUG.active() && p != 0 {
-        return DEBUG.usable(&CTX, &BlockMem, begin(false), p);
+        return with_ctx_internal(|c| BlockMem::with(|mem| DEBUG.usable(c, mem, begin(false), p)));
     }
-    malloc_compat::usable_size(&CTX, p)
+    with_ctx_internal(|c| malloc_compat::usable_size(c, p))
 }
 
 /// The text naming the caller in a trace line (`MALLOC_TRACE`), when tracing. The buffer exists
@@ -1348,7 +1392,7 @@ fn debug_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
     }
     let caller = Caller::new(f);
     pedantic(f);
-    DEBUG.alloc(&CTX, &BlockMem, Call { flags: f, caller: caller.text() }, n, align, zero)
+    with_ctx_internal(|c| BlockMem::with(|mem| DEBUG.alloc(c, mem, Call { flags: f, caller: caller.text() }, n, align, zero)))
 }
 
 #[cold]
@@ -1363,7 +1407,7 @@ fn debug_free(p: usize) -> Result<(), Misuse> {
     }
     let caller = Caller::new(f);
     pedantic(f);
-    let (r, status) = DEBUG.free(&CTX, &BlockMem, Call { flags: f, caller: caller.text() }, p);
+    let (r, status) = with_ctx_internal(|c| BlockMem::with(|mem| DEBUG.free(c, mem, Call { flags: f, caller: caller.text() }, p)));
     report(status);
     r
 }
@@ -1379,10 +1423,12 @@ fn debug_free(p: usize) -> Result<(), Misuse> {
 #[cold]
 #[inline(never)]
 fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
-    let b = crate::conv::with_scope(|scope| match crate::thread::heap_cache_slot(scope) {
-        Some(s) => HEAP.alloc(A, &CSys, &foreign::ForeignPages(s), n, align),
-        // No cache word (the registry had no room): `Heap::alloc`'s fast path finds no cache.
-        None => HEAP.alloc_slow(A, &CSys, &KernelPages, n, align),
+    let b = crate::conv::with_scope(|scope| {
+        KernelPages::with_owned(|pages| match crate::thread::heap_cache_slot(scope) {
+            Some(s) => HEAP.alloc(A, &CSys, &foreign::ForeignPages(s, pages), n, align),
+            // No cache word (the registry had no room): `Heap::alloc`'s fast path finds no cache.
+            None => HEAP.alloc_slow(A, &CSys, &pages, n, align),
+        })
     });
     let b = b.ok_or(Errno::ENOMEM)?;
     if zero {
@@ -1396,10 +1442,12 @@ fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
 #[cold]
 #[inline(never)]
 fn foreign_free(p: usize) -> Result<(), Misuse> {
-    crate::conv::with_scope(|scope| match crate::thread::heap_cache_slot(scope) {
-        Some(s) => HEAP.free(&CSys, &foreign::ForeignPages(s), p),
-        // No cache word: `Heap::free`'s fast path finds no cache.
-        None => HEAP.free_slow(&CSys, &KernelPages, p),
+    crate::conv::with_scope(|scope| {
+        KernelPages::with_owned(|pages| match crate::thread::heap_cache_slot(scope) {
+            Some(s) => HEAP.free(&CSys, &foreign::ForeignPages(s, pages), p),
+            // No cache word: `Heap::free`'s fast path finds no cache.
+            None => HEAP.free_slow(&CSys, &pages, p),
+        })
     })
 }
 
@@ -1415,7 +1463,7 @@ fn debug_realloc(p: usize, n: usize) -> Result<KResult<usize>, Misuse> {
     let f = begin(true);
     let caller = Caller::new(f);
     pedantic(f);
-    let (r, status) = DEBUG.realloc(&CTX, &BlockMem, Call { flags: f, caller: caller.text() }, p, n, copy_blocks);
+    let (r, status) = with_ctx_internal(|c| BlockMem::with(|mem| DEBUG.realloc(c, mem, Call { flags: f, caller: caller.text() }, p, n, copy_blocks)));
     report(status);
     r
 }
@@ -1431,7 +1479,7 @@ pub fn mcheck(abortfn: Option<extern "C" fn(core::ffi::c_int)>, pedantic: bool) 
 /// `mcheck_check_all()`: every damaged live block reported.
 pub fn check_all() {
     let mut from = 0;
-    while let Some((next, status)) = DEBUG.check_from(&CSys, &BlockMem, from) {
+    while let Some((next, status)) = BlockMem::with(|mem| DEBUG.check_from(&CSys, mem, from)) {
         report(status);
         from = next;
     }
@@ -1439,7 +1487,7 @@ pub fn check_all() {
 
 /// `mprobe(p)`: the block's status, reported first when it is a problem.
 pub fn mprobe(p: usize) -> core::ffi::c_int {
-    let status = DEBUG.mprobe(&CTX, &BlockMem, p);
+    let status = with_ctx_internal(|c| BlockMem::with(|mem| DEBUG.mprobe(c, mem, p)));
     report(status);
     status
 }
@@ -1458,17 +1506,19 @@ pub fn muntrace() {
     DEBUG.muntrace(&CSys);
 }
 
-/// [`CTX`] once perturbation's quarantine has given its blocks to the heap ([`Debug::drain`]):
-/// for `malloc_trim`, the statistics and `mallopt`, so they see every released block as free.
-/// One load when nothing is held.
-pub(crate) fn drained(_: Alloc<'_>) -> &'static Ctx<'static, CSys, KernelPages> {
-    drain()
+/// Run `f` with a scoped heap context once perturbation's quarantine has given its blocks to
+/// the heap ([`Debug::drain`]): for `malloc_trim`, the statistics and `mallopt`, so they see
+/// every released block as free. One load when nothing is held.
+pub(crate) fn with_drained<R>(_: Alloc<'_>, f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
+    with_drain(f)
 }
 
-/// [`drained`] for this module's statistics, which do not allocate.
-fn drain() -> &'static Ctx<'static, CSys, KernelPages> {
-    DEBUG.drain(&CTX, &BlockMem);
-    &CTX
+/// [`with_drained`] for this module's statistics, which do not allocate.
+fn with_drain<R>(f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
+    with_ctx_internal(|c| {
+        BlockMem::with(|mem| DEBUG.drain(c, mem));
+        f(c)
+    })
 }
 
 /// `M_PERTURB` from the environment at start (`MALLOC_PERTURB_`, which the tunable
@@ -1560,7 +1610,7 @@ impl niji::num::format::Sink for StreamLines {
 pub fn malloc_stats() {
     let saved = crate::errno::get();
     let mut out = StreamLines::new(crate::stdio::stderr());
-    malloc_compat::stats_text(&malloc_compat::stats(drain()), &mut out);
+    malloc_compat::stats_text(&with_drain(|c| malloc_compat::stats(c)), &mut out);
     out.flush();
     crate::errno::set_raw(saved);
 }
@@ -1573,7 +1623,7 @@ pub fn malloc_info(options: core::ffi::c_int, fp: usize) -> KResult<()> {
         return Err(Errno::EINVAL);
     }
     let mut out = StreamLines::new(fp);
-    malloc_compat::info_text(&malloc_compat::stats(drain()), &mut out);
+    malloc_compat::info_text(&with_drain(|c| malloc_compat::stats(c)), &mut out);
     out.flush();
     out.error.map_or(Ok(()), Err)
 }
@@ -1581,66 +1631,67 @@ pub fn malloc_info(options: core::ffi::c_int, fp: usize) -> KResult<()> {
 /// A heap block of `n` 8-byte words for an object the library hands to C (a `locale_t`):
 /// its address, or `None` when memory is exhausted.
 pub(crate) fn alloc_words(_a: Alloc<'_>, n: usize) -> Option<usize> {
-    niji_legacy::malloc_compat::malloc(&CTX, n.checked_mul(8)?).ok().filter(|a| *a != 0)
+    let bytes = n.checked_mul(8)?;
+    with_ctx_internal(|c| niji_legacy::malloc_compat::malloc(c, bytes)).ok().filter(|a| *a != 0)
 }
 
 /// Release a block [`alloc_words`] returned.
 pub(crate) fn free_words(addr: usize) {
-    checked("freelocale", niji_legacy::malloc_compat::free(&CTX, addr));
+    checked("freelocale", with_ctx_internal(|c| niji_legacy::malloc_compat::free(c, addr)));
 }
 
 // The last impl of the module on purpose: the mangled names of a module's impls number them in
 // source order, and the hot-text list keys the functions of the impls above by those numbers.
-impl Pages for OwnPages {
-    type General = KernelPages;
+impl<'id> Pages for OwnPages<'id> {
+    type General = KernelPages<'id>;
     #[inline(always)]
-    fn general(&self) -> &KernelPages {
-        &KernelPages
+    fn general(&self) -> &KernelPages<'id> {
+        &self.0
     }
     #[inline(always)]
     fn map(&self, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
-        KernelPages.map(len, align, node)
+        self.0.map(len, align, node)
     }
     #[inline(always)]
     fn unmap(&self, addr: usize, len: usize) {
-        KernelPages.unmap(addr, len);
+        self.0.unmap(addr, len);
     }
     #[inline(always)]
     fn discard(&self, addr: usize, len: usize) {
-        KernelPages.discard(addr, len);
+        self.0.discard(addr, len);
     }
     #[inline(always)]
     fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
-        KernelPages.remap(addr, old_len, new_len)
+        self.0.remap(addr, old_len, new_len)
     }
     fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize> {
-        KernelPages.map_room(head, len, room, align, node)
+        self.0.map_room(head, len, room, align, node)
     }
     fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
-        KernelPages.grow(addr, len, node)
+        self.0.grow(addr, len, node)
     }
     #[inline(always)]
     fn wipe(&self, addr: usize, len: usize) {
-        KernelPages.wipe(addr, len);
+        self.0.wipe(addr, len);
     }
     #[inline(always)]
     fn exclude_from_dumps(&self, addr: usize, len: usize) {
-        KernelPages.exclude_from_dumps(addr, len);
+        self.0.exclude_from_dumps(addr, len);
     }
     fn no_huge(&self, addr: usize, len: usize) {
-        KernelPages.no_huge(addr, len);
+        self.0.no_huge(addr, len);
     }
     #[inline(always)]
     fn shard(&self) -> usize {
-        KernelPages.shard()
+        self.0.shard()
     }
     #[inline(always)]
     fn allowed_nodes(&self) -> usize {
-        KernelPages.allowed_nodes()
+        self.0.allowed_nodes()
     }
     #[inline(always)]
     fn cache_slot(&self) -> Option<&AtomicUsize> {
-        KernelPages.cache_slot()
+        self.0.cache_slot()
     }
     #[inline(always)]
     fn cache_word(&self) -> usize {
@@ -1650,11 +1701,11 @@ impl Pages for OwnPages {
     }
     #[inline(always)]
     fn address_limit(&self) -> Option<usize> {
-        KernelPages.address_limit()
+        self.0.address_limit()
     }
     #[inline(always)]
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
-        KernelPages.words(addr, n)
+        self.0.words(addr, n)
     }
 }
 
@@ -1672,54 +1723,54 @@ mod foreign {
     /// instead of an out-of-line call and a registry probe per read. The same word
     /// [`KernelPages`] reads; everything else, the slow paths included ([`Pages::General`]), is
     /// [`KernelPages`]'s.
-    pub(super) struct ForeignPages<'a>(pub(super) &'a AtomicUsize);
+    pub(super) struct ForeignPages<'a, 'id>(pub(super) &'a AtomicUsize, pub(super) KernelPages<'id>);
 
-    impl Pages for ForeignPages<'_> {
-        type General = KernelPages;
+    impl<'id> Pages for ForeignPages<'_, 'id> {
+        type General = KernelPages<'id>;
         #[inline(always)]
-        fn general(&self) -> &KernelPages {
-            &KernelPages
+        fn general(&self) -> &KernelPages<'id> {
+            &self.1
         }
         #[inline(always)]
         fn map(&self, len: usize, align: usize, node: Option<u32>) -> Option<usize> {
-            KernelPages.map(len, align, node)
+            self.1.map(len, align, node)
         }
         #[inline(always)]
         fn unmap(&self, addr: usize, len: usize) {
-            KernelPages.unmap(addr, len);
+            self.1.unmap(addr, len);
         }
         #[inline(always)]
         fn discard(&self, addr: usize, len: usize) {
-            KernelPages.discard(addr, len);
+            self.1.discard(addr, len);
         }
         #[inline(always)]
         fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
-            KernelPages.remap(addr, old_len, new_len)
+            self.1.remap(addr, old_len, new_len)
         }
         fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize> {
-            KernelPages.map_room(head, len, room, align, node)
+            self.1.map_room(head, len, room, align, node)
         }
         fn grow(&self, addr: usize, len: usize, node: Option<u32>) -> bool {
-            KernelPages.grow(addr, len, node)
+            self.1.grow(addr, len, node)
         }
         #[inline(always)]
         fn wipe(&self, addr: usize, len: usize) {
-            KernelPages.wipe(addr, len);
+            self.1.wipe(addr, len);
         }
         #[inline(always)]
         fn exclude_from_dumps(&self, addr: usize, len: usize) {
-            KernelPages.exclude_from_dumps(addr, len);
+            self.1.exclude_from_dumps(addr, len);
         }
         fn no_huge(&self, addr: usize, len: usize) {
-            KernelPages.no_huge(addr, len);
+            self.1.no_huge(addr, len);
         }
         #[inline(always)]
         fn shard(&self) -> usize {
-            KernelPages.shard()
+            self.1.shard()
         }
         #[inline(always)]
         fn allowed_nodes(&self) -> usize {
-            KernelPages.allowed_nodes()
+            self.1.allowed_nodes()
         }
         #[inline(always)]
         fn cache_slot(&self) -> Option<&AtomicUsize> {
@@ -1731,11 +1782,11 @@ mod foreign {
         }
         #[inline(always)]
         fn address_limit(&self) -> Option<usize> {
-            KernelPages.address_limit()
+            self.1.address_limit()
         }
         #[inline(always)]
         fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
-            KernelPages.words(addr, n)
+            self.1.words(addr, n)
         }
     }
 }

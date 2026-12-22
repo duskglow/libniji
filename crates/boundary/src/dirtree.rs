@@ -597,10 +597,19 @@ pub fn mktemp(template: KResult<&mut [u8]>) -> Option<Errno> {
 
 // ------------------------------------------------------------------------------ §13.3 fts
 
-/// The caller's allocator for `FTSENT` blocks.
-pub(crate) struct Blocks;
+/// The caller's allocator for `FTSENT` blocks, anchored to a rank-2 exclusive scope so two
+/// `Blocks` values cannot be constructed in safe code to alias `&mut [u8]`.
+pub(crate) struct Blocks<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl FtsMem for Blocks {
+impl Blocks<'_> {
+    #[inline(always)]
+    fn with<R>(f: impl for<'id> FnOnce(&mut Blocks<'id>) -> R) -> R {
+        let mut blocks = Blocks(core::marker::PhantomData);
+        f(&mut blocks)
+    }
+}
+
+impl FtsMem for Blocks<'_> {
     fn alloc(&mut self, head: usize, tail: &[&[u8]]) -> Option<usize> {
         let len = tail.iter().try_fold(head, |a, t| a.checked_add(t.len()))?.checked_add(1)?;
         isize::try_from(len).ok()?;
@@ -670,7 +679,7 @@ pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Opt
     let r = conv::with_scope(|scope| {
         let slot = fts_slot(scope, a)?;
         let _g = slot.lock.lock(&CSys);
-        let f = Fts::open(&CSys, &mut Blocks, &argv, options, compar)?;
+        let f = Blocks::with(|blocks| Fts::open(&CSys, blocks, &argv, options, compar))?;
         publish(slot, &f);
         tb::with_dir_state::<FtsState, _>(slot.state.load(Relaxed), |st| st.fts = Some(f));
         Ok(())
@@ -686,17 +695,17 @@ pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Opt
 
 /// `fts_read(ftsp)`.
 pub fn fts_read(a: usize) -> KResult<Option<usize>> {
-    with_fts(a, |f| f.read(&CSys, &mut Blocks))
+    with_fts(a, |f| Blocks::with(|blocks| f.read(&CSys, blocks)))
 }
 
 /// `fts_children(ftsp, options)`.
 pub fn fts_children(a: usize, options: i32) -> KResult<Option<usize>> {
-    with_fts(a, |f| f.children(&CSys, &mut Blocks, options))
+    with_fts(a, |f| Blocks::with(|blocks| f.children(&CSys, blocks, options)))
 }
 
 /// `fts_set(ftsp, f, instr)`.
 pub fn fts_set(a: usize, entry: usize, instr: i32) -> KResult<()> {
-    with_fts(a, |f| f.set(&mut Blocks, entry, instr))
+    with_fts(a, |f| Blocks::with(|blocks| f.set(blocks, entry, instr)))
 }
 
 /// `fts_close(ftsp)`.
@@ -707,7 +716,7 @@ pub fn fts_close(a: usize) -> KResult<()> {
             let _g = slot.lock.lock(&CSys);
             tb::with_dir_state::<FtsState, _>(slot.state.load(Relaxed), |st| st.fts.take().ok_or(Errno::EBADF))?
         };
-        let r = f.close(&CSys, &mut Blocks);
+        let r = Blocks::with(|blocks| f.close(&CSys, blocks));
         for w in slot.fts.iter() {
             w.store(0, Relaxed);
         }

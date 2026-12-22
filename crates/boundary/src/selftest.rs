@@ -224,7 +224,7 @@ pub fn starve_registry(on: bool) {
 pub fn heap_cache_word() -> (bool, usize) {
     use niji_rt::heap::Pages;
     // Through `KernelPages`, the heap's general paths' view (what a foreign process's calls take).
-    (crate::heap::KernelPages.cache_slot().is_some(), crate::heap::KernelPages.cache_word())
+    crate::heap::KernelPages::with(|pages| (pages.cache_slot().is_some(), pages.cache_word()))
 }
 
 /// Whether the runtime started this process (D-X.58): true in a program linked against the
@@ -1365,25 +1365,25 @@ pub fn with_all_locks<R>(body: impl FnOnce() -> R) -> R {
 /// Park the calling thread's heap cache, as a libniji thread's exit does (D-3.11): for test
 /// threads the host C library created, which libniji never sees exit (D-22.10).
 pub fn park_heap_cache() {
-    crate::heap::HEAP.park(&CSys, &crate::heap::KernelPages);
+    crate::heap::KernelPages::with(|pages| crate::heap::HEAP.park(&CSys, pages));
 }
 
 /// The identifier of the calling thread's heap cache (0 before its first allocation).
 pub fn heap_cache_id() -> u64 {
-    crate::heap::HEAP.own_cache_id(&crate::heap::KernelPages)
+    crate::heap::KernelPages::with(|pages| crate::heap::HEAP.own_cache_id(pages))
 }
 
 /// Write the identifiers of the heap caches parked right now into `out`; returns how many
 /// there are (more than `out` holds when it is too short).
 pub fn parked_heap_cache_ids(out: &mut [u64]) -> usize {
-    crate::heap::HEAP.parked_ids(&crate::heap::KernelPages, out)
+    crate::heap::KernelPages::with(|pages| crate::heap::HEAP.parked_ids(pages, out))
 }
 
 /// Write the identifiers of the parked heap caches that hold more than D-3.33 allows (a large
 /// block, warm below their pool's head, empty slabs past the head's warm budget) into `out`;
 /// returns how many there are.
 pub fn parked_heap_caches_holding(out: &mut [u64]) -> usize {
-    crate::heap::HEAP.parked_holding(&CSys, &crate::heap::KernelPages, out)
+    crate::heap::KernelPages::with(|pages| crate::heap::HEAP.parked_holding(&CSys, pages, out))
 }
 
 /// `fork` (the library's, with its lock handling, D-18.6) while another thread holds `popen`'s

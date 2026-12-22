@@ -264,7 +264,7 @@ pub(crate) fn current_in<'a>(_scope: &'a crate::conv::Scope<'_>) -> &'a ThreadBl
 }
 
 /// The calling thread's block, scoped to [`crate::heap::KernelPages`] (`Pages::cache_slot`).
-pub(crate) fn current_for_pages(_scope: &crate::heap::KernelPages) -> &ThreadBlock {
+pub(crate) fn current_for_pages<'a>(_scope: &'a crate::heap::KernelPages<'_>) -> &'a ThreadBlock {
     // UNSAFE(slice): the calling thread's own block, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: the calling thread stays alive for the lifetime of `_scope`.
@@ -331,7 +331,7 @@ pub(crate) fn with_desc_at<R>(addr: usize, f: impl FnOnce(&Thread) -> R) -> R {
 /// [`desc_at`] scoped to [`crate::sync::ThreadCtx`] (`Ctx::robust`).
 // UNSAFE(slice): the calling thread's descriptor becomes a scoped reference.
 #[allow(unsafe_code)]
-pub(crate) fn desc_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize) -> &Thread {
+pub(crate) fn desc_for_sync<'a>(_scope: &'a crate::sync::ThreadCtx<'_>, addr: usize) -> &'a Thread {
     // UNSAFE(slice): see `desc_at`; every field is atomic.
     #[allow(unsafe_code)]
     // SAFETY: the calling thread's descriptor stays mapped for `_scope`.
@@ -655,7 +655,7 @@ pub(crate) fn with_file_words<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> 
 }
 
 /// [`file_words`] scoped to a [`crate::stdio::Glue`] trait receiver (`stdio_compat::Env::file_at`).
-pub(crate) fn file_words_for_stdio(_scope: &crate::stdio::Glue, addr: usize) -> Option<&[AtomicUsize]> {
+pub(crate) fn file_words_for_stdio<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> Option<&'a [AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
@@ -679,6 +679,17 @@ pub(crate) fn file_words_trusted<'a>(_scope: &'a crate::conv::Scope<'_>, addr: u
     }
 }
 
+/// [`file_words_trusted`] scoped to a [`crate::stdio::Glue`] receiver.
+#[inline(always)]
+pub(crate) fn file_words_trusted_for_stdio<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> &'a [AtomicUsize] {
+    // UNSAFE(slice): the contract of `file_words_trusted`, bounded to `_scope`.
+    #[allow(unsafe_code)]
+    // SAFETY: a live FILE object of FILE_WORDS words for `_scope`.
+    unsafe {
+        words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS)
+    }
+}
+
 /// Run `f` with [`file_words_trusted`], scoping the borrow strictly to `f`.
 #[inline]
 pub(crate) fn with_file_words_trusted<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> R {
@@ -687,7 +698,7 @@ pub(crate) fn with_file_words_trusted<R>(addr: usize, f: impl FnOnce(&[AtomicUsi
 
 /// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored in a
 /// live slot (or a standard stream's slot), kept alive for the lifetime of `_scope`.
-pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_legacy::stdio_compat::StreamLock {
+pub(crate) fn stream_lock_at<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> &'a niji_legacy::stdio_compat::StreamLock {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
     // SAFETY: a live StreamLock for the lifetime of `_scope`; shared access only.
@@ -698,7 +709,7 @@ pub(crate) fn stream_lock_at(_scope: &crate::stdio::Glue, addr: usize) -> &niji_
 
 /// A stream slot's active-callback use counter. Crate-private contract: `addr` is the 4-aligned
 /// address of `Slot::use_state` in a live stream slot, kept alive for the lifetime of `_scope`.
-pub(crate) fn slot_use_state(_scope: &crate::stdio::Glue, addr: usize) -> Option<&AtomicU32> {
+pub(crate) fn slot_use_state<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> Option<&'a AtomicU32> {
     if addr == 0 || !addr.is_multiple_of(4) {
         return None;
     }
@@ -737,7 +748,7 @@ pub(crate) fn with_leaked_at<T, R>(addr: usize, f: impl FnOnce(&mut T) -> R) -> 
 /// Read-only view of memory a stream owns or a caller gave it (a buffer, an `fmemopen` buffer,
 /// a growing buffer). Crate-private contract: `len` bytes at `addr` stay valid and unchanged for
 /// the lifetime of `_scope`.
-pub(crate) fn stream_bytes_read(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &[u8] {
+pub(crate) fn stream_bytes_read<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize, len: usize) -> &'a [u8] {
     if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
@@ -823,7 +834,7 @@ pub(crate) fn with_dir_state<T, R>(addr: usize, f: impl FnOnce(&mut T) -> R) -> 
 
 /// An `FTSENT` block `crate::dirtree` allocated, bounded exclusively to `_scope`. Crate-private
 /// contract: `len` bytes at `addr` belong to a live block owned by the locked `FTS` stream.
-pub(crate) fn walk_block(_scope: &mut crate::dirtree::Blocks, addr: usize, len: usize) -> &mut [u8] {
+pub(crate) fn walk_block<'a>(_scope: &'a mut crate::dirtree::Blocks<'_>, addr: usize, len: usize) -> &'a mut [u8] {
     if addr == 0 || isize::try_from(len).is_err() {
         return &mut [];
     }
@@ -928,7 +939,7 @@ pub(crate) fn with_words64<R>(addr: usize, n: usize, f: impl FnOnce(&[AtomicUsiz
 }
 
 /// [`words64`] scoped to [`crate::heap::BlockMem`] (`Mem::words`).
-pub(crate) fn words64_for_mem(_scope: &crate::heap::BlockMem, addr: usize, n: usize) -> &[AtomicUsize] {
+pub(crate) fn words64_for_mem<'a>(_scope: &'a crate::heap::BlockMem<'_>, addr: usize, n: usize) -> &'a [AtomicUsize] {
     if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
@@ -941,7 +952,7 @@ pub(crate) fn words64_for_mem(_scope: &crate::heap::BlockMem, addr: usize, n: us
 }
 
 /// [`words64`] scoped to [`crate::sync::ThreadCtx`] (`Ctx::links`).
-pub(crate) fn words64_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize, n: usize) -> &[AtomicUsize] {
+pub(crate) fn words64_for_sync<'a>(_scope: &'a crate::sync::ThreadCtx<'_>, addr: usize, n: usize) -> &'a [AtomicUsize] {
     if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
@@ -954,7 +965,7 @@ pub(crate) fn words64_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize, n: 
 }
 
 /// [`words64`] scoped to [`crate::catalog::Catalogs`] (`intl::Host::words_at`).
-pub(crate) fn words64_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, n: usize) -> &[AtomicUsize] {
+pub(crate) fn words64_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs<'_>, addr: usize, n: usize) -> &'a [AtomicUsize] {
     if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
@@ -1038,10 +1049,14 @@ pub(crate) fn filled<T>(fresh: &mut [core::mem::MaybeUninit<T>]) -> &mut [T] {
 /// stack, scoping the borrow strictly to `f`.
 #[inline(always)]
 pub(crate) fn with_registered<R>(addr: usize, n: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> R {
-    // UNSAFE(slice): a registered cleanup buffer lives in a live stack frame during `f`.
-    #[allow(unsafe_code)]
-    // SAFETY: the caller's contract: `addr` is registered and live for `f`.
-    let w = unsafe { words64_at(addr, n) };
+    let w = if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
+        &[]
+    } else {
+        // UNSAFE(slice): a registered cleanup buffer lives in a live stack frame during `f`.
+        #[allow(unsafe_code)]
+        // SAFETY: the caller's contract: `addr` is registered and live for `f`.
+        unsafe { words64_at(addr, n) }
+    };
     f(w)
 }
 
@@ -1162,12 +1177,21 @@ mod tests {
         assert!(with_file_words(fa.wrapping_add(1), |_| ()).is_none());
         assert_eq!(with_file_words(fa, |w| w[1].load(Relaxed)), Some(1));
 
+        // `with_registered`: null, misaligned, oversized rejected; aligned reads words.
+        assert_eq!(with_registered(0, 4, |w| w.len()), 0);
+        assert_eq!(with_registered(la.wrapping_add(4), 4, |w| w.len()), 0);
+        assert_eq!(with_registered(la, usize::MAX, |w| w.len()), 0);
+        assert_eq!(with_registered(la, 4, |w| w[2].load(Relaxed)), 2);
+
         // `stream_bytes_read` & `with_stream_bytes`: null and oversized (> isize::MAX) rejected.
         let mut sbuf = [1u8, 2, 3, 4];
         let sa = sbuf.as_mut_ptr().expose_provenance();
-        assert!(stream_bytes_read(&crate::stdio::Glue, 0, 4).is_empty());
-        assert!(stream_bytes_read(&crate::stdio::Glue, sa, usize::MAX).is_empty());
-        assert_eq!(stream_bytes_read(&crate::stdio::Glue, sa, 4), &[1, 2, 3, 4]);
+        crate::conv::with_scope(|scope| {
+            let glue = crate::stdio::Glue::in_scope(scope);
+            assert!(stream_bytes_read(&glue, 0, 4).is_empty());
+            assert!(stream_bytes_read(&glue, sa, usize::MAX).is_empty());
+            assert_eq!(stream_bytes_read(&glue, sa, 4), &[1, 2, 3, 4]);
+        });
         assert_eq!(with_stream_bytes(0, 4, |b| b.len()), 0);
         assert_eq!(with_stream_bytes(sa, usize::MAX, |b| b.len()), 0);
         assert_eq!(

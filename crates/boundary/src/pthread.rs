@@ -61,7 +61,7 @@ fn free_block(block: usize) {
 
 /// A heap copy of `mask`: its length, then the bytes.
 fn copy_mask(al: Alloc<'_>, mask: &[u8]) -> KResult<usize> {
-    let block = niji_legacy::malloc_compat::malloc(heap::ctx(al), mask.len().saturating_add(8)).map_err(|_| Errno::ENOMEM)?;
+    let block = heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, mask.len().saturating_add(8))).map_err(|_| Errno::ENOMEM)?;
     tb::with_words64(block, 1, |w| {
         if let Some(slot) = w.first() {
             slot.store(mask.len(), Relaxed);

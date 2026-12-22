@@ -577,7 +577,7 @@ pub(crate) fn with_env_value<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) -> R {
 }
 
 /// [`env_value`] scoped to a [`crate::locale::Glue`] trait receiver (`Mapper::locpath`).
-pub(crate) fn env_value_for_locale(_scope: &crate::locale::Glue, addr: usize) -> &[u8] {
+pub(crate) fn env_value_for_locale<'a>(_scope: &'a crate::locale::Glue<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Glue` borrow.
     #[allow(unsafe_code)]
     // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
@@ -587,7 +587,7 @@ pub(crate) fn env_value_for_locale(_scope: &crate::locale::Glue, addr: usize) ->
 }
 
 /// [`env_value`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::language`).
-pub(crate) fn env_value_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize) -> &[u8] {
+pub(crate) fn env_value_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): the contract of `env_value`, bounded to the `Catalogs` borrow.
     #[allow(unsafe_code)]
     // SAFETY: a NUL-terminated environment string valid for the lifetime of `_scope`.
@@ -601,7 +601,7 @@ pub(crate) fn env_value_for_catalog(_scope: &crate::catalog::Catalogs, addr: usi
 /// `tm_zone` of a `struct tm` the C caller passed, which is NULL or points to a string (the
 /// library's own results always do; a caller's are the caller's contract, as for any pointer
 /// in a structure it passes).
-pub(crate) fn tm_zone<T: ?Sized>(_owner: &T, addr: usize) -> Option<&[u8]> {
+pub(crate) fn tm_zone(_owner: &niji_abi::layout::struct_tm, addr: usize) -> Option<&[u8]> {
     // UNSAFE(slice): the contract above, bounded to `_owner`.
     #[allow(unsafe_code)]
     // SAFETY: NULL (handled by `strz`) or a NUL-terminated string valid for `_owner`.
@@ -2963,9 +2963,21 @@ mod tests {
             assert_eq!(env_value(scope, 0), &b""[..]);
             assert_eq!(env_value(scope, addr), b"alpha=beta");
         });
-        let owner = ();
-        assert_eq!(tm_zone(&owner, 0), None);
-        assert_eq!(tm_zone(&owner, addr), Some(&b"alpha=beta"[..]));
+        let tm = niji_abi::layout::struct_tm {
+            tm_sec: 0,
+            tm_min: 0,
+            tm_hour: 0,
+            tm_mday: 0,
+            tm_mon: 0,
+            tm_year: 0,
+            tm_wday: 0,
+            tm_yday: 0,
+            tm_isdst: 0,
+            tm_gmtoff: 0,
+            tm_zone: addr,
+        };
+        assert_eq!(tm_zone(&tm, 0), None);
+        assert_eq!(tm_zone(&tm, addr), Some(&b"alpha=beta"[..]));
 
         // `Chunks<'a, i8>`: NULL rejected, multi-step chunking advances accurately to NUL.
         // UNSAFE(slice) SAFETY: NULL is accepted by `Chunks::new` and rejected by `next`.

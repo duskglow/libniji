@@ -173,7 +173,7 @@ impl fast::TmRead for Raw<'_> {
         self.0.tm_gmtoff
     }
     fn zone(&self) -> Option<&[u8]> {
-        strz::tm_zone(self, self.0.tm_zone)
+        strz::tm_zone(self.0, self.0.tm_zone)
     }
 }
 

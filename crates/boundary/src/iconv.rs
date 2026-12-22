@@ -28,7 +28,7 @@ fn codec(spec: &iconv::Spec<'_>) -> KResult<iconv::Codec> {
     if spec.name.is_empty() {
         return Ok(iconv::of_locale(locale::current()));
     }
-    gl::codec(&CSys, &Glue, spec.name)
+    Glue::with(|g| gl::codec(&CSys, g, spec.name))
 }
 
 /// `iconv_open(to, from)`: the descriptor's address, `EINVAL` for an unsupported pair, or

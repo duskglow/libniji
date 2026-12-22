@@ -136,17 +136,18 @@ impl<'a> Input<'a> for Text<'a, i32> {
 }
 
 /// A byte stream whose lock is held: its read window is lent (D-12.37).
-struct Bytes<'a> {
+struct Bytes<'a, 'id> {
+    glue: &'a stdio::Glue<'id>,
     file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
 }
 
-impl Input<'static> for Bytes<'_> {
+impl<'a, 'id> Input<'a> for Bytes<'a, 'id> {
     type Unit = u8;
 
-    fn lend(&mut self, used: usize) -> KResult<Lent<'static, u8>> {
+    fn lend(&mut self, used: usize) -> KResult<Lent<'a, u8>> {
         sc::consume_window(self.file, self.ext, used);
-        let w = sc::lend_window(&stdio::Glue, self.file, self.ext)?;
+        let w = sc::lend_window(self.glue, self.file, self.ext)?;
         Ok(if w.is_empty() { Lent::End } else { Lent::Units(w, false) })
     }
 
@@ -156,7 +157,8 @@ impl Input<'static> for Bytes<'_> {
 }
 
 /// A wide-oriented stream whose lock is held, decoded by its codec one character at a time.
-struct Wide<'a> {
+struct Wide<'a, 'id> {
+    glue: &'a stdio::Glue<'id>,
     file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     enc: Encoding,
@@ -164,13 +166,13 @@ struct Wide<'a> {
     held: Option<u32>,
 }
 
-impl Input<'static> for Wide<'_> {
+impl<'a, 'id> Input<'a> for Wide<'a, 'id> {
     type Unit = i32;
 
-    fn lend(&mut self, _: usize) -> KResult<Lent<'static, i32>> {
+    fn lend(&mut self, _: usize) -> KResult<Lent<'a, i32>> {
         // Everything lent before is taken.
         self.held = None;
-        Ok(match sc::getwc(&stdio::Glue, self.file, self.ext, self.enc)? {
+        Ok(match sc::getwc(self.glue, self.file, self.ext, self.enc)? {
             Some(u) => {
                 self.held = Some(u);
                 Lent::One(i32::from_ne_bytes(u.to_ne_bytes()))
@@ -193,7 +195,7 @@ impl Input<'static> for Wide<'_> {
 pub fn vfscanf(fp: usize, set: Set, fmt: KResult<&[u8]>, ap: usize) -> KResult<Option<i32>> {
     let fmt = fmt?;
     let fp = if fp == 0 { stdio::stdin() } else { fp };
-    stdio::with(fp, Locking::Locked, |_, file, ext| run(fmt, set, ap, &mut Bytes { file, ext }))?
+    stdio::with(fp, Locking::Locked, |glue, file, ext| run(fmt, set, ap, &mut Bytes { glue, file, ext }))?
 }
 
 /// `vsscanf(s, fmt, ap)`: `s` is read as the scan goes, in chunks (a bad pointer is the
@@ -211,11 +213,11 @@ pub fn vfwscanf(fp: usize, set: Set, fmt: KResult<&[i32]>, ap: usize) -> KResult
     let fmt = fmt?;
     let fp = if fp == 0 { stdio::stdin() } else { fp };
     let enc = Encoding::of(locale::current());
-    stdio::with(fp, Locking::Locked, |_, file, ext| {
+    stdio::with(fp, Locking::Locked, |glue, file, ext| {
         if !sc::wide_oriented(file, ext, enc) {
             return Err(Errno::EINVAL);
         }
-        run(fmt, set, ap, &mut Wide { file, ext, enc, held: None })
+        run(fmt, set, ap, &mut Wide { glue, file, ext, enc, held: None })
     })?
 }
 

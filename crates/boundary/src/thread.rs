@@ -461,7 +461,7 @@ pub(crate) fn heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a Atom
 
 /// [`heap_cache_slot`] scoped to [`crate::heap::KernelPages`] (`Pages::cache_slot`).
 #[inline(never)]
-pub(crate) fn heap_cache_slot_for_pages(pages: &crate::heap::KernelPages) -> Option<&AtomicUsize> {
+pub(crate) fn heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages<'_>) -> Option<&'a AtomicUsize> {
     if owned() { Some(&tb::current_for_pages(pages).heap_cache) } else { foreign_heap_cache_slot_for_pages(pages) }
 }
 
@@ -482,7 +482,7 @@ fn foreign_heap_cache_slot<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a AtomicU
 /// [`heap_cache_slot_for_pages`] in a process the runtime did not start.
 #[cold]
 #[inline(never)]
-fn foreign_heap_cache_slot_for_pages(pages: &crate::heap::KernelPages) -> Option<&AtomicUsize> {
+fn foreign_heap_cache_slot_for_pages<'a>(pages: &'a crate::heap::KernelPages<'_>) -> Option<&'a AtomicUsize> {
     let s = shadow_entry(tb::tp())?;
     Some(if s.own.load(Acquire) { &tb::current_for_pages(pages).heap_cache } else { &s.block.heap_cache })
 }
@@ -675,7 +675,7 @@ pub(crate) fn with_desc<R>(f: impl FnOnce(&Thread) -> R) -> KResult<R> {
 }
 
 /// The calling thread's descriptor, scoped to [`crate::sync::ThreadCtx`] (`Ctx::robust`).
-pub(crate) fn desc_for_sync(ctx: &crate::sync::ThreadCtx) -> KResult<&Thread> {
+pub(crate) fn desc_for_sync<'a>(ctx: &'a crate::sync::ThreadCtx<'_>) -> KResult<&'a Thread> {
     let a = conv::with_scope(|scope| Ok(addr_of(desc(scope)?)))?;
     Ok(tb::desc_for_sync(ctx, a))
 }
@@ -1540,7 +1540,7 @@ pub(crate) fn finish(result: usize) -> ! {
                 // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
                 unsafe { ffi::niji_machine_call3(release, i64::from_ne_bytes(tb::tp().to_ne_bytes()), 0, 0) };
         }
-        crate::heap::HEAP.park(&CSys, &crate::heap::KernelPages);
+        crate::heap::KernelPages::with(|pages| crate::heap::HEAP.park(&CSys, pages));
         if LIVE.fetch_sub(1, AcqRel) == 1 && OWNED.load(Acquire) {
             crate::process::exit(0);
         }
@@ -1615,7 +1615,7 @@ fn wait_tid(b: &niji_rt::tls::ThreadBlock, deadline: Option<(Clock, &Timespec)>,
         // The kernel's wake at exit is not process-private. `pthread_join` is a cancellation
         // point (§22.3).
         // ETIMEDOUT, ECANCELED or a kernel rejection ends the wait; a wake-up looks again.
-        niji_rt::futex::woken(crate::sync::ThreadCtx.wait(&b.tid, t, Scope::Shared, deadline, cancellable))?;
+        niji_rt::futex::woken(crate::sync::ThreadCtx::with(|ctx| ctx.wait(&b.tid, t, Scope::Shared, deadline, cancellable)))?;
     }
 }
 
