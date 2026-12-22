@@ -694,12 +694,14 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     // Floating conversions need the locale's radix and the rounding mode; a format without
     // one is rendered by the instance with no floating code.
     // A format without a `*` width runs the instance with no width-argument code.
-    let n = conv::with_brand(|brand| match (plan.has_float(), plan.has_star()) {
-        (true, true) => pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out),
-        (true, false) => pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out),
-        (false, true) => pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out),
-        (false, false) => pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out),
-    })?;
+    // Each arm opens its own brand scope so the four `render_simple` specializations stay
+    // separate instead of merging into one shared closure.
+    let n = match (plan.has_float(), plan.has_star()) {
+        (true, true) => conv::with_brand(|brand| pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
+        (true, false) => conv::with_brand(|brand| pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
+        (false, true) => conv::with_brand(|brand| pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
+        (false, false) => conv::with_brand(|brand| pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
+    };
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -1381,26 +1383,27 @@ impl ToBuffer<'_> {
 #[inline(always)]
 pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
-    conv::with_brand(|brand| {
+    let (r, pos) = conv::with_brand(|brand| {
         let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0, _brand: brand };
         // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
         // stayed a function of its own between the entry and `format_planned` (15 instructions per
         // `snprintf("%d")`).
         let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
-        // The output so far is terminated, on an error too.
-        if maxlen > 0 {
-            if out.pos >= slen {
-                crate::ret::chk_fail();
-            }
-            // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
-            conv::with_out_bytes(s.wrapping_add(out.pos), 1, |b| {
-                if let Some(nul) = b.first_mut() {
-                    *nul = 0;
-                }
-            });
+        (r, out.pos)
+    });
+    // The output so far is terminated, on an error too.
+    if maxlen > 0 {
+        if pos >= slen {
+            crate::ret::chk_fail();
         }
-        r
-    })
+        // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
+        conv::with_out_bytes(s.wrapping_add(pos), 1, |b| {
+            if let Some(nul) = b.first_mut() {
+                *nul = 0;
+            }
+        });
+    }
+    r
 }
 
 /// Wide characters into a caller's buffer of `max` units (`vswprintf`): `-1` (`E2BIG`, as
