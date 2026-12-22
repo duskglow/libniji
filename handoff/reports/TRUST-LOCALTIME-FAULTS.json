@@ -1,0 +1,48 @@
+{
+  "task": "TRUST-LOCALTIME-FAULTS",
+  "result": "SUPERSEDED by TRUST-LOCALTIME-FAULTS-2 (code head cac2b455f on origin/next dc8557302 with COPYRELOC-ALIGN-GUARD 4379eb432): first localtime_r under a user namespace cut from 42 to 38 faults, DYN_TRUE_BOUND resolved at 45, deterministic OVERFLOW_UID placement test and 7 plants verified green",
+  "branch": "task/trust-localtime-faults",
+  "head": "cac2b455f",
+  "jobs": [
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-gate"
+    },
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-plants"
+    },
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-tlf-dyn-base"
+    },
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-tlf-dyn-v1"
+    },
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-tlf-dynmap-base"
+    },
+    {
+      "host": "keke",
+      "label": "trust-localtime-faults-tlf-dynmap-v1"
+    }
+  ],
+  "rulings": [],
+  "informational": [
+    "Run 1 ruling #13476 (copy-relocated exported objects landing page-aligned in libc.so .data1, DYN_TRUE 47 vs 45) was resolved by COPYRELOC-ALIGN-GUARD (4379eb432) and merged into this branch in 0777dd84a; completion report is handoff/reports/TRUST-LOCALTIME-FAULTS-2.json",
+    "first-call .lbss cluster is split across archive members (SECURE.0 / GENERATION apart from ENV_OWNED / TABLE_ON): a coldbss ordering fix, worth its own story"
+  ],
+  "refused": [],
+  "impact": [
+    {
+      "kind": "faults",
+      "what": "start-up + first localtime_r under unshare -r (harness, keke Zen 1)",
+      "before": 42,
+      "after": 38,
+      "unit": "page faults",
+      "measured": true
+    }
+  ]
+}

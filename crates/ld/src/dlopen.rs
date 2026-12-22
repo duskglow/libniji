@@ -7,8 +7,8 @@ use crate::arch::Arch;
 use crate::elf::{et, Dynamic, Elf, ElfError};
 use crate::map::{self, MapError};
 
-/// `RTLD_LAZY` (`<dlfcn.h>`). A function reference that resolves at load is bound then; one that
-/// does not is left to its first call ([`Mode::lazy`]).
+/// `RTLD_LAZY` (`<dlfcn.h>`). Eligible `JUMP_SLOT` references are deferred until first call
+/// ([`Mode::lazy`]).
 pub const RTLD_LAZY: i32 = 0x1;
 /// `RTLD_NOW`.
 pub const RTLD_NOW: i32 = 0x2;
@@ -47,8 +47,8 @@ pub struct Mode {
     pub deepbind: bool,
     /// `RTLD_NODELETE`.
     pub nodelete: bool,
-    /// `RTLD_LAZY` (also with `RTLD_NOW`, as the reference binds that mode; probed): a `JUMP_SLOT`
-    /// that does not resolve at load waits for its first call.
+    /// `RTLD_LAZY` (also with `RTLD_NOW`, as the reference binds that mode; probed): eligible
+    /// `JUMP_SLOT` entries wait for their first call.
     pub lazy: bool,
 }
 

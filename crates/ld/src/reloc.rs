@@ -107,9 +107,8 @@ pub trait Image {
         None
     }
     /// Object `i`'s handle and the run-time address of the lazy binding entry when this image binds
-    /// it lazily (`RTLD_LAZY`): the words its GOT[1] and GOT[2] get when one of its `JUMP_SLOT`s
-    /// does not resolve at load ([`unresolved_slot`]). `None` (the default): such a slot fails
-    /// the load.
+    /// it lazily: the words its GOT[1] and GOT[2] get when eligible `DT_JMPREL` `JUMP_SLOT` entries
+    /// are deferred until first call. `None` (the default): every `JUMP_SLOT` is bound eagerly.
     fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
         let _ = i;
         None
@@ -530,9 +529,13 @@ fn protected_canonical<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, s
 #[cold]
 #[inline(never)]
 #[allow(clippy::too_many_arguments, reason = "a cold helper given the relocation pass's state")]
-fn canonical_slots<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, before: Result<bool, RelocError<'a>>, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry) -> Result<bool, RelocError<'a>> {
+fn canonical_slots<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, before: Result<bool, RelocError<'a>>, deferred: bool, text: bool,
+    lazy_relro: LazyRelro, img: &mut I, unique: &mut dyn UniqueRegistry,
+) -> Result<bool, RelocError<'a>> {
     let mut any = before?;
     let o = set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
+    let obj_loads = Loads::of(o.elf());
     // Where a field can point after the plain pass to hold a canonical entry: the program's span
     // (lowest to highest `PT_LOAD` address, run time), read once here, not once per slot.
     let prog = set.objs.first().ok_or(RelocError::Lookup(LookupError::NoObject(0)))?;
@@ -542,11 +545,17 @@ fn canonical_slots<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, befor
     let span = (prog.bias.wrapping_add(lo), hi.saturating_sub(lo));
     // The RELA table's `DT_RELACOUNT` prefix holds only `RELATIVE` entries: no `JUMP_SLOT` there.
     let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
-    for (table, skip) in [(o.dynm.rela::<A>(), prefix), (o.dynm.jmprel::<A>(), 0)] {
+    for (k, (table, skip)) in [(o.dynm.rela::<A>(), prefix), (o.dynm.jmprel::<A>(), 0)].into_iter().enumerate() {
         // `Skip` reaches `Relas::nth`, which jumps over the prefix (a `flatten` would decode it).
         let Some(table) = table.map_err(RelocError::Elf)? else { continue };
+        let skip_lazy = if k == 1 { lazy_relro } else { LazyRelro::Eager };
         for r in table.skip(skip) {
             if r.kind == RelocKind::JumpSlot {
+                if let LazyRelro::Lazy(relro) = skip_lazy
+                    && lazy_writable_with(o, &obj_loads, relro, r.offset, 8)
+                {
+                    continue;
+                }
                 any |= slot::<A, I>(set, i, o, &r, span, deferred, text, img, unique)?;
             }
         }
@@ -877,24 +886,66 @@ fn noted_copy(o: &Obj<'_>, me: &Object<'_>, name: u32, sym: u32, memo: &VersionM
     matches!(me.reference_want_origin(sym, memo), Ok((symbols::Want::Reference(v), _)) if v == NOTED_COPY_VERSION).then_some(k)
 }
 
-/// Whether object `o` may be bound lazily: none of `DT_BIND_NOW`, `DF_BIND_NOW` in `DT_FLAGS` and
-/// `DF_1_NOW` in `DT_FLAGS_1` (gABI; the last a GNU extension) asks for every reference at load.
+/// Whether object `o` may be bound lazily: none of `DF_BIND_NOW` in `DT_FLAGS`, `DF_1_NOW` in
+/// `DT_FLAGS_1`, and `DT_BIND_NOW` asks for every reference at load. `DT_FLAGS` is checked first
+/// because `Dynamic` caches it in an O(1) slot, rejecting `-z now` objects without scanning
+/// `PT_DYNAMIC`.
 #[must_use]
 pub fn binds_lazily(o: &Obj<'_>) -> bool {
     use crate::dlopen::{DF_1_NOW, DF_BIND_NOW, DT_BIND_NOW, DT_FLAGS_1};
-    o.dynm.get(DT_BIND_NOW).is_none()
-        && o.dynm.get(dt::FLAGS).is_none_or(|f| f & DF_BIND_NOW == 0)
+    o.dynm.get(dt::FLAGS).is_none_or(|f| f & DF_BIND_NOW == 0)
         && o.dynm.get(DT_FLAGS_1).is_none_or(|f| f & DF_1_NOW == 0)
+        && o.dynm.get(DT_BIND_NOW).is_none()
 }
 
-/// Whether the `len` bytes at link-time address `at` of `o` lie in one of its writable segments and
-/// outside its `PT_GNU_RELRO` range: a word the lazy binding entry may still write after the RELRO
-/// pages are protected.
-fn lazy_writable(o: &Obj<'_>, loads: &Loads, at: u64, len: u64) -> bool {
+/// Link-time `[vaddr, vaddr + memsz)` of `o`'s `PT_GNU_RELRO` segment, if present.
+fn relro_bounds(o: &Obj<'_>) -> Option<(u64, u64)> {
+    o.elf().find(pt::GNU_RELRO).map(|r| (r.vaddr, r.vaddr.saturating_add(r.memsz)))
+}
+
+/// Whether the `len` bytes at link-time address `at` of `o` lie in one of its writable segments,
+/// are 8-aligned at run time, and lie outside `relro` (`PT_GNU_RELRO`): a word the lazy binding
+/// entry may still write after the RELRO pages are protected.
+fn lazy_writable_with(o: &Obj<'_>, loads: &Loads, relro: Option<(u64, u64)>, at: u64, len: u64) -> bool {
     let end = at.checked_add(len);
-    let relro = o.elf().find(pt::GNU_RELRO);
-    let relro = relro.is_some_and(|r| end.is_some_and(|e| e > r.vaddr && at < r.vaddr.saturating_add(r.memsz)));
-    at.is_multiple_of(8) && !relro && loads.inside(o.elf(), at, len, false)
+    let in_relro = relro.is_some_and(|(lo, hi)| end.is_some_and(|e| e > lo && at < hi));
+    o.bias.is_multiple_of(8) && at.is_multiple_of(8) && !in_relro && loads.inside(o.elf(), at, len, false)
+}
+
+/// [`lazy_writable_with`] reading `o`'s `PT_GNU_RELRO` segment.
+fn lazy_writable(o: &Obj<'_>, loads: &Loads, at: u64, len: u64) -> bool {
+    lazy_writable_with(o, loads, relro_bounds(o), at, len)
+}
+
+/// Whether `DT_JMPREL` `JUMP_SLOT`s were deferred lazily, carrying the object's `PT_GNU_RELRO`
+/// bounds when lazy.
+#[derive(Clone, Copy)]
+enum LazyRelro {
+    Eager,
+    Lazy(Option<(u64, u64)>),
+}
+
+/// Lazy `DT_JMPREL` setup for one object: `GOT[1]` link-time address, `[handle, entry]`, and
+/// `PT_GNU_RELRO` bounds.
+#[derive(Clone, Copy)]
+struct LazyJmprel {
+    got: u64,
+    words: [u64; 2],
+    relro: Option<(u64, u64)>,
+}
+
+/// Lazy `DT_JMPREL` setup for object `o` (index `i`) when the object allows lazy binding, the
+/// image provides lazy words, and `GOT[1..2]` lies in a writable segment.
+fn lazy_jmprel_config<I: Image>(o: &Obj<'_>, i: usize, loads: &Loads, img: &mut I) -> Option<LazyJmprel> {
+    if !binds_lazily(o) {
+        return None;
+    }
+    let words = img.lazy_words(i)?;
+    let got = o.dynm.get(dt::PLTGOT)?.checked_add(8)?;
+    if !loads.inside(o.elf(), got, 16, false) {
+        return None;
+    }
+    Some(LazyJmprel { got, words, relro: relro_bounds(o) })
 }
 
 /// The run-time address of `JUMP_SLOT` entry `index` of `o`'s `DT_JMPREL` table and its symbol
@@ -906,46 +957,6 @@ pub fn lazy_slot<A: Arch>(o: &Obj<'_>, index: u64) -> Option<(u64, u32)> {
     let loads = Loads::of(o.elf());
     let ok = r.kind == RelocKind::JumpSlot && lazy_writable(o, &loads, r.offset, 8);
     ok.then(|| (o.bias.wrapping_add(r.offset), r.sym))
-}
-
-/// The `JUMP_SLOT` entry a relocation walk over `rs` stopped on with error `e` (the entry just read),
-/// in pass 1 or (`deferred`) pass 2 of object `o` (index `i`), when nothing in scope defines its
-/// symbol: left to its first call when the image binds the object lazily ([`Image::lazy_words`]) and
-/// the object allows it ([`binds_lazily`]); the walk then resumes after it. Pass 1 adds the bias to
-/// the slot (the link editor wrote its PLT entry's address there, x86-64 psABI "Procedure Linkage
-/// Table") and stores the image's words in GOT[1] and GOT[2]; pass 2 leaves it. Any other error, or
-/// a slot or GOT word the entry could not write later, is `e`. Only reached from a walk's error, so
-/// the walks themselves carry no lazy check per entry.
-#[cold]
-#[inline(never)]
-fn unresolved_slot<'a, A: Arch, I: Image>(
-    o: &Obj<'a>, i: usize, loads: &Loads, rs: crate::elf::Relas<'a, A>, deferred: bool, img: &mut I, e: RelocError<'a>,
-) -> Result<(), RelocError<'a>> {
-    let Some(r) = rs.just_read() else { return Err(e) };
-    if r.kind != RelocKind::JumpSlot || !matches!(e, RelocError::Undefined(_)) || !binds_lazily(o) {
-        return Err(e);
-    }
-    let Some(words) = img.lazy_words(i) else { return Err(e) };
-    let got = o.dynm.get(dt::PLTGOT).and_then(|g| g.checked_add(8));
-    // GOT[1] and GOT[2] are written now, before the RELRO pages are protected (the link editor puts
-    // them inside `PT_GNU_RELRO`); the slot is written again at its first call, so it must not be.
-    let fits = |g: u64| loads.inside(o.elf(), g, 16, false) && lazy_writable(o, loads, r.offset, 8);
-    let Some(got) = got.filter(|&g| fits(g)) else { return Err(e) };
-    if deferred {
-        return Ok(());
-    }
-    let order = |v: u64| if A::EI_DATA == ELFDATA2LSB { v.to_le_bytes() } else { v.to_be_bytes() };
-    let p = o.bias.wrapping_add(r.offset);
-    let mut w = [0u8; 8];
-    img.load(p, &mut w);
-    let v = if A::EI_DATA == ELFDATA2LSB { u64::from_le_bytes(w) } else { u64::from_be_bytes(w) };
-    img.store(p, &order(v.wrapping_add(o.bias)));
-    let mut both = [0u8; 16];
-    for (b, w) in both.as_chunks_mut::<8>().0.iter_mut().zip(words) {
-        b.copy_from_slice(&order(w));
-    }
-    img.store(o.bias.wrapping_add(got), &both);
-    Ok(())
 }
 
 /// One relocation of object `i` in pass `deferred` (false: everything but the deferred entries;
@@ -1084,15 +1095,12 @@ pub fn relocate_first<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, im
     if text {
         text_segments(&o, img, page, true).map_err(|()| RelocError::Protect)?;
     }
-    let first = match pass1::<A, I>(set, i, &o, text, img, unique, memo) {
-        // Lazy binding is decided here, once per object and only after a lookup failed, so pass 1's
-        // walk carries no lazy check per entry.
-        Err(RelocError::Undefined(_)) if binds_lazily(&o) => {
-            pass1_lazy::<A, I>(set, i, &o, text, img, unique, memo)
-        }
-        first => first,
+    let (first, lazy_relro) = pass1::<A, I>(set, i, &o, text, img, unique, memo);
+    let first = if set.syms.first().is_some_and(Object::has_canonical_plt) {
+        canonical_slots::<A, I>(set, i, first, false, text, lazy_relro, img, unique)
+    } else {
+        first
     };
-    let first = if set.syms.first().is_some_and(Object::has_canonical_plt) { canonical_slots::<A, I>(set, i, first, false, text, img, unique) } else { first };
     if text {
         // Restored before any resolver can run, also on failure.
         text_segments(&o, img, page, false).map_err(|()| RelocError::Protect)?;
@@ -1114,32 +1122,49 @@ pub fn relocate_deferred<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize,
     let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
     let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
+    let has_jmprel = matches!(&tables[1], Ok(Some(_)));
+    let lazy_relro = if has_jmprel {
+        lazy_jmprel_config(&o, i, &loads, img).map_or(LazyRelro::Eager, |cfg| LazyRelro::Lazy(cfg.relro))
+    } else {
+        LazyRelro::Eager
+    };
     // A pass of its own: pass 1's answers are not kept (`dlopen` runs every pass 1 of its set first).
     let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
-    let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
-    for table in tables {
+    let mut answers = memo.begin::<A>(
+        set,
+        i,
+        [
+            tables[0].as_ref().ok().and_then(Option::as_ref),
+            if matches!(lazy_relro, LazyRelro::Lazy(_)) { None } else { tables[1].as_ref().ok().and_then(Option::as_ref) },
+        ],
+        prefix,
+    );
+    for (k, table) in tables.into_iter().enumerate() {
         let Some(mut rs) = table.map_err(RelocError::Elf)? else { continue };
-        // An entry's error ends the walk; [`unresolved_slot`] resumes it past a lazy `JUMP_SLOT`.
-        while let Err(e) =
-            pass2_walk::<A, I>(&mut rs, set, i, &o, &loads, text, img, unique, &vmemo, &mut wants, &mut answers)
-        {
-            unresolved_slot::<A, I>(&o, i, &loads, rs.clone(), true, img, e)?;
-        }
+        let skip_lazy = if k == 1 { lazy_relro } else { LazyRelro::Eager };
+        pass2_walk::<A, I>(&mut rs, set, i, &o, &loads, text, skip_lazy, img, unique, &vmemo, &mut wants, &mut answers)?;
     }
     if set.syms.first().is_some_and(Object::has_canonical_plt) {
-        canonical_slots::<A, I>(set, i, Ok(false), true, text, img, unique)?;
+        canonical_slots::<A, I>(set, i, Ok(false), true, text, lazy_relro, img, unique)?;
     }
     Ok(())
 }
 
-/// [`relocate_deferred`]'s walk of the entries left in `rs`, stopping at the first error.
+/// [`relocate_deferred`]'s walk of the entries left in `rs`, skipping deferred lazy `JUMP_SLOT`s.
 #[allow(clippy::too_many_arguments, clippy::inline_always)]
 #[inline(always)]
 fn pass2_walk<'a, A: Arch, I: Image>(
     rs: &mut crate::elf::Relas<'a, A>, set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool,
-    img: &mut I, unique: &mut dyn UniqueRegistry, vmemo: &VersionMemo, wants: &mut Wants, answers: &mut Answers<'_>,
+    skip_lazy: LazyRelro, img: &mut I, unique: &mut dyn UniqueRegistry, vmemo: &VersionMemo,
+    wants: &mut Wants, answers: &mut Answers<'_>,
 ) -> Result<(), RelocError<'a>> {
     for r in rs.by_ref() {
+        if r.kind == RelocKind::JumpSlot
+            && let LazyRelro::Lazy(relro) = skip_lazy
+            && lazy_writable_with(o, loads, relro, r.offset, 8)
+        {
+            continue;
+        }
         // As `one` in this pass: only a reference bound to an IFUNC definition is written.
         if quick_kind(r.kind)
             && let Some(t) = answers.quick(set, i, r.sym, unique, wants) {
@@ -1222,62 +1247,129 @@ fn relr_checked<'a, A: Arch, I: Image>(img: &mut I, loads: &Loads, o: &Obj<'a>, 
     Ok(())
 }
 
-/// Pass 1 of object `o` (index `i`): RELR, RELA, `JMPREL`. Whether any entry was deferred. Kept
-/// out of [`relocate_first`], which then stays small.
+/// Pass 1 of object `o` (index `i`): RELR, RELA, `JMPREL`. Returns `(deferred, lazy_relro)`,
+/// where `lazy_relro` is `Some(relro_bounds)` when eligible `DT_JMPREL` `JUMP_SLOT` entries were
+/// deferred lazily. Kept out of [`relocate_first`], which then stays small.
 #[inline(never)]
-fn pass1<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>) -> Result<bool, RelocError<'a>> {
+fn pass1<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I,
+    unique: &mut dyn UniqueRegistry, memo: &mut SymbolMemo<'_>,
+) -> (Result<bool, RelocError<'a>>, LazyRelro) {
     let loads = Loads::of(o.elf());
-    if let Some(relrs) = o.dynm.relr().map_err(RelocError::Elf)? {
+    if let Some(relrs) = match o.dynm.relr() {
+        Ok(r) => r,
+        Err(e) => return (Err(RelocError::Elf(e)), LazyRelro::Eager),
+    } {
         let mut window = loads.window(text);
-        relrs.runs(|base, bits| relr_entry::<A, I>(img, &loads, o, &mut window, base, bits, text), RelocError::Elf)?;
+        if let Err(e) = relrs.runs(|base, bits| relr_entry::<A, I>(img, &loads, o, &mut window, base, bits, text), RelocError::Elf) {
+            return (Err(e), LazyRelro::Eager);
+        }
     }
     // The RELA table's `DT_RELACOUNT` prefix: `RELATIVE` entries, most of a shared object's.
     let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
-    let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
-    let mut answers = memo.begin::<A>(set, i, [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)], prefix);
+    let rela = o.dynm.rela::<A>();
+    let jmprel = o.dynm.jmprel::<A>();
+    let has_jmprel = matches!(&jmprel, Ok(Some(_)));
+    let lazy = if has_jmprel { lazy_jmprel_config(o, i, &loads, img) } else { None };
+    let lazy_relro = lazy.map_or(LazyRelro::Eager, |cfg| LazyRelro::Lazy(cfg.relro));
+    let (eager_tables, lazy_rs) = match (lazy, jmprel) {
+        (Some(cfg), Ok(Some(rs))) => ([rela, Ok(None)], Some((cfg, rs))),
+        (_, jmprel) => ([rela, jmprel], None),
+    };
+    let mut answers = memo.begin::<A>(
+        set,
+        i,
+        [eager_tables[0].as_ref().ok().and_then(Option::as_ref), eager_tables[1].as_ref().ok().and_then(Option::as_ref)],
+        prefix,
+    );
     // Two copies of the entry loop: an object below the memo's threshold (most) runs the one that
     // never asks it, so the memo costs that object nothing per entry.
-    if answers.slots.is_empty() {
-        pass1_entries::<A, I, false, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    let mut deferred = match if answers.slots.is_empty() {
+        pass1_entries::<A, I, false>(set, i, o, &loads, text, img, unique, eager_tables, prefix, &mut answers)
     } else {
-        pass1_entries::<A, I, true, false>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+        pass1_entries::<A, I, true>(set, i, o, &loads, text, img, unique, eager_tables, prefix, &mut answers)
+    } {
+        Ok(d) => d,
+        Err(e) => return (Err(e), lazy_relro),
+    };
+    if let Some((cfg, rs)) = lazy_rs {
+        match pass1_jmprel_lazy::<A, I>(set, i, o, &loads, text, img, unique, rs, cfg, &mut answers) {
+            Ok(d) => deferred |= d,
+            Err(e) => return (Err(e), lazy_relro),
+        }
     }
+    (Ok(deferred), lazy_relro)
 }
 
-/// [`pass1`]'s RELA and `JMPREL` entries of object `o` again, after its walk stopped on a symbol
-/// nothing in scope defines and the object binds lazily: this walk leaves each such `JUMP_SLOT` to
-/// [`unresolved_slot`]. Every entry before the one that walk stopped on is written again with the
-/// bytes the first walk wrote (B + A, S + A, an IFUNC deferral, a COPY, a TLS value), except a TLS
-/// descriptor: its dynamic block's record was taken from the image then, so that entry is only looked
-/// up again. The RELR words, which add to the word in place, are not walked again. Not taken by an
-/// object whose symbols all resolve.
+/// Pass 1 over `DT_JMPREL` when object `o` binds lazily: every writable, non-RELRO `JUMP_SLOT`
+/// keeps its PLT stub (adjusted by `o.bias` when non-zero) and `GOT[1..2]` receives `cfg.words`
+/// (`[handle, lazy_bind]`); non-lazy entries (`TlsDesc`, `Irelative`, or RELRO-covered slots) are
+/// processed eagerly.
 #[cold]
 #[inline(never)]
-fn pass1_lazy<'a, A: Arch, I: Image>(
-    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry,
-    memo: &mut SymbolMemo<'_>,
+#[allow(clippy::too_many_arguments)]
+fn pass1_jmprel_lazy<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
+    unique: &mut dyn UniqueRegistry, rs: crate::elf::Relas<'a, A>, cfg: LazyJmprel,
+    answers: &mut Answers<'_>,
 ) -> Result<bool, RelocError<'a>> {
-    let loads = Loads::of(o.elf());
-    let prefix = usize::try_from(o.dynm.get(dt::RELACOUNT).unwrap_or(0)).unwrap_or(usize::MAX);
-    let tables = [o.dynm.rela::<A>(), o.dynm.jmprel::<A>()];
-    let found = [tables[0].as_ref().ok().and_then(Option::as_ref), tables[1].as_ref().ok().and_then(Option::as_ref)];
-    let mut answers = memo.begin::<A>(set, i, found, prefix);
-    pass1_entries::<A, I, false, true>(set, i, o, &loads, text, img, unique, tables, prefix, &mut answers)
+    let mut deferred = false;
+    let mut any_lazy = false;
+    let vmemo = VersionMemo::default();
+    let mut wants = Wants::new();
+    let order = |v: u64| if A::EI_DATA == ELFDATA2LSB { v.to_le_bytes() } else { v.to_be_bytes() };
+    for r in rs {
+        if r.kind == RelocKind::JumpSlot && lazy_writable_with(o, loads, cfg.relro, r.offset, 8) {
+            if o.bias != 0 {
+                let p = o.bias.wrapping_add(r.offset);
+                let mut w = [0u8; 8];
+                img.load(p, &mut w);
+                let v = if A::EI_DATA == ELFDATA2LSB { u64::from_le_bytes(w) } else { u64::from_be_bytes(w) };
+                img.store(p, &order(v.wrapping_add(o.bias)));
+            }
+            any_lazy = true;
+            continue;
+        }
+        if r.kind == RelocKind::Relative {
+            put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+            continue;
+        }
+        if quick_kind(r.kind)
+            && let Some(t) = answers.quick(set, i, r.sym, unique, &mut wants)
+        {
+            let t = t?;
+            if t.ifunc {
+                if !loads.inside(o.elf(), r.offset, 8, false) {
+                    return Err(RelocError::Outside(r.offset));
+                }
+                deferred = true;
+            } else {
+                put::<A, I>(img, loads, o, &r, field::<A>(r.kind, t.s, o.bias, &r)?, text)?;
+            }
+            continue;
+        }
+        deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
+    }
+    if any_lazy {
+        let mut both = [0u8; 16];
+        for (b, w) in both.as_chunks_mut::<8>().0.iter_mut().zip(cfg.words) {
+            b.copy_from_slice(&order(w));
+        }
+        img.store(o.bias.wrapping_add(cfg.got), &both);
+    }
+    Ok(deferred)
 }
 
-/// [`pass1`]'s walk of the RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`, and
-/// with an unresolved `JUMP_SLOT` left to [`unresolved_slot`] when `LAZY` ([`pass1_lazy`] only).
+/// [`pass1`]'s walk of the eager RELA and JMPREL `tables`, through the memo's `answers` when `MEMO`.
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::inline_always)]
 #[inline(always)]
-fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
+fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(
     set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
     unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2],
     prefix: usize, answers: &mut Answers<'_>,
 ) -> Result<bool, RelocError<'a>> {
     let mut deferred = false;
-    // `LAZY` only: whether the walk has met its first error, the entry [`pass1`]'s walk stopped on.
-    let mut past = false;
     let vmemo = VersionMemo::default();
     let mut wants = Wants::new();
     for (k, table) in tables.into_iter().enumerate() {
@@ -1287,9 +1379,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
             let mut window = loads.window(text);
             rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
         }
-        // A `while let` rather than `for`, so that the `LAZY` copy can hand the walk on to
-        // [`unresolved_slot`]; the plain copy keeps the iterator in registers all the same.
-        while let Some(r) = rs.next() {
+        for r in rs {
             // B + A, most of a shared object's entries: written here as `one` would, without its
             // object lookup and dispatch.
             if r.kind == RelocKind::Relative {
@@ -1301,16 +1391,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
             if quick_kind(r.kind) {
                 let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
                 if let Some(t) = quick {
-                    let t = match t {
-                        Ok(t) => t,
-                        // Only in [`pass1_lazy`]'s copy: a `JUMP_SLOT` left to its first call.
-                        Err(e) if LAZY => {
-                            past = true;
-                            unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
-                            continue;
-                        }
-                        Err(e) => return Err(e),
-                    };
+                    let t = t?;
                     if t.ifunc {
                         if !loads.inside(o.elf(), r.offset, 8, false) {
                             return Err(RelocError::Outside(r.offset));
@@ -1322,21 +1403,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool, const LAZY: bool>(
                     continue;
                 }
             }
-            // A TLS descriptor the first walk wrote keeps the record it took: only its lookup again,
-            // which fails on the entry that walk stopped on.
-            if LAZY && !past && r.kind == RelocKind::TlsDesc
-                && (r.sym == 0 || answers.target(set, i, r.sym, unique, &vmemo).is_ok())
-            {
-                continue;
-            }
-            match one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers) {
-                Ok(d) => deferred |= d,
-                Err(e) if LAZY => {
-                    past = true;
-                    unresolved_slot::<A, I>(o, i, loads, rs.clone(), false, img, e)?;
-                }
-                Err(e) => return Err(e),
-            }
+            deferred |= one::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
         }
     }
     Ok(deferred)
@@ -1778,6 +1845,41 @@ impl<T: Copy> Stack<T> for alloc::vec::Vec<T> {
     }
 }
 
+/// Minimum bucket count for a non-empty [`GrowTable`] open-addressed index (power of two).
+const UNIQUE_MIN_BUCKETS: usize = 16;
+
+/// Mixed 32-bit hash of a `(name, version)` unique-symbol key for power-of-two tables.
+#[must_use]
+pub fn unique_key_hash(name: &[u8], version: &[u8]) -> u32 {
+    let mut h = symbols::gnu_hash(name);
+    if !version.is_empty() {
+        h ^= symbols::gnu_hash(version).rotate_left(13);
+    }
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^ (h >> 16)
+}
+
+/// Insert `slot_val` (1-based entry index) into a power-of-two linear-probing bucket slice.
+fn insert_unique_bucket(buckets: &mut [u32], hash: u32, slot_val: u32) {
+    let cap = buckets.len();
+    if cap == 0 {
+        return;
+    }
+    let mask = cap.wrapping_sub(1);
+    let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+    for _ in 0..cap {
+        let Some(cell) = buckets.get_mut(pos) else { break };
+        if *cell == 0 {
+            *cell = slot_val;
+            return;
+        }
+        pos = pos.wrapping_add(1) & mask;
+    }
+}
+
 /// One [`GrowTable`] entry: the key's place in the byte stack and the definition bound for it.
 #[derive(Clone, Copy, Debug)]
 pub struct UniqueEntry {
@@ -1789,19 +1891,22 @@ pub struct UniqueEntry {
 }
 
 /// A [`UniqueRegistry`] with no limit but memory: (name, version) keys in a byte stack `B`, entries in
-/// `E`. A key's bytes are pushed before its entry, so an entry always names bytes that exist; a
-/// stack that cannot grow answers [`LookupError::NoMemory`] and the table is left as it was.
+/// `E`, indexed by an open-addressed power-of-two hash table. A key's bytes are pushed before its
+/// entry, so an entry always names bytes that exist; a stack or index that cannot grow answers
+/// [`LookupError::NoMemory`] and the table is left as it was.
 #[derive(Debug, Default)]
 pub struct GrowTable<E, B> {
     entries: E,
     bytes: B,
+    /// Open-addressed hash index: `0` is empty, `k` names entry `k - 1`.
+    buckets: alloc::vec::Vec<u32>,
 }
 
 impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
     /// A table over empty stacks `entries` and `bytes`.
     #[must_use]
     pub const fn new(entries: E, bytes: B) -> Self {
-        GrowTable { entries, bytes }
+        GrowTable { entries, bytes, buckets: alloc::vec::Vec::new() }
     }
 
     /// Entries recorded so far: a mark that [`GrowTable::truncate`] rolls back to.
@@ -1816,28 +1921,84 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
         self.entries.items().is_empty()
     }
 
-    /// Forget the entries recorded after mark `n` (a failed `dlopen` leaves no trace, plan §3).
+    /// Ensure the bucket table holds at least `next_len` entries at load factor <= 0.5.
+    fn ensure_buckets(&mut self, next_len: usize) -> Result<(), LookupError> {
+        let min_need = next_len.checked_mul(2).ok_or(LookupError::NoMemory)?;
+        if self.buckets.len() >= min_need {
+            return Ok(());
+        }
+        let new_cap = min_need.max(UNIQUE_MIN_BUCKETS).checked_next_power_of_two().ok_or(LookupError::NoMemory)?;
+        let mut fresh = alloc::vec::Vec::new();
+        fresh.try_reserve_exact(new_cap).map_err(|_| LookupError::NoMemory)?;
+        #[allow(clippy::disallowed_methods)] // exact capacity reserved above, so resize cannot allocate
+        fresh.resize(new_cap, 0u32);
+        for (i, e) in self.entries.items().iter().enumerate() {
+            let slot_val = u32::try_from(i.wrapping_add(1)).map_err(|_| LookupError::NoMemory)?;
+            insert_unique_bucket(&mut fresh, e.hash, slot_val);
+        }
+        self.buckets = fresh;
+        Ok(())
+    }
+
+    /// Rebuild the bucket table in place from the surviving entries in ascending index order.
+    fn rebuild_buckets(&mut self) {
+        if self.buckets.is_empty() {
+            return;
+        }
+        self.buckets.fill(0);
+        for (i, e) in self.entries.items().iter().enumerate() {
+            if let Ok(slot_val) = u32::try_from(i.wrapping_add(1)) {
+                insert_unique_bucket(&mut self.buckets, e.hash, slot_val);
+            }
+        }
+    }
+
+    /// Forget the entries recorded after mark `n` (a failed `dlopen` leaves no trace).
     pub fn truncate(&mut self, n: usize) {
         if let Some(e) = self.entries.items().get(n) {
             let at = e.at;
             self.entries.truncate(n);
             self.bytes.truncate(at);
+            self.rebuild_buckets();
         }
     }
 
     /// The first entry for (`name`, `version`) whose definition `keep` accepts: one link-map
-    /// namespace's entries when the table holds several (DL-22, a unique table per namespace).
+    /// namespace's entries when the table holds several.
     pub fn find_where(&self, name: &[u8], version: &[u8], keep: impl Fn(&Found) -> bool) -> Option<Found> {
-        let hash = symbols::gnu_hash(name);
+        let cap = self.buckets.len();
+        if cap == 0 {
+            return None;
+        }
+        let hash = unique_key_hash(name, version);
+        let entries = self.entries.items();
         let bytes = self.bytes.items();
-        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
-            let mid = e.at.checked_add(e.name_len)?;
-            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
-        };
-        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && keep(&e.found) && key(e) == Some((name, version))).map(|e| e.found)
+        let mask = cap.wrapping_sub(1);
+        let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+        for _ in 0..cap {
+            let slot = self.buckets.get(pos).copied().unwrap_or(0);
+            if slot == 0 {
+                return None;
+            }
+            let idx = usize::try_from(slot.wrapping_sub(1)).unwrap_or(usize::MAX);
+            if let Some(e) = entries.get(idx)
+                && e.hash == hash
+                && e.name_len == name.len()
+                && e.version_len == version.len()
+                && keep(&e.found)
+                && let Some(mid) = e.at.checked_add(e.name_len)
+                && let Some(end) = mid.checked_add(e.version_len)
+                && bytes.get(e.at..mid) == Some(name)
+                && bytes.get(mid..end) == Some(version)
+            {
+                return Some(e.found);
+            }
+            pos = pos.wrapping_add(1) & mask;
+        }
+        None
     }
 
-    /// The defining objects of the entries recorded after mark `from` (each is pinned: design §5).
+    /// The defining objects of the entries recorded after mark `from`.
     pub fn owners(&self, from: usize) -> impl Iterator<Item = usize> + '_ {
         self.entries.items().get(from..).unwrap_or(&[]).iter().map(|e| e.found.obj)
     }
@@ -1845,26 +2006,26 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
 
 impl<E: Stack<UniqueEntry>, B: Stack<u8>> UniqueRegistry for GrowTable<E, B> {
     fn find(&self, name: &[u8], version: &[u8]) -> Option<Found> {
-        let hash = symbols::gnu_hash(name);
-        let bytes = self.bytes.items();
-        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
-            let mid = e.at.checked_add(e.name_len)?;
-            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
-        };
-        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && key(e) == Some((name, version))).map(|e| e.found)
+        self.find_where(name, version, |_| true)
     }
 
     fn record(&mut self, name: &[u8], version: &[u8], found: Found) -> Result<(), LookupError> {
+        let idx = self.entries.items().len();
+        let next_len = idx.checked_add(1).ok_or(LookupError::NoMemory)?;
+        let slot_val = u32::try_from(next_len).map_err(|_| LookupError::NoMemory)?;
+        self.ensure_buckets(next_len)?;
         let at = self.bytes.items().len();
         if !self.bytes.try_extend(name) || !self.bytes.try_extend(version) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
         }
-        let e = UniqueEntry { hash: symbols::gnu_hash(name), at, name_len: name.len(), version_len: version.len(), found };
+        let hash = unique_key_hash(name, version);
+        let e = UniqueEntry { hash, at, name_len: name.len(), version_len: version.len(), found };
         if !self.entries.try_extend(&[e]) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
         }
+        insert_unique_bucket(&mut self.buckets, hash, slot_val);
         Ok(())
     }
 }

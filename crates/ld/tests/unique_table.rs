@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, clippy::cast_possible_truncation)]
 
 use niji_ld::elf::Sym;
-use niji_ld::reloc::{GrowTable, RelocError, Stack, UniqueEntry};
+use niji_ld::reloc::{unique_key_hash, GrowTable, RelocError, Stack, UniqueEntry};
 use niji_ld::symbols::{Def, Found, LookupError, UniqueRegistry, UNIQUE_NO_MEMORY};
 
 /// A `Vec` that refuses to hold more than `cap` items.
@@ -101,4 +101,126 @@ fn unique_table_out_of_memory_keeps_the_table_and_says_what_ran_out() {
     let s = String::from_utf8_lossy(text);
     assert!(s.contains("cannot allocate memory") && s.contains("unique symbol table") && !s.contains("malformed"), "{s}");
     assert_eq!(RelocError::Lookup(LookupError::NoSymtab).message(), b"malformed symbol tables\n", "a real table fault still says so");
+}
+
+/// s27_1_g_0: colliding bucket indices, duplicate `(name, version)` entries across namespaces via
+/// `find_where`, and `truncate` rollback preserve exact insertion order and probe chains.
+#[test]
+fn s27_1_g_0_unique_table_collisions_find_where_order_and_truncate_chains() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    // Find 8 distinct names that map to the exact same low 5 bits (bucket 0 mod 32) to force a
+    // long linear-probe cluster.
+    let mut cluster: Vec<Vec<u8>> = Vec::new();
+    for k in 0..10_000usize {
+        let cand = format!("sym_cluster_{k}").into_bytes();
+        if (unique_key_hash(&cand, b"") & 31) == 0 {
+            cluster.push(cand);
+            if cluster.len() == 8 {
+                break;
+            }
+        }
+    }
+    assert_eq!(cluster.len(), 8);
+    for (i, name) in cluster.iter().enumerate() {
+        t.record(name, b"", found(i + 1, i as u64)).unwrap();
+    }
+    // Duplicate key for cluster[0] in a second namespace (obj 100 and obj 200).
+    let mark = t.len();
+    t.record(&cluster[0], b"", found(100, 100)).unwrap();
+    t.record(&cluster[0], b"", found(200, 200)).unwrap();
+    // Same name, distinct versions must not collide into each other's result.
+    t.record(&cluster[0], b"VER_A", found(101, 101)).unwrap();
+    t.record(&cluster[0], b"VER_B", found(102, 102)).unwrap();
+
+    // `find_where` returns the FIRST matching entry in insertion order.
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj >= 100), Some(found(100, 100)));
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj == 200), Some(found(200, 200)));
+    assert_eq!(t.find(&cluster[0], b""), Some(found(1, 0)));
+    assert_eq!(t.find(&cluster[0], b"VER_A"), Some(found(101, 101)));
+    assert_eq!(t.find(&cluster[0], b"VER_B"), Some(found(102, 102)));
+
+    // Truncating removes the tail of the probe cluster without breaking lookups of earlier entries.
+    t.truncate(mark);
+    assert_eq!(t.find_where(&cluster[0], b"", |f| f.obj >= 100), None);
+    assert_eq!(t.find(&cluster[0], b"VER_A"), None);
+    for (i, name) in cluster.iter().enumerate() {
+        assert_eq!(t.find(name, b""), Some(found(i + 1, i as u64)), "cluster entry {i} intact after truncate");
+    }
+
+    // Truncating into the middle of the cluster and re-inserting keeps remaining entries reachable.
+    t.truncate(4);
+    for (i, name) in cluster[..4].iter().enumerate() {
+        assert_eq!(t.find(name, b""), Some(found(i + 1, i as u64)));
+    }
+    for name in &cluster[4..8] {
+        assert_eq!(t.find(name, b""), None);
+    }
+    t.record(&cluster[7], b"", found(77, 77)).unwrap();
+    assert_eq!(t.find(&cluster[7], b""), Some(found(77, 77)));
+}
+
+/// s27_1_g_0: repeated `record` and `truncate` rollback cycles (as from failed `dlopen` attempts)
+/// reclaim bucket slots so later unique symbols at fresh indices are never dropped when the table
+/// stays small.
+#[test]
+fn s27_1_g_0_unique_table_repeated_truncate_reclaims_buckets() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    t.record(b"anchor_sym", b"", found(1, 1)).unwrap();
+    let mark = t.len();
+    for round in 0..64usize {
+        let name = format!("rolled_back_sym_{round}").into_bytes();
+        t.record(&name, b"", found(2, round as u64)).unwrap();
+        assert_eq!(t.find(&name, b""), Some(found(2, round as u64)), "round {round} visible before rollback");
+        t.truncate(mark);
+        assert_eq!(t.find(&name, b""), None, "round {round} gone after rollback");
+    }
+    t.record(b"final_sym", b"", found(3, 99)).unwrap();
+    t.record(b"final_sym_2", b"", found(4, 100)).unwrap();
+    assert_eq!(t.find(b"anchor_sym", b""), Some(found(1, 1)));
+    assert_eq!(t.find(b"rolled_back_sym_0", b""), None);
+    assert_eq!(t.find(b"final_sym", b""), Some(found(3, 99)), "first new key after rollbacks must be indexed");
+    assert_eq!(t.find(b"final_sym_2", b""), Some(found(4, 100)), "second new key at fresh index must not be dropped by stale buckets");
+}
+
+/// s27_1_g_0: `truncate` clears stale bucket slots so re-inserting duplicate keys after a rollback
+/// preserves first-recorded lookup order instead of aliasing a later entry.
+#[test]
+fn s27_1_g_0_unique_table_truncate_clears_stale_probe_order() {
+    let mut t: GrowTable<Vec<UniqueEntry>, Vec<u8>> = GrowTable::new(Vec::new(), Vec::new());
+    let mut bucket0: Vec<Vec<u8>> = Vec::new();
+    let mut away: Option<Vec<u8>> = None;
+    for k in 0..10_000usize {
+        let cand = format!("stale_probe_{k}").into_bytes();
+        let b = unique_key_hash(&cand, b"") & 15;
+        if b == 0 && bucket0.len() < 2 {
+            bucket0.push(cand);
+        } else if b == 8 && away.is_none() {
+            away = Some(cand);
+        }
+        if bucket0.len() == 2 && away.is_some() {
+            break;
+        }
+    }
+    assert_eq!(bucket0.len(), 2);
+    let away = away.unwrap();
+    let (anchor, dup_key) = (&bucket0[0], &bucket0[1]);
+
+    // Entry 0 occupies bucket 0, entry 1 occupies bucket 8, entry 2 probes into bucket 1.
+    t.record(anchor, b"", found(1, 1)).unwrap();
+    let mark = t.len();
+    t.record(&away, b"", found(2, 2)).unwrap();
+    t.record(dup_key, b"", found(3, 3)).unwrap();
+    t.truncate(mark);
+    assert_eq!(t.find(anchor, b""), Some(found(1, 1)));
+    assert_eq!(t.find(&away, b""), None);
+    assert_eq!(t.find(dup_key, b""), None);
+
+    // Re-insert `dup_key` twice: if bucket 1 kept stale slot 3, `find` would hit entry 2 (obj 20)
+    // before entry 1 (obj 10).
+    t.record(dup_key, b"", found(10, 10)).unwrap();
+    t.record(dup_key, b"", found(20, 20)).unwrap();
+    assert_eq!(t.find(dup_key, b""), Some(found(10, 10)), "first definition after rollback must win");
+    assert_eq!(t.find_where(dup_key, b"", |f| f.obj == 20), Some(found(20, 20)));
+    assert_eq!(t.find(anchor, b""), Some(found(1, 1)));
+    assert_eq!(t.find(&away, b""), None);
 }

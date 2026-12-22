@@ -358,3 +358,10 @@ fn refused_overflow_read_falls_back_to_uid_map() {
 fn refused_overflow_and_uid_map_trust_no_zone_file() {
     expect("both_refused_zone", true);
 }
+
+/// no spec clause (user_namespaces(7): `/proc/sys/kernel/overflowuid` parses to the kernel's
+/// overflow user ID, trailing newline included).
+#[test]
+fn overflow_uid_reads_proc_value() {
+    assert_eq!(OverflowUid::new().get(&CSys), Some(overflow()));
+}
