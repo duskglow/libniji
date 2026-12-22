@@ -793,15 +793,17 @@ pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut 
 
 /// Exclusive writable view of a stream buffer, bounded to `_scope`, for the closure-free
 /// `fwrite`/`fputs` front leaf so LLVM keeps the fast path frameless without bloating `printf`.
+/// Returns `None` on empty/null/oversized bounds so the leaf branches directly to the slow path
+/// without materialising a dangling empty slice.
 #[inline(always)]
-pub(crate) fn stream_bytes_mut_front<'a>(_scope: &'a mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> &'a mut [u8] {
+pub(crate) fn stream_bytes_mut_front<'a>(_scope: &'a mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> Option<&'a mut [u8]> {
     if len == 0 || addr == 0 || isize::try_from(len).is_err() {
-        return &mut [];
+        return None;
     }
     // UNSAFE(slice): as `with_stream_bytes`, exclusively bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `_scope`.
-    unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }
+    Some(unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) })
 }
 
 /// The byte at `_IO_read_ptr` of an open published read window (GETC-PUTC-FASTPATH, D-12.19).
