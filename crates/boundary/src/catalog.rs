@@ -203,11 +203,11 @@ fn open_image(path: &[u8], text: bool) -> Load {
 
 impl intl::Host for Catalogs {
     fn bytes_at(&self, addr: usize, len: usize) -> &[u8] {
-        if len == 0 || addr == 0 { &[] } else { conv::mapped_bytes_for_catalog(self, addr, len) }
+        conv::mapped_bytes_for_catalog(self, addr, len)
     }
 
     fn words_at(&self, addr: usize, n: usize) -> &[AtomicUsize] {
-        if n == 0 || addr == 0 { &[] } else { tb::words64_for_catalog(self, addr, n) }
+        tb::words64_for_catalog(self, addr, n)
     }
 
     fn load(&self, path: &[u8]) -> Load {

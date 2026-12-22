@@ -43,7 +43,7 @@ impl Objects for Glue {
 
     fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8] {
         // Permanently mapped locale file or charmap (never unmapped once installed).
-        if len == 0 { &[] } else { conv::permanent_bytes(addr, len) }
+        conv::permanent_bytes(addr, len)
     }
 
     fn charmap_at(&self, addr: usize) -> &'static niji::charmap::Charmap {
@@ -57,7 +57,7 @@ impl Objects for Glue {
     fn words_at(&self, addr: usize, n: usize) -> &'static [AtomicUsize] {
         // A lookup index chunk or the charmap table: a leaked heap allocation of `n` words,
         // never freed for the rest of the process.
-        if n == 0 || addr == 0 { &[] } else { tb::permanent_words64(addr, n) }
+        tb::permanent_words64(addr, n)
     }
 }
 
@@ -94,23 +94,23 @@ impl Permanent for Glue {
 /// Consumed by value in [`tb::permanent_uninit_slice`] / [`tb::permanent_uninit`] so each
 /// region can be turned into `&'static mut` at most once.
 pub(crate) struct PermAlloc {
-    addr: usize,
-    size: usize,
-    align: usize,
+    addr: core::num::NonZeroUsize,
+    size: u32,
+    align: u16,
 }
 
 impl PermAlloc {
     #[inline(always)]
     pub(crate) fn addr(&self) -> usize {
-        self.addr
+        self.addr.get()
     }
     #[inline(always)]
     pub(crate) fn size(&self) -> usize {
-        self.size
+        usize::try_from(self.size).unwrap_or(0)
     }
     #[inline(always)]
     pub(crate) fn align(&self) -> usize {
-        self.align
+        usize::from(self.align)
     }
 }
 
@@ -164,11 +164,20 @@ pub(crate) fn set_perm_bounds(next: usize, end: usize) {
 #[cold]
 #[inline(never)]
 pub(crate) fn perm_place(size: usize, align: usize) -> KResult<PermAlloc> {
+    let Ok(align_u16) = u16::try_from(align) else {
+        return Err(Errno::EINVAL);
+    };
     if !align.is_power_of_two() {
         return Err(Errno::EINVAL);
     }
+    let Ok(size_u32) = u32::try_from(size) else {
+        return Err(Errno::ENOMEM);
+    };
     if size == 0 {
-        return Ok(PermAlloc { addr: align, size: 0, align });
+        let Some(addr) = core::num::NonZeroUsize::new(align) else {
+            return Err(Errno::EINVAL);
+        };
+        return Ok(PermAlloc { addr, size: 0, align: align_u16 });
     }
     let _g = PERM_LOCK.lock(&CSys);
     let mask = align.wrapping_sub(1);
@@ -201,7 +210,10 @@ pub(crate) fn perm_place(size: usize, align: usize) -> KResult<PermAlloc> {
     } else {
         PERM_NEXT.store(at.saturating_add(size), Relaxed);
     }
-    Ok(PermAlloc { addr: at, size, align })
+    let Some(addr) = core::num::NonZeroUsize::new(at) else {
+        return Err(Errno::ENOMEM);
+    };
+    Ok(PermAlloc { addr, size: size_u32, align: align_u16 })
 }
 
 /// `f` with `path` as a kernel path (NUL-terminated in a buffer).
@@ -300,6 +312,8 @@ impl Mapper for Glue {
         let _ = crate::raw::munmap(addr, len);
     }
 
+    #[cold]
+    #[inline(never)]
     fn mapping_equals(&self, addr: usize, len: usize, other: &[u8]) -> bool {
         if len != other.len() {
             return false;

@@ -118,7 +118,6 @@ impl Env for Glue {
         tb::stream_bytes_read(self, addr, len)
     }
 
-    #[inline(always)]
     fn with_bytes_mut<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
         tb::with_stream_bytes(addr, len, f)
     }

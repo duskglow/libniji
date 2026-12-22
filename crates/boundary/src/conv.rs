@@ -2786,7 +2786,7 @@ pub(crate) fn own_bytes<'a>(_scope: &'a mut Scope<'_>, addr: usize, len: usize) 
 
 /// Run `f` on the first `len` bytes of a block the library allocated for its own results,
 /// scoping the mutable borrow strictly to `f`. Crate-private contract: as [`with_own_record`].
-#[inline(always)]
+#[inline]
 pub(crate) fn with_own_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> Option<R> {
     with_mut_scope(|scope| own_bytes(scope, addr, len).map(f))
 }
@@ -2794,33 +2794,33 @@ pub(crate) fn with_own_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8
 /// The `len` read-only bytes at `addr`, bounded to `_scope`. Crate-private contract: `len` bytes
 /// at `addr` are mapped, readable, and unmodified for the lifetime of `_scope`.
 pub(crate) fn mapped_bytes<'a>(_scope: &'a Scope<'_>, addr: usize, len: usize) -> &'a [u8] {
-    if addr == 0 || isize::try_from(len).is_err() {
+    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
     // UNSAFE(slice): the contract above, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: mapped and readable for the lifetime of `_scope`.
     unsafe {
-        bytes_at(addr, len)
+        core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<u8>(addr), len)
     }
 }
 
 /// Run `f` on `len` read-only bytes at `addr`, scoping the borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_mapped_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&[u8]) -> R) -> R {
     with_scope(|scope| f(mapped_bytes(scope, addr, len)))
 }
 
 /// [`mapped_bytes`] scoped to a [`crate::catalog::Catalogs`] trait receiver (`intl::Host::bytes_at`).
 pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, len: usize) -> &[u8] {
-    if addr == 0 || isize::try_from(len).is_err() {
+    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
     // UNSAFE(slice): catalog image or leaked string bytes, bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: mapped and readable for the lifetime of `_scope`.
     unsafe {
-        bytes_at(addr, len)
+        core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<u8>(addr), len)
     }
 }
 
@@ -2828,7 +2828,7 @@ pub(crate) fn mapped_bytes_for_catalog(_scope: &crate::catalog::Catalogs, addr: 
 /// freed, or mutated for the rest of the process (recorded `global_locale` file mappings and
 /// interned names, and leaked `fmtmsg` severity strings).
 pub(crate) fn permanent_bytes(addr: usize, len: usize) -> &'static [u8] {
-    if addr == 0 || isize::try_from(len).is_err() {
+    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &[];
     }
     // UNSAFE(slice): permanently mapped or leaked read-only bytes.
@@ -2836,7 +2836,7 @@ pub(crate) fn permanent_bytes(addr: usize, len: usize) -> &'static [u8] {
     // SAFETY: caller's contract: `addr..addr + len` is leaked or permanently mapped read-only
     // and never unmapped or written for the rest of the process.
     unsafe {
-        bytes_at(addr, len)
+        core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<u8>(addr), len)
     }
 }
 

@@ -649,7 +649,7 @@ pub(crate) fn file_words<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) ->
 }
 
 /// Run `f` with the words of a `FILE` at `addr`, scoping the borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_file_words<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> Option<R> {
     crate::conv::with_scope(|scope| file_words(scope, addr).map(f))
 }
@@ -680,7 +680,7 @@ pub(crate) fn file_words_trusted<'a>(_scope: &'a crate::conv::Scope<'_>, addr: u
 }
 
 /// Run `f` with [`file_words_trusted`], scoping the borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_file_words_trusted<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> R {
     crate::conv::with_scope(|scope| f(file_words_trusted(scope, addr)))
 }
@@ -752,7 +752,7 @@ pub(crate) fn stream_bytes_read(_scope: &crate::stdio::Glue, addr: usize, len: u
 /// Run `f` with exclusive writable access to `len` bytes of stream memory at `addr` (a buffer,
 /// an `fmemopen` buffer, a growing buffer), scoping the `&mut [u8]` borrow strictly to `f`.
 /// Crate-private contract: `len` bytes at `addr` stay valid, writable, and unaliased for `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
     let s = if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         &mut []
@@ -903,10 +903,14 @@ pub(crate) const ICONV_WORDS: usize = 7;
 /// The words in `struct __locale_struct` (13 + 3 + 13).
 pub(crate) const LOCALE_WORDS: usize = 29;
 
+/// Maximum number of 8-byte words whose byte size fits in `isize::MAX`.
+const MAX_WORDS64: usize = usize::MAX >> 4;
+const _: () = assert!(size_of::<AtomicUsize>() == 8);
+
 /// The `n` 64-bit atomic words at `addr` owned by the runtime or heap, bounded to `_scope`.
 /// Returns empty for NULL, misaligned, or oversized `n`.
 pub(crate) fn words64<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize, n: usize) -> &'a [AtomicUsize] {
-    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
     // UNSAFE(slice): the library's own live memory, bounded to `_scope`.
@@ -918,14 +922,14 @@ pub(crate) fn words64<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize, n: us
 }
 
 /// Run `f` on `n` 64-bit atomic words at `addr`, scoping the borrow strictly to `f`.
-#[inline(always)]
+#[inline]
 pub(crate) fn with_words64<R>(addr: usize, n: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> R {
     crate::conv::with_scope(|scope| f(words64(scope, addr, n)))
 }
 
 /// [`words64`] scoped to [`crate::heap::BlockMem`] (`Mem::words`).
 pub(crate) fn words64_for_mem(_scope: &crate::heap::BlockMem, addr: usize, n: usize) -> &[AtomicUsize] {
-    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
     // UNSAFE(slice): heap debug metadata words, bounded to `_scope`.
@@ -938,7 +942,7 @@ pub(crate) fn words64_for_mem(_scope: &crate::heap::BlockMem, addr: usize, n: us
 
 /// [`words64`] scoped to [`crate::sync::ThreadCtx`] (`Ctx::links`).
 pub(crate) fn words64_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize, n: usize) -> &[AtomicUsize] {
-    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
     // UNSAFE(slice): robust-list entry links, bounded to `_scope`.
@@ -951,7 +955,7 @@ pub(crate) fn words64_for_sync(_scope: &crate::sync::ThreadCtx, addr: usize, n: 
 
 /// [`words64`] scoped to [`crate::catalog::Catalogs`] (`intl::Host::words_at`).
 pub(crate) fn words64_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize, n: usize) -> &[AtomicUsize] {
-    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
     // UNSAFE(slice): catalog record words, bounded to `_scope`.
@@ -966,7 +970,7 @@ pub(crate) fn words64_for_catalog(_scope: &crate::catalog::Catalogs, addr: usize
 /// atomic pools and leaked tables (`global_locale`, `sync::NAMED_MORE`, `fork` atfork nodes, and
 /// the grow-only recycled node pools of `aio`, `mqueue`, `timer`, and `stacks`).
 pub(crate) fn permanent_words64(addr: usize, n: usize) -> &'static [AtomicUsize] {
-    if addr == 0 || !addr.is_multiple_of(8) || n.checked_mul(8).is_none_or(|b| isize::try_from(b).is_err()) {
+    if n == 0 || addr == 0 || !addr.is_multiple_of(8) || n > MAX_WORDS64 {
         return &[];
     }
     // UNSAFE(slice): genuinely permanent leaked atomic table.
@@ -988,7 +992,7 @@ pub(crate) fn permanent_uninit_slice<T>(alloc: crate::locale::PermAlloc, n: usiz
     if n == 0 {
         return Some(&mut []);
     }
-    if alloc.addr() == 0 || alloc.addr().checked_rem(align_of::<T>()) != Some(0) {
+    if alloc.addr() & align_of::<T>().wrapping_sub(1) != 0 {
         return None;
     }
     // UNSAFE(slice): unique permanent arena slice consumed linearly from `PermAlloc`.
@@ -1006,7 +1010,7 @@ pub(crate) fn permanent_uninit<T>(alloc: crate::locale::PermAlloc) -> Option<&'s
     if alloc.size() < size_of::<T>() || alloc.align() < align_of::<T>() {
         return None;
     }
-    if alloc.addr() == 0 || alloc.addr().checked_rem(align_of::<T>()) != Some(0) {
+    if alloc.addr() & align_of::<T>().wrapping_sub(1) != 0 {
         return None;
     }
     // UNSAFE(slice): unique permanent arena slot consumed linearly from `PermAlloc`.
