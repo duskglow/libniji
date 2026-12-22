@@ -1511,7 +1511,7 @@ int main(int argc, char **argv) {
 /// (to a startup `-z lazy` library function and to `fork()`/`waitpid()` in `libc.so.6`). Guarded by
 /// `alarm(15)` so any `CALL` lock contention/deadlock fails immediately.
 #[test]
-fn s27_1_c_1_2_lazy_plt_in_thread_spawned_by_dlopen_constructor_does_not_deadlock() {
+fn s27_1_c_1_2_lazy_plt_from_dlopen_constructor_thread_does_not_deadlock() {
     let Some((d, ld, libc, crt1)) = setup("lazy-ctor-lock") else { return };
     let so = |out: &str, src: &str, extra: &[&str]| {
         let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1", "-fplt", "-Wl,-z,lazy"];
