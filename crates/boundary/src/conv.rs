@@ -1231,8 +1231,31 @@ pub(crate) unsafe fn with_ctext<R>(f: impl for<'id> FnOnce(CText<'id>) -> R) -> 
     f(CText(core::marker::PhantomData))
 }
 
+/// Run `f` with a scoped [`CText`] and an in-contract byte-copy callback (for `obstack_newchunk`).
+///
+/// # Safety
+/// As [`with_ctext`], plus every `(from, to, len)` passed to the copy callback names valid,
+/// non-overlapping byte spans owned by the C contract.
+#[inline(always)]
+// UNSAFE(slice): text and byte copies reached through saved addresses rely on the C contract.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn with_ctext_copy<R>(f: impl for<'id> FnOnce(CText<'id>, fn(usize, usize, usize)) -> R) -> R {
+    let copy: fn(usize, usize, usize) = |from, to, len| {
+        // UNSAFE(slice): see `with_ctext_copy`.
+        #[allow(unsafe_code)]
+        // SAFETY: upheld by the caller of `with_ctext_copy`.
+        unsafe {
+            copy_at(from, to, len)
+        }
+    };
+    f(CText(core::marker::PhantomData), copy)
+}
+
 impl niji_legacy::string_compat::TextAt<u8> for CText<'_> {
-    type Text<'t> = crate::strz::ZText<'t, u8>;
+    type Text<'t>
+        = crate::strz::ZText<'t, u8>
+    where
+        Self: 't;
 
     fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, u8>> {
         // UNSAFE(slice): see `ctext`.
@@ -1252,7 +1275,10 @@ impl niji_legacy::string_compat::TextAt<u8> for CText<'_> {
 }
 
 impl niji_legacy::string_compat::TextAt<i32> for CText<'_> {
-    type Text<'t> = crate::strz::ZText<'t, i32>;
+    type Text<'t>
+        = crate::strz::ZText<'t, i32>
+    where
+        Self: 't;
 
     fn text_at(&mut self, addr: usize) -> Option<crate::strz::ZText<'_, i32>> {
         // UNSAFE(slice): see `ctext`.

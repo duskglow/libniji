@@ -239,9 +239,24 @@ const R_X86_64_IRELATIVE: usize = 37;
 /// (the target words lie in `.got`, which RELRO covers).
 // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
 #[inline(always)]
-// UNSAFE(extern): calls the C/assembly FFI layer.
-#[allow(unsafe_code)]
 fn apply_irelative() {
+    #[inline(always)]
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
+    fn run(start: usize, n: usize, mut mem: conv::CText<'_>) {
+        for i in 0..n {
+            let w = i.wrapping_mul(3);
+            let (offset, info, addend) = (mem.word(start, w), mem.word(start, w.wrapping_add(1)), mem.word(start, w.wrapping_add(2)));
+            // ARCH(x86_64): the IRELATIVE relocation number; aarch64 has its own (AAELF64, A-6)
+            if info & 0xffff_ffff != R_X86_64_IRELATIVE {
+                die(b"unexpected relocation type in a static executable's .rela.iplt");
+            }
+            let target = usize::from_ne_bytes(
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call0(addend) }.to_ne_bytes());
+            mem.set_word(offset, 0, target);
+        }
+    }
     let (start, end) = (ffi::niji_link_rela_iplt_start(), ffi::niji_link_rela_iplt_end());
     // `Elf64_Rela`: r_offset, r_info, r_addend.
     let n = end.saturating_sub(start) / 24;
@@ -250,20 +265,7 @@ fn apply_irelative() {
     // SAFETY: the linker's `__rela_iplt_start`/`_end` delimit `Elf64_Rela` entries of the loaded
     // executable, and each `r_offset` is a writable word of its data (not yet protected).
     unsafe {
-        conv::with_ctext(|mut mem| {
-            for i in 0..n {
-                let w = i.wrapping_mul(3);
-                let (offset, info, addend) = (mem.word(start, w), mem.word(start, w.wrapping_add(1)), mem.word(start, w.wrapping_add(2)));
-                // ARCH(x86_64): the IRELATIVE relocation number; aarch64 has its own (AAELF64, A-6)
-                if info & 0xffff_ffff != R_X86_64_IRELATIVE {
-                    die(b"unexpected relocation type in a static executable's .rela.iplt");
-                }
-                let target = usize::from_ne_bytes(
-                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-                    unsafe { ffi::niji_machine_call0(addend) }.to_ne_bytes());
-                mem.set_word(offset, 0, target);
-            }
-        });
+        conv::with_ctext(|mem| run(start, n, mem));
     }
 }
 

@@ -285,7 +285,7 @@ pub extern "C" fn _obstack_begin_1(h: Option<&mut struct_obstack>, size: c_int, 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_newchunk(h: Option<&mut struct_obstack>, length: c_int) {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::unit(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_newchunk(o, conv::nonneg(length), mem, conv::CCalls, |f, t, len| unsafe { conv::copy_at(f, t, len) }, heap::obstack_handler())) }))
+    ret::unit(conv::req(h).map(|o| unsafe { conv::with_ctext_copy(|mem, copy| obstack::obstack_newchunk(o, conv::nonneg(length), mem, conv::CCalls, copy, heap::obstack_handler())) }))
 }}
 
 export! { "GLIBC_2.2.5";

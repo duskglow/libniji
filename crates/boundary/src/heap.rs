@@ -495,22 +495,8 @@ pub(crate) fn obstack_grow_room(_: Alloc<'_>, o: &mut niji_abi::layout::struct_o
     #[allow(unsafe_code)]
     // SAFETY: the obstack's chunk and object addresses are its own allocations (§3.4).
     unsafe {
-        crate::conv::with_ctext(|mem| {
-            niji_legacy::obstack::obstack_newchunk(
-                o,
-                len,
-                mem,
-                crate::conv::CCalls,
-                |f, t, n| {
-                    // UNSAFE(slice): copying the object between the obstack's chunks.
-                    #[allow(unsafe_code)]
-                    // SAFETY: both ranges are inside the obstack's chunks.
-                    unsafe {
-                        crate::conv::copy_at(f, t, n)
-                    }
-                },
-                obstack_handler(),
-            );
+        crate::conv::with_ctext_copy(|mem, copy| {
+            niji_legacy::obstack::obstack_newchunk(o, len, mem, crate::conv::CCalls, copy, obstack_handler());
         });
     }
 }
