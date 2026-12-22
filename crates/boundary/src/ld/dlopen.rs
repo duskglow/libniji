@@ -118,19 +118,106 @@ struct UniqueRow {
     alive: bool,
 }
 
-/// The unique-symbol table: (name, version) keys and the bytes of their strings, each in its own
-/// mapping that grows as needed (no count of unique names is too many; C++ libraries define
-/// hundreds). Only a failed mapping makes the binding that needed the entry fail, with a text that
-/// says memory ran out. All-zero is the empty table.
+/// Minimum power-of-two bucket count for a non-empty [`Unique`] hash index.
+const UNIQUE_MIN_BUCKETS: usize = 16;
+
+/// Insert `slot_val` (1-based entry index) into a power-of-two linear-probing bucket slice.
+fn insert_unique_bucket(buckets: &mut [u32], hash: u32, slot_val: u32) {
+    let cap = buckets.len();
+    if cap == 0 {
+        return;
+    }
+    let mask = cap.wrapping_sub(1);
+    let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+    for _ in 0..cap {
+        let Some(cell) = buckets.get_mut(pos) else { break };
+        if *cell == 0 {
+            *cell = slot_val;
+            return;
+        }
+        pos = pos.wrapping_add(1) & mask;
+    }
+}
+
+/// The unique-symbol table: (name, version) keys and the bytes of their strings, indexed by a
+/// power-of-two open-addressed hash table, each in its own mapping that grows as needed. Only a
+/// failed mapping makes the binding that needed the entry fail, with a text that says memory ran
+/// out. All-zero is the empty table.
 #[repr(C)]
 struct Unique {
     entries: MapStack<UniqueRow>,
     bytes: MapStack<u8>,
+    /// Open-addressed hash index: `0` is empty, `k` names entry `k - 1`.
+    buckets: Wide<u32>,
+    /// Active power-of-two bucket count (`0` when empty; `<= buckets.cap()`).
+    bucket_cap: usize,
+    /// Number of alive entries currently indexed in `buckets`.
+    live: usize,
 }
 
 impl Unique {
+    #[cfg(test)]
+    const fn new_for_test() -> Self {
+        Self {
+            entries: MapStack::new_for_test(),
+            bytes: MapStack::new_for_test(),
+            buckets: Wide::new(),
+            bucket_cap: 0,
+            live: 0,
+        }
+    }
+
+    #[cfg(test)]
+    fn release_for_test(&mut self) {
+        self.entries.release_for_test();
+        self.bytes.release_for_test();
+        self.buckets.release();
+        self.bucket_cap = 0;
+        self.live = 0;
+    }
+
     fn len(&self) -> usize {
         self.entries.items().len()
+    }
+
+    /// Ensure `buckets` holds at least `next_live` entries at load factor <= 0.5.
+    fn ensure_buckets(&mut self, next_live: usize) -> bool {
+        let Some(min_need) = next_live.checked_mul(2) else { return false };
+        if self.bucket_cap >= min_need {
+            return true;
+        }
+        let Some(new_cap) = min_need.max(UNIQUE_MIN_BUCKETS).checked_next_power_of_two() else { return false };
+        if !self.buckets.reserve(new_cap) {
+            return false;
+        }
+        self.bucket_cap = new_cap;
+        self.rebuild_buckets();
+        true
+    }
+
+    /// Rebuild `buckets` in place from all alive entries in ascending index order.
+    fn rebuild_buckets(&mut self) {
+        let cap = self.bucket_cap;
+        if cap == 0 {
+            self.live = 0;
+            return;
+        }
+        let Some(buckets) = self.buckets.slice_mut(cap) else {
+            self.live = 0;
+            return;
+        };
+        buckets.fill(0);
+        let mut live = 0usize;
+        for (i, e) in self.entries.items().iter().enumerate() {
+            if !e.alive {
+                continue;
+            }
+            if let Ok(slot_val) = u32::try_from(i.wrapping_add(1)) {
+                insert_unique_bucket(buckets, e.hash, slot_val);
+                live = live.wrapping_add(1);
+            }
+        }
+        self.live = live;
     }
 
     fn truncate(&mut self, n: usize) {
@@ -138,33 +225,67 @@ impl Unique {
             let at = e.at;
             self.entries.truncate(n);
             self.bytes.truncate(at);
+            self.rebuild_buckets();
         }
     }
 
     fn find_where(&self, name: &[u8], version: &[u8], my_tag: u64, keep: impl Fn(&SymFound, bool) -> bool) -> Option<SymFound> {
-        let hash = symbols::gnu_hash(name);
+        let cap = self.bucket_cap;
+        if cap == 0 {
+            return None;
+        }
+        let buckets = self.buckets.all().get(..cap)?;
+        let hash = reloc::unique_key_hash(name, version);
+        let entries = self.entries.items();
         let bytes = self.bytes.items();
-        let key = |e: &UniqueRow| -> Option<(&[u8], &[u8])> {
-            let mid = e.at.checked_add(e.name_len)?;
-            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
-        };
-        self.entries
-            .items()
-            .iter()
-            .find(|e| e.alive && (e.pending_tag == 0 || e.pending_tag == my_tag) && e.hash == hash && e.name_len == name.len() && keep(&e.found, e.pending_tag != 0) && key(e) == Some((name, version)))
-            .map(|e| e.found)
+        let mask = cap.wrapping_sub(1);
+        let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+        for _ in 0..cap {
+            let slot = buckets.get(pos).copied().unwrap_or(0);
+            if slot == 0 {
+                return None;
+            }
+            let idx = usize::try_from(slot.wrapping_sub(1)).unwrap_or(usize::MAX);
+            if let Some(e) = entries.get(idx)
+                && e.alive
+                && (e.pending_tag == 0 || e.pending_tag == my_tag)
+                && e.hash == hash
+                && e.name_len == name.len()
+                && e.version_len == version.len()
+                && keep(&e.found, e.pending_tag != 0)
+                && let Some(mid) = e.at.checked_add(e.name_len)
+                && let Some(end) = mid.checked_add(e.version_len)
+                && bytes.get(e.at..mid) == Some(name)
+                && bytes.get(mid..end) == Some(version)
+            {
+                return Some(e.found);
+            }
+            pos = pos.wrapping_add(1) & mask;
+        }
+        None
     }
 
     fn record(&mut self, name: &[u8], version: &[u8], found: SymFound, pending_tag: u64) -> Result<(), LookupError> {
+        let idx = self.entries.items().len();
+        let slot_val = u32::try_from(idx.checked_add(1).ok_or(LookupError::NoMemory)?).map_err(|_| LookupError::NoMemory)?;
+        let next_live = self.live.checked_add(1).ok_or(LookupError::NoMemory)?;
+        if !self.ensure_buckets(next_live) {
+            return Err(LookupError::NoMemory);
+        }
         let at = self.bytes.items().len();
         if !self.bytes.try_extend(name) || !self.bytes.try_extend(version) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
         }
-        let row = UniqueRow { hash: symbols::gnu_hash(name), at, name_len: name.len(), version_len: version.len(), found, pending_tag, alive: true };
+        let hash = reloc::unique_key_hash(name, version);
+        let row = UniqueRow { hash, at, name_len: name.len(), version_len: version.len(), found, pending_tag, alive: true };
         if !self.entries.try_extend(&[row]) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
+        }
+        if let Some(buckets) = self.buckets.slice_mut(self.bucket_cap) {
+            insert_unique_bucket(buckets, hash, slot_val);
+            self.live = next_live;
         }
         Ok(())
     }
@@ -186,28 +307,43 @@ impl Unique {
 
     /// Invalidate entries recorded under `tag` or defined by objects in `base..k`.
     fn purge_tag(&mut self, tag: u64, base: usize, k: usize) {
+        let mut removed = false;
         for e in self.entries.items_mut() {
             if e.alive && ((tag != 0 && e.pending_tag == tag) || (base..k).contains(&e.found.obj)) {
                 e.alive = false;
+                removed = true;
             }
+        }
+        if removed {
+            self.rebuild_buckets();
         }
     }
 
     /// Invalidate entries defined by object `obj`.
     fn purge_obj(&mut self, obj: usize) {
+        let mut removed = false;
         for e in self.entries.items_mut() {
             if e.alive && e.found.obj == obj {
                 e.alive = false;
+                removed = true;
             }
+        }
+        if removed {
+            self.rebuild_buckets();
         }
     }
 
     /// Invalidate every uncommitted entry (e.g. after `fork` abandons another thread's Pass 2 load).
     fn purge_pending(&mut self) {
+        let mut removed = false;
         for e in self.entries.items_mut() {
             if e.alive && e.pending_tag != 0 {
                 e.alive = false;
+                removed = true;
             }
+        }
+        if removed {
+            self.rebuild_buckets();
         }
     }
 }
@@ -224,6 +360,21 @@ struct MapStack<T> {
 }
 
 impl<T: Copy> MapStack<T> {
+    #[cfg(test)]
+    const fn new_for_test() -> Self {
+        Self { at: 0, len: 0, cap: 0, _t: core::marker::PhantomData }
+    }
+
+    #[cfg(test)]
+    fn release_for_test(&mut self) {
+        if self.at != 0 {
+            let size = size_of::<T>().max(1);
+            let bytes = self.cap.saturating_mul(size).next_multiple_of(4096);
+            let _ = raw::munmap(self.at, bytes);
+            (self.at, self.len, self.cap) = (0, 0, 0);
+        }
+    }
+
     /// Room for `extra` more items; `false` when the mapping cannot be made or grown.
     fn reserve(&mut self, extra: usize) -> bool {
         let size = size_of::<T>().max(1);
@@ -509,6 +660,8 @@ struct Node {
     deps: Cell<(u32, u32)>,
     /// Its path (a span of the path arena, NUL after it): `$ORIGIN` and messages.
     path: Cell<(u32, u32)>,
+    /// Reserved capacity in the dependency arena for `binds` (fits in alignment padding before `fini`).
+    binds_cap: Cell<u32>,
     /// Its finalisation words: `DT_FINI_ARRAY` address and length, `DT_FINI`.
     fini: Cell<[u64; 3]>,
     /// A `dlopen`ed object's read-only file mapping (address, length), which its `Obj` reads.
@@ -596,6 +749,8 @@ struct Loader {
     /// Freed slots below `n` (unloaded, unmapped, their grace period over): a new set that fits in
     /// a run of them goes there instead of the top ([`settle`]).
     holes: Cell<usize>,
+    /// Count of slots currently reserved in flight (`loading == true`) during Pass 2 IFUNC resolution.
+    n_loading: Cell<usize>,
     /// A set went below the top at least once: index order is no longer load order, so the chain's
     /// tail is found by walking it ([`chain_tail`]).
     reordered: Cell<bool>,
@@ -662,6 +817,27 @@ fn with_scratch_mut<R>(l: &Loader, f: impl FnOnce(Option<&mut Scratch>) -> R) ->
     // Only the `STATE` lock holder calls this, non-recursively, and the borrow ends when `f` returns.
     let s = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<Scratch>(at) };
     f(Some(s))
+}
+
+/// Scope entries kept on the stack for `dlsym` and lazy binding before spilling to [`Scratch`].
+const SMALL_SCOPE: usize = 32;
+
+/// Ensure [`Scratch::scope`] and [`Scratch::local`] hold at least `n` entries when `n` exceeds
+/// [`SMALL_SCOPE`]. Called under `STATE`.
+#[cold]
+#[inline(never)]
+fn ensure_scope_scratch(l: &Loader, n: usize) -> bool {
+    if n <= SMALL_SCOPE {
+        return true;
+    }
+    if l.scratch.get() == 0 {
+        let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32 | MAP_NORESERVE_I32;
+        let Ok(at) = raw::mmap(0, size_of::<Scratch>(), map::PROT_READ | map::PROT_WRITE, flags, -1, 0) else {
+            return false;
+        };
+        l.scratch.set(at);
+    }
+    with_scratch_mut(l, |s| s.is_some_and(|s| s.scope.reserve(n) && s.local.reserve(n)))
 }
 
 /// `n` entries of scratch filled with `fill`: `inline` (the stack array within [`CAP`]) when it holds
@@ -1223,6 +1399,7 @@ fn cleanup_abandoned_loading() {
             l.holes.set(l.holes.get().saturating_add(1));
         }
     }
+    l.n_loading.set(0);
     if any {
         l.with_unique_mut(|u| u.purge_pending());
         let ng = l.n_global.get();
@@ -2589,7 +2766,11 @@ fn reclaim(l: &Loader) {
         l.holes.set(l.holes.get().saturating_sub(old_n.wrapping_sub(n)));
         l.n.set(n);
         let end = |(a, b): (u32, u32)| usize::try_from(a).unwrap_or(0).saturating_add(usize::try_from(b).unwrap_or(0));
-        let deps_top = l.nodes.upto(n).filter(|nd| !nd.gone.get()).map(|nd| end(nd.deps.get()).max(end(nd.binds.get()))).max().unwrap_or(0);
+        let binds_end = |nd: &Node| {
+            let (a, b) = nd.binds.get();
+            end((a, b.max(nd.binds_cap.get())))
+        };
+        let deps_top = l.nodes.upto(n).filter(|nd| !nd.gone.get()).map(|nd| end(nd.deps.get()).max(binds_end(nd))).max().unwrap_or(0);
         // A path stays until its slot is freed: an unloaded object in its grace period may still
         // be named to a reader standing on it (`l_name`, `dlpi_name`, `dli_fname`).
         let names_top = l.nodes.upto(n).filter(|nd| !nd.freed.get() && nd.path.get().1 > 0).map(|nd| end(nd.path.get()).saturating_add(1)).max().unwrap_or(0);
@@ -2680,7 +2861,9 @@ fn record_binds(l: &Loader, base: usize, k: usize, end: usize, b: &Binds) {
                 }
         }
         if let Some(nd) = l.nodes.get(i) {
-            nd.binds.set((u32::try_from(start).unwrap_or(0), u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0)));
+            let len = u32::try_from(l.deps.top().saturating_sub(start)).unwrap_or(0);
+            nd.binds.set((u32::try_from(start).unwrap_or(0), len));
+            nd.binds_cap.set(len);
         }
     }
 }
@@ -3018,6 +3201,7 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
     node.file.set((at, len));
     node.reserve.set((loaded.base, loaded.span));
     node.binds.set((0, 0));
+    node.binds_cap.set(0);
     node.finalising.set(false);
     node.gone.set(false);
     node.freed.set(false);
@@ -3318,11 +3502,16 @@ fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64) {
         w
     });
     l.n_global.set(w);
+    let mut cleared = 0usize;
     for i in base..k {
         if let Some(nd) = l.nodes.get(i) {
+            if nd.loading.get() {
+                cleared = cleared.saturating_add(1);
+            }
             free_slot(nd);
         }
     }
+    l.n_loading.set(l.n_loading.get().saturating_sub(cleared));
     l.holes.set(l.holes.get().saturating_add(k.saturating_sub(base)));
     reclaim(l);
 }
@@ -3338,6 +3527,7 @@ fn free_slot(nd: &Node) {
     nd.global.set(false);
     nd.deps.set((0, 0));
     nd.binds.set((0, 0));
+    nd.binds_cap.set(0);
     nd.dev.set(u64::MAX);
     nd.ino.set(u64::MAX.wrapping_sub(1));
 }
@@ -3408,6 +3598,7 @@ fn settle(l: &Loader, t: usize, k: usize) -> Option<usize> {
         d.global.set(false);
         d.fini.set([0; 3]);
         d.binds.set((0, 0));
+        d.binds_cap.set(0);
         d.root.set(0);
         d.finalising.set(false);
         d.gone.set(false);
@@ -4052,6 +4243,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         for i in base..k {
             l.nodes[i].loading.set(true);
         }
+        l.n_loading.set(l.n_loading.get().saturating_add(k.saturating_sub(base)));
         reserved = true;
         let saved_space = l.space.get();
         let saved_lazy = lazy::active();
@@ -4183,8 +4375,14 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         l.reordered.set(true);
         super::readers::reorder();
     }
-    for i in base..k {
-        l.nodes[i].loading.set(false);
+    if reserved {
+        let mut cleared = 0usize;
+        for i in base..k {
+            if l.nodes[i].loading.replace(false) {
+                cleared = cleared.saturating_add(1);
+            }
+        }
+        l.n_loading.set(l.n_loading.get().saturating_sub(cleared));
     }
     super::debug::change(niji_ld::debug::State::Add);
     for i in base..k {
@@ -4357,5 +4555,86 @@ fn reloc_text(l: &Loader, i: usize, e: RelocError<'_>) -> Fail {
             let msg = e.message();
             fail_parts(&[who, b": ", msg.strip_suffix(b"\n").unwrap_or(msg)])
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions
+)]
+mod tests {
+    use super::{SymFound, Unique};
+    use niji_ld::elf::Sym;
+    use niji_ld::symbols::Def;
+
+    fn sym_found(obj: usize, val: u64) -> SymFound {
+        let st = Sym { name: 0, info: 0x1a, other: 0, shndx: 1, value: val, size: 4 };
+        SymFound { obj, def: Def { sym: val as u32, st, version: 1, hidden: false } }
+    }
+
+    /// s27_1_g_0: loader `Unique` open-addressed hash table scales across thousands of symbols,
+    /// isolates pending Pass 2 tags, preserves duplicate-key namespace filtering order, and
+    /// cleanly rebuilds buckets on `truncate`, `purge_tag`, `purge_obj`, and `purge_pending`.
+    #[test]
+    fn s27_1_g_0_loader_unique_hash_pending_commit_and_purge() {
+        let mut u = Unique::new_for_test();
+        let names: std::vec::Vec<std::vec::Vec<u8>> = (0..1200).map(|k| std::format!("_ZN6loader6unique{k}E").into_bytes()).collect();
+        for (k, n) in names.iter().enumerate() {
+            let ver: &[u8] = if k % 3 == 0 { b"V1" } else { b"" };
+            u.record(n, ver, sym_found(k % 5, k as u64), 0).unwrap();
+        }
+        assert_eq!(u.live, 1200);
+        assert!(u.bucket_cap.is_power_of_two() && u.bucket_cap >= u.live * 2);
+
+        // Duplicate key in a second namespace (obj 10 vs obj 0): keep filter picks each accurately.
+        u.record(&names[0], b"V1", sym_found(10, 9999), 0).unwrap();
+        assert_eq!(u.find_where(&names[0], b"V1", 0, |f, _| f.obj < 5), Some(sym_found(0, 0)));
+        assert_eq!(u.find_where(&names[0], b"V1", 0, |f, _| f.obj == 10), Some(sym_found(10, 9999)));
+
+        // Pending Pass 2 tags: tag 7 visible only to tag 7 until committed; tag 9 purged on unwind.
+        let mark = u.len();
+        for k in 0..200usize {
+            let name = std::format!("_ZN4pend7sym{k}E").into_bytes();
+            let tag = if k < 120 { 7 } else { 9 };
+            let obj = if k < 120 { 20 } else { 21 };
+            u.record(&name, b"", sym_found(obj, k as u64), tag).unwrap();
+        }
+        assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), None);
+        assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 7, |_, _| true), Some(sym_found(20, 10)));
+        assert_eq!(u.find_where(b"_ZN4pend7sym150E", b"", 7, |_, _| true), None);
+        assert_eq!(u.find_where(b"_ZN4pend7sym150E", b"", 9, |_, _| true), Some(sym_found(21, 150)));
+
+        let mut owners = std::vec::Vec::new();
+        u.commit_tag(7, |obj| owners.push(obj));
+        assert_eq!(owners.len(), 120);
+        assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), Some(sym_found(20, 10)));
+
+        u.purge_tag(9, 21, 22);
+        assert_eq!(u.find_where(b"_ZN4pend7sym150E", b"", 9, |_, _| true), None);
+        assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), Some(sym_found(20, 10)));
+
+        // Purge by object invalidates obj 20 while keeping all 0..1200 committed rows reachable.
+        u.purge_obj(20);
+        assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), None);
+        for (k, n) in names.iter().enumerate() {
+            let ver: &[u8] = if k % 3 == 0 { b"V1" } else { b"" };
+            assert_eq!(u.find_where(n, ver, 0, |f, _| f.obj < 5), Some(sym_found(k % 5, k as u64)), "row {k}");
+        }
+
+        // Pending entry purged by purge_pending (fork abandonment).
+        u.record(b"_ZN4fork4pendE", b"", sym_found(30, 1), 42).unwrap();
+        u.purge_pending();
+        assert_eq!(u.find_where(b"_ZN4fork4pendE", b"", 42, |_, _| true), None);
+
+        // Truncate rolls back to mark and leaves earlier entries searchable.
+        u.truncate(mark);
+        assert_eq!(u.len(), mark);
+        assert_eq!(u.find_where(&names[1199], b"", 0, |_, _| true), Some(sym_found(1199 % 5, 1199)));
+        u.release_for_test();
     }
 }

@@ -499,3 +499,120 @@ fn s27_1_c_3_dlsym_default_wide_start_scope() {
     }
     std::fs::remove_dir_all(&d).ok();
 }
+
+
+/// Program for `s27_1_c_3_dlsym_many_objects_and_small_thread_stack`: opens 24 DSOs (exceeding
+/// the linear walk threshold for `holder()`), runs nested `dlsym` (`RTLD_DEFAULT`, `RTLD_NEXT`,
+/// handle, and IFUNC-reentrant `dlsym`) on a 16 KiB (`PTHREAD_STACK_MIN`) thread stack, unloads
+/// middle DSOs, and re-verifies lookups.
+const SMALL_STACK_PROG: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+
+static const char *dir;
+static void *handles[24];
+
+typedef int (*fn_t)(void);
+typedef void *(*look_t)(const char *);
+
+static void *worker(void *arg) {
+    (void)arg;
+    look_t d20_def = (look_t)dlsym(handles[20], "s20_default");
+    look_t d20_nxt = (look_t)dlsym(handles[20], "s20_next");
+    if (!d20_def || !d20_nxt) return (void *)1;
+    fn_t f0 = (fn_t)d20_def("sym0");
+    fn_t f23 = (fn_t)d20_def("sym23");
+    if (!f0 || f0() != 0 || !f23 || f23() != 23) return (void *)2;
+    fn_t fnxt = (fn_t)d20_nxt("shared_fn");
+    if (!fnxt || fnxt() != 200) return (void *)3;
+    fn_t nested = (fn_t)dlsym(handles[22], "ifunc_nested");
+    if (!nested || nested() != 19) return (void *)4;
+    if (dlsym(RTLD_DEFAULT, "definitely_missing_sym") != NULL) return (void *)5;
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 99;
+    dir = argv[1];
+    char path[4096];
+    for (int i = 0; i < 24; i++) {
+        snprintf(path, sizeof path, "%s/libs%d.so", dir, i);
+        int flags = RTLD_NOW | (i == 20 ? RTLD_LOCAL : RTLD_GLOBAL);
+        handles[i] = dlopen(path, flags);
+        if (!handles[i]) {
+            fprintf(stderr, "dlopen %d failed: %s\n", i, dlerror());
+            return 10 + i;
+        }
+    }
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr) != 0) return 40;
+    if (pthread_attr_setstacksize(&attr, 16384) != 0) return 41;
+    pthread_t th;
+    if (pthread_create(&th, &attr, worker, NULL) != 0) return 42;
+    void *res = NULL;
+    if (pthread_join(th, &res) != 0) return 43;
+    pthread_attr_destroy(&attr);
+    if (res != NULL) return 50 + (int)(long)res;
+
+    /* Unload middle DSOs and verify holder()/index lookup still resolves remaining DSOs cleanly. */
+    for (int i = 10; i < 16; i++) {
+        if (dlclose(handles[i]) != 0) return 60 + i;
+        handles[i] = NULL;
+    }
+    look_t d20_def = (look_t)dlsym(handles[20], "s20_default");
+    if (!d20_def) return 70;
+    fn_t f23 = (fn_t)d20_def("sym23");
+    if (!f23 || f23() != 23) return 71;
+    if (d20_def("sym12") != NULL) return 72;
+    return 0;
+}
+"#;
+
+/// s27_1_c_3: with >12 loaded DSOs, `dlsym` (`RTLD_DEFAULT`, `RTLD_NEXT`, handle, and an IFUNC
+/// resolver calling `dlsym` recursively) runs safely on a 16 KiB (`PTHREAD_STACK_MIN`) thread
+/// stack and keeps `holder()` accurate after `dlclose` unloads middle objects.
+#[test]
+fn s27_1_c_3_dlsym_many_objects_and_small_thread_stack() {
+    let Some((d, ld, libc, crt1)) = setup("smallstack") else { return };
+    let libc_s = libc.to_str().unwrap();
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    // Helper dep for libs20.so so RTLD_NEXT from libs20.so finds shared_fn == 200.
+    let dep = cc(&d, "libdep20.so", "int shared_fn(void) { return 200; }\n", &["-nostdlib", "-fPIC", "-shared"]);
+    for i in 0..24usize {
+        let mut src = format!("int sym{i}(void) {{ return {i}; }}\n");
+        let mut flags = vec!["-nostdlib".to_string(), "-fPIC".to_string(), "-shared".to_string()];
+        if i == 20 {
+            src.push_str(
+                "#define _GNU_SOURCE\n#include <dlfcn.h>\n\
+                 int shared_fn(void) { return 100; }\n\
+                 void *s20_default(const char *n) { return dlsym(RTLD_DEFAULT, n); }\n\
+                 void *s20_next(const char *n) { return dlsym(RTLD_NEXT, n); }\n",
+            );
+            flags.push("-Wl,--no-as-needed".to_string());
+            flags.push(dep.to_str().unwrap().to_string());
+            flags.push(libc_s.to_string());
+        } else if i == 22 {
+            src.push_str(
+                "#define _GNU_SOURCE\n#include <dlfcn.h>\n\
+                 static void *resolve_nested(void) { return dlsym(RTLD_DEFAULT, \"sym19\"); }\n\
+                 int ifunc_nested(void) __attribute__((ifunc(\"resolve_nested\")));\n",
+            );
+            flags.push(libc_s.to_string());
+        }
+        let flag_refs: Vec<&str> = flags.iter().map(String::as_str).collect();
+        cc(&d, &format!("libs{i}.so"), &src, &flag_refs);
+    }
+    let p = cc(
+        &d,
+        "smallstackprog",
+        SMALL_STACK_PROG,
+        &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc_s, ld.to_str().unwrap(), "-lgcc"],
+    );
+    use std::os::unix::process::ExitStatusExt;
+    let o = Command::new(&p).arg(&d).output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "small-stack dlsym check {:?} failed; stderr: {err}", o.status.code());
+    std::fs::remove_dir_all(&d).ok();
+}

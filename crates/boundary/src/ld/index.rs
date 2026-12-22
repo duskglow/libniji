@@ -200,7 +200,7 @@ fn start() -> Option<usize> {
 fn build_start() -> Option<usize> {
     let n = readers::start_count();
     let m = (0..n).map(segments).fold(0usize, usize::wrapping_add);
-    let at = alloc(m.wrapping_mul(2))?;
+    let at = alloc(m.checked_mul(2)?)?;
     let r = region(at);
     let tail = head(r, 2).wrapping_sub(m);
     let filled = fill(r, tail, 0..n);
@@ -251,8 +251,12 @@ fn fill(r: &[AtomicUsize], from: usize, objs: core::ops::Range<usize>) -> usize 
     k.wrapping_sub(from)
 }
 
-/// Sort entries `from..from + n` of `r` by segment start (insertion sort: one `dlopen`'s set).
-fn sort(r: &[AtomicUsize], from: usize, n: usize) {
+/// Small-run threshold for [`sort`]: insertion sort handles small sets in place with minimal
+/// overhead before falling back to bottom-up merge sort.
+const INSERTION_MAX: usize = 16;
+
+/// Insertion-sort entries `from..from + n` of `r` by segment start (stable).
+fn insertion_sort(r: &[AtomicUsize], from: usize, n: usize) {
     for j in 1..n {
         let e = entry(r, from.wrapping_add(j));
         let mut k = j;
@@ -261,6 +265,114 @@ fn sort(r: &[AtomicUsize], from: usize, n: usize) {
             k = k.wrapping_sub(1);
         }
         put(r, from.wrapping_add(k), e);
+    }
+}
+
+/// Bottom-up iterative stable merge sort of entries `from..from + n` of `r` by segment start,
+/// using `0..n` of `r` as scratch (`from >= n`). Zero allocation and zero recursion.
+#[cold]
+#[inline(never)]
+fn merge_sort(r: &[AtomicUsize], from: usize, n: usize) {
+    let mut i = 0usize;
+    while i < n {
+        let run = n.wrapping_sub(i).min(INSERTION_MAX);
+        insertion_sort(r, from.wrapping_add(i), run);
+        i = i.wrapping_add(run);
+    }
+    let mut width = INSERTION_MAX;
+    let mut src_base = from;
+    let mut dst_base = 0usize;
+    while width < n {
+        let step = width.saturating_mul(2);
+        let mut lo = 0usize;
+        while lo < n {
+            let mid = lo.saturating_add(width).min(n);
+            let hi = lo.saturating_add(step).min(n);
+            let (mut a, mut b, mut out) = (lo, mid, lo);
+            while a < mid && b < hi {
+                if word(r, src_base.wrapping_add(a), 0) <= word(r, src_base.wrapping_add(b), 0) {
+                    put(r, dst_base.wrapping_add(out), entry(r, src_base.wrapping_add(a)));
+                    a = a.wrapping_add(1);
+                } else {
+                    put(r, dst_base.wrapping_add(out), entry(r, src_base.wrapping_add(b)));
+                    b = b.wrapping_add(1);
+                }
+                out = out.wrapping_add(1);
+            }
+            while a < mid {
+                put(r, dst_base.wrapping_add(out), entry(r, src_base.wrapping_add(a)));
+                a = a.wrapping_add(1);
+                out = out.wrapping_add(1);
+            }
+            while b < hi {
+                put(r, dst_base.wrapping_add(out), entry(r, src_base.wrapping_add(b)));
+                b = b.wrapping_add(1);
+                out = out.wrapping_add(1);
+            }
+            lo = hi;
+        }
+        core::mem::swap(&mut src_base, &mut dst_base);
+        width = step;
+    }
+    if src_base != from {
+        for k in 0..n {
+            put(r, from.wrapping_add(k), entry(r, k));
+        }
+    }
+}
+
+/// Sift index `root` down in the max-heap `from..from + len` keyed by segment start.
+fn sift_down(r: &[AtomicUsize], from: usize, mut root: usize, len: usize) {
+    let e = entry(r, from.wrapping_add(root));
+    loop {
+        let left = root.wrapping_mul(2).wrapping_add(1);
+        if left >= len {
+            break;
+        }
+        let right = left.wrapping_add(1);
+        let child = if right < len && word(r, from.wrapping_add(right), 0) > word(r, from.wrapping_add(left), 0) {
+            right
+        } else {
+            left
+        };
+        if word(r, from.wrapping_add(child), 0) <= e[0] {
+            break;
+        }
+        put(r, from.wrapping_add(root), entry(r, from.wrapping_add(child)));
+        root = child;
+    }
+    put(r, from.wrapping_add(root), e);
+}
+
+/// In-place zero-recursion heapsort fallback for `from..from + n` when `0..n` scratch is unavailable.
+#[cold]
+#[inline(never)]
+fn heapsort(r: &[AtomicUsize], from: usize, n: usize) {
+    let mut start = n / 2;
+    while start > 0 {
+        start = start.wrapping_sub(1);
+        sift_down(r, from, start, n);
+    }
+    let mut end = n;
+    while end > 1 {
+        end = end.wrapping_sub(1);
+        let top = entry(r, from);
+        let last = entry(r, from.wrapping_add(end));
+        put(r, from, last);
+        put(r, from.wrapping_add(end), top);
+        sift_down(r, from, 0, end);
+    }
+}
+
+/// Sort entries `from..from + n` of `r` by segment start. Uses insertion sort for small sets and
+/// iterative stable merge sort (or in-place heapsort when `from < n`) for larger sets.
+fn sort(r: &[AtomicUsize], from: usize, n: usize) {
+    if n <= INSERTION_MAX {
+        insertion_sort(r, from, n);
+    } else if from >= n {
+        merge_sort(r, from, n);
+    } else {
+        heapsort(r, from, n);
     }
 }
 
@@ -367,7 +479,7 @@ fn update_with(gone: Option<usize>, objs: core::ops::Range<usize>) -> Option<()>
         fence(Release);
     }
     // The new entries go at the end of copy 0's room and are merged forward into its start.
-    let dst = room(0, n_src.wrapping_add(m.wrapping_mul(2)))?;
+    let dst = room(0, n_src.checked_add(m.checked_mul(2)?)?)?;
     let tail = head(dst, 2).wrapping_sub(m);
     let filled = fill(dst, tail, objs);
     sort(dst, tail, filled);
@@ -423,4 +535,140 @@ pub(super) fn added(base: usize, len: usize) {
 /// `dlclose` unpublished object `k` (`readers::unpublish`, under the loader's lock).
 pub(super) fn removed(k: usize) {
     update(Some(k), 0..0);
+}
+
+#[cfg(test)]
+pub(super) fn search_region(r: &[AtomicUsize], a: usize) -> Found {
+    search(r, a)
+}
+
+#[cfg(test)]
+pub(super) fn build_region_for_test(entries: &[[usize; W]]) -> std::vec::Vec<AtomicUsize> {
+    let m = entries.len().max(1);
+    let cap = m.saturating_mul(2);
+    let total = H.saturating_add(cap.saturating_mul(W));
+    let r: std::vec::Vec<AtomicUsize> = (0..total).map(|_| AtomicUsize::new(0)).collect();
+    set_head(&r, 2, cap);
+    let tail = cap.saturating_sub(entries.len());
+    for (k, &e) in entries.iter().enumerate() {
+        put(&r, tail.wrapping_add(k), e);
+    }
+    sort(&r, tail, entries.len());
+    let mut out = Out::new(&r);
+    for e in tail..tail.wrapping_add(entries.len()) {
+        out.push(entry(&r, e));
+    }
+    out.finish();
+    r
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions
+)]
+mod tests {
+    use super::{build_region_for_test, entry, head, put, search, set_head, sort, Found, H, NESTED, W};
+    use core::sync::atomic::AtomicUsize;
+
+    fn make_region(cap: usize) -> std::vec::Vec<AtomicUsize> {
+        let r: std::vec::Vec<AtomicUsize> = (0..H + cap * W).map(|_| AtomicUsize::new(0)).collect();
+        set_head(&r, 2, cap);
+        r
+    }
+
+    /// no spec clause (internal address-index sort): small and boundary sizes (0, 1, 2, 15, 16,
+    /// 17, 32, 33) sort ascending by segment start and preserve tie-breaking order on equal starts.
+    #[test]
+    fn index_sort_small_and_boundary_sizes_are_sorted_and_stable() {
+        for n in [0usize, 1, 2, 15, 16, 17, 32, 33] {
+            let cap = (n * 2).max(1);
+            let r = make_region(cap);
+            let from = cap - n;
+            let mut expected = std::vec::Vec::with_capacity(n);
+            for i in 0..n {
+                // Reverse buckets of 4 identical keys to verify both ordering and stability.
+                let key = ((n - 1 - i) / 4) * 0x1000;
+                let row = [key, key + 0x100, key, key + 0x100, 0, i];
+                put(&r, from + i, row);
+                expected.push(row);
+            }
+            sort(&r, from, n);
+            expected.sort_by_key(|e| e[0]);
+            for (k, want) in expected.iter().enumerate() {
+                assert_eq!(entry(&r, from + k), *want, "n={n} pos={k}");
+            }
+        }
+    }
+
+    /// no spec clause (internal address-index sort): large reverse-sorted and duplicate-key inputs
+    /// (M >= 128) sort accurately and stably via bottom-up merge sort (`from >= n`) and accurately
+    /// via the in-place heapsort fallback (`from == 0`).
+    #[test]
+    fn index_sort_large_reverse_and_duplicate_keys_merge_and_heap() {
+        for n in [128usize, 256, 513] {
+            let cap = n * 2;
+            let r = make_region(cap);
+            let from = cap - n;
+            let mut expected = std::vec::Vec::with_capacity(n);
+            for i in 0..n {
+                let key = if i % 5 == 0 { 0x4000 } else { (n - i) * 0x1000 };
+                let row = [key, key + 0x800, key, key + 0x800, i, i];
+                put(&r, from + i, row);
+                expected.push(row);
+            }
+            sort(&r, from, n);
+            expected.sort_by_key(|e| e[0]);
+            for (k, want) in expected.iter().enumerate() {
+                assert_eq!(entry(&r, from + k), *want, "merge_sort n={n} pos={k}");
+            }
+
+            // Heapsort fallback when `from < n`.
+            let r2 = make_region(n);
+            for i in 0..n {
+                let key = (n - i) * 0x1000;
+                put(&r2, i, [key, key + 0x800, key, key + 0x800, 0, i]);
+            }
+            sort(&r2, 0, n);
+            for k in 1..n {
+                assert!(entry(&r2, k - 1)[0] <= entry(&r2, k)[0], "heapsort n={n} pos={k}");
+            }
+            assert_eq!(entry(&r2, 0)[0], 0x1000);
+            assert_eq!(entry(&r2, n - 1)[0], n * 0x1000);
+        }
+    }
+
+    /// no spec clause (internal address-index search): binary search matches exact boundaries,
+    /// rejects gaps, merges same-object overlapping segments, and flags cross-object overlaps.
+    #[test]
+    fn index_search_boundaries_gaps_and_nested_overlap() {
+        let mut segs = std::vec::Vec::new();
+        for i in (0..64usize).rev() {
+            let base = 0x10_0000 + i * 0x4000;
+            segs.push([base, base + 0x1000, base, base + 0x2000, base + 0x100, i]);
+            segs.push([base + 0x1000, base + 0x2000, base, base + 0x2000, base + 0x100, i]);
+        }
+        let r = build_region_for_test(&segs);
+        assert_eq!(head(&r, 1) & NESTED, 0);
+        for i in 0..64usize {
+            let base = 0x10_0000 + i * 0x4000;
+            assert!(matches!(search(&r, base), Found::Hit(h) if h.i == i));
+            assert!(matches!(search(&r, base + 0x1fff), Found::Hit(h) if h.i == i));
+            assert!(matches!(search(&r, base - 1), Found::Miss));
+            assert!(matches!(search(&r, base + 0x2000), Found::Miss));
+        }
+
+        // Overlapping extents across two objects must set NESTED -> Found::Unknown.
+        let overlap = [
+            [0x20_0000, 0x20_1000, 0x20_0000, 0x20_5000, 0, 1],
+            [0x20_2000, 0x20_3000, 0x20_2000, 0x20_3000, 0, 2],
+        ];
+        let r_nested = build_region_for_test(&overlap);
+        assert_ne!(head(&r_nested, 1) & NESTED, 0);
+        assert!(matches!(search(&r_nested, 0x20_2500), Found::Unknown));
+    }
 }

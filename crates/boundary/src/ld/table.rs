@@ -354,6 +354,32 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
         self.gens.get(g.wrapping_sub(1)).map_or(0, |w| w.load(Relaxed))
     }
 
+    /// Create a zeroed arena for unit tests.
+    #[cfg(test)]
+    pub(super) fn new_zeroed(zero: T) -> Self {
+        Self {
+            gens: [const { AtomicUsize::new(0) }; G],
+            top: Cell::new(0),
+            open_at: Cell::new(0),
+            inline: UnsafeCell::new([zero; N]),
+        }
+    }
+
+    /// Unmap mapped generations after a unit test finishes.
+    #[cfg(test)]
+    pub(super) fn release_gens(&self) {
+        for g in 1..=G {
+            if let Some(word) = self.gens.get(g.wrapping_sub(1)) {
+                let at = word.swap(0, Relaxed);
+                if at != 0
+                    && let Some(bytes) = Self::gen_len(g).checked_mul(size_of::<T>()).and_then(|b| b.checked_next_multiple_of(4096))
+                {
+                    let _ = raw::munmap(at, bytes);
+                }
+            }
+        }
+    }
+
     /// The first offset past every span written.
     pub(super) fn top(&self) -> usize {
         self.top.get()
@@ -488,6 +514,64 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
         }
         self.top.set(off.wrapping_add(n));
         Some(off)
+    }
+
+    /// Reserve a contiguous span of `len` entries inside one generation and advance `top` past it:
+    /// its starting offset, or `None` (nothing changed) when no generation can hold it.
+    pub(super) fn alloc_span(&self, len: usize) -> Option<usize> {
+        let off = self.open(len)?;
+        let end = off.checked_add(len)?;
+        self.top.set(end);
+        self.open_at.set(end);
+        Some(off)
+    }
+
+    /// Extend a span `(start, cap)` sitting at the arena top in place to `new_cap` entries within
+    /// the same generation. Returns `true` and advances `top` on success, `false` otherwise.
+    pub(super) fn extend_span_in_place(&self, start: usize, cap: usize, new_cap: usize) -> bool {
+        if new_cap <= cap || start.checked_add(cap) != Some(self.top.get()) {
+            return false;
+        }
+        let (g, i) = Self::gen_of(start);
+        if g > G || (g > 0 && self.base(g) == 0) {
+            return false;
+        }
+        if i.checked_add(new_cap).is_none_or(|e| e > Self::gen_len(g)) {
+            return false;
+        }
+        let Some(end) = start.checked_add(new_cap) else {
+            return false;
+        };
+        self.top.set(end);
+        self.open_at.set(end);
+        true
+    }
+
+    /// Write `v` to a previously reserved lock-held entry at offset `off`; `false` when `off` does
+    /// not lie inside a mapped generation.
+    pub(super) fn write_at(&self, off: usize, v: T) -> bool {
+        let (g, i) = Self::gen_of(off);
+        let dst = if g == 0 {
+            if i >= N {
+                return false;
+            }
+            self.inline.get().cast::<T>().wrapping_add(i)
+        } else {
+            let at = self.base(g);
+            if at == 0 || g > G || i >= Self::gen_len(g) {
+                return false;
+            }
+            core::ptr::with_exposed_provenance_mut::<T>(at).wrapping_add(i)
+        };
+        // UNSAFE(slice): one lock-held entry inside a mapped arena generation.
+        #[allow(unsafe_code)]
+        // SAFETY: `i` is in bounds of generation `g` (inline or mapped private read-write page),
+        // aligned for `T` (`Plain`), and only the state-lock holder writes to this span with no
+        // aliasing slice live.
+        unsafe {
+            dst.write(v);
+        }
+        true
     }
 
     /// The `len` entries at `off` (a written span), or `None` when they are not all inside one
@@ -878,6 +962,23 @@ pub(super) struct Wide<T: ZeroValid> {
 }
 
 impl<T: ZeroValid> Wide<T> {
+    /// Create an empty buffer for unit tests.
+    #[cfg(test)]
+    pub(super) const fn new() -> Self {
+        Self { at: 0, cap: 0, _t: PhantomData }
+    }
+
+    /// Unmap the buffer's mapping after a unit test finishes.
+    #[cfg(test)]
+    pub(super) fn release(&mut self) {
+        if self.at != 0 {
+            let size = size_of::<T>().max(1);
+            let bytes = self.cap.saturating_mul(size).next_multiple_of(4096);
+            let _ = raw::munmap(self.at, bytes);
+            (self.at, self.cap) = (0, 0);
+        }
+    }
+
     /// Room for `len` entries (zero when never written); `false` when the mapping cannot grow.
     pub(super) fn reserve(&mut self, len: usize) -> bool {
         if len <= self.cap {

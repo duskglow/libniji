@@ -1778,6 +1778,41 @@ impl<T: Copy> Stack<T> for alloc::vec::Vec<T> {
     }
 }
 
+/// Minimum bucket count for a non-empty [`GrowTable`] open-addressed index (power of two).
+const UNIQUE_MIN_BUCKETS: usize = 16;
+
+/// Mixed 32-bit hash of a `(name, version)` unique-symbol key for power-of-two tables.
+#[must_use]
+pub fn unique_key_hash(name: &[u8], version: &[u8]) -> u32 {
+    let mut h = symbols::gnu_hash(name);
+    if !version.is_empty() {
+        h ^= symbols::gnu_hash(version).rotate_left(13);
+    }
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^ (h >> 16)
+}
+
+/// Insert `slot_val` (1-based entry index) into a power-of-two linear-probing bucket slice.
+fn insert_unique_bucket(buckets: &mut [u32], hash: u32, slot_val: u32) {
+    let cap = buckets.len();
+    if cap == 0 {
+        return;
+    }
+    let mask = cap.wrapping_sub(1);
+    let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+    for _ in 0..cap {
+        let Some(cell) = buckets.get_mut(pos) else { break };
+        if *cell == 0 {
+            *cell = slot_val;
+            return;
+        }
+        pos = pos.wrapping_add(1) & mask;
+    }
+}
+
 /// One [`GrowTable`] entry: the key's place in the byte stack and the definition bound for it.
 #[derive(Clone, Copy, Debug)]
 pub struct UniqueEntry {
@@ -1789,19 +1824,22 @@ pub struct UniqueEntry {
 }
 
 /// A [`UniqueRegistry`] with no limit but memory: (name, version) keys in a byte stack `B`, entries in
-/// `E`. A key's bytes are pushed before its entry, so an entry always names bytes that exist; a
-/// stack that cannot grow answers [`LookupError::NoMemory`] and the table is left as it was.
+/// `E`, indexed by an open-addressed power-of-two hash table. A key's bytes are pushed before its
+/// entry, so an entry always names bytes that exist; a stack or index that cannot grow answers
+/// [`LookupError::NoMemory`] and the table is left as it was.
 #[derive(Debug, Default)]
 pub struct GrowTable<E, B> {
     entries: E,
     bytes: B,
+    /// Open-addressed hash index: `0` is empty, `k` names entry `k - 1`.
+    buckets: alloc::vec::Vec<u32>,
 }
 
 impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
     /// A table over empty stacks `entries` and `bytes`.
     #[must_use]
     pub const fn new(entries: E, bytes: B) -> Self {
-        GrowTable { entries, bytes }
+        GrowTable { entries, bytes, buckets: alloc::vec::Vec::new() }
     }
 
     /// Entries recorded so far: a mark that [`GrowTable::truncate`] rolls back to.
@@ -1816,28 +1854,84 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
         self.entries.items().is_empty()
     }
 
-    /// Forget the entries recorded after mark `n` (a failed `dlopen` leaves no trace, plan §3).
+    /// Ensure the bucket table holds at least `next_len` entries at load factor <= 0.5.
+    fn ensure_buckets(&mut self, next_len: usize) -> Result<(), LookupError> {
+        let min_need = next_len.checked_mul(2).ok_or(LookupError::NoMemory)?;
+        if self.buckets.len() >= min_need {
+            return Ok(());
+        }
+        let new_cap = min_need.max(UNIQUE_MIN_BUCKETS).checked_next_power_of_two().ok_or(LookupError::NoMemory)?;
+        let mut fresh = alloc::vec::Vec::new();
+        fresh.try_reserve_exact(new_cap).map_err(|_| LookupError::NoMemory)?;
+        #[allow(clippy::disallowed_methods)] // exact capacity reserved above, so resize cannot allocate
+        fresh.resize(new_cap, 0u32);
+        for (i, e) in self.entries.items().iter().enumerate() {
+            let slot_val = u32::try_from(i.wrapping_add(1)).map_err(|_| LookupError::NoMemory)?;
+            insert_unique_bucket(&mut fresh, e.hash, slot_val);
+        }
+        self.buckets = fresh;
+        Ok(())
+    }
+
+    /// Rebuild the bucket table in place from the surviving entries in ascending index order.
+    fn rebuild_buckets(&mut self) {
+        if self.buckets.is_empty() {
+            return;
+        }
+        self.buckets.fill(0);
+        for (i, e) in self.entries.items().iter().enumerate() {
+            if let Ok(slot_val) = u32::try_from(i.wrapping_add(1)) {
+                insert_unique_bucket(&mut self.buckets, e.hash, slot_val);
+            }
+        }
+    }
+
+    /// Forget the entries recorded after mark `n` (a failed `dlopen` leaves no trace).
     pub fn truncate(&mut self, n: usize) {
         if let Some(e) = self.entries.items().get(n) {
             let at = e.at;
             self.entries.truncate(n);
             self.bytes.truncate(at);
+            self.rebuild_buckets();
         }
     }
 
     /// The first entry for (`name`, `version`) whose definition `keep` accepts: one link-map
-    /// namespace's entries when the table holds several (DL-22, a unique table per namespace).
+    /// namespace's entries when the table holds several.
     pub fn find_where(&self, name: &[u8], version: &[u8], keep: impl Fn(&Found) -> bool) -> Option<Found> {
-        let hash = symbols::gnu_hash(name);
+        let cap = self.buckets.len();
+        if cap == 0 {
+            return None;
+        }
+        let hash = unique_key_hash(name, version);
+        let entries = self.entries.items();
         let bytes = self.bytes.items();
-        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
-            let mid = e.at.checked_add(e.name_len)?;
-            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
-        };
-        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && keep(&e.found) && key(e) == Some((name, version))).map(|e| e.found)
+        let mask = cap.wrapping_sub(1);
+        let mut pos = usize::try_from(hash).unwrap_or(0) & mask;
+        for _ in 0..cap {
+            let slot = self.buckets.get(pos).copied().unwrap_or(0);
+            if slot == 0 {
+                return None;
+            }
+            let idx = usize::try_from(slot.wrapping_sub(1)).unwrap_or(usize::MAX);
+            if let Some(e) = entries.get(idx)
+                && e.hash == hash
+                && e.name_len == name.len()
+                && e.version_len == version.len()
+                && keep(&e.found)
+                && let Some(mid) = e.at.checked_add(e.name_len)
+                && let Some(end) = mid.checked_add(e.version_len)
+                && bytes.get(e.at..mid) == Some(name)
+                && bytes.get(mid..end) == Some(version)
+            {
+                return Some(e.found);
+            }
+            pos = pos.wrapping_add(1) & mask;
+        }
+        None
     }
 
-    /// The defining objects of the entries recorded after mark `from` (each is pinned: design §5).
+    /// The defining objects of the entries recorded after mark `from`.
     pub fn owners(&self, from: usize) -> impl Iterator<Item = usize> + '_ {
         self.entries.items().get(from..).unwrap_or(&[]).iter().map(|e| e.found.obj)
     }
@@ -1845,26 +1939,26 @@ impl<E: Stack<UniqueEntry>, B: Stack<u8>> GrowTable<E, B> {
 
 impl<E: Stack<UniqueEntry>, B: Stack<u8>> UniqueRegistry for GrowTable<E, B> {
     fn find(&self, name: &[u8], version: &[u8]) -> Option<Found> {
-        let hash = symbols::gnu_hash(name);
-        let bytes = self.bytes.items();
-        let key = |e: &UniqueEntry| -> Option<(&[u8], &[u8])> {
-            let mid = e.at.checked_add(e.name_len)?;
-            Some((bytes.get(e.at..mid)?, bytes.get(mid..mid.checked_add(e.version_len)?)?))
-        };
-        self.entries.items().iter().find(|e| e.hash == hash && e.name_len == name.len() && key(e) == Some((name, version))).map(|e| e.found)
+        self.find_where(name, version, |_| true)
     }
 
     fn record(&mut self, name: &[u8], version: &[u8], found: Found) -> Result<(), LookupError> {
+        let idx = self.entries.items().len();
+        let next_len = idx.checked_add(1).ok_or(LookupError::NoMemory)?;
+        let slot_val = u32::try_from(next_len).map_err(|_| LookupError::NoMemory)?;
+        self.ensure_buckets(next_len)?;
         let at = self.bytes.items().len();
         if !self.bytes.try_extend(name) || !self.bytes.try_extend(version) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
         }
-        let e = UniqueEntry { hash: symbols::gnu_hash(name), at, name_len: name.len(), version_len: version.len(), found };
+        let hash = unique_key_hash(name, version);
+        let e = UniqueEntry { hash, at, name_len: name.len(), version_len: version.len(), found };
         if !self.entries.try_extend(&[e]) {
             self.bytes.truncate(at);
             return Err(LookupError::NoMemory);
         }
+        insert_unique_bucket(&mut self.buckets, hash, slot_val);
         Ok(())
     }
 }
