@@ -40,7 +40,7 @@ use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
 use crate::trust_report;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_RDONLY};
-use niji_trust::trust::{Facts, Identity, Kind as TrustKind, UidMapScan, OwnerMap, Verdict};
+use niji_trust::trust::{self, Facts, Identity, Kind as TrustKind, UidMapScan, OwnerMap, Verdict};
 
 /// The system's default zone, used when `TZ` is unset.
 pub const LOCALTIME: &[u8] = b"/etc/localtime\0";
@@ -195,8 +195,11 @@ impl Default for OverflowUid {
     }
 }
 
-/// This image's [`OverflowUid`] ([`owner_map`]).
-static OVERFLOW_UID: OverflowUid = OverflowUid::new();
+niji_kernel::phase! { first_use(localtime), zeroed;
+    /// This image's [`OverflowUid`] ([`owner_map`]); first asked by a zone load, so it lies in
+    /// that call's written data rather than on a page of its own.
+    static OVERFLOW_UID: OverflowUid = OverflowUid::new();
+}
 
 /// The overflow user ID read from /proc; `None` on any failure.
 #[cold]
@@ -204,8 +207,7 @@ static OVERFLOW_UID: OverflowUid = OverflowUid::new();
 fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
     let mut buf = [0u8; 64];
     let n = read_proc_text(sys, b"/proc/sys/kernel/overflowuid\0", &mut buf)?;
-    let digits = buf.get(..n)?.trim_ascii();
-    core::str::from_utf8(digits).ok()?.parse::<u32>().ok()
+    trust::number(buf.get(..n)?.trim_ascii())
 }
 
 /// What the user namespace shows the owner `uid` to be ([`OwnerMap`]): an owner it does not map
