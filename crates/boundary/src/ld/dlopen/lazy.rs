@@ -12,13 +12,16 @@
 //!   is active (outside `AT_SECURE`): threads racing the first call each store the same word and
 //!   reach the same definition. The definer joins the object's bindings ([`add_bind`]), so `dlclose`
 //!   keeps it while the object stays.
-//! * **Lock.** `CALL`, then `STATE`, as `dlsym`; an IFUNC resolver runs after `STATE` is released.
-//!   As safe in a signal handler as `dlsym` is (neither is async-signal-safe).
+//! * **Lock.** `STATE` only (never `CALL`), preserving the `CALL -> STATE` lock order so a thread
+//!   entering lazy resolution while another thread holds `CALL` in a `dlopen`/`dlclose` constructor,
+//!   destructor, or Pass 2 IFUNC resolver never deadlocks. Non-IFUNC slots are stored before `STATE`
+//!   is released; an IFUNC resolver runs after `STATE` is released, and its result is stored
+//!   afterward unless `LD_BIND_NOT` is active. Not async-signal-safe.
 //! * **Still undefined:** `<program>: symbol lookup error: <object>: undefined symbol: <name>`
 //!   (`, version <v>` for a versioned reference) on standard error and status 127, the reference's
 //!   text and status (black-box probe).
 
-use super::{dlsym, ensure_scope_scratch, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, SHN_ABS, SMALL_SCOPE, STATE};
+use super::{dlsym, ensure_scope_scratch, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, SHN_ABS, SMALL_SCOPE, STATE};
 use core::sync::atomic::Ordering::{Acquire, Release};
 use core::sync::atomic::{AtomicU64, AtomicUsize};
 use niji_ld::arch::Native;
@@ -62,7 +65,6 @@ fn bound_of(d: &reloc::Obj<'_>, st: &niji_ld::elf::Sym) -> Bound {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
-    CALL.lock();
     STATE.lock();
     let active = START_ACTIVE.load(Acquire);
     let (slot, bound) = if active != 0 {
@@ -74,23 +76,29 @@ pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     } else {
         bind_in_state(handle, index)
     };
-    // The loader borrow has ended: a resolver may call back into the loader.
-    STATE.unlock();
-    let at = match bound {
-        Bound::At(a) => a,
-        Bound::Resolve(r) => usize::from_ne_bytes(
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes()),
-    };
-    if !crate::ld::state::bind_not() {
-        store_slot(slot, at);
+    match bound {
+        Bound::At(a) => {
+            store_slot(slot, a);
+            STATE.unlock();
+            a
+        }
+        Bound::Resolve(r) => {
+            // The loader borrow has ended: a resolver may call back into the loader.
+            STATE.unlock();
+            let at = usize::from_ne_bytes(
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes());
+            store_slot(slot, at);
+            at
+        }
     }
-    CALL.unlock();
-    at
 }
 
-/// Writes `at` to the slot at `slot`.
+/// Writes `at` to the slot at `slot`, unless `LD_BIND_NOT` is active.
 fn store_slot(slot: usize, at: usize) {
+    if crate::ld::state::bind_not() {
+        return;
+    }
     let p = core::ptr::with_exposed_provenance_mut::<u64>(slot);
     // UNSAFE(slice): a `JUMP_SLOT` word of a loaded object, written as one atomic word.
     #[allow(unsafe_code)]

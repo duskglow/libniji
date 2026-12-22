@@ -1505,3 +1505,80 @@ int main(int argc, char **argv) {
     );
     std::fs::remove_dir_all(&d).ok();
 }
+
+/// s27_1_c_1_2 (lock order between `CALL` and `STATE` during lazy binding): a `dlopen` constructor
+/// holding `CALL` spawns a thread and joins it while that thread makes first-ever lazy PLT calls
+/// (to a startup `-z lazy` library function and to `fork()`/`waitpid()` in `libc.so.6`). Guarded by
+/// `alarm(15)` so any `CALL` lock contention/deadlock fails immediately.
+#[test]
+fn s27_1_c_1_2_lazy_plt_in_thread_spawned_by_dlopen_constructor_does_not_deadlock() {
+    let Some((d, ld, libc, crt1)) = setup("lazy-ctor-lock") else { return };
+    let so = |out: &str, src: &str, extra: &[&str]| {
+        let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1", "-fplt", "-Wl,-z,lazy"];
+        f.extend_from_slice(extra);
+        cc(&d, out, src, &f)
+    };
+    let libhelper = so(
+        "libctorhelper.so",
+        "static int impl(int x) { return x + 2; }\nstatic void *res(void) { return (void *)impl; }\nint ctor_helper(int x) __attribute__((ifunc(\"res\")));\n",
+        &[],
+    );
+    let libctor_src = r#"#include <pthread.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern int ctor_helper(int);
+int ctor_worker_result;
+static void *worker(void *arg) {
+    (void)arg;
+    /* First lazy PLT call to a startup IFUNC while parent thread holds CALL in dlopen constructor. */
+    int v = ctor_helper(40);
+    /* Also exercise fork() + waitpid() through lazy PLT while CALL is held. */
+    pid_t pid = fork();
+    if (pid < 0) return (void *)1;
+    if (pid == 0) _exit(v == 42 ? 0 : 9);
+    int st = 0;
+    if (waitpid(pid, &st, 0) != pid) return (void *)2;
+    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) return (void *)3;
+    ctor_worker_result = v;
+    return 0;
+}
+__attribute__((constructor)) static void init_spawn(void) {
+    pthread_t t;
+    if (pthread_create(&t, 0, worker, 0) != 0) _exit(20);
+    void *r = (void *)99;
+    if (pthread_join(t, &r) != 0 || r != 0) _exit(21);
+}
+"#;
+    so("libctorspawn.so", libctor_src, &["-Wl,--no-as-needed", libhelper.to_str().unwrap(), libc.to_str().unwrap()]);
+    let prog_src = r#"#include <dlfcn.h>
+#include <stdio.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+    if (argc < 2) return 99;
+    alarm(15);
+    char path[4096];
+    snprintf(path, sizeof path, "%s/libctorspawn.so", argv[1]);
+    void *h = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+    if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
+    int *res = (int *)dlsym(h, "ctor_worker_result");
+    if (!res || *res != 42) { fprintf(stderr, "ctor_worker_result=%d\n", res ? *res : -1); return 2; }
+    if (dlclose(h) != 0) return 3;
+    return 0;
+}
+"#;
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(
+        &d,
+        "lazyctorlock",
+        prog_src,
+        &[
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed",
+            &interp, crt1.to_str().unwrap(), libhelper.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
+        ],
+    );
+    use std::os::unix::process::ExitStatusExt;
+    let o = Command::new(&p).arg(&d).env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT").output().unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "dlopen ctor spawn lazy PLT failed: code {:?}, sig {:?}; stderr: {err}", o.status.code(), o.status.signal());
+    std::fs::remove_dir_all(&d).ok();
+}

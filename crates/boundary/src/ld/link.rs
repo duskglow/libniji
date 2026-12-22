@@ -421,7 +421,7 @@ fn finish(
     // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
-    let lazy_mode = if env.ld.bind_now { LazyMode::Eager } else { LazyMode::Start };
+    let lazy_mode = if env.ld.bind_now || n >= super::dlopen::CAP { LazyMode::Eager } else { LazyMode::Start };
     let mut img = ProcImage::with_lazy(lazy_mode);
     let mut deferred_mask = 0u64;
     let mut deferred_hi = false;
