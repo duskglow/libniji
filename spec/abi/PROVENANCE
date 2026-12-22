@@ -8,12 +8,12 @@ prototypes.tsv: 3798 rows, 159 headers
 chk-prototypes.tsv: 76 rows
 constants.tsv: 7573 rows
 macros.tsv: 9358 rows, 181 headers
-typedefs.tsv: 4206 rows, 159 headers
+typedefs.tsv: 4211 rows, 159 headers
 versions.tsv: 4818 versioned symbol rows, 14 libraries, 40 version nodes
 empty-versions.tsv: 3 version definitions no exported symbol carries
 libm-ulps.tsv: 284 rows, 73 functions
 ftm-configs.tsv: 42 configurations
-visibility.tsv: 82113 rows, 242 headers, 14862 names
+visibility.tsv: 82123 rows, 242 headers, 14867 names
 callsites.tsv: 7923 call-site rows, 3799 functions
 noexcept.tsv: 3798 rows
 diagattrs.tsv: 984 functions
