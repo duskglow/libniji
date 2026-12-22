@@ -1229,8 +1229,7 @@ fn cookie_drain_to<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, upto: u
         }
         let chunk_len = if use_heap { remaining } else { remaining.min(stack_buf.len()) };
         let take_end = RESERVE + chunk_len;
-        let staged_len = {
-            let buf = env.bytes(ext.buf, ext.buf_len);
+        let staged_len = env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
             let actual_end = take_end.min(ext.state.wpos).min(buf.len());
             let src = buf.get(RESERVE..actual_end).unwrap_or(&[]);
             let n = src.len();
@@ -1249,7 +1248,7 @@ fn cookie_drain_to<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, upto: u
                 ext.state.wend = if ext.state.policy == Policy::Full { ext.buf_len } else { ext.state.wpos };
             }
             n
-        };
+        });
         if staged_len == 0 {
             break;
         }
@@ -2642,7 +2641,11 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     s.eof = false;
     s.err = flags & ERR_SEEN != 0;
     s.begin_reading();
-    let r = env.with_bytes_mut(b, len, |buf| env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut [])));
+    let (r, first) = env.with_bytes_mut(b, len, |buf| {
+        let r = env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut []));
+        let first = buf.get(RESERVE).copied();
+        (r, first)
+    });
     // As [`Live`] and [`State::fill`] would: track the offset, note where the window ends.
     pos_after_read(&mut ext.pos, &mut ext.pos_known, &r);
     s.mark_window(if ext.pos_known { Some(ext.pos) } else { None }, &r, len);
@@ -2653,8 +2656,8 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
         }
         Ok(n) => {
             s.rend = RESERVE + n.min(len.saturating_sub(RESERVE));
-            match buf.get(RESERVE) {
-                Some(&c) => {
+            match first {
+                Some(c) => {
                     s.rpos = RESERVE + 1;
                     // The indicators did not change: only the two window words go out.
                     set(words, word::READ_PTR, b + s.rpos);
