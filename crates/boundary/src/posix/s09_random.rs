@@ -49,13 +49,13 @@ pub extern "C" fn arc4random_uniform(bound: u32) -> u32 {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn rand() -> c_int {
     // UNSAFE(slice) SAFETY: state buffers handed to initstate/setstate stay valid while current (§9.3).
-    prng_global::rand(unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| prng_global::rand(mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn srand(seed: c_uint) {
     // UNSAFE(slice) SAFETY: state buffers handed to initstate/setstate stay valid while current (§9.3).
-    prng_global::srandom(seed, unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| prng_global::srandom(seed, mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
@@ -66,19 +66,19 @@ pub extern "C" fn rand_r(seed: Option<&mut c_uint>) -> c_int {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn random() -> c_long {
     // UNSAFE(slice) SAFETY: state buffers handed to initstate/setstate stay valid while current (§9.3).
-    prng_global::random(unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| prng_global::random(mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn srandom(seed: c_uint) {
     // UNSAFE(slice) SAFETY: state buffers handed to initstate/setstate stay valid while current (§9.3).
-    prng_global::srandom(seed, unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| prng_global::srandom(seed, mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn initstate(seed: c_uint, buf: *mut c_char, n: size_t) -> *mut c_char {
     // UNSAFE(slice) SAFETY: buf is writable for n bytes and stays valid while current (§9.3).
-    ret::null(prng_global::initstate(seed, conv::addr(buf), n, unsafe { conv::ctext() }))
+    ret::null(unsafe { conv::with_ctext(|mem| prng_global::initstate(seed, conv::addr(buf), n, mem)) })
 }}
 
 export! { "GLIBC_2.2.5";
@@ -89,25 +89,25 @@ pub extern "C" fn setstate(buf: *mut c_char) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn random_r(buf: Option<&mut struct_random_data>, result: Option<&mut i32>) -> c_int {
     // UNSAFE(slice) SAFETY: buf is a valid random_data; its state buffer is valid (§9.3).
-    ret::zero(conv::req(buf).and_then(|d| conv::req(result).and_then(|r| prng_r::random_r(d, r, unsafe { conv::ctext() }))))
+    ret::zero(conv::req(buf).and_then(|d| conv::req(result).and_then(|r| unsafe { conv::with_ctext(|mem| prng_r::random_r(d, r, mem)) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn srandom_r(seed: c_uint, buf: Option<&mut struct_random_data>) -> c_int {
     // UNSAFE(slice) SAFETY: buf is a valid random_data; its state buffer is valid (§9.3).
-    ret::zero(conv::req(buf).and_then(|d| prng_r::srandom_r(seed, d, unsafe { conv::ctext() })))
+    ret::zero(conv::req(buf).and_then(|d| unsafe { conv::with_ctext(|mem| prng_r::srandom_r(seed, d, mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn initstate_r(seed: c_uint, state: *mut c_char, n: size_t, buf: Option<&mut struct_random_data>) -> c_int {
     // UNSAFE(slice) SAFETY: state is writable for n bytes; buf is a valid random_data (§9.3).
-    ret::zero(conv::req(buf).and_then(|d| prng_r::initstate_r(seed, conv::addr(state), n, d, unsafe { conv::ctext() })))
+    ret::zero(conv::req(buf).and_then(|d| unsafe { conv::with_ctext(|mem| prng_r::initstate_r(seed, conv::addr(state), n, d, mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn setstate_r(state: *mut c_char, buf: Option<&mut struct_random_data>) -> c_int {
     // UNSAFE(slice) SAFETY: state is an initialised state buffer; buf is a valid random_data (§9.3).
-    ret::zero(conv::req(buf).and_then(|d| prng_r::setstate_r(conv::addr(state), d, unsafe { conv::ctext() })))
+    ret::zero(conv::req(buf).and_then(|d| unsafe { conv::with_ctext(|mem| prng_r::setstate_r(conv::addr(state), d, mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";

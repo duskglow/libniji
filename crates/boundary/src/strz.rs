@@ -596,15 +596,14 @@ pub(crate) fn env_value_for_catalog<'a>(_scope: &'a crate::catalog::Catalogs<'_>
     }
 }
 
-/// The abbreviation a `struct tm`'s `tm_zone` points to (spec §23.5), `None` for NULL, for the
-/// duration of the call that received the structure. Crate-private contract: `addr` is the
-/// `tm_zone` of a `struct tm` the C caller passed, which is NULL or points to a string (the
-/// library's own results always do; a caller's are the caller's contract, as for any pointer
-/// in a structure it passes).
-pub(crate) fn tm_zone(_owner: &niji_abi::layout::struct_tm, addr: usize) -> Option<&[u8]> {
-    // UNSAFE(slice): the contract above, bounded to `_owner`.
+/// The abbreviation a `struct tm`'s `tm_zone` points to (spec §23.5), `None` for NULL, bounded
+/// to `_scope`. Crate-private contract: `addr` is the `tm_zone` of a `struct tm` the C caller
+/// passed, which is NULL or points to a string (the library's own results always do; a caller's
+/// are the caller's contract, as for any pointer in a structure it passes).
+pub(crate) fn tm_zone<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> Option<&'a [u8]> {
+    // UNSAFE(slice): the contract above, bounded to `_scope`.
     #[allow(unsafe_code)]
-    // SAFETY: NULL (handled by `strz`) or a NUL-terminated string valid for `_owner`.
+    // SAFETY: NULL (handled by `strz`) or a NUL-terminated string valid for `_scope`.
     unsafe {
         strz(core::ptr::with_exposed_provenance::<i8>(addr)).ok()
     }
@@ -2962,22 +2961,9 @@ mod tests {
         crate::conv::with_scope(|scope| {
             assert_eq!(env_value(scope, 0), &b""[..]);
             assert_eq!(env_value(scope, addr), b"alpha=beta");
+            assert_eq!(tm_zone(scope, 0), None);
+            assert_eq!(tm_zone(scope, addr), Some(&b"alpha=beta"[..]));
         });
-        let tm = niji_abi::layout::struct_tm {
-            tm_sec: 0,
-            tm_min: 0,
-            tm_hour: 0,
-            tm_mday: 0,
-            tm_mon: 0,
-            tm_year: 0,
-            tm_wday: 0,
-            tm_yday: 0,
-            tm_isdst: 0,
-            tm_gmtoff: 0,
-            tm_zone: addr,
-        };
-        assert_eq!(tm_zone(&tm, 0), None);
-        assert_eq!(tm_zone(&tm, addr), Some(&b"alpha=beta"[..]));
 
         // `Chunks<'a, i8>`: NULL rejected, multi-step chunking advances accurately to NUL.
         // UNSAFE(slice) SAFETY: NULL is accepted by `Chunks::new` and rejected by `next`.

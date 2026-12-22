@@ -146,14 +146,17 @@ fn table_slots<'a>(scope: &'a conv::Scope<'_>) -> &'a [AtomicUsize] {
 #[cold]
 #[inline(never)]
 fn table_getenv(name: usize, len: usize) -> Option<usize> {
-    let mut text = conv::env_text();
-    let name = text.read_at(name, len)?;
-    let h = env_table::hash(name);
-    match conv::with_scope(|scope| table().lookup(|| table_slots(scope), ffi::environ.load(Acquire), name, h, &conv::env_text(), &mut conv::env_text())) {
-        env_table::Answer::Found(_, p) => p.checked_add(len)?.checked_add(1),
-        env_table::Answer::Absent => Some(0),
-        env_table::Answer::Unknown => None,
-    }
+    conv::with_env_text(|mut text| {
+        let name = text.read_at(name, len)?;
+        let h = env_table::hash(name);
+        match conv::with_scope(|scope| {
+            conv::with_env_text(|words| conv::with_env_text(|mut r| table().lookup(|| table_slots(scope), ffi::environ.load(Acquire), name, h, &words, &mut r)))
+        }) {
+            env_table::Answer::Found(_, p) => p.checked_add(len)?.checked_add(1),
+            env_table::Answer::Absent => Some(0),
+            env_table::Answer::Unknown => None,
+        }
+    })
 }
 
 /// Rebuild the table for the current `environ`, growing its slots if they are too few (writers'
@@ -164,19 +167,20 @@ fn table_rebuild(al: Alloc<'_>) {
     let t = table();
     t.invalidate();
     let env = ffi::environ.load(Acquire);
-    let mem = conv::env_text();
-    let Some(need) = env_table::slots_for(environ::count(env, &mem)) else { return };
-    if TABLE_LEN.load(Relaxed) < need {
-        let Some(bytes) = need.checked_mul(size_of::<usize>()) else { return };
-        match crate::heap::rust_alloc_zeroed(al, bytes, size_of::<usize>()) {
-            0 => return,
-            a => {
-                TABLE_ADDR.store(a, Relaxed);
-                TABLE_LEN.store(need, Relaxed);
+    conv::with_env_text(|mem| {
+        let Some(need) = env_table::slots_for(environ::count(env, &mem)) else { return };
+        if TABLE_LEN.load(Relaxed) < need {
+            let Some(bytes) = need.checked_mul(size_of::<usize>()) else { return };
+            match crate::heap::rust_alloc_zeroed(al, bytes, size_of::<usize>()) {
+                0 => return,
+                a => {
+                    TABLE_ADDR.store(a, Relaxed);
+                    TABLE_LEN.store(need, Relaxed);
+                }
             }
         }
-    }
-    conv::with_scope(|scope| t.build(table_slots(scope), env, &mem));
+        conv::with_scope(|scope| t.build(table_slots(scope), env, &mem));
+    });
 }
 
 /// After a writer call (writers' lock held) that found `environ` at `before` and replaced the
@@ -186,7 +190,7 @@ fn table_rebuild(al: Alloc<'_>) {
 fn table_written(al: Alloc<'_>, before: usize, r: Result<Option<usize>, ()>) {
     let ok = match r {
         Ok(Some(_)) => before == TABLE_ENV.load(Relaxed) && table().built(),
-        Ok(None) => before == TABLE_ENV.load(Relaxed) && conv::with_scope(|scope| table().appended(table_slots(scope), ffi::environ.load(Acquire), &conv::env_text())),
+        Ok(None) => before == TABLE_ENV.load(Relaxed) && conv::with_scope(|scope| conv::with_env_text(|mem| table().appended(table_slots(scope), ffi::environ.load(Acquire), &mem))),
         Err(()) => false,
     };
     if !ok {
@@ -227,7 +231,7 @@ pub fn environ_reload(al: Alloc<'_>) {
 #[inline]
 pub(crate) fn settle_getenv(name: &[u8], p: usize) -> Option<usize> {
     let end = name.len().checked_add(1)?;
-    if conv::env_text().read_at(p, end).is_some_and(|t| environ::matches(t, name)) {
+    if conv::with_env_text(|mut mem| mem.read_at(p, end).is_some_and(|t| environ::matches(t, name))) {
         return p.checked_add(end);
     }
     rescan_getenv(name)
@@ -238,13 +242,13 @@ pub(crate) fn settle_getenv(name: &[u8], p: usize) -> Option<usize> {
 #[inline(never)]
 fn rescan_getenv(name: &[u8]) -> Option<usize> {
     crate::strz::note_rescan();
-    environ::getenv_bounded(&env(), name, &conv::env_text(), &mut conv::env_text())
+    conv::with_env_text(|words| conv::with_env_text(|mut text| environ::getenv_bounded(&env(), name, &words, &mut text)))
 }
 
 /// The value address of each of `names` (`getenv`'s answer for each; at most 64) found in one
 /// walk over `environ` (`environ::getenv_many`, whose own reads decide the answers).
 pub fn getenv_many(names: &[&[u8]], out: &mut [Option<usize>]) {
-    environ::getenv_many(&env(), names, out, &conv::env_text(), &mut conv::env_text());
+    conv::with_env_text(|words| conv::with_env_text(|mut text| environ::getenv_many(&env(), names, out, &words, &mut text)));
 }
 
 /// `secure_getenv(name)`: `getenv`, except in secure mode.
@@ -266,20 +270,21 @@ niji_kernel::phase! { first_use(setenv);
 
 /// Run `f` on the environment with the writers' lock held (MT-Unsafe `env`: readers are not
 /// excluded, as in C), then publish for [`EnvMemo`] which entry it replaced (`replaced`).
-fn with_env<T>(al: Alloc<'_>, f: impl FnOnce(&EnvState<'static>, &mut conv::CText) -> KResult<T>, replaced: impl Fn(&T) -> Option<usize>) -> KResult<T> {
+fn with_env<T>(al: Alloc<'_>, f: impl for<'id> FnOnce(&EnvState<'static>, &mut conv::CText<'id>) -> KResult<T>, replaced: impl Fn(&T) -> Option<usize>) -> KResult<T> {
     let _g = ENV_LOCK.lock(&CSys);
-    let mut mem = conv::env_text();
-    // The contract only changes under this lock, so it holds for the whole call.
-    let contract = TABLE_ON.load(Relaxed);
-    let before = if contract { ffi::environ.load(Acquire) } else { 0 };
-    let r = f(&env(), &mut mem);
-    if contract {
-        table_written(al, before, r.as_ref().map(&replaced).map_err(|_| ()));
-    }
-    ENV_REPLACED.store(r.as_ref().ok().and_then(replaced).unwrap_or(usize::MAX), Relaxed);
-    // Writers are serialised by the lock, so a plain store is enough.
-    ENV_VALUES.store(ENV_VALUES.load(Relaxed).wrapping_add(1), Release);
-    r
+    conv::with_env_text(|mut mem| {
+        // The contract only changes under this lock, so it holds for the whole call.
+        let contract = TABLE_ON.load(Relaxed);
+        let before = if contract { ffi::environ.load(Acquire) } else { 0 };
+        let r = f(&env(), &mut mem);
+        if contract {
+            table_written(al, before, r.as_ref().map(&replaced).map_err(|_| ()));
+        }
+        ENV_REPLACED.store(r.as_ref().ok().and_then(replaced).unwrap_or(usize::MAX), Relaxed);
+        // Writers are serialised by the lock, so a plain store is enough.
+        ENV_VALUES.store(ENV_VALUES.load(Relaxed).wrapping_add(1), Release);
+        r
+    })
 }
 
 /// One environment variable's lookup remembered across calls (GETTEXT-ENV-SCAN, ruling #504):
@@ -329,7 +334,7 @@ impl EnvMemo {
                 && (fresh || (seen.wrapping_add(1) == values && ENV_REPLACED.load(Relaxed) == at))
                 && let Some(p) = conv::env_find_from(env, at, name)
                 && (if fresh { p == remembered } else { self.replaced(env, at, p, values) })
-                && (!cfg!(feature = "selftest") || environ::entry_is(p, name, &conv::env_text()))
+                && (!cfg!(feature = "selftest") || conv::with_env_text(|mem| environ::entry_is(p, name, &mem)))
             {
                 // `p` is an entry holding `name` and `=` (the scanner compared them), so this
                 // stays inside that string.
@@ -343,7 +348,7 @@ impl EnvMemo {
     /// answer `p` is that slot's new entry. Remembered for the fresh hits that follow.
     fn replaced(&self, env: usize, at: usize, p: usize, values: usize) -> bool {
         let [v, _, _, entry] = &self.0;
-        if p != conv::env_text().word(env, at) {
+        if p != conv::with_env_text(|mem| mem.word(env, at)) {
             return false;
         }
         entry.store(p, Relaxed);
@@ -357,11 +362,10 @@ impl EnvMemo {
     fn scan(&self, name: &[u8], values: usize, env: usize) -> Option<usize> {
         let found = getenv(name);
         let [v, e, slot, entry] = &self.0;
-        let mem = conv::env_text();
-        let at = match found.and_then(|a| a.checked_sub(name.len())?.checked_sub(1)) {
+        let at = conv::with_env_text(|mem| match found.and_then(|a| a.checked_sub(name.len())?.checked_sub(1)) {
             Some(p) if env != 0 => (0..).map(|i| (i, mem.word(env, i))).take_while(|&(_, w)| w != 0).find(|&(_, w)| w == p),
             _ => Some((0, 0)),
-        };
+        });
         // An entry no longer in the array (a writer raced the scan) is not remembered.
         let (i, p, values) = at.map_or((0, 0, 0), |(i, p)| (i, p, values));
         slot.store(i, Relaxed);
@@ -398,15 +402,14 @@ pub fn getenv_into(name: &[u8], out: &mut [u8]) -> Option<usize> {
 
 /// The number of entries in the environment.
 pub fn env_count() -> usize {
-    environ::count(ffi::environ.load(Acquire), &conv::env_text())
+    conv::with_env_text(|mem| environ::count(ffi::environ.load(Acquire), &mem))
 }
 
 /// Entry `i` (`NAME=VALUE`) copied into `out` if it fits whole: its length; `None` past the
 /// last entry. Under the writers' lock, as [`getenv_into`].
 pub fn env_entry_into(i: usize, out: &mut [u8]) -> Option<usize> {
     let _g = ENV_LOCK.lock(&CSys);
-    let mem = conv::env_text();
-    environ::entry(ffi::environ.load(Acquire), i, &mem).map(|p| conv::copy_out(mem.text(p), out))
+    conv::with_env_text(|mem| environ::entry(ffi::environ.load(Acquire), i, &mem).map(|p| conv::copy_out(mem.text(p), out)))
 }
 
 // ------------------------------------------------------------------------------ arguments
@@ -427,9 +430,10 @@ pub fn arg_count() -> usize {
 
 /// Argument `i` copied into `out` if it fits whole: its length; `None` for `i >= argc`.
 pub fn arg_into(i: usize, out: &mut [u8]) -> Option<usize> {
-    let mem = conv::env_text();
-    let p = (i < arg_count()).then(|| mem.word(ARGV.load(Acquire), i))?;
-    Some(conv::copy_out(mem.text(p), out))
+    conv::with_env_text(|mem| {
+        let p = (i < arg_count()).then(|| mem.word(ARGV.load(Acquire), i))?;
+        Some(conv::copy_out(mem.text(p), out))
+    })
 }
 
 /// Argument `i` (`argv[i]`, `i < argc`) appended to `out`: `false` when there is none
@@ -438,8 +442,7 @@ pub fn arg_bytes(i: usize, out: &mut niji::pattern::wordexp::ValBuf) -> KResult<
     if i >= arg_count() {
         return Ok(false);
     }
-    let mem = conv::env_text();
-    out.extend_from_slice(mem.text(mem.word(ARGV.load(Acquire), i)))?;
+    conv::with_env_text(|mem| out.extend_from_slice(mem.text(mem.word(ARGV.load(Acquire), i))))?;
     Ok(true)
 }
 

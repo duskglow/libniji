@@ -259,7 +259,7 @@ pub fn regexec(preg: Option<&regex_t>, string: usize, nmatch: usize, pmatch: usi
                 Prefilter::NoMatch => Ok(None),
                 Prefilter::From(_) | Prefilter::Engine => match ProgRef::from_bytes(rest) {
                     Some(prog) => {
-                        let mut src = ThreadScratch::acquire();
+                        let mut src = ThreadScratch::acquire(scope.brand());
                         let (loc, window) = (locale::by_handle(handle), Window { first, last: eo, backward: false });
                         if want == 0 {
                             // Existence only (D-14.13): the lazy DFA, keyed by the block's serial; no
@@ -299,26 +299,27 @@ pub fn regexec(preg: Option<&regex_t>, string: usize, nmatch: usize, pmatch: usi
 /// A search claims the thread's scratch for its duration (D-14.12): a re-entrant search (a
 /// signal handler that calls a regex function during one) gets an unclaimed guard whose scratch
 /// is `None`, so it falls back to per-call storage instead of aliasing the first search's blocks.
-struct ThreadScratch {
+struct ThreadScratch<'id> {
     /// The claim was tried (on the first need for scratch, so a search that stays on its stack
     /// never touches the busy flag).
     tried: bool,
     /// RAII claim on the calling thread's scratch blocks; releasing it clears the busy flag.
-    claim: Option<crate::users::ScratchClaim>,
+    claim: Option<crate::users::ScratchClaim<'id>>,
+    brand: conv::Brand<'id>,
 }
 
-impl ThreadScratch {
+impl<'id> ThreadScratch<'id> {
     /// The guard for one search; it claims the thread's scratch on first need and releases the
     /// claim when dropped.
-    fn acquire() -> Self {
-        ThreadScratch { tried: false, claim: None }
+    fn acquire(brand: conv::Brand<'id>) -> Self {
+        ThreadScratch { tried: false, claim: None, brand }
     }
 
     /// The active claim when this search holds the thread's scratch (claiming on first call only).
-    fn claim(&mut self) -> Option<&mut crate::users::ScratchClaim> {
+    fn claim(&mut self) -> Option<&mut crate::users::ScratchClaim<'id>> {
         if !self.tried {
             self.tried = true;
-            self.claim = crate::users::scratch_claim();
+            self.claim = crate::users::scratch_claim(self.brand);
         }
         self.claim.as_mut()
     }
@@ -327,7 +328,7 @@ impl ThreadScratch {
 /// The u32 words of the lazy-DFA state store (D-14.12): a fixed 32 KiB per thread.
 const DFA_STORE_U32S: usize = 8192;
 
-impl ScratchSource for ThreadScratch {
+impl ScratchSource for ThreadScratch<'_> {
     fn scratch(&mut self, need: &ScratchNeed) -> Option<ScratchMem<'_>> {
         let claim = self.claim()?;
         use crate::users::{REGEX_I32, REGEX_U32, REGEX_U64, REGEX_USIZE};
@@ -565,7 +566,7 @@ pub fn gnu_search(buffer: Option<&mut regex_t>, a: GnuArgs, regs: Option<&mut st
         Some(m) => (m, 0),
         None => {
             let Some(prog) = ProgRef::from_bytes(rest) else { return -2 };
-            let mut src = ThreadScratch::acquire();
+            let mut src = ThreadScratch::acquire(scope.brand());
             match regex::search_with(&prog, locale::by_handle(handle), subject, window, &opts, fill, serial, &mut src) {
                 Err(_) => return -2,
                 Ok(None) => return -1,

@@ -446,9 +446,9 @@ fn hang(arg: Option<&[u8]>) {
 // ------------------------------------------------------------------------------ argp_parse
 
 /// The argument vector the state names now.
-pub(crate) struct StateArgs(usize);
+pub(crate) struct StateArgs<'id>(usize, conv::Brand<'id>);
 
-impl StateArgs {
+impl StateArgs<'_> {
     /// The address of the word holding element `i`'s address.
     fn slot_addr(&self, i: usize) -> Option<usize> {
         if i >= self.count() {
@@ -458,7 +458,7 @@ impl StateArgs {
     }
 }
 
-impl Args for StateArgs {
+impl Args for StateArgs<'_> {
     fn count(&self) -> usize {
         if word(field(self.0, S_ARGV)) == 0 {
             return 0;
@@ -481,17 +481,17 @@ impl Args for StateArgs {
 }
 
 /// One `argp_parse` call: the tree, the state (at `state`) and the arrays it points to.
-struct Run<'t, 'a> {
+struct Run<'t, 'a, 'id> {
     tree: &'t CTree<'a>,
     state: usize,
-    args: StateArgs,
+    args: StateArgs<'id>,
     /// Each parser's `child_inputs`.
     child_inputs: TryVec<TryVec<AtomicUsize>>,
     /// `pstate`: the number of parsers, then each one's `struct argp` and input.
     inputs: TryVec<AtomicUsize>,
 }
 
-impl Run<'_, '_> {
+impl Run<'_, '_, '_> {
     /// The address of the argument `a`.
     fn arg_addr(&self, a: Arg) -> usize {
         match a {
@@ -537,10 +537,10 @@ impl Run<'_, '_> {
     }
 }
 
-impl Host for Run<'_, '_> {
-    type Args = StateArgs;
+impl<'id> Host for Run<'_, '_, 'id> {
+    type Args = StateArgs<'id>;
 
-    fn args(&mut self) -> &mut StateArgs {
+    fn args(&mut self) -> &mut StateArgs<'id> {
         &mut self.args
     }
 
@@ -651,7 +651,7 @@ pub fn parse(argp: usize, argc: i32, argv: usize, flags: u32, index: usize, inpu
         }
         set_word(field(s, S_PSTATE), addr_of(inputs.as_slice()));
         let posix = process::getenv(crate::startup_names::POSIXLY_CORRECT).is_some();
-        let mut run = Run { tree: &tree, state: s, args: StateArgs(s), child_inputs, inputs };
+        let mut run = Run { tree: &tree, state: s, args: StateArgs(s, scope.brand()), child_inputs, inputs };
         let to_int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
         match ap::parse(&tree.parsers, defaults(flags), flags, input, index != 0, posix, &mut run) {
             Ok(p) => {

@@ -171,85 +171,85 @@ pub extern "C" fn lsearch(key: *const c_void, base: *mut c_void, nmemb: Option<&
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tsearch(key: *const c_void, rootp: Option<&mut *mut c_void>, cmp: Option<CompareFn>) -> *mut c_void {
     // UNSAFE(slice) SAFETY: rootp is a valid root variable of a tree built by these functions (§14.4).
-    ret::null(conv::cell(rootp).and_then(|r| conv::req(cmp).and_then(|f| search_c::tsearch(conv::addr(key), r, unsafe { conv::ctext() }, f))))
+    ret::null(conv::cell(rootp).and_then(|r| conv::req(cmp).and_then(|f| unsafe { conv::with_ctext(|mem| search_c::tsearch(conv::addr(key), r, mem, f)) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tfind(key: *const c_void, rootp: Option<&*mut c_void>, cmp: Option<CompareFn>) -> *mut c_void {
     // UNSAFE(slice) SAFETY: rootp is a valid root variable of a tree built by these functions (§14.4).
-    ret::null(conv::req(rootp).and_then(|r| conv::req(cmp).map(|f| search_c::tfind(conv::addr(key), conv::addr(conv::copy(r).cast_const()), unsafe { conv::ctext() }, f))))
+    ret::null(conv::req(rootp).and_then(|r| conv::req(cmp).map(|f| unsafe { conv::with_ctext(|mem| search_c::tfind(conv::addr(key), conv::addr(conv::copy(r).cast_const()), mem, f)) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tdelete(key: *const c_void, rootp: Option<&mut *mut c_void>, cmp: Option<CompareFn>) -> *mut c_void {
     // UNSAFE(slice) SAFETY: rootp is a valid root variable of a tree built by these functions (§14.4).
-    ret::null(conv::cell(rootp).and_then(|r| conv::req(cmp).map(|f| search_c::tdelete(conv::addr(key), r.var_addr(), r, unsafe { conv::ctext() }, f))))
+    ret::null(conv::cell(rootp).and_then(|r| conv::req(cmp).map(|f| unsafe { conv::with_ctext(|mem| search_c::tdelete(conv::addr(key), r.var_addr(), r, mem, f)) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn twalk(root: *const c_void, action: Option<ActionFn>) {
     // UNSAFE(slice) SAFETY: root is NULL or a tree built by these functions (§14.4).
-    search_c::twalk(conv::addr(root), unsafe { conv::ctext() }, action)
+    unsafe { conv::with_ctext(|mem| search_c::twalk(conv::addr(root), mem, action)) }
 }}
 
 export! { "GLIBC_2.30";
 pub extern "C" fn twalk_r(root: *const c_void, action: Option<ActionCtxFn>, closure: *mut c_void) {
     // UNSAFE(slice) SAFETY: root is NULL or a tree built by these functions (§14.4).
-    search_c::twalk_r(conv::addr(root), unsafe { conv::ctext() }, action, closure)
+    unsafe { conv::with_ctext(|mem| search_c::twalk_r(conv::addr(root), mem, action, closure)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn tdestroy(root: *mut c_void, free_key: Option<FreeFn>) {
     // UNSAFE(slice) SAFETY: root is NULL or a tree built by these functions (§14.4).
-    search_c::tdestroy(conv::addr(root), unsafe { conv::ctext() }, free_key)
+    unsafe { conv::with_ctext(|mem| search_c::tdestroy(conv::addr(root), mem, free_key)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hcreate(nel: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: the table's keys are strings that outlive it (§14.5).
-    ret::nonzero(search_c::hcreate(Table::Global, nel, unsafe { conv::ctext() }))
+    ret::nonzero(unsafe { conv::with_ctext(|mem| search_c::hcreate(Table::Global, nel, mem)) })
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hsearch(item: ENTRY, action: c_int) -> *mut ENTRY {
     // UNSAFE(slice) SAFETY: the table's keys are strings that outlive it (§14.5).
-    ret::null(search_c::hsearch(Table::Global, item, conv::flag(action), unsafe { conv::ctext() }))
+    ret::null(unsafe { conv::with_ctext(|mem| search_c::hsearch(Table::Global, item, conv::flag(action), mem)) })
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hdestroy() {
     // UNSAFE(slice) SAFETY: the table's keys are strings that outlive it (§14.5).
-    search_c::hdestroy(Table::Global, unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| search_c::hdestroy(Table::Global, mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hcreate_r(nel: size_t, htab: Option<&mut struct_hsearch_data>) -> c_int {
     // UNSAFE(slice) SAFETY: htab is a valid hsearch_data; its keys are strings that outlive it (§14.5).
-    ret::nonzero(conv::req(htab).and_then(|d| search_c::hcreate(Table::Caller(d), nel, unsafe { conv::ctext() })))
+    ret::nonzero(conv::req(htab).and_then(|d| unsafe { conv::with_ctext(|mem| search_c::hcreate(Table::Caller(d), nel, mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hsearch_r(item: ENTRY, action: c_int, retval: Option<&mut *mut ENTRY>, htab: Option<&mut struct_hsearch_data>) -> c_int {
     // UNSAFE(slice) SAFETY: retval is a valid ENTRY * variable; htab is a valid hsearch_data; its keys are strings that outlive it (§14.5).
-    ret::nonzero(conv::cell(retval).and_then(|r| conv::req(htab).and_then(|d| search_c::hsearch_r(Table::Caller(d), item, conv::flag(action), r, unsafe { conv::ctext() }))))
+    ret::nonzero(conv::cell(retval).and_then(|r| conv::req(htab).and_then(|d| unsafe { conv::with_ctext(|mem| search_c::hsearch_r(Table::Caller(d), item, conv::flag(action), r, mem)) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn hdestroy_r(htab: Option<&mut struct_hsearch_data>) {
     // UNSAFE(slice) SAFETY: htab is a valid hsearch_data; its keys are strings that outlive it (§14.5).
-    ret::errno_only(conv::req(htab).map(|d| search_c::hdestroy(Table::Caller(d), unsafe { conv::ctext() })))
+    ret::errno_only(conv::req(htab).map(|d| unsafe { conv::with_ctext(|mem| search_c::hdestroy(Table::Caller(d), mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn insque(elem: *mut c_void, prev: *mut c_void) {
     // UNSAFE(slice) SAFETY: the elements start with forward and backward pointers (§14.6).
-    search_c::insque(conv::addr(elem), conv::addr(prev), unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| search_c::insque(conv::addr(elem), conv::addr(prev), mem)) }
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn remque(elem: *mut c_void) {
     // UNSAFE(slice) SAFETY: the elements start with forward and backward pointers (§14.6).
-    search_c::remque(conv::addr(elem), unsafe { conv::ctext() })
+    unsafe { conv::with_ctext(|mem| search_c::remque(conv::addr(elem), mem)) }
 }}
 
 // ------------------------------------------------------------------------------ §14.7 fnmatch

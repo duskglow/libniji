@@ -202,73 +202,73 @@ pub extern "C" fn wcswidth(s: *const wchar_t, n: size_t) -> c_int {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mbsrtowcs(dst: *mut wchar_t, src: Option<&mut *const c_char>, len: size_t, ps: Option<&mut mbstate_t>) -> size_t {
     // UNSAFE(slice) SAFETY: *src is a string, dst is NULL or has room for len units, src and ps are valid or ps NULL (§6.3).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| mb_compat::mbsrtowcs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mbsnrtowcs(dst: *mut wchar_t, src: Option<&mut *const c_char>, nms: size_t, len: size_t, ps: Option<&mut mbstate_t>) -> size_t {
     // UNSAFE(slice) SAFETY: *src is a string, dst is NULL or has room for len units, src and ps are valid or ps NULL (§6.3).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| mb_compat::mbsrtowcs(c, nms, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(c, nms, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __mbsrtowcs_chk(dst: *mut wchar_t, src: Option<&mut *const c_char>, len: size_t, ps: Option<&mut mbstate_t>, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as mbsrtowcs, after the fortify check (dstlen in wchar_t units).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::mbsrtowcs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __mbsnrtowcs_chk(dst: *mut wchar_t, src: Option<&mut *const c_char>, nms: size_t, len: size_t, ps: Option<&mut mbstate_t>, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as mbsnrtowcs, after the fortify check (dstlen in wchar_t units).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::mbsrtowcs(c, nms, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(c, nms, o, mb_compat::State::of(conv::state(ps), Slot::Mbsrtowcs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mbstowcs(dst: *mut wchar_t, src: *const c_char, len: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: src is a string, dst is NULL or has room for len units (§6.3).
-    ret::size_or_neg1(unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| mb_compat::mbsrtowcs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), unsafe { conv::ctext() }, locale::current())))
+    ret::size_or_neg1(unsafe { conv::opt_buf_w_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), mem, locale::current())) }))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __mbstowcs_chk(dst: *mut wchar_t, src: *const c_char, len: size_t, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as mbstowcs, after the fortify check (dstlen in wchar_t units).
-    ret::size_or_neg1(unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::mbsrtowcs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), unsafe { conv::ctext() }, locale::current())))
+    ret::size_or_neg1(unsafe { conv::opt_buf_w_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::mbsrtowcs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), mem, locale::current())) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsrtombs(dst: *mut c_char, src: Option<&mut *const wchar_t>, len: size_t, ps: Option<&mut mbstate_t>) -> size_t {
     // UNSAFE(slice) SAFETY: *src is a wide string, dst is NULL or has room for len bytes, src and ps are valid or ps NULL (§6.3).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| mb_compat::wcsrtombs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsnrtombs(dst: *mut c_char, src: Option<&mut *const wchar_t>, nwc: size_t, len: size_t, ps: Option<&mut mbstate_t>) -> size_t {
     // UNSAFE(slice) SAFETY: *src is a wide string, dst is NULL or has room for len bytes, src and ps are valid or ps NULL (§6.3).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| mb_compat::wcsrtombs(c, nwc, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(c, nwc, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __wcsrtombs_chk(dst: *mut c_char, src: Option<&mut *const wchar_t>, len: size_t, ps: Option<&mut mbstate_t>, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as wcsrtombs, after the fortify check (dstlen in bytes).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::wcsrtombs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(c, usize::MAX, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __wcsnrtombs_chk(dst: *mut c_char, src: Option<&mut *const wchar_t>, nwc: size_t, len: size_t, ps: Option<&mut mbstate_t>, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as wcsnrtombs, after the fortify check (dstlen in bytes).
-    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::wcsrtombs(c, nwc, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), unsafe { conv::ctext() }, locale::current()))))
+    ret::size_or_neg1(conv::const_cell(src).and_then(|c| unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(c, nwc, o, mb_compat::State::of(conv::state(ps), Slot::Wcsrtombs), mem, locale::current())) })))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcstombs(dst: *mut c_char, src: *const wchar_t, len: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: src is a wide string, dst is NULL or has room for len bytes (§6.3).
-    ret::size_or_neg1(unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| mb_compat::wcsrtombs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), unsafe { conv::ctext() }, locale::current())))
+    ret::size_or_neg1(unsafe { conv::opt_buf_mut(dst, len) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), mem, locale::current())) }))
 }}
 
 export! { "GLIBC_2.4";
 pub extern "C" fn __wcstombs_chk(dst: *mut c_char, src: *const wchar_t, len: size_t, dstlen: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: as wcstombs, after the fortify check (dstlen in bytes).
-    ret::size_or_neg1(unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| mb_compat::wcsrtombs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), unsafe { conv::ctext() }, locale::current())))
+    ret::size_or_neg1(unsafe { conv::opt_buf_mut(dst, conv::chk(len, dstlen)) }.and_then(|o| unsafe { conv::with_ctext(|mem| mb_compat::wcsrtombs(mb_compat::Local(conv::addr(src)), usize::MAX, o, mb_compat::State::Fresh(MbState::INITIAL), mem, locale::current())) }))
 }}
 
 export! { "GLIBC_2.2.5";

@@ -494,22 +494,25 @@ pub(crate) fn obstack_grow_room(_: Alloc<'_>, o: &mut niji_abi::layout::struct_o
     // UNSAFE(slice): the obstack's chunks are memory its own functions handed to it.
     #[allow(unsafe_code)]
     // SAFETY: the obstack's chunk and object addresses are its own allocations (§3.4).
-    let mem = unsafe { crate::conv::ctext() };
-    niji_legacy::obstack::obstack_newchunk(
-        o,
-        len,
-        mem,
-        crate::conv::CCalls,
-        |f, t, n| {
-            // UNSAFE(slice): copying the object between the obstack's chunks.
-            #[allow(unsafe_code)]
-            // SAFETY: both ranges are inside the obstack's chunks.
-            unsafe {
-                crate::conv::copy_at(f, t, n)
-            }
-        },
-        obstack_handler(),
-    );
+    unsafe {
+        crate::conv::with_ctext(|mem| {
+            niji_legacy::obstack::obstack_newchunk(
+                o,
+                len,
+                mem,
+                crate::conv::CCalls,
+                |f, t, n| {
+                    // UNSAFE(slice): copying the object between the obstack's chunks.
+                    #[allow(unsafe_code)]
+                    // SAFETY: both ranges are inside the obstack's chunks.
+                    unsafe {
+                        crate::conv::copy_at(f, t, n)
+                    }
+                },
+                obstack_handler(),
+            );
+        });
+    }
 }
 
 /// The current `obstack_alloc_failed_handler`.

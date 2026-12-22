@@ -97,12 +97,13 @@ fn store(st: &State) {
 }
 
 /// The caller's argument vector: `n` text addresses at `base`.
-pub(crate) struct CArgs {
+pub(crate) struct CArgs<'id> {
     base: usize,
     n: usize,
+    _brand: conv::Brand<'id>,
 }
 
-impl CArgs {
+impl CArgs<'_> {
     /// The address of the word holding element `i`'s address.
     fn word_addr(&self, i: usize) -> Option<usize> {
         if i >= self.n {
@@ -122,7 +123,7 @@ impl CArgs {
     }
 }
 
-impl Args for CArgs {
+impl Args for CArgs<'_> {
     fn count(&self) -> usize {
         self.n
     }
@@ -142,7 +143,7 @@ impl Args for CArgs {
 }
 
 /// The caller's long-option table at an address.
-pub(crate) struct CLongs(usize);
+pub(crate) struct CLongs<'id>(usize, conv::Brand<'id>);
 
 /// The `int` at `addr` (0 when unreadable).
 fn int_at(addr: Option<usize>) -> i32 {
@@ -154,7 +155,7 @@ fn set_int(addr: usize, v: i32) {
     tb::with_c_int(addr, |w| w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed));
 }
 
-impl Longs for CLongs {
+impl Longs for CLongs<'_> {
     fn entry(&self, i: usize) -> Option<LongOpt<'_>> {
         let at = self.0.checked_add(i.checked_mul(OPTION_SIZE)?)?;
         let name = tb::with_c_word(at, |w| w.load(Relaxed))?;
@@ -170,55 +171,57 @@ impl Longs for CLongs {
 /// `longopts` and `longind` are addresses (0: none).
 #[allow(clippy::too_many_arguments)]
 pub fn getopt(argc: i32, argv: usize, optstring: &[u8], longopts: usize, longind: usize, long_only: bool, posixly_correct: bool) -> i32 {
-    let mut args = CArgs { base: argv, n: if argv == 0 { 0 } else { usize::try_from(argc).unwrap_or(0) } };
-    let table = (longopts != 0).then_some(CLongs(longopts));
-    let Ok(optind) = usize::try_from(data::optind.load(Relaxed)) else {
-        data::optarg.store(0, Relaxed);
-        return -1;
-    };
-    let (event, quiet) = {
-        let _g = LOCK.lock();
-        let mut st = load();
-        if optind == 0 || !STARTED.load(Relaxed) {
-            st = State::new(st.optopt);
-            STARTED.store(true, Relaxed);
-            POSIXLY.store(process::getenv(crate::startup_names::POSIXLY_CORRECT).is_some(), Relaxed);
-        } else if optind != st.next {
-            st.moved(optind);
-        }
-        let spec = Spec::new(optstring, posixly_correct || POSIXLY.load(Relaxed));
-        let event = getopt::next(&mut st, &mut args, &spec, table.as_ref(), long_only);
-        store(&st);
-        data::optind.store(i32::try_from(st.next).unwrap_or(i32::MAX), Relaxed);
-        data::optopt.store(st.optopt, Relaxed);
-        (event, spec.quiet)
-    };
-    let (code, arg) = match event {
-        Event::End => (-1, 0),
-        Event::Short { letter, arg } => (i32::from(letter), arg.map_or(0, |a| args.addr(a))),
-        Event::Long { entry, arg } => {
-            set_int(longind, i32::try_from(entry).unwrap_or(i32::MAX));
-            let code = match table.as_ref().and_then(|t| t.entry(entry)) {
-                Some(e) if e.flag != 0 => {
-                    set_int(e.flag, e.val);
-                    0
-                }
-                Some(e) => e.val,
-                None => 0,
-            };
-            (code, arg.map_or(0, |a| args.addr(a)))
-        }
-        Event::Operand(i) => (1, args.load(i).unwrap_or(0)),
-        Event::MissingShort(_) | Event::MissingLong { .. } if quiet => (i32::from(b':'), 0),
-        _ => {
-            if !quiet && data::opterr.load(Relaxed) != 0 {
-                diagnose(args.text(0), &args, table.as_ref(), event);
+    conv::with_brand(|brand| {
+        let mut args = CArgs { base: argv, n: if argv == 0 { 0 } else { usize::try_from(argc).unwrap_or(0) }, _brand: brand };
+        let table = (longopts != 0).then_some(CLongs(longopts, brand));
+        let Ok(optind) = usize::try_from(data::optind.load(Relaxed)) else {
+            data::optarg.store(0, Relaxed);
+            return -1;
+        };
+        let (event, quiet) = {
+            let _g = LOCK.lock();
+            let mut st = load();
+            if optind == 0 || !STARTED.load(Relaxed) {
+                st = State::new(st.optopt);
+                STARTED.store(true, Relaxed);
+                POSIXLY.store(process::getenv(crate::startup_names::POSIXLY_CORRECT).is_some(), Relaxed);
+            } else if optind != st.next {
+                st.moved(optind);
             }
-            (i32::from(b'?'), 0)
-        }
-    };
-    data::optarg.store(arg, Relaxed);
-    code
+            let spec = Spec::new(optstring, posixly_correct || POSIXLY.load(Relaxed));
+            let event = getopt::next(&mut st, &mut args, &spec, table.as_ref(), long_only);
+            store(&st);
+            data::optind.store(i32::try_from(st.next).unwrap_or(i32::MAX), Relaxed);
+            data::optopt.store(st.optopt, Relaxed);
+            (event, spec.quiet)
+        };
+        let (code, arg) = match event {
+            Event::End => (-1, 0),
+            Event::Short { letter, arg } => (i32::from(letter), arg.map_or(0, |a| args.addr(a))),
+            Event::Long { entry, arg } => {
+                set_int(longind, i32::try_from(entry).unwrap_or(i32::MAX));
+                let code = match table.as_ref().and_then(|t| t.entry(entry)) {
+                    Some(e) if e.flag != 0 => {
+                        set_int(e.flag, e.val);
+                        0
+                    }
+                    Some(e) => e.val,
+                    None => 0,
+                };
+                (code, arg.map_or(0, |a| args.addr(a)))
+            }
+            Event::Operand(i) => (1, args.load(i).unwrap_or(0)),
+            Event::MissingShort(_) | Event::MissingLong { .. } if quiet => (i32::from(b':'), 0),
+            _ => {
+                if !quiet && data::opterr.load(Relaxed) != 0 {
+                    diagnose(args.text(0), &args, table.as_ref(), event);
+                }
+                (i32::from(b'?'), 0)
+            }
+        };
+        data::optarg.store(arg, Relaxed);
+        code
+    })
 }
 
 /// Print the diagnostic for an error `event` (module documentation), prefixed with `prog`;

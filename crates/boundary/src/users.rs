@@ -148,13 +148,14 @@ pub(crate) type Table = niji_legacy::result_slots::Words<TABLE_WORDS>;
 
 /// Exclusive claim on the calling thread's regex scratch blocks (D-14.12): holds the busy flag
 /// of `SLOT_RECORDS` until dropped so no re-entrant call on the same thread can borrow the same
-/// scratch blocks simultaneously.
-pub(crate) struct ScratchClaim {
+/// scratch blocks simultaneously. Branded so it cannot satisfy `'static` or escape its scope.
+pub(crate) struct ScratchClaim<'id> {
     slot_addr: usize,
     table_addr: usize,
+    _brand: crate::conv::Brand<'id>,
 }
 
-impl ScratchClaim {
+impl ScratchClaim<'_> {
     /// Address of the calling thread's scratch block for `kind`, grown to at least `need` bytes.
     pub(crate) fn block_addr(&self, kind: usize, need: usize) -> KResult<usize> {
         crate::tb::with_table_words::<TABLE_WORDS, _>(self.table_addr, |t| block_addr_in(t, kind, need))
@@ -162,15 +163,16 @@ impl ScratchClaim {
     }
 }
 
-impl Drop for ScratchClaim {
+impl Drop for ScratchClaim<'_> {
     fn drop(&mut self) {
         crate::tb::with_records_at(self.slot_addr, |s| s.busy.store(0, Release));
     }
 }
 
-/// Claim the calling thread's regex scratch for one call (D-14.12): `None` when a `regexec` on
-/// this thread already holds it, the thread has no slot, or the result table cannot be allocated.
-pub(crate) fn scratch_claim() -> Option<ScratchClaim> {
+/// Claim the calling thread's regex scratch for one call (D-14.12), bound to `brand`: `None`
+/// when a `regexec` on this thread already holds it, the thread has no slot, or the result table
+/// cannot be allocated.
+pub(crate) fn scratch_claim<'id>(brand: crate::conv::Brand<'id>) -> Option<ScratchClaim<'id>> {
     let slot_addr = thread::records_slot_addr()?;
     let claimed = crate::tb::with_records_at(slot_addr, |s| s.busy.compare_exchange(0, 1, Acquire, Relaxed).is_ok())?;
     if !claimed {
@@ -183,7 +185,17 @@ pub(crate) fn scratch_claim() -> Option<ScratchClaim> {
             return None;
         }
     };
-    Some(ScratchClaim { slot_addr, table_addr })
+    Some(ScratchClaim { slot_addr, table_addr, _brand: brand })
+}
+
+/// Run `f` with a scoped [`ScratchClaim`] for the calling thread's regex scratch.
+#[cfg(test)]
+#[inline(always)]
+pub(crate) fn with_scratch_claim<R>(f: impl for<'id> FnOnce(Option<&mut ScratchClaim<'id>>) -> R) -> R {
+    crate::conv::with_brand(|brand| {
+        let mut claim = scratch_claim(brand);
+        f(claim.as_mut())
+    })
 }
 
 /// A block of at least `need` bytes in the cell pair (`addr`, `size`): the one there, or a new

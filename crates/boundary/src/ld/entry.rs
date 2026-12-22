@@ -87,8 +87,9 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     // SAFETY: `at` is the rseq area inside the TLS area `map_area` mapped private and read-write for the
     // process, the word's 8 bytes inside it (the area is `RSEQ_SIZE` bytes); only this thread exists and no
     // reference to the area is live while the word is written.
-    let mut mem = unsafe { conv::ctext() };
-    mem.set_word(at, 0, 0);
+    unsafe {
+        conv::with_ctext(|mut mem| mem.set_word(at, 0, 0));
+    }
     let ok =
         // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `rseq(2)`.
         unsafe { crate::ffi_sys::niji_sys_rseq(core::ptr::with_exposed_provenance_mut(at), i64::from(size), 0, i64::from(niji_kernel::uapi::RSEQ_SIG)) } == 0;
@@ -123,9 +124,12 @@ fn store_words(at: usize, words: &[u64]) {
     #[allow(unsafe_code)]
     // SAFETY: callers write inside the kernel's argv/envp/auxv area: back over the slots they read
     // (or, after secure-mode clearing, a shorter span starting at the same environment array).
-    let mut mem = unsafe { conv::ctext() };
-    for (i, &w) in words.iter().enumerate() {
-        mem.set_word(at, i, usize::try_from(w).unwrap_or(0));
+    unsafe {
+        conv::with_ctext(|mut mem| {
+            for (i, &w) in words.iter().enumerate() {
+                mem.set_word(at, i, usize::try_from(w).unwrap_or(0));
+            }
+        });
     }
 }
 
@@ -177,20 +181,23 @@ fn clear_unsecure(envp: usize) -> usize {
     // UNSAFE(slice): the initial environment array and its strings (writable, on the stack).
     #[allow(unsafe_code)]
     // SAFETY: `envp` is the kernel's NULL-terminated array of NUL-terminated strings.
-    let mut mem = unsafe { conv::ctext() };
-    let mut kept = 0usize;
-    for i in 0.. {
-        let p = mem.word(envp, i);
-        if p == 0 {
-            break;
-        }
-        if !niji_rt::start::is_unsecure(mem.text(p)) {
-            mem.set_word(envp, kept, p);
-            kept = kept.wrapping_add(1);
-        }
+    unsafe {
+        conv::with_ctext(|mut mem| {
+            let mut kept = 0usize;
+            for i in 0.. {
+                let p = mem.word(envp, i);
+                if p == 0 {
+                    break;
+                }
+                if !niji_rt::start::is_unsecure(mem.text(p)) {
+                    mem.set_word(envp, kept, p);
+                    kept = kept.wrapping_add(1);
+                }
+            }
+            mem.set_word(envp, kept, 0);
+            kept
+        })
     }
-    mem.set_word(envp, kept, 0);
-    kept
 }
 
 /// The environment entries at `envp` (each without its NUL, whole: no length cap).

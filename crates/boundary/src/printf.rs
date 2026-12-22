@@ -32,25 +32,26 @@ use crate::va_source::CVa;
 use crate::{caller_alloc, conv, errno, ffi, locale, tb};
 
 /// The library's side of rendering: argument memory, the locale, `errno` at entry.
-pub(crate) struct Env {
+pub(crate) struct Env<'id> {
     loc: &'static niji::locale::Locale,
     enc: Encoding,
     errno_at_entry: i32,
     rounding: Rounding,
+    _brand: conv::Brand<'id>,
 }
 
-impl Env {
-    fn new() -> Env {
+impl<'id> Env<'id> {
+    fn new(brand: conv::Brand<'id>) -> Env<'id> {
         let loc = locale::current();
         // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
-        Env { loc, enc: Encoding::of(loc), errno_at_entry: errno::get(), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()) }
+        Env { loc, enc: Encoding::of(loc), errno_at_entry: errno::get(), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()), _brand: brand }
     }
 
     /// For `pf::render_simple`, which asks only `text`: the thread's locale, `errno` and the
     /// rounding mode are not read (about 7% of a short `snprintf`, measured).
-    fn text_only() -> Env {
+    fn text_only(brand: conv::Brand<'id>) -> Env<'id> {
         static C: niji::locale::Locale = niji::locale::Locale::C;
-        Env { loc: &C, enc: Encoding::of(&C), errno_at_entry: 0, rounding: Rounding::Nearest }
+        Env { loc: &C, enc: Encoding::of(&C), errno_at_entry: 0, rounding: Rounding::Nearest, _brand: brand }
     }
 }
 
@@ -59,32 +60,34 @@ impl Env {
 /// strings never do; the reading was about 7% of a short `snprintf`, measured for
 /// [`Env::text_only`]). For fortified calls (`flag > 0`), `fortify_origin` holds the format
 /// address to verify before any `%n` store. Neither can change during the call.
-pub(crate) struct LazyEnv {
+pub(crate) struct LazyEnv<'id> {
     errno_at_entry: i32,
     fortify_origin: Option<usize>,
-    full: core::cell::OnceCell<Env>,
+    full: core::cell::OnceCell<Env<'id>>,
+    brand: conv::Brand<'id>,
 }
 
-impl LazyEnv {
-    fn new(origin: usize, flag: i32) -> LazyEnv {
+impl<'id> LazyEnv<'id> {
+    fn new(origin: usize, flag: i32, brand: conv::Brand<'id>) -> LazyEnv<'id> {
         LazyEnv {
             errno_at_entry: errno::get(),
             fortify_origin: (flag > 0).then_some(origin),
             full: core::cell::OnceCell::new(),
+            brand,
         }
     }
 
-    fn full(&self) -> &Env {
-        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new() })
+    fn full(&self) -> &Env<'id> {
+        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new(self.brand) })
     }
 
-    fn full_mut(&mut self) -> &mut Env {
+    fn full_mut(&mut self) -> &mut Env<'id> {
         let _ = self.full();
         self.full.get_mut().unwrap_or_else(|| unreachable!())
     }
 }
 
-impl pf::Env for LazyEnv {
+impl pf::Env for LazyEnv<'_> {
     fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
         conv::printf_text_for_lazy(self, addr, max)
     }
@@ -209,7 +212,7 @@ fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
     true
 }
 
-impl pf::Env for Env {
+impl pf::Env for Env<'_> {
     fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
         conv::printf_text_for_env(self, addr, max)
     }
@@ -691,12 +694,12 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     // Floating conversions need the locale's radix and the rounding mode; a format without
     // one is rendered by the instance with no floating code.
     // A format without a `*` width runs the instance with no width-argument code.
-    let n = match (plan.has_float(), plan.has_star()) {
-        (true, true) => pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(), out)?,
-        (true, false) => pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(), out)?,
-        (false, true) => pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(), out)?,
-        (false, false) => pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(), out)?,
-    };
+    let n = conv::with_brand(|brand| match (plan.has_float(), plan.has_star()) {
+        (true, true) => pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out),
+        (true, false) => pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out),
+        (false, true) => pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out),
+        (false, false) => pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out),
+    })?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -756,7 +759,7 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
     let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
     // No registered types without registered conversions.
     niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
+    let n = conv::with_brand(|brand| pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(brand), out))?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -773,7 +776,7 @@ fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
 /// The one-pass loop over the arguments in order, in the caller's frame.
 #[inline(always)]
 fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag), out)?;
+    let n = conv::with_brand(|brand| pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag, brand), out))?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -806,38 +809,40 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let mut env = Env::new();
-    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
-        crate::process::fortify_fail(b"%n in writable segment detected");
-    }
-    // Registered types are read by their own functions into objects that live until the
-    // handlers ran.
-    let mut objects: TryVec<TryVec<Object>> = TryVec::new();
-    let mut user = |ty: u32, size: usize| -> KResult<Arg> {
-        let f = reg::type_function(ty);
-        if f == 0 {
-            return Ok(Arg::Int(niji_abi::va::VaSource::int(&mut CVa(ap))));
+    conv::with_brand(|brand| {
+        let mut env = Env::new(brand);
+        if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
         }
-        let n = size.div_ceil(16).max(1);
-        let mut mem: TryVec<Object> = TryVec::with_capacity(n)?;
-        for _ in 0..n {
-            mem.push(Object::default())?;
+        // Registered types are read by their own functions into objects that live until the
+        // handlers ran.
+        let mut objects: TryVec<TryVec<Object>> = TryVec::new();
+        let mut user = |ty: u32, size: usize| -> KResult<Arg> {
+            let f = reg::type_function(ty);
+            if f == 0 {
+                return Ok(Arg::Int(niji_abi::va::VaSource::int(&mut CVa(ap))));
+            }
+            let n = size.div_ceil(16).max(1);
+            let mut mem: TryVec<Object> = TryVec::with_capacity(n)?;
+            for _ in 0..n {
+                mem.push(Object::default())?;
+            }
+            let addr = mem.as_slice().as_ptr().expose_provenance();
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(f, word(addr), word(ap), 0) };
+            objects.push(mem)?;
+            Ok(Arg::User(addr))
+        };
+        let mut args: niji::mem::InlineVec<Arg, N> = niji::mem::InlineVec::new();
+        niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut user, &mut args)?;
+        let n = pf::render(fmt, parsed, &args, &mut env, out)?;
+        // The result is an `int` (D-12.5).
+        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
         }
-        let addr = mem.as_slice().as_ptr().expose_provenance();
-        let _ =
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { ffi::niji_machine_call3(f, word(addr), word(ap), 0) };
-        objects.push(mem)?;
-        Ok(Arg::User(addr))
-    };
-    let mut args: niji::mem::InlineVec<Arg, N> = niji::mem::InlineVec::new();
-    niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut user, &mut args)?;
-    let n = pf::render(fmt, parsed, &args, &mut env, out)?;
-    // The result is an `int` (D-12.5).
-    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-        return Err(Errno::EOVERFLOW);
-    }
-    Ok(n)
+        Ok(n)
+    })
 }
 
 /// The pieces and argument classes inline for a positional format too long for
@@ -881,26 +886,28 @@ fn format_long<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
     if overflow {
         return Err(Errno::EOVERFLOW);
     }
-    let mut env = Env::new();
-    let mut n = 0usize;
-    let mut at = 0usize;
-    loop {
-        let mut part: Parsed = Parsed::bounded();
-        pf::parse_from(fmt, &mut pf::Plain, &mut part, at)?;
-        let mut args: niji::mem::InlineVec<Arg, 16> = niji::mem::InlineVec::new();
-        // No registered types without registered conversions.
-        niji_legacy::printf_va::read(&part.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-        n = pf::render_from(fmt, &part, &args, &mut env, out, n)?;
-        match part.more {
-            Some(m) => at = m,
-            None => break,
+    conv::with_brand(|brand| {
+        let mut env = Env::new(brand);
+        let mut n = 0usize;
+        let mut at = 0usize;
+        loop {
+            let mut part: Parsed = Parsed::bounded();
+            pf::parse_from(fmt, &mut pf::Plain, &mut part, at)?;
+            let mut args: niji::mem::InlineVec<Arg, 16> = niji::mem::InlineVec::new();
+            // No registered types without registered conversions.
+            niji_legacy::printf_va::read(&part.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
+            n = pf::render_from(fmt, &part, &args, &mut env, out, n)?;
+            match part.more {
+                Some(m) => at = m,
+                None => break,
+            }
         }
-    }
-    // The result is an `int` (D-12.5).
-    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-        return Err(Errno::EOVERFLOW);
-    }
-    Ok(n)
+        // The result is an `int` (D-12.5).
+        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
+        }
+        Ok(n)
+    })
 }
 
 // ------------------------------------------------------------------------------ destinations
@@ -1309,14 +1316,15 @@ impl Out<u8> for ToFd {
 /// Bytes into a caller's buffer of `max` bytes (`usize::MAX`: unbounded), keeping room for the
 /// terminator, aborting when a byte would be written beyond the fortified size `slen` (C0.5: a
 /// bound larger than the object alone does not abort, D-C0.5).
-pub(crate) struct ToBuffer {
+pub(crate) struct ToBuffer<'id> {
     addr: usize,
     max: usize,
     slen: usize,
     pos: usize,
+    _brand: conv::Brand<'id>,
 }
 
-impl Out<u8> for ToBuffer {
+impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
         // The common case (SPRINTF-CHK-LS): the piece fits before the terminator's byte and
@@ -1346,7 +1354,7 @@ impl Out<u8> for ToBuffer {
     }
 }
 
-impl ToBuffer {
+impl ToBuffer<'_> {
     /// [`Out::put`] when the piece may not fit: what fits before the terminator, and the
     /// fortified check on it.
     #[inline(never)]
@@ -1373,24 +1381,26 @@ impl ToBuffer {
 #[inline(always)]
 pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
-    let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0 };
-    // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
-    // stayed a function of its own between the entry and `format_planned` (15 instructions per
-    // `snprintf("%d")`).
-    let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
-    // The output so far is terminated, on an error too.
-    if maxlen > 0 {
-        if out.pos >= slen {
-            crate::ret::chk_fail();
-        }
-        // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
-        conv::with_out_bytes(s.wrapping_add(out.pos), 1, |b| {
-            if let Some(nul) = b.first_mut() {
-                *nul = 0;
+    conv::with_brand(|brand| {
+        let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0, _brand: brand };
+        // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
+        // stayed a function of its own between the entry and `format_planned` (15 instructions per
+        // `snprintf("%d")`).
+        let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
+        // The output so far is terminated, on an error too.
+        if maxlen > 0 {
+            if out.pos >= slen {
+                crate::ret::chk_fail();
             }
-        });
-    }
-    r
+            // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
+            conv::with_out_bytes(s.wrapping_add(out.pos), 1, |b| {
+                if let Some(nul) = b.first_mut() {
+                    *nul = 0;
+                }
+            });
+        }
+        r
+    })
 }
 
 /// Wide characters into a caller's buffer of `max` units (`vswprintf`): `-1` (`E2BIG`, as
@@ -1580,23 +1590,25 @@ pub fn formatter(fp: usize, info: Option<&struct_printf_info>, args: usize, whic
     let ld = info.has(reg::LONG_DOUBLE);
     let kind = if ld { Format::F80 } else { Format::F64 };
     let x = Float::unpack(conv::printf_float_arg(args, ld), kind);
-    let env = Env::new();
-    if info.has(reg::WIDE) {
-        let units: TryVec<u32> = match which {
-            Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
-            Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
-        };
-        for &u in units.iter() {
-            stdio::putwc(fp, Locking::Locked, u)?;
+    conv::with_brand(|brand| {
+        let env = Env::new(brand);
+        if info.has(reg::WIDE) {
+            let units: TryVec<u32> = match which {
+                Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
+                Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
+            };
+            for &u in units.iter() {
+                stdio::putwc(fp, Locking::Locked, u)?;
+            }
+            Ok(units.len())
+        } else {
+            let bytes: TryVec<u8> = match which {
+                Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
+                Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
+            };
+            stdio::fwrite(Ok(&bytes), fp, Locking::Locked).error.map_or(Ok(bytes.len()), Err)
         }
-        Ok(units.len())
-    } else {
-        let bytes: TryVec<u8> = match which {
-            Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
-            Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
-        };
-        stdio::fwrite(Ok(&bytes), fp, Locking::Locked).error.map_or(Ok(bytes.len()), Err)
-    }
+    })
 }
 
 /// `printf_size_info(info, n, argtypes)`: one argument, a `double` (`long double` with

@@ -273,41 +273,41 @@ pub extern "C" fn __sbrk(delta: isize) -> *mut c_void {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_begin(h: Option<&mut struct_obstack>, size: c_int, align: c_int, chunkfun: usize, freefun: usize) -> c_int {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::must(conv::req(h).map(|o| obstack::obstack_begin(o, i64::from(size), i64::from(align), chunkfun, freefun, unsafe { conv::ctext() }, conv::CCalls, heap::obstack_handler())))
+    ret::must(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_begin(o, i64::from(size), i64::from(align), chunkfun, freefun, mem, conv::CCalls, heap::obstack_handler())) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_begin_1(h: Option<&mut struct_obstack>, size: c_int, align: c_int, chunkfun: usize, freefun: usize, arg: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::must(conv::req(h).map(|o| obstack::obstack_begin_1(o, i64::from(size), i64::from(align), chunkfun, freefun, conv::addr(arg), unsafe { conv::ctext() }, conv::CCalls, heap::obstack_handler())))
+    ret::must(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_begin_1(o, i64::from(size), i64::from(align), chunkfun, freefun, conv::addr(arg), mem, conv::CCalls, heap::obstack_handler())) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_newchunk(h: Option<&mut struct_obstack>, length: c_int) {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::unit(conv::req(h).map(|o| obstack::obstack_newchunk(o, conv::nonneg(length), unsafe { conv::ctext() }, conv::CCalls, |f, t, len| unsafe { conv::copy_at(f, t, len) }, heap::obstack_handler())))
+    ret::unit(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_newchunk(o, conv::nonneg(length), mem, conv::CCalls, |f, t, len| unsafe { conv::copy_at(f, t, len) }, heap::obstack_handler())) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_free(h: Option<&mut struct_obstack>, obj: *mut c_void) {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::unit(conv::req(h).map(|o| obstack::obstack_free(o, conv::addr(obj), unsafe { conv::ctext() }, conv::CCalls)))
+    ret::unit(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_free(o, conv::addr(obj), mem, conv::CCalls)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn obstack_free(h: Option<&mut struct_obstack>, obj: *mut c_void) {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::unit(conv::req(h).map(|o| obstack::obstack_free(o, conv::addr(obj), unsafe { conv::ctext() }, conv::CCalls)))
+    ret::unit(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_free(o, conv::addr(obj), mem, conv::CCalls)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_memory_used(h: Option<&mut struct_obstack>) -> c_int {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::must(conv::req(h).map(|o| obstack::obstack_memory_used(o, unsafe { conv::ctext() })))
+    ret::must(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_memory_used(o, mem)) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _obstack_allocated_p(h: Option<&mut struct_obstack>, obj: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: h is a struct obstack the caller set up; its chunks are memory chunkfun returned (§3.5).
-    ret::must(conv::req(h).map(|o| obstack::obstack_allocated_p(o, conv::addr(obj), unsafe { conv::ctext() })))
+    ret::must(conv::req(h).map(|o| unsafe { conv::with_ctext(|mem| obstack::obstack_allocated_p(o, conv::addr(obj), mem)) }))
 }}

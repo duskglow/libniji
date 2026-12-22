@@ -515,12 +515,13 @@ impl<'s, F: FmtUnit, I: Input<'s, Unit = F> + ?Sized> Reader<'_, 's, F, I> {
             self.ended = true;
             return None;
         }
-        let lent = self.input.lend(self.pos);
-        self.done = self.done.saturating_add(self.pos);
+        let taken = self.pos;
+        self.done = self.done.saturating_add(taken);
         self.pos = 0;
         self.win = &[];
         self.len = 0;
         self.held = None;
+        let lent = self.input.lend(taken);
         match lent {
             Ok(Lent::Units(w, last)) if !w.is_empty() => {
                 self.win = w;

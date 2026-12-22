@@ -231,13 +231,17 @@ pub(crate) unsafe fn at<'a>(tp: usize) -> &'a ThreadBlock {
 }
 
 /// The initial thread's TID word, for `set_tid_address(2)` during startup (`runtime.rs`).
-/// Process-lifetime immortal: the initial thread's block is mapped once at startup and is never
-/// unmapped or recycled.
+///
+/// # Safety
+/// Must be called only on the initial thread, whose `ThreadBlock` is mapped once at startup and
+/// never unmapped or recycled for the lifetime of the process.
 #[cfg(feature = "runtime")]
-pub(crate) fn initial_tid() -> &'static AtomicU32 {
+// UNSAFE(slice): returns a `'static` reference to the initial thread's immortal TID word.
+#[allow(unsafe_code)]
+pub(crate) unsafe fn initial_tid() -> &'static AtomicU32 {
     // UNSAFE(slice): the initial thread's own block lives for the rest of the process.
     #[allow(unsafe_code)]
-    // SAFETY: called only on the initial thread during startup; its ThreadBlock is never unmapped or recycled.
+    // SAFETY: caller guarantees this is the initial thread; its ThreadBlock is never unmapped or recycled.
     let b = unsafe { at(tp()) };
     &b.tid
 }
@@ -1081,10 +1085,11 @@ pub(crate) fn with_saved_pc<R>(ctx: usize, f: impl FnOnce(&AtomicUsize) -> R) ->
     if ctx == 0 || !ctx.is_multiple_of(8) {
         return None;
     }
+    let pc = ctx.checked_add(168)?;
     // UNSAFE(slice): the kernel's signal frame on this thread's stack, valid during the handler.
     #[allow(unsafe_code)]
     // SAFETY: the kernel's signal frame, live for `f`.
-    let w = unsafe { words64_at(ctx.wrapping_add(168), 1) };
+    let w = unsafe { words64_at(pc, 1) };
     w.first().map(f)
 }
 
@@ -1124,6 +1129,7 @@ mod tests {
         let ua = uctx.as_ptr().expose_provenance();
         assert!(with_saved_pc(0, |_| ()).is_none());
         assert!(with_saved_pc(ua.wrapping_add(4), |_| ()).is_none());
+        assert!(with_saved_pc(usize::MAX & !7, |_| ()).is_none());
         assert_eq!(with_saved_pc(ua, |pc| pc.load(Relaxed)), Some(2100));
 
         // `with_locale_object` & `with_iconv_object`: null, sentinel, and misaligned rejected.
