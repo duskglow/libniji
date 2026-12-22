@@ -106,9 +106,9 @@ pub enum Load {
 /// What the module needs from the POSIX layer.
 pub trait Host {
     /// The `len` bytes at `addr`: a string this module leaked, or an [`Image`].
-    fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8];
+    fn bytes_at(&self, addr: usize, len: usize) -> &[u8];
     /// The `n` words at `addr`, a record this module leaked.
-    fn words_at(&self, addr: usize, n: usize) -> &'static [AtomicUsize];
+    fn words_at(&self, addr: usize, n: usize) -> &[AtomicUsize];
     /// Load the compiled catalog at `path` (without a terminator).
     fn load(&self, path: &[u8]) -> Load;
     /// Load the text file at `path` (the alias file), which does not end in a NUL.
@@ -118,7 +118,7 @@ pub trait Host {
     /// The identity of the file at `path` now, if it exists.
     fn identity(&self, path: &[u8]) -> Option<Identity>;
     /// `LANGUAGE`, unless unset or the process is in secure mode (its text read at each call).
-    fn language(&self) -> Option<&'static [u8]>;
+    fn language(&self) -> Option<&[u8]>;
     /// The calling thread's current locale.
     fn locale(&self) -> &'static Locale;
     /// The codec a charset name denotes (without suffixes).
@@ -231,7 +231,7 @@ fn record(n: usize) -> Result<&'static [AtomicUsize], Errno> {
 }
 
 /// The records of a list, newest first.
-fn each<H: Host, T>(h: &H, head: &AtomicUsize, words: usize, mut f: impl FnMut(&'static [AtomicUsize]) -> Option<T>) -> Option<T> {
+fn each<'h, H: Host, T>(h: &'h H, head: &AtomicUsize, words: usize, mut f: impl FnMut(&'h [AtomicUsize]) -> Option<T>) -> Option<T> {
     let mut at = head.load(Acquire);
     while at != 0 {
         let rec = h.words_at(at, words);
@@ -264,7 +264,7 @@ fn intern<H: Host>(h: &H, s: &[u8]) -> Result<(usize, usize), Errno> {
     Ok((addr_of(leaked), s.len()))
 }
 
-fn text<H: Host>(h: &H, rec: &[AtomicUsize], i: usize) -> &'static [u8] {
+fn text<'h, H: Host>(h: &'h H, rec: &[AtomicUsize], i: usize) -> &'h [u8] {
     match get(rec, i) {
         0 => &[],
         a => h.bytes_at(a, get(rec, i.saturating_add(1))),
@@ -286,7 +286,7 @@ pub fn bindings_head() -> usize {
     BINDINGS.load(Acquire)
 }
 
-fn current_domain<H: Host>(h: &H) -> &'static [u8] {
+fn current_domain<H: Host>(h: &H) -> &[u8] {
     match DOMAIN[0].load(Acquire) {
         0 => DEFAULT_DOMAIN.split_at(8).0,
         a => h.bytes_at(a, DOMAIN[1].load(Acquire)),
@@ -316,7 +316,7 @@ pub fn textdomain<S: Sys, H: Host>(sys: &S, h: &H, name: Option<&[u8]>) -> Optio
     Some((if addr == 0 { addr_of(&DEFAULT_DOMAIN) } else { addr }, true))
 }
 
-fn find_binding<H: Host>(h: &H, domain: &[u8]) -> Option<&'static [AtomicUsize]> {
+fn find_binding<'h, H: Host>(h: &'h H, domain: &[u8]) -> Option<&'h [AtomicUsize]> {
     each(h, &BINDINGS, B_WORDS, |r| (text(h, r, B_DOMAIN) == domain).then_some(r))
 }
 
@@ -338,7 +338,7 @@ pub fn bind<S: Sys, H: Host>(sys: &S, h: &H, which: Setting, domain: Option<&[u8
     let slot = if which == Setting::Directory { B_DIR } else { B_CODESET };
     let _g = LOCK.lock(sys);
     let existing = find_binding(h, domain);
-    let current = |r: Option<&'static [AtomicUsize]>| match (r.map_or(0, |r| get(r, slot)), which) {
+    let current = |r: Option<&[AtomicUsize]>| match (r.map_or(0, |r| get(r, slot)), which) {
         (0, Setting::Directory) => Some(addr_of(&DEFAULT_DIR)),
         (0, Setting::Codeset) => None,
         (a, _) => Some(a),
@@ -370,7 +370,7 @@ pub fn bind<S: Sys, H: Host>(sys: &S, h: &H, which: Setting, domain: Option<&[u8
 }
 
 /// The alias file's text (read once), if installed.
-fn aliases<H: Host>(h: &H) -> Option<&'static [u8]> {
+fn aliases<H: Host>(h: &H) -> Option<&[u8]> {
     match ALIASES[2].load(Acquire) {
         1 => return Some(h.bytes_at(ALIASES[0].load(Acquire), ALIASES[1].load(Acquire))),
         2 => return None,
@@ -420,7 +420,7 @@ niji_kernel::phase! { first_use(gettext);
 /// The alias file's value for `element`, if any (under `LOCK`). Every lookup asks for the same
 /// name until the locale or `LANGUAGE` changes, so the last answer is kept instead of scanning
 /// the table again.
-fn alias_of<H: Host>(h: &H, element: &[u8]) -> Option<&'static [u8]> {
+fn alias_of<'h, H: Host>(h: &'h H, element: &[u8]) -> Option<&'h [u8]> {
     let table = aliases(h)?;
     let n = element.len();
     if MEMO[0].load(Relaxed) == n && MEMO_NAME.iter().zip(element).all(|(m, &b)| m.load(Relaxed) == b) {
@@ -476,7 +476,7 @@ fn prepare<H: Host>(h: &H, rec: &[AtomicUsize], img: &Image) -> Result<(), Errno
     // The lookup index (PJ-9): without memory for it the catalog is searched as before.
     let index_buf = mo::index(&parsed).ok().flatten();
     let count = parsed.len();
-    let bytes: &'static [u8] = match expanded_buf {
+    let bytes: &[u8] = match expanded_buf {
         Some(buf) => buf.leak(),
         None => raw,
     };
@@ -510,7 +510,7 @@ fn stored_id(rec: &[AtomicUsize]) -> Identity {
 /// The catalog record of `path`, made (not yet loaded: absent, of no generation) if there is none.
 /// Out of line: a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
 #[inline(never)]
-fn record_for<H: Host>(h: &H, path: &[u8]) -> Option<&'static [AtomicUsize]> {
+fn record_for<'h, H: Host>(h: &'h H, path: &[u8]) -> Option<&'h [AtomicUsize]> {
     if let Some(r) = each(h, &CATALOGS, C_WORDS, |r| (text(h, r, C_PATH) == path).then_some(r)) {
         return Some(r);
     }
@@ -570,13 +570,13 @@ fn checked(rec: &[AtomicUsize], now: u64, generation: usize) {
 
 /// The usable catalog at `path` (loading it, or loading it again when its file changed), or
 /// `None`.
-fn catalog_at<S: Sys, H: Host>(sys: &S, h: &H, path: &[u8], clock: &Clock) -> Option<&'static [AtomicUsize]> {
+fn catalog_at<'h, S: Sys, H: Host>(sys: &S, h: &'h H, path: &[u8], clock: &Clock) -> Option<&'h [AtomicUsize]> {
     catalog_of(sys, h, record_for(h, path)?, clock)
 }
 
 /// The catalog of the record `rec` if usable (loading its file, or loading it again when the file
 /// changed), or `None`.
-fn catalog_of<S: Sys, H: Host>(sys: &S, h: &H, rec: &'static [AtomicUsize], clock: &Clock) -> Option<&'static [AtomicUsize]> {
+fn catalog_of<'h, S: Sys, H: Host>(sys: &S, h: &'h H, rec: &'h [AtomicUsize], clock: &Clock) -> Option<&'h [AtomicUsize]> {
     let generation = GENERATION.load(Acquire);
     let path = text(h, rec, C_PATH);
     let state = get(rec, C_STATE);
@@ -671,7 +671,7 @@ fn convert_entry(m: &mo::Mo<'_>, i: usize, (from, to): (Codec, Codec), loc: &Loc
 
 /// The address of converted form `k` of translation `i` of the catalog `rec`, converting and
 /// keeping it on first use; `None` if it does not convert.
-fn converted<H: Host>(h: &H, rec: &'static [AtomicUsize], m: &mo::Mo<'_>, (i, k): (usize, u64), (from, to): (Codec, Codec), loc: &Locale) -> Option<usize> {
+fn converted<H: Host>(h: &H, rec: &[AtomicUsize], m: &mo::Mo<'_>, (i, k): (usize, u64), (from, to): (Codec, Codec), loc: &Locale) -> Option<usize> {
     let [t0, t1] = codec_words(to);
     let key = [t0, t1, ctype_identity(loc)];
     let n = get(rec, C_COUNT);
@@ -717,7 +717,7 @@ fn converted<H: Host>(h: &H, rec: &'static [AtomicUsize], m: &mo::Mo<'_>, (i, k)
 
 /// Translation `msgid` (with `n` for a plural lookup) in the catalog `rec`: its address, or
 /// `None` if the catalog has none (or it does not convert).
-fn lookup<H: Host>(h: &H, rec: &'static [AtomicUsize], msgid: &[u8], n: Option<u64>, codeset: Option<&[u8]>, loc: &Locale) -> Option<usize> {
+fn lookup<H: Host>(h: &H, rec: &[AtomicUsize], msgid: &[u8], n: Option<u64>, codeset: Option<&[u8]>, loc: &Locale) -> Option<usize> {
     let image_addr = get(rec, C_IMAGE);
     let m = mo::Mo::open(h.bytes_at(image_addr, get(rec, C_IMAGE.saturating_add(1))))?;
     let i = match get(rec, C_INDEX) {
@@ -1533,10 +1533,10 @@ mod tests {
     struct PrepareHost(&'static [u8]);
 
     impl Host for PrepareHost {
-        fn bytes_at(&self, _: usize, _: usize) -> &'static [u8] {
+        fn bytes_at(&self, _: usize, _: usize) -> &[u8] {
             self.0
         }
-        fn words_at(&self, _: usize, _: usize) -> &'static [AtomicUsize] {
+        fn words_at(&self, _: usize, _: usize) -> &[AtomicUsize] {
             &[]
         }
         fn load(&self, _: &[u8]) -> Load {
@@ -1549,7 +1549,7 @@ mod tests {
         fn identity(&self, _: &[u8]) -> Option<Identity> {
             None
         }
-        fn language(&self) -> Option<&'static [u8]> {
+        fn language(&self) -> Option<&[u8]> {
             None
         }
         fn locale(&self) -> &'static Locale {

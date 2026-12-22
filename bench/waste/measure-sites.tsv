@@ -2,18 +2,18 @@
 # One line per call: file<TAB>enclosing function<TAB>reader (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)<TAB>reason.
 # The reason says what the function needs from the whole input. INSTANCE: <brief id> marks a known instance of
 # PERF-PATTERN-AUDIT (its fixing brief removes the measure and the line). SEED: lines were in place before the check.
-crates/boundary/src/conv.rs	alt_dirent	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	argv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	caller_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	caller_text_mut	strz_mut	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	env_value_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	caller_text_raw	strz	caller-owned NUL-terminated option or argument text has no separate length
 crates/boundary/src/conv.rs	named_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	printf_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	printf_wide	wcsz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	printf_text_raw	strz	printf %s argument without precision requires scanning to its NUL terminator
+crates/boundary/src/conv.rs	printf_wide_raw	wcsz	printf %ls argument without precision requires scanning to its NUL terminator
 crates/boundary/src/conv.rs	process_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	regex_subject_z	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	session_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/conv.rs	text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv.rs	with_alt_dirent	strz	gl_readdir callback d_name is NUL-terminated with no separate length
+crates/boundary/src/conv.rs	with_caller_text_mut	strz_mut	getsubopt option string is NUL-terminated and modified in place with no separate length
+crates/boundary/src/conv.rs	with_env_value_text	strz	loader environment entry value is NUL-terminated with no separate length
 crates/boundary/src/posix/s01_startup.rs	__posix_getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt_long	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written

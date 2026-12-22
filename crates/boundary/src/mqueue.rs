@@ -89,7 +89,8 @@ const ATTR: usize = 6;
 const WORDS: usize = ATTR + ATTR_WORDS;
 
 fn record(addr: usize) -> &'static [AtomicUsize] {
-    tb::words64(addr, WORDS)
+    // Grow-only pool of atomic records allocated once and never freed for the process lifetime.
+    tb::permanent_words64(addr, WORDS)
 }
 
 fn get(r: &[AtomicUsize], i: usize) -> usize {
@@ -124,7 +125,7 @@ fn free_record(al: Alloc<'_>) -> KResult<&'static [AtomicUsize]> {
     if let Some(r) = records().find(|r| get(r, KEY) == 0) {
         return Ok(r);
     }
-    let addr = niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::ENOMEM)?;
+    let addr = heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, WORDS.saturating_mul(8))).map_err(|_| Errno::ENOMEM)?;
     let r = record(addr);
     for w in r {
         w.store(0, Relaxed);

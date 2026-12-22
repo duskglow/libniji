@@ -239,7 +239,9 @@ mod registry {
         let new_cap = if cap == 0 { FIRST } else { cap * 2 };
         let Some(n) = map(bytes(new_cap)) else { return (t, cap) };
         if t != 0 {
-            rehash(crate::tb::words64(t, cap * SLOT), cap, crate::tb::words64(n, new_cap * SLOT), new_cap);
+            crate::conv::with_scope(|scope| {
+                rehash(crate::tb::words64(scope, t, cap * SLOT), cap, crate::tb::words64(scope, n, new_cap * SLOT), new_cap);
+            });
         }
         TABLE.store(n, Relaxed);
         CAP.store(new_cap, Relaxed);
@@ -262,7 +264,7 @@ mod registry {
             if t == 0 {
                 return;
             }
-            insert(crate::tb::words64(t, cap * SLOT), cap, &COUNT, key, base, len)
+            crate::tb::with_words64(t, cap * SLOT, |w| insert(w, cap, &COUNT, key, base, len))
         };
         if let Some((b, l)) = old {
             let ssp = crate::ffi::niji_machine_ssp();
@@ -288,7 +290,7 @@ pub(crate) use registry::after_fork_child;
 #[allow(unsafe_code)]
 pub fn longjmp_chk(env: KResult<&[AtomicUsize]>, val: i32) -> ! {
     let Ok(env) = env else { crate::process::fortify_fail(b"longjmp causes uninitialized stack frame") };
-    let guard = tb::current().pointer_guard.load(Relaxed);
+    let guard = tb::with_current(|b| b.pointer_guard.load(Relaxed));
     let target = get(env, 6).rotate_right(0x11) ^ guard;
     let here = core::ptr::from_ref(&guard).expose_provenance();
     if target < here {

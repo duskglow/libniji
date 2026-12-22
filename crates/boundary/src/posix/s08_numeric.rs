@@ -1029,22 +1029,22 @@ pub extern "C" fn niji_strfromf128_bits(buf: *mut c_char, n: size_t, f: *const c
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn ecvt(x: f64, ndigit: c_int, decpt: Option<&mut c_int>, sign: Option<&mut c_int>) -> *mut c_char {
-    ret::null(crate::users::result_buf::<512>(crate::users::ECVT).map(|b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, num_compat::from_f64(x), ndigit.min(num_compat::DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, false))))))
+    ret::null(crate::users::with_result_buf::<512, _>(crate::users::ECVT, |b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, num_compat::from_f64(x), ndigit.min(num_compat::DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, false))))))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn fcvt(x: f64, ndigit: c_int, decpt: Option<&mut c_int>, sign: Option<&mut c_int>) -> *mut c_char {
-    ret::null(crate::users::result_buf::<512>(crate::users::FCVT).map(|b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, num_compat::from_f64(x), ndigit.min(num_compat::DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, true))))))
+    ret::null(crate::users::with_result_buf::<512, _>(crate::users::FCVT, |b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, num_compat::from_f64(x), ndigit.min(num_compat::DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, true))))))
 }}
 
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_qecvt_bits(x: LdBits, ndigit: c_int, decpt: Option<&mut c_int>, sign: Option<&mut c_int>) -> *mut c_char {
-    ret::null(crate::users::result_buf::<5120>(crate::users::QECVT).map(|b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, Float::unpack(x.to_bits(), Format::F80), ndigit.min(num_compat::LONG_DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, false))))))
+    ret::null(crate::users::with_result_buf::<5120, _>(crate::users::QECVT, |b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, Float::unpack(x.to_bits(), Format::F80), ndigit.min(num_compat::LONG_DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, false))))))
 }}
 
 export! { "NIJI_PRIVATE";
 pub extern "C" fn niji_qfcvt_bits(x: LdBits, ndigit: c_int, decpt: Option<&mut c_int>, sign: Option<&mut c_int>) -> *mut c_char {
-    ret::null(crate::users::result_buf::<5120>(crate::users::QFCVT).map(|b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, Float::unpack(x.to_bits(), Format::F80), ndigit.min(num_compat::LONG_DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, true))))))
+    ret::null(crate::users::with_result_buf::<5120, _>(crate::users::QFCVT, |b| ret::must(conv::req(decpt).and_then(|d| conv::req(sign).map(|g| num_compat::cvt_static(b, Float::unpack(x.to_bits(), Format::F80), ndigit.min(num_compat::LONG_DOUBLE_DIGITS), num_compat::rounding(CSys.mxcsr()), d, g, true))))))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -1145,7 +1145,7 @@ pub extern "C" fn ffsll(n: c_long) -> c_int {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn l64a(n: c_long) -> *mut c_char {
-    ret::null(crate::users::result_buf::<7>(crate::users::L64A).map(|b| num_compat::l64a_into(b, n)))
+    ret::null(crate::users::with_result_buf::<7, _>(crate::users::L64A, |b| num_compat::l64a_into(b, n)))
 }}
 
 export! { "GLIBC_2.2.5";

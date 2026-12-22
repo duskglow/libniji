@@ -69,9 +69,9 @@ pub fn environ() -> usize {
     ffi::environ.load(Acquire)
 }
 
-/// The caller's `PATH` (`None` when unset).
-fn caller_path() -> Option<&'static [u8]> {
-    process::getenv(b"PATH").map(strz::env_value)
+/// The caller's `PATH` (`None` when unset), bounded to `scope`.
+fn caller_path<'a>(scope: &'a conv::Scope<'_>) -> Option<&'a [u8]> {
+    process::getenv(b"PATH").map(|a| strz::env_value(scope, a))
 }
 
 // ------------------------------------------------------------------------------ exec (§18.3)
@@ -93,7 +93,7 @@ pub fn execvpe(name: KResult<KStr<'_>>, argv: usize, envp: usize) -> Errno {
     };
     let mut exec = |p: KStr<'_>| raw::execve(p, argv, envp);
     let mut shell = |p: KStr<'_>| shell_fallback(p, argv, envp);
-    lp::search(name, caller_path(), &mut exec, Some(&mut shell))
+    conv::with_scope(|scope| lp::search(name, caller_path(scope), &mut exec, Some(&mut shell)))
 }
 
 /// Entries of the caller's `argv` before its NULL.
@@ -326,17 +326,22 @@ fn reap(pid: i32) {
 /// `posix_spawn`/`posix_spawnp`/`pidfd_spawn(p)` for a C caller: the actions of `fa`, the
 /// attributes of `attr`. The PID (or pidfd) and an error number.
 pub fn spawn_c(program: Program<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAttr>, argv: usize, envp: usize, pidfd: bool) -> KResult<i32> {
-    let actions = fa.map_or(Ok(&[][..]), action_bytes)?;
-    let r = spawn(&Request { program, actions, attr, argv, envp, pidfd }).map_err(Failure::errno)?;
-    Ok(match r {
-        (_, Some(fd)) => fd.raw(),
-        (pid, None) => pid,
+    conv::with_mut_scope(|scope| {
+        let actions = fa.map_or(Ok(&[][..]), |fa| action_bytes(scope, fa))?;
+        let r = spawn(&Request { program, actions, attr, argv, envp, pidfd }).map_err(Failure::errno)?;
+        Ok(match r {
+            (_, Some(fd)) => fd.raw(),
+            (pid, None) => pid,
+        })
     })
 }
 
-/// `posix_spawnp`'s program: `name` searched in the caller's `PATH`.
-pub fn search_program(name: KStr<'_>) -> Program<'_> {
-    Program::Search { name, path: caller_path() }
+/// `posix_spawnp`/`pidfd_spawnp` for a C caller: `name` searched in the caller's `PATH`.
+pub fn spawnp_c(name: KStr<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAttr>, argv: usize, envp: usize, pidfd: bool) -> KResult<i32> {
+    conv::with_scope(|scope| {
+        let program = Program::Search { name, path: caller_path(scope) };
+        spawn_c(program, fa, attr, argv, envp, pidfd)
+    })
 }
 
 // ------------------------------------------------------------------------------ file actions (§18.4)
@@ -348,11 +353,11 @@ pub fn object<T>(o: Option<T>) -> KResult<T> {
     o.ok_or(Errno::EINVAL)
 }
 
-/// The encoded actions of a file-actions object.
-fn action_bytes(fa: &CFileActions) -> KResult<&'static [u8]> {
+/// The encoded actions of a file-actions object, bounded to `scope`.
+fn action_bytes<'a>(scope: &'a mut conv::Scope<'_>, fa: &CFileActions) -> KResult<&'a [u8]> {
     match fa.block() {
         (0, _) | (_, 0) => Ok(&[]),
-        (addr, len) => conv::own_bytes(addr, len).map(|b| &*b).ok_or(Errno::EINVAL),
+        (addr, len) => conv::own_bytes(scope, addr, len).map(|b| &*b).ok_or(Errno::EINVAL),
     }
 }
 
@@ -393,7 +398,7 @@ pub fn add_action(fa: Option<&mut CFileActions>, action: FileAction<'_>) -> KRes
         }
         FileAction::Chdir(_) => {}
     }
-    let mut list = TryVec::from_slice(action_bytes(fa)?)?;
+    let mut list = conv::with_mut_scope(|scope| TryVec::from_slice(action_bytes(scope, fa)?))?;
     lp::encode(&action, &mut list)?;
     let block = caller_alloc::dup_bytes(&list)?;
     // The old block came from `caller_alloc` and nothing refers to it any more.
@@ -604,12 +609,8 @@ niji_kernel::phase! { startup(fork);
 }
 static POPEN_FIRST: AtomicUsize = AtomicUsize::new(0);
 
-fn node(addr: usize) -> &'static [AtomicUsize] {
-    tb::words64(addr, 4)
-}
-
 fn field(addr: usize, i: usize) -> usize {
-    node(addr).get(i).map_or(0, |w| w.load(Relaxed))
+    tb::with_words64(addr, 4, |w| w.get(i).map_or(0, |w| w.load(Relaxed)))
 }
 
 /// `popen(cmd, mode)` with `cmd` the address of the command text: the stream.
@@ -673,12 +674,13 @@ fn popen_locked(al: Alloc<'_>, cmd: usize, m: lp::PopenMode, entry: usize) -> KR
             return Err(e);
         }
     };
-    let words = node(entry);
     let pid_word = usize::try_from(pid).unwrap_or(0);
     let fd_word = usize::try_from(mine.raw()).unwrap_or(0);
-    for (slot, v) in words.iter().zip([fp, pid_word, fd_word, POPEN_FIRST.load(Acquire)]) {
-        slot.store(v, Relaxed);
-    }
+    tb::with_words64(entry, 4, |words| {
+        for (slot, v) in words.iter().zip([fp, pid_word, fd_word, POPEN_FIRST.load(Acquire)]) {
+            slot.store(v, Relaxed);
+        }
+    });
     POPEN_FIRST.store(entry, Release);
     Ok(fp)
 }
@@ -697,11 +699,11 @@ pub fn pclose(fp: usize) -> KResult<i32> {
         let next = field(a, 3);
         match prev {
             0 => POPEN_FIRST.store(next, Release),
-            p => {
-                if let Some(w) = node(p).get(3) {
+            p => tb::with_words64(p, 4, |words| {
+                if let Some(w) = words.get(3) {
                     w.store(next, Release);
                 }
-            }
+            }),
         }
     }
     POPEN_LOCK.unlock(&CSys, Scope::Private);

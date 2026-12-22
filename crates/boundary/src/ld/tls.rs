@@ -529,7 +529,7 @@ fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'s
     let mut grow = Grow { tp, old, old_words, new: dtv, words };
     if walk == 0 {
         // No `dlopen` has loaded TLS: no walk writes vectors and no slot holds an on-demand block.
-        crate::tb::listed(tp).dtv.store(dtv, Release);
+        crate::tb::with_listed(tp, |b| b.dtv.store(dtv, Release));
     } else {
         // Under the thread-list lock (DL-19): the slots move to the new vector, and the old
         // vector's are emptied, so a walk sees each on-demand block in exactly one vector.
@@ -571,7 +571,7 @@ extern "C" fn grow_visit(ctx: usize, tp: usize) -> usize {
     for (o, n) in old.iter().zip(new).skip(header) {
         n.store(o.swap(0, Relaxed), Relaxed);
     }
-    crate::tb::listed(g.tp).dtv.store(g.new, Release);
+    crate::tb::with_listed(g.tp, |b| b.dtv.store(g.new, Release));
     0
 }
 
@@ -594,7 +594,7 @@ fn release_grown(tp: usize, at: usize) {
         home = dtv_words(v.wrapping_sub(16), 1).first().map_or(0, |w| usize::try_from(w.load(Relaxed)).unwrap_or(0));
         v = home;
     }
-    crate::tb::listed(tp).dtv.store(home, Release);
+    crate::tb::with_listed(tp, |b| b.dtv.store(home, Release));
     let walk = WALK.load(Acquire);
     if walk != 0 {
         #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
@@ -726,14 +726,12 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
         GENERATION.store(new.generation, Release);
         return 0;
     }
-    let b = crate::tb::listed(tp);
-    // Only a block this loader made has a dtv of this layout (D-5.11 safety, design §7).
-    if b.flags.load(Relaxed) & FLAG_OWN == 0 {
+    let Some(at) = crate::tb::with_listed(tp, |b| {
+        // Only a block this loader made has a dtv of this layout (D-5.11 safety, design §7).
+        (b.flags.load(Relaxed) & FLAG_OWN != 0).then(|| b.dtv.load(Acquire))
+    }) else {
         return 0;
-    }
-    // The thread's own vector, in place or grown (DL-PROCESS-OBJECTS part 3): a slot it lacks is
-    // skipped, and the thread grows its vector at its first access to that module.
-    let at = b.dtv.load(Acquire);
+    };
     let dtv = dtv_words(at, dtv_room(tp, at));
     if new.release {
         for &[_, _, memsz, id, off] in mods {
@@ -800,7 +798,7 @@ pub(super) extern "C" fn thread_tls_release(tp: usize) -> usize {
         release_blocks(tp);
     }
     // The vectors the thread grew (DL-PROCESS-OBJECTS part 3) are the loader's.
-    let at = crate::tb::listed(tp).dtv.load(Relaxed);
+    let at = crate::tb::with_listed(tp, |b| b.dtv.load(Relaxed));
     if at != 0 && !in_place(tp, at) {
         release_grown(tp, at);
     }
@@ -954,7 +952,7 @@ extern "C" fn release_blocks_visit(ctx: usize, tp: usize) -> usize {
 
 /// Free every on-demand block in thread `tp`'s dtv (thread-list lock held when `WALK != 0`).
 fn release_blocks_locked(tp: usize) {
-    let at = crate::tb::listed(tp).dtv.load(Acquire);
+    let at = crate::tb::with_listed(tp, |b| b.dtv.load(Acquire));
     let dtv = dtv_words(at, dtv_room(tp, at));
     for w in (0..THREAD_MODS_LEN.load(Acquire)).filter_map(module_words) {
         let [_, _, memsz, id, off] = w;
@@ -1164,12 +1162,8 @@ fn tls_slow(dtv: &[AtomicU64], module: u64, offset: u64) -> usize {
 pub extern "C" fn _dl_get_tls_static_info(size: usize, align: usize) {
     let below = SURPLUS_HI.load(Relaxed);
     let total = if below == 0 { 0 } else { below.saturating_add(INITIAL_TAIL) };
-    if let Some(w) = crate::tb::c_word(size) {
-        w.store(usize::try_from(total).unwrap_or(usize::MAX), Relaxed);
-    }
-    if let Some(w) = crate::tb::c_word(align) {
-        w.store(usize::try_from(THREAD_TLS_ALIGN.load(Relaxed)).unwrap_or(0), Relaxed);
-    }
+    crate::tb::with_c_word(size, |w| w.store(usize::try_from(total).unwrap_or(usize::MAX), Relaxed));
+    crate::tb::with_c_word(align, |w| w.store(usize::try_from(THREAD_TLS_ALIGN.load(Relaxed)).unwrap_or(0), Relaxed));
 }
 
 /// The calling thread's address of `offset` in the block of module `p` (`dlsym` of an `STT_TLS`

@@ -93,8 +93,8 @@ static ENV_READ: AtomicBool = AtomicBool::new(false);
 static SELECTED: AtomicU32 = AtomicU32::new(ALL);
 
 /// Entry `i` of [`ADDED`].
-fn at(i: usize) -> Option<&'static [AtomicU64]> {
-    ADDED.get(&KernelPages, i, WORDS)
+fn at<'a>(pages: &'a KernelPages<'_>, i: usize) -> Option<&'a [AtomicU64]> {
+    ADDED.get(pages, i, WORDS)
 }
 
 /// Word `k` of an entry.
@@ -115,47 +115,50 @@ fn level_word(level: i32) -> usize {
 }
 
 /// Under [`LOCK`]: the entry holding `level` (0: a free entry).
-fn entry(level: i32) -> Option<&'static [AtomicU64]> {
-    (0..USED.load(Relaxed)).filter_map(at).find(|a| word(a, 0) == level_word(level))
+fn entry<'a>(pages: &'a KernelPages<'_>, level: i32) -> Option<&'a [AtomicU64]> {
+    (0..USED.load(Relaxed)).filter_map(|i| at(pages, i)).find(|a| word(a, 0) == level_word(level))
 }
 
 /// Under [`LOCK`]: a new entry (free), past the ones handed out; `None` without memory.
-fn new_entry() -> Option<&'static [AtomicU64]> {
+fn new_entry<'a>(pages: &'a KernelPages<'_>) -> Option<&'a [AtomicU64]> {
     let i = USED.load(Relaxed);
-    if !ADDED.reserve(&KernelPages, i, WORDS) {
+    if !ADDED.reserve(pages, i, WORDS) {
         return None;
     }
-    let a = at(i)?;
+    let a = at(pages, i)?;
     USED.store(i.checked_add(1)?, Relaxed);
     Some(a)
 }
 
 /// Under [`LOCK`]: the print string of an entry.
 fn print_string(a: &[AtomicU64]) -> &'static [u8] {
+    // Entries store leaked `TryVec<u8>` slices (`define`), immutable and never freed.
     match word(a, 2) {
         0 => b"",
-        len => conv::mapped_bytes(word(a, 1), len),
+        len => conv::permanent_bytes(word(a, 1), len),
     }
 }
 
 /// Under [`LOCK`]: make `level` (above 4) print a copy of `text`, or remove it for `None`.
 /// False when there is nothing to remove, or no memory for the entry or the copy.
 fn define(level: i32, text: Option<&[u8]>) -> bool {
-    let Some(text) = text else {
-        return entry(level).map(|a| set_word(a, 0, 0)).is_some();
-    };
-    let Some(slot) = entry(level).or_else(|| entry(0)).or_else(new_entry) else {
-        return false;
-    };
-    let mut copy = TryVec::new();
-    if copy.extend_from_slice(text).is_err() {
-        return false;
-    }
-    let kept: &'static [u8] = copy.leak();
-    set_word(slot, 1, kept.as_ptr().expose_provenance());
-    set_word(slot, 2, kept.len());
-    set_word(slot, 0, level_word(level));
-    true
+    KernelPages::with(|pages| {
+        let Some(text) = text else {
+            return entry(pages, level).map(|a| set_word(a, 0, 0)).is_some();
+        };
+        let Some(slot) = entry(pages, level).or_else(|| entry(pages, 0)).or_else(|| new_entry(pages)) else {
+            return false;
+        };
+        let mut copy = TryVec::new();
+        if copy.extend_from_slice(text).is_err() {
+            return false;
+        }
+        let kept: &'static [u8] = copy.leak();
+        set_word(slot, 1, kept.as_ptr().expose_provenance());
+        set_word(slot, 2, kept.len());
+        set_word(slot, 0, level_word(level));
+        true
+    })
 }
 
 /// `s` split at the first `sep`.
@@ -201,13 +204,15 @@ fn read_environment() {
     if ENV_READ.load(Relaxed) {
         return;
     }
-    let var = |name: &[u8]| process::getenv(name).map(strz::env_value);
-    SELECTED.store(var(b"MSGVERB").map_or(ALL, msgverb), Relaxed);
-    for element in var(b"SEV_LEVEL").unwrap_or(b"").split(|&b| b == b':') {
-        if let Some((level, string)) = sev_level_element(element) {
-            define(level, Some(string));
+    conv::with_scope(|scope| {
+        let var = |name: &[u8]| process::getenv(name).map(|a| strz::env_value(scope, a));
+        SELECTED.store(var(b"MSGVERB").map_or(ALL, msgverb), Relaxed);
+        for element in var(b"SEV_LEVEL").unwrap_or(b"").split(|&b| b == b':') {
+            if let Some((level, string)) = sev_level_element(element) {
+                define(level, Some(string));
+            }
         }
-    }
+    });
     ENV_READ.store(true, Release);
 }
 
@@ -218,7 +223,7 @@ fn severity_text(severity: i32) -> Option<Option<&'static [u8]>> {
         1..=LAST_STANDARD => <Standard as niji_kernel::strpool::Pool>::get(usize::try_from(severity).ok()?).map(|s| Some(s.as_bytes())),
         _ if severity > LAST_STANDARD => {
             let _g = LOCK.lock(&CSys);
-            entry(severity).map(|a| Some(print_string(a)))
+            KernelPages::with(|pages| entry(pages, severity).map(|a| Some(print_string(a))))
         }
         _ => None,
     }

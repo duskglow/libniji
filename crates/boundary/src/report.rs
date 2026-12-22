@@ -83,12 +83,16 @@ pub fn strerror(e: i32) -> usize {
     }
     let mut b = [0u8; 32];
     let n = unknown(e, &mut b);
-    let Some(buf) = crate::thread::result_slot(niji_rt::thread::SLOT_STRERROR) else {
-        errno::set(Errno::ENOMEM);
-        return text_addr(Some(UNKNOWN_ERROR));
-    };
-    buf.store(b.get(..=n).unwrap_or(&[]));
-    buf.addr()
+    crate::thread::with_result_slot(niji_rt::thread::SLOT_STRERROR, |slot| match slot {
+        Some(buf) => {
+            buf.store(b.get(..=n).unwrap_or(&[]));
+            buf.addr()
+        }
+        None => {
+            errno::set(Errno::ENOMEM);
+            text_addr(Some(UNKNOWN_ERROR))
+        }
+    })
 }
 
 /// `strerror`'s text for a thread without a result slot.
@@ -204,9 +208,9 @@ impl Kind {
 }
 
 /// The program name at `addr` (one of the program-name objects); `(null)` for NULL, as `%s`
-/// prints it.
-fn program_name(addr: usize) -> &'static [u8] {
-    if addr == 0 { b"(null)" } else { conv::process_text(addr) }
+/// prints it, bounded to `scope`.
+fn program_name<'a>(scope: &'a conv::Scope<'_>, addr: usize) -> &'a [u8] {
+    if addr == 0 { b"(null)" } else { conv::process_text(scope, addr) }
 }
 
 /// `v` in decimal, into the end of `b`.
@@ -252,21 +256,25 @@ fn word(b: &[u8]) -> u64 {
 /// Whether the remembered name's bytes past [`LAST_FIXED`] are `rest` (its length is
 /// compared separately).
 fn more_equal(rest: &[u8]) -> bool {
-    rest.chunks(8).enumerate().all(|(i, c)| LAST_MORE.get(&KernelPages, i, 1).and_then(|w| w.first()).is_some_and(|w| w.load(Relaxed) == word(c)))
+    KernelPages::with(|pages| {
+        rest.chunks(8).enumerate().all(|(i, c)| LAST_MORE.get(pages, i, 1).and_then(|w| w.first()).is_some_and(|w| w.load(Relaxed) == word(c)))
+    })
 }
 
 /// Keep `rest` as the remembered name's bytes past [`LAST_FIXED`]; false without memory.
 #[cold]
 #[inline(never)]
 fn more_store(rest: &[u8]) -> bool {
-    for (i, c) in rest.chunks(8).enumerate() {
-        if !LAST_MORE.reserve(&KernelPages, i, 1) {
-            return false;
+    KernelPages::with(|pages| {
+        for (i, c) in rest.chunks(8).enumerate() {
+            if !LAST_MORE.reserve(pages, i, 1) {
+                return false;
+            }
+            let Some(w) = LAST_MORE.get(pages, i, 1).and_then(|w| w.first()) else { return false };
+            w.store(word(c), Relaxed);
         }
-        let Some(w) = LAST_MORE.get(&KernelPages, i, 1).and_then(|w| w.first()) else { return false };
-        w.store(word(c), Relaxed);
-    }
-    true
+        true
+    })
 }
 
 /// A file name's bytes for [`LAST_NAME`] and those past it.
@@ -317,12 +325,14 @@ pub fn report(kind: Kind, status: i32, errnum: i32, file: KResult<Option<&[u8]>>
     let mut b = [0u8; 32];
     match kind {
         Kind::Warn | Kind::Err | Kind::Warnx | Kind::Errx => {
-            let short = program_name(ffi::program_invocation_short_name.load(Relaxed));
-            match (kind, fmt.is_some()) {
-                (Kind::Warn | Kind::Err, true) => emit(&[short, b": ", msg, b": ", error_text(saved, &mut b), b"\n"], true, saved),
-                (Kind::Warn | Kind::Err, false) => emit(&[short, b": ", error_text(saved, &mut b), b"\n"], true, saved),
-                _ => emit(&[short, b": ", msg, b"\n"], true, saved),
-            }
+            conv::with_scope(|scope| {
+                let short = program_name(scope, ffi::program_invocation_short_name.load(Relaxed));
+                match (kind, fmt.is_some()) {
+                    (Kind::Warn | Kind::Err, true) => emit(&[short, b": ", msg, b": ", error_text(saved, &mut b), b"\n"], true, saved),
+                    (Kind::Warn | Kind::Err, false) => emit(&[short, b": ", error_text(saved, &mut b), b"\n"], true, saved),
+                    _ => emit(&[short, b": ", msg, b"\n"], true, saved),
+                }
+            });
             if matches!(kind, Kind::Err | Kind::Errx) {
                 process::exit(status);
             }
@@ -331,27 +341,29 @@ pub fn report(kind: Kind, status: i32, errnum: i32, file: KResult<Option<&[u8]>>
             let file = if kind == Kind::ErrorAtLine { file.ok().flatten() } else { None };
             let suppressed = kind == Kind::ErrorAtLine && data::error_one_per_line.load(Relaxed) != 0 && repeats(file, line);
             if !suppressed {
-                let _ = stdio::fflush(stdio::stdout(), Locking::Locked);
-                // The program name, then `:` before a location or `: ` before the message; the
-                // hook prints whatever it likes in place of both.
-                let hook = data::error_print_progname.load(Relaxed);
-                let [n0, n1]: [&[u8]; 2] = if hook == 0 {
-                    [program_name(ffi::program_invocation_name.load(Relaxed)), if file.is_some() { b":" } else { b": " }]
-                } else {
-                    // The program's own `void (*)(void)`, set for exactly this use (§2.3).
-                    let _ =
-                        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-                        unsafe { ffi::niji_machine_call0(hook) };
-                    [&[], &[]]
-                };
-                let mut d = [0u8; 10];
-                let [a0, a1, a2, a3]: [&[u8]; 4] = match file {
-                    Some(f) => [f, b":", decimal(line, &mut d), b": "],
-                    None => [&[]; 4],
-                };
-                let [t0, t1]: [&[u8]; 2] = if errnum != 0 { [b": ", error_text(errnum, &mut b)] } else { [&[]; 2] };
-                emit(&[n0, n1, a0, a1, a2, a3, msg, t0, t1, b"\n"], true, saved);
-                data::error_message_count.fetch_add(1, Relaxed);
+                conv::with_scope(|scope| {
+                    let _ = stdio::fflush(stdio::stdout(), Locking::Locked);
+                    // The program name, then `:` before a location or `: ` before the message; the
+                    // hook prints whatever it likes in place of both.
+                    let hook = data::error_print_progname.load(Relaxed);
+                    let [n0, n1]: [&[u8]; 2] = if hook == 0 {
+                        [program_name(scope, ffi::program_invocation_name.load(Relaxed)), if file.is_some() { b":" } else { b": " }]
+                    } else {
+                        // The program's own `void (*)(void)`, set for exactly this use (§2.3).
+                        let _ =
+                            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                            unsafe { ffi::niji_machine_call0(hook) };
+                        [&[], &[]]
+                    };
+                    let mut d = [0u8; 10];
+                    let [a0, a1, a2, a3]: [&[u8]; 4] = match file {
+                        Some(f) => [f, b":", decimal(line, &mut d), b": "],
+                        None => [&[]; 4],
+                    };
+                    let [t0, t1]: [&[u8]; 2] = if errnum != 0 { [b": ", error_text(errnum, &mut b)] } else { [&[]; 2] };
+                    emit(&[n0, n1, a0, a1, a2, a3, msg, t0, t1, b"\n"], true, saved);
+                    data::error_message_count.fetch_add(1, Relaxed);
+                });
             }
             if status != 0 {
                 process::exit(status);

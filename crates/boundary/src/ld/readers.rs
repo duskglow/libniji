@@ -129,14 +129,17 @@ pub(super) fn read_section<R>(f: impl FnOnce(&View) -> R) -> R {
     }
     // The thread's own count for that parity ([`inside`], [`after_fork_child`]): written by this
     // thread only.
-    let own = tb::current().dl_reading.get(p);
-    if let Some(o) = own {
-        o.store(o.load(Relaxed).wrapping_add(1), Relaxed);
-    }
+    tb::with_current(|b| {
+        if let Some(o) = b.dl_reading.get(p) {
+            o.store(o.load(Relaxed).wrapping_add(1), Relaxed);
+        }
+    });
     let r = f(&View { start: fill_start() });
-    if let Some(o) = own {
-        o.store(o.load(Relaxed).wrapping_sub(1), Relaxed);
-    }
+    tb::with_current(|b| {
+        if let Some(o) = b.dl_reading.get(p) {
+            o.store(o.load(Relaxed).wrapping_sub(1), Relaxed);
+        }
+    });
     if let Some(c) = stripe.0.get(p) {
         c.fetch_sub(1, Release);
     }
@@ -153,7 +156,7 @@ fn own_stripe() -> Option<&'static Stripe> {
 /// Whether the calling thread is inside a [`read_section`] (a `dl_iterate_phdr` callback, at any
 /// depth). Such a thread must never wait for [`drained`]: it may be the reader it waits for.
 pub(super) fn inside() -> bool {
-    tb::current().dl_reading.iter().any(|o| o.load(Relaxed) != 0)
+    tb::with_current(|b| b.dl_reading.iter().any(|o| o.load(Relaxed) != 0))
 }
 
 /// In a `fork` child (its only thread is the caller): the readers other threads counted are gone
@@ -168,9 +171,11 @@ pub(super) fn after_fork_child() {
         }
     }
     if let Some(s) = own_stripe() {
-        for (c, o) in s.0.iter().zip(&tb::current().dl_reading) {
-            c.store(o.load(Relaxed), SeqCst);
-        }
+        tb::with_current(|b| {
+            for (c, o) in s.0.iter().zip(&b.dl_reading) {
+                c.store(o.load(Relaxed), SeqCst);
+            }
+        });
     }
 }
 

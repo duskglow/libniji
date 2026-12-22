@@ -23,7 +23,7 @@ use niji_rt::thread::{SLOT_ASCTIME, SLOT_TM};
 use niji_rt::tls::CACHE_TZ_PERIOD;
 
 use crate::sys::CSys;
-use crate::{data, process, strz, tb, thread};
+use crate::{conv, data, process, strz, tb, thread};
 
 /// `tm_zone` of UTC results (`gmtime`, `timegm`).
 static GMT: &[u8] = b"GMT\0";
@@ -39,29 +39,30 @@ impl ZoneObjects for Glue {
     }
 }
 
-fn value(addr: usize) -> Option<&'static [u8]> {
-    (addr != 0).then(|| strz::env_value(addr))
-}
-
-/// `TZ` from the environment now, and `TZDIR` (ignored in secure mode) on demand.
+/// `TZ` from the environment now, and `TZDIR` (ignored in secure mode) on demand, bounded to
+/// the call to `f`.
 ///
 /// TZ-FRESH: every implicit `tzset` scans `environ` again for `TZ` (the shared fast scan,
 /// ENV-SCAN) and the selection compares the value's bytes with the current zone's, so a write
 /// into the `environ` array or an edit of the string in place is seen at once, as glibc sees it.
 /// There is no cache keyed on a change counter or the array's address. `TZDIR` is scanned only
 /// when `TZ` changed (glibc reads it only when it loads a zone file) and by the explicit `tzset`.
-fn env() -> Env<'static> {
-    let tz = process::getenv(b"TZ").unwrap_or(0);
-    Env { tz: value(tz), tzdir: &tzdir, secure: &process::secure, default: time::LOCALTIME }
-}
-
-fn tzdir() -> Option<&'static [u8]> {
-    value(process::secure_getenv(b"TZDIR").unwrap_or(0))
+fn select_env(always: bool, check_current: bool) -> &'static Zone {
+    conv::with_scope(|scope| {
+        let tz = process::getenv(b"TZ").map(|a| strz::env_value(scope, a));
+        let tzdir = || process::secure_getenv(b"TZDIR").map(|a| strz::env_value(scope, a));
+        let env = Env { tz, tzdir: &tzdir, secure: &process::secure, default: time::LOCALTIME };
+        if check_current {
+            tc::current(&CSys, &Glue, env, &data::tz_globals())
+        } else {
+            tc::select(&CSys, &Glue, env, &data::tz_globals(), always)
+        }
+    })
 }
 
 /// `tzset`: select the zone `TZ` names and write the globals.
 pub fn tzset() {
-    tc::select(&CSys, &Glue, env(), &data::tz_globals(), true);
+    let _ = select_env(true, false);
 }
 
 /// `niji_tz_invalidate` (D-X.13): every kept zone read from a file is checked against its file
@@ -75,12 +76,12 @@ pub fn invalidate() -> KResult<()> {
 
 /// An implicit `tzset`: the zone `TZ` names now.
 pub(crate) fn implicit() -> &'static Zone {
-    tc::select(&CSys, &Glue, env(), &data::tz_globals(), false)
+    select_env(false, false)
 }
 
 /// The zone last selected.
 fn current() -> &'static Zone {
-    tc::selected(&Glue).unwrap_or_else(|| tc::current(&CSys, &Glue, env(), &data::tz_globals()))
+    tc::selected(&Glue).unwrap_or_else(|| select_env(false, true))
 }
 
 pub(crate) fn addr(b: &[u8]) -> usize {
@@ -106,16 +107,18 @@ pub(crate) fn with_period<R>(f: impl FnOnce(&mut time::Period) -> R) -> R {
     let r = f(&mut p);
     if own && p != before {
         let [a, lo, hi] = p.to_words().map(|x| usize::try_from(x).unwrap_or(0));
-        if let Some([c0, c1, c2]) = tb::current().cache.get(CACHE_TZ_PERIOD..).and_then(|c| c.first_chunk::<{ time::Period::WORDS }>()) {
-            // The zone number last: a `localtime` in a signal handler that interrupts the
-            // stores finds number 0 (no period) or a whole period, never a mix of two.
-            c0.store(0, Relaxed);
-            compiler_fence(Release);
-            c1.store(lo, Relaxed);
-            c2.store(hi, Relaxed);
-            compiler_fence(Release);
-            c0.store(a, Relaxed);
-        }
+        tb::with_current(|b| {
+            if let Some([c0, c1, c2]) = b.cache.get(CACHE_TZ_PERIOD..).and_then(|c| c.first_chunk::<{ time::Period::WORDS }>()) {
+                // The zone number last: a `localtime` in a signal handler that interrupts the
+                // stores finds number 0 (no period) or a whole period, never a mix of two.
+                c0.store(0, Relaxed);
+                compiler_fence(Release);
+                c1.store(lo, Relaxed);
+                c2.store(hi, Relaxed);
+                compiler_fence(Release);
+                c0.store(a, Relaxed);
+            }
+        });
     }
     r
 }
@@ -179,9 +182,11 @@ pub fn store_tm(out: Option<&mut struct_tm>, r: KResult<struct_tm>) -> KResult<u
 /// Store a result in the calling thread's `struct tm` that `gmtime` and `localtime` share: its
 /// address; `ENOMEM` for a thread without result slots (D-C0.2).
 pub fn static_tm(tm: struct_tm) -> KResult<usize> {
-    let buf = thread::result_area::<64>(SLOT_TM).ok_or(Errno::ENOMEM)?;
-    buf.store(&pack::tm_bytes(&tm));
-    Ok(buf.addr())
+    thread::with_result_area::<64, _>(SLOT_TM, |area| {
+        let buf = area.ok_or(Errno::ENOMEM)?;
+        buf.store(&pack::tm_bytes(&tm));
+        Ok(buf.addr())
+    })
 }
 
 fn asc_fields(tm: &struct_tm) -> AscFields {
@@ -200,9 +205,11 @@ pub fn asctime_into(tm: &struct_tm, buf: &mut [u8]) -> KResult<()> {
 /// `asctime`: the text in the buffer `asctime` and `ctime` share: its address.
 pub fn asctime_static(tm: &struct_tm) -> KResult<usize> {
     let (text, n) = tc::asctime_text(&asc_fields(tm))?;
-    let buf = thread::result_slot(SLOT_ASCTIME).ok_or(Errno::ENOMEM)?;
-    buf.store(text.get(..=n).unwrap_or(&[0]));
-    Ok(buf.addr())
+    thread::with_result_slot(SLOT_ASCTIME, |slot| {
+        let buf = slot.ok_or(Errno::ENOMEM)?;
+        buf.store(text.get(..=n).unwrap_or(&[0]));
+        Ok(buf.addr())
+    })
 }
 
 /// `ctime(t)`: `asctime(localtime(t))`, both static results written.

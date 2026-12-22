@@ -32,25 +32,26 @@ use crate::va_source::CVa;
 use crate::{caller_alloc, conv, errno, ffi, locale, tb};
 
 /// The library's side of rendering: argument memory, the locale, `errno` at entry.
-struct Env {
+pub(crate) struct Env<'id> {
     loc: &'static niji::locale::Locale,
     enc: Encoding,
     errno_at_entry: i32,
     rounding: Rounding,
+    _brand: conv::Brand<'id>,
 }
 
-impl Env {
-    fn new() -> Env {
+impl<'id> Env<'id> {
+    fn new(brand: conv::Brand<'id>) -> Env<'id> {
         let loc = locale::current();
         // ARCH(x86_64): rounding mode read from MXCSR; FPCR on aarch64 (A-9)
-        Env { loc, enc: Encoding::of(loc), errno_at_entry: errno::get(), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()) }
+        Env { loc, enc: Encoding::of(loc), errno_at_entry: errno::get(), rounding: niji_legacy::num_compat::rounding(CSys.mxcsr()), _brand: brand }
     }
 
     /// For `pf::render_simple`, which asks only `text`: the thread's locale, `errno` and the
     /// rounding mode are not read (about 7% of a short `snprintf`, measured).
-    fn text_only() -> Env {
+    fn text_only(brand: conv::Brand<'id>) -> Env<'id> {
         static C: niji::locale::Locale = niji::locale::Locale::C;
-        Env { loc: &C, enc: Encoding::of(&C), errno_at_entry: 0, rounding: Rounding::Nearest }
+        Env { loc: &C, enc: Encoding::of(&C), errno_at_entry: 0, rounding: Rounding::Nearest, _brand: brand }
     }
 }
 
@@ -59,38 +60,40 @@ impl Env {
 /// strings never do; the reading was about 7% of a short `snprintf`, measured for
 /// [`Env::text_only`]). For fortified calls (`flag > 0`), `fortify_origin` holds the format
 /// address to verify before any `%n` store. Neither can change during the call.
-struct LazyEnv {
+pub(crate) struct LazyEnv<'id> {
     errno_at_entry: i32,
     fortify_origin: Option<usize>,
-    full: core::cell::OnceCell<Env>,
+    full: core::cell::OnceCell<Env<'id>>,
+    brand: conv::Brand<'id>,
 }
 
-impl LazyEnv {
-    fn new(origin: usize, flag: i32) -> LazyEnv {
+impl<'id> LazyEnv<'id> {
+    fn new(origin: usize, flag: i32, brand: conv::Brand<'id>) -> LazyEnv<'id> {
         LazyEnv {
             errno_at_entry: errno::get(),
             fortify_origin: (flag > 0).then_some(origin),
             full: core::cell::OnceCell::new(),
+            brand,
         }
     }
 
-    fn full(&self) -> &Env {
-        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new() })
+    fn full(&self) -> &Env<'id> {
+        self.full.get_or_init(|| Env { errno_at_entry: self.errno_at_entry, ..Env::new(self.brand) })
     }
 
-    fn full_mut(&mut self) -> &mut Env {
+    fn full_mut(&mut self) -> &mut Env<'id> {
         let _ = self.full();
         self.full.get_mut().unwrap_or_else(|| unreachable!())
     }
 }
 
-impl pf::Env for LazyEnv {
-    fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
-        conv::printf_text(addr, max)
+impl pf::Env for LazyEnv<'_> {
+    fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
+        conv::printf_text_for_lazy(self, addr, max)
     }
 
-    fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32] {
-        conv::printf_wide(addr, max)
+    fn wide(&self, addr: usize, max: Option<usize>) -> &[i32] {
+        conv::printf_wide_for_lazy(self, addr, max)
     }
 
     fn store_count(&mut self, addr: usize, len: Len, count: usize) {
@@ -191,9 +194,11 @@ extern "C" fn dso_read_only(
     addr: usize,
 ) -> core::ffi::c_int {
     let phnum = usize::from(info.dlpi_phnum);
-    let words = conv::image_program_headers(info.dlpi_phdr, phnum.saturating_mul(niji_rt::start::PHDR_WORDS));
     let bias = usize::try_from(info.dlpi_addr).unwrap_or(0);
-    core::ffi::c_int::from(niji_rt::start::read_only(words, phnum, bias, addr))
+    conv::with_scope(|scope| {
+        let words = conv::image_program_headers(scope, info.dlpi_phdr, phnum.saturating_mul(niji_rt::start::PHDR_WORDS));
+        core::ffi::c_int::from(niji_rt::start::read_only(words, phnum, bias, addr))
+    })
 }
 
 /// Verify that a fortified call's format string resides in read-only memory before `%n` writes.
@@ -207,13 +212,13 @@ fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
     true
 }
 
-impl pf::Env for Env {
-    fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
-        conv::printf_text(addr, max)
+impl pf::Env for Env<'_> {
+    fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
+        conv::printf_text_for_env(self, addr, max)
     }
 
-    fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32] {
-        conv::printf_wide(addr, max)
+    fn wide(&self, addr: usize, max: Option<usize>) -> &[i32] {
+        conv::printf_wide_for_env(self, addr, max)
     }
 
     fn store_count(&mut self, addr: usize, len: Len, count: usize) {
@@ -297,7 +302,7 @@ impl pf::Env for Env {
         let closed = stdio::fclose(fp);
         let (buf, len) = (vars[0].load(Relaxed), vars[1].load(Relaxed));
         let written = memstream_units(buf, len, call.wide);
-        stdio::Glue.free(buf);
+        stdio::Glue::with(|g| g.free(buf));
         closed?;
         let written = written?;
         Ok(match r {
@@ -338,17 +343,19 @@ fn memstream_units(buf: usize, len: usize, wide: bool) -> KResult<TryVec<u32>> {
     if buf == 0 {
         return Ok(units);
     }
-    let bytes = stdio::Glue.bytes(buf, len.saturating_mul(if wide { 4 } else { 1 }));
-    if wide {
-        for c in bytes.as_chunks::<4>().0.iter() {
-            units.push(u32::from_ne_bytes([c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0), c.get(3).copied().unwrap_or(0)]))?;
+    stdio::Glue::with(|g| {
+        let bytes = g.bytes(buf, len.saturating_mul(if wide { 4 } else { 1 }));
+        if wide {
+            for c in bytes.as_chunks::<4>().0.iter() {
+                units.push(u32::from_ne_bytes([c.first().copied().unwrap_or(0), c.get(1).copied().unwrap_or(0), c.get(2).copied().unwrap_or(0), c.get(3).copied().unwrap_or(0)]))?;
+            }
+        } else {
+            for &b in bytes.iter() {
+                units.push(u32::from(b))?;
+            }
         }
-    } else {
-        for &b in bytes.iter() {
-            units.push(u32::from(b))?;
-        }
-    }
-    Ok(units)
+        Ok(units)
+    })
 }
 
 /// More arguments than this from one argument function is an error (`NL_ARGMAX`).
@@ -459,12 +466,14 @@ fn format_routed<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, route: pf::Planne
             // pad: one argument, `(null)` for a null pointer, written as is. Same bytes as the general path.
             if fmt == b"%s" && !reg::active() {
                 let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
-                let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(addr, None) };
-                out.put(body);
-                if body.len() > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-                    return Err(Errno::EOVERFLOW);
-                }
-                return Ok(body.len());
+                return conv::with_scope(|scope| {
+                    let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
+                    out.put(body);
+                    if body.len() > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+                        return Err(Errno::EOVERFLOW);
+                    }
+                    Ok(body.len())
+                });
             }
         }
     }
@@ -523,19 +532,21 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     // write, without its conversion loop.
     if let Some((at, after)) = plan.lone_s() {
         let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
-        let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(addr, None) };
-        let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
-        for piece in [head, body, tail] {
-            if !piece.is_empty() {
-                out.put(piece);
+        return Some(conv::with_scope(|scope| {
+            let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
+            let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
+            for piece in [head, body, tail] {
+                if !piece.is_empty() {
+                    out.put(piece);
+                }
             }
-        }
-        let n = head.len().saturating_add(body.len()).saturating_add(tail.len());
-        // The result is an `int` (D-12.5).
-        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-            return Some(Err(Errno::EOVERFLOW));
-        }
-        return Some(Ok(n));
+            let n = head.len().saturating_add(body.len()).saturating_add(tail.len());
+            // The result is an `int` (D-12.5).
+            if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+                return Err(Errno::EOVERFLOW);
+            }
+            Ok(n)
+        }));
     }
     // Text around one right-justified integer (`%02x`, coreutils printf's `%jd`): its field
     // built whole, the three pieces written, without render_simple's loop (PRINTF-LAYERS).
@@ -582,62 +593,64 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
 fn render_pair_s<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> Option<KResult<usize>> {
     const SPACES: [u8; 16] = [b' '; 16];
     let p = plan.pair_s()?;
-    let text = |raw: u64| -> &'static [u8] {
-        let addr = usize::try_from(raw).unwrap_or(0);
-        if addr == 0 { b"(null)" } else { conv::printf_text(addr, None) }
-    };
-    let s0 = text(niji_abi::va::VaSource::int(&mut CVa(ap)));
-    let star_arg = if p.star { niji_abi::va::VaSource::int(&mut CVa(ap)) } else { 0 };
-    let s1 = text(niji_abi::va::VaSource::int(&mut CVa(ap)));
-    let (width, left) = p.field(star_arg);
-    let fill = width.saturating_sub(s1.len());
-    let (head, mid, tail) = (fmt.get(..p.at0)?, fmt.get(p.after0..p.at1)?, fmt.get(p.after1..)?);
-    let n = head.len().saturating_add(s0.len()).saturating_add(mid.len()).saturating_add(s1.len().max(width)).saturating_add(tail.len());
-    // The result is an `int` (D-12.5).
-    let fits_int = n <= usize::try_from(i32::MAX).unwrap_or(usize::MAX);
-    // The whole result fits the sink (sprintf into a large enough buffer): the pieces written in
-    // place, the same bytes in the same order as the `put`s below, without a call per piece.
-    if fits_int
-        && let Some(mut rest) = out.room(n) {
-            place(&mut rest, head);
-            place(&mut rest, s0);
-            place(&mut rest, mid);
-            if left {
-                place(&mut rest, s1);
+    conv::with_scope(|scope| {
+        let text = |raw: u64| -> &[u8] {
+            let addr = usize::try_from(raw).unwrap_or(0);
+            if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) }
+        };
+        let s0 = text(niji_abi::va::VaSource::int(&mut CVa(ap)));
+        let star_arg = if p.star { niji_abi::va::VaSource::int(&mut CVa(ap)) } else { 0 };
+        let s1 = text(niji_abi::va::VaSource::int(&mut CVa(ap)));
+        let (width, left) = p.field(star_arg);
+        let fill = width.saturating_sub(s1.len());
+        let (head, mid, tail) = (fmt.get(..p.at0)?, fmt.get(p.after0..p.at1)?, fmt.get(p.after1..)?);
+        let n = head.len().saturating_add(s0.len()).saturating_add(mid.len()).saturating_add(s1.len().max(width)).saturating_add(tail.len());
+        // The result is an `int` (D-12.5).
+        let fits_int = n <= usize::try_from(i32::MAX).unwrap_or(usize::MAX);
+        // The whole result fits the sink (sprintf into a large enough buffer): the pieces written in
+        // place, the same bytes in the same order as the `put`s below, without a call per piece.
+        if fits_int
+            && let Some(mut rest) = out.room(n) {
+                place(&mut rest, head);
+                place(&mut rest, s0);
+                place(&mut rest, mid);
+                if left {
+                    place(&mut rest, s1);
+                }
+                pad(&mut rest, fill);
+                if !left {
+                    place(&mut rest, s1);
+                }
+                place(&mut rest, tail);
+                return Some(Ok(n));
             }
-            pad(&mut rest, fill);
-            if !left {
-                place(&mut rest, s1);
+        let mut put = |piece: &[u8]| {
+            if !piece.is_empty() {
+                out.put(piece);
             }
-            place(&mut rest, tail);
-            return Some(Ok(n));
+        };
+        put(head);
+        put(s0);
+        put(mid);
+        // The string first when left-justified; the padding (at most 16 bytes a write) around it.
+        if left {
+            put(s1);
         }
-    let mut put = |piece: &[u8]| {
-        if !piece.is_empty() {
-            out.put(piece);
+        let mut rest = fill;
+        while rest > 0 {
+            let k = rest.min(SPACES.len());
+            put(SPACES.get(..k).unwrap_or(&[]));
+            rest = rest.saturating_sub(k);
         }
-    };
-    put(head);
-    put(s0);
-    put(mid);
-    // The string first when left-justified; the padding (at most 16 bytes a write) around it.
-    if left {
-        put(s1);
-    }
-    let mut rest = fill;
-    while rest > 0 {
-        let k = rest.min(SPACES.len());
-        put(SPACES.get(..k).unwrap_or(&[]));
-        rest = rest.saturating_sub(k);
-    }
-    if !left {
-        put(s1);
-    }
-    put(tail);
-    if !fits_int {
-        return Some(Err(Errno::EOVERFLOW));
-    }
-    Some(Ok(n))
+        if !left {
+            put(s1);
+        }
+        put(tail);
+        if !fits_int {
+            return Some(Err(Errno::EOVERFLOW));
+        }
+        Some(Ok(n))
+    })
 }
 
 /// Copy `piece` to the front of `*rest` and keep what follows it (render_pair_s's in-place
@@ -681,11 +694,13 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
     // Floating conversions need the locale's radix and the rounding mode; a format without
     // one is rendered by the instance with no floating code.
     // A format without a `*` width runs the instance with no width-argument code.
+    // Each arm opens its own brand scope so the four `render_simple` specializations stay
+    // separate instead of merging into one shared closure.
     let n = match (plan.has_float(), plan.has_star()) {
-        (true, true) => pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(), out)?,
-        (true, false) => pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(), out)?,
-        (false, true) => pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(), out)?,
-        (false, false) => pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(), out)?,
+        (true, true) => conv::with_brand(|brand| pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
+        (true, false) => conv::with_brand(|brand| pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
+        (false, true) => conv::with_brand(|brand| pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
+        (false, false) => conv::with_brand(|brand| pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
     };
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
@@ -746,7 +761,7 @@ fn format_positional<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap
     let mut args: niji::mem::InlineVec<Arg, { pf::INLINE_PIECES }> = niji::mem::InlineVec::new();
     // No registered types without registered conversions.
     niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-    let n = pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(), out)?;
+    let n = conv::with_brand(|brand| pf::walk(fmt, &mut pf::ByIndex(&args), &mut Env::new(brand), out))?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -763,7 +778,7 @@ fn format_walk<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
 /// The one-pass loop over the arguments in order, in the caller's frame.
 #[inline(always)]
 fn walk_in_order<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let n = pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag), out)?;
+    let n = conv::with_brand(|brand| pf::walk(fmt, &mut pf::InOrder(&mut CVa(ap)), &mut LazyEnv::new(origin, flag, brand), out))?;
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
         return Err(Errno::EOVERFLOW);
@@ -796,38 +811,40 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn format_parsed<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
-    let mut env = Env::new();
-    if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
-        crate::process::fortify_fail(b"%n in writable segment detected");
-    }
-    // Registered types are read by their own functions into objects that live until the
-    // handlers ran.
-    let mut objects: TryVec<TryVec<Object>> = TryVec::new();
-    let mut user = |ty: u32, size: usize| -> KResult<Arg> {
-        let f = reg::type_function(ty);
-        if f == 0 {
-            return Ok(Arg::Int(niji_abi::va::VaSource::int(&mut CVa(ap))));
+    conv::with_brand(|brand| {
+        let mut env = Env::new(brand);
+        if flag > 0 && parsed.pieces.iter().any(|p| matches!(p, pf::Piece::Conv(c) if c.letter == u32::from(b'n'))) && !format_is_read_only(origin) {
+            crate::process::fortify_fail(b"%n in writable segment detected");
         }
-        let n = size.div_ceil(16).max(1);
-        let mut mem: TryVec<Object> = TryVec::with_capacity(n)?;
-        for _ in 0..n {
-            mem.push(Object::default())?;
+        // Registered types are read by their own functions into objects that live until the
+        // handlers ran.
+        let mut objects: TryVec<TryVec<Object>> = TryVec::new();
+        let mut user = |ty: u32, size: usize| -> KResult<Arg> {
+            let f = reg::type_function(ty);
+            if f == 0 {
+                return Ok(Arg::Int(niji_abi::va::VaSource::int(&mut CVa(ap))));
+            }
+            let n = size.div_ceil(16).max(1);
+            let mut mem: TryVec<Object> = TryVec::with_capacity(n)?;
+            for _ in 0..n {
+                mem.push(Object::default())?;
+            }
+            let addr = mem.as_slice().as_ptr().expose_provenance();
+            let _ =
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call3(f, word(addr), word(ap), 0) };
+            objects.push(mem)?;
+            Ok(Arg::User(addr))
+        };
+        let mut args: niji::mem::InlineVec<Arg, N> = niji::mem::InlineVec::new();
+        niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut user, &mut args)?;
+        let n = pf::render(fmt, parsed, &args, &mut env, out)?;
+        // The result is an `int` (D-12.5).
+        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
         }
-        let addr = mem.as_slice().as_ptr().expose_provenance();
-        let _ =
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { ffi::niji_machine_call3(f, word(addr), word(ap), 0) };
-        objects.push(mem)?;
-        Ok(Arg::User(addr))
-    };
-    let mut args: niji::mem::InlineVec<Arg, N> = niji::mem::InlineVec::new();
-    niji_legacy::printf_va::read(&parsed.classes, &mut CVa(ap), &mut user, &mut args)?;
-    let n = pf::render(fmt, parsed, &args, &mut env, out)?;
-    // The result is an `int` (D-12.5).
-    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-        return Err(Errno::EOVERFLOW);
-    }
-    Ok(n)
+        Ok(n)
+    })
 }
 
 /// The pieces and argument classes inline for a positional format too long for
@@ -871,26 +888,28 @@ fn format_long<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usiz
     if overflow {
         return Err(Errno::EOVERFLOW);
     }
-    let mut env = Env::new();
-    let mut n = 0usize;
-    let mut at = 0usize;
-    loop {
-        let mut part: Parsed = Parsed::bounded();
-        pf::parse_from(fmt, &mut pf::Plain, &mut part, at)?;
-        let mut args: niji::mem::InlineVec<Arg, 16> = niji::mem::InlineVec::new();
-        // No registered types without registered conversions.
-        niji_legacy::printf_va::read(&part.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
-        n = pf::render_from(fmt, &part, &args, &mut env, out, n)?;
-        match part.more {
-            Some(m) => at = m,
-            None => break,
+    conv::with_brand(|brand| {
+        let mut env = Env::new(brand);
+        let mut n = 0usize;
+        let mut at = 0usize;
+        loop {
+            let mut part: Parsed = Parsed::bounded();
+            pf::parse_from(fmt, &mut pf::Plain, &mut part, at)?;
+            let mut args: niji::mem::InlineVec<Arg, 16> = niji::mem::InlineVec::new();
+            // No registered types without registered conversions.
+            niji_legacy::printf_va::read(&part.classes, &mut CVa(ap), &mut |_, _| Ok(Arg::Int(0)), &mut args)?;
+            n = pf::render_from(fmt, &part, &args, &mut env, out, n)?;
+            match part.more {
+                Some(m) => at = m,
+                None => break,
+            }
         }
-    }
-    // The result is an `int` (D-12.5).
-    if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-        return Err(Errno::EOVERFLOW);
-    }
-    Ok(n)
+        // The result is an `int` (D-12.5).
+        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
+        }
+        Ok(n)
+    })
 }
 
 // ------------------------------------------------------------------------------ destinations
@@ -990,7 +1009,7 @@ type Stage = ([u8; STAGE], usize);
 /// Bytes written to a stream whose lock is held. An unbuffered stream's bytes are staged in
 /// `stage` and reach it in [`STAGE`]-byte pieces; other streams buffer by themselves.
 struct ToStream<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     error: Option<Errno>,
     stage: Option<&'a mut Stage>,
@@ -1002,7 +1021,7 @@ struct ToStream<'a> {
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
     /// by reference: the struct stays small, so building it moves no buffer (STDIO-HOT).
-    fn new(file: &'static [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
+    fn new(file: &'a [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
         let window = sc::Window::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
     }
@@ -1043,10 +1062,10 @@ impl<'a> ToStream<'a> {
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
 #[inline(never)]
-fn send(file: &'static [core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
+fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
-        *error = sc::write(&stdio::Glue, file, ext, s).error;
+        *error = stdio::Glue::with(|g| sc::write(g, file, ext, s)).error;
         *window = if error.is_none() { sc::Window::open(file, ext) } else { sc::Window::closed() };
     }
 }
@@ -1054,7 +1073,7 @@ fn send(file: &'static [core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, err
 impl Out<u8> for ToStream<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        if !self.window.put(&stdio::Glue, s) {
+        if !stdio::Glue::with(|g| self.window.put(g, s)) {
             self.put_general(s);
         }
     }
@@ -1062,7 +1081,7 @@ impl Out<u8> for ToStream<'_> {
 
 /// Wide characters written to a wide-oriented stream whose lock is held, through its codec.
 struct WideToStream<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     enc: Encoding,
     error: Option<Errno>,
@@ -1072,7 +1091,7 @@ impl Out<u32> for WideToStream<'_> {
     fn put(&mut self, s: &[u32]) {
         for &c in s {
             if self.error.is_none() {
-                self.error = sc::putwc(&stdio::Glue, self.file, self.ext, c, self.enc).err();
+                self.error = stdio::Glue::with(|g| sc::putwc(g, self.file, self.ext, c, self.enc)).err();
             }
         }
     }
@@ -1098,36 +1117,46 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
         // The stream's plan cache (D-12.21), under its lock; `%s` alone has its own path.
         // A hit lends the kept plan (no copy; TAR-TV). Cookie streams bypass the cache so
         // re-entrant `fprintf` inside a write callback cannot alias `&mut KeptPlans`.
-        let (route, kept) = if fmt == b"%s" || matches!(ext.kind, sc::Kind::Cookie(_)) {
-            (pf::Planned::Unknown, None)
+        let plans_addr = if fmt == b"%s" || matches!(ext.kind, sc::Kind::Cookie(_)) {
+            0
         } else {
-            plan_cache(&mut ext.printf_plans).map_or((pf::Planned::Unknown, None), |c| c.route(fmt))
+            ensure_plans(&mut ext.printf_plans)
         };
-        if ext.state.policy == niji::stream::Policy::Unbuffered {
-            let mut stage = ([0u8; STAGE], 0);
-            to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
+        let mut run = |route: pf::Planned, kept: Option<&pf::SimpleFormat>| {
+            if ext.state.policy == niji::stream::Policy::Unbuffered {
+                let mut stage = ([0u8; STAGE], 0);
+                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
+            } else {
+                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
+            }
+        };
+        if plans_addr == 0 {
+            run(pf::Planned::Unknown, None)
         } else {
-            to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
+            tb::with_leaked_at::<KeptPlans, _>(plans_addr, |kp| {
+                let (route, kept) = kp.cache.route(fmt);
+                run(route, kept)
+            })
         }
     })?
 }
 
-/// The stream's plan cache (D-12.21), made on its [`PlanSlot::AFTER`]th formatted call (none
-/// before, or when it cannot be allocated: the caller parses as usual). Under the stream's lock.
+/// Address of the stream's plan cache (D-12.21), made on its [`PlanSlot::AFTER`]th formatted call
+/// (0 before, or when it cannot be allocated). Under the stream's lock.
 #[inline]
-fn plan_cache(slot: &mut PlanSlot) -> Option<&'static mut pf::PlanCache> {
+fn ensure_plans(slot: &mut PlanSlot) -> usize {
     if slot.addr == 0 {
         if slot.calls < PlanSlot::AFTER - 1 {
             slot.calls = slot.calls.saturating_add(1);
-            return None;
+            return 0;
         }
         slot.addr = make_plans();
         if slot.addr == 0 {
             slot.calls = 0;
-            return None;
+            return 0;
         }
     }
-    Some(&mut tb::leaked_at::<KeptPlans>(slot.addr).cache)
+    slot.addr
 }
 
 /// A stream's plan cache, and the link that holds it in [`SPARE_PLANS`] while no stream has it.
@@ -1138,7 +1167,7 @@ struct KeptPlans {
 
 /// Plan caches given back by closed streams (their slots are freed, D-12.31), linked through
 /// `next`, under the slot lock: the next stream to make a cache takes one (a cache keyed on the
-/// format's bytes is not state, D-12.21). Never freed (tb::leaked_at).
+/// format's bytes is not state, D-12.21). Never freed.
 static SPARE_PLANS: AtomicUsize = AtomicUsize::new(0);
 
 /// A plan cache for a stream: a given-back one, or a new one (0: no memory).
@@ -1148,7 +1177,8 @@ fn make_plans() -> usize {
     let spare = stdio::under_slot_lock(|| {
         let a = SPARE_PLANS.load(Relaxed);
         if a != 0 {
-            SPARE_PLANS.store(tb::leaked_at::<KeptPlans>(a).next, Relaxed);
+            let next = tb::with_leaked_at::<KeptPlans, _>(a, |kp| kp.next);
+            SPARE_PLANS.store(next, Relaxed);
         }
         a
     });
@@ -1162,7 +1192,8 @@ fn make_plans() -> usize {
 pub(crate) fn give_back_plans(plans: PlanSlot) {
     if plans.addr != 0 {
         stdio::under_slot_lock(|| {
-            tb::leaked_at::<KeptPlans>(plans.addr).next = SPARE_PLANS.load(Relaxed);
+            let head = SPARE_PLANS.load(Relaxed);
+            tb::with_leaked_at::<KeptPlans, _>(plans.addr, |kp| kp.next = head);
             SPARE_PLANS.store(plans.addr, Relaxed);
         });
     }
@@ -1287,14 +1318,15 @@ impl Out<u8> for ToFd {
 /// Bytes into a caller's buffer of `max` bytes (`usize::MAX`: unbounded), keeping room for the
 /// terminator, aborting when a byte would be written beyond the fortified size `slen` (C0.5: a
 /// bound larger than the object alone does not abort, D-C0.5).
-struct ToBuffer {
+pub(crate) struct ToBuffer<'id> {
     addr: usize,
     max: usize,
     slen: usize,
     pos: usize,
+    _brand: conv::Brand<'id>,
 }
 
-impl Out<u8> for ToBuffer {
+impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
         // The common case (SPRINTF-CHK-LS): the piece fits before the terminator's byte and
@@ -1302,7 +1334,7 @@ impl Out<u8> for ToBuffer {
         // (the general code below cost about 33 instructions per piece of ls's `"%s %*s "`).
         let end = self.pos.saturating_add(s.len());
         if end < self.max && end <= self.slen {
-            niji::mem::copy(conv::out_bytes(self.addr.wrapping_add(self.pos), s.len()), s);
+            conv::with_out_bytes(self.addr.wrapping_add(self.pos), s.len(), |dst| niji::mem::copy(dst, s));
             self.pos = end;
             return;
         }
@@ -1316,15 +1348,15 @@ impl Out<u8> for ToBuffer {
     fn room(&mut self, n: usize) -> Option<&mut [u8]> {
         let end = self.pos.saturating_add(n);
         if end < self.max && end <= self.slen {
-            let dst = conv::out_bytes(self.addr.wrapping_add(self.pos), n);
+            let at = self.addr.wrapping_add(self.pos);
             self.pos = end;
-            return Some(dst);
+            return Some(conv::out_bytes_for_buf(self, at, n));
         }
         None
     }
 }
 
-impl ToBuffer {
+impl ToBuffer<'_> {
     /// [`Out::put`] when the piece may not fit: what fits before the terminator, and the
     /// fortified check on it.
     #[inline(never)]
@@ -1336,7 +1368,7 @@ impl ToBuffer {
             crate::ret::chk_fail();
         }
         if n > 0 {
-            niji::mem::copy(conv::out_bytes(self.addr.wrapping_add(self.pos), n), s.get(..n).unwrap_or(&[]));
+            conv::with_out_bytes(self.addr.wrapping_add(self.pos), n, |dst| niji::mem::copy(dst, s.get(..n).unwrap_or(&[])));
             self.pos = self.pos.saturating_add(n);
         }
     }
@@ -1351,20 +1383,25 @@ impl ToBuffer {
 #[inline(always)]
 pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
-    let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0 };
-    // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
-    // stayed a function of its own between the entry and `format_planned` (15 instructions per
-    // `snprintf("%d")`).
-    let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
+    let (r, pos) = conv::with_brand(|brand| {
+        let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0, _brand: brand };
+        // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
+        // stayed a function of its own between the entry and `format_planned` (15 instructions per
+        // `snprintf("%d")`).
+        let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
+        (r, out.pos)
+    });
     // The output so far is terminated, on an error too.
     if maxlen > 0 {
-        if out.pos >= slen {
+        if pos >= slen {
             crate::ret::chk_fail();
         }
         // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
-        if let Some(nul) = conv::out_bytes(s.wrapping_add(out.pos), 1).first_mut() {
-            *nul = 0;
-        }
+        conv::with_out_bytes(s.wrapping_add(pos), 1, |b| {
+            if let Some(nul) = b.first_mut() {
+                *nul = 0;
+            }
+        });
     }
     r
 }
@@ -1390,10 +1427,11 @@ impl Out<u32> for ToWideBuffer {
             if self.pos.saturating_add(k) > self.slen {
                 crate::ret::chk_fail();
             }
-            let dst = conv::out_bytes(self.addr.wrapping_add(self.pos.saturating_mul(4)), k.saturating_mul(4));
-            for (d, &c) in dst.as_chunks_mut::<4>().0.iter_mut().zip(s) {
-                d.copy_from_slice(&c.to_ne_bytes());
-            }
+            conv::with_out_bytes(self.addr.wrapping_add(self.pos.saturating_mul(4)), k.saturating_mul(4), |dst| {
+                for (d, &c) in dst.as_chunks_mut::<4>().0.iter_mut().zip(s) {
+                    d.copy_from_slice(&c.to_ne_bytes());
+                }
+            });
             self.pos = self.pos.saturating_add(k);
         }
         if k < s.len() {
@@ -1412,9 +1450,11 @@ pub fn vswprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&
         if out.pos >= slen {
             crate::ret::chk_fail();
         }
-        if let Ok(nul) = <&mut [u8; 4]>::try_from(conv::out_bytes(s.wrapping_add(out.pos.saturating_mul(4)), 4)) {
-            *nul = [0; 4];
-        }
+        conv::with_out_bytes(s.wrapping_add(out.pos.saturating_mul(4)), 4, |b| {
+            if let Ok(nul) = <&mut [u8; 4]>::try_from(b) {
+                *nul = [0; 4];
+            }
+        });
     }
     let n = r?;
     if out.truncated {
@@ -1437,14 +1477,13 @@ pub fn vasprintf(strp: KResult<usize>, flag: i32, fmt: KResult<&[u8]>, ap: usize
     if buf == 0 {
         return Err(Errno::ENOMEM);
     }
-    let dst = conv::out_bytes(buf, len.saturating_add(1));
-    if let Some((last, body)) = dst.split_last_mut() {
-        body.copy_from_slice(bytes);
-        *last = 0;
-    }
-    if let Some(w) = crate::tb::c_word(strp) {
-        w.store(buf, core::sync::atomic::Ordering::Relaxed);
-    }
+    conv::with_out_bytes(buf, len.saturating_add(1), |dst| {
+        if let Some((last, body)) = dst.split_last_mut() {
+            body.copy_from_slice(bytes);
+            *last = 0;
+        }
+    });
+    crate::tb::with_c_word(strp, |w| w.store(buf, core::sync::atomic::Ordering::Relaxed));
     Ok(n)
 }
 
@@ -1462,7 +1501,7 @@ pub fn obstack_vprintf(al: Alloc<'_>, obs: Option<&mut niji_abi::layout::struct_
     if o.chunk_limit.saturating_sub(o.next_free) < len {
         crate::heap::obstack_grow_room(al, o, len);
     }
-    conv::out_bytes(o.next_free, len).copy_from_slice(bytes);
+    conv::with_out_bytes(o.next_free, len, |dst| dst.copy_from_slice(bytes));
     o.next_free = o.next_free.saturating_add(len);
     Ok(n)
 }
@@ -1554,23 +1593,25 @@ pub fn formatter(fp: usize, info: Option<&struct_printf_info>, args: usize, whic
     let ld = info.has(reg::LONG_DOUBLE);
     let kind = if ld { Format::F80 } else { Format::F64 };
     let x = Float::unpack(conv::printf_float_arg(args, ld), kind);
-    let env = Env::new();
-    if info.has(reg::WIDE) {
-        let units: TryVec<u32> = match which {
-            Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
-            Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
-        };
-        for &u in units.iter() {
-            stdio::putwc(fp, Locking::Locked, u)?;
+    conv::with_brand(|brand| {
+        let env = Env::new(brand);
+        if info.has(reg::WIDE) {
+            let units: TryVec<u32> = match which {
+                Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
+                Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
+            };
+            for &u in units.iter() {
+                stdio::putwc(fp, Locking::Locked, u)?;
+            }
+            Ok(units.len())
+        } else {
+            let bytes: TryVec<u8> = match which {
+                Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
+                Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
+            };
+            stdio::fwrite(Ok(&bytes), fp, Locking::Locked).error.map_or(Ok(bytes.len()), Err)
         }
-        Ok(units.len())
-    } else {
-        let bytes: TryVec<u8> = match which {
-            Formatter::Size => reg::printf_size(&env, &info, x, kind)?,
-            Formatter::Fp => reg::printf_fp(&env, &info, x, kind)?,
-        };
-        stdio::fwrite(Ok(&bytes), fp, Locking::Locked).error.map_or(Ok(bytes.len()), Err)
-    }
+    })
 }
 
 /// `printf_size_info(info, n, argtypes)`: one argument, a `double` (`long double` with

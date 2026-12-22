@@ -492,10 +492,29 @@ pub trait Env {
     fn sys(&self) -> &Self::S;
     /// The calling thread's TID.
     fn tid(&self) -> u32;
-    /// The `len` bytes at `addr`: a buffer this module allocated, or memory a caller gave a
-    /// stream. Used only while the stream's lock is held and never across a cookie callback.
-    #[allow(clippy::mut_from_ref)]
-    fn bytes(&self, addr: usize, len: usize) -> &mut [u8];
+    /// Read-only view of the `len` bytes at `addr`: a buffer this module allocated, or memory
+    /// a caller gave a stream. Used only while the stream's lock is held and never across a
+    /// cookie callback.
+    fn bytes(&self, addr: usize, len: usize) -> &[u8];
+    /// Run `f` with exclusive writable access to the `len` bytes at `addr`: a buffer this
+    /// module allocated, or memory a caller gave a stream, scoped strictly to `f`.
+    fn with_bytes_mut<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R;
+    /// Copy `data` into `[addr + at .. addr + at + data.len())` within the `len`-byte buffer at
+    /// `addr` for the closure-free `put_front` / `put_front_short` leaves.
+    #[inline(always)]
+    fn write_front_bytes(&self, addr: usize, len: usize, at: usize, data: &[u8], short: bool) -> bool {
+        self.with_bytes_mut(addr, len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
+            Some(dst) => {
+                if short {
+                    short_copy(dst, data);
+                } else {
+                    front_copy(dst, data);
+                }
+                true
+            }
+            None => false,
+        })
+    }
     /// The word at `addr` (a caller's variable).
     fn load_word(&self, addr: usize) -> usize;
     /// Store the word at `addr` (a caller's variable).
@@ -734,18 +753,19 @@ fn mem_write<E: Env>(env: &E, m: &mut MemStream, data: &[u8]) -> KResult<usize> 
         }
         n = m.size - m.pos - add_nul;
     }
-    let buf = env.bytes(m.addr, m.size);
-    if let (Some(d), Some(s)) = (buf.get_mut(m.pos..m.pos + n), data.get(..n)) {
-        niji::mem::copy(d, s);
-    }
-    m.pos += n;
-    if m.pos > m.len {
-        m.len = m.pos;
-        if m.len < m.size && add_nul == 1
-            && let Some(b) = buf.get_mut(m.len) {
-                *b = 0;
-            }
-    }
+    env.with_bytes_mut(m.addr, m.size, |buf| {
+        if let (Some(d), Some(s)) = (buf.get_mut(m.pos..m.pos + n), data.get(..n)) {
+            niji::mem::copy(d, s);
+        }
+        m.pos += n;
+        if m.pos > m.len {
+            m.len = m.pos;
+            if m.len < m.size && add_nul == 1
+                && let Some(b) = buf.get_mut(m.len) {
+                    *b = 0;
+                }
+        }
+    });
     Ok(n)
 }
 
@@ -757,23 +777,24 @@ fn mem_write<E: Env>(env: &E, m: &mut MemStream, data: &[u8]) -> KResult<usize> 
 /// `w` stores a NUL first without `+` too, `r+` holds the data up to the first NUL (its
 /// `SEEK_END`), and every writable mode keeps a NUL after the data.
 pub fn mem_backing<E: Env>(env: &E, addr: usize, size: usize, m: &Mode, owned: bool, old: bool) -> MemStream {
-    let buf = env.bytes(addr, size);
-    let strlen = |buf: &[u8]| buf.iter().position(|&b| b == 0).unwrap_or(size);
-    let (len, pos) = match m.first {
-        b'r' if old && m.write => (strlen(buf), 0),
-        b'r' => (size, 0),
-        b'w' => {
-            if (old || (m.read && m.write))
-                && let Some(b) = buf.first_mut() {
-                    *b = 0;
-                }
-            (0, 0)
+    let (len, pos) = env.with_bytes_mut(addr, size, |buf| {
+        let strlen = |buf: &[u8]| buf.iter().position(|&b| b == 0).unwrap_or(size);
+        match m.first {
+            b'r' if old && m.write => (strlen(buf), 0),
+            b'r' => (size, 0),
+            b'w' => {
+                if (old || (m.read && m.write))
+                    && let Some(b) = buf.first_mut() {
+                        *b = 0;
+                    }
+                (0, 0)
+            }
+            _ => {
+                let l = strlen(buf);
+                (l, l)
+            }
         }
-        _ => {
-            let l = strlen(buf);
-            (l, l)
-        }
-    };
+    });
     MemStream { addr, size, len, pos, owned, old, append: m.append, nul: old || m.first != b'r' }
 }
 
@@ -801,9 +822,11 @@ fn grow_fill<E: Env>(env: &E, g: &mut GrowStream, at: usize) -> KResult<()> {
     }
     grow_reserve(env, g, at)?;
     let unit = if g.wide { 4 } else { 1 };
-    if let Some(gap) = env.bytes(g.buf, g.cap).get_mut(g.filled..at + unit) {
-        niji::mem::fill(gap, 0);
-    }
+    env.with_bytes_mut(g.buf, g.cap, |buf| {
+        if let Some(gap) = buf.get_mut(g.filled..at + unit) {
+            niji::mem::fill(gap, 0);
+        }
+    });
     g.filled = at;
     Ok(())
 }
@@ -815,18 +838,19 @@ fn grow_write<E: Env>(env: &E, g: &mut GrowStream, data: &[u8]) -> KResult<usize
     let end = g.pos.checked_add(data.len()).ok_or(Errno::ENOMEM)?;
     grow_fill(env, g, g.pos)?;
     grow_reserve(env, g, end)?;
-    let buf = env.bytes(g.buf, g.cap);
-    if let Some(d) = buf.get_mut(g.pos..end) {
-        niji::mem::copy(d, data);
-    }
-    g.pos = end;
-    g.len = g.len.max(end);
-    if end > g.filled {
-        g.filled = end;
-        if let Some(t) = buf.get_mut(end..end + unit) {
-            niji::mem::fill(t, 0);
+    env.with_bytes_mut(g.buf, g.cap, |buf| {
+        if let Some(d) = buf.get_mut(g.pos..end) {
+            niji::mem::copy(d, data);
         }
-    }
+        g.pos = end;
+        g.len = g.len.max(end);
+        if end > g.filled {
+            g.filled = end;
+            if let Some(t) = buf.get_mut(end..end + unit) {
+                niji::mem::fill(t, 0);
+            }
+        }
+    });
     Ok(data.len())
 }
 
@@ -1019,9 +1043,10 @@ fn run<E: Env, T>(env: &E, file: &[AtomicUsize], ext: &mut Ext, f: impl FnOnce(&
     let kept = ext.buf != 0 && ext.state.role() != Role::Writing;
     ensure_buffer(env, file, ext)?;
     load(file, ext);
-    let buf = env.bytes(ext.buf, ext.buf_len);
-    let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
-    let r = f(&mut ext.state, buf, &mut live);
+    let r = env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
+        let mut live = Live { env, kind: &mut ext.kind, pos: &mut ext.pos, pos_known: &mut ext.pos_known };
+        f(&mut ext.state, buf, &mut live)
+    });
     if kept && ext.state.role() != Role::Writing {
         store_read(file, ext);
     } else {
@@ -1098,8 +1123,9 @@ fn cookie_start_writing<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
     if ext.buf == 0 && ensure_buffer(env, file, ext).is_err() {
         return;
     }
-    let buf = env.bytes(ext.buf, ext.buf_len);
-    let _ = ext.state.write(buf, &mut NoopBacking, &[]);
+    env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
+        let _ = ext.state.write(buf, &mut NoopBacking, &[]);
+    });
 }
 
 /// Record a failed cookie write unless a re-entrant `fclose` already closed the stream.
@@ -1219,8 +1245,7 @@ fn cookie_drain_to<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, upto: u
         }
         let chunk_len = if use_heap { remaining } else { remaining.min(stack_buf.len()) };
         let take_end = RESERVE + chunk_len;
-        let staged_len = {
-            let buf = env.bytes(ext.buf, ext.buf_len);
+        let staged_len = env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
             let actual_end = take_end.min(ext.state.wpos).min(buf.len());
             let src = buf.get(RESERVE..actual_end).unwrap_or(&[]);
             let n = src.len();
@@ -1239,7 +1264,7 @@ fn cookie_drain_to<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, upto: u
                 ext.state.wend = if ext.state.policy == Policy::Full { ext.buf_len } else { ext.state.wpos };
             }
             n
-        };
+        });
         if staged_len == 0 {
             break;
         }
@@ -1387,10 +1412,11 @@ fn cookie_finish_fill<E: Env>(
                 ensure_buffer(env, file, ext)?;
             }
             let k = n.min(ext.buf_len.saturating_sub(RESERVE));
-            let dst = env.bytes(ext.buf, ext.buf_len).get_mut(RESERVE..RESERVE + k);
-            if let (Some(dst), Some(bytes)) = (dst, src.get(..k)) {
-                niji::mem::copy(dst, bytes);
-            }
+            env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
+                if let (Some(dst), Some(bytes)) = (buf.get_mut(RESERVE..RESERVE + k), src.get(..k)) {
+                    niji::mem::copy(dst, bytes);
+                }
+            });
             ext.state.begin_reading();
             ext.state.rend = RESERVE + k;
             store(file, ext);
@@ -1532,11 +1558,11 @@ fn cookie_write_buffered<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, d
         if n == 0 {
             break;
         }
-        let buf = env.bytes(ext.buf, ext.buf_len);
-        let dst = buf.get_mut(ext.state.wpos..ext.state.wpos + n);
-        if let (Some(dst), Some(src)) = (dst, data.get(done..done + n)) {
-            niji::mem::copy(dst, src);
-        }
+        env.with_bytes_mut(ext.buf, ext.buf_len, |buf| {
+            if let (Some(dst), Some(src)) = (buf.get_mut(ext.state.wpos..ext.state.wpos + n), data.get(done..done + n)) {
+                niji::mem::copy(dst, src);
+            }
+        });
         ext.state.wpos += n;
         done += n;
     }
@@ -1748,14 +1774,14 @@ fn cookie_ungetc<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, c: u8) ->
         return Err(Errno::EAGAIN);
     }
     ext.state.rpos -= 1;
-    {
-        let buf = env.bytes(ext.buf, ext.buf_len);
+    env.with_bytes_mut(ext.buf, ext.buf_len, |buf| -> KResult<()> {
         let slot = buf.get_mut(ext.state.rpos).ok_or(Errno::EINVAL)?;
         if ext.state.rpos >= RESERVE && *slot != c {
             ext.state.win_known = false;
         }
         *slot = c;
-    }
+        Ok(())
+    })?;
     ext.state.eof = false;
     store(file, ext);
     Ok(())
@@ -2512,9 +2538,11 @@ pub fn close<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
             // reference library does.
             let unit = if g.wide { 4 } else { 1 };
             let at = g.pos.min(g.len);
-            if let Some(t) = env.bytes(g.buf, g.cap).get_mut(at..at + unit) {
-                niji::mem::fill(t, 0);
-            }
+            env.with_bytes_mut(g.buf, g.cap, |buf| {
+                if let Some(t) = buf.get_mut(at..at + unit) {
+                    niji::mem::fill(t, 0);
+                }
+            });
             Ok(())
         }
         Kind::Cookie(c) => cookie_close(env, file, ext, c),
@@ -2629,8 +2657,11 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
     s.eof = false;
     s.err = flags & ERR_SEEN != 0;
     s.begin_reading();
-    let buf = env.bytes(b, len);
-    let r = env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut []));
+    let (r, first) = env.with_bytes_mut(b, len, |buf| {
+        let r = env.sys().read(fd_of(fd), buf.get_mut(RESERVE..).unwrap_or(&mut []));
+        let first = buf.get(RESERVE).copied();
+        (r, first)
+    });
     // As [`Live`] and [`State::fill`] would: track the offset, note where the window ends.
     pos_after_read(&mut ext.pos, &mut ext.pos_known, &r);
     s.mark_window(if ext.pos_known { Some(ext.pos) } else { None }, &r, len);
@@ -2641,8 +2672,8 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
         }
         Ok(n) => {
             s.rend = RESERVE + n.min(len.saturating_sub(RESERVE));
-            match buf.get(RESERVE) {
-                Some(&c) => {
+            match first {
+                Some(c) => {
                     s.rpos = RESERVE + 1;
                     // The indicators did not change: only the two window words go out.
                     set(words, word::READ_PTR, b + s.rpos);
@@ -2876,35 +2907,36 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
     if head >= data.len() {
         return None;
     }
-    let buf = env.bytes(ext.buf, len);
-    let (Some(hd), Some(src)) = (buf.get_mut(at..len), data.get(..head)) else { return None };
-    niji::mem::copy(hd, src);
-    ext.pos_known = false;
-    let mut from = RESERVE;
-    while from < len {
-        let e = match buf.get(from..len).map(|r| env.sys().write(fd_of(fd), r)) {
-            Some(Ok(n)) if n > 0 => {
-                from += n;
-                continue;
-            }
-            Some(Ok(_)) => Errno::EIO,
-            Some(Err(e)) => e,
-            None => Errno::EINVAL,
-        };
-        load(file, ext);
-        ext.state.write_failed(e);
-        store(file, ext);
-        return Some(Transfer { done: head, error: Some(e) });
-    }
-    let tail = data.len() - head;
-    if let (Some(dst), Some(src)) = (buf.get_mut(RESERVE..RESERVE + tail), data.get(head..)) {
-        niji::mem::copy(dst, src);
-    }
-    let s = &mut ext.state;
-    (s.rpos, s.rend, s.wpos, s.wend, s.win_known) = (RESERVE, RESERVE, RESERVE + tail, len, false);
-    set(file, word::WRITE_PTR, ext.buf + RESERVE + tail);
-    set(file, word::WRITE_END, ext.buf + len);
-    Some(Transfer { done: data.len(), error: None })
+    env.with_bytes_mut(ext.buf, len, |buf| {
+        let (Some(hd), Some(src)) = (buf.get_mut(at..len), data.get(..head)) else { return None };
+        niji::mem::copy(hd, src);
+        ext.pos_known = false;
+        let mut from = RESERVE;
+        while from < len {
+            let e = match buf.get(from..len).map(|r| env.sys().write(fd_of(fd), r)) {
+                Some(Ok(n)) if n > 0 => {
+                    from += n;
+                    continue;
+                }
+                Some(Ok(_)) => Errno::EIO,
+                Some(Err(e)) => e,
+                None => Errno::EINVAL,
+            };
+            load(file, ext);
+            ext.state.write_failed(e);
+            store(file, ext);
+            return Some(Transfer { done: head, error: Some(e) });
+        }
+        let tail = data.len() - head;
+        if let (Some(dst), Some(src)) = (buf.get_mut(RESERVE..RESERVE + tail), data.get(head..)) {
+            niji::mem::copy(dst, src);
+        }
+        let s = &mut ext.state;
+        (s.rpos, s.rend, s.wpos, s.wend, s.win_known) = (RESERVE, RESERVE, RESERVE + tail, len, false);
+        set(file, word::WRITE_PTR, ext.buf + RESERVE + tail);
+        set(file, word::WRITE_END, ext.buf + len);
+        Some(Transfer { done: data.len(), error: None })
+    })
 }
 
 /// The output direct path (FPUTS-NBF): an unbuffered stream, or a line-buffered one given a text
@@ -2985,7 +3017,7 @@ fn window_put<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8]) -> 
     if stop > ext.state.wend.min(ext.buf_len) || ext.buf == 0 {
         return false;
     }
-    match env.bytes(ext.buf, ext.buf_len).get_mut(at..stop) {
+    env.with_bytes_mut(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..stop) {
         Some(dst) => {
             let shut = low_int(get(file, word::MODE)) >= 0;
             niji::mem::copy(dst, data);
@@ -2996,7 +3028,7 @@ fn window_put<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8]) -> 
             true
         }
         None => false,
-    }
+    })
 }
 
 /// The engine's write window held across one operation that writes many pieces (`vfprintf`;
@@ -3044,14 +3076,14 @@ impl Window {
             return false;
         }
         let to = self.at + data.len();
-        match env.bytes(self.buf, self.len).get_mut(self.at..to) {
+        env.with_bytes_mut(self.buf, self.len, |buf| match buf.get_mut(self.at..to) {
             Some(dst) => {
                 niji::mem::copy(dst, data);
                 self.at = to;
                 true
             }
             None => false,
-        }
+        })
     }
 
     /// Publish the bytes put so far: `_IO_write_ptr` moves to the window's position (nothing
@@ -3078,13 +3110,11 @@ pub fn put_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], 
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    match env.bytes(ext.buf, ext.buf_len).get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
-        Some(dst) => {
-            front_copy(dst, data);
-            set(file, word::WRITE_PTR, p + data.len());
-            true
-        }
-        None => false,
+    if env.write_front_bytes(ext.buf, ext.buf_len, at, data, false) {
+        set(file, word::WRITE_PTR, p + data.len());
+        true
+    } else {
+        false
     }
 }
 
@@ -3099,20 +3129,18 @@ pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    match env.bytes(ext.buf, ext.buf_len).get_mut(at..).and_then(|s| s.get_mut(..n)) {
-        Some(dst) => {
-            short_copy(dst, data);
-            set(file, word::WRITE_PTR, p + n);
-            true
-        }
-        None => false,
+    if env.write_front_bytes(ext.buf, ext.buf_len, at, data, true) {
+        set(file, word::WRITE_PTR, p + n);
+        true
+    } else {
+        false
     }
 }
 
 /// [`put_front_short`]'s copy (`dst` and `data` of one length, 1 to [`FRONT_INLINE`] bytes):
 /// as [`front_copy`], the bound taken as given, so neither branch has a call.
 #[inline(always)]
-fn short_copy(dst: &mut [u8], data: &[u8]) {
+pub fn short_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
     let n = data.len();
     if n > HALF {
@@ -3137,7 +3165,7 @@ pub const FRONT_INLINE: usize = 64;
 /// (inline up to 32 bytes, a call beyond). FWRITE-FRONT: a 33-64 byte line (sort's, uniq's)
 /// was a `memcpy` call that also gave the whole `fwrite` export a frame.
 #[inline(always)]
-fn front_copy(dst: &mut [u8], data: &[u8]) {
+pub fn front_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
     #[inline(always)]
     fn piece(d: &mut [u8], s: &[u8], at: usize) {
@@ -3344,25 +3372,26 @@ pub fn getdelim_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, p: usize
     }
     // The record and its NUL must fit `*n` bytes; more than the window and a NUL is never needed.
     let room = env.load_word(cap_var).min(window.len().saturating_add(1));
-    let dst = env.bytes(buf, room);
-    if let Some(n) = env.find_copy(window, dst, delim) {
-        set(file, word::READ_PTR, p + n);
-        return Ok(n);
-    }
-    // GETLINE-LONG: no delimiter in the whole window and all of it fits: the window is the
-    // record's first piece. Its bytes are put in place (the scan stored the first `done` of them)
-    // and consumed; the general path goes on from there. Not with the error indicator set (the
-    // general path fails first) and only when the caller holds the stream (`partial`).
-    let n = window.len();
-    if partial && n > 0 && room == n.saturating_add(1) && get(file, word::FLAGS) & ERR_SEEN == 0 {
-        let done = env.find_copy_done(n).min(n);
-        if let (Some(d), Some(s)) = (dst.get_mut(done..n), window.get(done..n)) {
-            niji::mem::copy(d, s);
+    env.with_bytes_mut(buf, room, |dst| {
+        if let Some(n) = env.find_copy(window, dst, delim) {
+            set(file, word::READ_PTR, p + n);
+            return Ok(n);
         }
-        set(file, word::READ_PTR, p + n);
-        return Err(Partial(n));
-    }
-    Err(Partial(0))
+        // GETLINE-LONG: no delimiter in the whole window and all of it fits: the window is the
+        // record's first piece. Its bytes are put in place (the scan stored the first `done` of them)
+        // and consumed; the general path goes on from there. Not with the error indicator set (the
+        // general path fails first) and only when the caller holds the stream (`partial`).
+        let n = window.len();
+        if partial && n > 0 && room == n.saturating_add(1) && get(file, word::FLAGS) & ERR_SEEN == 0 {
+            let done = env.find_copy_done(n).min(n);
+            if let (Some(d), Some(s)) = (dst.get_mut(done..n), window.get(done..n)) {
+                niji::mem::copy(d, s);
+            }
+            set(file, word::READ_PTR, p + n);
+            return Err(Partial(n));
+        }
+        Err(Partial(0))
+    })
 }
 
 /// [`getdelim_front`] did not finish the record. `.0` bytes of it are in `*lineptr` and consumed
@@ -3384,7 +3413,7 @@ pub fn find_copy<E: Env + ?Sized>(env: &E, s: &[u8], d: &mut [u8], c: u8) -> Opt
 /// on a wide or unset stream or when `p` is not before the engine's own end of data (the
 /// window and seal invariants of [`get_front`]; never past the stream's buffer).
 #[inline(always)]
-fn read_window<'a, E: Env>(env: &'a E, file: &[AtomicUsize], ext: &Ext, p: usize) -> Option<&'a mut [u8]> {
+fn read_window<'a, E: Env>(env: &'a E, file: &[AtomicUsize], ext: &Ext, p: usize) -> Option<&'a [u8]> {
     if low_int(get(file, word::MODE)) >= 0 || ext.buf == 0 {
         return None;
     }
@@ -3392,7 +3421,7 @@ fn read_window<'a, E: Env>(env: &'a E, file: &[AtomicUsize], ext: &Ext, p: usize
     if at >= ext.state.rend {
         return None;
     }
-    env.bytes(ext.buf, ext.buf_len).get_mut(at..ext.state.rend)
+    env.bytes(ext.buf, ext.buf_len).get(at..ext.state.rend)
 }
 
 /// The `fgets` front path (STDIO-2, D-12.19), the mirror of [`getdelim_front`]: the line (up
@@ -3473,9 +3502,11 @@ pub fn getdelim<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, lineptr: u
             env.store_word(lineptr, buf);
             env.store_word(cap_var, cap);
         }
-        if let Some(d) = env.bytes(buf, cap).get_mut(len..len + piece.len()) {
-            niji::mem::copy(d, piece);
-        }
+        env.with_bytes_mut(buf, cap, |dst| {
+            if let Some(d) = dst.get_mut(len..len + piece.len()) {
+                niji::mem::copy(d, piece);
+            }
+        });
         len += piece.len();
         Ok(())
     };
@@ -3487,9 +3518,11 @@ pub fn getdelim<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, lineptr: u
     match r {
         Ok(0) if len == 0 => Ok(None),
         Ok(_) => {
-            if let Some(t) = env.bytes(buf, cap).get_mut(len) {
-                *t = 0;
-            }
+            env.with_bytes_mut(buf, cap, |dst| {
+                if let Some(t) = dst.get_mut(len) {
+                    *t = 0;
+                }
+            });
             Ok(Some(len))
         }
         Err(e) => {
@@ -3503,9 +3536,11 @@ pub fn getdelim<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, lineptr: u
                 return Err(e);
             }
             env.set_errno(e);
-            if let Some(t) = env.bytes(buf, cap).get_mut(len) {
-                *t = 0;
-            }
+            env.with_bytes_mut(buf, cap, |dst| {
+                if let Some(t) = dst.get_mut(len) {
+                    *t = 0;
+                }
+            });
             Ok(Some(len))
         }
     }

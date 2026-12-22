@@ -82,7 +82,7 @@ impl Arg for *mut c_void {
 fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
     let [a0, a1, a2, a3, a4, a5] = a;
     if CP
-        && let Some(d) = crate::thread::current() {
+        && let Some(r) = crate::thread::with_current_desc(|d| {
             let r =
                 // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
                 unsafe { ffi::niji_machine_syscall_cancel(&d.cancel, nr, a0, a1, a2, a3, a4, a5) };
@@ -91,8 +91,11 @@ fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
             if found_due(&d.cancel, r) {
                 d.cancel.fetch_or(niji_rt::thread::CANCEL_HIT, core::sync::atomic::Ordering::AcqRel);
             }
-            return r;
-        }
+            r
+        })
+    {
+        return r;
+    }
     // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `syscall(2)`.
     unsafe { niji_sys_syscall(nr, a0, a1, a2, a3, a4, a5) }
 }
@@ -107,14 +110,16 @@ fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn point4(nr: i64, a0: i64, a1: i64, a2: i64, a3: i64) -> i64 {
-    let Some(d) = crate::thread::current() else {
+    let Some((r, due)) = crate::thread::with_current_desc(|d| {
+        let r =
+            // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
+            unsafe { ffi::niji_machine_syscall_cancel4(&d.cancel, nr, a0, a1, a2, a3) };
+        (r, found_due(&d.cancel, r))
+    }) else {
         // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `syscall(2)`.
         return unsafe { niji_sys_syscall(nr, a0, a1, a2, a3, 0, 0) };
     };
-    let r =
-        // UNSAFE(extern) SAFETY: cancellation state word is a live atomic and syscall arguments satisfy the Linux kernel ABI.
-        unsafe { ffi::niji_machine_syscall_cancel4(&d.cancel, nr, a0, a1, a2, a3) };
-    if found_due(&d.cancel, r) {
+    if due {
         crate::cancel::act(r);
     }
     r
@@ -133,11 +138,12 @@ pub(crate) fn found_due(word: &core::sync::atomic::AtomicU32, r: i64) -> bool {
 /// with errno from `r`, for an error result `r` that [`found_due`] accepts, or for any result of
 /// `close` (`closed`: the descriptor is closed regardless, §22.3); otherwise `r` is returned.
 pub(crate) fn point_result(r: i64, closed: bool) -> i64 {
-    if let Some(d) = crate::thread::current() {
-        let due = if closed { niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire)) } else { found_due(&d.cancel, r) };
-        if due {
-            crate::cancel::act(r);
-        }
+    let due = crate::thread::with_current_desc(|d| {
+        if closed { niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire)) } else { found_due(&d.cancel, r) }
+    })
+    .unwrap_or(false);
+    if due {
+        crate::cancel::act(r);
     }
     r
 }
@@ -231,10 +237,9 @@ pub(crate) fn close_point(fd: Fd) -> i64 {
     let r =
         // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `close(2)`.
         unsafe { niji_sys_close(f(fd)) };
-    if let Some(d) = crate::thread::current()
-        && niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire)) {
-            crate::cancel::act(r);
-        }
+    if crate::thread::with_current_desc(|d| niji_rt::thread::cancel_due(d.cancel.load(Ordering::Acquire))).unwrap_or(false) {
+        crate::cancel::act(r);
+    }
     r
 }
 
@@ -1249,11 +1254,13 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
         let r =
             // UNSAFE(extern) SAFETY: CSys passes validated Rust references/slices and kernel arguments to `close(2)`.
             unsafe { niji_sys_close(f(fd)) };
-        if CP
-            && let Some(d) = crate::thread::current()
-                && niji_rt::thread::cancel_due(d.cancel.load(core::sync::atomic::Ordering::Acquire)) {
+        if CP {
+            crate::thread::with_current_desc(|d| {
+                if niji_rt::thread::cancel_due(d.cancel.load(core::sync::atomic::Ordering::Acquire)) {
                     d.cancel.fetch_or(niji_rt::thread::CANCEL_HIT, core::sync::atomic::Ordering::AcqRel);
                 }
+            });
+        }
         unit(r)
     }
     // UNSAFE(extern): calls the C/assembly FFI layer.

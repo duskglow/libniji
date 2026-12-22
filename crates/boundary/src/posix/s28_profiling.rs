@@ -434,32 +434,34 @@ pub fn probe_run(mcount: bool, n: u32) {
 /// `gmon.out` or `$GMON_OUT_PREFIX.<pid>` (secure_getenv), NUL-terminated, in `buf`: its length.
 fn out_name(buf: &mut [u8; 4096]) -> Option<usize> {
     let mut len = 0usize;
-    let mut put = |bytes: &[u8]| -> Option<()> {
-        let end = len.checked_add(bytes.len()).filter(|&e| e < 4096)?;
-        buf.get_mut(len..end)?.copy_from_slice(bytes);
-        len = end;
-        Some(())
-    };
-    match crate::process::secure_getenv(b"GMON_OUT_PREFIX").map(crate::strz::env_value) {
-        Some(prefix) => {
-            let mut digits = [0u8; 20];
-            let mut at = digits.len();
-            let mut pid = u64::try_from(CSys.getpid()).unwrap_or(0);
-            loop {
-                at = at.checked_sub(1)?;
-                *digits.get_mut(at)? = b'0'.wrapping_add(u8::try_from(pid % 10).unwrap_or(0));
-                pid /= 10;
-                if pid == 0 {
-                    break;
+    crate::conv::with_scope(|scope| {
+        let mut put = |bytes: &[u8]| -> Option<()> {
+            let end = len.checked_add(bytes.len()).filter(|&e| e < 4096)?;
+            buf.get_mut(len..end)?.copy_from_slice(bytes);
+            len = end;
+            Some(())
+        };
+        match crate::process::secure_getenv(b"GMON_OUT_PREFIX").map(|a| crate::strz::env_value(scope, a)) {
+            Some(prefix) => {
+                let mut digits = [0u8; 20];
+                let mut at = digits.len();
+                let mut pid = u64::try_from(CSys.getpid()).unwrap_or(0);
+                loop {
+                    at = at.checked_sub(1)?;
+                    *digits.get_mut(at)? = b'0'.wrapping_add(u8::try_from(pid % 10).unwrap_or(0));
+                    pid /= 10;
+                    if pid == 0 {
+                        break;
+                    }
                 }
+                put(prefix)?;
+                put(b".")?;
+                put(digits.get(at..)?)?;
             }
-            put(prefix)?;
-            put(b".")?;
-            put(digits.get(at..)?)?;
+            None => put(b"gmon.out")?,
         }
-        None => put(b"gmon.out")?,
-    }
-    put(b"\0")?;
+        put(b"\0")
+    })?;
     Some(len)
 }
 

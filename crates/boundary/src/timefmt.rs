@@ -28,7 +28,7 @@ use niji_legacy::getdate;
 use niji_rt::thread::SLOT_GETDATE;
 
 use crate::sys::CSys;
-use crate::{data, process, strz, thread, zone};
+use crate::{conv, data, process, strz, thread, zone};
 
 /// The process's zone, selected on first use.
 struct Process {
@@ -95,7 +95,7 @@ impl getdate::Env for Process {
     }
 }
 
-fn tm_of(t: &struct_tm) -> Tm<'_> {
+fn tm_of<'a>(scope: &'a conv::Scope<'_>, t: &struct_tm) -> Tm<'a> {
     Tm {
         sec: t.tm_sec,
         min: t.tm_min,
@@ -107,7 +107,7 @@ fn tm_of(t: &struct_tm) -> Tm<'_> {
         yday: t.tm_yday,
         isdst: t.tm_isdst,
         gmtoff: t.tm_gmtoff,
-        zone: strz::tm_zone(t.tm_zone),
+        zone: strz::tm_zone(scope, t.tm_zone),
     }
 }
 
@@ -121,17 +121,19 @@ fn length(w: KResult<Written>) -> KResult<usize> {
 /// `strftime(s, max, fmt, tm)` in `loc`: the length, or 0 (does not fit, or empty).
 pub fn strftime(buf: KResult<&mut [u8]>, fmt: KResult<&[u8]>, tm: Option<&struct_tm>, view: &LocaleView) -> KResult<usize> {
     let (buf, fmt, tm) = (buf?, fmt?, tm.ok_or(Errno::EFAULT)?);
-    // The fast lane takes the plain cases and leaves the buffer as the engine would, else None.
-    if let Some(n) = fast::strftime(buf, fmt, &Raw(tm), view) {
-        return Ok(n);
-    }
-    length(format::strftime(buf, fmt, &tm_of(tm), view.locale(), &Process::new()))
+    conv::with_scope(|scope| {
+        // The fast lane takes the plain cases and leaves the buffer as the engine would, else None.
+        if let Some(n) = fast::strftime(buf, fmt, &Raw(tm, scope), view) {
+            return Ok(n);
+        }
+        length(format::strftime(buf, fmt, &tm_of(scope, tm), view.locale(), &Process::new()))
+    })
 }
 
 /// The caller's `struct tm`, read in place by the fast lane (`tm_zone` only for `%Z`).
-struct Raw<'a>(&'a struct_tm);
+struct Raw<'a, 'id>(&'a struct_tm, &'a conv::Scope<'id>);
 
-impl fast::TmRead for Raw<'_> {
+impl fast::TmRead for Raw<'_, '_> {
     #[inline]
     fn sec(&self) -> i32 {
         self.0.tm_sec
@@ -173,14 +175,14 @@ impl fast::TmRead for Raw<'_> {
         self.0.tm_gmtoff
     }
     fn zone(&self) -> Option<&[u8]> {
-        strz::tm_zone(self.0.tm_zone)
+        strz::tm_zone(self.1, self.0.tm_zone)
     }
 }
 
 /// `wcsftime(s, max, fmt, tm)` in `loc`: the length in wide characters, or 0.
 pub fn wcsftime(buf: KResult<&mut [i32]>, fmt: KResult<&[i32]>, tm: Option<&struct_tm>, loc: &Locale) -> KResult<usize> {
     let (buf, fmt, tm) = (buf?, fmt?, tm.ok_or(Errno::EFAULT)?);
-    length(format::strftime(buf, fmt, &tm_of(tm), loc, &Process::new()))
+    conv::with_scope(|scope| length(format::strftime(buf, fmt, &tm_of(scope, tm), loc, &Process::new())))
 }
 
 /// `strptime(s, fmt, tm)` in `loc`, where `s` is at `base` and read through `text`: the address
@@ -216,15 +218,17 @@ pub fn strptime(base: usize, text: KResult<strz::ZText<'_, u8>>, fmt: KResult<&[
 /// The `struct tm` of `getdate(s)`, or the `getdate_err` number.
 fn resolve(s: KResult<&[u8]>) -> Result<struct_tm, i32> {
     let s = s.map_err(|_| getdate::INVALID)?;
-    let datemsk = process::getenv(b"DATEMSK").map(strz::env_value);
-    let l = getdate::getdate(&CSys, datemsk, s, crate::locale::current(), &Process::new())?;
-    Ok(pack::tm(&l.civil, l.isdst, l.offset, l.zone))
+    conv::with_scope(|scope| {
+        let datemsk = process::getenv(b"DATEMSK").map(|a| strz::env_value(scope, a));
+        let l = getdate::getdate(&CSys, datemsk, s, crate::locale::current(), &Process::new())?;
+        Ok(pack::tm(&l.civil, l.isdst, l.offset, l.zone))
+    })
 }
 
 /// `getdate(s)`: the address of the calling thread's result, or 0 with `getdate_err` set.
 pub fn getdate(s: KResult<&[u8]>) -> usize {
     match resolve(s) {
-        Ok(tm) => match thread::result_area::<64>(SLOT_GETDATE) {
+        Ok(tm) => thread::with_result_area::<64, _>(SLOT_GETDATE, |area| match area {
             Some(buf) => {
                 buf.store(&pack::tm_bytes(&tm));
                 buf.addr()
@@ -234,7 +238,7 @@ pub fn getdate(s: KResult<&[u8]>) -> usize {
                 data::getdate_err.store(getdate::NO_MEMORY, core::sync::atomic::Ordering::Relaxed);
                 0
             }
-        },
+        }),
         Err(e) => {
             data::getdate_err.store(e, core::sync::atomic::Ordering::Relaxed);
             0

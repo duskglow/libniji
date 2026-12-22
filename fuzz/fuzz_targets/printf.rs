@@ -30,12 +30,12 @@ struct Env {
 }
 
 impl pf::Env for Env {
-    fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
+    fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
         let t = TEXTS[addr % TEXTS.len()];
         &t[..max.unwrap_or(t.len()).min(t.len())]
     }
 
-    fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32] {
+    fn wide(&self, addr: usize, max: Option<usize>) -> &[i32] {
         let t = WIDES[addr % WIDES.len()];
         &t[..max.unwrap_or(t.len()).min(t.len())]
     }

@@ -38,7 +38,7 @@ niji_kernel::phase! { startup(fork), zeroed;
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {
-    tb::words64(addr, 5)
+    tb::permanent_words64(addr, 5)
 }
 
 /// `__register_atfork(prepare, parent, child, dso)` / `pthread_atfork`: `ENOMEM` without
@@ -83,7 +83,7 @@ pub fn forget_opted(lo: usize, hi: usize) {
 }
 
 fn register_with(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
-    let n = niji_legacy::malloc_compat::malloc(heap::ctx(al), 40).map_err(|_| Errno::ENOMEM)?;
+    let n = heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, 40)).map_err(|_| Errno::ENOMEM)?;
     let w = node(n);
     for (slot, v) in w.iter().zip([prepare, parent, child, 0, dso]) {
         slot.store(v, Relaxed);
@@ -180,9 +180,8 @@ fn unlock_all(child: bool) {
 /// `clone(SIGCHLD | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID)` naming the thread block's TID
 /// word, so the child's block holds its own TID (D-18.6).
 fn raw_fork() -> KResult<i32> {
-    let b = tb::current();
     let flags = u64::try_from(SIGCHLD).unwrap_or(17) | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID;
-    let tid = core::ptr::from_ref(&b.tid).expose_provenance();
+    let tid = tb::with_current(|b| core::ptr::from_ref(&b.tid).expose_provenance());
     let tid = i64::from_ne_bytes(tid.to_ne_bytes());
     let r = raw::syscall(crate::nr::CLONE, [i64::from_ne_bytes(flags.to_ne_bytes()), 0, 0, tid, 0, 0])?;
     Ok(i32::try_from(r).unwrap_or(0))
@@ -540,7 +539,7 @@ mod tests {
         }
         crate::thread::serialized(|| ());
         // The `DIR` the gone thread was in is retired, so `readdir` refuses it at once.
-        if crate::dirtree::dir_lock(HELD_DIR.load(SeqCst)).is_ok() || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
+        if crate::dirtree::dir_is_valid(HELD_DIR.load(SeqCst)) || crate::dirtree::readdir_addr(HELD_DIR.load(SeqCst)) != 0 {
             return 3;
         }
         // Its slot lock and the free lists' lock are taken.
@@ -564,19 +563,21 @@ mod tests {
         HELD_DIR.store(held, SeqCst);
         FREE_DIR.store(free, SeqCst);
         let holder = std::thread::spawn(move || {
-            let dir = crate::dirtree::dir_lock(held).expect("the DIR's lock");
-            crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
-            dir.lock_raw(&CSys, Scope::Private);
-            crate::terminal::TTY_LOCK.lock_raw(&CSys, Scope::Private);
-            crate::thread::LIST.lock_raw(&CSys, Scope::Private);
-            STEP.store(1, SeqCst);
-            wait_step(2);
-            crate::thread::LIST.unlock(&CSys, Scope::Private);
-            STEP.store(3, SeqCst);
-            wait_step(4);
-            crate::terminal::TTY_LOCK.unlock(&CSys, Scope::Private);
-            dir.unlock(&CSys, Scope::Private);
-            crate::dirtree::POOL.unlock(&CSys, Scope::Private);
+            crate::dirtree::with_dir_lock(held, |dir| {
+                crate::dirtree::POOL.lock_raw(&CSys, Scope::Private);
+                dir.lock_raw(&CSys, Scope::Private);
+                crate::terminal::TTY_LOCK.lock_raw(&CSys, Scope::Private);
+                crate::thread::LIST.lock_raw(&CSys, Scope::Private);
+                STEP.store(1, SeqCst);
+                wait_step(2);
+                crate::thread::LIST.unlock(&CSys, Scope::Private);
+                STEP.store(3, SeqCst);
+                wait_step(4);
+                crate::terminal::TTY_LOCK.unlock(&CSys, Scope::Private);
+                dir.unlock(&CSys, Scope::Private);
+                crate::dirtree::POOL.unlock(&CSys, Scope::Private);
+            })
+            .expect("the DIR's lock");
         });
         wait_step(1);
         // `_Fork` takes no lock; `fork` takes the thread list itself, so the holder drops it first.
@@ -759,9 +760,11 @@ mod tests {
         let t_env = std::thread::spawn(move || {
             while !s2.load(SeqCst) {
                 crate::process::hold_env_lock(true);
-                if let Some(b) = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN) {
-                    let _ = crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr);
-                }
+                crate::heap::KernelPages::with(|pages| {
+                    if let Some(b) = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, pages, 64, niji_rt::heap::ALIGN) {
+                        let _ = crate::heap::HEAP.free(&CSys, pages, b.addr);
+                    }
+                });
                 crate::process::hold_env_lock(false);
                 std::thread::yield_now();
             }
@@ -769,9 +772,11 @@ mod tests {
         for _ in 0..12 {
             let pid = super::fork().expect("stress fork");
             if pid == 0 {
-                let ok = crate::heap::HEAP
-                    .alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 64, niji_rt::heap::ALIGN)
-                    .is_some_and(|b| crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr).is_ok());
+                let ok = crate::heap::KernelPages::with(|pages| {
+                    crate::heap::HEAP
+                        .alloc(crate::heap::test_grant(), &CSys, pages, 64, niji_rt::heap::ALIGN)
+                        .is_some_and(|b| crate::heap::HEAP.free(&CSys, pages, b.addr).is_ok())
+                });
                 CSys.exit_group(if ok { 0 } else { 1 });
             }
             assert_eq!(reap_with_guard(pid), (0, 0), "stress fork child failed or deadlocked");
@@ -792,14 +797,17 @@ mod tests {
         let cache_id = std::sync::Arc::new(AtomicU64::new(0));
         let (r, d, cid) = (ready.clone(), done.clone(), cache_id.clone());
         let worker = std::thread::spawn(move || {
-            let b = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN).expect("worker alloc");
-            let id = crate::heap::HEAP.own_cache_id(&crate::heap::KernelPages);
+            let (b, id) = crate::heap::KernelPages::with(|pages| {
+                let b = crate::heap::HEAP.alloc(crate::heap::test_grant(), &CSys, pages, 48, niji_rt::heap::ALIGN).expect("worker alloc");
+                let id = crate::heap::HEAP.own_cache_id(pages);
+                (b, id)
+            });
             cid.store(id, SeqCst);
             r.store(true, SeqCst);
             while !d.load(SeqCst) {
                 std::thread::sleep(core::time::Duration::from_millis(1));
             }
-            let _ = crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr);
+            let _ = crate::heap::KernelPages::with(|pages| crate::heap::HEAP.free(&CSys, pages, b.addr));
         });
         assert!(wait_flag(&ready), "worker did not initialise heap cache");
         let other_id = cache_id.load(SeqCst);
@@ -807,14 +815,16 @@ mod tests {
         let pid = super::fork().expect("fork");
         if pid == 0 {
             let mut parked = [0u64; 128];
-            let n = crate::heap::HEAP.parked_ids(&crate::heap::KernelPages, &mut parked);
+            let n = crate::heap::KernelPages::with(|pages| crate::heap::HEAP.parked_ids(pages, &mut parked));
             let was_parked = parked[..n.min(parked.len())].contains(&other_id);
             if was_parked {
                 CSys.exit_group(1);
             }
-            let ok = crate::heap::HEAP
-                .alloc(crate::heap::test_grant(), &CSys, &crate::heap::KernelPages, 48, niji_rt::heap::ALIGN)
-                .is_some_and(|b| crate::heap::HEAP.free(&CSys, &crate::heap::KernelPages, b.addr).is_ok());
+            let ok = crate::heap::KernelPages::with(|pages| {
+                crate::heap::HEAP
+                    .alloc(crate::heap::test_grant(), &CSys, pages, 48, niji_rt::heap::ALIGN)
+                    .is_some_and(|b| crate::heap::HEAP.free(&CSys, pages, b.addr).is_ok())
+            });
             CSys.exit_group(if ok { 0 } else { 2 });
         }
         let end = reap_with_guard(pid);
@@ -847,7 +857,7 @@ mod tests {
                 if niji_legacy::gai::GAI_CONF.is_locked() {
                     CSys.exit_group(1);
                 }
-                let p = niji_legacy::gai::GAI_CONF.policy(&CSys, &crate::heap::KernelPages, b"/nonexistent-niji-gai\0");
+                let p = crate::heap::KernelPages::with(|pages| niji_legacy::gai::GAI_CONF.policy(&CSys, pages, b"/nonexistent-niji-gai\0"));
                 CSys.exit_group(if p == niji::names::sort::Policy::DEFAULT { 0 } else { 2 });
             }
             assert_eq!(reap_with_guard(pid), (0, 0), "GAI_CONF lock in child (raw={raw})");
@@ -889,7 +899,7 @@ mod tests {
     fn locale_perm_place_across_multithreaded_fork() {
         let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
-        let warm = crate::locale::perm_place(16, 8).expect("warm perm_place");
+        let warm = crate::locale::perm_place(16, 8).expect("warm perm_place").addr();
         // 1. `_Fork` while another thread holds PERM_LOCK with torn bounds.
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));
@@ -914,7 +924,7 @@ mod tests {
                 CSys.exit_group(2);
             }
             let Ok(at) = crate::locale::perm_place(64, 8) else { CSys.exit_group(3) };
-            for b in crate::tb::uninit_slice_at::<u8>(at, 64) {
+            for b in crate::tb::permanent_uninit_slice::<u8>(at, 64).unwrap_or(&mut []) {
                 b.write(0x5a);
             }
             CSys.exit_group(0);
@@ -933,7 +943,7 @@ mod tests {
                     break;
                 }
                 if let Ok(at) = crate::locale::perm_place(2048, 8) {
-                    for b in crate::tb::uninit_slice_at::<u8>(at, 2048) {
+                    for b in crate::tb::permanent_uninit_slice::<u8>(at, 2048).unwrap_or(&mut []) {
                         b.write(0xa5);
                     }
                 }
@@ -944,7 +954,7 @@ mod tests {
             let pid = super::fork().expect("fork");
             if pid == 0 {
                 let Ok(at) = crate::locale::perm_place(256, 8) else { CSys.exit_group(1) };
-                for b in crate::tb::uninit_slice_at::<u8>(at, 256) {
+                for b in crate::tb::permanent_uninit_slice::<u8>(at, 256).unwrap_or(&mut []) {
                     b.write(0x3c);
                 }
                 CSys.exit_group(0);
@@ -987,26 +997,28 @@ mod tests {
                 }
                 crate::stdio::funlockfile(other);
                 // Forking thread's stream stays held under child's TID at depth 2.
-                let file = crate::stdio::Glue.file_at(mine);
-                let Some((lock, _)) = niji_legacy::stdio_compat::parts(&crate::stdio::Glue, file) else { CSys.exit_group(2) };
-                let child_tid = crate::stdio::Glue.tid();
-                let alien_tid = child_tid.wrapping_add(1).max(1);
-                if lock.try_lock(alien_tid) {
-                    CSys.exit_group(3);
-                }
-                if !lock.try_lock(child_tid) {
-                    CSys.exit_group(4);
-                }
-                lock.unlock(&CSys, child_tid);
-                crate::stdio::funlockfile(mine);
-                if lock.try_lock(alien_tid) {
-                    CSys.exit_group(5);
-                }
-                crate::stdio::funlockfile(mine);
-                if !lock.try_lock(alien_tid) {
-                    CSys.exit_group(6);
-                }
-                lock.unlock(&CSys, alien_tid);
+                crate::stdio::Glue::with(|glue| {
+                    let file = glue.file_at(mine);
+                    let Some((lock, _)) = niji_legacy::stdio_compat::parts(glue, file) else { CSys.exit_group(2) };
+                    let child_tid = glue.tid();
+                    let alien_tid = child_tid.wrapping_add(1).max(1);
+                    if lock.try_lock(alien_tid) {
+                        CSys.exit_group(3);
+                    }
+                    if !lock.try_lock(child_tid) {
+                        CSys.exit_group(4);
+                    }
+                    lock.unlock(&CSys, child_tid);
+                    crate::stdio::funlockfile(mine);
+                    if lock.try_lock(alien_tid) {
+                        CSys.exit_group(5);
+                    }
+                    crate::stdio::funlockfile(mine);
+                    if !lock.try_lock(alien_tid) {
+                        CSys.exit_group(6);
+                    }
+                    lock.unlock(&CSys, alien_tid);
+                });
                 CSys.exit_group(0);
             }
             assert_eq!(reap_with_guard(pid), (0, 0), "flockfile child (raw={raw}): 1 other held, 2 parts, 3 mine unlocked, 4 child tid mismatch, 5 depth lost, 6 still locked after 2 unlocks");

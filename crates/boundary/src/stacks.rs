@@ -86,7 +86,8 @@ const F_LEAVING: usize = 1;
 const F_REAPING: usize = 2;
 
 fn rec(a: usize) -> &'static [AtomicUsize] {
-    tb::words64(a, WORDS)
+    // Grow-only pool of atomic stack records allocated once and never freed for the process lifetime.
+    tb::permanent_words64(a, WORDS)
 }
 
 fn w(r: &[AtomicUsize], i: usize) -> usize {
@@ -106,7 +107,7 @@ fn overlaps(r: &[AtomicUsize], lo: usize, hi: usize) -> bool {
 /// Under the lock: a zeroed record.
 fn alloc(al: Alloc<'_>) -> KResult<usize> {
     let a = match FREE.load(Relaxed) {
-        0 => niji_legacy::malloc_compat::malloc(heap::ctx(al), WORDS.saturating_mul(8)).map_err(|_| Errno::EAGAIN)?,
+        0 => heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, WORDS.saturating_mul(8))).map_err(|_| Errno::EAGAIN)?,
         a => {
             FREE.store(w(rec(a), NEXT), Relaxed);
             a

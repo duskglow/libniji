@@ -182,6 +182,11 @@ pub trait Mapper: Objects {
     /// Unmap a mapping [`Mapper::map`] just returned and nothing has used (it could not be
     /// recorded, or it holds the bytes of the mapping already in use).
     fn unmap(&self, addr: usize, len: usize);
+    /// Whether the `len` bytes of a candidate mapping at `addr` equal `other` (scoped: the
+    /// mapping may be unmapped immediately afterwards if it matches).
+    fn mapping_equals(&self, addr: usize, len: usize, other: &[u8]) -> bool {
+        self.bytes_at(addr, len) == other
+    }
     /// The identity of the file at `path` now (`None`: it cannot be examined).
     fn identity(&self, path: &[u8]) -> Option<Identity>;
     /// `LOCPATH`, unless unset or in secure mode.
@@ -729,7 +734,7 @@ impl<'a, M: Mapper> Files<'a, M> {
             return Some(current);
         }
         let (addr, len, id) = self.mapped(path, locale)?;
-        if self.m.bytes_at(addr, len) == current {
+        if self.m.mapping_equals(addr, len, current) {
             // Replaced by the same bytes: the mapping in use stays and the new one goes, so an
             // update that changes nothing grows nothing (and the locale built on the file stays
             // the same interned locale).
@@ -1144,7 +1149,7 @@ pub enum Request<'a> {
     Query,
     /// Take each category's name from the environment (values live while the call runs): the
     /// value of variable number `k` (see [`ENV_LC_ALL`]).
-    Environment(&'a dyn Fn(usize) -> Option<&'static [u8]>),
+    Environment(&'a dyn Fn(usize) -> Option<&'a [u8]>),
     /// Use this name: for `LC_ALL`, a single name or a composite name.
     Name(&'a [u8]),
 }
@@ -1272,7 +1277,7 @@ fn query_cached_for(objs: &impl Objects, cat: Option<Cat>, handle: usize) -> Opt
 /// with over a thousand locale entries) is also left to [`setlocale_locked`], which gives the same
 /// answer. A call into the spill code here, even never taken, cost every call 4 to 6
 /// instructions in register moves (ruling #6981).
-pub fn setlocale_env_kept(objs: &impl Objects, cat: Option<Cat>, getenv: &dyn Fn(usize) -> Option<&'static [u8]>) -> Option<&'static [u8]> {
+pub fn setlocale_env_kept<'a>(objs: &impl Objects, cat: Option<Cat>, getenv: &dyn Fn(usize) -> Option<&'a [u8]>) -> Option<&'static [u8]> {
     let handle = GLOBAL.load(Acquire);
     // Interned locales never change, so their names may be read without the lock.
     let current = match handle.checked_sub(1) {
@@ -1287,7 +1292,7 @@ pub fn setlocale_env_kept(objs: &impl Objects, cat: Option<Cat>, getenv: &dyn Fn
     // The selection of `setlocale_locked`: `LC_ALL`, then `LC_<cat>`, then `LANG`, else "C".
     let nonempty = |k: usize| getenv(k).filter(|v| !v.is_empty());
     let all = nonempty(ENV_LC_ALL);
-    let mut lang: Option<&'static [u8]> = None;
+    let mut lang: Option<&'a [u8]> = None;
     for &c in cats {
         let n = match all.or_else(|| nonempty(env_key(c))) {
             Some(n) => n,
@@ -1426,7 +1431,7 @@ fn select_locked<M: Mapper>(m: &M, cat: Option<Cat>, req: &Request<'_>) -> KResu
             // (SETLOCALE-START: three environment scans per category before).
             let nonempty = |k: usize| getenv(k).filter(|v| !v.is_empty());
             let all = nonempty(ENV_LC_ALL);
-            let mut lang: Option<Option<&'static [u8]>> = None;
+            let mut lang: Option<Option<&[u8]>> = None;
             let mut names: [&[u8]; 12] = [b"C"; 12];
             for &c in cats {
                 let n = match all.or_else(|| nonempty(env_key(c))) {
@@ -1493,7 +1498,7 @@ pub fn newlocale<S: Sys, M: Mapper>(sys: &S, m: &M, cats: &[Cat], name: &[u8], b
 /// `newlocale(mask, "", base)`: `base` with each category in `cats` taken from the locale the
 /// environment names for it ([`env_name`], as `setlocale(cat, "")` reads it). The new locale's
 /// handle, or `ENOENT` when a name does not resolve, `ENOMEM` when memory ran out.
-pub fn newlocale_env<S: Sys, M: Mapper>(sys: &S, m: &M, cats: &[Cat], getenv: &dyn Fn(&[u8]) -> Option<&'static [u8]>, base: Locale) -> KResult<usize> {
+pub fn newlocale_env<'a, S: Sys, M: Mapper>(sys: &S, m: &M, cats: &[Cat], getenv: &dyn Fn(&[u8]) -> Option<&'a [u8]>, base: Locale) -> KResult<usize> {
     let mut names: [&[u8]; 12] = [b"C"; 12];
     for &c in cats {
         *names.get_mut(c.index()).ok_or(Errno::EINVAL)? = env_name(c, getenv);

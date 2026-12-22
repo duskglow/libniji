@@ -387,7 +387,7 @@ impl CCall for Calls<'_> {
         // Function 99 "calls exit again": the remaining entries run from inside it.
         if f == 99
             && let Some(r) = self.nested.take() {
-                exit_handlers::run_all(r, &CSys, &KernelPages, 0, self);
+                KernelPages::with(|pages| exit_handlers::run_all(r, &CSys, pages, 0, self));
             }
         0
     }
@@ -536,12 +536,14 @@ fn s1_1_g_4() {
 fn s1_2_c_1() {
     // Reverse order across the three kinds, and entries registered while running.
     let r: Registry = Registry::new();
-    for (k, f) in [(ATEXIT, 1u64), (ON_EXIT, 2), (CXA, 3)] {
-        assert!(r.register(&CSys, &KernelPages, [k, f, 10 * f, 0]));
-    }
-    let mut calls = Calls { log: Vec::new(), nested: None };
-    exit_handlers::run_all(&r, &CSys, &KernelPages, 5, &mut calls);
-    assert_eq!(calls.log, [(3, 30, 0), (2, 5, 20), (1, 0, 0)], "cxa fn(arg), on_exit fn(status, arg), atexit fn()");
+    KernelPages::with(|pages| {
+        for (k, f) in [(ATEXIT, 1u64), (ON_EXIT, 2), (CXA, 3)] {
+            assert!(r.register(&CSys, pages, [k, f, 10 * f, 0]));
+        }
+        let mut calls = Calls { log: Vec::new(), nested: None };
+        exit_handlers::run_all(&r, &CSys, pages, 5, &mut calls);
+        assert_eq!(calls.log, [(3, 30, 0), (2, 5, 20), (1, 0, 0)], "cxa fn(arg), on_exit fn(status, arg), atexit fn()");
+    });
     conformance(&["s01_exit_order", "s01_thread_dtors"]);
 }
 
@@ -658,17 +660,19 @@ fn s1_2_c_4_4() {
 fn s1_2_c_5() {
     let exit: Registry = Registry::new();
     let quick: Registry = Registry::new();
-    assert!(exit.register(&CSys, &KernelPages, [CXA, 1, 0, 0x10]));
-    assert!(exit.register(&CSys, &KernelPages, [CXA, 2, 0, 0x20]));
-    assert!(exit.register(&CSys, &KernelPages, [ATEXIT, 3, 0, 0]));
-    assert!(quick.register(&CSys, &KernelPages, [QUICK, 4, 0, 0x10]));
-    let mut calls = Calls { log: Vec::new(), nested: None };
-    exit_handlers::finalize(&exit, &quick, &CSys, &KernelPages, 0x10, &mut calls);
-    assert_eq!(calls.log, [(1, 0, 0)], "only that object's destructor");
-    assert_eq!(quick.live(&CSys, &KernelPages), 0, "and its quick-exit handler is forgotten");
-    exit_handlers::finalize(&exit, &quick, &CSys, &KernelPages, 0, &mut calls);
-    assert_eq!(calls.log, [(1, 0, 0), (3, 0, 0), (2, 0, 0)], "NULL: all the rest, most recent first, each once");
-    assert_eq!(exit.live(&CSys, &KernelPages), 0);
+    KernelPages::with(|pages| {
+        assert!(exit.register(&CSys, pages, [CXA, 1, 0, 0x10]));
+        assert!(exit.register(&CSys, pages, [CXA, 2, 0, 0x20]));
+        assert!(exit.register(&CSys, pages, [ATEXIT, 3, 0, 0]));
+        assert!(quick.register(&CSys, pages, [QUICK, 4, 0, 0x10]));
+        let mut calls = Calls { log: Vec::new(), nested: None };
+        exit_handlers::finalize(&exit, &quick, &CSys, pages, 0x10, &mut calls);
+        assert_eq!(calls.log, [(1, 0, 0)], "only that object's destructor");
+        assert_eq!(quick.live(&CSys, pages), 0, "and its quick-exit handler is forgotten");
+        exit_handlers::finalize(&exit, &quick, &CSys, pages, 0, &mut calls);
+        assert_eq!(calls.log, [(1, 0, 0), (3, 0, 0), (2, 0, 0)], "NULL: all the rest, most recent first, each once");
+        assert_eq!(exit.live(&CSys, pages), 0);
+    });
     conformance(&["s01_cxa_finalize"]);
 }
 
@@ -693,12 +697,13 @@ fn s1_2_i_2() {
 
 /// Pages that count the bytes mapped through them and refuse a mapping past `limit` (the
 /// address space a registry takes; a limit too small for its growth).
-struct CountingPages {
+struct CountingPages<'a, 'id> {
     mapped: AtomicUsize,
     limit: usize,
+    inner: &'a KernelPages<'id>,
 }
 
-impl Pages for CountingPages {
+impl Pages for CountingPages<'_, '_> {
     type General = Self;
     fn general(&self) -> &Self {
         self
@@ -708,11 +713,11 @@ impl Pages for CountingPages {
             return None;
         }
         self.mapped.fetch_add(len, Ordering::Relaxed);
-        KernelPages.map(len, align, node)
+        self.inner.map(len, align, node)
     }
     fn unmap(&self, addr: usize, len: usize) {
         self.mapped.fetch_sub(len, Ordering::Relaxed);
-        KernelPages.unmap(addr, len);
+        self.inner.unmap(addr, len);
     }
     fn discard(&self, _: usize, _: usize) {}
     fn remap(&self, _: usize, _: usize, _: usize) -> Option<usize> {
@@ -727,7 +732,7 @@ impl Pages for CountingPages {
     fn wipe(&self, _: usize, _: usize) {}
     fn no_huge(&self, _: usize, _: usize) {}
     fn words(&self, addr: usize, n: usize) -> &[std::sync::atomic::AtomicU64] {
-        KernelPages.words(addr, n)
+        self.inner.words(addr, n)
     }
     fn allowed_nodes(&self) -> usize {
         1
@@ -770,23 +775,25 @@ fn s1_2_i_3() {
     for i in 0..32 {
         assert!(r.register(&CSys, &NoPages, [ATEXIT, i, 0, 0]), "registration {i} without memory");
     }
-    let small: Registry = Registry::new();
-    let counted = CountingPages { mapped: AtomicUsize::new(0), limit: usize::MAX };
-    for i in 0..100 {
-        assert!(small.register(&CSys, &counted, [ATEXIT, i, 0, 0]));
-    }
-    assert_eq!(counted.mapped.load(Ordering::Relaxed), 4096, "100 handlers: one page mapped");
-    small.unmap(&counted);
-    const MANY: u64 = 3_000_000;
-    let big: Registry = Registry::new();
-    for i in 0..MANY {
-        assert!(big.register(&CSys, &KernelPages, [ATEXIT, i, 0, 0]), "registration {i}");
-    }
-    assert_eq!(big.live(&CSys, &KernelPages), 3_000_000);
-    let mut order = Descending { next: 3_000_000, wrong: 0 };
-    exit_handlers::run_all(&big, &CSys, &KernelPages, 0, &mut order);
-    assert_eq!((order.next, order.wrong), (0, 0), "every handler once, most recent first");
-    big.unmap(&KernelPages);
+    KernelPages::with(|kp| {
+        let small: Registry = Registry::new();
+        let counted = CountingPages { mapped: AtomicUsize::new(0), limit: usize::MAX, inner: kp };
+        for i in 0..100 {
+            assert!(small.register(&CSys, &counted, [ATEXIT, i, 0, 0]));
+        }
+        assert_eq!(counted.mapped.load(Ordering::Relaxed), 4096, "100 handlers: one page mapped");
+        small.unmap(&counted);
+        const MANY: u64 = 3_000_000;
+        let big: Registry = Registry::new();
+        for i in 0..MANY {
+            assert!(big.register(&CSys, kp, [ATEXIT, i, 0, 0]), "registration {i}");
+        }
+        assert_eq!(big.live(&CSys, kp), 3_000_000);
+        let mut order = Descending { next: 3_000_000, wrong: 0 };
+        exit_handlers::run_all(&big, &CSys, kp, 0, &mut order);
+        assert_eq!((order.next, order.wrong), (0, 0), "every handler once, most recent first");
+        big.unmap(kp);
+    });
 }
 
 #[test]
@@ -800,31 +807,35 @@ fn s1_2_f_1() {
     // Memory for the first two chunks (one page, then two: 384 entries past the fixed 32) but
     // not the third: the 417th registration fails cleanly, again when retried, and the 416
     // registered still run, each once, most recent first.
-    let tight: Registry = Registry::new();
-    let pages = CountingPages { mapped: AtomicUsize::new(0), limit: 3 * 4096 };
-    for i in 0..416 {
-        assert!(tight.register(&CSys, &pages, [ATEXIT, i, 0, 0]), "registration {i}");
-    }
-    assert!(!tight.register(&CSys, &pages, [ATEXIT, 416, 0, 0]), "no memory for the next chunk");
-    assert!(!tight.register(&CSys, &pages, [ATEXIT, 417, 0, 0]), "still none");
-    assert_eq!(tight.live(&CSys, &pages), 416);
-    let mut order = Descending { next: 416, wrong: 0 };
-    exit_handlers::run_all(&tight, &CSys, &pages, 0, &mut order);
-    assert_eq!((order.next, order.wrong), (0, 0));
-    tight.unmap(&pages);
+    KernelPages::with(|kp| {
+        let tight: Registry = Registry::new();
+        let pages = CountingPages { mapped: AtomicUsize::new(0), limit: 3 * 4096, inner: kp };
+        for i in 0..416 {
+            assert!(tight.register(&CSys, &pages, [ATEXIT, i, 0, 0]), "registration {i}");
+        }
+        assert!(!tight.register(&CSys, &pages, [ATEXIT, 416, 0, 0]), "no memory for the next chunk");
+        assert!(!tight.register(&CSys, &pages, [ATEXIT, 417, 0, 0]), "still none");
+        assert_eq!(tight.live(&CSys, &pages), 416);
+        let mut order = Descending { next: 416, wrong: 0 };
+        exit_handlers::run_all(&tight, &CSys, &pages, 0, &mut order);
+        assert_eq!((order.next, order.wrong), (0, 0));
+        tight.unmap(&pages);
+    });
 }
 
 #[test]
 fn s1_2_f_2() {
     // exit called again from a handler: the remaining handlers still run, each once.
-    let r: Registry = Registry::new();
-    for f in [1u64, 2, 99, 3] {
-        assert!(r.register(&CSys, &KernelPages, [ATEXIT, f, 0, 0]));
-    }
-    let mut calls = Calls { log: Vec::new(), nested: Some(&r) };
-    exit_handlers::run_all(&r, &CSys, &KernelPages, 0, &mut calls);
-    let order: Vec<usize> = calls.log.iter().map(|c| c.0).collect();
-    assert_eq!(order, [3, 99, 2, 1]);
+    KernelPages::with(|pages| {
+        let r: Registry = Registry::new();
+        for f in [1u64, 2, 99, 3] {
+            assert!(r.register(&CSys, pages, [ATEXIT, f, 0, 0]));
+        }
+        let mut calls = Calls { log: Vec::new(), nested: Some(&r) };
+        exit_handlers::run_all(&r, &CSys, pages, 0, &mut calls);
+        let order: Vec<usize> = calls.log.iter().map(|c| c.0).collect();
+        assert_eq!(order, [3, 99, 2, 1]);
+    });
 }
 
 /// §1.2: `exit` from a multi-threaded process terminates all threads without running their

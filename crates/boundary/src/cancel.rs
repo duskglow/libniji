@@ -54,34 +54,46 @@ fn addr(w: &[AtomicUsize]) -> usize {
 
 /// `__pthread_register_cancel(buf)`.
 pub fn register(buf: KResult<&[AtomicUsize]>) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    set(b, W_PREV, d.cleanup_jmp.load(Acquire));
-    d.cleanup_jmp.store(addr(b), Release);
+    let Ok(b) = buf else { return };
+    let _ = thread::with_desc(|d| {
+        set(b, W_PREV, d.cleanup_jmp.load(Acquire));
+        d.cleanup_jmp.store(addr(b), Release);
+    });
 }
 
 /// `__pthread_unregister_cancel(buf)`.
 pub fn unregister(buf: KResult<&[AtomicUsize]>) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    d.cleanup_jmp.store(word(b, W_PREV), Release);
+    let Ok(b) = buf else { return };
+    let _ = thread::with_desc(|d| d.cleanup_jmp.store(word(b, W_PREV), Release));
 }
 
 /// `__pthread_register_cancel_defer(buf)`: also switches to deferred cancellation, saving the
 /// type in the buffer.
 pub fn register_defer(buf: KResult<&[AtomicUsize]>) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    let old = d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel);
-    set(b, W_TYPE, usize::from(old & CANCEL_ASYNC != 0));
-    set(b, W_PREV, d.cleanup_jmp.load(Acquire));
-    d.cleanup_jmp.store(addr(b), Release);
+    let Ok(b) = buf else { return };
+    let _ = thread::with_desc(|d| {
+        let old = d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel);
+        set(b, W_TYPE, usize::from(old & CANCEL_ASYNC != 0));
+        set(b, W_PREV, d.cleanup_jmp.load(Acquire));
+        d.cleanup_jmp.store(addr(b), Release);
+    });
 }
 
 /// `__pthread_unregister_cancel_restore(buf)`: restores the saved type (acting on a pending
 /// request if that makes it asynchronous, D-22.11).
 pub fn unregister_restore(buf: KResult<&[AtomicUsize]>) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    d.cleanup_jmp.store(word(b, W_PREV), Release);
-    if word(b, W_TYPE) & 1 != 0 {
-        d.cancel.fetch_or(CANCEL_ASYNC, AcqRel);
+    let Ok(b) = buf else { return };
+    let restored = thread::with_desc(|d| {
+        d.cleanup_jmp.store(word(b, W_PREV), Release);
+        if word(b, W_TYPE) & 1 != 0 {
+            d.cancel.fetch_or(CANCEL_ASYNC, AcqRel);
+            true
+        } else {
+            false
+        }
+    })
+    .unwrap_or(false);
+    if restored {
         test_cancel();
     }
 }
@@ -89,21 +101,23 @@ pub fn unregister_restore(buf: KResult<&[AtomicUsize]>) {
 /// `__pthread_unwind_next(buf)`: continue with the buffer below, or end the thread.
 pub fn unwind_next(buf: KResult<&[AtomicUsize]>) -> ! {
     let next = buf.map_or(0, |b| word(b, W_PREV));
-    let result = thread::desc().map_or(0, |d| {
+    let result = thread::with_desc(|d| {
         d.cleanup_jmp.store(next, Release);
         d.result.load(Acquire)
-    });
+    })
+    .unwrap_or(0);
     continue_unwind(next, result, false)
 }
 
 /// The thread exits with `result` (`pthread_exit`, `thrd_exit`, or acting on cancellation with
 /// `PTHREAD_CANCELED`): the cleanup buffers, newest first, then the exit sequence.
 pub fn unwind(result: usize) -> ! {
-    let head = thread::desc().map_or(0, |d| {
+    let head = thread::with_desc(|d| {
         d.result.store(result, Release);
         d.cancel.fetch_or(CANCEL_ACTING, AcqRel);
         d.cleanup_jmp.load(Acquire)
-    });
+    })
+    .unwrap_or(0);
     continue_unwind(head, result, true)
 }
 
@@ -124,9 +138,7 @@ fn continue_unwind(buf: usize, result: usize, first: bool) -> ! {
 #[allow(unsafe_code)]
 fn fallback(buf: usize, result: usize) -> ! {
     if buf != 0 {
-        if let Ok(d) = thread::desc() {
-            run_old_records_below(d, buf);
-        }
+        let _ = thread::with_desc(|d| run_old_records_below(d, buf));
         // UNSAFE(extern) SAFETY: `buf` was filled by `__sigsetjmp(buf, 0)` in a live frame of this thread.
         unsafe { ffi::niji_machine_siglongjmp(core::ptr::with_exposed_provenance_mut(buf), 1) };
     }
@@ -136,16 +148,15 @@ fn fallback(buf: usize, result: usize) -> ! {
 
 /// The old-style records still registered (`_pthread_cleanup_push`), newest first.
 fn run_old_records() {
-    let Ok(d) = thread::desc() else { return };
-    loop {
+    let _ = thread::with_desc(|d| loop {
         let rec = d.cleanup_old.load(Acquire);
         if rec == 0 {
             return;
         }
-        let w = tb::registered(rec, 4);
-        d.cleanup_old.store(word(w, O_PREV), Release);
-        call(word(w, O_ROUTINE), word(w, O_ARG));
-    }
+        let (prev, routine, arg) = tb::with_registered(rec, 4, |w| (word(w, O_PREV), word(w, O_ROUTINE), word(w, O_ARG)));
+        d.cleanup_old.store(prev, Release);
+        call(routine, arg);
+    });
 }
 
 /// The old-style records registered in frames the exit has left or jumps over: those below
@@ -157,9 +168,9 @@ fn run_old_records_below(d: &niji_rt::thread::Thread, limit: usize) {
         if rec == 0 || rec >= limit {
             return;
         }
-        let w = tb::registered(rec, 4);
-        d.cleanup_old.store(word(w, O_PREV), Release);
-        call(word(w, O_ROUTINE), word(w, O_ARG));
+        let (prev, routine, arg) = tb::with_registered(rec, 4, |w| (word(w, O_PREV), word(w, O_ROUTINE), word(w, O_ARG)));
+        d.cleanup_old.store(prev, Release);
+        call(routine, arg);
     }
 }
 
@@ -214,16 +225,17 @@ fn unwinder() -> Option<(usize, usize)> {
 #[cold]
 #[inline(never)]
 fn forced_unwind(first: bool) {
-    let Ok(d) = thread::desc() else { return };
-    let Some((force, get_cfa)) = unwinder() else {
-        if first {
-            no_unwinder();
-        } else {
-            later_step(d);
-        }
-        return;
-    };
-    start_unwind(d, force, get_cfa);
+    let _ = thread::with_desc(|d| {
+        let Some((force, get_cfa)) = unwinder() else {
+            if first {
+                no_unwinder();
+            } else {
+                later_step(d);
+            }
+            return;
+        };
+        start_unwind(d, force, get_cfa);
+    });
 }
 
 /// Start the exit's unwind with `force` (`_Unwind_ForcedUnwind`) and `get_cfa`; returns only
@@ -252,20 +264,29 @@ fn start_unwind(d: &niji_rt::thread::Thread, force: usize, get_cfa: usize) {
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 extern "C" fn stop(_version: c_int, actions: c_int, _class: u64, _exc: usize, ctx: usize, get_cfa: usize) -> c_int {
-    let Ok(d) = thread::desc() else { return 0 };
     if actions & UA_END_OF_STACK != 0 {
-        fallback(d.cleanup_jmp.load(Acquire), d.result.load(Acquire));
+        if let Ok((jmp, res)) = thread::with_desc(|d| (d.cleanup_jmp.load(Acquire), d.result.load(Acquire))) {
+            fallback(jmp, res);
+        }
+        return 0;
     }
-    let cfa = usize::from_ne_bytes(
-        // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-        unsafe { ffi::niji_machine_call3(get_cfa, as_i64(ctx), 0, 0) }.to_ne_bytes());
-    run_old_records_below(d, word(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA));
-    let head = d.cleanup_jmp.load(Acquire);
-    if head != 0 && head < cfa {
-        // UNSAFE(extern) SAFETY: `head` was filled by `__sigsetjmp(buf, 0)` in this live frame.
-        unsafe { ffi::niji_machine_siglongjmp(core::ptr::with_exposed_provenance_mut(head), 1) };
+    let jump = thread::with_desc(|d| {
+        let cfa = usize::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { ffi::niji_machine_call3(get_cfa, as_i64(ctx), 0, 0) }.to_ne_bytes());
+        run_old_records_below(d, word(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA));
+        let head = d.cleanup_jmp.load(Acquire);
+        if head != 0 && head < cfa {
+            return head;
+        }
+        set(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA, cfa);
+        0
+    })
+    .unwrap_or(0);
+    if jump != 0 {
+        // UNSAFE(extern) SAFETY: `jump` was filled by `__sigsetjmp(buf, 0)` in this live frame.
+        unsafe { ffi::niji_machine_siglongjmp(core::ptr::with_exposed_provenance_mut(jump), 1) };
     }
-    set(&d.unwind.words, niji_rt::thread::UNWIND_LAST_CFA, cfa);
     0
 }
 
@@ -316,10 +337,8 @@ fn later_step(d: &niji_rt::thread::Thread) {
 #[cold]
 #[inline(never)]
 fn with_program_unwinder() -> bool {
-    let Ok(d) = thread::desc() else { return false };
     let Some((force, get_cfa)) = program_unwinder() else { return false };
-    start_unwind(d, force, get_cfa);
-    true
+    thread::with_desc(|d| start_unwind(d, force, get_cfa)).is_ok()
 }
 
 /// The unwinder the program links, through the entry it exports (`__niji_program_unwinder(0)`:
@@ -373,19 +392,18 @@ fn swallowed_addr() -> usize {
 /// of the frames it already left (newer ones, now dead stack) are dropped, that record is
 /// removed and its routine runs. Nothing happens when no such record is registered.
 pub fn unwound_through(routine: usize) {
-    let Ok(d) = thread::desc() else { return };
-    loop {
+    let _ = thread::with_desc(|d| loop {
         let rec = d.cleanup_old.load(Acquire);
         if rec == 0 {
             return;
         }
-        let w = tb::registered(rec, 4);
-        d.cleanup_old.store(word(w, O_PREV), Release);
-        if word(w, O_ROUTINE) == routine {
-            call(routine, word(w, O_ARG));
+        let (prev, r, arg) = tb::with_registered(rec, 4, |w| (word(w, O_PREV), word(w, O_ROUTINE), word(w, O_ARG)));
+        d.cleanup_old.store(prev, Release);
+        if r == routine {
+            call(routine, arg);
             return;
         }
-    }
+    });
 }
 
 /// The type word of a guard record (machine/guard.S): `unwound_guard` stops at the newest one.
@@ -422,19 +440,18 @@ pub fn guard_personality(version: c_int, actions: c_int) -> c_int {
 }
 
 fn unwound_guard() {
-    let Ok(d) = thread::desc() else { return };
-    loop {
+    let _ = thread::with_desc(|d| loop {
         let rec = d.cleanup_old.load(Acquire);
         if rec == 0 {
             return;
         }
-        let w = tb::registered(rec, 4);
-        d.cleanup_old.store(word(w, O_PREV), Release);
-        if word(w, O_TYPE) == GUARD_TAG {
-            call(word(w, O_ROUTINE), word(w, O_ARG));
+        let (prev, ty, routine, arg) = tb::with_registered(rec, 4, |w| (word(w, O_PREV), word(w, O_TYPE), word(w, O_ROUTINE), word(w, O_ARG)));
+        d.cleanup_old.store(prev, Release);
+        if ty == GUARD_TAG {
+            call(routine, arg);
             return;
         }
-    }
+    });
 }
 
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -449,26 +466,26 @@ fn call(f: usize, arg: usize) {
 
 /// `_pthread_cleanup_push(buffer, routine, arg)`.
 pub fn push_old(buf: KResult<&[AtomicUsize]>, routine: usize, arg: usize) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    set(b, O_ROUTINE, routine);
-    set(b, O_ARG, arg);
-    set(b, O_PREV, d.cleanup_old.load(Acquire));
-    d.cleanup_old.store(addr(b), Release);
+    let Ok(b) = buf else { return };
+    let _ = thread::with_desc(|d| {
+        set(b, O_ROUTINE, routine);
+        set(b, O_ARG, arg);
+        set(b, O_PREV, d.cleanup_old.load(Acquire));
+        d.cleanup_old.store(addr(b), Release);
+    });
 }
 
 /// `_pthread_cleanup_pop(buffer, execute)`.
 pub fn pop_old(buf: KResult<&[AtomicUsize]>, execute: i32) {
-    let (Ok(b), Ok(d)) = (buf, thread::desc()) else { return };
-    d.cleanup_old.store(word(b, O_PREV), Release);
-    if execute != 0 {
+    let Ok(b) = buf else { return };
+    if thread::with_desc(|d| d.cleanup_old.store(word(b, O_PREV), Release)).is_ok() && execute != 0 {
         call(word(b, O_ROUTINE), word(b, O_ARG));
     }
 }
 
 /// `_pthread_cleanup_push_defer`: as [`push_old`], switching to deferred cancellation.
 pub fn push_old_defer(buf: KResult<&[AtomicUsize]>, routine: usize, arg: usize) {
-    let Ok(d) = thread::desc() else { return };
-    let old = d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel);
+    let Ok(old) = thread::with_desc(|d| d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel)) else { return };
     if let Ok(b) = buf {
         set(b, O_TYPE, usize::from(old & CANCEL_ASYNC != 0));
     }
@@ -480,9 +497,7 @@ pub fn pop_old_restore(buf: KResult<&[AtomicUsize]>, execute: i32) {
     let restore = buf.as_ref().map_or(0, |b| word(b, O_TYPE));
     pop_old(buf, execute);
     if restore & 1 != 0 {
-        if let Ok(d) = thread::desc() {
-            d.cancel.fetch_or(CANCEL_ASYNC, AcqRel);
-        }
+        let _ = thread::with_desc(|d| d.cancel.fetch_or(CANCEL_ASYNC, AcqRel));
         test_cancel();
     }
 }
@@ -499,10 +514,10 @@ pub fn cleanup_routine(frame: KResult<&[AtomicUsize]>) {
 /// Act on a due cancellation request now (`pthread_testcancel` and the async-cancel-safe
 /// calls; filled in with the internal signal's handler).
 pub fn test_cancel() {
-    if let Ok(d) = thread::desc()
-        && niji_rt::thread::cancel_due(d.cancel.load(Acquire)) {
-            unwind(usize::MAX);
-        }
+    let due = thread::with_desc(|d| niji_rt::thread::cancel_due(d.cancel.load(Acquire))).unwrap_or(false);
+    if due {
+        unwind(usize::MAX);
+    }
 }
 
 /// A cancellation point's result (C0.2): if the call found a request due (`CANCEL_HIT`), the
@@ -514,10 +529,13 @@ pub fn test_cancel() {
 /// clear (a locked read-modify-write, ~20 cycles on every read/write/close) runs only when the
 /// bit is set (WL-RESID).
 pub fn point<T>(v: T) -> T {
-    if let Some(d) = thread::current()
-        && d.cancel.load(Acquire) & CANCEL_HIT != 0 && d.cancel.fetch_and(!CANCEL_HIT, AcqRel) & CANCEL_HIT != 0 {
-            unwind(usize::MAX);
-        }
+    let hit = thread::with_current_desc(|d| {
+        d.cancel.load(Acquire) & CANCEL_HIT != 0 && d.cancel.fetch_and(!CANCEL_HIT, AcqRel) & CANCEL_HIT != 0
+    })
+    .unwrap_or(false);
+    if hit {
+        unwind(usize::MAX);
+    }
     v
 }
 
@@ -544,14 +562,17 @@ pub const SIG_INTERNAL: i32 = 32;
 /// the thread's next safe point (owner ruling, D-22.11). Async-signal-safe: atomics and the
 /// setxid service only.
 extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
-    let Some(d) = thread::current() else { return };
-    crate::setxid::serve(d);
-    if !niji_rt::thread::cancel_due(d.cancel.load(Acquire)) {
+    let due = thread::with_current_desc(|d| {
+        crate::setxid::serve(d);
+        niji_rt::thread::cancel_due(d.cancel.load(Acquire))
+    })
+    .unwrap_or(false);
+    if !due {
         return;
     }
     let mut b = [0usize; 3];
     ffi::niji_machine_cancel_bounds(&mut b);
-    if let Some(pc) = tb::saved_pc(ctx) {
+    tb::with_saved_pc(ctx, |pc| {
         let at = pc.load(Relaxed);
         if b[0] <= at && at < b[1] {
             pc.store(b[2], Relaxed);
@@ -567,7 +588,7 @@ extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
                     pc.store(exit, Relaxed);
                 }
         }
-    }
+    });
 }
 
 #[allow(clippy::as_conversions)] // a function pointer's address: the only spelling Rust has
@@ -605,15 +626,17 @@ fn install_now() {
 /// signal (its cancellation point then returns without effect). The calling thread with
 /// asynchronous cancellation acts at once (`pthread_cancel` is async-cancel-safe).
 pub fn request(tp: usize) -> KResult<()> {
-    let d = thread::find(tp).ok_or(Errno::ESRCH)?;
-    if d.has(niji_rt::thread::DESC_EXITED) {
-        return Err(Errno::ESRCH);
-    }
-    // Before any word is marked: the direct points (machine/points.S) leave their plain path for
-    // the full one once this is set. The word's AcqRel update below orders the store for the
-    // thread that later reads its word; a thread already past the flag test is signalled.
-    ffi::niji_machine_cancel_live.store(true, Relaxed);
-    let now = d.cancel.fetch_or(CANCEL_REQUESTED, AcqRel) | CANCEL_REQUESTED;
+    let now = thread::with_find(tp, |d| {
+        if d.has(niji_rt::thread::DESC_EXITED) {
+            return Err(Errno::ESRCH);
+        }
+        // Before any word is marked: the direct points (machine/points.S) leave their plain path for
+        // the full one once this is set. The word's AcqRel update below orders the store for the
+        // thread that later reads its word; a thread already past the flag test is signalled.
+        ffi::niji_machine_cancel_live.store(true, Relaxed);
+        Ok(d.cancel.fetch_or(CANCEL_REQUESTED, AcqRel) | CANCEL_REQUESTED)
+    })
+    .ok_or(Errno::ESRCH)??;
     if tp == tb::tp() {
         if niji_rt::thread::cancel_due(now) && now & CANCEL_ASYNC != 0 {
             unwind(usize::MAX);
@@ -630,13 +653,15 @@ pub fn request(tp: usize) -> KResult<()> {
 /// `pthread_setcancelstate`: the previous state (`PTHREAD_CANCEL_ENABLE` 0, `DISABLE` 1).
 /// Enabling with asynchronous cancellation and a request pending acts (a safe point).
 pub fn set_state(state: i32) -> KResult<i32> {
-    let d = thread::desc()?;
-    let old = match state {
-        0 => d.cancel.fetch_and(!CANCEL_DISABLED, AcqRel),
-        1 => d.cancel.fetch_or(CANCEL_DISABLED, AcqRel),
-        _ => return Err(Errno::EINVAL),
-    };
-    if state == 0 && d.cancel.load(Acquire) & CANCEL_ASYNC != 0 {
+    let (old, check) = thread::with_desc(|d| {
+        let old = match state {
+            0 => d.cancel.fetch_and(!CANCEL_DISABLED, AcqRel),
+            1 => d.cancel.fetch_or(CANCEL_DISABLED, AcqRel),
+            _ => return Err(Errno::EINVAL),
+        };
+        Ok((old, state == 0 && d.cancel.load(Acquire) & CANCEL_ASYNC != 0))
+    })??;
+    if check {
         test_cancel();
     }
     Ok(i32::from(old & CANCEL_DISABLED != 0))
@@ -645,12 +670,11 @@ pub fn set_state(state: i32) -> KResult<i32> {
 /// `pthread_setcanceltype`: the previous type (`DEFERRED` 0, `ASYNCHRONOUS` 1). Switching to
 /// asynchronous with a request pending acts (a safe point).
 pub fn set_type(kind: i32) -> KResult<i32> {
-    let d = thread::desc()?;
-    let old = match kind {
-        0 => d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel),
-        1 => d.cancel.fetch_or(CANCEL_ASYNC, AcqRel),
-        _ => return Err(Errno::EINVAL),
-    };
+    let old = thread::with_desc(|d| match kind {
+        0 => Ok(d.cancel.fetch_and(!CANCEL_ASYNC, AcqRel)),
+        1 => Ok(d.cancel.fetch_or(CANCEL_ASYNC, AcqRel)),
+        _ => Err(Errno::EINVAL),
+    })??;
     if kind == 1 {
         test_cancel();
     }
@@ -664,7 +688,7 @@ pub fn kill(tp: usize, sig: i32) -> KResult<()> {
     if sig != 0 {
         niji_legacy::signal_compat::check(sig)?;
     }
-    let exited = |e: Errno| if e == Errno::ESRCH && thread::find(tp).is_some() { Ok(()) } else { Err(e) };
+    let exited = |e: Errno| if e == Errno::ESRCH && thread::with_find(tp, |_| ()).is_some() { Ok(()) } else { Err(e) };
     let tid = match thread::tid_of(tp) {
         Ok(tid) => tid,
         Err(e) => return exited(e),

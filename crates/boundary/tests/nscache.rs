@@ -34,7 +34,7 @@ fn status() -> NijiNscacheInfo {
 
 /// root's UID through the cache-enabled context (the system's files).
 fn root_uid() -> Option<u32> {
-    nss::found(nss::passwd(&niji_boundary::nscache::ctx(), Key::Name(b"root"), |p| p.uid)).unwrap()
+    niji_boundary::nscache::with_ctx(|c| nss::found(nss::passwd(&c, Key::Name(b"root"), |p| p.uid))).unwrap()
 }
 
 /// A private directory for the regions, removed with the value.

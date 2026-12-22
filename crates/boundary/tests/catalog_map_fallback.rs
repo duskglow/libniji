@@ -51,12 +51,12 @@ fn cat_image(text: &[u8], size: usize) -> Vec<u8> {
 
 /// Whether `load` gave an image of exactly `want`.
 fn is_image(load: Load, want: &[u8]) -> bool {
-    matches!(load, Load::Image(i) if Catalogs.bytes_at(i.addr, i.len) == want)
+    matches!(load, Load::Image(i) if Catalogs::with(|c| c.bytes_at(i.addr, i.len) == want))
 }
 
 fn refused_map_child(_: &CSys) -> i32 {
     FAIL_FILE_MAP.store(true, Relaxed);
-    let all = REFUSED.get().unwrap().iter().all(|(path, want)| is_image(Catalogs.load(path), want));
+    let all = REFUSED.get().unwrap().iter().all(|(path, want)| is_image(Catalogs::with(|c| c.load(path)), want));
     if all { 0 } else { 1 }
 }
 
@@ -87,7 +87,7 @@ fn emptied_child(_: &CSys) -> i32 {
         return 1;
     }
     let got = s::catgets(cd, 1, 1, core::ptr::null()).expose_provenance();
-    if Catalogs.bytes_at(got, text.len()) != text.as_slice() || s::catclose(cd) != 0 {
+    if Catalogs::with(|c| c.bytes_at(got, text.len()) != text.as_slice()) || s::catclose(cd) != 0 {
         return 2;
     }
     // Emptied after the fstat: the pread of the last byte finds no byte, so the file is read into

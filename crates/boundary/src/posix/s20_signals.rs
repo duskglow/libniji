@@ -325,7 +325,7 @@ fn sigstack_raw(ss: *const CSigstack, oss: *mut CSigstack) -> KResult<()> {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strsignal(sig: c_int) -> *mut c_char {
-    ret::ptr(signal_compat::strsignal(sig, crate::thread::result_slot(niji_rt::thread::SLOT_STRSIGNAL)))
+    ret::ptr(crate::thread::with_result_slot(niji_rt::thread::SLOT_STRSIGNAL, |s| signal_compat::strsignal(sig, s)))
 }}
 
 export! { "GLIBC_2.32";

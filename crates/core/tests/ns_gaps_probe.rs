@@ -140,8 +140,8 @@ impl Fx {
         Fx { dir, paths }
     }
 
-    fn ctx(&self, conf: &str) -> Ctx<'_, CSys> {
-        Ctx { sys: &CSys, pages: &niji_boundary::heap::KernelPages, paths: &self.paths, config: Config::parse(conf.as_bytes()), multi: false, hconf: None, dns: None, locale: None, cache: None }
+    fn ctx<'a>(&'a self, pages: &'a dyn niji_rt::chunks::ChunkPages, conf: &str) -> Ctx<'a, CSys> {
+        Ctx { sys: &CSys, pages, paths: &self.paths, config: Config::parse(conf.as_bytes()), multi: false, hconf: None, dns: None, locale: None, cache: None }
     }
 }
 
@@ -191,29 +191,31 @@ fn ns_networks_dns_case_table() {
     ]);
     let fx = Fx::new("net", "");
     let r = net_resolver(srv.port);
-    let ctx = Ctx { dns: Some(&r), ..fx.ctx("networks: dns\n") };
-    let by_addr = |n: u32| -> Net { netdb::net_by_addr(&ctx, n, 2, net_show) };
-    let by_name = |n: &str| -> Net { netdb::net_by_name(&ctx, n.as_bytes(), net_show) };
-    assert_eq!(by_addr(0xc0_0002), ok("netx.test", 0xc0_0002, ""));
-    assert_eq!(by_addr(0xc000_0200), ok("netx.test", 0xc0_0002, ""));
-    assert_eq!(by_addr(10), ok("ten.test", 10, ""));
-    assert_eq!(by_addr(0x0a00_0000), ok("ten.test", 10, ""));
-    assert_eq!(by_addr(0xac10_0000), ok("b1.test", 0xac10, "b2.test"));
-    assert_eq!(by_addr(0xe000_0001), ok("d.test", 0xe000_0001, ""));
-    assert_eq!(by_addr(0xffff), Err(NoData));
-    assert!(netdb::net_by_addr(&ctx, 10, 10, net_show).is_err());
-    assert_eq!(by_name("p3.test"), ok("p3.test", 0xc0_0002, "2.0.192.in-addr.arpa"));
-    assert_eq!(by_name("P5.TEST"), ok("P5.TEST", 0xac10, "16.172.IN-ADDR.ARPA"));
-    assert_eq!(by_name("p1.test"), Err(TryAgain));
-    assert_eq!(by_name("nx.test"), Err(NotFound));
-    assert_eq!(by_name("nodata.test"), Err(NoData));
-    assert_eq!(by_name("servfail.test"), Err(TryAgain));
-    assert_eq!(by_name("refused.test"), Err(TryAgain));
-    let log = srv.take_log();
-    for q in ["0.2.0.192.in-addr.arpa", "0.0.0.10.in-addr.arpa", "0.0.16.172.in-addr.arpa", "1.0.0.224.in-addr.arpa", "0.0.255.255.in-addr.arpa", "p3.test", "nx.test"] {
-        assert!(log.iter().any(|l| l.contains(&format!(" {q} ")) && l.contains("12") || l.contains(&format!(" {q} PTR"))), "no PTR question for {q}: {log:?}");
-    }
-    assert!(netdb::net_by_name(&Ctx { dns: Some(&r), ..fx.ctx("networks: files\n") }, b"p3.test", net_show).is_err());
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = Ctx { dns: Some(&r), ..fx.ctx(pages, "networks: dns\n") };
+        let by_addr = |n: u32| -> Net { netdb::net_by_addr(&ctx, n, 2, net_show) };
+        let by_name = |n: &str| -> Net { netdb::net_by_name(&ctx, n.as_bytes(), net_show) };
+        assert_eq!(by_addr(0xc0_0002), ok("netx.test", 0xc0_0002, ""));
+        assert_eq!(by_addr(0xc000_0200), ok("netx.test", 0xc0_0002, ""));
+        assert_eq!(by_addr(10), ok("ten.test", 10, ""));
+        assert_eq!(by_addr(0x0a00_0000), ok("ten.test", 10, ""));
+        assert_eq!(by_addr(0xac10_0000), ok("b1.test", 0xac10, "b2.test"));
+        assert_eq!(by_addr(0xe000_0001), ok("d.test", 0xe000_0001, ""));
+        assert_eq!(by_addr(0xffff), Err(NoData));
+        assert!(netdb::net_by_addr(&ctx, 10, 10, net_show).is_err());
+        assert_eq!(by_name("p3.test"), ok("p3.test", 0xc0_0002, "2.0.192.in-addr.arpa"));
+        assert_eq!(by_name("P5.TEST"), ok("P5.TEST", 0xac10, "16.172.IN-ADDR.ARPA"));
+        assert_eq!(by_name("p1.test"), Err(TryAgain));
+        assert_eq!(by_name("nx.test"), Err(NotFound));
+        assert_eq!(by_name("nodata.test"), Err(NoData));
+        assert_eq!(by_name("servfail.test"), Err(TryAgain));
+        assert_eq!(by_name("refused.test"), Err(TryAgain));
+        let log = srv.take_log();
+        for q in ["0.2.0.192.in-addr.arpa", "0.0.0.10.in-addr.arpa", "0.0.16.172.in-addr.arpa", "1.0.0.224.in-addr.arpa", "0.0.255.255.in-addr.arpa", "p3.test", "nx.test"] {
+            assert!(log.iter().any(|l| l.contains(&format!(" {q} ")) && l.contains("12") || l.contains(&format!(" {q} PTR"))), "no PTR question for {q}: {log:?}");
+        }
+        assert!(netdb::net_by_name(&Ctx { dns: Some(&r), ..fx.ctx(pages, "networks: files\n") }, b"p3.test", net_show).is_err());
+    });
 }
 
 /// Spec: s16_3_c_0. A damaged `networks` answer: an answer count beyond the packet gives the
@@ -243,16 +245,20 @@ fn ns_networks_dns_damaged_answers() {
     });
     let fx = Fx::new("net", "");
     let r = net_resolver(port);
-    let ctx = Ctx { dns: Some(&r), ..fx.ctx("networks: dns\n") };
-    assert_eq!(netdb::net_by_addr(&ctx, 0xc0_0002, 2, net_show), ok("short.test", 0xc0_0002, ""));
-    assert_eq!(netdb::net_by_addr(&ctx, 0x0100_0001, 2, net_show), Err(niji::names::nss::LookupError::NotFound));
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = Ctx { dns: Some(&r), ..fx.ctx(pages, "networks: dns\n") };
+        assert_eq!(netdb::net_by_addr(&ctx, 0xc0_0002, 2, net_show), ok("short.test", 0xc0_0002, ""));
+        assert_eq!(netdb::net_by_addr(&ctx, 0x0100_0001, 2, net_show), Err(niji::names::nss::LookupError::NotFound));
+    });
 }
 
 const GROUPS: &str = "a:x:50:u\nb:x:50:u\nc:x:60:u\nc:x:61:u\nd:x:60:v\ne:x:70:u,u\nf:x:99:u\n";
 
 fn list(fx: &Fx, user: &str, base: u32) -> Vec<u32> {
-    let ctx = fx.ctx("group: files\ninitgroups: files\n");
-    niji_legacy::nss::group_list(&ctx, user.as_bytes(), base).unwrap().as_slice().to_vec()
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = fx.ctx(pages, "group: files\ninitgroups: files\n");
+        niji_legacy::nss::group_list(&ctx, user.as_bytes(), base).unwrap().as_slice().to_vec()
+    })
 }
 
 /// Spec: s16_3_c_0. The group-list merge (the probe's `getgrouplist` on a group file with two

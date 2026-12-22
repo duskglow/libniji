@@ -1887,18 +1887,18 @@ fn catalog_images_touch_each_file_page_once() {
         let counted = |load: &dyn Fn() -> Load| {
             let (m, r) = (FILE_MAPS.load(Relaxed), READS.load(Relaxed));
             let image = match load() {
-                Load::Image(i) => Some(Catalogs.bytes_at(i.addr, i.len).to_vec()),
+                Load::Image(i) => Some(Catalogs::with(|c| c.bytes_at(i.addr, i.len).to_vec())),
                 _ => None,
             };
             (image, FILE_MAPS.load(Relaxed) - m, READS.load(Relaxed) - r)
         };
-        let (image, maps, reads) = counted(&|| Catalogs.load_text(&at("alias")));
+        let (image, maps, reads) = counted(&|| Catalogs::with(|c| c.load_text(&at("alias"))));
         assert_eq!((maps, reads), (0, 1), "alias file: read once into its copy, never mapped");
         assert_eq!(image.as_deref(), Some(&b"de de_DE.UTF-8\n\0"[..]), "alias file: the text and a NUL");
-        let (image, maps, reads) = counted(&|| Catalogs.load(&at("term.mo")));
+        let (image, maps, reads) = counted(&|| Catalogs::with(|c| c.load(&at("term.mo"))));
         assert_eq!((maps, reads), (1, 0), "terminated catalog: mapped, no read call");
         assert_eq!(image.as_deref(), Some(&b"catalog\0\0"[..]), "terminated catalog: the file and its page's zero");
-        let (image, maps, reads) = counted(&|| Catalogs.load(&at("open.mo")));
+        let (image, maps, reads) = counted(&|| Catalogs::with(|c| c.load(&at("open.mo"))));
         assert_eq!((maps, reads), (1, 0), "unterminated catalog off a page boundary: mapped, no read call");
         assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and its page's zero");
     });

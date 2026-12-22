@@ -168,10 +168,12 @@ pub(crate) fn dup_z<T: Copy + Default>(text: &[T]) -> KResult<usize> {
 /// A new caller-owned copy of `bytes` (no terminator added); its address, or `ENOMEM`.
 pub(crate) fn dup_bytes(bytes: &[u8]) -> KResult<usize> {
     let p = calloc(bytes.len().max(1), 1);
-    let dst = conv::fresh::<u8>(p, bytes.len().max(1)).ok_or(Errno::ENOMEM)?;
-    for (d, s) in dst.iter_mut().zip(bytes) {
-        *d = *s;
-    }
+    conv::with_fresh::<u8, _>(p, bytes.len().max(1), |dst| {
+        for (d, s) in dst.iter_mut().zip(bytes) {
+            *d = *s;
+        }
+    })
+    .ok_or(Errno::ENOMEM)?;
     Ok(p.expose_provenance())
 }
 
@@ -220,8 +222,8 @@ fn reallocarray_by_symbol(addr: usize, k: usize, n: usize) -> KResult<usize> {
 /// `ENOMEM` (also when a replacement returns NULL without setting `errno`). It is never dropped:
 /// its block goes back with [`release`].
 #[inline(always)]
-pub(crate) fn new_value<T>(value: T) -> KResult<&'static mut T> {
-    conv::fresh_value(malloc(size_of::<T>()), value).ok_or(Errno::ENOMEM)
+pub(crate) fn with_new_value<T, R>(value: T, f: impl FnOnce(&mut T) -> R) -> KResult<R> {
+    conv::with_fresh_value(malloc(size_of::<T>()), value, f).ok_or(Errno::ENOMEM)
 }
 
 /// Release a caller-owned block. Obligation (on the caller of this function): `addr` is 0 or

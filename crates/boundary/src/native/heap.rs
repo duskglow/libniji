@@ -34,7 +34,7 @@ export! { "NIJI_NATIVE_1";
 /// (`niji_heap_free`, `free`, `niji_heap_realloc` or `realloc` moving it) zeroes it before
 /// its memory can be reused; a reallocation stays secure.
 pub extern "C" fn niji_heap_alloc_secure(size: usize, align: usize) -> *mut c_void {
-    abi::addr(malloc_compat::aligned_alloc_secure(heap::ctx(heap::grant()), align, size))
+    abi::addr(heap::with_ctx(heap::grant(), |c| malloc_compat::aligned_alloc_secure(c, align, size)))
 }}
 
 export! { "NIJI_NATIVE_1";

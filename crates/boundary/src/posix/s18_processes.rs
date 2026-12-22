@@ -176,7 +176,7 @@ pub extern "C" fn posix_spawn(pid: Option<&mut pid_t>, path: *const c_char, fa: 
 export! { "GLIBC_2.15";
 pub extern "C" fn posix_spawnp(pid: Option<&mut pid_t>, file: *const c_char, fa: Option<&CFileActions>, attr: Option<&CSpawnAttr>, argv: *const *mut c_char, envp: *const *mut c_char) -> c_int {
     // UNSAFE(slice) SAFETY: file is a NUL-terminated string (§18.4).
-    ret::errnum_if(pid, unsafe { strz::path(file) }.and_then(|f| spawn::spawn_c(spawn::search_program(f), fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp), false)))
+    ret::errnum_if(pid, unsafe { strz::path(file) }.and_then(|f| spawn::spawnp_c(f, fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp), false)))
 }}
 
 export! { "GLIBC_2.39";
@@ -190,7 +190,7 @@ export! { "GLIBC_2.39";
 pub extern "C" fn pidfd_spawnp(pidfd: Option<&mut c_int>, file: *const c_char, fa: Option<&CFileActions>, attr: Option<&CSpawnAttr>, argv: *const *mut c_char, envp: *const *mut c_char) -> c_int {
     let want = pidfd.is_some();
     // UNSAFE(slice) SAFETY: file is a NUL-terminated string (§18.4).
-    ret::errnum_if(pidfd, unsafe { strz::path(file) }.and_then(|f| spawn::spawn_c(spawn::search_program(f), fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp), want)))
+    ret::errnum_if(pidfd, unsafe { strz::path(file) }.and_then(|f| spawn::spawnp_c(f, fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp), want)))
 }}
 
 export! { "GLIBC_2.2.5";

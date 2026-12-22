@@ -80,15 +80,15 @@ pub struct Globals<'a> {
 /// The environment a selection reads: `TZ` (`None`: unset) and, only when the selection has to
 /// look further than "`TZ` is unchanged", `TZDIR`.
 #[derive(Clone, Copy)]
-pub struct Env<'a> {
+pub struct Env<'a, 'b> {
     /// `TZ`.
     pub tz: Option<&'a [u8]>,
     /// `TZDIR` (`None`: unset or ignored), read only on a change of `TZ` and by the explicit
     /// `tzset` (TZ-FRESH: as glibc, a change of `TZDIR` alone is not seen by an implicit one).
-    pub tzdir: &'a dyn Fn() -> Option<&'a [u8]>,
+    pub tzdir: &'b dyn Fn() -> Option<&'a [u8]>,
     /// Whether the process is secure (`AT_SECURE`), asked only when a zone is loaded: a secure
     /// process names a zone file only inside the system zone directory (`niji::time::load`).
-    pub secure: &'a dyn Fn() -> bool,
+    pub secure: &'b dyn Fn() -> bool,
     /// The file for an unset `TZ` (NUL-terminated): `niji::time::LOCALTIME`.
     pub default: &'a [u8],
 }
@@ -145,7 +145,7 @@ pub fn publish(z: &'static Zone, g: &Globals<'_>) {
 /// A zone file's identity (`/etc/localtime` for an unset `TZ`, or the file `TZ` names) is
 /// checked (`stat`) by the explicit `tzset`, when the selection moves to another kept zone, and
 /// for the current zone at most once per second (D-23.6; owner ruling 2026-10-05).
-pub fn select<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_>, g: &Globals<'_>, always: bool) -> &'static Zone {
+pub fn select<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_, '_>, g: &Globals<'_>, always: bool) -> &'static Zone {
     let cur = CURRENT.load(Acquire);
     // The hot path, without the lock: the current zone, the same `TZ`, no check due. `TZ` and the
     // generation are compared first; only a file zone reads the clock.
@@ -235,7 +235,7 @@ pub fn selected(objs: &impl ZoneObjects) -> Option<&'static Zone> {
 }
 
 /// The current zone without checking `TZ` (the `_r` forms), selecting one if none has been.
-pub fn current<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_>, g: &Globals<'_>) -> &'static Zone {
+pub fn current<S: Sys>(sys: &S, objs: &impl ZoneObjects, env: Env<'_, '_>, g: &Globals<'_>) -> &'static Zone {
     match CURRENT.load(Acquire) {
         0 => select(sys, objs, env, g, false),
         a => objs.entry_at(a).zone(),

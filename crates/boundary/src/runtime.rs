@@ -206,19 +206,22 @@ fn sanitize(envp: usize) {
     // UNSAFE(slice): the initial environment array and its strings (writable, on the stack).
     #[allow(unsafe_code)]
     // SAFETY: `envp` is the kernel's NULL-terminated array of NUL-terminated strings.
-    let mut mem = unsafe { conv::ctext() };
-    let mut j = 0usize;
-    for i in 0.. {
-        let p = mem.word(envp, i);
-        if p == 0 {
-            break;
-        }
-        if !start::is_unsecure(mem.text(p)) {
-            mem.set_word(envp, j, p);
-            j = j.saturating_add(1);
-        }
+    unsafe {
+        conv::with_ctext(|mut mem| {
+            let mut j = 0usize;
+            for i in 0.. {
+                let p = mem.word(envp, i);
+                if p == 0 {
+                    break;
+                }
+                if !start::is_unsecure(mem.text(p)) {
+                    mem.set_word(envp, j, p);
+                    j = j.saturating_add(1);
+                }
+            }
+            mem.set_word(envp, j, 0);
+        });
     }
-    mem.set_word(envp, j, 0);
 }
 
 /// `R_X86_64_IRELATIVE` (spec/abi/constants.tsv).
@@ -236,9 +239,24 @@ const R_X86_64_IRELATIVE: usize = 37;
 /// (the target words lie in `.got`, which RELRO covers).
 // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
 #[inline(always)]
-// UNSAFE(extern): calls the C/assembly FFI layer.
-#[allow(unsafe_code)]
 fn apply_irelative() {
+    #[inline(always)]
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
+    fn run(start: usize, n: usize, mut mem: conv::CText<'_>) {
+        for i in 0..n {
+            let w = i.wrapping_mul(3);
+            let (offset, info, addend) = (mem.word(start, w), mem.word(start, w.wrapping_add(1)), mem.word(start, w.wrapping_add(2)));
+            // ARCH(x86_64): the IRELATIVE relocation number; aarch64 has its own (AAELF64, A-6)
+            if info & 0xffff_ffff != R_X86_64_IRELATIVE {
+                die(b"unexpected relocation type in a static executable's .rela.iplt");
+            }
+            let target = usize::from_ne_bytes(
+                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                unsafe { ffi::niji_machine_call0(addend) }.to_ne_bytes());
+            mem.set_word(offset, 0, target);
+        }
+    }
     let (start, end) = (ffi::niji_link_rela_iplt_start(), ffi::niji_link_rela_iplt_end());
     // `Elf64_Rela`: r_offset, r_info, r_addend.
     let n = end.saturating_sub(start) / 24;
@@ -246,18 +264,8 @@ fn apply_irelative() {
     #[allow(unsafe_code)]
     // SAFETY: the linker's `__rela_iplt_start`/`_end` delimit `Elf64_Rela` entries of the loaded
     // executable, and each `r_offset` is a writable word of its data (not yet protected).
-    let mut mem = unsafe { conv::ctext() };
-    for i in 0..n {
-        let w = i.wrapping_mul(3);
-        let (offset, info, addend) = (mem.word(start, w), mem.word(start, w.wrapping_add(1)), mem.word(start, w.wrapping_add(2)));
-        // ARCH(x86_64): the IRELATIVE relocation number; aarch64 has its own (AAELF64, A-6)
-        if info & 0xffff_ffff != R_X86_64_IRELATIVE {
-            die(b"unexpected relocation type in a static executable's .rela.iplt");
-        }
-        let target = usize::from_ne_bytes(
-            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-            unsafe { ffi::niji_machine_call0(addend) }.to_ne_bytes());
-        mem.set_word(offset, 0, target);
+    unsafe {
+        conv::with_ctext(|mem| run(start, n, mem));
     }
 }
 
@@ -459,7 +467,7 @@ pub fn early_init(info: usize) {
         die(b"cannot open /dev/null on a closed standard descriptor");
     }
     let tunables = process::getenv(crate::startup_names::GLIBC_TUNABLES).map_or(Tunables::default(), |v| {
-        let t = Tunables::parse(strz::env_value(v), secure);
+        let t = strz::with_env_value(v, |s| Tunables::parse(s, secure));
         // COMPAT-19: only a start with this tunable can have accepted an executable-stack object.
         if t.exec_stack == Some(true) {
             exec_stacks_at_start();
@@ -501,9 +509,12 @@ static PROGRAM_INIT: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: Option<Fn0>, rtld_fini: Option<Fn0>) -> ! {
     let n_args = usize::try_from(argc).unwrap_or(0);
     let envp = argv_addr.wrapping_add(n_args.wrapping_add(1).wrapping_mul(8));
-    let t = tb::current();
-    if let Ok(tid) = CSys.set_tid_address(&t.tid) {
-        t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
+    // UNSAFE(slice): the initial thread's block is mapped once at startup and never recycled.
+    #[allow(unsafe_code)]
+    // SAFETY: `start_under_niji_ld` runs only on the initial thread during process startup.
+    let tid_word = unsafe { tb::initial_tid() };
+    if let Ok(tid) = CSys.set_tid_address(tid_word) {
+        tid_word.store(u32::try_from(tid).unwrap_or(0), Relaxed);
     }
     // Threads need the loader's TLS interface (DL-15): without it, as under another loader.
     if !crate::thread::loader_tls_ready() {
@@ -666,9 +677,12 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         // Another `ld.so` owns the modules' TLS: no threads until phase 14 (D-22.10).
         crate::thread::forbid();
     }
-    let t = tb::current();
-    if let Ok(tid) = CSys.set_tid_address(&t.tid) {
-        t.tid.store(u32::try_from(tid).unwrap_or(0), Relaxed);
+    // UNSAFE(slice): the initial thread's block is mapped once at startup and never recycled.
+    #[allow(unsafe_code)]
+    // SAFETY: startup runs only on the initial thread; its block lives for the rest of the process.
+    let tid_word = unsafe { tb::initial_tid() };
+    if let Ok(tid) = CSys.set_tid_address(tid_word) {
+        tid_word.store(u32::try_from(tid).unwrap_or(0), Relaxed);
     }
 
     // 2. Secure mode.

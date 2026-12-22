@@ -64,8 +64,9 @@ crate::export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_libm_start(argc: niji_abi::ctypes::c_int, argv: usize, envp: usize) {
     let _ = (argc, argv);
     let tunables = crate::conv::env_find_from(envp, 0, b"GLIBC_TUNABLES").map_or_else(niji::config::Tunables::default, |entry| {
-        let text = crate::conv::env_value_text(entry.saturating_add(b"GLIBC_TUNABLES=".len()));
-        niji::config::Tunables::parse(text, crate::process::secure())
+        crate::conv::with_env_value_text(entry.saturating_add(b"GLIBC_TUNABLES=".len()), |text| {
+            niji::config::Tunables::parse(text, crate::process::secure())
+        })
     });
     select_fma(fma_wanted(&crate::cpu::features_cached(), &tunables));
 }}

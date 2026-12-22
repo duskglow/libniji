@@ -97,8 +97,8 @@ impl Fx {
     }
 
     /// A lookup context: the fixture's files and the configuration `conf` (an nsswitch.conf text).
-    fn ctx(&self, conf: &str) -> Ctx<'_, CSys> {
-        Ctx { sys: &CSys, pages: &niji_boundary::heap::KernelPages, paths: &self.paths, config: Config::parse(conf.as_bytes()), multi: false, hconf: None, dns: None, locale: None, cache: None }
+    fn ctx<'a>(&'a self, pages: &'a dyn niji_rt::chunks::ChunkPages, conf: &str) -> Ctx<'a, CSys> {
+        Ctx { sys: &CSys, pages, paths: &self.paths, config: Config::parse(conf.as_bytes()), multi: false, hconf: None, dns: None, locale: None, cache: None }
     }
 }
 
@@ -141,7 +141,7 @@ fn in_child(name: &str) -> bool {
 
 /// `getaddrinfo` over the fixture: the entries as `family/type/proto address port`, or the code.
 fn gai(fx: &Fx, node: Option<&str>, service: Option<&str>, h: Hints) -> Result<Vec<String>, i32> {
-    let r = gai::getaddrinfo(&fx.ctx(FILES), node.map(str::as_bytes), service.map(str::as_bytes), Some(h));
+    let r = niji_boundary::heap::KernelPages::with(|pages| gai::getaddrinfo(&fx.ctx(pages, FILES), node.map(str::as_bytes), service.map(str::as_bytes), Some(h)));
     match r {
         Ok(f) => Ok(f
             .entries
@@ -180,23 +180,25 @@ fn s16_1_c_0() {
     // Each database the library reads is routed through its line: with `files` the fixture
     // answers, with an unavailable source alone nothing does.
     let fx = Fx::new("dbs");
-    let on = fx.ctx(FILES);
-    let off = fx.ctx("hosts: x\nnetworks: x\nservices: x\nprotocols: x\nrpc: x\nethers: x\nnetgroup: x\naliases: x\npasswd: x\ngroup: x\nshadow: x\ngshadow: x\n");
-    for (c, ok) in [(&on, true), (&off, false)] {
-        assert_eq!(netdb::host_by_name(c, b"alpha", Family::V4).is_ok(), ok, "hosts");
-        assert_eq!(netdb::net_by_name(c, b"loopback", |n| n.number).is_ok(), ok, "networks");
-        assert_eq!(netdb::serv_by_name(c, b"ssh", None, |s| s.port).is_ok(), ok, "services");
-        assert_eq!(netdb::proto_by_number(c, 6, |p| p.number).is_ok(), ok, "protocols");
-        assert_eq!(netdb::rpc_by_number(c, 100003, |p| p.number).is_ok(), ok, "rpc");
-        assert_eq!(niji_legacy::nss::ether_by_name(c, b"alpha").is_ok(), ok, "ethers");
-        assert_eq!(niji_legacy::nss::netgroup(c, b"trusted").is_ok(), ok, "netgroup");
-        assert_eq!(niji_legacy::nss::alias(c, b"root", |_| ()).is_ok(), ok, "aliases");
-        assert_eq!(niji_legacy::nss::passwd(c, Key::Name(b"alice"), |p| p.uid).is_ok(), ok, "passwd");
-        assert_eq!(niji_legacy::nss::group(c, Key::Id(10), |g| g.gid).is_ok(), ok, "group");
-        assert_eq!(niji_legacy::nss::shadow(c, b"alice", |_| ()).is_ok(), ok, "shadow");
-        assert_eq!(niji_legacy::nss::gshadow(c, b"g", |_| ()).is_ok(), ok, "gshadow");
-        assert_eq!(niji_legacy::nss::group_list(c, b"alice", 1000).unwrap().len(), if ok { 2 } else { 1 }, "initgroups (group's sources)");
-    }
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let on = fx.ctx(pages, FILES);
+        let off = fx.ctx(pages, "hosts: x\nnetworks: x\nservices: x\nprotocols: x\nrpc: x\nethers: x\nnetgroup: x\naliases: x\npasswd: x\ngroup: x\nshadow: x\ngshadow: x\n");
+        for (c, ok) in [(&on, true), (&off, false)] {
+            assert_eq!(netdb::host_by_name(c, b"alpha", Family::V4).is_ok(), ok, "hosts");
+            assert_eq!(netdb::net_by_name(c, b"loopback", |n| n.number).is_ok(), ok, "networks");
+            assert_eq!(netdb::serv_by_name(c, b"ssh", None, |s| s.port).is_ok(), ok, "services");
+            assert_eq!(netdb::proto_by_number(c, 6, |p| p.number).is_ok(), ok, "protocols");
+            assert_eq!(netdb::rpc_by_number(c, 100003, |p| p.number).is_ok(), ok, "rpc");
+            assert_eq!(niji_legacy::nss::ether_by_name(c, b"alpha").is_ok(), ok, "ethers");
+            assert_eq!(niji_legacy::nss::netgroup(c, b"trusted").is_ok(), ok, "netgroup");
+            assert_eq!(niji_legacy::nss::alias(c, b"root", |_| ()).is_ok(), ok, "aliases");
+            assert_eq!(niji_legacy::nss::passwd(c, Key::Name(b"alice"), |p| p.uid).is_ok(), ok, "passwd");
+            assert_eq!(niji_legacy::nss::group(c, Key::Id(10), |g| g.gid).is_ok(), ok, "group");
+            assert_eq!(niji_legacy::nss::shadow(c, b"alice", |_| ()).is_ok(), ok, "shadow");
+            assert_eq!(niji_legacy::nss::gshadow(c, b"g", |_| ()).is_ok(), ok, "gshadow");
+            assert_eq!(niji_legacy::nss::group_list(c, b"alice", 1000).unwrap().len(), if ok { 2 } else { 1 }, "initgroups (group's sources)");
+        }
+    });
 }
 
 #[test]
@@ -205,18 +207,20 @@ fn s16_1_c_1() {
         assert_eq!(Service::from_name(name.as_bytes()), s, "{name}");
     }
     let fx = Fx::new("sources");
-    // A module (until the NSS module ABI of phase 14) is unavailable: the lookup goes on.
-    let c = fx.ctx("passwd: sss files\nhosts: systemd files\n");
-    assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Ok(1000));
-    assert!(netdb::host_by_name(&c, b"alpha", Family::V4).is_ok());
-    let c = fx.ctx("passwd: sss [UNAVAIL=return] files\n");
-    assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Err(LookupError::Unavailable));
-    // `compat` reads the files for passwd, group and shadow, and is a module elsewhere.
-    let c = fx.ctx("passwd: compat\ngroup: compat\nshadow: compat\nhosts: compat\n");
-    assert_eq!(niji_legacy::nss::passwd(&c, Key::Id(1000), |p| p.uid), Ok(1000));
-    assert_eq!(niji_legacy::nss::group(&c, Key::Name(b"g"), |g| g.gid), Ok(10));
-    assert!(niji_legacy::nss::shadow(&c, b"alice", |_| ()).is_ok());
-    assert_eq!(netdb::host_by_name(&c, b"alpha", Family::V4).map(|_| ()), Err(LookupError::Unavailable));
+    niji_boundary::heap::KernelPages::with(|pages| {
+        // A module (until the NSS module ABI of phase 14) is unavailable: the lookup goes on.
+        let c = fx.ctx(pages, "passwd: sss files\nhosts: systemd files\n");
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Ok(1000));
+        assert!(netdb::host_by_name(&c, b"alpha", Family::V4).is_ok());
+        let c = fx.ctx(pages, "passwd: sss [UNAVAIL=return] files\n");
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Err(LookupError::Unavailable));
+        // `compat` reads the files for passwd, group and shadow, and is a module elsewhere.
+        let c = fx.ctx(pages, "passwd: compat\ngroup: compat\nshadow: compat\nhosts: compat\n");
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Id(1000), |p| p.uid), Ok(1000));
+        assert_eq!(niji_legacy::nss::group(&c, Key::Name(b"g"), |g| g.gid), Ok(10));
+        assert!(niji_legacy::nss::shadow(&c, b"alice", |_| ()).is_ok());
+        assert_eq!(netdb::host_by_name(&c, b"alpha", Family::V4).map(|_| ()), Err(LookupError::Unavailable));
+    });
     // Names are case-sensitive (they name modules).
     assert_eq!(Service::from_name(b"Files"), Service::Module);
 }
@@ -251,14 +255,16 @@ fn s16_1_c_2() {
     }
     let sw = Switch::new();
     let fx = Fx::new("configure");
-    assert_eq!(sw.configure(&CSys, &niji_boundary::heap::KernelPages, b"hosts", b"x [UNAVAIL=return] files"), Ok(()));
-    let mut c = sw.config(&CSys, &niji_boundary::heap::KernelPages, fx.paths.nsswitch);
-    assert_eq!(c.spec(Database::Hosts).steps().len(), 2, "the override replaces the file's line");
-    assert_eq!(c.spec(Database::Networks).steps().len(), 1, "other databases keep the file's");
-    assert_eq!(sw.configure(&CSys, &niji_boundary::heap::KernelPages, b"nosuchdb", b"files"), Err(Errno::EINVAL));
-    assert_eq!(sw.configure(&CSys, &niji_boundary::heap::KernelPages, b"hosts", b"files [NOTFOUND=return"), Err(Errno::EINVAL));
-    c = sw.config(&CSys, &niji_boundary::heap::KernelPages, fx.paths.nsswitch);
-    assert_eq!(c.spec(Database::Hosts).steps().len(), 2, "a refused override changes nothing");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        assert_eq!(sw.configure(&CSys, pages, b"hosts", b"x [UNAVAIL=return] files"), Ok(()));
+        let mut c = sw.config(&CSys, pages, fx.paths.nsswitch);
+        assert_eq!(c.spec(Database::Hosts).steps().len(), 2, "the override replaces the file's line");
+        assert_eq!(c.spec(Database::Networks).steps().len(), 1, "other databases keep the file's");
+        assert_eq!(sw.configure(&CSys, pages, b"nosuchdb", b"files"), Err(Errno::EINVAL));
+        assert_eq!(sw.configure(&CSys, pages, b"hosts", b"files [NOTFOUND=return"), Err(Errno::EINVAL));
+        c = sw.config(&CSys, pages, fx.paths.nsswitch);
+        assert_eq!(c.spec(Database::Hosts).steps().len(), 2, "a refused override changes nothing");
+    });
     // Through the export: the process's switch.
     use niji_boundary::posix::s16_nameservices as x;
     assert_eq!(x::__nss_configure_lookup(c"hosts".as_ptr(), c"nosuch".as_ptr()), 0);
@@ -272,17 +278,19 @@ fn s16_1_c_2() {
 #[test]
 fn s16_1_g_1() {
     let fx = Fx::new("merge");
-    // The first source that succeeds answers.
-    let c = fx.ctx("passwd: x files files\n");
-    assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.dir.to_vec()), Ok(b"/home/alice".to_vec()));
-    // `merge` concatenates group members across sources (repeats kept, nsswitch.conf(5)).
-    let c = fx.ctx("group: files [SUCCESS=merge] files\n");
-    let members = |c: &Ctx<'_, CSys>| niji_legacy::nss::group(c, Key::Name(b"g"), |g| g.members.iter().map(<[u8]>::to_vec).collect::<Vec<_>>());
-    assert_eq!(members(&c), Ok(vec![b"a".to_vec(), b"b".to_vec(), b"a".to_vec(), b"b".to_vec()]));
-    assert_eq!(members(&fx.ctx("group: files\n")), Ok(vec![b"a".to_vec(), b"b".to_vec()]));
-    // After a merge, a later failure is ignored and the kept result returned.
-    let c = fx.ctx("group: files [SUCCESS=merge] x\n");
-    assert_eq!(members(&c), Ok(vec![b"a".to_vec(), b"b".to_vec()]));
+    niji_boundary::heap::KernelPages::with(|pages| {
+        // The first source that succeeds answers.
+        let c = fx.ctx(pages, "passwd: x files files\n");
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.dir.to_vec()), Ok(b"/home/alice".to_vec()));
+        // `merge` concatenates group members across sources (repeats kept, nsswitch.conf(5)).
+        let c = fx.ctx(pages, "group: files [SUCCESS=merge] files\n");
+        let members = |c: &Ctx<'_, CSys>| niji_legacy::nss::group(c, Key::Name(b"g"), |g| g.members.iter().map(<[u8]>::to_vec).collect::<Vec<_>>());
+        assert_eq!(members(&c), Ok(vec![b"a".to_vec(), b"b".to_vec(), b"a".to_vec(), b"b".to_vec()]));
+        assert_eq!(members(&fx.ctx(pages, "group: files\n")), Ok(vec![b"a".to_vec(), b"b".to_vec()]));
+        // After a merge, a later failure is ignored and the kept result returned.
+        let c = fx.ctx(pages, "group: files [SUCCESS=merge] x\n");
+        assert_eq!(members(&c), Ok(vec![b"a".to_vec(), b"b".to_vec()]));
+    });
 }
 
 #[test]
@@ -290,12 +298,14 @@ fn s16_1_g_2() {
     let fx = Fx::new("reload");
     let sw = Switch::new();
     let path = fx.paths.nsswitch;
-    assert_eq!(sw.config(&CSys, &niji_boundary::heap::KernelPages, path).spec(Database::Hosts).steps().len(), 1);
-    std::fs::write(fx.dir.join("nsswitch.conf"), "hosts: x files [NOTFOUND=return] y\n").unwrap();
-    assert_eq!(sw.config(&CSys, &niji_boundary::heap::KernelPages, path).spec(Database::Hosts).steps().len(), 3, "a changed file is read again");
-    std::fs::remove_file(fx.dir.join("nsswitch.conf")).unwrap();
-    assert_eq!(sw.config(&CSys, &niji_boundary::heap::KernelPages, path).spec(Database::Hosts), nss::default_spec(Database::Hosts), "without the file, the defaults (files dns)");
-    assert_eq!(sw.config(&CSys, &niji_boundary::heap::KernelPages, path).spec(Database::Passwd).steps()[0].service, Service::Files);
+    niji_boundary::heap::KernelPages::with(|pages| {
+        assert_eq!(sw.config(&CSys, pages, path).spec(Database::Hosts).steps().len(), 1);
+        std::fs::write(fx.dir.join("nsswitch.conf"), "hosts: x files [NOTFOUND=return] y\n").unwrap();
+        assert_eq!(sw.config(&CSys, pages, path).spec(Database::Hosts).steps().len(), 3, "a changed file is read again");
+        std::fs::remove_file(fx.dir.join("nsswitch.conf")).unwrap();
+        assert_eq!(sw.config(&CSys, pages, path).spec(Database::Hosts), nss::default_spec(Database::Hosts), "without the file, the defaults (files dns)");
+        assert_eq!(sw.config(&CSys, pages, path).spec(Database::Passwd).steps()[0].service, Service::Files);
+    });
 }
 
 /// s16_1_c_2: more than the 16 sources a line held before (CONFIG-TABLES-GROWTH), and an action
@@ -320,18 +330,20 @@ fn long_lines() {
     let fx = Fx::new("long_lines");
     std::fs::write(fx.dir.join("nsswitch.conf"), format!("hosts: {line}\npasswd: m40 {line}\ngroup: files\n")).unwrap();
     let sw = Switch::new();
-    let c = sw.config(&CSys, &niji_boundary::heap::KernelPages, fx.paths.nsswitch);
-    check(c.spec(Database::Hosts), "the file's first line");
-    assert_eq!(c.spec(Database::Passwd).steps().len(), 41, "the second long line, after the first's sources");
-    let pw = c.spec(Database::Passwd).steps();
-    assert_eq!((pw[39].service, pw[39].action(Status::NotFound), pw[40].service), (Service::Files, Action::Return, Service::Dns), "its own sources past the inline ones");
-    assert_eq!(c.spec(Database::Group).steps().len(), 1, "a short line after the long ones");
-    assert_eq!(sw.configure(&CSys, &niji_boundary::heap::KernelPages, b"networks", line.as_bytes()), Ok(()));
-    assert_eq!(sw.configure(&CSys, &niji_boundary::heap::KernelPages, b"shadow", b"files"), Ok(()));
-    let c = sw.config(&CSys, &niji_boundary::heap::KernelPages, fx.paths.nsswitch);
-    check(c.spec(Database::Networks), "an override");
-    check(c.spec(Database::Hosts), "the file's line beside an override");
-    assert_eq!(c.spec(Database::Shadow).steps().len(), 1);
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = sw.config(&CSys, pages, fx.paths.nsswitch);
+        check(c.spec(Database::Hosts), "the file's first line");
+        assert_eq!(c.spec(Database::Passwd).steps().len(), 41, "the second long line, after the first's sources");
+        let pw = c.spec(Database::Passwd).steps();
+        assert_eq!((pw[39].service, pw[39].action(Status::NotFound), pw[40].service), (Service::Files, Action::Return, Service::Dns), "its own sources past the inline ones");
+        assert_eq!(c.spec(Database::Group).steps().len(), 1, "a short line after the long ones");
+        assert_eq!(sw.configure(&CSys, pages, b"networks", line.as_bytes()), Ok(()));
+        assert_eq!(sw.configure(&CSys, pages, b"shadow", b"files"), Ok(()));
+        let c = sw.config(&CSys, pages, fx.paths.nsswitch);
+        check(c.spec(Database::Networks), "an override");
+        check(c.spec(Database::Hosts), "the file's line beside an override");
+        assert_eq!(c.spec(Database::Shadow).steps().len(), 1);
+    });
 }
 
 // ------------------------------------------------------------------------------ __nss_hostname_digits_dots
@@ -492,13 +504,15 @@ fn s16_2_c_2_1() {
 #[test]
 fn s16_2_c_2_2() {
     let fx = Fx::new("canon");
-    let c = fx.ctx(FILES);
-    let f = gai::getaddrinfo(&c, Some(b"a1"), None, Some(hints(gai::AI_CANONNAME, 0, 0, 0))).unwrap();
-    assert_eq!(f.canon.as_deref(), Some(&b"alpha"[..]), "the official name");
-    assert_eq!(f.entries.len(), 3, "one name for the list (the boundary puts it on the first entry)");
-    let f = gai::getaddrinfo(&c, Some(b"192.0.2.9"), None, Some(hints(gai::AI_CANONNAME, 0, 1, 0))).unwrap();
-    assert_eq!(f.canon.as_deref(), Some(&b"192.0.2.9"[..]), "a numeric node is its own name");
-    assert!(gai::getaddrinfo(&c, Some(b"alpha"), None, Some(hints(0, 0, 1, 0))).unwrap().canon.is_none());
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        let f = gai::getaddrinfo(&c, Some(b"a1"), None, Some(hints(gai::AI_CANONNAME, 0, 0, 0))).unwrap();
+        assert_eq!(f.canon.as_deref(), Some(&b"alpha"[..]), "the official name");
+        assert_eq!(f.entries.len(), 3, "one name for the list (the boundary puts it on the first entry)");
+        let f = gai::getaddrinfo(&c, Some(b"192.0.2.9"), None, Some(hints(gai::AI_CANONNAME, 0, 1, 0))).unwrap();
+        assert_eq!(f.canon.as_deref(), Some(&b"192.0.2.9"[..]), "a numeric node is its own name");
+        assert!(gai::getaddrinfo(&c, Some(b"alpha"), None, Some(hints(0, 0, 1, 0))).unwrap().canon.is_none());
+    });
     assert_eq!(gai(&fx, None, Some("80"), hints(gai::AI_CANONNAME, 0, 1, 0)), Err(gai::EAI_BADFLAGS));
 }
 
@@ -588,23 +602,25 @@ fn s16_2_c_2_6() {
     let fx = Fx::new("idn");
     let r = Resolver { conf: rconf(srv.port), aliases: None };
     let utf8 = niji::locale::Locale::c_utf8(b"C.UTF-8");
-    let ctx = Ctx { dns: Some(&r), locale: Some(&utf8), ..fx.ctx("hosts: dns\nservices: files\n") };
-    let h = hints(gai::AI_IDN | gai::AI_CANONNAME | gai::AI_CANONIDN, 2, 1, 0);
-    let f = gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(h)).unwrap();
-    assert_eq!(f.entries[0].ip, Ip::V4([192, 0, 2, 50]));
-    assert_eq!(f.canon.as_deref(), Some("bücher.test".as_bytes()));
-    let f = gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(hints(gai::AI_IDN | gai::AI_CANONNAME, 2, 1, 0))).unwrap();
-    assert_eq!(f.canon.as_deref(), Some(&b"xn--bcher-kva.test"[..]), "without AI_CANONIDN: the ASCII name");
-    assert_eq!(gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(hints(0, 2, 1, 0))).err(), Some(GaiError::Code(gai::EAI_NONAME)), "without AI_IDN the bytes are no host name");
-    let ascii_only = Ctx { locale: None, config: ctx.config.try_clone().unwrap(), ..ctx };
-    assert_eq!(gai::getaddrinfo(&ascii_only, Some("bücher.test".as_bytes()), None, Some(hints(gai::AI_IDN, 2, 1, 0))).err(), Some(GaiError::Code(gai::EAI_IDN_ENCODE)), "not in the locale's character set");
-    let mut sa = [0u8; 16];
-    sa[..2].copy_from_slice(&2u16.to_ne_bytes());
-    sa[4..8].copy_from_slice(&[192, 0, 2, 50]);
-    let n = gai::getnameinfo(&ctx, &sa, gai::NI_IDN | gai::NI_NAMEREQD, true, false).unwrap();
-    assert_eq!(n.host.as_deref(), Some("bücher.test".as_bytes()));
-    let n = gai::getnameinfo(&ascii_only, &sa, gai::NI_IDN | gai::NI_NAMEREQD, true, false).unwrap();
-    assert_eq!(n.host.as_deref(), Some(&b"xn--bcher-kva.test"[..]), "kept in ASCII when the locale cannot show it");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = Ctx { dns: Some(&r), locale: Some(&utf8), ..fx.ctx(pages, "hosts: dns\nservices: files\n") };
+        let h = hints(gai::AI_IDN | gai::AI_CANONNAME | gai::AI_CANONIDN, 2, 1, 0);
+        let f = gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(h)).unwrap();
+        assert_eq!(f.entries[0].ip, Ip::V4([192, 0, 2, 50]));
+        assert_eq!(f.canon.as_deref(), Some("bücher.test".as_bytes()));
+        let f = gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(hints(gai::AI_IDN | gai::AI_CANONNAME, 2, 1, 0))).unwrap();
+        assert_eq!(f.canon.as_deref(), Some(&b"xn--bcher-kva.test"[..]), "without AI_CANONIDN: the ASCII name");
+        assert_eq!(gai::getaddrinfo(&ctx, Some("bücher.test".as_bytes()), None, Some(hints(0, 2, 1, 0))).err(), Some(GaiError::Code(gai::EAI_NONAME)), "without AI_IDN the bytes are no host name");
+        let ascii_only = Ctx { locale: None, config: ctx.config.try_clone().unwrap(), ..ctx };
+        assert_eq!(gai::getaddrinfo(&ascii_only, Some("bücher.test".as_bytes()), None, Some(hints(gai::AI_IDN, 2, 1, 0))).err(), Some(GaiError::Code(gai::EAI_IDN_ENCODE)), "not in the locale's character set");
+        let mut sa = [0u8; 16];
+        sa[..2].copy_from_slice(&2u16.to_ne_bytes());
+        sa[4..8].copy_from_slice(&[192, 0, 2, 50]);
+        let n = gai::getnameinfo(&ctx, &sa, gai::NI_IDN | gai::NI_NAMEREQD, true, false).unwrap();
+        assert_eq!(n.host.as_deref(), Some("bücher.test".as_bytes()));
+        let n = gai::getnameinfo(&ascii_only, &sa, gai::NI_IDN | gai::NI_NAMEREQD, true, false).unwrap();
+        assert_eq!(n.host.as_deref(), Some(&b"xn--bcher-kva.test"[..]), "kept in ASCII when the locale cannot show it");
+    });
 }
 
 #[test]
@@ -634,7 +650,7 @@ fn s16_2_c_3() {
     let text = format!("{rows}precedence ::ffff:0:0/96 100\nlabel ::/0 77\nscopev4 ::ffff:198.51.100.0/120 3\n");
     let fx = Fx::new("gai_rows");
     std::fs::write(fx.dir.join("gai.conf"), &text).unwrap();
-    let held = gai::GaiConf::new().policy(&CSys, &niji_boundary::heap::KernelPages, fx.paths.gai_conf);
+    let held = niji_boundary::heap::KernelPages::with(|pages| gai::GaiConf::new().policy(&CSys, pages, fx.paths.gai_conf));
     for (what, q) in [("parsed", Policy::parse(text.as_bytes())), ("held", held)] {
         assert_eq!(q.precedence.entries().len(), 40, "{what}");
         assert_eq!(q.precedence.lookup(&a("::ffff:192.0.2.1")), Some(100), "{what}: the 40th row");
@@ -668,7 +684,7 @@ fn gni(fx: &Fx, addr: &str, port: u16, flags: i32) -> Result<(String, String), i
         }
     }
     sa[2..4].copy_from_slice(&port.to_be_bytes());
-    match gai::getnameinfo(&fx.ctx(FILES), &sa, flags, true, true) {
+    match niji_boundary::heap::KernelPages::with(|pages| gai::getnameinfo(&fx.ctx(pages, FILES), &sa, flags, true, true)) {
         Ok(n) => Ok((String::from_utf8(n.host.unwrap().to_vec()).unwrap(), String::from_utf8(n.serv.unwrap().to_vec()).unwrap())),
         Err(GaiError::Code(c)) => Err(c),
         Err(GaiError::System(_)) => Err(gai::EAI_SYSTEM),
@@ -695,9 +711,11 @@ fn s16_2_c_4() {
     let own = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
     let want = if own.trim().ends_with(".example.org") { "host" } else { "host.example.org" };
     assert_eq!(gni(&fx, "192.0.2.20", 80, gai::NI_NOFQDN), s(want, "http"));
-    let c = fx.ctx(FILES);
-    assert_eq!(gai::getnameinfo(&c, &[2, 0, 0, 80], 0, true, true).err(), Some(GaiError::Code(gai::EAI_FAMILY)), "a short address");
-    assert!(gai::getnameinfo(&c, &[0u8; 16], 0, false, false).is_err(), "AF_UNSPEC is no Internet address");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        assert_eq!(gai::getnameinfo(&c, &[2, 0, 0, 80], 0, true, true).err(), Some(GaiError::Code(gai::EAI_FAMILY)), "a short address");
+        assert!(gai::getnameinfo(&c, &[0u8; 16], 0, false, false).is_err(), "AF_UNSPEC is no Internet address");
+    });
 }
 
 #[test]
@@ -771,16 +789,18 @@ fn unsafe_free_copy(addr: usize) -> niji_abi::layout::struct_addrinfo {
 #[test]
 fn s16_2_f_0() {
     let fx = Fx::new("errors");
-    let c = fx.ctx(FILES);
-    // The codes are returned, not stored in errno.
-    niji_boundary::errno::set_raw(0);
-    assert_eq!(gai(&fx, Some("nonesuch"), Some("80"), hints(0, 0, 1, 0)), Err(gai::EAI_NONAME));
-    assert_eq!(niji_boundary::errno::get(), 0);
-    let unavailable = Ctx { config: Config::parse(b"hosts: x\n"), ..c };
-    assert_eq!(gai::getaddrinfo(&unavailable, Some(b"alpha"), None, None).err(), Some(GaiError::Code(gai::EAI_FAIL)), "no source available");
-    let missing = Paths { hosts: b"/nonexistent/hosts\0", ..fx.paths };
-    let gone = Ctx { paths: &missing, ..c };
-    assert_eq!(gai::getaddrinfo(&gone, Some(b"alpha"), None, None).err(), Some(GaiError::System(Errno::ENOENT)), "EAI_SYSTEM: the error in errno");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        // The codes are returned, not stored in errno.
+        niji_boundary::errno::set_raw(0);
+        assert_eq!(gai(&fx, Some("nonesuch"), Some("80"), hints(0, 0, 1, 0)), Err(gai::EAI_NONAME));
+        assert_eq!(niji_boundary::errno::get(), 0);
+        let unavailable = Ctx { config: Config::parse(b"hosts: x\n"), ..c };
+        assert_eq!(gai::getaddrinfo(&unavailable, Some(b"alpha"), None, None).err(), Some(GaiError::Code(gai::EAI_FAIL)), "no source available");
+        let missing = Paths { hosts: b"/nonexistent/hosts\0", ..fx.paths };
+        let gone = Ctx { paths: &missing, ..c };
+        assert_eq!(gai::getaddrinfo(&gone, Some(b"alpha"), None, None).err(), Some(GaiError::System(Errno::ENOENT)), "EAI_SYSTEM: the error in errno");
+    });
     assert_eq!(gai::of_lookup(LookupError::TryAgain), GaiError::Code(gai::EAI_AGAIN));
     assert_eq!(gai::of_lookup(LookupError::NoData), GaiError::Code(gai::EAI_NODATA));
     assert_eq!(gai::of_lookup(LookupError::Os(Errno::ENOMEM)), GaiError::Code(gai::EAI_MEMORY));
@@ -863,41 +883,43 @@ fn s16_2_g_0() {
 #[test]
 fn s16_3_c_0() {
     let fx = Fx::new("hosts");
-    let c = fx.ctx(FILES);
-    let ok = |s: &str| Ok(s.to_string());
-    assert_eq!(host(netdb::host_by_name(&c, b"ALPHA", Family::V4)), ok("alpha [alpha.example.org,a1] 192.0.2.1"), "names match without regard to case");
-    assert_eq!(host(netdb::host_by_name(&c, b"beta", Family::V4)), ok("beta [] 192.0.2.2"), "the first line wins");
-    assert_eq!(host(netdb::host_by_name(&c, b"gamma", Family::V6)), ok("gamma [gamma6] 2001:db8::10"));
-    assert_eq!(host(netdb::host_by_name(&c, b"gamma6", Family::V4)), Err(LookupError::NotFound));
-    assert_eq!(host(netdb::host_by_name(&c, b"badaddr", Family::V4)), Err(LookupError::NotFound), "a line whose address does not parse");
-    assert_eq!(host(netdb::host_by_name(&c, b"", Family::V4)), Err(LookupError::NotFound), "an empty name");
-    assert_eq!(host(netdb::host_by_name(&c, b"0x7f.1", Family::V4)), ok("0x7f.1 [] 127.0.0.1"), "inet_aton's forms, answered without the file");
-    assert_eq!(host(netdb::host_by_name(&c, b"::1", Family::V4)), Err(LookupError::NotFound));
-    let multi = Ctx { multi: true, config: c.config.try_clone().unwrap(), ..c };
-    assert_eq!(host(netdb::host_by_name(&multi, b"beta", Family::V4)), ok("beta [b3] 192.0.2.2,192.0.2.3"), "multi on: every line");
-    assert_eq!(host(netdb::host_by_name(&multi, b"gamma", Family::Any)), ok("gamma [gamma6] 2001:db8::10,192.0.2.4"));
-    assert!(niji_legacy::nss::multi_of(b"order hosts,bind\nmulti on\n") && !niji_legacy::nss::multi_of(b"multi off\n"));
-    assert_eq!(host(netdb::host_by_addr(&c, Ip::V4([192, 0, 2, 3]))), ok("beta [b3] 192.0.2.3"));
-    assert_eq!(host(netdb::host_by_addr(&c, Ip::V6(Ip::V4([192, 0, 2, 1]).to_v6()))), ok("alpha [alpha.example.org,a1] ::ffff:192.0.2.1"), "a mapped address");
-    // Networks: right-aligned numbers, found both ways.
-    assert_eq!(netdb::net_by_name(&c, b"EXNET", |n| (n.name.to_vec(), n.number)), Ok((b"example".to_vec(), 0xc00002)));
-    assert_eq!(netdb::net_by_addr(&c, 0x7f, 2, |n| n.name.to_vec()), Ok(b"loopback".to_vec()));
-    assert_eq!(netdb::net_by_addr(&c, 0x7f, 10, |n| n.name.to_vec()), Err(LookupError::NotFound), "AF_INET only");
-    assert_eq!(netdb::net_by_name(&c, b"bad", |_| ()), Err(LookupError::NotFound));
-    // The enumerations are process-wide: in a child.
-    if !in_child("s16_3_c_0") {
-        return;
-    }
-    let mut seen = Vec::new();
-    while let Some(l) = netdb::next_host(&c, |l| niji_legacy::cursors::Step::Take(format!("{} {:?}", String::from_utf8_lossy(l.name), l.addr.family()))).unwrap() {
-        seen.push(l);
-    }
-    assert_eq!(seen, ["localhost V4", "localhost V6", "alpha V4", "beta V4", "beta V4", "gamma V6", "gamma V4", " V4", "host.example.org V4"], "every line in its family");
-    let mut nets = Vec::new();
-    while let Some(n) = netdb::next_net(&c, |n| niji_legacy::cursors::Step::Take(n.number)).unwrap() {
-        nets.push(n);
-    }
-    assert_eq!(nets, [0x7f, 0xc00002]);
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        let ok = |s: &str| Ok(s.to_string());
+        assert_eq!(host(netdb::host_by_name(&c, b"ALPHA", Family::V4)), ok("alpha [alpha.example.org,a1] 192.0.2.1"), "names match without regard to case");
+        assert_eq!(host(netdb::host_by_name(&c, b"beta", Family::V4)), ok("beta [] 192.0.2.2"), "the first line wins");
+        assert_eq!(host(netdb::host_by_name(&c, b"gamma", Family::V6)), ok("gamma [gamma6] 2001:db8::10"));
+        assert_eq!(host(netdb::host_by_name(&c, b"gamma6", Family::V4)), Err(LookupError::NotFound));
+        assert_eq!(host(netdb::host_by_name(&c, b"badaddr", Family::V4)), Err(LookupError::NotFound), "a line whose address does not parse");
+        assert_eq!(host(netdb::host_by_name(&c, b"", Family::V4)), Err(LookupError::NotFound), "an empty name");
+        assert_eq!(host(netdb::host_by_name(&c, b"0x7f.1", Family::V4)), ok("0x7f.1 [] 127.0.0.1"), "inet_aton's forms, answered without the file");
+        assert_eq!(host(netdb::host_by_name(&c, b"::1", Family::V4)), Err(LookupError::NotFound));
+        let multi = Ctx { multi: true, config: c.config.try_clone().unwrap(), ..c };
+        assert_eq!(host(netdb::host_by_name(&multi, b"beta", Family::V4)), ok("beta [b3] 192.0.2.2,192.0.2.3"), "multi on: every line");
+        assert_eq!(host(netdb::host_by_name(&multi, b"gamma", Family::Any)), ok("gamma [gamma6] 2001:db8::10,192.0.2.4"));
+        assert!(niji_legacy::nss::multi_of(b"order hosts,bind\nmulti on\n") && !niji_legacy::nss::multi_of(b"multi off\n"));
+        assert_eq!(host(netdb::host_by_addr(&c, Ip::V4([192, 0, 2, 3]))), ok("beta [b3] 192.0.2.3"));
+        assert_eq!(host(netdb::host_by_addr(&c, Ip::V6(Ip::V4([192, 0, 2, 1]).to_v6()))), ok("alpha [alpha.example.org,a1] ::ffff:192.0.2.1"), "a mapped address");
+        // Networks: right-aligned numbers, found both ways.
+        assert_eq!(netdb::net_by_name(&c, b"EXNET", |n| (n.name.to_vec(), n.number)), Ok((b"example".to_vec(), 0xc00002)));
+        assert_eq!(netdb::net_by_addr(&c, 0x7f, 2, |n| n.name.to_vec()), Ok(b"loopback".to_vec()));
+        assert_eq!(netdb::net_by_addr(&c, 0x7f, 10, |n| n.name.to_vec()), Err(LookupError::NotFound), "AF_INET only");
+        assert_eq!(netdb::net_by_name(&c, b"bad", |_| ()), Err(LookupError::NotFound));
+        // The enumerations are process-wide: in a child.
+        if !in_child("s16_3_c_0") {
+            return;
+        }
+        let mut seen = Vec::new();
+        while let Some(l) = netdb::next_host(&c, |l| niji_legacy::cursors::Step::Take(format!("{} {:?}", String::from_utf8_lossy(l.name), l.addr.family()))).unwrap() {
+            seen.push(l);
+        }
+        assert_eq!(seen, ["localhost V4", "localhost V6", "alpha V4", "beta V4", "beta V4", "gamma V6", "gamma V4", " V4", "host.example.org V4"], "every line in its family");
+        let mut nets = Vec::new();
+        while let Some(n) = netdb::next_net(&c, |n| niji_legacy::cursors::Step::Take(n.number)).unwrap() {
+            nets.push(n);
+        }
+        assert_eq!(nets, [0x7f, 0xc00002]);
+    });
 }
 
 #[test]
@@ -989,21 +1011,23 @@ fn s16_4_c_0() {
     // The `dns` source answers host lookups from the same client (D-16.1).
     let fx = Fx::new("dnssrc");
     let r = Resolver { conf: rconf(srv.port), aliases: None };
-    let ctx = Ctx { dns: Some(&r), ..fx.ctx("hosts: dns\n") };
-    assert_eq!(host(netdb::host_lookup(&ctx, b"cname.test", Family::V4)), Ok("a.test [cname.test] 192.0.2.10".into()));
-    assert_eq!(host(netdb::host_lookup(&ctx, b"both.test", Family::Any)), Ok("both.test [] 2001:db8::21,192.0.2.11".into()), "AAAA and A, IPv6 first");
-    assert_eq!(host(netdb::host_lookup(&ctx, b"aaaa.test", Family::V4)), Err(LookupError::NoData));
-    assert_eq!(host(netdb::host_lookup(&ctx, b"nx.test", Family::V4)), Err(LookupError::NotFound));
-    assert_eq!(host(netdb::host_lookup(&ctx, b"servfail.test", Family::V4)), Err(LookupError::TryAgain));
-    assert_eq!(host(netdb::host_lookup(&ctx, b"b\xc3\xbccher.test", Family::V4)), Err(LookupError::NotFound), "not a host name: not asked");
-    assert_eq!(host(netdb::host_lookup_addr(&ctx, Ip::V4([192, 0, 2, 10]))), Ok("a.test [] 192.0.2.10".into()));
-    let unreachable = Resolver { conf: rconf(dns_server::closed_port()), aliases: None };
-    let ctx = Ctx { dns: Some(&unreachable), ..fx.ctx("hosts: dns\n") };
-    // No server reachable: `unavail` for the rules, TRY_AGAIN / EAI_AGAIN for the caller
-    // (observed, spec/behaviour/gai-down.md).
-    let e = host(netdb::host_lookup(&ctx, b"a.test", Family::V4));
-    assert_eq!(e, Err(LookupError::Unreachable), "no server reachable");
-    assert_eq!(LookupError::Unreachable.status(), nss::Status::Unavail, "unavail for the rules");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = Ctx { dns: Some(&r), ..fx.ctx(pages, "hosts: dns\n") };
+        assert_eq!(host(netdb::host_lookup(&ctx, b"cname.test", Family::V4)), Ok("a.test [cname.test] 192.0.2.10".into()));
+        assert_eq!(host(netdb::host_lookup(&ctx, b"both.test", Family::Any)), Ok("both.test [] 2001:db8::21,192.0.2.11".into()), "AAAA and A, IPv6 first");
+        assert_eq!(host(netdb::host_lookup(&ctx, b"aaaa.test", Family::V4)), Err(LookupError::NoData));
+        assert_eq!(host(netdb::host_lookup(&ctx, b"nx.test", Family::V4)), Err(LookupError::NotFound));
+        assert_eq!(host(netdb::host_lookup(&ctx, b"servfail.test", Family::V4)), Err(LookupError::TryAgain));
+        assert_eq!(host(netdb::host_lookup(&ctx, b"b\xc3\xbccher.test", Family::V4)), Err(LookupError::NotFound), "not a host name: not asked");
+        assert_eq!(host(netdb::host_lookup_addr(&ctx, Ip::V4([192, 0, 2, 10]))), Ok("a.test [] 192.0.2.10".into()));
+        let unreachable = Resolver { conf: rconf(dns_server::closed_port()), aliases: None };
+        let ctx = Ctx { dns: Some(&unreachable), ..fx.ctx(pages, "hosts: dns\n") };
+        // No server reachable: `unavail` for the rules, TRY_AGAIN / EAI_AGAIN for the caller
+        // (observed, spec/behaviour/gai-down.md).
+        let e = host(netdb::host_lookup(&ctx, b"a.test", Family::V4));
+        assert_eq!(e, Err(LookupError::Unreachable), "no server reachable");
+        assert_eq!(LookupError::Unreachable.status(), nss::Status::Unavail, "unavail for the rules");
+    });
 }
 
 #[test]
@@ -1103,8 +1127,10 @@ fn s16_4_c_1_4() {
     conf.sort = c.sort;
     let fx = Fx::new("sortlist");
     let r = Resolver { conf, aliases: None };
-    let ctx = Ctx { dns: Some(&r), ..fx.ctx("hosts: dns\n") };
-    assert_eq!(host(netdb::host_lookup(&ctx, b"multi.test", Family::V4)), Ok("multi.test [] 130.155.161.1,11.1.1.1,192.0.2.12".into()));
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let ctx = Ctx { dns: Some(&r), ..fx.ctx(pages, "hosts: dns\n") };
+        assert_eq!(host(netdb::host_lookup(&ctx, b"multi.test", Family::V4)), Ok("multi.test [] 130.155.161.1,11.1.1.1,192.0.2.12".into()));
+    });
 }
 
 #[test]
@@ -1324,40 +1350,42 @@ fn s16_4_f_0() {
 #[test]
 fn s16_5_c_0() {
     let fx = Fx::new("svc");
-    let c = fx.ctx(FILES);
-    assert_eq!(netdb::serv_by_name(&c, b"www", Some(b"tcp"), |s| (s.name.to_vec(), s.port)), Ok((b"http".to_vec(), 80)), "by alias");
-    assert_eq!(netdb::serv_by_name(&c, b"echo", None, |s| s.proto.to_vec()), Ok(b"tcp".to_vec()), "the first entry of the name");
-    assert_eq!(netdb::serv_by_name(&c, b"ECHO", Some(b"tcp"), |_| ()), Err(LookupError::NotFound), "service names are case-sensitive");
-    assert_eq!(netdb::serv_by_name(&c, b"badport", None, |_| ()), Err(LookupError::NotFound), "a port beyond 65535 is no entry");
-    assert_eq!(netdb::serv_by_port(&c, 5000, None, |s| s.proto.to_vec()), Ok(b"udp".to_vec()));
-    assert_eq!(niji_boundary::netdb::port_of(i32::from(80u16.to_be())), 80, "getservbyport's network-order port");
-    assert_eq!(netdb::proto_by_name(&c, b"Udp", |p| p.number), Ok(17), "protocol names ignore case");
-    assert_eq!(netdb::proto_by_number(&c, 132, |p| p.name.to_vec()), Ok(b"sctp".to_vec()));
-    assert_eq!(netdb::rpc_by_name(&c, b"sunrpc", |p| p.number), Ok(100000));
-    assert_eq!(netdb::rpc_by_name(&c, b"PORTMAP", |p| p.number), Err(LookupError::NotFound));
-    assert_eq!(netdb::rpc_by_number(&c, 100003, |p| p.name.to_vec()), Ok(b"nfs".to_vec()));
-    // Netgroups: triples, nested groups, loops.
-    use niji_legacy::nss::{in_netgroup as inn, netgroup};
-    assert!(inn(&c, b"trusted", Some(b"alpha"), Some(b"alice"), Some(b"EXAMPLE.org")));
-    assert!(inn(&c, b"trusted", Some(b"BETA"), None, None), "hosts ignore case");
-    assert!(!inn(&c, b"trusted", Some(b"beta"), Some(b"x"), None), "`-` matches no value");
-    assert!(inn(&c, b"trusted", Some(b"gamma"), Some(b"bob"), None), "nested groups");
-    assert!(!inn(&c, b"trusted", None, Some(b"BOB"), None), "users are case-sensitive");
-    assert!(!inn(&c, b"empty", None, None, None));
-    assert!(!inn(&c, b"loop1", Some(b"x"), None, None), "a loop ends");
-    let t = netgroup(&c, b"trusted").unwrap();
-    assert_eq!(t.len(), 3);
-    assert_eq!(t.get(1).unwrap(), [Some(&b"beta"[..]), Some(&b"-"[..]), None]);
-    assert_eq!(netgroup(&c, b"nonesuch").err(), Some(LookupError::NotFound));
-    // The enumeration (a cursor of its own).
-    let cur = niji_legacy::nss::NetgroupCursor::new();
-    assert!(cur.set(&c, b"trusted") && !cur.set(&c, b"nonesuch") && cur.set(&c, b"trusted"));
-    let mut seen = Vec::new();
-    while let Some(Some(h)) = cur.next(&c, |t| Some(t[0].map(<[u8]>::to_vec))).unwrap() {
-        seen.push(h);
-    }
-    assert_eq!(seen, [Some(b"alpha".to_vec()), Some(b"beta".to_vec()), Some(b"gamma".to_vec())]);
-    assert!(cur.set(&c, b"empty") && cur.next(&c, |_| Some(())).unwrap().is_none(), "a known empty group");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        assert_eq!(netdb::serv_by_name(&c, b"www", Some(b"tcp"), |s| (s.name.to_vec(), s.port)), Ok((b"http".to_vec(), 80)), "by alias");
+        assert_eq!(netdb::serv_by_name(&c, b"echo", None, |s| s.proto.to_vec()), Ok(b"tcp".to_vec()), "the first entry of the name");
+        assert_eq!(netdb::serv_by_name(&c, b"ECHO", Some(b"tcp"), |_| ()), Err(LookupError::NotFound), "service names are case-sensitive");
+        assert_eq!(netdb::serv_by_name(&c, b"badport", None, |_| ()), Err(LookupError::NotFound), "a port beyond 65535 is no entry");
+        assert_eq!(netdb::serv_by_port(&c, 5000, None, |s| s.proto.to_vec()), Ok(b"udp".to_vec()));
+        assert_eq!(niji_boundary::netdb::port_of(i32::from(80u16.to_be())), 80, "getservbyport's network-order port");
+        assert_eq!(netdb::proto_by_name(&c, b"Udp", |p| p.number), Ok(17), "protocol names ignore case");
+        assert_eq!(netdb::proto_by_number(&c, 132, |p| p.name.to_vec()), Ok(b"sctp".to_vec()));
+        assert_eq!(netdb::rpc_by_name(&c, b"sunrpc", |p| p.number), Ok(100000));
+        assert_eq!(netdb::rpc_by_name(&c, b"PORTMAP", |p| p.number), Err(LookupError::NotFound));
+        assert_eq!(netdb::rpc_by_number(&c, 100003, |p| p.name.to_vec()), Ok(b"nfs".to_vec()));
+        // Netgroups: triples, nested groups, loops.
+        use niji_legacy::nss::{in_netgroup as inn, netgroup};
+        assert!(inn(&c, b"trusted", Some(b"alpha"), Some(b"alice"), Some(b"EXAMPLE.org")));
+        assert!(inn(&c, b"trusted", Some(b"BETA"), None, None), "hosts ignore case");
+        assert!(!inn(&c, b"trusted", Some(b"beta"), Some(b"x"), None), "`-` matches no value");
+        assert!(inn(&c, b"trusted", Some(b"gamma"), Some(b"bob"), None), "nested groups");
+        assert!(!inn(&c, b"trusted", None, Some(b"BOB"), None), "users are case-sensitive");
+        assert!(!inn(&c, b"empty", None, None, None));
+        assert!(!inn(&c, b"loop1", Some(b"x"), None, None), "a loop ends");
+        let t = netgroup(&c, b"trusted").unwrap();
+        assert_eq!(t.len(), 3);
+        assert_eq!(t.get(1).unwrap(), [Some(&b"beta"[..]), Some(&b"-"[..]), None]);
+        assert_eq!(netgroup(&c, b"nonesuch").err(), Some(LookupError::NotFound));
+        // The enumeration (a cursor of its own).
+        let cur = niji_legacy::nss::NetgroupCursor::new();
+        assert!(cur.set(&c, b"trusted") && !cur.set(&c, b"nonesuch") && cur.set(&c, b"trusted"));
+        let mut seen = Vec::new();
+        while let Some(Some(h)) = cur.next(&c, |t| Some(t[0].map(<[u8]>::to_vec))).unwrap() {
+            seen.push(h);
+        }
+        assert_eq!(seen, [Some(b"alpha".to_vec()), Some(b"beta".to_vec()), Some(b"gamma".to_vec())]);
+        assert!(cur.set(&c, b"empty") && cur.next(&c, |_| Some(())).unwrap().is_none(), "a known empty group");
+    });
 }
 
 /// The `/etc/rpc` malformed-line corpus; every expectation below was probed on the reference
@@ -1395,53 +1423,55 @@ fn rpc_malformed_line_corpus() {
     use niji_legacy::cursors::{Step, RPC_CURSOR};
     let fx = Fx::new("rpc");
     std::fs::write(fx.dir.join("rpc"), rpc_corpus()).unwrap();
-    let c = fx.ctx(FILES);
-    type Ent = (String, i32, Vec<String>);
-    let s = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
-    let ent = |p: &niji::names::db::Numbered<'_, i32>| -> Ent { (s(p.name), p.number, p.aliases.clone().map(s).collect()) };
-    RPC_CURSOR.restart(&CSys, fx.paths.rpc).unwrap();
-    let mut all: Vec<Ent> = Vec::new();
-    while let Some(e) = netdb::next_rpc(&c, |p| Step::Take(ent(p))).unwrap() {
-        all.push(e);
-    }
-    RPC_CURSOR.end(&CSys);
-    let want: [(&str, i32, usize); 19] = [
-        ("portmapper", 100000, 3), ("nfs", 100003, 1), ("ypserv", 100004, 1), ("max", i32::MAX, 0), ("over", i32::MIN, 0),
-        ("lead", 100007, 0), ("indented", 100008, 1), ("tabbed", 100009, 2), ("dup", 100010, 1), ("dup", 100011, 1),
-        ("other", 100010, 1), ("plus", 100012, 0), ("cr", 100014, 1), ("vt", 100015, 1), ("ff", 100019, 1),
-        ("long", 100016, 1500), ("alias", 100017, 1), ("zero", 0, 0), ("last", 100018, 1),
-    ];
-    let got: Vec<(&str, i32, usize)> = all.iter().map(|e| (e.0.as_str(), e.1, e.2.len())).collect();
-    assert_eq!(got, want, "getrpcent order, names, numbers and alias counts");
-    let aliases = |n: &str| all.iter().find(|e| e.0 == n).map(|e| e.2.clone()).unwrap();
-    assert_eq!(aliases("portmapper"), ["portmap", "sunrpc", "rpcbind"], "aliases are split");
-    assert_eq!(aliases("nfs"), ["nfsprog"], "a trailing comment is stripped");
-    assert_eq!(aliases("ypserv"), ["ypprog"], "a comment glued to a word is stripped");
-    assert_eq!(aliases("tabbed"), ["alias1", "alias2"], "tabs and spaces both separate");
-    assert_eq!((aliases("cr"), aliases("vt"), aliases("ff")), (vec!["crali".to_string()], vec!["vtali".to_string()], vec!["ffali".to_string()]));
-    let l = aliases("long");
-    assert_eq!((l.first().map(String::as_str), l.last().map(String::as_str)), (Some("a0"), Some("a1499")), "the over-long line");
-    assert_eq!(aliases("last"), ["lastali"], "the last line without a newline");
-    // By name: official names and aliases, case-sensitive, first match wins.
-    let by_name = |n: &[u8]| netdb::rpc_by_name(&c, n, |p| (s(p.name), p.number)).ok();
-    for (n, want) in [
-        (&b"rpcbind"[..], Some(("portmapper", 100000))), (b"PORTMAPPER", None), (b"ypprog", Some(("ypserv", 100004))),
-        (b"ypprog#glued", None), (b"mid", None), (b"nonum", None), (b"nonum2", None), (b"neg", None), (b"hex", None),
-        (b"big", None), (b"trail", None), (b"over", Some(("over", i32::MIN))), (b"ind", Some(("indented", 100008))),
-        (b"alias2", Some(("tabbed", 100009))), (b"dup", Some(("dup", 100010))), (b"a2", Some(("dup", 100011))),
-        (b"crali", Some(("cr", 100014))), (b"crali\r", None), (b"vtali", Some(("vt", 100015))), (b"a1499", Some(("long", 100016))),
-        (b"portmap", Some(("portmapper", 100000))), (b"lastali", Some(("last", 100018))), (b"", None), (b"commented", None),
-    ] {
-        assert_eq!(by_name(n), want.map(|(a, b)| (a.to_string(), b)), "getrpcbyname({})", String::from_utf8_lossy(n));
-    }
-    let by_number = |k: i32| netdb::rpc_by_number(&c, k, |p| s(p.name)).ok();
-    for (k, want) in [
-        (100005, None), (100006, None), (100007, Some("lead")), (100010, Some("dup")), (100011, Some("dup")), (100012, Some("plus")),
-        (100013, None), (100016, Some("long")), (100018, Some("last")), (100020, None), (0, Some("zero")), (-5, None), (103, None),
-        (i32::MAX, Some("max")), (i32::MIN, Some("over")),
-    ] {
-        assert_eq!(by_number(k), want.map(str::to_string), "getrpcbynumber({k})");
-    }
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        type Ent = (String, i32, Vec<String>);
+        let s = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        let ent = |p: &niji::names::db::Numbered<'_, i32>| -> Ent { (s(p.name), p.number, p.aliases.clone().map(s).collect()) };
+        RPC_CURSOR.restart(&CSys, fx.paths.rpc).unwrap();
+        let mut all: Vec<Ent> = Vec::new();
+        while let Some(e) = netdb::next_rpc(&c, |p| Step::Take(ent(p))).unwrap() {
+            all.push(e);
+        }
+        RPC_CURSOR.end(&CSys);
+        let want: [(&str, i32, usize); 19] = [
+            ("portmapper", 100000, 3), ("nfs", 100003, 1), ("ypserv", 100004, 1), ("max", i32::MAX, 0), ("over", i32::MIN, 0),
+            ("lead", 100007, 0), ("indented", 100008, 1), ("tabbed", 100009, 2), ("dup", 100010, 1), ("dup", 100011, 1),
+            ("other", 100010, 1), ("plus", 100012, 0), ("cr", 100014, 1), ("vt", 100015, 1), ("ff", 100019, 1),
+            ("long", 100016, 1500), ("alias", 100017, 1), ("zero", 0, 0), ("last", 100018, 1),
+        ];
+        let got: Vec<(&str, i32, usize)> = all.iter().map(|e| (e.0.as_str(), e.1, e.2.len())).collect();
+        assert_eq!(got, want, "getrpcent order, names, numbers and alias counts");
+        let aliases = |n: &str| all.iter().find(|e| e.0 == n).map(|e| e.2.clone()).unwrap();
+        assert_eq!(aliases("portmapper"), ["portmap", "sunrpc", "rpcbind"], "aliases are split");
+        assert_eq!(aliases("nfs"), ["nfsprog"], "a trailing comment is stripped");
+        assert_eq!(aliases("ypserv"), ["ypprog"], "a comment glued to a word is stripped");
+        assert_eq!(aliases("tabbed"), ["alias1", "alias2"], "tabs and spaces both separate");
+        assert_eq!((aliases("cr"), aliases("vt"), aliases("ff")), (vec!["crali".to_string()], vec!["vtali".to_string()], vec!["ffali".to_string()]));
+        let l = aliases("long");
+        assert_eq!((l.first().map(String::as_str), l.last().map(String::as_str)), (Some("a0"), Some("a1499")), "the over-long line");
+        assert_eq!(aliases("last"), ["lastali"], "the last line without a newline");
+        // By name: official names and aliases, case-sensitive, first match wins.
+        let by_name = |n: &[u8]| netdb::rpc_by_name(&c, n, |p| (s(p.name), p.number)).ok();
+        for (n, want) in [
+            (&b"rpcbind"[..], Some(("portmapper", 100000))), (b"PORTMAPPER", None), (b"ypprog", Some(("ypserv", 100004))),
+            (b"ypprog#glued", None), (b"mid", None), (b"nonum", None), (b"nonum2", None), (b"neg", None), (b"hex", None),
+            (b"big", None), (b"trail", None), (b"over", Some(("over", i32::MIN))), (b"ind", Some(("indented", 100008))),
+            (b"alias2", Some(("tabbed", 100009))), (b"dup", Some(("dup", 100010))), (b"a2", Some(("dup", 100011))),
+            (b"crali", Some(("cr", 100014))), (b"crali\r", None), (b"vtali", Some(("vt", 100015))), (b"a1499", Some(("long", 100016))),
+            (b"portmap", Some(("portmapper", 100000))), (b"lastali", Some(("last", 100018))), (b"", None), (b"commented", None),
+        ] {
+            assert_eq!(by_name(n), want.map(|(a, b)| (a.to_string(), b)), "getrpcbyname({})", String::from_utf8_lossy(n));
+        }
+        let by_number = |k: i32| netdb::rpc_by_number(&c, k, |p| s(p.name)).ok();
+        for (k, want) in [
+            (100005, None), (100006, None), (100007, Some("lead")), (100010, Some("dup")), (100011, Some("dup")), (100012, Some("plus")),
+            (100013, None), (100016, Some("long")), (100018, Some("last")), (100020, None), (0, Some("zero")), (-5, None), (103, None),
+            (i32::MAX, Some("max")), (i32::MIN, Some("over")),
+        ] {
+            assert_eq!(by_number(k), want.map(str::to_string), "getrpcbynumber({k})");
+        }
+    });
     // Run here, not as its own test: RPC_CURSOR is process-wide, and two tests iterating it at
     // once would interleave.
     rpc_last_line_without_newline();
@@ -1469,30 +1499,32 @@ fn rpc_last_line_without_newline() {
     for (text, want, absent_names, absent_numbers) in cases {
         let fx = Fx::new("rpc-nonl");
         std::fs::write(fx.dir.join("rpc"), text).unwrap();
-        let c = fx.ctx(FILES);
-        RPC_CURSOR.restart(&CSys, fx.paths.rpc).unwrap();
-        let mut got: Vec<(String, i32, Vec<String>)> = Vec::new();
-        while let Some(e) = netdb::next_rpc(&c, |p| Step::Take((s(p.name), p.number, p.aliases.clone().map(s).collect()))).unwrap() {
-            got.push(e);
-        }
-        RPC_CURSOR.end(&CSys);
-        let want_ents: Vec<(String, i32, Vec<String>)> =
-            want.iter().map(|(n, k, a)| (n.to_string(), *k, a.iter().map(|x| x.to_string()).collect())).collect();
-        assert_eq!(got, want_ents, "getrpcent over {text:?}: the last line without a newline is an entry like any other");
-        let by_name = |n: &str| netdb::rpc_by_name(&c, n.as_bytes(), |p| (s(p.name), p.number)).ok();
-        let by_number = |k: i32| netdb::rpc_by_number(&c, k, |p| s(p.name)).ok();
-        for (name, number, aliases) in want {
-            for n in std::iter::once(name).chain(aliases.iter()) {
-                assert_eq!(by_name(n), Some((name.to_string(), *number)), "getrpcbyname({n:?}) over {text:?}: last line without a newline");
+        niji_boundary::heap::KernelPages::with(|pages| {
+            let c = fx.ctx(pages, FILES);
+            RPC_CURSOR.restart(&CSys, fx.paths.rpc).unwrap();
+            let mut got: Vec<(String, i32, Vec<String>)> = Vec::new();
+            while let Some(e) = netdb::next_rpc(&c, |p| Step::Take((s(p.name), p.number, p.aliases.clone().map(s).collect()))).unwrap() {
+                got.push(e);
             }
-            assert_eq!(by_number(*number), Some(name.to_string()), "getrpcbynumber({number}) over {text:?}: last line without a newline");
-        }
-        for n in absent_names {
-            assert_eq!(by_name(n), None, "getrpcbyname({n:?}) over {text:?} finds nothing");
-        }
-        for k in absent_numbers {
-            assert_eq!(by_number(*k), None, "getrpcbynumber({k}) over {text:?} finds nothing");
-        }
+            RPC_CURSOR.end(&CSys);
+            let want_ents: Vec<(String, i32, Vec<String>)> =
+                want.iter().map(|(n, k, a)| (n.to_string(), *k, a.iter().map(|x| x.to_string()).collect())).collect();
+            assert_eq!(got, want_ents, "getrpcent over {text:?}: the last line without a newline is an entry like any other");
+            let by_name = |n: &str| netdb::rpc_by_name(&c, n.as_bytes(), |p| (s(p.name), p.number)).ok();
+            let by_number = |k: i32| netdb::rpc_by_number(&c, k, |p| s(p.name)).ok();
+            for (name, number, aliases) in want {
+                for n in std::iter::once(name).chain(aliases.iter()) {
+                    assert_eq!(by_name(n), Some((name.to_string(), *number)), "getrpcbyname({n:?}) over {text:?}: last line without a newline");
+                }
+                assert_eq!(by_number(*number), Some(name.to_string()), "getrpcbynumber({number}) over {text:?}: last line without a newline");
+            }
+            for n in absent_names {
+                assert_eq!(by_name(n), None, "getrpcbyname({n:?}) over {text:?} finds nothing");
+            }
+            for k in absent_numbers {
+                assert_eq!(by_number(*k), None, "getrpcbynumber({k}) over {text:?} finds nothing");
+            }
+        });
     }
 }
 
@@ -1536,18 +1568,20 @@ fn s16_5_f_0() {
 #[test]
 fn s16_6_c_0() {
     let fx = Fx::new("aliases");
-    let c = fx.ctx(FILES);
-    let members = |n: &[u8]| niji_legacy::nss::alias(&c, n, |a| (a.name.to_vec(), a.members.iter().map(<[u8]>::to_vec).collect::<Vec<_>>()));
-    assert_eq!(members(b"ROOT"), Ok((b"root".to_vec(), vec![b"alice".to_vec(), b"bob".to_vec()])), "names ignore case; members trimmed");
-    assert_eq!(members(b"multi"), Ok((b"multi".to_vec(), vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec()])), "continuation lines");
-    assert_eq!(members(b"list"), Err(LookupError::NotFound), ":include: members are skipped; an entry without members is none");
-    // The enumeration is process-wide: in a child.
-    if !in_child("s16_6_c_0") {
-        return;
-    }
-    let mut seen = Vec::new();
-    while let Some(n) = netdb::next_alias(&c, |a| niji_legacy::cursors::Step::Take(a.name.to_vec())).unwrap() {
-        seen.push(n);
-    }
-    assert_eq!(seen, [b"postmaster".to_vec(), b"root".to_vec(), b"multi".to_vec()]);
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, FILES);
+        let members = |n: &[u8]| niji_legacy::nss::alias(&c, n, |a| (a.name.to_vec(), a.members.iter().map(<[u8]>::to_vec).collect::<Vec<_>>()));
+        assert_eq!(members(b"ROOT"), Ok((b"root".to_vec(), vec![b"alice".to_vec(), b"bob".to_vec()])), "names ignore case; members trimmed");
+        assert_eq!(members(b"multi"), Ok((b"multi".to_vec(), vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec()])), "continuation lines");
+        assert_eq!(members(b"list"), Err(LookupError::NotFound), ":include: members are skipped; an entry without members is none");
+        // The enumeration is process-wide: in a child.
+        if !in_child("s16_6_c_0") {
+            return;
+        }
+        let mut seen = Vec::new();
+        while let Some(n) = netdb::next_alias(&c, |a| niji_legacy::cursors::Step::Take(a.name.to_vec())).unwrap() {
+            seen.push(n);
+        }
+        assert_eq!(seen, [b"postmaster".to_vec(), b"root".to_vec(), b"multi".to_vec()]);
+    });
 }

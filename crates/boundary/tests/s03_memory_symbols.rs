@@ -859,22 +859,23 @@ fn kernel_pages_align_and_leave_placement_to_first_touch() {
     // Trace: no spec clause (the heap's kernel page source); D-3.28, M3.
     use niji_boundary::heap::KernelPages;
     use niji_rt::heap::{Pages, SEG};
-    let pages = KernelPages;
-    let a = pages.map(SEG, SEG, Some(0)).unwrap();
-    assert_eq!(a % SEG, 0, "aligned as asked (segments are found by address, D-3.28)");
-    fill(a as *mut c_void, 7, SEG);
-    let b = pages.map(3 * PAGE, PAGE, None).unwrap();
-    assert_eq!(bytes(b as *const c_void, 3 * PAGE), vec![0; 3 * PAGE], "fresh mappings read as zero");
-    // D-3.28: a mapping for a node's shard gets no memory policy of its own (no `mbind`, a call a
-    // sandbox may kill): the policy governing it is the one governing a mapping for no node,
-    // the process's, and the kernel places each page where it is first touched. Compared, not
-    // assumed: the test process may run under a policy of its own (numactl).
-    match (selftest::policy_of(a), selftest::policy_of(b)) {
-        (Ok(pa), Ok(pb)) => assert_eq!(pa, pb, "the node's mapping has a memory policy of its own (mode, first mask word)"),
-        (Err(e), _) | (_, Err(e)) => assert_eq!(e, niji_kernel::Errno::ENOSYS, "only a kernel without CONFIG_NUMA may refuse"),
-    }
-    pages.unmap(a, SEG);
-    pages.unmap(b, 3 * PAGE);
+    KernelPages::with(|pages| {
+        let a = pages.map(SEG, SEG, Some(0)).unwrap();
+        assert_eq!(a % SEG, 0, "aligned as asked (segments are found by address, D-3.28)");
+        fill(a as *mut c_void, 7, SEG);
+        let b = pages.map(3 * PAGE, PAGE, None).unwrap();
+        assert_eq!(bytes(b as *const c_void, 3 * PAGE), vec![0; 3 * PAGE], "fresh mappings read as zero");
+        // D-3.28: a mapping for a node's shard gets no memory policy of its own (no `mbind`, a call a
+        // sandbox may kill): the policy governing it is the one governing a mapping for no node,
+        // the process's, and the kernel places each page where it is first touched. Compared, not
+        // assumed: the test process may run under a policy of its own (numactl).
+        match (selftest::policy_of(a), selftest::policy_of(b)) {
+            (Ok(pa), Ok(pb)) => assert_eq!(pa, pb, "the node's mapping has a memory policy of its own (mode, first mask word)"),
+            (Err(e), _) | (_, Err(e)) => assert_eq!(e, niji_kernel::Errno::ENOSYS, "only a kernel without CONFIG_NUMA may refuse"),
+        }
+        pages.unmap(a, SEG);
+        pages.unmap(b, 3 * PAGE);
+    });
 }
 
 /// This process's address-space size (`/proc/self/statm` field 1, in pages), in bytes. Read
@@ -901,37 +902,38 @@ fn kernel_pages_map_aligned_under_an_address_space_limit() {
         use niji_boundary::heap::KernelPages;
         use niji_kernel::uapi::{Rlimit, MAP_ANONYMOUS, MAP_NORESERVE, MAP_PRIVATE, PROT_READ, PROT_WRITE, RLIMIT_AS, RLIM_INFINITY};
         use niji_rt::heap::{Pages, SEG};
-        let pages = KernelPages;
-        let (head, len) = (2 * PAGE, SEG / 4);
-        // Room for one SEG mapping and a quarter more, never for SEG plus its alignment.
-        let limit = vm_size() + (SEG + SEG / 4) as u64;
-        CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
-        let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
-        let over = CSys.mmap(0, 2 * SEG, PROT_READ | PROT_WRITE, flags, None, 0);
-        assert!(over.is_err(), "precondition: the limit refuses the over-mapping, so the exact path is taken");
-        let a = pages.map(SEG, SEG, None).unwrap_or(0);
-        assert_ne!(a, 0, "map: SEG bytes at a SEG boundary fit under the limit");
-        assert_eq!(a % SEG, 0, "map: aligned as asked");
-        fill(a as *mut c_void, 7, PAGE);
-        fill((a + SEG - PAGE) as *mut c_void, 7, PAGE);
-        assert_eq!(bytes((a + PAGE) as *const c_void, PAGE), vec![0; PAGE], "map: zero-filled");
-        pages.unmap(a, SEG);
-        let b = pages.map_room(head, len, SEG, SEG, None).unwrap_or(0);
-        assert_ne!(b, 0, "map_room: head + len bytes fit under the limit");
-        assert_eq!(b % SEG, 0, "map_room: the address after the head is aligned");
-        assert_eq!(bytes((b + len - PAGE) as *const c_void, PAGE), vec![0; PAGE], "map_room: zero-filled to its end");
-        fill((b - head) as *mut c_void, 7, head + len);
-        pages.unmap(b - head, head + len);
-        // Under the limit the exact path promises no room above, so `grow` gets a known hole: the
-        // upper half of a mapping of its own, given back.
-        let c = pages.map(2 * len, PAGE, None).unwrap_or(0);
-        assert_ne!(c, 0, "2 * len bytes fit under the limit");
-        pages.unmap(c + len, len);
-        assert!(!pages.grow(c, len, None), "grow: a taken range is never replaced");
-        assert!(pages.grow(c + len, len, None), "grow: a free range that fits the limit is mapped");
-        assert_eq!(bytes((c + 2 * len - PAGE) as *const c_void, PAGE), vec![0; PAGE], "grow: zero-filled");
-        fill((c + len) as *mut c_void, 7, len);
-        pages.unmap(c, 2 * len);
+        KernelPages::with(|pages| {
+            let (head, len) = (2 * PAGE, SEG / 4);
+            // Room for one SEG mapping and a quarter more, never for SEG plus its alignment.
+            let limit = vm_size() + (SEG + SEG / 4) as u64;
+            CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
+            let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+            let over = CSys.mmap(0, 2 * SEG, PROT_READ | PROT_WRITE, flags, None, 0);
+            assert!(over.is_err(), "precondition: the limit refuses the over-mapping, so the exact path is taken");
+            let a = pages.map(SEG, SEG, None).unwrap_or(0);
+            assert_ne!(a, 0, "map: SEG bytes at a SEG boundary fit under the limit");
+            assert_eq!(a % SEG, 0, "map: aligned as asked");
+            fill(a as *mut c_void, 7, PAGE);
+            fill((a + SEG - PAGE) as *mut c_void, 7, PAGE);
+            assert_eq!(bytes((a + PAGE) as *const c_void, PAGE), vec![0; PAGE], "map: zero-filled");
+            pages.unmap(a, SEG);
+            let b = pages.map_room(head, len, SEG, SEG, None).unwrap_or(0);
+            assert_ne!(b, 0, "map_room: head + len bytes fit under the limit");
+            assert_eq!(b % SEG, 0, "map_room: the address after the head is aligned");
+            assert_eq!(bytes((b + len - PAGE) as *const c_void, PAGE), vec![0; PAGE], "map_room: zero-filled to its end");
+            fill((b - head) as *mut c_void, 7, head + len);
+            pages.unmap(b - head, head + len);
+            // Under the limit the exact path promises no room above, so `grow` gets a known hole: the
+            // upper half of a mapping of its own, given back.
+            let c = pages.map(2 * len, PAGE, None).unwrap_or(0);
+            assert_ne!(c, 0, "2 * len bytes fit under the limit");
+            pages.unmap(c + len, len);
+            assert!(!pages.grow(c, len, None), "grow: a taken range is never replaced");
+            assert!(pages.grow(c + len, len, None), "grow: a free range that fits the limit is mapped");
+            assert_eq!(bytes((c + 2 * len - PAGE) as *const c_void, PAGE), vec![0; PAGE], "grow: zero-filled");
+            fill((c + len) as *mut c_void, 7, len);
+            pages.unmap(c, 2 * len);
+        });
     });
 }
 
@@ -948,66 +950,67 @@ fn kernel_pages_map_aligned_past_a_gap_without_an_aligned_range() {
         use niji_boundary::heap::KernelPages;
         use niji_kernel::uapi::{Rlimit, MAP_ANONYMOUS, MAP_FIXED_NOREPLACE, MAP_NORESERVE, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE, RLIMIT_AS, RLIM_INFINITY};
         use niji_rt::heap::{Pages, SEG};
-        let pages = KernelPages;
-        let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
-        let pin = |at: usize| -> Option<usize> {
-            let got = CSys.mmap(at, PAGE, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0).ok()?.addr();
-            (got == at).then_some(got)
-        };
-        let mut pins = [0usize; 16];
-        let mut held = 0;
-        let mut keep = |p: Option<usize>| {
-            if let (Some(p), Some(slot)) = (p, pins.get_mut(held)) {
-                *slot = p;
-                held += 1;
+        KernelPages::with(|pages| {
+            let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+            let pin = |at: usize| -> Option<usize> {
+                let got = CSys.mmap(at, PAGE, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0).ok()?.addr();
+                (got == at).then_some(got)
+            };
+            let mut pins = [0usize; 16];
+            let mut held = 0;
+            let mut keep = |p: Option<usize>| {
+                if let (Some(p), Some(slot)) = (p, pins.get_mut(held)) {
+                    *slot = p;
+                    held += 1;
+                }
+            };
+            let probe = |len: usize| -> usize {
+                let p = CSys.mmap(0, len, PROT_READ | PROT_WRITE, flags, None, 0).map(|r| r.addr()).unwrap_or(0);
+                assert_ne!(p, 0, "a mapping before any limit");
+                pages.unmap(p, len);
+                p
+            };
+            // The gap: SEG + PAD bytes (PAD: the huge-page alignment a kernel may give anonymous
+            // mappings, which then only uses a gap of len + PAD), pinned by a page at each end, at
+            // `gap` with no multiple of SEG in [gap, gap + PAD]: room for SEG bytes, none aligned.
+            // Carved from the kernel's first choice for SEG + 3 * PAD bytes.
+            const PAD: usize = 2 << 20;
+            let r = probe(SEG + 3 * PAD);
+            let gap = if r % SEG != 0 && r % SEG < SEG - PAD { r } else { r + PAD + PAGE };
+            keep(pin(gap - PAGE));
+            keep(pin(gap + SEG + PAD));
+            // Higher gaps that fit SEG bytes but not SEG + 3 * PAD are split by a page in their
+            // middle until the kernel's first choice for SEG bytes is the gap.
+            let mut first = false;
+            for _ in 0..8 {
+                let q = probe(SEG);
+                if q >= gap && q < gap + SEG + PAD {
+                    first = true;
+                    break;
+                }
+                keep(pin(q + SEG / 2));
             }
-        };
-        let probe = |len: usize| -> usize {
-            let p = CSys.mmap(0, len, PROT_READ | PROT_WRITE, flags, None, 0).map(|r| r.addr()).unwrap_or(0);
-            assert_ne!(p, 0, "a mapping before any limit");
-            KernelPages.unmap(p, len);
-            p
-        };
-        // The gap: SEG + PAD bytes (PAD: the huge-page alignment a kernel may give anonymous
-        // mappings, which then only uses a gap of len + PAD), pinned by a page at each end, at
-        // `gap` with no multiple of SEG in [gap, gap + PAD]: room for SEG bytes, none aligned.
-        // Carved from the kernel's first choice for SEG + 3 * PAD bytes.
-        const PAD: usize = 2 << 20;
-        let r = probe(SEG + 3 * PAD);
-        let gap = if r % SEG != 0 && r % SEG < SEG - PAD { r } else { r + PAD + PAGE };
-        keep(pin(gap - PAGE));
-        keep(pin(gap + SEG + PAD));
-        // Higher gaps that fit SEG bytes but not SEG + 3 * PAD are split by a page in their
-        // middle until the kernel's first choice for SEG bytes is the gap.
-        let mut first = false;
-        for _ in 0..8 {
-            let q = probe(SEG);
-            if q >= gap && q < gap + SEG + PAD {
-                first = true;
-                break;
+            assert!(first, "precondition: the gap is the kernel's first choice for SEG bytes within 8 splits");
+            // Taken after the layout (its pins count), with nothing allocating until the check:
+            // room for SEG bytes (and the call's page blockers) and then exactly for the whole gap
+            // (SEG + PAD), never for the over-mapping; a page mapped after this figure fails the check.
+            let limit = vm_size() + (SEG + PAD) as u64;
+            CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
+            assert!(CSys.mmap(0, 2 * SEG, PROT_READ | PROT_WRITE, flags, None, 0).is_err(), "precondition: the limit refuses the over-mapping");
+            let a = pages.map(SEG, SEG, None).unwrap_or(0);
+            assert_ne!(a, 0, "map: an aligned SEG range from another gap fits under the limit");
+            assert_eq!(a % SEG, 0, "map: aligned as asked");
+            assert!(a + SEG <= gap || a >= gap + SEG + PAD, "map: never inside the pinned gap");
+            fill(a as *mut c_void, 7, PAGE);
+            pages.unmap(a, SEG);
+            let back_r = CSys.mmap(gap, SEG + PAD, PROT_READ | PROT_WRITE, flags | MAP_FIXED_NOREPLACE, None, 0).map(|r| r.addr());
+            // EEXIST: a page of the call's left in the gap; ENOMEM: the limit did not cover the layout.
+            assert_eq!(back_r, Ok(gap), "map: the pinned gap is whole again (no page of the call's left in it)");
+            pages.unmap(gap, SEG + PAD);
+            for &p in pins.get(..held).unwrap_or(&[]) {
+                pages.unmap(p, PAGE);
             }
-            keep(pin(q + SEG / 2));
-        }
-        assert!(first, "precondition: the gap is the kernel's first choice for SEG bytes within 8 splits");
-        // Taken after the layout (its pins count), with nothing allocating until the check:
-        // room for SEG bytes (and the call's page blockers) and then exactly for the whole gap
-        // (SEG + PAD), never for the over-mapping; a page mapped after this figure fails the check.
-        let limit = vm_size() + (SEG + PAD) as u64;
-        CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
-        assert!(CSys.mmap(0, 2 * SEG, PROT_READ | PROT_WRITE, flags, None, 0).is_err(), "precondition: the limit refuses the over-mapping");
-        let a = pages.map(SEG, SEG, None).unwrap_or(0);
-        assert_ne!(a, 0, "map: an aligned SEG range from another gap fits under the limit");
-        assert_eq!(a % SEG, 0, "map: aligned as asked");
-        assert!(a + SEG <= gap || a >= gap + SEG + PAD, "map: never inside the pinned gap");
-        fill(a as *mut c_void, 7, PAGE);
-        pages.unmap(a, SEG);
-        let back_r = CSys.mmap(gap, SEG + PAD, PROT_READ | PROT_WRITE, flags | MAP_FIXED_NOREPLACE, None, 0).map(|r| r.addr());
-        // EEXIST: a page of the call's left in the gap; ENOMEM: the limit did not cover the layout.
-        assert_eq!(back_r, Ok(gap), "map: the pinned gap is whole again (no page of the call's left in it)");
-        pages.unmap(gap, SEG + PAD);
-        for &p in pins.get(..held).unwrap_or(&[]) {
-            pages.unmap(p, PAGE);
-        }
+        });
     });
 }
 
@@ -1027,88 +1030,89 @@ fn kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken() {
         use niji_rt::heap::{Pages, SEG};
         const LATER: usize = 2304 << 10;
         const PAD: usize = 2 << 20;
-        let pages = KernelPages;
-        let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
-        let pin = |at: usize| -> Option<usize> {
-            let got = CSys.mmap(at, PAGE, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0).ok()?.addr();
-            (got == at).then_some(got)
-        };
-        // Below `top`, the largest range of 4 * SEG, 2 * SEG, ... down to LATER bytes that is free
-        // (MAP_FIXED_NOREPLACE): a higher gap is covered in a few calls whatever its size (a page
-        // per split took 57 for the 64 MiB the loader leaves when the process is libniji's).
-        let cover = |top: usize| -> Option<(usize, usize)> {
-            let mut size = 4 * SEG;
-            loop {
-                if let Some(at) = top.checked_sub(size)
-                    && let Ok(m) = CSys.mmap(at, size, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0) {
-                        if m.addr() == at {
-                            return Some((at, size));
+        KernelPages::with(|pages| {
+            let flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
+            let pin = |at: usize| -> Option<usize> {
+                let got = CSys.mmap(at, PAGE, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0).ok()?.addr();
+                (got == at).then_some(got)
+            };
+            // Below `top`, the largest range of 4 * SEG, 2 * SEG, ... down to LATER bytes that is free
+            // (MAP_FIXED_NOREPLACE): a higher gap is covered in a few calls whatever its size (a page
+            // per split took 57 for the 64 MiB the loader leaves when the process is libniji's).
+            let cover = |top: usize| -> Option<(usize, usize)> {
+                let mut size = 4 * SEG;
+                loop {
+                    if let Some(at) = top.checked_sub(size)
+                        && let Ok(m) = CSys.mmap(at, size, PROT_NONE, flags | MAP_FIXED_NOREPLACE, None, 0) {
+                            if m.addr() == at {
+                                return Some((at, size));
+                            }
+                            pages.unmap(m.addr(), size);
                         }
-                        KernelPages.unmap(m.addr(), size);
+                    if size == LATER {
+                        return None;
                     }
-                if size == LATER {
-                    return None;
+                    size = (size / 2).max(LATER);
                 }
-                size = (size / 2).max(LATER);
+            };
+            let mut pins = [(0usize, 0usize); 64];
+            let mut held = 0;
+            let mut keep = |p: Option<(usize, usize)>| {
+                if let (Some(p), Some(slot)) = (p, pins.get_mut(held)) {
+                    *slot = p;
+                    held += 1;
+                }
+            };
+            let pin = |at: usize| pin(at).map(|p| (p, PAGE));
+            let probe = |len: usize| -> usize {
+                let p = CSys.mmap(0, len, PROT_READ | PROT_WRITE, flags, None, 0).map(|r| r.addr()).unwrap_or(0);
+                assert_ne!(p, 0, "a mapping before any limit");
+                pages.unmap(p, len);
+                p
+            };
+            // In a free range of 3 * SEG: `down` the highest multiple of SEG at most 2 * SEG above its
+            // start (so `down + SEG` is in it or its upper end, and little of it lies above the
+            // gap), the gap [gap, gap + LATER + PAD) a quarter SEG above `down` (PAD: room for a
+            // huge-page aligned placement), pinned at each end, and a page pinned at `down` and at
+            // `down + SEG` (already taken when that is the range's end): the gap holds LATER bytes,
+            // no multiple of SEG fits LATER bytes in it, and both aligned candidates are taken.
+            let r = probe(3 * SEG);
+            let down = (r + 2 * SEG) & !(SEG - 1);
+            let gap = down + SEG / 4;
+            keep(pin(down));
+            keep(pin(down + SEG));
+            keep(pin(gap - PAGE));
+            keep(pin(gap + LATER + PAD));
+            // Higher gaps that fit LATER bytes are covered (from the probe's end down) until the gap
+            // is the kernel's first choice for LATER bytes.
+            let mut first = false;
+            for _ in 0..48 {
+                let q = probe(LATER);
+                if q >= gap && q < gap + LATER + PAD {
+                    first = true;
+                    break;
+                }
+                keep(cover(q + LATER).or_else(|| pin(q)));
             }
-        };
-        let mut pins = [(0usize, 0usize); 64];
-        let mut held = 0;
-        let mut keep = |p: Option<(usize, usize)>| {
-            if let (Some(p), Some(slot)) = (p, pins.get_mut(held)) {
-                *slot = p;
-                held += 1;
+            assert!(first, "precondition: the gap is the kernel's first choice for LATER bytes within 48 covers");
+            // Room for LATER bytes, the call's page blockers and the whole gap, never for the
+            // over-mapping (SEG + LATER and more).
+            let limit = vm_size() + (LATER + PAD) as u64;
+            CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
+            assert!(CSys.mmap(0, SEG, PROT_READ | PROT_WRITE, flags, None, 0).is_err(), "precondition: the limit refuses the over-mapping");
+            let a = pages.map_room(0, LATER, SEG, SEG, None).unwrap_or(0);
+            assert_ne!(a, 0, "map_room: an aligned later segment from another gap fits under the limit (blockers per round too few?)");
+            assert_eq!(a % SEG, 0, "map_room: aligned as asked");
+            assert!(a + LATER <= gap || a >= gap + LATER + PAD, "map_room: never inside the pinned gap");
+            fill(a as *mut c_void, 7, PAGE);
+            pages.unmap(a, LATER);
+            let back = CSys.mmap(gap, LATER + PAD, PROT_READ | PROT_WRITE, flags | MAP_FIXED_NOREPLACE, None, 0).map(|r| r.addr());
+            assert_eq!(back, Ok(gap), "map_room: the pinned gap is whole again (no blocker left in it)");
+            pages.unmap(gap, LATER + PAD);
+            for &(p, len) in pins.get(..held).unwrap_or(&[]) {
+                pages.unmap(p, len);
             }
-        };
-        let pin = |at: usize| pin(at).map(|p| (p, PAGE));
-        let probe = |len: usize| -> usize {
-            let p = CSys.mmap(0, len, PROT_READ | PROT_WRITE, flags, None, 0).map(|r| r.addr()).unwrap_or(0);
-            assert_ne!(p, 0, "a mapping before any limit");
-            KernelPages.unmap(p, len);
-            p
-        };
-        // In a free range of 3 * SEG: `down` the highest multiple of SEG at most 2 * SEG above its
-        // start (so `down + SEG` is in it or its upper end, and little of it lies above the
-        // gap), the gap [gap, gap + LATER + PAD) a quarter SEG above `down` (PAD: room for a
-        // huge-page aligned placement), pinned at each end, and a page pinned at `down` and at
-        // `down + SEG` (already taken when that is the range's end): the gap holds LATER bytes,
-        // no multiple of SEG fits LATER bytes in it, and both aligned candidates are taken.
-        let r = probe(3 * SEG);
-        let down = (r + 2 * SEG) & !(SEG - 1);
-        let gap = down + SEG / 4;
-        keep(pin(down));
-        keep(pin(down + SEG));
-        keep(pin(gap - PAGE));
-        keep(pin(gap + LATER + PAD));
-        // Higher gaps that fit LATER bytes are covered (from the probe's end down) until the gap
-        // is the kernel's first choice for LATER bytes.
-        let mut first = false;
-        for _ in 0..48 {
-            let q = probe(LATER);
-            if q >= gap && q < gap + LATER + PAD {
-                first = true;
-                break;
-            }
-            keep(cover(q + LATER).or_else(|| pin(q)));
-        }
-        assert!(first, "precondition: the gap is the kernel's first choice for LATER bytes within 48 covers");
-        // Room for LATER bytes, the call's page blockers and the whole gap, never for the
-        // over-mapping (SEG + LATER and more).
-        let limit = vm_size() + (LATER + PAD) as u64;
-        CSys.prlimit(0, RLIMIT_AS, Some(&Rlimit { cur: limit, max: RLIM_INFINITY })).unwrap();
-        assert!(CSys.mmap(0, SEG, PROT_READ | PROT_WRITE, flags, None, 0).is_err(), "precondition: the limit refuses the over-mapping");
-        let a = pages.map_room(0, LATER, SEG, SEG, None).unwrap_or(0);
-        assert_ne!(a, 0, "map_room: an aligned later segment from another gap fits under the limit (blockers per round too few?)");
-        assert_eq!(a % SEG, 0, "map_room: aligned as asked");
-        assert!(a + LATER <= gap || a >= gap + LATER + PAD, "map_room: never inside the pinned gap");
-        fill(a as *mut c_void, 7, PAGE);
-        pages.unmap(a, LATER);
-        let back = CSys.mmap(gap, LATER + PAD, PROT_READ | PROT_WRITE, flags | MAP_FIXED_NOREPLACE, None, 0).map(|r| r.addr());
-        assert_eq!(back, Ok(gap), "map_room: the pinned gap is whole again (no blocker left in it)");
-        pages.unmap(gap, LATER + PAD);
-        for &(p, len) in pins.get(..held).unwrap_or(&[]) {
-            pages.unmap(p, len);
-        }
+        });
     });
 }
 

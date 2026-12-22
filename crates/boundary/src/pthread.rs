@@ -47,7 +47,7 @@ fn affinity_of(a: &AttrWords<'_>) -> Option<(usize, usize)> {
     match a.affinity_block() {
         0 => None,
         block => {
-            let len = tb::words64(block, 1).first().map_or(0, |w| w.load(Relaxed));
+            let len = tb::with_words64(block, 1, |w| w.first().map_or(0, |w| w.load(Relaxed)));
             Some((block.wrapping_add(8), len))
         }
     }
@@ -61,10 +61,12 @@ fn free_block(block: usize) {
 
 /// A heap copy of `mask`: its length, then the bytes.
 fn copy_mask(al: Alloc<'_>, mask: &[u8]) -> KResult<usize> {
-    let block = niji_legacy::malloc_compat::malloc(heap::ctx(al), mask.len().saturating_add(8)).map_err(|_| Errno::ENOMEM)?;
-    if let Some(w) = tb::words64(block, 1).first() {
-        w.store(mask.len(), Relaxed);
-    }
+    let block = heap::with_ctx(al, |c| niji_legacy::malloc_compat::malloc(c, mask.len().saturating_add(8))).map_err(|_| Errno::ENOMEM)?;
+    tb::with_words64(block, 1, |w| {
+        if let Some(slot) = w.first() {
+            slot.store(mask.len(), Relaxed);
+        }
+    });
     conv::copy_mapped(core::ptr::from_ref(mask).cast::<u8>().expose_provenance(), block.wrapping_add(8), mask.len());
     Ok(block)
 }
@@ -212,14 +214,14 @@ pub fn attr_getaffinity(w: KResult<&[AtomicUsize]>, out: KResult<&mut [u8]>) -> 
     let out = out?;
     match affinity_of(&a) {
         None => conv::fill(out, 0xff),
-        Some((addr, len)) => {
-            let stored = conv::mapped_bytes(addr, len);
+        Some((addr, len)) => conv::with_mapped_bytes(addr, len, |stored| {
             if stored.get(out.len()..).is_some_and(|rest| rest.iter().any(|&b| b != 0)) {
                 return Err(Errno::EINVAL);
             }
             conv::fill(out, 0);
             let _ = conv::copy_units(out, stored);
-        }
+            Ok(())
+        })?,
     }
     Ok(())
 }
@@ -245,7 +247,7 @@ pub fn getattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()>
     let w = w?;
     let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
     let d = AttrWords::new(&DEFAULT_ATTR);
-    let copy = affinity_of(&d).map(|(addr, len)| copy_mask(al, conv::mapped_bytes(addr, len))).transpose()?;
+    let copy = affinity_of(&d).map(|(addr, len)| conv::with_mapped_bytes(addr, len, |b| copy_mask(al, b))).transpose()?;
     for (i, slot) in w.iter().enumerate().take(ATTR_NON_AFFINITY_WORDS) {
         slot.store(DEFAULT_ATTR.get(i).map_or(0, |x| x.load(Relaxed)), Relaxed);
     }
@@ -267,7 +269,7 @@ pub fn setattr_default(al: Alloc<'_>, w: KResult<&[AtomicUsize]>) -> KResult<()>
     if a.stackaddr() != 0 {
         return Err(Errno::EINVAL);
     }
-    let copy = affinity_of(&a).map(|(addr, len)| copy_mask(al, conv::mapped_bytes(addr, len))).transpose()?;
+    let copy = affinity_of(&a).map(|(addr, len)| conv::with_mapped_bytes(addr, len, |b| copy_mask(al, b))).transpose()?;
     let old = {
         let _g = DEFAULT_ATTR_LOCK.lock(&CSys);
         let d = AttrWords::new(&DEFAULT_ATTR);
@@ -301,53 +303,55 @@ pub fn setconcurrency(n: c_int) -> KResult<()> {
 /// object (the caller destroys it).
 pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let tp = usize::try_from(t.0).map_err(|_| Errno::ESRCH)?;
-    let d = thread::find(tp).ok_or(Errno::ESRCH)?;
-    let tid = thread::tid_of(tp)?;
-    let a = words(w)?;
-    a.init();
-    if d.join.load(Acquire) == niji_rt::thread::DETACHED {
-        a.set_detachstate(pc::CREATE_DETACHED)?;
-    }
-    let (lo, size, guard) = match d.stack_size.load(Acquire) {
-        0 => {
-            // The initial thread (or one the host C library made): from the maps (§22.2).
-            let here = core::ptr::from_ref(&tid).expose_provenance();
-            // Without `/proc` (OD-5) the stack cannot be found: the read's error (ENOENT).
-            let maps = niji::system::read_file(&CSys, b"/proc/self/maps\0")?;
-            let cur = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_STACK, None).map_or(u64::MAX, |r| r.cur);
-            let (top, size) = pc::main_stack(&maps, here, cur).ok_or(Errno::ENOENT)?;
-            (top.saturating_sub(size), size, 0)
+    thread::with_find(tp, |d| {
+        let tid = thread::tid_of(tp)?;
+        let a = words(w)?;
+        a.init();
+        if d.join.load(Acquire) == niji_rt::thread::DETACHED {
+            a.set_detachstate(pc::CREATE_DETACHED)?;
         }
-        size => (d.stack_lo.load(Acquire), size, d.guard.load(Acquire)),
-    };
-    a.set_stack(lo, size.max(niji_rt::thread::STACK_MIN))?;
-    a.set_guardsize(guard);
-    // Scheduling as libniji keeps it, known or not: no system call (D-22.35).
-    let (policy, prio) = {
-        let _g = SCHED.lock(&CSys);
-        (d.sched_policy.load(Relaxed), d.sched_prio.load(Relaxed))
-    };
-    a.set_policy_kept(policy);
-    a.set_priority(prio, (prio, prio))?;
-    if d.has(DESC_SCHED_EXPLICIT) {
-        a.set_inherit(pc::EXPLICIT_SCHED)?;
-    }
-    // No such call (a seccomp filter answering ENOSYS): the affinity stays unset, as on a fresh
-    // attribute object; any other error is the caller's (D-22.40).
-    let mut mask = [0u8; 128];
-    match CSys.sched_getaffinity(tid, &mut mask) {
-        Ok(n) => {
-            a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
+        let (lo, size, guard) = match d.stack_size.load(Acquire) {
+            0 => {
+                // The initial thread (or one the host C library made): from the maps (§22.2).
+                let here = core::ptr::from_ref(&tid).expose_provenance();
+                // Without `/proc` (OD-5) the stack cannot be found: the read's error (ENOENT).
+                let maps = niji::system::read_file(&CSys, b"/proc/self/maps\0")?;
+                let cur = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_STACK, None).map_or(u64::MAX, |r| r.cur);
+                let (top, size) = pc::main_stack(&maps, here, cur).ok_or(Errno::ENOENT)?;
+                (top.saturating_sub(size), size, 0)
+            }
+            size => (d.stack_lo.load(Acquire), size, d.guard.load(Acquire)),
+        };
+        a.set_stack(lo, size.max(niji_rt::thread::STACK_MIN))?;
+        a.set_guardsize(guard);
+        // Scheduling as libniji keeps it, known or not: no system call (D-22.35).
+        let (policy, prio) = {
+            let _g = SCHED.lock(&CSys);
+            (d.sched_policy.load(Relaxed), d.sched_prio.load(Relaxed))
+        };
+        a.set_policy_kept(policy);
+        a.set_priority(prio, (prio, prio))?;
+        if d.has(DESC_SCHED_EXPLICIT) {
+            a.set_inherit(pc::EXPLICIT_SCHED)?;
         }
-        Err(Errno::ENOSYS) => {}
-        Err(e) => return Err(e),
-    }
-    Ok(())
+        // No such call (a seccomp filter answering ENOSYS): the affinity stays unset, as on a fresh
+        // attribute object; any other error is the caller's (D-22.40).
+        let mut mask = [0u8; 128];
+        match CSys.sched_getaffinity(tid, &mut mask) {
+            Ok(n) => {
+                a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
+            }
+            Err(Errno::ENOSYS) => {}
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    })
+    .ok_or(Errno::ESRCH)?
 }
 
 fn copy_words(al: Alloc<'_>, src: &[AtomicUsize], dst: &[AtomicUsize]) -> KResult<()> {
     let s = AttrWords::new(src);
-    let copy = affinity_of(&s).map(|(mask, len)| copy_mask(al, conv::mapped_bytes(mask, len))).transpose()?;
+    let copy = affinity_of(&s).map(|(mask, len)| conv::with_mapped_bytes(mask, len, |b| copy_mask(al, b))).transpose()?;
     for (d, s) in dst.iter().zip(src).take(ATTR_NON_AFFINITY_WORDS) {
         d.store(s.load(Relaxed), Relaxed);
     }
@@ -403,14 +407,13 @@ fn create_default_with_affinity(g: MutexGuard<'_, CSys>, start: usize, arg: usiz
     let mut stack_buf = [0u8; 128];
     let (a, mapped) = match affinity_of(&d) {
         None => (d.decode(None), None),
-        Some((addr, len)) => {
-            let src = conv::mapped_bytes(addr, len);
+        Some((addr, len)) => conv::with_mapped_bytes(addr, len, |src| {
             if len <= stack_buf.len() {
                 if let Some(dst) = stack_buf.get_mut(..len) {
                     let _ = conv::copy_units(dst, src);
                 }
                 let ptr = stack_buf.as_ptr().expose_provenance();
-                (d.decode(Some((ptr, len))), None)
+                Ok((d.decode(Some((ptr, len))), None))
             } else {
                 let mut reg = CSys
                     .mmap(0, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0)
@@ -421,9 +424,9 @@ fn create_default_with_affinity(g: MutexGuard<'_, CSys>, start: usize, arg: usiz
                 };
                 let _ = conv::copy_units(dst, src);
                 let map_addr = reg.addr();
-                (d.decode(Some((map_addr, len))), Some(reg))
+                Ok((d.decode(Some((map_addr, len))), Some(reg)))
             }
-        }
+        })?,
     };
     drop(g);
     let res = thread::create(&a, start, arg, c11);
@@ -601,14 +604,13 @@ pub fn key_delete(k: niji_abi::layout::pthread_key_t) -> KResult<()> {
 
 /// `pthread_getspecific`: NULL for no value (or no memory for the thread's area).
 pub fn getspecific(k: niji_abi::layout::pthread_key_t) -> *mut core::ffi::c_void {
-    let v = thread::specific().map_or(0, |s| s.get(&thread::KEYS, usize::try_from(k.0).unwrap_or(usize::MAX)));
+    let v = thread::with_specific(|s| s.get(&thread::KEYS, usize::try_from(k.0).unwrap_or(usize::MAX))).unwrap_or(0);
     core::ptr::with_exposed_provenance_mut(v)
 }
 
 /// `pthread_setspecific`.
 pub fn setspecific(k: niji_abi::layout::pthread_key_t, v: usize) -> KResult<()> {
-    let s = thread::specific()?;
-    if s.set(&thread::KEYS, usize::try_from(k.0).unwrap_or(usize::MAX), v) { Ok(()) } else { Err(Errno::EINVAL) }
+    if thread::with_specific(|s| s.set(&thread::KEYS, usize::try_from(k.0).unwrap_or(usize::MAX), v))? { Ok(()) } else { Err(Errno::EINVAL) }
 }
 
 /// `tss_create`.
@@ -681,15 +683,18 @@ pub fn getname(t: pthread_t, out: KResult<&mut [u8]>) -> KResult<()> {
 
 /// `pthread_setschedparam`.
 pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_param>) -> KResult<()> {
-    let tid = thread::tid_of(tp_of(t)?)?;
+    let tp = tp_of(t)?;
+    let tid = thread::tid_of(tp)?;
     let p = param.ok_or(Errno::EINVAL)?;
-    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
-    let _g = SCHED.lock(&CSys);
-    CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &SchedParam { priority: p.sched_priority })?;
-    d.sched_policy.store(policy, Relaxed);
-    d.sched_prio.store(p.sched_priority, Relaxed);
-    d.flags.fetch_or(DESC_POLICY_KNOWN | DESC_PRIO_KNOWN, AcqRel);
-    Ok(())
+    thread::with_find(tp, |d| {
+        let _g = SCHED.lock(&CSys);
+        CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &SchedParam { priority: p.sched_priority })?;
+        d.sched_policy.store(policy, Relaxed);
+        d.sched_prio.store(p.sched_priority, Relaxed);
+        d.flags.fetch_or(DESC_POLICY_KNOWN | DESC_PRIO_KNOWN, AcqRel);
+        Ok(())
+    })
+    .ok_or(Errno::ESRCH)?
 }
 
 /// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
@@ -699,19 +704,22 @@ pub(crate) static SCHED: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::SCHED
 /// `pthread_getschedparam`: (policy, parameters), from the thread's record; a part libniji
 /// neither set nor learned yet is asked of the kernel once and kept (D-22.35).
 pub fn getschedparam(t: pthread_t) -> KResult<(c_int, struct_sched_param)> {
-    let tid = thread::tid_of(tp_of(t)?)?;
-    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
-    let _g = SCHED.lock(&CSys);
-    if !d.has(DESC_POLICY_KNOWN) {
-        let policy = CSys.sched_getscheduler(tid)?;
-        d.sched_policy.store(c_int::try_from(policy).map_err(|_| Errno::EINVAL)?, Relaxed);
-        d.flags.fetch_or(DESC_POLICY_KNOWN, AcqRel);
-    }
-    if !d.has(DESC_PRIO_KNOWN) {
-        d.sched_prio.store(CSys.sched_getparam(tid)?.priority, Relaxed);
-        d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
-    }
-    Ok((d.sched_policy.load(Relaxed), struct_sched_param { sched_priority: d.sched_prio.load(Relaxed) }))
+    let tp = tp_of(t)?;
+    let tid = thread::tid_of(tp)?;
+    thread::with_find(tp, |d| {
+        let _g = SCHED.lock(&CSys);
+        if !d.has(DESC_POLICY_KNOWN) {
+            let policy = CSys.sched_getscheduler(tid)?;
+            d.sched_policy.store(c_int::try_from(policy).map_err(|_| Errno::EINVAL)?, Relaxed);
+            d.flags.fetch_or(DESC_POLICY_KNOWN, AcqRel);
+        }
+        if !d.has(DESC_PRIO_KNOWN) {
+            d.sched_prio.store(CSys.sched_getparam(tid)?.priority, Relaxed);
+            d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
+        }
+        Ok((d.sched_policy.load(Relaxed), struct_sched_param { sched_priority: d.sched_prio.load(Relaxed) }))
+    })
+    .ok_or(Errno::ESRCH)?
 }
 
 /// `pthread_getschedparam` with its two out-parameters.
@@ -729,13 +737,16 @@ pub fn getschedparam_out(t: pthread_t, policy: Option<&mut c_int>, param: Option
 
 /// `pthread_setschedprio`.
 pub fn setschedprio(t: pthread_t, prio: c_int) -> KResult<()> {
-    let tid = thread::tid_of(tp_of(t)?)?;
-    let d = thread::find(tp_of(t)?).ok_or(Errno::ESRCH)?;
-    let _g = SCHED.lock(&CSys);
-    CSys.sched_setparam(tid, &SchedParam { priority: prio })?;
-    d.sched_prio.store(prio, Relaxed);
-    d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
-    Ok(())
+    let tp = tp_of(t)?;
+    let tid = thread::tid_of(tp)?;
+    thread::with_find(tp, |d| {
+        let _g = SCHED.lock(&CSys);
+        CSys.sched_setparam(tid, &SchedParam { priority: prio })?;
+        d.sched_prio.store(prio, Relaxed);
+        d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
+        Ok(())
+    })
+    .ok_or(Errno::ESRCH)?
 }
 
 /// `pthread_setaffinity_np`.

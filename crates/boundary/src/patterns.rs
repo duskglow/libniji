@@ -68,12 +68,12 @@ fn z(bytes: &[u8]) -> KResult<TryVec<u8>> {
 
 /// The passwd home directory for `key`.
 fn passwd_home(key: Key<'_>) -> KResult<Option<TryVec<u8>>> {
-    nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key, |p| TryVec::from_slice(p.dir)))?.transpose()
+    crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| TryVec::from_slice(p.dir))))?.transpose()
 }
 
 /// `$HOME` (`None` when unset).
 fn home_var() -> KResult<Option<TryVec<u8>>> {
-    process::getenv(b"HOME").map(|a| TryVec::from_slice(strz::env_value(a))).transpose()
+    process::getenv(b"HOME").map(|a| strz::with_env_value(a, TryVec::from_slice)).transpose()
 }
 
 /// `glob`'s home directories (see the module documentation).
@@ -158,10 +158,12 @@ impl Access for AltAccess<'_> {
     fn read(&mut self, dir: &mut usize, name: &mut TryVec<u8>) -> KResult<Option<u8>> {
         let Some(f) = self.g.gl_readdir else { return Ok(None) };
         let e = f(core::ptr::with_exposed_provenance_mut::<c_void>(*dir)).expose_provenance();
-        let Some((kind, n)) = conv::alt_dirent(e) else { return Ok(None) };
-        name.clear();
-        name.extend_from_slice(n)?;
-        Ok(Some(kind))
+        conv::with_alt_dirent(e, |kind, n| {
+            name.clear();
+            name.extend_from_slice(n)?;
+            Ok(kind)
+        })
+        .transpose()
     }
 
     fn close(&mut self, dir: usize) {
@@ -194,11 +196,11 @@ impl Access for AltAccess<'_> {
 
 /// Free the strings `[from, to)` of a result vector and the vector.
 fn free_vector(addr: usize, from: usize, to: usize) {
-    if let Some(words) = conv::result_vector(addr, to) {
+    conv::with_result_vector(addr, to, |words| {
         for &w in words.get(from..).unwrap_or(&[]) {
             caller_alloc::release(usize::try_from(w).unwrap_or(0));
         }
-    }
+    });
     caller_alloc::release(addr);
 }
 
@@ -207,29 +209,34 @@ fn free_vector(addr: usize, from: usize, to: usize) {
 fn build_vector<'x>(offs: usize, old: &[u64], new: impl ExactSizeIterator<Item = &'x [u8]>) -> KResult<usize> {
     let n = offs.checked_add(old.len()).and_then(|n| n.checked_add(new.len())).and_then(|n| n.checked_add(1)).ok_or(Errno::ENOMEM)?;
     let p = caller_alloc::calloc(n, 8);
-    let Some(v) = conv::fresh::<usize>(p, n) else { return Err(Errno::ENOMEM) };
     let addr = p.expose_provenance();
-    for (slot, &w) in v.iter_mut().skip(offs).zip(old) {
-        *slot = usize::try_from(w).unwrap_or(0);
-    }
-    let base = offs.saturating_add(old.len());
-    for (i, s) in new.enumerate() {
-        match caller_alloc::dup_z(s) {
-            Ok(a) => {
-                if let Some(slot) = v.get_mut(base.saturating_add(i)) {
-                    *slot = a;
+    let res = conv::with_fresh::<usize, _>(p, n, |v| {
+        for (slot, &w) in v.iter_mut().skip(offs).zip(old) {
+            *slot = usize::try_from(w).unwrap_or(0);
+        }
+        let base = offs.saturating_add(old.len());
+        for (i, s) in new.enumerate() {
+            match caller_alloc::dup_z(s) {
+                Ok(a) => {
+                    if let Some(slot) = v.get_mut(base.saturating_add(i)) {
+                        *slot = a;
+                    }
                 }
-            }
-            Err(e) => {
-                for slot in v.iter().skip(base).take(i) {
-                    caller_alloc::release(*slot);
+                Err(e) => {
+                    for slot in v.iter().skip(base).take(i) {
+                        caller_alloc::release(*slot);
+                    }
+                    return Err(e);
                 }
-                caller_alloc::release(addr);
-                return Err(e);
             }
         }
+        Ok(addr)
+    })
+    .ok_or(Errno::ENOMEM)?;
+    if res.is_err() {
+        caller_alloc::release(addr);
     }
-    Ok(addr)
+    res
 }
 
 /// The result block of `wordexp` (WORDEXP-4, one allocation): `offs` null slots, the earlier
@@ -237,47 +244,51 @@ fn build_vector<'x>(offs: usize, old: &[u64], new: impl ExactSizeIterator<Item =
 /// pointer, then all the strings. The slots point into the same block, so `wordfree` releases
 /// that one address. Its address; on failure nothing is allocated.
 fn place_block(offs: usize, old: &[u64], got: &Collected) -> KResult<usize> {
+    conv::with_scope(|scope| {
     let ends = got.ends.as_slice();
     let n = offs.checked_add(old.len()).and_then(|n| n.checked_add(ends.len())).and_then(|n| n.checked_add(1)).ok_or(Errno::ENOMEM)?;
     let mut text = got.bytes.len();
     for &w in old {
-        let len = conv::caller_text(usize::try_from(w).unwrap_or(0)).len();
+        let len = conv::caller_text(scope, usize::try_from(w).unwrap_or(0)).len();
         if w != 0 {
             text = text.checked_add(len).and_then(|t| t.checked_add(1)).ok_or(Errno::ENOMEM)?;
         }
     }
     let total = n.checked_mul(8).and_then(|t| t.checked_add(text)).ok_or(Errno::ENOMEM)?;
     let p = caller_alloc::calloc(total, 1);
-    let buf = conv::fresh::<u8>(p, total).ok_or(Errno::ENOMEM)?;
     let addr = p.expose_provenance();
-    let (head, tail) = buf.split_at_mut(n.saturating_mul(8));
-    let base = addr.saturating_add(head.len());
-    let mut slots = head.as_chunks_mut::<8>().0.iter_mut().skip(offs);
-    let mut pos = 0usize;
-    for &w in old {
-        let slot = slots.next();
-        let (Some(slot), true) = (slot, w != 0) else { continue };
-        let src = conv::caller_text(usize::try_from(w).unwrap_or(0));
-        let end = pos.saturating_add(src.len());
-        if let Some(dst) = tail.get_mut(pos..end) {
+    conv::with_fresh::<u8, _>(p, total, |buf| {
+        let (head, tail) = buf.split_at_mut(n.saturating_mul(8));
+        let base = addr.saturating_add(head.len());
+        let mut slots = head.as_chunks_mut::<8>().0.iter_mut().skip(offs);
+        let mut pos = 0usize;
+        for &w in old {
+            let slot = slots.next();
+            let (Some(slot), true) = (slot, w != 0) else { continue };
+            let src = conv::caller_text(scope, usize::try_from(w).unwrap_or(0));
+            let end = pos.saturating_add(src.len());
+            if let Some(dst) = tail.get_mut(pos..end) {
+                dst.copy_from_slice(src);
+            }
+            slot.copy_from_slice(&base.saturating_add(pos).to_ne_bytes());
+            pos = end.saturating_add(1);
+        }
+        // The new words' strings (each with its null byte) lie one after another in `got.bytes`, in
+        // the order of their slots: one copy for all of them, then each slot points at its start.
+        let last = ends.last().copied().unwrap_or(0);
+        if let (Some(dst), Some(src)) = (tail.get_mut(pos..pos.saturating_add(last)), got.bytes.as_slice().get(..last)) {
             dst.copy_from_slice(src);
         }
-        slot.copy_from_slice(&base.saturating_add(pos).to_ne_bytes());
-        pos = end.saturating_add(1);
-    }
-    // The new words' strings (each with its null byte) lie one after another in `got.bytes`, in
-    // the order of their slots: one copy for all of them, then each slot points at its start.
-    let last = ends.last().copied().unwrap_or(0);
-    if let (Some(dst), Some(src)) = (tail.get_mut(pos..pos.saturating_add(last)), got.bytes.as_slice().get(..last)) {
-        dst.copy_from_slice(src);
-    }
-    let mut from = 0usize;
-    for &end in ends {
-        let Some(slot) = slots.next() else { break };
-        slot.copy_from_slice(&base.saturating_add(pos).saturating_add(from).to_ne_bytes());
-        from = end;
-    }
+        let mut from = 0usize;
+        for &end in ends {
+            let Some(slot) = slots.next() else { break };
+            slot.copy_from_slice(&base.saturating_add(pos).saturating_add(from).to_ne_bytes());
+            from = end;
+        }
+    })
+    .ok_or(Errno::ENOMEM)?;
     Ok(addr)
+    })
 }
 
 fn width(v: u64) -> usize {
@@ -336,14 +347,22 @@ fn glob_versioned(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErr
         }
     };
     let old_n = if append && g.gl_pathv != 0 { width(g.gl_pathc) } else { 0 };
-    let old = if old_n > 0 { conv::result_vector(g.gl_pathv, offs.saturating_add(old_n)).and_then(|w| w.get(offs..)).unwrap_or(&[]) } else { &[] };
-    match build_vector(offs, old, found.paths.iter().map(TryVec::as_slice)) {
-        Ok(v) => {
+    let built = if old_n > 0 {
+        conv::with_result_vector(g.gl_pathv, offs.saturating_add(old_n), |w| {
+            let old = w.get(offs..).unwrap_or(&[]);
+            build_vector(offs, old, found.paths.iter().map(TryVec::as_slice)).map(|v| (v, old.len()))
+        })
+        .unwrap_or_else(|| build_vector(offs, &[], found.paths.iter().map(TryVec::as_slice)).map(|v| (v, 0)))
+    } else {
+        build_vector(offs, &[], found.paths.iter().map(TryVec::as_slice)).map(|v| (v, 0))
+    };
+    match built {
+        Ok((v, kept_old)) => {
             if append {
                 caller_alloc::release(g.gl_pathv);
             }
             g.gl_pathv = v;
-            g.gl_pathc = u64::try_from(old.len().saturating_add(found.paths.len())).unwrap_or(u64::MAX);
+            g.gl_pathc = u64::try_from(kept_old.saturating_add(found.paths.len())).unwrap_or(u64::MAX);
             g.gl_flags = flags | if found.magic { glob::MAGCHAR } else { 0 };
             0
         }
@@ -387,7 +406,7 @@ impl Shell for ProcessShell {
         }
         match process::getenv(name) {
             Some(a) => {
-                out.extend_from_slice(strz::env_value(a))?;
+                strz::with_env_value(a, |v| out.extend_from_slice(v))?;
                 Ok(true)
             }
             None => Ok(false),
@@ -426,7 +445,7 @@ impl Shell for ProcessShell {
             None => {
                 // `$HOME` straight into `out` (no copy in between).
                 if let Some(a) = process::getenv(b"HOME") {
-                    out.extend_from_slice(strz::env_value(a))?;
+                    strz::with_env_value(a, |v| out.extend_from_slice(v))?;
                     return Ok(true);
                 }
                 passwd_home(Key::Id(CSys.getuid()))?
@@ -507,9 +526,17 @@ pub fn wordexp(words: KResult<&[u8]>, we: Option<&mut wordexp_t>, flags: c_int) 
     let append = flags & wordexp::APPEND != 0 && w.we_wordv != 0;
     let offs = if flags & (wordexp::DOOFFS | wordexp::APPEND) != 0 { width(w.we_offs) } else { 0 };
     let old_n = if append { width(w.we_wordc) } else { 0 };
-    let old = if old_n > 0 { conv::result_vector(w.we_wordv, offs.saturating_add(old_n)).and_then(|v| v.get(offs..)).unwrap_or(&[]) } else { &[] };
-    match place_block(offs, old, &got) {
-        Ok(v) => {
+    let placed = if old_n > 0 {
+        conv::with_result_vector(w.we_wordv, offs.saturating_add(old_n), |v| {
+            let old = v.get(offs..).unwrap_or(&[]);
+            place_block(offs, old, &got).map(|b| (b, old.len()))
+        })
+        .unwrap_or_else(|| place_block(offs, &[], &got).map(|b| (b, 0)))
+    } else {
+        place_block(offs, &[], &got).map(|b| (b, 0))
+    };
+    match placed {
+        Ok((v, kept_old)) => {
             let added = got.ends.len();
             if append {
                 caller_alloc::release(w.we_wordv);
@@ -520,7 +547,7 @@ pub fn wordexp(words: KResult<&[u8]>, we: Option<&mut wordexp_t>, flags: c_int) 
             if flags & (wordexp::DOOFFS | wordexp::APPEND) == 0 {
                 w.we_offs = 0;
             }
-            w.we_wordc = u64::try_from(old.len().saturating_add(added)).unwrap_or(u64::MAX);
+            w.we_wordc = u64::try_from(kept_old.saturating_add(added)).unwrap_or(u64::MAX);
             r.map_or_else(WordError::code, |()| 0)
         }
         Err(_) => WordError::NoSpace.code(),

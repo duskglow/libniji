@@ -49,10 +49,12 @@ fn put_text(buf: &mut [u8], text: &[u8]) {
 fn alloc_text(text: &[u8], cap: usize) -> KResult<usize> {
     let cap = cap.max(text.len().saturating_add(1));
     let p = caller_alloc::calloc(cap, 1);
-    let dst = conv::fresh::<u8>(p, cap).ok_or(Errno::ENOMEM)?;
-    if let Some(d) = dst.get_mut(..text.len()) {
-        d.copy_from_slice(text);
-    }
+    conv::with_fresh::<u8, _>(p, cap, |dst| {
+        if let Some(d) = dst.get_mut(..text.len()) {
+            d.copy_from_slice(text);
+        }
+    })
+    .ok_or(Errno::ENOMEM)?;
     Ok(p.expose_provenance())
 }
 
@@ -108,12 +110,12 @@ pub(crate) static POOL: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTRE
 /// Every `DIR` slot ever made, newest first, linked through `all` (for [`after_fork_child`]).
 static DIR_ALL: AtomicUsize = AtomicUsize::new(0);
 
-fn dir_slot(a: usize) -> KResult<&'static DirSlot> {
-    tb::dir_slot_at::<DirSlot>(a).filter(|s| s.magic.load(Acquire) == MAGIC_DIR).ok_or(Errno::EINVAL)
+fn dir_slot<'a>(scope: &'a conv::Scope<'_>, a: usize) -> KResult<&'a DirSlot> {
+    tb::dir_slot_at::<DirSlot>(scope, a).filter(|s| s.magic.load(Acquire) == MAGIC_DIR).ok_or(Errno::EINVAL)
 }
 
-fn fts_slot(a: usize) -> KResult<&'static FtsSlot> {
-    tb::dir_slot_at::<FtsSlot>(a).filter(|s| s.magic.load(Acquire) == MAGIC_FTS).ok_or(Errno::EINVAL)
+fn fts_slot<'a>(scope: &'a conv::Scope<'_>, a: usize) -> KResult<&'a FtsSlot> {
+    tb::dir_slot_at::<FtsSlot>(scope, a).filter(|s| s.magic.load(Acquire) == MAGIC_FTS).ok_or(Errno::EINVAL)
 }
 
 fn new_dir_slot() -> KResult<usize> {
@@ -121,7 +123,8 @@ fn new_dir_slot() -> KResult<usize> {
         let _g = lock_unless_alone(&POOL);
         let a = DIR_FREE.load(Acquire);
         if a != 0 {
-            DIR_FREE.store(dir_slot(a).map_or(0, |s| s.next.load(Relaxed)), Release);
+            let next = conv::with_scope(|scope| dir_slot(scope, a).map_or(0, |s| s.next.load(Relaxed)));
+            DIR_FREE.store(next, Release);
         }
         a
     };
@@ -149,19 +152,23 @@ fn new_dir_slot() -> KResult<usize> {
 pub(crate) fn after_fork_child() {
     POOL.reset();
     let mut a = DIR_ALL.load(Acquire);
-    while let Some(s) = tb::dir_slot_at::<DirSlot>(a) {
-        if s.lock.is_locked() {
-            s.magic.store(0, Relaxed);
+    conv::with_scope(|scope| {
+        while let Some(s) = tb::dir_slot_at::<DirSlot>(scope, a) {
+            if s.lock.is_locked() {
+                s.magic.store(0, Relaxed);
+            }
+            a = s.all.load(Relaxed);
         }
-        a = s.all.load(Relaxed);
-    }
+    });
 }
 
 fn recycle_dir(a: usize) {
-    let Ok(s) = dir_slot(a) else { return };
-    let _g = lock_unless_alone(&POOL);
-    s.next.store(DIR_FREE.load(Acquire), Relaxed);
-    DIR_FREE.store(a, Release);
+    conv::with_scope(|scope| {
+        let Ok(s) = dir_slot(scope, a) else { return };
+        let _g = lock_unless_alone(&POOL);
+        s.next.store(DIR_FREE.load(Acquire), Relaxed);
+        DIR_FREE.store(a, Release);
+    });
 }
 
 fn new_fts_slot() -> KResult<usize> {
@@ -169,7 +176,8 @@ fn new_fts_slot() -> KResult<usize> {
         let _g = lock_unless_alone(&POOL);
         let a = FTS_FREE.load(Acquire);
         if a != 0 {
-            FTS_FREE.store(fts_slot(a).map_or(0, |s| s.next.load(Relaxed)), Release);
+            let next = conv::with_scope(|scope| fts_slot(scope, a).map_or(0, |s| s.next.load(Relaxed)));
+            FTS_FREE.store(next, Release);
         }
         a
     };
@@ -189,16 +197,24 @@ fn new_fts_slot() -> KResult<usize> {
 }
 
 fn recycle_fts(a: usize) {
-    let Ok(s) = fts_slot(a) else { return };
-    let _g = lock_unless_alone(&POOL);
-    s.next.store(FTS_FREE.load(Acquire), Relaxed);
-    FTS_FREE.store(a, Release);
+    conv::with_scope(|scope| {
+        let Ok(s) = fts_slot(scope, a) else { return };
+        let _g = lock_unless_alone(&POOL);
+        s.next.store(FTS_FREE.load(Acquire), Relaxed);
+        FTS_FREE.store(a, Release);
+    });
 }
 
-/// The lock of the `DIR` at `d` (a test holds it from another thread).
+/// Whether `d` names a live (non-retired) `DIR` slot, for fork-child unit tests.
 #[cfg(test)]
-pub(crate) fn dir_lock(d: usize) -> KResult<&'static niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>> {
-    dir_slot(d).map(|s| &s.lock)
+pub(crate) fn dir_is_valid(d: usize) -> bool {
+    conv::with_scope(|scope| dir_slot(scope, d).is_ok())
+}
+
+/// Run `f` with the lock of the `DIR` at `d`, for fork-child unit tests.
+#[cfg(test)]
+pub(crate) fn with_dir_lock<R>(d: usize, f: impl FnOnce(&niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>) -> R) -> KResult<R> {
+    conv::with_scope(|scope| dir_slot(scope, d).map(|s| f(&s.lock)))
 }
 
 /// `m` taken, unless the calling thread is the process's only one (design rule P5, the mode
@@ -211,9 +227,11 @@ fn lock_unless_alone(m: &niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTR
 
 /// Run `f` on the state of the `DIR` at `d`, under its lock.
 fn with_dir<T>(d: usize, f: impl FnOnce(&mut DirState) -> KResult<T>) -> KResult<T> {
-    let slot = dir_slot(d)?;
-    let _g = lock_unless_alone(&slot.lock);
-    f(tb::dir_state_at::<DirState>(slot.state.load(Relaxed)))
+    conv::with_scope(|scope| {
+        let slot = dir_slot(scope, d)?;
+        let _g = lock_unless_alone(&slot.lock);
+        tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), f)
+    })
 }
 
 /// Run `f` on the open stream of the `DIR` at `d` (`EBADF` once closed).
@@ -227,16 +245,17 @@ fn with_stream<T>(d: usize, f: impl FnOnce(&mut DirStream) -> KResult<T>) -> KRe
 /// On failure the slot goes back to the free list.
 fn install(make: impl FnOnce(Option<TryVec<u8>>) -> KResult<DirStream>) -> KResult<usize> {
     let a = new_dir_slot()?;
-    let slot = dir_slot(a)?;
-    let r = {
+    let r = conv::with_scope(|scope| {
+        let slot = dir_slot(scope, a)?;
         let _g = lock_unless_alone(&slot.lock);
-        let st = tb::dir_state_at::<DirState>(slot.state.load(Relaxed));
-        let spare = st.spare.take();
-        if spare.is_some() {
-            SPARES.fetch_sub(1, Relaxed);
-        }
-        make(spare).map(|s| st.stream = Some(s))
-    };
+        tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| {
+            let spare = st.spare.take();
+            if spare.is_some() {
+                SPARES.fetch_sub(1, Relaxed);
+            }
+            make(spare).map(|s| st.stream = Some(s))
+        })
+    });
     match r {
         Ok(()) => Ok(a),
         Err(e) => {
@@ -282,13 +301,17 @@ pub fn closedir(d: usize) -> KResult<()> {
 pub fn readdir_addr(d: usize) -> usize {
     // The thread mode (one relaxed load of a private byte): `Alone` takes the buffered record
     // without a lock; `Shared` goes to the slow path, which locks (D-22.38).
-    if let Ok(slot) = dir_slot(d)
-        && let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
-            let st = tb::dir_state_at::<DirState>(slot.state.load(Relaxed));
-            if let Some(Ok(Some(a))) = st.stream.as_mut().map(DirStream::buffered_addr) {
-                return a;
-            }
+    if let Some(a) = conv::with_scope(|scope| {
+        if let Ok(slot) = dir_slot(scope, d)
+            && let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now()
+            && let Some(Ok(Some(a))) = tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| st.stream.as_mut().map(DirStream::buffered_addr))
+        {
+            return Some(a);
         }
+        None
+    }) {
+        return a;
+    }
     readdir_cold(d)
 }
 
@@ -297,7 +320,7 @@ pub fn readdir_addr(d: usize) -> usize {
 /// frame (an error sets `errno`; the end of the directory leaves it alone).
 #[inline(never)]
 fn readdir_cold(d: usize) -> usize {
-    match dir_slot(d).and_then(readdir_slow) {
+    match conv::with_scope(|scope| dir_slot(scope, d).and_then(readdir_slow)) {
         Ok(Some(a)) => a,
         Ok(None) => 0,
         Err(e) => {
@@ -311,8 +334,7 @@ fn readdir_cold(d: usize) -> usize {
 #[inline(never)]
 fn readdir_slow(slot: &DirSlot) -> KResult<Option<usize>> {
     let _g = lock_unless_alone(&slot.lock);
-    let st = tb::dir_state_at::<DirState>(slot.state.load(Relaxed));
-    st.stream.as_mut().ok_or(Errno::EBADF)?.next_addr(&CSys)
+    tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| st.stream.as_mut().ok_or(Errno::EBADF)?.next_addr(&CSys))
 }
 
 /// An entry's fields as the `_r` forms store them: `d_ino`, `d_off`, `d_reclen`, `d_type`,
@@ -511,8 +533,10 @@ pub fn getwd(buf: KResult<Option<&mut [u8]>>) -> KResult<usize> {
 /// working directory, else the path `getcwd` gives. `$PWD` is ignored in secure-execution mode
 /// (owner ruling 2026-10-03: a setuid program must not report a path its caller chose).
 pub fn get_current_dir_name() -> KResult<usize> {
-    let pwd = process::secure_getenv(b"PWD").map(strz::env_value);
-    let p = cwd::named(&CSys, pwd)?;
+    let p = conv::with_scope(|scope| {
+        let pwd = process::secure_getenv(b"PWD").map(|a| strz::env_value(scope, a));
+        cwd::named(&CSys, pwd)
+    })?;
     alloc_text(&p, 0)
 }
 
@@ -573,10 +597,19 @@ pub fn mktemp(template: KResult<&mut [u8]>) -> Option<Errno> {
 
 // ------------------------------------------------------------------------------ §13.3 fts
 
-/// The caller's allocator for `FTSENT` blocks.
-struct Blocks;
+/// The caller's allocator for `FTSENT` blocks, anchored to a rank-2 exclusive scope so two
+/// `Blocks` values cannot be constructed in safe code to alias `&mut [u8]`.
+pub(crate) struct Blocks<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl FtsMem for Blocks {
+impl Blocks<'_> {
+    #[inline(always)]
+    fn with<R>(f: impl for<'id> FnOnce(&mut Blocks<'id>) -> R) -> R {
+        let mut blocks = Blocks(core::marker::PhantomData);
+        f(&mut blocks)
+    }
+}
+
+impl FtsMem for Blocks<'_> {
     fn alloc(&mut self, head: usize, tail: &[&[u8]]) -> Option<usize> {
         let len = tail.iter().try_fold(head, |a, t| a.checked_add(t.len()))?.checked_add(1)?;
         isize::try_from(len).ok()?;
@@ -593,16 +626,11 @@ impl FtsMem for Blocks {
     }
 
     fn bytes(&mut self, addr: usize, len: usize) -> &mut [u8] {
-        tb::walk_block(addr, len)
+        tb::walk_block(self, addr, len)
     }
 
     fn copy(&mut self, from: (usize, usize), to: (usize, usize), len: usize) {
-        // Two different live blocks (the trait's contract), each slice inside its own.
-        let src: &[u8] = tb::walk_block(from.0, from.1.saturating_add(len));
-        let dst = tb::walk_block(to.0, to.1.saturating_add(len));
-        if let (Some(s), Some(d)) = (src.get(from.1..), dst.get_mut(to.1..)) {
-            d.copy_from_slice(s);
-        }
+        tb::copy_walk_block(from, to, len);
     }
 }
 
@@ -627,32 +655,35 @@ fn publish(slot: &FtsSlot, f: &Fts) {
 
 /// Run `f` on the open stream at `a`, under its lock, and publish its state.
 fn with_fts<T>(a: usize, f: impl FnOnce(&mut Fts) -> KResult<T>) -> KResult<T> {
-    let slot = fts_slot(a)?;
-    let _g = slot.lock.lock(&CSys);
-    let st = tb::dir_state_at::<FtsState>(slot.state.load(Relaxed));
-    let fts = st.fts.as_mut().ok_or(Errno::EBADF)?;
-    let r = f(fts);
-    // After `fts_open` published every word, only `fts_cur` changes (`fts_rfd` and
-    // `fts_options` are fixed for the stream's life): storing all nine on every call cost ~26
-    // instructions per `fts_read` (FTS-FLAT-FIXES).
-    if let Some(w) = slot.fts.first() {
-        w.store(fts.current(), Relaxed);
-    }
-    r
+    conv::with_scope(|scope| {
+        let slot = fts_slot(scope, a)?;
+        let _g = slot.lock.lock(&CSys);
+        tb::with_dir_state::<FtsState, _>(slot.state.load(Relaxed), |st| {
+            let fts = st.fts.as_mut().ok_or(Errno::EBADF)?;
+            let r = f(fts);
+            // After `fts_open` published every word, only `fts_cur` changes (`fts_rfd` and
+            // `fts_options` are fixed for the stream's life): storing all nine on every call cost ~26
+            // instructions per `fts_read` (FTS-FLAT-FIXES).
+            if let Some(w) = slot.fts.first() {
+                w.store(fts.current(), Relaxed);
+            }
+            r
+        })
+    })
 }
 
 /// `fts_open(argv, options, compar)`.
 pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Option<SlotCompareFn>) -> KResult<usize> {
     let argv = argv?;
     let a = new_fts_slot()?;
-    let r = (|| -> KResult<()> {
-        let slot = fts_slot(a)?;
+    let r = conv::with_scope(|scope| {
+        let slot = fts_slot(scope, a)?;
         let _g = slot.lock.lock(&CSys);
-        let f = Fts::open(&CSys, &mut Blocks, &argv, options, compar)?;
+        let f = Blocks::with(|blocks| Fts::open(&CSys, blocks, &argv, options, compar))?;
         publish(slot, &f);
-        tb::dir_state_at::<FtsState>(slot.state.load(Relaxed)).fts = Some(f);
+        tb::with_dir_state::<FtsState, _>(slot.state.load(Relaxed), |st| st.fts = Some(f));
         Ok(())
-    })();
+    });
     match r {
         Ok(()) => Ok(a),
         Err(e) => {
@@ -664,31 +695,33 @@ pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Opt
 
 /// `fts_read(ftsp)`.
 pub fn fts_read(a: usize) -> KResult<Option<usize>> {
-    with_fts(a, |f| f.read(&CSys, &mut Blocks))
+    with_fts(a, |f| Blocks::with(|blocks| f.read(&CSys, blocks)))
 }
 
 /// `fts_children(ftsp, options)`.
 pub fn fts_children(a: usize, options: i32) -> KResult<Option<usize>> {
-    with_fts(a, |f| f.children(&CSys, &mut Blocks, options))
+    with_fts(a, |f| Blocks::with(|blocks| f.children(&CSys, blocks, options)))
 }
 
 /// `fts_set(ftsp, f, instr)`.
 pub fn fts_set(a: usize, entry: usize, instr: i32) -> KResult<()> {
-    with_fts(a, |f| f.set(&mut Blocks, entry, instr))
+    with_fts(a, |f| Blocks::with(|blocks| f.set(blocks, entry, instr)))
 }
 
 /// `fts_close(ftsp)`.
 pub fn fts_close(a: usize) -> KResult<()> {
-    let slot = fts_slot(a)?;
-    let f = {
-        let _g = slot.lock.lock(&CSys);
-        let st = tb::dir_state_at::<FtsState>(slot.state.load(Relaxed));
-        st.fts.take().ok_or(Errno::EBADF)?
-    };
-    let r = f.close(&CSys, &mut Blocks);
-    for w in slot.fts.iter() {
-        w.store(0, Relaxed);
-    }
+    let r = conv::with_scope(|scope| {
+        let slot = fts_slot(scope, a)?;
+        let f = {
+            let _g = slot.lock.lock(&CSys);
+            tb::with_dir_state::<FtsState, _>(slot.state.load(Relaxed), |st| st.fts.take().ok_or(Errno::EBADF))?
+        };
+        let r = Blocks::with(|blocks| f.close(&CSys, blocks));
+        for w in slot.fts.iter() {
+            w.store(0, Relaxed);
+        }
+        Ok(r)
+    })?;
     recycle_fts(a);
     r
 }

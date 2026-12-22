@@ -33,16 +33,27 @@ use crate::{conv, heap, process, strz, tb};
 /// `LC_GLOBAL_LOCALE`: `(locale_t) -1`.
 pub const GLOBAL: usize = usize::MAX;
 
-/// The POSIX layer's side of locale loading.
-pub struct Glue;
+/// The POSIX layer's side of locale loading, anchored to a rank-2 borrow scope so `&Glue`
+/// cannot promote to `'static`.
+pub struct Glue<'id>(core::marker::PhantomData<fn(&'id ()) -> &'id ()>);
 
-impl Objects for Glue {
+impl Glue<'_> {
+    /// Run `f` with a scoped `Glue` witness that cannot escape or coerce to `'static`.
+    #[inline(always)]
+    pub fn with<R>(f: impl for<'id> FnOnce(&Glue<'id>) -> R) -> R {
+        let glue = Glue(core::marker::PhantomData);
+        f(&glue)
+    }
+}
+
+impl Objects for Glue<'_> {
     fn view_at(&self, addr: usize) -> &'static LocaleView {
         tb::view_at(addr)
     }
 
     fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8] {
-        if len == 0 { &[] } else { conv::mapped_bytes(addr, len) }
+        // Permanently mapped locale file or charmap (never unmapped once installed).
+        conv::permanent_bytes(addr, len)
     }
 
     fn charmap_at(&self, addr: usize) -> &'static niji::charmap::Charmap {
@@ -54,9 +65,9 @@ impl Objects for Glue {
     }
 
     fn words_at(&self, addr: usize, n: usize) -> &'static [AtomicUsize] {
-        // A lookup index chunk or the charmap table: a leaked heap allocation of `n` words
-        // (`words64`'s contract).
-        if n == 0 || addr == 0 { &[] } else { tb::words64(addr, n) }
+        // A lookup index chunk or the charmap table: a leaked heap allocation of `n` words,
+        // never freed for the rest of the process.
+        tb::permanent_words64(addr, n)
     }
 }
 
@@ -65,15 +76,14 @@ impl Objects for Glue {
 /// uses (a 256 KiB slab each, so a UTF-8 locale grew a program's heap by a whole segment step);
 /// here they are packed into page chunks of their own instead (LOCALE-ADDRESS-SPACE). A
 /// program whose allocator replaces `malloc` still sees them as `malloc` calls (D-X.156).
-impl Permanent for Glue {
+impl Permanent for Glue<'_> {
     fn slice<T: Copy + 'static>(&self, n: usize, fill: T) -> KResult<&'static mut [T]> {
         if heap::routed() {
             return OnHeap.slice(n, fill);
         }
         let size = core::mem::size_of::<T>().checked_mul(n).ok_or(Errno::ENOMEM)?;
-        let at = perm_place(size, core::mem::align_of::<T>())?;
-        // `perm_place`'s bytes are aligned for `T`, from a mapping never unmapped, handed out once.
-        let fresh = tb::uninit_slice_at::<T>(at, n);
+        let alloc = perm_place(size, core::mem::align_of::<T>())?;
+        let fresh = tb::permanent_uninit_slice::<T>(alloc, n).ok_or(Errno::ENOMEM)?;
         for e in fresh.iter_mut() {
             e.write(fill);
         }
@@ -84,9 +94,33 @@ impl Permanent for Glue {
         if heap::routed() {
             return OnHeap.value(value);
         }
-        let at = perm_place(core::mem::size_of::<T>(), core::mem::align_of::<T>())?;
+        let alloc = perm_place(core::mem::size_of::<T>(), core::mem::align_of::<T>())?;
         // Written, never dropped (permanent).
-        Ok(tb::uninit_at::<T>(at).write(value))
+        Ok(tb::permanent_uninit::<T>(alloc).ok_or(Errno::ENOMEM)?.write(value))
+    }
+}
+
+/// Linear token representing one unique allocation from the permanent locale arena.
+/// Consumed by value in [`tb::permanent_uninit_slice`] / [`tb::permanent_uninit`] so each
+/// region can be turned into `&'static mut` at most once.
+pub(crate) struct PermAlloc {
+    addr: core::num::NonZeroUsize,
+    size: u32,
+    align: u16,
+}
+
+impl PermAlloc {
+    #[inline(always)]
+    pub(crate) fn addr(&self) -> usize {
+        self.addr.get()
+    }
+    #[inline(always)]
+    pub(crate) fn size(&self) -> usize {
+        usize::try_from(self.size).unwrap_or(0)
+    }
+    #[inline(always)]
+    pub(crate) fn align(&self) -> usize {
+        usize::from(self.align)
     }
 }
 
@@ -139,9 +173,21 @@ pub(crate) fn set_perm_bounds(next: usize, end: usize) {
 /// aligned address that needs no memory. Out of line and cold: once per interned locale.
 #[cold]
 #[inline(never)]
-pub(crate) fn perm_place(size: usize, align: usize) -> KResult<usize> {
+pub(crate) fn perm_place(size: usize, align: usize) -> KResult<PermAlloc> {
+    let Ok(align_u16) = u16::try_from(align) else {
+        return Err(Errno::EINVAL);
+    };
+    if !align.is_power_of_two() {
+        return Err(Errno::EINVAL);
+    }
+    let Ok(size_u32) = u32::try_from(size) else {
+        return Err(Errno::ENOMEM);
+    };
     if size == 0 {
-        return Ok(align);
+        let Some(addr) = core::num::NonZeroUsize::new(align) else {
+            return Err(Errno::EINVAL);
+        };
+        return Ok(PermAlloc { addr, size: 0, align: align_u16 });
     }
     let _g = PERM_LOCK.lock(&CSys);
     let mask = align.wrapping_sub(1);
@@ -174,7 +220,10 @@ pub(crate) fn perm_place(size: usize, align: usize) -> KResult<usize> {
     } else {
         PERM_NEXT.store(at.saturating_add(size), Relaxed);
     }
-    Ok(at)
+    let Some(addr) = core::num::NonZeroUsize::new(at) else {
+        return Err(Errno::ENOMEM);
+    };
+    Ok(PermAlloc { addr, size: size_u32, align: align_u16 })
 }
 
 /// `f` with `path` as a kernel path (NUL-terminated in a buffer).
@@ -252,7 +301,7 @@ fn map_plain(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     mapped
 }
 
-impl Mapper for Glue {
+impl Mapper for Glue<'_> {
     /// A file `map` returned (as version `id`) that is no locale file (bad magic, offsets outside
     /// it): reported once per version, as an ignored file is.
     #[cold]
@@ -271,6 +320,18 @@ impl Mapper for Glue {
     fn unmap(&self, addr: usize, len: usize) {
         // A mapping `map` made a moment ago and nothing has seen (D-7.7).
         let _ = crate::raw::munmap(addr, len);
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn mapping_equals(&self, addr: usize, len: usize, other: &[u8]) -> bool {
+        if len != other.len() {
+            return false;
+        }
+        if len == 0 {
+            return true;
+        }
+        conv::with_mapped_bytes(addr, len, |b| b == other)
     }
 
     fn identity(&self, path: &[u8]) -> Option<gl::Identity> {
@@ -311,7 +372,7 @@ impl Mapper for Glue {
         if process::secure() {
             return None;
         }
-        process::getenv(crate::startup_names::LOCPATH).map(strz::env_value).filter(|v| !v.is_empty())
+        process::getenv(crate::startup_names::LOCPATH).map(|a| strz::env_value_for_locale(self, a)).filter(|v| !v.is_empty())
     }
 }
 
@@ -333,11 +394,10 @@ pub fn of(loc: usize) -> &'static Locale {
 /// that `freelocale` released is the caller's error, as before.
 #[inline]
 pub fn view_of(loc: usize) -> &'static LocaleView {
-    if let Some(w) = tb::locale_object(loc) {
-        let a = w.first().map_or(0, |a| a.load(Acquire));
-        if a != 0 {
-            return tb::view_at(a);
-        }
+    if let Some(a) = tb::with_locale_object(loc, |w| w.first().map_or(0, |a| a.load(Acquire)))
+        && a != 0
+    {
+        return tb::view_at(a);
     }
     view_of_special(loc)
 }
@@ -346,7 +406,7 @@ pub fn view_of(loc: usize) -> &'static LocaleView {
 /// out of line, the call made every caller save its arguments (LV-4 found the same).
 #[inline]
 fn view_of_special(loc: usize) -> &'static LocaleView {
-    gl::view(&Glue, if loc == GLOBAL || loc == 0 { gl::global_handle() } else { 0 })
+    Glue::with(|g| gl::view(g, if loc == GLOBAL || loc == 0 { gl::global_handle() } else { 0 }))
 }
 
 /// Whether wide character `c` has a class of `mask` in the calling thread's current locale
@@ -503,7 +563,7 @@ fn unstored_with_view<R, F: FnOnce(&'static LocaleView) -> R>(f: F) -> R {
 #[cold]
 #[inline(never)]
 fn foreign_view() -> &'static LocaleView {
-    view_of(crate::thread::foreign_words().locale.load(Acquire))
+    view_of(crate::thread::with_foreign_words(|b| b.locale.load(Acquire)))
 }
 
 /// The calling thread's ctype word `slot` (0 class, 1 `tolower`, 2 `toupper`; `F` its field):
@@ -529,13 +589,14 @@ fn foreign_word_or_zero(slot: usize) -> usize {
 #[cold]
 #[inline(never)]
 fn foreign_ctype_word(slot: usize) -> usize {
-    let b = crate::thread::foreign_words();
-    match slot {
-        0 => &b.ctype_b,
-        1 => &b.ctype_tolower,
-        _ => &b.ctype_toupper,
-    }
-    .load(Acquire)
+    crate::thread::with_foreign_words(|b| {
+        match slot {
+            0 => &b.ctype_b,
+            1 => &b.ctype_tolower,
+            _ => &b.ctype_toupper,
+        }
+        .load(Acquire)
+    })
 }
 
 /// [`ctype_slot`] in a process the runtime did not start: the address of the word in the
@@ -543,16 +604,17 @@ fn foreign_ctype_word(slot: usize) -> usize {
 #[cold]
 #[inline(never)]
 fn foreign_ctype_slot(slot: usize) -> usize {
-    let b = crate::thread::foreign_words();
-    if b.ctype_b.load(Acquire) == 0 {
-        crate::thread::serialized(|| refresh_words(b));
-    }
-    let w = match slot {
-        0 => &b.ctype_b,
-        1 => &b.ctype_tolower,
-        _ => &b.ctype_toupper,
-    };
-    core::ptr::from_ref(w).expose_provenance()
+    crate::thread::with_foreign_words(|b| {
+        if b.ctype_b.load(Acquire) == 0 {
+            crate::thread::serialized(|| refresh_words(b));
+        }
+        let w = match slot {
+            0 => &b.ctype_b,
+            1 => &b.ctype_tolower,
+            _ => &b.ctype_toupper,
+        };
+        core::ptr::from_ref(w).expose_provenance()
+    })
 }
 
 /// The calling thread's current locale: its `uselocale` choice, else the global locale.
@@ -569,7 +631,7 @@ pub fn current_handle() -> usize {
 
 /// The locale an interned handle names (`"C"` for a value that names none).
 pub fn by_handle(handle: usize) -> &'static Locale {
-    gl::get(&Glue, handle)
+    Glue::with(|g| gl::get(g, handle))
 }
 
 /// The ABI table pointers of `l`'s `LC_CTYPE` (each at character 0): class masks, `tolower`,
@@ -748,19 +810,18 @@ fn ctype_off(slot: usize) -> usize {
 #[cold]
 #[inline(never)]
 fn ctype_fill(slot: usize) -> usize {
-    let b = tb::current();
-    crate::thread::serialized(|| refresh_words(b));
+    tb::with_current(|b| crate::thread::serialized(|| refresh_words(b)));
     ctype_off(slot)
 }
 
-/// The table at `word` (the entry for character 0, `ZERO` entries of `UNIT` bytes before it),
-/// as the bytes of its 384 entries.
+/// Run `f` on the table at `word` (the entry for character 0, `ZERO` entries of `UNIT` bytes
+/// before it), as the bytes of its 384 entries.
 #[inline]
-fn table_bytes<const UNIT: usize>(word: usize) -> &'static [u8] {
+fn with_table_bytes<const UNIT: usize, R>(word: usize, f: impl FnOnce(&[u8]) -> R) -> R {
     // The word holds an address `tables` gave (a static, or a mapped locale file whose byte
     // tables `CtypeFile::parse` checked to be complete), or one a program stored through
     // `__ctype_*_loc`, which the header macros index alike.
-    conv::mapped_bytes(word.wrapping_sub(UNIT.wrapping_mul(ZERO)), UNIT.wrapping_mul(ctype_tables::LEN))
+    conv::with_mapped_bytes(word.wrapping_sub(UNIT.wrapping_mul(ZERO)), UNIT.wrapping_mul(ctype_tables::LEN), f)
 }
 
 /// The byte offset of a C `int` byte argument's entry in a 384-entry table of `UNIT`-byte
@@ -812,7 +873,7 @@ fn class_in(w: usize, c: i32) -> Class {
         return Class(0);
     }
     let at = w.wrapping_add_signed(isize::try_from(c).unwrap_or(0).wrapping_mul(2));
-    conv::mapped_bytes(at, 2).first_chunk::<2>().map_or(Class(0), |b| Class(u16::from_ne_bytes(*b)))
+    conv::with_mapped_bytes(at, 2, |b| b.first_chunk::<2>().map_or(Class(0), |b| Class(u16::from_ne_bytes(*b))))
 }
 
 /// `toupper` (`upper`) or `tolower` of `c` through the calling thread's word `w` (D-5.5);
@@ -830,14 +891,14 @@ fn case_map(c: i32, w: usize, upper: bool) -> i32 {
 #[inline(always)]
 fn case_in(c: i32, w: usize) -> i32 {
     let Some(o) = entry_offset::<4>(c) else { return c };
-    table_bytes::<4>(w).get(o..o.wrapping_add(4)).and_then(|b| <[u8; 4]>::try_from(b).ok()).map_or(c, i32::from_ne_bytes)
+    with_table_bytes::<4, _>(w, |t| t.get(o..o.wrapping_add(4)).and_then(|b| <[u8; 4]>::try_from(b).ok()).map_or(c, i32::from_ne_bytes))
 }
 
 /// The table word (`slot` 13 class, 14 `tolower`, 15 `toupper`) of the object `loc`, or 0 for
 /// `LC_GLOBAL_LOCALE`, a null or an invalid `locale_t` (the caller then asks the locale).
 #[inline]
 fn object_table(loc: usize, slot: usize) -> usize {
-    tb::locale_object(loc).and_then(|w| w.get(slot)).map_or(0, |a| a.load(Acquire))
+    tb::with_locale_object(loc, |w| w.get(slot).map_or(0, |a| a.load(Acquire))).unwrap_or(0)
 }
 
 /// The byte classes of `c` in `loc` (`isalpha_l`, ...): the object's `__ctype_b` word's table,
@@ -849,7 +910,7 @@ pub fn byte_class_l(c: i32, loc: usize) -> Class {
         return class_of_loc(c, loc);
     }
     let Some(o) = entry_offset::<2>(c) else { return Class(0) };
-    table_bytes::<2>(w).get(o..o.wrapping_add(2)).and_then(|b| <[u8; 2]>::try_from(b).ok()).map_or(Class(0), |b| Class(u16::from_ne_bytes(b)))
+    with_table_bytes::<2, _>(w, |t| t.get(o..o.wrapping_add(2)).and_then(|b| <[u8; 2]>::try_from(b).ok()).map_or(Class(0), |b| Class(u16::from_ne_bytes(b))))
 }
 
 /// [`byte_class_l`] for `LC_GLOBAL_LOCALE`, a null or an invalid `locale_t`.
@@ -891,7 +952,7 @@ pub fn tolower(c: i32) -> i32 {
 
 /// Fill a `locale_t` object for the interned locale `handle`.
 fn fill(words: &[AtomicUsize], handle: usize) {
-    let v = gl::view(&Glue, handle);
+    let v = Glue::with(|g| gl::view(g, handle));
     let l = *v.locale();
     let at = core::ptr::from_ref(v).expose_provenance();
     for w in words.iter().take(13) {
@@ -910,7 +971,7 @@ fn fill(words: &[AtomicUsize], handle: usize) {
 /// A new `locale_t` for `handle`, or 0 with `ENOMEM`.
 fn new_object(al: Alloc<'_>, handle: usize) -> usize {
     let Some(addr) = heap::alloc_words(al, tb::LOCALE_WORDS) else { return 0 };
-    fill(tb::words64(addr, tb::LOCALE_WORDS), handle);
+    tb::with_words64(addr, tb::LOCALE_WORDS, |w| fill(w, handle));
     addr
 }
 
@@ -946,18 +1007,20 @@ pub fn newlocale(al: Alloc<'_>, mask: i32, name: Option<&[u8]>, base: usize) -> 
     let cats = cats.get(..n).unwrap_or(&[]);
     let handle = if name.is_empty() {
         // `""`: each category from the environment, as `setlocale(cat, "")` takes it.
-        let getenv = |k: &[u8]| -> Option<&'static [u8]> { process::getenv(k).map(strz::env_value) };
-        gl::newlocale_env(&CSys, &Glue, cats, &getenv, base_locale)?
+        conv::with_scope(|scope| {
+            let getenv = |k: &[u8]| process::getenv(k).map(|a| strz::env_value(scope, a));
+            Glue::with(|g| gl::newlocale_env(&CSys, g, cats, &getenv, base_locale))
+        })?
     } else {
-        gl::newlocale(&CSys, &Glue, cats, name, base_locale)?
+        Glue::with(|g| gl::newlocale(&CSys, g, cats, name, base_locale))?
     };
     // `base` is consumed: reuse its block (D-7.3).
     if base != 0 && base != GLOBAL
-        && let Some(w) = tb::locale_object(base) {
-            fill(w, handle);
-            refresh_views_of(base);
-            return Ok(base);
-        }
+        && tb::with_locale_object(base, |w| fill(w, handle)).is_some()
+    {
+        refresh_views_of(base);
+        return Ok(base);
+    }
     match new_object(al, handle) {
         0 => Err(niji::error::Errno::ENOMEM),
         a => Ok(a),
@@ -984,26 +1047,27 @@ pub fn freelocale(loc: usize) {
 pub fn uselocale(loc: usize) -> usize {
     if loc == 0 {
         // NO-ROW: the query (`ls` asks once per file) is one `%fs` load of the thread's own word.
-        let prev = if crate::thread::owned() { tb::read::<tb::Locale>() } else { crate::thread::foreign_words().locale.load(Relaxed) };
+        let prev = if crate::thread::owned() { tb::read::<tb::Locale>() } else { crate::thread::with_foreign_words(|b| b.locale.load(Relaxed)) };
         return if prev == 0 { GLOBAL } else { prev };
     }
     // D-X.58: the thread's own words (its block only in a process the runtime started).
-    let b = crate::thread::words();
-    let prev = b.locale.load(Relaxed);
-    let new = if loc == GLOBAL { 0 } else { loc };
-    if loc != 0 {
-        let switch = || {
-            b.locale.store(new, Release);
-            refresh_words(b);
-        };
-        if prev != 0 && new != 0 {
-            // Object to object: `publish_global` skips this thread before and after (D-5.5).
-            switch();
-        } else if prev != new || b.ctype_b.load(Relaxed) == 0 {
-            crate::thread::serialized(switch);
+    crate::thread::with_words(|b| {
+        let prev = b.locale.load(Relaxed);
+        let new = if loc == GLOBAL { 0 } else { loc };
+        if loc != 0 {
+            let switch = || {
+                b.locale.store(new, Release);
+                refresh_words(b);
+            };
+            if prev != 0 && new != 0 {
+                // Object to object: `publish_global` skips this thread before and after (D-5.5).
+                switch();
+            } else if prev != new || b.ctype_b.load(Relaxed) == 0 {
+                crate::thread::serialized(switch);
+            }
         }
-    }
-    if prev == 0 { GLOBAL } else { prev }
+        if prev == 0 { GLOBAL } else { prev }
+    })
 }
 
 /// The variables `setlocale(cat, "")` reads (`global_locale::global_setlocale_request`: `LC_ALL`, the
@@ -1022,7 +1086,7 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
     let cat = if category == 6 { None } else { Some(Cat::from_number(category)?) };
     // NO-ROW: a query changes nothing, so it skips the environment table and the change check.
     let Some(name) = name else {
-        return gl::global_setlocale_request(&CSys, &Glue, cat, gl::Request::Query);
+        return Glue::with(|g| gl::global_setlocale_request(&CSys, g, cat, gl::Request::Query));
     };
     // `""` is out of line (SETLOCALE-CTYPE-ENV): its lookups would otherwise set up a frame and
     // locals on every named call too (+7 per call on the "C" and "POSIX" rows when inline).
@@ -1030,7 +1094,7 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
         return setlocale_env(cat);
     }
     let before = gl::global_handle();
-    let r = gl::global_setlocale_request(&CSys, &Glue, cat, gl::Request::Name(name));
+    let r = Glue::with(|g| gl::global_setlocale_request(&CSys, g, cat, gl::Request::Name(name)));
     // A changed category may select other message catalogs (§7.7, `_nl_msg_cat_cntr`).
     if gl::global_handle() != before {
         publish_global();
@@ -1045,43 +1109,37 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
 /// scanner call and the value's `strlen`, start-up text the coreutils-shaped program paid a
 /// fault-around window for.
 #[inline(never)]
-fn env_lookup(found: &[Option<usize>; ENV_KEYS.len()], known: usize, k: usize) -> Option<&'static [u8]> {
+fn env_lookup<'a>(scope: &'a conv::Scope<'_>, found: &[Option<usize>; ENV_KEYS.len()], known: usize, k: usize) -> Option<&'a [u8]> {
     let at = if k < known { found.get(k).copied().flatten() } else { process::getenv(ENV_KEYS.get(k)?) };
-    at.map(strz::env_value)
+    at.map(|a| strz::env_value(scope, a))
 }
 
 /// `setlocale(cat, "")`: each category's name from the environment, read on every call.
 #[inline(never)]
 fn setlocale_env(cat: Option<Cat>) -> Option<&'static [u8]> {
-    // `""`, one category: each variable the selection reads (`LC_ALL`, `LC_<cat>`, `LANG`, in
-    // that order, only as far as the first non-empty one) through `getenv`'s scanner, a few
-    // instructions per entry (SETLOCALE-CTYPE-ENV: a walk for all fourteen names cost ~80 per entry,
-    // since they all start with `L`). `LC_ALL`: `LC_ALL` first, and when it decides nothing the
-    // other thirteen from one walk over `environ` (SETLOCALE-3: thirteen scans).
-    // The values' addresses; a value is measured only when the selection asks for it
-    // (SETLOCALE-CTYPE-ENV-5: measuring all fourteen up front was unrolled into ten inlined
-    // `strlen` sequences, ~1 KiB of start-up text, and the coreutils-shaped program's hot text
-    // then crossed into one more 64 KiB fault-around window).
     let mut found: [Option<usize>; ENV_KEYS.len()] = [None; ENV_KEYS.len()];
     let mut known = 0;
-    if cat.is_none() {
-        if let Some(v) = found.first_mut() {
-            *v = process::getenv(crate::startup_names::LC_ALL);
+    let (before, r) = conv::with_scope(|scope| {
+        if cat.is_none() {
+            if let Some(v) = found.first_mut() {
+                *v = process::getenv(crate::startup_names::LC_ALL);
+            }
+            known = 1;
+            if env_lookup(scope, &found, known, gl::ENV_LC_ALL).is_none_or(<[u8]>::is_empty) {
+                process::getenv_many(ENV_KEYS.get(1..).unwrap_or_default(), found.get_mut(1..).unwrap_or_default());
+                known = ENV_KEYS.len();
+            }
         }
-        known = 1;
-        if env_lookup(&found, known, gl::ENV_LC_ALL).is_none_or(<[u8]>::is_empty) {
-            process::getenv_many(ENV_KEYS.get(1..).unwrap_or_default(), found.get_mut(1..).unwrap_or_default());
-            known = ENV_KEYS.len();
-        }
-    }
-    let getenv = |k: usize| env_lookup(&found, known, k);
-    let req = gl::Request::Environment(&getenv);
-    let before = gl::global_handle();
-    // Answered without the lock when every category keeps its name, else the locked path.
-    let r = match gl::setlocale_env_kept(&Glue, cat, &getenv) {
-        Some(s) => Some(s),
-        None => gl::setlocale_locked(&CSys, &Glue, cat, &req),
-    };
+        let getenv = |k: usize| env_lookup(scope, &found, known, k);
+        let req = gl::Request::Environment(&getenv);
+        let before = gl::global_handle();
+        // Answered without the lock when every category keeps its name, else the locked path.
+        let r = Glue::with(|g| match gl::setlocale_env_kept(g, cat, &getenv) {
+            Some(s) => Some(s),
+            None => gl::setlocale_locked(&CSys, g, cat, &req),
+        });
+        (before, r)
+    });
     // A changed category may select other message catalogs (§7.7, `_nl_msg_cat_cntr`).
     if gl::global_handle() != before {
         publish_global();
@@ -1096,7 +1154,7 @@ fn setlocale_env(cat: Option<Cat>) -> Option<&'static [u8]> {
 /// locale is then unchanged).
 pub fn invalidate() -> Result<(), niji::error::Errno> {
     let before = gl::global_handle();
-    let r = gl::invalidate_and_reload(&CSys, &Glue);
+    let r = Glue::with(|g| gl::invalidate_and_reload(&CSys, g));
     if gl::global_handle() != before {
         publish_global();
         crate::catalog::locale_changed();
@@ -1147,7 +1205,7 @@ fn langinfo_slow(key: Key, l: &Locale) -> usize {
     let empty = EMPTY.as_ptr().expose_provenance();
     // `_NL_LOCALE_NAME(category)`: index 0xffff names the category's locale (glibc 2.26).
     if let Some(cat) = key.locale_name() {
-        return gl::name_z(&CSys, &Glue, l.name(cat)).map_or(empty, |s| s.as_ptr().expose_provenance());
+        return Glue::with(|g| gl::name_z(&CSys, g, l.name(cat))).map_or(empty, |s| s.as_ptr().expose_provenance());
     }
     // An unknown category reads as empty bytes.
     match l.langinfo(key) {
@@ -1180,13 +1238,15 @@ fn lconv_char(l: &Locale, k: Key) -> u8 {
 
 /// `localeconv()`: the calling thread's `struct lconv`, filled from its current locale.
 pub fn localeconv() -> usize {
-    let w = &crate::thread::words().lconv;
-    // The words are worked out once per locale view (D-7.13) and copied into this thread's
-    // `struct lconv`, so that a pointer returned earlier keeps its address (D-7.8).
-    for (slot, v) in w.iter().zip(view().lconv(lconv_words)) {
-        slot.store(v, Relaxed);
-    }
-    core::ptr::from_ref(w).expose_provenance()
+    crate::thread::with_words(|b| {
+        let w = &b.lconv;
+        // The words are worked out once per locale view (D-7.13) and copied into this thread's
+        // `struct lconv`, so that a pointer returned earlier keeps its address (D-7.8).
+        for (slot, v) in w.iter().zip(view().lconv(lconv_words)) {
+            slot.store(v, Relaxed);
+        }
+        core::ptr::from_ref(w).expose_provenance()
+    })
 }
 
 /// The twelve words of `struct lconv` for `l`: ten strings, then the 14 chars (`LC_MONETARY`
@@ -1316,7 +1376,7 @@ mod tests {
     #[allow(clippy::unwrap_used)] // a test: a panic in the thread is the failure
     fn foreign_block_words_are_never_read_or_written() {
         std::thread::spawn(|| {
-            let b = tb::current();
+            tb::with_current(|b| {
             if crate::thread::owned() {
                 println!("skipped: the runtime started this process, so its blocks are not foreign");
                 return;
@@ -1362,6 +1422,7 @@ mod tests {
             assert!(fresh, "with_period read the garbage cache words");
             assert_eq!(after, planted, "a word at 0x138-0x187 of a foreign block was written");
             assert_eq!(b.flags.load(Relaxed), flags, "the flag word of a foreign block was written");
+            });
         })
         .join()
         .unwrap();

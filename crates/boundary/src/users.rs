@@ -40,7 +40,6 @@ use crate::conv::{self, CPod};
 use crate::posix::cptr;
 use crate::stdio::{self, Locking};
 use crate::sys::CSys;
-use crate::tb::RecordsSlot;
 use crate::thread;
 
 // ------------------------------------------------------------------------------ result blocks
@@ -147,17 +146,56 @@ const MIN_BLOCK: usize = 256;
 /// The calling thread's result table: `TABLE_WORDS` atomic words.
 pub(crate) type Table = niji_legacy::result_slots::Words<TABLE_WORDS>;
 
-/// Claim the calling thread's regex scratch for one call (D-14.12): its records slot when the
-/// busy flag (byte 8 of `SLOT_RECORDS`) was free. `None` when a `regexec` on this thread already
-/// holds it, or the thread has no slot. A re-entrant call (a signal handler) fails to claim it and
-/// uses its own per-call storage, so the thread's scratch blocks never carry two live borrows.
-pub(crate) fn scratch_claim() -> Option<&'static RecordsSlot> {
-    thread::records_slot().filter(|s| s.busy.compare_exchange(0, 1, Acquire, Relaxed).is_ok())
+/// Exclusive claim on the calling thread's regex scratch blocks (D-14.12): holds the busy flag
+/// of `SLOT_RECORDS` until dropped so no re-entrant call on the same thread can borrow the same
+/// scratch blocks simultaneously. Branded so it cannot satisfy `'static` or escape its scope.
+pub(crate) struct ScratchClaim<'id> {
+    slot_addr: usize,
+    table_addr: usize,
+    _brand: crate::conv::Brand<'id>,
 }
 
-/// Release a claim [`scratch_claim`] returned.
-pub(crate) fn scratch_release(slot: &RecordsSlot) {
-    slot.busy.store(0, Release);
+impl ScratchClaim<'_> {
+    /// Address of the calling thread's scratch block for `kind`, grown to at least `need` bytes.
+    pub(crate) fn block_addr(&self, kind: usize, need: usize) -> KResult<usize> {
+        crate::tb::with_table_words::<TABLE_WORDS, _>(self.table_addr, |t| block_addr_in(t, kind, need))
+            .ok_or(Errno::ENOMEM)?
+    }
+}
+
+impl Drop for ScratchClaim<'_> {
+    fn drop(&mut self) {
+        crate::tb::with_records_at(self.slot_addr, |s| s.busy.store(0, Release));
+    }
+}
+
+/// Claim the calling thread's regex scratch for one call (D-14.12), bound to `brand`: `None`
+/// when a `regexec` on this thread already holds it, the thread has no slot, or the result table
+/// cannot be allocated.
+pub(crate) fn scratch_claim<'id>(brand: crate::conv::Brand<'id>) -> Option<ScratchClaim<'id>> {
+    let slot_addr = thread::records_slot_addr()?;
+    let claimed = crate::tb::with_records_at(slot_addr, |s| s.busy.compare_exchange(0, 1, Acquire, Relaxed).is_ok())?;
+    if !claimed {
+        return None;
+    }
+    let table_addr = match table_addr_at(slot_addr) {
+        Ok(t) => t,
+        Err(_) => {
+            crate::tb::with_records_at(slot_addr, |s| s.busy.store(0, Release));
+            return None;
+        }
+    };
+    Some(ScratchClaim { slot_addr, table_addr, _brand: brand })
+}
+
+/// Run `f` with a scoped [`ScratchClaim`] for the calling thread's regex scratch.
+#[cfg(test)]
+#[inline(always)]
+pub(crate) fn with_scratch_claim<R>(f: impl for<'id> FnOnce(Option<&mut ScratchClaim<'id>>) -> R) -> R {
+    crate::conv::with_brand(|brand| {
+        let mut claim = scratch_claim(brand);
+        f(claim.as_mut())
+    })
 }
 
 /// A block of at least `need` bytes in the cell pair (`addr`, `size`): the one there, or a new
@@ -176,32 +214,34 @@ pub(crate) fn grown(need: usize, addr: usize, size: usize, keep: impl FnOnce(usi
     Ok(p.expose_provenance())
 }
 
-/// The calling thread's result table, allocated on first use (`ENOMEM` when it cannot be).
-fn table() -> KResult<&'static Table> {
-    table_of(thread::records_slot().ok_or(Errno::ENOMEM)?)
+/// Address of the result table for `slot_addr` (the calling thread's `SLOT_RECORDS`), allocating
+/// the table on first use.
+fn table_addr_at(slot_addr: usize) -> KResult<usize> {
+    let existing = crate::tb::with_records_at(slot_addr, |s| s.table.load(Relaxed)).ok_or(Errno::ENOMEM)?;
+    if existing != 0 {
+        return Ok(existing);
+    }
+    let p = caller_alloc::calloc(TABLE, 1);
+    if p.is_null() {
+        return Err(Errno::ENOMEM);
+    }
+    let t = p.expose_provenance();
+    crate::tb::with_records_at(slot_addr, |s| s.table.store(t, Relaxed)).ok_or(Errno::ENOMEM)?;
+    Ok(t)
 }
 
-/// The result table of the thread whose records slot is `slot` (the caller's), allocated on
-/// first use. The table word is read and written only here and in [`thread_ending`], always as
-/// one word (never through a byte view of the slot).
-pub(crate) fn table_of(slot: &RecordsSlot) -> KResult<&'static Table> {
-    let mut t = slot.table.load(Relaxed);
-    if t == 0 {
-        let p = caller_alloc::calloc(TABLE, 1);
-        if p.is_null() {
-            return Err(Errno::ENOMEM);
-        }
-        t = p.expose_provenance();
-        slot.table.store(t, Relaxed);
-    }
-    crate::tb::table_words::<TABLE_WORDS>(t).ok_or(Errno::ENOMEM)
+/// Run `f` on the calling thread's result table, allocating it on first use.
+fn with_table<R>(f: impl FnOnce(&Table) -> R) -> KResult<R> {
+    let slot_addr = thread::records_slot_addr().ok_or(Errno::ENOMEM)?;
+    let t = table_addr_at(slot_addr)?;
+    crate::tb::with_table_words::<TABLE_WORDS, _>(t, f).ok_or(Errno::ENOMEM)
 }
 
 /// The address of the calling thread's block for `kind`, with at least `need` bytes (kept
 /// and grown between calls, freed when the thread exits).
 #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
 pub(crate) fn block_addr(kind: usize, need: usize) -> KResult<usize> {
-    block_addr_in(table()?, kind, need)
+    with_table(|t| block_addr_in(t, kind, need))?
 }
 
 /// [`block_addr`] in the libresolv product (LIBRESOLV-OWN-CODE): the C library's, through its
@@ -221,11 +261,10 @@ pub(crate) fn block_addr_or_zero(kind: usize, need: usize) -> usize {
     if kind >= KINDS {
         return 0;
     }
-    table().and_then(|t| block_addr_in(t, kind, need)).unwrap_or(0)
+    with_table(|t| block_addr_in(t, kind, need)).and_then(|r| r).unwrap_or(0)
 }
 
-/// [`block_addr`] in the calling thread's table `words` (fetched once by a caller that needs
-/// several blocks, such as one regex search).
+/// [`block_addr`] in the calling thread's table `words`.
 pub(crate) fn block_addr_in(words: &Table, kind: usize, need: usize) -> KResult<usize> {
     let (at, size) = (kind.saturating_mul(2), kind.saturating_mul(2).saturating_add(1));
     grown(need, words.word(at), words.word(size), |a, n| {
@@ -234,41 +273,48 @@ pub(crate) fn block_addr_in(words: &Table, kind: usize, need: usize) -> KResult<
     })
 }
 
-/// The calling thread's block for `kind`, with room for a `T` and `extra` bytes after it:
-/// the record, the bytes, and their address.
-fn block<T: CPod + 'static>(kind: usize, extra: usize) -> KResult<(&'static mut T, &'static mut [u8], usize)> {
+/// Run `f` with the calling thread's block for `kind`, sized for a `T` and `extra` bytes after it.
+fn with_block<T: CPod + 'static, R>(kind: usize, extra: usize, f: impl FnOnce(&mut T, &mut [u8], usize) -> R) -> KResult<R> {
     let need = size_of::<T>().checked_add(extra).ok_or(Errno::ENOMEM)?;
-    conv::own_record::<T>(block_addr(kind, need)?, need).ok_or(Errno::ENOMEM)
+    conv::with_own_record::<T, _>(block_addr(kind, need)?, need, f).ok_or(Errno::ENOMEM)
 }
 
-/// The calling thread's text buffer of `kind` (`N` bytes, always the same `N` for a kind, so the
-/// block is made once and never moves): `ENOMEM` when it cannot be had. Never shared between
-/// threads (D-C0.2): a function that cannot get its buffer fails, it does not fall back.
-pub(crate) fn result_buf<const N: usize>(kind: usize) -> KResult<&'static niji_legacy::result_slots::Buf<N>> {
-    Ok(crate::tb::block_buf::<N>(block_addr(kind, N)?))
+/// Run `f` with the calling thread's text buffer of `kind` (`N` bytes, always the same `N` for a
+/// kind). Never shared between threads (D-C0.2).
+#[inline(always)]
+pub(crate) fn with_result_buf<const N: usize, R>(kind: usize, f: impl FnOnce(&niji_legacy::result_slots::Buf<N>) -> R) -> KResult<R> {
+    Ok(crate::tb::with_block_buf::<N, _>(block_addr(kind, N)?, f))
 }
 
-/// The calling thread's block for `kind` as `len` bytes, and its address.
-pub(crate) fn block_bytes(kind: usize, len: usize) -> KResult<(usize, &'static mut [u8])> {
+/// Run `f` with the calling thread's block for `kind` as `len` exclusive bytes and its address.
+#[inline(always)]
+pub(crate) fn with_block_bytes<R>(kind: usize, len: usize, f: impl FnOnce(usize, &mut [u8]) -> R) -> KResult<R> {
     let addr = block_addr(kind, len)?;
-    Ok((addr, conv::own_bytes(addr, len).ok_or(Errno::ENOMEM)?))
+    conv::with_own_bytes(addr, len, |b| f(addr, b)).ok_or(Errno::ENOMEM)
 }
 
 /// Free the calling thread's blocks and its result table (at its exit).
 pub(crate) fn thread_ending() {
-    let Some(slot) = thread::records_slot() else { return };
-    let t = slot.table.load(Relaxed);
+    let Some(slot_addr) = thread::records_slot_addr() else { return };
+    // Unhook the table before freeing anything: a signal handler interrupting the loop below
+    // then finds no table (and allocates a fresh one) instead of reaching freed blocks.
+    let Some(t) = crate::tb::with_records_at(slot_addr, |slot| {
+        let t = slot.table.load(Relaxed);
+        if t != 0 {
+            slot.table.store(0, Relaxed);
+        }
+        t
+    }) else {
+        return;
+    };
     if t == 0 {
         return;
     }
-    // Unhook the table before freeing anything: a signal handler interrupting the loop below
-    // then finds no table (and allocates a fresh one) instead of reaching freed blocks.
-    slot.table.store(0, Relaxed);
-    if let Some(words) = crate::tb::table_words::<TABLE_WORDS>(t) {
+    crate::tb::with_table_words::<TABLE_WORDS, _>(t, |words| {
         for kind in 0..KINDS {
             caller_alloc::release(words.word(kind.saturating_mul(2)));
         }
-    }
+    });
     caller_alloc::release(t);
 }
 
@@ -276,10 +322,11 @@ pub(crate) fn thread_ending() {
 pub(crate) fn own<T: CPod + 'static>(kind: usize, pack: impl Fn(&mut Packer<'_>) -> Option<T>) -> KResult<usize> {
     let mut m = Packer::measure();
     pack(&mut m).ok_or(Errno::ENOMEM)?;
-    let (rec, bytes, base) = block::<T>(kind, m.needed())?;
-    let mut k = Packer::new(bytes, base);
-    *rec = pack(&mut k).ok_or(Errno::ENOMEM)?;
-    Ok(core::ptr::from_mut(rec).expose_provenance())
+    with_block::<T, _>(kind, m.needed(), |rec, bytes, base| {
+        let mut k = Packer::new(bytes, base);
+        *rec = pack(&mut k).ok_or(Errno::ENOMEM)?;
+        Ok(core::ptr::from_mut(rec).expose_provenance())
+    })?
 }
 
 /// The `_r` result: the record packed into `out` and `buf`, `*result` set (to `out`, or NULL);
@@ -439,7 +486,7 @@ impl<R: CPod + Copy + 'static> Db<R> {
     /// The next record of the enumeration, `f` stepping over the lines: the `files` source's,
     /// when the database's line names it (D-16.1), else none.
     fn step<T>(&self, f: impl FnMut(&[u8]) -> Step<T>) -> KResult<Option<T>> {
-        if !Ctx::system(&CSys, &crate::heap::KernelPages).enumerates(self.db) {
+        if !crate::heap::KernelPages::with(|pages| Ctx::system(&CSys, pages).enumerates(self.db)) {
             return Ok(None);
         }
         self.cursor.next(&CSys, self.file, f)
@@ -495,42 +542,58 @@ pub(crate) fn packed<R>(r: KResult<Option<Option<R>>>) -> KResult<Option<R>> {
 
 /// `getpwnam(name)` (`Key::Name`) and `getpwuid(uid)` (`Key::Id`).
 pub fn pw_by(key: KResult<Key<'_>>) -> KResult<usize> {
-    found(nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key?, |p| own(PW, |k| pack::passwd(p, k)))))
+    let key = key?;
+    found(crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| own(PW, |k| pack::passwd(p, k))))))
 }
 
 /// `getpwnam_r` and `getpwuid_r`.
 pub fn pw_by_r(key: KResult<Key<'_>>, out: Option<&mut struct_passwd>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, key?, |p| pack::passwd(p, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let key = key?;
+        packed(crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| pack::passwd(p, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getgrnam(name)` and `getgrgid(gid)`.
 pub fn gr_by(key: KResult<Key<'_>>) -> KResult<usize> {
-    found(nss::found(nss::group_cached(&CSys, &crate::nscache::MEMORY, key?, |g| own(GR, |k| pack::group(g, k)))))
+    let key = key?;
+    found(crate::nscache::Memory::with(|mem| nss::found(nss::group_cached(&CSys, mem, key, |g| own(GR, |k| pack::group(g, k))))))
 }
 
 /// `getgrnam_r` and `getgrgid_r`.
 pub fn gr_by_r(key: KResult<Key<'_>>, out: Option<&mut struct_group>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::group_cached(&CSys, &crate::nscache::MEMORY, key?, |g| pack::group(g, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let key = key?;
+        packed(crate::nscache::Memory::with(|mem| nss::found(nss::group_cached(&CSys, mem, key, |g| pack::group(g, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getspnam(name)`.
 pub fn sp_by(name: KResult<&[u8]>) -> KResult<usize> {
-    found(nss::found(nss::shadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |s| own(SP, |k| pack::spwd(s, k)))))
+    let name = name?;
+    found(crate::heap::KernelPages::with(|pages| nss::found(nss::shadow(&Ctx::system(&CSys, pages), name, |s| own(SP, |k| pack::spwd(s, k))))))
 }
 
 /// `getspnam_r`.
 pub fn sp_by_r(name: KResult<&[u8]>, out: Option<&mut struct_spwd>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::shadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |s| pack::spwd(s, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let name = name?;
+        packed(crate::heap::KernelPages::with(|pages| nss::found(nss::shadow(&Ctx::system(&CSys, pages), name, |s| pack::spwd(s, &mut Packer::new(buf, base))))))
+    })
 }
 
 /// `getsgnam(name)`.
 pub fn sg_by(name: KResult<&[u8]>) -> KResult<usize> {
-    found(nss::found(nss::gshadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |g| own(SG, |k| pack::sgrp(g, k)))))
+    let name = name?;
+    found(crate::heap::KernelPages::with(|pages| nss::found(nss::gshadow(&Ctx::system(&CSys, pages), name, |g| own(SG, |k| pack::sgrp(g, k))))))
 }
 
 /// `getsgnam_r`.
 pub fn sg_by_r(name: KResult<&[u8]>, out: Option<&mut struct_sgrp>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
-    reentrant(out, buf, result, |buf, base| packed(nss::found(nss::gshadow(&Ctx::system(&CSys, &crate::heap::KernelPages), name?, |g| pack::sgrp(g, &mut Packer::new(buf, base))))))
+    reentrant(out, buf, result, |buf, base| {
+        let name = name?;
+        packed(crate::heap::KernelPages::with(|pages| nss::found(nss::gshadow(&Ctx::system(&CSys, pages), name, |g| pack::sgrp(g, &mut Packer::new(buf, base))))))
+    })
 }
 
 // ------------------------------------------------------------------------------ writing records
@@ -588,11 +651,13 @@ pub fn putsgent(g: Option<&struct_sgrp>, fp: usize, text: Text<'_>, list: List<'
 /// ⚑ HIST): 0, or -1 (`errno` unchanged when there is no such user).
 pub fn getpw<'a>(uid: u32, buf: impl FnOnce(usize) -> KResult<&'a mut [u8]>) -> i32 {
     let r = (|| -> KResult<bool> {
-        let line = nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, Key::Id(uid), |p| -> KResult<TryVec<u8>> {
-            let mut line = TryVec::new();
-            users::passwd_line(p, &mut line)?;
-            Ok(line)
-        }))?;
+        let line = crate::nscache::Memory::with(|mem| {
+            nss::found(nss::passwd_cached(&CSys, mem, Key::Id(uid), |p| -> KResult<TryVec<u8>> {
+                let mut line = TryVec::new();
+                users::passwd_line(p, &mut line)?;
+                Ok(line)
+            }))
+        })?;
         let Some(line) = line.transpose()? else { return Ok(false) };
         niji::net::copy_z(&line, buf(line.len().saturating_add(1))?).ok_or(Errno::EFAULT)?;
         Ok(true)
@@ -617,7 +682,7 @@ pub fn getgrouplist<'a>(user: KResult<&[u8]>, group: u32, ngroups: Option<&mut i
         crate::errno::set(Errno::EFAULT);
         return -1;
     };
-    let gids = match nss::group_list(&crate::nscache::ctx(), user, group) {
+    let gids = match crate::nscache::with_ctx(|c| nss::group_list(&c, user, group)) {
         Ok(g) => g,
         Err(e) => {
             crate::errno::set(e);
@@ -636,7 +701,8 @@ pub fn getgrouplist<'a>(user: KResult<&[u8]>, group: u32, ngroups: Option<&mut i
 
 /// `initgroups(user, group)`: the supplementary groups become `user`'s groups and `group`.
 pub fn initgroups(user: KResult<&[u8]>, group: u32) -> KResult<()> {
-    let gids = nss::group_list(&crate::nscache::ctx(), user?, group)?;
+    let user = user?;
+    let gids = crate::nscache::with_ctx(|c| nss::group_list(&c, user, group))?;
     crate::setxid::groups(Ok(&gids))
 }
 
@@ -668,11 +734,11 @@ pub fn getusershell() -> usize {
         let mut z = [0u8; 4097];
         // A longer line is no path the kernel would take; it is cut to fit.
         let _ = niji::net::copy_z(s.get(..s.len().min(4096)).unwrap_or(&[]), &mut z);
-        match result_buf::<4097>(USER_SHELL) {
-            Ok(buf) => {
-                buf.store(&z);
-                buf.addr()
-            }
+        match with_result_buf::<4097, _>(USER_SHELL, |buf| {
+            buf.store(&z);
+            buf.addr()
+        }) {
+            Ok(addr) => addr,
             Err(e) => {
                 crate::errno::set(e);
                 0
@@ -700,15 +766,16 @@ pub fn ttyslot() -> i32 {
 fn login_name<T>(f: impl FnOnce(&[u8]) -> T) -> KResult<T> {
     let mut line = [0u8; 256];
     let tty = acct::session_tty(&CSys, &mut line).and_then(|n| line.get(..n));
-    acct::login_name(&CSys, &crate::heap::KernelPages, acct::SYSTEM_LOGIN, tty, f)
+    crate::heap::KernelPages::with(|pages| acct::login_name(&CSys, pages, acct::SYSTEM_LOGIN, tty, f))
 }
 
 /// `getlogin()`: the name in the calling thread's block.
 pub fn getlogin() -> KResult<usize> {
     login_name(|name| -> KResult<usize> {
-        let (addr, bytes) = block_bytes(LOGIN, name.len().saturating_add(1))?;
-        niji::net::copy_z(name, bytes).ok_or(Errno::ENOMEM)?;
-        Ok(addr)
+        with_block_bytes(LOGIN, name.len().saturating_add(1), |addr, bytes| {
+            niji::net::copy_z(name, bytes).ok_or(Errno::ENOMEM)?;
+            Ok(addr)
+        })?
     })?
 }
 
@@ -947,17 +1014,17 @@ pub fn getpass(prompt: KResult<&[u8]>) -> KResult<usize> {
         // A larger block: the old one (the previous line) is zeroed before it is released.
         let mut fresh = (0, 0);
         grown(need, 0, 0, |a, n| fresh = (a, n))?;
-        if let Some(b) = conv::own_bytes(old, old_size) {
-            wipe(b);
-        }
+        let _ = conv::with_own_bytes(old, old_size, wipe);
         caller_alloc::release(old);
         PASS_ADDR.store(fresh.0, Relaxed);
         PASS_SIZE.store(fresh.1, Relaxed);
         fresh
     };
-    let out = conv::own_bytes(addr, size).ok_or(Errno::ENOMEM)?;
-    wipe(out);
-    niji::net::copy_z(line.bytes(), out).ok_or(Errno::ENOMEM)?;
+    conv::with_own_bytes(addr, size, |out| {
+        wipe(out);
+        niji::net::copy_z(line.bytes(), out).ok_or(Errno::ENOMEM)
+    })
+    .ok_or(Errno::ENOMEM)??;
     Ok(addr)
 }
 
@@ -965,9 +1032,10 @@ pub fn getpass(prompt: KResult<&[u8]>) -> KResult<usize> {
 
 /// A login record result in the calling thread's block: its address.
 fn own_utmp(u: &Utmp) -> KResult<usize> {
-    let (rec, _, _) = block::<struct_utmp>(UT, 0)?;
-    *rec = pack::utmp(u);
-    Ok(core::ptr::from_mut(rec).expose_provenance())
+    with_block::<struct_utmp, _>(UT, 0, |rec, _, _| {
+        *rec = pack::utmp(u);
+        core::ptr::from_mut(rec).expose_provenance()
+    })
 }
 
 /// `utmpname(file)`.
@@ -1147,24 +1215,27 @@ const L_CUSERID: usize = 9;
 /// `spec/behaviour/users.md`); a lookup that fails is NULL with its error. The result's address.
 pub fn cuserid(s: usize) -> KResult<usize> {
     let mut name = [0u8; L_CUSERID];
-    let found = nss::found(nss::passwd_cached(&CSys, &crate::nscache::MEMORY, Key::Id(CSys.geteuid()), |p| {
-        let n = p.name.len().min(L_CUSERID - 1);
-        if let (Some(d), Some(src)) = (name.get_mut(..n), p.name.get(..n)) {
-            d.copy_from_slice(src);
-        }
-    }))?;
+    let found = crate::nscache::Memory::with(|mem| {
+        nss::found(nss::passwd_cached(&CSys, mem, Key::Id(CSys.geteuid()), |p| {
+            let n = p.name.len().min(L_CUSERID - 1);
+            if let (Some(d), Some(src)) = (name.get_mut(..n), p.name.get(..n)) {
+                d.copy_from_slice(src);
+            }
+        }))
+    })?;
     let Some(()) = found else {
         if s != 0 {
-            conv::out_bytes(s, 1).fill(0);
+            conv::with_out_bytes(s, 1, |b| b.fill(0));
         }
         return Ok(s);
     };
     if s != 0 {
-        conv::out_bytes(s, L_CUSERID).copy_from_slice(&name);
+        conv::with_out_bytes(s, L_CUSERID, |b| b.copy_from_slice(&name));
         return Ok(s);
     }
     let len = name.iter().position(|&b| b == 0).unwrap_or(L_CUSERID - 1).saturating_add(1);
-    let (addr, bytes) = block_bytes(LOGIN, len)?;
-    bytes.copy_from_slice(name.get(..len).unwrap_or(&[0]));
-    Ok(addr)
+    with_block_bytes(LOGIN, len, |addr, bytes| {
+        bytes.copy_from_slice(name.get(..len).unwrap_or(&[0]));
+        addr
+    })
 }

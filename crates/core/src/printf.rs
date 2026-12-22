@@ -747,10 +747,10 @@ pub fn parse_from<U: Unit, const N: usize>(fmt: &[U], reg: &mut dyn Registry, p:
 /// What rendering needs from the caller: argument memory, the locale, `errno`'s text.
 pub trait Env {
     /// The text a non-NULL `%s` argument points at: up to its NUL, at most `max` bytes.
-    fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8];
+    fn text(&self, addr: usize, max: Option<usize>) -> &[u8];
     /// The wide string a non-NULL `%ls` argument points at: up to its NUL, at most `max`
     /// units.
-    fn wide(&mut self, addr: usize, max: Option<usize>) -> &'static [i32];
+    fn wide(&self, addr: usize, max: Option<usize>) -> &[i32];
     /// Store the count of units output so far for `%n` (`len` gives the pointee's size).
     fn store_count(&mut self, addr: usize, len: Len, count: usize);
     /// Append the text of `errno` as it was when the call began (`%m`), inline (it fits).
@@ -2522,11 +2522,11 @@ mod simple_tests {
     struct TestEnv;
 
     impl Env for TestEnv {
-        fn text(&mut self, addr: usize, max: Option<usize>) -> &'static [u8] {
+        fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
             let t = TEXTS[addr - 1];
             &t[..max.unwrap_or(t.len()).min(t.len())]
         }
-        fn wide(&mut self, _: usize, _: Option<usize>) -> &'static [i32] {
+        fn wide(&self, _: usize, _: Option<usize>) -> &[i32] {
             &[]
         }
         fn store_count(&mut self, _: usize, _: Len, _: usize) {}
@@ -3000,10 +3000,11 @@ mod simple_tests {
                     let mut quick = Vec::new();
                     let n = render_simple::<false, true, _>(fmt, &plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
                     let (width, left) = p.field(star_arg);
-                    let s1 = TestEnv.text(a1, None);
+                    let env = TestEnv;
+                    let s1 = env.text(a1, None);
                     let fill = vec![b' '; width.saturating_sub(s1.len())];
                     let mut lane = fmt[..p.at0].to_vec();
-                    lane.extend_from_slice(TestEnv.text(a0, None));
+                    lane.extend_from_slice(env.text(a0, None));
                     lane.extend_from_slice(&fmt[p.after0..p.at1]);
                     if left {
                         lane.extend_from_slice(s1);
