@@ -97,7 +97,9 @@ pub(crate) fn note(topic: Topic, text: &[u8]) {
         return;
     }
     let name = NAMES.iter().find(|(_, t)| *t == topic).map_or(&b""[..], |(n, _)| *n);
-    let prog = conv::process_text(ffi::program_invocation_short_name.load(Relaxed));
-    let sep: &[u8] = if prog.is_empty() { b"" } else { b": " };
-    fatal::message(&CSys, &[prog, sep, b"niji: ", name, b": ", text, b"\n"]);
+    conv::with_scope(|scope| {
+        let prog = conv::process_text(scope, ffi::program_invocation_short_name.load(Relaxed));
+        let sep: &[u8] = if prog.is_empty() { b"" } else { b": " };
+        fatal::message(&CSys, &[prog, sep, b"niji: ", name, b": ", text, b"\n"]);
+    });
 }

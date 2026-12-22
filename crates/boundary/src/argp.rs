@@ -116,14 +116,14 @@ fn set_int(addr: usize, v: i32) {
     tb::with_c_int(addr, |w| w.store(u32::from_ne_bytes(v.to_ne_bytes()), Relaxed));
 }
 
-/// The C text at `addr`, if any.
-fn text<'a>(addr: usize) -> Option<&'a [u8]> {
-    (addr != 0).then(|| conv::caller_text(addr))
+/// The C text at `addr`, if any, bounded to `scope`.
+fn text<'a>(scope: &'a conv::Scope<'_>, addr: usize) -> Option<&'a [u8]> {
+    (addr != 0).then(|| conv::caller_text(scope, addr))
 }
 
-/// A program-wide text (`argp_program_version`, `argp_program_bug_address`), if set.
-fn program_text(addr: usize) -> Option<&'static [u8]> {
-    (addr != 0).then(|| conv::process_text(addr))
+/// A program-wide text (`argp_program_version`, `argp_program_bug_address`), if set, bounded to `scope`.
+fn program_text<'a>(scope: &'a conv::Scope<'_>, addr: usize) -> Option<&'a [u8]> {
+    (addr != 0).then(|| conv::process_text(scope, addr))
 }
 
 /// An address as a C call's integer argument.
@@ -152,7 +152,7 @@ struct CTree<'a> {
 }
 
 /// The option table at `at`, up to its terminator.
-fn read_options<'a>(at: usize) -> KResult<TryVec<Opt<'a>>> {
+fn read_options<'a>(scope: &'a conv::Scope<'_>, at: usize) -> KResult<TryVec<Opt<'a>>> {
     let mut v = TryVec::new();
     if at == 0 {
         return Ok(v);
@@ -160,11 +160,11 @@ fn read_options<'a>(at: usize) -> KResult<TryVec<Opt<'a>>> {
     for i in 0..MAX_ENTRIES {
         let o = element(at, i, size_of::<struct_argp_option>());
         let opt = Opt {
-            name: text(word(field(o, O_NAME))),
+            name: text(scope, word(field(o, O_NAME))),
             key: int(field(o, O_KEY)),
-            arg: text(word(field(o, O_ARG))),
+            arg: text(scope, word(field(o, O_ARG))),
             flags: int(field(o, O_FLAGS)),
-            doc: text(word(field(o, O_DOC))),
+            doc: text(scope, word(field(o, O_DOC))),
             group: int(field(o, O_GROUP)),
         };
         if o == 0 || opt.is_end() {
@@ -179,7 +179,7 @@ fn read_options<'a>(at: usize) -> KResult<TryVec<Opt<'a>>> {
 type Pending<'a> = (usize, Option<usize>, Option<&'a [u8]>, i32);
 
 /// The tree whose root `struct argp` is at `root` (none for 0).
-fn read_tree<'a>(root: usize) -> KResult<CTree<'a>> {
+fn read_tree<'a>(scope: &'a conv::Scope<'_>, root: usize) -> KResult<CTree<'a>> {
     let mut t = CTree { parsers: TryVec::new(), argps: TryVec::new(), fns: TryVec::new(), filters: TryVec::new(), children: TryVec::new() };
     let mut stack: TryVec<Pending<'a>> = TryVec::new();
     if root != 0 {
@@ -197,14 +197,14 @@ fn read_tree<'a>(root: usize) -> KResult<CTree<'a>> {
         // descendants of the one before.
         for k in (0..n).rev() {
             let c = child(k);
-            stack.push((word(field(c, C_ARGP)), Some(me), text(word(field(c, C_HEADER))), int(field(c, C_GROUP))))?;
+            stack.push((word(field(c, C_ARGP)), Some(me), text(scope, word(field(c, C_HEADER))), int(field(c, C_GROUP))))?;
         }
         let parser = word(field(a, A_PARSER));
         let filter = word(field(a, A_FILTER));
         t.parsers.push(Parser {
-            options: read_options(word(field(a, A_OPTIONS)))?,
-            args_doc: text(word(field(a, A_ARGS_DOC))),
-            doc: text(word(field(a, A_DOC))),
+            options: read_options(scope, word(field(a, A_OPTIONS)))?,
+            args_doc: text(scope, word(field(a, A_ARGS_DOC))),
+            doc: text(scope, word(field(a, A_DOC))),
             parent,
             header,
             group,
@@ -225,10 +225,10 @@ fn flags(state: usize) -> u32 {
 }
 
 /// The program name messages use: the state's `name`, else `program_invocation_short_name`.
-fn state_name<'a>(state: usize) -> &'a [u8] {
+fn state_name<'a>(scope: &'a conv::Scope<'_>, state: usize) -> &'a [u8] {
     match word(field(state, S_NAME)) {
-        0 => conv::process_text(ffi::program_invocation_short_name.load(Relaxed)),
-        n => conv::caller_text(n),
+        0 => conv::process_text(scope, ffi::program_invocation_short_name.load(Relaxed)),
+        n => conv::caller_text(scope, n),
     }
 }
 
@@ -312,7 +312,7 @@ fn filter(tree: &CTree<'_>, state: usize, p: usize, key: i32, t: Option<&[u8]>) 
     if r == given {
         return Filtered::Same;
     }
-    let replaced = TryVec::from_slice(conv::caller_text(r));
+    let replaced = conv::with_scope(|scope| TryVec::from_slice(conv::caller_text(scope, r)));
     stdio::Glue.free(r);
     replaced.map_or(Filtered::Omit, Filtered::Text)
 }
@@ -320,13 +320,15 @@ fn filter(tree: &CTree<'_>, state: usize, p: usize, key: i32, t: Option<&[u8]>) 
 /// The help for the tree at `root`, as `flags` ask, to `stream`; `state` (or 0) gives the help
 /// filters their inputs.
 fn write_help(root: usize, stream: usize, flags: u32, name: &[u8], d: Defaults, state: usize) {
-    let Ok(tree) = read_tree(root) else { return };
-    let fmt = format(name);
-    let bug = program_text(ffi::argp_program_bug_address.load(Relaxed));
-    let mut out = TryVec::new();
-    // Without memory for all of it, what was laid out is still printed.
-    let _ = ap::help(&tree.parsers, d, &fmt, flags, name, bug, |p, key, t| filter(&tree, state, p, key, t), &mut out);
-    put(stream, &[out.as_slice()]);
+    conv::with_scope(|scope| {
+        let Ok(tree) = read_tree(scope, root) else { return };
+        let fmt = format(name);
+        let bug = program_text(scope, ffi::argp_program_bug_address.load(Relaxed));
+        let mut out = TryVec::new();
+        // Without memory for all of it, what was laid out is still printed.
+        let _ = ap::help(&tree.parsers, d, &fmt, flags, name, bug, |p, key, t| filter(&tree, state, p, key, t), &mut out);
+        put(stream, &[out.as_slice()]);
+    });
 }
 
 // ------------------------------------------------------------------------------ the C functions
@@ -334,13 +336,15 @@ fn write_help(root: usize, stream: usize, flags: u32, name: &[u8], d: Defaults, 
 /// `argp_help(argp, stream, flags, name)`: no standard options, no exits (a NULL name is
 /// `program_invocation_short_name`).
 pub fn help(argp: usize, stream: usize, flags: u32, name: usize) {
-    let name = match name {
-        0 => conv::process_text(ffi::program_invocation_short_name.load(Relaxed)),
-        n => conv::caller_text(n),
-    };
-    if stream != 0 {
-        write_help(argp, stream, flags, name, Defaults::default(), 0);
-    }
+    conv::with_scope(|scope| {
+        let name = match name {
+            0 => conv::process_text(scope, ffi::program_invocation_short_name.load(Relaxed)),
+            n => conv::caller_text(scope, n),
+        };
+        if stream != 0 {
+            write_help(argp, stream, flags, name, Defaults::default(), 0);
+        }
+    });
 }
 
 /// `argp_state_help(state, stream, flags)`.
@@ -351,7 +355,9 @@ pub fn state_help(state: usize, stream: usize, help: u32) {
     }
     if stream != 0 {
         let d = fl.map_or(Defaults::default(), defaults);
-        write_help(word(field(state, S_ROOT)), stream, help, state_name(state), d, state);
+        conv::with_scope(|scope| {
+            write_help(word(field(state, S_ROOT)), stream, help, state_name(scope, state), d, state);
+        });
     }
     if let Some(code) = legacy::help_exit(fl, help, ffi::argp_err_exit_status.load(Relaxed)) {
         process::exit(code);
@@ -370,7 +376,7 @@ fn error_text(state: usize, msg: &[u8]) {
         return;
     }
     let stream = if state != 0 { word(field(state, S_ERR)) } else { stdio::stderr() };
-    put(stream, &[state_name(state), b": ", msg, b"\n"]);
+    conv::with_scope(|scope| put(stream, &[state_name(scope, state), b": ", msg, b"\n"]));
     state_help(state, stream, ap::HELP_STD_ERR);
 }
 
@@ -400,7 +406,9 @@ pub fn failure(state: usize, status: i32, errnum: i32, fmt: KResult<Option<&[u8]
         };
         let stream = if state != 0 { word(field(state, S_ERR)) } else { stdio::stderr() };
         let colon = |on: bool| if on { b": ".as_slice() } else { &[][..] };
-        put(stream, &[state_name(state), colon(fmt.is_some()), msg, colon(errnum != 0), error, b"\n"]);
+        conv::with_scope(|scope| {
+            put(stream, &[state_name(scope, state), colon(fmt.is_some()), msg, colon(errnum != 0), error, b"\n"]);
+        });
     }
     if let Some(code) = legacy::failure_exit(fl, status) {
         process::exit(code);
@@ -417,8 +425,12 @@ fn version(state: usize) {
         let _ =
             // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
             unsafe { ffi::niji_machine_call3(hook, w(out), w(state), 0) };
-    } else if let Some(v) = program_text(ffi::argp_program_version.load(Relaxed)) {
-        put(out, &[v, b"\n"]);
+    } else {
+        conv::with_scope(|scope| {
+            if let Some(v) = program_text(scope, ffi::argp_program_version.load(Relaxed)) {
+                put(out, &[v, b"\n"]);
+            }
+        });
     }
     if let Some(code) = legacy::version_exit(flags(state)) {
         process::exit(code);
@@ -434,7 +446,7 @@ fn hang(arg: Option<&[u8]>) {
 // ------------------------------------------------------------------------------ argp_parse
 
 /// The argument vector the state names now.
-struct StateArgs(usize);
+pub(crate) struct StateArgs(usize);
 
 impl StateArgs {
     /// The address of the word holding element `i`'s address.
@@ -454,7 +466,7 @@ impl Args for StateArgs {
         usize::try_from(int(field(self.0, S_ARGC))).unwrap_or(0)
     }
     fn text(&self, i: usize) -> &[u8] {
-        self.slot_addr(i).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).map_or(&[], conv::caller_text)
+        self.slot_addr(i).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).map_or(&[], |a| conv::caller_text_for_state(self, a))
     }
     fn swap(&mut self, i: usize, j: usize) {
         let (Some(ia), Some(ja)) = (self.slot_addr(i), self.slot_addr(j)) else { return };
@@ -597,59 +609,61 @@ impl Host for Run<'_, '_> {
 /// `argp_parse(argp, argc, argv, flags, arg_index, input)`: 0 or the error; `arg_index` (an
 /// address, 0 for none) receives the first element not parsed.
 pub fn parse(argp: usize, argc: i32, argv: usize, flags: u32, index: usize, input: usize) -> i32 {
-    let tree = match read_tree(argp) {
-        Ok(t) => t,
-        Err(e) => return e.get(),
-    };
-    let words = [const { AtomicUsize::new(0) }; STATE_WORDS];
-    let s = addr_of(&words);
-    let argc = if argv == 0 { 0 } else { argc.max(0) };
-    set_word(field(s, S_ROOT), argp);
-    set_int(field(s, S_ARGC), argc);
-    set_word(field(s, S_ARGV), argv);
-    set_int(field(s, S_FLAGS), i32::from_ne_bytes(flags.to_ne_bytes()));
-    set_word(field(s, S_ERR), stdio::stderr());
-    set_word(field(s, S_OUT), stdio::stdout());
-    let argv0 = if argc > 0 { word(argv) } else { 0 };
-    let argv0_parsed = flags & ap::PARSE_ARGV0 != 0 && flags & ap::NO_ERRS != 0;
-    let name = if argv0 != 0 && !argv0_parsed {
-        argv0.wrapping_add(legacy::base_name(conv::caller_text(argv0)))
-    } else {
-        ffi::program_invocation_short_name.load(Relaxed)
-    };
-    set_word(field(s, S_NAME), name);
-    let mut child_inputs: TryVec<TryVec<AtomicUsize>> = TryVec::new();
-    let mut inputs: TryVec<AtomicUsize> = TryVec::new();
-    let built: KResult<()> = (|| {
-        inputs.push(AtomicUsize::new(tree.parsers.len()))?;
-        for (p, &n) in tree.children.iter().enumerate() {
-            let mut slots = TryVec::with_capacity(n)?;
-            for _ in 0..n {
-                slots.push(AtomicUsize::new(0))?;
+    conv::with_scope(|scope| {
+        let tree = match read_tree(scope, argp) {
+            Ok(t) => t,
+            Err(e) => return e.get(),
+        };
+        let words = [const { AtomicUsize::new(0) }; STATE_WORDS];
+        let s = addr_of(&words);
+        let argc = if argv == 0 { 0 } else { argc.max(0) };
+        set_word(field(s, S_ROOT), argp);
+        set_int(field(s, S_ARGC), argc);
+        set_word(field(s, S_ARGV), argv);
+        set_int(field(s, S_FLAGS), i32::from_ne_bytes(flags.to_ne_bytes()));
+        set_word(field(s, S_ERR), stdio::stderr());
+        set_word(field(s, S_OUT), stdio::stdout());
+        let argv0 = if argc > 0 { word(argv) } else { 0 };
+        let argv0_parsed = flags & ap::PARSE_ARGV0 != 0 && flags & ap::NO_ERRS != 0;
+        let name = if argv0 != 0 && !argv0_parsed {
+            argv0.wrapping_add(legacy::base_name(conv::caller_text(scope, argv0)))
+        } else {
+            ffi::program_invocation_short_name.load(Relaxed)
+        };
+        set_word(field(s, S_NAME), name);
+        let mut child_inputs: TryVec<TryVec<AtomicUsize>> = TryVec::new();
+        let mut inputs: TryVec<AtomicUsize> = TryVec::new();
+        let built: KResult<()> = (|| {
+            inputs.push(AtomicUsize::new(tree.parsers.len()))?;
+            for (p, &n) in tree.children.iter().enumerate() {
+                let mut slots = TryVec::with_capacity(n)?;
+                for _ in 0..n {
+                    slots.push(AtomicUsize::new(0))?;
+                }
+                child_inputs.push(slots)?;
+                inputs.push(AtomicUsize::new(tree.argps.get(p).copied().unwrap_or(0)))?;
+                inputs.push(AtomicUsize::new(0))?;
             }
-            child_inputs.push(slots)?;
-            inputs.push(AtomicUsize::new(tree.argps.get(p).copied().unwrap_or(0)))?;
-            inputs.push(AtomicUsize::new(0))?;
+            Ok(())
+        })();
+        if built.is_err() {
+            return Errno::ENOMEM.get();
         }
-        Ok(())
-    })();
-    if built.is_err() {
-        return Errno::ENOMEM.get();
-    }
-    set_word(field(s, S_PSTATE), addr_of(inputs.as_slice()));
-    let posix = process::getenv(crate::startup_names::POSIXLY_CORRECT).is_some();
-    let mut run = Run { tree: &tree, state: s, args: StateArgs(s), child_inputs, inputs };
-    let to_int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
-    match ap::parse(&tree.parsers, defaults(flags), flags, input, index != 0, posix, &mut run) {
-        Ok(p) => {
-            set_int(index, to_int(p.index));
-            0
-        }
-        Err(f) => {
-            if let Some(i) = f.index {
-                set_int(index, to_int(i));
+        set_word(field(s, S_PSTATE), addr_of(inputs.as_slice()));
+        let posix = process::getenv(crate::startup_names::POSIXLY_CORRECT).is_some();
+        let mut run = Run { tree: &tree, state: s, args: StateArgs(s), child_inputs, inputs };
+        let to_int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
+        match ap::parse(&tree.parsers, defaults(flags), flags, input, index != 0, posix, &mut run) {
+            Ok(p) => {
+                set_int(index, to_int(p.index));
+                0
             }
-            f.code
+            Err(f) => {
+                if let Some(i) = f.index {
+                    set_int(index, to_int(i));
+                }
+                f.code
+            }
         }
-    }
+    })
 }

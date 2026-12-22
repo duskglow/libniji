@@ -244,11 +244,12 @@ fn build_vector<'x>(offs: usize, old: &[u64], new: impl ExactSizeIterator<Item =
 /// pointer, then all the strings. The slots point into the same block, so `wordfree` releases
 /// that one address. Its address; on failure nothing is allocated.
 fn place_block(offs: usize, old: &[u64], got: &Collected) -> KResult<usize> {
+    conv::with_scope(|scope| {
     let ends = got.ends.as_slice();
     let n = offs.checked_add(old.len()).and_then(|n| n.checked_add(ends.len())).and_then(|n| n.checked_add(1)).ok_or(Errno::ENOMEM)?;
     let mut text = got.bytes.len();
     for &w in old {
-        let len = conv::caller_text(usize::try_from(w).unwrap_or(0)).len();
+        let len = conv::caller_text(scope, usize::try_from(w).unwrap_or(0)).len();
         if w != 0 {
             text = text.checked_add(len).and_then(|t| t.checked_add(1)).ok_or(Errno::ENOMEM)?;
         }
@@ -264,7 +265,7 @@ fn place_block(offs: usize, old: &[u64], got: &Collected) -> KResult<usize> {
         for &w in old {
             let slot = slots.next();
             let (Some(slot), true) = (slot, w != 0) else { continue };
-            let src = conv::caller_text(usize::try_from(w).unwrap_or(0));
+            let src = conv::caller_text(scope, usize::try_from(w).unwrap_or(0));
             let end = pos.saturating_add(src.len());
             if let Some(dst) = tail.get_mut(pos..end) {
                 dst.copy_from_slice(src);
@@ -287,6 +288,7 @@ fn place_block(offs: usize, old: &[u64], got: &Collected) -> KResult<usize> {
     })
     .ok_or(Errno::ENOMEM)?;
     Ok(addr)
+    })
 }
 
 fn width(v: u64) -> usize {

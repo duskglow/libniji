@@ -359,57 +359,61 @@ fn addresses(array: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// The text of the frame at `addr`.
-fn text(exe: &Executable, name: &'static [u8], addr: usize, fd: bool) -> FrameText<'static> {
+fn text<'a>(exe: &Executable, name: &'a [u8], addr: usize, fd: bool) -> FrameText<'a> {
     FrameText::new(addr, exe.offset(addr).map(|off| (name, off)), fd)
 }
 
-/// The executable's name as it was run.
-fn exe_name() -> &'static [u8] {
-    conv::process_text(ffi::program_invocation_name.load(Acquire))
+/// The executable's name as it was run, bounded to `scope`.
+fn exe_name<'a>(scope: &'a conv::Scope<'_>) -> &'a [u8] {
+    conv::process_text(scope, ffi::program_invocation_name.load(Acquire))
 }
 
 /// `backtrace_symbols(array, n)`: one caller-owned block holding the `n` pointers and, after
 /// them, the `n` NUL-terminated texts they point to (§2.7 HIST: the caller frees only the
 /// block). Its address, or `ENOMEM`.
 pub fn symbols(array: &[u8]) -> KResult<usize> {
-    let (exe, name) = (Executable::find(), exe_name());
-    let table = array.len();
-    let mut total = table;
-    for addr in addresses(array) {
-        total = total.checked_add(text(&exe, name, addr, false).len()).and_then(|t| t.checked_add(1)).ok_or(Errno::ENOMEM)?;
-    }
-    let size = total.max(1);
-    let p = caller_alloc::calloc(size, 1);
-    let base = p.expose_provenance();
-    conv::with_fresh::<u8, _>(p, size, |block| {
-        let (pointers, texts) = block.split_at_mut_checked(table).ok_or(Errno::ENOMEM)?;
-        let mut at = 0usize;
-        for (slot, addr) in pointers.as_chunks_mut::<WORD>().0.iter_mut().zip(addresses(array)) {
-            slot.copy_from_slice(&base.wrapping_add(table).wrapping_add(at).to_ne_bytes());
-            for part in text(&exe, name, addr, false).parts() {
-                for &b in part {
-                    if let Some(d) = texts.get_mut(at) {
-                        *d = b;
-                    }
-                    at = at.saturating_add(1);
-                }
-            }
-            // The terminating NUL: the block is zeroed.
-            at = at.saturating_add(1);
+    conv::with_scope(|scope| {
+        let (exe, name) = (Executable::find(), exe_name(scope));
+        let table = array.len();
+        let mut total = table;
+        for addr in addresses(array) {
+            total = total.checked_add(text(&exe, name, addr, false).len()).and_then(|t| t.checked_add(1)).ok_or(Errno::ENOMEM)?;
         }
-        Ok(base)
+        let size = total.max(1);
+        let p = caller_alloc::calloc(size, 1);
+        let base = p.expose_provenance();
+        conv::with_fresh::<u8, _>(p, size, |block| {
+            let (pointers, texts) = block.split_at_mut_checked(table).ok_or(Errno::ENOMEM)?;
+            let mut at = 0usize;
+            for (slot, addr) in pointers.as_chunks_mut::<WORD>().0.iter_mut().zip(addresses(array)) {
+                slot.copy_from_slice(&base.wrapping_add(table).wrapping_add(at).to_ne_bytes());
+                for part in text(&exe, name, addr, false).parts() {
+                    for &b in part {
+                        if let Some(d) = texts.get_mut(at) {
+                            *d = b;
+                        }
+                        at = at.saturating_add(1);
+                    }
+                }
+                // The terminating NUL: the block is zeroed.
+                at = at.saturating_add(1);
+            }
+            Ok(base)
+        })
+        .ok_or(Errno::ENOMEM)?
     })
-    .ok_or(Errno::ENOMEM)?
 }
 
 /// `backtrace_symbols_fd(array, n, fd)`: each text and a newline written to `fd`, one `writev`
 /// per frame, without allocating. Stops at the first failed write.
 pub fn symbols_fd(array: &[u8], fd: Fd) -> KResult<()> {
-    let (exe, name) = (Executable::find(), exe_name());
-    for addr in addresses(array) {
-        let t = text(&exe, name, addr, true);
-        let [head, tail] = t.parts();
-        CSys.writev(fd, &[IoVec::new(head), IoVec::new(tail)])?;
-    }
-    Ok(())
+    conv::with_scope(|scope| {
+        let (exe, name) = (Executable::find(), exe_name(scope));
+        for addr in addresses(array) {
+            let t = text(&exe, name, addr, true);
+            let [head, tail] = t.parts();
+            CSys.writev(fd, &[IoVec::new(head), IoVec::new(tail)])?;
+        }
+        Ok(())
+    })
 }

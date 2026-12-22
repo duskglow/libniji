@@ -137,7 +137,7 @@ impl<'a> Input<'a> for Text<'a, i32> {
 
 /// A byte stream whose lock is held: its read window is lent (D-12.37).
 struct Bytes<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
 }
 
@@ -157,7 +157,7 @@ impl Input<'static> for Bytes<'_> {
 
 /// A wide-oriented stream whose lock is held, decoded by its codec one character at a time.
 struct Wide<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     enc: Encoding,
     /// The character lent last.

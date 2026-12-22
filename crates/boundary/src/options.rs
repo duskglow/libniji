@@ -97,7 +97,7 @@ fn store(st: &State) {
 }
 
 /// The caller's argument vector: `n` text addresses at `base`.
-struct CArgs {
+pub(crate) struct CArgs {
     base: usize,
     n: usize,
 }
@@ -127,7 +127,7 @@ impl Args for CArgs {
         self.n
     }
     fn text(&self, i: usize) -> &[u8] {
-        self.load(i).map_or(&[], conv::caller_text)
+        self.load(i).map_or(&[], |a| conv::caller_text_for_args(self, a))
     }
     fn swap(&mut self, i: usize, j: usize) {
         let (Some(ia), Some(ja)) = (self.word_addr(i), self.word_addr(j)) else { return };
@@ -142,7 +142,7 @@ impl Args for CArgs {
 }
 
 /// The caller's long-option table at an address.
-struct CLongs(usize);
+pub(crate) struct CLongs(usize);
 
 /// The `int` at `addr` (0 when unreadable).
 fn int_at(addr: Option<usize>) -> i32 {
@@ -162,7 +162,7 @@ impl Longs for CLongs {
             return None;
         }
         let flag = at.checked_add(16).and_then(|a| tb::with_c_word(a, |w| w.load(Relaxed))).unwrap_or(0);
-        Some(LongOpt { name: conv::caller_text(name), has_arg: HasArg::of(int_at(at.checked_add(8))), flag, val: int_at(at.checked_add(24)) })
+        Some(LongOpt { name: conv::caller_text_for_longs(self, name), has_arg: HasArg::of(int_at(at.checked_add(8))), flag, val: int_at(at.checked_add(24)) })
     }
 }
 
@@ -269,37 +269,38 @@ pub fn getsubopt(optionp: usize, tokens: usize, valuep: usize) -> i32 {
         };
         let Some(cursor) = tb::c_word(scope, optionp) else { return -1 };
         let start = cursor.load(Relaxed);
-        let text = conv::caller_text_mut(start);
-        let names = (0..usize::MAX).map_while(|i| {
-            let w = tb::c_word(scope, tokens.checked_add(i.checked_mul(8)?)?)?.load(Relaxed);
-            (w != 0).then(|| conv::caller_text(w))
-        });
-        let Some(s) = getopt::subopt(text, names) else {
-            set_value(0);
-            return -1;
-        };
-        if let Some(comma) = text.get_mut(s.end) {
-            *comma = 0;
-        }
-        let r = match s.token {
-            Some(i) => {
-                match s.value {
-                    Some(v) => {
-                        if let Some(eq) = text.get_mut(s.name_end) {
-                            *eq = 0;
+        conv::with_caller_text_mut(start, |text| {
+            let names = (0..usize::MAX).map_while(|i| {
+                let w = tb::c_word(scope, tokens.checked_add(i.checked_mul(8)?)?)?.load(Relaxed);
+                (w != 0).then(|| conv::caller_text(scope, w))
+            });
+            let Some(s) = getopt::subopt(text, names) else {
+                set_value(0);
+                return -1;
+            };
+            if let Some(comma) = text.get_mut(s.end) {
+                *comma = 0;
+            }
+            let r = match s.token {
+                Some(i) => {
+                    match s.value {
+                        Some(v) => {
+                            if let Some(eq) = text.get_mut(s.name_end) {
+                                *eq = 0;
+                            }
+                            set_value(start.wrapping_add(v));
                         }
-                        set_value(start.wrapping_add(v));
+                        None => set_value(0),
                     }
-                    None => set_value(0),
+                    i32::try_from(i).unwrap_or(i32::MAX)
                 }
-                i32::try_from(i).unwrap_or(i32::MAX)
-            }
-            None => {
-                set_value(start);
-                -1
-            }
-        };
-        cursor.store(start.wrapping_add(s.next), Relaxed);
-        r
+                None => {
+                    set_value(start);
+                    -1
+                }
+            };
+            cursor.store(start.wrapping_add(s.next), Relaxed);
+            r
+        })
     })
 }

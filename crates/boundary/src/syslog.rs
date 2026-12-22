@@ -20,16 +20,16 @@ use niji_legacy::log_compat::{Host, GLOBAL};
 use crate::sys::CSys;
 use crate::{conv, ffi, printf, zone};
 
-/// The process as the logger sees it.
-struct Process;
+/// The process as the logger sees it, carrying a borrow scope for program and session strings.
+struct Process<'a, 'id>(&'a conv::Scope<'id>);
 
-impl Host for Process {
+impl Host for Process<'_, '_> {
     fn text(&self, addr: usize) -> &[u8] {
         conv::session_text(self, addr)
     }
 
     fn program(&self) -> &[u8] {
-        conv::process_text(ffi::program_invocation_short_name.load(Acquire))
+        conv::process_text(self.0, ffi::program_invocation_short_name.load(Acquire))
     }
 
     fn stamp(&self) -> Stamp {
@@ -54,7 +54,9 @@ impl Host for Process {
 
 /// `openlog(ident, option, facility)`; `ident` is the caller's string's address (0: NULL).
 pub fn openlog(ident: usize, option: i32, facility: i32) {
-    used().open(&CSys, &Process, ident, conv::bits(option), conv::bits(facility));
+    conv::with_scope(|scope| {
+        used().open(&CSys, &Process(scope), ident, conv::bits(option), conv::bits(facility));
+    });
 }
 
 /// `closelog`.
@@ -76,7 +78,9 @@ pub fn vsyslog(pri: i32, flag: i32, fmt: KResult<&[u8]>, ap: usize) {
     }
     let Ok(fmt) = fmt else { return };
     if let Ok(text) = printf::collect_chk(fmt, flag, ap) {
-        used().log(&CSys, &Process, pri, text.as_slice());
+        conv::with_scope(|scope| {
+            used().log(&CSys, &Process(scope), pri, text.as_slice());
+        });
     }
 }
 

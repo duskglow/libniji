@@ -998,7 +998,7 @@ type Stage = ([u8; STAGE], usize);
 /// Bytes written to a stream whose lock is held. An unbuffered stream's bytes are staged in
 /// `stage` and reach it in [`STAGE`]-byte pieces; other streams buffer by themselves.
 struct ToStream<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     error: Option<Errno>,
     stage: Option<&'a mut Stage>,
@@ -1010,7 +1010,7 @@ struct ToStream<'a> {
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
     /// by reference: the struct stays small, so building it moves no buffer (STDIO-HOT).
-    fn new(file: &'static [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
+    fn new(file: &'a [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
         let window = sc::Window::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
     }
@@ -1051,7 +1051,7 @@ impl<'a> ToStream<'a> {
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
 #[inline(never)]
-fn send(file: &'static [core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
+fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
         *error = sc::write(&stdio::Glue, file, ext, s).error;
@@ -1070,7 +1070,7 @@ impl Out<u8> for ToStream<'_> {
 
 /// Wide characters written to a wide-oriented stream whose lock is held, through its codec.
 struct WideToStream<'a> {
-    file: &'static [core::sync::atomic::AtomicUsize],
+    file: &'a [core::sync::atomic::AtomicUsize],
     ext: &'a mut sc::Ext,
     enc: Encoding,
     error: Option<Errno>,

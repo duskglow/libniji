@@ -637,14 +637,14 @@ pub fn exit_now(status: i32) -> ! {
 
 // ------------------------------------------------------------------------------ diagnostics
 
-/// The program's short name (`__progname`), empty if unknown.
-fn progname() -> &'static [u8] {
-    conv::process_text(ffi::program_invocation_short_name.load(Acquire))
+/// The program's short name (`__progname`), empty if unknown, bounded to `scope`.
+fn progname<'a>(scope: &'a conv::Scope<'_>) -> &'a [u8] {
+    conv::process_text(scope, ffi::program_invocation_short_name.load(Acquire))
 }
 
 /// `__assert_fail` (spec §2.4): the message, then `abort`.
 pub fn assert_fail(expr: &[u8], file: &[u8], line: u32, function: Option<&[u8]>) -> ! {
-    fatal::assert_message(&CSys, progname(), expr, file, line, function);
+    conv::with_scope(|scope| fatal::assert_message(&CSys, progname(scope), expr, file, line, function));
     crate::ret::abort()
 }
 
@@ -658,7 +658,7 @@ pub fn assert_perror_fail(errnum: i32, file: &[u8], line: u32, function: Option<
             b.get(..n).unwrap_or(&[])
         }
     };
-    fatal::assert_perror_message(&CSys, progname(), text, file, line, function);
+    conv::with_scope(|scope| fatal::assert_perror_message(&CSys, progname(scope), text, file, line, function));
     crate::ret::abort()
 }
 

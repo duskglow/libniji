@@ -1992,15 +1992,13 @@ pub(crate) fn env_find_raw(name: *const u8, len: usize) -> Option<usize> {
     (p != 0).then_some(p)
 }
 
-/// The C text at `addr` (empty for NULL), for objects the C contract keeps valid for the
-/// process: the program name (spec §1.4), `argp_program_version` and `argp_program_bug_address`
-/// (spec §1.7).
-pub(crate) fn process_text(addr: usize) -> &'static [u8] {
+/// The C text at `addr` (empty for NULL), bounded to `_scope`, for program-wide C string
+/// pointers that the caller may reassign or mutate between calls: the program name (spec §1.4),
+/// `argp_program_version` and `argp_program_bug_address` (spec §1.7).
+pub(crate) fn process_text<'a>(_scope: &'a Scope<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
-    // SAFETY: the program-name objects are NULL or NUL-terminated strings that live for the
-    // process (set at startup from argv[0], which lives on the initial stack); argp's
-    // program-wide texts are the program's own strings, set for the process.
+    // SAFETY: NULL or a NUL-terminated string valid and unchanged for `_scope`.
     unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
 }
 
@@ -2018,29 +2016,64 @@ pub(crate) fn with_env_value_text<R>(addr: usize, f: impl FnOnce(&[u8]) -> R) ->
     f(s)
 }
 
-/// The C text at `addr` (empty for NULL) that a caller handed to the running entry point by
-/// address inside one of its arguments: `getopt`'s argument-vector entries and long-option
-/// names, `getsubopt`'s tokens, the texts of an `argp` tree and a help filter's result (spec
-/// §1.6, §1.6a, §1.7). Crate-private contract: the calling entry point's C contract keeps the
-/// text valid and unwritten while it runs, and the result is used only during that call.
-pub(crate) fn caller_text<'a>(addr: usize) -> &'a [u8] {
-    // UNSAFE(slice): see the function's documentation.
+/// Raw helper for [`caller_text`] and its witness-scoped trait adapters.
+///
+/// # Safety
+/// `addr` is 0 or a NUL-terminated string valid and unchanged for `'a`.
+// UNSAFE(slice): caller-owned NUL-terminated string bounded by a public witness wrapper.
+#[allow(unsafe_code)]
+unsafe fn caller_text_raw<'a>(addr: usize) -> &'a [u8] {
+    // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: NULL or a NUL-terminated string the running call's contract keeps valid and
-    // unwritten (the documentation above); the result does not outlive the call.
+    // SAFETY: upheld by caller.
     unsafe { crate::strz::strz(core::ptr::with_exposed_provenance(addr)) }.unwrap_or(&[])
 }
 
-/// The C text at `addr` (without its NUL; empty for NULL), writable: `getsubopt`'s option text,
-/// which the caller hands over for modification in place (spec §1.6a). Crate-private
-/// contract: as for [`caller_text`], the bytes are writable, and nothing else refers to them
-/// while the result is used.
-pub(crate) fn caller_text_mut<'a>(addr: usize) -> &'a mut [u8] {
+/// The C text at `addr` (empty for NULL) that a caller handed to the running entry point by
+/// address inside one of its arguments, bounded to `_scope`: `getsubopt`'s tokens, `wordexp`'s
+/// prior words, the texts of an `argp` tree and a help filter's result (spec §1.6a, §1.7).
+pub(crate) fn caller_text<'a>(_scope: &'a Scope<'_>, addr: usize) -> &'a [u8] {
     // UNSAFE(slice): see the function's documentation.
     #[allow(unsafe_code)]
-    // SAFETY: NULL (an error, mapped to empty) or a writable NUL-terminated string the running
-    // call's contract hands over (the documentation above); the result does not outlive the call.
-    unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) }.unwrap_or(&mut [])
+    // SAFETY: NULL or a NUL-terminated string valid and unchanged for `_scope`.
+    unsafe { caller_text_raw(addr) }
+}
+
+/// [`caller_text`] scoped to a [`crate::options::CArgs`] trait receiver (`getopt::Args::text`).
+pub(crate) fn caller_text_for_args(_args: &crate::options::CArgs, addr: usize) -> &[u8] {
+    // UNSAFE(slice): caller-owned argv entry bounded to `_args`.
+    #[allow(unsafe_code)]
+    // SAFETY: NULL or a NUL-terminated argv string valid and unchanged for `_args`.
+    unsafe { caller_text_raw(addr) }
+}
+
+/// [`caller_text`] scoped to a [`crate::options::CLongs`] trait receiver (`getopt::Longs::entry`).
+pub(crate) fn caller_text_for_longs(_longs: &crate::options::CLongs, addr: usize) -> &[u8] {
+    // UNSAFE(slice): caller-owned long-option name bounded to `_longs`.
+    #[allow(unsafe_code)]
+    // SAFETY: NULL or a NUL-terminated option name valid and unchanged for `_longs`.
+    unsafe { caller_text_raw(addr) }
+}
+
+/// [`caller_text`] scoped to a [`crate::argp::StateArgs`] trait receiver (`getopt::Args::text`).
+pub(crate) fn caller_text_for_state(_args: &crate::argp::StateArgs, addr: usize) -> &[u8] {
+    // UNSAFE(slice): caller-owned argp argv entry bounded to `_args`.
+    #[allow(unsafe_code)]
+    // SAFETY: NULL or a NUL-terminated argv string valid and unchanged for `_args`.
+    unsafe { caller_text_raw(addr) }
+}
+
+/// Run `f` with exclusive access to the writable C text at `addr` (without its NUL; empty for
+/// NULL): `getsubopt`'s option text, which the caller hands over for modification in place
+/// (spec §1.6a), scoping the `&mut [u8]` borrow strictly to `f`.
+#[inline]
+pub(crate) fn with_caller_text_mut<R>(addr: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+    // UNSAFE(slice): see the function's documentation.
+    #[allow(unsafe_code)]
+    // SAFETY: NULL (mapped to empty) or a writable NUL-terminated string the running
+    // call's contract hands over exclusively for the duration of `f`.
+    let s = unsafe { crate::strz::strz_mut(core::ptr::with_exposed_provenance_mut(addr)) }.unwrap_or(&mut []);
+    f(s)
 }
 
 /// The identifier `openlog` keeps by pointer (spec §26.1 ⚑ HIST): the C text at `addr` (empty
@@ -3877,6 +3910,23 @@ mod tests {
             assert!(old_cond_block(scope, w32a.wrapping_add(2), 2).is_err());
             let (refs, cv) = old_cond_block(scope, w32a, 2).unwrap();
             assert_eq!((refs.load(Relaxed), cv[0].load(Relaxed)), (5, 3));
+
+            let mut cstr = *b"abc\0";
+            let caddr = cstr.as_ptr().expose_provenance();
+            assert_eq!(process_text(scope, 0), b"");
+            assert_eq!(process_text(scope, caddr), b"abc");
+            assert_eq!(caller_text(scope, 0), b"");
+            assert_eq!(caller_text(scope, caddr), b"abc");
+            assert_eq!(with_caller_text_mut(0, |s| s.len()), 0);
+            let maddr = cstr.as_mut_ptr().expose_provenance();
+            assert_eq!(
+                with_caller_text_mut(maddr, |s| {
+                    s[0] = b'Z';
+                    s.len()
+                }),
+                3
+            );
+            assert_eq!(&cstr, b"Zbc\0");
         });
     }
 }

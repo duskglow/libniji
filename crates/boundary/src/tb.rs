@@ -633,33 +633,56 @@ pub(crate) fn with_locale_object<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) 
     Some(f(w))
 }
 
-/// The words of a `FILE` (§12). Crate-private contract: `addr` is a `FILE *` a C caller passed
-/// (anything but an open stream or a standard stream is caller UB) or one from the open-streams
-/// list: an 8-aligned object of `FILE_WORDS` words. Caller-opened slots are freed by `fclose`
-/// (deferred while an active cookie callback holds the slot), so the caller must keep the
-/// returned borrow within the stream's live lifetime.
-pub(crate) fn file_words<'a>(addr: usize) -> Option<&'a [AtomicUsize]> {
+/// The words of a `FILE` (§12), bounded to `_scope`. Crate-private contract: `addr` is a
+/// `FILE *` a C caller passed (anything but an open stream or a standard stream is caller UB) or
+/// one from the open-streams list: an 8-aligned object of `FILE_WORDS` words. Caller-opened
+/// slots are freed by `fclose`, so the borrow is scoped within `_scope`.
+pub(crate) fn file_words<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> Option<&'a [AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) {
         return None;
     }
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a live FILE object of FILE_WORDS words for `'a`.
+    // SAFETY: a live FILE object of FILE_WORDS words for `_scope`.
     let w = unsafe { words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS) };
     Some(w)
 }
 
-/// [`file_words`] with no null or alignment test, for the `getc`/`putc` front paths. Contract:
-/// `addr` is a `FILE *` the caller holds, as [`file_words`] requires; a null or misaligned
-/// pointer is the caller's undefined behaviour and faults on the first window load.
+/// Run `f` with the words of a `FILE` at `addr`, scoping the borrow strictly to `f`.
 #[inline(always)]
-pub(crate) fn file_words_trusted<'a>(addr: usize) -> &'a [AtomicUsize] {
+pub(crate) fn with_file_words<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> Option<R> {
+    crate::conv::with_scope(|scope| file_words(scope, addr).map(f))
+}
+
+/// [`file_words`] scoped to a [`crate::stdio::Glue`] trait receiver (`stdio_compat::Env::file_at`).
+pub(crate) fn file_words_for_stdio(_scope: &crate::stdio::Glue, addr: usize) -> Option<&[AtomicUsize]> {
+    if addr == 0 || !addr.is_multiple_of(8) {
+        return None;
+    }
+    // UNSAFE(slice): the contract of `file_words`, bounded to `_scope`.
+    #[allow(unsafe_code)]
+    // SAFETY: a live FILE object of FILE_WORDS words for `_scope`.
+    let w = unsafe { words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS) };
+    Some(w)
+}
+
+/// [`file_words`] with no null or alignment test, for the `getc`/`putc` front paths, bounded to
+/// `_scope`. Contract: `addr` is a `FILE *` the caller holds, as [`file_words`] requires; a null
+/// or misaligned pointer is the caller's undefined behaviour and faults on the first window load.
+#[inline(always)]
+pub(crate) fn file_words_trusted<'a>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> &'a [AtomicUsize] {
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: a live FILE object of FILE_WORDS words for `'a`.
+    // SAFETY: a live FILE object of FILE_WORDS words for `_scope`.
     unsafe {
         words64_at(addr, niji_legacy::stdio_compat::FILE_WORDS)
     }
+}
+
+/// Run `f` with [`file_words_trusted`], scoping the borrow strictly to `f`.
+#[inline(always)]
+pub(crate) fn with_file_words_trusted<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> R) -> R {
+    crate::conv::with_scope(|scope| f(file_words_trusted(scope, addr)))
 }
 
 /// A stream's lock. Crate-private contract: `addr` is a `_lock` word `crate::stdio` stored in a
@@ -711,20 +734,35 @@ pub(crate) fn with_leaked_at<T, R>(addr: usize, f: impl FnOnce(&mut T) -> R) -> 
     f(r)
 }
 
-/// Memory a stream owns or a caller gave it (a buffer, an `fmemopen` buffer, a growing
-/// buffer). Crate-private contract: `len` bytes at `addr` stay valid and writable for the
-/// lifetime of `_scope`, with no aliasing reference meanwhile.
-#[allow(clippy::mut_from_ref, reason = "returns exclusive view of stream memory scoped to `_scope`")]
-pub(crate) fn stream_bytes(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &mut [u8] {
-    if len == 0 || addr == 0 {
-        return &mut [];
+/// Read-only view of memory a stream owns or a caller gave it (a buffer, an `fmemopen` buffer,
+/// a growing buffer). Crate-private contract: `len` bytes at `addr` stay valid and unchanged for
+/// the lifetime of `_scope`.
+pub(crate) fn stream_bytes_read(_scope: &crate::stdio::Glue, addr: usize, len: usize) -> &[u8] {
+    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
+        return &[];
     }
     // UNSAFE(slice): the contract above.
     #[allow(unsafe_code)]
-    // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow.
+    // SAFETY: `addr..addr + len` is valid, readable stream memory for `_scope`.
     unsafe {
-        core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len)
+        core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<u8>(addr), len)
     }
+}
+
+/// Run `f` with exclusive writable access to `len` bytes of stream memory at `addr` (a buffer,
+/// an `fmemopen` buffer, a growing buffer), scoping the `&mut [u8]` borrow strictly to `f`.
+/// Crate-private contract: `len` bytes at `addr` stay valid, writable, and unaliased for `f`.
+#[inline(always)]
+pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+    let s = if len == 0 || addr == 0 || isize::try_from(len).is_err() {
+        &mut []
+    } else {
+        // UNSAFE(slice): the contract above.
+        #[allow(unsafe_code)]
+        // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `f`.
+        unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }
+    };
+    f(s)
 }
 
 /// The byte at `_IO_read_ptr` of an open published read window (GETC-PUTC-FASTPATH, D-12.19).
@@ -1112,5 +1150,29 @@ mod tests {
         let slot = permanent_uninit::<u64>(ok_one).unwrap();
         slot.write(999);
         assert_eq!(filled(core::slice::from_mut(slot)), &[999]);
+
+        // `with_file_words`: null and misaligned rejected; aligned FILE words read.
+        let file_buf: [AtomicUsize; niji_legacy::stdio_compat::FILE_WORDS] = core::array::from_fn(AtomicUsize::new);
+        let fa = file_buf.as_ptr().expose_provenance();
+        assert!(with_file_words(0, |_| ()).is_none());
+        assert!(with_file_words(fa.wrapping_add(1), |_| ()).is_none());
+        assert_eq!(with_file_words(fa, |w| w[1].load(Relaxed)), Some(1));
+
+        // `stream_bytes_read` & `with_stream_bytes`: null and oversized (> isize::MAX) rejected.
+        let mut sbuf = [1u8, 2, 3, 4];
+        let sa = sbuf.as_mut_ptr().expose_provenance();
+        assert!(stream_bytes_read(&crate::stdio::Glue, 0, 4).is_empty());
+        assert!(stream_bytes_read(&crate::stdio::Glue, sa, usize::MAX).is_empty());
+        assert_eq!(stream_bytes_read(&crate::stdio::Glue, sa, 4), &[1, 2, 3, 4]);
+        assert_eq!(with_stream_bytes(0, 4, |b| b.len()), 0);
+        assert_eq!(with_stream_bytes(sa, usize::MAX, |b| b.len()), 0);
+        assert_eq!(
+            with_stream_bytes(sa, 4, |b| {
+                b[1] = 42;
+                b.len()
+            }),
+            4
+        );
+        assert_eq!(sbuf, [1, 42, 3, 4]);
     }
 }
