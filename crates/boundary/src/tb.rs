@@ -742,7 +742,7 @@ pub(crate) fn with_stream_ext<R>(addr: usize, f: impl FnOnce(&mut niji_legacy::s
 /// Shared read-only view of a live stream's `Ext` record, bounded to `_scope`, for the
 /// closure-free `put_front_ext` leaf path.
 #[inline(always)]
-pub(crate) fn stream_ext_ref(_scope: &crate::stdio::Glue<'_>, addr: usize) -> &niji_legacy::stdio_compat::Ext {
+pub(crate) fn stream_ext_ref<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> &'a niji_legacy::stdio_compat::Ext {
     // UNSAFE(slice): as `with_stream_ext`, read-only and bounded to `_scope`.
     #[allow(unsafe_code)]
     // SAFETY: a live stream slot's Ext, read-only for the duration of `_scope`.
@@ -794,7 +794,7 @@ pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut 
 /// Exclusive writable view of a stream buffer, bounded to `_scope`, for the closure-free
 /// `fwrite`/`fputs` front leaf so LLVM keeps the fast path frameless without bloating `printf`.
 #[inline(always)]
-pub(crate) fn stream_bytes_mut_front(_scope: &mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> &mut [u8] {
+pub(crate) fn stream_bytes_mut_front<'a>(_scope: &'a mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> &'a mut [u8] {
     if len == 0 || addr == 0 || isize::try_from(len).is_err() {
         return &mut [];
     }
