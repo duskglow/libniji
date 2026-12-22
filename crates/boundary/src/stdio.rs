@@ -83,6 +83,7 @@ impl Glue<'_> {
     }
 }
 
+#[cfg(test)]
 impl<'id> Glue<'id> {
     /// Construct a zero-sized `Glue` witness bound to `scope`'s rank-2 lifetime.
     #[inline(always)]

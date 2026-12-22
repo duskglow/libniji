@@ -46,7 +46,7 @@ impl KernelPages<'_> {
         f(&pages)
     }
 
-    /// Run `f` with an owned zero-sized `KernelPages<'id>` witness (e.g. for `nscache::Memory`).
+    /// Run `f` with an owned zero-sized `KernelPages<'id>` witness (e.g. for a wrapping witness).
     #[inline(always)]
     pub(crate) fn with_owned<R>(f: impl for<'id> FnOnce(KernelPages<'id>) -> R) -> R {
         f(KernelPages(core::marker::PhantomData))
@@ -1510,14 +1510,25 @@ pub fn muntrace() {
 /// the heap ([`Debug::drain`]): for `malloc_trim`, the statistics and `mallopt`, so they see
 /// every released block as free. One load when nothing is held.
 pub(crate) fn with_drained<R>(_: Alloc<'_>, f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
-    with_drain(f)
-}
-
-/// [`with_drained`] for this module's statistics, which do not allocate.
-fn with_drain<R>(f: impl for<'a, 'id> FnOnce(&Ctx<'a, CSys, KernelPages<'id>>) -> R) -> R {
     with_ctx_internal(|c| {
         BlockMem::with(|mem| DEBUG.drain(c, mem));
         f(c)
+    })
+}
+
+/// `mallinfo` / `__libc_mallinfo` (D-3.4).
+pub(crate) fn c_mallinfo(_: Alloc<'_>) -> niji_abi::layout::struct_mallinfo {
+    with_ctx_internal(|c| {
+        BlockMem::with(|mem| DEBUG.drain(c, mem));
+        malloc_compat::mallinfo(c)
+    })
+}
+
+/// `mallinfo2` (D-3.4).
+pub(crate) fn c_mallinfo2(_: Alloc<'_>) -> niji_abi::layout::struct_mallinfo2 {
+    with_ctx_internal(|c| {
+        BlockMem::with(|mem| DEBUG.drain(c, mem));
+        malloc_compat::mallinfo2(c)
     })
 }
 
@@ -1610,7 +1621,10 @@ impl niji::num::format::Sink for StreamLines {
 pub fn malloc_stats() {
     let saved = crate::errno::get();
     let mut out = StreamLines::new(crate::stdio::stderr());
-    malloc_compat::stats_text(&with_drain(|c| malloc_compat::stats(c)), &mut out);
+    with_ctx_internal(|c| {
+        BlockMem::with(|mem| DEBUG.drain(c, mem));
+        malloc_compat::stats_text(&malloc_compat::stats(c), &mut out);
+    });
     out.flush();
     crate::errno::set_raw(saved);
 }
@@ -1623,7 +1637,10 @@ pub fn malloc_info(options: core::ffi::c_int, fp: usize) -> KResult<()> {
         return Err(Errno::EINVAL);
     }
     let mut out = StreamLines::new(fp);
-    malloc_compat::info_text(&with_drain(|c| malloc_compat::stats(c)), &mut out);
+    with_ctx_internal(|c| {
+        BlockMem::with(|mem| DEBUG.drain(c, mem));
+        malloc_compat::info_text(&malloc_compat::stats(c), &mut out);
+    });
     out.flush();
     out.error.map_or(Ok(()), Err)
 }

@@ -161,17 +161,17 @@ pub extern "C" fn __libc_mallopt(param: c_int, value: c_int) -> c_int {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn mallinfo() -> struct_mallinfo {
-    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo(c))
+    heap::c_mallinfo(heap::grant())
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_mallinfo() -> struct_mallinfo {
-    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo(c))
+    heap::c_mallinfo(heap::grant())
 }}
 
 export! { "GLIBC_2.33";
 pub extern "C" fn mallinfo2() -> struct_mallinfo2 {
-    heap::with_drained(heap::grant(), |c| malloc_compat::mallinfo2(c))
+    heap::c_mallinfo2(heap::grant())
 }}
 
 export! { "GLIBC_2.2.5";
