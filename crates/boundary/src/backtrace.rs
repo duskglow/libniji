@@ -168,9 +168,9 @@ pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
     });
     let mut b = niji::num::format::Bounded::new(out);
     match pc {
-        Some(pc) => {
+        Some(pc) => conv::with_scope(|scope| {
             let (name, value): (&[u8], usize) = match exe.offset(pc) {
-                Some(off) => (exe_name(), off),
+                Some(off) => (exe_name(scope), off),
                 None => (b"", pc),
             };
             if !name.is_empty() {
@@ -180,7 +180,7 @@ pub(crate) fn caller_text(inside: &[usize], out: &mut [u8]) -> usize {
             niji::num::format::Sink::put(&mut b, b"[0x");
             niji::num::format::format_u64(&mut b, u64::try_from(value).unwrap_or(0), 16, niji::num::format::Case::Lower);
             niji::num::format::Sink::put(&mut b, b"]");
-        }
+        }),
         None => niji::num::format::Sink::put(&mut b, b"??"),
     }
     b.stored()
