@@ -34,7 +34,7 @@ exactly which tests a change reaches.
 | 25 | Inter-process communication | crates/boundary/src/posix/s25_ipc.rs | abi::ctypes, boundary::cancel, boundary::conv, boundary::heap, boundary::mqueue, boundary::raw, boundary::ret, boundary::strz, boundary::sys, boundary::timer, kernel::sys, kernel::uapi, legacy::ipc_compat | s25_ipc_symbols.rs, crates/core/tests/s25_ipc_clauses.rs | s25_mqueue.c, s25_semctl.c | plan/07-decisions/s25-ipc.md | posixipc.md |
 | 26 | System logging | crates/boundary/src/posix/s26_syslog.rs | abi::ctypes, boundary::conv, boundary::strz, boundary::syslog, legacy::log_compat | s26_syslog_symbols.rs, crates/core/tests/s26_syslog_clauses.rs |  | plan/07-decisions/s26-29.md | syslog.md |
 | 27 | Dynamic linking and loading | crates/boundary/src/posix/s27_dynlink.rs | abi::ctypes, abi::layout, boundary::conv, boundary::dlerr, boundary::ffi, boundary::fork, boundary::ld, boundary::process, boundary::strz, boundary::sys, boundary::tb, kernel::auxv, kernel::uapi, rt::cpu | s27_dynlink_symbols.rs, crates/core/tests/s27_dynlink_clauses.rs | s27_cpuid_feature_leaf.c, s27_dl_find_object.c, s27_dl_iterate_phdr.c, s27_dladdr.c, s27_dlerror_threads.c, s27_dlinfo.c, s27_dlopen_failures.c, s27_dlopen_tls_dynamic.c, s27_dlopen_tls_surplus.c, s27_dlsym_handles.c, s27_dynamic_address_entries.c, s27_dynlink_helper_dlsym.c, s27_static_pie_load_offset.c |  | dynlink-preload.md, dynlink-secure.md, dynlink.md |
-| 28 | Profiling and instrumentation | crates/boundary/src/posix/s28_profiling.rs | abi::ctypes, boundary::ffi, boundary::fork, boundary::process, boundary::raw, boundary::ret, boundary::strz, boundary::sys, kernel::errno, kernel::fd, kernel::sys, kernel::uapi, legacy::signal_compat, rt::futex | s28_profiling_symbols.rs, crates/core/tests/s28_profiling_clauses.rs |  |  |  |
+| 28 | Profiling and instrumentation | crates/boundary/src/posix/s28_profiling.rs | abi::ctypes, boundary::conv, boundary::ffi, boundary::fork, boundary::process, boundary::raw, boundary::ret, boundary::strz, boundary::sys, kernel::errno, kernel::fd, kernel::sys, kernel::uapi, legacy::signal_compat, rt::futex | s28_profiling_symbols.rs, crates/core/tests/s28_profiling_clauses.rs |  |  |  |
 | 29 | Legacy and compatibility subsystems | crates/boundary/src/posix/s29_legacy.rs, crates/boundary/src/posix/s29_rpc_auth.rs, crates/boundary/src/posix/s29_rpc_clnt.rs, crates/boundary/src/posix/s29_rpc_svc.rs, crates/boundary/src/posix/s29_xdr_streams.rs | abi::ctypes, abi::layout, boundary::errno, boundary::heap, boundary::report, boundary::ret, boundary::rpc_text, boundary::sys, boundary::users, kernel::sys, kernel::uapi, legacy::stubs, legacy::sunrpc, legacy::sunrpc_rec, rt::cap | s29_legacy_symbols.rs, crates/core/tests/s29_legacy_clauses.rs, s29_rpc_auth_stubs.rs, s29_rpc_clnt_svc_stubs.rs |  |  | compat-objects.md, compat.md, regexp-h.md |
 | 30 | Catalogue of historical accidents and path dependencies |  |  |  |  |  |  |
 | 31 | Utilities |  |  | crates/core/tests/s31_utilities_clauses.rs |  | plan/07-decisions/s31-utilities.md |  |
@@ -48,17 +48,17 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | Path | Named at (file:line; the first is usually the constant) |
 |---|---|
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
-| `/dev/console` | crates/boundary/src/fmtmsg.rs:302, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
+| `/dev/console` | crates/boundary/src/fmtmsg.rs:307, crates/core/src/log.rs:66, crates/core/src/term.rs:506 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/fork.rs:965, crates/boundary/src/fork.rs:966, crates/boundary/src/ld/trusted.rs:141, crates/boundary/src/selftest.rs:555, crates/boundary/src/spawn.rs:779, crates/boundary/src/spawn.rs:847, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/fork.rs:975, crates/boundary/src/fork.rs:976, crates/boundary/src/ld/trusted.rs:141, crates/boundary/src/selftest.rs:557, crates/boundary/src/spawn.rs:781, crates/boundary/src/spawn.rs:849, crates/rt/src/start.rs:274 |
 | `/dev/ptmx` | crates/core/src/term.rs:335, crates/core/src/term.rs:507 |
 | `/dev/pts/` | crates/core/src/term.rs:391, crates/core/src/term.rs:502 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
-| `/dev/shm/` | crates/boundary/src/mqueue.rs:376, crates/boundary/src/nscache.rs:59 |
+| `/dev/shm/` | crates/boundary/src/mqueue.rs:377, crates/boundary/src/nscache.rs:68 |
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:942 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:994 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2447, crates/boundary/src/users.rs:918, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:976 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1028 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2551, crates/boundary/src/users.rs:985, crates/core/src/term.rs:503, crates/core/src/term.rs:505 |
 | `/dev/ttyS` | crates/core/src/term.rs:504 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
@@ -92,15 +92,15 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
 | `/proc/self` | crates/boundary/src/ld/trusted.rs:118 |
-| `/proc/self/auxv` | crates/boundary/src/sys.rs:454 |
+| `/proc/self/auxv` | crates/boundary/src/sys.rs:459 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:485, crates/core/src/trust_report.rs:280 |
 | `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:788, crates/boundary/src/ld/trusted.rs:35 |
 | `/proc/self/fd` | crates/core/src/process.rs:451, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:512, crates/core/src/term.rs:462, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
-| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:434 |
+| `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1804, crates/boundary/src/ld/image.rs:1854, crates/boundary/src/pthread.rs:316, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1804, crates/boundary/src/ld/image.rs:1854, crates/boundary/src/pthread.rs:318, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:602 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
@@ -114,7 +114,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/sys/kernel/ngroups_max` | crates/core/src/system.rs:502 |
 | `/proc/sys/kernel/overflowuid` | crates/core/src/time.rs:209 |
 | `/proc/sys/kernel/random/boot_id` | crates/legacy/src/nscache.rs:352 |
-| `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:359 |
+| `/proc/sys/vm/mmap_min_addr` | crates/boundary/src/dispatch.rs:360 |
 | `/proc/thread-self` | crates/boundary/src/selftest.rs:44, crates/spectest/src/elapsed.rs:172 |
 | `/proc/thread-self/status` | crates/core/src/system.rs:230 |
 | `/sys/devices/system/cpu` | crates/core/src/system.rs:361 |
