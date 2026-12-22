@@ -4063,6 +4063,7 @@ arpa/nameser.h	ns_c_in	enumerator	!time64only
 arpa/nameser.h	ns_c_invalid	enumerator	!time64only
 arpa/nameser.h	ns_c_max	enumerator	!time64only
 arpa/nameser.h	ns_c_none	enumerator	!time64only
+arpa/nameser.h	ns_cert_types	typedef	!time64only
 arpa/nameser.h	ns_class	typedef	!time64only
 arpa/nameser.h	ns_datetosecs	function	!time64only
 arpa/nameser.h	ns_f_aa	enumerator	!time64only
@@ -4076,6 +4077,7 @@ arpa/nameser.h	ns_f_rcode	enumerator	!time64only
 arpa/nameser.h	ns_f_rd	enumerator	!time64only
 arpa/nameser.h	ns_f_tc	enumerator	!time64only
 arpa/nameser.h	ns_f_z	enumerator	!time64only
+arpa/nameser.h	ns_flag	typedef	!time64only
 arpa/nameser.h	ns_format_ttl	function	!time64only
 arpa/nameser.h	ns_get16	function	!time64only
 arpa/nameser.h	ns_get32	function	!time64only
@@ -4103,6 +4105,7 @@ arpa/nameser.h	ns_o_notify	enumerator	!time64only
 arpa/nameser.h	ns_o_query	enumerator	!time64only
 arpa/nameser.h	ns_o_status	enumerator	!time64only
 arpa/nameser.h	ns_o_update	enumerator	!time64only
+arpa/nameser.h	ns_opcode	typedef	!time64only
 arpa/nameser.h	ns_parse_ttl	function	!time64only
 arpa/nameser.h	ns_parserr	function	!time64only
 arpa/nameser.h	ns_put16	function	!time64only
@@ -4123,6 +4126,7 @@ arpa/nameser.h	ns_r_refused	enumerator	!time64only
 arpa/nameser.h	ns_r_servfail	enumerator	!time64only
 arpa/nameser.h	ns_r_yxdomain	enumerator	!time64only
 arpa/nameser.h	ns_r_yxrrset	enumerator	!time64only
+arpa/nameser.h	ns_rcode	typedef	!time64only
 arpa/nameser.h	ns_rr	typedef	!time64only
 arpa/nameser.h	ns_rr_class	macro	!time64only
 arpa/nameser.h	ns_rr_name	macro	!time64only
@@ -4239,6 +4243,7 @@ arpa/nameser.h	ns_type	typedef	!time64only
 arpa/nameser.h	ns_uop_add	enumerator	!time64only
 arpa/nameser.h	ns_uop_delete	enumerator	!time64only
 arpa/nameser.h	ns_uop_max	enumerator	!time64only
+arpa/nameser.h	ns_update_operation	typedef	!time64only
 arpa/nameser.h	off64_t	typedef	gnu,lfs64,lfs64strict,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
 arpa/nameser.h	off_t	typedef	!time64only
 arpa/nameser.h	optarg	object	gnu,dynstack,cxx98,cxx11,cxx14,cxx17,cxx20,cxx23
@@ -47789,6 +47794,7 @@ resolv.h	ns_c_in	enumerator	!time64only
 resolv.h	ns_c_invalid	enumerator	!time64only
 resolv.h	ns_c_max	enumerator	!time64only
 resolv.h	ns_c_none	enumerator	!time64only
+resolv.h	ns_cert_types	typedef	!time64only
 resolv.h	ns_class	typedef	!time64only
 resolv.h	ns_datetosecs	function	!time64only
 resolv.h	ns_f_aa	enumerator	!time64only
@@ -47802,6 +47808,7 @@ resolv.h	ns_f_rcode	enumerator	!time64only
 resolv.h	ns_f_rd	enumerator	!time64only
 resolv.h	ns_f_tc	enumerator	!time64only
 resolv.h	ns_f_z	enumerator	!time64only
+resolv.h	ns_flag	typedef	!time64only
 resolv.h	ns_format_ttl	function	!time64only
 resolv.h	ns_get16	function	!time64only
 resolv.h	ns_get32	function	!time64only
@@ -47829,6 +47836,7 @@ resolv.h	ns_o_notify	enumerator	!time64only
 resolv.h	ns_o_query	enumerator	!time64only
 resolv.h	ns_o_status	enumerator	!time64only
 resolv.h	ns_o_update	enumerator	!time64only
+resolv.h	ns_opcode	typedef	!time64only
 resolv.h	ns_parse_ttl	function	!time64only
 resolv.h	ns_parserr	function	!time64only
 resolv.h	ns_put16	function	!time64only
@@ -47849,6 +47857,7 @@ resolv.h	ns_r_refused	enumerator	!time64only
 resolv.h	ns_r_servfail	enumerator	!time64only
 resolv.h	ns_r_yxdomain	enumerator	!time64only
 resolv.h	ns_r_yxrrset	enumerator	!time64only
+resolv.h	ns_rcode	typedef	!time64only
 resolv.h	ns_rr	typedef	!time64only
 resolv.h	ns_rr_class	macro	!time64only
 resolv.h	ns_rr_name	macro	!time64only
@@ -47965,6 +47974,7 @@ resolv.h	ns_type	typedef	!time64only
 resolv.h	ns_uop_add	enumerator	!time64only
 resolv.h	ns_uop_delete	enumerator	!time64only
 resolv.h	ns_uop_max	enumerator	!time64only
+resolv.h	ns_update_operation	typedef	!time64only
 resolv.h	ntohl	macro	fortify1,fortify2,fortify3
 resolv.h	ntohl	function	!time64only
 resolv.h	ntohs	macro	fortify1,fortify2,fortify3

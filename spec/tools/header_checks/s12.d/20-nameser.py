@@ -3,34 +3,48 @@ from header_check import expand
 
 
 def nameser_enum_units(ctx):
-    """No spec clause beyond RFC 1035's field values (the type of the names by black-box probe, HEADERS-ENUM-FOLLOWUPS):
-    per configuration that shows them, every enumeration `enum __ns_*` of <arpa/nameser.h> is declared with each of its
-    enumerators.tsv members at its value, a member converts to its enumeration without a cast (C++: an int or a
-    structure in its place fails), the typedefs `ns_type`, `ns_class`, `ns_sect` name those enumerations, and a DNS
-    style switch over `ns_class` compiles under -Wall -Werror. Defects it catches: an enumeration left opaque, an
-    enumeration of a reserved tag dropped with all its public members (`ns_r_servfail`), a wrong value."""
+    """No spec clause beyond RFC 1035's field values (the type of the names by black-box probe, HEADERS-ENUM-FOLLOWUPS,
+    HEADERS-NS-RCODE-TYPEDEFS): per configuration that shows them, every enumeration `enum __ns_*` of <arpa/nameser.h>
+    is declared with each of its enumerators.tsv members at its value, a member converts to its enumeration without a
+    cast (C++: an int or a structure in its place fails), all eight typedefs (`ns_cert_types`, `ns_class`, `ns_flag`,
+    `ns_opcode`, `ns_rcode`, `ns_sect`, `ns_type`, `ns_update_operation`) name their `enum __ns_*` enumerations (and
+    are also visible through <resolv.h>), and DNS-style switches over `ns_class` and `ns_rcode` compile under
+    -Wall -Werror. Defects it catches: an enumeration left opaque, a missing `ns_*` typedef (issue #45), an enumeration
+    of a reserved tag dropped with all its public members (`ns_r_servfail`), a wrong value."""
+    ns_typedefs = ("ns_cert_types", "ns_class", "ns_flag", "ns_opcode", "ns_rcode", "ns_sect", "ns_type",
+                   "ns_update_operation")
     tags = sorted(r["name"] for r in ctx.vis if r["header"] == "arpa/nameser.h" and r["kind"] == "enum" and r["name"].startswith("__ns_"))
     members = {}
     for r in ctx.rows("spec/abi/enumerators.tsv"):
         if r["tag"].startswith("enum ") and r["tag"][5:] in tags:
             members.setdefault(r["tag"][5:], []).append((r["name"], r["value"]))
     shown = {r["name"]: r["configs"] for r in ctx.vis if r["header"] == "arpa/nameser.h" and r["kind"] in ("enumerator", "enum", "typedef")}
-    if len(tags) < 8 or set(members) != set(tags) or not {"ns_type", "ns_class", "ns_sect"} <= set(shown):
+    if len(tags) < 8 or set(members) != set(tags) or not set(ns_typedefs) <= set(shown):
         return [(ctx.ids[0], "enum arpa/nameser.h", "#error the tables do not show the eight __ns_* enumerations and their typedefs\n")]
     lang = {c["id"]: c["language"] for c in ctx.cfgs}
     res = []
     for cid in ctx.ids:
         if cid not in expand(shown["ns_type"], ctx.ids):
             continue
-        body = ["#include <arpa/nameser.h>", "ns_type niji_t = ns_t_a;", "ns_sect niji_s = ns_s_an;",
-                "int niji_ns_f (ns_class c) { switch (c) { case ns_c_in: return 1; case ns_c_chaos: return 3; default: return 0; } }"]
+        body = ["#include <arpa/nameser.h>",
+                "ns_cert_types niji_ct = cert_t_pkix;",
+                "ns_flag niji_fl = ns_f_qr;",
+                "ns_opcode niji_op = ns_o_query;",
+                "ns_rcode niji_rc = ns_r_noerror;",
+                "ns_type niji_t = ns_t_a;",
+                "ns_sect niji_s = ns_s_an;",
+                "ns_update_operation niji_uo = ns_uop_add;",
+                "int niji_ns_f (ns_class c) { switch (c) { case ns_c_in: return 1; case ns_c_chaos: return 3; default: return 0; } }",
+                "int niji_ns_r (ns_rcode r) { switch (r) { case ns_r_noerror: return 0; case ns_r_nxdomain: return 3; default: return -1; } }"]
         for tag in tags:
             for i, (n, v) in enumerate(members[tag]):
                 if cid not in expand(shown.get(n, ""), ctx.ids):
                     continue
                 body += [f"enum {tag} niji_{tag}_{i} = {n};", f"typedef char niji_v{tag}_{i}[({n}) == ({v}) ? 1 : -1];"]
             if lang[cid] == "c++":
+                td = tag[2:]
                 body.append(f"typedef char niji_k{tag}[__is_enum (enum {tag}) ? 1 : -1];")
+                body.append(f"typedef char niji_same_{td}[__is_same ({td}, enum {tag}) ? 1 : -1];")
         res.append((cid, "enum arpa/nameser.h", "\n".join(body) + "\n"))
     return res
 

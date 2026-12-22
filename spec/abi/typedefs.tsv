@@ -2775,8 +2775,10 @@ struct	nr_parms_struct	netrom/netrom.h	36	4	nr_parms_struct
 struct	nr_route_struct	netrom/netrom.h	112	4	nr_route_struct
 function	nrand48	complex.h			long (unsigned short*)
 function	nrand48_r	complex.h			int (unsigned short*, drand48_data*, long*)
+typedef	ns_cert_types	arpa/nameser.h	4	4	__ns_cert_types
 typedef	ns_class	arpa/nameser.h	4	4	__ns_class
 function	ns_datetosecs	arpa/nameser.h			unsigned int (char const*, int*)
+typedef	ns_flag	arpa/nameser.h	4	4	__ns_flag
 function	ns_format_ttl	arpa/nameser.h			int (unsigned long, char*, unsigned long)
 function	ns_get16	arpa/nameser.h			unsigned int (unsigned char const*)
 function	ns_get32	arpa/nameser.h			unsigned long (unsigned char const*)
@@ -2793,10 +2795,12 @@ function	ns_name_rollback	arpa/nameser.h			void (unsigned char const*, unsigned 
 function	ns_name_skip	arpa/nameser.h			int (unsigned char const**, unsigned char const*)
 function	ns_name_uncompress	arpa/nameser.h			int (unsigned char const*, unsigned char const*, unsigned char const*, char*, unsigned long)
 function	ns_name_unpack	arpa/nameser.h			int (unsigned char const*, unsigned char const*, unsigned char const*, unsigned char*, unsigned long)
+typedef	ns_opcode	arpa/nameser.h	4	4	__ns_opcode
 function	ns_parse_ttl	arpa/nameser.h			int (char const*, unsigned long*)
 function	ns_parserr	arpa/nameser.h			int (__ns_msg*, __ns_sect, int, __ns_rr*)
 function	ns_put16	arpa/nameser.h			void (unsigned int, unsigned char*)
 function	ns_put32	arpa/nameser.h			void (unsigned long, unsigned char*)
+typedef	ns_rcode	arpa/nameser.h	4	4	__ns_rcode
 typedef	ns_rr	arpa/nameser.h	1048	8	__ns_rr
 function	ns_samedomain	arpa/nameser.h			int (char const*, char const*)
 function	ns_samename	arpa/nameser.h			int (char const*, char const*)
@@ -2810,6 +2814,7 @@ struct	ns_tcp_tsig_state	arpa/nameser.h	544	8	ns_tcp_tsig_state
 typedef	ns_tsig_key	arpa/nameser.h	2072	8	
 struct	ns_tsig_key	arpa/nameser.h	2072	8	ns_tsig_key
 typedef	ns_type	arpa/nameser.h	4	4	__ns_type
+typedef	ns_update_operation	arpa/nameser.h	4	4	__ns_update_operation
 function	ntohl	arpa/inet.h			unsigned int (unsigned int)
 function	ntohs	arpa/inet.h			unsigned short (unsigned short)
 function	ntp_adjtime	sys/timex.h			int (timex*)

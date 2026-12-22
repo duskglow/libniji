@@ -118,7 +118,9 @@ def thin_names():
             "PUTSHORT", "PUTLONG", "NS_GET16", "NS_GET32", "NS_PUT16", "NS_PUT32", "ns_msg_id", "ns_msg_base",
             "ns_msg_end", "ns_msg_size", "ns_msg_count", "ns_rr_name", "ns_rr_type", "ns_rr_class", "ns_rr_ttl",
             "ns_rr_rdlen", "ns_rr_rdata", "ns_name_ntop", "ns_name_pton", "ns_name_unpack", "ns_name_pack",
-            "ns_name_uncompress", "ns_name_compress", "ns_name_skip", "ns_name_rollback"]
+            "ns_name_uncompress", "ns_name_compress", "ns_name_skip", "ns_name_rollback",
+            "ns_cert_types", "ns_class", "ns_flag", "ns_opcode", "ns_rcode", "ns_sect", "ns_type",
+            "ns_update_operation"]
     return out, ["__ns_msg", "__ns_rr", "__ns_updrec", "ns_tsig_key", "ns_sect", "ns_flag", "ns_opcode", "ns_rcode",
                  "ns_update_operation", "ns_cert_types", "ns_type", "ns_class", "ns_msg", "ns_rr", "ns_updrec",
                  "ns_tcp_tsig_state", "ns_key_types", "ns_key_name_types"]
