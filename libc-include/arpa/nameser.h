@@ -236,6 +236,20 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_enum___ns_cert_types
+#  define __NIJI_D_enum___ns_cert_types 1
+enum __ns_cert_types {
+  cert_t_pkix = 1,
+  cert_t_spki = 2,
+  cert_t_pgp = 3,
+  cert_t_url = 253,
+  cert_t_oid = 254,
+};
+# endif
+# ifndef __NIJI_D_ns_cert_types
+#  define __NIJI_D_ns_cert_types 1
+typedef enum __ns_cert_types ns_cert_types;
+# endif
 # ifndef __NIJI_D_enum___ns_class
 #  define __NIJI_D_enum___ns_class 1
 enum __ns_class {
@@ -252,6 +266,26 @@ enum __ns_class {
 # ifndef __NIJI_D_ns_class
 #  define __NIJI_D_ns_class 1
 typedef enum __ns_class ns_class;
+# endif
+# ifndef __NIJI_D_enum___ns_flag
+#  define __NIJI_D_enum___ns_flag 1
+enum __ns_flag {
+  ns_f_qr = 0,
+  ns_f_opcode = 1,
+  ns_f_aa = 2,
+  ns_f_tc = 3,
+  ns_f_rd = 4,
+  ns_f_ra = 5,
+  ns_f_z = 6,
+  ns_f_ad = 7,
+  ns_f_cd = 8,
+  ns_f_rcode = 9,
+  ns_f_max = 10,
+};
+# endif
+# ifndef __NIJI_D_ns_flag
+#  define __NIJI_D_ns_flag 1
+typedef enum __ns_flag ns_flag;
 # endif
 # ifndef __NIJI_D_enum___ns_sect
 #  define __NIJI_D_enum___ns_sect 1
@@ -287,6 +321,46 @@ struct __ns_msg {
 # ifndef __NIJI_D_ns_msg
 #  define __NIJI_D_ns_msg 1
 typedef struct __ns_msg ns_msg;
+# endif
+# ifndef __NIJI_D_enum___ns_opcode
+#  define __NIJI_D_enum___ns_opcode 1
+enum __ns_opcode {
+  ns_o_query = 0,
+  ns_o_iquery = 1,
+  ns_o_status = 2,
+  ns_o_notify = 4,
+  ns_o_update = 5,
+  ns_o_max = 6,
+};
+# endif
+# ifndef __NIJI_D_ns_opcode
+#  define __NIJI_D_ns_opcode 1
+typedef enum __ns_opcode ns_opcode;
+# endif
+# ifndef __NIJI_D_enum___ns_rcode
+#  define __NIJI_D_enum___ns_rcode 1
+enum __ns_rcode {
+  ns_r_noerror = 0,
+  ns_r_formerr = 1,
+  ns_r_servfail = 2,
+  ns_r_nxdomain = 3,
+  ns_r_notimpl = 4,
+  ns_r_refused = 5,
+  ns_r_yxdomain = 6,
+  ns_r_yxrrset = 7,
+  ns_r_nxrrset = 8,
+  ns_r_notauth = 9,
+  ns_r_notzone = 10,
+  ns_r_max = 11,
+  ns_r_badvers = 16,
+  ns_r_badsig = 16,
+  ns_r_badkey = 17,
+  ns_r_badtime = 18,
+};
+# endif
+# ifndef __NIJI_D_ns_rcode
+#  define __NIJI_D_ns_rcode 1
+typedef enum __ns_rcode ns_rcode;
 # endif
 # ifndef __NIJI_D_struct___ns_rr
 #  define __NIJI_D_struct___ns_rr 1
@@ -414,6 +488,18 @@ enum __ns_type {
 # ifndef __NIJI_D_ns_type
 #  define __NIJI_D_ns_type 1
 typedef enum __ns_type ns_type;
+# endif
+# ifndef __NIJI_D_enum___ns_update_operation
+#  define __NIJI_D_enum___ns_update_operation 1
+enum __ns_update_operation {
+  ns_uop_delete = 0,
+  ns_uop_add = 1,
+  ns_uop_max = 2,
+};
+# endif
+# ifndef __NIJI_D_ns_update_operation
+#  define __NIJI_D_ns_update_operation 1
+typedef enum __ns_update_operation ns_update_operation;
 # endif
 #endif
 #if __NIJI_CXX < 1
