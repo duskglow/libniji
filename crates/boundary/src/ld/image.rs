@@ -697,8 +697,30 @@ pub(super) fn ctype_copies_address() -> usize {
     if CTYPE_COPIED.load(Relaxed) { CTYPE_COPIES.as_ptr().expose_provenance() } else { 0 }
 }
 
+/// Per-load lazy binding mode carried explicitly by [`ProcImage`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LazyMode {
+    /// Bind all `JUMP_SLOT`s eagerly (`LD_BIND_NOW`, `RTLD_NOW`, `RTLD_DEEPBIND`, or non-relocation uses).
+    Eager,
+    /// Startup lazy binding: handles come from static start-time `NODES`.
+    Start,
+    /// `dlopen` lazy binding: handles come from the live `Loader`'s node table.
+    Dlopen,
+}
+
 /// The process's memory as the relocator writes it ([`niji_ld::reloc::Image`]).
-pub(super) struct ProcImage;
+#[derive(Clone, Copy)]
+pub(super) struct ProcImage {
+    lazy: LazyMode,
+}
+
+impl ProcImage {
+    pub(super) const EAGER: Self = Self { lazy: LazyMode::Eager };
+
+    pub(super) const fn with_lazy(lazy: LazyMode) -> Self {
+        Self { lazy }
+    }
+}
 
 impl niji_ld::reloc::Image for ProcImage {
     fn store(&mut self, at: u64, bytes: &[u8]) {
@@ -750,7 +772,13 @@ impl niji_ld::reloc::Image for ProcImage {
     }
 
     fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
-        super::dlopen::lazy::lazy_words(i)
+        let node = match self.lazy {
+            LazyMode::Eager => return None,
+            LazyMode::Start => super::dlopen::start_node_address(i),
+            LazyMode::Dlopen => super::dlopen::node_address(i),
+        };
+        let node = u64::try_from(node).ok().filter(|&n| n != 0)?;
+        Some([node, crate::arch::lazy_bind()]).filter(|w| w[1] != 0)
     }
 
     fn tlsdesc_dynamic(&mut self, module: u64, offset: u64) -> Option<[u64; 2]> {

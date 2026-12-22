@@ -29,12 +29,10 @@
 //!   holding `CALL` only, still published; then they are unpublished under `STATE` and unmapped once
 //!   every reader that may have seen them has left ([`reclaim`]); a slot is reused after that.
 //!
-//! * **Lazy binding** (`RTLD_LAZY`, D-27.121): a `JUMP_SLOT` that does not resolve at load waits for
-//!   its first call ([`lazy`]); every other reference is bound at load.
-//!
-//! Not here yet (plan §6): lazy binding of resolvable slots, `LD_BIND_NOT` (DL-20).
+//! * **Lazy binding** (start-time and `RTLD_LAZY`, D-27.121): eligible `JUMP_SLOT` entries wait for
+//!   their first call ([`lazy`]); `LD_BIND_NOT` resolves on every call without updating the slot.
 
-use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, ProcImage, SysMapper};
+use super::{array_words, c_string, dyn_string, env_entries, image_view, ld_entries, own_object, read_auxv, read_cache, report_nonshared, LazyMode, ProcImage, SysMapper};
 use super::table::{Arena, Gens, Grown, MemoMap, Records, Spill, Table, Wide, ZeroValid, INLINE};
 use super::{AT_FDCWD, AUXV_WORDS_MAX, INITIAL_TAIL, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, START_INTERP, START_N, START_ARGS, START_ORIGIN, START_PAGE, START_RUN_PATH};
 use crate::{conv, dlerr, raw, tb};
@@ -995,6 +993,23 @@ pub(super) fn link_next(k: usize, next: usize) {
     }
 }
 
+/// The permanent address of start-time node `k` (its handle and link map), or `0` when `k >= CAP`.
+pub(super) fn start_node_address(k: usize) -> usize {
+    gen0_nodes().get(k).map_or(0, |n| core::ptr::from_ref(n).expose_provenance())
+}
+
+/// The start-time object index of `handle` in generation 0 (`NODES`), or `None`.
+pub(super) fn start_handle_index(handle: usize) -> Option<usize> {
+    let base = nodes_base();
+    let step = size_of::<Node>();
+    let off = handle.checked_sub(base)?;
+    if !off.is_multiple_of(step) {
+        return None;
+    }
+    let i = off.checked_div(step)?;
+    (i < CAP).then_some(i)
+}
+
 /// A futex mutex re-entrant for its owner: `word` 0 free, 1 held, 2 held with waiters; the
 /// holder's thread pointer and depth are written by the holder only.
 struct Reentrant {
@@ -1418,7 +1433,6 @@ fn cleanup_abandoned_loading() {
         });
         l.n_global.set(w);
         l.space.set(0);
-        lazy::after_load();
         reclaim(l);
     }
 }
@@ -3338,10 +3352,7 @@ fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctor
         return (h, Ctors::none());
     }
     let prev_space = l.space.replace(space);
-    let prev_lazy = lazy::active();
-    lazy::during_load(m);
     let r = load_set(l, given, m, caller);
-    lazy::restore(prev_lazy);
     l.space.set(prev_space);
     match r {
         // Also an `RTLD_NOLOAD` open of a file not loaded (handle 0): it clears the pending text.
@@ -3958,11 +3969,12 @@ struct CollectIfuncs {
     pending: Option<u64>,
     has_narrow: bool,
     oom: bool,
+    lazy: LazyMode,
 }
 
 impl CollectIfuncs {
-    fn new() -> Self {
-        Self { calls: Table::new((0, 0, 0, 0)), pending: None, has_narrow: false, oom: false }
+    fn new(lazy: LazyMode) -> Self {
+        Self { calls: Table::new((0, 0, 0, 0)), pending: None, has_narrow: false, oom: false, lazy }
     }
 }
 
@@ -3981,7 +3993,7 @@ impl reloc::Image for CollectIfuncs {
         }
     }
     fn load(&mut self, at: u64, out: &mut [u8]) {
-        reloc::Image::load(&mut ProcImage, at, out);
+        reloc::Image::load(&mut ProcImage::EAGER, at, out);
     }
     fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
     fn call(&mut self, resolver: u64) -> u64 {
@@ -3992,7 +4004,7 @@ impl reloc::Image for CollectIfuncs {
         Ok(())
     }
     fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
-        reloc::Image::lazy_words(&mut ProcImage, i)
+        reloc::Image::lazy_words(&mut ProcImage::with_lazy(self.lazy), i)
     }
 }
 
@@ -4001,14 +4013,15 @@ impl reloc::Image for CollectIfuncs {
 struct ReplayIfuncs<'a> {
     vals: &'a [u64],
     cursor: usize,
+    lazy: LazyMode,
 }
 
 impl reloc::Image for ReplayIfuncs<'_> {
     fn store(&mut self, at: u64, bytes: &[u8]) {
-        reloc::Image::store(&mut ProcImage, at, bytes);
+        reloc::Image::store(&mut ProcImage::EAGER, at, bytes);
     }
     fn load(&mut self, at: u64, out: &mut [u8]) {
-        reloc::Image::load(&mut ProcImage, at, out);
+        reloc::Image::load(&mut ProcImage::EAGER, at, out);
     }
     fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
     fn call(&mut self, _resolver: u64) -> u64 {
@@ -4020,7 +4033,7 @@ impl reloc::Image for ReplayIfuncs<'_> {
         Ok(())
     }
     fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
-        reloc::Image::lazy_words(&mut ProcImage, i)
+        reloc::Image::lazy_words(&mut ProcImage::with_lazy(self.lazy), i)
     }
 }
 
@@ -4143,6 +4156,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
     for i in base..k {
         l.nodes[i].root.set(ix32(base));
     }
+    let lazy_mode = if m.lazy && !m.deepbind && !super::state::bind_now() { LazyMode::Dlopen } else { LazyMode::Eager };
     // Pass 1 in its own scope so every `Scratch`, `objs`, `syms`, and `unique` borrow ends before
     // Pass 2 releases `STATE` to run user IFUNC resolvers.
     let mut local_saved: Table<u32, INLINE> = Table::new(0);
@@ -4197,10 +4211,11 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         // One memo room for pass 1, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
         let mut room_memo = MemoMap::default();
         let mut memo = reloc::SymbolMemo::new(&mut room_memo);
+        let mut img = ProcImage::with_lazy(lazy_mode);
         let pass1 = l.with_unique_mut(|table| {
             let mut unique = Uniq { table, syms, start, binds: Some(binds), space: cur_space, nodes: &l.nodes, tag: unique_tag };
             for i in (base..k).rev() {
-                match reloc::relocate_first::<Native, _>(&set, i, &mut ProcImage, page, &mut unique, &mut memo) {
+                match reloc::relocate_first::<Native, _>(&set, i, &mut img, page, &mut unique, &mut memo) {
                     Ok(d) => deferred[i - base] = d,
                     Err(e) => return Err((i, e)),
                 }
@@ -4246,7 +4261,6 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         l.n_loading.set(l.n_loading.get().saturating_add(k.saturating_sub(base)));
         reserved = true;
         let saved_space = l.space.get();
-        let saved_lazy = lazy::active();
         let mut active_scope: Table<usize, INLINE> = Table::new(0);
         if active_scope.reserve(scope_saved.len()).is_err() {
             let t = fail_parts(&[given, NO_MEMORY]);
@@ -4264,9 +4278,8 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                 }
             }
             let cur_n = l.n.get();
-            let mut collect = CollectIfuncs::new();
+            let mut collect = CollectIfuncs::new(lazy_mode);
             l.space.set(saved_space);
-            lazy::restore(saved_lazy);
             let dry = {
                 let start = l.start_global();
                 let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
@@ -4286,10 +4299,9 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                 unwind_reserved(l, base, k, unique_tag);
                 return Err(t);
             }
-            // All loader borrows ended; clear transient load flags and unlock `STATE` before
+            // All loader borrows ended; clear transient load state and unlock `STATE` before
             // invoking user IFUNC resolvers.
             l.space.set(0);
-            lazy::after_load();
             STATE.unlock();
             let mut all_vals: Table<u64, INLINE> = Table::new(0);
             let mut vals_oom = false;
@@ -4303,12 +4315,11 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                         vals_oom = true;
                     }
                 } else if width == 8 {
-                    reloc::Image::store(&mut ProcImage, store_p, &zero_val.wrapping_add(s).to_le_bytes());
+                    reloc::Image::store(&mut ProcImage::EAGER, store_p, &zero_val.wrapping_add(s).to_le_bytes());
                 }
             }
             STATE.lock();
             l.space.set(saved_space);
-            lazy::restore(saved_lazy);
             if vals_oom {
                 let t = fail_parts(&[given, NO_MEMORY]);
                 unwind_reserved(l, base, k, unique_tag);
@@ -4323,7 +4334,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                     }
                 }
                 let cur_n = l.n.get();
-                let mut replay = ReplayIfuncs { vals: &all_vals, cursor: 0 };
+                let mut replay = ReplayIfuncs { vals: &all_vals, cursor: 0, lazy: lazy_mode };
                 let rep = {
                     let start = l.start_global();
                     let (objs, syms) = (objs_of(&l.objs, cur_n), syms_of(&l.syms, cur_n));
@@ -4341,7 +4352,6 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
             }
         }
         l.space.set(saved_space);
-        lazy::restore(saved_lazy);
     }
     // Re-fetch `objs` at current `n`: a nested `dlopen` may have grown `wide`, and a nested
     // `dlclose` may have reclaimed freed tail slots above `k` (never resurrect `l.n..end`).
@@ -4351,9 +4361,9 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         // Each new dynamic array's address entries as run-time addresses, before any reader or
         // constructor sees the object (DL-DYNAMIC-RELOC).
         for o in &objs[base..k] {
-            reloc::publish_dynamic(o, &mut ProcImage);
+            reloc::publish_dynamic(o, &mut ProcImage::EAGER);
         }
-        if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage, page) {
+        if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage::EAGER, page) {
             let t = fail_parts(&[l_path_static(l, base + i), b": cannot apply additional memory protection after relocation"]);
             if reserved {
                 unwind_reserved(l, base, k, unique_tag);

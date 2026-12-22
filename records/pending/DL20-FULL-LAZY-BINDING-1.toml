@@ -1,0 +1,13 @@
+id = "D-NEW"
+series = "D-27"
+section = "s26-29"
+spec = "§27.1"
+ann = "—"
+status = "active"
+amends = ["D-27.121"]
+story = "DL20-FULL-LAZY-BINDING"
+date = "2026-12-21"
+tests = ["crates/ld/tests/dlopen.rs::s27_1_c_1_2_rtld_lazy_binds_missing_functions_when_first_called", "crates/ld/tests/dlopen.rs::s27_1_c_1_2_startup_full_lazy_binding_bind_now_and_bind_not", "crates/ld/tests/dlopen.rs::s27_1_c_1_2_lazy_variadic_versioned_rtld_both_and_startup_race", "crates/ld/tests/reloc.rs::reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record"]
+body = '''
+**Full lazy binding of `R_X86_64_JUMP_SLOT` across startup and `dlopen`, cached XSAVE parameters, and `LD_BIND_NOT` (DL-20).** Extends D-27.121 so every eligible `DT_JMPREL` `JUMP_SLOT` (both resolvable and unresolved) is deferred until first call for startup objects (when `!LD_BIND_NOW`) and `dlopen` objects (`RTLD_LAZY`, including `RTLD_LAZY\|RTLD_NOW`, without `RTLD_DEEPBIND` or `LD_BIND_NOW`), provided the object has none of `DF_BIND_NOW`, `DF_1_NOW`, or `DT_BIND_NOW`, `DT_PLTGOT` has writable `GOT[1..2]`, and the slot is 8-aligned, writable, and outside `PT_GNU_RELRO`. `pass1_jmprel_lazy` (cold, out of line) adjusts each deferred slot by `o.bias` when non-zero and writes `[handle, niji_machine_ld_lazy_bind]` into `GOT[1..2]` before `protect_relro`; `canonical_slots` and `pass2_walk` skip deferred slots. `niji_machine_ld_lazy_init` (`csys/src/machine/lazy.S`) caches the XSAVE component mask (`0xe7` or `0` for FXSAVE) and 64-byte-aligned save-area size once in hidden globals (with fallback if entered before init), removing the per-call `cpuid` loop from `niji_machine_ld_lazy_bind`. `LD_BIND_NOW` and `LD_BIND_NOT` are parsed once at startup and stored in loader state; under `AT_SECURE=1`, `LD_BIND_NOT` is ignored while `LD_BIND_NOW` is honored and both are scrubbed from `environ`. The global `LAZY_SET` flag is replaced by explicit per-load `LazyMode` in `ProcImage`. Start-time lazy fixups before any `dlopen` resolve directly via `bind_at_start` against `start_scope` without allocating `Loader`; Pass 2 IFUNC resolvers at startup use `START_ACTIVE`, and `dlopen` Pass 2 permits `loading` handles. Under `LD_BIND_NOT`, `niji_ld_lazy_resolve` resolves and runs IFUNC resolvers outside `STATE` without updating the GOT slot.
+'''

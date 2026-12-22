@@ -16,7 +16,7 @@ use super::{debug, dlopen};
 use super::entry::{List, __libc_stack_end, register_rseq, report_nonshared};
 use super::exec_stack::{exec_stack_dependency, listed_at_start};
 use super::entry::EXEC_STACK_LISTED;
-use super::image::{AT_FDCWD, Bind, FileId, ProcImage, StartMapper, Unusable, dir_of, dyn_string, dynamic_of, file_mode, image_view, open_file, open_start, Found, own_object, parse, read_cache, read_image, search_list, unmap_view, views_arm, views_close};
+use super::image::{AT_FDCWD, Bind, FileId, LazyMode, ProcImage, StartMapper, Unusable, dir_of, dyn_string, dynamic_of, file_mode, image_view, open_file, open_start, Found, own_object, parse, read_cache, read_image, search_list, unmap_view, views_arm, views_close};
 use super::initfini::run_init;
 use super::io::{c_string, fail_loading, fail_with, no_memory, write_all};
 use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, START_PAGE, START_SPILL};
@@ -421,11 +421,13 @@ fn finish(
     // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
+    let lazy_mode = if env.ld.bind_now { LazyMode::Eager } else { LazyMode::Start };
+    let mut img = ProcImage::with_lazy(lazy_mode);
     let mut deferred_mask = 0u64;
     let mut deferred_hi = false;
     let mut relocated = Ok(());
     for k in (0..n).rev().filter(|&k| Some(k) != interp) {
-        match reloc::relocate_first::<Native, _>(&set, k, &mut ProcImage, page, &mut unique, &mut memo) {
+        match reloc::relocate_first::<Native, _>(&set, k, &mut img, page, &mut unique, &mut memo) {
             Ok(false) => {}
             Ok(true) => {
                 if let Some(bit) = u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
@@ -441,7 +443,7 @@ fn finish(
         }
     }
     if relocated.is_ok() && (deferred_mask != 0 || deferred_hi) {
-        relocated = relocate_start_deferred(&set, n, interp, deferred_mask, deferred_hi, &mut unique, &mut memo);
+        relocated = relocate_start_deferred(&set, n, interp, deferred_mask, deferred_hi, lazy_mode, &mut unique, &mut memo);
     }
     drop(room);
     if let Err(f) = relocated {
@@ -454,9 +456,9 @@ fn finish(
     // Each dynamic array's address entries as run-time addresses, before any user code (DL-DYNAMIC-RELOC);
     // the interpreter published its own at its start.
     for (_, o) in objs.iter().enumerate().filter(|&(k, _)| Some(k) != interp) {
-        reloc::publish_dynamic(o, &mut ProcImage);
+        reloc::publish_dynamic(o, &mut ProcImage::EAGER);
     }
-    if let Err(i) = reloc::protect_relro(objs, &mut ProcImage, page) {
+    if let Err(i) = reloc::protect_relro(objs, &mut ProcImage::EAGER, page) {
         fail_with(&[objs.get(i).map_or(&b"?"[..], |o| o.name), b": cannot protect the RELRO segment\n"], program::FAILURE);
     }
     // D-21.6: asked for by the tunables, the shadow stack needs every start object marked; read while
@@ -542,32 +544,39 @@ fn finish(
 /// Cold: skipped when no object defers an IFUNC.
 #[cold]
 #[inline(never)]
-fn relocate_start_deferred<'a>(
-    set: &niji_ld::reloc::Objects<'_, 'a>, n: usize, interp: Option<usize>,
-    deferred_mask: u64, deferred_hi: bool,
+#[allow(clippy::too_many_arguments)]
+fn relocate_start_deferred(
+    set: &niji_ld::reloc::Objects<'_, 'static>, n: usize, interp: Option<usize>,
+    deferred_mask: u64, deferred_hi: bool, lazy_mode: LazyMode,
     unique: &mut dyn niji_ld::symbols::UniqueRegistry, memo: &mut niji_ld::reloc::SymbolMemo<'_>,
-) -> Result<(), niji_ld::reloc::Failure<'a>> {
+) -> Result<(), niji_ld::reloc::Failure<'static>> {
     let needed = |k: usize| match u32::try_from(k).ok().and_then(|s| 1u64.checked_shl(s)) {
         Some(bit) => deferred_mask & bit != 0,
         None => deferred_hi,
     };
-    let mut dep_deferred = false;
-    for k in (1..n).rev().filter(|&k| Some(k) != interp) {
-        if needed(k) {
-            dep_deferred = true;
-            niji_ld::reloc::relocate_deferred::<Native, _>(set, k, &mut ProcImage, unique, memo)
-                .map_err(|error| niji_ld::reloc::Failure { obj: k, error })?;
+    let mut img = ProcImage::with_lazy(lazy_mode);
+    super::dlopen::lazy::set_start_active(Some(set));
+    let res = (|| {
+        let mut dep_deferred = false;
+        for k in (1..n).rev().filter(|&k| Some(k) != interp) {
+            if needed(k) {
+                dep_deferred = true;
+                niji_ld::reloc::relocate_deferred::<Native, _>(set, k, &mut img, unique, memo)
+                    .map_err(|error| niji_ld::reloc::Failure { obj: k, error })?;
+            }
         }
-    }
-    if dep_deferred {
-        niji_ld::reloc::refresh_ifunc_copies::<Native, _>(set, |d| Some(d) != interp && needed(d), &mut ProcImage, unique)
-            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
-    }
-    if n > 0 && Some(0) != interp && needed(0) {
-        niji_ld::reloc::relocate_deferred::<Native, _>(set, 0, &mut ProcImage, unique, memo)
-            .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
-    }
-    Ok(())
+        if dep_deferred {
+            niji_ld::reloc::refresh_ifunc_copies::<Native, _>(set, |d| Some(d) != interp && needed(d), &mut img, unique)
+                .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
+        }
+        if n > 0 && Some(0) != interp && needed(0) {
+            niji_ld::reloc::relocate_deferred::<Native, _>(set, 0, &mut img, unique, memo)
+                .map_err(|error| niji_ld::reloc::Failure { obj: 0, error })?;
+        }
+        Ok(())
+    })();
+    super::dlopen::lazy::set_start_active(None);
+    res
 }
 
 /// The start's rarely set byte `SHSTK_WANTED` is not 0: COMPAT-19's allowlist accepted a start

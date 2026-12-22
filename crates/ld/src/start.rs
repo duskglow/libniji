@@ -125,8 +125,11 @@ pub struct LdEnv<'a> {
     pub preload: Option<&'a [u8]>,
     /// `LD_LIBRARY_PATH`: directories searched before the defaults (DL-8).
     pub library_path: Option<&'a [u8]>,
-    /// `LD_BIND_NOW` set to a non-empty string: resolve every symbol at start (DL-10, DL-13).
+    /// `LD_BIND_NOW` set to a non-empty string: resolve every symbol at load.
     pub bind_now: bool,
+    /// `LD_BIND_NOT` set to a non-empty string: resolve lazily without updating the GOT; ignored in
+    /// secure mode.
+    pub bind_not: bool,
     /// `GLIBC_TUNABLES` (D-1.8): parsed by the caller with the secure filter.
     pub tunables: Option<&'a [u8]>,
     /// `LD_TRACE_LOADED_OBJECTS` is set, to any value (ld.so(8)); the loader ignores it in secure
@@ -179,6 +182,7 @@ pub fn value_of<'a>(entry: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
 pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
     let mut out = LdEnv::default();
     let mut bind_now = None;
+    let mut bind_not = None;
     let mut report = None;
     for e in env {
         let first = |slot: &mut Option<&'a [u8]>, name: &[u8]| {
@@ -191,6 +195,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
             first(&mut out.preload, b"LD_PRELOAD");
             first(&mut out.library_path, b"LD_LIBRARY_PATH");
             first(&mut bind_now, b"LD_BIND_NOW");
+            first(&mut bind_not, b"LD_BIND_NOT");
             first(&mut out.origin_path, b"LD_ORIGIN_PATH");
             first(&mut out.debug, b"LD_DEBUG");
             out.trace |= value_of(e, b"LD_TRACE_LOADED_OBJECTS").is_some();
@@ -200,6 +205,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
         }
     }
     out.bind_now = bind_now.is_some_and(|v| !v.is_empty());
+    out.bind_not = bind_not.is_some_and(|v| !v.is_empty());
     out.report_nonshared = report.is_some_and(|v| !v.is_empty());
     out
 }

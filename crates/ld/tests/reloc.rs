@@ -1086,13 +1086,13 @@ fn tlsdesc_first(file: &[u8]) -> Vec<u8> {
 }
 
 /// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call): an object that binds lazily, with
-/// a TLS descriptor of a block with no static place before a `JUMP_SLOT` nothing defines, relocates
-/// in pass 1 and in pass 2 (its own IFUNC called through its PLT) with that slot left to its first
-/// call: the descriptor keeps the one record pass 1 took, the slot holds its PLT entry's address plus
-/// the bias, GOT[1] and GOT[2] the image's words, the IFUNC's slot its resolver's answer. Both lookup
-/// paths are covered: the quick one (GNU hash) and the exact one (SysV hash only). Each file is also
-/// run as linked, with the descriptor after the unresolved slot: there the lazy walk writes it and
-/// takes its one record. A descriptor naming an undefined TLS variable still fails the load.
+/// a TLS descriptor of a block with no static place alongside both resolvable (IFUNC) and unresolved
+/// `JUMP_SLOT`s and an eager data IFUNC relocation (`picked_ptr`), relocates in pass 1 and pass 2:
+/// the descriptor keeps the one record pass 1 took, every writable non-RELRO `JUMP_SLOT` stays
+/// deferred with its PLT entry's address plus the bias, GOT[1] and GOT[2] hold the image's words,
+/// and the data IFUNC relocation still resolves in pass 2. Both lookup paths (GNU hash and SysV hash
+/// only) and both `DT_JMPREL` orderings (as linked and descriptor first) are covered. A descriptor
+/// naming an undefined TLS variable still fails the load.
 #[test]
 fn reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record() {
     if !cc_ok() {
@@ -1101,7 +1101,7 @@ fn reloc_lazy_slot_after_a_tls_descriptor_keeps_its_record() {
     let d = dir("lazy-tlsdesc");
     let src = "__thread int tv = 5;\nextern int missing(int);\nint get(void) { return tv; }\nint call(int x) { return missing(x); }\n\
 static int impl(int x) { return x + 1; }\nstatic void *pick(void) { return (void *)impl; }\n\
-int picked(int) __attribute__((ifunc(\"pick\")));\nint use_picked(int x) { return picked(x); }\n";
+int picked(int) __attribute__((ifunc(\"pick\")));\nint (*picked_ptr)(int) = picked;\nint use_picked(int x) { return picked(x); }\n";
     let bad_src = "extern __thread int nope;\nextern int missing(int);\nint get(void) { return nope; }\nint call(int x) { return missing(x); }\n";
     for (name, src, hash) in [("libgnu.so", src, "gnu"), ("libsysv.so", src, "sysv"), ("libbad.so", bad_src, "gnu")] {
         let style = format!("-Wl,--hash-style={hash}");
@@ -1122,27 +1122,27 @@ int picked(int) __attribute__((ifunc(\"pick\")));\nint use_picked(int x) { retur
                 assert!(matches!(first, Err(RelocError::Undefined(b"nope"))), "{name}: {first:?}");
                 continue;
             }
-            assert!(matches!(first, Ok(true)), "{name}: pass 1 {first:?}");
+            assert!(matches!(first, Ok(true)), "{name}: pass 1 (data IFUNC deferred) {first:?}");
             let second = reloc::relocate_deferred::<Native, _>(&set, 0, &mut img, &mut Counting::default(), &mut memo_room());
             assert!(second.is_ok(), "{name}: pass 2 {second:?}");
             assert_eq!(img.1, 1, "{name}: TLS descriptor records taken");
+            assert!(img.0.log.iter().any(|e| matches!(e, Ev::Call(_))), "{name}: data IFUNC resolver ran in pass 2");
             let (mut orig, _) = model_of(&files, &names);
-            let mut seen = (0, 0, 0);
+            let mut seen = (0, 0);
             for r in objs[0].dynm.jmprel::<Native>().unwrap().unwrap() {
                 let at = bias(0) + r.offset;
                 let w = word(&mut img.0, at);
                 if r.kind == RelocKind::TlsDesc {
-                    assert_eq!(seen.2, i32::from(!desc_first), "{name}: unresolved slots before the descriptor");
+                    assert_eq!(seen.1, if desc_first { 0 } else { 2 }, "{name}: lazy JUMP_SLOTs before the descriptor");
                     assert_eq!((w, word(&mut img.0, at + 8)), (0xd0d0, 1), "{name}: the descriptor's first record");
                     seen.0 += 1;
-                } else if w >> 40 == 0xab {
-                    seen.1 += 1;
                 } else {
-                    assert_eq!(w, word(&mut orig, at) + bias(0), "{name}: the unresolved slot");
-                    seen.2 += 1;
+                    assert_eq!(r.kind, RelocKind::JumpSlot, "{name}: unexpected DT_JMPREL entry {:?}", r.kind);
+                    assert_eq!(w, word(&mut orig, at) + bias(0), "{name}: lazy JUMP_SLOT keeps biased PLT stub");
+                    seen.1 += 1;
                 }
             }
-            assert_eq!(seen, (1, 1, 1), "{name}: descriptor, IFUNC slot, unresolved slot");
+            assert_eq!(seen, (1, 2), "{name}: 1 descriptor, 2 lazy JUMP_SLOTs (resolvable IFUNC + unresolved)");
             let got = bias(0) + objs[0].dynm.get(dt::PLTGOT).unwrap() + 8;
             assert_eq!((word(&mut img.0, got), word(&mut img.0, got + 8)), (0x1111, 0x2222), "{name}: GOT[1], GOT[2]");
         }

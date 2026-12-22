@@ -142,7 +142,7 @@ const START_ORDER_LEN: usize = 64;
 /// The start's global scope order before the loader's state exists: its records in record order
 /// (`0..n`), as a constant, so a lookup fills no order of its own.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < START_ORDER_LEN` in a constant
-static START_ORDER: [usize; START_ORDER_LEN] = {
+pub(super) static START_ORDER: [usize; START_ORDER_LEN] = {
     let mut order = [0usize; START_ORDER_LEN];
     let mut k = 0;
     while k < START_ORDER_LEN {

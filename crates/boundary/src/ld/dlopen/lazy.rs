@@ -1,16 +1,17 @@
-//! Lazy binding of a `dlopen`ed object's functions that no object defined at load (`RTLD_LAZY`,
-//! dlopen(3); D-27.121). Every `JUMP_SLOT`
-//! that resolves at load is still bound then; one that does not keeps its PLT entry
-//! (`niji_ld::reloc::Image::lazy_words`), whose first call reaches `niji_machine_ld_lazy_bind`
-//! (csys/src/machine/lazy.S) with the object's handle (GOT[1]) and the slot's `DT_JMPREL` index.
-//! That entry keeps every argument register and calls [`resolve`].
+//! Lazy binding of `JUMP_SLOT` functions across startup and `dlopen` (`RTLD_LAZY`, dlopen(3);
+//! D-27.121). Eligible `JUMP_SLOT` entries keep their PLT stubs (`niji_ld::reloc::Image::lazy_words`),
+//! whose first call reaches `niji_machine_ld_lazy_bind` (csys/src/machine/lazy.S) with the object's
+//! handle (GOT[1]) and the slot's `DT_JMPREL` index. That entry keeps every argument register and
+//! calls [`resolve`].
 //!
-//! * **Scope.** The object's `RTLD_DEFAULT` scope ([`dlsym::caller_scope`]): the global scope as it
-//!   is now (an object opened `RTLD_GLOBAL` since the load included), then its root's local scope,
-//!   the order its relocations used. The reference's version, as at load.
-//! * **Binding.** The slot gets the definition by one aligned word store: threads racing the first
-//!   call each store the same word and reach the same definition. The definer joins the object's
-//!   bindings ([`add_bind`]), so `dlclose` keeps it while the object stays.
+//! * **Scope.** For a start-time object before any `dlopen`, the start's global scope directly via
+//!   [`super::start_scope`] without allocating the `dlopen` loader state. Once the loader exists, the
+//!   object's `RTLD_DEFAULT` scope (`l.global()` for base-namespace start-time objects,
+//!   [`dlsym::caller_scope`] otherwise), with the reference's version as at load.
+//! * **Binding.** The slot gets the definition by one aligned atomic word store unless `LD_BIND_NOT`
+//!   is active (outside `AT_SECURE`): threads racing the first call each store the same word and
+//!   reach the same definition. The definer joins the object's bindings ([`add_bind`]), so `dlclose`
+//!   keeps it while the object stays.
 //! * **Lock.** `CALL`, then `STATE`, as `dlsym`; an IFUNC resolver runs after `STATE` is released.
 //!   As safe in a signal handler as `dlsym` is (neither is async-signal-safe).
 //! * **Still undefined:** `<program>: symbol lookup error: <object>: undefined symbol: <name>`
@@ -18,50 +19,23 @@
 //!   text and status (black-box probe).
 
 use super::{dlsym, ensure_scope_scratch, ix32, loader, objs_of, pin_unique, room, syms_of, with_scratch_mut, Loader, Uniq, CALL, SHN_ABS, SMALL_SCOPE, STATE};
-use core::sync::atomic::AtomicBool;
-use core::sync::atomic::Ordering::Relaxed;
-use core::sync::atomic::{AtomicU64, Ordering::Release};
+use core::sync::atomic::Ordering::{Acquire, Release};
+use core::sync::atomic::{AtomicU64, AtomicUsize};
 use niji_ld::arch::Native;
-use niji_ld::elf::{STB_GNU_UNIQUE, STT_GNU_IFUNC, STT_TLS};
+use niji_ld::elf::{SHN_UNDEF, STB_GNU_UNIQUE, STB_LOCAL, STT_GNU_IFUNC, STT_TLS, STV_DEFAULT, STV_PROTECTED};
 use niji_ld::reloc;
 use niji_ld::search::PathBuf;
 use niji_ld::symbols::{self, Request, Scope, Want};
 
-/// Whether the set `dlopen` is loading binds lazily (`RTLD_LAZY` without `RTLD_DEEPBIND`): written
-/// under `CALL` around each set's load ([`during_load`], [`after_load`]); the start's relocation,
-/// before any `dlopen`, reads it false.
-static LAZY_SET: AtomicBool = AtomicBool::new(false);
+/// Pointer to `link::relocate_start_deferred`'s `Objects` while start-time Pass 2 IFUNC resolvers
+/// run (0 outside Pass 2), so a resolver calling a lazy PLT entry before `START_N` is published
+/// resolves directly without constructing `Loader`.
+static START_ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
-/// A set opened with mode `m` is being loaded.
-pub(super) fn during_load(m: niji_ld::dlopen::Mode) {
-    LAZY_SET.store(m.lazy && !m.deepbind, Relaxed);
-}
-
-/// The set's load has ended.
-pub(super) fn after_load() {
-    LAZY_SET.store(false, Relaxed);
-}
-
-/// Whether lazy loading is active for the load in progress.
-pub(super) fn active() -> bool {
-    LAZY_SET.load(Relaxed)
-}
-
-/// Restore the lazy-load flag around a Pass 2 `STATE` release.
-pub(super) fn restore(v: bool) {
-    LAZY_SET.store(v, Relaxed);
-}
-
-/// [`niji_ld::reloc::Image::lazy_words`] for object `i` of the set being relocated: its node (the
-/// handle) and the lazy binding entry, when the set binds lazily and `LD_BIND_NOW` is not set to a
-/// non-empty string (read here, on the rare unresolved slot only).
-pub(in crate::ld) fn lazy_words(i: usize) -> Option<[u64; 2]> {
-    let bind_now = || niji_ld::start::ld_env(crate::ld::ld_entries(super::start_arg(2))).bind_now;
-    if !LAZY_SET.load(Relaxed) || bind_now() {
-        return None;
-    }
-    let node = u64::try_from(super::node_address(i)).ok().filter(|&n| n != 0)?;
-    Some([node, crate::arch::lazy_bind()]).filter(|w| w[1] != 0)
+/// Publish or clear the active start-time Pass 2 object set (single-threaded startup only).
+pub(in crate::ld) fn set_start_active(set: Option<&reloc::Objects<'_, 'static>>) {
+    let addr = set.map_or(0, |s| core::ptr::from_ref(s).expose_provenance());
+    START_ACTIVE.store(addr, Release);
 }
 
 /// What the slot is bound to.
@@ -72,6 +46,16 @@ enum Bound {
     Resolve(usize),
 }
 
+/// Compute the bound target for resolved symbol `st` in defining object `d`.
+fn bound_of(d: &reloc::Obj<'_>, st: &niji_ld::elf::Sym) -> Bound {
+    let at = |v: u64| usize::try_from(v).unwrap_or(0);
+    match st.kind() {
+        STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
+        _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
+        _ => Bound::At(at(d.bias.wrapping_add(st.value))),
+    }
+}
+
 /// The lazy binding entry's resolver (`ld::niji_ld_lazy_resolve`): binds `JUMP_SLOT` entry `index`
 /// of the object whose node is `handle` and returns the definition's address (the entry jumps
 /// there). A definition still missing ends the process (module documentation).
@@ -80,7 +64,16 @@ enum Bound {
 pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     CALL.lock();
     STATE.lock();
-    let (slot, bound) = bind_locked(handle, index);
+    let active = START_ACTIVE.load(Acquire);
+    let (slot, bound) = if active != 0 {
+        bind_in_start_active(active, handle, index)
+    } else if super::LOADER.load(Acquire) == 0
+        && let Some(b) = bind_at_start(handle, index)
+    {
+        b
+    } else {
+        bind_in_state(handle, index)
+    };
     // The loader borrow has ended: a resolver may call back into the loader.
     STATE.unlock();
     let at = match bound {
@@ -89,7 +82,9 @@ pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
             // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
             unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes()),
     };
-    store_slot(slot, at);
+    if !crate::ld::state::bind_not() {
+        store_slot(slot, at);
+    }
     CALL.unlock();
     at
 }
@@ -106,31 +101,173 @@ fn store_slot(slot: usize, at: usize) {
     cell.store(u64::try_from(at).unwrap_or(0), Release);
 }
 
+/// Resolve lazy `JUMP_SLOT` `index` of object `i` within `(objs, syms)` using `order` and
+/// `ScopeOrder`. Returns `None` when the caller should fall back to `bind_in_state` (invalid entry,
+/// undefined symbol, `STB_GNU_UNIQUE`, `STT_TLS`, or a protected canonical PLT definition).
+fn bind_in_slice(
+    objs: &[reloc::Obj<'_>],
+    syms: &[symbols::Object<'_>],
+    order: &[usize],
+    i: usize,
+    index: usize,
+) -> Option<(usize, Bound)> {
+    let o = *objs.get(i)?;
+    let me = syms.get(i)?;
+    let (slot, sym) = reloc::lazy_slot::<Native>(&o, u64::try_from(index).ok()?)?;
+    let st = me.symtab().get(sym).ok()?;
+    let slot = usize::try_from(slot).unwrap_or(0);
+    if st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT) {
+        return (st.kind() != STT_TLS).then(|| (slot, bound_of(&o, &st)));
+    }
+    let name = me.dynamic().string(u64::from(st.name)).ok()?;
+    let want = me.reference_want(sym).ok()?;
+    let req = Request::new(name, want);
+    let mut scope = Scope::global(order);
+    let mut again = false;
+    let found = loop {
+        match symbols::lookup(syms, scope, &req, &mut symbols::ScopeOrder) {
+            Ok(Some(f)) if !again && f.def.st.shndx == SHN_UNDEF => {
+                scope = scope.excluding(f.obj);
+                again = true;
+            }
+            Ok(f) => break f,
+            Err(_) => return None,
+        }
+    }?;
+    let dst = found.def.st;
+    if dst.bind() == STB_GNU_UNIQUE || dst.kind() == STT_TLS {
+        return None;
+    }
+    if found.obj != i && dst.visibility() == STV_PROTECTED && me.has_canonical_plt() && symbols::canonical_plt(&st) {
+        return None;
+    }
+    let d = *objs.get(found.obj)?;
+    Some((slot, bound_of(&d, &dst)))
+}
+
+/// Start-time fast path before any `dlopen` (`LOADER == 0`): resolves directly against the start's
+/// kept records without allocating `Loader`.
+fn bind_at_start(handle: usize, index: usize) -> Option<(usize, Bound)> {
+    let i = super::start_handle_index(handle)?;
+    let (objs, syms) = super::start_scope(false)?;
+    let order = dlsym::START_ORDER.get(..syms.len())?;
+    if let Some(res) = bind_in_slice(objs, syms, order, i, index) {
+        return Some(res);
+    }
+    let (all_objs, all_syms) = super::start_scope(true)?;
+    if all_syms.len() > syms.len() {
+        let all_order = dlsym::START_ORDER.get(..all_syms.len())?;
+        return bind_in_slice(all_objs, all_syms, all_order, i, index);
+    }
+    None
+}
+
+/// Lazy binding triggered by a start-time Pass 2 IFUNC resolver before `START_N` is published.
+#[cold]
+#[inline(never)]
+fn bind_in_start_active(active: usize, handle: usize, index: usize) -> (usize, Bound) {
+    // UNSAFE(slice): active start-time `Objects` during single-threaded Pass 2 IFUNC resolution.
+    #[allow(unsafe_code)]
+    // SAFETY: `START_ACTIVE` is set to `&set` by `link::relocate_start_deferred` before invoking
+    // Pass 2 IFUNC resolvers and cleared before returning; startup is single-threaded here.
+    let set = unsafe { &*core::ptr::with_exposed_provenance::<reloc::Objects<'_, 'static>>(active) };
+    if let Some(i) = super::start_handle_index(handle)
+        && let Some(bound) = bind_in_slice(set.objs, set.syms, set.global, i, index)
+    {
+        return bound;
+    }
+    crate::ld::io::refuse(b"ld.so: lazy binding: cannot resolve symbol during relocation\n")
+}
+
+/// Resolve symbol `name` (wanted as `want`, raw symbol `st`) of object `i` in `order`, recording
+/// `STB_GNU_UNIQUE` pins and `dlclose` bindings.
+// Every index is below `l.n` (checked by caller).
+#[allow(clippy::indexing_slicing)]
+fn resolve_in_order(
+    l: &Loader,
+    i: usize,
+    st: &niji_ld::elf::Sym,
+    name: &[u8],
+    want: Want<'_>,
+    order: &[usize],
+) -> Bound {
+    let n_objs = l.n.get();
+    let mark = l.unique_len();
+    let syms = syms_of(&l.syms, n_objs);
+    let me = &syms[i];
+    let start = l.start_global();
+    let space = l.nodes[i].ns.get();
+    let req = Request::new(name, want);
+    let found = l.with_unique_mut(|table| {
+        let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes, tag: 0 };
+        let mut scope = Scope::global(order);
+        let mut again = false;
+        loop {
+            match symbols::lookup(syms, scope, &req, &mut uniq) {
+                Ok(Some(f)) if !again && f.def.st.shndx == SHN_UNDEF => {
+                    scope = scope.excluding(f.obj);
+                    again = true;
+                }
+                r => break r,
+            }
+        }
+    });
+    let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else {
+        undefined(l, i, name, want);
+    };
+    if f.obj != i && f.def.st.visibility() == STV_PROTECTED && me.has_canonical_plt() && symbols::canonical_plt(st) {
+        let d = objs_of(&l.objs, n_objs)[f.obj];
+        if reloc::needs_indirect_extern_access::<Native>(d.elf()) {
+            fatal_indirect(l, i, name);
+        }
+        warn_protected(l, i, f.obj, name);
+    }
+    if f.def.st.bind() == STB_GNU_UNIQUE {
+        pin_unique(l, mark);
+    }
+    add_bind(l, i, f.obj);
+    let d = objs_of(&l.objs, n_objs)[f.obj];
+    bound_of(&d, &f.def.st)
+}
+
 /// The slot of entry `index` of the object named by `handle` and its definition, under the locks;
 /// ends the process when the entry is not a lazy one or no object defines the symbol.
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing)]
-fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
+fn bind_in_state(handle: usize, index: usize) -> (usize, Bound) {
     let refuse = crate::ld::io::refuse;
     let Some(l) = loader() else { refuse(b"ld.so: lazy binding: cannot set up the dynamic loader's state\n") };
-    let Some(i) = dlsym::handle_index(l, handle) else { refuse(b"ld.so: lazy binding: invalid object handle\n") };
+    // Permit in-flight Pass 2 objects (`loading == true`) so a `dlopen` IFUNC resolver can call
+    // through its own object's lazy PLT slots before publication.
+    let Some(i) = l.index_of(handle).filter(|&i| i < l.n.get() && !l.gone(i)) else {
+        refuse(b"ld.so: lazy binding: invalid object handle\n")
+    };
     let n_objs = l.n.get();
     let o = objs_of(&l.objs, n_objs)[i];
     let me = &syms_of(&l.syms, n_objs)[i];
-    let at = |v: u64| usize::try_from(v).unwrap_or(0);
     let entry = reloc::lazy_slot::<Native>(&o, u64::try_from(index).unwrap_or(u64::MAX));
     let sym = entry.and_then(|(_, sym)| {
         let st = me.symtab().get(sym).ok()?;
         let name = me.dynamic().string(u64::from(st.name)).ok()?;
-        Some((name, me.reference_want(sym).ok()?))
+        Some((st, name, me.reference_want(sym).ok()?))
     });
-    let (Some((slot, _)), Some((name, want))) = (entry, sym) else {
+    let (Some((slot, _)), Some((st, name, want))) = (entry, sym) else {
         fatal_object(l, i, b": invalid lazy binding entry");
     };
+    let slot = usize::try_from(slot).unwrap_or(0);
+    if st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT) {
+        if st.kind() == STT_TLS {
+            undefined(l, i, name, want);
+        }
+        return (slot, bound_of(&o, &st));
+    }
+    if i < l.n_start.get() && l.nodes[i].ns.get() == 0 {
+        return (slot, resolve_in_order(l, i, &st, name, want, l.global()));
+    }
     if !ensure_scope_scratch(l, n_objs) {
         fatal_object(l, i, b": cannot allocate memory");
     }
-    with_scratch_mut(l, |s| {
+    let bound = with_scratch_mut(l, |s| {
         let (s_buf, s_local) = match s {
             Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
             None => (None, None),
@@ -141,28 +278,9 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
         let Some(len) = dlsym::caller_scope(l, i, false, buf, local) else {
             fatal_object(l, i, b": cannot allocate memory");
         };
-        let mark = l.unique_len();
-        let syms = syms_of(&l.syms, n_objs);
-        let start = l.start_global();
-        let space = l.nodes[i].ns.get();
-        let found = l.with_unique_mut(|table| {
-            let mut uniq = Uniq { table, syms, start, binds: None, space, nodes: &l.nodes, tag: 0 };
-            symbols::lookup(syms, Scope::global(&buf[..len]), &Request::new(name, want), &mut uniq)
-        });
-        let Ok(Some(f)) = found.map(|f| f.filter(|f| f.def.st.kind() != STT_TLS)) else { undefined(l, i, name, want) };
-        if f.def.st.bind() == STB_GNU_UNIQUE {
-            pin_unique(l, mark);
-        }
-        add_bind(l, i, f.obj);
-        let d = objs_of(&l.objs, n_objs)[f.obj];
-        let st = f.def.st;
-        let bound = match st.kind() {
-            STT_GNU_IFUNC => Bound::Resolve(at(d.bias.wrapping_add(st.value))),
-            _ if st.shndx == SHN_ABS => Bound::At(at(st.value)),
-            _ => Bound::At(at(d.bias.wrapping_add(st.value))),
-        };
-        (at(slot), bound)
-    })
+        resolve_in_order(l, i, &st, name, want, &buf[..len])
+    });
+    (slot, bound)
 }
 
 /// Fatal lazy-binding error naming object `i`, out of line so `PathBuf` stays off the hot stack.
@@ -171,6 +289,39 @@ fn bind_locked(handle: usize, index: usize) -> (usize, Bound) {
 fn fatal_object(l: &Loader, i: usize, msg: &[u8]) -> ! {
     let mut path = PathBuf::default();
     fatal(l, &[dlsym::object_name(l, i, &mut path), msg]);
+}
+
+/// Fatal refusal of a canonical PLT entry bound to a protected definition in an object marked
+/// `GNU_PROPERTY_1_NEEDED_INDIRECT_EXTERN_ACCESS`.
+#[cold]
+#[inline(never)]
+fn fatal_indirect(l: &Loader, i: usize, name: &[u8]) -> ! {
+    let mut path = PathBuf::default();
+    fatal(
+        l,
+        &[
+            dlsym::object_name(l, i, &mut path),
+            b": the program's PLT address of a protected function of an object that needs indirect extern access: ",
+            name,
+        ],
+    );
+}
+
+/// Warning when the program's canonical PLT entry binds lazily to a protected definition in `def`.
+#[cold]
+#[inline(never)]
+fn warn_protected(l: &Loader, i: usize, def: usize, name: &[u8]) {
+    let mut prog_buf = PathBuf::default();
+    let mut def_buf = PathBuf::default();
+    let prog = dlsym::object_name(l, i, &mut prog_buf);
+    let def_name = dlsym::object_name(l, def, &mut def_buf);
+    let io = |b: &[u8]| crate::ld::io::write_all(2, b);
+    io(prog);
+    io(b": warning: the program's address of protected function `");
+    io(name);
+    io(b"' differs from its address in ");
+    io(def_name);
+    io(b"\n");
 }
 
 /// The end of a call whose symbol `name` (wanted as `want`) no object in object `i`'s scope defines.

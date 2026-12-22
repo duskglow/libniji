@@ -231,6 +231,7 @@ void niji_machine_ld_enter(uintptr_t sp, uintptr_t entry, uintptr_t fini);
 long niji_machine_ld_shstk_enter(unsigned long lock);
 void niji_machine_ld_tlsdesc_static(void);
 void niji_machine_ld_tlsdesc_ondemand(void);
+void niji_machine_ld_lazy_init(void);
 void niji_machine_ld_lazy_bind(void);
 
 /* Class sys (generated from csys/syscalls.tsv). */

@@ -649,8 +649,8 @@ fn s27_1_c_2_dlmopen_namespaces() {
 
 /// Lazy binding's object: `answer` needs nothing; the other functions call through `JUMP_SLOT`s that
 /// no object defines when it is opened (`not_defined_anywhere`, `vec_args`, `ymm_args`, `zmm_args`,
-/// `raced`) or ever (`really_missing`). `picked`, its own IFUNC called through its PLT, is bound at
-/// load, after its resolver runs, among those unresolved slots.
+/// `raced`) or ever (`really_missing`), plus `picked`, its own IFUNC called through its PLT, which
+/// also binds lazily on first call.
 const LIB_LAZY: &str = r#"#include <immintrin.h>
 extern int not_defined_anywhere(int);
 extern int really_missing(int);
@@ -840,7 +840,7 @@ fn now_marker_only(src: &Path, dst: &Path, keep: &str) {
 
 /// s27_1_c_1_2 (`RTLD_LAZY`: functions bound at their first call; libniji#36): an object opened
 /// `RTLD_LAZY` whose `JUMP_SLOT`s name functions no object defines yet loads, with its slot bound to
-/// its own IFUNC bound at load among them; a later `RTLD_GLOBAL`
+/// its own IFUNC bound lazily on first call among them; a later `RTLD_GLOBAL`
 /// object's definitions are reached at the first call with every integer, `xmm`, `ymm` and `zmm`
 /// argument intact across an IFUNC resolver that clears the vector registers; eight threads racing a
 /// first call all reach the definition; `dlclose` of the definer keeps it while the caller stays; a
@@ -1022,8 +1022,486 @@ int main(int argc, char **argv) {{
     let interp = format!("-Wl,--dynamic-linker={}", ld.display());
     let p = cc(&d, "lazymanyprog", &prog_src, &["-nostdlib", "-fPIE", "-pie", &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
     use std::os::unix::process::ExitStatusExt;
-    let o = Command::new(&p).arg(&d).env_remove("LD_BIND_NOW").output().unwrap();
+    let o = Command::new(&p).arg(&d).env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT").output().unwrap();
     let err = String::from_utf8_lossy(&o.stderr);
     assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "lazy many definers check {:?} failed; stderr: {err}", o.status.code());
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// s27_1_c_1_2 (`RTLD_LAZY` / startup lazy binding / `LD_BIND_NOW` / `LD_BIND_NOT` / `AT_SECURE`):
+/// verifies full lazy deferral of resolvable and uncalled unresolved `JUMP_SLOT`s at startup and in
+/// `dlopen(RTLD_LAZY)`, eager binding under `LD_BIND_NOW=1` and `-z now`, non-updating resolution
+/// under `LD_BIND_NOT=1`, and secure-mode (`AT_SECURE=1`) handling where `LD_BIND_NOT` is ignored
+/// while `LD_BIND_NOW` is honored and both are scrubbed from `environ`.
+#[test]
+fn s27_1_c_1_2_startup_full_lazy_binding_bind_now_and_bind_not() {
+    let Some((d, ld, libc, crt1)) = setup("full-lazy") else { return };
+    let so = |out: &str, src: &str, extra: &[&str]| {
+        let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1", "-fplt"];
+        f.extend_from_slice(extra);
+        cc(&d, out, src, &f)
+    };
+    let lib_ok_src = r#"static int resolves;
+int * const lazy_resolves_addr = &resolves;
+static int lazy_add_impl(int x) { return x + 100; }
+static void *lazy_add_resolve(void) { resolves++; return (void *)lazy_add_impl; }
+int lazy_add(int x) __attribute__((ifunc("lazy_add_resolve")));
+int lazy_plain(int x) { return x + 7; }
+extern int lazy_plain_own(int) __attribute__((alias("lazy_plain"), visibility("hidden")));
+void *lazy_plain_addr(void) { return (void *)lazy_plain_own; }
+"#;
+    let lib_undef_src = r#"extern int never_defined_at_start(int);
+int call_undef(int x) { return never_defined_at_start(x); }
+int start_ok_fn(int x) { return x + 3; }
+"#;
+    let lib_dlresolv_src = r#"static int dl_resolves;
+int * const dl_resolves_addr = &dl_resolves;
+static int dl_fn_impl(int x) { return x + 50; }
+static void *dl_fn_resolve(void) { dl_resolves++; return (void *)dl_fn_impl; }
+int dl_fn(int x) __attribute__((ifunc("dl_fn_resolve")));
+int call_dl_fn(int x) { return dl_fn(x); }
+"#;
+    let lib_ok = so("libstartok.so", lib_ok_src, &["-Wl,-z,lazy"]);
+    let lib_undef = so("libstartundef.so", lib_undef_src, &["-Wl,-z,lazy"]);
+    so("libdlresolv.so", lib_dlresolv_src, &["-Wl,-z,lazy"]);
+    so("libdlresolv_now.so", lib_dlresolv_src, &["-Wl,-z,lazy"]);
+
+    let prog_src = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <elf.h>
+#include <link.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/auxv.h>
+
+extern int * const lazy_resolves_addr;
+extern int lazy_add(int);
+extern int lazy_plain(int);
+extern void *lazy_plain_addr(void);
+
+struct slot_query {
+    const char *name;
+    uintptr_t *slot;
+    uintptr_t prog_lo;
+    uintptr_t prog_hi;
+};
+
+static int find_slot_cb(struct dl_phdr_info *info, size_t size, void *data) {
+    (void)size;
+    if (info->dlpi_name && info->dlpi_name[0] != '\0') return 0;
+    struct slot_query *q = (struct slot_query *)data;
+    const Elf64_Dyn *dyn = NULL;
+    uintptr_t lo = (uintptr_t)-1, hi = 0;
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const Elf64_Phdr *ph = &info->dlpi_phdr[i];
+        if (ph->p_type == PT_LOAD && (ph->p_flags & PF_X)) {
+            uintptr_t a = info->dlpi_addr + ph->p_vaddr;
+            uintptr_t b = a + ph->p_memsz;
+            if (a < lo) lo = a;
+            if (b > hi) hi = b;
+        } else if (ph->p_type == PT_DYNAMIC) {
+            dyn = (const Elf64_Dyn *)(info->dlpi_addr + ph->p_vaddr);
+        }
+    }
+    q->prog_lo = lo;
+    q->prog_hi = hi;
+    if (!dyn) return 1;
+    const Elf64_Rela *jmprel = NULL;
+    size_t pltrelsz = 0;
+    const Elf64_Sym *symtab = NULL;
+    const char *strtab = NULL;
+    for (; dyn->d_tag != DT_NULL; dyn++) {
+        if (dyn->d_tag == DT_JMPREL) jmprel = (const Elf64_Rela *)dyn->d_un.d_ptr;
+        else if (dyn->d_tag == DT_PLTRELSZ) pltrelsz = (size_t)dyn->d_un.d_val;
+        else if (dyn->d_tag == DT_SYMTAB) symtab = (const Elf64_Sym *)dyn->d_un.d_ptr;
+        else if (dyn->d_tag == DT_STRTAB) strtab = (const char *)dyn->d_un.d_ptr;
+    }
+    if (!jmprel || !symtab || !strtab) return 1;
+    size_t n = pltrelsz / sizeof(Elf64_Rela);
+    for (size_t i = 0; i < n; i++) {
+        if (ELF64_R_TYPE(jmprel[i].r_info) != R_X86_64_JUMP_SLOT) continue;
+        unsigned sym = (unsigned)ELF64_R_SYM(jmprel[i].r_info);
+        const char *sname = strtab + symtab[sym].st_name;
+        if (strcmp(sname, q->name) == 0) {
+            q->slot = (uintptr_t *)(info->dlpi_addr + jmprel[i].r_offset);
+            return 1;
+        }
+    }
+    return 1;
+}
+
+static struct slot_query query(const char *name) {
+    struct slot_query q = { name, NULL, 0, 0 };
+    dl_iterate_phdr(find_slot_cb, &q);
+    return q;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    const char *dir = argv[1], *mode = argv[2];
+    int resolves_before = *lazy_resolves_addr;
+    struct slot_query q_plain = query("lazy_plain");
+    struct slot_query q_add = query("lazy_add");
+    uintptr_t target_plain = (uintptr_t)lazy_plain_addr();
+
+    if (!strcmp(mode, "secure-bindnot") || !strcmp(mode, "secure-bindnow")) {
+        if (getauxval(AT_SECURE) == 0) {
+            fprintf(stderr, "SKIP: AT_SECURE not set\n");
+            return 0;
+        }
+        if (getenv("LD_BIND_NOT") != NULL || getenv("LD_BIND_NOW") != NULL) return 60;
+        if (!strcmp(mode, "secure-bindnot")) {
+            if (!q_plain.slot || !q_add.slot) return 61;
+            uintptr_t before = *q_plain.slot;
+            if (resolves_before != 0) return 62;
+            if (!(before >= q_plain.prog_lo && before < q_plain.prog_hi)) return 63;
+            if (lazy_plain(10) != 17) return 64;
+            if (*q_plain.slot != target_plain) return 65;
+            if (lazy_add(1) != 101 || lazy_add(2) != 102) return 66;
+            if (*lazy_resolves_addr != 1) return 67;
+            return 0;
+        }
+        /* secure-bindnow: LD_BIND_NOW must be honored even in AT_SECURE=1. */
+        if (resolves_before != 1) return 70;
+        if (q_plain.slot && *q_plain.slot != target_plain) return 71;
+        if (lazy_plain(10) != 17 || lazy_add(5) != 105) return 72;
+        if (*lazy_resolves_addr != 1) return 73;
+        return 0;
+    }
+
+    if (!strcmp(mode, "eager")) {
+        if (resolves_before != 1) { fprintf(stderr, "eager: resolves_before=%d\n", resolves_before); return 10; }
+        if (q_plain.slot && *q_plain.slot != target_plain) { fprintf(stderr, "eager: slot not bound\n"); return 11; }
+        if (lazy_plain(10) != 17 || lazy_add(5) != 105) return 12;
+        if (*lazy_resolves_addr != 1) return 13;
+        return 0;
+    }
+
+    if (!strcmp(mode, "lazy")) {
+        if (!q_plain.slot || !q_add.slot) return 20;
+        uintptr_t p0 = *q_plain.slot;
+        uintptr_t a0 = *q_add.slot;
+        if (resolves_before != 0) { fprintf(stderr, "lazy: resolves_before=%d\n", resolves_before); return 21; }
+        if (!(p0 >= q_plain.prog_lo && p0 < q_plain.prog_hi)) { fprintf(stderr, "lazy: plain slot already bound\n"); return 22; }
+        if (!(a0 >= q_add.prog_lo && a0 < q_add.prog_hi)) { fprintf(stderr, "lazy: add slot already bound\n"); return 23; }
+        if (p0 == target_plain) return 24;
+        /* First call resolves via bind_at_start (no dlopen has run yet). */
+        if (lazy_plain(10) != 17) return 25;
+        if (*q_plain.slot != target_plain) { fprintf(stderr, "lazy: plain slot did not update\n"); return 26; }
+        if (lazy_add(10) != 110 || lazy_add(20) != 120) return 27;
+        if (*lazy_resolves_addr != 1) { fprintf(stderr, "lazy: add resolver ran %d times\n", *lazy_resolves_addr); return 28; }
+        if (*q_add.slot == a0) return 29;
+        /* Also verify dlopen(RTLD_LAZY) defers resolvable JUMP_SLOTs while RTLD_NOW binds eagerly. */
+        char path[4096];
+        snprintf(path, sizeof path, "%s/libdlresolv.so", dir);
+        void *hl = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+        if (!hl) return 30;
+        int * const *rp = (int * const *)dlsym(hl, "dl_resolves_addr");
+        int (*call_dl)(int) = (int (*)(int))dlsym(hl, "call_dl_fn");
+        if (!rp || !call_dl) return 31;
+        if (**rp != 0) { fprintf(stderr, "dlopen RTLD_LAZY resolved resolvable JUMP_SLOT eagerly (%d)\n", **rp); return 32; }
+        if (call_dl(5) != 55 || call_dl(6) != 56) return 33;
+        if (**rp != 1) { fprintf(stderr, "dlopen RTLD_LAZY resolver ran %d times\n", **rp); return 34; }
+        snprintf(path, sizeof path, "%s/libdlresolv_now.so", dir);
+        void *hn = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (!hn) return 35;
+        int * const *rpn = (int * const *)dlsym(hn, "dl_resolves_addr");
+        if (!rpn || **rpn != 1) { fprintf(stderr, "dlopen RTLD_NOW did not bind eagerly\n"); return 36; }
+        return 0;
+    }
+
+    if (!strcmp(mode, "bindnot")) {
+        if (!q_plain.slot || !q_add.slot) return 40;
+        uintptr_t p0 = *q_plain.slot;
+        uintptr_t a0 = *q_add.slot;
+        if (resolves_before != 0) return 41;
+        if (!(p0 >= q_plain.prog_lo && p0 < q_plain.prog_hi)) return 42;
+        if (lazy_plain(10) != 17) return 43;
+        if (*q_plain.slot != p0) { fprintf(stderr, "bindnot: plain slot changed\n"); return 44; }
+        if (lazy_plain(20) != 27) return 45;
+        if (*q_plain.slot != p0) return 46;
+        if (lazy_add(1) != 101 || *lazy_resolves_addr != 1 || *q_add.slot != a0) return 47;
+        if (lazy_add(2) != 102 || *lazy_resolves_addr != 2 || *q_add.slot != a0) return 48;
+        /* dlopen(RTLD_LAZY) under LD_BIND_NOT also re-enters the resolver on every call. */
+        char path[4096];
+        snprintf(path, sizeof path, "%s/libdlresolv.so", dir);
+        void *hl = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+        if (!hl) return 49;
+        int * const *rp = (int * const *)dlsym(hl, "dl_resolves_addr");
+        int (*call_dl)(int) = (int (*)(int))dlsym(hl, "call_dl_fn");
+        if (!rp || !call_dl || **rp != 0) return 50;
+        if (call_dl(1) != 51 || **rp != 1) return 51;
+        if (call_dl(2) != 52 || **rp != 2) return 52;
+        return 0;
+    }
+    return 98;
+}
+"#;
+    let undef_prog_src = r#"extern int start_ok_fn(int);
+int main(void) { return start_ok_fn(4) == 7 ? 0 : 1; }
+"#;
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let prog_lazy = cc(
+        &d,
+        "startlazy",
+        prog_src,
+        &[
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed",
+            &interp, crt1.to_str().unwrap(), lib_ok.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
+        ],
+    );
+    let prog_now = cc(
+        &d,
+        "startnow",
+        prog_src,
+        &[
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,now", "-Wl,--no-as-needed",
+            &interp, crt1.to_str().unwrap(), lib_ok.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
+        ],
+    );
+    let prog_undef = cc(
+        &d,
+        "startundef",
+        undef_prog_src,
+        &[
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed",
+            &interp, crt1.to_str().unwrap(), lib_undef.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
+        ],
+    );
+    use std::os::unix::process::ExitStatusExt;
+    let run = |bin: &Path, mode: &str, extra: &[(&str, &str)]| {
+        let mut cmd = Command::new(bin);
+        cmd.arg(&d).arg(mode).env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT");
+        for (k, v) in extra {
+            cmd.env(k, v);
+        }
+        cmd.output().unwrap()
+    };
+    for (label, bin, mode, env) in [
+        ("startup lazy", prog_lazy.as_path(), "lazy", &[][..]),
+        ("LD_BIND_NOW=1", prog_lazy.as_path(), "eager", &[("LD_BIND_NOW", "1")][..]),
+        ("-z now", prog_now.as_path(), "eager", &[][..]),
+        ("LD_BIND_NOT=1", prog_lazy.as_path(), "bindnot", &[("LD_BIND_NOT", "1")][..]),
+    ] {
+        let o = run(bin, mode, env);
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{label} failed: code {:?}; stderr: {err}", o.status.code());
+    }
+    // Uncalled undefined JUMP_SLOT in a -z lazy startup library succeeds lazily, fails under LD_BIND_NOW=1.
+    let o_ok = Command::new(&prog_undef).env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT").output().unwrap();
+    assert_eq!((o_ok.status.code(), o_ok.status.signal()), (Some(0), None), "uncalled undef lazy startup: {}", String::from_utf8_lossy(&o_ok.stderr));
+    let o_fail = Command::new(&prog_undef).env("LD_BIND_NOW", "1").env_remove("LD_BIND_NOT").output().unwrap();
+    let fail_err = String::from_utf8_lossy(&o_fail.stderr);
+    assert_eq!(o_fail.status.code(), Some(127), "LD_BIND_NOW=1 with uncalled undef: {fail_err}");
+    assert!(fail_err.contains("undefined symbol: never_defined_at_start"), "LD_BIND_NOW=1 stderr: {fail_err}");
+
+    // AT_SECURE=1 via set-group-ID copy: LD_BIND_NOT is ignored, LD_BIND_NOW is honored, both cleared.
+    let id = |a: &str| String::from_utf8(Command::new("id").arg(a).output().unwrap().stdout).unwrap();
+    let primary = id("-g").trim().to_owned();
+    if let Some(group) = id("-G").split_whitespace().find(|g| *g != primary).map(str::to_owned) {
+        let sgid = d.join("startlazy-sgid");
+        std::fs::copy(&prog_lazy, &sgid).unwrap();
+        assert!(Command::new("chgrp").arg(&group).arg(&sgid).status().unwrap().success());
+        assert!(Command::new("chmod").arg("g+s").arg(&sgid).status().unwrap().success());
+        for (label, mode, env) in [
+            ("AT_SECURE LD_BIND_NOT ignored", "secure-bindnot", &[("LD_BIND_NOT", "1")][..]),
+            ("AT_SECURE LD_BIND_NOW honored", "secure-bindnow", &[("LD_BIND_NOW", "1")][..]),
+        ] {
+            let o = run(&sgid, mode, env);
+            let err = String::from_utf8_lossy(&o.stderr);
+            assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{label} failed: code {:?}; stderr: {err}", o.status.code());
+            err.lines().filter(|l| l.starts_with("SKIP")).for_each(|l| eprintln!("{label}: {l}"));
+        }
+    } else {
+        eprintln!("SKIP AT_SECURE checks: no supplementary group available");
+    }
+    std::fs::remove_dir_all(&d).ok();
+}
+
+/// s27_1_c_1_2 (`RTLD_LAZY`, `RTLD_LAZY | RTLD_NOW`, variadic `%al`/vector preservation, versioned
+/// undefined symbol diagnostic, and concurrent startup lazy binding): exercises variadic calls
+/// through lazy PLT across an IFUNC resolver that clobbers `%rax` and `xmm`/`ymm`/`zmm`,
+/// `dlopen(RTLD_LAZY | RTLD_NOW)` with unresolved slots (D-27.121), exact versioned undefined symbol
+/// error text and exit status 127, and 8 threads racing the first call to a startup lazy `JUMP_SLOT`
+/// before any `dlopen`.
+#[test]
+fn s27_1_c_1_2_lazy_variadic_versioned_rtld_both_and_startup_race() {
+    let Some((d, ld, libc, crt1)) = setup("lazy-extra") else { return };
+    let so = |dir: &Path, out: &str, src: &str, extra: &[&str]| {
+        let mut f = vec!["-nostdlib", "-fPIC", "-shared", "-O1", "-fplt"];
+        f.extend_from_slice(extra);
+        cc(dir, out, src, &f)
+    };
+    let libvar_src = r#"#include <stdarg.h>
+#include <immintrin.h>
+static void clobber_all(void) {
+    unsigned a, b, c, d, hi;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+    if ((c >> 27 & 1) && (c >> 28 & 1)) {
+        __asm__ volatile("vzeroall" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15");
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
+        if (b >> 16 & 1) {
+            __asm__ volatile("xgetbv" : "=a"(a), "=d"(hi) : "c"(0));
+            if ((a & 0xe6) == 0xe6) {
+                __asm__ volatile("vpxord %%zmm0,%%zmm0,%%zmm0; vpxord %%zmm1,%%zmm1,%%zmm1; vpxord %%zmm2,%%zmm2,%%zmm2; vpxord %%zmm3,%%zmm3,%%zmm3; vpxord %%zmm4,%%zmm4,%%zmm4; vpxord %%zmm5,%%zmm5,%%zmm5; vpxord %%zmm6,%%zmm6,%%zmm6; vpxord %%zmm7,%%zmm7,%%zmm7" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+            }
+        }
+    } else {
+        __asm__ volatile("pxor %%xmm0,%%xmm0; pxor %%xmm1,%%xmm1; pxor %%xmm2,%%xmm2; pxor %%xmm3,%%xmm3; pxor %%xmm4,%%xmm4; pxor %%xmm5,%%xmm5; pxor %%xmm6,%%xmm6; pxor %%xmm7,%%xmm7" ::: "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+    }
+    __asm__ volatile("movq $0xdeadbeef00, %%rax" ::: "rax");
+}
+static double vsum_impl(int n, ...) {
+    va_list ap;
+    va_start(ap, n);
+    double s = 0.0;
+    for (int i = 0; i < n; i++) s += va_arg(ap, double);
+    va_end(ap);
+    return s;
+}
+static void *vsum_resolve(void) { clobber_all(); return (void *)vsum_impl; }
+double vsum(int n, ...) __attribute__((ifunc("vsum_resolve")));
+__attribute__((target("avx512f"))) static double zsum_impl(__m512d x, __m512d y) {
+    double o[8];
+    _mm512_storeu_pd(o, _mm512_add_pd(x, y));
+    return o[0] + o[1] + o[2] + o[3] + o[4] + o[5] + o[6] + o[7];
+}
+static void *zsum_resolve(void) { clobber_all(); return (void *)zsum_impl; }
+__attribute__((target("avx512f"))) double zsum(__m512d, __m512d) __attribute__((ifunc("zsum_resolve")));
+int start_raced(int x) { return x * 5 + 3; }
+"#;
+    let libvar = so(&d, "libvar.so", libvar_src, &["-Wl,-z,lazy"]);
+    so(&d, "libboth.so", "extern int late_both(int);\nint call_both(int x) { return late_both(x); }\n", &["-Wl,-z,lazy"]);
+    so(&d, "libbothdefs.so", "int late_both(int x) { return x + 77; }\n", &["-Wl,-z,lazy"]);
+
+    // Versioned undefined symbol setup: link against VER_TEST_1 with vfn + dummy, swap to VER_TEST_1 with dummy only.
+    let vbuild = d.join("vbuild");
+    let vrun = d.join("vrun");
+    std::fs::create_dir_all(&vbuild).unwrap();
+    std::fs::create_dir_all(&vrun).unwrap();
+    let vmap_full = vbuild.join("v.map");
+    let vmap_empty = vrun.join("v.map");
+    std::fs::write(&vmap_full, "VER_TEST_1 { global: vfn; dummy; local: *; };\n").unwrap();
+    std::fs::write(&vmap_empty, "VER_TEST_1 { global: dummy; local: *; };\n").unwrap();
+    let s_full = format!("-Wl,--version-script={}", vmap_full.display());
+    let s_empty = format!("-Wl,--version-script={}", vmap_empty.display());
+    let dep_full = so(&vbuild, "libver_dep.so", "int vfn(int x) { return x + 1; }\nint dummy(void) { return 0; }\n", &["-Wl,-soname,libver_dep.so", &s_full]);
+    so(&vrun, "libver_dep.so", "int dummy(void) { return 0; }\n", &["-Wl,-soname,libver_dep.so", &s_empty]);
+    let rpath_vrun = format!("-Wl,-rpath,{}", vrun.display());
+    so(
+        &d,
+        "libver_caller.so",
+        "extern int vfn(int);\nextern int dummy(void);\nint call_dummy(void) { return dummy(); }\nint call_vfn(int x) { return vfn(x); }\n",
+        &["-Wl,-z,lazy", "-Wl,--no-as-needed", &rpath_vrun, dep_full.to_str().unwrap()],
+    );
+
+    let prog_src = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <immintrin.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+
+extern double vsum(int n, ...);
+__attribute__((target("avx512f"))) extern double zsum(__m512d, __m512d);
+extern int start_raced(int);
+
+static volatile int go;
+static void *racer(void *arg) {
+    while (!go) {}
+    return (void *)(long)start_raced((int)(long)arg);
+}
+
+static int avx512(void) {
+    unsigned a, b, c, d, hi;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+    if (!((c >> 27 & 1) && (c >> 28 & 1))) return 0;
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
+    if (!(b >> 16 & 1)) return 0;
+    __asm__ volatile("xgetbv" : "=a"(a), "=d"(hi) : "c"(0));
+    return (a & 0xe6) == 0xe6;
+}
+
+__attribute__((target("avx512f"))) static double call_zsum(void) {
+    return zsum(_mm512_set_pd(1, 2, 4, 8, 16, 32, 64, 128), _mm512_set_pd(256, 512, 1024, 2048, 4096, 8192, 16384, 32768));
+}
+
+int main(int argc, char **argv) {
+    if (argc < 3) return 99;
+    const char *dir = argv[1], *mode = argv[2];
+    if (!strcmp(mode, "main")) {
+        /* 1. 8 threads racing the first call to a startup lazy JUMP_SLOT before any dlopen. */
+        pthread_t th[8];
+        for (long i = 0; i < 8; i++) if (pthread_create(&th[i], 0, racer, (void *)i)) return 1;
+        go = 1;
+        for (long i = 0; i < 8; i++) {
+            void *r = 0;
+            pthread_join(th[i], &r);
+            if ((long)r != i * 5 + 3) return 2;
+        }
+        /* 2. Variadic call through startup lazy PLT preserving %al and xmm0..xmm7. */
+        double s = vsum(8, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0);
+        if (s != 255.0) { fprintf(stderr, "vsum %f\n", s); return 3; }
+        /* 3. Startup lazy PLT preserving zmm0..zmm7 on AVX-512 hosts. */
+        if (avx512()) {
+            double zs = call_zsum();
+            if (zs != 65535.0) { fprintf(stderr, "zsum %f\n", zs); return 4; }
+        }
+        /* 4. RTLD_LAZY | RTLD_NOW loads unresolved JUMP_SLOTs lazily (D-27.121). */
+        char path[4096];
+        snprintf(path, sizeof path, "%s/libboth.so", dir);
+        void *hb = dlopen(path, RTLD_LAZY | RTLD_NOW | RTLD_GLOBAL);
+        if (!hb) { fprintf(stderr, "RTLD_LAZY|RTLD_NOW: %s\n", dlerror()); return 5; }
+        snprintf(path, sizeof path, "%s/libbothdefs.so", dir);
+        void *hd = dlopen(path, RTLD_LAZY | RTLD_GLOBAL);
+        if (!hd) return 6;
+        int (*call_both)(int) = (int (*)(int))dlsym(hb, "call_both");
+        if (!call_both || call_both(23) != 100) return 7;
+        return 0;
+    }
+    if (!strcmp(mode, "versioned-undef")) {
+        char path[4096];
+        snprintf(path, sizeof path, "%s/libver_caller.so", dir);
+        void *hv = dlopen(path, RTLD_LAZY | RTLD_LOCAL);
+        if (!hv) { fprintf(stderr, "ver dlopen: %s\n", dlerror()); return 10; }
+        int (*call_dummy)(void) = (int (*)(void))dlsym(hv, "call_dummy");
+        int (*call_vfn)(int) = (int (*)(int))dlsym(hv, "call_vfn");
+        if (!call_dummy || !call_vfn || call_dummy() != 0) return 11;
+        call_vfn(1);
+        return 12;
+    }
+    return 98;
+}
+"#;
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let p = cc(
+        &d,
+        "lazyextra",
+        prog_src,
+        &[
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed",
+            &interp, crt1.to_str().unwrap(), libvar.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
+        ],
+    );
+    use std::os::unix::process::ExitStatusExt;
+    for (label, extra) in [("main", &[][..]), ("main+LD_BIND_NOT", &[("LD_BIND_NOT", "1")][..])] {
+        let mut cmd = Command::new(&p);
+        cmd.arg(&d).arg("main").env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT");
+        for (k, v) in extra {
+            cmd.env(k, v);
+        }
+        let o = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{label} failed: code {:?}; stderr: {err}", o.status.code());
+    }
+    let ov = Command::new(&p).arg(&d).arg("versioned-undef").env_remove("LD_BIND_NOW").env_remove("LD_BIND_NOT").output().unwrap();
+    let want = format!("{}: symbol lookup error: {}/libver_caller.so: undefined symbol: vfn, version VER_TEST_1\n", p.display(), d.display());
+    assert_eq!(
+        (ov.status.code(), String::from_utf8_lossy(&ov.stderr).into_owned()),
+        (Some(127), want),
+        "versioned undefined symbol diagnostic"
+    );
     std::fs::remove_dir_all(&d).ok();
 }
