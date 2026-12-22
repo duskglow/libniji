@@ -659,6 +659,7 @@ pub(crate) fn with_file_words<R>(addr: usize, f: impl FnOnce(&[AtomicUsize]) -> 
 }
 
 /// [`file_words`] scoped to a [`crate::stdio::Glue`] trait receiver (`stdio_compat::Env::file_at`).
+#[inline]
 pub(crate) fn file_words_for_stdio<'a>(_scope: &'a crate::stdio::Glue<'_>, addr: usize) -> Option<&'a [AtomicUsize]> {
     if addr == 0 || !addr.is_multiple_of(8) {
         return None;
@@ -773,6 +774,21 @@ pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut 
         &mut []
     } else {
         // UNSAFE(slice): the contract above.
+        #[allow(unsafe_code)]
+        // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `f`.
+        unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }
+    };
+    f(s)
+}
+
+/// [`with_stream_bytes`] forced inline for the leaf `fwrite`/`fputs` front paths so small writes
+/// keep a frameless leaf without bloating `printf`'s `Window::put` sites.
+#[inline(always)]
+pub(crate) fn with_stream_bytes_front<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+    let s = if len == 0 || addr == 0 || isize::try_from(len).is_err() {
+        &mut []
+    } else {
+        // UNSAFE(slice): as `with_stream_bytes`.
         #[allow(unsafe_code)]
         // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `f`.
         unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }

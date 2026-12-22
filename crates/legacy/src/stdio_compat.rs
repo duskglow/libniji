@@ -499,6 +499,12 @@ pub trait Env {
     /// Run `f` with exclusive writable access to the `len` bytes at `addr`: a buffer this
     /// module allocated, or memory a caller gave a stream, scoped strictly to `f`.
     fn with_bytes_mut<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R;
+    /// Inlineable front-path variant of [`Self::with_bytes_mut`] for the leaf output paths
+    /// (`put_front`, `put_front_short`).
+    #[inline(always)]
+    fn with_bytes_mut_front<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+        self.with_bytes_mut(addr, len, f)
+    }
     /// The word at `addr` (a caller's variable).
     fn load_word(&self, addr: usize) -> usize;
     /// Store the word at `addr` (a caller's variable).
@@ -3094,7 +3100,7 @@ pub fn put_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], 
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    env.with_bytes_mut(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
+    env.with_bytes_mut_front(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
         Some(dst) => {
             front_copy(dst, data);
             set(file, word::WRITE_PTR, p + data.len());
@@ -3115,7 +3121,7 @@ pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    env.with_bytes_mut(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..n)) {
+    env.with_bytes_mut_front(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..n)) {
         Some(dst) => {
             short_copy(dst, data);
             set(file, word::WRITE_PTR, p + n);

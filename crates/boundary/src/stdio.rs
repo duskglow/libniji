@@ -141,6 +141,11 @@ impl Env for Glue<'_> {
         tb::with_stream_bytes(addr, len, f)
     }
 
+    #[inline(always)]
+    fn with_bytes_mut_front<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
+        tb::with_stream_bytes_front(addr, len, f)
+    }
+
     fn load_word(&self, addr: usize) -> usize {
         tb::with_c_word(addr, |w| w.load(Relaxed)).unwrap_or(0)
     }
