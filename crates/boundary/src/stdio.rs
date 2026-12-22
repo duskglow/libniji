@@ -144,8 +144,7 @@ impl Env for Glue<'_> {
     #[inline(always)]
     fn write_front_bytes(&self, addr: usize, len: usize, at: usize, data: &[u8], short: bool) -> bool {
         let mut scope = Glue(core::marker::PhantomData);
-        let Some(buf) = tb::stream_bytes_mut_front(&mut scope, addr, len) else { return false };
-        let Some(dst) = buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) else { return false };
+        let Some(dst) = tb::stream_subslice_mut_front(&mut scope, addr, len, at, data.len()) else { return false };
         if short {
             sc::short_copy(dst, data);
         } else {

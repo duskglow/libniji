@@ -791,19 +791,30 @@ pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut 
     f(s)
 }
 
-/// Exclusive writable view of a stream buffer, bounded to `_scope`, for the closure-free
-/// `fwrite`/`fputs` front leaf so LLVM keeps the fast path frameless without bloating `printf`.
-/// Returns `None` on empty/null/oversized bounds so the leaf branches directly to the slow path
-/// without materialising a dangling empty slice.
+/// Exclusive writable subslice `[addr + at, addr + at + n)` of a `len`-byte stream buffer,
+/// bounded to `_scope`, for the closure-free `fwrite`/`fputs` front leaf. Checking `n` directly
+/// lets LLVM fold `n <= isize::MAX` and `n != 0` from the bounded slice length and keeps the
+/// fast path completely frameless (no callee-saved spills) without bloating `printf`.
 #[inline(always)]
-pub(crate) fn stream_bytes_mut_front<'a>(_scope: &'a mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> Option<&'a mut [u8]> {
-    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
+pub(crate) fn stream_subslice_mut_front<'a>(
+    _scope: &'a mut crate::stdio::Glue<'_>,
+    addr: usize,
+    len: usize,
+    at: usize,
+    n: usize,
+) -> Option<&'a mut [u8]> {
+    if addr == 0 || n == 0 || n > isize::MAX as usize {
+        return None;
+    }
+    let rem = len.checked_sub(at)?;
+    if n > rem {
         return None;
     }
     // UNSAFE(slice): as `with_stream_bytes`, exclusively bounded to `_scope`.
     #[allow(unsafe_code)]
-    // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `_scope`.
-    Some(unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) })
+    // SAFETY: `addr..addr + len` is valid, writable stream memory; `at <= len` and `0 < n <= len - at`
+    // place `[addr + at, addr + at + n)` strictly within it with `n <= isize::MAX` and no alias for `_scope`.
+    Some(unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr.wrapping_add(at)), n) })
 }
 
 /// The byte at `_IO_read_ptr` of an open published read window (GETC-PUTC-FASTPATH, D-12.19).
