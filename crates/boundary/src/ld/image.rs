@@ -715,7 +715,9 @@ pub(super) struct ProcImage {
 }
 
 impl ProcImage {
-    pub(super) const EAGER: Self = Self { lazy: LazyMode::Eager };
+    pub(super) const fn eager() -> Self {
+        Self { lazy: LazyMode::Eager }
+    }
 
     pub(super) const fn with_lazy(lazy: LazyMode) -> Self {
         Self { lazy }

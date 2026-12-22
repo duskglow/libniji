@@ -1266,7 +1266,7 @@ int main(void) { return start_ok_fn(4) == 7 ? 0 : 1; }
         "startundef",
         undef_prog_src,
         &[
-            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed",
+            "-nostdlib", "-fPIE", "-pie", "-fplt", "-Wl,-z,lazy", "-Wl,--no-as-needed", "-Wl,--allow-shlib-undefined",
             &interp, crt1.to_str().unwrap(), lib_undef.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc",
         ],
     );

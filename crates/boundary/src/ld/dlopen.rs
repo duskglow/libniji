@@ -3993,7 +3993,7 @@ impl reloc::Image for CollectIfuncs {
         }
     }
     fn load(&mut self, at: u64, out: &mut [u8]) {
-        reloc::Image::load(&mut ProcImage::EAGER, at, out);
+        reloc::Image::load(&mut ProcImage::eager(), at, out);
     }
     fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
     fn call(&mut self, resolver: u64) -> u64 {
@@ -4018,10 +4018,10 @@ struct ReplayIfuncs<'a> {
 
 impl reloc::Image for ReplayIfuncs<'_> {
     fn store(&mut self, at: u64, bytes: &[u8]) {
-        reloc::Image::store(&mut ProcImage::EAGER, at, bytes);
+        reloc::Image::store(&mut ProcImage::eager(), at, bytes);
     }
     fn load(&mut self, at: u64, out: &mut [u8]) {
-        reloc::Image::load(&mut ProcImage::EAGER, at, out);
+        reloc::Image::load(&mut ProcImage::eager(), at, out);
     }
     fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
     fn call(&mut self, _resolver: u64) -> u64 {
@@ -4315,7 +4315,7 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
                         vals_oom = true;
                     }
                 } else if width == 8 {
-                    reloc::Image::store(&mut ProcImage::EAGER, store_p, &zero_val.wrapping_add(s).to_le_bytes());
+                    reloc::Image::store(&mut ProcImage::eager(), store_p, &zero_val.wrapping_add(s).to_le_bytes());
                 }
             }
             STATE.lock();
@@ -4361,9 +4361,9 @@ fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<
         // Each new dynamic array's address entries as run-time addresses, before any reader or
         // constructor sees the object (DL-DYNAMIC-RELOC).
         for o in &objs[base..k] {
-            reloc::publish_dynamic(o, &mut ProcImage::EAGER);
+            reloc::publish_dynamic(o, &mut ProcImage::eager());
         }
-        if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage::EAGER, page) {
+        if let Err(i) = reloc::protect_relro(&objs[base..k], &mut ProcImage::eager(), page) {
             let t = fail_parts(&[l_path_static(l, base + i), b": cannot apply additional memory protection after relocation"]);
             if reserved {
                 unwind_reserved(l, base, k, unique_tag);

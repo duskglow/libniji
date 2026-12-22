@@ -456,9 +456,9 @@ fn finish(
     // Each dynamic array's address entries as run-time addresses, before any user code (DL-DYNAMIC-RELOC);
     // the interpreter published its own at its start.
     for (_, o) in objs.iter().enumerate().filter(|&(k, _)| Some(k) != interp) {
-        reloc::publish_dynamic(o, &mut ProcImage::EAGER);
+        reloc::publish_dynamic(o, &mut ProcImage::eager());
     }
-    if let Err(i) = reloc::protect_relro(objs, &mut ProcImage::EAGER, page) {
+    if let Err(i) = reloc::protect_relro(objs, &mut ProcImage::eager(), page) {
         fail_with(&[objs.get(i).map_or(&b"?"[..], |o| o.name), b": cannot protect the RELRO segment\n"], program::FAILURE);
     }
     // D-21.6: asked for by the tunables, the shadow stack needs every start object marked; read while
