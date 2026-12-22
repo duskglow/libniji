@@ -221,10 +221,11 @@ fn finish(c: &[AtomicUsize], ret: i32, result: usize) {
     let group = c.get(W_GROUP).map_or(0, |w| w.swap(0, Relaxed));
     set_status(c, ret, ST_DONE);
     completed();
-    if let Some(g) = group.checked_sub(1).and_then(group_at)
-        && gw(g, G_REMAINING).fetch_sub(1, AcqRel) == 1 {
-            notify(group.saturating_sub(1));
-        }
+    if let Some(idx) = group.checked_sub(1)
+        && KernelPages::with(|pages| group_at(pages, idx).is_some_and(|g| gw(g, G_REMAINING).fetch_sub(1, AcqRel) == 1))
+    {
+        notify(idx);
+    }
 }
 
 /// Run one request in the calling thread.

@@ -2066,8 +2066,8 @@ pub fn info(fp: usize) -> KResult<sc::Info> {
 
 /// `__fsetlocking`.
 pub fn fsetlocking(fp: usize, how: i32) -> KResult<i32> {
-    conv::with_scope(|scope| {
-        let (file, _, _) = parts(scope, fp)?;
+    Glue::with(|glue| {
+        let (file, _, _) = parts(glue, fp)?;
         Ok(sc::set_locking(file, how))
     })
 }
