@@ -803,7 +803,7 @@ pub(crate) fn stream_subslice_mut_front<'a>(
     at: usize,
     n: usize,
 ) -> Option<&'a mut [u8]> {
-    if addr == 0 || n == 0 || n > isize::MAX as usize {
+    if addr == 0 || n == 0 || isize::try_from(n).is_err() {
         return None;
     }
     let rem = len.checked_sub(at)?;
