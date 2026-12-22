@@ -1025,3 +1025,107 @@ fn exit_runs_loaded_objects_as_one_sequence() {
         }
     }
 }
+
+const GIVEN_NAME_PROG: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+static int fail(int code, const char *what, const char *err) {
+    fprintf(stderr, "check %d (%s): %s\n", code, what, err ? err : "(none)");
+    return code;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    alarm(120);
+    const char *dir = argv[1];
+    char mod_path[4200], tmp_path[4200], tmp2_path[4200];
+    snprintf(mod_path, sizeof mod_path, "%s/libmod.so", dir);
+    snprintf(tmp_path, sizeof tmp_path, "%s/libtmp.so", dir);
+    snprintf(tmp2_path, sizeof tmp2_path, "%s/libtmp2.so", dir);
+
+    /* Case 1: mod pulls DF_1_NODELETE dependency `libnd9.so` (9-byte DT_NEEDED) and needs a
+       versioned symbol from `libver9.so` (9-byte DT_VERNEED). Unloading mod unmaps its ELF file
+       mapping while libnd9.so stays loaded; reloading mod runs check_versions_of comparing
+       libnd9.so's stored given name against the 9-byte vn_file (issue #46). */
+    void *m1 = dlopen(mod_path, RTLD_NOW);
+    if (!m1) return fail(1, "dlopen mod pass 1", dlerror());
+    /* Also open a throwaway object on top so closing both exercises reclaim's names_top shrink. */
+    void *t1 = dlopen(tmp_path, RTLD_NOW);
+    if (!t1) return fail(2, "dlopen tmp", dlerror());
+    if (dlclose(m1) != 0) return fail(3, "dlclose mod pass 1", dlerror());
+    if (dlclose(t1) != 0) return fail(4, "dlclose tmp", dlerror());
+
+    /* Open another object so arena bytes past names_top would be overwritten if reclaim forgot
+       libnd9.so's trailing given name. */
+    void *t2 = dlopen(tmp2_path, RTLD_NOW);
+    if (!t2) return fail(5, "dlopen tmp2", dlerror());
+
+    /* Pass 2: reload mod — check_versions_of scans live objects including libnd9.so. */
+    void *m2 = dlopen(mod_path, RTLD_NOW);
+    if (!m2) return fail(6, "dlopen mod pass 2", dlerror());
+    int (*fn)(void) = (int (*)(void))dlsym(m2, "mod_call");
+    if (!fn || fn() != 42) return fail(7, "mod_call", dlerror());
+    /* by_given lookup for the DT_SONAME-less surviving dependency must still match `libnd9.so`. */
+    void *nd = dlopen("libnd9.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!nd) return fail(8, "noload libnd9.so", dlerror());
+    if (dlclose(nd) != 0) return fail(9, "dlclose noload libnd9.so", dlerror());
+    if (dlclose(m2) != 0) return fail(10, "dlclose mod pass 2", dlerror());
+    if (dlclose(t2) != 0) return fail(11, "dlclose tmp2", dlerror());
+
+    /* Case 2: caller-owned bare-name buffer (9 bytes) unmapped immediately after dlopen. */
+    long pg = sysconf(_SC_PAGESIZE);
+    char *pbuf = mmap(NULL, (size_t)pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pbuf == MAP_FAILED) return fail(12, "mmap path", "failed");
+    snprintf(pbuf, (size_t)pg, "libca9.so");
+    void *hc = dlopen(pbuf, RTLD_NOW | RTLD_NODELETE);
+    if (!hc) return fail(13, "dlopen caller buf", dlerror());
+    if (munmap(pbuf, (size_t)pg) != 0) return fail(14, "munmap path", "failed");
+
+    /* by_given and check_versions_of both compare 9-byte names against libca9.so's Obj::name. */
+    void *hc2 = dlopen("libca9.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!hc2) return fail(15, "noload libca9.so", dlerror());
+    if (dlclose(hc2) != 0) return fail(16, "dlclose noload libca9.so", dlerror());
+    void *m3 = dlopen(mod_path, RTLD_NOW);
+    if (!m3) return fail(17, "dlopen mod pass 3", dlerror());
+    if (dlclose(m3) != 0) return fail(18, "dlclose mod pass 3", dlerror());
+    if (dlclose(hc) != 0) return fail(19, "dlclose caller", dlerror());
+    return 0;
+}
+"#;
+
+/// s27_1_c_4 (issue #46): `Obj::name` of every `dlopen`ed object is copied into the loader's
+/// never-moved name arena (not borrowed from the caller's path buffer or a requester's mapped ELF
+/// file), and `reclaim` preserves it while the object is unfreed. Unloading a parent object
+/// (`libmod.so`) whose `DF_1_NODELETE` dependency (`libnd9.so`) survives and then reloading the
+/// parent with a 9-byte `DT_VERNEED` (`libver9.so`), or unmapping a caller's path buffer right
+/// after `dlopen`, must never fault in `check_versions_of` or `by_given`.
+#[test]
+fn s27_1_c_4_dlopen_after_dlclose_keeps_given_names_mapped() {
+    let Some((d, ld, libc, crt1)) = setup("given-names") else { return };
+    let dir = d.to_str().unwrap();
+    let (ldir, rpath) = (format!("-L{dir}"), format!("-Wl,-rpath,{dir}"));
+    let ver_map = d.join("libver9.map");
+    std::fs::write(&ver_map, "VER_1 { global: ver_sym; local: *; };\n").unwrap();
+    let ver_arg = format!("-Wl,--version-script={}", ver_map.display());
+    build(&d, "libver9.so", "int ver_sym(void) { return 40; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-soname,libver9.so", &ver_arg]);
+    // No DT_SONAME and DF_1_NODELETE: survives libmod.so's dlclose; its 9-byte DT_NEEDED name
+    // (`libnd9.so`) matches `libver9.so`'s length so check_versions_of compares the bytes.
+    build(&d, "libnd9.so", "int nd_sym(void) { return 2; }\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,-z,nodelete"]);
+    build(&d, "libmod.so", "extern int ver_sym(void); extern int nd_sym(void); int mod_call(void) { return ver_sym() + nd_sym(); }\n",
+          &["-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed", &ldir, &rpath, "-l:libnd9.so", "-l:libver9.so"]);
+    build(&d, "libtmp.so", "int tmp_sym(void) { return 1; }\n", &["-nostdlib", "-fPIC", "-shared"]);
+    build(&d, "libtmp2.so", "int tmp2_sym(void) { return 2; }\n", &["-nostdlib", "-fPIC", "-shared"]);
+    build(&d, "libca9.so", "int caller_sym(void) { return 3; }\n", &["-nostdlib", "-fPIC", "-shared"]);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let prog = build(&d, "prog_given", GIVEN_NAME_PROG, &["-nostdlib", "-fPIE", "-pie", "-Wl,--export-dynamic", &rpath, &interp, crt1.to_str().unwrap(), libc.to_str().unwrap(), ld.to_str().unwrap(), "-lgcc"]);
+    use std::os::unix::process::ExitStatusExt;
+    for (how, mut cmd) in [("kernel-started", Command::new(&prog)), ("ld.so PROGRAM", { let mut c = Command::new(&ld); c.arg(&prog); c })] {
+        let o = cmd.arg(&*d).output().unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert_eq!((o.status.code(), o.status.signal()), (Some(0), None), "{how}: given-names check {:?} failed; stderr: {err}", o.status.code());
+    }
+}

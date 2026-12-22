@@ -1658,6 +1658,67 @@ impl Loader {
         Some((u32::try_from(start).ok()?, u32::try_from(s.len()).ok()?))
     }
 
+    /// Copy `shown` (with NUL) and `given` (with NUL, reusing `shown` when equal) into the
+    /// never-moved path arena so `Obj::name` never borrows a caller buffer or another object's
+    /// mapped ELF file across `dlclose`.
+    fn keep_names(&'static self, shown: &[u8], given: &[u8]) -> Option<((u32, u32), &'static [u8])> {
+        if given.is_empty() || given == shown {
+            let span = self.keep(shown)?;
+            let name = if given.is_empty() {
+                &b""[..]
+            } else {
+                self.names.get(usize::try_from(span.0).ok()?, shown.len())?
+            };
+            return Some((span, name));
+        }
+        let total = shown.len().checked_add(1)?.checked_add(given.len())?.checked_add(1)?;
+        let start = self.names.open(total)?;
+        for &b in shown {
+            if !self.names.push(b) {
+                return None;
+            }
+        }
+        if !self.names.push(0) {
+            return None;
+        }
+        let given_off = start.checked_add(shown.len())?.checked_add(1)?;
+        for &b in given {
+            if !self.names.push(b) {
+                return None;
+            }
+        }
+        if !self.names.push(0) {
+            return None;
+        }
+        let span = (u32::try_from(start).ok()?, u32::try_from(shown.len()).ok()?);
+        let name = self.names.get(given_off, given.len())?;
+        Some((span, name))
+    }
+
+    /// Highest live byte offset in `names` across all unfreed objects `0..n`, covering both each
+    /// node's `path` and any trailing `given` name stored immediately after its NUL.
+    fn live_names_top(&self, n: usize) -> usize {
+        let end = |(a, b): (u32, u32)| usize::try_from(a).unwrap_or(0).saturating_add(usize::try_from(b).unwrap_or(0));
+        let objs = self.objs_upto(n);
+        self.nodes
+            .upto(n)
+            .enumerate()
+            .filter(|(_, nd)| !nd.freed.get() && nd.path.get().1 > 0)
+            .map(|(j, nd)| {
+                let path_end = end(nd.path.get()).saturating_add(1);
+                let extra = objs.get(j).map_or(0, |o| {
+                    if !o.name.is_empty() && o.name.as_ptr().expose_provenance() == self.names.addr(path_end) {
+                        o.name.len().saturating_add(1)
+                    } else {
+                        0
+                    }
+                });
+                path_end.saturating_add(extra)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The bytes of path span `(a, b)`, `None` when it is no written span.
     fn path_span(&self, (a, b): (u32, u32)) -> Option<&[u8]> {
         self.names.get(usize::try_from(a).ok()?, usize::try_from(b).ok()?)
@@ -2785,9 +2846,10 @@ fn reclaim(l: &Loader) {
             end((a, b.max(nd.binds_cap.get())))
         };
         let deps_top = l.nodes.upto(n).filter(|nd| !nd.gone.get()).map(|nd| end(nd.deps.get()).max(binds_end(nd))).max().unwrap_or(0);
-        // A path stays until its slot is freed: an unloaded object in its grace period may still
-        // be named to a reader standing on it (`l_name`, `dlpi_name`, `dli_fname`).
-        let names_top = l.nodes.upto(n).filter(|nd| !nd.freed.get() && nd.path.get().1 > 0).map(|nd| end(nd.path.get()).saturating_add(1)).max().unwrap_or(0);
+        // A path (and any trailing `given` name stored after its NUL) stays until its slot is
+        // freed: an unloaded object in its grace period may still be named to a reader (`l_name`,
+        // `dlpi_name`, `dli_fname`), and live objects' `Obj::name` slices borrow this arena.
+        let names_top = l.live_names_top(n);
         l.deps.set_top(deps_top);
         l.names.set_top(names_top);
     }
@@ -3039,7 +3101,7 @@ fn noload_answer(l: &Loader, fault: Option<Refusal>, shown: &[u8], searched: boo
 #[allow(clippy::indexing_slicing)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+fn candidate(l: &'static Loader, path: &[u8], bind: super::image::Bind<'_>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
     let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
     let fd =
@@ -3191,13 +3253,13 @@ fn candidate(l: &Loader, path: &[u8], bind: super::image::Bind<'static>, k: usiz
         super::readers::count_unmapped(1);
         return refused(l, Refusal::Malformed);
     };
-    let Some(span) = l.keep(shown) else {
+    let Some((span, kept_given)) = l.keep_names(shown, given) else {
         loaded.unmap(&mut SysMapper { fd: -1 });
         let _ = raw::munmap(at, len);
         super::readers::count_unmapped(1);
         return Some(Found::Full(NO_ROOM));
     };
-    let o = Obj::new(dynm, loaded.bias, given, None);
+    let o = Obj::new(dynm, loaded.bias, kept_given, None);
     report_nonshared(&elf, shown);
     l.objs.set(k, o);
     l.syms.set(k, sym);
@@ -3230,7 +3292,7 @@ const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in pr
 /// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
 /// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
 /// with `chain` as requesters.
-fn find(l: &Loader, name: &'static [u8], chain: &[Scope<'_>], env: &Env, k: usize, noload: bool, page: u64) -> Found {
+fn find(l: &'static Loader, name: &[u8], chain: &[Scope<'_>], env: &Env, k: usize, noload: bool, page: u64) -> Found {
     let bare = dl::bare(name);
     if bare {
         if let Some(j) = l.by_soname(name, k).or_else(|| l.by_given(name, k)) {
@@ -3283,7 +3345,7 @@ const EINVAL_TEXT: &[u8] = b": Invalid argument";
 /// caller's, `dlmopen` into `lmid`'s (an existing one, or a new one for `LM_ID_NEWLM`); an
 /// `RTLD_GLOBAL` load into a namespace other than the base one is refused.
 fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctors) {
-    let given: &'static [u8] = if file == 0 { b"" } else { c_string(file) };
+    let given: &[u8] = if file == 0 { b"" } else { c_string(file) };
     let m = match dl::mode(mode) {
         Ok(m) => m,
         Err(e) => {
@@ -4042,7 +4104,7 @@ impl reloc::Image for ReplayIfuncs<'_> {
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_lines)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn load_set(l: &Loader, given: &'static [u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
+fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
     let mut base = l.n.get();
     let (names_top, deps_top) = (l.names.top(), l.deps.top());
