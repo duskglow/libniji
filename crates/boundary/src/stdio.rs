@@ -142,8 +142,16 @@ impl Env for Glue<'_> {
     }
 
     #[inline(always)]
-    fn with_bytes_mut_front<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
-        tb::with_stream_bytes_front(addr, len, f)
+    fn write_front_bytes(&self, addr: usize, len: usize, at: usize, data: &[u8], short: bool) -> bool {
+        let mut scope = Glue(core::marker::PhantomData);
+        let buf = tb::stream_bytes_mut_front(&mut scope, addr, len);
+        let Some(dst) = buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) else { return false };
+        if short {
+            sc::short_copy(dst, data);
+        } else {
+            sc::front_copy(dst, data);
+        }
+        true
     }
 
     fn load_word(&self, addr: usize) -> usize {
@@ -562,7 +570,8 @@ fn put_front_ext(fp: usize, how: Locking, data: &[u8]) -> (Front, usize) {
     }
     // The mode first: in a process with one thread the flags word is not loaded at all.
     if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-        let done = tb::with_stream_ext(ext, |e| sc::put_front(&glue, file, e, data, p));
+        let e = tb::stream_ext_ref(&glue, ext);
+        let done = sc::put_front(&glue, file, e, data, p);
         return (if done { Front::Done } else { Front::General }, ext);
     }
     (Front::Locked, ext)

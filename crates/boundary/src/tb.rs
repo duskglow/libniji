@@ -739,6 +739,16 @@ pub(crate) fn with_stream_ext<R>(addr: usize, f: impl FnOnce(&mut niji_legacy::s
     f(ext)
 }
 
+/// Shared read-only view of a live stream's `Ext` record, bounded to `_scope`, for the
+/// closure-free `put_front_ext` leaf path.
+#[inline(always)]
+pub(crate) fn stream_ext_ref(_scope: &crate::stdio::Glue<'_>, addr: usize) -> &niji_legacy::stdio_compat::Ext {
+    // UNSAFE(slice): as `with_stream_ext`, read-only and bounded to `_scope`.
+    #[allow(unsafe_code)]
+    // SAFETY: a live stream slot's Ext, read-only for the duration of `_scope`.
+    unsafe { &*core::ptr::with_exposed_provenance::<niji_legacy::stdio_compat::Ext>(addr) }
+}
+
 /// Run `f` with exclusive access to a leaked value at `addr`, scoping the `&mut T` strictly to `f`.
 /// Crate-private contract: `addr` is a leaked `T` guarded by its lock for the duration of `f`.
 #[inline(always)]
@@ -781,19 +791,17 @@ pub(crate) fn with_stream_bytes<R>(addr: usize, len: usize, f: impl FnOnce(&mut 
     f(s)
 }
 
-/// [`with_stream_bytes`] forced inline for the leaf `fwrite`/`fputs` front paths so small writes
-/// keep a frameless leaf without bloating `printf`'s `Window::put` sites.
+/// Exclusive writable view of a stream buffer, bounded to `_scope`, for the closure-free
+/// `fwrite`/`fputs` front leaf so LLVM keeps the fast path frameless without bloating `printf`.
 #[inline(always)]
-pub(crate) fn with_stream_bytes_front<R>(addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
-    let s = if len == 0 || addr == 0 || isize::try_from(len).is_err() {
-        &mut []
-    } else {
-        // UNSAFE(slice): as `with_stream_bytes`.
-        #[allow(unsafe_code)]
-        // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `f`.
-        unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }
-    };
-    f(s)
+pub(crate) fn stream_bytes_mut_front(_scope: &mut crate::stdio::Glue<'_>, addr: usize, len: usize) -> &mut [u8] {
+    if len == 0 || addr == 0 || isize::try_from(len).is_err() {
+        return &mut [];
+    }
+    // UNSAFE(slice): as `with_stream_bytes`, exclusively bounded to `_scope`.
+    #[allow(unsafe_code)]
+    // SAFETY: `addr..addr + len` is valid, writable stream memory with no aliasing borrow for `_scope`.
+    unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr), len) }
 }
 
 /// The byte at `_IO_read_ptr` of an open published read window (GETC-PUTC-FASTPATH, D-12.19).

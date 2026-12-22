@@ -499,11 +499,21 @@ pub trait Env {
     /// Run `f` with exclusive writable access to the `len` bytes at `addr`: a buffer this
     /// module allocated, or memory a caller gave a stream, scoped strictly to `f`.
     fn with_bytes_mut<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R;
-    /// Inlineable front-path variant of [`Self::with_bytes_mut`] for the leaf output paths
-    /// (`put_front`, `put_front_short`).
+    /// Copy `data` into `[addr + at .. addr + at + data.len())` within the `len`-byte buffer at
+    /// `addr` for the closure-free `put_front` / `put_front_short` leaves.
     #[inline(always)]
-    fn with_bytes_mut_front<R>(&self, addr: usize, len: usize, f: impl FnOnce(&mut [u8]) -> R) -> R {
-        self.with_bytes_mut(addr, len, f)
+    fn write_front_bytes(&self, addr: usize, len: usize, at: usize, data: &[u8], short: bool) -> bool {
+        self.with_bytes_mut(addr, len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
+            Some(dst) => {
+                if short {
+                    short_copy(dst, data);
+                } else {
+                    front_copy(dst, data);
+                }
+                true
+            }
+            None => false,
+        })
     }
     /// The word at `addr` (a caller's variable).
     fn load_word(&self, addr: usize) -> usize;
@@ -3100,14 +3110,12 @@ pub fn put_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], 
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    env.with_bytes_mut_front(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..data.len())) {
-        Some(dst) => {
-            front_copy(dst, data);
-            set(file, word::WRITE_PTR, p + data.len());
-            true
-        }
-        None => false,
-    })
+    if env.write_front_bytes(ext.buf, ext.buf_len, at, data, false) {
+        set(file, word::WRITE_PTR, p + data.len());
+        true
+    } else {
+        false
+    }
 }
 
 /// [`put_front`] for 1 to [`FRONT_INLINE`] bytes only, with no call in it (STDIO-LOCKED-PATH):
@@ -3121,20 +3129,18 @@ pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &
         return false;
     }
     let at = p.wrapping_sub(ext.buf);
-    env.with_bytes_mut_front(ext.buf, ext.buf_len, |buf| match buf.get_mut(at..).and_then(|s| s.get_mut(..n)) {
-        Some(dst) => {
-            short_copy(dst, data);
-            set(file, word::WRITE_PTR, p + n);
-            true
-        }
-        None => false,
-    })
+    if env.write_front_bytes(ext.buf, ext.buf_len, at, data, true) {
+        set(file, word::WRITE_PTR, p + n);
+        true
+    } else {
+        false
+    }
 }
 
 /// [`put_front_short`]'s copy (`dst` and `data` of one length, 1 to [`FRONT_INLINE`] bytes):
 /// as [`front_copy`], the bound taken as given, so neither branch has a call.
 #[inline(always)]
-fn short_copy(dst: &mut [u8], data: &[u8]) {
+pub fn short_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
     let n = data.len();
     if n > HALF {
@@ -3159,7 +3165,7 @@ pub const FRONT_INLINE: usize = 64;
 /// (inline up to 32 bytes, a call beyond). FWRITE-FRONT: a 33-64 byte line (sort's, uniq's)
 /// was a `memcpy` call that also gave the whole `fwrite` export a frame.
 #[inline(always)]
-fn front_copy(dst: &mut [u8], data: &[u8]) {
+pub fn front_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
     #[inline(always)]
     fn piece(d: &mut [u8], s: &[u8], at: usize) {
