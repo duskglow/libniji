@@ -550,22 +550,22 @@ fn put_front(fp: usize, how: Locking, data: &[u8]) -> Front {
 
 /// [`put_front`] with the record it accepted (meaningful with [`Front::Locked`]): the locked
 /// paths take the lock in that record without reading and checking it again (PUTC-FRONT).
+/// Kept closure-free so LLVM inlines the leaf directly into `fwrite_unlocked` without a frame.
 #[inline(always)]
 fn put_front_ext(fp: usize, how: Locking, data: &[u8]) -> (Front, usize) {
-    Glue::with(|glue| {
-        let Some(file) = tb::file_words_for_stdio(glue, fp) else { return (Front::General, 0) };
-        let Some(p) = sc::window_room(file, data.len()) else { return (Front::General, 0) };
-        let ext = sc::ext_word(file);
-        if !glue.record(fp, ext) {
-            return (Front::General, 0);
-        }
-        // The mode first: in a process with one thread the flags word is not loaded at all.
-        if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
-            let done = tb::with_stream_ext(ext, |e| sc::put_front(glue, file, e, data, p));
-            return (if done { Front::Done } else { Front::General }, ext);
-        }
-        (Front::Locked, ext)
-    })
+    let glue = Glue(core::marker::PhantomData);
+    let Some(file) = tb::file_words_for_stdio(&glue, fp) else { return (Front::General, 0) };
+    let Some(p) = sc::window_room(file, data.len()) else { return (Front::General, 0) };
+    let ext = sc::ext_word(file);
+    if !glue.record(fp, ext) {
+        return (Front::General, 0);
+    }
+    // The mode first: in a process with one thread the flags word is not loaded at all.
+    if how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file) {
+        let done = tb::with_stream_ext(ext, |e| sc::put_front(&glue, file, e, data, p));
+        return (if done { Front::Done } else { Front::General }, ext);
+    }
+    (Front::Locked, ext)
 }
 
 /// What [`put_front`] did.
