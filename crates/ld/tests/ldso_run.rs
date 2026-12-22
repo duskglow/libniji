@@ -183,7 +183,11 @@ fn ldso_run_aux_rewrite_and_env() {
     assert_eq!(ld.preload, Some(&b"a  b:c"[..]));
     assert_eq!(start::preload_names(ld.preload.unwrap()).collect::<Vec<_>>(), [&b"a"[..], b"b", b"c"]);
     assert!(!ld.bind_now);
+    assert!(!ld.bind_not);
     assert!(start::ld_env([&b"LD_BIND_NOW=1"[..]]).bind_now);
+    assert!(!start::ld_env([&b"LD_BIND_NOT="[..]]).bind_not);
+    assert!(start::ld_env([&b"LD_BIND_NOT=1"[..]]).bind_not);
+    assert!(!start::ld_env([&b"LD_BIND_NOT="[..], &b"LD_BIND_NOT=1"[..]]).bind_not);
     assert_eq!((ld.tunables, ld.library_path), (Some(&b"x=1"[..]), Some(&b"/l"[..])));
     // The preload file (DL-LD-PRELOAD probe): space, tab, newline and colon separate; `#` comments
     // to the end of its line, also glued to a name; comma and CR are part of a name.

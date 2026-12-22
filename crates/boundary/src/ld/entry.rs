@@ -282,9 +282,24 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // the effective one.
     let real_uid = aux.get(AT_UID).zip(aux.get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
     super::state::keep_trust(secure, real_uid, envp);
-    // The one LD_* name a secure process still reads (threat model rule 1's exception): its
-    // LD_PRELOAD, taken before the clear and used only under `start::preload_rule`.
-    let secure_preload = if secure { env_entries(envp).find_map(|e| start::value_of(e, b"LD_PRELOAD")) } else { None };
+    // In secure mode, capture LD_PRELOAD (filtered by `start::preload_rule`) and LD_BIND_NOW
+    // (stricter eager binding) before clearing all UNSECURE variables from the child environment;
+    // LD_BIND_NOT is cleared and ignored in secure mode.
+    let (secure_preload, secure_bind_now) = if secure {
+        let mut preload = None;
+        let mut bind_now = None;
+        for e in env_entries(envp) {
+            if preload.is_none() {
+                preload = start::value_of(e, b"LD_PRELOAD");
+            }
+            if bind_now.is_none() {
+                bind_now = start::value_of(e, b"LD_BIND_NOW");
+            }
+        }
+        (preload, bind_now.is_some_and(|v| !v.is_empty()))
+    } else {
+        (None, false)
+    };
     // `first` (and `aux`, which reads it) is not read past here: the move may overwrite those
     // words, so secure mode reads the moved vector again.
     let (aux_words, aux) = if secure {
@@ -296,7 +311,12 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     };
     // 5. The LD_* settings, the tunables (D-1.8, the secure filter) and the CPU features: the
     // features come from the arch seam only (design §0a); the hwcaps search (DL-8) reads them.
-    let ld = start::ld_env(env_entries(envp));
+    let mut ld = start::ld_env(env_entries(envp));
+    if secure {
+        ld.bind_now = secure_bind_now;
+        ld.bind_not = false;
+    }
+    super::state::keep_bind_mode(ld.bind_now, ld.bind_not);
     let tunables = ld.tunables.map(|t| Tunables::parse(t, secure));
     RSEQ_WANTED.store(tunables.is_none_or(|t| t.rseq != Some(false)), Relaxed);
     // D-21.6: the shadow stack, only when the tunables ask for it (`link` decides, `dlopen` applies).

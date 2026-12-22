@@ -55,6 +55,10 @@ unsafe extern "C" {
     /// from Rust.
     // ARCH(x86_64): the %rax-only descriptor convention (tlsdesc.S header); aarch64's is AAELF64's (A-12).
     pub(crate) fn niji_machine_ld_tlsdesc_ondemand();
+    /// `csys/src/machine/lazy.S`: initialize the cached XSAVE component mask and save-area size
+    /// read by [`niji_machine_ld_lazy_bind`].
+    // ARCH(x86_64): x86-64 XSAVE/FXSAVE state sizing from CPUID leaf 0xD and XCR0 (A-12).
+    pub(crate) fn niji_machine_ld_lazy_init();
     /// `csys/src/machine/lazy.S`: the lazy binding entry (GOT[2] of an object bound lazily): binds
     /// the `JUMP_SLOT` its PLT entry names at its first call through `ld::niji_ld_lazy_resolve`,
     /// every argument register kept, and jumps to the definition. Never called from Rust.
@@ -85,10 +89,19 @@ pub(crate) fn tlsdesc_static() -> u64 {
     u64::try_from((f as *const ()).expose_provenance()).unwrap_or(0)
 }
 
+/// Whether [`niji_machine_ld_lazy_init`] has cached the XSAVE component mask and save-area size.
+static LAZY_XSAVE_INIT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// The address the relocator stores in GOT[2] of an object bound lazily:
-/// [`niji_machine_ld_lazy_bind`].
-#[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
+/// [`niji_machine_ld_lazy_bind`], after initializing the cached XSAVE mask and save-area size once.
+// UNSAFE(extern): calls the C/assembly FFI layer to initialize cached XSAVE parameters.
+#[allow(clippy::as_conversions, unsafe_code)] // a function's address has no conversion other than `as`
 pub(crate) fn lazy_bind() -> u64 {
+    if !LAZY_XSAVE_INIT.load(core::sync::atomic::Ordering::Acquire) {
+        // UNSAFE(extern) SAFETY: initializes ld.so's hidden XSAVE mask and size globals with deterministic CPU state.
+        unsafe { niji_machine_ld_lazy_init() };
+        LAZY_XSAVE_INIT.store(true, core::sync::atomic::Ordering::Release);
+    }
     let f: unsafe extern "C" fn() = niji_machine_ld_lazy_bind;
     u64::try_from((f as *const ()).expose_provenance()).unwrap_or(0)
 }

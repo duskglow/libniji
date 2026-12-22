@@ -191,3 +191,25 @@ pub(super) fn keep_program_name(addr: usize) {
 pub(super) fn trust_facts() -> (bool, u32, usize, usize, usize) {
     (slot(T_SECURE).load(Relaxed) != 0, u32::try_from(slot(T_UID).load(Relaxed)).unwrap_or(0), slot(T_LOADER).load(Relaxed), slot(T_ENVP).load(Relaxed), slot(T_NAME).load(Relaxed))
 }
+
+/// Startup binding flags read once from the environment: bit 0 is `LD_BIND_NOW` (honored in secure
+/// mode too), bit 1 is `LD_BIND_NOT` (ignored in secure mode).
+static BIND_MODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+const BIND_NOW_BIT: u8 = 1;
+const BIND_NOT_BIT: u8 = 2;
+
+/// Record startup `LD_BIND_NOW` and `LD_BIND_NOT` flags once.
+pub(super) fn keep_bind_mode(bind_now: bool, bind_not: bool) {
+    let mode = (if bind_now { BIND_NOW_BIT } else { 0 }) | (if bind_not { BIND_NOT_BIT } else { 0 });
+    BIND_MODE.store(mode, Relaxed);
+}
+
+/// Whether `LD_BIND_NOW` was set to a non-empty value at startup.
+pub(super) fn bind_now() -> bool {
+    BIND_MODE.load(Relaxed) & BIND_NOW_BIT != 0
+}
+
+/// Whether `LD_BIND_NOT` was set to a non-empty value at startup outside secure mode.
+pub(super) fn bind_not() -> bool {
+    BIND_MODE.load(Relaxed) & BIND_NOT_BIT != 0
+}
