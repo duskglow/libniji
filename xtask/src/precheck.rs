@@ -315,7 +315,10 @@ fn own_host() -> String {
 
 fn check_names() -> BTreeSet<&'static str> {
     let mut s: BTreeSet<&'static str> = CHEAP_STEPS.iter().copied().collect();
-    s.extend(["validation", "static", "waste-counts", "placeholders", "train-owned", "slice-contract", "health", "jobs", "head", "clippy", "msrv"]);
+    s.extend([
+        "validation", "static", "waste-counts", "placeholders", "train-owned", "slice-contract", "health",
+        "comment-lint", "jobs", "head", "clippy", "msrv",
+    ]);
     s
 }
 
@@ -328,6 +331,8 @@ fn wanted(opts: &Opts, name: &str) -> bool {
         Some(set) => set.contains(name) || (set.contains("cheap") && CHEAP_STEPS.contains(&name)),
     }
 }
+
+type CheckFn = fn(&Path, &Opts) -> Verdict;
 
 /// Every selected check, in order: (name, seconds, verdict).
 pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)> {
@@ -399,20 +404,18 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
             None => Verdict::ok(""),
         });
     }
-    if wanted(opts, "health") {
-        timed("health", &mut || health_verdict(root, opts));
-    }
-    if wanted(opts, "jobs") {
-        timed("jobs", &mut || jobs_verdict(root, opts));
-    }
-    if wanted(opts, "head") {
-        timed("head", &mut || head_verdict(root, opts));
-    }
-    if wanted(opts, "clippy") {
-        timed("clippy", &mut || clippy_verdict(root));
-    }
-    if wanted(opts, "msrv") {
-        timed("msrv", &mut || msrv_verdict(root));
+    let tail: [(&str, CheckFn); 6] = [
+        ("health", health_verdict),
+        ("comment-lint", comment_lint_verdict),
+        ("jobs", jobs_verdict),
+        ("head", head_verdict),
+        ("clippy", |r, _| clippy_verdict(r)),
+        ("msrv", |r, _| msrv_verdict(r)),
+    ];
+    for (name, check) in tail {
+        if wanted(opts, name) {
+            timed(name, &mut || check(root, opts));
+        }
     }
     out
 }
@@ -1104,6 +1107,49 @@ fn health_verdict(root: &Path, opts: &Opts) -> Verdict {
     }
     let lines = found.into_iter().map(|l| format!("red from D-X.233: {l}")).chain(g.notes).collect();
     Verdict { level: Level::Note, lines }
+}
+
+/// Base-relative Comment Rule check against the merge base (red on added/changed comment violations).
+fn comment_lint_verdict(root: &Path, opts: &Opts) -> Verdict {
+    let r = if root.join(".git").exists() {
+        let mb = Command::new("git").current_dir(root).args(["merge-base", "HEAD", &opts.base]).output();
+        match mb.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()) {
+            Some(mb) => crate::comment_lint_gate(root, Some(&mb), None),
+            None => {
+                return Verdict {
+                    level: Level::Note,
+                    lines: vec![format!("no merge base with {}: skipped", opts.base)],
+                };
+            }
+        }
+    } else {
+        match base_src(root, opts).filter(|d| d.is_dir()) {
+            Some(d) => crate::comment_lint_gate(root, None, Some(&d)),
+            None => {
+                return Verdict {
+                    level: Level::Note,
+                    lines: vec!["no merge-base source (sync with --base or pass --base-src): skipped".into()],
+                };
+            }
+        }
+    };
+    let g = match r {
+        Ok(g) => g,
+        Err(e) => {
+            return Verdict {
+                level: Level::Red,
+                lines: vec![format!("cannot lint comments: {}", first_lines(&e, 3))],
+            };
+        }
+    };
+    let mut red = g.findings;
+    if !red.is_empty() {
+        red.push(
+            "fix: rewrite flagged comments without story IDs, dates, internal refs, or process actors (CONTRIBUTING.md)"
+                .into(),
+        );
+    }
+    Verdict::from_problems(red, vec![], g.notes, format!("{} file(s) checked", g.files_checked))
 }
 
 fn jobs_verdict(root: &Path, opts: &Opts) -> Verdict {
@@ -2041,6 +2087,46 @@ mod tests {
         assert_eq!(c.added["docs/x.md"], ["new line"]);
         let c = Changes::from_role(&tmp.join("r"), "docs/x.md\n", None);
         assert_eq!(c.added["docs/x.md"].len(), 2, "no base source: every line counts");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn comment_lint_verdict_is_red_on_violating_added_comment() {
+        // no spec clause: precheck wires comment-lint as a base-relative ratchet.
+        assert!(parse_args(&["--only".into(), "comment-lint".into()]).is_ok());
+        let (tmp, base, _, _) = head_repo("comment-lint");
+        let opts = Opts { base: base.clone(), ..Default::default() };
+        fs::write(tmp.join("src/a.rs"), "// Returns nothing.\nfn a() {}\n").unwrap();
+        let ok = comment_lint_verdict(&tmp, &opts);
+        assert_eq!(ok.level, Level::Ok, "{:?}", ok.lines);
+        fs::write(tmp.join("src/a.rs"), "// Added on 2026-11-04.\nfn a() {}\n").unwrap();
+        let red = comment_lint_verdict(&tmp, &opts);
+        assert_eq!(red.level, Level::Red, "{:?}", red.lines);
+        assert!(red.lines.iter().any(|l| l.contains("src/a.rs:1: date:")), "{:?}", red.lines);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn comment_lint_verdict_skips_with_note_in_role_without_base_src() {
+        // no spec clause: a synced role without a primed merge-base source returns Note, never Red on legacy lines.
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-comment-role-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (role, base) = (tmp.join("role"), tmp.join("base"));
+        fs::create_dir_all(role.join("src")).unwrap();
+        fs::create_dir_all(base.join("src")).unwrap();
+        fs::write(base.join("src/a.rs"), "// OLD-STORY-1\nfn a() {}\n").unwrap();
+        fs::write(role.join("src/a.rs"), "// OLD-STORY-1\n// Clean.\nfn a() {}\n").unwrap();
+        fs::write(role.join(".changed"), "src/a.rs\n").unwrap();
+        let no_base = Opts { base_src: Some(tmp.join("absent")), ..Default::default() };
+        let v = comment_lint_verdict(&role, &no_base);
+        assert_eq!(v.level, Level::Note, "missing base_src must skip with Note: {:?}", v.lines);
+        let with_base = Opts { base_src: Some(base), ..Default::default() };
+        let ok = comment_lint_verdict(&role, &with_base);
+        assert_eq!(ok.level, Level::Ok, "clean added line against base_src: {:?}", ok.lines);
+        fs::write(role.join("src/a.rs"), "// OLD-STORY-1\n// Added 2026-11-04.\nfn a() {}\n").unwrap();
+        let red = comment_lint_verdict(&role, &with_base);
+        assert_eq!(red.level, Level::Red, "violating added line against base_src: {:?}", red.lines);
+        assert!(red.lines.iter().any(|l| l.contains("src/a.rs:2: date:")), "{:?}", red.lines);
         let _ = fs::remove_dir_all(&tmp);
     }
 

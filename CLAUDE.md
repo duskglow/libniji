@@ -47,6 +47,15 @@ Read these first; this file is the short version:
    report it privately through SECURITY.md however minor it looks, never as a public fix first.
    Never point at the glibc hole until glibc's fix is public. See
    [docs/PRINCIPLES.md](docs/PRINCIPLES.md) section 7.
+7. **Comments describe the code as it is today—never how it got here.** Keep comments short and
+   current: explain non-obvious invariants, mandatory policy tags (`UNSAFE`, `ARCH`, `LAYOUT`,
+   `TIER`, `MEMO`, `contain:`, `LAB-ONLY`, `kernel-index` tags, test traceability), and durable
+   references (spec clauses, committed `D-*`/`COMPAT-*`/`SR-*` records, `layout/contracts.tsv`
+   IDs, `P-<n>` probes). Never put story/phase/plan IDs, internal `#NNNN` ruling numbers, dates,
+   process actors (`owner ruling`, `coordinator`, AI model names), or past-tense changelog
+   narration in comments. In public header templates (`headers/*.h.in`, `headers/*.h.d/*.frag`),
+   keep only user-facing C/POSIX/RFC/UAPI rationale (no `D-*` IDs or `*.tsv` filenames). Enforced
+   on added/changed comment lines by `cargo xtask comment-lint` and `cargo xtask precheck`.
 
 ## Workflow
 
@@ -59,6 +68,8 @@ cargo xtask affected --run --repeat 20 --only <target>   # flake check: builds o
 cargo xtask clippy           # workspace, all targets, -D warnings: must be clean
 cargo xtask static           # policy checks (unsafe audit, traceability, compat ids, ...)
 cargo xtask precheck --jobs <labels> --head <sha>   # every cheap hand-back check; red = NOT READY
+cargo xtask comment-lint [--base origin/next] [--all] [<path>...]   # comment rule check
+cargo xtask comment-only --base origin/next         # verify a cleanup diff changed comments only
 cargo xtask health --base origin/next   # code health against next: each finding names its fix (CONTRIBUTING.md)
 cargo xtask bench --compare --counters <bench name>   # instructions per call, libniji vs glibc
 ```

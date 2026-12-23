@@ -7,12 +7,12 @@ use super::scan::Text;
 
 /// Upper-case tokens shaped like story ids that are names of standards, encodings and the like.
 const NOT_STORY: &[&str] = &[
-    "UTF", "ISO", "EUC", "KOI", "IBM", "GB", "BIG", "SHIFT", "JIS", "TIS", "ARMSCII", "GEORGIAN", "ANSI", "RFC",
+    "UTF", "ISO", "EUC-", "KOI", "IBM", "GB", "BIG", "SHIFT", "JIS", "TIS", "ARMSCII", "GEORGIAN", "ANSI", "RFC",
     "IEEE", "CVE", "ECMA", "MS", "WINDOWS", "MAC", "ASCII", "LATIN", "HP", "DEC", "NATS", "CSN", "PT", "ES", "IT",
-    "DIN", "EBCDIC", "NF", "BS", "CWI", "GOST", "INIS", "JUS", "KSC", "MSZ", "NC", "SEN", "US", "UCS", "X86", "AMD",
-    "SSE", "AVX", "POSIX", "XSI", "LC_", "C-", "GNU", "TCP", "UDP", "IP", "IPV", "NUL", "EOF", "ABI", "API", "ELF",
-    "DWARF", "TLS", "PIE", "PIC", "SIG", "S_", "O_", "AF", "SOCK", "MAP", "PROT", "CLOCK", "PATH", "LD", "GLIBC",
-    "R_X86",
+    "DIN", "EBCDIC-", "NF", "BS", "CWI", "GOST", "INIS", "JUS", "KSC", "MSZ", "NC", "SEN", "US", "UCS", "X86", "AMD",
+    "SSE", "AVX", "POSIX", "XSI", "LC_", "C-", "GNU", "TCP", "UDP", "IP", "IPV", "NUL", "EOF", "ABI", "API",
+    "ELF-32", "ELF-64", "DWARF", "TLS", "PIE", "PIC", "SIG", "S_", "O_", "AF", "SOCK", "MAP", "PROT", "CLOCK", "PATH",
+    "LD", "GLIBC", "R_X86",
 ];
 
 const STOP: &[&str] = &[
@@ -32,8 +32,7 @@ fn story_id_len(b: &[u8], s: usize) -> usize {
     let (mut end, mut parts) = (s + first, 1);
     while b.get(end) == Some(&b'-') {
         let n = seg(end + 1);
-        let digits = b[end + 1..end + 1 + n].iter().all(u8::is_ascii_digit);
-        if n == 0 || (n < 2 && !digits) || word(end + 1 + n) {
+        if n == 0 || word(end + 1 + n) {
             break;
         }
         end += 1 + n;
@@ -44,9 +43,7 @@ fn story_id_len(b: &[u8], s: usize) -> usize {
     }
     let id = &b[s..end];
     let cp = id.starts_with(b"CP") && id.get(2).is_some_and(u8::is_ascii_digit);
-    let errno = id[0] == b'E'
-        && id.iter().position(|&c| c == b'-').is_some_and(|d| id[1..d].iter().all(u8::is_ascii_uppercase));
-    if cp || errno || NOT_STORY.iter().any(|p| id.starts_with(p.as_bytes())) { 0 } else { end - s }
+    if cp || NOT_STORY.iter().any(|p| id.starts_with(p.as_bytes())) { 0 } else { end - s }
 }
 
 /// `M-DD` at `s` (month 1-12, day 00-39), and its length.
