@@ -301,16 +301,16 @@ fn gettext_emptied_after_fstat_fails_cleanly_without_sigbus() {
     const CHILD_ENV: &str = "NIJI_CATALOG_GETTEXT_TRUNC_CHILD";
     if std::env::var_os(CHILD_ENV).is_none() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "gettext_emptied_after_fstat_fails_cleanly_without_sigbus", "--test-threads=1", "--nocapture"])
+            .args(["--exact", "gettext_emptied_after_fstat_fails_cleanly_without_sigbus", "--include-ignored", "--test-threads=1", "--nocapture"])
             .env(CHILD_ENV, "1")
             .output()
             .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
-            out.status.success(),
-            "gettext truncation child failed: {:?}\nstdout: {}\nstderr: {}",
+            out.status.success() && stdout.contains("running 1 test"),
+            "gettext truncation child failed: {:?}\nstdout: {stdout}\nstderr: {stderr}",
             out.status,
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr),
         );
         return;
     }
