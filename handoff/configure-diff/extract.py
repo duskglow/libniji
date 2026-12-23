@@ -138,20 +138,25 @@ def extract(tarpath):
 
 
 def main():
-    run = sys.argv[1]
-    pkgs = sys.argv[2:] or sorted(os.listdir(os.path.join(run, "pkgs")))
+    args = [a for a in sys.argv[1:] if a != "--missing"]
+    missing_only = "--missing" in sys.argv[1:]
+    run = args[0]
+    pkgs = args[1:] or sorted(os.listdir(os.path.join(run, "pkgs")))
     os.makedirs(os.path.join(run, "probes"), exist_ok=True)
     for p in pkgs:
         for s in SIDES:
             t = os.path.join(run, "pkgs", p, "out", s + ".tar")
             if not os.path.exists(t):
                 continue
+            out_path = os.path.join(run, "probes", "%s.%s.tsv" % (p, s))
+            if missing_only and os.path.exists(out_path):
+                continue
             try:
                 d = extract(t)
             except (tarfile.TarError, OSError) as e:
                 print("extract: %s %s: %s" % (p, s, e))
                 continue
-            with io.open(os.path.join(run, "probes", "%s.%s.tsv" % (p, s)), "w") as f:
+            with io.open(out_path, "w") as f:
                 for k in sorted(d):
                     f.write("%s\t%s\n" % (k, d[k].replace("\t", " ").replace("\n", " ")))
 

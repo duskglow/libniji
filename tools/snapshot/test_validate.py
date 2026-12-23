@@ -7,7 +7,9 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -525,7 +527,9 @@ class FromSnapshot1129A(Tmp):
     def test_the_registry_declares_the_pull_outputs_and_ram_scratch(self):
         steps = v.load_steps()
         self.assertIn("{kit}/tree.tgz", steps["pull"]["outputs"])
-        self.assertTrue(all(a.startswith("{ram}/") for a in steps["cdiff"]["args"]), steps["cdiff"]["args"])
+        for sid in ("cdiff-0", "cdiff-1", "cdiff"):
+            self.assertTrue(steps[sid]["args"] and steps[sid]["args"][0].startswith("{ram}/"),
+                            (sid, steps[sid]["args"]))
         self.assertTrue(steps["cdiff"]["keep"])
         # The .debs are built from the snapshot's source package (owner 11-30), which is staged beside them: step
         # source blocks, step debs needs it, and the relay carries it to the zen1 kit that stages it.
@@ -642,6 +646,458 @@ class FirstFullRun(Tmp):
         (kit / "g14" / "run.sh").write_text("W=$HOME/work/RELEASE-SNAPSHOT-1129A\n")
         self.assertEqual(v.lint_kit(kit, exclude=["g14/src"]),
                          ["g14/run.sh:1: literal input (a run's story or label); take it from a SNAP_* variable"])
+
+
+
+class CriticalPathDagAndVerdict(Tmp):
+    """Critical-path step DAG, fail-closed verdict on split debs/cdiff steps, new-step handling, and shard
+    scheduling priority. Trace: no spec clause (release tooling)."""
+
+    def transitive_needs(self, steps, sid):
+        seen, stack = set(), list(steps[sid]["needs"])
+        while stack:
+            n = stack.pop()
+            if n not in seen:
+                seen.add(n)
+                stack.extend(steps[n]["needs"])
+        return seen
+
+    def test_critical_path_needs_dag(self):
+        steps = v.load_steps()
+        # Independent roots: source, stock gcc-14 bootstrap, and previous-snapshot reference controls.
+        for sid in ("source", "g14bstock", "ysd-ref", "drp-ref", "y6r-ref", "y13s-ref", "y13v-ref", "y21-ref"):
+            self.assertEqual(steps[sid]["needs"], [], f"{sid} must have no needs")
+
+        # Role tests that read only the role tree/products start right after smoke, never waiting on debs.
+        for sid in ("gate", "plants", "heapnode"):
+            self.assertEqual(steps[sid]["needs"], ["smoke"], f"{sid} must depend only on smoke")
+            self.assertNotIn("debs", self.transitive_needs(steps, sid), f"{sid} must not depend on debs")
+
+        # Relay copies both smoke's tree/products and debs' staged .debs; proof-only debs-nmu/debs-web stay off relay.
+        self.assertEqual(set(steps["relay"]["needs"]), {"smoke", "debs"})
+        self.assertEqual(steps["debs"]["needs"], ["source"])
+        for sid in ("debs-nmu", "debs-web"):
+            self.assertEqual(steps[sid]["needs"], ["debs"])
+            self.assertNotIn(sid, self.transitive_needs(steps, "relay"))
+
+        # Steps that compare {prev_kit} with {kit} or share {ram}/llsrc keep their dependencies.
+        for sid in ("addstock", "hdrdiff", "mint"):
+            self.assertIn("debs", self.transitive_needs(steps, sid), f"{sid} reads {{kit}} debs")
+        self.assertEqual(steps["yl-ref"]["needs"], ["llsrc"])
+
+        # Every step that consumes current-snapshot debs must transitively depend on debs.
+        for sid, st in steps.items():
+            if sid in ("debs", "g14bstock"):
+                continue
+            vals = list(st["args"]) + list(st["env"].values())
+            uses_cur_debs = any("{kit}/debs" in x or x == "debs/system" for x in vals)
+            if uses_cur_debs:
+                self.assertIn("debs", self.transitive_needs(steps, sid),
+                              f"{sid} consumes current debs without transitive need on debs")
+            uses_cur_tree = any("{kit}/tree" in x or x == "tree" for x in vals)
+            if uses_cur_tree:
+                self.assertIn("smoke", self.transitive_needs(steps, sid),
+                              f"{sid} consumes current tree without transitive need on smoke")
+
+        # All split debs and sharded cdiff steps remain blocking on the expected host classes.
+        for sid in ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
+                    "cdiff-0", "cdiff-1", "cdiff"):
+            self.assertTrue(steps[sid]["blocking"], f"{sid} must be blocking")
+        for sid, idx in (("cdiff-0", "0"), ("cdiff-1", "1")):
+            self.assertEqual(steps[sid]["class"], "skylake-sp")
+            self.assertEqual(steps[sid]["needs"], ["relay"])
+            self.assertEqual(steps[sid]["script"], "run-cdiff-shard.sh")
+            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "2"])
+            self.assertEqual(steps[sid]["pass"], ["rc == 0"])
+        self.assertEqual(steps["cdiff"]["class"], "skylake-sp")
+        self.assertEqual(steps["cdiff"]["needs"], ["cdiff-0", "cdiff-1"])
+        self.assertEqual(steps["cdiff"]["script"], "merge-cdiff.sh")
+        self.assertEqual(steps["cdiff"]["args"], ["{ram}/cdiff", "2"])
+        self.assertEqual(steps["cdiff"]["pass"], ["rc == 0", "probes > 0", "two-side > 0"])
+        self.assertEqual(steps["cdiff"]["rows"], {"file": "diff.tsv", "key": [0, 2, 6]})
+        self.assertEqual(steps["cdiff"]["outputs"], ["{ram}/cdiff/diff.tsv"])
+        self.assertEqual([Path(k).name for k in steps["cdiff"]["keep"]],
+                         ["diff.tsv", "rerun.tsv", "signals.tsv", "differing.tar"])
+
+    def _core_subset(self):
+        all_steps = v.load_steps()
+        ids = ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
+               "cdiff-0", "cdiff-1", "cdiff")
+        return {sid: all_steps[sid] for sid in ids}
+
+    def _passing_logs_and_files(self):
+        logs = {
+            "smoke": "SMOKE: RESULT bad=0\nPACK: RESULT tree=10 products=20\n",
+            "source": "SOURCE: RESULT bad=0\n",
+            "debs": "DEBS: RESULT bad=0\n",
+            "debs-nmu": "DEBS-NMU: RESULT bad=0\n",
+            "debs-web": "DEBS-WEB: RESULT bad=0\n",
+            "gate": "GATE: RESULT bad=0\n",
+            "plants": "plants: 6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED\n",
+            "relay": "RELAY: RESULT bad=0\n",
+            "cdiff-0": "cdiff: shard 0/2 done\n",
+            "cdiff-1": "cdiff: shard 1/2 done\n",
+            "cdiff": ("TOTAL packages=5 probes=100 noisy=0 differing=2\n"
+                      "TWO-SIDE 2.41-only=1 libniji-vs-both=1 no-s239=0 as241=0\n"
+                      "cdiff: RESULT rerun=0 rerun-kept=0 rerun-dropped=0\n"),
+        }
+        files = {"cdiff": {"diff.tsv": "pkg\tclass\tprobe\tstock\tlibniji\tstock239\tvs\n"
+                                       "beta\tfunc\tac:.:ac_cv_func_x\tyes\tno\tyes\tlibniji-vs-both\n"}}
+        return logs, files
+
+    def test_verdict_fail_closed_on_split_debs_and_cdiff(self):
+        sub = self._core_subset()
+        logs, files = self._passing_logs_and_files()
+        cur = v.load_evidence(self.evidence("cur", logs, files=files))
+        out, diffs = v.judge(sub, cur, None, [])
+        self.assertEqual(v.verdict(HEAD, out, diffs), f"SNAPSHOT-READY {HEAD}")
+
+        for fail_sid in ("debs", "debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff"):
+            bad_logs = dict(logs)
+            bad_rcs = {}
+            if fail_sid in ("debs", "debs-nmu", "debs-web"):
+                bad_logs[fail_sid] = f"{fail_sid.upper()}: RESULT bad=1\n"
+                bad_rcs[fail_sid] = 1
+            else:
+                bad_rcs[fail_sid] = 1
+            ev = v.load_evidence(self.evidence(f"fail-{fail_sid}", bad_logs, rcs=bad_rcs, files=files))
+            out, diffs = v.judge(sub, ev, None, [])
+            self.assertEqual(v.verdict(HEAD, out, diffs), f"NOT-READY: {fail_sid}",
+                             f"failing {fail_sid} must produce NOT-READY")
+
+    def test_new_steps_absent_from_prev_pass_and_compare_on_next_snapshot(self):
+        sub = self._core_subset()
+        logs, files = self._passing_logs_and_files()
+        new_ids = ("debs-nmu", "debs-web", "cdiff-0", "cdiff-1")
+        prev_logs = {k: val for k, val in logs.items() if k not in new_ids}
+        prev = v.load_evidence(self.evidence("prev", prev_logs, files=files))
+        cur = v.load_evidence(self.evidence("cur", logs, files=files))
+
+        # First snapshot after adding the new steps: their pass rules pass cleanly with no prev evidence.
+        out, diffs = v.judge(sub, cur, prev, [])
+        by_id = {s["id"]: s for s in out}
+        for sid in new_ids:
+            self.assertEqual(by_id[sid]["status"], "pass", (sid, by_id[sid]["why"]))
+        self.assertEqual(sorted((d["step"], d["change"]) for d in diffs),
+                         sorted((sid, "new-step") for sid in new_ids))
+
+        # With a reviewed new-step allowance, the first snapshot reaches SNAPSHOT-READY.
+        al_path = self.d / "allowed.toml"
+        al_path.write_text("[[allow]]\nid = 'A-new'\nsteps = '^(debs-nmu|debs-web|cdiff-0|cdiff-1)$'\n"
+                           "change = 'new-step'\ntext = '.'\nreason = 'first run'\n")
+        out2, diffs2 = v.judge(sub, cur, prev, v.load_allowed(al_path))
+        self.assertEqual(v.verdict(HEAD, out2, diffs2), f"SNAPSHOT-READY {HEAD}")
+
+        # Subsequent snapshot: identical runs compare with zero diffs, and a changed line is caught.
+        out3, diffs3 = v.judge(sub, cur, cur, [])
+        self.assertEqual(diffs3, [])
+        self.assertEqual(v.verdict(HEAD, out3, diffs3), f"SNAPSHOT-READY {HEAD}")
+
+        changed_logs = dict(logs, **{"debs-nmu": "=== EXTRA CHECK\nDEBS-NMU: RESULT bad=0\n"})
+        cur2 = v.load_evidence(self.evidence("cur2", changed_logs, files=files))
+        out4, diffs4 = v.judge(sub, cur2, cur, [])
+        self.assertEqual(v.verdict(HEAD, out4, diffs4), "NOT-READY: debs-nmu")
+        self.assertEqual([(d["step"], d["change"], d["class"]) for d in diffs4],
+                         [("debs-nmu", "added", "new")])
+
+    def test_prev_wall_shard_fallback_schedules_cdiff_shards_first(self):
+        prev = self.d / "prev"
+        for sid, wall in (("cdiff", 4344.0), ("mid", 300.0), ("short", 30.0)):
+            v.write_stamp(prev, {"id": sid, "ended": True, "rc": 0, "wall": wall})
+        steps = {s: step(s) for s in ("short", "mid", "cdiff-0", "cdiff-1")}
+        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r", "jobs": 2}}
+        params = {"head": HEAD, "head12": HEAD[:12], "prefix": "snap-t", "prev_state": str(prev),
+                  **v.serial_parts("2026-12-23.1")}
+        tr = FakeHosts()
+        v.tick(steps, params, hosts, self.d / "st", tr, log=lambda *_: None)
+        started = [c.split("jobrun ", 1)[1].split()[0] for _, c in tr.started]
+        self.assertEqual(started, ["snap-t-cdiff-0-1", "snap-t-cdiff-1-1"])
+
+    def test_sh_scripts_have_no_bashisms(self):
+        repo = Path(v.__file__).resolve().parent.parent.parent
+        for rel in ("tools/snapshot/kit/source.sh", "handoff/configure-diff/cdiff.sh",
+                    "handoff/configure-diff/after.sh", "handoff/configure-diff/merge.sh"):
+            hits = v.bashisms((repo / rel).read_text(encoding="utf-8"))
+            self.assertEqual(hits, [], f"{rel} has bashisms under sh: {hits}")
+
+
+class SourceKitScript(Tmp):
+    """tools/snapshot/kit/source.sh runs its two deterministic tools/deb/source.sh passes in parallel using
+    separate work dirs, verifies sha256 identity, and cleans both work dirs. Trace: no spec clause (release tooling)."""
+
+    def _run_source_sh(self, stub_body):
+        repo = Path(v.__file__).resolve().parent.parent.parent
+        script = repo / "tools/snapshot/kit/source.sh"
+        role = self.d / "role"
+        kit = self.d / "kit"
+        (role / "tools/deb").mkdir(parents=True)
+        kit.mkdir()
+        (role / "tools/deb/source.sh").write_text(stub_body, encoding="utf-8")
+        env = dict(os.environ, SNAP_ROLE=str(role), SNAP_KIT=str(kit), SNAP_HEAD=HEAD,
+                   SNAP_EPOCH="1700000000", SNAP_SERIAL_N="1")
+        r = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True)
+        return r, kit
+
+    def test_parallel_passes_succeed_and_clean_work_dirs(self):
+        marker = self.d / "workdirs.log"
+        stub = (
+            "#!/bin/sh\n"
+            "out=; work=\n"
+            "while [ $# -gt 0 ]; do case $1 in --out) out=$2; shift 2;; --work) work=$2; shift 2;; esac; done\n"
+            f"printf '%s\\n' \"$work\" >> '{marker}'\n"
+            "mkdir -p \"$work\" \"$out\"\n"
+            "echo same-dsc > \"$out/niji_1.dsc\"\n"
+            "echo same-tar > \"$out/niji_1.orig.tar.xz\"\n"
+        )
+        r, kit = self._run_source_sh(stub)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("SOURCE: RESULT bad=0", r.stdout)
+        seen = sorted(Path(p).name for p in marker.read_text().splitlines() if p.strip())
+        self.assertEqual(seen, ["source-work-1", "source-work-2"])
+        self.assertTrue((kit / "debs/source/niji_1.dsc").is_file())
+        self.assertFalse((kit / "debs/source-again").exists())
+        self.assertFalse((kit / "debs/source-work-1").exists())
+        self.assertFalse((kit / "debs/source-work-2").exists())
+
+    def test_differing_passes_fail_closed(self):
+        stub = (
+            "#!/bin/sh\n"
+            "out=; work=\n"
+            "while [ $# -gt 0 ]; do case $1 in --out) out=$2; shift 2;; --work) work=$2; shift 2;; esac; done\n"
+            "mkdir -p \"$work\" \"$out\"\n"
+            "printf '%s\\n' \"$work\" > \"$out/niji_1.dsc\"\n"
+        )
+        r, _ = self._run_source_sh(stub)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("source: the two runs differ", r.stdout)
+        self.assertIn("SOURCE: RESULT bad=1", r.stdout)
+
+
+class ConfigureDiffShardAndMerge(Tmp):
+    """End-to-end equivalence of sharded cdiff.sh (-S K/N) + merge.sh against a single serial cdiff.sh run on
+    recorded probe fixtures. Trace: no spec clause (release tooling)."""
+
+    SIDES = ("stockA", "stockB", "niji", "s239")
+
+    def _side_tar(self, path, log_text):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        src = str(path) + ".log"
+        Path(src).write_text(log_text, encoding="utf-8")
+        with tarfile.open(path, "w") as tf:
+            tf.add(src, arcname="./config.log")
+        os.unlink(src)
+
+    def _setup_fixtures(self):
+        repo = Path(v.__file__).resolve().parent.parent.parent
+        self.cdiff_dir = repo / "handoff/configure-diff"
+        data = self.cdiff_dir / "testdata"
+        stock = (data / "getcwd.stock.config.log").read_text(encoding="utf-8")
+        killed = (data / "getcwd.killed.config.log").read_text(encoding="utf-8")
+        real_s = (data / "real.stock.config.log").read_text(encoding="utf-8")
+        real_n = (data / "real.niji.config.log").read_text(encoding="utf-8")
+
+        def same(text, **over):
+            d = {s: text for s in self.SIDES}
+            d.update(over)
+            return d
+
+        self.first_dir = self.d / "first"
+        self.rerun_dir = self.d / "rerun"
+        first_pkgs = {
+            "alpha": same(stock),
+            "beta": same(real_s, niji=real_n),
+            "gamma": same(stock, niji=killed),
+            "delta": same(stock, niji=killed),
+            "epsilon": same(real_s, niji=real_n, s239=real_n),
+        }
+        rerun_pkgs = {
+            "gamma": same(stock),
+            "delta": same(stock, niji=killed),
+        }
+        for root, mapping in ((self.first_dir, first_pkgs), (self.rerun_dir, rerun_pkgs)):
+            for pkg, logs in mapping.items():
+                for side, body in logs.items():
+                    self._side_tar(root / pkg / f"{side}.tar", body)
+
+        self.debs = self.d / "debs"
+        self.debs239 = self.d / "debs239"
+        self.debs.mkdir()
+        self.debs239.mkdir()
+        for name in ("libc6_1.deb", "libc-bin_1.deb", "libc6-dev_1.deb", "libc-dev-bin_1.deb"):
+            (self.debs / name).write_text("deb\n")
+        for name in ("libc6_2.39-1.deb", "libc-bin_2.39-1.deb", "libc6-dev_2.39-1.deb", "libc-dev-bin_2.39-1.deb"):
+            (self.debs239 / name).write_text("deb239\n")
+        self.keyring = self.d / "keyring.gpg"
+        self.keyring.write_text("key\n")
+        self.pkglist = self.d / "pkgs.list"
+        self.pkglist.write_text("# comment\n\nalpha 1.0-1\nbeta 2.0-1\ngamma\ndelta 4.1-2\nepsilon 5.0-1\n")
+
+        self.runner = self.d / "fake-pkg.sh"
+        self.runner.write_text(
+            "#!/bin/sh\n"
+            "set -u\n"
+            "case $1 in\n"
+            "  */rerun) SRC=\"$CDIFF_TEST_RERUN/$2\" ;;\n"
+            "  *) SRC=\"$CDIFF_TEST_FIRST/$2\" ;;\n"
+            "esac\n"
+            "mkdir -p \"$1/pkgs/$2/out\"\n"
+            "cp \"$SRC/\"*.tar \"$1/pkgs/$2/out/\"\n"
+            "printf 'cdiff: source %s got=%s\\ncdiff: configure niji rc=0 files=1\\n' \"$2\" \"$3\" > \"$1/pkgs/$2/out/status.txt\"\n"
+        )
+        self.env = dict(os.environ, CDIFF_PKG=str(self.runner),
+                        CDIFF_TEST_FIRST=str(self.first_dir), CDIFF_TEST_RERUN=str(self.rerun_dir))
+
+    def _tar_contents(self, path):
+        with tarfile.open(path) as tf:
+            return {m.name: tf.extractfile(m).read() for m in sorted(tf.getmembers(), key=lambda x: x.name) if m.isfile()}
+
+    def _summary_lines(self, stdout):
+        return [l for l in stdout.splitlines()
+                if l.startswith(("TOTAL ", "TWO-SIDE ", "cdiff: RESULT ", "cdiff: kept "))]
+
+    def test_two_shards_plus_merge_matches_serial_run(self):
+        self._setup_fixtures()
+        r_serial = self.d / "serial"
+        r_sharded = self.d / "sharded"
+        r_serial.mkdir()
+        r_sharded.mkdir()
+        (r_serial / "base.tar").write_text("base\n")
+        (r_sharded / "base.tar").write_text("base\n")
+
+        base_args = ["sh", str(self.cdiff_dir / "cdiff.sh"), "-m", "http://mirror.invalid", "-k", str(self.keyring),
+                     "-d", str(self.debs), "-s", str(self.debs239), "-j", "2"]
+        s1 = subprocess.run(base_args + ["-o", str(r_serial), str(self.pkglist)],
+                            env=self.env, capture_output=True, text=True)
+        self.assertEqual(s1.returncode, 0, s1.stdout + s1.stderr)
+        s1b = subprocess.run(["python3", str(self.cdiff_dir / "diff.py"), str(r_serial), "--sides", "stockA,stockB"],
+                             env=self.env, capture_output=True, text=True)
+        self.assertEqual(s1b.returncode, 0, s1b.stdout + s1b.stderr)
+
+        for k in ("0", "1"):
+            sh = subprocess.run(base_args + ["-o", str(r_sharded), "-S", f"{k}/2", str(self.pkglist)],
+                                env=self.env, capture_output=True, text=True)
+            self.assertEqual(sh.returncode, 0, sh.stdout + sh.stderr)
+            self.assertFalse((r_sharded / f"shard-{k}" / "diff.tsv").exists(), "shard must skip after.sh")
+            self.assertFalse((r_sharded / f"shard-{k}" / "differing.tar").exists(), "shard must skip after.sh")
+
+        self.assertEqual(sorted(os.listdir(r_sharded / "shard-0/pkgs")), ["alpha", "epsilon", "gamma"])
+        self.assertEqual(sorted(os.listdir(r_sharded / "shard-1/pkgs")), ["beta", "delta"])
+
+        m = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_sharded), "2", "2"],
+                           env=self.env, capture_output=True, text=True)
+        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
+
+        for fname in ("diff.tsv", "signals.tsv", "rerun.tsv", "as241.tsv", "noise.tsv", "summary.txt",
+                      "diff-stockA-stockB.tsv", "summary-stockA-stockB.txt"):
+            self.assertEqual((r_sharded / fname).read_text(), (r_serial / fname).read_text(),
+                             f"{fname} differs between serial and 2-shard+merge")
+
+        self.assertEqual(self._tar_contents(r_sharded / "differing.tar"),
+                         self._tar_contents(r_serial / "differing.tar"))
+        self.assertEqual(self._summary_lines(m.stdout), self._summary_lines(s1.stdout + s1b.stdout))
+
+        # The merged stdout and diff.tsv satisfy steps.toml's cdiff step rules.
+        st = v.load_steps()["cdiff"]
+        cur = v.load_evidence(self.evidence("cdiff-merged", {"cdiff": m.stdout},
+                                            files={"cdiff": {"diff.tsv": (r_sharded / "diff.tsv").read_text()}}))
+        out, _ = v.judge({"cdiff": st}, cur, None, [])
+        self.assertEqual(out[0]["status"], "pass", out[0]["why"])
+
+        # Re-running merge.sh on the same dir is idempotent.
+        m2 = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_sharded), "2", "2"],
+                            env=self.env, capture_output=True, text=True)
+        self.assertEqual(m2.returncode, 0, m2.stdout + m2.stderr)
+        self.assertEqual((r_sharded / "diff.tsv").read_text(), (r_serial / "diff.tsv").read_text())
+
+    def test_shard_and_merge_reject_bad_inputs(self):
+        self._setup_fixtures()
+        r_bad = self.d / "bad"
+        r_bad.mkdir()
+        (r_bad / "base.tar").write_text("base\n")
+        base_args = ["sh", str(self.cdiff_dir / "cdiff.sh"), "-m", "http://mirror.invalid", "-k", str(self.keyring),
+                     "-d", str(self.debs), "-o", str(r_bad)]
+        for bad_s in ("2/2", "0/0", "bad", "0/2/3"):
+            r = subprocess.run(base_args + ["-S", bad_s, str(self.pkglist)], env=self.env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, (bad_s, r.stdout, r.stderr))
+
+        # Build shard 0 only; merge expecting 2 shards must fail.
+        r0 = subprocess.run(base_args + ["-S", "0/2", str(self.pkglist)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r0.returncode, 0, r0.stdout + r0.stderr)
+        m_miss = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_bad), "2"],
+                                env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(m_miss.returncode, 0)
+
+        # Build shard 1, then corrupt shard-1/pkglist.full; merge must fail.
+        r1 = subprocess.run(base_args + ["-S", "1/2", str(self.pkglist)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+        (r_bad / "shard-1/pkglist.full").write_text("other 1.0\n")
+        m_mismatch = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_bad), "2"],
+                                    env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(m_mismatch.returncode, 0)
+
+        # Restore pkglist.full, drop done=1 from shard.meta; merge must fail.
+        shutil.copyfile(r_bad / "shard-0/pkglist.full", r_bad / "shard-1/pkglist.full")
+        (r_bad / "shard-1/shard.meta").write_text("shard=1/2\n")
+        m_incomplete = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_bad), "2"],
+                                      env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(m_incomplete.returncode, 0)
+
+    def test_concurrent_shards_build_base_tar_once_with_format_tar(self):
+        self._setup_fixtures()
+        r_conc = self.d / "concurrent"
+        r_conc.mkdir()
+        stub_bin = self.d / "stub-bin"
+        stub_bin.mkdir()
+        call_log = self.d / "mmdebstrap.calls"
+        mmdeb = stub_bin / "mmdebstrap"
+        mmdeb.write_text(
+            "#!/bin/sh\n"
+            "set -u\n"
+            "printf '%s\\n' \"$*\" >> \"$MMDEB_CALL_LOG\"\n"
+            "fmt=auto; suite=; target=\n"
+            "for a in \"$@\"; do\n"
+            "    case $a in\n"
+            "        --format=*) fmt=${a#--format=} ;;\n"
+            "        --*) ;;\n"
+            "        *) if [ -z \"$suite\" ]; then suite=$a; elif [ -z \"$target\" ]; then target=$a; fi ;;\n"
+            "    esac\n"
+            "done\n"
+            "sleep 0.3\n"
+            "if [ \"$fmt\" = tar ] || case $target in *.tar) true ;; *) false ;; esac; then\n"
+            "    printf 'tar-payload\\n' > \"$target\"\n"
+            "else\n"
+            "    mkdir -p \"$target\"\n"
+            "fi\n",
+            encoding="utf-8",
+        )
+        os.chmod(mmdeb, 0o755)
+        env = dict(self.env, PATH=f"{stub_bin}:{os.environ.get('PATH', '')}", MMDEB_CALL_LOG=str(call_log))
+        base_args = ["sh", str(self.cdiff_dir / "cdiff.sh"), "-m", "http://mirror.invalid", "-k", str(self.keyring),
+                     "-d", str(self.debs), "-s", str(self.debs239), "-j", "2", "-o", str(r_conc)]
+        p0 = subprocess.Popen(base_args + ["-S", "0/2", str(self.pkglist)], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p1 = subprocess.Popen(base_args + ["-S", "1/2", str(self.pkglist)], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        out0, err0 = p0.communicate(timeout=30)
+        out1, err1 = p1.communicate(timeout=30)
+        self.assertEqual(p0.returncode, 0, out0 + err0)
+        self.assertEqual(p1.returncode, 0, out1 + err1)
+
+        calls = [l for l in call_log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertEqual(len(calls), 1, f"mmdebstrap must run once under flock, got {len(calls)}: {calls}")
+        argv = calls[0].split()
+        self.assertIn("--format=tar", argv, calls[0])
+        target = argv[argv.index("trixie") + 1]
+        self.assertTrue(target.endswith(".tar"), f"temp target must end with .tar: {target}")
+        self.assertNotEqual(Path(target).name, "base.tar", f"must build into a temp file before mv: {target}")
+
+        base_tar = r_conc / "base.tar"
+        self.assertTrue(base_tar.is_file() and not base_tar.is_dir(), "base.tar must be a regular file")
+        self.assertEqual(base_tar.read_text(encoding="utf-8"), "tar-payload\n")
+
+        m = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_conc), "2", "2"],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
 
 
 if __name__ == "__main__":
