@@ -288,8 +288,48 @@ fn website_check(root: &Path) -> Result<(), String> {
 
 fn static_checks(root: &Path) -> Result<(), String> {
     let checks = static_list();
-    let failed: Vec<&str> = checks.iter().filter(|(name, f)| f(root).map_err(|e| eprintln!("static: {name} FAILED: {e}")).is_err()).map(|(name, _)| *name).collect();
-    if failed.is_empty() { Ok(()) } else { Err(format!("failed: {}", failed.join(", "))) }
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8);
+    run_static_checks(root, &checks, workers)
+}
+
+/// Runs `checks` on `root` across up to `max_workers` threads, reporting failures in `checks`'s order.
+fn run_static_checks<F: Fn(&Path) -> Result<(), String> + Sync>(
+    root: &Path,
+    checks: &[(&str, F)],
+    max_workers: usize,
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+    if checks.is_empty() {
+        return Ok(());
+    }
+    let next = AtomicUsize::new(0);
+    let failed: Mutex<Vec<(usize, &str, String)>> = Mutex::new(Vec::new());
+    let workers = max_workers.max(1).min(checks.len());
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((name, f)) = checks.get(i) else { break };
+                    if let Err(e) = f(root) {
+                        failed.lock().unwrap_or_else(|p| p.into_inner()).push((i, *name, e));
+                    }
+                }
+            });
+        }
+    });
+    let mut failed = failed.into_inner().unwrap_or_else(|p| p.into_inner());
+    failed.sort_by_key(|(i, _, _)| *i);
+    for (_, name, e) in &failed {
+        eprintln!("static: {name} FAILED: {e}");
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        let names: Vec<&str> = failed.iter().map(|(_, n, _)| *n).collect();
+        Err(format!("failed: {}", names.join(", ")))
+    }
 }
 
 /// A check of `cargo xtask static`. A module registers its checks in its own `STATIC_CHECKS` list, which
@@ -583,6 +623,73 @@ mod tests {
         assert_eq!((r, ran), (Err("products red".to_string()), vec!["products".to_string()]));
         let (r, ran) = walk(&["conformance"]);
         assert_eq!((r, ran.last().map(String::as_str)), (Err("conformance red".to_string()), Some("conformance")));
+    }
+
+    #[test]
+    fn static_checks_run_in_parallel_with_deterministic_failure_order() {
+        // no spec clause (tooling): `run_static_checks` executes across up to `max_workers` threads and returns failed
+        // names in input order regardless of completion order.
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Condvar, Mutex};
+        use std::time::Duration;
+
+        let state = Mutex::new(false);
+        let cvar = Condvar::new();
+        let active = AtomicUsize::new(0);
+        let peak = AtomicUsize::new(0);
+        let bump = || {
+            let cur = active.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(cur, Ordering::SeqCst);
+        };
+        let root = std::path::Path::new(".");
+        // With 2 workers: worker A starts `first` and waits until `third` runs on worker B (which only happens after
+        // `second` has already pushed its failure), proving concurrency and guaranteeing `second` fails before `first`.
+        type CheckFn<'a> = Box<dyn Fn(&std::path::Path) -> Result<(), String> + Sync + 'a>;
+        let checks: Vec<(&str, CheckFn<'_>)> = vec![
+            (
+                "first",
+                Box::new(|_| {
+                    bump();
+                    let guard = state.lock().unwrap();
+                    let (g, _) = cvar.wait_timeout_while(guard, Duration::from_secs(2), |done| !*done).unwrap();
+                    let ran_concurrently = *g;
+                    drop(g);
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    assert!(ran_concurrently, "static checks did not run concurrently across workers");
+                    Err("e0".into())
+                }),
+            ),
+            (
+                "second",
+                Box::new(|_| {
+                    bump();
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Err("e1".into())
+                }),
+            ),
+            (
+                "third",
+                Box::new(|_| {
+                    bump();
+                    *state.lock().unwrap() = true;
+                    cvar.notify_all();
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Err("e2".into())
+                }),
+            ),
+            (
+                "ok-check",
+                Box::new(|_| {
+                    bump();
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Ok(())
+                }),
+            ),
+        ];
+        let err = super::run_static_checks(root, &checks, 2).unwrap_err();
+        assert_eq!(err, "failed: first, second, third");
+        assert!(peak.load(Ordering::SeqCst) <= 2, "worker bound exceeded: {}", peak.load(Ordering::SeqCst));
+        assert!(super::run_static_checks::<super::StaticCheck>(root, &[], 4).is_ok());
     }
 
     #[test]

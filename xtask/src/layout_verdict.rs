@@ -199,7 +199,7 @@ pub(crate) fn which(name: &str, path: &str) -> Result<PathBuf, String> {
 }
 
 fn output(cmd: &mut Command, what: &str) -> Result<String, String> {
-    let o = cmd.output().map_err(|e| format!("{what}: {e}"))?;
+    let o = crate::so::pin_locale(cmd).output().map_err(|e| format!("{what}: {e}"))?;
     if !o.status.success() {
         return Err(format!("{what} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }
@@ -208,7 +208,7 @@ fn output(cmd: &mut Command, what: &str) -> Result<String, String> {
 
 /// The shared libraries (and interpreter) `ldd` lists for `exe`; none for a static executable.
 fn shared_libs(exe: &Path, env_path: &str) -> Result<Vec<PathBuf>, String> {
-    let o = Command::new("ldd").arg(exe).env("PATH", env_path).output().map_err(|e| format!("ldd: {e}"))?;
+    let o = crate::so::command("ldd").arg(exe).env("PATH", env_path).output().map_err(|e| format!("ldd: {e}"))?;
     let text = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
     if !o.status.success() {
         return if text.contains("not a dynamic executable") { Ok(Vec::new()) } else { Err(format!("ldd {} failed: {}", exe.display(), text.trim())) };

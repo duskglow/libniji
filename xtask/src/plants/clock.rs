@@ -319,7 +319,22 @@ mod tests {
         }
     }
     fn hogs(cpu: &str, n: usize) -> Hogs {
-        Hogs((0..n).map(|_| Command::new("taskset").args(["-c", cpu, "sh", "-c", "while :; do :; done"]).spawn().unwrap()).collect())
+        use std::io::Read;
+        let mut kids: Vec<Child> = (0..n)
+            .map(|_| {
+                Command::new("taskset")
+                    .args(["-c", cpu, "sh", "-c", "echo x; while :; do :; done"])
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        // Wait until every hog is pinned to `cpu` and entering its spin loop.
+        for h in &mut kids {
+            let mut b = [0u8; 1];
+            h.stdout.take().unwrap().read_exact(&mut b).unwrap();
+        }
+        Hogs(kids)
     }
 
     fn on(cpu: &str, script: &str) -> Command {
@@ -506,11 +521,14 @@ mod tests {
         }
         let cpu = first_cpu();
         for source in sources() {
-            // A fortieth of the CPU: charged about 0.25 s of its 1 s limit by the 10 s backstop, plus its start.
-            let _load = hogs(&cpu, 39);
-            let r = run(on(&cpu, SPIN), Duration::from_secs(1), source).unwrap();
+            // A tenth of the CPU against a 2x backstop of a 2 s limit: charged about 0.4 s in 4 s wall.
+            // Fewer hogs keep each run-queue wait short (schedstat books run delay only when a wait ends) so
+            // in-flight wait lag cannot push the charge past the 2 s limit even on a loaded host.
+            let _load = hogs(&cpu, 9);
+            let r = run_until(on(&cpu, SPIN), Duration::from_secs(2), source, 2).unwrap();
             println!("starved spinning hang, {source:?}: {r:?}");
             assert_eq!(r.end, None, "{source:?}: judged, not ended at the backstop: {r:?}");
+            assert_eq!(r.backstop, 2);
             let e = r.judged().expect_err("ended at the backstop, not judged");
             assert!(e.starts_with("not judged: ") && e.contains("backstop") && e.contains(" s for a CPU"), "{source:?}: {e}");
             // One spinner: it ran or waited for a CPU all along, its waits read from either source.

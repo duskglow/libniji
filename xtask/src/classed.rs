@@ -80,7 +80,7 @@ fn pair(page0: &[Ref], page1: &[Ref]) -> Result<usize, Vec<String>> {
 }
 
 fn tool(cmd: &mut Command, what: &str) -> Result<String, String> {
-    let out = cmd.output().map_err(|e| format!("{what}: {e}"))?;
+    let out = crate::so::pin_locale(cmd).output().map_err(|e| format!("{what}: {e}"))?;
     if !out.status.success() {
         return Err(format!("{what} failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }

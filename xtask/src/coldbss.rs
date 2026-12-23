@@ -16,7 +16,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::hottext::{archive_headers, Shdr, SHT_NOBITS};
-use crate::run;
+use crate::so::run;
 
 /// Sections from this size on are cold tables (measured on coreutils `printf` in en_US.UTF-8:
 /// 4096 saved 5 of 119 faults per process, 1024 saved 9, 256 saved 7: below 1 KiB the moved
@@ -50,7 +50,7 @@ fn rename(ar: &str, archive: &Path, work: &Path, what: &str, renames: &BTreeMap<
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
     // Members are extracted and replaced by name: a duplicated name would be ambiguous.
-    let names = Command::new(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
+    let names = crate::so::command(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
     let names = String::from_utf8_lossy(&names.stdout).into_owned();
     for m in renames.keys() {
         if names.lines().filter(|l| l == m).count() != 1 {

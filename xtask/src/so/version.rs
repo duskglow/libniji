@@ -209,7 +209,7 @@ pub(super) const LIBC_PRIVATE: &[&str] = &[
 /// Check `libc.so.6`'s dynamic symbol table: every native symbol at its node as the default
 /// version (`name@@NODE`), and no other `niji_` name exported. The number of native symbols.
 pub(super) fn check_native_exports(root: &Path, so: &Path) -> Result<usize, String> {
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} failed", so.display()));
     }
@@ -290,7 +290,7 @@ pub fn binding_errors(readelf: &str, scopes: &BTreeMap<(String, String), String>
 
 /// Check `libc.so.6`'s symbol binding against glibc's (owner ruling 2026-10-10, WEAK-EXPORTS).
 pub(super) fn check_binding(root: &Path, so: &Path) -> Result<usize, String> {
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} failed", so.display()));
     }
@@ -419,7 +419,7 @@ pub fn stale_compat_missing(
 /// Check the exact version set and default version of every export of `so` (library `lib`)
 /// against `spec/abi/versions.tsv` (SO-CHECK-DEFAULT-VERSION). The number of names checked.
 pub(super) fn check_version_sets(root: &Path, so: &Path, lib: &str, have: &BTreeSet<String>, skip: &BTreeSet<String>) -> Result<usize, String> {
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} failed", so.display()));
     }

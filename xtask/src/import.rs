@@ -18,7 +18,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::sha256::sha256_files;
 
@@ -148,7 +148,16 @@ pub(crate) fn entry_errors(listed: &[Entry], found: &[Entry]) -> Vec<String> {
 /// The commit `root` was built from: git when the tree has it, else the `head=` line of the `.synced` file a role
 /// directory carries (it has no .git), else `unknown`. `+dirty` marks uncommitted changes.
 pub(crate) fn commit_of(root: &Path) -> String {
-    let git = |args: &[&str]| Command::new("git").arg("-C").arg(root).args(args).stderr(Stdio::null()).output().ok().filter(|o| o.status.success());
+    let git = |args: &[&str]| {
+        crate::so::command("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+    };
     if let Some(o) = git(&["rev-parse", "HEAD"]) {
         let head = String::from_utf8_lossy(&o.stdout).trim().to_string();
         let dirty = git(&["status", "--porcelain", "--untracked-files=no"]).is_some_and(|o| !o.stdout.is_empty());
@@ -168,7 +177,13 @@ pub(crate) fn commit_of(root: &Path) -> String {
 /// (the tracer). A tool that does not run is a line saying so, which matches only another host without it.
 pub(crate) fn toolchain(root: &Path) -> Vec<String> {
     let out = |cmd: &str, args: &[&str]| -> String {
-        match Command::new(cmd).args(args).current_dir(root).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        match crate::so::command(cmd)
+            .args(args)
+            .current_dir(root)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
             Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
             _ => format!("{cmd}: does not run"),
         }

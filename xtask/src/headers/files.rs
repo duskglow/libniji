@@ -177,12 +177,37 @@ pub(super) const UAPI: &[(&str, &[&str])] = &[
     ("xen", &["/usr/include/xen"]),
 ];
 
-/// Copy each `(source file, path)` to `dst/path`, built in a fresh sibling directory and renamed into place,
-/// so a reader never sees a half-written tree. Two sources giving one path is an error.
+/// Swap `tmp` into `dst` via `backup`, restoring `backup` if the final rename fails so `dst` is never lost.
+pub(super) fn swap_dir(tmp: &Path, dst: &Path, backup: &Path) -> Result<(), String> {
+    let _ = fs::remove_dir_all(backup);
+    let had_dst = dst.symlink_metadata().is_ok();
+    if had_dst {
+        fs::rename(dst, backup).map_err(|e| format!("stage: {}: {e}", dst.display()))?;
+    }
+    if let Err(e) = fs::rename(tmp, dst) {
+        if had_dst {
+            let _ = fs::rename(backup, dst);
+        }
+        return Err(format!("stage: {}: {e}", dst.display()));
+    }
+    if had_dst {
+        let _ = fs::remove_dir_all(backup);
+    }
+    Ok(())
+}
+
+/// Copy each `(source file, path)` to `dst/path`, built in a fresh sibling directory and swapped into place,
+/// so a reader never sees a half-written tree and a failed rename restores the previous tree. Two sources giving
+/// one path is an error.
 pub(super) fn stage_tree(dst: &Path, files: &[(std::path::PathBuf, String)]) -> Result<usize, String> {
     let parent = dst.parent().ok_or("stage: no parent")?;
-    let tmp = parent.join(format!(".{}.{}", dst.file_name().and_then(|n| n.to_str()).unwrap_or("stage"), std::process::id()));
+    fs::create_dir_all(parent).map_err(|e| format!("stage: {}: {e}", parent.display()))?;
+    let name = dst.file_name().and_then(|n| n.to_str()).unwrap_or("stage");
+    let pid = std::process::id();
+    let tmp = parent.join(format!(".{name}.{pid}"));
+    let backup = parent.join(format!(".{name}.{pid}.bak"));
     let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).map_err(|e| format!("stage: {}: {e}", tmp.display()))?;
     let mut seen = BTreeSet::new();
     for (src, rel) in files {
         if !seen.insert(rel.as_str()) {
@@ -190,13 +215,19 @@ pub(super) fn stage_tree(dst: &Path, files: &[(std::path::PathBuf, String)]) -> 
             return Err(format!("stage: {rel} comes from two trees (the second is {})", src.display()));
         }
         let to = tmp.join(rel);
-        fs::create_dir_all(to.parent().ok_or("stage: no parent")?).map_err(|e| e.to_string())?;
-        fs::copy(src, &to).map_err(|e| format!("stage: {}: {e}", src.display()))?;
+        if let Err(e) = fs::create_dir_all(to.parent().ok_or("stage: no parent")?) {
+            let _ = fs::remove_dir_all(&tmp);
+            return Err(e.to_string());
+        }
+        if let Err(e) = fs::copy(src, &to) {
+            let _ = fs::remove_dir_all(&tmp);
+            return Err(format!("stage: {}: {e}", src.display()));
+        }
     }
-    if dst.exists() {
-        fs::remove_dir_all(dst).map_err(|e| format!("stage: {}: {e}", dst.display()))?;
+    if let Err(e) = swap_dir(&tmp, dst, &backup) {
+        let _ = fs::remove_dir_all(&tmp);
+        return Err(e);
     }
-    fs::rename(&tmp, dst).map_err(|e| format!("stage: {}: {e}", dst.display()))?;
     Ok(files.len())
 }
 

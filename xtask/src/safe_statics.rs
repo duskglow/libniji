@@ -17,7 +17,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// One `safe static` declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +70,23 @@ pub(crate) fn size_of(ty: &str) -> Result<u64, String> {
     })
 }
 
+/// The string value of `#[link_name = "..."]` or Rust 2024 `#[unsafe(link_name = "...")]`, tolerant of whitespace.
+fn link_name_attr(line: &str) -> Option<&str> {
+    let rest = line.trim().strip_prefix("#[")?.trim_start();
+    let (rest, wrapped) = match rest.strip_prefix("unsafe").and_then(|r| r.trim_start().strip_prefix('(')) {
+        Some(r) => (r.trim_start(), true),
+        None => (rest, false),
+    };
+    let rest = rest.strip_prefix("link_name")?.trim_start().strip_prefix('=')?.trim_start();
+    let (val, mut tail) = rest.strip_prefix('"')?.split_once('"')?;
+    tail = tail.trim_start();
+    if wrapped {
+        tail = tail.strip_prefix(')')?.trim_start();
+    }
+    let after = tail.strip_prefix(']')?.trim();
+    (after.is_empty() || after.starts_with("//")).then_some(val)
+}
+
 /// The `safe static` declarations of one Rust source text (`file` names it in `Decl::at`).
 pub(crate) fn decls_in(file: &str, text: &str) -> Result<Vec<Decl>, String> {
     let lines: Vec<&str> = text.lines().collect();
@@ -84,13 +100,13 @@ pub(crate) fn decls_in(file: &str, text: &str) -> Result<Vec<Decl>, String> {
         let at = format!("{file}:{}", i + 1);
         let decl = rest.strip_suffix(';').ok_or_else(|| format!("{at}: a `safe static` declaration must fit on one line"))?;
         let (name, ty) = decl.split_once(':').ok_or_else(|| format!("{at}: no `: TYPE` in `{l}`"))?;
-        // The attributes and doc comments right above it: a `#[link_name = "..."]` there names the symbol.
+        // The attributes and doc comments right above it: `#[link_name = "..."]` or `#[unsafe(link_name = "...")]`.
         let mut sym = name.trim().to_string();
         for prev in lines[..i].iter().rev().map(|p| p.trim()) {
             if !(prev.starts_with("#[") || prev.starts_with("///") || prev.starts_with("//")) {
                 break;
             }
-            if let Some(v) = prev.strip_prefix("#[link_name = \"").and_then(|v| v.split('"').next()) {
+            if let Some(v) = link_name_attr(prev) {
                 sym = v.to_string();
             }
         }
@@ -181,7 +197,7 @@ pub(crate) fn problems(decls: &[Decl], defs: &BTreeMap<String, Vec<Def>>) -> Vec
 }
 
 fn readelf(path: &Path) -> Result<String, String> {
-    let o = Command::new("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
+    let o = crate::so::command("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
     if !o.status.success() {
         return Err(format!("readelf -sW {}: {}", path.display(), String::from_utf8_lossy(&o.stderr).trim()));
     }
@@ -232,7 +248,15 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         for src in sources(root, &ds)? {
             let stem = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let obj = dir.join(format!("{stem}.o"));
-            let o = Command::new(&cc).args(["-c", "-O2", "-fPIC", "-DNIJI_EXPORT", "-DNIJI_RUNTIME"]).arg("-I").arg(root.join("csys/include")).arg(&src).arg("-o").arg(&obj).output().map_err(|e| format!("{cc}: {e}"))?;
+            let o = crate::so::command(&cc)
+                .args(["-c", "-O2", "-fPIC", "-DNIJI_EXPORT", "-DNIJI_RUNTIME"])
+                .arg("-I")
+                .arg(root.join("csys/include"))
+                .arg(&src)
+                .arg("-o")
+                .arg(&obj)
+                .output()
+                .map_err(|e| format!("{cc}: {e}"))?;
             if !o.status.success() {
                 return Err(format!("safe-statics: compiling {}: {}", src.display(), String::from_utf8_lossy(&o.stderr).trim()));
             }
@@ -287,15 +311,35 @@ mod tests {
         assert!(size_of("[u8; UNKNOWN]").is_err());
     }
 
-    /// no spec clause (tooling): declarations with and without `link_name`; comments are not declarations.
+    /// no spec clause (tooling): declarations with and without `link_name` (including Rust 2024 `#[unsafe(link_name = "...")]`); comments are not declarations.
     #[test]
     fn declarations_are_read_with_their_link_names() {
-        let src = "extern \"C\" {\n    /// doc\n    #[cfg(not(test))]\n    #[link_name = \"__tag\"]\n    pub(crate) safe static TAG: [u8; 4];\n    // safe static not_one: u8;\n    pub safe static environ: AtomicUsize;\n    pub(crate) static marker: u8;\n}\n";
+        let src = concat!(
+            "unsafe extern \"C\" {\n",
+            "    /// doc\n",
+            "    #[cfg(not(test))]\n",
+            "    #[link_name = \"__tag\"]\n",
+            "    pub(crate) safe static TAG: [u8; 4];\n",
+            "    #[unsafe(link_name = \"__tag24\")]\n",
+            "    pub(crate) safe static TAG24: [u8; 4];\n",
+            "    #[ unsafe ( link_name = \"__spaced\" ) ] // trailing comment\n",
+            "    pub(crate) safe static SPACED: u64;\n",
+            "    // safe static not_one: u8;\n",
+            "    pub safe static environ: AtomicUsize;\n",
+            "    pub(crate) static marker: u8;\n",
+            "}\n",
+        );
         let d = decls_in("f.rs", src).expect("parses");
         assert_eq!(d, vec![
             Decl { at: "f.rs:5".into(), sym: "__tag".into(), ty: "[u8; 4]".into() },
-            Decl { at: "f.rs:7".into(), sym: "environ".into(), ty: "AtomicUsize".into() },
+            Decl { at: "f.rs:7".into(), sym: "__tag24".into(), ty: "[u8; 4]".into() },
+            Decl { at: "f.rs:9".into(), sym: "__spaced".into(), ty: "u64".into() },
+            Decl { at: "f.rs:11".into(), sym: "environ".into(), ty: "AtomicUsize".into() },
         ]);
+        assert_eq!(link_name_attr("#[unsafe(link_name=\"compact\")]"), Some("compact"));
+        assert_eq!(link_name_attr("#[unsafe(link_name = \"missing_paren\"]"), None);
+        assert_eq!(link_name_attr("#[link_name = \"extra_paren\")]"), None);
+        assert_eq!(link_name_attr("#[unsafe_other(link_name = \"nope\")]"), None);
         assert!(decls_in("f.rs", "    pub safe static x:\n        u8;\n").is_err(), "a split declaration is refused");
     }
 

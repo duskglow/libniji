@@ -17,7 +17,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::process::Command;
 
 /// The non-exported data the release library may reach through the GOT, by reason. Each is defined outside Rust
 /// (in C, in assembly or by the linker) or is a weak reference the link may leave undefined; Rust names such an
@@ -78,7 +77,7 @@ pub struct Counts {
 /// The check on the archive `libc.so.6` was linked from and the linked object.
 pub fn check(archive: &Path, so: &Path) -> Result<Counts, String> {
     let text = |args: &[&str], f: &Path| -> Result<String, String> {
-        let o = Command::new("readelf").args(args).arg(f).output().map_err(|e| format!("readelf: {e}"))?;
+        let o = crate::so::command("readelf").args(args).arg(f).output().map_err(|e| format!("readelf: {e}"))?;
         if !o.status.success() {
             return Err(format!("readelf {args:?} {} failed", f.display()));
         }

@@ -28,7 +28,7 @@ pub(super) fn check_placement(root: &Path, release: &Path) -> Result<(), String>
     let libm_only: BTreeSet<&String> = libm.iter().filter(|s| !libc.contains(*s) && !LIBC_A_LIBM_NAMES.contains(&s.as_str())).collect();
     let libc_a = defined(&release.join("libc.a"))?;
     let libm_a = defined(&release.join("libm.a"))?;
-    let out = Command::new("nm").args(["-u", "-P"]).arg(release.join("libc.a")).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-u", "-P"]).arg(release.join("libc.a")).output().map_err(|e| format!("nm: {e}"))?;
     let needs: BTreeSet<String> = String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.split_whitespace().next()).filter(|s| !s.ends_with(':')).map(str::to_string).collect();
     let mut errors = Vec::new();
     errors.extend(libm_only.iter().filter(|s| libc_a.contains(**s)).map(|s| format!("libc.a defines {s}, which glibc's libc.a does not (libm.so.6 only)")));
@@ -48,7 +48,7 @@ pub(super) fn check_placement(root: &Path, release: &Path) -> Result<(), String>
 
 /// The names a shared object defines in its dynamic symbol table, without `@VERSION` suffixes.
 pub(super) fn dynamic_names(path: &Path) -> Result<BTreeSet<String>, String> {
-    let out = Command::new("nm").args(["-D", "--defined-only", "-P"]).arg(path).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-D", "--defined-only", "-P"]).arg(path).output().map_err(|e| format!("nm: {e}"))?;
     if !out.status.success() {
         return Err(format!("nm -D {} failed", path.display()));
     }
@@ -134,12 +134,12 @@ pub(super) fn build_nonshared(root: &Path, cc: &str, release: &Path) -> Result<(
             .arg(format!("{member}.c"))
             .arg("-o")
             .arg(&obj))?;
-        let out = Command::new("readelf").arg("-sW").arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
+        let out = command("readelf").arg("-sW").arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
         let errors = nonshared_member_errors(&String::from_utf8_lossy(&out.stdout), names);
         if !out.status.success() || !errors.is_empty() {
             return Err(format!("libc_nonshared.a member {member}.o: {}", errors.join("; ")));
         }
-        let out = Command::new("readelf").arg("-SW").arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
+        let out = command("readelf").arg("-SW").arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
         let errors = nonshared_notice_errors(&String::from_utf8_lossy(&out.stdout), member, notice);
         if !out.status.success() || !errors.is_empty() {
             return Err(format!("libc_nonshared.a member {member}.o: {}", errors.join("; ")));
@@ -215,7 +215,7 @@ pub(crate) fn libresolv_object(root: &Path, ar: &str, profile: Profile, libc_so:
     run(rename.arg(&all).arg(&renamed))?;
     run(Command::new("objcopy").arg("--strip-unneeded").arg(KEEP_DEBUG_SECTIONS).arg(format!("--keep-global-symbols={}", keep.display())).arg(&renamed).arg(&obj))?;
 
-    let out = Command::new("nm").args(["-P"]).arg(&obj).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-P"]).arg(&obj).output().map_err(|e| format!("nm: {e}"))?;
     let mut defined = BTreeSet::new();
     let mut undefined = BTreeSet::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
@@ -290,7 +290,7 @@ pub(crate) fn empty_archive(ar: &str, dst: &Path) -> Result<(), String> {
 pub(super) fn localize_builtins(ar: &str, archive: &Path, names: &Path, work: &Path) -> Result<(), String> {
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
-    let listing = Command::new(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
+    let listing = command(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
     let builtins: Vec<String> = String::from_utf8_lossy(&listing.stdout).lines().filter(|m| m.contains("compiler_builtins")).map(str::to_string).collect();
     if builtins.is_empty() {
         return Ok(());
@@ -313,7 +313,7 @@ pub(super) fn builtins_c_members(listing: &str) -> BTreeSet<String> {
 /// else the `rustc` that `root` resolves (rustup reads the same toolchain file cargo does).
 pub(super) fn toolchain_builtins_c_members(ar: &str, root: &Path) -> Result<BTreeSet<String>, String> {
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
-    let out = Command::new(&rustc).current_dir(root).args(["--print", "target-libdir"]).output().map_err(|e| format!("{rustc}: {e}"))?;
+    let out = command(&rustc).current_dir(root).args(["--print", "target-libdir"]).output().map_err(|e| format!("{rustc}: {e}"))?;
     if !out.status.success() {
         return Err(format!("{rustc} --print target-libdir failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -330,7 +330,7 @@ pub(super) fn toolchain_builtins_c_members(ar: &str, root: &Path) -> Result<BTre
     }
     let mut members = BTreeSet::new();
     for rlib in &rlibs {
-        let listing = Command::new(ar).arg("t").arg(rlib).output().map_err(|e| format!("ar: {e}"))?;
+        let listing = command(ar).arg("t").arg(rlib).output().map_err(|e| format!("ar: {e}"))?;
         if !listing.status.success() {
             return Err(format!("ar t {} failed", rlib.display()));
         }
@@ -417,7 +417,7 @@ pub(super) fn drop_unneeded_builtins_c(ar: &str, archive: &Path, c_members: &BTr
         .filter(|(m, _)| c_members.contains(m))
         .filter_map(|(m, h)| h.iter().find(|s| startup_section(&s.name)).map(|s| (m.clone(), s.name.clone())))
         .collect();
-    let nm = Command::new("nm").arg("-P").arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+    let nm = command("nm").arg("-P").arg(archive).output().map_err(|e| format!("nm: {e}"))?;
     if !nm.status.success() {
         return Err(format!("nm -P {} failed", archive.display()));
     }
@@ -477,7 +477,7 @@ pub(super) fn leave_out_builtins_c(ar: &str, root: &Path, archive: &Path, what: 
 pub(super) fn shared_personality_ref(ar: &str, archive: &Path, work: &Path) -> Result<(), String> {
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
-    let listing = Command::new(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
+    let listing = command(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
     let own: Vec<String> = String::from_utf8_lossy(&listing.stdout).lines().filter(|m| m.starts_with("c-") && m.ends_with(".rcgu.o")).map(str::to_string).collect();
     if own.is_empty() {
         return Ok(());

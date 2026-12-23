@@ -254,7 +254,7 @@ pub fn mark_archive(path: &Path) -> Result<usize, String> {
     if let Some(out) = out {
         fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))?;
         let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-        let s = std::process::Command::new(&ar).arg("s").arg(path).status().map_err(|e| format!("{ar}: {e}"))?;
+        let s = crate::so::command(&ar).arg("s").arg(path).status().map_err(|e| format!("{ar}: {e}"))?;
         if !s.success() {
             return Err(format!("{ar} s {}: {s}", path.display()));
         }

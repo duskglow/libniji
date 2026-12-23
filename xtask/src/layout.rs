@@ -203,7 +203,7 @@ fn bare_insn(insn: &str) -> &str {
 }
 
 fn tool(cmd: &mut Command, what: &str) -> Result<String, String> {
-    let out = cmd.output().map_err(|e| format!("layout: {what}: {e}"))?;
+    let out = crate::so::pin_locale(cmd).output().map_err(|e| format!("layout: {what}: {e}"))?;
     if !out.status.success() {
         return Err(format!("layout: {what} failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -1036,7 +1036,13 @@ fn foreign_compiler(channel: Option<&str>, vv: Option<&str>, profile: &str) -> O
 fn compiler_identity(root: &Path) -> (Option<String>, Option<String>) {
     let channel = std::fs::read_to_string(root.join("rust-toolchain.toml")).ok().and_then(|t| t.lines().filter_map(|l| l.trim().strip_prefix("channel")).find_map(|v| v.split('"').nth(1).map(str::to_string)));
     let rustc = std::env::var_os("RUSTC").filter(|r| !r.is_empty()).unwrap_or_else(|| "rustc".into());
-    let vv = Command::new(rustc).current_dir(root).arg("-vV").output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let vv = crate::so::command(rustc)
+        .current_dir(root)
+        .arg("-vV")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     (channel, vv)
 }
 

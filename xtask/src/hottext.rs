@@ -690,7 +690,7 @@ fn group_as(ar: &str, archive: &Path, list: &Path, work: &Path, layout: Layout, 
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
     let archive = fs::canonicalize(archive).map_err(|e| e.to_string())?;
-    let listed = Command::new(ar).arg("t").arg(&archive).output().map_err(|e| format!("ar t: {e}"))?;
+    let listed = crate::so::command(ar).arg("t").arg(&archive).output().map_err(|e| format!("ar t: {e}"))?;
     let members: Vec<String> = String::from_utf8_lossy(&listed.stdout).lines().map(str::to_string).collect();
     if members.iter().collect::<BTreeSet<_>>().len() != members.len() {
         return Err(format!("{}: duplicate member names; cannot extract them safely", archive.display()));

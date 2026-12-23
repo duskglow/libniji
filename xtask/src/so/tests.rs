@@ -1690,3 +1690,29 @@ fn string_tables_count_relocations_into_rodata() {
         );
     }
 }
+
+/// no spec clause (tooling): product build child processes pin `LC_ALL=C.UTF-8` and clear inherited locale overrides
+/// (`LANG`, `LANGUAGE`, `LC_*`) so host locale variables cannot alter build outputs or cache keys.
+#[test]
+fn product_build_commands_pin_locale_to_c_utf8() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let cmd = LIBC_BUILD.command(root, &root.join("target/product"), Profile::Fast, None);
+    let envs: BTreeMap<String, Option<String>> = cmd
+        .get_envs()
+        .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
+        .collect();
+    assert_eq!(envs.get("LC_ALL").and_then(Option::as_deref), Some("C.UTF-8"));
+    for k in ["LANG", "LANGUAGE", "LC_COLLATE", "LC_CTYPE", "LC_MESSAGES"] {
+        assert_eq!(envs.get(k), Some(&None), "{k} must be removed from product build commands");
+    }
+    let mut probe = Command::new("sh");
+    probe
+        .args(["-c", "printf '%s|%s|%s|%s' \"${LC_ALL:-}\" \"${LANG:-}\" \"${LC_COLLATE:-}\" \"${LANGUAGE:-}\""])
+        .env("LANG", "de_DE.UTF-8")
+        .env("LC_ALL", "de_DE.UTF-8")
+        .env("LC_COLLATE", "de_DE.UTF-8")
+        .env("LANGUAGE", "de");
+    let out = pin_locale(&mut probe).output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "C.UTF-8|||");
+}

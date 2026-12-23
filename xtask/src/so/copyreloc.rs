@@ -141,7 +141,7 @@ pub fn move_copy_objects(ar: &str, archive: &Path, work: &Path, exported: &BTree
     String> {
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let listing = Command::new(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
+    let listing = command(ar).arg("t").arg(archive).output().map_err(|e| format!("ar: {e}"))?;
     let members: Vec<String> = String::from_utf8_lossy(&listing.stdout).lines().map(str::to_string).collect();
     run(Command::new(ar).current_dir(work).arg("x").arg(archive))?;
     let (mut changed, mut names) = (Vec::new(), Vec::new());
@@ -221,7 +221,7 @@ pub fn copy_object_errors(readelf_sw: &str, dynsyms: &str) -> Result<usize, Stri
 
 /// [`copy_object_errors`] on the linked `so`.
 pub(super) fn check_copy_objects(so: &Path) -> Result<usize, String> {
-    let out = |args: &[&str]| Command::new("readelf").args(args).arg(so).output()
+    let out = |args: &[&str]| command("readelf").args(args).arg(so).output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).map_err(|e| format!("readelf: {e}"));
     copy_object_errors(&out(&["-SW"])?, &out(&["-W", "--dyn-syms"])?).map_err(|e| format!("{}: {e}", so.display()))
 }

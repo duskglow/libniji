@@ -51,7 +51,7 @@ pub(super) const BOOT_ANCHOR_TARGET: &str = "__ehdr_start";
 /// runs that function before its GOT is relocated: a GOT-indirect read there returns the
 /// link-time address (a weak declaration of the symbol makes the compiler emit one).
 pub(super) fn boot_anchor_pc_relative(archive: &Path) -> Result<(), String> {
-    let out = Command::new("readelf").args(["-rsW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-rsW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -rs {} failed", archive.display()));
     }
@@ -88,7 +88,7 @@ pub fn boot_anchor_errors(readelf: &str) -> Result<(), String> {
 /// D-27.10: the static-PIE start object (`niji-rcrt1.o`) runs before the executable is
 /// relocated, so it has no GOT-typed relocation (a GOT slot still holds a link-time address).
 pub(super) fn start_object_pc_relative(object: &Path) -> Result<(), String> {
-    let out = Command::new("readelf").args(["-rW"]).arg(object).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-rW"]).arg(object).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -r {} failed", object.display()));
     }
@@ -118,7 +118,7 @@ pub(super) const STATIC_PIE_START: &str = "niji_start_main_static_pie";
 
 /// Symbols defined (globally) in an archive or object, by `nm`.
 pub(super) fn defined(path: &Path) -> Result<BTreeSet<String>, String> {
-    let out = Command::new("nm").args(["-g", "--defined-only", "-P"]).arg(path).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-g", "--defined-only", "-P"]).arg(path).output().map_err(|e| format!("nm: {e}"))?;
     if !out.status.success() {
         return Err(format!("nm {} failed", path.display()));
     }
@@ -130,7 +130,7 @@ pub(super) fn defined(path: &Path) -> Result<BTreeSet<String>, String> {
 /// `libc.so.6`'s only other non-default exports are the opt-in's registered pairs
 /// ([`owner_registered`]); [`take_owner_node`] checks that each of them is exported, non-default.
 pub(super) fn check_compat_exports(root: &Path, so: &Path, lib: &str, compat: &[crate::compat::Entry]) -> Result<usize, String> {
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} failed", so.display()));
     }
@@ -164,7 +164,7 @@ pub(super) fn exclude_link_edges(archive: &Path) -> Result<usize, String> {
     let pattern = format!(".data.rel.ro.*{LINK_EDGE}*");
     run(Command::new(&objcopy).arg(format!("--set-section-flags={pattern}=contents,exclude")).arg(archive))?;
     run(Command::new(std::env::var("AR").unwrap_or_else(|_| "ar".into())).arg("s").arg(archive))?;
-    let out = Command::new("readelf").args(["-SW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-SW"]).arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout);
     let mut found = 0;
     for l in text.lines().filter(|l| l.contains(LINK_EDGE)) {
@@ -187,7 +187,7 @@ pub(super) fn exclude_link_edges(archive: &Path) -> Result<usize, String> {
 
 /// `so` carries no link-edge word (D-22.16): no symbol named `NIJI_LINK_EDGE_*`.
 pub(super) fn check_no_link_edge(so: &Path) -> Result<(), String> {
-    let out = Command::new("nm").arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").arg(so).output().map_err(|e| format!("nm: {e}"))?;
     match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.contains(LINK_EDGE)) {
         Some(l) => Err(format!("{} carries a link-edge word: {l}", so.display())),
         None => Ok(()),
@@ -216,7 +216,7 @@ pub(super) fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -
     fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
     // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>` (the value is blank when undefined).
     let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
-        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        let out = command("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
         Ok(String::from_utf8_lossy(&out.stdout)
             .lines()
             .filter_map(|l| {
@@ -276,7 +276,7 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
     fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
     // `nm -A` lines: `<archive>:<member>:<value> <kind> <name>`: (member, kind, name).
     let nm = |args: &[&str]| -> Result<Vec<(String, String, String)>, String> {
-        let out = Command::new("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+        let out = command("nm").args(["-A"]).args(args).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
         Ok(String::from_utf8_lossy(&out.stdout)
             .lines()
             .filter_map(|l| {
@@ -311,7 +311,7 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
                 return Err(format!("{m}: no weak function realloc"));
             }
             // `objdump -r` lines: `<offset> <type> <symbol>[+-]<addend>`.
-            let out = Command::new("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
+            let out = command("objdump").arg("-r").arg(&obj).output().map_err(|e| format!("objdump: {e}"))?;
             let text = String::from_utf8_lossy(&out.stdout);
             let calls: Vec<&str> = text
                 .lines()
@@ -399,8 +399,8 @@ fn load_rows(phdrs: &str) -> Vec<(u64, u64, String)> {
 /// D-X.288: `so`'s PT_LOADs leave no page unmapped between them ([`segment_gap_errors`]), and the zero lead that
 /// closes the gap is read-only file data ([`ro_lead_errors`]).
 pub(super) fn check_segment_gaps(so: &Path) -> Result<(), String> {
-    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     segment_gap_errors(&String::from_utf8_lossy(&ph.stdout))
         .and_then(|()| ro_lead_errors(&String::from_utf8_lossy(&secs.stdout)))
         .map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
@@ -452,13 +452,13 @@ pub const LIBC_SO_STARTUP_RO: &str = ".startup_ro";
 /// VALGRIND-DBG-RODATA (D-X.150): `so` has at most one section whose name starts with `.rodata`, and it is
 /// `.rodata` (what valgrind's reader needs of a shared object with a separate debug file, [`LIBC_SO_STARTUP_RO`]).
 pub(super) fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     debug_reader_rodata_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (LIBC_SO_STARTUP_RO in xtask so)", so.display()))
 }
 
 /// After-build check: no member of the shipped `libc.a` has a `.debug_*` section.
 pub(super) fn check_archive_nodebug(archive: &Path) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !secs.status.success() {
         return Err(format!("readelf -SW {}: {}", archive.display(), String::from_utf8_lossy(&secs.stderr).trim()));
     }
@@ -515,7 +515,7 @@ pub(super) const RELRO_DYNAMIC_LAST: &str = "SECTIONS\n{\n  .dynamic : { *(.dyna
 
 /// `.lbss` of `so` starts on the page `.bss` ends on ([`lbss_head_errors`]).
 pub(super) fn check_lbss_head(so: &Path) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     lbss_head_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (xtask/src/coldbss.rs move_page_cold)", so.display()))
 }
 
@@ -539,7 +539,7 @@ pub fn lbss_head_errors(sections: &str) -> Result<(), String> {
 
 /// LDSO-NO-TAIL-ZERO: no PT_LOAD of `so` leaves the loader bytes to zero on its last file page ([`RW_FILE_TO_PAGE_END`]).
 pub(super) fn check_rw_file_page_end(so: &Path) -> Result<(), String> {
-    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     rw_file_tail_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (RW_FILE_TO_PAGE_END in xtask so)", so.display()))
 }
 
@@ -595,7 +595,7 @@ pub(super) fn libc_dynamic_list() -> String {
 /// symbolic relocations (all names) for the build log.
 pub(super) fn check_self_binding(so: &Path) -> Result<usize, String> {
     let text = |args: &[&str]| -> Result<String, String> {
-        let o = Command::new("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+        let o = command("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
     self_binding_errors(&text(&["-rW"])?, &text(&["--dyn-syms", "-W"])?).map_err(|e| format!("{}: {e} (LIBC_PREEMPTIBLE in xtask so)", so.display()))
@@ -638,7 +638,7 @@ pub fn self_binding_errors(relocs: &str, dynsyms: &str) -> Result<usize, String>
 
 /// DYN-START-RING: `so` has exactly one executable PT_LOAD ([`PLT_AFTER_TEXT`]).
 pub(super) fn check_executable_segment(so: &Path) -> Result<(), String> {
-    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     executable_segment_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (PLT_AFTER_TEXT in xtask so)", so.display()))
 }
 
@@ -709,7 +709,7 @@ pub fn dynamic_targets(secs: &[Section], bytes: &[u8]) -> Result<Vec<u64>, Strin
 /// into RELRO write no more pages than its relocated sections need together. Each error names its fix site.
 /// Returns `so`'s RELRO map ([`relro_map`]) from the same read, for the bound of D-X.1002.
 pub(super) fn check_relocated_data(so: &Path) -> Result<RelroMap, String> {
-    let out = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("{}: readelf -SW failed: {}", so.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -883,7 +883,7 @@ pub fn relro_pages_errors(map: &RelroMap, bound: u64, mode: RatchetMode) -> Resu
 /// ([`switch_table_errors`]). Returns the words and, under `mode` [`RatchetMode::Report`], a warning per count off
 /// its bound.
 pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(usize, Vec<String>), String> {
-    let out = Command::new("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").arg("-SsrW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("{}: readelf -SsrW failed: {}", archive.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -1029,8 +1029,8 @@ pub fn string_table_errors(text: &str, bound: usize, mode: RatchetMode) -> Resul
 
 /// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
-    let ph = Command::new("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     read_only_segment_errors(&String::from_utf8_lossy(&ph.stdout), &String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e} (RODATA1_FIRST in xtask so)", so.display()))
 }
 
@@ -1063,7 +1063,7 @@ pub fn read_only_segment_errors(phdrs: &str, sections: &str) -> Result<(), Strin
 /// D-22.21: libc.so.6 neither imports nor refers to [`STATIC_UNWINDER`] (it finds the unwinder
 /// with `dlsym` at a thread's exit, D-22.19): no symbol and no start-up lookup.
 pub(super) fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
-    let out = Command::new("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").arg("-D").arg(so).output().map_err(|e| format!("nm: {e}"))?;
     match String::from_utf8_lossy(&out.stdout).lines().find(|l| l.split_whitespace().last().is_some_and(|s| STATIC_UNWINDER.contains(&s) || s == REALLOC_OWN_NAME)) {
         Some(l) => Err(format!("{} refers to the unwinder or exports the routing marker: {l} (D-22.21, D-X.225)", so.display())),
         None => Ok(()),
@@ -1074,8 +1074,8 @@ pub(super) fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
 /// anchor came first in the link) and holds every object the interpreter reads
 /// ([`crate::startup_ro::LOADER_READ`]).
 pub(super) fn check_rodata1_anchor(so: &Path, align: u64) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
-    let syms = Command::new("nm").args(["-D", "-S", "--defined-only"]).arg(so).output().map_err(|e| format!("nm: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let syms = command("nm").args(["-D", "-S", "--defined-only"]).arg(so).output().map_err(|e| format!("nm: {e}"))?;
     rodata1_anchor_errors(&String::from_utf8_lossy(&secs.stdout), &String::from_utf8_lossy(&syms.stdout), align).map_err(|e| format!("{}: {e} (csys/src/machine/entry.S NIJI_LIBC_SO, xtask/src/startup_ro.rs)", so.display()))
 }
 

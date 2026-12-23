@@ -167,7 +167,7 @@ impl Gen<'_> {
     fn shows_typedef(&self, name: &str, ty: &str) -> bool {
         let row = |n: &str, kind: &str| self.t.vis_row(&self.header, n, kind);
         let (Some(f), Some(t)) = (row(name, "function"), row(ty, "typedef")) else { return false };
-        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        let all = all_mask(self.t.lv.ids.len());
         let care = all & !self.dont_care(name, "function") & !self.fortify_mask();
         let mask = |r: &BTreeMap<String, String>| mask_of(&self.t.lv, &r["configs"]).unwrap_or(0);
         let (fm, tm) = (mask(f), mask(t));
@@ -372,7 +372,7 @@ impl Gen<'_> {
         } else if self.t.nonzero_noreturn.contains_key(name) {
             self.errors.push(format!("{}: {name}: noreturn nonzero:K with more than one symbol is not supported", self.header));
         } else {
-            let all = (1u64 << self.t.lv.ids.len()) - 1;
+            let all = all_mask(self.t.lv.ids.len());
             // `addr` probes run in no fortify configuration (callsites.tsv): those do not decide the symbol.
             let care = all & !self.t.lv.reject & !self.fortify_mask();
             let redirects: BTreeMap<String, BTreeMap<String, String>> = match tsv(self.root, REDIRECTS) {

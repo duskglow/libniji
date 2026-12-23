@@ -10,7 +10,7 @@ pub(super) fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
     let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
     let src = fs::canonicalize(src).map_err(|e| e.to_string())?;
-    let listed = Command::new(&ar).arg("t").arg(&src).output().map_err(|e| format!("ar t: {e}"))?;
+    let listed = command(&ar).arg("t").arg(&src).output().map_err(|e| format!("ar t: {e}"))?;
     let members: Vec<String> = String::from_utf8_lossy(&listed.stdout).lines().map(str::to_string).collect();
     if members.iter().collect::<BTreeSet<_>>().len() != members.len() {
         return Err(format!("{}: duplicate member names; cannot extract them safely", src.display()));
@@ -44,7 +44,7 @@ pub(super) type SymRow = (String, String, String, String, String);
 
 /// `readelf -sW` of `obj`: every defined symbol.
 pub(super) fn symbols_of(obj: &Path) -> Result<Vec<SymRow>, String> {
-    let out = Command::new("readelf").args(["-sW"]).arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-sW"]).arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -s {} failed", obj.display()));
     }
@@ -106,7 +106,7 @@ pub(super) fn exported_rust_std(text: &str) -> Vec<String> {
 
 /// `exported_rust_std` over the archive at `archive`, as an error naming the first few.
 pub(super) fn rust_symbols_stay_local(archive: &Path) -> Result<(), String> {
-    let out = Command::new("nm").args(["-g", "-C", "--defined-only"]).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-g", "-C", "--defined-only"]).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
     let found = exported_rust_std(&String::from_utf8_lossy(&out.stdout));
     if found.is_empty() {
         return Ok(());
@@ -130,7 +130,7 @@ pub(super) fn weaken_archive(src: &Path, work: &Path, dst: &Path) -> Result<(usi
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
     let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
     let src = fs::canonicalize(src).map_err(|e| e.to_string())?;
-    let listed = Command::new(&ar).arg("t").arg(&src).output().map_err(|e| format!("ar t: {e}"))?;
+    let listed = command(&ar).arg("t").arg(&src).output().map_err(|e| format!("ar t: {e}"))?;
     let members: Vec<String> = String::from_utf8_lossy(&listed.stdout).lines().map(str::to_string).collect();
     let unique: BTreeSet<&String> = members.iter().collect();
     if unique.len() != members.len() {
@@ -352,7 +352,7 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     fs::write(&names, localize).map_err(|e| e.to_string())?;
     // The library's own calls of such a name (`fma`, from `mul_add`) go to a private name for the
     // builtins copy, so a static program without `-lm` still links.
-    let undef = Command::new("nm").args(["-u", "-P"]).arg(&archive).output().map_err(|e| format!("nm: {e}"))?;
+    let undef = command("nm").args(["-u", "-P"]).arg(&archive).output().map_err(|e| format!("nm: {e}"))?;
     let needs: BTreeSet<String> = String::from_utf8_lossy(&undef.stdout).lines().filter_map(|l| l.split_whitespace().next()).map(str::to_string).collect();
     let private: Vec<&String> = libm_only.iter().filter(|s| needs.contains(*s) && !LIBC_A_LIBM_NAMES.contains(&s.as_str())).collect();
     if !private.is_empty() {
@@ -414,7 +414,7 @@ pub fn trace_lists_dir(product: &Path, profile: Profile) -> std::path::PathBuf {
 pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Result<(), String> {
     let lists = trace_lists_dir(product, profile);
     let tracer = std::env::var("HOTTEXT_GDB").unwrap_or_else(|_| "gdb".into());
-    let usable = Command::new(&tracer).args(["-nx", "-batch", "-ex", "python print(1)"]).output();
+    let usable = command(&tracer).args(["-nx", "-batch", "-ex", "python print(1)"]).output();
     if !usable.as_ref().is_ok_and(|o| o.status.success()) {
         let why = match usable {
             Ok(o) => format!("{tracer} -batch failed ({}): {}", o.status, String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("")),
@@ -464,7 +464,8 @@ pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Res
     let before = tracked_files(root)?;
     // HOT-TRACER-COST-2: the trace's own `step:` line (also when it failed): its share of the build shows in every log.
     let started = std::time::Instant::now();
-    let st = Command::new("bash")
+    let mut regen = Command::new("bash");
+    pin_locale(&mut regen)
         .arg(root.join("tools/hottext/regen.sh"))
         .arg(root)
         .arg("--products")
@@ -474,9 +475,8 @@ pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Res
         .env(crate::hotlists::ENV, &lists)
         .current_dir(root)
         .stdout(logf)
-        .stderr(errf)
-        .status()
-        .map_err(|e| format!("tools/hottext/regen.sh: {e}"))?;
+        .stderr(errf);
+    let st = regen.status().map_err(|e| format!("tools/hottext/regen.sh: {e}"))?;
     println!("{}", phase_line("trace-at-build", started.elapsed()));
     // A build never writes the tree: the trace's lists go to `lists` only, and the hand-kept inputs stay
     // as committed (a regen.sh step that rewrites one in place would dirty every trace-mode build).
@@ -656,7 +656,7 @@ pub(super) fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) ->
     let _ = fs::remove_dir_all(work);
     fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
     let members = |a: &Path| -> Result<Vec<String>, String> {
-        let o = Command::new(&ar).arg("t").arg(a).output().map_err(|e| format!("{ar} t: {e}"))?;
+        let o = command(&ar).arg("t").arg(a).output().map_err(|e| format!("{ar} t: {e}"))?;
         Ok(String::from_utf8_lossy(&o.stdout).lines().map(str::to_string).collect())
     };
     let first = members(archive)?.into_iter().next().ok_or_else(|| format!("{}: an empty archive", archive.display()))?;
@@ -693,7 +693,7 @@ pub(super) const START_FILE_EXPORTS: [&str; 5] = ["_start", "__data_start", "dat
 /// shapes the program beyond that (`readelf -SW -nW -sW` of `obj`, and `_start`'s first bytes).
 pub(super) fn check_start_file(obj: &Path) -> Result<(), String> {
     let text = |args: &[&str]| -> Result<String, String> {
-        let o = Command::new("readelf").args(args).arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
+        let o = command("readelf").args(args).arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
         Ok(String::from_utf8_lossy(&o.stdout).into_owned())
     };
     let errors = start_file_errors(&text(&["-SW"])?, &text(&["-nW"])?, &text(&["-sW"])?, &text(&["-x", ".text.startup._start"])?);
@@ -765,7 +765,7 @@ pub fn start_file_errors(sections: &str, notes: &str, symbols: &str, start: &str
 /// [`crate::bins::GROUP_END`] aligned to [`crate::bins::BIN`] (`entry.S`), or the program's text after the
 /// group starts wherever the last bin ends.
 pub(super) fn check_group_end(obj: &Path) -> Result<(), String> {
-    let out = Command::new("readelf").arg("-SW").arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").arg("-SW").arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
     group_end_align(&String::from_utf8_lossy(&out.stdout))
         .filter(|&a| a == crate::bins::BIN)
         .map(|_| ())

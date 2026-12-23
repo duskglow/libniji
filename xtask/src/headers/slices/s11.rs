@@ -19,7 +19,7 @@
 //!   probe, spec/tools/tgmath_probe.py) shows NAME defined, for the macros visibility.tsv has no row of
 //!   (`_Complex_I`, the `CMPLX` family); with FUNCTION, that function's visibility row gives the condition and the
 //!   probe is checked against it.
-use super::super::cond::{condition, mask_of};
+use super::super::cond::{all_mask, condition, mask_of};
 use super::super::{omitted, tsv, Gen, Marker, Slice};
 
 pub(super) const SLICE: Slice = Slice {
@@ -37,7 +37,7 @@ fn masks(g: &mut Gen<'_>) -> Option<(u64, u64, u64)> {
             return None;
         }
     };
-    let all = (1u64 << g.t.lv.ids.len()) - 1;
+    let all = all_mask(g.t.lv.ids.len());
     let (mut cxx, mut cxx98) = (0u64, 0u64);
     for (i, r) in rows.iter().enumerate() {
         if r["language"] == "c++" {

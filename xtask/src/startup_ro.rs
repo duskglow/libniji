@@ -326,7 +326,7 @@ fn reached(members: &[(String, Member)], text_keys: &BTreeSet<String>) -> BTreeS
 /// one 64 KiB fault-around window. A cluster no larger than its alignment never straddles a window
 /// boundary (they are multiples of it), and the written cluster takes ceil(size / 4 KiB) pages.
 pub fn cluster_aligns(archive: &Path) -> Result<Vec<(&'static str, u64)>, String> {
-    let out = Command::new("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = crate::so::command("readelf").arg("-SW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -SW {} failed", archive.display()));
     }
@@ -365,7 +365,11 @@ fn inputs(archive: &Path, root: &Path) -> Result<Inputs, String> {
     // The fault-bounded probe modes no tier covers (the first localtime_r, + mktime): traced on their own.
     text_keys.extend(keys(&read(PROBE_KEYS)?, |_| true));
     let ro_keys = keys(&read("startup-data.keys")?, |k| k == "ro");
-    let listing = Command::new("readelf").arg("-SrsW").arg(archive).output().map_err(|e| format!("readelf: {e}"))?;
+    let listing = crate::so::command("readelf")
+        .arg("-SrsW")
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("readelf: {e}"))?;
     if !listing.status.success() {
         return Err(format!("readelf -SrsW {} failed", archive.display()));
     }

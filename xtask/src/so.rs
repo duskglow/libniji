@@ -73,8 +73,35 @@ pub(crate) use self::libc_so::*;
 // The compiler's dependency-output parser `crates/boundary/build.rs` uses (one copy for both).
 include!("../../crates/boundary/csys_deps.rs");
 
+/// Locale variables cleared before pinning `LC_ALL=C.UTF-8` on product build child processes.
+const LOCALE_ENV: &[&str] = &[
+    "LANG", "LANGUAGE", "LC_ADDRESS", "LC_COLLATE", "LC_CTYPE", "LC_IDENTIFICATION", "LC_MEASUREMENT",
+    "LC_MESSAGES", "LC_MONETARY", "LC_NAME", "LC_NUMERIC", "LC_PAPER", "LC_TELEPHONE", "LC_TIME",
+];
+
+/// Pin a product-build child process to `LC_ALL=C.UTF-8`, removing inherited `LANG`, `LANGUAGE`, and `LC_*`
+/// overrides so host locale settings cannot affect product bytes or cache keys.
+pub(crate) fn pin_locale(cmd: &mut Command) -> &mut Command {
+    for k in LOCALE_ENV {
+        cmd.env_remove(k);
+    }
+    for (k, _) in std::env::vars_os() {
+        if k.to_str().is_some_and(|s| s.starts_with("LC_")) {
+            cmd.env_remove(k);
+        }
+    }
+    cmd.env("LC_ALL", "C.UTF-8")
+}
+
+/// A [`Command`] for a product-build child with its locale pinned to `C.UTF-8` ([`pin_locale`]).
+pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    pin_locale(&mut cmd);
+    cmd
+}
+
 pub(crate) fn run(cmd: &mut Command) -> Result<(), String> {
-    let status = cmd.status().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
+    let status = pin_locale(cmd).status().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
     if status.success() { Ok(()) } else { Err(format!("{cmd:?} failed: {status}")) }
 }
 
@@ -276,6 +303,7 @@ impl ProductBuild {
         let debug = (profile == Profile::Release).then_some(RELEASE_DEBUG_RUSTFLAGS);
         let flags: Vec<&str> = self.extra.into_iter().chain(debug).chain(rustflags).collect();
         let flags = flags.join("\x1f");
+        pin_locale(&mut cmd);
         cmd.env("CARGO_ENCODED_RUSTFLAGS", crate::align::encoded_rustflags(root, (!flags.is_empty()).then_some(flags.as_str())));
         if in_plants {
             cmd.env_remove(INCREMENTAL_ENV);

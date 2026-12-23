@@ -265,10 +265,7 @@ fn mark_relaxable(b: &mut [u8], stats: &mut Stats) -> bool {
     !marks.is_empty()
 }
 
-fn run(cmd: &mut Command) -> Result<(), String> {
-    let status = cmd.status().map_err(|e| format!("cannot run {cmd:?}: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("{cmd:?} failed: {status}")) }
-}
+use crate::so::run;
 
 /// Joins the library's objects into the one object the release profile makes. The release
 /// profile (fat LTO, one codegen unit) puts the whole library in one member, with every symbol
@@ -311,7 +308,7 @@ pub fn direct_internal_copies(ar: &str, archive: &Path, work: &Path) -> Result<S
     fs::create_dir_all(work).map_err(|e| e.to_string())?;
     let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
     let archive = fs::canonicalize(archive).map_err(|e| e.to_string())?;
-    let listed = Command::new(ar).arg("t").arg(&archive).output().map_err(|e| format!("ar t: {e}"))?;
+    let listed = crate::so::command(ar).arg("t").arg(&archive).output().map_err(|e| format!("ar t: {e}"))?;
     let members: Vec<String> = String::from_utf8_lossy(&listed.stdout).lines().map(str::to_string).collect();
     let mut unique = members.clone();
     unique.sort();
