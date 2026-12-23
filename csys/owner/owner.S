@@ -1,5 +1,5 @@
-/* Class owner: the opted-in registrations of libc.so.6 (DL-ATEXIT-OWNER, D-27.29; owner rulings
- * #4860-#4862). Each entry is exported at the libniji-only version node NIJI_OWNER_1 as a
+/* Class owner: the opted-in registrations of libc.so.6 (D-27.29). Each entry is exported at
+ * the libniji-only version node NIJI_OWNER_1 as a
  * NON-default version (single `@`), so a default link never binds it and keeps taking the
  * libc_nonshared.a stubs; only a module linked through the link-stub directory (niji-owner/)
  * references it. The entry passes its own return address (the caller's, [rsp] at entry, before

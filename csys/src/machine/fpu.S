@@ -1,4 +1,4 @@
-/* Class machine: MXCSR and x87 control/status/environment access (owner decision OD-C1).
+/* Class machine: MXCSR and x87 control/status/environment access.
  * Values pass in registers; memory operands use the red zone below %rsp (SysV ABI). */
 	.section .text.niji_machine_mxcsr_get,"ax",@progbits
 	.globl niji_machine_mxcsr_get

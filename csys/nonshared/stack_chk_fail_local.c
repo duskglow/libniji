@@ -1,5 +1,4 @@
-/* Class nonshared: the `__stack_chk_fail_local` member of libc_nonshared.a (DL-LIBC-NONSHARED,
- * D-27.28).
+/* Class nonshared: the `__stack_chk_fail_local` member of libc_nonshared.a (D-27.28).
  *
  * A module-local entry for the stack-protector failure path: code compiled to call
  * `__stack_chk_fail_local` (a direct call, no PLT or GOT) reaches libc.so.6's `__stack_chk_fail`

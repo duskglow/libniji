@@ -1,6 +1,6 @@
 /* charmap-header.h: the header text of a charmap file, plain or gzip-compressed, for the utilities that list
  * charmap names (`locale -m`, `iconv -l`; spec §31.6, §31.7). One in-program inflater for both: libc.so.6
- * exports no inflater or listing helper (coordinator rulings #6246, #6261), so each program carries this code.
+ * exports no inflater or listing helper, so each program carries this code.
  * The includer defines CHARMAP_DIR and includes it once; every function is static. */
 #ifndef NIJI_UTIL_CHARMAP_HEADER_H
 #define NIJI_UTIL_CHARMAP_HEADER_H
@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* The start of a gzip-compressed charmap (RFC 1952 around RFC 1951 deflate), in process (ruling #6246; the same
+/* The start of a gzip-compressed charmap (RFC 1952 around RFC 1951 deflate), in process (same
    method as core::charmap::inflate's gunzip_prefix, D-6.8): output stops at the buffer's end, the input's end or
    the first malformed bit, and what was produced until then is kept. Only the header lines are read from it. */
 #define HEADER_MAX 65536

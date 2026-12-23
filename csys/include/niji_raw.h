@@ -3,7 +3,7 @@
  * x86_64 Linux system-call convention (kernel ABI): number in rax; arguments in rdi, rsi, rdx,
  * r10, r8, r9; result in rax (a value, or -errno in [-4095, -1]); rcx and r11 are clobbered.
  * Each helper is one statement (a statement expression), so the wrappers stay single-statement
- * and inline completely under cross-language LTO (OD-C3). */
+ * and inline completely under cross-language LTO. */
 #ifndef NIJI_RAW_H
 #define NIJI_RAW_H
 

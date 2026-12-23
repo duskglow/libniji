@@ -1,4 +1,4 @@
-/* The stat family's direct entries (SYSCALL-WRAPPER-PLAIN-PATH; spec §13): fstat/fstat64,
+/* The stat family's direct entries (spec §13): fstat/fstat64,
  * stat/stat64, lstat/lstat64, fstatat/fstatat64 and statx are each the bare system call. None
  * is a cancellation point (§13) and every argument goes to the kernel untested: its answers
  * are the reference's (a NULL path or buffer is EFAULT, a bad descriptor EBADF before that, bad

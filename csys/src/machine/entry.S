@@ -1,39 +1,20 @@
-/* Class machine: process entry (_start), the content of niji-crt1.o (spec §1.1, IP-9).
+/* Class machine: process entry (_start) and layout anchors (spec §1.1).
  *
- * The kernel enters with %rsp at argc, followed by argv[], NULL, envp[], NULL and the auxiliary
- * vector (⚑ KERN); %rdx holds the dynamic linker's termination function (0 for a static
- * program). As glibc's crt1 does since 2.34, this calls
- *   __libc_start_main(main, argc, argv, init = 0, fini = 0, rtld_fini, stack_end)
- * with the stack aligned to 16 bytes, and never returns. `cargo xtask so` assembles this file
- * alone into the start object; crates/boundary/build.rs leaves it out of the C layer's archive,
- * so no other link ever sees a second _start.
+ * Kernel entry: %rsp -> argc, argv[], NULL, envp[], NULL, auxv; %rdx = rtld_fini (0 for static).
+ * Calls __libc_start_main(main, argc, argv, 0, 0, rtld_fini, stack_end) with 16-byte aligned
+ * %rsp and never returns. Assembled standalone by `cargo xtask so` (excluded from the C layer
+ * archive). `_start` lives in `.text.startup` so it shares the 64 KiB fault-around window with
+ * hot startup code, and defines `niji_eh_frame_start` (D-2.7) with `.cfi_undefined %rip`.
  *
- * The start of the executable's .eh_frame (D-2.7). A static link has no .eh_frame_hdr (the
- * compiler driver asks the linker for one only in dynamic links), so `backtrace` finds a static
- * executable's call-frame information between two link-time labels: niji_eh_frame_start,
- * at the start of this object's .eh_frame, which the linker places first because the start
- * object comes first in a link, and the end label in adapter/runtime.c. _start's own row marks
- * it as the outermost frame (its return-address column is undefined).
- *
- * _start lives in .text.startup (HOT-ORDER): GNU ld's default script places that section, with a
- * -O2 main, right before the hot text group, so every program's entry shares the 64 KiB
- * fault-around window of the startup functions instead of costing a page fault of its own.
- *
- * Assembled with -DNIJI_STATIC_PIE it is niji-rcrt1.o, the start object of a static PIE
- * (D-27.10): the same _start, calling niji_start_main_static_pie (same arguments), which
- * relocates the executable before anything reads an address from its data. The choice is made
- * at link time, so the start of every other program tests nothing. A static PIE runs this code
- * before its relocation: every reference here is PC-relative (no GOT slot, which would still
- * hold a link-time address); `cargo xtask so` refuses a GOT-typed relocation in the object. */
+ * Under -DNIJI_STATIC_PIE this builds niji-rcrt1.o (D-27.10): calls niji_start_main_static_pie
+ * using only PC-relative references (no GOT relocations, which run before self-relocation;
+ * checked by `cargo xtask so`). */
 #ifdef NIJI_LD
-/* Assembled with -DNIJI_LD it is the entry of ld.so (phase 14 DL-5, R14-8 "program entry", D-27.13),
- * niji_machine_ld_entry, the product's ELF entry point. Register convention: the kernel enters
- * with %rsp at argc (the initial stack as above); this clears %rbp (outermost frame), passes that
- * stack pointer in %rdi and the run-time address of ld.so's own ELF header (__ehdr_start, taken
- * PC-relatively) in %rsi, aligns %rsp to 16 bytes and calls niji_ld_start, which never returns.
- * It runs before ld.so is relocated: both references are PC-relative to hidden symbols (no GOT, no
- * PLT), so nothing reads a stored address before the relocation loop; `cargo xtask so` refuses an
- * ld.so whose code reads its GOT at all (L14-1). Declared once in boundary/src/arch/. */
+/* Under -DNIJI_LD this defines niji_machine_ld_entry, ld.so's ELF entry point (D-27.13).
+ * Clears %rbp (outermost frame), passes the initial %rsp in %rdi and PC-relative __ehdr_start
+ * in %rsi, aligns %rsp to 16 bytes, and calls niji_ld_start (never returns). Runs before
+ * relocation: all references are PC-relative to hidden symbols (no GOT/PLT; checked by
+ * `cargo xtask so`). Declared in boundary/src/arch/. */
 	.section .text.niji_machine_ld_entry,"ax",@progbits
 	.globl niji_machine_ld_entry
 	.hidden niji_machine_ld_entry
@@ -53,13 +34,10 @@ niji_machine_ld_entry:
 	.cfi_endproc
 	.size niji_machine_ld_entry, .-niji_machine_ld_entry
 
-/* niji_machine_ld_enter(sp, entry, fini) (phase 14 DL-6, R14-8 "program entry transfer", D-27.14,
- * DL-11 D-27.19): hand the process to a program's entry point. Register convention: %rdi = the stack
- * pointer the program gets (argc at it, then argv, envp and the auxiliary vector, laid out as the
- * kernel's initial stack), %rsi = the entry address, %rdx = the termination function the program
- * registers with atexit (0 = none), left in %rdx as x86-64 psABI §3.4.1 "Process Initialization"
- * places it. %rsp = %rdi, %rbp = 0 (outermost frame). Never returns; no logic (K2). Declared once in
- * boundary/src/arch/. */
+/* niji_machine_ld_enter(sp, entry, fini) (D-27.14, D-27.19): transfer control to a program's
+ * entry point. %rdi = initial stack pointer (argc/argv/envp/auxv), %rsi = entry address,
+ * %rdx = rtld_fini (0 = none, preserved per x86-64 psABI §3.4.1). Sets %rsp = %rdi, %rbp = 0
+ * (outermost frame), and jumps to %rsi. Declared in boundary/src/arch/. */
 	.section .text.niji_machine_ld_enter,"ax",@progbits
 	.globl niji_machine_ld_enter
 	.hidden niji_machine_ld_enter
@@ -110,8 +88,8 @@ niji_machine_ld_shstk_enter:
 	.size niji_machine_ld_shstk_enter, .-niji_machine_ld_shstk_enter
 
 #ifdef NIJI_LDCONFIG
-/* Assembled with -DNIJI_LD -DNIJI_LDCONFIG it also holds niji_machine_ldconfig_entry, the ELF
- * entry point of the freestanding static ldconfig (UTIL-3, D-31.2): the same convention as
+/* Under -DNIJI_LD -DNIJI_LDCONFIG this defines niji_machine_ldconfig_entry, the ELF entry
+ * point of freestanding static ldconfig (D-31.2): same convention as
  * niji_machine_ld_entry (the initial stack pointer in %rdi, the image's own ELF header taken
  * PC-relatively in %rsi, %rbp cleared, %rsp aligned to 16 bytes) calling niji_ldconfig_start,
  * which relocates the static-PIE image first and never returns. */
@@ -134,8 +112,8 @@ niji_machine_ldconfig_entry:
 	.size niji_machine_ldconfig_entry, .-niji_machine_ldconfig_entry
 #endif
 #ifdef NIJI_LOCALEDEF
-/* Assembled with -DNIJI_LD -DNIJI_LOCALEDEF it holds niji_machine_localedef_entry instead: the entry
- * of the freestanding static localedef (UTIL-12, spec §31.8), the ldconfig entry's convention
+/* Under -DNIJI_LD -DNIJI_LOCALEDEF this defines niji_machine_localedef_entry, the entry
+ * of freestanding static localedef (spec §31.8): same convention as ldconfig,
  * calling niji_localedef_start. */
 	.section .text.niji_machine_localedef_entry,"ax",@progbits
 	.globl niji_machine_localedef_entry
@@ -174,58 +152,38 @@ niji_machine_localedef_entry:
 #define NIJI_RELRO_ALIGN 65536
 #endif
 #ifdef NIJI_LIBC_SO
-	/* LAYOUT-DYN-PHASE (D-X.133): assembled with -DNIJI_LIBC_SO it is the cluster anchor of libc.so.6,
-	 * first in that link, which has no start object: without it the library's `.rodata1` (the start-up
-	 * read-only data, and the build tag the interpreter reads) started wherever `.rodata` ended and took
-	 * one or two fault-around windows depending on the text's size. With the library's base aligned to
-	 * 64 KiB (its `p_align`, which the loader honours) the cluster now sits in one window. Only this
-	 * cluster: no entry, no `.eh_frame` label, no text-group end; `cargo xtask so` checks the result.
-	 * `R` (SHF_GNU_RETAIN): the library's link collects unused sections (--gc-sections), which dropped
-	 * this empty, unreferenced section and its alignment with it. */
+	/* Under -DNIJI_LIBC_SO this is libc.so.6's cluster anchor (D-X.133), linked first so `.rodata1`
+	 * (startup read-only data and the build tag) aligns to NIJI_RODATA1_ALIGN within a single
+	 * 64 KiB window (honouring the library's 64 KiB p_align). `R` (SHF_GNU_RETAIN) prevents
+	 * --gc-sections from dropping the empty section and its alignment. */
 	.section .rodata1,"aR",@progbits
 	.balign NIJI_RODATA1_ALIGN
-	/* LIBC-DATA-STARTUP-PAGES: the library's written start-up cluster (`.data1`: the declared state
-	 * and, in this link only, every `.data` object a dynamic relocation writes) starts a page, so it
-	 * takes ceil(size / 4 KiB) pages wherever `.data` ends. 4 KiB, not the cluster's size: the gap
-	 * stays under a page, so the library keeps one writable PT_LOAD (D-X.68's rule). */
+	/* Align libc.so.6's written startup cluster (`.data1`) to a 4 KiB page so it spans
+	 * ceil(size / 4 KiB) pages while keeping the gap under a page (single writable PT_LOAD, D-X.68). */
 	.section .data1,"awR",@progbits
 	.balign 4096
 #elif defined(NIJI_STATIC_ANCHOR)
-	/* STATIC-MALLOC-REALLOC-KEY (D-X.225, ruling #7583, owner #10296): the routing word's initial
-	 * value in a static program is `__niji_realloc_own`'s address, with no arithmetic on it (rustc
-	 * does not keep an offset outside the symbol's object). libc.a's `realloc` member defines it
-	 * (machine/realloc.S, the closed state) and is linked only when the program leaves `realloc`
-	 * undefined; this weak all-ones value (routed, `cargo xtask so` passes it as
-	 * NIJI_REALLOC_ROUTED) stands when the program defines `realloc`. */
+	/* Static allocator routing key (D-X.225): `__niji_realloc_own` is strongly defined by libc.a's
+	 * `realloc` member (machine/realloc.S, closed state) when the program leaves `realloc`
+	 * undefined; this weak all-ones value (NIJI_REALLOC_ROUTED) stands when the program defines
+	 * its own `realloc`. */
 #ifndef NIJI_REALLOC_ROUTED
 #error "NIJI_REALLOC_ROUTED: assemble the static anchor through cargo xtask so (its REALLOC_ROUTED_VALUE)"
 #endif
 	.weak __niji_realloc_own
 	.hidden __niji_realloc_own
 	.set __niji_realloc_own, NIJI_REALLOC_ROUTED
-	/* CRT-START-FILES (GitHub #27): assembled with -DNIJI_STATIC_ANCHOR it is the static-link anchor,
-	 * libc.a's first member (`cargo xtask so` inserts it there and checks it): the layout anchors
-	 * below, which the start objects carried until then, so that a dynamic program (whose libc.a is
-	 * never read) gets none of them. A static link reads libc.a's index in member order and takes the
-	 * first member that defines a symbol still undefined; the start object leaves exactly one,
-	 * `__libc_start_main` (crt1.o, gcrt1.o) or, with -DNIJI_STATIC_PIE, `niji_start_main_static_pie`
-	 * (rcrt1.o, grcrt1.o), so this member defines it, weak like the library's own definition, as a
-	 * jump to the library's entry (`__niji_libc_<name>`, the name the weakening pass binds the
-	 * library's own calls to). It comes first among libc.a's inputs, after the program's own objects
-	 * (which rarely hold `.rodata1` or `.data1`, but often `.data.rel.ro.local`: hence the relro
-	 * anchor's own output section, below). The two anchors are separate members: neither
-	 * names the other's symbol, so a link never takes the other one later, in the middle of a
-	 * section. */
+	/* Static-link layout anchor (GitHub #27): libc.a's first member (inserted and checked by
+	 * `cargo xtask so`), so dynamic programs get none of these section alignments. Pulled in
+	 * first by the start object's undefined `__libc_start_main` (or `niji_start_main_static_pie`
+	 * under -DNIJI_STATIC_PIE), which this weak trampoline forwards to `__niji_libc_<name>`.
+	 * Static and static-PIE anchors are separate archive members so neither pulls the other. */
 #ifndef NIJI_START_TARGET
 #error "NIJI_START_TARGET: the library entry the anchor's start symbol jumps to (cargo xtask so)"
 #endif
 #ifdef NIJI_STATIC_PIE
-	/* LAYOUT-DATA-CLUSTERS-4 (D-X.68): a static PIE relocates itself with exactly one writable
-	 * PT_LOAD (crates/ld/src/boot.rs `image`). The linker starts a new segment where the gap before
-	 * a section reaches a whole page: a 16 KiB `.data1` after `.data` left a 3-page gap and a
-	 * second writable segment, and the start refused the executable (exit 127). At 4 KiB the gap
-	 * stays under a page, and the written cluster still takes ceil(size / 4 KiB) pages. (The relro
-	 * alignment kept one segment in the same test, `.tdata` and `.init_array` ahead of it.) */
+	/* Static PIE self-relocation requires a single writable PT_LOAD (D-X.68; crates/ld/src/boot.rs).
+	 * Keeping `.data1` aligned to 4 KiB avoids a multi-page gap that would split PT_LOAD. */
 #undef NIJI_DATA1_ALIGN
 #define NIJI_DATA1_ALIGN 4096
 #endif
@@ -233,34 +191,18 @@ niji_machine_localedef_entry:
 	.balign NIJI_RODATA1_ALIGN
 	.section .data1,"aw",@progbits
 	.balign NIJI_DATA1_ALIGN
-	/* LAYOUT-DATA-CLUSTERS-3 (D-X.67): the relro output section starts on the same kind of boundary
-	 * (its size over the archive), so the relro objects start-up reads share one fault-around window
-	 * wherever text and read-only data end (a 28 KiB relro across a 64 KiB boundary cost tool and
-	 * setlocale a second window, release profile).
-	 * STARTUP-DATA-PAGE-ALIGN: named `.data.rel.ro.local`, so that it is the first input of the
-	 * linker's `*(.data.rel.ro.local* ...)` pattern (this start file comes first in the link), ahead
-	 * of the library's start-up relro cluster (`.data.rel.ro.local.niji_startup*`). In
-	 * `*(.data.rel.ro ...)`, behind the cluster, it padded the rest of relro to the next 64 KiB
-	 * boundary (56 KiB of fill): relro spanned two windows and the first `%.2f` and the
-	 * coreutils-shaped probe each took one more fault.
-	 * CRT-START-FILES (D-X.144): in libc.a a `.data.rel.ro.local` anchor comes after the program's own
-	 * `.data.rel.ro.local*` inputs (a -fPIE object's pointer tables), and padded them to the boundary
-	 * (up to 60 KiB of fill inside relro). An empty `.preinit_array` (the linker's script places that
-	 * output section ahead of `.init_array` and `.data.rel.ro`, in relro, and programs rarely fill it)
-	 * carries the alignment instead: relro starts on the boundary, and the program's relro inputs
-	 * precede the cluster with less than a page of fill, as with the anchor first in the link. */
+	/* Relro startup alignment (D-X.67, D-X.144): align via empty `.preinit_array` (placed ahead of
+	 * `.init_array` and `.data.rel.ro` in the linker script) so the relro segment starts on
+	 * NIJI_RELRO_ALIGN without inserting padding after a PIE program's own `.data.rel.ro.local*`. */
 	.section .preinit_array,"aw",@preinit_array
 	.balign NIJI_RELRO_ALIGN
-	/* LAYOUT-WINDOW-BINS-5: the end of the hot text group's window bins (xtask/src/bins.rs GROUP_END,
-	 * whose name this must match; `cargo xtask so` checks it). The name sorts after every bin in GNU
-	 * ld's SORT(.text.sorted.*), so the program's own `.text` after the group starts on a 64 KiB
-	 * boundary: the last bin is filled up to it, and the probe's `main` no longer spans two
-	 * fault-around windows depending on where the last bin ends. */
+	/* End sentinel for hot-text window bins (must match xtask/src/bins.rs GROUP_END; checked by
+	 * `cargo xtask so`). Sorts after every bin in SORT(.text.sorted.*), aligning the program's
+	 * `.text` to a 64 KiB window boundary. */
 	.section .text.sorted.h9z.niji_group_end,"ax",@progbits
 	.balign 65536
-	/* The start symbol the start object calls (see above): run once per process, from the group
-	 * end's boundary, the window of the program's own text that follows (every program runs it).
-	 * Not ahead of the group: no libc.a input precedes the hot text group (TEXT-PREFIX, D-X.63). */
+	/* Trampoline from the start object, placed at the group end so no libc.a code precedes the
+	 * hot text group (D-X.63). */
 #ifdef NIJI_STATIC_PIE
 #define NIJI_ANCHOR_START niji_start_main_static_pie
 #else
@@ -275,10 +217,10 @@ NIJI_ANCHOR_START:
 	.cfi_endproc
 	.size NIJI_ANCHOR_START, .-NIJI_ANCHOR_START
 #else
-	/* The start object (crt1.o, Scrt1.o, rcrt1.o; gcrt1.S and grcrt1.o include this file): `_start`,
-	 * the notes and the data symbols programs expect of it, and no section aligned beyond its own
-	 * code's 64 bytes (CRT-START-FILES, GitHub #27: an alignment here pads every program linked
-	 * with it; libc's layout anchors are libc.a's first member, above). `cargo xtask so` checks it. */
+	/* Start object (crt1.o, Scrt1.o, rcrt1.o; also included by gcrt1.S, which is assembled with
+	 * -DNIJI_STATIC_PIE for grcrt1.o): `_start`, ELF notes, and data symbols. No section here is
+	 * aligned beyond 64 bytes (GitHub #27; layout anchors live in libc.a's first member above).
+	 * Checked by `cargo xtask so`. */
 #include "../../start/notes.inc"
 	NIJI_NOTE_PROPERTY
 	NIJI_NOTE_ABI_TAG

@@ -1,33 +1,18 @@
-/* Class machine: the direct cancellation-point entries (CANCEL-FAST-2, D-22.11 "Direct points";
- * plan S2 hot-kernel). In the products these ARE `read`, `write`, `pread`/`pread64`,
- * `pwrite`/`pwrite64` and `close`/`__close` (second labels under NIJI_EXPORT, versions from the
- * Rust twins' `export! { asm ... }`): a call reaches the system call with no Rust hop. Test builds
- * define only the niji_machine_* names; the Rust twins (crates/boundary/src/posix/s11_lowio.rs)
- * call them, so the tests run this code.
+/* Class machine: direct cancellation-point entries (D-22.11): `read`, `write`, `pread`/`pread64`,
+ * `pwrite`/`pwrite64`, and `close`/`__close` under NIJI_EXPORT (versioned by the Rust twins'
+ * `export! { asm ... }`). Test builds expose only `niji_machine_*`, called by the Rust twins
+ * in crates/boundary/src/posix/s11_lowio.rs.
  *
- * Why assembly: the Rust export spent ~40 instructions per call around the system call (the
- * slice check, the thread-pointer and descriptor loads, the argument shuffle into the shared
- * window, the result conversion); glibc's wrapper is ~21. Here the common case is the descriptor
- * load, three tests, the shared window (machine/thread_start.S) and one result test.
+ * Fast paths: while `niji_machine_cancel_live` is clear, read/write/pread/pwrite execute a bare
+ * syscall (arguments pass directly to the kernel, which checks buffer/count validity). Once any
+ * cancellation has been requested, entries check `niji_machine_owned` (D-X.58) and `%fs:0xa0`
+ * (`ThreadBlock::thread`, asserted in crates/rt/src/tls.rs), falling back to `niji_*_rest` when
+ * unmanaged or unadopted, and otherwise enter the shared cancellation window (thread_start.S,
+ * checking `Thread::cancel` at offset 32, asserted in crates/rt/src/thread.rs). Kernel errors
+ * (-4095..-1, including -ECANCELED) tail-jump to `niji_cancel_point_fail`.
  *
- * Every entry takes the Rust path (`niji_*_rest`: the full former export, unchanged) for
- * whatever is not the common case: a process the runtime did not start (`niji_machine_owned`
- * clear, D-X.58: its thread blocks are not libniji's, so `%fs:0xa0` is never read there) or no
- * descriptor yet (`%fs:0xa0` is 0: a thread the runtime did not create and has not adopted).
- * The buffer and count go to the kernel untested (SYSCALL-WRAPPER-PLAIN-PATH): its answers are the
- * reference's (a NULL buffer is the file's business: /dev/null takes it; a count above isize::MAX
- * is EFAULT from the kernel's range check). Until a cancellation is first requested in the process
- * (niji_machine_cancel_live, below) read, write, pread and pwrite are the plain path: the flag test
- * and the bare system call, 7 instructions. A kernel error result (-4095..-1, which includes the
- * window's -ECANCELED) tail-jumps to `niji_cancel_point_fail` with the raw result: it acts on a
- * due request (the cancellation word, checked there) and otherwise sets errno and returns -1.
- *
- * CONTRACT: the C contracts of the exports; nothing is dereferenced here except the thread block
- * word at %fs:0xa0 (`ThreadBlock::thread`, asserted in crates/rt/src/tls.rs) and, through the
- * window, the descriptor's cancellation word at offset 32 (`Thread::cancel`, asserted in
- * crates/rt/src/thread.rs). The stack pointer never moves: the default call-frame row describes
- * every instruction, so `backtrace` from a signal handler in the window unwinds through here.
- * No .macro (the affected map reads this file for the symbols it defines and uses). */
+ * Invariants: %rsp never moves so default CFI covers every instruction for signal-frame backtraces.
+ * No .macro (the affected map parses this file directly for defined/used symbols). */
 
 	.section .text.niji_machine_read,"ax",@progbits
 	.hidden niji_machine_cancel_window	/* machine/thread_start.S */
@@ -305,8 +290,8 @@ niji_machine_plain_bounds:
 	movq %rax, 88(%rdi)
 	ret
 	.size niji_machine_plain_bounds, .-niji_machine_plain_bounds
-/* SYSCALL-WRAPPER-PLAIN-PATH: set (by crates/boundary/src/cancel.rs, `request`, before it marks any
- * thread's word) once a cancellation is first requested in the process; never cleared. While it is
+/* Set by crates/boundary/src/cancel.rs (`request`) before marking any thread's cancellation word
+ * once cancellation is first requested in the process; never cleared. While it is
  * clear no thread has a request, so read, write, pread and pwrite are the bare system call; a
  * request racing with that path is sent with the internal signal, whose handler moves the program
  * counter from the plain window to its cancelled exit (niji_machine_plain_bounds). Own section, as

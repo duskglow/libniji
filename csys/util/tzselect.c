@@ -1,12 +1,12 @@
-/* tzselect (UTIL-TZSELECT-PLDD, spec §31.11, plan/utilities.md): asks the user for a location on standard error and
+/* tzselect (spec §31.11, plan/utilities.md): asks the user for a location on standard error and
  * standard input and prints the time-zone value for it on standard output, linked dynamically like zdump.
  *
  * The zone tables are the ones tzselect(1) names, read from $TZDIR (default /usr/share/zoneinfo): iso3166.tab (country
  * names) and zone1970.tab (zones, their countries, coordinates and comments); zonenow.tab is not needed (probed: the
  * reference runs without it and refuses to run without either of the other two).
  *
- * Every rule below that the man page leaves open was settled by black-box transcripts of the reference program
- * (handoff/UTIL-TZSELECT-PLDD.md lists them): the prompts and their texts, the menu layout (a numbered menu in
+ * Rules left open by the man page match black-box observations of the reference program: the prompts and their
+ * texts, the menu layout (a numbered menu in
  * columns as wide as the longest entry plus two, filled column by column, padded with tabs then spaces, one entry
  * per line when every entry fits on one row; COLUMNS when it is a positive number, else 80), the answers a menu
  * takes (blanks around, an optional '+', leading zeros; an empty line shows the menu again), the order of the
@@ -707,8 +707,8 @@ int main(int argc, char **argv) {
         }
         fprintf(stderr, "\nTherefore TZ='%s' will be used.\n", tz);
         time_t now = time(0);
-        /* Both clock lines are left out when the value's offset from UTC now has a seconds part (probed:
-         * EST5:30:59, EST-24:59:59; a rule time with seconds keeps them). */
+        /* Both clock lines are omitted when the current UTC offset has a seconds part
+         * (e.g. +5:30:59 or -24:59:59; a rule time with seconds keeps them). */
         struct tm probe;
         setenv("TZ", tz, 1);
         tzset();

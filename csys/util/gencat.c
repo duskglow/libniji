@@ -1,8 +1,8 @@
-/* gencat (UTIL-14, spec §31.12, plan/utilities.md): compiles X/Open message-catalog sources (POSIX gencat) into
+/* gencat (spec §31.12, plan/utilities.md): compiles X/Open message-catalog sources (POSIX gencat) into
  * the Appendix D.2.2 catalog that catopen and catgets read, linked dynamically like getent.
  *
- * Every rule below that the spec and POSIX leave open was settled by black-box transcripts of the reference's
- * program (handoff/UTIL-14.md lists them): the plane size search, the string pool order (sets in the reverse of
+ * Rules left open by POSIX match black-box observations of the reference program: the plane size search,
+ * the string pool order (sets in the reverse of
  * the order they were first named, the default set 1 counting as named first; messages ascending), the merge with an existing catalog after the sources,
  * the -H header layout, octal escapes, the message texts of the diagnostics and the exit codes. */
 #define _GNU_SOURCE
@@ -70,7 +70,7 @@ static struct set *set_by_num(uint32_t num) {
 }
 
 /* A new set goes last in the naming order, except the default set 1 (NL_SETD), which always counts as named first
- * whenever it is first used: the pool and the -H header list it last (probe UTIL-14 setorder). Callers hold no set
+ * whenever it is first used: the pool and the -H header list it last. Callers hold no set
  * pointer across this call (the array moves). */
 static struct set *new_set(uint32_t num, const char *file, size_t line) {
     if (nsets == capsets) sets = xrealloc(sets, (capsets = capsets ? 2 * capsets : 8) * sizeof *sets);
@@ -186,7 +186,7 @@ static void directive(const char *p, const char *end, const char *file, size_t l
                     return;
                 }
             /* The next number after the largest of the sets named by $set lines, compared as signed 32-bit
-             * numbers from 0 (probe UTIL-14 edge); it can be the default set's 1, which then takes the name. */
+             * numbers from 0; it can be the default set's 1, which then takes the name. */
             int32_t max = 0;
             for (size_t i = 0; i < nsets; i++)
                 if (sets[i].explicit && (int32_t)sets[i].num > max) max = (int32_t)sets[i].num;
@@ -242,7 +242,7 @@ static void message(const char *p, const char *end, const char *file, size_t lin
                 free(text);
                 return;
             }
-        int32_t max = 0; /* the largest number in the set, signed, from 0 (probe UTIL-14 edge) */
+        int32_t max = 0; /* the largest number in the set, signed, from 0 */
         for (size_t i = 0; i < s->n; i++)
             if ((int32_t)s->m[i].num > max) max = (int32_t)s->m[i].num;
         num = (uint32_t)max + 1;
@@ -250,8 +250,8 @@ static void message(const char *p, const char *end, const char *file, size_t lin
     } else {
         struct msg *old = msg_by_num(s, num);
         if (old && old->name) {
-            /* A number a symbolic message took: that message moves to the set's signed maximum + 1 (probe UTIL-14
-             * edge2: `M a`, `N b`, `1 c` gives c 1, N 2, M 3). */
+            /* A number a symbolic message took: that message moves to the set's signed maximum + 1
+             * (e.g., `M a`, `N b`, `1 c` gives c 1, N 2, M 3). */
             int32_t max = 0;
             for (size_t i = 0; i < s->n; i++)
                 if ((int32_t)s->m[i].num > max) max = (int32_t)s->m[i].num;

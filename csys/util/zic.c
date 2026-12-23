@@ -1,4 +1,4 @@
-/* zic: compile time-zone source into TZif files (spec §31.9, plan/utilities.md, story TZ-TOOLS).
+/* zic: compile time-zone source into TZif files (spec §31.9, plan/utilities.md).
  *
  * Written from the input language of zic(8) (Rule, Zone, Link, Leap and Expires lines), the TZif format of
  * RFC 9636 (versions 2 to 4) and black-box runs of the reference command on the shipped tzdata source; no

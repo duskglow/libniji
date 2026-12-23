@@ -1,4 +1,4 @@
-/* Class machine: a frame for library code that calls C callbacks (OD-6 revised, S11). Status: approved.
+/* Class machine: unwind-guarded frame for library code that calls C callbacks.
  *
  * long niji_machine_guard(long (*body)(void *), void *ctx, void (*undo)(void *)): runs
  * body(ctx) in this frame and returns its result. A C++ exception thrown by a callback that

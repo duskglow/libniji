@@ -1,5 +1,5 @@
-/* Class machine: the dlopen, dlsym and dlvsym entries (phase 14 DL-16a and DL-16b,
- * plan/ph14/dl-16-dlopen.md §1 and §2, the caller-address seam). dlopen(file, mode) tail-calls
+/* Class machine: caller-address thunks for dlopen, dlmopen, dlsym, and dlvsym
+ * (plan/ph14/dl-16-dlopen.md §1 and §2). dlopen(file, mode) tail-calls
  * niji_dl_open(file, mode, caller), dlmopen(lmid, file, mode) tail-calls
  * niji_dl_mopen(lmid, file, mode, caller), dlsym(handle, name) tail-calls
  * niji_dl_sym(handle, name, NULL, caller) and dlvsym(handle, name, version) tail-calls
@@ -22,7 +22,7 @@ dlopen:
 	.cfi_endproc
 	.size dlopen, .-dlopen
 
-	/* dlmopen(lmid, file, mode) tail-calls niji_dl_mopen(lmid, file, mode, caller) (DL-22). */
+	/* dlmopen(lmid, file, mode) tail-calls niji_dl_mopen(lmid, file, mode, caller). */
 	.section .text.dlmopen,"ax",@progbits
 	.hidden niji_dl_mopen
 	.globl dlmopen

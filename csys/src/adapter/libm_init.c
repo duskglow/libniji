@@ -1,4 +1,4 @@
-/* Class adapter (OD-C1): the libm product's load-time constructor (D-10.50, #2920). libm.a and
+/* Class adapter: the libm product's load-time constructor (D-10.50). libm.a and
  * libm.so.6 carry their own copy of the dispatch byte that chooses the FMA builds of the double
  * exp/log fast paths; the C library's startup never writes that copy, so this `.init_array` entry
  * has `niji_libm_start` (crates/boundary/src/dispatch.rs) decide it once, before the program's

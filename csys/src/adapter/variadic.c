@@ -1,6 +1,6 @@
-/* Class adapter (proposed, OD-C1): variadic entry points of variadic exports, each a single
- * forwarding call, e.g. printf(fmt, ...) -> vprintf(fmt, ap). Names are the exported glibc
- * names, compiled only under NIJI_EXPORT. Added in phases 5 and 8; empty until then. */
+/* Class adapter: variadic entry points of variadic exports, each a single forwarding call,
+ * e.g. printf(fmt, ...) -> vprintf(fmt, ap). Exported under glibc names when NIJI_EXPORT is
+ * defined, and under `niji_vfwd_<name>` in test builds. */
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +14,7 @@
 #define NIJI_VFWD(name) niji_vfwd_##name
 #endif
 
-/* §11 (phase 5): open, openat, fcntl, ioctl, mremap. The optional argument is read
+/* §11: open, openat, fcntl, ioctl, mremap. The optional argument is read
  * unconditionally: an absent `int`/pointer argument is an unspecified register value on x86-64,
  * which the Rust side ignores for the commands that take none. */
 int niji_open3(const char *path, int flags, unsigned mode);
@@ -37,7 +37,7 @@ FCNTL3(NIJI_VFWD(__fcntl))
 int NIJI_VFWD(ioctl)(int fd, unsigned long request, ...) { va_list ap; va_start(ap, request); int r = niji_ioctl3(fd, request, va_arg(ap, uintptr_t)); va_end(ap); return r; }
 void *NIJI_VFWD(mremap)(void *old, size_t old_len, size_t new_len, int flags, ...) { va_list ap; va_start(ap, flags); void *r = niji_mremap5(old, old_len, new_len, flags, va_arg(ap, void *)); va_end(ap); return r; }
 
-/* §25.2 (phase 5): semctl's fourth argument, a `union semun` passed by value (one register on
+/* §25.2: semctl's fourth argument, a `union semun` passed by value (one register on
  * x86-64), read unconditionally as above. */
 int niji_semctl4(int id, int num, int cmd, uintptr_t arg);
 int NIJI_VFWD(semctl)(int id, int num, int cmd, ...) { va_list ap; va_start(ap, cmd); int r = niji_semctl4(id, num, cmd, va_arg(ap, uintptr_t)); va_end(ap); return r; }
@@ -56,14 +56,14 @@ long NIJI_VFWD(syscall)(long nr, ...)
     return r;
 }
 
-/* §21.2 (phase 6): makecontext's int arguments. The va_list goes to Rust, which reads exactly
+/* §21.2: makecontext's int arguments. The va_list goes to Rust, which reads exactly
  * argc arguments through the accessor below (one va_arg per call). */
 void niji_makecontext4(void *uc, uintptr_t fn, int argc, va_list *ap);
 void NIJI_VFWD(makecontext)(void *uc, void (*fn)(void), int argc, ...) { va_list ap; va_start(ap, argc); niji_makecontext4(uc, (uintptr_t)fn, argc, &ap); va_end(ap); }
 
 /* The va_arg accessors (niji_va_long, ...) are in va.c. */
 
-/* §22.7 (phase 6): sem_open's mode and initial value, read unconditionally (meaningful with
+/* §22.7: sem_open's mode and initial value, read unconditionally (meaningful with
  * O_CREAT; an absent argument is an unspecified register the Rust side ignores). */
 void *niji_sem_open4(const char *name, int oflag, unsigned mode, unsigned value);
 void *NIJI_VFWD(sem_open)(const char *name, int oflag, ...)
@@ -91,7 +91,7 @@ int name(int (*fn)(void *), void *stack, int flags, void *arg, ...) \
 CLONE_VA(NIJI_VFWD(clone))
 CLONE_VA(NIJI_VFWD(__clone))
 
-/* §18.3 (phase 11): the l forms of exec. The va_list goes to Rust, which reads the arguments
+/* §18.3: the l forms of exec. The va_list goes to Rust, which reads the arguments
  * after arg0 up to the NULL (and, for execle, the environment after it) through
  * niji_va_long. `form`: 0 execl, 1 execle, 2 execlp. */
 int niji_execl4(int form, const char *path, const char *arg0, va_list *ap);
@@ -99,7 +99,7 @@ int NIJI_VFWD(execl)(const char *path, const char *arg, ...) { va_list ap; va_st
 int NIJI_VFWD(execle)(const char *path, const char *arg, ...) { va_list ap; va_start(ap, arg); int r = niji_execl4(1, path, arg, &ap); va_end(ap); return r; }
 int NIJI_VFWD(execlp)(const char *file, const char *arg, ...) { va_list ap; va_start(ap, arg); int r = niji_execl4(2, file, arg, &ap); va_end(ap); return r; }
 
-/* §18.9 (phase 11): prctl's four further arguments (unsigned long, prctl(2)) and ptrace's pid,
+/* §18.9: prctl's four further arguments (unsigned long, prctl(2)) and ptrace's pid,
  * addr and data, read unconditionally (an option or request that takes fewer ignores the
  * rest), one statement each. */
 int niji_prctl5(int option, unsigned long a2, unsigned long a3, unsigned long a4, unsigned long a5);
@@ -126,7 +126,7 @@ long NIJI_VFWD(ptrace)(int request, ...)
     return niji_ptrace4(request, pid, addr, data);
 }
 
-/* §12.6 (phase 8): the printf family. Each variadic name forwards its fixed arguments and its
+/* §12.6: the printf family. Each variadic name forwards its fixed arguments and its
  * va_list (by address) to the private Rust entry of its destination; `flag` is the fortified
  * forms' check level (0 for the plain forms), `slen` their destination size ((size_t)-1: none),
  * and a NULL stream means `stdout`. */
@@ -171,7 +171,7 @@ int NIJI_VFWD(__wprintf_chk)(int flag, const int *fmt, ...) FWD(fmt, niji_vfwpri
 int NIJI_VFWD(__fwprintf_chk)(void *fp, int flag, const int *fmt, ...) FWD(fmt, niji_vfwprintf4(fp, flag, fmt, &ap))
 int NIJI_VFWD(__swprintf_chk)(int *s, size_t n, int flag, size_t slen, const int *fmt, ...) FWD(fmt, niji_vswprintf6(s, n, flag, slen, fmt, &ap))
 
-/* §12.7 (phase 8): the scanf family. `flavour` is the symbol set (0 plain: GNU `%a` allocates;
+/* §12.7: the scanf family. `flavour` is the symbol set (0 plain: GNU `%a` allocates;
  * 1 `__isoc99_`; 2 `__isoc23_`: `0b` prefixes); a NULL stream means `stdin`. */
 int niji_vfscanf4(void *fp, int flavour, const char *fmt, void *ap);
 int niji_vsscanf4(const char *s, int flavour, const char *fmt, void *ap);
@@ -189,7 +189,7 @@ SCANF6(__isoc99_, 1)
 SCANF6(__isoc23_, 2)
 int NIJI_VFWD(_IO_sscanf)(const char *s, const char *fmt, ...) FWD(fmt, niji_vsscanf4(s, 0, fmt, &ap))
 
-/* §2.3 (phase 8): err, errx, warn, warnx, error, error_at_line. `kind` names the function
+/* §2.3: err, errx, warn, warnx, error, error_at_line. `kind` names the function
  * (0 warn, 1 warnx, 2 err, 3 errx, 4 error, 5 error_at_line). The err forms do not return. */
 void niji_report7(int kind, int status, int errnum, const char *file, unsigned line, const char *fmt, void *ap);
 #define REPORT(last, call) \
@@ -206,7 +206,7 @@ void NIJI_VFWD(errx)(int status, const char *fmt, ...) REPORT(fmt, niji_report7(
 void NIJI_VFWD(error)(int status, int errnum, const char *fmt, ...) REPORT(fmt, niji_report7(4, status, errnum, NULL, 0, fmt, &ap))
 void NIJI_VFWD(error_at_line)(int status, int errnum, const char *file, unsigned line, const char *fmt, ...) REPORT(fmt, niji_report7(5, status, errnum, file, line, fmt, &ap))
 
-/* §7.5 (phase 8): strfmon, strfmon_l, __strfmon_l. A NULL locale means the calling thread's. */
+/* §7.5: strfmon, strfmon_l, __strfmon_l. A NULL locale means the calling thread's. */
 long niji_vstrfmon5(char *s, size_t max, void *loc, const char *fmt, void *ap);
 #define STRFMON(last, call) \
 { \
@@ -220,14 +220,14 @@ long NIJI_VFWD(strfmon)(char *s, size_t max, const char *fmt, ...) STRFMON(fmt, 
 long NIJI_VFWD(strfmon_l)(char *s, size_t max, void *loc, const char *fmt, ...) STRFMON(fmt, niji_vstrfmon5(s, max, loc, fmt, &ap))
 long NIJI_VFWD(__strfmon_l)(char *s, size_t max, void *loc, const char *fmt, ...) STRFMON(fmt, niji_vstrfmon5(s, max, loc, fmt, &ap))
 
-/* §1.7 (phase 8): argp_error and argp_failure. `state` is the parser's `struct argp_state *`
+/* §1.7: argp_error and argp_failure. `state` is the parser's `struct argp_state *`
  * (NULL allowed). argp_failure returns when the state's flags or a zero status say so. */
 void niji_argp_error3(const void *state, const char *fmt, void *ap);
 void niji_argp_failure5(const void *state, int status, int errnum, const char *fmt, void *ap);
 void NIJI_VFWD(argp_error)(const void *state, const char *fmt, ...) REPORT(fmt, niji_argp_error3(state, fmt, &ap))
 void NIJI_VFWD(argp_failure)(const void *state, int status, int errnum, const char *fmt, ...) REPORT(fmt, niji_argp_failure5(state, status, errnum, fmt, &ap))
 
-/* §25.3 (phase 13): mq_open's mode and attributes, read unconditionally (meaningful with
+/* §25.3: mq_open's mode and attributes, read unconditionally (meaningful with
  * O_CREAT; absent arguments are unspecified register values the Rust side does not read). */
 int niji_mq_open4(const char *name, int oflag, unsigned mode, const void *attr);
 int NIJI_VFWD(mq_open)(const char *name, int oflag, ...)
@@ -240,7 +240,7 @@ int NIJI_VFWD(mq_open)(const char *name, int oflag, ...)
     return niji_mq_open4(name, oflag, mode, attr);
 }
 
-/* §26.1 (phase 13): syslog and __syslog_chk. `flag` is the checking form's level (0 for
+/* §26.1: syslog and __syslog_chk. `flag` is the checking form's level (0 for
  * syslog). */
 void niji_vsyslog4(int pri, int flag, const char *fmt, void *ap);
 void NIJI_VFWD(syslog)(int pri, const char *fmt, ...) REPORT(fmt, niji_vsyslog4(pri, 0, fmt, &ap))
