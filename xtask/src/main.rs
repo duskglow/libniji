@@ -56,6 +56,8 @@
 //! | `mutants`      | cargo-mutants on the branch's diff of Rust library and xtask sources (`plants/mutants.rs`, `docs/plants.md`): `--dir <new dir> [--base <ref>] [--diff <file>] [--shard k/n] [--timeout <secs>] [--warm <dir>\|--cold] [--list]`; per changed crate, the direct tier's tests that run without the products, in a copy made as the plants make theirs; writes the MISSED and TIMEOUT mutants to `<dir>/survivors.txt` (advice, never a red). |
 //! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT / WARN-RC-ONLY / WARN-NO-MSG; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
 //! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`), prints the per-crate changes and the new or grown sites, then the ratchet's findings (exit 1 when any). Gated by `precheck` (`health`) and `static` (`health-sites`), notes until D-X.233. |
+//! | `comment-lint` | Tokenizer-based Comment Rule linter (`comment_lint.rs`); gated by `precheck`. |
+//! | `comment-only` | Verify changed Rust, C, asm, and header files differ only in comments (`comment_lint.rs`). |
 #![allow(clippy::disallowed_methods)] // a host tool: S8 governs the library crates only
 
 #![forbid(unsafe_code)]
@@ -73,7 +75,7 @@ pub(crate) fn is_command(c: &str) -> bool {
 }
 
 /// `cargo xtask help`: the commands and their arguments.
-const USAGE: &str = "usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | website | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | health [--json F] [--tsv F [--check]] [--base <ref>] [--list <signal>] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | errno-gen [--check] [--uapi <dir>] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] [--counters | --counters-only [--time-only <bench>,...]] [--niji-only] [--count-runs N] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>";
+const USAGE: &str = "usage: cargo xtask <stubs [--force] | precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] | trace [--untested [--out F]] | static | website | clippy | status [--schedule] | symgap | symcov [--tsv <file | compat-plan | register [--check]>] | arch-audit [--list] | health [--json F] [--tsv F [--check]] [--base <ref>] [--list <signal>] | comment-lint [--base <ref>] [--all] [<path>...] | comment-only [--base <ref>] | arch-check | purity | unsafe-audit | csys-audit | env-audit | opaque-audit | crash-audit | csys-gen [--check] | abi-gen [--check] | unicode-gen [--check] | locale-sources <dir> | encodings-gen [--check] | errno-gen [--check] [--uapi <dir>] | locale-gen [--check] | native-gen [--check] | compat-gen [--check] | math-gen [--check] | mathcmp FUNC FMT [opts] (FMT: f32|float|f, f64|double|d, f80|ld|long-double|l, f128|_Float128|q; whole names only) | remez [--check] FIT... | tables [--check] [--in-place] | kernel-index [--check] [--in-place] | codemap [--check] [--in-place] | records-gen [--check [<view path>...]] [--in-place] | records (check | fmt [--check] | new <decision|compat|saturation> <id> [--section S] [--series S] [--story S]) | bench [--runs N] [--only <bench>,...] [--rows <bench>/<row>,... | --rows-file F | --affected <base>] [--build-only | --no-build] [--counters | --counters-only [--time-only <bench>,...]] [--niji-only] [--count-runs N] | bench-rows [--base <ref> | --range <a>..<b> | --files <p>,...] [--out F] | startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b] | sweep (run --out <dir> [--only a,b] | compare --new <class>=<tsv>... (--old <class>=<tsv>... | --old-table <md>) [--label L]) [--compare [--runs N] [--v3] [--sorted] [--counters] [--tunables V] [--only a,b | <cbench>...]] (flags may stand anywhere after bench; an unknown --flag is an error; --tunables V, or else a non-empty GLIBC_TUNABLES in the caller's environment, sets it for both sides; the two differing is an error) | fuzz <target> --time <minutes> | fuzz-check | so | ldso-trace --prefix <dir> | test | ctest | nextest <args> | affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] | native | rust-dylib [<abi>] | repro [--release] [--dir <base>] | release-notes [show | check | release --heading <text> [--intro F] [--outro F] [--dry-run]] | transcript (check | record) <file | dir>... [--reference C=PATH] [--niji C=PATH]>";
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -154,6 +156,8 @@ fn main() -> ExitCode {
         "arch-audit" => arch::audit(&root, args.iter().any(|a| a == "--list"), &arch_tools()),
         "arch-check" => arch_check(&root),
         "health" => health::run(&root, &args[1..], &health_tools()),
+        "comment-lint" => comment_lint::run(&root, &args[1..]),
+        "comment-only" => comment_lint::run_only(&root, &args[1..]),
         "purity" => policy::purity(&root),
         "float-casts" => float_casts::static_check(&root),
         "memo-sites" if args.iter().any(|a| a == "--list") => memos::print_rows(&root),
@@ -262,6 +266,16 @@ pub(crate) fn health_gate(
 ) -> Result<health::Gate, String> {
     let base = base_ref.map(health::Base::Git).or(base_dir.map(health::Base::Dir));
     health::gate(root, base, &health_tools())
+}
+
+/// Precheck's `comment-lint` check (precheck names no tool module): base-relative comment linting against a git ref
+/// or a synced merge-base source directory.
+pub(crate) fn comment_lint_gate(
+    root: &Path,
+    base_ref: Option<&str>,
+    base_dir: Option<&Path>,
+) -> Result<comment_lint::Gate, String> {
+    comment_lint::gate(root, base_ref, base_dir)
 }
 
 /// The policy audits' walker and marked stripper for `health` (audit modules stay leaves).

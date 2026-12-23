@@ -148,6 +148,39 @@ the hot-text grouping to the tests that reach it. The CI FULL gate stays the exh
   puts it. Where a type's layout or size matters (a hot path, a table, a type read by assembly or the C
   layer), use `u8` (0 or 1) for the flag and check the size with `size_of` in a test.
 
+### Comments
+
+**Comments describe the code as it is today—never how it got here.**
+
+* **Belongs in comments:**
+  1. **Why & invariants:** non-obvious intent, concurrency/lifetime/ABI/alignment invariants, and
+     cold/inline/layout reasons.
+  2. **Mandatory policy tags:** `// UNSAFE(<cat>) SAFETY:`, `// ARCH(x86_64):`, `// LAYOUT(<id>)`,
+     `// TIER(<engine>):`, `// MEMO(<keys>):`, `// contain: probe|inside(...)`, `LAB-ONLY`,
+     `kernel-index` tags (`bound:`, `domain:`, `declines:`), and test traceability (`s<N>_<M>_...`
+     or `no spec clause` / `no clause ID`).
+  3. **Durable references:** specification clauses (`spec §x.y`, `C 7.x`, `XSH`, `psABI §x.y`,
+     `RFC NNNN`), committed record IDs (`D-<sec>.<n>`, `D-X.<n>`, `D-C0.<n>`, `D-H<n>`,
+     `COMPAT-<n>`, `SR-<n>`), layout contract IDs (`layout/contracts.tsv`), and black-box probe
+     IDs (`P-<n>`).
+* **Never belongs in comments:**
+  1. **Story, phase, or plan IDs** (`OPAQUE-AUDIT`, `DL-17`, `OD-6`, `HEADERS-STAGE2-GAPS-M`,
+     `XTASK-*`). Put history in commit messages and `records/decisions/`.
+  2. **Internal ruling, finding, or escalation numbers** (`#4888`, `ruling #6981`, `owe #830`).
+     Cite the committed `D-*` record instead.
+  3. **Calendar dates or process-actor narration** (`2026-11-04`, `(11-18)`, `owner ruling`,
+     `(coordinator, ...)`, AI model names).
+  4. **Past-tense changelog narration** (`used to ...`, `before STORY-X ...`,
+     `in both profiles on next`, `until phase 7`).
+* **Installed public headers (`headers/*.h.in`, `headers/*.h.d/*.frag` -> `libc-include/`):**
+  Only concise user-facing C/POSIX/RFC/UAPI rationale. No internal record IDs (`D-*`), no repo
+  table filenames (`*.tsv`), no `"black-box probe"`, no story IDs, and no ruling numbers.
+
+`cargo xtask comment-lint` (and `cargo xtask precheck`, check `comment-lint`) enforces these rules
+on added and changed comment lines against the merge base (`--all` scans full files). For a
+comment-only cleanup branch, `cargo xtask comment-only --base origin/next` proves mechanically that
+no non-comment Rust, C, assembly, or header token changed.
+
 ## Tests and how decisions are recorded
 
 * Tests are generated from the spec. A function is complete when every edge case and failure
