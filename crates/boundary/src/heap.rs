@@ -1128,7 +1128,8 @@ fn malloc_general(n: usize) -> *mut core::ffi::c_void {
     if let Some(b) = with_own_pages(|own| Heap::alloc_group(A, own, n)) {
         return core::ptr::with_exposed_provenance_mut(b.addr);
     }
-    crate::ret::null(KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, n, ALIGN)).map(|b| b.addr).ok_or(Errno::ENOMEM))
+    let cache = crate::tb::read::<crate::tb::HeapCache>();
+    crate::ret::null(KernelPages::with(|pages| HEAP.alloc_slow_cached(A, &CSys, pages, n, ALIGN, cache)).map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
 /// `free`'s entry point (TARC-ALLOC): `free(NULL)` and the heap's fast path inline, the rest in
@@ -1151,7 +1152,8 @@ fn free_general(p: usize) {
     } else if with_own_pages(|own| Heap::free_seg(own, p)) {
         return;
     } else {
-        KernelPages::with(|pages| HEAP.free_slow(&CSys, pages, p))
+        let cache = crate::tb::read::<crate::tb::HeapCache>();
+        KernelPages::with(|pages| HEAP.free_slow_cached(&CSys, pages, p, cache))
     };
     checked("free", r);
 }
