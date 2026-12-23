@@ -1868,10 +1868,9 @@ fn child_report(o: &std::process::Output) -> String {
     format!("exit {:?}\n--- stdout ---\n{}\n--- stderr ---\n{}", o.status, tail(&o.stdout), tail(&o.stderr))
 }
 
-/// Clauses: no spec clause (D-7.5 catalog images). The alias file is read once into its
-/// terminated copy and never mapped (the UTF-8 start pays one page for it, not a mapped page plus a
-/// copied one); a compiled catalog whose size is not a multiple of the page is mapped with no read
-/// call, terminated by the zeros after the file in its last page, whether or not it ends in a NUL.
+/// Clauses: no spec clause (D-7.5 catalog images). The alias file and compiled catalogs up to
+/// `COPY_LIMIT` are read once into a NUL-terminated anonymous copy and never file-mapped, so
+/// in-place truncation of the backing file cannot raise `SIGBUS`.
 #[test]
 fn catalog_images_touch_each_file_page_once() {
     let dir = fixtures("img", |d| {
@@ -1887,7 +1886,11 @@ fn catalog_images_touch_each_file_page_once() {
         let counted = |load: &dyn Fn() -> Load| {
             let (m, r) = (FILE_MAPS.load(Relaxed), READS.load(Relaxed));
             let image = match load() {
-                Load::Image(i) => Some(Catalogs::with(|c| c.bytes_at(i.addr, i.len).to_vec())),
+                Load::Image(i) => Some(Catalogs::with(|c| {
+                    let bytes = c.bytes_at(i.addr, i.len).to_vec();
+                    c.unload(&i);
+                    bytes
+                })),
                 _ => None,
             };
             (image, FILE_MAPS.load(Relaxed) - m, READS.load(Relaxed) - r)
@@ -1896,10 +1899,10 @@ fn catalog_images_touch_each_file_page_once() {
         assert_eq!((maps, reads), (0, 1), "alias file: read once into its copy, never mapped");
         assert_eq!(image.as_deref(), Some(&b"de de_DE.UTF-8\n\0"[..]), "alias file: the text and a NUL");
         let (image, maps, reads) = counted(&|| Catalogs::with(|c| c.load(&at("term.mo"))));
-        assert_eq!((maps, reads), (1, 0), "terminated catalog: mapped, no read call");
-        assert_eq!(image.as_deref(), Some(&b"catalog\0\0"[..]), "terminated catalog: the file and its page's zero");
+        assert_eq!((maps, reads), (0, 1), "terminated catalog up to COPY_LIMIT: copied, never file-mapped");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0\0"[..]), "terminated catalog: the file and a trailing NUL");
         let (image, maps, reads) = counted(&|| Catalogs::with(|c| c.load(&at("open.mo"))));
-        assert_eq!((maps, reads), (1, 0), "unterminated catalog off a page boundary: mapped, no read call");
-        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and its page's zero");
+        assert_eq!((maps, reads), (0, 1), "unterminated catalog up to COPY_LIMIT: copied, never file-mapped");
+        assert_eq!(image.as_deref(), Some(&b"catalog\0"[..]), "unterminated catalog: the file and a trailing NUL");
     });
 }

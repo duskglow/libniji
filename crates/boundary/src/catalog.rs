@@ -3,12 +3,12 @@
 //! `_nl_msg_cat_cntr`, and the `nl_catd` descriptors of `catopen`.
 //!
 //! Catalog files are opened with `O_NONBLOCK` and used only when `fstat` shows a regular file, so a
-//! FIFO never blocks. A compiled catalog is mapped read-only, its image ending in a NUL (the
-//! zeros after the file in its last page, or its own last byte), or else read into an anonymous
-//! mapping with a NUL appended (so every string in it is terminated); the alias file is always
-//! read into such a copy and never mapped. An `nl_catd`
-//! is a heap block of [`CAT_WORDS`] words: a tag, then the image's address, length, file length and
-//! mapping length.
+//! FIFO never blocks. Compiled catalogs up to [`COPY_LIMIT`] bytes and the alias file are read into
+//! a read-only anonymous mapping with a trailing NUL (so every string is terminated and in-place
+//! truncation of the backing file cannot raise `SIGBUS`); larger compiled catalogs are mapped
+//! read-only, falling back to a copy when a page-aligned file lacks a trailing NUL or mapping fails.
+//! An `nl_catd` is a heap block of [`CAT_WORDS`] words: a tag, then the image's address, length,
+//! file length and mapping length.
 
 use niji_rt::cap::Alloc;
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
@@ -40,6 +40,9 @@ const NL_CAT_LOCALE: i32 = 1;
 const TAG: usize = 0x6c69_6361_7464_0000;
 /// The words of an `nl_catd`.
 const CAT_WORDS: usize = 5;
+/// Maximum compiled catalog size read directly into a read-only anonymous mapping so in-place
+/// truncation cannot raise `SIGBUS`. Larger catalogs fall back to a file-backed read-only mapping.
+pub const COPY_LIMIT: usize = 4 << 20;
 /// The bytes of an empty file's image.
 static EMPTY: [u8; 1] = [0];
 
@@ -95,16 +98,28 @@ fn terminated<T>(buf: &mut [u8], path: &[u8], f: impl FnOnce(KStr<'_>) -> KResul
     f(KStr::from_nul_terminated(z).map_err(|_| Errno::ENOENT)?)
 }
 
+/// An empty image backed by static storage (no mapping to release).
+fn empty_image(id: Identity) -> Load {
+    Load::Image(Image {
+        addr: EMPTY.as_ptr().expose_provenance(),
+        len: 1,
+        file_len: 0,
+        map_len: 0,
+        id,
+    })
+}
+
 /// The image of the open regular file `fd` of `size` (non-zero) bytes, a compiled catalog (see the
 /// module documentation; D-7.5):
-/// * `size` not a multiple of the page: mapped; the kernel fills the rest of the file's last page
-///   with zeros (POSIX `mmap`), so the byte after the file is the image's NUL. No read call.
-/// * `size` a multiple of the page: the last byte, read with `pread`, decides: a NUL: mapped;
-///   otherwise, or the file is shorter now, read into its copy.
-///
-/// A mapping the kernel refuses falls back to the copy. A mapped file truncated in place faults
-/// (SIGBUS) when its image is read, as any mapped file does; catalogs are replaced by rename.
+/// * `size <= COPY_LIMIT`: read directly into a read-only anonymous mapping via [`copy_of`], so
+///   in-place truncation (whether page-aligned or not) produces a short copy and never raises
+///   `SIGBUS`.
+/// * `size > COPY_LIMIT`: mapped read-only (falling back to [`copy_of`] on page-aligned files
+///   without a trailing NUL or if mapping fails).
 fn image_of(fd: Fd, size: usize, id: Identity) -> Load {
+    if size <= COPY_LIMIT {
+        return copy_of(fd, size, id);
+    }
     let len = if size.is_multiple_of(PAGE_SIZE) {
         if !ends_in_nul(fd, size) {
             return copy_of(fd, size, id);
@@ -141,11 +156,13 @@ fn ends_in_nul(fd: Fd, size: usize) -> bool {
     }
 }
 
-/// The file `fd`'s first `size` bytes (fewer if it is shorter now) in an anonymous mapping, a NUL
-/// after them.
-#[cold]
+/// The file `fd`'s first `size` bytes (fewer if it is shorter now) in a read-only anonymous
+/// mapping, with a NUL after them.
 #[inline(never)]
 fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
+    if size == 0 {
+        return empty_image(id);
+    }
     let Some(map_len) = size.checked_add(1) else { return Load::Missing(Errno::ENOMEM) };
     let Ok(copy) = CSys.mmap(0, map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).map(|r| r.addr()) else {
         return Load::Missing(Errno::ENOMEM);
@@ -155,7 +172,8 @@ fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
         while let Some(rest) = dst.get_mut(got..).filter(|r| !r.is_empty()) {
             #[cfg(feature = "selftest")]
             READS.fetch_add(1, Relaxed);
-            match CSys.pread(fd, rest, i64::try_from(got).unwrap_or(i64::MAX)) {
+            let Ok(off) = i64::try_from(got) else { return Err(Errno::EFBIG) };
+            match CSys.pread(fd, rest, off) {
                 Ok(0) => break,
                 Ok(n) => got = got.saturating_add(n),
                 Err(Errno::EINTR) => {}
@@ -165,7 +183,14 @@ fn copy_of(fd: Fd, size: usize, id: Identity) -> Load {
         Ok(got)
     });
     match read_res {
-        Some(Ok(got)) => Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id }),
+        Some(Ok(0)) => {
+            let _ = raw::munmap(copy, map_len);
+            empty_image(id)
+        }
+        Some(Ok(got)) => {
+            let _ = raw::mprotect(copy, map_len, i32::try_from(PROT_READ).unwrap_or(1));
+            Load::Image(Image { addr: copy, len: got.saturating_add(1), file_len: got, map_len, id })
+        }
         Some(Err(e)) => {
             let _ = raw::munmap(copy, map_len);
             Load::Missing(e)
@@ -194,13 +219,7 @@ fn open_image(path: &[u8], text: bool) -> Load {
     }
     let r = match st {
         Ok(st) if st.mode & S_IFMT == S_IFREG => match usize::try_from(st.size) {
-            Ok(0) => Load::Image(Image {
-                addr: EMPTY.as_ptr().expose_provenance(),
-                len: 1,
-                file_len: 0,
-                map_len: 0,
-                id: identity(&st),
-            }),
+            Ok(0) => empty_image(identity(&st)),
             Ok(size) if text => copy_of(fd, size, identity(&st)),
             Ok(size) => image_of(fd, size, identity(&st)),
             Err(_) => Load::NotRegular,

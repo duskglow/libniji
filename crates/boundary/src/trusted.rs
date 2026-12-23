@@ -6,7 +6,10 @@
 //! a mapping of a constant system path anywhere else (allow-list rows until the readers move here).
 
 use core::ffi::c_void;
-use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, Stat};
+use niji_kernel::errno::{Errno, KResult};
+use niji_kernel::fd::Fd;
+use niji_kernel::sys::Sys;
+use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, PROT_READ, PROT_WRITE, Stat};
 use niji_trust::trust::{Facts, Identity, Kind, Reason, Verdict};
 use crate::conv;
 
@@ -92,6 +95,48 @@ pub(crate) fn open_judged(path: &[u8], judge: impl FnOnce(&Facts) -> Verdict, ma
     let file = unsafe { conv::bytes_at(at, len) };
     // Read from the `Stat` in memory, not kept in registers across the calls above: that spilled a second copy.
     Opened::Mapped(file, identity(core::hint::black_box(&st)))
+}
+
+/// Read exactly `len` bytes (`len > 0`) of `fd` from offset 0 into a fresh private anonymous
+/// mapping and protect it read-only so in-place truncation of the backing file cannot raise
+/// `SIGBUS`. A short read (file truncated after `fstat`) unmaps the region and returns `EIO`.
+#[cold]
+#[inline(never)]
+pub(crate) fn copy_exact(fd: Fd, len: usize) -> KResult<usize> {
+    if len == 0 {
+        return Err(Errno::EINVAL);
+    }
+    let prot_rw = i32::try_from(PROT_READ | PROT_WRITE).map_err(|_| Errno::EINVAL)?;
+    let prot_r = i32::try_from(PROT_READ).map_err(|_| Errno::EINVAL)?;
+    let flags = i32::try_from(MAP_PRIVATE | MAP_ANONYMOUS).map_err(|_| Errno::EINVAL)?;
+    let at = crate::raw::mmap(0, len, prot_rw, flags, -1, 0)?;
+    let res = conv::with_own_bytes(at, len, |dst| {
+        let mut got = 0usize;
+        while let Some(rest) = dst.get_mut(got..).filter(|r| !r.is_empty()) {
+            let Ok(off) = i64::try_from(got) else { return Err(Errno::EFBIG) };
+            match crate::sys::CSys.pread(fd, rest, off) {
+                Ok(0) => return Err(Errno::EIO),
+                Ok(n) => got = got.saturating_add(n),
+                Err(Errno::EINTR) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    });
+    match res {
+        Some(Ok(())) => {
+            let _ = crate::raw::mprotect(at, len, prot_r);
+            Ok(at)
+        }
+        Some(Err(e)) => {
+            let _ = crate::raw::munmap(at, len);
+            Err(e)
+        }
+        None => {
+            let _ = crate::raw::munmap(at, len);
+            Err(Errno::ENOMEM)
+        }
+    }
 }
 
 /// Report that `file` (of `kind`, version `id`) was ignored for `reason`, as the loader does: the
@@ -181,6 +226,65 @@ mod tests {
             );
             assert!(matches!(r, Opened::Absent), "trusted 0-byte {kind:?} returns Absent");
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn vma_at(at: usize) -> Option<(String, String)> {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        for line in maps.lines() {
+            let mut parts = line.split_whitespace();
+            let range = parts.next()?;
+            let (lo, hi) = range.split_once('-')?;
+            let lo = usize::from_str_radix(lo, 16).ok()?;
+            let hi = usize::from_str_radix(hi, 16).ok()?;
+            if (lo..hi).contains(&at) {
+                let perms = parts.next()?.to_owned();
+                let _off = parts.next()?;
+                let _dev = parts.next()?;
+                let inode = parts.next()?.to_owned();
+                return Some((perms, inode));
+            }
+        }
+        None
+    }
+
+    /// Clauses: no spec clause (in-place truncation hardening for copied trusted files).
+    /// `copy_exact` reads into a read-only private anonymous mapping so truncating the backing
+    /// file afterwards cannot raise `SIGBUS`, rejects zero-length requests, and fails cleanly
+    /// with `EIO` when the file is shorter than `len`.
+    #[test]
+    fn copy_exact_reads_readonly_anonymous_copy_and_rejects_short_files() {
+        use super::copy_exact;
+        use niji_kernel::errno::Errno;
+        use niji_kernel::fd::Fd;
+        use std::os::unix::io::AsRawFd;
+
+        let d = std::env::temp_dir().join(format!("niji-trusted-copy-exact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("data");
+        let body: Vec<u8> = (0..8192usize).map(|i| u8::try_from(i % 251).unwrap()).collect();
+        std::fs::write(&p, &body).unwrap();
+
+        let file = std::fs::File::open(&p).unwrap();
+        let fd = Fd::new(file.as_raw_fd());
+        assert_eq!(copy_exact(fd, 0), Err(Errno::EINVAL));
+
+        let at = copy_exact(fd, body.len()).unwrap();
+        let (perms, inode) = vma_at(at).expect("mapping present in /proc/self/maps");
+        assert_eq!(perms, "r--p", "copy_exact mapping must be read-only private");
+        assert_eq!(inode, "0", "copy_exact mapping must be anonymous");
+
+        // Truncate the backing file in place while the copy is live: reading all pages must not SIGBUS.
+        std::fs::write(&p, b"").unwrap();
+        assert!(crate::conv::with_mapped_bytes(at, body.len(), |b| b == body.as_slice()));
+        crate::raw::munmap(at, body.len()).unwrap();
+
+        // Reading a truncated file (0 bytes or partial) fails with EIO.
+        assert_eq!(copy_exact(fd, body.len()), Err(Errno::EIO));
+        std::fs::write(&p, &body[..100]).unwrap();
+        assert_eq!(copy_exact(fd, body.len()), Err(Errno::EIO));
+        drop(file);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
