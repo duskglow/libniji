@@ -608,23 +608,49 @@ fn git_out(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
+fn parse_hunk_range(token: &str) -> Option<(usize, usize)> {
+    let (s, c) = token.split_once(',').unwrap_or((token, "1"));
+    Some((s.parse().ok()?, c.parse().ok()?))
+}
+
 /// Parse `git diff -U0` into per-file sets of 1-based added/changed line numbers.
 pub(crate) fn parse_diff_added_lines(diff: &str) -> BTreeMap<String, BTreeSet<usize>> {
     let mut out: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     let mut cur: Option<String> = None;
+    let (mut old_rem, mut new_rem) = (0usize, 0usize);
     for line in diff.lines() {
+        if line.starts_with("diff --git ") {
+            cur = None;
+            old_rem = 0;
+            new_rem = 0;
+            continue;
+        }
+        if old_rem > 0 || new_rem > 0 {
+            if line.starts_with('+') {
+                new_rem = new_rem.saturating_sub(1);
+            } else if line.starts_with('-') {
+                old_rem = old_rem.saturating_sub(1);
+            } else if line.starts_with(' ') {
+                old_rem = old_rem.saturating_sub(1);
+                new_rem = new_rem.saturating_sub(1);
+            }
+            continue;
+        }
         if let Some(f) = line.strip_prefix("+++ ") {
             let f = f.trim_matches('"');
             cur = if f == "/dev/null" { None } else { Some(f.strip_prefix("b/").unwrap_or(f).to_string()) };
         } else if let Some(hunk) = line.strip_prefix("@@ ")
             && let Some(path) = cur.as_deref()
-            && let Some(plus) = hunk.split_whitespace().find_map(|w| w.strip_prefix('+'))
         {
-            let (s, c) = plus.split_once(',').unwrap_or((plus, "1"));
-            if let (Ok(start), Ok(count)) = (s.parse::<usize>(), c.parse::<usize>())
-                && count > 0
-            {
-                out.entry(path.to_string()).or_default().extend(start..start + count);
+            let mut parts = hunk.split_whitespace();
+            let old = parts.next().and_then(|w| w.strip_prefix('-')).and_then(parse_hunk_range);
+            let new = parts.next().and_then(|w| w.strip_prefix('+')).and_then(parse_hunk_range);
+            if let (Some((_, oc)), Some((start, nc))) = (old, new) {
+                old_rem = oc;
+                new_rem = nc;
+                if nc > 0 {
+                    out.entry(path.to_string()).or_default().extend(start..start + nc);
+                }
             }
         }
     }
@@ -643,17 +669,24 @@ fn git_changed_lines(root: &Path, mb: &str) -> Result<BTreeMap<String, Option<BT
     Ok(map)
 }
 
-/// Changed files with added/changed 1-based lines in a synced role tree (`.changed` + optional `base_dir`).
-fn role_changed_lines(
-    root: &Path,
-    base_dir: Option<&Path>,
-) -> Result<BTreeMap<String, Option<BTreeSet<usize>>>, String> {
+/// Resolve the primed merge-base source directory (`$HOME/wl/src/<merge_base>`) for a synced role tree.
+fn synced_base_dir(root: &Path) -> Option<PathBuf> {
+    let mb = crate::changed::read_kv(&root.join(".synced")).remove("merge_base")?;
+    if mb.is_empty() {
+        return None;
+    }
+    let dir = std::env::var_os("HOME").map(PathBuf::from)?.join("wl/src").join(mb);
+    dir.is_dir().then_some(dir)
+}
+
+/// Changed files with added/changed 1-based lines in a synced role tree (`.changed` against primed `base_dir`).
+pub(crate) fn role_changed_lines(root: &Path, base_dir: &Path) -> Result<Entries, String> {
     let list = fs::read_to_string(root.join(".changed")).map_err(|e| format!("no .git and no .changed ({e})"))?;
     let mut out = BTreeMap::new();
     for f in list.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let Ok(new_bytes) = fs::read(root.join(f)) else { continue };
         let new = String::from_utf8_lossy(&new_bytes);
-        let Some(old_bytes) = base_dir.and_then(|b| fs::read(b.join(f)).ok()) else {
+        let Ok(old_bytes) = fs::read(base_dir.join(f)) else {
             out.insert(f.to_string(), None);
             continue;
         };
@@ -743,7 +776,14 @@ pub fn gate(root: &Path, base_ref: Option<&str>, base_dir: Option<&Path>) -> Res
                     files_checked: 0,
                 });
             }
-            role_changed_lines(root, base_dir)?
+            let Some(dir) = base_dir.filter(|d| d.is_dir()) else {
+                return Ok(Gate {
+                    findings: Vec::new(),
+                    notes: vec!["no merge-base source (sync with --base or pass --base-src): skipped".into()],
+                    files_checked: 0,
+                });
+            };
+            role_changed_lines(root, dir)?
         }
     };
     let (violations, notes, files_checked) = lint_entries(root, &entries, &contracts)?;
@@ -797,7 +837,12 @@ fn collect_lint_entries(root: &Path, base: &str, all: bool, paths: &[String]) ->
         };
     }
     if root.join(".changed").exists() {
-        let m = role_changed_lines(root, None)?.into_iter().filter(|(rel, _)| matches_filter(rel, paths)).collect();
+        let Some(base_dir) = synced_base_dir(root) else {
+            println!("comment-lint: note: no merge-base source for synced role; pass --all to scan full files");
+            return Ok(None);
+        };
+        let m =
+            role_changed_lines(root, &base_dir)?.into_iter().filter(|(rel, _)| matches_filter(rel, paths)).collect();
         return Ok(Some(m));
     }
     if !paths.is_empty() {
@@ -1180,9 +1225,59 @@ mod tests {
         let (v, _) = lint_source("crates/core/src/demo.rs", src, Some(&line3), &c).unwrap();
         assert_eq!(v.len(), 1);
         assert_eq!((v[0].line, v[0].rule), (3, "story-id"));
-        let diff = "+++ b/crates/core/src/demo.rs\n@@ -1,0 +3,2 @@\n+a\n+b\n@@ -10,2 +12,0 @@\n";
+        let diff = concat!(
+            "diff --git a/crates/core/src/demo.rs b/crates/core/src/demo.rs\n",
+            "--- a/crates/core/src/demo.rs\n",
+            "+++ b/crates/core/src/demo.rs\n",
+            "@@ -1,0 +3,2 @@\n",
+            "+++ x;\n",
+            "+b\n",
+            "@@ -10,2 +12,0 @@\n",
+            "-old1\n",
+            "-old2\n",
+            "@@ -20,1 +20,1 @@\n",
+            "-prev\n",
+            "+// Added 2026-11-04.\n",
+        );
         let parsed = parse_diff_added_lines(diff);
-        assert_eq!(parsed["crates/core/src/demo.rs"], BTreeSet::from([3, 4]));
+        assert_eq!(parsed.keys().collect::<Vec<_>>(), ["crates/core/src/demo.rs"], "{parsed:?}");
+        assert_eq!(parsed["crates/core/src/demo.rs"], BTreeSet::from([3, 4, 20]));
+    }
+
+    // no spec clause: synced role trees diff only added lines against base_dir and skip cleanly without base_dir
+    #[test]
+    fn role_changed_lines_checks_only_added_lines_against_base_dir() {
+        let tmp = std::env::temp_dir().join(format!("xtask-comment-lint-role-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (role, base) = (tmp.join("role"), tmp.join("base"));
+        fs::create_dir_all(role.join("crates/core/src")).unwrap();
+        fs::create_dir_all(base.join("crates/core/src")).unwrap();
+        fs::write(base.join("crates/core/src/a.rs"), "// OLD-STORY-1\npub fn f() {}\n").unwrap();
+        fs::write(role.join("crates/core/src/a.rs"), "// OLD-STORY-1\n// Clean note.\npub fn f() {}\n").unwrap();
+        fs::write(role.join(".changed"), "crates/core/src/a.rs\n").unwrap();
+
+        let lines = role_changed_lines(&role, &base).unwrap();
+        assert_eq!(lines["crates/core/src/a.rs"], Some(BTreeSet::from([2])));
+        let ok = gate(&role, None, Some(&base)).unwrap();
+        assert!(ok.findings.is_empty(), "untouched legacy line must not fail: {:?}", ok.findings);
+
+        // Adding a violating comment line fails only on the new line.
+        fs::write(role.join("crates/core/src/a.rs"), "// OLD-STORY-1\n// Added 2026-11-04.\npub fn f() {}\n")
+            .unwrap();
+        let bad = gate(&role, None, Some(&base)).unwrap();
+        assert_eq!(bad.findings.len(), 1, "{:?}", bad.findings);
+        assert!(bad.findings[0].contains("crates/core/src/a.rs:2: date:"), "{:?}", bad.findings);
+
+        // A genuinely new file absent from base_dir has all its lines checked.
+        fs::write(role.join("crates/core/src/new.rs"), "// Added 2026-11-04.\npub fn g() {}\n").unwrap();
+        fs::write(role.join(".changed"), "crates/core/src/a.rs\ncrates/core/src/new.rs\n").unwrap();
+        let lines2 = role_changed_lines(&role, &base).unwrap();
+        assert_eq!(lines2["crates/core/src/new.rs"], None);
+
+        // Without base_dir, gate skips cleanly with a note instead of flagging untouched legacy comments.
+        let skipped = gate(&role, None, None).unwrap();
+        assert!(skipped.findings.is_empty() && !skipped.notes.is_empty(), "{:?} {:?}", skipped.findings, skipped.notes);
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     // no spec clause: C/asm lexer handles // with \\\n continuations, block comments, and quoted literals

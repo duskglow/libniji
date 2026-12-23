@@ -1125,7 +1125,12 @@ fn comment_lint_verdict(root: &Path, opts: &Opts) -> Verdict {
     } else {
         match base_src(root, opts).filter(|d| d.is_dir()) {
             Some(d) => crate::comment_lint_gate(root, None, Some(&d)),
-            None => crate::comment_lint_gate(root, None, None),
+            None => {
+                return Verdict {
+                    level: Level::Note,
+                    lines: vec!["no merge-base source (sync with --base or pass --base-src): skipped".into()],
+                };
+            }
         }
     };
     let g = match r {
@@ -2098,6 +2103,30 @@ mod tests {
         let red = comment_lint_verdict(&tmp, &opts);
         assert_eq!(red.level, Level::Red, "{:?}", red.lines);
         assert!(red.lines.iter().any(|l| l.contains("src/a.rs:1: date:")), "{:?}", red.lines);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn comment_lint_verdict_skips_with_note_in_role_without_base_src() {
+        // no spec clause: a synced role without a primed merge-base source returns Note, never Red on legacy lines.
+        let tmp = std::env::temp_dir().join(format!("xtask-precheck-comment-role-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (role, base) = (tmp.join("role"), tmp.join("base"));
+        fs::create_dir_all(role.join("src")).unwrap();
+        fs::create_dir_all(base.join("src")).unwrap();
+        fs::write(base.join("src/a.rs"), "// OLD-STORY-1\nfn a() {}\n").unwrap();
+        fs::write(role.join("src/a.rs"), "// OLD-STORY-1\n// Clean.\nfn a() {}\n").unwrap();
+        fs::write(role.join(".changed"), "src/a.rs\n").unwrap();
+        let no_base = Opts { base_src: Some(tmp.join("absent")), ..Default::default() };
+        let v = comment_lint_verdict(&role, &no_base);
+        assert_eq!(v.level, Level::Note, "missing base_src must skip with Note: {:?}", v.lines);
+        let with_base = Opts { base_src: Some(base), ..Default::default() };
+        let ok = comment_lint_verdict(&role, &with_base);
+        assert_eq!(ok.level, Level::Ok, "clean added line against base_src: {:?}", ok.lines);
+        fs::write(role.join("src/a.rs"), "// OLD-STORY-1\n// Added 2026-11-04.\nfn a() {}\n").unwrap();
+        let red = comment_lint_verdict(&role, &with_base);
+        assert_eq!(red.level, Level::Red, "violating added line against base_src: {:?}", red.lines);
+        assert!(red.lines.iter().any(|l| l.contains("src/a.rs:2: date:")), "{:?}", red.lines);
         let _ = fs::remove_dir_all(&tmp);
     }
 
