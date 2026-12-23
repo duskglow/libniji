@@ -1710,6 +1710,7 @@ fn s23_5_c_2_time_writers_preserve_alignment_padding() {
 
     fn check_pad(fill: u8, f: impl FnOnce(&mut struct_tm)) -> [u8; size_of::<struct_tm>()] {
         let mut raw = RawTm([fill; size_of::<struct_tm>()]);
+        #[allow(unsafe_code)]
         // SAFETY: `RawTm` has the exact size and alignment of `struct_tm` and all bit patterns are
         // valid for every integer/usize field of `struct_tm`.
         let tm = unsafe { &mut *core::ptr::from_mut(&mut raw.0).cast::<struct_tm>() };
@@ -1738,16 +1739,31 @@ fn s23_5_c_2_time_writers_preserve_alignment_padding() {
                 assert!(!s::gmtime_r(Some(&t), Some(out)).is_null());
             });
             let _ = check_pad(fill, |out| {
-                *out = struct_tm { tm_mday: 15, tm_mon: 5, tm_year: 124, tm_isdst: -1, ..tm_zero() };
-                // Re-stamp padding after aggregate test setup.
-                let bytes = unsafe { core::slice::from_raw_parts_mut(core::ptr::from_mut(out).cast::<u8>(), size_of::<struct_tm>()) };
-                bytes[PAD_START..PAD_END].fill(fill);
+                out.tm_sec = 0;
+                out.tm_min = 0;
+                out.tm_hour = 0;
+                out.tm_mday = 15;
+                out.tm_mon = 5;
+                out.tm_year = 124;
+                out.tm_wday = 0;
+                out.tm_yday = 0;
+                out.tm_isdst = -1;
+                out.tm_gmtoff = 0;
+                out.tm_zone = 0;
                 assert_ne!(s::mktime(Some(out)), -1);
             });
             let _ = check_pad(fill, |out| {
-                *out = struct_tm { tm_mday: 15, tm_mon: 5, tm_year: 124, tm_isdst: 0, ..tm_zero() };
-                let bytes = unsafe { core::slice::from_raw_parts_mut(core::ptr::from_mut(out).cast::<u8>(), size_of::<struct_tm>()) };
-                bytes[PAD_START..PAD_END].fill(fill);
+                out.tm_sec = 0;
+                out.tm_min = 0;
+                out.tm_hour = 0;
+                out.tm_mday = 15;
+                out.tm_mon = 5;
+                out.tm_year = 124;
+                out.tm_wday = 0;
+                out.tm_yday = 0;
+                out.tm_isdst = 0;
+                out.tm_gmtoff = 0;
+                out.tm_zone = 0;
                 assert_ne!(s::timegm(Some(out)), -1);
             });
         }
