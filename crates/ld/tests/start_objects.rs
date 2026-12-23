@@ -50,20 +50,61 @@ fn lib_src(k: &str) -> String {
     format!("#include <unistd.h>\n__attribute__((constructor)) static void c(void) {{ {}; }}\n__attribute__((destructor)) static void d(void) {{ {}; }}\nint f{k}(void) {{ return {v}; }}\n", line("c"), line("d"))
 }
 
-/// The program: the sum of every `f<k>`, the objects `dl_iterate_phdr` reports, and `fx` of
-/// `libx.so` opened with `dlopen` after the start (-1: not opened); then the process's private dirty
-/// kilobytes (`/proc/self/smaps_rollup`, proc(5)) before and after that `dlopen` (-1: unread).
+/// The program: the sum of every `f<k>`, the objects `dl_iterate_phdr` reports, `dlsym`
+/// lookups against `RTLD_DEFAULT` past 64 start objects before any `dlopen`, `fx` of `libx.so`
+/// opened with `dlopen` (plus `dladdr` and `dlclose`), and the process's private dirty kilobytes
+/// (`/proc/self/smaps_rollup`, proc(5)) before `dlsym`, after `dlsym`, and after `dlopen`.
 fn prog_src() -> String {
-    let mut s = String::from("#include <dlfcn.h>\n#include <fcntl.h>\n#include <link.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n");
-    s.push_str("static long dirty(void) {\n    char b[4096];\n    int fd = open(\"/proc/self/smaps_rollup\", O_RDONLY);\n    if (fd < 0) return -1;\n    long n = read(fd, b, sizeof b - 1);\n    close(fd);\n    if (n <= 0) return -1;\n    b[n] = 0;\n    char *p = strstr(b, \"Private_Dirty:\");\n    return p ? strtol(p + 14, 0, 10) : -1;\n}\n");
+    let mut s = String::from(
+        "#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <fcntl.h>\n#include <link.h>\n\
+         #include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n",
+    );
+    s.push_str(
+        "static long dirty(void) {\n    char b[4096];\n    \
+         int fd = open(\"/proc/self/smaps_rollup\", O_RDONLY);\n    if (fd < 0) return -1;\n    \
+         long n = read(fd, b, sizeof b - 1);\n    close(fd);\n    if (n <= 0) return -1;\n    \
+         b[n] = 0;\n    char *p = strstr(b, \"Private_Dirty:\");\n    \
+         return p ? strtol(p + 14, 0, 10) : -1;\n}\n",
+    );
+    s.push_str(
+        "static int check_addr(void *p, const char *so, const char *sym) {\n    Dl_info i;\n    \
+         if (!p || !dladdr(p, &i) || !i.dli_fname || !i.dli_sname) return 0;\n    \
+         size_t fl = strlen(i.dli_fname), sl = strlen(so);\n    \
+         return fl >= sl && strcmp(i.dli_fname + fl - sl, so) == 0 && strcmp(i.dli_sname, sym) == 0;\n}\n",
+    );
     for k in 1..=N {
         writeln!(s, "int f{k}(void);").unwrap();
     }
-    s.push_str("static int count(struct dl_phdr_info *i, size_t z, void *d) { (void)i; (void)z; ++*(int *)d; return 0; }\nint main(void) {\n    long sum = 0;\n");
+    s.push_str(
+        "static int count(struct dl_phdr_info *i, size_t z, void *d) { \
+         (void)i; (void)z; ++*(int *)d; return 0; }\nint main(void) {\n    long sum = 0;\n",
+    );
     for k in 1..=N {
         writeln!(s, "    sum += f{k}();").unwrap();
     }
-    s.push_str("    int n = 0;\n    dl_iterate_phdr(count, &n);\n    long before = dirty();\n    void *h = dlopen(\"libx.so\", RTLD_NOW);\n    int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    char b[96];\n    int len = snprintf(b, sizeof b, \"sum=%ld objects=%d x=%d\\n\", sum, n, fx ? fx() : -1);\n    write(1, b, len);\n    long after = dirty();\n    len = snprintf(b, sizeof b, \"dirty=%ld %ld\\n\", before, after);\n    write(1, b, len);\n    return 0;\n}\n");
+    s.push_str(
+        "    int n = 0;\n    dl_iterate_phdr(count, &n);\n    long before = dirty();\n    \
+         int (*d1)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f1\");\n    \
+         int (*d70)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f70\");\n    \
+         int (*d300)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f300\");\n    \
+         void *dld = dlsym(RTLD_DEFAULT, \"_dl_get_tls_static_info\");\n    \
+         long after_dlsym = dirty();\n    \
+         void *h = dlopen(\"libx.so\", RTLD_NOW);\n    \
+         int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    \
+         int aok = check_addr((void *)d70, \"libl70.so\", \"f70\") \
+         && check_addr((void *)d300, \"libl300.so\", \"f300\") \
+         && check_addr((void *)fx, \"libx.so\", \"fx\");\n    \
+         int fxv = fx ? fx() : -1;\n    \
+         int closed = h ? dlclose(h) : -1;\n    \
+         char b[160];\n    \
+         int len = snprintf(b, sizeof b, \
+         \"sum=%ld objects=%d x=%d dlsym=%d,%d,%d,%d addr=%d close=%d\\n\", \
+         sum, n, fxv, d1 ? d1() : -1, d70 ? d70() : -1, d300 ? d300() : -1, \
+         dld != 0, aok, closed);\n    write(1, b, len);\n    \
+         long after = dirty();\n    \
+         len = snprintf(b, sizeof b, \"dirty=%ld %ld %ld\\n\", before, after_dlsym, after);\n    \
+         write(1, b, len);\n    return 0;\n}\n",
+    );
     s
 }
 
@@ -156,19 +197,33 @@ fn start_objects_past_every_old_bound() {
     let seen: usize = fields.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
     assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so: {line}");
     assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works: {line}");
-    // no spec clause (the loader's footprint, D-27.124): the first `dlopen` reads every start-time
-    // object again (past 64 the start keeps no records); their views (about 1.4 KiB each) are packed
-    // into the records arena. With the loader's own state the process grows by about 4 to 5.3 KiB
-    // per start-time object (measured); a page per view adds at least two pages more, so the bound
-    // is two pages per object.
+    assert_eq!(fields.get(7), Some(&"1,70,300,1"), "dlsym(RTLD_DEFAULT) past 64 objects works: {line}");
+    assert_eq!(fields.get(9), Some(&"1"), "dladdr past 64 start objects matches filename and symbol: {line}");
+    assert_eq!(fields.get(11), Some(&"0"), "dlclose after adopting >64 start objects succeeds: {line}");
+    // no spec clause (loader footprint, D-27.113 and D-27.124): kept start-time records stay live
+    // past 64 objects so `dlsym(RTLD_DEFAULT)` adopts them without allocating `Loader` or
+    // re-reading images (< 1 KiB per start object), and the first `dlopen` stays well under two
+    // pages per start-time object.
     let line = out.lines().find(|l| l.starts_with("dirty=")).unwrap_or_default();
     let kb: Vec<i64> = line.trim_start_matches("dirty=").split(' ').filter_map(|v| v.parse().ok()).collect();
-    let (Some(&before), Some(&after)) = (kb.first(), kb.get(1)) else { panic!("no private dirty sizes: {line:?}\n{out}") };
-    eprintln!("private dirty around the first dlopen: {before} kB -> {after} kB ({N} start-time objects)");
-    if before < 0 || after < 0 {
+    let (Some(&before), Some(&after_dlsym), Some(&after)) = (kb.first(), kb.get(1), kb.get(2)) else {
+        panic!("no private dirty sizes: {line:?}\n{out}");
+    };
+    eprintln!("private dirty: start {before} kB -> dlsym {after_dlsym} kB -> dlopen {after} kB ({N} objects)");
+    if before < 0 || after_dlsym < 0 || after < 0 {
         eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
     } else {
-        assert!(after - before < (N as i64) * 8, "the first dlopen after a start of {N} objects grew the process by {} kB: two pages or more per start-time object", after - before);
+        assert!(
+            after_dlsym - before < (N as i64),
+            "dlsym(RTLD_DEFAULT) on {N} start objects grew private dirty by {} kB (expected kept records)",
+            after_dlsym - before,
+        );
+        assert!(
+            after - before < (N as i64) * 8,
+            "the first dlopen after a start of {N} objects grew the process by {} kB: \
+             two pages or more per start-time object",
+            after - before,
+        );
     }
     // `--list`: every library on its own line.
     let o = run(Command::new(&ld).arg("--list").arg(&prog));
