@@ -182,11 +182,21 @@ static void mkparents(const char *path)
         }
 }
 
+/* Write atomically via a sibling temporary file and rename so replacing an existing file allocates
+ * a distinct inode even within the same coarse filesystem timestamp tick. */
 static int wfile(const char *path, const void *b, size_t n)
 {
     mkparents(path);
-    unlink(path);
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    char tmp[PATH_MAX * 2 + 32];
+    int tn = snprintf(tmp, sizeof tmp, "%s.tmp.%d", path, (int)getpid());
+    if (tn < 0 || (size_t)tn >= sizeof tmp) {
+        printf("setup: path too long ");
+        pz(path);
+        putchar('\n');
+        return -1;
+    }
+    unlink(tmp);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (fd < 0) {
         printf("setup: cannot create ");
         pz(path);
@@ -196,11 +206,43 @@ static int wfile(const char *path, const void *b, size_t n)
     size_t o = 0;
     while (o < n) {
         ssize_t w = write(fd, (const char *)b + o, n - o);
-        if (w <= 0)
-            break;
+        if (w < 0) {
+            if (errno == EINTR)
+                continue;
+            int err = errno;
+            close(fd);
+            unlink(tmp);
+            printf("setup: cannot write ");
+            pz(path);
+            printf(": %s\n", en(err));
+            return -1;
+        }
+        if (w == 0) {
+            close(fd);
+            unlink(tmp);
+            printf("setup: short write ");
+            pz(path);
+            putchar('\n');
+            return -1;
+        }
         o += (size_t)w;
     }
-    close(fd);
+    if (close(fd) != 0) {
+        int err = errno;
+        unlink(tmp);
+        printf("setup: cannot close ");
+        pz(path);
+        printf(": %s\n", en(err));
+        return -1;
+    }
+    if (rename(tmp, path) != 0) {
+        int err = errno;
+        unlink(tmp);
+        printf("setup: cannot replace ");
+        pz(path);
+        printf(": %s\n", en(err));
+        return -1;
+    }
     return 0;
 }
 
