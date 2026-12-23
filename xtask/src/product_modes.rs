@@ -25,7 +25,7 @@ pub(crate) fn mode_for(head: &[u8]) -> u32 {
 
 /// Give every file and directory under `dir` (and `dir` itself) its product mode; symbolic links are left
 /// alone (their mode is not used). The number of entries whose mode changed.
-// FS-ORDER: every entry is visited; the order of visiting is irrelevant
+// Every entry is visited; the order of visiting is irrelevant.
 pub(crate) fn settle(dir: &Path) -> Result<usize, String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let mut changed = 0;

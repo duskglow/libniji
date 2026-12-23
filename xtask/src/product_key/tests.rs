@@ -17,7 +17,7 @@ fn set(v: &[&str]) -> BTreeSet<String> {
     v.iter().map(|s| s.to_string()).collect()
 }
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). The closure of the product build is the reviewed `MODULES`:
+// no spec clause (tooling). The closure of the product build is the reviewed `MODULES`:
 // a new path from the product build into a module, or one dropped, fails here until `MODULES` is reviewed.
 #[test]
 fn closure_is_the_reviewed_module_list() {
@@ -32,7 +32,7 @@ fn closure_is_the_reviewed_module_list() {
     );
 }
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). The key this binary carries covers exactly `MODULES`, each with a
+// no spec clause (tooling). The key this binary carries covers exactly `MODULES`, each with a
 // line per file, plus build.rs and the so arm: a module on the product-build path the key does not cover fails here.
 #[test]
 fn baked_key_covers_every_module() {
@@ -48,7 +48,7 @@ fn baked_key_covers_every_module() {
     }
 }
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). Every file of the key this binary carries, and every path the key
+// no spec clause (tooling). Every file of the key this binary carries, and every path the key
 // asks to be watched, is declared to cargo by build.rs (read back from cargo's record of the script's output): an edit
 // to any of them alone reruns the script, so the baked lines are never those of an older tree.
 #[test]
@@ -126,7 +126,7 @@ fn append(p: &Path, text: &str) -> String {
     old
 }
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). An edit to a module the product build never runs (a static
+// no spec clause (tooling). An edit to a module the product build never runs (a static
 // check, the affected-test report, the `so` tests, another dispatch arm) or to the workspace manifest keeps the key;
 // an edit to a product-build module, to the `so` arm, to build.rs, to a file it includes from outside `src/`, to
 // xtask's manifest or to a crate xtask links (a file of its `src/` or its manifest, or a file added) changes it.
@@ -200,7 +200,7 @@ fn tree(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 
 const MAIN: &str = "mod a;\nmod b;\nmod c;\nmod d;\nmod e;\n\nfn root() -> u8 {\n    0\n}\n\nfn main() {\n    let cmd = \"\";\n    let result = match cmd {\n        \"so\" => a::run(),\n        \"other\" => d::run(),\n    };\n}\n";
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). A module that implements a trait for a type of a taken module is
+// no spec clause (tooling). A module that implements a trait for a type of a taken module is
 // taken (its impl changes what the taken code does); a module only test-only items name (a `#[cfg(test)]` module
 // file, a `#[cfg(test)] fn`) is not, nor is the test file itself; another dispatch arm's module is not.
 #[test]
@@ -231,7 +231,7 @@ fn impl_joins_and_test_only_paths() {
     assert_eq!(c.files, set(&["build.rs", "src/a.rs", "src/b.rs"]));
 }
 
-// PRODUCT-CACHE-KEY-XTASK: no spec clause (tooling). The crates the key covers are xtask's path dependencies and
+// no spec clause (tooling). The crates the key covers are xtask's path dependencies and
 // theirs (a `workspace = true` entry resolved through the workspace manifest, dev-dependencies left out), with the
 // files they include from outside `src/`; what the scan cannot follow fails: a dependency that is not a path, a
 // target-specific dependency table, a dependency's build script, an include of no literal path in a dependency, in a
@@ -320,7 +320,7 @@ fn first_include(src: &str) -> Option<Include> {
     (0..l.toks.len()).find_map(|i| include_at(&l, i))
 }
 
-// PRODUCT-KEY-QUALIFIED-INCLUDE: no spec clause (tooling). An include macro reads the same file whether it is named
+// no spec clause (tooling). An include macro reads the same file whether it is named
 // plain or by `std::`, `core::`, `::std::` or `::core::` (each of the three macros); any other path to a macro of that
 // name is a form the scan cannot follow, never a silent skip; a name that is no macro call is no include.
 #[test]

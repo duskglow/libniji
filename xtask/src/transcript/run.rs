@@ -541,7 +541,7 @@ mod tests {
 
     #[test]
     fn a_side_sees_only_its_argv_env_stdin_and_root_and_its_writes_are_recorded() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS runner).
+        // Trace: no spec clause (test-harness tooling; transcript runner).
         let t = parse(
             "name: n\nclause: none (runner test)\ncommand: probe\nenv: X=@ROOT@/x\narg: -c\n\
              arg: printf '%s|%s|%s|' \"$0\" \"$X\" \"$(pwd)\"; cat; echo e >&2; printf w > out; mkdir d; ln -s @ROOT@/out d/l; rm gone; printf y > kept; exit 3\n\
@@ -581,7 +581,7 @@ mod tests {
 
     #[test]
     fn normalise_replaces_the_root_then_the_listed_literals_only() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS normalisation).
+        // Trace: no spec clause (test-harness tooling; transcript normalisation).
         let mut o = Outcome { status: Status::Exit(0), stdout: b"/r/x /sbin/a.real: /r\n".to_vec(), stderr: b"/r".to_vec(), written: vec![(b"l".to_vec(), Written::Link(b"/r/t".to_vec()))] };
         normalise(&mut o, b"/r", &[(b"/sbin/a.real".to_vec(), b"a".to_vec())]);
         assert_eq!(o.stdout, b"@ROOT@/x a: @ROOT@\n");

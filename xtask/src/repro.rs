@@ -1,20 +1,19 @@
 //! `cargo xtask repro [--release] [--dir <base>]`: the products must not depend on the directory
-//! they were built in (BUILD-PATH-HASH, BUILD-PATH-RELEASE, ruling #713).
+//! they were built in.
 //!
 //! The current tree's sources (everything but `target/`, `.git/` and `fuzz/target/`) are copied
 //! into two directories of different names and depths under `<base>` (default
 //! `<root>/target/repro`, on the role's own disk), the products are built in each with the `fast`
 //! profile (`--release`: the shipped `release` profile), and every file of `target/niji` is
 //! compared:
-//! - byte-identical files are `SAME`;
+//! - byte-identical files are [`Outcome::Same`];
 //! - ELF files (and the ELF members of `ar` archives) that differ only in `.symtab`/`.strtab`
-//!   are `SAME-LOADED`: local symbol names may change while the loaded image does not, as
-//!   BUILD-PATH-HASH ruled acceptable;
+//!   are [`Outcome::SameLoaded`]: local symbol names may change while the loaded image does not;
 //! - anything else fails, naming the first differing file, archive member and section.
 //!
 //! Not part of the per-story gate: it builds the products twice, from scratch. It runs as a
 //! nightly job on an idle build host. Do not point `--dir` at `/dev/shm` when running under
-//! `~/bin/gate` (#714: the gate gives the job a private `/dev/shm`); the role's disk or
+//! `~/bin/gate` (the gate gives the job a private `/dev/shm`); the role's disk or
 //! `/mnt/zram` work. The two copies are removed and rebuilt from scratch on every run; a
 //! directory without this tool's marker file is never removed.
 

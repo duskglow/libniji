@@ -1,5 +1,4 @@
-//! The start-up lists of a product build (LAYOUT-TRACE-AT-BUILD, D-X.88; LAYOUT-TRACE-DEFAULT, D-X.92;
-//! LAYOUT-DELETE-LISTS, LT-5).
+//! The start-up lists of a product build (D-X.88, D-X.92).
 //!
 //! [`GENERATED`] (`hot-text.list`, `startup-text.keys`, `probe-text.keys`, `startup-data.keys`,
 //! `hot-text.signatures`) are written by
@@ -24,11 +23,11 @@ pub const GENERATED: [&str; 5] = ["hot-text.list", "startup-text.keys", "probe-t
 /// it for the trace it runs.
 pub const ENV: &str = "NIJI_HOT_LISTS";
 
-/// LAYOUT-TRACE-AT-BUILD (LT-1, rulings #5190/#5191) and LAYOUT-TRACE-DEFAULT: the layout switch of `cargo xtask
-/// so`. Unset, empty or `1`: the build links the probes against the archive it built, traces them and groups from
-/// that trace ([`Layout::Traced`], the default of every product build); `ungrouped`: the explicit opt-out for a
-/// builder without a tracer, an ungrouped product ([`Layout::Ungrouped`]). `0` (the committed lists) was removed
-/// with them (LT-5) and is an error.
+/// The layout switch of `cargo xtask so`. Unset, empty or `1`: the build links the probes against
+/// the archive it built, traces them and groups from that trace ([`Layout::Traced`], the default
+/// of every product build); `ungrouped`: the explicit opt-out for a builder without a tracer, an
+/// ungrouped product ([`Layout::Ungrouped`]). `0` is rejected as an error because committed lists
+/// are not supported.
 pub const TRACE_ENV: &str = "NIJI_LAYOUT_TRACE";
 /// The marker `so` writes next to products it grouped from a trace of their own build (or left ungrouped): line 1
 /// the directory of the lists it used (`target/product/<profile>`), then `<list> <hash>` per list (so the layout
@@ -86,7 +85,7 @@ pub fn marked_dir(products: &Path) -> Option<PathBuf> {
     let text = fs::read_to_string(products.join(MARKER)).ok()?;
     let line = text.lines().next().filter(|l| !l.is_empty())?;
     let p = PathBuf::from(line);
-    // A relative directory is relative to the products (BUILD-REPRODUCIBLE-PATHS); older markers name it absolutely.
+    // A relative directory is relative to the products; older markers name it absolutely.
     Some(if p.is_relative() { products.join(p) } else { p })
 }
 
@@ -127,7 +126,7 @@ pub fn follow_products(products: &Path) {
 
 /// The text of the [`MARKER`] in `products` for lists in `dir`: the directory, then each [`GENERATED`] list's
 /// FNV-1a hash. The directory is written relative to `products` when that names it ([`relative_dir`]), so the
-/// marker, a file of the products, is the same whatever tree path built them (BUILD-REPRODUCIBLE-PATHS).
+/// marker, a file of the products, is the same whatever tree path built them.
 pub fn marker_text(products: &Path, dir: &Path) -> String {
     let mut out = format!("{}\n", relative_dir(products, dir).display());
     for g in GENERATED {
@@ -188,9 +187,9 @@ mod tests {
         root
     }
 
-    /// LAYOUT-TRACE-DEFAULT, LAYOUT-DELETE-LISTS (no spec clause: build tooling, rulings #5190-#5194): a product
-    /// build traces its own layout unless told otherwise (unset, empty or `1`); `ungrouped` is the explicit
-    /// opt-out; `0` (the committed lists, removed in LT-5) and any other value are errors, never a silent default.
+    /// (no spec clause: build tooling): a product build traces its own layout unless told otherwise
+    /// (unset, empty or `1`); `ungrouped` is the explicit opt-out; `0` and any other value are
+    /// errors, never a silent default.
     #[test]
     fn layout_switch_defaults_to_the_trace_and_is_strict() {
         assert_eq!(Layout::parse(None), Ok(Layout::Traced));
@@ -203,7 +202,7 @@ mod tests {
         }
     }
 
-    /// LAYOUT-DELETE-LISTS (no spec clause: build tooling): a contract's bare list name reads the build's
+    /// (no spec clause: build tooling): a contract's bare list name reads the build's
     /// lists, a hand-written input reads the tree, and the old tracked path of a list is refused by name
     /// (it would read a file no tree has any more).
     #[test]
@@ -221,7 +220,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// LAYOUT-TRACE-AT-BUILD (no spec clause: build tooling): the products' marker names the lists directory on its
+    /// (no spec clause: build tooling): the products' marker names the lists directory on its
     /// first line, and its text changes with any list's bytes (the layout verdict cache hashes the products
     /// directory, so a list change must change a product file); no marker, no directory.
     #[test]
@@ -236,7 +235,7 @@ mod tests {
         }
         let first = marker_text(&products, &lists);
         fs::write(products.join(MARKER), &first).unwrap();
-        // BUILD-REPRODUCIBLE-PATHS: the lists are named relative to the products, never by the tree's path.
+        // The lists are named relative to the products, never by the tree's path.
         assert_eq!(first.lines().next(), Some("../lists"), "{first}");
         let marked = marked_dir(&products).expect("a marker names the lists");
         assert_eq!(marked.canonicalize().unwrap(), lists.canonicalize().unwrap());

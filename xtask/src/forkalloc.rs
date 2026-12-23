@@ -3,8 +3,8 @@
 //! `selftest::in_child` / `in_child_quiet` / `spawn_child` fork without the host C library's after-fork
 //! resets, and `in_library_child` forks through libniji's `fork`, which does not reset the host allocator
 //! either: the child is a copy of the process with only the forking thread. When another test thread held
-//! the allocator's lock at the fork, an allocation in the child waits forever and the gate hangs
-//! (MEMCMP-EQ-24-32-2: 45 minutes). A child body must work on memory made before the fork (statics, stack
+//! the allocator's lock at the fork, an allocation in the child deadlocks forever and hangs the
+//! gate. A child body must work on memory made before the fork (statics, stack
 //! arrays, buffers the parent built).
 //!
 //! The check, per test source: the raw-fork helpers are the selftest ones (unless the file defines its own

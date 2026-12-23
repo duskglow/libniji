@@ -1,17 +1,17 @@
-//! Enumerations: a named enumeration from its enumerators.tsv rows (HEADERS-TABLES-COMPLETE), through the tag emitter,
+//! Enumerations: a named enumeration from its enumerators.tsv rows, through the tag emitter,
 //! an enumerator of it, or `@@enum TAG`.
 use super::*;
 
 impl Gen<'_> {
     /// The tag (`__pid_type`) of the enumeration `name` is an enumerator of (an enumerators.tsv `enum TAG` row): its
     /// enumerators are then emitted only as its members, so they are one type in C++ as the reference's (`EPOLLIN`
-    /// and `EPOLLOUT` are both `EPOLL_EVENTS`), whether or not typedefs.tsv also has the tag (HEADERS-CXX-ENUM-TYPES).
+    /// and `EPOLLOUT` are both `EPOLL_EVENTS`), whether or not typedefs.tsv also has the tag.
     pub(super) fn declared_enum(&self, name: &str) -> Option<String> {
         self.t.enum_of.get(name)?.strip_prefix("enum ").map(String::from)
     }
 
     /// The typedef (`idtype_t`) naming the unnamed enumeration `name` is an enumerator of: an enumerators.tsv tag
-    /// `typedef NAME` (ruling #7643) whose typedefs.tsv `typedef` row exists. Its enumerators are emitted only as
+    /// `typedef NAME` whose typedefs.tsv `typedef` row exists. Its enumerators are emitted only as
     /// members of that typedef's definition.
     pub(super) fn typedef_enum(&self, name: &str) -> Option<String> {
         let td = self.t.enum_of.get(name)?.strip_prefix("typedef ")?;
@@ -46,7 +46,7 @@ impl Gen<'_> {
     }
 
     /// The tag (`anon _SC_ARG_MAX`) of the enumeration without a name `name` is an enumerator of: enumerators.tsv
-    /// rows of the reference's enumerations that neither a tag nor a typedef names (HEADERS-CXX-ENUM-TYPES). Its
+    /// rows of the reference's enumerations that neither a tag nor a typedef names. Its
     /// enumerators are one type in C++ (`decltype (_SC_ARG_MAX)` is `decltype (_SC_PAGESIZE)`), as the reference's.
     pub(super) fn anon_enum(&self, name: &str) -> Option<String> {
         self.t.enum_of.get(name).filter(|t| t.starts_with("anon ")).cloned()
@@ -111,7 +111,7 @@ impl Gen<'_> {
         let mut body = vec![format!("#  if {test}"), "enum {".to_string()];
         // perl's h2ph drops the `#if` blocks of an enumeration, so it reads none of these members; the same values as
         // macros, in a block only a translator that is not a C preprocessor takes (C and C++ always define __LINE__,
-        // which h2ph's .ph files do not), give its .ph files the constants (HEADERS-H2PH-CONSTANTS, D-X.223).
+        // which h2ph's .ph files do not), give its .ph files the constants (D-X.223).
         let mut h2ph = vec!["#  ifndef __LINE__".to_string()];
         for (n, v, c) in &members {
             let under = narrow(c);
@@ -155,7 +155,7 @@ impl Gen<'_> {
             // A header that shows no part of the enumeration (no tag, no member) still names the enumerator, as the
             // reference's does: <arpa/nameser_compat.h>'s QUERY, T_A, C_IN... are `ns_o_query`, `ns_t_a`, `ns_c_in`,
             // declared by <arpa/nameser.h> (which includes it) and undeclared when it is included alone (black-box
-            // probe, NAMESER-COMPAT-IDENTIFIERS). A literal would break a program's own identifier of that name
+            // probe). A literal would break a program's own identifier of that name
             // (libniji#37: C++ `enum class state { QUERY, ... }` after <arpa/nameser.h>).
             let shows_part = tag.is_some_and(|t| {
                 t.strip_prefix("enum ").is_some_and(|n| self.t.vis_row(&self.header, n, "enum").is_some())
@@ -202,7 +202,7 @@ impl Gen<'_> {
     /// prototype takes the enumeration (`ptrace (enum __ptrace_request, ...)`).
     pub(super) fn enumeration(&mut self, args: &[&str]) {
         // `@@enum TAG plain`: the enumerators only, where the reference's header defines no macro of their names
-        // (sys/ptrace.h's PTRACE_O_* and PTRACE_EVENT_*: `#ifdef` is false there; black-box probe, HEADERS-STAGE2-GAPS-G).
+        // (sys/ptrace.h's PTRACE_O_* and PTRACE_EVENT_*: `#ifdef` is false there; black-box probe).
         let (tag, plain) = match args {
             [tag] => (*tag, false),
             [tag, "plain"] => (*tag, true),
@@ -218,7 +218,7 @@ impl Gen<'_> {
         };
         let mut names: Vec<String> = members.iter().map(|(n, _)| n.clone()).filter(|n| self.t.vis_row(&self.header, n, "enumerator").is_some()).collect();
         names.sort();
-        // Their macros in the reference's order of definition (macro-order.tsv; HEADERS-STAGE2-GAPS-S), unranked last.
+        // Their macros in the reference's order of definition (macro-order.tsv), unranked last.
         if let Some(ranks) = self.t.macro_order.get(&self.header) {
             names.sort_by_key(|n| ranks.get(n).copied().unwrap_or(u32::MAX));
         }
@@ -227,7 +227,7 @@ impl Gen<'_> {
         if !plain {
             // Outside any conditional but the include guard, each macro is a block [`Gen::place_blocks`] moves to its
             // place among the macros `@@emit` writes, where the reference defines other names of the family between
-            // them (sys/resource.h's RLIMIT_RSS between RLIMIT_CORE and RLIMIT_NOFILE; HEADERS-STAGE2-GAPS-S).
+            // them (sys/resource.h's RLIMIT_RSS between RLIMIT_CORE and RLIMIT_NOFILE).
             let top = self.cond_depth() <= 1;
             for n in &names {
                 let from = self.out.len();

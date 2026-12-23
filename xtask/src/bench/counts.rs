@@ -4,7 +4,7 @@ use super::*;
 
 /// The directory a run writes its tables to: `target/niji/bench`, or `bench-out/` at the root of a staged tree
 /// (one holding `bench-stage.manifest`), so a run never writes into the staged products and the same unpacked
-/// tree can be run any number of times (XTASK-BENCH-OUTPUTS).
+/// tree can be run any number of times.
 pub(crate) fn out_dir(root: &Path) -> Result<std::path::PathBuf, String> {
     let dir = if root.join(crate::benchstage::MANIFEST).is_file() { root.join(crate::benchstage::STAGED_OUT) } else { root.join("target/niji/bench") };
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -24,10 +24,10 @@ pub(super) fn counters_line(b: &str, row: &str, ns: Option<f64>, l: &[f64; 6], g
     format!("{b}\t{row}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{spread}\t{flags}\n", cell(ns), cell(cy), cell(up), cell(ins), abs(l[1]), abs(g[1]), abs(l[5]), abs(g[5]), abs(l[0]), abs(g[0]))
 }
 
-/// XTASK-BENCH-OUTPUTS: writes the counted rows of THIS run (`lines`: bench, line). `counters.tsv` is rewritten
-/// with every row of this run and nothing else (no row of an earlier run of another bench survives in it, also
-/// when this run's counting failed part-way), and `counters-<bench>.tsv` with the rows of that bench, for each
-/// bench of `benches` (the ones this run counted; one without a counted row gets the header only).
+/// Writes the counted rows of this run (`lines`: bench, line). `counters.tsv` is rewritten with every row of
+/// this run and nothing else (no row from an earlier run of another bench survives in it, even when counting
+/// fails part-way), and `counters-<bench>.tsv` gets the rows of that bench for each bench of `benches` (a
+/// bench with no counted row gets the header only).
 pub(super) fn write_counters(dir: &Path, benches: &[&str], lines: &[(String, String)]) -> Result<(), String> {
     let put = |name: String, b: Option<&str>| {
         let body: String = lines.iter().filter(|(lb, _)| b.is_none_or(|b| lb == b)).map(|(_, l)| l.as_str()).collect();
@@ -77,8 +77,8 @@ pub(super) fn filter_desc(only: Option<&[String]>, rows: Option<&std::collection
     if parts.is_empty() { "the full bench".into() } else { parts.join(" ") }
 }
 
-/// A counters table with no row is an error naming the filter, never a silent empty table (MKSTEMP-LONG-2 lost a
-/// run to one): only C benches with a host build (a `ratio_host` row in bench/budgets.tsv) are counted.
+/// A counters table with no row is an error naming the filter, never a silent empty table: only C benches with
+/// a host build (a `ratio_host` row in `bench/budgets.tsv`) are counted.
 pub(super) fn check_counted(rows: usize, filter: &str) -> Result<(), String> {
     if rows > 0 {
         return Ok(());
@@ -104,7 +104,7 @@ pub(crate) fn parse_counters(stderr: &[u8]) -> BTreeMap<String, [f64; 6]> {
 }
 
 /// The three `--counters` summary cells for one row: instructions per operation for libniji and for glibc
-/// (dynamic), and their ratio (libniji / glibc); `-` where a side has no counted value (TOOLS-2).
+/// (dynamic), and their ratio (libniji / glibc); `-` where a side has no counted value.
 pub(super) fn instr_cells(niji: Option<&[f64; 6]>, glibc: Option<&[f64; 6]>) -> String {
     let get = |v: Option<&[f64; 6]>| v.map(|v| v[0]).filter(|&x| x > 0.0);
     let (l, g) = (get(niji), get(glibc));
@@ -117,18 +117,18 @@ pub(super) fn instr_cells(niji: Option<&[f64; 6]>, glibc: Option<&[f64; 6]>) -> 
 }
 
 /// Median counters of one row, the spread over the counted runs, the median ns/op of those runs, and the lowest and
-/// highest instructions per call over the runs (`COUNT-SPREAD`).
+/// highest instructions per call over the runs (used by the count-spread check).
 pub(super) type CountedRow = ([f64; 6], f64, f64, (f64, f64));
 
-/// How many counted runs each side gets (`--count-runs N`; default 3, TOOLS-6). More runs make `COUNT-SPREAD` a
-/// repeat test of the instruction counts (BUILD-REPRODUCIBLE-PATHS).
+/// How many counted runs each side gets (`--count-runs N`; default 3). More runs act as a repeat test of the
+/// instruction counts via the count-spread check.
 pub(super) static COUNT_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(3);
 
-/// BUILD-REPRODUCIBLE-PATHS (#7550): a row with an instruction limit whose libniji count moved, over the counted runs,
-/// by more than the limits' tolerance (max(2 instructions, 2%) of its lowest count, `bench/instr_limits.tsv`). Its
-/// limit check would pass or fail by chance, so the run fails and names it (the counted runs execute with address
-/// randomisation off, `bench/c/cbench_counters.h`; what is left is the kernel's share: interrupts taken while the row
-/// runs count in its user+kernel instructions).
+/// Checks for rows with an instruction limit whose libniji count moved over the counted runs by more than the
+/// tolerance (max(2 instructions, 2%) of its lowest count, `bench/instr_limits.tsv`). Such a row's limit check
+/// would pass or fail by chance, so the run fails and names it (counted runs execute with address randomisation
+/// off, `bench/c/cbench_counters.h`; what remains is the kernel's share, as interrupts count in user+kernel
+/// instructions).
 pub(super) fn check_count_spread(limits: &[InstrLimit], cpu: &str, range: &BTreeMap<(String, String), (f64, f64)>, selected: &std::collections::BTreeSet<(String, String)>) -> Vec<String> {
     let mut out = Vec::new();
     for l in limits.iter().filter(|l| l.applies(cpu) && selected.contains(&(l.bench.clone(), l.row.clone()))) {
@@ -141,13 +141,13 @@ pub(super) fn check_count_spread(limits: &[InstrLimit], cpu: &str, range: &BTree
     out
 }
 
-/// One counted run (`CBENCH_COUNTERS=1`) of the libniji build and of the host C library per benchmark, outside
-/// the timed rounds, and a compact table per row: libniji/glibc ratios of ns (the timing rounds' median, when
-/// given), cycles, uops (issued) and instructions; `-` where the PMU lacks the event (TOOLS-5, MEASUREMENT RULE:
-/// time decides, counts explain). Also `counters.tsv` and `counters-<bench>.tsv` in `out_dir` (per-op values of
-/// both sides; `write_counters`), written also when a counted run fails, with the rows counted before it.
-/// `niji_only` (`--niji-only`, CI-INSTR-COUNTED-PATH): no host build and no host-side counted run; every libniji row
-/// is in the table with `-` for the glibc columns and every ratio.
+/// Runs counted executions (`CBENCH_COUNTERS=1`) of the libniji build and the host C library per benchmark,
+/// outside the timed rounds, and prints a compact per-row table: libniji/glibc ratios of ns (the timing rounds'
+/// median, when given), cycles, uops (issued), and instructions; `-` where the PMU lacks the event (time decides,
+/// counts explain). Also writes `counters.tsv` and `counters-<bench>.tsv` in `out_dir` (per-op values of both
+/// sides; `write_counters`), even when a counted run fails, with the rows counted before it. With `niji_only`
+/// (`--niji-only`), no host build or host-side counted run happens; every libniji row appears with `-` for the
+/// glibc columns and ratios.
 pub(super) fn counted_table(root: &Path, names: &[&str], no_build: bool, ns_ratio: &BTreeMap<(String, String), f64>, niji_only: bool) -> Result<Counted, String> {
     let (mut lines, mut started) = (Vec::new(), Vec::new());
     let res = count_rows(root, names, (no_build, niji_only), ns_ratio, &mut lines, &mut started);
@@ -177,7 +177,7 @@ pub(super) fn count_rows<'a>(root: &Path, names: &[&'a str], (no_build, niji_onl
         started.push(b);
         let host = if niji_only { None } else { Some(host_build_cached(root, b)?) };
         let niji = if no_build { root.join(format!("target/niji/bench/{b}")) } else { c_build(root, b, Build::Niji)? };
-        // TOOLS-6: three counted runs per side; per row the MEDIAN of every column, a spread column, and sanity flags.
+        // Default three counted runs per side; per row the median of every column, a spread column, and sanity flags.
         let run3 = |exe: &Path| -> Result<BTreeMap<String, CountedRow>, String> {
             let mut runs = Vec::new();
             for _ in 0..COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed) {
@@ -224,10 +224,10 @@ pub(super) fn count_rows<'a>(root: &Path, names: &[&'a str], (no_build, niji_onl
             let Some((gv, gsp, gns, _)) = g.get(row).or(niji_only.then_some(&uncounted)) else { continue };
             let ns = ns_ratio.get(&(b.to_string(), row.clone())).copied();
             let (cy, up, ins) = (q(lv[1], gv[1]), q(lv[5], gv[5]), q(lv[0], gv[0]));
-            // FALLBACK-CYCLES: the clock each side ran at in its counted runs (cycles per ns = GHz).
+            // Record the clock each side ran at in its counted runs (cycles per ns = GHz) for cycles-based gating.
             cyc.insert((b.to_string(), row.clone()), CycleCell { ratio: cy, ghz_l: q(lv[1], *lns), ghz_g: q(gv[1], *gns) });
-            // Sanity (TOOLS-6): instr/op < 1, IPC > 6, or implied clock (cycles/ns of the counted run) outside 0.5-5 GHz
-            // = the value is not believed. Judge by ns; short rows: trust the instruction column. DVFS moves the clock
+            // Sanity checks: instr/op < 1, IPC > 6, or implied clock (cycles/ns of the counted run) outside 0.5-5 GHz
+            // marks the value suspect. Judge by ns; for short rows, trust the instruction column. DVFS moves the clock
             // between runs, so no tighter check than this is sound.
             let mut flags = String::new();
             for (tag, v, n) in [("L", lv, *lns), ("G", gv, *gns)] {
@@ -250,8 +250,8 @@ pub(super) fn count_rows<'a>(root: &Path, names: &[&'a str], (no_build, niji_onl
     Ok(Counted { instr, instr_range, cyc, rows: printed })
 }
 
-/// What the counted runs measured: instructions per call of libniji (the instruction limits) and, per row, the
-/// cycles ratio and the clock of each side (FALLBACK-CYCLES).
+/// What the counted runs measured: instructions per call of libniji (for instruction limits) and, per row, the
+/// cycles ratio and the clock of each side (for cycles-based gating).
 pub(super) struct Counted {
     /// How many rows the table printed (both sides counted; with `--niji-only`, libniji counted).
     pub(super) rows: usize,
@@ -270,9 +270,9 @@ pub(super) struct CycleCell {
     pub(super) ghz_g: Option<f64>,
 }
 
-/// FALLBACK-CYCLES (owner ruling 2026-10-10): CPU models whose clock varies run to run (low-power Ivy Bridge:
-/// 1.5-2.5 GHz for both libraries alike) decide their ratio_host rows on CYCLES, not ns. One line per CPU model
-/// in this file (`cpu<TAB>rationale`); the cycle limits are in `CYCLE_LIMITS` (the host_limits.tsv format).
+/// CPU models whose clock varies run to run (such as low-power Ivy Bridge, 1.5-2.5 GHz for both libraries
+/// alike) decide their `ratio_host` rows on cycles rather than ns. One line per CPU model in this file
+/// (`cpu<TAB>rationale`); the cycle limits live in `CYCLE_LIMITS` (the `host_limits.tsv` format).
 pub(super) const CYCLE_CPUS: &str = "bench/cycle_cpus.tsv";
 pub(super) const CYCLE_LIMITS: &str = "bench/host_cycle_limits.tsv";
 

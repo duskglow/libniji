@@ -3,7 +3,7 @@
 use super::*;
 
 /// What one header slice adds to the generator: `headers/slices/<slice>.rs` defines `pub(super) const SLICE: Slice`,
-/// and `xtask/build.rs` lists the files (SL-HEADERS-REGISTRY), so a slice edits no shared list or function.
+/// and `xtask/build.rs` lists the files, so a slice edits no shared list or function.
 pub(super) struct Slice {
     /// Line markers (`@@name args...`, the first word of a template line) the slice's templates use.
     pub markers: &'static [Marker],
@@ -166,10 +166,10 @@ pub(super) struct Tables {
     pub(super) enums: BTreeMap<String, Vec<(String, String)>>,
     /// enumerators.tsv: an enumerator -> the tag of its enumeration.
     pub(super) enum_of: BTreeMap<String, String>,
-    /// enum-macros.tsv (HEADERS-CXX-ENUM-TYPES): a macro that is an enumerator in the reference -> the enumerator it
+    /// enum-macros.tsv: a macro that is an enumerator in the reference -> the enumerator it
     /// names (itself, or the enumerator of the same enumeration with its value), and the headers where it does not.
     pub(super) enum_macros: BTreeMap<String, (String, BTreeSet<String>)>,
-    /// macro-forms.tsv (HEADERS-FEATURES-FORMS): the (header, macro) pairs whose definition the reference does NOT put
+    /// macro-forms.tsv: the (header, macro) pairs whose definition the reference does NOT put
     /// in force over a program's earlier definition of the name (a black-box probe of every macro visibility.tsv shows
     /// under `_GNU_SOURCE`). Those, and macros not visible there (not probed), are emitted under `#ifndef`; every
     /// other one is defined outright, as the reference does.
@@ -180,14 +180,14 @@ pub(super) struct Tables {
     /// the reference; a second outright definition in another spelling would be a redefinition (header_check.py P5
     /// and its kernel-first orders, `-Wsystem-headers -Werror`).
     pub(super) kernel_spelled: BTreeSet<String>,
-    /// macro-aliases.tsv (HEADERS-STAGE2-GAPS-B): (header, macro) -> the macro name the reference's header defines it as
+    /// macro-aliases.tsv: (header, macro) -> the macro name the reference's header defines it as
     /// (`AF_INET` as `PF_INET`), from the black-box alias probe (spec/tools/header_checks/aliases.py).
     pub(super) macro_aliases: BTreeMap<(String, String), String>,
-    /// macro-values.tsv (HEADERS-STAGE2-GAPS-J): (header, macro) -> (type, value) where the reference's header gives
+    /// macro-values.tsv: (header, macro) -> (type, value) where the reference's header gives
     /// a name another value than its macros.tsv row (one name, unrelated meanings: `DELETE` is 2 in
     /// <protocols/talkd.h> and 0 in <arpa/nameser_compat.h>); every other header takes the macros.tsv row.
     pub(super) header_values: BTreeMap<(String, String), (String, String)>,
-    /// macro-spellings.tsv (HEADERS-STAGE2-GAPS-K): macro -> its replacement text in every header that shows it, where
+    /// macro-spellings.tsv: macro -> its replacement text in every header that shows it, where
     /// the reference's spelling matters beyond the value: a kernel UAPI header's own text (the reference's, token for
     /// token: `PPPIOCGFLAGS` as `_IOR('t', 90, int)`), so the two headers meet without a redefinition and the ioctl
     /// requests keep their `_IOR` form. Such a name takes the header's form (`redefined`) despite `kernel_spelled`
@@ -201,20 +201,20 @@ pub(super) struct Tables {
     pub(super) casts: BTreeSet<String>,
     /// macro-models.tsv (D-X.290): name -> `long` (the word's value under ILP32) or `64` (64 bits in every model).
     pub(super) models: BTreeMap<String, String>,
-    /// headers/macro-groups.tsv (HEADERS-LSEEK-AND-SYSCALL-NAMES): the key macro -> the group's members, the key
+    /// headers/macro-groups.tsv: the key macro -> the group's members, the key
     /// first. Every header that shows the key defines the members it shows under one `# ifndef KEY`, each in that
     /// header's own text: the first such header included defines the group, a later one none of it (no redefinition
     /// where two headers spell a member differently, `L_SET` 0 and `SEEK_SET`), and a program's earlier KEY keeps
     /// the whole group out (black-box probe of the reference).
     pub(super) macro_groups: BTreeMap<String, Vec<String>>,
-    /// headers/nested-tags.tsv (HEADERS-STAGE2-GAPS-J): structure tag -> the layouts.tsv aggregate whose definition
+    /// headers/nested-tags.tsv: structure tag -> the layouts.tsv aggregate whose definition
     /// defines it, at its member, as the reference does (`struct whoent` inside `struct whod`: C++ names it
     /// `whod::whoent`; in C the tag's scope is the file's either way).
     pub(super) nested_tags: BTreeMap<String, String>,
     /// headers/kernel-guards.tsv (D-X.263): structure tag -> the macro a kernel UAPI header defines it under, which
     /// libniji's definition tests and defines too.
     pub(super) kernel_guards: BTreeMap<String, String>,
-    /// macro-order.tsv (HEADERS-STAGE2-GAPS-S): header -> macro -> its rank in the order the reference's header, alone,
+    /// macro-order.tsv: header -> macro -> its rank in the order the reference's header, alone,
     /// defines its macros (`cc -E -dD`; spec/tools/macro_order.py). A build may read that order as data (libapparmor's
     /// protocol table takes the first `IPPROTO_*` name of each value), so a header emits its macros in it.
     pub(super) macro_order: BTreeMap<String, BTreeMap<String, u32>>,
@@ -222,9 +222,8 @@ pub(super) struct Tables {
     pub(super) vis_index: VisIndex,
 }
 
-/// visibility.tsv by header and name (PLANTS-BUILD-SLOWDOWN). The generator asks for one header's rows of one name
-/// once per name it emits; a scan of every row per question (72 278 rows, 83 headers) took about 150 s of each
-/// `cargo xtask so`, every plants mutant included. Row indices keep table order, so every answer is the scan's.
+/// visibility.tsv indexed by header and name. The generator queries one header's rows for each name
+/// it emits; indexing avoids scanning all rows per lookup while preserving table order.
 #[derive(Default)]
 pub(super) struct VisIndex {
     /// header -> name -> its rows' indices in `vis`, in table order.
@@ -311,8 +310,8 @@ impl Tables {
 /// A typedef or a structure or union tag used as a member type that has no layout rows of its own but whose members
 /// the rows of the containing aggregate list (`data.ptr`, `data.fd` under a member `data` of type `epoll_data_t`;
 /// `__data.__lock` under `__data` of type `struct __pthread_mutex_s`): those rows, at any depth, rebased to the
-/// member's offset, are its layout (SL-HEADERS-S09; tags: HEADERS-GEN-COMPLETE; an array's element type from the rows of
-/// its first element: HEADERS-TABLES-COMPLETE). Its size and alignment are its
+/// member's offset, are its layout (including tags, and an array's element type from the rows of its
+/// first element). Its size and alignment are its
 /// typedefs.tsv row's; one without a size is not derived.
 pub(super) fn derive_layouts(layouts: &mut BTreeMap<String, Rows>, typedefs: &BTreeMap<(String, String), BTreeMap<String, String>>) {
     let mut found: Vec<(String, Rows)> = Vec::new();
@@ -576,12 +575,12 @@ pub(crate) fn fortify_wur(r: &BTreeMap<String, String>) -> &'static str {
     if r["wur"] == "fortify" { " __NIJI_FWUR" } else { "" }
 }
 
-/// Whether headers-gen leaves `name` out (C 7.1.3 reserved identifiers; owner rulings R-H2, R-H3):
+/// Whether headers-gen leaves `name` out (C 7.1.3 reserved identifiers):
 /// `__x` and the include-guard shape `_X..._H` unless `headers/reserved.tsv` says emit; other `_X`
 /// names (feature-test macros, `_POSIX_*` limits) unless it says omit.
 /// The include-guard names a program may test for `header`, the conventional shapes generated from its path
 /// (`sys/types.h`: `_SYS_TYPES_H`, `__SYS_TYPES_H`, ...). spec/tools/header_probe.py `guard_candidates` spells the
-/// same list; which of them the header defines is visibility.tsv's (HEADERS-STAGE2-GAPS-C).
+/// same list; which of them the header defines is visibility.tsv's.
 pub(crate) fn guard_candidates(header: &str) -> Vec<String> {
     let stem = header.strip_suffix(".h").unwrap_or(header);
     let p: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '_' }).collect();

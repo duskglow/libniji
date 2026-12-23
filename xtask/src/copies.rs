@@ -21,7 +21,7 @@
 //!    becomes `R_X86_64_GOTPCRELX` (`R_X86_64_REX_GOTPCRELX` for a `REX.W` load): the same
 //!    relocation, which the linker may rewrite into a direct call, jump or `lea` once the symbol
 //!    is known to be local (a static link; in `libc.so.6` the symbols the version script makes
-//!    local, such as the csys helpers `niji_machine_tp` and `niji_sys_*`, PJ-19). This is the
+//!    local, such as the csys helpers `niji_machine_tp` and `niji_sys_*`). This is the
 //!    relocation C compilers emit for these instructions: the type only says which instruction
 //!    holds it, and the linker keeps the GOT for a symbol a program may interpose (an exported
 //!    name of `libc.so.6`), so binding is unchanged. Any other use of a GOT entry (an opcode not
@@ -195,7 +195,7 @@ fn edit(b: &mut [u8], member: &str, stats: &mut Stats, rename: &mut Vec<(&'stati
         let branches = uses.iter().filter(|r| on_branch(code(r.4), r.3, r.2)).count();
         if o.syms[t].shndx != 0 {
             let Some(i) = idx(internal) else {
-                // The direct entries in machine/fold.S (D-4.22 COPY-FILL) define the names and
+                // The direct entries in machine/fold.S (D-4.22) define the names and
                 // never use them; the Rust members' references are renamed (step 2).
                 if uses.is_empty() {
                     continue;
@@ -269,7 +269,7 @@ use crate::so::run;
 
 /// Joins the library's objects into the one object the release profile makes. The release
 /// profile (fat LTO, one codegen unit) puts the whole library in one member, with every symbol
-/// that is not exported made local. The fast profile (TOOL-PROFILE: thin LTO, 16 units) leaves
+/// that is not exported made local. The fast profile (thin LTO, 16 units) leaves
 /// each crate's units as members (`c-<h>.<crate>-<h>.<crate>.<h>-cgu.<n>...`), their private
 /// symbols hidden but global. Two things then differ from the product: step 1 needs `memcpy`
 /// and `niji_internal_memcpy` in the same object (a relocation can only be pointed at a symbol
@@ -283,10 +283,10 @@ fn merge_codegen_units(ar: &str, archive: &Path, work: &Path, members: Vec<Strin
     if g.len() < 2 {
         return Ok(members);
     }
-    // Joined whatever defines `memcpy`: since the direct entries moved into machine/fold.S
-    // (D-4.22 COPY-FILL) no library unit does, and keying the join on it left `core`'s and
-    // `alloc`'s symbols global in the fast `libc.a` ("multiple definition" in a Rust program's
-    // static link, COPY-FILL-3). `rust_symbols_stay_local` checks the result.
+    // Join all library units regardless of which member defines `memcpy`: the direct entries live
+    // in machine/fold.S (D-4.22), so no Rust unit defines them, and skipping the join would leave
+    // `core` and `alloc` symbols global in the fast `libc.a` (causing multiple-definition errors
+    // in static links of Rust programs). `rust_symbols_stay_local` checks the result.
     let ld = std::env::var("LD").unwrap_or_else(|_| "ld".into());
     let objcopy = std::env::var("OBJCOPY").unwrap_or_else(|_| "objcopy".into());
     let merged = work.join("merged-codegen-units.o");
@@ -396,8 +396,8 @@ mod tests {
         (r, stats)
     }
 
-    /// COPY-FILL relaxed `edit` for a member that defines `memcpy` without using it (the direct
-    /// entries in machine/fold.S). Every member the pass rejected or redirected before still is.
+    /// `edit` skips a member that defines `memcpy` without using it (the direct entries in
+    /// machine/fold.S), while still rejecting or redirecting every other defining member.
     #[test]
     fn only_a_definer_that_never_uses_the_name_is_skipped() {
         // Defines memcpy and never uses it (machine/fold.S): skipped, nothing changed.

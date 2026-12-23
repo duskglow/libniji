@@ -4,9 +4,9 @@ use super::*;
 
 pub(super) enum Class {
     Full(&'static str),
-    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: `csys/start/*.S`, `csys/owner/owner.S` (`crt_map`).
+    /// Start objects and owner shims: `csys/start/*.S`, `csys/owner/owner.S` (`crt_map`).
     CrtObject,
-    /// AFFECTED-COVERAGE: a data file code reads at build or test time ([`DATA_FILES`]).
+    /// A data file code reads at build or test time ([`DATA_FILES`]).
     Data(&'static DataFile),
     Docs,
     Nothing(&'static str),
@@ -15,32 +15,32 @@ pub(super) enum Class {
     /// bench/ and benchmarks/: data the xtask unit tests read (limits, rows, sentinels), so `-p xtask` runs.
     XtaskData,
     XtaskAudit(&'static [&'static str]),
-    /// XTASK-AFFECTED-XTASK-TESTS: xtask test code only (`xtask/tests/`, or a source whose diff stays inside its
+    /// xtask test code only (`xtask/tests/`, or a source whose diff stays inside its
     /// trailing `#[cfg(test)]` module): the xtask unit tests, clippy and `cargo xtask static`, not FULL.
     XtaskTestCode,
-    /// XTASK-AFFECTED-XTASK: a module of [`XTASK_TOOLS`]: the xtask unit tests, clippy and `cargo xtask static`.
+    /// A module of [`XTASK_TOOLS`]: the xtask unit tests, clippy and `cargo xtask static`.
     XtaskTool,
     /// A leaf module of [`XTASK_TRAIN`]: its steps, the xtask unit tests, clippy and `cargo xtask static`.
     XtaskStep,
-    /// XTASK-AFFECTED-MATH: the math export wiring (`s10_math.tsv`, `s10_math_gen.rs`, `csys/src/adapter/math_*.c`).
+    /// The math export wiring (`s10_math.tsv`, `s10_math_gen.rs`, `csys/src/adapter/math_*.c`).
     MathWiring,
-    /// XTASK-AFFECTED-MATH: a generated coefficient file `crates/math/src/coeffs/<family>.rs`.
+    /// A generated coefficient file `crates/math/src/coeffs/<family>.rs`.
     MathCoeffs,
-    /// XTASK-AFFECTED-MATH-2: a fit file `crates/math/fits/<name>.fit` (the input of `cargo xtask remez`).
+    /// A fit file `crates/math/fits/<name>.fit` (the input of `cargo xtask remez`).
     MathFit,
-    /// XTASK-AFFECTED-MATH-2: the tables generator `crates/mathtools/src/tables.rs` (`cargo xtask tables`).
+    /// The tables generator `crates/mathtools/src/tables.rs` (`cargo xtask tables`).
     MathTables,
     /// D-X.39: another `crates/mathtools/src/` source that a generator is built from (`mathtools_feeds`): its own
     /// mapping plus the check of each generated set it feeds.
     MathToolFeed(Feeds),
-    /// GATE-VALIDATION-SH-TESTS: a `validation/` script with self-tests (`VALIDATION_COVERED`): those self-tests run.
+    /// A `validation/` script with self-tests (`VALIDATION_COVERED`): those self-tests run.
     ValidationScript(&'static [&'static str]),
-    /// XTASK-AFFECTED-RECORDS (D-X.57): a file under `records/` (a decision, compat or saturation record, a view's
+    /// D-X.57: a file under `records/` (a decision, compat or saturation record, a view's
     /// head or tail, `views.toml`). Its readers are all xtask: `records check`, `records-gen` (the views), `register`,
     /// `compat-ids`, `trace` and `layout`'s decision rule, every one a step of `cargo xtask static`, and their unit
     /// tests in `-p xtask`; plus any target or crate whose code names the path (`path_readers`).
     Records,
-    /// XTASK-AFFECTED-RECORDS (D-X.57): the layout manifest `layout/contracts.tsv`: `cargo xtask layout-check` on fresh
+    /// D-X.57: the layout manifest `layout/contracts.tsv`: `cargo xtask layout-check` on fresh
     /// products, `layout`'s static rules (`cargo xtask static`) and the xtask unit tests that read it.
     LayoutManifest,
 }
@@ -54,8 +54,8 @@ pub(crate) struct Feeds {
     pub tables: bool,
 }
 
-/// D-X.39: the generator inputs under `crates/mathtools/src/` (the fitting code reached CI without `remez --check`
-/// before this map). The remez binary is built from `remez.rs` and `mp/`; the tables binary from `tables.rs`, the
+/// D-X.39: the generator inputs under `crates/mathtools/src/` that require generator freshness checks.
+/// The remez binary is built from `remez.rs` and `mp/`; the tables binary from `tables.rs`, the
 /// `*_tables.rs` modules and `mp/`; `lib.rs` declares both. `cmp.rs`, `cplx.rs` and `bin/mathcmp.rs` feed no
 /// generated file (the comparison tool): `None`, the ordinary mapping only. `tables.rs` keeps its own class.
 pub(super) fn mathtools_feeds(path: &str) -> Option<Feeds> {
@@ -77,18 +77,18 @@ pub(super) const MATH_GEN: &str = "crates/boundary/src/posix/s10_math_gen.rs";
 pub(super) const MATH_FITS: &str = "crates/math/fits/";
 pub(super) const MATH_TABLES_GEN: &str = "crates/mathtools/src/tables.rs";
 
-/// XTASK-AFFECTED-MATH-2: the fit files of the tree, `crates/math/fits/<name>.fit` (no subdirectory).
+/// The fit files of the tree, `crates/math/fits/<name>.fit` (no subdirectory).
 pub(super) fn fit_files(root: &Path) -> BTreeSet<String> {
     let Ok(dir) = fs::read_dir(root.join(MATH_FITS)) else { return BTreeSet::new() };
     dir.filter_map(Result::ok).filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.ends_with(".fit")).map(|n| format!("{MATH_FITS}{n}")).collect()
 }
 
-/// XTASK-AFFECTED-MATH (ruling #3188): the generated math files that map to the math suites instead of FULL. Only these
-/// exact files: the math fits (`crates/math/fits/`), any other `*_gen.rs` and a file in a subdirectory of `coeffs/` or
-/// `adapter/` keep escalating. `cargo xtask math-gen --check` / `tables --check` prove the generated files match their
-/// inputs; the selected suites prove what the exports do. XTASK-AFFECTED-MATH-2 (ruling #3204): a fit file
-/// `crates/math/fits/<name>.fit` (not a subdirectory, not the `.py` table scripts) and exactly the tables generator
-/// `crates/mathtools/src/tables.rs` map too (`remez --check` / `tables --check` / `kernel-index --check`).
+/// The generated math files and generator inputs that map to the math suites instead of FULL. Only these exact files
+/// match: any other `*_gen.rs`, `.py` table scripts, and files in a subdirectory of `fits/`, `coeffs/` or `adapter/`
+/// keep escalating. `cargo xtask math-gen --check`, `remez --check`, `tables --check` and `kernel-index --check`
+/// prove the generated files match their inputs; the selected suites prove what the exports do. Maps math wiring,
+/// coefficient files, fit files `crates/math/fits/<name>.fit`, and the tables generator
+/// `crates/mathtools/src/tables.rs`.
 pub(super) fn math_class(path: &str) -> Option<Class> {
     if path == MATH_TSV || path == MATH_GEN {
         return Some(Class::MathWiring);
@@ -120,18 +120,18 @@ pub(super) const XTASK_AUDITS: &[(&str, &[&str])] = &[
     ("xtask/src/mode_reads.rs", &["mode-reads", "alloc-grant", "static"]),
     ("xtask/src/fs_order.rs", &["static"]),
     ("xtask/src/trust_open.rs", &["static"]),
-    // `cargo xtask plants` only (ruling #2993): no other command or gate step runs it.
+    // `cargo xtask plants` only: no other command or gate step runs it.
     ("xtask/src/plants.rs", &[]),
-    // PLANTS-REBUILD-ONLY-NEEDED: the test-reach walk of `cargo xtask plants`, used by it only.
+    // The test-reach walk of `cargo xtask plants`, used by it only.
     ("xtask/src/plants/reach.rs", &[]),
-    // PLANTS-COPY-RESET-OUTPUTS: the copy's reset after each plant, used by `cargo xtask plants` only.
+    // The copy's reset after each plant, used by `cargo xtask plants` only.
     ("xtask/src/plants/reset.rs", &[]),
     ("xtask/src/symgap.rs", &["symgap"]),
     ("xtask/src/status.rs", &["status"]),
     ("xtask/src/schedule.rs", &["status"]),
 ];
 
-/// XTASK-AFFECTED-XTASK: xtask modules (a file `xtask/src/<m>.rs` or a directory `xtask/src/<m>/`) that neither build
+/// xtask modules (a file `xtask/src/<m>.rs` or a directory `xtask/src/<m>/`) that neither build
 /// the products, nor generate their sources, nor run the test suites: the record and view tools, the source checks of
 /// `cargo xtask static`, and the bench and report commands no gate step runs. A change to one selects the xtask unit
 /// tests, the xtask clippy and `cargo xtask static` (which runs every check that uses it), not FULL. Each must be
@@ -164,18 +164,18 @@ pub(super) const XTASK_TOOLS: &[(&str, &str)] = &[
     ("sweep", "`cargo xtask sweep`, not a gate step"),
     ("repro", "`cargo xtask repro`, not a gate step"),
     ("symcov", "`cargo xtask symcov`, a report, not a gate step"),
-    // XTASK-AFFECTED-LONGSWEEPS (#5145): the registration table of the long sweeps. Its unit tests check the rows
+    // The registration table of the long sweeps. Its unit tests check the rows
     // against each other, and `static` (long-sweeps) checks them against the tests of `crates/*/{src,tests}`: every
     // ignored or environment-scaled test is a row or a NOT_SWEEPS entry, every row names a test that exists and a
     // package that builds it. The nightly run of the sweeps themselves is not a step of the ordinary gate.
     ("longsweeps", "the long sweep registration (static: long-sweeps); the sweeps run only in the nightly and release runs"),
     ("float_casts", "the float cast source check (static: float-casts)"),
-    // PRECHECK-WASTE-CHECKS: the measure-site reasons (static: measure-sites) and the counted waste rows, which only
+    // The measure-site reasons (static: measure-sites) and the counted waste rows, which only
     // `cargo xtask precheck` (through main.rs) and `cargo xtask waste-counts` run.
     ("waste", "the waste checks (static: measure-sites; precheck: waste-counts), not a gate step"),
     ("health", "the code-health signals and ratchet (static: health-sites; precheck: health through main.rs)"),
     ("comment_lint", "the comment rule linter and comment-only verifier (precheck: comment-lint through main.rs)"),
-    // UTIL-HARNESS: the utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
+    // The utilities' transcript harness; its own tests are the xtask unit tests and xtask/tests/transcripts.rs.
     ("transcript", "`cargo xtask transcript`, the utilities' transcript harness, not a gate step"),
     ("time_bounds", "the elapsed-time assertion check (static: time-bounds)"),
     ("memos", "the memo-site check (static: memo-sites)"),
@@ -191,7 +191,7 @@ pub(super) const XTASK_STEP_USES: &[(&str, &str, &str)] = &[
     ("spec", "trace", "`spec::stubs` ends with `trace::run`, the trace step; `stubs` is in the row's checks"),
 ];
 
-/// XTASK-AFFECTED-XTASK: the uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that
+/// The uses of an [`XTASK_TOOLS`] module from a module that escalates to FULL, each a call that
 /// only a check of `cargo xtask static` or `cargo xtask precheck` makes, never a step of the full gate: (user, tool
 /// module, why). Read by the unit test only.
 #[cfg(test)]
@@ -232,21 +232,21 @@ pub(super) fn xtask_module(path: &str) -> Option<&str> {
     }
 }
 
-/// GATE-VALIDATION-SH-TESTS (D-X.54): the self-tests of the workload scripts under `validation/`. Each runs as
+/// D-X.54: the self-tests of the workload scripts under `validation/`. Each runs as
 /// `bash <path>` from the tree root, needs no build, and ends 0 with a pass line or 1 (`wl_mtmem_test.sh` runs a real
 /// `strace` of a threaded `sort` and exits 0 with SKIP when either is absent). Seconds each (measured on an 8-thread
 /// host: 0.05 s, 0.2 s and 15 s).
 pub(super) const VALIDATION_RUN_TEST: &str = "validation/wl_run_test.sh";
 pub(super) const VALIDATION_STATS_TEST: &str = "validation/wl_stats_test.sh";
 pub(super) const VALIDATION_MTMEM_TEST: &str = "validation/wl_mtmem_test.sh";
-/// WL-PREP-RELEASE-PROFILE: the products profile and cache key of `wl_lock.sh` (a stand-in `cargo`, no build; 0.1 s).
+/// The products profile and cache key of `wl_lock.sh` (a stand-in `cargo`, no build; 0.1 s).
 pub(super) const VALIDATION_LOCK_TEST: &str = "validation/wl_lock_test.sh";
-/// WL-DYNAMIC-GATE (D-X.141): the INVIOLABLE workload verdict, its held rows' ratchet and wl_count's call of it
+/// D-X.141: the INVIOLABLE workload verdict, its held rows' ratchet and wl_count's call of it
 /// (fixture logs, no build; under a second).
 pub(super) const VALIDATION_VERDICT_TEST: &str = "validation/wl_verdict_test.sh";
-/// WL-NIGHTLY-1121: the kit table's output column against wl_known_diffs.tsv (fixture rows, no build; under a second).
+/// The kit table's output column against wl_known_diffs.tsv (fixture rows, no build; under a second).
 pub(super) const VALIDATION_KITS_TEST: &str = "validation/wl_kits_test.sh";
-/// MEASURE-LOADER-PROOF: the check that libniji's loader starts a measured dynamic program (builds the tool and host
+/// The check that libniji's loader starts a measured dynamic program (builds the tool and host
 /// programs with cc; with target/niji built, also libniji's loader against the host's; about a second).
 pub(super) const VALIDATION_LOADER_PROOF_TEST: &str = "validation/loader_proof_test.sh";
 pub(crate) const VALIDATION_SELF_TESTS: &[&str] = &[
@@ -259,7 +259,7 @@ pub(crate) const VALIDATION_SELF_TESTS: &[&str] = &[
     VALIDATION_LOADER_PROOF_TEST,
 ];
 
-/// GATE-VALIDATION-SH-TESTS: a `validation/` script -> the self-tests that exercise it (each self-test also covers
+/// A `validation/` script -> the self-tests that exercise it (each self-test also covers
 /// itself). A change to a script here selects those self-tests in every tier. `wl_run.sh` and `wl_count_run.sh` are
 /// covered only where the self-tests read them (that they source the shared classifier and pass the thread flag).
 pub(super) const VALIDATION_COVERED: &[(&str, &[&str])] = &[
@@ -273,15 +273,15 @@ pub(super) const VALIDATION_COVERED: &[(&str, &[&str])] = &[
     (VALIDATION_MTMEM_TEST, &[VALIDATION_MTMEM_TEST]),
     // The products profile and the cache key every lab script reads the products and kits by.
     ("validation/wl_lock.sh", &[VALIDATION_LOCK_TEST]),
-    // The dynamic kit's ELF helper (WL-DYNAMIC-KIT): wl_lock_test.sh section 7 links a program and retargets it.
+    // The dynamic kit's ELF helper: wl_lock_test.sh section 7 links a program and retargets it.
     ("validation/wl_dynlink.py", &[VALIDATION_LOCK_TEST]),
     (VALIDATION_LOCK_TEST, &[VALIDATION_LOCK_TEST]),
-    // The INVIOLABLE workload verdict (WL-DYNAMIC-GATE): the verdict, the held rows and wl_count's call of the verdict.
+    // The INVIOLABLE workload verdict: the verdict, the held rows and wl_count's call of the verdict.
     ("validation/wl_verdict.py", &[VALIDATION_VERDICT_TEST]),
     ("validation/wl_holds.tsv", &[VALIDATION_VERDICT_TEST]),
     ("validation/wl_count.sh", &[VALIDATION_VERDICT_TEST]),
     (VALIDATION_VERDICT_TEST, &[VALIDATION_VERDICT_TEST]),
-    // The kit table's output column (WL-NIGHTLY-1121): a differing output is checked against the accepted list.
+    // The kit table's output column: a differing output is checked against the accepted list.
     ("validation/wl_kits.py", &[VALIDATION_KITS_TEST]),
     ("validation/wl_known_diffs.tsv", &[VALIDATION_KITS_TEST]),
     (VALIDATION_KITS_TEST, &[VALIDATION_KITS_TEST]),
@@ -292,7 +292,7 @@ pub(super) const VALIDATION_COVERED: &[(&str, &[&str])] = &[
     (VALIDATION_LOADER_PROOF_TEST, &[VALIDATION_LOADER_PROOF_TEST]),
 ];
 
-/// GATE-VALIDATION-SH-TESTS: the `validation/wl_*.sh` scripts with no self-test the gate can run, each with why. The
+/// The `validation/wl_*.sh` scripts with no self-test the gate can run, each with why. The
 /// unit test `every_validation_wl_script_is_mapped` fails for a `wl_*.sh` script in neither table, so a new script
 /// needs a decision (a self-test, or a row here) before it lands.
 pub(super) const VALIDATION_UNCOVERED: &[(&str, &str)] = &[
@@ -325,7 +325,7 @@ pub(super) fn validation_self_tests(path: &str) -> Option<&'static [&'static str
     VALIDATION_COVERED.iter().find(|(s, _)| *s == path).map(|(_, t)| *t)
 }
 
-/// AFFECTED-COVERAGE: a data file outside every crate that code reads, and what its change selects: the code naming
+/// A data file outside every crate that code reads, and what its change selects: the code naming
 /// it as a path (`readers_of`), the files whose mapping it takes (a generated source made from it: the generator's
 /// `--check` precheck proves the source still follows, [`GEN_PRECHECKS`]), and whether a C program of the products
 /// compiles it (then `cargo xtask so` builds them).
@@ -337,16 +337,16 @@ pub struct DataFile {
     pub why: &'static str,
 }
 
-/// The data files ([`DataFile`]); before AFFECTED-COVERAGE both escalated to FULL (#7313).
+/// Non-crate data files ([`DataFile`]) mapped to targeted checks instead of escalating to FULL.
 pub const DATA_FILES: &[DataFile] = &[
     DataFile { path: "csys/util/iconv-names.h", as_if: &[], products: true, why: "the `iconv` utility's list of names (`iconv -l`): the test that compares it with the library's table, and the products build that compiles the utility" },
     DataFile { path: "spec/encoding/reference/", as_if: &["crates/core/src/iconv/cjk_tables.rs"], products: false, why: "the reference variants of the CJK sets, the input of `cargo xtask encodings-gen` (its `--check` precheck): the iconv tests of the table made from them" },
 ];
 
-/// AFFECTED-PACKAGING-LD (D-X.196): the extensions of a linker script, version script or export list.
+/// D-X.196: the extensions of a linker script, version script or export list.
 pub(super) const LINKER_INPUT_EXTS: [&str; 4] = [".map", ".ld", ".lds", ".version"];
 
-/// AFFECTED-PACKAGING-LD: a linker input of a crate's link (the products' scripts and lists): one of
+/// A linker input of a crate's link (the products' scripts and lists): one of
 /// [`LINKER_INPUT_EXTS`] under `crates/`. The same extensions elsewhere belong to their directory's rule: the
 /// packages' `libc.so`/`libm.so` scripts `tools/deb/<flavour>/*.ld` are the packaging checks' (`TOOL_REACH`), a
 /// conformance helper's version script `conformance/c/helpers/*.map` every conformance program's (rule 3), a file
@@ -356,7 +356,7 @@ pub(super) fn crate_linker_input(path: &str) -> bool {
 }
 
 /// Build configuration: a package's build script, a manifest or lock file, the toolchain file, clippy's or cargo's
-/// configuration. AFFECTED-PACKAGING-LD: a build script is cargo's `build.rs` at a package root (`crates/<c>/build.rs`,
+/// configuration. A build script is cargo's `build.rs` at a package root (`crates/<c>/build.rs`,
 /// `xtask/build.rs`); a `build.rs` under a target directory (`src/`, `tests/`, `examples/`, `benches/`), such as
 /// niji-locale's `src/build.rs` module, is a source file of that target.
 pub(super) fn build_config(path: &str) -> bool {
@@ -392,7 +392,7 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     if path == LAYOUT_CONSUMERS[0] {
         return Some(Class::LayoutManifest);
     }
-    // XTASK-AFFECTED-XTASK-TESTS (D-X.41): xtask's integration tests run only under `cargo test -p xtask`; no gate
+    // D-X.41: xtask's integration tests run only under `cargo test -p xtask`; no gate
     // step executes them.
     if path.starts_with("xtask/tests/") {
         return Some(Class::XtaskTestCode);
@@ -416,7 +416,7 @@ pub(super) fn classify(path: &str) -> Option<Class> {
         return full("crates/abi (the ABI types every crate shares)");
     }
     // Before the build configuration: `fuzz/` is a workspace of its own (excluded from the root one), so its
-    // `Cargo.toml`, `Cargo.lock` and toolchain file reach no gated crate; `fuzz-check` covers them (#4338).
+    // `Cargo.toml`, `Cargo.lock` and toolchain file reach no gated crate; `fuzz-check` covers them.
     if path.starts_with("fuzz/") {
         return Some(Class::Nothing("not part of the test gate (bench, fuzz and validation have their own commands)"));
     }
@@ -441,7 +441,7 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     if path == "conformance/run.sh" || path.starts_with("conformance/tools/") {
         return Some(Class::AllConf);
     }
-    // XTASK-AFFECTED-DOCS-PATHS: `results/` (timing and sweep tables) and the prose under `spec/` (`*.md`: the errata,
+    // `results/` (timing and sweep tables) and the prose under `spec/` (`*.md`: the errata,
     // `spec/security/`) join the docs; `docs_readers` then selects whatever names the file in code.
     if path.starts_with("docs/") || path.starts_with("plan/") || path.starts_with("handoff/") || path.starts_with("results/") || path.starts_with("spec/behaviour/") || path == "spec/schedule.tsv" || path.starts_with("spec/tools/") || (path.starts_with("spec/") && path.ends_with(".md")) || path.starts_with("tools/") || path.starts_with(WEBSITE_DIR) || (!path.contains('/') && path.ends_with(".md")) || file.starts_with("LICENSE") || file == ".gitignore" {
         return Some(Class::Docs);
@@ -455,7 +455,7 @@ pub(super) fn classify(path: &str) -> Option<Class> {
     None
 }
 
-/// XTASK-AFFECTED-XTASK-TESTS (D-X.41): does the change to xtask source `f` stay inside its test module? A file that
+/// D-X.41: does the change to xtask source `f` stay inside its test module? A file that
 /// is a test module (`test_module_file`) is all test code; otherwise needs the base diff (`Repo::xtask_diff`) and the
 /// file's current text; anything missing is "no" (FULL).
 pub(super) fn xtask_test_only(repo: &Repo, f: &str) -> bool {
@@ -543,7 +543,7 @@ pub(super) fn test_module_change(diff: &str, file: &str, text: &str) -> bool {
     hunks > 0
 }
 
-/// AFFECTED-LAYOUT-ROWS: one line of a generated entry table ([`ENTRY_TABLES`]), as `cargo xtask abi-gen` writes it.
+/// One line of a generated entry table ([`ENTRY_TABLES`]), as `cargo xtask abi-gen` writes it.
 /// Anything the generator does not write for an entry is `Other` (code, a constant, a macro, an inner attribute).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EntryLine<'a> {
@@ -640,7 +640,7 @@ pub(super) fn entry_of_lines(lines: &[&str]) -> Vec<Option<String>> {
     out
 }
 
-/// AFFECTED-LAYOUT-ROWS: the entries a base diff (`git diff -U0`) changes in entry table `file` (current text `text`),
+/// The entries a base diff (`git diff -U0`) changes in entry table `file` (current text `text`),
 /// when it changes only entries: the file has one plain modification section (no new, deleted, renamed, copied or
 /// binary file, no mode change), the `+` lines are the current text's lines where the hunks say (a stale diff is not
 /// trusted), and every added or removed line is a line the generator writes for an entry ([`entry_line`]) that lies

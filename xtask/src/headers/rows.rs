@@ -1,4 +1,4 @@
-//! The placement-independent rows test of the generator (HEADERS-GEN-COMPLETE; plan/headers.md section 2.4,
+//! The placement-independent rows test of the generator (plan/headers.md section 2.4,
 //! "Generated tests"): `cargo xtask headers-gen --rows DIR`. Every row of the tables goes through the emitter modules
 //! into translation units in no header placement (no condition, no include structure), and is checked there:
 //!
@@ -293,8 +293,8 @@ type Family = (Vec<String>, String, String, Tu, BTreeMap<usize, String>);
 fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, only: Option<&BTreeSet<String>>) -> Result<Built, String> {
     let mut c = Check { except, ..Check::default() };
     let wanted = |n: &str| only.is_none_or(|o| o.contains(n));
-    // A function, object, macro or enumerator that the reserved-name policy leaves out (`omitted`: C 7.1.3, owner
-    // rulings R-H2 and R-H3) is in no header; reserved typedefs and tags still are, where a declaration needs them.
+    // A function, object, macro or enumerator that the reserved-name policy leaves out (`omitted`: C 7.1.3)
+    // is in no header; reserved typedefs and tags still are, where a declaration needs them.
     let named = |n: &str| wanted(n) && !omitted(&t.reserved, n);
     let mut g = Gen { root, t, header: "rows".into(), out: Vec::new(), errors: Vec::new(), emitted: BTreeSet::new(), covered: BTreeMap::new(), owned_macros: BTreeSet::new(), hidden_members: BTreeMap::new(), renamed: BTreeSet::new(), marks: Vec::new(), blocks: Vec::new() };
     let mut decls = Tu::default();
@@ -457,7 +457,7 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
         }
         c.put(&mut a, i, lines);
     }
-    // Enumerations without a tag that a typedef names (enumerators.tsv `typedef NAME`, ruling #7643): every member has
+    // Enumerations without a tag that a typedef names (enumerators.tsv `typedef NAME`): every member has
     // its value and, in C++, the typedef's type, so the typedef names an enumeration (not an opaque structure of its
     // size) and that enumeration has exactly these members.
     for (tag, members) in t.enums.iter().filter(|(k, _)| k.strip_prefix("typedef ").is_some_and(|n| wanted(n) && t.typedefs.contains_key(&("typedef".to_string(), n.to_string())))) {
@@ -580,7 +580,7 @@ fn build(root: &Path, t: &Tables, except: BTreeMap<(String, String), String>, on
         let i = c.row("constants", n);
         c.fail(i, "no macros.tsv row: the generator has no value to emit".into());
     }
-    // macro-values.tsv: the value the generator gives the name in that header (HEADERS-STAGE2-GAPS-J).
+    // macro-values.tsv: the value the generator gives the name in that header.
     let here = std::mem::take(&mut g.header);
     for ((h, n), (ty, v)) in t.header_values.iter().filter(|((_, n), _)| named(n)) {
         let i = c.row("macro-values", &format!("{h} {n}"));

@@ -19,7 +19,7 @@
 //! points over the BMP (identical pages shared). The tables of all sets are concatenated per kind
 //! (`ROWS`, `CELLS`, ...) and a `Set` holds (start, count) spans into them, never a pointer, so the
 //! descriptors need no load-time relocation and every program that never converts pays nothing
-//! for them at start-up (ICONV-CJK-STARTUP).
+//! for them at start-up.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -349,7 +349,7 @@ fn set(w: &mut String, pool: &mut Pool, root: &Path, rg: &[(u32, u32)], s: &(&st
     let four_enc_s: Vec<String> = four_enc_s.iter().map(|(c, p)| format!("(0x{c:04X}, {p})")).collect();
     let size = 256 + rows.len() * 4 + packed.len() * 2 + maps.len() * 32 + skip_row.len() + 2048 + flat.len() * 2 + (four_s.len() + four_enc_s.len()) * 8;
     // The descriptor holds (start, count) spans into the pooled tables, never a pointer: an
-    // address in a static would be a load-time relocation in every process (ICONV-CJK-STARTUP).
+    // address in a static would be a load-time relocation in every process.
     let sp = |at: usize, n: usize| format!("({at}, {n})");
     let spans = [
         ("rows", sp(pool.rows.len(), rows.len())),

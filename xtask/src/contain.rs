@@ -1,4 +1,4 @@
-//! Containment for the root and user-namespace runs xtask starts itself (ROOT-HARNESS-FOLLOWUP; the rule, the
+//! Containment for the root and user-namespace runs xtask starts itself (the rule, the
 //! inventory and why: `docs/testing/harness-containment.md`). The same two kinds as the tests'
 //! `crates/core/tests/support/contain.rs`: the command is the first process of a PID namespace of its own, so
 //! that when it ends, or xtask is killed (SIGKILL included), the kernel ends every process in it
@@ -150,7 +150,7 @@ mod tests {
         std::env::var(HELPER).ok().and_then(|v| v.strip_prefix(&format!("{kind}:")).map(str::to_string))
     }
 
-    // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). A root run of xtask (`output`, the bench's
+    // no spec clause (developer tooling): a root run of xtask (`output`, the bench's
     // private-/dev/shm route) whose xtask process is killed mid-run leaves no process behind, root ones included.
     #[test]
     fn a_killed_xtask_root_run_leaves_no_process() {
@@ -168,7 +168,7 @@ mod tests {
         kill_mid_run("a_killed_xtask_root_run_leaves_no_process", "root", |p| p.iter().any(|p| p.0 == 0 && p.1.get(2).is_some_and(|a| a.starts_with(": root;"))));
     }
 
-    // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). A user-namespace run of xtask (`user`: the
+    // no spec clause (developer tooling): a user-namespace run of xtask (`user`: the
     // bench's names/locale route, namespaced transcripts) whose xtask process is killed mid-run leaves no process
     // behind, a forked child included.
     #[test]
@@ -186,7 +186,7 @@ mod tests {
         kill_mid_run("a_killed_xtask_user_namespace_run_leaves_no_process", "user", |p| p.iter().filter(|p| p.1.get(2).is_some_and(|a| a.starts_with(": user;"))).count() >= 2);
     }
 
-    // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). `root` keeps the program, its arguments, PATH and
+    // no spec clause (developer tooling): `root` keeps the program, its arguments, PATH and
     // the other variables (as `env` arguments, since contain.sh clears the environment).
     #[test]
     fn root_form_keeps_arguments_and_variables() {

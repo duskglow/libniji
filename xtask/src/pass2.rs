@@ -1,10 +1,9 @@
-//! PASS2-NATIVE-RUNNER: the gate's second test pass as libniji processes.
+//! Native second test pass: runs the gate's test binaries as libniji processes.
 //!
-//! The first pass runs every test binary as the host's process (the host's loader and C library).
-//! The second pass runs the same binaries (no second workspace build) as processes libniji's loader
-//! started with libniji's `libc.so.6`: the harness, its threads, unwinding, `fork` and re-execution
-//! then run on libniji's start-up, heap, string functions and threads (TEST-PASS2-NATIVE measured
-//! 6755 of 6759 pass-1 tests passing so, none of the rest a libniji gap).
+//! The first pass runs every test binary as a host process (the host's loader and C library).
+//! The second pass runs the same binaries (no second workspace build) as processes started by
+//! libniji's loader with libniji's `libc.so.6`, exercising libniji's start-up, heap, string
+//! functions, threads, unwinding, `fork`, and re-execution under the test harness.
 //!
 //! How (`prepare`, `patch_listed`, `exec`):
 //!
@@ -50,11 +49,10 @@ const STAMP_SUFFIX: &str = ".niji-src";
 /// ELF program header type of the interpreter path.
 const PT_INTERP: u32 = 3;
 
-/// The native pass's lock of one tree (`target/.niji2.lock`): [`prepare`] remakes the per-tree root and
-/// [`patch_listed`] rewrites the copies, so a second native pass in the same tree (another gate, a
-/// `test-pass2` beside an `affected` run) waits for the first to end instead of removing the loader
-/// and copies under its running tests (finding #6821). Held from before [`prepare`] to the end of the
-/// pass's test run.
+/// Exclusive lock for the native pass in one tree (`target/.niji2.lock`): [`prepare`] remakes the
+/// per-tree root and [`patch_listed`] rewrites the copies, so a second native pass in the same tree
+/// waits for the first to end instead of removing the loader and copies under running tests. Held
+/// from before [`prepare`] to the end of the pass's test run.
 pub fn lock(tree: &Path) -> Result<crate::so::FileLock, String> {
     let target = tree.join("target");
     std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
@@ -201,13 +199,11 @@ pub fn exec(args: &[String]) -> String {
     format!("pass2-exec: cannot execute {}: {e}", copy.display())
 }
 
-/// The products' `M_PERTURB` variable for the test process, from the test commands' poison byte
-/// (`nextest::POISON`, `None` when it is not set): in a libniji process the C `malloc` family is the
-/// products' heap, which takes `M_PERTURB` from `MALLOC_PERTURB_` (§3.2), not from the test builds'
-/// `NIJI_TEST_MALLOC_PERTURB`; so a read of a fresh or freed C-family block sees the fill here as it
-/// does in the interposed suite, where the test binary's own heap serves the family (PASS2-NATIVE-POISON,
-/// D-X.137). Only the test process and what it starts get it: the runner is not in the build's path,
-/// so cargo and rustc never do.
+/// Maps the test commands' poison byte (`nextest::POISON`) to `MALLOC_PERTURB_` for the test process
+/// (D-X.137): in a libniji process the C `malloc` family is served by the products' heap, which reads
+/// `M_PERTURB` from `MALLOC_PERTURB_` (§3.2) rather than `NIJI_TEST_MALLOC_PERTURB`, so reads of fresh
+/// or freed C-family blocks see the same fill byte as in the interposed suite. Only the test process
+/// and its children receive it, never cargo or rustc.
 pub fn products_perturb(poison: Option<String>) -> Option<(&'static str, String)> {
     poison.filter(|v| !v.is_empty()).map(|v| ("MALLOC_PERTURB_", v))
 }
@@ -308,7 +304,7 @@ mod tests {
 
     #[test]
     fn the_interpreter_is_rewritten_and_padded_and_nothing_else_changes() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: the PT_INTERP patcher).
+        // Trace: no spec clause (native pass tooling: the PT_INTERP patcher).
         let before = image(HOST, HOST.len(), &[6, PT_INTERP, 1]);
         let mut b = before.clone();
         patch_interp(&mut b, "/tmp/niji2-0123abcd/ld.so").unwrap();
@@ -324,7 +320,7 @@ mod tests {
 
     #[test]
     fn a_patch_that_cannot_be_made_is_refused() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: the PT_INTERP patcher's refusals).
+        // Trace: no spec clause (native pass tooling: the PT_INTERP patcher's refusals).
         let ok = image(HOST, HOST.len(), &[PT_INTERP]);
         let too_long = "/".repeat(HOST.len());
         assert!(patch_interp(&mut ok.clone(), &too_long).unwrap_err().contains("does not fit"));
@@ -347,7 +343,7 @@ mod tests {
 
     #[test]
     fn the_root_fits_the_host_interpreter_field_and_differs_per_tree() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: the per-tree root).
+        // Trace: no spec clause (native pass tooling: the per-tree root).
         let a = root_dir(Path::new("/srv/w/role-a")).unwrap();
         let b = root_dir(Path::new("/srv/w/role-b")).unwrap();
         assert_ne!(a, b);
@@ -357,14 +353,14 @@ mod tests {
 
     #[test]
     fn a_copy_sits_beside_the_binaries_at_the_same_depth_with_the_same_name() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: tests derive names and paths from current_exe).
+        // Trace: no spec clause (native pass tooling: tests derive names and paths from current_exe).
         assert_eq!(copy_of(Path::new("/t/target/debug/deps/s23-0f1e")), Some(PathBuf::from("/t/target/debug/niji-deps/s23-0f1e")));
         assert_eq!(copy_of(Path::new("x")), None);
     }
 
     #[test]
     fn the_runner_refuses_a_missing_older_or_rebuilt_copy() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: a stale copy never runs for its binary).
+        // Trace: no spec clause (native pass tooling: a stale copy never runs for its binary).
         let dir = std::env::temp_dir().join(format!("pass2-check-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let bin = dir.join("debug/deps/t-1");
@@ -393,7 +389,7 @@ mod tests {
 
     #[test]
     fn only_test_profile_executables_are_listed() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: which binaries get copies).
+        // Trace: no spec clause (native pass tooling: which binaries get copies).
         let json = concat!(
             "{\"reason\":\"compiler-artifact\",\"target\":{\"name\":\"a\",\"test\":true},\"profile\":{\"opt_level\":\"0\",\"test\":true},\"executable\":\"/t/debug/deps/a-1\"}\n",
             "{\"reason\":\"compiler-artifact\",\"target\":{\"name\":\"tool\",\"test\":true},\"profile\":{\"opt_level\":\"0\",\"test\":false},\"executable\":\"/t/debug/tool\"}\n",
@@ -405,7 +401,7 @@ mod tests {
 
     #[test]
     fn the_poison_byte_reaches_the_products_heap_as_malloc_perturb() {
-        // Trace: no spec clause (PASS2-NATIVE-POISON tooling, D-X.137: the native pass poisons C-family blocks).
+        // Trace: no spec clause (native pass tooling, D-X.137: the native pass poisons C-family blocks).
         assert_eq!(products_perturb(Some("165".into())), Some(("MALLOC_PERTURB_", "165".to_string())));
         assert_eq!(products_perturb(None), None, "a run without the poison byte (a bench, a timing run) is not perturbed");
         assert_eq!(products_perturb(Some(String::new())), None);
@@ -414,7 +410,7 @@ mod tests {
     #[test]
     #[allow(clippy::incompatible_msrv)]
     fn a_second_native_pass_in_one_tree_waits_for_the_first() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER tooling: two native passes never share the root, finding #6821).
+        // Trace: no spec clause (native pass tooling: two native passes never share the root).
         let tree = std::env::temp_dir().join(format!("pass2-lock-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tree);
         let held = lock(&tree).unwrap();

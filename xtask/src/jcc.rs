@@ -1,5 +1,4 @@
-//! `cargo xtask jcc-check`: the hot machine assembly keeps every jump off 32-byte boundaries (D-4.67,
-//! MACHINE-JCC-PAD).
+//! `cargo xtask jcc-check`: the hot machine assembly keeps every jump off 32-byte boundaries (D-4.67).
 //!
 //! Specification: Intel, "Mitigations for Jump Conditional Code Erratum" (2019). On the cores with the erratum, a
 //! 32-byte window holding a jump that crosses a 32-byte boundary or ends on one is not cached as decoded uops; the
@@ -207,8 +206,8 @@ pub fn check_file(path: &Path, only: Option<&BTreeSet<String>>) -> Result<usize,
     let h = tool(Command::new("objdump").args(["-h", "-w"]).arg(path), "objdump -h")?;
     let d = match only {
         None => tool(Command::new("objdump").args(["-d", "-w"]).arg(path), "objdump -d")?,
-        // Only the sections `check_text` reads: objdump -d of the whole 14 MB libc.a took 225 s, of its 47 hot
-        // sections 0.1 s (LAYOUT-CHECK-VERDICT-CACHE). None of them: nothing to disassemble (no jump, an error below).
+        // Only the sections `check_text` reads: disassembling the whole libc.a takes hundreds of seconds,
+        // whereas its hot sections take ~0.1 s. None of them: nothing to disassemble (no jump, an error below).
         Some(o) => match selected_sections(&h, o) {
             s if s.is_empty() => String::new(),
             s => tool(Command::new("objdump").args(["-d", "-w"]).args(s.iter().flat_map(|n| ["-j", n.as_str()])).arg(path), "objdump -d -j <the hot sections>")?,
@@ -347,7 +346,7 @@ mod tests {
 
     #[test]
     fn archive_check_disassembles_exactly_the_named_sections() {
-        // no spec clause (D-4.67, LAYOUT-CHECK-VERDICT-CACHE): the -j list of the archive check is every section,
+        // no spec clause (D-4.67): the -j list of the archive check is every section,
         // in any member, whose base name the padded files declare (hot prefixes or none), each once, and no other.
         let row = |m: &str, s: &str, a: u32| format!("\n{m}:     file format elf64-x86-64\n\nSections:\nIdx Name Size VMA LMA File off Algn Flags\n  0 {s} 00000004  0000000000000000  0000000000000000  00000040  2**{a}  CONTENTS, CODE\n");
         let h = [row("a.o", ".text.sorted.h3.niji_machine_x", 5), row("b.o", ".text.niji_machine_x", 5), row("c.o", ".text.hot.niji_machine_y", 5), row("d.o", ".text.other", 5), row("e.o", ".text.sorted.h3.niji_machine_x", 6)].concat();

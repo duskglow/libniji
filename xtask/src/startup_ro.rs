@@ -1,4 +1,4 @@
-//! LAYOUT-STARTUP-RODATA (D-X.62, amends D-X.50): the read-only data start-up reads, placed in one
+//! Read-only data that start-up reads (D-X.62, amends D-X.50), placed in one
 //! output section whose start is aligned, so the 64 KiB fault-around windows it occupies are a
 //! function of its own size and not of where `.rodata` starts (that moved with the text size).
 //!
@@ -31,26 +31,24 @@ pub const SECTION: &str = crate::hottext::STARTUP_SECTION;
 /// library in one merge section (`.rodata.str1.1`, about 19 KiB) that start-up literals live in: the
 /// group's upper bound was 33 KiB on next 2e33a3cb9.
 pub const ALIGN: u64 = 65536;
-/// The tiers of the build's traced `hot-text.list` whose functions' read-only data joins the group (ruling
-/// #4313): the probes whose page faults `crates/products/tests/image/hot_text_products.rs` bounds (start-up, the
-/// setlocale + printf program and the coreutils-shaped tool) run functions of these tiers; `fork` and
-/// `extra` (other traced programs) stay out.
+/// The tiers of the build's traced `hot-text.list` whose functions' read-only data joins the group:
+/// the probes whose page faults `crates/products/tests/image/hot_text_products.rs` bounds (start-up,
+/// the setlocale + printf program, and the coreutils-shaped tool) run functions of these tiers;
+/// `fork` and `extra` (other traced programs) stay out.
 const HOT_TIERS: [&str; 5] = ["startup", "stdio", "strings", "locale", "tool"];
-/// The functions of the fault-bounded probe modes whose functions no [`HOT_TIERS`] tier holds (the
-/// localtime probes: their zone functions are in `extra`), traced per mode by
-/// `tools/hottext/probe_text.sh` (LAYOUT-STARTUP-RODATA-4: leaving them out split the `TZ` and `TZDIR`
-/// name literals off the windows start-up had faulted in, first localtime_r 19 -> 21 faults).
+/// The functions of the fault-bounded probe modes that no [`HOT_TIERS`] tier holds (the localtime
+/// probes: their zone functions are in `extra`), traced per mode by `tools/hottext/probe_text.sh`
+/// so the `TZ` and `TZDIR` name literals stay in the windows start-up faults in.
 const PROBE_KEYS: &str = "probe-text.keys";
-/// LAYOUT-DYN-PHASE (D-X.133): the read-only objects of libc.so.6 the interpreter reads at every dynamic
-/// start (the build tag it compares with its own, L14-10). The traces behind the keys run static
-/// programs, which never make that read; outside the group the tag took a fault-around window of its own
-/// whose place moved with the library's size. BUILD-TAG-NARROW: the tag is no archive member's; `so` links it as
-/// an object whose section is [`SECTION`] (`so::tag_object`), so the group takes it, and `so` checks it is there.
+/// Read-only objects of libc.so.6 the interpreter reads at every dynamic start (the build tag it
+/// compares with its own; D-X.133). Static-program traces never make that read, so outside this
+/// group the tag would take its own fault-around window. The tag is not an archive member: `so`
+/// links it as an object in [`SECTION`] (`so::tag_object`) and verifies its placement.
 pub const LOADER_READ: [&str; 1] = ["__niji_build_tag"];
 /// The prefix the weakening pass gives a library name (`weaken_archive`); start-up keys name the
 /// final archive's symbols, this pass runs before it.
 const LIB_PREFIX: &str = "__niji_libc_";
-/// STARTUP-DATA-PAGE-ALIGN: the start-up relro cluster. The `.data.rel.ro*` sections the start-up functions'
+/// The start-up relro cluster. The `.data.rel.ro*` sections the start-up functions'
 /// relocations reach ([`reached`]: tables of `&str`s and slices, vtables, switch tables) are renamed to this
 /// name. GNU ld's default script takes `*(.data.rel.ro.local* ...)` before `*(.data.rel.ro .data.rel.ro.* ...)`,
 /// so they leave the compiler's emission order (where an unrelated change ahead of them, such as a libm
@@ -248,7 +246,7 @@ fn relro_data(s: &Sec) -> bool {
 /// What [`relro_plan`] returns: per member, the (from, to) renames; and the bytes of the cluster.
 type RelroPlan = (BTreeMap<String, Vec<(String, String)>>, u64);
 
-/// STARTUP-DATA-PAGE-ALIGN: the start-up relro cluster. `chosen` are the (member, section) pairs [`reached`]
+/// Plans the start-up relro cluster. `chosen` are the (member, section) pairs [`reached`]
 /// found. Every relro section among them (by name: objcopy renames every section of a name) is renamed to
 /// [`RELRO_SECTION`], except the one with the lowest section index in the member holding the most of the
 /// cluster's bytes, which becomes [`RELRO_HEAD`] (the linker takes one member's inputs of one pattern in
@@ -342,7 +340,7 @@ fn cluster_aligns_of(listing: &str) -> Vec<(&'static str, u64)> {
         let k = match *name {
             SECTION => 0,
             crate::coldbss::STATE_SECTION => 1,
-            // LAYOUT-DATA-CLUSTERS-3 (D-X.67): the whole relro output section (`.data.rel.ro.local*`
+            // D-X.67: the whole relro output section (`.data.rel.ro.local*`
             // and `.data.rel.ro*` inputs, GNU ld's default script), aligned by the static anchor's empty
             // `.preinit_array` ahead of it (entry.S, D-X.144).
             n if n.starts_with(".data.rel.ro") => 2,
@@ -384,7 +382,7 @@ fn inputs(archive: &Path, root: &Path) -> Result<Inputs, String> {
 
 /// Replace each section name `readelf -SW` printed by the whole name from the object (`full`: member ->
 /// names by section index). `readelf` cuts a name at 256 bytes, and `objcopy --rename-section` matches
-/// whole names only: a cut name renamed nothing (LAYOUT-STARTUP-RODATA-3: a hot switch table stayed out).
+/// whole names only (a truncated name silently matches nothing and leaves long switch tables unrenamed).
 fn whole_names(members: &mut [(String, Member)], full: &BTreeMap<String, Vec<String>>) -> Result<(), String> {
     for (name, m) in members.iter_mut() {
         let names = full.get(name).ok_or_else(|| format!("{name}: no section names read from the archive"))?;
@@ -463,7 +461,7 @@ fn elf_section_names(d: &[u8]) -> Option<Vec<String>> {
 /// `cargo xtask startup-ro-plan <archive> [<filter>]`: what [`place`] would do to `archive`, without changing
 /// it: the bytes and the largest sections; with `<filter>`, every section whose name contains it, whether it
 /// is a start, and its relocation targets (member section, name, chosen or not). A diagnosis aid for the
-/// selection (LAYOUT-STARTUP-RODATA-3); on a built `libc.a` the moved sections already read `.rodata1`.
+/// selection; on a built `libc.a` the moved sections already read `.rodata1`.
 pub fn dump(root: &Path, args: &[String]) -> Result<(), String> {
     let archive = args.first().ok_or("usage: cargo xtask startup-ro-plan <archive> [<section-name filter>]")?;
     let (text_keys, ro_keys, members) = inputs(Path::new(archive), root)?;
@@ -496,7 +494,7 @@ pub fn place(ar: &str, archive: &Path, root: &Path, work: &Path) -> Result<(usiz
     if bytes > ALIGN {
         return Err(format!("start-up read-only data: up to {bytes} bytes in {SECTION} > {ALIGN} (its alignment, xtask/src/startup_ro.rs and entry.S): it would span two 64 KiB windows in some links; largest: {}", sizes.iter().take(12).map(|(n, s)| format!("{s} {n}")).collect::<Vec<_>>().join(", ")));
     }
-    // STARTUP-DATA-PAGE-ALIGN: the start-up relro cluster (the written start-up objects' relro part: what the
+    // The start-up relro cluster (the written start-up objects' relro part: what the
     // start-up functions reach, and the relro objects the page-fault trace saw written).
     let rw_keys = keys(&fs::read_to_string(crate::hotlists::rel(root, "startup-data.keys")?).map_err(|e| format!("startup-data.keys: {e}"))?, |k| k == "rw");
     let mut chosen = reached(&members, &text_keys);
@@ -541,10 +539,10 @@ mod tests {
 
     #[test]
     fn cluster_alignment_is_the_smallest_power_of_two_window_safe_and_page_sized() {
-        // LAYOUT-DATA-CLUSTERS (D-X.64; no spec clause, layout of the products): each cluster's bytes
-        // (size + alignment - 1 per input section) rounded up to a power of two, at least 4 KiB, at most
-        // 64 KiB; `.data1` counts only itself; the relro section counts every `.data.rel.ro*` input
-        // (LAYOUT-DATA-CLUSTERS-3, D-X.67): 0x10 + 7 and 0x90000 + 7 bytes, capped at one window.
+        // no spec clause (layout of the products; D-X.64): each cluster's bytes (size + alignment - 1
+        // per input section) rounded up to a power of two, at least 4 KiB, at most 64 KiB; `.data1`
+        // counts only itself; the relro section counts every `.data.rel.ro*` input (D-X.67): 0x10 + 7
+        // and 0x90000 + 7 bytes, capped at one window.
         let l = "  [ 3] .rodata1 PROGBITS 0000000000000000 000040 004e20 00 A 0 0 32\n  [ 4] .rodata1 PROGBITS 0000000000000000 000040 000100 00 A 0 0 1\n  [ 5] .data.rel.ro.local._RNvX PROGBITS 0000000000000000 000040 000010 00 WA 0 0 8\n  [ 6] .data.rel.ro.x PROGBITS 0000000000000000 000040 090000 00 WA 0 0 8\n  [ 7] .data1 PROGBITS 0000000000000000 000040 001001 00 WA 0 0 1\n  [ 8] .data1x PROGBITS 0000000000000000 000040 040000 00 WA 0 0 1\n";
         assert_eq!(cluster_aligns_of(l), vec![("NIJI_RODATA1_ALIGN", 32768), ("NIJI_DATA1_ALIGN", 8192), ("NIJI_RELRO_ALIGN", 65536)]);
         assert_eq!(cluster_aligns_of("  [ 1] .data.rel.ro.local.a PROGBITS 0 0 4e20 00 WA 0 0 8\n")[2], ("NIJI_RELRO_ALIGN", 32768));
@@ -631,7 +629,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn startup_relro_sections_form_one_group_headed_by_the_first() {
-        // STARTUP-DATA-PAGE-ALIGN (no spec clause; layout of the products): the relro sections a start-up function
+        // no spec clause (layout of the products): the relro sections a start-up function
         // reaches are renamed into the cluster, the one first in the section table to the page-aligned head (the
         // linker takes it first); an unreached relro section and a TLS section stay.
         let members = parse(RELRO_LISTING);
@@ -648,7 +646,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn startup_read_only_data_sections_follow_the_startup_functions_and_ro_keys() {
-        // LAYOUT-STARTUP-RODATA (no spec clause; layout of the products): the read-only sections a start-up
+        // no spec clause (layout of the products): the read-only sections a start-up
         // function's relocations address, in its own member or (by a global symbol) another, and the sections of
         // the read-only keys move; a writable target, another function's constants and an unkeyed object stay.
         let members = parse(LISTING);
@@ -665,7 +663,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn a_function_section_names_its_function_grouped_or_not() {
-        // LAYOUT-STARTUP-RODATA-2 (no spec clause): hot functions are found by section name as the
+        // no spec clause: hot functions are found by section name as the
         // hot-text grouping names them, so a ThinLTO-promoted symbol's `.llvm.<n>` suffix does not hide them.
         assert_eq!(text_function(".text.sorted.h00180.f.llvm.12"), Some("f.llvm.12"));
         assert_eq!(text_function(".text.f"), Some("f"));
@@ -704,7 +702,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn section_names_are_read_whole_from_the_archive() {
-        // LAYOUT-STARTUP-RODATA-3 (no spec clause; layout of the products): `readelf -SW` cuts section names at
+        // no spec clause (layout of the products): `readelf -SW` cuts section names at
         // 256 bytes and objcopy renames whole names only, so the names come from the objects: a 300-byte name
         // whole, a member under a GNU long name, an odd-sized member's padding skipped.
         let long = format!(".rodata..Lswitch.table.{}", "x".repeat(300));
@@ -733,7 +731,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn relocation_sections_with_names_cut_alike_are_told_apart_by_offset() {
-        // LAYOUT-STARTUP-RODATA-3 (no spec clause): two relocation sections readelf shows under one cut name
+        // no spec clause: two relocation sections readelf shows under one cut name
         // belong to their own functions, so only the hot function's constant is chosen.
         let listing = "
 File: libc.a(a.o)
@@ -760,7 +758,7 @@ Symbol table '.symtab' contains 4 entries:
 
     #[test]
     fn a_library_name_matches_its_weakened_key() {
-        // LAYOUT-STARTUP-RODATA (no spec clause): start-up keys name the final archive's symbols
+        // no spec clause: start-up keys name the final archive's symbols
         // (`__niji_libc_<name>`); this pass runs before the weakening, on `<name>`.
         let text: BTreeSet<String> = [crate::hottext::key(&format!("{LIB_PREFIX}start_fn"))].into();
         let (rename, ..) = plan(&parse(LISTING), &text, &BTreeSet::new());

@@ -291,7 +291,7 @@ fn ratchet_tree(link_lines: usize, n: usize, extra: &str) -> Report {
 
 #[test]
 fn ratchet_names_each_wrong_way_and_a_fresh_row_accepts_it() {
-    // no spec clause: tooling (CODE-HEALTH-RATCHET). (a) an over-threshold function grows, (b) a new tier-named
+    // no spec clause: tooling (code-health ratchet). (a) an over-threshold function grows, (b) a new tier-named
     // function without a TIER tag, (c) an allow without a reason, (d) a new call to the rare side of a shortcut pair.
     let base = ratchet_tree(90, 1, "");
     assert_eq!(ratchet_of(&base, &base, "", ""), [], "the base against itself");

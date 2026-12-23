@@ -98,7 +98,7 @@ fn fortify(g: &mut Gen<'_>, _args: &[&str]) {
         }
         let c = g.cond(name, Some("function"));
         // A wrapper that passes variable arguments on needs GCC's `__builtin_va_arg_pack`, which clang does not have.
-        // Under clang the reference's headers (black-box probe, clang 19, levels 1 to 3, HEADERS-STAGE2-GAPS-G) make
+        // Under clang the reference's headers (black-box probe, clang 19, levels 1 to 3) make
         // the printf family in C a function-like macro calling the `_chk` route at the levels GCC's wrapper starts
         // at, and leave the plain declaration in C++ and for the open family's optional mode.
         let va = r["args"].contains("$V") || r["form"].starts_with("mode");

@@ -1,4 +1,4 @@
-//! AFFECTED-COVERAGE: the test sets the ordinary runs do not build, the runs that close them, and the check that
+//! Test coverage: the test sets the ordinary runs do not build, the runs that close them, and the check that
 //! every test set has a runner.
 //!
 //! The runners: the direct-tier gate (`cargo xtask affected --run`: per crate `cargo test -p <c>` with the features
@@ -43,7 +43,7 @@ pub struct Run {
     pub why: &'static str,
 }
 
-/// The runs (AFFECTED-COVERAGE): measured on the Skylake-SP host, warm dependencies, each its own build (the
+/// The runs, measured on the Skylake-SP host with warm dependencies, each its own build (the
 /// features change the crate's code): `ld` 47 s, `portable-scan` 55 s, `fastpath-stats` 45 s, the fuzz library 29 s,
 /// `dylib` a few seconds.
 pub const RUNS: &[Run] = &[
@@ -185,7 +185,7 @@ pub fn runs_for(f: &str) -> impl Iterator<Item = &'static Run> + '_ {
 }
 
 /// The train's step (`cargo xtask test`): every run, each reported; `Err` names the red ones.
-/// Each run's own `cargo test` runs here whether or not the train built it ahead (GATE-VARIANT-BUILD-OVERLAP): a
+/// Each run's own `cargo test` runs here whether or not the train built it ahead: a
 /// variant that does not build fails here, and one built ahead with other features is rebuilt here by cargo.
 pub fn run_all(root: &Path, cargo: &str) -> Result<(), String> {
     run_each(RUNS, |r| r.command(root, cargo))
@@ -458,7 +458,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 
 #[cfg(test)]
 mod tests {
-    // no spec clause: tooling (AFFECTED-COVERAGE: the test sets no runner runs).
+    // no spec clause: tooling (the test sets no runner runs).
     use super::*;
 
     #[test]

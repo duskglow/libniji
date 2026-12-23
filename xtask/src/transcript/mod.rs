@@ -1,4 +1,4 @@
-//! `cargo xtask transcript`: the utilities' transcript harness (plan/utilities.md UTIL-1, docs/transcripts.md).
+//! `cargo xtask transcript`: the utilities' transcript harness (plan/utilities.md, docs/transcripts.md).
 //!
 //! A transcript (`validation/transcripts/<utility>/*.transcript`) gives one case of a utility: argv, environment,
 //! stdin, the private root's files, and the outcome the reference gave when it was recorded. `check` runs libniji's
@@ -39,7 +39,7 @@ pub(crate) fn early() -> Option<ExitCode> {
     None
 }
 
-/// PLANTS-REBUILD-ONLY-NEEDED: the command a transcript's text runs (its `command:`); `None` when it does not parse.
+/// The command a transcript's text runs (its `command:`); `None` when it does not parse.
 pub(crate) fn command_of(text: &str) -> Option<String> {
     format::parse(text, "").ok().map(|t| t.command)
 }
@@ -49,26 +49,26 @@ fn reference_default(command: &str) -> Option<PathBuf> {
     ["/usr/sbin", "/usr/bin"].iter().map(|d| Path::new(d).join(command)).find(|p| p.is_file())
 }
 
-/// libniji's program for a command: this binary for `ldconfig` (UTIL-3), `target/niji/getconf` (UTIL-5), the test
-/// link of getent (UTIL-6); none for
-/// the others yet.
+/// libniji's program for a command: this binary for `ldconfig`, `target/niji/getconf`, the test
+/// links for `getent`, `locale`, `iconv`, `ldd`, and `gencat`, and `localedef` for locale tools;
+/// `None` for any other command.
 fn niji_default(root: &Path, command: &str) -> Option<PathBuf> {
     match command {
         "ldconfig" => std::env::current_exe().ok(),
         "getconf" => Some(root.join("target/niji/getconf")),
-        // UTIL-6: the test link of getent (`cargo xtask so`), which runs on this tree's loader and library.
+        // The test link of getent (`cargo xtask so`), which runs on this tree's loader and library.
         "getent" => Some(root.join(crate::so::GETENT_TEST)).filter(|p| p.is_file()),
-        // UTIL-8: the test link of locale.
+        // The test link of locale.
         "locale" => Some(root.join(crate::so::LOCALE_TEST)).filter(|p| p.is_file()),
-        // UTIL-7: the test link of iconv, as getent's.
+        // The test link of iconv, as getent's.
         "iconv" => Some(root.join(crate::so::ICONV_TEST)).filter(|p| p.is_file()),
-        // UTIL-4: ldd compiled to run this tree's loader in trace mode.
+        // ldd compiled to run this tree's loader in trace mode.
         "ldd" => Some(root.join(crate::so::LDD_TEST)).filter(|p| p.is_file()),
-        // UTIL-12: the shipped localedef (static, no C library: the same program runs anywhere).
+        // The shipped localedef (static, no C library: the same program runs anywhere).
         "localedef" => Some(root.join("target/niji/localedef")).filter(|p| p.is_file()),
-        // UTIL-LOCALE-GEN: the locales package's commands are localedef run under their names (D-31.36).
+        // The locales package's commands are localedef run under their names (D-31.36).
         "locale-gen" | "update-locale" | "validlocale" => Some(root.join("target/niji/localedef")).filter(|p| p.is_file()),
-        // UTIL-14: the test link of gencat, as getent's.
+        // The test link of gencat, as getent's.
         "gencat" => Some(root.join(crate::so::GENCAT_TEST)).filter(|p| p.is_file()),
         _ => None,
     }

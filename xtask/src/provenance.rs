@@ -1,14 +1,13 @@
 //! `spec/abi/PROVENANCE`, rendered from one fragment per story plus counts taken from the tables (D-X.172).
 //!
-//! Each story that regenerated or hand-edited a `spec/abi` table used to append a paragraph to the one hand-kept
-//! `spec/abi/PROVENANCE`, so two header stories always edited the same last lines and conflicted in CI. A
-//! paragraph is now its own file, `spec/abi/provenance.d/<STORY-ID>.txt`:
+//! Each ABI table provenance entry lives in its own fragment file, `spec/abi/provenance.d/<id>.txt`,
+//! rather than appending to a shared `spec/abi/PROVENANCE`, so independent updates do not conflict in CI:
 //!
 //! ```text
 //! ---
 //! order: 210
 //! ---
-//! visibility.tsv (MY-STORY): how the rows were made, on which system, which rows changed.
+//! visibility.tsv (example): how the rows were made, on which system, which rows changed.
 //! ```
 //!
 //! `order` places the paragraph in the history (ties by file name), so the history reads in the order the
@@ -62,7 +61,7 @@ const TABLES: &[Counted] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fragment {
-    /// The file name (`HEADERS-TABLES-NET.txt`), the tie-break of `order`.
+    /// The file name (for example `HEADERS.txt`), the tie-break of `order`.
     pub name: String,
     /// The sort key of the front matter.
     pub order: u32,

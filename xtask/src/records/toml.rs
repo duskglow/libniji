@@ -1,4 +1,4 @@
-//! The canonical TOML subset of the records (RECORDS-1, D-X.55).
+//! The canonical TOML subset of the records (D-X.55).
 //!
 //! Every record file is valid TOML, but xtask reads only the one spelling it writes, so a record has exactly one form
 //! and diffs stay uniform. One `key = value` per line, no blank lines, no comments, LF, final newline:

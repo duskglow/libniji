@@ -36,8 +36,8 @@ enum Mode {
 }
 
 static NO_BUILD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// XTASK-BENCH-STAGE: this `--no-build` run measures a staged tree whose products matched `bench-stage.manifest`
-/// by hash, so the mtime checks (`require_fresh`, `host_build_cached`) only require the programs to exist.
+/// True when a `--no-build` run measures a staged tree whose products matched `bench-stage.manifest` by hash,
+/// so the mtime checks (`require_fresh`, `host_build_cached`) only require the programs to exist.
 static STAGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Tests that call `run`/`compare` hold this: the run state above is process-wide and tests run in parallel.
 #[cfg(test)]
@@ -48,9 +48,8 @@ fn mtime(p: &Path) -> Option<std::time::SystemTime> {
 }
 
 /// The newest modification time of the files with these extensions below `dir`. `tests/` directories are skipped:
-/// integration tests are never inputs of the library or of a bench program, and counting them made `--no-build`
-/// refuse fresh products after a test-only change (2026-10-08: the baselines of e20ade9 and ccfca68 failed so: cargo
-/// rightly kept `bench_kernel`, the check saw a newer test file).
+/// integration tests are never inputs of the library or of a bench program, so a test-only change must not make
+/// `--no-build` reject fresh products.
 fn newest_below(dir: &Path, exts: &[&str]) -> Option<std::time::SystemTime> {
     let mut best = None;
     let mut stack = vec![dir.to_path_buf()];
@@ -108,10 +107,10 @@ fn settle_secs(var: Option<&str>) -> u64 {
     var.and_then(|v| v.trim().parse().ok()).unwrap_or(12)
 }
 
-/// The whole environment of a C benchmark (BENCH-FIXED-ENV): fixed names, values and therefore lengths, on
-/// both sides. `PATH` is for the rows that spawn `/bin/true` or search for a command, `HOME` for the
-/// wordexp tilde rows; the harness adds `CBENCH_ROWS` / `CBENCH_COUNTERS` after this list. No `LANG`,
-/// `LC_*`, `LANGUAGE` or `TZ`: the rows that need them set them themselves.
+/// The fixed environment of a C benchmark: fixed names, values, and therefore lengths on both sides. `PATH` is
+/// for the rows that spawn `/bin/true` or search for a command, `HOME` for the wordexp tilde rows; the harness
+/// adds `CBENCH_ROWS` / `CBENCH_COUNTERS` after this list. No `LANG`, `LC_*`, `LANGUAGE`, or `TZ`: rows that
+/// need them set them themselves.
 const BENCH_ENV: [(&str, &str); 2] = [("PATH", "/usr/local/bin:/usr/bin:/bin"), ("HOME", "/home/cbench")];
 
 /// The command running a C benchmark: the name-service lookups run with a private /dev/shm
@@ -127,10 +126,10 @@ pub(crate) fn c_command(name: &str, exe: &Path) -> Command {
 /// measured and reported, not gated). The `bound` of a `ratio_host` row in `budgets.tsv` is the
 /// target, which is reported but never fails the run.
 ///
-/// Adaptive rounds (BENCH-TP): without `--runs` and without `BENCH_ROUNDS_FIXED=1` a benchmark
-/// first runs `ROUNDS_FIRST` rounds; only if one of its rows is unsettled (`row_settled`) does it
-/// run up to the full 5. `--runs N` or `BENCH_ROUNDS_FIXED=1` runs exactly N rounds as before.
-/// Every round's values are written to `target/niji/bench/rounds.tsv` for replaying the rule.
+/// Adaptive rounds: without `--runs` and without `BENCH_ROUNDS_FIXED=1`, a benchmark first runs `ROUNDS_FIRST`
+/// rounds; only if one of its rows is unsettled (`row_settled`) does it run up to the full 5. `--runs N` or
+/// `BENCH_ROUNDS_FIXED=1` runs exactly N rounds. Every round's values are written to
+/// `target/niji/bench/rounds.tsv` for replaying the rule.
 pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut runs = 5usize;
     let mut fixed = std::env::var("BENCH_ROUNDS_FIXED").is_ok_and(|v| !v.is_empty() && v != "0");
@@ -153,7 +152,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 counters = true;
                 counters_only = true;
             }
-            // CI-INSTR-COUNTED-PATH: the counted-only path plus timing rounds for these benches alone.
+            // The counted-only path plus timing rounds for these benches alone.
             "--time-only" => {
                 let list: Vec<String> = it.next().filter(|v| !v.starts_with('-')).ok_or("--time-only needs a comma list of bench names (the benches that get timing rounds)")?.split(',').filter(|n| !n.is_empty()).map(str::to_string).collect();
                 if list.is_empty() {
@@ -203,7 +202,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 }
             }
             "--stress" => {
-                // STRESS-ENV-AUDIT: advisory, never gating (see `stress_command`).
+                // Advisory stress profiles, never gating (see `stress_command`).
                 let list: Vec<String> = it.next().ok_or("--stress needs a comma list of profiles (env,path,fds,names,locale,deep,threads or all)")?.split(',').filter(|p| !p.is_empty()).map(str::to_string).collect();
                 let list = if list.iter().any(|p| p == "all") { STRESS_PROFILES.iter().map(|p| p.to_string()).collect() } else { list };
                 if let Some(bad) = list.iter().find(|p| !STRESS_PROFILES.contains(&p.as_str())) {
@@ -230,7 +229,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     if stage_out.is_some() && mode != Mode::BuildOnly {
         return Err("bench: --stage builds and stages; it does not combine with --no-build/--staged".into());
     }
-    // XTASK-BENCH-STAGE: a `--no-build` run in a staged tree checks the products by hash before anything else.
+    // A `--no-build` run in a staged tree checks the products by hash before anything else.
     let staged = if mode == Mode::NoBuild { crate::benchstage::load_verified(root)? } else { None };
     if staged_flag && staged.is_none() {
         return Err(format!("bench --staged: no {} in {} (unpack the tarball of `cargo xtask bench --stage <out.tar>` and run from it)", crate::benchstage::MANIFEST, root.display()));
@@ -238,8 +237,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     STAGED.store(staged.is_some(), std::sync::atomic::Ordering::Relaxed);
     let table = fs::read_to_string(root.join("bench/budgets.tsv")).map_err(|e| format!("bench/budgets.tsv: {e}"))?;
     let mut rows: Vec<Vec<&str>> = table.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| l.split('\t').collect()).collect();
-    // XTASK-BENCH-ROWS-COUNTERS: which C benches have a host build is a property of the whole table, not of
-    // the selected rows (`--rows b/<max_ns row>` used to drop `b` from the counted runs: an empty table).
+    // Which C benches have a host build is a property of the whole table, not of the selected rows, so
+    // selecting only a `max_ns` row (`--rows b/<max_ns row>`) still includes `b` in counted runs.
     let host_capable = host_capable_benches(&rows);
     let filter = filter_desc(only.as_deref(), rows_sel.as_ref(), affected.as_deref());
     if let Some(names) = &only {
@@ -247,8 +246,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         println!("bench: PARTIAL BENCH (not a merge bench): only {}; the full `cargo xtask bench` stays the merge bench", names.join(", "));
     }
     if let Some(base) = &affected {
-        // BENCH-AFF: the build phase selects (and leaves the file for the measuring phase, which may run on
-        // another host without the sources' history); a normal run selects itself.
+        // The build phase selects rows and writes the file for the measuring phase (which may run on another
+        // host without git history); a normal run selects directly.
         let path = root.join(AFFECTED_ROWS);
         let text = if mode == Mode::NoBuild {
             fs::read_to_string(&path).map_err(|e| format!("{}: {e} (run `cargo xtask bench --build-only --affected <base>` first)", path.display()))?
@@ -293,13 +292,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut benches: Vec<&str> = rows.iter().filter_map(|r| r.first().copied()).collect();
     benches.dedup();
     if only.is_some() || !std::env::var("BENCH_REPEAT_LISTED").is_ok_and(|v| !v.is_empty() && v != "0") {
-        // budgets.tsv lists some benchmarks in separate runs of rows (cbench_locale three times). Each
-        // benchmark runs once, all its rows measured together (BENCH-TP: the repeats were 48% of a full
-        // bench's lock time and only added rounds to some rows). BENCH_REPEAT_LISTED=1 restores the repeats.
+        // budgets.tsv lists some benchmarks in separate groups of rows (e.g. cbench_locale three times). Each
+        // benchmark runs once with all its rows measured together to avoid redundant lock time;
+        // `BENCH_REPEAT_LISTED=1` restores the repeats.
         let mut seen = std::collections::BTreeSet::new();
         benches.retain(|b| seen.insert(*b));
     }
-    // CI-INSTR-COUNTED-PATH: the benches that get timing rounds (all, or with `--counters-only` the `--time-only` ones).
+    // Benches that get timing rounds (all of them, or under `--counters-only` just the `--time-only` ones).
     let timed = timed_benches(&benches, counters_only, time_only.as_deref())?;
     if niji_only && cycle_cpu && rows.iter().any(|r| r.get(2) == Some(&"ratio_host") && r.first().is_some_and(|b| timed.contains(b))) {
         return Err(format!("bench --niji-only: this CPU is in {CYCLE_CPUS}, which decides timed ratio_host rows on the libniji/glibc cycles ratio of the counted runs; --niji-only counts no glibc side (drop it, or time no ratio_host row)"));
@@ -319,7 +318,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         } else {
             let built = std::time::Instant::now();
             crate::so::run_so_as(root, crate::so::Profile::Release)?;
-            // XTASK-SO-PRODUCT-CACHE: the bench's own phases get step lines as the product build's do.
+            // Emit step timing lines for the bench's own phases, matching the product build.
             println!("{}", crate::steptime::line("bench/build", built.elapsed()));
         }
     }
@@ -354,7 +353,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             println!("bench: {}", crate::benchstage::header(&m));
             println!("bench: wrote {}; on the timing host: mkdir <dir> && tar -xf {} -C <dir> && cd <dir> && ./xtask-bin bench --no-build --staged [--only ...|--rows ...]", out.display(), out.file_name().and_then(|n| n.to_str()).unwrap_or("<out.tar>"));
             if let Some(rf) = &base_ref {
-                // XTASK-BENCH-ROWS-BASE: the same command, minus `--base`, staging `<ref>` from a temporary worktree.
+                // Re-run the same command minus `--base`, staging `<ref>` from a temporary worktree.
                 let bo = crate::benchstage::base_out(out);
                 let fwd = base_args(args, &bo);
                 let base = crate::benchstage::stage_base(root, rf, &bo, |wt| {
@@ -380,16 +379,15 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
     }
     if let Some(dir_a) = &ab_from {
-        // AB-BENCH: A1 B A2 B per round, one slot; --runs N rounds (default 5); no host C library, no budgets.
+        // Interleaved A/B (A1 B A2 B per round, one slot); --runs N rounds (default 5); no host C library or budgets.
         if mode != Mode::NoBuild {
             return Err("bench: --ab-from measures prebuilt trees: use it with --no-build (both trees built with `--build-only`)".into());
         }
         let settle = settle_secs(std::env::var("BENCH_SETTLE_SECS").ok().as_deref());
         return crate::abbench::run_ab(root, dir_a, &benches, runs, settle);
     }
-    // TOOLS-5 / CI-INSTR-COUNTED-PATH: `--counters-only` runs no timing round but those of `--time-only` benches; the
-    // counted runs and every check on them (instruction limits, COUNT-SPREAD, a non-empty table) are the same as in
-    // a timed run.
+    // `--counters-only` skips timing rounds except for `--time-only` benches; the counted runs and every check on
+    // them (instruction limits, count spread, and a non-empty table) match a timed run.
     if counters_only {
         println!("bench: --counters-only: timing rounds for {}; every selected bench is counted and its instruction limits checked", if timed.is_empty() { "no bench".to_string() } else { format!("{} only (--time-only)", timed.join(", ")) });
     }
@@ -404,8 +402,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     let mut bench_secs: BTreeMap<String, f64> = BTreeMap::new();
     let started = std::time::Instant::now();
     for (i, b) in timed.iter().enumerate() {
-        // TOOLS-9 (BENCH_YIELD): between two bench programs a long run lets a waiting priority job go first
-        // (`slots --yield`, run as $BENCH_YIELD_CMD). Exit 10 = it yielded (the machine was used meanwhile): settle again.
+        // Between bench programs, a long run lets a waiting priority job go first (`slots --yield`, invoked via
+        // `$BENCH_YIELD_CMD`). Exit 10 means it yielded (the machine was used meanwhile), so settle again.
         if i > 0 && yield_point(std::env::var("BENCH_YIELD_CMD").ok().as_deref()) && settle > 0 {
             println!("bench: yielded to a priority job; settling {settle} s idle again");
             std::thread::sleep(std::time::Duration::from_secs(settle));
@@ -476,7 +474,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     }
     let host = HostLimits { limits: &limits, cpu: &cpu, cycle_cpu };
     let Judged { mut failures, mut known, pending, out_tsv, ratio_rows, target_misses, ungated, timed_rows, untimed_rows } = judge_rows(&rows, &timed, &niji_rounds, &host_rounds, &host)?;
-    // XTASK-BENCH-OUTPUTS: never into a staged tree's products (`out_dir`).
+    // Never write outputs into a staged tree's products (`out_dir`).
     let dir = out_dir(root)?;
     if !timed.is_empty() {
         // A run that timed nothing (`--counters-only` alone) leaves the timing files of an earlier timing run as they are.
@@ -502,8 +500,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             if gated { "" } else { " (no limits for this CPU)" }
         );
     }
-    // ICOUNT-LIMITS: rows with an instruction limit for this CPU are gated on the counted run, so that run happens
-    // whether or not --counters was given, and a counted run that fails is then a bench failure.
+    // Rows with an instruction limit for this CPU are gated on the counted run, so counting runs whether or not
+    // `--counters` was passed, and a counted-run failure fails the bench.
     let selected: std::collections::BTreeSet<(String, String)> = rows.iter().filter(|r| r.len() > 1).map(|r| (r[0].to_string(), r[1].to_string())).collect();
     let instr_gated = instr_limits.iter().any(|l| l.applies(&cpu) && selected.contains(&(l.bench.clone(), l.row.clone())));
     let mut cells: BTreeMap<(String, String), CycleCell> = BTreeMap::new();
@@ -523,7 +521,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 let v = counted_failures(&c, &check);
                 limited = v.limited;
                 if counters_only && v.spread == 0 {
-                    // The repeat test of the counts (`--counters-only --count-runs N`, BUILD-REPRODUCIBLE-PATHS).
+                    // Repeat test of instruction counts (`--counters-only --count-runs N`).
                     println!("bench: COUNT-SPREAD ok: {} rows with an instruction limit repeated within max(2, 2%) over {} counted runs", v.spread_rows, COUNT_RUNS.load(std::sync::atomic::Ordering::Relaxed));
                 }
                 failures.extend(v.failures);

@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
-    // A dynamic-link helper source or a file its HELPER-FLAGS name (a version script): the programs
+    // A dynamic-link helper source or a file its helper flags name (a version script): the programs
     // that use it are found by directive, not by name (every conformance program is the safe
     // selection).
     if f.starts_with("conformance/c/helpers/") {
@@ -70,7 +70,7 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
     if let Some(inner) = rest.strip_prefix("tests/") {
         add(&mut sel.clippy, cname.clone(), &format!("{f} changed"));
         let parts: Vec<&str> = inner.split('/').collect();
-        // PRODUCTS-AREA-BINARIES: a module file of an area binary is its own test set; the area's `main.rs` is all of them.
+        // A module file of an area binary is its own test set; the area's `main.rs` is all of them.
         let area = (cname == crate::products_area::PACKAGE && parts.len() == 2).then_some(parts[0]);
         let own = match area {
             Some(a) if parts[1] == "main.rs" => a,
@@ -108,14 +108,14 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
                 add(&mut sel.tests, (cname.clone(), t.name.clone()), &format!("{f}: the test names the file"));
             }
         }
-        // AFFECTED-SELECTION-FOLLOWUPS: a target of another crate that includes the file by a path through this crate's
+        // A target of another crate that includes the file by a path through this crate's
         // directory (`#[path = "../../core/tests/support/verdict.rs"]` in niji-math's tests).
         let through = format!("{}/{rest}", c.dir.rsplit('/').next().unwrap_or(&c.dir));
         for t in repo.targets.iter().filter(|t| t.krate != cname) {
             if t.text.lines().any(|l| l.contains(&through) && ["#[path", "include!(", "include_str!(", "include_bytes!("].iter().any(|k| l.contains(k))) {
                 add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` includes the file by path", t.krate));
             } else if !f.ends_with(".rs") && names_path(&t.text[..t.own], f) {
-                // PRODUCTS-AREA-BINARIES: an oracle program or script another crate's test runs by its path
+                // An oracle program or script another crate's test runs by its path
                 // (`build_pair("crates/core/tests/oracle/getopt_diff.c")` in niji-products).
                 add(&mut sel.tests, (t.krate.clone(), t.name.clone()), &format!("{f}: the test of `{}` names the file by its path", t.krate));
             }
@@ -147,7 +147,7 @@ pub(super) fn classify_path(repo: &Repo, f: &str, sel: &mut Selection) {
     sel.full.push(format!("{f}: unknown file of crate `{cname}`"));
 }
 
-/// XTASK-AFFECTED-EXAMPLES: the gate steps that build and run the crate example a changed file `f` under
+/// The gate steps that build and run the crate example a changed file `f` under
 /// `<dir>/examples/` belongs to, read from what uses the file rather than from a list:
 /// 1. the examples: `examples/<n>.rs` itself; for a file of a module directory `examples/<d>/`, every example that
 ///    declares `mod <d>;`; for another top-level file, every example that names it;
@@ -196,7 +196,7 @@ pub(super) fn example_steps(repo: &Repo, dir: &str, f: &str) -> Result<BTreeMap<
     Ok(steps)
 }
 
-/// GATE-TIER-3: the targets of `krate` whose own source names a non-Rust file `parts` of a `tests/` support directory
+/// The targets of `krate` whose own source names a non-Rust file `parts` of a `tests/` support directory
 /// (`oracle/aio_diff.c`), by file stem, or names a non-Rust file of that directory that names it (`aio_run.sh`).
 /// `None` (every target naming the directory, as before) for a Rust file (reached through `mod`), a file a Rust file
 /// of the directory names, or a file no target's own source names.
@@ -228,7 +228,7 @@ pub(super) fn support_namers(repo: &Repo, dir: &str, krate: &str, parts: &[&str]
     (!namers.is_empty() || elsewhere()).then_some(namers)
 }
 
-/// AFFECTED-SELECTION-FOLLOWUPS: the files of `cands` (the Rust files of a target's support directories, relative
+/// The files of `cands` (the Rust files of a target's support directories, relative
 /// paths) that a Rust source `text` brings into its test target, read per line outside `//` comments:
 /// * a line that names a candidate's file name (`#[path = "support/oracle.rs"]`, `include!("x.rs")`, a path in a
 ///   string): that candidate;
@@ -264,15 +264,15 @@ pub(super) fn support_edges<'c>(text: &str, cands: &[&'c str]) -> Option<Vec<&'c
     Some(out)
 }
 
-/// AFFECTED-SELECTION-FOLLOWUPS: the targets of `krate` that compile a Rust file `f` of a `tests/` support directory
+/// The targets of `krate` that compile a Rust file `f` of a `tests/` support directory
 /// `parts[0]` (`Target::uses` holds it), with every target naming the directory whose `uses` cannot be told. `None`
-/// (every target naming the directory, as before) for a non-Rust file, or a file not in the tree that no target is
+/// (every target naming the directory) for a non-Rust file, or a file not in the tree that no target is
 /// known to compile (deleted or renamed: a target may still include it by its old path).
 ///
-/// SELECT-CORE-SUPPORT-HELPER: a file in the tree (`Repo::support_rust`) that no target compiles selects only the
-/// targets whose `uses` cannot be told (often none): core's `support/verdict.rs`, included only by niji-math's tests
-/// (selected by path elsewhere), selected all 154 core targets before. `uses` is read from the tree at selection
-/// time, so a target that starts compiling the file is selected the day it does.
+/// A file in the tree (`Repo::support_rust`) that no target compiles selects only the targets whose `uses` cannot be
+/// told (often none), so a helper like core's `support/verdict.rs` (included only by niji-math's tests via path)
+/// does not pull in unrelated core targets. `uses` is read from the tree at selection time, so a target that starts
+/// compiling the file is selected immediately.
 pub(super) fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -> Option<BTreeSet<String>> {
     if parts.len() < 2 || !f.ends_with(".rs") {
         return None;
@@ -284,10 +284,10 @@ pub(super) fn support_users(repo: &Repo, krate: &str, parts: &[&str], f: &str) -
     Some(naming().filter(|t| t.uses.as_ref().is_none_or(|u| u.contains(f))).map(|t| t.name.clone()).collect())
 }
 
-/// GATE-TIER-3b: the C entry points through which an oracle program prints the output its test compares.
+/// The C entry points through which an oracle program prints the output its test compares.
 pub(super) const ORACLE_OUTPUT: &[&str] = &["printf", "fprintf", "vprintf", "vfprintf", "dprintf", "puts", "fputs", "putchar", "fputc", "putc", "fwrite", "fflush"];
 
-/// GATE-TIER-3b: the first non-Rust file of `t`'s support directories that its own source names by stem, or of any
+/// The first non-Rust file of `t`'s support directories that its own source names by stem, or of any
 /// crate's that it names by full path (`"crates/core/tests/oracle/aio_diff.c"`: a niji-products area module), and that
 /// calls one of `syms` (`name(`) (path, symbol).
 pub(super) fn support_c_call<'a>(repo: &'a Repo, t: &Target, syms: &BTreeSet<&'a str>) -> Option<(&'a str, &'a str)> {
@@ -407,7 +407,7 @@ pub(super) fn header_symbols(diff: &str, file: &str) -> Option<Vec<String>> {
     if out.is_empty() { None } else { Some(out.into_iter().collect()) }
 }
 
-/// TOOLS-7 (3): a changed `csys/include/*.h` whose diff only adds, removes or edits one-line declarations of symbols
+/// A changed `csys/include/*.h` whose diff only adds, removes or edits one-line declarations of symbols
 /// that csys assembly sources define is selected like those sources' symbols (their Rust and conformance users, the
 /// tests naming the header), not FULL. `false` (the caller escalates) for anything it cannot map.
 pub(super) fn header_map(repo: &Repo, f: &str, sel: &mut Selection) -> bool {
@@ -444,7 +444,7 @@ pub(super) fn header_map(repo: &Repo, f: &str, sel: &mut Selection) -> bool {
     true
 }
 
-/// TOOLS-21 (coordinator decision, DIRECT tier only): the exported C-ABI symbols defined in `csys/src/machine/` whose
+/// Direct tier only: the exported C-ABI symbols defined in `csys/src/machine/` whose
 /// behaviour the machine tests pin, each with the test targets (crate `niji-boundary`) that call it. In the direct
 /// tier a listed symbol selects these targets plus the conformance programs that name it instead of escalating to FULL
 /// (rule 6); any other non-`niji_` symbol stays FULL, and `--tier full` / the wide tier are unchanged.
@@ -484,7 +484,7 @@ pub(super) const MACHINE_EXPORTS: &[(&str, &str, &[&str])] = &[
     ("scan.S", "__stpncpy_chk", &["s04_strings_symbols"]),
 ];
 
-/// CSYS-MAP-2 (`cargo xtask static`, check `machine-exports`): every exported (non-`niji_`) symbol that a file named in
+/// Static check `machine-exports` (`cargo xtask static`): every exported (non-`niji_`) symbol that a file named in
 /// `MACHINE_EXPORTS` defines must be listed there, mapped to existing `niji-boundary` targets that name it. One-sided on
 /// purpose: an entry whose symbol the file does not define (yet) is allowed, so the map can land before or after the
 /// branch that adds the export; the developer adding an export to a listed file gets this message in the same commit.
@@ -521,7 +521,7 @@ pub(super) fn machine_exports_problems(repo: &Repo) -> Option<Vec<String>> {
     if out.is_empty() { None } else { Some(out) }
 }
 
-/// CSYS-MAP-4 (`cargo xtask machine-exports --list [<tree>]`): every exported (non-`niji_`) symbol any `csys/src/machine/*.S`
+/// `cargo xtask machine-exports --list [<tree>]`: every exported (non-`niji_`) symbol any `csys/src/machine/*.S`
 /// of the tree defines that `MACHINE_EXPORTS` does not map, one line each, `file symbol (listed file|unlisted file: FULL by design)`.
 /// Same symbol reading and same map lookup as the `machine-exports` static check; informational (exit 0), runnable on any tree.
 pub fn machine_exports_list(root: &Path) -> Result<(), String> {
@@ -549,15 +549,15 @@ pub(super) fn machine_export(f: &str, s: &str) -> Option<&'static [&'static str]
     MACHINE_EXPORTS.iter().find(|(x, y, t)| *x == file && *y == s && !t.is_empty()).map(|(_, _, t)| *t)
 }
 
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: xtask steps that name a csys symbol to find it in what they build and run
+/// xtask steps that name a csys symbol to find it in what they build and run
 /// (`cargo xtask <command>`); a symbol named there selects the command (with the products), not FULL.
 pub(super) const XTASK_ASM_STEPS: &[(&str, &str)] = &[("xtask/src/native_examples.rs", "native")];
 
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the loader's test targets, (crate, name prefix): what reaches code linked into
+/// The loader's test targets, (crate, name prefix): what reaches code linked into
 /// ld.so only (`ld_names.S`) or used only by the loader (`tool.S`, through `crates/boundary/src/ld/`).
 pub(super) const LOADER_TARGETS: &[(&str, &str)] = &[("niji-boundary", "dl_"), ("niji-boundary", "ld"), ("niji-ld", "dl"), ("niji-ld", "ld")];
 
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: an exported C symbol of `f` that `MACHINE_EXPORTS` does not list (direct tier):
+/// An exported C symbol of `f` that `MACHINE_EXPORTS` does not list (direct tier):
 /// the test targets that name it, the conformance programs that call it, and, when `spec/symbols.tsv` lists it, the
 /// targets and programs of its spec section (the products tests reach an entry through its section, as
 /// `narrow_direct` selects them for a Rust entry). `Err(symbol)` when nothing reaches one of them (the caller
@@ -597,7 +597,7 @@ pub(super) fn abi_reach<'a>(repo: &Repo, f: &str, abi: &[&'a str], sel: &mut Sel
     Ok(())
 }
 
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the test targets whose source names assembly file `f` (its file name) or one of
+/// The test targets whose source names assembly file `f` (its file name) or one of
 /// `names`.
 pub(super) fn asm_namers(repo: &Repo, f: &str, names: &[String], sel: &mut Selection) {
     let file = f.rsplit('/').next().unwrap_or(f);
@@ -613,7 +613,7 @@ pub(super) fn asm_namers(repo: &Repo, f: &str, names: &[String], sel: &mut Selec
     }
 }
 
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED (direct tier): a start object source (`csys/start/*.S`) or the owner shims
+/// Direct tier: a start object source (`csys/start/*.S`) or the owner shims
 /// (`csys/owner/owner.S`): the test targets that name the file or its stem (`crti`, `gcrt1`: the products tests that
 /// link them) and clippy of the crate whose build compiles csys; for the owner shims (linked into libc.so.6, which
 /// the dynamic-link programs load) also every conformance program. A conformance program links `niji-crt1.o` or
@@ -643,7 +643,7 @@ pub(super) fn csys_map(repo: &Repo, f: &str, sel: &mut Selection) {
 }
 
 /// `csys_map` for `f`; `seen` holds the machine files already mapped (a sibling `.S` naming `f`'s symbols is mapped as
-/// if it changed, direct tier only, TOOLS-21).
+/// if it changed, direct tier only).
 pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut BTreeSet<String>) {
     seen.insert(f.to_string());
     let direct = sel.direct;
@@ -656,8 +656,8 @@ pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut 
         return full(sel, "generated by `cargo xtask csys-gen` (its check runs in the full gate)".into());
     }
     let Some(symbols) = cf.symbols.as_ref().filter(|s| !s.is_empty()) else {
-        // XTASK-PRECHECK-SKIP-ASM-AFFECTED: FULL stays (the train's), and the direct tier adds the tests that name the
-        // file or one of its `niji_` names, which the bounded set alone did not run.
+        // FULL stays (the train's), and the direct tier also selects the tests that name the
+        // file or one of its `niji_` names, which the bounded set alone does not run.
         if direct {
             asm_namers(repo, f, &cf.labels, sel);
         }
@@ -675,7 +675,7 @@ pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut 
                     exported.push((s, t));
                     continue;
                 }
-                // XTASK-PRECHECK-SKIP-ASM-AFFECTED: an exported symbol `MACHINE_EXPORTS` does not list is reached
+                // An exported symbol `MACHINE_EXPORTS` does not list is reached
                 // through the C ABI, by the tests and programs that name it and those of its spec section
                 // (`abi_reach`); its word occurrences elsewhere (`read`, `close`) are not callers of this definition.
                 None if direct => {
@@ -706,7 +706,7 @@ pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut 
                 siblings.insert(&r.file);
                 continue;
             }
-            // XTASK-PRECHECK-SKIP-ASM-AFFECTED: an xtask step that names the symbol (`native_examples.rs` finds
+            // An xtask step that names the symbol (`native_examples.rs` finds
             // `niji_machine_barrier` in the built examples) is selected with its products; its Rust users still count.
             if let Some((_, cmd)) = XTASK_ASM_STEPS.iter().find(|(p, _)| *p == r.file).filter(|_| direct) {
                 steps.insert(cmd);
@@ -718,7 +718,7 @@ pub(super) fn csys_map_in(repo: &Repo, f: &str, sel: &mut Selection, seen: &mut 
             users.insert(&r.file);
         }
     }
-    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: a file the product build links into ld.so (xtask so names it) whose symbols no
+    // A file the product build links into ld.so (xtask so names it) whose symbols no
     // source uses (`ld_names.S`: ld.so's own `strcmp`), or whose Rust users are all loader code
     // (`crates/boundary/src/ld/`, `tool.S`), is reached through the loader: its targets run (`LOADER_TARGETS`).
     let linked_into_ld = repo.xtask_texts.iter().any(|(p, t)| xtask_module(p) == Some("so") && t.contains(&format!("\"{f}\"")));
@@ -900,7 +900,7 @@ pub(super) fn csys_user(repo: &Repo, f: &str, u: &str, symbols: &[String], sel: 
     // A trait method (`impl T for X`, or a default body in `trait T`) is called through the
     // trait without naming this module, which neither the module graph nor a name search sees.
     if let Some(w) = fn_list.iter().find(|w| in_trait(&node.text, w)) {
-        // XTASK-PRECHECK-SKIP-ASM-AFFECTED (direct tier): the module as if it changed, which is the selection an edit of
+        // Direct tier: map the module as if it changed, matching the selection an edit of
         // the method's own body gets (`sys.rs` for `Machine::cpuid`); the wide tier still escalates.
         if sel.direct {
             return fallback(sel, &format!("`{w}` uses its symbols and is a trait method, reached through the trait: the selection an edit of its body gets"));

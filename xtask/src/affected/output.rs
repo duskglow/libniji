@@ -15,7 +15,7 @@ pub(super) fn git_xtask_diff(root: &Path, base: &str) -> Option<String> {
 }
 
 /// `git diff -U0` of directory `dir` (the working tree against the merge base with `base`); `None` without git
-/// history or base. Shared by the xtask diff (D-X.41) and the entry tables' diff (AFFECTED-LAYOUT-ROWS).
+/// history or base. Shared by the xtask diff (D-X.41) and the entry tables' diff.
 pub(super) fn git_base_diff(root: &Path, base: &str, dir: &str) -> Option<String> {
     git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok()?;
     let base = if git(root, &["rev-parse", "--verify", "--quiet", base]).is_ok() { base } else if base == "origin/main" { "main" } else { return None };
@@ -23,7 +23,7 @@ pub(super) fn git_base_diff(root: &Path, base: &str, dir: &str) -> Option<String
     git(root, &["diff", "-U0", "--no-color", "--no-ext-diff", mb.trim(), "--", dir]).ok()
 }
 
-/// GATE-DEV-NO-FULL: the plan's lines for the escalations left to the train, where the FULL line was; the hand-back
+/// The plan's lines for the escalations left to the train, in place of a FULL line; the hand-back
 /// quotes them (`precheck` and `handback-check` accept a gate log that carries them).
 pub fn train_lines(sel: &Selection) -> Vec<String> {
     sel.train.iter().map(|r| format!("FULL: the train's ({r})")).collect()
@@ -61,7 +61,7 @@ pub(super) fn print_selection(repo: &Repo, files: &[String], sel: &Selection) {
     if sel.xtask_tests {
         println!("test: xtask unit tests (cargo test -p xtask)");
     } else if sel.xtask_narrowed() {
-        // XTASK-RECORD-READERS: the narrowed set, each with why it was chosen.
+        // The narrowed set, each with why it was chosen.
         for (f, why) in &sel.xtask_readers.units {
             println!("test: xtask unit tests matching `{f}`  [{why}]");
         }
@@ -102,7 +102,7 @@ pub(super) enum Outcome {
     Failed,
 }
 
-/// TS-2b (TOOL-CLEAN, 2026-10-08): was this failed test step a failure ONLY because no test matched the selection?
+/// Was this failed test step a failure ONLY because no test matched the selection?
 /// `step_out` is THAT step's own output (never the cumulative log). nextest (through `xtask nextest`) then prints
 /// `error: no tests to run` and the wrapper ends with `xtask nextest: ... failed: exit status: 4`; anything else
 /// that looks like a failure (a failed test, a build error, another exit status, an unknown `error` line) keeps it
@@ -137,7 +137,7 @@ pub(super) fn classify_step(success: bool, step_out: &str, allow_skip: bool) -> 
     }
 }
 
-/// HOT-TEXT-COUNTS-ON-PASS: the summary's near-edge lines, the distinct `WARN near the edge ...` lines of the steps'
+/// The summary's near-edge lines: the distinct `WARN near the edge ...` lines of the steps'
 /// log (the nextest summary's bounded counts under 1% headroom, the layout verdict's bins under 1% of a window), from
 /// the `WARN` on, sorted; empty when there are none. A near edge is not a failure.
 pub(super) fn near_edge_report(log: &str) -> String {
@@ -160,7 +160,7 @@ pub(super) fn count_skips(log: &str) -> u64 {
 
 /// A step's line, and for a failed test step the report of `failed_tests_report`, go to `out` (the console; a buffer in
 /// the unit tests). `test_crate` is `Some(crate)` for a test step: it may be a skip (`no_tests_only`), and when it fails
-/// its failing tests are named right under its FAIL line, before the next step starts (XTASK-AFFECTED-FAIL-EARLY).
+/// its failing tests are named right under its FAIL line, before the next step starts.
 pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, test_crate: Option<&str>, out: &mut dyn std::io::Write) -> Outcome {
     use std::io::Write;
     let allow_skip = test_crate.is_some();
@@ -233,7 +233,7 @@ pub(super) fn step_out(root: &Path, log: &Path, label: &str, cmd: &mut Command, 
 }
 
 /// How many failing tests a failed test step names under its FAIL line, and how many lines of each one's panic it
-/// shows (XTASK-AFFECTED-FAIL-EARLY); a longer line is cut to `EARLY_WIDTH` characters.
+/// shows; a longer line is cut to `EARLY_WIDTH` characters.
 pub(super) const EARLY_TESTS: usize = 10;
 pub(super) const EARLY_PANIC_LINES: usize = 5;
 pub(super) const EARLY_WIDTH: usize = 300;
@@ -333,7 +333,7 @@ pub(super) fn failed_tests_report(own: &str, krate: &str, log: &Path, first_line
     out
 }
 
-/// TOOLS-9: a line `STEP FAILED: <label>: <why>` in the affected log, which `~/bin/test-summary` lists next to the
+/// Appends a `STEP FAILED: <label>: <why>` line to the affected log, which `~/bin/test-summary` lists next to the
 /// failing tests, so a failed step that is not a test (K5, a policy check, clippy, products) is never lost.
 pub(super) fn log_step_failed(log: &Path, label: &str, why: &str) {
     use std::io::Write;
@@ -361,7 +361,7 @@ pub(super) fn step(root: &Path, log: &Path, label: &str, cmd: &mut Command) -> b
     step_out(root, log, label, cmd, None, &mut std::io::stdout()) == Outcome::Ok
 }
 
-/// TOOLS-7 (1): like `step`, and the step's own output (everything it appended to `log`) is also written to
+/// Like `step`, and the step's own output (everything it appended to `log`) is also written to
 /// `<root>/target/<name>`, so a failed step's FULL output (clippy: every error with its context, not only the
 /// first error line of the summary) survives in one file. The file is removed first, so it is never a stale one.
 pub(super) fn step_saving(root: &Path, log: &Path, label: &str, cmd: &mut Command, name: &str) -> bool {
@@ -382,9 +382,9 @@ pub(super) const CONF_TAIL_LINES: usize = 40;
 /// A longer line of that output is cut to this many characters (one runaway line does not flood the console).
 pub(super) const CONF_TAIL_WIDTH: usize = 300;
 
-/// D-X.27: the selected conformance programs as one step (`conformance/run.sh <name>...`): whether it passed, and when
-/// it failed the report of `conformance_failures` (empty when it passed), which the caller prints to the console, where `cargo xtask plants` matches a plant's `msg:` (before, the console
-/// named the step only, and a plant caught for the right reason by a program's own check was WARN-NO-MSG).
+/// D-X.27: runs the selected conformance programs as one step (`conformance/run.sh <name>...`) and returns whether it
+/// passed plus the `conformance_failures` report (empty on pass) so the caller prints program-level details to the
+/// console, where `cargo xtask plants` matches a plant's `msg:`.
 /// The run makes it a step after the products build (`conformance_step`) and reports a failure with
 /// `conformance_report`; this runs the two alone.
 #[cfg(test)]
@@ -464,7 +464,7 @@ pub(super) fn conf_tail(what: &str, path: &Path) -> String {
 /// signal, missing stderr text) and the tails of its stdout and stderr in `build`. A program that did not build (or
 /// whose helper did not) shows its build log instead: its stdout and stderr files there are an earlier run's. Programs
 /// that passed print nothing; a failed step that names no program shows the end of its own output.
-/// A dynamic-link program (CONF-DYN-HELPERS) runs twice: its lines name the run, `<name> (reference): ...` or
+/// A dynamic-link program runs twice: its lines name the run, `<name> (reference): ...` or
 /// `<name> (libniji): ...`, and its FAIL line `FAIL <name> on libniji (stderr: conformance/build/<file>)` names the
 /// run's own stderr file; the report prefixes each end with its run and tails that run's files.
 pub(super) fn conformance_failures(build: &Path, own: &str) -> String {

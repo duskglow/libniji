@@ -1,25 +1,25 @@
-//! `cargo xtask startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b]` (STATIC-LAYOUT-FLIP,
-//! D-X.148, owner ruling #7061): the static start-up rows of `bench/c/cbench_startup.c`, base against head, judged
-//! at one read-only layout.
+//! `cargo xtask startup-pair --base <tree> [--head <tree>] [--runs N] [--rows a,b]` (D-X.148): compares the
+//! static start-up rows of `bench/c/cbench_startup.c`, base against head, judged at one read-only layout.
 //!
-//! A static program keeps the user's default linker layout (ruling #7061, option d), so its read-only data after
-//! the text is one PT_LOAD or two by the text's size (D-X.143: 7 of 8 text pads split `cbench_startup`); each
-//! extra segment costs every start one more mapping in the kernel (about 7.5k kernel instructions on a Zen 1
-//! host). A change that only moves the text across that boundary moves the row by the mapping, not by its own
-//! cost. This command links the bench program of both trees (the same command line as `cargo xtask bench`'s
-//! libniji build), counts their read-only PT_LOADs after the text, and when the counts differ links both again
-//! with the smallest text pad (a never-run `.text` object of k pages right after the start object, k = 1..16)
-//! that makes them agree. It measures the unpadded pair (reported) and, on a flip, the padded pair (judged),
-//! interleaved, `--runs` rounds (default 5), with `CBENCH_COUNTERS=1`, and prints `LAYOUT-FLIP` with the counts
-//! and the pad. A user-mode row is WORSE when the head's median is above the base's maximum; a row counting
-//! kernel instructions too (`startup_kinstr_c`) when it is above the base's maximum by more than
-//! `KERNEL_SLACK` of the base's median (kernel counts move run to run by up to about 1%). Exit 1 on a WORSE
-//! judged row. The pad exists only in these programs (`target/niji/bench/pair/`), never in a product.
-//! Dynamic rows are not padded: libc.so.6 has one read-only segment at every text size (D-X.143).
-//! STARTUP-PAIR-DETERMINISTIC (D-X.228): the judged rounds count children that exec with address-space
-//! randomisation off (`CBENCH_STARTUP_ASLR=0`), so one program gives one user-mode count; randomised, memcpy and
-//! memset counts follow the random stack and heap alignment and equal code read +23 by median. One randomised
-//! unpadded pair (`CBENCH_STARTUP_ASLR=1`) is printed after it, reported and never judged.
+//! A static program keeps the user's default linker layout, so its read-only data after the text is one PT_LOAD
+//! or two depending on text size (D-X.143: 7 of 8 text pads split `cbench_startup`); each extra segment costs
+//! every start one more mapping in the kernel (about 7.5k kernel instructions on a Zen 1 host). A change that
+//! only moves the text across that boundary shifts the row by the mapping rather than its own cost. This command
+//! links the bench program of both trees (the same command line as `cargo xtask bench`'s libniji build), counts
+//! their read-only PT_LOADs after the text, and when the counts differ links both again with the smallest text
+//! pad (a never-run `.text` object of k pages right after the start object, k = 1..16) that makes them agree. It
+//! measures the unpadded pair (reported) and, on a flip, the padded pair (judged), interleaved for `--runs`
+//! rounds (default 5) with `CBENCH_COUNTERS=1`, printing a layout-flip notice with the counts and pad. A
+//! user-mode row is WORSE when the head's median exceeds the base's maximum; a row counting kernel instructions
+//! too (`startup_kinstr_c`) when it exceeds the base's maximum by more than `KERNEL_SLACK` of the base's median
+//! (kernel counts vary run to run by up to about 1%). Exits 1 on a WORSE judged row. The pad exists only in
+//! these programs (`target/niji/bench/pair/`), never in a product. Dynamic rows are not padded: `libc.so.6` has
+//! one read-only segment at every text size (D-X.143).
+//!
+//! Deterministic mode (D-X.228): judged rounds count children that exec with address-space randomisation off
+//! (`CBENCH_STARTUP_ASLR=0`) so one program yields one user-mode count; under randomisation, `memcpy` and
+//! `memset` counts vary with stack and heap alignment. One randomised unpadded pair (`CBENCH_STARTUP_ASLR=1`)
+//! is printed afterwards, reported and never judged.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -88,10 +88,10 @@ pub fn judged_worse(unpadded: &Pair, padded: Option<&Pair>) -> Vec<String> {
     p.rows.iter().filter(|(_, (b, h, k))| worse(b, h, *k)).map(|(r, _)| r.clone()).collect()
 }
 
-/// Which profile built a set of products: `Some` when both sides share one, else the refusal (STARTUP-PAIR-PROFILE-CHECK).
-/// A pair across profiles counts the profiles' codegen of untouched code, not the change: a release base against a
-/// fast head of the same source read startup_instr_c +25 WORSE (SHADOW-PROBE-FROM-HASH-2, ruling #9814). A side
-/// without a marker is refused too: what built it is unknown, so the pair could be across profiles.
+/// Checks that both sides' products were built with the same profile, returning it or a refusal. A pair across
+/// profiles measures codegen differences in untouched code rather than the change under test (for example, a
+/// release base against a fast head shifts `startup_instr_c`). A side without a `.profile` marker is refused too
+/// because its build profile is unknown.
 pub fn same_profile(base: (&Path, Option<Profile>), head: (&Path, Option<Profile>)) -> Result<Profile, String> {
     let build = |tree: &Path, p: Profile| match p {
         Profile::Fast => format!("`cd {} && NIJI_FULL_PROFILE=0 cargo xtask so`", tree.display()),
@@ -357,8 +357,8 @@ mod tests {
         assert!(read_only_loads("  LOAD 0x0 0x0 0x0 0x10 0x10 R 0x1000\n").is_err());
     }
 
-    // no spec clause (D-X.148, ruling #7061): the pad is the smallest one at which both counts agree, 0 when they
-    // already do; none in range is reported, never a mismatched pad.
+    // no spec clause (D-X.148): the pad is the smallest one at which both counts agree, 0 when they already do;
+    // none in range is reported, never a mismatched pad.
     #[test]
     fn matching_pad_is_the_smallest_pad_with_equal_counts() {
         // head splits until its text crosses the next boundary at 3 pages; base splits until 5.
@@ -380,8 +380,8 @@ mod tests {
         Pair { rows: rows.iter().map(|(r, b, h, k)| (r.to_string(), (b.to_vec(), h.to_vec(), *k))).collect() }
     }
 
-    // no spec clause (D-X.148, ruling #7061): a change that only flips the read-only segment count passes (judged at
-    // the matched pad), and a real cost at the matched pad still fails, user or kernel mode.
+    // no spec clause (D-X.148): a change that only flips the read-only segment count passes (judged at the
+    // matched pad), and a real cost at the matched pad still fails, in user or kernel mode.
     #[test]
     fn a_flip_alone_passes_and_a_real_cost_at_the_matched_layout_fails() {
         let base_k = [165_900.0, 166_100.0, 166_400.0, 165_800.0, 166_000.0];
@@ -417,8 +417,8 @@ mod tests {
         t
     }
 
-    // no spec clause: tooling (STARTUP-PAIR-PROFILE-CHECK). A release base against a fast head is refused, naming
-    // both profiles and the build of the matching one; two fast trees (and two release trees) pair.
+    // no spec clause (bench tooling): a release base against a fast head is refused, naming both profiles and the
+    // build of the matching one; two fast trees (and two release trees) pair.
     #[test]
     fn a_pair_across_profiles_is_refused_and_one_profile_pairs() {
         let dir = std::env::temp_dir().join(format!("niji-startpair-{}", std::process::id()));
@@ -456,11 +456,11 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    // no spec clause: tooling (STARTUP-PAIR-DETERMINISTIC, D-X.228). The counted children of `cbench_startup` exec at
-    // the layout their run asks for: randomisation off for the judged runs (whatever the parent's), on for the
-    // reported ones (even under a parent with it off, `setarch -R`). The program is built against the host's C
-    // library (the fork/exec path is the bench's own code); with CBENCH_STARTUP_CHILD naming the layout expected, each counted child
-    // checks its own persona and the run fails on a mismatch, with or without a usable perf counter.
+    // no spec clause (bench tooling, D-X.228): the counted children of `cbench_startup` exec at the layout their
+    // run asks for: randomisation off for judged runs (whatever the parent's), on for reported ones (even under a
+    // parent with it off, `setarch -R`). The program is built against the host's C library (the fork/exec path is
+    // the bench's own code); with `CBENCH_STARTUP_CHILD` naming the expected layout, each counted child checks its
+    // own persona and the run fails on a mismatch, with or without a usable perf counter.
     #[test]
     fn counted_children_exec_at_the_layout_their_run_asks_for() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();

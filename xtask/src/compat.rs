@@ -1,5 +1,4 @@
-//! `cargo xtask compat-gen`: the compat versions of `libc.so.6` as `.symver` aliases (phase 15,
-//! LG-1 `COMPAT-SYMVER-GEN`, ruling R15-1).
+//! `cargo xtask compat-gen`: generates the compat versions of `libc.so.6` as `.symver` aliases.
 //!
 //! One generated file, `csys/src/machine/compat_aliases.S`, holds one stub for each compat version
 //! libniji exports: a frame-free `jmp` to the function that carries the contract, given the
@@ -7,23 +6,23 @@
 //! anew always binds the default version (`name@@...`); only old binaries that ask for the old
 //! version reach a stub, so no current caller pays anything.
 //!
-//! The entries come from `spec/abi/compat-plan.tsv` (LG-0a), the single source, joined with
+//! The entries come from `spec/abi/compat-plan.tsv`, the single source, joined with
 //! `spec/abi/versions.tsv` for the binding (weak or global) of each name. Of the table's `libc.so.6`
 //! rows:
 //! * an **alias** row (the default version's contract, or the function named by `target=` in its
-//!   note) gets a stub when its story is `LG-1` (this generator's scope) or its target function is
-//!   already defined in the tree; [`DEFERRED`] holds back a name whose target has not landed;
-//! * a **behaviour**, **subsystem** or **stub** row (its own contract, R15-1; the LG-5 removed
-//!   syscalls and STREAMS names are `stub` rows) gets a stub when the tree defines
-//!   `niji_compat_<name>` (`stime`, the LG-5 names, the `xdr_*` primitives); the stub's target
-//!   is that function. Rows whose function has not landed yet are skipped, and appear as soon as it
-//!   does, with no change to this file;
-//! * `object` rows are other stories' (LG-6: data needs a copy with the manifest's size, not a jump).
+//!   note) gets a stub when it is a baseline alias row or its target function is already defined in
+//!   the tree; [`DEFERRED`] holds back a name whose target has not landed;
+//! * a **behaviour**, **subsystem**, or **stub** row (its own contract; removed syscalls and STREAMS
+//!   names are `stub` rows) gets a stub when the tree defines `niji_compat_<name>` (such as `stime`,
+//!   removed-syscall/STREAMS stubs, and the `xdr_*` primitives); the stub's target is that function.
+//!   Rows whose function has not landed yet are skipped and appear automatically once it does;
+//! * `object` rows are generated separately by `compat_objects` (data needs a copy with the
+//!   manifest's size, not a jump).
 //!
 //! The object is assembled by `cargo xtask so` and linked into `libc.so.6` only; it is not in
-//! `libc.a` (R15-2: a static link cannot bind a non-default version, and compat-only names do not
-//! belong in the archive). `cargo xtask so` checks that every target is defined by `libc.a` and that
-//! the shared object exports exactly these `name@VERSION` symbols; `cargo xtask static` checks that
+//! `libc.a` (a static link cannot bind a non-default version, and compat-only names do not belong
+//! in the archive). `cargo xtask so` checks that every target is defined by `libc.a` and that the
+//! shared object exports exactly these `name@VERSION` symbols; `cargo xtask static` checks that
 //! the generated file is current.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,15 +32,13 @@ use std::path::Path;
 /// The generated file.
 pub const FILE: &str = "csys/src/machine/compat_aliases.S";
 
-/// Aliases held back because `libc.a` does not define their target yet (empty since DL-22 exported
-/// `dlmopen`, the last libdl name). `cargo xtask so` fails on any other alias whose
-/// target is missing, so a name leaves this list when its default version lands.
+/// Aliases held back because `libc.a` does not define their target yet (currently empty). `cargo xtask so`
+/// fails on any other alias whose target is missing, so a name leaves this list when its default version lands.
 pub const DEFERRED: &[&str] = &[];
 
-/// Table `behaviour` rows whose own function has not landed, still exported as an alias of the
-/// default version's function because the previous rule exported them and the `so` ratchet
-/// (compat-missing.tsv) forbids losing an export. Each leaves this list when its
-/// `niji_compat_<name>` lands (`__isnanf128`: LG-4, `__libc_start_main`: LG-2).
+/// Table `behaviour` rows whose own function has not landed yet, still exported as aliases of the
+/// default version's function because the `so` ratchet (`compat-missing.tsv`) forbids losing an
+/// export. Each leaves this list when its `niji_compat_<name>` lands.
 pub const HELD: &[(&str, &str)] = &[("__isnanf128", "GLIBC_2.26"), ("__libc_start_main", "GLIBC_2.2.5")];
 
 /// One generated stub: `name@version` jumps to `target`; `weak` follows glibc's binding.
@@ -66,8 +63,8 @@ fn version_key(v: &str) -> Vec<u32> {
 }
 
 /// The code of a Rust source with its comments (line, doc and nested block comments) blanked, so
-/// a name mentioned only in a comment defines nothing (#1794). String literals are kept; char
-/// literals are blanked so a `'"'` opens no string.
+/// a name mentioned only in a comment defines nothing. String literals are kept; char literals are
+/// blanked so a `'"'` opens no string.
 fn code_only(text: &str) -> String {
     let b: Vec<char> = text.chars().collect();
     let (mut out, mut i) = (String::with_capacity(text.len()), 0);
@@ -118,7 +115,7 @@ fn code_only(text: &str) -> String {
 
 /// Adds to `out` the names `text` defines: every `fn <name>` and every `niji_compat_*` token
 /// of its code (the xdr layer defines its entries through a macro, so the name only occurs as a
-/// token); comments and literals do not count (#1794).
+/// token); comments and character literals do not count.
 fn scan_defined(text: &str, out: &mut BTreeSet<String>) {
     let code = code_only(text);
     let mut prev = "";
@@ -201,12 +198,12 @@ pub fn entries(root: &Path) -> Result<Vec<Entry>, String> {
     entries_from(&read("spec/abi/versions.tsv")?, &read("spec/abi/compat-plan.tsv")?, &|n| names.contains(n))
 }
 
-/// The generated file of `libm.so.6`'s compat versions (LG-4). It lives with the libm product, not
-/// in `csys/src/machine/`, so no archive build picks it up: `cargo xtask so` links it into
-/// `libm.so.6` only (R15-2).
+/// The generated file of `libm.so.6`'s compat versions. It lives with the libm product, not in
+/// `csys/src/machine/`, so no archive build picks it up: `cargo xtask so` links it into `libm.so.6`
+/// only.
 pub const LIBM_FILE: &str = "crates/libm-so/compat_aliases.S";
 
-/// The `libm.so.6` entries (LG-4 `COMPAT-LIBM`): every `alias` row of `spec/abi/compat-plan.tsv`
+/// The `libm.so.6` compat entries: every `alias` row of `spec/abi/compat-plan.tsv`
 /// (`plan`) for `libm.so.6` - the `__*_finite` names (D-10.2: the finite-math entry points carry
 /// the contract of the plain function) and `pow10{,f,l}` - jumping to the function named by the
 /// row's `target=<name>` note, or to the default version of the same name; and, as for libc, every
@@ -303,9 +300,9 @@ pub fn render(entries: &[Entry]) -> String {
 
 /// Behaviour rows whose stub first loads the addresses of compat data objects (`compat_objects`)
 /// into the argument registers after the caller's `nargs` arguments, then jumps to the target:
-/// `(name, version, nargs, [(object, object version)])` (LG-10 `<regexp.h>`, ruling #1811). The load
-/// goes through the GOT of the object's versioned name, so the address is the copy an old non-PIE
-/// binary made by `R_X86_64_COPY` (the one it reads), not libc.so.6's own storage.
+/// `(name, version, nargs, [(object, object version)])` (used by `<regexp.h>`). The load goes
+/// through the GOT of the object's versioned name, so the address is the copy an old non-PIE
+/// binary made by `R_X86_64_COPY` (the one it reads), not `libc.so.6`'s own storage.
 pub const LOADS: &[Load] = &[
     ("advance", "GLIBC_2.2.5", 2, &[("loc1", "GLIBC_2.2.5"), ("loc2", "GLIBC_2.2.5")]),
     ("step", "GLIBC_2.2.5", 2, &[("loc1", "GLIBC_2.2.5"), ("loc2", "GLIBC_2.2.5")]),
@@ -326,7 +323,7 @@ fn object_ref(name: &str) -> String {
 pub fn run(root: &Path, check: bool) -> Result<(), String> {
     let libc = entries(root)?;
     let libm = libm_entries(root)?;
-    // the LG-6 data objects (compat_objects) are inserted into the libc.so.6 file's text
+    // Compat data objects (`compat_objects`) are inserted into the `libc.so.6` file's text.
     let libc_text = crate::compat_objects::insert(&render(&libc), &crate::compat_objects::render(&crate::compat_objects::model(root)?));
     for (file, text, n) in [(FILE, libc_text, libc.len()), (LIBM_FILE, render_libm(&libm), libm.len())] {
         let path = root.join(file);
@@ -425,7 +422,7 @@ mod tests {
 
     #[test]
     fn the_nss_switch_internals_are_own_entries() {
-        // LG-7 COMPAT-NSS-RESOLV: five behaviour rows, each with its own `niji_compat_<name>`.
+        // Five NSS/resolver behaviour rows, each with its own `niji_compat_<name>`.
         let names = ["__nss_database_lookup", "__nss_group_lookup", "__nss_hosts_lookup", "__nss_next", "__nss_passwd_lookup"];
         let v = names.map(|n| row(n, "GLIBC_2.2.5", false));
         let v: Vec<&str> = v.iter().map(String::as_str).collect();
@@ -439,7 +436,7 @@ mod tests {
 
     #[test]
     fn a_name_only_in_a_comment_is_not_defined() {
-        // #1794 (no spec clause: generator input): comments define nothing; code, macro tokens and strings do.
+        // no spec clause (generator input): comments define nothing; code, macro tokens, and strings do.
         let src = "/// see niji_compat_doc\n// niji_compat_line\n/* a /* nested */ niji_compat_block */\nfn niji_compat_real() {}\nm!(niji_compat_macro);\nconst Q: char = '\"';\nconst U: &str = \"http://x\"; #[export_name = \"niji_compat_named\"] fn f<'a>() {}\n";
         let mut out = BTreeSet::new();
         scan_defined(src, &mut out);
@@ -449,7 +446,7 @@ mod tests {
 
     #[test]
     fn the_malloc_compat_stubs_are_own_entries() {
-        // LG-11 MALLOC-COMPAT (D-3.5): `stub` rows, each with its own `niji_compat_<name>`.
+        // Malloc compat `stub` rows (D-3.5), each with its own `niji_compat_<name>`.
         let names = ["__default_morecore", "tr_break"];
         let v = names.map(|n| row(n, "GLIBC_2.2.5", false));
         let v: Vec<&str> = v.iter().map(String::as_str).collect();
@@ -471,7 +468,7 @@ mod tests {
     fn the_real_tables_give_the_stubs_and_the_xdr_directives() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let e = entries(root).unwrap();
-        // every LG-1 alias row of the table but the deferred libdl names, plus stime
+        // Every baseline alias row of the table except any deferred names, plus `stime`.
         let plan = fs::read_to_string(root.join("spec/abi/compat-plan.tsv")).unwrap();
         let lg1 = plan.lines().filter(|l| l.starts_with("libc.so.6\t") && l.contains("\talias\tLG-1\t")).count();
         let lg1_deferred = DEFERRED.iter().filter(|d| plan.contains(&format!("libc.so.6\t{d}\t"))).count();
@@ -480,7 +477,7 @@ mod tests {
         assert!(!e.iter().any(|e| e.name == "timer_create" && e.version == "GLIBC_2.2.5"));
     }
 
-    /// s10_0_c2_0 (`__<name>_finite` keeps the contract of `<name>`), s0_6_c0_6_0 (`pow10`), LG-4.
+    /// s10_0_c2_0 (`__<name>_finite` keeps the contract of `<name>`), s0_6_c0_6_0 (`pow10`).
     #[test]
     fn libm_aliases_come_from_the_plan_with_their_targets() {
         let t = join(VHEAD, &[
@@ -522,11 +519,9 @@ mod tests {
             e.iter().filter(|e| !finite(e)).map(|e| (e.name.as_str(), e.version.as_str(), e.target.as_str())).collect();
         let v = "GLIBC_2.2.5";
         let renamed = [("pow10", v, "exp10"), ("pow10f", v, "exp10f"), ("pow10l", v, "exp10l")];
-        // SYS-COMPAT-VERSIONS (issue #7): the probe-identical old versions, each its own default;
-        // COMPAT-OLD-VERSIONS-2-2-5 (upstream's Rust 1.94.0 binaries): exp2, exp2f, expf, powf.
+        // Probe-identical old GLIBC_2.2.5 versions (each aliases its default), including exp2/exp2f/expf/powf.
         let same = ["exp", "exp10", "exp2", "exp2f", "expf", "fmod", "fmodf", "hypot", "hypotf", "pow", "powf"].map(|n| (n, v, n));
-        // SYS-COMPAT-VERSIONS-REST, COMPAT-OLD-VERSIONS-2-2-5: the old logarithms, which differ from
-        // the default.
+        // Old logarithm versions, which differ from the default contract and route to `niji_compat_*`.
         let own = [("log", v, "niji_compat_log"), ("log2", v, "niji_compat_log2"), ("log2f", v, "niji_compat_log2f"), ("logf", v, "niji_compat_logf")];
         let mut want: Vec<(&str, &str, &str)> = renamed.into_iter().chain(same).chain(own).collect();
         want.sort_unstable();
@@ -556,7 +551,7 @@ mod tests {
         assert!(!s.contains("@@"));
     }
 
-    // LG-10 (spec/behaviour/regexp-h.md, s29_4_c_0): the LOADS rows reach the generated stubs.
+    // spec/behaviour/regexp-h.md, s29_4_c_0: the LOADS rows reach the generated stubs.
     #[test]
     fn the_regexp_h_stubs_pass_the_got_addresses_of_loc1_and_loc2() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();

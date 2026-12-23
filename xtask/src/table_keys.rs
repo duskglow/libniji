@@ -1,4 +1,4 @@
-//! `table-keys` (part of `cargo xtask static`, HEADERS-FRAGMENTS): every hand-edited table under `headers/` and
+//! `table-keys` (part of `cargo xtask static`): every hand-edited table under `headers/` and
 //! `spec/abi/` declares its key in `spec/tools/table_keys.tsv` (path, key columns, sort, unit; the format is
 //! documented at the top of that file), and no table has two records with the same key. A story that adds a row
 //! another story already added fails here, on its own branch, instead of landing a duplicate; merge tooling reads
@@ -166,7 +166,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 
 #[cfg(test)]
 mod tests {
-    //! no spec clause: the table-key declarations of spec/tools/table_keys.tsv (HEADERS-FRAGMENTS); each test
+    //! no spec clause: the table-key declarations of spec/tools/table_keys.tsv; each test
     //! breaks one rule of the check.
     use super::*;
 

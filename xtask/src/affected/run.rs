@@ -10,14 +10,14 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
     let _ = fs::remove_file(&log);
     let mut ok = true;
     let mut skipped: Vec<String> = Vec::new();
-    // REPEAT-BUILD-ONCE: a later run of `--repeat` reruns the tests only; run 1 ran the checks and built the products.
+    // A later run of `--repeat` reruns the tests only; run 1 runs the checks and builds the products.
     let rerun = !checks_in_run(run);
     if !rerun {
         run_prechecks_or_stop(root, &log, sel)?;
     }
     if !sel.full.is_empty() {
         println!("escalated to FULL: running the workspace clippy and `cargo xtask test`, each step as soon as what it needs has ended");
-        // Step times (XTASK-TEST-STEP-TIMES): a `step:` line per step on the console, those the steps wrote to the log
+        // Step times: a `step:` line per step on the console, including those the steps write to the log
         // among them, and the summary of all of them, slowest first.
         let mut times = crate::steptime::Steps::default();
         let (stubs_again, test_args) = full_steps(sel);
@@ -35,7 +35,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
         for (label, o, _) in run_steps(root, &log, plan, slots, cpus) {
             ok &= o == Outcome::Ok;
             if label == CLIPPY_LABEL {
-                // TOOLS-7 (1): the clippy step's whole output in one file, so a red shows every error with its context.
+                // Write the clippy step's whole output to one file so a failure shows every error with its context.
                 let dest = root.join("target").join("clippy.log");
                 let _ = fs::write(&dest, log_section(&read(&log), CLIPPY_LABEL));
                 if o != Outcome::Ok {
@@ -62,8 +62,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             println!("repeat run {run}: the selected tests only (run 1 ran the stubs, policy checks and clippy)");
         } else {
             ok &= check_logged(&log, "stubs", crate::spec::stubs(root, false)).is_ok();
-            // Each check on its own, so the log names every one that failed (TOOLS-9: a summary said "static checks
-            // ok" while K5 had failed; the failing names were only in the console output).
+            // Run each check on its own so the log records every failure by name in the summary.
             ok &= check_logged(&log, "purity", crate::policy::purity(root)).is_ok();
             ok &= check_logged(&log, "unsafe-audit", crate::policy::unsafe_audit(root)).is_ok();
             ok &= check_logged(&log, "csys-audit", crate::policy::csys_audit(root)).is_ok();
@@ -78,10 +77,9 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             cmd.args(["clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"]);
             ok &= step_saving(root, &log, &format!("clippy --workspace (changed: {})", sel.clippy.keys().cloned().collect::<Vec<_>>().join(", ")), &mut cmd, "clippy.log");
         }
-        // Per crate: its unit tests and its selected targets, then (as the gate does, for the crates
-        // that can link the boundary) again as libniji processes (PASS2-NATIVE-RUNNER) and, for the
-        // targets of the interposed suite among them (`nextest::interposed`, ruling #6820), with
-        // the exports interposed.
+        // Per crate: run unit tests and selected targets, then (for crates that can link the
+        // boundary) again as libniji processes and, for targets of the interposed suite among them
+        // (`nextest::interposed`), with the exports interposed.
         let mut per: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for (c, t) in sel.tests.keys() {
             per.entry(c).or_default().push(t);
@@ -94,13 +92,12 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             println!("note: the second pass (native and exports-interposed) runs for niji-boundary's selected tests and niji's clause tests only (no change in mem, rt, kernel, abi or boundary); --with-exports runs it for all");
         }
         // `niji`'s clause tests take caller-owned blocks (`getifaddrs`, `strdup`, ...) from the C
-        // family, which is a poisoning libniji heap only in the second pass (the products' heap
-        // natively, `pass2::products_perturb`; the test heap with the exports interposed): there its
-        // poisoned frees catch a read after `free` (FREE-POISON-TESTS-2), so they always get the
-        // second pass.
-        // niji-boundary's selected targets and unit tests always get it (AFFECTED-COVERAGE): their code is the
-        // products' code, so a change elsewhere that selects them (a niji module they call) reaches the products too,
-        // and before this a test bug that shows only in a libniji process sat on next unseen by the direct tier.
+        // family, which uses a poisoning libniji heap only in the second pass (the products' heap
+        // natively via `pass2::products_perturb`; the test heap with exports interposed), where
+        // poisoned frees catch a read after `free`, so they always get the second pass.
+        // niji-boundary's selected targets and unit tests always get it too: their code is the
+        // products' code, so any change that selects them reaches the products and must exercise
+        // libniji-process behavior in the direct tier.
         let second = |c: &str, ts: &[&str]| second_pass(interpose, c, ts);
         // The native pass runs on the products.
         let products = builds_products(root, repo, sel, per.iter().any(|(c, ts)| second(c, ts)));
@@ -108,7 +105,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
             println!("products: reusing the build of run 1 (repeat run {run} builds nothing)");
         }
         let products = builds_in_run(run, products);
-        // AFFECTED-LAYOUT-ROWS-2: the products build, the xtask tests and the crates' test passes are the steps of one
+        // The products build, the xtask tests and the crates' test passes are the steps of one
         // bounded run (`run_steps`): a step starts when the steps it needs have ended, up to `step_slots` at a time
         // (memory and free CPUs); each step's output is printed and logged in one piece, in this order.
         let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
@@ -131,9 +128,8 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                 steps.push(xtask_test_step(&cargo, label, args, reads));
             };
             if built.is_some() {
-                // GATE-BOUNDED-PARALLEL (D-X.142, records/decisions/D-X/D-X.142.toml): the xtask tests that run no
-                // products go beside the products build; the targets that run products go after it.
-                // AFFECTED-LAYOUT-ROWS-2: so do the unit tests that read products.
+                // D-X.142 (records/decisions/D-X/D-X.142.toml): xtask tests that run no products go
+                // beside the products build; integration targets and unit tests that read products go after it.
                 let (beside, after, units) = xtask_test_split(root);
                 xtask(XTASK_BESIDE_LABEL, &beside, false);
                 if !after.is_empty() {
@@ -146,7 +142,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                 xtask("xtask unit tests", &["test", "-p", "xtask"].map(String::from), false);
             }
         } else if sel.xtask_narrowed() {
-            // XTASK-RECORD-READERS: the record readers only; a part that may read products runs after their build.
+            // Run the narrowed reader tests only; any part that may read products runs after their build.
             let (units_need, itests_need) = narrowed_products(root, sel);
             let r = &sel.xtask_readers;
             if !r.units.is_empty() {
@@ -197,7 +193,7 @@ pub(super) fn run_selection(root: &Path, repo: &Repo, sel: &Selection, with_expo
                     if lib {
                         selection.push(unit_tests_flag(repo, c).to_string());
                     }
-                    // PRODUCTS-AREA-BINARIES: a module of an area binary is built as its area, once, and kept by name.
+                    // A module of an area binary is built as its area, once, and filtered by name.
                     let (bins, keep) = crate::products_area::cargo_selection(c, &ts);
                     selection.extend(bins);
                     // Through nextest when the gate's `xtask test` uses it (`nextest.rs`): the same
@@ -465,22 +461,22 @@ pub(super) fn step_text(log: &str, label: &str) -> String {
     body[..body.find("\n== ").map_or(body.len(), |e| e + 1)].to_string()
 }
 
-/// GATE-BOUNDED-PARALLEL: the label of the xtask tests that run no products.
+/// The label of the xtask tests that run no products.
 pub(super) const XTASK_BESIDE_LABEL: &str = "xtask tests that run no products";
 
-/// GATE-BOUNDED-PARALLEL: the memory the products build and the xtask tests take side by side, with headroom. Measured
+/// The memory the products build and the xtask tests take side by side, with headroom. Measured
 /// on a Zen 1 host, 60 vCPU, from cold products (`anon` of the gate's cgroup, page cache left out): the xtask tests
 /// 0.47 GiB and the products build 1.85 GiB one after the other, 2.32 GiB together; 6 GiB leaves 2.5x headroom and
 /// fits the gate's 16 GiB limit. The side-by-side peak is in the record.
 pub(super) const SIDE_BY_SIDE_BYTES: u64 = 6 << 30;
 
-/// The two `cargo test -p xtask` commands of a run that builds the products (GATE-BOUNDED-PARALLEL): the unit tests
+/// Splits `cargo test -p xtask` for a run that builds the products: the unit tests
 /// (`--bins`) with every integration target that runs no products, and the integration targets that do
 /// ([`names_products`], the rule that decides whether a selection builds the products at all), which must see the
 /// fresh ones. The second is empty when no target runs products. `Repo::load` keeps no xtask targets (the xtask tests
 /// run whole), so the targets are listed here by cargo's own rule (`tests/*.rs`, `tests/*/main.rs`; xtask's manifest
 /// declares none): a target missed here would not run at all.
-/// AFFECTED-LAYOUT-ROWS-2: the unit tests that read products ([`product_unit_tests`]) are skipped by name in the
+/// Unit tests that read products ([`product_unit_tests`]) are skipped by name in the
 /// first command and run by the same names in the third (`--bins` only; empty when there are none), so each unit test
 /// runs exactly once. A name is a substring filter for libtest; an integration target whose text holds one of the
 /// names goes to the second command, which runs unfiltered, so the skip drops none of its tests.
@@ -520,7 +516,7 @@ pub(super) fn xtask_test_split(root: &Path) -> (Vec<String>, Vec<String>, Vec<St
     (beside, after, units_after)
 }
 
-/// PLANTS-PRODUCTS-ONCE: may the unit tests of package `krate` that libtest's `filters` select (none: all; `exact`:
+/// Whether the unit tests of package `krate` that libtest's `filters` select (none: all; `exact`:
 /// whole paths) read the products, by the rules the gate orders its steps with? xtask: a test of
 /// [`product_unit_tests`] may be selected ([`filter_may_select`]). Another package: a source under its `src/` names
 /// them ([`first_pass_split`]'s rule). An unknown or unnamed package: may.
@@ -536,18 +532,18 @@ pub fn unit_tests_may_read_products(root: &Path, repo: &Repo, krate: Option<&str
     }
 }
 
-/// AFFECTED-LAYOUT-ROWS-2: the names of the xtask unit tests (functions under `xtask/src` with the test attribute)
+/// The names of the xtask unit tests (functions under `xtask/src` with the test attribute)
 /// that may read products: the text from one test attribute to the next (or the file's end, so a helper after the
 /// last test counts for it) joins a products path (a `join` of `target/niji…` or of `niji`; this doc spells neither
-/// as code, since the scan reads this file too). Beside the products build such a test sees
-/// a half-written set (the manifest lint test saw `libc.so.6` and no locale sources). A test that reaches the
+/// as code, since the scan reads this file too). Running beside the products build would expose
+/// a half-written set (e.g., `libc.so.6` before locale sources). A test that reaches the
 /// products only through a helper elsewhere is not seen; the rule reads text, like [`names_products`].
 pub(super) fn product_unit_tests(root: &Path) -> Vec<String> {
     let names: BTreeSet<String> = product_unit_tests_at(root).into_iter().map(|(_, name)| name).collect();
     names.into_iter().collect()
 }
 
-/// [`product_unit_tests`] with, for each test, the module names its libtest path may hold (PLANTS-PRODUCTS-ONCE): its
+/// [`product_unit_tests`] with, for each test, the module names its libtest path may hold: its
 /// file's path under `xtask/src` after `modules` (without `.rs`; `main`, `lib` and `mod` name no module) and every
 /// identifier after a `mod ` in the file (its inline modules, such as `tests`).
 pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
@@ -579,7 +575,7 @@ pub(super) fn product_unit_tests_at(root: &Path) -> Vec<(Vec<String>, String)> {
     out
 }
 
-/// PLANTS-PRODUCTS-ONCE: whether libtest's name filter `f` may select a test called `name` whose path's module names are
+/// Whether libtest's name filter `f` may select a test called `name` whose path's module names are
 /// all among `segs`. libtest selects a test whose whole path (`a::tests::name`) contains `f`, or with `--exact` equals
 /// it; the order of the modules and which of `segs` the path holds are not known here, so this over-approximates: a
 /// filter without `::` lies within one name; one with `::` starts in a name's tail, ends in a name's head and has
@@ -634,19 +630,19 @@ pub(super) fn cgroup_limit(proc_self_cgroup: &str, read: &dyn Fn(&str) -> Option
     }
 }
 
-/// AFFECTED-LAYOUT-ROWS-2: the memory one step of a bounded run takes, with headroom: half of
+/// The memory one step of a bounded run takes, with headroom: half of
 /// [`SIDE_BY_SIDE_BYTES`] (the products build, the largest step measured, 1.85 GiB from cold products).
 pub(super) const STEP_BYTES: u64 = SIDE_BY_SIDE_BYTES / 2;
 
-/// AFFECTED-LAYOUT-ROWS-2: the free CPUs a step beside others needs: the CI slot (12 CPUs) the gate's test
-/// threads were measured on (GATE-TEST-THREADS, `nextest::test_threads`).
+/// The free CPUs a step beside others needs: matches the CI slot (12 CPUs) that sizes the gate's test
+/// threads (`nextest::test_threads`).
 pub(super) const STEP_CPUS: usize = 12;
 
-/// AFFECTED-LAYOUT-ROWS-2: the directory (under `target/`) of each step's own log in a bounded run; each log is
+/// The directory (under `target/`) of each step's own log in a bounded run; each log is
 /// appended to the run's log when the step's turn comes, and kept.
 pub(super) const STEP_LOGS: &str = "affected-steps";
 
-/// How many steps of a run go at a time (GATE-BOUNDED-PARALLEL, AFFECTED-LAYOUT-ROWS-2), and why, for the run's
+/// How many steps of a run go at a time, and why, for the run's
 /// note: one when `room` (bytes) is below [`SIDE_BY_SIDE_BYTES`] or unknown; else as many [`STEP_BYTES`] as fit
 /// in `room`, and no more than one per [`STEP_CPUS`] free CPUs, but at least two (the products build beside the
 /// xtask tests, as before). Free: the run's own `cpus` (its affinity or quota), at most the `host`'s free CPUs
@@ -901,7 +897,7 @@ impl RunStep<'_> {
 }
 
 /// A step running `cargo <args>` over the xtask tests, a reader of the products the run builds when `reads_built`.
-/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): such a step carries [`crate::nextest::PRODUCTS_BUILT`], so an xtask test
+/// D-X.197: such a step carries [`crate::nextest::PRODUCTS_BUILT`], so an xtask test
 /// that finds a product missing fails rather than skips; any other step has it removed (it may run beside the build,
 /// on a half-written set).
 pub(super) fn xtask_test_step<'a>(cargo: &str, label: &str, args: &[String], reads_built: bool) -> RunStep<'a> {
@@ -994,7 +990,7 @@ pub(super) fn may_start(waiting: &[Option<RunStep<'_>>], ended: &[bool], group_r
     waiting[i].as_ref().is_some_and(|s| s.after.iter().all(|&d| d < i && ended[d]) && !(s.group && group_running))
 }
 
-/// AFFECTED-LAYOUT-ROWS-2: run `steps` (each after the steps it names), up to `slots` at a time; returns each step's
+/// Run `steps` (each after the steps it names), up to `slots` at a time; returns each step's
 /// label, outcome and `skip_ok`, in order. One slot: one after the other, into `log` and the console as they run.
 /// More: each step writes its own log (`target/affected-steps/<n>.log`) and console text; when a step and every
 /// step before it have ended, its console text is printed and its log appended to `log`, so the run reads as
@@ -1213,16 +1209,16 @@ pub(super) fn start_order(chain: &[f64]) -> Vec<usize> {
 /// an xtask command that reads the products (`symgap`, `layout-check`, an example step).
 /// Whether crate `c`'s selected targets `ts` (and unit tests) run again in the native and interposed passes:
 /// `interpose` (a change in mem, rt, kernel, abi or boundary, or `--with-exports`) for every crate that links the
-/// boundary; niji-boundary's always (AFFECTED-COVERAGE: its code is the products' code, so whatever selects its tests
-/// reaches the products, and a test bug that showed only in a libniji process sat on next unseen by the direct tier);
-/// niji's clause tests always (FREE-POISON-TESTS-2: their caller-owned blocks meet a poisoning heap only there).
+/// boundary; niji-boundary's always (its code is the products' code, so whatever selects its tests reaches the
+/// products and must exercise libniji-process behavior); niji's clause tests always (their caller-owned blocks meet
+/// a poisoning heap only in the second pass).
 pub(super) fn second_pass(interpose: bool, c: &str, ts: &[&str]) -> bool {
     let selftest = ["niji", "niji-boundary", "niji-rt", "niji-math"];
     (interpose || c == "niji-boundary" || (c == "niji" && ts.iter().any(|t| t.ends_with("_clauses")))) && selftest.contains(&c)
 }
 
 /// The selected test targets `ts` of crate `c` that pass `pass` runs (0: the first, 1: native, 2: exports
-/// interposed): the pure-Rust sweeps (`nextest::PASS0_ONLY`, #889) and the products targets but
+/// interposed): the pure-Rust sweeps (`nextest::PASS0_ONLY`) and the products targets except
 /// `nextest::PASS2_PRODUCTS` (D-X.161) run in the first pass only; the interposed pass runs the suite's targets only.
 pub(super) fn pass_targets<'a>(pass: usize, c: &str, ts: &[&'a str]) -> Vec<&'a str> {
     ts.iter().copied().filter(|t| pass == 0 || !crate::nextest::first_pass_only(c, t)).filter(|t| pass < 2 || crate::nextest::interposed(c, t)).collect()
@@ -1240,7 +1236,7 @@ pub(super) fn pass_filter(pass: usize, nextest: bool, c: &str, ts: &[&str]) -> V
     }
 }
 
-/// PRODUCTS-AREA-BINARIES: a step's filter arguments `filter` (`pass_filter`) narrowed to the area modules `keep`
+/// A step's filter arguments `filter` (`pass_filter`) narrowed to the area modules `keep`
 /// (`products_area::cargo_selection`): one `-E` (nextest ORs several), or for `cargo test` the module prefixes as
 /// libtest filters (which it ORs). `None`: unchanged.
 pub(super) fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[String]>) -> Vec<String> {
@@ -1257,8 +1253,8 @@ pub(super) fn with_modules(filter: Vec<String>, nextest: bool, keep: Option<&[St
 /// Whether a run builds the products: the selection needs them ([`needs_products`]), a selected crate runs its native
 /// pass (`second`), a selected command is the products build ([`CmdNeed::Builds`]), or the
 /// selection runs the xtask tests and an xtask target runs products ([`xtask_test_split`]).
-/// AFFECTED-LAYOUT-ROWS: an xtask-only change ran `xtask/tests/transcripts.rs` without them; on a role whose products
-/// were cleared, its programs' loader was gone and every transcript failed with ENOENT (the AFFECTED-COVERAGE gap).
+/// Running xtask integration tests such as `xtask/tests/transcripts.rs` requires built products so their programs'
+/// loader is present even on a role with freshly cleared products.
 pub(super) fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second: bool) -> bool {
     let so = sel.xtask_cmds.iter().any(|c| cmd_need(c) == CmdNeed::Builds);
     needs_products(repo, sel) || second || so || (sel.xtask_tests && !xtask_test_split(root).1.is_empty()) || {
@@ -1267,10 +1263,10 @@ pub(super) fn builds_products(root: &Path, repo: &Repo, sel: &Selection, second:
     }
 }
 
-/// XTASK-RECORD-READERS: the label of the narrowed unit-test step (the step-time reports group by label).
+/// The label of the narrowed unit-test step (the step-time reports group by label).
 pub(super) const XTASK_READERS_LABEL: &str = "xtask unit tests that read the changed files";
 
-/// XTASK-RECORD-READERS: whether the narrowed xtask tests may read products: (the unit-test filters may select a
+/// Whether the narrowed xtask tests may read products: (the unit-test filters may select a
 /// test of [`product_unit_tests_at`], a selected integration target runs products ([`xtask_test_split`])).
 pub(super) fn narrowed_products(root: &Path, sel: &Selection) -> (bool, bool) {
     if !sel.xtask_narrowed() {
@@ -1333,9 +1329,8 @@ fn registers_static_check(src: &str, c: &str, f: &str) -> bool {
 }
 
 /// The cargo target flag that runs a package's unit tests: `--lib`, or `--bins` for a bin-only package (xtask, which
-/// a change to a crate it depends on reaches through `wide`), where `--lib` stops the build at once ("no library
-/// targets found in package") and the gate went red without running a test (XTASK-AFFECTED-XTASK-TESTS, D-X.41).
-/// An unknown package keeps `--lib`.
+/// a change to a crate it depends on reaches through `wide`), where `--lib` fails with "no library targets found in
+/// package" before running any test (D-X.41). An unknown package keeps `--lib`.
 pub(super) fn unit_tests_flag(repo: &Repo, krate: &str) -> &'static str {
     if repo.crates.iter().any(|c| c.name == krate && !c.lib) { "--bins" } else { "--lib" }
 }

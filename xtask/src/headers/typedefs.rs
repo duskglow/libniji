@@ -15,7 +15,7 @@ impl Gen<'_> {
         let body = if matches!(name, "size_t" | "ptrdiff_t" | "wchar_t") && COMPILER_STDDEF_HEADERS.contains(&self.header.as_str()) {
             // The compiler's <stddef.h> through its `__need_*` request (that type only): a header-rewriting build
             // step such as gcc's fixincludes, which looks for a typedef of these three in these headers, then
-            // leaves the header alone (HEADERS-STAGE2-GAPS-I). wchar_t is a keyword in C++. Once the whole
+            // leaves the header alone. wchar_t is a keyword in C++. Once the whole
             // <stddef.h> is in (C23 7.21: it defines __STDC_VERSION_STDDEF_H__) the type is declared, and gcc 13's
             // header entered again for one type in C2X mode redefines that macro (-Wsystem-headers; P9).
             let cond = if name == "wchar_t" { "#  if !defined __cplusplus && !defined __STDC_VERSION_STDDEF_H__" } else { "#  if !defined __STDC_VERSION_STDDEF_H__" };
@@ -94,8 +94,7 @@ impl Gen<'_> {
             vec![format!("typedef {cxx} {name};")]
         } else if self.t.enums.contains_key(&format!("enum {cxx}")) {
             // An enumeration named for linkage by its tag (`ns_type` is `enum __ns_type`, whose members are
-            // enumerators.tsv rows): the whole enumeration under its tag's guard, then the typedef
-            // (HEADERS-ENUM-FOLLOWUPS; before, a structure of the enumeration's size).
+            // enumerators.tsv rows): emit the whole enumeration under its tag's guard, then the typedef.
             self.tag(&cxx, "enum");
             vec![format!("typedef enum {cxx} {name};")]
         } else if !cxx.chars().all(|c| c.is_alphanumeric() || c == '_') {

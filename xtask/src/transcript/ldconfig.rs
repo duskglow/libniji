@@ -1,4 +1,4 @@
-//! libniji's `ldconfig` as a hosted command (spec §31.2, plan/utilities.md UTIL-3): the engine in
+//! libniji's `ldconfig` as a hosted command (spec §31.2): the engine in
 //! `niji_ld::ldconfig` over a std file system. This binary runs it when started with argv[0] `ldconfig` (the
 //! transcript runner and the packaging do that). The freestanding product with a syscall file system is a later
 //! story; the engine is the same.
@@ -155,7 +155,7 @@ impl Fs for HostFs {
 
     fn replace_link(&mut self, target: &[u8], link: &[u8]) -> Result<(), i32> {
         // A new link under a temporary name in the same directory, renamed over the old one: a reader sees the old
-        // link or the new one, never none (the pending D-31 record of UTIL-LDCONFIG-3, rule 1).
+        // link or the new one, never none.
         let dst = self.host(link, false)?;
         let name = dst.file_name().ok_or(EINVAL)?;
         let mut tmp_name = OsString::from(".");

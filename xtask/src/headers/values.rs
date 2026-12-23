@@ -19,7 +19,7 @@ pub(crate) fn null_lines(name: &str, value: &str) -> Result<Vec<String>, String>
 /// The floating types of macros.tsv: (type, builtin suffix of `__builtin_inf`/`__builtin_nan`, literal suffix, the
 /// decimal digits that carry every value of the type exactly: C11 5.2.4.2.2's `*_DECIMAL_DIG` of binary32 (9), binary64
 /// (17), the x87 80-bit format (21) and binary128 (36)). The `_FloatN` suffixes are TS 18661-3's (C2X 6.4.4.2), which
-/// the reference toolchain's gcc and g++ take in every language mode (black-box probe, HEADERS-TABLES-COMPLETE-2).
+/// the reference toolchain's gcc and g++ take in every language mode (black-box probe).
 pub(crate) const FLOATS: &[(&str, &str, &str, usize)] = &[
     ("float", "f", "f", 9),
     ("double", "", "", 17),
@@ -211,7 +211,7 @@ pub(crate) fn literal(ty: &str, value: &str) -> Result<String, String> {
         let v: i64 = value.parse().map_err(|_| format!("bad value {value:?}"))?;
         return Ok(if v < 0 { format!("(-{}L)", v.unsigned_abs()) } else { format!("{v}L") });
     }
-    // A character constant (HEADERS-CXX-ENUM-TYPES): type `char` in C++, `int` in C (C11 6.4.4.4, C++17 [lex.ccon]),
+    // A character constant: type `char` in C++, `int` in C (C11 6.4.4.4, C++17 [lex.ccon]),
     // as the reference's; printable characters as themselves, the others as an octal escape.
     if ty == "char" {
         // `char` is signed on x86-64 (psABI): a byte above 0x7f has a negative value (`'\377'` is -1).

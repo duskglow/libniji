@@ -5,7 +5,7 @@ use super::*;
 #[derive(Default, Debug)]
 pub struct Selection {
     pub full: Vec<String>,
-    /// GATE-DEV-NO-FULL: the escalations a per-fix tier (`direct`, `wide`) leaves to the CI train's FULL gate, each
+    /// The escalations a per-fix tier (`direct`, `wide`) leaves to the CI train's FULL gate, each
     /// `<file>: <reason>`; the file's bounded set ([`TrainClass`]) is selected in their place. `full` stays empty.
     pub train: Vec<String>,
     pub clippy: BTreeMap<String, String>,
@@ -14,17 +14,17 @@ pub struct Selection {
     pub tests: BTreeMap<(String, String), String>,
     pub conf: BTreeMap<String, String>,
     pub xtask_tests: bool,
-    /// XTASK-RECORD-READERS: a record-only change's xtask tests ([`record_readers`]), and XTASK-DOC-READERS
-    /// (D-X.219) those of a doc or data file only xtask code reads ([`file_readers`]), run in place of the whole
-    /// suite while no other rule sets `xtask_tests` ([`Selection::xtask_narrowed`]).
+    /// A record-only change's xtask tests ([`record_readers`]) and (D-X.219) those of a doc or data file only xtask
+    /// code reads ([`file_readers`]), run in place of the whole suite while no other rule sets `xtask_tests`
+    /// ([`Selection::xtask_narrowed`]).
     pub xtask_readers: XtaskReaders,
-    /// XTASK-DOC-READERS: the records/ scan has been merged into `xtask_readers` (it runs once per selection).
+    /// Whether the records/ scan has been merged into `xtask_readers` (runs once per selection).
     pub records_scanned: bool,
     /// xtask commands to run (`cargo xtask <c>`), for a changed audit/report module.
     pub xtask_cmds: BTreeSet<String>,
     /// `--only`: the named binaries and nothing else (no checks, no clippy): NOT a gate.
     pub only: bool,
-    /// TOOLS-7 (3b): the ffi.rs <-> niji_csys.h agreement check (K5) runs: ffi.rs, `csys/include/` or
+    /// Whether the ffi.rs <-> niji_csys.h agreement check (K5) runs: ffi.rs, `csys/include/` or
     /// `csys/src/machine/` changed. Cheap, and the check is otherwise part of the FULL `xtask test` only.
     pub k5: bool,
     pub notes: Vec<String>,
@@ -35,31 +35,29 @@ pub struct Selection {
     pub wide_crates: BTreeSet<String>,
     /// Product view (`bench-rows`): the closure does not pass through test-only modules (`Repo::test_only`).
     pub products: bool,
-    /// GATE-TIER: the DIRECT tier (`Tier::Direct`, see `narrow_direct`); false = the wide rules.
+    /// The DIRECT tier (`Tier::Direct`, see `narrow_direct`); false = the wide rules.
     pub direct: bool,
-    /// GATE-VALIDATION-SH-TESTS: `validation/` self-tests to run (`bash <path>` from the root) -> reason.
+    /// `validation/` self-tests to run (`bash <path>` from the root) -> reason.
     pub scripts: BTreeMap<String, String>,
-    /// XTASK-AFFECTED-EXAMPLES: an xtask command of an example step is selected (`example_steps`); those steps
+    /// An xtask command of an example step is selected (`example_steps`); those steps
     /// link and run the examples against the built products, so `cargo xtask so` runs first.
     pub example_steps: bool,
-    /// HEADERS-ABI-REGEN: the generator checks a changed table selects ([`GEN_PRECHECKS`]), run before everything
+    /// The generator checks a changed table selects ([`GEN_PRECHECKS`]), run before everything
     /// else in every tier; a red one stops the run.
     pub gen_prechecks: BTreeSet<String>,
-    /// AFFECTED-COVERAGE: the test sets of `coverage::RUNS` a changed file covers (`coverage::Run::id`) -> reason.
+    /// The test sets of `coverage::RUNS` a changed file covers (`coverage::Run::id`) -> reason.
     pub test_sets: BTreeMap<String, String>,
     /// Run `header_check.py` (C/C++ header compilation) when `headers/` or `libc-include/` changed.
     pub header_check: bool,
 }
 
-/// HEADERS-ABI-REGEN: a table that feeds more than one generator, and the checks that prove all of their outputs
-/// agree with it. `spec/abi/layouts.tsv` feeds headers-gen and abi-gen, and `cargo xtask stubs` checks the Appendix C
-/// layout test names abi-gen writes; a row written out by one generator alone showed only in the landing gate, after
-/// hand-back (four header slices on 11-17). The checks take seconds, so a direct-tier gate shows it before hand-back,
-/// and an escalated (FULL) one fails in seconds instead of after the whole suite.
+/// Generator inputs and outputs mapped to the `--check` prechecks that prove every generated file agrees with its
+/// inputs. For example, `spec/abi/layouts.tsv` feeds headers-gen and abi-gen, and `cargo xtask stubs` checks the
+/// Appendix C layout test names abi-gen writes; covering both inputs and outputs catches stale tables and hand-edited
+/// generated files in seconds before slower test steps run.
 ///
-/// HANDBACK-INLOOP-CHECKS widened it to every generator's inputs AND outputs (a hand edit of a generated file fails its
-/// `--check` as surely as a table edit nobody regenerated): an entry ending in `/` is a directory prefix, any other a
-/// file. The checks are [`crate::precheck::CHEAP_STEPS`] names (the FULL tier's seconds-long steps). Stub outputs
+/// An entry ending in `/` is a directory prefix; any other entry is a file. The checks are
+/// [`crate::precheck::CHEAP_STEPS`] names (the FULL tier's seconds-long steps). Stub outputs
 /// (`crates/*/tests/s<NN>_*_clauses.rs`, `_symbols.rs`) have no fixed path: [`gen_prechecks_for`] adds `stubs` for them.
 pub const GEN_PRECHECKS: &[(&str, &[&str])] = &[
     // spec/abi/: layouts.tsv feeds abi-gen, headers-gen and stubs (initializers.tsv too); prototypes and versions feed
@@ -123,10 +121,9 @@ pub fn gen_prechecks_for(f: &str) -> Vec<&'static str> {
 }
 
 /// The prechecks `sel` runs first, in [`crate::precheck::CHEAP_STEPS`] order (`stubs` first): the ones its files
-/// selected, and EVERY cheap step when the selection escalated to FULL, whatever the reason (HANDBACK-INLOOP-CHECKS:
-/// a FULL-tier `stubs` red used to show after the whole suite, often after the hand-back; now it ends the run in
-/// seconds). The FULL run that follows does not repeat them ([`full_steps`]); `cargo xtask test` run on its own still
-/// runs them all. `--only` runs no prechecks.
+/// selected, and EVERY cheap step when the selection escalates to FULL, so a fast-check failure ends the run in
+/// seconds rather than after the whole suite. The FULL run that follows does not repeat them ([`full_steps`]);
+/// `cargo xtask test` run on its own still runs them all. `--only` runs no prechecks.
 pub fn prechecks(sel: &Selection) -> Vec<&'static str> {
     if sel.only {
         return Vec::new();
@@ -135,7 +132,7 @@ pub fn prechecks(sel: &Selection) -> Vec<&'static str> {
     crate::precheck::CHEAP_STEPS.iter().copied().filter(|c| every || sel.gen_prechecks.contains(*c)).collect()
 }
 
-/// The escalated FULL run's steps after the prechecks (TOOLING-PAPERCUTS, audit item 9: the cheap steps ran twice):
+/// The escalated FULL run's steps after the prechecks (avoiding repeating the cheap steps):
 /// whether `cargo xtask stubs` still runs (no: the `stubs` precheck is the same function), and `cargo xtask test`'s
 /// command, with [`crate::precheck::CHEAP_DONE`] when the prechecks were every cheap step. A precheck red ends the
 /// run before this (`run_prechecks_or_stop`), so reaching here means they were green.
@@ -179,8 +176,8 @@ pub(super) fn run_gen_prechecks(root: &Path, log: &Path, sel: &Selection) -> Vec
     red
 }
 
-/// GATE-TIER (coordinator ruling 10-11, owner intent "only run the tests that are impacted by a fix for gate runs and
-/// then run the whole test suite for the RC merge"): how far a per-change selection reaches.
+/// How far a per-change selection reaches: per-fix gates run only impacted tests, while the landing gate runs the
+/// whole test suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
     /// The default of `xtask affected` (per-fix gates): the changed modules and their one-hop users only.
@@ -222,10 +219,9 @@ impl Selection {
         }
     }
 
-    /// AFF-OWNER (TOOL-CLEAN, 2026-10-08): the unit tests of the crate that OWNS a changed source file always run,
-    /// whatever the module graph reached. `narrow` can hand a re-exported module to `wide` of ANOTHER crate (the
-    /// one whose module was reached), whose dependents do not include the owner (a dependency of it), and a
-    /// `--files` run of a core file then ran conformance programs and no cargo suite, which read as a pass.
+    /// Always selects the unit tests of the crate that owns a changed source file, regardless of what the module
+    /// graph reaches: `narrow` can escalate a re-exported module to `wide` of a dependent crate whose own
+    /// dependents do not include the owning crate.
     pub(super) fn own_suite(&mut self, repo: &Repo, f: &str) {
         let Some(c) = repo.crate_of(f) else { return };
         if f[c.dir.len() + 1..].starts_with("src/") && f.ends_with(".rs") {
@@ -247,7 +243,7 @@ impl Selection {
         }
     }
 
-    /// XTASK-AFFECTED-LAYOUT: the start-up layout tests ([`LAYOUT_TESTS`]) for a change that reaches `libc.a`.
+    /// The start-up layout tests ([`LAYOUT_TESTS`]) for a change that reaches `libc.a`.
     pub(super) fn layout_tests(&mut self, repo: &Repo, f: &str) {
         let why = format!("{f}: linked into libc.a, whose whole static image the start-up layout tests measure");
         for (k, t) in LAYOUT_TESTS {
@@ -273,7 +269,7 @@ impl Selection {
         }
     }
 
-    /// XTASK-AFFECTED-MATH (ruling #3188): the tests that can observe the math exports, for a change of their wiring
+    /// The tests that can observe the math exports, for a change of their wiring
     /// (`s10_math.tsv`, `s10_math_gen.rs`, the `math_*.c` forwarders) or of a generated coefficient file. The export
     /// module itself as if it had changed (rule 4 of the tier: its users, the targets naming it, the conformance
     /// programs calling its entries), every test target of `niji-math` (the libm product, clause and kernel suites),
@@ -308,9 +304,9 @@ impl Selection {
         }
     }
 
-    /// XTASK-AFFECTED-MATH: what a generated coefficient file selects (also for its fit and the tables generator,
-    /// XTASK-AFFECTED-MATH-2). The family's users: the `coeffs` module as if it had changed (its one-hop users in the
-    /// tier), the math export tests and `cargo xtask tables --check`.
+    /// What a generated coefficient file selects (also used for its fit and the tables generator):
+    /// the `coeffs` module as if it had changed (its one-hop users in the tier), the math export tests,
+    /// and `cargo xtask tables --check`.
     pub(super) fn math_coeffs(&mut self, repo: &Repo, f: &str) {
         if self.direct {
             self.narrow_direct(repo, MATH_CRATE, "coeffs", f);
@@ -319,7 +315,7 @@ impl Selection {
         }
         self.math_exports(repo, &format!("{f}: generated coefficients"));
         self.xtask_cmds.insert("tables --check".to_string());
-        // XTASK-AFFECTED-LAYOUT: the coefficients are linked into libc.a; a fit or the generator selects what they do.
+        // The coefficients are linked into libc.a; a fit or the generator selects what they do.
         self.layout_tests(repo, f);
     }
 
@@ -424,7 +420,7 @@ impl Selection {
         }
     }
 
-    /// GATE-TIER, the DIRECT tier: a change in module `name` of crate `krate` selects
+    /// The DIRECT tier: a change in module `name` of crate `krate` selects
     /// * the unit tests of the crates holding the module and its one-hop users (modules that name it; not
     ///   transitive, hubs and test-support modules included as users but see below),
     /// * the test targets that name the module or one of those users (a user that is a hub or a test-only module,
@@ -434,14 +430,13 @@ impl Selection {
     /// * the targets carrying the spec section of a C entry (a `posix/sNN` definition) whose body names the module or
     ///   a one-hop user that is not a hub, an entry hub or test support: the products tests reach a helper module this way.
     ///
-    /// A module re-exported at its crate root cannot be followed by name: wide, as before. Escalations to FULL are
-    /// decided before this (`classify`). Data (GATE-TIME, 100 gates): every real failure was in a target the change
-    /// names directly; the reverse closure caught only flakes. The landing gate runs everything.
+    /// A module re-exported at its crate root cannot be followed by name and falls back to `wide`. Escalations to
+    /// FULL are decided before this (`classify`); the landing gate runs the full suite.
     pub(super) fn narrow_direct(&mut self, repo: &Repo, krate: &str, name: &str, file: &str) {
         self.narrow_direct_by(repo, krate, name, file, None);
     }
 
-    /// AFFECTED-LAYOUT-ROWS: the direct tier for a change to an entry table ([`ENTRY_TABLES`]) that changes only the
+    /// The direct tier for a change to an entry table ([`ENTRY_TABLES`]) that changes only the
     /// `entries` ([`entry_change`]). As [`Selection::narrow_direct`], with the module's users narrowed to the modules
     /// whose text names a changed entry (as a whole word: through any import, alias of the module or glob), and the
     /// targets to those naming a changed entry or one of those users. A module that names the table's module but no
@@ -456,7 +451,7 @@ impl Selection {
             return self.wide(repo, krate, &format!("{file}: module `{name}` not found in the module graph"));
         };
         let ns = &repo.nodes[start];
-        // GATE-TIER-2: a module re-exported at its crate root (`pub use errno::{Errno, KResult};`) is used through the
+        // A module re-exported at its crate root (`pub use errno::{Errno, KResult};`) is used through the
         // re-exported names too: a module naming `niji_kernel::Errno` (or `crate::Errno` inside the crate) is a user.
         // Only a glob re-export (`pub use m::*;`) cannot be followed by name: wide, as before.
         let mut items: BTreeSet<String> = BTreeSet::new();
@@ -511,7 +506,7 @@ impl Selection {
         sections.extend(ns.section);
         sections.extend(users.iter().filter_map(|&i| repo.nodes[i].section));
         let secs: Vec<String> = sections.iter().map(u32::to_string).collect();
-        // XTASK-PLANTS-TRACKED-COPY: the sections of the C entries the change reaches. A test that diffs the products
+        // The sections of the C entries the change reaches. A test that diffs the products
         // (`catalogs_products`) reaches a module only through the entries its C program calls, so it names no module and
         // carries only sections; a module behind a helper (legacy::intl, used by boundary::catalog, which the
         // `posix/s07_locale` entries name) has no section of its own nor a `posix/sNN` one-hop user, and selected none of
@@ -554,12 +549,11 @@ impl Selection {
             };
             add(&mut self.tests, (t.krate.clone(), t.name.clone()), &why);
         }
-        // GATE-TIER-3b: a test that compiles C support files it names (`oracle/aio_diff.c`) and diffs their printed
-        // output runs the changed module when such a file calls an output entry (`ORACLE_OUTPUT`) defined in the module
-        // or whose body names it (not an entry hub): a printf change broke aio_products. One-hop users are not followed
-        // (they took the replay to 4507 targets); a core-only printf change reaches the oracle diffs only in FULL, as on next. GATE-TIER-3
-        // narrowed an oracle file's change to the tests naming it, which had hidden this reach behind the directory rule.
-        // Other entries such a file calls (`memcpy`, `fork`) are helpers, left to the wide tier as for conformance programs.
+        // A test that compiles C support files it names (`oracle/aio_diff.c`) and diffs their printed output runs
+        // the changed module when such a file calls an output entry (`ORACLE_OUTPUT`) defined in the module or whose
+        // body names it (not an entry hub). One-hop users are not followed to avoid fanning out across unrelated
+        // oracle targets; a core-only printf change reaches oracle diffs in FULL. Other entries such a file calls
+        // (`memcpy`, `fork`) are helpers, left to the wide tier as for conformance programs.
         let calls_in: BTreeSet<&str> = repo
             .entries
             .iter()
@@ -576,17 +570,17 @@ impl Selection {
                 }
             }
         }
-        // GATE-TIER-2: a conformance program calling a C entry point that is defined in the changed module or whose
-        // body names the changed module or a one-hop user in another crate (a hub or test-support user excluded, as for
-        // the targets; a module most entry bodies name is followed only when it changed). Same-crate users are left to
-        // the spec sections: following them selected nearly every program for a stdio change. The entry's module must
-        // also share a spec section with the program: a program of another section (or of none: native_v1, x_overrides)
-        // that only uses the entry as a helper (`fclose` in s00_errno) is left to the wide and full tiers, as before.
-        // GATE-TIER-3: a cross-crate user is followed for a program only when the user carries one of the program's
-        // sections, or carries none while the changed module carries one: a sectionless core module (`pattern`) reached
-        // sectionless boundary helpers (`process`, `locale`) whose entries (`_exit`, `freelocale`) pulled in s01/s07/s23.
-        // Only the user's `posix/sNN` file section counts (a header naming §1 in passing, as `process` does, does not);
-        // a user without one is followed when the changed module's own sections meet the program's.
+        // A conformance program calling a C entry point that is defined in the changed module or whose body names
+        // the changed module or a one-hop user in another crate (excluding hubs and test-support users; entry hubs
+        // are followed only when they change directly). Same-crate users are left to spec sections so stdio edits do
+        // not select nearly every program. The entry's module must also share a spec section with the program: a
+        // program of another section (or none, e.g. native_v1, x_overrides) that uses the entry only as a helper
+        // (`fclose` in s00_errno) is left to the wide and full tiers.
+        // A cross-crate user is followed for a program only when the user carries one of the program's sections, or
+        // carries none while the changed module carries one (avoiding sectionless core modules fanning out through
+        // sectionless boundary helpers). Only the user's `posix/sNN` file section counts (a header naming §1 in
+        // passing, as `process` does, does not); a user without one is followed when the changed module's own
+        // sections meet the program's.
         let follow = |i: usize, c: &Conf| match repo.nodes[i].section {
             Some(s) => c.sections.contains(&s),
             None => !ns.hdr.is_disjoint(&c.sections),
@@ -622,8 +616,8 @@ pub fn select_opts(repo: &Repo, files: &[String], products: bool) -> Selection {
     select_with(repo, files, products, Tier::Wide, false)
 }
 
-/// The selection of a tier (GATE-TIER): `Direct` for per-fix gates, `Wide` the earlier rules, `Full` everything.
-/// GATE-DEV-NO-FULL: in `Direct` and `Wide` an escalation is the train's ([`Selection::train`]), never FULL.
+/// The selection of a tier: `Direct` for per-fix gates, `Wide` for transitive module closure, `Full` for everything.
+/// In `Direct` and `Wide`, escalations are deferred to the train ([`Selection::train`]) rather than running FULL.
 pub fn select_tier(repo: &Repo, files: &[String], tier: Tier) -> Selection {
     select_with(repo, files, false, tier, tier != Tier::Full)
 }
@@ -644,7 +638,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
     for f in files {
         let f = f.as_str();
         // The fuzz harnesses (a workspace of their own, not in `cargo test`) must still compile when a library
-        // crate or they themselves change (HYGIENE-1); seeds and scripts cannot break the build.
+        // crate or they themselves change; seeds and scripts cannot break the build.
         if (f.starts_with("crates/") && f.ends_with(".rs") && !f.contains("/tests/")) || (f.starts_with("fuzz/") && (f.ends_with(".rs") || f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("rust-toolchain.toml"))) {
             sel.xtask_cmds.insert("fuzz-check".to_string());
         }
@@ -657,7 +651,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
             sel.k5 = true;
         }
         sel.gen_prechecks.extend(gen_prechecks_for(f).into_iter().map(String::from));
-        // AFFECTED-COVERAGE: a test set no ordinary pass builds (a crate feature, the fuzz library) runs where it is
+        // A test set no ordinary pass builds (a crate feature, the fuzz library) runs where it is
         // affected; the train runs every one (`cargo xtask test`, step `test-sets`).
         for r in crate::coverage::runs_for(f) {
             add(&mut sel.test_sets, r.id(), &format!("{f}: {}", r.why));
@@ -717,7 +711,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
             Some(Class::AllConf) => sel.all_conf(repo, &format!("{f}: every conformance program")),
             Some(Class::CrtObject) => crt_map(repo, f, &mut sel),
             Some(Class::Records) => {
-                // XTASK-RECORD-READERS (D-X.209): the xtask tests that read records/ (a scan at selection time), not
+                // D-X.209: the xtask tests that read records/ (a scan at selection time), not
                 // the whole suite; a file another rule gives the whole suite to (`xtask_tests`) still gets it.
                 sel.xtask_cmds.insert("static".to_string());
                 let mut readers = Vec::new();
@@ -731,7 +725,7 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
                 }
                 if !sel.records_scanned {
                     sel.records_scanned = true;
-                    // XTASK-DOC-READERS (D-X.219): beside the readers of a doc or data file, if any.
+                    // D-X.219: merge beside the readers of a doc or data file, if any.
                     sel.xtask_readers.merge(record_readers(&repo.xtask_texts));
                 }
                 let r = &sel.xtask_readers;
@@ -809,18 +803,17 @@ pub(super) fn select_files(repo: &Repo, files: &[String], products: bool, tier: 
     sel
 }
 
-/// The mapping of a source file that no rule above claims: its path class and the unit tests of the crate that owns
-/// it (AFF-OWNER). One helper for the unclaimed files and the tables generator (XTASK-AFFECTED-MATH-3), so the
-/// generator's selection cannot drift from what any other niji-mathtools source selects.
+/// The mapping of a source file that no rule above claims: its path class and the unit tests of the owning crate.
+/// Shared by unclaimed files and the tables generator so the generator's selection matches other niji-mathtools
+/// sources.
 pub(super) fn ordinary_mapping(repo: &Repo, f: &str, sel: &mut Selection) {
     classify_path(repo, f, sel);
     sel.own_suite(repo, f);
 }
 
-/// GATE-DEV-NO-FULL (owner, 11-19: developers gate what their change affects, the CI train runs the FULL gate on the
-/// merged tree): the class of a changed file whose rule escalated, which picks the bounded set a per-fix tier runs in
-/// FULL's place ([`Selection::hand_to_train`]). Every class also gets `cargo xtask static` and every cheap FULL step
-/// ([`prechecks`]).
+/// The class of a changed file whose rule escalates, picking the bounded set a per-fix tier runs in place of FULL
+/// ([`Selection::hand_to_train`]) while the CI train runs FULL on the merged tree. Every class also gets
+/// `cargo xtask static` and every cheap FULL step ([`prechecks`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrainClass {
     /// xtask code: the xtask unit tests, the xtask clippy and the command(s) the module implements ([`XTASK_TRAIN`]).
@@ -919,7 +912,7 @@ pub(super) fn xtask_row(path: &str) -> Option<&'static XtaskRow> {
 }
 
 impl Selection {
-    /// XTASK-RECORD-READERS: the narrowed xtask tests run (record readers selected, the whole suite not).
+    /// Whether the narrowed xtask tests run (reader tests selected instead of the whole suite).
     pub fn xtask_narrowed(&self) -> bool {
         !self.xtask_tests && (!self.xtask_readers.units.is_empty() || !self.xtask_readers.itests.is_empty())
     }
@@ -930,7 +923,7 @@ impl Selection {
         self.full.is_empty() && self.train.is_empty()
     }
 
-    /// GATE-DEV-NO-FULL: move every escalation to [`Selection::train`] and select, per changed file it names, the
+    /// Move every escalation to [`Selection::train`] and select, per changed file it names, the
     /// bounded set of the file's [`TrainClass`]. A bounded mapping that escalates again (the own mapping of a generated
     /// source) adds a train line, never FULL.
     pub(super) fn hand_to_train(&mut self, repo: &Repo, files: &[String]) {
@@ -988,7 +981,7 @@ impl Selection {
                     ordinary_mapping(repo, f, self);
                 }
                 let owner = if f.starts_with("csys/") { Some(CSYS_CRATE.to_string()) } else { repo.crate_of(f).map(|c| c.name.clone()) };
-                // AFFECTED-LAYOUT-ROWS: in the direct tier, an entries-only change of an entry table reaches the
+                // In the direct tier, an entries-only change of an entry table reaches the
                 // dependents only through the modules naming a changed entry (their crates' unit tests come from the
                 // mapping above), and a file of the crate's `tests/` is compiled into its own targets only.
                 let alone = self.direct && (repo.entry_change(f).is_some() || repo.crate_of(f).is_some_and(|c| f[c.dir.len() + 1..].starts_with("tests/")));

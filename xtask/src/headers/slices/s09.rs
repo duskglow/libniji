@@ -4,7 +4,7 @@
 //! * `@@syscalls`: `SYS_<name>` for each `__NR_<name>` of `spec/abi/syscalls.tsv` (the kernel UAPI's names), each
 //!   under `#ifdef __NR_<name>` so a kernel header without it still compiles. Unconditional otherwise: a program's
 //!   own earlier `#define SYS_<name>` is replaced by the kernel's number, as on the reference (black-box probe; boost
-//!   1.83's fiber/detail/futex.hpp defines `SYS_futex` as `SYS_futex_time64` first; HEADERS-SYS-SYSCALL-UNCOND). The
+//!   1.83's fiber/detail/futex.hpp defines `SYS_futex` as `SYS_futex_time64` first). The
 //!   redefinition is silent because the header is a system header.
 use super::super::{tsv, Gen, Marker, Slice};
 

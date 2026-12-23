@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// The file in `target/niji-v3` that says how the v3 archive was laid out ([`v3_layout`]); the bench output
-/// prints it as `niji_v3 layout: ...` (ruling #5463).
+/// The file in `target/niji-v3` that records how the v3 archive was laid out ([`v3_layout`]); the bench output
+/// prints it as `niji_v3 layout: ...`.
 pub(super) const V3_LAYOUT: &str = "layout.txt";
 
 /// Whether this host runs x86-64-v3 code (the psABI's v3 level: AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT, MOVBE,
@@ -30,9 +30,9 @@ pub(super) fn host_runs_v3() -> bool {
     }
 }
 
-/// Ruling #5463 (LAYOUT-DELETE-LISTS): the layout of the v3 measurement build, and the line that says so. Traced
-/// like every product (timing measures the layout that ships); only when this host cannot run x86-64-v3 code (the
-/// tracer must execute the probes linked against the v3 archive) ungrouped, in so many words.
+/// The layout of the v3 measurement build, and the status line that describes it. It is traced like every
+/// product (so timing measures the layout that ships), falling back to an explicit ungrouped layout only when
+/// this host cannot run x86-64-v3 code (the tracer must execute the probes linked against the v3 archive).
 pub(super) fn v3_layout(runs_v3: bool) -> (crate::hotlists::Layout, &'static str) {
     if runs_v3 {
         (crate::hotlists::Layout::Traced, "traced (grouped from a trace of this v3 build, like every product)")
@@ -46,7 +46,7 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
     set_tunables(tunables)?;
     let dir = root.join("bench/c");
     check_bench_names(&names, &c_bench_names(&dir), &dir)?;
-    // XTASK-BENCH-COMPARE-STAGED: like the plain `--no-build` run, a staged tree's products are checked by hash first.
+    // Like the plain `--no-build` run, a staged tree's products are checked by hash first.
     let staged = if no_build { crate::benchstage::load_verified(root)? } else { None };
     COMPARE_NO_BUILD.store(no_build, std::sync::atomic::Ordering::Relaxed);
     // Measurements always use the shipped profile (fat LTO), never the fast test profile.
@@ -56,8 +56,8 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
     if v3 && !no_build {
         let out = root.join("target/niji-v3");
         fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-        // Ruling #5463: the v3 build is traced like every product, so timing measures the layout that ships;
-        // ungrouped only where this host cannot run x86-64-v3 code (the tracer runs the probes), said below.
+        // The v3 build is traced like every product, so timing measures the layout that ships; it falls back to
+        // ungrouped only when this host cannot run x86-64-v3 code (the tracer runs the probes), reported below.
         let (layout, why) = v3_layout(host_runs_v3());
         fs::write(out.join(V3_LAYOUT), format!("{why}\n")).map_err(|e| format!("{}: {e}", out.join(V3_LAYOUT).display()))?;
         // Own product dir and output dir: a v3 archive never lands in target/product or target/niji,
@@ -85,7 +85,7 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
         builds.push((Build::NijiSorted, "niji_sorted"));
     }
     let mut measure = measure_header();
-    // XTASK-BENCH-OUTPUTS: `--counters` writes counters.tsv (this run's rows only) and counters-<bench>.tsv.
+    // `--counters` writes counters.tsv (this run's rows only) and counters-<bench>.tsv.
     let (mut ctr_lines, mut ctr_benches): (Vec<(String, String)>, Vec<&str>) = (Vec::new(), Vec::new());
     if counters && !build_only {
         // emptied first: a run failing before its first bench is counted leaves no earlier run's rows in it
@@ -124,7 +124,7 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
         if let Some(Some(e)) = builds.iter().position(|(b, _)| *b == Build::NijiDynamic).and_then(|k| exes.get(k)) {
             prove_loader(root, e).map_err(|e| format!("{name}: {e}"))?;
         }
-        // XTASK-BENCH-ROWS-BASE: `--rows` becomes one CBENCH_ROWS list, the same for every build (`compare_command`).
+        // `--rows` becomes one CBENCH_ROWS list shared by every build (`compare_command`).
         let mut all_rows: Option<Vec<String>> = None;
         let selected: Option<Vec<String>> = if row_items.is_empty() {
             None
@@ -281,7 +281,7 @@ pub fn compare(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// BENCH-COMPARE-LIBC: one row of the `--compare` table, each cell the (median, min, max) of one build's rounds.
+/// One row of the `--compare` table, each cell the (median, min, max) of one build's rounds.
 #[derive(Clone, Copy, Default)]
 pub(super) struct CompareCells {
     pub(super) glibc_dyn: Option<(f64, f64, f64)>,

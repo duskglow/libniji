@@ -1,6 +1,6 @@
 //! `cargo xtask abi-additions` (part of `cargo xtask static`): `spec/abi/layouts.tsv` and `enumerators.tsv` are what
 //! `spec/tools/abi_extract.py --layouts-only` writes: the probe's rows merged with `layouts-additions.tsv` and
-//! `enumerators-additions.tsv` (the rows the probe cannot give; provenance fragment SPEC-ABI-TABLES-REPRO). The probe
+//! `enumerators-additions.tsv` (the rows the probe cannot give). The probe
 //! needs the reference system, so this check works from the committed files alone: every key of an additions file
 //! (a type, an `anon` group) has in the table exactly the rows the additions file gives, in the same order, so a
 //! regeneration cannot drop or change a hand-kept row, and an edit of the table that changes one is caught.

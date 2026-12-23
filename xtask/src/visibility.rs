@@ -1,4 +1,4 @@
-//! Shape and coverage check of the visibility tables (Appendix C.12, SL-HEADERS-2).
+//! Shape and coverage check of the visibility tables (Appendix C.12).
 //!
 //! `spec/abi/ftm-configs.tsv` lists the feature-test configurations; `spec/abi/visibility.tsv` gives, per public
 //! header, each visible name, its kind and the configurations it is visible in (`*` = all). Both are written by
@@ -204,7 +204,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 
 #[cfg(test)]
 mod tests {
-    //! no spec clause: Appendix C.12's table format (SL-HEADERS-2); each test breaks one rule of the check.
+    //! no spec clause: Appendix C.12's table format; each test breaks one rule of the check.
     use super::*;
 
     const CFG: &str = "id\tlanguage\tflags\tprobes\nc89\tc\t-std=c89\tISO C90\ngnu\tc\t-std=gnu17 -D_GNU_SOURCE\tGNU\ncxx98\tc++\t-std=c++98\tC++98\n";

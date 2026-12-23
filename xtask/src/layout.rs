@@ -1,4 +1,4 @@
-//! Layout contracts (LAYOUT-MANIFEST, D-X.48): every deliberate code or data layout of the products is a row of
+//! Layout contracts (D-X.48): every deliberate code or data layout of the products is a row of
 //! `layout/contracts.tsv` (`id kind subjects rule reason decision`), checked on the built products by
 //! `cargo xtask layout-check [<products dir>]`, which `cargo xtask so` runs after the last product of either profile.
 //!
@@ -462,7 +462,7 @@ fn check_products_full(root: &Path, dir: &Path, profile: Option<&str>) -> Result
 // (fault-around maps the window). The functions `page_faults true` runs (keys in the row's `keys=` list, written by
 // the trace of the build, `tools/hottext/regen.sh` run by `cargo xtask so`) must occupy at most `budget-<profile>=` distinct windows of `page_faults.c` linked from the
 // products as `crates/products/tests/image/hot_text_products.rs` links it, and none outside the hot group (D-X.20) may straddle
-// a window boundary. STARTUP-TEXT-GROUPED (`grouped=error|warn`): every start-up function of `libc.a` lies in the
+// a window boundary. With `grouped=error|warn`, every start-up function of `libc.a` must lie in the
 // hot group. Products and counters only: no timing, no tracing at check time.
 
 /// The window the start-up text is counted in (bytes). The row's `window=` must equal it.
@@ -575,7 +575,7 @@ struct StartupText {
     windows: BTreeMap<u64, Vec<Func>>,
     /// Start-up functions outside the group whose first and last byte lie in different windows.
     straddling: Vec<Func>,
-    /// Start-up functions of `libc.a` outside the group (STARTUP-TEXT-GROUPED).
+    /// Start-up functions of `libc.a` outside the hot group.
     ungrouped: Vec<Func>,
     /// Keys with no function in this link (inlined or renamed in this build).
     missing: Vec<String>,
@@ -602,7 +602,7 @@ fn startup_text(keys: &[String], fns: &BTreeMap<String, Vec<Func>>, sections: &[
             if !seen.insert((f.start, f.name.clone())) {
                 continue;
             }
-            // CRT-START-FILES (D-X.144): a static anchor's start symbol, a jump run once from the group end's
+            // D-X.144: a static anchor's start symbol, a jump run once from the group end's
             // boundary (the window of the program's own text, which every program runs), is start code like the
             // start object's, not a library function the trace groups: it adds no start-up window of libc's.
             if sections.iter().any(|s| (s.start..s.end).contains(&f.start) && crate::so::static_anchor_member(&s.file)) {
@@ -997,7 +997,7 @@ fn startup_objects(c: &Contract, p: &BTreeMap<String, String>, root: &Path, prob
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// WINDOW-BIN-BYTES (D-X.136, owner ruling R2 of plan/layout-budget-rethink.md): the per-story start-up layout gate in
+// WINDOW-BIN-BYTES (D-X.136, plan/layout-budget-rethink.md): the per-story start-up layout gate in
 // bytes and windows from the probe's link map (`crate::binbudget`).
 
 /// D-X.145: whether `profile`'s windows per mode block: `windows-block` lists the profiles (the shipped `release`),
@@ -1173,7 +1173,7 @@ pub(crate) fn decision_ids(root: &Path) -> Result<BTreeSet<String>, String> {
     Ok(out)
 }
 
-/// Where a new record waits for the id the coordinator assigns (D-X.55); CI holds the branch until then.
+/// Where a new record waits for a permanent id assignment (D-X.55); CI holds the branch until then.
 const PENDING_DIR: &str = "records/pending/";
 
 /// Whether `changed` holds a decision change: a file under one of `DECISION_DIRS`, or a pending decision record
@@ -1346,7 +1346,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("--static") => static_check(root),
         Some(d) if d.starts_with('-') => Err(format!("layout-check: unknown option {d} (usage: layout-check [--static | <products dir>])")),
-        // LAYOUT-TRACE-AT-BUILD: products grouped from a trace of their own build are checked against those lists.
+        // Products grouped from a trace of their own build are checked against those lists.
         Some(d) => {
             crate::hotlists::follow_products(Path::new(d));
             check_products(root, Path::new(d), marker_profile(Path::new(d)).as_deref())
@@ -1578,7 +1578,7 @@ mod tests {
         assert!(t.straddling.is_empty());
         let names: Vec<&str> = t.ungrouped.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["cold_b"], "crt1's _start is not a libc.a function");
-        // CRT-START-FILES (D-X.144): the static anchor's `__libc_start_main` jump, at the group end's boundary in a
+        // D-X.144: the static anchor's `__libc_start_main` jump, at the group end's boundary in a
         // window of its own here, is not either, and adds no window.
         let anchored = map.replace(" .text.cold_b", " .text.sorted.h9z.niji_group_end 0x00000000006e0000 0x10 /x/libc.a(niji_static_anchor.o)\n .text.cold_b");
         let anchored_nm = nm.replace("0000000000401000 0000000000000200 T __libc_start_main", "00000000006e0000 0000000000000005 W __libc_start_main");
@@ -1598,7 +1598,7 @@ mod tests {
 
     #[test]
     fn a_cold_startup_function_across_a_window_boundary_fails() {
-        // no spec clause: tooling (D-X.49); the LIBM-F64-LOG-FAMILY-WIRE-2 case of finding 1.
+        // no spec clause: tooling (D-X.49); cold start-up function straddling a window boundary.
         let (nm, map) = probe(0x6ef200, 0x1476);
         let t = startup_text(&keys(), &parse_nm(&nm), &parse_map(&map), STARTUP_WINDOW).unwrap();
         assert_eq!(t.windows.keys().copied().collect::<Vec<_>>(), [0x40, 0x41, 0x6e, 0x6f]);
@@ -1668,7 +1668,7 @@ mod tests {
 
     #[test]
     fn startup_data_holds_within_the_budget_and_names_the_lone_object_one_below() {
-        // no spec clause: tooling (D-X.50); the UTMP-Y2038-UNSIGNED-2 case (a written object alone on a page).
+        // no spec clause: tooling (D-X.50); written start-up object sitting alone on a page.
         let secs = parse_exe_sections(DATA_SECTIONS);
         let c = data_row();
         let packed = startup_data(&data_keys(), &parse_nm_data(&data_nm(0x600100), &secs), &[], STARTUP_WINDOW, STARTUP_PAGE);

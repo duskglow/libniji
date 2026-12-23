@@ -11,7 +11,7 @@ pub(super) struct Gen<'a> {
     pub(super) errors: Vec<String>,
     pub(super) emitted: BTreeSet<String>,
     /// (name, kind) rows of the templates this one includes, with the configurations in which those headers
-    /// supply them (the union over the including chain): a name is covered only where they do (SL-HEADERS-S09).
+    /// supply them (the union over the including chain): a name is covered only where they do.
     pub(super) covered: BTreeMap<(String, String), u64>,
     /// Names whose macro row the template defines itself (`@@owns-macro`); their function rows are still emitted.
     pub(super) owned_macros: BTreeSet<String>,
@@ -21,7 +21,7 @@ pub(super) struct Gen<'a> {
     /// parenthesized, so a program's earlier function-like macro of that name leaves the declaration alone.
     pub(super) renamed: BTreeSet<String>,
     /// The macros `@@emit` wrote: (name, first line, line after it, the `#if` condition open there, whether that `#if`
-    /// line is the item's own), indices into `out` (HEADERS-STAGE2-GAPS-S).
+    /// line is the item's own), indices into `out`.
     pub(super) marks: Vec<(String, usize, usize, String, bool)>,
     /// `@@place NAME` ... `@@end` blocks of the template: (NAME, first line, line after the block) in `out`.
     pub(super) blocks: Vec<(String, usize, usize)>,
@@ -41,8 +41,8 @@ pub(super) fn c_only_tags(hash: &str, tags: Vec<String>) -> Vec<String> {
 
 /// The targets `__x` of the object-like renames `#define x __x` in a template's text (resolv.h's b64_ntop and
 /// res_ninit family). The reference declares the `__x` name whatever function-like `__x` macro a program defined
-/// before the include (openssh's openbsd-compat/base64.h defines `__b64_ntop(a,b,c,d)`; black-box probe,
-/// HEADERS-STAGE2-GAPS-G); a plain `__x (` declarator would be expanded by such a macro.
+/// before the include (openssh's openbsd-compat/base64.h defines `__b64_ntop(a,b,c,d)`; black-box probe);
+/// a plain `__x (` declarator would be expanded by such a macro.
 pub(super) fn rename_targets(text: &str) -> BTreeSet<String> {
     text.lines()
         .filter_map(|l| {
@@ -53,7 +53,7 @@ pub(super) fn rename_targets(text: &str) -> BTreeSet<String> {
 }
 
 impl Gen<'_> {
-    /// `#define` lines of the reference's include guards of this header (HEADERS-STAGE2-GAPS-C): each
+    /// `#define` lines of the reference's include guards of this header: each
     /// `guard_candidates` name visibility.tsv shows in this header as a macro, with its macros.tsv value (a guard
     /// without a row there expands to nothing). Programs test them to learn that a header was included (gmp's
     /// <gmp.h> declares its `FILE *` functions only after a stdio guard).
@@ -67,7 +67,7 @@ impl Gen<'_> {
                 // template's own includes, so it includes <features.h> first (both headers include it anyway).
                 let c = self.cond(&n, Some("macro"));
                 // The reference's form (macro-forms.tsv `kept`): a program's earlier definition of the guard stays in
-                // force (HEADERS-STAGE2-GAPS-F); a guard without a row there is defined outright, as before.
+                // force; a guard without a row there is defined outright.
                 let kept = !self.t.redefined(&self.header, &n);
                 let def = match (c == "1", kept) {
                     (true, false) => format!("#define {n}{v}"),
@@ -112,7 +112,7 @@ impl Gen<'_> {
             }
             // An enumerator of a declared enumeration: that enumeration, once (its tag row, when this header has one
             // that is emitted: a reserved tag such as `__ns_rcode` is omitted as a row of its own, and its public
-            // enumerators then declare it; HEADERS-ENUM-FOLLOWUPS).
+            // enumerators then declare it).
             if let Some(tag) = (kind == "enumerator").then(|| self.declared_enum(&name)).flatten() {
                 let tag_row = self.t.vis_row(&self.header, &tag, "enum").is_some() && !omitted(&self.t.reserved, &tag);
                 if !tag_row && self.emitted.insert(format!("enum {tag}")) {
@@ -154,7 +154,7 @@ impl Gen<'_> {
         }
         items.sort();
         // Macros in the reference's order of definition (macro-order.tsv; a name without a rank after the ranked
-        // ones, in the sorted order): `cc -E -dD` shows it, and a build may read it as data (HEADERS-STAGE2-GAPS-S).
+        // ones, in the sorted order): `cc -E -dD` shows it, and a build may read it as data.
         let empty = BTreeMap::new();
         let ranks = self.t.macro_order.get(&self.header).unwrap_or(&empty);
         items.sort_by_key(|it| (it.0, if it.3 == "macro" { ranks.get(&it.2).copied().unwrap_or(u32::MAX) } else { 0 }));
@@ -186,7 +186,7 @@ impl Gen<'_> {
         }
     }
 
-    /// `items` (sorted) with each macro after the macros of this list its definition names (HEADERS-STAGE2-GAPS-N):
+    /// `items` (sorted) with each macro after the macros of this list its definition names:
     /// `AF_INET` after `PF_INET`, `ENOTSUP` after `EOPNOTSUPP`. A tool that reads definitions in order (gcc's
     /// `-fdump-go-spec`, which libgo's `mksysinfo.sh` greps) keeps a macro only when every name in its body is
     /// already a macro, as the reference's headers have it. Otherwise the sorted order stands; a cycle keeps it too.
@@ -212,7 +212,7 @@ impl Gen<'_> {
             deps.push(d);
         }
         // The naming macro waits for the names, which keep their places: each item goes out as soon as every macro it
-        // names has, the earliest of the ready ones first (HEADERS-STAGE2-GAPS-S). Moving the named macro up instead
+        // names has, the earliest of the ready ones first. Moving the named macro up instead
         // would misplace it in the configurations that hide the naming one (fcntl.h's AT_REMOVEDIR, which
         // AT_HANDLE_FID names only under _GNU_SOURCE). A named macro without a place in the reference's order
         // (macro-order.tsv: a kernel header's ETH_ALEN, which net/ethernet.h's ETHER_ADDR_LEN names) moves up to just
@@ -282,11 +282,10 @@ impl Gen<'_> {
 
     /// Moves each `@@place NAME` block of the template among the macros `@@emit` wrote, to NAME's place in the
     /// reference's order (macro-order.tsv): before the first emitted macro ranked after it when that keeps it after
-    /// every emitted macro its definitions name (HEADERS-STAGE2-GAPS-N's rule); otherwise after the last emitted
+    /// every emitted macro its definitions name; otherwise after the last emitted
     /// macro ranked before it or named by it, before the first one when neither exists. `@@enum`'s macros are such
-    /// blocks too. A block
-    /// whose name has no rank, or a header without emitted macros, keeps its place. Inside an `#if` group of `@@emit`
-    /// the block closes the group and opens it again after itself (HEADERS-STAGE2-GAPS-S).
+    /// blocks too. A block whose name has no rank, or a header without emitted macros, keeps its place. Inside an
+    /// `#if` group of `@@emit` the block closes the group and opens it again after itself.
     pub(super) fn place_blocks(&mut self) {
         let blocks = std::mem::take(&mut self.blocks);
         let empty = BTreeMap::new();
@@ -483,7 +482,7 @@ impl Gen<'_> {
                 // reserved.tsv `emit-once`: a name the reference defines in one internal header that each of its
                 // headers reaches. Each libniji header that shows it carries the definition under one guard, so the
                 // first one included defines it, in the form above, and no header defines it again
-                // (spec/tools/header_checks/dup.py). A macro-spellings.tsv name likewise (HEADERS-STAGE2-GAPS-K).
+                // (spec/tools/header_checks/dup.py). A macro-spellings.tsv name is guarded the same way.
                 if self.t.reserved.get(name).is_some_and(|p| p == "emit-once") || self.t.spellings.contains_key(name) {
                     let body = self.out.split_off(at);
                     self.guard(&format!("m_{name}"), body);

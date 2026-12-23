@@ -2,9 +2,10 @@
 
 use super::*;
 
-/// getconf's name table (UTIL-5) as C: each name of `spec/abi/getconf.tsv` with the kind and number of its constant
-/// in `spec/abi/sysconf.tsv`, the table libniji's sysconf, confstr and pathconf answer from (D-24.6), in the file's
-/// order (the `-a` order). A constant missing from sysconf.tsv, a repeated name or a bad `listed` cell is an error.
+/// getconf's name table as C: each name of `spec/abi/getconf.tsv` with the kind and number of its
+/// constant in `spec/abi/sysconf.tsv`, the table libniji's sysconf, confstr and pathconf answer
+/// from (D-24.6), in the file's order (the `-a` order). A constant missing from sysconf.tsv, a
+/// repeated name or a bad `listed` cell is an error.
 pub(crate) fn getconf_names(sysconf_tsv: &str, getconf_tsv: &str) -> Result<String, String> {
     let mut consts = std::collections::HashMap::new();
     for line in sysconf_tsv.lines().skip(1) {
@@ -43,9 +44,9 @@ pub(crate) fn getconf_names(sysconf_tsv: &str, getconf_tsv: &str) -> Result<Stri
     Ok(out)
 }
 
-/// The shipped getconf (UTIL-5, D-31 pending record UTIL-GETCONF-1): `csys/util/getconf.c` over the generated name
-/// table, linked as a static PIE against this build's `libc.a` and `niji-rcrt1.o`, so its values are libniji's on
-/// any host and in any root, with no loader involved.
+/// The shipped getconf: `csys/util/getconf.c` over the generated name table, linked as a static PIE
+/// against this build's `libc.a` and `niji-rcrt1.o`, so its values are libniji's on any host and in
+/// any root, with no loader involved.
 pub(super) fn run_getconf(root: &Path, cc: &str, release: &Path, cdebug: &[String]) -> Result<(), String> {
     let read = |p: &str| fs::read_to_string(root.join(p)).map_err(|e| format!("{p}: {e}"));
     let table = getconf_names(&read("spec/abi/sysconf.tsv")?, &read("spec/abi/getconf.tsv")?)?;
@@ -71,18 +72,19 @@ pub(super) fn run_getconf(root: &Path, cc: &str, release: &Path, cdebug: &[Strin
     Ok(())
 }
 
-/// The shipped ldconfig (UTIL-3, D-31.2):`crates/ldconfig-bin` as a static archive, linked with the `ldconfig`
-/// variant of `machine/entry.S` into `target/niji/ldconfig`, a static PIE with no interpreter whose entry point is
-/// `niji_machine_ldconfig_entry`. It relocates itself as the interpreter does, so it is built with the
-/// interpreter's flags (and shares its target directory: one copy of the library crates) and must pass the same
-/// link invariant (L14-1: nothing undefined, no `DT_NEEDED`, only RELATIVE/RELR relocations).
+/// The shipped ldconfig (D-31.2): `crates/ldconfig-bin` as a static archive, linked with the
+/// `ldconfig` variant of `machine/entry.S` into `target/niji/ldconfig`, a static PIE with no
+/// interpreter whose entry point is `niji_machine_ldconfig_entry`. It relocates itself as the
+/// interpreter does, so it is built with the interpreter's flags (and shares its target directory:
+/// one copy of the library crates) and must pass the same link invariant (nothing undefined, no
+/// `DT_NEEDED`, only RELATIVE/RELR relocations).
 pub(crate) const LDCONFIG_BUILD: ProductBuild = ProductBuild { manifest: "crates/ldconfig-bin/Cargo.toml", archive: "libldconfig_bin.a", subdir: "ld-pie", extra: Some(LD_RUSTFLAGS) };
 
 pub(super) fn run_ldconfig(root: &Path, cc: &str, profile: Profile) -> Result<(), String> {
     run_freestanding(root, cc, profile, &LDCONFIG_BUILD, "ldconfig", "-DNIJI_LDCONFIG")
 }
 
-/// The shipped localedef (UTIL-12, spec §31.8): `crates/localedef-bin` linked as ldconfig is, with the `localedef`
+/// The shipped localedef (spec §31.8): `crates/localedef-bin` linked as ldconfig is, with the `localedef`
 /// variant of `machine/entry.S` (entry `niji_machine_localedef_entry`), into `target/niji/localedef`. It shares
 /// ldconfig's target directory and flags (the library crates are built once for both).
 pub(crate) const LOCALEDEF_BUILD: ProductBuild = ProductBuild { manifest: "crates/localedef-bin/Cargo.toml", archive: "liblocaledef_bin.a", subdir: "ld-pie", extra: Some(LD_RUSTFLAGS) };
@@ -93,7 +95,7 @@ pub(super) fn run_localedef(root: &Path, cc: &str, profile: Profile) -> Result<(
 
 /// A freestanding static program `target/niji/<name>` (D-31.2): the product crate `build` as a static archive,
 /// linked with `machine/entry.S` assembled with `define` into a static PIE whose entry point is
-/// `niji_machine_<name>_entry`, checked as the interpreter is (L14-1) and for no `PT_INTERP`.
+/// `niji_machine_<name>_entry`, checked for the interpreter link invariant and for no `PT_INTERP`.
 pub(super) fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &ProductBuild, name: &str, define: &str) -> Result<(), String> {
     let product = root.join("target/product");
     let release = root.join("target/niji");
@@ -121,7 +123,7 @@ pub(super) fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &
     Ok(())
 }
 
-/// getent (UTIL-6, plan/utilities.md §4): `csys/util/getent.c`, a thin front end over the public name service
+/// getent: `csys/util/getent.c`, a thin front end over the public name service
 /// functions, linked dynamically against libniji's `libc.so.6`.
 /// * `target/niji/getent`: the shipped program (libc-bin's `/usr/bin/getent`), interpreter
 ///   `/lib64/ld-linux-x86-64.so.2`, no run path.
@@ -132,22 +134,22 @@ pub(super) fn run_freestanding(root: &Path, cc: &str, profile: Profile, build: &
 pub(crate) const GETENT_TEST: &str = "target/niji-test/getent";
 /// The directory of the test links: every file in it is a product of the build, kept by the product cache with the set.
 pub(crate) const TEST_DIR: &str = "target/niji-test";
-/// iconv (UTIL-7, spec §31.6): `csys/util/iconv.c`, a thin front end over `iconv(3)`, built as getent is.
+/// iconv (spec §31.6): `csys/util/iconv.c`, a thin front end over `iconv(3)`, built as getent is.
 pub(crate) const ICONV_TEST: &str = "target/niji-test/iconv";
 
-/// locale (UTIL-8, spec §31.7): `csys/util/locale.c`, a front end over `setlocale` and `nl_langinfo`, linked as
+/// locale (spec §31.7): `csys/util/locale.c`, a front end over `setlocale` and `nl_langinfo`, linked as
 /// getent is: `target/niji/locale` (libc-bin's `/usr/bin/locale`) and the test link `target/niji-test/locale`.
 pub(crate) const LOCALE_TEST: &str = "target/niji-test/locale";
 
-/// zic and zdump (TZ-TOOLS, spec §31.9, §31.10): `csys/util/zic.c` (the source compiler and TZif writer) and
+/// zic and zdump (spec §31.9, §31.10): `csys/util/zic.c` (the source compiler and TZif writer) and
 /// `csys/util/zdump.c` (a front end over `localtime_r`), linked as getent is: `target/niji/zic` (libc-bin's
 /// `/usr/sbin/zic`), `target/niji/zdump` (`/usr/bin/zdump`) and the test links under `target/niji-test`.
 pub(crate) const ZIC_TEST: &str = "target/niji-test/zic";
 pub(crate) const ZDUMP_TEST: &str = "target/niji-test/zdump";
-/// gencat (UTIL-14, spec §31.12): `csys/util/gencat.c` (the catalog source compiler and D.2.2 writer), linked as
+/// gencat (spec §31.12): `csys/util/gencat.c` (the catalog source compiler and D.2.2 writer), linked as
 /// getent is: `target/niji/gencat` (libc-dev-bin's `/usr/bin/gencat`) and the test link `target/niji-test/gencat`.
 pub(crate) const GENCAT_TEST: &str = "target/niji-test/gencat";
-/// tzselect and pldd (UTIL-TZSELECT-PLDD, spec §31.11, §31.13): `csys/util/tzselect.c` (the interactive zone
+/// tzselect and pldd (spec §31.11, §31.13): `csys/util/tzselect.c` (the interactive zone
 /// chooser over the installed zone tables) and `csys/util/pldd.c` (the loaded-object lister, D-31.35), linked as
 /// getent is: `target/niji/tzselect` (libc-bin's `/usr/bin/tzselect`), `target/niji/pldd` (`/usr/bin/pldd`) and
 /// the test links under `target/niji-test`.
@@ -204,7 +206,7 @@ pub(super) fn run_dynamic_util(root: &Path, cc: &str, name: &str, test: &str, cd
     Ok(())
 }
 
-/// ldd (UTIL-4, spec §31.3, D-31.7): `csys/util/ldd.c`, a static PIE over `libc.a` like getconf.
+/// ldd (spec §31.3, D-31.7): `csys/util/ldd.c`, a static PIE over `libc.a` like getconf.
 /// * `target/niji/ldd`: the shipped program (libc-bin's `/usr/bin/ldd`); it runs the loader at
 ///   `/lib64/ld-linux-x86-64.so.2` in trace mode.
 /// * `target/niji-test/ldd`: the same source compiled to run this tree's loader (`LDD_RTLD`), for the

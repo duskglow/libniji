@@ -2,8 +2,8 @@
 //! and prints a skip line ([`crate::skip_line`]); under a mutant it did not test the mutant. So a plant whose log
 //! holds skip lines is CAUGHT only by a failure of something that ran (a failing test, a panic, a failing binary or
 //! the build, as [`super::exec::catcher`] names it; a `msg:` match on a line that is not a skip line) or by its
-//! limit. Otherwise it is SURVIVED with the skipped test sets named, or WARN-SKIP when the plants file declares every
-//! one of them expected (`skips:<set>[,<set>...]`, a field after the expectation). D-X.250.
+//! limit. Otherwise it is SURVIVED with the skipped test sets named, or `Verdict::WarnSkip` when the plants file
+//! declares every one of them expected (`skips:<set>[,<set>...]`, a field after the expectation). D-X.250.
 
 use super::Verdict;
 use crate::skip_line;

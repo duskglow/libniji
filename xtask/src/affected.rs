@@ -1,175 +1,117 @@
 //! `cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>]`: list (`--list`) or run
-//! (`--run`) only the tests a change can affect (PR-4; owner item: token cost). One of `--list` and `--run` is required:
-//! without either the command prints the one-line usage and exits 2 (XTASK-AFFECTED-EXPLICIT; a gate that forgot `--run`
-//! listed the selection, ran nothing and exited 0).
+//! (`--run`) only the tests a change can affect. One of `--list` or `--run` is required; without either, the command
+//! prints [`USAGE`] and exits 2 so a gate invocation missing `--run` cannot silently exit 0 without running tests.
 //!
-//! Compiling the workspace is cheap; the nine thousand tests and the conformance programs are
-//! the cost. This command maps the changed files to the tests that can reach them, CONSERVATIVELY:
-//! when it cannot tell, it selects more. A missed affected test is a bug; an extra test is only
-//! cost. The full two-machine gate (`cargo xtask test`) still runs once at merge.
+//! Compiling the workspace is cheap; running the full test suite and conformance programs is expensive. This command
+//! maps changed files to affected tests CONSERVATIVELY: when unsure, it selects more. A missed affected test is a bug;
+//! an extra test is only cost. The full two-machine gate (`cargo xtask test`) still runs once at merge.
 //!
-//! Changed files are names only: `git status --porcelain` (untracked files too) plus
-//! `git diff --name-only $(git merge-base HEAD <base>)` (default base `origin/main`, else
-//! `main`; the env `AFFECTED_BASE` sets the default for a branch stacked on an unmerged parent). In a tree without git history (the VM role trees: `sync_tree.sh` copies files only) the
-//! list comes from `.changed`, which the sync writes from the local checkout. `--files` replaces the
-//! git query with an explicit list (used by the unit tests and to
-//! ask "what would a change in X select?" without making it).
+//! Changed files come from `git status --porcelain` (including untracked files) plus
+//! `git diff --name-only $(git merge-base HEAD <base>)` (default `origin/main`, else `main`; `AFFECTED_BASE` overrides
+//! the default for a branch stacked on an unmerged parent). In trees without git history (VM role trees synced by
+//! `sync_tree.sh`), the list comes from `.changed`. `--files` replaces the git query with an explicit list.
 //!
-//! `--run --repeat N` (REPEAT-BUILD-ONCE; a flake check): run 1 is the whole `--run`; runs 2..N rerun only the selected
-//! tests, on the products run 1 built (no prechecks, stubs, policy checks, clippy or products build). Each run's
-//! result is printed with its number, then `repeat: P of N runs passed`; a failed run fails the command and is named.
-//! Run 1 logs to `target/affected.log`, run k to `target/affected.run<k>.log`. A selection escalated to FULL is
-//! refused (its `cargo xtask test` builds the products itself): repeat named targets with `--only`.
+//! `--run --repeat N` runs a flake check: run 1 executes the full `--run`; runs 2..N rerun only the selected tests
+//! against the products built in run 1 (skipping prechecks, stubs, policy checks, clippy, and products build). Each
+//! run's verdict is printed with its index, followed by `repeat: P of N runs passed`; any failure fails the command
+//! and lists the failing runs. Run 1 logs to `target/affected.log`, run k to `target/affected.run<k>.log`. FULL
+//! escalations are refused under `--repeat` because `cargo xtask test` rebuilds products each time; use `--only`.
 //!
 //! # Rules, in order of precedence
 //!
-//! 1. ESCALATE TO FULL (everything: the workspace clippy and `cargo xtask test`): `csys/` (but
-//!    the assembly sources, rule 6), `crates/abi`, build scripts (`build.rs` at a package root), `Cargo.toml`/`Cargo.lock` (but `fuzz/`'s own
-//!    workspace, which selects only `fuzz-check`), the
-//!    toolchain file, `xtask/` (but this module, the audit and tool modules, rule 7, and xtask test code: `xtask/tests/`
-//!    or a source whose base diff stays inside its trailing `#[cfg(test)]` module, D-X.41), the generated tables and their inputs (`spec/clauses.tsv`, `symbols.tsv`,
-//!    `primitives.tsv`, `spec/abi`, `spec/unicode`, `*_gen.rs`, `tables.rs`, `builtin_items.rs`,
-//!    `include/`; but the math wiring, coefficients, fits and tables generator, rule 8), the product crates, linker and export lists under `crates/` (AFFECTED-PACKAGING-LD: a packaging script under `tools/deb` is rule 2),
-//!    any non-Rust file under a crate's `src/`, and any path this table does not know.
+//! 1. ESCALATE TO FULL (workspace clippy and `cargo xtask test`): `csys/` (except assembly sources, rule 6),
+//!    `crates/abi`, package-root `build.rs`, `Cargo.toml`/`Cargo.lock` (except `fuzz/`'s separate workspace, which
+//!    selects only `fuzz-check`), toolchain files, `xtask/` (except this module, rule 7 modules, and xtask test code:
+//!    `xtask/tests/` or a source whose base diff stays inside its trailing `#[cfg(test)]` module, D-X.41), generated
+//!    tables and their inputs (`spec/clauses.tsv`, `symbols.tsv`, `primitives.tsv`, `spec/abi`, `spec/unicode`,
+//!    `*_gen.rs`, `tables.rs`, `builtin_items.rs`, `include/`; except math wiring, coefficients, fits, and tables
+//!    generator, rule 8), product crates, linker/export lists under `crates/` (packaging scripts under `tools/deb`
+//!    follow rule 2), non-Rust files under a crate's `src/`, and unknown paths.
 //! 2. DOCS ONLY (`docs/`, `plan/`, `handoff/`, `results/`, top-level `*.md`, `spec/**/*.md`, `spec/behaviour`,
-//!    `spec/schedule.tsv`, and the operator tools under the top-level `tools/`): `stubs` (which runs `trace`), the
-//!    policy checks and `cargo xtask static`, no tests; but a file that code names as a path (a quoted path on a
-//!    non-comment line, e.g. a test's `spec/behaviour/*.glibc.txt` record, `docs/codemap/symbols.tsv`, which this
-//!    command reads, or a tool a test runs, `tools/probe/probe`) selects its readers: that test target, the crate's
-//!    unit tests, or the xtask tests (unit and `xtask/tests/`) (XTASK-AFFECTED-DOCS-PATHS, D-X.35); a file only
-//!    xtask code names selects the xtask tests that read it (`file_readers`, a scan at selection time), not the
-//!    whole xtask suite (XTASK-DOC-READERS, D-X.219). A tool a test
-//!    reaches without naming it (run by another tool, or found by listing its directory) selects the readers of
-//!    the path the test names, through the `TOOL_REACH` table (XTASK-AFFECTED-TOOL-TESTS). A tool that no test
-//!    reaches selects no tests.
-//! 3. A conformance program (`conformance/c/*.c`): that program, and the tests that name it.
-//!    A header `conformance/c/*.h`: the programs that `#include` it (none: every program) and
-//!    the tests that name it. `conformance/run.sh` and `conformance/tools`: every conformance program.
+//!    `spec/schedule.tsv`, top-level `tools/`): `stubs` (which runs `trace`), policy checks, and `cargo xtask static`,
+//!    with no tests. A file quoted as a path on a non-comment code line (e.g. `spec/behaviour/*.glibc.txt`,
+//!    `docs/codemap/symbols.tsv`, `tools/probe/probe`) selects its readers (D-X.35); a file named only by xtask code
+//!    selects only the xtask tests that read it via `file_readers`, not the whole xtask suite (D-X.219). A tool
+//!    reached indirectly (invoked by another tool or found by directory listing) maps via `TOOL_REACH`.
+//! 3. Conformance: `conformance/c/*.c` selects that program and tests naming it; `conformance/c/*.h` selects programs
+//!    that `#include` it (all programs if none) and tests naming it; `conformance/run.sh` and `conformance/tools`
+//!    select every conformance program.
 //! 4. Rust source of a crate:
-//!    * `core`, `boundary`, `legacy`, `math`: NARROWED through a module graph. The changed file
-//!      belongs to a top-level module (a file, a directory, or one file of `boundary/src/posix`).
-//!      The set of affected modules is its reverse closure over textual references (`m::`, or any
-//!      word in a `use` statement; `mod` declarations do not count) across all crates that may use
-//!      it. The spec sections of the affected `posix/sNN_*` modules (plus section 0, the
-//!      conventions) are the affected sections. A test target, or conformance program, is
-//!      selected when it carries one of those sections (file name `sNN_`, `§N`, a clause ID
-//!      `sN_...`, a plan row `D-N.`), or references an affected module, or carries no section at
-//!      all (then nothing says it is unrelated). A root file (`lib.rs`, `main.rs`) or a module
-//!      re-exported with `pub use` is not narrowed.
-//!    * every other crate (`kernel`, `rt`, `mem`, `ld`, `native`, ...), a root file:
-//!      WIDE: every test target of every crate that depends on it (dev-dependencies included),
-//!      directly or not, and every conformance program.
-//!    * "Depends" (both bullets, every tier; XTASK-AFFECTED-LOADER): a crate's own dependencies always count; a
-//!      dependency's onward edge counts only when that crate's test build compiles a module naming the next crate
-//!      (`build_closures`: the features each crate gets in that build, `#[cfg(feature)]`/`any(feature)` module
-//!      gates). niji-math takes boundary with `selftest`, and boundary uses niji-ld only in the product-only
-//!      `bootstrap`, `ld` and `arch`: a loader change no longer selects niji-math's suites.
-//! 5. A test file: that target, and the targets of the crate that name the file (`#[path]`,
-//!    `include!`); a file in a support directory of `tests/`: every target that names the
-//!    directory. Examples, benches and other crate files: clippy only.
-//! 6. An assembly source of csys (`csys/src/**/*.S`): its symbols (`.globl`/`.weak` names and
-//!    `niji_` labels) are followed to the Rust files and conformance programs that use them
-//!    (declarations in `extern` blocks and C prototypes do not count), and each user is selected
-//!    as if it had changed (rules 3 to 5), plus the tests that name the file and clippy of the
-//!    crate whose build script compiles csys. Computed on every run from the tree, so it cannot
-//!    go stale. FULL when unsure: a new, deleted or generated file, a C source, a macro,
-//!    `#include` or `.set` (which can define symbols unseen), a symbol not prefixed `niji_`
-//!    (may be exported C ABI), a symbol named by another csys source, a link list, a script or
-//!    xtask, or no user at all.
-//!    XTASK-PRECHECK-SKIP-ASM-AFFECTED, in the direct tier only (the wide and full tiers are unchanged): an exported
-//!    symbol `MACHINE_EXPORTS` does not list selects the targets naming it, the programs calling it and those of its
-//!    `spec/symbols.tsv` section (`abi_reach`; FULL when none); a user's trait method selects the module as if it
-//!    changed; a symbol named by an xtask step (`XTASK_ASM_STEPS`) selects that command; a file `so.rs` links into
-//!    ld.so that no source uses, or used only by `crates/boundary/src/ld/`, adds `LOADER_TARGETS`; an unreadable file
-//!    stays FULL and adds the targets naming the file or its `niji_` names (`csys_labels`); `csys/start/*.S` selects
-//!    the targets naming it (FULL if none), `csys/owner/owner.S` those and every conformance program (`crt_map`).
-//! 7. An xtask audit/report module (`XTASK_AUDITS`: policy, symgap, status, schedule, plants): the
-//!    xtask unit tests, clippy, the policy checks and the module's own command.
-//!    XTASK-AFFECTED-XTASK (#4684): an xtask tool module off the product path (`XTASK_TOOLS`: the records and view
-//!    tools, the source checks of `cargo xtask static`, the bench and report commands): the xtask unit tests, clippy
-//!    and `cargo xtask static`. A leaf row of `XTASK_TRAIN` (D-X.262: a generator the product build does not call, the
-//!    rust-dylib step) selects its steps (prechecks and commands), the xtask unit tests, clippy and
-//!    `cargo xtask static`. The product build and what it calls, the other generators, the test runners and `main.rs`
-//!    stay FULL (a `hottext.rs` change also selects the start-up layout tests).
-//! 8. XTASK-AFFECTED-MATH (ruling #3188): the math export wiring (`crates/boundary/src/posix/s10_math.tsv`,
-//!    `s10_math_gen.rs`, `csys/src/adapter/math_*.c`) selects the math export tests (`Selection::math_exports`: the
-//!    `s10_math_gen` module as if changed, every `niji-math` target, every target whose own source names `s10_math`
-//!    or `libm` or carries section 10, the conformance programs of section 10 or calling a math export) plus `cargo
-//!    xtask math-gen --check`; a coefficient file `crates/math/src/coeffs/<family>.rs` selects the `coeffs` module as if
-//!    changed, the same math export tests and `cargo xtask tables --check`. XTASK-AFFECTED-MATH-2 (ruling #3204): a
-//!    fit file `crates/math/fits/<name>.fit` selects what a coefficient file selects plus `cargo xtask remez --check
-//!    <fit>` (a removed fit: FULL); the tables generator `crates/mathtools/src/tables.rs` selects its own mapping as a
-//!    `niji-mathtools` source, what a coefficient file selects, and `cargo xtask tables --check` / `kernel-index
-//!    --check`. In every tier but `--tier full`; the other files under `fits/` (the `.py` table scripts, subdirectories),
-//!    other generated files and anything else of rule 1 still escalate.
-//! 9. XTASK-AFFECTED-LAYOUT, in addition to every rule above and in every tier: a change that can reach `libc.a`
-//!    (`Repo::reaches_image`: a source, data file, manifest or build script of a crate the libc product links through
-//!    normal dependencies, outside modules compiled only for tests or only under a feature the product does not
-//!    enable; csys sources and headers; `crates/libc-so/`; the image tools) selects the start-up layout tests
-//!    (`LAYOUT_TESTS`). Their programs link statically against `libc.a`, so growth anywhere in it can move start-up
-//!    pages. Not selected for `ld.so`-only code (boundary's `ld` feature), other crates, tests and docs. The same
-//!    changes select the image-wide tests (`IMAGE_WIDE_TESTS`: the sandbox tier, where a new system call from
-//!    anywhere in `libc.a` kills a program under a server's profile; D-X.240). A change that reaches only `ld.so`,
-//!    by the same reading of its manifest (`Repo::loader_only`: boundary's `ld` and `arch`, `crates/ld-so/`),
-//!    selects the image-wide tests too, since the loader makes every dynamic program's first system calls, and the
-//!    niji-ld products tests that run the built `ld.so` (`Selection::product_tests`).
-//! 10. HEADERS-ABI-REGEN, in addition and in every tier: a generator's input or output (`GEN_PRECHECKS`, e.g.
-//!     `spec/abi/layouts.tsv` -> `abi-gen --check`, `headers-gen --check`, `stubs`) runs those checks first, in
-//!     process; a red one ends the run in seconds, before an escalated FULL run starts. HANDBACK-INLOOP-CHECKS: a run
-//!     that escalates to FULL, for any reason, first runs every seconds-long FULL step (`precheck::CHEAP_STEPS`,
-//!     `stubs` first) the same way (`prechecks`).
+//!    * `core`, `boundary`, `legacy`, `math`: NARROWED via the module graph. The changed file belongs to a top-level
+//!      module (a file, directory, or one file of `boundary/src/posix`). Affected modules are its reverse closure over
+//!      textual references (`m::` or words in `use` statements; `mod` declarations excluded) across crates that may
+//!      use it. Affected sections are those of affected `posix/sNN_*` modules plus section 0. A test target or
+//!      conformance program is selected if it carries an affected section (`sNN_`, `§N`, `sN_...`, `D-N.`), references
+//!      an affected module, or carries no section. Root files (`lib.rs`, `main.rs`) and `pub use` re-exports are not
+//!      narrowed.
+//!    * Every other crate (`kernel`, `rt`, `mem`, `ld`, `native`, ...) and root files: WIDE — every test target of
+//!      every transitive dependent crate (including dev-dependencies) and every conformance program.
+//!    * Dependency edges (`build_closures`, every tier): a crate's own dependencies always count; onward edges count
+//!      only when that crate's test build compiles a module naming the next crate under active features
+//!      (`#[cfg(feature)]`/`any(feature)`). For example, `niji-math` depends on `niji-boundary` with `selftest` only,
+//!      and `niji-boundary` uses `niji-ld` only in product-only `bootstrap`/`ld`/`arch`, so loader changes skip
+//!      `niji-math`.
+//! 5. Test files: that target plus same-crate targets naming it (`#[path]`, `include!`); files in a `tests/` support
+//!    directory select targets naming or compiling them. Examples, benches, and other crate files run clippy only
+//!    (unless an example is run by a gate step).
+//! 6. Assembly sources under `csys/src/**/*.S`: `.globl`/`.weak` and `niji_` symbols are followed to non-declaration
+//!    Rust and conformance users (selected via rules 3–5), plus tests naming the file and clippy on the crate building
+//!    csys; computed live from the tree. Escalates to FULL when unsure (new/deleted/generated/C files, symbol-defining
+//!    macros, `#include`/`.set`, non-`niji_` exports, cross-csys/link-list/script/xtask refs, or no users).
+//!    In `direct` tier only: exported symbols unlisted in `MACHINE_EXPORTS` map via `abi_reach` (naming targets,
+//!    calling programs, and `spec/symbols.tsv` section; FULL if none); trait-method users select their module; symbols
+//!    named by `XTASK_ASM_STEPS` select that command; `so.rs` ld.so-only files add `LOADER_TARGETS`; unreadable files
+//!    stay FULL while adding `csys_labels` namers; `csys/start/*.S` selects naming targets (FULL if none);
+//!    `csys/owner/owner.S` selects naming targets and every conformance program (`crt_map`).
+//! 7. Xtask modules: `XTASK_AUDITS` (policy, symgap, status, schedule, plants) selects xtask unit tests, clippy,
+//!    policy checks, and its own commands; `XTASK_TOOLS` (off-product tools: records, views, static checks, bench,
+//!    reports) selects xtask unit tests, clippy, and `cargo xtask static`; leaf rows of `XTASK_TRAIN` (D-X.262) select
+//!    their prechecks/commands, xtask unit tests, clippy, and `cargo xtask static`. Product builds, shared generators,
+//!    test runners, and `main.rs` escalate (`hottext.rs` also selects start-up layout tests).
+//! 8. Math wiring and tables (all tiers except `full`): `crates/boundary/src/posix/s10_math.tsv`, `s10_math_gen.rs`,
+//!    and `csys/src/adapter/math_*.c` select `Selection::math_exports` plus `cargo xtask math-gen --check`;
+//!    `crates/math/src/coeffs/<family>.rs` selects `coeffs`, `math_exports`, and `cargo xtask tables --check`;
+//!    `crates/math/fits/<name>.fit` adds `cargo xtask remez --check <fit>` (removed fits escalate);
+//!    `crates/mathtools/src/tables.rs` selects its own crate mapping, the coeff selection, `tables --check`, and
+//!    `kernel-index --check`. Other `fits/` files and generated files escalate under rule 1.
+//! 9. Image-wide and start-up layout (additive, every tier): changes reaching `libc.a` (`Repo::reaches_image`: normal
+//!    deps of `crates/libc-so/` outside test-only or disabled feature modules, csys sources/headers, `crates/libc-so/`,
+//!    `IMAGE_TOOLS`) select [`LAYOUT_TESTS`] and [`IMAGE_WIDE_TESTS`] (D-X.240). Changes reaching only `ld.so`
+//!    (`Repo::loader_only`: boundary's `ld`/`arch`, `crates/ld-so/`) select [`IMAGE_WIDE_TESTS`] and `niji-ld`
+//!    products tests (`Selection::product_tests`).
+//! 10. Prechecks (additive, every tier): generator inputs/outputs (`GEN_PRECHECKS`) run their checks in-process first;
+//!     any FULL escalation runs all `precheck::CHEAP_STEPS` (`stubs` first) before heavier steps.
 //!
-//! TIERS (GATE-TIER, coordinator ruling 10-11): `--tier direct` (the DEFAULT, per-fix gates) applies rule 4 to EVERY
-//! crate's non-root module through `Selection::narrow_direct`: the changed module, its one-hop users, the targets
-//! naming either (not through hubs or test-support modules), the spec sections of those modules and of the C entries
-//! whose bodies name one of them (the products tests reach code only through C entries); no reverse
-//! closure, no section 0, no "carries no section". Rules 1-3 and 5-7 (and every escalation to FULL) are unchanged.
-//! AFFECTED-LAYOUT-ROWS: a generated entry table (`ENTRY_TABLES`: `crates/abi/src/layout.rs` and its aarch64 twin)
-//! whose base diff changes only entries (`entry_change`: every changed line is one `abi-gen` writes for an entry, a
-//! literal array length, inside an entry, or a comment; the diff matches the tree) takes the modules NAMING a changed
-//! entry (or an entry containing one) as its users instead of the modules naming the table's module; the targets
-//! naming a changed entry are selected too. No diff (`git`, or a sync's `.changed.abi`), or any other change: the
-//! module's selection, as before. In this tier the image bounded set (D-X.142) then adds no dependents' unit tests
-//! for such a change, nor for a file of the crate's `tests/`.
-//! `--tier wide` is the rule 4 above; `--tier full` runs everything, as the landing gate (`cargo xtask test`) does.
-//! GATE-DEV-NO-FULL (owner, 11-19): in `direct` and `wide` no escalation runs FULL; the CI train runs the FULL gate on
-//! the merged tree. Each escalated file selects a bounded set by its class (`TrainClass`: xtask code, the image's
-//! bottom layers, generated tables and inputs, build configuration, unknown paths) plus `cargo xtask static` and every
-//! cheap FULL step, and the plan prints `FULL: the train's (<file>: <reason>)` where the FULL line was. `bench-rows`
-//! (`select_opts`) and `--reverse` attribution still see the escalations as FULL. The classes and why each bounded set
-//! catches what a change of its class most likely breaks are the decision record D-X.142
-//! (`records/decisions/D-X/D-X.142.toml`); this doc holds the rules: `TrainClass::of` classifies (xtask code; csys,
-//! `crates/abi`, the product crates, `crates/native/link`, linker and version lists under `crates/`, `scripts/`; generated tables and
-//! inputs; build scripts, manifests, the toolchain and cargo configuration; anything else), `Selection::bounded`
-//! selects (`XTASK_TRAIN` per xtask module).
-//! GATE-BOUNDED-PARALLEL (same record): a non-FULL run that selects both the xtask tests and the products build runs
-//! the xtask unit tests and every xtask target that runs no products (`names_products`) BESIDE the products build when
-//! the memory limit holds `SIDE_BY_SIDE_BYTES` (else the products first, then those tests), then the xtask targets that
-//! run products, on the fresh products. Each step keeps its own console lines and log; any red step makes the run red.
-//! AFFECTED-LAYOUT-ROWS-2 (D-X.176) widens that pair to a bounded run (`run_steps`): the products build, the xtask
-//! tests and every crate's test passes are steps; a step starts when the steps it needs have ended (a crate's passes
-//! in order, a step that runs products after the products build), up to `step_slots` at a time (one per
-//! `STEP_BYTES` of the memory limit and per `STEP_CPUS` free CPUs, at least two; one below `SIDE_BY_SIDE_BYTES`,
-//! which is exactly the old order); steps holding a nextest test group never overlap. Output stays in step order.
-//! `--replay <records>` checks that the failures of past gates fall inside a tier (`replay`).
+//! # Tiers, scheduling, and other modes
 //!
-//! `--reverse` (XTASK-AFFECTED-REVERSE, attribution for a train gate): given the failed tests (`--failed <id>...` as
-//! the summary's `FAILED: <id>` lines name them, or `--failed-from <log>`) and each merged branch's changed files
-//! (`--branch <name>=<file-list>`), which branches select each failed test, with the file and rule. It runs the forward
-//! selection per branch (`select_tier`) and asks the same membership rule as `replay` (`selects`), so the two
-//! directions cannot disagree. A branch that escalates to FULL selects everything and is reported as such (low
-//! confidence). JSON on stdout, a summary on stderr; the shape is in `REVERSE_HELP` (`affected --help`).
+//! * `--tier direct` (default, per-fix gates): applies `Selection::narrow_direct` to every crate's non-root module —
+//!   the changed module, its one-hop users, targets naming either (excluding hubs and test-support), and spec sections
+//!   of those modules and of C entries whose bodies name them (no reverse closure, no section 0, no sectionless
+//!   fallback). Generated entry tables (`ENTRY_TABLES`) whose base diff (`git` or `.changed.abi`) modifies only entries
+//!   (`entry_change`) select by changed/enclosing entries instead of the whole module, without adding dependents' unit
+//!   tests (likewise for crate `tests/` files).
+//! * `--tier wide`: applies rule 4 as above. `--tier full`: runs everything (`cargo xtask test`).
+//! * Train-deferred escalations (D-X.142): in `direct` and `wide`, escalations do not run FULL locally (the CI train
+//!   runs FULL on the merged tree). Each escalated file selects a bounded set via `TrainClass::of` and
+//!   `Selection::bounded` (`XTASK_TRAIN` per xtask module) plus `cargo xtask static` and `precheck::CHEAP_STEPS`,
+//!   printing `FULL: the train's (<file>: <reason>)`. `select_opts` (`bench-rows`) and `--reverse` still treat
+//!   escalations as FULL.
+//! * Bounded parallel execution (D-X.176, `run_steps`): products build, xtask tests, and crate test passes run as
+//!   dependency-ordered steps (crate passes in order; product-reading tests after products build; non-product xtask
+//!   tests beside products when memory holds `SIDE_BY_SIDE_BYTES`) up to `step_slots` at once (bounded by `STEP_BYTES`
+//!   and `STEP_CPUS`). Steps holding a nextest test group never overlap; console and log output stay in step order.
+//! * `--replay <records>`: checks that recorded gate failures fall inside a tier (`replay`).
+//! * `--reverse`: attributes failed tests (`--failed`, `--failed-from`) to merged branches
+//!   (`--branch <name>=<file-list>`) using forward `select_tier` and `selects`. FULL-escalating branches report low
+//!   confidence. Outputs JSON on stdout and a summary on stderr (see [`REVERSE_HELP`]).
+//! * `--only <names>`: runs only the named targets, `conformance:<program>`, `lib:<crate>`, or `xtask`, skipping
+//!   stubs, policy checks, and clippy (labelled `NOT A GATE`).
 //!
-//! `--only <names>` (red/green runs): exactly the named test targets, `conformance:<program>`,
-//! `lib:<crate>` or `xtask`, without stubs, policy checks or clippy; labelled NOT A GATE in the
-//! plan and the summary.
-//!
-//! Always: `stubs`, the policy checks (`purity`, `unsafe-audit`, `csys-audit`), and clippy
+//! Always: `stubs`, policy checks (`purity`, `unsafe-audit`, `csys-audit`), and clippy
 //! (`--all-targets --all-features -D warnings`) on every changed crate.
 //!
-//! Known limit: the module graph follows names, not types. A trait method called without naming
-//! its module is not seen; the closure-wide reasons of the narrowed crates are written so that
-//! this is rare, but it is the reason the full gate runs once at merge.
+//! Known limit: the module graph follows names, not types. A trait method called without naming its module is not
+//! seen, which is why the full gate runs once at merge.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -206,10 +148,10 @@ pub(crate) use self::reverse::*;
 /// Crates whose changes are narrowed through the module graph.
 const NARROW: &[&str] = &["niji", "niji-boundary", "niji-legacy", "niji-math"];
 /// xtask sources that name csys symbols only to check the csys source or products, from `cargo xtask static` and
-/// `cargo xtask so` (D-X.34): a reference from one of them is no user of the symbol. `so.rs` names the interpreter's
-/// entry (its pre-relocation check) and the targets of its tool-name aliases (`niji_machine_strlen`,
-/// VALGRIND-LDSO-SYMBOLS), which its own link checks refuse when they go missing; `gotdata.rs` names the C and
-/// assembly objects the release library may read through the GOT (D-X.244).
+/// `cargo xtask so` (D-X.34): a reference from one of them is not a runtime user of the symbol. `so.rs` names the
+/// interpreter's entry (its pre-relocation check) and the targets of its tool-name aliases (`niji_machine_strlen`),
+/// which its own link checks reject when missing; `gotdata.rs` names the C and assembly objects the release library
+/// may read through the GOT (D-X.244).
 const STATIC_CHECKERS: &[&str] = &["xtask/src/classed.rs", "xtask/src/gotdata.rs", "xtask/src/jcc.rs", "xtask/src/so.rs"];
 
 /// The layout contracts (D-X.48): the manifest names the csys symbols whose placement it holds, and its checker names
@@ -217,26 +159,25 @@ const STATIC_CHECKERS: &[&str] = &["xtask/src/classed.rs", "xtask/src/gotdata.rs
 const LAYOUT_CONSUMERS: &[&str] = &["layout/contracts.tsv", "xtask/src/layout.rs"];
 const LAYOUT_CHECK: &str = "layout-check";
 
-/// AFFECTED-LAYOUT-ROWS: generated tables of entries (one `#[repr]` type per row of `spec/abi/layouts.tsv`, written
-/// by `cargo xtask abi-gen`). In the direct tier a change that only adds, removes or changes entries
-/// ([`entry_change`]) selects by the changed entries (`Selection::narrow_direct` with the entries), not by the module.
+/// Generated tables of entries (one `#[repr]` type per row of `spec/abi/layouts.tsv`, written by
+/// `cargo xtask abi-gen`). In the direct tier, a change that only adds, removes, or changes entries
+/// ([`entry_change`]) selects by the changed entries (`Selection::narrow_direct` with those entries), not by module.
 const ENTRY_TABLES: &[&str] = &["crates/abi/src/layout.rs", "crates/abi/src/layout_aarch64.rs"];
 /// The directory whose base diff (`git diff -U0`, or the sync's `.changed.abi` in a tree without history) holds
 /// [`ENTRY_TABLES`].
 const ENTRY_DIFF_DIR: &str = "crates/abi/";
 
-/// XTASK-AFFECTED-LAYOUT: the libc product. The programs of [`LAYOUT_TESTS`] link `-static -nostdlib` against
-/// `niji-crt1.o` and `libc.a` only (never `ld.so` or `libm.a`), so what this manifest links is what they measure.
+/// The libc product manifest. The programs of [`LAYOUT_TESTS`] link `-static -nostdlib` against `niji-crt1.o` and
+/// `libc.a` only (never `ld.so` or `libm.a`), so what this manifest links is what they measure.
 const IMAGE_MANIFEST: &str = "crates/libc-so/Cargo.toml";
 
-/// XTASK-AFFECTED-LAYOUT: the test targets that measure the linked image of a static program rather than one
-/// function: the start-up and short-program page-fault bounds, the hot-text range and the start-up `.rodata1` /
-/// `.data1` sections (`hot_text_products`), the first allocation's text and metadata pages (`heap_meta_products`)
-/// and the `.lbss` placement of `libc.a`'s large tables (`cold_bss_products`). Code or data growth anywhere in
-/// `libc.a` can move start-up pages (CI trains 582/583: a libm change pushed two fault bounds over), so every change
-/// that reaches the image selects them. They need the products, so `cargo xtask so` runs first, and its end runs
-/// every layout contract (`layout::check_products`, D-X.48/D-X.49) as well.
-/// `cargo xtask plants` builds a plant whose command names one of them traced (PLANTS-UNGROUPED-MUTANTS).
+/// Test targets that measure the linked image of a static program rather than one function: start-up and
+/// short-program page-fault bounds, hot-text range and start-up `.rodata1` / `.data1` sections
+/// (`hot_text_products`), first allocation text and metadata pages (`heap_meta_products`), and `.lbss` placement of
+/// `libc.a`'s large tables (`cold_bss_products`). Code or data growth anywhere in `libc.a` can shift start-up pages,
+/// so every change reaching the image selects them. Because they need built products, `cargo xtask so` runs first and
+/// checks every layout contract (`layout::check_products`, D-X.48/D-X.49) at its end. `cargo xtask plants` builds any
+/// plant whose command names one of these targets with tracing enabled.
 pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "cold_bss_products")];
 
 /// Selected by rule 9 with [`LAYOUT_TESTS`], and without them for a change only `ld.so` links: the test targets that
@@ -247,8 +188,8 @@ pub(crate) const LAYOUT_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAG
 /// [`LAYOUT_TESTS`].
 pub(crate) const IMAGE_WIDE_TESTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "sandbox_products")];
 
-/// XTASK-AFFECTED-LAYOUT: xtask sources that shape the image itself (the hot-text grouping, the start-up state
-/// move, the archive build). They escalate to FULL anyway; named so the rule says what it covers.
+/// xtask sources that shape the linked image itself (hot-text grouping, start-up state placement, archive build). They
+/// escalate to FULL anyway; named here so the image rule explicitly records what it covers.
 const IMAGE_TOOLS: &[&str] = &["xtask/src/hottext.rs", "xtask/src/coldbss.rs", "xtask/src/so.rs"];
 
 /// The base ref when `--base` is absent: `AFFECTED_BASE` if set and non-empty, else `origin/main`.
@@ -256,12 +197,11 @@ fn default_base(env: Option<String>) -> String {
     env.map(|b| b.trim().to_string()).filter(|b| !b.is_empty()).unwrap_or_else(|| "origin/main".to_string())
 }
 
-/// XTASK-AFFECTED-EXPLICIT: the one line printed (exit 2) when `affected` is given neither `--list` nor `--run`. There is
-/// no default mode: a gate that ran `cargo xtask affected` without `--run` used to list the selection, run nothing and
-/// exit 0, a green gate that tested nothing.
+/// One-line usage printed (exit 2) when `affected` is given neither `--list` nor `--run`. There is no default mode,
+/// preventing a gate invocation missing `--run` from silently listing and exiting 0 without running tests.
 pub const USAGE: &str = "usage: cargo xtask affected (--list | --run) [--base <ref>] [--files <path>...] [--only <names>] [--tier direct|wide|full] [--with-exports] [--repeat <n>]  or  affected --replay <records> [--tier direct|wide|full]  or  affected --reverse (--failed <test-id>... | --failed-from <log>) --branch <name>=<file-list>... [--tier direct|wide|full]; --list prints the selection, --run runs it, one of them is required (but with --replay or --reverse); --repeat <n> with --run builds once and runs the tests n times; --help explains --reverse";
 
-/// `affected --help`: the `--reverse` interface (XTASK-AFFECTED-REVERSE), printed after [`USAGE`].
+/// `affected --help`: the `--reverse` interface, printed after [`USAGE`].
 pub const REVERSE_HELP: &str = "\
 --reverse: which merged branches' changes select each failed test (attribution for a train gate).
   --failed <test-id>...    failed tests as the gate's summary names them, one argument each (quote them):
@@ -305,12 +245,12 @@ struct Opts {
     only: Option<String>,
     tier: Tier,
     replay_file: Option<String>,
-    /// `--reverse` (XTASK-AFFECTED-REVERSE) and its inputs: failed test ids, a log to read more from, (branch, list path).
+    /// `--reverse` mode and its inputs: failed test ids, a log to read more from, and `(branch, list path)` pairs.
     reverse: bool,
     failed: Vec<String>,
     failed_from: Option<String>,
     branches: Vec<(String, String)>,
-    /// `--repeat N` (REPEAT-BUILD-ONCE): run the selection N times, building once.
+    /// `--repeat N`: run the selection N times, building once.
     repeat: Option<usize>,
     help: bool,
 }
@@ -424,19 +364,18 @@ fn base_selection(root: &Path, o: &Opts, extra: Option<&str>) -> Result<(Repo, V
         }
     };
     let mut repo = Repo::load(root);
-    // D-X.41: the xtask diff describes the base comparison only; a `--files` list is not one (no diff: FULL as before).
+    // D-X.41: the xtask diff describes the base comparison only; `--files` has no diff and escalates to FULL.
     repo.xtask_diff = if o.files.is_some() { None } else { git_xtask_diff(root, &o.base).or(repo.xtask_diff) };
-    // AFFECTED-LAYOUT-ROWS: the same for the entry tables (no diff: they select by their module, as before).
+    // Entry tables follow the same rule: without a diff they select by their module.
     repo.entry_diff = if o.files.is_some() { None } else { git_base_diff(root, &o.base, ENTRY_DIFF_DIR).or(repo.entry_diff) };
     let sel = select_tier(&repo, &files, o.tier);
     Ok((repo, files, sel))
 }
 
-/// PLANTS-NO-PRODUCTS-REBUILD: whether the forward command `cargo xtask affected <args>` (`args`: the words after
-/// `affected`), run in `root`, selects a start-up layout measurement ([`LAYOUT_TESTS`] or `layout-check`), by the
-/// selection the command itself makes. `extra` (a plant's file, which the command sees changed) joins the changed
-/// files when they come from the tree. `None` when unsure: an argument it does not take, a mode other than `--run`,
-/// an `--only`, `--replay` or `--reverse` run, or no base to compare with.
+/// Whether the forward command `cargo xtask affected <args>` (`args`: words after `affected`), run in `root`, selects
+/// a start-up layout measurement ([`LAYOUT_TESTS`] or `layout-check`). `extra` (a plant's file, which the command sees
+/// changed) joins the changed files when they come from the tree. Returns `None` when unsure: invalid arguments, a
+/// mode other than `--run`, `--only`/`--replay`/`--reverse`, or no base to compare against.
 pub(crate) fn run_selects_layout(root: &Path, args: &[String], extra: &str) -> Option<bool> {
     let o = parse_args(args, default_base(std::env::var("AFFECTED_BASE").ok())).ok()?;
     if o.only.is_some() || o.reverse || o.replay_file.is_some() || o.help || o.mode() != Some(Mode::Run) {
@@ -446,12 +385,11 @@ pub(crate) fn run_selects_layout(root: &Path, args: &[String], extra: &str) -> O
     Some(sel.xtask_cmds.contains(LAYOUT_CHECK) || LAYOUT_TESTS.iter().any(|(k, t)| sel.tests.contains_key(&(k.to_string(), t.to_string()))))
 }
 
-/// PLANTS-NO-PRODUCTS-REBUILD: why a change to `path` reaches no product of `cargo xtask so` (`libc.a`, `libc.so.6`,
-/// `ld.so`, the crt objects, the utilities), by this command's own map ([`classify`]): a record or view input (read
-/// by `cargo xtask static` only), an xtask tool module ([`XTASK_TOOLS`]), audit module ([`XTASK_AUDITS`]) or leaf step
-/// module ([`XTASK_TRAIN`]), which their unit tests keep off the product path, or xtask's integration tests. A plant
-/// on a leaf step module whose command reads the products uses the products as built. `None`: it may reach one
-/// (every other path, `affected.rs` itself included: the layout step of the product build calls it).
+/// Why a change to `path` reaches no product of `cargo xtask so` (`libc.a`, `libc.so.6`, `ld.so`, crt objects,
+/// utilities) by [`classify`]: a record or view input (read by `cargo xtask static` only), an xtask tool module
+/// ([`XTASK_TOOLS`]), audit module ([`XTASK_AUDITS`]), leaf step module ([`XTASK_TRAIN`]), or xtask's integration
+/// tests. A plant on a leaf step module whose command reads products uses the existing build. Returns `None` if it may
+/// reach a product (including `affected.rs`, called by the product build's layout step).
 pub(crate) fn reaches_no_product(path: &str) -> Option<&'static str> {
     match classify(path)? {
         Class::Records => Some("a record or view input under records/, read by `cargo xtask static` only"),
@@ -606,32 +544,30 @@ fn execute(root: &Path, o: &Opts, mode: Mode, runner: &mut Runner<'_>) -> Result
     if mode == Mode::Run { run_repeated(o.repeat, &sel, &mut |run| runner(root, &repo, &sel, o.with_exports, run)) } else { Ok(()) }
 }
 
-/// REPEAT-BUILD-ONCE: the most runs one `--repeat` takes (a flake check of 1000 runs fits; a typo of 10^6 does not).
+/// Maximum runs accepted by `--repeat` (allows flake checks like 1000 runs while rejecting typos like 10^6).
 const MAX_REPEAT: usize = 100_000;
 
-/// REPEAT-BUILD-ONCE: the log of run `run` under `target/`: `affected.log` for the first (or only) run, so every reader
-/// of that log is unchanged, `affected.run<k>.log` for a later run of `--repeat`.
+/// Log filename for run `run` under `target/`: `affected.log` for the first (or only) run so downstream log readers
+/// find it at the standard path, and `affected.run<k>.log` for subsequent `--repeat` runs.
 fn run_log_name(run: usize) -> String {
     if run <= 1 { "affected.log".into() } else { format!("affected.run{run}.log") }
 }
 
-/// REPEAT-BUILD-ONCE: whether run `run` builds the products, given that its selection needs them (`needed`): only
-/// run 1 does; a later run of `--repeat` tests on the products run 1 built.
+/// Whether run `run` builds products given `needed`: only run 1 builds; later `--repeat` runs reuse run 1's build.
 fn builds_in_run(run: usize, needed: bool) -> bool {
     needed && run <= 1
 }
 
-/// REPEAT-BUILD-ONCE: whether run `run` runs the prechecks, stubs, policy checks and clippy: only run 1 (a later run
-/// of `--repeat` is the same tree; they could not give another answer).
+/// Whether run `run` runs prechecks, stubs, policy checks, and clippy: only run 1 (later `--repeat` runs test the
+/// same tree).
 fn checks_in_run(run: usize) -> bool {
     run <= 1
 }
 
-/// REPEAT-BUILD-ONCE: run a selection once (no `--repeat`: exactly as before) or `repeat` times. Run 1 is the whole
-/// `--run` (prechecks, checks, clippy, the products build and the tests); runs 2.. rerun the selected tests on the
-/// products run 1 built. Every run's result is printed with its number, then the pass count; any failed run fails the
-/// command, naming the runs. A FULL selection is refused: its step is `cargo xtask test`, which builds the products
-/// itself, so a repeat would rebuild them every run.
+/// Run a selection once (without `--repeat`) or `repeat` times. Run 1 executes the full `--run` (prechecks, checks,
+/// clippy, products build, and tests); runs 2.. rerun only the selected tests on run 1's products. Prints each run's
+/// result and pass count, failing if any run fails. Refuses FULL selections because `cargo xtask test` rebuilds
+/// products on every run.
 fn run_repeated(repeat: Option<usize>, sel: &Selection, run: &mut dyn FnMut(usize) -> Result<(), String>) -> Result<(), String> {
     let Some(n) = repeat else { return run(1) };
     if !sel.full.is_empty() {

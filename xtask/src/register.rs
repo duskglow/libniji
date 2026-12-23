@@ -1,7 +1,7 @@
 //! `cargo xtask register --check`: the saturation register is one file per section under `docs/saturation/`.
 //! `docs/saturation-register.md` is its index, a view generated from the files' `## N. <title>` headings, and
-//! sections 1-7 are views of the classified rows, one SR record each (`records/saturation/`; `cargo xtask records-gen`,
-//! RECORDS-1). Checks: section numbers (the `NN-` file prefix and the `## N.` heading) are unique (a gap is allowed:
+//! sections 1-7 are views of the classified rows, one SR record each (`records/saturation/`;
+//! `cargo xtask records-gen`). Checks: section numbers (`NN-` prefix and `## N.` heading) are unique (a gap is allowed:
 //! new numbers come from the ops store, series SAT, and a released reservation leaves one; 00 is the introduction);
 //! every row id (the `row` of an SR record, or the first cell of a table whose header starts with `Row` in a
 //! hand-written section) is unique; no text cites a section number above the highest.

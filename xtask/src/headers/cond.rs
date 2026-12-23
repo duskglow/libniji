@@ -24,7 +24,7 @@ pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
     // The two flag levels other software also tests by their reference names (features.h defines `__USE_MISC` and
     // `__USE_GNU` exactly when `__NIJI_MISC` and `__NIJI_GNU` are 1): a header tests the name when it is included, so
     // a program that defines `__USE_GNU` itself after a first libc header (less's pattern.h, before <regex.h>) sees
-    // the GNU declarations of later headers, as with the reference (black-box probe, HEADERS-FEATURES-FORMS).
+    // the GNU declarations of later headers, as with the reference (black-box probe).
     ("misc", "defined __USE_MISC", &[]),
     ("gnu", "defined __USE_GNU", &[]),
     ("lfs", "__NIJI_LFS", &[]),

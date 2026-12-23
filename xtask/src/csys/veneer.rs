@@ -1,5 +1,5 @@
 //! The C syscall veneer's source for the process, signal, time, sched, socket and system areas
-//! (COLD-REWRITE-W-far-08). Decisions are D-X.25.
+//! (D-X.25).
 //!
 //! One wrapper per row of `csys/syscalls.tsv`, and nothing else in the file:
 //!
