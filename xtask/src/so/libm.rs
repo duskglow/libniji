@@ -66,7 +66,7 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
     publish(&staged_archive, &archive)?;
 
     // 3. The symbol table.
-    let out = Command::new("nm").args(["-P"]).arg(&obj_a).output().map_err(|e| format!("nm: {e}"))?;
+    let out = command("nm").args(["-P"]).arg(&obj_a).output().map_err(|e| format!("nm: {e}"))?;
     let mut defined = BTreeSet::new();
     let mut undefined = BTreeSet::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
@@ -104,7 +104,7 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
         errors.push(format!("libm.a needs {s}, which libc.a does not define"));
     }
     // No heap: sections keep the names of the functions they hold.
-    let sections = Command::new("readelf").args(["-SW"]).arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
+    let sections = command("readelf").args(["-SW"]).arg(&obj).output().map_err(|e| format!("readelf: {e}"))?;
     if String::from_utf8_lossy(&sections.stdout).lines().any(|l| l.contains("__rust_alloc") || l.contains("4heap")) {
         errors.push("libm.a contains the allocator: a math path allocates".into());
     }
@@ -143,7 +143,7 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
         .arg("-lgcc")
         .arg("-o")
         .arg(&so))?;
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(&so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["--dyn-syms", "-W"]).arg(&so).output().map_err(|e| format!("readelf: {e}"))?;
     let mut exported = BTreeSet::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let f: Vec<&str> = line.split_whitespace().collect();

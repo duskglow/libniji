@@ -78,19 +78,23 @@ fn charmap(root: &Path, name: &str, src: &str, controls: &str, aliases: &str) ->
 /// `locales` package ships them for localedef. Returns how many.
 pub fn write_generated(root: &Path, out: &Path) -> Result<usize, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let st = std::process::Command::new(&cargo)
+    let mut cmd = std::process::Command::new(&cargo);
+    crate::so::pin_locale(&mut cmd)
         .current_dir(root)
         .args(["run", "--quiet", "-p", "niji-charmaps", "--"])
-        .arg(out)
-        .status()
-        .map_err(|e| format!("{cargo} run -p niji-charmaps: {e}"))?;
+        .arg(out);
+    let st = cmd.status().map_err(|e| format!("{cargo} run -p niji-charmaps: {e}"))?;
     if !st.success() {
         return Err(format!("{cargo} run -p niji-charmaps: {st}"));
     }
     let mut names: Vec<_> = fs::read_dir(out).map_err(|e| format!("{}: {e}", out.display()))?.filter_map(|e| e.ok().map(|e| e.path())).collect();
     names.sort();
     for p in &names {
-        let st = std::process::Command::new("gzip").args(["-9n", "-f"]).arg(p).status().map_err(|e| format!("gzip {}: {e}", p.display()))?;
+        let st = crate::so::command("gzip")
+            .args(["-9n", "-f"])
+            .arg(p)
+            .status()
+            .map_err(|e| format!("gzip {}: {e}", p.display()))?;
         if !st.success() {
             return Err(format!("gzip {}: {st}", p.display()));
         }

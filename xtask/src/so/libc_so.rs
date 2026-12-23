@@ -158,7 +158,7 @@ pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) ->
 /// LAYOUT-DYN-TRACE: the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over its
 /// `.symtab`) and holds every function its dynamic traces ran (`traced`); returns the members and traced functions found.
 fn check_so_plan(so: &Path, plan: &Path, traced: &[&str]) -> Result<(usize, usize), String> {
-    let out = Command::new("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -sW {} failed", so.display()));
     }

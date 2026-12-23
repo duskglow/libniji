@@ -101,9 +101,15 @@ pub(crate) struct Lit {
     pub(crate) neg: bool,
 }
 
+/// Bitmask of the lowest `n` configurations (`0..=64`); `n == 64` is `u64::MAX`.
+pub(crate) fn all_mask(n: usize) -> u64 {
+    assert!(n <= 64, "more than 64 configurations ({n})");
+    if n == 64 { u64::MAX } else { (1u64 << n) - 1 }
+}
+
 impl Lit {
     fn mask(&self, lv: &Levels) -> u64 {
-        let all = (1u64 << lv.ids.len()) - 1;
+        let all = all_mask(lv.ids.len());
         let m = lv.values.iter().enumerate().filter(|(_, v)| if self.thr == 0 { v[self.col] != 0 } else { v[self.col] >= self.thr }).fold(0u64, |m, (i, _)| m | 1 << i);
         if self.neg { !m & all } else { m }
     }
@@ -170,7 +176,7 @@ pub(crate) fn condition(lv: &Levels, target: u64, care: u64) -> Option<String> {
 
 /// `configs` of visibility.tsv (`*`, ids, or `!` and the ids it is not visible in) as a mask.
 pub(crate) fn mask_of(lv: &Levels, configs: &str) -> Result<u64, String> {
-    let all = (1u64 << lv.ids.len()) - 1;
+    let all = all_mask(lv.ids.len());
     let (neg, list) = match configs.strip_prefix('!') {
         Some(rest) => (true, rest),
         None if configs == "*" => return Ok(all),
@@ -194,7 +200,7 @@ impl Gen<'_> {
             return false;
         }
         let Some(r) = self.t.vis_row(&self.header, name, kind) else { return true };
-        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        let all = all_mask(self.t.lv.ids.len());
         let want = mask_of(&self.t.lv, &r["configs"]).unwrap_or(0) & all & !self.dont_care(name, kind);
         want & !have == 0
     }
@@ -209,7 +215,7 @@ impl Gen<'_> {
         if self.t.vis_row(&self.header, name, kind).is_some() {
             return self.is_covered(name, kind);
         }
-        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        let all = all_mask(self.t.lv.ids.len());
         all & !self.dont_care(name, kind) & !have == 0
     }
 
@@ -256,7 +262,7 @@ impl Gen<'_> {
             self.errors.push(format!("{}: {name} has no visibility.tsv row", self.header));
             return "0".into();
         };
-        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        let all = all_mask(self.t.lv.ids.len());
         let care = all & !self.dont_care(name, &r["kind"]);
         let target = match mask_of(&self.t.lv, &r["configs"]) {
             Ok(m) => m,
@@ -291,7 +297,7 @@ impl Gen<'_> {
     pub(super) fn narrower_tag(&self, (outer_kind, outer): (&str, &str), (inner_kind, inner): (&str, &str)) -> Option<String> {
         let row = |k: &str, n: &str| self.t.vis_row(&self.header, n, k);
         let (o, i) = (row(outer_kind, outer)?, row(inner_kind, inner)?);
-        let all = (1u64 << self.t.lv.ids.len()) - 1;
+        let all = all_mask(self.t.lv.ids.len());
         let care = all & !self.dont_care(inner, inner_kind);
         let (om, im) = (mask_of(&self.t.lv, &o["configs"]).ok()?, mask_of(&self.t.lv, &i["configs"]).ok()?);
         if om & care & !im == 0 {

@@ -167,7 +167,11 @@ pub fn forward_bodies(plan: &Plan, table: &str, libc_sizes: &BTreeMap<String, u6
 
 /// The sizes `nm -S` gives the defined objects of `archive` (`libc.a`).
 pub fn object_sizes(archive: &Path) -> Result<BTreeMap<String, u64>, String> {
-    let out = Command::new("nm").args(["-S", "-P", "--defined-only"]).arg(archive).output().map_err(|e| format!("nm: {e}"))?;
+    let out = crate::so::command("nm")
+        .args(["-S", "-P", "--defined-only"])
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("nm: {e}"))?;
     if !out.status.success() {
         return Err(format!("nm -S {} failed", archive.display()));
     }
@@ -497,7 +501,7 @@ fn body_path(root: &Path, soname: &str) -> std::path::PathBuf {
 }
 
 pub(crate) fn readelf(args: &[&str], so: &Path) -> Result<String, String> {
-    let out = Command::new("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = crate::so::command("readelf").args(args).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} {} failed", args.join(" "), so.display()));
     }

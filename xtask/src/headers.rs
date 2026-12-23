@@ -119,6 +119,29 @@ mod slices {
     include!(concat!(env!("OUT_DIR"), "/header_slices.rs"));
 }
 
+/// Replaces every `<tag>NAME)` in `line` using `resolve(NAME)`; returns an error on an unclosed `<tag>...`.
+pub(super) fn expand_inline(
+    line: &mut String,
+    header: &str,
+    tag: &str,
+    mut resolve: impl FnMut(&str) -> String,
+) -> Result<(), String> {
+    let mut from = 0;
+    while let Some(rel) = line[from..].find(tag) {
+        let i = from + rel;
+        let arg_start = i + tag.len();
+        let Some(close) = line[arg_start..].find(')') else {
+            return Err(format!("headers/{header}.in: unclosed {tag} directive (missing `)`) in `{}`", line.trim()));
+        };
+        let end = arg_start + close;
+        let name = line[arg_start..end].to_string();
+        let val = resolve(&name);
+        line.replace_range(i..=end, &val);
+        from = i + val.len();
+    }
+    Ok(())
+}
+
 pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
     let t = load(root)?;
     let mut inline = Vec::new();
@@ -229,52 +252,43 @@ pub(crate) fn generate(root: &Path) -> Result<Generated, String> {
                 }
                 _ => {
                     let mut line = inline.iter().fold(l.to_string(), |s, (token, value)| s.replace(token, value)).replace(" /* @@computed */", "").replace(" /* @@ */", "");
-                    while let Some(i) = line.find("@@attrs(") {
-                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
-                        let n = line[i + 8..end].to_string();
-                        let v = t.attrs.get(&n).cloned().unwrap_or_else(|| {
+                    if let Err(e) = expand_inline(&mut line, &h, "@@attrs(", |n| {
+                        t.attrs.get(n).map(|v| v.trim_start().to_string()).unwrap_or_else(|| {
                             errors.push(format!("headers/{h}.in: @@attrs({n}): no row in diagattrs.tsv"));
                             String::new()
-                        });
-                        line.replace_range(i..=end.min(line.len() - 1), v.trim_start());
+                        })
+                    }) {
+                        errors.push(e);
                     }
-                    while let Some(i) = line.find("@@value(") {
-                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
-                        let n = line[i + 8..end].to_string();
-                        let v = g.value(&n);
-                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                    if let Err(e) = expand_inline(&mut line, &h, "@@value(", |n| g.value(n)) {
+                        g.errors.push(e);
                     }
                     // `@@spelling(NAME)`: NAME's macro-spellings.tsv text, for a template that writes NAME's definition.
-                    while let Some(i) = line.find("@@spelling(") {
-                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
-                        let n = line[i + 11..end].to_string();
-                        let v = t.spellings.get(&n).cloned().unwrap_or_else(|| {
+                    if let Err(e) = expand_inline(&mut line, &h, "@@spelling(", |n| {
+                        t.spellings.get(n).cloned().unwrap_or_else(|| {
                             errors.push(format!("headers/{h}.in: @@spelling({n}): no row in {MACRO_SPELLINGS}"));
                             String::new()
-                        });
-                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                        })
+                    }) {
+                        errors.push(e);
                     }
                     // `@@addr(NAME)`: the integer value of the pointer constant NAME as a bare literal (`-1`), for the
                     // template's own cast to a one-word typedef: `((locale_t) -1)` reads as arithmetic in `#if`, as the
                     // reference's form does (D-X.204); `@@value` spells the parenthesized `((T) (-1L))`, which `#if` rejects.
-                    while let Some(i) = line.find("@@addr(") {
-                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
-                        let n = line[i + 7..end].to_string();
-                        let v = match g.macro_row(&n).map(|(_, v)| v.clone()) {
-                            Some(v) if v.parse::<i64>().is_ok() => v,
-                            _ => {
-                                g.errors.push(format!("@@addr({n}): no integer macros.tsv value"));
-                                String::new()
-                            }
-                        };
-                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                    if let Err(e) = expand_inline(&mut line, &h, "@@addr(", |n| {
+                        match g.macro_row(n).map(|(_, v)| v.clone()) {
+                        Some(v) if v.parse::<i64>().is_ok() => v,
+                        _ => {
+                            g.errors.push(format!("@@addr({n}): no integer macros.tsv value"));
+                            String::new()
+                        }
+                    }
+                    }) {
+                        g.errors.push(e);
                     }
                     // `@@init(NAME)`: the brace initializer of the initializers.tsv row NAME.
-                    while let Some(i) = line.find("@@init(") {
-                        let end = line[i..].find(')').map(|e| i + e).unwrap_or(line.len());
-                        let n = line[i + 7..end].to_string();
-                        let v = g.init(&n);
-                        line.replace_range(i..=end.min(line.len() - 1), &v);
+                    if let Err(e) = expand_inline(&mut line, &h, "@@init(", |n| g.init(n)) {
+                        g.errors.push(e);
                     }
                     let own_guard = guard_at.is_none() && line.trim_start().strip_prefix('#').is_some_and(|d| d.trim_start().starts_with("define __NIJI_H_"));
                     g.out.push(line);

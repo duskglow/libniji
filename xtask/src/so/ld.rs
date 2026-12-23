@@ -267,7 +267,7 @@ pub(crate) fn interp_ro_phase_errors(sections: &str) -> Result<(), String> {
 }
 
 pub(super) fn check_interp_ro_phase(path: &Path) -> Result<(), String> {
-    let secs = Command::new("readelf").arg("-SW").arg(path).output().map_err(|e| format!("readelf: {e}"))?;
+    let secs = command("readelf").arg("-SW").arg(path).output().map_err(|e| format!("readelf: {e}"))?;
     interp_ro_phase_errors(&String::from_utf8_lossy(&secs.stdout)).map_err(|e| format!("{}: {e}", path.display()))?;
     check_segment_gaps(path)
 }
@@ -284,7 +284,7 @@ pub(crate) fn split_unit_members(members: &str) -> Vec<&str> {
 /// LAYOUT-LDSO-WINDOW: the interpreter's crates were built as one codegen unit each ([`LD_RUSTFLAGS`]).
 pub(super) fn check_ld_units(archive: &Path) -> Result<(), String> {
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-    let out = Command::new(&ar).arg("t").arg(archive).output().map_err(|e| format!("{ar} t {}: {e}", archive.display()))?;
+    let out = command(&ar).arg("t").arg(archive).output().map_err(|e| format!("{ar} t {}: {e}", archive.display()))?;
     if !out.status.success() {
         return Err(format!("{ar} t {}: {}", archive.display(), out.status));
     }
@@ -557,7 +557,8 @@ pub(super) fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lis
     println!("so: trace-at-build: tracing the interpreter (prefix {prefix}; log {})", log.display());
     let before = tracked_files(root)?;
     let started = std::time::Instant::now();
-    let st = Command::new("bash")
+    let mut trace = Command::new("bash");
+    pin_locale(&mut trace)
         .arg(root.join("tools/hottext/ldso_trace.sh"))
         .arg(root)
         .arg("--products")
@@ -568,9 +569,8 @@ pub(super) fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lis
         .env(crate::hotlists::ENV, lists)
         .current_dir(root)
         .stdout(logf)
-        .stderr(errf)
-        .status()
-        .map_err(|e| format!("tools/hottext/ldso_trace.sh: {e}"))?;
+        .stderr(errf);
+    let st = trace.status().map_err(|e| format!("tools/hottext/ldso_trace.sh: {e}"))?;
     println!("{}", phase_line("trace-at-build-ldso", started.elapsed()));
     let changed = restore_tracked(root, &before)?;
     if !changed.is_empty() {
@@ -716,7 +716,7 @@ pub(super) fn check_interp_tool_names(path: &Path) -> Result<(), String> {
     let mut bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     size_tool_aliases(&mut bytes).map_err(|e| format!("{}: sizing the tool aliases: {e}", path.display()))?;
     fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    let out = Command::new("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -sW {} failed", path.display()));
     }
@@ -850,7 +850,7 @@ pub(crate) fn loaded_bytes_errors(before: &[u8], after: &[u8]) -> Result<(), Str
 /// The number of aliases.
 pub(super) fn name_versioned_defaults(so: &Path) -> Result<usize, String> {
     let readelf = |args: &[&str], p: &Path| -> Result<String, String> {
-        let out = Command::new("readelf").args(args).arg(p).output().map_err(|e| format!("readelf: {e}"))?;
+        let out = command("readelf").args(args).arg(p).output().map_err(|e| format!("readelf: {e}"))?;
         if !out.status.success() {
             return Err(format!("readelf {args:?} {} failed", p.display()));
         }
@@ -1018,7 +1018,7 @@ pub(crate) fn valgrind_string_names_errors(readelf: &str) -> Result<(), String> 
 
 /// VALGRIND-STRING-REDIRECT: [`valgrind_string_names_errors`] on the linked libc.so.6.
 pub(super) fn check_valgrind_string_names(so: &Path) -> Result<(), String> {
-    let out = Command::new("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = command("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf -sW {} failed", so.display()));
     }
@@ -1044,7 +1044,7 @@ pub(super) fn check_interp_prerelocation(path: &Path) -> Result<(), String> {
         words.insert(w);
     })
     .map_err(|e| format!("{}: {e:?}", path.display()))?;
-    let out = Command::new("objdump").args(["-d", "--no-show-raw-insn"]).arg(path).output().map_err(|e| format!("objdump: {e}"))?;
+    let out = command("objdump").args(["-d", "--no-show-raw-insn"]).arg(path).output().map_err(|e| format!("objdump: {e}"))?;
     if !out.status.success() {
         return Err(format!("objdump -d {} failed", path.display()));
     }

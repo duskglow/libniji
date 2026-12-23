@@ -236,7 +236,49 @@ fn stage_tree_copies_and_refuses_a_path_from_two_trees() {
     let e = stage_tree(&dst, &twice).unwrap_err();
     assert!(e.contains("y.h comes from two trees"), "{e}");
     assert_eq!(fs::read_to_string(dst.join("y.h")).unwrap(), "y", "a refused stage leaves the last tree in place");
+    // A failed rename into `dst` restores `dst` from its backup instead of leaving `dst` deleted.
+    let backup = base.join("out/.include.bak");
+    let missing_tmp = base.join("out/.include.missing");
+    assert!(swap_dir(&missing_tmp, &dst, &backup).is_err(), "rename of missing staging dir fails");
+    assert_eq!(fs::read_to_string(dst.join("y.h")).unwrap(), "y", "previous tree restored after failed swap");
+    assert!(!backup.exists(), "backup was moved back into place");
+    // Staging an empty file set replaces `dst` cleanly with an empty directory and leaves no backup behind.
+    assert_eq!(stage_tree(&dst, &[]), Ok(0));
+    assert!(files_below(&dst).unwrap().is_empty());
+    let leftovers: Vec<String> = fs::read_dir(base.join("out")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(leftovers, ["include"]);
     fs::remove_dir_all(&base).unwrap();
+}
+
+/// no spec clause (tooling): 64 configurations fit in a `u64` mask without shifting by 64 (`all_mask(64) == u64::MAX`).
+#[test]
+fn sixty_four_configurations_fit_in_masks() {
+    assert_eq!(all_mask(0), 0);
+    assert_eq!(all_mask(1), 1);
+    assert_eq!(all_mask(63), (1u64 << 63) - 1);
+    assert_eq!(all_mask(64), u64::MAX);
+    let ids: Vec<String> = (0..64).map(|i| format!("c{i}")).collect();
+    let mut values = vec![vec![0i64; LEVEL_COLS.len()]; 64];
+    let gnu_col = LEVEL_COLS.iter().position(|c| c.0 == "gnu").unwrap();
+    values[63][gnu_col] = 1;
+    let lv = Levels { ids, values, reject: 0 };
+    assert_eq!(mask_of(&lv, "*").unwrap(), u64::MAX);
+    assert_eq!(mask_of(&lv, "c0,c63").unwrap(), 1u64 | (1u64 << 63));
+    assert_eq!(mask_of(&lv, "!c63").unwrap(), u64::MAX ^ (1u64 << 63));
+    assert_eq!(condition(&lv, 1u64 << 63, u64::MAX).as_deref(), Some("defined __USE_GNU"));
+}
+
+/// no spec clause (tooling): inline `@@...(` directives expand every closed call and return an error on an unclosed call.
+#[test]
+fn unclosed_inline_directives_fail() {
+    let mut line = String::from("#define X (@@value(A) + @@value(B))");
+    expand_inline(&mut line, "x.h", "@@value(", |n| format!("val_{n}")).unwrap();
+    assert_eq!(line, "#define X (val_A + val_B)");
+    for tag in ["@@attrs(", "@@value(", "@@spelling(", "@@addr(", "@@init("] {
+        let mut bad = format!("#define X {tag}NAME");
+        let err = expand_inline(&mut bad, "x.h", tag, |_| "42".into()).unwrap_err();
+        assert!(err.contains("unclosed") && err.contains(tag), "{tag}: {err}");
+    }
 }
 
 // no spec clause: decision D-X.107 (R-H1, `__NIJI__` is always defined) under the libniji rename

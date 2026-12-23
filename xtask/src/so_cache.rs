@@ -63,12 +63,11 @@ const TRACE_MAGIC: &str = "niji so trace cache 1";
 const KEEP_SETS: usize = 3;
 /// Traces kept (about 0.2 MB each).
 const KEEP_TRACES: usize = 4;
-/// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below. `LANG`
-/// is not one: a build under `C` and one under `en_US.UTF-8` make the same bytes; nor `LC_CTYPE`: a build with
-/// `C.UTF-8` (which python3 sets for its children when LANG is unset or `C`, so in the gate's products step run by
-/// `tools/so_view.py`) and one without it make the same bytes (D-X.277).
+/// Variables that change what the build makes, besides those of `layout_verdict` and the prefixed ones below.
+/// Locale variables (`LANG`, `LANGUAGE`, `LC_*`) are not key inputs: product build children pin `LC_ALL=C.UTF-8`
+/// and clear inherited locale overrides ([`crate::so::pin_locale`]).
 const ENV_EXTRA: &[&str] = &[
-    "AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "LC_ALL", "LC_COLLATE", "PYTHONPATH",
+    "AR", "CFLAGS", "CPPFLAGS", "LDFLAGS", "SOURCE_DATE_EPOCH", "HOTTEXT_GDB", "PYTHONPATH",
     "PYTHONHASHSEED", "TZ", "SHELL",
 ];
 /// Every variable with one of these prefixes is a key input (`NIJI_FULL_PROFILE`, `NIJI_LAYOUT_TRACE`, the plants
@@ -147,7 +146,7 @@ const JOBS_ENV: &str = "CARGO_BUILD_JOBS";
 /// the same bytes; [`JOBS_ENV`] sets cargo's parallelism, and builds at 6 and 60 jobs make the same bytes (D-X.277);
 /// [`crate::tracedset::BASE_ENV`] is read after the build (D-X.276).
 /// So a strict build, a gate's build in its view and a plain `cargo xtask so` share their entries. Unprefixed
-/// variables left out of the key are those [`ENV_EXTRA`] does not name (`LANG`, `LC_CTYPE`).
+/// variables left out of the key are those [`ENV_EXTRA`] does not name (`LANG`, `LANGUAGE`, `LC_*`).
 const NOT_KEY_ENV: &[&str] = &[READS_ENV, VIEW_ENV, VIEW_OUTSIDE_ENV, JOBS_ENV, crate::tracedset::BASE_ENV];
 
 /// The names of the set variables a key may take: all but [`NOT_KEY_ENV`]. Every key part takes its names from here,
@@ -316,7 +315,12 @@ pub(crate) fn probe_lines(root: &Path, cc: &str) -> Result<Vec<String>, String> 
     }
     let mut out = Vec::new();
     for p in probes {
-        let o = std::process::Command::new(cc).args(["-E", "-std=gnu17", "-O2"]).arg(root.join(&p)).current_dir(root).output().map_err(|e| format!("{cc} -E {p}: {e}"))?;
+        let o = crate::so::command(cc)
+            .args(["-E", "-std=gnu17", "-O2"])
+            .arg(root.join(&p))
+            .current_dir(root)
+            .output()
+            .map_err(|e| format!("{cc} -E {p}: {e}"))?;
         let body = if o.status.success() { sha256_text(&String::from_utf8_lossy(&o.stdout))? } else { "does-not-preprocess".into() };
         out.push(format!("probe {p} {body}"));
     }
@@ -1334,10 +1338,10 @@ mod tests {
         // LANG and CARGO_BUILD_JOBS (D-X.277), is a hit on that entry.
         let f = fx("gate-then-plain");
         let root = f.root.display().to_string();
-        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5"), (JOBS_ENV, "6"), ("LC_CTYPE", "C.UTF-8")];
+        let gate = [(READS_ENV, READS_KEY), (VIEW_ENV, root.as_str()), (VIEW_OUTSIDE_ENV, "5"), (JOBS_ENV, "6"), ("LC_CTYPE", "C.UTF-8"), ("LC_ALL", "C")];
         let stored = build_and_store(&f, &gate, "fast traced");
         clear(&f);
-        let shell = [("LANG", "en_US.UTF-8"), (JOBS_ENV, "60")];
+        let shell = [("LANG", "en_US.UTF-8"), ("LC_ALL", "de_DE.UTF-8"), ("LC_COLLATE", "en_US.UTF-8"), ("LANGUAGE", "de"), (JOBS_ENV, "60")];
         assert!(present_of(&f, &shell, "fast traced"), "a plain build must see the gate's set");
         let plain = Sets { dir: f.root.join(DIR).join("sets"), key: set_key_of(&f, &shell, "fast traced"), text: String::new(), test: f.root.join(crate::so::TEST_DIR) };
         assert_eq!(plain.key, stored.key, "a plain build must take the gate's key");

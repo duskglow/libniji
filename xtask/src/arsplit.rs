@@ -1088,7 +1088,7 @@ pub fn split_archive(path: &Path, anchors: &[&str]) -> Result<Stats, String> {
     }
     fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))?;
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-    let st = std::process::Command::new(&ar).arg("s").arg(path).status().map_err(|e| format!("{ar}: {e}"))?;
+    let st = crate::so::command(&ar).arg("s").arg(path).status().map_err(|e| format!("{ar}: {e}"))?;
     if !st.success() {
         return Err(format!("{ar} s {}: {st}", path.display()));
     }
