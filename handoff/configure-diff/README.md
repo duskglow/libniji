@@ -17,6 +17,7 @@ three runs are compared per probe.
 | `extract.py` | build host | probe answers per side: autoconf cache and output variables, generated headers, perl `config.sh`, meson checks, CMake cache |
 | `diff.py` | build host | per package probes compared / noisy (stockA != stockB) / differing (stock agrees with itself, libniji differs) |
 | `after.sh` | build host | after the configure runs: extract, diff, the one rerun of a package whose difference may be a killed conftest, the final diff, `differing.tar` |
+| `merge.sh` | build host | combine `-S K/N` shard dirs into one run dir, then run `after.sh` and `diff.py --sides stockA,stockB` |
 | `signals.py` | build host | the differing packages with a config.log check whose conftest ended by a signal on a side while the check's result differs between sides |
 | `test_rerun.py` | build host / gate | the rerun and the kept tars on a recorded config.log pair (`xtask/tests/snapshot_validate.rs` runs it) |
 | `why.py` | build host | the config.log (or meson-log) blocks of one probe on both sides: command, compiler messages, test program |
@@ -40,6 +41,22 @@ Outputs in the run dir: `summary.txt` (per package), `diff.tsv` (every differing
 (status, build-dep, source and configure logs, the probe files). A later snapshot story reruns it with its own
 debs and expects 0 libniji-class rows in `diff.tsv` beyond the recorded differences listed in
 `handoff/CONFIGURE-DIFF-report.md`.
+
+## Sharding and merging (`-S K/N` and `merge.sh`)
+
+A large package list can be split deterministically across `N` parallel jobs on the same host class (keeping CPU
+flags and configure probes identical to a single serial run):
+
+    sh cdiff.sh -m <mirror> -k <keyring> -d <debdir> -o <rundir> -j <P> -S 0/2 <pkglist>
+    sh cdiff.sh -m <mirror> -k <keyring> -d <debdir> -o <rundir> -j <P> -S 1/2 <pkglist>
+    sh merge.sh <rundir> 2 <P>
+
+Each shard `k` builds or reuses `<rundir>/base.tar` safely under lock, configures only packages with
+`index % N == k` (round-robin over the normalised `pkglist`) inside `<rundir>/shard-<k>`, runs `extract.py`, and
+skips `after.sh`. `merge.sh` verifies all `N` shards completed against the same `pkglist`, combines `pkgs/` and
+`probes/` into `<rundir>`, runs `after.sh` (`extract.py --missing`, `diff.py`, `signals.py`, one-time rerun,
+`diff.py --rerun`, `differing.tar`), and runs `diff.py --sides stockA,stockB`, producing outputs identical to a
+single serial run.
 
 ## A conftest ended by a signal: one rerun (CDIFF-RERUN-ON-SIGNAL)
 

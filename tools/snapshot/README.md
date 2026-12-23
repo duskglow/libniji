@@ -43,3 +43,38 @@ $V verdict --state S                                           # verdict.json + 
 The first line of `report.txt` is `SNAPSHOT-READY <sha>` or `NOT-READY: <steps>`. A step stops the snapshot when it
 is blocking and did not pass, or when it shows a difference that no `allowed.toml` entry records. A non-blocking
 failure is listed as advisory.
+
+## Host kit script contracts
+
+The host kits hold the per-step scripts referenced by `steps.toml`. Scripts on the critical path obey these contracts:
+
+* `source.sh` (copied from `tools/snapshot/kit/source.sh`, step `source`, `needs = []`, blocking): runs two
+  `tools/deb/source.sh` passes in parallel using `$SNAP_KIT/debs/source-work-1` and `source-work-2`, verifies both
+  produce identical sha256 sums, writes `{kit}/debs/source`, cleans both work dirs, and prints `SOURCE: RESULT bad=0|1`.
+  Reads only `$SNAP_ROLE`.
+* `debs.sh` (step `debs`, `needs = ["source"]`, blocking): builds and proves only the staged 9 `.debs` from
+  `{kit}/debs/source/*.dsc` (`dpkg-buildpackage` plain `.dsc` byte-identical to `tools/deb/build.sh` system and coexist,
+  `check-system`, `check-symbols`, `check`, `mvec`, `dbg`), writes `{kit}/debs.sha`, and prints a result line with
+  `bad=0|1`. Does not run the binNMU or `rustc-web` proof builds.
+* `debs-nmu.sh` (step `debs-nmu`, `needs = ["debs"]`, blocking): runs the `+0yohane1` binNMU proof build of
+  `{kit}/debs/source/*.dsc`, version checks, `check-system.sh --binnmu`, `manifest.py check coexist --binnmu`, and
+  `reprepro`, printing a result line with `bad=0|1`.
+* `debs-web.sh` (step `debs-web`, `needs = ["debs"]`, blocking): runs the `rustc-web` proof build of
+  `{kit}/debs/source/*.dsc` and the CPU-model/`x86.c.o`/`.init_array` comparison against step `debs`'s plain `.dsc`
+  `.debs`, printing a result line with `bad=0|1`.
+* `plants.sh` (step `plants`, `needs = ["smoke"]`, blocking), `gate.sh` (step `gate`, `needs = ["smoke"]`, blocking),
+  and `heapnode.sh` (step `heapnode`, `needs = ["smoke"]`): run against the role tree and `smoke`'s built products;
+  they do not read `.deb` files.
+* `g14bs3.sh` (step `g14bstock`, `needs = []`): runs the stock trixie gcc-14 bootstrap control without requiring
+  `{kit}/debs/system` or `{kit}/tree`.
+* Reference steps (`ysd-ref`, `drp-ref`, `y6r-ref`, `y13s-ref`, `y13v-ref`, `y21-ref`, `needs = []`): read only
+  `{prev_kit}/debs/system` (never `{kit}/debs` or `{kit}/tree`).
+* `run-cdiff-shard.sh <rundir> <k> <n>` (steps `cdiff-0`, `cdiff-1`, `class = "skylake-sp"`, `needs = ["relay"]`,
+  blocking): invokes `handoff/configure-diff/cdiff.sh -S <k>/<n> -o <rundir> ...` to configure and extract shard `k`
+  of `n` into `<rundir>/shard-<k>` (sharing `<rundir>/base.tar` safely under lock), without running `after.sh`.
+* `merge-cdiff.sh <rundir> <n>` (step `cdiff`, `class = "skylake-sp"`, `needs = ["cdiff-0", "cdiff-1"]`, blocking):
+  invokes `handoff/configure-diff/merge.sh <rundir> <n> [parallel]` to combine `<rundir>/shard-0..shard-(n-1)` into
+  `<rundir>`, run `after.sh` (`extract.py --missing`, `diff.py`, `signals.py`, one-time signal rerun, `diff.py --rerun`,
+  `differing.tar`), and run `diff.py --sides stockA,stockB`. `cdiff-0`, `cdiff-1`, and `cdiff` share `{ram}/cdiff`
+  (without `-{attempt}`) so retrying a single shard or the merge step always reuses the same directory.
+* `validate.sh` (step `lint`) and `ybuild/build.sh` (step `ybuild`): stay gated on `relay` and read `{kit}/debs`.

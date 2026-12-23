@@ -15,7 +15,11 @@ H=$(cd "$(dirname "$0")" && pwd)
 R=${1:?run dir}
 J=${2:-8}
 PKG=${CDIFF_PKG:-$H/pkg.sh}
-python3 "$H/extract.py" "$R"
+if [ "${CDIFF_EXTRACTED:-0}" = 1 ]; then
+    python3 "$H/extract.py" --missing "$R"
+else
+    python3 "$H/extract.py" "$R"
+fi
 python3 "$H/diff.py" "$R" > /dev/null
 rm -rf "$R/rerun"
 python3 "$H/signals.py" "$R" > "$R/rerun.list" || { echo "cdiff: signals.py failed"; exit 1; }

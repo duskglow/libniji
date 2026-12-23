@@ -688,8 +688,15 @@ def plan_state(steps, params, state):
 
 def prev_wall(params, sid):
     """The step's wall seconds in the previous snapshot (0 if unknown): ready steps start longest first, so a capped
-    class does not leave its longest step (the configure diff, two hours) queued behind short ones."""
-    s = read_stamp(params["prev_state"], sid) if params.get("prev_state") else None
+    class does not leave its longest step (the configure diff) queued behind short ones. A sharded step (<base>-<k>)
+    absent from the previous snapshot falls back to <base>'s previous wall time."""
+    if not params.get("prev_state"):
+        return 0.0
+    s = read_stamp(params["prev_state"], sid)
+    if s is None:
+        m = re.fullmatch(r"(.+)-\d+", sid)
+        if m:
+            s = read_stamp(params["prev_state"], m.group(1))
     return float((s or {}).get("wall") or 0)
 
 

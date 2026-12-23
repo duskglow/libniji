@@ -40,30 +40,54 @@ needs = ["source"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/debs.sha"]
-note = """the .debs the snapshot validates and stages: built from step source's .dsc (dpkg-buildpackage) in a clean,
-offline trixie root with the minimum rustc (owner 11-30; coordinator #9060); in the same root tools/deb/build.sh (both
-flavours) on the same tree must give byte-identical .debs, else bad. debs.sha covers the .debs and the source package"""
+note = """the staged 9 .debs the snapshot validates and releases: built from step source's .dsc (dpkg-buildpackage)
+in a clean, offline trixie root with the minimum rustc; in the same root tools/deb/build.sh (both flavours) on the
+same tree must give byte-identical .debs, else bad. Runs check-system, check-symbols, check, mvec and dbg, and
+writes debs.sha covering the .debs and the source package"""
+
+[[step]]
+id = "debs-nmu"
+area = "role"
+class = "role"
+kind = "build"
+script = "debs-nmu.sh"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+note = """proof-only +0yohane1 binNMU build of step source's .dsc, version checks, check-system --binnmu,
+manifest.py check coexist --binnmu and reprepro; blocking, runs off the relay critical path"""
+
+[[step]]
+id = "debs-web"
+area = "role"
+class = "role"
+kind = "build"
+script = "debs-web.sh"
+needs = ["debs"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+note = """proof-only rustc-web build of step source's .dsc and CPU-model/x86.c.o/.init_array comparison against
+step debs' plain .dsc .debs; blocking, runs off the relay critical path"""
 
 [[step]]
 id = "source"
 area = "role"
 class = "role"
 kind = "build"
-needs = ["smoke"]
+needs = []
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 outputs = ["{kit}/debs/source"]
-note = """the Debian source package of the head (tools/deb/source.sh, twice: identical) into {kit}/debs/source, for
-stage-release.sh to attach beside the .debs and for step debs to build them from; the kit script is
-tools/snapshot/kit/source.sh (copy it into the role kit once). Blocking: owner 11-30, the snapshots after
-MALLOC-SECCOMP-SSHD's build their .debs from this .dsc in a trixie root (debian/rules)"""
+note = """the Debian source package of the head (tools/deb/source.sh, twice in parallel: identical) into
+{kit}/debs/source, for stage-release.sh to attach beside the .debs and for step debs to build them from; the kit
+script is tools/snapshot/kit/source.sh (copy it into the role kit once). Reads only the role source tree"""
 
 [[step]]
 id = "gate"
 area = "role"
 class = "role"
 kind = "gate"
-needs = ["debs"]
+needs = ["smoke"]
 blocking = true
 pass = ["rc == 0", "bad == 0"]
 
@@ -72,7 +96,7 @@ id = "plants"
 area = "role"
 class = "role"
 kind = "plants"
-needs = ["debs"]
+needs = ["smoke"]
 blocking = true
 pass = ["rc == 0", "survived == 0", "caught > 0"]
 # caught: the summary's total only ("6 CAUGHT,"), not its later "0 CAUGHT (timeout)" field, which the last-match
@@ -83,15 +107,15 @@ extract = { survived = '(\d+) SURVIVED', caught = '(\d+) CAUGHT,' }
 id = "heapnode"
 area = "role"
 class = "role"
-needs = ["debs"]
+needs = ["smoke"]
 results = '^test \S+ \.\.\. FAILED'
-note = "rc 101 by design: one known failing test (#21); the failing names are compared"
+note = "rc 101 by design: one known failing test; the failing names are compared"
 
 [[step]]
 id = "relay"
 area = "role"
 class = "agent"
-needs = ["debs"]
+needs = ["smoke", "debs"]
 blocking = true
 pass = ["rc == 0"]
 note = """copies the role's tree, products and debs to the skylake-sp and zen1 kits, sha256-checked there, each .sha
@@ -445,7 +469,7 @@ class = "skylake-sp"
 script = "yu/pkgsrc2.sh"
 args = ["systemd", "{ram}/ysd-ref-{attempt}", "yu/hook-sd.sh"]
 env = { NIJI_DEBS = "{prev_kit}/debs/system" }
-needs = ["relay"]
+needs = []
 note = "control on the previous snapshot's debs"
 
 [[step]]
@@ -463,26 +487,48 @@ area = "units"
 class = "zen1"
 script = "g14bs3.sh"
 args = ["debs/system", "logs-g14bs3"]
-needs = ["pull"]
+needs = []
 
 # ---------------------------------------------------------------- 7 configure diff
+[[step]]
+id = "cdiff-0"
+area = "configure"
+class = "skylake-sp"
+script = "run-cdiff-shard.sh"
+args = ["{ram}/cdiff", "0", "2"]
+needs = ["relay"]
+blocking = true
+pass = ["rc == 0"]
+note = "configure diff shard 0 of 2 on skylake-sp; shares {ram}/cdiff with cdiff-1 and cdiff so retries keep the same shard dir"
+
+[[step]]
+id = "cdiff-1"
+area = "configure"
+class = "skylake-sp"
+script = "run-cdiff-shard.sh"
+args = ["{ram}/cdiff", "1", "2"]
+needs = ["relay"]
+blocking = true
+pass = ["rc == 0"]
+note = "configure diff shard 1 of 2 on skylake-sp; shares {ram}/cdiff with cdiff-0 and cdiff so retries keep the same shard dir"
+
 [[step]]
 id = "cdiff"
 area = "configure"
 class = "skylake-sp"
-script = "run-cdiff2.sh"
-args = ["{ram}/cdiff-{attempt}"]
-needs = ["relay"]
+script = "merge-cdiff.sh"
+args = ["{ram}/cdiff", "2"]
+needs = ["cdiff-0", "cdiff-1"]
 blocking = true
 pass = ["rc == 0", "probes > 0", "two-side > 0"]
 extract = { two-side = 'TWO-SIDE .*libniji-vs-both=(\d+)' }
 results = '^TWO-SIDE '
 masks = [['=\d+', '=N']]
 rows = { file = "diff.tsv", key = [0, 2, 6] }
-keep = ["{ram}/cdiff-{attempt}/diff.tsv", "{ram}/cdiff-{attempt}/rerun.tsv", "{ram}/cdiff-{attempt}/signals.tsv",
-        "{ram}/cdiff-{attempt}/differing.tar"]
-outputs = ["{ram}/cdiff-{attempt}/diff.tsv"]
-note = "scratch in the class's RAM dir (run refuses a ram dir that is not RAM; on disk it was disk-bound), the rows kept in the state dir; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv. A differing package whose check's conftest ended by a signal is rerun once (rerun.tsv, signals.tsv); each differing package's out/*.tar is kept in differing.tar"
+keep = ["{ram}/cdiff/diff.tsv", "{ram}/cdiff/rerun.tsv", "{ram}/cdiff/signals.tsv",
+        "{ram}/cdiff/differing.tar"]
+outputs = ["{ram}/cdiff/diff.tsv"]
+note = "merges cdiff-0 and cdiff-1 in the class's RAM dir, runs extract/diff/signals/rerun/differing.tar and stockA-vs-stockB; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
 
 # ---------------------------------------------------------------- 8 package units and builds
 [[step]]
@@ -591,7 +637,7 @@ area = "packages"
 class = "skylake-sp"
 script = "drp.sh"
 args = ["{prev_kit}/debs/system", "logs-drp-ref"]
-needs = ["relay"]
+needs = []
 
 [[step]]
 id = "dyn22"
@@ -718,7 +764,7 @@ area = "packages"
 class = "skylake-sp"
 script = "y6r.sh"
 args = ["{prev_kit}/debs/system", "logs-y6r-ref"]
-needs = ["relay"]
+needs = []
 
 [[step]]
 id = "y10"
@@ -750,7 +796,7 @@ area = "packages"
 class = "skylake-sp"
 script = "y13s.sh"
 args = ["{prev_kit}/debs/system", "logs-y13s-ref"]
-needs = ["relay"]
+needs = []
 
 [[step]]
 id = "y13v"
@@ -764,7 +810,7 @@ area = "packages"
 class = "skylake-sp"
 script = "y13v.sh"
 args = ["{prev_kit}/debs/system", "logs-y13v-ref"]
-needs = ["relay"]
+needs = []
 
 [[step]]
 id = "y14"
@@ -809,7 +855,7 @@ area = "packages"
 class = "skylake-sp"
 script = "y21.sh"
 args = ["{prev_kit}/debs/system", "logs-y21-ref"]
-needs = ["relay"]
+needs = []
 
 [[step]]
 id = "y23"
