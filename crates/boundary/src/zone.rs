@@ -138,20 +138,39 @@ pub fn localtime_r(t: i64) -> KResult<struct_tm> {
     local_in(current(), t)
 }
 
+/// Write every field of `tm` into `out` individually rather than via `*out = tm`: an aggregate
+/// Rust copy of `struct_tm` overwrites the 4 bytes of alignment padding between `tm_isdst` and
+/// `tm_gmtoff` with uninitialised stack bytes, leaking stack contents and breaking callers that
+/// `memset` and `memcmp` whole `struct tm` values (such as Perl's `Configure` probe).
+#[inline]
+pub(crate) fn write_tm(out: &mut struct_tm, tm: struct_tm) {
+    out.tm_sec = tm.tm_sec;
+    out.tm_min = tm.tm_min;
+    out.tm_hour = tm.tm_hour;
+    out.tm_mday = tm.tm_mday;
+    out.tm_mon = tm.tm_mon;
+    out.tm_year = tm.tm_year;
+    out.tm_wday = tm.tm_wday;
+    out.tm_yday = tm.tm_yday;
+    out.tm_isdst = tm.tm_isdst;
+    out.tm_gmtoff = tm.tm_gmtoff;
+    out.tm_zone = tm.tm_zone;
+}
+
 /// `mktime`: the instant of `tm` in the local zone (an implicit `tzset`); `tm` is normalised
 /// on success and left alone on failure.
 pub fn mktime(tm: &mut struct_tm) -> KResult<i64> {
     let z = implicit();
     let f = pack::fields(tm);
     let (t, l) = if z.resolve_uses_period(&f) { with_period(|p| z.resolve_cached(&f, tm.tm_isdst, p)) } else { z.resolve(&f, tm.tm_isdst) }?;
-    *tm = pack::tm(&l.civil, l.isdst, l.offset, addr(z.name_z(l.name)));
+    write_tm(tm, pack::tm(&l.civil, l.isdst, l.offset, addr(z.name_z(l.name))));
     Ok(t)
 }
 
 /// `timegm`: the instant of `tm` read as UTC; `tm` is normalised on success.
 pub fn timegm(tm: &mut struct_tm) -> KResult<i64> {
     let (t, c) = time::timegm(&pack::fields(tm))?;
-    *tm = pack::tm(&c, false, 0, addr(GMT));
+    write_tm(tm, pack::tm(&c, false, 0, addr(GMT)));
     Ok(t)
 }
 
@@ -175,7 +194,7 @@ pub fn resolve(f: &time::Fields, isdst: i32) -> KResult<(i64, time::Local, &'sta
 /// Store a result in the caller's `struct tm`: its address.
 pub fn store_tm(out: Option<&mut struct_tm>, r: KResult<struct_tm>) -> KResult<usize> {
     let out = out.ok_or(Errno::EFAULT)?;
-    *out = r?;
+    write_tm(out, r?);
     Ok(core::ptr::from_mut(out).expose_provenance())
 }
 

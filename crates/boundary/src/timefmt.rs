@@ -251,7 +251,7 @@ pub fn getdate_r(s: KResult<&[u8]>, res: Option<&mut struct_tm>) -> i32 {
     let Some(res) = res else { return getdate::INVALID };
     match resolve(s) {
         Ok(tm) => {
-            *res = tm;
+            zone::write_tm(res, tm);
             0
         }
         Err(e) => e,

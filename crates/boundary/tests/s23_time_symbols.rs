@@ -1686,3 +1686,70 @@ fn child_report(o: &std::process::Output) -> String {
     };
     format!("exit {:?}\n--- stdout ---\n{}\n--- stderr ---\n{}", o.status, tail(&o.stdout), tail(&o.stderr))
 }
+
+#[inline(never)]
+fn dirty_stack(seed: u8) -> u8 {
+    let mut buf = [seed; 1024];
+    core::hint::black_box(&mut buf);
+    buf[seed as usize & 1023]
+}
+
+/// s23_5_c_2, s23_5_c_3: `localtime_r`, `gmtime_r`, `mktime`, `timegm`, and `getdate_r` write
+/// fields individually without clobbering the 4 bytes of alignment padding between `tm_isdst`
+/// (offset 32) and `tm_gmtoff` (offset 40) with uninitialised stack bytes, so callers that
+/// `memset` and `memcmp` whole `struct tm` values (such as Perl's `Configure` probe for
+/// `d_localtime_r_needs_tzset`) see deterministic bytes across calls.
+#[test]
+fn s23_5_c_2_time_writers_preserve_alignment_padding() {
+    const PAD_START: usize = core::mem::offset_of!(struct_tm, tm_isdst) + size_of::<i32>();
+    const PAD_END: usize = core::mem::offset_of!(struct_tm, tm_gmtoff);
+    assert_eq!((PAD_START, PAD_END), (36, 40), "expected 4-byte padding between tm_isdst and tm_gmtoff");
+
+    #[repr(C, align(8))]
+    struct RawTm([u8; size_of::<struct_tm>()]);
+
+    fn check_pad(fill: u8, f: impl FnOnce(&mut struct_tm)) -> [u8; size_of::<struct_tm>()] {
+        let mut raw = RawTm([fill; size_of::<struct_tm>()]);
+        // SAFETY: `RawTm` has the exact size and alignment of `struct_tm` and all bit patterns are
+        // valid for every integer/usize field of `struct_tm`.
+        let tm = unsafe { &mut *core::ptr::from_mut(&mut raw.0).cast::<struct_tm>() };
+        f(tm);
+        assert_eq!(&raw.0[PAD_START..PAD_END], &[fill; 4], "padding bytes 36..40 were clobbered");
+        raw.0
+    }
+
+    zoned("s23_5_c_2_time_writers_preserve_alignment_padding", || {
+        let t = 1_700_000_000i64;
+        set_tz("GMT-5");
+        let _ = core::hint::black_box(dirty_stack(0xa5));
+        let tm_e = check_pad(0x00, |out| {
+            assert!(!s::localtime_r(Some(&t), Some(out)).is_null());
+        });
+        set_tz("GMT+5");
+        let _ = core::hint::black_box(dirty_stack(0x3c));
+        let tm_w = check_pad(0x00, |out| {
+            assert!(!s::localtime_r(Some(&t), Some(out)).is_null());
+        });
+        assert_eq!(tm_e, tm_w, "localtime_r without tzset must yield bit-identical struct tm bytes");
+
+        for fill in [0x00u8, 0x5au8] {
+            let _ = core::hint::black_box(dirty_stack(fill ^ 0xff));
+            let _ = check_pad(fill, |out| {
+                assert!(!s::gmtime_r(Some(&t), Some(out)).is_null());
+            });
+            let _ = check_pad(fill, |out| {
+                *out = struct_tm { tm_mday: 15, tm_mon: 5, tm_year: 124, tm_isdst: -1, ..tm_zero() };
+                // Re-stamp padding after aggregate test setup.
+                let bytes = unsafe { core::slice::from_raw_parts_mut(core::ptr::from_mut(out).cast::<u8>(), size_of::<struct_tm>()) };
+                bytes[PAD_START..PAD_END].fill(fill);
+                assert_ne!(s::mktime(Some(out)), -1);
+            });
+            let _ = check_pad(fill, |out| {
+                *out = struct_tm { tm_mday: 15, tm_mon: 5, tm_year: 124, tm_isdst: 0, ..tm_zero() };
+                let bytes = unsafe { core::slice::from_raw_parts_mut(core::ptr::from_mut(out).cast::<u8>(), size_of::<struct_tm>()) };
+                bytes[PAD_START..PAD_END].fill(fill);
+                assert_ne!(s::timegm(Some(out)), -1);
+            });
+        }
+    });
+}
