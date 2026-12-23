@@ -10,7 +10,7 @@
 //! `niji::pattern::{fnmatch, glob, wordexp}` (with a virtual tree and a shell in the test) and
 //! the exports.
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::bool_assert_comparison, missing_docs)]
 
 
@@ -234,7 +234,7 @@ fn s14_1_g_3() {
 #[test]
 fn k_sort_stable_ordered_input() {
     // Trace: D-14.1
-    // Ordered input costs one comparison per element on both paths (WL-HOT-MAKE: the comparator
+    // Ordered input costs one comparison per element on both paths (the comparator
     // is the caller's function, so comparisons are the cost).
     for n in [2u32, 20, 32, 33, 1000] {
         let mut v = ints(&(0..n).collect::<Vec<u32>>());
@@ -257,7 +257,7 @@ fn k_sort_stable_ordered_input() {
 #[test]
 fn k_sort_stable_descending_input() {
     // Trace: D-14.1
-    // Strictly descending input costs one comparison per element (QSORT-MERGE-INDEX), on the
+    // Strictly descending input costs one comparison per element, on the
     // stack and heap paths; descending runs with ties and descending prefixes still sort stably.
     for n in [9u32, 16, 17, 20, 33, 85, 86, 1000, 5000] {
         let mut v = ints(&(0..n).rev().collect::<Vec<u32>>());
@@ -842,7 +842,7 @@ fn s14_9_c_3() {
 /// the longest possible string (a null string being longer than no match), and `regexec`
 /// reports subexpressions by its rules (the last match of a repeated group; -1 for a group that
 /// did not take part, including a group nested in a repetition whose last iteration did not take
-/// it). Clarified 2026-10-03 (owner ruling, `spec/behaviour/regex-submatch-analysis.md`): glibc
+/// it). Per `spec/behaviour/regex-submatch-analysis.md`, glibc
 /// selects subexpressions by alternation priority instead.
 #[test]
 fn s14_9_g_0() {
@@ -877,7 +877,7 @@ fn s14_9_g_0() {
         let time = |n: usize| {
             let subj = if pat.contains('x') { "x".repeat(n) } else { "a".repeat(n) };
             // CPU time of this thread (/proc/thread-self/schedstat, ns on a CPU), not wall time: under load a
-            // run is descheduled for whole seconds (measured 7-15x "ratios" with 64 busy loops on 32 CPUs, FLAKES-4).
+            // run can be descheduled for whole seconds under contention.
             // The fastest of 5 runs: a disturbed run only adds time (cache and SMT contention, steal).
             let on_cpu = || -> f64 {
                 let st = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
@@ -891,8 +891,7 @@ fn s14_9_g_0() {
                 })
                 .fold(f64::MAX, f64::min)
         };
-        // A subject 4 times as long: linear time is 4 times (HYGIENE-1: measured with doubling, a linear matcher
-        // reads 2 and a quadratic one 4, so a bound of 4 caught nothing and load noise crossed it); quadratic is
+        // A subject 4 times as long: linear time is 4x (giving clear headroom over load noise); quadratic is
         // 16 times. The bound of 9 sits between, with a floor for timer granularity on the short run.
         let (t1, t2) = (time(2000), time(8000));
         eprintln!("s14_9_g_0 {pat}: {t1:.4} s at 2000, {t2:.4} s at 8000 (x{:.1})", t2 / t1.max(1e-9));
@@ -923,7 +922,7 @@ fn s14_9_f_0() {
     assert_eq!(code("*a", E), 13, "REG_BADRPT");
     let nest = |n: usize| "(".repeat(n) + "a" + &")".repeat(n);
     assert_eq!(code(&nest(200), E), 0, "200 nested groups");
-    // No nesting limit (REGCOMP-DEEP-NESTING): deep trees compile, as the reference's do.
+    // No fixed nesting limit: deep trees compile, as the reference's do.
     assert_eq!(code(&nest(300), E), 0, "300 nested groups");
     assert_eq!(code(&("a".to_string() + &"*".repeat(300)), E), 0, "300 repetitions of one operand");
     // Stacked `+` levels are compiled as written but grow linearly, one copy of the operand per
@@ -1294,7 +1293,7 @@ mod pat {
 /// unterminated never matches as a class.
 #[test]
 fn fnmatch_class_names_empty_unknown_unterminated() {
-    // Trace: no spec clause (regression guard for the class-name dispatch speed-up, PERF-FNMATCH-CLASS); D-14.5.
+    // Trace: no spec clause (regression guard for class-name dispatch); D-14.5.
     use pat::*;
     let texts: [&str; 8] = ["a", "x", "-", ":", "1", "[", "]", ""];
     // (pattern, the texts among `texts` that match)
@@ -1456,7 +1455,7 @@ fn s14_7_c_2_6() {
     assert_eq!((f("*(a)", "x(a)", 0, &cl), f("?(a", "?(a", x, &cl), f("@(a\\|b)", "a", x, &cl)), (0, 0, 1), "without the flag, or unterminated, the operators are ordinary; `|` is not escapable");
     assert_eq!((f("!(x)", "a/b", fm::PATHNAME | x, &cl), f("*(a/b)", "a/b", fm::PATHNAME | x, &cl), f("!(x)", ".a", fm::PERIOD | x, &cl), f("*(x)", ".a", fm::PERIOD | x, &cl)), (0, 0, 0, 1));
     // Polynomial time, whatever the pattern (no backtracking).
-    // A work count, not a clock (WALLCLOCK-ASSERT-SWEEP): exact for these patterns and subject.
+    // A work count, not a clock: exact for these patterns and subject.
     let s = "a".repeat(400) + "b";
     let (p1, p2) = (fm::Pattern::new(b"*(a|aa|aaa)*(a|aa)c", x, &cl).unwrap(), fm::Pattern::new(b"*a*a*a*a*a*a*a*a*a*a*c", 0, &cl).unwrap());
     assert!(!p1.matches(s.as_bytes(), &cl).unwrap() && !p2.matches(s.as_bytes(), &cl).unwrap());
@@ -1483,7 +1482,7 @@ fn s14_7_g_0() {
 fn s14_7_f_0() {
     use niji_boundary::posix::s14_search as s;
     use pat::*;
-    // Extended groups nest as deep as the pattern allows (no limit of the parser's own, HL-13;
+    // Extended groups nest as deep as the pattern allows (no fixed parser depth limit;
     // fnmatch_differential, mod deep_nesting): only running out of memory is an error.
     let deep = "@(".repeat(100) + "a" + &")".repeat(100);
     assert_eq!(fm::fnmatch(deep.as_bytes(), b"a", fm::EXTMATCH, &c()), Ok(true));
@@ -1979,7 +1978,7 @@ fn s14_10_c_1() {
     // Special parameters: the program's arguments, the PID; $? $- $! stay literal.
     assert_eq!(w("$0 $1 ${2} $# $$ $? $- $! ${10}"), Ok(v(&["prog", "one", "two", "words", "2", "4242", "$?", "$-", "$!"])));
     assert_eq!(w("$@ \"$@\" \"$*\""), Ok(v(&["one", "two", "words", "one", "two words", "one two words"])));
-    // Arithmetic: every POSIX operator on signed 64-bit long (owner ruling 2026-10-03).
+    // Arithmetic: every POSIX operator on signed 64-bit long (D-14.5).
     for (e, r) in [("1+2", 3), ("7-10", -3), ("6*7", 42), ("7/2", 3), ("-7/2", -3), ("7%3", 1), ("-3%2", -1), ("1<<4", 16), ("-16>>2", -4), ("1<2", 1), ("2<=2", 1), ("3>4", 0), ("4>=4", 1), ("1==1", 1), ("1!=1", 0), ("5&3", 1), ("5^3", 6), ("5|3", 7), ("1&&0", 0), ("0||2", 1), ("1?2:3", 2), ("0?2:3", 3), ("-(2+3)", -5), ("+4", 4), ("~0", -1), ("!0", 1), ("!5", 0), ("2*(3+4)", 14), ("010", 8), ("0x1F", 31), ("0X10", 16), ("1?0?4:5:6", 5), ("2+3*4", 14), ("1-1-1", -1)] {
         assert_eq!(a(e), Ok(r), "$(({e}))");
     }
@@ -2010,7 +2009,7 @@ fn s14_10_c_2() {
     w_with(&mut sh, "$(echo ')') `echo \\`echo n\\``", 0).unwrap();
     let ran: Vec<&str> = sh.ran.iter().map(|(c, _)| c.as_str()).collect();
     assert_eq!(ran, ["echo ')'", "echo `echo n`"], "the command texts: a quoted `)` inside; backquotes nest with `\\``");
-    // WRDE_NOCMD: syntactic, fail closed, before anything is expanded (owner ruling): every form.
+    // WRDE_NOCMD: syntactic, fail closed, before anything is expanded: every form.
     for words in ["$(echo x)", "`echo x`", "\"$(echo x)\"", "\"`echo x`\"", "$(echo $(echo x))", "$((1+$(echo 1)))", "$((`echo 1`+1))", "\"$(($(echo 1)))\"", "${U:-$(echo x)}", "${X:-$(echo x)}", "${X:+$(echo x)}", "${P#$(echo x)}", "${U:-`echo x`}", "\"${X:-`echo x`}\"", "$()", "``", "a $(echo x) b", "${#X}$(echo x)", "$X $(echo x)", "$U $(echo x)"] {
         let mut sh = Sh::sample();
         assert_eq!(w_with(&mut sh, words, we::NOCMD | we::UNDEF), Err(4), "WRDE_CMDSUB for {words}");
@@ -2097,7 +2096,7 @@ fn s14_10_f_0() {
     for words in ["'", "\"", "`", "a\\", "\"\\", "$(", "$((", "$((1+2)", "${", "${X", "${X:-", "${U:-a{b", "${U:-'}", "${X:2}", "${X/a/z}", "${!X}", "${}", "${ X}", "${X:}", "${#}", "${#X:-}"] {
         assert_eq!(w(words), Err(5), "WRDE_SYNTAX for {words:?}");
     }
-    // Arithmetic errors (owner ruling): WRDE_SYNTAX, never a wrong value.
+    // Arithmetic errors: WRDE_SYNTAX, never a wrong value.
     for e in ["1/0", "1%0", "1<<64", "1<<-1", "1>>64", "1<<63", "9223372036854775807+1", "-9223372036854775807-2", "4294967296*4294967296", "-(-9223372036854775807-1)", "(-9223372036854775807-1)/-1", "(-9223372036854775807-1)%-1", "N=1", "N+=1", "N-=1", "N*=2", "N/=2", "N%=2", "N<<=1", "N>>=1", "N&=1", "N^=1", "N|=1", "N++", "N--", "2**3", "1,2", "08", "0x", "1+", "(1", "1)+(2", "a b", "X", "BAD", "Y"] {
         assert_eq!(a(e), Err(5), "$(({e}))");
     }
@@ -2170,7 +2169,7 @@ fn fz2_prefix_matches_agree() {
     assert!(pat.prefix_matches(b"ab", &Locale::C).unwrap().is_none(), "FNM_PERIOD is matched prefix by prefix");
 }
 
-// fnmatch work-count bounds (`Pattern::work`, WALLCLOCK-ASSERT-SWEEP); exact counts of today's matcher (linear: suffix 8000 is 4x suffix 2000); a bound one step lower fails.
+// fnmatch work-count bounds (`Pattern::work`); exact counts of the matcher (linear: suffix 8000 is 4x suffix 2000); a bound one step lower fails.
 const EXTGLOB_WORK: u64 = 5712;
 const PREFIX_WORK: u64 = 23440;
 const SUFFIX_WORK_2K: u64 = 12012;
@@ -2190,7 +2189,7 @@ fn fz2_prefix_removal_is_linear() {
         let r = w_with(&mut sh, words, 0).unwrap();
         assert_eq!(r.first().map_or(0, String::len), want, "{words}");
     }
-    // The speed is a work count on the pattern layer, not a clock (WALLCLOCK-ASSERT-SWEEP); quadratic
+    // The speed is a work count on the pattern layer, not a clock; quadratic
     // work would be about n/64 times this. The wordexp round trip above keeps only a hang guard.
     let value = ("a".repeat(n) + "\u{e9}b").into_bytes();
     let mut work = 0;
@@ -2204,7 +2203,7 @@ fn fz2_prefix_removal_is_linear() {
     t.end().assert_within(&format!("prefix removal over {n} bytes (hang guard)"), std::time::Duration::from_secs(240));
 }
 
-/// WORDEXP-SUFFIX: `Pattern::suffix_matches` (one backward pass) agrees with `Pattern::matches`
+/// `Pattern::suffix_matches` (one backward pass) agrees with `Pattern::matches`
 /// on every suffix that starts at a character boundary, in a byte locale and in UTF-8, for values
 /// with invalid bytes (a suffix is read as text exactly when it is valid text).
 #[test]
@@ -2214,7 +2213,7 @@ fn wordexp_suffix_matches_agree() {
     let patterns: [&[u8]; 20] = [
         b"", b"a", b"b", b"a*", b"*b", b"a?b", b"[ab]*", b"*", b"?", b"\xc3\xa9*", b"\xe5", b"*\x85", b"\xc3\xa9?", b"@(a|ab)*", b"\\*", b"a\\*", b"[!a]*b", b"[[:alpha:]]", b"*a*b*a*", b"abababababababab",
     ];
-    // Values ending in a multibyte character: their last suffixes are text, not bytes (MUTATION-CAMPAIGN-1B-4).
+    // Values ending in a multibyte character: their last suffixes are text, not bytes.
     let values: [&[u8]; 12] = [b"", b"aab", b"abab\xe5b", b"\xc3\xa9ab", b"\xc3\xa9\xe5\xc3\xa9b", b"\x85\xe5ab", b"ab\xc3", b"\xe2\x82\xac\xff\xe2\x82\xacb", b"a*b*", b"a\xc3\xa9", b"\xc3\xa9", b"a/b"];
     let mut some = 0;
     for (loc, bytes_only) in [(Locale::C, true), (Locale::c_utf8(b"C.UTF-8"), false)] {
@@ -2253,7 +2252,7 @@ fn wordexp_suffix_matches_agree() {
     }
 }
 
-/// WORDEXP-SUFFIX: `${v%pat}` removes the shortest matching suffix, `${v%%pat}` the longest
+/// `${v%pat}` removes the shortest matching suffix, `${v%%pat}` the longest
 /// (XCU 2.6.2), for `*`, `?`, brackets, escaped characters, an empty pattern, a pattern longer
 /// than the value and multibyte values.
 #[test]
@@ -2294,12 +2293,11 @@ fn wordexp_suffix_removal_shortest_longest() {
     }
 }
 
-/// WORDEXP-SUFFIX: the suffix-removal operators were cubic in the value's length (a fuzz input of
-/// about 2 KB took 20 s; the cloud1 artifact `${1%$*}` shape). Patterns that fail or succeed late at
-/// every suffix start must now cost a pass per pattern item.
+/// Suffix-removal operators (`${v%pat}`, `${v%%pat}`) stay linear in the value's length per
+/// pattern item rather than cubic on patterns that fail or succeed late at every suffix start.
 #[test]
 fn wordexp_suffix_removal_is_bounded() {
-    // Trace: no spec clause (an implementation bound: suffix removal is not cubic in the value; WORDEXP-SUFFIX); D-14.5.
+    // Trace: no spec clause (an implementation bound: suffix removal is not cubic in the value); D-14.5.
     use pat::*;
     for n in [2_000usize, 8_000] {
         let mut sh = Sh::sample();
@@ -2309,7 +2307,7 @@ fn wordexp_suffix_removal_is_bounded() {
             let r = w_with(&mut sh, words, 0).unwrap();
             assert_eq!(r.first().map_or(0, String::len), want, "{words} n={n}");
         }
-        // The speed is a work count on the pattern layer (WALLCLOCK-ASSERT-SWEEP); the clock is a hang guard.
+        // The speed is a work count on the pattern layer; the clock is a hang guard.
         let value = ("a".repeat(n) + "b").into_bytes();
         let mut work = 0;
         for p in ["a*c", "a?b", "?*?*?*c", "b", ""] {
@@ -2324,13 +2322,13 @@ fn wordexp_suffix_removal_is_bounded() {
     }
 }
 
-/// WORDEXP-1: the fast paths of the expansion (one segment list for all the words, runs of plain
+/// The fast paths of word expansion (one segment list for all the words, runs of plain
 /// bytes as one piece, words of text alone added straight to the field, the field's pattern kept
 /// only when it differs from its bytes, IFS runs decided by the byte set, binary operators by
 /// precedence climbing) give the same words as the general path.
 #[test]
 fn wordexp1_fast_paths_agree() {
-    // Trace: no spec clause (implementation fast paths of §14.10 wordexp; WORDEXP-1); D-14.5.
+    // Trace: no spec clause (implementation fast paths of §14.10 wordexp); D-14.5.
     use pat::*;
     // Words never share text: an empty quoted segment ending one word is not extended by the next.
     assert_eq!(w(r#""" \b"#), Ok(v(&["", "b"])));
@@ -2383,7 +2381,7 @@ fn wordexp1_fast_paths_agree() {
 
 #[test]
 fn wordexp2_input_text_agrees() {
-    // Trace: no spec clause (implementation fast paths of §14.10 wordexp; WORDEXP-2); D-14.5.
+    // Trace: no spec clause (implementation fast paths of §14.10 wordexp: borrowed input slices); D-14.5.
     // Word text taken from the input as it stands (no copy), joined only where it is contiguous
     // there; a word of such text alone goes straight to the result unless it may glob.
     use pat::*;
@@ -2406,7 +2404,7 @@ fn wordexp2_input_text_agrees() {
 
 #[test]
 fn wordexp3_plain_segments_agree() {
-    // Trace: no spec clause (implementation: segments as plain data, inline value buffers; WORDEXP-3); D-14.5.
+    // Trace: no spec clause (implementation: segments as plain data, inline value buffers); D-14.5.
     use pat::*;
     // Nested words side by side and inside each other (each stored when complete).
     assert_eq!(w("${U1:-a${U2:-b c}d} ${U3:-x}${U4:-$((1+2))}y"), Ok(v(&["ab", "cd", "x3y"])));
@@ -2448,7 +2446,7 @@ fn c1_unclosed_bracket_run_is_linear_to_compile() {
     let t = spectest::elapsed::Span::start();
     assert!(pt.matches(&p, &loc).unwrap(), "unclosed `[` is a literal");
     assert!(!pt.matches(b"[", &loc).unwrap());
-    // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): this match does not run the general
+    // HANG GUARD, not a speed measurement: this match does not run the general
     // matcher (no work to count); compile cost is the ratio check above. 120 s idle base cannot be load-tripped.
     t.end().assert_within("match of an unclosed bracket run (hang guard)", std::time::Duration::from_secs(240));
     // With a `]` at the end the run is one bracket expression and must still compile and match.
@@ -2459,12 +2457,12 @@ fn c1_unclosed_bracket_run_is_linear_to_compile() {
     assert!(!pt.matches(b"a", &loc).unwrap());
 }
 
-/// `no spec clause` (a regression guard for the field buffer of PERF-WORDEXP). The
-/// field buffer keeps a pattern apart from its bytes once quoted text needs an escape, and plain
-/// text added after that must reach the pattern as well (PERF-WORDEXP).
+/// `no spec clause` (regression guard for the field buffer). The field buffer keeps a pattern
+/// apart from its bytes once quoted text needs an escape, and plain text added after that must
+/// reach the pattern as well.
 #[test]
 fn wordexp_field_pattern_after_escape() {
-    // Trace: no spec clause (internal field buffer; behaviour is §14.10 c_4 quote removal and globbing); PERF-WORDEXP.
+    // Trace: no spec clause (internal field buffer; behaviour is §14.10 c_4 quote removal and globbing).
     use pat::*;
     let run = |files: Vec<&'static str>, words: &str| {
         let mut sh = Sh::sample();

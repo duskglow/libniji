@@ -1,4 +1,4 @@
-//! The program inputs of a verdict key (TVA-MATH-VERDICT-CACHE, D-10.57): the shared objects a
+//! The program inputs of a verdict key (D-10.57): the shared objects a
 //! dynamic reference program loads. Kept apart from `verdict.rs` because it starts the program
 //! (through the dynamic loader), and `verdict.rs` itself runs nothing, so a pure-Rust sweep can
 //! include it and stay pure Rust. Included with `#[path]`, next to `verdict.rs`, by the C-oracle
@@ -35,8 +35,7 @@ fn run_program(prog: &Path) -> (String, bool) {
 }
 
 /// The standard output of each program of `progs` (run with an empty environment), run once per
-/// test run and read by every shard of the sweep `name` (MATH-ORACLE-PROFILE): every shard used
-/// to run both programs over the whole grid before taking its share.
+/// test run and shared across every shard of the sweep `name` instead of re-running per shard.
 ///
 /// `key` holds every input the outputs depend on: the sweep's verdict key without the shard (the
 /// test binary, the CPU flags, the kernel, the bytes of both programs and of every shared object

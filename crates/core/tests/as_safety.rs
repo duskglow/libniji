@@ -10,9 +10,9 @@
 //! tests, and the blocking waits (`pause`, `sigsuspend`, `sigpause`) are left out. The rest
 //! (`fork`, `exec*`, `wait*`, the terminal and thread calls) arrive in later phases. The POSIX
 //! timer calls (phase 9) run on a `SIGEV_NONE` kernel timer and on a `SIGEV_THREAD` timer (the
-//! library's own: a `timerfd` and its helper, #544) made before the locks are taken;
+//! library's own: a `timerfd` and its helper) made before the locks are taken;
 //! `alarm` is left out because the child's own alarm is the harness's watchdog.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 
 #[path = "support/timeout.rs"]
@@ -327,8 +327,8 @@ fn child(alarm: u32) -> ! {
 const SCRATCH: &str = "NIJI_AS_DIR";
 
 /// A scratch directory, removed on drop (also when the test fails). It lives on tmpfs (`/dev/shm`) when there is one:
-/// the harness calls `fsync` on its file, and on a busy disk (a host that also runs other VMs) that waited over 20 s
-/// (FL-11). The call stays in the list; it is still proven lock- and allocation-free, on a file that never waits for a disk.
+/// the harness calls `fsync` on its file, which can stall on a busy disk. tmpfs keeps `fsync` in the
+/// list and proves it lock- and allocation-free without waiting on disk writeback.
 struct Scratch(std::path::PathBuf);
 
 impl Scratch {
@@ -392,7 +392,7 @@ fn the_harness_catches_an_allocation() {
 
 #[test]
 fn the_watchdog_scale_follows_the_load() {
-    // Trace: no spec clause (test-harness helper, task FL-9; formula in support/timeout.rs).
+    // Trace: no spec clause (test-harness helper; formula in support/timeout.rs).
     let s = timeout::scale_from;
     assert_eq!(s("0.00 0.00 0.00 1/300 99", 4), 2, "an idle machine: the floor");
     assert_eq!(s("4.00 1.00 1.00 1/300 99", 4), 2, "load equal to the CPUs");
@@ -405,7 +405,7 @@ fn the_watchdog_scale_follows_the_load() {
 
 #[test]
 fn a_hang_guard_limit_is_at_least_twice_its_base() {
-    // Trace: no spec clause (test-harness helper, task FL-13; support/timeout.rs `limit`, `deadline`).
+    // Trace: no spec clause (test-harness helper; support/timeout.rs `limit`, `deadline`).
     use std::time::Duration;
     assert!(timeout::limit(Duration::from_secs(1)) >= Duration::from_secs(2), "the scale floor is 2");
     assert!(timeout::deadline(Duration::from_secs(1)) > std::time::Instant::now());

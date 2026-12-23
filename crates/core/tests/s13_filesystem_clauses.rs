@@ -8,7 +8,7 @@
 //! The calls are tested through the exports (the C caller's contract) and, where glibc adds
 //! something to the kernel call, through `niji_legacy::fs_compat` with the kernel's answers
 //! injected by `Faulty` (a missing `fchmodat2` or `faccessat2`).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 #[path = "support/kernel.rs"]
@@ -712,7 +712,7 @@ fn s13_1_c_2() {
         assert_eq!(ctext(x::get_current_dir_name()), phys, "another directory: the physical path");
         pwd(Some(&dir.join("missing")));
         assert_eq!(ctext(x::get_current_dir_name()), phys, "a missing path: the physical path");
-        // Owner ruling 2026-10-03 (D-13.14): only an absolute $PWD without `.` or `..`
+        // D-13.14: only an absolute $PWD without `.` or `..`
         // components is accepted, even when it names the working directory.
         pwd(Some(&dir.join("c/./sub")));
         assert_eq!(ctext(x::get_current_dir_name()), phys, "a `.` component: the physical path");
@@ -1113,7 +1113,7 @@ fn s13_2_c_4() {
 #[test]
 fn s13_2_c_4_across_buffer_growth() {
     // S13.2.c.4 on a directory larger than a stream's first fill and its full buffer (the buffer
-    // grows in place, FAULTS-TARGZ-2, doubling 4 -> 8 -> 16 -> 32 KiB, TAR-HEAP): every entry once, from opendir and fdopendir, and
+    // grows in place, doubling 4 -> 8 -> 16 -> 32 KiB): every entry once, from opendir and fdopendir, and
     // telldir positions on both sides of the growth still resume at their entry.
     let d = Scratch::new("c4g");
     let name = |i: usize| format!("grow-{i:04}-padding-to-make-the-records-longer");
@@ -1276,8 +1276,8 @@ fn s13_2_f_0() {
     // NULL means the end (errno untouched) or an error: EBADF when the descriptor is closed
     // underneath. A directory removed while open (getdents64 fails with ENOENT) ends the stream
     // once its buffered entries are used up, on every further call, with errno left alone
-    // (spec/behaviour/fstree.md, removed directory; coordinator ruling #5467, AQOURS-SMOKE F1:
-    // `ls` in a removed directory). EOVERFLOW cannot occur (ino_t is 64 bits).
+    // (spec/behaviour/fstree.md, removed directory; e.g. `ls` in a removed directory).
+    // EOVERFLOW cannot occur (ino_t is 64 bits).
     let d = Scratch::new("c2f0");
     // A descriptor closed underneath, checked alone (descriptor numbers are process-wide).
     in_child("s13_2_f_0", &d, |dir| {
@@ -1647,7 +1647,7 @@ fn s13_3_c_4() {
     assert_eq!(again.iter().filter(|(p, _)| p.ends_with("/f1")).count(), 2, "FTS_AGAIN returns the entry again");
     x::fts_close(f);
     // fts_statp holds the whole status, every field where struct stat has it (spec 13.3 fts
-    // entries; PERF-NFTW-ENTRY-9 writes it from a reused probe): a 5-byte file's size and
+    // entries, populated from a reused stat buffer): a 5-byte file's size and
     // blocks are those stat reports, whatever the name's length (the status follows the name's padding).
     for name in ["five", "sixsix", "seven77", "eightee8"] {
         d.dir("sz");
@@ -1704,8 +1704,8 @@ fn s13_3_c_4() {
     }
     assert_eq!(rest, [("f1".into(), 8, 4), ("s_up".into(), 12, 3), ("a".into(), 6, 3)], "listed and skipped");
     x::fts_close(f);
-    // fts_instr written directly, without fts_set, is acted on as fts_set's (probe: glibc 2.39,
-    // FTS-INSTR-DIRECT), on listed entries and on the entry fts_read returned.
+    // fts_instr written directly, without fts_set, is acted on as fts_set's (probed on
+    // glibc 2.39), on listed entries and on the entry fts_read returned.
     let put_instr = |addr: usize, v: u16| {
         let mut b = v.to_ne_bytes();
         niji_boundary::posix::s04_strings::memcpy(core::ptr::with_exposed_provenance_mut::<u8>(addr + 102).cast(), b.as_mut_ptr().cast_const().cast(), 2);
@@ -1891,7 +1891,7 @@ fn s13_3_c_4() {
 #[test]
 // FS-ORDER: tests the listing call itself: assertions use membership, counts or structural order (parent first/last), not the order of siblings
 fn s13_3_c_4_deep_paths() {
-    // FTS-SHARED-PATH (ruling #615): one path buffer per stream, as fts(3) allows. Pin its
+    // One shared path buffer per stream, as fts(3) allows. Pin its
     // rules in a tree 40 levels of 32-byte names down, under a root given with a trailing
     // slash, in FTS_NOCHDIR and chdir mode:
     // * the entry fts_read returned is NUL-terminated at fts_pathlen, and its path is its
@@ -2405,7 +2405,7 @@ fn s13_8_c_0() {
         assert_ne!(lstat(&prefix).mode & S_IFMT, S_IFLNK_, "no link in {}", prefix.display());
     }
     assert_eq!(lstat(std::path::Path::new(&String::from_utf8(r).unwrap())).ino, lstat(&d.at("rp/a/f")).ino, "the same file");
-    // Deep trees (REALPATH-DEPTH, the bench's `deep` profile): 64 levels of 32-byte names (over
+    // Deep trees (the bench's `deep` profile): 64 levels of 32-byte names (over
     // 2 KiB, every lookup name ever longer), then `.`, `..`, doubled slashes and a relative link.
     let mut deep = String::from("rp/a");
     for k in 0..64 {
@@ -3237,7 +3237,7 @@ fn s13_15_c_0() {
     assert!(err(x::fchflags(0, 0x1), Errno::ENOSYS));
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s13_4_c_4() {

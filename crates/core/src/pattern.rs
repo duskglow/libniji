@@ -9,9 +9,8 @@ pub mod glob;
 pub mod regex;
 pub mod wordexp;
 
-/// The regular-expression engine as it stood before the optimization pass (main's working tree
-/// on 2026-10-05: the T5 and T6 correctness fixes, none of the optimization commits), kept for
-/// tests only as an oracle for the optimized engine (`regex_oracle_diff`); never in the products.
+/// Frozen reference snapshot of the regular-expression engine, kept for tests only as an
+/// oracle for the optimized engine (`regex_oracle_diff`); never included in products.
 #[cfg(test)]
 #[allow(dead_code, unreachable_pub, missing_docs)]
 mod regex_oracle;

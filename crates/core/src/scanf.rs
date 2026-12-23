@@ -88,8 +88,8 @@ pub enum Lent<'s, U> {
 }
 
 /// The text being scanned: a string, or a stream whose lock the caller holds. It lends a window
-/// of what is available, and is told how much of it the scan took (SCANF-INPUT-WINDOW,
-/// D-12.37), as the output side holds a window of the stream's buffer (D-12.19): one call per
+/// of what is available, and is told how much of it the scan took
+/// (D-12.37), as the output side holds a window of the stream's buffer (D-12.19): one call per
 /// window, not one per unit. A unit the scan looked at but did not take stays in the input
 /// (the one unit of pushback of spec §12.7).
 pub trait Input<'s> {

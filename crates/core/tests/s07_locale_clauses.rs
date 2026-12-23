@@ -18,7 +18,7 @@
 //! re-executed children with a locale compiled by `localedef` (see the section's comment); they
 //! are compared with the reference library in `catalogs_products.rs`.
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "support/skip_note.rs"]
 mod skip_note;
@@ -329,7 +329,7 @@ fn s7_2_f_0() {
     assert!(set(LC_ALL, "LC_CTYPE=C;LC_NUMERIC=nope").is_none(), "a composite name with an unknown part");
     assert_eq!(query(LC_CTYPE), "C.UTF-8");
     assert!(x::setlocale(99, c("C").as_ptr()).is_null(), "an unknown category");
-    // errno on failure (spec/behaviour/setlocale-errno.md; AQOURS-SMOKE F3: bash prints
+    // errno on failure (spec/behaviour/setlocale-errno.md; e.g. bash prints
     // strerror(errno) when setlocale fails): ENOENT when a name's data is not available, on every
     // attempt (a repeated name too, whatever errno held), as newlocale (D-7.18); EINVAL for a
     // category number that names none; a successful call leaves errno alone.
@@ -352,7 +352,7 @@ fn s7_2_f_0() {
         assert_eq!(errno::get(), 1234, "a successful setlocale(LC_ALL, {name}) leaves errno alone");
     }
     set(LC_CTYPE, "C.UTF-8").unwrap();
-    // D-7.7 (owner ruling 2026-10-04): a locale name is never resolved as a path. `.`, `..`, and
+    // D-7.7: a locale name is never resolved as a path. `.`, `..`, and
     // names whose candidates would be empty, `.` or `..` (`..@euro` tries `..`; `@x` tries ``)
     // are not found, from LOCPATH directories whose parent or self is a compiled locale; the
     // same names from the environment leave the C locale.
@@ -927,7 +927,7 @@ fn s7_7_c_0() {
         write(d, "nl/LC_MESSAGES/t.mo", &utf8_mo("", &[(b"where", b"nl")]));
         write(d, "de_DE.UTF-8/LC_TIME/t.mo", &utf8_mo("", &[(b"where", b"de-time")]));
     });
-    // The hit plan (GETTEXT-4; D-7.12): after a few lookups have made a slot's plan, every
+    // The hit plan (D-7.12): after a few lookups have made a slot's plan, every
     // change that selects other catalogs or another answer is seen at the next lookup, as without
     // a plan. One child per kind of change, so a stale plan fails each one on its own.
     let put = |rel: &str, pairs: &[(&[u8], &[u8])]| {
@@ -1118,7 +1118,7 @@ fn s7_7_c_0() {
         need(LC_MESSAGES, "C");
         assert_eq!(dc("t", "where", LC_MESSAGES), "where", "ignored for a C LC_MESSAGES");
     });
-    // `LANGUAGE` is compared by its text at every lookup (owner ruling 2026-10-05), never by the
+    // `LANGUAGE` is compared by its text at every lookup, never by the
     // identity of `environ` or of the entry: the value edited in place, and a new entry with the
     // same text, take effect (or not) at the next call, also when the search is cached.
     in_child("s7_7_c_0", "language_text", &dir, &[("LOCPATH", &locales)], || {
@@ -1147,8 +1147,8 @@ fn s7_7_c_0() {
     });
     // A replaced catalog file is checked at most once a second, but at once after a `textdomain`,
     // `bindtextdomain` or `bind_textdomain_codeset` that changes its value, or a `setlocale` that
-    // changes the locale (owner ruling 2026-10-05, revised 2026-10-23 #1056: the same value again
-    // is no change; D-7.12): each of them sees the new file at the next lookup. The file is
+    // changes the locale (D-7.12: setting the same value again is no change): each of them sees
+    // the new file at the next lookup. The file is
     // replaced by a rename (a new inode, a new size).
     in_child("s7_7_c_0", "rechecks", &dir, &[("LOCPATH", &locales)], || {
         let path = std::path::Path::new(&*dir).join("de_DE.UTF-8/LC_MESSAGES/r.mo");
@@ -1177,10 +1177,9 @@ fn s7_7_c_0() {
             assert_eq!(dc("r", "where", LC_MESSAGES), text, "{name} checks the file at once");
         }
     });
-    // A changed `LANGUAGE` is not a setting change (owner ruling 2026-10-07, P4; D-7.12): it
-    // selects the cached search for its value, and catalogs keep their one-second clock, missing
-    // paths included. Alternating values within a second neither see a replaced file nor a new
-    // one (before the ruling every change checked each file and retried each missing path); a
+    // A changed `LANGUAGE` is not a setting change (D-7.12): it selects the cached search for
+    // its value, and catalogs keep their one-second clock, missing paths included. Alternating
+    // values within a second neither see a replaced file nor a new one; a
     // second later both are seen.
     in_child("s7_7_c_0", "language_flips", &dir, &[("LOCPATH", &locales)], || {
         let base = std::path::Path::new(&*dir);
@@ -1223,8 +1222,8 @@ fn s7_7_c_0() {
         assert_eq!(envx::unsetenv(c("LANGUAGE").as_ptr()), 0);
     });
     // A search whose first candidates are missing paths and whose catalog comes later (here
-    // `de_DE.UTF-8` misses, `de` has it) skips the missing ones within the second (GETTEXT-3: the
-    // candidate memo, D-7.12), but a catalog that appears at an earlier candidate is still seen
+    // `de_DE.UTF-8` misses, `de` has it) skips the missing ones within the second (the candidate
+    // memo, D-7.12), but a catalog that appears at an earlier candidate is still seen
     // at once after each setting change, and a second later without one.
     in_child("s7_7_c_0", "memo", &dir, &[("LOCPATH", &locales)], || {
         let base = std::path::Path::new(&*dir);
@@ -1249,7 +1248,7 @@ fn s7_7_c_0() {
         ];
         for (k, (name, reset)) in resets.into_iter().enumerate() {
             let _ = std::fs::remove_file(&early);
-            // A new spelling each time: the same string again is no change (ruling 2026-10-23).
+            // A new spelling each time: the same string again is no change (D-7.12).
             bind_dir("m", &format!("{dir}{}", "/.".repeat(k + 1)));
             for _ in 0..3 {
                 assert_eq!(dc("m", "where", LC_MESSAGES), "late", "{name}: the later candidate");
@@ -1405,7 +1404,7 @@ fn s7_7_c_3() {
         assert_eq!(text(x::dgettext(null(), c("where").as_ptr())), "where", "messages has no catalog");
         // Output codeset: the catalog's UTF-8 `é` in ISO-8859-1, then as stored again. First
         // without one: the locale's codeset is the catalog's (no conversion, kept with the
-        // catalog, GETTEXT-3); a codeset bound later still converts.
+        // catalog); a codeset bound later still converts.
         assert_eq!(dc("one", "e", LC_MESSAGES), "\u{e9}", "no codeset: the locale's, the same");
         assert!(x::bind_textdomain_codeset(c("one").as_ptr(), null()).is_null(), "never set");
         assert_eq!(text(x::bind_textdomain_codeset(c("one").as_ptr(), c("ISO-8859-1").as_ptr())), "ISO-8859-1");
@@ -1476,7 +1475,7 @@ fn skip_interval() {
     niji_legacy::recheck::SKEW_NS.fetch_add(1_100_000_000, core::sync::atomic::Ordering::Relaxed);
 }
 
-/// §7.7, D-7.12 (owner ruling 2026-10-23, #1056/#1057): an unchanged `bindtextdomain`,
+/// §7.7, D-7.12: an unchanged `bindtextdomain`,
 /// `bind_textdomain_codeset` or `textdomain` does no file-system work and starts no check, so a
 /// catalog created after a miss is found within the clock interval, not at once (as the reference
 /// library, which keeps the miss); a changed value checks the files at once.
@@ -1563,8 +1562,8 @@ fn s7_7_c_4() {
     });
 }
 
-/// §7.7 with §1.3: `LANGUAGE`'s lookup is remembered across gettext calls (GETTEXT-ENV-SCAN,
-/// ruling #504) and every change made through `setenv`, `putenv`, `unsetenv`, `clearenv`, a new
+/// §7.7 with §1.3: `LANGUAGE`'s lookup is remembered across gettext calls,
+/// and every change made through `setenv`, `putenv`, `unsetenv`, `clearenv`, a new
 /// `environ`, a new pointer stored into `LANGUAGE`'s own slot and a `putenv` string edited in
 /// place is seen by the next call. The one kind not seen: `LANGUAGE` made to appear by a direct
 /// store into another slot, until the next writer call (docs/differences-from-glibc.md).

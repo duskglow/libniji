@@ -1,4 +1,4 @@
-//! Unicode character properties (IP-19, D-5.4): the built-in `C.UTF-8` locale's classes, simple
+//! Unicode character properties (D-5.4): the built-in `C.UTF-8` locale's classes, simple
 //! case maps and display widths, and the internal Unicode API (full case mapping, D-5.2; case
 //! folding; decomposition). The tables are generated from the Unicode 15.1.0 Character
 //! Database by `cargo xtask unicode-gen` (`tables.rs`).

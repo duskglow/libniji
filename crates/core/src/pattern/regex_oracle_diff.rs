@@ -220,7 +220,7 @@ fn record() -> String {
     raw.iter().map(|&b| char::from(b)).collect()
 }
 
-// GATE-SPEED-3: the record and the random corpus are each cut into shards (separate tests, ~1/4
+// The record and the random corpus are each cut into shards (separate tests, ~1/4
 // and ~1/6 of the time). Record lines go to the shard `line number % RECORD_SHARDS` (every shard
 // reads the `subjects` lines, which set the state); the random corpus replays the whole seeded
 // sequence in every shard and compares only the iterations of its range, the ranges tiling 0..3000.
@@ -438,7 +438,7 @@ fn random_shard(shard: usize) {
         if iteration < lo || iteration >= hi {
             continue;
         }
-        // A repetition operator right after an ERE anchor is REG_BADRPT like the reference (#1783, D-14.19);
+        // A repetition operator right after an ERE anchor is REG_BADRPT like the reference (D-14.19);
         // the frozen oracle accepts it. `regex_anchor_repeat.rs` pins the matrix, so these patterns are not compared.
         if extended && has_anchor_repeat(pat.as_bytes()) {
             continue;
@@ -457,7 +457,7 @@ fn random_shard(shard: usize) {
     assert!(differ.is_empty(), "{} of {compared} cases differ between the optimized engine and the oracle", differ.len());
 }
 
-/// Stacked and nested repetitions (D-14.8, REGCOMP-PLUS): the optimized engine compiles the last
+/// Stacked and nested repetitions (D-14.8): the optimized engine compiles the last
 /// mandatory iteration of `X{m,}` as the loop's own iteration (one copy of `X` per `+`), the
 /// oracle compiles every copy. Both must give the same successive matches and subexpressions,
 /// over bodies with and without groups, nullable ones, alternatives and back-references.
@@ -650,7 +650,7 @@ fn the_palindrome_case_has_no_match_in_both_engines() {
     }
 }
 
-/// D-14.15 (RX-ONEPASS): regcomp's one-pass check accepts the single-path capture shapes and
+/// D-14.15: regcomp's one-pass check accepts the single-path capture shapes and
 /// refuses every shape where two paths can be live (shared first bytes, two ways to accept, a
 /// state reached twice, back-references); and the one-pass walk agrees with the oracle on cases
 /// aimed at its likely bugs: the last iteration of a repeated group (with the groups an

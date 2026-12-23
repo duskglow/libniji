@@ -1,5 +1,5 @@
 //! argp's parse engine and help text through the public interface of `niji::argp` (spec §1.7;
-//! D-1.7), written before COLD-REWRITE2-W-far-01's rewrite so that both versions answer to them.
+//! D-1.7).
 //! The parse edges the spec leaves open (`ARGP_NO_ARGS`, `ARGP_KEY_ARGS` taken, a parser moving
 //! `next`) and the help details the probe record does not show (several `args_doc`
 //! alternatives, sort ties, shadowed names, help filters) were settled by black-box probes of
@@ -347,7 +347,7 @@ fn help_format() {
     assert_eq!(n, 1);
     let f = Format::new(Some(b"short-opt-col=4,long-opt-col=10,opt-doc-col=20,header-col=2,usage-indent=8,doc-opt-col=3"), None, |_| panic!());
     assert_eq!(f, Format { short_opt_col: 4, long_opt_col: 10, opt_doc_col: 20, header_col: 2, usage_indent: 8, doc_opt_col: 3, ..Format::default() });
-    // Probe-settled (COLD-REWRITE2-W-far-01-PROOF-4): a flag's value is a number, 0 turns it off
+    // Probe-settled: a flag's value is a number, 0 turns it off
     // and any other turns it on.
     assert!(!Format::new(Some(b"dup-args,dup-args=0"), None, |_| panic!()).dup_args);
     assert!(Format::new(Some(b"dup-args=5"), None, |_| panic!()).dup_args);
@@ -469,7 +469,7 @@ fn render_fmt(options: &[Opt<'static>], fmt: &Format, flags: u32) -> String {
 #[test]
 fn help_groups_and_no_usage() {
     // Clauses: s1_7_c_2
-    // Settled by black-box probes of the reference (COLD-REWRITE2-W-far-01-PROOF-2): a header with
+    // Settled by black-box probes of the reference: a header with
     // group 0 starts a new group, so an option before it stays above it.
     let c = |b: u8| i32::from(b);
     let tail = "\n  -?, --help                 Give this help list\n      --usage                Give a short usage message\n";
@@ -491,7 +491,7 @@ fn help_groups_and_no_usage() {
     ];
     assert_eq!(render_one(&no_usage, HELP_USAGE), "Usage: prog [-v?] [--verbose] [--help] [--usage]\n");
     let want = "Usage: prog [OPTION...]\n\n  -l, --level=N              level option\n  -q, --quiet                quiet option\n  -v, --verbose              verbose option\n  -?, --help                 Give this help list\n      --usage                Give a short usage message\n\nMandatory or optional arguments to long options are also mandatory or optional\nfor any corresponding short options.\n";
-    // Probed (ARGP-HELP-FILTER-KEYS-2): option groups are not separated until a header has
+    // Probed: option groups are not separated until a header has
     // appeared, so no blank line before `--help` here, as in the reference.
     assert_eq!(render_one(&no_usage, HELP_STD_HELP), want);
     // Probed (ARGP_HELP_FMT=dup-args): with the argument on both names the note is not printed,
@@ -545,7 +545,7 @@ fn help_lists_options_without_a_name() {
 #[test]
 fn help_hidden_clusters_and_short_args() {
     // Clauses: s1_7_c_2
-    // Settled by black-box probes of the reference (COLD-REWRITE2-W-far-01-PROOF-3).
+    // Settled by black-box probes of the reference.
     let c = |b: u8| i32::from(b);
     let tail = "\n  -?, --help                 Give this help list\n      --usage                Give a short usage message\n";
     // OPTION_HIDDEN hides its own name only: an alias of a hidden option is listed, with the
@@ -555,7 +555,7 @@ fn help_hidden_clusters_and_short_args() {
         opt(Some("secret"), c(b's'), None, OPTION_HIDDEN, Some("Secret"), 0),
         opt(Some("alt"), c(b'a'), None, OPTION_ALIAS, None, 0),
     ];
-    // Probed (ARGP-HELP-FILTER-KEYS-2): no header before `--help`, so no blank line, as in the reference.
+    // Probed: no header before `--help`, so no blank line, as in the reference.
     let want = format!("Usage: prog [OPTION...]\n\n  -a, --alt                  Secret\n  -p, --plain                Plain\n{}", &tail[1..]);
     assert_eq!(render_one(&hide, HELP_STD_HELP), want);
     assert_eq!(render_one(&hide, HELP_USAGE), "Usage: prog [-ap?] [--alt] [--plain] [--help] [--usage]\n");
@@ -591,7 +591,7 @@ fn help_hidden_clusters_and_short_args() {
 #[test]
 fn plus_key_is_an_option() {
     // Clauses: s1_7_c_0
-    // D-1.7 (COLD-REWRITE2-W-far-01-REWRITE decision): a table whose first short option is `-+`
+    // D-1.7: a table whose first short option is `-+`
     // keeps it an option and keeps permuting. The reference reads that `+` as getopt's order
     // character instead (probe: `-+` is an invalid option and operands stop the scan);
     // docs/differences-from-glibc.md. The `;` that guards it is never an option itself.
@@ -611,7 +611,7 @@ fn plus_key_is_an_option() {
 #[test]
 fn next_lowered_to_the_operand_itself() {
     // Clauses: s1_7_c_0
-    // Ruling #397 (probe-settled in the decision record): a parser that takes an operand and sets
+    // Probe-settled (D-1.7): a parser that takes an operand and sets
     // `next` to that operand's own index resumes one element earlier, so the element before it
     // is offered again.
     let mut once = true;
@@ -686,7 +686,7 @@ fn functionless_parsers_and_in_place_moves() {
 #[test]
 fn help_wraps_past_the_margin_only() {
     // Clauses: s1_7_c_2
-    // Probed (ARGP_HELP_FMT=rmargin=40, COLD-REWRITE2-W-far-01-PROOF-3): a word that ends exactly at
+    // Probed (ARGP_HELP_FMT=rmargin=40): a word that ends exactly at
     // the right margin stays on the line; one column more wraps it.
     let opts = [opt(Some("xx"), i32::from(b'x'), None, 0, Some("aaaaa bbbbb ccc"), 0), opt(Some("yy"), i32::from(b'y'), None, 0, Some("aaaaa bbbbbb ccc"), 0)];
     let got = render_fmt(&opts, &Format { rmargin: 40, ..Format::default() }, HELP_STD_HELP);

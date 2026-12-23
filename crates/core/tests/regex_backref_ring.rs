@@ -1,4 +1,4 @@
-//! A back-reference longer than the frontier ring (REGEX-BACKREF-FIXED, X-3b): the ring of a
+//! A back-reference longer than the frontier ring: the ring of a
 //! pattern with back-references holds eight positions, and a thread sent further waits on the
 //! pending list. Every length around that boundary must give the offsets of the unbounded case
 //! (spec §14.9 regexec leftmost-longest and subexpression offsets; D-14.4).

@@ -14,7 +14,7 @@
 //! of a C program: their clauses are checked by the self-checking C programs
 //! `conformance/c/s02_report.c` and `s02_backtrace.c`, built against the products and run once
 //! per test binary; each clause test requires its clause's checks to have run and passed.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
 #[path = "support/oracle.rs"]
@@ -389,7 +389,7 @@ fn s2_3_c_3() {
 
 /// §2.3: `error` and `error_at_line` exit only for a status other than 0, so a status-0 call (a
 /// constant 0 or a run-time 0) returns: compiled at -O2 against libniji's own `<error.h>`, the code
-/// after each such call runs (ERROR-H-NORETURN: the header must not declare them noreturn then).
+/// after each such call runs (the header must not declare them noreturn).
 /// Clauses `s2_3_c_2`, `s2_3_c_3`.
 #[test]
 fn error_status_zero_returns() {
@@ -598,8 +598,8 @@ fn s2_6_c_4_sev_level_forms() {
 }
 
 /// §2.6 (D-2.6): `addseverity` copies its string, refuses levels up to 4 and the removal of a
-/// level not added, and holds as many added severities as memory allows (LIMITS-RUNTIME-SMALL:
-/// 2000 here, well past the 256 an earlier fixed table held and past its first chunk), each
+/// level not added, and holds as many added severities as memory allows (2000 here, past the
+/// first chunk), each
 /// printed by `fmtmsg`; a level can be replaced, removed, and a new one added after a removal.
 #[test]
 fn s2_6_c_3_table() {

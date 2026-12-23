@@ -1,7 +1,6 @@
 //! `strfmon`'s rules (§7.5; D-7.11) through `niji::monetary` with conventions built here, so
 //! that each placement, grouping and error rule is checked on its own (the named locales are
-//! compared with glibc in `monetary_products.rs`). Written before the COLD-REWRITE2-cold-02
-//! rewrite and passing on the old code: they pin the behaviour the rewrite keeps.
+//! compared with glibc in `monetary_products.rs`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 
 use niji::error::Errno;
@@ -215,7 +214,7 @@ fn left_precision_and_alignment() {
     g.thousands_sep = b"\xe2\x80\xaf";
     assert_eq!(run(&g, "%#5n", 1.0), " $     1.00", "a multibyte separator: one fill position");
     g.thousands_sep = b"";
-    // An empty separator still takes its positions in `#` padding (ruling #336, probe: the reference
+    // An empty separator still takes its positions in `#` padding (probe: the reference
     // prints `%#5n` of 0 with five fill positions under an empty separator and grouping 3).
     // The printed separators are empty and take no position: 9 + 2 reserved, 7 digits, 4 fill.
     assert_eq!(run(&g, "%#9n", 1234567.0), " $    1234567.00", "an empty separator: positions counted, text empty");

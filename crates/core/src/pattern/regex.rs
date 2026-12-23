@@ -20,7 +20,7 @@
 //!   then found by a second run anchored on that match. Patterns with back-references run one
 //!   pass with subexpressions, because the referenced texts are part of each thread's future.
 //! * **Submatch policy** (`policy`): the one component that decides which thread survives a
-//!   merge; [`policy::Posix`] implements XBD 9.1 (owner ruling 2026-10-03). The matcher is
+//!   merge; [`policy::Posix`] implements XBD 9.1. The matcher is
 //!   generic over it, so a glibc-compatible alternation-priority mode would be one more
 //!   implementation (designed for, not built: see `policy`).
 //!
@@ -32,7 +32,7 @@
 //! `re_max_failures`; past it the search fails with `REG_ESPACE` instead of running unbounded.
 
 mod dfa;
-/// Which execution path a search took (RE-SEARCH-3): test-only counters, so that a later merge
+/// Which execution path a search took: test-only counters, so that a later change
 /// cannot silently drop a fast path. Global atomics: a test that reads them runs alone.
 #[cfg(feature = "selftest")]
 pub mod paths {
@@ -264,7 +264,7 @@ pub fn regcomp_code(e: ReError) -> i32 {
 }
 
 /// `regerror`'s messages by code, NUL-terminated; read at build time only, as the pool [`Messages`]
-/// (D-X.1001; docs/plans/RELRO-TABLES.md T8).
+/// (D-X.1001).
 const MESSAGES: [&[u8]; 17] = [
     b"Success\0",
     b"No match\0",
@@ -355,12 +355,11 @@ pub struct Options {
 pub struct Accel {
     /// [`prefilter`] answers from the pattern's [`required_string`] before the engine runs.
     pub prefilter: bool,
-    /// The lazy DFA takes the existence and span scans (D-14.12 reserves the knob; no engine
-    /// reads it yet). Groundwork for RX-T2-1: on by default, so turning it off is a no-op today.
+    /// Enables the lazy DFA for existence and span scans (D-14.12); on by default.
     pub dfa: bool,
     /// A work cap on every search, back-references or not (0: none; thread insertions, as
     /// [`Options::budget`]): past it the search answers `REG_ESPACE`. A test knob for the fuzz
-    /// targets (FUZZ-REGEX-TIMEOUTS-2), which bound one call's time with it; the search checks
+    /// targets, which bound one call's time with it; the search checks
     /// the budget it already carries, so the default costs nothing per insertion.
     pub cap: u64,
 }
@@ -453,8 +452,8 @@ pub trait ScratchSource {
 
     /// The calling thread's lazy-DFA state store (D-14.12): a fixed `&mut [u32]` the DFA reuses
     /// across calls, or `None` when this source has none (a core caller without a per-thread
-    /// source, or a re-entrant call on a busy thread). The default is `None`, so a caller that
-    /// does not override it keeps today's exec path exactly; no engine requests it yet.
+    /// source, or a re-entrant call on a busy thread). Requested by [`search_with`] and
+    /// [`exists_with`]; defaults to `None` (falls back to the matcher).
     fn dfa_store(&mut self) -> Option<&mut [u32]> {
         None
     }
@@ -709,7 +708,7 @@ mod plain_tests {
     /// `ab.\nx`, with and without `REG_NEWLINE`, `REG_NOTBOL` and `REG_NOTEOL`: a plain string's
     /// earliest occurrence is the match, and a pattern whose leading bytes do not occur in the
     /// window has none.
-    /// GATE-SPEED: the sweep runs in case ranges (one test each, below); `REQUIRED_SHARDS` tiles all 26 cases
+    /// The sweep runs in case ranges (one test each, below); `REQUIRED_SHARDS` tiles all 26 cases
     /// (checked by `the_required_strings_shards_cover_every_case`), so the coverage is the one sweep's.
     const REQUIRED_SHARDS: [(usize, usize); 7] = [(0, 4), (4, 8), (8, 12), (12, 16), (16, 20), (20, 24), (24, 26)];
 
@@ -902,7 +901,7 @@ mod plain_tests {
         assert_eq!(next, 26);
     }
 
-    /// GATE-SPEED: as `REQUIRED_SHARDS`, for the 22 cases of the leading-bytes sweep.
+    /// As `REQUIRED_SHARDS`, for the 22 cases of the leading-bytes sweep.
     const LEADING_SHARDS: [(usize, usize); 6] = [(0, 4), (4, 8), (8, 12), (12, 16), (16, 20), (20, 22)];
 
     fn leading_strings_agree_with_the_engine(lo: usize, hi: usize) {
@@ -1080,7 +1079,7 @@ mod block_tests {
     /// One block searched by several threads at once gives every thread the same answers.
     #[test]
     fn searches_that_outgrow_their_scratch_run_again_with_the_same_answer() {
-        // Every search starts with the least room (RX-CAP): the answers must be those of the
+        // Every search starts with the least room: the answers must be those of the
         // default room, and the reruns must happen.
         let cases: &[(&[u8], i32, &[&[u8]])] = &[
             (br"^\([a-z0-9_]*\) = \(.*\)$", 0, &[b"max_connections = 1024", b"x = ", b"= y", b"no match here"]),
@@ -1113,7 +1112,7 @@ mod block_tests {
 
     #[test]
     fn the_benchmarked_patterns_search_without_an_allocation() {
-        // RX-CAP: the REG_NOSUB re_* rows of cbench_opt search in the stack scratch, in a
+        // The REG_NOSUB re_* rows of cbench_opt search in the stack scratch, in a
         // single-byte and a multibyte locale (the capture rows use the thread's blocks).
         let rows: &[(&[u8], i32, bool)] = &[
             (b"Accepted", 0, false),

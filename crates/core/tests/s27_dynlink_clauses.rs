@@ -43,8 +43,7 @@ clause!(s27_1_c_2, "27.1", "Contract", r##"**`dlmopen(lmid, ...)`** loads into a
 /// §27.1 Contract: **`dlsym(handle, name)`** returns the address of a symbol. The special handles are `RTLD_DEFAULT` (global lookup order) and `RTLD_NEXT` (the next occurrence after the caller's object, for interposition). **`dlvsym`** requests a specific symbol version.
 ///
 /// `s27_dlsym_handles`: RTLD_DEFAULT and RTLD_NEXT through two helpers, dlvsym, and the dlerror
-/// texts of the failing lookups. Passes under the reference and under libniji's ld.so (DL-16b,
-/// DL-DLSYM).
+/// texts of the failing lookups. Passes under the reference and under libniji's ld.so.
 #[test]
 fn s27_1_c_3() {
     let out = conformance(&["s27_dlsym_handles"]);
@@ -70,7 +69,7 @@ fn s27_1_c_5() {
 /// `s27_dladdr`: a helper with a fixed symbol layout (gaps, a size-0 symbol, equal starts,
 /// overlapping symbols, an IFUNC), the program and libc; `dladdr1` with `RTLD_DL_SYMENT` and
 /// `RTLD_DL_LINKMAP`; addresses no object holds; a backtrace through the helper. Checked on the
-/// reference and on libniji's loader (DL-18).
+/// reference and on libniji's loader.
 #[test]
 fn s27_1_c_6() {
     let out = conformance(&["s27_dladdr"]);
@@ -82,7 +81,7 @@ fn s27_1_c_6() {
 /// `s27_dlinfo`: `RTLD_DI_LMID`, `LINKMAP`, `ORIGIN`, `TLS_MODID` (the id `__tls_get_addr`
 /// takes), `TLS_DATA` (in two threads), `PHDR` (against the file's headers), `SERINFOSIZE` and
 /// `SERINFO` (`DT_RPATH`, `LD_LIBRARY_PATH`, `DT_RUNPATH`), and the unsupported requests' text.
-/// Checked on the reference and on libniji's loader (DL-18).
+/// Checked on the reference and on libniji's loader.
 #[test]
 fn s27_1_c_7() {
     let out = conformance(&["s27_dlinfo"]);
@@ -91,7 +90,7 @@ fn s27_1_c_7() {
 }
 /// §27.1 Contract: **`dl_iterate_phdr(cb, data)`** calls `cb` for each loaded object, with its load address and program headers. The loader lock is held during the callback.
 ///
-/// `s27_dynamic_address_entries` (DL-DYNAMIC-RELOC): the dynamic array the listed program
+/// `s27_dynamic_address_entries`: the dynamic array the listed program
 /// headers lead to, for the program, a start-time library, a `dlopen`ed one and every other
 /// listed object but the vDSO: its address entries (`DT_STRTAB`, `DT_SYMTAB`, the hash tables,
 /// ...) are run-time addresses inside the object, already in constructors, the same array as
@@ -127,8 +126,8 @@ clause!(s27_2_c_0, "27.2", "Contract", r##"Libraries named in `LD_AUDIT` (or `DT
 /// initial image, zeros past it, the alignment and a block of its own. Also the static TLS
 /// exhaustion text (s27_1_f_0) and 80 failed opens of an initial-exec object that each give their
 /// static TLS place back. libniji places blocks of objects with `DF_STATIC_TLS` in the static
-/// surplus at `dlopen` (DL-16d) and makes the others per thread on first access (DL-19,
-/// `s27_dlopen_tls_dynamic`, s27_3_f_0).
+/// surplus at `dlopen` and makes the others per thread on first access
+/// (`s27_dlopen_tls_dynamic`, s27_3_f_0).
 /// Checked on the reference and on libniji's loader.
 #[test]
 fn s27_3_c_0() {
@@ -140,7 +139,7 @@ fn s27_3_c_0() {
 /// `s27_dlopen_tls_dynamic`: a 1 GiB global-dynamic block under a 512 MiB address-space limit
 /// ends a forked child at its first access with status 127 and "cannot allocate memory for
 /// thread-local data". The same program proves s27_3_c_0's "allocated on first access" for
-/// objects without DF_STATIC_TLS (DL-19, D-27.39): 64 copies of a 16 KiB object (global-dynamic
+/// objects without DF_STATIC_TLS (D-27.39): 64 copies of a 16 KiB object (global-dynamic
 /// and TLS descriptors) open at once, each thread's block its own (image, then zeros); an
 /// initial-exec object still finds static room after them; 200 open/touch/close cycles with a
 /// thread ending before or after the dlclose do not grow the address space; and

@@ -1,7 +1,6 @@
-//! Equivalence tests for the legacy compatibility entry points (COLD-REWRITE-T-06):
-//! `prng_global`, `prng_r`, `string_compat`, `ipc_compat`, `cred_compat`. They pin the
-//! observable behaviour through the public interfaces, from the spec clauses named on each
-//! test and the man pages; they were written and run against the code before its rewrite.
+//! Behavioural tests for the legacy compatibility entry points:
+//! `prng_global`, `prng_r`, `string_compat`, `ipc_compat`, `cred_compat`, pinning their
+//! observable behaviour through the public interfaces from the spec clauses and man pages.
 //!
 //! Traces: s9_2_c_0, s9_3_c_0, s9_3_f_0, s9_4_c_6, s9_4_c_7, s4_11_c_1, s4_11_c_2, s17_1_c_0,
 //! s17_1_g_0, s25_2_c_1.

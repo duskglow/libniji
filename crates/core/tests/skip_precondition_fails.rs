@@ -1,4 +1,4 @@
-//! A precondition that exists but FAILS fails the test; only an absent one skips (TEST-SILENT-SKIPS).
+//! A precondition that exists but FAILS fails the test; only an absent one skips.
 //! A `localedef` that exits 3 (present, broken) must make `oracle::locale` panic, not return false (which every
 //! caller reads as "skip"); no `localedef` on PATH must return false. A compiler that fails must panic too.
 //! The checks run a child copy of this test binary with its own PATH.
@@ -25,7 +25,7 @@ fn scratch(tag: &str) -> Scratch {
 /// helper reports the tool absent; a panic ends the child with a failure.
 #[test]
 fn child_probe() {
-    // Trace: no spec clause (test-harness behaviour; TEST-SILENT-SKIPS).
+    // Trace: no spec clause (test-harness behaviour).
     let Some(what) = std::env::var_os(CHILD) else { return };
     let dir = PathBuf::from(std::env::var_os("NIJI_PRECOND_DIR").unwrap());
     let r = if what == "locale" {
@@ -53,7 +53,7 @@ fn run_child(what: &str, path: &std::path::Path, dir: &std::path::Path) -> (bool
 
 #[test]
 fn a_failing_localedef_fails_and_an_absent_one_skips() {
-    // Trace: no spec clause (test-harness behaviour; TEST-SILENT-SKIPS).
+    // Trace: no spec clause (test-harness behaviour).
     let d = scratch("locale");
     let bin = d.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -70,7 +70,7 @@ fn a_failing_localedef_fails_and_an_absent_one_skips() {
 
 #[test]
 fn a_probe_that_does_not_compile_fails() {
-    // Trace: no spec clause (test-harness behaviour; TEST-SILENT-SKIPS).
+    // Trace: no spec clause (test-harness behaviour).
     let d = scratch("cc");
     std::fs::write(d.join("bad.c"), "this is not C;\n").unwrap();
     let path = std::env::var_os("PATH").unwrap();

@@ -430,7 +430,7 @@ fn put_digits<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, from: i64, to:
 }
 
 /// `%e`, `%f`, `%g` of a zero or finite value, without the sign: the scaled integer paths where
-/// they apply (PRINTF-FLOAT, PRINTF-G), else the general decimal path.
+/// they apply, else the general decimal path.
 fn format_decimal(out: &mut dyn Sink, x: Float, spec: Spec, radix: &[u8], mode: Rounding) {
     if let Value::Finite { mant, exp } = x.value {
         let p = spec.precision.unwrap_or(6);
@@ -472,8 +472,8 @@ fn decimal_general(out: &mut dyn Sink, x: Float, spec: Spec, radix: &[u8], mode:
     }
 }
 
-/// The full decimal expansion's branch of [`decimal_general`], kept out of line
-/// (PERF-FIRSTCALL-MKTIME-SNPRINTF): its [`MAX_DIGITS`] decimal and the rounded copy
+/// The full decimal expansion's branch of [`decimal_general`], kept out of line:
+/// its [`MAX_DIGITS`] decimal and the rounded copy
 /// `decimal_styles` makes of it take about 24 KiB of stack. Inlined, that frame belonged to
 /// `format_float`, whose prologue then probed six stack pages on every float conversion, the
 /// common ones that never reach this branch included (six page faults on a first `%.2f`).
@@ -482,7 +482,7 @@ fn decimal_exact(out: &mut dyn Sink, mant: u128, exp: i32, neg: bool, spec: Spec
     decimal_styles(out, &exact(mant, exp), neg, spec, radix, mode);
 }
 
-/// `%.<p>f` of `mant × 2^exp` for `p` up to 19 by scaled integer arithmetic (PRINTF-FLOAT): with
+/// `%.<p>f` of `mant × 2^exp` for `p` up to 19 by scaled integer arithmetic: with
 /// `mant < 2^64` and `10^p < 2^64`, `mant × 10^p` is one exact `u128`, its integer part
 /// `q = ⌊x × 10^p⌋` is the whole digit string and the bits shifted out decide the rounding exactly
 /// (above, at or below half a unit). No decimal expansion, no digit array, one sink call. False
@@ -550,10 +550,8 @@ fn fixed_scaled(out: &mut dyn Sink, mant: u128, exp: i32, neg: bool, p: usize, a
 /// `den = 2^max(-exp,0) × 10^max(-s,0)`, both integers built with checked operations (any
 /// overflow is `None`), so `q = num div den` and `r = num mod den` are exact and the discarded
 /// tail is exactly `r / den` in `[0, 1)`: above half iff `2r > den` iff `r > den - r`, exactly half
-/// iff `r = den - r`, inexact iff `r != 0`. (PRINTF-FLOAT measured two variants, both worse
-/// overall on the printf %g rows: a shift-and-mask branch for power-of-two `den` - the u128
-/// division is ~22 instructions here and the branch grew the inline code by 63 on the division
-/// path - and a const 10^k table in place of `checked_pow`, +0.3..1.2%.)
+/// iff `r = den - r`, inexact iff `r != 0`. Uses `u128` division and `checked_pow` directly
+/// (branching on power-of-two `den` or using a const `10^k` table regressed `%g` code size).
 fn scaled_quotient(mant: u128, exp: i32, s: i32) -> Option<(u128, bool, bool, bool)> {
     let pow10 = |k: u32| 10u128.checked_pow(k);
     let shl = |v: u128, k: u32| if k < 128 && v.leading_zeros() >= k { Some(v << k) } else { None };
@@ -574,13 +572,13 @@ fn scaled_quotient(mant: u128, exp: i32, s: i32) -> Option<(u128, bool, bool, bo
     Some((q, r > rest, r == rest, r != 0))
 }
 
-/// `%.<p>g` of `mant × 2^exp` for `p` up to 19 by scaled integer arithmetic (PRINTF-G): the decimal
+/// `%.<p>g` of `mant × 2^exp` for `p` up to 19 by scaled integer arithmetic: the decimal
 /// exponent `X` comes from the binary one (corrected by one when the guess is off), the `p`
 /// significant digits are one exact quotient `⌊x × 10^(p-1-X)⌋` rounded by the exact remainder, and
 /// the style (`%f` for `-4 <= X < p`, else `%e`) and trailing-zero stripping (unless `#`) follow.
 /// False (nothing written) outside that range; the general path then formats it.
 ///
-/// Why this prints exactly what the general path prints (PRINTF-FLOAT proof):
+/// Proof that this prints the same output as the general path:
 /// 1. `X` is exact. Whatever the guess, a quotient is accepted only when
 ///    `10^(p-1) <= ⌊x × 10^(p-1-X)⌋ < 10^p`, i.e. `10^X <= x < 10^(X+1)` (the floor of a value
 ///    `>= 10^(p-1)`, an integer, is `>= 10^(p-1)`; the floor is `< 10^p` iff the value is): `X` is
@@ -1363,7 +1361,7 @@ mod tests {
         assert!(hits * 3 > runs, "scaled %g took {hits} of {runs}");
     }
 
-    /// The PRINTF-FLOAT differential run: millions of values (NIJI_PF_DIFF_N, default 4M,
+    /// Differential float-formatting sweep: millions of values (NIJI_PF_DIFF_N, default 4M,
     /// two formats each). Ignored in the suite (minutes unoptimised); run with --release
     /// --ignored --nocapture.
     #[test]

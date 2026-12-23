@@ -1,4 +1,4 @@
-//! Differential tests of number -> text against the host C library, black box (COLD-REWRITE-W-far-05).
+//! Black-box differential tests of number -> text against the host C library.
 //!
 //! The test hosts run glibc 2.39, the reference. Each value goes through [`format_float`] here and
 //! through the host's `snprintf` (`double`), `strfromf` (`float`) or `strfroml` (x87 `long double`)
@@ -135,7 +135,7 @@ fn compare(cases: &[Case1]) {
         let mode = MODES[c.mode].0;
         let got = if c.ecvt { ecvt_text(c.bits, c.spec.precision.unwrap() + 1, mode) } else { ours(c.kind, c.bits, c.spec, mode) };
         // libniji keeps C's `%#g` after a rounding carry (`%#.2g` of 99.5 is `1.0e+02`, P-1 digits
-        // kept); the host prints `1.e+02`. Only that shape is excused (owner ruling 2026-10-22: keep C; COMPAT-8, D-8.11 (3)).
+        // kept); the host prints `1.e+02`. Only that shape is excused (keep C; COMPAT-8, D-8.11 (3)).
         let hash_g_carry = c.spec.style == Style::General && c.spec.alternate && (w.contains(".e") || w.contains(".E")) && {
             let (m, e) = got.split_once(['e', 'E']).unwrap_or((&got, ""));
             format!("{}.{}{e}", m.split('.').next().unwrap_or(""), if c.spec.case == Case::Upper { "E" } else { "e" }) == *w && m.split('.').nth(1).is_some_and(|f| f.bytes().all(|b| b == b'0'))

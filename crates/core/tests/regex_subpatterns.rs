@@ -52,7 +52,7 @@ fn alternatives_are_weighed_by_their_subexpressions() {
     assert_eq!(groups("a*|()", cflags::EXTENDED, "b").as_deref(), Some(&[(0, 0), (0, 0)][..]));
 }
 
-/// The matcher's work on one `groups` call (FUZZ-REGEX-TIMEOUTS-5, same counter as regex_stacked.rs):
+/// The matcher's work on one `groups` call (same counter as regex_stacked.rs):
 /// the least `Options::budget` (the back-reference work budget; `Accel::cap` is not read on this path) under which the call does not answer `REG_ESPACE` (accelerators off; the
 /// unit is one thread insertion or hop). A count, not a clock: the same on an idle host and under a
 /// loaded gate. `Err` when the call needs more than `bound`.
@@ -90,8 +90,7 @@ const WORK_TENTH_1000: u64 = 70_000_000;
 /// Validation finding T6: sed's binary.sed converts numbers through unary strings with patterns
 /// like these, and never finished. Their threads (one per start and group length) were found by
 /// walking every bucket of a state and every waiting thread at every position; the work is now
-/// proportional to the threads. The results were checked against glibc 2.39 (Haswell-EP host); the work
-/// bounds (counted, REGEX-WALLCLOCK-TESTS; they were wall-clock bounds) only catch the old cubic
+/// proportional to the threads. Results match glibc 2.39; the counted work bounds catch cubic
 /// behaviour (seconds in a release build at 302 bytes, minutes at 1,025 in this test build).
 #[test]
 fn back_references_over_unary_strings_finish() {
@@ -113,7 +112,7 @@ fn back_references_over_unary_strings_finish() {
 }
 
 mod deep_nesting {
-    //! Deeply nested regular expressions (REGCOMP-DEEP-NESTING, AQOURS-SMOKE F2): the parser, the
+    //! Deeply nested regular expressions: the parser, the
     //! tree passes and the compiler keep their work on heap stacks, so nesting depth is bounded by
     //! memory (the process's limits; regcomp has no program-size cap of its own, D-14.8 as amended),
     //! never by the native stack. The expected results
@@ -167,7 +166,7 @@ mod deep_nesting {
 
     #[test]
     fn deep_groups_and_alternations_compile_and_match() {
-        // Clauses: s14_9_c_1_1, s14_9_c_1_2 (AQOURS-SMOKE F2 reproducer depths, then 10x and 100x).
+        // Clauses: s14_9_c_1_1, s14_9_c_1_2 (deeply nested groups and alternations).
         for n in DEPTHS {
             groups_and_alternations(n);
         }
@@ -184,7 +183,7 @@ mod deep_nesting {
         Ok(())
     }
 
-    /// The depth sweep (REGCOMP-FALLIBLE-ALLOC, spec/behaviour/regex-nesting-depth.md): `((a)*)*`
+    /// The depth sweep (`spec/behaviour/regex-nesting-depth.md`): `((a)*)*`
     /// and `((a*)*)*` of n levels (n^2 + 3n + 2 and n^2 + 4n + 3 matcher states) compile at 1446 and
     /// 1447 (the last depth inside, and the first past, the 2^21-state cap regcomp had) and at 3000
     /// (which glibc 2.39 compiles; about 9 million states): no pattern is refused for its size alone.
@@ -206,7 +205,7 @@ mod deep_nesting {
     #[test]
     fn deep_nesting_runs_on_a_small_stack() {
         // Trace: no spec clause (resource bound of the implementation: nesting depth costs heap, not
-        // native stack; REGCOMP-DEEP-NESTING).
+        // native stack).
         let t = std::thread::Builder::new().stack_size(64 << 10).spawn(|| {
             groups_and_alternations(100_000);
             assert_eq!(nested_repetitions(256), Ok(()));

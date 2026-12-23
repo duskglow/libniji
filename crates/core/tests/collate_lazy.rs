@@ -1,5 +1,5 @@
-//! The collation's ASCII tables are filled at the first comparison, not at load (STRCOLL-START,
-//! D-4.37): a process that loads a rules locale and never collates (every program that calls
+//! The collation's ASCII tables are filled at the first comparison, not at load
+//! (D-4.37): a process that loads a rules locale and never collates (every program that calls
 //! `setlocale(LC_ALL, "")`) must not pay for them. Its own test binary, so that no other test
 //! has filled the catalog's pool slot first (the slot is keyed by the catalog's address).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
@@ -25,7 +25,7 @@ fn stream(s: &[u8]) -> impl FnMut() -> u8 + '_ {
 
 #[test]
 fn ascii_tables_fill_at_the_first_comparison_not_at_load() {
-    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37 AMENDMENT STRCOLL-START: the ASCII pool slot is claimed at load, filled lazily).
+    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37: the ASCII pool slot is claimed at load, filled lazily).
     let name = "en_US.UTF-8";
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-locales");
     if !oracle::locale(&dir.join(name), "en_US", "UTF-8", "LC_COLLATE") {

@@ -1,4 +1,4 @@
-//! The `strftime` fast lane (STRFTIME-FAST; D-23.7): byte output of literals and the plain
+//! The `strftime` fast lane (D-23.7): byte output of literals and the plain
 //! conversions, straight from the caller's `struct tm`, without the general engine's copy of the
 //! time, its `Ctx`/`Sink`/`Process` set-up and its per-directive `Result` plumbing.
 //!

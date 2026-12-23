@@ -14,7 +14,7 @@
 //!
 //! Broken-down time and zones (§23.5–23.6): `TZ`, the selected zone and the globals are
 //! process-wide, so the clauses that depend on them run in a re-executed copy (`alone`).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::as_conversions, clippy::indexing_slicing, missing_docs)]
 #[path = "support/skip_note.rs"]
 mod skip_note;
@@ -870,7 +870,7 @@ fn s23_4_f_0() {
         if !niji_boundary::selftest::threads_forbidden() {
             return 9;
         }
-        // Read into a stack buffer: a forked child must not allocate (FORK-CHILD-ALLOC-LINT).
+        // Read into a stack buffer: a forked child must not allocate.
         let mut statm = [0u8; 256];
         let n = std::fs::File::open("/proc/self/statm").and_then(|mut f| std::io::Read::read(&mut f, &mut statm)).unwrap_or(0);
         let Some(vm) = core::str::from_utf8(&statm[..n]).ok().and_then(|s| s.split(' ').next().and_then(|p| p.parse::<u64>().ok())) else {
@@ -1487,7 +1487,7 @@ fn s23_6_g_0() {
         assert_eq!(mk(&mut m).0, 1_720_022_400, "mktime: implicit tzset");
         assert_eq!(text_at(m.tm_zone), "EDT");
         // A file TZ names is read again when it changes: at once at an explicit tzset, and by an
-        // implicit one at most once per second (D-23.6; owner ruling 2026-10-05).
+        // implicit one at most once per second (D-23.6).
         let dir = private_dir("g_0");
         let file = dir.join("zone");
         let (a, again, kept, within) = recheck_tick::in_one_second("s23_6_g_0", |attempt, w| {
@@ -1774,7 +1774,7 @@ fn s23_7_c_1_4() {
     });
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s23_1_c_6() {
@@ -1784,7 +1784,7 @@ fn s23_1_c_6() {
     assert!(a > 0 && t.utime >= 0 && t.stime >= 0 && t.cutime >= 0 && t.cstime >= 0);
     // Spin (burning CPU) until `times` itself reports the progress this clause needs: at least 3 ticks (30 ms)
     // of elapsed time and of process CPU time. The tick accounting of the kernel lags the CPU actually used and a
-    // loaded machine deschedules the thread, so a fixed spin (50-60 ms) may be too short (HYGIENE-1): poll
+    // loaded machine deschedules the thread, so a fixed spin (50-60 ms) may be too short: poll
     // `times` until both advanced, bounded by a load-scaled deadline (20 s). A `times` whose clock never
     // advances still fails, at the deadline.
     let (began, limit) = (std::time::Instant::now(), timeout::deadline(std::time::Duration::from_secs(20)));

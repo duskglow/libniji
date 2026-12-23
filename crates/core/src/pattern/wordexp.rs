@@ -1,5 +1,5 @@
-//! Shell word expansion (spec §14.10; XCU 2.2 and 2.6; D-14.5 and the owner rulings of
-//! 2026-10-03): tilde, parameter, command and arithmetic expansion, field splitting, pathname
+//! Shell word expansion (spec §14.10; XCU 2.2 and 2.6; D-14.5): tilde, parameter, command and
+//! arithmetic expansion, field splitting, pathname
 //! expansion and quote removal, in process; only command substitution runs `/bin/sh` (the
 //! [`Shell`] the caller supplies does).
 //!
@@ -10,7 +10,7 @@
 //!    `WRDE_BADCHAR`; an unterminated quote, `$(`, `$((`, `${` or backquote, a trailing
 //!    backslash, or a parameter form POSIX does not define is `WRDE_SYNTAX`; and with
 //!    `WRDE_NOCMD` any command substitution, wherever it is (inside `${...}`, inside `$((...))`,
-//!    a backquote inside `${...}`, `$()`), is `WRDE_CMDSUB` (owner ruling: detection is
+//!    a backquote inside `${...}`, `$()`), is `WRDE_CMDSUB` (detection is
 //!    syntactic and fails closed).
 //! 2. **Expand** word by word, left to right, giving each finished field to the [`Words`]
 //!    sink: `WRDE_BADVAL` (an unset variable with `WRDE_UNDEF`, or `${X:?}`), arithmetic errors
@@ -38,9 +38,9 @@
 //!   `% %% # ##` (patterns as `fnmatch`), `${#name}`. `$0`-`$9`, `${n}`, `$#`, `$@`, `$*` are
 //!   the program's arguments, `$$` the process ID (POSIX leaves them unspecified for `wordexp`;
 //!   as glibc). `$?`, `$-`, `$!` stay literal text. `${X:=w}` sets `X` in the caller's
-//!   environment (as glibc; reported to the owner). `${X:?w}` writes `X: w` to standard error and
+//!   environment (as glibc). `${X:?w}` writes `X: w` to standard error and
 //!   fails with `WRDE_BADVAL` (an error, never an empty success).
-//! * Arithmetic (owner ruling): the POSIX operator set on signed 64-bit integers, see [`arith`].
+//! * Arithmetic: the POSIX operator set on signed 64-bit integers, see [`arith`].
 //!   `$[...]` is accepted as an old form of `$((...))`.
 
 #![allow(clippy::arithmetic_side_effects)] // offsets are bounded by the lengths of the texts; arithmetic on values uses checked operations
@@ -223,7 +223,7 @@ struct Parser<'a> {
     nocmd: bool,
     /// The contexts open inside the current word, innermost last. This stack, `nest` and
     /// `arena` are made on first use: most texts open no `${...}` word or arithmetic text, and
-    /// filling their inline storage was a cost of every call (MATCHER-WORDEXP-RETHINK).
+    /// initializing their inline storage upfront would add cost to every call.
     frames: LazyInlineVec<Frame, 2>,
     /// The segments of the open `${...}` words and arithmetic texts, each frame's from its
     /// `first`: moved to `arena` when the frame closes.
@@ -1020,7 +1020,7 @@ enum Kind {
 ///
 /// Inline buffers: a usual word expands without an allocation. The pieces are consecutive
 /// ranges of `bytes`: where each ends, and its kind (two arrays of plain values, which are built
-/// in place, not moved; WORDEXP-2).
+/// in place, not moved).
 struct Pieces {
     bytes: InlineVec<u8, 128>,
     ends: InlineVec<usize, 8>,
@@ -1939,14 +1939,14 @@ pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &
 }
 
 pub mod arith {
-    //! Arithmetic expansion (XCU 2.6.4; owner ruling 2026-10-03, D-14.5): the POSIX shell
+    //! Arithmetic expansion (XCU 2.6.4; D-14.5): the POSIX shell
     //! arithmetic operators on signed 64-bit `long`, as in ISO C: unary `+ - ~ !`, `* / %`,
     //! `+ -`, `<< >>`, `< <= > >=`, `== !=`, `&`, `^`, `|`, `&&`, `||` (short-circuit), `?:`,
     //! parentheses; decimal, octal (`0` prefix) and hexadecimal (`0x`) constants; variables by
     //! name. `WRDE_SYNTAX` for anything else (`++`, `--`, `**`, `,`, a malformed constant or
     //! expression), for division or modulo by zero, a shift count outside 0..63, a left shift
     //! that loses bits, and signed overflow (`+ - *`, unary minus, `LONG_MIN / -1`,
-    //! `LONG_MIN % -1`). Assignment operators are refused (owner ruling: expanding a string must
+    //! `LONG_MIN % -1`). Assignment operators are refused (expanding a string must
     //! not change the caller's state). A variable that is unset is 0, or `WRDE_BADVAL` with
     //! `WRDE_UNDEF`; one whose value is not an integer constant (an optional sign, then a
     //! constant) is `WRDE_SYNTAX`. The operands of an operator that short-circuiting skips are
@@ -2007,7 +2007,7 @@ pub mod arith {
 
     /// The operator at the start of `rest`, longest spelling first: its code and length, or
     /// `WRDE_SYNTAX` for a byte that starts no operator and for the spellings that are refused
-    /// (the assignment operators by the owner's ruling, `++`, `--`, `**`, `=` and `,`).
+    /// (the assignment operators, `++`, `--`, `**`, `=` and `,`).
     /// A direct match on the first bytes: no search through a table of spellings.
     fn operator(rest: &[u8]) -> core::result::Result<(Code, usize), WordError> {
         let at = |k: usize| rest.get(k).copied();
@@ -2396,7 +2396,7 @@ mod tests {
     /// A text that opens no `${...}` word and no arithmetic text is parsed without making the
     /// nesting stacks (their inline storage is made on first use, not filled on every call); one
     /// that opens them makes them.
-    // no spec clause: cost of the parser (MATCHER-WORDEXP-RETHINK); XCU 2.6 defines the words.
+    // no spec clause: lazy allocation of nesting stacks; XCU 2.6 defines the words.
     #[test]
     fn the_nesting_stacks_are_made_only_when_a_text_nests() {
         let parse = |s: &[u8]| {

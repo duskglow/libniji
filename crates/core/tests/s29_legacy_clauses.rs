@@ -1,16 +1,16 @@
-// Specified in part from spec §29 (phase 15: s29_3_c_0, s29_4_c_3 by LEGACY-STUBS; s29_2_c_0 by LEGACY-RPC-LIBNSL-PLACEHOLDER).
+// Specified in part from spec §29 (s29_2_c_0, s29_3_c_0, s29_4_c_3).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
 //! Clause tests for spec §29 (8 clauses).
 //!
-//! §29.4's malloc clauses (LG-11) run through the exports of `niji-boundary`; the STREAMS and
-//! removed-syscall clauses (LEGACY-STUBS) run through `niji_boundary::posix::s29_legacy`; the
+//! §29.4's malloc clauses run through the exports of `niji-boundary`; the STREAMS and
+//! removed-syscall clauses run through `niji_boundary::posix::s29_legacy`; the
 //! RPC/XDR clauses are pending; the NIS clause checks the `libnsl.so.1` placeholder (D-29.6).
 
 #![allow(clippy::unwrap_used, missing_docs)]
-#![no_builtins] // calls to libc names (memset, memcmp) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
-// opaque-ok: these tests exercise the exported malloc/free family itself (LG-11); the optimizer must not drop the calls, and the blocks are checked through the boundary's memcmp
+#![no_builtins] // calls to libc names (memset, memcmp) reach libniji's export, not LLVM's folding
+// opaque-ok: these tests exercise the exported malloc/free family itself; the optimizer must not drop the calls, and the blocks are checked through the boundary's memcmp
 
 use niji_abi::ctypes::c_void;
 use niji_boundary::posix::s03_memory as m;
@@ -134,8 +134,8 @@ mod nsl {
         assert!(so.exists() && bodies.exists() && lib.join("libc.a").exists(), "the products are missing: run `cargo xtask so`");
         let rows = table();
 
-        // 1. The table names exactly the libnsl.so.1 rows of versions.tsv (GLIBC_PRIVATE left out,
-        //    R14-12), each at one version, all `compat`.
+        // 1. The table names exactly the libnsl.so.1 rows of versions.tsv (GLIBC_PRIVATE left out),
+        //    each at one version, all `compat`.
         let vt = std::fs::read_to_string(root.join("spec/abi/versions.tsv")).unwrap();
         let mut want: BTreeMap<String, String> = BTreeMap::new();
         for l in vt.lines() {

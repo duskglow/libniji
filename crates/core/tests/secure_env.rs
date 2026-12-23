@@ -1,4 +1,4 @@
-//! The resolver's environment in secure-execution mode (owner ruling 2026-10-03;
+//! The resolver's environment in secure-execution mode (
 //! `spec/security/threat-model.md`): `tests/oracle/secure_env.c`, built against the host C library
 //! and statically against libniji's products, runs with `HOSTALIASES`, `RES_OPTIONS` and
 //! `LOCALDOMAIN` set, as a set-group-ID copy (the kernel sets `AT_SECURE`) and plainly. The
@@ -62,7 +62,7 @@ fn run(exe: &Path, aliases: &Path) -> String {
 
 #[test]
 fn secure_processes_ignore_the_resolver_environment() {
-    // Clauses: s1_1_g_4, s1_1_c_7, s1_3_c_2, s16_4_c_1_3 (owner ruling 2026-10-03).
+    // Clauses: s1_1_g_4, s1_1_c_7, s1_3_c_2, s16_4_c_1_3.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {

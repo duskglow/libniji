@@ -1,5 +1,5 @@
 //! `host.conf` keywords and `RESOLV_*` overrides against the black-box record of the reference
-//! (HOSTCONF-OPTIONS-PROBE, glibc 2.39 under `unshare -r -m` with private `/etc/host.conf`,
+//! (glibc 2.39 under `unshare -r -m` with private `/etc/host.conf`,
 //! `/etc/hosts` and `hosts: files`; D-16.13). No spec clause: §16 is silent on `host.conf`'s
 //! keywords beyond `multi`; the record below is the source.
 

@@ -204,7 +204,7 @@ impl<T: Copy + Default, const N: usize> InlineVec<T, N> {
     }
 
     /// Append `items`. The common case, inline storage with room, is inlined into the caller
-    /// (a short copy without a call, PJ-20); the rest is [`Self::extend_spill`].
+    /// (a short copy without a call); the rest is [`Self::extend_spill`].
     #[inline]
     pub fn extend_from_slice(&mut self, items: &[T]) -> Result<()> {
         if self.heap.is_none()
@@ -395,13 +395,13 @@ impl<T: Copy + Default, const N: usize> Default for LazyInlineVec<T, N> {
 }
 
 /// Bytes up to which [`copy_small`] and [`fill_small`] work: two overlapping fixed-size pieces,
-/// as plain loads and stores (PJ-20).
+/// as plain loads and stores.
 pub const SMALL: usize = 32;
 
 /// Two pieces of `K` units, the first at the start and the second ending at `n`, for the first
 /// `K` of 16, 8, 4, 2, 1 that is at most `n` (`n <= 32` units): they cover all `n` (`2K > n`)
-/// and stay inside them. A chain of comparisons, not a computed index: a jump table on the
-/// length was hot in the profile of a first version (PJ-20). `$body` gets `K` as a constant.
+/// and stay inside them. A chain of comparisons avoids a jump table on the length.
+/// `$body` gets `K` as a constant.
 macro_rules! small_pieces {
     ($n:expr, $size:expr, |$k:ident| $body:block) => {{
         let n: usize = $n;
@@ -481,7 +481,7 @@ pub fn fill_small<T: Copy>(dst: &mut [T], v: T) -> bool {
 /// `dst.copy_from_slice(src)` for the library's own buffers (the same contract, lengths
 /// included): at most [`SMALL`] bytes as plain loads and stores, without a call;
 /// longer copies through the slice copy, the library's internal `memcpy` (D-X.15) with its
-/// large-copy paths (PJ-20).
+/// large-copy paths.
 #[inline]
 pub fn copy<T: Copy>(dst: &mut [T], src: &[T]) {
     if dst.len() != src.len() || copy_small(dst, src).is_none() {
@@ -491,7 +491,7 @@ pub fn copy<T: Copy>(dst: &mut [T], src: &[T]) {
 
 /// Set every element of `dst` to `v` (as `slice::fill`), for the library's own buffers: at most
 /// [`SMALL`] bytes without a call, longer fills through the library's internal
-/// `memset` (PJ-20).
+/// `memset`.
 #[inline]
 pub fn fill<T: Copy>(dst: &mut [T], v: T) {
     if !fill_small(dst, v) {
@@ -609,8 +609,7 @@ impl<T> DerefMut for TryBox<T> {
 /// Where data kept for the rest of the process goes (values that are never freed, such as an
 /// interned locale's view and item tables, D-7.8). The default methods leak them from the heap
 /// ([`TryVec::leak`], [`TryBox::leak`]); the products place them in an arena of their own
-/// instead, so a few small permanent objects do not open heap size classes nothing else uses
-/// (LOCALE-ADDRESS-SPACE).
+/// instead, so a few small permanent objects do not open heap size classes nothing else uses.
 pub trait Permanent {
     /// `n` copies of `fill`, kept for the rest of the process.
     fn slice<T: Copy + 'static>(&self, n: usize, fill: T) -> Result<&'static mut [T]> {
@@ -802,7 +801,7 @@ mod tests {
     use super::*;
     use alloc::vec;
 
-    /// The small paths (PJ-20) for element sizes 1, 3, 4, 12 and 24 at every length 0..=64:
+    /// The small paths for element sizes 1, 3, 4, 12 and 24 at every length 0..=64:
     /// they take a region exactly when it is at most `SMALL` bytes, copy and fill like a plain
     /// element loop, and touch nothing outside the region; `copy`, `fill` and `InlineVec` agree
     /// with the slice operations at every length.

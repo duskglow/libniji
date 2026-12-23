@@ -270,7 +270,7 @@ fn byte(s: &mut State, b: &mut [u8], m: &mut Tracked) -> Option<u8> {
 
 #[test]
 fn seekwin_seek_inside_the_window_keeps_the_buffer() {
-    // Clauses: s12_8_c_1, s12_8_c_4 (D-12.22, owner ruling 2026-10-10, COMPAT-5).
+    // Clauses: s12_8_c_1, s12_8_c_4 (D-12.22, COMPAT-5).
     let (mut b, mut m) = (buffer(4), tracked(b"0123456789"));
     let mut s = State::new(true, false, false, Policy::Full);
     s.seek(&mut b, &mut m, 4, Whence::Set).unwrap();
@@ -376,7 +376,7 @@ fn seekwin_backing_without_a_position_keeps_the_full_seek() {
 
 #[test]
 fn ftell_cache_answers_from_the_known_position() {
-    // Clauses: s12_8_c_1 (D-12.22 FTELL-CACHE: no seek once the backing knows its position).
+    // Clauses: s12_8_c_1 (D-12.22: no seek once the backing knows its position).
     let (mut b, mut m) = (buffer(4), tracked(b"0123456789"));
     let mut s = State::new(true, true, false, Policy::Full);
     assert_eq!(byte(&mut s, &mut b, &mut m), Some(b'0'));
@@ -394,7 +394,7 @@ fn ftell_cache_answers_from_the_known_position() {
 
 #[test]
 fn ftell_cache_append_writing_still_asks_for_the_end() {
-    // Clauses: s12_8_c_1 (D-12.22 FTELL-CACHE: an append stream writes at the end).
+    // Clauses: s12_8_c_1 (D-12.22: an append stream writes at the end).
     let (mut b, mut m) = (buffer(8), tracked(b"0123456789"));
     let mut s = State::new(false, true, true, Policy::Full);
     assert_eq!(s.write(&mut b, &mut m, b"ab").done, 2);
@@ -408,11 +408,11 @@ fn first(w: &[u8], c: u8) -> Option<usize> {
 }
 
 /// `read_line_into` (the `fgets` path): delimiter, full output, end of input, a window cut to
-/// the room left, `once`, and read errors before and after some bytes (MUTATION-CAMPAIGN-2B
-/// survivors; no spec clause: engine internals behind fgets).
+/// the room left, `once`, and read errors before and after some bytes
+/// (no spec clause: engine internals behind fgets).
 #[test]
 fn read_line_into_stops_at_delimiter_full_output_end_and_errors() {
-    // no spec clause: engine internals behind fgets (MUTATION-CAMPAIGN-2B).
+    // no spec clause: engine internals behind fgets.
     let (mut b, mut m) = (buffer(4), Mem::file(b"abcdefg\nxy"));
     let mut s = State::new(true, false, false, Policy::Full);
     let mut out = [0u8; 16];
@@ -458,7 +458,7 @@ fn read_line_into_stops_at_delimiter_full_output_end_and_errors() {
 /// engine internals behind getdelim).
 #[test]
 fn read_until_with_counts_every_piece() {
-    // no spec clause: engine internals behind getdelim (MUTATION-CAMPAIGN-2B).
+    // no spec clause: engine internals behind getdelim.
     let (mut b, mut m) = (buffer(3), Mem::file(b"line one\nrest"));
     let mut s = State::new(true, false, false, Policy::Full);
     let mut got = Vec::new();
@@ -472,7 +472,7 @@ fn read_until_with_counts_every_piece() {
 /// `purge` drops pending output and read-ahead (no spec clause: `__fpurge` engine internals).
 #[test]
 fn purge_drops_pending_output_and_read_ahead() {
-    // no spec clause: `__fpurge` engine internals (MUTATION-CAMPAIGN-2B).
+    // no spec clause: `__fpurge` engine internals.
     let (mut b, mut m) = (buffer(8), Mem::file(b""));
     let mut s = State::new(false, true, false, Policy::Full);
     s.write(&mut b, &mut m, b"abc");
@@ -492,7 +492,7 @@ fn purge_drops_pending_output_and_read_ahead() {
 /// backing that takes nothing is an error, not a loop (no spec clause: engine internals).
 #[test]
 fn writes_keep_bytes_hold_newlines_when_full_and_fail_on_no_progress() {
-    // no spec clause: engine internals behind fwrite (MUTATION-CAMPAIGN-2B).
+    // no spec clause: engine internals behind fwrite.
     let (mut b, mut m) = (buffer(4), Mem::file(b""));
     let mut s = State::new(false, true, false, Policy::Full);
     s.write(&mut b, &mut m, b"a\n");
@@ -513,7 +513,7 @@ fn writes_keep_bytes_hold_newlines_when_full_and_fail_on_no_progress() {
 /// clause: engine internals behind fread).
 #[test]
 fn read_buffers_small_requests_and_counts_pieces() {
-    // no spec clause: engine internals behind fread (MUTATION-CAMPAIGN-2B).
+    // no spec clause: engine internals behind fread.
     let (mut b, mut m) = (buffer(4), Mem::file(b"abcdefghij"));
     let mut s = State::new(true, false, false, Policy::Full);
     let mut out = [0u8; 5];
@@ -525,7 +525,7 @@ fn read_buffers_small_requests_and_counts_pieces() {
 
 #[test]
 fn reading_after_writing_writes_the_pending_bytes_first() {
-    // Clauses: s12_2_c_1_1, s12_1_c_3 (D-12.1; MUTATION-CAMPAIGN-2C: enter_reading drains).
+    // Clauses: s12_2_c_1_1, s12_1_c_3 (D-12.1; enter_reading drains).
     let (mut b, mut m) = (buffer(8), Mem::file(b""));
     let mut s = State::new(true, true, false, Policy::Full);
     assert_eq!(s.write(&mut b, &mut m, b"ab").done, 2);
@@ -536,7 +536,7 @@ fn reading_after_writing_writes_the_pending_bytes_first() {
 
 #[test]
 fn writing_after_reading_seeks_back_only_over_unread_bytes() {
-    // Clauses: s12_2_c_1_1, s12_8_c_1 (D-12.1; MUTATION-CAMPAIGN-2C: enter_writing).
+    // Clauses: s12_2_c_1_1, s12_8_c_1 (D-12.1; enter_writing).
     // The window is used up: nothing to give back, so no seek.
     let (mut b, mut m) = (buffer(4), tracked(b"abcdefgh"));
     let mut s = State::new(true, true, false, Policy::Full);
@@ -559,7 +559,7 @@ fn writing_after_reading_seeks_back_only_over_unread_bytes() {
 
 #[test]
 fn full_buffering_writes_nothing_until_the_buffer_is_full() {
-    // Clauses: s12_1_g_1, s12_1_c_2 (D-12.1; MUTATION-CAMPAIGN-2C: write drains only when full).
+    // Clauses: s12_1_g_1, s12_1_c_2 (D-12.1; write drains only when full).
     let (mut b, mut m) = (buffer(4), Mem::file(b""));
     let mut s = State::new(false, true, false, Policy::Full);
     s.write(&mut b, &mut m, b"ab");
@@ -572,7 +572,7 @@ fn full_buffering_writes_nothing_until_the_buffer_is_full() {
 
 #[test]
 fn read_until_keeps_the_rest_of_the_window_for_the_next_line() {
-    // Clauses: s12_5_c_5 (D-12.1; MUTATION-CAMPAIGN-2C: read_until_with advances by the line).
+    // Clauses: s12_5_c_5 (D-12.1; read_until_with advances by the line).
     let (mut b, mut m) = (buffer(16), Mem::file(b"ab\ncd\n"));
     let mut s = State::new(true, false, false, Policy::Full);
     let mut got = Vec::new();
@@ -583,7 +583,7 @@ fn read_until_keeps_the_rest_of_the_window_for_the_next_line() {
 
 #[test]
 fn read_line_into_with_a_full_output_does_not_read_again() {
-    // no spec clause: engine internals behind fgets (MUTATION-CAMPAIGN-2C: the loop ends when `out` is full).
+    // no spec clause: engine internals behind fgets (the loop ends when `out` is full).
     let (mut b, mut m) = (buffer(4), Mem::file(b"abcdefgh"));
     let mut s = State::new(true, false, false, Policy::Full);
     let mut out = [0u8; 4];

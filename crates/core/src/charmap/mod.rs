@@ -290,7 +290,7 @@ const PORTABLE_NAME_SRC: [&str; PORTABLE.len()] = niji_kernel::const_column!(POR
 const PORTABLE_CODES: [u8; PORTABLE.len()] = niji_kernel::const_column!(PORTABLE, |r| r.1);
 niji_kernel::str_pool!(
     /// The names of [`PORTABLE`], row for row (sorted), as a string pool: [`PORTABLE`] is read at build time
-    /// only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T5).
+    /// only, so the program holds no pointer table (D-X.1001).
     PortableNames = PORTABLE_NAME_SRC
 );
 

@@ -424,7 +424,7 @@ pub fn walk<S: Sys, F: FnMut(Event<'_>) -> Result<Action> + ?Sized>(sys: &S, roo
 }
 
 /// [`walk`] with its open directories in `levels` (closed at the end), for a caller that must
-/// close them itself if `f` never returns (a C++ exception, OD-6 revised).
+/// close them itself if `f` never returns (e.g. a C++ exception).
 pub fn walk_levels<S: Sys, F: FnMut(Event<'_>) -> Result<Action> + ?Sized>(sys: &S, levels: &mut Levels, root: &[u8], opt: Options, f: &mut F) -> Result<i32> {
     let r = walk_in(sys, levels, root, opt, f);
     levels.close_all(sys);

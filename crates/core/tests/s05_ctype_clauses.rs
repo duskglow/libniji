@@ -5,7 +5,7 @@
 //!
 //! The C locale is ASCII (D-6.7); `C.UTF-8` carries the built-in Unicode tables (D-5.4).
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, missing_docs)]
 
 use niji::ctype::{self, Class, Trans};
@@ -100,7 +100,7 @@ fn s5_3_c_0() {
     assert_eq!(ctype::wtrans(u32::from('ß'), Trans::Upper, &Locale::C), u32::from('ß'), "1:1 only");
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s5_1_i_p1() {

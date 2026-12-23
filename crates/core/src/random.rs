@@ -1,10 +1,10 @@
-//! Random numbers (spec §9; decisions D-9.1–D-9.3, OD-13).
+//! Random numbers (spec §9; decisions D-9.1–D-9.3).
 //!
 //! * Kernel randomness: [`fill`], [`entropy`], and the never-failing `arc4random` family
 //!   ([`u32_random`], [`uniform`]), each taking the kernel as a value.
 //! * [`Rng48`]: the POSIX 48-bit linear congruential generator, bit-exact (§9.4).
 //! * [`AdditiveFeedback`]: libniji's documented additive lagged-Fibonacci generator behind
-//!   `random`/`srandom`/`initstate`/`setstate` and `rand`. Per OD-13 its sequence is *not*
+//!   `random`/`srandom`/`initstate`/`setstate` and `rand`. Its sequence is *not*
 //!   glibc's (the spec does not specify one); its algorithm is fixed here so that sequences are
 //!   reproducible across libniji versions.
 
@@ -199,7 +199,7 @@ impl Words for ByteWords<'_> {
     }
 }
 
-/// libniji's additive-feedback generator (OD-13). Documented algorithm:
+/// libniji's additive-feedback generator. Documented algorithm:
 ///
 /// * **Types by state size** (bytes, including the header word): 8 → type 0 (a 31-bit LCG,
 ///   `x = x·1103515245 + 12345 mod 2^31`); 32 → lags (7, 3); 64 → (15, 1); 128 → (31, 3);
@@ -296,7 +296,7 @@ impl AdditiveFeedback {
     }
 }
 
-/// `rand_r`: libniji's documented 32-bit-state generator (OD-13): three steps of
+/// `rand_r`: libniji's documented 32-bit-state generator: three steps of
 /// `s = s·1103515245 + 12345 (mod 2^32)` contribute 11, 10 and 10 bits (bits 16 and up) of
 /// output.
 pub fn rand_r(seed: &mut u32) -> u32 {

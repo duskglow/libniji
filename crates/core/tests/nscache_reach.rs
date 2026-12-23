@@ -203,8 +203,7 @@ fn symbols(r: &Path) -> BTreeSet<String> {
 }
 
 /// The `*_products.rs` tests that use `nscache_mode.sh` in one mode: their program names. They are targets of
-/// `crates/core/tests` or modules of an area binary of niji-products, `crates/products/tests/<area>/`
-/// (PRODUCTS-AREA-BINARIES).
+/// `crates/core/tests` or modules of an area binary of niji-products, `crates/products/tests/<area>/`.
 fn one_mode_tests(r: &Path) -> BTreeSet<String> {
     let mut dirs = vec![r.join("crates/core/tests")];
     let areas = r.join("crates/products/tests");

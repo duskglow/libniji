@@ -189,15 +189,15 @@ const NAMES: [(&[u8], Codec); 107] = [
 const LATIN1_MORE: [&[u8]; 7] = [b"ISO-IR-100", b"ISO_8859-1:1987", b"IBM819", b"CSISOLATIN1", b"8859_1", b"OSF00010001", b"ISO88591"];
 
 /// Every built-in name, in table order: what the `iconv` command lists beside the installed
-/// charmaps (`iconv -l`, spec §31.6, UTIL-7).
+/// charmaps (`iconv -l`, spec §31.6).
 pub fn builtin_names() -> impl Iterator<Item = &'static [u8]> {
     (0..NAME_ROWS.len()).filter_map(|i| name_row(i).map(|(n, _)| n))
 }
 
 /// [`NAMES`] and [`LATIN1_MORE`] are read at build time only: the program holds their names back
 /// to back in [`NAME_BYTES`] and per row (offset, length, codec) in [`NAME_ROWS`], numbers instead
-/// of pointers, so the tables need no load-time relocation (ICONV-CJK-STARTUP: a table of
-/// `&[u8]` costs every process one relocation per row).
+/// of pointers, so the tables need no load-time relocation (a table of `&[u8]` would cost
+/// one relocation per row at process startup).
 static NAME_BYTES: [u8; NAME_BYTES_LEN] = name_bytes();
 
 /// Per row of [`NAMES`], then of [`LATIN1_MORE`] (codec ISO-8859-1): its name's offset in
@@ -837,7 +837,7 @@ const ASCII_EQUIVALENT_SRC: [&str; ASCII_EQUIVALENTS.len()] = niji_kernel::const
 const ASCII_KEYS: [u32; ASCII_EQUIVALENTS.len()] = niji_kernel::const_column!(ASCII_EQUIVALENTS, |r| r.0);
 niji_kernel::str_pool!(
     /// The replacements of [`ASCII_EQUIVALENTS`], row for row, as a string pool: [`ASCII_EQUIVALENTS`] is read at
-    /// build time only, so the program holds no pointer table (D-X.1001; docs/plans/RELRO-TABLES.md T6).
+    /// build time only, so the program holds no pointer table (D-X.1001).
     AsciiEquivalents = ASCII_EQUIVALENT_SRC
 );
 
@@ -972,10 +972,10 @@ impl Conv {
         // UTF-8 into a wide target: whole characters fused, the rest (errors, no room, UCS-2
         // astral) by the loop below, one character at a time (D-6.11).
         let wide = if fused && self.from == Codec::Utf8 { fast::wide_target(self.to) } else { None };
-        // A UTF-16/32 source into UTF-8 likewise (ICONV-2, D-6.12), once the byte order is known.
+        // A UTF-16/32 source into UTF-8 likewise (D-6.12), once the byte order is known.
         let narrow = fused && self.to == Codec::Utf8 && self.from.unit_form(Some(Order::Le)).is_some();
         // A single-byte charmap and UTF-8, either way, through the charmap's direct tables
-        // (ICONV-3, D-6.13); what the tables do not own goes to the loop below.
+        // (D-6.13); what the tables do not own goes to the loop below.
         let single_in = if fused && self.to == Codec::Utf8 { fast::single_byte(self.from) } else { None };
         let single_out = if fused && self.from == Codec::Utf8 { fast::single_byte(self.to) } else { None };
         // Transliterations this call worked out, made on the first one (D-6.14).

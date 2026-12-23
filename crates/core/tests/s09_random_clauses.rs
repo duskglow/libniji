@@ -6,7 +6,7 @@
 //! Kernel failures are injected with `niji_kernel::testing::Faulty`. Two clauses stay
 //! pending: §9.1's cancellation-point guarantee (cancellation arrives in phase 6), and the
 //! "identical across glibc versions" half of §9.3's guarantee is a recorded incompatibility
-//! (OD-13, ERRATA E5); the determinism half is tested.
+//! (D-9.1, ERRATA E5); the determinism half is tested.
 
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
@@ -212,7 +212,7 @@ fn s9_3_c_0() {
 
 #[test]
 fn s9_3_g_0() {
-    // Deterministic for a seed and state size (the cross-version half is E5, OD-13).
+    // Deterministic for a seed and state size (the cross-version half is E5).
     for &size in &SIZES {
         let t = AdditiveFeedback::type_for(size).unwrap();
         let run = || {

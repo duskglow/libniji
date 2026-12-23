@@ -1,4 +1,4 @@
-//! IP-23, the time-zone engine (spec §23.5–23.6; D-23.5, D-23.6): a [`Zone`] is the offset,
+//! The time-zone engine (spec §23.5–23.6; D-23.5, D-23.6): a [`Zone`] is the offset,
 //! DST flag and abbreviation of every instant, built from a TZif file or a POSIX rule, and
 //! answers both directions: instant to local time ([`Zone::at`], `localtime`) and local time to
 //! instant ([`Zone::resolve`], `mktime`).
@@ -113,7 +113,7 @@ pub struct Local {
     pub name: Name,
 }
 
-/// A time zone (IP-23).
+/// A time zone.
 #[derive(Debug)]
 pub struct Zone {
     names: TryVec<u8>,
@@ -150,8 +150,8 @@ niji_kernel::phase! { first_use(localtime);
     static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 }
 
-/// The period of constant local-time kind around the last instant a thread asked about (P7;
-/// MKT-2: in a file's transitions too): the instants `lo..hi` (seconds since the epoch) in
+/// The period of constant local-time kind around the last instant a thread asked about (P7,
+/// covering file transitions too): the instants `lo..hi` (seconds since the epoch) in
 /// which zone `id` has one kind of time, `kind` (`P_*`), and no change of it. A thread keeps one
 /// (three words, [`Period::to_words`]); the zero one matches nothing. A rule's period lies inside
 /// one year of the rule and past the file's last transition; a file's lies between two
@@ -169,7 +169,7 @@ impl Period {
     /// The number of words of [`Period::to_words`].
     pub const WORDS: usize = 3;
 
-    /// The period as words (the thread's cache words, TB-SLOTS): the zone number with the kind
+    /// The period as words (for the thread's cache slots): the zone number with the kind
     /// in bits 32..48, then `lo` and `hi`.
     pub fn to_words(&self) -> [u64; Period::WORDS] {
         [u64::from(self.id) | (u64::from(self.kind) << 32), u64::from_ne_bytes(self.lo.to_ne_bytes()), u64::from_ne_bytes(self.hi.to_ne_bytes())]
@@ -268,7 +268,7 @@ impl Rule {
                 }
             }
         }
-        // The three years' changes come nearly always in order already (TZ-FRESH2): a sort is
+        // The three years' changes are almost always already ordered: a sort is
         // run only when they are not (rules whose changes cross years).
         if !ev.is_sorted_by_key(|&(t, d)| (t, d)) {
             ev.sort_unstable_by_key(|&(t, d)| (t, d));
@@ -410,7 +410,7 @@ impl Zone {
     pub fn from_tzif(bytes: &[u8]) -> Result<Zone> {
         let f = tzif::parse(bytes)?;
         let mut z = Zone::fixed(b"\0", b"\0");
-        // Every name the zone keeps fits at once (PERF-ZONE-LOAD-FAULTS): the designations,
+        // Pre-size so every name the zone keeps fits in one allocation: the designations,
         // each with its NUL (`intern` only shares or appends one), and the footer's two names,
         // each shorter than the footer, plus their NULs. The table is then made in one
         // allocation, not grown through several sizes.
@@ -515,7 +515,7 @@ impl Zone {
     }
 
     /// [`Zone::kind_at`] `t`, with the period around `t` in which every instant has that kind
-    /// and no change of it (a transition, a rule's change) falls (MKT-2): between the
+    /// and no change of it (a transition, a rule's change) falls: between the
     /// neighbouring transitions of a file (found by binary search, which needs them in order:
     /// no period otherwise), else the rule's period ([`Rule::at_period`]) cut to start at the
     /// last transition, else from the last transition on.
@@ -548,7 +548,7 @@ impl Zone {
         }
     }
 
-    /// [`Zone::kind_at`] through the period `c` (P7, MKT-2): the answer from `c` when `t` is in
+    /// [`Zone::kind_at`] through the period `c` (P7): the answer from `c` when `t` is in
     /// it, else computed and kept in `c` as the new period ([`Zone::kind_period`]).
     fn kind_via(&self, t: i128, c: &mut Period) -> Kind {
         if self.id != 0 && c.id == self.id && c.holds(t) {
@@ -592,8 +592,8 @@ impl Zone {
     }
 
     /// The instants in `(a, b]` at which the kind of time may change, in order and without
-    /// repeats. Inline storage: `mktime`'s six-day window holds a few (AUD-M6: no allocation
-    /// per call); a file with more transitions there spills to the heap.
+    /// repeats. Inline storage avoids allocating for `mktime`'s six-day window; a file with more
+    /// transitions there spills to the heap.
     fn boundaries(&self, a: i128, b: i128) -> Result<InlineVec<i128, SPAN>> {
         let mut out = InlineVec::<i128, SPAN>::new();
         // The transitions in (a, b]: found by binary search when they are sorted.
@@ -691,7 +691,7 @@ impl Zone {
         self.resolve_in(f, isdst, None)
     }
 
-    /// [`Zone::resolve`] with the thread's [`Period`] `c` (TB-SLOTS), which it reads and
+    /// [`Zone::resolve`] with the thread's [`Period`] `c`, which it reads and
     /// updates: the same answers. When the period holds the whole window `resolve` searches
     /// (so the window has no change and one kind), the answer comes from that kind without the
     /// search.
@@ -728,8 +728,8 @@ impl Zone {
         // never has it is one hour ahead of the time in force (as glibc, and as the TZ grammar's
         // default DST offset).
         let want = (isdst >= 0).then_some(isdst > 0).filter(|&d| d || self.has_flag(d));
-        // A zone whose kind never changes (no transition, no DST rule: UTC, a fixed offset;
-        // MKT-1): the search below would find no change, the one candidate `l - k.offset` and no
+        // A zone whose kind never changes (no transition, no DST rule: UTC, a fixed offset):
+        // the search below would find no change, the one candidate `l - k.offset` and no
         // gap, and take it unless `want` is the other kind (then it searches as before).
         if fast && self.trans.is_empty() && self.rule.is_none_or(|r| r.dst.is_none()) {
             // [`Zone::kind_at`] of such a zone, at every instant.
@@ -740,7 +740,7 @@ impl Zone {
         }
         if fast && self.id != 0 {
             // A period holding the whole window (the thread's, else the one around `lo`, found
-            // by binary search in a file's transitions; MKT-2): no change in (lo, hi] and its
+            // by binary search in a file's transitions): no change in (lo, hi] and its
             // kind `k` at `lo`. The search below would find the one candidate `l - k.offset` and
             // no gap, and take it unless `want` is the other kind.
             let p = match c.as_deref().filter(|p| p.id == self.id && p.holds(lo) && p.holds(hi)) {
@@ -795,7 +795,7 @@ impl Zone {
         self.resolved(t, f, c, None, None)
     }
 
-    /// The common case of [`Zone::resolve_by`] in 64-bit arithmetic (TZ-FRESH3), for a zone
+    /// The common case of [`Zone::resolve_by`] in 64-bit arithmetic, for a zone
     /// without leap seconds and fields below 2^31: the answer when the window has one kind (a
     /// zone that never changes, or a period holding the whole window) and `isdst` does not ask
     /// for the other kind, else `None` (the full search answers). The same answers: the
@@ -1100,7 +1100,7 @@ mod tests {
         }
     }
 
-    /// TB-SLOTS: `resolve_cached` (mktime through the thread's period) gives what `resolve`
+    /// `resolve_cached` (mktime through the thread's period) gives what `resolve`
     /// gives, for local times around every change, every `isdst`, in order and scrambled.
     #[test]
     fn resolve_period_changes_nothing() {
@@ -1141,7 +1141,7 @@ mod tests {
         assert!(hits > 1000, "the period is used: {hits}");
     }
 
-    /// MKT-1: a zone whose kind never changes (UTC, a fixed offset, a file without transitions)
+    /// A zone whose kind never changes (UTC, a fixed offset, a file without transitions)
     /// resolves every local time to `fields - offset` (an hour earlier for `isdst > 0`, which
     /// the search answers), with that kind; leap seconds round-trip. A file without transitions
     /// but with a DST type still searches for `isdst > 0`.
@@ -1210,7 +1210,7 @@ mod tests {
         assert_eq!(Period::from_words(&[0; Period::WORDS]), Period::default());
     }
 
-    /// The zones of the MKT-2 sweep: system zoneinfo files (every gate machine has them; a
+    /// The zones of the transition sweep: system zoneinfo files (every gate machine has them; a
     /// missing one fails the test), a synthetic file with yearly transitions, one with leap seconds, a file whose
     /// transitions are out of order, POSIX rules.
     fn sweep_zones() -> Vec<(String, Zone)> {
@@ -1248,7 +1248,7 @@ mod tests {
         v
     }
 
-    /// The instants of the MKT-2 sweep of `z`: every transition and every rule change from 1900
+    /// The instants of the transition sweep of `z`: every transition and every rule change from 1900
     /// to 2100, each -1 s, exact and +1 s (and an hour either side), and far past and future.
     fn sweep_instants(z: &Zone, years: core::ops::Range<i64>, offsets: &[i64]) -> Vec<i64> {
         let mut ts = vec![i64::MIN, i64::MIN + 1, -67_768_040_609_740_801, -1_000_000_000_000, -2_208_988_800, -1, 0, 1, 1_720_000_000, 4_102_444_800, 32_503_680_000, 67_767_976_233_316_800, i64::MAX - 1, i64::MAX];
@@ -1268,7 +1268,7 @@ mod tests {
         ts
     }
 
-    /// MKT-2: `at_cached` with a period carried from call to call (in order, then scrambled)
+    /// `at_cached` with a period carried from call to call (in order, then scrambled)
     /// answers what `at` answers, around every transition and rule change of the sweep zones.
     #[test]
     fn transition_period_changes_nothing() {
@@ -1293,7 +1293,7 @@ mod tests {
         assert!(hits > 10_000, "the period is used: {hits}");
     }
 
-    /// MKT-2: `resolve` and `resolve_cached` (with the window shortcuts) answer what the full
+    /// `resolve` and `resolve_cached` (with the window shortcuts) answer what the full
     /// search answers, for local times around every transition and rule change of the sweep
     /// zones (gaps and overlaps), every `tm_isdst`, fields out of range, in order and scrambled.
     #[test]
@@ -1320,7 +1320,7 @@ mod tests {
                     fs.push(Fields { year: y, month: m, day: 15, hour: 12, minute: 0, second: 0 });
                 }
             }
-            // The edges of the 64-bit shortcut (TZ-FRESH3): fields just inside and outside 2^31.
+            // The edges of the 64-bit shortcut: fields just inside and outside 2^31.
             for (y, m, s) in [(2_147_483_000, 1, 0), (2_147_483_647, 12, 0), (2_147_483_648, 1, 0), (-2_147_483_647, 1, 0), (2024, 1, 2_147_483_647), (2024, 1, -2_147_483_647), (2024, 2_147_483_647, 0), (2024, 1, 2_147_483_648)] {
                 fs.push(Fields { year: y, month: m, day: 1, hour: 0, minute: 0, second: s });
             }

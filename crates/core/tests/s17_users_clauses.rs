@@ -7,7 +7,7 @@
 //! (paths are parameters; cursors and `utmp` databases of their own), the C conventions through
 //! the exports; the system's files are only read. `initgroups` runs as a conformance program in
 //! a user namespace.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "support/skip_note.rs"]
 mod skip_note;
@@ -526,7 +526,7 @@ fn s17_6_c_5() {
     acct::append(k, &wtmp, &w).unwrap();
     assert_eq!(std::fs::metadata(&wpath).unwrap().len(), 768);
     assert!(acct::now(k).unwrap().0 > 1_600_000_000, "logout and logwtmp stamp the current time");
-    // D-17.5 (owner ruling 2026-10-22, #415): the 32-bit ut_tv holds unsigned seconds, so times
+    // D-17.5: the 32-bit ut_tv holds unsigned seconds, so times
     // to 2106-02-07 06:28:15 UTC are kept; a time outside [0, 2^32) is stamped and written as no
     // time, (0, 0), never wrapped. Pure functions of the given time: the clock is never set.
     const MAX: i64 = 0xFFFF_FFFF;
@@ -627,7 +627,7 @@ fn s17_6_g_0() {
     let _ = (k.close(holder), k.close(other));
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s17_3_f_2() {
@@ -648,7 +648,7 @@ fn s17_3_f_2() {
 
 #[test]
 fn s17_3_f_3() {
-    // End of an enumeration (D-17.3, #409, as glibc): the non-_r forms return NULL with errno
+    // End of an enumeration (D-17.3, as glibc): the non-_r forms return NULL with errno
     // unchanged, again after the end; the _r form returns ENOENT with a NULL result, errno unchanged.
     let end = |next: &dyn Fn() -> bool, what: &str| {
         let mut n = 0u32;

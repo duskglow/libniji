@@ -1,5 +1,5 @@
 //! `SIGEV_THREAD` notifications run as if on a thread created with `sigev_notify_attributes`
-//! (POSIX 2.4.2; owner ruling 2026-10-04): POSIX timers (§23.4, D-23.3), message-queue
+//! (POSIX 2.4.2): POSIX timers (§23.4, D-23.3), message-queue
 //! notifications (§25.3, D-25.5) and asynchronous I/O (§11.11, D-11.11). Each notification
 //! observes its own thread from inside (`pthread_getattr_np`, the address of a local): a
 //! requested stack size is honoured, a caller-supplied stack is the one used, and the thread is
@@ -7,7 +7,7 @@
 //! `EINVAL`). The attribute objects are destroyed right after registration (they are copied).
 //!
 //! A caller-supplied stack serves one notification at a time on every path (D-23.3, D-25.5,
-//! D-11.11; owner, 2026-10-04): two timers made with one stack, a message-queue function that
+//! D-11.11): two timers made with one stack, a message-queue function that
 //! registers itself again and is still running when the next message arrives, and AIO requests
 //! completing together (on io_uring and on the workers), alone or as a `lio_listio` list with a
 //! list notification on the same stack, never run two functions on the stack at once, and every
@@ -407,7 +407,7 @@ fn schedule_since(mark: Mark) -> Vec<usize> {
     kept[kept.len() - new..].iter().map(|d| d / 1_000_000).collect()
 }
 
-/// The `i`th delay of a failure episode, in ms (D-23.3, owner rulings #269, #680): doubling
+/// The `i`th delay of a failure episode, in ms (D-23.3): doubling
 /// from 10 ms up to the 1 s ceiling.
 fn back_off_ms(i: usize) -> usize {
     10usize.checked_shl(u32::try_from(i).unwrap()).unwrap_or(usize::MAX).min(1000)
@@ -430,7 +430,7 @@ fn assert_one_episode(mark: Mark, what: &str) -> Vec<usize> {
 
 #[test]
 fn timer_notification_retried() {
-    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner ruling #269).
+    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3).
     // A notification thread that cannot be created is retried with a bounded back-off until it
     // starts or the timer is deleted; expirations meanwhile join its overrun; `timer_settime`
     // drops the retry (and the expirations of a refused attempt it overlaps) and `timer_delete`
@@ -561,7 +561,7 @@ fn timer_notification_retried() {
 
 #[test]
 fn timer_retry_back_off_ceiling_and_reset() {
-    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner rulings #269, #680).
+    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3).
     // The back-off the timers share with the message-queue and AIO retries has a ceiling and
     // starts again from its first delay in each failure episode: a refusal held well past the
     // ceiling is retried at most 1 s apart, so the notification starts within the ceiling once
@@ -646,7 +646,7 @@ fn occupy_stack(a: &mut pthread_attr_t) -> *mut c_void {
 
 #[test]
 fn timer_abandoned_notification_retried() {
-    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner ruling #269).
+    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3).
     // A notification that waits for its caller-supplied stack (another notification's thread is
     // on it) and then cannot be started when the stack is free (no thread can be made) is
     // retried as one refused at once: a one-shot timer is still notified once threads can be
@@ -711,7 +711,7 @@ extern "C" fn deleted(_: usize) {
 
 #[test]
 fn timer_deleted_while_waiting_never_called() {
-    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner ruling #269).
+    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3).
     // Once `timer_delete` has returned, no call of the timer's function starts (one already
     // running may finish; none runs here): not that of a notification waiting for its
     // caller-supplied stack (its thread starts once the stack is free and finds the timer gone),
@@ -766,7 +766,7 @@ fn timer_deleted_while_waiting_never_called() {
 
 #[test]
 fn timer_set_while_the_helper_reads() {
-    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3, owner ruling #269; #544).
+    // Clauses: s23_4_c_3_3, s23_4_c_3 (D-23.3).
     // A `timer_settime` that comes after the helper has taken the timer's generation and before
     // it reads the descriptor, with the new setting expiring at once, while notification threads
     // are refused: the helper's read is the previous setting's (the setting waits for it), so the
@@ -820,13 +820,11 @@ fn timer_set_while_the_helper_reads() {
         assert!(until(|| niji_boundary::selftest::held_timer_sets().0 > s0), "the setting is held in progress");
         // Either order of the retry's read and the setter's counting in is allowed. Usually the
         // setter counts in first and the retry puts its read off. Under load the retry (10 ms
-        // after the refusal) can begin its read just before the setter counts in
-        // (SIGEV-TIMER-RACE-3, ~1 in 3000 runs at load 37-64; trace `16:0xa 21 1:0x1 11 12:0x0
-        // 15:0x2`: retry scheduled, retry due, setter counts in meeting READING, read of
-        // count 0 under the old generation, refused and dropped as moved). The setter then
-        // waits for that read. The read is of the previous setting (its generation is the
-        // old one), and ruling #269 drops a refused notification of a previous setting, so no
-        // put-off read is needed. What #269 does not allow is still checked below: the new
+        // after the refusal) can begin its read just before the setter counts in: retry is
+        // scheduled and due, setter meets READING, and the old-generation read of count 0 is
+        // refused and dropped as moved. The setter waits for that read; because D-23.3 drops a
+        // refused notification of a previous setting, no deferred read is needed. Below checks
+        // the invariant that still must hold: the new
         // setting is notified exactly once, and the dropped expiry is not counted as its overrun.
         let met_or_deferred = || niji_boundary::selftest::held_timer_sets().1 > d0 || niji_boundary::selftest::timer_sets_met_reads() > m0;
         let dl = timeout::deadline(Duration::from_secs(5));
@@ -848,8 +846,8 @@ fn timer_set_while_the_helper_reads() {
         assert_eq!(tm::timer_delete(t), 0);
 
         // 3. A setting still in progress after its `timerfd_settime` (held there), its 1 ns
-        //    expiry already in the descriptor, when the helper's event comes (SIGEV-TIMER-RACE: a
-        //    setter preempted there on a loaded host). A count read then would be the new
+        //    expiry already in the descriptor, when the helper's event comes (a setter preempted
+        //    there under load). A count read then would be the new
         //    setting's, taken as the previous one's and dropped with the refused thread: the
         //    helper puts its read off instead, and the setting, once done, is notified once.
         let t = retry_timer();
@@ -884,9 +882,8 @@ fn timer_set_while_the_helper_reads() {
         // 4. A setting done with the timer's state (descriptor set, generation moved) but not
         //    yet returned (held there), its 1 ns expiry read by the helper under the new
         //    generation and refused: the retry scheduled is the new setting's own. The setter
-        //    must not take it as a previous setting's retry and drop it (SIGEV-TIMER-RACE-2: a
-        //    setter preempted between moving the generation and taking the retry did, and the
-        //    setting was never notified). Forced with the hold, not by timing.
+        //    must not take it as a previous setting's retry and drop it (forced with the hold,
+        //    not by timing).
         let t = retry_timer();
         niji_boundary::selftest::forbid_threads();
         let (s0, _) = niji_boundary::selftest::held_timer_sets();
@@ -915,7 +912,7 @@ fn timer_set_while_the_helper_reads() {
 
 #[test]
 fn timer_episodes_reported_on_the_diagnostic_channel() {
-    // Clauses: s23_4_c_3_3 (D-23.3, D-2.9, owner ruling #422).
+    // Clauses: s23_4_c_3_3 (D-23.3, D-2.9).
     // `NIJI_DIAG=timers`: a notification-thread failure episode writes one line to descriptor
     // 2 when it begins and one when a thread starts again, however many retries come between.
     // The value names topics separated by commas (`all`: every one); other names are ignored.
@@ -1017,7 +1014,7 @@ static AGAIN_SENT: AtomicU32 = AtomicU32::new(0);
 
 /// The wait limit of the notification functions, in ms. They run on small caller-supplied stacks, where the load
 /// scale (a /proc read, allocations) must not be computed: the test thread primes it (`prime_notify_limit`) first
-/// (FL-13: computing it inside the function crashed the stack-sharing tests with SIGSEGV).
+/// (computing it inside the notification function would overflow small caller-supplied stacks).
 static NOTIFY_LIMIT_MS: AtomicU64 = AtomicU64::new(20_000);
 
 fn prime_notify_limit() {
@@ -1323,7 +1320,7 @@ fn child_without_the_retry(body: impl FnOnce() -> bool) {
 
 #[test]
 fn mq_refused_notification_retried() {
-    // Clauses: s25_3_c_3 (D-25.5, owner ruling #680).
+    // Clauses: s25_3_c_3 (D-25.5).
     // A message-queue notification whose thread cannot be made is retried with the timers'
     // back-off, not dropped (the reference drops it): once a thread can be made it arrives, once.
     // Meanwhile the message has used the registration up, so the queue takes a new one (from
@@ -1362,7 +1359,7 @@ fn mq_refused_notification_retried() {
 
 #[test]
 fn mq_abandoned_notification_retried() {
-    // Clauses: s25_3_c_3 (D-25.5, owner ruling #680).
+    // Clauses: s25_3_c_3 (D-25.5).
     // A message-queue notification that waits for its caller-supplied stack (another
     // notification's thread is on it) and then cannot be started when the stack is free (no
     // thread can be made) keeps its record and is retried, as one whose thread cannot be made at
@@ -1408,7 +1405,7 @@ fn mq_abandoned_notification_retried() {
 
 #[test]
 fn aio_refused_notification_retried() {
-    // Clauses: s11_11_c_0 (D-11.11, owner ruling #680).
+    // Clauses: s11_11_c_0 (D-11.11).
     // AIO completions whose notification threads cannot be made are retried with the timers'
     // back-off, not dropped (the reference drops them): each request is notified once when a
     // thread can be made, its result reported meanwhile, and a child of `fork` delivers none.
@@ -1447,7 +1444,7 @@ fn aio_refused_notification_retried() {
 
 #[test]
 fn aio_abandoned_notification_retried() {
-    // Clauses: s11_11_c_0 (D-11.11, owner ruling #680).
+    // Clauses: s11_11_c_0 (D-11.11).
     // An AIO completion's notification that waits for its caller-supplied stack (another
     // notification's thread is on it) and then cannot be started when the stack is free (no
     // thread can be made) keeps its block and is retried, as one whose thread cannot be made at

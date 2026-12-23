@@ -740,8 +740,8 @@ impl<E: Env> Scan<'_, E> {
             match year {
                 // A week or day-of-year date in a neighbouring year keeps the year the input gave
                 // and the day of the year counts from its January 1 (365+ after, negative before).
-                // The month and day match glibc 2.39's probed values (coordinator ruling
-                // 2026-10-21): after the year, December of the given year with the day running on
+                // The month and day match glibc 2.39's probed values: after the year,
+                // December of the given year with the day running on
                 // (December 32 is January 1), which `timegm` normalises to the right date; before
                 // it, month -1 with day `yday + 1`, less 365 when the given year is a leap year,
                 // which does not name the right date after `timegm` (glibc's does not either).

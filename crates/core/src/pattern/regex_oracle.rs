@@ -1,7 +1,5 @@
-//! TEST-ONLY ORACLE: a verbatim copy of `crates/core/src/pattern/regex.rs` and
-//! `crates/core/src/pattern/regex/*.rs` from main's working tree on 2026-10-05 (the engine
-//! before the optimization pass, with the T5 and T6 fixes), compiled only for tests. Do not
-//! edit it to follow the optimized engine: it is what the optimized engine is compared with.
+//! Test-only oracle: a frozen copy of the unoptimized regular-expression engine, compiled only
+//! for tests. Do not edit it to follow the optimized engine; it serves as the reference oracle.
 //!
 //! Regular expressions (spec §14.9; D-14.4): the POSIX basic and extended syntaxes and the GNU
 //! syntaxes selected by `RE_*` bits, compiled to an automaton and matched with POSIX
@@ -25,7 +23,7 @@
 //!   then found by a second run anchored on that match. Patterns with back-references run one
 //!   pass with subexpressions, because the referenced texts are part of each thread's future.
 //! * **Submatch policy** (`policy`): the one component that decides which thread survives a
-//!   merge; [`policy::Posix`] implements XBD 9.1 (owner ruling 2026-10-03). The matcher is
+//!   merge; [`policy::Posix`] implements XBD 9.1. The matcher is
 //!   generic over it, so a glibc-compatible alternation-priority mode would be one more
 //!   implementation (designed for, not built: see `policy`).
 //!

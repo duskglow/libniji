@@ -376,7 +376,7 @@ const OPTIONS: [(u64, &[u8]); 18] = [
 // The tables above are read at build time only (the exported `__p_type_syms`, `__p_class_syms` and
 // `_res_opcodes` are built from them, crates/boundary/src/data.rs). The printers read their names as
 // string pools and their numbers as plain arrays: no pointer, so nothing of them is relocated or in
-// RELRO (D-X.1001; docs/plans/RELRO-TABLES.md T4). A name `"\0"` is an absent pool row.
+// RELRO (D-X.1001). A name `"\0"` is an absent pool row.
 const TYPE_NAME_SRC: [&str; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| c_text(s.name));
 const TYPE_NUMBERS: [i32; TYPE_SYMS.len()] = const_column!(TYPE_SYMS, |s| s.number);
 const CLASS_NAME_SRC: [&str; CLASS_SYMS.len()] = const_column!(CLASS_SYMS, |s| c_text(s.name));

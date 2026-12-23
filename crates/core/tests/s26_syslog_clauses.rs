@@ -459,7 +459,7 @@ fn s26_1_g_3() {
         }
     }
     assert_eq!(outcome, Delivery::Console, "a full receiver: the record goes to the console");
-    // HANG GUARD, not a speed measurement (WALLCLOCK-ASSERT-SWEEP): a blocked send waits for ever (or
+    // HANG GUARD, not a speed measurement: a blocked send waits for ever (or
     // for the long wait the logger would have), so a minute cannot be tripped by load.
     slowest.assert_within("never blocked (the slowest send)", Duration::from_secs(60));
     assert!(std::fs::read(s.path("console")).unwrap().starts_with(b"busy: xxx"));
@@ -471,7 +471,7 @@ fn s26_1_g_3() {
     std::fs::remove_file(s.path("log")).unwrap();
     let t = spectest::elapsed::Span::start();
     assert_eq!(l.log(&CSys, 6, STAMP, b"m"), Ok(Delivery::Lost));
-    // HANG GUARD (WALLCLOCK-ASSERT-SWEEP): a blocking open of the FIFO never returns; 120 s, counting only
+    // HANG GUARD: a blocking open of the FIFO never returns; 120 s, counting only
     // the time it could run, cannot be reached by a slow host.
     t.end().assert_within("a lost log message must not block", Duration::from_secs(120));
     l.close(&CSys);

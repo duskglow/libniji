@@ -37,14 +37,14 @@ impl Table3 {
 
     /// The byte offset of the level-3 block for `wc`, if present.
     ///
-    /// Each level is one checked slice read of a whole word (TIMING-COV-WCTYPE-L, D-5.7): the
+    /// Each level is one checked slice read of a whole word (D-5.7): the
     /// level-1 slice's length is `bound`, and a block offset names word `offset / 4` (a
     /// well-formed file's offsets are multiples of 4; any other offset reads the word it falls
     /// in, never outside the table).
     #[inline(always)]
     fn block(&self, wc: u32) -> Option<u32> {
         // Both shifts are below 32 ([`Table3::parse`]): a plain shift (masked to 5 bits, so it
-        // equals the checked one) leaves out a test per level (STRXFRM-3).
+        // equals the checked one) leaves out a test per level.
         let l2 = word(self.level1, u64::from(wc >> (self.shift1 & 31)))?;
         if l2 == 0 {
             return None;
@@ -64,7 +64,7 @@ impl Table3 {
     /// A bit table's membership of the 32 characters from `wc & !31` on, bit `i` for character
     /// `(wc & !31) + i`: [`Table3::bit`] of each. With both shifts at least 5 the 32 take the
     /// same level-1, level-2 and level-3 slots, so this is one walk to their level-3 word
-    /// (WCTYPE-TRIE-FILE-8: a class-table block in 8 walks per class instead of 256); otherwise
+    /// (a class-table block in 8 walks per class instead of 256); otherwise
     /// it is 32 walks.
     pub fn bits32(&self, wc: u32) -> u32 {
         let first = wc & !31;
@@ -137,7 +137,7 @@ fn word(b: &[u8], i: u64) -> Option<u32> {
 mod tests {
     use super::Table3;
 
-    /// no spec clause (App. D.1.2's table shape; WCTYPE-TRIE-FILE-8): `bits32` is `bit` of each of
+    /// no spec clause (App. D.1.2's table shape): `bits32` is `bit` of each of
     /// its 32 characters for a table whose shifts are below 5, where two characters of one
     /// 32-character run take different level-3 words: shift1 = shift2 = 4, mask2 = mask3 = 0,
     /// so characters 0-15 read bits 0-15 of one word and 16-31 bits 16-31 of another, whose

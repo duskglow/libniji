@@ -1,5 +1,5 @@
 //! Back-reference searches set a frontier up at its first insertion, store each bucket's table
-//! slot, and hash back-referenced texts directly on short subjects (BACKREF-ARCH; spec §14.9
+//! slot, and hash back-referenced texts directly on short subjects (spec §14.9
 //! regexec leftmost-longest and subexpression offsets, D-14.4): the answers and every group must be
 //! those of the eager setup on both sides of the direct-hash length (64 bytes) and for back-references
 //! that reach past the ring of frontiers.
@@ -26,7 +26,7 @@ fn at(k: usize, n: usize) -> (i64, i64) {
 /// with prefix tables (longer subjects).
 #[test]
 fn backref_hash_paths_agree_across_the_direct_length() {
-    // D-14.4 (no spec clause): BACKREF-ARCH work cut; §14.9 leftmost-longest and offsets.
+    // D-14.4 (no spec clause): direct-hash boundary; §14.9 leftmost-longest and offsets.
     for k in [0usize, 50, 57, 58, 60, 100] {
         let mut s = vec![b'x'; k];
         s.extend_from_slice(b"bcd@bce bob@bob");
@@ -46,7 +46,7 @@ fn backref_hash_paths_agree_across_the_direct_length() {
 /// ring of 16, keep every group.
 #[test]
 fn backref_lazy_frontiers_keep_every_capture() {
-    // D-14.4 (no spec clause): BACKREF-ARCH work cut; frontiers are set up on first use.
+    // D-14.4 (no spec clause): lazy frontier setup on first use.
     let t = b"abcdefghijklmnopqrstu";
     for n in [3usize, 9, 15, 16, 17, 21] {
         let mut s = b"zz".to_vec();

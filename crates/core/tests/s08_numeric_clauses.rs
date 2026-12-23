@@ -6,7 +6,7 @@
 //! The parsers and formatters are tested in `niji::num` and their C shapes in
 //! `niji_legacy::num_compat`; §8.8 (the byte-order functions, §15 exports) through the exports.
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
 use niji::num::format::{format_float, Bounded, Case, Spec, Style};
@@ -15,7 +15,7 @@ use niji::bytes::Unit;
 use niji::text::Known;
 use niji::num::parse::{ParsedInt, ParsedUnsigned};
 
-/// The engines take a cursor (TEXT-CURSOR, D-4.74); these tests hand them slices through its
+/// The engines take a cursor (D-4.74); these tests hand them slices through its
 /// explicit adapter.
 fn parse_i64<T: Unit>(s: &[T], base: u32, d: Dialect) -> ParsedInt<i64> {
     niji::num::parse::parse_i64(&mut Known::new(s), base, d)
@@ -30,7 +30,7 @@ use niji_kernel::Errno;
 use niji_legacy::mb_compat::Local;
 use niji_boundary::sys::CSys;
 
-/// `num_compat`'s parse glue takes a cursor (TEXT-CURSOR, D-4.74); these tests hand it slices
+/// `num_compat`'s parse glue takes a cursor (D-4.74); these tests hand it slices
 /// through the cursor's explicit adapter.
 mod nc {
     pub(crate) use niji_legacy::num_compat::*;
@@ -302,7 +302,7 @@ fn s8_4_c_2() {
     assert_eq!((&out[..3], c.decpt), (&b"267"[..], 1), "ndigit digits after the point, from the exact binary value");
     // ndigit is reduced (by the C entry points) to the limit the precision gives: 17 for double,
     // 21 for long double
-    // (spec corrected 2026-10-04: ecvt(3) and the reference agree; the digits stay exact).
+    // (ecvt(3) and the reference agree; the digits stay exact).
     let mut big = [0u8; 64];
     let (mut dp, mut sg) = (0, 0);
     assert_eq!(nc::cvt_r(nc::from_f64(1.0 / 3.0), 30.min(nc::DOUBLE_DIGITS), N, &mut dp, &mut sg, &mut big, false), 0);

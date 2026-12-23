@@ -1,10 +1,10 @@
-//! Binary floating-point formats as data (IP-18): binary32, binary64, the x87 80-bit extended
+//! Binary floating-point formats as data: binary32, binary64, the x87 80-bit extended
 //! format (`long double`) and binary128 (`_Float128`), with exact packing and one rounding
 //! routine that every conversion uses. Values travel as raw bits (`u128`), so formats Rust has
-//! no type for are handled the same way as the ones it has (OD-C4).
+//! no type for are handled the same way as the ones it has.
 //!
-//! Rewritten from the COLD-REWRITE-W-far-05 decisions (D-8.11
-//! (3)): one rounding step at a computed least-significant-bit exponent, shared by normal and
+//! Design (D-8.11 (3)): one rounding step at a computed least-significant-bit exponent, shared
+//! by normal and
 //! subnormal results; underflow is inexact-and-tiny with tininess judged after rounding to the
 //! full precision with an unbounded exponent (probed against glibc's `strtod`/`strtof`).
 

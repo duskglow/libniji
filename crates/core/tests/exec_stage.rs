@@ -1,5 +1,5 @@
 //! The helpers that write a file a test then execs (`helpers/exec_stage.rs`) never leave it busy.
-//! No spec clause (test-harness behaviour; finding #6787): sibling threads fork in a loop while this
+//! No spec clause (test-harness behaviour): sibling threads fork in a loop while this
 //! thread writes a program and execs it at once; a descriptor open for writing in this process
 //! would be inherited by a sibling's child and the exec would fail with ETXTBSY.
 
@@ -55,7 +55,7 @@ fn run(p: &std::path::Path) {
 
 #[test]
 fn copy_for_exec_never_leaves_the_program_busy() {
-    // Trace: no spec clause (test-harness behaviour; finding #6787).
+    // Trace: no spec clause (test-harness behaviour).
     let d = dir("copy");
     let src = d.join("src");
     exec_stage::copy_for_exec(std::path::Path::new("/bin/true"), &src);
@@ -69,7 +69,7 @@ fn copy_for_exec_never_leaves_the_program_busy() {
 
 #[test]
 fn write_for_exec_never_leaves_the_script_busy() {
-    // Trace: no spec clause (test-harness behaviour; finding #6787).
+    // Trace: no spec clause (test-harness behaviour).
     let d = dir("write");
     under_forks(|i| {
         let q = d.join(format!("s{i}"));

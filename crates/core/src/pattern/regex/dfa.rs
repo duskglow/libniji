@@ -146,7 +146,7 @@ pub(crate) mod counters {
         /// Span searches whose forward pass found no match from the reverse pass's start (a
         /// bug: the NFA then answers, so only this counter shows it).
         pub(crate) static DISAGREE: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
-        /// Subexpressions collected by the one-pass walk on a span the DFA found (RE-SEARCH).
+        /// Subexpressions collected by the one-pass walk on a span the DFA found.
         pub(crate) static SPAN_ONE_PASS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
     }
     pub(crate) fn bump(c: &'static std::thread::LocalKey<core::cell::Cell<u64>>) {
@@ -970,7 +970,7 @@ mod tests {
     }
 
     /// The D-14.8 stacked repetitions: their nodes grow linearly in the stack (the shared
-    /// empty-iteration level, FUZZ-REGEX-TIMEOUTS-3), so a 60-deep stack fits the node cap and
+    /// empty-iteration level), so a 60-deep stack fits the node cap and
     /// the DFA answers as the matcher; a stack past the cap takes the matcher with zero DFA work.
     #[test]
     fn stacked_repetitions_take_the_matcher() {
@@ -990,8 +990,8 @@ mod tests {
             let got = exists_with(&fits.view(), &Locale::C, s, w, &opts, 9, &mut store).unwrap();
             assert_eq!(got, nfa(&fits, &Locale::C, s, 0, &opts), "{s:?}");
         }
-        // 150 stars fit the cap since a scope's split and group fused into its ENTER/EXIT
-        // (REGCOMP-SCOPE-COST-2): 200 is over it.
+        // 150 stars fit the cap because a scope's split and group fuse into ENTER/EXIT;
+        // 200 exceeds it.
         let prog = stack(200);
         assert!(prog.view().nodes as usize > NODE_CAP, "{} nodes", prog.view().nodes);
         let mut store = Store(std::vec![0; 8192]);
@@ -1098,9 +1098,8 @@ mod tests {
             assert!(caught, "a planted bug went unnoticed");
         }
     }
-    /// RE-SEARCH red-before-green: a one-pass program whose span the DFA found gets its
-    /// subexpressions from the one-pass walk (the merge of RX-T3 and RX-ONEPASS ran the
-    /// thread-set pass there), with the matcher's answer.
+    /// A one-pass program whose span the DFA finds collects its subexpressions via the
+    /// one-pass walk (not the thread-set pass), matching the NFA matcher's answer.
     #[test]
     fn a_dfa_span_takes_the_one_pass_walk() {
         let mut st = Store(std::vec![0; 8192]);

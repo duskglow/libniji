@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(s, "BüCHER.xn--zz-.faß");
     }
 
-    // ---- table-level equivalence tests (COLD-TABLE-IDNA): independent of the table form ----
+    // ---- table-level equivalence tests: independent of the table form ----
 
     fn spec_dir() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/unicode/15.1.0")

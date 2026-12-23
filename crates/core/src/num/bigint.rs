@@ -1,4 +1,4 @@
-//! Fixed-capacity unsigned big integers for the exact float engine (IP-18).
+//! Fixed-capacity unsigned big integers for the exact float engine.
 //!
 //! Capacity is fixed (no allocation, so conversions cannot fail with `ENOMEM`) and large enough
 //! for every value the engine forms: at most 65,536 bits, which covers binary128's widest

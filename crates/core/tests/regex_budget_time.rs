@@ -1,5 +1,6 @@
-//! The back-reference work budget bounds time (DFA-TIMEOUT; spec §14.9, D-14.4, COMPAT-4). The
-//! budget (`re_max_failures` x `BUDGET_PER_FAILURE`) used to count thread insertions only; nested
+//! The back-reference work budget bounds total search work (spec §14.9, D-14.4, COMPAT-4). The
+//! budget (`re_max_failures` x `BUDGET_PER_FAILURE`) counts bucket probes and comparisons as well
+//! as thread insertions, because nested
 //! repetitions around back-referenced groups (`(a*)*\1(a*****...`, fuzz artifacts pinned in
 //! fuzz/seeds/regex_dfa) make each insertion expensive (many capture classes x groups, long probe
 //! chains), and one call ran 7-9 s in a release build before `REG_ESPACE`. The budget now charges
@@ -32,7 +33,7 @@ fn backref_inputs() -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn backref_budget_bounds_time_on_pinned_fuzz_inputs() {
-    // Clauses: s14_9_g_0 (D-14.4 budget; DFA-TIMEOUT).
+    // Clauses: s14_9_g_0 (D-14.4 budget).
     let mut checked = 0;
     for (name, data) in backref_inputs() {
         let (cflags, eflags) = (data[0], data[1]);
@@ -59,7 +60,7 @@ fn backref_budget_bounds_time_on_pinned_fuzz_inputs() {
     assert!(checked >= 10, "the pinned back-reference inputs are present ({checked})");
 }
 
-/// HANG GUARD, not a speed measurement (REGEX-WALLCLOCK-TESTS): the budget is a work counter
+/// HANG GUARD, not a speed measurement: the budget is a work counter
 /// (`regex::BUDGET_PER_FAILURE` units per failure), so a call that ends is bounded by it
 /// deterministically, and wall time cannot show a regression in what the budget charges (uncharged
 /// work is invisible to a counter). This only stops a call that never returns: 60 s per call before

@@ -1,6 +1,6 @@
 //! The freshness check of `support/oracle.rs` (shared test programs under `target/test-oracles`)
-//! depends on the contents of the inputs, not on file-system timestamps (owner rule 2026-10-21:
-//! nothing depends on timestamp granularity). A header edited to the same length, with its
+//! depends on the contents of the inputs, not on file-system timestamps (nothing depends on
+//! timestamp granularity). A header edited to the same length, with its
 //! modification time put back to the old value (what a file system with coarse timestamps does to
 //! an edit made right after a build), must still force a rebuild; an unchanged input must not.
 //!
@@ -35,7 +35,7 @@ fn exit_code(out: &Path) -> i32 {
 
 #[test]
 fn oracle_freshness_follows_content_not_mtime() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no file-system dependence).
+    // Trace: no spec clause (test-harness behaviour; no file-system timestamp dependence).
     freshness_follows_content(true, "oracle-fresh-i");
 }
 
@@ -43,7 +43,7 @@ fn oracle_freshness_follows_content_not_mtime() {
 /// build, so a freshness check that looks only at the named files and `-I` directories misses it.
 #[test]
 fn oracle_freshness_covers_headers_beside_the_source() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no file-system dependence).
+    // Trace: no spec clause (test-harness behaviour; no file-system timestamp dependence).
     freshness_follows_content(false, "oracle-fresh-beside");
 }
 

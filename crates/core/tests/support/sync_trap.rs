@@ -1,4 +1,4 @@
-//! `sync()` checked without the machine-wide writeback (GATE-FSYNC-2): the test runs again in a
+//! `sync()` checked without machine-wide writeback: the test runs again in a
 //! child under `tests/oracle/sync_trap.c`, a seccomp filter that hands the child's `SYS_sync` to
 //! the wrapper, which counts it and answers it with success without running it. The child calls
 //! `sync()` and says it returned; the parent checks that exactly one `SYS_sync` reached the

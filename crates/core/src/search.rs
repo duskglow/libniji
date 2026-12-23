@@ -25,8 +25,8 @@ const TEMP: usize = 64;
 /// Elements an index sort places by insertion before merging starts.
 const INDEX_RUN: usize = 8;
 
-/// One comparison of two elements of the array being sorted, named by their byte offsets
-/// (QSORT-COMPARE-TRAIT). The boundary implements it for the C comparators of `qsort` and
+/// One comparison of two elements of the array being sorted, named by their byte offsets.
+/// The boundary implements it for the C comparators of `qsort` and
 /// `qsort_r`: it forms the element pointers from `base` and the offsets without slicing, which
 /// spares the merge loop two bounds checks per comparison.
 ///
@@ -43,7 +43,7 @@ pub trait SortCompare {
     /// (it compares greater).
     fn gt(&mut self, base: &[u8], a: usize, b: usize) -> bool;
 
-    /// [`gt`](Self::gt) on elements named by address (PERF-QSORT-OFFSET-EXP): `a` and `b` are
+    /// [`gt`](Self::gt) on elements named by address: `a` and `b` are
     /// `base.as_ptr().expose_provenance()` plus an offset that [`gt`](Self::gt)'s contract
     /// allows. The index sort keeps addresses so its merge loop needs no base; an
     /// implementation that forms pointers overrides this, the default turns them back into
@@ -82,7 +82,7 @@ impl<F: FnMut(&[u8], &[u8]) -> Ordering + ?Sized> SortCompare for BySlices<'_, F
 
 /// Stable sort of `n = base.len() / size` elements (D-14.1, D-14.18): a merge sort of the
 /// elements' positions that compares the elements where they lie, then one pass that moves
-/// every element to its place (QSORT-C-COMPARATOR). The comparator therefore only ever sees
+/// every element to its place. The comparator therefore only ever sees
 /// elements of `base`, and `base` is unchanged until the last comparison has returned. Without
 /// memory for the positions, an in-place stable merge (O(n log² n)). Never fails, and stays
 /// within `base` whatever the comparator returns.
@@ -91,7 +91,7 @@ pub fn sort_stable<F: FnMut(&[u8], &[u8]) -> Ordering + ?Sized>(base: &mut [u8],
 }
 
 /// Where a [`sort_stable_tracked`] stands, for a caller that must recover when a comparator
-/// never returns (a C++ exception, OD-6 revised): the heap buffer of positions. The array needs
+/// never returns (e.g. a C++ exception): the heap buffer of positions. The array needs
 /// no repair: it is only written after the last comparison.
 #[derive(Default)]
 pub struct SortScratch {
@@ -161,7 +161,7 @@ fn elem(base: &[u8], size: usize, i: usize) -> &[u8] {
 fn sort_by_index<C: SortCompare>(base: &mut [u8], size: usize, mut cmp: C, buf: &mut [usize]) {
     let n = base.len() / size;
     let (pos, aux) = buf.split_at_mut(n);
-    // Positions are element addresses while merging (PERF-QSORT-OFFSET-EXP): a comparison
+    // Positions are element addresses while merging: a comparison
     // then adds no base, and the merge loop keeps one value fewer live across the call.
     let start = base.as_ptr().expose_provenance();
     let mut at = start;
@@ -187,7 +187,7 @@ fn sort_by_index<C: SortCompare>(base: &mut [u8], size: usize, mut cmp: C, buf: 
 /// Every step writes a position still to be placed, so `idx` stays a permutation whatever `gt`
 /// answers. Returns whether the range was strictly descending (each element greater than the
 /// next); it is then sorted by reversal, which is stable because no two of its elements are
-/// equal, and costs one comparison per element (QSORT-MERGE-INDEX).
+/// equal, and costs one comparison per element.
 fn merge_sort_index<G: FnMut(usize, usize) -> bool>(idx: &mut [usize], aux: &mut [usize], gt: &mut G) -> bool {
     let n = idx.len();
     if n <= INDEX_RUN {
@@ -211,12 +211,11 @@ fn merge_sort_index<G: FnMut(usize, usize) -> bool>(idx: &mut [usize], aux: &mut
         return false;
     }
     // The left run moves out; the output fills `idx` from the front and never passes the read
-    // position of the right run (k = i + j - mid < j). (Stepping through cell slices of `idx`
-    // instead measured 7% more instructions, QSORT-MERGE-INDEX.)
+    // position of the right run (k = i + j - mid < j). Indexed access avoids cell-slice overhead.
     let left = &mut aux[..mid];
     left.copy_from_slice(&idx[..mid]);
     // The output position is i + j - mid, not a counter of its own (one value fewer live
-    // across the comparator call, PERF-QSORT-OFFSET-EXP).
+    // across the comparator call).
     let (mut i, mut j) = (0, mid);
     while i < mid && j < n {
         let (a, b) = (left[i], idx[j]);

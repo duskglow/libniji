@@ -733,8 +733,8 @@ fn hide_subpatterns(p: &mut Parsed) -> Result<(), ReError> {
     }
     struct Plan {
         /// The pattern has back-references: a repetition holding groups is not weighed on its
-        /// own (a back-reference sees the group as the subexpressions alone select it, the
-        /// owner's ruling of 2026-10-04 and the POSIX reading of `(a*)*\1`).
+        /// own (a back-reference sees the group as the subexpressions alone select it, per
+        /// POSIX for `(a*)*\1`).
         brefs: bool,
         holds: TryVec<bool>,
         last: usize,

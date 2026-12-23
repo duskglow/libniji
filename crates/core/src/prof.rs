@@ -1,7 +1,7 @@
 //! Profiling support (spec §28): the `gprof` data model behind `monstartup`, `mcount`,
 //! `profil`/`sprofil` and `_mcleanup`, over memory the caller provides (the C layer maps it).
 //!
-//! Settled by black-box probes of glibc 2.39 (PROFILING-GMON, 2026-10-23):
+//! Settled by black-box probes of glibc 2.39:
 //! * the clock is `ITIMER_PROF` at 10 ms, and `__profile_frequency` is 100;
 //! * `profil` counts a sample at pc into `buf[((pc - offset) / 2) * scale >> 16]` when that
 //!   index is below `bufsiz / 2` (scale 0x10000 maps two bytes of text to one counter);

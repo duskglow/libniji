@@ -1,4 +1,4 @@
-//! The arithmetic lexer of `wordexp` (WORDEXP-FIXED): constants and operator spellings, including
+//! The arithmetic lexer of `wordexp`: constants and operator spellings, including
 //! the refusals, which the fast paths (direct operator match, one-pass decimal constants) must
 //! keep. Clauses: s14_10_c_1, s14_10_c_2 (D-14.5).
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
@@ -60,7 +60,7 @@ fn operator_spellings_and_refusals() {
 
 #[test]
 fn precedence_conditionals_and_short_circuit() {
-    // Clauses: s14_10_c_1 (the evaluator, PATTERN-NESTING-3: operators wait on a stack by
+    // Clauses: s14_10_c_1 (the evaluator: operators wait on a stack by
     // precedence; binary operators group to the left, `?:` to the right, the side not taken is
     // parsed but not evaluated).
     let cases: &[(&str, i64)] = &[
@@ -111,7 +111,7 @@ fn precedence_conditionals_and_short_circuit() {
 }
 
 mod deep_nesting {
-    //! Deeply nested words in `wordexp` (HL-14, PATTERN-NESTING): the parser, the expander and the
+    //! Deeply nested words in `wordexp`: the parser, the expander and the
     //! arithmetic evaluator keep their nesting on stacks on the heap, so `${...}`, `$((...))` and
     //! parentheses nest as deep as the text's length allows (memory, the process's limits, is the
     //! only bound), never using the thread stack for it. The old limits were 128 nested expansions
@@ -229,7 +229,7 @@ mod deep_nesting {
     #[test]
     fn words_nest_past_the_old_depth() {
         // Trace: s14_10_c_1 (parameter and arithmetic expansion: a word in a `${...}` is expanded,
-        // and may hold expansions itself); HL-14.
+        // and may hold expansions itself).
         for n in [129, 600, 1000] {
             every_kind(n);
         }
@@ -246,15 +246,15 @@ mod deep_nesting {
     #[test]
     fn deep_words_run_on_a_small_stack() {
         // Trace: no spec clause (resource bound of the implementation: nesting depth costs heap, not
-        // thread stack; HL-14).
+        // thread stack).
         let t = std::thread::Builder::new().stack_size(64 << 10).spawn(|| every_kind(1000));
         t.unwrap().join().unwrap();
     }
 
     #[test]
     fn deep_words_out_of_memory_are_nospace() {
-        // Trace: s14_10_f_0 (`WRDE_NOSPACE`: an allocation failed); ruling #5594 (running out is a
-        // clean error from a fallible allocation); HL-14.
+        // Trace: s14_10_f_0 (`WRDE_NOSPACE`: an allocation failed; running out is a clean error
+        // from a fallible allocation).
         let mut s = String::from("$y");
         for _ in 0..40 {
             s = format!("$(({s}+1))");

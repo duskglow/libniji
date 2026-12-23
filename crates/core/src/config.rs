@@ -1,12 +1,12 @@
 //! Runtime configuration (spec §1.8; D-1.8) and the internal line reader for configuration
-//! files (IP-21).
+//! files.
 //!
 //! **Tunables** are parsed once at startup from `GLIBC_TUNABLES` (`name=value:name=value`) into
 //! a typed [`Tunables`] value. Names are `niji.*`; the `glibc.*` names that mean something in
 //! this design are accepted as aliases. Unknown names and invalid values are ignored, as the
 //! contract requires. In secure mode no tunable is honoured (the environment variable is also
 //! removed, `rt::start::UNSECURE`; `spec/security/threat-model.md`, the `GLIBC_TUNABLES` row).
-//! The full policy (honoured, ignored, refused) is `docs/tunables.md` (D-1.8, R15-6).
+//! The full policy (honoured, ignored, refused) is `docs/tunables.md` (D-1.8).
 //!
 //! The tunables that apply so far select the C layer's machine paths (P7, D-4.14):
 //!
@@ -16,14 +16,14 @@
 //! | `niji.cpu.rep_movsb_threshold` | `glibc.cpu.x86_rep_movsb_threshold` | bytes, 0x100 or more |
 //! | `niji.cpu.rep_stosb_threshold` | `glibc.cpu.x86_rep_stosb_threshold` | bytes, 1 or more |
 //! | `niji.pthread.rseq` | `glibc.pthread.rseq` | 0 or 1; `0` disables the rseq registration (D-22.7, §22.9) |
-//! | `niji.compat.no_classed_swap` | (none) | 0 or 1; `1` (and unset, the default since ruling #3434) keeps the file's SSE2 page at the classed entries: no page swap at start-up; `0` turns the AVX2-class swap on (COMPAT-20, D-4.53) |
+//! | `niji.compat.no_classed_swap` | (none) | 0 or 1; `1` (default) keeps the SSE2 page at classed entries (no swap); `0` enables AVX2-class swap (COMPAT-20, D-4.53) |
 //! | `niji.compat.execstack` | (none) | 0 or 1; `1` lets the dynamic loader accept an object whose `PT_GNU_STACK` asks for an executable stack and make the stacks executable (COMPAT-19); unset or `0`: refused |
 //! | `niji.malloc.perturb` | `glibc.malloc.perturb` | 0 to 255: `M_PERTURB` for the C `malloc` family (§3.2); overrides `MALLOC_PERTURB_` ([`Tunables::malloc_perturb`]) |
 //! | `niji.malloc.keep_empty_slabs` | (none) | 0 to 256: empty slabs a heap shard keeps resident, default 4 (D-3.33; [`Tunables::malloc_keep_empty_slabs`]) |
 //! | `niji.malloc.keep_large_bytes` | (none) | 0 to 2^40: kept large bytes, default 16 MiB (D-3.13) |
 //! | `niji.malloc.handover_large_bytes` | (none) | 0 to 2^40: exited threads' large bytes handed over to the next large allocation, default 2 MiB (D-3.13) |
 //!
-//! **Syntax** (black-box probes of glibc 2.39, LEGACY-TUNABLES-POLICY, 2026-10-23):
+//! **Syntax** (black-box probes of glibc 2.39):
 //! * entries are `:`-separated, and a value runs from the first `=` to the next `:`. An entry
 //!   without `=` is skipped, except the last one: when the text after the last `:` has no `=`
 //!   (`a=1:`, `a=1:b`, `:`, `foo`), or when any entry has a second `=` (`a=b=c`, `p==5`,
@@ -194,9 +194,9 @@ const fn size(min: u64) -> TunableType {
     TunableType::Size { min, max: u64::MAX }
 }
 
-/// The 41 tunables of glibc 2.39 on x86_64 (`ld.so --list-tunables`, probed on Zen 1 host,
-/// LEGACY-TUNABLES-POLICY 2026-10-23). A malformed value of any numeric one draws a warning
-/// ([`warnings`]); the dynamic loader of phase 14 reuses this table and the text.
+/// The 41 tunables of glibc 2.39 on x86_64 (`ld.so --list-tunables`, probe-settled).
+/// A malformed value of any numeric one draws a warning ([`warnings`]); the dynamic loader
+/// reuses this table and the text.
 pub const GLIBC_TUNABLE_TYPES: [(&[u8], TunableType); 41] = [
     (b"glibc.cpu.hwcap_mask", size(0)),
     (b"glibc.cpu.hwcaps", TunableType::Str),
@@ -243,7 +243,7 @@ pub const GLIBC_TUNABLE_TYPES: [(&[u8], TunableType); 41] = [
 
 // [`GLIBC_TUNABLE_TYPES`] is read at build time only. The program holds its names as a string
 // pool and its types as plain values: no pointer, so nothing of it is relocated or in RELRO
-// (D-X.1001; docs/plans/RELRO-TABLES.md T3).
+// (D-X.1001).
 const TUNABLE_NAME_SRC: [&str; GLIBC_TUNABLE_TYPES.len()] =
     niji_kernel::const_column!(GLIBC_TUNABLE_TYPES, |t| niji_kernel::strpool::as_str(t.0));
 const TUNABLE_TYPES: [TunableType; GLIBC_TUNABLE_TYPES.len()] =
@@ -254,7 +254,7 @@ niji_kernel::str_pool!(
 );
 
 /// The type of the glibc tunable `name` (exact bytes), or `None` for a name glibc does not know.
-// Out of line: start-up calls it only when `GLIBC_TUNABLES` is set (TB-FOREIGN-WORDS-LOW-12), so
+// Out of line: start-up calls it only when `GLIBC_TUNABLES` is set, so
 // its code and the tables it reads stay off the start-up path (STARTUP-DATA-WINDOWS).
 #[inline(never)]
 pub fn glibc_tunable_type(name: &[u8]) -> Option<TunableType> {
@@ -272,8 +272,8 @@ fn well_formed(text: &[u8]) -> bool {
     text.is_empty() || (last.contains(&b'=') && text.split(|&b| b == b':').all(|e| e.iter().filter(|&&b| b == b'=').count() <= 1))
 }
 
-/// The diagnostics glibc 2.39 prints on standard error for `GLIBC_TUNABLES=text` (probe-settled,
-/// TUNABLES-WARNING 2026-10-23): `emit` receives each line as pieces to write in order (no
+/// The diagnostics glibc 2.39 prints on standard error for `GLIBC_TUNABLES=text` (probe-settled):
+/// `emit` receives each line as pieces to write in order (no
 /// allocation). A malformed string gives one line naming it whole and nothing else; otherwise
 /// each entry naming a numeric glibc tunable with a malformed value gives one line, in order,
 /// repeats included. Unknown names, string tunables and out-of-range numbers give none. The
@@ -436,7 +436,7 @@ fn is_blank(b: &u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r')
 }
 
-/// The meaningful lines of a configuration file (IP-21): each line without its newline, with
+/// The meaningful lines of a configuration file: each line without its newline, with
 /// a `#` comment and surrounding blanks (space, tab, CR) removed; blank results are skipped.
 pub fn lines(text: &[u8]) -> impl Iterator<Item = &[u8]> {
     text.split(|&b| b == b'\n').map(|l| trim(l.split(|&b| b == b'#').next().unwrap_or(l))).filter(|l| !l.is_empty())

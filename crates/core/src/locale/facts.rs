@@ -1,9 +1,8 @@
-//! The facts the hot paths need from a locale, derived once (EFFICIENT-BY-CONSTRUCTION pillar 3,
-//! "derive once").
+//! The facts the hot paths need from a locale, derived once.
 //!
 //! Two records, by when they are needed:
 //! - [`Numeric`]: `LC_NUMERIC`'s narrow strings, a [`Locale`] field that
-//!   [`Locale::with`](super::Locale::with) sets (LV-1), as `printf` and `strtod` read them on every
+//!   [`Locale::with`](super::Locale::with) sets, as `printf` and `strtod` read them on every
 //!   call straight from the locale.
 //! - [`Facts`]: everything else, kept with the locale's item [`Tables`](super::Tables) ([`At`]):
 //!   an interned locale's in a [`Cell`] beside its tables that the first reader fills, once per

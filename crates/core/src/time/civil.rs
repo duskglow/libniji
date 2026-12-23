@@ -63,8 +63,8 @@ impl Fields {
     /// The fields as seconds since 1970-01-01 00:00:00 of the same clock, every field
     /// normalised (day 32 is the next month's first, minute -1 the previous hour's last, ...).
     pub fn seconds(&self) -> i128 {
-        // 64-bit division where the month fits (every month but `i64::MIN`; MKT-1: the 128-bit
-        // one was a library call on every `mktime`).
+        // 64-bit division where the month fits (every month but `i64::MIN`) avoids a 128-bit
+        // division library call on every `mktime`.
         let (carry, m0) = match self.month.checked_sub(1) {
             Some(m0) => (i128::from(m0.div_euclid(12)), i128::from(m0.rem_euclid(12))),
             None => {
@@ -79,8 +79,8 @@ impl Fields {
     }
 
     /// [`Fields::seconds`] without the seconds field, in 64-bit arithmetic; `None` unless every
-    /// field is below 2^31 in magnitude (then no intermediate comes near 2^57; TZ-FRESH3: the
-    /// 128-bit conversion was a third of `mktime`).
+    /// field is below 2^31 in magnitude (keeping intermediates well below 2^57 and avoiding 128-bit
+    /// arithmetic in `mktime`).
     pub(crate) fn seconds64(&self) -> Option<i64> {
         const B: i64 = 1 << 31;
         let small = |v: i64| v > -B && v < B;
@@ -167,8 +167,8 @@ const NS_SHIFT: i64 = 719_468 + 146_097 * NS_ERAS;
 /// calendar algorithms, Software: Practice and Experience, 2023), unsigned, with the year
 /// starting in March: the centuries by exact division, the year of the century and the day of
 /// the year by one multiply-shift (exact for the day of a century, 0–36,524), the month and day
-/// by another (exact for the day of a year, 0–365). MKT-2: a shorter chain of dependent
-/// multiplications than the era / year-of-era divisions it replaces (gmtime's latency).
+/// by another (exact for the day of a year, 0–365), yielding a shorter dependency chain than
+/// era/year-of-era divisions for lower `gmtime` latency.
 pub(crate) fn civil_days64(days: i64) -> (i64, u8, u8, u16) {
     let n = u64::from_ne_bytes((days + NS_SHIFT).to_ne_bytes());
     let n1 = 4 * n + 3;
@@ -334,7 +334,7 @@ mod tests {
             let (y, m, d) = slow_days(i128::from(secs).div_euclid(86_400));
             assert_eq!((i128::from(fast.year), i128::from(fast.month), i128::from(fast.day)), (y, m, d), "second {secs}");
         }
-        // MKT-2: the Neri-Schneider path against the era arithmetic it replaced (`slow_days`),
+        // Compare the Neri-Schneider path against era arithmetic (`slow_days`),
         // the day of the year against the day count of January 1 and the weekday: every day of
         // +/-6,000 years (every leap rule, century and era edge), a stride over the whole
         // domain (+/-2^48), and its ends.

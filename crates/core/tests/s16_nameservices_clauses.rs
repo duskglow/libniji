@@ -9,7 +9,7 @@
 //! files with configurations built from text (a `Ctx` of the test's own); the process-wide
 //! state (the switch's overrides, the enumeration cursors) only in re-executed children. The
 //! system's files are only read; nothing leaves the machine (numeric and loopback addresses).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -308,7 +308,7 @@ fn s16_1_g_2() {
     });
 }
 
-/// s16_1_c_2: more than the 16 sources a line held before (CONFIG-TABLES-GROWTH), and an action
+/// s16_1_c_2: more than 16 sources on a line, and an action
 /// group of more than 256 bytes: no limit but memory, through the process-wide table (file and
 /// override).
 fn long_lines() {
@@ -644,7 +644,7 @@ fn s16_2_c_3() {
     let mut v = [c("2001:db8::1", None), c("::ffff:192.0.2.1", None)];
     sort::sort(&p, &mut v, |x| *x);
     assert_eq!(v[0].dest, a("::ffff:192.0.2.1"), "IPv4 preferred by the configured table");
-    // More than the 32 rows a table held before (CONFIG-TABLES-GROWTH): 40 precedence rows and
+    // Dynamic table growth beyond inline capacity: 40 precedence rows and
     // 40 label rows, the deciding ones last, through the process-wide table.
     let rows: String = (0..39).map(|i| format!("precedence 2001:db8:{i:x}::/48 {i}\nlabel 2001:db8:{i:x}::/48 {i}\n")).collect();
     let text = format!("{rows}precedence ::ffff:0:0/96 100\nlabel ::/0 77\nscopev4 ::ffff:198.51.100.0/120 3\n");
@@ -1419,7 +1419,7 @@ fn rpc_corpus() -> String {
 /// clause: the line grammar is settled by the probe; the lookups themselves are s16_5_c_0's).
 #[test]
 fn rpc_malformed_line_corpus() {
-    // Trace: no spec clause (the /etc/rpc line grammar is probe-settled; lookups are s16_5_c_0); LG-16.
+    // Trace: no spec clause (the /etc/rpc line grammar is probe-settled; lookups are s16_5_c_0).
     use niji_legacy::cursors::{Step, RPC_CURSOR};
     let fx = Fx::new("rpc");
     std::fs::write(fx.dir.join("rpc"), rpc_corpus()).unwrap();
@@ -1482,7 +1482,7 @@ fn rpc_malformed_line_corpus() {
 /// getrpcent sequence, then (name or alias, number) lookups that must find the last entry, and
 /// names/numbers that must find nothing.
 fn rpc_last_line_without_newline() {
-    // Trace: no spec clause (the /etc/rpc line grammar is probe-settled; lookups are s16_5_c_0); LG-16.
+    // Trace: no spec clause (the /etc/rpc line grammar is probe-settled; lookups are s16_5_c_0).
     use niji_legacy::cursors::{Step, RPC_CURSOR};
     type Case<'a> = (&'a str, &'a [(&'a str, i32, &'a [&'a str])], &'a [&'a str], &'a [i32]);
     let cases: [Case<'_>; 8] = [

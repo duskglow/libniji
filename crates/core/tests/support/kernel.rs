@@ -1,7 +1,7 @@
 //! The running kernel's release, for tests of interfaces newer kernels added (⚑ KERN): on an
 //! older kernel the test accepts the kernel's documented answer for a missing feature (ENOSYS,
 //! EINVAL for an unknown flag, ...) and checks only that; on a newer one it checks everything.
-//! Kernel-5.10 validation, 2026-10-05 (`validation/README.md`).
+//! See `validation/README.md` for older-kernel compatibility.
 #![allow(dead_code)]
 
 /// The running kernel's (major, minor), from `/proc/sys/kernel/osrelease`.
