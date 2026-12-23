@@ -167,7 +167,7 @@ extern int *__errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__));
 # define EXFULL 54
 #endif
 
-/* errno is the calling thread's own (Appendix C.9). */
+/* errno is a thread-local modifiable lvalue (C 7.5, XBD <errno.h>). */
 #define errno (*__errno_location ())
 
 __NIJI_END_C

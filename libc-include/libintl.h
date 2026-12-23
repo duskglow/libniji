@@ -222,12 +222,8 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 #  endif
 # endif
 #endif
-/* gettext, dgettext, ngettext and dngettext: in C when the compiler optimizes (__OPTIMIZE__, with or without
-   _FORTIFY_SOURCE) also macros that call dcgettext or dcngettext with a null domain where the function has none and
-   the category LC_MESSAGES (5), each argument evaluated once, as gettext(3) defines them; not in C++ (black-box probe
-   of the reference: the macro names at -O0 and -O2, C and C++, and the calls an -O2 program makes, interposed). The
-   arguments are not parenthesized: a function argument needs none, and -Wformat-security through dcgettext's
-   format_arg reports at the argument's own location, which a parenthesis spelled here would move into this header. */
+/* In optimized C builds (__OPTIMIZE__), expand gettext, dgettext, ngettext and dngettext to dcgettext/dcngettext
+   with LC_MESSAGES (5). Arguments are left unparenthesized so -Wformat-security diagnostics point at the caller. */
 #if 1
 # if defined __OPTIMIZE__ && !defined __cplusplus
 #  define gettext(msgid) dcgettext ((const char *) 0, msgid, 5)

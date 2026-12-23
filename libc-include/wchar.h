@@ -1738,8 +1738,7 @@ typedef __gnuc_va_list va_list;
 #endif
 #if 1
 # ifdef __cplusplus
-/* Tells the C++ library's <cwchar> that these overloads are declared here, so it declares none of its own in std
-   (R-H2, D-X.169). */
+/* Signals to C++ <cwchar> that const-correct wide-string search overloads are provided here. */
 #  define __CORRECT_ISO_CPP_WCHAR_H_PROTO
 extern "C++" {
 extern const wchar_t *wcschr (const wchar_t *, wchar_t) __NIJI_NOTHROW __asm__ ("wcschr") __attribute__ ((__pure__));

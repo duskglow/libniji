@@ -15,8 +15,7 @@
 
 __NIJI_BEGIN_C
 
-/* The debugger's handle on the target process: defined by the debugger, opaque here; C++ needs no forward
-   declaration, and one would hide a global tag (D-X.289). */
+/* Debugger-defined opaque handle for the target process (forward-declared in C only so C++ lookup finds ::ps_prochandle). */
 #ifndef __cplusplus
 struct ps_prochandle;
 #endif

@@ -43,9 +43,7 @@ enum __priority_which {
 };
 # endif
 
-/* The type of getpriority's and setpriority's first parameter: the enumeration in C under _GNU_SOURCE, int otherwise
-   and in C++ (probed: the same type as the reference's in each configuration, so a redeclaration of either function
-   with `__priority_which_t` compiles, as perl's pp_sys.c casts to it). */
+/* First parameter type of getpriority/setpriority: enum __priority_which in C under _GNU_SOURCE, int otherwise and in C++. */
 #if 1
 # if __NIJI_GNU && !defined __cplusplus
 typedef enum __priority_which __priority_which_t;

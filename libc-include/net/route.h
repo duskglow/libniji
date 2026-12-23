@@ -175,9 +175,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # define RT_LOCALADDR(flags) (((flags) & 0xf8000000u) == 0xc0000000u)
 #endif
 
-/* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,
-   HEADERS-STAGE2-GAPS-O: defined in every configuration, an identical redefinition as NLMSG_OVERRUN, 4 with
-   <linux/netlink.h> in either order, no integer constant without it). */
+/* Overrun message type alias for NLMSG_OVERRUN (requires <linux/netlink.h> when expanded). */
 
 /* route(8)'s maximum segment size of a route is the MTU member of struct rtentry. */
 #if 1

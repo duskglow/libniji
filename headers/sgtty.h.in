@@ -1,5 +1,5 @@
 @@generated
-/* sgtty.h: the BSD terminal interface (tty(4); R-H7: shipped, -dev packages include it). */
+/* sgtty.h: legacy BSD terminal interface (tty(4)). */
 #ifndef __NIJI_H_sgtty_h
 #define __NIJI_H_sgtty_h 1
 
@@ -9,7 +9,7 @@
 __NIJI_BEGIN_C
 
 @@owns TCSETS2
-/* C only: C++ needs no forward declaration, and one would hide a global tag (D-X.289). */
+/* Forward-declared in C only so C++ lookup finds any global tag in the enclosing namespace. */
 #ifndef __cplusplus
 struct sgttyb;
 #endif

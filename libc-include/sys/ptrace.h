@@ -58,8 +58,7 @@ enum __ptrace_request {
   PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG = 16913,
 };
 # endif
-/* The PTRACE_SETOPTIONS option bits and the PTRACE_EVENT_* stop codes are enumerators, as the reference's header shows
-   them, with no macro of their names (black-box probe; R-H7: glib2.0). */
+/* PTRACE_SETOPTIONS option bits and PTRACE_EVENT_* stop codes (plain enumerators, without matching macros). */
 # ifndef __NIJI_D_enum___ptrace_setoptions
 #  define __NIJI_D_enum___ptrace_setoptions 1
 enum __ptrace_setoptions {

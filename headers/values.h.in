@@ -1,5 +1,5 @@
 @@generated
-/* values.h: the SVID machine constants (legacy; shipped, plan/headers.md 5.1). */
+/* values.h: legacy SVID machine limit constants. */
 #ifndef __NIJI_H_values_h
 #define __NIJI_H_values_h 1
 

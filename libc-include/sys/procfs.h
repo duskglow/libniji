@@ -212,8 +212,7 @@ typedef void * psaddr_t;
 # define TIMESPEC_TO_TIMEVAL(tv, ts) do { (tv)->tv_sec = (ts)->tv_sec; (tv)->tv_usec = (ts)->tv_nsec / 1000; } while (0)
 #endif
 
-/* The descriptor-set macros are visible here in every configuration, where sys/types.h defines them only in some:
-   until sys/select.h (slice 7) exists to be included, the same text under its own guard. */
+/* Expose the select(2) fd_set macros unconditionally (guarded against duplicate definition with <sys/types.h>). */
 #if 1
 # ifndef __NIJI_FD_BITS
 /* The word index goes through the library's range check (an out-of-range descriptor aborts instead of writing outside the set). */

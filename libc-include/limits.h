@@ -249,8 +249,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define ULONG_LONG_MAX 18446744073709551615ULL
 #endif
 
-/* Under _DYNAMIC_STACK_SIZE_SOURCE the minimum stack size is the run-time value of sysconf(3); otherwise
-   the constant (macros.tsv: probed without _GNU_SOURCE, which implies _DYNAMIC_STACK_SIZE_SOURCE). */
+/* Under _DYNAMIC_STACK_SIZE_SOURCE the minimum stack size is queried via sysconf(3); otherwise a constant. */
 #if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # if __NIJI_DYNSTACK
 #  define PTHREAD_STACK_MIN __sysconf (75)

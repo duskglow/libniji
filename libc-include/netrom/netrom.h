@@ -5,7 +5,7 @@
 #define _NETROM_NETROM_H 1
 
 #include <features.h>
-/* The AX.25 addresses, structures and requests NET/ROM uses (the reference's include closure). */
+/* AX.25 address types, structures, and constants used by NET/ROM. */
 #include <netax25/ax25.h>
 
 __NIJI_BEGIN_C
@@ -78,8 +78,7 @@ struct nr_route_struct {
 # define NETROM_NODE 1
 #endif
 
-/* The NET/ROM ioctl requests count from SIOCPROTOPRIVATE, which a program takes from <sys/ioctl.h> (black-box
-   probe, HEADERS-STAGE2-GAPS-J: SIOCPROTOPRIVATE plus the request's number, the expansion parenthesised). */
+/* NET/ROM ioctl request numbers relative to SIOCPROTOPRIVATE (from <sys/ioctl.h>). */
 #if 1
 # define SIOCNRGETPARMS (SIOCPROTOPRIVATE+0)
 # define SIOCNRSETPARMS (SIOCPROTOPRIVATE+1)

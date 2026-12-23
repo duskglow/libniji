@@ -31,7 +31,7 @@ extern const struct cpuid_feature *__x86_get_cpuid_feature_leaf (unsigned int) _
 #define __NIJI_X86_TEST(arr, idx, reg, bit) \
   ((_Bool) ((__x86_get_cpuid_feature_leaf (idx)->arr[reg] >> (bit)) & 1u))
 
-/* Per feature name (spec/abi/x86-features.tsv): the expression of CPU_FEATURE_PRESENT and CPU_FEATURE_ACTIVE. */
+/* Per-feature index macros for CPU_FEATURE_PRESENT and CPU_FEATURE_ACTIVE. */
 #define __NIJI_X86_P_FPU __NIJI_X86_TEST (cpuid_array, 0, 3, 0)
 #define __NIJI_X86_A_FPU __NIJI_X86_TEST (active_array, 0, 3, 0)
 #define __NIJI_X86_P_SSE3 __NIJI_X86_TEST (cpuid_array, 0, 2, 0)

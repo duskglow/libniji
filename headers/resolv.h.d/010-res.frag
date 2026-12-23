@@ -1,7 +1,6 @@
 @@owns-macro res_init res_nclose res_ninit _res b64_ntop b64_pton
 @@owns-macro dn_count_labels fp_nquery fp_query fp_resstat hostalias loc_aton loc_ntoa p_cdname p_cdnname p_class p_fqname p_fqnname p_option p_query p_rcode p_time p_type putlong putshort res_close res_hostalias res_isourserver res_nameinquery res_queriesmatch res_randomid sym_ntop sym_ntos sym_ston
-/* The resolver's public names for the exported __* functions (declared above) and _res, in one block: the
-   reference defines them in this order, which `cc -E -dD` shows (HEADERS-STAGE2-GAPS-S). */
+/* Public resolver macro names mapping to the exported __* functions and per-thread _res state. */
 @@when _res
 # define _res (*__res_state ())
 # define fp_nquery __fp_nquery

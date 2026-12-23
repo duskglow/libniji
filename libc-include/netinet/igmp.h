@@ -6,8 +6,7 @@
 
 #include <features.h>
 #include <sys/types.h>
-/* netinet/in.h's names only where they are visible here (visibility.tsv): elsewhere the header leaves them out, and
-   so does not clash with a kernel UAPI header (linux/in.h) included before it. */
+/* Include <netinet/in.h> only under __USE_MISC so non-BSD modes avoid clashing with <linux/in.h>. */
 #if defined __USE_MISC
 # include <netinet/in.h>
 #endif

@@ -72,9 +72,8 @@ extern int setxattr (const char *, const char *, const void *, size_t, int) __NI
 # endif
 #endif
 
-/* The flags of setxattr(2) are an enumeration whose members are also macros. When the kernel's <linux/xattr.h> came
-   first it has defined them as macros (it sees this header's _SYS_XATTR_H guard when it comes second, and then
-   defines nothing); either order gives one definition (plan/headers.md 2.5, P8). */
+/* setxattr(2) flags: enumerators and matching macros, coordinated with <linux/xattr.h> via _SYS_XATTR_H so either
+   include order yields a single definition. */
 #if 1
 # ifndef XATTR_CREATE
 enum { XATTR_CREATE = 1, XATTR_REPLACE = 2 };

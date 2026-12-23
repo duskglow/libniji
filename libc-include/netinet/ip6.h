@@ -164,9 +164,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # define IP6OPT_TYPE(o) ((o) & 0xc0)
 #endif
 
-/* The fields of the IPv6 header (RFC 8200 section 3) by name: the first eight bytes are struct ip6_hdr's union of the
-   control structure and the version byte; each name is a macro for the member the layout table records (the hop
-   limit has two names). */
+/* RFC 8200 section 3: shorthand macros for the union members in struct ip6_hdr (the hop limit has two names). */
 #if 1
 # define ip6_vfc ip6_ctlun.ip6_un2_vfc
 # define ip6_flow ip6_ctlun.ip6_un1.ip6_un1_flow

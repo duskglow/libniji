@@ -21,8 +21,7 @@ extern char *dirname (char *) __NIJI_NOTHROW;
 # endif
 #endif
 
-/* basename(3): the XPG form is the one this header declares, under its exported name (__xpg_basename, declared
-   above: reserved.tsv); <string.h> leaves out its GNU basename while this macro is defined. */
+/* basename(3): route basename to the XPG __xpg_basename symbol; <string.h> omits GNU basename while this macro is defined. */
 #if 1
 # define basename __xpg_basename
 #endif

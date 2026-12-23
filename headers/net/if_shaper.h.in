@@ -6,7 +6,7 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-/* <sys/socket.h>'s names are shown here only where <net/if.h> shows them (__USE_MISC; HEADERS-STAGE2-GAPS-Q). */
+/* Expose <sys/socket.h> definitions under the same __USE_MISC condition as <net/if.h>. */
 #ifdef __USE_MISC
 # include <sys/socket.h>
 #endif

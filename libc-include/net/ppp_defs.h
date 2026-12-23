@@ -5,8 +5,7 @@
 #define _NET_PPP_DEFS_H 1
 
 #include <features.h>
-/* The statistics structures (struct ppp_stats, struct pppstat, struct vjstat, ...), ext_accm, enum NPmode and the
-   PPP header macros are the kernel's (the reference's include closure: <asm/types.h>, <linux/ppp_defs.h>). */
+/* PPP statistics structures, ext_accm, enum NPmode, and header macros come from the kernel UAPI headers. */
 #include <asm/types.h>
 #include <linux/ppp_defs.h>
 

@@ -1,11 +1,7 @@
 @@owns inb inw inl inb_p inw_p inl_p outb outw outl outb_p outw_p outl_p insb insw insl outsb outsw outsl
-/* outb(2): x86 port input and output, for a program that ioperm(2) or iopl(2) gave access to the ports. They are
-   static inline functions in every configuration and at every optimisation level, with no library symbol (black-box
-   probe: a call compiles to the instruction, or to a local copy at -O0), and they are not noexcept in C++. The value
-   comes first in out*, the port first in in*, ins* and outs*. The _p forms pause after the access with a write to
-   port 0x80, the PC's unused diagnostic port. The string forms move COUNT units between the port and memory at ADDR
-   (rep ins/outs; the psABI keeps the direction flag clear at a call). x86 only: this header's one architecture today
-   is x86-64. */
+/* outb(2): x86 port I/O static inline helpers (for programs granted access via ioperm(2)/iopl(2)). Value precedes
+   port in out*; port precedes other arguments in in*, ins*, outs*. The _p variants pause via a write to diagnostic
+   port 0x80; string forms use rep ins/outs (DF=0 per x86-64 psABI). */
 #if defined __x86_64__ || defined __i386__
 static __inline unsigned char
 inb (unsigned short int __port)

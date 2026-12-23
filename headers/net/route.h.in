@@ -14,9 +14,7 @@ __NIJI_BEGIN_C
 
 @@fragments
 
-/* The overrun message type is the netlink one: a program that uses it includes <linux/netlink.h> (black-box probe,
-   HEADERS-STAGE2-GAPS-O: defined in every configuration, an identical redefinition as NLMSG_OVERRUN, 4 with
-   <linux/netlink.h> in either order, no integer constant without it). */
+/* Overrun message type alias for NLMSG_OVERRUN (requires <linux/netlink.h> when expanded). */
 @@place RTMSG_OVERRUN
 @@if RTMSG_OVERRUN
 # define RTMSG_OVERRUN NLMSG_OVERRUN

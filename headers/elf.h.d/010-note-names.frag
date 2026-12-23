@@ -1,7 +1,6 @@
 @@owns ELF_NOTE_FDO ELF_NOTE_GNU ELF_NOTE_SOLARIS
-/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: the owner names (strings) of ELF notes. <elf.h> and <sys/auxv.h> show
-   them; each carries this definition under one guard, so the first one included defines them (a program's earlier
-   definition is replaced, as in the reference: black-box probe; R-H7). */
+/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: standard ELF note name strings, guarded so the first of <elf.h>
+   and <sys/auxv.h> included defines them once. */
 @@if ELF_NOTE_GNU
 # ifndef __NIJI_D_elf_note_names
 #  define __NIJI_D_elf_note_names 1

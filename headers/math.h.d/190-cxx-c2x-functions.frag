@@ -1,10 +1,6 @@
-/* C++: issignaling, iszero, iscanonical and iseqsig are functions, not macros (ISO/IEC TS 18661-1 macros; the C++
-   library declares none of them). Their form is the reference's (black-box probe, HEADERS-STAGE2-GAPS-L, C++98 to
-   C++23): issignaling and iscanonical one overload per floating type (int; _Float128 where the compiler has it as a
-   C++ type), iszero one template (bool), iseqsig one template over both argument types (int, noexcept), whose
-   integer arguments compare as double (C 7.12.17). They have C++ linkage through an extern "C++" block of their own,
-   which holds also where the program includes <math.h> inside an extern "C" block (jemalloc's src/jemalloc_cpp.cpp;
-   HEADERS-STAGE2-GAPS-T): one C function per name, so ending the header's own C block would leave the program's. */
+/* C++: issignaling, iszero, iscanonical and iseqsig (ISO/IEC TS 18661-1) are declared as C++ functions/templates
+   inside `extern "C++"` so they retain C++ linkage even when <math.h> is included inside a user `extern "C"` block.
+   Integer arguments to iseqsig convert to double per C 7.12.17. */
 #if __NIJI_CXX >= 1 && __NIJI_ISOC >= 2023
 extern "C++" {
 # if defined __GNUC__ && !defined __clang__ && __GNUC__ >= 13

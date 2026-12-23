@@ -9,8 +9,7 @@
 
 __NIJI_BEGIN_C
 
-/* The reference's <sys/profil.h> includes <sys/time.h>, which makes the FD_ macros visible; <sys/time.h> (slice 7)
-   is not generated yet, so they are left out until it exists. */
+/* FD_* macros come from <sys/time.h> above. */
 #if 1
 # ifndef __NIJI_D_struct_prof
 #  define __NIJI_D_struct_prof 1

@@ -257,8 +257,7 @@ enum {
 #endif
 
 /* C 7.26.1: thread_local is a macro for the storage-class specifier before C23 (a keyword in C23 and C++). */
-/* The probe shows it in C by the compiler's language version (a keyword from C23: -std=c2x and gnu2x set
-   __STDC_VERSION__ above 201710L, 202000L in the reference compiler) and in no C++ standard. */
+/* Defined in C standards before C23 (__STDC_VERSION__ <= 201710L); omitted in C23 and C++. */
 #if !defined __cplusplus && (!defined __STDC_VERSION__ || __STDC_VERSION__ <= 201710L)
 # define thread_local _Thread_local
 #endif
@@ -267,8 +266,7 @@ enum {
 # define ONCE_FLAG_INIT { 0 }
 #endif
 
-/* Optimised code compares two thread ids in place (the call-site table: no symbol is referenced); the exported
-   function stays for programs that take its address. */
+/* In optimized builds, compare thread IDs inline; the exported function remains for address-of uses. */
 #if defined __OPTIMIZE__ && !defined __NO_INLINE__
 extern __inline __attribute__ ((__gnu_inline__)) int thrd_equal (unsigned long __a, unsigned long __b)
 {

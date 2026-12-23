@@ -1,8 +1,6 @@
 @@generated
-/* sys/cdefs.h: the declaration vocabulary other software applies to its own code (owner ruling R-H3; D-X.189: the
-   whole vocabulary the reference makes visible here, since kernel-derived and shared code such as btrfs-progs' uses
-   it in many packages), written for libniji from the GCC manual's function attributes, __builtin_expect and asm
-   labels. The reference's header machinery (long double redirection, fortify plumbing, __GLIBC_USE) is not here. */
+/* sys/cdefs.h: portable C/C++ compiler attribute, linkage, and diagnostic macros (based on GCC/Clang attributes,
+   __builtin_expect, and asm labels). */
 #ifndef __NIJI_H_sys_cdefs_h
 #define __NIJI_H_sys_cdefs_h 1
 
@@ -20,9 +18,8 @@
 # define __NTH(fct) __attribute__ ((__nothrow__)) fct
 #endif
 
-/* Compiler version tests (gnulib's "glibc-compatible sys/cdefs.h" check uses __GNUC_PREREQ in a constant expression):
-   1 when the compiler is GCC-compatible at least version maj.min, else 0; __glibc_clang_prereq the same for clang's
-   own version, 0 under any other compiler (black-box probe of the reference, HEADERS-STAGE2-GAPS-M). */
+/* Compiler version tests usable in #if: __GNUC_PREREQ tests GCC-compatible version >= maj.min; __glibc_clang_prereq
+   tests Clang's version >= maj.min (0 on other compilers). */
 #if defined __GNUC__ && defined __GNUC_MINOR__
 # define __GNUC_PREREQ(maj, min) ((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
 #else
@@ -39,8 +36,7 @@
 
 #define __nonnull(params) __attribute__ ((__nonnull__ params))
 #define __attribute_warn_unused_result__ __attribute__ ((__warn_unused_result__))
-/* __wur checks a result only under _FORTIFY_SOURCE (features.h's __NIJI_FWUR); the long name always (black-box probe
-   of the reference: a program's own declarations, HEADERS-STAGE2-GAPS-M). */
+/* __wur enables warn_unused_result only under _FORTIFY_SOURCE; __attribute_warn_unused_result__ always enables it. */
 #define __wur __NIJI_FWUR
 #define __glibc_likely(cond) __builtin_expect ((cond), 1)
 #define __glibc_unlikely(cond) __builtin_expect ((cond), 0)
@@ -86,11 +82,8 @@
 # define __glibc_has_extension(ext) 0
 #endif
 
-/* Function, variable and type attributes under the names programs write (GCC manual, "Common Function Attributes",
-   "Common Variable Attributes"; inline semantics: "An Inline Function is As Fast As a Macro"). __extern_inline is
-   an inline definition that never emits an out-of-line copy: GNU inline semantics, which C before C99 (GCC defines
-   __GNUC_GNU_INLINE__) has without the attribute. The kernel's <linux/stddef.h> defines __always_inline without the
-   attribute when nothing has; included before this header, its definition is replaced, as the reference's is. */
+/* Function, variable, and type attribute wrappers (GCC manual). __extern_inline selects GNU inline semantics
+   (never emits an out-of-line copy). Redefines __always_inline if <linux/stddef.h> defined a plain `inline` form. */
 #undef __always_inline
 #define __always_inline __inline __attribute__ ((__always_inline__))
 #if defined __cplusplus || defined __GNUC_STDC_INLINE__

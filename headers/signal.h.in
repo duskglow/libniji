@@ -1,7 +1,6 @@
 @@generated
-/* signal.h: signals (C 7.14, XSH <signal.h>). Appendix C.9: SIGRTMIN and SIGRTMAX are the run-time values
-   __libc_current_sigrtmin () and __libc_current_sigrtmax (); under _DYNAMIC_STACK_SIZE_SOURCE (and _GNU_SOURCE)
-   MINSIGSTKSZ and SIGSTKSZ are both sysconf (_SC_SIGSTKSZ) (D-20.10). */
+/* signal.h: signals (C 7.14, XSH <signal.h>). SIGRTMIN and SIGRTMAX query __libc_current_sigrtmin() and
+   __libc_current_sigrtmax(); under _DYNAMIC_STACK_SIZE_SOURCE, MINSIGSTKSZ and SIGSTKSZ query sysconf(_SC_SIGSTKSZ). */
 #ifndef __NIJI_H_signal_h
 #define __NIJI_H_signal_h 1
 
@@ -19,16 +18,15 @@ __NIJI_BEGIN_C
 # endif
 #endif
 
-/* The job-control stop signal from <bits/niji-sigtstp.h>, so neither this file nor <sys/signal.h> spells its name:
-   perl's Configure decides d_bsd by searching these two files for that text, and the reference's do not contain it
-   (coordinator ruling #8815; the name stays visible exactly where visibility.tsv shows it). */
+/* Include the job-control stop signal from <bits/niji-sigtstp.h> so neither this file nor <sys/signal.h> contains
+   its name directly (some configure scripts scan these files to detect BSD signal semantics). */
 @@place SIGTSTP
 @@if SIGTSTP
 # include <bits/niji-sigtstp.h>
 #endif
 @@end
 
-/* C 7.14.1: the dispositions; their addresses are macros.tsv's. */
+/* C 7.14.1: signal disposition constants. */
 @@place SIG_DFL
 #define SIG_DFL ((__sighandler_t) @@value(SIG_DFL))
 @@end
@@ -45,8 +43,7 @@ __NIJI_BEGIN_C
 #endif
 @@end
 
-/* The members of the anonymous unions of struct sigaction and siginfo_t (POSIX XSH <signal.h>: sa_handler, sa_sigaction
-   and the si_* names are members there; the macros name the members the layout table records). */
+/* POSIX XSH <signal.h>: shorthand macros for the union members of struct sigaction and siginfo_t. */
 @@when sigaction
 # define sa_handler __sigaction_handler.sa_handler
 # define sa_sigaction __sigaction_handler.sa_sigaction
@@ -115,18 +112,13 @@ __NIJI_BEGIN_C
 # define sigev_notify_attributes _sigev_un._sigev_thread._attribute
 #endif
 
-/* sigmask(sig): the sigblock(2) mask bit of signal sig, int (1 << (sig - 1), sigmask (32) the int of 0x80000000),
-   usable in a constant expression, where sigblock is declared; each use warns that it is deprecated (a GCC warning
-   pragma: an error under -Werror). Black-box probe of the reference: values, type, constant use, the diagnostic, C
-   and C++ (R-H7). */
+/* sigmask(sig): obsolete sigblock(2) bitmask (1 << (sig - 1), int), usable in constant expressions and emitting a
+   deprecation warning on use. */
 @@when sigblock function
 # define sigmask(sig) _Pragma ("GCC warning \"sigmask is deprecated\"") ((int) (1u << ((sig) - 1)))
 #endif
 
-/* unistd.h's retry macro; signal.h shows it under the GNU levels as well (its body names errno and EINTR at the use).
-   The text is unistd.h's, token for token (C 6.10.3p2), under the emit-once guard both headers share (the first one
-   included defines it, header_checks/dup.py), and like it replaces a program's earlier definition, as the reference's
-   two headers do (black-box probe, D-X.198; header_checks/samedef.py keeps the two texts equal). */
+/* GNU EINTR retry macro (shared with <unistd.h>, guarded so the first header included defines it once). */
 @@when TEMP_FAILURE_RETRY
 # ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
 #  define __NIJI_D_m_TEMP_FAILURE_RETRY 1
@@ -142,13 +134,12 @@ __NIJI_BEGIN_C
 @@place MINSIGSTKSZ
 @@if MINSIGSTKSZ
 # if __NIJI_DYNSTACK
-/* The expansion calls __sysconf, so it is declared here (reserved.tsv: emit): C++ needs a declaration in view. */
+/* Declare __sysconf so MINSIGSTKSZ/SIGSTKSZ expansions compile in C and C++. */
 #  ifndef __NIJI_D___sysconf
 #   define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
 #  endif
-/* MINSIGSTKSZ is the suggested size here, not the kernel's minimum (D-20.10, the reference's value): a program rebuilt
-   against libniji gets no less alternate-stack room than with the reference. */
+/* Under _DYNAMIC_STACK_SIZE_SOURCE, both MINSIGSTKSZ and SIGSTKSZ return the run-time signal stack size. */
 #  define MINSIGSTKSZ __sysconf (@@value(_SC_SIGSTKSZ))
 #  define SIGSTKSZ __sysconf (@@value(_SC_SIGSTKSZ))
 # else

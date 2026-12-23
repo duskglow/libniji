@@ -1,7 +1,6 @@
 @@generated
-/* setjmp.h: non-local jumps (C 7.13, XSH <setjmp.h>). Appendix C.9: setjmp(env) expands to _setjmp (env), which
-   saves no signal mask; sigsetjmp (env, save) expands to __sigsetjmp (env, save). Both entry points can return
-   twice. */
+/* setjmp.h: non-local jumps (C 7.13, XSH <setjmp.h>). setjmp(env) expands to _setjmp(env) (without saving the
+   signal mask) and sigsetjmp(env, save) expands to __sigsetjmp(env, save); both can return twice. */
 #ifndef __NIJI_H_setjmp_h
 #define __NIJI_H_setjmp_h 1
 
@@ -13,8 +12,7 @@ __NIJI_BEGIN_C
 @@emit
 @@fortify
 
-/* C 7.13.1.1: setjmp is a macro. The function row of the table is the name POSIX also lets a program take the
-   address of; the macro is what a call reaches. */
+/* C 7.13.1.1: setjmp is defined as a macro (the function declaration above remains for address-of uses). */
 #define setjmp(env) _setjmp (env)
 
 @@if sigsetjmp

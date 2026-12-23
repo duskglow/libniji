@@ -1,5 +1,5 @@
 @@generated
-/* sys/single_threaded.h: __libc_single_threaded (the object is exported by the library, C.5). */
+/* sys/single_threaded.h: __libc_single_threaded single-threaded process indicator. */
 #ifndef __NIJI_H_sys_single_threaded_h
 #define __NIJI_H_sys_single_threaded_h 1
 

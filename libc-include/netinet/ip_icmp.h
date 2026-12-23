@@ -7,8 +7,7 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-/* netinet/in.h's and netinet/ip.h's names only where they are visible here (visibility.tsv): elsewhere the header
-   leaves them out, and so does not clash with a kernel UAPI header (linux/in.h) included before it. */
+/* Include <netinet/in.h> and <netinet/ip.h> only under __USE_MISC so non-BSD modes avoid clashing with <linux/in.h>. */
 #if defined __USE_MISC
 # include <netinet/in.h>
 #endif
@@ -279,8 +278,7 @@ typedef union pthread_attr_t pthread_attr_t;
 # define ICMP_INFOTYPE(type) ((type) == 0 || (type) == 8 || (type) == 9 || (type) == 10 || ((type) >= 13 && (type) <= 18))
 #endif
 
-/* The members of struct icmp's two unions by their message's field names (RFC 792, RFC 1191 for the path MTU, RFC 1256
-   for router advertisements): each name is a macro for the nested member the layout table records. */
+/* Shorthand macros for the nested union members of struct icmp (RFC 792, RFC 1191 path MTU, RFC 1256 router advertisements). */
 #if defined __USE_MISC
 # define icmp_pptr icmp_hun.ih_pptr
 # define icmp_gwaddr icmp_hun.ih_gwaddr

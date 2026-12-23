@@ -7,9 +7,7 @@
 
 @@needs-if strlen string.h
 
-/* max_align_t, ptrdiff_t, offsetof and the rest of the compiler's <stddef.h> where the reference shows them (its misc
-   configurations): the compiler's own definition, so a program's <stddef.h> before or after this one declares the one
-   type, whatever guard macros that compiler uses. */
+/* Include the compiler's <stddef.h> under __USE_MISC so max_align_t and size types match in any include order. */
 @@when size_t
 # include <stddef.h>
 #endif

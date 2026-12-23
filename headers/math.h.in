@@ -1,14 +1,11 @@
 @@generated
-/* math.h: mathematics (C 7.12, XSH <math.h>, TS 18661-1..4). The classification and comparison macros use
-   the compiler builtins GCC's manual documents (fpclassify, isinf_sign, ...). The functions libmvec.so.1 has
-   vector variants of are declared `simd` under `__FAST_MATH__` (D-X.170). */
+/* math.h: mathematics (C 7.12, XSH <math.h>, TS 18661-1..4). Classification and comparison macros use compiler
+   builtins; functions with libmvec.so.1 vector variants carry the `simd` attribute under `__FAST_MATH__`. */
 #ifndef __NIJI_H_math_h
 #define __NIJI_H_math_h 1
 
 #include <features.h>
-/* visibility.tsv's C++ columns of math.h are the header alone (-nostdinc++, HEADERS-STAGE2-GAPS-L): the C++
-   library's own <math.h> and <cmath> add <stdlib.h> and undefine the classification macros themselves, and its
-   configure tests read this header without them. */
+/* In C++, the C++ standard library's <math.h> and <cmath> wrap this header and undefine the classification macros. */
 
 __NIJI_BEGIN_C
 

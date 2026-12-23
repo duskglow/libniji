@@ -6,8 +6,7 @@
 
 #include <features.h>
 #include <sys/socket.h>
-/* The AppleTalk address structures (ddp(7)) and their constants are the kernel's: the reference's struct sockaddr_at
-   has the kernel's member types (__kernel_sa_family_t, __be16, __u8; black-box DWARF probe), as do its ATADDR_* casts. */
+/* AppleTalk address structures (ddp(7)) and ATADDR_* constants come from the kernel UAPI header. */
 #include <linux/atalk.h>
 
 __NIJI_BEGIN_C

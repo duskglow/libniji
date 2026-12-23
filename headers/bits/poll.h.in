@@ -1,8 +1,6 @@
 @@generated
-/* bits/poll.h: a name some programs include after <poll.h> or <sys/poll.h> (rpcbind's rpcb_svc_com.c); the poll()
-   event bits are <poll.h>'s, so here it adds nothing. Included before either, it is rejected in every configuration,
-   as the reference's is (black-box probe of the 40 configurations of spec/abi/ftm-configs.tsv,
-   HEADERS-ALWAYS-INLINE-BITS-POLL). */
+/* bits/poll.h: compatibility stub for programs that include it after <poll.h> or <sys/poll.h>. The poll() event
+   bits are defined by <poll.h>; direct inclusion without <poll.h> or <sys/poll.h> is rejected. */
 #ifndef __NIJI_H_bits_poll_h
 #define __NIJI_H_bits_poll_h 1
 

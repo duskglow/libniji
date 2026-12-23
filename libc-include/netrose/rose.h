@@ -7,7 +7,7 @@
 #include <features.h>
 #include <sys/types.h>
 #include <sys/socket.h>
-/* The AX.25 addresses and structures ROSE uses (the reference's include closure). */
+/* AX.25 address types and structures used by ROSE. */
 #include <netax25/ax25.h>
 
 __NIJI_BEGIN_C
