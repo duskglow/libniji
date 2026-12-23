@@ -268,7 +268,7 @@
 #if __NIJI_FOB64
 # define __USE_FILE_OFFSET64 1
 #endif
-/* time_t is always 64-bit on x86-64; define __USE_TIME64_REDIRECTS to 1 unconditionally. */
+/* time_t is always 64-bit on x86-64; define __USE_TIME_BITS64 to 1 unconditionally. */
 #undef __USE_TIME_BITS64
 #define __USE_TIME_BITS64 1
 #if __NIJI_MISC

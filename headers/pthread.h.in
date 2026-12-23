@@ -104,7 +104,7 @@ public:
 /* C (and C++ without exceptions): the buffer lives in the block; a cancellation jumps back through the
    __sigsetjmp below and runs the handler, then continues unwinding with __pthread_unwind_next. */
 #  ifdef __cplusplus
-/* C++ without exceptions: declare the cancel-registration helpers used by the non-exception cleanup macros above. */
+/* C++ without exceptions: declare the cancel-registration helpers used by the non-exception cleanup macros below. */
 #   ifndef __NIJI_D___pthread_register_cancel
 #    define __NIJI_D___pthread_register_cancel 1
 extern void __pthread_register_cancel (__pthread_unwind_buf_t *);

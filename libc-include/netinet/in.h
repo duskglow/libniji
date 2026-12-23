@@ -1128,7 +1128,7 @@ __bswap_64 (unsigned long int __x)
 #endif
 # define IN6_ARE_ADDR_EQUAL(a, b) (((const uint32_t *) (a))[0] == ((const uint32_t *) (b))[0] && ((const uint32_t *) (a))[1] == ((const uint32_t *) (b))[1] && ((const uint32_t *) (a))[2] == ((const uint32_t *) (b))[2] && ((const uint32_t *) (a))[3] == ((const uint32_t *) (b))[3])
 
-/* In optimized C and C++ builds (__OPTIMIZE__), expand byte-order conversions inline to __bswap_32/__bswap_16. */
+/* In optimized C and C++ builds (__OPTIMIZE__), expand byte-order conversions inline to __builtin_bswap32/__builtin_bswap16. */
 #if 1
 # ifdef __OPTIMIZE__
 #  define ntohl(x) __builtin_bswap32 (x)
