@@ -20,7 +20,7 @@ use niji::mem::{OnHeap, Permanent};
 use niji_kernel::fd::Fd;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::Sys;
-use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_RDONLY, PROT_READ, PROT_WRITE};
+use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, O_CLOEXEC, O_DIRECTORY, O_NONBLOCK, O_RDONLY, PROT_READ, PROT_WRITE, S_IFMT, S_IFREG};
 use niji_legacy::ctype_tables::{self, C_CLASS, C_TOLOWER, C_TOUPPER, ZERO};
 use niji_legacy::global_locale::{self as gl, Mapper, Objects};
 
@@ -281,21 +281,33 @@ fn map_trusted(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     }
 }
 
-/// A charmap or the alias table at `path`, mapped as it is (no verdict). Out of line: only the
-/// locale files are on the start path, so these bytes stay out of the hot group.
+/// Maximum charmap or alias file size copied into anonymous memory instead of file-mapped, so
+/// in-place truncation cannot raise `SIGBUS`.
+const PLAIN_COPY_LIMIT: usize = 4 << 20;
+
+/// A charmap or the alias table at `path`, copied into read-only anonymous memory up to
+/// [`PLAIN_COPY_LIMIT`] bytes (mapped read-only above it), with no verdict. Out of line: only
+/// the locale files are on the start path, so these bytes stay out of the hot group.
 #[cold]
 #[inline(never)]
 fn map_plain(path: &[u8]) -> KResult<(usize, usize, gl::Identity)> {
     // A path that does not fit the buffer names no file the kernel would open.
-    let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0))).unwrap_or(Err(Errno::ENAMETOOLONG))?;
+    let fd = with_path(path, |p| Some(CSys.openat(Fd::CWD, p, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0))).unwrap_or(Err(Errno::ENAMETOOLONG))?;
     let mapped = (|| {
         let st = CSys.fstat(fd)?;
+        if st.mode & S_IFMT != S_IFREG {
+            return Err(Errno::EINVAL);
+        }
         let size = usize::try_from(st.size).map_err(|_| Errno::EFBIG)?;
         if size == 0 {
             return Ok((0, 0, identity_of(&st)));
         }
-        let region = CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?;
-        Ok((region.addr(), size, identity_of(&st)))
+        let addr = if size <= PLAIN_COPY_LIMIT {
+            crate::trusted::copy_exact(fd, size)?
+        } else {
+            CSys.mmap(0, size, PROT_READ, MAP_PRIVATE, Some(fd), 0)?.addr()
+        };
+        Ok((addr, size, identity_of(&st)))
     })();
     let _ = CSys.close(fd);
     mapped
@@ -1459,5 +1471,56 @@ mod tests {
         for v in [&c, &utf8] {
             assert!(!core::ptr::eq(v.answers(), &niji::locale::view::NO_ANSWERS), "{:?}: the answer table was built", v.locale().name(Cat::Ctype));
         }
+    }
+
+    #[allow(clippy::unwrap_used)]
+    fn vma_at(at: usize) -> Option<(String, String)> {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        for line in maps.lines() {
+            let mut parts = line.split_whitespace();
+            let range = parts.next()?;
+            let (lo, hi) = range.split_once('-')?;
+            let lo = usize::from_str_radix(lo, 16).ok()?;
+            let hi = usize::from_str_radix(hi, 16).ok()?;
+            if (lo..hi).contains(&at) {
+                let perms = parts.next()?.to_owned();
+                let _off = parts.next()?;
+                let _dev = parts.next()?;
+                let inode = parts.next()?.to_owned();
+                return Some((perms, inode));
+            }
+        }
+        None
+    }
+
+    /// Clauses: no spec clause (in-place truncation hardening for charmap and alias files).
+    /// `map_plain` copies regular files up to `PLAIN_COPY_LIMIT` into read-only anonymous memory
+    /// so truncating the backing file afterwards cannot raise `SIGBUS`, handles empty files, and
+    /// refuses non-regular files cleanly.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn map_plain_copies_into_anonymous_memory_and_refuses_non_regular() {
+        let d = std::env::temp_dir().join(format!("niji-locale-map-plain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("alias");
+        let body: Vec<u8> = b"de de_DE.UTF-8\n".iter().copied().cycle().take(8192).collect();
+        std::fs::write(&f, &body).unwrap();
+        let path = f.as_os_str().as_encoded_bytes();
+
+        let (addr, len, _) = map_plain(path).unwrap();
+        assert_eq!(len, body.len());
+        let (perms, inode) = vma_at(addr).expect("map_plain mapping present");
+        assert_eq!(perms, "r--p", "map_plain mapping must be read-only private");
+        assert_eq!(inode, "0", "map_plain mapping must be anonymous, not file-backed");
+        // Truncate the backing file in place before touching the returned pages.
+        std::fs::write(&f, b"").unwrap();
+        assert!(conv::with_mapped_bytes(addr, len, |b| b == body.as_slice()));
+        crate::raw::munmap(addr, len).unwrap();
+
+        let (zaddr, zlen, _) = map_plain(path).unwrap();
+        assert_eq!((zaddr, zlen), (0, 0));
+        assert_eq!(map_plain(d.as_os_str().as_encoded_bytes()), Err(Errno::EINVAL));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -10,15 +10,22 @@ use niji_ld::trust::{self, Identity, Kind, OwnerMap, Who};
 use super::image::{AT_FDCWD, map_view, unmap_view};
 pub(crate) use crate::trusted::{Opened, report_ignored};
 
-/// Open the NUL-terminated `path` (a file of `kind`) and map the whole file read-only when the
-/// policy trusts it for the process ([`crate::trusted::open_judged`], with the loader's view
-/// mapper).
+/// Open the NUL-terminated `path` (a file of `kind`) and return a read-only view when the
+/// policy trusts it for the process ([`crate::trusted::open_judged`]): `Kind::Preload` is copied
+/// into read-only anonymous memory so in-place truncation cannot raise `SIGBUS`; other kinds use
+/// the loader's file-backed view mapper.
 ///
 /// The owner clause asks `owner_map` (D-X.281: an owner, the overflow ID, proven outside every `uid_map`
 /// range) and `loader_owner` only when root and the real user did not match, each at most once.
 pub(super) fn open_trusted(kind: Kind, path: &[u8], secure: bool, real_uid: u32, loader_owner: impl FnOnce() -> Option<u32>, owner_map: impl FnOnce(u32) -> OwnerMap) -> Opened {
     let who = Who { secure, real_uid: || real_uid, loader_owner, owner_map };
-    crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| map_view(fd, len).ok())
+    crate::trusted::open_judged(path, |facts| trust::verdict(kind, facts, who), |fd, len| {
+        if kind == Kind::Preload {
+            crate::trusted::copy_exact(niji_kernel::fd::Fd::new(fd), len).ok()
+        } else {
+            map_view(fd, len).ok()
+        }
+    })
 }
 
 /// The owner of the file the kernel ran as the loader (M2): the `PT_INTERP` path of the program
@@ -149,6 +156,52 @@ mod tests {
         assert_eq!(refused(&open(Kind::Cache, &loose)), Some(Reason::Writable), "0666 file");
         std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert!(matches!(open(Kind::Cache, &loose), Opened::Mapped(b"x", _)), "ordinary file");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn vma_at(at: usize) -> Option<(String, String)> {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        for line in maps.lines() {
+            let mut parts = line.split_whitespace();
+            let range = parts.next()?;
+            let (lo, hi) = range.split_once('-')?;
+            let lo = usize::from_str_radix(lo, 16).ok()?;
+            let hi = usize::from_str_radix(hi, 16).ok()?;
+            if (lo..hi).contains(&at) {
+                let perms = parts.next()?.to_owned();
+                let _off = parts.next()?;
+                let _dev = parts.next()?;
+                let inode = parts.next()?.to_owned();
+                return Some((perms, inode));
+            }
+        }
+        None
+    }
+
+    /// Clauses: no spec clause (in-place truncation hardening for `/etc/ld.so.preload`).
+    /// `Kind::Preload` copies into read-only anonymous memory so truncating the backing file after
+    /// open cannot raise `SIGBUS` when reading later pages.
+    #[test]
+    fn preload_open_uses_anonymous_copy_immune_to_truncation() {
+        let d = std::env::temp_dir().join(format!("niji-trusted-preload-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let preload = d.join("ld.so.preload");
+        let body: Vec<u8> = b"/usr/lib/libexample.so\n".iter().copied().cycle().take(8192).collect();
+        std::fs::write(&preload, &body).unwrap();
+        std::fs::set_permissions(&preload, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let Opened::Mapped(bytes, _) = open(Kind::Preload, &preload) else {
+            panic!("trusted preload file must load");
+        };
+        assert_eq!(bytes.len(), body.len());
+        let (perms, inode) = vma_at(bytes.as_ptr().expose_provenance()).expect("preload mapping present");
+        assert_eq!(perms, "r--p", "preload mapping must be read-only private");
+        assert_eq!(inode, "0", "preload mapping must be anonymous, not file-backed");
+        // Truncate the backing file in place before reading all pages of the returned slice.
+        std::fs::write(&preload, b"").unwrap();
+        assert_eq!(bytes, body.as_slice());
+        super::discard(bytes);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
