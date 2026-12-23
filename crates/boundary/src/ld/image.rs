@@ -298,12 +298,12 @@ fn map_records(bytes: usize) -> Option<usize> {
 
 /// The atomic bitmap word and single-bit mask for object index `k`: `inline` for `k < 64`, or the
 /// `(k - 64) / 64` word at `hi_base` (bounded by `extra_words`) for `k >= 64`.
-fn rec_bit<'a>(
-    inline: &'a core::sync::atomic::AtomicU64,
+fn rec_bit(
+    inline: &core::sync::atomic::AtomicU64,
     hi_base: usize,
     extra_words: usize,
     k: usize,
-) -> Option<(&'a core::sync::atomic::AtomicU64, u64)> {
+) -> Option<(&core::sync::atomic::AtomicU64, u64)> {
     if k < 64 {
         return Some((inline, 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0))));
     }
@@ -2083,7 +2083,7 @@ mod tests {
             assert_eq!(syms.len(), first_upto);
             assert_eq!(made, std::vec![10, 64, 70], "len={len}: only unkept slots call make");
             assert_eq!(adopted.len(), first_upto - 3);
-            for k in [0usize, 63, 65, 79, len - 2] {
+            for k in [0usize, 63, 65, 78, len - 2] {
                 assert_eq!(objs[k].bias, 0x10_0000 + (k as u64) * 0x1000, "kept bias at {k}");
                 assert_eq!(objs[k].name, b"kept", "kept slot {k} must be adopted");
             }
