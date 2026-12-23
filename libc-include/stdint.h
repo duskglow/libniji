@@ -812,7 +812,7 @@ typedef unsigned long uintptr_t;
 # define WINT_WIDTH 32
 #endif
 
-/* C 7.20.4: the integer-constant macros, from the typedefs.tsv rows of the least-width types. */
+/* C 7.20.4: integer-constant macros matching the least-width integer types. */
 # define INT8_C(c) c
 # define UINT8_C(c) c
 # define INT16_C(c) c

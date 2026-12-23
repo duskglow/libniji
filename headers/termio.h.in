@@ -1,5 +1,5 @@
 @@generated
-/* termio.h: the System V terminal interface (termio(7); R-H7: shipped, -dev packages include it). */
+/* termio.h: legacy System V terminal interface (termio(7)). */
 #ifndef __NIJI_H_termio_h
 #define __NIJI_H_termio_h 1
 

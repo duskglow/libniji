@@ -1,5 +1,5 @@
 @@generated
-/* gconv.h: conversion modules (legacy: plan/headers.md section 5.1 ships it). */
+/* gconv.h: character set conversion module interface. */
 #ifndef __NIJI_H_gconv_h
 #define __NIJI_H_gconv_h 1
 

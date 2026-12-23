@@ -1,10 +1,6 @@
-/* SYSLOG_NAMES, defined by the program before the header: the level and facility names of syslog.conf(5) and their
-   values, as two tables each ending in a null name with value -1, for a program that parses or prints them (a logging
-   daemon, logger(1)). They are definitions, so exactly one translation unit of a program may define SYSLOG_NAMES. The
-   terminating name is the integer constant 0, a null pointer constant in C and C++ alike, so the header needs no
-   <stddef.h> (D-26.3). "none" (no level) and "mark" (the daemon's own timestamp facility, one past the last facility)
-   have values outside the levels and facilities, INTERNAL_NOPRI and INTERNAL_MARK. Only where the BSD names are
-   visible (_DEFAULT_SOURCE, not the strict standards or _XOPEN_SOURCE alone: black-box probe). */
+/* SYSLOG_NAMES (BSD extension, define in at most one translation unit before including <syslog.h>): defines
+   prioritynames and facilitynames tables terminated by a null name (integer constant 0, valid in C and C++ without
+   <stddef.h>) and value -1, including INTERNAL_NOPRI ("none") and INTERNAL_MARK ("mark"). */
 #if __NIJI_MISC
 # ifdef SYSLOG_NAMES
 #  define INTERNAL_NOPRI 0x10

@@ -11,9 +11,7 @@ __NIJI_BEGIN_C
 @@owns SIOCAX25OPTRT SIOCAX25CTLCON SIOCAX25GETINFO SIOCAX25ADDFWD SIOCAX25DELFWD
 @@emit
 
-/* The AX.25 ioctl requests count from SIOCPROTOPRIVATE, which this header does not define: a program takes it from
-   <sys/ioctl.h> (black-box probe, HEADERS-STAGE2-GAPS-J: each request is SIOCPROTOPRIVATE plus its number, the
-   expansion parenthesised; the numbers are those the kernel's <linux/ax25.h> gives the requests both name). */
+/* AX.25 ioctl request numbers relative to SIOCPROTOPRIVATE (from <sys/ioctl.h>), matching <linux/ax25.h>. */
 @@if SIOCAX25GETUID
 # define SIOCAX25GETUID (SIOCPROTOPRIVATE+0)
 # define SIOCAX25ADDUID (SIOCPROTOPRIVATE+1)
@@ -29,7 +27,7 @@ __NIJI_BEGIN_C
 # define SIOCAX25DELFWD (SIOCPROTOPRIVATE+11)
 #endif
 
-/* The user id of an AX.25 socket address is the member at sax25_ndigis's offset (black-box probe: offsetof). */
+/* Alias for the user-id field sharing sax25_ndigis in struct sockaddr_ax25. */
 @@if sax25_uid
 # define sax25_uid sax25_ndigis
 #endif

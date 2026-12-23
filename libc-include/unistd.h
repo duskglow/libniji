@@ -3069,10 +3069,8 @@ __NIJI_FORTIFY_FN int ttyname_r (int __p0, char *__p1, size_t __p2) __NIJI_NOTHR
 # endif
 #endif
 
-/* GNU: repeat an interrupted call (errno is EINTR) until it ends otherwise. signal.h carries this text token for
-   token (header_checks/samedef.py) under the same emit-once guard (the first header included defines it; a
-   program's earlier definition is replaced, D-X.198); the local is in libniji's own name space, so no other
-   implementation's local (`__result` is a common one) in the expression is shadowed. */
+/* GNU: repeat an expression while it returns -1 with errno == EINTR (shared guard with <signal.h>; uses a
+   libniji-namespaced local variable to avoid shadowing caller variables such as `__result`). */
 #if defined __USE_GNU
 # ifndef __NIJI_D_m_TEMP_FAILURE_RETRY
 #  define __NIJI_D_m_TEMP_FAILURE_RETRY 1

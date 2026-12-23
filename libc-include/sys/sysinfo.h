@@ -8,9 +8,7 @@
 
 #include <features.h>
 
-/* struct sysinfo is the kernel UAPI's own, from <linux/kernel.h>, so a program that includes <linux/kernel.h> or
-   <linux/sysinfo.h> in either order sees one definition (black-box probe: the reference's header defines both
-   headers' include guards; D-X.263). */
+/* Obtain struct sysinfo from <linux/kernel.h> so either include order with <linux/sysinfo.h> yields one definition. */
 #include <linux/kernel.h>
 
 __NIJI_BEGIN_C

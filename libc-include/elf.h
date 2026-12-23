@@ -11,9 +11,8 @@
 
 __NIJI_BEGIN_C
 
-/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: the owner names (strings) of ELF notes. <elf.h> and <sys/auxv.h> show
-   them; each carries this definition under one guard, so the first one included defines them (a program's earlier
-   definition is replaced, as in the reference: black-box probe; R-H7). */
+/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: standard ELF note name strings, guarded so the first of <elf.h>
+   and <sys/auxv.h> included defines them once. */
 #if 1
 # ifndef __NIJI_D_elf_note_names
 #  define __NIJI_D_elf_note_names 1
@@ -3907,9 +3906,8 @@ enum {
 # define R_OR1K_TLS_DTPMOD 34
 #endif
 
-/* The r_info, st_info, st_other and m_info accessors (gABI "Relocation Entries" and "Symbol Table"; the move entries
-   of the GNU toolchain). Their result types and values follow black-box probes of the reference (HEADERS-STAGE2-GAPS-B,
-   spec/tools/header_checks/s16.py `elf_info`): the operand's own type reaches the result, except where noted. */
+/* Accessor macros for r_info, st_info, st_other and m_info (System V gABI "Relocation Entries", "Symbol Table",
+   and GNU move entries). */
 #define ELF32_R_SYM(val) ((val) >> 8)
 #define ELF32_R_TYPE(val) ((val) & 0xff)
 #define ELF32_R_INFO(sym, type) (((sym) << 8) + ((type) & 0xff))

@@ -1,9 +1,6 @@
-/* sched_setattr(2) and sched_getattr(2) (glibc 2.41 interface, taken early by owner ruling R3; spec section 24.3) with
-   GNU extensions only. struct sched_attr is the kernel UAPI's own, from <linux/sched/types.h> (so a program that
-   also includes that header, in either order, sees one definition, and one that defines its own struct sched_attr
-   beside this header is a redefinition). The scheduling-policy and sched_flags names are spelled as the kernel's
-   <linux/sched.h> spells them, so that header may come before or after this one without a redefinition warning;
-   SCHED_FLAG_ALL is not defined here. Black-box probe of the 2.41 interface, C and C++, every configuration. */
+/* sched_setattr(2) and sched_getattr(2) under _GNU_SOURCE. struct sched_attr comes from <linux/sched/types.h>
+   so either include order yields a single definition; scheduling-policy and SCHED_FLAG_* definitions match
+   <linux/sched.h> token-for-token (SCHED_FLAG_ALL is omitted). */
 #if __NIJI_GNU
 # include <linux/sched/types.h>
 # define SCHED_NORMAL		0

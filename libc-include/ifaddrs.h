@@ -52,9 +52,8 @@ extern int getifaddrs (struct ifaddrs **) __NIJI_NOTHROW;
 # endif
 #endif
 
-/* getifaddrs(3): the broadcast address (IFF_BROADCAST) and the point-to-point destination (IFF_POINTOPOINT) share
-   the union ifa_ifu; each name is a macro for its member. A program's earlier definition stays in force here
-   (spec/abi/macro-forms.tsv `kept`; <net/if.h> replaces it). */
+/* getifaddrs(3): the broadcast address (IFF_BROADCAST) and point-to-point destination (IFF_POINTOPOINT) share
+   union ifa_ifu; an earlier program definition is preserved here. */
 #if 1
 # ifndef ifa_broadaddr
 #  define ifa_broadaddr ifa_ifu.ifu_broadaddr

@@ -457,10 +457,9 @@ __NIJI_FORTIFY_FN char *strncpy (char *__p0, const char *__p1, size_t __p2) __NI
 
 #if 1
 # ifdef __cplusplus
-/* Tells the C++ library's <cstring> that these overloads are declared here, so it declares none of its own in std
-   (R-H2, D-X.169). Each overload here and in <strings.h> and <wchar.h> declares the one C function under its own
-   name (an asm label), as the reference's do (black-box `nm` probe, HEADERS-STAGE2-GAPS-T): a call or an address of
-   either reaches the C symbol, and a program's object defines no C++ symbol of its own for them. */
+/* Signals to C++ <cstring> that const-correct search overloads are provided here. Each overload binds directly to
+   the single C symbol via an asm label so calls and function pointers reference the C symbol without emitting C++
+   wrapper symbols. */
 #  define __CORRECT_ISO_CPP_STRING_H_PROTO
 extern "C++" {
 extern const char *strchr (const char *, int) __NIJI_NOTHROW __asm__ ("strchr") __attribute__ ((__nonnull__ (1), __pure__));
@@ -483,8 +482,7 @@ extern void *memchr (const void *, int, size_t) __NIJI_NOTHROW __attribute__ ((_
 # endif
 #endif
 
-/* The GNU and BSD search functions take the same two overloads in C++ (black-box probe of the reference: `&F` is
-   ambiguous, and a const argument gives a const result). index and rindex are <strings.h>'s too, under one guard. */
+/* Const-correct C++ overloads for the GNU and BSD search functions; index and rindex share a guard with <strings.h>. */
 #if defined __USE_MISC
 # ifdef __cplusplus
 extern "C++" {

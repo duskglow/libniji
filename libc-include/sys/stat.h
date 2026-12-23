@@ -7,13 +7,8 @@
 #endif
 
 #include <features.h>
-/* The kernel's struct statx, struct statx_timestamp and STATX_* names (with what <linux/stat.h> itself includes) where
-   its UAPI header is reachable, in the configurations that declare statx, as the reference takes them (black-box probe,
-   HEADERS-STATX-KERNEL): the members of the installed kernel's interface (stx_atomic_write_unit_min with 6.12), and a
-   program that also includes <linux/stat.h>, before or after, sees the one definition of each. The test and the
-   include name the header as a string literal, which perl's h2ph translates (an operand in angle brackets it does not,
-   HEADERS-H2PH-TRANSLATABLE); that form searches this header's directory and the -iquote directories first, so a
-   linux/stat.h there is the one taken, as with the reference (black-box probe). */
+/* Where statx(2) is visible, use <linux/stat.h> for struct statx, struct statx_timestamp, and STATX_* constants
+   when available so either include order yields a single definition. Quoted form keeps perl's h2ph compatible. */
 #ifdef __USE_GNU
 # ifdef __has_include
 #  if __has_include ("linux/stat.h")
@@ -24,11 +19,8 @@
 
 __NIJI_BEGIN_C
 
-/* The kernel's struct statx is in force when its header has been taken, under whatever include guard (the kernel
-   tree's own copy uses another): every copy defines STATX_TYPE with the structure. Tested here, before this
-   header's own STATX_* names. Without it, what the reference gives then (black-box probe): the members up to
-   stx_dev_minor (no stx_mnt_id, no stx_dio_*), the 64-bit members unsigned long and tv_sec long, the rest of the
-   kernel's 256 bytes reserved (8-aligned); every STATX_* name below but STATX_MNT_ID_UNIQUE. */
+/* Test STATX_TYPE (defined by every <linux/stat.h> copy) before falling back to the base 256-byte struct statx
+   layout (members through stx_dev_minor with remaining bytes reserved). */
 #if defined __USE_GNU && !defined STATX_TYPE
 struct statx_timestamp {
   __INT64_TYPE__ tv_sec;
@@ -1016,8 +1008,7 @@ extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_
 #if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define S_ISSOCK(m) (((m) & 61440) == 49152)
 #endif
-/* XSH <sys/stat.h>: the typed objects are not distinct files on Linux. S_TYPEISTMO (the typed memory objects option)
-   is not defined, as in the reference (visibility.tsv has no row for it). */
+/* XSH <sys/stat.h>: message queues, semaphores, and shared memory are not distinct file types on Linux. */
 #if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
 # define S_TYPEISMQ(buf) ((void) (buf), 0)
 # define S_TYPEISSEM(buf) ((void) (buf), 0)

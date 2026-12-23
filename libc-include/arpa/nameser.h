@@ -670,10 +670,9 @@ extern int ns_subdomain (const char *, const char *) __NIJI_NOTHROW __attribute_
 # define NS_OPT_NSID 3
 #endif
 
-/* Reading and writing the network-order (big-endian) fields of a DNS message, and the accessors of a parsed message
-   and record (black-box probed on the reference: GET* assign the value and advance the pointer by the field size,
-   PUT* write it and advance; the accessors yield the member, promoted as the arithmetic of the member's type, a
-   record name that is empty reads as "."; HEADERS-STAGE2-GAPS-C-2). */
+/* Reading and writing the network-order (big-endian) fields of a DNS message, and accessors for a parsed message
+   and record: GET* assign the value and advance the pointer by the field size, PUT* write it and advance; the
+   accessors yield the member with its arithmetic promotions, and an empty record name reads as ".". */
 #if 1
 # define GETSHORT(s, cp) NS_GET16 (s, cp)
 #endif

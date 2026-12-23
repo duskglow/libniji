@@ -1,8 +1,6 @@
 @@generated
-/* stdbit.h: bit and byte utilities (C23 7.18). The functions are static inline: the counts come from the compiler's
-   population-count and leading/trailing-zero builtins, and the type-generic macros (C) or overloads (C++) pick the
-   function of the argument's type. In C before C23 and in C++ the header also brings `true`/`false`/`_Bool`, as
-   <stdbool.h> does (spec/abi/visibility.tsv lists them). */
+/* stdbit.h: bit and byte utilities (C23 7.18). Static inline helpers use compiler bit-count builtins, with
+   type-generic macros in C and overloads in C++; pre-C23 C and C++ also expose <stdbool.h> macros. */
 #ifndef __NIJI_H_stdbit_h
 #define __NIJI_H_stdbit_h 1
 
@@ -98,9 +96,7 @@ extern __inline __attribute__ ((__gnu_inline__)) @@attrs(stdc_bit_ceil_ui) unsig
 extern __inline __attribute__ ((__gnu_inline__)) @@attrs(stdc_bit_ceil_ul) unsigned long stdc_bit_ceil_ul (unsigned long __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((unsigned long) (__v - 1))) - 0u); return __n >= 64u ? (unsigned long) 0 : (unsigned long) ((unsigned long) 1 << __n); }
 extern __inline __attribute__ ((__gnu_inline__)) @@attrs(stdc_bit_ceil_ull) __niji_stdbit_ull stdc_bit_ceil_ull (__niji_stdbit_ull __v) __NIJI_NOTHROW {unsigned int __n = __v <= 1 ? 0u : 64u - ((unsigned int) __builtin_clzll (((__niji_stdbit_ull) (__v - 1))) - 0u); return __n >= 64u ? (__niji_stdbit_ull) 0 : (__niji_stdbit_ull) ((__niji_stdbit_ull) 1 << __n); }
 
-/* The functions are also function-like macros of their own name that call them, so `#ifdef stdc_bit_width_uc` is true
-   and `&stdc_bit_width_uc` still names the function (black-box probe of the reference: function-like, C and C++, every
-   configuration, results of the function's type, the argument evaluated once). */
+/* Expose each typed helper as a function-like macro of the same name so `#ifdef` is true while `&fn` still names the function. */
 #define stdc_leading_zeros_uc(__x) stdc_leading_zeros_uc (__x)
 #define stdc_leading_zeros_us(__x) stdc_leading_zeros_us (__x)
 #define stdc_leading_zeros_ui(__x) stdc_leading_zeros_ui (__x)

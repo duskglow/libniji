@@ -164,8 +164,8 @@ extern int quotactl (int, const char *, int, __caddr_t) __NIJI_NOTHROW;
 # define dqoff(UID) ((long int) ((UID) * sizeof (struct dqblk)))
 #endif
 
-/* quotactl(2)'s command word: the subcommand above SUBCMDSHIFT, the quota type in SUBCMDMASK (the kernel UAPI
-   <linux/quota.h>'s form; black-box probe: the reference's has these values, types and precedence, also in #if). */
+/* quotactl(2) command encoding: subcommand shifted by SUBCMDSHIFT combined with quota type in SUBCMDMASK (matching
+   <linux/quota.h>, usable in #if). */
 #if 1
 # define QCMD(cmd, type) (((cmd) << SUBCMDSHIFT) | ((type) & SUBCMDMASK))
 #endif

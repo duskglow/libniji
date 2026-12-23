@@ -205,9 +205,8 @@ enum {
 # endif
 #endif
 
-/* netdevice(7): the members of struct ifreq and struct ifconf are named through their unions; each name is a macro
-   for the member of the union the layout table records (the metric, index, bandwidth and queue length share the
-   integer member). */
+/* netdevice(7): shorthand macros for the union members of struct ifreq and struct ifconf (metric, index, bandwidth
+   and queue length share the integer member). */
 #if defined __USE_MISC
 # define ifr_name ifr_ifrn.ifrn_name
 # define ifr_hwaddr ifr_ifru.ifru_hwaddr

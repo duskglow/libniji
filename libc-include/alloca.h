@@ -26,7 +26,7 @@ extern void *alloca (size_t) __NIJI_NOTHROW;
 #endif
 
 /* The function alloca is declared (above) as well as the macro: `(alloca) (n)` and a program that undefines the
-   macro still compile, and GCC expands such a call as its builtin; no library exports the name (providers.tsv). */
+   macro still compile, and GCC expands such a call as its builtin; no library exports the name. */
 #define alloca(size) __builtin_alloca (size)
 
 __NIJI_END_C

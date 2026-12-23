@@ -1,7 +1,6 @@
 @@generated
-/* obstack.h: object stacks (GNU C Library manual, Obstacks). The growth macros evaluate the obstack argument
-   once and use only the members of `struct obstack` that the layout table records; the chunk allocation and
-   release functions are the ones the program names in obstack_chunk_alloc and obstack_chunk_free. */
+/* obstack.h: object stacks (GNU C Library manual, Obstacks). Growth macros evaluate the obstack argument once;
+   chunk allocation and release use the program's obstack_chunk_alloc and obstack_chunk_free macros. */
 #ifndef __NIJI_H_obstack_h
 #define __NIJI_H_obstack_h 1
 

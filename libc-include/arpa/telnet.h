@@ -175,16 +175,15 @@ char *slc_names[] = { SLC_NAMELIST };
 # define ENCTYPE_CNT 3
 #endif
 
-/* The printable names of the TELNET commands (RFC 854), options (RFC 855 and the option RFCs), line-mode special
-   characters (RFC 1184), authentication types (RFC 2941) and encryption types and suboption commands (RFC 2946), for
-   a client or server that traces its negotiation (inetutils' telnet and libtelnet). Each table is an array of
-   `char *` ending in a null pointer. The tables are declared everywhere (telopts only with TELOPTS); a program
-   defines one in exactly one translation unit by defining its switch before the header: AUTH_NAMES
-   (authtype_names), ENCRYPT_NAMES (encrypt_names and enctype_names), TELCMDS (telcmds), TELOPTS (telopts, with
-   TELOPT_FIRST, TELOPT_LAST, TELOPT_OK and TELOPT), SLC_NAMES (slc_names). The library itself defines none of them.
-   A *_OK macro converts its argument to unsigned int, so a negative value is out of range; its result is a
-   comparison (int in C, bool in C++), not usable in #if. TELCMD_OK evaluates its argument twice, the others once.
-   Black-box probe of every configuration, C and C++. The terminating name is the integer constant 0 (D-26.3). */
+/* Printable names for TELNET commands (RFC 854), options (RFC 855 and option RFCs), line-mode special characters
+   (RFC 1184), authentication types (RFC 2941) and encryption types/suboption commands (RFC 2946). Each array of
+   `char *` ends in a null pointer (integer constant 0, valid in C and C++ without <stddef.h>). They are declared
+   everywhere (telopts only with TELOPTS); a program defines one in exactly one translation unit by defining its
+   switch before the header: AUTH_NAMES (authtype_names), ENCRYPT_NAMES (encrypt_names and enctype_names), TELCMDS
+   (telcmds), TELOPTS (telopts, with TELOPT_FIRST, TELOPT_LAST, TELOPT_OK and TELOPT), SLC_NAMES (slc_names). The
+   library itself defines none of them. A *_OK macro converts its argument to unsigned int, so negative values are out
+   of range; its result is a comparison (int in C, bool in C++), not usable in #if. TELCMD_OK evaluates its argument
+   twice, the others once. */
 extern char *authtype_names[];
 extern char *encrypt_names[];
 extern char *enctype_names[];

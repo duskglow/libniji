@@ -7,9 +7,7 @@
 #include <features.h>
 #include <sys/types.h>
 #include <netinet/in.h>
-/* When this header is the first to include stdio.h, stdio.h's __OPTIMIZE__ macros (fread_unlocked, fwrite_unlocked)
-   are not defined, also when stdio.h is included again later; stdio.h included first keeps them (black-box probe of
-   the reference, both orders, HEADERS-STAGE2-GAPS-P). */
+/* When <resolv.h> includes <stdio.h> first, suppress <stdio.h>'s optimized fread_unlocked/fwrite_unlocked macros. */
 #ifndef __NIJI_H_stdio_h
 # define __NIJI_STDIO_NO_OPT_MACROS 1
 #endif
@@ -440,8 +438,7 @@ extern FILE *tmpfile64 (void) __attribute__ ((__malloc__)) __NIJI_FWUR;
 # define RES_PRF_INIT 16384
 #endif
 
-/* The resolver's public names for the exported __* functions (declared above) and _res, in one block: the
-   reference defines them in this order, which `cc -E -dD` shows (HEADERS-STAGE2-GAPS-S). */
+/* Public resolver macro names mapping to the exported __* functions and per-thread _res state. */
 #if 1
 # define _res (*__res_state ())
 # define fp_nquery __fp_nquery

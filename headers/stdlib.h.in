@@ -1,6 +1,6 @@
 @@generated
-/* stdlib.h: general utilities (C 7.22, XSH <stdlib.h>). Appendix C.9: MB_CUR_MAX is __ctype_get_mb_cur_max (), the
-   per-locale value; the wait-status macros are XSH <sys/wait.h>'s bit fields of the 16-bit status. */
+/* stdlib.h: general utilities (C 7.22, XSH <stdlib.h>). MB_CUR_MAX queries __ctype_get_mb_cur_max(); the wait
+   status macros decode XSH <sys/wait.h>'s 16-bit status fields. */
 #ifndef __NIJI_H_stdlib_h
 #define __NIJI_H_stdlib_h 1
 

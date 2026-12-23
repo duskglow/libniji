@@ -1,6 +1,5 @@
 @@generated
-/* sys/ioctl.h: ioctl(2), the terminal and socket request numbers (ioctl_tty(2)). The kernel's <asm/ioctls.h>
-   supplies the request encoding (TCSETS2 is spelled with it); the rest comes from the tables. */
+/* sys/ioctl.h: ioctl(2) declaration and terminal/socket request numbers (ioctl_tty(2), <asm/ioctls.h>). */
 #ifndef __NIJI_H_sys_ioctl_h
 #define __NIJI_H_sys_ioctl_h 1
 

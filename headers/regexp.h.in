@@ -1,6 +1,5 @@
 @@generated
-/* regexp.h: the SUSv2 regexp interface (compile, step, advance) is link-compatibility only; the header is
-   shipped so that a feature check sees the same answer in every configuration (plan/headers.md section 5.1). */
+/* regexp.h: obsolete SUSv2 regular expression header (link-compatibility only). */
 #ifndef __NIJI_H_regexp_h
 #define __NIJI_H_regexp_h 1
 

@@ -1,6 +1,5 @@
 @@generated
-/* stdio.h: input/output (C 7.21, XSH <stdio.h>). Appendix C.9: stdin, stdout and stderr are the exported FILE *
-   variables, read on every use (they are assignable). */
+/* stdio.h: input/output (C 7.21, XSH <stdio.h>). stdin, stdout and stderr are exported assignable FILE * objects. */
 #ifndef __NIJI_H_stdio_h
 #define __NIJI_H_stdio_h 1
 
@@ -16,10 +15,8 @@ __NIJI_BEGIN_C
 extern char *gets (char *__s);
 #endif
 
-/* va_list through the compiler's <stdarg.h> and its `__need___va_list` request (only `__gnuc_va_list` is
-   defined): a header-rewriting build step such as gcc's fixincludes then finds this header already in the form it
-   expects and leaves it alone (HEADERS-STAGE2-GAPS-I). `_VA_LIST_DEFINED` marks it declared, and a program's own
-   earlier definition of it suppresses the typedef, as in the reference (black-box probe). */
+/* Obtain __gnuc_va_list from <stdarg.h> via __need___va_list without pulling in all of <stdarg.h>;
+   _VA_LIST_DEFINED guards the va_list typedef so an earlier program definition is respected. */
 @@if va_list
 # ifndef _VA_LIST_DEFINED
 #  define __need___va_list
@@ -44,9 +41,8 @@ extern FILE *stdout;
 extern FILE *stderr;
 #endif
 
-/* Inline bodies when optimizing (features.h, __NIJI_INLINES). The byte functions are Appendix C.9's protocols over
-   the FILE window and _flags bits; getchar and putchar are getc and putc on stdin and stdout (C 7.21.7.6, 7.21.7.8);
-   getline is getdelim with '\n' (POSIX getdelim), whose GNU entry __getdelim it calls. */
+/* Optimized inline definitions (__NIJI_INLINES): fast-path FILE buffer access for byte I/O, getchar/putchar via
+   getc/putc (C 7.21.7.6, 7.21.7.8), and getline via __getdelim with '\n' (POSIX). */
 #if __NIJI_INLINES
 @@when getc_unlocked
 __NIJI_INLINE_FN int getc_unlocked (FILE *__fp)
@@ -109,10 +105,8 @@ __NIJI_INLINE_FN ssize_t getline (char **__lineptr, size_t *__n, FILE *__stream)
 @@fortify
 __NIJI_END_C
 
-/* In C when the compiler optimizes (__OPTIMIZE__), fwrite_unlocked is also a macro, and so is fread_unlocked unless
-   _FORTIFY_SOURCE makes it the checking inline above; not in C++ (black-box probe of the reference: -O0 and -O2, each
-   with and without _FORTIFY_SOURCE, C and C++; R-H7: llvm-19's own C++ fwrite_unlocked). A call still references
-   the exported function (callsites.tsv), which each calls (a macro does not expand inside its own replacement). */
+/* In optimized C builds (__OPTIMIZE__), expose fwrite_unlocked (and fread_unlocked when not fortified) as
+   self-forwarding macros calling the exported functions; omitted in C++. */
 @@when fwrite_unlocked function
 # if defined __OPTIMIZE__ && !defined __cplusplus && !defined __NIJI_STDIO_NO_OPT_MACROS
 #  define fwrite_unlocked(ptr, size, n, stream) fwrite_unlocked ((ptr), (size), (n), (stream))

@@ -10,8 +10,7 @@
 
 #include <math.h>
 #include <complex.h>
-/* In C++ the reference's tgmath.h alone (-nostdinc++) shows complex.h's CMPLX family and _Complex_I: the
-   <complex.h> above defines them (HEADERS-STAGE2-GAPS-L), so @@emit-c skips their rows here. */
+/* CMPLX* and _Complex_I are provided by <complex.h> above. */
 
 
 /* The functions of one macro, each followed by a comma: float, double and long double, then the _FloatN and _FloatNx
@@ -274,10 +273,8 @@
 #if 1
 # define creal(x) __builtin_tgmath (__NIJI_TGR (creal) x)
 #endif
-/* C2X 7.25 p6 and TS 18661-3: the narrowing functions, which round their result once to the type in the name, so
-   every argument format that holds the argument exactly gives the same value. The builtin takes the function whose
-   parameter has the argument's own type, else the first listed one that holds its values: the order is the
-   reference's selection (spec/abi/typegeneric.tsv). The d and f64x forms call the widest function for every type. */
+/* C2X 7.25 p6 and TS 18661-3: narrowing type-generic macros (single rounding to the target format); the d and f64x
+   forms select the widest matching function. */
 #if __NIJI_ISOC >= 2023
 # define fadd(x, y) __builtin_tgmath (fadd, faddl, x, y)
 #endif

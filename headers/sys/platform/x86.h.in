@@ -17,7 +17,7 @@ __NIJI_BEGIN_C
 #define __NIJI_X86_TEST(arr, idx, reg, bit) \
   ((_Bool) ((__x86_get_cpuid_feature_leaf (idx)->arr[reg] >> (bit)) & 1u))
 
-/* Per feature name (spec/abi/x86-features.tsv): the expression of CPU_FEATURE_PRESENT and CPU_FEATURE_ACTIVE. */
+/* Per-feature index macros for CPU_FEATURE_PRESENT and CPU_FEATURE_ACTIVE. */
 @@x86features
 
 #define CPU_FEATURE_PRESENT(name) __NIJI_X86_P_##name

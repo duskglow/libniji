@@ -12,11 +12,9 @@
 
 __NIJI_BEGIN_C
 
-/* The ELF accessors and names come from <elf.h>, which the reference's <sys/auxv.h> shows whole (black-box probe,
-   HEADERS-STAGE2-GAPS-O: every <elf.h> name of visibility.tsv is shown by <sys/auxv.h> too). */
-/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: the owner names (strings) of ELF notes. <elf.h> and <sys/auxv.h> show
-   them; each carries this definition under one guard, so the first one included defines them (a program's earlier
-   definition is replaced, as in the reference: black-box probe; R-H7). */
+/* Expose ELF definitions from <elf.h> alongside getauxval(3). */
+/* ELF_NOTE_SOLARIS, ELF_NOTE_GNU, ELF_NOTE_FDO: standard ELF note name strings, guarded so the first of <elf.h>
+   and <sys/auxv.h> included defines them once. */
 #if 1
 # ifndef __NIJI_D_elf_note_names
 #  define __NIJI_D_elf_note_names 1

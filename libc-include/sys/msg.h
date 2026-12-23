@@ -112,8 +112,7 @@ extern int msgsnd (int, const void *, size_t, int);
 # define MSG_STAT_ANY 13
 #endif
 
-/* The bytes now on a queue, by the name msgctl(2) gives them: a macro for the reserved member of struct msqid_ds that
-   holds them, in the configurations visibility.tsv lists (not the strict standards). */
+/* msgctl(2): alias for the reserved member of struct msqid_ds holding the current byte count (non-strict modes). */
 #if defined __USE_MISC
 # define msg_cbytes __msg_cbytes
 #endif

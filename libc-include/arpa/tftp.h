@@ -39,9 +39,9 @@ struct __attribute__ ((__packed__)) tftphdr {
 # define ENOUSER 7
 #endif
 
-/* RFC 1350 packets: the fields after the opcode are named through the unions of struct tftphdr; each name is a macro
-   for the member the layout table records (the block number of DATA and ACK, the error code of ERROR, the file name
-   and mode of RRQ and WRQ, the data of DATA, the message of ERROR). */
+/* RFC 1350 packets: the fields after the opcode are named through the unions of struct tftphdr (the block number of
+   DATA and ACK, the error code of ERROR, the file name and mode of RRQ and WRQ, the data of DATA, and the message
+   of ERROR). */
 #if 1
 # define th_block th_u1.th_u2.th_u3.tu_block
 # define th_code th_u1.th_u2.th_u3.tu_code

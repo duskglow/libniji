@@ -8,15 +8,10 @@
 
 #include <features.h>
 #include <stdint.h>
-/* The compiler's <stddef.h> (max_align_t, ptrdiff_t, offsetof, ...), as the reference shows it in every configuration:
-   its own definition of max_align_t, so the program's <stddef.h> in either order declares the one type. */
+/* Include the compiler's <stddef.h> so max_align_t and size types match in any include order. */
 #include <stddef.h>
-/* The kernel's definitions (struct rseq, struct rseq_cs, the rseq enumerations, and what <linux/rseq.h> itself
-   includes) where its UAPI header is reachable, as the reference takes them (black-box probe, HEADERS-STAGE2-GAPS-R):
-   a program that also includes <linux/rseq.h>, before or after, sees the one definition of each. The test names the
-   header as a string literal, which perl's h2ph translates (an operand in angle brackets it does not,
-   HEADERS-H2PH-TRANSLATABLE); that form also searches this header's directory and the -iquote directories, so a
-   kernel header found only there is the include's missing file, as with the reference (black-box probe). */
+/* Use <linux/rseq.h> when available so struct rseq, struct rseq_cs, and rseq enums match in either include order.
+   Quoted form in __has_include keeps perl's h2ph able to translate the directive. */
 #ifdef __has_include
 # if __has_include ("linux/rseq.h")
 #  include <linux/rseq.h>
@@ -61,10 +56,8 @@ extern unsigned int const __rseq_size;
 #endif
 
 #ifndef __NIJI_KERNEL_RSEQ
-/* Keyed on the include above, not on the kernel header's guard (the kernel tree's own copy uses another, and the
-   header defines no macro to test). Without the kernel's header, what the reference gives then (black-box probe): the
-   kernel's four enumerations (no macros of their names), struct rseq_cs, and struct rseq with the members up to flags
-   only; the kernel's offsets, size 32 and alignment 32 (the area the loader registers). */
+/* Fallback definitions when <linux/rseq.h> is unavailable: the four rseq enums, struct rseq_cs, and the 32-byte
+   aligned base struct rseq layout. */
 # ifndef __NIJI_D_enum_rseq_cpu_id_state
 #  define __NIJI_D_enum_rseq_cpu_id_state 1
 enum rseq_cpu_id_state {

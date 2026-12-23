@@ -6,7 +6,7 @@
 #include <features.h>
 #include <sys/types.h>
 #include <stdint.h>
-/* The FDDI_K_* sizes and struct fddihdr are the kernel's (R-H7: net-tools). */
+/* FDDI_K_* sizes and struct fddihdr come from the kernel UAPI header. */
 #include <linux/if_fddi.h>
 
 __NIJI_BEGIN_C

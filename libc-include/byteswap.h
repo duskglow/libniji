@@ -386,10 +386,8 @@ typedef unsigned int __useconds_t;
 # define __FD_SETSIZE 1024
 #endif
 
-/* __bswap_16, __bswap_32, __bswap_64: the bytes of x in reverse order, as static inline functions of the 16-, 32- and
-   64-bit unsigned types (__uint16_t, __uint32_t, __uint64_t), with no library symbol (black-box probe of their type
-   and linkage; R-H7: eudev). Each header that shows them carries this definition; the first one included defines
-   them. */
+/* __bswap_16, __bswap_32, __bswap_64: reverse the byte order of 16-, 32- and 64-bit unsigned integers as static
+   inline functions. Guarded so the first header included provides the single definition. */
 #if 1
 # ifndef __NIJI_D_bswap
 #  define __NIJI_D_bswap 1
