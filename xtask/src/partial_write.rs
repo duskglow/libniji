@@ -327,7 +327,7 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn tool_output(cmd: &mut Command) -> Result<String, String> {
-    let o = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
+    let o = crate::so::pin_locale(cmd).output().map_err(|e| format!("{cmd:?}: {e}"))?;
     if !o.status.success() {
         return Err(format!("{cmd:?}: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }

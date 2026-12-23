@@ -23,7 +23,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 /// The compat-only data objects this module generates.
 pub const NAMES: &[&str] = &[
@@ -431,7 +430,11 @@ pub fn problems(readelf: &str, objects: &[Object], versions: &str) -> Vec<String
 /// `cargo xtask so`'s check of `so` (`libc.so.6`). The number of objects checked.
 pub fn check(root: &Path, so: &Path) -> Result<usize, String> {
     let m = model(root)?;
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = crate::so::command("readelf")
+        .args(["--dyn-syms", "-W"])
+        .arg(so)
+        .output()
+        .map_err(|e| format!("readelf: {e}"))?;
     let readelf = String::from_utf8_lossy(&out.stdout);
     let p = problems(&readelf, &m.objects, &read(root, "spec/abi/versions.tsv")?);
     let objects = readelf.lines().filter(|l| l.split_whitespace().nth(3) == Some("OBJECT")).count();

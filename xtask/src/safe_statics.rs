@@ -17,7 +17,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// One `safe static` declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,7 +197,7 @@ pub(crate) fn problems(decls: &[Decl], defs: &BTreeMap<String, Vec<Def>>) -> Vec
 }
 
 fn readelf(path: &Path) -> Result<String, String> {
-    let o = Command::new("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
+    let o = crate::so::command("readelf").args(["-sW"]).arg(path).output().map_err(|e| format!("readelf: {e}"))?;
     if !o.status.success() {
         return Err(format!("readelf -sW {}: {}", path.display(), String::from_utf8_lossy(&o.stderr).trim()));
     }
@@ -249,7 +248,15 @@ pub fn static_check(root: &Path) -> Result<(), String> {
         for src in sources(root, &ds)? {
             let stem = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let obj = dir.join(format!("{stem}.o"));
-            let o = Command::new(&cc).args(["-c", "-O2", "-fPIC", "-DNIJI_EXPORT", "-DNIJI_RUNTIME"]).arg("-I").arg(root.join("csys/include")).arg(&src).arg("-o").arg(&obj).output().map_err(|e| format!("{cc}: {e}"))?;
+            let o = crate::so::command(&cc)
+                .args(["-c", "-O2", "-fPIC", "-DNIJI_EXPORT", "-DNIJI_RUNTIME"])
+                .arg("-I")
+                .arg(root.join("csys/include"))
+                .arg(&src)
+                .arg("-o")
+                .arg(&obj)
+                .output()
+                .map_err(|e| format!("{cc}: {e}"))?;
             if !o.status.success() {
                 return Err(format!("safe-statics: compiling {}: {}", src.display(), String::from_utf8_lossy(&o.stderr).trim()));
             }

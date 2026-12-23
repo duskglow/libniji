@@ -11,7 +11,6 @@
 //! `tests`, and by hand: build without the flag, run `cargo xtask static`).
 
 use std::path::Path;
-use std::process::Command;
 
 /// Flags every product crate build gets (`libc-so`, `libm-so`), first in the list so a caller's
 /// own flags (`BENCH_RUSTFLAGS`, the v3 measurement build) are appended after them.
@@ -84,7 +83,11 @@ pub fn encoded_rustflags(root: &Path, extra: Option<&str>) -> String {
 /// Exported function symbols of `so` whose address is not a multiple of 64: `(name, address)`.
 /// Aliases (several names at one address) are all listed. Also returns the number checked.
 pub fn misaligned(so: &Path) -> Result<(Vec<(String, u64)>, usize), String> {
-    let out = Command::new("readelf").args(["--dyn-syms", "-W"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let out = crate::so::command("readelf")
+        .args(["--dyn-syms", "-W"])
+        .arg(so)
+        .output()
+        .map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
         return Err(format!("readelf {} failed", so.display()));
     }
