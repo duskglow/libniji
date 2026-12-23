@@ -332,6 +332,8 @@ fn wanted(opts: &Opts, name: &str) -> bool {
     }
 }
 
+type CheckFn = fn(&Path, &Opts) -> Verdict;
+
 /// Every selected check, in order: (name, seconds, verdict).
 pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)> {
     let mut out = Vec::new();
@@ -402,7 +404,7 @@ pub(crate) fn run_checks(root: &Path, opts: &Opts) -> Vec<(String, f64, Verdict)
             None => Verdict::ok(""),
         });
     }
-    let tail: [(&str, fn(&Path, &Opts) -> Verdict); 6] = [
+    let tail: [(&str, CheckFn); 6] = [
         ("health", health_verdict),
         ("comment-lint", comment_lint_verdict),
         ("jobs", jobs_verdict),
