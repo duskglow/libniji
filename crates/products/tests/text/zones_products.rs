@@ -154,3 +154,120 @@ fn zones_equal_the_reference() {
         assert!(s, "recorded difference no longer seen: {:?}", KNOWN[i]);
     }
 }
+
+const TM_PADDING_C: &str = r#"#define _GNU_SOURCE
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static int check_pad(const char *tag, const struct tm *p, unsigned char fill) {
+    const unsigned char *b = (const unsigned char *)p;
+    size_t start = offsetof(struct tm, tm_isdst) + sizeof(p->tm_isdst);
+    size_t end = offsetof(struct tm, tm_gmtoff);
+    if (start != 36 || end != 40) {
+        fprintf(stderr, "%s: unexpected padding range %zu..%zu\n", tag, start, end);
+        return 1;
+    }
+    for (size_t i = start; i < end; i++) {
+        if (b[i] != fill) {
+            fprintf(stderr, "%s: pad[%zu]=0x%02x want 0x%02x\n", tag, i, b[i], fill);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2) return 2;
+    time_t t = 1700000000;
+    char *tz_e = malloc(16), *tz_w = malloc(16);
+    if (!tz_e || !tz_w) return 3;
+    strcpy(tz_e, "TZ=GMT-5");
+    strcpy(tz_w, "TZ=GMT+5");
+
+    /* Exact Perl Configure d_localtime_r_needs_tzset sequence under -Wl,-z,lazy:
+       first localtime_r runs through the lazy PLT trampoline, second does not. */
+    struct tm tm_e, tm_w;
+    memset(&tm_e, 0, sizeof tm_e);
+    memset(&tm_w, 0, sizeof tm_w);
+    putenv(tz_e);
+    if (!localtime_r(&t, &tm_e)) return 4;
+    putenv(tz_w);
+    if (!localtime_r(&t, &tm_w)) return 5;
+    if (check_pad("localtime_r e", &tm_e, 0)) return 6;
+    if (check_pad("localtime_r w", &tm_w, 0)) return 7;
+    if (memcmp(&tm_e, &tm_w, sizeof(struct tm)) != 0) {
+        fprintf(stderr, "localtime_r without tzset differed under memcmp\n");
+        return 8;
+    }
+
+    const unsigned char fills[2] = { 0x00, 0x5a };
+    for (int fi = 0; fi < 2; fi++) {
+        unsigned char fill = fills[fi];
+        struct tm g;
+        memset(&g, fill, sizeof g);
+        if (!gmtime_r(&t, &g) || check_pad("gmtime_r", &g, fill)) return 10 + fi;
+
+        struct tm m;
+        memset(&m, fill, sizeof m);
+        m.tm_sec = 0; m.tm_min = 0; m.tm_hour = 0;
+        m.tm_mday = 15; m.tm_mon = 5; m.tm_year = 124;
+        m.tm_wday = 0; m.tm_yday = 0; m.tm_isdst = -1;
+        m.tm_gmtoff = 0; m.tm_zone = NULL;
+        if (mktime(&m) == (time_t)-1 || check_pad("mktime", &m, fill)) return 20 + fi;
+
+        struct tm u;
+        memset(&u, fill, sizeof u);
+        u.tm_sec = 0; u.tm_min = 0; u.tm_hour = 0;
+        u.tm_mday = 15; u.tm_mon = 5; u.tm_year = 124;
+        u.tm_wday = 0; u.tm_yday = 0; u.tm_isdst = 0;
+        u.tm_gmtoff = 0; u.tm_zone = NULL;
+        if (timegm(&u) == (time_t)-1 || check_pad("timegm", &u, fill)) return 30 + fi;
+
+        setenv("DATEMSK", argv[1], 1);
+        struct tm gd;
+        memset(&gd, fill, sizeof gd);
+        if (getdate_r("2024-06-15", &gd) != 0 || check_pad("getdate_r", &gd, fill)) return 40 + fi;
+    }
+    free(tz_e);
+    free(tz_w);
+    return 0;
+}
+"#;
+
+/// s23_5_c_2, s23_5_c_3: `localtime_r`, `gmtime_r`, `mktime`, `timegm`, and `getdate_r` write
+/// `struct tm` fields individually without clobbering the 4 bytes of alignment padding between
+/// `tm_isdst` and `tm_gmtoff`, including across lazy PLT resolution (`-Wl,-z,lazy`) where call 1
+/// and call 2 arrive with different stack contents (Perl's `d_localtime_r_needs_tzset` probe).
+#[test]
+fn s23_5_c_2_time_writers_preserve_alignment_padding() {
+    let r = root();
+    let libdir = r.join("target/niji");
+    let ld = libdir.join("ld-linux-x86-64.so.2");
+    assert!(libdir.join("libc.so.6").exists() && ld.exists(), "the products are missing: run `cargo xtask so`");
+    if !Command::new("cc").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        skip_note::skipped("skipped: no C compiler; struct tm padding preservation not checked");
+        return;
+    }
+    let dir = r.join("target/test-oracles/tm-padding");
+    std::fs::create_dir_all(&dir).unwrap();
+    let c_src = dir.join("tm_padding.c");
+    let exe = dir.join("tm_padding");
+    let datemsk = dir.join("datemsk");
+    std::fs::write(&c_src, TM_PADDING_C).unwrap();
+    std::fs::write(&datemsk, "%Y-%m-%d\n").unwrap();
+    let build = Command::new("cc").args(["-O2", "-Wl,-z,lazy"]).arg(&c_src).arg("-o").arg(&exe).output().unwrap();
+    assert!(build.status.success(), "cc failed: {}", String::from_utf8_lossy(&build.stderr));
+    let out = Command::new("timeout")
+        .arg(timeout::secs(30))
+        .arg(&ld)
+        .arg("--library-path")
+        .arg(&libdir)
+        .arg(&exe)
+        .arg(&datemsk)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "tm_padding failed ({:?}): {}", out.status, String::from_utf8_lossy(&out.stderr));
+}
