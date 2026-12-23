@@ -13,7 +13,7 @@ case $N in ''|*[!0-9]*) echo "merge: shard count must be a positive integer (got
 [ "$N" -ge 1 ] || { echo "merge: shard count must be >= 1 (got $N)" >&2; exit 2; }
 [ -d "$R" ] || { echo "merge: run dir $R does not exist" >&2; exit 1; }
 R=$(cd "$R" && pwd)
-[ -s "$R/base.tar" ] || { echo "merge: missing base tarball $R/base.tar" >&2; exit 1; }
+[ -f "$R/base.tar" ] && [ -s "$R/base.tar" ] || { echo "merge: missing base tarball $R/base.tar" >&2; exit 1; }
 
 k=0
 while [ "$k" -lt "$N" ]; do

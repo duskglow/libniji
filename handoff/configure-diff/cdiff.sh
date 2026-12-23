@@ -63,16 +63,16 @@ cp "$K" "$WORK/stage/keyring.gpg" || exit 1
 K=$WORK/stage/keyring.gpg
 chmod -R a+rX "$WORK/stage"; chmod 0755 "$WORK" "$WORK/stage/y/cfgrules.sh"
 ls "$WORK/stage/y/debs" | sed 's/^/cdiff: libniji deb /'
-if [ ! -s "$R/base.tar" ]; then
+if [ ! -f "$R/base.tar" ] || [ ! -s "$R/base.tar" ]; then
     _mkbase='
         R=$1; K=$2; M=$3
-        if [ ! -s "$R/base.tar" ]; then
-            tmp="$R/base.tar.tmp.$$"
-            rm -f "$tmp"
-            mmdebstrap --mode=unshare --variant=apt --keyring="$K" \
+        if [ ! -f "$R/base.tar" ] || [ ! -s "$R/base.tar" ]; then
+            tmp="$R/base.tmp.$$.tar"
+            rm -rf "$tmp"
+            mmdebstrap --mode=unshare --variant=apt --format=tar --keyring="$K" \
                 --include=build-essential,dpkg-dev,fakeroot,file,debhelper,ca-certificates \
                 trixie "$tmp" "deb $M trixie main" "deb-src $M trixie main" > "$R/base.$$.log" 2>&1 \
-                || { echo "cdiff: base tarball failed"; tail -5 "$R/base.$$.log"; rm -f "$tmp"; exit 1; }
+                || { echo "cdiff: base tarball failed"; tail -5 "$R/base.$$.log"; rm -rf "$tmp"; exit 1; }
             mv -f "$tmp" "$R/base.tar"
             mv -f "$R/base.$$.log" "$R/base.log"
         fi

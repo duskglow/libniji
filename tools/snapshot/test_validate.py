@@ -1042,5 +1042,63 @@ class ConfigureDiffShardAndMerge(Tmp):
                                       env=self.env, capture_output=True, text=True)
         self.assertNotEqual(m_incomplete.returncode, 0)
 
+    def test_concurrent_shards_build_base_tar_once_with_format_tar(self):
+        self._setup_fixtures()
+        r_conc = self.d / "concurrent"
+        r_conc.mkdir()
+        stub_bin = self.d / "stub-bin"
+        stub_bin.mkdir()
+        call_log = self.d / "mmdebstrap.calls"
+        mmdeb = stub_bin / "mmdebstrap"
+        mmdeb.write_text(
+            "#!/bin/sh\n"
+            "set -u\n"
+            "printf '%s\\n' \"$*\" >> \"$MMDEB_CALL_LOG\"\n"
+            "fmt=auto; suite=; target=\n"
+            "for a in \"$@\"; do\n"
+            "    case $a in\n"
+            "        --format=*) fmt=${a#--format=} ;;\n"
+            "        --*) ;;\n"
+            "        *) if [ -z \"$suite\" ]; then suite=$a; elif [ -z \"$target\" ]; then target=$a; fi ;;\n"
+            "    esac\n"
+            "done\n"
+            "sleep 0.3\n"
+            "if [ \"$fmt\" = tar ] || case $target in *.tar) true ;; *) false ;; esac; then\n"
+            "    printf 'tar-payload\\n' > \"$target\"\n"
+            "else\n"
+            "    mkdir -p \"$target\"\n"
+            "fi\n",
+            encoding="utf-8",
+        )
+        os.chmod(mmdeb, 0o755)
+        env = dict(self.env, PATH=f"{stub_bin}:{os.environ.get('PATH', '')}", MMDEB_CALL_LOG=str(call_log))
+        base_args = ["sh", str(self.cdiff_dir / "cdiff.sh"), "-m", "http://mirror.invalid", "-k", str(self.keyring),
+                     "-d", str(self.debs), "-s", str(self.debs239), "-j", "2", "-o", str(r_conc)]
+        p0 = subprocess.Popen(base_args + ["-S", "0/2", str(self.pkglist)], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p1 = subprocess.Popen(base_args + ["-S", "1/2", str(self.pkglist)], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        out0, err0 = p0.communicate(timeout=30)
+        out1, err1 = p1.communicate(timeout=30)
+        self.assertEqual(p0.returncode, 0, out0 + err0)
+        self.assertEqual(p1.returncode, 0, out1 + err1)
+
+        calls = [l for l in call_log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertEqual(len(calls), 1, f"mmdebstrap must run once under flock, got {len(calls)}: {calls}")
+        argv = calls[0].split()
+        self.assertIn("--format=tar", argv, calls[0])
+        target = argv[argv.index("trixie") + 1]
+        self.assertTrue(target.endswith(".tar"), f"temp target must end with .tar: {target}")
+        self.assertNotEqual(Path(target).name, "base.tar", f"must build into a temp file before mv: {target}")
+
+        base_tar = r_conc / "base.tar"
+        self.assertTrue(base_tar.is_file() and not base_tar.is_dir(), "base.tar must be a regular file")
+        self.assertEqual(base_tar.read_text(encoding="utf-8"), "tar-payload\n")
+
+        m = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_conc), "2", "2"],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
