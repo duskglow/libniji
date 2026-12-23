@@ -260,9 +260,14 @@ fn s23_5_c_2_time_writers_preserve_alignment_padding() {
     std::fs::write(&datemsk, "%Y-%m-%d\n").unwrap();
     let build = Command::new("cc").args(["-O2", "-Wl,-z,lazy"]).arg(&c_src).arg("-o").arg(&exe).output().unwrap();
     assert!(build.status.success(), "cc failed: {}", String::from_utf8_lossy(&build.stderr));
-    let out = timeout::run(
-        Command::new(&ld).arg("--library-path").arg(&libdir).arg(&exe).arg(&datemsk),
-        std::time::Duration::from_secs(30),
-    );
+    let out = Command::new("timeout")
+        .arg(timeout::secs(30))
+        .arg(&ld)
+        .arg("--library-path")
+        .arg(&libdir)
+        .arg(&exe)
+        .arg(&datemsk)
+        .output()
+        .unwrap();
     assert!(out.status.success(), "tm_padding failed ({:?}): {}", out.status, String::from_utf8_lossy(&out.stderr));
 }
