@@ -1,4 +1,4 @@
-//! The system area of the products tests (PRODUCTS-AREA-BINARIES, D-X.218): the tests that run the
+//! The system area of the products tests (D-X.218): the tests that run the
 //! products in private mount, user or PID namespaces over the real /etc, /proc, /var and /dev, or
 //! start servers of their own: administration, catalogs, DNS and netdb, file trees and mount tables,
 //! no /proc, the name-service cache, patterns, POSIX IPC, processes, syslog, terminals and users.

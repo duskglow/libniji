@@ -1,4 +1,4 @@
-//! The text area of the products tests (PRODUCTS-AREA-BINARIES, D-X.218): command-line parsing,
+//! The text area of the products tests (D-X.218): command-line parsing,
 //! formatted and wide I/O, diagnostics, the environment, locales, language packs, time formatting
 //! and zones, iconv. Each module is one former `*_products` target, unchanged; its tests are
 //! `<module>::<name>` (`xtask/src/products_area.rs` maps them).

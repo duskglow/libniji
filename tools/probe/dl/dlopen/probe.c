@@ -1,4 +1,4 @@
-/* probe.c - DL-16P black-box probes of dlopen/dlsym/dlerror/dlinfo (P-1..P-13 of
+/* probe.c - black-box probes of dlopen/dlsym/dlerror/dlinfo (P-1..P-13 of
  * plan/ph14/dl-16-dlopen.md section 6).
  *   probe pN DIR    run probe N against the corpus run.sh built in DIR
  * Each case runs in its own forked child (alarm(30) in the child is a hang guard: a case it stops
@@ -119,10 +119,9 @@ static void p1(void)
     child("NOW on the same object (control)", p1_now_lazy_fresh_now);
     static const unsigned known = RTLD_LAZY | RTLD_NOW | RTLD_NOLOAD | RTLD_DEEPBIND | RTLD_GLOBAL | RTLD_NODELETE;
     /* The eight high bits 0x01000000..0x80000000 are outside this sweep: they are internal,
-     * undocumented flags of the reference (confirmed by its maintainers, 2026-11-13; some are used
-     * for its profiling), unsupported in libniji and excluded from the comparison. libniji refuses
-     * them like every other unknown bit (plan/ph14/dl-16-dlopen.md, Modes), and DL-16a's test
-     * sweeps every undefined bit, these included. */
+     * undocumented flags of the reference (some are used for its profiling), unsupported in libniji
+     * and excluded from the comparison. libniji refuses them like every other unknown bit
+     * (plan/ph14/dl-16-dlopen.md, Modes), and the test sweeps every undefined bit, these included. */
     static const unsigned unswept = 0xff000000u;
     pr("-- sweep: every bit outside RTLD_LAZY|NOW|NOLOAD|DEEPBIND|GLOBAL|NODELETE (0x%x) but the internal bits 0x%x\n", known, unswept);
     for (int b = 0; b < 32; b++) {

@@ -109,7 +109,7 @@ fn cr(func: &str, fmt: Fmt, mode: Round, ops: &[Big], j: usize) -> Option<(u128,
         return None;
     }
     let exact_zero = a.exact && a.value.is_zero();
-    // 2^17 bits (ruling #962, as for x87): a binary128 part next to a short dyadic value can sit
+    // 2^17 bits (as for x87): a binary128 part next to a short dyadic value can sit
     // 2^-32989 from it (cos and ln(1 + y^2) of y = 2^-16494), and ccos/ccosh's real part at
     // x, y = ±2^-16494 sits 2^-65977 below 1, still within 2^17 bits.
     let (v, r) = mp::correctly_rounded(fmt, mode, 1 << 17, |p| part(func, ops, j, p)).ok()?;
@@ -193,7 +193,7 @@ fn complex_f128_functions(k: usize) {
     let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
-    // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
+    // Both programs run once per test run; every shard reads their outputs.
     let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
     let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let t_oracle = t0.elapsed();
@@ -380,9 +380,9 @@ shards! {
     complex_f128_functions_against_the_reference_and_the_oracle_s7 = 7;
 }
 
-/// The Ziv retry count on the accuracy suite's inputs (#1761, expected about zero): every line
+/// The Ziv retry count on the accuracy suite's inputs (expected near zero): every line
 /// of the reference run is evaluated in-process; prints the counts per step, requires every
-/// function but cpow (#1905) to decide by 768 bits and no part to reach the residual 3072-bit path (D-10.17). A count job (`-- --ignored --nocapture`).
+/// function except cpow to decide by 768 bits and no part to reach the residual 3072-bit path (D-10.17). A count job (`-- --ignored --nocapture`).
 /// no spec clause (D-10.17)
 #[test]
 #[ignore = "count job: Ziv retries on the accuracy suite"]
@@ -440,7 +440,7 @@ fn accuracy_suite_retry_count() {
         println!("retry-count accuracy-suite {b}: {r} retries, {z} ziv-c parts in {n} calls");
     }
     println!("retry-count accuracy-suite: {} of {calls} calls retried; at 768 {}, 1536 {}, 3072 {}; not counted {other:?}", c::retries() - r0, c::wide_retries() - z0, c::wider_retries() - x0, c::residual() - y0);
-    // cpow with huge |c|,|d| climbs past 768 bits by ruling #1905; every other function decides by 768, and no part reaches the residual path.
+    // cpow with huge |c|,|d| climbs past 768 bits; every other function decides by 768, and no part reaches the residual path.
     assert_eq!(c::residual(), y0, "an accuracy-suite part was undecided at 3072 bits");
     let others: u64 = per.iter().filter(|(b, _)| b.as_str() != "cpow").map(|(_, v)| v.2).sum();
     assert_eq!(others, 0, "an accuracy-suite part of a function other than cpow was undecided at 768 bits");

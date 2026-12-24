@@ -1,4 +1,4 @@
-/* LEGACY-PROBE-COMPAT (LG-0b): the old (compat) versions of libc entries against the default ones.
+/* Probe comparing the old (compat) versions of libc entries against the default ones.
  * Black-box: each old version is bound with .symver and called through a local name; only public
  * interfaces are called, and only observable results are printed (no addresses, pids or times).
  * Every output line starts with the versioned name it observes. Run by tools/probe/compat/run.sh

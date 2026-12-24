@@ -1,4 +1,4 @@
-//! The environment contract end to end (D-1.12, ENVIRON-TABLE-CONTRACT; spec §1.3):
+//! The environment contract end to end (D-1.12; spec §1.3):
 //! `tests/oracle/env_contract.c` built against the host C library and statically against
 //! libniji's products. Its first part (`#### off`: the contract off, the default) must print
 //! exactly what the reference prints: every change to the environment is seen at once, whether

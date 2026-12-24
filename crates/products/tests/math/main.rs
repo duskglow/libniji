@@ -1,4 +1,4 @@
-//! The math area of the products tests (PRODUCTS-AREA-BINARIES, D-X.218): libm against the reference
+//! The math area of the products tests (D-X.218): libm against the reference
 //! and the multi-precision oracle, the elementary, special, exact and complex functions in every
 //! format, and the x87 NaN encodings. Each module is one former `*_products` target of niji-math,
 //! unchanged; its tests are `<module>::<name>` (`xtask/src/products_area.rs` maps them). Verdict and

@@ -1,5 +1,5 @@
 /* dlsecure probe: what a (possibly set-group-ID) dynamic program sees at start.
- * Black-box probe of the reference loader (DL-PROBE-SECURE, plan DL-0a). Public interfaces only.
+ * Black-box probe of the reference loader. Public interfaces only.
  *   probe env           AT_SECURE, ids, the loaded objects, the environment (sorted by the run script)
  *   probe tz            localtime of a fixed instant under the inherited TZ
  *   probe dlopen NAME   dlopen(NAME, RTLD_NOW): ok, or the dlerror text

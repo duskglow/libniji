@@ -1,4 +1,4 @@
-//! `libmvec.so.1`, `libmvec.a` and `libmvec.so` (SYS-LIBMVEC, ledger M-0/M-1): every export of
+//! `libmvec.so.1`, `libmvec.a` and `libmvec.so` (ledger M-0/M-1): every export of
 //! spec Appendix C's `libmvec.so.1` rows is defined at its version, and every vector variant,
 //! called through the x86-64 vector function ABI, gives in each lane the scalar libm function's
 //! result bit for bit (`c/libmvec_lanes.c`; ISA classes the CPU lacks are skipped and named).
@@ -55,7 +55,7 @@ fn run(exe: &Path, args: &[&str], lib: Option<&Path>) -> String {
 
 const CFLAGS: [&str; 4] = ["-fno-builtin", "-O1", "-Wno-psabi", "-Wno-builtin-declaration-mismatch"];
 
-/// SYS-LIBMVEC (no spec clause): each lane of every variant equals the scalar function, through
+/// No spec clause: each lane of every variant equals the scalar function, through
 /// the shared library (`-lmvec` finds the `libmvec.so` link) and through the static archive.
 #[test]
 fn libmvec_lanes_equal_the_scalar_functions() {
@@ -79,7 +79,7 @@ fn libmvec_lanes_equal_the_scalar_functions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// SYS-LIBMVEC (no spec clause): the reference library passes the same program within 4 ulps, so
+/// No spec clause: the reference library passes the same program within 4 ulps, so
 /// the program's register layout is the ABI's and not only libniji's. Skipped without one.
 #[test]
 fn libmvec_lane_layout_matches_the_reference() {
@@ -99,7 +99,7 @@ fn libmvec_lane_layout_matches_the_reference() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// SYS-LIBMVEC (no spec clause): `libmvec.so.1` defines exactly its versions.tsv rows, read back
+/// No spec clause: `libmvec.so.1` defines exactly its versions.tsv rows, read back
 /// with readelf independently of the build's own check, and `libmvec.a` defines every name.
 #[test]
 fn libmvec_exports_are_the_tables() {

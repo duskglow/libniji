@@ -1,4 +1,4 @@
-/* lib.c - DL-22 probe object for dlmopen (see probe.c). One source, variants by -D:
+/* lib.c - probe object for dlmopen (see probe.c). One source, variants by -D:
  *   (none)  a library with a global counter and accessors of its own C library's state;
  *   TLS     adds a TLS variable;
  *   GDEF    defines gdef() (a definer for RTLD_GLOBAL within a namespace);

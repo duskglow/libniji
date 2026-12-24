@@ -1,4 +1,4 @@
-/* LANGINFO-DIFF: print every nl_langinfo_l item (categories 0..11, items 0..159) for C, POSIX, C.UTF-8 and en_US.UTF-8 */
+/* Print every nl_langinfo_l item (categories 0..11, items 0..159) for C, POSIX, C.UTF-8 and en_US.UTF-8. */
 #define _GNU_SOURCE
 #include <langinfo.h>
 #include <locale.h>

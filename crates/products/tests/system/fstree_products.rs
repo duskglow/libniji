@@ -9,7 +9,7 @@
 //!
 //! Directory order: many lines list entries in the order the file system produced them; each
 //! such line or its header names that file system (the first line, `stat -f -c %T`, and the
-//! `fs ...` texts), as the owner's rule of 2026-10-03 requires, and the needles below keep those
+//! `fs ...` texts), and the needles below keep those
 //! names. Both builds run in scratch directories on the same file system, so their lines are
 //! comparable. The recorded differences name no file system (`[fs *]`, see [`neutral`]). The record
 //! (`spec/behaviour/fstree.glibc.txt`) was made on ext4 and tmpfs; the
@@ -97,7 +97,7 @@ const DROPPED: [(&str, &str, &str); 1] = [(
 
 /// `text` with the name of the scratch file system in every `[fs NAME] ` tag replaced by `*`: the
 /// recorded differences hold on whichever file system the scratch directory is on (ext4, xfs,
-/// btrfs, zfs, tmpfs, ...), so the needles name none (owner rule 2026-10-21). Both builds ran on
+/// btrfs, zfs, tmpfs, ...), so the needles name none. Both builds ran on
 /// the same file system, so the lines stay comparable.
 fn neutral(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -139,10 +139,10 @@ fn without(text: &str, list: &[(&str, &str, &str)], who: &str) -> Vec<String> {
 /// The probe's stat chain line (`... chains l0..l<N> resolve; first failure l<K> stat <ERRNO>`, with
 /// ` (retried: <errno>)` when an ELOOP before l40 was asked again and no walk of the probe's budget
 /// resolved it) must name the first failure's chain index and errno, and must stop at the kernel's
-/// limit, so a run whose chain stops early says why (FSTREE-STAT-ERRNO). The probe asks an ELOOP
+/// limit, so a run whose chain stops early says why. The probe asks an ELOOP
 /// before l40 again, the same rule in both builds, because the kernel can answer one when a
 /// host-wide mount-table change or a reclaim invalidates its walk and the links of both walks
-/// count (FSTREE-ELOOP-FLAKE, `fstree_diff.c`); a resolve is never spurious. Returns the line's fault.
+/// count (`fstree_diff.c`); a resolve is never spurious. Returns the line's fault.
 fn stat_chain_fault(who: &str, out: &str) -> Option<String> {
     const HEAD: &str = "stat (the kernel's limit, for comparison): chains l0..l";
     let Some(line) = out.lines().find(|l| l.starts_with(HEAD)) else {

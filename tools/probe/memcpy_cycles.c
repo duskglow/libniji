@@ -1,4 +1,4 @@
-/* memcpy_cycles: cycles:u per memcpy call, kernels INTERLEAVED in one process (MEMCPY-POLICY-2, D-4.14).
+/* memcpy_cycles: cycles:u per memcpy call, kernels INTERLEAVED in one process (D-4.14).
  * Not a probe of behaviour: a timing tool. Build it twice, static (same source, same flags):
  *   glibc:  gcc -std=gnu17 -O2 -fno-builtin -static -o mc_glibc memcpy_cycles.c
  *   libniji: gcc -std=gnu17 -O2 -fno-builtin -static -nostdlib -I <tree>/include \

@@ -1,4 +1,4 @@
-//! The start files of a plain compiler-driver link (SL-CRT): `gcc`, `g++` and `gcc -pg` with no
+//! The start files of a plain compiler-driver link: `gcc`, `g++` and `gcc -pg` with no
 //! `-nostartfiles`, each finding libniji's start files under their installed names (the
 //! development package's `crt1.o`, `Scrt1.o`, `rcrt1.o`, `gcrt1.o`, `grcrt1.o`, `crti.o`,
 //! `crtn.o`, `Mcrt1.o`, tools/deb/build.sh) through `-B`, which the driver searches first. Each link
@@ -7,9 +7,9 @@
 //! checked against the x86-64 psABI's `.init`/`.fini` layout. Needs the products
 //! (`cargo xtask so`), `cc`, `c++`, `gprof`, `readelf`, `objcopy` and `nm`; without the tools the test
 //! says so and passes. The same plain link also builds a program that binds `libm.so.6`'s old
-//! versions (`fmod@GLIBC_2.2.5`, SYS-COMPAT-VERSIONS; `log`, `log2`; the float set, `exp2` and
-//! `libc.so.6`'s `pthread_getattr_np`, COMPAT-OLD-VERSIONS-2-2-5) and one that binds `libc.so.6`'s
-//! `pthread_sigmask@GLIBC_2.2.5` (SYS-COMPAT-VERSIONS-REST), and compares each with the reference.
+//! versions (`fmod@GLIBC_2.2.5`, `log`, `log2`, the float set, `exp2`, and
+//! `libc.so.6`'s `pthread_getattr_np`) and one that binds `libc.so.6`'s
+//! `pthread_sigmask@GLIBC_2.2.5`, and compares each with the reference.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
@@ -50,7 +50,7 @@ const ARCHIVES: [&str; 3] = ["libc_nonshared.a", "libc.a", "libm.a"];
 const LIBS: [&str; 10] = ["libc.so", "libm.so", "libc.so.6", "libm.so.6", "libc-by-path.so", "libm-by-path.so", "ld-linux-x86-64.so.2", "libc_nonshared.a", "libc.a", "libm.a"];
 
 /// A copy of `so` with its DT_SONAME tag renamed to an unused tag, so that a link names it by its
-/// path: libniji's loader does not search sonames at start yet (DL-8, plan/system-libc.md §6 item
+/// path: libniji's loader does not search sonames at start yet (plan/system-libc.md §6 item
 /// 1); conformance/run.sh's `bypath` does the same.
 fn by_path(so: &Path, out: &Path) {
     let o = Command::new("readelf").arg("-Wd").arg(so).output().unwrap();
@@ -204,7 +204,7 @@ const EPILOGUE: [u8; 5] = [0x48, 0x83, 0xc4, 0x08, 0xc3];
 
 #[test]
 fn start_files_follow_the_psabi() {
-    // Clauses: s1_1_c_5, s1_1_c_6 (DT_INIT/DT_FINI are the .init/.fini functions; SL-CRT).
+    // Clauses: s1_1_c_5, s1_1_c_6 (DT_INIT/DT_FINI are the .init/.fini functions).
     if skip_note::missing("readelf") || skip_note::missing("objcopy") {
         skip_note::skipped("skipped: no readelf or objcopy");
         return;
@@ -278,7 +278,7 @@ fn segments(exe: &Path) -> Vec<(String, String, u64)> {
 
 #[test]
 fn programs_get_one_executable_mapping_and_keep_their_properties() {
-    // no spec clause (x86-64 psABI program properties, LSB ABI note tag; CRT-START-FILES, GitHub #27): no
+    // no spec clause (x86-64 psABI program properties, LSB ABI note tag; GitHub #27): no
     // start file is reported as lacking IBT or SHSTK in any link (PIE, -no-pie, -static, -static-pie; the
     // program built with -fcf-protection); a dynamic program has one executable LOAD, no LOAD aligned above
     // a page, IBT and SHSTK kept (every input marked), and one r-xp mapping of its own file at run time
@@ -326,7 +326,7 @@ const HELLO: &str = "prog init sp%16=0\nhello, world\nprog fini sp%16=0\n";
 
 #[test]
 fn plain_cc_links_and_runs_hello() {
-    // Clauses: s1_1_c_5, s1_1_c_6 (DT_INIT runs before main, DT_FINI at exit; SL-CRT).
+    // Clauses: s1_1_c_5, s1_1_c_6 (DT_INIT runs before main, DT_FINI at exit).
     if tools_missing() {
         return;
     }
@@ -374,7 +374,7 @@ fn plain_cc_links_and_runs_hello() {
 
 #[test]
 fn plain_cxx_runs_static_constructors_and_destructors() {
-    // Clauses: s1_1_c_5, s1_1_c_6 (SL-CRT: plain g++).
+    // Clauses: s1_1_c_5, s1_1_c_6 (plain g++).
     if tools_missing() {
         return;
     }
@@ -403,7 +403,7 @@ fn plain_cxx_runs_static_constructors_and_destructors() {
 
 #[test]
 fn plain_cc_runs_the_program_arrays_in_the_reference_order() {
-    // Clauses: s1_1_c_5, s1_1_c_6 (LIBC-INIT-ARRAY-REFS: a static program's start runs its own
+    // Clauses: s1_1_c_5, s1_1_c_6 (a static program's start runs its own
     // `.preinit_array`, `_init`, `.init_array`, and at exit `.fini_array` and `_fini`, found through
     // the linker's markers; a dynamic program's come from its dynamic section, run by the loader).
     if tools_missing() {
@@ -433,7 +433,7 @@ fn plain_cc_runs_the_program_arrays_in_the_reference_order() {
 
 #[test]
 fn plain_cc_pg_writes_gmon_out() {
-    // Clauses: s28_1_c_1, s28_1_c_2 (SL-CRT: gcrt1.o and grcrt1.o in a plain -pg link).
+    // Clauses: s28_1_c_1, s28_1_c_2 (gcrt1.o and grcrt1.o in a plain -pg link).
     if tools_missing() {
         return;
     }
@@ -510,7 +510,7 @@ fn old_libm_versions_bind_and_match_the_reference() {
     let bound = bound_versions(&exe);
     // (name, default version, cases, cases where the old version differs from the default): the old
     // versions Debian trixie's programs bind, and those upstream's Rust 1.94.0 release binaries bind
-    // (exp2, log2f, pthread_getattr_np; COMPAT-OLD-VERSIONS-2-2-5) with the rest of the float set. The
+    // (exp2, log2f, pthread_getattr_np) with the rest of the float set. The
     // old logarithms give a NaN with the sign bit clear for a negative argument (8 cases; a NaN
     // argument, of either sign, is not one of them). pthread_getattr_np (libc.so.6): the initial
     // thread, a default thread and one with its own stack and guard sizes.
@@ -567,7 +567,7 @@ fn old_libm_versions_bind_and_match_the_reference() {
     // subnormal result raises FE_UNDERFLOW in the reference only (IEEE 754 7.5: underflow needs an
     // inexact tiny result; docs/differences-from-glibc.md). pow(-1, +-1e308) = 1 and the
     // signalling-NaN cases (sNaN^+-0, 1^sNaN: a quiet NaN with FE_INVALID) are compared like every
-    // other case (MATH-POW-EDGES).
+    // other case.
     const DEFAULT_POW: [&str; 5] = [
         "pow@GLIBC_2.2.5(0x1p-1, 0x1p+10)",
         "pow@GLIBC_2.2.5(0x0.012688b70e62bp-1022, 0x1p+0)",
@@ -616,7 +616,7 @@ fn old_pthread_sigmask_binds_and_matches_the_reference() {
     let got = run(&exe, &w);
     assert!(got.ends_with("\npthread_sigmask@GLIBC_2.2.5: 140 cases, 0 differ from the default\n"), "libniji's old version is its default's alias:\n{got}");
     // The default versions against the reference, sigprocmask's 140 cases and pthread_sigmask's 140
-    // (SIGMASK-DEFAULT; spec/behaviour/pthread-sigmask-compat.md). Equal on every case: the return
+    // (spec/behaviour/pthread-sigmask-compat.md). Equal on every case: the return
     // value, errno, the old set's first 8 bytes and the other 120 left as they were ("+0"; a valid
     // call writes only the kernel's 64 signals), and with a null set any `how` succeeds (POSIX: `how`
     // is not significant then). The old set and the mask afterwards are also equal but for decision

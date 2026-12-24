@@ -1,4 +1,4 @@
-/* dlopen of names longer than NAME_MAX / PATH_MAX: dlerror text and errno (DLOPEN-NAMETOOLONG).
+/* dlopen of names longer than NAME_MAX / PATH_MAX: dlerror text and errno.
  * probe MODE PREFIX UNIT COUNT SUFFIX: dlopen(PREFIX + UNIT*COUNT + SUFFIX, RTLD_NOW [| RTLD_NOLOAD]).
  * Prints one line: the name's length, the handle (NULL or set), errno and the dlerror text, with the
  * name shown as <NAME> and the directory named by $PROBE_DIR as <DIR>. */

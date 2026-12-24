@@ -2,7 +2,7 @@
    build system's shared Kerberos libraries (copied into the root by tools/deb/root-system.sh), whose
    libkrb5.so.3 needs libresolv.so.2 and binds ns_initparse and ns_parserr at GLIBC_2.9. The root's
    loader must load libresolv.so.2 and resolve every symbol (the run sets LD_BIND_NOW) before main.
-   The calls only show that both libraries are live: no krb5 or GSS-API header is needed, so the two
+   The calls only show that both libraries are live: no krb5 or GSSAPI header is needed, so the two
    functions are declared here by their documented C signatures (MIT Kerberos API reference;
    RFC 2744 section 5.27). The return codes are printed, not judged: the root has no krb5.conf. */
 #include <stddef.h>

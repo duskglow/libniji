@@ -168,7 +168,7 @@ fn long_double_special_functions(k: usize) {
     let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
-    // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
+    // Both programs run once per test run; every shard reads their outputs.
     let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
     let [want, got]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let (want, got): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());
@@ -246,12 +246,12 @@ shards! {
     long_double_special_functions_against_the_reference_s7 = 7;
 }
 
-/// `shard::POOL` (the oracle pool of each special_ld / special_f128 shard under nextest) is the
-/// `threads-required` `.config/nextest.toml` gives both modules' tests in the math area binary
-/// (GATE-THREADS-REQUIRED): a pool larger than its reservation oversubscribes the gate's CPUs again.
+/// `shard::POOL` (the oracle pool of each special_ld / special_f128 shard under nextest) matches
+/// the `threads-required` `.config/nextest.toml` gives both modules' tests in the math area
+/// binary, so a shard pool never oversubscribes the gate's CPUs.
 #[test]
 fn pool_matches_the_nextest_config() {
-    // no spec clause: a guard on the test harness configuration (GATE-THREADS-REQUIRED), not libm behaviour.
+    // no spec clause: a guard on the test harness configuration, not libm behaviour.
     let config = std::fs::read_to_string(root().join(".config/nextest.toml")).unwrap();
     let want = format!("threads-required = {}", shard::POOL);
     let found = config

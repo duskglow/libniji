@@ -1,5 +1,5 @@
-/* Conversion fingerprint of charset names, black box through iconv(3) (ICONV-NAME-MATCH-2,
- * ICONV-REST). Reads one name per line on stdin; prints "name<TAB>hash" or "name<TAB>NOOPEN".
+/* Conversion fingerprint of charset names, black box through iconv(3).
+ * Reads one name per line on stdin; prints "name<TAB>hash" or "name<TAB>NOOPEN".
  * The hash covers decoding every 1-byte and every 2-byte input and encoding every BMP code point
  * plus a stride of supplementary ones, one conversion at a time with a reset between: two names
  * with the same hash convert the same way. Used by tools/probe/iconv_aliases.py.

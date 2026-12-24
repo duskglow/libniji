@@ -362,7 +362,7 @@ fn catalogs_equal_the_reference() {
     }
 }
 
-/// `gencat` (UTIL-14, spec §31.12, Appendix D.2.2): libniji's program (`target/niji-test/gencat`, run on this
+/// `gencat` (spec §31.12, Appendix D.2.2): libniji's program (`target/niji-test/gencat`, run on this
 /// tree's loader and library) and the reference's compile one generated source; the two catalogs must be the
 /// same bytes, and `catgets` (§7.8) must return every message of the source, and the default for keys the source
 /// does not define, from libniji's catalog both on libniji (`tests/oracle/gencat_lookup.c` linked statically

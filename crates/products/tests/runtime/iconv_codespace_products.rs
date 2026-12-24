@@ -93,7 +93,7 @@ fn build(out: &Path, niji: bool) -> bool {
     oracle::build_pair("crates/core/tests/oracle/iconv_codespace.c").build(out, niji)
 }
 
-/// The shards, one test each (NEXTEST-TAIL-SHARD: the whole list in one test set the nextest run's wall): each a list
+/// The shards, one test each (sharding keeps the nextest run's wall time bounded): each a list
 /// of (charset, part, parts), the oracle's `-s part/parts` (the sequences whose first byte is `part` modulo `parts`
 /// and the blocks of 256 code points likewise). GB18030 takes nearly all the time (its four-byte area), so its parts
 /// are the shards; the other six together take about a second.

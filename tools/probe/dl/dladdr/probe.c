@@ -1,4 +1,4 @@
-/* probe.c - DL-18 (DL-DLADDR) black-box probe of dladdr, dladdr1 and dlinfo; built and run by
+/* probe.c - black-box probe of dladdr, dladdr1 and dlinfo; built and run by
  * run.sh. Public interfaces only: the reference loader is executed, the objects' own files are
  * read for their section headers (to find .plt) and dynamic-symbol order. Each case prints one
  * line; addresses print relative to the containing object's base (dli_fbase) or as names. */

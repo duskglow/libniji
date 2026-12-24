@@ -1,4 +1,4 @@
-//! Page faults of short static programs (PAGEFAULTS-2): `tests/oracle/page_faults.c` linked
+//! Page faults of short static programs: `tests/oracle/page_faults.c` linked
 //! statically against the products reports its own fault count (`fault_count.h`). The
 //! library's startup, stdio, printf and setlocale functions are grouped into `.text.hot.*`
 //! (the build's traced `hot-text.list`, xtask/src/hottext.rs); scattered, the setlocale + printf
@@ -26,17 +26,17 @@ use niji_boundary::sys::CSys;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 
-/// HOT-TEXT-BOUNDS-TABLE: every start-up bound of this file is a row of `tests/data/hot_text_bounds.tsv`, keyed by
-/// the name the constant had (`TRUE_RATIO`, `FORK_BOUND`, `DYN_RATIO/true`, ...), its history in the `#` block above
-/// it. One row per bound, sorted, never next to another row, so stories tightening different bounds merge cleanly
-/// (as constants they sat on neighbouring lines and conflicted). [`parse_bounds`] holds the table to that layout.
+/// Every start-up bound of this file is a row of `tests/data/hot_text_bounds.tsv`, keyed by
+/// bound name (`TRUE_RATIO`, `FORK_BOUND`, `DYN_RATIO/true`, ...), with its notes in the `#` block above
+/// it. One row per bound, sorted and blank-line separated, so edits to different bounds merge cleanly.
+/// [`parse_bounds`] holds the table to that layout.
 const BOUNDS_TSV: &str = include_str!("../../../core/tests/data/hot_text_bounds.tsv");
 
 /// One row of a bounds table: its key, its values, and whether it is an exact ratchet (a leading `=` on the value).
 type BoundRow<'a> = (&'a str, Vec<u64>, bool);
 
 /// A bounds table's rows, `(key, values, exact)`, in file order. A row is `key<TAB>value<TAB>what`, the value one
-/// number or `fast/release`, led by `=` for an exact ratchet (ruling #9998: the bound is the measured count and may
+/// number or `fast/release`, led by `=` for an exact ratchet (the bound is the measured count and may
 /// only go down, so the tests print it `at its ratchet`, not as a near edge); a line starting with `#` is a comment,
 /// an empty line separates. Refused: a row whose line before is not a comment of its own block, a row not followed
 /// by an empty line (or the end), keys out of byte order or repeated, an empty `what`, a value that is not one or
@@ -148,7 +148,7 @@ fn dyn_start_bounds(model: &str) -> [u64; 2] {
     ratio_bounds(if bounds_table().iter().any(|(k, _, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
 }
 
-/// HOT-TEXT-BOUNDS-TABLE; no spec clause (the test's own bounds). The table parses, holds a row for every key a test
+/// No spec clause (the test's own bounds). The table parses, holds a row for every key a test
 /// reads with the value shape it reads (one number or fast/release), and no row nothing reads.
 #[test]
 fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
@@ -158,9 +158,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
         let (_, v, _) = rows.iter().find(|(k, _, _)| *k == key).unwrap_or_else(|| panic!("no row {key:?}"));
         assert_eq!(v.len(), if single.contains(&key) { 1 } else { 2 }, "row {key:?}: {v:?}");
     }
-    // Ruling #9998: the bounds set to the measured count (may only go down) are the exact rows; the ratios are
-    // tolerance bounds whose near edge the gate warns.
-    // STARTUP-FAULT-ROWS-EXACT (D-X.264): the absolute start-up rows, static and dynamic, are exact too.
+    // Bounds set to the measured count (may only go down) are exact rows; the ratios are
+    // tolerance bounds whose near edge the gate warns. Absolute start-up rows (static and dynamic) are exact (D-X.264).
     let exact = ["CLOCK_CALLS", "DYN_TRUE_BOUND", "EMPTY_CALLS", "FORK_BOUND", "FORK_MT_BOUND", "FORK_MT_PARENT_BOUND", "THREE_CALLS", "TRUE_BOUND"];
     for (key, v, is_exact) in rows {
         assert_eq!(*is_exact, exact.contains(key), "row {key:?}: exact (`=`) is for the ratchet rows {exact:?} only");
@@ -170,8 +169,8 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     }
 }
 
-/// HOT-TEXT-BOUNDS-TABLE; no spec clause. [`parse_bounds`] refuses every layout that would let two rows touch (and
-/// so conflict in a merge of two stories each changing one), and the other malformed rows.
+/// No spec clause. [`parse_bounds`] refuses every layout that would let two rows touch (and
+/// conflict on independent edits), as well as other malformed rows.
 #[test]
 fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
     let good = "# a\nA\t1\twhat a\n\n# b\nB\t2/3\twhat b\n\n# c\nC\t=4\twhat c\n";
@@ -195,8 +194,8 @@ fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
     }
 }
 
-/// The host classes `TRUE_RATIO` and the other ratio bounds were measured on (GATE-HONEST-METRICS, next
-/// 0495c4684's fast products, warm-up + 5 runs, every run identical), libniji / reference, static probe: Skylake-SP
+/// The host classes `TRUE_RATIO` and the other ratio bounds were measured on (fast products,
+/// warm-up + 5 runs, every run identical), libniji / reference, static probe: Skylake-SP
 /// host (per-locale directories, no locale-archive) true 10 / 29, locale 56 / 53, tool 58 / 53, fork 5 / 7,
 /// localtime and localtime + mktime 36 / 32, float 4 / 1; Haswell-EP and Zen 1 hosts (locale-archive) the same
 /// but locale 43 / 39, tool 45 / 39. Dynamic probe: Skylake-SP true 65 / 49, locale 107 / 81, tool 109 / 81;
@@ -217,7 +216,7 @@ fn root() -> PathBuf {
 
 /// A generated start-up list (`hot-text.list`, `startup-data.keys`, ...) as the products were grouped from it: the
 /// directory the products' `target/niji/.hot-lists` marker names (`target/product/<profile>`, written by the
-/// build's own trace). No list is committed (LT-5, LAYOUT-DELETE-LISTS): products without the marker have none.
+/// build's own trace). No list is committed: products without the marker have none.
 /// The build also writes its start-up data placement report there (`startup-state.tsv`).
 fn generated_list(name: &str) -> PathBuf {
     let m = std::fs::read_to_string(root().join("target/niji/.hot-lists"))
@@ -225,14 +224,14 @@ fn generated_list(name: &str) -> PathBuf {
     hot_lists_dir(m.lines().next().expect("target/niji/.hot-lists: empty marker")).join(name)
 }
 
-/// The lists' directory as the marker's first line names it: relative to `target/niji` (BUILD-REPRODUCIBLE-PATHS:
-/// the products name no tree path), or absolute in a marker an older build wrote.
+/// The lists' directory as the marker's first line names it: relative to `target/niji` (so
+/// the products embed no tree path), or an absolute path.
 fn hot_lists_dir(line: &str) -> PathBuf {
     let p = PathBuf::from(line);
     if p.is_relative() { root().join("target/niji").join(p) } else { p }
 }
 
-/// LAYOUT-TRACE-DEFAULT (rulings #5190-#5194): a product build traces its own start-up layout by default, so the
+/// A product build traces its own start-up layout by default, so the
 /// products under test carry the `target/niji/.hot-lists` marker, and every generated list it names is the one
 /// the build grouped from (its FNV-1a hash as the marker records it) and holds keys (an ungrouped product's lists
 /// are empty). Products of the ungrouped opt-out are not what ships. No spec clause (layout of the products).
@@ -260,7 +259,7 @@ fn init_products_are_grouped_from_a_trace_of_their_own_build() {
         }
         named += 1;
     }
-    // LAYOUT-WINDOW-BINS (D-X.103): hot-text.signatures is the fifth.
+    // D-X.103: hot-text.signatures is the fifth generated list.
     assert_eq!(named, 5, "TRACE-AT-BUILD: the marker names {named} lists, want the 5 generated ones");
 }
 
@@ -290,7 +289,7 @@ fn build_crt1(out: &Path, extra: &[&str], crt1: &Path) {
     assert!(st.success(), "page_faults.c does not link against the products");
 }
 
-/// HOTTEXT-VARIANCE: address-space randomisation (random stack offset, mmap base, vDSO) moves the
+/// Address-space randomisation (random stack offset, mmap base, vDSO) moves the
 /// stack strings and the 64 KiB fault-around windows of the file mappings across page boundaries,
 /// so one build read 18-20 / 63-66 / 66-68 (Skylake-SP host, 200 runs each). With `ADDR_NO_RANDOMIZE` the
 /// same runs gave one value each. The persona is per thread and inherited at fork/spawn, so the
@@ -301,11 +300,11 @@ fn no_randomisation() {
     assert_eq!(CSys.personality(PERSONALITY_QUERY).ok(), Some(cur | ADDR_NO_RANDOMIZE), "ADDR_NO_RANDOMIZE did not stick");
 }
 
-/// HOTTEXT-ETXTBSY: copies `exe` to `run` so that `run` can be exec'd at once, even while other
+/// Copies `exe` to `run` so that `run` can be exec'd at once, even while other
 /// threads of this process spawn programs. A copy written in this process (`std::fs::copy`) holds
 /// a write fd on `run`; a child another test forks or spawns in that window inherits it (O_CLOEXEC
 /// closes it only at that child's exec), so an exec of `run` right after the copy can fail with
-/// ETXTBSY (seen once in STATIC-RELRO, #742). Here the write fd lives only in a `cp` process,
+/// ETXTBSY. Here the write fd lives only in a `cp` process,
 /// which has exited before this returns, so no process can still hold `run` open for writing.
 fn stage(exe: &Path, run: &Path) {
     let st = Command::new("cp").arg("--").arg(exe).arg(run).stdin(Stdio::null()).status().expect("cp");
@@ -316,12 +315,12 @@ fn stage(exe: &Path, run: &Path) {
 /// discarded warm-up run. The counter includes what the child does between fork/spawn and exec;
 /// the first spawn of a process touches spawn code its parent has not used yet (+1 once in every
 /// 200-run series without randomisation), so it is not counted.
-/// HOTTEXT-FAULT-ENV: the exec path, argv and environment strings sit at the top of the initial
+/// The exec path, argv and environment strings sit at the top of the initial
 /// stack, so their length decides (with the kernel's random sub-page offset) whether the stack
-/// spans one more page; on Zen 1 host argv[0] or env of 2.5 KiB moved every count by +1. The program
+/// spans one more page; on Zen 1 host argv[0] or env of 2.5 KiB moves every count by +1. The program
 /// therefore runs from a copy at a fixed-length private path, with a fixed argv[0], cwd and
 /// environment, so the count does not depend on where the tree is checked out.
-/// STARTUP-FAULTS-RESTORE-4: the program runs each mode as `relay <mode>`, in a vfork child of its
+/// Each mode runs as `relay <mode>`, in a vfork child of its
 /// own (`page_faults.c`), so the counted process is spawned by the products' vfork + execve, not by
 /// this test process. The gate runs this test twice, the second time with libniji's exports
 /// interposed on the test process; spawned by the test, the counted process ran the test
@@ -331,18 +330,14 @@ fn faults(exe: &Path, mode: &str) -> u64 {
     faults_env(exe, mode, &[])
 }
 
-/// The length of every [`call_dir`] path: the exec path (`<dir>/page_faults`) and so the start-up stack's
-/// strings keep one length whatever the call (HOTTEXT-FAULT-ENV above). It is the length of the name the
-/// bounds were measured with (`/tmp/nht-<pid:010>-<n>`, LOCALE-PER-DIR-LOAD), so the counts do not move.
+/// The length of every [`call_dir`] path: the exec path (`<dir>/page_faults`) and start-up stack
+/// strings keep one fixed length whatever the call, matching `/tmp/nht-<pid:010>-<n>` so fault counts stay stable.
 const CALL_DIR_LEN: usize = "/tmp/nht-0000000000-0".len();
 
-/// RELEASE-STEP-EXEC-FAIL: the private directory of one [`faults_env`] call, never another call's in this
-/// process. Each call removes its directory at its start and its end. Under `cargo test` (the CI release step),
-/// every test of this file runs in one process (one pid) on parallel threads, and the directory used to be
-/// `<pid>-<call % 10>`: a call that ten later calls outlived had its staged program removed under it. (Measured
-/// on the Skylake-SP host, release products, load up to 42: at most 5 later calls started during any call, so this
-/// was a latent race, not shown to have fired.) nextest runs each test in a process of its own. The number is the
-/// call's own count, at a fixed width, so the name keeps [`CALL_DIR_LEN`].
+/// Private directory of one [`faults_env`] call, unique across concurrent threads in the same
+/// process (`cargo test` runs tests in one pid; nextest uses one process per test). Each call
+/// removes its own directory at start and end, so a monotonically incremented fixed-width call
+/// counter avoids clashing with other threads while keeping [`CALL_DIR_LEN`].
 fn call_dir() -> PathBuf {
     static CALL: AtomicUsize = AtomicUsize::new(0);
     let n = CALL.fetch_add(1, Ordering::Relaxed);
@@ -472,9 +467,8 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
 
 #[test]
 fn harness_fault_call_dirs_are_never_shared() {
-    // RELEASE-STEP-EXEC-FAIL: no spec clause (this file's harness, `call_dir`). More calls than the
-    // ten slots the directories used to rotate through: every call's directory differs, and all have
-    // one length (the count must not move with which call it was).
+    // No spec clause (this file's harness, `call_dir`). Every call gets a distinct directory,
+    // and all have the same length so fault counts do not depend on the call index.
     let dirs: Vec<PathBuf> = (0..32).map(|_| call_dir()).collect();
     for d in &dirs {
         assert_eq!(d.as_os_str().len(), CALL_DIR_LEN, "{} is not {CALL_DIR_LEN} bytes long", d.display());
@@ -485,9 +479,9 @@ fn harness_fault_call_dirs_are_never_shared() {
     assert_eq!(unique.len(), dirs.len(), "two calls of call_dir share a directory: {dirs:?}");
 }
 
-/// RELEASE-STEP-EXEC-FAIL: `None` when the run `what` succeeded, else the failure with the run's stderr. Two
-/// CI release steps read only an exit status (127, 99) from a counted run, which left the failing step unnamed.
-/// STARTUP-RELAY-EXEC: the `page_faults` relay reports a failed exec as `errno <n>`; the failure adds
+/// `None` when the run `what` succeeded, else the failure message including stderr so a failing
+/// step is named rather than reporting only an exit status (e.g. 127 or 99).
+/// When the `page_faults` relay reports a failed exec as `errno <n>`, the failure adds
 /// that errno's name (`errno 2 (No such file or directory ...)`).
 fn run_failure(what: &str, o: &std::process::Output) -> Option<String> {
     (!o.status.success()).then(|| {
@@ -502,13 +496,13 @@ fn run_failure(what: &str, o: &std::process::Output) -> Option<String> {
 
 #[test]
 fn harness_failed_run_reports_its_stderr() {
-    // RELEASE-STEP-EXEC-FAIL: no spec clause (this file's harness, `run_failure`).
+    // No spec clause (this file's harness, `run_failure`).
     let o = Command::new("sh").args(["-c", "echo 'page_faults: not found' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains("127") && why.contains("page_faults: not found"), "the failure does not carry the status and stderr: {why}");
     let ok = Command::new("sh").args(["-c", "echo faults 1 major 0 >&2"]).stdin(Stdio::null()).output().expect("sh");
     assert_eq!(run_failure("probe", &ok), None);
-    // STARTUP-RELAY-EXEC: the relay's `errno <n>` is named.
+    // The relay's `errno <n>` is expanded to its name.
     let o = Command::new("sh").args(["-c", "echo 'page_faults relay: execve /x/page_faults failed: errno 2' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains(&format!("errno 2: {}", std::io::Error::from_raw_os_error(2))), "the relay's errno is not named: {why}");
@@ -516,7 +510,7 @@ fn harness_failed_run_reports_its_stderr() {
 
 #[test]
 fn harness_relay_names_a_failed_exec_and_its_errno() {
-    // STARTUP-RELAY-EXEC: no spec clause (this file's harness, `page_faults.c` relay). The relay's
+    // No spec clause (this file's harness, `page_faults.c` relay). The relay's
     // child execs the path the relay was exec'd by (AT_EXECFN). Exec'd as `/proc/self/fd/<n>` with <n>
     // close-on-exec, the relay itself starts (the kernel opens the path before it closes the descriptor),
     // and its child's exec of that path finds no descriptor <n>: the relay must name the path and the
@@ -540,7 +534,7 @@ fn harness_relay_names_a_failed_exec_and_its_errno() {
     assert!(why.contains(&named) && why.contains(&std::io::Error::from_raw_os_error(2).to_string()), "the relay does not name its failed exec ({named}): {why}");
 }
 
-/// LOCALE-PER-DIR-LOAD (D-7.21): the locale data the probes count. Where `/usr/lib/locale` held a locale
+/// D-7.21: the locale data the probes count. Where `/usr/lib/locale` holds a locale
 /// archive, `LANG=en_US.UTF-8` mapped one file; a host with per-locale directories instead (a Skylake-SP
 /// host after locales-all) maps about 13 (tool 58 and setlocale + printf 57 faults against 44 and 43, and the
 /// tool count read 58 or 59 by text pad, failing `init_data_clusters_hold_at_every_text_phase`). The
@@ -656,7 +650,7 @@ fn faults_env(exe: &Path, mode: &str, env: &[(&str, &str)]) -> u64 {
 
 #[test]
 fn init_short_programs_stay_within_their_page_fault_bounds() {
-    // PAGEFAULTS-2: hot-text grouping of the startup, setlocale and printf paths.
+    // Hot-text grouping of the startup, setlocale and printf paths.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     // The locale comes from an archive, as the workloads the WL gate counts had it when the bounds were
@@ -673,7 +667,7 @@ fn init_short_programs_stay_within_their_page_fault_bounds() {
     check_ratio("setlocale + printf program", l, faults(&reference, "locale"), ratio_bounds("LOCALE_RATIO"), "hot-text grouping lost?");
 }
 
-/// GATE-HONEST-METRICS (#8135): `page_faults.c` linked against the host's C library (the reference), static
+/// `page_faults.c` linked against the host's C library (the reference), static
 /// or as a position-independent dynamic program, with the host's compiler, in `target/test-oracles`; run with
 /// [`faults`] like the products' probe, on the same host, it is the denominator of every fault ratio. `None`,
 /// with the reason printed, where the host's C library has no static archive.
@@ -696,13 +690,10 @@ fn reference_probe(dynamic: bool) -> Option<PrivateOracle> {
     Some(exe)
 }
 
-/// HOTTEXT-REFERENCE-COPY-RACE: a program this file links into `target/test-oracles`, under a name no other
-/// call uses (`<name>.<pid>.<n>`), removed when dropped. [`stage`] copies the program with `cp`, which refuses a
-/// source whose name was replaced while it copied; a shared name (`page_faults_reference`, which every call relinked
-/// and renamed into place) was replaced under another test's copy (canary train 1122, `cp: skipping file ...
-/// as it was replaced while being copied`). Written directly by `cc -o`, a shared name could also be copied half
-/// written by a concurrent run of the same test. Every call already linked its own program, so a private name
-/// costs no extra link. The number tells apart the threads of one process (`cargo test`).
+/// A program this file links into `target/test-oracles` under a per-call private name
+/// (`<name>.<pid>.<n>`), removed when dropped. [`stage`] copies the program with `cp`, which
+/// refuses a source replaced mid-copy, and a shared name written by `cc -o` could be copied
+/// half-written by a concurrent test. The counter separates threads within one `cargo test` process.
 fn private_oracle(name: &str) -> PrivateOracle {
     static SEQ: AtomicUsize = AtomicUsize::new(0);
     let dir = root().join("target/test-oracles");
@@ -723,7 +714,7 @@ impl std::ops::Deref for PrivateOracle {
 
 #[test]
 fn harness_private_oracles_are_never_shared_and_go_when_dropped() {
-    // HOTTEXT-REFERENCE-COPY-RACE: no spec clause (this file's harness, `private_oracle`). Two calls for one
+    // No spec clause (this file's harness, `private_oracle`). Two calls for one
     // program never get one path (a shared one could be replaced or half written under another test's `cp`),
     // and each file is gone once its guard is dropped, so the per-call names do not pile up in the target.
     let made: Vec<PrivateOracle> = (0..32).map(|_| private_oracle("page_faults_reference")).collect();
@@ -751,7 +742,7 @@ impl Drop for PrivateOracle {
     }
 }
 
-/// GATE-HONEST-METRICS (#8135, D-X.165): `niji` page faults of a probe mode against `reference`, the same
+/// D-X.165: `niji` page faults of a probe mode against `reference`, the same
 /// mode of [`reference_probe`] on this host. Fails (through [`fault_bound`]: a report unless enforced) when the
 /// ratio exceeds `bounds[profile]` thousandths; the absolute counts are printed and do not gate.
 fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &str) {
@@ -766,7 +757,7 @@ fn check_ratio(what: &str, niji: u64, reference: u64, bounds: [u64; 2], hint: &s
     );
 }
 
-/// STARTUP-FAULT-ROWS-EXACT (D-X.264): `count` page faults against the exact row `key` (`=fast/release`), printed
+/// D-X.264: `count` page faults against the exact row `key` (`=fast/release`), printed
 /// `at its ratchet` (or how far under it). Blocking on every host and whatever [`FAULT_BOUNDS_ENV`] says, unlike the
 /// ratios: the counts are exact ([`fault_count::series`]), so one fault more is a change of the products.
 fn check_exact(key: &str, what: &str, count: u64, hint: &str) {
@@ -783,7 +774,7 @@ fn exact_failure(key: &str, what: &str, count: u64, bound: u64, hint: &str) -> O
     (count > bound).then(|| format!("{what}: {count} page faults > {key} {bound}, its exact row in tests/data/hot_text_bounds.tsv ({hint})"))
 }
 
-/// STARTUP-FAULT-ROWS-EXACT (D-X.264); no spec clause (the test's own bounds). An exact start-up row refuses one
+/// D-X.264; no spec clause (the test's own bounds). An exact start-up row refuses one
 /// fault over its bound and passes at it and under it, and the verdict does not read [`FAULT_BOUNDS_ENV`] (it
 /// blocks where the ratios only report).
 #[test]
@@ -808,20 +799,20 @@ fn harness_exact_startup_rows_refuse_one_fault_more_whatever_the_bounds_switch()
 /// configuration files below it, not below `/`.
 const COEXIST_PREFIX: &str = "/usr/lib/niji";
 
-/// LDSO-TRACE-SCRATCH-RACE: the lock `cargo xtask ldso-trace` holds for its whole run (`LDSO_TRACE_LOCK` of
+/// The lock `cargo xtask ldso-trace` holds for its whole run (`LDSO_TRACE_LOCK` of
 /// xtask/src/so/ld.rs; the same path).
 const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
 
-/// LDSO-TRACE-PREFIX; no spec clause (the product build's interpreter trace). A product build traces its
+/// No spec clause (the product build's interpreter trace). A product build traces its
 /// interpreter with the build's installation prefix: `cargo xtask ldso-trace` compiles the interpreter again
 /// with the coexist prefix and runs `tools/hottext/ldso_trace.sh` on it. The trace must read no host file
 /// (trace_gdb.py fails it on a configuration file below the prefix that the trace does not redirect) and must
 /// give the same names as the products' own trace (the hot list is the same function of the tree in both
 /// flavours).
 ///
-/// LDSO-TRACE-SCRATCH-RACE; no spec clause (the tooling's own contract). Two runs at once on one tree both pass:
+/// Also verifies concurrency safety (no spec clause): two runs at once on one tree both pass because
 /// the command holds the tree's [`LDSO_TRACE_LOCK`] for its whole run (its cargo build output and scratch
-/// directory are fixed paths; two runs once wiped each other's files, #141). Deterministic: this test holds the
+/// directory are fixed paths that concurrent runs would overwrite). Deterministic: this test holds the
 /// lock while it starts both runs, and each must say it waits for it before it ends (a run that takes no lock
 /// ends first, whatever the timing), then both must succeed once the lock is released.
 #[test]
@@ -891,7 +882,7 @@ fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_t
     }
 }
 
-/// LAYOUT-LDSO-ORDER; no spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the
+/// No spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the
 /// products: the whole process's faults per mode against the reference's dynamic probe, bounded by the `DYN_RATIO/<mode>`
 /// rows of tests/data/hot_text_bounds.tsv (their blocks hold the history).
 #[test]
@@ -909,9 +900,9 @@ fn init_dynamic_startup_only_program_stays_within_its_page_fault_bound() {
     }
 }
 
-/// GATE-HONEST-METRICS (#8136): the dynamic probe's modes, how users run libniji (D-X.141): start-up only,
+/// The dynamic probe's modes, how users run libniji (D-X.141): start-up only,
 /// then the setlocale + printf and the coreutils-shaped programs, whose faults are the largest gap to the
-/// reference users pay (+27 to +29, TEST-BOUNDS-AUDIT). Each against the same mode of the reference's dynamic
+/// reference (+27 to +29). Each against the same mode of the reference's dynamic
 /// probe on the same host ([`check_ratio`]). The modes are the rows of `tools/hottext/dyn_rows.txt`, which
 /// `tools/hottext/ldso_trace.sh` reads too: it traces each row or the row names why not (D-X.1005).
 fn dyn_probe_modes() -> Vec<&'static str> {
@@ -922,7 +913,7 @@ fn dyn_probe_modes() -> Vec<&'static str> {
         .collect()
 }
 
-/// DYN-START-SPEED-2; no spec clause (cost of the products). The start-up count of the program above does
+/// No spec clause (cost of the products). The start-up count of the program above does
 /// not depend on the file system that holds ld.so and libc.so.6: the same products staged on the RAM file
 /// system (/dev/shm, tmpfs) and under the build tree (another file system on the build hosts) read the same
 /// count. The loader places each whole-file view it reads an object through at a 64 KiB-aligned address
@@ -988,10 +979,10 @@ fn dyn_startup_program(lib: &Path) -> PathBuf {
     exe
 }
 
-/// GATE-HONEST-METRICS (#8144): the run-to-run spread of the kernel's instructions for the dynamic empty main, 20
-/// runs, three series per host, measured before deciding whether to gate them: Skylake-SP host, libniji min 759,876
-/// to max 841,719 (max - min up to 10.6% of the median), the reference 578,365 to 655,440 (up to 12%); medians of
-/// the three series within 0.8%. Over 1%: reported, not gated (the owner's rule for #8144).
+/// Run-to-run spread of the kernel's instructions for the dynamic empty main (20 runs,
+/// three series per host): Skylake-SP host, libniji min 759,876 to max 841,719 (max - min up to
+/// 10.6% of median), reference 578,365 to 655,440 (up to 12%); medians of three series within
+/// 0.8%. Because run-to-run spread exceeds 1%, kernel instructions are reported rather than gated.
 /// Haswell-EP: libniji 748,348 to 825,081 (up to 10.2%), the reference 564,651 to 653,838 (up to 15.5%); Zen 1:
 /// libniji 769,648 to 890,224 (up to 15.4%), the reference 582,292 to 702,423 (up to 20%). The minimum of 20 is
 /// steadier (within 0.4% across series for libniji, 1.1% for the reference); median ratio libniji / reference
@@ -1061,7 +1052,7 @@ fn exec_instr(lib: &Path, exe: &Path, env: &[(&str, &str)]) -> Option<(u64, Opti
     }
     assert!(o.status.success(), "exec_instr {} failed ({}): {err}", exe.display(), o.status);
     let median = out.split_whitespace().nth(2).and_then(|v| v.parse().ok());
-    // GATE-HONEST-METRICS (#8144): `kinstr MIN MEDIAN MAX`, the kernel's instructions on the program's behalf.
+    // `kinstr MIN MEDIAN MAX`: the kernel's instructions on the program's behalf.
     let kernel = out.lines().find_map(|l| l.strip_prefix("kinstr ")).and_then(|k| {
         let v: Vec<u64> = k.split_whitespace().filter_map(|x| x.parse().ok()).collect();
         (v.len() == 3).then(|| [v[0], v[1], v[2]])
@@ -1100,12 +1091,12 @@ fn start_calls_with(lib: &Path, exe: &Path, args: &[&Path]) -> Option<Vec<[u64; 
     Some(calls)
 }
 
-/// DYN-START-QUICK, DYN-START-RING; no spec clause (cost of the products). A dynamic empty main started by
+/// No spec clause (cost of the products). A dynamic empty main started by
 /// the products' interpreter makes none of the system calls its start does without: no `lseek` (a regular
 /// file's size comes from the `fstat` the loader makes), no anonymous mapping smaller than a page (the
 /// image views' buffers come from the loader's scratch arena), no `arch_prctl(ARCH_GET_FS)`
 /// (`__libc_start_main` sees the loader's early start first) and no `rt_sigaction` (the internal
-/// signal's handler waits for the first thread, D-20.1 as amended by owner ruling #7075). Skipped, with
+/// signal's handler waits for the first thread, D-20.1). Skipped, with
 /// the reason printed, where ptrace is not permitted.
 #[test]
 fn init_dynamic_empty_main_makes_no_removable_start_system_call() {
@@ -1129,7 +1120,7 @@ fn init_dynamic_empty_main_makes_no_removable_start_system_call() {
     assert_eq!(count(&|c| c[0] == RT_SIGACTION), 0, "rt_sigaction at start: the internal signal's handler was installed before any thread");
 }
 
-/// LD-START-MAPS-2 (D-27.92); no spec clause (cost of the products). The loader run as a command
+/// D-27.92; no spec clause (cost of the products). The loader run as a command
 /// (`ld.so PROGRAM`) maps the program from its headers, read with one `pread`, as a start maps a
 /// dependency: no whole-file view of the program, whose release is a `munmap` of exactly the file's
 /// length (a view in its own reservation is also trimmed by two more), and the program still runs to
@@ -1152,7 +1143,7 @@ fn init_explicit_run_maps_the_program_without_a_whole_file_view() {
     assert_eq!(count(&|c| c[0] == MUNMAP && c[2] == len), 0, "a munmap of the program file's length ({len} bytes): the program was read through a whole-file view");
 }
 
-/// DYN-START-RING; no spec clause (cost of the products). The number of system calls three dynamic starts
+/// No spec clause (cost of the products). The number of system calls three dynamic starts
 /// make, from the exec to the exit: an empty main, a main calling into three libraries, and a main calling
 /// `clock_gettime`. Each count may only go down: a bound is the count measured when it was set (lower it
 /// when a change removes calls). `openat` is bounded apart, by the objects searched: each library
@@ -1204,7 +1195,7 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
     assert!(over.is_empty(), "a dynamic start makes more system calls than its bound (DYN-START-RING: the counts only go down): {over:?}");
 }
 
-/// DYN-START-PARITY; no spec clause (cost of the products). The user-mode instructions from exec to exit of a dynamic
+/// No spec clause (cost of the products). The user-mode instructions from exec to exit of a dynamic
 /// empty main against the host C library's, per CPU model and profile: the `DYN_START_RATIO/<model>` rows of
 /// tests/data/hot_text_bounds.tsv (the `*` row for a model without one), whose blocks hold the history.
 #[test]
@@ -1228,7 +1219,7 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
     let ratio = niji.saturating_mul(10_000).div_ceil(host.max(1));
     let bound = dyn_start_bounds(&model)[p];
     skip_note::bounded(&format!("dynamic empty main, {profile}, {model}"), ratio, bound, &format!("user-instruction ratio in 1/10000: {niji} user instructions, the host's C library {host}"));
-    // #8144: the kernel's instructions, reported and not gated: their run-to-run spread is over 1%
+    // The kernel's instructions are reported and not gated: their run-to-run spread is over 1%
     // ([`DYN_KERNEL_SPREAD`]).
     match (nk, hk) {
         (Some([a, m, z]), Some([ra, rm, rz])) => eprintln!(
@@ -1254,8 +1245,8 @@ fn init_dynamic_empty_main_stays_within_its_instruction_bound() {
 
 #[test]
 fn init_first_string_calls_after_printf_take_no_text_fault() {
-    // RC1-FIRST: strlen, strncmp, memchr, memcmp and strcpy are in the hot group, so their first
-    // calls after printf find their text mapped (main before the change: 2 faults on Zen 1 host).
+    // strlen, strncmp, memchr, memcmp and strcpy are in the hot group, so their first
+    // calls after printf find their text already mapped.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let exe = private_oracle("page_faults_niji_strings");
@@ -1266,10 +1257,9 @@ fn init_first_string_calls_after_printf_take_no_text_fault() {
 
 #[test]
 fn init_second_bindtextdomain_gettext_takes_no_text_fault() {
-    // No spec clause (layout of the products). COLDSTART-BINDTEXTDOMAIN-REBIND-2: the repeat
-    // lookup's functions (the resolution cache's text compare, the hinted catalog search) are in
-    // the hot group, so a same-directory rebind + dgettext after a first lookup finds its text
-    // mapped (next before the change: 2 file-backed text faults on a Zen 1 host).
+    // No spec clause (layout of the products). The repeat lookup's functions (the resolution
+    // cache's text compare, the hinted catalog search) are in the hot group, so a same-directory
+    // rebind + dgettext after a first lookup finds its text already mapped.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let exe = private_oracle("page_faults_niji_rebind");
@@ -1313,9 +1303,9 @@ fn profile_index() -> usize {
 /// The switch that makes the runtime fault bounds blocking: `NIJI_FAULT_BOUNDS=enforce` (the release ratchet).
 const FAULT_BOUNDS_ENV: &str = "NIJI_FAULT_BOUNDS";
 
-/// LAYOUT-BYTE-BUDGETS-2 (D-X.136, owner ruling R2): a runtime fault bound is a release metric, not the per-story
-/// gate (that is the link map's WINDOW-BIN-BYTES contract, checked by every `cargo xtask so`). A bound that does not
-/// hold prints a `FAULT-COUNT REPORT` line and the test goes on; with [`FAULT_BOUNDS_ENV`]`=enforce` it fails.
+/// D-X.136: a runtime fault bound is a release metric rather than a per-change gate (that is the
+/// link map's WINDOW-BIN-BYTES contract, checked by every `cargo xtask so`). A bound that does not
+/// hold prints a fault-count report line and continues; with [`FAULT_BOUNDS_ENV`]`=enforce` it fails.
 fn fault_bound(holds: bool, msg: &str) {
     if holds {
         return;
@@ -1328,7 +1318,7 @@ fn fault_bound(holds: bool, msg: &str) {
 
 #[test]
 fn init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound() {
-    // No spec clause (cost of the products). PERF-ZONE-LOAD-FAULTS-2.
+    // No spec clause (cost of the products): localtime_r + mktime zone-load faults.
     if !Path::new("/usr/share/zoneinfo/America/New_York").exists() {
         eprintln!("skipped: no /usr/share/zoneinfo/America/New_York on this host");
         return;
@@ -1344,7 +1334,7 @@ fn init_first_localtime_r_and_mktime_stay_within_their_combined_page_fault_bound
 
 #[test]
 fn init_first_localtime_r_stays_within_its_page_fault_bound() {
-    // No spec clause (cost of the products). PERF-ZONE-LOAD-FAULTS: the zone load makes one
+    // No spec clause (cost of the products): the zone load makes one
     // allocation per table, each sized once, so it touches few heap regions.
     if !Path::new("/usr/share/zoneinfo/America/New_York").exists() {
         eprintln!("skipped: no /usr/share/zoneinfo/America/New_York on this host");
@@ -1373,10 +1363,8 @@ fn init_first_float_conversion_stays_within_its_page_fault_bound() {
 
 #[test]
 fn init_coreutils_shaped_program_stays_within_its_page_fault_bound() {
-    // HOTTEXT-FAULT-TEST: the hot-text list is regenerated from traces; PRINTF-LOOP-FAULTS found it
-    // stale for the coreutils printf (text 14 -> 17 pages, +6.7% faults per exec in the printf-loop
-    // workload) and only wl_count saw it. This program runs the functions such a tool runs, so a
-    // list that no longer covers them fails here, in the direct tier.
+    // The hot-text list is regenerated from traces; this program runs the functions a
+    // coreutils-style printf tool calls, so a list that stops covering them fails in the direct tier.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let all = Command::new("locale").arg("-a").output().expect("locale -a");
@@ -1401,12 +1389,10 @@ fn init_fork_child_stays_within_its_page_fault_bound() {
     check_ratio("fork child", f, faults(&reference, "fork"), ratio_bounds("FORK_RATIO"), "fork path left the traced hot group? see target/product/<profile>/trace.log");
 }
 
-/// HOTTEXT-COLD-STARTUP: start-up's machine entry points (each in its own `.text.<f>` section of
+/// Start-up's machine entry points (each in its own `.text.<f>` section of
 /// its `.S` file) and its `#[cold]` functions (rustc's `.text.unlikely.<f>`) are in the hot group
-/// of `libc.a`. Outside it, they sat in windows that moved with unrelated code (a 0-60 KiB `.text`
-/// pad moved the startup / setlocale / tool counts by 1-3 faults).
-/// HOTTEXT-ASM-ORDER: the string and memory kernels of scan.S and fold.S (each in its own
-/// `.text.<f>` section since then; in plain `.text` they landed after the whole hot group) are
+/// of `libc.a`, preventing unrelated `.text` growth from shifting them across 64 KiB windows.
+/// The string and memory kernels of scan.S and fold.S (each in its own `.text.<f>` section) are
 /// grouped too: strncmp, the memchr entry gates, the strcpy family, memcmp, memmove and memset.
 /// No spec clause (layout of the products).
 #[test]
@@ -1437,8 +1423,8 @@ fn init_cold_startup_functions_are_grouped() {
             "{f}: not in the hot group of libc.a (its own section? in this build's traced hot-text.list?)"
         );
     }
-    // HOTTEXT-STARTUP-COMPLETE: the first Rust function of start-up (generic since the run-path
-    // change: `start::<false>`, 5.1 KiB) and the IRELATIVE pass. Outside the group, `start` sat in
+    // The first Rust function of start-up (`start::<false>`, 5.1 KiB) and the IRELATIVE pass.
+    // Outside the group, `start` would sit in
     // cold `.text` and crossed a 64 KiB window when code before it grew (one more start-up fault).
     // `start::<false>` itself: `_RINvNtCs<crate hash>_` then the path and `E` (closures and callers
     // that carry `start::<false>` as a type argument, grouped or not, name other functions; plant
@@ -1457,7 +1443,7 @@ fn init_cold_startup_functions_are_grouped() {
             assert!(s.starts_with(".text.sorted.h"), "{s}: apply_irelative is not in the hot group of libc.a (not reached by this build's trace?)");
         }
     }
-    // NSCACHE-SECOND-LOOKUP: the name-service cache's attach and hit paths (p_nss): outside the
+    // The name-service cache's attach and hit paths (p_nss): outside the
     // group the second lookup of a process took 4 more text faults. Which of them keep a section of
     // their own depends on the profile (the release build inlines region_path, stamp_files and
     // Table::get into attach's closure), so: every section of one of them is in the group, and at
@@ -1503,11 +1489,10 @@ fn hot_text_range(map: &str) -> (u64, u64) {
     (lo, hi)
 }
 
-/// STARTUP-FAULTS-RESTORE: the functions every static process runs before `main` lie inside the
-/// hot text range of a linked program, a check that does not depend on fault counts. When
-/// DL-BOOT-RELOC-7 made `runtime::start` generic, its list key went dead and `start::<false>`
-/// and `apply_irelative` ran from two 64 KiB windows of cold `.text` (two more faults), which
-/// fitted inside the count bounds' slack. Required: `_start`, `__libc_start_main` and
+/// The functions every static process runs before `main` lie inside the hot text range of a
+/// linked program, a placement check independent of fault-count slack (a dead list key would
+/// leave `start::<false>` or `apply_irelative` in cold `.text`). Required: `_start`,
+/// `__libc_start_main` and
 /// `start::<false>`; `apply_irelative` and `niji_rt::start::program` when the program references
 /// their out-of-line copy (release inlines both; fast inlines `program` at its start-up call but
 /// keeps an unreferenced copy, whose list key regen drops). No spec clause (layout of the products).
@@ -1576,7 +1561,7 @@ fn init_startup_path_lies_in_the_hot_text_range() {
 
 #[test]
 fn harness_staged_copy_execs_while_other_threads_spawn() {
-    // HOTTEXT-ETXTBSY: no spec clause (it checks this file's harness, `stage`). Four threads spawn
+    // No spec clause (it checks this file's harness, `stage`). Four threads spawn
     // programs without pause while this one stages copies and execs each at once, as `faults`
     // does while the other tests of this file spawn cc and their programs. Any exec that fails
     // (ETXTBSY: a spawned child still held the copy's write fd) fails the test.
@@ -1611,7 +1596,7 @@ fn harness_staged_copy_execs_while_other_threads_spawn() {
     assert!(failures.is_empty(), "staged copies failed to exec while other threads spawned ({} of 500): {:?}", failures.len(), &failures[..failures.len().min(3)]);
 }
 
-/// STARTUP-READ-CONSTANTS: the names start-up reads (`niji_boundary::startup_names`) sit in
+/// The names start-up reads (`niji_boundary::startup_names`) sit in
 /// one `.rodata1` section of a static program, inside one 64 KiB fault-around window, so
 /// unrelated code growth cannot split them over two windows; and `Vdso::parse` has no jump
 /// table (its `.rodata.<f>` was the other start-up read that moved with the code).
@@ -1672,7 +1657,7 @@ fn symbol_stem(name: &str) -> &str {
     }
 }
 
-/// STARTUP-FAULTS-RESTORE (D-X.53): the small statics that start-up writes first sit in `.data1`
+/// D-X.53: the small statics that start-up writes first sit in `.data1`
 /// in libc.a (`xtask/src/coldbss.rs::move_startup_state`), so the linker puts them on one page
 /// next to `.bss`. Each one is worth at most one fault, which the count bounds' +1 slack lets
 /// through, so this checks the placement itself. No spec clause (layout of the products).
@@ -1745,13 +1730,11 @@ fn init_localtime_overflow_uid_is_in_the_first_use_cluster() {
 /// fault maps the 16 pages from the start of its executable segment.
 const FIRST_WINDOW: u64 = 0x10000;
 
-/// LAYOUT-FIRST-WINDOW (D-X pending record; #5026, #5096): the start-up group (the start file's
-/// `.text.startup*`, the start-up tier of `hot-text.list` and the keys of `hot-text.first-window`,
-/// which `cargo xtask so` links right after that tier) ends inside the first fault-around window of
-/// the probe, and `niji_sys_fstat` with it. When a 0x240-byte start-up growth moved fstat to
-/// 0x418040, one page past the window 0x408000..0x417fff, the release tool, locale, localtime and
-/// localtime_mktime probes each took one more text fault, inside their bounds' slack. Prints the
-/// margin. No spec clause (layout of the products).
+/// The start-up group (the start file's `.text.startup*`, the start-up tier of `hot-text.list`
+/// and the keys of `hot-text.first-window`, which `cargo xtask so` links right after that tier)
+/// ends inside the first fault-around window of the probe, and `niji_sys_fstat` with it (pushing
+/// `fstat` past the first 64 KiB window adds a text fault to the tool, locale, localtime and
+/// localtime_mktime probes). Prints the margin. No spec clause (layout of the products).
 #[test]
 fn init_startup_group_ends_inside_the_first_fault_around_window() {
     let r = root();
@@ -1770,7 +1753,7 @@ fn init_startup_group_ends_inside_the_first_fault_around_window() {
         .and_then(|w| u64::from_str_radix(w[2].trim_start_matches("0x"), 16).ok())
         .expect("no executable LOAD segment in the probe");
     let (start, end) = (seg & !0xfff, (seg & !0xfff) + FIRST_WINDOW);
-    // LAYOUT-WINDOW-BINS slice 2 (D-X.103): the start-up group is the start file's `.text.startup*` and
+    // D-X.103: the start-up group is the start file's `.text.startup*` and
     // the head window bin (bin 0, members and fillers), which holds every section the `true` mode runs.
     let inputs = text_inputs(&map);
     let group_end = inputs.iter().filter(|(n, _, s, _)| *s > 0 && (n.starts_with(".text.startup") || bin_of(n) == Some(0))).map(|(_, a, s, _)| a + s).max().expect("no start-up group in the link map");
@@ -1830,8 +1813,8 @@ fn bin_ranges(map: &str) -> Vec<(usize, u64, u64)> {
 const GROUP_END: &str = ".text.sorted.h9z.niji_group_end";
 
 /// The window-bin structure of a linked probe: every counted bin after the head one starts on a 64 KiB
-/// boundary, and every counted bin of at most 64 KiB lies inside one window. GROUP-END
-/// (LAYOUT-WINDOW-BINS-5): the start file's [`GROUP_END`] follows every bin and sits on a 64 KiB boundary, so
+/// boundary, and every counted bin of at most 64 KiB lies inside one window.
+/// The start file's [`GROUP_END`] follows every bin and sits on a 64 KiB boundary, so
 /// the program's own text after the group (the probe's `main`) starts there, not across the last bin's
 /// window (start-up read 12 against 11 when `main` spanned two windows).
 fn bin_window_errors(map: &str) -> Vec<String> {
@@ -1899,11 +1882,10 @@ fn link_map(dir: &Path, crt1: &Path) -> String {
     std::fs::read_to_string(&map).expect("link map")
 }
 
-/// LAYOUT-TEXT-PIN (D-X.63): TEXT-PREFIX. No input section of `libc.a` lies between the start of
-/// `.text` and the hot group: rustc puts `#[cold]` functions in `.text.unlikely.<f>` (and a function
-/// named `exit` in `.text.exit`), which GNU ld places ahead of the group, so any cold function added
-/// anywhere in the library moved every 64 KiB window boundary inside the group (mktime 0 -> 1, start-up
-/// text 5 -> 4 in LAYOUT-STABILITY-RETHINK's pad matrix). `cargo xtask so` renames them out of those
+/// D-X.63: no input section of `libc.a` lies between the start of `.text` and the hot group.
+/// rustc puts `#[cold]` functions in `.text.unlikely.<f>` (and `exit` in `.text.exit`), which
+/// GNU ld places ahead of the group so any cold function would shift every 64 KiB window boundary
+/// inside the group. `cargo xtask so` renames them out of those
 /// patterns. The start file's own `.text.startup._start` and the program's sections may stay.
 /// No spec clause (layout of the products).
 #[test]
@@ -1919,7 +1901,7 @@ fn init_no_library_text_precedes_the_hot_group() {
     assert!(ahead.is_empty(), "TEXT-PREFIX: {} libc.a input sections lie ahead of the hot group (rename them in xtask/src/hottext.rs): {ahead:?}", ahead.len());
 }
 
-/// LAYOUT-WINDOW-BINS slice 2 (D-X.103; replaces LAYOUT-TEXT-PIN's CLUSTER-WINDOW): BIN-WINDOW. Every
+/// D-X.103: every
 /// window bin a counted `page_faults` mode touches, after the head bin, starts on a 64 KiB boundary of
 /// the linked probe and lies inside one window, so a mode's text windows are those of its bins. Prints
 /// the padding ahead of each bin (the alignment's cost). No spec clause (layout of the products).
@@ -1958,7 +1940,7 @@ fn padded_start(dir: &Path, region: &str, pad: u64, start: &Path) -> PathBuf {
         // A program's own relro inputs, which the linker takes ahead of the library's start-up relro cluster.
         "relro" => format!(".section .data.rel.ro.local.niji_pad,\"aw\",@progbits\n.fill {pad},1,0\n"),
         // Relro the linker takes behind the start-up cluster (the second `.data.rel.ro` pattern of the default
-        // script), as a story growing the library's other relro data would.
+        // script), as a change growing the library's other relro data would.
         "relro-tail" => format!(".section .data.rel.ro.niji_pad,\"aw\",@progbits\n.fill {pad},1,0\n"),
         _ => format!(".text\n.fill {pad},1,0xcc\n"),
     };
@@ -1970,12 +1952,11 @@ fn padded_start(dir: &Path, region: &str, pad: u64, start: &Path) -> PathBuf {
     crt1
 }
 
-/// LAYOUT-TEXT-PIN (D-X.63): the 0-fault calls stay at 0 whatever code lies ahead of or after the
-/// hot group. The probe linked with a start file padded by 0x800, 0x2000, 0x8000 and 0xF000 bytes,
+/// D-X.63: the 0-fault calls stay at 0 whatever code lies ahead of or after the
+/// hot group. The probe is linked with a start file padded by 0x800, 0x2000, 0x8000 and 0xF000 bytes,
 /// ahead of the group (`pre`) and after it (`cold`): the first mktime after localtime_r, the first
 /// string calls after printf and a same-directory rebind take no fault, and every cluster stays in
-/// one 64 KiB window. Before the cluster alignment, the `pre` pads 0x800-0x3000 gave mktime 1
-/// (LAYOUT-STABILITY-RETHINK). No spec clause (layout of the products).
+/// one 64 KiB window. No spec clause (layout of the products).
 #[test]
 fn init_zero_fault_calls_hold_at_every_text_phase() {
     let base = std::env::temp_dir().join(format!("niji-text-phase-{}", std::process::id()));
@@ -2003,7 +1984,7 @@ fn init_zero_fault_calls_hold_at_every_text_phase() {
     assert!(bad.is_empty(), "text phase: {bad:#?}");
 }
 
-/// LAYOUT-STARTUP-RODATA (D-X.62; no spec clause, layout of the products): the read-only data start-up
+/// D-X.62; no spec clause (layout of the products): the read-only data start-up
 /// reads is grouped in `.rodata1`, which starts on a 64 KiB boundary (the start object's empty
 /// `.rodata1`), so it occupies one 64 KiB fault-around window wherever `.rodata` ends. Before the
 /// grouping, `page_faults.c` linked with 4 KiB steps of extra text read its start-up constants from
@@ -2065,7 +2046,7 @@ fn unhashed_key(name: &str) -> String {
     out
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64): every written start-up object the page-fault trace found (kind `rw`
+/// D-X.64: every written start-up object the page-fault trace found (kind `rw`
 /// in the build's traced `startup-data.keys`) that is a `.data`/`.bss` static of at most 4 KiB sits in
 /// the `.data1` cluster of libc.a, so start-up writes the fewest pages wherever the rest of `.data`
 /// and `.bss` puts it. One left in `.data`/`.bss` is named. No spec clause (layout of the products).
@@ -2107,7 +2088,7 @@ fn init_written_startup_objects_are_in_the_data1_cluster() {
     }
     eprintln!("written start-up objects in .data1: {moved}");
     assert!(moved > 0, "no written start-up key is in .data1 (move_startup_state not applied?)");
-    // LAYOUT-DATA-CLUSTERS-2: heap::HEAP (over 4 KiB, named in STATE_KEY_SUFFIXES) and C's environ
+    // heap::HEAP (over 4 KiB, named in STATE_KEY_SUFFIXES) and C's environ
     // (by section name) are written by every start and join the cluster too, as do fold.S's start-up words.
     assert_eq!(named, 5, "heap::HEAP, environ and fold.S start-up words not all in .data1 (STATE_KEY_SUFFIXES / STATE_C_SECTIONS / fold.S)");
     assert!(bad.is_empty(), "written start-up objects outside the .data1 cluster (xtask/src/coldbss.rs move_startup_state): {bad:#?}");
@@ -2135,20 +2116,17 @@ fn fork_bound_of(mode: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64): the start-up data clusters hold whatever code lies ahead of or after
-/// the hot group. The probe linked with a start file padded by 0x800, 0x2000, 0x8000 and 0xF000 bytes
+/// D-X.64: the start-up data clusters hold whatever code lies ahead of or after
+/// the hot group. The probe is linked with a start file padded by 0x800, 0x2000, 0x8000 and 0xF000 bytes
 /// (`pre`, `cold`, as the text-phase test) and with `.lbss` shifted by 0x800 and 0x2000 bytes (`lbss`, as
 /// another emission order of the large tables would): `.rodata1` sits in one 64 KiB window, `.data1` (the
-/// written start-up state, heap::HEAP and environ included: LAYOUT-DATA-CLUSTERS-2) takes exactly
+/// written start-up state, heap::HEAP and environ included) takes exactly
 /// ceil(size / 4 KiB) pages, and the start-up, tool and fork-child fault counts are the same at every
-/// `cold`, `lbss` and `data` pad, the fork child within its `FORK_BOUND` row. Before the clusters, the `cold` pads moved the
-/// read-only data window by one (LAYOUT-STABILITY-RETHINK). LAYOUT-DATA-CLUSTERS-5 (#4602): `data` pads
-/// `.data` by 0x800, 0x1000, 0x2000 and 0x3000 bytes ahead of every library object, as another order of
-/// `.data` would (a libm change re-partitioned niji_boundary's codegen units and moved
-/// `__libc_single_threaded` and `_IO_2_1_stdout_` to a page of their own): start-up writes nothing in
-/// `.data` outside the cluster, so the counts stay. The text pads' cause check (GATE-HONEST-METRICS, #8133: no
-/// start-up function outside the hot group) is one test per traced mode, [`traced_startup_text_in_the_hot_group`]
-/// (HOT-TEXT-TRACE-SPLIT-2, D-X.221). The `forkmt` modes fork with a second thread alive, so `fork` takes and
+/// `cold`, `lbss` and `data` pad, the fork child within its `FORK_BOUND` row. `data` pads
+/// `.data` by 0x800, 0x1000, 0x2000 and 0x3000 bytes ahead of every library object, simulating
+/// codegen-unit re-partitioning: start-up writes nothing in `.data` outside the cluster, so the counts stay.
+/// The text pads' cause check (no start-up function outside the hot group) is one test per traced mode,
+/// [`traced_startup_text_in_the_hot_group`] (D-X.221). The `forkmt` modes fork with a second thread alive, so `fork` takes and
 /// releases the library's locks on both sides: their bounds hold the child's and the parent's copy-on-write pages
 /// (the `startup(fork)` group, crates/kernel/src/phase.rs, D-X.235). No spec clause (layout of the products).
 #[test]
@@ -2175,7 +2153,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
                 Some((a, z)) if z > 0 && ((a + z - 1) >> 12) - (a >> 12) + 1 == z.div_ceil(4096) => eprintln!("data phase {region} {pad:#x}: .data1 {a:#x}+{z:#x}"),
                 other => bad.push(format!("{region} {pad:#x}: .data1 {other:x?} takes more than ceil(size / 4 KiB) pages")),
             }
-            // GATE-HONEST-METRICS (#8133): the text pads (`pre`, `cold`) no longer compare fault counts. A count
+            // The text pads (`pre`, `cold`) do not compare fault counts directly. A count
             // there moved by one when unrelated bytes made a start-up function outside the hot group straddle a
             // 64 KiB window (the per-locale-directory load on a host without locale-archive), and passed again
             // when other bytes moved it back. The cause is checked instead, at every phase at once, one test per
@@ -2207,7 +2185,7 @@ fn init_data_clusters_hold_at_every_text_phase() {
 
 /// The `page_faults` modes whose start-up text [`startup_text_outside_the_hot_group`] traces: the whole-process
 /// probes of [`init_data_clusters_hold_at_every_text_phase`] (`fork` traced into its child) and `locale`. Each is
-/// a test of its own (`init_<mode>_startup_text_is_in_the_hot_group`, HOT-TEXT-TRACE-SPLIT-2, D-X.221), so nextest
+/// a test of its own (`init_<mode>_startup_text_is_in_the_hot_group`, D-X.221), so nextest
 /// runs the four traces in parallel; [`traced_startup_text_in_the_hot_group`] refuses a mode not listed here.
 const TRACED_STARTUP_MODES: [&str; 4] = ["true", "locale", "tool", "fork"];
 
@@ -2225,30 +2203,30 @@ fn traced_startup_text_in_the_hot_group(mode: &str) {
     assert!(outside.is_empty(), "traced start-up text, mode {mode}: {outside:#?}");
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `true` with the host's own files:
+/// D-X.64, D-X.165, mode `true` with the host's own files:
 /// no libc.a function start-up runs lies outside the hot group. No spec clause (layout of the products).
 #[test]
 fn init_true_startup_text_is_in_the_hot_group() {
     traced_startup_text_in_the_hot_group("true");
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `locale` with the build's
-/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// D-X.64, D-X.165, mode `locale` with the build's
+/// locale-archive: no libc.a function it runs lies outside the hot group. No spec clause (layout of the
 /// products).
 #[test]
 fn init_locale_startup_text_is_in_the_hot_group() {
     traced_startup_text_in_the_hot_group("locale");
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `tool` with the build's
-/// locale-archive (#8323): no libc.a function it runs lies outside the hot group. No spec clause (layout of the
+/// D-X.64, D-X.165, mode `tool` with the build's
+/// locale-archive: no libc.a function it runs lies outside the hot group. No spec clause (layout of the
 /// products).
 #[test]
 fn init_tool_startup_text_is_in_the_hot_group() {
     traced_startup_text_in_the_hot_group("tool");
 }
 
-/// LAYOUT-DATA-CLUSTERS (D-X.64), GATE-HONEST-METRICS (D-X.165, #8133), mode `fork` traced into its child, with
+/// D-X.64, D-X.165, mode `fork` traced into its child, with
 /// the host's own files: no libc.a function it runs lies outside the hot group. No spec clause (layout of the
 /// products).
 #[test]
@@ -2318,7 +2296,7 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
     }
 }
 
-/// GATE-HONEST-METRICS (#8133, owner ruling: gate on the cause, not on count equality across pads). Every
+/// Gates on the cause rather than count equality across pads: every
 /// function of `libc.a` that `exe` (the probe linked with map text `map`) runs in `mode` (one of
 /// [`TRACED_STARTUP_MODES`]) lies inside the hot group's address range ([`hot_text_range`]); one line per function outside it, naming
 /// the function and its input section. Traced with the build's tracer (`tools/hottext/trace_gdb.py`, a
@@ -2326,8 +2304,8 @@ fn init_fork_trace_follows_the_child_in_every_class_run() {
 /// with (`LANG=en_US.UTF-8`, stdin `/dev/null`). One locale load form is checked, the locale-archive (the CI
 /// host's default, and the form the build traces): `true` and `fork`, which load no locale, run with the host's
 /// own data files (no redirection); `locale` and `tool` run with the build's data files in their archive form
-/// (`canon_host.sh`'s redirection), whatever form the host's own files take (GATE-HONEST-METRICS-4, owner
-/// ruling #8323: grouping the per-locale-directory load path is held until it is measured). Where a function lies does
+/// (`canon_host.sh`'s redirection), whatever form the host's own files take (the per-locale-directory load
+/// path is not grouped here). Where a function lies does
 /// not depend on any pad: group membership is by section, so one link checks every text phase, and a
 /// function outside the group is named whether or not a pad happens to make it straddle a window (the count
 /// equality it replaces saw it only then). No spec clause (layout of the products).
@@ -2337,7 +2315,7 @@ fn startup_text_outside_the_hot_group(exe: &Path, map: &str, mode: &str) -> Vec<
     let inputs = text_inputs(map);
     let dir = exe.parent().expect("probe directory");
     let tracer = root().join("tools/hottext/trace_gdb.py");
-    // GATE-HONEST-METRICS-4 (#8323): the locale load form is pinned to the archive. The host's own files run
+    // The locale load form is pinned to the archive. The host's own files run
     // whichever form the host has (a host without locale-archive reads one directory per locale), so the modes
     // that load a locale take the build's data files (`canon_host.sh`): its archive redirection (last line).
     // The modes that load no locale take the host's files and need no redirection, so they skip `canon_host.sh`.
@@ -2441,11 +2419,10 @@ fn output_fill(map: &str, name: &str) -> u64 {
     fill
 }
 
-/// STARTUP-DATA-PAGE-ALIGN (pending record STARTUP-DATA-PAGE-ALIGN-1, series D-X): the written start-up data takes
-/// the same pages whatever lies ahead of it. The probe linked with a start file padded by 0x4d0, 0x800, 0xc18 and
-/// 0x14d0 bytes of `.data.rel.ro.local` (`relro`: a program's own relro inputs, which the linker takes first, as an
-/// unrelated change ahead of the cluster would; LIBM-F32-BESSEL-LARGE-6 moved the start-up relro objects by 0x4d0
-/// bytes and two pages) and of `.lbss` (`lbss`): the start-up relro cluster (`.data.rel.ro.local.niji_startup*`,
+/// Written start-up data takes the same pages whatever lies ahead of it.
+/// The probe is linked with a start file padded by 0x4d0, 0x800, 0xc18 and 0x14d0 bytes of
+/// `.data.rel.ro.local` (`relro`: a program's own relro inputs, which the linker places first)
+/// and of `.lbss` (`lbss`): the start-up relro cluster (`.data.rel.ro.local.niji_startup*`,
 /// xtask/src/startup_ro.rs) starts on a page boundary and spans the same number of pages at every pad and unpadded,
 /// and `heap::RESERVE_MEM` and `global_locale::SLOTS` start on a page boundary (their heads are the start-up part).
 /// No spec clause (layout of the products).
@@ -2470,15 +2447,15 @@ fn init_startup_data_pages_hold_at_every_data_phase() {
             bad.push(format!("{region} {pad:#x}: relro cluster starts at {lo:#x}, not on a page boundary"));
         }
         spans.push((format!("{region} {pad:#x}"), pages));
-        // STARTUP-DATA-PAGE-ALIGN-2: the start file's 64 KiB relro alignment comes ahead of the cluster, so relro
+        // The start file's 64 KiB relro alignment comes ahead of the cluster, so relro
         // holds no more fill than the cluster head's own alignment (behind the cluster it padded the rest of relro
         // by 56 KiB, into a second fault-around window: first %.2f 3 -> 4 faults, coreutils-shaped 50 -> 51).
         let fill = output_fill(&map, ".data.rel.ro");
         if fill >= 4096 {
             bad.push(format!("{region} {pad:#x}: .data.rel.ro holds {fill:#x} bytes of fill, a page or more"));
         }
-        // The written start-up objects of a page or more: RESERVE_MEM, and (STARTUP-DATA-PAGE-ALIGN-3) the locale
-        // table global_locale::SLOTS, whose first records start-up writes. BSS-BY-FIRST-USE (D-X.249): SLOTS is a
+        // The written start-up objects of a page or more: RESERVE_MEM, and the locale
+        // table global_locale::SLOTS, whose first records start-up writes. D-X.249: SLOTS is a
         // first-call entry of startup-state.list, so it is in a bare `.lbss` input of its split member; the map's
         // symbol line (the `__niji_split.` alias) gives its address.
         let lbss = map_inputs(&map, ".lbss");
@@ -2512,9 +2489,9 @@ fn init_startup_data_pages_hold_at_every_data_phase() {
     assert!(bad.is_empty(), "startup data pages: {bad:#?}");
 }
 
-/// LAYOUT-GOT-ORDER (D-X.140): a static program linked against `libc.a` has no `.got`, whatever the size of
-/// `.data.rel.ro` (GNU ld's default script puts `.got` right behind it, so its page used to move with that size mod
-/// 4096: LAYOUT-BYTE-BUDGETS-3 step 3). `cargo xtask so` marks the library's GOT-indirect add/cmp operands
+/// D-X.140: a static program linked against `libc.a` has no `.got`, whatever the size of
+/// `.data.rel.ro` (GNU ld's default script puts `.got` right behind it, where its page would shift with that size
+/// mod 4096). `cargo xtask so` marks the library's GOT-indirect add/cmp operands
 /// relaxable, and the link turns them into immediates. The probe is linked unpadded and with 64, 512 and 4000 bytes
 /// of relro behind the start-up cluster (`relro-tail`); the cluster's page count does not move either.
 /// No spec clause (layout of the products).
@@ -2577,16 +2554,16 @@ fn isolated_data_script(dir: &Path) -> PathBuf {
     path
 }
 
-/// LAYOUT-DATA-CLUSTERS-5 (#4602, D-X.69): the writable data start-up touches is keyed by access
+/// D-X.69: the writable data start-up touches is keyed by access
 /// (the build's traced `startup-data.keys`) and joins `.data1`; a key the trace no longer matches (a static
 /// renamed, or split by another codegen-unit partition) is named here instead of costing a page that
 /// moves with unrelated changes. The probe is linked with every `.data`, `.bss` and `.lbss` input
 /// section on a 64 KiB boundary of its own and `true` is traced with `perf record -e page-faults -d`:
 /// a fault in a static of at most 4 KiB in a section of its own outside `.data1` (what
-/// `xtask/src/coldbss.rs` moves by key) is named. LAYOUT-STARTUP-STATE-TIME (#4901): `localtime_mktime`
+/// `xtask/src/coldbss.rs` moves by key) is named. `localtime_mktime`
 /// (setenv, the first localtime_r and the first mktime) is traced the same way, so a first-call static
-/// left undeclared is named here, not found later as a fault that moved with emission order.
-/// LAYOUT-SINGLE-FAULT-TEST (#4869): the check is by object, so a single fault the count bounds keep as
+/// left undeclared is named here rather than surfacing as an order-dependent fault.
+/// The check is by object, so a single fault the count bounds keep as
 /// slack is named too (dropping `_nl_msg_cat_cntr` from the list cost the `locale` probe one fault, inside
 /// LOCALE_BOUND). Every object the list can declare is in scope (up to its `STATE_DECLARED_MAX` row, heap::HEAP's
 /// 5376 bytes included), and a fault in a library member's shared `.data`/`.bss` (a C or assembly object
@@ -2623,13 +2600,11 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
             _ => None,
         })
         .collect();
-    // LAYOUT-STARTUP-STATE-TIME (#4901): `localtime_mktime` runs start-up, setenv("TZ"), the first
-    // localtime_r (zone load) and the first mktime; a static those first calls touch outside `.data1`
-    // sits on a `.bss` page whose place follows emission order, and its fault moved into the first
-    // localtime_r with unrelated code growth (time_compat::GENERATION, process::TABLE_ON
-    // and ENV_OWNED). Each mode's trace is checked the same way. LAYOUT-STARTUP-STATE-LOCALE (#4915):
-    // every start-up probe mode, so setlocale's statics (the `locale` and `tool` probes read 50/51 and
-    // 54/55/56 by `.bss` pad) and those of the other first calls are named too.
+    // `localtime_mktime` runs start-up, setenv("TZ"), the first localtime_r (zone load) and the
+    // first mktime; a static those first calls touch outside `.data1` sits on a `.bss` page whose
+    // placement follows emission order (e.g. time_compat::GENERATION, process::TABLE_ON and
+    // ENV_OWNED). Every start-up probe mode is checked the same way so setlocale's statics and
+    // those of other first calls are verified too.
     let (mut touched, mut bad) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
     for mode in STARTUP_PROBE_MODES {
         let rec = Command::new("perf")
@@ -2687,7 +2662,7 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
                     }
                 }
             }
-            // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the first-call cluster (`.lbss` itself; the cold
+            // The first-call cluster (`.lbss` itself; the cold
             // tables are `.lbss.<symbol>`) holds no state `true` touches, or every process pays its page.
             if mode == "true" && name == ".lbss" && file.contains("libc.a(") {
                 bad.insert(format!("true: first-call cluster {name} ({size} bytes, {file}): every-process state declared `first_use`"));
@@ -2699,11 +2674,10 @@ fn init_startup_data_accesses_are_in_the_data1_cluster() {
     assert!(bad.is_empty(), "STARTUP-DATA-KEYS: start-up touches statics outside the .data1 cluster (declare each with niji_kernel::phase!, crates/kernel/src/phase.rs): {bad:#?}");
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): within each library object, the start-up state in `.data1`
+/// Within each library object, the start-up state in `.data1`
 /// is linked in phase order (`xtask/src/coldbss.rs::state_order`, its report `startup-state.tsv`),
-/// not in the order the compiler emitted it: that order changed with any code change elsewhere, and the
-/// `.data1` pages then held other objects (the tool probe read 54 on next and 55 at 9 pads on a branch
-/// that only added libm code). The probe's map gives each `.data1` input section and its object; every
+/// not in compiler emission order, so unrelated changes elsewhere cannot shuffle which objects
+/// share `.data1` pages. The probe's map gives each `.data1` input section and its object; every
 /// declared static found there (by symbol, as the list names it) must follow the list within its
 /// object. No spec clause (layout of the products).
 #[test]
@@ -2713,7 +2687,7 @@ fn init_startup_state_follows_the_declared_order() {
     let map = link_map(&dir, &root().join("target/niji/niji-crt1.o"));
     let nm = Command::new("nm").args(["-n", "--defined-only"]).arg(dir.join("page_faults")).output().expect("nm");
     let _ = std::fs::remove_dir_all(&dir);
-    // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): and the first-call cluster (`.lbss` inputs named `.lbss`
+    // The first-call cluster (`.lbss` inputs named `.lbss`
     // itself), in list order within each cluster, starting a page.
     let first_call: Vec<(String, u64, u64, String)> = output_inputs(&map, ".lbss").into_iter().filter(|s| s.0 == ".lbss" && s.2 > 0).collect();
     let lead = first_call.iter().find(|s| s.3.contains("libc.a(")).expect("no first-call cluster (.lbss) from libc.a in the link map");
@@ -2752,7 +2726,7 @@ fn init_startup_state_follows_the_declared_order() {
     assert!(bad.is_empty(), "STATE-ORDER: .data1 is not in phase order (startup-state.tsv): {bad:#?}");
 }
 
-/// LAYOUT-DATA-CLUSTERS-4 (D-X.68, D-27.10): every static PIE starts whatever the phase of its data.
+/// D-X.68, D-27.10: every static PIE starts whatever the phase of its data.
 /// The static-PIE start relocates an executable with exactly one writable `PT_LOAD`, and the linker
 /// starts a new segment where the gap before a writable section reaches a page; a 16 KiB `.data1`
 /// start left a 3-page gap after `.data`, and the start refused the program (exit 127). A program

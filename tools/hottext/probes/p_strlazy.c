@@ -1,13 +1,13 @@
 #include <stdio.h>
 #include <string.h>
-/* HEAP-FIRST-USE-4: the first string calls of a program that has not taken the lazy NULL-folding
+/* The first string calls of a program that has not taken the lazy NULL-folding
    decision yet (dispatch::resolve_fold: printf and the first malloc take none). They run the checked
    entries (memchr's niji_hot_memchr_rest takes the decision here), which p_str misses: there a
    40-byte memcpy takes the decision first and every later call runs folded. Through volatile
    pointers, as in p_str. The order is the strings oracle's (crates/core/tests/oracle/page_faults.c):
    its printf puts those entries right after the stream printf path that oracle runs first.
-   regen.sh traces this probe after p_fmt (HEAP-FIRST-USE-8): ahead of it, that printf path (8 KiB,
-   fast profile) moved the snprintf group and the first float conversion crossed one more window. */
+   regen.sh traces this probe after p_fmt: tracing it ahead of p_fmt shifts the snprintf group
+   (8 KiB in the fast profile) so the first float conversion crosses an extra window. */
 static size_t (*volatile len_fn)(const char *) = strlen;
 static int (*volatile ncmp_fn)(const char *, const char *, size_t) = strncmp;
 static void *(*volatile mchr_fn)(const void *, int, size_t) = memchr;

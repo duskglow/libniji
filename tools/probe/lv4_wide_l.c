@@ -1,4 +1,4 @@
-/* LV-4: wide ctype _l calls, iswctype, nl_langinfo edge items, strftime names and fields in en_US.UTF-8 and C */
+/* Wide ctype _l calls, iswctype, nl_langinfo edge items, strftime names and fields in en_US.UTF-8 and C. */
 #define _GNU_SOURCE
 #include <langinfo.h>
 #include <locale.h>

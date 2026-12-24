@@ -1,4 +1,4 @@
-//! The sonames and development files a C library package ships (SL-SONAMES, plan/system-libc.md
+//! The sonames and development files a C library package ships (plan/system-libc.md
 //! §6 item 5): `libresolv.so.2` forwarding to `libc.so.6` (D-16.6), `libBrokenLocale.so.1`, and
 //! the archives `-l<x>` finds in a static link. Programs are built against `target/niji` with
 //! the system compiler and run directly (dynamic ones name libniji's loader and run with
@@ -26,8 +26,8 @@ fn products() -> PathBuf {
 /// Build `src` with `libs` statically (`static_link`) or dynamically, run it with `args` (and
 /// `LOCPATH=locpath`), return its stdout. A dynamic program runs with `LD_LIBRARY_PATH` naming
 /// `target/niji`: `libc.so.6` is a pinned soname, found only in the build's own library
-/// directory or through `LD_LIBRARY_PATH`, never through RPATH/RUNPATH (D-27.16, R14-3 (a)), so
-/// `LD_LIBRARY_PATH` is the route for running programs against a development build (ruling #5909).
+/// directory or through `LD_LIBRARY_PATH`, never through RPATH/RUNPATH (D-27.16), so
+/// `LD_LIBRARY_PATH` is the route for running programs against a development build.
 fn build_run_with(dir: &Path, name: &str, src: &str, libs: &[&str], static_link: bool, args: &[&str], locpath: Option<&Path>) -> String {
     let lib = products();
     let c = dir.join(format!("{name}.c"));
@@ -101,7 +101,7 @@ fn sonames_resolv_dynamic_and_static() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// D-16.6, LIBRESOLV-OWN-CODE (no spec clause): `libresolv.so.2` defines its versions.tsv exports
+/// D-16.6 (no spec clause): `libresolv.so.2` defines its versions.tsv exports
 /// and nothing of `libc.so.6`'s. Its own code (`ns_get16`, the printers, the tables) is defined in
 /// it, so `libc.so.6` carries no alias for it; each name that uses the C library's resolver state
 /// (`__res_close`, the hosts-file walkers) is a jump through `libc.so.6`'s `NIJI_PRIVATE` alias.
@@ -137,7 +137,7 @@ int main(void) {\n  void *h = dlopen(\"libresolv.so.2\", RTLD_NOW);\n  if (!h) {
   printf(\"%s %s %s %d\\n\", p_type(28), p_type(4242), p_time(3661), queriesmatch(q, q + 29, q, q + 29));\n\
   fflush(stdout);\n  p_query(q);\n  fp_nquery(q, 29, stdout);\n  fflush(stdout);\n  res_close();\n  return dlclose(h);\n}\n";
 
-/// What [`RESOLV_DLOPEN`] prints, settled by a probe of glibc 2.39 (2026-11-20): `p_query` parses
+/// What [`RESOLV_DLOPEN`] prints, settled by a probe of glibc 2.39: `p_query` parses
 /// a whole 512-byte message, so the zero bytes after the question are an over-long message;
 /// `fp_nquery` with the message's own length prints the header and the question.
 const RESOLV_DLOPEN_OUT: &str = "AAAA 4242 1h1m1s 1\n;; ns_initparse: Message too long\n\
@@ -145,7 +145,7 @@ const RESOLV_DLOPEN_OUT: &str = "AAAA 4242 1h1m1s 1\n;; ns_initparse: Message to
 ;; flags: rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 0\n\
 ;;\texample.com, type = A, class = IN\n";
 
-/// D-16.6, LIBRESOLV-OWN-CODE (no spec clause): a program that never names libresolv.so.2 loads it
+/// D-16.6 (no spec clause): a program that never names libresolv.so.2 loads it
 /// with `dlopen` and calls its own code (a static name, a per-thread result buffer for an unknown
 /// type and for `p_time`, the message printers writing to `stdout` through the C library, an
 /// error text, a message comparison) and a name forwarded to `libc.so.6` (`__res_close`), and
@@ -165,7 +165,7 @@ int main(int argc, char **argv) {\n  printf(\"%zu\", (size_t) MB_CUR_MAX);\n\
   for (int i = 1; i < argc; i++) {\n    if (!setlocale(LC_ALL, argv[i])) return 2;\n    printf(\" %zu\", (size_t) MB_CUR_MAX);\n  }\n\
   printf(\"\\n\");\n  return 0;\n}\n";
 
-/// `MB_CUR_MAX` (`__ctype_get_mb_cur_max`; no spec clause: libBrokenLocale's values are probe-settled, SL-SONAMES record):
+/// `MB_CUR_MAX` (`__ctype_get_mb_cur_max`; no spec clause: libBrokenLocale's values are probe-settled):
 /// linked with `-lBrokenLocale`, dynamically or statically, MB_CUR_MAX is 1 in "C" and 4 in
 /// "C.UTF-8"; without it, 1 and 6. Statically, code sets of width 2, 3 and 4 (EUC-KR, EUC-JP,
 /// GB18030, compiled by the host's `localedef`; without it the test says so) give 1, 2 and 2.

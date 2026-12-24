@@ -1,5 +1,5 @@
-//! C++ exceptions thrown through libniji's frames (spec §27.1 `_dl_find_object`, for unwinders;
-//! CXX-THROW-THROUGH-LIBC): `tests/oracle/cxx_throw_diff.cc` built with the system `g++`
+//! C++ exceptions thrown through libniji's frames (spec §27.1 `_dl_find_object`, for unwinders):
+//! `tests/oracle/cxx_throw_diff.cc` built with the system `g++`
 //! statically against libniji's products (with libsupc++ and libgcc's unwinder, libgcc_eh) throws
 //! from every kind of callback the library calls (comparators, tree actions, `pthread_once`'s
 //! init routine, `dl_iterate_phdr`'s callback, `ftw`/`nftw`/`scandir` callbacks, signal
@@ -7,13 +7,13 @@
 //! thread) and catches in the caller. Each case must catch the exception intact, run both
 //! destructors between throw and catch, and leave the library usable.
 //!
-//! Every case runs (OD-6 revised: the search, sort, tree, `ftw`/`nftw` and `scandir` exports let
+//! Every case runs (the search, sort, tree, `ftw`/`nftw` and `scandir` exports let
 //! the exception through as glibc does, D-14.6), and the state after it is checked: the array
 //! still a permutation, the tree whole, the heap in use and the open descriptors as before, the
 //! working directory back (`nftw` with `FTW_CHDIR`).
 //!
 //! The expected text was checked against the host C library (glibc 2.39) by a probe of the same
-//! program on the test machine (CXX-THROW-THROUGH-LIBC, CALLBACK-UNWIND reports). It differs from
+//! program on the test machine. It differs from
 //! glibc's on purpose in five `after` lines, where libniji gives back what glibc keeps (D-14.6):
 //! glibc 2.39 leaves `qsort`'s heap buffer and `scandir`'s entries allocated, the walk's
 //! directories open and `nftw`'s working directory changed (`heap back=0`, `fds back=0`,
@@ -131,8 +131,8 @@ fn cxx_exceptions_cross_the_library() {
 
 /// Links `src` (C++ with `g++`, else C with `cc` and libniji's headers) statically against the
 /// products, with `extra` flags; runs it and returns its standard output, after checking that
-/// it exited 0 (STATIC-CXX-THROW-PTHREAD-ONCE: a link that took `__pthread_key_create` without
-/// `pthread_once` made libgcc's unwinder call address 0, signal 11).
+/// it exited 0 (a static link pulling `__pthread_key_create` without `pthread_once` would
+/// leave libgcc's unwinder calling address 0, signal 11).
 fn link_and_run(src: &str, compiler: &str, extra: &[&str]) -> String {
     let r = root();
     let lib = r.join("target/niji");

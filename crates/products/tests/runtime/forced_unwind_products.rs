@@ -5,7 +5,7 @@
 //! `tests/oracle/forced_unwind.cc` and `tests/oracle/forced_unwind.c` are built dynamically with
 //! the system compilers, as programs built for the host C library, and run twice: on the host C
 //! library (the reference, glibc 2.39 on the test machines) and on libniji's products (libniji's
-//! `ld.so` as the interpreter, `LD_LIBRARY_PATH` at `target/niji`, ruling #5909). Both runs must
+//! `ld.so` as the interpreter, `LD_LIBRARY_PATH` at `target/niji`). Both runs must
 //! print the same text, which is also fixed here. The same programs are also linked statically
 //! (against the host C library, and against libniji's `libc.a`, D-22.21) and with
 //! `-static-libgcc`.
@@ -168,7 +168,7 @@ fn cxx_frames_unwind_when_a_thread_exits_or_is_cancelled() {
     let main_exit = "main-exit: dtor ran\n";
     assert_eq!(run(&reference, false, &[]), format!("{CXX_EXPECTED}{main_exit}"), "the reference differs from the expected text");
     assert_eq!(run(&niji, true, &[]), format!("{CXX_EXPECTED}{main_exit}"));
-    // D-22.19 (ruling #6884): a handler that ends without rethrowing the exit ends the process with
+    // D-22.19: a handler that ends without rethrowing the exit ends the process with
     // a fatal diagnostic and SIGABRT; the frames inside the handler's try block were unwound, no
     // code after the handler runs (libniji only).
     let c = format!("ulimit -c 0; exec timeout {} env LD_LIBRARY_PATH={} {} swallow", timeout::secs(60), products().display(), niji.display());
@@ -276,7 +276,7 @@ fn aborted(status: std::process::ExitStatus) -> bool {
     status.code() == Some(134) || std::os::unix::process::ExitStatusExt::signal(&status) == Some(6)
 }
 
-/// s22_1_c_2, s22_3_c_4 (D-22.23, rulings #7118 and #7119): a program linked with
+/// s22_1_c_2, s22_3_c_4 (D-22.23): a program linked with
 /// `-static-libgcc` that loads no `libgcc_s.so.1` carries its own unwinder hidden, so libniji
 /// finds none at a thread's exit. When a frame of the exiting thread has unwind work (the
 /// `-fexceptions` build's cleanup handlers; the buffers build's cleanup attribute in `f2`; the
@@ -419,7 +419,7 @@ fn a_thread_ends_inside_each_glob_call_out_as_in_the_reference() {
     std::fs::create_dir_all(tree.join("locked")).unwrap();
     std::fs::create_dir_all(tree.join("open")).unwrap();
     std::fs::set_permissions(tree.join("locked"), std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
-    // FS-ORDER: only whether the directory opens; nothing is listed.
+    // Only checks whether the directory opens; nothing is listed.
     let kernel = std::fs::read_dir(tree.join("locked")).is_err();
     if !kernel {
         eprintln!("kernel-errfunc lines skipped: the locked directory is readable (running with CAP_DAC_OVERRIDE)");

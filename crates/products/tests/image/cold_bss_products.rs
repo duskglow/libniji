@@ -1,4 +1,4 @@
-//! D-X.22 (PAGEFAULTS-4): in the shipped `libc.a`, every zero-initialised table of 1 KiB or more
+//! D-X.22: in the shipped `libc.a`, every zero-initialised table of 1 KiB or more
 //! sits in a `.lbss.*` section, so a static program's linker places it after the small state
 //! words of `.bss` and start-up writes touch few pages.
 
@@ -31,7 +31,7 @@ fn abi_libc_a_cold_bss_tables_are_lbss() {
     assert!(lbss >= 5, "only {lbss} .lbss sections");
 }
 
-/// LAYOUT-LDSO-WINDOW: in the shipped interpreter, every zero-initialised object of 4 KiB or more lies
+/// In the shipped interpreter, every zero-initialised object of 4 KiB or more lies
 /// in `.lbss`, after the small state words of `.bss` that start-up writes. A 20 KiB table among those
 /// words splits them over one more page: one more zero-fill fault in every dynamic program. 4 KiB, not
 /// libc's 1 KiB: the start-up object list and the fini hooks (under 4 KiB) are written by start-up.

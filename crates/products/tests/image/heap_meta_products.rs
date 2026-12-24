@@ -1,12 +1,11 @@
-//! Heap metadata page faults (HEAP-META-DENSE, D-3.15): `tests/oracle/heap_meta_faults.c`, linked statically against
+//! Heap metadata page faults (D-3.15): `tests/oracle/heap_meta_faults.c`, linked statically against
 //! the products, allocates the first block of 14 size classes after a warm-up allocation, frees them again and reports
 //! the faults this took (`fault_count.h`). The blocks are never written, so only heap metadata is counted. A
-//! same-thread free must not read the remote bitmaps (their pages stay untouched while the segment had no remote free:
-//! 14 more). With one 4144-byte record per slab every new class touched a record page of its own (14+); with the slab
-//! heads in one page and bitmaps written only as far as their class uses them, two classes shared a bitmap page (7);
-//! with bitmaps sized by their class and packed (D-3.32) the 15 slabs share two, one of them the warm-up's (1). The
-//! probe maps its own image and stack before counting (`fault_count_populate`), so the count holds heap pages only,
-//! whatever the link layout. Faults are deterministic counters (WL gate rule), not timing.
+//! same-thread free must not read the remote bitmaps (their pages stay untouched while the segment has no remote free).
+//! Slab heads sit in one page and bitmaps are sized by their class and packed (D-3.32), so the 15 slabs share two
+//! bitmap pages, one of them the warm-up's (1 fault for the 14 new classes). The probe maps its own image and stack
+//! before counting (`fault_count_populate`), so the count holds heap pages only, whatever the link layout. Faults are
+//! deterministic counters, not timing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 #[path = "../../../core/tests/support/fault_count.rs"]
@@ -91,7 +90,7 @@ fn the_first_allocation_touches_few_pages() {
 
 #[test]
 fn a_bare_program_starts_without_huge_heap_pages() {
-    // Trace: D-3.36 (no spec clause: footprint; docs/plans/MEM-FOOTPRINT.md rows R1 and R2). R1, on any host: the
+    // Trace: D-3.36 (no spec clause: memory footprint rows R1 and R2). R1, on any host: the
     // heap's mapping holds `nh` in `VmFlags`, and no anonymous mapping that holds a whole 2 MiB-aligned range lacks
     // it (under THP `always` the first touch there faults in 2 MiB). R2: the process's anonymous memory (smaps_rollup
     // `Anonymous`: heap, stack, copied .data) at the end of start stays within the bound kept in
@@ -148,7 +147,7 @@ fn the_vdso_lookup_takes_no_folding_decision() {
     // the heap's first slow path when several nodes are allowed (D-3.20) and at the first clock
     // call on every host, which this oracle uses so the test does not depend on the host's
     // topology. Its name compares must not go through the exported compare entry, whose first
-    // small call reads vm.mmap_min_addr (#4170, ruling #4197): the first clock_gettime makes no
+    // small call reads vm.mmap_min_addr: the first clock_gettime makes no
     // read system call. The guard itself is untouched; the program's own first copy, fill or
     // compare takes the decision.
     let r = root();
@@ -195,7 +194,7 @@ fn several_nodes_read_the_node_from_rseq() {
 
 #[test]
 fn a_large_block_waits_for_the_large_lock_another_thread_holds() {
-    // Trace: D-22.38 (no spec clause: MUTEX-2, the heap's large path after a thread exists takes
+    // Trace: D-22.38 (no spec clause: the heap's large path after a thread exists takes
     // the atomic forms). `tests/oracle/heap_large_lock_wait.c`: one thread holds the large lock
     // inside realloc's mremap (stopped there by a seccomp user notification), the main thread
     // asks for a large block, must wait in futex, and must be woken by the release. A plain
@@ -218,7 +217,7 @@ fn a_large_block_waits_for_the_large_lock_another_thread_holds() {
 
 #[test]
 fn a_large_pair_alone_takes_no_locked_instruction() {
-    // Trace: D-22.38 (no spec clause: MUTEX-2, a process libniji started with one thread takes the
+    // Trace: D-22.38 (no spec clause: a process libniji started with one thread takes the
     // large path's plain forms). `tests/oracle/heap_large_locked.c` counts retired locked
     // instructions per 256 KiB and 1 MiB malloc/free pair (calibrated on one `lock add` per
     // step); the atomic forms cost 4 per pair. A CPU without a known event, or a refused
@@ -248,39 +247,32 @@ fn a_large_pair_alone_takes_no_locked_instruction() {
 /// every other one freed and refilled with `malloc(120)`; all freed; a pointer array grown to
 /// 200000 by doubling `realloc`). Per step: the reference's growth (glibc 2.39, measured on the
 /// Zen 1 build host, identical over 5 runs) and libniji's bound. malloc1 and alloc: libniji's
-/// measured growth (identical over 5 runs) plus 256 KiB (one slab of a segment's growth). Before
-/// HEAP-ADDRESS-SPACE libniji grew by 16448, 32836, 49220 and 67652 KiB (whole 16 MiB segment
-/// windows, a 16 MiB large-block table): every step but the first fails. malloc1: a new
-/// segment's first 16 slabs (4 MiB of address space, HEAP-ADDRESS-SPACE-5).
+/// measured growth (identical over 5 runs) plus 256 KiB (one slab of a segment's growth).
+/// malloc1 maps a new segment's first 16 slabs (4 MiB of address space).
 /// refill and realloc: the measured level (Skylake-SP build host; the alloc level is the same on
-/// Zen 1) with the freed blocks of the two classes above reused before a new slab (D-3.34);
-/// without that reuse 39236 and 41288.
+/// Zen 1) with the freed blocks of the two classes above reused before a new slab (D-3.34).
 const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 31044), ("realloc", 28052, 33096)];
 /// RLIMIT_AS over the VmSize at start under which the whole program must still succeed, run
-/// with a fixed layout (`ADDR_NO_RANDOMIZE`; ruling #6566): the least the reference needs is
+/// with a fixed layout (`ADDR_NO_RANDOMIZE`): the least the reference needs is
 /// 29568 KiB; libniji's measured need is 33096 (bisected to 4 KiB, Skylake-SP build host, with the
-/// reuse of D-3.34; 41288 without it), and this is that need plus 8 KiB, as it was before. With
+/// reuse of D-3.34), plus 8 KiB headroom. With
 /// randomisation the need depends on where the kernel places the heap's segments next to the
-/// other mappings (up to 2264 KiB more over 40 runs without that reuse), so a randomised check at
-/// one value would be intermittent.
+/// other mappings, so a randomised check at one value would be intermittent.
 const AS_HEADROOM: u64 = 33104;
 
 #[test]
 fn the_heap_keeps_address_space_near_its_use() {
-    // Clauses: s3_1_c_1 (T14: address space under a limit); GitHub issue #21, HEAP-ADDRESS-SPACE.
+    // Clauses: s3_1_c_1 (T14: address space under a limit); GitHub issue #21.
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let dir = r.join("target/test-oracles");
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("heap_address_space_niji");
     build("heap_address_space.c", &exe);
-    // A single-node measurement (ruling #7441): both runs below, every step of them, are pinned to
-    // the CPUs of one NUMA node (the lowest with allowed CPUs). On the two-node Skylake-SP host a
-    // process moved to the other node mid-run needs up to 4360 KiB more address space (jobs
-    // test-scratch-cleanup-4-heaprep2 and -heapmig: pinned to node 0, node 1 or unpinned 0 of 20
-    // runs failed, with its affinity flipped between the nodes 15 of 20), and the bounds hold the
-    // single-node level with no margin for that. The node-change case is measured and tested on
-    // its own (HEAP-SPILL-COLD-2). One node: nothing is pinned.
+    // Single-node measurement: every step below is pinned to the CPUs of one NUMA node (the lowest
+    // with allowed CPUs). On a two-node host a process moved to the other node mid-run needs up to
+    // 4360 KiB more address space, and these bounds hold the single-node level without margin for
+    // migration; the node-change case is tested separately. On a single-node host nothing is pinned.
     let nodes = numa_nodes();
     let node: &[usize] = match nodes.as_slice() {
         [first, _, ..] => first,
@@ -303,12 +295,12 @@ fn the_heap_keeps_address_space_near_its_use() {
         eprintln!("{step}: VmSize +{grew} KiB over start (reference +{reference}, bound {bound})");
         assert!(grew <= bound, "{step}: the heap added {grew} KiB of address space > {bound} (reference {reference}): whole segments or tables mapped up front, or freed space not reused?");
     }
-    // The rule form (HEAP-WALK-ADDRESS-SPACE, as the find walk's rule, HEAP-FIND-DEPTH-NEED-3): in
-    // the same layout, the least headroom over start the steps succeed under (page-exact) against
-    // the most address space the same steps hold without a limit. Start-up and the steps' real use
-    // are in both and cancel; what is left is address space the heap needs under a limit and does
-    // not keep without one (a segment not placed, freed space not reused there). Measured (Skylake-SP
-    // build host): need 33096, held 33096. The allowance is the find walk's.
+    // Same relative check as the `find` walk: in the same layout, compare the least headroom over
+    // start the steps succeed under (page-exact) against the most address space the same steps hold
+    // without a limit. Start-up and the steps' real use are in both and cancel; what is left is
+    // address space the heap needs under a limit and does not keep without one (a segment not
+    // placed, freed space not reused there). Measured (Skylake-SP build host): need 33096, held
+    // 33096. Uses the same placement slack as the `find` walk.
     let run = |arg: String| with_cpus(node, || with_fixed_layout(|| Command::new(&exe).arg(arg).env_clear().stdin(Stdio::null()).output().unwrap()));
     let o = run("-".into());
     assert!(o.status.success(), "{} - failed: {:?}", exe.display(), o.status);
@@ -339,37 +331,28 @@ fn the_heap_keeps_address_space_near_its_use() {
 
 /// GitHub issue #21's real workload: findutils' `find` over one directory of 200000 files, run by
 /// the products' dynamic loader and libc (the system's `find`), fixed layout, one node, in the
-/// `en_US.UTF-8` locale. The issue's formula: the least `ulimit -v` (KiB) the walk needs over the
-/// least `find` needs for 3 files in that locale ([`find_need`]) is at most 35000 ([`ISSUE_21_ALLOWANCE`]). The walk fills several segments
-/// of one shard; a segment after the first reservation's (metadata and 8 slabs, 2304 KiB) needs 9
-/// blockers to be placed aligned once the over-mapping does not fit under the limit. With 8
-/// (before HEAP-FIND-DEPTH-NEED, D-3.25) none was placed and the heap mapped per request: 37344
-/// KiB with snapshot 22.4 against 34784 with 22.3 (Zen 1 build host, find 4.9.0, tmpfs). The
-/// locale matters: its mappings take the aligned neighbours of a later segment; with an empty
-/// environment the same walk needed 30080 (22.4) and 31792 (22.3), and 8 blockers were enough.
-/// The rule (HEAP-FIND-DEPTH-NEED-3): what the test protects is that under a limit the heap still
-/// places its later segments, so the walk needs about what it maps without a limit. Both are
-/// measured in the same run, layout and phase: the least `ulimit -v` the 200000-entry walk
-/// succeeds under, and the address space it leaves mapped at exit without a limit (the heap keeps
-/// its segments, and the over-mapping it aligns them with is returned on the way). Start-up, the
-/// library's own allocations and the walk's real use are in both and cancel; a KiB constant over
-/// the 3-entry need was moved past its bound by unrelated changes (start-up layout, the library's
-/// allocations routed through the heap, the 16 MiB alignment phase), three reds in three trains.
-/// The allowance: under a limit a later segment may go to an aligned slot where another mapping
-/// stops its growth after one step (the over-mapping finds room for growth instead), and the walk
-/// then places one more segment, its metadata 256 KiB each; two of them, plus one placement
-/// round's blocker pages held at the peak (9 pages). Measured (Haswell-EP build host, 8 phases,
-/// page-exact): 0 KiB over at 4 phases, 256 at 3, 264 at 1. With the cause put back (8 blockers,
-/// no later segment placed: the heap maps per request) the walk needed 34340 to 34852 KiB over 3
-/// entries against 33048 to 33576 (Skylake-SP build host).
+/// `en_US.UTF-8` locale. The formula: the least `ulimit -v` (KiB) the walk needs over the least
+/// `find` needs for 3 files in that locale ([`find_need`]) is at most 35000 ([`ISSUE_21_ALLOWANCE`]).
+/// The walk fills several segments of one shard; a segment after the first reservation's (metadata
+/// and 8 slabs, 2304 KiB) needs 9 blockers (D-3.25) to be placed aligned once the over-mapping does
+/// not fit under the limit, because the locale's mappings occupy aligned neighbours of later segments.
+///
+/// Placement check: under a limit the heap still places its later segments, so the walk needs about
+/// what it maps without a limit. Both are measured in the same run, layout and phase: the least
+/// `ulimit -v` the 200000-entry walk succeeds under, and the address space it leaves mapped at exit
+/// without a limit (the heap keeps its segments and returns the alignment over-mapping). Start-up,
+/// library allocations and the walk's real use appear in both and cancel.
+///
+/// The allowance: under a limit a later segment may land in an aligned slot where another mapping
+/// stops its growth after one step (the over-mapping finds room for growth instead), causing the walk
+/// to place an extra segment (256 KiB metadata each); two such segments plus one placement round's
+/// blocker pages held at the peak (9 pages). Measured (Haswell-EP build host, 8 phases, page-exact):
+/// 0 KiB over at 4 phases, 256 at 3, 264 at 1.
 const FIND_PLACEMENT_SLACK: u64 = 2 * 256 + 9 * 4;
 
 /// GitHub issue #21's formula: `find` over 200000 entries succeeds under a `ulimit -v` of the
-/// 3-entry need plus 35000 KiB. Ruling #9343 lowers it by any gain in the measured walk minus
-/// base. Measured with the locale archive mapped in both runs (Haswell-EP build host, 8 phases;
-/// LOCALE-ADDRESS-SPACE-3): 32196 to 32460 KiB before and after `dlsym(RTLD_DEFAULT)` answered
-/// from the start scope. The fix took 516 KiB off both the walk (44860 to 44344 at most) and the
-/// 3-entry base (12400 to 11884), so the gain is 0 and the bound stays.
+/// 3-entry need plus 35000 KiB. Measured with the locale archive mapped in both runs (Haswell-EP
+/// build host, 8 phases): 32196 to 32460 KiB over the 3-entry base.
 const ISSUE_21_ALLOWANCE: u64 = 35000;
 
 /// Layout shifts (KiB) the rule is checked at: one 16 MiB period (the heap's segment alignment),
@@ -401,9 +384,9 @@ fn find_run(find: &Path, dir: &Path, preload: &Path, phase: u64, kib: Option<u64
 /// A run counts only if the locale archive is still mapped at exit (`vm_size_at_exit.so` says
 /// so): under a low limit the archive's map is refused and `find` succeeds in the C locale, so
 /// success is not monotone in the limit. Over 3 entries (Haswell-EP build host, phase 0, 64 KiB
-/// steps) `find` succeeded at 8704 to 11583 KiB without the archive, failed at 11584 to 11903 and
-/// succeeded with it from 11904; the bisection's probe at 12288 decided which need it found
-/// (LOCALE-ADDRESS-SPACE-3: 12392 with the locale, 8684 without it, after a 528 KiB change).
+/// steps) `find` succeeds at 8704 to 11583 KiB without the archive, fails at 11584 to 11903 and
+/// succeeds with it from 11904; checking `LocaleArchive: mapped` ensures bisection finds the
+/// locale-mapped need rather than the C-locale fallback.
 fn find_need(find: &Path, dir: &Path, preload: &Path, phase: u64) -> u64 {
     let ok = |kib: u64| {
         let o = find_run(find, dir, preload, phase, Some(kib));
@@ -518,15 +501,13 @@ fn find_over_200000_entries_bounds_its_address_space() {
 /// What a UTF-8 locale may cost over the reference's, past the same-run C.UTF-8 baseline (KiB):
 /// a quarter of one heap slab (256 KiB) and a sixty-fourth of the heap's 2 MiB segment growth
 /// step, so that one locale object that opens a heap size class of its own, or grows the heap,
-/// is seen. Measured with the permanent arena (LOCALE-ADDRESS-SPACE; Zen 1 build host, find
-/// 4.9.0): 4 KiB over. With the view, items, `Tables` and name leaked from the heap (before) the
-/// en_US.UTF-8 run left 2032 KiB more mapped: its four new size classes grew the heap a step.
+/// is seen. Measured with the permanent arena (Zen 1 build host, find 4.9.0): 4 KiB over.
 const LOCALE_MARGIN: u64 = 64;
 
 /// What the built-in `C.UTF-8` may add over `C` (KiB): half of one heap slab, for the arena's first
 /// chunk (16 KiB) and what `setlocale`'s lookup of the six compatibility ctype objects maps (the
-/// start-time objects' image views and records, a page or two each). The lookup made the loader's
-/// whole `dlopen` state before (one 528 KiB map: +592 KiB; LOCALE-ADDRESS-SPACE-2, ruling #8434).
+/// start-time objects' image views and records, a page or two each). Keeping the lookup off the
+/// full `dlopen` state avoids a 528 KiB map.
 const BUILTIN_MARGIN: u64 = 128;
 
 /// `find dir` with `vm_size_at_exit.so` preloaded and `LANG=lang`, run by the products (`ld` the
@@ -545,13 +526,13 @@ fn locale_mapped(ld: &Path, lib_path: Option<&Path>, find: &Path, dir: &Path, pr
 
 #[test]
 fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
-    // Clauses: s7_2_c_2 (`setlocale(LC_ALL, "")` loads LANG's locale), s3_1_c_1 (T14: address space); the
-    // Yohane report on GitHub issue #21's `find` (LOCALE-ADDRESS-SPACE).
+    // Clauses: s7_2_c_2 (`setlocale(LC_ALL, "")` loads LANG's locale), s3_1_c_1 (T14: address space);
+    // GitHub issue #21's `find`.
     // `find` over 3 entries in en_US.UTF-8 and in C, by the products and by the reference, in
     // one run and one fixed layout: the address space the UTF-8 locale adds at exit (both map the
     // locale archive) is at most the reference's, plus what the products add for C.UTF-8, whose
     // data is built in (no archive, no locale data: the compatibility objects' lookup a non-C `LC_CTYPE` makes
-    // and the first arena chunk, LOCALE-ADDRESS-SPACE), plus [`LOCALE_MARGIN`].
+    // and the first arena chunk), plus [`LOCALE_MARGIN`].
     let find = Path::new("/usr/bin/find");
     let system_ld = Path::new("/lib64/ld-linux-x86-64.so.2");
     let shm = Path::new("/dev/shm");
@@ -601,27 +582,24 @@ fn a_utf8_locale_costs_no_more_address_space_than_the_references() {
     );
 }
 
-/// The migration case of [`AS_STEPS`] (ruling #7441): the program starts on the first node's
+/// The migration case of [`AS_STEPS`]: the program starts on the first node's
 /// CPUs and moves itself to a CPU of the second at point `at` (`heap_address_space.c`: 1 after
 /// malloc1, 2 halfway through alloc, 3 after alloc, 4 after refill). Per point: the VmSize growth
 /// over start of the alloc, refill and realloc steps without a limit, and the least RLIMIT_AS over
-/// start the run needs (fixed layout, 16 KiB bisection). Measured identically on the Zen 1 and
-/// Skylake-SP build hosts (3 of 3 runs each, HEAP-SPILL-COLD-2). The second node maps a segment
-/// of its own (placement per node, D-3.12): its metadata (256 KiB) at every point, and without a
-/// limit its first 16 slabs (4352 KiB with the metadata) while the first node's slabs sit idle at
-/// points 1 and 4. Under a limit a node that has no segment takes the slabs other shards hold
-/// before it maps one (`Heap::held_elsewhere`): the need was 45648, 41552, 41552 and 45648 KiB
-/// before. A segment after the first reservation's maps its metadata and 8 slabs, one growth step
-/// (HEAP-SECOND-NODE-MAP, D-3.24; Skylake-SP build host, 3 of 3 runs): at point 1 the need fell
-/// from 43600 to 41552 and at point 4 the unlimited realloc step from 45640 to 43592; what is
-/// left over the single-node need was the second node's metadata (+256). Measured before D-3.34,
-/// whose reuse lowers the refill and realloc levels here by 4096..6400 KiB (Zen 1 build host).
+/// start the run needs (fixed layout, 16 KiB bisection). Measured identically on Zen 1 and
+/// Skylake-SP build hosts (3 of 3 runs each). The second node maps a segment of its own
+/// (placement per node, D-3.12): its metadata (256 KiB) at every point, and without a limit its
+/// first 16 slabs (4352 KiB with metadata) while the first node's slabs sit idle at points 1 and 4.
+/// Under a limit a node with no segment takes slabs held by other shards before mapping one
+/// (`Heap::held_elsewhere`). A segment after the first reservation maps its metadata and 8 slabs,
+/// one growth step (D-3.24), and cross-class reuse (D-3.34) further lowers the refill and realloc
+/// levels.
 const MOVE_STEPS: [(u32, [u64; 3], u64); 4] =
     [(1, [33348, 43588, 45640], 41552), (2, [29252, 39492, 41544], 41552), (3, [28996, 39492, 41544], 41552), (4, [28996, 39236, 43592], 41296)];
 
 #[test]
 fn the_heap_bounds_address_space_after_a_node_change() {
-    // Clauses: s3_1_c_1 (T14: address space under a limit); GitHub issue #21, ruling #7441.
+    // Clauses: s3_1_c_1 (T14: address space under a limit); GitHub issue #21.
     // The node change must be reached whatever CPUs the test process was given: a job slot is an
     // affinity mask, often inside one node, so the nodes come from the machine, not the mask. The
     // program starts on the mask's CPUs of one node (the lowest with any) and moves to a CPU of
@@ -706,7 +684,7 @@ fn sshd_step(o: &Output) -> String {
 #[test]
 fn the_heap_grows_under_the_openssh_preauth_filter() {
     // Clauses: s3_1_c_1 (malloc returns a block while memory is available), s22_1_c_1 (a thread is
-    // created while resources allow); D-3.27, D-3.28, MALLOC-SECCOMP-SSHD (Aqours' sshd-auth:
+    // created while resources allow); D-3.27, D-3.28 (OpenSSH sshd-auth preauth sandbox:
     // "assemble_algorithms: macs: memory allocation failed [preauth]"). OpenSSH's preauth sandbox
     // answers `mmap` with EINVAL when a flag is outside
     // MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED|MAP_FIXED_NOREPLACE and kills any call it does not

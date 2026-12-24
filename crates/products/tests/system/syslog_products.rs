@@ -90,8 +90,7 @@ fn pid_width_free(l: &str) -> String {
     let Some(i) = l.find(": ") else { return l.to_string() };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let is_count = |c: &str| digits(c) || c.strip_suffix('P').and_then(|c| c.split_once('+')).is_some_and(|(n, k)| digits(n) && digits(k));
-    // The count follows the label (`label: N [`) or one word after it (`label: stderr N [`, `label: console N [`:
-    // missed until the 5.10 guest's PIDs crossed 99999 between the two children, 2026-10-08).
+    // The count follows the label (`label: N [`) or one word after it (`label: stderr N [`, `label: console N [`).
     let mut at = i + 2;
     for _ in 0..2 {
         let rest = &l[at..];

@@ -1,4 +1,4 @@
-//! The names tools read in `libc.so.6`'s `.symtab` (VALGRIND-LOADER-VIEW, GitHub issue #13, D-X.153). No
+//! The names tools read in `libc.so.6`'s `.symtab` (GitHub issue #13, D-X.153). No
 //! spec clause: `.symtab` is not part of the ABI; valgrind's tools (3.24) match its names literally and
 //! wrap some functions only under a versioned name (helgrind wraps `pthread_create@*`), so a default
 //! that has a compat version beside it must also be named `name@@VERSION` there, at the default's
@@ -38,7 +38,7 @@ fn rows(text: &str) -> Vec<(String, String, String, String, String)> {
     v
 }
 
-/// VALGRIND-LOADER-VIEW (D-X.153); no spec clause (a tool's view of `.symtab`). Every function
+/// D-X.153; no spec clause (a tool's view of `.symtab`). Every function
 /// libc.so.6 exports at a default version and at a compat version is also named
 /// `name@@VERSION` in `.symtab`, with the plain name's value, size (not 0) and type; `pthread_create`
 /// (the one helgrind needs) among them.

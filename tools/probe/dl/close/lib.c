@@ -1,4 +1,4 @@
-/* lib.c - the objects of the DL-17 dlclose probe (probe.c), one per -D: NAME is the object's tag.
+/* lib.c - the objects of the dlclose probe (probe.c), one per -D: NAME is the object's tag.
  * Public interfaces only. */
 #include <dlfcn.h>
 #include <stdio.h>
