@@ -109,13 +109,34 @@ fn store_slot(slot: usize, at: usize) {
     cell.store(u64::try_from(at).unwrap_or(0), Release);
 }
 
-/// Resolve lazy `JUMP_SLOT` `index` of object `i` within `(objs, syms)` using `order` and
-/// `ScopeOrder`. Returns `None` when the caller should fall back to `bind_in_state` (invalid entry,
-/// undefined symbol, `STB_GNU_UNIQUE`, `STT_TLS`, or a protected canonical PLT definition).
+/// Look up `req` under `ScopeOrder`, either in explicit `order` or across `0..syms.len()` via
+/// [`dlsym::lookup_start_order`], optionally excluding object index `exclude`.
+fn lookup_in_order(
+    syms: &[symbols::Object<'_>],
+    order: Option<&[usize]>,
+    req: &Request<'_>,
+    exclude: Option<usize>,
+) -> Result<Option<symbols::Found>, symbols::LookupError> {
+    match order {
+        Some(order) => {
+            let scope = match exclude {
+                Some(ex) => Scope::global(order).excluding(ex),
+                None => Scope::global(order),
+            };
+            symbols::lookup(syms, scope, req, &mut symbols::ScopeOrder)
+        }
+        None => dlsym::lookup_start_order(syms, 0, exclude, req),
+    }
+}
+
+/// Resolve lazy `JUMP_SLOT` `index` of object `i` within `(objs, syms)` using `order` (`None`:
+/// ascending start order `0..syms.len()`) and `ScopeOrder`. Returns `None` when the caller should
+/// fall back to `bind_in_state` (invalid entry, undefined symbol, `STB_GNU_UNIQUE`, `STT_TLS`, or
+/// a protected canonical PLT definition).
 fn bind_in_slice(
     objs: &[reloc::Obj<'_>],
     syms: &[symbols::Object<'_>],
-    order: &[usize],
+    order: Option<&[usize]>,
     i: usize,
     index: usize,
 ) -> Option<(usize, Bound)> {
@@ -130,13 +151,11 @@ fn bind_in_slice(
     let name = me.dynamic().string(u64::from(st.name)).ok()?;
     let want = me.reference_want(sym).ok()?;
     let req = Request::new(name, want);
-    let mut scope = Scope::global(order);
-    let mut again = false;
+    let mut exclude = None;
     let found = loop {
-        match symbols::lookup(syms, scope, &req, &mut symbols::ScopeOrder) {
-            Ok(Some(f)) if !again && f.def.st.shndx == SHN_UNDEF => {
-                scope = scope.excluding(f.obj);
-                again = true;
+        match lookup_in_order(syms, order, &req, exclude) {
+            Ok(Some(f)) if exclude.is_none() && f.def.st.shndx == SHN_UNDEF => {
+                exclude = Some(f.obj);
             }
             Ok(f) => break f,
             Err(_) => return None,
@@ -158,14 +177,12 @@ fn bind_in_slice(
 fn bind_at_start(handle: usize, index: usize) -> Option<(usize, Bound)> {
     let i = super::start_handle_index(handle)?;
     let (objs, syms) = super::start_scope(false)?;
-    let order = dlsym::START_ORDER.get(..syms.len())?;
-    if let Some(res) = bind_in_slice(objs, syms, order, i, index) {
+    if let Some(res) = bind_in_slice(objs, syms, None, i, index) {
         return Some(res);
     }
     let (all_objs, all_syms) = super::start_scope(true)?;
     if all_syms.len() > syms.len() {
-        let all_order = dlsym::START_ORDER.get(..all_syms.len())?;
-        return bind_in_slice(all_objs, all_syms, all_order, i, index);
+        return bind_in_slice(all_objs, all_syms, None, i, index);
     }
     None
 }
@@ -180,7 +197,7 @@ fn bind_in_start_active(active: usize, handle: usize, index: usize) -> (usize, B
     // Pass 2 IFUNC resolvers and cleared before returning; startup is single-threaded here.
     let set = unsafe { &*core::ptr::with_exposed_provenance::<reloc::Objects<'_, 'static>>(active) };
     if let Some(i) = super::start_handle_index(handle)
-        && let Some(bound) = bind_in_slice(set.objs, set.syms, set.global, i, index)
+        && let Some(bound) = bind_in_slice(set.objs, set.syms, Some(set.global), i, index)
     {
         return bound;
     }
@@ -446,9 +463,25 @@ fn add_bind(l: &Loader, i: usize, j: usize) {
     clippy::as_conversions
 )]
 mod tests {
-    use super::{append_bind, BIND_MIN_CAP};
+    use super::{append_bind, lookup_in_order, BIND_MIN_CAP};
+    use crate::ld::image::synthetic_dso_syms;
     use crate::ld::table::Arena;
     use core::cell::Cell;
+    use niji_ld::symbols::{Request, Want};
+
+    /// no spec clause (start-time lazy lookup past 64 objects, D-27.121): `lookup_in_order` resolves
+    /// symbols past index 64 in start order without an explicit order slice and honors `exclude`.
+    #[test]
+    fn lazy_lookup_in_order_past_64_objects() {
+        let empty = synthetic_dso_syms(None);
+        let mut syms = std::vec![empty; 80];
+        syms[70] = synthetic_dso_syms(Some((b"lazy_fn", 0x700)));
+        syms[79] = synthetic_dso_syms(Some((b"lazy_fn", 0x790)));
+        let req = Request::new(b"lazy_fn", Want::Default);
+        assert_eq!(lookup_in_order(&syms, None, &req, None).unwrap().unwrap().obj, 70);
+        assert_eq!(lookup_in_order(&syms, None, &req, Some(70)).unwrap().unwrap().obj, 79);
+        assert_eq!(lookup_in_order(&syms, Some(&[79, 70]), &req, None).unwrap().unwrap().obj, 79);
+    }
 
     /// no spec clause (internal lazy-bind arena scaling): growing a binding list across multiple
     /// doublings and arena generations stays O(K) in arena entries (both in-place at the arena top

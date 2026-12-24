@@ -135,14 +135,13 @@ fn holds(i: usize, gone: bool, (lo, hi): (usize, usize), a: usize) -> bool {
     !gone && (lo..hi).contains(&a) && crate::ld::readers::extent_holds(i, a)
 }
 
-/// The objects [`START_ORDER`] orders: as many as the start keeps records for
-/// (`super::super::image::records_open`); a larger start scope falls through to [`find_in_state`].
+/// Chunk size of [`START_ORDER`]: lookups walk `START_ORDER`-sized slices so any start-time
+/// object count uses the kept-records path without extra `.rodata` or allocations.
 const START_ORDER_LEN: usize = 64;
 
-/// The start's global scope order before the loader's state exists: its records in record order
-/// (`0..n`), as a constant, so a lookup fills no order of its own.
+/// Constant identity indices `0..START_ORDER_LEN` for walking start-time lookup slices in order.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // `k < START_ORDER_LEN` in a constant
-pub(super) static START_ORDER: [usize; START_ORDER_LEN] = {
+static START_ORDER: [usize; START_ORDER_LEN] = {
     let mut order = [0usize; START_ORDER_LEN];
     let mut k = 0;
     while k < START_ORDER_LEN {
@@ -152,29 +151,52 @@ pub(super) static START_ORDER: [usize; START_ORDER_LEN] = {
     order
 };
 
+/// Look up `request` across `syms[from..]` in ascending index order under `ScopeOrder`, optionally
+/// excluding object index `exclude`. Walks [`START_ORDER`]-sized slices so arbitrary start-time
+/// object counts stay on the kept-records path without allocating loader state or an order buffer.
+pub(super) fn lookup_start_order(
+    syms: &[symbols::Object<'_>],
+    from: usize,
+    exclude: Option<usize>,
+    request: &Request<'_>,
+) -> Result<Option<symbols::Found>, LookupError> {
+    let mut base = from;
+    while base < syms.len() {
+        let len = syms.len().wrapping_sub(base).min(START_ORDER_LEN);
+        let Some(chunk) = syms.get(base..base.wrapping_add(len)) else { break };
+        let Some(order) = START_ORDER.get(..len) else { break };
+        let mut scope = Scope::global(order);
+        if let Some(rel) = exclude.and_then(|ex| ex.checked_sub(base)).filter(|&r| r < len) {
+            scope = scope.excluding(rel);
+        }
+        if let Some(mut found) = symbols::lookup(chunk, scope, request, &mut symbols::ScopeOrder)? {
+            found.obj = found.obj.wrapping_add(base);
+            return Ok(Some(found));
+        }
+        base = base.wrapping_add(len);
+    }
+    Ok(None)
+}
+
 /// `RTLD_DEFAULT` before the loader's state exists: nothing was loaded after the start, so every
 /// caller is a start-time object and the scope is the start's global scope, in the start's order,
 /// `ld.so` last when it joined ([`super::start_scope`]); the first definition is the answer the
-/// loader's state would give. `None` when that scope is not at hand, larger than
-/// [`START_ORDER_LEN`], the name is not defined there, or the definition needs the loader's state
-/// (`STB_GNU_UNIQUE`: its pin; `STT_TLS`: the thread's block): [`find_locked`] then answers.
+/// loader's state would give. `None` when that scope is not at hand, the name is not defined
+/// there, or the definition needs the loader's state (`STB_GNU_UNIQUE`: its pin; `STT_TLS`: the
+/// thread's block): [`find_locked`] then answers.
 fn find_at_start(name: usize, version: usize) -> Option<Answer> {
     let sym: &'static [u8] = if name == 0 { b"" } else { c_string(name) };
     let want = if version == 0 { Want::Default } else { Want::Version(c_string(version)) };
     let request = Request::new(sym, want);
-    let lookup = |syms: &[symbols::Object<'static>]| {
-        let order = START_ORDER.get(..syms.len())?;
-        symbols::lookup(syms, Scope::global(order), &request, &mut symbols::ScopeOrder).ok()
-    };
     // The scope without `ld.so` joining last first ([`super::start_scope`]): the first definition in
     // scope order is the same answer; `ld.so` is read only on a miss.
     let (mut objs, syms) = super::start_scope(false)?;
-    let mut found = lookup(syms)?;
+    let mut found = lookup_start_order(syms, 0, None, &request).ok()?;
     if found.is_none() {
         let (all_objs, all_syms) = super::start_scope(true)?;
         if all_syms.len() > syms.len() {
             objs = all_objs;
-            found = lookup(all_syms)?;
+            found = lookup_start_order(all_syms, syms.len(), None, &request).ok()?;
         }
     }
     let found = found?;
@@ -496,9 +518,48 @@ pub(super) fn start_path(l: &Loader, i: usize, out: &mut PathBuf) -> bool {
     clippy::as_conversions
 )]
 mod tests {
-    use super::{holder_with, HOLDER_WALK, SMALL_SCOPE};
+    use super::{holder_with, lookup_start_order, HOLDER_WALK, SMALL_SCOPE};
+    use crate::ld::image::synthetic_dso_syms;
     use crate::ld::index::{build_region_for_test, search_region, Found};
     use core::cell::Cell;
+    use niji_ld::symbols::{Request, Want};
+
+    /// s27_1_c_3 (`dlsym` global scope lookup): `lookup_start_order` walks scopes past 64 objects
+    /// in ascending order, adjusts chunk-relative object indices, honors `from` and `exclude`, and
+    /// returns `Ok(None)` on a miss.
+    #[test]
+    fn start_order_lookup_past_64_objects_and_exclude() {
+        let empty = synthetic_dso_syms(None);
+        let def_64 = synthetic_dso_syms(Some((b"sym_b", 0x640)));
+        let def_70 = synthetic_dso_syms(Some((b"sym_a", 0x700)));
+        let def_129 = synthetic_dso_syms(Some((b"sym_a", 0x1290)));
+        let mut syms = std::vec![empty; 130];
+        syms[64] = def_64;
+        syms[70] = def_70;
+        syms[129] = def_129;
+
+        let req_b = Request::new(b"sym_b", Want::Default);
+        let hit_b = lookup_start_order(&syms, 0, None, &req_b).unwrap().unwrap();
+        assert_eq!(hit_b.obj, 64);
+        assert_eq!(hit_b.def.st.value, 0x640);
+
+        let req_a = Request::new(b"sym_a", Want::Default);
+        let hit_a = lookup_start_order(&syms, 0, None, &req_a).unwrap().unwrap();
+        assert_eq!(hit_a.obj, 70);
+        assert_eq!(hit_a.def.st.value, 0x700);
+
+        // Excluding object 70 skips it and resolves to the later definition at 129.
+        let hit_ex = lookup_start_order(&syms, 0, Some(70), &req_a).unwrap().unwrap();
+        assert_eq!(hit_ex.obj, 129);
+        assert_eq!(hit_ex.def.st.value, 0x1290);
+
+        // Searching from offset 128 finds the tail definition at 129 directly.
+        let hit_tail = lookup_start_order(&syms, 128, None, &req_a).unwrap().unwrap();
+        assert_eq!(hit_tail.obj, 129);
+
+        let req_miss = Request::new(b"no_such_sym", Want::Default);
+        assert!(lookup_start_order(&syms, 0, None, &req_miss).unwrap().is_none());
+    }
 
     /// no spec clause (internal `dlsym` stack and `holder()` scaling): scope stack arrays remain
     /// compact (<= 512 bytes) and `holder_with` uses the sorted address index in O(log N) for

@@ -50,20 +50,61 @@ fn lib_src(k: &str) -> String {
     format!("#include <unistd.h>\n__attribute__((constructor)) static void c(void) {{ {}; }}\n__attribute__((destructor)) static void d(void) {{ {}; }}\nint f{k}(void) {{ return {v}; }}\n", line("c"), line("d"))
 }
 
-/// The program: the sum of every `f<k>`, the objects `dl_iterate_phdr` reports, and `fx` of
-/// `libx.so` opened with `dlopen` after the start (-1: not opened); then the process's private dirty
-/// kilobytes (`/proc/self/smaps_rollup`, proc(5)) before and after that `dlopen` (-1: unread).
+/// The program: the sum of every `f<k>`, the objects `dl_iterate_phdr` reports, `dlsym`
+/// lookups against `RTLD_DEFAULT` past 64 start objects before any `dlopen`, `fx` of `libx.so`
+/// opened with `dlopen` (plus `dladdr` and `dlclose`), and the process's anonymous kilobytes
+/// (`/proc/self/smaps_rollup`, proc(5)) before `dlsym`, after `dlsym`, and after `dlopen`.
 fn prog_src() -> String {
-    let mut s = String::from("#include <dlfcn.h>\n#include <fcntl.h>\n#include <link.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n");
-    s.push_str("static long dirty(void) {\n    char b[4096];\n    int fd = open(\"/proc/self/smaps_rollup\", O_RDONLY);\n    if (fd < 0) return -1;\n    long n = read(fd, b, sizeof b - 1);\n    close(fd);\n    if (n <= 0) return -1;\n    b[n] = 0;\n    char *p = strstr(b, \"Private_Dirty:\");\n    return p ? strtol(p + 14, 0, 10) : -1;\n}\n");
+    let mut s = String::from(
+        "#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <fcntl.h>\n#include <link.h>\n\
+         #include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n",
+    );
+    s.push_str(
+        "static long anon_kb(void) {\n    char b[4096];\n    \
+         int fd = open(\"/proc/self/smaps_rollup\", O_RDONLY);\n    if (fd < 0) return -1;\n    \
+         long n = read(fd, b, sizeof b - 1);\n    close(fd);\n    if (n <= 0) return -1;\n    \
+         b[n] = 0;\n    char *p = strstr(b, \"\\nAnonymous:\");\n    \
+         return p ? strtol(p + 11, 0, 10) : -1;\n}\n",
+    );
+    s.push_str(
+        "static int check_addr(void *p, const char *so, const char *sym) {\n    Dl_info i;\n    \
+         if (!p || !dladdr(p, &i) || !i.dli_fname || !i.dli_sname) return 0;\n    \
+         size_t fl = strlen(i.dli_fname), sl = strlen(so);\n    \
+         return fl >= sl && strcmp(i.dli_fname + fl - sl, so) == 0 && strcmp(i.dli_sname, sym) == 0;\n}\n",
+    );
     for k in 1..=N {
         writeln!(s, "int f{k}(void);").unwrap();
     }
-    s.push_str("static int count(struct dl_phdr_info *i, size_t z, void *d) { (void)i; (void)z; ++*(int *)d; return 0; }\nint main(void) {\n    long sum = 0;\n");
+    s.push_str(
+        "static int count(struct dl_phdr_info *i, size_t z, void *d) { \
+         (void)i; (void)z; ++*(int *)d; return 0; }\nint main(void) {\n    long sum = 0;\n",
+    );
     for k in 1..=N {
         writeln!(s, "    sum += f{k}();").unwrap();
     }
-    s.push_str("    int n = 0;\n    dl_iterate_phdr(count, &n);\n    long before = dirty();\n    void *h = dlopen(\"libx.so\", RTLD_NOW);\n    int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    char b[96];\n    int len = snprintf(b, sizeof b, \"sum=%ld objects=%d x=%d\\n\", sum, n, fx ? fx() : -1);\n    write(1, b, len);\n    long after = dirty();\n    len = snprintf(b, sizeof b, \"dirty=%ld %ld\\n\", before, after);\n    write(1, b, len);\n    return 0;\n}\n");
+    s.push_str(
+        "    int n = 0;\n    dl_iterate_phdr(count, &n);\n    long before = anon_kb();\n    \
+         int (*d1)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f1\");\n    \
+         int (*d70)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f70\");\n    \
+         int (*d300)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, \"f300\");\n    \
+         void *dld = dlsym(RTLD_DEFAULT, \"_dl_get_tls_static_info\");\n    \
+         long after_dlsym = anon_kb();\n    \
+         void *h = dlopen(\"libx.so\", RTLD_NOW);\n    \
+         int (*fx)(void) = h ? (int (*)(void))dlsym(h, \"fx\") : 0;\n    \
+         int aok = check_addr((void *)d70, \"libl70.so\", \"f70\") \
+         && check_addr((void *)d300, \"libl300.so\", \"f300\") \
+         && check_addr((void *)fx, \"libx.so\", \"fx\");\n    \
+         int fxv = fx ? fx() : -1;\n    \
+         int closed = h ? dlclose(h) : -1;\n    \
+         char b[160];\n    \
+         int len = snprintf(b, sizeof b, \
+         \"sum=%ld objects=%d x=%d dlsym=%d,%d,%d,%d addr=%d close=%d\\n\", \
+         sum, n, fxv, d1 ? d1() : -1, d70 ? d70() : -1, d300 ? d300() : -1, \
+         dld != 0, aok, closed);\n    write(1, b, len);\n    \
+         long after = anon_kb();\n    \
+         len = snprintf(b, sizeof b, \"anon=%ld %ld %ld\\n\", before, after_dlsym, after);\n    \
+         write(1, b, len);\n    return 0;\n}\n",
+    );
     s
 }
 
@@ -120,13 +161,21 @@ fn corpus(tag: &str) -> Option<(PathBuf, PathBuf, PathBuf)> {
     Some((d, ld, prog))
 }
 
-/// Run `cmd` with an empty environment.
-fn run(cmd: &mut Command) -> Output {
+/// Run `cmd` with an empty environment (keeping `PATH`) plus `extra_env`.
+fn run_with(cmd: &mut Command, extra_env: &[(&str, &str)]) -> Output {
     cmd.env_clear();
     if let Some(p) = std::env::var_os("PATH") {
         cmd.env("PATH", p);
     }
+    for &(k, v) in extra_env {
+        cmd.env(k, v);
+    }
     cmd.output().unwrap()
+}
+
+/// Run `cmd` with an empty environment.
+fn run(cmd: &mut Command) -> Output {
+    run_with(cmd, &[])
 }
 
 /// The `<tag><k>` lines of `out` in order, as `k` (the library lines only: `x` left out).
@@ -134,42 +183,65 @@ fn seq(out: &str, tag: char) -> Vec<usize> {
     out.lines().filter_map(|l| l.strip_prefix(tag)).filter_map(|k| k.parse().ok()).collect()
 }
 
+/// Run `prog` with `extra_env` and verify constructors, destructors, symbol lookup, and memory growth.
+fn check_prog_run(prog: &Path, extra_env: &[(&str, &str)], label: &str) {
+    let o = run_with(&mut Command::new(prog), extra_env);
+    let out = String::from_utf8_lossy(&o.stdout);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "a start of {N} libraries ({label}) failed: {:?}\n{err}", o.status);
+    let ctors = seq(&out, 'c');
+    let mut sorted = ctors.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, (1..=N).collect::<Vec<_>>(), "every constructor runs once ({label})");
+    let mut dtors = seq(&out, 'd');
+    dtors.reverse();
+    assert_eq!(dtors, ctors, "the destructors run once each, in the reverse of the constructors' order ({label})");
+    assert_eq!(out.lines().filter(|l| *l == "cx" || *l == "dx").count(), 2, "the dlopened library's constructor and destructor run once ({label})\n{out}");
+    let line = out.lines().find(|l| l.starts_with("sum=")).unwrap_or_default();
+    let fields: Vec<&str> = line.split([' ', '=']).collect();
+    assert_eq!(fields.get(1), Some(&(N * (N + 1) / 2).to_string().as_str()), "every library's function is bound ({label}): {line}");
+    let seen: usize = fields.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
+    assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so ({label}): {line}");
+    assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works ({label}): {line}");
+    assert_eq!(fields.get(7), Some(&"1,70,300,1"), "dlsym(RTLD_DEFAULT) past 64 objects works ({label}): {line}");
+    assert_eq!(fields.get(9), Some(&"1"), "dladdr past 64 start objects matches filename and symbol ({label}): {line}");
+    assert_eq!(fields.get(11), Some(&"0"), "dlclose after adopting >64 start objects succeeds ({label}): {line}");
+    // no spec clause (loader footprint, D-27.113 and D-27.124): kept start-time records stay live
+    // past 64 objects so `dlsym(RTLD_DEFAULT)` adopts them without allocating `Loader` or
+    // re-reading images (< 0.5 KiB per start object), and the first `dlopen` stays well under two
+    // pages per start-time object.
+    let line = out.lines().find(|l| l.starts_with("anon=")).unwrap_or_default();
+    let kb: Vec<i64> = line.trim_start_matches("anon=").split(' ').filter_map(|v| v.parse().ok()).collect();
+    let (Some(&before), Some(&after_dlsym), Some(&after)) = (kb.first(), kb.get(1), kb.get(2)) else {
+        panic!("no anonymous memory sizes ({label}): {line:?}\n{out}");
+    };
+    eprintln!("anonymous ({label}): start {before} kB -> dlsym {after_dlsym} kB -> dlopen {after} kB ({N} objects)");
+    if before < 0 || after_dlsym < 0 || after < 0 {
+        eprintln!("SKIP footprint ({label}): /proc/self/smaps_rollup not readable");
+    } else {
+        assert!(
+            after_dlsym - before < (N as i64) / 2,
+            "dlsym(RTLD_DEFAULT) on {N} start objects grew anonymous memory by {} kB ({label}, expected kept records)",
+            after_dlsym - before,
+        );
+        assert!(
+            after - before < (N as i64) * 8,
+            "the first dlopen after a start of {N} objects grew the process by {} kB ({label}): \
+             two pages or more per start-time object",
+            after - before,
+        );
+    }
+}
+
 /// s27_1_c_1_1 (no count of start-time objects is refused): a start of `N` libraries runs whole.
 #[test]
 fn start_objects_past_every_old_bound() {
     let Some((d, ld, prog)) = corpus("run") else { return };
-    let o = run(&mut Command::new(&prog));
-    let out = String::from_utf8_lossy(&o.stdout);
-    let err = String::from_utf8_lossy(&o.stderr);
-    assert!(o.status.success(), "a start of {N} libraries failed: {:?}\n{err}", o.status);
-    let ctors = seq(&out, 'c');
-    let mut sorted = ctors.clone();
-    sorted.sort_unstable();
-    assert_eq!(sorted, (1..=N).collect::<Vec<_>>(), "every constructor runs once");
-    let mut dtors = seq(&out, 'd');
-    dtors.reverse();
-    assert_eq!(dtors, ctors, "the destructors run once each, in the reverse of the constructors' order");
-    assert_eq!(out.lines().filter(|l| *l == "cx" || *l == "dx").count(), 2, "the dlopened library's constructor and destructor run once\n{out}");
-    let line = out.lines().find(|l| l.starts_with("sum=")).unwrap_or_default();
-    let fields: Vec<&str> = line.split([' ', '=']).collect();
-    assert_eq!(fields.get(1), Some(&(N * (N + 1) / 2).to_string().as_str()), "every library's function is bound: {line}");
-    let seen: usize = fields.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
-    assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so: {line}");
-    assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works: {line}");
-    // no spec clause (the loader's footprint, D-27.124): the first `dlopen` reads every start-time
-    // object again (past 64 the start keeps no records); their views (about 1.4 KiB each) are packed
-    // into the records arena. With the loader's own state the process grows by about 4 to 5.3 KiB
-    // per start-time object (measured); a page per view adds at least two pages more, so the bound
-    // is two pages per object.
-    let line = out.lines().find(|l| l.starts_with("dirty=")).unwrap_or_default();
-    let kb: Vec<i64> = line.trim_start_matches("dirty=").split(' ').filter_map(|v| v.parse().ok()).collect();
-    let (Some(&before), Some(&after)) = (kb.first(), kb.get(1)) else { panic!("no private dirty sizes: {line:?}\n{out}") };
-    eprintln!("private dirty around the first dlopen: {before} kB -> {after} kB ({N} start-time objects)");
-    if before < 0 || after < 0 {
-        eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
-    } else {
-        assert!(after - before < (N as i64) * 8, "the first dlopen after a start of {N} objects grew the process by {} kB: two pages or more per start-time object", after - before);
-    }
+    // Default lazy PLT binding exercises lazy resolution past 64 start objects.
+    check_prog_run(&prog, &[], "lazy");
+    // Eager binding (`LD_BIND_NOW=1`) prevents constructors and `anon_kb` from adopting start
+    // records via lazy PLT resolution, so `dlsym(RTLD_DEFAULT)` is the first call that adopts them.
+    check_prog_run(&prog, &[("LD_BIND_NOW", "1")], "bind-now");
     // `--list`: every library on its own line.
     let o = run(Command::new(&ld).arg("--list").arg(&prog));
     let out = String::from_utf8_lossy(&o.stdout);
