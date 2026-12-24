@@ -1,8 +1,8 @@
-//! Translation for spec §26: system logging (phase 13; D-26.1).
+//! Translation for spec §26: system logging (D-26.1).
 //!
 //! The process-wide logger is `niji_legacy::log_compat` over `niji::log`, with the glue in
 //! `crate::syslog`. `syslog` and `__syslog_chk` are variadic: their C entry points are adapters
-//! (`csys/src/adapter/variadic.c`) forwarding to `niji_vsyslog4` with the `va_list` (OD-C1).
+//! (`csys/src/adapter/variadic.c`) forwarding to `niji_vsyslog4` with the `va_list`.
 //! `openlog` keeps the identifier by pointer (§26.1 ⚑ HIST). No entry point reports failure or
 //! changes `errno`.
 

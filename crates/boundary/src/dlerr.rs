@@ -1,11 +1,11 @@
-//! The calling thread's dlerror record (phase 14 DL-16a, plan/ph14/dl-16-dlopen.md §4, D-27.2),
+//! The calling thread's dlerror record (`plan/ph14/dl-16-dlopen.md` §4, D-27.2),
 //! shared by `ld.so` (which sets and clears it) and the C library (`dlerror` takes it).
 //!
 //! The record is a private anonymous mapping made at the thread's first `dl*` failure, never the
-//! interposable `malloc` (R14-5); its address is the thread block's `dlerror` word (0x280). Word 0
+//! interposable `malloc`; its address is the thread block's `dlerror` word (0x280). Word 0
 //! says whether a text is pending, word 1 is the record's size, word 2 an earlier record still
 //! mapped (below), and the NUL-terminated text follows. A failure sets the text, every successful
-//! `dl*` call clears it (#5127, probe P-6; an `RTLD_NOLOAD` miss clears it too,
+//! `dl*` call clears it (probe P-6; an `RTLD_NOLOAD` miss clears it too,
 //! tools/probe/dl/gaps), and `dlerror` returns it once. The first record has [`RECORD`] bytes; a
 //! longer text (a `dlsym` name of any length, issue #29) gets a record of its size, never a cut
 //! text. The record it replaces may hold a text `dlerror` already returned, so it stays mapped

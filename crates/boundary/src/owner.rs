@@ -1,5 +1,5 @@
-//! The opted-in registrations (DL-ATEXIT-OWNER, D-27.29; handoff/DL-NONSHARED-OPTOUT.md, owner
-//! rulings #4860-#4862): `atexit`, `at_quick_exit` and `pthread_atfork` exported by `libc.so.6` at
+//! The opted-in registrations (D-27.29): `atexit`, `at_quick_exit` and `pthread_atfork` exported
+//! by `libc.so.6` at
 //! the libniji-only, NON-default version node `NIJI_OWNER_1`, for modules linked without
 //! `libc_nonshared.a` (the link-stub directory `niji-owner/`). A default link never binds them.
 //!
@@ -8,7 +8,7 @@
 //!   loader's `_dl_find_object` lookup (lock-free: a registration may run in a constructor while
 //!   `dlopen` holds the loader's lock), and stored as that module's lowest mapped address. No
 //!   module (JIT or anonymous memory): the process, whose entries run at exit only.
-//! * **The net (mechanism (b), ruling #4862: opted-in entries only).** When `ld.so` unloads a
+//! * **The net (mechanism (b): opted-in entries only).** When `ld.so` unloads a
 //!   module it calls [`unload`] with the module's mapped range: every opted-in entry whose owner
 //!   OR handler lies in it runs (exit list) or is forgotten (quick-exit list, atfork list), so a
 //!   handler is never called after its code is unmapped. Entries registered through the archive's

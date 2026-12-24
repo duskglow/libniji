@@ -314,7 +314,7 @@ pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KR
             0 => {
                 // The initial thread (or one the host C library made): from the maps (§22.2).
                 let here = core::ptr::from_ref(&tid).expose_provenance();
-                // Without `/proc` (OD-5) the stack cannot be found: the read's error (ENOENT).
+                // Without `/proc` the stack cannot be found: the read's error (ENOENT).
                 let maps = niji::system::read_file(&CSys, b"/proc/self/maps\0")?;
                 let cur = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_STACK, None).map_or(u64::MAX, |r| r.cur);
                 let (top, size) = pc::main_stack(&maps, here, cur).ok_or(Errno::ENOENT)?;

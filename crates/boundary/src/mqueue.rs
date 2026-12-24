@@ -23,8 +23,8 @@
 //!
 //! **A notification thread that cannot be started** (a thread limit, memory), at once or after
 //! waiting for its caller-supplied stack, keeps its record and is retried with the timers'
-//! back-off by the timers' helper (`timer::retry_soon`, [`retry_due`]; owner ruling #680,
-//! extending #269): delivered late, once, never lost (glibc drops it: a deliberate difference,
+//! back-off by the timers' helper (`timer::retry_soon`, [`retry_due`]):
+//! delivered late, once, never lost (glibc drops it: a deliberate difference,
 //! D-25.5). The message used up the kernel's registration, so meanwhile the queue takes a new one
 //! (from this process or another), as when the thread has started; `mq_notify(q, NULL)` does not
 //! cancel the pending retry (the notification is due already). The helper is made with the
@@ -314,7 +314,7 @@ extern "C" fn notification(key: usize) -> usize {
 
 /// A notification of `start(arg)` that waited for its caller-supplied stack and then could not
 /// be started (`crate::stacks`): for a message queue's, its record is kept and the notification
-/// retried, as when the thread cannot be made at once ([`cookie_arrived`]; owner ruling #680,
+/// retried, as when the thread cannot be made at once ([`cookie_arrived`],
 /// D-25.5; the reference drops one whose thread it cannot create). The kernel's registration was
 /// used up by the message: the queue takes a new one at once.
 pub(crate) fn abandoned(start: usize, arg: usize) {

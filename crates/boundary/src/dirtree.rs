@@ -77,8 +77,8 @@ struct DirSlot {
 #[derive(Default)]
 struct DirState {
     stream: Option<DirStream>,
-    /// A closed stream's buffer, kept with the recycled slot for the next stream (WL-HOT-DU:
-    /// a tree walker opens and closes a stream per directory; no allocation or clearing then).
+    /// A closed stream's buffer, kept with the recycled slot for the next stream (a tree walker
+    /// opens and closes a stream per directory; no allocation or clearing then).
     spare: Option<TryVec<u8>>,
 }
 
@@ -219,7 +219,7 @@ pub(crate) fn with_dir_lock<R>(d: usize, f: impl FnOnce(&niji_rt::sync::GroupMut
 
 /// `m` taken, unless the calling thread is the process's only one (design rule P5, the mode
 /// `Alone`; as the stdio stream locks): nobody else can then hold or wait for it, and the
-/// two atomic read-modify-writes are most of a buffered `readdir` (DU-3).
+/// two atomic read-modify-writes are most of a buffered `readdir`.
 #[inline]
 fn lock_unless_alone(m: &niji_rt::sync::GroupMutex<{ niji_rt::sync::group::DIRTREE }>) -> Option<niji_rt::sync::MutexGuard<'_, CSys>> {
     if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() { None } else { Some(m.lock(&CSys)) }
@@ -296,7 +296,7 @@ pub fn closedir(d: usize) -> KResult<()> {
 /// `errno` set on an error. Forced inline into `readdir` and `readdir64`, with only the common
 /// case here: the only thread reading a buffered record needs no lock, no system call, no
 /// stack frame and no saved registers; everything else (a bad handle, locking, refills, errors
-/// and `errno`) is one tail call to [`readdir_cold`] (DU-3).
+/// and `errno`) is one tail call to [`readdir_cold`].
 #[inline(always)]
 pub fn readdir_addr(d: usize) -> usize {
     // The thread mode (one relaxed load of a private byte): `Alone` takes the buffered record
@@ -412,7 +412,7 @@ pub fn getdirentries(fd: i32, buf: KResult<&mut [u8]>, basep: Option<&mut i64>) 
 
 // ------------------------------------------------------------------------------ §13.3 scandir
 
-/// What a `scandir` holds while its callbacks run (OD-6 revised): the open directory, the
+/// What a `scandir` holds while its callbacks run: the open directory, the
 /// entries kept so far (each from the caller's allocator) and the sort's second buffer.
 #[derive(Default)]
 struct Scan {
@@ -438,7 +438,7 @@ fn scan_unwound(st: &mut Scan) {
 
 /// `scandirat(dir, path, &list, filter, compar)`: the number of entries kept; `*list` is
 /// written only on success. The callbacks run in a guard frame: if one throws, the directory is
-/// closed and the entries kept so far are freed (OD-6 revised).
+/// closed and the entries kept so far are freed.
 pub fn scandirat<T>(dir: Fd, path: KResult<KStr<'_>>, list: Option<&mut *mut *mut T>, filter: Option<DirFilterFn>, compar: Option<SlotCompareFn>) -> KResult<i64> {
     let list = list.ok_or(Errno::EFAULT)?;
     let mut st = Scan { kept: TryVec::with_capacity(32)?, kept_holds: core::cell::Cell::new(true), ..Scan::default() };
@@ -531,7 +531,7 @@ pub fn getwd(buf: KResult<Option<&mut [u8]>>) -> KResult<usize> {
 
 /// `get_current_dir_name()`: a new block holding `$PWD` if it is a plain absolute path naming the
 /// working directory, else the path `getcwd` gives. `$PWD` is ignored in secure-execution mode
-/// (owner ruling 2026-10-03: a setuid program must not report a path its caller chose).
+/// (a setuid program must not report a path its caller chose).
 pub fn get_current_dir_name() -> KResult<usize> {
     let p = conv::with_scope(|scope| {
         let pwd = process::secure_getenv(b"PWD").map(|a| strz::env_value(scope, a));
@@ -662,8 +662,8 @@ fn with_fts<T>(a: usize, f: impl FnOnce(&mut Fts) -> KResult<T>) -> KResult<T> {
             let fts = st.fts.as_mut().ok_or(Errno::EBADF)?;
             let r = f(fts);
             // After `fts_open` published every word, only `fts_cur` changes (`fts_rfd` and
-            // `fts_options` are fixed for the stream's life): storing all nine on every call cost ~26
-            // instructions per `fts_read` (FTS-FLAT-FIXES).
+            // `fts_options` are fixed for the stream's life): storing all nine on every call
+            // would cost ~26 instructions per `fts_read`.
             if let Some(w) = slot.fts.first() {
                 w.store(fts.current(), Relaxed);
             }

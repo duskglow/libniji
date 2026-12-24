@@ -1,5 +1,5 @@
-//! `SIGEV_THREAD` notifications on caller-supplied stacks (D-23.3, D-25.5, D-11.11; owner,
-//! 2026-10-04): one thread at a time on a stack, whatever notified it.
+//! `SIGEV_THREAD` notifications on caller-supplied stacks (D-23.3, D-25.5, D-11.11):
+//! one thread at a time on a stack, whatever notified it.
 //!
 //! A notification of a timer, a message queue or an AIO request runs on a new thread made with
 //! the attributes the caller gave (POSIX: "as if" created with `sigev_notify_attributes`). When
@@ -412,7 +412,7 @@ fn start_free(al: Alloc<'_>, failed: &mut [(usize, usize); ROUND]) -> usize {
 }
 
 /// A queued notification that could not be started: its module retries it, as when a thread
-/// cannot be made at once (owner rulings #269, #680).
+/// cannot be made at once.
 fn abandon(start: usize, arg: usize) {
     crate::timer::abandoned(start, arg);
     crate::mqueue::abandoned(start, arg);

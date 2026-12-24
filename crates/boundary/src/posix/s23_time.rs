@@ -1,6 +1,5 @@
-//! Translation for spec §23: time (phase 5: §23.1 reading clocks, §23.2 setting and adjusting
-//! them, §23.3 sleeping; phase 6: §23.4 timers; phase 9: §23.5 broken-down time and §23.6
-//! zones, §23.7 formatting and parsing).
+//! Translation for spec §23: time (§23.1–§23.3 clocks and sleeping, §23.4 timers, §23.5–§23.6
+//! broken-down time and zones, §23.7 formatting and parsing).
 //!
 //! `clock_gettime` reads the vDSO through `Sys` (P3). The older readings are translations of
 //! it (D-23.1), and what glibc adds is in `niji_legacy::clock_compat`. Structures are typed

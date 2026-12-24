@@ -1,4 +1,4 @@
-//! Translation for spec §11: low-level I/O on file descriptors (phase 5; AIO, §11.11, phase 13:
+//! Translation for spec §11: low-level I/O on file descriptors (and AIO, §11.11:
 //! `crate::aio`, which `close`, `close_range`, `closefrom`, `dup2` and `dup3` also consult first,
 //! D-11.8).
 //!
@@ -7,7 +7,7 @@
 //! `epoll_event`, the `off_t` cells) are typed parameters (D-X.8). The memory calls take the C
 //! caller's raw addresses through `crate::raw` (D-11.7). `open`, `openat`, `fcntl`, `ioctl` and
 //! `mremap` are variadic: their C entry points are adapters (`csys/src/adapter/variadic.c`)
-//! forwarding to the fixed-arity `niji_*` exports here (OD-C1, version `NIJI_PRIVATE`).
+//! forwarding to the fixed-arity `niji_*` exports here (version `NIJI_PRIVATE`).
 
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ulong, c_void, size_t, ssize_t};
 use niji_abi::layout::{sigset_t, struct_aioinit};
@@ -98,7 +98,7 @@ pub extern "C" fn __close(fd: c_int) -> c_int {
 }}
 
 export! { local "niji_close_rest";
-/// `close`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S while any
+/// `close`'s Rust path (from the direct entry in machine/points.S while any
 /// asynchronous I/O was ever started): the descriptor's requests are cancelled first.
 pub extern "C" fn close_rest(fd: c_int) -> c_int {
     ret::raw_zero(sys::close_point(aio::closing(conv::fd(fd))))
@@ -134,7 +134,7 @@ pub extern "C" fn read(fd: c_int, buf: *mut c_void, n: size_t) -> ssize_t {
 }}
 
 export! { local "niji_read_rest";
-/// `read`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
+/// `read`'s Rust path (from the direct entry in machine/points.S): no descriptor
 /// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
 /// as on the direct entry.
 pub extern "C" fn read_rest(fd: c_int, buf: *mut c_void, n: size_t) -> ssize_t {
@@ -153,7 +153,7 @@ pub extern "C" fn write(fd: c_int, buf: *const c_void, n: size_t) -> ssize_t {
 }}
 
 export! { local "niji_write_rest";
-/// `write`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
+/// `write`'s Rust path (from the direct entry in machine/points.S): no descriptor
 /// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
 /// as on the direct entry.
 pub extern "C" fn write_rest(fd: c_int, buf: *const c_void, n: size_t) -> ssize_t {
@@ -172,7 +172,7 @@ pub extern "C" fn pread(fd: c_int, buf: *mut c_void, n: size_t, off: i64) -> ssi
 }}
 
 export! { local "niji_pread_rest";
-/// `pread`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
+/// `pread`'s Rust path (from the direct entry in machine/points.S): no descriptor
 /// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
 /// as on the direct entry.
 pub extern "C" fn pread_rest(fd: c_int, buf: *mut c_void, n: size_t, off: i64) -> ssize_t {
@@ -196,7 +196,7 @@ pub extern "C" fn pwrite(fd: c_int, buf: *const c_void, n: size_t, off: i64) -> 
 }}
 
 export! { local "niji_pwrite_rest";
-/// `pwrite`'s Rust path (CANCEL-FAST-2, from the direct entry in machine/points.S): no descriptor
+/// `pwrite`'s Rust path (from the direct entry in machine/points.S): no descriptor
 /// yet, or in a process the runtime did not start. The buffer and count go to the kernel untested,
 /// as on the direct entry.
 pub extern "C" fn pwrite_rest(fd: c_int, buf: *const c_void, n: size_t, off: i64) -> ssize_t {
@@ -750,7 +750,7 @@ pub extern "C" fn lockf64(fd: c_int, cmd: c_int, len: i64) -> c_int {
 // words there (`conv::named_words`): the AIO contract keeps a submitted block valid and
 // unchanged until the request completes. The `64` forms are the same functions (`struct
 // aiocb64` is `struct aiocb`, with a 64-bit offset in both). The default versions are
-// GLIBC_2.34 (formerly librt); the compat versions arrive with phase 15.
+// GLIBC_2.34 (moved from librt in glibc 2.34).
 
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_read(cb: *mut c_void) -> c_int {

@@ -1,8 +1,8 @@
 //! Translation for spec §6: multibyte text and wide characters.
 //!
-//! The functions use the calling thread's current locale (phase 7); `iconv` converts through
-//! `crate::iconv` (D-6.8, D-6.9). Hidden states (the non-restartable forms, a `NULL` `mbstate_t *`) are process-wide until
-//! the phase-4 thread blocks.
+//! The functions use the calling thread's current locale; `iconv` converts through
+//! `crate::iconv` (D-6.8, D-6.9). Hidden states (the non-restartable forms, a `NULL` `mbstate_t *`)
+//! live in `niji_legacy::mb_state`.
 
 use niji::text::{Encoding, MbState};
 use core::ffi::c_void;
@@ -18,7 +18,7 @@ use crate::export;
 use crate::ret;
 use crate::strz;
 
-/// The common single-character case of `mbrtowc`/`mbrtoc32`/`mbrlen` (WL-HOT-SEQ3, D-6.10):
+/// The common single-character case of `mbrtowc`/`mbrtoc32`/`mbrlen` (D-6.10):
 /// `s` non-NULL, `n >= 1`, the state all zero bytes (caller's or hidden), and either a byte below
 /// 0x80 in a UTF-8 or ASCII locale, or a complete well-formed two-byte character (lead
 /// 0xC2..=0xDF, `n >= 2`) in a UTF-8 locale. The answer (return value, character) is the general

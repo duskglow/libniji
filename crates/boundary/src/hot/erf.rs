@@ -1,7 +1,7 @@
 //! The `double` erf, erfc family's boundary wrappers (build chosen at startup).
 
 /// The `double` `erf` in-place path in its build chosen at startup (as
-/// [`crate::hot::exp_nearest`]; LIBM-SPECIAL-FAST-TIER-3): both builds return the same results bit
+/// [`crate::hot::exp_nearest`]): both builds return the same results bit
 /// for bit.
 #[inline(always)]
 pub(crate) fn erf_nearest(x: f64) -> Option<f64> {

@@ -1,4 +1,4 @@
-//! The C conventions of spec §15.3–15.8 (phase 10): result encodings, the library-owned
+//! The C conventions of spec §15.3–15.8: result encodings, the library-owned
 //! results (per-thread slots, D-H3; process-wide buffers where the contract names one), the
 //! caller-owned blocks of `getifaddrs` and `if_nameindex`. The logic is in `niji::net` and
 //! `niji_legacy::{inet_compat, net_compat, nss}`; the exports in `posix::s15_sockets` convert
@@ -148,7 +148,7 @@ pub fn net_ntop<'a>(af: i32, src: impl FnOnce(usize) -> KResult<&'a [u8]>, bits:
 
 /// `inet_neta(src, dst, size)`: the address of `dst`, `EMSGSIZE` when the text and its
 /// terminator do not fit. (The reference also refuses buffers that would fit: it needs 12 bytes
-/// for `10.1.2.3` and 4 for `10` (probes, phase 10); libniji needs the text's size.)
+/// for `10.1.2.3` and 4 for `10`; libniji needs the text's size.)
 pub fn neta(v: u32, out: KResult<&mut [u8]>) -> KResult<usize> {
     let out = out?;
     copy_z(ic::neta(v).as_bytes(), out).ok_or(Errno::EMSGSIZE)?;
@@ -216,8 +216,8 @@ const HOST_NOT_FOUND: i32 = 1;
 /// list (1 word).
 const DD_HEAD: usize = 40;
 
-/// `__nss_hostname_digits_dots(name, ...)` (§16.1, written 2026-10-05 by owner ruling from
-/// `spec/behaviour/digits-dots.md`): 1 when `name` is numeric (handled, found or not), else 0.
+/// `__nss_hostname_digits_dots(name, ...)` (§16.1, `spec/behaviour/digits-dots.md`):
+/// 1 when `name` is numeric (handled, found or not), else 0.
 /// `view(addr, n)` gives the `n` bytes at `addr` of the strings' memory.
 pub fn digits_dots<'a>(name: KResult<&[u8]>, af: i32, mut p: DigitsDots<'_>, view: impl FnOnce(usize, usize) -> KResult<&'a mut [u8]>) -> i32 {
     let Ok(name) = name else { return 0 };
@@ -482,7 +482,7 @@ pub fn option_init(head: KResult<&mut [u8]>, cmsgp: Option<&mut usize>, ty: i32)
 /// its second byte) and `inet6_option_alloc(cmsg, datalen, multx, plusy)` (`opt` `None`): the
 /// option's address, 0 on failure. RFC 2292 §6.3.3 reserves types 0 and 1 for the pads, so
 /// `inet6_option_append` refuses them, and a negative `datalen` is refused (the reference
-/// accepts both; probes, phase 10).
+/// accepts both).
 pub fn option_add<'a>(obj: impl Fn(usize) -> KResult<&'a mut [u8]>, opt: Option<KResult<&[u8]>>, datalen: i32, multx: i32, plusy: i32) -> usize {
     (|| -> Option<usize> {
         let old = ic::cmsg_len(obj(ic::CMSG_HDR).ok()?)?;

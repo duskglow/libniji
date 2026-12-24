@@ -8,7 +8,7 @@
 //! `_r` forms (`localtime_r`, `ctime_r`) use the zone last selected (as glibc), selecting one
 //! only if none has been.
 //!
-//! Every `tzset`, implicit or explicit, reads `TZ` and `TZDIR` from the `environ` array (TZ-FRESH,
+//! Every `tzset`, implicit or explicit, reads `TZ` and `TZDIR` from the `environ` array (
 //! D-23.6); the selection compares the values' text with the current zone's and parses again only
 //! on a change, so any change to the environment is seen, as in glibc.
 
@@ -31,7 +31,7 @@ static GMT: &[u8] = b"GMT\0";
 struct Glue;
 
 impl ZoneObjects for Glue {
-    // Always inlined into `time_compat::select`'s lock-free path (HOTTEXT-TIME-CLUSTER-STABLE): an
+    // Always inlined into `time_compat::select`'s lock-free path: an
     // out-of-line copy would have no hot-text key and land in cold text.
     #[inline(always)]
     fn entry_at(&self, addr: usize) -> &'static Entry {
@@ -42,8 +42,8 @@ impl ZoneObjects for Glue {
 /// `TZ` from the environment now, and `TZDIR` (ignored in secure mode) on demand, bounded to
 /// the call to `f`.
 ///
-/// TZ-FRESH: every implicit `tzset` scans `environ` again for `TZ` (the shared fast scan,
-/// ENV-SCAN) and the selection compares the value's bytes with the current zone's, so a write
+/// Every implicit `tzset` scans `environ` again for `TZ` (the shared fast scan)
+/// and the selection compares the value's bytes with the current zone's, so a write
 /// into the `environ` array or an edit of the string in place is seen at once, as glibc sees it.
 /// There is no cache keyed on a change counter or the array's address. `TZDIR` is scanned only
 /// when `TZ` changed (glibc reads it only when it loads a zone file) and by the explicit `tzset`.
@@ -94,9 +94,9 @@ pub fn gmtime(t: i64) -> KResult<struct_tm> {
     Ok(pack::tm(&c, false, 0, addr(GMT)))
 }
 
-/// Run `f` with the calling thread's [`time::Period`] (its cache words, TB-SLOTS: three
+/// Run `f` with the calling thread's [`time::Period`] (its cache words: three
 /// `%fs`-relative loads, and stores only when `f` changed it).
-/// The words are read and written only in a process the runtime started (D-5.11, ruling #4281:
+/// The words are read and written only in a process the runtime started (D-5.11:
 /// elsewhere they are another library's); there every call starts from no period.
 pub(crate) fn with_period<R>(f: impl FnOnce(&mut time::Period) -> R) -> R {
     let w = |v: usize| u64::try_from(v).unwrap_or(0);

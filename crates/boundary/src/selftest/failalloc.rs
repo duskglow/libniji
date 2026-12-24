@@ -1,9 +1,9 @@
-//! Test builds only (ALLOC-FAIL-INJECT, `selftest`; no spec clause: a test facility): the host
+//! Test builds only (`selftest`; no spec clause: a test facility): the host
 //! allocator with the calling thread's [`super::failinject`] plan in front of it. A test binary
 //! declares [`FailAlloc`] as its `#[global_allocator]` to reach the internal heap's failure paths.
 //!
 //! This file is compiled only with the `selftest` feature (through `selftest.rs`), which no
-//! product enables, so the shipped libraries compile no hook code at all (coordinator #2101).
+//! product enables, so the shipped libraries compile no hook code at all.
 
 extern crate std;
 

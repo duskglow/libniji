@@ -1,9 +1,9 @@
-//! The `float` asin, acos, atan, atan2, hypot family's boundary wrappers. A story adds them here, not in
-//! `hot/mod.rs` (LIBM-HOT-PER-FAMILY).
+//! Boundary wrappers for the `float` asin, acos, atan, atan2, hypot family (add new wrappers
+//! here, not in `hot/mod.rs`).
 
 use super::sqrtsd;
 
-/// `asinf`'s one-pass fast path (LIBM-F32-REST, D-10.82) with its square root issued inline by
+/// `asinf`'s one-pass fast path (D-10.82) with its square root issued inline by
 /// [`sqrtsd`] (niji-math forbids `unsafe` and so cannot issue it). `sqrtsd` rounds in the
 /// caller's direction (the kernel's bound allows it) and writes its whole register.
 #[inline(always)]

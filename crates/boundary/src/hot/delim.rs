@@ -1,7 +1,7 @@
-//! The `getdelim` fused scan and copy (GETDELIM-FUSE, D-12.19), under the `hot` module's
+//! The `getdelim` fused scan and copy (D-12.19), under the `hot` module's
 //! hot-kernel category (plan S2).
 
-/// The `getdelim` front path's scan and copy in one pass (GETDELIM-FUSE, D-12.19): for the first
+/// The `getdelim` front path's scan and copy in one pass (D-12.19): for the first
 /// `c` in `s` at `i < min(s.len(), d.len() - 1)`, `s[..=i]` and a NUL to `d[..=i + 1]`, returning
 /// `i + 1`; nothing past the NUL is written. `None` when there is none (a prefix of the record
 /// may then be in `d`). The caller has checked for at least 32 bytes to scan and AVX2; checked
@@ -20,7 +20,7 @@ pub(crate) fn delim_copy(s: &[u8], d: &mut [u8], c: u8) -> Option<usize> {
     if n == 0 { None } else { Some(n) }
 }
 
-/// [`delim_copy`] without AVX2 (PERF-GETLINE-SHORT, D-12.19): the first [`fuse::SSE2_HEAD`]
+/// [`delim_copy`] without AVX2 (D-12.19): the first [`fuse::SSE2_HEAD`]
 /// bytes in one SSE2 pass, the rest of a longer record in two (the delimiter search, then the
 /// copy: fewer instructions per byte than the 16-byte fused loop on long records). The caller
 /// has checked for at least 16 bytes to scan; checked here again.
@@ -49,7 +49,7 @@ pub(crate) fn delim_copy_sse2(s: &[u8], d: &mut [u8], c: u8) -> Option<usize> {
     Some(n)
 }
 
-/// The `getdelim` front path's fused scan and copy (GETDELIM-FUSE, D-12.19, HOT KERNELS ruling).
+/// The `getdelim` front path's fused scan and copy (D-12.19).
 mod fuse {
     // ARCH(x86_64): AVX2 intrinsics (hot-kernel); aarch64 needs a NEON or portable path (A-8)
     use core::arch::x86_64::{__m256i, _mm256_cmpeq_epi8, _mm256_movemask_epi8, _mm256_or_si256, _mm256_set1_epi8, _mm256_storeu_si256};
@@ -70,7 +70,7 @@ mod fuse {
     pub(super) unsafe fn delim_copy(d: *mut u8, s: *const u8, c: u8, lim: usize) -> usize {
         let pat = _mm256_set1_epi8(i8::from_ne_bytes([c]));
         let mut off = 0usize;
-        // STRSTR-GETLINE: 128-byte steps first (four blocks, one test), about half the
+        // 128-byte steps first (four blocks, one test): about half the
         // instructions per byte of the 32-byte step on long records; a step holding `c` is left
         // to the 32-byte loop below, which compares its blocks again and finds the first `c`.
         while off.wrapping_add(128) <= lim {
@@ -188,7 +188,7 @@ mod fuse {
     /// two (`hot::delim_copy_sse2`). A multiple of 32 (the whole head is stored when it holds no `c`).
     pub(super) const SSE2_HEAD: usize = 128;
 
-    /// [`delim_copy`] with 16-byte SSE2 blocks (PERF-GETLINE-SHORT): `s[..=i]` and a NUL to
+    /// [`delim_copy`] with 16-byte SSE2 blocks: `s[..=i]` and a NUL to
     /// `d[..=i + 1]` for the first `c` in `s` at `i < lim`; returns `i + 1`, or 0 when there is
     /// none. On 0 with `lim` a multiple of 32, all of `s[..lim]` is in `d[..lim]` (every block was
     /// stored); otherwise a prefix may be.

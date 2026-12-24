@@ -1,5 +1,5 @@
-//! Machine-register intrinsics (unsafe category *machine-register*, owner ruling 2026-11-07,
-//! D-X.44): the libm envelope's three pieces of inline machine code, and nothing else.
+//! Machine-register intrinsics (unsafe category *machine-register*, D-X.44): the libm
+//! envelope's three pieces of inline machine code, and nothing else.
 //!
 //! * [`mxcsr`]: one `stmxcsr` into a stack local, the MXCSR read of the fast entries
 //!   (`mathret::elem_fast`, `mathret::sincos_fast`) in place of a call to the out-of-line
@@ -9,8 +9,8 @@
 //!   `core::hint::black_box` on the fast path: the arithmetic on the value cannot start before the
 //!   barrier, and the barrier is not hoisted above the branch on the MXCSR value, as with
 //!   `black_box`, but without its store to and load from the stack.
-//! * [`widen`]: one `cvtss2sd` with the destination the source register (coordinator ruling #4434,
-//!   D-10.79), the `float` trig entries' operand: a merge whose old value is the operand itself,
+//! * [`widen`]: one `cvtss2sd` with the destination the source register (D-10.79), the `float`
+//!   trig entries' operand: a merge whose old value is the operand itself,
 //!   so it waits for nothing but the operand (D-10.67), in one instruction.
 //!
 //! RULES (checked by `cargo xtask static`, unsafe audit): inline assembly is permitted in this
@@ -31,7 +31,7 @@
 #[inline(always)]
 pub(crate) fn mxcsr() -> u32 { // ARCH(x86_64): the SSE control and status word; aarch64 has FPCR/FPSR (A-4)
     let mut v: u32 = 0;
-    // UNSAFE(machine-register): Rust has no stable safe MXCSR read (owner ruling 2026-11-07, D-X.44).
+    // UNSAFE(machine-register): Rust has no stable safe MXCSR read (D-X.44).
     #[allow(unsafe_code)]
     // UNSAFE(machine-register) SAFETY: `{p}` holds the address of `v`, a live, aligned, writable
     // 4-byte local; `stmxcsr` writes exactly those 4 bytes and nothing else (no other memory, no
@@ -59,7 +59,7 @@ impl Pin for f64 {
     #[inline(always)]
     fn pin(self) -> f64 {
         let mut x = self;
-        // UNSAFE(machine-register): the empty xmm barrier (owner ruling 2026-11-07, D-X.44).
+        // UNSAFE(machine-register): the empty xmm barrier (D-X.44).
         #[allow(unsafe_code)]
         // UNSAFE(machine-register) SAFETY: the template is only a comment: no instruction runs, so no
         // memory, flag, stack or control effect; the value's register is its own in and out.
@@ -74,7 +74,7 @@ impl Pin for f32 {
     #[inline(always)]
     fn pin(self) -> f32 {
         let mut x = self;
-        // UNSAFE(machine-register): the empty xmm barrier (owner ruling 2026-11-07, D-X.44).
+        // UNSAFE(machine-register): the empty xmm barrier (D-X.44).
         #[allow(unsafe_code)]
         // UNSAFE(machine-register) SAFETY: the template is only a comment: no instruction runs, so no
         // memory, flag, stack or control effect; the value's register is its own in and out.
@@ -109,7 +109,7 @@ pub(crate) fn widen(x: f32) -> f64 {
     // `inout` needs one type in and out (f32 and f64 differ in size), so the one register is named:
     // `%xmm0`, where the psABI passes the export's `float` argument.
     let y: f64;
-    // UNSAFE(machine-register): the in-place widening (coordinator ruling #4434, D-10.79).
+    // UNSAFE(machine-register): the in-place widening (D-10.79).
     #[allow(unsafe_code)]
     // UNSAFE(machine-register) SAFETY: the template is one register-to-register `cvtss2sd` on the
     // one `xmm` operand: no memory, flag, stack or control effect, and only that register written.

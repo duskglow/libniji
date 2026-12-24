@@ -6,7 +6,7 @@
 //! as zero by it, whether the call is compiled separately, inlined or link-time optimised into
 //! its caller, and even if the caller never reads the bytes again. The stores are made by
 //! ordinary code and then the address is passed to an assembly function of the C layer
-//! (`csys/src/machine/barrier.S`, OD-C1) that no optimiser can see into: the compiler must
+//! (`csys/src/machine/barrier.S`) that no optimiser can see into: the compiler must
 //! assume it reads the object, so the stores cannot be removed, shortened or moved after it.
 //! `cargo xtask native` checks this on an LTO build (`examples/secure_zero_codegen.rs`).
 //! What it does not cover: copies of the data elsewhere (registers, spilled temporaries, other

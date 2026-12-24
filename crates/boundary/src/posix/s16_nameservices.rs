@@ -1,10 +1,8 @@
-//! Translation for spec §16: name services and databases (phase 10, part 3: the Name Service
-//! Switch, `getaddrinfo`/`getnameinfo`, the legacy host and network lookups, services,
-//! protocols, RPC programs, netgroups and mail aliases). The C conventions are in
-//! `crate::netdb`. Part 4: the DNS resolver (§16.4, `crate::resolv`), `getaddrinfo_a` and its
-//! companions (`crate::gai_async`). The compat-only names (`__nss_next`, `__nss_*_lookup`,
-//! `__nss_database_lookup`, the `_gethtby*` family, `res_gethostby*`) wait for phase 15's
-//! compat versions.
+//! Translation for spec §16: name services and databases (the Name Service Switch,
+//! `getaddrinfo`/`getnameinfo`, legacy host and network lookups, services, protocols, RPC
+//! programs, netgroups and mail aliases; C conventions in `crate::netdb`), the DNS resolver
+//! (§16.4, `crate::resolv`), and `getaddrinfo_a` and its companions (`crate::gai_async`), along
+//! with compat-only NSS/hosts entries.
 
 use niji::names::dns::name::Check;
 use niji_abi::ctypes::{c_char, c_int, c_uint, c_ulong, c_void, size_t};
@@ -30,11 +28,11 @@ pub extern "C" fn __nss_configure_lookup(db: *const c_char, spec: *const c_char)
 }}
 
 // The compat-only switch internals (`__nss_database_lookup`, `__nss_next`, `__nss_group_lookup`,
-// `__nss_hosts_lookup`, `__nss_passwd_lookup`, all `@GLIBC_2.2.5`, no default version; phase 15
-// LG-7). No header declares them; old NSS modules and programs may still bind them. Black-box
+// `__nss_hosts_lookup`, `__nss_passwd_lookup`, all `@GLIBC_2.2.5`, no default version).
+// No header declares them; old NSS modules and programs may still bind them. Black-box
 // (spec/behaviour/nss-resolv-compat.md) they answer nothing: every call returns -1. Exported only
 // under the compat version by the stubs `cargo xtask compat-gen` writes (their `behaviour` rows in
-// spec/abi/compat-plan.tsv), never into `libc.a` (R15-2); tests call these Rust functions.
+// spec/abi/compat-plan.tsv), never into `libc.a`; tests call these Rust functions.
 crate::internal_entry! {
 /// `__nss_database_lookup@GLIBC_2.2.5`: -1; the fourth argument (the result slot) is cleared when
 /// not NULL (libniji does not fault on NULL, S6).
@@ -70,9 +68,8 @@ pub extern "C" fn niji_compat___nss_passwd_lookup() -> c_int {
     ret::zero(Err(niji_kernel::errno::Errno::ENOSYS))
 }}
 
-// The libresolv.so.2 compat-only hosts-file walkers (LG-7 part 2, spec/behaviour/nss-resolv-compat.md):
-// compat-plan.tsv routes them to libresolv.so.2 (D-16.6); they are exported there when phase 14
-// builds that object, until then tests call these Rust functions.
+// The libresolv.so.2 compat-only hosts-file walkers (spec/behaviour/nss-resolv-compat.md):
+// compat-plan.tsv routes them to libresolv.so.2 (D-16.6); tests call these Rust functions.
 crate::internal_entry! {
 /// `_gethtbyname@GLIBC_2.2.5`: `_gethtbyname2(name, AF_INET)`.
 pub extern "C" fn niji_compat__gethtbyname(name: *const c_char) -> *mut struct_hostent {
@@ -489,8 +486,8 @@ pub extern "C" fn getaliasbyname_r(name: *const c_char, out: Option<&mut struct_
 
 // ------------------------------------------------------------------------------ §16.2: getaddrinfo_a
 //
-// The functions of libanl, part of libc since 2.34 (`GLIBC_2.34`; the `GLIBC_2.2.5` versions are
-// compat-only, phase 15). The logic is `crate::gai_async`.
+// The functions of libanl, part of libc since 2.34 (`GLIBC_2.34`). The logic is
+// `crate::gai_async`.
 
 export! { "GLIBC_2.34";
 pub extern "C" fn getaddrinfo_a(mode: c_int, list: *const *mut c_void, nitems: c_int, sevp: Option<&SigEvent>) -> c_int {
@@ -668,7 +665,7 @@ pub extern "C" fn res_send_setrhook(_hook: *mut c_void) {
     // Obsolete (compat): the hook is never called.
 }}
 
-// libresolv.so.2's way into the C library's state (LIBRESOLV-OWN-CODE, `NIJI_PRIVATE`): its code
+// libresolv.so.2's way into the C library's state (`NIJI_PRIVATE`): its code
 // lives in libresolv.so.2 and reaches what has no standard interface through these two entries.
 
 export! { runtime "NIJI_PRIVATE";
@@ -1032,7 +1029,7 @@ pub extern "C" fn __p_fqnname(cp: *const u8, msg: *const u8, msglen: c_int, name
 // ------------------------------------------------------------------------------ libresolv.so.2's output
 
 /// Write `t` to the stream at `fp` (a stream the C caller passed) through the C library's
-/// `fwrite`: the libresolv product's printers (LIBRESOLV-OWN-CODE), whose streams are libc.so.6's.
+/// `fwrite`: the libresolv product's printers, whose streams are libc.so.6's.
 #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
 // UNSAFE(extern): calling the C library's `fwrite` on a live slice and the caller's stream.
 #[allow(unsafe_code)]

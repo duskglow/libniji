@@ -1,4 +1,4 @@
-//! Hot kernels (owner ruling 2026-10-08, plan S2 category *hot-kernel*, D-4.22): the small-size
+//! Hot kernels (plan S2 category *hot-kernel*, D-4.22): the small-size
 //! copy and fill behind `memcpy`, `memmove`, `mempcpy`, `memset` and their fortified and
 //! internal forms; and the small-size compare behind `memcmp`, `bcmp` and `__memcmpeq` (D-4.23,
 //! with its own contract at the end of the file).
@@ -25,10 +25,10 @@
 //! No value wider than two words is built (D-4.13): 16-byte vectors live in registers.
 //!
 //! With NULL folding on, the exported entries run the 1-64 byte classes in assembly instead
-//! (`csys/src/machine/fold.S`, D-4.22 MEM-K4b): the same classes, but a NULL there must reach
+//! (`csys/src/machine/fold.S`, D-4.22): the same classes, but a NULL there must reach
 //! the faulting access, which Rust cannot express (a NULL access is UB). The Rust 1-64 classes
 //! below serve the checked entry and the internal entries. Every Rust path tests NULL first: the
-//! 65-128 classes keep the explicit S6 checks with folding on (owner ruling 2026-10-08, option B).
+//! 65-128 classes keep the explicit S6 checks with folding on.
 
 // ARCH(x86_64): AVX2 intrinsics (hot-kernel); aarch64 needs a NEON or portable path (A-8)
 use core::arch::x86_64::{
@@ -327,7 +327,7 @@ unsafe fn fill_upto64(d: *mut u8, c: u8, n: usize) -> *mut u8 {
         unsafe { fill_blocks::<1>(d, v, n) };
     } else if n >= 8 {
         // The byte broadcasts below multiply: an unoptimised build turns `[c; 8]` into a call to
-        // `memset`, which in a test executable is this library's own and recursed (MEM-K4b gate).
+        // `memset`, which in a test executable is this library's own and would recurse.
         // UNSAFE(hot-kernel) SAFETY: the function's contract, 8 <= n < 16.
         #[allow(unsafe_code)]
         unsafe { fill_pair::<u64>(d, u64::from(c).wrapping_mul(0x0101_0101_0101_0101), n) };
@@ -369,8 +369,8 @@ unsafe fn fill_small(d: *mut u8, c: u8, n: usize) -> *mut u8 {
     d
 }
 
-/// The large copies and moves: from 129 bytes, the kernel [`bulk_move`] picks (MEM-BULK,
-/// MEM-FALLBACK). Out of line, so the small path carries none of its register saves; the entry
+/// The large copies and moves: from 129 bytes, the kernel [`bulk_move`] picks.
+/// Out of line, so the small path carries none of its register saves; the entry
 /// tail-calls it. Every arm is a tail call, so this function keeps no frame (an inline checked
 /// path made LLVM save five registers here on the AVX2 path too: +11 instructions per call).
 ///
@@ -381,9 +381,9 @@ unsafe fn fill_small(d: *mut u8, c: u8, n: usize) -> *mut u8 {
 #[inline(never)]
 unsafe fn move_large(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
     match bulk_move(n, crate::dispatch::avx2()) {
-        // 129 bytes to 64 KiB with AVX2, overlapping or not (MEM-BULK): straight to the assembly
-        // copy, which holds its first and last 32 bytes until the end and picks the direction from
-        // the overlap, so `memmove` takes the same path as `memcpy` (it ran the generic loops before).
+        // 129 bytes to 64 KiB with AVX2, overlapping or not: straight to the assembly copy,
+        // which holds its first and last 32 bytes until the end and picks the direction from
+        // the overlap, so `memmove` takes the same path as `memcpy`.
         Bulk::Avx2 => {
             if d.is_null() || s.is_null() {
                 null_region();
@@ -408,7 +408,7 @@ unsafe fn move_large(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void 
     }
 }
 
-/// 129 bytes to 64 KiB without AVX2 (MEM-FALLBACK): the kernel [`fallback_move`] picks.
+/// 129 bytes to 64 KiB without AVX2: the kernel [`fallback_move`] picks.
 ///
 /// # Safety
 /// The `memmove` contract for `n` bytes, `129 <= n <= 64 KiB`.
@@ -467,7 +467,7 @@ unsafe fn fill_large(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
         // UNSAFE(hot-kernel) SAFETY: the function's contract, SMALL_MAX < n (`bulk_fill`).
         #[allow(unsafe_code)]
         Bulk::Erms => unsafe { fill_rep(d, c, n) },
-        // Without `rep stosb` (no ERMS, e.g. Zen 1, or below its threshold), MEM-FALLBACK: the
+        // Without `rep stosb` (no ERMS, e.g. Zen 1, or below its threshold): the
         // AVX2 fill (aligned 32-byte stores, four per step) instead of the checked path's loop.
         Bulk::Avx2 => {
             if d.is_null() {
@@ -493,7 +493,7 @@ unsafe fn fill_large(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
     }
 }
 
-/// From the `rep stosb` threshold on ERMS CPUs (MEM-BULK): the first 64 bytes by the 64-byte
+/// From the `rep stosb` threshold on ERMS CPUs: the first 64 bytes by the 64-byte
 /// class, then `rep stosb` from the first 64-byte boundary above `d` (aligned `rep stosb`:
 /// measured, `conv::fill`), without the checked path's layers.
 ///
@@ -567,8 +567,8 @@ unsafe fn fill_checked(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
 /// with the explicit S6 NULL checks; 129-256 then go on to `move_large`, D-4.55), 0 and the large
 /// sizes (the checked path). Out of line, so
 /// the folded classes in the entry carry none of this. No folded NULL reaches this Rust code
-/// (owner ruling 2026-10-08, option B, D-4.22 MEM-K4c): folding covers only the 1-64 classes and
-/// the 129-256 class (owner ruling #3304, D-4.55), which run in assembly.
+/// (D-4.22): folding covers only the 1-64 classes and
+/// the 129-256 class (D-4.55), which run in assembly.
 ///
 /// # Safety
 /// The `memmove` contract for `n` bytes.
@@ -578,7 +578,7 @@ unsafe fn fill_checked(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
 // machine/fold.S tail-jumps there): one function, no extra hop.
 #[inline(always)]
 pub(crate) unsafe fn move_rest(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
-    // The first call of 1-256 bytes decides NULL folding (STARTUP-1: lazy `mmap_min_addr` read;
+    // The first call of 1-256 bytes decides NULL folding (lazy `mmap_min_addr` read;
     // 129-256 fold too, D-4.55).
     crate::dispatch::resolve_fold_move(n);
     if small(n) {
@@ -601,7 +601,7 @@ pub(crate) unsafe fn move_rest(d: *mut c_void, s: *const c_void, n: usize) -> *m
 /// `cpu::AVX2_COPY_END` (above it `rep movsb` wins for disjoint regions, D-4.14).
 const BULK_SPAN: usize = crate::cpu::AVX2_COPY_END.wrapping_sub(SMALL_MAX.wrapping_add(1));
 
-/// The kernel a large copy, move or fill takes from its entry (MEM-FALLBACK); `Checked` is the
+/// The kernel a large copy, move or fill takes from its entry; `Checked` is the
 /// checked path (`conv`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Bulk {
@@ -621,7 +621,7 @@ pub(crate) enum Bulk {
 }
 
 /// The kernel for a `memmove`/`memcpy` of `n` bytes with the kernels' AVX2 build on or off:
-/// 129 bytes to 64 KiB, AVX2 when it may run (MEM-BULK), otherwise the fallback (MEM-FALLBACK);
+/// 129 bytes to 64 KiB, AVX2 when it may run, otherwise the fallback;
 /// other sizes the checked path.
 #[inline(always)]
 pub(crate) fn bulk_move(n: usize, avx2: bool) -> Bulk {
@@ -643,7 +643,7 @@ pub(crate) fn fallback_move(d: usize, s: usize, n: usize) -> Bulk {
 }
 
 /// The kernel for a disjoint copy of `n` bytes to address `d` from `s` that the AVX2 copy does
-/// not take, on an ERMS CPU after the startup decision (MEMCPY-NONAVX2-THRESHOLD, D-4.14):
+/// not take, on an ERMS CPU after the startup decision (D-4.14):
 /// below `cpu::copy_erms_min()` [`Bulk::Sse2`]; above the AVX2 copy's range [`Bulk::Erms`] from
 /// `cpu::erms_large_from()` (below it `Sse2`: the caller takes the AVX2 copy); otherwise, with a
 /// 64-byte-aligned destination, `Erms` where `conv::erms_placement_ok` accepts the placement
@@ -673,7 +673,7 @@ pub(crate) fn erms_kernel(d: usize, s: usize, n: usize) -> Bulk {
 /// Whether a copy the AVX2 move would take ([`Bulk::Avx2`]) takes `rep movsb`
 /// (`niji_machine_copy_erms_a64`) instead: disjoint regions whose addresses agree modulo 64,
 /// in the CPU class's window `cpu::avx2_erms_from()..cpu::avx2_erms_to()` (empty without one
-/// and before the startup decision; MEMCPY-POLICY-2, D-4.14). Overlapping moves never: `rep
+/// and before the startup decision; D-4.14). Overlapping moves never: `rep
 /// movsb` runs forward only.
 #[inline(always)]
 pub(crate) fn avx2_erms(d: usize, s: usize, n: usize) -> bool {
@@ -681,7 +681,7 @@ pub(crate) fn avx2_erms(d: usize, s: usize, n: usize) -> bool {
 }
 
 /// The kernel for a `memset` of `n` bytes: from 129 bytes, `rep stosb` from its threshold on
-/// ERMS CPUs (MEM-BULK), otherwise the AVX2 fill when it may run (MEM-FALLBACK); else the
+/// ERMS CPUs, otherwise the AVX2 fill when it may run; else the
 /// checked path.
 #[inline(always)]
 pub(crate) fn bulk_fill(n: usize, avx2: bool, erms: bool, erms_min: usize) -> Bulk {
@@ -692,7 +692,7 @@ pub(crate) fn bulk_fill(n: usize, avx2: bool, erms: bool, erms_min: usize) -> Bu
     } else if avx2 {
         Bulk::Avx2
     } else {
-        // MEMSET-4K-SSE2: the SSE2 fill (the baseline; also the level before the startup decision).
+        // The SSE2 fill (the baseline; also the level before the startup decision).
         Bulk::Sse2
     }
 }
@@ -707,7 +707,7 @@ pub(crate) fn bulk_fill(n: usize, avx2: bool, erms: bool, erms_min: usize) -> Bu
 #[allow(unsafe_code)]
 #[inline(always)]
 pub unsafe fn move_bytes(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
-    // The direct entry (machine/fold.S, D-4.22 COPY-FILL): in the products it is `memcpy` and
+    // The direct entry (machine/fold.S, D-4.22): in the products it is `memcpy` and
     // `memmove` themselves; the folded classes run there (a NULL `d` or `s` must reach the load or
     // store that faults on page zero, UB in Rust) and every other size comes back to
     // [`move_rest`]. Proof obligation of the declaration (`ffi`): the caller's contract.
@@ -716,7 +716,7 @@ pub unsafe fn move_bytes(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_v
 }
 
 /// [`move_bytes`] returning `d + n` (`mempcpy`): the direct entry `niji_machine_mempcpy`
-/// (machine/fold.S, WL-HOT-SEQ2), which runs the same folded classes and calls the copy entry for
+/// (machine/fold.S), which runs the same folded classes and calls the copy entry for
 /// every other size.
 ///
 /// # Safety
@@ -757,7 +757,7 @@ pub(crate) unsafe fn fill_rest(d: *mut c_void, c: c_int, n: usize) -> *mut c_voi
     unsafe { fill_large(d, c, n) }
 }
 
-/// The fill entry's sizes above 256 (MEMSET-4K-LOOP): [`fill_rest`] without the fold decision and
+/// The fill entry's sizes above 256: [`fill_rest`] without the fold decision and
 /// the small classes, which only sizes of 64 bytes and fewer need.
 ///
 /// # Safety
@@ -801,16 +801,16 @@ pub(crate) unsafe fn internal_move(d: *mut c_void, s: *const c_void, n: usize) -
         return true;
     }
     if n.wrapping_sub(65) < 192 {
-        // 65-256: the export's straight-line classes without their NULL tests (COPY-256; 144 B,
-        // the fstatat struct, took 85 instructions through `internal_large`). Proof obligation
+        // 65-256: the export's straight-line classes without their NULL tests (avoids the
+        // overhead of `internal_large`, e.g. 85 instructions for a 144 B fstatat struct). Proof
         // of the declaration (`ffi`): 65 <= n <= 256 (tested here), both regions valid and
         // non-NULL (the function's contract with n > 0).
         // UNSAFE(hot-kernel) SAFETY: source and destination regions are valid for `n` bytes and meet the kernel's size/CPU preconditions.
         unsafe { crate::ffi::niji_machine_move_mid(d.cast(), s.cast(), n) };
         return true;
     }
-    // 257 bytes to 64 KiB: the export's kernels (COPY-INTERNAL; the slice path cost 45
-    // instructions more per call).
+    // 257 bytes to 64 KiB: the export's kernels (the slice path costs 45 instructions more
+    // per call).
     if bulk_move(n, false) != Bulk::Checked {
         // UNSAFE(hot-kernel) SAFETY: the function's contract, 129 <= n <= 64 KiB (`bulk_move`).
         #[allow(unsafe_code)]
@@ -880,7 +880,7 @@ pub(crate) unsafe fn internal_fill(d: *mut c_void, c: u8, n: usize) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The small-size compare (MEM-K3, D-4.23) behind `memcmp`, `bcmp` and `__memcmpeq`.
+// The small-size compare (D-4.23) behind `memcmp`, `bcmp` and `__memcmpeq`.
 //
 // COMPARE KERNEL CONTRACT (the one statement every `UNSAFE(hot-kernel)` site of the compare relies
 // on): called with `1 <= n <= CMP_MAX` and `a`, `b` each valid for reading `n` bytes; it reads only
@@ -891,19 +891,19 @@ pub(crate) unsafe fn internal_fill(d: *mut c_void, c: u8, n: usize) -> bool {
 // path compares the whole range once more and its own reads decide, as D-4.21 settles it there.
 //
 // Size classes (loads from both ends may overlap, like the copy's): 65 to 128 bytes four 16-byte
-// blocks from each end (MEM-K5; AVX2: two 32-byte blocks), 33 to 64
+// blocks from each end (AVX2: two 32-byte blocks), 33 to 64
 // bytes two 16-byte blocks from each end, 16 to 32 one; 8 to 15 two big-endian 8-byte words as one
 // 128-bit number, 4 to 7 two 4-byte words as one 64-bit number, 1 to 3 the bytes 0, n/2, n-1 as
 // one 24-bit number. SSE2 only, like the copy.
 // ---------------------------------------------------------------------------------------------
 
-/// The largest size the compare kernel takes: four 16-byte blocks from each end (MEM-K5).
+/// The largest size the compare kernel takes: four 16-byte blocks from each end.
 pub const CMP_MAX: usize = 128;
 
 /// The end of the first size range the entry tests (1 to 64); 65 to [`CMP_MAX`] is the second.
 const CMP_MID: usize = 64;
 
-/// The largest size the compare kernel's long class takes (MEMCMP-ORDER): 64-byte (SSE2) or
+/// The largest size the compare kernel's long class takes: 64-byte (SSE2) or
 /// 128-byte (AVX2) chunks from the start; larger sizes go to the checked path's scanner.
 pub(crate) const CMP_LONG: usize = 2048;
 
@@ -914,14 +914,14 @@ fn sign<T: PartialOrd>(x: T, y: T) -> c_int {
 }
 
 /// -1 or 1 for the order of two different bytes `p != q` (each below 256): the sign of `p - q`,
-/// which fits an `i32`, ORed with 1 (MEM-ENTRY-2: `sub`, `sar`, `or` instead of [`sign`]'s compare
+/// which fits an `i32`, ORed with 1 (`sub`, `sar`, `or` instead of [`sign`]'s compare
 /// and two flag reads; the caller has already compared them).
 #[inline(always)]
 fn order_ne(p: u32, q: u32) -> c_int {
     (i32::from_ne_bytes(p.wrapping_sub(q).to_ne_bytes()) >> 31) | 1
 }
 
-/// The first 8 bytes at `p` as a native word (MEMCMP-HEAD's head probe).
+/// The first 8 bytes at `p` as a native word (the compare kernel's head probe).
 ///
 /// # Safety
 /// `p` is valid for reading 8 bytes.
@@ -937,14 +937,14 @@ unsafe fn head8(p: *const u8) -> u64 {
 }
 
 /// -1 or 1 for the order of two different 8-byte words `x != y` read from memory: the order of
-/// their bytes as big-endian numbers, i.e. of the first byte pair that differs (MEMCMP-HEAD:
+/// their bytes as big-endian numbers, i.e. of the first byte pair that differs (
 /// `bswap` x2, `cmp`, `sbb`, `or`; no index search, no second read of the bytes).
 #[inline(always)]
 fn order_words(x: u64, y: u64) -> c_int {
     c_int::from(u64::from_be(x) < u64::from_be(y)).wrapping_neg() | 1
 }
 
-/// MEMCMP-HEAD's head probe: the order of the first 8 bytes at `a` and `b` when they differ (that
+/// Head probe: the order of the first 8 bytes at `a` and `b` when they differ (that
 /// decides the whole compare), else `None`.
 ///
 /// # Safety
@@ -1026,11 +1026,10 @@ fn low_bit(bits: u64) -> usize {
 /// the K ending at `n` are all loaded and compared, their equality vectors ANDed and tested once
 /// (equal inputs pay nothing more); only an unequal outcome turns the same vectors into bitmaps
 /// of differing bytes: the head's lowest set bit (one `tzcnt`) or, when the head is equal, the
-/// tail's plus its offset `t = n - 16 * K` (MEMCMP-ORDER: no second pass over the bytes; -3: a
-/// branch instead of a variable shift). Bytes the head and tail blocks share are equal in the
-/// tail when the head is, so that is the first difference. No separate
-/// head probe: it cost equal inputs a cycle on Haswell-EP host (MEMCMP-ORDER-3 bench) while the loads are
-/// issued together anyway.
+/// tail's plus its offset `t = n - 16 * K` (no second pass over the bytes; a branch instead
+/// of a variable shift). Bytes the head and tail blocks share are equal in the tail when the
+/// head is, so that is the first difference. No separate head probe: it costs equal inputs a
+/// cycle on Haswell while the loads are issued together anyway.
 ///
 /// # Safety
 /// The compare kernel contract, `n` in that range.
@@ -1050,7 +1049,7 @@ unsafe fn first_ne<const K: usize>(a: *const u8, b: *const u8, n: usize) -> Opti
         if mask(both(e0, f0)) == 0xFFFF {
             return None;
         }
-        // Head block first, else the tail's lowest bit at its offset t (MEMCMP-ORDER-3: a branch,
+        // Head block first, else the tail's lowest bit at its offset t (a branch,
         // not a variable shift - `shl %cl` is 3 uops on Intel; bytes the blocks share are equal
         // when the head is).
         let head = ne_bits16(e0);
@@ -1102,7 +1101,7 @@ unsafe fn first_ne<const K: usize>(a: *const u8, b: *const u8, n: usize) -> Opti
 
 /// The SSE2 long class of the compare kernel, `CMP_MAX < n <= CMP_LONG`: 64-byte chunks from the
 /// start (the last one ending at `n`), each tested once as [`first_ne`]'s 64-byte class; the
-/// first unequal chunk's first differing byte decides (MEMCMP-ORDER).
+/// first unequal chunk's first differing byte decides.
 ///
 /// # Safety
 /// The compare kernel contract, `64 <= n`.
@@ -1110,7 +1109,7 @@ unsafe fn first_ne<const K: usize>(a: *const u8, b: *const u8, n: usize) -> Opti
 #[allow(unsafe_code)]
 #[inline(never)]
 unsafe fn cmp_long(a: *const u8, b: *const u8, n: usize) -> c_int {
-    // Head-first probe (MEMCMP-ORDER-3), once before the loop: a difference in the first 16
+    // Head-first probe, once before the loop: a difference in the first 16
     // bytes is decided without the chunk's other blocks.
     // UNSAFE(hot-kernel) SAFETY: 64 <= n: the block at 0 is inside both regions.
     #[allow(unsafe_code)]
@@ -1208,8 +1207,7 @@ unsafe fn rescan_order(a: *const u8, b: *const u8, n: usize, i: usize) -> c_int 
     0
 }
 
-/// The direct entry's rescan (machine/fold.S `.Lcmp_byte`/`.Lcmp_big_byte`, MEMCMP-MID-2; 17-64 since
-/// MEMCMP-HEAD-2): the byte pair at `i`
+/// The direct entry's rescan (machine/fold.S `.Lcmp_byte`/`.Lcmp_big_byte`): the byte pair at `i`
 /// that a 17-2048-byte block class reported as the first difference was equal on its re-read, so
 /// [`rescan_order`] decides, counted as the Rust classes' rescans are (D-4.21). A position from the
 /// assembly that is too low therefore shows in the self-tests' count instead of being answered
@@ -1228,10 +1226,10 @@ pub(crate) unsafe fn compare_rescan(a: *const c_void, b: *const c_void, n: usize
 }
 
 /// The SSE2 compare classes `16 * K <= n <= 32 * K` (K = 1, 2 or 4) behind the head probe, whose
-/// equal outcome settled bytes 0-7 (MEMCMP-EQ, D-4.47): the probe's word stands in for the block at
+/// equal outcome settled bytes 0-7 (D-4.47): the probe's word stands in for the block at
 /// 0, so the class compares the word at 8 (bytes 8-15; one fused test-and-branch, cheaper than
 /// ORing it into the vector test) and the blocks at 16, ... `16 * (K - 1)` and the K ending at `n` - the
-/// same loads as before, without the block at 0's `pcmpeqb`/`pand` and register copy. Unequal: a
+/// same trailing loads, without the block at 0's `pcmpeqb`/`pand` and register copy. Unequal: a
 /// difference in bytes 8-15 is ordered from the two words already in registers (no index search,
 /// no second read); else the head blocks' lowest differing bit, else the tail's at its offset
 /// `t = n - 16 * K` (bytes before `t` lie below `16 * K`, all equal when the head is).
@@ -1338,7 +1336,7 @@ unsafe fn bytes3(p: *const u8, h: usize, l: usize) -> u32 {
     (x << 16) | (y << 8) | z
 }
 
-/// The compare kernel's 65 to 128 byte class (MEM-K5): the AVX2 build where the CPU has it, else
+/// The compare kernel's 65 to 128 byte class: the AVX2 build where the CPU has it, else
 /// four 16-byte blocks from each end.
 ///
 /// # Safety
@@ -1388,7 +1386,7 @@ unsafe fn cmp_upto64(a: *const u8, b: *const u8, n: usize) -> c_int {
 #[allow(unsafe_code)]
 #[inline(always)]
 unsafe fn cmp_small(a: *const u8, b: *const u8, n: usize) -> c_int {
-    // Head probe first in every class from 8 bytes (MEMCMP-HEAD): most unequal inputs differ in
+    // Head probe first in every class from 8 bytes: most unequal inputs differ in
     // their first 8 bytes (sorted text, keys), and one scalar word compare settles them without the
     // vector unit. Inside each class's branch, so that it costs no size test of its own.
     if n > 32 {
@@ -1463,9 +1461,9 @@ unsafe fn compare_large(a: *const c_void, b: *const c_void, n: usize) -> c_int {
     ret::order(x.and_then(|x| y.map(|y| conv::compare(x, y))))
 }
 
-/// The 65 to [`CMP_MAX`] byte range: the explicit NULL tests (S6 abort, option B on D-4.22), then
-/// the class. Out of line, as [`compare_mid`]; its own entry so that the class pays no second range
-/// test (MEM-ENTRY-2).
+/// The 65 to [`CMP_MAX`] byte range: the explicit NULL tests (S6 abort; Rust entries keep
+/// explicit NULL tests, D-4.22), then the class. Out of line, as [`compare_mid`]; its own entry
+/// so that the class pays no second range test.
 ///
 /// # Safety
 /// `a` and `b` are readable for `n` bytes, `CMP_MID < n <= CMP_MAX`.
@@ -1487,9 +1485,9 @@ unsafe fn compare_upto128(a: *const c_void, b: *const c_void, n: usize) -> c_int
     unsafe { cmp_upto128(a, b, n) }
 }
 
-/// The long class's range, [`CMP_MAX`] to [`CMP_LONG`] bytes: the explicit NULL tests (S6 abort; only
-/// the 1-64 copy and fill classes fold a NULL, owner ruling option B on D-4.22, the compare never
-/// does), then the long class. Out of line: it carries a frame the entry must not pay.
+/// The long class's range, [`CMP_MAX`] to [`CMP_LONG`] bytes: the explicit NULL tests (S6 abort;
+/// Rust entries keep explicit NULL tests, D-4.22), then the long class. Out of line: it carries
+/// a frame the entry must not pay.
 ///
 /// # Safety
 /// `a` and `b` are readable for `n` bytes, `CMP_MAX < n <= CMP_LONG`.
@@ -1527,9 +1525,9 @@ unsafe fn compare_mid(a: *const c_void, b: *const c_void, n: usize) -> c_int {
 #[allow(unsafe_code)]
 #[inline(always)]
 pub unsafe fn compare_bytes(a: *const c_void, b: *const c_void, n: usize) -> c_int {
-    // One range test per class, all on the one register `n - 1` (MEM-ENTRY-2; 0 wraps to the
-    // largest value, the checked path). 1 to 64 first so that its classes pay nothing for the rest
-    // (MEM-K5); the only inline NULL site is its own (a second one cost every size a frame).
+    // One range test per class, all on the one register `n - 1` (0 wraps to the largest value,
+    // the checked path). 1 to 64 first so that its classes pay nothing for the rest; the only
+    // inline NULL site is its own (a second one costs every size a frame).
     let m = n.wrapping_sub(1);
     if m < CMP_MID {
         // Two fused test-and-branch, never taken in a correct program (as the copy).
@@ -1556,7 +1554,7 @@ pub unsafe fn compare_bytes(a: *const c_void, b: *const c_void, n: usize) -> c_i
 }
 
 // ---------------------------------------------------------------------------------------------
-// The equality kernel (MEMCMP-EQ, D-4.41) behind `__memcmpeq`: 0 when `n` bytes at `a` and `b`
+// The equality kernel (D-4.41) behind `__memcmpeq`: 0 when `n` bytes at `a` and `b`
 // are equal, else 1. No first difference is ever located (the equality-only contract of §4.3).
 //
 // EQUALITY KERNEL CONTRACT: called with `1 <= n` and `a`, `b` each valid for reading `n` bytes;
@@ -1708,7 +1706,7 @@ unsafe fn ne_small(a: *const u8, b: *const u8, n: usize) -> c_int {
 }
 
 /// The equality kernel above 64 bytes, and `n == 0`: out of line, with the explicit NULL tests
-/// (S6 abort; the compare never folds a NULL, owner ruling option B on D-4.22).
+/// (S6 abort; Rust entries keep explicit NULL tests, D-4.22).
 ///
 /// # Safety
 /// `a` and `b` are readable for `n` bytes, `n == 0 || CMP_MID < n`.
@@ -1774,8 +1772,8 @@ pub unsafe fn equal_bytes(a: *const c_void, b: *const c_void, n: usize) -> c_int
 }
 
 // ---------------------------------------------------------------------------------------------
-// The direct compare entries (MEMCMP-FOLD; owner ruling 2026-10-10 extending the S6 NULL-folding
-// exception to memcmp, bcmp and __memcmpeq for 8 <= n <= 64; D-4.23 and D-4.41 amendments). In the
+// The direct compare entries (S6 NULL-folding covers memcmp, bcmp and __memcmpeq for
+// 8 <= n <= 64 and 65 <= n <= 2048; D-4.23, D-4.41, D-4.62). In the
 // products `memcmp` and `bcmp`/`__memcmpeq` ARE the assembly entries (machine/fold.S): with folding
 // on, 8 to 64 bytes run the head probe there (a NULL faults on page zero), and only equal heads come
 // back to Rust, to the `*_tail` functions below, with both pointers already read (so non-NULL).
@@ -1811,7 +1809,7 @@ pub unsafe fn equal_direct(a: *const c_void, b: *const c_void, n: usize) -> c_in
 }
 
 /// The compare entry's other cases (0-7 bytes, above 64, folding off): the checked entry with the
-/// explicit S6 NULL tests. A small call also takes the folding decision (STARTUP-1), as the copy's.
+/// explicit S6 NULL tests. A small call also takes the folding decision, as the copy's.
 ///
 /// # Safety
 /// The `memcmp` contract for `n` bytes.
@@ -1825,7 +1823,7 @@ pub(crate) unsafe fn compare_rest(a: *const c_void, b: *const c_void, n: usize) 
     unsafe { compare_bytes(a, b, n) }
 }
 
-/// The compare entry's sizes above [`CMP_MID`] (MEMCMP-SHORT): [`compare_bytes`] without its 1-64
+/// The compare entry's sizes above [`CMP_MID`]: [`compare_bytes`] without its 1-64
 /// range test and without the folding decision, which only 1-64 bytes take ([`compare_rest`]).
 /// The classes keep their explicit S6 NULL tests.
 ///
@@ -1940,7 +1938,7 @@ pub(crate) unsafe fn equal_tail(a: *const c_void, b: *const c_void, n: usize) ->
 
 /// The AVX2 builds of the hot copy and compare kernels' block classes (D-4.25). Copy: 65 to 128
 /// bytes as two 32-byte blocks from each end, against four 16-byte blocks in the SSE2 build: half
-/// the loads and stores. Measured on Haswell (Haswell-EP host, MEM-IFUNC size sweep): faster at 65 and 96
+/// the loads and stores. Measured on Haswell: faster at 65 and 96
 /// bytes, even at 128; an AVX2 copy at 33 to 64 bytes and an AVX2 fill at 33 to 128 bytes were
 /// slower than SSE2 at every size, so they have none.
 ///
@@ -1951,13 +1949,13 @@ pub(crate) unsafe fn equal_tail(a: *const c_void, b: *const c_void, n: usize) ->
 /// `vzeroupper` (it uses YMM registers), so the caller's SSE code pays no transition penalty.
 ///
 /// The compare kernel (D-4.23) has two AVX2 classes: 33 to 64 bytes, two 32-byte blocks (at 0 and
-/// `n - 32`) per region, and 65 to 128 bytes (MEM-K5), four (at 0, 32, `n - 64`, `n - 32`), against
+/// `n - 32`) per region, and 65 to 128 bytes, four (at 0, 32, `n - 64`, `n - 32`), against
 /// four and eight 16-byte blocks per region; the blocks are compared, ANDed and tested once, and
-/// an unequal result reads the first difference from the same vectors (MEMCMP-ORDER); the long
+/// an unequal result reads the first difference from the same vectors; the long
 /// class (129 to `CMP_LONG`) tests 128-byte chunks the same way.
 ///
-/// No value wider than 32 bytes is built; each block is its own local (D-4.13, the debug-build
-/// recursion trap of MEM-K1).
+/// No value wider than 32 bytes is built; each block is its own local (D-4.13, avoiding
+/// debug-build recursion into `memcpy`).
 // In this file because plan S2 permits the hot-kernel category in the `hot` module (`src/hot/`) only.
 pub(crate) mod avx2 {
     // ARCH(x86_64): AVX2 intrinsics (hot-kernel); aarch64 needs a NEON or portable path (A-8)
@@ -1998,7 +1996,7 @@ pub(crate) mod avx2 {
         st!(u, b0);
         st!(t, b1);
         // `black_box`: were the result visibly `d`, the caller would keep `d` in a saved register across
-        // a call (push and pop on every small copy, MEM-IFUNC measured it) instead of tail-calling here.
+        // a call (push and pop on every small copy) instead of tail-calling here.
         core::hint::black_box(d)
     }
 
@@ -2040,9 +2038,9 @@ pub(crate) mod avx2 {
     }
 
     /// The compare kernel's AVX2 block classes, `32 < n <= 128`: the blocks at 0 and `n - 32`
-    /// (33 to 64 bytes) or at 0, 32, `n - 64` and `n - 32` (65 to 128, MEM-K5) ANDed and tested
+    /// (33 to 64 bytes) or at 0, 32, `n - 64` and `n - 32` (65 to 128) ANDed and tested
     /// once (equal inputs pay nothing more); unequal: the same vectors as bitmaps of differing
-    /// bytes, the first set bit read with one `tzcnt`, and that byte pair ordered (MEMCMP-ORDER:
+    /// bytes, the first set bit read with one `tzcnt`, and that byte pair ordered (
     /// no second pass over the bytes).
     ///
     /// # Safety
@@ -2066,7 +2064,7 @@ pub(crate) mod avx2 {
                 return 0;
             }
             // The head block's lowest differing bit, else the tail's at its offset t (bytes the
-            // blocks share are equal in the tail when the head is; MEMCMP-ORDER-3: a branch, not a
+            // blocks share are equal in the tail when the head is; a branch, not a
             // variable shift).
             let h = ne_bits32(e0);
             let i = if h != 0 { super::low_bit(h) } else { t.wrapping_add(super::low_bit(ne_bits32(f1))) };
@@ -2090,7 +2088,7 @@ pub(crate) mod avx2 {
         unsafe { super::order_at(a, b, n, i) }
     }
 
-    /// The compare kernel's AVX2 long class, `128 < n <= CMP_LONG` (MEMCMP-ORDER): 128-byte chunks
+    /// The compare kernel's AVX2 long class, `128 < n <= CMP_LONG`: 128-byte chunks
     /// from the start (the last one ending at `n`), each tested once; the first unequal chunk's
     /// first differing byte decides.
     ///
@@ -2100,7 +2098,7 @@ pub(crate) mod avx2 {
     #[allow(unsafe_code)]
     #[target_feature(enable = "avx2")]
     pub(crate) unsafe fn cmp_long(a: *const u8, b: *const u8, n: usize) -> c_int {
-        // Head-first probe (MEMCMP-ORDER-3), once before the loop.
+        // Head-first probe, once before the loop.
         // UNSAFE(hot-kernel) SAFETY: 128 <= n: the block at 0 is inside both regions.
         #[allow(unsafe_code)]
         let h = ne_bits32(unsafe { eq32(a, b, 0) });

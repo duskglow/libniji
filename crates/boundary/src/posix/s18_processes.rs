@@ -1,5 +1,5 @@
-//! Translation for spec §18: processes. §18.1 (identity) is phase 5; `fork`, `clone` and
-//! `atfork` (§18.2) phase 6; the rest phase 11 (`crate::spawn`, `niji::process`).
+//! Translation for spec §18: processes (§18.1 identity, §18.2 `fork`/`clone`/`atfork`, and
+//! process spawning/control via `crate::spawn` and `niji::process`).
 //!
 //! The identity calls cannot fail. `gettid` is a load from the thread block (0x2d0, D-22.9, D-22.10) in a
 //! thread libniji runs, and the system call elsewhere (D-22.10).
@@ -480,13 +480,13 @@ pub extern "C" fn setns(fd: c_int, nstype: c_int) -> c_int {
 }}
 
 export! { "GLIBC_2.2.5";
-// ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8; A-5 reads the aarch64 export list)
+// ARCH(x86_64): arch_prctl is exported on x86_64 only (A-5 reads the aarch64 export list)
 pub extern "C" fn arch_prctl(code: c_int, addr: c_ulong) -> c_int {
     ret::int(raw::arch_prctl(code, addr))
 }}
 
 export! { "GLIBC_2.2.5";
-// ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8; A-5 reads the aarch64 export list)
+// ARCH(x86_64): arch_prctl is exported on x86_64 only (A-5 reads the aarch64 export list)
 pub extern "C" fn __arch_prctl(code: c_int, addr: c_ulong) -> c_int {
     ret::int(raw::arch_prctl(code, addr))
 }}

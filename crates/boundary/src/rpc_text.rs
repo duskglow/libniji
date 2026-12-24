@@ -1,7 +1,6 @@
 //! §29.1 what the ONC RPC stubs (D-29.5) keep: the `clnt_*err` printer texts and the order
-//! `bindresvport` tries the reserved ports (D-15.7: unchanged). Moved here from the removed
-//! legacy RPC client (LEGACY-RPC-CRATE-REMOVAL); texts byte for byte as black-box probes of the
-//! host glibc print them (RPC-CLIENT, 2026-10-23).
+//! `bindresvport` tries the reserved ports (D-15.7). Texts match black-box probes of glibc
+//! byte for byte.
 
 /// `RPC_CANTSEND`.
 const CANTSEND: i32 = 3;
@@ -190,7 +189,7 @@ mod tests {
         String::from_utf8(b[..n].to_vec()).unwrap()
     }
 
-    // Texts byte for byte as the host glibc prints them (no spec clause; LG-15 probe).
+    // Texts byte for byte as the host glibc prints them (no spec clause).
     #[test]
     fn error_texts() {
         assert_eq!(sperrno(9), "RPC: Program/version mismatch");
@@ -217,7 +216,7 @@ mod tests {
 
     #[test]
     fn reserved_port_order() {
-        // Trace: no spec clause (LG-15 bindresvport: every port of 512..1023 once).
+        // Trace: no spec clause (bindresvport: every port of 512..1023 once).
         let mut p: Vec<u16> = resv_ports(700).collect();
         assert_eq!(p.first(), Some(&700));
         assert_eq!(p.len(), 512);

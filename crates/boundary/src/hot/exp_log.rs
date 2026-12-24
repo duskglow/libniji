@@ -1,8 +1,8 @@
 //! The `double` exp/log family's boundary wrappers (build chosen at startup).
 
-/// The `double` `exp` fast path in its build chosen at startup (MATH-F64-FMA-PATH, D-10.25): the
-/// quick phase with `fast64::exp_nearest` as tier 2 on a miss (D-10.51,
-/// LIBM-F64-EXP-QUICK-WIRE); both builds return the same results bit for bit, the FMA one is
+/// The `double` `exp` fast path in its build chosen at startup (D-10.25): the
+/// quick phase with `fast64::exp_nearest` as tier 2 on a miss (D-10.51);
+/// both builds return the same results bit for bit, the FMA one is
 /// shorter.
 #[inline(always)]
 pub(crate) fn exp_nearest(x: f64) -> Option<f64> {
@@ -37,7 +37,7 @@ fn exp_directed_in<const UP: bool>(x: f64) -> Option<f64> {
     niji_math::fast64::quick::exp_directed::<UP>(x)
 }
 
-/// The `double` `exp` quick phase alone (LIBM-F64-EXP-QUICK, D-10.51) in its build chosen at
+/// The `double` `exp` quick phase alone (D-10.51) in its build chosen at
 /// startup (as [`exp_nearest`]): the correctly rounded result, or `None` when the rounding test
 /// fails (bound and count tests).
 #[cfg(feature = "selftest")]
@@ -106,7 +106,7 @@ pub(crate) fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 }
 
 /// The `double` `exp10` fast path in its build chosen at startup (as [`exp_nearest`]): the quick
-/// phase with `fast64::exp10_nearest` as tier 2 (D-10.64, LIBM-F64-EXP-FAMILY-QUICK).
+/// phase with `fast64::exp10_nearest` as tier 2 (D-10.64).
 #[inline(always)]
 pub(crate) fn exp10_nearest(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -118,7 +118,7 @@ pub(crate) fn exp10_nearest(x: f64) -> Option<f64> {
 }
 
 /// The `double` `log` fast path in its build chosen at startup (as [`exp_nearest`]): the quick
-/// phase with `fast64::log_nearest` as tier 2 on a miss (D-10.51, D-10.60, LIBM-F64-LOG-QUICK).
+/// phase with `fast64::log_nearest` as tier 2 on a miss (D-10.51, D-10.60).
 #[inline(always)]
 pub(crate) fn log_nearest(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -165,9 +165,8 @@ pub(crate) fn log_quick_parts(x: f64) -> Option<(f64, f64)> {
     niji_math::fast64::quick_log::log_quick_parts(x)
 }
 
-/// The `double` `exp2` fast path in its build chosen at startup (as [`exp_nearest`];
-/// LIBM-F64-EXPLOGPOW-TIER): the quick phase with `fast64::exp2_nearest` as tier 2 (D-10.64,
-/// LIBM-F64-EXP-FAMILY-QUICK).
+/// The `double` `exp2` fast path in its build chosen at startup (as [`exp_nearest`]):
+/// the quick phase with `fast64::exp2_nearest` as tier 2 (D-10.64).
 #[inline(always)]
 pub(crate) fn exp2_nearest(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -264,7 +263,7 @@ pub(crate) fn pow_quick(x: f64, y: f64) -> Option<f64> {
     niji_math::fast64::quick_pow::pow_quick(x, y)
 }
 
-/// The `double` `expm1` fast path (LIBM-F64-EXPM1-HYPER-CBRT-TIER) in its build chosen at
+/// The `double` `expm1` fast path in its build chosen at
 /// startup (as [`exp_nearest`]).
 #[inline(always)]
 pub(crate) fn expm1_nearest(x: f64) -> Option<f64> {

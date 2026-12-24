@@ -1,4 +1,4 @@
-//! Translation for spec §22: threads and synchronisation (phase 6).
+//! Translation for spec §22: threads and synchronisation.
 //!
 //! Each export converts its arguments and makes one call into `crate::pthread` (lifecycle,
 //! attributes, keys, naming, scheduling), `crate::cancel` (cleanup buffers) or the
@@ -355,7 +355,7 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 
 // ------------------------------------------------------------------------------ keys (§22.6)
 
-/// STATIC-CXX-THROW-PTHREAD-ONCE: a static link that takes this object (and with it
+/// Link edge ensuring a static link that takes this object (and with it
 /// `__pthread_key_create`, `pthread_getspecific`, `pthread_mutex_lock`, ...) also takes
 /// `pthread_once`, which lives in the C layer's member (machine/once.S, with
 /// `niji_machine_once`). A program's weak references to these names (a compiler runtime's
@@ -365,7 +365,7 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 /// `NIJI_LINK_EDGE_*` is a link edge only (D-22.16): `cargo xtask so` marks its section
 /// `SHF_EXCLUDE` in the archive, so the linker puts the word (and its relocation) in no program
 /// and not in `libc.so.6`, while the undefined symbol still pulls the member. The libresolv
-/// product (LIBRESOLV-OWN-CODE) has no such static: `#[used]` keeps the word through
+/// product has no such static: `#[used]` keeps the word through
 /// `--gc-sections`, and with it the once machinery and the thread state it reaches.
 #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
 #[used]
@@ -760,8 +760,8 @@ pub extern "C" fn pthread_cond_broadcast(c: *mut pthread_cond_t) -> c_int {
 // The pre-2.3.2 condition variables, `pthread_cond_*@GLIBC_2.2.5` (s22_5_c_1_2; layout and
 // mapping in sync.rs, "old condition variables"). Compat-only versions: exported under internal
 // names, which the generated `.symver` stubs in `csys/src/machine/compat_aliases.S` (`cargo xtask
-// compat-gen`, the `behaviour` rows of `spec/abi/compat-plan.tsv`) give the old version, in libc.so.6 only (as `stime`, D-27.4,
-// R15-2); a program linked anew binds the 2.3.2 entries above.
+// compat-gen`, the `behaviour` rows of `spec/abi/compat-plan.tsv`) give the old version, in
+// libc.so.6 only (as `stime`, D-27.4); a program linked anew binds the 2.3.2 entries above.
 crate::internal_entry! {
 /// `pthread_cond_init@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_pthread_cond_init(c: *mut u64, attr: *const pthread_condattr_t) -> c_int {
@@ -1086,7 +1086,7 @@ pub extern "C" fn call_once(flag: *mut once_flag, func: usize) {
 // The functions machine/once.S calls (hidden there; unmangled `niji_` names, never exported).
 
 // UNSAFE(export): called by niji_machine_once (csys/src/machine/once.S) before the routine;
-// permitted here by ruling #406 (xtask policy ONCE_HELPERS).
+// allowed by xtask policy ONCE_HELPERS.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
@@ -1099,7 +1099,7 @@ pub extern "C" fn niji_once_begin(once: *mut pthread_once_t, init: usize, record
 }
 
 // UNSAFE(export): called by niji_machine_once (csys/src/machine/once.S) after the routine
-// returned; permitted here by ruling #406 (xtask policy ONCE_HELPERS).
+// returned; allowed by xtask policy ONCE_HELPERS.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
 #[allow(clippy::not_unsafe_ptr_arg_deref, reason = "a C entry point: the C caller vouches for the pointers")]
@@ -1112,7 +1112,7 @@ pub extern "C" fn niji_once_end(once: *mut pthread_once_t, record: *mut [usize; 
 }
 
 // UNSAFE(export): the personality the unwinder calls for niji_machine_once's frame (named by
-// csys/src/machine/once.S's call-frame information); permitted here by ruling #406.
+// csys/src/machine/once.S's call-frame information); allowed by xtask policy ONCE_HELPERS.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
 /// The personality routine of niji_machine_once's frame (`sync::once_personality`).
@@ -1120,7 +1120,7 @@ pub extern "C" fn niji_once_personality(version: c_int, actions: c_int, _class: 
     sync::once_personality(version, actions)
 }
 
-// The functions machine/guard.S calls (OD-6 revised: library code that calls C callbacks).
+// The functions machine/guard.S calls (library code that calls C callbacks).
 
 /// The state of one [`guarded`] call, in the caller's frame.
 struct GuardFrame<'a, S, B, R> {
@@ -1153,7 +1153,7 @@ extern "C" fn guard_undo<S, B, R>(f: usize) {
     (f.undo)(&mut *f.state);
 }
 
-/// Run `body(state)` in machine/guard.S's frame (OD-6 revised, S11): a C++ exception (or a forced
+/// Run `body(state)` in machine/guard.S's frame (S11): a C++ exception (or a forced
 /// unwind) thrown by a C callback the body calls reaches the C caller, as in glibc, and `undo`
 /// runs on the way, during the unwinder's cleanup phase, to put `state` (what the body would
 /// otherwise have cleaned up or completed) back in order. The body's Rust frames have no

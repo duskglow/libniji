@@ -1,7 +1,7 @@
 //! Translation for spec §7: locales (§7.1–7.4), `strfmon` (§7.5) and the message catalogs
 //! (§7.7, §7.8). Locale objects, the global locale and the per-thread choice are `crate::locale`
 //! (D-7.7, D-7.8); the catalogs are `crate::catalog` (D-7.5, D-7.6). `rpmatch` (§7.6) matches with
-//! the regular expressions of phase 12 (D-7.9; missed there, added in the validation stage, T2).
+//! `crate::regex` (D-7.9).
 
 use niji_abi::ctypes::{c_char, c_int, c_ulong, c_void, locale_t, size_t, ssize_t};
 

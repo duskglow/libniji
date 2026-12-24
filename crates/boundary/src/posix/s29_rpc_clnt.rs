@@ -1,4 +1,4 @@
-//! §29.1 ONC RPC client side as failing stubs (D-29.5, owner rulings R13 and 2026-10-27).
+//! §29.1 ONC RPC client side as failing stubs (D-29.5).
 //!
 //! libniji does not implement the ONC RPC client or the port mapper calls. Every name stays
 //! exported at its compat version so an old program still loads; a call fails at once, opens no

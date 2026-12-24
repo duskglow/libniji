@@ -1,4 +1,4 @@
-//! The process-wide state of spec §1 and §2.4–§2.5 behind the C interface (IP-9, IP-13; D-1.2,
+//! The process-wide state of spec §1 and §2.4–§2.5 behind the C interface (D-1.2,
 //! D-1.3, D-1.5): the exit-handler registries, the environment's bookkeeping, the auxiliary
 //! vector, `exit`, and the fatal diagnostics.
 //!
@@ -87,7 +87,7 @@ fn env() -> EnvState<'static> {
     EnvState { environ: &ffi::environ, owned: &ENV_OWNED, cap: &ENV_CAP }
 }
 
-/// `getenv(name)`: the address of the value. The C layer scans the array in one call (PJ-8;
+/// `getenv(name)`: the address of the value. The C layer scans the array in one call (
 /// the semantics of `environ::getenv_bounded`); Rust re-reads the entry it reported as far as
 /// `name` and the `=` (`settle_getenv`).
 pub fn getenv(name: &[u8]) -> Option<usize> {
@@ -95,9 +95,9 @@ pub fn getenv(name: &[u8]) -> Option<usize> {
     if cfg!(feature = "selftest") {
         settle_getenv(name, p)
     } else {
-        // ENV-SCAN: the scanner's answer is an entry whose bytes it compared one by one as it
-        // read them (`name`, then `=`), so it is a correct answer for a call racing a writer
-        // (D-4.14 as amended: the same ruling as `strlen`). The selftest build re-reads it.
+        // The scanner's answer is an entry whose bytes it compared one by one as it read them
+        // (`name`, then `=`), so it is a valid answer for a call racing a writer (D-4.14, same
+        // contract as `strlen`). The selftest build re-reads it.
         Some(p.saturating_add(name.len()).saturating_add(1))
     }
 }
@@ -106,7 +106,7 @@ pub fn getenv(name: &[u8]) -> Option<usize> {
 /// (readable: the caller measured the string), 0 for none. The scanner's answer as it is; the
 /// selftest build never comes here (it takes [`getenv`], which re-reads the entry).
 pub(crate) fn getenv_raw(name: *const u8, len: usize) -> usize {
-    // ENVIRON-TABLE-CONTRACT: one load and a branch while the contract is off (the default).
+    // One load and a branch while the environ table contract is off (the default).
     if TABLE_ON.load(Relaxed)
         && let Some(a) = table_getenv(name.addr(), len)
     {
@@ -287,7 +287,7 @@ fn with_env<T>(al: Alloc<'_>, f: impl for<'id> FnOnce(&EnvState<'static>, &mut c
     })
 }
 
-/// One environment variable's lookup remembered across calls (GETTEXT-ENV-SCAN, ruling #504):
+/// One environment variable's lookup remembered across calls:
 /// `gettext` asks for `LANGUAGE` at every call, and a scan costs the whole environment (11,000
 /// instructions with 2,000 entries). Words: [`ENV_VALUES`] and `environ` when it
 /// was remembered, the slot index and the entry address (0: no entry).
@@ -297,7 +297,7 @@ fn with_env<T>(al: Alloc<'_>, f: impl for<'id> FnOnce(&EnvState<'static>, &mut c
 /// `setenv` of the same name: that call's own scan found no earlier entry for it). A found
 /// entry's slot is read again and its name compared again (`conv::env_find_from`: one scanner
 /// call that compares the slot's entry first, and the hit only when that entry is its answer;
-/// GETTEXT-MEMO-HIT-COST, so a hit costs no more than a short scan), so a slot the program
+/// so a hit costs no more than a short scan), so a slot the program
 /// stored a new pointer into, and a `putenv` string it edited in place, are seen.
 /// Anything else scans. Not seen until this library's next environment writer call (or a change
 /// of `environ`): a name the program made appear by a direct store into another slot, or by
@@ -325,7 +325,7 @@ impl EnvMemo {
             if !found && fresh {
                 return None;
             }
-            // The fresh hit (GETTEXT-MEMO-HIT-COST-2): no writer call since the slot was remembered,
+            // The fresh hit: no writer call since the slot was remembered,
             // so the scanner's answer from that slot is the hit when it is the remembered entry
             // itself (one compare with a word already loaded; a pointer the program stored into
             // the slot since is another address and scans). After one writer call that replaced
@@ -525,7 +525,7 @@ pub fn secure() -> bool {
 
 /// [`secure`] at the program's start under the loader: the vector's answer stored without reading
 /// the cell first, so its untouched page takes one write fault, not a read fault and then a write
-/// fault (DYN-START-FAULTS-LOADER). The same answer as [`secure`].
+/// fault. The same answer as [`secure`].
 pub(crate) fn secure_at_start() -> bool {
     match auxval(AT_SECURE) {
         Some(v) => {
@@ -612,7 +612,7 @@ pub fn run_thread_dtors() {
 /// including those registered meanwhile (a static program's `.fini_array` and `_fini` are one
 /// of them, registered at startup), then every stream's pending output is written (§12.1), then
 /// the whole process ends.
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 pub fn exit(status: i32) -> ! {
     run_thread_dtors();
@@ -630,7 +630,7 @@ pub fn quick_exit(status: i32) -> ! {
 /// `__cxa_finalize(dso)`.
 pub fn finalize(dso: usize) {
     KernelPages::with(|pages| exit_handlers::finalize(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, pages, dso, &mut conv::CCalls));
-    // The module's `pthread_atfork` handlers go too (DL-17, DL-ATFORK-FINALIZE).
+    // The module's `pthread_atfork` handlers go too.
     crate::fork::forget_dso(dso);
 }
 
@@ -683,7 +683,7 @@ pub fn libm_panicked() -> ! {
     fatal::fatal(&CSys, &[b"niji: internal error in libm\n"], crate::ret::trap)
 }
 
-/// The libresolv product's panic handler (LIBRESOLV-OWN-CODE): a diagnostic, then abort, as libm's
+/// The libresolv product's panic handler: a diagnostic, then abort, as libm's
 /// (`ret::abort`: libc.so.6's, which keeps the process's record of its first abort, D-1.15).
 pub fn libresolv_panicked() -> ! {
     fatal::message(&CSys, &[b"niji: internal error in libresolv\n"]);

@@ -107,7 +107,7 @@ fn read_head(bytes: &[u8]) -> Result<(usize, u64, u32, u32, &[u8]), ReError> {
 fn compile_block(pattern: &[u8], syn: u64) -> Result<(usize, usize, usize, bool), ReError> {
     let handle = locale::current_handle();
     let prog = regex::compile(pattern, syn, locale::by_handle(handle))?;
-    // An end-anchored literal `L$` (RE-SO-3) stores `L` and a '\n' as its lead, whole flag 3
+    // An end-anchored literal `L$` stores `L` and a '\n' as its lead, whole flag 3
     // (`regex::end_prefilter` settles its searches); any other pattern its required bytes.
     // Flags 1 and 3 promise a pattern without subexpressions (`gnu_search` fills the registers of
     // a prefilter match without the program, D-14.17).
@@ -251,7 +251,7 @@ pub fn regexec(preg: Option<&regex_t>, string: usize, nmatch: usize, pmatch: usi
             let opts = Options { not_bol: eflags & REG_NOTBOL != 0, not_eol: eflags & REG_NOTEOL != 0, newline_anchor: bits(re) & NEWLINE_ANCHOR != 0, budget: budget(), ..Options::default() };
             // The window ends where the subject does (`eo`): a plain string's earliest occurrence is its
             // match, and without the required bytes there is none.
-            // When the bytes begin every match, the engine starts at their first occurrence (RE-SEARCH-2).
+            // When the bytes begin every match, the engine starts at their first occurrence.
             let pre = pre_answer(lead, leading, end, subject, so, &opts);
             let first = if let Prefilter::From(k) = pre { k } else { so };
             let r = match pre {
@@ -532,13 +532,13 @@ pub fn gnu_search(buffer: Option<&mut regex_t>, a: GnuArgs, regs: Option<&mut st
     let v = bits(b);
     let opts = Options { not_bol: v & NOT_BOL != 0, not_eol: v & NOT_EOL != 0, newline_anchor: v & NEWLINE_ANCHOR != 0, budget: budget(), ..Options::default() };
     let fill = regs.is_some() && v & NO_SUB == 0;
-    // The required bytes first, as regexec (D-14.10; RE-SEARCH): absent from the text a match
+    // The required bytes first, as regexec (D-14.10): absent from the text a match
     // could lie in (`subject[window.first..]`) = no match; a plain string's earliest occurrence
     // is its match when it starts in a forward window (and none starts there otherwise). A
     // backward window and a translate table leave the search to the engine.
     let lead = if b.translate == 0 { lead } else { None };
     // When the bytes begin every match, a forward search starts at their first occurrence
-    // (RE-SEARCH-2: on input where every line matches, the prefilter's scan then replaces the
+    // (on input where every line matches, the prefilter's scan replaces the
     // engine's scan of the bytes before it instead of adding to it).
     let pre = pre_answer(lead, leading, end, subject, window.first, &opts);
     #[cfg(feature = "selftest")]

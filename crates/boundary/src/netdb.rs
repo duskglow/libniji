@@ -1,4 +1,4 @@
-//! The C conventions of spec §16.1–16.3, §16.5 and §16.6 (phase 10, part 3; D-16.1, D-16.2):
+//! The C conventions of spec §16.1–16.3, §16.5 and §16.6 (D-16.1, D-16.2):
 //! `h_errno`, the `struct hostent`/`netent`/`servent`/`protoent`/`rpcent`/`aliasent` results,
 //! the netgroup enumeration, `getaddrinfo`'s list and `getnameinfo`'s texts. The lookups are
 //! `niji_legacy::{nss, netdb_compat, gai}` through the process's switch; the exports in
@@ -14,7 +14,7 @@
 //! cannot take). Their `_r` forms return 0 for an entry that is not there (`*result` NULL), the
 //! error number otherwise (`EAGAIN` for `TRY_AGAIN`), and `ENOENT` at the end of an enumeration
 //! (`HOST_NOT_FOUND`). The other databases return NULL (errno unchanged) for an entry that is
-//! not there and at the end of an enumeration (`_r`: `ENOENT`, `errno` unchanged; #409).
+//! not there and at the end of an enumeration (`_r`: `ENOENT`, `errno` unchanged).
 //!
 //! **`getaddrinfo`** returns one caller-owned block holding every entry, its socket address and
 //! the canonical name (`freeaddrinfo` frees the block; NULL is accepted).
@@ -290,7 +290,7 @@ fn own_found(r: Answer<KResult<usize>>) -> KResult<usize> {
 }
 
 /// A non-`_r` enumeration step of the databases without `h_errno`: NULL with `errno` unchanged
-/// at the end (#409).
+/// at the end.
 fn own_next(r: KResult<Option<KResult<usize>>>) -> KResult<usize> {
     users::next_entry(r)
 }
@@ -398,7 +398,7 @@ pub fn gethostent_r(out: Option<&mut struct_hostent>, buf: KResult<&mut [u8]>, r
     r_form(out, buf, result, herr, true, |buf, base| ended(with_ctx(|c| netdb::next_host(&c, |l| step_r(l, buf, base, pack_host_line)))))
 }
 
-// ------------------------------------------------------------------------------ libresolv compat (LG-7)
+// ------------------------------------------------------------------------------ libresolv compat
 
 /// The `_gethtent` cursor: its own position in the hosts file, apart from `gethostent`'s.
 pub(crate) static HT_CURSOR: cursors::Cursor = cursors::Cursor::new();

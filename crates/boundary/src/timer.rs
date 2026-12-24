@@ -23,7 +23,7 @@
 //! `sigev_notify_attributes`), which calls the function with `sigev_value`. The thread is made
 //! with the timer's attributes (a copy taken at `timer_create`: stack size, stack address,
 //! guard size, scheduling, affinity), always detached whatever the attributes say (POSIX
-//! leaves a joinable one undefined; nobody could join it; owner ruling 2026-10-04), and with
+//! leaves a joinable one undefined; nobody could join it), and with
 //! every signal blocked (glibc's observed mask), so a notification thread never takes a process
 //! signal. The helper does not count as a running thread (`thread::create_service`).
 //!
@@ -39,20 +39,20 @@
 //! the descriptor's counter and become the next notification, whose overrun count
 //! (`timer_getoverrun`) is the expirations beyond the first; `timer_settime` clears the count
 //! (and drops expirations still owed by the previous setting), as the reference's timers do
-//! whether the new setting arms or disarms (probe 2026-10-20). This is the rule POSIX gives
+//! whether the new setting arms or disarms. This is the rule POSIX gives
 //! signals (one pending notification per timer, the rest counted as overruns); glibc instead
 //! starts a thread for every expiration, so slow functions run concurrently (a deliberate
 //! difference).
 //!
 //! **A notification thread that cannot be created** (a thread limit, memory) is retried, with
 //! a back-off that doubles from 10 ms up to 1 s, until a thread starts or the timer is deleted
-//! (owner ruling #269; glibc drops the expiry silently: a deliberate difference). Meanwhile the
+//! (glibc drops the expiry silently: a deliberate difference). Meanwhile the
 //! descriptor stays disarmed and its expirations accumulate, so the notification that finally
 //! starts counts them all in its overrun. `timer_settime` drops a pending retry (its
 //! expirations were the previous setting's) and arms the descriptor for the new setting;
 //! `timer_delete` cancels it. The retries are the helper's: it waits with a timeout only while
 //! one is pending. Each failure episode (first refusal to the next start) is noted once, in a
-//! counter a test reads (`selftest`); the library has no diagnostic channel to report it.
+//! counter a test reads (`selftest`) and on `NIJI_DIAG=timers` (D-2.9) when enabled.
 //! A notification that waited for its caller-supplied stack and then could not be started
 //! (`crate::stacks` hands it back: [`abandoned`]) takes the same retry, its expirations owed:
 //! re-arming the descriptor alone would lose a one-shot timer's notification for good, since
@@ -60,7 +60,7 @@
 //! through an `eventfd` in its set, made with the first timer whose attributes name a stack
 //! (only those can be queued; the other timers' path is unchanged).
 //!
-//! **Message-queue and AIO notifications retry here too** (owner ruling #680, extending #269):
+//! **Message-queue and AIO notifications retry here too:**
 //! a `SIGEV_THREAD` notification of `mq_notify` or of an AIO request whose thread cannot be
 //! started, at once or after waiting for its stack, keeps its record and is retried with the same
 //! back-off ([`back_off`]) by this helper ([`retry_others`]): it is delivered late, never lost and
@@ -70,7 +70,7 @@
 //! ([`retry_soon`]). The helper and its wake-up descriptor are made with a module's first
 //! `SIGEV_THREAD` registration or request ([`retry_helper`]), since a helper made only when a
 //! thread was just refused would most likely be refused too. Until something fails, the helper
-//! sleeps as before and the delivery paths are unchanged.
+//! sleeps normally and the delivery paths are unaffected.
 //!
 //! **Deletion.** `timer_delete` takes the timer out of the set and frees its record under the
 //! lock. A notification whose function has not started finds its timer gone and does nothing;
@@ -173,7 +173,7 @@ const MISSED: usize = 7;
 /// `timerfd_settime` and, done, moves the generation and counts itself out (lock-free); the
 /// helper reads the descriptor only while no setting is in progress, and a setting begun
 /// during that read waits until it ends (one non-blocking `read` by a thread that runs no
-/// signal handler: async-signal-safe). A count is then wholly one generation's (#544).
+/// signal handler: async-signal-safe). A count is then wholly one generation's.
 const SETS: usize = 8;
 /// [`SETS`]: the helper is reading the descriptor.
 const READING: usize = 1;
@@ -190,11 +190,10 @@ const READ_YIELDS: usize = 64;
 /// [`READ_DEFER_FIRST_NS`] up to [`READ_DEFER_CEILING_NS`] (about 2.3 s in all), before it reads
 /// anyway. A setting can be in progress after its `timerfd_settime`, with its expiry already in
 /// the descriptor: a count read then may be the new setting's, yet would be taken as the
-/// previous one's and dropped when its thread is refused (SIGEV-TIMER-RACE: 64 yields were too
-/// short for a setter preempted on a loaded host). The setting arms the descriptor again when
-/// it ends (it takes the retry). Only a setting that never ends (its thread left it by
-/// `longjmp` from a signal handler) meets the read made anyway: as before #544, its count is
-/// then taken as the previous setting's.
+/// previous one's and dropped when its thread is refused (64 yields is too short for a setter
+/// preempted on a loaded host). The setting arms the descriptor again when it ends (it takes
+/// the retry). Only a setting that never ends (its thread left it by `longjmp` from a signal
+/// handler) meets the read made anyway; its count is then taken as the previous setting's.
 const READ_DEFERS: usize = 16;
 const READ_DEFER_FIRST_NS: usize = 1_000_000;
 const READ_DEFER_CEILING_NS: usize = 256_000_000;
@@ -307,7 +306,7 @@ pub fn delete(t: usize) -> KResult<()> {
             if let Some(w) = r.get(SERIAL_NO) {
                 w.store(0, SeqCst);
             }
-            // A pending retry is cancelled (owner ruling #269).
+            // A pending retry is cancelled.
             set(r, RETRY, 0);
             // Wait out the lock-free users that matched the serial before it was cleared.
             while r.get(USERS).is_some_and(|w| w.load(SeqCst) != 0) {
@@ -372,15 +371,13 @@ fn settime_thread(serial: usize, flags: i32, new: &Itimerspec) -> KResult<Itimer
         trace(2, 0);
         #[cfg(feature = "selftest")]
         held_set_late();
-        // A notification waiting for a retry is dropped (owner ruling #269): its
-        // expirations were the previous setting's. Whoever clears the flag owns the
-        // descriptor, so it is armed again here for the new setting. This is done while the
-        // setting is still in progress, before the generation moves: until then the helper
-        // reads nothing of the new setting (it puts its reads off), so a retry taken here is
-        // a put-off read or a previous setting's. Taken after the move, it could be the new
-        // setting's own refused expiry, already read from the descriptor: dropped with it, the
-        // setting was never notified (SIGEV-TIMER-RACE-2, part 1 of
-        // `timer_set_while_the_helper_reads` under load).
+        // A notification waiting for a retry is dropped: its expirations were the previous
+        // setting's. Whoever clears the flag owns the descriptor, so it is armed again here for
+        // the new setting. This is done while the setting is still in progress, before the
+        // generation moves: until then the helper reads nothing of the new setting (it puts its
+        // reads off), so a retry taken here is a put-off read or a previous setting's. Taken
+        // after the move, it could be the new setting's own refused expiry, already read from
+        // the descriptor, and dropping it would lose the new setting's notification.
         let took = r.get(RETRY).is_some_and(|w| w.swap(0, SeqCst) != 0);
         trace(4, usize::from(took));
         if took
@@ -458,7 +455,7 @@ fn create_thread(al: Alloc<'_>, clock: i32, e: &SigEvent, attr: Option<&[AtomicU
         Errno::EINVAL => Errno::EOPNOTSUPP,
         e => resource(e),
     })?;
-    // Kept until `timer_delete`: never a standard descriptor (validation T12).
+    // Kept until `timer_delete`: never a standard descriptor.
     let fd = niji::io::above_standard(&CSys, fd).map_err(resource)?;
     let made = {
         let _g = LOCK.lock(&CSys);
@@ -542,7 +539,7 @@ fn helper() -> KResult<Fd> {
     if let Some(ep) = epoll() {
         return Ok(ep);
     }
-    // Kept for the life of the process: never a standard descriptor (validation T12).
+    // Kept for the life of the process: never a standard descriptor.
     let ep = CSys.epoll_create1(EPOLL_CLOEXEC).and_then(|ep| niji::io::above_standard(&CSys, ep)).map_err(resource)?;
     let a = Attr { detached: true, stack_size: HELPER_STACK, sigmask: Some(APP_SIGNALS), ..Attr::default() };
     if let Err(e) = thread::create_service(&a, helper_addr(), usize::try_from(ep.raw()).unwrap_or(0)) {
@@ -560,7 +557,7 @@ fn waker(ep: Fd) -> KResult<Fd> {
     if fd >= 0 {
         return Ok(Fd::new(fd));
     }
-    // Kept for the life of the process: never a standard descriptor (validation T12).
+    // Kept for the life of the process: never a standard descriptor.
     let fd = CSys.eventfd2(0, EFD_CLOEXEC | EFD_NONBLOCK).and_then(|fd| niji::io::above_standard(&CSys, fd))?;
     let ev = EpollEvent { events: EPOLLIN, data: WAKE_TOKEN };
     if let Err(e) = CSys.epoll_ctl(ep, EPOLL_CTL_ADD, fd, Some(&ev)) {
@@ -609,7 +606,7 @@ extern "C" fn helper_main(ep: usize) -> usize {
     let ep = Fd::new(i32::try_from(ep).unwrap_or(-1));
     let mut events = [EpollEvent::default(); 16];
     loop {
-        // Without a pending retry the helper sleeps until an expiry, as before.
+        // Without a pending retry the helper sleeps until an expiry.
         let mut timeout = if RETRYING.load(Relaxed) { retry_due(al, ep) } else { -1 };
         if OTHERS.swap(false, SeqCst) {
             timeout = match (timeout, retry_others(al)) {
@@ -880,7 +877,7 @@ pub(crate) fn hold_sets(on: bool) {
 
 /// While set, a `timer_settime` of a `SIGEV_THREAD` timer waits after its `timerfd_settime`
 /// and before it is done (`selftest` only): the new setting's expiry is in the descriptor while
-/// the setting is still in progress (SIGEV-TIMER-RACE).
+/// the setting is still in progress.
 #[cfg(feature = "selftest")]
 static HOLD_SET_LATE: AtomicBool = AtomicBool::new(false);
 /// Reads the helper made anyway with a setting in progress ([`READ_DEFERS`]; `selftest` only).
@@ -907,7 +904,7 @@ pub(crate) fn hold_sets_late(on: bool) {
 /// While set, a `timer_settime` of a `SIGEV_THREAD` timer waits after it is done with the
 /// timer's state and before it returns (`selftest` only): the helper reads and handles the new
 /// setting's expiry meanwhile, so a retry it schedules is the new setting's own
-/// (SIGEV-TIMER-RACE-2: a setter that took the retry after this point dropped it).
+/// (a setter taking the retry after this point would drop it).
 #[cfg(feature = "selftest")]
 static HOLD_SET_DONE: AtomicBool = AtomicBool::new(false);
 /// Settings that counted themselves in while the helper was inside a read (`selftest` only).
@@ -956,7 +953,7 @@ pub(crate) fn held_sets() -> (usize, usize) {
     (HELD_SETS.load(Acquire), DEFERRED_READS.load(Acquire))
 }
 
-/// Whose notification a retry is (owner rulings #269, #680): each keeps its own records and
+/// Whose notification a retry is: each keeps its own records and
 /// failure episodes; the back-off and the helper running the retries are shared.
 #[derive(Clone, Copy)]
 pub(crate) enum Notifier {
@@ -976,8 +973,8 @@ impl Notifier {
     }
 }
 
-/// Under the owner's lock, for a notification whose thread could not be created (owner rulings
-/// #269, #680): the delay before the next attempt, kept in `r[i]`, which doubles from
+/// Under the owner's lock, for a notification whose thread could not be created:
+/// the delay before the next attempt, kept in `r[i]`, which doubles from
 /// [`RETRY_FIRST_NS`] up to [`RETRY_CEILING_NS`] within a failure episode (the first refusal
 /// begins one).
 pub(crate) fn back_off(r: &[AtomicUsize], i: usize, who: Notifier) -> usize {
@@ -1108,7 +1105,7 @@ static EPISODES: [[AtomicUsize; 2]; 3] = [const { [AtomicUsize::new(0), AtomicUs
 
 /// Note an episode's start or end (called on the failure path and on the first start after it
 /// only): counted in `selftest` builds, and for a timer reported on the diagnostic channel's
-/// `timers` topic (`NIJI_DIAG=timers`, D-2.9, owner ruling #422) when it is on.
+/// `timers` topic (`NIJI_DIAG=timers`, D-2.9) when it is on.
 fn note_episode(who: Notifier, e: Episode) {
     #[cfg(feature = "selftest")]
     if let Some(c) = EPISODES.get(who.index()).and_then(|k| {
@@ -1170,7 +1167,7 @@ pub(crate) fn thread_ending(start: usize, arg: usize) {
 
 /// A notification of `start(arg)` that waited for its caller-supplied stack and then could not
 /// be started (`crate::stacks`): for a timer's, its expirations stay owed and the notification is
-/// retried as one whose thread could not be created at once (owner ruling #269), the helper
+/// retried as one whose thread could not be created at once, the helper
 /// woken for it ([`WAKE`]). Re-arming the descriptor alone would lose a one-shot timer's
 /// notification: nothing more expires. A `timer_settime` since the launch drops the owed
 /// expirations at the retry ([`MISSED_GEN`]).

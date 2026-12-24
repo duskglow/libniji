@@ -2,7 +2,7 @@
 
 use super::sqrtsd;
 
-/// The `float` asinh and acosh fast paths (LIBM-F32-HYPERBOLIC-4) with their square root
+/// The `float` asinh and acosh fast paths with their square root
 /// issued inline by [`sqrtsd`] (in `hot`) (niji-math forbids `unsafe` and so cannot issue it; its
 /// own root, [`niji_math::fast32::asinh_nearest_sqrt`]'s fallback, is about 20 dependent
 /// operations). A correctly rounded root is within the cores' proved bound, so the result is
@@ -19,8 +19,7 @@ pub(crate) fn acoshf_nearest(x: f32) -> Option<f32> {
 }
 
 /// The `double` `sinh` fast path in its build chosen at startup (as [`super::exp_nearest`]): the
-/// quick phase on the exp kernel (D-10.70, LIBM-F64-HYPERB-QUICK), then tier 2
-/// (LIBM-F64-EXPM1-HYPER-CBRT-TIER) out of line.
+/// quick phase on the exp kernel (D-10.70), then tier 2 out of line.
 #[inline(always)]
 pub(crate) fn sinh_nearest(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -53,7 +52,7 @@ pub(crate) fn tanh_nearest(x: f64) -> Option<f64> {
     niji_math::fast64::quick::tanh_tiered(x)
 }
 
-/// The `double` `asinh` quick phase (D-10.65, LIBM-F64-INVHYP-QUICK) in its build chosen at
+/// The `double` `asinh` quick phase (D-10.65) in its build chosen at
 /// startup (as [`super::exp_nearest`]), with its square root issued inline by [`sqrtsd`]: the
 /// correctly rounded result, or `None` (a miss, or outside the quick ranges), and the caller runs
 /// the accurate path (tier 2, unchanged).

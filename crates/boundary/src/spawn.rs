@@ -432,7 +432,7 @@ pub fn waitid(idtype: i32, id: u32, info: Option<&mut niji_kernel::uapi::SigInfo
 /// `pidfd_getpid(fd)`: the `Pid:` line of `/proc/self/fdinfo/<fd>`. `EBADF` for a descriptor
 /// that is not open or not a pidfd, `ESRCH` once the process has been reaped, `EREMOTE` when it
 /// is outside the caller's PID namespace; `ENOSYS` for an open descriptor without `/proc`
-/// (OD-5: the kernel has no other way to tell before Linux 6.13).
+/// (the kernel has no other way to tell before Linux 6.13).
 pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
     let n = u32::try_from(fd).map_err(|_| Errno::EBADF)?;
     let mut path = [0u8; 40];
@@ -459,7 +459,7 @@ pub fn pidfd_getpid(fd: i32) -> KResult<i32> {
         len = len.saturating_add(1);
     }
     let p = KStr::from_nul_terminated(path.get(..=len).ok_or(Errno::EBADF)?)?;
-    // ENOENT: the descriptor is not open, or there is no `/proc` (OD-5); an open descriptor
+    // ENOENT: the descriptor is not open, or there is no `/proc`; an open descriptor
     // then cannot be asked, which is ENOSYS rather than a wrong EBADF.
     let file = CSys.openat(Fd::CWD, p, O_RDONLY | O_CLOEXEC, 0).map_err(|e| match e {
         Errno::ENOENT if CSys.fcntl_int(Fd::new(fd), FcntlInt::GetFd, 0).is_ok() => Errno::ENOSYS,

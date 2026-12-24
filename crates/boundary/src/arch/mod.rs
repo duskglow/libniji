@@ -1,10 +1,10 @@
-//! The loader's architecture seam in the boundary (plan/ph14/design.md §0a, L14-13): the
+//! The loader's architecture seam in the boundary (`plan/ph14/design.md` §0a): the
 //! thread-pointer write and the declarations of the loader's machine primitives and its linked-in build
 //! tag. Feature `ld`.
 //! Nothing else in the loader's boundary code names an architecture.
 
 /// Make `tb` the calling thread's thread pointer (design §0a "Thread pointer"). The loader's
-/// provisional block (L14-2) is installed with this before any `%fs`-relative access can happen.
+/// provisional block is installed with this before any `%fs`-relative access can happen.
 ///
 /// # Errors
 ///
@@ -18,7 +18,7 @@ pub(crate) fn set_thread_pointer(tb: usize) -> niji_kernel::errno::KResult<()> {
 /// "Machine primitives", program entry transfer). The caller has mapped and relocated the program
 /// and laid out argc, argv, envp and the auxiliary vector from `sp` as the kernel does. `fini` is
 /// the termination function the program registers with `atexit` (psABI process initialisation;
-/// 0 = none): the loader's destructor pass (DL-11, D-27.19).
+/// 0 = none): the loader's destructor pass (D-27.19).
 // UNSAFE(extern): transfers execution to the loaded program entry point via assembly primitive.
 #[allow(unsafe_code)]
 pub(crate) fn enter(sp: usize, entry: usize, fini: usize) -> ! {
@@ -27,7 +27,7 @@ pub(crate) fn enter(sp: usize, entry: usize, fini: usize) -> ! {
     unsafe { niji_machine_ld_enter(sp, entry, fini) }
 }
 
-// UNSAFE(extern): the loader's machine primitives (R14-8), one declaration each.
+// UNSAFE(extern): the loader's machine primitives, one declaration each.
 #[allow(unsafe_code)]
 unsafe extern "C" {
     /// `csys/src/machine/entry.S` assembled with `-DNIJI_LD`: the entry point of `ld.so`. The
@@ -45,12 +45,12 @@ unsafe extern "C" {
     /// jump: the caller is a frame that never returns (the loader's start, `link`).
     // ARCH(x86_64): arch_prctl(ARCH_SHSTK_*); aarch64's guarded control stack is another interface (A-12).
     pub(crate) fn niji_machine_ld_shstk_enter(lock: u64) -> i64;
-    /// `csys/src/machine/tlsdesc.S`: the TLS descriptor function of a block in the static area
-    /// (DL-15, R14-8). Never called from Rust: its address goes in a descriptor's first word.
+    /// `csys/src/machine/tlsdesc.S`: the TLS descriptor function of a block in the static area.
+    /// Never called from Rust: its address goes in a descriptor's first word.
     // ARCH(x86_64): the %rax-only descriptor convention (tlsdesc.S header); aarch64's is AAELF64's (A-12).
     pub(crate) fn niji_machine_ld_tlsdesc_static();
     /// `csys/src/machine/tlsdesc.S`: the TLS descriptor function of a block made per thread on
-    /// first access (DL-19): the thread's vector slot when it has the block, else the
+    /// first access: the thread's vector slot when it has the block, else the
     /// state-saving fallback that calls the resolver its argument's record names. Never called
     /// from Rust.
     // ARCH(x86_64): the %rax-only descriptor convention (tlsdesc.S header); aarch64's is AAELF64's (A-12).
@@ -64,7 +64,7 @@ unsafe extern "C" {
     /// every argument register kept, and jumps to the definition. Never called from Rust.
     // ARCH(x86_64): the PLT's two pushed words and the argument registers are x86-64 psABI's (A-12).
     pub(crate) fn niji_machine_ld_lazy_bind();
-    /// The loader's own build tag (L14-10, D-27.22, D-27.100): `__niji_build_tag`, the
+    /// The loader's own build tag (D-27.22, D-27.100): `__niji_build_tag`, the
     /// `TAG_LEN`-byte read-only object `cargo xtask so` assembles from the build's tag and links
     /// into `ld.so` (as into `libc.so.6`); never written. `ld::link` compares the C library's tag
     /// with it. Not declared in unit tests, whose builds link no tag object.
@@ -74,7 +74,7 @@ unsafe extern "C" {
 }
 
 /// The address the relocator stores in a TLS descriptor's function word for a block that has no
-/// static place (DL-19): [`niji_machine_ld_tlsdesc_ondemand`].
+/// static place: [`niji_machine_ld_tlsdesc_ondemand`].
 #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
 pub(crate) fn tlsdesc_dynamic() -> u64 {
     let f: unsafe extern "C" fn() = niji_machine_ld_tlsdesc_ondemand;
@@ -82,7 +82,7 @@ pub(crate) fn tlsdesc_dynamic() -> u64 {
 }
 
 /// The address the relocator stores in a TLS descriptor's function word for a block in the static
-/// area (DL-15, design §7): [`niji_machine_ld_tlsdesc_static`].
+/// area (design §7): [`niji_machine_ld_tlsdesc_static`].
 #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
 pub(crate) fn tlsdesc_static() -> u64 {
     let f: unsafe extern "C" fn() = niji_machine_ld_tlsdesc_static;

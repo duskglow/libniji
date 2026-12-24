@@ -108,11 +108,11 @@ pub extern "C" fn fegetexcept() -> c_int {
     fpu::enabled(&CSys).to_c()
 }}
 
-// The old (`GLIBC_2.2.5`) logarithms `log`, `log2`, `logf`, `log2f` (LG-4, D-10.2;
+// The old (`GLIBC_2.2.5`) logarithms `log`, `log2`, `logf`, `log2f` (D-10.2;
 // spec/behaviour/libm-compat.md). The reference's old version gives the default's result, errno and
 // flags on every input but a negative number (finite or -infinity), where its NaN has the sign bit
 // clear. These are their own entries, given that version by the `.symver` stubs `cargo xtask
-// compat-gen` generates in `crates/libm-so/compat_aliases.S` (libm.so.6 only, never libm.a: R15-2);
+// compat-gen` generates in `crates/libm-so/compat_aliases.S` (libm.so.6 only, never libm.a);
 // the names are local.
 
 /// Whether `bits` is a negative number: not -0, not a NaN (a NaN argument keeps the default's NaN).

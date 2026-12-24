@@ -45,7 +45,7 @@ pub fn others_settled() -> bool {
     let Some(me) = me.file_name().map(std::ffi::OsStr::to_os_string) else { return false };
     for _ in 0..SETTLE_POLLS {
         let Ok(tasks) = std::fs::read_dir("/proc/self/task") else { return false };
-        // FS-ORDER: every entry must pass (`all`), so the order of the listing does not matter.
+        // Every entry must pass (`all`), so the order of the listing does not matter.
         // A thread that ends between the listing and the read fails this poll; the next does not list it.
         let parked = tasks
             .flatten()
@@ -63,7 +63,7 @@ std::thread_local!(static CALLER_BLOCKS: core::cell::Cell<i64> = const { core::c
 
 /// Caller-owned blocks (the `caller_alloc` family: `strdup`, `wordexp`, `getifaddrs`, ...) that
 /// the calling thread allocated and has not released: its allocations minus its releases since it
-/// started, whichever allocator serves the symbols (FREE-POISON-TESTS-6 ruling #296). A leak test
+/// started, whichever allocator serves the symbols. A leak test
 /// compares it before and after; other threads' blocks never move it.
 pub fn caller_blocks() -> i64 {
     CALLER_BLOCKS.with(core::cell::Cell::get)
@@ -73,7 +73,7 @@ pub fn caller_blocks() -> i64 {
 /// (`caller_alloc::malloc`: whichever allocator serves the C symbols), `None` when they differ, `n`
 /// is 0 or the allocation fails. A perturbing heap (`M_PERTURB`, §3.2) fills a new block with the
 /// complement of its byte: the gate's native pass checks with it that its C family is poisoned as
-/// the interposed suite's is (PASS2-NATIVE-POISON, D-X.137).
+/// the interposed suite's is (D-X.137).
 pub fn c_family_fresh_fill(n: usize) -> Option<u8> {
     let p = crate::caller_alloc::malloc(n);
     if p.is_null() || n == 0 {
@@ -130,7 +130,7 @@ fn orphan_guard(parent: (i32, i32)) {
     }
 }
 
-/// THE expected-crash helper (CORE-STORM): call it in a child process, immediately before a crash
+/// The expected-crash helper: call it in a child process, immediately before a crash
 /// the test causes ON PURPOSE (abort, fortify failure, assertion, SIGSEGV/SIGFPE probe). It makes
 /// the process non-dumpable, so the kernel neither writes a core file nor starts the core-pipe
 /// helper (apport) for it: with a pipe `core_pattern` the helper starts for every crash even under
@@ -172,7 +172,7 @@ pub fn in_child_quiet(body: fn(&CSys) -> i32) -> KResult<ChildEnd> {
 /// The fork is raw: the library's after-fork resets do not run, so the child keeps the
 /// parent's per-process helper state (`SIGEV_THREAD` sockets and service threads, timers,
 /// `aio`, `syslog`, ...) although the threads behind it are gone. A body that uses such state,
-/// or tests what `fork` does to it, uses [`in_library_child`] (MQ-NOTIFY-FORK).
+/// or tests what `fork` does to it, uses [`in_library_child`].
 pub fn in_child(body: fn(&CSys) -> i32) -> KResult<ChildEnd> {
     let pid = child_fork()?;
     if pid == 0 {
@@ -203,7 +203,7 @@ pub fn spawn_child(body: fn(&CSys) -> i32) -> KResult<i32> {
 /// The flag is process-wide and never cleared, so it may only be set in a process of its own
 /// (a forked or re-executed child, a program that runs one test): a test that sets it in a
 /// `cargo test` process makes every other test's thread creation fail while they run
-/// concurrently (S23-4-C-3-3-LOAD: a SIGEV_THREAD notification was lost). This panics unless the
+/// concurrently (which can drop a SIGEV_THREAD notification). This panics unless the
 /// process was marked as such by [`mark_own_process`], which every child helper of this module
 /// calls in the child right after the fork, and which a test that re-executes itself calls in the
 /// re-executed process: the mistake fails every time, not by chance.
@@ -214,7 +214,7 @@ pub fn forbid_threads() {
 
 /// While `on`, the registry of the words of threads whose block another library made has no
 /// room (as when no memory can be mapped for it): a thread that needs an entry gets the shared
-/// spare words (D-X.60, #4837). Process-wide: call it only in a forked child ([`in_child`]).
+/// spare words (D-X.60). Process-wide: call it only in a forked child ([`in_child`]).
 pub fn starve_registry(on: bool) {
     crate::thread::starve_registry(on);
 }
@@ -311,8 +311,8 @@ pub fn timer_trace() -> [usize; 64] {
     core::array::from_fn(|i| ring.get(n.wrapping_add(i) & 63).copied().unwrap_or(0))
 }
 
-/// The `SIGEV_THREAD` timers' retry schedule as the helper decided it (D-23.3, owner rulings
-/// #269, #680): (steps so far, the last 64 steps oldest first). A step is the delay (ns) of a
+/// The `SIGEV_THREAD` timers' retry schedule as the helper decided it (D-23.3): (steps so far,
+/// the last 64 steps oldest first). A step is the delay (ns) of a
 /// retry scheduled after a refused notification thread, or 0 where a failure episode ended and
 /// the back-off was reset. A test checks the back-off from it, not from elapsed time.
 pub fn timer_retry_schedule() -> (usize, std::vec::Vec<usize>) {
@@ -341,7 +341,7 @@ pub fn refused_threads() -> usize {
 
 /// The failure episodes of `SIGEV_THREAD` timers' notification threads so far in this process:
 /// (begun, recovered). An episode begins when a timer's notification thread is first refused
-/// and ends when one starts, however many retries come between (D-23.3, owner ruling #269).
+/// and ends when one starts, however many retries come between (D-23.3).
 pub fn timer_thread_episodes() -> (usize, usize) {
     crate::timer::episodes(crate::timer::Notifier::Timer)
 }
@@ -360,25 +360,25 @@ pub fn timer_wake_fd() -> i32 {
 }
 
 /// How many `mq_notify` `SIGEV_THREAD` notifications that waited for their caller-supplied stack
-/// could then not be started and were retried (D-25.5, owner ruling #680), so far in this process.
+/// could then not be started and were retried (D-25.5), so far in this process.
 pub fn mq_notifications_abandoned() -> usize {
     crate::mqueue::abandoned_count()
 }
 
 /// How many AIO `SIGEV_THREAD` notifications that waited for their caller-supplied stack could
-/// then not be started and were retried (D-11.11, owner ruling #680), so far in this process.
+/// then not be started and were retried (D-11.11), so far in this process.
 pub fn aio_notifications_abandoned() -> usize {
     crate::aio::abandoned_count()
 }
 
 /// The failure episodes of `mq_notify` `SIGEV_THREAD` notification threads so far in this
-/// process: (begun, recovered) (D-25.5, owner ruling #680).
+/// process: (begun, recovered) (D-25.5).
 pub fn mq_thread_episodes() -> (usize, usize) {
     crate::timer::episodes(crate::timer::Notifier::Mq)
 }
 
 /// The failure episodes of AIO `SIGEV_THREAD` notification threads so far in this process:
-/// (begun, recovered) (D-11.11, owner ruling #680).
+/// (begun, recovered) (D-11.11).
 pub fn aio_thread_episodes() -> (usize, usize) {
     crate::timer::episodes(crate::timer::Notifier::Aio)
 }
@@ -481,8 +481,7 @@ pub fn spawn_pausing() -> KResult<i32> {
     // The forking thread waits until the child has armed its death signal. Without this the
     // thread could end between the two: the kernel then hands the child to another thread of
     // the process before the signal is set while the ending thread is still visible to the
-    // guard's tgkill, and the child pauses until the 600 s alarm (the likely cause of the one
-    // 600 s hang of selftest_children_end_with_their_thread in a gate; FLAKES-6, by analysis).
+    // guard's tgkill, leaving the child paused until the 600 s alarm.
     let [armed_r, armed_w] = CSys.pipe2(niji_kernel::uapi::O_CLOEXEC)?;
     let pid = match child_fork() {
         Ok(pid) => pid,
@@ -569,8 +568,8 @@ pub fn exec_child(path: niji_kernel::KStr<'_>, argv: &niji_kernel::mem::KPtrArra
 /// only another process can take, such as writing a user namespace's ID maps with the setuid
 /// helpers.
 ///
-/// The child cannot outlive the call (SETID-TEST-ORPHANS: orphans blocked in `pipe_read` for
-/// 29 hours after their test process was killed). It closes the pipe ends it does not use, so
+/// The child cannot outlive the call (avoids orphans blocked in `pipe_read` if the test process
+/// is killed). It closes the pipe ends it does not use, so
 /// the go-ahead pipe reaches end of file once every other writer is gone. It dies with the
 /// forking thread (`PR_SET_PDEATHSIG`, armed after `pre` because a credential change clears
 /// it), which also covers a write end some other forked process still holds. It waits at most
@@ -773,7 +772,7 @@ pub fn strcmp_clean_upper(a: &[u8], b: &[u8]) -> (i32, u64) {
 }
 
 /// `strncmp(a, b, n)` through the assembly kernel with a writer's change at a fixed point
-/// (STRNCMP-AVX2-WRITER, D-4.21): xmm3 holds `fill` in every 32-bit lane on entry (a value a
+/// (D-4.21): xmm3 holds `fill` in every 32-bit lane on entry (a value a
 /// caller may leave there), the call runs under the trap flag, and when the next instruction is
 /// the kernel's re-read of the deciding bytes, `to` is stored at `at` and stepping stops.
 /// Returns the result and whether the store happened (the re-read was reached); `None` on a
@@ -813,7 +812,7 @@ pub fn strdiff(a: *const u8, b: *const u8) -> usize {
     unsafe { crate::ffi::niji_machine_strdiff(a, b) }.index
 }
 
-/// `niji_machine_strdiff`'s second word (STRCOLL-4, D-4.37) as a flag: whether a byte of the
+/// `niji_machine_strdiff`'s second word (D-4.37) as a flag: whether a byte of the
 /// string at `a` up to the index [`strdiff`] returns has bit 7 set. Same contract as [`strdiff`].
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -837,8 +836,8 @@ pub fn set_scan_avx2(avx2: bool) -> bool {
     true
 }
 
-/// `niji_machine_strpair`'s answer from `s[off..]` for c0 at q - off and c1 at q
-/// (TIMING-N100-STRSTR-64), so a test checks the scanner's exact contract (the first candidate or
+/// `niji_machine_strpair`'s answer from `s[off..]` for c0 at q - off and c1 at q,
+/// so a test checks the scanner's exact contract (the first candidate or
 /// the terminator, not merely a unit that `strstr`'s compare rejects). `None`, without a call,
 /// when `s` breaks the scanner's proof obligation: no 0 byte in `s`, or one before `off`.
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -1060,14 +1059,14 @@ pub fn set_null_fold(fold: bool) -> bool {
     true
 }
 
-/// Forget the NULL-folding decision, as at process start (STARTUP-1): folding off, undecided; the
+/// Forget the NULL-folding decision, as at process start: folding off, undecided; the
 /// first small copy or fill decides it. Test-only.
 pub fn unresolve_null_fold() {
     crate::dispatch::unresolve_null_fold();
 }
 
 /// Whether the portable scanners (`crate::strz::portable`, cfg `niji_portable_scan`, A-8) stand
-/// in for the scan.S kernels in this build: never NULL-folded (D-4.22 PORTABLE-SCAN).
+/// in for the scan.S kernels in this build: never NULL-folded (D-4.22).
 pub fn portable_scan() -> bool {
     cfg!(niji_portable_scan)
 }
@@ -1108,7 +1107,7 @@ pub fn kernel_avx2() -> bool {
     crate::dispatch::avx2()
 }
 
-/// The copy entry's 129-256 class word as the entry reads it (D-4.55, NULLFOLD-COPY-MID-3):
+/// The copy entry's 129-256 class word as the entry reads it (D-4.55):
 /// `(gate, sse2)`, the size bound with the sign bit cleared (0: no folded size) and whether the
 /// sign bit sends the class to the SSE2 body. Lets a test confirm the word follows the folding
 /// and build settings, since both bodies copy the same bytes.
@@ -1131,7 +1130,7 @@ pub fn copy_avx2(dst: &mut [u8], src: &[u8]) -> Option<usize> {
     Some(n)
 }
 
-/// The AVX2 copy over regions that may overlap inside `buf` (MEM-BULK): `n` bytes from offset
+/// The AVX2 copy over regions that may overlap inside `buf`: `n` bytes from offset
 /// `src` to offset `dst`, the direction chosen by the routine. The bytes moved, or `None` (nothing
 /// moved) on a CPU or OS without AVX2, below 128 bytes, or when a range leaves `buf`.
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -1148,7 +1147,7 @@ pub fn move_avx2(buf: &mut [u8], src: usize, dst: usize, n: usize) -> Option<usi
     Some(n)
 }
 
-/// The SSE2 move over regions that may overlap inside `buf` (MEM-FALLBACK): `n` bytes from
+/// The SSE2 move over regions that may overlap inside `buf`: `n` bytes from
 /// offset `src` to offset `dst`, the direction chosen by the routine. The bytes moved, or `None`
 /// (nothing moved) below 64 bytes or when a range leaves `buf`. Runs on every x86-64 CPU.
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -1165,7 +1164,7 @@ pub fn move_sse2(buf: &mut [u8], src: usize, dst: usize, n: usize) -> Option<usi
     Some(n)
 }
 
-/// The AVX2 fill of `buf` with `c` (MEM-FALLBACK; the size and ERMS checks are bypassed): the
+/// The AVX2 fill of `buf` with `c` (the size and ERMS checks are bypassed): the
 /// bytes set, or `None` (nothing written) on a CPU or OS without AVX2 or below 128 bytes.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -1209,7 +1208,7 @@ pub fn bulk_fill_kernel(n: usize) -> &'static str {
 }
 
 /// The library's internal copy (`niji_internal_memcpy`/`_memmove`, D-X.15) through an opaque
-/// pointer: what the products' own `memcpy`/`memmove` calls reach (COPY-INTERNAL).
+/// pointer: what the products' own `memcpy`/`memmove` calls reach.
 pub fn internal_memmove(d: *mut V, s: *const V, n: usize) -> *mut V {
     core::hint::black_box(crate::conv::niji_internal_memmove as extern "C" fn(*mut V, *const V, usize) -> *mut V)(d, s, n)
 }
@@ -1222,8 +1221,8 @@ pub fn set_erms(on: bool) {
     crate::cpu::force_erms(on);
 }
 
-/// The copy entry's AVX2 span word as the entry reads it (machine/fold.S `.Lmove_long`,
-/// STRING-KERNELS-ZEN1-MID-3): sizes with `n - 257 < word` take the AVX2 copy from the entry.
+/// The copy entry's AVX2 span word as the entry reads it (machine/fold.S `.Lmove_long`):
+/// sizes with `n - 257 < word` take the AVX2 copy from the entry.
 pub fn move_span_word() -> usize {
     crate::ffi::niji_machine_move_span.load(core::sync::atomic::Ordering::Relaxed)
 }
@@ -1344,7 +1343,7 @@ pub fn spawn_exiting_after(ms: i64, code: i32) -> KResult<i32> {
 }
 
 /// Runs `body` while every lock of the library is held: the heap's, the environment's, the
-/// exit registries', the global generator's, the `SIGEV_THREAD` timers'. Phase 5's exit criterion: the async-signal-safe
+/// exit registries', the global generator's, the `SIGEV_THREAD` timers'. Async-signal-safe
 /// functions, called from a handler interrupting this, must take none of them and allocate
 /// nothing (an attempt blocks for good). Contract: `body` itself takes none of them.
 pub fn with_all_locks<R>(body: impl FnOnce() -> R) -> R {
@@ -1658,7 +1657,7 @@ pub fn with_handler_and_flags<R>(sig: i32, handler: extern "C" fn(i32), flags: u
 }
 
 /// How many `strcasecmp`/`strncasecmp` calls the AVX2 kernel decided, and how many took the
-/// measured path (CASECMP-K1), so far.
+/// measured path, so far.
 pub fn casecmp_paths() -> (usize, usize) {
     (crate::strz::CASECMP_KERNEL.load(Ordering::Relaxed), crate::strz::CASECMP_MEASURED.load(Ordering::Relaxed))
 }
@@ -1710,7 +1709,7 @@ pub fn settle_getenv(name: &[u8], entry: &[u8]) -> Option<usize> {
 /// `memcpy`, ... and an optimising build (opt-level >= 1) treats a call to such a name as the
 /// standard function: it deletes a `malloc` whose result is unused, folds `calloc(1 << 33, 1 << 33)`
 /// to NULL, assumes `memcpy` operands do not overlap and are not NULL, and so on. A test that
-/// observes the real behaviour calls these wrappers instead (GATE-SPEED-4). Behind the `selftest`
+/// observes the real behaviour calls these wrappers instead. Behind the `selftest`
 /// feature, which no product enables; the wrappers have Rust-mangled names.
 pub mod opaque {
     use core::hint::black_box;

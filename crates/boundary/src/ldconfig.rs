@@ -79,7 +79,7 @@ static FREE: [AtomicUsize; CLASSES] = [const { AtomicUsize::new(0) }; CLASSES];
 /// rounded up to a power of two, taken from that size's free list or cut from a 1 MiB chunk at
 /// its own alignment, and put back on the list when freed; a bigger block is a mapping of its own,
 /// grown with `mremap` and unmapped when freed. One thread. (A bump arena that kept every freed
-/// block but the last made localedef's peak RSS 218 to 338 MB per locale, #7535.)
+/// block but the last drives localedef's peak RSS to 218-338 MB per locale.)
 pub struct Arena;
 
 /// The size class of a block of `size` bytes at `align`, `None` for a block that gets its own mapping.

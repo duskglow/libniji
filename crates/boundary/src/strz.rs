@@ -1,12 +1,12 @@
 //! Category *slice*: NUL-terminated C text read into Rust views. Rust may not read past the
-//! terminator (finding F1), so byte text is measured by the C layer's scanners (OD-C2, rule P7,
+//! terminator (finding F1), so byte text is measured by the C layer's scanners (rule P7,
 //! D-4.14), which read aligned vectors that never cross a page. Rust checks what it can in
 //! constant time: the reported byte is the terminator, and a bounded result is within its
 //! bound. An answer outside the bound is a library bug and aborts; a reported byte that no
 //! longer matches only proves that a writer (another thread, a signal handler, another process
 //! sharing the page) changed the text during the call, so the text is rescanned once from that
 //! index (D-4.21: abort only on answers no writer can cause). Wide text is measured the same way
-//! by the C layer's wide scanner (`niji_machine_wcsnlen`, TEXT-CURSOR, D-4.74).
+//! by the C layer's wide scanner (`niji_machine_wcsnlen`, D-4.74).
 //!
 //! Engines that parse or search take the text as a source ([`ZText`], a `niji::text::Source`
 //! from [`byte_text`] and [`wide_text`]): read forward on demand, never measured first. A
@@ -78,7 +78,7 @@ unsafe fn byte_len(p: *const u8, limit: usize) -> usize {
             // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
             unsafe { ffi::niji_machine_strnlen(p, limit) } }
     };
-    // The libresolv product (LIBRESOLV-OWN-CODE) measures with the C library's `strlen` and
+    // The libresolv product measures with the C library's `strlen` and
     // `strnlen`: their CPU dispatch is libc.so.6's, decided once there, with no second copy of
     // the CPU state in libresolv.so.2. The length is the same whichever scanner answers.
     #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
@@ -184,10 +184,10 @@ unsafe fn cursor(mut p: *const u8) -> impl FnMut() -> u8 {
 }
 
 /// `strcoll` in `l` (D-4.37) as an `int`: byte order (as [`order`]) without collation rules;
-/// otherwise most pairs are decided by the two bytes at the first difference (STRCOLL-3), the
+/// otherwise most pairs are decided by the two bytes at the first difference, the
 /// rest by the single pass, and what neither decides (NULL included) by [`coll_general`]. The shared
 /// prefix is found first by the C layer's kernel (`niji_machine_strdiff`, D-4.37), which also
-/// reports whether a byte of it is non-ASCII (STRCOLL-4); the bytes at its index are read here
+/// reports whether a byte of it is non-ASCII; the bytes at its index are read here
 /// and the single pass reads on from it itself (the answer never comes from the kernel's scan).
 ///
 /// # Safety
@@ -199,8 +199,8 @@ unsafe fn cursor(mut p: *const u8) -> impl FnMut() -> u8 {
 pub unsafe fn coll(a: *const i8, b: *const i8, l: &niji::locale::Locale) -> i32 {
     if l.code_point_order() {
         // UNSAFE(slice) SAFETY: the caller's contract. The direct entry takes NULL in its kernel's
-        // slow path (STRCMP-HEADNULL), which aborts through `order`: no NULL tests here, so a
-        // code-point-order strcoll pays the kernel's head only (SORT-UTF8-DRIFT).
+        // slow path, which aborts through `order`: no NULL tests here, so a
+        // code-point-order strcoll pays the kernel's head only.
         return unsafe { order_direct(a, b) };
     }
     if a.is_null() || b.is_null() {
@@ -243,8 +243,8 @@ unsafe fn coll_general(a: *const i8, b: *const i8, l: &niji::locale::Locale) -> 
 }
 
 /// The single pass after the shared prefix of `i` bytes (D-4.37), out of line so that the
-/// decision at the first difference above keeps a small frame (STRCOLL-3: inlined, its
-/// register saves cost every call).
+/// decision at the first difference above keeps a small frame (inlined, its register saves
+/// would cost every call).
 ///
 /// # Safety
 /// `a` and `b` point to strings whose first `i` bytes are shared and not terminators.
@@ -273,7 +273,7 @@ unsafe fn byte_at(p: *const u8, i: usize) -> u8 {
 }
 
 /// The order of the strings at `a` and `b` as `strcmp` defines it (unsigned bytes): -1, 0 or 1,
-/// from the C layer's one-pass kernel (`niji_machine_strcmp`, PJ-8; STRCOLL-1, D-4.29), returned
+/// from the C layer's one-pass kernel (`niji_machine_strcmp`, D-4.29), returned
 /// directly (a tail call: the kernel itself reads the two deciding bytes again and rescans after
 /// a writer's change, so the answer always comes from bytes the call read). No CPU decision is
 /// needed first: the runtime decides the scan level at startup, and before that the kernel's
@@ -293,9 +293,9 @@ pub unsafe fn order(a: *const i8, b: *const i8) -> i32 {
     unsafe { ffi::niji_machine_strcmp(a.cast(), b.cast()) }
 }
 
-/// [`order`] through the direct entry `niji_machine_strcmp_entry` (STRCMP-ENTRY): `strcmp` in
+/// [`order`] through the direct entry `niji_machine_strcmp_entry`: `strcmp` in
 /// the products; its NULL tests (in the kernel's slow path, which the head's page test sends
-/// NULL to: STRCMP-HEADNULL) jump to `niji_hot_strcmp_null`, which aborts through [`order`].
+/// NULL to) jump to `niji_hot_strcmp_null`, which aborts through [`order`].
 ///
 /// # Safety
 /// As [`order`].
@@ -371,10 +371,11 @@ unsafe fn rescan_compare(a: *const u8, b: *const u8, i: usize) -> core::cmp::Ord
 /// The order of the first `n` bytes of the strings at `a` and `b` after `tolower` in `loc`
 /// (`strcasecmp` with `n` = `usize::MAX`, `strncasecmp`). Where the locale's case maps of 0..127
 /// are ASCII's (`ctype::ascii_case`), one pass of the C layer's `niji_machine_casecmp_avx2`
-/// (CPUs with AVX2) or `niji_machine_casecmp_sse2` (the others, CASECMP) finds the first index where the ASCII-folded bytes differ or `a`
-/// ends (CASECMP-K1), and the `niji_machine_casecmp_ord_*` wrapper around it orders the two bytes there (STRCASECMP-SHORT). Everything else, and every case the
-/// kernel leaves open (a byte of 128 or more at the index, whose fold the locale decides; a
-/// concurrent writer), takes the path of before: both strings measured, `ctype::compare_folded`.
+/// (CPUs with AVX2) or `niji_machine_casecmp_sse2` (otherwise) finds the first index where the
+/// ASCII-folded bytes differ or `a` ends, and the `niji_machine_casecmp_ord_*` wrapper orders
+/// the two bytes there. Everything else, and every case the kernel leaves open (a byte of 128
+/// or more at the index, whose fold the locale decides; a concurrent writer), takes the measured
+/// path: both strings measured, `ctype::compare_folded`.
 ///
 /// # Safety
 /// `a` and `b` are NULL or point to readable bytes up to a NUL or `n` bytes (the C contract of
@@ -409,7 +410,7 @@ pub unsafe fn casecmp_in(a: *const i8, b: *const i8, n: usize, ascii: bool, loc:
 }
 
 /// [`casecmp_in`] as the `int` the exports return (-1, 0 or 1): the kernel's answer goes straight
-/// back as a tail call (STRCASECMP-SHORT-2: no registers kept across it, no `KResult` between).
+/// back as a tail call (no registers kept across it, no `KResult` between).
 ///
 /// # Safety
 /// As for [`casecmp_in`].
@@ -418,7 +419,7 @@ pub unsafe fn casecmp_in(a: *const i8, b: *const i8, n: usize, ascii: bool, loc:
 #[allow(unsafe_code)]
 pub unsafe fn casecmp_int(a: *const i8, b: *const i8, n: usize, ascii: bool, loc: &niji::locale::Locale) -> i32 {
     let kernel = crate::cpu::casecmp_kernel_decided();
-    // The default kernel first (PERF-STRCASECMP-AVX2): the AVX2 test is one bit of the CPU
+    // The default kernel first: the AVX2 test is one bit of the CPU
     // state, and the AVX2 kernel tests NULL itself (it sends NULL to the measured path), so this
     // branch tests only `ascii` (`n != 0` is a constant for `strcasecmp`).
     if kernel == crate::cpu::CASECMP_AVX2 && ascii && n != 0 {
@@ -491,7 +492,7 @@ unsafe fn casecmp_kernel_call(a: *const i8, b: *const i8, n: usize, loc: &niji::
     r
 }
 
-/// The ordering kernels' way out (`niji_hot_casecmp_rest`, STRCASECMP-SHORT-2): `code` 2 = the
+/// The ordering kernels' way out (`niji_hot_casecmp_rest`): `code` 2 = the
 /// bytes that decide hold one of 128 or more, whose fold `loc` decides, or the kernel's
 /// re-read at the stop found the text changed: the measured path; 3 = an index above `n` (never
 /// sent by the current kernels; kept as an abort, D-4.21).
@@ -512,8 +513,8 @@ pub unsafe fn casecmp_rest(a: *const i8, b: *const i8, n: usize, loc: *const cor
     crate::ret::order(unsafe { casecmp_measured(a, b, n, loc) })
 }
 
-/// [`casecmp`] without the kernel: both strings measured, then `ctype::compare_folded` (the path
-/// before CASECMP-K1). Out of line, so the kernel path keeps a small frame.
+/// [`casecmp`] without the kernel: both strings measured, then `ctype::compare_folded`. Out of
+/// line, so the kernel path keeps a small frame.
 ///
 /// # Safety
 /// As for [`casecmp`].
@@ -699,7 +700,7 @@ pub unsafe fn opt_path<'a>(p: *const i8) -> KResult<Option<niji_kernel::path::KS
 /// At most `n` bytes of the text at `p` (`strn*`): reads no further than `n` bytes. With `n`
 /// 0 nothing is read, so any `p`, NULL included, is the empty text (the reference's answer for
 /// `strnlen`, `strncmp`, `stpncpy`, ... with NULL and 0, which gnulib's tests require; S6 is
-/// about pointers the call reads through; validation T18, as T11 for `strndup`).
+/// about pointers the call reads through).
 ///
 /// # Safety
 /// `p` is NULL or points to `min(n, strlen+1)` readable bytes.
@@ -799,8 +800,8 @@ pub unsafe fn dirent_text<'a>(pp: *const *const core::ffi::c_void) -> KResult<ZT
 }
 
 /// `alphasort(a, b)` (§13.3): the entries' `d_name`s compared as `strcoll` compares them in
-/// locale `l`, through [`coll`]'s fast paths (one shared-prefix scan, no length scans:
-/// SCANDIR-ALPHASORT-DEEP). A NULL `a`, `b`, `*a` or `*b` aborts as the other compare callbacks do.
+/// locale `l`, through [`coll`]'s fast paths (one shared-prefix scan, no length scans). A NULL
+/// `a`, `b`, `*a` or `*b` aborts as the other compare callbacks do.
 ///
 /// # Safety
 /// `a` and `b` are NULL or point to readable pointers to `struct dirent`s whose `d_name`s are
@@ -825,7 +826,7 @@ pub unsafe fn dirent_coll(a: *const *const core::ffi::c_void, b: *const *const c
 }
 
 /// Units before the first zero unit at `p`, at most `limit`, from the C layer's wide scanner
-/// (TEXT-CURSOR, D-4.74), its answer checked as a byte scanner's is (D-4.21): past the limit
+/// (D-4.74), its answer checked as a byte scanner's is (D-4.21): past the limit
 /// aborts, a reported unit that is no longer zero is rescanned once from the next one. A pointer
 /// that is not 4-byte aligned (no `wchar_t` object is, but a C caller can pass one) is read unit
 /// by unit with unaligned loads.
@@ -922,7 +923,7 @@ unsafe fn scan_unaligned(p: *const i32, limit: usize) -> usize {
     n
 }
 
-/// The units the C layer scans (TEXT-CURSOR): bytes through `strnlen`, `wchar_t` through
+/// The units the C layer scans: bytes through `strnlen`, `wchar_t` through
 /// `wcsnlen`, each answer checked (D-4.21).
 pub trait Scanned: niji::bytes::Unit {
     /// Units before the first zero unit at `p`, at most `limit`.
@@ -957,7 +958,7 @@ impl Scanned for i32 {
     }
 }
 
-/// C text read in place, forward on demand (TEXT-CURSOR, D-4.74): the engines'
+/// C text read in place, forward on demand (D-4.74): the engines'
 /// [`niji::text::Source`] over a C string of bytes or `wchar_t`. Nothing is measured first. The
 /// first [`HEAD`] units are read one at a time as an engine peeks at them (no window is lent
 /// there, so the engines go unit by unit), which costs a short text no more than the units it
@@ -1214,7 +1215,7 @@ unsafe fn learn_at<T: Scanned>(p: *const T, have: usize, head: usize, limit: Opt
 
 /// The position moves only over units read as before the terminator (`take` is clamped to them,
 /// `bump` is `take(1)`), so no engine can make the cursor read past the terminator's aligned
-/// group, whatever it does (EFFICIENT-BY-CONSTRUCTION pillar 1, point 3).
+/// group, whatever it does.
 impl<'a, T: Scanned> niji::text::Source for ZText<'a, T> {
     type Unit = T;
 
@@ -1438,7 +1439,7 @@ pub unsafe fn wcsz<'a>(p: *const i32) -> KResult<&'a [i32]> {
     unsafe { wide(p, usize::MAX) }
 }
 
-/// `strstr`'s search (STRSTR-VEC): the first index where `needle` occurs in the string at `h`
+/// `strstr`'s search: the first index where `needle` occurs in the string at `h`
 /// (an empty needle at 0), the same answer as `bytes::find_seq` over the measured string, found
 /// without measuring the haystack first: the C layer's fused scanner
 /// (`niji_machine_strpair`) names the first candidate (two needle bytes in place: the first
@@ -1461,7 +1462,7 @@ pub unsafe fn find_str(h: *const i8, needle: &[u8]) -> KResult<Option<usize>> {
 /// length scanner.
 const SHORT_NEEDLE: usize = 16;
 
-/// `strstr` from both strings (STRSTR-SHORT-SETUP): [`find_str`] with the needle measured here.
+/// `strstr` from both strings: [`find_str`] with the needle measured here.
 /// The first [`SHORT_NEEDLE`] needle bytes are measured in one loop with the haystack prefix
 /// that `find_z` needs as text (units [0, m - 1)), so a short needle costs no length-scanner
 /// call and no second pass over the prefix (a short call paid 11 + 20 instructions for them,
@@ -1518,7 +1519,7 @@ pub unsafe fn find_str_n(h: *const i8, n: *const i8) -> KResult<Option<usize>> {
     unsafe { find_known(p, needle, ffi::niji_machine_strpair, crate::conv::commonness) }
 }
 
-/// `wcsstr`'s search (STRSTR-VEC): [`find_str`] over 4-byte units (`niji_machine_wcspair`; a
+/// `wcsstr`'s search: [`find_str`] over 4-byte units (`niji_machine_wcspair`; a
 /// unit above 255 ranks as rare). A haystack address that is not 4-byte aligned is measured
 /// and searched by `bytes::find_seq` instead.
 ///
@@ -1592,8 +1593,8 @@ unsafe fn find_known<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Un
     unsafe { settle(p, needle, kernel, rank, r) }
 }
 
-/// `strstr` after the direct entry's first scan (TIMING-COV-STRSTR-PAIR,
-/// `niji_machine_strstr`): [`find_known`] from the scanner's answer `r` for the pair
+/// `strstr` after the direct entry's first scan (`niji_machine_strstr`): [`find_known`] from
+/// the scanner's answer `r` for the pair
 /// (0, m - 1) from byte m - 1, for the needle of `m` bytes at `n`.
 ///
 /// # Safety
@@ -1651,7 +1652,7 @@ unsafe fn settle<T: Copy + PartialEq + Default + Into<i32> + niji::bytes::Unit +
     unsafe { find_next(p, needle, kernel, rank, r) }
 }
 
-/// [`find_known`] after its first pass (STRSTR-SHORT-DENSE-PARITY-2): `r` is the scanner's answer
+/// [`find_known`] after its first pass: `r` is the scanner's answer
 /// for the pair (0, last) from unit `last`, and when it names a candidate the needle is not there.
 /// Out of line, so a call that the first candidate settles keeps the loop's state off its path.
 ///
@@ -1749,7 +1750,7 @@ unsafe fn matches_at<T: Copy + PartialEq>(p: *const T, at: usize, known: usize, 
     true
 }
 
-/// Whether the `n` bytes at `a` and `b` are equal (STRSTR-SHORT-SETUP): up to 16 bytes by two
+/// Whether the `n` bytes at `a` and `b` are equal: up to 16 bytes by two
 /// overlapping word loads from each side (the first and the last word, both inside the `n`
 /// bytes), longer as slices. A short candidate compare called `__memcmpeq` (22 instructions plus
 /// the call, of a 209-instruction short `strstr`).
@@ -1832,7 +1833,7 @@ unsafe fn word_diff<W: Copy + Into<u64>>(a: *const u8, b: *const u8, off: usize)
 #[allow(unsafe_code)]
 unsafe fn find_rest<T: Copy + PartialEq + Default + niji::bytes::Unit + Scanned>(p: *const T, from: usize, needle: &[T]) -> KResult<Option<usize>> {
     let rest = p.wrapping_add(from);
-    // UNSAFE(slice): the rest of the string measured by the C layer's scanner (TEXT-CURSOR).
+    // UNSAFE(slice): the rest of the string measured by the C layer's scanner.
     // SAFETY: the function's contract: `rest` is a unit of the string or its terminator.
     let n = unsafe { T::len_at(rest, usize::MAX) };
     // UNSAFE(slice): the measured rest becomes a slice.
@@ -1965,7 +1966,7 @@ pub unsafe fn until<'a>(p: *const u8, c: u8) -> KResult<&'a [u8]> {
 
 /// The text at `p`, read lazily one byte at a time and no further than `n` bytes (the
 /// single-character multibyte forms, which need at most a few bytes of a possibly huge `n`:
-/// AUD-M4). Byte `i` is read only once bytes `0..i` were read and none was the terminator, so
+/// single-byte demand). Byte `i` is read only once bytes `0..i` were read and none was the terminator, so
 /// no read leaves the caller's `min(n, strlen+1)` bytes whatever order `byte` is called in.
 pub struct LazyText {
     p: *const u8,
@@ -2051,26 +2052,25 @@ fn null_fault() -> ! {
 }
 
 /// The S6 NULL abort (`EFAULT`) of the direct assembly entries' NULL cases (`niji_hot_strchr_null`,
-/// `niji_hot_strncmp_null`; STR-CHR-CMP-SHORT).
+/// `niji_hot_strncmp_null`).
 pub fn null_abort() -> ! {
     null_fault()
 }
 
-// SMALL-STR (D-4.45): the scanners need no first-call CPU decision. Their level and short-head
-// limit start at the SSE2 baseline (valid on every x86-64 CPU) and startup (`cpu::init_with`)
-// switches them once, so the exports below call the kernels directly (was STR-K2's `is_ready`
-// test and `*_cold` trampolines: two instructions per call).
+// Scanners need no first-call CPU decision (D-4.45). Their level and short-head limit start
+// at the SSE2 baseline (valid on every x86-64 CPU) and startup (`cpu::init_with`) switches them
+// once, so the exports below call the kernels directly without a per-call readiness test or
+// cold trampoline.
 
-// The exports below (owner ruling 2026-10-08, D-4.14 and D-4.21 as amended) return the
-// scanner's answer without re-reading the byte at it in shipped builds: that answer is the index
-// of a byte that WAS the terminator (or `c`) when the kernel read it, which is a correct answer
-// for a call racing a writer, so nothing aborts. The selftest build (every `cargo xtask test`
-// build of this crate) keeps the full D-4.21 check: a past-bound answer aborts, a changed byte
-// is rescanned and counted in `RESCANS`, which the single-threaded sweeps require to stay 0.
+// The exports below (D-4.14, D-4.21) return the scanner's answer without re-reading the byte at
+// it in shipped builds: that answer is the index of a byte that was the terminator (or `c`) when
+// the kernel read it, which is a valid answer for a call racing a writer, so nothing aborts.
+// The selftest build (every `cargo xtask test` build of this crate) keeps the full D-4.21 check:
+// a past-bound answer aborts, a changed byte is rescanned and counted in `RESCANS`, which the
+// single-threaded sweeps require to stay 0.
 //
-// No CPU-path test either (SHORT-3, D-4.39): the scanners are correct on their SSE2 default
-// (scan level 0) before `cpu::init_with` runs, and startup runs it (step 4) before any user code,
-// so a per-call "decided yet?" test only bought speed for calls made before startup.
+// No CPU-path test either (D-4.39): the scanners are correct on their SSE2 default (scan level
+// 0) before `cpu::init_with` runs, and startup runs it (step 4) before any user code.
 
 /// `strlen`: the scanner's answer, returned directly (a tail call in shipped builds; no slice
 /// is formed, so nothing in Rust depends on the index).
@@ -2098,7 +2098,7 @@ pub unsafe fn len(p: *const i8) -> usize {
 
 /// `getenv` for the export: `name` is NULL (no entry) or a NUL-terminated string. The name is
 /// measured once ([`len`]) and handed to the environment scanner as it is, with its length;
-/// the answer is the scanner's (ENV-SCAN; the selftest build re-reads the entry, D-4.21).
+/// the answer is the scanner's (the selftest build re-reads the entry, D-4.21).
 ///
 /// # Safety
 /// `name` is NULL or a readable NUL-terminated string.
@@ -2163,7 +2163,7 @@ pub unsafe fn len_n(p: *const i8, max: usize) -> usize {
 }
 
 /// `rawmemchr`: a pointer to the first `c` (the caller asserts one occurs). Shipped builds
-/// return the scanner's pointer unread, so the export tail-calls it (STR-K2, as `len`).
+/// return the scanner's pointer unread, so the export tail-calls it (as `len`).
 ///
 /// # Safety
 /// `p` is NULL (aborts) or points to readable bytes up to and including one equal to `c`.
@@ -2187,9 +2187,9 @@ pub unsafe fn find(p: *const u8, c: u8) -> *const u8 {
 }
 
 /// `memchr`: a pointer to the first `c` in `[p, p + n)`, or NULL. Shipped builds return the
-/// scanner's pointer unread, so the export tail-calls it (STR-K3, as [`find`]); the selftest
-/// build checks it (D-4.21, RESULT CHECKS ruling). `n == 0` reads nothing and accepts NULL; a
-/// NULL `p` with `n > 0`, or `n > isize::MAX`, aborts (`EFAULT`, as before STR-K3).
+/// scanner's pointer unread, so the export tail-calls it (as [`find`]); the selftest
+/// build checks it (D-4.21). `n == 0` reads nothing and accepts NULL; a
+/// NULL `p` with `n > 0`, or `n > isize::MAX`, aborts (`EFAULT`).
 ///
 /// # Safety
 /// `p` is NULL (aborts unless `n == 0`) or its bytes are readable in order up to the first `c`
@@ -2199,7 +2199,7 @@ pub unsafe fn find(p: *const u8, c: u8) -> *const u8 {
 #[allow(unsafe_code)]
 pub unsafe fn find_n(p: *const u8, c: i32, n: usize) -> *const u8 {
     // One test for both length edges (n == 0 wraps to usize::MAX); the edges and NULL leave
-    // through a tail call, so the hot path keeps no frame (STR-K3).
+    // through a tail call, so the hot path keeps no frame.
     if n.wrapping_sub(1) >= usize::MAX >> 1 || p.is_null() {
         return find_n_edge(n);
     }
@@ -2216,7 +2216,7 @@ pub unsafe fn find_n(p: *const u8, c: i32, n: usize) -> *const u8 {
     }
 }
 
-/// `rawmemchr` through its direct entry (SCAN-TAIL; the products' `rawmemchr` is that entry, this
+/// `rawmemchr` through its direct entry (the products' `rawmemchr` is that entry, this
 /// is its Rust twin so the tests run the assembly): a NULL `p` goes to [`find`] (abort) through
 /// `niji_hot_rawmemchr_rest`; any other `p` enters the kernel with `c` as given (it reads the
 /// low byte only). The selftest build checks the answer as [`find`] does (D-4.21).
@@ -2241,11 +2241,11 @@ pub unsafe fn find_direct(p: *const u8, c: i32) -> *const u8 {
     }
 }
 
-/// `memchr` through its direct entry (MEMCHR-FOLD; the products' `memchr` is that entry, this is
+/// `memchr` through its direct entry (the products' `memchr` is that entry, this is
 /// its Rust twin so the tests run the assembly). With NULL folding on, `1 <= n <= isize::MAX`
 /// enters the kernel with no NULL test (a NULL faults on page zero); every other case comes back
 /// to [`find_n`] through `niji_hot_memchr_rest`. The selftest build checks the answer as
-/// [`find_n`] does (D-4.21, RESULT CHECKS ruling).
+/// [`find_n`] does (D-4.21).
 ///
 /// # Safety
 /// As [`find_n`].
@@ -2352,8 +2352,8 @@ unsafe fn rescan_find_n(p: *const u8, c: u8, n: usize, i: usize) -> *const u8 {
     core::ptr::null()
 }
 
-// SHORT-1 (D-4.35): one-pass kernels for strchr, strchrnul, memrchr and strncmp. The exports
-// tail-call them in shipped builds (RESULT CHECKS ruling: the kernels settle racing writers
+// One-pass kernels for strchr, strchrnul, memrchr and strncmp (D-4.35). The exports
+// tail-call them in shipped builds (the kernels settle racing writers
 // themselves, from the bytes they read); the selftest build compares every answer with the
 // byte-loop reference over the measured text and aborts on a difference (the single-threaded
 // sweeps then prove the kernels, planted bugs included).
@@ -2366,7 +2366,7 @@ unsafe fn rescan_find_n(p: *const u8, c: u8, n: usize, i: usize) -> *const u8 {
 // UNSAFE(slice): the selftest build checks the scanner's answer (D-4.21).
 #[allow(unsafe_code)]
 pub unsafe fn chr(p: *const i8, c: i32) -> *const u8 {
-    // The kernel is the direct entry: it takes a NULL p to the S6 abort itself (STR-CHR-CMP-SHORT).
+    // The kernel is the direct entry: it takes a NULL p to the S6 abort itself.
     let r =
         // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
         unsafe { ffi::niji_machine_strchr(p.cast(), c) };
@@ -2387,7 +2387,7 @@ pub unsafe fn chr(p: *const i8, c: i32) -> *const u8 {
 // UNSAFE(slice): the selftest build checks the scanner's answer (D-4.21).
 #[allow(unsafe_code)]
 pub unsafe fn chr_or_end(p: *const i8, c: i32) -> *const u8 {
-    // The kernel is the direct entry: it takes a NULL p to the S6 abort itself (STR-CHR-CMP-SHORT).
+    // The kernel is the direct entry: it takes a NULL p to the S6 abort itself.
     let r =
         // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
         unsafe { ffi::niji_machine_strchrnul(p.cast(), c) };
@@ -2424,7 +2424,7 @@ pub unsafe fn rfind_n(p: *const u8, c: i32, n: usize) -> *const u8 {
     r
 }
 
-/// `memrchr` through its direct entry (SCAN-RAW; the products' `memrchr` is that entry, this is
+/// `memrchr` through its direct entry (the products' `memrchr` is that entry, this is
 /// its Rust twin so the tests run the assembly). `1 <= n <= isize::MAX` with a non-NULL `p`
 /// enters the kernel; every other case comes back to [`rfind_n`] through
 /// `niji_hot_memrchr_rest`. The selftest build checks the answer as [`rfind_n`] does (D-4.21).
@@ -2459,7 +2459,7 @@ pub unsafe fn rfind_n_direct(p: *const u8, c: i32, n: usize) -> *const u8 {
 #[allow(unsafe_code)]
 pub unsafe fn order_n(a: *const i8, b: *const i8, n: usize) -> i32 {
     // The kernel is the direct entry: n == 0 gives 0 before any read, a NULL a or b with n > 0 the
-    // S6 abort (STR-CHR-CMP-SHORT).
+    // S6 abort.
     let r =
         // UNSAFE(extern) SAFETY: pointers and bounds satisfy the string/memory scanner's preconditions and CPU feature checks.
         unsafe { ffi::niji_machine_strncmp(a.cast(), b.cast(), n) };
@@ -2482,8 +2482,8 @@ fn check_answer(p: *const u8, r: *const u8, want: Option<usize>) {
     }
 }
 
-/// Portable word-at-a-time (SWAR) versions of the `machine/scan.S` scanners (A-8,
-/// ARCH-STRING-PORTABLE): the build uses them on a target without tuned kernels, and the
+/// Portable word-at-a-time (SWAR) versions of the `machine/scan.S` scanners (A-8):
+/// the build uses them on a target without tuned kernels, and the
 /// test-only feature `portable-scan` forces them on x86_64 (`crate::ffi` takes these in place
 /// of the assembly under `cfg(niji_portable_scan)`). Each answers bit for bit what its
 /// assembly twin answers, with the same edge routing (NULL, `n == 0`, `n > isize::MAX`).
@@ -2624,7 +2624,7 @@ pub(crate) mod portable {
         scan_n(s, max, zeros).unwrap_or(max)
     }
 
-    /// Portable `niji_machine_wcsnlen` (TEXT-CURSOR): unit by unit, nothing read past the zero
+    /// Portable `niji_machine_wcsnlen`: unit by unit, nothing read past the zero
     /// unit.
     // UNSAFE(slice): reads wide units up to `max` or a zero unit.
     #[allow(unsafe_code)]

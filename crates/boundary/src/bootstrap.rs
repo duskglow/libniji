@@ -1,7 +1,7 @@
-//! The self-relocator's memory side (phase 14 DL-4, design §1, ruling R14-1, D-27.10): the
+//! The self-relocator's memory side (design §1, D-27.10): the
 //! program headers, dynamic array, relocation tables and writable segments of the running image
-//! become slices (category *slice*), and `niji_ld::boot` decides everything. First user: the
-//! static-PIE start of `libc.a` (`runtime::start`); `ld.so` reuses it from DL-5.
+//! become slices (category *slice*), and `niji_ld::boot` decides everything. Used by both the
+//! static-PIE start of `libc.a` (`runtime::start`) and `ld.so`.
 //!
 //! Runs before the image is relocated: nothing here may read a pointer stored in the image's data
 //! (no `&'static` with addresses, no trait objects, no panics), and every call is a direct one.
@@ -125,8 +125,8 @@ pub(crate) fn relocate_self(phdr: usize, phnum: usize, ehdr: usize) -> Result<Re
     Ok(Relocated { bias, headers, phnum, rela, jmprel })
 }
 
-/// `ld.so`'s pass 1 (DL-5): its own ELF header (run-time address `ehdr` of `__ehdr_start`, taken
-/// PC-relatively by `niji_machine_ld_entry`) names its program headers. Its link check (L14-1) leaves it no
+/// `ld.so`'s pass 1: its own ELF header (run-time address `ehdr` of `__ehdr_start`, taken
+/// PC-relatively by `niji_machine_ld_entry`) names its program headers. Its link check leaves it no
 /// IRELATIVE entry, so there is no pass 2.
 #[cfg(feature = "ld")]
 #[inline(never)] // `cargo xtask so` finds the end of the unrelocated code at its call (D-27.13).
@@ -144,7 +144,7 @@ pub(crate) fn relocate_image(ehdr: usize) -> Result<Relocated, BootError> {
 
 /// After pass 1 of an image `ld.so` relocated with this relocator (its own; a program without
 /// objects): the image's dynamic array's address entries as run-time addresses
-/// (`niji_ld::boot::publish_dynamic`, DL-DYNAMIC-RELOC), before anything reads them.
+/// (`niji_ld::boot::publish_dynamic`), before anything reads them.
 #[cfg(feature = "ld")]
 pub(crate) fn publish_dynamic(r: &Relocated) -> Result<(), BootError> {
     boot::publish_dynamic(boot::image(r.headers, r.phnum)?, Mapped(r.bias), u64::try_from(r.bias).unwrap_or(0))

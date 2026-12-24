@@ -290,7 +290,7 @@ extern "C" fn stop(_version: c_int, actions: c_int, _class: u64, _exc: usize, ct
     0
 }
 
-/// The exit without an unwinder (D-22.23, rulings #7118 and #7119): when a frame of the thread's
+/// The exit without an unwinder (D-22.23): when a frame of the thread's
 /// stack has unwind work (`-fexceptions` cleanups, C++ destructors or handlers, found by this
 /// library's own call-frame walker), going on would skip it (a mutex a destructor owns stays
 /// locked, a promise is never broken), so the process ends: a message naming the cause and the
@@ -304,7 +304,7 @@ extern "C" fn stop(_version: c_int, actions: c_int, _class: u64, _exc: usize, ct
 /// Before the message, the program's own unwinder (D-22.24): a program linked by niji-gcc or
 /// niji-g++ exports `__niji_program_unwinder` (csys/start/unwinder.S), which returns the hidden
 /// copy the program links; the exit then unwinds with it ([`with_program_unwinder`], called
-/// only once the walk found work, so this frame stays as small as before: every frame the walk
+/// only once the walk finds work, keeping this frame minimal: every frame the walk
 /// passes costs it, and a plain-C `pthread_exit` walks this one: no argument, no register to
 /// keep across the walk).
 #[cold]
@@ -371,7 +371,7 @@ const NO_UNWINDER: &[u8] = b"FATAL: an exiting or cancelled thread has frames to
 /// The exception's cleanup function: a handler caught the thread's exit and ended without
 /// rethrowing it (C++ requires the rethrow), or the exception was deleted. The thread can neither
 /// go on (it was told to exit) nor exit from here (the frames outside the handler would not
-/// unwind), so the process ends: a fatal diagnostic, then `abort` (D-22.19, ruling #6884).
+/// unwind), so the process ends: a fatal diagnostic, then `abort` (D-22.19).
 #[cold]
 extern "C" fn swallowed(_reason: c_int, _exc: usize) {
     niji_rt::fatal::fatal(&CSys, &[b"FATAL: exception not rethrown\n"], crate::ret::trap)
@@ -527,7 +527,7 @@ pub fn test_cancel() {
 /// `CANCEL_HIT` is only ever set by the calling thread itself (the cancellation window's exit in
 /// `sys`), never by another thread, so a plain load that sees it clear is final: the atomic
 /// clear (a locked read-modify-write, ~20 cycles on every read/write/close) runs only when the
-/// bit is set (WL-RESID).
+/// bit is set.
 pub fn point<T>(v: T) -> T {
     let hit = thread::with_current_desc(|d| {
         d.cancel.load(Acquire) & CANCEL_HIT != 0 && d.cancel.fetch_and(!CANCEL_HIT, AcqRel) & CANCEL_HIT != 0
@@ -539,7 +539,7 @@ pub fn point<T>(v: T) -> T {
     v
 }
 
-/// A fast cancellation point (CANCEL-FAST, `crate::sys::point4` and `close_point`) found a
+/// A fast cancellation point (`crate::sys::point4` and `close_point`) found a
 /// request due: `errno` is set from the call's raw result `r` (if it is an error), as the export's
 /// result conversion did before [`point`] acted, and the thread acts now.
 #[cold]
@@ -559,7 +559,7 @@ pub const SIG_INTERNAL: i32 = 32;
 /// The internal signal's handler. A due cancellation request interrupting a cancellation
 /// point inside the window moves the saved program counter to the window's cancelled exit, so
 /// the call returns `-ECANCELED` with no effect (D-22.11). Asynchronous requests take effect at
-/// the thread's next safe point (owner ruling, D-22.11). Async-signal-safe: atomics and the
+/// the thread's next safe point (D-22.11). Async-signal-safe: atomics and the
 /// setxid service only.
 extern "C" fn internal(_sig: i32, _info: usize, ctx: usize) {
     let due = thread::with_current_desc(|d| {
@@ -601,10 +601,10 @@ fn internal_addr() -> usize {
 static INSTALLED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// Install the internal signal's handler, once per process: every signal blocked while it runs,
-/// restarting interrupted calls, on the alternate stack if one is set. Lazy (owner ruling #7075,
-/// D-20.1): the library sends the signal only to a thread it created (a cancellation request,
+/// restarting interrupted calls, on the alternate stack if one is set. Lazy (D-20.1):
+/// the library sends the signal only to a thread it created (a cancellation request,
 /// the setxid broadcast), so thread creation installs it before its first clone and a start
-/// makes no `rt_sigaction`. The reservation itself is fixed from the start (OD-8). Racing
+/// makes no `rt_sigaction`. The signal reservation itself is fixed from the start. Racing
 /// creators both install the same action, which is harmless.
 #[inline]
 pub fn install() {

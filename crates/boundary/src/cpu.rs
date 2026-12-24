@@ -23,7 +23,7 @@ niji_kernel::phase! { startup(cpu), zeroed;
 }
 
 niji_kernel::phase! { startup(cpu), zeroed;
-    /// The decoded CPUID result, kept after the first detection (STARTUP-1): `init` (a scanner's cold
+    /// The decoded CPUID result, kept after the first detection: `init` (a scanner's cold
     /// trampoline, possibly before startup) and `init_with` (startup, with the tunables) both decide
     /// from it, and a CPUID instruction traps in a VM (0.8-1.3 us each, six per detection). CPUID
     /// does not change within a process; the tunables are applied on top of it by every `init_with`.
@@ -74,12 +74,11 @@ niji_kernel::phase! { startup(cpu), zeroed;
 
 /// Bytes from which a disjoint copy that the AVX2 copy does not take uses `rep movsb` on an ERMS
 /// CPU (in practice a CPU without AVX2; `niji.cpu.rep_movsb_threshold` overrides it). Measured
-/// (MEMCPY-NONAVX2-THRESHOLD, D-4.14) on Ivy Bridge (Ivy Bridge host A, Ivy Bridge host B; ERMS, no AVX2) against the
-/// SSE2 move, cycles per call with the kernels interleaved in one pinned process
-/// (tools/probe/memcpy_cycles.c): at 2-4 KiB `rep movsb` lost at every placement (1.03-1.07
-/// mutually aligned, 1.28-1.47 otherwise); from 6 KiB the head-aligned kernel won at mutually
-/// aligned placements (0.82-0.98 up to 64 KiB). The old 1,280 lost from 2 KiB on. Which kernel
-/// from here: `hot::erms_kernel`.
+/// (D-4.14) on Ivy Bridge (ERMS, no AVX2) against the SSE2 move, cycles per call with the
+/// kernels interleaved in one pinned process (tools/probe/memcpy_cycles.c): at 2-4 KiB
+/// `rep movsb` loses at every placement (1.03-1.07 mutually aligned, 1.28-1.47 otherwise); from
+/// 6 KiB the head-aligned kernel wins at mutually aligned placements (0.82-0.98 up to 64 KiB).
+/// Which kernel from here: `hot::erms_kernel`.
 pub const COPY_ERMS_MIN: usize = 6144;
 /// Below this many bytes a copy whose destination and source differ modulo 64 (at a placement
 /// `conv::erms_placement_ok` accepts) takes the head-aligned `rep movsb`
@@ -99,27 +98,27 @@ pub const ERMS_LARGE_FSRM_FROM: usize = 1_048_577;
 pub const FILL_ERMS_MIN: usize = 1280;
 
 /// The size range, in bytes, of the AVX2 copy: from `AVX2_COPY_MIN` up to, not including,
-/// `AVX2_COPY_END` (64 KiB, the largest size measured, included). Measured (D-4.14, PJ-7) on
-/// Haswell (Haswell-EP host) and Zen 1 (Zen 1 host), worst placement: at 128 bytes 12.2 against 12.8 ns for
-/// the loops (Zen 1 host 10.2 against 14.9), at 64 bytes the loops win (7.2 against 12.8); up to
-/// 64 KiB it is the fastest path at every placement on Haswell-EP host (16 KiB: 273 ns against 387 for
-/// the loops and 1045 for `rep movsb`) and within 5% of the best one on Zen 1 host.
+/// `AVX2_COPY_END` (64 KiB, the largest size measured, included). Measured (D-4.14) on
+/// Haswell and Zen 1, worst placement: at 128 bytes 12.2 against 12.8 ns for
+/// the loops (Zen 1: 10.2 against 14.9), at 64 bytes the loops win (7.2 against 12.8); up to
+/// 64 KiB it is the fastest path at every placement on Haswell (16 KiB: 273 ns against 387 for
+/// the loops and 1045 for `rep movsb`) and within 5% of the best one on Zen 1.
 pub const AVX2_COPY_MIN: usize = 128;
 /// See [`AVX2_COPY_MIN`].
 pub const AVX2_COPY_END: usize = 65_537;
 
-/// The `rep movsb` window inside the AVX2 copy's range (MEMCPY-POLICY-2, D-4.14), per CPU class:
+/// The `rep movsb` window inside the AVX2 copy's range (D-4.14), per CPU class:
 /// a disjoint copy of `from..end` bytes whose destination and source agree modulo 64 takes
 /// `niji_machine_copy_erms_a64` (one 64-byte head store, then `rep movsb` from the aligned
 /// destination) instead of the AVX2 copy. Decided by cycles:u per call, the kernels interleaved
 /// in one pinned process (tools/probe/memcpy_cycles.c; paired per-round ratios, 10-90% range):
-/// - ERMS, no FSRM, AVX-512F (Skylake-SP, Skylake-SP host, booked): rep movsb / AVX2 0.90 at 4 KiB, 0.66
+/// - ERMS, no FSRM, AVX-512F (Skylake-SP): rep movsb / AVX2 0.90 at 4 KiB, 0.66
 ///   at 10 KiB, 0.43-0.46 at 16 KiB, 0.93-0.98 at 20-64 KiB; a loss at 2 KiB (1.21): [`AVX2_ERMS_WIDE`].
-/// - ERMS, no FSRM, no AVX-512 (Broadwell, Broadwell-EP host): a 1-4% loss at 6-12 KiB, a win only at 16 KiB
+/// - ERMS, no FSRM, no AVX-512 (Broadwell): a 1-4% loss at 6-12 KiB, a win only at 16 KiB
 ///   (0.72-0.82; at 14 KiB 0.77 at one placement, a 1% loss at another), a tie from 20 KiB:
 ///   [`AVX2_ERMS_NARROW`]. Haswell (same class) not measured.
-/// - FSRM (N100, AVX2 timing host): rep movsb loses 1.4-2x up to 16 KiB and ties at best above: no window.
-/// - No ERMS (Zen 1, Zen 1 host): no window.
+/// - FSRM (N100): rep movsb loses 1.4-2x up to 16 KiB and ties at best above: no window.
+/// - No ERMS (Zen 1): no window.
 ///
 /// Destinations that differ from the source modulo 64 keep the AVX2 copy: there rep movsb
 /// (head-aligned or not) lost on every class (dst 600 bytes after the source modulo 4 KiB:
@@ -193,8 +192,7 @@ pub fn avx2_erms_window(erms: bool, fsrm: bool, avx512f: bool, threshold: Option
 /// Store the `rep movsb` window and the copy entry's AVX2 span word computed from it and `avx2`
 /// (the AVX2 flag as just decided; `crate::dispatch::select` set it before). The span comes from
 /// the caller's values, not from the stored words, so it folds to a constant per CPU class: the
-/// static start decides twice, and the reloads cost +31 user instructions per decision
-/// (STRING-KERNELS-ZEN1-MID-5).
+/// static start decides twice, and reloads would cost +31 user instructions per decision.
 fn set_avx2_erms_window(avx2: bool, w: (usize, usize)) {
     AVX2_ERMS_FROM.store(w.0, Relaxed);
     AVX2_ERMS_TO.store(w.1, Relaxed);
@@ -213,7 +211,7 @@ pub fn move_span(avx2: bool, (from, to): (usize, usize)) -> usize {
     if avx2 { end.saturating_sub(MOVE_SPAN_FROM) } else { 0 }
 }
 
-/// Write the copy entry's AVX2 span word (STRING-KERNELS-ZEN1-MID-3, [`move_span`]) from the AVX2
+/// Write the copy entry's AVX2 span word ([`move_span`]) from the AVX2
 /// flag and the current window, for a self-test that sets the flag alone
 /// (`selftest::set_kernel_avx2`); the start-up decision writes it through [`set_avx2_erms_window`]
 /// after `crate::dispatch::select`, which stores 0 before it drops the flag. Any value the
@@ -241,7 +239,7 @@ fn flags() -> u8 {
 }
 
 /// The scanners' path as the kernels see it (`niji_machine_scan_level`: 0 = SSE2, 1 = AVX2).
-/// The scanning exports make no per-call "decided yet?" test (SHORT-3, D-4.39): the SSE2 default
+/// The scanning exports make no per-call "decided yet?" test (D-4.39): the SSE2 default
 /// is correct before [`init_with`] runs at startup. Tests compare it with [`avx2`].
 #[cfg(feature = "selftest")]
 pub fn scan_level() -> u32 {
@@ -249,7 +247,7 @@ pub fn scan_level() -> u32 {
 }
 
 /// Decide the paths from CPUID (later calls repeat the same decision). Never inlined: the
-/// scanning exports keep no frame for this one-time path (STR-K1).
+/// scanning exports keep no frame for this one-time path.
 #[cold]
 #[inline(never)]
 pub fn init() -> u8 {
@@ -265,15 +263,14 @@ pub fn avx2_wanted(f: &Features, t: &Tunables) -> bool {
 
 /// Whether a state byte returned by [`init_with`] decided the AVX2 paths. The start-up reads
 /// the decision from it instead of asking for the features again: a second `features()` caller
-/// on the start-up path took it out of line, +80 user instructions on every start
-/// (CLASSED-SLOT-INFRA-4).
+/// on the start-up path takes it out of line (+80 user instructions on every start).
 pub fn avx2_in(state: u8) -> bool {
     state & AVX2 != 0
 }
 
 /// Decide the paths from CPUID and the tunables (startup, spec §1.8): a tunable can switch a
 /// feature off, or ask for it (honoured only if the CPU has it), and set the thresholds.
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -304,9 +301,9 @@ pub fn init_with(t: &Tunables) -> u8 {
 /// The static start's decision with the tunables: [`init_with`], unless the paths are decided
 /// already and `t` sets none of the fields [`init_with`] reads. A decision made before the
 /// tunables were read (a scanner's `ready()` on `argv[0]` or a long environment) used the
-/// defaults, so it is the decision `init_with(t)` would make again: the start decides once
-/// (STRING-KERNELS-ZEN1-MID-5, coordinator #9905; the second pass was ~160 user instructions per
-/// start). A field `init_with` comes to read belongs in [`sets_cpu_paths`].
+/// defaults, so it matches the decision `init_with(t)` makes: the start decides once
+/// (a second pass would cost ~160 user instructions per start). A field `init_with` comes to read
+/// belongs in [`sets_cpu_paths`].
 pub fn decide(t: &Tunables) -> u8 {
     match STATE.load(Acquire) {
         s if s != 0 && !sets_cpu_paths(t) => s,
@@ -320,7 +317,7 @@ pub fn sets_cpu_paths(t: &Tunables) -> bool {
     t.avx2.is_some() || t.erms.is_some() || t.fma.is_some() || t.rep_movsb_threshold.is_some() || t.rep_stosb_threshold.is_some()
 }
 
-/// Write the `memset` entry's `rep stosb` word (machine/fold.S, MEMSET-4K-3) from the decided
+/// Write the `memset` entry's `rep stosb` word (machine/fold.S) from the decided
 /// ERMS flag and the current threshold: the threshold, at least 257 (the entry reads it only
 /// above 256, where `hot::bulk_fill` makes the same choice), while ERMS is decided; else
 /// `usize::MAX` (no size takes the entry's `rep stosb`). Either value is a correct fill, so a call
@@ -377,7 +374,7 @@ const CASECMP_AUTO: u8 = u8::MAX;
 #[cfg(feature = "selftest")]
 static CASECMP_FORCE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(CASECMP_AUTO);
 
-/// The kernel `strcasecmp`/`strncasecmp` use (CASECMP-K1, CASECMP): AVX2 where the CPU and OS
+/// The kernel `strcasecmp`/`strncasecmp` use: AVX2 where the CPU and OS
 /// have it, else SSE2, unless the self-tests forced one.
 #[inline]
 pub(crate) fn casecmp_kernel() -> u8 {
@@ -400,7 +397,7 @@ pub(crate) fn casecmp_kernel() -> u8 {
 
 /// [`casecmp_kernel`] without deciding the CPU flags: `CASECMP_MEASURED` until they are decided,
 /// which sends the caller to its out-of-line path (that one calls [`casecmp_kernel`]), so the
-/// exports' kernel path holds no call and keeps no registers (STRCASECMP-SHORT-2).
+/// exports' kernel path holds no call and keeps no registers.
 #[inline]
 pub(crate) fn casecmp_kernel_decided() -> u8 {
     #[cfg(not(feature = "selftest"))]
@@ -424,7 +421,7 @@ pub(crate) fn force_casecmp_kernel(kernel: Option<u8>) {
     CASECMP_FORCE.store(kernel.unwrap_or(CASECMP_AUTO), Relaxed);
 }
 
-/// Force the ERMS flag on or off (self-tests, MEM-BULK): `rep movsb`/`rep stosb` are correct on
+/// Force the ERMS flag on or off (self-tests): `rep movsb`/`rep stosb` are correct on
 /// every x86-64 CPU and the flag only chooses speed, so the `rep` paths can run on a gate machine
 /// without ERMS (Zen 1). [`init`] puts the CPUID decision back.
 #[cfg(feature = "selftest")]

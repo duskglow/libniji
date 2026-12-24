@@ -1,16 +1,13 @@
-//! Translation for spec §24: the system (phase 5: §24.1 limits, §24.2 usage, §24.3 priorities
-//! and scheduling, §24.4 configuration queries, and §24.6's `syscall`); phase 10: §24.5's
-//! `gethostid` and `sethostid` (`crate::netaddr`); the rest of §24.5–24.6 in the validation
-//! stage (it had been left out of phase 13's scope; validation T2), except the compat entries
-//! of removed system calls (`bdflush`, `create_module`, `get_kernel_syms`, `query_module`,
-//! `nfsservctl`, `sstk`, `sysctl`, `__sysctl`, `uselib`), which are phase 15's.
+//! Translation for spec §24: the system (§24.1 limits, §24.2 usage, §24.3 priorities and
+//! scheduling, §24.4 configuration queries, §24.5–§24.6 system identity and `syscall`, plus
+//! compat-only entries for removed kernel calls).
 //!
 //! `sysconf`'s three meanings share one return channel (D-24.1): the value, -1 without `errno`
 //! for "no limit", -1 with `errno` for an unknown name. The fixed answers are the reference
 //! glibc's (`niji_legacy::sysconf_table`, generated from `spec/abi/sysconf.tsv`), the computed
 //! ones `niji::system`'s. `ulimit` and `syscall` are variadic: their C entry points are
 //! adapters (`csys/src/adapter/variadic.c`) forwarding to `niji_ulimit2` and
-//! `niji_syscall7` (OD-C1).
+//! `niji_syscall7`.
 
 use niji::system;
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ulong, c_void, size_t};
@@ -151,7 +148,7 @@ pub extern "C" fn __sched_getscheduler(pid: c_int) -> c_int {
     ret::int(CSys.sched_getscheduler(pid).map(i64::from))
 }}
 
-// `sched_setattr` and `sched_getattr` (§24.3, glibc 2.41, owner ruling R3): thin wrappers. The
+// `sched_setattr` and `sched_getattr` (§24.3, glibc 2.41): thin wrappers. The
 // caller's `struct sched_attr` (kernel UAPI) goes to the kernel unchanged, whatever its size: the
 // kernel runs the size protocol (it reads `attr->size`, answers E2BIG and writes its own size
 // back), so a typed copy here would lose the write-back and refuse sizes the kernel accepts. A
@@ -539,7 +536,7 @@ pub extern "C" fn delete_module(name: *const c_char, flags: c_uint) -> c_int {
 
 // The removed module and NFS-server calls and `uselib` (§24.6): compat-only names
 // (`name@GLIBC_2.2.5`, exported as `niji_compat_<name>` behind the generated `.symver` stubs of
-// `csys/src/machine/compat_aliases.S`, R15-1/R15-2). Each still makes its system call, as the
+// `csys/src/machine/compat_aliases.S`). Each still makes its system call, as the
 // reference's do (a probe that made those numbers fail with a marker errno saw the marker); a
 // current kernel answers `ENOSYS` (spec/behaviour/compat.md). `uselib` works where the kernel keeps
 // CONFIG_USELIB.

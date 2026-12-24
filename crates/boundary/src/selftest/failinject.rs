@@ -1,4 +1,4 @@
-//! Test-only allocation-failure injection (ALLOC-FAIL-INJECT, coordinator #2020; no spec clause:
+//! Test-only allocation-failure injection (no spec clause:
 //! a test facility, not library behaviour).
 //!
 //! Compiled only with the `selftest` feature, which no product enables: the shipped libraries
@@ -13,7 +13,7 @@
 //! It does NOT reach allocations that bypass the global allocator: the caller-owned `malloc`
 //! family (`crate::caller_alloc`: `strdup`, `FTSENT` blocks, stdio buffers, ...), libniji's own C
 //! `malloc` (`heap::HEAP`), `KernelPages` mappings and the sync `OLD_HEAP`. Hooking those would
-//! change product-compiled files, which a test-only hook may not do (coordinator #2101).
+//! change product-compiled files, which a test-only hook may not do.
 //!
 //! Every allocation the calling thread makes while armed counts, the test's own included (arm just
 //! around the call under test). Only allocations that reach an allocator count: a `reserve` that
