@@ -94,13 +94,13 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self` | crates/boundary/src/ld/trusted.rs:125 |
 | `/proc/self/auxv` | crates/boundary/src/sys.rs:459 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:485, crates/core/src/trust_report.rs:280 |
-| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:788, crates/boundary/src/ld/trusted.rs:42 |
+| `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:890, crates/boundary/src/ld/trusted.rs:42 |
 | `/proc/self/fd` | crates/core/src/process.rs:449, crates/legacy/src/io_compat.rs:39 |
 | `/proc/self/fd/` | crates/boundary/src/ld/exec_stack.rs:512, crates/core/src/term.rs:461, crates/legacy/src/fs_compat.rs:66 |
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:1804, crates/boundary/src/ld/image.rs:1854, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1478, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2119, crates/boundary/src/ld/image.rs:2169, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1478, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:601 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
