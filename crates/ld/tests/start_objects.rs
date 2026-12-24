@@ -161,13 +161,21 @@ fn corpus(tag: &str) -> Option<(PathBuf, PathBuf, PathBuf)> {
     Some((d, ld, prog))
 }
 
-/// Run `cmd` with an empty environment.
-fn run(cmd: &mut Command) -> Output {
+/// Run `cmd` with an empty environment (keeping `PATH`) plus `extra_env`.
+fn run_with(cmd: &mut Command, extra_env: &[(&str, &str)]) -> Output {
     cmd.env_clear();
     if let Some(p) = std::env::var_os("PATH") {
         cmd.env("PATH", p);
     }
+    for &(k, v) in extra_env {
+        cmd.env(k, v);
+    }
     cmd.output().unwrap()
+}
+
+/// Run `cmd` with an empty environment.
+fn run(cmd: &mut Command) -> Output {
+    run_with(cmd, &[])
 }
 
 /// The `<tag><k>` lines of `out` in order, as `k` (the library lines only: `x` left out).
@@ -175,31 +183,29 @@ fn seq(out: &str, tag: char) -> Vec<usize> {
     out.lines().filter_map(|l| l.strip_prefix(tag)).filter_map(|k| k.parse().ok()).collect()
 }
 
-/// s27_1_c_1_1 (no count of start-time objects is refused): a start of `N` libraries runs whole.
-#[test]
-fn start_objects_past_every_old_bound() {
-    let Some((d, ld, prog)) = corpus("run") else { return };
-    let o = run(&mut Command::new(&prog));
+/// Run `prog` with `extra_env` and verify constructors, destructors, symbol lookup, and memory growth.
+fn check_prog_run(prog: &Path, extra_env: &[(&str, &str)], label: &str) {
+    let o = run_with(&mut Command::new(prog), extra_env);
     let out = String::from_utf8_lossy(&o.stdout);
     let err = String::from_utf8_lossy(&o.stderr);
-    assert!(o.status.success(), "a start of {N} libraries failed: {:?}\n{err}", o.status);
+    assert!(o.status.success(), "a start of {N} libraries ({label}) failed: {:?}\n{err}", o.status);
     let ctors = seq(&out, 'c');
     let mut sorted = ctors.clone();
     sorted.sort_unstable();
-    assert_eq!(sorted, (1..=N).collect::<Vec<_>>(), "every constructor runs once");
+    assert_eq!(sorted, (1..=N).collect::<Vec<_>>(), "every constructor runs once ({label})");
     let mut dtors = seq(&out, 'd');
     dtors.reverse();
-    assert_eq!(dtors, ctors, "the destructors run once each, in the reverse of the constructors' order");
-    assert_eq!(out.lines().filter(|l| *l == "cx" || *l == "dx").count(), 2, "the dlopened library's constructor and destructor run once\n{out}");
+    assert_eq!(dtors, ctors, "the destructors run once each, in the reverse of the constructors' order ({label})");
+    assert_eq!(out.lines().filter(|l| *l == "cx" || *l == "dx").count(), 2, "the dlopened library's constructor and destructor run once ({label})\n{out}");
     let line = out.lines().find(|l| l.starts_with("sum=")).unwrap_or_default();
     let fields: Vec<&str> = line.split([' ', '=']).collect();
-    assert_eq!(fields.get(1), Some(&(N * (N + 1) / 2).to_string().as_str()), "every library's function is bound: {line}");
+    assert_eq!(fields.get(1), Some(&(N * (N + 1) / 2).to_string().as_str()), "every library's function is bound ({label}): {line}");
     let seen: usize = fields.get(3).and_then(|v| v.parse().ok()).unwrap_or(0);
-    assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so: {line}");
-    assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works: {line}");
-    assert_eq!(fields.get(7), Some(&"1,70,300,1"), "dlsym(RTLD_DEFAULT) past 64 objects works: {line}");
-    assert_eq!(fields.get(9), Some(&"1"), "dladdr past 64 start objects matches filename and symbol: {line}");
-    assert_eq!(fields.get(11), Some(&"0"), "dlclose after adopting >64 start objects succeeds: {line}");
+    assert!(seen > N + 2, "dl_iterate_phdr reports the program, its {N} libraries, libc and ld.so ({label}): {line}");
+    assert_eq!(fields.get(5), Some(&"120"), "dlopen after a start of {N} objects works ({label}): {line}");
+    assert_eq!(fields.get(7), Some(&"1,70,300,1"), "dlsym(RTLD_DEFAULT) past 64 objects works ({label}): {line}");
+    assert_eq!(fields.get(9), Some(&"1"), "dladdr past 64 start objects matches filename and symbol ({label}): {line}");
+    assert_eq!(fields.get(11), Some(&"0"), "dlclose after adopting >64 start objects succeeds ({label}): {line}");
     // no spec clause (loader footprint, D-27.113 and D-27.124): kept start-time records stay live
     // past 64 objects so `dlsym(RTLD_DEFAULT)` adopts them without allocating `Loader` or
     // re-reading images (< 0.5 KiB per start object), and the first `dlopen` stays well under two
@@ -207,24 +213,35 @@ fn start_objects_past_every_old_bound() {
     let line = out.lines().find(|l| l.starts_with("anon=")).unwrap_or_default();
     let kb: Vec<i64> = line.trim_start_matches("anon=").split(' ').filter_map(|v| v.parse().ok()).collect();
     let (Some(&before), Some(&after_dlsym), Some(&after)) = (kb.first(), kb.get(1), kb.get(2)) else {
-        panic!("no anonymous memory sizes: {line:?}\n{out}");
+        panic!("no anonymous memory sizes ({label}): {line:?}\n{out}");
     };
-    eprintln!("anonymous: start {before} kB -> dlsym {after_dlsym} kB -> dlopen {after} kB ({N} objects)");
+    eprintln!("anonymous ({label}): start {before} kB -> dlsym {after_dlsym} kB -> dlopen {after} kB ({N} objects)");
     if before < 0 || after_dlsym < 0 || after < 0 {
-        eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
+        eprintln!("SKIP footprint ({label}): /proc/self/smaps_rollup not readable");
     } else {
         assert!(
             after_dlsym - before < (N as i64) / 2,
-            "dlsym(RTLD_DEFAULT) on {N} start objects grew anonymous memory by {} kB (expected kept records)",
+            "dlsym(RTLD_DEFAULT) on {N} start objects grew anonymous memory by {} kB ({label}, expected kept records)",
             after_dlsym - before,
         );
         assert!(
             after - before < (N as i64) * 8,
-            "the first dlopen after a start of {N} objects grew the process by {} kB: \
+            "the first dlopen after a start of {N} objects grew the process by {} kB ({label}): \
              two pages or more per start-time object",
             after - before,
         );
     }
+}
+
+/// s27_1_c_1_1 (no count of start-time objects is refused): a start of `N` libraries runs whole.
+#[test]
+fn start_objects_past_every_old_bound() {
+    let Some((d, ld, prog)) = corpus("run") else { return };
+    // Default lazy PLT binding exercises lazy resolution past 64 start objects.
+    check_prog_run(&prog, &[], "lazy");
+    // Eager binding (`LD_BIND_NOW=1`) prevents constructors and `anon_kb` from adopting start
+    // records via lazy PLT resolution, so `dlsym(RTLD_DEFAULT)` is the first call that adopts them.
+    check_prog_run(&prog, &[("LD_BIND_NOW", "1")], "bind-now");
     // `--list`: every library on its own line.
     let o = run(Command::new(&ld).arg("--list").arg(&prog));
     let out = String::from_utf8_lossy(&o.stdout);
