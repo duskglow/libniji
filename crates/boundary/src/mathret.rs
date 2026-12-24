@@ -128,9 +128,10 @@ pub fn mode() -> Rounding {
     fpu::rounding(&CSys)
 }
 
-/// The rounding direction of x87 arithmetic (`long double`).
+/// The rounding direction of x87 arithmetic (`long double`), read inline with one `fnstcw`.
+#[inline(always)]
 pub fn mode87() -> Rounding {
-    fpu::x87_rounding(&CSys)
+    fpu::x87_rounding_of(fpregs::x87_cw())
 }
 
 /// The unit whose rounding direction an envelope function ([`elem`] and the forms below) follows:
@@ -563,7 +564,7 @@ impl Sqrt for F80 {
         // any other exponent with it set. Pseudo-denormals and the invalid encodings keep the
         // software path's rules (D-10.20).
         let canonical = (e == 0) == (x.mant >> 63 == 0);
-        if canonical && u16::try_from(crate::ffi::niji_machine_x87_cw_get()).is_ok_and(fpu::is_x87_default_but_rounding) {
+        if canonical && fpu::is_x87_default_but_rounding(fpregs::x87_cw()) {
             let mut r = LdBits::default();
             crate::ffi::niji_machine_fsqrt(&x, &mut r);
             let nan = e == 0x7fff && x.mant << 1 != 0;
@@ -1450,5 +1451,35 @@ mod tests {
         assert_eq!(f32::from_bits(1).ftz(true), (0.0, true));
         assert_eq!(f64::from_bits(1).daz(), 0.0);
         assert_eq!(f64::MIN_POSITIVE.daz(), f64::MIN_POSITIVE);
+    }
+
+    #[test]
+    fn x87_cw_and_mode87_track_all_rounding_modes() {
+        // Clauses: s10_0_f_0.
+        use niji_kernel::machine::Machine;
+        use niji_math::Rounding;
+        let saved = super::CSys.x87_control();
+        let dirs = [
+            (0x0000u16, Rounding::Nearest),
+            (0x0400, Rounding::Down),
+            (0x0800, Rounding::Up),
+            (0x0c00, Rounding::Zero),
+        ];
+        for pc in [0x0300u16, 0x0200] {
+            for (rc, want) in dirs {
+                let cw = (0x037f & !0x0f00) | pc | rc;
+                super::CSys.set_x87_control(cw);
+                assert_eq!(super::fpregs::x87_cw(), cw);
+                assert_eq!(super::mode87(), want);
+            }
+        }
+        // Two reads separated by a control-word write must not be merged.
+        super::CSys.set_x87_control(0x037f | 0x0400);
+        let cw_down = super::fpregs::x87_cw();
+        super::CSys.set_x87_control(0x037f | 0x0800);
+        let cw_up = super::fpregs::x87_cw();
+        assert_eq!((cw_down, cw_up), (0x077f, 0x0b7f));
+        assert_eq!(super::mode87(), Rounding::Up);
+        super::CSys.set_x87_control(saved);
     }
 }

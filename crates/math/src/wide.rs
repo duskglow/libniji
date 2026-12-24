@@ -411,36 +411,22 @@ pub fn log1p<F: Float>(x: F, mode: Rounding) -> (F, Status) {
 // Powers and roots.
 // ------------------------------------------------------------------------------------------
 
-/// `pow(x, y)` = x^y, with the special cases of C Annex F as the `double` form has them.
-#[allow(clippy::too_many_lines)] // the Annex F table is long
-pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
-    let (a, b) = (float::decode(x), float::decode(y));
-    let x_is_one = a.kind == Kind::Finite && !a.neg && odd_part(&a) == (1, 0);
-    // x^±0 = 1 and 1^y = 1, even for a quiet NaN (IEEE 754-2019 9.2.1, C23 F.10.4.5). A signalling
-    // NaN operand takes the general rule instead (IEEE 754-2019 6.2): invalid and a quiet NaN, from
-    // `nan_operands` below, in both formats.
-    let snan = a.kind == Kind::SNan || b.kind == Kind::SNan;
-    if !snan && (b.kind == Kind::Zero || x_is_one) {
-        return (one(false), Status::OK);
+/// Whether finite `b` is an integer, and whether it is an odd integer.
+fn pow_y_parity(b: &Num) -> (bool, bool) {
+    if b.kind != Kind::Finite {
+        return (false, false);
     }
-    if let Some(r) = fused::nan_operands::<F, F>(&[a, b]) {
-        return r;
-    }
-    let (y_int, y_odd) = if b.kind == Kind::Finite {
-        let (int, _) = integer(&b);
-        let odd = int && {
-            // The units bit: bit −exp of sig.
-            if b.exp > 0 { false } else { b.exp > -128 && (b.sig >> b.exp.unsigned_abs()) & 1 == 1 }
-        };
-        (int, odd)
-    } else {
-        (false, false)
-    };
-    let neg = a.neg && y_odd;
-    let ax = Num { neg: false, ..a };
+    let (int, _) = integer(b);
+    // The units bit: bit -exp of sig.
+    let odd = int && b.exp <= 0 && b.exp > -128 && (b.sig >> b.exp.unsigned_abs()) & 1 == 1;
+    (int, odd)
+}
+
+/// Non-finite, zero, and negative-base non-integer cases of [`pow`].
+fn pow_nonfinite<F: Float>(a: &Num, ax: &Num, b: &Num, neg: bool, y_int: bool) -> Option<(F, Status)> {
     // y = ±∞.
     if b.kind == Kind::Inf {
-        let unit = ax.kind == Kind::Finite && odd_part(&ax) == (1, 0);
+        let unit = ax.kind == Kind::Finite && odd_part(ax) == (1, 0);
         let below = ax.kind == Kind::Zero || (ax.kind == Kind::Finite && ax.top() < 0);
         let r = if unit {
             one(false)
@@ -449,49 +435,101 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
         } else {
             float::zero(false)
         };
-        return (r, Status::OK);
+        return Some((r, Status::OK));
     }
     // x = ±0.
     if a.kind == Kind::Zero {
-        return if b.neg { elem::pole(neg) } else { (float::zero(neg), Status::OK) };
+        return Some(if b.neg { elem::pole(neg) } else { (float::zero(neg), Status::OK) });
     }
     // x = ±∞.
     if a.kind == Kind::Inf {
-        return (if b.neg { float::zero(neg) } else { float::inf(neg) }, Status::OK);
+        return Some((if b.neg { float::zero(neg) } else { float::inf(neg) }, Status::OK));
     }
     if a.neg && !y_int {
-        return elem::domain();
+        return Some(elem::domain());
     }
+    None
+}
+
+/// Directly computable finite cases of [`pow`]: `y = ±1, 1/2`, powers of two, and dyadic exact
+/// powers (pure integer arithmetic).
+fn pow_exact_cases<F: Float>(x: F, ax: &Num, b: &Num, neg: bool, mode: Rounding) -> Option<(F, Status)> {
     // The exactly computable cases: y = 1, −1 and 1/2 read from y's odd part (no 384-bit value).
-    let one_mp = Mp::from_i64(1);
-    match odd_part(&b) {
+    match odd_part(b) {
         (1, 0) if b.neg => {
             let (v, st) = fused::div::<F, F>(one(false), x, mode);
-            return (v, float::range_errno(v, st));
+            return Some((v, float::range_errno(v, st)));
         }
-        (1, 0) => return (x, Status::OK),
-        (1, -1) if !b.neg => return fused::sqrt::<F, F>(float::with_sign(x, false), mode),
+        (1, 0) => return Some((x, Status::OK)),
+        (1, -1) if !b.neg => return Some(fused::sqrt::<F, F>(float::with_sign(x, false), mode)),
         _ => {}
     }
-    let (odd, e) = odd_part(&ax);
+    let (odd, e) = odd_part(ax);
     if odd == 1 {
         // A power of two: 2^(e·y) is exact when e·y is an integer.
-        let p = Mp::from_i64(e).mul(value(&b));
+        let p = Mp::from_i64(e).mul(value(b));
         if p.exp <= 40 && p.frac().is_zero() {
             let k = p.round_i64();
-            return exact(signed(one_mp.ldexp(k), neg), mode);
+            return Some(exact(signed(Mp::from_i64(1).ldexp(k), neg), mode));
         }
     }
-    if let Some(r) = exact_power::<F>(&ax, &b, neg, mode) {
-        return r;
+    exact_power::<F>(ax, b, neg, mode)
+}
+
+/// Special and exact cases of [`pow`] (pure integer arithmetic, no SSE float operations): `Ok`
+/// when settled, `Err((|x|, y, neg))` for the general `±|x|^y` route.
+fn pow_settled<F: Float>(x: F, y: F, mode: Rounding) -> Result<(F, Status), (Num, Num, bool)> {
+    let (a, b) = (float::decode(x), float::decode(y));
+    let x_is_one = a.kind == Kind::Finite && !a.neg && odd_part(&a) == (1, 0);
+    // x^±0 = 1 and 1^y = 1, even for a quiet NaN (IEEE 754-2019 9.2.1, C23 F.10.4.5). A signalling
+    // NaN operand takes the general rule instead (IEEE 754-2019 6.2): invalid and a quiet NaN, from
+    // `nan_operands` below, in both formats.
+    let snan = a.kind == Kind::SNan || b.kind == Kind::SNan;
+    if !snan && (b.kind == Kind::Zero || x_is_one) {
+        return Ok((one(false), Status::OK));
     }
+    if let Some(r) = fused::nan_operands::<F, F>(&[a, b]) {
+        return Ok(r);
+    }
+    let (y_int, y_odd) = pow_y_parity(&b);
+    let neg = a.neg && y_odd;
+    let ax = Num { neg: false, ..a };
+    if let Some(r) = pow_nonfinite::<F>(&a, &ax, &b, neg, y_int) {
+        return Ok(r);
+    }
+    if let Some(r) = pow_exact_cases::<F>(x, &ax, &b, neg, mode) {
+        return Ok(r);
+    }
+    Err((ax, b, neg))
+}
+
+/// `pow(x, y)` = x^y, with the special cases of C Annex F as the `double` form has them.
+pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
+    let (ax, b, neg) = match pow_settled(x, y, mode) {
+        Ok(r) => return r,
+        Err(rest) => rest,
+    };
     // The general case: e^(y·ln|x|), on the cores (x87) and else, or when their test refuses, in
     // the 384-bit arithmetic.
     if wide_core::serves::<F>()
-        && let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode) {
-            return r;
-        }
+        && let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode)
+    {
+        return r;
+    }
     pow_mp(&ax, &b, neg, mode)
+}
+
+/// [`pow`] where it needs no SSE arithmetic (the special and exact cases plus [`pow_on_cores`]),
+/// as [`exp_any_mxcsr`]. x87 `long double` only: `None` for any other format or when the cores'
+/// rounding test sends the operand to the 384-bit route.
+pub fn pow_any_mxcsr<F: Float>(x: F, y: F, mode: Rounding) -> Option<(F, Status)> {
+    if !wide_core::serves::<F>() {
+        return None;
+    }
+    match pow_settled(x, y, mode) {
+        Ok(r) => Some(r),
+        Err((ax, b, neg)) => pow_on_cores::<F>(&ax, &b, neg, mode),
+    }
 }
 
 /// `pow`'s general case in the 384-bit arithmetic: `_Float128`'s route and the cores' fallback.
@@ -511,6 +549,10 @@ pub(crate) fn pow_mp<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding) -> 
     approx(signed(mp::exp(z), neg), mode)
 }
 
+/// `exp_limit::<F80>()` = `(16383 + 64 + 2)·ln 2` in units of `2^-50`: for `k = 14`,
+/// `|z| = (z.m >> 64)·2^-50`, allowing a pure-integer range test without SSE.
+const F80_EXP_LIMIT_Q50: u64 = 0xb226_4fd8_2980_9000;
+
 /// `pow`'s general case on the cores (D-10.138): `±e^z`, `z = y·ln|x|` from L and one product,
 /// then E on the 128-bit `z`; `None` sends the caller to the 384-bit route. `|x| != 1` and `y` are
 /// finite and nonzero, the exact cases are settled. Bound: L `2^-103.2` and the product `2^-126`
@@ -526,10 +568,10 @@ fn pow_on_cores<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding) -> Optio
         // |z| < 2^-67 (true |z| below 2^-66.9): e^z lies within a quarter of the last place of 1.
         return Some(near_one(neg, !z.neg, mode));
     }
-    // |z| beyond exp_limit (11401.7 for x87, below 2^14): the result is ±∞ or rounds from below
+    // |z| beyond exp_limit (11401.6 for x87, below 2^14): the result is ±∞ or rounds from below
     // half the smallest subnormal. z's error (2^-89 absolute at most) cannot move it across.
-    // k = 14: |z| = (m/2^64)·2^-50.
-    if k > 14 || (k == 14 && ((z.m >> 64) as u64 as f64) * (1.0 / (1u64 << 50) as f64) > exp_limit::<F>()) {
+    // k = 14: |z| = (z.m >> 64)·2^-50.
+    if k > 14 || (k == 14 && (z.m >> 64) as u64 > F80_EXP_LIMIT_Q50) {
         return Some(if z.neg { elem::underflow(neg, mode) } else { elem::overflow(neg, mode) });
     }
     let r = wide_core::exp(z)?; // 2^-67 <= |z| < 2^14
@@ -576,20 +618,20 @@ pub(crate) fn exact_power<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding
     if yk > 6 || ym > 200 {
         return None;
     }
-    let mut r = value(ax);
+    // Pure-integer exact 2^yk-th root of |x| = odd·2^e: an odd integer times 2^e is an exact
+    // dyadic square iff e is even and odd is a perfect square (no SSE float arithmetic).
+    let (mut odd, mut e) = odd_part(ax);
     for _ in 0..yk {
-        r = mp::exact_sqrt(r)?;
-    }
-    // r = odd · 2^e exactly (at most 113 significant bits).
-    let bits = r.sig_bits();
-    let odd = {
-        let top = (u128::from(r.m[mp::LIMBS - 1]) << 64) | u128::from(r.m[mp::LIMBS - 2]);
-        if bits > 128 {
+        if e & 1 != 0 {
             return None;
         }
-        top >> (128 - bits)
-    };
-    let e = r.exp - bits;
+        let s = odd.isqrt();
+        if s * s != odd {
+            return None;
+        }
+        odd = s;
+        e /= 2;
+    }
     let mut p: u128 = 1;
     for _ in 0..ym {
         p = p.checked_mul(odd)?;
@@ -836,24 +878,26 @@ pub fn acos_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> (
     approx(mp::atan(one.sub(v).div(one.add(v)).sqrt()).ldexp(1), mode)
 }
 
-/// `atan2(y, x)`: the angle of the point (x, y), with every signed-zero and infinite quadrant
-/// of C Annex F.
-pub fn atan2<F: Float>(y: F, x: F, mode: Rounding) -> (F, Status) {
+/// Special and tiny-ratio cases of [`atan2`] (pure integer arithmetic): `Ok` when settled,
+/// `Err((y, x))` for finite nonzero operands that reach the arc tier.
+fn atan2_settled<F: Float>(y: F, x: F, mode: Rounding) -> Result<(F, Status), (Num, Num)> {
     let (b, a) = (float::decode(y), float::decode(x));
     // NaN operands: x's payload first, as glibc returns it.
     if let Some(r) = fused::nan_operands_by::<F, F>(&[b, a], fused::Pick::Order([1, 0, 2])) {
-        return r;
+        return Ok(r);
     }
     let pi = mp::pi();
     let done = |v: Mp| approx::<F>(signed(v, b.neg), mode);
     match (b.kind, a.kind) {
         (Kind::Zero, _) => {
-            return if a.neg { done(pi) } else { (y, Status::OK) };
+            return Ok(if a.neg { done(pi) } else { (y, Status::OK) });
         }
-        (Kind::Inf, Kind::Inf) => return done(if a.neg { pi.mul_u64(3).ldexp(-2) } else { pi.ldexp(-2) }),
-        (Kind::Inf, _) | (_, Kind::Zero) => return done(pi.ldexp(-1)),
+        (Kind::Inf, Kind::Inf) => {
+            return Ok(done(if a.neg { pi.mul_u64(3).ldexp(-2) } else { pi.ldexp(-2) }));
+        }
+        (Kind::Inf, _) | (_, Kind::Zero) => return Ok(done(pi.ldexp(-1))),
         (_, Kind::Inf) => {
-            return if a.neg { done(pi) } else { (float::zero(b.neg), Status::OK) };
+            return Ok(if a.neg { done(pi) } else { (float::zero(b.neg), Status::OK) });
         }
         _ => {}
     }
@@ -861,12 +905,37 @@ pub fn atan2<F: Float>(y: F, x: F, mode: Rounding) -> (F, Status) {
         // |y/x| tiny, x > 0: the angle is y/x less a negligible amount in magnitude.
         let q = crate::arith::div_exact::<F>(&b, &a);
         let (v, flags) = elem_round_below::<F>(q, mode);
-        return (v, float::range_errno(v, Status::flags(flags)));
+        return Ok((v, float::range_errno(v, Status::flags(flags))));
     }
+    Err((b, a))
+}
+
+/// `atan2(y, x)`: the angle of the point (x, y), with every signed-zero and infinite quadrant
+/// of C Annex F.
+pub fn atan2<F: Float>(y: F, x: F, mode: Rounding) -> (F, Status) {
+    let (b, a) = match atan2_settled(y, x, mode) {
+        Ok(r) => return r,
+        Err(ba) => ba,
+    };
     if let Some(r) = wide_int::arc::atan2::<F>(&b, &a, mode) {
         return r;
     }
     approx(mp::atan2(value(&b), value(&a)), mode)
+}
+
+/// [`atan2`] where its result and flags do not depend on MXCSR (the special and tiny-ratio cases
+/// are pure integer; [`wide_int::arc::atan2`] uses only normal `f64` seeds whose bounds hold in
+/// every rounding direction and under FTZ/DAZ and raise at most inexact), as [`exp_any_mxcsr`].
+/// x87 `long double` only: `None` for any other format or when the tier's rounding test sends the
+/// operand to the 384-bit route.
+pub fn atan2_any_mxcsr<F: Float>(y: F, x: F, mode: Rounding) -> Option<(F, Status)> {
+    if !wide_core::serves::<F>() {
+        return None;
+    }
+    match atan2_settled(y, x, mode) {
+        Ok(r) => Some(r),
+        Err((b, a)) => wide_int::arc::atan2::<F>(&b, &a, mode),
+    }
 }
 
 // ------------------------------------------------------------------------------------------
@@ -1141,5 +1210,36 @@ mod tests {
             assert!(near(pow(f80(1.3), f80(x), Rounding::Nearest).0, 1.3f64.powf(x)), "pow {x}");
         }
         assert!(near(sin(f80(1e300), Rounding::Nearest).0, 1e300f64.sin()), "sin 1e300");
+    }
+
+    #[test]
+    fn pow_and_atan2_any_mxcsr_match_full_and_limit_is_exact() {
+        // Clauses: s10_3_c_0.
+        use crate::F128;
+        let q50 = (F80_EXP_LIMIT_Q50 as f64) * f64::powi(2.0, -50);
+        assert_eq!(q50.to_bits(), exp_limit::<F80>().to_bits());
+        let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+        let pow_cases = [
+            (1.5, 2.5), (0.75, -1.7), (9.0, 1.5), (16.0, 0.75), (2.25, 0.5),
+            (-3.0, 3.0), (-8.0, -1.0), (2.0, -3.0), (1.0, 3.7), (1000.0, 5000.0),
+            (1000.0, -5000.0), (0.0, -3.0), (-2.0, 0.5),
+        ];
+        let atan2_cases = [
+            (1.5, 2.5), (-1.5, 2.5), (1.5, -2.5), (-1.5, -2.5), (1.5, 1.5),
+            (0.0, 1.0), (-0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (1e-30, 1.0),
+        ];
+        for mode in modes {
+            for (x, y) in pow_cases {
+                let (fx, fy) = (f80(x), f80(y));
+                assert_eq!(pow_any_mxcsr(fx, fy, mode), Some(pow(fx, fy, mode)), "pow({x}, {y}) {mode:?}");
+            }
+            for (y, x) in atan2_cases {
+                let (fy, fx) = (f80(y), f80(x));
+                assert_eq!(atan2_any_mxcsr(fy, fx, mode), Some(atan2(fy, fx, mode)), "atan2({y}, {x}) {mode:?}");
+            }
+        }
+        let q1 = float::convert::<f64, F128>(1.5, Rounding::Nearest).0;
+        assert_eq!(pow_any_mxcsr(q1, q1, Rounding::Nearest), None);
+        assert_eq!(atan2_any_mxcsr(q1, q1, Rounding::Nearest), None);
     }
 }

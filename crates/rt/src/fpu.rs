@@ -200,9 +200,15 @@ pub const fn is_x87_default_but_rounding(cw: u16) -> bool {
     cw & !CW_RC == X87_DEFAULT_CONTROL
 }
 
+/// The rounding direction an x87 control word selects ([`x87_rounding`] of a word already read).
+#[inline(always)]
+pub fn x87_rounding_of(cw: u16) -> Rounding {
+    Rounding::from_field(u32::from(cw) >> CW_RC_SHIFT)
+}
+
 /// The rounding direction x87 arithmetic uses (`long double`).
 pub fn x87_rounding(m: &impl Machine) -> Rounding {
-    Rounding::from_field(u32::from(m.x87_control()) >> CW_RC_SHIFT)
+    x87_rounding_of(m.x87_control())
 }
 
 /// Set the rounding direction of both units (`fesetround`).
