@@ -1,4 +1,4 @@
-//! The loader cache writer (UTIL-2, plan/utilities.md §4; format: spec Appendix D.3.1 and D.3.2,
+//! The loader cache writer (plan/utilities.md §4; format: spec Appendix D.3.1 and D.3.2,
 //! order: D.3.3).
 //!
 //! The writer produces exactly the new format (`glibc-ld.so.cache1.1`) with the tag 0 (generator
@@ -112,7 +112,7 @@ fn check(i: usize, e: &Entry<'_>) -> Result<(), WriteError> {
     let dir = match e.hwcaps {
         None => e.path.strip_suffix(e.key).and_then(|d| d.strip_suffix(b"/")),
         // ldconfig makes no soname links in a glibc-hwcaps subdirectory, so such an entry names the file itself
-        // (any valid name; UTIL-LDCONFIG probe): only the directory part is fixed.
+        // (any valid name; black-box probe): only the directory part is fixed.
         Some(h) => e
             .path
             .iter()

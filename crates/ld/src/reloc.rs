@@ -1,10 +1,10 @@
-//! Eager relocation of loaded objects (phase 14 DL-10; plan/ph14/design.md §6, L14-6, L14-8; D-27.17).
+//! Eager relocation of loaded objects (plan/ph14/design.md §6, D-27.17).
 //!
 //! Pure logic: the objects are seen through the ELF reader (their files) and their load bias; every
 //! store, load, resolver call and protection change goes through the [`Image`] trait, which the
-//! boundary implements on the process's memory and the tests on a model. The order (L14-8):
+//! boundary implements on the process's memory and the tests on a model. The order:
 //!
-//! 1. [`check_versions`] for every object before anything is relocated (D-27.11, ruling #3655): a
+//! 1. [`check_versions`] for every object before anything is relocated (D-27.11): a
 //!    versioned reference to an object without version tables stops the load.
 //! 2. [`relocate_all`]: objects in reverse load order (dependencies before the objects that need
 //!    them, the program last). Inside one object: RELR, then RELA, then `JMPREL`; `IRELATIVE` entries
@@ -14,7 +14,7 @@
 //! 3. [`relro_ranges`]: the caller makes each object's RELRO pages read-only after all of the above.
 //!
 //! A text-relocated object (`DT_TEXTREL` or `DF_TEXTREL`) has its read-only segments made writable
-//! and not executable for the first pass and restored before the second (never W+X, L14-6); a
+//! and not executable for the first pass and restored before the second (never W+X); a
 //! deferred store into such a segment is refused. Relocation code matches on [`RelocKind`] only.
 
 use crate::arch::{ApplyError, Arch, Operands, RelocKind, TlsOperands, ELFDATA2LSB};
@@ -58,7 +58,7 @@ impl<'a> Obj<'a> {
     }
 
     /// The object's ELF reader: the one its dynamic section was read from (kept once, in
-    /// [`Obj::dynm`]: LD-ELF-VIEW-ONCE-2, a second copy here made each record 96 bytes longer).
+    /// [`Obj::dynm`], avoiding a 96-byte duplicate in each record).
     #[inline]
     #[must_use]
     pub fn elf(&self) -> &Elf<'a> {
@@ -93,13 +93,13 @@ pub trait Image {
     #[allow(clippy::result_unit_err)]
     fn protect(&mut self, at: u64, len: u64, prot: i32) -> Result<(), ()>;
     /// The run-time address of the TLS descriptor function for a block in the static area (the
-    /// loader's `niji_machine_ld_tlsdesc_static`, DL-15); `None` (the default): this image has
+    /// loader's `niji_machine_ld_tlsdesc_static`); `None` (the default): this image has
     /// none, and a TLS descriptor relocation is refused ([`RelocError::Tls`]).
     fn tlsdesc_static(&mut self) -> Option<u64> {
         None
     }
     /// The two words of a TLS descriptor for offset `offset` (the `DtpOff` value) in the block of
-    /// module `module`, which has no static place (DL-19: each thread gets it on demand): the
+    /// module `module`, which has no static place (each thread gets it on demand): the
     /// loader's dynamic descriptor function and its argument. `None` (the default): this image
     /// has none, and the relocation is refused ([`RelocError::Tls`]).
     fn tlsdesc_dynamic(&mut self, module: u64, offset: u64) -> Option<[u64; 2]> {
@@ -122,7 +122,7 @@ pub trait Image {
     /// little-endian byte order when `little`, else big-endian: one RELR bitmap, every word of
     /// which the relocator checked lies in a writable segment of the object. By default each word
     /// is read ([`Image::load`]) and written ([`Image::store`]) in turn; an image of the running
-    /// process may add in place (LD-RELR-LOOP-2: the hottest loop of a dynamic start).
+    /// process may add in place (hot loop at dynamic start).
     fn add_bits(&mut self, at: u64, bits: u64, bias: u64, little: bool) {
         add_bits_by_word(self, at, bits, bias, little);
     }
@@ -154,7 +154,7 @@ pub enum RelocError<'a> {
     Tls(u32),
     /// A TLS relocation whose defining object has no TLS block (the field's offset).
     TlsModule(u64),
-    /// An initial-exec (`TpOff`) relocation against a block that has no static place (DL-19: a
+    /// An initial-exec (`TpOff`) relocation against a block that has no static place (a
     /// `dlopen`ed object without `DF_STATIC_TLS`; the field's offset).
     NoStaticPlace(u64),
     /// A text-field relocation in an object without `DT_TEXTREL` (design §6).
@@ -240,7 +240,7 @@ const LOADS_MAX: usize = 8;
 
 /// The `PT_LOAD` ranges of one object (link-time start, end, writable), read once per relocation
 /// pass so that the check every entry makes ([`Loads::inside`]) does not decode the program
-/// header table again (DYN-START-PARITY: that walk was a quarter of a start's instructions). A
+/// header table again on every relocation. A
 /// segment whose end overflows is left out: [`inside`] never accepts a range in one.
 struct Loads {
     seg: [(u64, u64, bool); LOADS_MAX],
@@ -270,8 +270,8 @@ impl Loads {
     /// (link-time), when that segment is writable (or any, when `any`); an empty window (`first >
     /// last`) otherwise. A word at `at` with `first <= at <= last` lies in a `PT_LOAD` [`inside`]
     /// accepts; any other answers only "not there", and [`Loads::inside`] then decides. Returned by
-    /// value, so a pass keeps it in registers across its stores (DYN-START-LINK-SHAPE: reading it
-    /// through the table on every entry was most of the `RELATIVE` loop).
+    /// value, so a pass keeps it in registers across its stores rather than reloading from the
+    /// table on every `RELATIVE` entry.
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn window(&self, any: bool) -> (u64, u64) {
@@ -349,7 +349,7 @@ impl MemoRoom for NoRoom {
     }
 }
 
-/// The answers of one relocation pass by symbol index (LD-SYMBOL-INDEX-MEMO, D-27.96 (D)): within one
+/// The answers of one relocation pass by symbol index (D-27.96 (D)): within one
 /// object's pass the scope, the requesting object and each index's name and version are fixed, so a
 /// second reference to an index binds as the first did; it reads the slot instead of hashing the
 /// name and walking the scope. Kept for every symbol reference but `COPY` (which looks past the
@@ -653,7 +653,7 @@ fn target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, unique: &mu
         return Ok(Target { s: value_of(set, i, &st), ifunc: st.kind() == STT_GNU_IFUNC, obj: Some(i), size: st.size });
     }
     let dynm = set.objs.get(i).map(|o| o.dynm).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
-    // The name's end and its hash in one pass (LD-LOOKUP-COST).
+    // The name's end and its hash in one pass.
     let (name, gnu) = dynm.hashed_string(st.name).map_err(RelocError::Elf)?;
     let (want, origin) = me.reference_want_origin(sym, memo).map_err(RelocError::Lookup)?;
     let mut scope = Scope::global(set.global);
@@ -674,8 +674,8 @@ fn target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, unique: &mu
 /// The `versym` indices a [`Wants`] table covers; a reference with a higher one takes the exact path.
 const WANTS: usize = 64;
 
-/// The versions object `i`'s references name, for the quick path of its relocation pass
-/// (LD-SYMBOL-VALIDATE-ONCE). For index `k`, `ent[k]` holds the definition known to have the version
+/// The versions object `i`'s references name, for the quick path of its relocation pass.
+/// For index `k`, `ent[k]` holds the definition known to have the version
 /// ([`symbols::quick_id`]; 0 until one is found) and the name's place in the object's string table
 /// (`offset << 8 | length`; 0: unknown, the exact path answers). Filled at the pass's first versioned
 /// reference by one walk of the object's requirements and then of its own definitions where no
@@ -726,7 +726,7 @@ fn fill_wants(me: &Object<'_>, i: usize, w: &mut Wants) {
             }
         }
     };
-    // The names read as fixed records (LD-START-TABLE-WALKS) when that walk meets no error;
+    // Read the names as fixed records when that walk meets no error;
     // otherwise the iterators below decide, from a clean table.
     if let Some(v) = me.versions() {
         let mut t = ([(0u32, 0u32); WANTS], 0u64);
@@ -767,7 +767,7 @@ fn fill_wants(me: &Object<'_>, i: usize, w: &mut Wants) {
 }
 
 /// [`target`] of a `GLOB_DAT`, `JUMP_SLOT` or `64` reference over the tables `Object::build`
-/// validated (LD-SYMBOL-VALIDATE-ONCE): the same target, or `None` when the exact path must decide
+/// validated: the same target, or `None` when the exact path must decide
 /// (symbol 0, an entry the validation does not cover, a version the [`Wants`] table does not know, an
 /// object in scope that is not validated, a unique definition under a registry that records one, a
 /// canonical PLT entry). One pass over the global scope: per object a Bloom test, per candidate
@@ -1027,16 +1027,16 @@ fn one<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r:
             let ops = TlsOperands { s, a: r.addend, module: placed.module, tp_offset: placed.tp_offset };
             let dynamic = placed.tp_offset == crate::tls::NO_STATIC;
             if dynamic && r.kind == RelocKind::TpOff {
-                // An initial-exec access to a block that has no static place (DL-19).
+                // An initial-exec access to a block that has no static place.
                 return Err(RelocError::NoStaticPlace(r.offset));
             }
             if r.kind != RelocKind::TlsDesc {
                 let f = A::apply_tls(r.kind, ops).map_err(|_| RelocError::Unsupported(r.r_type))?;
                 return put(img, Some(f), text).map(|()| false);
             }
-            // A descriptor (DL-15): every initially loaded module's block is in the static area, so
+            // Static TLS descriptor: every initially loaded module's block is in the static area, so
             // its function is the image's static one and its argument the TP offset.
-            // A block without a static place (DL-19): the dynamic function, its argument naming
+            // Dynamic TLS descriptor (no static place): the dynamic function, its argument naming
             // the module and the offset.
             let words = if dynamic {
                 let offset = A::apply_tls(RelocKind::DtpOff, ops).map_err(|_| RelocError::Unsupported(r.r_type))?.value;
@@ -1082,7 +1082,7 @@ pub fn relocate<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, img: &mu
     Ok(())
 }
 
-/// Pass 1 of object `i` (DL-16a two-pass relocation, plan/ph14/dl-16-dlopen.md §2): every symbol
+/// Pass 1 of object `i` (two-pass relocation, plan/ph14/dl-16-dlopen.md §2): every symbol
 /// reference resolved, every field outside the IFUNC entries written, and each IFUNC entry's field
 /// checked; no foreign code runs. Whether any entry was deferred to [`relocate_deferred`].
 ///
@@ -1386,7 +1386,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(
                 put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
                 continue;
             }
-            // A symbol reference over the validated tables (LD-SYMBOL-VALIDATE-ONCE), as `one` would
+            // A symbol reference over the validated tables, as `one` would
             // write it: the field now, or for an IFUNC definition the field checked and deferred.
             if quick_kind(r.kind) {
                 let quick = if MEMO { answers.quick(set, i, r.sym, unique, &mut wants) } else { quick_target(set, i, r.sym, unique, &mut wants) };
@@ -1409,7 +1409,7 @@ fn pass1_entries<'a, A: Arch, I: Image, const MEMO: bool>(
     Ok(deferred)
 }
 
-/// Relocate every object of `set`, in reverse load order (the program last; L14-8): pass 1 runs
+/// Relocate every object of `set`, in reverse load order (the program last): pass 1 runs
 /// across every object before pass 2 calls any deferred IFUNC resolver, so a dependency's resolver
 /// sees relocated GOT/PLT/`COPY` entries in earlier objects including the program.
 ///
@@ -1543,7 +1543,7 @@ pub fn relro_range(o: &Obj<'_>, page: u64) -> Option<(u64, u64)> {
 /// addresses: each such entry of the reader's view `o.dynm` (link-time values, read from the file or
 /// from a copy taken before this) plus the load bias, so a second call stores the same words. Nothing
 /// when the array is not in a writable segment ([`Elf::published_dynamic`]). After the object is
-/// relocated, before its RELRO pages are protected (DL-DYNAMIC-RELOC).
+/// relocated, before its RELRO pages are protected.
 pub fn publish_dynamic<I: Image>(o: &Obj<'_>, img: &mut I) {
     let Some(d) = o.elf().published_dynamic() else { return };
     let mut at = o.bias.wrapping_add(d.vaddr).wrapping_add(8);
@@ -1556,7 +1556,7 @@ pub fn publish_dynamic<I: Image>(o: &Obj<'_>, img: &mut I) {
 }
 
 /// The run-time address of the value word of `o`'s first dynamic entry tagged `tag` (`DT_DEBUG`
-/// of the program, DL-23), when its loaded dynamic array is in a writable segment
+/// of the program), when its loaded dynamic array is in a writable segment
 /// ([`Elf::published_dynamic`], as [`publish_dynamic`] writes it); `None` otherwise.
 #[must_use]
 pub fn dynamic_word(o: &Obj<'_>, tag: u64) -> Option<u64> {
@@ -1566,7 +1566,7 @@ pub fn dynamic_word(o: &Obj<'_>, tag: u64) -> Option<u64> {
     Some(o.bias.wrapping_add(d.vaddr).wrapping_add(off))
 }
 
-/// Make every object's RELRO pages read-only (after [`relocate_all`]; L14-8).
+/// Make every object's RELRO pages read-only (after [`relocate_all`]).
 ///
 /// # Errors
 ///
@@ -1591,7 +1591,7 @@ pub fn protect_relro<I: Image>(objs: &[Obj<'_>], img: &mut I, page: u64) -> Resu
     Ok(())
 }
 
-/// A failed load-time version check (D-27.11, ruling #3655).
+/// A failed load-time version check (D-27.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VersionError<'a> {
     /// Object `by` needs `version` of `file`, and the loaded object for `file` has no version
@@ -1635,8 +1635,8 @@ pub fn check_versions<'a>(objs: &[Obj<'a>]) -> Result<(), VersionError<'a>> {
     check_versions_live(objs, |_| true)
 }
 
-/// [`check_versions`] over the objects `live` accepts (an unloaded object's slot is never read,
-/// DL-17): as checkers and as providers.
+/// [`check_versions`] over the objects `live` accepts (an unloaded object's slot is never read):
+/// as checkers and as providers.
 ///
 /// # Errors
 ///
@@ -1646,7 +1646,7 @@ pub fn check_versions_live<'a>(objs: &[Obj<'a>], live: impl Fn(usize) -> bool) -
 }
 
 /// [`check_versions_live`] with the requirements of the objects `new` only (a `dlopen`'s new set,
-/// LOADER-OBJECT-RECORD, D-27.113): the providers are any object `live` accepts. An object loaded
+/// D-27.113): the providers are any object `live` accepts. An object loaded
 /// earlier was checked against its providers when it was loaded; it is not checked again.
 ///
 /// # Errors
@@ -1662,15 +1662,14 @@ pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, liv
             let vn = vn.map_err(|e| VersionError::Elf(by, e))?;
             let Some(p) = provider(objs, vn.file, &live).and_then(|j| objs.get(j)) else { continue };
             let defs = p.dynm.verdef().map_err(|e| VersionError::Elf(by, e))?;
-            // The provider's definitions are walked once for the whole entry (LD-LOOKUP-COST: a
-            // program needing a few dozen versions walked the C library's few dozen definitions
-            // once per version): the walk so far is kept as `names`, and an answer is the one a
-            // walk from the start would give (a name already seen; else the end the walk meets;
-            // the walk's first error ends the check).
+            // Walk the provider's definitions once for the whole entry rather than once per
+            // required version: cache seen names in `names` so the answer matches a walk from the
+            // start (a name already seen; else the end the walk meets; the walk's first error ends
+            // the check).
             let mut walk = defs.clone();
             let mut names: [Option<&'a [u8]>; DEF_NAMES] = [None; DEF_NAMES];
             let (mut seen, mut overflow, mut ended) = (0usize, false, false);
-            // The provider's definition hashes, read at the first version looked for (LD-START-TABLE-WALKS).
+            // The provider's definition hashes, populated on the first version lookup.
             let mut hashes = None;
             for aux in vn.auxes() {
                 let aux = aux.map_err(|e| VersionError::Elf(by, e))?;
@@ -1683,7 +1682,7 @@ pub fn check_versions_of<'a>(objs: &[Obj<'a>], new: core::ops::Range<usize>, liv
                 if names.get(..seen).is_some_and(|s| s.contains(&Some(aux.name))) {
                     continue;
                 }
-                // The stored hashes first (LD-OBJECT-ONCE): a definition found that way is the
+                // Check the stored hashes first: a definition found that way is the
                 // answer the walk below gives; otherwise (none has the hash, or a malformed entry
                 // comes first) the walk answers, errors included.
                 if defs.has_hashed_in(hashes.get_or_insert_with(|| defs.hashes()), aux.hash, aux.name) {
@@ -1742,7 +1741,7 @@ fn version_defined(defs: crate::elf::Verdefs<'_>, name: &[u8]) -> Result<bool, E
     Ok(false)
 }
 
-/// The `PT_GNU_PROPERTY` properties of `elf` this architecture knows (L14-12: parsed, then ignored by
+/// The `PT_GNU_PROPERTY` properties of `elf` this architecture knows (parsed, then ignored by
 /// the loader): the count of known property entries. Malformed notes end the walk (they are ignored
 /// like the properties themselves).
 pub fn known_properties<A: Arch>(elf: &Elf<'_>) -> usize {

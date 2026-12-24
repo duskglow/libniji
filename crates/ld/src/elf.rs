@@ -1,6 +1,6 @@
-//! ELF64 reader (IP-24, plan/ph14/design.md §2). Part 1 (DL-2): the ELF header, the program headers, the
-//! dynamic section and notes. Part 2 (DL-3): the GNU and SysV hash tables (structure only; symbol lookup
-//! is DL-9), the symbol version tables (`versym`, `verdef`, `verneed`) and the RELA and RELR iterators.
+//! ELF64 reader (plan/ph14/design.md §2): the ELF header, program headers, dynamic section, notes,
+//! GNU and SysV hash tables (structure only; symbol lookup is in [`crate::symbols`]), symbol version
+//! tables (`versym`, `verdef`, `verneed`), and RELA and RELR iterators.
 //!
 //! The reader works on a byte slice (a file prefix, a whole file or a mapped image) and does no I/O.
 //! Every offset, count and size from the object is checked with checked arithmetic against the slice
@@ -406,13 +406,12 @@ pub struct ProgramHeader {
 
 impl ProgramHeader {
     /// Header `index` from the 56 bytes of an `Elf64_Phdr` in byte order `be`: fixed offsets of an
-    /// entry whose range was checked when the reader was made (LD-PHDR-ONCE: walks decode it often).
+    /// entry whose range was checked when the reader was made (hot in header walks).
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn decode(e: &[u8; PHDR_SIZE], be: bool, index: u16) -> ProgramHeader {
         // Read little-endian, then swap every field once for a big-endian table: one test of the
-        // byte order per header, not a select per field (LD-ELF-VIEW-ONCE: walks decode each
-        // header many times).
+        // byte order per header, not a select per field.
         let w4 = u32::from_le_bytes;
         let w8 = u64::from_le_bytes;
         let ph = ProgramHeader {
@@ -476,7 +475,7 @@ pub struct ImageTables<'d> {
     n: usize,
     at: [u64; IMAGE_TABLE_SLOTS],
     /// The `PT_LOAD`s the relocator stores into, as (link-time address, size in memory), noted once
-    /// for all of the object's segments (LD-ELF-VIEW-ONCE: each segment's kind walked every header);
+    /// for all of the object's segments so segment checks avoid re-walking every header;
     /// past [`IMAGE_CHANGE_SLOTS`] the headers are walked.
     changes: usize,
     change: [(u64, u64); IMAGE_CHANGE_SLOTS],
@@ -507,8 +506,8 @@ fn is_image_table(tag: u64) -> bool {
 }
 
 /// The dynamic tags whose entries a loaded object's dynamic array holds as run-time addresses
-/// (load bias added) once the loader has relocated it (DL-DYNAMIC-RELOC, probe
-/// `tools/probe/dl/dynreloc`): programs read these through `_DYNAMIC`, `dl_iterate_phdr` and `l_ld`
+/// (load bias added) once the loader has relocated it (probe `tools/probe/dl/dynreloc`):
+/// programs read these through `_DYNAMIC`, `dl_iterate_phdr` and `l_ld`
 /// and use them as pointers. Every other entry (`DT_INIT`, the `*_ARRAY` tables, `DT_VERDEF`,
 /// `DT_VERNEED`, `DT_TLSDESC_*`, the sizes and flags) keeps its link-time value.
 pub const RUNTIME_ADDRESS_TAGS: [u64; 9] = [dt::PLTGOT, dt::HASH, dt::STRTAB, dt::SYMTAB, dt::RELA, dt::JMPREL, dt::RELR, dt::GNU_HASH, dt::VERSYM];
@@ -631,7 +630,7 @@ impl<'a> Elf<'a> {
         Ok(elf)
     }
 
-    /// Image mode (ruling #4229, D-27.18): an object the kernel (or the loader) has already mapped,
+    /// Image mode (D-27.18): an object the kernel (or the loader) has already mapped,
     /// read from its memory instead of its file. `phdrs` holds its program header table (`AT_PHDR`,
     /// `AT_PHNUM` entries); `spans` give the bytes of the link-time address ranges the reader may
     /// read (see [`Elf::image_span_kind`]), searched in order. Every address the reader resolves must
@@ -653,8 +652,7 @@ impl<'a> Elf<'a> {
     }
 
     /// The image-mode reader ([`Elf::from_image`] with no spans) of this file's own program header
-    /// table: the same bytes [`Elf::parse`] checked, so they are not checked again (LD-ELF-VIEW-ONCE:
-    /// a dependency's table was checked by its parse and again by its image's reader). The file
+    /// table: the same bytes [`Elf::parse`] checked, so they are not checked again. The file
     /// checks are a superset of the image ones (the image skips only the overlap with the headers).
     /// `None` for an image-mode reader.
     ///
@@ -720,8 +718,7 @@ impl<'a> Elf<'a> {
     }
 
     /// What [`Elf::image_span_kind`] reads of the dynamic entries `dynamic`, read once for all of an
-    /// object's segments (LD-OBJECT-ONCE: each segment's kind, asked three times per segment, walked
-    /// every entry).
+    /// object's segments so segment classification does not re-walk the dynamic table.
     #[must_use]
     pub fn image_tables<'d>(&self, dynamic: &'d [u8]) -> ImageTables<'d> {
         let mut t = ImageTables { dynamic, be: self.rd.be, text: false, n: 0, at: [0; IMAGE_TABLE_SLOTS], changes: 0, change: [(0, 0); IMAGE_CHANGE_SLOTS] };
@@ -805,8 +802,8 @@ impl<'a> Elf<'a> {
 
     /// The program header table as `e_phnum` whole entries. In both modes `rd` holds it at `e_phoff`
     /// (image mode: `rd` is the table and `e_phoff` is 0), and making the reader checked that range,
-    /// so a walk takes the slice once and reads fixed offsets of its entries (LD-PHDR-ONCE: a start
-    /// walks the tables hundreds of times). Empty only for a table of no entries.
+    /// so a walk takes the slice once and reads fixed offsets of its entries.
+    /// Empty only for a table of no entries.
     fn table(&self) -> impl Iterator<Item = &'a [u8; PHDR_SIZE]> + 'a {
         let t = sub(self.rd.b, self.header.phoff, self.table_len()).unwrap_or(&[]);
         t.as_chunks::<PHDR_SIZE>().0.iter()
@@ -965,7 +962,7 @@ impl<'a> Elf<'a> {
             let (Some(t), Some(v)) = (e.first_chunk::<8>(), e.last_chunk::<8>()) else { break };
             let (tag, val) = (word(t, be), word(v, be));
             count = count.wrapping_add(1);
-            // Where each tag the loader reads is, noted in this one pass (LD-ELF-VIEW-ONCE), with one
+            // Where each tag the loader reads is, noted in this one pass, with one
             // lookup per entry ([`note_of`]).
             let n = note_of(tag);
             if n & NOTE_SEEN != 0 {
@@ -1072,8 +1069,7 @@ pub struct Dynamic<'a> {
     b: &'a [u8],
     be: bool,
     /// Where each of the [`SLOT_TAGS`] is, noted by the pass that checks the section, so reading a
-    /// tag walks no entries (LD-ELF-VIEW-ONCE; the first `DT_SONAME` was noted so by
-    /// LOADER-OBJECT-RECORD, D-27.113): 0 no entry; else the first entry's index plus one, or
+    /// tag walks no entries (D-27.113): 0 no entry; else the first entry's index plus one, or
     /// [`SLOT_WALK`] for an index too large to note (then found by walking); [`SLOT_DUP`] set when
     /// a second entry has the tag.
     slots: [u8; SLOT_TAGS.len()],
@@ -1115,8 +1111,8 @@ fn word_poly(x: u64) -> u32 {
 }
 
 /// The length of the NUL-terminated string at the start of `rest` and its GNU hash
-/// (`symbols::gnu_hash`), in one pass; `None` without a NUL. Eight bytes at a time
-/// (DYN-START-INSTR-PROFILE): the lowest set bit of `(w - 0x0101..01) & !w & 0x8080..80` marks the
+/// (`symbols::gnu_hash`), in one pass; `None` without a NUL. Eight bytes at a time:
+/// the lowest set bit of `(w - 0x0101..01) & !w & 0x8080..80` marks the
 /// word's first zero byte (a borrow only sets bits above a zero byte). The `n` bytes before it, moved
 /// to the word's top, hash in one step ([`word_poly`]): `h * 33^n + poly`. Byte by byte only where
 /// fewer than eight bytes are left.
@@ -1237,7 +1233,7 @@ impl<'a> Dynamic<'a> {
     }
 
     /// The slot noted for `tag` (`None` for a tag not in [`SLOT_TAGS`]). Inlined, so a reader's
-    /// constant tag picks its slot at compile time (LD-ELF-VIEW-ONCE-2: 71 calls of a start).
+    /// constant tag picks its slot at compile time.
     #[inline(always)]
     fn slot(&self, tag: u64) -> Option<u8> {
         slot_index(tag).and_then(|i| self.slots.get(usize::from(i)).copied())
@@ -1257,7 +1253,7 @@ impl<'a> Dynamic<'a> {
     }
 
     /// The reader of the object whose dynamic section this is (the one [`Elf::dynamic`] read it from):
-    /// a record that keeps the section keeps its object's reader (LOADER-OBJECT-RECORD-2, D-27.113).
+    /// a record that keeps the section keeps its object's reader (D-27.113).
     #[must_use]
     pub fn elf(&self) -> Elf<'a> {
         self.elf
@@ -1295,7 +1291,7 @@ impl<'a> Dynamic<'a> {
     }
 
     /// [`Dynamic::string`] at `off` and the GNU hash of it (`symbols::gnu_hash`), found in one pass
-    /// over its bytes (LD-LOOKUP-COST: a relocation's name was scanned for its end, then hashed).
+    /// over its bytes, avoiding separate length-scan and hash passes.
     ///
     /// # Errors
     ///
@@ -1449,7 +1445,7 @@ impl<'a> Iterator for Properties<'a> {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Part 2 (DL-3): hash tables, symbol versions, relocation iterators. Error rules: decision D-27.8.
+// Hash tables, symbol versions, relocation iterators. Error rules: decision D-27.8.
 
 /// `n * size` as a `u64` byte count, checked.
 fn bytes_for(n: u64, size: usize) -> Option<u64> {
@@ -1457,8 +1453,7 @@ fn bytes_for(n: u64, size: usize) -> Option<u64> {
 }
 
 /// The dynamic tags whose place [`Elf::dynamic`]'s checking pass notes in [`Dynamic::slots`], so a
-/// reader of the record finds each without walking the entries (LD-ELF-VIEW-ONCE: a start walked
-/// every entry of each object's array about fifteen times, once per tag asked). Every tag the loader
+/// reader of the record finds each without re-walking the dynamic entries. Every tag the loader
 /// reads with [`Dynamic::once`] or [`Dynamic::get`] at start, `dlopen` and relocation.
 const SLOT_TAGS: [u64; 22] = [
     dt::HASH,
@@ -1545,7 +1540,7 @@ const NOTE_LOW: [u8; 38] = note_table(0);
 const NOTE_HIGH: [u8; 16] = note_table(dt::VERSYM);
 
 /// [`note_slow`] by table: one load for a generic tag, where a pass would otherwise try the
-/// [`slot_index`] and then the [`seen_bit`] match on every entry (LD-ELF-VIEW-ONCE-2).
+/// [`slot_index`] and then the [`seen_bit`] match on every entry.
 #[inline]
 fn note_of(tag: u64) -> u8 {
     let at = |t: &[u8], k: u64| usize::try_from(k).ok().and_then(|k| t.get(k).copied());
@@ -1798,8 +1793,8 @@ impl<'a> Dynamic<'a> {
     }
 
     /// [`Dynamic::versym`] from the tags `t` and the table's bytes `tab`, and the object's
-    /// [`Dynamic::versions`] (`None` when a count does not fit 32 bits), read in the same walk
-    /// (LD-OBJECT-ONCE: the lookup view found the two tables twice).
+    /// [`Dynamic::versions`] (`None` when a count does not fit 32 bits), read in a single walk
+    /// so the lookup view does not traverse the tables twice.
     pub(crate) fn versym_versions(&self, tab: &'a [u8], count: Option<u32>) -> Result<Option<(Versym<'a>, Option<Versions<'a>>)>, ElfError> {
         let mut v = Some(Versions { def: &[], need: &[], ndef: 0, nneed: 0 });
         let mut max = 1u16;
@@ -2164,8 +2159,7 @@ impl<'a> Versions<'a> {
     /// and then its [`Verdefs`] (each definition's first [`Verdef::names`] entry) gives, in that
     /// order, as `f(index, def, name)`: the `vna_other` or `vd_ndx` with the hidden bit cleared,
     /// whether it is a definition, and the name (`None` for a definition without names). Each entry
-    /// is read as one little-endian record (LD-START-TABLE-WALKS: the iterators read field by field,
-    /// each read checked, and found every requirement's file name).
+    /// is read as one little-endian record rather than field by field.
     /// `None` (`f` may have seen a prefix) unless that walk meets no error:
     /// a big-endian object, a record past the bytes, a revision other than 1, a zero, overlapping,
     /// or overflowing link where another entry follows, or a name or file offset
@@ -2439,7 +2433,7 @@ pub struct GnuHash<'a> {
     /// changing the symbol walk's code.
     mark: u8,
     /// Set (1) once `symbols::Object::build` has validated every table its quick walk reads
-    /// (LD-SYMBOL-VALIDATE-ONCE); 0 as read. Also in the tail padding: no view grows.
+    /// at map time; 0 as read. Also in the tail padding: no view grows.
     quick: u8,
 }
 
@@ -2465,7 +2459,7 @@ impl<'a> GnuHash<'a> {
     }
 
     /// Records whether the tables of the view holding this table passed `symbols::Object::build`'s
-    /// validation for the quick walk (LD-SYMBOL-VALIDATE-ONCE).
+    /// validation for the quick walk.
     pub(crate) fn set_quick(&mut self, on: bool) {
         self.quick = u8::from(on);
     }
@@ -2557,9 +2551,9 @@ impl<'a> GnuHash<'a> {
     /// The Bloom test of a lookup of the name hashing to `hash` ([`GnuHash::bloom`]), with its error.
     /// A lookup in a GNU table looks at nothing when the Bloom word rejects the hash, else at each
     /// entry of its chain whose hash matches (bit 0 aside), in order ([`GnuHash::chain_candidates`]:
-    /// the entries of [`GnuHash::chain`] filtered by hash). LD-LOOKUP-RETHINK split the two halves so
-    /// the scope walk tests the Bloom word before it enters an object (a rejected object then costs
-    /// no call) and the chain walk has one instance.
+    /// the entries of [`GnuHash::chain`] filtered by hash). Keeping the two halves separate lets the
+    /// scope walk test the Bloom word before entering an object (avoiding a call on rejection) while
+    /// keeping a single chain-walk implementation.
     ///
     /// # Errors
     ///
@@ -2584,7 +2578,7 @@ impl<'a> GnuHash<'a> {
 
     /// The chain walk after a [`GnuHash::bloom`] test that passed: the chain's entries whose hash
     /// matches, in order, given to `f` until it answers true. One loop over the chain's bytes,
-    /// without the iterator's state (LD-LOOKUP-COST).
+    /// without iterator state overhead.
     ///
     /// # Errors
     ///
@@ -2630,8 +2624,7 @@ impl<'a> GnuHash<'a> {
     }
 
     /// [`GnuHash::symbol_count`] when the last non-empty bucket is the highest, as linkers lay the
-    /// chains out in bucket order (LD-START-TABLE-WALKS: the min and max of every bucket cost the C
-    /// library's start about 11k instructions on a CPU without unsigned vector compares). Its chain is
+    /// chains out in bucket order (avoiding a full min/max bucket scan). Its chain is
     /// walked first; then one branch-free pass checks every bucket is empty or inside
     /// [`symoffset`, count): then no bucket is higher than the candidate's chain end, so the highest
     /// bucket's chain ends at the same word and the answer is the scan's. `None` for anything else
@@ -2655,8 +2648,7 @@ impl<'a> GnuHash<'a> {
     /// [`GnuHash::symbol_count`] by the highest bucket over all of them.
     fn symbol_count_scan(&self) -> Result<u32, ElfError> {
         // The buckets as one slice, scanned in one branch-free pass for the highest bucket and the
-        // lowest non-empty one (LD-OBJECT-ONCE: the per-bucket reads, each with its own range
-        // checks, were a tenth of a dynamic start for the C library's table). A bucket below
+        // lowest non-empty one (avoiding per-bucket range checks). A bucket below
         // `symoffset` is found again by the checked walk, which names the first one in order.
         let top = match self.bucket_bytes() {
             Some(b) if self.be => bucket_range::<true>(b, self.symoffset),
@@ -2793,7 +2785,7 @@ impl<'a> Versym<'a> {
     }
 
     /// The entries' bytes from the table's start to the end of the mapped bytes, and whether they
-    /// are big-endian (LD-SYMBOL-VALIDATE-ONCE: the validated walk reads them in place).
+    /// are big-endian (the validated walk reads them in place).
     #[must_use]
     #[inline]
     pub(crate) fn raw(&self) -> (&'a [u8], bool) {
@@ -2901,7 +2893,7 @@ impl<'a> Symtab<'a> {
     }
 
     /// The entries' bytes from the table's start to the end of the mapped bytes, and whether they
-    /// are big-endian (LD-SYMBOL-VALIDATE-ONCE: the validated walk reads them in place).
+    /// are big-endian (the validated walk reads them in place).
     #[must_use]
     #[inline]
     pub(crate) fn raw(&self) -> (&'a [u8], bool) {
@@ -2918,8 +2910,8 @@ impl<'a> Symtab<'a> {
         if self.count().is_some_and(|c| i >= c) {
             return Err(bad);
         }
-        // One bounds check for the whole entry, then fixed-offset fields (LD-LOOKUP-COST: a lookup
-        // reads a symbol per hash candidate and per relocation).
+        // One bounds check for the whole entry, then fixed-offset fields (hot: read per hash
+        // candidate and per relocation).
         let at = usize::try_from(i).ok().and_then(|n| n.checked_mul(SYM_SIZE)).ok_or(bad)?;
         let e = self.b.get(at..).and_then(<[u8]>::first_chunk::<SYM_SIZE>).ok_or(bad)?;
         Ok(Sym::decode(e, self.be))
@@ -3053,8 +3045,7 @@ impl Verdefs<'_> {
     /// whose `vd_hash` is `hash` and whose first name is `name`: true only when walking them
     /// ([`Iterator::next`], [`Verdef::names`]) would find a definition named `name` with no error
     /// first. False tells nothing (no such entry, or a malformed one ahead of it): the caller walks.
-    /// The hash is compared first, so the names of the other definitions are never read
-    /// (LD-OBJECT-ONCE: the walk read every definition's name up to the one required).
+    /// The hash is compared first, so the names of non-matching definitions are never read.
     #[must_use]
     pub fn has_hashed(&self, hash: u32, name: &[u8]) -> bool {
         if self.rd.be { self.has_hashed_be(hash, name) } else { self.has_hashed_endian::<false>(hash, name) }
@@ -3097,8 +3088,8 @@ impl Verdefs<'_> {
         false
     }
 
-    /// The definitions [`Verdefs::has_hashed`] would test, read once (LD-START-TABLE-WALKS: each
-    /// version a requirement names walked the provider's definitions from the start): in order, the
+    /// The definitions [`Verdefs::has_hashed`] would test, collected once so each required version
+    /// need not re-walk the provider's definitions from the start: in order, the
     /// `vd_hash` and offset of each one with a name, up to the first entry that ends that walk or
     /// [`DEF_HASHES`] of them.
     #[must_use]
@@ -3422,7 +3413,7 @@ impl<'a, A: Arch> Relas<'a, A> {
     /// them), at most `n` of them (a table's `DT_RELACOUNT` prefix), and leaves the iterator after
     /// the run: an entry of another type ends it there, and the iterator then yields that entry as
     /// usual, so a wrong count changes no result. The byte order is chosen once for the run, not per
-    /// field (DYN-START-SPEED: the per-entry decode was most of a start's relocation pass).
+    /// field, to keep the hot `RELATIVE` loop tight.
     ///
     /// # Errors
     ///
@@ -3439,8 +3430,8 @@ impl<'a, A: Arch> Relas<'a, A> {
     fn relative_run<const BE: bool, E>(&mut self, n: usize, mut f: impl FnMut(u64, i64) -> Result<(), E>) -> Result<(), E> {
         let word = |b: &[u8; 8]| if BE { u64::from_be_bytes(*b) } else { u64::from_le_bytes(*b) };
         let rest = self.rd.b.get(self.off..).unwrap_or(&[]);
-        // The entries the run accepted, added to the position once at the end (DYN-START-LINK-SHAPE:
-        // a saturating update per entry was a sixth of the loop).
+        // Count accepted entries and advance `self.off` once at the end to avoid a saturating
+        // update on every iteration.
         let mut done = 0usize;
         let mut out = Ok(());
         for e in rest.as_chunks::<RELA_SIZE>().0.iter().take(n) {
@@ -3551,8 +3542,7 @@ impl Relrs<'_> {
     /// address entry as `(address, 1)`, a bitmap entry as its 63 bits after the run). Every address
     /// a call names is representable (no `base + 8 * k` overflows): an entry whose higher bits would
     /// overflow gets a call with the bits that fit, then the error, as [`Iterator::next`] gives it. A
-    /// pass relocates a whole entry after one range check this way (LD-RELR-LOOP: one call per
-    /// address and a check per address were most of the loader's RELR pass).
+    /// pass relocates a whole entry after one range check rather than checking each address.
     ///
     /// # Errors
     ///

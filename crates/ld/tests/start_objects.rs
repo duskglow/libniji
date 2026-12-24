@@ -1,6 +1,6 @@
-//! No fixed limit on the objects `ld.so` loads at program start (DL-STARTUP-OBJECTS, GitHub issue
-//! #9; ld.so(8): the program's dependencies are loaded "recursively", with no count stated): a
-//! program linked against `N` trivial libraries, `N` past every bound the loader once had (64
+//! No fixed limit on the objects `ld.so` loads at program start (GitHub issue #9;
+//! ld.so(8): the program's dependencies are loaded "recursively", with no count stated): a
+//! program linked against `N` trivial libraries, `N` past small fixed-table bounds (64
 //! objects, 128 inline dependency links, 255 as an 8-bit index, 256 objects in a `--list`), starts,
 //! runs every constructor and destructor once (the exit in the reverse of the start's order), sees
 //! every object through `dl_iterate_phdr`, can `dlopen` more (the loader's records of the start-time

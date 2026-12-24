@@ -1,5 +1,5 @@
-//! `_dl_find_object` and `dladdr` through the loader's address index (DL-FIND-OBJECT-FAST,
-//! crates/boundary/src/ld/index.rs) under libniji's `ld.so` and `libc.so.6`. One C program checks
+//! `_dl_find_object` and `dladdr` through the loader's address index
+//! (`crates/boundary/src/ld/index.rs`) under libniji's `ld.so` and `libc.so.6`. One C program checks
 //! itself against the program headers `dl_iterate_phdr` reports and exits with the number of the
 //! first check that failed (its text on standard error); `alarm` is only a hang guard, loops have
 //! iteration budgets. Needs `cargo xtask so` and a C compiler (else SKIP).

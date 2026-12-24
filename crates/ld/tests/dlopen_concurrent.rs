@@ -1,5 +1,5 @@
 //! The loader's lock-free readers and `dlopen` from many threads, constructors and `fork` under
-//! libniji's `ld.so` and `libc.so.6` (phase 14 DL-16c `DL-DLOPEN-CONCURRENT`, plan/ph14/dl-16-dlopen.md
+//! libniji's `ld.so` and `libc.so.6` (plan/ph14/dl-16-dlopen.md
 //! §3, §4; spec/behaviour/dynlink.md `== phdr`, P-7, P-8, P-9; probe tools/probe/dl/readers). One C
 //! program built against the products checks every behaviour itself and exits with the number of
 //! the first check that failed (its text on standard error); `alarm` is only a hang guard (a
@@ -522,14 +522,14 @@ fn run(d: &Path, ld: &Path, prog: &Path, mode: &str) {
     }
 }
 
-/// s27_1_c_8 (ruling #2607, plan §4, probes `== phdr` and R-1..R-4): `dl_iterate_phdr` lists the
+/// s27_1_c_8 (plan §4, probes `== phdr` and R-1..R-4): `dl_iterate_phdr` lists the
 /// program, the vDSO, its dependencies and each `dlopen`'d object in load order with the probed
 /// counters (a failed open that mapped one object moves both); an object is published after pass 2
 /// (its IFUNC resolver does not see it listed) and before its constructors (they do, and
 /// `_dl_find_object` finds it with its link map); a callback may call `dlopen` and the running walk
 /// visits the new object; constructors call malloc, stdio, `dlopen` (P-7) and start and join a
 /// thread that reads; a `dlopen`'d `PT_TLS` object is listed with its module ID and the calling
-/// thread's block (`dlpi_tls_modid`, `dlpi_tls_data`, DL-16d), the program's own TLS module and its
+/// thread's block (`dlpi_tls_modid`, `dlpi_tls_data`), the program's own TLS module and its
 /// dependency's (start time) each with its own ID and block.
 #[test]
 fn s27_1_c_8_readers_see_published_objects_only() {
@@ -552,7 +552,7 @@ fn s27_1_c_8_concurrent_dlopen_and_walk() {
 /// s27_1_c_1 (probe P-9, plan §4 lock order): `fork` while another thread runs a `dlopen`'d
 /// constructor returns, and the child lists the object, finds it with `RTLD_NOLOAD`, finds a
 /// symbol with `dlsym` and opens a new object whose constructor runs; a `dlsym` before the other
-/// thread starts leaves neither loader lock held (DL-16b's `dlsym` under DL-16c's lock pair).
+/// thread starts leaves neither loader lock held (`dlsym` under the loader's lock pair).
 #[test]
 fn s27_1_c_1_fork_during_dlopen_child_can_load() {
     let Some((d, ld, libc, crt1)) = setup("fork") else { return };

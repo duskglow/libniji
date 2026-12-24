@@ -1,7 +1,7 @@
-//! No fixed limit on the new objects one `dlopen` call loads (DL-DLOPEN-NEW-OBJECTS, audit HL-4;
-//! dlopen(3): the named object is loaded and "any of its dependencies ... are also automatically
+//! No fixed limit on the new objects one `dlopen` call loads
+//! (dlopen(3): the named object is loaded and "any of its dependencies ... are also automatically
 //! loaded", with no count stated). One `dlopen` of `libroot.so` adds `N` + 1 objects at once, `N`
-//! well past every bound the call once had (64 new objects, 1024 dependency links among them, 8-bit
+//! well past small fixed-table bounds (64 new objects, 1024 dependency links among them, 8-bit
 //! indices): each library `k` needs `k+1 ..= k+6`, so the init order is forced (`N` first, the root
 //! last); every library has a TLS variable (`N` new TLS modules in one call); library 150 calls an
 //! IFUNC (pass 2 of relocation, late in the set); library `N` binds to `t` in `libt.so`, which it does

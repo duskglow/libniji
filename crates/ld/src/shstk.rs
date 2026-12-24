@@ -61,8 +61,8 @@ pub enum OnDlopen {
     Disable,
 }
 
-/// The rule for an object `marked` (or not) under `mode` (the reference's behaviour,
-/// plan/reviews/SHSTK-SCOPE.md §2, probe-settled): a marked object always loads; an unmarked one
+/// The rule for an object `marked` (or not) under `mode` (probe-settled reference behaviour):
+/// a marked object always loads; an unmarked one
 /// is refused by default, loads with the shadow stack kept under `on`, and loads after the shadow
 /// stack is turned off under `permissive`.
 pub fn on_dlopen(mode: ShstkMode, marked: bool) -> OnDlopen {

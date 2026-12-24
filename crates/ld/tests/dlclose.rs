@@ -1,4 +1,4 @@
-//! `dlclose` under libniji's `ld.so` and `libc.so.6` (phase 14 DL-17 `DL-DLCLOSE`, handoff/DL-DLCLOSE.md;
+//! `dlclose` under libniji's `ld.so` and `libc.so.6` (
 //! plan/ph14/design.md §7-§10, plan/ph14/dl-16-dlopen.md §1 and §4; spec/behaviour/dynlink.md `== close`,
 //! `== order`, `== phdr`; probe tools/probe/dl/close). One C program built against the products checks
 //! every behaviour itself and exits with the number of the first check that failed (its text on
@@ -870,7 +870,7 @@ fn run(d: &Path, ld: &Path, prog: &Path, mode: &str) {
 /// (D-27.32); a success clears a pending text; the program's handle closes with 0; a
 /// TLS module's ID is reused with a fresh block and its surplus place freed; a `dl_iterate_phdr`
 /// callback that closes the object it visits can still read its headers, and the object is unmapped
-/// after the walk; 600 open/close pairs reuse the 512-object table. `dladdr`/`dlinfo` (DL-18,
+/// after the walk; 600 open/close pairs reuse the 512-object table. `dladdr`/`dlinfo` (
 /// D-27.50 (3)) see the unpublication: an address inside an object `dlclose` unloaded is in no
 /// object (also inside a walk that still keeps it mapped), a later object is still found, the
 /// closed handle is refused; a caller in an object mapped over an unloaded one's range is that
@@ -898,7 +898,7 @@ fn s27_1_c_4_dlclose_concurrent_with_readers() {
     run(&d, &ld, &prog, "concurrent");
 }
 
-/// s27_1_c_4, s27_1_c_8 (ruling #5651, the D-27 dlclose record's amendment): past 128 retired
+/// s27_1_c_4, s27_1_c_8 (D-27.74): past 128 retired
 /// objects, `dlopen`/`dlclose` wait at entry for the readers to drain. A `dl_iterate_phdr`
 /// callback that opens and closes 600 times never waits on itself: the retired objects grow the
 /// object tables past their first 512 entries (a handle in a later generation closes), and the
@@ -947,7 +947,7 @@ fn s1_2_c_6_thread_local_destructor_keeps_its_object_loaded() {
 /// s27_1_c_4 (plan/ph14/design.md §9; dynlink.md `__cxa_finalize`, P2): a C++ plugin with a static
 /// object, an exception thrown and caught inside it, an `atexit` handler and a fork handler, loaded
 /// and unloaded 300 times: every static destructor and `atexit` handler runs at its `dlclose`, every
-/// exception is caught, and a later `fork` calls no dropped fork handler (DL-ATFORK-FINALIZE).
+/// exception is caught, and a later `fork` calls no dropped fork handler.
 #[test]
 fn s27_1_c_4_cxx_plugin_load_unload_loop() {
     let Some((d, ld, libc, crt1)) = setup("cxx") else { return };
@@ -972,12 +972,12 @@ fn s27_1_c_4_cxx_plugin_load_unload_loop() {
 }
 
 /// s1_1_c_6, s27_1_c_1 (probe `== exit-order` E1-E30, spec/behaviour/dynlink.md "Exit order of
-/// `dlopen`ed objects"; story DL-EXIT-ORDER-PROBE): at exit the program's destructor runs first,
+/// `dlopen`ed objects"): at exit the program's destructor runs first,
 /// then the start-time and the `dlopen`ed objects still loaded as one sequence, the earliest loaded
 /// first, each object after every object that needs it. `indep` (E1-E9): N, Y (`RTLD_NODELETE`), G
 /// in load order. `dep` (E17): B opened before A, which needs it, runs after A; N keeps its place.
 /// `bind` (E21): U bound `g_val` in G (`RTLD_GLOBAL`, no `DT_NEEDED`): U before G. `cycle` (E20,
-/// libniji's rule, the decision record of DL-EXIT-ORDER-PROBE-2): the cycle H <-> I (initialised I,
+/// libniji's cycle rule): the cycle H <-> I (initialised I,
 /// H) runs as one group between N and Y, the last initialised (H) first. `start` (E24, E25): M,
 /// opened between N and Y, needs the start-time object S (which needs the start-time V): N, M, S,
 /// V, then Y.

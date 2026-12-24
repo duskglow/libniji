@@ -1,14 +1,12 @@
-//! The architecture seam of the loader (plan/ph14/design.md §0a, L14-13, A-1 `ARCH-PH14-NEUTRAL`).
+//! The architecture seam of the loader (plan/ph14/design.md §0a, A-1).
 //!
 //! Everything in `niji-ld` that changes per architecture is a constant or a pure function of the
 //! [`Arch`] trait, implemented by a zero-sized type per architecture. x86_64 ([`X86_64`]) is the only
 //! implementation; the rest of the crate names no architecture and takes `A: Arch` (or [`Native`]).
 //!
-//! DL-2 (`DL-ELF-READ-1`) adds the first row of the §0a table, the ELF identity: the reader in
-//! [`crate::elf`] checks `EI_CLASS`, `EI_DATA` and `e_machine` only through these constants. DL-3
-//! (`DL-ELF-READ-2`) adds the second row, the relocation types: [`Arch::classify`] turns an `r_type`
-//! into the arch-neutral [`RelocKind`], and the RELA iterators of [`crate::elf`] yield only that. Later
-//! stories add the other rows (relocation arithmetic, TLS variant, loader name and paths, ...) here.
+//! The trait covers the ELF identity constants checked by [`crate::elf`], relocation classification
+//! ([`Arch::classify`] into the arch-neutral [`RelocKind`]) and arithmetic, TLS variant and layout,
+//! CPU feature detection, and loader name and default search paths.
 
 use niji_kernel::auxv::{AuxRead, Auxv};
 use niji_kernel::machine::Machine;
@@ -38,7 +36,7 @@ pub trait Arch {
     const EI_DATA: u8;
     /// The interpreter's file name (design §0a "Loader name, paths, strings"): the soname of the
     /// `ld.so` product, the name `cargo xtask so` gives it, and the last component of a program's
-    /// `PT_INTERP` path. The directory part comes from the compile-time prefix (R14-3 (a), DL-8).
+    /// `PT_INTERP` path. The directory part comes from the compile-time prefix.
     const INTERP: &'static str;
     /// The kind of relocation type `r_type` (design §0a "Relocation types"). Every value maps to a
     /// kind: a type this table does not know is [`RelocKind::Unsupported`], never an error or a panic.
@@ -46,7 +44,7 @@ pub trait Arch {
     /// The CPU features of this process (design §0a "auxv / CPU features"): the **only** code in the
     /// loader that turns the auxiliary vector (`AT_HWCAP`, `AT_HWCAP2`, `AT_PLATFORM`) or the CPU's
     /// own identification instructions (executed through `m`) into a [`Features`] value. The hwcaps
-    /// search (§4) and the trampoline variant (§12) take that value only (DL-6, D-27.14).
+    /// search (§4) and the trampoline variant (§12) take that value only (D-27.14).
     fn features(aux: &Auxv<'_>, m: &impl Machine) -> Features;
     /// Whether the CPU is Intel's, the one identification fact outside [`Features`]: only
     /// [`Arch::platform`] needs it, so the loader asks when a path first expands `$PLATFORM` and no
@@ -60,7 +58,7 @@ pub trait Arch {
     const BASE_PAGE: u64;
     /// The end of user address space: a fixed-address (`ET_EXEC`) object must end at or below it.
     const USER_END: u64;
-    /// The page size the loader maps with (DL-7, D-27.15): `AT_PAGESZ` when it is a power of two
+    /// The page size the loader maps with (D-27.15): `AT_PAGESZ` when it is a power of two
     /// not below [`Arch::BASE_PAGE`], otherwise [`Arch::BASE_PAGE`]. The only source of the page size
     /// in the loader.
     fn page_size(aux: &impl AuxRead) -> u64 {
@@ -69,12 +67,12 @@ pub trait Arch {
             _ => Self::BASE_PAGE,
         }
     }
-    /// The value of the `$LIB` dynamic string token (design §4, DL-8, D-27.16): a fixed string, no
+    /// The value of the `$LIB` dynamic string token (design §4, D-27.16): a fixed string, no
     /// environment input (threat model rule 2).
     const LIB: &'static str;
     /// The system's default directories, in search order, searched after `<prefix>/lib` when the
-    /// compile-time prefix is `/` (R14-3 (a), [`crate::search`]). For that prefix they are also
-    /// exactly the trusted directories (threat model rule 5, owner #4237).
+    /// compile-time prefix is `/` ([`crate::search`]). For that prefix they are also
+    /// exactly the trusted directories (threat model rule 5).
     const SYSTEM_DIRS: &'static [&'static str];
     /// The `flags` an `ld.so.cache` entry for this architecture carries (spec Appendix D.3.1); an entry
     /// with other flags is skipped.
@@ -83,12 +81,12 @@ pub trait Arch {
     /// flags)`: the native one, and on a multilib architecture the foreign classes it holds too (spec §31.2, the
     /// foreign-class transcripts). Others are skipped. Default: the native type only.
     const LDCONFIG_TYPES: &'static [(u8, u8, u16, u32)] = &[(Self::EI_CLASS, Self::EI_DATA, Self::E_MACHINE, Self::CACHE_FLAGS)];
-    /// The `glibc-hwcaps` subdirectories `f` supports, highest priority first (design §4, #940).
+    /// The `glibc-hwcaps` subdirectories `f` supports, highest priority first (design §4).
     fn hwcaps(f: &Features) -> &'static [&'static [u8]];
     /// The value of the `$PLATFORM` dynamic string token for `f` (a fixed string per CPU class). `intel`
     /// says whether the CPU is Intel's; it is called only when the answer depends on it (D-27.111).
     fn platform(f: &Features, intel: fn() -> bool) -> &'static str;
-    /// The arithmetic of one non-TLS relocation (design §0a "Relocation arithmetic", DL-10, D-27.17):
+    /// The arithmetic of one non-TLS relocation (design §0a "Relocation arithmetic", D-27.17):
     /// the field to store for `kind` given the [`Operands`], `Ok(None)` for a kind that stores nothing
     /// ([`RelocKind::None`]). For [`RelocKind::Irelative`] the field is the resolver's address (the
     /// relocator calls it and stores the result in a word). Kinds without arithmetic of their own
@@ -104,7 +102,7 @@ pub trait Arch {
         Err(ApplyError::NoArithmetic)
     }
     /// The `PT_GNU_PROPERTY` property types this architecture knows (design §0a "Arch-only
-    /// properties"), each with its name. The loader parses them and ignores them (L14-12); a type not
+    /// properties"), each with its name. The loader parses them and ignores them; a type not
     /// listed is ignored as well.
     const PROPERTIES: &'static [(u32, &'static str)] = &[];
     /// The TLS variant (design §0a "TLS variant"; Drepper, "ELF Handling For Thread-Local Storage",
@@ -128,7 +126,7 @@ pub trait Arch {
     const DTP_BIAS: u64;
     /// The bias a `TpOff` field carries on top of the block's offset from the thread pointer.
     const TP_BIAS: i64;
-    /// The field of one TLS relocation (`DtpMod`, `DtpOff`, `TpOff`; DL-12, D-27.20), `Ok(None)` for
+    /// The field of one TLS relocation (`DtpMod`, `DtpOff`, `TpOff`; D-27.20), `Ok(None)` for
     /// any other kind is never returned: a kind without TLS arithmetic is [`ApplyError::NoArithmetic`].
     ///
     /// # Errors
@@ -146,7 +144,7 @@ pub trait Arch {
         Ok(Field { value, width: 8 })
     }
 
-    /// The two words of a TLS descriptor (`TlsDesc`; DL-15, design §7) for a block in the static
+    /// The two words of a TLS descriptor (`TlsDesc`; design §7) for a block in the static
     /// area: the descriptor function `resolver`, then its argument, the variable's offset from the
     /// thread pointer (the `TpOff` arithmetic). A. Oliva, "Thread-Local Storage Descriptors for IA32
     /// and AMD64/EM64T" (2005): word 0 the function, word 1 its argument.
@@ -328,9 +326,9 @@ impl Arch for X86_64 {
         niji_rt::cpu::intel(m)
     }
 
-    /// `$LIB` as the reference expands it in a `DT_RUNPATH` (spec/behaviour/dynlink.md, DL-0b probe).
+    /// `$LIB` as the reference expands it in a `DT_RUNPATH` (spec/behaviour/dynlink.md, black-box probe).
     const LIB: &'static str = "lib/x86_64-linux-gnu";
-    /// The reference's system search path as its `ld.so --help` prints it (DL-8 probe, D-27.16).
+    /// The reference's system search path as its `ld.so --help` prints it (black-box probe, D-27.16).
     const SYSTEM_DIRS: &'static [&'static str] = &["/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib", "/usr/lib"];
     /// Type 3 (ELF libc6) with ABI byte 3 (x86-64): `0x0303` (Appendix D.3.1; `0x0003` and `0x0803`
     /// were observed skipped by the reference x86-64 loader).
@@ -409,7 +407,7 @@ impl Arch for X86_64 {
     }
 
     /// The x86 feature properties of the x86-64 psABI (§2.1.7 "Program Property"; CET and ISA level
-    /// notes), parsed and ignored (L14-12).
+    /// notes), parsed and ignored.
     const PROPERTIES: &'static [(u32, &'static str)] = &[
         (0xc000_0002, "GNU_PROPERTY_X86_FEATURE_1_AND"),
         (0xc000_8002, "GNU_PROPERTY_X86_ISA_1_NEEDED"),

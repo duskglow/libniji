@@ -1,4 +1,4 @@
-//! Canonical PLT entries under libniji's `ld.so` and `libc.so.6` (DL-CANONICAL-PLT, GitHub issue #10;
+//! Canonical PLT entries under libniji's `ld.so` and `libc.so.6` (GitHub issue #10;
 //! spec/behaviour/dynlink.md "Symbol binding"). When a program takes the address of a function a
 //! shared library defines without going through the GOT (non-PIC code, or PC-relative data such as
 //! `.long f - .`), the link gives the program an undefined symbol for the function whose value is its

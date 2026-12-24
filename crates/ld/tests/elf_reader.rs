@@ -1,4 +1,4 @@
-//! The ELF reader (`niji_ld::elf`, IP-24 part 1) over a synthetic image and its malformed variants:
+//! The ELF reader (`niji_ld::elf`) over a synthetic image and its malformed variants:
 //! every check of decision D-27.7 returns its typed error, never a panic or an out-of-range read.
 //! The image is built here byte by byte, so these tests are pure logic and run on any host.
 //!
@@ -199,8 +199,8 @@ fn walk_as<A: Arch>(b: &[u8]) -> Result<Summary, ElfError> {
         for n in d.needed() {
             needed.push(n?.to_vec());
         }
-        // Each tag the section's check noted reads back as the walk's first (D-27.113, LD-ELF-VIEW-ONCE):
-        // every tag the array holds (the pass notes them by table, LD-ELF-VIEW-ONCE-2), then the listed ones.
+        // Each tag the section's check noted reads back as the walk's first (D-27.113):
+        // every tag the array holds (noted by table during the pass), then the listed ones.
         let held: Vec<u64> = d.entries().map(|e| e.tag).collect();
         for tag in held.into_iter().chain([dt::SONAME, dt::STRTAB, dt::FLAGS, dt::TEXTREL, dt::RELACOUNT, dt::RELA, dt::HASH, dt::VERNEED, dt::INIT, dt::FINI_ARRAYSZ, dt::PREINIT_ARRAY, dt::RPATH, dt::RUNPATH]) {
             assert_eq!(d.get(tag), d.entries().find(|e| e.tag == tag).map(|e| e.val), "noted tag {tag:#x} differs from the walk's");
@@ -607,7 +607,7 @@ fn duplicate_strtab_or_strsz() {
 #[test]
 fn tags_past_the_noted_entries_read_by_walking() {
     // no clause ID: threat-model rule 4 (one value per tag), for a dynamic array whose tags lie past
-    // the entries the checking pass notes by index (LD-ELF-VIEW-ONCE): the first value is still
+    // the entries the checking pass notes by index: the first value is still
     // read, and a second entry is still refused.
     let filler = 150usize;
     let tail = [(dt::SONAME, 11u64), (dt::STRTAB, STRTAB_AT as u64), (dt::STRSZ, STRTAB.len() as u64), (dt::FLAGS, 8), (dt::FLAGS, 2), (dt::RELA, 0), (dt::RELA, 24), (dt::INIT_ARRAYSZ, 16), (dt::RUNPATH, 1), (dt::FINI, 0x40), (dt::NULL, 0)];

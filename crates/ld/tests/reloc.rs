@@ -1,8 +1,8 @@
-//! Eager relocation (phase 14 DL-10 `DL-RELOC`, plan/ph14/design.md §6, L14-6, L14-8, D-27.17).
+//! Eager relocation (plan/ph14/design.md §6, D-27.17).
 //!
 //! Trace: s27_1_c_1 (loading objects and their dependencies, relocation before the program runs),
 //! s27_1_g_0 (IFUNC resolvers run at bind time, after their object is relocated), s27_1_f_0
-//! (the version check). The executable-stack refusal: no spec clause (R14-13, threat model loader
+//! (the version check). The executable-stack refusal: no spec clause (threat model loader
 //! rule 10, docs/differences-from-glibc.md). x86_64 only: the corpus is built by the system C
 //! compiler and the arithmetic table is the x86-64 psABI's.
 //!
@@ -310,7 +310,7 @@ fn reloc_model_corpus_one_object_per_type() {
             }
         }
     }
-    // Ordering (threat rule 6, L14-8): no relocation store of the resolver's object or of any object
+    // Ordering (threat rule 6): no relocation store of the resolver's object or of any object
     // after it in load order happens after a resolver call, except resolver results.
     let calls: Vec<usize> = m.log.iter().enumerate().filter_map(|(k, e)| matches!(e, Ev::Call(_)).then_some(k)).collect();
     assert!(!calls.is_empty(), "the corpus calls resolvers");
@@ -337,7 +337,7 @@ fn reloc_model_corpus_one_object_per_type() {
     let _ = pb;
 }
 
-/// `no spec clause` (DL-DYNAMIC-RELOC, probe `tools/probe/dl/dynreloc`): each loaded object's dynamic
+/// `no spec clause` (probe `tools/probe/dl/dynreloc`): each loaded object's dynamic
 /// array holds the address tags as run-time addresses after `publish_dynamic`, every other entry
 /// as the file has it; a second call stores the same words (it reads the link-time view); a copy of
 /// the published array shifted back by the bias is the file's array again.
@@ -394,8 +394,8 @@ fn reloc_publish_dynamic_in_the_model() {
     }
 }
 
-/// s27_1_f_0: a versioned reference to an object without version tables stops the load (D-27.11,
-/// ruling #3655); a missing version of a versioned object too; a TLS relocation is refused.
+/// s27_1_f_0: a versioned reference to an object without version tables stops the load (D-27.11);
+/// a missing version of a versioned object too; a TLS relocation is refused.
 #[test]
 fn reloc_version_check_and_refusals_in_the_model() {
     if !cc_ok() {
@@ -434,7 +434,7 @@ fn reloc_version_check_and_refusals_in_the_model() {
 }
 
 /// s27_1_f_0: the version check answers for each needed version as a walk of the provider's definitions
-/// from the start would (LD-LOOKUP-COST: one walk per requirement entry, the first 64 definitions
+/// from the start would (one walk per requirement entry, caching the first 64 definitions
 /// kept). A program needs four of a library's 70 versions, two of them past the kept definitions; it is
 /// checked against that library, the same versions defined in reverse order (so which needed versions
 /// lie past the kept ones, and in which order the walk meets them, flips) and the library without one
@@ -475,7 +475,7 @@ fn reloc_version_check_beyond_the_kept_definitions() {
 }
 
 /// s27_1_f_0: the version check compares the stored hashes (`vd_hash`, `vna_hash`) before the names
-/// (LD-OBJECT-ONCE), and answers as the walk by name does whatever the hashes say: a definition whose
+/// and answers as the walk by name does whatever the hashes say: a definition whose
 /// hash is wrong is still found by its name, a definition with the required hash but another name is
 /// not the required version, and a malformed definition ahead of the required one is still refused.
 #[test]
@@ -541,7 +541,7 @@ fn reloc_version_check_hashes_never_change_the_answer() {
         Err(reloc::VersionError::Elf(0, niji_ld::elf::ElfError::BadVersionRevision(niji_ld::elf::Table::Verdef, 2))),
         "a malformed definition ahead of the required one"
     );
-    // More named definitions than one hash list holds (LD-START-TABLE-WALKS): a version past it is
+    // More named definitions than one hash list holds: a version past it is
     // still found, by its stored hash or, with a wrong one, by its name.
     let n = niji_ld::elf::DEF_HASHES + 6;
     let map = d.join("libmany.map");
@@ -579,7 +579,7 @@ fn reloc_field_must_lie_in_a_writable_segment() {
     let rela = dynm.get(niji_ld::elf::dt::RELA).expect("DT_RELA");
     let relas: Vec<_> = dynm.rela::<Native>().unwrap().unwrap().collect();
     assert_eq!((relas.len(), relas[0].kind), (1, RelocKind::Relative), "one RELATIVE entry");
-    // The entry is the table's `DT_RELACOUNT` prefix, so the pass's prefix loop (DYN-START-SPEED) applies it.
+    // The entry is the table's `DT_RELACOUNT` prefix, so the pass's prefix loop applies it.
     assert_eq!(dynm.get(niji_ld::elf::dt::RELACOUNT), Some(1), "the linker counts the RELATIVE prefix");
     // The entry's file offset: the first PT_LOAD maps the file from offset 0 at address 0.
     let at = usize::try_from(loads[0].offset + rela - loads[0].vaddr).unwrap();
@@ -614,7 +614,7 @@ fn reloc_field_must_lie_in_a_writable_segment() {
 
 /// Covers no spec clause (spec/security/threat-model.md loader rule 4, design §6): the `RELATIVE`
 /// prefix loop accepts a word at once when it lies in the writable segment the previous entry lay
-/// in (DYN-START-LINK-SHAPE), and that shortcut accepts nothing the general check refuses. Two
+/// in, and that shortcut accepts nothing the general check refuses. Two
 /// entries: the first stays in the writable segment (so the second meets the shortcut), the second
 /// is moved into the read-only text, past every segment, across the end of the writable segment
 /// (refused), and onto its last word (applied, both words B + A).
@@ -668,7 +668,7 @@ fn reloc_relative_run_checks_each_entry_after_the_first() {
 
 /// Covers no spec clause (spec/security/threat-model.md loader rule 4, design §6): the RELR pass
 /// applies an entry's words after one range check when its lowest and highest words lie in the
-/// writable segment (LD-RELR-LOOP), and that shortcut accepts nothing the word-by-word check
+/// writable segment, and that shortcut accepts nothing the word-by-word check
 /// refuses. The library's 40 pointers are one address entry and one bitmap; the address entry is
 /// moved so the run ends on the writable segment's last word (all 40 applied), crosses its end
 /// (the words inside applied in order, then the first one past it refused), starts past it or
@@ -747,8 +747,7 @@ long *p[40] = { &x[0], &x[1], &x[2], &x[3], &x[4], &x[5], &x[6], &x[7], &x[8], &
 /// Covers no spec clause (design §6, `Relas::relative_prefix`'s contract): the prefix loop leaves
 /// the table iterator just after the run it applied, so the entries after it are yielded once,
 /// in order; a count past the run stops at the first other entry; when the callback fails, the
-/// iterator stands on the entry it failed for (DYN-START-LINK-SHAPE moved the position update out
-/// of the loop).
+/// iterator stands on the entry it failed for (even though `self.off` is updated after the loop).
 #[test]
 fn reloc_relative_prefix_leaves_the_table_after_its_run() {
     if !cc_ok() {
@@ -782,7 +781,7 @@ fn reloc_relative_prefix_leaves_the_table_after_its_run() {
 
 // ------------------------------------------------------------------ (3) the built ld.so
 
-// ------------------------------------------------------------------ the quick path (LD-SYMBOL-VALIDATE-ONCE)
+// ------------------------------------------------------------------ the quick path
 
 /// `files` (load order) in a fresh model at their biases, and their relocator views.
 fn model_of<'a>(files: &'a [Vec<u8>], names: &'a [Vec<u8>]) -> (Model, Vec<Obj<'a>>) {
@@ -803,7 +802,7 @@ fn model_of<'a>(files: &'a [Vec<u8>], names: &'a [Vec<u8>]) -> (Model, Vec<Obj<'
     (m, objs)
 }
 
-/// s27_1_c_1 (D-27.11 version binding; versions compared by index, LD-SYMBOL-VALIDATE-ONCE): a library
+/// s27_1_c_1 (D-27.11 version binding; versions compared by index): a library
 /// defines `vf` twice, `vf@V1` (hidden, older) and `vf@@V2` (default), adjacent in one hash chain. A
 /// program linked when V1 was the default binds both its references to the V1 definition, and one
 /// linked against the library as it is binds both to V2: whichever definition comes first in the
@@ -847,8 +846,8 @@ fn reloc_quick_versions_bind_by_index_each_to_its_own() {
     }
 }
 
-/// s27_1_c_1 (D-27.11 version binding; LD-START-TABLE-WALKS reads the version names of a relocation
-/// pass as fixed records): a library defines `a@V1`, `b@V2`, `c@V1` and `c@@V2`. A program needing
+/// s27_1_c_1 (D-27.11 version binding; version names of a relocation pass read as fixed records):
+/// a library defines `a@V1`, `b@V2`, `c@V1` and `c@@V2`. A program needing
 /// both versions binds `a`, `b` and `c` each to its own version's definition (the requirements'
 /// indices map to their own names), and the library's own reference to `c` binds to `c@@V2` (its
 /// definitions' indices map to their own names).
@@ -887,8 +886,8 @@ fn reloc_quick_versions_needed_and_defined_map_each_index_to_its_name() {
 }
 
 /// s27_1_c_1 (D-27.11 version binding: a versioned reference binds the first definition in scope
-/// order whose version has the reference's version name; LD-START-TABLE-WALKS reads the version
-/// names of a relocation pass as fixed records): a library defines `c@V1` and `c@@V2` and refers to
+/// order whose version has the reference's version name; version names read as fixed records):
+/// a library defines `c@V1` and `c@@V2` and refers to
 /// `c` (version V2, one of its own definitions); a program first in the scope also defines `c` under
 /// a version named V2. The library's reference binds to the program's `c`: the library's definition
 /// indices map to their own names, and the name decides a definition in another object.
@@ -958,7 +957,7 @@ impl niji_ld::symbols::UniqueRegistry for Counting {
     }
 }
 
-/// s27_1_c_1, s27_1_g_0 (D-27.96 (D), LD-SYMBOL-INDEX-MEMO): libraries naming the same symbols
+/// s27_1_c_1, s27_1_g_0 (D-27.96 (D)): libraries naming the same symbols
 /// hundreds of times (a function in two versions, an IFUNC, a TLS variable, data, an undefined weak)
 /// relocate to the same bytes with the per-pass symbol memo as without it, with the same IFUNC
 /// resolver calls in the same order (one per reference), looking each symbol up once per pass; two
@@ -1173,7 +1172,7 @@ impl Image for Noting {
     }
 }
 
-/// no spec clause (D-5.13, CTYPE-OBJECTS-SETLOCALE: the C library writes an old binary's COPY of a
+/// no spec clause (D-5.13: the C library writes an old binary's COPY of a
 /// legacy ctype object): the relocator notes a program's COPY of a `reloc::NOTED_COPIES` object only
 /// when the reference names `GLIBC_2.2.5` and the copy is at least a pointer wide, at the copy's
 /// address; a COPY of another version, a narrower one and one of another name are not noted.
@@ -1209,7 +1208,7 @@ fn reloc_notes_the_programs_copy_of_the_legacy_ctype_objects() {
     assert_eq!(word(&mut img.0, at(b"__ctype_b")), 1, "the COPY itself is applied as before");
 }
 
-/// no spec clause (owner rule 2026-11-17, loaded data is untrusted; LD-SYMBOL-VALIDATE-ONCE): a definer
+/// no spec clause (loaded object data is untrusted): a definer
 /// whose string table does not end in a NUL fails the map-time validation, so its lookups take the
 /// exact walk, which reports the unterminated name: the reference is neither bound nor skipped.
 #[test]
@@ -1276,7 +1275,7 @@ fn reloc_ldso_runs_multi_object_program() {
     assert_eq!((code, sig), (Some(0), None), "PT_INTERP: check number {code:?} failed; stderr: {err}");
 }
 
-/// no spec clause (L14-4, ruling #4231): a library reached by two paths (its own and a symlink) is one
+/// no spec clause: a library reached by two paths (its own and a symlink) is one
 /// object, loaded once: the program sees exactly one executable mapping of it.
 #[test]
 fn reloc_ldso_one_object_by_two_paths() {
@@ -1315,7 +1314,7 @@ void _start(void) {
 }
 
 /// s27_1_f_0: a program needing VER_1 run against an unversioned stub stops with status 127 and a
-/// message naming the object and the version (D-27.11, ruling #3655).
+/// message naming the object and the version (D-27.11).
 #[test]
 fn reloc_ldso_version_needed_from_unversioned_stub() {
     let (true, Some(ld)) = (cc_ok(), product()) else { return };
@@ -1333,7 +1332,7 @@ fn reloc_ldso_version_needed_from_unversioned_stub() {
     assert!(err.contains("libv.so") && err.contains("VER_1") && err.contains("not found"), "message names object and version: {err}");
 }
 
-/// no spec clause (R14-13, threat model loader rule 10): an object or a program asking for an
+/// no spec clause (threat model loader rule 10): an object or a program asking for an
 /// executable stack is refused with status 127, and nothing runs.
 #[test]
 fn reloc_ldso_refuses_executable_stack() {
@@ -1500,7 +1499,7 @@ fn reader_view(elf: &Elf<'_>) -> String {
     format!("{:?}\n{needed:?}\n{syms:?}\n{rela:?}\n{jmprel:?}", d.entries().collect::<Vec<_>>())
 }
 
-/// no spec clause (ruling #4229, #4323, D-27.18): the image-mode reader slices in place only `PT_LOAD`s
+/// no spec clause (D-27.18): the image-mode reader slices in place only `PT_LOAD`s
 /// whose bytes cannot change during loading (never a writable one, never any of a text-relocated
 /// program), copies the others that hold tables, and reads exactly what the file reader reads, for a
 /// program with a GOT and for a text-relocated one; so does a reader checked without spans and given
@@ -1547,7 +1546,7 @@ fn reloc_image_reader_slices_only_unchanging_segments() {
     }
 }
 
-/// s27_1_c_1 (ruling #4229): a program started by the kernel through `PT_INTERP` loads its
+/// s27_1_c_1 (D-27.18): a program started by the kernel through `PT_INTERP` loads its
 /// dependencies with no `/proc` at all (a chroot holding only the loader, the objects and the program).
 #[test]
 fn reloc_ldso_kernel_started_without_proc() {
@@ -1566,7 +1565,7 @@ fn reloc_ldso_kernel_started_without_proc() {
         std::fs::create_dir_all(inside(f).parent().unwrap()).unwrap();
         // Copied by cp(1) (helpers/exec_stage.rs): the loader and the program are exec'd below, and a
         // copy written in this process can still be open for writing in a sibling test's forked child
-        // (ETXTBSY, finding #6787).
+        // (avoiding ETXTBSY).
         exec_stage::copy_for_exec(f, &inside(f));
     }
     assert!(!root.join("proc").exists());
@@ -1576,7 +1575,7 @@ fn reloc_ldso_kernel_started_without_proc() {
     assert_eq!((code, sig), (Some(0), None), "kernel-started program without /proc: check number {code:?} failed; stderr: {err}");
 }
 
-/// s27_1_c_1 (ruling #4371, D-27.18): a position-independent program without `PT_PHDR` runs, started
+/// s27_1_c_1 (D-27.18): a position-independent program without `PT_PHDR` runs, started
 /// by the kernel and as `ld.so PROGRAM`: its load bias comes from its ELF header and the `PT_LOAD` that
 /// holds its program headers (never 0 for want of `PT_PHDR`). Two programs: one with dependencies
 /// (relocated and protected by `link`) and one without (RELATIVE relocations and its RELRO pages
@@ -1707,7 +1706,7 @@ int main(int argc, char **argv) {
 }
 ";
 
-/// s1_1_c_0, §22.9, R14-12, D-27.26: `ld.so` exports `__libc_stack_end` and the rseq objects and
+/// s1_1_c_0, §22.9, D-27.26: `ld.so` exports `__libc_stack_end` and the rseq objects and
 /// publishes them before relocation (the program's copies hold the values): the stack end above
 /// `main`'s frame, `__rseq_size` 32 and `__rseq_offset` the offset of the initial thread's
 /// registered area from the thread pointer, `__rseq_flags` 0; with `glibc.pthread.rseq=0`, size 0.
@@ -1739,7 +1738,7 @@ fn reloc_loader_objects_published() {
     }
 }
 
-/// s27_1_c_8, L14-10, D-27.22: a `libc.so.6` whose `NIJI_PRIVATE` build tag differs from the
+/// s27_1_c_8, D-27.22: a `libc.so.6` whose `NIJI_PRIVATE` build tag differs from the
 /// loader's (another build) is refused at load with the diagnostic, before any of its code runs.
 #[test]
 fn reloc_libc_build_tag_mismatch_refused() {
@@ -1787,12 +1786,11 @@ int main(void) {
 }
 ";
 
-/// s27_1_c_8, D-27.18, D-27.12 (DL-LIBC-START-BIAS-3): libc's own lookups of the executable
+/// s27_1_c_8, D-27.18, D-27.12: libc's own lookups of the executable
 /// (`dl_iterate_phdr`, the `%n` check) see its real load bias when it has no `PT_PHDR`: a PIE and
 /// an ET_EXEC linked against `libc.so.6`, started by the kernel through `PT_INTERP` and as
 /// `ld.so PROGRAM`, and a static ET_EXEC (which the linker gives no `PT_PHDR`). `libc.so.6` is
-/// named by path (a copy whose `DT_SONAME` is retagged `DT_CHECKSUM`): `ld.so` has no library search
-/// yet. Keep naming it by path until phase 14's library search lands, then link by soname.
+/// named by path (a copy whose `DT_SONAME` is retagged `DT_CHECKSUM`).
 #[test]
 fn reloc_libc_bias_without_pt_phdr() {
     let (true, Some(ld)) = (cc_ok(), product()) else { return };
@@ -1875,7 +1873,7 @@ int main(int argc, char **argv) {
 
 /// What [`HELLO_PROG`] must print with a 2.34+ start object (stated, not taken from the host: the
 /// reference C library, glibc 2.39, prints exactly this for the program linked the usual way, by
-/// black-box probe on 2026-11-11, kernel-started and as `ld.so PROGRAM`). A dynamic program's
+/// black-box probe, kernel-started and as `ld.so PROGRAM`). A dynamic program's
 /// `.preinit_array` changes to the environment and the program name are undone before the
 /// constructors run; a constructor's `setenv` reaches `main`.
 const HELLO_OUT: &str = "destructor\nhello, world: order pc, args ok, preinit setenv lost, preinit unsetenv undone, preinit name reset, ctor setenv kept, argc 2\n";
@@ -2097,7 +2095,7 @@ fn reloc_ldso_program_multi_writable_with_deps() {
     run_multi_writable(&ld, &p, &q, "with libb.so");
 }
 
-/// s27_1_c_1, L14-6 (ruling #4323): a text-relocated program with a dependency runs, started by the
+/// s27_1_c_1 (D-27.18): a text-relocated program with a dependency runs, started by the
 /// kernel and as `ld.so PROGRAM`, and its text is `r-x` again before any of its code runs.
 #[test]
 fn reloc_ldso_textrel_program_text_rx_before_it_runs() {

@@ -1,11 +1,11 @@
-//! The self-relocator's logic (phase 14 DL-4, design §1, ruling R14-1, D-27.10): what an image
-//! that relocates itself (a static PIE today, `ld.so` from DL-5) must do before any of its
-//! relocated data is used. The memory side (the slices over the image) is
-//! `niji_boundary::bootstrap`; everything here is pure and testable on the host.
+//! The self-relocator's logic (design §1, D-27.10): what an image that relocates itself
+//! (a static PIE or `ld.so`) must do before any of its relocated data is used. The memory side
+//! (the slices over the image) is `niji_boundary::bootstrap`; everything here is pure and testable
+//! on the host.
 //!
 //! Rules (D-27.10):
 //! * Inputs are the image's program headers and its dynamic array, read in place: one `PT_DYNAMIC`
-//!   and at least one writable `PT_LOAD` (any number of them: D-27.25, owner ruling #4655); every
+//!   and at least one writable `PT_LOAD` (any number of them: D-27.25); every
 //!   relocation target lies inside one of them (all 8 bytes, never across two) and is written
 //!   through that segment's own view ([`Writer`]), and the relocation tables lie outside every one
 //!   of them (the relocator never reads what it writes).
@@ -198,7 +198,7 @@ pub trait Memory {
     /// at `vaddr` (memory size `memsz`) for each set bit `k` of `bits`; false if one lies outside
     /// [`Memory::segment`]'s view. Asked for only after [`Writer`] found the lowest and highest of
     /// them inside that segment, so every one is. By default each word is written through the
-    /// view, bounds-checked; a memory that is the running image may add in place (LD-RELR-LOOP-2).
+    /// view, bounds-checked; a memory that is the running image may add in place.
     fn add_bits(&mut self, vaddr: u64, memsz: u64, off: u64, bits: u64, bias: u64) -> bool {
         let view = self.segment(vaddr, memsz);
         let mut rest = bits;
@@ -294,9 +294,8 @@ fn relr<M: Memory>(table: &[u8], seg: &mut Writer<'_, M>, bias: u64) -> Result<(
 impl<M: Memory> Writer<'_, M> {
     /// Add `bias` to each word a RELR bitmap names: bit `k` of `bits` is the word at `start + 8 * k`.
     /// When the lowest and highest of them lie in the segment of the last target (or of the lowest),
-    /// so does every one between, and they are written through one view with no further check
-    /// (LD-RELR-LOOP: a segment check and a view per word, and a step per bit, were most of the
-    /// pass); otherwise [`Writer::add_bits_checked`] adds them one by one.
+    /// so does every one between, and they are written through one view with no further segment check
+    /// (avoiding per-word segment lookups); otherwise [`Writer::add_bits_checked`] adds them one by one.
     #[allow(clippy::inline_always)]
     #[inline(always)]
     fn add_bits(&mut self, start: u64, bits: u64, bias: u64) -> Result<(), BootError> {
@@ -351,7 +350,7 @@ pub fn relocate<A: Arch, M: Memory>(rela: &[u8], jmprel: &[u8], relr_table: &[u8
     relr(relr_table, seg, bias)
 }
 
-/// The image's own dynamic array as run-time addresses (DL-DYNAMIC-RELOC): `bias` added in place to
+/// The image's own dynamic array as run-time addresses: `bias` added in place to
 /// each [`crate::elf::RUNTIME_ADDRESS_TAGS`] entry up to `DT_NULL`, through `mem`, when the array lies
 /// in a writable segment ([`crate::elf::dynamic_published`]); nothing otherwise. Once, after pass 1
 /// and before the RELRO pages are protected.
@@ -402,7 +401,7 @@ mod tests {
     }
     #[test]
     fn relr_bitmap_across_segments() {
-        // LD-RELR-LOOP: a bitmap is written through one view only when its lowest and highest
+        // A bitmap is written through one view only when its lowest and highest
         // words lie in one segment. Two adjacent segments, 0x1000..0x1100 and 0x1100..0x1200, then
         // nothing: a bitmap that crosses from the first into the second is applied word by word
         // in both; one that runs past the second's end writes the words before it, then is refused
@@ -578,7 +577,7 @@ mod tests {
         assert!(!position_independent(&e[..17]), "a short header is not position-independent");
     }
 
-    /// DL-DYNAMIC-RELOC (no spec clause: `ld.so`'s own dynamic array, probe `tools/probe/dl/dynreloc`):
+    /// no spec clause (`ld.so`'s own dynamic array, probe `tools/probe/dl/dynreloc`):
     /// the address tags get the bias, every other entry and everything after `DT_NULL` is left alone;
     /// an array outside every writable segment is not written.
     #[test]

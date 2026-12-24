@@ -1,4 +1,4 @@
-//! `dlopen` and `dlerror` under libniji's `ld.so` and `libc.so.6` (phase 14 DL-16a, plan/ph14/dl-16-dlopen.md
+//! `dlopen` and `dlerror` under libniji's `ld.so` and `libc.so.6` (plan/ph14/dl-16-dlopen.md
 //! §1, §3, §4; spec/behaviour/dynlink.md "dlerror texts" and tools/probe/dl/gaps). One C program built
 //! against the products checks every behaviour itself and exits with the number of the first check
 //! that failed (its text on standard error). Needs `cargo xtask so` and a C compiler (else SKIP).
@@ -238,13 +238,13 @@ int main(int argc, char **argv) {
 "#;
 
 /// s27_1_c_1, s27_1_c_5 (plan/ph14/dl-16-dlopen.md §1, §3, §4; dynlink.md "dlerror texts", the gaps
-/// probe; rulings #5125, #5126, #5127): `dlopen(NULL)`, a new object with its constructor run once, the same
+/// probe): `dlopen(NULL)`, a new object with its constructor run once, the same
 /// handle for a second open, an `RTLD_NOLOAD` hit and a symlink, `l_name`; every refusal text with
 /// one `dlerror` each, the sweep over every unused mode bit; a failed open (missing dependency,
 /// undefined symbol) leaves nothing mapped and runs no IFUNC resolver in either dependency order (s27_1_f_0,
 /// probe P-10); `RTLD_NOLOAD` of a valid file not loaded and a success clear a pending text; under
 /// `RTLD_NOLOAD` a missing file, a directory and each ELF or program header table fault keep their
-/// text, every later refusal gives none (D-27.120); start-time dependencies with more than eight PT_LOADs and with a loader-read table in the writable segment (LD-ELF-VIEW-ONCE).
+/// text, every later refusal gives none (D-27.120); start-time dependencies with more than eight PT_LOADs and with a loader-read table in the writable segment.
 #[test]
 fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     let Some((d, ld, libc, crt1)) = setup("texts") else { return };
@@ -323,7 +323,7 @@ fn s27_1_c_1_dlopen_loads_and_refuses_with_texts() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// A statically linked program's `dlopen`: NULL, the text once, then NULL (ruling #5005, D-27.33).
+/// A statically linked program's `dlopen`: NULL, the text once, then NULL (D-27.33).
 const STATIC_PROG: &str = r#"#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
@@ -338,7 +338,7 @@ int main(int argc, char **argv) {
 }
 "#;
 
-/// s27_1_f_0 (ruling #5005, D-27.33): in a program linked with `libc.a`, `dlopen` of an existing
+/// s27_1_f_0 (D-27.33): in a program linked with `libc.a`, `dlopen` of an existing
 /// object fails with NULL and its text, `dlerror` gives it once, and nothing crashes.
 #[test]
 fn s27_1_f_0_static_program_dlopen_fails_with_text() {
@@ -411,7 +411,7 @@ fn s27_1_c_1_dlopen_tls_empty_image_outside_segments() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// The library every namespace gets a copy of (DL-22): a counter, lookups, a `dlopen` and a call back
+/// The library every namespace gets a copy of: a counter, lookups, a `dlopen` and a call back
 /// into the program from inside the namespace, and the C library's addresses as the namespace sees them.
 const LIB_COUNT: &str = r#"#define _GNU_SOURCE
 #include <dlfcn.h>
@@ -428,7 +428,7 @@ __attribute__((noinline)) int walk(int (*cb)(void)) { int r = cb(); __asm__ vola
 "#;
 
 /// The namespace program: argv[1] the scratch directory; argv[2] "shared" when the C library is one
-/// per process (libniji, ruling #9393), "own" when each namespace has its own (the reference).
+/// per process (libniji), "own" when each namespace has its own (the reference).
 const NS_PROG: &str = r#"#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -599,8 +599,8 @@ int main(int argc, char **argv) {
 }
 "#;
 
-/// s27_1_c_2, s27_1_c_7 (DL-22, plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-12,
-/// ruling #9393): two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
+/// s27_1_c_2, s27_1_c_7 (plan/ph14/design.md §11a, probe tools/probe/dl/namespaces N-1..N-12):
+/// two `LM_ID_NEWLM` copies and a `dlopen` of one library keep three counters and
 /// report namespaces 1, 2 and 0; `dlmopen` into an existing namespace or `LM_ID_BASE` returns that
 /// namespace's handle, and a bare `DT_SONAME` (`RTLD_NOLOAD`) each namespace's own copy; lookups never cross namespaces (both directions, `RTLD_DEFAULT` inside one,
 /// a later object's relocations binding to the namespace's root);

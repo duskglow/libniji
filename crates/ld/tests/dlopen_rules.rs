@@ -1,5 +1,5 @@
-//! `niji_ld::dlopen`'s rules that need no process (phase 14 DL-16a, plan/ph14/dl-16-dlopen.md §1;
-//! spec/behaviour/dynlink.md "dlerror texts", probes P-1 and the gaps probe; rulings #5294): the order of
+//! `niji_ld::dlopen`'s rules that need no process (plan/ph14/dl-16-dlopen.md §1;
+//! spec/behaviour/dynlink.md "dlerror texts", probes P-1 and the gaps probe): the order of
 //! the checks on a candidate file, the refusals of malformed headers, the mode word's precedence and
 //! the open count's saturation. The candidates are mutated copies of this test's own executable (a
 //! position-independent executable, as the x86-64 toolchain links it).
@@ -35,7 +35,7 @@ fn verdict(f: &[u8]) -> Refusal {
 
 /// s27_1_f_0 (dlopen fails with a text): each check in the probed order; a file failing an earlier
 /// check and a later one gets the earlier one's refusal. `e_ehsize` other than 64 and a `p_align`
-/// that is not a power of two are refused as malformed (ruling #5294, the differences rows).
+/// that is not a power of two are refused as malformed (see docs/differences-from-glibc.md).
 #[test]
 fn s27_1_f_0_check_order_and_malformed_headers() {
     let base = exe();

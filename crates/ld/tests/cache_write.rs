@@ -1,4 +1,4 @@
-//! The loader cache writer (`niji_ld::cache::write`, UTIL-2, plan/utilities.md §4 and §5): the
+//! The loader cache writer (`niji_ld::cache::write`, plan/utilities.md §4 and §5): the
 //! round trip writer -> libniji's reader (every entry found, in the D.3.3 comparison's order, the
 //! output independent of input order), the D.3.1 layout with the D.3.2 extensions, refusal of
 //! invalid input, and two black-box checks against the reference: its `ldconfig -p` lists a
@@ -123,7 +123,7 @@ fn expected<'a>(rows: &'a [Row], name: &str, hw: &[&str]) -> Option<&'a str> {
     best.map(|b| b.1)
 }
 
-/// s27_1_c_1_1 (the cache step), Appendix D.3.1 and D.3.3, UTIL-2: for generated input sets
+/// s27_1_c_1_1 (the cache step), Appendix D.3.1 and D.3.3: for generated input sets
 /// (empty, small, a 3000-entry one), libniji's reader reads back exactly the entries given, in the
 /// comparison's descending order with ties by configuration order, hwcaps before plain, then
 /// path; every key's lookup gives what the order rule predicts for each supported hwcaps set; and
@@ -275,7 +275,7 @@ fn write_hwcaps_key_other_than_the_file_name() {
     assert_eq!(c.lookup(b"libdd.so.4", FLAGS, &[]), Some(&b"/l/libdd.so.4"[..]), "write_hwcaps_key: lookup without it");
 }
 
-/// s27_1_c_1_1, threat model rule 5 (the cache is untrusted input), UTIL-2: keys, paths, hwcaps
+/// s27_1_c_1_1, threat model rule 5 (the cache is untrusted input): keys, paths, hwcaps
 /// names and the generator are validated before anything is written; a short buffer
 /// is refused with the size needed. Nothing is written on a refusal.
 #[test]
@@ -331,11 +331,11 @@ fn write_refuses_invalid_input() {
     assert!(short.iter().all(|&b| b == 0x55), "write_refuses: nothing written into a short buffer");
 }
 
-/// s27_1_c_1_1, Appendix D.3.1 and D.3.2, LDCONFIG-LIMITS (owner ruling: no artificial caps, growth with use):
-/// the writer takes any number of distinct hwcaps names (the inline list's size, one more, and 100: past the old cap
-/// of 64, in an order that is neither sorted nor grouped, so the spilled list's sort and deduplication matter), a
-/// 64 KiB generator text (old cap 4096) and 2^20 + 1 entries (old cap 2^20, written and read back whole: practical
-/// in memory, so no lowered test threshold is needed); the reader finds every name, the text and every entry.
+/// s27_1_c_1_1, Appendix D.3.1 and D.3.2 (no artificial caps, growth with use):
+/// the writer takes any number of distinct hwcaps names (the inline list's size, one more, and 100,
+/// in an order that is neither sorted nor grouped, so the spilled list's sort and deduplication matter), a
+/// 64 KiB generator text and 2^20 + 1 entries (written and read back whole); the reader finds every
+/// name, the text and every entry.
 #[test]
 fn write_has_no_count_caps() {
     for count in [cache::NAMES_INLINE, cache::NAMES_INLINE + 1, 100] {
@@ -451,7 +451,7 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
-/// s27_1_c_1_1, Appendix D.3, UTIL-2 (black box): the reference `ldconfig -r ROOT` writes a cache
+/// s27_1_c_1_1, Appendix D.3 (black box): the reference `ldconfig -r ROOT` writes a cache
 /// for a private root of tiny libraries (digit-run, case and punctuation sonames, `1.09` beside
 /// `1.9`, a library without a soname, one soname in three directories, hwcaps subdirectories);
 /// libniji writes one from the same library set (with the reference cache's generator text, read
@@ -542,7 +542,7 @@ fn resolved(ldso: &Path, cache: &Path, main: &Path, root: &str) -> Vec<String> {
         .collect()
 }
 
-/// s27_1_c_1_1, Appendix D.3 method, UTIL-2 (black box): a program needing four fixture libraries
+/// s27_1_c_1_1, Appendix D.3 method (black box): a program needing four fixture libraries
 /// (one in hwcaps subdirectories, one soname in two configured directories, one in the trusted
 /// one too, `libv.so.1.9` beside `libv.so.1.09`) resolves through a libniji-written cache exactly as
 /// through the reference ldconfig's cache for the same directories, every one of them found in

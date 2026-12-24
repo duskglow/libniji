@@ -1,4 +1,4 @@
-//! Symbol lookup (spec §27.1, phase 14 DL-9, plan/ph14/design.md §5): the GNU and SysV hash
+//! Symbol lookup (spec §27.1, plan/ph14/design.md §5): the GNU and SysV hash
 //! functions, lookup in one object through either hash table, search scopes, version matching,
 //! `STB_GNU_UNIQUE` and the weak rules. The rules are decision D-27.11 (plan/07-decisions/s26-29.md);
 //! the version rules were settled by black-box probes of the reference loader
@@ -9,7 +9,7 @@
 //! never a panic or a read outside the object. Nothing here is architecture-specific (design §0a).
 //!
 //! Version names are compared as bytes; no version node is special (`NIJI_PRIVATE` and any
-//! other name are ordinary nodes, ruling R14-12).
+//! other name are ordinary nodes).
 
 use core::cell::{Cell, OnceCell};
 
@@ -122,7 +122,7 @@ pub struct Request<'n> {
     /// For a [`Want::Reference`] whose name is its own object's definition of a version index (no
     /// requirement gives the index): that object's string table address and the index. A definition
     /// in that same object with that index has exactly that version name, so it matches without
-    /// finding and comparing the name again (LD-LOOKUP-COST).
+    /// finding and comparing the name again.
     origin: Option<(usize, u16)>,
 }
 
@@ -196,12 +196,10 @@ fn memo_key(index: u16, reference: bool, base: usize) -> (u32, usize) {
 }
 
 /// The version names one relocation pass has found, by object and version index, so the walks of
-/// the version tables run once per name and not once per symbolic relocation (DYN-START-SPEED:
-/// they were a sixth of a dynamic start). A direct-mapped cache on the pass's stack: a slot holds an
-/// offset in the object's own string table, so it has no lifetime, and a miss walks the tables as
-/// before. Answers are the walks' answers; only found names are remembered. 64 slots (1 KiB): a
-/// program needing a few dozen versions of the C library (each a reference and a definition key)
-/// thrashed 16 (LD-LOOKUP-COST).
+/// the version tables run once per name and not once per symbolic relocation. A direct-mapped cache
+/// on the pass's stack: a slot holds an offset in the object's own string table (no lifetime), and a
+/// miss falls back to walking the tables. Only found names are remembered. Sized to 64 slots (1 KiB)
+/// so programs needing a few dozen C library versions (reference + definition keys) do not thrash.
 #[derive(Debug)]
 pub struct VersionMemo {
     slots: [Cell<MemoSlot>; MEMO_SLOTS],
@@ -229,8 +227,8 @@ pub struct Def {
 /// The size of an `Elf64_Sym`.
 const SYM: usize = 24;
 
-/// What a relocation's reference accepts on the quick walk ([`Object::quick_lookup`],
-/// LD-SYMBOL-VALIDATE-ONCE): the definition with the lowest version index ([`Want::Oldest`]), or
+/// What a relocation's reference accepts on the quick walk ([`Object::quick_lookup`]):
+/// the definition with the lowest version index ([`Want::Oldest`]), or
 /// ([`Want::Reference`]) the version `name`, which definition `id` ([`quick_id`]) is known to have
 /// (0: none known yet, so a versioned definition's name is compared).
 #[derive(Clone, Copy, Debug)]
@@ -276,8 +274,7 @@ pub(crate) fn quick_id(obj: usize, index: u16) -> Option<u32> {
 }
 
 /// Whether `a` and `b` hold the same bytes: eight at a time and the last eight overlapping, or two
-/// overlapping fours, so a symbol name is compared in a few loads, not a call
-/// (LD-SYMBOL-VALIDATE-ONCE).
+/// overlapping fours, so a symbol name is compared in a few loads rather than a call.
 #[allow(clippy::inline_always)]
 #[inline(always)]
 fn same_bytes(a: &[u8], b: &[u8]) -> bool {
@@ -326,7 +323,7 @@ pub struct Object<'a> {
 }
 
 // The loader keeps its views in an inline table on the start-up stack and passes `Scope` by value
-// on every lookup: neither may grow (DL-CANONICAL-PLT: a field here cost a stack page).
+// on every lookup: keep both sizes pinned to avoid growing the start-up stack frame.
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<Object<'static>>() == 0x128 && core::mem::size_of::<Scope<'static>>() == 0x30);
 
@@ -356,9 +353,8 @@ impl<'a> Object<'a> {
     /// [`LookupError::NoSymtab`], [`LookupError::NoHashTable`], or the reader's errors for the symbol,
     /// hash and version tables.
     pub fn new(dynm: Dynamic<'a>) -> Result<Self, LookupError> {
-        // One pass over the dynamic entries, and each hash table read once, for every table below
-        // (LD-OBJECT-ONCE: each request walked the entries again, and the GNU table was read six
-        // times). The answers and the order of the errors are those of the requests one by one.
+        // One pass over the dynamic entries, and each hash table read once, for every table below.
+        // The answers and the order of the errors match requesting each table individually.
         let h = dynm.hashes();
         let style = if h.gnu?.is_some() { HashStyle::Gnu } else { HashStyle::Sysv };
         Self::build(dynm, style, &h)
@@ -380,7 +376,7 @@ impl<'a> Object<'a> {
     ///
     /// As [`Object::with_style`].
     pub fn build(dynm: Dynamic<'a>, style: HashStyle, h: &Hashes<'a>) -> Result<Self, LookupError> {
-        // Counted once for both tables (the count reads every hash bucket; DYN-START-PARITY).
+        // Counted once for both tables (counting reads every hash bucket).
         let count = h.symbol_count();
         let symtab = dynm.symtab_with(h, count)?.ok_or(LookupError::NoSymtab)?;
         let hash = match style {
@@ -388,7 +384,7 @@ impl<'a> Object<'a> {
             HashStyle::Sysv => Hash::Sysv(h.sysv?.ok_or(LookupError::NoHashTable)?),
         };
         // The version tables, walked whole for `versym`'s checks and kept so a lookup by index does
-        // not find them again (DYN-START-PARITY); without `DT_VERSYM` the walks below find them
+        // not re-read them; without `DT_VERSYM` the walks below find them
         // each time.
         let (versym, vers) = match dynm.versym_with_versions(count)? {
             Some((v, vers)) => (Some(v), vers),
@@ -400,7 +396,7 @@ impl<'a> Object<'a> {
     }
 
     /// Validates, once at map time, every table the quick walk ([`Object::quick_lookup`]) then reads
-    /// without a check of its own (LD-SYMBOL-VALIDATE-ONCE; owner rule: loaded data is untrusted):
+    /// without per-access checks (loaded object data is untrusted):
     /// little-endian words; a GNU table whose Bloom word count is a power of two and whose chains all
     /// end below a count no larger than the symbol count; every symbol below that count, and its
     /// `versym` entry, in the mapped bytes; a string table that ends in a NUL. The answer is kept in the
@@ -445,7 +441,7 @@ impl<'a> Object<'a> {
         covered.is_some_and(|c| c <= count)
     }
 
-    /// Symbol `i`, a relocation's reference, over the validated tables (LD-SYMBOL-VALIDATE-ONCE):
+    /// Symbol `i`, a relocation's reference, over the validated tables:
     /// `None` (the exact path answers) when the view was not validated, or `i` is 0 or at or past the
     /// symbol count.
     #[inline]
@@ -469,8 +465,8 @@ impl<'a> Object<'a> {
         (index <= vs.max_index()).then_some(index)
     }
 
-    /// [`Object::lookup`] of a relocation's reference over the tables [`Object::build`] validated
-    /// (LD-SYMBOL-VALIDATE-ONCE): `name` (without its NUL), whose GNU hash is `hash`, accepting `want`,
+    /// [`Object::lookup`] of a relocation's reference over the tables [`Object::build`] validated:
+    /// `name` (without its NUL), whose GNU hash is `hash`, accepting `want`,
     /// in this object, entry `me` of the object list. The exact walk's answer for the matching
     /// [`Want`] ([`Want::Oldest`], [`Want::Reference`]), or [`Probe::Slow`] where only the exact walk
     /// decides. The tables are read in place, little-endian: a read the validation vouches for is not
@@ -587,7 +583,7 @@ impl<'a> Object<'a> {
 
     /// Whether the exact walk ([`lookup`]) finds the name of definition version `version` without an
     /// error, as it does for an `STB_GNU_UNIQUE` definition's registry key: the quick walk leaves a
-    /// definition whose name is an error to it (LD-SYMBOL-VALIDATE-ONCE).
+    /// definition whose name is an error to it.
     #[cold]
     #[inline(never)]
     pub(crate) fn unique_version_ok(&self, version: u16) -> bool {
@@ -746,7 +742,7 @@ impl<'a> Object<'a> {
     #[inline]
     fn memo_name_from(&self, memo: Option<&VersionMemo>, index: u16, reference: bool) -> Result<Option<(&'a [u8], bool)>, LookupError> {
         // The hit, inline in each caller; a miss (once per name and pass) walks the tables in
-        // `memo_fill` (LD-LOOKUP-COST).
+        // `memo_fill`.
         if let (Some(memo), Some(tab)) = (memo, self.dynm.strtab()) {
             let base = tab.as_ptr().addr();
             let (key, at) = memo_key(index, reference, base);
@@ -994,11 +990,11 @@ pub trait UniqueRegistry {
     /// [`LookupError::NoMemory`] when the table cannot grow.
     fn record(&mut self, name: &[u8], version: &[u8], found: Found) -> Result<(), LookupError>;
     /// A relocation of object `by` was bound to `found` (any binding, unique or not): `dlopen` keeps
-    /// the definer loaded while `by` is (phase 14 DL-17, probe `== close` C-3). Nothing by default.
+    /// the definer loaded while `by` is (probe `== close` C-3). Nothing by default.
     fn bound(&mut self, _by: usize, _found: &Found) {}
     /// Whether this registry answers every unique name by scope order alone ([`ScopeOrder`]): the first
-    /// definition in the scope is then the answer, so the quick walk of a relocation needs no table
-    /// (LD-SYMBOL-VALIDATE-ONCE). False by default: the exact walk consults the registry.
+    /// definition in the scope is then the answer, so the quick walk of a relocation needs no table.
+    /// False by default: the exact walk consults the registry.
     fn scope_ordered(&self) -> bool {
         false
     }
@@ -1036,9 +1032,8 @@ impl UniqueRegistry for ScopeOrder {
 pub fn lookup(objects: &[Object<'_>], scope: Scope<'_>, req: &Request<'_>, unique: &mut dyn UniqueRegistry) -> Result<Option<Found>, LookupError> {
     for o in scope.iter() {
         let obj = objects.get(o).ok_or(LookupError::NoObject(o))?;
-        // The Bloom test here in the walk, so an object whose GNU table rejects the name costs no
-        // call (LD-LOOKUP-RETHINK: entering the object was about 60 of the 106 instructions of each
-        // object walked past); a SysV table or an unreadable Bloom word takes the whole lookup.
+        // Test the Bloom word inline in the scope walk so a rejected GNU-hashed object costs no
+        // lookup call; a SysV table or an unreadable Bloom word takes the full lookup.
         let chain_only = match obj.bloom(req) {
             Some(false) => continue,
             Some(true) => true,

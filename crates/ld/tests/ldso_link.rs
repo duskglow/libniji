@@ -1,4 +1,4 @@
-//! The interpreter's link invariant (L14-1, `niji_ld::link`) over objects this test links with the
+//! The interpreter's link invariant (`niji_ld::link`) over objects this test links with the
 //! system compiler: a clean shared object (RELATIVE as RELA, and packed as RELR), and one object for
 //! each violation: an undefined symbol (also one a relocation names past the GNU hash count), a `DT_NEEDED`, a non-relative relocation, a text relocation.
 //! Then the built `ld.so` product itself (`cargo xtask so`): the check holds, and it runs as a
@@ -6,7 +6,7 @@
 //! (`setarch -R`): an ET_DYN image is mapped at a non-zero base either way, so a start that read
 //! an unrelocated pointer would fault (design §1 "ASLR is the oracle").
 //!
-//! no spec clause: plan/ph14/design.md §1 and §21 L14-1, phase 14 DL-5 (D-27.13).
+//! no spec clause: plan/ph14/design.md §1 and §21 (D-27.13).
 //! Skips (with the reason) when `cc` is absent, and the product part when `ld.so` is not built.
 // ARCH(x86_64): the corpus is built by the host toolchain; the product is the x86_64 interpreter.
 #![cfg(target_arch = "x86_64")]
@@ -47,7 +47,7 @@ fn report(bytes: &[u8]) -> LinkReport<'_> {
 /// A local object and a pointer to it: RELATIVE only; hidden visibility keeps both local.
 const CLEAN: &str = "static int v = 1;\n__attribute__((visibility(\"hidden\"))) int *p = &v;\nint get(void) { return *p; }\n";
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_clean_object_holds() {
     if !cc_ok() {
@@ -64,7 +64,7 @@ fn ldso_link_clean_object_holds() {
     assert!(r.holds(), "clean RELR object: {r:?}");
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_undefined_symbol_refused() {
     if !cc_ok() {
@@ -81,7 +81,7 @@ fn ldso_link_undefined_symbol_refused() {
 /// An object whose GNU hash table hashes nothing (its count is `symoffset`, a lower bound), with
 /// `symoffset` set to 1 so the undefined symbol a relocation names lies past the count: the check
 /// examines that symbol or refuses the object, never passes it unexamined.
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_relocation_symbol_past_hash_count() {
     if !cc_ok() {
@@ -104,7 +104,7 @@ fn ldso_link_relocation_symbol_past_hash_count() {
     }
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_needed_refused() {
     if !cc_ok() {
@@ -120,7 +120,7 @@ fn ldso_link_needed_refused() {
     assert!(!r.holds());
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_non_relative_refused() {
     if !cc_ok() {
@@ -135,7 +135,7 @@ fn ldso_link_non_relative_refused() {
     assert!(!r.holds());
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_link_textrel_refused() {
     if !cc_ok() {
@@ -151,7 +151,7 @@ fn ldso_link_textrel_refused() {
     assert!(!r.holds());
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_program_arguments() {
     let a = |v: &[&'static [u8]]| program::action(v.iter().copied());
@@ -177,7 +177,7 @@ fn product() -> Option<PathBuf> {
     }
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_product_link_invariant_holds() {
     let Some(p) = product() else { return };
@@ -187,7 +187,7 @@ fn ldso_product_link_invariant_holds() {
     assert!(r.relative + r.relr_words > 0, "the interpreter has relocations to apply: {r:?}");
 }
 
-/// (no spec clause: the interpreter's link and start invariants (L14-1, design §1, D-27.13).)
+/// (no spec clause: the interpreter's link and start invariants (design §1, D-27.13).)
 #[test]
 fn ldso_product_runs_at_random_bases() {
     let Some(p) = product() else { return };

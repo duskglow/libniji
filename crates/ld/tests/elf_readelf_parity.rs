@@ -1,4 +1,4 @@
-//! Parity of the ELF reader (`niji_ld::elf`, IP-24 part 1) with `readelf -h`, `-l`, `-d` and `-n` over a
+//! Parity of the ELF reader (`niji_ld::elf`) with `readelf -h`, `-l`, `-d` and `-n` over a
 //! corpus this test builds with the system compiler and linker: a static program, a PIE (RELR, both hash
 //! styles), a non-PIE with `DT_RPATH`, a shared object with soname and `DT_RUNPATH`, and a shared object
 //! without notes. `readelf -n` reads a copy without section headers (`objcopy --strip-section-headers`),

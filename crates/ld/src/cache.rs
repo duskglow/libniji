@@ -1,14 +1,13 @@
-//! The loader cache reader (plan/ph14/design.md §4, phase 14 DL-8, D-27.16; format: spec Appendix
-//! D.3, DL-0c).
+//! The loader cache reader (plan/ph14/design.md §4, D-27.16; format: spec Appendix D.3).
 //!
-//! Only the new format (`glibc-ld.so.cache1.1`, D.3.1) is read (owner ruling #941): an old or
+//! Only the new format (`glibc-ld.so.cache1.1`, D.3.1) is read: an old or
 //! compat file, like any file this reader cannot make sense of, is "no cache". The file is
 //! root-owned configuration but untrusted input (threat model rule 5): every offset, count and
 //! string end is checked before use, and any inconsistency means "no cache" (the caller falls back
 //! to the default directories), never an out-of-bounds read or a panic. Work is bounded: a lookup
 //! is a binary search plus one run of equal keys.
 //!
-//! The writer ([`write`], UTIL-2) lives beside the reader and shares its constants and
+//! The writer ([`write`]) lives beside the reader and shares its constants and
 //! [`compare`], so the order the writer produces is the order the reader searches.
 
 use core::cmp::Ordering;
@@ -242,7 +241,7 @@ impl<'a> Cache<'a> {
     /// The path the cache gives for `name`: among the entries whose key equals `name` under
     /// [`compare`] (file order) and whose flags are `flags`, the hwcaps entry whose subdirectory is
     /// earliest in `hwcaps` (the supported list, highest priority first) among those before the
-    /// first plain entry, else that plain entry (Appendix D.3.3; owner #940). `None` when there is
+    /// first plain entry, else that plain entry (Appendix D.3.3). `None` when there is
     /// no such entry or an entry on the way is inconsistent.
     pub fn lookup(&self, name: &[u8], flags: u32, hwcaps: &[&[u8]]) -> Option<&'a [u8]> {
         // Sorted descending: the first entry whose key is not greater than `name`.

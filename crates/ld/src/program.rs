@@ -1,8 +1,6 @@
 //! `ld.so` run as a program (plan/ph14/design.md §19, ld.so(8)): what its arguments ask for, and the
-//! text of `--version` and `--help` (phase 14 DL-5, D-27.13). Pure logic; the boundary writes the text.
-//!
-//! DL-5 added `--version` and `--help`; DL-6 (D-27.14) runs `ld.so PROGRAM [ARGS]`: a position-independent
-//! program without dependencies (the boundary maps and enters it, [`crate::start`], [`crate::map`]).
+//! text of `--version` and `--help` (D-27.13, D-27.14). Pure logic; the boundary writes the text and
+//! maps and enters `PROGRAM` ([`crate::start`], [`crate::map`]).
 
 use crate::arch::Arch;
 
@@ -16,16 +14,16 @@ pub const USAGE: i32 = 1;
 /// What `ld.so` does with the program it names (ld.so(8)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Run it (DL-6).
+    /// Run it.
     Run,
-    /// `--list`: list its dependencies as `LD_TRACE_LOADED_OBJECTS` does (DL-8).
+    /// `--list`: list its dependencies as `LD_TRACE_LOADED_OBJECTS` does.
     List,
     /// `--verify`: say by the exit status alone whether it is a dynamically linked program
     /// ([`verify_status`]).
     Verify,
 }
 
-/// The options before the program's name (ld.so(8); LDSO-RUN-PROGRAM probe). Each option that takes a
+/// The options before the program's name (ld.so(8); black-box probe). Each option that takes a
 /// value takes the next argument (`--library-path=DIR` is an unknown option); a later copy of an
 /// option replaces an earlier one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -224,7 +222,7 @@ pub fn quoted_byte(b: u8, out: &mut [u8; 4]) -> &[u8] {
     }
 }
 
-/// The exit status of `ld.so --verify` for the program file `file` (LDSO-RUN-PROGRAM probe): 0 for an
+/// The exit status of `ld.so --verify` for the program file `file` (black-box probe): 0 for an
 /// object with a `PT_INTERP` and a `PT_DYNAMIC` segment (a dynamically linked program), 2 for one with
 /// `PT_DYNAMIC` and no `PT_INTERP` (a shared object or a static PIE), 1 for anything else (a static
 /// program, a file that is not an ELF object of this machine, or none). Nothing is written.
@@ -250,7 +248,7 @@ pub fn audit_ignored(name: &[u8]) -> [&[u8]; 3] {
 }
 
 /// Where `ld.so PROGRAM` (and `--list PROGRAM`, `LD_TRACE_LOADED_OBJECTS`) finds the program file
-/// (D-27.69, black-box probes of the reference, LDSO-PROGRAM-NO-CWD).
+/// (D-27.69, black-box probes of the reference).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Found<'a> {
     /// The name holds a `/`: it is the path, opened as given (relative to the working directory

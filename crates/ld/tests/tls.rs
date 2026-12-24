@@ -1,10 +1,9 @@
-//! Static TLS of the initially loaded objects (phase 14 DL-12 `DL-TLS-STATIC`, plan/ph14/design.md §7,
-//! R14-4, D-27.20).
+//! Static TLS of the initially loaded objects (plan/ph14/design.md §7, D-27.20).
 //!
 //! Trace: s22_6_c_4 (language-level TLS: each thread its own instance), s27_3_c_0 (`__tls_get_addr`:
 //! the address of a TLS variable from a module ID and an offset). The layout, the surplus and the
 //! thread-block slots: no spec clause (Drepper, "ELF Handling For Thread-Local Storage" §3.4; x86-64
-//! psABI §3.4.6 and §4.4.1; R14-4).
+//! psABI §3.4.6 and §4.4.1).
 //!
 //! Two layers: (1) pure logic over the arch table (layout with the surplus and alignments, the TLS
 //! relocation arithmetic, the dtv and `__tls_get_addr`'s lookup with its generation check); (2) the
@@ -50,7 +49,7 @@ fn product() -> Option<PathBuf> {
 
 // ------------------------------------------------------------------ (1) pure logic
 
-/// no spec clause (Drepper §3.4.2, R14-4): variant II offsets in load order, each block aligned, the
+/// no spec clause (Drepper §3.4.2): variant II offsets in load order, each block aligned, the
 /// program's block ending at TP, the 64 KiB surplus below the last block, module IDs skipping
 /// objects without TLS.
 #[test]
@@ -85,7 +84,7 @@ fn tls_layout_variant_ii_offsets_alignment_and_surplus() {
     assert_eq!(tls::layout::<Native>(&mods, &mut [None; 2], Native::TCB_SIZE, 0), Err(tls::TlsError::Args));
 }
 
-/// no spec clause (plan/ph14/dl-16-dlopen.md §5, R14-4; DL-16d): places in the static surplus for
+/// no spec clause (plan/ph14/dl-16-dlopen.md §5): places in the static surplus for
 /// `dlopen`ed modules. First fit nearest the thread pointer; each block keeps its alignment and
 /// `p_vaddr` remainder; a gap an alignment left is used by a later block; blocks never overlap and
 /// stay inside the surplus; an alignment above the thread pointer's (or not a power of two), a
@@ -118,7 +117,7 @@ fn tls_surplus_first_fit_alignment_gap_reuse_and_rollback() {
     assert_eq!(two.place::<Native>(lo, hi, tpa, &m(1, 1, 0)), None, "every place taken");
 }
 
-/// A store that grows (DL-PROCESS-OBJECTS part 3): the first places are kept and later ones go past
+/// A store that grows: the first places are kept and later ones go past
 /// its first length.
 struct GrowStore(Vec<tls::Place>);
 impl AsRef<[tls::Place]> for GrowStore {
@@ -132,7 +131,7 @@ impl AsMut<[tls::Place]> for GrowStore {
     }
 }
 
-/// no spec clause (DL-PROCESS-OBJECTS part 3, audit HL-3: no fixed count of modules loaded later):
+/// no spec clause (no fixed count of modules loaded later):
 /// a surplus whose store is full takes no place until the store grows, then places past the first
 /// length first fit as before, the earlier ones kept; module IDs past 512 are handed out only when
 /// the caller's words hold their free bits, released IDs past 512 are taken again lowest first, and
@@ -178,7 +177,7 @@ fn tls_surplus_and_module_ids_past_the_in_place_room() {
 }
 
 /// s27_1_c_4 (plan/ph14/design.md §7 "module IDs reused after dlclose with a generation bump"; probe
-/// `== close` C-4/C-5; DL-17): an unloaded module's surplus place is freed and placed again, the
+/// `== close` C-4/C-5): an unloaded module's surplus place is freed and placed again, the
 /// other places keep their order (a rollback mark stays valid), and freeing a place that is not there
 /// changes nothing; a released module ID is the next one taken (the lowest first), its release moves
 /// the generation on, and an ID a failed `dlopen` gives back is taken again without a generation.
@@ -220,7 +219,7 @@ fn tls_surplus_free_and_module_id_reuse_with_generation() {
 
 /// no spec clause (x86-64 psABI §4.4.1): `TPOFF64` is S + A + the block's (negative) offset from TP,
 /// `DTPOFF64` is S + A, `DTPMOD64` the module ID; `TLSDESC` has no single field: its descriptor
-/// (DL-15; Oliva, "Thread-Local Storage Descriptors for IA32 and AMD64/EM64T") is the function, then
+/// (Oliva, "Thread-Local Storage Descriptors for IA32 and AMD64/EM64T") is the function, then
 /// the `TPOFF64` value as its argument.
 #[test]
 fn tls_relocation_arithmetic_from_the_table() {
@@ -371,7 +370,7 @@ fn tls_model_matrix_over_initially_loaded_objects() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// s27_3_c_0 (ruling #4229, D-27.23): `__tls_get_addr` binds to the interpreter's own scope entry,
+/// s27_3_c_0 (D-27.23): `__tls_get_addr` binds to the interpreter's own scope entry,
 /// which `ld.so` takes from its mapped image: it never reads its own file. The interpreter here may
 /// be executed but not read (mode 0111), so neither its `PT_INTERP` path nor `/proc/self/exe` can be
 /// opened; the GD/LD libraries of the matrix still run, started by the kernel and as `ld.so PROGRAM`.

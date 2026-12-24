@@ -3,7 +3,7 @@
 //! A configuration file is a list of lines: `#` starts a comment anywhere on a line, blank
 //! lines are skipped, `include <pattern>...` reads the files the patterns name (each pattern a
 //! glob, its matches in sorted order), `hwcap ...` is reported as ignored, and any other line is
-//! one directory (surrounding blanks removed). Probe-settled (UTIL-LDCONFIG, black box):
+//! one directory (surrounding blanks removed). Probe-settled (black box):
 //! * a relative include pattern is taken relative to the directory of the file that holds it,
 //!   and with `-r` it is an error that stops the run (`need absolute file name for configuration
 //!   file when using -r`, exit 1);
@@ -11,9 +11,9 @@
 //!   skipped silently; a bare `include` is a directory line named `include`;
 //! * a file that exists but cannot be read is skipped with a message printed with or without `-v`
 //!   (`Warning: ignoring configuration file that cannot be opened: <root><file>: <error>`), the
-//!   exit status unchanged (LDCONFIG-QUIET probe, plain and `-v`);
+//!   exit status unchanged (black-box probe, plain and `-v`);
 //! * a configured directory that cannot be stat'ed and one reached twice are reported only with
-//!   `-v` (LDCONFIG-QUIET probe: the reference prints neither without it); `hwcap` lines and the
+//!   `-v` (black-box probe: the reference prints neither without it); `hwcap` lines and the
 //!   include refusals below are reported with or without it.
 //!
 //! **libniji rule:** an include that would re-enter a file already being read (a cycle, found by

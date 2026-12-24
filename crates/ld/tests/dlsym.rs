@@ -1,4 +1,4 @@
-//! `dlsym` and `dlvsym` under libniji's `ld.so` and `libc.so.6` (phase 14 DL-16b, plan/ph14/dl-16-dlopen.md
+//! `dlsym` and `dlvsym` under libniji's `ld.so` and `libc.so.6` (plan/ph14/dl-16-dlopen.md
 //! §2; spec/behaviour/dynlink.md "Symbol binding" and probes P-3, P-4, P-5, P-6). One C program built
 //! against the products checks every behaviour itself and exits with the number of the first check
 //! that failed (its text on standard error). Needs `cargo xtask so` and a C compiler (else SKIP).
@@ -230,7 +230,7 @@ int main(int argc, char **argv) {
 "#;
 
 /// s27_1_c_3, s27_1_c_1_3, s27_1_g_0, s27_1_c_5 (plan/ph14/dl-16-dlopen.md §2; dynlink.md "Symbol
-/// binding", P-3, P-5, P-6; D-27.32; rulings #5127, #5264): `RTLD_DEFAULT`, `RTLD_NEXT` from a
+/// binding", P-3, P-5, P-6; D-27.32): `RTLD_DEFAULT`, `RTLD_NEXT` from a
 /// start-time and from a `dlopen`ed caller, the program's handle, an object's handle, `dlvsym`,
 /// every failure text, foreign handles refused, a success clearing the text, `STT_TLS`,
 /// `RTLD_GLOBAL` promotion, `RTLD_DEEPBIND`, the unique table, IFUNC, and the version table.
@@ -290,8 +290,7 @@ fn s27_1_c_3_dlsym_scopes_handles_and_texts() {
     std::fs::remove_dir_all(&d).ok();
 }
 
-/// A statically linked program's `dlsym` and `dlvsym`: NULL, the text once, then NULL (ruling #5005,
-/// D-27.33, #5264).
+/// A statically linked program's `dlsym` and `dlvsym`: NULL, the text once, then NULL (D-27.33).
 const STATIC_PROG: &str = r#"#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>
@@ -305,7 +304,7 @@ int main(void) {
 }
 "#;
 
-/// s27_1_f_0 (ruling #5005, D-27.33; ruling #5264): in a program linked with `libc.a`, `dlsym` and
+/// s27_1_f_0 (D-27.33): in a program linked with `libc.a`, `dlsym` and
 /// `dlvsym` fail with NULL and a text, `dlerror` gives it once, and nothing crashes.
 #[test]
 fn s27_1_f_0_static_program_dlsym_fails_with_text() {

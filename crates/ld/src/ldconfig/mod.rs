@@ -1,13 +1,13 @@
-//! `ldconfig` (spec §31.2, plan/utilities.md UTIL-3): the configuration reader, the directory
+//! `ldconfig` (spec §31.2, plan/utilities.md): the configuration reader, the directory
 //! scan, the soname links and the cache, over a small file-system interface ([`Fs`]) so the same
 //! engine serves the hosted front end (the transcript harness) and the freestanding product.
 //!
-//! Probe-settled behaviour (black box, the reference ldconfig in private roots, UTIL-LDCONFIG):
+//! Probe-settled behaviour (black box, the reference ldconfig in private roots):
 //! * configured directories are collected first (with `-v`, `Can't stat <dir>: <error>` for a
 //!   missing one and ``Path `<dir>' given more than once`` with `(from <later> and <earlier>)` for
 //!   one reached twice, by file identity, the first name kept), then scanned in order: command-line
 //!   operands (`<cmdline>:0`), the configuration, the trusted directories (`<builtin>:0`);
-//! * which messages need `-v` (LDCONFIG-QUIET probe, plain and `-v` on a merged-/usr root): the
+//! * which messages need `-v` (black-box probe, plain and `-v` on a merged-/usr root): the
 //!   scan's diagnostics (a directory missing, unreadable or reached twice, the dynamic linker found
 //!   in a scanned directory, a link that cannot be followed) only with it; anything that changes the
 //!   result or is wrong in the input (a truncated library, a soname path that is not a link, a link
@@ -22,7 +22,7 @@
 //!   `DT_SONAME` is keyed by its own name; a symlink whose name ends in `.so` and is a prefix of
 //!   its target's soname (a development link) is recorded in the cache under its own name, gets no
 //!   link and no `-v` line;
-//! * libniji's soname-link rule (spec §31.2, settled by probes, LDCONFIG-DEV-ALIAS, GitHub issue #16): any other
+//! * libniji's soname-link rule (spec §31.2, settled by probes, GitHub issue #16): any other
 //!   symlink that resolves to a library, a `.so` alias such as `libcmockery.so` included, is a candidate like a
 //!   regular file and gets no cache entry of its own; a `.so` alias that dangles during the scan is no candidate;
 //!   a `.so` regular file is a candidate (`libbar.so` with soname `libbar.so.3` gets `libbar.so.3 -> libbar.so`;
@@ -39,12 +39,12 @@
 //!   `<dir>: (hwcap: "<name>") (from ...)`; no links are made there and the cache entry names the
 //!   file itself.
 //!
-//! libniji rules (the pending decision record of UTIL-LDCONFIG): directory listings and soname
+//! libniji rules: directory listings and soname
 //! groups are sorted, so the same tree gives the same output and byte-identical caches on any
 //! file system; a soname link is replaced atomically (a temporary link renamed over it); the
 //! cache is written to `<cache>~`, synced and renamed (the [`Fs`] does this); every ELF file is
 //! read with bounds-checked positioned reads, never mapped; include cycles are refused with a
-//! message; `-c old` and `-c compat` are refused (the loader reads only the new format, #941).
+//! message; `-c old` and `-c compat` are refused (the loader reads only the new format).
 
 pub mod conf;
 pub mod scan;
@@ -396,7 +396,7 @@ pub fn root_of<'a>(args: &[&'a [u8]]) -> Option<&'a [u8]> {
     }
 }
 
-/// The `-p` label of a flags word (spec §31.2 Guarantees; D.3.1; the UTIL-HARNESS transcripts).
+/// The `-p` label of a flags word (spec §31.2 Guarantees; Appendix D.3.1).
 pub fn flags_text(flags: u32, out: &mut Text) {
     if flags & 0xff != 3 {
         out.bytes(b"unknown or unsupported flag");

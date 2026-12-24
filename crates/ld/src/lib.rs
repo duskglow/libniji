@@ -1,4 +1,4 @@
-//! Dynamic linking (spec §27). Phase 14. Also provides symbol-version resolution for the
+//! Dynamic linking (spec §27). Also provides symbol-version resolution for the
 //! compatibility contracts of C0.6.
 
 #![cfg_attr(not(test), no_std)]
