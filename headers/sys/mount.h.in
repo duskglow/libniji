@@ -13,6 +13,37 @@
 
 __NIJI_BEGIN_C
 
+/* Fallback definitions when <linux/mount.h> is suppressed or predates mount_setattr(2) and fsconfig(2). */
+#ifndef MOUNT_ATTR_SIZE_VER0
+enum fsconfig_command {
+  FSCONFIG_SET_FLAG = 0,
+# define FSCONFIG_SET_FLAG FSCONFIG_SET_FLAG
+  FSCONFIG_SET_STRING = 1,
+# define FSCONFIG_SET_STRING FSCONFIG_SET_STRING
+  FSCONFIG_SET_BINARY = 2,
+# define FSCONFIG_SET_BINARY FSCONFIG_SET_BINARY
+  FSCONFIG_SET_PATH = 3,
+# define FSCONFIG_SET_PATH FSCONFIG_SET_PATH
+  FSCONFIG_SET_PATH_EMPTY = 4,
+# define FSCONFIG_SET_PATH_EMPTY FSCONFIG_SET_PATH_EMPTY
+  FSCONFIG_SET_FD = 5,
+# define FSCONFIG_SET_FD FSCONFIG_SET_FD
+  FSCONFIG_CMD_CREATE = 6,
+# define FSCONFIG_CMD_CREATE FSCONFIG_CMD_CREATE
+  FSCONFIG_CMD_RECONFIGURE = 7,
+# define FSCONFIG_CMD_RECONFIGURE FSCONFIG_CMD_RECONFIGURE
+  FSCONFIG_CMD_CREATE_EXCL = 8
+# define FSCONFIG_CMD_CREATE_EXCL FSCONFIG_CMD_CREATE_EXCL
+};
+
+struct mount_attr {
+  uint64_t attr_set;
+  uint64_t attr_clr;
+  uint64_t propagation;
+  uint64_t userns_fd;
+};
+#endif
+
 @@owns NULL max_align_t mount_attr f_owner_ex
 /* Convert the MS_* macros from <linux/mount.h> into enumerators plus self-naming macros (including MS_NOUSER). */
 @@replace-macros

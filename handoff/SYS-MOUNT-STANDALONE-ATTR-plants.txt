@@ -1,0 +1,7 @@
+# SYS-MOUNT-STANDALONE-ATTR plants: <sys/mount.h> fallback definitions of enum fsconfig_command and struct mount_attr
+# under #ifndef MOUNT_ATTR_SIZE_VER0 (header_checks/s15.d/20-standalone-mount-attr.py).
+guard-inverted | headers/sys/mount.h.in | lit:#ifndef MOUNT_ATTR_SIZE_VER0 ==> #ifdef MOUNT_ATTR_SIZE_VER0 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "standalone mount_attr"' | msg:FAIL standalone mount_attr
+guard-always-on | headers/sys/mount.h.in | lit:#ifndef MOUNT_ATTR_SIZE_VER0 ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "standalone mount_attr"' | msg:FAIL standalone mount_attr bare
+mount-attr-field-dropped | headers/sys/mount.h.in | lit:uint64_t userns_fd; ==> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "standalone mount_attr"' | msg:FAIL standalone mount_attr _LINUX_MOUNT_H
+fsconfig-value-wrong | headers/sys/mount.h.in | lit:FSCONFIG_CMD_CREATE_EXCL = 8 ==> FSCONFIG_CMD_CREATE_EXCL = 9 | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "standalone mount_attr"' | msg:FAIL standalone mount_attr _LINUX_MOUNT_H
+fsconfig-macro-dropped | headers/sys/mount.h.in | lit:# define FSCONFIG_SET_FLAG FSCONFIG_SET_FLAG ==> | sh -c 'cargo xtask headers-gen && python3 spec/tools/header_check.py --only "standalone mount_attr"' | msg:FAIL standalone mount_attr _LINUX_MOUNT_H
