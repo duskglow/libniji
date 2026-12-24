@@ -74,7 +74,7 @@ impl Objects for Glue<'_> {
 /// An interned locale's view, item tables and name live for the rest of the process (D-7.8).
 /// Kept on the heap, a few kilobytes of them each opened a size class nothing else in a process
 /// uses (a 256 KiB slab each, so a UTF-8 locale grew a program's heap by a whole segment step);
-/// here they are packed into page chunks of their own instead (LOCALE-ADDRESS-SPACE). A
+/// here they are packed into page chunks of their own instead. A
 /// program whose allocator replaces `malloc` still sees them as `malloc` calls (D-X.156).
 impl Permanent for Glue<'_> {
     fn slice<T: Copy + 'static>(&self, n: usize, fill: T) -> KResult<&'static mut [T]> {
@@ -398,12 +398,12 @@ pub fn of(loc: usize) -> &'static Locale {
     view_of(loc).locale()
 }
 
-/// The view of the locale a `locale_t` names (as [`of`]; D-7.13, LOCALE-CTYPE-L). An object's
+/// The view of the locale a `locale_t` names (as [`of`]; D-7.13). An object's
 /// words 0...12 hold the address of its view (the view is leaked, immutable and never freed,
 /// D-7.13), so the common case is one load of the object's first word: no handle, no slot
 /// table. `newlocale` over a `base` rewrites the words one atomic store at a time and a
 /// reader takes one of them, so it sees the old view or the new one, never a mix; a `locale_t`
-/// that `freelocale` released is the caller's error, as before.
+/// that `freelocale` released is the caller's error.
 #[inline]
 pub fn view_of(loc: usize) -> &'static LocaleView {
     if let Some(a) = tb::with_locale_object(loc, |w| w.first().map_or(0, |a| a.load(Acquire)))
@@ -415,7 +415,7 @@ pub fn view_of(loc: usize) -> &'static LocaleView {
 }
 
 /// [`view_of`] for `LC_GLOBAL_LOCALE`, a null or an invalid `locale_t`. Inline and call-free:
-/// out of line, the call made every caller save its arguments (LV-4 found the same).
+/// out of line, the call makes every caller save its arguments.
 #[inline]
 fn view_of_special(loc: usize) -> &'static LocaleView {
     Glue::with(|g| gl::view(g, if loc == GLOBAL || loc == 0 { gl::global_handle() } else { 0 }))
@@ -437,7 +437,7 @@ pub fn isw(c: u32, mask: Class) -> i32 {
 }
 
 /// The calling thread's `wclass` word (0x180) in a process the runtime started; 0 in one it did
-/// not start, whatever another library keeps at that offset of its block (D-5.11, ruling #4281:
+/// not start, whatever another library keeps at that offset of its block (D-5.11:
 /// the gate is the process's ownership word, as [`view_word`], never a flag in the block). The
 /// `and` with a memory operand takes the place of the zero check's `test`. [`store_view`] stores
 /// the word with `view`, so a non-zero word is the current view's class table.
@@ -484,7 +484,7 @@ pub fn view() -> &'static LocaleView {
 /// one use of the view (`iswalpha`, `towupper`, `wcwidth`, `MB_CUR_MAX`, ...). The unstored case
 /// (and the foreign one, D-X.58) is a tail call to [`unstored_with_view`], which takes `f` along,
 /// so the stored path stays frameless: with [`view`] the cold call returns into the entry's own
-/// code and costs every call a `push`/`pop` for the call's stack alignment (ruling #4828). Give
+/// code and costs every call a `push`/`pop` for the call's stack alignment. Give
 /// `f` its arguments by value (`move`): a closure of at most two words travels in registers, so
 /// the call stays a jump.
 #[inline(always)]
@@ -705,7 +705,7 @@ fn store_words(b: &niji_rt::tls::ThreadBlock, v: &'static LocaleView) {
 /// whole, so a reader takes the old or the new value of each, both valid tables or views (a
 /// word that still reads 0 sends the reader to the view path). In a process the runtime did not
 /// start ([`owned`](crate::thread::owned) false) nothing is written: those words are another
-/// library's (D-5.11, ruling #4281).
+/// library's (D-5.11).
 fn store_view(b: &niji_rt::tls::ThreadBlock, v: &'static LocaleView) {
     if !crate::thread::owned() {
         return;
@@ -767,7 +767,7 @@ fn compat_ctype_objects() -> Option<[usize; 6]> {
     Some(crate::conv::loader_ctype_copies(LOADER_CTYPE_COPIES.load(Acquire)))
 }
 
-/// The six words of the legacy ctype objects for the global locale `l` (CTYPE-OBJECTS-SETLOCALE,
+/// The six words of the legacy ctype objects for the global locale `l` (
 /// spec/behaviour/ctype-objects.md): the 16-bit tables [`tables`] gives (`*__ctype_*_loc()`'s),
 /// then the 32-bit class, `tolower` and `toupper` tables of code points U+0000…U+00FF, which for
 /// a locale file are its own items and otherwise the `"C"` tables (D-5.13: the built-in
@@ -786,10 +786,10 @@ fn compat_ctype_words(l: &Locale) -> [usize; 6] {
 /// runtime does not list.
 #[inline]
 pub fn ctype_slot(slot: usize) -> usize {
-    // TINY-HOT: the filled case is one `%fs` load and a test, then the thread pointer plus the
-    // word's offset (`__ctype_b_loc` = two loads and an add, no call). The unfilled case
-    // returns `ctype_fill`'s result, a tail call, so the filled path keeps no frame (no
-    // push/pop of the stack-alignment slot a call in the middle would cost: PERF-CTYPE-LOC).
+    // The filled case is one `%fs` load and a test, then the thread pointer plus the word's
+    // offset (`__ctype_b_loc` = two loads and an add, no call). The unfilled case returns
+    // `ctype_fill`'s result as a tail call, so the filled path keeps no frame (avoids the
+    // push/pop of the stack-alignment slot a mid-function call would cost).
     // D-X.58: one cold call site for both slow cases (another library's block, words not yet
     // stored); the word ANDed with the ownership mask is 0 in the first, so the gate rides on
     // the zero test (no `cmpb`, no frame).
@@ -1058,7 +1058,7 @@ pub fn freelocale(loc: usize) {
 /// only queries.
 pub fn uselocale(loc: usize) -> usize {
     if loc == 0 {
-        // NO-ROW: the query (`ls` asks once per file) is one `%fs` load of the thread's own word.
+        // The query (`ls` asks once per file) is one `%fs` load of the thread's own word.
         let prev = if crate::thread::owned() { tb::read::<tb::Locale>() } else { crate::thread::with_foreign_words(|b| b.locale.load(Relaxed)) };
         return if prev == 0 { GLOBAL } else { prev };
     }
@@ -1083,7 +1083,7 @@ pub fn uselocale(loc: usize) -> usize {
 }
 
 /// The variables `setlocale(cat, "")` reads (`global_locale::global_setlocale_request`: `LC_ALL`, the
-/// category's own, `LANG`), in [`crate::startup_names`] (STARTUP-READ-CONSTANTS). Their order is
+/// category's own, `LANG`), in [`crate::startup_names`]. Their order is
 /// `gl::ENV_LC_ALL`'s numbering: `LC_ALL`, the categories in `Cat::ALL` order, `LANG`.
 const ENV_KEYS: [&[u8]; 14] = {
     use crate::startup_names as n;
@@ -1096,11 +1096,11 @@ const ENV_KEYS: [&[u8]; 14] = {
 /// `setlocale(category, name)`: the name (`'static`, NUL-terminated), or `None`.
 pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u8]> {
     let cat = if category == 6 { None } else { Some(Cat::from_number(category)?) };
-    // NO-ROW: a query changes nothing, so it skips the environment table and the change check.
+    // A query changes nothing, so it skips the environment table and the change check.
     let Some(name) = name else {
         return Glue::with(|g| gl::global_setlocale_request(&CSys, g, cat, gl::Request::Query));
     };
-    // `""` is out of line (SETLOCALE-CTYPE-ENV): its lookups would otherwise set up a frame and
+    // `""` is out of line: its lookups would otherwise set up a frame and
     // locals on every named call too (+7 per call on the "C" and "POSIX" rows when inline).
     if name.is_empty() {
         return setlocale_env(cat);
@@ -1117,9 +1117,8 @@ pub fn locale_set_name(category: i32, name: Option<&[u8]>) -> Option<&'static [u
 
 /// Variable `k` (`gl::ENV_LC_ALL`'s numbering, which is [`ENV_KEYS`]' order) for
 /// [`setlocale_env`]: its value from `found` when `k < known`, else from `getenv`. Out of line
-/// (SETLOCALE-CTYPE-ENV-5): inlined at each of the selection's lookups it was four copies of the
-/// scanner call and the value's `strlen`, start-up text the coreutils-shaped program paid a
-/// fault-around window for.
+/// so each selection lookup does not duplicate the scanner call and value `strlen` in start-up
+/// text (which would add a fault-around window).
 #[inline(never)]
 fn env_lookup<'a>(scope: &'a conv::Scope<'_>, found: &[Option<usize>; ENV_KEYS.len()], known: usize, k: usize) -> Option<&'a [u8]> {
     let at = if k < known { found.get(k).copied().flatten() } else { process::getenv(ENV_KEYS.get(k)?) };
@@ -1175,7 +1174,7 @@ pub fn invalidate() -> Result<(), niji::error::Errno> {
 }
 
 /// `nl_langinfo(item)` in `l`: the item's address, or for a word item its value (D-7.10). The
-/// category's item table answers (LV-3); a category without one, the name item and an unknown
+/// category's item table answers; a category without one, the name item and an unknown
 /// category take [`langinfo_slow`].
 #[inline]
 pub fn langinfo(item: i32, v: &LocaleView) -> usize {
@@ -1183,7 +1182,7 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
     // negative item, a number past the table, `LC_ALL` and the name item (index 0xffff: no table
     // has that many entries) find no entry and take the slow path.
     let key = Key::nl_item(item);
-    // PARITY-SMALL-ENTRY: the view's answer table (the same words the match below works out),
+    // The view's answer table (the same words the match below works out),
     // one bounds check and one load. Until a view has decoded `ANSWERS_AFTER` entries below, its
     // table is `NO_ANSWERS` (every lookup misses): building a view costs nothing for it.
     if let Some(a) = tb::answers_at(v.answers()).get(key) {
@@ -1194,8 +1193,8 @@ pub fn langinfo(item: i32, v: &LocaleView) -> usize {
 
 /// [`langinfo`] without a table answer: decode the entry (and count the call towards the view's
 /// table), else [`langinfo_slow`]. Out of line so that the table path stays a leaf: inline, the
-/// `note_decoded` call made every `nl_langinfo` save and restore three registers
-/// (PARITY-SMALL-ENTRY-2, +5 instructions per call).
+/// `note_decoded` call would make every `nl_langinfo` save and restore three registers (+5
+/// instructions per call).
 #[inline(never)]
 fn langinfo_decode(key: Key, v: &LocaleView) -> usize {
     if let Some(entry) = v.entry(key) {
@@ -1379,7 +1378,7 @@ mod tests {
 
     /// D-5.11 safety (no spec clause: a libniji design rule, records/decisions/D-5/D-5.11.toml):
     /// in a process the runtime did not start (this test process, its threads made by the
-    /// system's `ld.so`; ruling #4281), the words at 0x138-0x187 (`view`, the cache
+    /// system's `ld.so`), the words at 0x138-0x187 (`view`, the cache
     /// line, `wclass`) are never used as pointers or values and never written. The test fills
     /// them with non-canonical addresses (a dereference faults), asks the class tests, the view
     /// and the time zone period, stores a view the way every writer does, and checks the
@@ -1440,7 +1439,7 @@ mod tests {
         .unwrap();
     }
 
-    /// The item-table fast path of `nl_langinfo` answers what the per-call path answers (LV-4),
+    /// The item-table fast path of `nl_langinfo` answers what the per-call path answers,
     /// for the built-in locales over every category number around the valid ones, item indexes
     /// past the tables and negative items.
     #[test]
@@ -1450,8 +1449,8 @@ mod tests {
         let utf8 = LocaleView::new(Locale::c_utf8(b"C.UTF-8"), 1, &|_, _| None).unwrap();
         let mut asked = 0usize;
         let mut hits = 0usize;
-        // Two passes: the first decodes until the view builds its answer table
-        // (PARITY-SMALL-ENTRY-2), the second answers every entry from the table.
+        // Two passes: the first decodes until the view builds its answer table,
+        // the second answers every entry from the table.
         for v in [&c, &c, &utf8, &utf8] {
             for cat in (-2..16).chain([0x7fff, 0x8000]) {
                 for index in (0..300).chain([0xfffe]) {

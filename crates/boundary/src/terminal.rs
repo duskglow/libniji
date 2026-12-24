@@ -1,4 +1,4 @@
-//! The C conventions of spec §19 (phase 11): terminal attributes in the C `struct termios`
+//! The C conventions of spec §19: terminal attributes in the C `struct termios`
 //! (D-19.1, converted by `niji_abi::pack`), the library-owned names of `ttyname` and
 //! `ptsname` and their `_r` forms, the pty pair functions `openpty` and `forkpty`, and the
 //! `/etc/ttys` enumeration with its static entry. The terminal operations are `niji::term`;

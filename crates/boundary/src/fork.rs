@@ -2,7 +2,7 @@
 //! library's locks, `_Fork`, `clone` (`vfork` is csys/src/machine/vfork.S), and the handler registry.
 //!
 //! **`fork`** (D-18.6): the *prepare* handlers run newest first; the library's locks are taken
-//! in one order (the loader's state lock in a program `ld.so` started, DL-16c; the handler
+//! in one order (the loader's state lock in a program `ld.so` started; the handler
 //! registry, `popen`'s list and `system`'s count, the stdio list, the setxid broadcast's, the
 //! thread list, the stack cache's, the time zone's, the environment's, named semaphores', the
 //! locale arena's, default thread attributes', and the heap's; none while the caller is the
@@ -47,7 +47,7 @@ pub fn register(al: Alloc<'_>, prepare: usize, parent: usize, child: usize) -> K
     register_dso(al, prepare, parent, child, 0)
 }
 
-/// `__cxa_finalize(dso)` for a non-zero `dso` (DL-17, DL-ATFORK-FINALIZE; spec/behaviour/dynlink.md:
+/// `__cxa_finalize(dso)` for a non-zero `dso` (`spec/behaviour/dynlink.md`:
 /// the reference drops a module's atfork handlers at its `__cxa_finalize` and its `dlclose`): every
 /// handler `dso` registered is never called again.
 pub fn forget_dso(dso: usize) {
@@ -67,7 +67,7 @@ pub fn forget_dso(dso: usize) {
 
 /// A module mapped at `[lo, hi)` is being unloaded (D-27.29): every opted-in registration
 /// (`pthread_atfork@NIJI_OWNER_1`: owner word with bit 0 set) whose owner or any of whose three
-/// handlers lies in it is never called again. Other registrations are untouched (ruling #4862).
+/// handlers lies in it is never called again. Other registrations are untouched.
 pub fn forget_opted(lo: usize, hi: usize) {
     let inside = |v: usize| lo <= v && v < hi;
     let _g = ATFORK_LOCK.lock(&CSys);
@@ -138,7 +138,7 @@ fn prepare_handlers() {
     }
 }
 
-/// The loader first (DL-16c, plan/ph14/dl-16-dlopen.md §4's lock order: loader, thread list,
+/// The loader first (`plan/ph14/dl-16-dlopen.md` §4's lock order: loader, thread list,
 /// loader arena, the library's own locks): its step waits for a `dlopen` that is changing the
 /// loader's state, never for one that is running constructors.
 fn lock_all() {
@@ -452,7 +452,7 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
     crate::conv::store_words_user(sp, [f, arg])?;
     let flags = u64::from(u32::from_ne_bytes(flags.to_ne_bytes()));
     // A child sharing our memory while we keep running: the mutexes must use atomics from
-    // now on (MUTEX-3). With CLONE_VFORK the caller is suspended until the child executes or
+    // now on. With CLONE_VFORK the caller is suspended until the child executes or
     // exits, so the two never run at once.
     if flags & CLONE_VM != 0 && flags & CLONE_VFORK == 0 {
         thread::leave_lock_alone();
@@ -464,7 +464,7 @@ pub fn clone(f: usize, stack: usize, flags: i32, arg: usize, ptid: usize, tls: u
 }
 
 /// `__register_atfork(prepare, parent, child, dso)`: `dso` names the registering object, whose
-/// handlers [`forget_dso`] drops at its `__cxa_finalize` (its `dlclose`, DL-17).
+/// handlers [`forget_dso`] drops at its `__cxa_finalize` (its `dlclose`).
 pub fn register_dso(al: Alloc<'_>, prepare: usize, parent: usize, child: usize, dso: usize) -> KResult<()> {
     register_with(al, prepare, parent, child, dso)
 }

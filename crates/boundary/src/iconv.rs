@@ -59,8 +59,8 @@ fn store(words: &[AtomicUsize], conv: &Conv) {
 }
 
 /// Run `f` on the live descriptor at `cd`, or `EBADF`.
-// LAYOUT-HOTKEY-INLINE-STABLE-4: always inlined into its keyed callers (convert, close), so it has no
-// key a libm growth could kill; a fixed boundary cost 34 instructions per iconv() call (wl_percall).
+// Always inlined into its keyed callers (convert, close), so it has no separate hot-text key;
+// an out-of-line boundary would cost 34 instructions per iconv() call.
 #[inline(always)]
 fn with_loaded<R>(cd: usize, f: impl FnOnce(&[AtomicUsize], Conv) -> R) -> KResult<R> {
     tb::with_iconv_object(cd, |words| {

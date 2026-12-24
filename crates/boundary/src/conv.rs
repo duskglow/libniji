@@ -1,15 +1,14 @@
 //! Category *slice*: the only place where an address becomes a Rust slice or reference.
 //! Finding F2.
 //!
-//! Phase 1 needs two conversions, both for memory the kernel created and the boundary
-//! tracks:
+//! Conversions for memory the kernel created and the boundary tracks:
 //! * [`kernel_image`]: the vDSO image, mapped read-only by the kernel for the life of the
 //!   process;
 //! * [`region_bytes`]: a [`Region`] that is plain private anonymous memory.
 //!
-//! The conversions of C callers' pointers start here (`buf`, `buf_mut`, `fd`); the exports that
-//! use them arrive from phase 3. Rule S6: NULL with a non-zero length is `EFAULT`; NULL with
-//! length 0 is an empty slice; a length no object can have (above `isize::MAX`) is `EFAULT`.
+//! C callers' pointer conversions (`buf`, `buf_mut`, `fd`) enforce Rule S6: NULL with a non-zero
+//! length is `EFAULT`; NULL with length 0 is an empty slice; a length no object can have (above
+//! `isize::MAX`) is `EFAULT`.
 
 use core::ffi::{c_int, c_void};
 use core::mem::MaybeUninit;
@@ -165,8 +164,8 @@ pub(crate) fn shared_words<'a>(_scope: &'a crate::nscache::Memory<'_>, addr: usi
     }
 }
 
-/// Wide characters as unsigned units, in place: a wide format read without a copy (a copy would
-/// need memory; PRINTF-NO-HEAP).
+/// Wide characters as unsigned units, in place: a wide format read without a copy (avoids heap
+/// allocation).
 pub(crate) fn wide_units(w: &[i32]) -> &[u32] {
     let ptr = w.as_ptr().cast::<u32>();
     // UNSAFE(slice): viewing one slice's elements as another type of the same layout needs
@@ -180,7 +179,7 @@ pub(crate) fn wide_units(w: &[i32]) -> &[u32] {
 }
 
 /// The descriptor number a C caller passed (any value; the kernel judges it).
-#[allow(dead_code)] // used by the exports from phase 3
+#[allow(dead_code)] // used by exports built under feature flags
 pub(crate) fn fd(n: i32) -> Fd {
     Fd::new(n)
 }
@@ -219,7 +218,7 @@ fn check(p: *const c_void, n: usize) -> KResult<bool> {
 // UNSAFE(slice): the exports receive C pointers; viewing caller memory as a slice is the one
 // place the C caller's contract becomes Rust memory.
 #[allow(unsafe_code)]
-#[allow(dead_code)] // used by the exports from phase 3
+#[allow(dead_code)] // used by exports built under feature flags
 pub(crate) unsafe fn buf<'a>(p: *const c_void, n: usize) -> KResult<&'a [u8]> {
     if !check(p, n)? {
         return Ok(&[]);
@@ -240,7 +239,7 @@ pub(crate) unsafe fn buf<'a>(p: *const c_void, n: usize) -> KResult<&'a [u8]> {
 /// lifetime (C contracts require distinct output buffers unless they say otherwise).
 // UNSAFE(slice): as for `buf`, for memory the call writes.
 #[allow(unsafe_code)]
-#[allow(dead_code)] // used by the exports from phase 3
+#[allow(dead_code)] // used by exports built under feature flags
 pub(crate) unsafe fn buf_mut<'a>(p: *mut c_void, n: usize) -> KResult<&'a mut [u8]> {
     if !check(p.cast_const(), n)? {
         return Ok(&mut []);
@@ -349,7 +348,7 @@ pub(crate) fn fresh_copy_z<T: Copy + Default>(p: *mut T, text: &[T]) {
     let k = text.len();
     let nb = k.wrapping_mul(size_of::<T>());
     if nb <= 16 {
-        // UNSAFE(slice): the short copy (STRDUP-FAST): the common short string takes no call into
+        // UNSAFE(slice): short inline copy so common short strings avoid calling into
         // the copy kernel (~17 instructions of call and size dispatch for 0 to 16 bytes).
         #[allow(unsafe_code)]
         // SAFETY: `nb` bytes at `text` and at `p` (proof above); every access below lies inside
@@ -375,8 +374,8 @@ pub(crate) fn fresh_copy_z<T: Copy + Default>(p: *mut T, text: &[T]) {
 
 /// Fill freshly `malloc`ed memory `p` (not NULL; `head` plus the parts' total plus 1 bytes)
 /// with `head` zero bytes, then `parts` one after another, then a NUL: every byte is written
-/// once, through raw pointers only (FTS-PATH-ZERO: an `FTSENT` block's path is not zeroed
-/// before it is copied in).
+/// once, through raw pointers only (avoids zeroing an `FTSENT` block's path before copying it
+/// in).
 ///
 /// Proof: `p` came from `malloc(head + total + 1)` and is not NULL: referenced by nothing else
 /// (so it cannot overlap a part), and only written here through raw pointers, never read. The
@@ -414,10 +413,10 @@ pub(crate) fn fresh_fill_z(p: *mut u8, head: usize, parts: &[&[u8]]) {
 #[allow(unsafe_code)]
 #[inline(always)]
 unsafe fn mv<T: Copy>(d: *mut u8, s: *const u8, off: usize) {
-    // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+    // UNSAFE(slice): a short raw copy of the fresh duplicate.
     // SAFETY: the function's contract.
     let v = unsafe { s.wrapping_add(off).cast::<T>().read_unaligned() };
-    // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+    // UNSAFE(slice): a short raw copy of the fresh duplicate.
     // SAFETY: the function's contract.
     unsafe { d.wrapping_add(off).cast::<T>().write_unaligned(v) }
 }
@@ -431,27 +430,27 @@ unsafe fn mv<T: Copy>(d: *mut u8, s: *const u8, off: usize) {
 #[inline(always)]
 unsafe fn small_copy(d: *mut u8, s: *const u8, n: usize) {
     if n >= 8 {
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: n >= 8: both 8-byte windows lie in 0..n.
         unsafe { mv::<u64>(d, s, 0) };
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: as above.
         unsafe { mv::<u64>(d, s, n.wrapping_sub(8)) };
     } else if n >= 4 {
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: 4 <= n < 8: both 4-byte windows lie in 0..n.
         unsafe { mv::<u32>(d, s, 0) };
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: as above.
         unsafe { mv::<u32>(d, s, n.wrapping_sub(4)) };
     } else if n != 0 {
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: 1 <= n < 4: offsets 0, n / 2 and n - 1 lie in 0..n.
         unsafe { mv::<u8>(d, s, 0) };
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: as above.
         unsafe { mv::<u8>(d, s, n >> 1) };
-        // UNSAFE(slice): a short raw copy of the fresh duplicate (STRDUP-FAST).
+        // UNSAFE(slice): a short raw copy of the fresh duplicate.
         // SAFETY: as above.
         unsafe { mv::<u8>(d, s, n.wrapping_sub(1)) };
     }
@@ -541,15 +540,15 @@ unsafe fn copy_large(d: *mut c_void, s: *const c_void, bytes: usize) {
 const LOOPS_ONLY_BELOW: usize = 128;
 
 /// Bytes above which `rep movsb` is used whatever the placement: beyond the largest size
-/// measured. On Haswell (Haswell-EP host, PJ-7) the slow placements stay slow up to 64 KiB: 16 KiB at
+/// measured. On Haswell the slow placements stay slow up to 64 KiB: 16 KiB at
 /// +16 bytes took 1045 ns against 344 for the loops.
 const ERMS_ANY_PLACEMENT: usize = 65_537;
 
 /// Whether `rep movsb` is fast for `n` bytes to `dst` from `src`. It is not when the destination
 /// starts less than 512 bytes after the source, modulo 4 KiB, at a distance that is not a
-/// multiple of 32, and the copy is 64 KiB or shorter: measured on Haswell (Haswell-EP host, Xeon
+/// multiple of 32, and the copy is 64 KiB or shorter: measured on Haswell (Xeon
 /// E5-2697 v3), 4 KiB at +16 bytes took 345 ns against 83 ns for the loops (glibc: 49), 2 KiB
-/// 194 against 47, 512 bytes 50 against 14, 16 KiB 1045 against 344 (PJ-7); at multiples of 32
+/// 194 against 47, 512 bytes 50 against 14, 16 KiB 1045 against 344; at multiples of 32
 /// (0 included) the reference library and `rep movsb` agree. Such copies use the loops.
 pub(crate) fn erms_placement_ok(dst: usize, src: usize, n: usize) -> bool {
     let d = dst.wrapping_sub(src) & 4095;
@@ -681,7 +680,7 @@ fn rare_pair(needle: &[u8], key: impl Fn(u8) -> u8) -> (usize, usize) {
 }
 
 /// The positions (ascending) of the two units of `needle` (two or more units) with the lowest
-/// `rank` (ties to the earlier unit): `rare_pair`, and `strz::find_str` / `find_wcs` (STRSTR-VEC).
+/// `rank` (ties to the earlier unit): `rare_pair`, and `strz::find_str` / `find_wcs`.
 pub(crate) fn rare_pair_by<T: Copy>(needle: &[T], rank: impl Fn(T) -> u8) -> (usize, usize) {
     let (mut a, mut b) = ((u16::MAX, 0usize), (u16::MAX, 1usize));
     for (i, &c) in needle.iter().enumerate() {
@@ -698,7 +697,7 @@ pub(crate) fn rare_pair_by<T: Copy>(needle: &[T], rank: impl Fn(T) -> u8) -> (us
 
 /// The first occurrence of `needle` in `hay` (`memmem`, `strstr`, the regex literal prefilter):
 /// the same answer as `bytes::find_seq` with the identity fold (an empty needle matches at 0),
-/// found by the C layer's pair scanner (FIND-SEQ-AVX2, D-4.28): it names each position where two
+/// found by the C layer's pair scanner (D-4.28): it names each position where two
 /// bytes of the needle (first and last; after a false candidate its two rarest) both match (32
 /// positions per step on AVX2, 16 on SSE2) and Rust compares the whole needle there, so a wrong
 /// answer needs both a scanner bug and a missed candidate. Fewer than 16 positions are checked by
@@ -1012,7 +1011,7 @@ pub(crate) unsafe fn copy_until_byte(d: *mut c_void, s: *const c_void, c: c_int,
 #[allow(unsafe_code)]
 pub(crate) unsafe fn internal_move(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
     // SAFETY: the function's contract; sizes 1 to 128 take the hot kernel (D-4.22), 129 to
-    // 64 KiB the export's large kernels (COPY-INTERNAL).
+    // 64 KiB the export's large kernels.
     if unsafe { crate::hot::internal_move(d, s, n) } {
         return d;
     }
@@ -1690,7 +1689,7 @@ impl niji_legacy::mb_compat::ReadAt<u8> for CText<'_> {
     fn read_at(&mut self, addr: usize, limit: usize) -> Option<&[u8]> {
         // One byte (`environ::getenv_many`'s first-byte test, once per environment entry): read it
         // directly, the byte `strz_n` would read first, instead of a `strnlen` call (~20
-        // instructions per entry; SETLOCALE-CTYPE-ENV-2).
+        // instructions per entry).
         if limit == 1 && addr != 0 {
             // UNSAFE(slice): see `ctext`.
             #[allow(unsafe_code)]
@@ -1770,10 +1769,10 @@ impl niji_legacy::search_c::CWords for CText<'_> {
     fn env_find(&self, env: usize, name: &[u8]) -> Option<(usize, usize)> {
         self.env_find_end(env, name).ok()
     }
-    /// ENVIRON-SMALL-CYCLE: the C layer's one-pass scanner (`getenv`'s, in the copy that also
-    /// answers the slot it stopped at) gives the entry's index, or on a miss the entry count, with
-    /// no second pass over the pointers (ENVIRON-PUTENV-SLOPE's pointer pass and re-compare cost
-    /// a quarter of a small environment's `putenv`). The scanner compared `name=` itself.
+    /// The C layer's one-pass scanner (`getenv`'s, in the copy that also answers the slot it
+    /// stopped at) gives the entry's index, or on a miss the entry count, with no second pass
+    /// over the pointers (a separate pointer pass and re-compare costs a quarter of a small
+    /// environment's `putenv`). The scanner compares `name=` itself.
     fn env_find_end(&self, env: usize, name: &[u8]) -> Result<(usize, usize), usize> {
         if env == 0 || name.is_empty() || name.contains(&0) {
             return niji_legacy::environ::find_scan(env, name, self).ok_or_else(|| niji_legacy::environ::count(env, self));
@@ -1844,7 +1843,7 @@ pub(crate) fn secure_zero_uninit(buf: &mut [MaybeUninit<u8>]) {
 /// Zero `buf` so that the stores survive every optimisation (D-X.11, D-4.9): the one
 /// implementation of `niji_secure_zero` (which `explicit_bzero` and `__explicit_bzero_chk`
 /// call) and of the heap's wiping of secure blocks. The bytes are stored as zero in Rust, then
-/// their address goes to the C layer's barrier (`csys/src/machine/barrier.S`, OD-C1): an
+/// their address goes to the C layer's barrier (`csys/src/machine/barrier.S`): an
 /// assembly function, so no optimiser sees into it, not even under LTO. To the compiler the
 /// call may read the whole object the pointer reaches, so every zero store before it is live
 /// and is performed, in full, before the call; the barrier then returns without touching
@@ -1858,8 +1857,8 @@ pub(crate) fn secure_zero(buf: &mut [u8]) {
 }
 
 /// Copy `len` bytes between two distinct memory blocks (an obstack object moving to a new
-/// chunk) with the copy kernel `memcpy` uses (COPY-AT: the generic slice copy cost about 226
-/// instructions for a 128-byte move, as REALLOC-CHAIN measured for `realloc`).
+/// chunk) with the copy kernel `memcpy` uses (the generic slice copy costs about 226
+/// instructions for a 128-byte move).
 ///
 /// # Safety
 /// Both are live blocks of at least `len` bytes, `from` readable and `to` writable, that
@@ -1992,15 +1991,15 @@ pub(crate) fn with_env_text<R>(f: impl for<'id> FnOnce(CText<'id>) -> R) -> R {
 }
 
 /// The address of the first entry of the current `environ` array (spec §1.3) that is `name`
-/// followed by `=`, found by the C layer in one pass over the array (PJ-8; `getenv`).
+/// followed by `=`, found by the C layer in one pass over the array (`getenv`).
 /// Always inlined: for a constant name (the start-up reads) the NUL test folds away and the
-/// scanner is called directly. Left to the inliner, one of `runtime::start`'s reads became an
-/// out-of-line call that tested the name byte by byte, +12 to +100 user instructions per
-/// process start by host (HEAP-RELEASE-EMPTY-3).
+/// scanner is called directly. Left to the inliner, a start-up read can become an
+/// out-of-line call that tests the name byte by byte (+12 to +100 user instructions per
+/// process start).
 #[inline(always)]
 pub(crate) fn env_find(name: &[u8]) -> Option<usize> {
     // A name holding a NUL matches no entry; the scanner's contract excludes it (its word
-    // compare would read past an entry's terminator as a name byte, TINY-HOT).
+    // compare would read past an entry's terminator as a name byte).
     if name.contains(&0) {
         return None;
     }
@@ -2008,7 +2007,7 @@ pub(crate) fn env_find(name: &[u8]) -> Option<usize> {
 }
 
 /// [`env_find`] from slot `at` of the `environ` array `env` on: the first entry at or after that
-/// slot that is `name` followed by `=` (the [`crate::process::EnvMemo`] hit, GETTEXT-MEMO-HIT-COST:
+/// slot that is `name` followed by `=` (the [`crate::process::EnvMemo`] hit:
 /// one scanner call that compares the remembered slot first, instead of two bounded measures).
 #[inline]
 pub(crate) fn env_find_from(env: usize, at: usize, name: &[u8]) -> Option<usize> {
@@ -2214,7 +2213,7 @@ pub(crate) fn startup_auxv(addr: usize, words: usize) -> &'static [u64] {
     }
 }
 
-// ------------------------------------------------------------------------------ phase 5: §11
+// ------------------------------------------------------------------------------ §11
 
 /// Kernel structures a C array of which may be viewed in place: plain data whose every bit
 /// pattern is a value, with the C layout (`niji_kernel::uapi`, Appendix C).
@@ -2414,7 +2413,7 @@ pub(crate) fn flags_ul(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-// ------------------------------------------------------------------------------ phase 5: §13, §25
+// ------------------------------------------------------------------------------ §13, §25
 
 /// A C structure pointer as a reference, `EFAULT` for NULL or misaligned.
 ///
@@ -2570,7 +2569,7 @@ pub(crate) unsafe fn msg_mut<'a>(p: *mut c_void, n: usize) -> KResult<&'a mut [u
     unsafe { buf_mut(p, len) }
 }
 
-// ------------------------------------------------------------------------------ phase 5: §15
+// ------------------------------------------------------------------------------ §15
 
 /// A `socklen_t` as a byte count. The kernel treats it as an `int`: beyond `INT_MAX` is
 /// `EINVAL`.
@@ -2700,24 +2699,24 @@ pub(crate) unsafe fn cmsg_area<'a>(mhdr: *const c_void, cmsg: *const c_void) -> 
     Some((area, off))
 }
 
-// ------------------------------------------------------------------------------ phase 5: §17
+// ------------------------------------------------------------------------------ §17
 
 /// `__getgroups_chk`'s count: `size` entries of `gid_t` must fit in `listlen` bytes, else the
 /// fortify failure (a negative size too: glibc multiplies it as a `size_t`).
 pub(crate) fn groups_chk(size: c_int, listlen: usize) -> i64 {
-    // A negative size names no array: it is `getgroups`' `EINVAL`, not an overflow (the
-    // reference, probed 2026-10-04: -1 `EINVAL`; validation T10).
+    // A negative size names no array: it is `getgroups`' `EINVAL`, not an overflow (matches
+    // glibc: -1 -> `EINVAL`).
     let Ok(n) = u64::try_from(size) else { return i64::from(size) };
     i64::try_from(chk_elems(n, listlen, 4)).unwrap_or(-1)
 }
 
 /// A descriptor argument that must name an open file (`futimens`, `futimes`): a negative number
-/// is `EBADF` (POSIX), never `AT_FDCWD`'s meaning in the system call beneath (validation T9).
+/// is `EBADF` (POSIX), never `AT_FDCWD`'s meaning in the system call beneath.
 pub(crate) fn file_fd(fd: c_int) -> KResult<Fd> {
     if fd < 0 { Err(Errno::EBADF) } else { Ok(Fd::new(fd)) }
 }
 
-// ------------------------------------------------------------------------------ phase 5: §20
+// ------------------------------------------------------------------------------ §20
 
 /// A descriptor argument where -1 asks for a new one (`signalfd`).
 pub(crate) fn opt_fd(n: c_int) -> Option<Fd> {
@@ -2988,7 +2987,7 @@ pub(crate) unsafe fn ucontext_stack<'a>(uc: *const niji_abi::layout::ucontext_t)
 #[allow(unsafe_code)]
 pub(crate) unsafe fn mutex<'a, T>(p: *const T) -> KResult<(&'a [core::sync::atomic::AtomicU32], &'a [core::sync::atomic::AtomicUsize], usize)> {
     let a = p.expose_provenance();
-    // MUTEX-5: two predicted branches to a cold EINVAL (LLVM had merged the tests into a
+    // Two predicted branches to a cold EINVAL (avoids LLVM merging the tests into a
     // setcc/or chain on every lock and unlock).
     if a == 0 || size_of::<T>() < 40 {
         cold();
@@ -3561,7 +3560,7 @@ mod tests {
     }
 
     /// Every length 0..=64 through the internal entries, disjoint and overlapping both ways
-    /// (the `niji-mem` pairs below 64 bytes and the loops above, PJ-20), against a copy
+    /// (the `niji-mem` pairs below 64 bytes and the loops above), against a copy
     /// through a separate buffer; bytes outside the destination are never touched.
     #[test]
     fn internal_entries_every_short_length_and_overlap() {

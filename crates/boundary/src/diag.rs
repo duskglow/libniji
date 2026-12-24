@@ -1,4 +1,4 @@
-//! The library's opt-in diagnostic channel (D-2.9, owner ruling #422).
+//! The library's opt-in diagnostic channel (D-2.9).
 //!
 //! `NIJI_DIAG=<topic>[,<topic>...]` in the environment (`all` for every topic; unknown names
 //! and empty items are ignored) turns topics on. It is ignored in secure-execution mode
@@ -6,7 +6,7 @@
 //!
 //! The variable is read LAZILY, once: the first time a diagnostic call site is reached (a rare
 //! failure path), not at process start. Startup and every common path are exactly as they are
-//! without the channel (owner condition: no cost when disabled). The answer is cached in
+//! without the channel (zero cost when disabled). The answer is cached in
 //! [`TOPICS`] and used from then on, so a later `setenv`/`unsetenv` of `NIJI_DIAG` has no
 //! effect once a diagnostic site has run.
 //!

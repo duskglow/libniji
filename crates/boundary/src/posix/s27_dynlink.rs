@@ -1,7 +1,5 @@
 //! Translation for spec §27: dynamic linking.
 //!
-//! Implementation phase: 14 (implementation-plan.md §6). Not yet implemented.
-//!
 //! `dl_iterate_phdr` (D-27.4): a static program has two objects, as glibc reports them: the
 //! main program (name "", `AT_PHDR`/`AT_PHNUM`, bias from `PT_PHDR` or without one from its ELF
 //! header as `ld.so` finds it (D-27.18), or in a static PIE the bias its start relocated it by,
@@ -13,13 +11,12 @@
 //!
 //! `_dl_find_object` (D-27.5; the unwinder's lookup, libgcc_eh calls it): for a `pc` in one of
 //! the main program's `PT_LOAD` segments, that segment's range (a static glibc program reports
-//! the segment, not the whole object: probe PTHREAD-ONCE-UNWIND-2), for one in the vDSO the
-//! vDSO's whole mapped range; `dlfo_eh_frame` is the object's `PT_GNU_EH_FRAME` (0 without
-//! one), `dlfo_flags` 0, 0 returned. Else -1 and `*result` untouched. Gap: `dlfo_link_map` is 0
-//! (libniji has no `struct link_map` before phase 14; glibc gives a non-null one).
+//! the segment, not the whole object), for one in the vDSO the vDSO's whole mapped range;
+//! `dlfo_eh_frame` is the object's `PT_GNU_EH_FRAME` (0 without one), `dlfo_flags` 0, 0
+//! returned. Else -1 and `*result` untouched. In a static program, `dlfo_link_map` is 0.
 //!
 //! In a program libniji's `ld.so` started, both forward to the loader's lock-free readers
-//! (`crates/boundary/src/ld/readers.rs`, DL-16c): every loaded object in load order, the vDSO
+//! (`crates/boundary/src/ld/readers.rs`): every loaded object in load order, the vDSO
 //! second, the probed `dlpi_adds`/`dlpi_subs`, and `_dl_find_object`'s whole mapped range with the
 //! object's link map (probe `tools/probe/dl/readers`).
 
@@ -90,7 +87,7 @@ pub(crate) fn int_result(r: i64) -> c_int {
 }
 
 /// The loader's readers and its `fork` step (`StartInfo::dl_iterate`, `dl_find_object`,
-/// `dl_fork`, stored by `runtime::early_init`; DL-16c): 0 in a program `ld.so` did not start.
+/// `dl_fork`, stored by `runtime::early_init`): 0 in a program `ld.so` did not start.
 pub static LOADER_ITERATE: AtomicUsize = AtomicUsize::new(0);
 /// The loader's `_dl_find_object` (see [`LOADER_ITERATE`]).
 pub static LOADER_FIND: AtomicUsize = AtomicUsize::new(0);
@@ -125,7 +122,7 @@ pub(crate) fn loader_fork(step: i64) {
 export! { "GLIBC_2.2.5";
 /// `dl_iterate_phdr(cb, data)` (§27.1, s27_1_c_8). In a program `ld.so` started, the loader's
 /// walk over every loaded object, `dlopen`'d ones included (`crates/boundary/src/ld/readers.rs`,
-/// DL-16c: no lock; the callback may call `dlopen`). Elsewhere the static program's two objects.
+/// no lock; the callback may call `dlopen`). Elsewhere the static program's two objects.
 pub extern "C" fn dl_iterate_phdr(cb: Callback, data: *mut c_void) -> c_int {
     let Some(cb) = cb else { return 0 };
     let walk = LOADER_ITERATE.load(Ordering::Acquire);
@@ -292,14 +289,14 @@ pub extern "C" fn __x86_get_cpuid_feature_leaf(index: c_uint) -> *const c_void {
 }}
 
 /// The loader's `dlopen` entry (`StartInfo::dlopen`, stored by `runtime::early_init`): 0 in a
-/// program `ld.so` did not start (a static program; DL-16a, ruling #5005).
+/// program `ld.so` did not start (a static program).
 pub static LOADER_DLOPEN: AtomicUsize = AtomicUsize::new(0);
 
 crate::internal_entry! {
-/// `dlopen(file, mode)` (§27.1, dlopen(3); phase 14 DL-16a): `csys/src/machine/dl.S` passes the
+/// `dlopen(file, mode)` (§27.1, dlopen(3)): `csys/src/machine/dl.S` passes the
 /// caller's return address. In a program `ld.so` started, the loader's entry does the work
-/// (`crates/boundary/src/ld/dlopen.rs`). Elsewhere (a static program, ruling #5005: loading
-/// objects there is DL-16S) NULL with the text `<file>: shared objects cannot be loaded into a
+/// (`crates/boundary/src/ld/dlopen.rs`). In a static program, returns NULL with the text
+/// `<file>: shared objects cannot be loaded into a
 /// statically linked program`, never a crash.
 pub extern "C" fn niji_dl_open(file: *const c_char, mode: c_int, caller: usize) -> *mut c_void {
     let f = LOADER_DLOPEN.load(Ordering::Acquire);
@@ -317,12 +314,12 @@ pub extern "C" fn niji_dl_open(file: *const c_char, mode: c_int, caller: usize) 
     core::ptr::with_exposed_provenance_mut(usize::from_ne_bytes(r.to_ne_bytes()))
 }}
 
-/// The namespace argument of the loader's entry for `dlopen`: the caller's namespace (DL-22,
+/// The namespace argument of the loader's entry for `dlopen`: the caller's namespace (
 /// probe N-11); `dlmopen` passes its `lmid` (`crates/boundary/src/ld/dlopen.rs`, `LMID_CALLER`).
 const LMID_CALLER: i64 = i64::MIN;
 
 crate::internal_entry! {
-/// `dlmopen(lmid, file, mode)` (§27.1, dlmopen(3); phase 14 DL-22): `csys/src/machine/dl.S` passes
+/// `dlmopen(lmid, file, mode)` (§27.1, dlmopen(3)): `csys/src/machine/dl.S` passes
 /// the caller's return address. In a program `ld.so` started, the loader's `dlopen` entry loads
 /// `file` into namespace `lmid` (`LM_ID_BASE`, `LM_ID_NEWLM` or one `dlinfo(RTLD_DI_LMID)` gave).
 /// Elsewhere NULL with the static-program text, as [`niji_dl_open`].
@@ -347,15 +344,15 @@ pub extern "C" fn dlopen(file: *const c_char, mode: c_int) -> *mut c_void {
 
 niji_kernel::phase! { startup(thread), zeroed;
     /// The loader's `dlsym`/`dlvsym` entry (`StartInfo::dlsym`, stored by `runtime::early_init`): 0 in a
-    /// program `ld.so` did not start (DL-16b; a static program, ruling #5005).
+    /// program `ld.so` did not start (a static program).
     pub static LOADER_DLSYM: AtomicUsize = AtomicUsize::new(0);
 }
 
 crate::internal_entry! {
 /// `dlsym(handle, name)` (`version` NULL) and `dlvsym(handle, name, version)` (§27.1, dlsym(3),
-/// dlvsym(3); phase 14 DL-16b): `csys/src/machine/dl.S` passes the caller's return address. In a
+/// dlvsym(3)): `csys/src/machine/dl.S` passes the caller's return address. In a
 /// program `ld.so` started, the loader's entry does the work (`crates/boundary/src/ld/dlopen/dlsym.rs`).
-/// Elsewhere (a static program, ruling #5005, D-27.33) NULL with the text `<dlsym|dlvsym>: no
+/// In a static program (D-27.33), returns NULL with the text `<dlsym|dlvsym>: no
 /// symbols can be looked up in a statically linked program`, never a crash. Never inlined: a
 /// caller in the library keeps one shape whatever the inliner makes of the lookup (inlined into
 /// a loop of six lookups, it was unrolled to 1127 bytes against 671 called).
@@ -403,15 +400,15 @@ pub extern "C" fn dlvsym(handle: *mut c_void, name: *const c_char, version: *con
 }}
 
 /// The loader's `dlclose` entry (`StartInfo::dlclose`, stored by `runtime::early_init`): 0 in a
-/// program `ld.so` did not start (DL-17; a static program, ruling #5005).
+/// program `ld.so` did not start (a static program).
 pub static LOADER_DLCLOSE: AtomicUsize = AtomicUsize::new(0);
 
 export! { "GLIBC_2.34";
-/// `dlclose(handle)` (§27.1, s27_1_c_4, dlclose(3); phase 14 DL-17): in a program `ld.so` started,
+/// `dlclose(handle)` (§27.1, s27_1_c_4, dlclose(3)): in a program `ld.so` started,
 /// the loader drops one open of `handle` and unloads what is no longer used
 /// (`crates/boundary/src/ld/dlopen.rs`): 0. NULL, a pointer that is not a handle, or a handle with no
-/// open left: -1 with the text `dlclose: invalid handle` (D-27.32, ruling #5006), never
-/// a crash. In a static program no handle exists (ruling #5005): the same failure.
+/// open left: -1 with the text `dlclose: invalid handle` (D-27.32), never
+/// a crash. In a static program no handle exists: the same failure.
 pub extern "C" fn dlclose(handle: *mut c_void) -> c_int {
     let f = LOADER_DLCLOSE.load(Ordering::Acquire);
     if f == 0 {
@@ -426,16 +423,16 @@ pub extern "C" fn dlclose(handle: *mut c_void) -> c_int {
 export! { "GLIBC_2.34";
 /// `dlerror()` (§27.1, dlerror(3)): the calling thread's pending text from its last failed `dl*`
 /// call, once (the next call returns NULL until another failure); NULL when none is pending. A
-/// successful call clears a pending text (#5127). The string stays valid until the thread's next
+/// successful call clears a pending text. The string stays valid until the thread's next
 /// failure or its exit (`crate::dlerr`).
 pub extern "C" fn dlerror() -> *mut c_char {
     core::ptr::with_exposed_provenance_mut(crate::dlerr::take())
 }}
 
 /// The loader's `dladdr`/`dladdr1` entry (`StartInfo::dladdr`, stored by `runtime::early_init`): 0
-/// in a program `ld.so` did not start (DL-18).
+/// in a program `ld.so` did not start.
 pub static LOADER_DLADDR: AtomicUsize = AtomicUsize::new(0);
-/// The loader's `dlinfo` entry (`StartInfo::dlinfo`): 0 in a program `ld.so` did not start (DL-18).
+/// The loader's `dlinfo` entry (`StartInfo::dlinfo`): 0 in a program `ld.so` did not start.
 pub static LOADER_DLINFO: AtomicUsize = AtomicUsize::new(0);
 
 /// `dladdr1` through the loader's entry: 0 (nothing found) in a program `ld.so` did not start.
@@ -450,7 +447,7 @@ fn dl_addr(addr: *const c_void, info: *mut c_void, extra: *mut *mut c_void, flag
 }
 
 export! { "GLIBC_2.34";
-/// `dladdr(addr, info)` (§27.1 s27_1_c_6, dladdr(3); phase 14 DL-18): the object holding `addr` and
+/// `dladdr(addr, info)` (§27.1 s27_1_c_6, dladdr(3)): the object holding `addr` and
 /// the dynamic symbol holding it (`crates/boundary/src/ld/dlopen/dladdr.rs`); 0 with `*info`
 /// untouched when no object holds it, and always in a static program.
 pub extern "C" fn dladdr(addr: *const c_void, info: *mut c_void) -> c_int {
@@ -466,7 +463,7 @@ pub extern "C" fn dladdr1(addr: *const c_void, info: *mut c_void, extra: *mut *m
 }}
 
 export! { "GLIBC_2.34";
-/// `dlinfo(handle, request, arg)` (§27.1 s27_1_c_7, dlinfo(3); phase 14 DL-18): the loader answers
+/// `dlinfo(handle, request, arg)` (§27.1 s27_1_c_7, dlinfo(3)): the loader answers
 /// (`crates/boundary/src/ld/dlopen/dladdr.rs`). In a static program no handle exists: -1 with the
 /// text `dlinfo: invalid handle`.
 pub extern "C" fn dlinfo(handle: *mut c_void, request: c_int, arg: *mut c_void) -> c_int {

@@ -1,5 +1,5 @@
 //! Hot kernels and the libm boundary wrappers (plan S2 category *hot-kernel*, D-4.22): one
-//! module, split by family (LIBM-HOT-PER-FAMILY) so that independent stories edit different files.
+//! module, split by family so each math family stays self-contained.
 //!
 //! * `mem`: the small-size copy, fill and compare kernels behind `memcpy`, `memmove`, `mempcpy`,
 //!   `memset`, `memcmp`, `bcmp` and `__memcmpeq`, and their AVX2 builds (`avx2`); the KERNEL
@@ -11,7 +11,7 @@
 //!   `bessel`, and `f32_<family>` for the `float` ones): the build-dispatching wrappers of that
 //!   family's fast paths.
 //!
-//! FLOW RULE: a libm story adds its boundary wrappers in its family's file, never here. This
+//! Keep family-specific boundary wrappers in their family's file rather than here. This
 //! file holds only what two or more families share (the inline square root below) and the
 //! re-exports, so every item keeps its `crate::hot::<name>` path.
 
@@ -39,8 +39,8 @@ pub(crate) use hyperbolic::*;
 pub(crate) use invtrig::*;
 pub use mem::*;
 
-// The families with no wrapper yet: declared here once so that a story adding the first one
-// edits only its family's file (the `allow` does nothing once a family has items).
+// Families with no wrapper yet: declared here once so adding the first wrapper touches only
+// that family's file (the `allow` does nothing once a family has items).
 #[allow(unused_imports)]
 pub(crate) use {bessel::*, erf::*, f32_bessel::*, f32_erf::*, f32_exp_log::*, f32_gamma::*, f32_hyperbolic::*, f32_invtrig::*, f32_trig::*, gamma::*, trig::*};
 
@@ -71,7 +71,7 @@ pub(crate) fn sqrtsd(x: f64) -> f64 {
     }
 }
 
-/// `niji_math`'s hardware operations ([`niji_math::hwop::HwOps`]; decision pending, records/pending/LIBM-HYPOT-DIRECTED-1.toml):
+/// `niji_math`'s hardware operations ([`niji_math::hwop::HwOps`], D-10.104):
 /// the root is [`sqrtsd`], so a kernel monomorphised on `Hw` has the instruction inline, no call.
 /// It is correctly rounded in the MXCSR's direction (the kernels run in the default one), within
 /// `2^-53` relative, stricter than the trait's `2^-50`; it raises at most inexact for the

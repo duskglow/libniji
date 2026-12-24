@@ -1,4 +1,4 @@
-//! §29.1 ONC RPC authentication helpers as failing stubs (D-29.4, owner ruling 2026-10-27).
+//! §29.1 ONC RPC authentication helpers as failing stubs (D-29.4).
 //!
 //! libniji does not implement secure-RPC authentication, the key server client or the DES
 //! API: `ecb_crypt`, `cbc_crypt`, `des_setparity`, `passwd2des`, `xencrypt`, `xdecrypt`,

@@ -38,10 +38,10 @@ struct Slot {
     spare: [u8; sc::SPARE],
 }
 
-/// Every process allocates a slot per standard stream it uses: keep it in the heap class it has
-/// shared since before D-12.21 (classes above 512 bytes step by 128). A slot of 880 bytes (the
-/// plan cache inline) cost each process ~2.7k instructions and two page faults (printf-loop,
-/// PRINTF-STAR-2); re-measure a process start before raising this.
+/// Every process allocates a slot per standard stream it uses: keep it in the <=768-byte heap
+/// class (classes above 512 bytes step by 128, D-12.21). An 880-byte slot (with the plan cache
+/// inline) costs each process ~2.7k instructions and two page faults; re-measure process start
+/// before raising this.
 const _: () = assert!(core::mem::size_of::<Slot>() <= 768);
 
 /// Where a slot's spare buffer lies relative to its record.
@@ -104,8 +104,8 @@ impl Env for Glue<'_> {
         crate::strz::find_in(s, c)
     }
 
-    /// GETDELIM-FUSE: with AVX2 and at least 32 bytes to scan, one pass ([`crate::hot::delim_copy`]);
-    /// else with at least 16, the SSE2 build ([`crate::hot::delim_copy_sse2`], PERF-GETLINE-SHORT);
+    /// With AVX2 and at least 32 bytes to scan, one pass ([`crate::hot::delim_copy`]);
+    /// else with at least 16, the SSE2 build ([`crate::hot::delim_copy_sse2`]);
     /// else [`sc::find_copy`]'s two passes.
     #[inline(always)]
     fn find_copy(&self, s: &[u8], d: &mut [u8], c: u8) -> Option<usize> {
@@ -246,8 +246,7 @@ niji_kernel::phase! { startup(stdio), zeroed;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
     /// The program's allocator (`malloc` through the symbol), released by `fclose`: a stream the
-    /// program opens, which a program that replaces `malloc` sees made and freed (D-12.31,
-    /// ruling #7583).
+    /// program opens, which a program that replaces `malloc` sees made and freed (D-12.31).
     Caller,
     /// The library's heap (or its reserve, T22), kept for the process: a standard stream's
     /// record, which is set up without the program asking for memory (D-12.17).
@@ -262,7 +261,7 @@ fn fresh_slot() -> Slot {
 
 /// A slot for a new stream from `from`, its `FILE` words zeroed and pointing at its lock and
 /// record: the slot's address (the `FILE *`).
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 fn new_slot(al: Alloc<'_>, from: Source) -> KResult<usize> {
     fn init_slot(slot: &mut Slot) -> usize {
@@ -432,7 +431,7 @@ fn set_up_standard(glue: &Glue<'_>, al: Alloc<'_>, fp: usize, file: &[AtomicUsiz
 }
 
 /// A stream's words, lock and record address (a standard stream is set up at first use).
-/// Inlined into [`with`] and the open/close paths (STDIO-4: the call was ~10 of its ~44
+/// Inlined into [`with`] and the open/close paths (the call would be ~10 of its ~44
 /// instructions per operation); a standard stream's first use is out of line.
 #[inline(always)]
 fn parts<'a>(glue: &'a Glue<'_>, fp: usize) -> KResult<(&'a [AtomicUsize], &'a StreamLock, usize)> {
@@ -468,7 +467,7 @@ pub fn with<T>(fp: usize, how: Locking, f: impl for<'a, 'id> FnOnce(&'a Glue<'id
     Glue::with(|glue| {
         let (file, lock, ext) = parts(glue, fp)?;
         // The only thread (the mode `Alone`) needs no stream lock: its own `flockfile` is recursive.
-        // STDIO-6: the thread id only when the lock is taken.
+        // Read the thread id only when the lock is taken.
         let take = how == Locking::Locked && !sc::by_caller(file) && !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_));
         let me = if take { acquire_stream_lock(lock) } else { 0 };
         if tb::with_stream_ext(ext, |e| matches!(e.kind, Kind::Cookie(_))) {
@@ -556,7 +555,7 @@ fn put_front(fp: usize, how: Locking, data: &[u8]) -> Front {
 }
 
 /// [`put_front`] with the record it accepted (meaningful with [`Front::Locked`]): the locked
-/// paths take the lock in that record without reading and checking it again (PUTC-FRONT).
+/// paths take the lock in that record without reading and checking it again.
 /// Kept closure-free so LLVM inlines the leaf directly into `fwrite_unlocked` without a frame.
 #[inline(always)]
 fn put_front_ext(fp: usize, how: Locking, data: &[u8]) -> (Front, usize) {
@@ -639,13 +638,11 @@ fn front_locked_full(fp: usize, ext: usize, data: &[u8]) -> bool {
     front_under_lock(fp, ext, data)
 }
 
-/// STDIO-MT-FPUTS: the front path under an uncontended lock, as [`putc_lock_c`] does it (the
-/// thread block's TID, [`StreamLock::lock_fast`], the window, the copy, [`StreamLock::unlock_held`];
-/// the wake out of line): whether the bytes went in, or `None` with nothing taken when the
-/// lock is another thread's or the TID is not the thread block's (then [`front_under_lock`]).
-/// Once a second thread existed, `fputs` of 32 bytes went from its leaf through `fputs_slow`
-/// and [`put_front_locked`] (the record and window checked again, the generic lock and
-/// unlock): 126 -> 242 instructions per call, glibc 148 -> 153.
+/// Front path under an uncontended lock, as [`putc_lock_c`] does it (the thread block's TID,
+/// [`StreamLock::lock_fast`], the window, the copy, [`StreamLock::unlock_held`]; the wake out of
+/// line): whether the bytes went in, or `None` with nothing taken when the lock is another
+/// thread's or the TID is not the thread block's (then [`front_under_lock`]). Avoids routing
+/// multithreaded `fputs` through `fputs_slow` and re-validating the record and window.
 #[inline(always)]
 fn front_lock_fast(fp: usize, ext: usize, data: &[u8]) -> Option<bool> {
     match front_lock_try(fp, ext, data) {
@@ -675,13 +672,10 @@ enum Held {
     Full,
 }
 
-/// STDIO-LOCKED-PATH: the uncontended locked front path with no call in it (the TID, the lock,
-/// the window, the copy, the release; the copy is inline when the caller has bounded `data` to
-/// 1 to [`sc::FRONT_INLINE`] bytes, see [`front_bounded`]). Every case it
-/// cannot finish is an answer, so the caller ends each of them in one tail call and its locked
-/// leaf needs no stack frame (the `fputs` locked leaf had six saved registers and a frame
-/// because of its calls to the wake, the copy and the fallbacks between the lock and the
-/// return).
+/// Uncontended locked front path with no call in it (the TID, the lock, the window, the copy,
+/// the release; the copy is inline when the caller bounds `data` to 1..=[`sc::FRONT_INLINE`]
+/// bytes, see [`front_bounded`]). Every case it cannot finish is an answer, so the caller ends
+/// each in one tail call and its locked leaf needs no stack frame or callee-saved registers.
 #[inline(always)]
 fn front_lock_try(fp: usize, ext: usize, data: &[u8]) -> Held {
     Glue::with(|glue| {
@@ -723,7 +717,7 @@ fn front_wake(lock: &StreamLock) {
 /// The front path under the lock of `ext`, a record [`Glue::record`] accepted for `fp` (the
 /// record stays the stream's while the `FILE` is open: `freopen` sets it up again in place):
 /// the window and the buffer are read again under the lock. Inlined into the out-of-line locked
-/// paths (PUTC-FRONT: [`putc_lock_c`] stores one byte without a call or a copy dispatch).
+/// paths ([`putc_lock_c`] stores one byte without a call or a copy dispatch).
 #[inline(always)]
 fn front_under_lock(fp: usize, ext: usize, data: &[u8]) -> bool {
     Glue::with(|glue| {
@@ -797,7 +791,7 @@ pub fn fopen(al: Alloc<'_>, path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KR
 /// `fdopen(fd, mode)`: the mode must fit the descriptor's access mode. `a`/`a+` set `O_APPEND`
 /// on the descriptor when it lacks it (every write then lands at the end atomically, through the
 /// stream or any descriptor sharing the open file description) and keep its offset, which
-/// becomes the stream's position (POSIX fdopen; D-12.16, owner ruling 2026-10-04).
+/// becomes the stream's position (POSIX fdopen; D-12.16).
 pub fn fdopen(al: Alloc<'_>, fd: i32, mode: KResult<&[u8]>) -> KResult<usize> {
     use niji_kernel::ops::FcntlInt;
     use niji_kernel::uapi::{O_APPEND, O_RDONLY, O_RDWR, O_WRONLY};
@@ -1036,19 +1030,19 @@ pub fn getc(fp: usize, how: Locking) -> KResult<Option<u8>> {
 }
 
 /// [`getc`] with its C result (the byte, or `EOF` with `errno` set; the exports' form): the
-/// read front path, else one tail call to [`getc_slow`] (STDIO-2).
+/// read front path, else one tail call to [`getc_slow`].
 #[inline(always)]
 pub fn getc_c(fp: usize, how: Locking) -> core::ffi::c_int {
     match read_front_ext(fp, how) {
         Ok(b) => core::ffi::c_int::from(b),
-        // FILE-LOCK-3: `fp` passed `file_words` in the front path; inlined here, this second
+        // `fp` passed `file_words` in the front path; inlined here, this second
         // look folds into it, and the words go on as one fixed-size reference (no re-check).
         Err((ReadFront::Locked, ext)) => conv::with_scope(|scope| match file_array(scope, fp) {
             Some(file) => getc_lock_c(fp, how, file, ext),
             None => getc_slow_general(fp, how),
         }),
-        // PERF-GETC-PUTC-2 (trim d): the general case is its own tail call with no `ReadFront`
-        // argument, so no constant for it is set up on the hot path (it was hoisted to entry).
+        // The general case is its own tail call with no `ReadFront` argument, so no constant
+        // for it is set up on the hot path (otherwise hoisted to entry).
         Err((ReadFront::General, _)) => getc_slow_general(fp, how),
         Err((f, _)) => getc_slow(fp, how, f),
     }
@@ -1056,17 +1050,17 @@ pub fn getc_c(fp: usize, how: Locking) -> core::ffi::c_int {
 
 /// A stream's words as one fixed-size reference ([`tb::file_words`]; the length is a constant,
 /// so the conversion is free): passed to an out-of-line path, the stream need not be checked
-/// again there (FILE-LOCK-3).
+/// again there.
 #[inline(always)]
 fn file_array<'a>(scope: &'a conv::Scope<'_>, fp: usize) -> Option<&'a [AtomicUsize; FILE_WORDS]> {
     tb::file_words(scope, fp).and_then(|w| w.try_into().ok())
 }
 
-/// [`getc_c`] when the stream's lock must be taken (FILE-LOCK-2): the lock taken without waiting
+/// [`getc_c`] when the stream's lock must be taken: the lock taken without waiting
 /// ([`StreamLock::lock_fast`], the TID from the thread block), a byte in the open read window,
 /// the lock released; every call it could need (a TID by system call, waiting for the lock, waking
 /// a waiter, the slow path) is a tail call, so this path has no stack frame. Anything else is
-/// [`getc_lock_full`]. FILE-LOCK-3: `file` and `ext` are what [`read_front_ext`] accepted (the
+/// [`getc_lock_full`]. `file` and `ext` are what [`read_front_ext`] accepted (the
 /// words checked, the record sealed for `fp`), so neither is checked again here.
 #[inline(never)]
 fn getc_lock_c(fp: usize, how: Locking, file: &[AtomicUsize; FILE_WORDS], ext: usize) -> core::ffi::c_int {
@@ -1099,7 +1093,7 @@ fn getc_wake(lock: &StreamLock, fp: usize, how: Locking, got: Option<u8>) -> cor
 }
 
 /// [`getc_lock_c`]'s full form: the lock taken however it must be (waiting for it), a byte in the
-/// open read window under it, everything read again under it (PUTC-FRONT); anything else (an
+/// open read window under it, everything read again under it; anything else (an
 /// empty window, a refill, the engine) is [`getc_slow`], which takes the lock again in
 /// [`getc_locked`].
 #[cold]
@@ -1135,7 +1129,7 @@ fn getc_slow_general(fp: usize, how: Locking) -> core::ffi::c_int {
 }
 
 /// [`getc`] past its front path: under the lock when needed ([`getc_locked`]); a sealed record
-/// that needs no lock and has an empty window tries the refill path ([`sc::refill`], STDIO-6:
+/// that needs no lock and has an empty window tries the refill path ([`sc::refill`]:
 /// before [`with`]'s plumbing, the record already checked by [`read_front`]); else the engine.
 #[inline(always)]
 fn getc_past_front(fp: usize, how: Locking, f: ReadFront) -> KResult<Option<u8>> {
@@ -1157,7 +1151,7 @@ enum ReadFront {
     General,
 }
 
-/// The read front path (STDIO-2, D-12.19), the mirror of [`put_front`]: an open published read
+/// The read front path (D-12.19), the mirror of [`put_front`]: an open published read
 /// window on a sealed record, under the lock as [`with`] decides; the byte, or what to do next.
 #[inline(always)]
 fn read_front(fp: usize, how: Locking) -> Result<u8, ReadFront> {
@@ -1169,12 +1163,12 @@ fn read_front(fp: usize, how: Locking) -> Result<u8, ReadFront> {
 #[inline(always)]
 fn read_front_ext(fp: usize, how: Locking) -> Result<u8, (ReadFront, usize)> {
     tb::with_file_words_trusted(fp, |file| {
-        // PERF-STDIO-UNLOCKED-TRIM (owner #1654): no null or alignment test of the caller's `fp`.
+        // No null or alignment test of the caller's `fp` on the hot read path.
         let Some(p) = sc::read_room(file) else {
-            // STDIO-6: no buffer published (a first read) goes straight to the engine.
+            // No buffer published (a first read) goes straight to the engine.
             return Err((if sc::buf_hint(file) { ReadFront::Empty } else { ReadFront::General }, 0));
         };
-        // GETC-PUTC-FASTPATH (owner #1654, D-12.19): with no lock to take, the open window is
+        // Fast path (D-12.19): with no lock to take, the open window is
         // trusted as the refill that opened it left it (seal, bounds and orientation checked there,
         // the window bounded by the buffer and kept closed on any stream not byte-oriented): one
         // byte, `_IO_read_ptr` advanced, as header-inline `getc` does.
@@ -1193,7 +1187,7 @@ fn read_front_ext(fp: usize, how: Locking) -> Result<u8, (ReadFront, usize)> {
     })
 }
 
-/// [`getc`] on an empty window (STDIO-6): on a sealed record that needs no lock, the refill
+/// [`getc`] on an empty window: on a sealed record that needs no lock, the refill
 /// path ([`sc::refill`]) before [`with`]'s plumbing; under the lock [`getc_locked`]; else the
 /// engine.
 #[inline(never)]
@@ -1271,15 +1265,15 @@ pub fn putc(fp: usize, how: Locking, c: i32) -> KResult<u8> {
 
 /// [`putc`] with its C result (the byte, or `EOF` with `errno` set; the exports' form). Every
 /// case but the front path's is one tail call to [`putc_slow`], so the inlined part needs no
-/// frame and no saved register (STDIO-HOT).
+/// frame and no saved register.
 #[inline(always)]
 pub fn putc_c(fp: usize, how: Locking, c: i32) -> core::ffi::c_int {
     let b = low_byte(c);
-    // GETC-PUTC-FASTPATH (owner #1654, D-12.19): with no lock to take, an open write window is
-    // trusted as the flush or setup that opened it left it (`store`: open only on a sealed,
-    // byte-oriented, fully buffered stream that is writing, bounded by its buffer): one store,
-    // `_IO_write_ptr` advanced, as header-inline `putc` does. Every other case validates below.
-    // PERF-STDIO-UNLOCKED-TRIM (owner #1654): no null or alignment test of the caller's `fp`.
+    // Fast path (D-12.19): with no lock to take, an open write window is trusted as the flush
+    // or setup that opened it left it (`store`: open only on a sealed, byte-oriented, fully
+    // buffered stream that is writing, bounded by its buffer): one store, `_IO_write_ptr`
+    // advanced, as header-inline `putc` does. Every other case validates below. No null or
+    // alignment test of the caller's `fp` on the fast path.
     let fast = tb::with_file_words_trusted(fp, |file| {
         if let Some(p) = sc::window_room(file, 1)
             && (how == Locking::Unlocked || matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file)) {
@@ -1300,9 +1294,9 @@ pub fn putc_c(fp: usize, how: Locking, c: i32) -> core::ffi::c_int {
 }
 
 /// [`putc_c`] when the stream's lock must be taken (another thread exists): the front path
-/// under the lock in one function, everything read again under it. FILE-LOCK-2: as
-/// [`getc_lock_c`], the lock taken without waiting and every call a tail call (no stack frame);
-/// anything else is [`putc_lock_full`]. PUTC-FRONT: the lock, the window and the one-byte store
+/// under the lock in one function, everything read again under it. As [`getc_lock_c`], the
+/// lock is taken without waiting and every call is a tail call (no stack frame); anything else
+/// is [`putc_lock_full`]. Combines the lock, the window and the one-byte store
 /// without the layers of calls between them.
 #[inline(never)]
 fn putc_lock_c(fp: usize, how: Locking, b: u8, ext: usize) -> core::ffi::c_int {
@@ -1403,7 +1397,7 @@ fn fgets_slow(buf: &mut [u8], fp: usize, how: Locking, f: Front) -> KResult<Opti
     with(fp, how, |g, file, ext| sc::gets_into(g, file, ext, buf))?
 }
 
-/// The read front paths' entry (STDIO-2, D-12.19), as [`read_front`] decides for one byte: an
+/// The read front paths' entry (D-12.19), as [`read_front`] decides for one byte: an
 /// open published read window on a sealed record and the lock held or needed by none; then `f`
 /// (the stream's words, its record, `_IO_read_ptr`) decides, `None` meaning the general path.
 #[inline(always)]
@@ -1457,11 +1451,10 @@ pub fn fgets_chk(buf: KResult<&mut [u8]>, n: usize, fp: usize, how: Locking) -> 
     })?
 }
 
-/// `fputs(s, fp)`: a non-negative count (1, as the reference library returns). FPUTS-FUSE: the
-/// front path as [`fwrite_elements`]'s leaf (D-12.19): a string of 1 to [`sc::FRONT_INLINE`]
-/// bytes that fits the open window is the inline copy and nothing else; every other case is one
-/// jump to [`fputs_slow`] (fputs_unlocked at 12 bytes: 81 of 126 instructions per call were the
-/// out-of-line `fputs` with the locked path and the general call inlined into it).
+/// `fputs(s, fp)`: a non-negative count (1, as the reference library returns). Front path as
+/// [`fwrite_elements`]'s leaf (D-12.19): a string of 1 to [`sc::FRONT_INLINE`] bytes that fits
+/// the open window is an inline copy and nothing else; every other case is one jump to
+/// [`fputs_slow`], keeping the locked and general paths out of the leaf.
 #[inline(always)]
 pub fn fputs(s: KResult<&[u8]>, fp: usize, how: Locking) -> KResult<usize> {
     let s = s?;
@@ -1475,12 +1468,11 @@ pub fn fputs(s: KResult<&[u8]>, fp: usize, how: Locking) -> KResult<usize> {
     fputs_long(s, fp, how)
 }
 
-/// [`fputs`]'s leaf when the lock must be taken (STDIO-MT-FPUTS): the front path under the lock
-/// in the record the leaf accepted, without reading and checking it again; the general path when
-/// the front path does not apply. STDIO-LOCKED-PATH: [`front_lock_try`] and one tail call for
-/// each case it does not finish, so the uncontended call has no stack frame. The answer is
-/// `Ok(())` for [`fputs`]'s 1: a `KResult<usize>` is returned in memory, and a call that returns
-/// one was not made a tail call (three saved registers and a frame).
+/// [`fputs`]'s leaf when the lock must be taken: the front path under the lock in the record
+/// the leaf accepted, without reading and checking it again; the general path when the front
+/// path does not apply. Uses [`front_lock_try`] and one tail call for each case it does not
+/// finish, so the uncontended call has no stack frame. Returns `Ok(())` for [`fputs`]'s 1 so
+/// the return stays in registers (a `KResult<usize>` returns in memory and prevents tail calls).
 #[inline(never)]
 fn fputs_locked(s: &[u8], fp: usize, ext: usize) -> KResult<()> {
     if !front_bounded(s) {
@@ -1550,10 +1542,10 @@ fn fputs_general(s: &[u8], fp: usize, how: Locking) -> KResult<usize> {
     t.error.map_or(Ok(1), Err)
 }
 
-/// `puts(s)`: `s` and a newline on `stdout`; the bytes written. FPUTS-FUSE: when no lock is
+/// `puts(s)`: `s` and a newline on `stdout`; the bytes written. When no lock is
 /// needed (one thread, or the caller took over locking) and the open window holds `s` and the
 /// newline, both go there ([`puts_front`]); otherwise, and for whatever the front path left, the
-/// general path as before.
+/// general path.
 #[inline(always)]
 pub fn puts(s: KResult<&[u8]>) -> KResult<usize> {
     let s = s?;
@@ -1598,7 +1590,7 @@ fn puts_general(fp: usize, s: &[u8], s_done: bool) -> KResult<usize> {
 }
 
 /// `getdelim(&line, &n, delim, fp)`: the record's length, `None` at end of input. Inlined into
-/// the exports (GETDELIM-3): the front path's result then stays in registers.
+/// the exports so the front path's result stays in registers.
 #[inline(always)]
 pub fn getdelim(line: KResult<usize>, cap: KResult<usize>, delim: i32, fp: usize) -> KResult<Option<usize>> {
     let (line, cap) = (line?, cap?);
@@ -1691,8 +1683,8 @@ pub fn gets(buf: usize, size: Option<usize>) -> KResult<Option<usize>> {
 
 /// `fread`: the bytes moved, and the error that stopped it. Two entries before the general
 /// plumbing, both on a sealed record whose lock is held or needed by none (as [`window_front`]
-/// decides): the front path when the published read window holds a byte, and FREAD-BIG-2's
-/// empty-window entry, which hands the stream straight to the engine's [`sc::read`] (the call
+/// decides): the front path when the published read window holds a byte, and an empty-window
+/// entry that hands the stream straight to the engine's [`sc::read`] (the call
 /// [`with`] would make, without its second `parts` and closure; for a request at least the
 /// buffer's size that is [`sc::read`]'s direct path, the caller's buffer filled by the backing).
 pub fn fread(out: KResult<&mut [u8]>, fp: usize, how: Locking) -> niji::stream::Transfer {
@@ -1746,7 +1738,7 @@ fn fread_slow(out: &mut [u8], fp: usize, how: Locking, f: Front) -> niji::stream
 
 /// `fwrite`: the bytes moved, and the error that stopped it. Always inlined: with the front
 /// path's inline small copy a plain `#[inline]` stayed out of line (a call and a `Transfer`
-/// through memory per small write, measured +2% instructions on uniq; WL-HOT-CUT).
+/// through memory per small write, +2% instructions on uniq).
 #[inline(always)]
 pub fn fwrite(data: KResult<&[u8]>, fp: usize, how: Locking) -> niji::stream::Transfer {
     match data {
@@ -1756,12 +1748,11 @@ pub fn fwrite(data: KResult<&[u8]>, fp: usize, how: Locking) -> niji::stream::Tr
 }
 
 /// `fwrite` and `fwrite_unlocked` as the exports answer: the whole elements written (`size`, `n`
-/// as the caller passed them, `data` their `size * n` bytes). FWRITE-FRONT: a write of 1 to
-/// [`sc::FRONT_INLINE`] bytes that fits the open window is a leaf without a frame (the window,
-/// the record's seal and the buffer bounds as [`put_front`] tests them, an inline copy, `n`);
-/// everything else, and a front path that does not apply, is one jump to [`fwrite_slow`], which
-/// answers exactly as before (sort -C: ~1M 46-byte lines, ~45 of 117 instructions per call
-/// were the frame, the `memcpy` call and the `Transfer` between them).
+/// as the caller passed them, `data` their `size * n` bytes). A write of 1 to
+/// [`sc::FRONT_INLINE`] bytes that fits the open window is a leaf without a frame (checking the
+/// window, record seal and buffer bounds as [`put_front`] does, an inline copy, returning `n`);
+/// everything else is one jump to [`fwrite_slow`], avoiding a frame, `memcpy` call and
+/// `Transfer` round trip on small writes.
 #[inline(always)]
 pub fn fwrite_elements(data: KResult<&[u8]>, size: usize, n: usize, fp: usize, how: Locking) -> usize {
     let d = match data {
@@ -1778,7 +1769,7 @@ pub fn fwrite_elements(data: KResult<&[u8]>, size: usize, n: usize, fp: usize, h
     fwrite_slow(d, size, n, fp, WriteFrom::Start(how))
 }
 
-/// [`fwrite_elements`]'s leaf when the lock must be taken (STDIO-LOCKED-PATH): as
+/// [`fwrite_elements`]'s leaf when the lock must be taken: as
 /// [`fputs_locked`], in the record the leaf accepted, with no stack frame on the uncontended
 /// call; every other case is one jump.
 #[inline(never)]
@@ -1876,7 +1867,7 @@ fn whence(w: i32) -> KResult<niji::stream::Whence> {
     }
 }
 
-/// FTELL-BOUNDARY: the words and record of a stream an operation may use right away, with none
+/// The words and record of a stream an operation may use right away, with none
 /// of [`with`]'s plumbing: set up (its record sealed to `fp`, as [`parts`] checks) and needing no
 /// lock (the only thread, or the caller locks, as [`with`] decides; the mode first, so a process
 /// with one thread does not load the flags word). `None`: a standard stream's first use, a
@@ -1917,7 +1908,7 @@ pub fn fseek(fp: usize, offset: i64, from: i32) -> KResult<()> {
     with_locked(fp, |g, file, ext| sc::seek(g, file, ext, offset, w).map(|_| ()))?
 }
 
-/// `ftello`. FTELL-BOUNDARY: a stream that needs no lock and whose offset is known answers from
+/// `ftello`. A stream that needs no lock and whose offset is known answers from
 /// its window inline ([`sc::tell_front`]: a few loads, no call); anything else goes out of line.
 #[inline(always)]
 pub fn ftell(fp: usize) -> KResult<i64> {
@@ -1938,7 +1929,7 @@ pub fn rewind(fp: usize) {
     let _ = with_locked(fp, |g, file, ext| sc::rewind(g, file, ext));
 }
 
-/// `fgetpos`: the position and the conversion state (FTELL-BOUNDARY: as [`ftell`], the window's
+/// `fgetpos`: the position and the conversion state (as [`ftell`], the window's
 /// answer inline when it needs no lock and no call).
 #[inline(always)]
 pub fn fgetpos(fp: usize) -> KResult<niji_abi::layout::fpos_t> {
@@ -1988,7 +1979,7 @@ pub fn fwide(fp: usize, mode: i32) -> KResult<i32> {
 }
 
 /// The lock of a stream already set up, and the calling thread's TID from the thread block
-/// (FILE-LOCK-3: the direct path of `flockfile` and friends, one record check and no call);
+/// (the direct path of `flockfile` and friends, one record check and no call);
 /// `None` sends the caller to its full path ([`parts`]: a standard stream's first use, a TID by
 /// system call, a stream that is not one).
 #[inline(always)]
@@ -2200,7 +2191,7 @@ pub fn fmemopen(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]>) ->
     fmemopen_contract(al, buf, size, mode, false)
 }
 
-/// `fmemopen@GLIBC_2.2.5` (LG-2, probe-settled): size 0 fails with `EINVAL`; otherwise the old
+/// `fmemopen@GLIBC_2.2.5` (probe-settled): size 0 fails with `EINVAL`; otherwise the old
 /// buffer rules of [`sc::mem_backing`] (`old`).
 pub fn fmemopen_2_2_5(al: Alloc<'_>, buf: usize, size: usize, mode: KResult<&[u8]>) -> KResult<usize> {
     if size == 0 {
@@ -2257,7 +2248,7 @@ fn encoding() -> Encoding {
 const WEOF: u32 = u32::MAX;
 
 /// `fgetwc`: the next wide character, `None` at end of input.
-/// WIDE-READ-FAST (D-12.30): the front path first ([`sc::getwc_front`]: a whole character in the
+/// Front path first (D-12.30, [`sc::getwc_front`]: a whole character in the
 /// read window, decoded in place); the locale's encoding is looked up only past it (it matters
 /// only to a stream not yet wide-oriented).
 pub fn getwc(fp: usize, how: Locking) -> KResult<Option<u32>> {
@@ -2270,7 +2261,7 @@ pub fn getwc(fp: usize, how: Locking) -> KResult<Option<u32>> {
 /// [`getwc`] with its C result (the character, or `WEOF` with `errno` set; the exports' form):
 /// the front path ([`sc::getwc_front`]) on a sealed record that needs no lock taken (as
 /// [`with`] decides: the `_unlocked` forms, the only thread, `__fsetlocking`), with no
-/// `KResult` round trip; anything else is one call to [`getwc_c_slow`] (WIDE-READ-FAST, D-12.30).
+/// `KResult` round trip; anything else is one call to [`getwc_c_slow`] (D-12.30).
 #[inline(always)]
 pub fn getwc_c(fp: usize, how: Locking) -> u32 {
     let fast = Glue::with(|glue| {

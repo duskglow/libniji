@@ -100,7 +100,7 @@ fn call<const CP: bool>(nr: i64, a: [i64; 6]) -> i64 {
     unsafe { niji_sys_syscall(nr, a0, a1, a2, a3, a4, a5) }
 }
 
-/// CANCEL-FAST (D-22.11): system call `nr` with at most four arguments as a cancellation point,
+/// System call `nr` with at most four arguments as a cancellation point (D-22.11),
 /// acting on a due request itself (no `CANCEL_HIT` round trip through [`crate::cancel::point`]).
 /// The window's first instruction is the one load that decides "nothing can be acted on", in a
 /// single-threaded process and in every thread alike; what follows it is unchanged: -ECANCELED
@@ -125,7 +125,7 @@ fn point4(nr: i64, a0: i64, a1: i64, a2: i64, a3: i64) -> i64 {
     r
 }
 
-/// D-22.11 (CANCEL-FAST-2): a point's raw result `r` acts on a request only when the word says it
+/// D-22.11: a point's raw result `r` acts on a request only when the word says it
 /// is due. -ECANCELED from the window implies that (the window returns it only for a due request,
 /// and only the thread itself can make a due request not due); a kernel's own ECANCELED (a
 /// timerfd read after a clock change, a seccomp filter) with no request due is an ordinary error.
@@ -134,7 +134,7 @@ pub(crate) fn found_due(word: &core::sync::atomic::AtomicU32, r: i64) -> bool {
     (r == -125 || r == -4) && niji_rt::thread::cancel_due(word.load(Ordering::Acquire))
 }
 
-/// The direct entries' error path (machine/points.S, CANCEL-FAST-2): a due request is acted on,
+/// The direct entries' error path (machine/points.S): a due request is acted on,
 /// with errno from `r`, for an error result `r` that [`found_due`] accepts, or for any result of
 /// `close` (`closed`: the descriptor is closed regardless, §22.3); otherwise `r` is returned.
 pub(crate) fn point_result(r: i64, closed: bool) -> i64 {
@@ -196,19 +196,19 @@ pub(crate) fn mark_aio_used() {
     }
 }
 
-/// `read(2)` as a cancellation point (CANCEL-FAST): the raw result (`ret::raw_ssize`).
+/// `read(2)` as a cancellation point: the raw result (`ret::raw_ssize`).
 pub(crate) fn read_point(fd: Fd, buf: &mut [u8]) -> i64 {
     point4(nr::READ, f(fd), Arg::raw(bm(buf)), z(buf.len()), 0)
 }
 
-/// `pread64(2)` as a cancellation point (CANCEL-FAST): the raw result (`ret::raw_ssize`).
+/// `pread64(2)` as a cancellation point: the raw result (`ret::raw_ssize`).
 pub(crate) fn pread_point(fd: Fd, buf: &mut [u8], offset: i64) -> i64 {
     point4(nr::PREAD64, f(fd), Arg::raw(bm(buf)), z(buf.len()), offset)
 }
 
 /// `read(2)` as a cancellation point for the direct entry's Rust path (machine/points.S
 /// `niji_read_rest`): the buffer and count go to the kernel untested, as on the direct entry
-/// (SYSCALL-WRAPPER-PLAIN-PATH: the kernel's answers are the reference's). The raw result.
+/// (the kernel's answers match glibc's). The raw result.
 pub(crate) fn read_point_raw(fd: Fd, buf: *mut c_void, n: usize) -> i64 {
     point4(nr::READ, f(fd), buf.raw(), z(n), 0)
 }
@@ -228,7 +228,7 @@ pub(crate) fn pwrite_point_raw(fd: Fd, buf: *const c_void, n: usize, offset: i64
     point4(nr::PWRITE64, f(fd), buf.raw(), z(n), offset)
 }
 
-/// `close(2)` as a cancellation point (CANCEL-FAST): the descriptor is closed regardless, outside
+/// `close(2)` as a cancellation point: the descriptor is closed regardless, outside
 /// the window (§22.3, ⚑ KERN), then a due request is acted on with `errno` set from the result,
 /// as `CP.close` followed by `point` did. The raw result (`ret::raw_zero`).
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -378,7 +378,7 @@ const V_CLOCK_GETRES: usize = 1;
 const V_GETTIMEOFDAY: usize = 2;
 const V_TIME: usize = 3;
 const V_GETCPU: usize = 4;
-/// In [`crate::startup_names`] (STARTUP-READ-CONSTANTS): the first heap slow path resolves them.
+/// In [`crate::startup_names`]: the first heap slow path resolves them.
 const VDSO_NAMES: [&[u8]; 5] = {
     use crate::startup_names as n;
     [n::VDSO_CLOCK_GETTIME, n::VDSO_CLOCK_GETRES, n::VDSO_GETTIMEOFDAY, n::VDSO_TIME, n::VDSO_GETCPU]
@@ -480,7 +480,7 @@ fn resolve_vdso(base: usize) -> [usize; 5] {
     let header = conv::kernel_image(base, vdso::HEADER_LEN);
     let Some(len) = vdso::image_len(header) else { return out };
     let Some(image) = vdso::Vdso::parse(conv::kernel_image(base, len)) else { return out };
-    // One walk over the symbols for all five (SETLOCALE-2).
+    // One walk over the symbols for all five.
     for (slot, off) in out.iter_mut().zip(image.lookup_many(&VDSO_NAMES, crate::startup_names::VDSO_VERSION)) {
         *slot = off.map_or(0, |off| base.wrapping_add(off));
     }
@@ -505,7 +505,7 @@ fn vdso_ready(which: usize) -> usize {
     VDSO_FNS.get(which).map_or(0, |a| a.load(Ordering::Relaxed))
 }
 
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 #[cold]
 fn vdso_resolve(which: usize) -> Option<usize> {
@@ -627,8 +627,8 @@ impl<const CP: bool> CSysImpl<CP> {
     }
 
     /// `fstatat` with the kernel writing the result straight into `dst` (the caller's object):
-    /// no zeroed temporary and no two 144-byte copies (WL-HOT-DU-2: they were 290 of the export's
-    /// ~310 user instructions per call). `dst` is written only on success (the kernel copies the
+    /// no zeroed temporary and no two 144-byte copies (which would take ~290 of ~310 user
+    /// instructions per call). `dst` is written only on success (the kernel copies the
     /// result out as its last step).
     // UNSAFE(extern): calls the C/assembly FFI layer.
     #[allow(unsafe_code)]
@@ -2041,10 +2041,10 @@ impl<const CP: bool> Sys for CSysImpl<CP> {
     }
     fn accept(&self, fd: Fd, peer: Option<&mut SockAddrBuf>) -> KResult<Fd> {
         // ARCH(x86_64): the accept call, as the reference issues for accept() (D-15.9); aarch64
-        // keeps accept4 with no flags until its numbers are compared (#295).
+        // uses accept4 with no flags.
         #[cfg(target_arch = "x86_64")]
         return accept_peer(peer, |a, l| sc!(nr::ACCEPT; f(fd), a, l));
-        // ARCH(x86_64): aarch64 is unchanged here (accept4, flags 0) until #295 compares it.
+        // ARCH(x86_64): non-x86_64 uses accept4 with flags 0.
         #[cfg(not(target_arch = "x86_64"))]
         self.accept4(fd, peer, 0)
     }

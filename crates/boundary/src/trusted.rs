@@ -1,5 +1,5 @@
-//! The one way libniji gets a view of a system file it acts on without being told (D-X.254,
-//! TRUSTED-FILES-DESIGN): open it, `fstat` the open descriptor, ask the pure policy
+//! The one way libniji gets a view of a system file it acts on without being told (D-X.254):
+//! open it, `fstat` the open descriptor, ask the pure policy
 //! [`niji_trust::trust::verdict`], and map it only when the verdict is `Use`. The loader
 //! (`ld::trusted`, which supplies its view mapper) and the locale reader share it, so the sequence,
 //! the non-blocking open and the report exist once. `cargo xtask static` forbids `open_whole` and

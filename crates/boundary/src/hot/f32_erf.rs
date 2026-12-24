@@ -1,2 +1,2 @@
-//! The `float` erf, erfc family's boundary wrappers (none yet). A story adds them here, not in
-//! `hot/mod.rs` (LIBM-HOT-PER-FAMILY).
+//! Boundary wrappers for the `float` erf, erfc family (add new wrappers here, not in
+//! `hot/mod.rs`).

@@ -1,4 +1,4 @@
-//! The C conventions of spec §13.13 (phase 12; D-13.8, D-13.10, D-13.15): the mount-table
+//! The C conventions of spec §13.13 (D-13.8, D-13.10, D-13.15): the mount-table
 //! streams (`setmntent`, `getmntent`, `getmntent_r`, `addmntent`, `endmntent`, `hasmntopt`) and
 //! the `fstab` enumeration (`setfsent`, `getfsent`, `getfsspec`, `getfsfile`, `endfsent`). The
 //! text format is `niji::fs::mnttab`; the streams are `crate::stdio`'s; the exports in

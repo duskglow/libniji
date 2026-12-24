@@ -1,4 +1,4 @@
-//! The calling thread's block (IP-8; `niji_rt::tls`), reached through the thread pointer.
+//! The calling thread's block (`niji_rt::tls`), reached through the thread pointer.
 //!
 //! In a process libniji started, the runtime made the block (`crate::runtime`). Under glibc's
 //! `ld.so`, or in a test process the host C library started, the thread pointer names glibc's
@@ -16,14 +16,14 @@ use niji_rt::tls::ThreadBlock;
 
 /// The thread pointer (`%fs:0`): the block's self word (`ThreadBlock::tcb`, which holds the
 /// thread pointer in every block, libniji's and glibc's), read with one `%fs`-relative load
-/// instead of a call to `niji_machine_tp` (TINY-HOT; `__errno_location` is this plus an add).
+/// instead of a call to `niji_machine_tp` (`__errno_location` is this plus an add).
 #[inline]
 pub fn tp() -> usize {
     read::<Tcb>()
 }
 
 /// A field of the calling thread's block that [`read`] loads with one `%fs`-relative `mov`
-/// (plan S2 category *tb-field*, owner ruling 2026-10-06). Sealed: only the markers `field!`
+/// (plan S2 category *tb-field*). Sealed: only the markers `field!`
 /// makes (and the two [`Field32`] words) implement it, so a caller names a field, never an
 /// offset or a type.
 pub trait Field: sealed::Sealed {
@@ -69,7 +69,7 @@ macro_rules! field {
 }
 
 field! {
-    /// `ThreadBlock::dtv`: the dynamic thread vector `ld.so` built (phase 14 DL-12, D-27.20).
+    /// `ThreadBlock::dtv`: the dynamic thread vector `ld.so` built (D-27.20).
     Dtv = dtv
 }
 
@@ -143,7 +143,7 @@ field! {
 #[inline]
 pub fn read<F: Field>() -> usize {
     let v: usize;
-    // UNSAFE(tb-field): Rust has no safe way to address `%fs` (plan S2, owner ruling 2026-10-06).
+    // UNSAFE(tb-field): Rust has no safe way to address `%fs` (plan S2).
     #[allow(unsafe_code)]
     // UNSAFE(tb-field) SAFETY: `%fs` names the calling thread's block, at least `BLOCK_SIZE` bytes,
     // live while the thread runs (module documentation). `F::OFFSET`'s 8 bytes are inside the
@@ -159,7 +159,7 @@ pub fn read<F: Field>() -> usize {
 /// sealed, markers below only). `Word` is a [`Field`] marker for the 8 bytes starting at the
 /// field (the field in the low 4, `SHIFT` = 0; the bytes stay inside the block and inside one
 /// cache line): [`read32`] is that word's one `%fs`-relative load (the single *tb-field* site,
-/// [`read`]) truncated, so no second inline-assembly site exists and no shift is needed (MUTEX-4).
+/// [`read`]) truncated, so no second inline-assembly site exists and no shift is needed.
 pub trait Field32: sealed::Sealed {
     /// The 8-byte word starting at the field.
     type Word: Field;
@@ -182,7 +182,7 @@ impl Field for FlagsWord {
     const OFFSET: usize = core::mem::offset_of!(ThreadBlock, flags);
 }
 
-/// `ThreadBlock::tid`: the kernel thread ID (MUTEX-3: read without the `%fs:0` chain).
+/// `ThreadBlock::tid`: the kernel thread ID (read without the `%fs:0` chain).
 pub enum Tid {}
 impl sealed::Sealed for Tid {}
 impl Field32 for Tid {
@@ -290,7 +290,7 @@ pub fn errno_location() -> *mut c_int {
 /// as machine/tp.S, in Rust (D-X.60). Used only inside `crate::errno`'s two out-of-line entries:
 /// inlined at the library's ~1200 `errno` sites, the test and its cold call cost about 23 bytes
 /// each and pushed the coreutils-shaped program's text into one more 64 KiB window (51 faults
-/// against 50 on the Skylake-SP host). The two read the same state: [`crate::thread::owned`]'s
+/// against 50 on Skylake-SP). The two read the same state: [`crate::thread::owned`]'s
 /// byte is stored with the one tp.S reads, in `init_initial`.
 #[cfg(feature = "runtime")]
 #[inline(always)]
@@ -436,7 +436,7 @@ pub(crate) fn with_table_words<const N: usize, R>(addr: usize, f: impl FnOnce(&n
 
 /// A selected time zone (D-23.6). Crate-private contract: `addr` is an address
 /// `niji_legacy::time_compat` recorded for an entry it leaked; such values are never freed or
-/// modified. Always inlined, as `zone::Glue::entry_at` (HOTTEXT-TIME-CLUSTER-STABLE).
+/// modified. Always inlined, as `zone::Glue::entry_at`.
 #[inline(always)]
 pub(crate) fn zone_entry_at(addr: usize) -> &'static niji_legacy::time_compat::Entry {
     // UNSAFE(slice): the contract above.
@@ -583,7 +583,7 @@ pub(crate) fn class_table_at(addr: usize) -> &'static niji::locale::classes::Cla
     }
 }
 
-/// A view's `nl_langinfo` answer table (PARITY-SMALL-ENTRY-2). Crate-private contract: `p` is
+/// A view's `nl_langinfo` answer table. Crate-private contract: `p` is
 /// what [`LocaleView::answers`](niji::locale::view::LocaleView::answers) returned: the static
 /// `NO_ANSWERS` or a table the view leaked and published whole (Release/Acquire), never freed
 /// or modified.
@@ -817,12 +817,12 @@ pub(crate) fn stream_subslice_mut_front<'a>(
     Some(unsafe { core::slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(addr.wrapping_add(at)), n) })
 }
 
-/// The byte at `_IO_read_ptr` of an open published read window (GETC-PUTC-FASTPATH, D-12.19).
+/// The byte at `_IO_read_ptr` of an open published read window (D-12.19).
 /// Crate-private contract: `addr` is a `_IO_read_ptr` word below its `_IO_read_end`. The library
 /// publishes such a window only over its own stream buffer (`stdio_compat::store` and `refill`
 /// bound both words by the buffer when it is filled, after the seal, bounds and orientation
 /// checks); a program that rewrites the window words of its own `FILE` names its own memory, as
-/// header-inline `getc` would read it (the owner's ruling, #1654).
+/// header-inline `getc` reads it.
 #[inline(always)]
 pub(crate) fn window_byte(addr: usize) -> u8 {
     // UNSAFE(slice): the contract above.
@@ -833,8 +833,8 @@ pub(crate) fn window_byte(addr: usize) -> u8 {
     }
 }
 
-/// Store `b` at `_IO_write_ptr` of an open published write window (GETC-PUTC-FASTPATH,
-/// D-12.19). Crate-private contract: `addr` is a `_IO_write_ptr` word below its
+/// Store `b` at `_IO_write_ptr` of an open published write window (D-12.19).
+/// Crate-private contract: `addr` is a `_IO_write_ptr` word below its
 /// `_IO_write_end`; the library opens that window only over its own stream buffer (`store`
 /// bounds it by the buffer at the flush that opens it), and a program that rewrites the words
 /// names its own memory, as header-inline `putc` would write it.

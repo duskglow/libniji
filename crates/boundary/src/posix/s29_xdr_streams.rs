@@ -1,7 +1,7 @@
-//! Translation for spec §29.1: the XDR record-marking and stdio streams (LG-13).
+//! Translation for spec §29.1: the XDR record-marking and stdio streams.
 //!
-//! Like the memory stream (`s29_legacy`), these are internal `niji_compat_*` entries (R15-1,
-//! R15-2). The record stream's logic (fragments, buffer sizes, refills) is
+//! Like the memory stream (`s29_legacy`), these are internal `niji_compat_*` entries.
+//! The record stream's logic (fragments, buffer sizes, refills) is
 //! `niji_legacy::sunrpc_rec::RecStream`; this layer keeps it with the caller's handle and
 //! `readit`/`writeit` callbacks in a heap block that `x_private` points at. The stdio stream is
 //! `fread`/`fwrite`/`ftell`/`fseek`/`fflush` over the caller's `FILE`. Behaviour record:

@@ -1,8 +1,7 @@
 //! Category *export*: exported data objects (environ, optind, stdin, tzname, ...) as `#[repr(C)]`
 //! structs of atomics with the sizes of spec Appendix C.5; no `static mut`. Finding F6.
 //!
-//! Implementation phase: 4 (implementation-plan.md §6). Phase 2 adds the ctype table pointers
-//! (spec §5.1) and the `"."` of `basename`/`dirname`.
+//! Includes the ctype table pointers (spec §5.1) and the `"."` of `basename`/`dirname`.
 
 /// The static `"."` that `basename`/`dirname` return for an empty path or one without a
 /// directory part (D-4.9). Callers must not modify it (spec §4.15).
@@ -10,13 +9,11 @@ pub static DOT: [u8; 2] = *b".\0";
 
 // ------------------------------------------------------------------------------ ctype (§5.1)
 //
-// The table pointers the classification macros index (from -128). glibc keeps them per thread
-// and repoints them on `uselocale`; until the thread blocks of phase 4 they are process-wide
-// and fixed at the "C" tables (the only locale before phase 7). `__ctype_b_loc` and its
-// siblings return the address of these variables. The compat-only data objects of the same
-// names (`__ctype_b@GLIBC_2.2.5`, ...) are not exported from here: `libc.a` must not offer them
-// (R15-2); `libc.so.6` gets them from the generated `csys/src/machine/compat_aliases.S` (LG-6,
-// `xtask/src/compat_objects.rs`). These statics keep the in-process tests of the tables.
+// Process-wide C-locale table pointers indexed from -128 (`__ctype_*_loc` returns per-thread
+// pointers in `locale`). The compat-only data objects of these names (`__ctype_b@GLIBC_2.2.5`,
+// ...) are not exported from here: `libc.a` does not offer them, and `libc.so.6` gets them from
+// the generated `csys/src/machine/compat_aliases.S` (`xtask/src/compat_objects.rs`). These
+// statics keep the in-process tests of the tables.
 
 use core::sync::atomic::AtomicPtr;
 
@@ -75,9 +72,9 @@ macro_rules! data_word {
     };
 }
 
-// The compat-only objects below are not exported from here: `libc.a` must not offer them (R15-2),
+// The compat-only objects below are not exported from here: `libc.a` does not offer them,
 // and `libc.so.6` gets them at their versions and manifest sizes from the generated
-// `csys/src/machine/compat_aliases.S` (LG-6, `xtask/src/compat_objects.rs`). These statics keep
+// `csys/src/machine/compat_aliases.S` (`xtask/src/compat_objects.rs`). These statics keep
 // the in-process tests of their contents.
 macro_rules! compat_word {
     ($(#[$m:meta])* $name:ident: $t:ty = $init:expr) => {
@@ -178,7 +175,7 @@ const fn c_table<P: niji_kernel::strpool::Pool, const N: usize>() -> [AtomicPtr<
     out
 }
 
-// Not exported from here, as the malloc hooks above (LG-6: `compat_aliases.S`).
+// Not exported from here, as the malloc hooks above (`compat_aliases.S`).
 compat_word!(
     /// `sys_siglist` (compat).
     sys_siglist: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Descriptions, 65>()
@@ -229,9 +226,9 @@ niji_kernel::phase! { startup(thread), zeroed;
 #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
-// `__niji_build_tag@NIJI_PRIVATE` (L14-10, D-27.22), which libniji's `ld.so` compares with its own, is not
+// `__niji_build_tag@NIJI_PRIVATE` (D-27.22), which libniji's `ld.so` compares with its own, is not
 // defined here: `cargo xtask so` assembles the build's tag into an object it links into `libc.so.6` and
-// `ld.so` (BUILD-TAG-NARROW), so no crate is compiled with the tag and a source change does not
+// `ld.so`, so no crate is compiled with the tag and a source change does not
 // rebuild this crate and every crate built on it.
 
 /// `__niji_thread_db@NIJI_PRIVATE` (spec §22.10, D-22.17): where a debugger's
@@ -286,7 +283,7 @@ macro_rules! product_data {
     };
 }
 
-/// A libresolv.so.2 data object (LIBRESOLV-OWN-CODE): a C symbol of libc.a (feature `runtime`,
+/// A libresolv.so.2 data object: a C symbol of libc.a (feature `runtime`,
 /// a static `-lresolv` link) and of the libresolv product (feature `libresolv`).
 macro_rules! libresolv_data {
     ($(#[$m:meta])* $name:ident: $t:ty = $init:expr) => {
@@ -343,7 +340,7 @@ product_data!(phase(startup(stdio), zeroed);
     _IO_list_all: AtomicUsize = AtomicUsize::new(0)
 );
 
-// The libio jump tables (§12.13, F32, R15-3, IO-VTABLES): read-only objects of the manifest's
+// The libio jump tables (§12.13): read-only objects of the manifest's
 // size (`spec/abi/versions.tsv`, 168 bytes), all zero. libniji's stdio never dispatches through
 // them and its `FILE` holds no pointer to them, so overwriting a stream's words redirects no
 // call (differences row "libio jump tables"). Like the reference's, they lie in read-only

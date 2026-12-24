@@ -1,4 +1,4 @@
-//! The classed entries (D-4.53, CLASSED-SLOT-INFRA; design `docs/design/loadtime-entry.md`
+//! The classed entries (D-4.53; design `docs/design/loadtime-entry.md`
 //! sections 4-5): one entry per CPU class, chosen once at start-up, never written.
 //!
 //! `machine/fold.S` holds one page-aligned section of two 4096-byte pages with the same slot
@@ -10,13 +10,13 @@
 //! debugger breakpoint or a uprobe written before start-up makes it anonymous). No write to code,
 //! no gain of exec permission, no private memory, no code pointer, nothing per call.
 //!
-//! Every refusal keeps page 0, which is correct on every x86-64: no `/proc` (RULING 3, #3140),
+//! Every refusal keeps page 0, which is correct on every x86-64: no `/proc`,
 //! a modified page, an `mremap` refused by a policy. After a failed `mremap` the start-up checks
 //! that page 0 is still mapped (`mremap(2)` does not say what `MREMAP_FIXED` leaves at the
 //! destination when the move fails); if it is gone it tries once more, and if that fails too the
 //! process ends with a message instead of faulting at its next `memset`.
 //!
-//! The swap is off by default (ruling #3434, [`SWAP_BY_DEFAULT`]): every class runs page 0
+//! The swap is off by default ([`SWAP_BY_DEFAULT`]): every class runs page 0
 //! unless `niji.compat.no_classed_swap=0` (COMPAT-20) turns it on. `=1`, or no setting, keeps
 //! the file's page 0, so debuggers, profilers and core files see the code that runs.
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
@@ -210,9 +210,9 @@ pub(crate) fn start(avx2: bool, t: &niji::config::Tunables) {
 }
 
 /// Whether the AVX2-class swap runs when `niji.compat.no_classed_swap` is not set. Off
-/// (ruling #3434, D-4.53): on an Alder Lake-N class CPU the swap cost 22-26 us per process start
-/// with no measured `memset` gain. CLASSED-SLOT-SWAP-COST split it per call: the `mremap` alone
-/// costs 30k+ kernel instructions on kernel 6.8, so no page swap is free there (D-4.53).
+/// (D-4.53): on an Alder Lake-N class CPU the swap costs 22-26 us per process start
+/// with no measured `memset` gain; the `mremap` alone costs 30k+ kernel instructions on
+/// kernel 6.8, so no page swap is free there.
 pub const SWAP_BY_DEFAULT: bool = false;
 
 /// COMPAT-20's value (`niji.compat.no_classed_swap`, `None` when not set) to the `disabled`
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn the_swap_is_off_unless_the_flag_is_zero() {
-        // Clauses: no spec clause (ruling #3434: COMPAT-20 unset keeps page 0; `=0` turns the swap on).
+        // Clauses: no spec clause (COMPAT-20 unset keeps page 0; `=0` turns the swap on).
         assert!(swap_disabled(None), "the swap must be off by default");
         assert!(swap_disabled(Some(true)));
         assert!(!swap_disabled(Some(false)));

@@ -1,17 +1,17 @@
 //! Translation for spec §8: numeric conversion and integer arithmetic.
 //!
 //! `long double` and `_Float128` cross the C ABI in registers Rust cannot name, so their
-//! exports are single-statement C forwarders (`csys/src/adapter/float.c`, OD-C4) around the
+//! exports are single-statement C forwarders (`csys/src/adapter/float.c`) around the
 //! `niji_*_bits` functions here, which take and return the values as bit structs
 //! (`LdBits`, `F128Bits`). Those carry the private version node `NIJI_PRIVATE` (not
-//! exported from the product, phase 4).
+//! exported from the product).
 //!
 //! Conversions use the current rounding mode (MXCSR) and the current locale's radix, and raise
 //! the IEEE exceptions their rounding signals (inexact, overflow, underflow; D-8.12). Only the
 //! compat `__strto*_internal` / `__wcsto*_internal` entry points group, when their `group`
 //! argument is set: integers and decimal floats read the longest prefix grouped as `LC_NUMERIC`
-//! says ([`grouped`], STRTO-INTERNAL-GROUP-2; hex floats are not grouped yet). The `ecvt`/`fcvt`/`l64a`
-//! buffers are process-wide until the phase-4 thread blocks.
+//! says ([`grouped`]; hex floats are not grouped). The `ecvt`/`fcvt`/`l64a` buffers live in
+//! per-thread result blocks (`crate::users::with_result_buf`).
 
 use niji::text::Known;
 use niji::bytes::Unit;
@@ -93,14 +93,14 @@ fn sep_at<T: Unit>(s: &[T], i: usize, sep: &[T]) -> bool {
     s.get(i..).is_some_and(|r| r.starts_with(sep)) && s.get(i.saturating_add(sep.len())).is_some_and(|&u| is_digit(u))
 }
 
-/// The text the parse sees when `group` is set (§8.1-§8.3, D-8.1 compat; STRTO-INTERNAL-GROUP-2):
+/// The text the parse sees when `group` is set (§8.1-§8.3, D-8.1 compat):
 /// the longest correctly grouped prefix of the leading digit run, with its separators removed.
 /// `Ok(None)`: parse `s` itself; `Ok(Some((text, head, digits, cut)))`: parse `text`, made of
 /// `s[..head]`, the `digits` digits of `s[head..cut]` and, for a float grouped to the end of its
 /// run, the rest of `s` from `cut`; `Err`: no memory for the copy.
 ///
-/// Integers group in base 10 (base 0 unless the number starts with `0`), floats unless hex
-/// (hex floats are STRTO-INTERNAL-GROUP-3's). One pass forward and one back, each candidate end
+/// Integers group in base 10 (base 0 unless the number starts with `0`), decimal floats only
+/// (hex floats are not grouped). One pass forward and one back, each candidate end
 /// checked in time bounded by the locale's sizes, so the cost is linear in the run.
 // The allow: every index is a position in `s` (a slice, so below isize::MAX) and every count is
 // at most `s.len()`; `j - n` runs only when `j > n`, `j -= 1` only when `j >= 1`, and the two
@@ -110,7 +110,7 @@ fn sep_at<T: Unit>(s: &[T], i: usize, sep: &[T]) -> bool {
 fn grouped<T: Unit>(s: &[T], sep: &[T], radix: &[T], g: &[u8], kind: Grouped) -> Result<Option<(TryVec<T>, usize, usize, usize)>, ()> {
     let sizes = Sizes::new(g);
     let Some(first) = sizes.at(0) else { return Ok(None) };
-    // A separator equal to the radix still groups (the reference, #2058).
+    // A separator equal to the radix still groups (matches glibc).
     if sep.is_empty() || first == 0 {
         return Ok(None);
     }
@@ -138,7 +138,7 @@ fn grouped<T: Unit>(s: &[T], sep: &[T], radix: &[T], g: &[u8], kind: Grouped) ->
     let (mut i, mut k, mut bad) = (head + g0, 0usize, None);
     loop {
         // Past a `CHAR_MAX` stop the reference accepts empty groups (`1,,234` -> 1234 with
-        // `3;CHAR_MAX`, #2068): there a run of separators counts if a digit ends it.
+        // `3;CHAR_MAX`): there a run of separators counts if a digit ends it.
         let mut run = 0;
         if sizes.stopped {
             while s.get(i + run * sep.len()..).is_some_and(|r| r.starts_with(sep)) && !sep_at(s, i + run * sep.len(), sep) {
@@ -159,7 +159,7 @@ fn grouped<T: Unit>(s: &[T], sep: &[T], radix: &[T], g: &[u8], kind: Grouped) ->
     }
     let run_end = i;
     // A separator equal to the radix is never a radix in a grouped float (the reference:
-    // `1..5` -> 1, end 1, #2058): the parse stops at it.
+    // `1..5` -> 1, end 1): the parse stops at it.
     let sep_radix = matches!(kind, Grouped::Float) && sep == radix && s.get(run_end..).is_some_and(|r| r.starts_with(sep));
     if k == 0 {
         if sep_radix {

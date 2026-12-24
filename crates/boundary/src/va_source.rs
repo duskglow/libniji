@@ -1,4 +1,4 @@
-//! `VaSource` over the C layer's `va_arg` accessors (class *adapter*, IP-14). Safe code: the
+//! `VaSource` over the C layer's `va_arg` accessors (class *adapter*). Safe code: the
 //! accessors' obligation (read no more arguments, and of no other types, than the C caller
 //! passed) is the format's, which the formatted-I/O engines read the arguments by.
 //!

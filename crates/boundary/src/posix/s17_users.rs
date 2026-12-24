@@ -1,7 +1,6 @@
-//! Translation for spec §17: users and groups (phase 5: §17.1, the credential queries; phase 6:
-//! §17.2, changing them; phase 10: §17.3–17.6, the user, group, shadow and gshadow databases,
-//! the login name, login shells and login accounting, and `initgroups`). The C conventions of
-//! the phase-10 functions are in `crate::users`.
+//! Translation for spec §17: users and groups (§17.1 credential queries, §17.2 changing
+//! credentials, and §17.3–17.6 user/group/shadow/gshadow databases, login name, login shells,
+//! login accounting, and `initgroups`, whose C conventions live in `crate::users`).
 //!
 //! The ID queries cannot fail and return the `Sys` values directly; `getgroups`' count query
 //! and `group_member` are in `niji_legacy::cred_compat`.
@@ -593,7 +592,7 @@ pub extern "C" fn logwtmp(line: *const c_char, name: *const c_char, host: *const
 }}
 
 // ------------------------------------------------------------------------------ login_tty (§19.4)
-// Phase 10 for `getlogin`'s needs; the terminal work is `niji::term::login` (phase 11): a
+// The terminal work is `niji::term::login`: a
 // caller that already leads a session keeps it, and nothing changes when `fd` is no terminal.
 
 export! { "GLIBC_2.34";

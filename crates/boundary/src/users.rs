@@ -1,4 +1,4 @@
-//! The C conventions of spec §17.2 (`initgroups`) and §17.3–17.6 (phase 10): the `_r` packing
+//! The C conventions of spec §17.2 (`initgroups`) and §17.3–17.6: the `_r` packing
 //! protocol, the library-owned records of the non-`_r` forms, the stream forms, the
 //! process-wide cursors, `getpass` and `getlogin` (`login_tty` is `niji::term::login`). The
 //! formats are `niji::users`; the database files, cursors and login accounting
@@ -15,7 +15,7 @@
 //! exits): a call overwrites the previous result of the same kind in the same thread only. They
 //! return NULL with `errno` for an error, `ENOENT` at the end of a stream, and NULL with `errno`
 //! unchanged at the end of an enumeration (as the reference: the `errno = 0; loop; check errno`
-//! idiom, owner ruling 2026-10-22, #409) and for a record that is not there.
+//! idiom) and for a record that is not there.
 
 use core::sync::atomic::{AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
@@ -123,10 +123,10 @@ pub(crate) const REGEX_USIZE: usize = 39;
 /// The lazy-DFA state store of a `regexec` call (D-14.12): one fixed block per thread, freed at
 /// thread exit with the others. Groundwork only; no search requests it yet.
 pub(crate) const REGEX_DFA: usize = 40;
-/// The libresolv compat `_gethtby*` / `_gethtent` entry: its own block, not [`HOST`]'s (LG-7,
-/// observed: the reference's result is never `gethostbyname`'s buffer).
+/// The libresolv compat `_gethtby*` / `_gethtent` entry: its own block, not [`HOST`]'s
+/// (observed: the reference's result is never `gethostbyname`'s buffer).
 pub(crate) const HT_HOST: usize = 41;
-/// The libresolv compat `res_gethostby*` entry: one block for the three, not [`HOST`]'s (LG-7,
+/// The libresolv compat `res_gethostby*` entry: one block for the three, not [`HOST`]'s (
 /// observed: the three return one buffer, never `gethostbyname`'s).
 pub(crate) const RES_HOST: usize = 42;
 /// The ONC RPC client's `rpc_createerr` record (§29.1, `__rpc_thread_createerr`).
@@ -244,7 +244,7 @@ pub(crate) fn block_addr(kind: usize, need: usize) -> KResult<usize> {
     with_table(|t| block_addr_in(t, kind, need))?
 }
 
-/// [`block_addr`] in the libresolv product (LIBRESOLV-OWN-CODE): the C library's, through its
+/// [`block_addr`] in the libresolv product: the C library's, through its
 /// private entry, so the blocks stay in the thread's one table (freed when the thread exits).
 #[cfg(all(feature = "libresolv", not(feature = "runtime")))]
 pub(crate) fn block_addr(kind: usize, need: usize) -> KResult<usize> {
@@ -254,7 +254,7 @@ pub(crate) fn block_addr(kind: usize, need: usize) -> KResult<usize> {
     }
 }
 
-/// [`block_addr`] for libresolv.so.2's code (LIBRESOLV-OWN-CODE): the address, 0 without memory
+/// [`block_addr`] for libresolv.so.2's code: the address, 0 without memory
 /// or for a kind that does not exist.
 #[cfg_attr(not(feature = "runtime"), allow(dead_code))] // the private entry is a product export
 pub(crate) fn block_addr_or_zero(kind: usize, need: usize) -> usize {
@@ -368,7 +368,7 @@ pub(crate) fn found(r: KResult<Option<KResult<usize>>>) -> KResult<usize> {
 }
 
 /// An enumeration's non-`_r` result: `Ok(0)` (NULL, `errno` unchanged) at the end, as the
-/// reference leaves it (#409).
+/// reference leaves it.
 pub(crate) fn next_entry(r: KResult<Option<KResult<usize>>>) -> KResult<usize> {
     r?.unwrap_or(Ok(0))
 }
@@ -1211,7 +1211,7 @@ const L_CUSERID: usize = 9;
 /// NULL, in the calling thread's `getlogin` block (D-C0.2; cuserid(3): the string may be
 /// overwritten by `getlogin`). Without an entry: NULL for NULL and an empty string in `s` (only
 /// its first byte written), `errno` untouched, as `getpwuid`'s "not found" (the reference's
-/// answers, probed 2026-10-04 in a user namespace and over a fixture database,
+/// answers, probed in a user namespace and over a fixture database,
 /// `spec/behaviour/users.md`); a lookup that fails is NULL with its error. The result's address.
 pub fn cuserid(s: usize) -> KResult<usize> {
     let mut name = [0u8; L_CUSERID];

@@ -1,7 +1,6 @@
 //! Error text and diagnostic lines (spec §2.2, §2.3; D-2.2, D-2.3): `strerror`, `strerror_r`
 //! (GNU and XSI), `strerrorname_np`, `strerrordesc_np`, `perror`, and the `err`/`warn` and
-//! `error`/`error_at_line` families. The texts are the reference library's C-locale texts:
-//! message catalogs arrive with gettext (phase 13).
+//! `error`/`error_at_line` families. The texts are the reference library's C-locale texts.
 //!
 //! `strerror_r`, `perror` and the families were rewritten under the clean-room rules
 //! (implementation plan §1.4, items 6 and 7) from the spec and `spec/behaviour/diagnostics.md`.
@@ -237,7 +236,7 @@ const NO_LAST: usize = usize::MAX;
 /// file name's bytes, its length ([`NO_LAST`] for none) and the line; under [`LAST_LOCK`].
 static LAST_NAME: [AtomicU8; LAST_FIXED] = [const { AtomicU8::new(0) }; LAST_FIXED];
 /// The name's bytes past [`LAST_FIXED`], eight to a word (zero-padded), in chunks mapped when
-/// a longer name first needs them: the name has no limit but memory (LIMITS-CONFIG-SMALL).
+/// a longer name first needs them: the name has no limit but memory.
 static LAST_MORE: Chunks = Chunks::new();
 static LAST_LEN: AtomicUsize = AtomicUsize::new(NO_LAST);
 static LAST_LINE: AtomicU32 = AtomicU32::new(0);

@@ -12,17 +12,18 @@
 //!   library (D-X.5).
 //! * The version string names the symbol's version node (spec Appendix B). It is recorded in
 //!   the documentation of the function; the products' version script is generated from
-//!   `spec/abi/versions.tsv` (phase 4).
+//!   `spec/abi/versions.tsv`.
 
 /// Define one exported C function (see the module documentation). `export! { runtime "V"; ... }`
-/// exports only with feature `runtime`; `export! { asm "V"; ... }` never exports (the symbol is
-/// the assembly's, D-4.22 COPY-FILL; the function is its tests' Rust twin); the process-runtime symbols (`__libc_start_main`, `exit`,
-/// `__errno_location`, ...) that are meaningful only in a process libniji started.
+/// exports only with feature `runtime` (the process-runtime symbols `__libc_start_main`, `exit`,
+/// `__errno_location`, ... that are meaningful only in a process libniji started);
+/// `export! { asm "V"; ... }` never exports (the symbol is the assembly's, D-4.22; the function
+/// is its tests' Rust twin).
 /// `export! { libm "V"; ... }` exports only with feature `libm` (the `libm` product's own
 /// symbols), and `export! { libc_libm "V"; ... }` with either feature (the math functions glibc
 /// exports from both `libc.so.6` and `libm.so.6`, such as `frexp`; D-10.7).
 /// `export! { libc_libresolv "V"; ... }` exports with feature `export` (libc.a) or `libresolv`
-/// (libresolv.so.2's own code, LIBRESOLV-OWN-CODE).
+/// (libresolv.so.2's own code).
 #[macro_export]
 macro_rules! export {
     (libm $version:literal; $(#[$meta:meta])* pub extern "C" fn $name:ident($($arg:ident: $ty:ty),* $(,)?) $(-> $ret:ty)? $body:block) => {

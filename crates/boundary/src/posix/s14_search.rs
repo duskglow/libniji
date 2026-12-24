@@ -1,15 +1,14 @@
 //! Translation for spec §14: sorting, searching and pattern matching.
 //!
-//! Phase 2 covers §14.1–§14.6: arrays (`qsort`, `bsearch`, `lfind`, `lsearch`), trees, hash
-//! tables and queues. Their nodes live in caller-visible memory reached through
-//! `niji_legacy::search_c` (allocated with the caller's `malloc`). Phase 12 adds the regular
-//! expressions (§14.9: the POSIX, GNU and BSD interfaces, through `crate::regex`) and `fnmatch`,
-//! `glob` and `wordexp` (§14.7, §14.8, §14.10, through `crate::patterns`). `glob` and `glob64`
-//! are the current contract, `glob@@GLIBC_2.27`; the compat `glob@GLIBC_2.2.5` comes with
-//! phase 15 (its ledger).
+//! §14.1–§14.6 cover arrays (`qsort`, `bsearch`, `lfind`, `lsearch`), trees, hash tables and
+//! queues; their nodes live in caller-visible memory reached through `niji_legacy::search_c`
+//! (allocated with the caller's `malloc`). Regular expressions (§14.9: POSIX, GNU and BSD
+//! interfaces) go through `crate::regex`; `fnmatch`, `glob` and `wordexp` (§14.7, §14.8, §14.10)
+//! go through `crate::patterns`. `glob` and `glob64` implement the `GLIBC_2.27` contract, with
+//! compat `glob@GLIBC_2.2.5` exported via `niji_compat_glob`.
 //!
 //! A C++ exception thrown by a comparator, tree action or `tdestroy`'s free routine reaches
-//! the C caller, as in glibc (OD-6 revised, D-14.6). Only `qsort`/`qsort_r` have state to clean
+//! the C caller, as in glibc (D-14.6). Only `qsort`/`qsort_r` have state to clean
 //! up (`sort_guarded` frees their buffer); all of them compare before they change anything.
 
 use niji_abi::callback::{ActionCtxFn, ActionFn, CompareCtxFn, CompareFn, FreeFn, GlobErrFn, GlobT};
@@ -24,7 +23,7 @@ use crate::regex::{self, GnuArgs};
 use crate::ret;
 use crate::strz;
 
-/// `<regexp.h>` `step`/`advance` (LG-10 deferred; compat only; owner ruling R6, 2026-11-04):
+/// `<regexp.h>` `step`/`advance` (compat-only stubs):
 /// stubs. Neither inspects its arguments: both return 0 (no match) and leave `*loc1`, `*loc2`
 /// and `locs` untouched. The generated stubs (`xtask/src/compat.rs` `LOADS`) and the exported
 /// `loc1`/`loc2`/`locs` objects are unchanged.
@@ -48,7 +47,7 @@ pub extern "C" fn niji_compat_advance(_string: *const c_char, _expbuf: *const c_
 mod regexp_h_tests {
     use super::*;
 
-    /// `step`/`advance` are stubs (owner ruling R6; no spec clause beyond the ruling,
+    /// `step`/`advance` are stubs (no spec clause;
     /// `spec/behaviour/regexp-h.md`): whatever the arguments, the result is 0 and neither
     /// `*loc1` nor `*loc2` is written. Table: (string, expbuf, with-outputs).
     #[test]
@@ -86,7 +85,7 @@ pub extern "C" fn qsort_r(base: *mut c_void, n: size_t, size: size_t, cmp: Optio
     ret::unit(conv::req(cmp).and_then(|f| unsafe { conv::elements_mut(base, n, size) }.map(|b| sort_guarded(|s| search_c::qsort(b, size, ByOffsetCtx(f, arg), s)))))
 }}
 
-/// `qsort`'s comparator on elements named by byte offset (QSORT-COMPARE-TRAIT): the pointers
+/// `qsort`'s comparator on elements named by byte offset: the pointers
 /// are formed from the array's base without slicing, so a comparison costs no bounds checks.
 struct ByOffset(CompareFn);
 
@@ -137,7 +136,7 @@ impl SortCompare for ByOffsetCtx {
     }
 }
 
-/// Sort in a guard frame (OD-6 revised): if the comparator throws, the elements a merge holds
+/// Sort in a guard frame: if the comparator throws, the elements a merge holds
 /// in its buffer go back into the array (which stays a permutation of its elements, as in
 /// glibc) and the heap buffer is freed.
 fn sort_guarded(sort: impl FnOnce(&mut SortScratch)) {
@@ -276,7 +275,7 @@ pub extern "C" fn glob64(pattern: *const c_char, flags: c_int, errfunc: Option<G
 
 crate::internal_entry! {
 /// `glob@GLIBC_2.2.5` and `glob64@GLIBC_2.2.5`: with `GLOB_ALTDIRFUNC`, existence is checked
-/// with `gl_stat` (LG-2, the plan's ledger). Exported only under those compat versions.
+/// with `gl_stat`. Exported only under those compat versions.
 pub extern "C" fn niji_compat_glob(pattern: *const c_char, flags: c_int, errfunc: Option<GlobErrFn>, pglob: Option<&mut GlobT>) -> c_int {
     // UNSAFE(slice) SAFETY: pattern is a NUL-terminated string (§14.8).
     patterns::glob_2_2_5(unsafe { strz::strz(pattern) }, flags, errfunc, pglob)

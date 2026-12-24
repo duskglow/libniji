@@ -1,4 +1,4 @@
-//! `backtrace`, `backtrace_symbols` and `backtrace_symbols_fd` (spec §2.7; D-2.7, IP-27),
+//! `backtrace`, `backtrace_symbols` and `backtrace_symbols_fd` (spec §2.7; D-2.7),
 //! written from the spec and `spec/behaviour/backtrace.md`.
 //!
 //! A trace is unwound by `niji_rt::unwind` from the registers `getcontext`'s primitive

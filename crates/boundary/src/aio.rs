@@ -10,7 +10,7 @@
 //! from `kernel.io_uring_disabled` or a seccomp filter, `ENOSYS`, `EACCES`, `ENOMEM`, an older
 //! kernel) selects the workers, silently.
 //!
-//! **When io_uring is not tried** (owner ruling 2026-10-04, D-11.11): the workers are chosen
+//! **When io_uring is not tried** (D-11.11): the workers are chosen
 //! without touching io_uring when the process runs in secure-execution mode (`AT_SECURE`), when
 //! a seccomp filter is installed on the calling thread (a filter that kills on a system call it
 //! does not list would kill the process at `io_uring_setup`, where no fallback can catch it),
@@ -60,7 +60,7 @@
 //! the kernel gives `pread` for such a count (observed on Linux 6.8, x86-64; the reference reports
 //! `EFAULT` for counts above `SSIZE_MAX` and transfers for `INT_MAX + 1`).
 //!
-//! **Transfers the ring does not take** (kernel-5.10 validation, 2026-10-05). While the ring
+//! **Transfers the ring does not take.** While the ring
 //! runs, a read or write on a descriptor that is not a regular file or a block device (a pipe,
 //! a socket, a character device) runs on a worker with `read`/`write` instead: io_uring has
 //! differed from the system calls there (Linux 5.10 refuses `RWF_NOWAIT` on a pipe with
@@ -80,14 +80,14 @@
 //! `SIGEV_THREAD` calls the function with the value on a new thread, made with a copy of
 //! `sigev_notify_attributes` taken at submission (stack size, stack address, guard size,
 //! scheduling, affinity: POSIX's "as if" a thread created with those attributes), always
-//! detached (POSIX leaves a joinable attribute undefined; the reference makes it joinable;
-//! owner ruling 2026-10-04), with no signal blocked (as the reference). A caller-supplied stack
+//! detached (POSIX leaves a joinable attribute undefined; the reference makes it joinable),
+//! with no signal blocked (as the reference). A caller-supplied stack
 //! serves every request notified with it, one notification at a time (`crate::stacks`):
 //! requests completing together notify one after another, each starting once the previous
 //! thread on the stack has left it. A `SIGEV_THREAD` notification whose thread cannot be
 //! started (a thread limit, memory), at once or after waiting for its stack, keeps its block and
 //! is retried with the timers' back-off by the timers' helper (`timer::retry_soon`,
-//! [`retry_due`]; owner ruling #680, extending #269): delivered late, once per request, never
+//! [`retry_due`]): delivered late, once per request, never
 //! lost (glibc drops it: a deliberate difference, D-11.11); the helper is made with the first
 //! `SIGEV_THREAD` request or list (`timer::retry_helper`). `SIGEV_NONE` and any other kind:
 //! nothing. A `lio_listio(LIO_NOWAIT)` list notifies once when
@@ -576,7 +576,7 @@ fn deliver(al: Alloc<'_>, x: &Notice) {
         K_THREAD => {
             let ev = block_event(x.block);
             // Always detached, whatever the attributes say (POSIX leaves a joinable one
-            // undefined; nobody could join it: owner ruling 2026-10-04). On a caller-supplied
+            // undefined; nobody could join it). On a caller-supplied
             // stack it may start later (`crate::stacks`): the block waits for it.
             if stacks::launch(al, event(ev, E_ATTR), 0, notification_addr(), x.block).is_err() {
                 {
@@ -687,7 +687,7 @@ extern "C" fn notification(block: usize) -> usize {
 
 /// A notification of `start(arg)` that waited for its caller-supplied stack and then could not
 /// be started (`crate::stacks`): for an AIO notification, its block is kept and the notification
-/// retried, as when the thread cannot be made at once ([`deliver`]; owner ruling #680, D-11.11;
+/// retried, as when the thread cannot be made at once ([`deliver`], D-11.11;
 /// the reference drops one whose thread it cannot create). The request itself has completed:
 /// `aio_error` and `aio_return` report it.
 pub(crate) fn abandoned(start: usize, arg: usize) {
@@ -871,7 +871,7 @@ fn ready_push_front(a: usize) {
         l.tail.store(a, Relaxed);
     }
     l.len.fetch_add(1, Relaxed);
-    crate::sys::mark_aio_used(); // the direct close now takes the Rust path (CANCEL-FAST-2)
+    crate::sys::mark_aio_used(); // the direct close now takes the Rust path
     PENDING.fetch_add(1, Relaxed);
     put(rec(a), R_STATE, ST_READY);
 }
@@ -1317,7 +1317,7 @@ fn enqueue(al: Alloc<'_>, q: &Req, g: usize) -> KResult<()> {
         let gw = group(g);
         put(gw, G_REMAINING, w(gw, G_REMAINING).saturating_add(1));
     }
-    crate::sys::mark_aio_used(); // the direct close now takes the Rust path (CANCEL-FAST-2)
+    crate::sys::mark_aio_used(); // the direct close now takes the Rust path
     PENDING.fetch_add(1, Relaxed);
     insert(na, a);
     schedule(na);
@@ -1886,9 +1886,9 @@ fn ring_open<K: Uring>(k: &K) -> KResult<()> {
         }
     }
     let (fd, p) = made?;
-    // Kept for the life of the process: never a standard descriptor (validation T12).
+    // Kept for the life of the process: never a standard descriptor.
     let fd = niji::io::above_standard(k, Fd::new(fd))?.raw();
-    crate::sys::mark_aio_used(); // the direct close now takes the Rust path (CANCEL-FAST-2)
+    crate::sys::mark_aio_used(); // the direct close now takes the Rust path
     RING_FD.store(fd, Release);
     let r = ring_map(k, fd, &p);
     if r.is_err() {
@@ -1928,7 +1928,7 @@ fn ring_map<K: Uring>(k: &K, fd: i32, p: &[u32; 30]) -> KResult<()> {
         return Err(Errno::ENOSYS);
     }
     let ev = niji::io::above_standard(k, k.eventfd2(0, EFD_NONBLOCK | EFD_CLOEXEC)?)?;
-    crate::sys::mark_aio_used(); // the direct close now takes the Rust path (CANCEL-FAST-2)
+    crate::sys::mark_aio_used(); // the direct close now takes the Rust path
     EVENT_FD.store(ev.raw(), Release);
     k.fcntl_int(Fd::new(fd), FcntlInt::SetFd, 1)?;
     let idx = |byte: u32| usz(byte) / 4;

@@ -468,8 +468,8 @@ const NODE_MASK_WORDS: usize = 16;
 /// per process, on the first heap slow path of start-up, and the build's traced text order puts a
 /// function where start-up first runs it. The generic entry is also where every fork child returns
 /// from `clone` and every exit issues `exit_group`; first run here, it sits in the first 64 KiB
-/// text window with `set_robust_list`, so a fork child faults that window once (HEAP-FIRST-USE-7:
-/// first run only at the first stdout write, it fell one window later, fork child 6 > bound 5).
+/// text window with `set_robust_list`, so a fork child faults that window once (running it only
+/// at the first stdout write would place it one window later and add a fork-child fault).
 pub(crate) fn allowed_node_count() -> KResult<u32> {
     let mut mask = [0u64; NODE_MASK_WORDS];
     let maxnode = (NODE_MASK_WORDS * 64 + 1) as i64;

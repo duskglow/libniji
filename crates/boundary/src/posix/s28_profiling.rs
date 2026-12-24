@@ -1,4 +1,4 @@
-//! Translation for spec §28: profiling and instrumentation (PROFILING-GMON).
+//! Translation for spec §28: profiling and instrumentation.
 //!
 //! The data model is `niji::prof`. `mcount`/`_mcount`/`__fentry__` are assembly
 //! (csys/src/machine/mcount.S) that save the argument registers and call
@@ -7,7 +7,7 @@
 //! interrupted pc from the ucontext. `monstartup` maps the histogram and the arc table once and
 //! never unmaps them, so a late `mcount` never touches freed memory. gmon.out holds link-time
 //! pcs: the executable's load bias is subtracted from every pc written (0 for a non-PIE; a PIE's
-//! load address), so gprof matches them with the executable's symbols (probe-settled, SL-CRT-2).
+//! load address), so gprof matches them with the executable's symbols (probe-settled).
 
 use core::sync::atomic::{compiler_fence, fence, AtomicBool, AtomicI32, AtomicU16, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release, SeqCst}};
 

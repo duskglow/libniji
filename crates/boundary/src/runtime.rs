@@ -1,4 +1,4 @@
-//! `__libc_start_main` (IP-9; spec §1.1): the products' process start, in the order
+//! `__libc_start_main` (spec §1.1): the products' process start, in the order
 //! `niji_rt::start` documents. Only in the products (feature `runtime`): a process the host C
 //! library started must never run it.
 //!
@@ -167,12 +167,12 @@ fn initial_thread<const PIE: bool>(aux: &Auxv<'_>) -> (start::Program, Option<bo
     (prog, pie)
 }
 
-/// A static program's RELRO segment becomes read-only (STATIC-RELRO, D-1.13): the start-up
-/// writes to it are done (a static PIE relocated itself in `initial_thread`, D-27.10; the
-/// program's own `IRELATIVE` entries were applied by `apply_irelative` or the relocator's pass 2,
-/// and their target words lie in `.got` inside RELRO), and nothing after it writes there.
-/// A dynamically linked program's segments are its loader's (phase 14). The range comes from
-/// the one header pass `initial_thread` made (STATIC-RELRO-2: no second walk of the headers or
+/// A static program's RELRO segment becomes read-only (D-1.13): the start-up writes to it are
+/// done (a static PIE relocates itself in `initial_thread`, D-27.10; the program's own
+/// `IRELATIVE` entries are applied by `apply_irelative` or the relocator's pass 2, and their
+/// target words lie in `.got` inside RELRO), and nothing after it writes there.
+/// A dynamically linked program's segments are owned by its loader. The range comes from the
+/// single header pass in `initial_thread` (no second walk of the headers or
 /// the auxiliary vector on the start-up path). A `PT_GNU_RELRO` that spans two writable
 /// segments with an unmapped page between them makes that one call fail (D-27.25): only then
 /// does `relro_by_segment` walk the headers again, so the usual start carries nothing more
@@ -237,7 +237,7 @@ const R_X86_64_IRELATIVE: usize = 37;
 /// go through `bootstrap::irelative` instead), so the offsets and resolver addresses are absolute. Runs after the CPU paths are chosen (a resolver
 /// may call the library), before any constructor, and before the program's RELRO is protected
 /// (the target words lie in `.got`, which RELRO covers).
-// LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+// Always inlined so its code stays inside the keyed start-up caller across build profiles.
 #[inline(always)]
 fn apply_irelative() {
     #[inline(always)]
@@ -292,7 +292,7 @@ fn run_array(start: usize, end: usize, argc: c_int, argv: usize, envp: usize) {
 
 /// A static program's destructors, registered at startup as one exit entry: `.fini_array`
 /// in reverse, then `_fini`.
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -351,7 +351,7 @@ fn publish(argv_addr: usize, n_args: usize, envp: usize, stack_end: usize) {
     ffi::__libc_stack_end.store(stack_end, Release);
 }
 
-/// COMPAT-19 at start (D-27.66, ruling #6941), from [`early_init`] and only when `GLIBC_TUNABLES`
+/// COMPAT-19 at start (D-27.66), from [`early_init`] and only when `GLIBC_TUNABLES`
 /// sets `niji.compat.execstack=1` in a process that is not secure: `ld.so` read the same string
 /// and accepted every start object asking for an executable stack (it refuses such an object
 /// otherwise, so an object asking is one accepted). When one asks, the initial thread's stack and
@@ -421,7 +421,7 @@ pub fn early_init(info: usize) {
     // SAFETY: `ld.so` passes the address of a live, aligned `StartInfo` on its stack for the call
     // (design §14); NULL is ignored.
     let Some(info) = (unsafe { core::ptr::with_exposed_provenance::<niji_rt::start::private::StartInfo>(info).as_ref() }) else { return };
-    // First, before the library's first allocation (ruling #7583): relocation is done, so a
+    // First, before the library's first allocation: relocation is done, so a
     // replacing `malloc` family is now reachable; every later allocation of the library's own
     // goes through it.
     crate::caller_alloc::decide_route();
@@ -438,23 +438,23 @@ pub fn early_init(info: usize) {
     // threads this library creates register theirs at the same offset (D-27.26).
     crate::thread::set_loader_rseq(info.rseq_size != 0);
     // The loader's per-thread TLS interface: new threads get every initially loaded module's
-    // block from it (DL-15, design §7).
+    // block from it (design §7).
     crate::thread::set_loader_tls(info.tls_size, info.tls_align, info.tls_init, info.tls_release);
-    // The loader's `dlopen` entry (DL-16a): `dlopen` calls it; without one it fails with a text.
+    // The loader's `dlopen` entry: `dlopen` calls it; without one it fails with a text.
     crate::posix::s27_dynlink::LOADER_DLOPEN.store(info.dlopen, Release);
-    // Its `dlsym`/`dlvsym` entry (DL-16b), likewise.
+    // Its `dlsym`/`dlvsym` entry, likewise.
     crate::posix::s27_dynlink::LOADER_DLSYM.store(info.dlsym, Release);
     // Its note of the program's COPY of the legacy ctype objects (D-5.13), read by `setlocale`
     // through `conv::loader_ctype_copies` (0: the program copies none).
     crate::locale::LOADER_CTYPE_COPIES.store(info.ctype_copies, Release);
-    // Its readers and its `fork` step (DL-16c): `dl_iterate_phdr` and `_dl_find_object` see every
+    // Its readers and its `fork` step: `dl_iterate_phdr` and `_dl_find_object` see every
     // loaded object, `dlopen`'d ones included.
     crate::posix::s27_dynlink::LOADER_ITERATE.store(info.dl_iterate, Release);
     crate::posix::s27_dynlink::LOADER_FIND.store(info.dl_find_object, Release);
     crate::posix::s27_dynlink::LOADER_FORK.store(info.dl_fork, Release);
-    // Its `dlclose` entry (DL-17).
+    // Its `dlclose` entry.
     crate::posix::s27_dynlink::LOADER_DLCLOSE.store(info.dlclose, Release);
-    // Its `dladdr`/`dladdr1` and `dlinfo` entries (DL-18), likewise.
+    // Its `dladdr`/`dladdr1` and `dlinfo` entries, likewise.
     crate::posix::s27_dynlink::LOADER_DLADDR.store(info.dladdr, Release);
     crate::posix::s27_dynlink::LOADER_DLINFO.store(info.dlinfo, Release);
     // Its `thread_local` destructor pin (spec s1_2_c_6): `__cxa_thread_atexit_impl` takes one.
@@ -516,7 +516,7 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     if let Ok(tid) = CSys.set_tid_address(tid_word) {
         tid_word.store(u32::try_from(tid).unwrap_or(0), Relaxed);
     }
-    // Threads need the loader's TLS interface (DL-15): without it, as under another loader.
+    // Threads need the loader's TLS interface: without it, behave as under another loader.
     if !crate::thread::loader_tls_ready() {
         crate::thread::forbid();
     }
@@ -534,10 +534,10 @@ fn start_under_niji_ld(main: Option<Main>, argc: c_int, argv_addr: usize, init: 
     crate::heap::read_at_start();
     // The default thread stack size from `RLIMIT_STACK`, for the same reason (D-22.31).
     crate::thread::read_at_start();
-    // rseq stays with the loader (DL-13): libc registers no area of its own here.
+    // rseq stays with the loader: libc registers no area of its own here.
     crate::thread::RSEQ_OWNED.store(false, Release);
     crate::thread::init_initial(false);
-    // The internal signal's handler is installed by the first thread creation (D-20.1, #7075).
+    // The internal signal's handler is installed by the first thread creation (D-20.1).
     // 5. Termination, then the program's initialisation.
     if let Some(f) = rtld_fini {
         process::register(process::entry(ATEXIT, addr0(f), 0, 0));
@@ -631,21 +631,20 @@ pub(crate) fn shstk_off_everywhere() {
 
 /// `__libc_start_main(main, argc, argv, init, fini, rtld_fini, stack_end)`; with `PIE`, the
 /// static-PIE start `niji-rcrt1.o` calls (`niji_start_main_static_pie`, D-27.10).
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c_char, init: Option<Fn0>, fini: Option<Fn0>, rtld_fini: Option<Fn0>, stack_end: *mut c_void) -> ! {
     // libniji's `ld.so` ran steps 1-4 already (D-27.24). It passes its termination function, so a
-    // set flag is taken without the thread-pointer query below (one system call per dynamic start,
-    // DYN-START-QUICK); a static program (the kernel's NULL `rtld_fini`) never tests the flag.
+    // set flag is taken without the thread-pointer query below (saves one system call per dynamic
+    // start); a static program (the kernel's NULL `rtld_fini`) never tests the flag.
     if rtld_fini.is_some() && EARLY_DONE.load(Acquire) {
         start_under_niji_ld(main, argc, argv.expose_provenance(), init, rtld_fini)
     }
     // 1. The initial thread: a static program has no thread pointer yet.
     // ARCH(x86_64): static-or-dynamic test through ARCH_GET_FS; aarch64 reads TPIDR_EL0 (A-4).
-    // A failed query reads as 0 (static), as before; the one-word test keeps the static start's
-    // cost where it was before the `rtld_fini` test above (DYN-START-QUICK-2).
+    // A failed query reads as 0 (static); the one-word test avoids extra static-start overhead.
     let static_program = crate::sys::thread_pointer_or_zero() == 0;
     // The same test for a start whose `rtld_fini` is NULL; a static program never tests the flag.
     if !static_program && EARLY_DONE.load(Acquire) {
@@ -674,7 +673,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         crate::thread::set_tls_image(prog.tls);
         relro = prog.relro;
     } else {
-        // Another `ld.so` owns the modules' TLS: no threads until phase 14 (D-22.10).
+        // Another `ld.so` owns the modules' TLS: thread creation is forbidden here (D-22.10).
         crate::thread::forbid();
     }
     // UNSAFE(slice): the initial thread's block is mapped once at startup and never recycled.
@@ -770,7 +769,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     }
     // The program's start-up x87 control word (D-10.5): a dynamic program that defines its own
     // `__fpu_control` starts with it, before any of its code runs. A static program keeps the
-    // default even when it defines the name, as under glibc (probe-settled, #812).
+    // default even when it defines the name, as under glibc (probe-settled).
     if !static_program {
         let cw = ffi::niji_link_fpu_control();
         // ARCH(x86_64): x87 control word reset at start-up; FPCR on aarch64 (A-9)
@@ -779,7 +778,7 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
         }
     }
     // NULL folding in the copy and fill entries (D-4.22): only while page zero cannot be mapped.
-    // Decided lazily at the first small copy or fill (`dispatch::resolve_fold`, STARTUP-1).
+    // Decided lazily at the first small copy or fill (`dispatch::resolve_fold`).
     // The C `malloc` family's `M_PERTURB` from `glibc.malloc.perturb` or `MALLOC_PERTURB_`
     // (§3.2; both removed in a secure process).
     crate::heap::perturb_from_start(tunables_value.and_then(|v| crate::heap::tunables_from_start(v, secure)));
@@ -795,13 +794,13 @@ pub fn start<const PIE: bool>(main: Option<Main>, argc: c_int, argv: *mut *mut c
     crate::thread::RSEQ_OWNED.store(static_program && tunables.rseq != Some(false), Release);
     crate::thread::init_initial(static_program);
     // The internal signal (D-20.1): cancellation requests and the setxid broadcast. Its handler
-    // is installed by the first thread creation (owner ruling #7075), not here.
+    // is installed by the first thread creation, not here.
     // The standard streams are set up at first use; with the heap exhausted then, their slots
     // come from the library's reserve (T22, D-12.17), so an empty program maps no heap.
 
     // The RELRO segment of a static program becomes read-only before any constructor runs
     // (where the reference library's strace shows its `mprotect`).
-    // `relro` is `None` for a dynamically linked program (its loader's, phase 14).
+    // `relro` is `None` for a dynamically linked program (protected by its loader).
     protect_relro(relro);
 
     // 5. Destructors, then constructors.

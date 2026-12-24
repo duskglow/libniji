@@ -1,11 +1,11 @@
-//! STARTUP-READ-CONSTANTS: the names that start-up and the first `setlocale`/`getopt` read
+//! The names that start-up and the first `setlocale`/`getopt` read
 //! (environment variables, vDSO symbols and their version), kept together in one static.
 //!
 //! The kernel maps a file page with its neighbours in the same 64 KiB window, so every
 //! read-only window that start-up reads costs one page fault. As separate literals, these names
 //! sat wherever code generation put them in `.rodata`. Unrelated code growth then moved one of
-//! them into another window (`env_find` read two names on either side of a window boundary,
-//! TIMER-SIGEV-THREAD-NOSPAWN-4). Here they share [`STARTUP_NAMES`]. Its alignment is at least
+//! them into another window (e.g. `env_find` reading two names across a window boundary).
+//! Here they share [`STARTUP_NAMES`]. Its alignment is at least
 //! its size, so it never crosses a 64 KiB boundary. `cargo xtask so` renames its section to
 //! `.rodata1` in `libc.a` (`hottext::group`). GNU ld's default script places that section right
 //! after `.rodata`, away from code-dependent neighbours; other linkers keep it with the

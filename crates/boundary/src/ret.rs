@@ -1,4 +1,4 @@
-//! Result conversion for exports (IP-12): the pure `niji_abi::ret` encoders plus storing the
+//! Result conversion for exports: the pure `niji_abi::ret` encoders plus storing the
 //! error in the calling thread's `errno`, pointer results, and the S6 rule (a contract violation
 //! where the C interface has no error channel is a diagnostic plus abort, never UB).
 
@@ -36,7 +36,7 @@ pub fn ssize(r: KResult<usize>) -> ssize_t {
     finish(enc::ssize(r))
 }
 
-/// A raw system-call result as `ssize_t` (CANCEL-FAST): a non-negative result is the value; a
+/// A raw system-call result as `ssize_t`: a non-negative result is the value; a
 /// negative one goes the general way ([`ssize`] of [`Errno::decode`]), out of line.
 #[inline]
 pub fn raw_ssize(r: i64) -> ssize_t {
@@ -49,14 +49,14 @@ fn raw_ssize_fail(r: i64) -> ssize_t {
     ssize(Errno::decode(r).map(|v| usize::try_from(v).unwrap_or(usize::MAX)))
 }
 
-/// A raw system-call result as `0` / `-1` with `errno` (CANCEL-FAST), as [`zero`] of
+/// A raw system-call result as `0` / `-1` with `errno`, as [`zero`] of
 /// [`Errno::decode`].
 #[inline]
 pub fn raw_zero(r: i64) -> c_int {
     if r >= 0 { 0 } else { zero(Errno::decode(r).map(|_| ())) }
 }
 
-/// A conversion's error as a raw system-call result (CANCEL-FAST): `-errno`.
+/// A conversion's error as a raw system-call result: `-errno`.
 #[inline]
 pub fn raw_err(e: Errno) -> i64 {
     i64::from(e.get()).wrapping_neg()
@@ -322,7 +322,7 @@ pub fn store<T>(dst: Option<&mut T>, r: KResult<T>) -> c_int {
 }
 
 /// A structure the kernel writes straight into the caller's object (`stat`, `fstatat`, `statx`):
-/// `fill` gets the object itself, so the result is not built in a temporary and copied (WL-HOT-DU-2).
+/// `fill` gets the object itself, so the result is not built in a temporary and copied.
 /// A NULL destination gets the call made into a temporary and then `EFAULT`, as [`store`] does.
 #[inline]
 pub fn store_into<T: Default>(dst: Option<&mut T>, fill: impl FnOnce(&mut T) -> KResult<()>) -> c_int {
@@ -642,7 +642,7 @@ pub fn record(r: KResult<Option<usize>>) -> ssize_t {
 
 /// `fread`/`fwrite`: the complete elements of `size` bytes moved (D-12.10); `errno` if the
 /// transfer stopped on an error. `n` is the count asked for: a whole transfer (`n` elements of a
-/// nonzero `size`) answers `n` without a division (WL-HOT-CUT: a `div` per small `fwrite` costs
+/// nonzero `size`) answers `n` without a division (a `div` per small `fwrite` costs
 /// ~25 cycles on the timing hosts); a partial one rounds down to whole elements.
 #[inline]
 pub fn elements(t: niji::stream::Transfer, size: usize, n: usize) -> usize {

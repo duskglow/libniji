@@ -1,5 +1,4 @@
-//! Translation for spec §20: signals (phase 5: §20.1–20.9, except the cancellation and
-//! set-ID uses of the internal signal, which are phase 6).
+//! Translation for spec §20: signals (§20.1–20.9).
 //!
 //! The internal signal is 32 alone (D-20.1), so `SIGRTMIN` is 33. Actions and sets are
 //! converted by `niji_legacy::signal_compat`, which never lets a C caller block, catch or see

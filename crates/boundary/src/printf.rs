@@ -428,9 +428,8 @@ fn format<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<
 
 /// [`format_at`] of the caller's own format, for [`format_routed`]: a cold call there, so the
 /// simple formats' paths keep their registers and layout (as a plain call, `%s` alone took two
-/// more instructions per call; PRINTF-NO-HEAP-2). The one-pass loop runs in this frame: through
-/// [`format_at`] and [`format_walk`] the general rows paid two more frames between the simple
-/// tier's decline and the loop (PRINTF-ONE-ENGINE-2).
+/// more instructions per call). The one-pass loop runs in this frame so the general rows do not
+/// pay extra frames between the simple tier's decline and the loop.
 #[cold]
 #[inline(never)]
 fn format_general<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
@@ -438,15 +437,15 @@ fn format_general<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
 }
 
 /// [`format`] when a stream's plan cache (D-12.21) may already know `fmt`: `kept` is its plan
-/// (lent by the cache, not copied; TAR-TV) when `route` is [`pf::Planned::Simple`];
+/// (lent by the cache, not copied) when `route` is [`pf::Planned::Simple`];
 /// [`pf::Planned::General`] is a format known not to be simple; otherwise the format is planned here.
 ///
-/// The hot dispatcher, inlined into each caller (PRINTF-NO-HEAP-3): a bare `%s` and a kept plan
+/// The hot dispatcher, inlined into each caller: a bare `%s` and a kept plan
 /// are written here; a format no plan cache holds is planned by the out-of-line
 /// [`format_planned`] (a stream's kept plan never needs it), one not simple by
-/// [`format_general`]. When the render_simple instances shared one function with these paths,
-/// its prologue (six saved registers, a 0x138-byte frame) ran for a bare `%s` too, and each
-/// change to any path moved the others' registers (PRINTF-NO-HEAP-2). A kept plan of more than
+/// [`format_general`]. Keeping `render_simple` out of these paths avoids running its prologue
+/// (six saved registers, a 0x138-byte frame) for a bare `%s` and keeps register allocation
+/// stable across paths. A kept plan of more than
 /// one conversion calls render_simple from here: through an out-of-line wrapper it took 12 more
 /// instructions per call (`fprintf_du_line`, `fprintf_ls_line`).
 #[inline(always)]
@@ -511,7 +510,7 @@ fn plan_long(fmt: &[u8], plan: &mut pf::SimpleFormat) -> bool {
 #[inline(always)]
 fn render_planned<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> KResult<usize> {
     // One conversion and its text (gawk's `"*.*%c"`, `"%lu"`): the pieces written directly, as
-    // for a kept plan, without render_simple's loop (SPRINTF-RENDER).
+    // for a kept plan, without render_simple's loop.
     if plan.is_lone() {
         if let Some(r) = render_lone(fmt, plan, ap, out) {
             return r;
@@ -549,7 +548,7 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
         }));
     }
     // Text around one right-justified integer (`%02x`, coreutils printf's `%jd`): its field
-    // built whole, the three pieces written, without render_simple's loop (PRINTF-LAYERS).
+    // built whole, the three pieces written, without render_simple's loop.
     if let Some(li) = plan.lone_int() {
         let mut buf = [0u8; pf::INT_FIELD];
         let field = li.field(niji_abi::va::VaSource::int(&mut CVa(ap)), &mut buf);
@@ -588,7 +587,7 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
 
 /// A [`pf::SimpleFormat::pair_s`] plan (ls -l's `"%s %*s "`): the text before, the first string, the text between, the
 /// second string in its field, the text after, as render_simple writes them, without its conversion loop
-/// (SPRINTF-CHK-NLINK); `None` for any other plan.
+/// directly; `None` for any other plan.
 #[inline(always)]
 fn render_pair_s<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> Option<KResult<usize>> {
     const SPACES: [u8; 16] = [b' '; 16];
@@ -656,7 +655,7 @@ fn render_pair_s<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out
 /// Copy `piece` to the front of `*rest` and keep what follows it (render_pair_s's in-place
 /// write; the room was sized to hold every piece, so the split always succeeds). The format's
 /// text between conversions and a link count are 0-2 bytes: those are stored directly, one
-/// length test each, instead of going through mem::copy's size steps (PARITY-SPRINTF-CHK-LS-2).
+/// length test each, instead of going through mem::copy's size steps.
 #[inline(always)]
 fn place(rest: &mut &mut [u8], piece: &[u8]) {
     let Some((d, after)) = core::mem::take(rest).split_at_mut_checked(piece.len()) else { return };
@@ -710,8 +709,8 @@ fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
 }
 /// [`format`] of a copy of the caller's format, which lies at `origin` (the fortified `%n` rule
 /// asks where the caller's format is, not the copy). Kept out of line: inlined into
-/// [`format_routed`] it changed the simple formats' code there (`%s:%d: %s` +14 instructions
-/// per call; PRINTF-NO-HEAP-2), and the general path's own cost dwarfs a call.
+/// [`format_routed`] it perturbs the simple formats' codegen (`%s:%d: %s` +14 instructions
+/// per call), and the general path's own cost dwarfs a call.
 #[inline(never)]
 fn format_at<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usize, out: &mut O) -> KResult<usize> {
     route::<U, O, false>(fmt, origin, flag, ap, out)
@@ -795,7 +794,7 @@ fn format_whole<U: Unit, O: Out<U>>(fmt: &[U], origin: usize, flag: i32, ap: usi
         pf::parse_into(fmt, &mut Hooks { wide: U::WIDE }, &mut parsed)?;
     } else {
         // Without registered conversions the parse stays inline; a format it does not hold
-        // takes the long path, which needs no memory either (PRINTF-NO-HEAP).
+        // takes the long path, which needs no heap memory either.
         parsed.bounded = true;
         pf::parse_into(fmt, &mut pf::Plain, &mut parsed)?;
         if parsed.more.is_some() {
@@ -997,7 +996,7 @@ impl Out<u32> for CollectWide {
     }
 }
 
-/// Bytes staged per call for an unbuffered stream (AUD-M2, D-12.20): the output goes to the
+/// Bytes staged per call for an unbuffered stream (D-12.20): the output goes to the
 /// stream in pieces of this size, the last one at the end of the call, so a short call is one
 /// `write(2)` instead of one per conversion. The reference stages 128 bytes the same way (strace:
 /// `fprintf(stderr, ...)` writes 128-byte pieces, then the rest).
@@ -1013,14 +1012,14 @@ struct ToStream<'a> {
     ext: &'a mut sc::Ext,
     error: Option<Errno>,
     stage: Option<&'a mut Stage>,
-    /// The stream's write window, held for the call (STDIO-HOT, D-12.19): a piece that fits is
+    /// The stream's write window, held for the call (D-12.19): a piece that fits is
     /// one bound check and a copy; `_IO_write_ptr` is published before any other write.
     window: sc::Window,
 }
 
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
-    /// by reference: the struct stays small, so building it moves no buffer (STDIO-HOT).
+    /// by reference: the struct stays small, so building it moves no buffer.
     fn new(file: &'a [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
         let window = sc::Window::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
@@ -1115,7 +1114,7 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
     }
     stdio::with(fp, Locking::Locked, |_, file, ext| {
         // The stream's plan cache (D-12.21), under its lock; `%s` alone has its own path.
-        // A hit lends the kept plan (no copy; TAR-TV). Cookie streams bypass the cache so
+        // A hit lends the kept plan (no copy). Cookie streams bypass the cache so
         // re-entrant `fprintf` inside a write callback cannot alias `&mut KeptPlans`.
         let plans_addr = if fmt == b"%s" || matches!(ext.kind, sc::Kind::Cookie(_)) {
             0
@@ -1329,7 +1328,7 @@ pub(crate) struct ToBuffer<'id> {
 impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        // The common case (SPRINTF-CHK-LS): the piece fits before the terminator's byte and
+        // The common case: the piece fits before the terminator's byte and
         // within the fortified size - one compare pair and the copy, inlined into the renderer
         // (the general code below cost about 33 instructions per piece of ls's `"%s %*s "`).
         let end = self.pos.saturating_add(s.len());
@@ -1377,7 +1376,7 @@ impl ToBuffer<'_> {
 /// `vsnprintf(s, maxlen, fmt, ap)` and `vsprintf` (`maxlen` `usize::MAX`); `slen` is the
 /// fortified destination size (`usize::MAX`: none). The full length is returned.
 ///
-/// Inlined into each C entry (PRINTF-NO-HEAP-3): with [`format_routed`]'s bare `%s` path in it,
+/// Inlined into each C entry: with [`format_routed`]'s bare `%s` path in it,
 /// the compiler kept this function out of line, and its call, six saved registers and argument
 /// moves cost every `snprintf` row 26 to 32 instructions per call.
 #[inline(always)]
@@ -1396,7 +1395,7 @@ pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&
         if pos >= slen {
             crate::ret::chk_fail();
         }
-        // One indexed store, not a fill of a length the compiler cannot see (PJ-20).
+        // One indexed store, not a fill of a length the compiler cannot see.
         conv::with_out_bytes(s.wrapping_add(pos), 1, |b| {
             if let Some(nul) = b.first_mut() {
                 *nul = 0;

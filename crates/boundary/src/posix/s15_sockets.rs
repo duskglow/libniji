@@ -1,5 +1,5 @@
-//! Translation for spec §15: sockets (phase 5: §15.1 lifecycle and §15.2 data transfer), and
-//! (phase 10) address conversion, interfaces, IPv6 helpers, source filters, Ethernet names and
+//! Translation for spec §15: sockets (§15.1 lifecycle and §15.2 data transfer), plus
+//! address conversion, interfaces, IPv6 helpers, source filters, Ethernet names and
 //! the `rcmd` family (§15.3–15.8), whose C conventions are in `crate::netaddr`.
 //!
 //! Addresses in are byte slices of the caller's `socklen_t`. Address results go through
@@ -524,7 +524,7 @@ pub extern "C" fn __libc_sa_len(af: c_ushort) -> c_int {
     niji_kernel::strpool::value_of(&SA_LEN, af).unwrap_or(0)
 }}
 
-// The rcmd family is a set of stubs (D-15.7, owner rulings R10/R11 2026-11-04): the
+// The rcmd family is a set of stubs (D-15.7): the
 // connecting calls fail like the secure-RPC stubs (`-1`, `errno` `EOPNOTSUPP`, D-29.4) without a
 // socket, a lookup or a write through any argument; the trust checks always deny (`-1`, `errno`
 // untouched: a refusal is an answer, not an error), so address-based trust never succeeds while a

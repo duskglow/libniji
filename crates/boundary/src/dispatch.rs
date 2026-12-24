@@ -1,5 +1,5 @@
-//! CPU-variant selection for the hot kernels (owner ruling 2026-10-08 "CPU-variant kernels",
-//! D-4.25): one decision at startup, read by the kernels as one byte.
+//! CPU-variant selection for the hot kernels (D-4.25): one decision at startup, read by the
+//! kernels as one byte.
 //!
 //! Mechanism: a flag byte in the library's data (machine/fold.S), `false` (the SSE2 baseline, valid on every x86-64
 //! CPU) until [`crate::cpu::init_with`] decides the CPU paths at startup. A kernel that has an
@@ -20,7 +20,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{O_CLOEXEC, O_RDONLY};
 
 // The flag itself lives in machine/fold.S (`niji_machine_avx2`, the fold word's line), where the
-// direct copy entry's 65-128 class reads it (COPY-128).
+// direct copy entry's 65-128 class reads it.
 use crate::ffi::niji_machine_avx2 as AVX2;
 
 /// Whether the kernels run their AVX2 builds.
@@ -30,12 +30,12 @@ pub(crate) fn avx2() -> bool {
 }
 
 niji_kernel::phase! { startup(cpu), zeroed;
-    /// Whether the `double` exp/log fast paths run their FMA builds (MATH-F64-FMA-PATH, D-10.25):
+    /// Whether the `double` exp/log fast paths run their FMA builds (D-10.25):
     /// the same mechanism as [`avx2`] (one byte, read only by Rust: `hot::exp_nearest`,
     /// `hot::log_nearest`, so it lives here rather than in fold.S). [`FMA_OFF`] (the baseline) or
     /// [`FMA_ON`]. In the C library the startup writes it (`cpu::init_with`); `libm.a` and
     /// `libm.so.6` link their own copy of this crate, whose byte that startup never sees, so the
-    /// libm product's load-time constructor writes its copy (`niji_libm_start`, D-10.50, #2920).
+    /// libm product's load-time constructor writes its copy (`niji_libm_start`, D-10.50).
     /// A math call never asks whether the byte is decided: before the constructor (a static
     /// program's own constructors linked ahead of libm's) it runs the baseline, which returns the
     /// same bits (D-10.25).
@@ -105,16 +105,16 @@ pub(crate) fn select(avx2: bool) {
     update_cmp_gates();
 }
 
-// The AVX2 flag word of the ordered compare's SSE2 long class (machine/fold.S, MEMCMP-MID-3): 128
+// The AVX2 flag word of the ordered compare's SSE2 long class (machine/fold.S): 128
 // with the AVX2 builds, else 0; `.Lcmp_sse_long` and `.Leq_huge` send an AVX2 build, after the
-// explicit NULL tests, to the assembly AVX2 long class (PARITY-MEMCMP-AVX2).
+// explicit NULL tests, to the assembly AVX2 long class.
 use crate::ffi::niji_machine_cmp_mid as CMP_MID;
-// The compare entries' 65-2048 class word (machine/fold.S, MEMCMP-MID-4, PERF-MEMCMP-TAILS): one
-// `cmp`/`ja` against it sends larger sizes to the checked or SSE2 classes. Nonzero only with both
-// folding and AVX2 on, because those classes fold the NULL test into their first 32-byte load
-// (ruling #2517 (coordinator, 2026-11-04): NULL folding to 2048 bytes). Stored by [`store_cmp_gates`].
+// The compare entries' 65-2048 class word (machine/fold.S): one `cmp`/`ja` against it sends
+// larger sizes to the checked or SSE2 classes. Nonzero only with both folding and AVX2 on,
+// because those classes fold the NULL test into their first 32-byte load (NULL folding to 2048
+// bytes). Stored by [`store_cmp_gates`].
 use crate::ffi::niji_machine_cmp_long as CMP_LONG_WORD;
-// The SSE2 65-2048 fold words (machine/fold.S, TIMING-COV-MEMCMP-NONAVX2-2, D-4.62, ruling #3592):
+// The SSE2 65-2048 fold words (machine/fold.S, D-4.62):
 // `CMP_SSE` is 2048 while folding is on without AVX2 (those sizes skip the NULL tests: the first
 // access is offset 0 of each region, page zero for a NULL), else 0; `CMP_SSE_NULL` is 0 exactly
 // then, else `usize::MAX` (above the size word, an `a` at or below it takes the checked entry, so
@@ -122,7 +122,7 @@ use crate::ffi::niji_machine_cmp_long as CMP_LONG_WORD;
 use crate::ffi::niji_machine_cmp_sse as CMP_SSE;
 use crate::ffi::niji_machine_cmp_sse_null as CMP_SSE_NULL;
 
-// The compare entries' class words (machine/fold.S, MEMCMP-EQ64 + SEQ-REGRESS): the entries add
+// The compare entries' class words (machine/fold.S): the entries add
 // them in turn to `n - 65`; a carry from WIDE sends 33-64 to the folded AVX2 blocks, a carry from
 // LOW the other folded sizes to the head probe.
 use crate::ffi::niji_machine_cmp_low as CMP_LOW;
@@ -147,7 +147,7 @@ fn update_cmp_gates() {
 /// stores; it is independent of the compare words. With folding off the word is already 0
 /// ([`drop_move_word`] runs before every fold-off store of the fold limit, and nothing else
 /// raises it), so the startup `select`, which runs before the lazy folding decision, does not
-/// touch it (NULLFOLD-COPY-MID-4: start-up instructions no more than before D-4.55).
+/// touch it (avoids extra start-up instructions, D-4.55).
 fn store_cmp_gates(fold: bool, avx2: bool) {
     if fold {
         FOLD_MOVE.store(move_word(true, avx2), Relaxed);
@@ -179,12 +179,12 @@ fn store_cmp_gates(fold: bool, avx2: bool) {
     CMP_LONG_WORD.store(long, Relaxed);
 }
 
-/// NULL folding (owner rulings 2026-10-08, D-4.22): the copy and fill entries take sizes
-/// `1..=FOLD` straight to their assembly classes (`csys/src/machine/fold.S`) with no NULL test,
-/// where a NULL faults on page zero (SIGSEGV: a NULL with a non-zero size is the caller's error,
-/// and the fault stops the process at it). Every other size, 65-128 included, keeps the explicit S6 checks in Rust (option B:
-/// no Rust code performs a deliberate NULL access); the compare and equality entries also fold
-/// 65-2048 in their AVX2 classes (ruling #2517 (coordinator, 2026-11-04), PERF-MEMCMP-TAILS; `CMP_LONG_WORD`). `0` (the start value, and the value whenever
+/// NULL folding (D-4.22): the copy and fill entries take sizes `1..=FOLD` straight to their
+/// assembly classes (`csys/src/machine/fold.S`) with no NULL test, where a NULL faults on page
+/// zero (SIGSEGV: a NULL with a non-zero size is the caller's error, and the fault stops the
+/// process at it). Every other size, 65-128 included, keeps the explicit S6 checks in Rust (no
+/// Rust code performs a deliberate NULL access); the compare and equality entries also fold
+/// 65-2048 in their AVX2 classes (`CMP_LONG_WORD`). `0` (the start value, and the value whenever
 /// page zero could be mapped) keeps the explicit checks for every size.
 ///
 /// Proof obligation (every fold relies on it): `FOLD` is nonzero only while no access in
@@ -196,13 +196,13 @@ fn store_cmp_gates(fold: bool, avx2: bool) {
 /// its own Rust code exists there, so no NULL with a nonzero size reaches an entry, and the
 /// obligation holds without the read.
 // The word itself lives in machine/fold.S (`niji_machine_fold_limit`), which reads it on every
-// call (D-4.22 COPY-FILL).
+// call (D-4.22).
 use crate::ffi::niji_machine_fold_limit as FOLD;
-// The memchr entry's gate (machine/fold.S, MEMCHR-FOLD): `isize::MAX` with folding on, else 0. Its
+// The memchr entry's gate (machine/fold.S): `isize::MAX` with folding on, else 0. Its
 // folded calls touch `[s & -64, s + 64)` first, page zero for a NULL `s`, so the same guard covers
 // them for every `n` (the module proof obligation).
 use crate::ffi::niji_machine_chr_limit as FOLD_CHR;
-// The memset entry's 65-128 class word (machine/fold.S, PARITY-MEMSET-SMALL-AVX2): `SET_MID_ON`
+// The memset entry's 65-128 class word (machine/fold.S): `SET_MID_ON`
 // with folding on, else 0. The entry tests it only for sizes above the fold limit, so it must be
 // 0 whenever the fold limit is 0 (else 1-64 would take the 65-128 class): stored 0 before the
 // fold limit drops, `SET_MID_ON` after it rises.
@@ -214,12 +214,12 @@ const SET_MID_ON: usize = 128;
 /// The folded sizes: `1..=FOLD_MAX`, the classes the entries keep inline (D-4.22).
 pub(crate) const FOLD_MAX: usize = 64;
 
-// The copy entry's 129-256 gate (machine/fold.S, NULLFOLD-COPY-MID, D-4.55, owner ruling #3304):
+// The copy entry's 129-256 gate (machine/fold.S, D-4.55):
 // `MOVE_FOLD_MAX` with folding on, with `MOVE_SSE2` added under the SSE2 build, else 0. Its folded
 // calls load `[s, s + 32)` (or 16 bytes without AVX2) before any store and store `d` first at
 // `d + 0`, and touch at most `[x, x + MOVE_FOLD_MAX)` of either region, page zero for a NULL, so
 // the module proof obligation covers them. The sign bit picks the body, so the entry reads one
-// word (NULLFOLD-COPY-MID-3): the word is positive and nonzero only while the AVX2 flag is set.
+// word: the word is positive and nonzero only while the AVX2 flag is set.
 use crate::ffi::niji_machine_move_long as FOLD_MOVE;
 
 /// The largest folded copy size: the copy entry's 129-256 class has no NULL test with folding on.
@@ -252,7 +252,7 @@ pub(crate) fn null_folded() -> bool {
 }
 
 niji_kernel::phase! { startup(cpu), zeroed;
-    /// Whether the folding decision has been taken (STARTUP-1: the `vm.mmap_min_addr` read is lazy).
+    /// Whether the folding decision has been taken (the `vm.mmap_min_addr` read is lazy).
     /// Until it is, `FOLD` is 0 and every size takes the explicit S6 checks, which is always correct.
     static FOLD_RESOLVED: AtomicBool = AtomicBool::new(false);
 }
@@ -271,15 +271,15 @@ pub(crate) fn select_null_fold(fold: bool) {
         SET_MID.store(SET_MID_ON, Relaxed);
     }
     // The portable scanners (cfg niji_portable_scan, A-8) never fold a NULL: a NULL read is UB in
-    // Rust, so their memchr takes the S6 abort for NULL with n > 0 (coordinator ruling 2026-11-04,
-    // D-4.22 PORTABLE-SCAN). The gate stays 0 there, whatever the copy and fill entries do.
+    // Rust, so their memchr takes the S6 abort for NULL with n > 0 (D-4.22).
+    // The gate stays 0 there, whatever the copy and fill entries do.
     let chr = fold && !cfg!(niji_portable_scan);
     FOLD_CHR.store(if chr { isize::MAX.unsigned_abs() } else { 0 }, Relaxed);
     update_cmp_gates();
     FOLD_RESOLVED.store(true, Relaxed);
 }
 
-/// Take the folding decision on first use (STARTUP-1): called from the explicit-check paths of the
+/// Take the folding decision on first use: called from the explicit-check paths of the
 /// copy and fill entries for sizes `1..=FOLD_MAX`, the only sizes folding could speed up. The
 /// first such call reads `vm.mmap_min_addr` (3 system calls) and later calls cost one load. Racing
 /// callers read the same value; the stores agree. Until then the explicit checks run, so a call
@@ -301,8 +301,8 @@ pub(crate) fn resolve_fold_move(n: usize) {
     }
 }
 
-/// [`resolve_fold`] for an entry whose folded sizes are not bounded by `FOLD_MAX` (`memchr`,
-/// MEMCHR-FOLD): the decision is taken on the first checked call of any size.
+/// [`resolve_fold`] for an entry whose folded sizes are not bounded by `FOLD_MAX` (`memchr`):
+/// the decision is taken on the first checked call of any size.
 #[inline(always)]
 pub(crate) fn resolve_fold_any() {
     if !FOLD_RESOLVED.load(Relaxed) {
@@ -328,8 +328,8 @@ fn resolve_fold_slow() {
     // (ld.so's dynamic symbol table has none), so their only callers are the program's own Rust
     // code, which never passes NULL with a nonzero size (UB in Rust). The explicit NULL tests can
     // then never fire, folding changes no outcome, and the decision needs no `vm.mmap_min_addr`
-    // read: 3 system calls off every dynamic start (DYN-START-RING), the same folded paths as
-    // with the read on a usual host (deciding "off" cost about 33k instructions, DYN-START-QUICK).
+    // read: saves 3 system calls on every dynamic start, keeping the same folded paths as
+    // with the read on a usual host (deciding "off" would cost ~33k instructions).
     let fold = cfg!(all(feature = "ld", not(feature = "export"))) || page_zero_unmappable(&crate::sys::CSys);
     select_null_fold(fold);
     FOLD_RESOLVING.store(false, Relaxed);

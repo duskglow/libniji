@@ -4,7 +4,7 @@
 //! error. This is the only place math touches either.
 //!
 //! `long double` and `_Float128` arrive as bit structs (`LdBits`, `F128Bits`) from the C
-//! forwarders (OD-C4); out-parameters arrive as raw pointers, and a NULL or misaligned one where the C
+//! forwarders; out-parameters arrive as raw pointers, and a NULL or misaligned one where the C
 //! interface has no error channel is a diagnostic plus abort (S6).
 
 use niji_abi::ctypes::{c_int, F128Bits, LdBits};
@@ -163,8 +163,8 @@ fn enter(unit: Unit) -> (Entry, Rounding) {
     (Entry { saved, in_place }, mode)
 }
 
-/// A value as the caller's denormals-are-zero reads it and flush-to-zero leaves it (owner ruling
-/// 2026-10-23, D-10.22): the caller's floating-point environment is honoured. Only `float` and
+/// A value as the caller's denormals-are-zero reads it and flush-to-zero leaves it (D-10.22):
+/// the caller's floating-point environment is honoured. Only `float` and
 /// `double` are SSE formats; every other format (x87 `long double`, the software `_Float128`)
 /// and the integers keep these identities. The test is on the bits, so the sound internal
 /// arithmetic (D-10.13) never runs under the caller's FTZ/DAZ.
@@ -360,8 +360,8 @@ pub fn raw<T: CVal>(x: T, f: impl FnOnce(T) -> (T, Status)) -> T::C {
 
 /// The software forms (`fma`, `fdim`, the narrowing operations, `nextafter`, `ldexp`, `ceil`,
 /// `fmax`, `lrint`, `fromfp` ... every family whose result comes through [`ret`] and its
-/// siblings) for an SSE format, under the one rule of the envelope (owner ruling 2026-10-23,
-/// D-10.22): [`Soft::enter`] reads MXCSR once and switches to the default word when the
+/// siblings) for an SSE format, under the one rule of the envelope (D-10.22):
+/// [`Soft::enter`] reads MXCSR once and switches to the default word when the
 /// caller's is not, so the internal arithmetic stays sound; [`Soft::daz`] reads each `float` or
 /// `double` operand as the caller's DAZ does; the finishing forms ([`Soft::ret`] ...) flush a
 /// `float` or `double` result as the caller's FTZ does, then restore the caller's MXCSR with
@@ -369,7 +369,7 @@ pub fn raw<T: CVal>(x: T, f: impl FnOnce(T) -> (T, Status)) -> T::C {
 /// `double`; x87 `long double` and `_Float128` values keep their identities ([`Denorm`]).
 /// A form entered for the x87 unit (`daddl`, `faddl`, `f32mulf64x` ...: `long double` operands,
 /// a `float` or `double` result rounded from the x87 value) never flushes its result: FTZ and DAZ
-/// are MXCSR controls, which do not reach x87 arithmetic (probed under FTZ, DAZ and both, #1549).
+/// are MXCSR controls, which do not reach x87 arithmetic (probed under FTZ, DAZ and both).
 #[derive(Clone, Copy)]
 pub struct Soft {
     e: Entry,
@@ -436,7 +436,7 @@ impl Soft {
     }
 
     /// An operand-returning form (`fmax`, `fmin`, `fmaxmag`, `fminmag`): the operands as the
-    /// caller's DAZ reads them, the result never flushed (probed under FTZ, #1549, D-10.22).
+    /// caller's DAZ reads them, the result never flushed (probed under FTZ, D-10.22).
     #[inline]
     pub fn kept<T: CVal>(self, r: (T, Status)) -> T::C {
         let (v, st) = core::hint::black_box(r);
@@ -445,7 +445,7 @@ impl Soft {
     }
 
     /// The `fmaximum`/`fminimum` families: the selection compares the operands as the caller's
-    /// DAZ reads them and returns the chosen operand unflushed (probed, #1549).
+    /// DAZ reads them and returns the chosen operand unflushed (probed).
     #[inline]
     pub fn pick<T: CVal + Denorm>(self, x: T, y: T, f: impl FnOnce(T, T) -> (T, Status)) -> T::C {
         let (dx, dy) = (self.daz(x), self.daz(y));
@@ -455,7 +455,7 @@ impl Soft {
     }
 
     /// `nextafter`: operands equal as the caller's DAZ reads them give `y`; otherwise the raw `x`
-    /// steps toward `y`. The result is never flushed (probed, #1549).
+    /// steps toward `y`. The result is never flushed (probed).
     #[inline]
     pub fn step<T: CVal + Denorm + PartialEq>(self, x: T, y: T, f: impl FnOnce(T, T) -> (T, Status)) -> T::C {
         let dx = self.daz(x);
@@ -600,7 +600,7 @@ pub fn sqrt<T: Sqrt>(x: T) -> T::C {
     x.sqrt_c()
 }
 
-/// A format whose `hypot` has a fast form ([`hypot`], #1541).
+/// A format whose `hypot` has a fast form ([`hypot`]).
 pub trait Hypot: CVal {
     /// `hypot(self, y)`, correctly rounded in the caller's direction, with its flags and `errno`.
     fn hypot_c(self, y: Self) -> Self::C;
@@ -609,7 +609,7 @@ pub trait Hypot: CVal {
 impl Hypot for f32 {
     #[inline]
     fn hypot_c(self, y: f32) -> f32 {
-        // One MXCSR read serves both paths (the envelope fast entry's pattern, MATH-M6-ENVELOPE-COST):
+        // One MXCSR read serves both paths (the envelope fast entry's pattern):
         // a refusal takes its rounding direction from the value read on entry.
         let mxcsr = crate::ffi::niji_machine_mxcsr_get();
         if fpu::is_default_but_rounding(mxcsr) {
@@ -625,18 +625,17 @@ impl Hypot for f32 {
 }
 
 impl Hypot for f64 {
-    /// The fast tier (`invtrig::hypot_nearest`, LIBM-F64-INVTRIG-HYPOT-TIER) through the in-place
-    /// entry [`elem_fast`] in the default MXCSR; a refusal, a directed mode, DAZ, FTZ or an
-    /// unmasked trap take `pow::hypot` as before (the envelope honours the caller's DAZ/FTZ,
-    /// D-10.22). A refused attempt's inexact is undone by the fallback's flag settlement.
-    /// `pow::hypot` runs its `double` kernel on the hardware root ([`crate::hot::Hw`], `sqrtsd`
-    /// in the default MXCSR that both fallbacks run in; LIBM-HYPOT-DIRECTED).
+    /// The fast tier (`invtrig::hypot_nearest`) through the in-place entry [`elem_fast`] in the
+    /// default MXCSR; a refusal, a directed mode, DAZ, FTZ or an unmasked trap take `pow::hypot`
+    /// (the envelope honours the caller's DAZ/FTZ, D-10.22). A refused attempt's inexact is undone
+    /// by the fallback's flag settlement. `pow::hypot` runs its `double` kernel on the hardware
+    /// root ([`crate::hot::Hw`], `sqrtsd` in the default MXCSR that both fallbacks run in).
     #[inline]
     fn hypot_c(self, y: f64) -> f64 {
         elem_fast::<{ Status::HW_ANY.0 }, (f64, f64), f64>(
             (self, y),
             |(x, y)| crate::hot::hypot_nearest(x, y),
-            // The kernel in its build chosen at startup (LIBM-HYPOT-DIRECTED-FAST); a NaN or an
+            // The kernel in its build chosen at startup; a NaN or an
             // infinity (the kernel's `None`) takes the exact path, as in `pow::hypot_with`.
             |(x, y), m| crate::hot::hypot_rounded(x, y, m).unwrap_or_else(|| niji_math::pow::hypot_exact(x, y, m)),
         )
@@ -644,8 +643,8 @@ impl Hypot for f64 {
 }
 
 /// The software `hypot` of an SSE format under the caller's MXCSR `mxcsr` (read once on entry):
-/// the operands as the caller's DAZ reads them, the result as its FTZ leaves it (owner ruling
-/// 2026-10-23, D-10.22), the arithmetic in the default environment ([`Soft`]).
+/// the operands as the caller's DAZ reads them, the result as its FTZ leaves it (D-10.22),
+/// the arithmetic in the default environment ([`Soft`]).
 #[inline]
 fn soft_hypot<T: Float + CVal + Denorm>(mxcsr: u32, x: T, y: T) -> T::C {
     let s = Soft::enter_sse_from(mxcsr);
@@ -703,10 +702,10 @@ pub fn hypotf_fast(x: f32, y: f32) -> Option<f32> {
     Some(r as f32)
 }
 
-/// `hypot` and its `fN`/`fNx` names (#1541): `hypotf` tries [`hypotf_fast`] on a default MXCSR
+/// `hypot` and its `fN`/`fNx` names: `hypotf` tries [`hypotf_fast`] on a default MXCSR
 /// in any direction and falls back to the correctly rounded `pow::hypot` when the rounding is
 /// undecided or the operands are special; a caller with DAZ, FTZ or an unmasked exception, and
-/// every other format, take `pow::hypot` as before.
+/// every other format, take `pow::hypot`.
 pub fn hypot<T: Hypot>(x: T, y: T) -> T::C {
     x.hypot_c(y)
 }
@@ -926,12 +925,12 @@ pub fn elem87<A: Copy + Denorm, R: CVal + Denorm>(
     elem(x, Unit::X87, f)
 }
 
-/// An envelope `float` function with a round-to-nearest fast path (MATH-M6-ENVELOPE-COST
-/// prototype): one MXCSR read; when the caller's control word is the default one (round to
+/// An envelope `float` function with a round-to-nearest fast path: one MXCSR read; when the
+/// caller's control word is the default one (round to
 /// nearest, every trap masked, no FTZ/DAZ), `fast` runs in place and its answer is returned with
 /// nothing else to do. `fast` must answer only where its hardware arithmetic raises exactly the
 /// inexact flag and nothing else (the result is inexact by its rounding test), or nothing at all
-/// for an exact result that raises nothing (a quiet NaN or an infinity, ruling #2378), so MXCSR already
+/// for an exact result that raises nothing (a quiet NaN or an infinity), so MXCSR already
 /// holds what the caller must see and no write, no flag merge and no errno are needed. Any other
 /// mode goes to [`elem`]; a refusal in the default mode runs `f` in place against the MXCSR read
 /// on entry (the attempt may have raised inexact or denormal-operand in hardware: both are in the
@@ -939,7 +938,7 @@ pub fn elem87<A: Copy + Denorm, R: CVal + Denorm>(
 ///
 /// `HW` is the set of MXCSR flag bits `f` may raise in hardware in round to nearest, fixed per
 /// function at compile time by `cargo xtask math-gen` from the function's row in s10_math.tsv
-/// (#1395, #1407): the accurate path does not carry or merge the runtime [`Status::hw`], so the
+/// so the accurate path does not carry or merge the runtime [`Status::hw`], and the
 /// exit test compares against a constant. It must be a superset of every `hw` `f` can report
 /// (checked in debug builds); today `f` narrows nothing on this path, so every row gives
 /// [`Status::HW_ANY`].
@@ -953,7 +952,7 @@ pub fn elem32_fast<const HW: u8>(
 }
 
 /// An envelope `float` function whose fast path runs in the caller's environment without reading
-/// MXCSR (LIBM-F32-ONEPASS, D-10.63): `fast` evaluates once in `double` and converts in the
+/// MXCSR (D-10.63): `fast` evaluates once in `double` and converts in the
 /// caller's rounding direction. `fast` must answer only where its result is right in every
 /// direction and under FTZ and DAZ, and where the arithmetic raises inexact and nothing else
 /// (inexact only for an inexact result); it must refuse before any floating-point operation an
@@ -972,7 +971,7 @@ pub fn elem32_onepass(
     }
 }
 
-/// [`elem32_onepass`] for a function of two `float`s (`atan2f`, LIBM-F32-REST, D-10.82): `fast`
+/// [`elem32_onepass`] for a function of two `float`s (`atan2f`, D-10.82): `fast`
 /// meets the same contract on both operands; every refusal (NaN included) takes the full envelope.
 #[inline(always)]
 pub fn elem32_onepass2(
@@ -1004,7 +1003,7 @@ fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -
     elem(x, Unit::Sse, f)
 }
 
-/// [`elem32_onepass`] for a two-argument `float` function (`powf`, LIBM-F32-POWF, D-10.78), under
+/// [`elem32_onepass`] for a two-argument `float` function (`powf`, D-10.78), under
 /// the same contract for `fast`. Every refusal (NaN operands included: pow's NaN cases are not
 /// all `x + y`) goes to the unchanged [`elem`] envelope, out of line and cold.
 #[inline(always)]
@@ -1037,7 +1036,7 @@ fn peek() -> (u32, bool) {
 
 /// [`elem32_fast`] for any argument and a `float` or `double` result: the `double` exp, exp2,
 /// log, log2, log10 and pow entries use it with the `*_nearest` functions of
-/// `niji_math::fast64` (MATH-M6-F64-FAST-ENTRY), under the same contract (including `HW`).
+/// `niji_math::fast64`, under the same contract (including `HW`).
 #[inline(always)]
 pub fn elem_fast<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
     x: A,
@@ -1122,7 +1121,7 @@ fn elem_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
 
 /// [`elem_fast`] in any other mode: [`elem`] on the MXCSR value `saved` read on entry, which is
 /// known not to hold the default control word, so the switch is made without a second read or
-/// test (#2906: the directed modes cost no more than [`elem`]). Out of line for the same reason
+/// test (so directed modes cost no more than [`elem`]). Out of line for the same reason
 /// as [`elem_fast_cold`].
 #[cold]
 #[inline(never)]
@@ -1144,7 +1143,7 @@ fn elem_switched<A: Denorm, R: CVal<C = R> + Denorm>(
 }
 
 /// [`elem_switched`] under a word that is the default one but for its rounding field (a directed
-/// mode with no DAZ, no FTZ and every trap masked; LIBM-HYPOT-DIRECTED-FAST): the
+/// mode with no DAZ, no FTZ and every trap masked): the
 /// computation runs in the default word, then MXCSR becomes `saved` with the reported flags set,
 /// in one write. That is what [`Entry`] and [`exit`] do for this word, without their tests: the
 /// operand and the result pass unchanged (no DAZ, no FTZ), every flag's trap is masked, so
@@ -1219,7 +1218,7 @@ pub trait CPart: Copy + Denorm {
     fn v(self) -> Self::V;
     /// To C.
     fn of_v(v: Self::V) -> Self;
-    /// The invalid-encoding rule for a complex result (ruling #902, D-10.20): with an invalid
+    /// The invalid-encoding rule for a complex result (D-10.20): with an invalid
     /// encoding among the operand parts, every NaN part of the result is the default NaN and
     /// invalid is raised (returns whether it applied). Only the x87 format has such encodings;
     /// the other formats keep this default and pay nothing.
@@ -1310,7 +1309,7 @@ pub fn cplx<C: CPart>(z: Complex<C>, unit: Unit, f: impl FnOnce(C::V, C::V, Roun
     r
 }
 
-/// [`cplx`] with an in-place attempt (LIBM-CPLX-EXP-TIER, as [`elem_fast`]): in the default
+/// [`cplx`] with an in-place attempt (as [`elem_fast`]): in the default
 /// environment `fast` runs first and its parts are the result (it raises inexact in hardware and
 /// nothing else where it answers); otherwise, and in every other mode, [`cplx`] runs, after the
 /// flags the attempt may have raised are dropped again (cold, out of line).
@@ -1373,7 +1372,7 @@ pub fn sincos<A: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) ->
     exit(e, st);
 }
 
-/// `sincos` with [`elem_fast`]'s in-place attempt (the `double` entry, LIBM-F64-TRIG-TIER): the
+/// `sincos` with [`elem_fast`]'s in-place attempt (the `double` entry): the
 /// out-parameters are checked first, as in [`sincos`]; then, in the default SSE environment,
 /// `fast` answers both results in place, or the cold fallback runs `f` (in place, or in the full
 /// envelope of [`sincos`]). `HW` as in [`elem32_fast`].
@@ -1432,7 +1431,7 @@ mod tests {
     #[test]
     fn ftz_flushes_the_tininess_edge() {
         // Clauses: s10_0_f_0.
-        // Probed black-box on Haswell-EP host with ldmxcsr and mulss/mulsd: (1-2^-24)*2^-126 and
+        // Probed black-box on Haswell with ldmxcsr and mulss/mulsd: (1-2^-24)*2^-126 and
         // (1-2^-53)*2^-1022 (ties on the subnormal grid, rounding to the smallest normal) give the
         // smallest normal with underflow+inexact under the default word, and a zero of the sign with
         // underflow+inexact under FTZ, in all four rounding directions: the value is tiny after

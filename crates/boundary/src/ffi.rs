@@ -61,7 +61,7 @@ unsafe extern "C" {
     pub(crate) fn compat_ctype_store(at: &[usize; 6], words: &[usize; 6]);
 
     /// `%fs:0`.
-    #[allow(dead_code)] // Rust reads %fs inline since TINY-HOT (tb.rs); the C layer still calls it
+    #[allow(dead_code)] // Rust reads %fs inline (tb.rs); the C layer still calls it
     pub(crate) safe fn niji_machine_tp() -> usize;
     /// `__errno_location` (machine/tp.S, D-X.60): the calling thread's `errno` address; reads
     /// `niji_machine_owned` and `%fs`, writes nothing.
@@ -70,7 +70,7 @@ unsafe extern "C" {
     /// (machine/unwinder.S, D-22.21), or 0 (always 0 outside libc.a). No arguments, no memory access.
     pub(crate) safe fn niji_machine_unwind_force() -> usize;
     pub(crate) safe fn niji_machine_unwind_get_cfa() -> usize;
-    /// valgrind's `RUNNING_ON_VALGRIND` client request (machine/tool.S, VALGRIND-LOADER-VIEW): 0 on the
+    /// valgrind's `RUNNING_ON_VALGRIND` client request (machine/tool.S): 0 on the
     /// bare machine, the tool's nesting depth under valgrind. No arguments, no system call; touches only
     /// its own stack block.
     pub(crate) safe fn niji_machine_running_on_valgrind() -> u64;
@@ -123,7 +123,7 @@ unsafe extern "C" {
     /// personality (S11). Proof obligation: `once` is the address of a live `pthread_once_t`
     /// (or 0) and `init` a C function `void (*)(void)` the C caller supplied for it.
     pub(crate) fn niji_machine_once(once: usize, init: usize) -> i32;
-    /// `body(ctx)` in its own frame (machine/guard.S, OD-6 revised): if a C++ exception or a
+    /// `body(ctx)` in its own frame (machine/guard.S): if a C++ exception or a
     /// forced unwind leaves it, `undo(ctx)` runs during the unwinder's cleanup phase. Proof
     /// obligation: `body` is an `extern "C" fn(usize) -> i64` and `undo` an `extern "C" fn(usize)`
     /// of this library, and `ctx` the address of the live state both expect (`s22_threads::guarded`).
@@ -143,7 +143,7 @@ unsafe extern "C" {
     /// Selects the scanners' path: 0 = SSE2, 1 = AVX2. Proof obligation: 1 only when the CPU
     /// has AVX2 and the OS saves its state (`crate::cpu`).
     pub(crate) fn niji_machine_set_scan_level(level: u32);
-    /// The scanners' current path (0 = SSE2, 1 = AVX2), for the self-tests (SHORT-3). No obligation.
+    /// The scanners' current path (0 = SSE2, 1 = AVX2), for the self-tests. No obligation.
     #[cfg(feature = "selftest")]
     pub(crate) safe fn niji_machine_scan_level_get() -> u32;
     /// Bytes before the first NUL at `s` (aligned vector reads, never across a page). Proof
@@ -154,36 +154,36 @@ unsafe extern "C" {
     /// up to a NUL or `max` bytes.
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strnlen(s: *const u8, max: usize) -> usize;
-    /// Units before the first zero unit at `s`, at most `max` (TEXT-CURSOR, D-4.74: aligned
+    /// Units before the first zero unit at `s`, at most `max` (D-4.74: aligned
     /// vector reads, never across a page). Proof obligation: `s` is non-NULL, 4-byte aligned and
     /// readable up to a zero unit or `max` units, and `max >= 1` (`crate::strz::wide_len`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize;
-    /// The direct `strcpy` entry (machine/scan.S, STRCPY-SHORT-2; the product's `strcpy`): the
+    /// The direct `strcpy` entry (machine/scan.S; the product's `strcpy`): the
     /// one-pass copy for a terminator in the first 64 bytes of `s`'s page, else (and for a NULL)
     /// a tail jump to `niji_hot_strcpy_rest`. Returns `d`.
     /// Proof obligation (the `strcpy` twin, posix/s04_strings.rs): the `strcpy` contract.
     pub(crate) fn niji_machine_strcpy(d: *mut u8, s: *const u8) -> *mut u8;
-    /// The direct `strncpy` entry (machine/scan.S, STRNCPY-SHORT; the product's `strncpy`): one
+    /// The direct `strncpy` entry (machine/scan.S; the product's `strncpy`): one
     /// pass (copy and pad in the same stores) for 1 <= `n` <= 64 with the first 64 bytes of `s`
     /// in its page, else (and for a NULL) a tail jump to `niji_hot_strncpy_rest`. Returns `d`.
     /// Proof obligation (the `strncpy` twin, posix/s04_strings.rs): the `strncpy` contract.
     pub(crate) fn niji_machine_strncpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
-    /// The direct `__strncpy_chk` entry (machine/scan.S, STRNCPY-FAMILY): `n` <= `destlen` checked
+    /// The direct `__strncpy_chk` entry (machine/scan.S): `n` <= `destlen` checked
     /// before any store, then the `strncpy` body; else (and for a NULL) a tail jump to
     /// `niji_hot_strncpy_chk_rest`. Returns `d`.
     /// Proof obligation (the `__strncpy_chk` twin, posix/s04_strings.rs): the fortify contract.
     pub(crate) fn niji_machine_strncpy_chk(d: *mut u8, s: *const u8, n: usize, destlen: usize) -> *mut u8;
-    /// The direct `stpncpy` entry (machine/scan.S, STRNCPY-FAMILY): the `strncpy` body returning
+    /// The direct `stpncpy` entry (machine/scan.S): the `strncpy` body returning
     /// `d` + min(strlen(`s`), `n`); else (and for a NULL) a tail jump to `niji_hot_stpncpy_rest`.
     /// Proof obligation (the `stpncpy` twin, posix/s04_strings.rs): the `stpncpy` contract.
     pub(crate) fn niji_machine_stpncpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
-    /// The direct `__stpncpy_chk` entry (machine/scan.S, STPNCPY-ALIAS): `n` <= `destlen` checked
+    /// The direct `__stpncpy_chk` entry (machine/scan.S): `n` <= `destlen` checked
     /// before any store, then the `stpncpy` body; else (and for a NULL) a tail jump to
     /// `niji_hot_stpncpy_chk_rest`. Returns `d` + min(strlen(`s`), `n`).
     /// Proof obligation (the `__stpncpy_chk` twin, posix/s04_strings.rs): the fortify contract.
     pub(crate) fn niji_machine_stpncpy_chk(d: *mut u8, s: *const u8, n: usize, destlen: usize) -> *mut u8;
-    /// The direct `stpcpy`/`__stpcpy` entry (machine/scan.S, STRCPY-FAMILY): as `niji_machine_strcpy`,
+    /// The direct `stpcpy`/`__stpcpy` entry (machine/scan.S): as `niji_machine_strcpy`,
     /// returning the end pointer; the rest is `niji_hot_stpcpy_rest`. Proof obligation: the
     /// `stpcpy` contract.
     pub(crate) fn niji_machine_stpcpy(d: *mut u8, s: *const u8) -> *mut u8;
@@ -193,24 +193,24 @@ unsafe extern "C" {
     /// The direct `__strcpy_chk` entry: as `niji_machine_stpcpy_chk`, returning `d`; the rest is
     /// `niji_hot_strcpy_chk_rest`. Proof obligation: the fortify contract.
     pub(crate) fn niji_machine_strcpy_chk(d: *mut u8, s: *const u8, room: usize) -> *mut u8;
-    /// A pointer to the first byte `c` at `s` (STR-K2: a pointer, not an index, so `rawmemchr`
+    /// A pointer to the first byte `c` at `s` (returns a pointer, not an index, so `rawmemchr`
     /// tail-calls it). Proof obligation: `s` is non-NULL and readable up to and including such a
     /// byte.
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_rawmemchr(s: *const u8, c: i32) -> *const u8;
-    /// The direct rawmemchr entry (machine/scan.S, SCAN-TAIL; `rawmemchr` and `__rawmemchr` in
+    /// The direct rawmemchr entry (machine/scan.S; `rawmemchr` and `__rawmemchr` in
     /// the products): a NULL `s` goes to `strz::find` (abort), any other enters
     /// `niji_machine_rawmemchr`. Proof obligation (`crate::strz::find_direct`): the rawmemchr
     /// contract (`s` readable up to and including a byte `c`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_rawmemchr_entry(s: *const u8, c: i32) -> *const u8;
-    /// A pointer to the first byte `c` in `[s, s + n)`, or NULL (STR-K3: a pointer, so `memchr`
+    /// A pointer to the first byte `c` in `[s, s + n)`, or NULL (returns a pointer, so `memchr`
     /// tail-calls it). Proof obligation: `s` is non-NULL, `1 <= n <= isize::MAX` (the kernel
     /// reads `s`'s page without testing `n`), and the bytes of `[s, s + n)` are readable up to the first `c`
     /// (C17 7.24.5.1p2; `crate::strz::find_n`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_memchr(s: *const u8, c: i32, n: usize) -> *const u8;
-    /// The direct memchr entry (machine/scan.S, MEMCHR-FOLD; `memchr` in the products): as
+    /// The direct memchr entry (machine/scan.S; `memchr` in the products): as
     /// `niji_machine_memchr` behind one gate. Proof obligation (`crate::strz::find_n_direct`):
     /// the `memchr` contract (`s` readable up to the first `c` or `n` bytes). NULL folds for
     /// `1 <= n <= isize::MAX` only while NULL folding is on (`crate::dispatch`: the first load of
@@ -228,7 +228,7 @@ unsafe extern "C" {
     /// and `b` are non-NULL NUL-terminated strings (`crate::strz::order`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strcmp(a: *const u8, b: *const u8) -> i32;
-    /// The direct strcmp entry: the S6 NULL tests, then the kernel (STRCMP-ENTRY, machine/scan.S).
+    /// The direct strcmp entry: the S6 NULL tests, then the kernel (machine/scan.S).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strcmp_entry(a: *const u8, b: *const u8) -> i32;
     /// The first index at which the strings at `a` and `b` differ or `a`'s byte is the
@@ -237,28 +237,28 @@ unsafe extern "C" {
     /// non-NULL NUL-terminated strings (`crate::strz::coll`).
     pub(crate) fn niji_machine_strdiff(a: *const u8, b: *const u8) -> StrDiff;
     /// The first byte equal to `c` at `s`, or NULL if the terminator comes first, in one pass
-    /// (SHORT-1, D-4.35; aligned 16-byte blocks, never across a page). Proof obligation: `s` is
-    /// NULL (the kernel takes the S6 abort through `niji_hot_strchr_null`, STR-CHR-CMP-SHORT) or a
+    /// (D-4.35; aligned 16-byte blocks, never across a page). Proof obligation: `s` is
+    /// NULL (the kernel takes the S6 abort through `niji_hot_strchr_null`) or a
     /// NUL-terminated string (`crate::strz::chr`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strchr(s: *const u8, c: i32) -> *const u8;
     /// As `niji_machine_strchr`, but the terminator's address when `c` does not occur.
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strchrnul(s: *const u8, c: i32) -> *const u8;
-    /// A pointer to the last byte `c` in `[s, s + n)`, or NULL (SHORT-1, D-4.35). Proof
+    /// A pointer to the last byte `c` in `[s, s + n)`, or NULL (D-4.35). Proof
     /// obligation: `s` is non-NULL, `1 <= n <= isize::MAX`, and `[s, s + n)` is readable
     /// (`crate::strz::rfind_n`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_memrchr(s: *const u8, c: i32, n: usize) -> *const u8;
-    /// The direct memrchr entry (machine/scan.S, SCAN-RAW; `memrchr` in the products): `n == 0`,
+    /// The direct memrchr entry (machine/scan.S; `memrchr` in the products): `n == 0`,
     /// `n > isize::MAX` and a NULL `s` go to `strz::rfind_n` (NULL or abort), any other call
     /// enters `niji_machine_memrchr`. Proof obligation (`crate::strz::rfind_n_direct`): the
     /// memrchr contract (`s` readable for `n` bytes).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_memrchr_entry(s: *const u8, c: i32, n: usize) -> *const u8;
     /// The order of at most `n` bytes of the strings at `a` and `b` as `strncmp` defines it,
-    /// -1, 0 or 1, in one pass (SHORT-1, D-4.35). Proof obligation: `n == 0` (reads nothing), or each
-    /// of `a` and `b` is NULL (the S6 abort through `niji_hot_strncmp_null`, STR-CHR-CMP-SHORT) or
+    /// -1, 0 or 1, in one pass (D-4.35). Proof obligation: `n == 0` (reads nothing), or each
+    /// of `a` and `b` is NULL (the S6 abort through `niji_hot_strncmp_null`) or
     /// readable up to its terminator or `n` bytes (`crate::strz::order_n`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_strncmp(a: *const u8, b: *const u8, n: usize) -> i32;
@@ -279,7 +279,7 @@ unsafe extern "C" {
     /// `niji_machine_clean_upper_call`; reads nothing).
     #[cfg(feature = "selftest")]
     pub(crate) fn niji_machine_ymm15_dirty_cmp(a: *const u8, b: *const u8) -> i32;
-    /// Selftest (STRNCMP-AVX2-WRITER): `niji_machine_strncmp(a, b, n)` with xmm3 = `fill` in
+    /// Selftest: `niji_machine_strncmp(a, b, n)` with xmm3 = `fill` in
     /// every 32-bit lane and the trap flag set; the SIGTRAP handler below stores `to` at `at`
     /// once, just before the kernel's re-read of the deciding bytes. Proof obligation: the
     /// strncmp contract for `a`, `b`, `n`; `at` writable; the handler installed for SIGTRAP
@@ -293,11 +293,11 @@ unsafe extern "C" {
     /// How many stores the handler above made so far. No obligation.
     #[cfg(all(feature = "selftest", not(niji_portable_scan)))]
     pub(crate) safe fn niji_machine_strncmp_step_stores() -> u64;
-    /// The order of the first `n` bytes of `a` and `b` after folding `A`-`Z` (STRCASECMP-SHORT,
-    /// STRCASECMP-SHORT-2): -1, 0 or 1, for the locale `loc` (a `&Locale` whose case map below 128
-    /// is ASCII). One AVX2 kernel (the caller checks `cpu::casecmp_kernel`); when the deciding bytes
-    /// hold one of 128 or more it tail-jumps to `niji_hot_casecmp_rest` (`strz::casecmp_rest`),
-    /// which answers for `loc`; so does a NULL `a` or `b` (PERF-STRCASECMP-AVX2: the kernel tests
+    /// The order of the first `n` bytes of `a` and `b` after folding `A`-`Z`: -1, 0 or 1, for
+    /// the locale `loc` (a `&Locale` whose case map below 128 is ASCII). One AVX2 kernel (the
+    /// caller checks `cpu::casecmp_kernel`); when the deciding bytes hold one of 128 or more it
+    /// tail-jumps to `niji_hot_casecmp_rest` (`strz::casecmp_rest`), which answers for `loc`; so
+    /// does a NULL `a` or `b` (the kernel tests
     /// them, not its caller). Proof obligation: each non-NULL one readable up to a NUL or `n`
     /// bytes, `n != 0`.
     pub(crate) fn niji_machine_casecmp_ord_avx2(a: *const u8, b: *const u8, n: usize, loc: *const core::ffi::c_void) -> i32;
@@ -305,20 +305,20 @@ unsafe extern "C" {
     /// then the deciding bytes re-read and ordered; a changed text also goes to the rest entry.
     pub(crate) fn niji_machine_casecmp_ord_sse2(a: *const u8, b: *const u8, n: usize, loc: *const core::ffi::c_void) -> i32;
     /// The first index `i < count` with `h[i] == b0` and `h[i + off] == b1`, or `count`
-    /// (FIND-SEQ-AVX2; the candidate scan of `conv::find_slice`). Proof obligation: `count >= 16`
+    /// (the candidate scan of `conv::find_slice`). Proof obligation: `count >= 16`
     /// and `[h, h + count + off)` is readable (from a `&[u8]` of that length). Loads stay inside it.
     pub(crate) fn niji_machine_pairscan(h: *const u8, count: usize, off: usize, b0: i32, b1: i32) -> usize;
-    /// `niji_machine_pairscan` with an ASCII fold (STRSTR-FIND, `strcasestr`): bit 0 / bit 1 of `fl` OR
+    /// `niji_machine_pairscan` with an ASCII fold (`strcasestr`): bit 0 / bit 1 of `fl` OR
     /// 0x20 into the haystack byte compared with `b0` / `b1` (the caller passes them lowered and sets a bit
     /// only for an ASCII letter). Same proof obligation as `niji_machine_pairscan`.
     pub(crate) fn niji_machine_pairscan_ci(h: *const u8, count: usize, off: usize, b0: i32, b1: i32, fl: u32) -> usize;
-    /// The fused candidate and terminator scan of `strstr` (STRSTR-VEC): `2k` when `p + k` is the
+    /// The fused candidate and terminator scan of `strstr`: `2k` when `p + k` is the
     /// first position q at or after `p` with byte q == `c1` and byte q - `off` == `c0` and no NUL
     /// in [p, q]; `2k + 1` when `p + k` is the first NUL at or after `p` and no candidate precedes
     /// it. Proof obligation: the `off` bytes before `p` are string bytes before its NUL and `p` is
     /// at or before that NUL (`crate::strz::find_str`). Loads past the NUL stay in its page.
     pub(crate) fn niji_machine_strpair(p: *const u8, off: usize, c0: i32, c1: i32) -> usize;
-    /// `strstr`'s direct entry (TIMING-COV-STRSTR-PAIR): the address of the first occurrence of the
+    /// `strstr`'s direct entry: the address of the first occurrence of the
     /// string at `n` in the string at `h`, `h` for an empty needle, or NULL. A needle of up to 15
     /// bytes whose first candidate decides is settled in the kernel; every other call continues
     /// in `niji_hot_strstr_slow` / `niji_hot_strstr_next` (`crate::strz::find_str_n`,
@@ -337,40 +337,40 @@ unsafe extern "C" {
     /// (from a `&[u8]`: `crate::conv::env_find`).
     pub(crate) fn niji_machine_env_find(env: *const *const u8, name: *const u8, len: usize) -> usize;
     /// `niji_machine_env_find`'s scan, also answering the slot it stopped at ([`EnvSlot`]:
-    /// the hit's slot, or the NULL slot on a miss; ENVIRON-SMALL-CYCLE). Proof obligation: as
+    /// the hit's slot, or the NULL slot on a miss). Proof obligation: as
     /// `niji_machine_env_find` (from a `&[u8]` without NUL: `CText::env_find_end`).
     pub(crate) fn niji_machine_env_slot(env: *const *const u8, name: *const u8, len: usize) -> EnvSlot;
     /// `rep movsb`; returns `dst`. Proof obligation: `dst` and `src` are valid for `n` bytes and
     /// disjoint (the arguments come from a `&mut [u8]` and a `&[u8]`: `crate::conv::copy`).
     pub(crate) fn niji_machine_copy_erms(dst: *mut u8, src: *const u8, n: usize) -> *mut u8;
     /// One unaligned 64-byte store of the head, then `rep movsb` from the next 64-byte-aligned
-    /// destination (MEMCPY-POLICY-2); returns `dst`. Proof obligation: `n >= 64`, and `dst` and
+    /// destination; returns `dst`. Proof obligation: `n >= 64`, and `dst` and
     /// `src` are valid for `n` bytes and disjoint (`crate::hot::avx2_erms`, `conv::copy_large`).
     pub(crate) fn niji_machine_copy_erms_a64(dst: *mut u8, src: *const u8, n: usize) -> *mut u8;
     /// The AVX2 copy (machine/scan.S). Proof obligation: the CPU has AVX2 and the OS saves the
     /// YMM state (`crate::cpu::avx2`), `n >= 128` (it holds a 128-byte end block), and `dst` and
     /// `src` are valid for `n` bytes and disjoint (from a `&mut [u8]` and a `&[u8]`: `crate::conv::copy_units`).
     pub(crate) fn niji_machine_copy_avx2(dst: *mut u8, src: *const u8, n: usize);
-    /// The same AVX2 copy for regions that may overlap (MEM-BULK; machine/scan.S, a second name
+    /// The same AVX2 copy for regions that may overlap (machine/scan.S, a second name
     /// for `niji_machine_copy_avx2`): `n` bytes from `s` to `d`; returns `d`. Proof obligation:
     /// the CPU has AVX2 and the OS saves the YMM state (`crate::dispatch::avx2` or
     /// `crate::cpu::copy_avx2`), `n >= 128`, `d` valid for writing and `s` for reading `n` bytes
     /// (the `memmove` contract after its NULL tests: `crate::hot::move_rest`,
     /// `crate::conv::move_regions`; the internal copy's contract: `crate::hot::internal_large`).
     pub(crate) fn niji_machine_move_avx2(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
-    /// The SSE2 build of the same copy (MEM-FALLBACK; machine/scan.S), for CPUs without AVX2:
+    /// The SSE2 build of the same copy (machine/scan.S), for CPUs without AVX2:
     /// `n` bytes from `s` to `d`, overlap allowed; returns `d`. SSE2 is part of the x86-64
     /// baseline. Proof obligation: `n >= 64`, `d` valid for writing and `s` for reading `n` bytes
     /// (the `memmove` contract after its NULL tests: `crate::hot::move_large`,
     /// `crate::conv::move_regions`; the internal copy's contract: `crate::hot::internal_large`).
     pub(crate) fn niji_machine_move_sse2(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
-    /// The AVX2 fill (MEM-FALLBACK; machine/scan.S), for AVX2 CPUs where `rep stosb` is not
+    /// The AVX2 fill (machine/scan.S), for AVX2 CPUs where `rep stosb` is not
     /// chosen: `n` bytes at `d` set to `c`; returns `d`. Proof obligation: the CPU has AVX2 and
     /// the OS saves the YMM state (`crate::dispatch::avx2`), `n >= 128`, and `d` valid for writing
     /// `n` bytes (from a `&mut [u8]`: `crate::conv::fill`; or the `memset` contract after its NULL
     /// test: `crate::hot::fill_large`).
     pub(crate) fn niji_machine_fill_avx2(d: *mut u8, c: i32, n: usize) -> *mut u8;
-    /// The SSE2 fill (MEMSET-4K-SSE2; machine/scan.S), for CPUs or levels without the AVX2 fill
+    /// The SSE2 fill (machine/scan.S), for CPUs or levels without the AVX2 fill
     /// where `rep stosb` is not chosen: `n` bytes at `d` set to `c`; returns `d`. Proof
     /// obligation: `n >= 128` and `d` valid for writing `n` bytes (from a `&mut [u8]`:
     /// `crate::conv::fill`; or the `memset` contract after its NULL test: `crate::hot::fill_large`).
@@ -379,7 +379,7 @@ unsafe extern "C" {
     /// `&mut [u8]`: `crate::conv::fill`; or the `memset` contract after its NULL test, for a
     /// range inside the caller's region: `crate::hot::fill_rest`).
     pub(crate) fn niji_machine_fill_erms(dst: *mut u8, c: i32, n: usize);
-    /// The direct copy entry (machine/fold.S, D-4.22 COPY-FILL; `memcpy` and `memmove` in the
+    /// The direct copy entry (machine/fold.S, D-4.22; `memcpy` and `memmove` in the
     /// products): `n` bytes from `s` to `d`, overlap allowed; returns `d`. Proof obligation
     /// (`crate::hot::move_bytes`): the `memmove` contract (`d`, `s` valid for `n` bytes). NULL
     /// folds only for 1-64 while NULL folding is on (`crate::dispatch`: page zero cannot be
@@ -388,7 +388,7 @@ unsafe extern "C" {
     /// The fold limit read by the direct entries (machine/fold.S): 64 while NULL folding is on,
     /// else 0; written only by `crate::dispatch` (its proof obligation).
     pub(crate) safe static niji_machine_fold_limit: core::sync::atomic::AtomicUsize;
-    /// The memchr entry's gate (machine/fold.S, MEMCHR-FOLD): `isize::MAX` while NULL folding is
+    /// The memchr entry's gate (machine/fold.S): `isize::MAX` while NULL folding is
     /// on, else 0; written only by `crate::dispatch` (its proof obligation), with the fold limit.
     pub(crate) safe static niji_machine_chr_limit: core::sync::atomic::AtomicUsize;
     /// The kernels' AVX2 flag (machine/fold.S, D-4.25), read by the 65-256 copy classes there;
@@ -399,30 +399,30 @@ unsafe extern "C" {
     /// page, follows at `+ 4096`. A code label of size 0, not an object: not `safe`, so no safe code
     /// reads it; its one use takes the address (`classed::page0_addr`, `&raw const`). D-X.230.
     pub(crate) static niji_classed_page0: u8;
-    /// The `memset` entry's `rep stosb` word (machine/fold.S, MEMSET-4K-3): sizes above 256 with
+    /// The `memset` entry's `rep stosb` word (machine/fold.S): sizes above 256 with
     /// `n >= word` set the first 64 bytes and run `rep stosb` from the next 64-byte boundary in
     /// the entry itself. `usize::MAX` until the startup decision; written only by
     /// `crate::cpu` (its proof obligation: never below 257, any value a correct fill).
     pub(crate) safe static niji_machine_fill_erms_from: core::sync::atomic::AtomicUsize;
-    /// The `memset` entry's 65-128 class word (machine/fold.S, PARITY-MEMSET-SMALL-AVX2): 128
+    /// The `memset` entry's 65-128 class word (machine/fold.S): 128
     /// while NULL folding is on, else 0; sizes above the fold limit with `n <= word` take the
     /// 65-128 class. Written only by `crate::dispatch` (its proof obligation: never nonzero while
     /// the fold limit is 0, which would send 1-64 to the 65-128 class).
     pub(crate) safe static niji_machine_set_mid: core::sync::atomic::AtomicUsize;
-    /// The compare entries' 33-64 class word (machine/fold.S, MEMCMP-EQ64, SEQ-REGRESS): 32 only
+    /// The compare entries' 33-64 class word (machine/fold.S): 32 only
     /// while NULL folding is on AND the AVX2 builds run, else 0; written only by `crate::dispatch`
     /// (its proof obligation: never nonzero while the fold limit is 0 or the AVX2 flag is false).
     pub(crate) safe static niji_machine_cmp_wide: core::sync::atomic::AtomicUsize;
-    /// The compare entries' 8-32 (8-64 without AVX2) class word (machine/fold.S, SEQ-REGRESS): 25
+    /// The compare entries' 8-32 (8-64 without AVX2) class word (machine/fold.S): 25
     /// with folding and AVX2, 57 with folding alone, 0 with folding off; written only by
     /// `crate::dispatch` (proof obligation: never nonzero while the fold limit is 0, and
     /// `cmp_wide + cmp_low <= 57` at every moment).
     pub(crate) safe static niji_machine_cmp_low: core::sync::atomic::AtomicUsize;
-    /// The compare entries' 65-128 class word (machine/fold.S, MEMCMP-MID-3): 128 while the AVX2
+    /// The compare entries' 65-128 class word (machine/fold.S): 128 while the AVX2
     /// builds run, else 0; sizes above 64 with `n <= word` take the AVX2 65-128 class. Written only
     /// by `crate::dispatch::select` (proof obligation: never above 64 while the AVX2 flag is false).
     pub(crate) safe static niji_machine_cmp_mid: core::sync::atomic::AtomicUsize;
-    /// The compare entries' 129-2048 class word (machine/fold.S, MEMCMP-MID-4): `hot::CMP_LONG`
+    /// The compare entries' 129-2048 class word (machine/fold.S): `hot::CMP_LONG`
     /// while the AVX2 builds run, else 0; sizes above the 65-128 word with `n <= word` take the
     /// AVX2 long class (which re-tests `n <= 128` itself). Written only by `crate::dispatch::select`
     /// (proof obligation: never nonzero while the AVX2 flag is false).
@@ -435,7 +435,7 @@ unsafe extern "C" {
     /// (above the fold word an `a` at or below it takes the checked entry). Written only by
     /// `crate::dispatch` (proof obligation: never 0 while `niji_machine_cmp_sse` is 0).
     pub(crate) safe static niji_machine_cmp_sse_null: core::sync::atomic::AtomicUsize;
-    /// The copy entry's 129-256 class word (machine/fold.S, NULLFOLD-COPY-MID, D-4.55):
+    /// The copy entry's 129-256 class word (machine/fold.S, D-4.55):
     /// `dispatch::MOVE_FOLD_MAX` (256) while NULL folding is on, with the sign bit
     /// (`dispatch::MOVE_SSE2`, the SSE2 body) under the SSE2 build, else 0; sizes above 128 with
     /// `n <= word` (sign bit cleared) take the 129-256 classes with no NULL test. Written only by
@@ -443,7 +443,7 @@ unsafe extern "C" {
     /// guard holds, i.e. no access in `[0, 64 KiB)` can succeed; positive and nonzero only while
     /// the AVX2 flag is set).
     pub(crate) safe static niji_machine_move_long: core::sync::atomic::AtomicUsize;
-    /// The copy entry's AVX2 span word (machine/fold.S `.Lmove_long`, STRING-KERNELS-ZEN1-MID-3):
+    /// The copy entry's AVX2 span word (machine/fold.S `.Lmove_long`):
     /// sizes with `n - 257 < word` (unsigned) take `niji_machine_move_avx2` from the entry after
     /// its NULL tests. Written only by `crate::cpu`'s `set_avx2_erms_window` (the start-up
     /// decision, after the flag) and `publish_move_span` (self-tests), and by
@@ -451,12 +451,12 @@ unsafe extern "C" {
     /// only while the AVX2 flag is set, and never above `cpu::AVX2_COPY_END - 257`).
     pub(crate) safe static niji_machine_move_span: core::sync::atomic::AtomicUsize;
     pub(crate) fn niji_machine_memmove(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
-    /// The direct `mempcpy` entry (machine/fold.S, WL-HOT-SEQ2; `mempcpy` and `__mempcpy` in the
+    /// The direct `mempcpy` entry (machine/fold.S; `mempcpy` and `__mempcpy` in the
     /// products): the copy of `niji_machine_memmove`, returning `d + n`. Proof obligation
     /// (`crate::hot::move_bytes_past`): as `niji_machine_memmove`.
     pub(crate) fn niji_machine_mempcpy(d: *mut u8, s: *const u8, n: usize) -> *mut u8;
     /// The 65-256 copy classes of the direct entry without its NULL and range tests
-    /// (machine/fold.S, COPY-256), for the library's internal copy: `n` bytes from `s` to `d`,
+    /// (machine/fold.S), for the library's internal copy: `n` bytes from `s` to `d`,
     /// overlap allowed; returns nothing. Proof obligation (`crate::hot::internal_move`):
     /// `65 <= n <= 256`, `d` non-NULL and valid for writing and `s` for reading `n` bytes.
     pub(crate) fn niji_machine_move_mid(d: *mut u8, s: *const u8, n: usize);
@@ -467,13 +467,13 @@ unsafe extern "C" {
     /// The `classed_id` slot (machine/fold.S, D-4.53): 0 while the SSE2 page is live at page 0's
     /// address, 1 once the AVX2 page is. Reads nothing, writes `eax` only.
     pub(crate) safe fn niji_classed_id() -> u32;
-    /// The direct compare entry (machine/fold.S, MEMCMP-FOLD; `memcmp` in the products): -1, 0 or
+    /// The direct compare entry (machine/fold.S; `memcmp` in the products): -1, 0 or
     /// 1 for the order of `n` bytes at `a` against `n` bytes at `b`. Proof obligation
     /// (`crate::hot::compare_direct`): the `memcmp` contract (`a`, `b` readable for `n` bytes).
     /// NULL folds only for 8-64 while NULL folding is on (`crate::dispatch`); every other case goes
     /// to `hot::compare_rest`. In assembly because a NULL access is UB in Rust.
     pub(crate) fn niji_machine_compare(a: *const u8, b: *const u8, n: usize) -> i32;
-    /// The direct equality entry (machine/fold.S, MEMCMP-FOLD; `bcmp` and `__memcmpeq` in the
+    /// The direct equality entry (machine/fold.S; `bcmp` and `__memcmpeq` in the
     /// products): 0 when equal, else 1. Proof obligation as `niji_machine_compare`
     /// (`crate::hot::equal_direct`); other cases go to `hot::equal_rest_entry`.
     pub(crate) fn niji_machine_equal(a: *const u8, b: *const u8, n: usize) -> i32;
@@ -510,9 +510,9 @@ unsafe extern "C" {
     /// `ffi_sys` (the arguments are the call's own, prepared by `crate::sys`).
     pub(crate) fn niji_machine_syscall_cancel(word: &core::sync::atomic::AtomicU32, nr: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64;
     /// As [`niji_machine_syscall_cancel`] for system calls of at most four arguments, all in
-    /// registers (CANCEL-FAST): the same window. Proof obligation: the same.
+    /// registers: the same window. Proof obligation: the same.
     pub(crate) fn niji_machine_syscall_cancel4(word: &core::sync::atomic::AtomicU32, nr: i64, a: i64, b: i64, c: i64, d: i64) -> i64;
-    /// The direct cancellation points (machine/points.S, CANCEL-FAST-2; `read`, `write`,
+    /// The direct cancellation points (machine/points.S; `read`, `write`,
     /// `pread`/`pread64`, `pwrite`/`pwrite64`, `close`/`__close` in the products): the C
     /// function's result, `errno` set on failure, a due request acted on. Proof obligation
     /// (`crate::posix::s11_lowio`, the exports' Rust twins): the C contract of the function
@@ -531,14 +531,14 @@ unsafe extern "C" {
     /// The cancellation window's start, end and cancelled exit (addresses), for the internal
     /// signal's handler.
     pub(crate) safe fn niji_machine_cancel_bounds(out: &mut [usize; 3]);
-    /// Set once a cancellation is first requested in the process (machine/points.S,
-    /// SYSCALL-WRAPPER-PLAIN-PATH): while clear, read/write/pread/pwrite are the bare system call.
+    /// Set once a cancellation is first requested in the process (machine/points.S):
+    /// while clear, read/write/pread/pwrite are the bare system call.
     /// Written only by `crate::cancel::request`; never cleared.
     pub(crate) safe static niji_machine_cancel_live: core::sync::atomic::AtomicBool;
     /// The plain windows of read, write, pread and pwrite: per entry its start, end and cancelled
     /// exit (addresses), for the internal signal's handler.
     pub(crate) safe fn niji_machine_plain_bounds(out: &mut [usize; 12]);
-    /// The stat family's direct entries (machine/stat.S, SYSCALL-WRAPPER-PLAIN-PATH; `fstat`,
+    /// The stat family's direct entries (machine/stat.S; `fstat`,
     /// `stat`, `lstat`, `fstatat` with their `64` names, and `statx` in the products): the bare
     /// system call, the C function's result, `errno` set on failure. Proof obligation
     /// (`crate::posix::s13_filesystem`, the exports' Rust twins): the C contract of the function

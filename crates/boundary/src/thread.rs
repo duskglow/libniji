@@ -132,7 +132,7 @@ fn tls_image() -> Option<TlsImage> {
     Some(TlsImage { addr: word(0), filesz: word(1), memsz, align: word(3) })
 }
 
-/// libniji's `ld.so` owns the modules' TLS (DL-15 `DL-TLS-THREADS`, design §7): its `tls_init` and
+/// libniji's `ld.so` owns the modules' TLS (design §7): its `tls_init` and
 /// `tls_release` (`StartInfo`); 0 otherwise. The area itself is [`TLS_IMAGE`] with address 0.
 static LOADER_INIT: AtomicUsize = AtomicUsize::new(0);
 static LOADER_RELEASE: AtomicUsize = AtomicUsize::new(0);
@@ -268,7 +268,7 @@ pub(crate) fn init_initial(static_program: bool) {
         OWNED.store(true, Release);
         OWNED_HERE.store(usize::MAX, Release);
         // D-X.60: the heap's C entries take their plain paths (no further test of whose block), and
-        // so do the library's own allocations unless they are routed (ruling #7583).
+        // so do the library's own allocations unless they are routed.
         crate::heap::DEBUG.clear_foreign();
         crate::heap::open_own_fast();
         // The thread mode starts alone here, where the runtime takes the initial thread (it then
@@ -319,7 +319,7 @@ fn addr_of<T>(r: &T) -> usize {
 
 // ------------------------------------------------------------------------------ descriptors
 
-/// MUTEX-3: a program is about to start a task that shares our memory and runs beside the
+/// Called when a program is about to start a task that shares our memory and runs beside the
 /// caller (`clone(3)` with `CLONE_VM`, not suspended by `CLONE_VFORK`): from here on the mutex
 /// fast paths use atomics, for good. Called before the system call (a failed clone leaves the
 /// byte cleared, which only costs speed). `__libc_single_threaded` stays as it is (the
@@ -342,11 +342,10 @@ pub(crate) fn owned() -> bool {
 /// in place of the `test` the word's zero check already costs, so the hot path pays nothing for
 /// the gate, and in a process another library started the value is 0 whatever the block holds
 /// (never used as a pointer or a decision), which sends the caller to its slow path (D-X.58).
-/// A plain read, not an atomic load: the compiler folds it into that `and` (or a `cmpq`), ruling
-/// #4888.
+/// A plain read, not an atomic load, so the compiler folds it into that `and` (or a `cmpq`).
 #[inline(always)]
 pub(crate) fn owned_mask() -> usize {
-    // UNSAFE(process-flag): the write-once ownership word, read without an atomic (ruling #4888).
+    // UNSAFE(process-flag): the write-once ownership word, read without an atomic.
     #[allow(unsafe_code)]
     // UNSAFE(process-flag) SAFETY: `init_initial` is the only writer of `OWNED_HERE`, and it
     // stores the word once, on the initial thread, before the runtime or the program creates any
@@ -512,7 +511,7 @@ fn clear_words(b: &niji_rt::tls::ThreadBlock) {
     b.node.store(0, Relaxed);
 }
 
-/// `selftest` only (#4837): while set, [`shadow_entry`] answers as when no chunk can be mapped,
+/// `selftest` only: while set, [`shadow_entry`] answers as when no chunk can be mapped,
 /// so the calling thread gets [`SPARE`]; a test sets it in a forked child only.
 #[cfg(feature = "selftest")]
 static NO_ROOM: AtomicBool = AtomicBool::new(false);
@@ -861,7 +860,7 @@ pub(crate) fn with_find<R>(tp: usize, f: impl FnOnce(&Thread) -> R) -> Option<R>
     conv::with_scope(|scope| find(scope, tp).map(f))
 }
 
-/// `__niji_thread_walk(cb, ctx)` (`NIJI_PRIVATE`, DL-16d): libniji's `ld.so` gives a
+/// `__niji_thread_walk(cb, ctx)` (`NIJI_PRIVATE`): libniji's `ld.so` gives a
 /// `dlopen`ed module's TLS block to every thread. Under the thread-list lock, which a thread's
 /// creation holds while its loader `tls_init` runs and it is listed: `cb(ctx, tp)` for each listed
 /// thread (and the caller, if it is not listed), then `cb(ctx, 0)` before the lock is released, so
@@ -986,7 +985,7 @@ pub(crate) fn serialized<T>(f: impl FnOnce() -> T) -> T {
 /// Visit the thread block of every listed thread, and the calling thread's if it is not listed,
 /// with the thread-list lock held (in a process that certainly has one thread, only the calling
 /// thread's, without the lock): `setlocale` storing the global locale's ctype words (D-5.5).
-/// Out of line: its `publish_global` instance is a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
+/// Out of line: its `publish_global` instance is a hot-text key.
 #[inline(never)]
 pub(crate) fn each_block(mut f: impl FnMut(&niji_rt::tls::ThreadBlock)) {
     if let niji_rt::thread::mode::Now::Alone(_) = niji_rt::thread::mode::now() {
@@ -1307,7 +1306,7 @@ fn create_inner(a: &Attr, start: usize, arg: usize, c11: bool, kept: bool) -> KR
         // The two words the C layer pops in the new thread: the entry and its argument.
         conv::store_words(sp, [entry_addr(), daddr]);
 
-        // The internal signal's handler (D-20.1, lazy by owner ruling #7075): before the first thread
+        // The internal signal's handler (D-20.1, installed lazily): before the first thread
         // the library could send it to exists. Only a process the products started owns signal 32.
         #[cfg(feature = "runtime")]
         crate::cancel::install();
@@ -1727,18 +1726,18 @@ pub(crate) fn tid_of(tp: usize) -> KResult<i32> {
     })
 }
 
-/// MUTEX-3: the calling thread's TID when the block's word holds it (a thread libniji runs and
+/// The calling thread's TID when the block's word holds it (a thread libniji runs and
 /// the word set, as [`own_tid`] reads it), from two `%fs`-relative loads; `None`: ask [`own_tid`].
 #[inline]
 pub(crate) fn fast_tid() -> Option<u32> {
     let t = tb::read32::<tb::Tid>();
-    // MUTEX-5: one signed test (`try_from` + `> 0` compiled to two branches on one flag set).
+    // One signed test (`try_from` + `> 0` compiles to two branches on one flag set).
     // D-X.58: the TID word is trusted only in a process the runtime started.
     (owned() && i32::from_ne_bytes(t.to_ne_bytes()) > 0).then_some(t)
 }
 
 /// [`own_tid`] without its system-call fallback: the TID the thread block holds, `None` when it
-/// holds none (a thread the library did not set up, or not yet). FILE-LOCK-2: the stream-lock fast
+/// holds none (a thread the library did not set up, or not yet). The stream-lock fast
 /// paths take it with no call, so they need no stack frame; `None` sends them to the full path.
 #[inline(always)]
 pub(crate) fn own_tid_fast() -> Option<u32> {
@@ -1747,7 +1746,7 @@ pub(crate) fn own_tid_fast() -> Option<u32> {
     }
     let t = tb::read32::<tb::Tid>();
     // The same value as `own_tid` (through `i32`): only a positive TID counts. One signed test
-    // (MUTEX-5: `try_from` + `> 0` compiled to two branches; STDIO-LOCKED-PATH).
+    // (`try_from` + `> 0` compiles to two branches).
     (i32::from_ne_bytes(t.to_ne_bytes()) > 0).then_some(t)
 }
 
@@ -1755,7 +1754,7 @@ pub(crate) fn own_tid_fast() -> Option<u32> {
 /// load, D-22.9); the kernel's answer elsewhere, where the word may be stale (D-22.10).
 #[inline]
 pub(crate) fn own_tid() -> i32 {
-    // MUTEX-3: two independent `%fs`-relative loads instead of `%fs:0` and two loads after it
+    // Two independent `%fs`-relative loads instead of `%fs:0` and two loads after it
     // (the mutex fast paths store the owner's TID).
     if owned() {
         match tb::read32::<tb::Tid>() {

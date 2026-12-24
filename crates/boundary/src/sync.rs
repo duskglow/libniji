@@ -93,7 +93,7 @@ impl Ctx for ThreadCtx<'_> {
                         0,
                         i64::from(mask),
                     ) };
-                    // D-22.11 (FUTEX-DUE): the found_due rule of the other points. -ECANCELED, or an
+                    // D-22.11: the found_due rule of the other points. -ECANCELED, or an
                     // interruption, acts only while a request is due; a kernel's own ECANCELED with none
                     // due (a seccomp filter) is a wake without a reason, which every caller re-checks.
                     // Only the two codes reach the request load (the timeout path pays two compares).
@@ -205,12 +205,12 @@ pub fn mutex_lock(m: MutexParts<'_>, how: LockWait<'_>) -> KResult<()> {
 }
 
 /// `pthread_mutex_lock`.
-// MUTEX-4: `always`: with a plain hint LLVM kept `mutex_unlock` out of line (three exports call
-// it), a call plus 28 instructions on every release.
+// `always`: with a plain hint LLVM keeps `mutex_unlock` out of line (three exports call it),
+// adding a call and 28 instructions on every release.
 #[inline(always)]
 pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
-    // TINY-HOT: the uncontended plain case inlined into the export; everything else as before.
-    // MUTEX-FAST: the slow path takes the parts in registers (five words), so the fast path
+    // Uncontended plain case inlined into the export; everything else goes to the slow path.
+    // The slow path takes the parts in registers (five words), so the fast path
     // spills nothing to the stack: every store ahead of the LOCK-prefixed instruction must drain
     // before it completes, and the spilled parts cost more cycles than the instructions showed.
     let (w, l, e) = m?;
@@ -220,8 +220,7 @@ pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
     mutex_lock_slow(w, l, e, false)
 }
 
-// MUTEX-5: `cold`: the fast path's tests then stay separate predicted branches (LLVM had
-// folded them into setcc/and chains).
+// `cold`: keeps the fast path's tests as separate predicted branches instead of setcc/and chains.
 #[cold]
 #[inline(never)]
 fn mutex_lock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, try_only: bool) -> KResult<()> {
@@ -252,14 +251,14 @@ pub fn mutex_clocklock(m: MutexParts<'_>, clock: c_int, at: Option<&Timespec>) -
 }
 
 /// `pthread_mutex_unlock`.
-// MUTEX-4: `always`: with a plain hint LLVM kept `mutex_unlock` out of line (three exports call
-// it), a call plus 28 instructions on every release.
+// `always`: with a plain hint LLVM keeps `mutex_unlock` out of line (three exports call it),
+// adding a call and 28 instructions on every release.
 #[inline(always)]
 pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
-    // TINY-HOT: the plain release inlined into the export (a plain mutex has no ceiling to
-    // restore); everything else as before.
-    // MUTEX-FAST: parts in registers to the slow path (see `mutex_lock_block`).
-    // MUTEX-MT: the waiter's wake goes through the same cold call as the general path, so the
+    // Plain release inlined into the export (a plain mutex has no ceiling to restore); everything
+    // else goes to the slow path.
+    // Parts pass in registers to the slow path (see `mutex_lock_block`).
+    // The waiter's wake goes through the same cold call as the general path, so the
     // export has one call site and LLVM keeps its frame (a push, one more store for the `xchg`
     // to drain) off the uncontended release.
     let (w, l, e) = m?;
@@ -270,8 +269,7 @@ pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
     mutex_unlock_slow(w, l, e, r == FastUnlock::Wake)
 }
 
-// MUTEX-5: `cold`: the fast path's tests then stay separate predicted branches (LLVM had
-// folded them into setcc/and chains).
+// `cold`: keeps the fast path's tests as separate predicted branches instead of setcc/and chains.
 #[cold]
 #[inline(never)]
 fn mutex_unlock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, wake: bool) -> KResult<()> {
@@ -479,7 +477,7 @@ pub fn cond_broadcast(c: KResult<&[AtomicU32]>) -> KResult<()> {
     Ok(())
 }
 
-// ------------------------------------------------------------------------------ old condition variables (LG-3)
+// ------------------------------------------------------------------------------ old condition variables
 // `pthread_cond_*@GLIBC_2.2.5`, the pre-2.3.2 ABI (s22_5_c_1_2). Probed (tools/probe/compat/
 // compat_condvar.c, spec/behaviour/compat.glibc.txt): the old object is ONE 8-byte word. `init`
 // stores zero in it (also when it then refuses a process-shared or CLOCK_MONOTONIC attribute with
@@ -903,7 +901,7 @@ pub fn sem_getvalue(s: KResult<&[AtomicU32]>) -> KResult<c_int> {
 
 // Named semaphores (§22.7): `/dev/shm/sem.<name>`, mapped shared; one mapping per name in the
 // process (opening it twice gives the same address), counted. The table of open names has no
-// limit of its own (HL-7): only memory running out stops it growing (`ENOMEM`).
+// limit of its own: only memory running out stops it growing (`ENOMEM`).
 const SEM_SIZE: usize = 32;
 /// Words per open name: (device, inode) as one key, the address, the open count (0: a free entry).
 const ENTRY: usize = 3;
@@ -1137,7 +1135,7 @@ pub fn cnd_wait(c: KResult<&[AtomicU32]>, m: MutexParts<'_>, at: Option<&Timespe
     c11(cond_wait(c, m, Some(0), at, timed))
 }
 
-/// The old condition variables' heap conditions (ruling #1153): a failing allocator gives
+/// The old condition variables' heap conditions: a failing allocator gives
 /// `ENOMEM` and leaves the word zero; destroy frees the block; a waiter still inside keeps it
 /// until it leaves. Waits themselves need the products (D-22.10).
 #[cfg(test)]

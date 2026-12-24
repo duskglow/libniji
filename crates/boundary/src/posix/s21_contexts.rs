@@ -1,4 +1,4 @@
-//! Translation for spec §21: non-local transfer and contexts (phase 6).
+//! Translation for spec §21: non-local transfer and contexts.
 //!
 //! `setjmp`, `_setjmp`, `__sigsetjmp`, `longjmp`, `_longjmp`, `siglongjmp`, `getcontext`,
 //! `setcontext` and `swapcontext` are the C layer's own entry points (`machine/setjmp.S`,

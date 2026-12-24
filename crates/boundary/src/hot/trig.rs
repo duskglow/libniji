@@ -1,8 +1,8 @@
 //! The `double` sin, cos, tan, sincos family's boundary wrappers.
 
 /// The `double` `sin`, `cos` and `tan` fast paths in their build chosen at startup (as
-/// [`exp_nearest`](super::exp_nearest)): the quick phase (LIBM-F64-TRIG-QUICK, D-10.51), then
-/// today's tier (LIBM-F64-TRIG-TIER); both builds are correctly rounded wherever they answer.
+/// [`exp_nearest`](super::exp_nearest)): the quick phase (D-10.51), then tier 2;
+/// both builds are correctly rounded wherever they answer.
 macro_rules! trig_nearest {
     ($($name:ident = $tiered:ident;)+) => {$(
         #[doc = concat!("`niji_math::trig::quick::plain::", stringify!($tiered), "` in the build chosen at startup.")]
@@ -24,7 +24,7 @@ trig_nearest! {
     tan_nearest = tan_tiered;
 }
 
-/// The `double` sin, cos, tan quick phase alone (LIBM-F64-TRIG-QUICK, D-10.51, D-10.61) in its
+/// The `double` sin, cos, tan quick phase alone (D-10.51, D-10.61) in its
 /// build chosen at startup (as [`exp_nearest`](super::exp_nearest)): `which` 0 sin, 1 cos,
 /// otherwise tan; the correctly rounded result or `None` when the rounding test fails (tests).
 #[cfg(feature = "selftest")]
@@ -60,7 +60,7 @@ pub(crate) fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     niji_math::trig::quick::plain::sincos_quick(x)
 }
 
-/// The `double` `sincos` fast path (LIBM-F64-TRIG-TIER) in its build chosen at startup (as
+/// The `double` `sincos` fast path in its build chosen at startup (as
 /// [`exp_nearest`](super::exp_nearest)): both results or `None`.
 #[inline(always)]
 pub(crate) fn sincos_nearest(x: f64) -> Option<(f64, f64)> {
@@ -72,7 +72,7 @@ pub(crate) fn sincos_nearest(x: f64) -> Option<(f64, f64)> {
     niji_math::trig::quick::plain::sincos_tiered(x)
 }
 
-/// The `double` `cexp` quick tier (LIBM-CPLX-EXP-TIER, D-10.53) in its build chosen at startup (as
+/// The `double` `cexp` quick tier (D-10.53) in its build chosen at startup (as
 /// [`exp_nearest`](super::exp_nearest); the two builds agree bit for bit): both parts or `None`.
 #[inline(always)]
 pub(crate) fn cexp_nearest(x: f64, y: f64) -> Option<(f64, f64)> {

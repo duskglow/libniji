@@ -7,7 +7,7 @@
 //!   or `APPEND`, `glob` sets `gl_offs` to 0 and a successful `wordexp` sets `we_offs` to 0,
 //!   so the structure needs no initialisation.
 //!   `globfree` frees the strings and the vector, `wordfree` the one block that holds both
-//!   (WORDEXP-4); both set the vector to NULL; a NULL vector (a zeroed structure, a second
+//!   allocation; both set the vector to NULL; a NULL vector (a zeroed structure, a second
 //!   call) is nothing to free.
 //! * `GLOB_APPEND`/`WRDE_APPEND` copy the earlier entries into a new vector, keeping the layout
 //!   the structure describes (its `gl_offs`/`we_offs`, also when this call does not pass
@@ -173,7 +173,7 @@ impl Access for AltAccess<'_> {
     }
 
     fn lstat(&mut self, path: &[u8]) -> KResult<u32> {
-        // The existence check: `gl_lstat`, or `gl_stat` for `glob@GLIBC_2.2.5` (LG-2).
+        // The existence check: `gl_lstat`, or `gl_stat` for `glob@GLIBC_2.2.5`.
         Self::stat_with(self.exist.pick(self.g.gl_lstat, self.g.gl_stat), path)
     }
 
@@ -239,7 +239,7 @@ fn build_vector<'x>(offs: usize, old: &[u64], new: impl ExactSizeIterator<Item =
     res
 }
 
-/// The result block of `wordexp` (WORDEXP-4, one allocation): `offs` null slots, the earlier
+/// The result block of `wordexp` (one allocation): `offs` null slots, the earlier
 /// words `old` (copied: the old block is the caller's to release), the words of `got`, a null
 /// pointer, then all the strings. The slots point into the same block, so `wordfree` releases
 /// that one address. Its address; on failure nothing is allocated.
@@ -304,7 +304,7 @@ pub fn glob(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErrFn>, p
 }
 
 /// `glob@GLIBC_2.2.5` (and `glob64@GLIBC_2.2.5`): [`glob`], except that with `GLOB_ALTDIRFUNC`
-/// a name's existence is checked with `gl_stat` (`niji_legacy::versioned`, LG-2).
+/// a name's existence is checked with `gl_stat` (`niji_legacy::versioned`).
 pub fn glob_2_2_5(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErrFn>, pglob: Option<&mut GlobT>) -> c_int {
     glob_versioned(pattern, flags, errfunc, pglob, GlobExistence::for_version(true))
 }
@@ -390,7 +390,7 @@ pub fn globfree(pglob: Option<&mut GlobT>) {
 
 /// The process as word expansion sees it. `${X:=w}` assigns in `local`, an overlay that lives for
 /// one `wordexp` call: later references in the same call see the value, and the environment is
-/// never written (owner ruling 2026-10-03, D-14.7: expanding a string must not change the
+/// never written (D-14.7: expanding a string must not change the
 /// caller's state; glibc sets the variable in the environment).
 #[derive(Default)]
 struct ProcessShell {

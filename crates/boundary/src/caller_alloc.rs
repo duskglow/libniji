@@ -70,7 +70,7 @@ fn family_replaced() -> bool {
     lo != 0 && hi > lo && family.iter().fold(false, |out, &a| out | (a.wrapping_sub(lo) >= span))
 }
 
-/// Decide where the library's own allocations go (ruling #7583; libniji's `ld.so` calls
+/// Decide where the library's own allocations go (libniji's `ld.so` calls
 /// `early_init` after relocation, before any constructor): when `malloc`, `calloc`, `realloc` or
 /// `free` resolves outside libc.so.6 (a program, an `LD_PRELOAD` library or a tool replaced the
 /// family, "Replacing malloc"), every later allocation of the library's own at most
@@ -87,7 +87,7 @@ pub(crate) fn decide_route() {
 
 
 /// Count `d` caller-owned blocks more (or fewer) live on the calling thread when `yes`: the
-/// test builds' leak measure (`selftest::caller_blocks`, FREE-POISON-TESTS-6 ruling #296), valid
+/// test builds' leak measure (`selftest::caller_blocks`), valid
 /// whichever allocator serves the symbols. Products compile it away.
 #[inline(always)]
 fn counted(yes: bool, d: i64) {
@@ -101,7 +101,7 @@ fn counted(yes: bool, d: i64) {
 
 /// `malloc(n)` through the symbol.
 // UNSAFE(extern): calls the interposable C `malloc` forwarder.
-#[allow(dead_code, unsafe_code)] // the §3 exports (phase 3)
+#[allow(dead_code, unsafe_code)] // used by the §3 exports
 #[inline(always)]
 pub(crate) fn malloc(n: usize) -> *mut c_void {
     // UNSAFE(extern) SAFETY: `niji_caller_malloc` forwards to the process allocator for any size.
@@ -124,7 +124,7 @@ pub(crate) fn calloc(n: usize, size: usize) -> *mut c_void {
 /// `realloc(p, n)` through the symbol. Obligation: `p` is NULL or came from this allocator and
 /// is not used afterwards.
 // UNSAFE(extern): calls the interposable C `realloc` forwarder.
-#[allow(dead_code, unsafe_code)] // the §3 exports (phase 3)
+#[allow(dead_code, unsafe_code)] // used by the §3 exports
 #[inline(always)]
 pub(crate) fn realloc(p: *mut c_void, n: usize) -> *mut c_void {
     // UNSAFE(extern) SAFETY: caller guarantees `p` is NULL or came from this allocator and is not used after.
@@ -150,12 +150,12 @@ pub(crate) fn free(p: *mut c_void) {
 /// address, or `ENOMEM`.
 ///
 /// The copy is `malloc`ed (§4.10: "a new `malloc`ed copy"), not `calloc`ed: every unit is written
-/// here, so zeroing it first cost ~42 instructions per `strdup` (STRDUP-FAST).
+/// here, so zeroing it first wastes ~42 instructions per `strdup`.
 pub(crate) fn dup_z<T: Copy + Default>(text: &[T]) -> KResult<usize> {
     let k = text.len();
     // `text` is a slice, so `k * size_of::<T>() <= isize::MAX`: `(k + 1) * size_of::<T>()` cannot wrap
     // (it is at most `isize::MAX + size_of::<T>()`). A size above `isize::MAX` is refused by `malloc`
-    // itself (NULL, `ENOMEM`), so no separate check is made here (STRDUP-FAST-2: ~2 instructions).
+    // itself (NULL, `ENOMEM`), so no separate check is made here (saves ~2 instructions).
     let bytes = k.wrapping_add(1).wrapping_mul(size_of::<T>());
     let p = malloc(bytes).cast::<T>();
     if p.is_null() {
@@ -218,7 +218,7 @@ fn reallocarray_by_symbol(addr: usize, k: usize, n: usize) -> KResult<usize> {
 
 /// `value` in a new block of the caller's allocator (`malloc(size_of::<T>())` through the
 /// symbol): an object the library makes on the program's behalf (a stream, ...), which a program
-/// that replaces `malloc` sees made and, through [`release`], freed (ruling #7583). The object, or
+/// that replaces `malloc` sees made and, through [`release`], freed. The object, or
 /// `ENOMEM` (also when a replacement returns NULL without setting `errno`). It is never dropped:
 /// its block goes back with [`release`].
 #[inline(always)]
@@ -234,7 +234,7 @@ pub(crate) fn release(addr: usize) {
 
 // ------------------------------------------------------------------------------ libresolv.so.2
 //
-// The libresolv product (LIBRESOLV-OWN-CODE) reaches the C library's state only through
+// The libresolv product reaches the C library's state only through
 // libc.so.6's exports: `fwrite`, `stdout`, `strlen` and `strnlen` (the standard interface), and
 // two private entries (`NIJI_PRIVATE`) for what has no standard one: the thread's result blocks
 // and `_res.pfcode`. The calls that need `unsafe` are made where the category allows them:

@@ -54,7 +54,7 @@ pub extern "C" fn memmove(d: *mut c_void, s: *const c_void, n: size_t) -> *mut c
 }}
 
 crate::internal_entry! {
-/// `memcpy@GLIBC_2.2.5`: the old contract is overlap-safe, `memmove`'s (probe-settled, LG-2);
+/// `memcpy@GLIBC_2.2.5`: the old contract is overlap-safe, `memmove`'s (probe-settled);
 /// exported only under that compat version (`csys/src/machine/compat_aliases.S`).
 pub extern "C" fn niji_compat_memcpy(d: *mut c_void, s: *const c_void, n: size_t) -> *mut c_void {
     // UNSAFE(slice) SAFETY: d and s are valid for n bytes and may overlap (memcpy@GLIBC_2.2.5).
@@ -79,10 +79,9 @@ pub extern "C" fn __mempcpy_chk(d: *mut c_void, s: *const c_void, n: size_t, des
     unsafe { copy_past(d, s, conv::chk(n, destlen)) }
 }}
 
-/// `mempcpy`'s copy: the same hot kernel as `memcpy` (D-4.22), returning `d + n` (WL-HOT-SEQ: the
-/// generic unit copy it used before cost 3x memcpy's instructions, a third of `seq`'s libc time).
-/// In the products `mempcpy` and `__mempcpy` are the direct entry itself (machine/fold.S,
-/// WL-HOT-SEQ2); this is their Rust twin and `__mempcpy_chk`'s copy.
+/// `mempcpy`'s copy: the same hot kernel as `memcpy` (D-4.22), returning `d + n` (a generic unit
+/// copy costs 3x `memcpy`'s instructions). In the products `mempcpy` and `__mempcpy` are the
+/// direct entry itself (machine/fold.S); this is their Rust twin and `__mempcpy_chk`'s copy.
 ///
 /// # Safety
 /// `d` and `s` are valid for `n` bytes (the caller's contract, §4.2).
@@ -108,7 +107,7 @@ pub extern "C" fn __memset_chk(d: *mut c_void, c: c_int, n: size_t, destlen: siz
 
 export! { local "niji_hot_move_rest";
 /// The copy entry's other sizes, reached by name from the direct entry `memcpy`/`memmove`
-/// (machine/fold.S, D-4.22 COPY-FILL).
+/// (machine/fold.S, D-4.22).
 pub extern "C" fn hot_move_rest(d: *mut c_void, s: *const c_void, n: size_t) -> *mut c_void {
     // UNSAFE(slice) SAFETY: the memmove contract, passed on unchanged by the direct entry.
     unsafe { hot::move_rest(d, s, n) }
@@ -166,29 +165,29 @@ pub extern "C" fn memccpy(d: *mut c_void, s: *const c_void, c: c_int, n: size_t)
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn memchr(s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: s is readable in order up to the first c or n bytes (§4.5, C17 7.24.5.1p2); the direct entry (machine/scan.S, MEMCHR-FOLD, D-4.48).
+    // UNSAFE(slice) SAFETY: s is readable in order up to the first c or n bytes (§4.5, C17 7.24.5.1p2); the direct entry (machine/scan.S, D-4.48).
     unsafe { strz::find_n_direct(s.cast(), c, n) }.cast_mut().cast()
 }}
 
 export! { local "niji_hot_memchr_rest";
 /// The memchr entry's other cases (n == 0, n > isize::MAX, folding off), reached by name from the
-/// direct entry `memchr` (machine/scan.S, MEMCHR-FOLD): the checked entry, which also takes the
+/// direct entry `memchr` (machine/scan.S): the checked entry, which also takes the
 /// lazy folding decision.
 pub extern "C" fn hot_memchr_rest(s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
     crate::dispatch::resolve_fold_any();
-    // UNSAFE(slice) SAFETY: the memchr contract, passed on unchanged by the direct entry; NULL with n > 0 aborts. STR-K3.
+    // UNSAFE(slice) SAFETY: the memchr contract, passed on unchanged by the direct entry; NULL with n > 0 aborts.
     unsafe { strz::find_n(s.cast(), c, n) }.cast_mut().cast()
 }}
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn memrchr(s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: s is readable for n bytes (§4.5); NULL with n > 0 aborts. One kernel scan from the end (SHORT-1, D-4.35); the direct entry (machine/scan.S, SCAN-RAW).
+    // UNSAFE(slice) SAFETY: s is readable for n bytes (§4.5); NULL with n > 0 aborts. One kernel scan from the end (D-4.35); the direct entry (machine/scan.S).
     unsafe { strz::rfind_n_direct(s.cast(), c, n) }.cast_mut().cast()
 }}
 
 export! { local "niji_hot_memrchr_rest";
 /// The memrchr entry's other cases (n == 0, n > isize::MAX, NULL s), reached by name from the
-/// direct entry `memrchr` (machine/scan.S, SCAN-RAW): the checked entry (NULL for n == 0, else
+/// direct entry `memrchr` (machine/scan.S): the checked entry (NULL for n == 0, else
 /// the S6 abort).
 pub extern "C" fn hot_memrchr_rest(s: *const c_void, c: c_int, n: size_t) -> *mut c_void {
     // UNSAFE(slice) SAFETY: the memrchr contract, passed on unchanged by the direct entry; NULL with n > 0 aborts. S6.
@@ -197,19 +196,19 @@ pub extern "C" fn hot_memrchr_rest(s: *const c_void, c: c_int, n: size_t) -> *mu
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn rawmemchr(s: *const c_void, c: c_int) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: the caller asserts that c occurs in s (§4.5); NULL aborts. The direct entry (machine/scan.S, SCAN-TAIL, D-4.14 as amended).
+    // UNSAFE(slice) SAFETY: the caller asserts that c occurs in s (§4.5); NULL aborts. The direct entry (machine/scan.S, D-4.14).
     unsafe { strz::find_direct(s.cast(), c) }.cast_mut().cast()
 }}
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn __rawmemchr(s: *const c_void, c: c_int) -> *mut c_void {
-    // UNSAFE(slice) SAFETY: the caller asserts that c occurs in s (§4.5); NULL aborts. The direct entry (machine/scan.S, SCAN-TAIL, D-4.14 as amended).
+    // UNSAFE(slice) SAFETY: the caller asserts that c occurs in s (§4.5); NULL aborts. The direct entry (machine/scan.S, D-4.14).
     unsafe { strz::find_direct(s.cast(), c) }.cast_mut().cast()
 }}
 
 export! { local "niji_hot_rawmemchr_rest";
 /// The rawmemchr entry's NULL case, reached by name from the direct entry `rawmemchr`
-/// (machine/scan.S, SCAN-TAIL): the checked entry, which aborts (S6).
+/// (machine/scan.S): the checked entry, which aborts (S6).
 pub extern "C" fn hot_rawmemchr_rest(s: *const c_void, c: c_int) -> *mut c_void {
     // UNSAFE(slice) SAFETY: the rawmemchr contract, passed on unchanged by the direct entry; NULL aborts. S6.
     unsafe { strz::find(s.cast(), conv::byte(c)) }.cast_mut().cast()
@@ -218,14 +217,14 @@ pub extern "C" fn hot_rawmemchr_rest(s: *const c_void, c: c_int) -> *mut c_void 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn memcmp(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are readable for n bytes (§4.3); the direct entry (machine/fold.S,
-    // MEMCMP-FOLD, D-4.23).
+    // D-4.23).
     unsafe { hot::compare_direct(a, b, n) }
 }}
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn bcmp(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are readable for n bytes (§4.3); the equality entry, 0 iff equal
-    // (the spec asks for no order; owner ruling 2026-10-10; D-4.43; docs/compat-flags.md COMPAT-1).
+    // (the spec asks for no order; D-4.43; docs/compat-flags.md COMPAT-1).
     unsafe { hot::equal_direct(a, b, n) }
 }}
 
@@ -238,21 +237,21 @@ pub extern "C" fn __memcmpeq(a: *const c_void, b: *const c_void, n: size_t) -> c
 export! { local "niji_hot_compare_rest";
 /// The compare entry's other cases (above 64, folding off, NULL with 0-7 bytes, a 2-7 byte word that
 /// re-reads equal under a concurrent writer), reached by name from the
-/// direct entry `memcmp` (machine/fold.S, MEMCMP-FOLD): the checked entry.
+/// direct entry `memcmp` (machine/fold.S): the checked entry.
 pub extern "C" fn hot_compare_rest(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: the memcmp contract, passed on unchanged by the direct entry.
     unsafe { hot::compare_rest(a, b, n) }
 }}
 
 export! { local "niji_hot_compare_tail";
-/// The compare entry's classes after an equal head probe (machine/fold.S, MEMCMP-FOLD).
+/// The compare entry's classes after an equal head probe (machine/fold.S).
 pub extern "C" fn hot_compare_tail(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: 8 <= n <= 64, a and b just read by the direct entry (non-NULL), bytes 0-7 equal.
     unsafe { hot::compare_tail(a, b, n) }
 }}
 
 export! { local "niji_hot_compare_big";
-/// The compare entry's sizes above 64 (machine/fold.S, MEMCMP-SHORT): the checked classes without
+/// The compare entry's sizes above 64 (machine/fold.S): the checked classes without
 /// the small-size range test and the folding decision (which only 1-64 bytes take).
 pub extern "C" fn hot_compare_big(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: the memcmp contract with n > 64, passed on unchanged by the direct entry.
@@ -261,7 +260,7 @@ pub extern "C" fn hot_compare_big(a: *const c_void, b: *const c_void, n: size_t)
 
 export! { local "niji_hot_compare_rescan";
 /// The compare entry's 65-2048-byte classes when the reported first difference re-reads equal
-/// (machine/fold.S `.Lcmp_big_byte`, MEMCMP-MID-2): the counted D-4.21 rescan from `i + 1`.
+/// (machine/fold.S `.Lcmp_big_byte`): the counted D-4.21 rescan from `i + 1`.
 pub extern "C" fn hot_compare_rescan(a: *const c_void, b: *const c_void, n: size_t, i: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: the memcmp contract, i < n, a and b just read at i by the direct entry.
     unsafe { hot::compare_rescan(a, b, n, i) }
@@ -282,7 +281,7 @@ pub extern "C" fn hot_equal_rest(a: *const c_void, b: *const c_void, n: size_t) 
 }}
 
 export! { local "niji_hot_equal_tail";
-/// The equality entry's classes after an equal head probe (machine/fold.S, MEMCMP-FOLD).
+/// The equality entry's classes after an equal head probe (machine/fold.S).
 pub extern "C" fn hot_equal_tail(a: *const c_void, b: *const c_void, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: 8 <= n <= 64, a and b just read by the direct entry (non-NULL), bytes 0-7 equal.
     unsafe { hot::equal_tail(a, b, n) }
@@ -308,7 +307,7 @@ pub extern "C" fn swab(from: *const c_void, to: *mut c_void, n: ssize_t) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strlen(s: *const c_char) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.8); NULL aborts (S6). D-4.14 as amended 2026-10-08.
+    // UNSAFE(slice) SAFETY: s is a string (§4.8); NULL aborts (S6). D-4.14.
     unsafe { strz::len(s) }
 }}
 
@@ -320,13 +319,13 @@ pub extern "C" fn strnlen(s: *const c_char, n: size_t) -> size_t {
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strcmp(a: *const c_char, b: *const c_char) -> c_int {
-    // UNSAFE(slice) SAFETY: a and b are strings (§4.3; collation in the C locale is strcmp); the direct entry (machine/scan.S, STRCMP-ENTRY): NULL tests, then the one-pass kernel (PJ-8, D-4.29).
+    // UNSAFE(slice) SAFETY: a and b are strings (§4.3; collation in the C locale is strcmp); the direct entry (machine/scan.S): NULL tests, then the one-pass kernel (D-4.29).
     unsafe { strz::order_direct(a, b) }
 }}
 
 export! { local "niji_hot_strcmp_null";
-/// The strcmp entry's NULL case, reached by name from the direct entry `strcmp` (machine/scan.S,
-/// STRCMP-ENTRY): the checked entry, which aborts (S6).
+/// The strcmp entry's NULL case, reached by name from the direct entry `strcmp` (machine/scan.S):
+/// the checked entry, which aborts (S6).
 pub extern "C" fn hot_strcmp_null(a: *const c_char, b: *const c_char) -> c_int {
     // UNSAFE(slice) SAFETY: a or b is NULL here; `strz::order` aborts before reading (S6, §4.3).
     unsafe { strz::order(a, b) }
@@ -336,7 +335,7 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn strcoll(a: *const c_char, b: *const c_char) -> c_int {
     let l = locale::current();
     // UNSAFE(slice) SAFETY: a and b are NULL or strings (§4.3; D-4.18): without collation rules
-    // byte order (as strcmp, PJ-8, D-4.29); else the first difference or one pass decides most
+    // byte order (as strcmp, D-4.29); else the first difference or one pass decides most
     // pairs (D-4.37), the general path the rest.
     unsafe { strz::coll(a, b, l) }
 }}
@@ -345,7 +344,7 @@ export! { "GLIBC_2.3";
 pub extern "C" fn strcoll_l(a: *const c_char, b: *const c_char, loc: locale_t) -> c_int {
     let l = locale::of(conv::addr(loc));
     // UNSAFE(slice) SAFETY: a and b are NULL or strings (§4.3; D-4.18): without collation rules
-    // byte order (as strcmp, PJ-8, D-4.29); else the first difference or one pass decides most
+    // byte order (as strcmp, D-4.29); else the first difference or one pass decides most
     // pairs (D-4.37), the general path the rest.
     unsafe { strz::coll(a, b, l) }
 }}
@@ -354,7 +353,7 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn __strcoll_l(a: *const c_char, b: *const c_char, loc: locale_t) -> c_int {
     let l = locale::of(conv::addr(loc));
     // UNSAFE(slice) SAFETY: a and b are NULL or strings (§4.3; D-4.18): without collation rules
-    // byte order (as strcmp, PJ-8, D-4.29); else the first difference or one pass decides most
+    // byte order (as strcmp, D-4.29); else the first difference or one pass decides most
     // pairs (D-4.37), the general path the rest.
     unsafe { strz::coll(a, b, l) }
 }}
@@ -362,13 +361,13 @@ pub extern "C" fn __strcoll_l(a: *const c_char, b: *const c_char, loc: locale_t)
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strncmp(a: *const c_char, b: *const c_char, n: size_t) -> c_int {
     // UNSAFE(slice) SAFETY: a and b are readable up to their terminators or n bytes (§4.3).
-    // The direct entry (machine/scan.S, STR-CHR-CMP-SHORT): one kernel pass (SHORT-1, D-4.35); n == 0 reads nothing, NULL with n > 0 aborts.
+    // The direct entry (machine/scan.S): one kernel pass (D-4.35); n == 0 reads nothing, NULL with n > 0 aborts.
     unsafe { strz::order_n(a, b, n) }
 }}
 
 export! { local "niji_hot_strncmp_null";
 /// The strncmp entry's NULL case (n > 0), reached by name from the direct entry `strncmp`
-/// (machine/scan.S, STR-CHR-CMP-SHORT): the S6 abort, before any read.
+/// (machine/scan.S): the S6 abort, before any read.
 pub extern "C" fn hot_strncmp_null(a: *const c_char, b: *const c_char, n: size_t) -> c_int {
     let _ = (a, b, n);
     strz::null_abort()
@@ -387,7 +386,7 @@ pub extern "C" fn __strcasecmp(a: *const c_char, b: *const c_char) -> c_int {
 }}
 
 export! { local "niji_hot_casecmp_rest";
-/// The casecmp ordering kernels' way out (machine/scan.S, STRCASECMP-SHORT-2), reached by name
+/// The casecmp ordering kernels' way out (machine/scan.S), reached by name
 /// with the arguments the kernel got: the deciding bytes hold one of 128 or more (`code` 2: the
 /// measured path for `loc`), or an index above `n` (`code` 3: abort, D-4.21).
 pub extern "C" fn hot_casecmp_rest(a: *const c_char, b: *const c_char, n: size_t, loc: *const c_void, code: c_int) -> c_int {
@@ -458,13 +457,13 @@ pub extern "C" fn __strxfrm_l(d: *mut c_char, s: *const c_char, n: size_t, loc: 
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strchr(s: *const c_char, c: c_int) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S, STR-CHR-CMP-SHORT): one kernel pass (SHORT-1, D-4.35).
+    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S): one kernel pass (D-4.35).
     unsafe { strz::chr(s, c) }.cast_mut().cast()
 }}
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn index(s: *const c_char, c: c_int) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S, STR-CHR-CMP-SHORT): one kernel pass (SHORT-1, D-4.35).
+    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S): one kernel pass (D-4.35).
     unsafe { strz::chr(s, c) }.cast_mut().cast()
 }}
 
@@ -482,13 +481,13 @@ pub extern "C" fn rindex(s: *const c_char, c: c_int) -> *mut c_char {
 
 export! { asm "GLIBC_2.2.5";
 pub extern "C" fn strchrnul(s: *const c_char, c: c_int) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S, STR-CHR-CMP-SHORT): one kernel pass (SHORT-1, D-4.35).
+    // UNSAFE(slice) SAFETY: s is a string (§4.5); NULL aborts. The direct entry (machine/scan.S): one kernel pass (D-4.35).
     unsafe { strz::chr_or_end(s, c) }.cast_mut().cast()
 }}
 
 export! { local "niji_hot_strchr_null";
 /// The NULL case of the strchr, index and strchrnul entries, reached by name from the direct
-/// entries (machine/scan.S, STR-CHR-CMP-SHORT): the S6 abort, before any read.
+/// entries (machine/scan.S): the S6 abort, before any read.
 pub extern "C" fn hot_strchr_null(s: *const c_char, c: c_int) -> *mut c_char {
     let _ = (s, c);
     strz::null_abort()
@@ -512,8 +511,8 @@ export! { local "niji_hot_strstr_slow";
 /// string, a string at a page offset of 0 or above 4080, or a needle of 16 bytes or more.
 pub extern "C" fn hot_strstr_slow(h: *const c_char, n: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: h and n are strings (§4.6). The needle is measured with the haystack
-    // prefix (`strz::find_str_n`, STRSTR-SHORT-SETUP); the haystack is read by the fused candidate
-    // and terminator scan (STRSTR-VEC).
+    // prefix (`strz::find_str_n`); the haystack is read by the fused candidate
+    // and terminator scan.
     ret::found(h, unsafe { strz::find_str_n(h, n) })
 }}
 
@@ -1219,14 +1218,14 @@ pub extern "C" fn wcschrnul(s: *const wchar_t, c: wchar_t) -> *mut wchar_t {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcsstr(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
-    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
+    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`).
     ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn wcswcs(h: *const wchar_t, n: *const wchar_t) -> *mut wchar_t {
     // UNSAFE(slice) SAFETY: h and n are wide strings (§4.6). The needle is measured through the
-    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`, STRSTR-VEC).
+    // cursor's head; the haystack is read by the fused unit scan (`strz::find_wcs`).
     ret::found(h, unsafe { strz::wide_text(n) }.map(|t| t.whole()).and_then(|y| unsafe { strz::find_wcs(h, y) }))
 }}
 

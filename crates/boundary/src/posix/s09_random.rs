@@ -2,8 +2,8 @@
 //!
 //! The `arc4random` family takes every value from `getrandom` and terminates the process if
 //! the kernel cannot supply entropy. `rand`/`random` and the `_r` forms use libniji's documented
-//! additive-feedback generator (OD-13); the 48-bit family is bit-exact (§9.4). The global
-//! states are process-wide under one lock until the phase-4 thread blocks.
+//! additive-feedback generator; the 48-bit family is bit-exact (§9.4). The global
+//! states live in `niji_legacy::prng_global` under one lock.
 
 use niji::random;
 use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ushort, c_void, size_t, ssize_t};

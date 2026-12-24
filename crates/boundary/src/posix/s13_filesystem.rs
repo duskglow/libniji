@@ -1,4 +1,4 @@
-//! Translation for spec §13: the thin file-system calls (phase 5: §13.4–13.7, §13.10–13.12,
+//! Translation for spec §13: the thin file-system calls (§13.4–13.7, §13.10–13.12,
 //! §13.14–13.15, and the lengths of §11.8 whose symbols are listed here).
 //!
 //! The non-`at` forms pass `AT_FDCWD`. Thin wrappers are the typed `Sys` methods; what
@@ -7,7 +7,7 @@
 //! is in `niji_legacy::fs_compat`. Structures are typed parameters (D-X.8): `struct stat` is
 //! the kernel's on x86-64.
 //!
-//! Phase 12 adds the working directory, directory streams, `scandir`, the walks, `realpath`
+//! Working directory, directory streams, `scandir`, the walks, `realpath`
 //! and the temporary names (§13.1–13.3, §13.8–13.9) through `crate::dirtree`. `DIR *` and
 //! `FTS *` are opaque handles (`*mut c_void`); the `*64` names are second exports of the same
 //! translations (D-C0.4). The mount-table streams and the `fsent` functions (§13.13, D-13.15)
@@ -866,7 +866,7 @@ pub extern "C" fn versionsort64(a: *const *const c_void, b: *const *const c_void
     ret::order(unsafe { strz::dirent_text(a) }.and_then(|mut x| unsafe { strz::dirent_text(b) }.map(|mut y| text::compare_versions(&mut x, &mut y))))
 }}
 
-/// A walk in a guard frame (OD-6 revised): if a callback throws, the walk's directories are
+/// A walk in a guard frame: if a callback throws, the walk's directories are
 /// closed and the caller's working directory restored on the way to the caller's handler.
 fn walk_guarded(walk: impl FnOnce(&mut fs_tree::WalkState) -> niji_kernel::errno::KResult<i32>) -> niji_kernel::errno::KResult<i32> {
     let mut st = fs_tree::WalkState::default();
@@ -959,7 +959,7 @@ pub extern "C" fn realpath(path: *const c_char, resolved: *mut c_char) -> *mut c
 
 crate::internal_entry! {
 /// `realpath@GLIBC_2.2.5`: a NULL `resolved` fails with `EINVAL` (no allocation); with a
-/// buffer it is `realpath` (probe-settled, LG-2). Exported only under that compat version.
+/// buffer it is `realpath` (probe-settled). Exported only under that compat version.
 pub extern "C" fn niji_compat_realpath(path: *const c_char, resolved: *mut c_char) -> *mut c_char {
     if let Err(e) = niji_legacy::versioned::realpath_2_2_5(!resolved.is_null()) {
         crate::errno::set(e);

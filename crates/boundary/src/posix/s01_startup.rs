@@ -7,8 +7,8 @@
 //! script). The data objects `environ`, `__environ`, `_environ`, `program_invocation_name`,
 //! `__progname_full`, `program_invocation_short_name`, `__progname` and `__libc_stack_end` are
 //! defined in `csys/src/adapter/runtime.c`, as are argp's program-wide variables (weakly, so
-//! that a program's own definitions replace them; §1.7). `getopt`/`argp` (§1.6–1.7) arrived with
-//! stdio (phase 8); the variadic `argp_error` and `argp_failure` are C adapters forwarding to
+//! that a program's own definitions replace them; §1.7). For `getopt`/`argp` (§1.6–1.7), the
+//! variadic `argp_error` and `argp_failure` are C adapters forwarding to
 //! `niji_argp_error3` and `niji_argp_failure5`.
 
 use niji_abi::ctypes::{c_char, c_int, c_uint, c_ulong, c_void};
@@ -38,7 +38,7 @@ pub extern "C" fn __niji_libc_early_init(info: *const c_void) {
 export! { runtime "NIJI_PRIVATE";
 #[cfg(feature = "runtime")]
 pub extern "C" fn __niji_thread_walk(cb: usize, ctx: usize) -> usize {
-    // libniji's `ld.so` gives a `dlopen`ed module's static TLS block to every thread (DL-16d).
+    // libniji's `ld.so` gives a `dlopen`ed module's static TLS block to every thread.
     crate::thread::walk_threads(cb, ctx)
 }}
 
@@ -62,7 +62,7 @@ export! { runtime "NIJI_PRIVATE";
 #[cfg(feature = "runtime")]
 pub extern "C" fn __niji_owner_unload(lo: usize, hi: usize) {
     // libniji's `ld.so` unloads the module mapped at [lo, hi): the opted-in registrations it owns
-    // or whose handlers it holds go (DL-ATEXIT-OWNER, D-27.29).
+    // or whose handlers it holds go (D-27.29).
     crate::owner::unload(lo, hi)
 }}
 

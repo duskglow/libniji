@@ -1,9 +1,9 @@
-//! Translation for spec §25: pipes (§25.1) and System V IPC (§25.2) (phase 5); POSIX message
-//! queues and shared memory (§25.3–25.4) (phase 13).
+//! Translation for spec §25: pipes (§25.1), System V IPC (§25.2), and POSIX message queues
+//! and shared memory (§25.3–25.4).
 //!
 //! The `*ctl` arguments are decoded by command (`niji_legacy::ipc_compat::*_shape`, then
 //! `conv`). `semctl` is variadic: its C entry point is an adapter
-//! (`csys/src/adapter/variadic.c`) forwarding to `niji_semctl4` (OD-C1). `shmat` and `shmdt`
+//! (`csys/src/adapter/variadic.c`) forwarding to `niji_semctl4`. `shmat` and `shmdt`
 //! take the caller's addresses through `crate::raw` (D-11.7, as `mmap`).
 //!
 //! POSIX queues and objects are `niji::ipc`; `mq_notify`'s `SIGEV_THREAD` and the

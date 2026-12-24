@@ -466,7 +466,7 @@ pub extern "C" fn fmemopen(buf: *mut c_void, size: size_t, mode: *const c_char) 
 
 crate::internal_entry! {
 /// `fmemopen@GLIBC_2.2.5`: the old buffer contract (size 0 is `EINVAL`; reads run to the size;
-/// `a` places only the first position; probe-settled, LG-2). Exported only under that compat version.
+/// `a` places only the first position; probe-settled). Exported only under that compat version.
 pub extern "C" fn niji_compat_fmemopen(buf: *mut c_void, size: size_t, mode: *const c_char) -> *mut FILE {
     // UNSAFE(slice) SAFETY: mode is a string; buf is NULL or size bytes the stream may use until it is closed (§12.3).
     ret::null(stdio::fmemopen_2_2_5(crate::heap::grant(), conv::addr(buf), size, unsafe { strz::strz(mode) }))
@@ -603,8 +603,8 @@ pub extern "C" fn _IO_sungetc(fp: *mut FILE) -> c_int {
     ret::byte_written(stdio::sungetc(conv::addr(fp)))
 }}
 
-/// The libio internals whose parameter lists no public document gives (§12.13, F32; ruling
-/// #1064 under R15-7, IO-VTABLES): fixed-failure stubs. Each one accepts and ignores the six
+/// The libio internals whose parameter lists no public document gives (§12.13):
+/// fixed-failure stubs. Each one accepts and ignores the six
 /// integer argument registers, never reads or writes memory through them (so an unknown
 /// signature cannot corrupt anything), leaves `errno` alone (no public document names an error
 /// for them), and returns its fixed result in the whole of `rax`: `-1` reads as `EOF`, as
@@ -700,8 +700,7 @@ pub extern "C" fn open_wmemstream(ptr: Option<&mut *mut wchar_t>, size: Option<&
 }}
 
 // ------------------------------------------------------------------------------ §12.13
-// The main libio entry points, each the contract of its public function (spec §12.13). The
-// vtable objects and the libio internals are phase 15 (F32).
+// The main libio entry points, each the contract of its public function (spec §12.13).
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn _IO_getc(fp: *mut FILE) -> c_int {
