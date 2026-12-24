@@ -1,4 +1,4 @@
-/* The C syscall veneer's contract, checked from outside (COLD-REWRITE-W-far-08).
+/* The C syscall veneer's contract, checked from outside.
  *
  * The program is linked with the veneer's own C files (time, system, sched, socket, process,
  * signal) and a header of rows made by the test from csys/syscalls.tsv:

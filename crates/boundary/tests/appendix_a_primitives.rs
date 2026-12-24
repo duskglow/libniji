@@ -123,8 +123,8 @@ fn close(fd: Fd) {
 
 /// A memory file (memfd) with `content`, opened read-write at offset 0. For the durability calls
 /// (`fsync`, `fdatasync`, `syncfs`, `msync`, `sync_file_range`): on the target file system they wait
-/// for the journal and with it every dirty page of a parallel build (GATE-FSYNC: ~80 s each under
-/// gate load). What these tests check - the call reaches the kernel, its result and its errors - is
+/// for the journal and with it every dirty page of a parallel build (~80 s each under heavy
+/// I/O load). What these tests check - the call reaches the kernel, its result and its errors - is
 /// the same on any regular file; a memfd's sync returns at once.
 fn mem_file(name: &str, content: &[u8]) -> Fd {
     let fd = K.memfd_create(kp(name).as_kstr(), MFD_CLOEXEC).unwrap();
@@ -139,7 +139,7 @@ const CHILD_FAILED: i32 = 120;
 /// In a forked child: the value, or the end of the child with [`CHILD_FAILED`]. Never a panic:
 /// the child of this multithreaded harness may hold a copy of a lock another test thread had at
 /// the fork (the allocator's, standard error's), and a panic formats and prints through them,
-/// which hung a child for 28 minutes once (2026-10-04).
+/// which can deadlock the child.
 trait OrExit<T> {
     fn or_exit(self) -> T;
 }
@@ -1502,7 +1502,7 @@ fn selftest_children_end_with_their_thread() {
 
 #[test]
 fn selftest_synced_child_ends_when_between_fails() {
-    // Trace: no spec clause (test infrastructure: no test can leave an orphan); SETID-TEST-ORPHANS.
+    // Trace: no spec clause (test infrastructure: no test can leave an orphan).
     // A panic in `between` (newuidmap failing, say) never sends the go-ahead: the child must see
     // end of file at once, which it cannot while it keeps the pipe's write end itself; it would
     // then end only at its SYNCED_GO_TIMEOUT_MS bound. Re-executed alone, so no fork of another
@@ -1527,13 +1527,12 @@ static SYNCED_REPORT_W: AtomicU32 = AtomicU32::new(0);
 
 #[test]
 fn selftest_synced_child_dies_with_its_parent() {
-    // Trace: no spec clause (test infrastructure: no test can leave an orphan); SETID-TEST-ORPHANS.
+    // Trace: no spec clause (test infrastructure: no test can leave an orphan).
     // A process P (made a subreaper, so orphans come back to it) forks M, which calls
     // in_child_synced; while `between` runs, M forks a holder H (no death signal) that keeps
     // a copy of the go-ahead pipe's write end, reports the child G's and H's IDs, and blocks.
     // P kills M. G gets no end of file (H holds the write end): only its death signal ends it,
-    // and it must end within seconds (without it, after SYNCED_GO_TIMEOUT_MS). The incident
-    // (k_setgroups/k_setuid orphans, 2026-10-22) had the same shape once the test process died.
+    // and it must end within seconds (without it, after SYNCED_GO_TIMEOUT_MS).
     if probe().as_deref() == Some("synced-parent-dies") {
         use niji_kernel::ops::PrctlInt;
         use niji_kernel::uapi::WNOHANG;
@@ -2888,7 +2887,7 @@ fn k_sync() {
         return;
     }
     // SYS_sync issued once and success returned, under a seccomp trap instead of the machine-wide
-    // writeback (GATE-FSYNC-2); no test makes a real sync().
+    // writeback; no test makes a real sync().
     sync_trap::check("k_sync");
 }
 
@@ -5160,7 +5159,7 @@ fn k_vdso() {
 
 #[test]
 fn k_vdso_lookup_many_answers_as_single_lookups() {
-    // Clauses: s0_6_c0_8_3 (SETLOCALE-2: the five vDSO functions are resolved in one walk; every
+    // Clauses: s0_6_c0_8_3 (the five vDSO functions are resolved in one walk; every
     // answer must be the per-name walk's, on the real image and on every one-byte damage of it).
     let base = auxv::Auxv::from_words(&my_auxv()).get(AT_SYSINFO_EHDR).unwrap();
     let mut header = [0u8; vdso::HEADER_LEN];
@@ -5423,7 +5422,7 @@ fn k_kernel_error_numbers() {
 
 #[test]
 fn k_expect_crash_not_dumpable() {
-    // CORE-STORM: expect_crash (and in_child_quiet) make only the child that is about to crash on
+    // expect_crash (and in_child_quiet) make only the child that is about to crash on
     // purpose non-dumpable, so no core handler starts for it; every other process stays dumpable,
     // so an unexpected crash still dumps.
     assert_eq!(selftest::in_child(|_| { selftest::expect_crash(); i32::from(selftest::dumpable() != Ok(0)) }).unwrap(), ChildEnd::Exited(0), "expect_crash: PR_GET_DUMPABLE 0");

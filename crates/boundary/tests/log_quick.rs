@@ -1,4 +1,4 @@
-//! The `double` `log` quick phase (LIBM-F64-LOG-QUICK, D-10.51, D-10.60; `log`'s tier 1) in its
+//! The `double` `log` quick phase (D-10.51, D-10.60; `log`'s tier 1) in its
 //! FMA build through the boundary (the FMA build needs the startup dispatch, so its tests live
 //! here; the SSE2 build's own tests are in `niji-math`'s `fast64/quick_log/tests.rs`), and the
 //! `log` entry over the tiers. Clause: s10_0_f_0 (§10.2 log, D-10.3): every value the quick phase

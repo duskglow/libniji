@@ -1,15 +1,15 @@
 // Specified from spec §8.1, §8.2 and §8.3 (the compat `__strto*_internal` / `__wcsto*_internal`
-// entry points and their `group` argument, D-8.1 compat; STRTO-INTERNAL-GROUP-3).
+// entry points and their `group` argument, D-8.1 compat).
 
 //! The `group` argument of all fourteen Rust-side compat entry points, against the reference.
 //!
 //! PROBE RECORD: `tests/data/strto_internal_group.txt` is the unedited output of
 //! `crates/core/tests/oracle/strto_group_table.c` built against the reference (glibc 2.39,
-//! Ubuntu 2.39-0ubuntu8.9, 2026-10-24) with `LOCPATH` naming the locales below. Each line:
+//! Ubuntu 2.39-0ubuntu8.9) with `LOCPATH` naming the locales below. Each line:
 //! locale, flag, input, then value/end(/errno) per form. Settled there, besides run 1's table:
 //! - C locale: the flag is a no-op (the `g=1` lines equal the `g=0` lines).
 //! - `grpsame` (thousands_sep == decimal_point == `.`): integers still group (`1.234.567` ->
-//!   1234567, end 9), so a separator equal to the radix does NOT turn grouping off (#2058).
+//!   1234567, end 9), so a separator equal to the radix does NOT turn grouping off.
 //! - `grpstop` (`3;CHAR_MAX`): `1,234,567` -> 1234567/9 and `1234,567` -> 1234567/8.
 //!
 //! The locales are the test's own (no host locale is read): LC_NUMERIC-only sources written here
@@ -158,7 +158,7 @@ fn strto_internal_group_matches_the_reference_record() {
     in_child("strto_internal_group_matches_the_reference_record", || {
         let mut bad = Vec::new();
         for want in RECORD.lines() {
-            // The one kept difference (docs/differences-from-glibc.md, STRTO-INTERNAL-GROUP-4):
+            // The one kept difference (docs/differences-from-glibc.md):
             // with `3;CHAR_MAX` the reference's floats give 623 for `1,,234` (its integers give
             // 1234); libniji's floats give 1234, the value of the digits.
             let fixed = want.replace(
@@ -180,7 +180,7 @@ fn strto_internal_group_matches_the_reference_record() {
     });
 }
 
-/// Stressful environments (#2035): 100k separators stay linear (a quadratic check of each
+/// Stressful environments: 100k separators stay linear (a quadratic check of each
 /// candidate end would take minutes); a valid run reads to its end, a run of bad groups stops
 /// after the first group (§8.1-§8.3; no clause ID: the compat `group` flag has none).
 #[test]

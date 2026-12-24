@@ -1,4 +1,4 @@
-//! The C layer's scanners, ERMS copies and AVX2 copy (OD-C2, rule P7, D-4.14), held to exhaustive tests:
+//! The C layer's scanners, ERMS copies and AVX2 copy (rule P7, D-4.14), held to exhaustive tests:
 //! rule P7 makes these the evidence for the one postcondition Rust cannot check in constant
 //! time (that a scanner found the *first* terminator).
 //!
@@ -13,7 +13,7 @@
 //! The scanners are reached through the exports (`strlen`, `strnlen`, `rawmemchr`, `memchr`,
 //! `memcmp`, `bcmp`, `__memcmpeq`), so the Rust
 //! postcondition checks run too.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use std::sync::{Mutex, MutexGuard};
@@ -109,9 +109,9 @@ fn guarded() -> (niji_kernel::mem::Region, niji_kernel::mem::Region, usize) {
 
 #[test]
 fn strcpy_never_reads_past_the_page_holding_the_terminator() {
-    // Clauses: s4_1_c_6 (D-4.22). STRCPY-SHORT-3: the direct strcpy entry's 64-byte head and its
+    // Clauses: s4_1_c_6 (D-4.22). The direct strcpy entry's 64-byte head and its
     // aligned long scan stay in the pages the string occupies; the terminator is the last byte.
-    // STRCPY-MEMCMP-SHORT-CLASSES: on both scan levels (the AVX2 64-127 classes read to s + 128
+    // Tested on both scan levels (the AVX2 64-127 classes read to s + 128
     // only when the entry's page test allows it), strcpy and stpcpy.
     let _g = level();
     let (lo, hi, base) = guarded();
@@ -160,7 +160,7 @@ fn null_source_copy(_k: &CSys) -> i32 {
 #[test]
 fn strcpy_and_stpcpy_abort_on_a_null_source_on_each_level() {
     // Clause: s4_1_c_6 with S6 (a NULL source is a contract violation: the diagnostic abort, never
-    // a read of page zero). STRCPY-MEMCMP-SHORT-CLASSES: the entries' folded page test sends a
+    // a read of page zero). The entries' folded page test sends a
     // NULL s ((s - 1) & 4095 = 4095) to the path holding the NULL test, on both scan levels.
     let _g = level();
     for avx2 in paths() {
@@ -198,7 +198,7 @@ fn short_room_child(_: &CSys) -> i32 {
     let at = fill_copy_source(&mut src, len, off);
     let sp = src[at..].as_ptr().cast::<c_char>();
     // Room one byte short of len + 1; the buffer itself has space, so a missing check returns instead of aborting.
-    // On the stack (len <= 0xff): a forked child must not allocate (FORK-CHILD-ALLOC-LINT).
+    // On the stack (len <= 0xff): a forked child must not allocate.
     let mut d = [0x5au8; 0xff + 8];
     let dp = d.as_mut_ptr().cast::<c_char>();
     if f == 0 {
@@ -211,7 +211,7 @@ fn short_room_child(_: &CSys) -> i32 {
 
 #[test]
 fn strcpy_family_sweep_on_level() {
-    // Clauses: s4_1_c_6 (D-4.22, D-4.21). STRCPY-AVX2: both scan levels (the AVX2 head with its 16-31 and 32-63
+    // Clauses: s4_1_c_6 (D-4.22, D-4.21). Both scan levels (the AVX2 head with its 16-31 and 32-63
     // classes, and the SSE2 ladder), every length 0..=80 at every source page offset 4000..=4095 (4032 is the
     // last AVX2 head offset), destination offsets 0..=2: strcpy/stpcpy/__strcpy_chk/__stpcpy_chk (exact room)
     // copy the text and its terminator, return the right pointer and write nothing outside; one byte short of
@@ -219,7 +219,7 @@ fn strcpy_family_sweep_on_level() {
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
-        // STRCPY-MEMCMP-SHORT-CLASSES: lengths to 132 cover the AVX2 64-95 and 96-127 classes and
+        // Lengths to 132 cover the AVX2 64-95 and 96-127 classes and
         // the aligned scan from s + 128; offsets from 3960 cover the [s, s + 128) page limit
         // (3968), and 0 and 1 the page-start source (0 is (s - 1) & 4095 = 4095, as for NULL).
         for len in 0..=132usize {
@@ -314,8 +314,8 @@ fn scanners_never_read_below_the_page_holding_the_start() {
 
 #[test]
 fn every_scanner_reads_only_the_pages_of_an_object_at_either_page_edge() {
-    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14 page rule). D-4.22 PORTABLE-SCAN (coordinator ruling
-    // 2026-11-04): the portable scanners' aligned word reads stay UNSAFE(slice) with this test
+    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14 page rule, D-4.22): the portable scanners' aligned word
+    // reads stay UNSAFE(slice) with this test
     // as the proof that a word never leaves the page of the object byte it holds. Every scanner
     // the portable module replaces, on whichever build runs: the object is `len` bytes at the
     // first byte of a page after an inaccessible page, or ending at the last byte of a page before
@@ -407,7 +407,7 @@ const AVX2_KERNEL_SIZES: [usize; 27] =
 
 #[test]
 fn avx2_copy_matches_the_source_at_every_alignment_pair_and_size() {
-    // Clauses: s4_1_c_1, s4_1_g_0 (D-4.14, PJ-7). The routine itself, also below the dispatch
+    // Clauses: s4_1_c_1, s4_1_g_0 (D-4.14). The routine itself, also below the dispatch
     // range, nothing outside the destination written.
     let _g = level();
     niji_boundary::cpu::init();
@@ -454,7 +454,7 @@ fn fenced(pages: usize) -> ([niji_kernel::mem::Region; 3], usize) {
 
 #[test]
 fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
-    // Clauses: s4_1_c_1, s4_1_g_0, s4_2_c_1 (D-4.14, PJ-7). Source and destination touch an
+    // Clauses: s4_1_c_1, s4_1_g_0, s4_2_c_1 (D-4.14). Source and destination touch an
     // unmapped page (a read or write past either end faults): the source at the start of its
     // mapping and the destination at the end of its own, then the other way round, at every
     // alignment pair of a 64-byte window. Each path the dispatch can take: the default (AVX2
@@ -479,7 +479,7 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
     ];
     let mut dirs = [0usize; 2];
     for (c, t) in configs.iter().enumerate() {
-        // D-4.72 (STRING-KERNELS-ZEN1-MID-5): the decision writes the copy entry's span word from
+        // D-4.72: the decision writes the copy entry's span word from
         // its own AVX2 choice and window. A forced build and window first leave another value in
         // the word (on an AVX2 host), so a decision that skips the write or reads a stale flag or
         // window fails here.
@@ -517,7 +517,7 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
         }
     }
     assert!(dirs[0] > 0 && dirs[1] > 0, "both copy directions reached: {dirs:?}");
-    // STRING-KERNELS-ZEN1-MID-5: the static start's `decide` keeps an earlier (default) decision
+    // The static start's `decide` keeps an earlier (default) decision
     // only when the tunables set none of the fields `init_with` reads; each such field re-decides.
     use niji_boundary::cpu::{decide, sets_cpu_paths};
     assert!(!sets_cpu_paths(&Tunables::default()));
@@ -542,7 +542,7 @@ fn memcpy_on_every_path_stays_inside_both_regions_at_every_alignment_pair() {
     decide(&fields[0]);
     assert!(!niji_boundary::cpu::avx2(), "an AVX2 tunable after a default decision re-decides");
     niji_boundary::cpu::init_with(&Tunables::default());
-    // memmove with overlap at the same sizes (from 129 bytes it takes the AVX2 copy, MEM-BULK).
+    // memmove with overlap at the same sizes (from 129 bytes it takes the AVX2 copy).
     for n in COPY_SIZES {
         for shift in [1usize, 31, 32, 33, 64, 200] {
             let mut v: Vec<u8> = (0..n + 256).map(|i| (i * 11 + 1) as u8).collect();
@@ -575,7 +575,7 @@ fn memchr_finds_the_first_match_inside_the_bound_at_every_alignment_length_and_p
     // Clauses: s4_5_c_1 (D-4.14, P7).
     let _g = level();
     // D-4.21's rescan heals an answer that is EARLY (the byte there does not match, so the rest is
-    // searched again): without this count an early-by-one scanner passes every assertion (STR-K3).
+    // searched again): without this count an early-by-one scanner passes every assertion.
     let rescans = selftest::rescans();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -638,7 +638,7 @@ fn memchr_finds_the_first_match_inside_the_bound_at_every_alignment_length_and_p
 /// `memchr` for the byte values whose broadcast or sign matters (0, 0x80, 0xFF): every length to
 /// 256 at every alignment of a 64-byte window, with no match, a single match at each position
 /// (first, last and every one between) and every byte matching; the byte outside the region
-/// matches, so a load past either end would be reported. No call may take a rescan (STR-K3).
+/// matches, so a load past either end would be reported. No call may take a rescan.
 #[test]
 fn memchr_finds_each_byte_value_at_every_position_without_a_rescan() {
     // Clauses: s4_5_c_1 (D-4.14, D-4.21, P7).
@@ -683,7 +683,7 @@ fn cmp3(a: &mut [u8], ia: usize, b: &mut [u8], ib: usize, n: usize) -> (c_int, c
 
 #[test]
 fn memcmp_129_to_256_one_difference_among_equal_bytes_and_two_differences() {
-    // Clauses: s4_3_c_1, s4_3_c_2 (PERF-MEMCMP-256-AVX2). One differing byte with equal bytes
+    // Clauses: s4_3_c_1, s4_3_c_2. One differing byte with equal bytes
     // after it (every other test makes all later bytes differ), and two differing bytes where the
     // earlier one decides, for every length 129-256 and position, at misaligned starts.
     let _g = level();
@@ -855,7 +855,7 @@ fn bounded_scanners_never_read_outside_the_region() {
     CSys.munmap(lo).unwrap();
 }
 
-/// TIMING-COV-MEMCHR-SHORT-NONAVX2: `memchr` and `memrchr` over every length 0..=80 with no match
+/// `memchr` and `memrchr` over every length 0..=80 with no match
 /// and with one match at every position, the region placed at every offset from 144 bytes before
 /// an unmapped page up to its end, and at every offset 0..=80 after an unmapped page. Every byte
 /// outside the region in its page is the target, so a load or an answer outside [s, s + n) shows
@@ -917,7 +917,7 @@ fn cmp_at(pa: usize, pb: usize) -> c_int {
 
 #[test]
 fn strcmp_scanner_finds_the_first_difference_at_every_alignment_pair() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8: the one-pass C-layer compare, SSE2 on both levels). Both scan levels (D-4.29).
+    // Clauses: s4_3_c_1 (D-4.14, P7; one-pass C-layer compare, both scan levels, D-4.29).
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -928,7 +928,7 @@ fn strcmp_scanner_finds_the_first_difference_at_every_alignment_pair() {
 }
 
 fn strcmp_scanner_finds_the_first_difference_at_every_alignment_pair_on_level() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8: the one-pass C-layer compare, SSE2 on both levels).
+    // Clauses: s4_3_c_1 (D-4.14, P7; one-pass C-layer compare, SSE2 on both levels).
     // Every pair of alignments in a 32-byte window, every length up to 80 (the 64-byte step,
     // the 16-byte step and the byte step), every position of the first difference, with
     // unsigned bytes above 0x7F, a shorter second string, and equal decoys after the end.
@@ -962,7 +962,7 @@ fn strcmp_scanner_finds_the_first_difference_at_every_alignment_pair_on_level() 
 
 #[test]
 fn strcmp_kernel_folded_groups_find_every_difference_up_to_length_300() {
-    // Clauses: s4_3_c_1 (D-4.29, STRCOLL-1: the kernel returns the order and tests a 64-byte Both scan levels (D-4.29).
+    // Clauses: s4_3_c_1 (D-4.29: the kernel returns the order and tests 64-byte groups; both scan levels).
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -973,7 +973,7 @@ fn strcmp_kernel_folded_groups_find_every_difference_up_to_length_300() {
 }
 
 fn strcmp_kernel_folded_groups_find_every_difference_up_to_length_300_on_level() {
-    // Clauses: s4_3_c_1 (D-4.29, STRCOLL-1: the kernel returns the order and tests a 64-byte
+    // Clauses: s4_3_c_1 (D-4.29: the kernel returns the order and tests a 64-byte
     // group once, with the four blocks' masks folded). Lengths past several groups, at
     // alignments around the block and group edges, every position of the first difference
     // (each block of a group, each lane), unsigned bytes above 0x7F, a terminator in b first.
@@ -1008,7 +1008,7 @@ fn strcmp_kernel_folded_groups_find_every_difference_up_to_length_300_on_level()
 
 #[test]
 fn strcmp_kernel_wide_groups_find_every_difference_past_256_bytes() {
-    // Clauses: s4_3_c_1 (PARITY-STRCMP-AVX2: the AVX2 kernel tests 128-byte groups once, with
+    // Clauses: s4_3_c_1 (the AVX2 kernel tests 128-byte groups once, with
     // four blocks' minima folded). Both scan levels (D-4.29).
     let _g = level();
     for avx2 in paths() {
@@ -1020,7 +1020,7 @@ fn strcmp_kernel_wide_groups_find_every_difference_past_256_bytes() {
 }
 
 fn strcmp_kernel_wide_groups_find_every_difference_past_256_bytes_on_level() {
-    // Clauses: s4_3_c_1 (PARITY-STRCMP-AVX2). Lengths around the edges of the first groups after
+    // Clauses: s4_3_c_1. Lengths around the edges of the first groups after
     // the four tested blocks (each half of a group, each block, each lane), every position of
     // the first difference, unsigned bytes above 0x7F, a terminator in a first. With no writer,
     // no call rescans (each stop is located at its true index).
@@ -1058,7 +1058,7 @@ fn strcmp_kernel_wide_groups_find_every_difference_past_256_bytes_on_level() {
 
 #[test]
 fn strcmp_scanner_never_reads_past_the_pages_holding_the_terminators() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8). Both strings end on the last byte of a page whose Both scan levels (D-4.29).
+    // Clauses: s4_3_c_1 (D-4.14, P7; D-4.29). Both strings end on the last byte of a page (both scan levels).
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -1069,7 +1069,7 @@ fn strcmp_scanner_never_reads_past_the_pages_holding_the_terminators() {
 }
 
 fn strcmp_scanner_never_reads_past_the_pages_holding_the_terminators_on_level() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8). Both strings end on the last byte of a page whose
+    // Clauses: s4_3_c_1 (D-4.14, P7). Both strings end on the last byte of a page whose
     // next page is unmapped, at every pair of lengths (so every pair of page offsets), equal,
     // differing in their last byte, or one a prefix of the other ending at its page end.
     let (lo, hi, base) = guarded();
@@ -1093,7 +1093,7 @@ fn strcmp_scanner_never_reads_past_the_pages_holding_the_terminators_on_level() 
         // A string in the middle of a page against one ending at a page end.
         assert_eq!(cmp_at(end(base, la), base2 + 1000 - la.min(900)), (la.cmp(&(PAGE - 1 - 1000 + la.min(900)))) as c_int, "mid-page, length {la}");
     }
-    // Long strings (PARITY-STRCMP-AVX2): the 128-byte groups' count must stop them at the page end.
+    // Long strings: the 128-byte groups' count must stop them at the page end.
     for la in (256..PAGE - 2).step_by(29) {
         for lb in [la - 1, la, la + 1] {
             let want = (la.cmp(&lb)) as c_int;
@@ -1109,7 +1109,7 @@ fn strcmp_scanner_never_reads_past_the_pages_holding_the_terminators_on_level() 
 
 #[test]
 fn strcmp_head_finds_every_difference_in_strings_ending_at_a_page_end() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8). On both scan levels, a string of every length 0-130
+    // Clauses: s4_3_c_1 (D-4.14, P7). On both scan levels, a string of every length 0-130
     // whose terminator is the last byte of a page before an unmapped page (so every start the
     // entry's page tests send to the head or away from it), against the same text ending at
     // another page end or in the middle of a buffer: equal, and differing (greater, smaller, or
@@ -1166,7 +1166,7 @@ fn strcmp_head_finds_every_difference_in_strings_ending_at_a_page_end() {
 
 #[test]
 fn strcmp_scanner_crosses_page_boundaries_inside_the_strings() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8). Strings of 150 bytes that start 1..80 bytes before Both scan levels (D-4.29).
+    // Clauses: s4_3_c_1 (D-4.14, P7; D-4.29). Strings of 150 bytes starting 1..80 bytes before a page end (both levels).
     let _g = level();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -1177,7 +1177,7 @@ fn strcmp_scanner_crosses_page_boundaries_inside_the_strings() {
 }
 
 fn strcmp_scanner_crosses_page_boundaries_inside_the_strings_on_level() {
-    // Clauses: s4_3_c_1 (D-4.14, P7; PJ-8). Strings of 150 bytes that start 1..80 bytes before
+    // Clauses: s4_3_c_1 (D-4.14, P7). Strings of 150 bytes that start 1..80 bytes before
     // a page boundary (the step switches to 16 bytes and to single bytes near it), at
     // different offsets in the two buffers, equal or differing just before, at or after it.
     let mut a = vec![b'q'; 3 * PAGE];
@@ -1336,13 +1336,13 @@ fn first(buf: &[u8], from: usize, c: u8) -> Option<usize> {
 
 #[test]
 fn terminator_scanners_match_a_byte_loop_for_every_length_to_768_and_alignment() {
-    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, STR-K1). Every byte value 1..=255 appears in the
+    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14). Every byte value 1..=255 appears in the
     // strings (the SSE2 loop folds blocks with an unsigned minimum: high bytes must not hide a
     // zero), zero bytes sit before the start (the head must mask them), and the bounds cover
     // every group edge around the terminator.
     let _g = level();
     let rescans = selftest::rescans();
-    // 768 (STRING-KERNELS-ZEN1-MID): past the head, the peeled and the aligned 128-byte groups, the AVX2
+    // 768: past the head, the peeled and the aligned 128-byte groups, the AVX2
     // rawmemchr loop's 256-byte group reaches its second half (located block by block) only above ~450 B.
     const N: usize = 768;
     let mut buf = vec![0u8; 64 + N + 128];
@@ -1377,7 +1377,7 @@ fn terminator_scanners_match_a_byte_loop_for_every_length_to_768_and_alignment()
             }
         }
     }
-    // No writer runs here: a rescan would mean a scanner answered wrong (D-4.21, STR-K1).
+    // No writer runs here: a rescan would mean a scanner answered wrong (D-4.21).
     assert_eq!(selftest::rescans(), rescans, "a single-threaded sweep took a rescan");
     selftest::set_scan_avx2(false);
     niji_boundary::cpu::init();
@@ -1385,7 +1385,7 @@ fn terminator_scanners_match_a_byte_loop_for_every_length_to_768_and_alignment()
 
 #[test]
 fn terminator_scanners_stop_at_a_page_end_for_every_length_to_512_and_alignment() {
-    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, STR-K1). The terminator (or the bound, or the
+    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14). The terminator (or the bound, or the
     // searched byte) is the page's last byte and the next page is inaccessible; start
     // offsets PAGE - 1 - len for len 0..=512 + 63 give every alignment modulo 64 at least eight
     // times, short strings included.
@@ -1414,7 +1414,7 @@ fn terminator_scanners_stop_at_a_page_end_for_every_length_to_512_and_alignment(
             assert_eq!(r as usize, base + PAGE - 1, "rawmemchr, avx2={avx2}, len {len}");
         }
     }
-    // No writer runs here: a rescan would mean a scanner answered wrong (D-4.21, STR-K1).
+    // No writer runs here: a rescan would mean a scanner answered wrong (D-4.21).
     assert_eq!(selftest::rescans(), rescans, "a single-threaded sweep took a rescan");
     selftest::set_scan_avx2(false);
     niji_boundary::cpu::init();
@@ -1519,7 +1519,7 @@ fn strdiff_high_case(pa: *mut u8, pb: *mut u8, len: usize, d: usize, h: Option<u
 
 #[test]
 fn strdiff_reports_a_non_ascii_byte_up_to_the_index_in_blocks_and_near_page_ends() {
-    // Clauses: s4_4_c_0 (D-4.37 as amended by STRCOLL-4: the kernel's second word is strcoll's
+    // Clauses: s4_4_c_0 (D-4.37: the kernel's second word is strcoll's
     // non-ASCII prefix test; whole blocks, the block holding the index, the bytes near a page end).
     let (mut a, mut b) = (vec![0u8; 128], vec![0u8; 128]);
     for ia in 0..16usize {
@@ -1551,7 +1551,7 @@ fn strdiff_reports_a_non_ascii_byte_up_to_the_index_in_blocks_and_near_page_ends
 
 #[test]
 fn cpuid_is_executed_once_and_every_decision_follows_from_it() {
-    // no spec clause (STARTUP-1): `init` and `init_with` share one CPUID detection; each tunable
+    // no spec clause: `init` and `init_with` share one CPUID detection; each tunable
     // set still decides the paths from it, as the uncached code did.
     use niji::config::Tunables;
     use niji_boundary::cpu;
@@ -1581,7 +1581,7 @@ fn chr2(p: *const c_char, c: c_int) -> (Option<usize>, usize) {
 
 #[test]
 fn strchr_kernel_finds_the_first_byte_or_the_terminator_at_every_alignment_length_and_position() {
-    // Clauses: s4_5_c_4, s4_5_c_5, s4_5_c_7 (SHORT-1, D-4.35).
+    // Clauses: s4_5_c_4, s4_5_c_5, s4_5_c_7 (D-4.35).
     let _g = level();
     let mut buf = vec![0u8; 64 + 300 + 64];
     for avx2 in paths() {
@@ -1613,8 +1613,8 @@ fn strchr_kernel_finds_the_first_byte_or_the_terminator_at_every_alignment_lengt
 
 #[test]
 fn strchr_kernel_never_reads_past_the_page_holding_the_terminator() {
-    // Clauses: s4_5_c_4, s4_5_c_5 (SHORT-1, D-4.35; D-4.14 page rule).
-    // Both scan levels (PERF-STRCHR-NONAVX2: the SSE2 64-byte head reaches the page end too).
+    // Clauses: s4_5_c_4, s4_5_c_5 (D-4.35; D-4.14 page rule).
+    // Both scan levels (the SSE2 64-byte head reaches the page end too).
     let _g = level();
     let (lo, hi, base) = guarded();
     for avx2 in paths() {
@@ -1646,7 +1646,7 @@ fn memrchr_at(buf: &mut [u8], align: usize, n: usize) -> Option<usize> {
 
 #[test]
 fn memrchr_kernel_finds_the_last_match_inside_the_region_at_every_alignment_length_and_position() {
-    // Clauses: s4_5_c_2 (SHORT-1, D-4.35).
+    // Clauses: s4_5_c_2 (D-4.35).
     let _g = level();
     let mut buf = vec![0u8; 64 + 700 + 64];
     for avx2 in paths() {
@@ -1680,7 +1680,7 @@ fn memrchr_kernel_finds_the_last_match_inside_the_region_at_every_alignment_leng
 
 #[test]
 fn memrchr_kernel_never_reads_outside_the_region() {
-    // Clauses: s4_5_c_2 (SHORT-1, D-4.35).
+    // Clauses: s4_5_c_2 (D-4.35).
     let _g = level();
     let (lo, hi, base) = guarded();
     let r = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
@@ -1716,7 +1716,7 @@ fn memrchr_kernel_never_reads_outside_the_region() {
 
 #[test]
 fn strncmp_kernel_finds_the_first_difference_inside_the_bound_at_every_alignment_pair() {
-    // Clauses: s4_3_c_1 (SHORT-1, D-4.35).
+    // Clauses: s4_3_c_1 (D-4.35).
     let mut a = vec![0u8; 32 + 100 + 32];
     let mut b = vec![0u8; 32 + 100 + 32];
     let _g = level();
@@ -1758,7 +1758,7 @@ fn strncmp_kernel_finds_the_first_difference_inside_the_bound_at_every_alignment
 
 #[test]
 fn strncmp_kernel_never_reads_past_the_bound_at_a_page_end() {
-    // Clauses: s4_3_c_1 (SHORT-1, D-4.35).
+    // Clauses: s4_3_c_1 (D-4.35).
     // Texts without a terminator ending at the last byte before an unmapped page: n bounds the
     // read, and a load past it faults.
     let (lo, hi, base) = guarded();
@@ -1791,7 +1791,7 @@ fn strncmp_kernel_never_reads_past_the_bound_at_a_page_end() {
 
 #[test]
 fn strncmp_kernel_stays_in_the_terminators_page_from_every_offset_near_its_end() {
-    // Clauses: s4_3_c_1 (SHORT-1, D-4.35; TIMING-COV-STRNCMP-DIFF8, D-4.69). Terminated texts that
+    // Clauses: s4_3_c_1 (D-4.35, D-4.69). Terminated texts that
     // end at the last byte before an unmapped page, starting at each of the last 81 offsets (every
     // position of a 16-byte block on both sides of the 64-byte head's limit), with an unbounded
     // n: a load past the terminator's page faults. One side near its page end, the other near
@@ -1886,7 +1886,7 @@ fn oracle_move(buf: &mut [u8], d: usize, s_at: usize, n: usize) {
 
 #[test]
 fn avx2_move_matches_a_byte_loop_at_every_overlap_alignment_and_size() {
-    // Clauses: s4_2_c_1, s4_1_g_0 (memmove; memcpy too, D-4.2). MEM-BULK: overlapping regions
+    // Clauses: s4_2_c_1, s4_1_g_0 (memmove; memcpy too, D-4.2). Overlapping regions
     // take the AVX2 copy, the direction forced by the overlap (both counted); nothing outside the
     // destination written.
     let _g = level();
@@ -1944,8 +1944,8 @@ fn memmove_matches_a_byte_loop_around_the_64_kib_edge_and_above() {
 
 #[test]
 fn memset_matches_a_byte_loop_around_the_rep_stosb_threshold_at_every_alignment() {
-    // Clause: s4_2_c_1 (memset). MEM-BULK: from the threshold the entry runs `rep stosb` from d
-    // when d is 64-byte aligned (MEMSET-4K-4), else sets the first 64 bytes and runs `rep stosb`
+    // Clause: s4_2_c_1 (memset). From the threshold the entry runs `rep stosb` from d
+    // when d is 64-byte aligned, else sets the first 64 bytes and runs `rep stosb`
     // from the next 64-byte boundary; every start offset modulo 64, sizes
     // around the threshold and 4 KiB, nothing outside the region written.
     // Both paths on every machine: ERMS forced off (the loops) and on (`rep stosb`, correct
@@ -1969,7 +1969,7 @@ fn memset_matches_a_byte_loop_around_the_rep_stosb_threshold_at_every_alignment(
 
 #[test]
 fn sse2_move_matches_a_byte_loop_at_every_overlap_alignment_and_size() {
-    // Clauses: s4_2_c_1, s4_1_g_0 (memmove; memcpy too, D-4.2). MEM-FALLBACK: the SSE2 build of
+    // Clauses: s4_2_c_1, s4_1_g_0 (memmove; memcpy too, D-4.2). The SSE2 build of
     // the move (CPUs without AVX2), overlapping both ways and disjoint, every source alignment
     // modulo 32; nothing outside the destination written.
     let mut dirs = [0usize; 2];
@@ -2000,7 +2000,7 @@ fn sse2_move_matches_a_byte_loop_at_every_overlap_alignment_and_size() {
 
 #[test]
 fn avx2_fill_sets_exactly_the_region_at_every_alignment_and_size() {
-    // Clause: s4_2_c_1 (memset). MEM-FALLBACK: the AVX2 fill, every start offset modulo 64, sizes
+    // Clause: s4_2_c_1 (memset). The AVX2 fill, every start offset modulo 64, sizes
     // around its step (128) and the vector (32) edges; nothing outside the region written.
     for n in [128usize, 129, 159, 160, 161, 191, 192, 193, 255, 256, 257, 383, 384, 385, 1279, 4095, 4096, 4097, 65_537] {
         for a in 0..64 {
@@ -2020,7 +2020,7 @@ fn avx2_fill_sets_exactly_the_region_at_every_alignment_and_size() {
 
 #[test]
 fn bulk_kernel_choice_follows_the_cpu_flags() {
-    // Clause: s4_2_c_1. MEM-FALLBACK, D-4.25: with the kernels' AVX2 build off (a CPU without
+    // Clause: s4_2_c_1 (D-4.25): with the kernels' AVX2 build off (a CPU without
     // AVX2) no copy or fill picks an AVX2 kernel; overlapping moves take SSE2, disjoint copies
     // `rep movsb` only with ERMS from its threshold at a fast placement, fills `rep stosb` with
     // ERMS and the AVX2 fill only when AVX2 is on.
@@ -2031,7 +2031,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
     let base = 1usize << 20;
     for erms in [false, true] {
         selftest::set_erms(erms);
-        // MEMCPY-NONAVX2-THRESHOLD (D-4.14): `rep movsb` from 6144 bytes (`COPY_ERMS_MIN`); plain
+        // D-4.14: `rep movsb` from 6144 bytes (`COPY_ERMS_MIN`); plain
         // to a 64-byte-aligned destination; else the head-aligned kernel when the addresses
         // agree modulo 64, and below 16385 bytes (`ERMS_A64_MISALIGNED_END`) at other accepted
         // placements; plain from there. `base` is 64-byte aligned.
@@ -2061,7 +2061,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
         assert_eq!(niji_boundary::cpu::erms_large_window(true, true, Some(4096)), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(true, false, None), 65_537);
         assert_eq!(niji_boundary::cpu::erms_large_window(false, true, None), 65_537);
-        // STRING-KERNELS-ZEN1-MID-3: the copy entry's AVX2 span (sizes 257 up to the window's start
+        // The copy entry's AVX2 span (sizes 257 up to the window's start
         // or 64 KiB + 1, less 257), 0 without the AVX2 build or below a 258-byte window start.
         let span = niji_boundary::cpu::move_span;
         assert_eq!(span(true, (usize::MAX, 0)), 65_280);
@@ -2083,7 +2083,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
             assert_eq!(selftest::bulk_move_kernel(base + 8, base, 4096), "avx2");
             // The live span word follows the build and the forced window (narrow: 16 KiB).
             assert_eq!(selftest::move_span_word(), if erms { 16_384 - 257 } else { 65_280 }, "the live span word, erms {erms}");
-            // MEMCPY-POLICY-2: the `rep movsb` window of the AVX2 range (forced ERMS: the narrow
+            // The `rep movsb` window of the AVX2 range (forced ERMS: the narrow
             // class window, 16 KiB up to 20 KiB), disjoint copies whose addresses agree modulo 64.
             for n in [16_383usize, 16_384, 16_448, 20_416, 20_479, 20_480] {
                 let win = erms && (16_384..20_480).contains(&n);
@@ -2113,7 +2113,7 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
 
 #[test]
 fn memmove_and_memset_match_a_byte_loop_on_every_bulk_path() {
-    // Clauses: s4_2_c_1, s4_1_g_0. MEM-FALLBACK: the exported entries with the kernels' AVX2
+    // Clauses: s4_2_c_1, s4_1_g_0. The exported entries with the kernels' AVX2
     // build off and on (where the CPU has it) and ERMS forced off and on, so the SSE2 move, the
     // AVX2 fill, `rep movsb`/`rep stosb` and the checked paths all run on a gate machine: sizes
     // around every class edge, overlap both ways and disjoint, odd alignments.
@@ -2164,7 +2164,7 @@ static CHR_AVX2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 fn null_memchr(_k: &CSys) -> i32 {
     use std::sync::atomic::Ordering::SeqCst;
-    // No core dump: the caller runs this through `in_child_quiet` (CORE-STORM's expect_crash).
+    // No core dump: the caller runs this through `in_child_quiet` (`expect_crash`).
     if !selftest::set_null_fold(CHR_FOLD.load(SeqCst)) || !selftest::set_scan_avx2(CHR_AVX2.load(SeqCst)) {
         return 3;
     }
@@ -2175,11 +2175,11 @@ fn null_memchr(_k: &CSys) -> i32 {
 
 #[test]
 fn null_faults_in_the_folded_memchr_sizes_and_aborts_in_every_other() {
-    // Clause: s4_5_c_1 with S6 (NULL with n > 0 is the EFAULT abort) and the memchr fold
-    // (MEMCHR-FOLD, owner ruling 2026-10-11): with folding on, NULL with 1 <= n <= isize::MAX dies by
-    // SIGSEGV on page zero (the kernel's first load); n > isize::MAX and every n with folding off take
-    // the S6 abort; n == 0 returns NULL without a read, in each path. The portable scanners
-    // (D-4.22 PORTABLE-SCAN, coordinator ruling 2026-11-04) never fold: a NULL read is UB in
+    // Clause: s4_5_c_1 with S6 (NULL with n > 0 is the EFAULT abort) and memchr NULL folding:
+    // with folding on, NULL with 1 <= n <= isize::MAX dies by SIGSEGV on page zero (the kernel's
+    // first load); n > isize::MAX and every n with folding off take the S6 abort; n == 0 returns
+    // NULL without a read, in each path. The portable scanners (D-4.22) never fold: a NULL read
+    // is UB in
     // Rust, so NULL with n > 0 takes the S6 abort there with folding on too.
     use std::sync::atomic::Ordering::SeqCst;
     let _g = level();
@@ -2207,7 +2207,7 @@ static RAW_AVX2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 fn null_rawmemchr(_k: &CSys) -> i32 {
     use std::sync::atomic::Ordering::SeqCst;
-    // No core dump: the caller runs this through `in_child_quiet` (CORE-STORM's expect_crash).
+    // No core dump: the caller runs this through `in_child_quiet` (`expect_crash`).
     if !selftest::set_null_fold(true) || !selftest::set_scan_avx2(RAW_AVX2.load(SeqCst)) {
         return 3;
     }
@@ -2218,7 +2218,7 @@ fn null_rawmemchr(_k: &CSys) -> i32 {
 
 #[test]
 fn null_rawmemchr_aborts_through_the_direct_entry_even_with_folding_on() {
-    // Clause: s4_5_c_1 with S6 (NULL is the EFAULT abort). SCAN-TAIL: rawmemchr is a direct
+    // Clause: s4_5_c_1 with S6 (NULL is the EFAULT abort). rawmemchr is a direct
     // assembly entry but is not folded (D-4.48), so its NULL test must take the S6 abort (SIGABRT),
     // never a page-zero fault, on both paths and with NULL folding on.
     use std::sync::atomic::Ordering::SeqCst;
@@ -2236,7 +2236,7 @@ static MRC_N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::n
 
 fn null_memrchr(_k: &CSys) -> i32 {
     use std::sync::atomic::Ordering::SeqCst;
-    // No core dump: the caller runs this through `in_child_quiet` (CORE-STORM's expect_crash).
+    // No core dump: the caller runs this through `in_child_quiet` (`expect_crash`).
     if !selftest::set_null_fold(true) || !selftest::set_scan_avx2(MRC_AVX2.load(SeqCst)) {
         return 3;
     }
@@ -2247,7 +2247,7 @@ fn null_memrchr(_k: &CSys) -> i32 {
 
 #[test]
 fn null_memrchr_aborts_through_the_direct_entry_and_n_zero_reads_nothing() {
-    // Clause: s4_5_c_1 with S6 (NULL with n > 0 is the EFAULT abort). SCAN-RAW: memrchr is a
+    // Clause: s4_5_c_1 with S6 (NULL with n > 0 is the EFAULT abort). memrchr is a
     // direct assembly entry but is not folded (D-4.48): NULL with n = 1, 64 or 200 and n beyond
     // isize::MAX must take the S6 abort (SIGABRT), never a page-zero fault, on both paths and
     // with NULL folding on; n = 0 returns NULL for any pointer and reads nothing.
@@ -2273,7 +2273,7 @@ static CMP_AVX2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 fn null_strcmp(_k: &CSys) -> i32 {
     use std::sync::atomic::Ordering::SeqCst;
-    // No core dump: the caller runs this through `in_child_quiet` (CORE-STORM's expect_crash).
+    // No core dump: the caller runs this through `in_child_quiet` (`expect_crash`).
     if !selftest::set_scan_avx2(CMP_AVX2.load(SeqCst)) {
         return 3;
     }
@@ -2286,8 +2286,8 @@ fn null_strcmp(_k: &CSys) -> i32 {
 
 #[test]
 fn strcmp_aborts_on_a_null_string_in_either_argument() {
-    // Clause: s4_3_c_1 with S6 (a NULL string is the EFAULT abort; strcmp never folds, owner ruling
-    // 2026-10-08 option B). Through the direct entry (STRCMP-ENTRY): each of its two NULL tests must
+    // Clause: s4_3_c_1 with S6 (a NULL string is the EFAULT abort; strcmp never folds).
+    // Through the direct entry: each of its two NULL tests must
     // reach `niji_hot_strcmp_null` and abort (SIGABRT), not fall into the kernel (SIGSEGV on page zero).
     use std::sync::atomic::Ordering::SeqCst;
     let _g = level();
@@ -2308,7 +2308,7 @@ static CHR_NULL_FN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 
 fn null_chr_cmp(_k: &CSys) -> i32 {
     use std::sync::atomic::Ordering::SeqCst;
-    // No core dump: the caller runs this through `in_child_quiet` (CORE-STORM's expect_crash).
+    // No core dump: the caller runs this through `in_child_quiet` (`expect_crash`).
     if !selftest::set_scan_avx2(CMP_AVX2.load(SeqCst)) {
         return 3;
     }
@@ -2327,7 +2327,7 @@ fn null_chr_cmp(_k: &CSys) -> i32 {
 
 #[test]
 fn strchr_strchrnul_and_strncmp_abort_on_null_through_their_direct_entries() {
-    // Clauses: s4_5_c_1 and s4_3_c_1 with S6 (a NULL string is the EFAULT abort). STR-CHR-CMP-SHORT:
+    // Clauses: s4_5_c_1 and s4_3_c_1 with S6 (a NULL string is the EFAULT abort).
     // strchr, index, strchrnul and strncmp are direct assembly entries whose NULL tests sit in the
     // slow path (the head's (s - 1) page test never passes NULL): each must reach its
     // `niji_hot_*_null` and abort (SIGABRT), never fault on page zero, on both levels; strncmp with
@@ -2363,8 +2363,8 @@ fn null_strcoll(_k: &CSys) -> i32 {
 #[test]
 fn strcoll_aborts_on_a_null_string_in_either_argument_in_the_c_locale() {
     // Clause: s4_3_c_1 with S6 (a NULL string is the EFAULT abort). The C locale orders by code point,
-    // so strcoll takes the direct strcmp entry (SORT-UTF8-DRIFT): its NULL tests, which sit in the
-    // kernel's slow path (STRCMP-HEADNULL), must still reach `niji_hot_strcmp_null` and abort (SIGABRT).
+    // so strcoll takes the direct strcmp entry: its NULL tests, which sit in the kernel's slow
+    // path, must still reach `niji_hot_strcmp_null` and abort (SIGABRT).
     use std::sync::atomic::Ordering::SeqCst;
     let _g = level();
     for avx2 in paths() {
@@ -2380,10 +2380,10 @@ fn strcoll_aborts_on_a_null_string_in_either_argument_in_the_c_locale() {
 
 #[test]
 fn memchr_answers_alike_with_null_folding_on_and_off_and_takes_the_folding_decision() {
-    // Clauses: s4_5_c_1. The direct entry's gate (MEMCHR-FOLD): folding off sends every n through the
+    // Clauses: s4_5_c_1. The direct entry's NULL-fold gate: folding off sends every n through the
     // checked entry, on enters the kernel; the answers are the same at every alignment, n and
     // position. An undecided process takes the decision on its first checked memchr, of any n.
-    // The portable memchr has no fold (D-4.22 PORTABLE-SCAN), so it leaves the decision untaken.
+    // The portable memchr has no fold (D-4.22), so it leaves the decision untaken.
     let _g = level();
     let mut buf = vec![b'.'; 64 + 300 + 64];
     for fold in [false, true] {
@@ -2416,7 +2416,7 @@ fn memchr_answers_alike_with_null_folding_on_and_off_and_takes_the_folding_decis
 
 #[test]
 fn memmove_matches_a_byte_loop_around_the_rep_movsb_window_of_the_avx2_range() {
-    // Clause: s4_2_c_1. MEMCPY-POLICY-2, D-4.14: with the AVX2 build on and ERMS forced on and
+    // Clause: s4_2_c_1 (D-4.14): with the AVX2 build on and ERMS forced on and
     // off, disjoint copies at the forced window's edges (16 KiB, 20 KiB) whose addresses agree
     // modulo 64 (the 64-byte head store at three destination alignments) and overlapping moves in
     // both directions through the exported `memmove`/`memcpy` equal a byte-loop reference;
@@ -2478,7 +2478,7 @@ fn writer_reread_child(_: &CSys) -> i32 {
 
 #[test]
 fn strncmp_resumes_after_a_writers_change_with_the_zero_vector_on_both_heads() {
-    // Clauses: s4_3_c_1 (D-4.21, D-4.45, D-4.69; STRNCMP-AVX2-WRITER). The deciding bytes of a
+    // Clauses: s4_3_c_1 (D-4.21, D-4.45, D-4.69). The deciding bytes of a
     // head's hit compare equal and not NUL when re-read (a writer changed them after the vector
     // scan, staged here at a fixed instruction by the trap flag, no race), so the scan resumes
     // after them. The resumed steps must find the terminator whatever the caller left in the
@@ -2530,7 +2530,7 @@ fn wide_at(buf: &mut [i32], at: usize, len: usize, fill: i32) -> *const wchar_t 
 
 #[test]
 fn wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length() {
-    // Clauses: s4_8_c_0 (TEXT-CURSOR, D-4.74): wcslen, wcsnlen and the cursor's searches find
+    // Clauses: s4_8_c_0 (D-4.74): wcslen, wcsnlen and the cursor's searches find
     // the first zero unit on both scan levels at every unit offset across two 64-byte groups
     // (the scanner's head group, then its loop), with zero units before the string masked off.
     // The exports settle every answer (D-4.21), so a wrong scanner answer would still give the
@@ -2567,7 +2567,7 @@ fn wide_scanner_finds_the_first_zero_unit_at_every_alignment_and_length() {
 
 #[test]
 fn wide_functions_never_read_past_the_page_holding_the_terminator() {
-    // Clauses: s4_8_c_0 (TEXT-CURSOR, D-4.74): the wide scanner and the functions reading
+    // Clauses: s4_8_c_0 (D-4.74): the wide scanner and the functions reading
     // through the cursor touch nothing past the page holding the terminator: each string ends on
     // the last unit of a page before an unmapped one, on both scan levels.
     let _g = level();
@@ -2612,7 +2612,7 @@ fn wide_functions_never_read_past_the_page_holding_the_terminator() {
 
 #[test]
 fn wide_compares_keep_their_end_rules() {
-    // Clauses: s4_3_c_1, s4_3_c_5 (TEXT-CURSOR, D-4.74): through the cursor, wcscmp and wcscasecmp order the
+    // Clauses: s4_3_c_1, s4_3_c_5 (D-4.74): through the cursor, wcscmp and wcscasecmp order the
     // end of the shorter text as a zero unit (a negative wchar_t orders below it), and wcscoll in
     // the C locale orders by code point as slices do (a proper prefix first), as before.
     let a = [5, 0];

@@ -4,7 +4,7 @@
 
 //! Translation-layer tests for the exported symbols of spec §14 (43 entries).
 //! Test names keep the exported C name verbatim (`sym_<name>`) for traceability.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
@@ -812,11 +812,11 @@ fn sym_fnmatch() {
     assert_eq!(s::fnmatch(z("a").as_ptr(), core::ptr::null(), 0), -1);
 }
 
-// no spec clause: compat-plan.tsv behaviour rows glob/glob64@GLIBC_2.2.5 (LG-2; the plan's
+// no spec clause: compat-plan.tsv behaviour rows glob/glob64@GLIBC_2.2.5 (compat
 // ledger and spec/behaviour/patterns.glibc.txt.gz "glob compat", v/dang lines).
 #[test]
 fn compat_glob_2_2_5_altdirfunc_checks_with_gl_stat() {
-    // Trace: no spec clause (compat-plan.tsv behaviour rows glob/glob64@GLIBC_2.2.5; LG-2).
+    // Trace: no spec clause (compat-plan.tsv behaviour rows glob/glob64@GLIBC_2.2.5).
     use pt::*;
     use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
     use niji_abi::callback::{GlobClosedirFn, GlobOpendirFn, GlobReaddirFn, GlobStatFn};
@@ -985,8 +985,7 @@ fn sym_wordexp() {
     }
     assert_eq!(s::wordexp(z("a").as_ptr(), None, 0), 5, "a NULL wordexp_t: an error, never a crash");
     assert_eq!(niji_boundary::errno::get(), 14);
-    // ${X:=w} assigns for the rest of the call only; the environment is never written (owner
-    // ruling 2026-10-03, D-14.7).
+    // ${X:=w} assigns for the rest of the call only; the environment is never written (D-14.7).
     let mut w = wordexp_t { we_wordc: 0, we_wordv: 0, we_offs: 0 };
     assert_eq!(s::wordexp(z("${NIJI_WX_ASSIGN_Q:=v} $NIJI_WX_ASSIGN_Q").as_ptr(), Some(&mut w), 0), 0);
     assert_eq!((w.we_wordc, names(w.we_wordv, 3)), (2, some(&["v", "v", ""])), "a later reference in the same call sees the value");

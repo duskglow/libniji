@@ -1,4 +1,4 @@
-//! Internal test of `export!` (IP-13): without feature `export` the function is an ordinary,
+//! Internal test of `export!`: without feature `export` the function is an ordinary,
 //! callable Rust function with the C calling convention; its documentation names the version
 //! node.
 

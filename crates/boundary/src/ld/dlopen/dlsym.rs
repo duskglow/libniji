@@ -1,10 +1,10 @@
-//! `ld.so`'s `dlsym` and `dlvsym` (phase 14 DL-16b `DL-DLSYM`; plan/ph14/dl-16-dlopen.md §2;
-//! spec/behaviour/dynlink.md "Symbol binding" and probes P-3..P-6). The C library's entries reach
+//! `ld.so`'s `dlsym` and `dlvsym` (spec/behaviour/dynlink.md "Symbol binding" and probes
+//! P-3..P-6). The C library's entries reach
 //! [`entry`] through `StartInfo::dlsym` with the handle, the name, the version (0 for `dlsym`) and
 //! the caller's return address.
 //!
 //! * **Scopes.** `RTLD_DEFAULT` (the NULL handle): the global scope, then, for a caller loaded by
-//!   `dlopen`, the local scope it was relocated with (owner ruling #5127, probe P-5). `RTLD_NEXT`:
+//!   `dlopen`, the local scope it was relocated with (probe P-5). `RTLD_NEXT`:
 //!   the objects after the caller in the scope it was loaded with (the global scope for a start-time
 //!   caller, its root's local scope for a `dlopen`ed one; P-5). A handle: its object's local scope
 //!   (itself, then its dependencies breadth-first); the program's handle (`dlopen(NULL)`): the
@@ -17,12 +17,12 @@
 //!   is refused with a text, never dereferenced.
 //! * **Texts:** `<object>: undefined symbol: <name>[, version <v>]`, where the object is the
 //!   handle's, or the caller's for the special handles (P-5); the program is named by `argv[0]`. A
-//!   success clears the calling thread's pending text (#5127).
+//!   success clears the calling thread's pending text.
 //! * **Lock.** The call takes the loader's re-entrant writer lock `CALL` and, inside it, its state
 //!   lock `STATE` (a constructor may call `dlsym`): the first call builds the loader's state and a
 //!   unique binding records an entry. `STATE` is released before an IFUNC resolver runs, as
-//!   `dlopen` releases it before its constructors (lock order at `CALL`). Lock-free readers are
-//!   DL-16c's (plan §4, `read_section`).
+//!   `dlopen` releases it before its constructors (lock order at `CALL`). Lock-free readers use
+//!   `read_section`.
 
 use super::{c_string, dlerr, ensure_scope_scratch, file_id, loader, objs_of, scope_of, start_arg, syms_of, Env, Loader, Uniq, CALL, SHN_ABS, SMALL_SCOPE, STATE};
 use niji_ld::arch::Native;
@@ -372,7 +372,7 @@ pub(super) fn caller_scope(l: &Loader, who: usize, next: bool, buf: &mut [usize]
     let start_time = who < l.n_start.get();
     let space = l.nodes[who].ns.get();
     let len = if space != 0 && !next {
-        // A caller in another namespace (DL-22, N-2): that namespace's global scope,
+        // A caller in another namespace (N-2): that namespace's global scope,
         // then the local scope it was loaded with.
         let root = super::ix(l.nodes[who].root.get());
         let n = l.global_of(space, buf, local)?;

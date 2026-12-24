@@ -6,9 +6,9 @@
 //!
 //! The global generators are process-wide, so every test that uses one holds [`GLOBAL`]. The
 //! 48-bit family is checked against the recurrence of §9.4 computed here; `rand`/`random`
-//! sequences are unspecified (OD-13), so their tests check range, determinism and the state
+//! sequences are unspecified, so their tests check range, determinism and the state
 //! protocol.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, missing_docs)]
 
@@ -67,7 +67,7 @@ fn sym_getrandom() {
 fn sym_getentropy() {
     let mut b = [0u8; 257];
     assert_eq!(s::getentropy(b.as_mut_ptr().cast(), 256), 0);
-    // The header leaves the buffer nullable (HEADERS-NONNULL-MATCH): no bytes asked, none written.
+    // The header leaves the buffer nullable: no bytes asked, none written.
     assert_eq!(s::getentropy(null_mut(), 0), 0, "a NULL buffer for 0 bytes");
     errno::set_raw(0);
     assert_eq!(s::getentropy(b.as_mut_ptr().cast(), 257), -1);
@@ -158,7 +158,7 @@ fn sym_srandom() {
 
 #[test]
 fn sym_srandom_zero_is_one() {
-    // glibc black-box (FTOK-HIGHBIT): srandom(0) and srand(0) seed like seed 1.
+    // glibc black-box: srandom(0) and srand(0) seed like seed 1.
     let _g = global();
     s::srandom(1);
     let one: Vec<_> = (0..4).map(|_| s::random()).collect();
@@ -219,7 +219,7 @@ fn sym_random_r() {
 
 #[test]
 fn sym_random_r_seed_zero_is_one() {
-    // glibc black-box (FTOK-HIGHBIT-2): initstate_r / srandom_r with seed 0 behave as seed 1.
+    // glibc black-box: initstate_r / srandom_r with seed 0 behave as seed 1.
     let run = |seed: u32| {
         let mut state = [0u8; 128];
         let mut d = rdata();

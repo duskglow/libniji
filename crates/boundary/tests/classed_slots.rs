@@ -1,9 +1,9 @@
-//! The classed entries (D-4.53, CLASSED-SLOT-INFRA): the SSE2 page and the AVX2 page of the
+//! The classed entries (D-4.53): the SSE2 page and the AVX2 page of the
 //! classed section, both exercised on every AVX2 host. Each case runs in a forked child
 //! (`selftest::in_child`, one thread), which performs the start-up's page swap on itself and
 //! then sweeps `memset` (the first classed slot) against a byte loop; the parent process never
 //! swaps. The live page is read back from the code (`classed_id` slot), not from a flag.
-#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use niji_boundary::classed::{self, Outcome};

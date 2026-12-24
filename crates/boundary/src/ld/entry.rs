@@ -1,4 +1,4 @@
-//! Program start (DL-5, DL-6): `niji_ld_start`, the auxiliary vector and the environment, the
+//! Program start: `niji_ld_start`, the auxiliary vector and the environment, the
 //! secure-mode clear, rseq registration, the libc_nonshared report, and `run`, the start-up
 //! sequence up to entering the program.
 
@@ -57,7 +57,7 @@ pub(crate) extern "C" fn niji_ld_lazy_resolve(handle: usize, index: usize) -> us
 /// Whether the tunables leave rseq registration on (`glibc.pthread.rseq`, D-22.7), read at start.
 static RSEQ_WANTED: AtomicBool = AtomicBool::new(true);
 
-/// `NIJI_LD_REPORT_NONSHARED` was set outside secure mode (D-27.29, ruling #4861): each object
+/// `NIJI_LD_REPORT_NONSHARED` was set outside secure mode (D-27.29): each object
 /// loaded at start or by `dlopen` that carries the libc_nonshared.a notice is named on standard error.
 static REPORT_NONSHARED: AtomicBool = AtomicBool::new(false);
 
@@ -79,9 +79,8 @@ pub(super) fn register_rseq(tp: usize) -> usize {
     }
     let at = tp.wrapping_add(niji_rt::tls::RSEQ_OFFSET);
     let size = niji_rt::thread::RSEQ_SIZE;
-    // The area's first word written (with the zeros it holds) before the kernel's registration
-    // reads and then writes it: one write fault for its untouched page, not two
-    // (DYN-START-FAULTS-LOADER).
+    // The area's first word is written (with the zeros it holds) before the kernel's registration
+    // reads and then writes it: one write fault for its untouched page, not two.
     // UNSAFE(slice): the initial thread's rseq area (zero-filled, writable).
     #[allow(unsafe_code)]
     // SAFETY: `at` is the rseq area inside the TLS area `map_area` mapped private and read-write for the
@@ -219,7 +218,7 @@ pub(super) fn ld_entries(envp: usize) -> impl Iterator<Item = &'static [u8]> {
 /// the default), read by `link` (whether to enable) and by `dlopen` (an unmarked object).
 /// Its bit [`EXEC_STACK_LISTED`] is COMPAT-19's: set when the allowlist accepted the program or a
 /// start-up dependency, so `link`'s one check of this byte on every start covers both and a
-/// normal start reads nothing more (ruling #6941); the mode is the other bits.
+/// normal start reads nothing more; the mode is the other bits.
 pub(super) static SHSTK_WANTED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
 /// [`SHSTK_WANTED`]'s COMPAT-19 bit: the allowlist accepted a start object asking for an
@@ -235,12 +234,12 @@ pub(super) const EXEC_STACK_LISTED: u8 = 0x80;
 pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 1. The interpreter's own relocations; nothing before this reads a stored address.
     match crate::bootstrap::relocate_image(ehdr) {
-        // Its dynamic array as run-time addresses (DL-DYNAMIC-RELOC); its copies are read back
+        // Its dynamic array holds run-time addresses; its copies are read back
         // through `image_view`, which undoes this.
         Ok(r) if crate::bootstrap::publish_dynamic(&r).is_ok() => {}
         _ => refuse(b"ld.so: cannot relocate the interpreter\n"),
     }
-    // 2. The provisional thread block (L14-2).
+    // 2. The provisional thread block.
     let tb = core::ptr::from_ref(&PROVISIONAL).expose_provenance();
     if let Some(first) = PROVISIONAL.0.first() {
         first.store(tb, Relaxed);
@@ -257,15 +256,15 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         envc = envc.wrapping_add(1);
     }
     let mut auxv = envp.wrapping_add(envc.wrapping_add(1).wrapping_mul(8));
-    // The vector is read where the kernel put it (DYN-START-FAULTS-REST: a copy here was 2 KiB of every
-    // start's deepest stack); only secure mode's move and program mode's rewrite copy it, both cold.
+    // The vector is read where the kernel put it (avoiding a 2 KiB copy on every start's deepest
+    // stack); only secure mode's move and program mode's rewrite copy it, both cold.
     let Some(words) = auxv_len(auxv) else { refuse(b"ld.so: the auxiliary vector is too long\n") };
     let first = auxv_view(auxv, words);
     // Read once: every key below is answered from this pass (no scan per key).
     let aux = AuxIndex::from_words(first);
     OWN_BASE.store(ehdr, Relaxed);
     // The canary and the pointer guard from AT_RANDOM (spec §1.1), kept in the provisional block's
-    // slots; the final thread block takes them from there (DL-12).
+    // slots; the final thread block takes them from there.
     if let Some(r) = aux.get(AT_RANDOM).and_then(|a| usize::try_from(a).ok()).filter(|&a| a != 0) {
         // UNSAFE(slice): the 16 AT_RANDOM bytes.
         #[allow(unsafe_code)]
@@ -317,7 +316,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         (first, aux)
     };
     // 5. The LD_* settings, the tunables (D-1.8, the secure filter) and the CPU features: the
-    // features come from the arch seam only (design §0a); the hwcaps search (DL-8) reads them.
+    // features come from the arch seam only; the hwcaps search reads them.
     let mut ld = start::ld_env(env_entries(envp));
     if secure {
         ld.bind_now = secure_bind_now;
@@ -344,7 +343,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // 6. The program: the kernel's (started for its PT_INTERP) or, run as a program, the one named.
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     let own_entry = (crate::arch::niji_machine_ld_entry as *const ()).expose_provenance();
-    // The page size, from AT_PAGESZ through the arch seam only (DL-7, D-27.15).
+    // The page size, from AT_PAGESZ through the arch seam only (D-27.15).
     let page = Native::page_size(&aux);
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
     // (threat model rule 11).
@@ -357,7 +356,7 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
         }
         let prog = start::program(&aux).unwrap_or_else(|e| refuse(e.message()));
         // The bias from PT_PHDR or, without one, the ELF header in the page holding the program
-        // headers (ruling #4371, D-27.18).
+        // headers (D-27.18).
         let page_bytes = usize::try_from(page).unwrap_or(usize::MAX);
         let header = |at: usize| {
             let mut out = [0u8; 64];
@@ -411,7 +410,7 @@ struct Start {
     invoked: Option<&'static [u8]>,
 }
 
-/// `ld.so [OPTION]... PROGRAM [ARGS]` (LDSO-RUN-PROGRAM): apply the options, then list, verify or run
+/// `ld.so [OPTION]... PROGRAM [ARGS]`: apply the options, then list, verify or run
 /// the program. Running maps the program as the kernel would have and goes on through the same start
 /// as an exec'd program ([`run`]); a program with no `PT_INTERP` (static, or a static PIE) is entered
 /// as the kernel enters it, with nothing of the loader's start. Cold: an exec'd program never comes here.
@@ -564,12 +563,13 @@ fn program_headers(prog: &start::Program) -> &'static [u64] {
 }
 
 /// Relocate the mapped program `prog` (load bias `bias`), protect its RELRO pages (pages of `page`
-/// bytes) and enter it with the initial stack at `sp`. A program with dependencies or with
-/// relocations other than RELATIVE/RELR is refused (DL-8 and DL-10 add them); a program without a
-/// dynamic section has neither, so nothing is relocated.
+/// bytes) and enter it with the initial stack at `sp`. Programs with dependencies or preloads go
+/// through [`link`]; a standalone program is relocated in place (or skipped when it has no dynamic
+/// section).
 fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, env: &List<'_>) -> ! {
     let headers = program_headers(prog);
-    // R14-13: a program whose PT_GNU_STACK asks for an executable stack is refused (word 0 of a header
+    // A program whose PT_GNU_STACK asks for an executable stack is refused unless accepted (word 0
+    // of a header
     // holds p_type in its low and p_flags in its high half).
     let types = headers.as_chunks::<PHDR_WORDS>().0.iter().take(prog.phnum).filter_map(|h| h.first()).map(|&w| (lo32(w), lo32(w >> 32)));
     if map::executable_stack(types) && !exec_stack_accepted(env.ld, env.secure, Mapped::Program(path)) {
@@ -609,7 +609,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
             link(prog, bias, page, if at != 0 { c_string(at) } else { b"the program" }, sp, env, origin, &preloads)
         }
         let ehdr = bias.wrapping_add(usize::try_from(img.header).unwrap_or(0));
-        // Its dynamic array as run-time addresses once relocated (DL-DYNAMIC-RELOC), as `link`
+        // Its dynamic array as run-time addresses once relocated, as `link`
         // does for a program with objects.
         match crate::bootstrap::relocate_self(prog.phdr, prog.phnum, ehdr) {
             Ok(r) if crate::bootstrap::publish_dynamic(&r).is_ok() => {}
@@ -621,7 +621,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
     if niji_rt::start::relro_pieces(headers, prog.phnum, bias, page, |addr, len| crate::raw::mprotect(addr, len, map::PROT_READ)).is_err() {
         refuse(b"ld.so: cannot protect the program's RELRO segment\n");
     }
-    // The program alone: its own TLS block (if any) and the final thread block (DL-12).
+    // The program alone: its own TLS block (if any) and the final thread block.
     let one = [program_tls(headers, prog.phnum)];
     let mut placed = [None];
     let area = ltls::layout::<Native>(&one, &mut placed, Native::TCB_SIZE, ltls::SURPLUS).unwrap_or_else(|_| refuse(b"ld.so: the program's TLS segment is malformed\n"));
@@ -629,7 +629,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
     crate::arch::enter(sp, prog.entry, 0)
 }
 
-/// `__libc_stack_end` (spec §1.1, §27.4; exported by `ld.so` at `GLIBC_2.2.5`, R14-12, D-27.20):
+/// `__libc_stack_end` (spec §1.1, §27.4; exported by `ld.so` at `GLIBC_2.2.5`, D-27.20):
 /// the initial stack pointer, stored by [`link`] with the rseq objects before any object is
 /// relocated, so a program's COPY relocation of it carries the value (D-27.26). `libc.so.6` keeps its
 /// own local copy, which its start publishes from the same stack pointer (`StartInfo::stack_end`);
@@ -641,7 +641,7 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
 #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 pub static __libc_stack_end: AtomicUsize = AtomicUsize::new(0);
 
-/// What the dependency list needs from the start (DL-8).
+/// What the dependency list needs from the start.
 pub(super) struct List<'a> {
     pub(super) ld: &'a start::LdEnv<'static>,
     pub(super) secure: bool,

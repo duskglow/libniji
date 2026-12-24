@@ -1,7 +1,7 @@
-//! Program start's link (DL-6 to DL-10): the `DT_NEEDED` search from the program and the
+//! Program start's link: the `DT_NEEDED` search from the program and the
 //! preloads (`LD_PRELOAD`, `/etc/ld.so.preload`), mapping, versions, relocation and symbol
 //! binding (`STB_GNU_UNIQUE` included), the TLS layout, the state `dlopen` reads later, and the
-//! debugger rendezvous's start-time link maps (DL-23; [`super::debug`] fills the structure).
+//! debugger rendezvous's start-time link maps ([`super::debug`] fills the structure).
 
 use core::sync::atomic::Ordering::{Relaxed, Release};
 use niji_ld::arch::{Arch, Native};
@@ -21,9 +21,9 @@ use super::initfini::run_init;
 use super::io::{c_string, fail_loading, fail_with, no_memory, write_all};
 use super::state::{OWN_BASE, START_INTERP, START_N, START_OBJS, START_ORIGIN, START_PAGE, START_SPILL};
 
-// The loader's own build tag (L14-10, D-27.22), which [`start::private::find`] compares with the C library's:
+// The loader's own build tag (D-27.22), which [`start::private::find`] compares with the C library's:
 // `__niji_build_tag`, defined by the object `cargo xtask so` assembles from the build's tag and links into
-// `ld.so` as into `libc.so.6` (BUILD-TAG-NARROW), so no crate is compiled with the tag.
+// `ld.so` as into `libc.so.6`, so no crate is compiled with the tag.
 #[cfg(not(test))]
 use crate::arch::LOADER_BUILD_TAG;
 /// A unit-test build links no tag object.
@@ -135,12 +135,12 @@ impl Drop for KeepSet {
 }
 
 /// Load the program's dependencies, check their versions, relocate everything and protect the RELRO
-/// pages (DL-10, design §6, D-27.17). A `DT_NEEDED` name with `/` is opened as given; one without is
-/// found by [`search::search`], the search `--list` and `dlopen` use (DL-START-SEARCH): the requester
+/// pages (D-27.17). A `DT_NEEDED` name with `/` is opened as given; one without is
+/// found by [`search::search`], the search `--list` and `dlopen` use: the requester
 /// chain is each object's first requester up to the program, `$ORIGIN` the directory of the path an
 /// object was opened by (the program's: from `origin`, looked up at the first search), and the
 /// cache is read only when a search reaches it. The program is read from its memory image
-/// ([`image_view`], ruling #4229, D-27.18), never from its file; `name` names it in messages (its
+/// ([`image_view`], D-27.18), never from its file; `name` names it in messages (its
 /// path for `ld.so PROGRAM`, else `argv[0]`).
 // Indices stay below `n`; every per-object table is reserved to `n + 1` entries before each store.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_arguments, clippy::too_many_lines)]
@@ -161,14 +161,14 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let cache: search::LazyCache<'_> = core::cell::OnceCell::new();
     // The mappings released after the start: the dependencies' whole-file views. The image views'
     // buffers are in the scratch and records arenas: kept with the objects' records when those are
-    // kept (LOADER-OBJECT-RECORD), else the records arena is released whole (D-27.124).
+    // kept, else the records arena is released whole (D-27.124).
     let mut maps: Table<(usize, usize), INLINE> = Table::new((0, 0));
     let mut nm = 0usize;
     // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arenas, the
     // mapped image), not in a whole-file view: its record can be kept.
     // The program's is (its image view).
     let mut keepable = KeepSet::new();
-    // The objects' whole-file views come from one arena, unmapped whole below (DYN-START-RING).
+    // The objects' whole-file views come from one arena, unmapped whole below.
     views_arm();
     let image = image_view(prog, bias, name, false);
     // The program's own file is not known (no file is read): (dev, ino) that no file has.
@@ -188,7 +188,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // The interpreter itself, when an object names it (`__tls_get_addr`): already relocated, in the
     // scope with its exports, never relocated again (D-27.20); read from its memory image.
     let mut interp: Option<usize> = None;
-    // The DT_NEEDED links (dependent, dependency) in the order each object names them (DL-11).
+    // The DT_NEEDED links (dependent, dependency) in the order each object names them.
     let mut edges: Table<(usize, usize), EDGES_INLINE> = Table::new((0, 0));
     let mut ne = 0usize;
     let mut edge = |from: usize, to: usize, name: &[u8]| {
@@ -196,7 +196,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
         edges[ne] = (from, to);
         ne += 1;
     };
-    // The preloads (DL-LD-PRELOAD) come first, as the program's (q == 0) names before its own
+    // The preloads come first, as the program's (q == 0) names before its own
     // DT_NEEDED: after the program and before its dependencies in the scope, linked by no edge.
     let mut pending = preloads.names();
     while q < n {
@@ -261,8 +261,8 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 }
                 let ctx = env.ctx(CacheRef::Lazy(&cache, read_cache));
                 let mut refused: Option<Refusal> = None;
-                // The path the search stopped at, kept in the store as it is found (START-UP-RESIDUALS:
-                // no path buffer of its own in this frame, which every start's stack would carry).
+                // The path the search stopped at, kept in the store as it is found (avoiding a
+                // path buffer in this frame, which every start's stack would carry).
                 let mut at_path: &'static [u8] = &[];
                 let set_uid_only = rule == Some(start::PreloadRule::TrustedSetUid);
                 let mut try_open = |p: &mut PathBuf, via: Via| {
@@ -314,7 +314,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 if found.is_none() && open_start(name, page, env, &mut checked, Bind { via: Via::Listed, name }, &mut found).is_err() {
                     found = Some(by_path(name, prog_name, &mut checked));
                 }
-                // `ld.so` by any name it was found by is the start-time `ld.so` (ruling #5126).
+                // `ld.so` by any name it was found by is the start-time `ld.so`.
                 let dynm = match &found {
                     Some(Found::Mapped(_)) => checked.map(|c| c.dynm),
                     Some(Found::View(_, _, file, _)) => checked.map(|c| c.dynm).or_else(|| dynamic_of(file)),
@@ -324,7 +324,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 // `found` holds the object here (the search's hit, or one of the two opens above).
                 found.as_ref().map_or((u64::MAX, u64::MAX), Found::id)
             };
-            // Another path to an object already loaded (L14-4): the same object, loaded once.
+            // Another path to an object already loaded: the same object, loaded once.
             let again = if is_interp { interp } else { ids[..n].iter().position(|x| *x == id) };
             if (is_interp || again.is_some())
                 && let Some(f) = found.take() {
@@ -355,7 +355,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             }
             // A candidate the search checked is mapped by the plan its check made (the same bytes,
             // planned once); one found by path, or asking for an executable stack, is checked here.
-            // A candidate read from its headers is mapped already, by the plan they gave (LD-START-MAPS).
+            // A candidate read from its headers is mapped already, by the plan they gave.
             // A view-path object is mapped below, from its descriptor; it is closed after that.
             if !matches!(f, Found::View(..)) {
                 let _ =
@@ -407,7 +407,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 }
 
 /// The start once its objects are loaded: static TLS, versions, symbols, relocation, RELRO, the
-/// initialisers and the program's entry. A frame of its own (START-UP-RESIDUALS, F-04): its tables
+/// initialisers and the program's entry. A frame of its own: its tables
 /// are not on the stack while [`link`] searches for and opens the objects, the start's deepest call
 /// chain, and `link`'s frame holds only the tables that loading needs. `keepable`: the bit set of
 /// objects whose records can be kept (see [`link`]).
@@ -427,7 +427,7 @@ fn finish(
             report_nonshared(o.elf(), o.name);
         }
     }
-    // Static TLS of the initially loaded objects (design §7, R14-4, D-27.20).
+    // Static TLS of the initially loaded objects (D-27.20).
     let mut mods: Table<Option<Module>, INLINE> = Table::new(None);
     let mut placed: Table<Option<Placed>, INLINE> = Table::new(None);
     if mods.reserve(n).is_err() || placed.reserve(n).is_err() {
@@ -451,7 +451,7 @@ fn finish(
     });
     // Room in every thread's dtv for the modules `dlopen` may add (DL-16d): address space only.
     let area = u64::try_from(ltls::MODULES_MAX).ok().and_then(|s| area.with_dtv_slots(s)).unwrap_or_else(|| fail_with(&[b"ld.so: the TLS area is too large\n"], program::FAILURE));
-    // The objects ld.so exports (R14-12, D-27.26): published before any object is relocated, so
+    // The objects ld.so exports (D-27.26): published before any object is relocated, so
     // a program's copy relocation of one reads its final value.
     let area_base = map_area(&area);
     __libc_stack_end.store(sp, Release);
@@ -469,7 +469,7 @@ fn finish(
             reloc::VersionError::Elf(b, _) => fail_with(&[by(b), b": malformed version tables\n"], program::FAILURE),
         }
     }
-    // The program's view: its canonical PLT entries define their functions (DL-CANONICAL-PLT).
+    // The program's view: its canonical PLT entries define their functions.
     let view = |k: usize, o: &Obj<'static>| {
         let mut s = niji_ld::symbols::Object::new(o.dynm).unwrap_or_else(|_| fail_with(&[o.name, b": malformed symbol tables\n"], program::FAILURE));
         if k == 0 {
@@ -478,7 +478,7 @@ fn finish(
         s
     };
     // Each object's lookup view, built in its record when the arena has room for the records
-    // (LOADER-OBJECT-RECORD, D-27.113: kept below, copying nothing), else in a table of its own (one
+    // (D-27.113: kept below, copying nothing), else in a table of its own (one
     // view inline: this frame does not carry room for views the records hold, whose stack pages
     // every start would touch). `ld.so` joins last when no object named it; its record is made at
     // adoption.
@@ -505,7 +505,7 @@ fn finish(
     if global.reserve(n).is_err() {
         no_memory(prog_name);
     }
-    // The C library's private interface (NIJI_PRIVATE, L14-10, D-27.22): a library from another
+    // The C library's private interface (NIJI_PRIVATE, D-27.22): a library from another
     // build is refused before any of its code runs or any relocation is applied.
     let early = start::private::find(objs, &syms[..n], interp, &LOADER_BUILD_TAG, |at, out| read_image(usize::try_from(at).unwrap_or(0), out)).unwrap_or_else(|e| {
         let (start::private::PrivateError::Mismatch(k) | start::private::PrivateError::Malformed(k)) = e;
@@ -518,10 +518,10 @@ fn finish(
     // The start's lookups all search the global scope, whose order decides each unique name
     // (`ScopeOrder`): no table to fill, so no count of unique names can make the start fail.
     let mut unique = niji_ld::symbols::ScopeOrder;
-    // Reverse load order (L14-8), the interpreter left out: it relocated itself at its start.
+    // Reverse load order, the interpreter left out: it relocated itself at its start.
     // Pass 1 across all objects before pass 2 runs any deferred IFUNC resolver, so a dependency's
     // resolver sees relocated GOT/PLT/COPY entries in earlier objects including the program.
-    // One memo room for every object's passes, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+    // One memo room for every object's passes, mapped only if an object uses it.
     let mut room = MemoMap::default();
     let mut memo = reloc::SymbolMemo::new(&mut room);
     let lazy_mode = if env.ld.bind_now || n >= super::dlopen::CAP { LazyMode::Eager } else { LazyMode::Start };
@@ -556,7 +556,7 @@ fn finish(
             e => fail_with(&[name, b": ", e.message()], program::FAILURE),
         }
     }
-    // Each dynamic array's address entries as run-time addresses, before any user code (DL-DYNAMIC-RELOC);
+    // Each dynamic array's address entries as run-time addresses, before any user code;
     // the interpreter published its own at its start.
     for (_, o) in objs.iter().enumerate().filter(|&(k, _)| Some(k) != interp) {
         reloc::publish_dynamic(o, &mut ProcImage::eager());
@@ -589,11 +589,11 @@ fn finish(
         }
     }
     // The cache, when a search read it, is no longer needed; the path store is kept: its paths are the
-    // start-time link maps' names (DL-23).
+    // start-time link maps' names.
     let cache_map = cache.get().map_or((0, 0), |(f, _)| (f.as_ptr().expose_provenance(), f.len()));
     let preload_map = (preloads.file.as_ptr().expose_provenance(), preloads.file.len());
     // Each object's lookup view is kept with its bias as its record for the first `dlsym` or
-    // `dlopen` (LOADER-OBJECT-RECORD, D-27.113; its reader is the view's own), with the arenas
+    // `dlopen` (D-27.113; its reader is the view's own), with the arenas
     // its view's buffers are in. An object read from a whole-file view (released below) keeps none.
     // Without records the views were for the start alone: the records arena goes (D-27.124).
     if in_records {
@@ -745,7 +745,7 @@ fn keep_map(maps: &mut Table<(usize, usize), INLINE>, nm: &mut usize, m: (usize,
     }
 }
 
-/// The debugger rendezvous at the start (DL-23, [`debug`]): link the start-time objects' link maps
+/// The debugger rendezvous at the start ([`debug`]): link the start-time objects' link maps
 /// in load order (the program `""`, the vDSO `linux-vdso.so.1` when `vdso` (`AT_SYSINFO_EHDR`) is
 /// not 0, each other object by the path the start opened it by, `ld.so` at its place, or last when
 /// no object named it, by the program's `PT_INTERP`): the order `dl_iterate_phdr` reports. Then
@@ -850,7 +850,7 @@ pub(super) struct Origin {
 }
 
 impl Origin {
-    /// The program's `$ORIGIN` (DL-NAME-PATH-2, probed): kernel-started, the directory of the file
+    /// The program's `$ORIGIN` (probed): kernel-started, the directory of the file
     /// the kernel ran (`/proc/self/exe`: absolute, symbolic links resolved), unknown when that cannot
     /// be read (then `LD_ORIGIN_PATH` stands in, as for any unknown origin); run by `ld.so PROGRAM`,
     /// the directory of the path as given, after the working directory when relative (as given when
@@ -865,7 +865,7 @@ impl Origin {
             return None;
         }
         let kept = store.keep(out.as_bytes()).ok()?;
-        // `dlopen` and `dlinfo` read the same directory (DL-RUNPATH): the store is never released.
+        // `dlopen` and `dlinfo` read the same directory: the store is never released.
         START_ORIGIN[0].store(kept.as_ptr().expose_provenance(), Relaxed);
         START_ORIGIN[1].store(kept.len(), Release);
         Some(kept)
@@ -874,7 +874,7 @@ impl Origin {
 
 /// The program's `$ORIGIN` ([`Origin::dir`]'s rule) into `out` for a program run by the path at
 /// `path` (`ld.so PROGRAM`; 0: started by the kernel). False when it is unknown. Shared by the
-/// start and by `dlopen`'s and `dlinfo`'s first look at the program's scope (DL-RUNPATH), so both
+/// start and by `dlopen`'s and `dlinfo`'s first look at the program's scope, so both
 /// see one directory.
 #[cold]
 #[inline(never)]
@@ -909,7 +909,7 @@ pub(super) fn program_origin(path: usize, out: &mut PathBuf) -> bool {
     out.push(dir_of(given))
 }
 
-/// The objects program start preloads (DL-LD-PRELOAD): the `LD_PRELOAD` names, then the preload
+/// The objects program start preloads: the `LD_PRELOAD` names, then the preload
 /// file's (ld.so(8) order; probed), each with whether it came from `LD_PRELOAD`. `ld.so --preload
 /// LIST`'s names come after `LD_PRELOAD`'s, under its rule: program mode folds them into `env`
 /// (`entry::fold_preload`), so an exec'd start pays nothing for the option.

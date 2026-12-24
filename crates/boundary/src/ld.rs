@@ -1,20 +1,18 @@
-//! `ld.so`'s start (phase 14 DL-5, plan/ph14/design.md §1 and §19, R14-2, D-27.13). Feature `ld`,
-//! used only by the `crates/ld-so` product.
+//! `ld.so`'s start (D-27.13). Feature `ld`, used only by the `crates/ld-so` product.
 //!
 //! `niji_machine_ld_entry` (`machine/entry.S`, `-DNIJI_LD`) calls [`niji_ld_start`] with the
-//! initial stack. The steps, in order: (1) relocate the interpreter's own image with the DL-4
-//! relocator ([`crate::bootstrap::relocate_image`]); (2) install the provisional thread block
-//! (L14-2); (3) read argc/argv and the auxiliary vector; (4) as a program, answer `--version` and
-//! `--help` ([`niji_ld::program`]); everything else, and a start by the kernel for a program's
-//! `PT_INTERP`, ends with status 127 until DL-6 loads programs.
+//! initial stack. The steps, in order: (1) relocate the interpreter's own image
+//! ([`crate::bootstrap::relocate_image`]); (2) install the provisional thread block; (3) read
+//! argc/argv and the auxiliary vector; (4) as a program, handle options and list, verify, or run
+//! the target ([`entry`]); when started by the kernel for a program's `PT_INTERP`, load,
+//! relocate, and enter the program.
 //!
-//! Before step 1 returns nothing here may read a pointer stored in the image's data (design §1):
+//! Before step 1 returns nothing here may read a pointer stored in the image's data:
 //! every reference is PC-relative (the product's version script makes every symbol local).
 //!
-//! **Module map** (LD-SPLIT: one module per concern, so loader stories on different concerns edit
-//! different files; `tools/ld_split.py` made the split). This file keeps the product glue: the
+//! **Module map** (one module per concern). This file keeps the product glue: the
 //! panic handler, `NoHeap`, the local memory symbols (`ld_mem!`), the debugger rendezvous's exports
-//! (`_r_debug`, `_dl_debug_state`) and the re-exports that keep every item at its old path.
+//! (`_r_debug`, `_dl_debug_state`) and the re-exports that keep every item at its path.
 //!
 //! * `io`: writes, `exit_group`, initial-stack and C-string reads, the fatal start-up diagnostics.
 //! * `state`: the start-time state the parts share (own base, the start-time objects, bounds).
@@ -90,8 +88,8 @@ pub fn panicked(_info: &core::panic::PanicInfo<'_>) -> ! {
     exit(program::FAILURE)
 }
 
-/// The global allocator of `ld.so` until the loader has a heap: every request fails (DL-5 code
-/// does not allocate; a request reaches `handle_alloc_error`, a panic, status 127).
+/// The global allocator of `ld.so`: every request fails (the loader maps memory directly via
+/// `mmap`; an allocation request reaches `handle_alloc_error`, a panic, status 127).
 pub struct NoHeap;
 
 // UNSAFE(allocator): an allocator that never hands out memory.

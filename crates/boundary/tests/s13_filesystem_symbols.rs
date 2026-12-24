@@ -11,7 +11,7 @@
 //! privileges (mounting, swap, device nodes) are checked to reach the kernel: as an
 //! unprivileged user they fail with the kernel's `EPERM`, and a malformed argument is still
 //! rejected first where the C interface defines that.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -458,7 +458,7 @@ fn sym_fdopendir() {
 
 #[test]
 fn sym_fdopendir_position_and_reused_buffer() {
-    // WL-HOT-DU: fdopendir no longer asks for the position up front, and a closed stream's
+    // fdopendir defers querying the descriptor position, and a closed stream's
     // buffer serves the next one. telldir before the first readdir is the descriptor's
     // position; a stream on a reused buffer sees only its own directory's entries.
     let t = Tmp::new("fdopendir_pos");
@@ -857,7 +857,7 @@ fn sym_fts_open() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_fts_read() {
     let t = Tmp::new("fts_read");
     t.file("f");
@@ -880,7 +880,7 @@ fn sym_fts_read() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_fts_set() {
     let t = Tmp::new("fts_set");
     t.dir("d");
@@ -898,7 +898,7 @@ fn sym_fts_set() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_ftw() {
     let t = Tmp::new("ftw");
     t.dir("d");
@@ -911,7 +911,7 @@ fn sym_ftw() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_ftw64() {
     let t = Tmp::new("ftw64");
     t.file("f");
@@ -1598,7 +1598,7 @@ fn sym_mkstemp() {
 #[test]
 fn sym_mkstemp_deep_template() {
     // Trace: s13_9_c_1. A template about 2 KiB long, 60 directories (32-byte names) down, as
-    // the `deep` stress profile has (MKSTEMP-LONG): only the six X change, the file is new,
+    // the `deep` stress profile has: only the six X change, the file is new,
     // mode 0600, and the descriptor is read-write.
     let t = Tmp::new("mkstemp-deep");
     let deep: String = (0..60).map(|i| format!("{i:032}/")).collect();
@@ -1720,7 +1720,7 @@ fn sym_move_mount() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_nftw() {
     let t = Tmp::new("nftw");
     t.dir("d");
@@ -1737,7 +1737,7 @@ fn sym_nftw() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_nftw64() {
     let t = Tmp::new("nftw64");
     t.file("f");
@@ -1924,10 +1924,10 @@ fn sym_readlinkat() {
     io::close(dir);
 }
 
-// no spec clause: compat-plan.tsv behaviour row realpath@GLIBC_2.2.5 (LG-2; probe-settled).
+// no spec clause: compat-plan.tsv behaviour row realpath@GLIBC_2.2.5 (probe-settled).
 #[test]
 fn compat_realpath_2_2_5_needs_a_buffer() {
-    // Trace: no spec clause (compat-plan.tsv behaviour row realpath@GLIBC_2.2.5; LG-2).
+    // Trace: no spec clause (compat-plan.tsv behaviour row realpath@GLIBC_2.2.5).
     let t = Tmp::new("realpath225");
     t.dir("a");
     let want = t.at("a").as_os_str().as_encoded_bytes().to_vec();
@@ -2066,7 +2066,7 @@ fn sym_rmdir() {
 }
 
 #[test]
-// FS-ORDER: the listing is ordered by the `alpha` comparison function
+// The listing is ordered by the `alpha` comparison function.
 fn sym_scandir() {
     let t = Tmp::new("scandir");
     t.file("b");
@@ -2079,7 +2079,7 @@ fn sym_scandir() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_scandir64() {
     let t = Tmp::new("scandir64");
     t.file("a");
@@ -2110,7 +2110,7 @@ fn sym_scandirat() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_seekdir() {
     let t = Tmp::new("seekdir");
     for n in ["a", "b", "c"] {
@@ -2303,7 +2303,7 @@ fn sym_symlinkat() {
 }
 
 #[test]
-// FS-ORDER: symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not the order of entries
+// Symbol smoke test of the listing call itself: asserts return codes, counts and callback flags, not entry order.
 fn sym_telldir() {
     let t = Tmp::new("telldir");
     let d = s::opendir(cpath(&t.path).as_ptr());

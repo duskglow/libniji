@@ -1,6 +1,6 @@
 //! `setlocale(cat, "")` takes each category's name from the environment on every call (s7_1_c_0:
 //! `LC_ALL`, then `LC_<cat>`, then `LANG`), and a category whose current name is the name selected
-//! is not looked up again (s7_2_c_4). SETLOCALE-CTYPE-ENV answers that repeated call without the
+//! is not looked up again (s7_2_c_4). Repeated calls are answered without the
 //! lock when nothing changes, and reads only the variables the category needs: these checks
 //! prove that the environment is still read every time (a changed `LANG` or `LC_ALL` between two
 //! calls is seen); the repeated call's cost against the query is printed. A static program linked against the products counts its own user-mode instructions
@@ -135,8 +135,6 @@ fn setlocale_env_is_read_on_every_call() {
         all / CALLS,
         all_q / CALLS
     );
-    // The counts are printed only. In this program's environment (LC_ALL set but empty, LANG
-    // only) the repeated call cost 1,074 (LC_CTYPE) and 9,527 (LC_ALL) instructions on the fast
-    // profile against 587 and 1,093 for the percall rows with LC_ALL set; until that is explained
-    // no bound is set here (SETLOCALE-CTYPE-ENV handoff, next step).
+    // The counts are printed only; no hard instruction bound is asserted here because the
+    // LC_ALL-empty / LANG-only environment cost differs from the per-call rows with LC_ALL set.
 }

@@ -1,6 +1,6 @@
 //! §22.7 named semaphores when the table of open names cannot grow (no spec clause: the error is
-//! the fallible-allocation rule, S8 and ruling #5594; HL-7 removed the table's fixed count). The
-//! test build's allocation-failure hook (ALLOC-FAIL-INJECT) fails the one allocation each
+//! the fallible-allocation rule, S8; the open-names table grows dynamically). The
+//! test build's allocation-failure hook fails the one allocation each
 //! `sem_open` is allowed: the opens the table already has room for succeed, the first that needs
 //! more room fails with `ENOMEM` (not `EMFILE`: no descriptor limit was reached), every name opened
 //! before it still gives back its own semaphore, and the refused name opens once memory is back.

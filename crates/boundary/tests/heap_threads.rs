@@ -331,7 +331,7 @@ fn an_exited_threads_large_block_serves_the_next_thread() {
     assert_eq!(n, 0, "a parked cache keeps large blocks: {:?}", &ids[..n.min(ids.len())]);
 }
 
-// ------------------------------------------------------------------ Rust's `realloc` (HEAP-CUTS C2)
+// ------------------------------------------------------------------ Rust's `realloc`
 
 /// `n` bytes of a pattern particular to `seed`.
 fn pattern(seed: u8, n: usize) -> Vec<u8> {
@@ -360,7 +360,7 @@ fn boundary_sizes() -> Vec<usize> {
 
 #[test]
 fn rust_realloc_keeps_the_contents_across_every_class_boundary() {
-    // Trace: no spec clause (Rust's internal allocations, D-3.1); HEAP-CUTS C2.
+    // Trace: no spec clause (Rust's internal allocations, D-3.1).
     let _g = serial();
     let sizes = boundary_sizes();
     let (mut in_place, mut moved) = (0, 0);
@@ -388,7 +388,7 @@ fn rust_realloc_keeps_the_contents_across_every_class_boundary() {
 
 #[test]
 fn rust_realloc_in_place_never_reaches_the_neighbour() {
-    // Trace: no spec clause (Rust's internal allocations, D-3.1); HEAP-CUTS C2.
+    // Trace: no spec clause (Rust's internal allocations, D-3.1).
     let _g = serial();
     for (ci, &class) in CLASSES.iter().enumerate().take(24) {
         // Consecutive blocks of one class are neighbours in its slab.
@@ -423,7 +423,7 @@ fn rust_realloc_in_place_never_reaches_the_neighbour() {
 
 #[test]
 fn rust_realloc_of_a_block_from_another_thread_and_at_a_large_alignment() {
-    // Trace: no spec clause (Rust's internal allocations, D-3.1); HEAP-CUTS C2.
+    // Trace: no spec clause (Rust's internal allocations, D-3.1).
     let _g = serial();
     let sizes = [24usize, 200, 5000, 70_000];
     let theirs: Vec<usize> = std::thread::spawn(move || {
@@ -458,7 +458,7 @@ fn rust_realloc_of_a_block_from_another_thread_and_at_a_large_alignment() {
 
 #[test]
 fn rust_alloc_zeroed_is_zero_after_a_dirty_free() {
-    // Trace: no spec clause (Rust's internal allocations, D-3.1); HEAP-CUTS C2.
+    // Trace: no spec clause (Rust's internal allocations, D-3.1).
     let _g = serial();
     for n in [1usize, 16, 100, 1000, 5000, 70_000] {
         // Dirty blocks of the class, free them, then ask for zeroed ones of the same size.
@@ -597,4 +597,4 @@ fn statistics_never_read_below_the_blocks_live_throughout() {
     assert_eq!(below, 0, "{below} of {SAMPLES} samples read below the bytes live throughout (least slack {least}, base {base})");
 }
 
-// opaque-ok: audited in GATE-SPEED-4/5: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.
+// opaque-ok: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.

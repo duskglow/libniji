@@ -1,13 +1,13 @@
-//! `wcsstr` and `wcswcs` on the unit candidate scan (STRSTR-HIT): against a naive search for
+//! `wcsstr` and `wcswcs` on the unit candidate scan: against a naive search for
 //! every needle length 0..=20, haystack lengths 0..=90, a match at every position (and none),
 //! units below and above 256 (the rare-unit choice ranks only units below 256), decoys that
 //! repeat the needle's rarest unit (the failed-candidate path and its fallback to the two-way
 //! search), and a copy of the needle after the haystack's terminator (a search that reads past
-//! it finds that copy). STRSTR-VEC: both scan levels, needle 0..=70 x haystack 0..=300 at every
+//! it finds that copy). Both scan levels, needle 0..=70 x haystack 0..=300 at every
 //! unit offset in a 32-byte block, units above U+FFFF and negative, page end and page crossing.
 //! The needle (read through the cursor's head, then the wide scanner): its terminator the last
 //! mapped unit, for needles 0..=40 units, found, not found and all but the last unit found.
-#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use std::sync::{Mutex, MutexGuard};
@@ -107,7 +107,7 @@ fn check(h: &[i32], nd: &[i32]) {
 #[test]
 fn sweep_lengths_positions_and_unit_ranges() {
     // no spec clause: the wcsstr engine (conv::find_wide), an internal engine.
-    // Trace: STRSTR-HIT wcsstr candidate scan against a naive search.
+    // Trace: wcsstr candidate scan against a naive search.
     for wide in [false, true] {
         for m in 0..=20usize {
             for n in 0..=90usize {
@@ -130,7 +130,7 @@ fn sweep_lengths_positions_and_unit_ranges() {
 #[test]
 fn decoys_take_the_fallback_and_still_find_the_match() {
     // no spec clause: the wcsstr engine (conv::find_wide), an internal engine.
-    // Trace: STRSTR-HIT failed candidates past the linear bound go to the two-way search.
+    // Trace: failed candidates past the linear bound go to the two-way search.
     for m in [2usize, 3, 9, 40] {
         let mut nd = vec![i32::from(b'a'); m];
         nd[m - 1] = 0x10ffff; // the rarest unit, last
@@ -149,8 +149,8 @@ fn decoys_take_the_fallback_and_still_find_the_match() {
 
 #[test]
 fn wcsstr_on_both_scan_paths_at_every_unit_alignment_with_wide_units() {
-    // no spec clause: the wcsstr engine (strz::find_wcs, STRSTR-VEC), an internal engine.
-    // Trace: STRSTR-VEC fused unit scan against a naive search, needle 0..=70, haystack 0..=300,
+    // no spec clause: the wcsstr engine (strz::find_wcs), an internal engine.
+    // Trace: fused unit scan against a naive search, needle 0..=70, haystack 0..=300,
     // every 4-byte offset in a 32-byte block, units above U+FFFF and negative values.
     let _g = level();
     let mut buf = vec![0i32; 8 + 300 + 80];
@@ -181,8 +181,8 @@ fn wcsstr_on_both_scan_paths_at_every_unit_alignment_with_wide_units() {
 
 #[test]
 fn wcsstr_never_reads_past_the_terminator_at_a_page_end_or_across_pages() {
-    // no spec clause: the wcsstr engine (strz::find_wcs, STRSTR-VEC), an internal engine.
-    // Trace: STRSTR-VEC the haystack's zero unit is the last mapped unit (next page unmapped);
+    // no spec clause: the wcsstr engine (strz::find_wcs), an internal engine.
+    // Trace: the haystack's zero unit is the last mapped unit (next page unmapped);
     // and a haystack starting in the last 40 bytes of a page, running into the next.
     let _g = level();
     let r = CSys.mmap(0, 3 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
@@ -222,7 +222,7 @@ fn wcsstr_never_reads_past_the_terminator_at_a_page_end_or_across_pages() {
 fn wcsstr_reads_the_needle_no_further_than_its_terminator_at_a_page_end() {
     // no spec clause: the needle's read (ZText::whole: the cursor's head, then the wide
     // scanner), an internal engine.
-    // Trace: PERF-WIDE-CURSOR the needle's zero unit is the last mapped unit (next page unmapped),
+    // Trace: the needle's zero unit is the last mapped unit (next page unmapped),
     // for needles that end in the head, just past it, and in the scanner's reach.
     let _g = level();
     let r = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();

@@ -1,4 +1,4 @@
-//! Tables that grow with the number of objects (DL-STARTUP-OBJECTS, GitHub issue #9): the loader's
+//! Tables that grow with the number of objects (GitHub issue #9): the loader's
 //! start-time tables (load list, dependency links, search chains, init and fini order, TLS modules,
 //! the records `dlopen` and the exit read) hold their first `N` entries inline, so a program with a
 //! handful of objects maps nothing new, and spill to a private anonymous mapping beyond that,
@@ -20,9 +20,9 @@ use super::{MAP_ANONYMOUS_I32, MAP_PRIVATE_I32};
 use crate::{conv, raw};
 
 /// Entries a start-time table holds inline: the object count up to which a start maps no table.
-/// DYN-START-PARITY: 16, not 64. The start's tables live in one stack frame, and every page of that
-/// frame is touched when it is set up, so 64 entries per table (the lookup views alone are 296 bytes
-/// each) cost a dynamic start about a dozen page faults it did not need.
+/// Kept at 16 (not 64) because the start's tables live in one stack frame, and every page of that
+/// frame is touched on setup (the lookup views alone are 296 bytes each, so 64 inline entries
+/// would cost about a dozen extra page faults on every dynamic start).
 pub(super) const INLINE: usize = 16;
 
 /// A table could not grow: no address space (or a size that does not fit a word).
@@ -216,7 +216,7 @@ impl<T: Copy> Kept<T> {
 
 /// The paths objects were found by, kept for their `$ORIGIN`: chunks of address space mapped as
 /// the paths arrive (none for a start that searches nothing), never moved or released: a kept path
-/// stays valid for the process (the start-time link maps' names, DL-23).
+/// stays valid for the process (the start-time link maps' names).
 pub(super) struct PathStore {
     free: &'static mut [u8],
     chunks: Table<(usize, usize), 4>,
@@ -247,7 +247,7 @@ impl PathStore {
     /// hundred ordinary ones; a longer path gets a chunk of its own size.
     const CHUNK: usize = 4 * PATH_MAX;
 
-    /// A copy of `p` in the store, a NUL after it (DL-23: a kept path is also a link map's name).
+    /// A copy of `p` in the store, a NUL after it (a kept path is also a link map's name).
     ///
     /// # Errors
     ///
@@ -256,7 +256,7 @@ impl PathStore {
         let with_nul = p.len().saturating_add(1);
         if with_nul > self.free.len() {
             // The start's first paths: in the loader's scratch arena, whose first page the start's
-            // views touched already, not in a mapping of their own (DYN-START-FAULTS-LOADER).
+            // views touched already, not in a mapping of their own.
             if self.from_arena && self.n == 0 {
                 self.from_arena = false;
                 if let Some(first) = super::image::arena_bytes(Self::FIRST_START.max(with_nul)) {
@@ -294,7 +294,7 @@ impl Plain for u8 {}
 impl Plain for u16 {}
 impl Plain for u32 {}
 
-/// An arena of spans that grows by generations (DL-PROCESS-OBJECTS, audit HL-5): generation 0 is the
+/// An arena of spans that grows by generations: generation 0 is the
 /// `N` entries in place (in the loader's mapping); generation `g >= 1` holds `N << (g - 1)` entries
 /// in a private anonymous mapping of its own, made at its first use and never moved or unmapped, so
 /// an address handed out (a path's `l_name`, `dlpi_name`) stays valid for readers that hold no lock
@@ -679,7 +679,7 @@ impl<T: ZeroValid, const N: usize> ZeroValid for [T; N] {}
 impl<T: Copy> ZeroValid for MaybeUninit<T> {}
 impl ZeroValid for niji_ld::init::ExitWalk {}
 
-/// The room of one load's relocation memo (`reloc::SymbolMemo`, LD-SYMBOL-INDEX-MEMO): nothing
+/// The room of one load's relocation memo (`reloc::SymbolMemo`): nothing
 /// until an object that uses the memo asks, then a private zero mapping, replaced by a larger one
 /// for a larger object, unmapped when dropped. No room when a mapping fails: every reference is then
 /// looked up, as without the memo.
@@ -738,8 +738,8 @@ pub(super) fn map_zeroed(bytes: usize) -> usize {
     raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32, -1, 0).unwrap_or(0)
 }
 
-/// The directory of a table of fixed-size entries that grows by generations (DL-PROCESS-OBJECTS
-/// part 2, audit HL-3), whose generation 0 (`N` entries) lives elsewhere: `ld.so`'s data (the
+/// The directory of a table of fixed-size entries that grows by generations, whose generation 0
+/// (`N` entries) lives elsewhere: `ld.so`'s data (the
 /// link-map nodes), a static (the readers' table) or a [`Grown`]'s place. Generation `g >= 1` holds
 /// `N << (g - 1)` entries in a private anonymous mapping made by [`Gens::reserve`], never moved or
 /// unmapped, with [`Arena`]'s generation arithmetic: an entry's address (a handle, a link map)
@@ -808,7 +808,7 @@ impl<const N: usize, const G: usize> Gens<N, G> {
     /// `size` bytes, generation 0 at `zero`; 0 when not mapped.
     #[inline(always)]
     pub(super) fn at_in(dir: usize, zero: usize, size: usize, i: usize) -> usize {
-        // Generation 0 inline: a reader within `N` entries pays one compare (DL-PROCESS-OBJECTS-2).
+        // Generation 0 inline: a reader within `N` entries pays one compare.
         if i < N {
             return zero.wrapping_add(i.wrapping_mul(size));
         }
@@ -952,8 +952,8 @@ fn grow_map(at: usize, old: usize, new: usize) -> usize {
     raw::mremap(at, old, new).unwrap_or(0)
 }
 
-/// A contiguous lock-held buffer of `T` in a mapping of its own, moved and grown by `mremap`
-/// (DL-PROCESS-OBJECTS part 2): scratch that the `dlopen` growing the object count reserves, so the
+/// A contiguous lock-held buffer of `T` in a mapping of its own, moved and grown by `mremap`:
+/// scratch that the `dlopen` growing the object count reserves, so the
 /// calls that must not allocate (`dlclose`, the exit) find it sized. All-zero is the empty buffer.
 pub(super) struct Wide<T: ZeroValid> {
     at: usize,

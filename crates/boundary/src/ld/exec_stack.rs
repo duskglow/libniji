@@ -24,13 +24,13 @@ use super::state::START_PAGE;
 /// COMPAT-19: set once the tunable accepts an object asking for an executable stack at start (the
 /// program or a start-up dependency). Read by `run_init` only for a start without libniji's C
 /// library, whose early initialisation otherwise makes the stacks executable itself, reached only
-/// when `GLIBC_TUNABLES` is set (D-27.66, ruling #6941: a normal start reads nothing for COMPAT-19).
+/// when `GLIBC_TUNABLES` is set (D-27.66: a normal start reads nothing for COMPAT-19).
 /// An acceptance by the allowlist sets [`EXEC_STACK_LISTED`] instead (see [`listed_at_start`]).
 pub(super) static EXEC_STACK: AtomicBool = AtomicBool::new(false);
 
 /// COMPAT-19: whether the start accepts object `obj`, which asks for an executable stack: the
 /// start's `GLIBC_TUNABLES` set `niji.compat.execstack=1` (never in a secure process:
-/// `Tunables::parse` honours nothing there, as for COMPAT-12, ruling #2662), else the allowlist
+/// `Tunables::parse` honours nothing there, as for COMPAT-12), else the allowlist
 /// lists it ([`listed`]). Reached only for an object asking for an executable stack; a yes is
 /// remembered for `run_init` (the tunable) or for `link` (the allowlist).
 #[cold]
@@ -166,7 +166,7 @@ const DENTS: usize = 2048;
 /// The `-errno` of a missing file.
 const NO_ENTRY: i64 = -2;
 
-/// COMPAT-19's allowlist (owner ruling 2026-11-20; `niji_ld::exec_list`): whether a trusted
+/// COMPAT-19's allowlist (`niji_ld::exec_list`): whether a trusted
 /// fragment lists the resolved path of `obj`. Never in a secure process. The object (the open
 /// file itself, of any size) and its directory must be root-owned and not writable by group or others, its
 /// path is the kernel's for the open file (`/proc/self/fd/N`, `/proc/self/exe`; no `/proc`, no

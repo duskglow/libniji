@@ -14,7 +14,7 @@
 //! answers without the file are checked here (in a re-executed child, their cursor being
 //! process-wide); with a fixture table they run in `terminals_products.rs`'s namespace.
 //! `openpty@GLIBC_2.2.5` and `forkpty@GLIBC_2.2.5` (the compat versions) arrive with phase 15.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::unwrap_used, clippy::as_conversions, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 

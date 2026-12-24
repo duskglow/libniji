@@ -1,4 +1,4 @@
-//! The `double` `sinh`, `cosh`, `tanh` quick phase (LIBM-F64-HYPERB-QUICK, D-10.70) in both
+//! The `double` `sinh`, `cosh`, `tanh` quick phase (D-10.70) in both
 //! builds through the boundary (the FMA build needs the startup dispatch), and the three entries
 //! over the tiers. Clause: s10_0_f_0 (§10.2, D-10.3): every value the quick phase returns is the
 //! correctly rounded result, so its two builds are bit-identical wherever both answer.

@@ -13,7 +13,7 @@
 //! and checks the export against what it read; nothing is written outside the temporary
 //! directory, and only numeric and loopback addresses are used. The enumerations, the netgroup
 //! state and `__nss_configure_lookup` are process-wide: they run in re-executed children.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 
@@ -2193,8 +2193,8 @@ fn sym___p_fqnname() {
 
 // ------------------------------------------------------------------------------ pending
 
-// LG-7 part 2: the libresolv.so.2 compat hosts-file walkers (spec/behaviour/nss-resolv-compat.md),
-// called in process until phase 14 exports them. `HT_CURSOR` serialises the two tests that move
+// libresolv.so.2 compat hosts-file walkers (spec/behaviour/nss-resolv-compat.md), called in
+// process. `HT_CURSOR` serialises the two tests that move
 // the process-wide `_gethtent` cursor. They read the system hosts file, so the checks
 // use only its `localhost` / `127.0.0.1` line.
 static HT_CURSOR: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -2249,7 +2249,7 @@ fn sym__gethtent() {
     assert!(!s::niji_compat__gethtent().is_null(), "_sethtent rewinds");
 }
 
-// res_gethostby* (no spec clause: LG-7 compat, spec/behaviour/nss-resolv-compat.md). Only the
+// res_gethostby* (no spec clause: libresolv compat, spec/behaviour/nss-resolv-compat.md). Only the
 // paths that ask no DNS server are tested in process.
 #[test]
 fn sym_res_gethostbyname() {
@@ -2270,7 +2270,7 @@ fn sym_res_gethostbyname() {
     assert_eq!(niji_boundary::netdb::h_errno(), 3, "NO_RECOVERY (errno: EMSGSIZE only with a search list)");
 }
 
-// The probe table (Zen 1 host 2026-10-23, COMPAT-NSS-RESOLV-PT2-3; no spec clause: LG-7 compat,
+// Probed res_gethostby* dispatch table (no spec clause: libresolv compat,
 // spec/behaviour/nss-resolv-compat.md): which names are asked for (None), read as a quad, or fail
 // before any query. The asked names are not resolved here (no DNS server in process).
 #[test]
@@ -2281,7 +2281,7 @@ fn sym_res_gethostbyname_names() {
     let label63 = [&[b'a'; 63][..], b".example."].concat();
     let long = b"b.".repeat(150);
     type Want = niji::names::nss::Answer<Option<[u8; 4]>>;
-    // Haswell-EP host 2026-10-23 (COMPAT-NSS-RESOLV-PT2-4): a part with a leading zero is not found, `0` is
+    // Probed: a part with a leading zero is not found, `0` is
     // read; "" without a search list leaves errno alone (Unavailable: NO_RECOVERY, no errno).
     for (n, want) in [
         (&b"012.0.0.1"[..], Err(NotFound)),
@@ -2297,7 +2297,7 @@ fn sym_res_gethostbyname_names() {
     assert_eq!(niji_boundary::netdb::res_codes(niji::names::nss::LookupError::Unavailable), (3, None), "NO_RECOVERY, errno alone");
     let refused = niji_boundary::netdb::res_codes(Os(niji::error::Errno::ECONNREFUSED));
     assert_eq!(refused, (HOST_NOT_FOUND, Some(niji::error::Errno::ECONNREFUSED)), "a refusing server");
-    // Haswell-EP host 2026-10-23 (COMPAT-NSS-RESOLV-PT2-5): a server that times out is TRY_AGAIN (2) with ETIMEDOUT.
+    // Probed: a server that times out is TRY_AGAIN (2) with ETIMEDOUT.
     let timed_out = niji_boundary::netdb::res_codes(Os(niji::error::Errno::ETIMEDOUT));
     assert_eq!(timed_out, (2, Some(niji::error::Errno::ETIMEDOUT)), "a server that times out");
     let table: [(&[u8], Want); 16] = [
@@ -2346,7 +2346,7 @@ fn sym_res_gethostbyaddr() {
     assert!(s::niji_compat_res_gethostbyaddr(lo4.as_ptr().cast(), 17, 2).is_null());
     assert_eq!(errno::get(), EINVAL);
 }
-// The compat-only switch internals (LG-7; spec/behaviour/nss-resolv-compat.md): exported only as
+// The compat-only switch internals (spec/behaviour/nss-resolv-compat.md): exported only as
 // `name@GLIBC_2.2.5` stubs (the `behaviour` rows of spec/abi/compat-plan.tsv), so the tests call the Rust targets.
 
 #[test]
@@ -2367,7 +2367,7 @@ fn sym___nss_group_lookup() {
 }
 #[test]
 fn sym___nss_hostname_digits_dots() {
-    // §16.1 (owner ruling 2026-10-05): a numeric name is answered (1) into the caller's buffer;
+    // §16.1: a numeric name is answered (1) into the caller's buffer;
     // any other name is left to the switch (0). Clauses s16_1_c_3 to s16_1_c_6 and the
     // differential test digits_dots_products.rs cover the rest.
     let mut h = niji_abi::layout::struct_hostent { h_name: 0, h_aliases: 0, h_addrtype: 0, h_length: 0, h_addr_list: 0 };

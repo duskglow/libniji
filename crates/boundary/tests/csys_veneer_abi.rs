@@ -57,8 +57,8 @@ fn rows_header(tsv: &str) -> (String, usize) {
 
 #[test]
 fn rows_ignore_the_aarch64_column() {
-    // Trace: no spec clause (C syscall veneer wrapper contract, spec Appendix A.1); K5. ARCH-SYSCALLS-2:
-    // the optional fifth (aarch64) column of syscalls.tsv once made this test's reader reject the table.
+    // Trace: no spec clause (C syscall veneer wrapper contract, spec Appendix A.1); K5.
+    // The table reader accepts rows both with and without the optional fifth (aarch64) column.
     let four = "# c\npause\tpause\tsignal\t-\nkill\tkill\tsignal\tii\nclone\tclone\tprocess\tiippi\ndup2\tdup2\tfd\tii\n";
     let five = "# c\npause\tpause\tsignal\t-\tnone:ppoll\nkill\tkill\tsignal\tii\t=\nclone\tclone\tprocess\tiippi\t=backwards\ndup2\tdup2\tfd\tii\tnone:-\n";
     let (h4, n4) = rows_header(four);

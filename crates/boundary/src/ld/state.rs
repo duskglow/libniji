@@ -16,7 +16,7 @@ pub(super) static OWN_BASE: AtomicUsize = AtomicUsize::new(0);
 /// address and count, its bias and its file's (`st_dev`, `st_ino`) (the program's: none, `u64::MAX`).
 /// Read through [`start_obj`].
 pub(super) static START_OBJS: [[AtomicU64; 5]; INLINE] = [const { [const { AtomicU64::new(0) }; 5] }; INLINE];
-/// The same records for a start of more than [`INLINE`] objects (DL-STARTUP-OBJECTS), all of them.
+/// The same records for a start of more than [`INLINE`] objects, all of them.
 pub(super) static START_SPILL: Kept<[u64; 5]> = Kept::new();
 
 /// Start-time object `k`'s record ([`START_OBJS`]); zeros past the last.
@@ -36,7 +36,7 @@ pub(super) static START_INTERP: AtomicUsize = AtomicUsize::new(usize::MAX);
 pub(super) static START_PAGE: AtomicU64 = AtomicU64::new(0);
 /// The program's `$ORIGIN` as the start looked it up (address and length in the start's path
 /// store; length 0: not looked up, or unknown), and the path it was run by under `ld.so PROGRAM`
-/// (0: started by the kernel), for `dlopen`'s own look-up (DL-RUNPATH, `link::program_origin`).
+/// (0: started by the kernel), for `dlopen`'s own look-up (`link::program_origin`).
 pub(super) static START_ORIGIN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 pub(super) static START_RUN_PATH: AtomicUsize = AtomicUsize::new(0);
 /// The program's `argc`, `argv`, `envp` and auxiliary vector as `run_init` found them on the initial

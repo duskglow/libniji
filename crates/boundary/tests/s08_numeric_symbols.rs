@@ -4,11 +4,11 @@
 //! Translation-layer tests for the exported symbols of spec §8 (212 entries).
 //! Test names keep the exported C name verbatim (`sym_<name>`) for traceability.
 //!
-//! The `long double` and `_Float128` exports are single-statement C forwarders (OD-C4) around
+//! The `long double` and `_Float128` exports are single-statement C forwarders around
 //! the `niji_*_bits` functions; their tests exercise those functions with the values as bit
 //! structs. The forwarders' own calling-convention half is covered by the phase-4 conformance
 //! suite, which calls them from C.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::approx_constant, non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::float_cmp, clippy::bool_assert_comparison, missing_docs)]
 

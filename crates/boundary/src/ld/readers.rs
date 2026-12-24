@@ -1,5 +1,5 @@
-//! The loader's lock-free readers (phase 14 DL-16c `DL-DLOPEN-CONCURRENT`; plan/ph14/dl-16-dlopen.md
-//! §4; D-27.1, D-27.30). `dl_iterate_phdr` and `_dl_find_object` of a program `ld.so` started reach
+//! The loader's lock-free readers (D-27.1, D-27.30). `dl_iterate_phdr` and `_dl_find_object` of a
+//! program `ld.so` started reach
 //! [`iterate`] and [`find_object`] through `StartInfo::dl_iterate` and `dl_find_object`.
 //!
 //! * **The table.** One entry per loaded object in chain order (node `i` of `super::dlopen` is
@@ -13,12 +13,12 @@
 //!   start): every filler stores the same words, so racing first readers need no lock.
 //! * **The walk is live** (probe `tools/probe/dl/readers`, R-2): each step reloads [`PUBLISHED`]
 //!   and the counters, so a callback that calls `dlopen` sees the new object later in the same
-//!   walk, and the callback runs without any lock (ruling #2607; s27_1_c_8 says the reference
+//!   walk, and the callback runs without any lock (s27_1_c_8 says the reference
 //!   holds one: libniji's callbacks never block a `dlopen` in another thread).
 //! * **Counters** (dynlink.md `== phdr`): `dlpi_adds` counts every object ever mapped (the start
 //!   objects and the vDSO, then each object a `dlopen` maps, also in an attempt that fails),
 //!   `dlpi_subs` every object unmapped (a failed attempt's).
-//! * **Unloading** (DL-17, handoff/DL-DLCLOSE.md): `dlclose` makes an entry invisible again
+//! * **Unloading:** `dlclose` makes an entry invisible again
 //!   ([`unpublish`]: its live word to 0, `dlpi_subs` moves) and its object is unmapped only after every
 //!   reader that may have seen it has left: every read goes through [`read_section`], which counts
 //!   the reader in a two-parity counter striped by thread pointer; the writer flips the parity
@@ -26,7 +26,7 @@
 //!   ([`drained`]), never waiting under the loader's locks (a callback may call `dlclose`). A slot
 //!   is reused only after that. Past a retired threshold a `dlopen`/`dlclose` waits for the drain
 //!   at its entry, holding no lock, unless its thread is itself inside a read section ([`inside`],
-//!   the thread block's `dl_reading` counts) or holds the writer lock (ruling #5651).
+//!   the thread block's `dl_reading` counts) or holds the writer lock.
 
 use super::dlopen::{node_address, reader_entry, CAP};
 use super::index::Found;
@@ -48,10 +48,10 @@ const DT_SONAME: u64 = 14;
 
 /// Per object: `[load bias, name address, program header table address, header count, live]`; a
 /// reader reads the first four words only after it saw `live` set (Acquire), and they do not change
-/// until the slot is reused, after a grace period (DL-17). `live` is 0, [`LIVE`] or [`LIVE_TLS`]
+/// until the slot is reused, after a grace period. `live` is 0, [`LIVE`] or [`LIVE_TLS`]
 /// (the object has a `PT_TLS` header: the walk looks for its module only then).
 /// The first [`CAP`] entries (generation 0); later ones are in generations the loader maps and
-/// lists in its directory before staging them (DL-PROCESS-OBJECTS part 2, [`slot`]).
+/// lists in its directory before staging them ([`slot`]).
 static TABLE: [[AtomicUsize; 5]; CAP] = [const { [const { AtomicUsize::new(0) }; 5] }; CAP];
 /// Bytes of one entry of the readers' table.
 pub(super) const ENTRY_BYTES: usize = size_of::<[AtomicUsize; 5]>();
@@ -94,7 +94,7 @@ static PUBLISHED: AtomicUsize = AtomicUsize::new(0);
 pub(super) fn published() -> usize {
     PUBLISHED.load(Relaxed)
 }
-/// The reader parity (DL-17): bit 0 says which counter of its stripe a reader entering now uses.
+/// The reader parity: bit 0 says which counter of its stripe a reader entering now uses.
 static PARITY: AtomicUsize = AtomicUsize::new(0);
 /// Readers inside [`read_section`], per parity, striped by thread pointer over cache lines.
 #[repr(align(64))]
@@ -290,7 +290,7 @@ pub(super) fn live(i: usize) -> Option<(usize, usize, usize)> {
 /// The program headers of an object as `(p_type, p_vaddr, p_memsz, p_flags)`.
 pub(super) fn headers(phdr: usize, phnum: usize) -> impl Iterator<Item = (u64, u64, u64, u64)> {
     // UNSAFE(slice): a loaded object's program header table (⚑ KERN for the program, `map::load`
-    // or the start's loader for the others), mapped while a reader may see its entry (DL-17: unmapped
+    // or the start's loader for the others), mapped while a reader may see its entry (unmapped
     // only after the readers that saw it left, `read_section`).
     #[allow(unsafe_code)]
     // SAFETY: `phdr`/`phnum` come from a live entry read inside `read_section`: the object stays
@@ -339,7 +339,7 @@ pub(super) fn extent_holds(i: usize, a: usize) -> bool {
 /// [`niji_ld::elf::dynamic_published`], a link-time one otherwise); 0: none.
 fn soname_at(bias: usize, phdr: usize, phnum: usize) -> usize {
     let Some((_, vaddr, memsz, _)) = headers(phdr, phnum).find(|h| h.0 == PT_DYNAMIC) else { return 0 };
-    // A published array (DL-DYNAMIC-RELOC: every start-time object's once `link` ended) holds
+    // A published array (every start-time object's once `link` ended) holds
     // `DT_STRTAB` as a run-time address already.
     let writable = headers(phdr, phnum).filter(|h| h.0 == PT_LOAD && h.3 & PF_W != 0).map(|h| (h.1, h.2));
     let strtab_bias = if niji_ld::elf::dynamic_published(vaddr, memsz, writable) { 0 } else { bias };
@@ -387,7 +387,7 @@ fn fill_start() -> usize {
             let w = super::start_obj(k).map(|x| usize::try_from(x).unwrap_or(0));
             (w[0], w[1], w[2])
         };
-        // The link map's name (DL-23: the rendezvous and this walk agree); `DT_SONAME` if none.
+        // The link map's name (the rendezvous and this walk agree); `DT_SONAME` if none.
         let linked = super::dlopen::start_name(k);
         let name = if k == 0 { c"".as_ptr().expose_provenance() } else if linked != 0 { linked } else { soname_at(bias, phdr, phnum) };
         let name = if name == 0 { c"".as_ptr().expose_provenance() } else { name };
@@ -401,7 +401,7 @@ fn fill_start() -> usize {
 }
 
 /// Write entry `k` of an object not visible yet (`super::dlopen::candidate`): a slot no reader can
-/// be reading (never used, or freed after a grace period, DL-17).
+/// be reading (never used, or freed after a grace period).
 pub(super) fn stage(k: usize, bias: usize, name: usize, phdr: usize, phnum: usize) {
     if let Some(e) = slot(k) {
         for (w, v) in e.iter().zip([bias, name, phdr, phnum]) {
@@ -442,7 +442,7 @@ pub(super) fn publish(base: usize, len: usize) {
     super::index::added(base, len);
 }
 
-/// `dlclose` unloads object `k` (DL-17): its entry is invisible to readers entering from now on,
+/// `dlclose` unloads object `k`: its entry is invisible to readers entering from now on,
 /// and `dlpi_subs` counts it (probe `== close` C-1: as `dlclose` returns).
 pub(super) fn unpublish(k: usize) {
     if let Some(live) = slot(k).and_then(|e| e.get(4)) {
@@ -460,7 +460,7 @@ pub(super) fn count_unmapped(n: usize) {
 }
 
 /// The TLS module ID and the calling thread's block of the object, when it has a `PT_TLS` segment:
-/// DL-15's records of the start-time modules, which DL-16d's `dlopen` extends with each new module
+/// the records of the start-time modules, which `dlopen` extends with each new module
 /// before [`publish`] lists its object; `(0, 0)` otherwise.
 fn tls_of(e: &Entry) -> (u64, usize) {
     if e.live != LIVE_TLS {
@@ -479,7 +479,7 @@ fn tls_module(e: &Entry) -> (u64, usize) {
         let [src, _, _, module, off]: [u64; 5] = core::array::from_fn(|i| m.get(i).map_or(0, |w| w.load(Relaxed)));
         if src == image {
             if niji_ld::tls::dynamic_align(off).is_some() {
-                // An on-demand block (DL-19): the calling thread's, or null when it has none yet
+                // An on-demand block: the calling thread's, or null when it has none yet
                 // (dl_iterate_phdr(3): "if it has been allocated in the calling thread").
                 let p = niji_ld::tls::Placed { module, tp_offset: niji_ld::tls::NO_STATIC };
                 return (module, super::tls::thread_address(p, 0, false));

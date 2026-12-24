@@ -1,5 +1,5 @@
 //! §14.1 `qsort` / `qsort_r` when the temporary position buffer cannot be allocated: the test
-//! build's allocation-failure hook (ALLOC-FAIL-INJECT) fails the buffer, which lives in the global
+//! build's allocation-failure hook fails the buffer, which lives in the global
 //! allocator's domain (`TryVec`), and the in-place fallback must still sort the whole array and
 //! keep every element (a permutation). Order of equal keys is not checked: `qsort` promises none.
 

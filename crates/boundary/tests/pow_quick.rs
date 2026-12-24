@@ -1,4 +1,4 @@
-//! The `double` `pow` quick phase (LIBM-F64-POW-QUICK, D-10.51, D-10.62; `pow`'s tier 1) in its
+//! The `double` `pow` quick phase (D-10.51, D-10.62; `pow`'s tier 1) in its
 //! FMA build through the boundary (the SSE2 build's own tests are in `niji-math`'s
 //! `fast64/quick_pow/tests.rs`), and the `pow` entry over the tiers. Clause: s10_0_f_0 (§10.2
 //! pow, D-10.3): every value the quick phase returns is the correctly rounded `x^y`, so its two

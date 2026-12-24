@@ -29,7 +29,7 @@ type Fixture = (Vec<u8>, Vec<u8>);
 
 /// The refused-mapping fixtures, built in the parent before the fork (the child allocates nothing).
 static REFUSED: OnceLock<Vec<Fixture>> = OnceLock::new();
-/// A single oversized catalog (`> COPY_LIMIT`) used to verify file-mapping works when allowed.
+/// A single oversized catalog (`> COPY_LIMIT`) to verify file-mapping works when allowed.
 static HUGE_MAP: OnceLock<Vec<u8>> = OnceLock::new();
 
 /// The `.cat` truncation fixtures (non-page-multiple and page-multiple), built before the fork.

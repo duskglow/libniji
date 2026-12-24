@@ -1,5 +1,5 @@
-// Specified from spec C0.1–C0.8 (C0.1 clauses 0–2, C0.2, C0.4, C0.5 and C0.7: milestone 5, 2026-10-04,
-// through the conformance programs conformance/c/s00_*.c).
+// Specified from spec C0.1–C0.8 (C0.1 clauses 0–2, C0.2, C0.4, C0.5 and C0.7 through the
+// conformance programs conformance/c/s00_*.c).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
@@ -380,7 +380,7 @@ fn s0_6_c0_8_8() {
     K.close(s).unwrap();
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s0_6_c0_1_3() {
@@ -405,4 +405,4 @@ fn s0_6_c0_1_4() {
     assert_eq!(errno::get(), 1234, "pthread_join: errno untouched");
 }
 
-// opaque-ok: audited in GATE-SPEED-4/5: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.
+// opaque-ok: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.

@@ -1,4 +1,4 @@
-//! D-4.21 (owner ruling 2026-10-07, review finding F1): a scanner whose reported byte no longer
+//! D-4.21: a scanner whose reported byte no longer
 //! matches when Rust re-reads it rescans instead of aborting, because a writer (another thread, a
 //! signal handler, another process sharing the page) can cause that; only an answer past its bound
 //! (which no writer can cause) still aborts.
@@ -7,7 +7,7 @@
 //! through `pwrite` while the test thread calls each scanner's export in a loop: until the library
 //! reports a rescan (so a test cannot pass without the race having happened), at most 20 s per
 //! scanner. Every answer is checked against the ones the two versions of the text allow.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 #[path = "../../core/tests/support/timeout.rs"]
@@ -50,7 +50,7 @@ const ALONE: &str = "NIJI_SCANNER_RACES_ALONE";
 
 /// Run `body` in a fresh process of this binary that runs only `test` (one test thread): the
 /// environment writes (`putenv`/`setenv`/`unsetenv` of the test entries) then share the process
-/// with no test that starts processes (FL-1). Its own writer child is only `fork`ed (no `exec`),
+/// with no test that starts processes. Its own writer child is only `fork`ed (no `exec`),
 /// so nothing reads `environ` to start a program.
 fn alone(test: &str, body: impl FnOnce()) {
     if std::env::var(ALONE).is_ok_and(|v| v == test) {
@@ -171,9 +171,9 @@ fn check(p: &Shared, c: Case) {
         Case::Strnlen => assert!(matches!(s::strnlen(a.cast(), 100), AT | END)),
         Case::Rawmemchr => assert!(matches!(off(s::rawmemchr(a.cast(), c_int::from(b'c'))), AT | END)),
         Case::Memchr => assert!(matches!(off(s::memchr(a.cast(), c_int::from(b'c'), 64)), AT | END)),
-        // 200 bytes: past the D-4.23 register kernel (up to 128 bytes, MEM-K5), which decides "equal" from
+        // 200 bytes: past the D-4.23 register kernel (up to 128 bytes), which decides "equal" from
         // one load of each byte and has no scanner to rescan; the 129-2048 class (fold.S, AVX2) re-reads its
-        // first difference and takes the counted rescan (MEMCMP-MID-2), the checked path's scanner likewise.
+        // first difference and takes the counted rescan, the checked path's scanner likewise.
         Case::Memcmp => assert!(s::memcmp(a.cast(), b.cast(), 200) >= 0),
         Case::Strcmp => assert!(s::strcmp(a.cast::<c_char>(), b.cast()) >= 0),
         Case::Strcoll => assert!(s::strcoll(a.cast::<c_char>(), b.cast()) >= 0),

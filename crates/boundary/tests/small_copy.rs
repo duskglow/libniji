@@ -1,9 +1,9 @@
-//! The small-size copy and fill kernels (`hot`, D-4.22, owner ruling 2026-10-08) against a byte
+//! The small-size copy and fill kernels (`hot`, D-4.22) against a byte
 //! loop, through the exports and the library's internal copy: every size 0 to 257 (the kernel's classes, the 65-256 assembly classes and
 //! the first size above them), every alignment of source and destination in a 32-byte window, and every
 //! overlap shift up to 40 bytes in both directions plus whole-length shifts. Sentinels around the
 //! destination catch a write outside it; guard pages catch a read or write past either end.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use niji_abi::ctypes::c_void;
@@ -67,12 +67,12 @@ type MoveFn = fn(*mut c_void, *const c_void, usize) -> *mut c_void;
 fn movers() -> [(&'static str, MoveFn); 7] {
     [
         ("memcpy", |d, s_, n| opaque::memcpy(d, s_, n)),
-        // The library's own copies (D-X.15, COPY-INTERNAL): no C-contract checks, the same kernels.
+        // The library's own copies (D-X.15): no C-contract checks, the same kernels.
         ("internal", selftest::internal_memmove),
         ("memmove", |d, s_, n| opaque::memmove(d, s_, n)),
         ("__memcpy_chk", |d, s_, n| opaque::__memcpy_chk(d, s_, n, n)),
         ("__memmove_chk", |d, s_, n| s::__memmove_chk(d, s_, n, n + 1)),
-        // mempcpy's direct entry (WL-HOT-SEQ2) returns d + n: taken back to d, so the callers'
+        // mempcpy's direct entry returns d + n: taken back to d, so the callers'
         // return check holds it to exactly d + n.
         ("mempcpy", |d, s_, n| s::mempcpy(d, s_, n).cast::<u8>().wrapping_sub(n).cast()),
         ("__mempcpy_chk", |d, s_, n| s::__mempcpy_chk(d, s_, n, n).cast::<u8>().wrapping_sub(n).cast()),
@@ -209,7 +209,7 @@ fn small_copies_and_fills_stay_inside_regions_that_touch_unmapped_pages_in_each_
     each_build(small_copies_and_fills_stay_inside_regions_that_touch_unmapped_pages);
 }
 
-/// The internal copy (`niji_internal_memcpy`, COPY-INTERNAL) against the exported `memcpy` and
+/// The internal copy (`niji_internal_memcpy`) against the exported `memcpy` and
 /// a byte loop: every size 0 to 300 and the 4 KiB and 64 KiB boundaries (the kernels' range ends
 /// at 64 KiB), every alignment of source and destination mod 32, disjoint buffers with sentinels.
 fn internal_copies_match_memcpy_at_every_size_and_alignment(build: &str) {
@@ -295,17 +295,17 @@ fn null_call(k: &CSys) -> i32 {
 
 #[test]
 fn null_faults_in_the_folded_sizes_and_aborts_in_every_other() {
-    // Clause: s4_1_c_1 with D-4.22's NULL folding (owner rulings 2026-10-08, option B): NULL with
+    // Clause: s4_1_c_1 with D-4.22's NULL folding: NULL with
     // 1 <= n <= 64 dies by SIGSEGV on page zero with folding on (the fault in fold.S; glibc's
     // observable outcome, it has no NULL check of its own) and by the S6 abort with folding off.
-    // The copies (memcpy, memmove, __memcpy_chk) also fold 129-256 (owner ruling #3304, D-4.55).
+    // The copies (memcpy, memmove, __memcpy_chk) also fold 129-256 (D-4.55).
     // Every other size and call, 65-128 included, and every memset above 64, takes the explicit
     // checks either way (the abort), n > 64 KiB included: no Rust path performs a deliberate NULL
     // access.
     use std::sync::atomic::Ordering::SeqCst;
     let _turn = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     // (fold, AVX2 build): the AVX2 flag changes only the 65-256 copy and 129-256 fill classes.
-    // Third: `rep stosb` forced on, so the `memset` entry's ERMS path (MEMSET-4K-4: NULL is
+    // Third: `rep stosb` forced on, so the `memset` entry's ERMS path (NULL is
     // 64-byte aligned and takes its aligned branch) is checked without ERMS hardware too.
     let mut runs = vec![(false, false, false), (true, false, false), (true, false, true)];
     if niji_boundary::cpu::avx2() {
@@ -390,7 +390,7 @@ fn mid_null_call(k: &CSys) -> i32 {
 
 #[test]
 fn copies_of_129_to_256_bytes_fault_on_a_null_with_folding_and_abort_without() {
-    // Clause: s4_1_c_1 with D-4.55's NULL folding of the 129-256 copy class (owner ruling #3304):
+    // Clause: s4_1_c_1 with D-4.55's NULL folding of the 129-256 copy class:
     // a NULL source, destination or both, at every size 129-256, through memcpy, memmove,
     // __memcpy_chk and __memmove_chk, dies by SIGSEGV on page zero with folding on and by the S6
     // abort with folding off, in the SSE2 and the AVX2 build.
@@ -451,7 +451,7 @@ fn a_null_source_of_129_to_256_bytes_writes_nothing_into_a_shared_file_mapping()
 
 #[test]
 fn the_129_to_256_copy_word_follows_the_folding_and_build_settings_in_either_order() {
-    // no spec clause (D-4.55, NULLFOLD-COPY-MID-3): the copy entry reads one word for the 129-256
+    // no spec clause (D-4.55): the copy entry reads one word for the 129-256
     // class; its bound is 256 only with folding on, and its SSE2 mark is set exactly when folding
     // is on with the SSE2 build, whichever setting changed last. Both bodies copy the same bytes,
     // so only the word itself shows a wrong build choice on a CPU with AVX2.
@@ -506,7 +506,7 @@ fn the_startup_guard_folds_only_from_64_kib() {
 
 #[test]
 fn the_folding_decision_is_taken_by_the_first_small_call_not_at_startup() {
-    // no spec clause (STARTUP-1, D-4.22): the vm.mmap_min_addr read is lazy. After a reset
+    // no spec clause (D-4.22): the vm.mmap_min_addr read is lazy. After a reset
     // (process start) folding is off and undecided; a large call leaves it undecided; the first
     // copy of 1-256 bytes (D-4.55) or fill of 1-64 bytes decides it, and the decision equals the
     // startup guard's.

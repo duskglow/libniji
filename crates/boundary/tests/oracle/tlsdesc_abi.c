@@ -1,5 +1,5 @@
 /* Oracle for crates/boundary/tests/ld_tlsdesc.rs: the register convention of the TLS descriptor
- * functions in csys/src/machine/tlsdesc.S (DL-15 `DL-TLS-THREADS`, R14-8; A. Oliva, "Thread-Local
+ * functions in csys/src/machine/tlsdesc.S (A. Oliva, "Thread-Local
  * Storage Descriptors for IA32 and AMD64/EM64T"). Linked with that file and tlsdesc_harness.S.
  *
  * Each function is called directly (the variant is chosen here, not by a loader), with the stack

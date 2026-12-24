@@ -5,7 +5,7 @@
 //! state (`TZ`, `LOCPATH`, the global locale), so it runs in a re-executed child of this test
 //! binary; the fixtures (copies of installed zone files, locales compiled with `localedef`) are
 //! in a scratch directory under `CARGO_TARGET_TMPDIR`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
 #[path = "../../core/tests/support/skip_note.rs"]
 mod skip_note;
@@ -30,7 +30,7 @@ mod scratch;
 const PROBE: &str = "NIJI_RELOAD_PROBE";
 const LC_ALL: i32 = 6;
 const DAY_1: i32 = 0x20007;
-/// 2026-07-01 12:00:00 UTC: summer in Berlin (+2 h), Tokyo +9 h all year.
+/// 1 Jul 2026 12:00:00 UTC: summer in Berlin (+2 h), Tokyo +9 h all year.
 const T: i64 = 1_782_907_200;
 
 /// Run the test `name` again in a child with the probe set and `dir` passed; the child's
@@ -404,7 +404,7 @@ fn locales_and_files_past_the_static_table_load() {
             assert_eq!(text(got.expose_provenance()), n.as_bytes());
             assert_eq!(niji_legacy::global_locale::mappings(), maps_before, "l{k}, already loaded, is selected without mapping");
             // Selected again and queried: both answered without the lock from the query cache,
-            // whose name for the last locale is in a spill chunk (LOCALE-SLOTS-GROWTH-7).
+            // whose name for the last locale is in a spill chunk.
             for (what, arg) in [("selected again", n.as_ptr()), ("queried", core::ptr::null())] {
                 let got = loc::setlocale(LC_ALL, arg);
                 assert!(!got.is_null(), "l{k} {what}: setlocale answers");
@@ -435,7 +435,7 @@ fn locales_and_files_past_the_static_table_load() {
 
 #[test]
 fn locales_past_the_scanned_entries_share_category_tables() {
-    // Clauses: s7_1_c_0 (LV-3, D-7.13): a category file an earlier locale's view already
+    // Clauses: s7_1_c_0 (D-7.13): a category file an earlier locale's view already
     // tabulated is not tabulated again, also once the interned locales are past the entries
     // looked up by a scan (64) and are found through the hash index. 80 locales each take
     // LC_CTYPE, LC_TIME and LC_MONETARY from l0 and the rest from their own directory: each
@@ -614,7 +614,7 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
     let _ = std::fs::create_dir_all(parent);
     let tmp = parent.join(format!(".build-{}-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed), dest.file_name().unwrap().to_string_lossy()));
     let _ = std::fs::remove_dir_all(&tmp);
-    // Absent (cannot be started) is a skip for the caller; present but failing is a failure (TEST-SILENT-SKIPS).
+    // Absent (cannot be started) is a skip for the caller; present but failing is a failure.
     let made = match std::process::Command::new("localedef").args(["-i", lang, "-f", charset]).arg(&tmp).output() {
         Err(_) => false,
         Ok(o) => {

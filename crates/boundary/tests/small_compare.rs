@@ -1,10 +1,10 @@
-//! The small-size compare kernel (`hot`, D-4.23, owner ruling 2026-10-08) against a byte loop,
+//! The small-size compare kernel (`hot`, D-4.23) against a byte loop,
 //! through the exports `memcmp`, `bcmp` and `__memcmpeq`: every size 0 to 256 (the kernel's
 //! classes and the checked path above them), alignments of both operands in a 16-byte window,
 //! every first-difference position, and byte pairs on both sides of 0x80 (the order is that of
 //! `unsigned char`). Every byte after the first difference differs the opposite way, so a kernel
 //! that lets a later byte decide gets the sign wrong; and a lone difference catches a skipped byte. Guard pages catch a read past either end.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use niji_abi::ctypes::{c_int, c_void};
@@ -15,7 +15,7 @@ use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{MAP_ANONYMOUS, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE};
 
 const PAGE: usize = 4096;
-const MAX: usize = 300; // every size 0-300 (PARITY-MEMCMP-SMALL-EQ: past the 129-256 class into the long one)
+const MAX: usize = 300; // every size 0-300 (past the 129-256 class into the long one)
 const WIN: usize = 16;
 
 /// The kernel builds are one process-wide flag: the tests that force one take turns.
@@ -32,7 +32,7 @@ fn each_build(test: impl Fn()) {
     let rescans = selftest::rescans();
     let avx2 = niji_boundary::cpu::avx2();
     let before = selftest::kernel_avx2();
-    // Each build with NULL folding on (the direct entries' head probe in fold.S, MEMCMP-FOLD) and
+    // Each build with NULL folding on (the direct entries' head probe in fold.S) and
     // off (every size through the checked entry); folding on is then left as the gate machines'
     // startup guard decides it for a process (vm.mmap_min_addr >= 64 KiB).
     for fold in [true, false] {
@@ -119,7 +119,7 @@ fn compares_match_a_byte_loop_at_every_size_alignment_and_difference(sizes: core
     let mut a = vec![0u8; MAX + WIN];
     let mut b = vec![0u8; MAX + WIN];
     for n in sizes {
-        let all_aligns = n <= 130; // every alignment pair up to past the 65-128 class (MEM-K5)
+        let all_aligns = n <= 130; // every alignment pair up to past the 65-128 class
         for ao in 0..WIN {
             for bo in 0..WIN {
                 let every_position = matches!((ao, bo), (0, 0) | (3, 9) | (15, 1));
@@ -186,7 +186,7 @@ fn zero_length_compares_accept_null_and_are_equal() {
     }
 }
 
-/// GATE-SPEED: the sweep runs in size ranges (one test each, below); `SIZE_SHARDS` tiles 0..=MAX
+/// The sweep runs in size ranges (one test each, below); `SIZE_SHARDS` tiles 0..=MAX
 /// (checked by `the_size_shards_tile_0_to_max`), so the coverage is the whole sweep's.
 const SIZE_SHARDS: [(usize, usize); 5] = [(0, 64), (65, 130), (131, 190), (191, 256), (257, MAX)];
 
@@ -200,7 +200,7 @@ fn sweep_shard(i: usize) {
 fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_0() {
     // Clause: s4_3_c_1 (memcmp orders by the first differing unsigned char), s4_3_c_2 and s4_3_c_3
     // (bcmp, __memcmpeq: equal or not), a shard of the byte-loop sweep, both builds forced
-    // (TIMING-COV-MEMCMP-NONAVX2: the SSE2 head probes and equality classes).
+    // (covering SSE2 head probes and equality classes).
     sweep_shard(0);
 }
 
@@ -208,7 +208,7 @@ fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_bui
 fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_1() {
     // Clause: s4_3_c_1 (memcmp orders by the first differing unsigned char), s4_3_c_2 and s4_3_c_3
     // (bcmp, __memcmpeq: equal or not), a shard of the byte-loop sweep, both builds forced
-    // (TIMING-COV-MEMCMP-NONAVX2: the SSE2 head probes and equality classes).
+    // (covering SSE2 head probes and equality classes).
     sweep_shard(1);
 }
 
@@ -216,7 +216,7 @@ fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_bui
 fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_2() {
     // Clause: s4_3_c_1 (memcmp orders by the first differing unsigned char), s4_3_c_2 and s4_3_c_3
     // (bcmp, __memcmpeq: equal or not), a shard of the byte-loop sweep, both builds forced
-    // (TIMING-COV-MEMCMP-NONAVX2: the SSE2 head probes and equality classes).
+    // (covering SSE2 head probes and equality classes).
     sweep_shard(2);
 }
 
@@ -224,7 +224,7 @@ fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_bui
 fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_3() {
     // Clause: s4_3_c_1 (memcmp orders by the first differing unsigned char), s4_3_c_2 and s4_3_c_3
     // (bcmp, __memcmpeq: equal or not), a shard of the byte-loop sweep, both builds forced
-    // (TIMING-COV-MEMCMP-NONAVX2: the SSE2 head probes and equality classes).
+    // (covering SSE2 head probes and equality classes).
     sweep_shard(3);
 }
 
@@ -232,7 +232,7 @@ fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_bui
 fn compares_match_a_byte_loop_at_every_size_alignment_and_difference_in_each_build_4() {
     // Clause: s4_3_c_1 (memcmp orders by the first differing unsigned char), s4_3_c_2 and s4_3_c_3
     // (bcmp, __memcmpeq: equal or not), a shard of the byte-loop sweep, both builds forced
-    // (TIMING-COV-MEMCMP-NONAVX2: the SSE2 head probes and equality classes).
+    // (covering SSE2 head probes and equality classes).
     sweep_shard(4);
 }
 
@@ -248,7 +248,7 @@ fn the_size_shards_tile_0_to_max() {
     assert_eq!(next, MAX + 1);
 }
 
-/// Sizes of the long classes above `MAX` (TIMING-N100-MEMCMP: the 256-byte steps from byte 32,
+/// Sizes of the long classes above `MAX` (the 256-byte steps from byte 32,
 /// then the 128-byte chunk at the cursor when more than 128 bytes remain, then the last at
 /// n - 128): no step (257-288), one step and a short rest (289-300 in the shards; 416), one step
 /// and the 128-byte rest chunk (417, 543), the step boundary (544, 545), several steps (673-1100),
@@ -321,7 +321,7 @@ fn compares_take_the_first_difference_from_the_first_block() {
 
 #[test]
 fn compares_take_the_first_difference_from_the_first_block_in_each_build() {
-    // Clauses: s4_3_c_1, s4_3_c_2 (each build of the kernels, D-4.25; MEMCMP-EQ64 block masks).
+    // Clauses: s4_3_c_1, s4_3_c_2 (each build of the kernels, D-4.25; 64-byte block masks).
     each_build(compares_take_the_first_difference_from_the_first_block);
 }
 
@@ -353,11 +353,10 @@ fn null_call(k: &CSys) -> i32 {
 
 #[test]
 fn null_faults_in_the_folded_compare_sizes_and_aborts_in_every_other() {
-    // Clause: s4_3_c_1 with S6 (NULL with n > 0 is the EFAULT abort) and the compare fold
-    // (MEMCMP-FOLD, owner ruling 2026-10-10): with folding on, NULL with 8 <= n <= 64 dies by SIGSEGV
-    // on page zero (the head probe's load in fold.S), and so does 65-2048 in both builds (AVX2: its
-    // first 32-byte load, ruling #2517 (coordinator, 2026-11-04), PERF-MEMCMP-TAILS; SSE2: its first
-    // 16-byte block or word, ruling #3592, D-4.62); 1-7, 2049 and up, and every size with folding
+    // Clause: s4_3_c_1 with S6 (NULL with n > 0 is the EFAULT abort) and compare NULL folding:
+    // with folding on, NULL with 8 <= n <= 64 dies by SIGSEGV on page zero (the head probe's
+    // load in fold.S), and so does 65-2048 in both builds (AVX2: its first 32-byte load; SSE2:
+    // its first 16-byte block or word, D-4.62); 1-7, 2049 and up, and every size with folding
     // off take the S6 abort.
     use std::sync::atomic::Ordering::SeqCst;
     let _turn = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -373,8 +372,8 @@ fn null_faults_in_the_folded_compare_sizes_and_aborts_in_every_other() {
             for call in 0..NULL_CALLS {
                 NULL_CASE.store(n * NULL_CALLS + call, SeqCst);
                 let end = selftest::in_child_quiet(null_call).unwrap();
-                // The 65-2048 classes fold too: AVX2 (ruling #2517 (coordinator, 2026-11-04),
-                // PERF-MEMCMP-TAILS) and SSE2 (ruling #3592, D-4.62): their first load (offset 0
+                // The 65-2048 classes fold too in both AVX2 and SSE2 (D-4.62): their first load
+                // (offset 0
                 // of a, then of b) faults on page zero.
                 let folded = (8..=2048).contains(&n);
                 let want = if fold && folded { 11 } else { 6 };
@@ -386,7 +385,7 @@ fn null_faults_in_the_folded_compare_sizes_and_aborts_in_every_other() {
 
 #[test]
 fn null_faults_at_every_sse2_folded_size_and_aborts_with_folding_off() {
-    // Clause: s4_3_c_1 with S6 and ruling #3592 (D-4.62): in the SSE2 build with folding on, a NULL
+    // Clause: s4_3_c_1 with S6 (D-4.62): in the SSE2 build with folding on, a NULL
     // a or b dies by SIGSEGV at every size 65-2048 in memcmp, bcmp and __memcmpeq (the first load
     // is offset 0 of each region); 2049 takes the S6 abort; with folding off every size aborts.
     // 64 (the 33-64 class) and 2049 bound the range.
@@ -408,7 +407,7 @@ fn null_faults_at_every_sse2_folded_size_and_aborts_with_folding_off() {
 
 #[test]
 fn ordered_long_class_orders_the_first_difference_at_every_position_in_each_build() {
-    // Clauses: s4_3_c_1, s4_3_c_2. The compare kernel's long class (MEMCMP-ORDER, 129 to 2048 bytes:
+    // Clauses: s4_3_c_1, s4_3_c_2. The compare kernel's long class (129 to 2048 bytes:
     // chunks from the start, the first difference read from the chunk's bitmaps) and the scanner
     // past it: at every position the first difference decides, the bytes after it ordered the
     // other way round; a lone difference is never missed.
@@ -454,7 +453,7 @@ fn memcmpeq_long_class_finds_a_lone_difference_at_every_position_in_each_build()
 #[test]
 fn mid_and_long_classes_find_the_first_difference_at_every_size_to_2049_in_each_build() {
     // Clauses: s4_3_c_1, s4_3_c_2, s4_3_c_3. The direct entries' AVX2 classes above 128 bytes
-    // (MEMCMP-MID-4: the 32-byte head block, 128-byte chunks from byte 32, the last chunk at n - 128
+    // (the 32-byte head block, 128-byte chunks from byte 32, the last chunk at n - 128
     // overlapping the one before; equality: the last chunk first) and the checked path past 2048:
     // every size, the first difference on both sides of every 32-byte block boundary, in the head,
     // in and around the last chunk; memcmp with every later byte ordered the other way round,
@@ -466,7 +465,7 @@ fn mid_and_long_classes_find_the_first_difference_at_every_size_to_2049_in_each_
         CSys.mprotect(&mut lo, PROT_NONE).unwrap();
         CSys.mprotect(&mut hi, PROT_NONE).unwrap();
         let (first, end) = (mid.addr(), mid.addr() + 2 * PAGE);
-        // Past 2048 (PARITY-MEMCMP-AVX2): the AVX2 build's long class behind the explicit NULL
+        // Past 2048: the AVX2 build's long class behind the explicit NULL
         // tests, sampled at chunk-boundary sizes up to 4096 (the fence regions below share the
         // 8 KiB window, so a and b stay disjoint only to half of it).
         let mut a = vec![0u8; PAGE + WIN];

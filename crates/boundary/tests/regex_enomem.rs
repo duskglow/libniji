@@ -27,8 +27,7 @@ const HEADROOM: u64 = 6 << 20;
 /// the first size that fails under `HEADROOM` when the test binary's own heap serves the process
 /// (`1 << 15` units, 384 KiB, measured on the Skylake-SP build host), so its program alone needs
 /// more than the headroom. In a libniji process the first failure comes at 256 to 1024 units
-/// (heap reservation steps, not the program's size), and twice that is not past the edge for
-/// certain (REGEX-ENOMEM-CANARY).
+/// (heap reservation steps, not the program's size), so twice that is not reliably past the edge.
 const PAST_EDGE_UNITS: usize = 1 << 16;
 
 fn empty() -> regex_t {
