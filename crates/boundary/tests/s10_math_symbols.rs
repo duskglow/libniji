@@ -448,6 +448,178 @@ fn math_long_double_head_delivers_an_unmasked_inexact_trap_in_every_mode() {
     assert!(bad.is_empty(), "children not ended by SIGFPE (case = entry * 4 + direction): {bad:?}");
 }
 
+/// The slim `long double` head of `powl`, `powf64x`, `atan2l` and `atan2f64x` (D-10.140) runs in
+/// the caller's MXCSR and x87 control word across every x87 rounding mode, both x87 precision
+/// controls (64-bit and 53-bit), every MXCSR rounding mode (matching or mismatched), FTZ/DAZ,
+/// sticky flags, and unmasked non-raised traps: value bits, errno, MXCSR flags, and the x87
+/// control word all match the reference.
+// ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+#[test]
+fn math_long_double_pow_and_atan2_head_keeps_the_callers_words_in_every_mode() {
+    // Clauses: s10_0_f_0, s10_3_c_r3, s10_3_c_r4.
+    use niji_kernel::machine::Machine;
+    use niji_math::float::{self, Float};
+    use niji_math::real::Real;
+    use niji_math::{MathError, Rounding, Status, F80};
+    let f80 = |v: f64| float::convert::<f64, F80>(v, Rounding::Nearest).0.to_bits();
+    let pow_pairs: [(u128, u128); 18] = [
+        (f80(1.5), f80(2.5)),
+        (f80(0.75), f80(-1.7)),
+        (f80(3.7), f80(0.3)),
+        (f80(10.5), f80(7.25)),
+        (f80(1.0001), f80(500.0)),
+        (f80(-2.5), f80(3.0)),
+        (f80(-2.5), f80(-2.0)),
+        (f80(9.0), f80(1.5)),
+        (f80(16.0), f80(0.75)),
+        (f80(2.25), f80(0.5)),
+        (f80(2.0), f80(-3.0)),
+        (f80(1.0), f80(3.7)),
+        (f80(2.5), f80(0.0)),
+        (f80(-8.0), f80(-1.0)),
+        (f80(1000.0), f80(5000.0)),
+        (f80(1000.0), f80(-5000.0)),
+        (f80(-2.0), f80(0.5)),
+        (f80(0.0), f80(-3.0)),
+    ];
+    // Include endpoints of wide_int::arc::div (`dh >> 11` = 2^52 and 2^53 - 1), `y == x` (`j == 128`),
+    // tiny ratios, all four quadrants, zeros and infinities.
+    let div_lo: u128 = (0x3fff << 64) | (1 << 63) | 0x3ff;
+    let div_hi: u128 = (0x3fff << 64) | u128::from(u64::MAX);
+    let atan2_pairs: [(u128, u128); 17] = [
+        (f80(1.5), f80(2.5)),
+        (f80(-1.5), f80(2.5)),
+        (f80(1.5), f80(-2.5)),
+        (f80(-1.5), f80(-2.5)),
+        (f80(1.5), f80(1.5)),
+        (f80(-1.5), f80(1.5)),
+        (f80(1.5), f80(-1.5)),
+        (f80(-1.5), f80(-1.5)),
+        (div_lo, div_hi),
+        (div_hi, div_lo),
+        (f80(0.01), div_lo),
+        (f80(2f64.powi(-80)), f80(1.0)),
+        (f80(-2f64.powi(-80)), f80(1.0)),
+        (f80(0.0), f80(1.0)),
+        (f80(-0.0), f80(1.0)),
+        (f80(0.0), f80(-1.0)),
+        (f80(1.0), f80(0.0)),
+    ];
+    type Entry<'a> = (
+        &'static str,
+        extern "C" fn(LdBits, LdBits) -> LdBits,
+        fn(F80, F80, Rounding) -> (F80, Status),
+        &'a [(u128, u128)],
+    );
+    let entries: [Entry<'_>; 4] = [
+        ("powl", m::niji_powl_bits, |x, y, r| Real::pow(x, y, r), &pow_pairs),
+        ("powf64x", m::niji_powf64x_bits, |x, y, r| Real::pow(x, y, r), &pow_pairs),
+        ("atan2l", m::niji_atan2l_bits, |y, x, r| Real::atan2(y, x, r), &atan2_pairs),
+        ("atan2f64x", m::niji_atan2f64x_bits, |y, x, r| Real::atan2(y, x, r), &atan2_pairs),
+    ];
+    let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+    let mx_bases: [u32; 8] = [
+        0x1f80,
+        0x1fa0,
+        0x9fc0,
+        0x9fe0,
+        0x1f80 & !0x100,
+        0x1f80 & !0x200,
+        0x1f80 & !0x400,
+        0x1f80 & !0x800,
+    ];
+    // ARCH(x86_64): MXCSR and the x87 control word around the call; no x87 on aarch64 (A-9)
+    let (saved_mx, saved_cw) = (CSys.mxcsr(), CSys.x87_control());
+    let (mut checked, mut bad) = (0usize, Vec::new());
+    for (name, f, reference, pairs) in entries {
+        for &(a, b) in pairs {
+            for (rc, &mode) in (0u32..).zip(modes.iter()) {
+                let (want, st) = reference(F80::from_bits(a), F80::from_bits(b), mode);
+                let want_errno = match st.error {
+                    MathError::None => 0,
+                    MathError::Domain => 33,
+                    MathError::Range => 34,
+                };
+                for pc in [0x037f_u16, 0x027f] {
+                    let cw = (pc & !0x0c00) | u16::try_from(rc << 10).unwrap_or(0);
+                    // ARCH(x86_64): set the x87 control word around the call; no x87 on aarch64 (A-9)
+                    CSys.set_x87_control(cw);
+                    for rc_mx in 0u32..4 {
+                        for &base in &mx_bases {
+                            let word = base | (rc_mx << 13);
+                            let unmasked = u8::try_from((!(word >> 7)) & 0x3d).unwrap_or(0);
+                            if st.flags.0 & unmasked != 0 {
+                                continue;
+                            }
+                            niji_boundary::errno::set_raw(0);
+                            let mut v = 0u128;
+                            let (_, mx) = around(word, || {
+                                v = f(LdBits::from_bits(a), LdBits::from_bits(b)).to_bits();
+                                0
+                            });
+                            let got_errno = niji_boundary::errno::get();
+                            // ARCH(x86_64): read the x87 control word after the call; no x87 on aarch64 (A-9)
+                            let after_cw = CSys.x87_control();
+                            let need = (want.to_bits(), want_errno, word | u32::from(st.flags.0), cw);
+                            if (v, got_errno, mx, after_cw) != need {
+                                bad.push(format!(
+                                    "{name}({a:x}, {b:x}) {mode:?} cw {cw:x} mx {word:x}: {:x?} vs {need:x?}",
+                                    (v, got_errno, mx, after_cw)
+                                ));
+                            }
+                            checked = checked.saturating_add(1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // ARCH(x86_64): restore MXCSR and the x87 control word; no x87 on aarch64 (A-9)
+    CSys.set_x87_control(saved_cw);
+    // ARCH(x86_64): restore MXCSR after the test; FPCR on aarch64 (A-9)
+    CSys.set_mxcsr(saved_mx);
+    let n = bad.len();
+    bad.truncate(24);
+    assert!(n == 0, "{n} mismatches, the first:\n{}", bad.join("\n"));
+    assert!(checked > 10_000, "{checked}");
+    fpu::clear(&CSys, Flags::ALL);
+}
+
+/// `powl` and `atan2l` on the slim head (D-10.140) take the switched envelope when `FE_INEXACT`
+/// is unmasked, delivering `SIGFPE` in every rounding direction.
+// ARCH(x86_64): MXCSR and the x87 control word in a forked child; no x87 on aarch64 (A-9)
+#[test]
+fn math_long_double_pow_and_atan2_deliver_unmasked_inexact_trap() {
+    // Clauses: s10_0_f_0.
+    use core::sync::atomic::{AtomicU32, Ordering};
+    use niji_boundary::selftest::{self, ChildEnd};
+    use niji_kernel::machine::Machine;
+    static CASE: AtomicU32 = AtomicU32::new(0);
+    fn body(sys: &CSys) -> i32 {
+        let case = CASE.load(Ordering::Relaxed);
+        let rc = case % 4;
+        let f: extern "C" fn(LdBits, LdBits) -> LdBits =
+            if case < 4 { m::niji_powl_bits } else { m::niji_atan2l_bits };
+        let cw = (0x37f & !0x20 & !0xc00) | u16::try_from(rc << 10).unwrap_or(0);
+        // ARCH(x86_64): set the x87 control word in the forked child; no x87 on aarch64 (A-9)
+        sys.set_x87_control(cw);
+        // ARCH(x86_64): unmask MXCSR inexact in the forked child; FPCR on aarch64 (A-9)
+        sys.set_mxcsr((0x1f80 & !0x1000) | (rc << 13));
+        let a = LdBits::from_bits((0x3fff << 64) | (0xc << 60)); // 1.5
+        let b = LdBits::from_bits((0x4000 << 64) | (0xa << 60)); // 2.5
+        let _ = core::hint::black_box(f(a, b));
+        0
+    }
+    let mut ends = Vec::new();
+    for case in 0..8 {
+        CASE.store(case, Ordering::Relaxed);
+        ends.push((case, selftest::in_child_quiet(body)));
+    }
+    let sigfpe = 8;
+    let bad: Vec<_> = ends.iter().filter(|(_, e)| !matches!(e, Ok(ChildEnd::Signaled(s)) if *s == sigfpe)).collect();
+    assert!(bad.is_empty(), "children not ended by SIGFPE (case = entry * 4 + direction): {bad:?}");
+}
+
 /// Every argument of `args` through each double fast entry ([`math_double_fast_entry_matches_the_envelope_in_every_mode`]):
 /// the number checked and one line per mismatch.
 fn double_fast_entry_mismatches(args: &[(f64, f64)]) -> (usize, Vec<String>) {

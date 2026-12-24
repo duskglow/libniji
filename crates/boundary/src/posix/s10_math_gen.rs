@@ -374,12 +374,12 @@ pub extern "C" fn atan2f64(x: f64, y: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_atan2f64x_bits(x: LdBits, y: LdBits) -> LdBits {
-    mret::elem((mret::f80(x), mret::f80(y)), mret::Unit::X87, |(x, y), m| math::real::Real::atan2(x, y, m))
+    mret::elem87((mret::f80(x), mret::f80(y)), |(x, y), m| math::wide::atan2_any_mxcsr(x, y, m), |(x, y), m| math::real::Real::atan2(x, y, m))
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_atan2l_bits(x: LdBits, y: LdBits) -> LdBits {
-    mret::elem((mret::f80(x), mret::f80(y)), mret::Unit::X87, |(x, y), m| math::real::Real::atan2(x, y, m))
+    mret::elem87((mret::f80(x), mret::f80(y)), |(x, y), m| math::wide::atan2_any_mxcsr(x, y, m), |(x, y), m| math::real::Real::atan2(x, y, m))
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -4418,12 +4418,12 @@ pub extern "C" fn powf64(x: f64, y: f64) -> f64 {
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_powf64x_bits(x: LdBits, y: LdBits) -> LdBits {
-    mret::elem((mret::f80(x), mret::f80(y)), mret::Unit::X87, |(x, y), m| math::real::Real::pow(x, y, m))
+    mret::elem87((mret::f80(x), mret::f80(y)), |(x, y), m| math::wide::pow_any_mxcsr(x, y, m), |(x, y), m| math::real::Real::pow(x, y, m))
 }}
 
 export! { libm "NIJI_PRIVATE";
 pub extern "C" fn niji_powl_bits(x: LdBits, y: LdBits) -> LdBits {
-    mret::elem((mret::f80(x), mret::f80(y)), mret::Unit::X87, |(x, y), m| math::real::Real::pow(x, y, m))
+    mret::elem87((mret::f80(x), mret::f80(y)), |(x, y), m| math::wide::pow_any_mxcsr(x, y, m), |(x, y), m| math::real::Real::pow(x, y, m))
 }}
 
 export! { libm "GLIBC_2.2.5";

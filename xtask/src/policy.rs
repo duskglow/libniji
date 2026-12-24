@@ -198,12 +198,13 @@ fn block_body(lines: &[&str], n: usize) -> String {
     text[..end].chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// Category *machine-register* (D-X.44): the libm envelope's inline
-/// MXCSR read and empty `xmm` barrier, in this one file of niji-boundary and nowhere else.
+/// Category *machine-register* (D-X.44): the libm envelope's inline MXCSR and x87 control-word
+/// reads and empty `xmm` barrier, in this one file of niji-boundary and nowhere else.
 const MACHINE_REGISTER_FILE: &str = "crates/boundary/src/hot/fpregs.rs";
-/// The only instruction template *machine-register* permits besides the barrier's: the MXCSR
-/// store into the entry's local, exactly once in [`MACHINE_REGISTER_FILE`].
+/// The MXCSR store into the entry's local, exactly once in [`MACHINE_REGISTER_FILE`].
 const MXCSR_TEMPLATE: &str = "stmxcsr dword ptr [{p}]";
+/// The x87 control-word store into the entry's local, at most once in [`MACHINE_REGISTER_FILE`].
+const FNSTCW_TEMPLATE: &str = "fnstcw word ptr [{p}]";
 /// The barrier's template: an assembler comment naming its one operand, no instruction (rustc
 /// refuses a template that does not use an operand, so a truly empty one cannot name the register).
 const BARRIER_TEMPLATE: &str = "/* {x} */";
@@ -213,6 +214,13 @@ const WIDEN_TEMPLATE: &str = "cvtss2sd xmm0, xmm0";
 /// The widening's operands: the one register named for input and late output (`inout` needs one
 /// type, and `float` and `double` differ in size).
 const WIDEN_OPERANDS: [&str; 2] = ["in(\u{22}xmm0\u{22})", "lateout(\u{22}xmm0\u{22})"];
+
+/// Per-file counts of the single-use machine-register store templates in [`MACHINE_REGISTER_FILE`].
+#[derive(Default)]
+struct MachineRegisterCounts {
+    mxcsr: usize,
+    fnstcw: usize,
+}
 
 fn asm_macro_name(s: &str) -> Option<&'static str> {
     match s {
@@ -294,7 +302,7 @@ fn check_machine_register_inv(
     line: usize,
     name: &str,
     inner: &[Tok],
-    stores: &mut usize,
+    counts: &mut MachineRegisterCounts,
     errors: &mut Vec<String>,
 ) {
     if name != "asm" {
@@ -327,7 +335,7 @@ fn check_machine_register_inv(
         errors.push(format!("{rel}:{line}: machine-register template not a plain string literal"));
     }
     let opts = asm_options(src, inner);
-    check_machine_register_list(rel, line, &templates, &named_regs, &opts, stores, errors);
+    check_machine_register_list(rel, line, &templates, &named_regs, &opts, counts, errors);
 }
 
 fn check_machine_register_list(
@@ -336,12 +344,14 @@ fn check_machine_register_list(
     templates: &[&str],
     named_regs: &[(&str, &str)],
     opts: &[&str],
-    stores: &mut usize,
+    counts: &mut MachineRegisterCounts,
     errors: &mut Vec<String>,
 ) {
     for &t in templates {
         if t == MXCSR_TEMPLATE {
-            *stores += 1;
+            counts.mxcsr += 1;
+        } else if t == FNSTCW_TEMPLATE {
+            counts.fnstcw += 1;
         } else if t == BARRIER_TEMPLATE {
             if !(opts.contains(&"pure") && opts.contains(&"nomem")) {
                 errors.push(format!("{rel}:{line}: machine-register barrier must be `pure, nomem`"));
@@ -359,7 +369,9 @@ fn check_machine_register_list(
             }
         } else {
             errors.push(format!(
-                "{rel}:{line}: instruction `{t}` outside the machine-register list (D-X.44: `{MXCSR_TEMPLATE}` once, the barrier `{BARRIER_TEMPLATE}`; D-10.79: `{WIDEN_TEMPLATE}`)"
+                "{rel}:{line}: instruction `{t}` outside the machine-register list \
+                 (D-X.44: `{MXCSR_TEMPLATE}` once, `{FNSTCW_TEMPLATE}` at most once, \
+                 barrier `{BARRIER_TEMPLATE}`; D-10.79: `{WIDEN_TEMPLATE}`)"
             ));
         }
     }
@@ -367,9 +379,10 @@ fn check_machine_register_list(
 
 /// The *machine-register* file's inline-assembly templates (`src` unstripped): every string
 /// literal of every invocation outside a comment (other than an explicit register's name, the
-/// literal of an `in(`/`out(` operand) must be [`BARRIER_TEMPLATE`], [`WIDEN_TEMPLATE`] or [`MXCSR_TEMPLATE`],
-/// the MXCSR store must occur exactly once, a barrier must be `pure, nomem` (no memory effect) and
-/// a widening `nomem` on [`WIDEN_OPERANDS`]; no other invocation names a register.
+/// literal of an `in(`/`out(` operand) must be [`BARRIER_TEMPLATE`], [`WIDEN_TEMPLATE`],
+/// [`MXCSR_TEMPLATE`] or [`FNSTCW_TEMPLATE`]; the MXCSR store must occur exactly once, the x87
+/// control-word store at most once, a barrier must be `pure, nomem` (no memory effect) and a
+/// widening `nomem` on [`WIDEN_OPERANDS`]; no other invocation names a register.
 /// One message per violation.
 fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -378,7 +391,7 @@ fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
         return errors;
     };
     let starts = line_starts(src);
-    let mut stores = 0usize;
+    let mut counts = MachineRegisterCounts::default();
     let mut i = 0;
     while i + 2 < toks.len() {
         if toks[i].kind == Kind::Ident
@@ -391,14 +404,23 @@ fn machine_register_templates(rel: &str, src: &str) -> Vec<String> {
                 errors.push(format!("{rel}:{line}: unclosed `{name}!` invocation"));
                 break;
             };
-            check_machine_register_inv(rel, src, line, name, &toks[i + 3..end - 1], &mut stores, &mut errors);
+            check_machine_register_inv(rel, src, line, name, &toks[i + 3..end - 1], &mut counts, &mut errors);
             i = end;
             continue;
         }
         i += 1;
     }
-    if stores != 1 {
-        errors.push(format!("{rel}: {stores} MXCSR stores: category machine-register permits exactly one (D-X.44)"));
+    if counts.mxcsr != 1 {
+        errors.push(format!(
+            "{rel}: {} MXCSR stores: category machine-register permits exactly one (D-X.44)",
+            counts.mxcsr
+        ));
+    }
+    if counts.fnstcw > 1 {
+        errors.push(format!(
+            "{rel}: {} x87 control-word stores: category machine-register permits at most one (D-X.44)",
+            counts.fnstcw
+        ));
     }
     errors
 }
@@ -2096,6 +2118,41 @@ mod machine_register_tests {
         let f = machine_register_templates("f.rs", &src);
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("widening must be `nomem`"), "{f:?}");
+    }
+
+    const FNSTCW: &str =
+        "asm!(\"fnstcw word ptr [{p}]\", p = in(reg) &raw mut v, options(nostack, preserves_flags));\n";
+
+    #[test]
+    fn the_x87_cw_store_passes_once() {
+        let src = format!("{STORE}{FNSTCW}");
+        let f = machine_register_templates("f.rs", &src);
+        assert!(f.is_empty(), "{f:?}");
+    }
+
+    #[test]
+    fn a_duplicate_x87_cw_store_is_refused() {
+        let src = format!("{STORE}{FNSTCW}{FNSTCW}");
+        let f = machine_register_templates("f.rs", &src);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert!(f[0].contains("x87 control-word stores"), "{f:?}");
+    }
+
+    #[test]
+    fn an_altered_x87_cw_store_is_refused() {
+        for bad in [
+            "asm!(\"fldcw word ptr [{p}]\", p = in(reg) &raw const v, options(nostack));\n",
+            "asm!(\"fnstcw dword ptr [{p}]\", p = in(reg) &raw mut v, options(nostack));\n",
+        ] {
+            let src = format!("{STORE}{bad}");
+            let f = machine_register_templates("f.rs", &src);
+            assert!(f.iter().any(|e| e.contains("outside the machine-register list")), "{bad}: {f:?}");
+        }
+        let named = format!(
+            "{STORE}asm!(\"fnstcw word ptr [{{p}}]\", p = in(\"rax\") &raw mut v, options(nostack));\n"
+        );
+        let f = machine_register_templates("f.rs", &named);
+        assert!(f.iter().any(|e| e.contains("names a register outside the widening")), "{f:?}");
     }
 }
 

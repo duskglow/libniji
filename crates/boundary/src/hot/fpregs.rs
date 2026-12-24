@@ -1,10 +1,13 @@
 //! Machine-register intrinsics (unsafe category *machine-register*, D-X.44): the libm
-//! envelope's three pieces of inline machine code, and nothing else.
+//! envelope's four pieces of inline machine code, and nothing else.
 //!
 //! * [`mxcsr`]: one `stmxcsr` into a stack local, the MXCSR read of the fast entries
-//!   (`mathret::elem_fast`, `mathret::sincos_fast`) in place of a call to the out-of-line
-//!   `niji_machine_mxcsr_get`, so the entry keeps its operand in its register (a call clobbers
-//!   every `xmm` register) and pays no call and return.
+//!   (`mathret::elem_fast`, `mathret::sincos_fast`, `mathret::elem87`) in place of a call to the
+//!   out-of-line `niji_machine_mxcsr_get`, so the entry keeps its operand in its register (a call
+//!   clobbers every `xmm` register) and pays no call and return.
+//! * [`x87_cw`]: one `fnstcw` into a stack local, the x87 control-word read of `mathret::mode87`
+//!   in place of a call to the out-of-line `niji_machine_x87_cw_get`, so `long double` entries pay
+//!   no call and return to read the x87 rounding direction.
 //! * [`Pin::pin`]: an empty (comment-only), register-only barrier on a floating-point value, in place of
 //!   `core::hint::black_box` on the fast path: the arithmetic on the value cannot start before the
 //!   barrier, and the barrier is not hoisted above the branch on the MXCSR value, as with
@@ -15,12 +18,12 @@
 //!
 //! RULES (checked by `cargo xtask static`, unsafe audit): inline assembly is permitted in this
 //! file and in the one *tb-field* site of `tb.rs` only, and the only templates permitted here are
-//! the MXCSR store (exactly once), the barrier's assembler comment, which names its operand
-//! (rustc refuses an operand the template does not use) and emits no instruction, and the widening
-//! with its one operand as both source and destination. None may
-//! access memory other than
-//! the one local, transfer control, touch the flags or the stack pointer, or write a register
-//! other than its declared output. Everything else that needs the machine stays in `csys/`.
+//! the MXCSR store (exactly once), the x87 control-word store (at most once), the barrier's
+//! assembler comment, which names its operand (rustc refuses an operand the template does not use)
+//! and emits no instruction, and the widening with its one operand as both source and destination.
+//! None may access memory other than the one local, transfer control, touch the flags or the stack
+//! pointer, or write a register other than its declared output. Everything else that needs the
+//! machine stays in `csys/`.
 
 /// The calling thread's MXCSR, read with one `stmxcsr` into a local (no call).
 ///
@@ -38,6 +41,28 @@ pub(crate) fn mxcsr() -> u32 { // ARCH(x86_64): the SSE control and status word;
     // flag, no stack adjustment, no control transfer). Not `pure`: two reads must not be merged.
     unsafe {
         core::arch::asm!("stmxcsr dword ptr [{p}]", p = in(reg) &raw mut v, options(nostack, preserves_flags)); // ARCH(x86_64): SSE MXCSR store; aarch64 reads FPCR/FPSR (A-4)
+    }
+    v
+}
+
+/// The calling thread's x87 control word, read with one `fnstcw` into a local (no call).
+///
+/// MAY: store the 16-bit x87 control word into its own 2-byte stack local, and load it into the
+/// result.
+/// MAY NOT: write the control word, access any other memory, branch, touch the flags or the stack
+/// pointer. Not `pure`: two reads must not be merged.
+// ARCH(x86_64): the x87 control word; no x87 unit on aarch64 (A-4)
+#[inline(always)]
+pub(crate) fn x87_cw() -> u16 {
+    let mut v: u16 = 0;
+    // UNSAFE(machine-register): Rust has no stable safe x87 control-word read (D-X.44).
+    #[allow(unsafe_code)]
+    // UNSAFE(machine-register) SAFETY: `{p}` holds the address of `v`, a live, aligned, writable
+    // 2-byte local; `fnstcw` writes exactly those 2 bytes and nothing else (no other memory, no
+    // flag, no stack adjustment, no control transfer). Not `pure`: two reads must not be merged.
+    // ARCH(x86_64): x87 control-word store; no x87 unit on aarch64 (A-4)
+    unsafe {
+        core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &raw mut v, options(nostack, preserves_flags));
     }
     v
 }
