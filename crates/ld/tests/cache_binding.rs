@@ -1,4 +1,4 @@
-//! The cache's binding guard (LOADER-CACHE-SONAME, D-X.287, TRUSTED-FILES-DESIGN section 4): a
+//! The cache's binding guard (D-X.287): a
 //! library the cache names for a lookup is used only when its `DT_SONAME` is the name looked up, the
 //! name plus `.` and more (a development link), or absent. Otherwise the entry is skipped, the search
 //! goes on and the skip is reported once (`LD_DEBUG=trust` shows it on standard error). A cache of
@@ -146,7 +146,7 @@ fn cache_binds_only_the_named_object() {
     let put = |name: &str, rows: &[(&str, &str, u32)]| {
         let p = d.join(name);
         std::fs::write(&p, cache_of(rows)).unwrap();
-        // A cache that group or others can write is ignored whole (LOADER-FILES-TRUST): not the case under test.
+        // A cache that group or others can write is ignored whole: not the case under test.
         std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
         p
     };
@@ -232,7 +232,7 @@ fn dir_of(d: &Path, name: &str, files: &[(&str, i32, u32)]) -> PathBuf {
 }
 
 /// Clause s27_1_c_1_1 (search by name through the cache and the default directories), the secure
-/// half (TRUSTED-FILES-DESIGN section 4, owner ruling 12-09): a set-group-ID start (`AT_SECURE`, in a
+/// half: a set-group-ID start (`AT_SECURE`, in a
 /// namespace that maps a group) refuses a library that group or others can write from the cache,
 /// from a default directory and as a pinned name, at start and under `dlopen`; the same objects bind
 /// in a plain start. A cache entry's object that is already loaded under another name is not bound

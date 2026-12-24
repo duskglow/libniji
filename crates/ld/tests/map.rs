@@ -1,4 +1,4 @@
-//! The general object mapper (phase 14 DL-7 `DL-MAP`, plan/ph14/design.md §3, D-27.15).
+//! The general object mapper (plan/ph14/design.md §3, D-27.15).
 //!
 //! Trace: s27_1_c_1 (loading an ELF object: segments mapped as the object asks); the malformed
 //! corpus and the unmapping on failure: no spec clause (spec/security/threat-model.md "The dynamic
@@ -369,7 +369,7 @@ fn check_model(name: &str, f: &[u8], page: u64) {
         for i in h.filesz..h.memsz.min(h.filesz + 3 * page) {
             assert_eq!(s.byte(h.vaddr + l.bias + i), 0, "{name}: .bss byte {i:#x} of the segment at {:#x} not zero", h.vaddr);
         }
-        // LAYOUT-DYN-PHASE: without zero fill every page, the one holding the last file byte included, is
+        // D-X.133: without zero fill every page, the one holding the last file byte included, is
         // the file's: no anonymous copy (a read of the file outside the mapping) and no store (a private page).
         if h.memsz == h.filesz {
             for p in (from..to).step_by(page as usize) {
@@ -411,7 +411,7 @@ fn check_model(name: &str, f: &[u8], page: u64) {
 
 /// s27_1_c_1: each segment mapped as the object asks (protection, file bytes, zero `.bss`, `p_align`);
 /// nothing left mapped when a call fails (no spec clause: threat model loader rule 4); a segment without
-/// zero fill mapped from the file to its last page (no spec clause: LAYOUT-DYN-PHASE, start-up faults).
+/// zero fill mapped from the file to its last page (no spec clause: D-X.133, start-up faults).
 #[test]
 fn map_model_objects_from_the_linker() {
     if !cc_ok() {
@@ -503,7 +503,7 @@ fn map_from_headers_as_from_the_whole_file() {
         assert_eq!(part.pages, whole.pages, "{name}: pages");
         assert_eq!(part.stored, whole.stored, "{name}: stored bytes");
         assert_eq!(part.file_reads, usize::from(*name == "pie-readonly-bss"), "{name}: reads from the file");
-        // The start's mapper (LD-START-MAPS): the file mapped over the span as the reservation gives the
+        // The start's mapper: the file mapped over the span as the reservation gives the
         // same address space, one call fewer where the segments leave no gap and the bias needs no
         // alignment past the page; a 2 MiB-aligned object reserves apart.
         let mut spanned = Space::new(f, *page);
@@ -667,7 +667,7 @@ fn map_malformed_corpus_refused() {
 }
 
 /// no spec clause: `ld.so PROGRAM` refuses the malformed corpus with status 127, no signal, and
-/// one line in the reference's form for a program it cannot load (probed, LDSO-RUN-PROGRAM-2):
+/// one line in the reference's form for a program it cannot load (probe-settled):
 /// `PROGRAM: error while loading shared libraries: PROGRAM: <reason>`. Nothing of a refused object
 /// is mapped: `map_malformed_corpus_refused` proves the plan refuses before the first mapping call.
 #[test]

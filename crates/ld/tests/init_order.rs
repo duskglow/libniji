@@ -1,4 +1,4 @@
-//! Constructor and destructor order (phase 14 DL-11 `DL-INIT-ORDER`, plan/ph14/design.md §9,
+//! Constructor and destructor order (plan/ph14/design.md §9,
 //! D-27.19).
 //!
 //! Trace: s1_1_c_5 (ELF constructors, `DT_PREINIT_ARRAY`, `DT_INIT`, `DT_INIT_ARRAY`, in dependency
@@ -6,7 +6,7 @@
 //! set opened by `dlopen`: the order rule for its root).
 //!
 //! Two layers: (1) [`niji_ld::init`] over the dependency graphs of the order corpus, the expected
-//! orders being the reference loader's (tools/probe/dl/order.sh, and DL-0b's `== order` record in
+//! orders being the reference loader's (tools/probe/dl/order.sh, and the `== order` record in
 //! spec/behaviour/dynlink.glibc.txt for `dlopen` and `exit` with an object opened later); (2) the
 //! corpus itself (`-nostdlib` objects printing what runs) under the built `ld.so`, compared line for
 //! line with the reference's record below and, when the system loader runs the corpus, with the
@@ -38,7 +38,7 @@ fn fini(n: usize, edges: &[(u8, u8)]) -> Vec<usize> {
     out[..len].to_vec()
 }
 
-/// s1_1_c_5, s1_1_c_6: the DL-0b graph (main -> A, D; A -> B, C; D -> C; load order main A D B C) initialises
+/// s1_1_c_5, s1_1_c_6: the diamond graph (main -> A, D; A -> B, C; D -> C; load order main A D B C) initialises
 /// C, B, D, A, then the program, and finalises in reverse.
 #[test]
 fn init_order_dependencies_first() {
@@ -62,7 +62,7 @@ fn init_order_ties_and_siblings() {
 }
 
 /// s1_1_c_5, s27_1_c_1: cycles as the reference orders them: at start (`p_cycle`, `p_cycle3`) and for a set
-/// opened by `dlopen` (DL-0b: `dlopen("libH")`, H <-> I: I then H).
+/// opened by `dlopen` (probed: `dlopen("libH")`, H <-> I: I then H).
 #[test]
 fn init_order_cycles() {
     // main -> H; H -> I; I -> H: H, I.
@@ -75,7 +75,7 @@ fn init_order_cycles() {
     assert_eq!(init(2, &[(0, 1), (1, 0)]), [1, 0]);
 }
 
-/// s1_1_c_6: at exit an object opened later is placed by its dependencies (DL-0b `exit`: main A D B
+/// s1_1_c_6: at exit an object opened later is placed by its dependencies (probed `exit`: main A D B
 /// E C F with E -> C, F opened after start).
 #[test]
 fn init_order_exit_with_object_opened_later() {
@@ -93,7 +93,7 @@ fn init_order_refuses_bad_input() {
     assert_eq!(init::init_order(0, &[(0u8, 0u8); 0], &mut out, &mut work), Ok(0));
 }
 
-/// s1_1_c_5, s1_1_c_6: the order has no bound of its own on the number of objects (DL-STARTUP-OBJECTS): a
+/// s1_1_c_5, s1_1_c_6: the order has no bound of its own on the number of objects: a
 /// chain of 300 objects (the program needs 299, each object `k` needs `k - 1`) initialises 1 to 299, then the
 /// program, walking 299 deep.
 #[test]
@@ -224,8 +224,8 @@ fn tools_ok() -> bool {
     true
 }
 
-/// The reference loader's record (tools/probe/dl/order.sh on the x86-64 reference host,
-/// 2026-11-10): for each program, the start lines (the program's preinit array, then the shared
+/// The reference loader's record (tools/probe/dl/order.sh on x86-64):
+/// for each program, the start lines (the program's preinit array, then the shared
 /// objects' initialisation; the program's own constructors are its C library's, so they do not
 /// appear), and the exit lines of the same program linked with the C library.
 const RECORD: &[(&str, &str, &str)] = &[
@@ -321,8 +321,8 @@ fn exit(seq: &[&'static str], before: &[(&str, &str)], inits: &[&str]) -> Vec<&'
     out[..len].iter().map(|&v| seq[usize::try_from(v).unwrap()]).collect()
 }
 
-/// s1_1_c_6, s27_1_c_1 (probe tools/probe/dl/exitorder E1-E30 and DL-0b's `== order` exit record;
-/// story DL-EXIT-ORDER-PROBE): at exit the program, the start-time objects and the `dlopen`ed
+/// s1_1_c_6, s27_1_c_1 (probe tools/probe/dl/exitorder E1-E30 and the `== order` exit record):
+/// at exit the program, the start-time objects and the `dlopen`ed
 /// objects run as one sequence, the earliest loaded first, each object after every object that
 /// needs it; a cycle runs as one group, the last initialised first. `libc` stands for the C library
 /// every probe object needs.
@@ -369,7 +369,7 @@ fn exit_order_load_order_dependents_first() {
     let (mut out, mut work) = ([0u32; 2], [init::ExitWalk::default(); 2]);
     assert_eq!(init::exit_order(2, |v, e| (v == 0 && e == 0).then_some(2), &[0, 0], &mut out, &mut work), Err(OrderError::BadEdge));
     assert_eq!(init::exit_order(2, |_, _| None, &[0, 0], &mut out, &mut work[..1]), Err(OrderError::TooMany));
-    // No table size (DL-PROCESS-OBJECTS part 2): 2000 units in a chain, each before the next.
+    // No fixed table size: 2000 units in a chain, each before the next.
     let n = 2000;
     let (mut out, mut work) = (vec![0u32; n], vec![init::ExitWalk::default(); n]);
     let len = init::exit_order(n, |v, e| (e == 0 && v + 1 < n).then_some(v + 1), &vec![0; n], &mut out, &mut work).unwrap();

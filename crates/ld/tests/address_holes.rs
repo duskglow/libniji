@@ -1,5 +1,5 @@
 //! Address lookups when another object lies in a hole of the program's address range (probe R-6 in
-//! `spec/behaviour/dynlink.md`, LD-TABLES-LAYOUT), under libniji's `ld.so` and `libc.so.6`. The
+//! `spec/behaviour/dynlink.md`), under libniji's `ld.so` and `libc.so.6`. The
 //! test program is the probe itself, `tools/probe/dl/holes/probe.c`: it fills the free address
 //! space above the program's highest hole so the next mapping lands in that hole, maps an anonymous
 //! page at the hole's bottom, `dlopen`s L and checks that `_dl_find_object` (link map, range,

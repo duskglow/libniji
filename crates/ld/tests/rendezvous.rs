@@ -1,4 +1,4 @@
-//! The debugger rendezvous under libniji's `ld.so` (phase 14 DL-23, handoff/DL-23.md; plan/ph14/design.md
+//! The debugger rendezvous under libniji's `ld.so` (plan/ph14/design.md
 //! §13; spec s27_4_c_0). One C program reads `_r_debug` through `DT_DEBUG`, through `dlsym` and
 //! through its own copy (a `COPY` relocation, checked with `readelf -r`), walks `r_map` and compares it
 //! with `dl_iterate_phdr` at start, after `dlopen` and after `dlclose`; it exits with the number of

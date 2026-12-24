@@ -1,6 +1,6 @@
-//! `dlopen`'s decisions that need no process state (phase 14 DL-16a `DL-DLOPEN-LOAD`,
-//! plan/ph14/dl-16-dlopen.md §1, §3, §4; spec/behaviour/dynlink.md, "dlerror texts" and probes P-1,
-//! P-2, P-13; D-27.34): the mode word, the verdict on a candidate file, the open count and the
+//! `dlopen`'s decisions that need no process state (plan/ph14/dl-16-dlopen.md §1, §3, §4;
+//! spec/behaviour/dynlink.md, "dlerror texts" and probes P-1, P-2, P-13; D-27.34): the mode word,
+//! the verdict on a candidate file, the open count and the
 //! dlerror texts. The boundary driver (`crates/boundary/src/ld.rs`) opens, maps, relocates and runs.
 
 use crate::arch::Arch;
@@ -147,24 +147,22 @@ pub enum Refusal {
     /// No dynamic section.
     NoDynamic,
     /// A `PT_TLS` block that does not fit in the static surplus (plan §5; dynamic blocks are
-    /// DL-19's), or one that cannot have a place there (its alignment, no module slot left).
+    /// allocated per thread on demand), or one that cannot have a place there (alignment or no slot).
     StaticTls,
-    /// `PT_GNU_STACK` asks for an executable stack (R14-13; accepted only under COMPAT-19).
+    /// `PT_GNU_STACK` asks for an executable stack (accepted only under COMPAT-19).
     ExecutableStack,
     /// Not marked for the shadow stack, which is on (D-21.6, `shstk::on_dlopen`).
     Shstk,
 }
 
-/// What follows an executable-stack refusal (COMPAT-19, ruling of 2026-11-20): the two ways to
-/// accept such an object.
+/// What follows an executable-stack refusal (COMPAT-19): the two ways to accept such an object.
 macro_rules! exec_stack_ways {
     () => {
         "to accept it, start the process with GLIBC_TUNABLES=niji.compat.execstack=1, or list its resolved path in a root-owned fragment /etc/niji/execstack.d/*.conf or /usr/lib/niji/execstack.d/*.conf (COMPAT-19; neither is honoured in a secure process)"
     };
 }
 
-/// What follows an executable-stack refusal (COMPAT-19, ruling of 2026-11-20): the two ways to
-/// accept such an object.
+/// What follows an executable-stack refusal (COMPAT-19): the two ways to accept such an object.
 pub const EXEC_STACK_WAYS: &[u8] = exec_stack_ways!().as_bytes();
 
 /// A start-up dependency's executable-stack refusal, after the program and the object's path
@@ -196,7 +194,7 @@ impl Refusal {
             Refusal::NoDynamic => b"object file has no dynamic section",
             Refusal::StaticTls => b"cannot allocate memory in static TLS block",
             Refusal::ExecutableStack => b"the object asks for an executable stack (PT_GNU_STACK with PF_X); refused",
-            // The reference's text (plan/reviews/SHSTK-SCOPE.md §2, probe).
+            // The reference's text (probe-settled).
             Refusal::Shstk => b"rebuild shared object with SHSTK support enabled",
         }
     }
@@ -215,14 +213,14 @@ impl Refusal {
     /// Whether a candidate that a program-start search found for a `DT_NEEDED` name without `/`
     /// (also `ld.so --list` and tracing) is passed over and the search goes on: another machine's
     /// object or another ELF class only. Every other refusal ends the start, status 127
-    /// (DL-START-SEARCH probe: a non-object, a short file, another byte order or OS ABI, `ET_REL`,
+    /// (black-box probe: a non-object, a short file, another byte order or OS ABI, `ET_REL`,
     /// a directory, an executable).
     pub fn skipped_at_start(self) -> bool {
         matches!(self, Refusal::Machine | Refusal::Class32 | Refusal::Class)
     }
 
     /// The reason a preload the start refuses gives in its "cannot be preloaded" diagnostic (the
-    /// reference's texts, DL-LD-PRELOAD probe: a directory gives the bare "cannot read file data").
+    /// reference's texts, black-box probe: a directory gives the bare "cannot read file data").
     pub fn at_preload(self) -> &'static [u8] {
         match self {
             Refusal::Directory => b"cannot read file data",
@@ -231,7 +229,7 @@ impl Refusal {
     }
 
     /// The text a program-start refusal prints after its subject, and whether the subject is the
-    /// path the candidate was found at (else the name it was needed as; DL-START-SEARCH probe).
+    /// path the candidate was found at (else the name it was needed as; black-box probe).
     pub fn at_start(self) -> (&'static [u8], bool) {
         match self {
             Refusal::Directory => (b"cannot read file data: Error 21", true),
@@ -349,7 +347,7 @@ pub fn check_accepting_exec_stack<A: Arch>(file: &[u8], page: u64) -> Result<Elf
 }
 
 /// Whether a parsed candidate may be loaded by `dlopen`: executables are refused (P-13), an object
-/// needs a dynamic section. A `PT_TLS` segment is placed later, in the static surplus (DL-16d).
+/// needs a dynamic section. A `PT_TLS` segment is placed later, in the static surplus.
 ///
 /// # Errors
 ///
@@ -359,7 +357,7 @@ pub fn loadable(elf: &Elf<'_>) -> Result<(), Refusal> {
 }
 
 /// [`loadable`], giving the dynamic section it read (also the program start's verdict on a
-/// dependency read from its mapped image, LD-START-MAPS).
+/// dependency read from its mapped image).
 ///
 /// # Errors
 ///
@@ -377,7 +375,7 @@ pub fn loadable_dynamic<'a>(elf: &Elf<'a>) -> Result<Dynamic<'a>, Refusal> {
 
 /// The open count after one more `dlopen` of an object opened `opens` times, and whether the object
 /// must now stay loaded for good: the count saturates at `u32::MAX` and pins the object, so a
-/// wrapped count can never unload a live object (plan §1, DL-16-PLAN pending decision 3).
+/// wrapped count can never unload a live object (plan §1).
 pub fn reopen(opens: u32) -> (u32, bool) {
     match opens.checked_add(1) {
         Some(n) => (n, n == u32::MAX),

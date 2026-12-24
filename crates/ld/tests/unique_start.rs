@@ -1,11 +1,11 @@
 //! `STB_GNU_UNIQUE` definitions at start and after it, under libniji's `ld.so` and `libc.so.6`
-//! (DL-LIBSTDCXX; spec/behaviour/dynlink.md "Symbol binding"). Two libraries the program needs each
+//! (spec/behaviour/dynlink.md "Symbol binding"). Two libraries the program needs each
 //! define the same 200 unique objects (more unique names than a fixed start-up table would hold: a
 //! C++ runtime has about a hundred), and a third, opened with `dlopen` after start, defines them
 //! again. Every reference, from either start-time library, the program or the late library, and
 //! `dlsym` through the late library's handle, must reach the first library's objects with its
 //! values. Two more libraries opened later define 1500 new unique names (more entries and name bytes
-//! than `dlopen`'s fixed table once held): the first binds its own, the second binds the first's.
+//! than a small fixed `dlopen` table would hold): the first binds its own, the second binds the first's.
 //! The program checks this itself and exits with the number of the first check that failed.
 //! Needs `cargo xtask so` and a C compiler (else SKIP).
 //!
@@ -21,10 +21,9 @@ use std::process::Command;
 use niji_ld::arch::{Arch, Native};
 use niji_ld::elf::Elf;
 
-/// Unique names per library: past 64, the size of the start-up table this test replaced.
+/// Unique names per library (past a small 64-entry start-up table).
 const N: usize = 200;
-/// New unique names in each of two libraries opened after start: past the 1024 entries of the
-/// fixed table `dlopen` once kept.
+/// New unique names in each of two libraries opened after start (past 1024 entries).
 const M: usize = 1500;
 
 fn target() -> PathBuf {
@@ -147,8 +146,8 @@ int main(int argc, char **argv) {{
     )
 }
 
-/// The name of late unique object `k`: long, so the late names' bytes (about 100 KiB) pass the 64 KiB
-/// arena the dlopen table once had, as their count (`M`) passes its 1024 entries.
+/// The name of late unique object `k`: long, so the late names' bytes (about 100 KiB) grow past
+/// 64 KiB, as their count (`M`) grows past 1024 entries.
 fn late_name(k: usize) -> String {
     format!("late_unique_object_with_a_name_long_enough_to_fill_a_table_arena_{k}")
 }

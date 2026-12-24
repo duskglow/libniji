@@ -1,5 +1,5 @@
-//! COMPAT-19's per-object allowlist (owner ruling 2026-11-20, agreed with Yohane; D-27.66's
-//! amendment): the parts that need no system call. A fragment is a file `*.conf` in the vendor
+//! COMPAT-19's per-object allowlist (D-27.66): the parts that need no system call. A fragment is a
+//! file `*.conf` in the vendor
 //! directory [`VENDOR_DIR`] or the administrator's [`ADMIN_DIR`]; an administrator's fragment
 //! replaces the vendor's of the same name (an empty one masks it). Each line is one exact resolved
 //! path (after symlinks) of an object allowed to ask for an executable stack: no patterns, no

@@ -1,4 +1,4 @@
-//! `ld.so` loads and enters a program (phase 14 DL-6, plan/ph14/design.md §1 steps 3 to 5, D-27.14):
+//! `ld.so` loads and enters a program (plan/ph14/design.md §1 steps 3 to 5, D-27.14):
 //! the start decisions as pure logic (malformed auxiliary vectors refused, the `LD_*` settings, the
 //! auxiliary-vector rewrite), the CPU-feature seam, and the built product running a `-nostdlib` PIE
 //! with no dependencies 100 times each way (named in `PT_INTERP`, and as `ld.so PROGRAM ARGS`), half
@@ -7,7 +7,7 @@
 //! `libc.so.6` is another C library (the diagnostic that names it).
 //!
 //! no spec clause: plan/ph14/design.md §1, spec/security/threat-model.md "Who clears, and when"
-//! (owner approval #2661), phase 14 DL-6 (D-27.14).
+//! (D-27.14).
 //! Skips (with the reason) when `cc` is absent, the product is not built, or (secure test only) the
 //! user has no supplementary group or the file system ignores the set-group-ID bit, and (foreign C library
 //! test only) when the host's `libc.so.6` needs no version of the loader.
@@ -189,7 +189,7 @@ fn ldso_run_aux_rewrite_and_env() {
     assert!(start::ld_env([&b"LD_BIND_NOT=1"[..]]).bind_not);
     assert!(!start::ld_env([&b"LD_BIND_NOT="[..], &b"LD_BIND_NOT=1"[..]]).bind_not);
     assert_eq!((ld.tunables, ld.library_path), (Some(&b"x=1"[..]), Some(&b"/l"[..])));
-    // The preload file (DL-LD-PRELOAD probe): space, tab, newline and colon separate; `#` comments
+    // The preload file (black-box probe): space, tab, newline and colon separate; `#` comments
     // to the end of its line, also glued to a name; comma and CR are part of a name.
     let file = b"# a.so\nb.so\tc.so::d.so#e.so\n\n f,g.so\rh.so#\ni.so";
     assert_eq!(start::preload_file_names(file).collect::<Vec<_>>(), [&b"b.so"[..], b"c.so", b"d.so", b"f,g.so\rh.so", b"i.so"]);
@@ -240,8 +240,8 @@ fn ldso_run_features_only_from_arch() {
         }
     }
     assert!(files.iter().any(|p| p.starts_with(src.join("cache"))), "the walk does not reach src/cache/");
-    files.sort(); // FS-ORDER: every file is checked; sorted for a stable first failure
-    // The boundary's loader: ld.rs and every file of its modules under ld/ (LD-SPLIT).
+    files.sort(); // every file is checked; sorted for a stable first failure
+    // The boundary's loader: ld.rs and every file of its modules under ld/.
     let boundary = root.join("../boundary/src");
     let (mut ld_files, mut ld_dirs) = (vec![boundary.join("ld.rs")], vec![boundary.join("ld")]);
     while let Some(d) = ld_dirs.pop() {
@@ -254,7 +254,7 @@ fn ldso_run_features_only_from_arch() {
             }
         }
     }
-    ld_files.sort(); // FS-ORDER: as above
+    ld_files.sort(); // sorted for a stable first failure
     files.extend(ld_files);
     for f in &files {
         let s = std::fs::read_to_string(f).unwrap();
@@ -309,7 +309,7 @@ fn ldso_run_as_program_at_random_bases() {
 }
 
 /// A non-secure start reads `LD_PRELOAD` (each name it cannot load gets the reference's "cannot be
-/// preloaded" line, DL-LD-PRELOAD probe) and parses the tunables; the program still runs.
+/// preloaded" line, black-box probe) and parses the tunables; the program still runs.
 /// (no spec clause: ld.so's start, plan/ph14/design.md §1 steps 3-5, D-27.14.)
 #[test]
 fn ldso_run_reads_ld_settings() {
@@ -373,7 +373,8 @@ fn ldso_run_foreign_pinned_libc_named() {
     assert!(!err.contains("not found (required by"), "the plain version error: {err}");
 }
 
-/// R14-18: a set-group-ID program (the kernel sets AT_SECURE; a supplementary group of the user, no
+/// no spec clause (threat model): a set-group-ID program (the kernel sets AT_SECURE; a supplementary
+/// group of the user, no
 /// root) started through `ld.so` sees none of the UNSECURE names, keeps everything else (near
 /// misses included), and the loader read no `LD_*` name before clearing other than `LD_PRELOAD`, the
 /// threat model's exception: its bare name `x` is looked for in the trusted directories only (the

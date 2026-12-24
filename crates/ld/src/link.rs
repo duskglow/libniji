@@ -1,4 +1,4 @@
-//! The interpreter's link invariant (L14-1, plan/ph14/design.md §0 and §1, D-27.13).
+//! The interpreter's link invariant (plan/ph14/design.md §0 and §1, D-27.13).
 //!
 //! `ld.so` relocates itself before any of its code may read an address from its data (design §1),
 //! and the relocator handles only `RelocKind::Relative` entries and RELR words. So the linked
@@ -19,7 +19,7 @@ pub const DF_TEXTREL: u64 = 0x4;
 /// `SHN_UNDEF` (ELF gABI): the section index of an undefined symbol.
 const SHN_UNDEF: u16 = 0;
 
-/// The four L14-1 facts of one linked object (counts, with the first offender of each).
+/// The four link-invariant facts of one linked object (counts, with the first offender of each).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LinkReport<'a> {
     /// The object has a dynamic array (`PT_DYNAMIC`); without one nothing else is checked.
@@ -43,15 +43,15 @@ pub struct LinkReport<'a> {
 }
 
 impl LinkReport<'_> {
-    /// Whether the object meets L14-1: dynamic, nothing undefined, nothing needed, only relative
-    /// relocations, no text relocations.
+    /// Whether the object meets the interpreter link invariant: dynamic, nothing undefined, nothing
+    /// needed, only relative relocations, no text relocations.
     #[must_use]
     pub fn holds(&self) -> bool {
         self.dynamic && self.undefined == 0 && self.needed == 0 && self.other == 0 && !self.textrel
     }
 }
 
-/// The L14-1 facts of the linked object `bytes` (the file as written by the linker).
+/// The link-invariant facts of the linked object `bytes` (the file as written by the linker).
 ///
 /// # Errors
 ///

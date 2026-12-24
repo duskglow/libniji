@@ -1,13 +1,13 @@
 //! `dlopen` searches with the program's and the caller's `DT_RUNPATH` / `DT_RPATH` `$ORIGIN`, and
-//! `RTLD_NOLOAD` by the names objects were loaded under (DL-RUNPATH; spec s27_1_c_1_1 search order,
-//! s27_1_c_7 `dlinfo`). The expected results are the reference's, probed black box on the same corpus
-//! (handoff/DL-RUNPATH.md): the program's `$ORIGIN` lists and a `$ORIGIN` name reach `dlopen`; a
+//! `RTLD_NOLOAD` by the names objects were loaded under (spec s27_1_c_1_1 search order,
+//! s27_1_c_7 `dlinfo`). The expected results are the reference's, probed black box on the same corpus:
+//! the program's `$ORIGIN` lists and a `$ORIGIN` name reach `dlopen`; a
 //! start-time library's own `DT_RUNPATH` `$ORIGIN` serves its `dlopen` calls; a library caller
 //! without lists uses the program's `DT_RPATH` and never its `DT_RUNPATH`; `DT_RUNPATH` is not used
 //! for a dependency's own needs; `RTLD_NOLOAD` finds a start-time object without `DT_SONAME` by its
 //! `DT_NEEDED` name, `ld.so` by its `PT_INTERP` path (another path to its file is not it). In a
-//! secure process `dlopen` expands the program's `$ORIGIN` only in a trusted directory (rulings
-//! #7094, #7190; no reference probe: a set-user-ID program needs root).
+//! secure process `dlopen` expands the program's `$ORIGIN` only in a trusted directory
+//! (threat model rule 2; no reference probe: a set-user-ID program needs root).
 //! Needs `cargo xtask so` and a C compiler (else SKIP).
 // ARCH(x86_64): the corpus is built with the host compiler for x86_64 and run under the x86_64 loader.
 #![cfg(target_arch = "x86_64")]
@@ -348,7 +348,7 @@ fn in_namespace(script: &str, bin: &Path, t: &str, args: &[&str]) -> String {
     secure_run(&mut cmd)
 }
 
-// Spec s27_1_c_1_1; threat model rule 2 (rulings #7094, #7190): in a secure process `dlopen` expands
+// Spec s27_1_c_1_1; threat model rule 2: in a secure process `dlopen` expands
 // the program's `$ORIGIN` only when it is a trusted directory, as the start does. The flag is set in
 // the process's own auxiliary vector (no root); the trusted directory is a default one with the
 // corpus bound over it in a user and mount namespace (`unshare -r -m`). A set-group-ID copy (the
@@ -392,7 +392,7 @@ fn secure_dlopen_origin_only_trusted() {
     let _ = std::fs::remove_dir_all(&c.dir);
 }
 
-// Spec s27_1_c_1_1; threat model rule 2 (rulings #7094, #7190): in a secure process a library
+// Spec s27_1_c_1_1; threat model rule 2: in a secure process a library
 // caller's own `$ORIGIN` (its DT_RUNPATH `$ORIGIN/lib/cdep` and a `$ORIGIN` name it opens) is
 // expanded only when the library's directory is trusted, whatever the program's directory is;
 // outside secure mode it is searched. The flag is forced as in secure_dlopen_origin_only_trusted;
@@ -445,8 +445,8 @@ fn noload_finds_objects_by_their_loaded_names() {
     c.expect("runpath", &args, &want);
 }
 
-// Spec s27_1_c_1, s27_1_c_3, s27_1_c_4 (probed on the Zen 1, Haswell-EP and Skylake-SP hosts,
-// handoff/LOADER-SMALL-PARITY.md): a start-time library's handle scope holds its dependency without
+// Spec s27_1_c_1, s27_1_c_3, s27_1_c_4 (probe-settled): a start-time library's handle scope holds
+// its dependency without
 // DT_SONAME (libcall.so needs libC.so; D-27.108); `linux-vdso.so.1` gives the vDSO's handle, whose
 // `dlsym` searches the vDSO alone and whose `dlclose` succeeds (D-27.107); a path never names it.
 #[test]

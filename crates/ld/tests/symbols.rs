@@ -1,4 +1,4 @@
-//! Symbol lookup (`niji_ld::symbols`, phase 14 DL-9, decision D-27.11) over a corpus this test builds
+//! Symbol lookup (`niji_ld::symbols`, decision D-27.11) over a corpus this test builds
 //! with the system compiler and linker: a library with several versions of one name (hidden, default,
 //! base, three versions), built with GNU, SysV and both hash styles; an unversioned stub of it; weak and
 //! strong definitions; `STB_GNU_UNIQUE` objects; and two programs whose references carry versions or none.
@@ -240,7 +240,7 @@ fn versions_bind_like_the_reference() {
 }
 
 /// Covers no spec clause (GNU symbol-versioning document; design §5): the lookup view's version names by
-/// index (kept tables, DYN-START-PARITY) are the ones a walk of `DT_VERDEF` and `DT_VERNEED` finds,
+/// index (kept tables) are the ones a walk of `DT_VERDEF` and `DT_VERNEED` finds,
 /// for every index up to past the highest, in every corpus object with version tables.
 #[test]
 fn version_names_by_index_match_the_table_walk() {
@@ -294,7 +294,7 @@ fn gnu_and_sysv_give_the_same_answers() {
 
 #[test]
 fn scope_walk_answers_as_each_object_in_order() {
-    // Trace: s27_1_g_0 (global scope order: the first object that defines the name). LD-LOOKUP-RETHINK:
+    // Trace: s27_1_g_0 (global scope order: the first object that defines the name):
     // the walk runs each GNU table's Bloom test itself and enters an object only when it passes, at
     // the hash chain; a SysV view takes the whole lookup. Every name of every object, in three scope
     // orders over GNU and SysV views, must give what asking each object's own lookup in order gives.
@@ -547,7 +547,7 @@ fn any_byte_changed_never_panics() {
 }
 
 /// Covers no spec clause (gABI hash and string tables, GNU symbol-versioning document; design §5): the
-/// lookup's fast paths (LD-LOOKUP-COST) answer as the plain ones. For every symbol of every corpus object
+/// lookup's fast paths answer as the plain ones. For every symbol of every corpus object
 /// and the installed C library (input data, when present): the name and hash read in one pass are
 /// `string` and `gnu_hash`; the in-place compare agrees with `string` for the name, the name less its last
 /// byte and the name with a byte more; and a relocation's request (the table's name, its version's origin
@@ -592,7 +592,7 @@ fn lookup_fast_paths_answer_as_the_plain_ones() {
 }
 
 /// Covers no spec clause (GNU symbol-versioning document; design §5): a relocation pass's version-name
-/// memo (`VersionMemo`, DYN-START-SPEED) answers as the walks do. One memo is shared by every corpus
+/// memo (`VersionMemo`) answers as the walks do. One memo is shared by every corpus
 /// object (string tables as keys, slots that collide, an index walked as a reference and as a
 /// definition), each symbol asked twice (a miss, then a hit): every reference's version, and the lookup
 /// of every versioned definition by its own version (the definition side of the memo).

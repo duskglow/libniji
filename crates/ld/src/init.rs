@@ -1,4 +1,4 @@
-//! Constructor and destructor order (phase 14 DL-11, plan/ph14/design.md §9, D-27.19). Pure logic
+//! Constructor and destructor order (plan/ph14/design.md §9, D-27.19). Pure logic
 //! over object indices and dynamic arrays; the boundary (`boundary/src/ld.rs`) reads the arrays and
 //! makes the calls.
 //!
@@ -9,9 +9,9 @@
 //!   needs (post-order); a dependency already being walked (a cycle) is passed over; the root is never
 //!   entered from another object and comes last. Probe-settled (tools/probe/dl/order.sh against the
 //!   reference loader: a diamond, ties between siblings, a dependency loaded through a later sibling,
-//!   two- and three-object cycles at start; DL-0b's record for a cycle opened by `dlopen`).
-//! * [`fini_order`]: the reverse of [`init_order`] over every object loaded at the time (DL-0b's
-//!   exit record: an object opened later is placed by its dependencies, not by when it was opened).
+//!   two- and three-object cycles at start, and cycles opened by `dlopen`).
+//! * [`fini_order`]: the reverse of [`init_order`] over every object loaded at the time (probe-settled:
+//!   an object opened later is placed by its dependencies, not by when it was opened).
 //! * [`hooks`]: an object's `DT_PREINIT_ARRAY` (the program's only: a shared object's is ignored, as
 //!   by the reference), `DT_INIT`, `DT_INIT_ARRAY`, `DT_FINI_ARRAY`, `DT_FINI`.
 //! * [`init_calls`] (`DT_INIT`, then `DT_INIT_ARRAY` in order) and [`fini_calls`] (`DT_FINI_ARRAY`
@@ -39,7 +39,7 @@ enum Mark {
 }
 
 /// The working storage of one [`init_order`] walk, one entry per object (the caller's, so the
-/// number of objects has no bound but the caller's memory, DL-STARTUP-OBJECTS): the object's walk
+/// number of objects has no bound but the caller's memory): the object's walk
 /// state and one frame of the walk's stack, (object, index of the next edge to look at).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Walk {
@@ -253,7 +253,7 @@ pub struct ExitWalk {
     on: bool,
     done: bool,
 }
-/// The exit-time finalisation order (story DL-EXIT-ORDER-PROBE, probe tools/probe/dl/exitorder):
+/// The exit-time finalisation order (probe `tools/probe/dl/exitorder`):
 /// units `0..n` are given in sequence order (the start-time objects in [`fini_order`], then the
 /// `dlopen`ed objects in load order); `succ(v, e)` is the `e`-th unit that `v` runs before (an
 /// object before each object it needs; each start-time object before the next), `None` past the

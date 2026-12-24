@@ -1,5 +1,5 @@
-//! Debugger rendezvous: `_r_debug`, `_dl_debug_state` (spec §27.4; plan/ph14/design.md §13, M14-9;
-//! DL-23). The values a debugger and a program read from the rendezvous; the storage and the calls
+//! Debugger rendezvous: `_r_debug`, `_dl_debug_state` (spec §27.4; plan/ph14/design.md §13).
+//! The values a debugger and a program read from the rendezvous; the storage and the calls
 //! are `niji_boundary::ld::debug`'s.
 //!
 //! The structure is `<link.h>`'s `struct r_debug` (40 bytes on LP64): `r_version`, `r_map` (the
@@ -7,7 +7,7 @@
 //! the list), `r_state`, `r_ldbase` (the loader's load address). Version 2 (`r_debug_extended`, one
 //! structure per namespace linked through `r_next`, at offset 40) extends it without changing these
 //! fields; `ld.so`'s own `_r_debug` is that 48-byte structure, with `r_next` null while there is one
-//! namespace (DL-22's `dlmopen` links the others). A program's `COPY` relocation made against a
+//! namespace (`dlmopen` links the others). A program's `COPY` relocation made against a
 //! 40-byte `_r_debug` (every program linked against the reference) has no room for `r_next`, so
 //! its copy says version 1 (D-27.62; COMPAT-36).
 

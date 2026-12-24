@@ -1,9 +1,9 @@
-//! The name every interface reports for an object, by how it was found (DL-NAME-PATH-2,
-//! duskglow/libniji#24; spec s27_1_c_6 `dladdr`, s27_1_c_7 `dlinfo`, s27_1_c_8 `dl_iterate_phdr`,
-//! s27_4_c_0 `_r_debug`). One C program finds an object by an address in it and compares the name
-//! `dladdr`, `dl_iterate_phdr`, the `dlinfo(RTLD_DI_LINKMAP)` chain and `_r_debug`'s chain give
-//! with the expected one, for a start-time library and for a `dlopen`ed one. The expected names
-//! are the reference's, probed black box (handoff/DL-NAME-PATH-2.md): through a `$ORIGIN` list the
+//! The name every interface reports for an object, by how it was found (duskglow/libniji#24;
+//! spec s27_1_c_6 `dladdr`, s27_1_c_7 `dlinfo`, s27_1_c_8 `dl_iterate_phdr`, s27_4_c_0 `_r_debug`).
+//! One C program finds an object by an address in it and compares the name `dladdr`,
+//! `dl_iterate_phdr`, the `dlinfo(RTLD_DI_LINKMAP)` chain and `_r_debug`'s chain give with the
+//! expected one, for a start-time library and for a `dlopen`ed one. The expected names are the
+//! reference's, probed black box: through a `$ORIGIN` list the
 //! program's directory is the file the kernel ran (absolute, links resolved), under `ld.so
 //! PROGRAM` the path as given after the working directory; a relative `LD_LIBRARY_PATH` or
 //! `dlopen` path is kept as given. Needs `cargo xtask so` and a C compiler (else SKIP).
@@ -228,7 +228,7 @@ fn origin_without_proc_is_ld_origin_path() {
 
 /// Every object of the process, one line each: `object|dlpi_name|dli_fname|_r_debug's
 /// l_name|dlinfo chain's l_name|map` (`map`: `dladdr1`'s `RTLD_DL_LINKMAP` is `_r_debug`'s node),
-/// after `dlopen` of each argument; then the vDSO's symbol check (DL-OBJECT-PATHS).
+/// after `dlopen` of each argument; then the vDSO's symbol check.
 const ALL: &str = r#"
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -309,7 +309,7 @@ int main(int argc, char **argv) {
 }
 "#;
 
-// Spec s27_1_c_6, s27_1_c_7, s27_1_c_8, s27_4_c_0, s27_1_c_1 (probed, handoff/DL-OBJECT-PATHS.md):
+// Spec s27_1_c_6, s27_1_c_7, s27_1_c_8, s27_4_c_0, s27_1_c_1 (probe-settled):
 // every object is named alike by `dl_iterate_phdr`, `dladdr`, `_r_debug` and `dlinfo`, and
 // `dladdr1`'s link map is its node. The name is the path it was opened by: a bare name the search
 // found (DT_NEEDED, LD_PRELOAD, `dlopen`) as the directory searched plus the name, a name with `/`

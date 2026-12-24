@@ -1,4 +1,4 @@
-//! Static TLS of the initially loaded objects (phase 14 DL-12, plan/ph14/design.md §7, R14-4,
+//! Static TLS of the initially loaded objects (plan/ph14/design.md §7,
 //! D-27.20): module IDs, the static layout with its surplus, the initial thread area (thread block,
 //! static blocks, dynamic thread vector) and the lookup `__tls_get_addr` makes.
 //!
@@ -25,20 +25,20 @@ pub const SURPLUS_FIXED: u64 = 1200;
 /// reference's `--list-tunables` default, 0x200).
 pub const OPTIONAL_STATIC_TLS: u64 = 512;
 
-/// The static TLS surplus by default (R14-4, D-27.94): 1712 bytes after the initial modules'
+/// The static TLS surplus by default (D-27.94): 1712 bytes after the initial modules'
 /// blocks, for objects loaded later that need static TLS (`DF_STATIC_TLS`, initial-exec). Objects
-/// without that flag take none: their blocks are made per thread on first access (DL-19).
+/// without that flag take none: their blocks are made per thread on first access.
 pub const SURPLUS: u64 = SURPLUS_FIXED + OPTIONAL_STATIC_TLS;
 
 /// The dtv words before the first module slot (generation, slot count).
 pub const DTV_HEADER: u64 = 2;
 
-/// [`Placed::tp_offset`] of a module that has no place in the static area (DL-19 `DL-TLS-DLOPEN`,
-/// D-27.39): a `dlopen`ed object without `DF_STATIC_TLS`, whose block each thread gets on demand at
+/// [`Placed::tp_offset`] of a module that has no place in the static area (D-27.39):
+/// a `dlopen`ed object without `DF_STATIC_TLS`, whose block each thread gets on demand at
 /// its first access. No static block lies at this offset (blocks are below the thread pointer).
 pub const NO_STATIC: i64 = i64::MAX;
 
-/// The module table's offset word for a block placed per thread on demand (DL-19): `DYNAMIC` with
+/// The module table's offset word for a block placed per thread on demand: `DYNAMIC` with
 /// the block's alignment in the low bits. A static offset is never positive, so bits 63..62 tell
 /// the two apart ([`dynamic_align`]).
 pub const DYNAMIC: u64 = 1 << 62;
@@ -101,7 +101,7 @@ pub struct Area {
 
 impl Area {
     /// This area with room in its dtv for `slots` module slots (never fewer than its own modules):
-    /// modules loaded later get their slot without moving the vector (DL-16d). Only the length
+    /// modules loaded later get their slot without moving the vector. Only the length
     /// grows; the words past the modules in use are never written at start. `None` on overflow.
     pub fn with_dtv_slots(self, slots: u64) -> Option<Area> {
         let dtv_words = DTV_HEADER.checked_add(slots.max(self.modules))?;
@@ -111,8 +111,8 @@ impl Area {
 }
 
 /// The module slots every thread's dtv has room for in place when objects can be loaded later
-/// (DL-16d, plan/ph14/dl-16-dlopen.md §5), and the module IDs whose free bits [`ModuleIds`] holds in
-/// place. Not a limit (DL-PROCESS-OBJECTS part 3, audit HL-3): a module ID past a thread's vector
+/// (plan/ph14/dl-16-dlopen.md §5), and the module IDs whose free bits [`ModuleIds`] holds in
+/// place. Not a limit: a module ID past a thread's vector
 /// gets that thread a larger one at its first access, and the IDs past these keep their free bits in
 /// the caller's words. Address space only.
 pub const MODULES_MAX: usize = 512;
@@ -120,13 +120,13 @@ pub const MODULES_MAX: usize = 512;
 /// One place of the [`Surplus`]: `[start, end)` in bytes below the thread pointer.
 pub type Place = (u64, u64);
 
-/// The static surplus's placements for modules loaded after start (DL-16d, R14-4, plan
-/// /ph14/dl-16-dlopen.md §5): first fit nearest the thread pointer, with each block's alignment.
+/// The static surplus's placements for modules loaded after start (plan/ph14/dl-16-dlopen.md §5):
+/// first fit nearest the thread pointer, with each block's alignment.
 /// Every thread's surplus has the same offsets, so a place is one offset from the thread pointer.
-/// All-zero is the empty value (it lives in the loader's zeroed mapping). DL-16 never frees a
-/// place; a failed `dlopen` takes its places back with [`Surplus::rollback`]. `S` stores the places
-/// (its length the most there can be, [`Surplus::is_full`]); a caller whose store can grow
-/// (DL-PROCESS-OBJECTS part 3) grows it through [`Surplus::store_mut`] before the next place.
+/// All-zero is the empty value (it lives in the loader's zeroed mapping). A failed `dlopen` takes
+/// its places back with [`Surplus::rollback`], and `dlclose` releases places with [`Surplus::free`].
+/// `S` stores the places (its length the most there can be, [`Surplus::is_full`]); a caller whose
+/// store can grow grows it through [`Surplus::store_mut`] before the next place.
 #[derive(Clone, Copy, Debug)]
 pub struct Surplus<S> {
     len: usize,
@@ -172,7 +172,7 @@ impl<S: AsRef<[Place]> + AsMut<[Place]>> Surplus<S> {
     }
 
     /// Free the place at `offset` from the thread pointer (what [`Surplus::place`] returned) of a
-    /// module that was unloaded (DL-17): its bytes may be placed again. The order of the other places
+    /// module that was unloaded: its bytes may be placed again. The order of the other places
     /// is kept (a later [`Surplus::rollback`] mark stays valid). False when no place is there.
     pub fn free(&mut self, offset: i64) -> bool {
         let d = offset.unsigned_abs();
@@ -216,11 +216,11 @@ impl<S: AsRef<[Place]> + AsMut<[Place]>> Surplus<S> {
     }
 }
 
-/// The TLS module IDs of modules loaded after start (DL-17, design §7: "module IDs reused after
+/// The TLS module IDs of modules loaded after start (design §7: "module IDs reused after
 /// dlclose with a generation bump"; probe `== close` C-4/C-5: the reference gives a re-opened module
 /// the ID its closed predecessor had). The lowest freed ID is handed out first, then the next unused
 /// one. All-zero is the empty value (it lives in the loader's zeroed mapping). The free bits of IDs
-/// up to [`MODULES_MAX`] are held here; those of later IDs (DL-PROCESS-OBJECTS part 3: no ceiling)
+/// up to [`MODULES_MAX`] are held here; those of later IDs (no fixed ceiling)
 /// in the caller's `more` words, bit `id - 1 - MODULES_MAX` of the set they form, which the caller
 /// grows to [`ModuleIds::words_for`] the next new ID before it asks for one.
 #[derive(Clone, Copy, Debug)]

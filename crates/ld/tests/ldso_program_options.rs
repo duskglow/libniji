@@ -1,4 +1,4 @@
-//! `ld.so [OPTION]... PROGRAM` (LDSO-RUN-PROGRAM, ld.so(8); the reference probed on a Zen 1 host,
+//! `ld.so [OPTION]... PROGRAM` (ld.so(8); black-box probed against the reference,
 //! spec/behaviour/dynlink.md "Program mode options"): the product interpreter runs a position-independent
 //! program with a shared-object dependency under each option it implements, refuses the ones it
 //! does not, and gives the reference's statuses and messages for a missing, short, directory,
@@ -364,7 +364,7 @@ fn ldso_program_files_that_are_not_dynamic_programs() {
 
 /// `--list` of a file it cannot list ends as running it does: the loading-error form, status 127,
 /// nothing on standard output.
-/// (no spec clause: ld.so(8) `--list`; the reference probed, LDSO-PROGRAM-OPTIONS-REST.)
+/// (no spec clause: ld.so(8) `--list`; black-box probed against the reference.)
 #[test]
 fn ldso_program_list_of_files_that_cannot_be_listed() {
     let Some((s, ld)) = fixture("listfiles") else { return };
@@ -400,7 +400,7 @@ int main(void) {
 /// `LD_LIBRARY_PATH`'s (the environment keeps its value), with or without `--inhibit-cache`, as the
 /// start's own search does.
 /// (no spec clause: ld.so(8) `--library-path` and `--inhibit-cache`; the reference probed: dlopen uses
-/// the option, LDSO-RUN-PROGRAM.)
+/// the option.)
 #[test]
 fn ldso_program_dlopen_after_library_path_and_inhibit_cache() {
     let Some((s, ld)) = fixture("dlopen") else { return };
@@ -482,7 +482,7 @@ fn vm_size(o: &Output, what: &str) -> u64 {
     kib.unwrap_or_else(|| panic!("{what}: no vmsize line: {s:?}"))
 }
 
-/// (no spec clause: ld.so(8) program mode; LDSO-PROGRAM-MODE-SPACE, D-27.98.) The same program,
+/// (no spec clause: ld.so(8) program mode; D-27.98.) The same program,
 /// page-, 64 KiB- and 2 MiB-aligned (`max-page-size`; separate code, so gaps between its
 /// segments), run by an exec and as `ld.so PROGRAM`, once with libniji's loader and once with the
 /// reference's, in this run: libniji's program mode adds no more address space over its exec than

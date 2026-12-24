@@ -1,7 +1,6 @@
 //! Mapping objects: the reservation, the segments, the `.bss` tail, the RELRO hook (design §3).
 //!
-//! DL-6 (D-27.14) planned a position-independent program for `ld.so PROGRAM`. DL-7 (`DL-MAP`,
-//! D-27.15) makes this the general mapper of every object: position-independent objects (`ET_DYN`:
+//! General mapper of ELF objects (D-27.14, D-27.15): position-independent objects (`ET_DYN`:
 //! programs and shared objects) anywhere, fixed-address programs (`ET_EXEC`) at their link-time
 //! addresses. The steps:
 //!
@@ -13,17 +12,17 @@
 //!    segments in address order without sharing a page; the span and the
 //!    alignment bounded; a `PT_GNU_RELRO` range inside the span.
 //! 2. [`load`] makes one `PROT_NONE` reservation of the span, aligned so the load bias is a
-//!    multiple of the largest `p_align` (honoured above the page size, L14-5), or at the fixed
+//!    multiple of the largest `p_align` (honoured above the page size), or at the fixed
 //!    address without replacing anything there; then maps each segment inside it with exactly the
 //!    protection its `p_flags` ask for, zeroes the `.bss` bytes that share the last file page and
 //!    maps zero pages for the rest. Gaps between segments stay reserved and inaccessible. The
 //!    start's mapper makes the reservation of a page-aligned object without gaps by mapping its file
-//!    over the span with the first segment's protection ([`Mapper::map_span`], LD-START-MAPS): one
+//!    over the span with the first segment's protection ([`Mapper::map_span`]): one
 //!    system call fewer, every later segment mapped over its own part.
 //! 3. On any failure everything mapped so far is unmapped (the whole reservation) before the error
 //!    returns.
 //! 4. The RELRO range is recorded in [`Loaded`]; [`Loaded::protect_relro`] applies it after
-//!    relocation (DL-10).
+//!    relocation.
 //!
 //! Pure logic: the system calls are the [`Mapper`]'s (the boundary implements it with `mmap`,
 //! `munmap` and `mprotect`; the tests with a model of an address space). The page size is a
@@ -65,7 +64,7 @@ pub enum MapError {
     BadSegments,
     /// A segment asks to be writable and executable at once (design §3).
     WriteExec,
-    /// `PT_GNU_STACK` asks for an executable stack (R14-13, DL-10): refused, never honoured.
+    /// `PT_GNU_STACK` asks for an executable stack: refused, never honoured.
     ExecutableStack,
     /// A fixed-address program's range is not free (or not in user space).
     Placement,
@@ -166,7 +165,7 @@ pub trait Mapper {
     fn unmap(&mut self, at: u64, len: u64);
     /// Whether an aligned reservation's slack (the inaccessible bytes before and after the object
     /// that over-reserving for its alignment left) may stay reserved rather than be unmapped: only
-    /// for an object that is never unmapped (the start's, DYN-START-RING), saving two system calls.
+    /// for an object that is never unmapped (at program start), saving two system calls.
     fn keeps_slack(&self) -> bool {
         false
     }
@@ -176,7 +175,7 @@ pub trait Mapper {
         false
     }
     /// Map `len` bytes of the object's file from `offset`, anywhere, private, with `prot`: the
-    /// reservation and the first segment's file pages in one call (LD-START-MAPS), for an object
+    /// reservation and the first segment's file pages in one call, for an object
     /// whose segments follow each other without a gap, each later one then mapped over its part.
     /// The default has none and fails.
     #[allow(clippy::result_unit_err)]
@@ -206,7 +205,7 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    /// Make the RELRO pages read-only (DL-10 calls this after the object's relocation; L14-8).
+    /// Make the RELRO pages read-only (called after the object's relocation).
     ///
     /// # Errors
     ///
@@ -272,7 +271,7 @@ pub fn plan<A: Arch>(elf: &Elf<'_>, page: u64) -> Result<Plan, MapError> {
 }
 
 /// [`plan`] for `elf` parsed from the first bytes of a file of `file_len` bytes (the ELF header
-/// and the program header table, LD-START-MAPS): each `PT_LOAD`'s file range is checked against
+/// and the program header table): each `PT_LOAD`'s file range is checked against
 /// `file_len` instead of being read, with the error [`plan`] gives for a range past the file's end
 /// ([`ElfError::OutOfRange`] of the segment). Every other check is [`plan`]'s, in its order.
 ///
@@ -360,7 +359,7 @@ fn plan_with<A: Arch>(elf: &Elf<'_>, page: u64, exec_stack_accepted: bool, file_
 }
 
 /// Whether program headers given as (`p_type`, `p_flags`) pairs ask for an executable stack: a
-/// `PT_GNU_STACK` with `PF_X` (R14-13). An object without `PT_GNU_STACK` does not ask.
+/// `PT_GNU_STACK` with `PF_X`. An object without `PT_GNU_STACK` does not ask.
 pub fn executable_stack(headers: impl IntoIterator<Item = (u32, u32)>) -> bool {
     headers.into_iter().any(|(t, f)| t == pt::GNU_STACK && f & PF_X != 0)
 }
@@ -470,7 +469,7 @@ fn reserve<M: Mapper>(m: &mut M, plan: &Plan) -> Result<(u64, u64), MapError> {
     Ok((base, base.wrapping_sub(plan.first)))
 }
 
-/// The reservation for `plan` made by [`Mapper::map_span`] (LD-START-MAPS): `Some(start)` when the
+/// The reservation for `plan` made by [`Mapper::map_span`]: `Some(start)` when the
 /// object is movable, aligned to the page only, and its segments (`loads`, in address order) cover
 /// the span from `plan.first` to its end without a gap, the first with file bytes mapped as whole
 /// pages (not a read-only segment's zero-filled last page). The file is mapped over the span from the
@@ -518,7 +517,7 @@ fn map_segment<M: Mapper>(m: &mut M, file: &[u8], s: &Segment, bias: u64, page: 
     let sys = |()| MapError::System;
     let file_end = at(s.file_end);
     let tail_page = page_down(file_end, page);
-    // LAYOUT-DYN-PHASE (D-X.133): partial only with real zero fill (`p_memsz > p_filesz`). A segment
+    // D-X.133: partial only with real zero fill (`p_memsz > p_filesz`). A segment
     // whose file bytes end inside a page but that has no `.bss` (every read-only segment of a linked
     // library) maps that page from the file like the others: no copy read through the caller's view of
     // the file (a page fault there whose 64 KiB window moved with the library's size) and no private page.

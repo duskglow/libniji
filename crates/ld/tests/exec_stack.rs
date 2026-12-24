@@ -1,9 +1,9 @@
-//! Objects asking for an executable stack under libniji's `ld.so` (COMPAT-19, R14-13; threat model
+//! Objects asking for an executable stack under libniji's `ld.so` (COMPAT-19; threat model
 //! loader rule 10): refused by default with a message naming the object, the program or the
 //! `dlopen` caller and the ways in; accepted under `GLIBC_TUNABLES=niji.compat.execstack=1` for a
 //! program, a start-up dependency and a `dlopen`, after which the main stack and the stacks the
 //! library made for threads, earlier and later, are executable and a caller-supplied stack is not
-//! (the COMPAT19-TUNABLE black-box probe, tools/probe/execstack); ignored in a secure process (a
+//! (black-box probe, tools/probe/execstack); ignored in a secure process (a
 //! set-group-ID program: no root); and a C nested function taken by address (a trampoline on the
 //! stack) runs only when accepted. The allowlist (COMPAT-19's amendment): a listed resolved path
 //! in a trusted vendor or administrator fragment accepts the object, an administrator's fragment
@@ -201,7 +201,7 @@ fn refused_program(o: &Output, prog: &Path, what: &str) {
     assert_eq!(result(o), (Some(127), String::new(), want), "{what}");
 }
 
-/// no spec clause (COMPAT-19, R14-13). A program linked with `-z execstack`: refused by default
+/// no spec clause (COMPAT-19). A program linked with `-z execstack`: refused by default
 /// (run directly and as `ld.so`'s argument) naming the program and both ways in; with the tunable
 /// it runs and every library-made stack is executable, whether the kernel set up the stack for it
 /// (run directly) or `ld.so` was the program the kernel started (the loader changes the main stack).
@@ -221,7 +221,7 @@ fn exec_stack_program() {
     let _ = std::fs::remove_dir_all(&c.d);
 }
 
-/// no spec clause (COMPAT-19, R14-13). A start-up dependency linked with `-z execstack`: refused by
+/// no spec clause (COMPAT-19). A start-up dependency linked with `-z execstack`: refused by
 /// default naming the dependency and the program needing it; with the tunable the program runs
 /// and every library-made stack is executable (the kernel made the program's own stack
 /// non-executable: the loader changed it). A program asking for nothing is unchanged.
@@ -237,7 +237,7 @@ fn exec_stack_dependency() {
     let _ = std::fs::remove_dir_all(&c.d);
 }
 
-/// no spec clause (COMPAT-19, R14-13). `dlopen` of a library asking for an executable stack after
+/// no spec clause (COMPAT-19). `dlopen` of a library asking for an executable stack after
 /// threads exist: by default it fails with the `dlerror` text naming the object, the caller and
 /// the ways in, and no stack changes; with the tunable it opens, and the main stack, the earlier
 /// thread's stack and the later thread's stack are executable, the caller-supplied stack is not.
@@ -256,7 +256,7 @@ fn exec_stack_dlopen() {
     let _ = std::fs::remove_dir_all(&c.d);
 }
 
-/// no spec clause (COMPAT-19, R14-13; the tunable is not honoured in a secure process, as
+/// no spec clause (COMPAT-19; the tunable is not honoured in a secure process, as
 /// COMPAT-12). A set-group-ID copy of the program asking for an executable stack, and of the
 /// program `dlopen`ing such a library, are refused with the tunable set.
 #[test]
@@ -345,7 +345,7 @@ int main(int argc, char **argv) {
     let _ = std::fs::remove_dir_all(&c.d);
 }
 
-// The allowlist (COMPAT-19's amendment, owner ruling 2026-11-20). Its directories are system
+// The allowlist (COMPAT-19, D-27.66). Its directories are system
 // paths owned by root, so each case runs in a new user and mount namespace (`contain::user_ids`,
 // where the user is root and may change owners within its subordinate ids) with a writable
 // overlay on `/etc` and `/usr/lib` and the object on a fresh tmpfs. In the namespace, root is the
@@ -694,7 +694,7 @@ fn exec_stack_allowlist_start() {
 }
 
 /// no spec clause (COMPAT-19 amendment: read only on the `PT_GNU_STACK` executable branch; cost
-/// none on a normal start, ruling #6941). Traced in the namespace, with a trusted object directory
+/// none on a normal start). Traced in the namespace, with a trusted object directory
 /// holding the program and the library and both fragment directories present: a start and a
 /// `dlopen` of a library asking for nothing name no fragment directory; the refused `dlopen` of the unlisted `libx.so` reads both (the
 /// control: the trace sees the reads when they happen).
@@ -746,7 +746,7 @@ if [ \"$d\" != /dev ]; then mount -t tmpfs -o mode=0755 t \"$d\"; touch \"$t\"; 
 mount --bind \"$D/log.sock\" \"$t\"
 ";
 
-/// no spec clause (TRUSTED-FILES-DESIGN F3: an ignored fragment or fragment directory is
+/// no spec clause (an ignored fragment or fragment directory is
 /// reported, D-X.254/D-X.271; the rule is unchanged). With the control accepted and silent, a
 /// fragment of another owner or writable by group or others, and a fragment directory owned by
 /// another user or writable by others, each still refuse the object and make exactly one record

@@ -1,4 +1,4 @@
-//! `ldconfig`'s engine (spec §31.2; plan/utilities.md UTIL-3) over an in-memory file system: the configuration
+//! `ldconfig`'s engine (spec §31.2; plan/utilities.md) over an in-memory file system: the configuration
 //! reader, the link rule, determinism and a seeded fuzz loop over configuration files. The transcripts
 //! (validation/transcripts/ldconfig/) compare the same engine with the reference; these tests reach what a
 //! transcript cannot: include cycles (a deliberate difference), listing order, and many random inputs.
@@ -456,7 +456,7 @@ fn dangling_links_are_removed_unless_x_or_development_links() {
     assert_eq!(text(&o.err).matches("Cannot stat").count(), 2, "{}", text(&o.err));
 }
 
-/// s31_2_g_5 (probe LDCONFIG-QUIET, plain and -v on a merged-/usr root): the scan's diagnostics (a directory
+/// s31_2_g_5 (black-box probe, plain and -v on a merged-/usr root): the scan's diagnostics (a directory
 /// missing, unreadable or reached again, `/usr/lib` after `/lib` included, the dynamic linker in a scanned directory)
 /// are printed only with -v; an unreadable configuration file and a hwcap line are reported either way; the cache
 /// and the status are the same with and without -v. Defects caught: a plain run that prints a diagnostic (the
@@ -518,8 +518,8 @@ fn hwcaps_subdirectories_get_no_links_and_name_the_file() {
     assert!(text(&o.out).contains("/opt/l/glibc-hwcaps/x86-64-v3: (hwcap: \"x86-64-v3\") (from /etc/ld.so.conf:1)\n\tlibz.so.1 -> libz.so.1.2\n"));
 }
 
-/// s31_2_i_2, LDCONFIG-LIMITS (owner ruling: no artificial caps): a 3 MiB `ld.so.conf` (old cap 1 MiB, the rest
-/// was ignored silently) is read whole: its last line's directory is scanned and its library gets its link.
+/// s31_2_i_2 (no artificial caps): a 3 MiB `ld.so.conf` is read whole so its last line's directory
+/// is scanned and its library gets its link.
 #[test]
 fn a_large_configuration_is_read_to_its_last_line() {
     let mut m = base();
@@ -535,8 +535,8 @@ fn a_large_configuration_is_read_to_its_last_line() {
     assert_eq!(m.get("/opt/last/liblast.so.1"), Some(&Node::Link(b"liblast.so.1.0".to_vec())), "a_large_configuration: the last directory is scanned");
 }
 
-/// s31_2_i_2, LDCONFIG-LIMITS (ruling #5594: running out of memory is a clean error): a configuration file the file
-/// system cannot read for want of memory ends the run with `out of memory`, exit 1; it is not skipped like a missing
+/// s31_2_i_2 (running out of memory is a clean error): a configuration file the file system cannot
+/// read for want of memory ends the run with `out of memory`, exit 1; it is not skipped like a missing
 /// file.
 #[test]
 fn a_configuration_read_out_of_memory_ends_the_run() {
@@ -546,8 +546,8 @@ fn a_configuration_read_out_of_memory_ends_the_run() {
     assert_eq!((o.status, text(&o.err)), (1, "ldconfig: out of memory\n".to_string()), "a_configuration_read_out_of_memory");
 }
 
-/// s31_2_i_2, s31_2_i_3, LDCONFIG-LIMITS: 70000 configured directories (old cap 65536, the rest ignored with a
-/// message) are all kept, in order; one named again at the end is still found as a duplicate of its first line.
+/// s31_2_i_2, s31_2_i_3: 70000 configured directories are all kept in order; one named again at the
+/// end is still found as a duplicate of its first line.
 #[test]
 fn many_configured_directories_are_all_kept() {
     const N: usize = 70_000;
@@ -574,8 +574,7 @@ fn many_configured_directories_are_all_kept() {
     );
 }
 
-/// s31_2_g_1, s31_2_g_5, LDCONFIG-LIMITS: 100 glibc-hwcaps subdirectories (old cap 64 distinct names, the cache was
-/// not written) all go into the cache, each with its name.
+/// s31_2_g_1, s31_2_g_5: 100 glibc-hwcaps subdirectories all go into the cache, each with its name.
 #[test]
 fn many_hwcaps_subdirectories_reach_the_cache() {
     let mut m = base();
@@ -614,7 +613,7 @@ fn listing_order_changes_nothing() {
 
 /// s31_2_c_1, s31_2_g_4 (probe: validation/transcripts/ldconfig/foreign-class.transcript): i386 and x32 objects are
 /// linked and recorded with their own type's flags. Same soname, different types in one directory (the reference's
-/// warning and flags there follow its directory order; pending record UTIL-LDCONFIG-5-1): the highest version wins
+/// warning and flags there follow its directory order): the highest version wins
 /// the link and the entry carries the winner's type, and the other-type file is reported, in either listing order.
 #[test]
 fn foreign_class_objects_are_recorded_with_their_type() {

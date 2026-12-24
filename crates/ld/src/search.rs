@@ -1,9 +1,9 @@
-//! Library search (plan/ph14/design.md §4, phase 14 DL-8, D-27.16; clause s27_1_c_1_1): the order
+//! Library search (plan/ph14/design.md §4, D-27.16; clause s27_1_c_1_1): the order
 //! for a name without `/` (`DT_RPATH` of the requester and its loaders when the requester has no
 //! `DT_RUNPATH`, `LD_LIBRARY_PATH`, the requester's `DT_RUNPATH`, the cache, the default
 //! directories), the dynamic string tokens, the `glibc-hwcaps` subdirectories and libniji's pinned
-//! sonames (R14-3 (a)), with the secure-mode rules of spec/security/threat-model.md "The dynamic
-//! loader" (rules 1, 2, 3, 5 and 9; R14-15, R14-18).
+//! sonames, with the secure-mode rules of spec/security/threat-model.md "The dynamic loader"
+//! (rules 1, 2, 3, 5 and 9).
 //!
 //! Pure logic without allocation: [`search`] hands each candidate path, in order, to a callback that
 //! tries to open it and says whether it found a usable object. The boundary (`boundary/src/ld.rs`)
@@ -14,7 +14,7 @@ use crate::cache::Cache;
 use core::ops::ControlFlow;
 use niji_rt::cpu::Features;
 
-/// The compile-time installation prefix (R14-3 (a)): `NIJI_PREFIX` when the build sets it, else `/`
+/// The compile-time installation prefix: `NIJI_PREFIX` when the build sets it, else `/`
 /// (the sole-libc layout, where the cache is `/etc/ld.so.cache` and the system directories are the
 /// default ones).
 pub const PREFIX: &str = match option_env!("NIJI_PREFIX") {
@@ -75,18 +75,18 @@ const fn joined<const N: usize>(prefix: &str, sub: &[u8]) -> [u8; N] {
     out
 }
 
-/// The cache below the prefix ([`prefixed`], R14-3 (a)): `<prefix>/etc/ld.so.cache`.
+/// The cache below the prefix ([`prefixed`]): `<prefix>/etc/ld.so.cache`.
 pub const CACHE_FILE: &[u8] = b"etc/ld.so.cache";
 
 /// Every configuration file the interpreter reads below its prefix. The product build's interpreter
-/// trace (`tools/hottext/ldso_trace.sh`, LDSO-TRACE-PREFIX) points each of these paths of the build's
+/// trace (`tools/hottext/ldso_trace.sh`) points each of these paths of the build's
 /// prefix at a file that does not exist, so no trace reads the host's: a file the loader opens below
 /// the prefix belongs in this list.
 pub const CONFIG_FILES: &[&[u8]] = &[PRELOAD_FILE, CACHE_FILE];
 
-/// The directory below the prefix that holds libniji's libraries (R14-3 (a)): `NIJI_LIBDIR` when
+/// The directory below the prefix that holds libniji's libraries: `NIJI_LIBDIR` when
 /// the build sets it, else `lib`. The reference packages set `usr/lib/x86_64-linux-gnu`, the
-/// multiarch directory of their sysroot (docs/install-packages.md, RELEASE-PACKAGING-DEB).
+/// multiarch directory of their sysroot (docs/install-packages.md).
 pub const LIBDIR: &str = match option_env!("NIJI_LIBDIR") {
     Some(d) => d,
     None => "lib",
@@ -95,13 +95,13 @@ pub const LIBDIR: &str = match option_env!("NIJI_LIBDIR") {
 /// The longest path the loader builds (Linux `PATH_MAX`, NUL included); a longer candidate is skipped.
 pub const PATH_MAX: usize = 4096;
 
-/// libniji's own sonames besides the loader (R14-3 (a), threat model rule 9): libc, libm and the
-/// placeholder libraries (DL-1). They resolve to `<prefix>/<libdir>` ([`LIBDIR`]) before any search.
+/// libniji's own sonames besides the loader (threat model rule 9): libc, libm and the
+/// placeholder libraries. They resolve to `<prefix>/<libdir>` ([`LIBDIR`]) before any search.
 pub const PINNED: &[&str] =
     &["libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libutil.so.1", "libanl.so.1", "libc_malloc_debug.so.0"];
 
 /// How a candidate path came to be tried ([`search`]'s second argument to its callback): the
-/// binding guard (TRUSTED-FILES-DESIGN section 4) judges a candidate by where the name led to it.
+/// binding guard judges a candidate by where the name led to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Via {
     /// A path the program or the environment named: a name with `/`, a `DT_RPATH`, `DT_RUNPATH` or
@@ -182,7 +182,7 @@ pub struct Scope<'a> {
 /// What the search may use besides the requester chain.
 #[derive(Clone, Copy, Debug)]
 pub struct Ctx<'a> {
-    /// `AT_SECURE` (R14-18): no environment input, no relative or empty element, `$ORIGIN` only in
+    /// `AT_SECURE`: no environment input, no relative or empty element, `$ORIGIN` only in
     /// a trusted directory.
     pub secure: bool,
     /// `LD_LIBRARY_PATH` (ignored in secure mode).
@@ -226,7 +226,7 @@ pub enum CacheRef<'a> {
     /// A cache read on first use: the cell that keeps it and the function that reads it (the
     /// file's bytes and their reader; `None` when there is none). A plain function and a cell, not
     /// a closure object: a `dyn Fn` puts a vtable in the loader's relocated data, which every
-    /// program start pays for in self-relocation (DL-START-SEARCH-3).
+    /// program start would pay for in self-relocation.
     Lazy(&'a LazyCache<'a>, fn() -> Option<(&'a [u8], Cache<'a>)>),
 }
 
@@ -234,8 +234,8 @@ pub enum CacheRef<'a> {
 /// cache read: its bytes, kept so the caller can release them (empty when there is no cache), and its
 /// reader. A pair rather than an `Option` of one: the empty cell is then the bytes' null address, a
 /// word `OnceCell::new` writes, so code reading the bytes of an empty cell never branches on memory
-/// left unwritten (valgrind's memcheck reported the speculated read of a nested `Option`'s payload at
-/// every program start, VALGRIND-DBG-RODATA).
+/// left unwritten (avoiding a speculated read of a nested `Option`'s uninitialised payload under
+/// valgrind memcheck).
 pub type LazyCache<'a> = core::cell::OnceCell<(&'a [u8], Option<Cache<'a>>)>;
 
 impl<'a> CacheRef<'a> {
@@ -308,7 +308,7 @@ pub fn pinned(name: &[u8]) -> bool {
 }
 
 /// Whether `dir` is a trusted directory (threat model rule 5): `<prefix>/<libdir>` and, when the prefix
-/// is `/`, exactly the default directories [`Arch::SYSTEM_DIRS`] (owner #4237). A trailing `/` is
+/// is `/`, exactly the default directories [`Arch::SYSTEM_DIRS`]. A trailing `/` is
 /// ignored.
 pub fn trusted<A: Arch>(dir: &[u8]) -> bool {
     let dir = match dir {
@@ -526,7 +526,7 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
         if let Some(log) = ctx.libs_log {
             log_pinned(log, name);
         }
-        // R14-3 (a): LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
+        // LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
         // `<prefix>/<libdir>` only, never the cache, RPATH/RUNPATH or another default directory.
         if env_path.is_some_and(|p| {
             log_list(ctx, b"LD_LIBRARY_PATH", p);
@@ -568,7 +568,7 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
         }
     }
     // The default directories: the system's when the prefix is `/` (they include `/lib`), else
-    // `<prefix>/<libdir>` only (R14-3 (a)).
+    // `<prefix>/<libdir>` only.
     log_list(ctx, b"the default directories", b"");
     if PREFIX == "/" {
         return A::SYSTEM_DIRS.iter().any(|d| in_dir(d.as_bytes(), name, ctx, &mut path, Via::Default, try_open));

@@ -1,9 +1,9 @@
 //! No fixed room for the paths and dependency lists of the objects a process holds
-//! (DL-PROCESS-OBJECTS part 1, audit HL-5; dlopen(3) states no limit on either). One `dlopen` of
+//! (dlopen(3) states no limit on either). One `dlopen` of
 //! `libroot.so` adds `N` + 1 objects found in a directory whose path is over 1000 bytes long, so
-//! their paths take well over the 128 KiB the path arena once held (its spans land in later
-//! generations); each library `k` needs every library after it, so the dependency lists hold about
-//! `N^2 / 2` entries, well over the 16 Ki the arena once held. `dladdr` (`dli_fname`),
+//! their paths exceed the first 128 KiB path-arena generation (spilling into later generations);
+//! each library `k` needs every library after it, so the dependency lists hold about
+//! `N^2 / 2` entries (spilling past the initial 16 Ki arena). `dladdr` (`dli_fname`),
 //! `dl_iterate_phdr` (`dlpi_name`) and the link-map chain (`l_name`) must give each object's full
 //! path; `dlclose` and a second load of the same set (spans written again) must do the same.
 //! Part 2 (the object tables): 2000 objects at once, past the tables' first generation of 512
@@ -262,7 +262,7 @@ fn dlopen_process_objects_out_of_memory_is_clean() {
     eprintln!("dlopen under limits: {refused} refused ({reasons:?}), {ran} ran");
 }
 
-/// Each library of the object-table corpus (DL-PROCESS-OBJECTS part 2): `KIND` `t` (a top, needing
+/// Each library of the object-table corpus: `KIND` `t` (a top, needing
 /// `libbase.so`), `b` (a base), `q` (one of the hub's dependencies) or `h` (the hub). Its
 /// constructor registers its own marker with the program, its destructor reports it.
 const MANY_LIB: &str = r#"
@@ -513,8 +513,8 @@ fn many_corpus() -> Option<(Scratch, PathBuf, PathBuf)> {
 /// top's finaliser before its base's and leaves no closed object listed or found; 500 more pairs
 /// load, the first in the freed slots at the top (libniji). One `dlopen` of a hub adds 601 objects and its `dlclose`
 /// finalises them all, the hub first, then in reverse constructor order. At exit the 2000 objects
-/// left are finalised once each, in load order with each top before its base (DL-EXIT-ORDER-PROBE),
-/// as under the reference (probe of this program, DL-PROCESS-OBJECTS-2 handoff).
+/// left are finalised once each, in load order with each top before its base,
+/// as under the reference (black-box probed).
 #[test]
 fn dlopen_process_objects_past_the_old_object_tables() {
     let Some((_top, d, prog)) = many_corpus() else { return };
@@ -537,7 +537,7 @@ fn dlopen_process_objects_past_the_old_object_tables() {
     .concat();
     let (head, exit) = out.split_once("exit\n").unwrap_or((&out, ""));
     assert_eq!(head, want, "the object tables past 512 objects");
-    // The pairs left in load order (the even pairs below 1000, then 1000..1500; DL-EXIT-ORDER-PROBE),
+    // The pairs left in load order (the even pairs below 1000, then 1000..1500),
     // each top before the base it needs, whatever slot each took.
     let want_exit: Vec<String> = (0..1000).step_by(2).chain(1000..1500).flat_map(|k| [format!("x t {k}"), format!("x b {k}")]).collect();
     let got: Vec<&str> = exit.lines().collect();
@@ -545,12 +545,12 @@ fn dlopen_process_objects_past_the_old_object_tables() {
     assert!(got.len() == want_exit.len() && first.is_none(), "exit finalisers: {} of {}, first difference at {first:?}: {:?}", got.len(), want_exit.len(), first.map(|i| (got[i], &want_exit[i])));
     // libniji reuses the freed slots at the top of the tables (the D-27 dlclose record: a new set
     // starts at the top): pair 999, closed last, held the top two, and pair 1000 takes them. The
-    // holes below the top stay unused (DL-PROCESS-OBJECTS-2 handoff, a later story's).
+    // holes below the top stay unused.
     let reused: usize = err.split("reused ").nth(1).and_then(|s| s.split(' ').next()).and_then(|s| s.parse().ok()).unwrap_or(0);
     assert!(reused >= 2, "slot reuse at the top: {err}");
 }
 
-/// The churn program (DL-SLOT-REUSE): `argv` = the directory, `K`, `N`, readers (0 or 1). `N`
+/// The churn program: `argv` = the directory, `K`, `N`, readers (0 or 1). `N`
 /// opens of `libq<i % M>.so` (each needs its own `libd<i % M>.so`: a set of two), keeping the last
 /// `K` open and closing the oldest (first in, first out: every close leaves a hole below the
 /// top). Each open checks its function, `dladdr`'s path and, without readers, every 97th open,
@@ -769,7 +769,7 @@ int main(int argc, char **argv) {
 }
 "#;
 
-/// no spec clause (ruling #5651's reader wait, D-27.74; DL-SLOT-REUSE #7380): with the table's top
+/// no spec clause (reader wait, D-27.74): with the table's top
 /// past three quarters of the 512 slots in place (200 pairs held), one retired object behind a
 /// reader stalled inside a walk is enough for the next `dlopen` to wait for the readers (the main
 /// thread is seen asleep after the first open/close pair): the wait, not the growth past 512 its

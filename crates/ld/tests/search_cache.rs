@@ -1,7 +1,7 @@
-//! Library search, the cache reader and `--list` (phase 14 DL-8, plan/ph14/design.md §4 and §19,
+//! Library search, the cache reader and `--list` (plan/ph14/design.md §4 and §19,
 //! D-27.16): the search order with recorded candidate paths, the secure-mode rules of
 //! spec/security/threat-model.md "The dynamic loader" that concern search (rules 1, 2, 3, 5, 9 and
-//! 11; R14-15), the cache reader over hand-built files (Appendix D.3) and a corrupt-cache corpus, and
+//! 11), the cache reader over hand-built files (Appendix D.3) and a corrupt-cache corpus, and
 //! the built `ld.so --list` against the reference loader's for objects that are not libniji's.
 //!
 //! Clause: s27_1_c_1_1 (path search order). Pure tests take `Native` as an x86_64 table and say so;
@@ -81,7 +81,7 @@ fn candidates(name: &str, chain: &[Scope<'_>], c: &Ctx<'_>) -> Vec<String> {
 
 const FLAGS: u32 = <Native as Arch>::CACHE_FLAGS;
 
-/// s27_1_c_1_1 (the cache step), Appendix D.3.1/D.3.3, owner #940: entries of another architecture are skipped; the best
+/// s27_1_c_1_1 (the cache step), Appendix D.3.1/D.3.3: entries of another architecture are skipped; the best
 /// supported hwcaps entry before the first plain one wins; else the plain one. x86_64 table.
 #[test]
 fn cache_lookup_arch_flag_and_hwcaps() {
@@ -127,7 +127,7 @@ fn cache_numeric_compare_and_sorted_search() {
 }
 
 /// s27_1_c_1_1 (the cache step), threat model rule 5: a truncated or corrupted cache is "no cache" or "not found", never a crash
-/// or a read outside the file; old and compat files are not read (#941).
+/// or a read outside the file; old and compat files are not read.
 #[test]
 fn cache_corrupt_corpus_refused() {
     let f = cache_file(&[(FLAGS, "liba.so.1", "/x/liba.so.1", Some(0)), (FLAGS, "liba.so.1", "/y/liba.so.1", None)], &["x86-64-v2"]);
@@ -244,7 +244,7 @@ fn search_secure_rules() {
     assert!(!got.iter().any(|p| p.contains("/tmp/evil")), "secure: $ORIGIN in an untrusted directory is not used: {got:?}");
     assert_eq!(got.first().map(String::as_str), Some(format!("/abs/{}/libq.so.1", Native::LIB).as_str()));
     if PREFIX == "/" {
-        // Owner #4237: for prefix `/` the trusted directories are exactly the default ones.
+        // For prefix `/` the trusted directories are exactly the default ones.
         assert!(Native::SYSTEM_DIRS.iter().all(|d| search::trusted::<Native>(d.as_bytes())), "every default directory is trusted");
         for t in ["/lib64", "/usr/lib64", "/usr/local/lib", "/lib/x86_64-linux-gnu/sub"] {
             assert!(!search::trusted::<Native>(t.as_bytes()), "{t} is not a default directory, so not trusted");
@@ -314,7 +314,7 @@ fn search_secure_rejects_traversal_and_non_leading_origin() {
     assert!(search::expand::<Native>(b"sub/libfoo.so", Some(b"/opt/b"), &plain, &mut out));
 }
 
-/// s27_1_c_1_1, R14-3 (a), threat model rule 9: libniji's sonames resolve to `<prefix>/<libdir>` only (never
+/// s27_1_c_1_1, threat model rule 9: libniji's sonames resolve to `<prefix>/<libdir>` only (never
 /// RPATH, RUNPATH or the cache); LD_LIBRARY_PATH may override outside secure mode only.
 #[test]
 fn search_pinned_sonames() {
@@ -324,7 +324,7 @@ fn search_pinned_sonames() {
     let mut own = search::PathBuf::default();
     assert!(search::own_lib(b"libc.so.6", &mut own));
     let own = String::from_utf8(own.as_bytes().to_vec()).unwrap();
-    // The build-time layout (RELEASE-PACKAGING-DEB): `<NIJI_PREFIX>/<NIJI_LIBDIR>/NAME`, one `/`
+    // The build-time layout: `<NIJI_PREFIX>/<NIJI_LIBDIR>/NAME`, one `/`
     // between the parts; the default build (`/`, `lib`) keeps `/lib/libc.so.6`.
     let want = format!("{}/{}/libc.so.6", PREFIX.trim_end_matches('/'), search::LIBDIR.trim_matches('/'));
     assert_eq!(own, want, "pinned path is <prefix>/<libdir>/name");
@@ -343,7 +343,7 @@ fn search_pinned_sonames() {
     assert_eq!(candidates("libc.so.6", &[s], &ctx(false, Some(b"/env"), Some(&c))), ["/env/libc.so.6".to_string(), own]);
 }
 
-/// s27_1_c_1_1 (the cache step; a cache read on first use, DL-START-SEARCH-3): the cell is read at most
+/// s27_1_c_1_1 (the cache step; lazy cache read on first use): the cell is read at most
 /// once, keeps the bytes for the caller to release (none when there is no cache), and its empty state
 /// takes no tag of its own: it is the bytes' address, a word every state writes, so the start-up loader's
 /// release of an unread cache reads no unwritten stack memory (valgrind's memcheck reported a branch on a
@@ -438,7 +438,7 @@ fn list_matches_reference() {
     assert_eq!(err(&got), err(&want_list), "--list: the missing-dependency message differs from the reference");
 }
 
-/// The interpreter's line in a list (DL-TRACE-INTERP; spec/behaviour/dynlink.md "Trace lists"): listed only
+/// The interpreter's line in a list (spec/behaviour/dynlink.md "Trace lists"): listed only
 /// when an object names the interpreter in DT_NEEDED (by soname or path), at its breadth-first place, the
 /// vDSO's line after it when it comes first; libniji's libc and libm name it after their own needs, where
 /// the reference's do; no DT_NEEDED at all is `statically linked`, status 0. Every entry point (kernel
@@ -700,8 +700,8 @@ fn platform_is_haswell_only_for_intel_from_v3() {
     assert_eq!(out.as_bytes(), b"/lib/x86_64");
 }
 
-/// (no spec clause: R14-3 (a)) The preload file the start opens is `<prefix>/etc/ld.so.preload`; the path made when the loader
-/// is built (`PRELOAD_PATH`, DYN-START-FAULTS-REST) is the run-time join `prefixed` makes, NUL included.
+/// (no spec clause) The preload file the start opens is `<prefix>/etc/ld.so.preload`; the compile-time
+/// path (`PRELOAD_PATH`) matches the run-time join `prefixed` makes, NUL included.
 #[test]
 fn preload_path_is_the_prefixed_join() {
     let mut p = search::PathBuf::default();
@@ -710,7 +710,7 @@ fn preload_path_is_the_prefixed_join() {
     assert_eq!(search::PRELOAD_PATH.iter().filter(|&&b| b == 0).count(), 1, "one NUL, at the end");
 }
 
-/// The loader's own files under the trust rules (TRUSTED-FILES-DESIGN F1/F2, D-X.254; threat model
+/// The loader's own files under the trust rules (D-X.254; threat model
 /// loader rule 5): `/etc/ld.so.cache` and `/etc/ld.so.preload` are used only when they pass the
 /// verdict (a regular file, an owner the process admits, not writable by group or others); a file
 /// that fails it is treated as absent (the search starts from the default directories, nothing is
@@ -859,7 +859,7 @@ mod files_trust {
         (o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned())
     }
 
-    /// no spec clause (TRUSTED-FILES-DESIGN F1; threat model loader rule 5). The cache a program finds
+    /// no spec clause (threat model loader rule 5). The cache a program finds
     /// its dependency through: used when root-owned and not writable by others; ignored (the search
     /// then starts from the default directories, where the dependency is not) when it is mode 0666, a
     /// FIFO (never waited for), a directory, owned by another user, or fails its parse; each ignored
@@ -898,7 +898,7 @@ mod files_trust {
         let _ = std::fs::remove_dir_all(&c.d);
     }
 
-    /// no spec clause (TRUSTED-FILES-DESIGN F1, D-X.254 M1: a secure process admits the root-owned only).
+    /// no spec clause (D-X.254 M1: a secure process admits the root-owned only).
     /// A program started set-group-ID (AT_SECURE) with a cache owned by the user it runs as: the cache
     /// is ignored, one record, the dependency not found.
     #[test]
@@ -986,7 +986,7 @@ mod files_trust {
         let _ = std::fs::remove_dir_all(&c.d);
     }
 
-    /// no spec clause (TRUSTED-FILES-DESIGN F2; threat model loader rule 1). The preload file naming
+    /// no spec clause (threat model loader rule 1). The preload file naming
     /// a library: preloaded when root-owned and not writable by others; nothing is preloaded, and one
     /// record names `/etc/ld.so.preload` and the reason, when it is mode 0666, owned by another user,
     /// a FIFO or a directory; empty or missing: nothing preloaded, no record.

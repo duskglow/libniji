@@ -302,7 +302,7 @@ impl<A: Arch, F: Fs> Run<'_, A, F> {
             let next = cands.iter().skip(i).position(|c| c.0 != *soname).map_or(cands.len(), |k| i.saturating_add(k));
             // Files of one soname but different ELF types (a native and a foreign-class object): the highest
             // version still wins and the entry carries its type; each other-type file is reported, whatever order
-            // the directory lists them in (pending record UTIL-LDCONFIG-5-1).
+            // the directory lists them in.
             for (_, other, f) in cands.get(i.saturating_add(1)..next).unwrap_or_default() {
                 if f != flags {
                     r.err.bytes(self.me).bytes(b": libraries ").bytes(other).bytes(b" and ").bytes(winner);

@@ -1,4 +1,4 @@
-//! Preloaded objects under libniji's `ld.so` (DL-LD-PRELOAD; ld.so(8) "LD_PRELOAD" and
+//! Preloaded objects under libniji's `ld.so` (ld.so(8) "LD_PRELOAD" and
 //! "/etc/ld.so.preload"; plan/ph14/threat-model-draft.md rule 1; spec/behaviour/dynlink-preload.md,
 //! the reference probe): `LD_PRELOAD` objects interpose on the program's dependencies and on libc,
 //! `dlsym(RTLD_NEXT, ...)` from a preload reaches libc's definition, the constructor order, an object
@@ -137,12 +137,12 @@ const PLAIN: &str = "ctor dep\nctor prog\nf=2 strlen=4\n";
 /// runs after the program's dependency's (no edge from the program to a preload).
 const PRE: &str = "ctor dep\nctor pre\nctor prog\nf=1 strlen=1004\n";
 
-/// The reference's line for a preload that cannot be loaded (DL-LD-PRELOAD probe).
+/// The reference's line for a preload that cannot be loaded (black-box probe).
 fn ignored(name: &str, from: &str, reason: &str) -> String {
     format!("ERROR: ld.so: object '{name}' from {from} cannot be preloaded ({reason}): ignored.\n")
 }
 
-/// s27_1_g_0, s27_1_c_3 (global scope order; RTLD_NEXT), ld.so(8) LD_PRELOAD; the DL-LD-PRELOAD probe's
+/// s27_1_g_0, s27_1_c_3 (global scope order; RTLD_NEXT), ld.so(8) LD_PRELOAD; black-box probed
 /// order and scope facts (spec/behaviour/dynlink-preload.md). A preload interposes on the program's dependency and
 /// on libc, its `dlsym(RTLD_NEXT, "strlen")` reaches libc's, constructors run dependencies first
 /// with later preloads after earlier ones' dependencies; names by path, bare (the program's search),
@@ -177,7 +177,7 @@ fn preload_interposes_and_reaches_next() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// (no spec clause: ld.so(8) LD_PRELOAD; DL-LD-PRELOAD probe of the reference's texts.) An object
+/// (no spec clause: ld.so(8) LD_PRELOAD; black-box probe of the reference's texts.) An object
 /// that cannot be preloaded (missing, a short non-ELF file, a directory, a truncated ELF file) gets
 /// the reference's line, in order, and the program runs without it.
 #[test]
@@ -252,7 +252,7 @@ fn secure_preload_only_trusted_set_user_id() {
     let _ = (std::fs::remove_dir_all(&d), std::fs::remove_dir_all(&tmp));
 }
 
-/// (no spec clause: ld.so(8) "/etc/ld.so.preload"; DL-LD-PRELOAD probe of the file's syntax and
+/// (no spec clause: ld.so(8) "/etc/ld.so.preload"; black-box probe of the file's syntax and
 /// order.) The preload file's names load after the `LD_PRELOAD` ones and before the program's
 /// dependencies; spaces, tabs, newlines and colons separate, `#` comments to the end of its line
 /// (glued to a name too), no final newline needed; a missing one gets the line naming the file.

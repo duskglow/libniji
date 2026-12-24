@@ -1,8 +1,8 @@
-//! `ld.so`'s start decisions (phase 14 DL-6, plan/ph14/design.md §1 steps 3 to 5, D-27.14). Pure
+//! `ld.so`'s start decisions (plan/ph14/design.md §1 steps 3 to 5, D-27.14). Pure
 //! logic over words and byte strings the boundary (`boundary/src/ld.rs`) reads from the initial
 //! stack; nothing here touches memory it was not given.
 //!
-//! * [`secure`]: secure mode is `AT_SECURE` only (owner approval #2661, spec/security/threat-model.md
+//! * [`secure`]: secure mode is `AT_SECURE` only (spec/security/threat-model.md
 //!   "Who clears, and when"). The boundary removes `rt::start::UNSECURE` from the environment array
 //!   before [`ld_env`] reads any `LD_*` name.
 //! * [`program`]: the program the kernel mapped (`AT_PHDR`, `AT_PHNUM`, `AT_PHENT`, `AT_ENTRY`),
@@ -12,13 +12,12 @@
 //!   loader mapped instead of the loader itself.
 //! * [`ld_env`], [`preload_names`]: the `LD_*` settings, read once.
 //! * [`preload_file_names`], [`preload_rule`], [`preload_mode_admits`], [`preload_ignored`]: the
-//!   preloaded objects (DL-LD-PRELOAD): the preload file's syntax, the secure-mode rule for each
-//!   name (threat model rule 1) and the "cannot be preloaded" diagnostic.
+//!   preloaded objects: the preload file's syntax, the secure-mode rule for each name (threat model
+//!   rule 1) and the "cannot be preloaded" diagnostic.
 //! * [`bias`]: the mapped program's load bias, from `PT_PHDR` or, without one, its ELF header.
-//! * [`needs_objects`]: whether a dynamic array names a `DT_NEEDED` object (loading dependencies
-//!   comes with DL-8; until then such a program is refused).
-//! * [`private`]: the C library's private start interface (`NIJI_PRIVATE`, design §14, L14-10,
-//!   D-27.22): the build tag both products carry, [`private::StartInfo`] and the lookup of
+//! * [`needs_objects`]: whether a dynamic array names a `DT_NEEDED` object.
+//! * [`private`]: the C library's private start interface (`NIJI_PRIVATE`, design §14, D-27.22):
+//!   the build tag both products carry, [`private::StartInfo`] and the lookup of
 //!   `__niji_libc_early_init` with the tag check.
 
 use niji_kernel::auxv::AuxRead;
@@ -72,7 +71,7 @@ impl StartError {
     }
 }
 
-/// Secure mode: `AT_SECURE` present and non-zero, and nothing else (owner approval #2661; the
+/// Secure mode: `AT_SECURE` present and non-zero, and nothing else (the
 /// hosted rule on real and effective IDs stays in the tests). The same rule as libc's start.
 pub fn secure(aux: &impl AuxRead) -> bool {
     aux.get(AT_SECURE).is_some_and(|v| v != 0)
@@ -123,7 +122,7 @@ pub fn rewrite(words: &mut [u64], prog: &Program, base: usize) {
 pub struct LdEnv<'a> {
     /// `LD_PRELOAD`: objects to load before the program's dependencies.
     pub preload: Option<&'a [u8]>,
-    /// `LD_LIBRARY_PATH`: directories searched before the defaults (DL-8).
+    /// `LD_LIBRARY_PATH`: directories searched before the defaults.
     pub library_path: Option<&'a [u8]>,
     /// `LD_BIND_NOW` set to a non-empty string: resolve every symbol at load.
     pub bind_now: bool,
@@ -133,9 +132,9 @@ pub struct LdEnv<'a> {
     /// `GLIBC_TUNABLES` (D-1.8): parsed by the caller with the secure filter.
     pub tunables: Option<&'a [u8]>,
     /// `LD_TRACE_LOADED_OBJECTS` is set, to any value (ld.so(8)); the loader ignores it in secure
-    /// mode (threat model rule 11, DL-8).
+    /// mode (threat model rule 11).
     pub trace: bool,
-    /// `LD_ORIGIN_PATH` (ld.so(8)); the loader ignores it in secure mode (rule 2, DL-8).
+    /// `LD_ORIGIN_PATH` (ld.so(8)); the loader ignores it in secure mode (threat model rule 2).
     pub origin_path: Option<&'a [u8]>,
     /// [`REPORT_NONSHARED_ENV`] set to a non-empty string: report each loaded object that carries
     /// the libc_nonshared.a notice ([`uses_nonshared_stubs`]); the loader ignores it in secure mode.
@@ -144,8 +143,8 @@ pub struct LdEnv<'a> {
     pub debug: Option<&'a [u8]>,
 }
 
-/// The libniji-only setting that asks the loader for the libc_nonshared.a report (D-27.29, owner
-/// ruling #4861): a distribution that built its archive with the notice lists the objects still
+/// The libniji-only setting that asks the loader for the libc_nonshared.a report (D-27.29): a
+/// distribution that built its archive with the notice lists the objects still
 /// registering exit or fork handlers through the archive's members.
 pub const REPORT_NONSHARED_ENV: &[u8] = b"NIJI_LD_REPORT_NONSHARED";
 
@@ -218,7 +217,7 @@ pub fn preload_names(value: &[u8]) -> impl Iterator<Item = &[u8]> {
 
 /// The object names in the preload file (`<prefix>/etc/ld.so.preload`): separated by spaces, tabs,
 /// newlines or colons; a `#` starts a comment that ends at the end of its line; empty names skipped
-/// (DL-LD-PRELOAD probe of the reference, spec/behaviour/dynlink-preload.md).
+/// (black-box probe of the reference, spec/behaviour/dynlink-preload.md).
 pub fn preload_file_names(text: &[u8]) -> impl Iterator<Item = &[u8]> {
     text.split(|&b| b == b'\n')
         .flat_map(|line| line.split(|&b| b == b'#').next().unwrap_or(&[]).split(|&b| b == b' ' || b == b'\t' || b == b':'))
@@ -242,7 +241,7 @@ pub enum PreloadRule {
 }
 
 /// The rule for the preload `name`, from `LD_PRELOAD` (`from_env`) or from the preload file. The
-/// file is root-owned configuration: honoured as given in secure mode too (probe DL-0a).
+/// file is root-owned configuration: honoured as given in secure mode too (black-box probe).
 pub fn preload_rule(name: &[u8], from_env: bool, secure: bool) -> PreloadRule {
     match (secure && from_env, name.contains(&b'/')) {
         (false, _) => PreloadRule::Search,
@@ -297,16 +296,16 @@ pub fn needs_objects(words: &[u64]) -> bool {
     words.as_chunks::<2>().0.iter().map(|p| p.first().copied().unwrap_or(DT_NULL)).take_while(|&t| t != DT_NULL).any(|t| t == DT_NEEDED)
 }
 
-/// The diagnostic for a program with dependencies (DL-8 loads them).
+/// The diagnostic for a program with dependencies when dependency loading is unavailable.
 pub const NEEDS_OBJECTS: &[u8] = b"ld.so: the program needs shared objects; loading them is not available in this build\n";
 
-/// The load bias of a mapped program (D-27.18, ruling #4371): `PT_PHDR`'s, or without one the
+/// The load bias of a mapped program (D-27.18): `PT_PHDR`'s, or without one the
 /// one its ELF header and the `PT_LOAD` holding its program headers give. One implementation,
 /// in libc's start (`niji_rt::start::bias`), shared with libc's own lookups of the executable.
 pub use niji_rt::start::bias;
 
 /// The private start interface between `ld.so` and `libc.so.6` (version node `NIJI_PRIVATE`,
-/// plan/ph14/design.md §14, L14-10, R14-12, D-27.22). Never in a public header.
+/// plan/ph14/design.md §14, D-27.22). Never in a public header.
 pub mod private {
     use crate::reloc::Obj;
     use crate::symbols::{Object, Request, Want};
@@ -345,8 +344,8 @@ pub mod private {
     }
 
     /// The first object but `skip` (the loader itself) that defines [`EARLY_INIT`] at [`NODE`], once its
-    /// [`BUILD_TAG`] is checked against `ours`, the loader's own tag (L14-10; the object `cargo xtask so`
-    /// links into both, BUILD-TAG-NARROW): the tag must be a [`TAG_LEN`]-byte object
+    /// [`BUILD_TAG`] is checked against `ours`, the loader's own tag (the object `cargo xtask so`
+    /// links into both): the tag must be a [`TAG_LEN`]-byte object
     /// inside the file part of a `PT_LOAD`, read through `read(address, out)` (the object is mapped).
     /// `None`: no object has the interface (a program without libniji's C library).
     ///

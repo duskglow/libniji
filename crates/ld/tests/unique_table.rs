@@ -1,4 +1,4 @@
-//! The `STB_GNU_UNIQUE` table `dlopen` keeps (`niji_ld::reloc::GrowTable`, DL-LIBSTDCXX): no limit
+//! The `STB_GNU_UNIQUE` table `dlopen` keeps (`niji_ld::reloc::GrowTable`): no limit
 //! on entries or name bytes but memory, a rollback to a mark, a failed record that leaves the table
 //! as it was, and a diagnostic for that failure that names what ran out (never "malformed": the
 //! object's tables are sound). The loader backs the table with its own mappings; here a `Vec`, and

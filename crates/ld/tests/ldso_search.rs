@@ -1,4 +1,4 @@
-//! `ld.so` finds a program's `DT_NEEDED` libraries named without `/` at program start (DL-START-SEARCH,
+//! `ld.so` finds a program's `DT_NEEDED` libraries named without `/` at program start (
 //! D-27.16): the built product runs `-nostdlib` programs whose libraries are found through each search
 //! step (DT_RPATH and its requester chain, LD_LIBRARY_PATH, DT_RUNPATH of the requester only, `$ORIGIN`
 //! of the program and of a found library), each library variant returning its own exit status, against

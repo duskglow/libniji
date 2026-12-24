@@ -1,5 +1,4 @@
-//! `_dl_get_tls_static_info` under libniji's `ld.so` (story LDSO-TLS-STATIC-INFO, GitHub issue #26;
-//! decision record of the story; probes P-TLSINFO-1..3 in handoff/LDSO-TLS-STATIC-INFO.md). Sanitizer
+//! `_dl_get_tls_static_info` under libniji's `ld.so` (GitHub issue #26, D-22.20). Sanitizer
 //! runtimes find it with `dlsym(RTLD_NEXT, ...)` from a library that names only the C library and
 //! call it unchecked. Programs are built with the host compiler and run under libniji's `ld.so` as a
 //! program, its directory first on `LD_LIBRARY_PATH`. Needs `cargo xtask so` and a C compiler (else
@@ -107,9 +106,9 @@ fn run(lib: &Path, path: &str, prog: &Path) -> Output {
 /// The size and alignment `_dl_get_tls_static_info` reports, the same through `RTLD_DEFAULT` and
 /// `RTLD_NEXT` from a library that does not name `ld.so`, in the main thread and a created one; every
 /// static block lies in `[tp - size, tp)`, the alignment is the thread pointer's and covers each
-/// module's, and the size grows by each initially loaded module's block (probe P-TLSINFO-1: no TLS, a
+/// module's, and the size grows by each initially loaded module's block (probe-settled: no TLS, a
 /// block in the program, a block in a library, both). (no spec clause: a `GLIBC_PRIVATE` interface of
-/// `ld.so`, spec/abi/versions.tsv; probes P-TLSINFO-1..3, the story's decision record.)
+/// `ld.so`, spec/abi/versions.tsv.)
 #[test]
 fn tls_static_info_reports_every_threads_static_block() {
     let Some((lib, d)) = setup("layout") else { return };
@@ -185,8 +184,8 @@ int main(void) {
 /// The initial thread keeps what the program's `.preinit_array` and a library's constructor gave it,
 /// which libniji's `ld.so` runs before `__libc_start_main`: `errno` (the library's constructor and
 /// `main` see 77), a key's value (a sanitizer runtime's thread record, GitHub issue #26), the
-/// `uselocale` choice, and a `thread_local` destructor that runs at `exit` (probe-settled, the story's
-/// decision record D-22.20). (spec s1_1_c_5 constructors before `main`; s2_1_c_0 the thread's
+/// `uselocale` choice, and a `thread_local` destructor that runs at `exit` (probe-settled,
+/// D-22.20). (spec s1_1_c_5 constructors before `main`; s2_1_c_0 the thread's
 /// `errno`; s22_6_c_1 the thread's key values; s7_3_c_4 the thread's locale; s1_2_c_6 its
 /// `thread_local` destructors.)
 #[test]
@@ -208,8 +207,7 @@ fn initial_thread_keeps_words_set_before_main() {
 /// `main` (GitHub issue #26). ASan's reports are whole: the runtime finds the main thread it recorded
 /// from `.preinit_array` (`thread T0`), prints the allocation stack (and the free stack for a use
 /// after free) and ends with `SUMMARY` and its exit code 1 (D-22.20). (no spec clause: a
-/// `GLIBC_PRIVATE` interface of `ld.so` and the initial thread's words, s22_6_c_1; the story's
-/// decision records.)
+/// `GLIBC_PRIVATE` interface of `ld.so` and the initial thread's words, s22_6_c_1, D-22.20.)
 #[test]
 fn tls_static_info_sanitizer_runtimes_start() {
     let Some((lib, d)) = setup("san") else { return };

@@ -1,4 +1,4 @@
-//! The ELF reader, part 2 (`niji_ld::elf`, IP-24 part 2, DL-ELF-READ-2) over a synthetic image and its
+//! The ELF reader (`niji_ld::elf` hash, version, and relocation tables) over a synthetic image and its
 //! malformed variants: the hash tables, the symbol version tables and the RELA/RELR iterators. Every rule
 //! of decision D-27.8 returns its typed error, never a panic or an out-of-range read. The image is built
 //! here byte by byte, so these tests are pure logic and run on any host.
@@ -344,7 +344,7 @@ fn gnu_chain_out_of_range() {
 #[test]
 fn gnu_symbol_count_in_any_bucket_order() {
     // no spec clause: D-27.8, the count is one past the end of the highest bucket's chain whatever the
-    // buckets' order (LD-START-TABLE-WALKS starts from the last non-empty bucket and must fall back
+    // buckets' order (the fast scan starts from the last non-empty bucket and must fall back
     // when it is not the highest); a bucket below symoffset anywhere is refused.
     // Four buckets, symoffset 2, symbols 2..=7 in three chains ending at 3, 5 and 7.
     let chain = [0x10, 0x11, 0x20, 0x21, 0x30, 0x31];
@@ -446,7 +446,7 @@ fn verdef_malformed() {
     ];
     for (f, want) in cases {
         assert_eq!(with(f), want);
-        // `versym` alone makes the same checks (LD-OBJECT-ONCE: its own walk, not the iterators).
+        // `versym` alone makes the same checks (its own walk, not the iterators).
         assert_eq!(versym_err(f), want);
     }
 }
@@ -465,7 +465,7 @@ fn verneed_malformed() {
     ];
     for (f, want) in cases {
         assert_eq!(with(f), want);
-        // `versym` alone makes the same checks (LD-OBJECT-ONCE: its own walk, not the iterators).
+        // `versym` alone makes the same checks (its own walk, not the iterators).
         assert_eq!(versym_err(f), want);
     }
 }
@@ -656,7 +656,7 @@ fn version_tags_both_or_neither() {
 
 /// no spec clause (D-27.18): in image mode a segment the relocator may store into is copied when a
 /// table the reader reads by address starts in it, and not seen otherwise, wherever that table lies
-/// (LD-OBJECT-ONCE: the table addresses are read once per object, not once per segment).
+/// (the table addresses are read once per object, not once per segment).
 #[test]
 fn image_span_kind_finds_each_table() {
     use niji_ld::elf::{ProgramHeader, SpanKind};
@@ -694,11 +694,11 @@ fn relocation_tags_checked() {
     assert_eq!(with(|m| m.set(dt::RELRSZ, 20)), ElfError::TableSize(Table::Relr));
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::HASH, SYSV_AT as u64)), ElfError::DuplicateDynamic(dt::HASH));
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::RELASZ, 72)), ElfError::DuplicateDynamic(dt::RELASZ));
-    // The version tags are read in one pass over the entries (LD-OBJECT-ONCE); a duplicate is still
+    // The version tags are read in one pass over the entries; a duplicate is still
     // refused, the same value twice included.
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERSYM, VERSYM_AT as u64)), ElfError::DuplicateDynamic(dt::VERSYM));
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::VERNEEDNUM, 1)), ElfError::DuplicateDynamic(dt::VERNEEDNUM));
-    // DT_GNU_HASH, the one noted tag outside both of the pass's tables (LD-ELF-VIEW-ONCE-2).
+    // DT_GNU_HASH, the one noted tag outside both of the pass's tables.
     assert_eq!(with(|m| m.retag(dt::RELRENT, dt::GNU_HASH, GNU_AT as u64)), ElfError::DuplicateDynamic(dt::GNU_HASH));
 }
 
@@ -742,7 +742,7 @@ fn relr_both(m: &Img) -> (RelrWalk, RelrWalk) {
 
 #[test]
 fn relr_runs_match_the_iterator() {
-    // no spec clause: D-27.8 and LD-RELR-LOOP: the entry-at-a-time walk the loader relocates with names
+    // no spec clause: D-27.8: the entry-at-a-time walk the loader relocates with names
     // the iterator's addresses, in its order, and stops with its error after the same addresses (a
     // bitmap's words that fit before one past the address space are still named).
     let cases: [&[u64]; 9] = [

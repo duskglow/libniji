@@ -1,4 +1,4 @@
-//! The opted-in registrations (DL-ATEXIT-OWNER, D-27.29; owner rulings #4860-#4862) under libniji's
+//! The opted-in registrations (D-27.29) under libniji's
 //! `ld.so` and `libc.so.6`: a module linked against the link-time interface `libc-owner.so` calls
 //! `atexit`, `at_quick_exit` and `pthread_atfork` at `NIJI_OWNER_1`. One C program checks every
 //! behaviour itself and exits with the number of the first check that failed (its text on standard
@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
 
 /// The scratch directory with the corpus built: the program and S are linked against a copy of
 /// `libc.so.6` without `DT_SONAME`, so they name it by its path (the bare `libc.so.6` resolves to the
-/// installed prefix, R14-3 (a)); the copy is then replaced by the unmodified `libc.so.6`. A, the
+/// installed prefix); the copy is then replaced by the unmodified `libc.so.6`. A, the
 /// opted-in module, is linked against the product's link-time interface
 /// `niji-owner/libc-owner.so` as a user's link would be: its `libc.so.6` need and version need
 /// match the loaded library by its `DT_SONAME`. `None` with the reason printed when a tool is missing.
@@ -184,7 +184,7 @@ fn run(d: &Path, prog: &Path, mode: &str) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned()
 }
 
-/// s1_2_c_5, s27_1_c_4 (D-27.29, rulings #4860 and #4862): an opted-in module's registrations are
+/// s1_2_c_5, s27_1_c_4 (D-27.29): an opted-in module's registrations are
 /// attributed to it at registration (also from its constructor, under `dlopen`'s lock) and run at its
 /// `dlclose`, after its destructor and most recent first, while its code is mapped; an opted-in
 /// entry whose handler another module holds runs at that module's unload (the net); the module's
