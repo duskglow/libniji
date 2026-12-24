@@ -1111,7 +1111,7 @@ impl Heap {
     fn seg_base<P: Pages>(&self, pages: &P, idx: usize) -> usize {
         let c = self.seg.cap.load(Relaxed);
         if idx < c {
-            return uz(pages.words(self.seg.bases[0].load(Acquire), c)[idx].load(Acquire));
+            return pages.words(self.seg.bases[0].load(Acquire), c).get(idx).map_or(0, |w| uz(w.load(Acquire)));
         }
         self.seg_base_more(pages, idx, c)
     }
@@ -1247,11 +1247,13 @@ impl Heap {
     /// inside the metadata. A released slab's bitmaps are all zero (`release_slab`, `collect`),
     /// so a slot given up or taken over needs no clearing.
     fn place_bits<P: Pages>(&self, pages: &P, s: u64, c: usize) {
+        let Some(&nblocks) = BLOCKS.get(c) else { return };
         let (seg, i) = (uz(s / w64(SLABS)), uz(s % w64(SLABS)));
         let base = self.seg_base(pages, seg);
-        let heads = pages.words(base + HEADS, SLABS * HEAD_WORDS);
-        let need = blocks(c).div_ceil(64).div_ceil(UNIT / 8).next_power_of_two();
-        let old = heads[i * HEAD_WORDS + R_BITS].load(Relaxed);
+        let Some(heads) = pages.words(base + HEADS, SLABS * HEAD_WORDS).first_chunk::<{ SLABS * HEAD_WORDS }>() else { return };
+        let need = nblocks.div_ceil(64).div_ceil(UNIT / 8).next_power_of_two();
+        let slot_idx = (i % SLABS) * HEAD_WORDS + R_BITS;
+        let old = heads[slot_idx].load(Relaxed);
         if slot_len(old) >= need {
             return;
         }
@@ -1259,7 +1261,7 @@ impl Heap {
         // chunk, which every class fits: it moves once at most, so a program whose slabs change
         // class often does not spend the top and then pay the gap search on every take (du).
         let need = if bits_off(old) == 0 { need } else { CHUNK_UNITS };
-        let top = &pages.words(base + SEG_BITS_TOP, 1)[0];
+        let Some(top) = pages.words(base + SEG_BITS_TOP, 1).first() else { return };
         let at = uz(top.load(Relaxed)).next_multiple_of(need);
         let last = (SLABS - 1) * CHUNK_UNITS;
         let (u, len) = if at + need <= last || (need == CHUNK_UNITS && at == last) {
@@ -1268,7 +1270,7 @@ impl Heap {
             Self::find_gap(heads, i, need)
         };
         top.store(w64(uz(top.load(Relaxed)).max(u + len)), Relaxed);
-        heads[i * HEAD_WORDS + R_BITS].store(with_front(w64(LOCALS + u * UNIT) | (w64(len) << 32), uz(old >> FRONT_SHIFT)), Release);
+        heads[slot_idx].store(with_front(w64(LOCALS + u * UNIT) | (w64(len) << 32), uz(old >> FRONT_SHIFT)), Release);
     }
 
     /// The lowest free run of `need` units (a power of two) aligned to its length outside the
@@ -1344,15 +1346,22 @@ impl Heap {
             (self.map_later_segment(pages, shard)?, SEG_STEP)
         };
         self.seg_mapped.fetch_add(META + first * SLAB, Relaxed);
-        pages.words(base, 1)[0].store(w64(shard) + 1, Release);
-        pages.words(self.seg.bases[g].load(Relaxed), len)[o].store(w64(base), Release);
+        if let Some(w) = pages.words(base, 1).first() {
+            w.store(w64(shard) + 1, Release);
+        }
+        if let Some(w) = pages.words(self.seg.bases[g].load(Relaxed), len).get(o) {
+            w.store(w64(base), Release);
+        }
         let table = pages.words(self.seg.hash[g].load(Relaxed), len * 2);
         let key = w64(base >> SEG_SHIFT);
         let mut i = seg_slot(key, table.len());
         // Probe with a compare-exchange, a write access: a plain load on an untouched table page
         // maps the shared zero page and the store then faults a second time (FAULTS-1).
         let entry = (key << IDX_BITS) | (w64(n) + 1);
-        while table[i].compare_exchange(0, entry, Release, Relaxed).is_err() {
+        while let Some(slot) = table.get(i) {
+            if slot.compare_exchange(0, entry, Release, Relaxed).is_ok() {
+                break;
+            }
             i = (i + 1) & (table.len() - 1);
         }
         self.nsegs.store(n + 1, Release);
@@ -1503,9 +1512,10 @@ impl Heap {
 
     /// An empty or never-used slab `shard` already holds (its lock held); maps nothing.
     fn take_held<P: Pages>(&self, pages: &P, shard: usize) -> Option<u64> {
-        let sh = &self.shards[shard];
+        let sh = self.shards.get(shard)?;
         if let Some(s) = sh.empty.load(Relaxed).checked_sub(1) {
-            sh.empty.store(rec_next(self.record(pages, s).head[R_HEAD].load(Relaxed)), Relaxed);
+            let next = self.head_of(pages, s).first().map_or(0, |w| rec_next(w.load(Relaxed)));
+            sh.empty.store(next, Relaxed);
             sh.empties.fetch_sub(1, Relaxed);
             return Some(s);
         }
@@ -1657,7 +1667,7 @@ impl Heap {
     }
 
     fn unpark<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
-        let sh = &self.shards[shard];
+        let sh = self.shards.get(shard)?;
         let _g = sh.lock.lock(sys);
         let id = sh.pool.load(Relaxed);
         let c = self.cache_at(pages, id)?;
@@ -1703,10 +1713,12 @@ impl Heap {
         self.cache_room.store(addr + CACHE_BYTES, Relaxed);
         self.cache_left.fetch_sub(CACHE_BYTES, Relaxed);
         let id = w64(n) + 1;
-        let w = pages.words(addr, CACHE_WORDS);
+        let w = pages.words(addr, CACHE_WORDS).first_chunk::<CACHE_WORDS>()?;
         w[C_ID].store(id, Relaxed);
         w[C_SHARD].store(w64(shard), Relaxed);
-        pages.words(self.cache_tab[g].load(Relaxed), gen_len(g, cap))[o].store(w64(addr), Release);
+        if let Some(slot) = pages.words(self.cache_tab[g].load(Relaxed), gen_len(g, cap)).get(o) {
+            slot.store(w64(addr), Release);
+        }
         self.ncaches.store(n + 1, Release);
         Some(id)
     }
@@ -1880,8 +1892,8 @@ impl Heap {
             Self::front_end(head, w, front, word, words)
         };
         k.set_class(c, K_END, w64(end));
-        let end_groups = end.div_ceil(1 << GROUP_SHIFT).clamp(1, 64);
-        let end_mask = u64::MAX >> (64 - end_groups);
+        let end_groups = end.div_ceil(1 << GROUP_SHIFT);
+        let end_mask = if end_groups >= 64 { u64::MAX } else { (1u64 << end_groups) - 1 };
         let free = Self::unpack_free(head[R_USED].load(Relaxed), c) & end_mask;
         k.set_class(c, K_FREE, free);
         let hint = if free != 0 { uz(u64::from(free.trailing_zeros())) << GROUP_SHIFT } else { 0 };
@@ -1896,14 +1908,14 @@ impl Heap {
             return;
         }
         let w = head[R_BITS].load(Acquire);
-        let local = pages.words(base + bits_off(w), BITMAP_WORDS);
+        let Some(local) = pages.words(base + bits_off(w), BITMAP_WORDS).first_chunk::<BITMAP_WORDS>() else { return };
         let n = blocks(c);
         // An unowned slab's local bitmap is all zero (`release_slab`), so only the word holding
         // the last block is written: its bits past the last block read as allocated, and the
         // words past it are never read (D-3.15). Untouched bitmap pages stay unfaulted.
         debug_assert!(local[..n.div_ceil(64)].iter().all(|word| word.load(Relaxed) == 0));
         if !n.is_multiple_of(64) {
-            local[n / 64].store(u64::MAX << (n % 64), Relaxed);
+            local[(n / 64) & (BITMAP_WORDS - 1)].store(u64::MAX << (n % 64), Relaxed);
         }
         // The first allocation reads word 0 before it sets a bit: written here first, its page
         // faults once (a write) instead of twice (zero page, then copy) (FAULTS-1).
@@ -1916,11 +1928,11 @@ impl Heap {
         head[R_OWNER].store(k.id(), Release);
         // A remote bit left from an earlier owner must stay visible to the free fast paths
         // (D-3.16): the segment's flag is set before any remote bit of its slabs.
-        if pages.words(base + SEG_REMOTE, 1)[0].load(Acquire) != 0 {
+        if pages.words(base + SEG_REMOTE, 1).first().is_some_and(|word| word.load(Acquire) != 0) {
             k.set(C_REMOTE, 1);
         }
         // The home shard is the segment's, whichever shard handed the slab out.
-        let home = uz(pages.words(base, 1)[0].load(Acquire)).saturating_sub(1);
+        let home = pages.words(base, 1).first().map_or(0, |word| uz(word.load(Acquire)).saturating_sub(1));
         head[R_HEAD].store(rec(c, home, 0), Release);
         head[R_DESC].store((w64(c) + 1) | (MAGIC[c] << 8) | (w64(CLASSES[c]) << 45), Release);
     }
