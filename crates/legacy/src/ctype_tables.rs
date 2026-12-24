@@ -1,6 +1,6 @@
 //! The ABI tables behind `__ctype_b_loc`, `__ctype_tolower_loc` and `__ctype_toupper_loc`
 //! (spec §5.1 ⚑ COMPAT, Appendix C.9): arrays indexable from -128 to 255, built at compile time
-//! from `niji::ctype` for the built-in `"C"` locale (D-5.3; other locales arrive in phase 7).
+//! from `niji::ctype` for the built-in `"C"` locale (D-5.3).
 //! Index `i` of an array holds the entry for character `i - 128`.
 
 #![allow(clippy::as_conversions, clippy::indexing_slicing, clippy::arithmetic_side_effects)] // const-evaluated table construction

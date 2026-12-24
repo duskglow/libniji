@@ -1,4 +1,4 @@
-//! The allocator algorithm (IP-7; spec §3.1; D-3.2, D-3.3, D-3.7, D-3.10–D-3.13). It manages
+//! The allocator algorithm (spec §3.1; D-3.2, D-3.3, D-3.7, D-3.10–D-3.13). It manages
 //! *addresses* of memory obtained through [`Pages`] (backed by `Sys::mmap`, never `brk`) and
 //! keeps every piece of its state in atomic words: in this struct, or in metadata pages the
 //! boundary views as `&[AtomicU64]`. It never reads or writes the blocks it hands out;
@@ -76,7 +76,7 @@ pub trait Pages {
     /// of `align`, placed where the `room` bytes from that aligned address (`room >= len`) were
     /// free when it was made, so that [`Pages::grow`] can usually extend it in place up to
     /// `room`. Returns the aligned address (the mapping starts `head` bytes before it). A
-    /// segment is mapped only as far as it is used (HEAP-ADDRESS-SPACE).
+    /// segment is mapped only as far as it is used.
     fn map_room(&self, head: usize, len: usize, room: usize, align: usize, node: Option<u32>) -> Option<usize>;
     /// Map `[addr, addr + len)`, just past the end of a mapping the heap made, without replacing
     /// any mapping: false (nothing mapped) when any part of the range is taken.
@@ -123,8 +123,8 @@ pub trait Pages {
     /// with no cache: a cache is never shared by two threads.
     fn cache_slot(&self) -> Option<&AtomicUsize>;
     /// `cache_slot()`'s value, 0 for none: the fast paths' read of the cache word. An
-    /// implementation may read it more directly (the boundary: one thread-pointer-relative load,
-    /// HEAP-CUTS2 C4).
+    /// implementation may read it more directly (the boundary uses one thread-pointer-relative
+    /// load).
     #[inline(always)]
     fn cache_word(&self) -> usize {
         self.cache_slot().map_or(0, |s| s.load(Relaxed))
@@ -206,7 +206,7 @@ const SLAB64: u64 = 1 << SLAB_SHIFT;
 const BITMAP_WORDS: usize = SLAB / ALIGN / 64;
 // Slab head (one cache line per slab): word 0 class + 1 (bits 0..8), home shard (8..24),
 // shard-list link (32..64, slab id + 1); word 1 the owner cache (0: its shard holds it); word 2
-// blocks in use (owner only; kept for slabs that are not current, since a current slab's bitmap
+// blocks in use (owning thread only; kept for slabs that are not current, since a current slab's bitmap
 // says it already); word 3 the remote word (bits 0..63 remote frees in flight, bit 63 QUEUED: the
 // slab is on its owner's pending list or about to be; non-zero pins the slab); word 4 the pending-list link (slab id + 1); word 5
 // the owner's partial-list links (next 0..31, prev 31..62, listed 63); word 6 the descriptor (0
@@ -227,7 +227,7 @@ const R_PENDING: usize = 4;
 const R_LINKS: usize = 5;
 const R_DESC: usize = 6;
 const R_BITS: usize = 7;
-/// R_BITS bits 40..64: the slab's touched frontier (HEAP-GROWTH-IN-PLACE, D-3.31), the bytes
+/// R_BITS bits 40..64: the slab's touched frontier (D-3.31), the bytes
 /// from the slab's base that its owners have opened to allocation since its pages were last
 /// discarded (0 for a slab never used). Blocks below it have been written, so their pages are
 /// resident; blocks above it are not searched (the current slab's `K_END` stops at it) until
@@ -238,7 +238,7 @@ const HEAD_WORDS: usize = 8;
 /// R_REMOTE bit 63: the slab is queued for its owner's collection (D-3.15 amendment).
 const QUEUED: u64 = 1 << 63;
 const SLABS: usize = 63;
-/// Slabs mapped with a new segment (HEAP-ADDRESS-SPACE): a segment's 16 MiB window is mapped
+/// Slabs mapped with a new segment: a segment's 16 MiB window is mapped
 /// only as far as its shard hands slabs out, growing in place by doubling ([`Pages::grow`]);
 /// a window whose next part is taken simply ends there. Mapping whole windows cost every
 /// process 16 MiB of address space at its first `malloc` and 16 MiB per segment after it.
@@ -249,8 +249,8 @@ const SLABS: usize = 63;
 const SEG_FIRST: usize = 16;
 /// The bytes the first reservation's segment maps: its metadata and [`SEG_FIRST`] slabs.
 const SEG_MIN: usize = META + SEG_FIRST * SLAB;
-/// Slabs a segment grows by at most (2 MiB), and the slabs every later segment maps first
-/// (HEAP-SECOND-NODE-MAP): a second node's segment, or a node's next one once its current one
+/// Slabs a segment grows by at most (2 MiB), and the slabs every later segment maps first:
+/// a second node's segment, or a node's next one once its current one
 /// is spent, then grows by the same step as the first node's segment would have. Start-up
 /// (the [`SEG_FIRST`] reason) runs in the first reservation's segment only.
 const SEG_STEP: usize = 8;
@@ -333,12 +333,11 @@ const SPILL_HINT: u64 = 1 << 63;
 // large-block entries (address, length), then the slab hints.
 const C_ID: usize = 0;
 const C_PENDING: usize = 1;
-/// Non-zero once a block of a slab this cache owns may have been freed remotely (HEAP-HINT,
-/// D-3.16): set by `free_remote` for the slab's owner after the remote counter pins the slab and
-/// before the remote bit, and by `adopt` when the slab's segment has had a remote free. Never
-/// cleared. While it reads zero no slab of the cache has a remote bit, so the free fast paths
-/// skip the remote check with one compare against the cache (word 2 held the latest slab before
-/// HEAP-CUTS2 S-C).
+/// Non-zero once a block of a slab this cache owns may have been freed remotely (D-3.16): set
+/// by `free_remote` for the slab's owner after the remote counter pins the slab and before the
+/// remote bit, and by `adopt` when the slab's segment has had a remote free. Never cleared.
+/// While it reads zero no slab of the cache has a remote bit, so the free fast paths skip the
+/// remote check with one compare against the cache.
 const C_REMOTE: usize = 2;
 const C_SHARD: usize = 3;
 const C_POOL: usize = 4;
@@ -356,7 +355,7 @@ const K_REC: usize = 1;
 const K_BASE: usize = 2;
 const K_HINT: usize = 3;
 const K_PARTIAL: usize = 4;
-/// The groups of the current slab's bitmap that may have a free block (HEAP-HINT-2, D-3.16): bit
+/// The groups of the current slab's bitmap that may have a free block (D-3.16): bit
 /// `g` covers words `4g..4g+4`; a clear bit means every word of its group is full. `K_HINT` is
 /// where the fast path takes from (the word of the latest free, or of the latest search); when
 /// that word is full, both paths take the lowest free block of the lowest set group.
@@ -373,7 +372,7 @@ const _: () = assert!(BITMAP_WORDS >> GROUP_SHIFT <= 64);
 const CLASS_WORDS: usize = 8;
 const C_LARGE: usize = C_CLASS + NCLASSES * CLASS_WORDS;
 const CACHE_WORDS: usize = 496;
-/// The free fast path's slab hints (HEAP-CUTS2 S-C): a small table, indexed by the slab's address
+/// The free fast path's slab hints: a small table, indexed by the slab's address
 /// bits above `SLAB_SHIFT`, of slabs that are the current slab of their class: base | class, 0
 /// for none. Every allocation from a current slab records it; `refill` removes a class's entry
 /// before its slab stops being current, so an entry always names a current slab and a free
@@ -384,13 +383,11 @@ const CACHE_WORDS: usize = 496;
 /// 32, Zen 1 build host).
 const C_SLABS: usize = C_LARGE + 2 * LARGE_KEEP;
 const SLAB_HINTS: usize = 32;
-/// The largest size `resize`'s fused path and growth forecast serve (REALLOC-FUSE).
+/// The largest size `resize`'s fused path and growth forecast serve.
 pub const FORECAST_CAP: usize = 1024;
-/// The smallest block whose growth by `realloc` the general path forecasts up to
-/// [`MAX_SMALL`] (HEAP-REUSE).
+/// The smallest block whose growth by `realloc` the general path forecasts up to [`MAX_SMALL`].
 pub const MID_FORECAST: usize = 2048;
-/// How much larger than the request [`Heap::forecast_mid`] makes a mid-size block that grows
-/// (REALLOC-GROW).
+/// How much larger than the request [`Heap::forecast_mid`] makes a mid-size block that grows.
 pub const MID_GROWTH: usize = 4;
 // The fused path reads `SMALL_CLASS` up to the cap and masks the class with 31.
 const _: () = assert!(FORECAST_CAP >> 4 == SMALL_CLASS.len() - 1 && CLASSES[31] >= FORECAST_CAP);
@@ -409,7 +406,7 @@ const _: () = assert!((FIRST_CACHES + 3 * FIRST_SEGS) * 8 <= PAGE && FIRST_SEGS.
 /// doubling up to 1024 keeps every class of the fused paths' table below 32 (their `& 31`).
 /// With four (steps of a quarter) a common record size just over a boundary paid up to a fifth
 /// of its block: `find`'s 264-byte directory entries took 320 bytes each, 4.7 MiB of address
-/// space over 100000 live entries (HEAP-WALK-ADDRESS-SPACE, GitHub issue #21).
+/// space over 100000 live entries (GitHub issue #21).
 pub const CLASSES: [usize; NCLASSES] = [
     16, 32, 48, 64, 80, 96, 112, 128,
     144, 160, 176, 192, 208, 224, 240, 256,
@@ -436,7 +433,7 @@ const MAGIC: [u64; NCLASSES] = {
     m
 };
 
-/// The free fast path's view of a class (HEAP-CUTS C5): its block size, `MAGIC` and blocks per
+/// The free fast path's view of a class: its block size, `MAGIC` and blocks per
 /// slab side by side, padded to 64 classes so that a class index taken from a cache word is
 /// reduced by a mask instead of a division and needs no bounds check. A padding entry is all
 /// zero: no offset passes `q * size == off && q < blocks` with it, so a corrupt index can only
@@ -540,9 +537,7 @@ pub struct Stats {
 
 /// The segment registry's lookup state: read by every `free` (`find_seg`) and written only
 /// when a segment or a generation is added, so it has cache lines of its own (128 bytes, the
-/// adjacent-line prefetch pair): nothing written per operation shares them (a precaution taken
-/// with the generations of milestone 6; `threads16_64` measured the same either way, within its
-/// wide run-to-run spread).
+/// adjacent-line prefetch pair): nothing written per operation shares them.
 #[repr(align(128))]
 struct SegRegistry {
     /// Generation 0's capacity (0 until chosen; T14).
@@ -568,7 +563,7 @@ struct Shard {
     seg: AtomicUsize,
     /// The next never-used slab of `seg`.
     next_slab: AtomicUsize,
-    /// Slabs of `seg` mapped so far (HEAP-ADDRESS-SPACE).
+    /// Slabs of `seg` mapped so far.
     mapped: AtomicUsize,
     /// Parked caches (cache identifier; linked through the cache's pool word).
     pool: AtomicU64,
@@ -598,7 +593,7 @@ pub struct Heap {
     /// Serialises segment and cache creation (the registries are read without it).
     grow: RawMutex,
     nsegs: AtomicUsize,
-    /// Bytes of segment mappings (they grow with use, HEAP-ADDRESS-SPACE).
+    /// Bytes of segment mappings (they grow with use).
     seg_mapped: AtomicUsize,
     /// The segment registry (its generation 0's capacity is `seg.cap`).
     seg: SegRegistry,
@@ -664,8 +659,8 @@ impl Default for Heap {
     }
 }
 
-/// The class of every size up to 1024 bytes at the heap's own alignment, by `(size + 15) / 16`
-/// (HEAP-CUTS C3): every class boundary up to there is a multiple of 16, so the smallest class
+/// The class of every size up to 1024 bytes at the heap's own alignment, by `(size + 15) / 16`:
+/// every class boundary up to there is a multiple of 16, so the smallest class
 /// holding the rounded-up size holds the size. A table read instead of the arithmetic below.
 const SMALL_CLASS: [u8; 65] = {
     let mut t = [0u8; 65];
@@ -788,10 +783,8 @@ enum Loc {
     Large,
 }
 
-/// A thread's cache: its words. Its identifier is read when needed, not on every fast-path
-/// call (HEAP-CUTS C7).
-/// The words are a fixed-size array (HEAP-CUTS2 C6), so an index known to be in range needs
-/// no bounds check.
+/// A thread's cache: its words. Its identifier is read when needed, not on every fast-path call.
+/// The words are a fixed-size array, so an index known to be in range needs no bounds check.
 /// A slab record (D-3.15): its head line and its local and remote bitmaps, apart in the segment.
 #[derive(Clone, Copy)]
 struct Rec<'p> {
@@ -1017,8 +1010,7 @@ impl Heap {
     }
 
     /// [`Heap::shard_of`]'s one-time question, out of line and cold: it runs once per process,
-    /// so its code stays out of the slow paths' hot text (HEAP-FIRST-USE-3: inlined at both
-    /// sites, the slow paths grew and moved the first `mktime`'s text past a fault-around window).
+    /// so its code stays out of the slow paths' hot text and start-up fault-around windows.
     #[cold]
     #[inline(never)]
     fn decide_topology<P: Pages>(&self, pages: &P) {
@@ -1266,7 +1258,7 @@ impl Heap {
         let key = w64(base >> SEG_SHIFT);
         let mut i = seg_slot(key, table.len());
         // Probe with a compare-exchange, a write access: a plain load on an untouched table page
-        // maps the shared zero page and the store then faults a second time (FAULTS-1).
+        // maps the shared zero page and the store then faults a second time.
         let entry = (key << IDX_BITS) | (w64(n) + 1);
         while table[i].compare_exchange(0, entry, Release, Relaxed).is_err() {
             i = (i + 1) & (table.len() - 1);
@@ -1277,7 +1269,7 @@ impl Heap {
     }
 
     /// The base of a segment other than the first reservation's (a second node's, or a node's
-    /// next one), mapped as far as its metadata and [`SEG_STEP`] slabs (HEAP-SECOND-NODE-MAP), or
+    /// next one), mapped as far as its metadata and [`SEG_STEP`] slabs, or
     /// `None` when it should wait for the slabs other shards hold ([`Heap::held_elsewhere`]) or
     /// the mapping fails. Mapping [`SEG_FIRST`] slabs here left a second node, under an
     /// address-space limit, 2 MiB above the first node's next growth step. Cold and out of
@@ -1293,11 +1285,11 @@ impl Heap {
         Some(base)
     }
 
-    /// Whether `shard`'s new segment should wait (HEAP-SPILL-COLD-2, ruling #7441): under an
-    /// address-space limit, while another shard holds a slab it has not handed out (an empty one
-    /// or a mapped, never-used one), a thread that moved to another node takes that slab
-    /// (`refill`'s `take_elsewhere`) instead of mapping its node's segment (metadata and
-    /// [`SEG_STEP`] slabs, 2304 KiB, most of it idle while the first node's slabs are). Without a limit placement stays per
+    /// Whether `shard`'s new segment should wait: under an address-space limit, while another
+    /// shard holds a slab it has not handed out (an empty one or a mapped, never-used one), a
+    /// thread that moved to another node takes that slab (`refill`'s `take_elsewhere`) instead of
+    /// mapping its node's segment (metadata and [`SEG_STEP`] slabs, 2304 KiB, most of it idle
+    /// while the first node's slabs are). Without a limit placement stays per
     /// node: the idle part costs address space only, never a touched page. The other shards'
     /// words are read without their locks: a hint; when the slab is gone by the time
     /// `take_elsewhere` looks, the request gets a mapping of its own (`alloc_large`), as under a
@@ -1358,9 +1350,9 @@ impl Heap {
 
     /// Map more of the current segment of `shard` (its lock held) in place, doubling its mapped
     /// slabs by at most 8 (2 MiB: a segment never maps more than 2 MiB it does not use), and hand
-    /// out the first new slab (HEAP-ADDRESS-SPACE). When that step is refused (another mapping
-    /// in the window's next part, or the address-space limit), as many fewer slabs as fit are
-    /// mapped instead, down to one (LOCALE-ADDRESS-SPACE-2). `None` when not even one
+    /// out the first new slab. When that step is refused (another mapping in the window's next
+    /// part, or the address-space limit), as many fewer slabs as fit are mapped instead, down to
+    /// one. `None` when not even one
     /// slab fits: the segment then ends there and the caller maps a new one. With the whole
     /// step or nothing, a mapping that took the window's last page (the next segment's head,
     /// 68 KiB at the first reservation) or one placed inside it (the locale archive under
@@ -1624,7 +1616,7 @@ impl Heap {
 
     /// Park every cache but `keep` (`fork`'s child: only the calling thread survives, D-18.6).
     /// The child is single-threaded, so the caches of the vanished threads are idle.
-    // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+    // Always inlined so its code stays inside the keyed caller across profiles.
     #[inline(always)]
     pub fn park_others<S: Sys, P: Pages>(&self, sys: &S, pages: &P) {
         let keep = Self::own_cache(pages).map_or(0, |c| c.id());
@@ -1743,7 +1735,7 @@ impl Heap {
             r.local[n / 64].store(u64::MAX << (n % 64), Relaxed);
         }
         // The first allocation reads word 0 before it sets a bit: written here first, its page
-        // faults once (a write) instead of twice (zero page, then copy) (FAULTS-1).
+        // faults once (a write) instead of twice (zero page, then copy).
         if n >= 64 {
             r.local[0].store(0, Relaxed);
         }
@@ -1915,7 +1907,7 @@ impl Heap {
     }
 
     /// [`Heap::refill`] found no free block below the touched frontier of slab `s`, the current
-    /// slab of class `c`, and the class has a partial slab (HEAP-GROWTH-IN-PLACE): make that
+    /// slab of class `c`, and the class has a partial slab: make that
     /// slab current if at least a bitmap word of its blocks below its own frontier is free,
     /// and list `s`. A program whose live blocks come and go (fts's directory entries in `du`)
     /// then reuses blocks it has already written before it writes fresh pages; filling the
@@ -1952,8 +1944,8 @@ impl Heap {
     /// frontier, `end` bitmap words: the class's partial slab when it has a word of written free
     /// blocks ([`Heap::reuse_partial`]), else `s`'s next word. Apart from `refill`, which every
     /// program runs at its first allocation of a class (start-up text): this runs only once a
-    /// slab's opened words are full, so its bytes stay out of the start-up windows
-    /// (RELEASE-WINDOWS-HEADROOM: inline, `refill` grew by 410 bytes with them).
+    /// slab's opened words are full, so its bytes stay out of the start-up windows (inlining
+    /// grows `refill` by ~410 bytes).
     #[cold]
     #[inline(never)]
     fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
@@ -1972,7 +1964,7 @@ impl Heap {
     /// slab but holds the spill hint ([`Heap::alloc_small_failed`] decides).
     #[cold]
     fn refill<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<()> {
-        // Full only up to its touched frontier (HEAP-GROWTH-IN-PLACE): the class's partial slab
+        // Full only up to its touched frontier: the class's partial slab
         // when it has a word of written free blocks, else the current slab's next word.
         if let Some(s) = k.class(c, K_CUR).checked_sub(1) {
             let end = uz(k.class(c, K_END));
@@ -2120,12 +2112,12 @@ impl Heap {
     }
 
     /// [`Heap::alloc`]'s fast path alone: a block from the current slab's hint word, or `None`
-    /// with nothing changed (then [`Heap::alloc_slow`] decides). Separate (TARC-ALLOC) so that
-    /// `malloc` can tail-call the slow path and its fast path needs no stack frame.
+    /// with nothing changed (then [`Heap::alloc_slow`] decides). Separate so that `malloc` can
+    /// tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
     pub fn alloc_fast<P: Pages>(_: Alloc<'_>, pages: &P, size: usize, align: usize) -> Option<Block> {
         if align <= ALIGN && size <= FORECAST_CAP {
-            // The common sizes (MALLOC-FAST): their classes are below 32 (asserted with
+            // The common sizes: their classes are below 32 (asserted with
             // `FORECAST_CAP`), so with the mask the cache-word and class-table indexes of the
             // hint path need no bounds checks. The index is at most 64, inside `SMALL_CLASS`.
             let c = usize::from(SMALL_CLASS[(size + 15) >> 4]) & 31;
@@ -2144,10 +2136,9 @@ impl Heap {
     /// The step after [`Heap::alloc_fast`] for a common size (`size <= FORECAST_CAP`, default
     /// alignment) whose hint word is full: the lowest free block of the current slab's groups
     /// that may have one (D-3.16), or `None` (the slab is full or absent: the slow path
-    /// refills). Separate from the fast path (HEAP-HINT-3) so that `malloc`'s frameless fast
-    /// path stays as it was: `malloc_general`, which the fast path already tail-calls, runs it
-    /// first. Inlined into the slow path, the group search of gawk's free/malloc patterns cost
-    /// the slow path's whole entry (cache lookup, class search) per miss.
+    /// refills). Kept separate from the fast path so `malloc`'s fast path stays frameless;
+    /// `malloc_general`, which the fast path tail-calls, runs it first instead of paying the full
+    /// slow-path entry (cache lookup, class search) per miss.
     #[inline(always)]
     pub fn alloc_group<P: Pages>(_: Alloc<'_>, pages: &P, size: usize) -> Option<Block> {
         if size > FORECAST_CAP {
@@ -2171,8 +2162,8 @@ impl Heap {
     }
 
     /// A block of class `c` from the word of the current slab that cache `k` searches first.
-    /// Always inlined (HEAP-SMALL, 2026-10-09): as a call, the `Option<Block>` went back through
-    /// memory and `malloc` re-tested its discriminant, about a tenth of a warm pair.
+    /// Always inlined: out of line, the `Option<Block>` round-trips through memory and `malloc`
+    /// re-tests its discriminant, adding about a tenth of a warm alloc/free pair.
     #[inline(always)]
     fn alloc_hint<'p, P: Pages>(pages: &'p P, k: &Cache<'p>, c: usize) -> Option<Block> {
         if k.class(c, K_CUR) == 0 {
@@ -2265,7 +2256,7 @@ impl Heap {
         let slab = w64(idx * SLABS + i);
         let d = pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_DESC * 8, 1)[0].load(Acquire);
         // No cache owns the slab: no small block lives there, and the address may be past the
-        // segment's mapped part (HEAP-ADDRESS-SPACE), where another mapping, a large block's
+        // segment's mapped part, where another mapping, a large block's
         // too, can sit. The large table decides (an invalid pointer is not found there either).
         let Some(class) = uz(d & 0xff).checked_sub(1) else { return Ok(None) };
         let (magic, size) = ((d >> 8) & ((1 << 37) - 1), d >> 45);
@@ -2306,16 +2297,16 @@ impl Heap {
 
     /// [`Heap::free`]'s fast path alone: true if the block at `addr` was released (a live block
     /// of the calling thread's current slab, in the segment the cache last took a slab from);
-    /// false leaves everything unchanged for [`Heap::free_slow`]. Separate (TARC-ALLOC) so that
-    /// `free` can tail-call the slow path and its fast path needs no stack frame.
+    /// false leaves everything unchanged for [`Heap::free_slow`]. Separate so that `free` can
+    /// tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
     pub fn free_fast<P: Pages>(pages: &P, addr: usize) -> bool {
         Self::free_hint(pages, addr) || Self::free_seg(pages, addr)
     }
 
     /// The first half of [`Heap::free_fast`]: a block of a current slab found through the
-    /// cache's slab hint. Few registers (TARC-ALLOC: `free` inlines only this half, so its fast
-    /// path saves no callee-saved register; [`Heap::free_seg`] runs out of line after it).
+    /// cache's slab hint. Uses few registers so `free` inlines only this half without saving any
+    /// callee-saved register; [`Heap::free_seg`] runs out of line after it.
     #[inline(always)]
     pub fn free_hint<P: Pages>(pages: &P, addr: usize) -> bool {
         if let Some(k) = Self::own_cache(pages) {
@@ -2489,8 +2480,8 @@ impl Heap {
     /// mapping a secure block gives up passes through [`Pages::wipe`]).
     ///
     /// A small block of a current slab of the calling thread's cache, resized to at most
-    /// [`MAX_SMALL`] bytes, takes one fused path (REALLOC-FUSE, REALLOC-ONE-LOOKUP: [`Heap::fit`]
-    /// then [`Heap::resize_held`]): the block is found once
+    /// [`MAX_SMALL`] bytes, takes one fused path ([`Heap::fit`] then [`Heap::resize_held`]): the
+    /// block is found once
     /// through the slab hint (as [`Heap::free`]'s fast path finds it), checked live, kept in
     /// place when its class still fits, or else moved into a block from the target class's hint
     /// word and its old bit cleared, without looking it up again. Anything else, and any miss on
@@ -2505,7 +2496,7 @@ impl Heap {
         }
     }
 
-    /// The first test of [`Heap::resize`] (REALLOC-ONE-LOOKUP): for a live small block of the
+    /// The first test of [`Heap::resize`]: for a live small block of the
     /// calling thread's current slab resized to `0 < size <= MAX_SMALL`, found once through the
     /// slab hint (as [`Heap::free`]'s fast path finds it), whether it stays where it is
     /// ([`Fit::Same`], by the rule of [`Heap::keeps_in_place`]) or moves ([`Fit::Held`]: its
@@ -2592,8 +2583,8 @@ impl Heap {
         }
     }
 
-    /// The size a small block that `resize` moves upward is allocated for (REALLOC-FUSE growth
-    /// forecast): about twice the request, at most [`FORECAST_CAP`], so that a caller doubling
+    /// The size a small block that `resize` moves upward is allocated for (growth forecast):
+    /// about twice the request, at most [`FORECAST_CAP`], so that a caller doubling
     /// its buffer finds the next step in place. Only `resize` uses it: `malloc`'d blocks keep
     /// their own class.
     #[inline(always)]
@@ -2601,16 +2592,16 @@ impl Heap {
         if size < FORECAST_CAP { (size * 2).min(FORECAST_CAP) } else { size }
     }
 
-    /// The general path's growth forecast (HEAP-REUSE, REALLOC-GROW): about four times the
-    /// request, so that a mid-size buffer grown step by step (tar's directory reads grow one by
-    /// half each time, 2 KiB to 56 KiB) moves twice instead of four times: a slab block cannot
-    /// grow past its class, so each move is a copy of the whole old block (two thirds of a moving
-    /// call), and each class it skips is a fresh block it does not touch. A forecast above
-    /// [`MAX_SMALL`] is not cut to the largest class (D-3.30): the block becomes a large one,
-    /// mapped for the forecast (untouched past what is written) and grown by `remap` from then
-    /// on, which moves its pages instead of copying them into fresh ones. Cut to the largest
-    /// class, a buffer grown past 16 KiB filled a 64 KiB block that the next move copied into a
-    /// mapping and left resident: `ls -lR`'s file table, 16 pages per run (LS-HEAP-FOOTPRINT). A
+    /// The general path's growth forecast: about four times the request, so that a mid-size buffer
+    /// grown step by step (tar's directory reads grow one by half each time, 2 KiB to 56 KiB)
+    /// moves twice instead of four times: a slab block cannot grow past its class, so each move is
+    /// a copy of the whole old block (two thirds of a moving call), and each class it skips is a
+    /// fresh block it does not touch. A forecast above [`MAX_SMALL`] is not cut to the largest
+    /// class (D-3.30): the block becomes a large one, mapped for the forecast (untouched past
+    /// what is written) and grown by `remap` from then on, which moves its pages instead of
+    /// copying them into fresh ones. Cutting to the largest class would fill a 64 KiB block that
+    /// the next move copies into a mapping and leaves resident (e.g. `ls -lR`'s file table, 16
+    /// pages per run). A
     /// request already above `MAX_SMALL` stays exact: it is a large block, mapped for its own
     /// length and grown by `remap`. Only blocks of at least [`MID_FORECAST`] bytes: between
     /// `FORECAST_CAP` and it growth stays exact. [`Heap::keeps_in_place`] (a small block) and

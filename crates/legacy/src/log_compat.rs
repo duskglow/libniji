@@ -5,8 +5,8 @@
 //! * **The identifier is kept by pointer** (§26.1 ⚑ HIST): the caller's string is read again for
 //!   every message ([`Host::text`]). With none (no `openlog`, or after `closelog`) it is the
 //!   program's short name. `openlog(NULL, ...)` selects the program's short name too, also after
-//!   an earlier `openlog` with another identifier (openlog(3); owner ruling 2026-10-04: the
-//!   reference keeps the identifier in force, a recorded difference).
+//!   an earlier `openlog` with another identifier (openlog(3); the reference keeps the
+//!   identifier in force, a recorded difference).
 //! * **`openlog`** replaces the options entirely. A facility with no bits outside the facility
 //!   field becomes the default, `LOG_KERN` (0) included; any other value is ignored. With
 //!   `LOG_NDELAY` it connects if not connected.

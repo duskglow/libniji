@@ -1,9 +1,8 @@
-//! Backtrace unwinder (IP-27; spec §2.7; D-2.7) through its public interface only: `trace`,
-//! `caller`, `Object`, `Image`, `Regs`, `Memory` and the program-header helpers. Hand-written
-//! (an internal primitive has no spec clause of its own); `.eh_frame` and `.eh_frame_hdr`
-//! bytes are built here from the LSB's record layout and DWARF 5 §6.4 / §2.5, so the tests do
-//! not depend on how the unwinder is written (COLD-REWRITE2-W-far-03 wrote them before the
-//! rewrite and kept them unchanged across it).
+//! Backtrace unwinder (spec §2.7; D-2.7) through its public interface only: `trace`, `caller`,
+//! `Object`, `Image`, `Regs`, `Memory` and the program-header helpers. Hand-written (an internal
+//! primitive has no spec clause of its own); `.eh_frame` and `.eh_frame_hdr` bytes are built
+//! here from the LSB's record layout and DWARF 5 §6.4 / §2.5, so the tests do not depend on how
+//! the unwinder is written.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -164,8 +163,8 @@ fn plain_start() -> (Regs, Vec<(u64, u64)>) {
 
 #[test]
 fn ip27_frame_pointer_chain() {
-    // Trace: s2_7_c_1, s2_7_f_2 (frames without unwind information); IP-27, D-2.7.
-    // push %rbp (+1: CFA rsp+16, rbp at CFA-16); mov %rsp,%rbp (+4: CFA rbp+16).
+    // Trace: s2_7_c_1, s2_7_f_2 (frames without unwind information); D-2.7.
+    // push %rbp (+1: CFA rsp+16, rbp at CFA - 16); mov %rsp,%rbp (+4: CFA rbp+16).
     let insns = [0x41, 0x0e, 16, 0x86, 2, 0x43, 0x0d, 6];
     let mut eh = Eh::new(EH);
     let c = eh.std_cie(false);
@@ -185,7 +184,7 @@ fn ip27_frame_pointer_chain() {
 
 #[test]
 fn ip27_advance_encodings_and_code_factor() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     // advance_loc1 0x10: CFA rsp+16; advance_loc2 0x2f0 (to +0x300): rsp+24; advance_loc4
     // 0x7000 (to +0x7300): rsp+32.
     let insns = [0x02, 0x10, 0x0e, 16, 0x03, 0xf0, 0x02, 0x0e, 24, 0x04, 0, 0x70, 0, 0, 0x0e, 32];
@@ -212,7 +211,7 @@ fn ip27_advance_encodings_and_code_factor() {
 
 #[test]
 fn ip27_cfa_rules() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let (start, mem) = plain_start();
     // def_cfa_sf rsp, -2 (x -8 = 16); def_cfa_offset_sf -1 (8).
     let mut m = mem.clone();
@@ -228,10 +227,10 @@ fn ip27_cfa_rules() {
 
 #[test]
 fn ip27_register_rules() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let (start, mem) = plain_start();
     let ok = [0x2010, 0x3010];
-    // offset rbx at CFA-16 (0x6ff8 holds g's frame), and the same with offset_extended and
+    // offset rbx at CFA - 16 (0x6ff8 holds g's frame), and the same with offset_extended and
     // offset_extended_sf; GNU_negative_offset_extended 2 is CFA+16 (0x7018).
     let mut m = mem.clone();
     m.extend([(0x6ff8, 0x7a00), (0x7a00, 0x3010), (0x7018, 0x7a00)]);
@@ -280,7 +279,7 @@ fn ip27_register_rules() {
 
 #[test]
 fn ip27_expressions() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let (start, mem) = plain_start();
     let mut m = mem.clone();
     m.extend([(0x6000, 0x7008), (0x6100, 0x1_0000_7008)]);
@@ -356,7 +355,7 @@ fn ip27_expressions() {
 
 #[test]
 fn ip27_cie_versions_augmentations_and_encodings() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let (start, mem) = plain_start();
     let ok = [0x2010, 0x3010];
     // Version 3 (return-address column as a ULEB).
@@ -427,7 +426,7 @@ fn with_header(table: bool) -> Vec<u8> {
 
 #[test]
 fn ip27_finds_fdes_through_the_header_and_by_scanning() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let mem = words(&[(0x7000, 0x9000), (0x7008, 0x9008)]);
     for table in [true, false] {
         let bytes = with_header(table);
@@ -476,7 +475,7 @@ fn ip27_finds_fdes_through_the_header_and_by_scanning() {
 
 #[test]
 fn ip27_signal_frames() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     // h (0x4000) returns to the restorer at 0x5001, whose FDE (CIE with `S`) starts at the nop
     // before it: CFA = rsp, rip at CFA + 168, rsp at CFA + 160, rbx at CFA + 128 (what the
     // kernel's ucontext_t holds). The interrupted g is at 0x6000, the first byte of its FDE:
@@ -511,7 +510,7 @@ fn ip27_signal_frames() {
 
 #[test]
 fn ip27_trace_ends_limits_and_entry() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     let mut eh = Eh::new(EH);
     let c = eh.std_cie(false);
     for f in 0..4 {
@@ -569,7 +568,7 @@ fn ip27_trace_ends_limits_and_entry() {
 
 #[test]
 fn ip27_caller_skips_the_family_and_what_runs_below_it() {
-    // Trace: s3_3_c_3 (the mtrace log's caller text); IP-27.
+    // Trace: s3_3_c_3 (the mtrace log's caller text).
     // c (0x1000, the capturing frame) <- hook (0x1100) <- malloc (0x1200) <- realloc (0x1300)
     // <- main (0x1400) <- start (0x1500, outermost).
     let mut eh = Eh::new(EH);
@@ -597,7 +596,7 @@ fn ip27_caller_skips_the_family_and_what_runs_below_it() {
 
 #[test]
 fn ip27_damaged_call_frame_information_ends_the_trace() {
-    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); IP-27, D-2.7.
+    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); D-2.7.
     // Deterministic mutations of a valid section: every result is a short trace, never a panic,
     // a loop or a read outside the bytes given.
     let mut eh = Eh::new(EH);
@@ -648,7 +647,7 @@ fn ip27_damaged_call_frame_information_ends_the_trace() {
 
 #[test]
 fn ip27_program_headers_and_objects() {
-    // Trace: no spec clause (the unwinder's program-header and object helpers, an internal primitive); IP-27.
+    // Trace: no spec clause (the unwinder's program-header and object helpers, an internal primitive).
     let mut ehdr = [0u8; 64];
     ehdr[..6].copy_from_slice(b"\x7fELF\x02\x01");
     ehdr[32..40].copy_from_slice(&64u64.to_le_bytes());
@@ -745,7 +744,7 @@ fn through_custom_f(f_cie: &[u8], f_tail: impl Fn(usize) -> Vec<u8>) -> Vec<usiz
 
 #[test]
 fn ip27_cie_versions_augmentations_and_return_column_are_read_exactly() {
-    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); IP-27, D-2.7.
+    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); D-2.7.
     let zr = |version: u8, sizes: &[u8]| through_custom_f(&cie_body(version, "zR", sizes, 16, &[0x1b], &ROW), |f| pcrel4(f, Some(&[]), &[]));
     // Versions 1, 3 and 4 (8-byte addresses, no segment selector) are read; others are not.
     assert_eq!(zr(1, &[]), THROUGH_F);
@@ -787,7 +786,7 @@ fn ip27_cie_versions_augmentations_and_return_column_are_read_exactly() {
 
 #[test]
 fn ip27_record_forms() {
-    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); IP-27, D-2.7.
+    // Trace: s2_7_c_1, s2_7_f_2 (frames whose unwind information is unusable); D-2.7.
     // f's CIE and FDE in the 64-bit form (length 0xffffffff, then an 8-byte length; the CIE
     // id and pointer stay 4 bytes).
     let ext = |eh: &mut Eh, body: &[u8]| {
@@ -827,7 +826,7 @@ fn ip27_record_forms() {
 
 #[test]
 fn ip27_header_tables_in_every_fixed_size_encoding() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     // The FDEs follow a terminator, so a scan from the header's frame pointer cannot reach
     // them: only the table finds them. Absolute entries (EH and code fit in 32 bits).
     let build = |enc: u8| {
@@ -873,7 +872,7 @@ fn ip27_header_tables_in_every_fixed_size_encoding() {
 
 #[test]
 fn ip27_walk_lookup_address_and_progress() {
-    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); IP-27, D-2.7.
+    // Trace: s2_7_c_1 (backtrace stores the return addresses of the call stack); D-2.7.
     // g [0x2000, 0x2010) ends with its call, so its return address 0x2010 is the first byte of
     // another function, whose row would end the walk: an ordinary frame is looked up at its
     // address - 1.
@@ -894,7 +893,7 @@ fn ip27_walk_lookup_address_and_progress() {
 
 #[test]
 fn ip27_program_header_edge_cases() {
-    // Trace: no spec clause (the unwinder's program-header and object helpers, an internal primitive); IP-27.
+    // Trace: no spec clause (the unwinder's program-header and object helpers, an internal primitive).
     // PN_XNUM (0xffff): the real count is elsewhere, so no table is returned; 0xfffe is a count.
     let mut ehdr = [0u8; 64];
     ehdr[..6].copy_from_slice(b"\x7fELF\x02\x01");

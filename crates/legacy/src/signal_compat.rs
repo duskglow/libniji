@@ -1,4 +1,4 @@
-//! The C shapes of spec §20 (signals, phase 5): `struct sigaction` and the 1024-bit `sigset_t`
+//! The C shapes of spec §20 (signals): `struct sigaction` and the 1024-bit `sigset_t`
 //! over the kernel's 64-bit actions and sets, with the library's internal signal hidden
 //! (D-20.1: signal 32 only, so `SIGRTMIN` is 33); `signal`'s BSD semantics and the SVR4, SVID
 //! and 4.2BSD forms (D-20.4); `raise`, `killpg`, `sigqueue`, the waits; the real-time signal
@@ -397,7 +397,7 @@ const APP_SIGNALS: SigSet = SigSet(!INTERNAL_BIT);
 
 /// `raise(sig)` (§20.4): to the calling thread, with every application signal blocked around
 /// reading the thread's ID and sending, so a handler that forks cannot redirect it. The
-/// internal signal is `EINVAL` (OD-8, as glibc refuses its own; `kill`, `tgkill`, `sigqueue`
+/// internal signal is `EINVAL` (as glibc refuses its own; `kill`, `tgkill`, `sigqueue`
 /// and `killpg` stay the kernel's, as glibc's: there the library's handler takes it).
 pub fn raise<S: Sys>(sys: &S, sig: i32) -> Result<()> {
     if sig == SIG_INTERNAL {
@@ -558,7 +558,7 @@ pub const ABBREVIATIONS: [&[u8]; 32] = [
 
 // The two tables above are read at build time only: the functions and the exported `sys_siglist` and
 // `sys_sigabbrev` (crates/boundary/src/data.rs) read them as string pools, so no row is relocated
-// (D-X.1001; docs/plans/RELRO-TABLES.md T7). Row 0 (`"\0"`) is an absent row.
+// (D-X.1001). Row 0 (`"\0"`) is an absent row.
 const DESCRIPTION_SRC: [&str; 32] = niji_kernel::const_column!(DESCRIPTIONS, |d| c_text(d));
 const ABBREVIATION_SRC: [&str; 32] = niji_kernel::const_column!(ABBREVIATIONS, |a| c_text(a));
 niji_kernel::str_pool!(

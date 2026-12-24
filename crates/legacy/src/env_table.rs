@@ -1,4 +1,4 @@
-//! The environment contract table (ENVIRON-TABLE-CONTRACT, D-1.12; docs/interfaces.md, "The
+//! The environment contract table (D-1.12; docs/interfaces.md, "The
 //! environment contract"): an opt-in libniji extension in which a hashed index of the
 //! environment's names, not a scan of `environ`, answers `getenv`, misses included.
 //!

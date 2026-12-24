@@ -92,7 +92,7 @@ fn run<S: Sys, V: FnMut(&walk::Visit<'_>) -> i32>(sys: &S, path: &[u8], opt: Opt
     r
 }
 
-/// What a walk holds that must be given back if a callback throws (OD-6 revised): its open
+/// What a walk holds that must be given back if a callback throws: its open
 /// directories and the caller's working directory (`FTW_CHDIR`).
 pub struct WalkState {
     /// The open directories.
@@ -107,7 +107,7 @@ impl Default for WalkState {
     }
 }
 
-/// A callback threw out of a walk (OD-6 revised): its directories are closed and the caller's
+/// A callback threw out of a walk: its directories are closed and the caller's
 /// working directory restored.
 pub fn unwound<S: Sys>(sys: &S, st: &mut WalkState) {
     st.levels.close_all(sys);
@@ -161,7 +161,7 @@ pub fn sort_slots<T: Copy>(items: &mut TryVec<T>, key: impl Fn(&T) -> usize, cmp
 }
 
 /// [`sort_slots`] with its buffer in `spare`; `items_hold` is true while `items` holds every
-/// element (else `spare` does), for a caller that must recover when `cmp` throws (OD-6 revised).
+/// element (else `spare` does), for a caller that must recover when `cmp` throws.
 pub fn sort_slots_in<T: Copy>(items: &mut TryVec<T>, key: impl Fn(&T) -> usize, cmp: SlotCompareFn, spare: &mut Option<TryVec<T>>, items_hold: &Cell<bool>) -> Result<()> {
     let n = items.len();
     if n < 2 {

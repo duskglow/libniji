@@ -16,21 +16,21 @@
 //! those names does), after replacement through the alias file, in each of its directory
 //! variants (`niji::catalog::variants`): `<dir>/<variant>/<CATEGORY>/<domain>.mo`, where `<dir>`
 //! is the domain's binding (`/usr/share/locale` by default), then, for `LC_MESSAGES` only, the
-//! same variants under `/usr/share/locale-langpack` whatever the binding (as the reference, a
-//! distribution addition; owner ruling 2026-10-22, #411), before the next element. The first
+//! same variants under `/usr/share/locale-langpack` whatever the binding (matching the reference
+//! distribution addition), before the next element. The first
 //! catalog that has the msgid gives the translation; a catalog that is not usable is skipped.
 //!
 //! **Caching** (decision; the reference library returns a msgid's earlier translation after a
 //! change of `LANGUAGE` until `_nl_msg_cat_cntr` moves, and never re-reads a replaced catalog
 //! file): no translation is cached across lookups. Each lookup reads `LANGUAGE`'s text and the
 //! locale anew (the host may remember which `environ` slot holds `LANGUAGE` until this library's
-//! environment writers or `environ` change: GETTEXT-ENV-SCAN, ruling #504), and checks each loaded catalog it uses against its file with a `stat` (device, inode,
-//! size, modification time) at most once per second, and at once after any change of a setting
-//! (`crate::recheck`, owner ruling 2026-10-05; the same value set again is no change, ruling
-//! 2026-10-23): a replaced file is loaded again, seen up to one
-//! second late. A path found missing is tried again on the same clock (at most once per second,
-//! at once after a change of a setting) and, for a relative path, at every lookup. A changed
-//! `LANGUAGE` is not a change of a setting (owner ruling 2026-10-07, P4).
+//! environment writers or `environ` change), and checks each loaded catalog it uses against its
+//! file with a `stat` (device, inode, size, modification time) at most once per second, and at
+//! once after any change of a setting (`crate::recheck`; setting the same value again is not a
+//! change): a replaced file is loaded again, seen up to one second late. A path found missing is
+//! tried again on the same clock (at most once per second, at once after a change of a setting)
+//! and, for a relative path, at every lookup. A changed `LANGUAGE` is not a change of a setting
+//! (P4).
 //! What *is* kept is which catalog records a search tries, in order, per domain, category,
 //! locale name, `LANGUAGE` (its text, compared at every lookup) and settings generation
 //! ([`RESOLVED`]): the same records the search would find, each still checked against its file as
@@ -61,7 +61,7 @@ use crate::recheck;
 pub const DEFAULT_DIR_TEXT: [u8; 18] = *b"/usr/share/locale\0";
 /// `_libc_intl_domainname`'s text.
 pub const LIBC_DOMAIN_TEXT: [u8; 5] = *b"libc\0";
-/// The second directory searched for `LC_MESSAGES` catalogs, after the domain's own (#411).
+/// The second directory searched for `LC_MESSAGES` catalogs, after the domain's own.
 const LANGPACK_DIR: &[u8] = b"/usr/share/locale-langpack";
 /// The default directory, as returned for an unbound domain.
 static DEFAULT_DIR: [u8; 18] = DEFAULT_DIR_TEXT;
@@ -132,8 +132,8 @@ niji_kernel::phase! { first_use(gettext), zeroed;
     pub static LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::INTL }> = niji_rt::sync::GroupMutex::new();
 }
 niji_kernel::phase! { first_use(printf);
-    /// The check generation: moves with every change of a setting (not with `LANGUAGE`, owner
-    /// ruling 2026-10-07); a catalog not checked in the current one is checked at once, a missing one
+    /// The check generation: moves with every change of a setting (not with `LANGUAGE`); a catalog
+    /// not checked in the current one is checked at once, a missing one
     /// tried again.
     static GENERATION: AtomicUsize = AtomicUsize::new(1);
 }
@@ -192,7 +192,7 @@ const C_FROM: usize = 22;
 /// the codec (tag, charmap).
 const C_TO: usize = 24;
 /// 1 when the codecs [`C_FROM`] and [`C_TO`] keep are the same (the translation is returned as
-/// stored, GETTEXT-3); cleared with `C_TO`.
+/// stored); cleared with `C_TO`.
 const C_SAME: usize = 29;
 const C_WORDS: usize = 30;
 
@@ -304,8 +304,8 @@ pub fn textdomain<S: Sys, H: Host>(sys: &S, h: &H, name: Option<&[u8]>) -> Optio
             a => a,
         }, false));
     };
-    // The same name again selects the same catalogs: no new check generation (owner ruling
-    // 2026-10-23, #1056/#1057; D-7.12). The change counter still moves, as observed.
+    // The same name again selects the same catalogs: no new check generation (D-7.12). The
+    // change counter still moves, as observed.
     let same = current_domain(h) == if name.is_empty() { DEFAULT_DOMAIN.split_at(8).0 } else { name };
     let (addr, len) = if name.is_empty() { (0, 0) } else { intern(h, name).ok()? };
     DOMAIN[1].store(len, Release);
@@ -355,8 +355,8 @@ pub fn bind<S: Sys, H: Host>(sys: &S, h: &H, which: Setting, domain: Option<&[u8
             r
         }
     };
-    // The unchanged value changes nothing: no new check generation (owner ruling 2026-10-23,
-    // #1056, revising 2026-10-05; D-7.12), so the resolved search stays valid and the files keep
+    // The unchanged value changes nothing: no new check generation (D-7.12), so the resolved
+    // search stays valid and the files keep
     // their one-second clock. A program that calls `bindtextdomain` before each lookup does no
     // file-system work for it.
     if get(rec, slot) != 0 && text(h, rec, slot) == value {
@@ -473,7 +473,7 @@ fn prepare<H: Host>(h: &H, rec: &[AtomicUsize], img: &Image) -> Result<(), Errno
         Some(header) => plural::compile(header)?,
         None => None,
     };
-    // The lookup index (PJ-9): without memory for it the catalog is searched as before.
+    // The lookup index: without memory for it, fall back to direct catalog search.
     let index_buf = mo::index(&parsed).ok().flatten();
     let count = parsed.len();
     let bytes: &[u8] = match expanded_buf {
@@ -508,7 +508,7 @@ fn stored_id(rec: &[AtomicUsize]) -> Identity {
 }
 
 /// The catalog record of `path`, made (not yet loaded: absent, of no generation) if there is none.
-/// Out of line: a hot-text key (LAYOUT-HOTKEY-INLINE-STABLE).
+/// Out of line: a hot-text key.
 #[inline(never)]
 fn record_for<'h, H: Host>(h: &'h H, path: &[u8]) -> Option<&'h [AtomicUsize]> {
     if let Some(r) = each(h, &CATALOGS, C_WORDS, |r| (text(h, r, C_PATH) == path).then_some(r)) {
@@ -523,8 +523,8 @@ fn record_for<'h, H: Host>(h: &'h H, path: &[u8]) -> Option<&'h [AtomicUsize]> {
 }
 
 /// Whether the loaded file of `rec` (at `path`) is still the file there. The one place that
-/// decides when a file is checked: at most once per second (`recheck`, owner ruling 2026-10-05;
-/// D-7.12), and at once in a new generation (a changed setting; not `LANGUAGE`, P4).
+/// decides when a file is checked: at most once per second (`recheck`, D-7.12), and at once in a
+/// new generation (a changed setting; not `LANGUAGE`, P4).
 fn unchanged<S: Sys, H: Host>(sys: &S, h: &H, rec: &[AtomicUsize], path: &[u8], clock: &Clock) -> bool {
     let generation = GENERATION.load(Acquire);
     let now = clock.now(sys);
@@ -581,8 +581,8 @@ fn catalog_of<'h, S: Sys, H: Host>(sys: &S, h: &'h H, rec: &'h [AtomicUsize], cl
     let path = text(h, rec, C_PATH);
     let state = get(rec, C_STATE);
     if state == ABSENT {
-        // A missing file is tried again at most once per second, as a loaded one is checked
-        // (owner ruling 2026-10-07), and at once in a new generation.
+        // A missing file is tried again at most once per second, as a loaded one is checked,
+        // and at once in a new generation.
         let last = u64::try_from(get(rec, C_CHECKED)).unwrap_or(0);
         if get(rec, C_GEN) == generation && path.first() == Some(&b'/') && !recheck::due(last, clock.now(sys)) {
             return None;
@@ -737,8 +737,8 @@ fn lookup<H: Host>(h: &H, rec: &[AtomicUsize], msgid: &[u8], n: Option<u64>, cod
     // catalog (P11).
     let selector = selector(codeset, loc);
     let kept = selector.iter().enumerate().all(|(j, w)| get(rec, C_TO.saturating_add(j)) == *w);
-    // The same selector found the same codecs before (both kept codecs stay right, see
-    // `cached_codec`): no conversion, nothing to resolve or compare (GETTEXT-3).
+    // The same selector matched the same codecs (both kept codecs stay right, see
+    // `cached_codec`): no conversion, nothing to resolve or compare.
     if kept && get(rec, C_SAME) == 1 && codeset != Some(b"") {
         return plain();
     }
@@ -851,7 +851,7 @@ const LIST_IS_LOCALE: usize = usize::MAX;
 /// The most candidates a slot holds.
 const R_RECS: usize = 32;
 
-/// A slot's hit plan ([`Resolution::hit`], GETTEXT-4), word by word: the candidate it is for
+/// A slot's hit plan ([`Resolution::hit`]), word by word: the candidate it is for
 /// plus one (0: no plan); the catalog image (address, length); the image header's fields
 /// ([`mo::Mo::fields`], four words); the lookup index and the plural rule (address, 0: none;
 /// length); whether the selector must match (1: the catalog names a charset) and the selector
@@ -886,8 +886,7 @@ struct Resolution {
     key: [AtomicU64; R_KEY_WORDS],
     /// The addresses of the key's domain and locale name when they were texts that are never
     /// freed nor written (the interned default domain, an interned locale name), else 0: the
-    /// same address is the same text, so [`Resolution::matches`] accepts it without a compare
-    /// (GETTEXT-HIT).
+    /// same address is the same text, so [`Resolution::matches`] accepts it without a compare.
     key_at: [AtomicUsize; 2],
     /// The domain's binding record (0: none).
     binding: AtomicUsize,
@@ -905,13 +904,13 @@ struct Resolution {
     /// The hit plan ([`P_AT`] and on): valid only while the memo covers its candidate as usable.
     plan: [AtomicUsize; P_WORDS],
     /// Entry numbers plus one (0: none) that [`Resolution::hit`] found for keys of the plan's catalog, by
-    /// [`hint_of`] (GETTEXT-FOUND): the next lookup of the same key checks that entry first and skips the hash.
+    /// [`hint_of`]: the next lookup of the same key checks that entry first and skips the hash.
     /// Cleared whenever the plan is set; read and written under `LOCK`.
     hints: [AtomicUsize; HINTS],
 }
 
-/// What the last search through a slot's candidates found out about its leading candidates
-/// (GETTEXT-3): each was usable or not, and none of them would be checked again before one second
+/// What the last search through a slot's candidates found out about its leading candidates: each
+/// was usable or not, and none of them will be checked again before one second
 /// after its last check (D-7.12: a missing absolute path and a loaded file are checked at most once
 /// a second, and at once in a new record generation). While that holds for all of them (the
 /// generation is the same and the second since the earliest check has not passed), a search skips
@@ -986,7 +985,7 @@ impl Resolution {
         (memo.covers(p) == Some(true)).then_some(p)
     }
 
-    /// [`lookup`] of `msgid` in the planned catalog `rec` through the plan (GETTEXT-4): the
+    /// [`lookup`] of `msgid` in the planned catalog `rec` through the plan: the
     /// record's image and, for a catalog that names a charset, the codec selector must still be
     /// the plan's; then only the index probe and the form remain (no record fields, no header,
     /// no codec words). `None`: the plan does not apply (search as usual); `Some(found)`: what
@@ -1000,7 +999,7 @@ impl Resolution {
             return None;
         }
         if w(P_CHECK) != 0 {
-            // Word by word: an array compare here became a call (GETTEXT-4).
+            // Word by word: an array compare here compiles to a call.
             let [c, t, m] = selector(codeset, loc);
             if c != w(P_SELECTOR) || t != w(P_SELECTOR.saturating_add(1)) || m != w(P_SELECTOR.saturating_add(2)) {
                 return None;
@@ -1134,7 +1133,7 @@ impl Resolution {
 }
 
 /// The words of `part`: eight bytes to a word, the last zero-padded (built a byte at a time: no
-/// copy call; GETTEXT-3).
+/// copy call).
 fn part_words(part: &[u8]) -> impl Iterator<Item = u64> + '_ {
     let (chunks, rest) = part.as_chunks::<8>();
     let last = (!rest.is_empty()).then(|| tail_word(part));
@@ -1202,8 +1201,8 @@ impl Key<'_> {
 }
 
 /// The slots, page aligned so that the table (smaller than a page, checked below) always costs
-/// one page fault, never two: unaligned, the static link placed it across a page boundary and a
-/// program's first lookup touched both pages (GETTEXT-HIT-3, ls -l: +3.5 faults per process).
+/// one page fault, never two: unaligned, the static link can place it across a page boundary so
+/// a program's first lookup touches both pages.
 /// LAYOUT(GETTEXT-SLOTS-PAGE).
 #[repr(C, align(4096))]
 struct Slots([Resolution; R_SLOTS]);
@@ -1222,7 +1221,7 @@ niji_kernel::phase! { first_use(gettext), zeroed;
 }
 niji_kernel::phase! { first_use(gettext), zeroed;
     /// The slot used before [`R_LAST`], compared second (a hint like it): two keys used in turn
-    /// (two `LANGUAGE` values alternating) hit one of the two without a scan (GETTEXT-HIT).
+    /// (two `LANGUAGE` values alternating) hit one of the two without a scan.
     static R_PREV: AtomicUsize = AtomicUsize::new(0);
 }
 
@@ -1292,7 +1291,7 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
         return None;
     }
     // A changed `LANGUAGE` selects the cached resolution for its value and is not a setting
-    // change: catalogs keep their one-second clock (owner ruling 2026-10-07, P4; D-7.12).
+    // change: catalogs keep their one-second clock (P4; D-7.12).
     let language = h.language();
     let clock = Clock::new();
     // A locale name holds no `:`, so it is a list of one.
@@ -1326,7 +1325,7 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
             let count = s.len.load(Relaxed);
             let records = GENERATION.load(Acquire);
             let mut memo = s.memo(records, clock.now(sys));
-            // The hit plan (GETTEXT-4): the first usable candidate, unchecked (the memo covers
+            // The hit plan: the first usable candidate, unchecked (the memo covers
             // it), searched without its record's fields. A miss there goes on with the next one.
             let mut start = 0;
             if let Some(p) = s.planned(&memo) {
@@ -1340,8 +1339,8 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
             let mut plan = None;
             let mut first = true;
             let mut found = None;
-            // An index loop: a `skip` adapter here kept its state in memory and cost a call per
-            // search (GETTEXT-4).
+            // An index loop: a `skip` adapter here keeps its state in memory and adds a call per
+            // search.
             for i in start..count.min(R_RECS) {
                 let Some(r) = s.recs.get(i) else { break };
                 let rec = h.words_at(r.load(Relaxed), C_WORDS);
@@ -1383,8 +1382,9 @@ pub fn translate<S: Sys, H: Host>(sys: &S, h: &H, domain: Option<&[u8]>, msgid: 
 }
 
 /// The search of [`translate`] without a resolution slot (the key does not fit, or no slot could
-/// be made): every candidate path is built and checked in turn. Out of line (GETTEXT-5): its path
-/// buffers made `translate`'s frame several KiB, with a stack probe and spills on the found path.
+/// be made): every candidate path is built and checked in turn. Out of line: its path buffers
+/// would grow `translate`'s frame to several KiB, adding a stack probe and spills on the found
+/// path.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
 fn translate_unresolved<S: Sys, H: Host>(sys: &S, h: &H, cat: Cat, domain: &[u8], list: &[u8], msgid: &[u8], n: Option<u64>, loc: &Locale, clock: &Clock) -> Option<usize> {
@@ -1424,7 +1424,7 @@ fn translate_unresolved<S: Sys, H: Host>(sys: &S, h: &H, cat: Cat, domain: &[u8]
 }
 
 /// The directories a search tries for each language element, in order: the domain's own, then
-/// for `LC_MESSAGES` the language-pack directory (#411; probed: also for a domain bound
+/// for `LC_MESSAGES` the language-pack directory (probed: also for a domain bound
 /// elsewhere, never for another category).
 fn dirs(dir: &[u8], cat: Cat) -> impl Iterator<Item = &[u8]> {
     core::iter::once(dir).chain((cat == Cat::Messages).then_some(LANGPACK_DIR))
@@ -1470,7 +1470,7 @@ mod tests {
     use super::*;
 
     /// A slot accepts a part by address only when both the slot and the key took it from a fixed
-    /// text (GETTEXT-HIT): a caller's domain text rewritten in place at the same address, or a
+    /// text: a caller's domain text rewritten in place at the same address, or a
     /// different text at another address, is told apart by content.
     #[test]
     fn key_address_accept() {

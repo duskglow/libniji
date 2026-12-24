@@ -1,4 +1,4 @@
-//! CPU feature decoding from `Machine::cpuid`/`xcr0` (spec §27.5, IP-26).
+//! CPU feature decoding from `Machine::cpuid`/`xcr0` (spec §27.5).
 //!
 //! Features are decoded once from the CPUID leaves and the OS-enabled state in XCR0 (a feature
 //! that needs AVX or AVX-512 register state counts only if the OS saves that state). The
@@ -84,7 +84,7 @@ const E1C_LZCNT: u32 = 5;
 
 impl Features {
     /// Read the CPU.
-    // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+    // Always inlined so its code stays inside the keyed caller across profiles.
     #[inline(always)]
     pub fn detect(m: &impl Machine) -> Features {
         // At most five queries (startup cost); leaves past the reported maximum are not read,
@@ -214,8 +214,7 @@ pub const FEATURE_LEAVES: usize = 10;
 pub type FeatureLeaf = [u32; 8];
 
 /// CPUID (leaf, subleaf) behind each index, as the header's `CPU_FEATURE_PRESENT` macros
-/// compile them (probe X86-CPUID-FEATURE-LEAF): 1, 7.0, 0x80000001, 0xd.1, 0x80000007,
-/// 0x80000008, 7.1, 0x19, 0x14.0, 0x24.
+/// compile them: 1, 7.0, 0x80000001, 0xd.1, 0x80000007, 0x80000008, 7.1, 0x19, 0x14.0, 0x24.
 const LEAF_OF: [(u32, u32); FEATURE_LEAVES] = [
     (1, 0), (7, 0), (0x8000_0001, 0), (0xd, 1), (0x8000_0007, 0), (0x8000_0008, 0), (7, 1), (0x19, 0), (0x14, 0), (0x24, 0),
 ];
@@ -255,10 +254,10 @@ const L7D_TSX_FORCE_ABORT: u32 = 1 << 13;
 /// The `__x86_get_cpuid_feature_leaf` table (spec §27.5): raw CPUID words of each leaf (zero
 /// for a leaf or subleaf past the CPU's reported maximum) and its "active" (usable) bits.
 ///
-/// Active rules (probe X86-CPUID-FEATURE-LEAF, four CPUs): the `ACTIVE_ALWAYS` bits when
-/// present; FMA/AVX/F16C/AVX2 only with XCR0 SSE+AVX state; AVX-512 F/DQ/CD/BW/VL only with
-/// XCR0 AVX-512 state; HLE/RTM unless the CPU reports RTM_ALWAYS_ABORT or TSX_FORCE_ABORT, in
-/// which case they are inactive and RTM_ALWAYS_ABORT is reported active instead.
+/// Active rules (probed on four CPUs): the `ACTIVE_ALWAYS` bits when present; FMA/AVX/F16C/AVX2
+/// only with XCR0 SSE+AVX state; AVX-512 F/DQ/CD/BW/VL only with XCR0 AVX-512 state; HLE/RTM
+/// unless the CPU reports RTM_ALWAYS_ABORT or TSX_FORCE_ABORT, in which case they are inactive
+/// and RTM_ALWAYS_ABORT is reported active instead.
 pub fn feature_leaves(m: &impl Machine) -> [FeatureLeaf; FEATURE_LEAVES] {
     let [max, ..] = m.cpuid(0, 0);
     let [max_ext, ..] = m.cpuid(0x8000_0000, 0);

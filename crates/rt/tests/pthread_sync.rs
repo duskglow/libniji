@@ -71,7 +71,7 @@ fn every_mutex_type_excludes() {
                         m.mutex().lock(&T, LockWait::Block).unwrap();
                         assert_eq!(inside.fetch_add(1, SeqCst), 0, "kind {kind}: two holders");
                         counter.fetch_add(1, SeqCst);
-                        // MUTEX-MT: whichever path took it (fast or contended), `__count` is
+                        // Whichever path took it (fast or contended), `__count` is
                         // the recursion depth of a recursive mutex and 0 in the other types.
                         assert_eq!(m.w[1].load(SeqCst), u32::from(kind == ps::MUTEX_RECURSIVE), "kind {kind}: count word");
                         inside.fetch_sub(1, SeqCst);
@@ -90,7 +90,7 @@ fn every_mutex_type_excludes() {
 
 #[test]
 fn only_a_recursive_mutex_keeps_a_count() {
-    // Clauses: s22_4_c_0, s22_4_c_1 (MUTEX-MT: black-box probes show `__count` 0 for normal,
+    // Clauses: s22_4_c_0, s22_4_c_1 (black-box probes show `__count` 0 for normal,
     // error-checking and adaptive mutexes, held or not, and the depth for a recursive one).
     for kind in [ps::MUTEX_NORMAL, ps::MUTEX_RECURSIVE, ps::MUTEX_ERRORCHECK, ps::MUTEX_ADAPTIVE] {
         for alone in [true, false] {
@@ -120,7 +120,7 @@ type Step<'a> = dyn Fn(&Obj, bool) -> Result<(), Errno> + 'a;
 
 #[test]
 fn only_thread_paths_leave_the_words_the_atomic_paths_leave() {
-    // Clauses: s22_4_c_0, s22_4_c_1, s22_4_f_0 (MUTEX-2).
+    // Clauses: s22_4_c_0, s22_4_c_1, s22_4_f_0.
     let words = |o: &Obj| o.w.iter().map(|x| x.load(SeqCst)).collect::<Vec<_>>();
     for kind in [ps::MUTEX_NORMAL, ps::MUTEX_RECURSIVE, ps::MUTEX_ERRORCHECK, ps::MUTEX_ADAPTIVE] {
         let (a, b) = (Obj::new(10), Obj::new(10));
@@ -643,8 +643,8 @@ fn semaphores_count_block_and_time_out() {
 
 #[test]
 fn a_priority_inheritance_mutex_never_takes_the_plain_fast_path() {
-    // Clauses: s22_4_c_0, s22_4_c_2 (MUTEX-5).
-    // MUTEX-5: the plain fast path is for plain kinds only. A PI mutex's lock word holds the
+    // Clauses: s22_4_c_0, s22_4_c_2.
+    // The plain fast path is for plain kinds only. A PI mutex's lock word holds the
     // owner's TID (the kernel's protocol), not the plain 1.
     let p = Obj::new(10);
     p.mutex().init(ps::MUTEX_NORMAL | ps::KIND_PI, 0);
@@ -687,7 +687,7 @@ impl Ctx for Refused {
 
 #[test]
 fn a_wait_the_kernel_refuses_ends_the_call_with_its_error() {
-    // no spec clause (TIMED-WAIT-PAST-DEADLINE): a wait that ends neither by a wake-up (EAGAIN,
+    // no spec clause: a wait that ends neither by a wake-up (EAGAIN,
     // EINTR) nor by ETIMEDOUT can never succeed when retried, so every blocking and timed lock,
     // condition-variable and semaphore wait returns the kernel's error instead of looping.
     let past = Timespec { sec: 1, nsec: 0 };
@@ -732,7 +732,7 @@ fn a_wait_the_kernel_refuses_ends_the_call_with_its_error() {
 
 #[test]
 fn a_deadline_with_a_negative_second_has_passed() {
-    // Clauses: s22_4_c_5, s22_7_c_2 (TIMED-WAIT-PAST-DEADLINE): a negative tv_sec is before every
+    // Clauses: s22_4_c_5, s22_7_c_2: a negative tv_sec is before every
     // reading of either clock; the wait times out at once, where the kernel would refuse it.
     for clock in [Clock::Realtime, Clock::Monotonic] {
         for sec in [-1, i64::MIN] {
@@ -755,7 +755,7 @@ fn a_deadline_with_a_negative_second_has_passed() {
 
 #[test]
 fn an_invalid_deadline_is_an_error_only_when_the_mutex_would_block() {
-    // Clauses: s22_4_c_5, s22_7_c_2 (TIMED-WAIT-EDGE-ORDER-2, D-22.26): a tv_nsec outside
+    // Clauses: s22_4_c_5, s22_7_c_2 (D-22.26): a tv_nsec outside
     // 0..999999999 is not looked at when the mutex is free (every kind takes it, through its own
     // try path); a held one gives EINVAL whatever tv_sec, a past one included. A semaphore reports
     // EINVAL even when it could be taken, and keeps its value.

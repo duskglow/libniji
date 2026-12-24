@@ -70,7 +70,7 @@ pub fn find_scan(env: usize, name: &[u8], mem: &impl CWords) -> Option<(usize, u
     (0..).map(|i| (i, mem.word(env, i))).take_while(|&(_, p)| p != 0).find(|&(_, p)| entry_is(p, name, mem))
 }
 
-/// Whether the entry at `p` is for `name`, reading it only as far as it can match (ENVIRON-FIND-PREFIX):
+/// Whether the entry at `p` is for `name`, reading it only as far as it can match:
 /// its first byte (most entries differ there), then the name's length and one byte more for the `=`.
 /// An entry is never measured to its end, so a lookup costs the names compared, not the
 /// environment's size.
@@ -104,13 +104,13 @@ pub fn getenv_bounded(st: &EnvState<'_>, name: &[u8], mem: &impl CWords, read: &
     p.checked_add(name.len())?.checked_add(1)
 }
 
-/// [`getenv_bounded`] for each of `names` in one walk over the array (SETLOCALE-3: `setlocale`
-/// with `""` asks for up to fourteen names): `out[k]` becomes what `getenv_bounded` answers for
-/// `names[k]` (`out` beyond `names`, names beyond `out`, and names past the 64th are left alone). The walk stops once
-/// every name is found. An entry is read past its first byte only for a name that starts with it, and then once, as far as the
-/// longest name and its `=`: a name is compared only when the entry's `=` is where the name's
-/// end would put it (SETLOCALE-CTYPE-ENV: the setlocale names all start with `L`, and each was
-/// measured and compared on its own).
+/// [`getenv_bounded`] for each of `names` in one walk over the array (`setlocale` with `""` asks
+/// for up to fourteen names): `out[k]` becomes what `getenv_bounded` answers for `names[k]`
+/// (`out` beyond `names`, names beyond `out`, and names past the 64th are left alone). The walk
+/// stops once every name is found. An entry is read past its first byte only for a name that
+/// starts with it, and then once, as far as the longest name and its `=`: a name is compared only
+/// when the entry's `=` is where the name's end would put it (the `setlocale` names all start with
+/// `L`, so checking `=` avoids measuring and comparing each name separately).
 pub fn getenv_many(st: &EnvState<'_>, names: &[&[u8]], out: &mut [Option<usize>], mem: &impl CWords, read: &mut impl ReadAt<u8>) {
     let n = names.len().min(out.len()).min(64);
     let (names, out) = (names.get(..n).unwrap_or_default(), out.get_mut(..n).unwrap_or_default());
@@ -158,9 +158,8 @@ pub fn getenv_many(st: &EnvState<'_>, names: &[&[u8]], out: &mut [Option<usize>]
             if done & mine != 0 || name.first().is_some_and(|&f| Some(f) != first) {
                 continue;
             }
-            // `eq < name.len()`: only a name with a `=` at that same place can match; compare it
-            // in full (SETLOCALE-CTYPE-ENV-2: compared for every longer name, `LANG=` cost twelve
-            // compares).
+            // `eq < name.len()`: only a name with a `=` at that same place can match; comparing
+            // against every longer name would compare `LANG=` twelve times.
             let hit = match eq {
                 Some(e) if e == name.len() => t.get(..e) == Some(*name),
                 Some(e) => name.get(e) == Some(&b'=') && matches(t, name),
@@ -253,8 +252,8 @@ fn suffix(env: usize, at: usize) -> Option<usize> {
     at.checked_mul(size_of::<usize>()).and_then(|o| env.checked_add(o))
 }
 
-/// Remove every entry of the array at `env` for `name`, keeping the order of the others
-/// (ENVIRON-UNSET-SCAN). Each match comes from [`find`] over the rest of the array (in the C
+/// Remove every entry of the array at `env` for `name`, keeping the order of the others. Each
+/// match comes from [`find`] over the rest of the array (in the C
 /// layer the scanner `getenv` uses), so entries are compared only there: an array without the
 /// name is read once and not written, slots before the first match are not touched, and the
 /// slots after it are only moved. With `string` (address, length) the name is re-read from

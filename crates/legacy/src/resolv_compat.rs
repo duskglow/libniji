@@ -933,7 +933,7 @@ pub fn initialized(options: u64) -> bool {
 mod tests {
     use super::*;
 
-    // Haswell-EP host 2026-10-23 (COMPAT-NSS-RESOLV-PT2-5 probe; no spec clause: LG-7 compat): one server,
+    // Probed on Haswell-EP (no spec clause: resolver compat): one server,
     // attempts:1 timeout:1. res_: refused or no route = ECONNREFUSED, timeout = ETIMEDOUT; the
     // other host lookups keep the plain mapping.
     #[test]

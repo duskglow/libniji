@@ -1,4 +1,4 @@
-//! Startup sequencing (IP-9; spec §1.1, §1.4; D-1.1): the decisions `__libc_start_main` makes,
+//! Startup sequencing (spec §1.1, §1.4; D-1.1): the decisions `__libc_start_main` makes,
 //! over the words the boundary read from the initial stack and the program headers.
 //!
 //! The order (carried out by `niji_boundary::runtime`):
@@ -46,16 +46,15 @@ pub struct Program {
 /// kernel passes as `AT_PAGESZ` (a constant, so start-up does not search the auxiliary vector).
 pub const PAGE: usize = 4096;
 
-/// Read the program headers `heads` (the table at runtime address `phdr_addr`), in one pass
-/// (STATIC-RELRO-2: start-up reads them once). The bias comes from `PT_PHDR`; without one the
-/// executable is taken as non-PIE. The first header of each type counts.
+/// Read the program headers `heads` (the table at runtime address `phdr_addr`) in one pass.
+/// The bias comes from `PT_PHDR`; without one the executable is taken as non-PIE. The first
+/// header of each type counts.
 ///
-/// Every start pays this loop once per header (LAYOUT-DATA-CLUSTERS-4C, D-X.64's aligned clusters
-/// add a `PT_LOAD`; CRT-START-FILES's property note adds `PT_NOTE` and `PT_GNU_PROPERTY`), so a
-/// header of a type it does not read costs one bit test ([`READS`]), and only a header whose type
-/// passes it is compared exactly. The table comes as whole headers, so the walk has one bound (a
-/// pointer to the end); [`program_words`] reads a table of words. Inlined into each start, as it
-/// was before the test: called, it paid a frame and the call.
+/// Every start pays this loop once per header (D-X.64's aligned clusters add a `PT_LOAD`, and
+/// the CRT property note adds `PT_NOTE` and `PT_GNU_PROPERTY`), so a header of a type it does
+/// not read costs one bit test ([`READS`]), and only a header whose type passes it is compared
+/// exactly. The table comes as whole headers, so the walk has one bound (a pointer to the end);
+/// [`program_words`] reads a table of words. Inlined into each start so it pays no frame or call.
 #[inline(always)]
 pub fn program(heads: &[[u64; PHDR_WORDS]], phdr_addr: usize) -> Program {
     read_headers(heads.iter(), phdr_addr)
@@ -63,8 +62,7 @@ pub fn program(heads: &[[u64; PHDR_WORDS]], phdr_addr: usize) -> Program {
 
 /// [`program`] over `phnum` headers in a table of words; a header cut short at the table's end
 /// is not read.
-// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
-// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+// `chunks_exact` kept: these program-header walks run at start-up, where `as_chunks` measures costlier.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn program_words(words: &[u64], phnum: usize, phdr_addr: usize) -> Program {
     read_headers(words.chunks_exact(PHDR_WORDS).take(phnum).filter_map(|h| h.try_into().ok()), phdr_addr)
@@ -96,7 +94,7 @@ fn read_headers<'a>(heads: impl Iterator<Item = &'a [u64; PHDR_WORDS]>, phdr_add
     Program { tls, bias, relro }
 }
 
-/// The pages a static program makes read-only before its constructors run (STATIC-RELRO): the
+/// The pages a static program makes read-only before its constructors run: the
 /// executable's `PT_GNU_RELRO` segment (address adjusted by the bias), as `(start, len)`, from
 /// its first byte's page down to the last page it fills completely. A partial last page is left
 /// writable: it may share data that must stay writable. The linker ends the segment on a page
@@ -111,8 +109,7 @@ pub fn relro(words: &[u64], phnum: usize, phdr_addr: usize, page: usize) -> Opti
 /// its bias, which `PT_PHDR` cannot supply for an object without one (a shared object run as a
 /// program); for a kernel-started program without `PT_PHDR` it finds the bias from the ELF
 /// header in the image (D-27.18).
-// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
-// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+// `chunks_exact` kept: these program-header walks run at start-up, where `as_chunks` measures costlier.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option<(usize, usize)> {
     let field = |h: &[u64], i: usize| h.get(i).copied().map_or(0, |v| usize::try_from(v).unwrap_or(usize::MAX));
@@ -121,17 +118,15 @@ pub fn relro_at(words: &[u64], phnum: usize, bias: usize, page: usize) -> Option
 }
 
 /// The load bias of a mapped program whose `phnum` program headers `words` are at run-time address
-/// `phdr` (D-27.18, ruling #4371): `phdr` minus the table's own link-time address. That address is
+/// `phdr` (D-27.18): `phdr` minus the table's own link-time address. That address is
 /// `PT_PHDR`'s `p_vaddr` when the program has one. Without it, the table's address comes from the
 /// `PT_LOAD` whose file-backed part holds it (`p_vaddr - p_offset + e_phoff`), and `e_phoff` from the
 /// ELF header, which then begins the `page`-byte page holding `phdr` (the bias and `p_vaddr - p_offset`
 /// are page-aligned, so a header whose table starts in its first page lies there). `header(at)` reads
 /// that header's first 64 bytes (it is called only without `PT_PHDR`); `None` when they are not the
 /// header of this table (magic, `e_phoff`, `e_phentsize`, `e_phnum`) or no `PT_LOAD` holds the table.
-/// The one implementation for `ld.so` (`niji_ld::start::bias`) and libc's own lookups of the
-/// executable (DL-LIBC-START-BIAS-3).
-// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
-// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+/// Shared by `ld.so` (`niji_ld::start::bias`) and libc's own lookups of the executable.
+// `chunks_exact` kept: these program-header walks run at start-up, where `as_chunks` measures costlier.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl FnOnce(usize) -> [u8; 64]) -> Option<usize> {
     const PHENT: u64 = 56;
@@ -171,8 +166,7 @@ pub fn bias(words: &[u64], phnum: usize, phdr: usize, page: usize, header: impl 
 /// # Errors
 ///
 /// The first error `protect` returns.
-// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
-// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+// `chunks_exact` kept: these program-header walks run at start-up, where `as_chunks` measures costlier.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn relro_pieces<E>(words: &[u64], phnum: usize, bias: usize, page: usize, mut protect: impl FnMut(usize, usize) -> Result<(), E>) -> Result<(), E> {
     const PT_LOAD: u64 = 1;
@@ -210,8 +204,7 @@ fn relro_pages(vaddr: usize, memsz: usize, page: usize) -> Option<(usize, usize)
 /// fortified `printf` format, D-12.4): the program headers `words` (`phnum` of them), loaded
 /// `bias` bytes from their link addresses. The caller supplies the bias (D-27.12): a static
 /// PIE has no `PT_PHDR` to take it from.
-// `chunks_exact` kept: these program-header walks run at every start-up, where `as_chunks` measured costlier
-// (CLIPPY-MSRV-195-2, hot_text_products dynamic empty main).
+// `chunks_exact` kept: these program-header walks run at start-up, where `as_chunks` measures costlier.
 #[allow(clippy::chunks_exact_to_as_chunks)]
 pub fn read_only(words: &[u64], phnum: usize, bias: usize, addr: usize) -> bool {
     const PT_LOAD: u64 = 1;
@@ -224,7 +217,7 @@ pub fn read_only(words: &[u64], phnum: usize, bias: usize, addr: usize) -> bool 
     })
 }
 
-/// Environment variables removed in secure mode (spec §1.1; owner ruling 2026-10-03), matched by
+/// Environment variables removed in secure mode (spec §1.1), matched by
 /// exact name, every occurrence. Established from documentation and black-box observation only:
 /// the ld.so(8) list ("Secure-execution mode": `GCONV_PATH` … `TZDIR`), plus the names a
 /// set-group-ID probe of the reference library showed removed in static and dynamic programs
@@ -234,8 +227,6 @@ pub fn read_only(words: &[u64], phnum: usize, bias: usize, addr: usize) -> bool 
 /// list are in `spec/security/threat-model.md`). libniji's own security-sensitive variables
 /// (`HOSTALIASES`, `RES_OPTIONS`, `LOCALDOMAIN`, `TMPDIR`, `TZDIR`, `LOCPATH`, `GCONV_PATH`,
 /// `NLSPATH`) are all in that list already. `PWD` is not removed: it is ignored where it is read.
-/// An earlier version of this list cited a glibc source file and removed every `MALLOC_` name and
-/// `LD_USE_LOAD_BIAS`; it was replaced on 2026-10-03.
 pub const UNSECURE: &[&[u8]] = &[
     b"GCONV_PATH", b"GETCONF_DIR", b"GLIBC_TUNABLES", b"HOSTALIASES", b"LD_AUDIT", b"LD_BIND_NOT",
     b"LD_BIND_NOW", b"LD_DEBUG", b"LD_DEBUG_OUTPUT", b"LD_DYNAMIC_WEAK", b"LD_HWCAP_MASK",
@@ -286,7 +277,7 @@ pub fn open_std_fds<S: Sys>(sys: &S) -> KResult<()> {
 }
 
 /// The data half of the private start interface between `ld.so` and `libc.so.6` (version node
-/// `NIJI_PRIVATE`, plan/ph14/design.md §14, L14-10, R14-12, D-27.22): the names, the build tag
+/// `NIJI_PRIVATE`, D-27.22): the names, the build tag
 /// both products carry and [`private::StartInfo`]. Never in a public header. It lives here, beside
 /// [`bias`], because both products use it: the C library defines the tag and reads `StartInfo`,
 /// the loader (`niji_ld::start::private`) checks the tag and builds `StartInfo`; keeping it out
@@ -324,7 +315,7 @@ pub mod private {
     pub const TAG_LEN: usize = 64;
     /// A build's tag from its identity (a hash of the product sources), so a loader and a C library
     /// from different builds carry different tags. Only `cargo xtask so` calls this: it assembles the
-    /// tag into an object it links into both products (BUILD-TAG-NARROW), so no crate is compiled
+    /// tag into an object it links into both products, so no crate is compiled
     /// with the tag, and a source change rebuilds only the crates that compile it and their
     /// dependants, not every crate under a crate that held the tag.
     #[must_use]
@@ -379,9 +370,9 @@ pub mod private {
         /// plus `tls::RSEQ_OFFSET` (`__rseq_size` as the loader publishes it); 0: none registered,
         /// so the C library registers none for new threads either (D-27.26).
         pub rseq_size: usize,
-        /// The loader's per-thread TLS interface (DL-15 `DL-TLS-THREADS`, design §7): the bytes a
-        /// new thread's static area needs directly below its thread pointer (every initially loaded
-        /// module's block, the surplus and the dtv; 0: the C library may not create threads).
+        /// The loader's per-thread TLS interface: the bytes a new thread's static area needs
+        /// directly below its thread pointer (every initially loaded module's block, the surplus
+        /// and the dtv; 0: the C library may not create threads).
         pub tls_size: usize,
         /// The alignment the thread pointer of a new thread needs (a power of two).
         pub tls_align: usize,
@@ -392,28 +383,28 @@ pub mod private {
         /// `extern "C" fn(tp) -> usize`: the thread at `tp` is ending (its last call into the
         /// loader); the area itself goes with the thread's mapping.
         pub tls_release: usize,
-        /// The loader's `dlopen` entry (DL-16a, plan/ph14/dl-16-dlopen.md §1): `(file, mode, caller)`
-        /// to a handle or NULL, the failure text set in the calling thread's dlerror record; 0: none.
+        /// The loader's `dlopen` entry: `(file, mode, caller)` to a handle or NULL, the failure
+        /// text set in the calling thread's dlerror record; 0: none.
         pub dlopen: usize,
-        /// The loader's `dlsym`/`dlvsym` entry (DL-16b, plan §2): `(handle, name, version, caller)`
-        /// (`version` NULL for `dlsym`) to an address or NULL with the failure text set; 0: none.
+        /// The loader's `dlsym`/`dlvsym` entry: `(handle, name, version, caller)` (`version` NULL
+        /// for `dlsym`) to an address or NULL with the failure text set; 0: none.
         pub dlsym: usize,
-        /// The loader's readers (DL-16c, plan/ph14/dl-16-dlopen.md §4): `dl_iterate_phdr`'s walk,
-        /// `(callback, data)` to the walk's result, over every loaded object; 0: none.
+        /// The loader's `dl_iterate_phdr` walk: `(callback, data)` to the walk's result, over
+        /// every loaded object; 0: none.
         pub dl_iterate: usize,
         /// `_dl_find_object`'s lookup, `(pc, result)` to 0 or -1, over every loaded object; 0: none.
         pub dl_find_object: usize,
-        /// `fork`'s step (DL-16c): `(0)` before the clone (waits for a `dlopen` that is changing
-        /// the loader's state), `(1)` in the parent and `(2)` in the child after it; 0: none.
+        /// `fork`'s step: `(0)` before the clone (waits for a `dlopen` that is changing the
+        /// loader's state), `(1)` in the parent and `(2)` in the child after it; 0: none.
         pub dl_fork: usize,
-        /// The loader's `dlclose` entry (DL-17): `(handle)` to 0, or -1 with the failure text set
-        /// in the calling thread's dlerror record; 0: none.
+        /// The loader's `dlclose` entry: `(handle)` to 0, or -1 with the failure text set in the
+        /// calling thread's dlerror record; 0: none.
         pub dlclose: usize,
-        /// The loader's `dladdr`/`dladdr1` entry (DL-18): `(addr, info, extra, flags)` to 1 with
-        /// `*info` (and `*extra`) filled, or 0 when no object holds `addr`; 0: none.
+        /// The loader's `dladdr`/`dladdr1` entry: `(addr, info, extra, flags)` to 1 with `*info`
+        /// (and `*extra`) filled, or 0 when no object holds `addr`; 0: none.
         pub dladdr: usize,
-        /// The loader's `dlinfo` entry (DL-18): `(handle, request, arg)` to the request's result or
-        /// -1 with the failure text set; 0: none.
+        /// The loader's `dlinfo` entry: `(handle, request, arg)` to the request's result or -1
+        /// with the failure text set; 0: none.
         pub dlinfo: usize,
         /// The loader's `thread_local` destructor pin (spec s1_2_c_6): `(0, dso)` when
         /// `__cxa_thread_atexit_impl` registers, to a token that keeps the `dlopen`ed object holding
@@ -563,7 +554,7 @@ mod tests {
 
     #[test]
     fn relro_is_the_segment_from_its_first_page_to_its_last_whole_page() {
-        // The reference library's static program (probe 2026-10-22): vaddr 0x4a5f30, memsz
+        // The reference library's static program (probed): vaddr 0x4a5f30, memsz
         // 0x40d0, mprotect(0x4a5000, 0x5000, PROT_READ).
         let mut w = Vec::new();
         w.extend(phdr(1, 0x40_0000, 0x1000, 0x1000, 0x1000));
@@ -595,7 +586,7 @@ mod tests {
         for e in [&b"LD_PRELOAD=/x.so"[..], b"MALLOC_ARENA_MAX=1", b"MALLOC_TRIM_THRESHOLD_", b"GLIBC_TUNABLES=glibc.cpu.hwcaps=-AVX2", b"TMPDIR=/tmp", b"LD_BIND_NOW="] {
             assert!(is_unsecure(e), "{}", String::from_utf8_lossy(e));
         }
-        // Exact names only: the probe of 2026-10-03 shows MALLOC_CHECK_ and LD_USE_LOAD_BIAS kept.
+        // Exact names only: probes show MALLOC_CHECK_ and LD_USE_LOAD_BIAS kept.
         for e in [&b"PATH=/bin"[..], b"LD_PRELOADX=1", b"MALLOCX=1", b"MALLOC_CHECK_=3", b"LD_USE_LOAD_BIAS=1", b"HOME=/root", b""] {
             assert!(!is_unsecure(e), "{}", String::from_utf8_lossy(e));
         }

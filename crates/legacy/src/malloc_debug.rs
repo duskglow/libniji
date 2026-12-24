@@ -29,9 +29,9 @@
 //! size, so bytes a later `realloc` copies are filled too), and released blocks with the byte.
 //! A secure block (D-X.11) is never filled: its release zeroes it, and nothing else may show.
 //! A released block of at most [`QUARANTINE_MAX`] bytes is then held back in a FIFO of
-//! [`QUARANTINE`] blocks before the heap gets it (FREE-POISON-TESTS-2), so a read after `free`
-//! sees the fill even when the next allocation would have reused the block at once; a second
-//! `free` of a held block is a double free. Holding is O(1) and takes no lock (FREE-POISON-TESTS-4):
+//! [`QUARANTINE`] blocks before the heap gets it, so a read after `free` sees the fill even
+//! when the next allocation would have reused the block at once; a second `free` of a held
+//! block is a double free. Holding is O(1) and takes no lock:
 //! the ring's next slot is one `fetch_add`, and a held block keeps the fill in every byte. `malloc_trim`, the statistics and `mallopt` release
 //! the held blocks first ([`Debug::drain`]). With perturbation off nothing is held.
 //!
@@ -157,18 +157,15 @@ pub struct Debug {
 /// Perturbation's quarantine: rings of block addresses that the releases fill in turn, so a
 /// block is held until [`QUARANTINE`] later releases of the same thread (a FIFO per thread).
 /// Lock-free and O(1): one `fetch_add` picks the slot and one `swap` takes the block it held
-/// (FREE-POISON-TESTS-4: the locked scan of every slot per release serialised the threads). Each
-/// thread claims its own ring ([`Debug::ring`]), so a block leaves the quarantine on the thread
-/// that released it (FREE-POISON-TESTS-6, ruling #295: one global ring handed nearly every block
-/// to the heap from another thread, a remote free, and bounced the slot lines between threads;
-/// `special_ld_products` ran 7.3x slower). A held block keeps the fill in every byte
-/// (FREE-POISON-TESTS-5: run 4 wrote the slot index into its first byte, so a stale read of that
-/// byte saw a small plausible number). Whether a block is held: its first byte against the fill,
-/// and only when they match a lock-free look at the claimed rings (see [`Debug::is_held`]). The
-/// rings are an anonymous mapping of their own, made by the first release that holds a block
-/// ([`Debug::held`] keeps its address; FREE-POISON-TESTS-7): with perturbation off nothing of
-/// them exists, so no page of .data or .bss and no startup work is added (run 6's 20 KiB static
-/// moved the rest of .bss and cost the short products one page fault at start).
+/// (avoiding locked per-release slot scans that serialise threads). Each thread claims its own
+/// ring ([`Debug::ring`]), so a block leaves the quarantine on the thread that released it
+/// (a single global ring turns almost every release into a remote free and bounces slot cache
+/// lines between threads). A held block keeps the fill byte in every byte (including byte 0, so
+/// stale reads see the poison fill rather than metadata). Whether a block is held is checked by
+/// comparing its first byte against the fill and, on match, scanning the claimed rings lock-free
+/// (see [`Debug::is_held`]). The rings live in their own anonymous mapping, created on the first
+/// release that holds a block ([`Debug::held`] keeps its address): with perturbation off nothing
+/// is allocated, adding no `.data`/`.bss` pages and no start-up page faults.
 ///
 /// One ring is [`RING_WORDS`] words, on cache lines of its own: the claiming thread's key at
 /// [`OWNER`] (the address of its heap cache word, 0 while unclaimed), the next slot's counter at
@@ -643,7 +640,7 @@ impl Debug {
     /// `free` of `p` with perturbation on and checking off: the block is filled with the byte
     /// and held in the quarantine, or given to the heap. Out of line and cold, so that the
     /// release paths a program takes with perturbation off keep their size and place in the
-    /// library (FREE-POISON-TESTS-8: `hot_text_products`).
+    /// library's hot text.
     #[cold]
     #[inline(never)]
     fn release_perturbed<S: Sys, P: Pages, M: Mem>(&self, c: &Ctx<'_, S, P>, m: &M, p: usize) -> core::result::Result<(), Misuse> {
@@ -910,7 +907,7 @@ mod tests {
 
     #[test]
     fn debug_path_is_one_shot_without_debugging() {
-        // HEAP-DBG: the first allocation takes the debug path once (it clears VIRGIN); with no
+        // The first allocation takes the debug path once (it clears VIRGIN); with no
         // mcheck/perturb/mtrace the fast paths then see `active() == false` for good.
         let d = Debug::new(VIRGIN);
         assert!(d.active());

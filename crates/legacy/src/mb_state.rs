@@ -1,6 +1,5 @@
 //! Hidden conversion states (spec §6.2: the non-restartable forms and the `NULL`-state forms
-//! keep "hidden static storage"). One state per function family, as atomics; per-thread slots
-//! replace them with the phase-4 thread blocks (D-6.2, IP-10).
+//! keep "hidden static storage"). One state per function family, stored as atomics (D-6.2).
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -48,7 +47,7 @@ pub fn load(slot: Slot) -> MbState {
 }
 
 /// True when a hidden state holds all zero bytes (the initial state as stored after any complete
-/// character): the single-character fast path of the boundary needs nothing else (WL-HOT-SEQ3).
+/// character): the single-character fast path of the boundary needs nothing else.
 #[inline]
 pub fn is_zero(slot: Slot) -> bool {
     STATES.get(index(slot)).is_some_and(|s| s.load(Ordering::Relaxed) == 0)

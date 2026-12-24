@@ -40,7 +40,7 @@ pub trait Ctx {
     fn sys(&self) -> &Self::S;
     /// The calling thread's TID.
     fn tid(&self) -> u32;
-    /// MUTEX-3: the calling thread's TID when it is at hand without a system call (the fast
+    /// The calling thread's TID when it is at hand without a system call (the fast
     /// paths then need no call and no saved registers); `None`: ask [`Ctx::tid`] on the general
     /// path. Default: [`Ctx::tid`].
     #[inline]
@@ -173,7 +173,7 @@ impl<'a> Mutex<'a> {
 
     /// `pthread_mutex_lock`, `trylock`, `timedlock`, `clocklock`. `EOWNERDEAD` means the
     /// caller holds it and must make it consistent (robust mutexes).
-    /// The uncontended case of [`Mutex::lock`] (TINY-HOT), small enough to inline into the
+    /// The uncontended case of [`Mutex::lock`], small enough to inline into the
     /// exports: a plain mutex (normal, recursive, error-checking or adaptive; no robust, PI, PP
     /// or process-shared flag) that is unlocked is taken with one CAS (a plain load and store when `p`
     /// gives [`Now::Alone`], asked only on this path). Taking it means `__lock`
@@ -184,9 +184,9 @@ impl<'a> Mutex<'a> {
     pub fn lock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
         if let [lock, count, owner, _, kind, ..] = self.words {
             let k = kind.load(Relaxed);
-            // MUTEX-3: the TID first (nothing changed yet if it needs a system call).
+            // Read the TID first (nothing changed yet if it needs a system call).
             let Some(tid) = c.fast_tid() else { return false };
-            // MUTEX-MT: `__count` is the recursion depth, kept by recursive mutexes only (the
+            // `__count` is the recursion depth, kept by recursive mutexes only (the
             // probes show 0 there for the other types, held or not). The type is split
             // off BEFORE the acquire, so neither path tests it again after the CAS (a test there
             // kept `k` live and LLVM folded the entry tests into setcc chains: +3 instructions
@@ -208,7 +208,7 @@ impl<'a> Mutex<'a> {
                     count.store(1, Relaxed);
                     return true;
                 }
-                // MUTEX-FAST: a recursive mutex the caller already holds, below the count
+                // A recursive mutex the caller already holds, below the count
                 // limit: one more level, exactly as `lock` counts it (no atomic
                 // read-modify-write: only the owner writes `__count`). `lock` reports EAGAIN at
                 // the limit.
@@ -226,7 +226,7 @@ impl<'a> Mutex<'a> {
 
     /// Takes a free plain private mutex word (0 -> 1) for [`Mutex::lock_fast`]; `false`: it
     /// was held (nothing changed).
-    // MUTEX-2: the only thread takes a free private mutex without a LOCK-prefixed CAS (no other
+    // A single thread takes a free private mutex without a LOCK-prefixed CAS (no other
     // thread can race it; a signal handler that takes and releases it between the load and the
     // store leaves it free again). The compiler fences keep the critical section's accesses
     // between the two stores (no CPU fence: one thread). A held one goes on without a CAS that
@@ -253,7 +253,7 @@ impl<'a> Mutex<'a> {
         }
     }
 
-    /// The common case of [`Mutex::unlock`] (TINY-HOT): [`Mutex::unlock_fast_deferred`], with
+    /// The common case of [`Mutex::unlock`]: [`Mutex::unlock_fast_deferred`], with
     /// the waiter's wake made here. `false`: nothing was changed; call `unlock`.
     #[inline(always)]
     pub fn unlock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
@@ -267,16 +267,15 @@ impl<'a> Mutex<'a> {
         }
     }
 
-    /// The common case of [`Mutex::unlock`] (TINY-HOT): a plain mutex (as in `lock_fast`)
-    /// released for good: a normal or adaptive one, or a recursive or error-checking one the
-    /// caller holds once, exactly as `unlock` releases it; or a recursive one the caller holds
-    /// more than once, one level less. [`FastUnlock::Wake`]: released, and a waiter was marked:
-    /// the caller must call [`Mutex::wake_one`] (MUTEX-MT: the wake's call then shares the
-    /// export's one cold call site, so the fast path needs no stack frame and pushes nothing
-    /// ahead of its `xchg`). [`FastUnlock::Slow`]: nothing was changed (not the owner: `unlock`
-    /// reports EPERM; another type); call `unlock`.
-    // MUTEX-5: `always`: LLVM kept `unlock_fast` out of line (two callers), a call and a
-    // saved register on every release.
+    /// The common case of [`Mutex::unlock`]: a plain mutex (as in `lock_fast`) released for good:
+    /// a normal or adaptive one, or a recursive or error-checking one the caller holds once,
+    /// exactly as `unlock` releases it; or a recursive one the caller holds more than once, one
+    /// level less. [`FastUnlock::Wake`]: released, and a waiter was marked: the caller must call
+    /// [`Mutex::wake_one`] (the wake call shares the export's one cold call site, so the fast
+    /// path needs no stack frame and pushes nothing ahead of its `xchg`). [`FastUnlock::Slow`]:
+    /// nothing was changed (not the owner: `unlock` reports EPERM; another type); call `unlock`.
+    // Always inlined: with two callers, LLVM otherwise emits `unlock_fast` out of line, adding a
+    // call and a saved register on every release.
     #[inline(always)]
     pub fn unlock_fast_deferred<C: Ctx, P: Source>(&self, c: &C, p: P) -> FastUnlock {
         if let [lock, count, owner, _, kind, ..] = self.words {
@@ -286,16 +285,16 @@ impl<'a> Mutex<'a> {
             }
             if k != MUTEX_NORMAL && k != MUTEX_ADAPTIVE {
                 // Error-checking or recursive: only the owner may release it.
-                // MUTEX-MT: the TID's test before the owner's compare (comparing the Options
-                // made LLVM build the result with setcc and test it again: +3 instructions).
+                // Test the TID before comparing with owner (comparing `Option`s makes LLVM
+                // materialise setcc and test it again: +3 instructions).
                 let Some(tid) = c.fast_tid() else { return FastUnlock::Slow };
                 if owner.load(Relaxed) != tid || lock.load(Relaxed) == 0 {
                     return FastUnlock::Slow;
                 }
-                // MUTEX-MT: `__count` is kept by recursive mutexes only (see `lock_fast`).
+                // `__count` is kept by recursive mutexes only (see `lock_fast`).
                 if k == MUTEX_RECURSIVE {
                     let n = count.load(Relaxed);
-                    // MUTEX-FAST: held more than once: one level less, still held (as `unlock`
+                    // Held more than once: one level less, still held (as `unlock`
                     // does it; owner-only, so a plain store).
                     if n > 1 {
                         count.store(n - 1, Relaxed);
@@ -305,7 +304,7 @@ impl<'a> Mutex<'a> {
                 }
             }
             owner.store(0, Relaxed);
-            // MUTEX-2: the only thread releases with a plain store (see `lock_fast`); a
+            // A single thread releases with a plain store (see `lock_fast`); a
             // waiter mark (2, e.g. left in a fork child) takes the general release below.
             if matches!(p.get(), Now::Alone(_)) && lock.load(Relaxed) == 1 {
                 compiler_fence(SeqCst);
@@ -328,7 +327,7 @@ impl<'a> Mutex<'a> {
         }
     }
 
-    /// Locks the mutex: [`Mutex::lock_fast`] for the plain uncontended case (TINY-HOT), else the general path,
+    /// Locks the mutex: [`Mutex::lock_fast`] for the plain uncontended case, else the general path,
     /// which waits as `how` says and applies the type's rules (recursion, error checking, robustness).
     pub fn lock<C: Ctx>(&self, c: &C, how: LockWait<'_>) -> KResult<()> {
         self.lock_in(c, Live, how)
@@ -395,8 +394,8 @@ impl<'a> Mutex<'a> {
                 if r.is_ok() {
                     w(self.words, M_OWNER).store(me, Relaxed);
                 }
-                // MUTEX-MT: a private plain non-recursive mutex keeps `__count` at 0, as
-                // `lock_fast` leaves it (the probed types); the other kinds as before.
+                // A private plain non-recursive mutex keeps `__count` at 0, matching
+                // `lock_fast`; other kinds record 1.
                 if ty == MUTEX_RECURSIVE || kind & !3 != 0 {
                     w(self.words, M_COUNT).store(1, Relaxed);
                 }
