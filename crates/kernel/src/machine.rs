@@ -1,6 +1,6 @@
 //! The `Machine` trait: CPU primitives that need an instruction Rust cannot express safely
-//! (spec Appendix A.2 "Thread pointer register" and "CPU instructions requiring OS support";
-//! owner decision OD-C1). The C layer implements them in assembly (`csys/src/machine`).
+//! (spec Appendix A.2 "Thread pointer register" and "CPU instructions requiring OS support").
+//! The C layer implements them in assembly (`csys/src/machine`).
 //!
 //! Every method is sound for every argument. Where an instruction would fault or revoke
 //! access to live memory, the implementation must refuse or mask the value (documented per

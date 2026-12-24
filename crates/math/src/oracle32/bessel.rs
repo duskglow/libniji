@@ -1,4 +1,4 @@
-//! The tiered oracle's double-double estimate of J0, J1, Y0, Y1 (LIBM-F32-BESSEL, ruling #2889),
+//! The tiered oracle's double-double estimate of J0, J1, Y0, Y1,
 //! on every finite operand from 2^-149 to `FLT_MAX` (Y: x > 0; anything else is [`Est::Unknown`]):
 //! the fast path's whole range, the tiny band (D-10.106) and the large band from 2^19 (D-10.109)
 //! included. Every bound is absolute and first order in `U`, with the slack noted.
@@ -229,7 +229,7 @@ fn two_over_pi_words() -> &'static [u64; 5] {
     })
 }
 
-/// From 2^19 (LIBM-F32-BESSEL-LARGE, D-10.109): `x·2/π − ½ = k + r·2/π` in fixed point (Payne and
+/// From 2^19 (D-10.109): `x·2/π − ½ = k + r·2/π` in fixed point (Payne and
 /// Hanek): x = m·2^(e − 23), m < 2^24, times the 128 bits of 2/π ending at bit e + 103 (the bits
 /// before them add multiples of 4), a wrapping product in units of 2^-126 within m·2^-126 < 2^-102.
 /// Returns k mod 4, r = g·π/2 with g ∈ [−½, ½) (g to 106 bits, π/2 within 2^-160, two Dd

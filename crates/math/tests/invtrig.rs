@@ -1,11 +1,11 @@
-//! The `double` `atan`/`asin`/`acos`/`atan2`/`hypot` fast tier (`niji_math::invtrig`,
-//! LIBM-F64-INVTRIG-HYPOT-TIER) against the accurate path, spec §10.3 and D-10.13 (every result
+//! The `double` `atan`/`asin`/`acos`/`atan2`/`hypot` fast tier (`niji_math::invtrig`) against
+//! the accurate path, spec §10.3 and D-10.13 (every result
 //! correctly rounded): where a kernel answers it gives the accurate path's round-to-nearest
 //! result bit for bit; hard cases (results next to a rounding boundary, exact roots, the table's
 //! nodes, the window edges) are refused or settled right; random operands rarely fall back. The
 //! exported entries (fast tier plus fallback) give the accurate path's bits in both builds of
 //! the kernels (Dekker and FMA, D-10.25, switched by `selftest::set_math_fma`).
-#![no_builtins] // calls to libc names (atan, hypot, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (atan, hypot, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::cast_precision_loss, clippy::arithmetic_side_effects, clippy::float_arithmetic, missing_docs)]
 
 use niji_boundary::posix::s10_math_gen as m;
@@ -321,7 +321,7 @@ fn double_hypot_kernel_is_the_exact_path_in_every_direction() {
             for fma in builds() {
                 selftest::set_math_fma(fma);
                 assert_eq!(m::hypot(x, y).to_bits(), w.to_bits(), "hypot({x:e}, {y:e}) by the entry (fma {fma}): entry FAILED");
-                // The directed entry runs the kernel in the selected build (LIBM-HYPOT-DIRECTED-FAST).
+                // The directed entry runs the kernel in the selected build.
                 for (rc, mode) in [(0x800, Rounding::Up), (0x400, Rounding::Down), (0xc00, Rounding::Zero)] {
                     let w = pow::hypot_exact::<f64>(x, y, mode).0;
                     assert_eq!(niji_boundary::posix::s10_math::fesetround(rc), 0);

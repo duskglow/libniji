@@ -194,7 +194,7 @@ pub fn hypot<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
 }
 
 /// [`hypot`] with the `double` kernel's first root from `O` ([`crate::hwop::HwOps`]; the
-/// boundary's `f64` entry passes its `sqrtsd`, LIBM-HYPOT-DIRECTED).
+/// boundary's `f64` entry passes its `sqrtsd`).
 #[inline]
 pub fn hypot_with<F: Float, O: crate::hwop::HwOps>(x: F, y: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 53 {

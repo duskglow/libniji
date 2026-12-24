@@ -1,10 +1,10 @@
-//! The `double` Bessel fast tier, `j0`, `j1`, `y0`, `y1` (Ziv's first step,
-//! LIBM-SPECIAL-BESSEL-TIER; spec §10.3, D-10.13: every result correctly rounded in the caller's
+//! The `double` Bessel fast tier, `j0`, `j1`, `y0`, `y1` (Ziv's first step;
+//! spec §10.3, D-10.13: every result correctly rounded in the caller's
 //! mode). Each entry evaluates the function as a double-double `y` with a proved absolute bound
 //! `eps` and hands both to [`fast64::settle`], which returns the correctly rounded result when
 //! every value within `eps` of `y` rounds alike and `None` otherwise; the caller
 //! (`crate::special::j0` and the others) then runs the 384-bit path unchanged. The accuracy
-//! contract is unchanged (ruling #2760 option A). Near a zero of the function `|y|` is small
+//! contract is unchanged (correct rounding). Near a zero of the function `|y|` is small
 //! against `eps`, the test refuses and the 384-bit path answers.
 //!
 //! **Regions** (`x > 0`; `j0` is even, `j1` odd, `y0` and `y1` take `x > 0` only):
@@ -320,6 +320,6 @@ pub fn y1(x: f64, mode: Rounding) -> Option<(f64, Status)> {
     round(y, eps, 0, mode)
 }
 
-/// `jn`, `yn` and their `float` forms for orders `|n| >= 2` (LIBM-F64-BESSEL-N).
+/// `jn`, `yn` and their `float` forms for orders `|n| >= 2`.
 #[path = "fast_bessel_n.rs"]
 pub mod n;

@@ -203,7 +203,7 @@ fn fast<F: Small>(name: &'static str, xf: f64, mode: Rounding, f: fn(f64, Roundi
 ///
 /// Integer operations only: a subnormal's significand is normalised by a shift, never by a
 /// floating multiply. A select-compiled `x · 2^54` ran for every `x` and raised overflow in
-/// hardware from `x >= 2^970` up (#1722), which the in-place fast entries of `log`, `log2`,
+/// hardware from `x >= 2^970` up, which the in-place fast entries of `log`, `log2`,
 /// `log10` and `pow` (`fast64`) cannot let reach the caller's MXCSR.
 pub(crate) fn decompose(x: f64) -> (i32, f64) {
     const FRAC: u64 = 0x000f_ffff_ffff_ffff;

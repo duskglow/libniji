@@ -56,7 +56,7 @@ pub(super) const K6: f64 = f64::from_bits(crate::coeffs::fast32_cos::FAST32_COS[
 /// No operand or intermediate is subnormal (|r| ≥ 2^-36 or r = x ≥ 2^-26, so z^4 ≥ 2^-304), and
 /// |y| ≥ 2^-37.
 ///
-/// The range test and the `double` operand come from x's bits (LIBM-F32-ONEPASS-REST, D-10.72): no
+/// The range test and the `double` operand come from x's bits (D-10.72): no
 /// `cvtss2sd`, whose partial write would wait for the register's previous writer (D-10.67), and a
 /// refused subnormal never reaches an FP instruction. The `float` sin, cos and tan exports take
 /// [`trig_core_with`] and an in-place `cvtss2sd` from the boundary instead (D-10.79). |x| in [`TRIG_MIN`, `TRIG_MAX`) is a normal
@@ -76,7 +76,7 @@ fn widen_bits(x: f32) -> f64 {
     f64::from_bits(((u64::from(ab) << 29) + (896 << 52)) | (u64::from(b ^ ab) << 32))
 }
 
-/// [`trig_core`] with the `double` operand from `widen` (LIBM-SINF-IVB-RATCHET-2, D-10.79): the
+/// [`trig_core`] with the `double` operand from `widen` (D-10.79): the
 /// boundary passes one in-place `cvtss2sd` (`hot::fpregs::widen`; this crate forbids `unsafe`),
 /// one instruction against [`widen_bits`]' six, with no false dependency either. `widen` is called
 /// only after the range test, on a normal `float` with biased exponent 101..=145, and must return
@@ -91,8 +91,8 @@ pub(super) fn trig_core_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64,
     Some(sin_cos_at(n, r))
 }
 
-/// [`trig_core_with`] that also takes 2^19 ≤ |x| < ∞ through [`reduce_large`] (LIBM-TINY-FASTPATHS-2,
-/// its pending decision record): the sin, cos, tan and sincos entries. [`trig_core`] keeps the fast range alone for its
+/// [`trig_core_with`] that also takes 2^19 ≤ |x| < ∞ through [`reduce_large`]: the sin,
+/// cos, tan and sincos entries. [`trig_core`] keeps the fast range alone for its
 /// other users (cexpf, the Bessel functions), whose proofs state that range.
 #[inline(always)]
 pub(super) fn trig_core_wide_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)> {
@@ -228,7 +228,7 @@ pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
 }
 
 /// [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the
-/// `sincosf` fast path, LIBM-SINCOS-SHARED, D-10.89): both results, each the one its own function
+/// `sincosf` fast path, D-10.89): both results, each the one its own function
 /// gives, or `None` when either fails its rounding test.
 #[inline(always)]
 pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)> {

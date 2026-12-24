@@ -1,11 +1,11 @@
 //! j0f, j1f, y0f, y1f from one `double` kernel each with an absolute error bound, turned into
-//! a per-call margin for [`super::finish`]'s rounding test (LIBM-F32-BESSEL; D-10.49).
+//! a per-call margin for [`super::finish`]'s rounding test (D-10.49).
 
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects, clippy::indexing_slicing)] // as in fast32.rs: bit fields, bounded exponents, piece indices below 11
 
 use super::*;
 
-// The Bessel functions J0, J1, Y0, Y1 (LIBM-F32-BESSEL). Pieces: [0, 2) a fit around 0 (J) or
+// The Bessel functions J0, J1, Y0, Y1. Pieces: [0, 2) a fit around 0 (J) or
 // the series form Y_n = (2/π) ln(x) J_n + regular part (- 2/(πx) for Y1); [2, 24) eleven pieces
 // [c - 1, c + 1), c = 3, 5, ..., 23, each one polynomial in t = x - c; [24, 2^19) Hankel's
 // asymptotic form. Every core returns y with an ABSOLUTE bound e (|y - f| ≤ e): near a zero of
@@ -180,7 +180,7 @@ const BES_C1: f64 = -0.615_931_515_658_412_4;
 /// exceeds FLT_MAX + ulp/2 = 2^128·(1 - 2^-25); the few w just below it go to the accurate path.
 const BES_Y1_OVF: f64 = 3.402_823_669_209_694_5e38;
 
-/// j0f, j1f, y0f, y1f: the tiny band 0 < |x| < 2^-20 (LIBM-RETHINK-BESSEL, D-10.106), else
+/// j0f, j1f, y0f, y1f: the tiny band 0 < |x| < 2^-20 (D-10.106), else
 /// [`bessel_core`] and [`bessel_finish`]. Below 2^-20 the leading series terms decide (DLMF
 /// 10.2.2, 10.8.1-2; L = ln(x/2) + γ): J0 = 1 - x²/4 + O(x⁴), J1 = (x/2)(1 - x²/8 + O(x⁴)),
 /// Y0 = (2/π)(L(1 - x²/4) + x²/4) + O(x⁴L), Y1 = -2/(πx) + (x/π)(L - 1/2) + O(x³L). J0 and J1
@@ -271,7 +271,7 @@ pub(super) fn bessel_finish(x: f32, (y, e): (f64, f64), mode: Rounding, name: &'
     finish(x, y, d as u64 + 1, mode, name)
 }
 
-// The large band 2^19 ≤ |x| < 2^128 (LIBM-F32-BESSEL-LARGE, D-10.109). Modulus and phase (DLMF
+// The large band 2^19 ≤ |x| < 2^128 (D-10.109). Modulus and phase (DLMF
 // 10.18.17-18, μ = 4n²): J_n = M cos θ, Y_n = M sin θ = M cos(θ - π/2), M = √(2/(πx))·(1 + (μ - 1)/(16x²)),
 // θ = x - (2n + 1)π/4 + (μ - 1)/(8x) + (μ - 1)(μ - 25)/(384x³). Both follow from Hankel's P and Q
 // (DLMF 10.17.3: M = √(2/(πx))·√(P² + Q²), θ = ω + atan(Q/P)), whose remainders are bounded by the
@@ -334,7 +334,7 @@ const LG_OFF: [usize; 5] = [
 
 /// The four tables as one array of plain words. Not an array of slices: a slice is a pointer,
 /// and a position-independent build puts a table of pointers in writable data (`.data.rel.ro`,
-/// relocated at start-up), where it moved the start-up data's pages (LIBM-F32-BESSEL-LARGE-3).
+/// relocated at start-up), which would move the start-up data's pages.
 static LG_ALL: [u64; LG_OFF[4]] = {
     let parts: [&[u64]; 4] = [&LG_J0, &LG_J1, &LG_Y0, &LG_Y1];
     let mut all = [0; LG_OFF[4]];
@@ -421,7 +421,7 @@ fn large_delta(y: f64, b: f64) -> Option<u64> {
 /// out-of-line call `special` makes there (`bessel32_rest`), so no other operand tests for the
 /// band: inlined into `bessel_eval`, its u128 reduction's registers widened the frame for every
 /// band, and a second call on the refusal path kept values live across it (mid and tiny rows
-/// 1 to 18 instructions slower, LIBM-F32-BESSEL-LARGE-2 and -3).
+/// 1 to 18 instructions slower).
 #[inline(never)]
 pub(crate) fn bessel_large(f: usize, x: f32, mode: Rounding, name: &'static str) -> Option<(f32, Status)> {
     let a = x.to_bits() & 0x7fff_ffff;
@@ -452,7 +452,7 @@ mod tests {
     /// The tiny band (D-10.106): every answer below 2^-20 (J0, J1 from their brackets, Y0, Y1
     /// through the rounding test, Y1's overflow) is the accurate path's value and status in every
     /// rounding mode, on odd and even subnormals, the 2^-125 edges, normal operands and around
-    /// Y1's overflow threshold. (No spec clause: LIBM-RETHINK-BESSEL, D-10.106.)
+    /// Y1's overflow threshold. (No spec clause: D-10.106.)
     #[test]
     fn bessel_tiny_band_agrees_with_the_accurate_path() {
         let mut xs: std::vec::Vec<f32> = (1u32..=6)
@@ -505,7 +505,7 @@ mod tests {
 
     /// Each Bessel core's y is within its absolute bound e of the function, against the 384-bit
     /// series or Hankel sums of the accurate path rounded to double-double (their error far below
-    /// 2^-100). (No spec clause: LIBM-F32-BESSEL, D-10.49.)
+    /// 2^-100). (No spec clause: D-10.49.)
     #[test]
     fn bessel_cores_are_within_their_bounds() {
         let (mut seen, mut worst) = (0u32, [0f64; 4]);
@@ -529,7 +529,7 @@ mod tests {
     /// error as the Remez tool measured it (the generated files' headers, units of 2^-53).
     /// Hankel's series: the first neglected terms a_22/x^22, a_23/x^23 are below 2^-59 at x = 24
     /// (DLMF 10.17(iii): the remainder is bounded by the first neglected term). (No spec clause:
-    /// LIBM-F32-BESSEL, D-10.49.)
+    /// D-10.49.)
     #[test]
     fn bessel_bounds_hold() {
         fn horner_bound(c: &[u64], r: f64) -> f64 {
@@ -578,7 +578,7 @@ mod tests {
     /// The Bessel fast path against the accurate path in every mode on sampled operands (both
     /// signs; the Y functions refuse x ≤ 0), and its fallback rate on a grid over (0, 64]: the
     /// rounding test refuses only next to a zero or a rounding boundary. (No spec clause:
-    /// LIBM-F32-BESSEL, D-10.49.)
+    /// D-10.49.)
     #[test]
     fn bessel_fast_path_agrees_with_the_accurate_path() {
         let xs = bessel_operands(0x1_0001);
@@ -600,7 +600,7 @@ mod tests {
     /// the 384-bit values rounded to double-double (within 2^-105 relative), and the bounds are
     /// small enough to decide (below 2^-50·max(|y|, 1)): a stride over the fast path's range and
     /// dense runs at its cuts (the series/Hankel seam at 24 among them) and the first zeros. (No
-    /// spec clause: ruling #2889's oracle, LIBM-F32-BESSEL.)
+    /// spec clause: tiered test oracle.)
     #[test]
     fn bessel_oracle_is_within_its_bounds() {
         use crate::oracle32::{bessel_est, Est};
@@ -625,7 +625,7 @@ mod tests {
     }
 
     /// `exp_log::log_dd` stays within the oracle's `UL·(|ln| + 1)` with a factor 16 to spare, on
-    /// x/2 over the series range [2^-21, 12). (No spec clause: ruling #2889's oracle.)
+    /// x/2 over the series range [2^-21, 12). (No spec clause: tiered test oracle.)
     #[test]
     fn bessel_oracle_log_bound() {
         use crate::mp::Mp;
@@ -644,7 +644,7 @@ mod tests {
 
     /// The tiered oracle's decided answers equal the accurate path's in every mode, both signs
     /// (Y: positive operands): a stride over the fast path's range and the cuts and first zeros
-    /// ±8 floats. (No spec clause: ruling #2889's oracle, LIBM-F32-BESSEL.)
+    /// ±8 floats. (No spec clause: tiered test oracle.)
     #[test]
     fn bessel_oracle_agrees_with_the_accurate_path() {
         use crate::oracle32 as o;
@@ -685,7 +685,7 @@ mod tests {
 
     /// The large band's core (D-10.109) is within its relative bound of the 384-bit value rounded
     /// to double-double, and the oracle's estimate there within its absolute bound. (No spec
-    /// clause: LIBM-F32-BESSEL-LARGE, D-10.109.)
+    /// clause: D-10.109.)
     #[test]
     fn bessel_large_core_is_within_its_bound() {
         use crate::oracle32::{bessel_est, Est};
@@ -759,7 +759,7 @@ mod tests {
     /// The band is reached from the core's refusal and only on the band (D-10.109): J at ±x and Y
     /// at +x from 2^19 to FLT_MAX get the accurate path's answer in every mode; infinities, NaN
     /// and Y at x ≤ -2^19 stay with the accurate path (`None`); below 2^19 an answer is the
-    /// accurate one. (No spec clause: LIBM-F32-BESSEL-LARGE-3, D-10.109.)
+    /// accurate one. (No spec clause: D-10.109.)
     #[test]
     fn bessel_large_band_edges() {
         for f in 0..4 {
@@ -783,7 +783,7 @@ mod tests {
 
     /// `special::bessel32_rest`, the functions' path once the fast one refused, answers each
     /// function as its accurate path does, off the band (1e-30 and 3.5, where the four values
-    /// differ) and on it (2^19, 1e30). (No spec clause: LIBM-F32-BESSEL-LARGE-3, D-10.109.)
+    /// differ) and on it (2^19, 1e30). (No spec clause: D-10.109.)
     #[test]
     fn bessel32_rest_is_each_functions_path() {
         for f in 0..4 {
@@ -800,8 +800,7 @@ mod tests {
     /// jnf and ynf of orders 0 and ±1 on the large band (D-10.109) and off it answer as the
     /// accurate path for `J_n` and `Y_n` does, value and flags, in every mode (`J_{−1}(x) = −J_1(x)`,
     /// `Y_{−1}(x) = −Y_1(x)`); on the band the order function's band answers them (its fast count
-    /// grows: a route to the accurate path gives the same values). (No spec clause:
-    /// LIBM-JNF-LARGE, D-10.109.)
+    /// grows: a route to the accurate path gives the same values). (No spec clause: D-10.109.)
     #[test]
     fn jnf_ynf_low_orders_take_the_large_band() {
         use crate::special::{jn, jn_accurate, yn, yn_accurate};
@@ -836,7 +835,7 @@ mod tests {
 
     /// The shards of the low-order sweep: one job runs one, each well inside a job's time limit
     /// (the whole sweep is about 5.6 h on 7 CPUs of a Broadwell-EP host, Xeon E5-2699 v4; a shard 15
-    /// to 26 min there; LIBM-JNF-LARGE-3).
+    /// to 26 min there).
     const LOW_ORDER_SHARDS: u64 = 16;
 
     /// The name of the shard tests up to their two-digit shard number.
@@ -845,7 +844,7 @@ mod tests {
     /// The shard tests together run every shard once: each `..._NN` test runs shard NN, and the
     /// numbers are exactly 0..LOW_ORDER_SHARDS (a copied test left on its old number, or one shard
     /// missing, would leave 1/16 of the encodings unchecked while every job passed). (No spec
-    /// clause: LIBM-JNF-LARGE-3.)
+    /// clause: low-order shard coverage.)
     #[test]
     fn low_order_shards_cover_every_encoding_once() {
         let src = include_str!("bessel.rs");
@@ -918,112 +917,112 @@ mod tests {
         );
     }
 
-    /// Shard 0 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 0 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_00() {
         low_orders_shard(0);
     }
 
-    /// Shard 1 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 1 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_01() {
         low_orders_shard(1);
     }
 
-    /// Shard 2 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 2 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_02() {
         low_orders_shard(2);
     }
 
-    /// Shard 3 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 3 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_03() {
         low_orders_shard(3);
     }
 
-    /// Shard 4 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 4 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_04() {
         low_orders_shard(4);
     }
 
-    /// Shard 5 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 5 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_05() {
         low_orders_shard(5);
     }
 
-    /// Shard 6 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 6 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_06() {
         low_orders_shard(6);
     }
 
-    /// Shard 7 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 7 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_07() {
         low_orders_shard(7);
     }
 
-    /// Shard 8 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 8 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_08() {
         low_orders_shard(8);
     }
 
-    /// Shard 9 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 9 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_09() {
         low_orders_shard(9);
     }
 
-    /// Shard 10 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 10 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_10() {
         low_orders_shard(10);
     }
 
-    /// Shard 11 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 11 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_11() {
         low_orders_shard(11);
     }
 
-    /// Shard 12 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 12 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_12() {
         low_orders_shard(12);
     }
 
-    /// Shard 13 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 13 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_13() {
         low_orders_shard(13);
     }
 
-    /// Shard 14 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 14 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_14() {
         low_orders_shard(14);
     }
 
-    /// Shard 15 of [`low_orders_shard`]. (No spec clause: LIBM-JNF-LARGE, D-10.109.)
+    /// Shard 15 of [`low_orders_shard`]. (No spec clause: D-10.109.)
     #[test]
     #[ignore]
     fn jnf_ynf_low_orders_are_the_order_functions_exhaustively_15() {
@@ -1071,28 +1070,28 @@ mod tests {
     }
 
     /// j0f on every `float` operand in every mode against the tiered oracle (its mp tier the
-    /// accurate path). (No spec clause: LIBM-F32-BESSEL, D-10.49.)
+    /// accurate path). (No spec clause: D-10.49.)
     #[test]
     #[ignore]
     fn j0f_fast_path_agrees_exhaustively() {
         exhaustive_oracle(Fast::J0, "j0f", |x| crate::oracle32::bessel_est(0, x));
     }
 
-    /// j1f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: LIBM-F32-BESSEL, D-10.49.)
+    /// j1f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: D-10.49.)
     #[test]
     #[ignore]
     fn j1f_fast_path_agrees_exhaustively() {
         exhaustive_oracle(Fast::J1, "j1f", |x| crate::oracle32::bessel_est(1, x));
     }
 
-    /// y0f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: LIBM-F32-BESSEL, D-10.49.)
+    /// y0f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: D-10.49.)
     #[test]
     #[ignore]
     fn y0f_fast_path_agrees_exhaustively() {
         exhaustive_oracle(Fast::Y0, "y0f", |x| crate::oracle32::bessel_est(2, x));
     }
 
-    /// y1f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: LIBM-F32-BESSEL, D-10.49.)
+    /// y1f, as [`j0f_fast_path_agrees_exhaustively`]. (No spec clause: D-10.49.)
     #[test]
     #[ignore]
     fn y1f_fast_path_agrees_exhaustively() {

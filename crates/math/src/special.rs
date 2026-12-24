@@ -313,9 +313,8 @@ pub fn lgamma<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
 /// second tries ([`crate::fast32::lgamma_rest`]), then [`lgamma_accurate`]. One cold call on the
 /// refusal path, as with the accurate path alone: a second call there made [`lgamma`]'s `float`
 /// body keep a constant in a saved register on every call (4 to 15 instructions on the typical
-/// percall rows, LIBM-LGAMMAF-EDGE-3). It takes x alone (its `float` bits again here): with a
-/// second argument [`lgamma`] kept x both in a `float` register, saved around its cold calls, and
-/// as bits (LIBM-LGAMMAF-EDGE-4).
+/// percall rows). It takes x alone (its `float` bits again here): with a second argument
+/// [`lgamma`] keeps x both in a `float` register, saved around its cold calls, and as bits.
 #[cold]
 #[inline(never)]
 fn lgammaf_after_first<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
@@ -708,7 +707,7 @@ fn bessel01(a: &Arg, want_y: bool) -> [Mp; 4] {
 }
 
 /// `[J_0(x), J_1(x), Y_0(x), Y_1(x)]` of a positive `float` as double-doubles (the reference of
-/// the `float` fast path's bound test, LIBM-F32-BESSEL).
+/// the `float` fast path's bound test).
 #[cfg(test)]
 pub(crate) fn bessel01_dd(x: f32) -> [dd::Dd; 4] {
     let d = float::decode(x);
@@ -877,7 +876,7 @@ fn ln_mp(v: Mp) -> f64 {
     ln_est(Mp { neg: false, exp: 0, m: v.m }.to_f64()) + v.exp as f64 * LN_2
 }
 
-/// `j0(x)`: `float` takes its fast path first (LIBM-F32-BESSEL), `double` the fast tier
+/// `j0(x)`: `float` takes its fast path first, `double` the fast tier
 /// ([`crate::fast_bessel`]); then [`j0_accurate`].
 pub fn j0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 24 {
@@ -898,7 +897,7 @@ pub fn j0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
 
 /// The `float` Bessel function n (0 j0f, 1 j1f, 2 y0f, 3 y1f) after its fast path refused x: the
 /// large band (D-10.109), else the accurate path. One out-of-line call, as the accurate path
-/// alone was, so the fast path pays nothing for the band (LIBM-F32-BESSEL-LARGE-3).
+/// alone, so the fast path pays nothing for the band.
 #[inline(never)]
 pub(crate) fn bessel32_rest<F: Float>(n: usize, name: &'static str, x: F, mode: Rounding) -> (F, Status) {
     if let Some((r, s)) = crate::fast32::bessel_large(n, f32::from_bits(x.to_bits() as u32), mode, name) {
@@ -917,7 +916,7 @@ pub fn j0_accurate<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     jn_accurate(0, x, mode)
 }
 
-/// `j1(x)`: `float` takes its fast path first (LIBM-F32-BESSEL), `double` the fast tier
+/// `j1(x)`: `float` takes its fast path first, `double` the fast tier
 /// ([`crate::fast_bessel`]); then [`j1_accurate`].
 pub fn j1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 24 {
@@ -941,7 +940,7 @@ pub fn j1_accurate<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     jn_accurate(1, x, mode)
 }
 
-/// `y0(x)`: `float` takes its fast path first (LIBM-F32-BESSEL), `double` the fast tier
+/// `y0(x)`: `float` takes its fast path first, `double` the fast tier
 /// ([`crate::fast_bessel`]); then [`y0_accurate`].
 pub fn y0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 24 {
@@ -965,7 +964,7 @@ pub fn y0_accurate<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     yn_accurate(0, x, mode)
 }
 
-/// `y1(x)`: `float` takes its fast path first (LIBM-F32-BESSEL), `double` the fast tier
+/// `y1(x)`: `float` takes its fast path first, `double` the fast tier
 /// ([`crate::fast_bessel`]); then [`y1_accurate`].
 pub fn y1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if F::PREC == 24 {
@@ -1018,8 +1017,8 @@ pub fn jn<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
 /// and ±1 by [`j0`] and [`j1`] themselves (`J_{−1}(x) = J_1(−x)`; a NaN keeps its sign on the accurate path), so these
 /// orders share the large band (D-10.109) and agree with `j0f`/`j1f` bit for bit. The tier
 /// already answers every operand `j0f`/`j1f`'s fast path answers (the same `fast32::eval`), so
-/// the test sits on its refusal only and every answered call runs next's code unchanged; out of
-/// line, so [`jn`]'s frame does not grow for the inlined order functions (LIBM-JNF-LARGE-2). A
+/// the test sits on its refusal only, so answered calls pay no extra work; out of line so
+/// [`jn`]'s frame does not grow for the inlined order functions. A
 /// normal `x` was refused by that very `eval`, so it goes straight on to what the order function
 /// does next, [`bessel32_rest`] (at `−x` for order −1); the tier tried no `eval` on the rest.
 #[cold]

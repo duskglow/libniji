@@ -3,7 +3,7 @@
 
 use super::*;
 
-// asinf, acosf, atanf, atan2f (LIBM-F32-DOUBLE-KERNELS): one `double` reduction of atan, then
+// asinf, acosf, atanf, atan2f: one `double` reduction of atan, then
 // the rounding test; the accurate path is `crate::trig`'s double-double. Errors below are in
 // units of u = 2^-53 relative unless marked absolute.
 
@@ -176,7 +176,7 @@ pub fn atan2(y: f32, x: f32, mode: Rounding) -> (f32, Status) {
     }
 }
 
-// The one-pass forms (LIBM-F32-REST, D-10.82; the method of D-10.63/D-10.67/D-10.72): operands
+// The one-pass forms (D-10.82; the method of D-10.63/D-10.67/D-10.72): operands
 // tested and built from their bits, one evaluation in `double` in the caller's MXCSR (unread),
 // a margin test that does not depend on the direction, and one `cvtsd2ss` in the caller's
 // direction.
@@ -263,7 +263,7 @@ pub(super) const ASIN_P: [f64; 11] = {
 /// polynomial in z (degree 10) by Estrin's scheme. The term is < 0.047·t, so the fit's 2.2u and
 /// its own roundings (each ≤ 2u of the term in any direction, about a dozen in series: < 0.05·26u
 /// = 1.3u of t) stay below 3.5u of asin t before the caller's sum. No division and no root
-/// (LIBM-ASINF-NODIV, D-10.103). The powers stop at z⁴, and z⁴ is applied as a factor of a sum
+/// (D-10.103). The powers stop at z⁴, and z⁴ is applied as a factor of a sum
 /// whose leading coefficient is ≥ 2^-6: for z ≥ 2^-252 (t ≥ 2^-126) every product stays a normal
 /// `double` (≥ 2^-1014), so the evaluation raises inexact and nothing else, and FTZ and DAZ
 /// change nothing.
@@ -297,8 +297,8 @@ fn asin_half(a: f64, sqrt: impl Fn(f64) -> f64) -> f64 {
     s + asin_tail(s, g)
 }
 
-/// `asinf` in the caller's rounding direction and MXCSR, which it does not read (LIBM-F32-REST,
-/// D-10.82), or `None` for the envelope. `sqrt` must be correctly rounded in the caller's
+/// `asinf` in the caller's rounding direction and MXCSR, which it does not read (D-10.82),
+/// or `None` for the envelope. `sqrt` must be correctly rounded in the caller's
 /// direction (`sqrtsd`; the tests pass `f64::sqrt` under the direction they set) and raise only
 /// inexact on a positive normal operand.
 ///

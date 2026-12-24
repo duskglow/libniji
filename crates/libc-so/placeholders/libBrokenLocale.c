@@ -1,4 +1,4 @@
-/* libBrokenLocale.so.1 and libBrokenLocale.a (SL-SONAMES): the program's MB_CUR_MAX
+/* libBrokenLocale.so.1 and libBrokenLocale.a: the program's MB_CUR_MAX
  * (`__ctype_get_mb_cur_max`) replaced by a smaller bound for programs that size buffers by it.
  *
  * The values are probe-settled (black-box, the reference library linked with -lBrokenLocale,

@@ -1,4 +1,4 @@
-//! Product crate for libresolv.so.2's own code (spec §16.4, LIBRESOLV-OWN-CODE).
+//! Product crate for libresolv.so.2's own code (spec §16.4).
 //!
 //! It links `niji-boundary` with feature `libresolv` only, so the libresolv.so.2 names marked
 //! `export! { libc_libresolv ... }` are emitted under their C names and nothing of libc is. The

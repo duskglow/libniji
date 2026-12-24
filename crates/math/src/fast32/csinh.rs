@@ -1,4 +1,4 @@
-//! The `float` `csinh` and `csin` quick tier (LIBM-CPLX-SINCOS, as [`super::cexpf`]): `sinh x·cos y`
+//! The `float` `csinh` and `csin` quick tier (as [`super::cexpf`]): `sinh x·cos y`
 //! and `cosh x·sin y` in `double` from [`sinh_core`] (12.2u, `2^-26 <= |x| < 89`), [`cosh_core`]
 //! (`2^-45.14` = 233u, `|x| < 89.5`) and [`trig_core`] (24.3u each, `2^-26 <= |y| < 2^19`), each part
 //! one `double` product (u): within 37.5u and 258.3u (second-order terms below 0.01u), so within

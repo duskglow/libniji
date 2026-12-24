@@ -165,7 +165,7 @@ fn parallel_check_order_failure_and_cache() {
         assert!(!line.contains("cached"), "cold run replayed a verdict: {line}");
     }
     assert_eq!(stamps(&cache), 3);
-    // One step line per fit (XTASK-TEST-STEP-TIMES), in command-line order, right after that fit's output.
+    // One step line per fit, in command-line order, right after that fit's output.
     let names = ["fa", "fb", "fc"];
     assert_eq!(steps(&cold), names, "cold step lines");
     verdict_then_step(&cold, &names);

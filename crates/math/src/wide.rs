@@ -418,7 +418,7 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     let x_is_one = a.kind == Kind::Finite && !a.neg && odd_part(&a) == (1, 0);
     // x^±0 = 1 and 1^y = 1, even for a quiet NaN (IEEE 754-2019 9.2.1, C23 F.10.4.5). A signalling
     // NaN operand takes the general rule instead (IEEE 754-2019 6.2): invalid and a quiet NaN, from
-    // `nan_operands` below, in both formats (X87-NAN-RULE-AUDIT-2, MATH-POW-EDGES).
+    // `nan_operands` below, in both formats.
     let snan = a.kind == Kind::SNan || b.kind == Kind::SNan;
     if !snan && (b.kind == Kind::Zero || x_is_one) {
         return (one(false), Status::OK);
@@ -715,7 +715,7 @@ pub fn tan<F: Float>(x: F, mode: Rounding) -> (F, Status) {
 }
 
 /// `sincos(x)`: `(sin x, cos x)` with the flags of both, each result the one [`sin`] and [`cos`]
-/// give. One reduction serves both (LIBM-SINCOS-SHARED, D-10.89): the integer tier's
+/// give. One reduction serves both (D-10.89): the integer tier's
 /// ([`wide_int::sin_cos_pair`]), and one 384-bit evaluation for whichever results it leaves.
 pub fn sincos<F: Float>(x: F, mode: Rounding) -> ((F, F), Status) {
     let n = match trig_special(x, false) {

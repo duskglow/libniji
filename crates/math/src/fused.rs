@@ -44,7 +44,7 @@ pub(crate) fn nan_operands_by<F: Float, T: Float>(ops: &[Num], pick: Pick) -> Op
         Pick::Format => Pick::Order([0, 1, 2]),
         p => p,
     };
-    // The x87 unit's rule for `long double` (probed, X87-NAN-RULE-AUDIT): an invalid encoding
+    // The x87 unit's rule for `long double` (probed): an invalid encoding
     // beside a NaN gives the default NaN, and of two NaNs of one kind with equal significands
     // the positive one.
     let unit = F::PREC == 64 && pick == Pick::X87;
@@ -159,7 +159,7 @@ pub fn sqrt<F: Float, T: Float>(x: F, mode: Rounding) -> (T, Status) {
 /// operations do (`errno` selects which).
 pub fn fma_to<F: Float, T: Float>(x: F, y: F, z: F, mode: Rounding, errno: bool) -> (T, Status) {
     let (a, b, c) = (float::decode(x), float::decode(y), float::decode(z));
-    // An invalid x87 encoding in any position, beside NaNs too: the default NaN (D-10.20, #902).
+    // An invalid x87 encoding in any position, beside NaNs too: the default NaN (D-10.20).
     if F::PREC == 64 && [a.kind, b.kind, c.kind].contains(&Kind::Invalid) {
         return (float::default_nan(), Status::INVALID);
     }

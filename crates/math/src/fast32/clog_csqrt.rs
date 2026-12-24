@@ -1,4 +1,4 @@
-//! The `float` `clog` and `csqrt` quick tiers (LIBM-CPLX-LOG-SQRT, D-10.74): each part evaluated
+//! The `float` `clog` and `csqrt` quick tiers (D-10.74): each part evaluated
 //! in `double` (`u = 2^-53`) and rounded to `float` by the online test of [`round`], which also
 //! declines a part within its margin of a `float` or a midpoint (so an exact `csqrtf` part, as in
 //! `csqrtf(3 + 4i)`, goes to the route). Operands: normal finite nonzero `float`s (their
@@ -71,7 +71,7 @@ fn with_sign(v: f32, s: f32) -> f32 {
     f32::from_bits(v.to_bits() | (s.to_bits() & 0x8000_0000))
 }
 
-/// `clogf` on an axis for the in-place entry (LIBM-CPLX-LOG-SQRT-4, D-10.74; the parts as
+/// `clogf` on an axis for the in-place entry (D-10.74; the parts as
 /// `crate::complex_fast`'s `double` axis): one part an exact zero, the other normal. The real part
 /// is [`clog_core`]'s with `b = 0`: `s = a²` and `(a − 1)(a + 1)` are exact in `double` (a `float`
 /// `a`), so its [`CLOG_DELTA`] bound holds with room; the argument `0`, `±π` or `±π/2` is the
@@ -103,7 +103,7 @@ fn clogf_axis(x: f32, y: f32) -> Option<(f32, f32)> {
     Some((round(0.5 * zh, CLOG_DELTA, Rounding::Nearest)?, im))
 }
 
-/// `csqrtf` on an axis for the in-place entry (LIBM-CPLX-LOG-SQRT-4, D-10.74; the parts as
+/// `csqrtf` on an axis for the in-place entry (D-10.74; the parts as
 /// `crate::complex_fast`'s `double` axis): one part an exact zero, the other normal. Each part is
 /// the `double` hardware root of a `float` (or of half of one, exact) converted to `float`: the
 /// correctly rounded `float` root (a root rounded to 53 bits, then to 24, rounds as once:

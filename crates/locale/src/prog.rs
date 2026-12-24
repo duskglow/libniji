@@ -588,7 +588,7 @@ fn body(args: &[&[u8]], host: &mut dyn Host, o: &mut Outcome) -> core::result::R
             return Ok(());
         }
     };
-    // Syntax errors the compile went past (#7534, probed): a line outside any category is skipped and the
+    // Syntax errors the compile went past (probed): a line outside any category is skipped and the
     // locale still written, status 1; a category with an error needs -c (it gets its default), status 1.
     // A failed category's error names it first (probed: `<file>:2: LC_NUMERIC: syntax error`); libniji adds
     // what was wrong.
@@ -604,7 +604,7 @@ fn body(args: &[&[u8]], host: &mut dyn Host, o: &mut Outcome) -> core::result::R
         o.status = 1;
     }
     // A value written empty because a character is neither in the charmap nor transliterable
-    // (probed, LOCALEDEF-TRANSLIT): one line per value, also under --quiet; a warning (status 1,
+    // (probed): one line per value, also under --quiet; a warning (status 1,
     // the locale written without -c).
     for (no, n, kw) in out.unknown.iter() {
         put(&mut o.err, &[shown, b":", decimal(*no, &mut line), b": ", NAMES.get(*n).copied().unwrap_or_default(), b": unknown character in field `", kw, b"'\n"])?;

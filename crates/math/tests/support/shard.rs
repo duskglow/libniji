@@ -1,4 +1,4 @@
-//! Sharding of the products tests (GATE-MATH-SHARD): one test's printed lines are split by line
+//! Sharding of the products tests: one test's printed lines are split by line
 //! index (line `i` goes to shard `i % SHARDS`) over `SHARDS` independent `#[test]`s, so the
 //! harness runs them on separate cores. Each shard checks that it took exactly its share of the
 //! lines; the shares of shards `0..SHARDS` sum to the whole, so together they check the same
@@ -23,8 +23,8 @@ pub(crate)const SHARDS: usize = shards_of(super::skip_note::SET);
 /// The shards of a products test with no entry in `WIDE`.
 pub(crate)const DEFAULT_SHARDS: usize = 8;
 
-/// Tests split into more than `DEFAULT_SHARDS` shards (CI-GATE-DIET: complex_ld_cr_products takes
-/// 20 so no shard runs past ~3 min in the gate).
+/// Tests split into more than `DEFAULT_SHARDS` shards (`complex_ld_cr_products` takes 20 so
+/// no shard runs past ~3 min in the gate).
 const WIDE: &[(&str, usize)] = &[("complex_ld_cr_products", 20)];
 
 /// The shards of test target `name` (`WIDE`, else `DEFAULT_SHARDS`).
@@ -97,7 +97,7 @@ pub(crate)fn check_share(name: &str, shard: usize, taken: usize, len: usize) {
 /// The threads of the oracle pool of one shard of the pooled products tests (special_ld,
 /// special_f128) under nextest: the `threads-required` `.config/nextest.toml` gives those tests,
 /// so nextest counts each pool against its test threads and starts no more of them than the
-/// slot holds (GATE-THREADS-REQUIRED: 16 shards x 8 threads oversubscribed a 12-CPU CI slot).
+/// slot holds (16 shards x 8 threads would oversubscribe a 12-CPU CI slot).
 /// Change both together; `pool_matches_the_nextest_config` (special_ld_products) checks it.
 pub(crate)const POOL: usize = 4;
 

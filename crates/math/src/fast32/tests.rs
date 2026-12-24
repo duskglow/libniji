@@ -277,7 +277,7 @@ fn log1p_core_is_within_its_bound() {
 
 /// trig_core's sin, cos (< TRIG_BOUND ulp) and tan = s/c (< TAN_BOUND ulp) against the
 /// double-double `sin_cos` of the accurate path (its error far below 2^-100); the margins
-/// TRIG_DELTA, TAN_DELTA are at least 1.5·bound + 1. (No spec clause: LIBM-F32-SINF-SHRINK.)
+/// TRIG_DELTA, TAN_DELTA are at least 1.5·bound + 1. (No spec clause.)
 #[test]
 fn trig_core_is_within_its_bound() {
     let grid = (0..1u32 << 16).map(|i| -40.0 + 80.0 * (i as f32) / 65_536.0);
@@ -347,7 +347,7 @@ pub(super) fn exhaustive_range_by(start: u64, end: u64, check: impl Fn(&[f32]) -
 
 /// ATAN32, PIO2 and PI are the rounded values (against the double-double `atan_dd`, error far
 /// below 2^-100), and each inverse trigonometric margin exceeds its proved bound by half and
-/// one ulp. (No spec clause: LIBM-F32-DOUBLE-KERNELS.)
+/// one ulp. (No spec clause.)
 #[test]
 fn inverse_trig_tables_and_margins() {
     use crate::dd::Dd;
@@ -434,7 +434,7 @@ fn inverse_trig_cores_are_within_their_bounds() {
 /// 5.4u (relative, u = 2^-53), not the shared bound: a table point read from the wrong bin or
 /// cut short leaves |u| up to 1/16 outside the fit's interval, about 16u, inside the shared
 /// bound. The agreement sweeps see such a loss only next to a `float` boundary. (No spec clause:
-/// LIBM-ASINF-NODIV, D-10.103.)
+/// D-10.103.)
 #[test]
 fn inverse_trig_onepass_kernels_are_within_their_bound() {
     let Some(verdict) = crate::verdict::Key::new(concat!(env!("CARGO_CRATE_NAME"), ".fast32.inverse_trig_onepass_kernels_are_within_their_bound")).begin() else {
@@ -476,7 +476,7 @@ fn inverse_trig_onepass_kernels_are_within_their_bound() {
 /// atan2f's fast path against the accurate path in every mode: pairs across the range with
 /// both signs, the octant edges |y| = |x| ± 1 ulp, the bench row's square [-10, 10]² (and its
 /// fallback rate), and the C Annex F F.10.1.4 special cases (zeros, infinities, NaN), which
-/// the fast path must refuse. (Clause s10_0_f_0's Annex F reference; LIBM-F32-DOUBLE-KERNELS.)
+/// the fast path must refuse. (Clause s10_0_f_0's Annex F reference.)
 #[test]
 fn atan2_fast_path_agrees_with_the_accurate_path() {
     let mut taken = 0u64;
@@ -525,7 +525,7 @@ fn atan2_fast_path_agrees_with_the_accurate_path() {
 }
 
 /// asinf on every `float` operand in every mode against the accurate path (one job per
-/// function, 2^34 calls; LIBM-F32-DOUBLE-KERNELS's accuracy check). (No spec clause.)
+/// function, 2^34 calls). (No spec clause.)
 #[test]
 #[ignore]
 fn asinf_fast_path_agrees_exhaustively() {
@@ -582,7 +582,7 @@ fn atan2_fast_path_agrees_on_a_wide_sample() {
 }
 
 /// The in-place nearest entries of sinf, cosf, tanf, where they answer, give the accurate
-/// path's round-to-nearest result. (No spec clause: LIBM-F32-SINF-SHRINK.) Not through
+/// path's round-to-nearest result. (No spec clause.) Not through
 /// [`eval`]: its statistics are shared with the fallback-rate check of the agreement test.
 #[test]
 fn trig_nearest_entries_match_the_accurate_path() {
@@ -605,8 +605,7 @@ fn trig_nearest_entries_match_the_accurate_path() {
     assert!(taken > 500_000, "{taken}");
 }
 
-/// Each hyperbolic margin exceeds its proved bound by half and one ulp. (No spec clause:
-/// LIBM-F32-HYPERBOLIC.)
+/// Each hyperbolic margin exceeds its proved bound by half and one ulp. (No spec clause.)
 #[test]
 fn hyperbolic_margins() {
     for (b, d, n) in [(SINH_BOUND, SINH_DELTA, "sinh"), (COSH_BOUND, COSH_DELTA, "cosh"), (TANH_BOUND, TANH_DELTA, "tanh"), (ASINH_BOUND, ASINH_DELTA, "asinh"), (ACOSH_BOUND, ACOSH_DELTA, "acosh"), (ATANH_BOUND, ATANH_DELTA, "atanh")] {
@@ -696,7 +695,7 @@ fn hyperbolic_cores_are_within_their_bounds() {
 }
 
 /// sinhf on every `float` operand in every mode against the accurate path (one job per
-/// function, 2^34 calls; LIBM-F32-HYPERBOLIC's accuracy check). (No spec clause.)
+/// function, 2^34 calls). (No spec clause.)
 #[test]
 #[ignore]
 fn sinhf_fast_path_agrees_exhaustively() {
@@ -762,7 +761,7 @@ fn agree_sqrt(xs: impl Iterator<Item = f32> + Clone) -> u64 {
 }
 
 /// asinhf and acoshf with the hardware root on every 16411th `float` encoding (the gate's
-/// share of the exhaustive sweep below). (No spec clause: LIBM-F32-HYPERBOLIC-4.)
+/// share of the exhaustive sweep below). (No spec clause.)
 #[test]
 fn hyperbolic_hardware_sqrt_agrees_sampled() {
     let taken = agree_sqrt((0..u32::MAX).step_by(16411).map(f32::from_bits));
@@ -771,7 +770,7 @@ fn hyperbolic_hardware_sqrt_agrees_sampled() {
 
 /// The 256 bits of 2/π behind `TRIG_LARGE` are the generated table's, and its entries at both
 /// ends and the middle are ⌊2^K/π⌋ mod 2^128 (K = 123, 177, 231), computed independently with
-/// Machin's formula in integers. (No spec clause: LIBM-TINY-FASTPATHS-2.)
+/// Machin's formula in integers. (No spec clause.)
 #[test]
 fn trig_large_table_is_two_over_pi() {
     assert_eq!(TWO_OVER_PI_256[..], t::TWO_OVER_PI[..4]);
@@ -782,8 +781,7 @@ fn trig_large_table_is_two_over_pi() {
 
 /// trig_core_wide above 2^19 (reduce_large): sin, cos (< TRIG_BOUND ulp) and tan (< TAN_BOUND
 /// ulp) against the accurate path's `sin_cos` on every 2003rd encoding of [2^19, 2^128) of either
-/// sign; below 2^19 the same `double`s as trig_core (or the same refusal). (No spec clause:
-/// LIBM-TINY-FASTPATHS-2.)
+/// sign; below 2^19 the same `double`s as trig_core (or the same refusal). (No spec clause.)
 #[test]
 fn trig_core_wide_is_within_its_bound_above_2_19() {
     let ulp = |y: f64| f64::from_bits(y.to_bits() & 0x7ff0_0000_0000_0000) / 4_503_599_627_370_496.0;
@@ -807,7 +805,7 @@ fn trig_core_wide_is_within_its_bound_above_2_19() {
 /// The `float` sin, cos and tan entries with the boundary's conversion (`f64::from`, what its
 /// in-place `cvtss2sd` computes) answer exactly where, and exactly what, the bit-built entries do,
 /// on every 16411th `float` encoding: the operand handed to the core is x's `double` and each
-/// entry rounds its own result. (No spec clause: LIBM-SINF-IVB-RATCHET-2, D-10.79.)
+/// entry rounds its own result. (No spec clause: D-10.79.)
 #[test]
 fn trig_widen_entries_match_the_bit_built_ones() {
     let mut taken = 0u64;
@@ -823,8 +821,8 @@ fn trig_widen_entries_match_the_bit_built_ones() {
     assert!(taken > 120_000, "{taken}");
 }
 
-/// asinhf and acoshf with the hardware root on every `float` (2^33 calls, its own job:
-/// LIBM-F32-HYPERBOLIC-4's accuracy check). (No spec clause.)
+/// asinhf and acoshf with the hardware root on every `float` (2^33 calls, its own job).
+/// (No spec clause.)
 #[test]
 #[ignore]
 fn hyperbolic_hardware_sqrt_agrees_exhaustively() {
@@ -849,7 +847,7 @@ fn hyperbolic_hardware_sqrt_agrees_exhaustively() {
 }
 
 /// sinf (and sincosf) on every `float` operand in every mode against the accurate path, one
-/// job per function (LIBM-F32-SINF-SHRINK's accuracy check, 2^34 calls). (No spec clause.)
+/// job per function (2^34 calls). (No spec clause.)
 #[test]
 #[ignore]
 fn sinf_fast_path_agrees_exhaustively() {
@@ -1008,7 +1006,7 @@ fn cbrt_core_is_within_its_bound() {
 }
 
 /// powf: every `float` x for a set of y, and every `float` y for a set of x, in every mode
-/// (MATH-M6-F32-POWF's proof; its own job, 18 slices of 2^34 calls).
+/// (its own job, 18 slices of 2^34 calls).
 #[test]
 #[ignore]
 fn powf_fast_path_agrees_exhaustively() {
@@ -1107,7 +1105,7 @@ fn cbrtf_fast_path_agrees_exhaustively() {
 
 /// Every function of [`ALL`] has its own exhaustive sweep, `<name>_fast_path_agrees_exhaustively`
 /// (here or in erf.rs): one job per function keeps each sweep inside a job's limit, where one job
-/// for all of them ran past it (EXHAUSTIVE-FAST32-UNCAPPED). (No spec clause.)
+/// for all of them runs past it. (No spec clause.)
 #[test]
 fn every_fast_function_has_its_own_exhaustive_sweep() {
     let src = [include_str!("tests.rs"), include_str!("erf.rs")];
@@ -1117,7 +1115,7 @@ fn every_fast_function_has_its_own_exhaustive_sweep() {
     }
 }
 
-/// `f` against the tiered oracle (ruling #2889) on `xs`, `est` its family's estimator: one
+/// `f` against the tiered oracle on `xs`, `est` its family's estimator: one
 /// oracle call per operand the fast path takes in any mode, the accurate path only for the
 /// modes the double-double tier leaves undecided; the number of calls taken.
 pub(super) fn agree_oracle(f: Fast, get: impl Fn(f32, Rounding) -> Option<(f32, Status)>, est: impl Fn(f32) -> crate::oracle32::Est, xs: impl Iterator<Item = f32>, tally: &crate::oracle32::Tally) -> u64 {

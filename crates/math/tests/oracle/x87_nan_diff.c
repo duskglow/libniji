@@ -90,7 +90,7 @@ int main(void) {
                 printf("%s %u %u = %08x", nf[k].name, a, b, (unsigned)u);
                 end();
             }
-            /* The complex long double functions (X87-NAN-RULE-AUDIT-2): z = a + bi; cpowl
+            /* The complex long double functions: z = a + bi; cpowl
              * raises z to b + ai. */
             long double _Complex z = CMPLXL(x, y), w = CMPLXL(y, x);
             static const struct { const char *name; long double _Complex (*f)(long double _Complex); } cf[] = {

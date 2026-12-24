@@ -85,7 +85,7 @@ pub const TARGETS: &[Target] = &[
     Target { name: "erf", parity: Parity::Odd, eval: |x, p| mp::erf(x, p).value },
     Target { name: "tgamma_2p5", parity: Parity::Neither, eval: |x, p| mp::tgamma(&x.add(&Big::from_f64(2.5)), p).value },
     Target { name: "lgamma1p_over_x", parity: Parity::Neither, eval: lgamma1p_over_x },
-    // erfc(x)·e^(x²), the scaled complementary error function (LIBM-F32-ERF): both factors to
+    // erfc(x)·e^(x²), the scaled complementary error function: both factors to
     // p + 8 bits, their product exact.
     Target { name: "erfcx", parity: Parity::Neither, eval: |x, p| mp::erfc(x, p + 8).value.mul(&mp::exp(&x.mul(x), p + 8).value) },
     Target { name: "j0", parity: Parity::Even, eval: |x, p| mp::bessel_j(0, x, p).value },

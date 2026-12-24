@@ -1,5 +1,5 @@
 //! The 3072-bit step of Ziv's strategy for the complex `_Float128` functions (spec §10.3,
-//! D-10.17, MATH-M5-CPLX-F128-ZIV-C): the arithmetic of [`crate::mp`] (`mp::mp_core`,
+//! D-10.17): the arithmetic of [`crate::mp`] (`mp::mp_core`,
 //! `mp::mp_kernels`) expanded with 48 limbs. Only a part still undecided after the
 //! 1536-bit step reaches it (`complex::ladder`).
 //!

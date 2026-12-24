@@ -1,4 +1,4 @@
-//! The quick tier of `cexp` and `cexpf` (spec §10.5; LIBM-CPLX-EXP-TIER, D-10.53): both parts
+//! The quick tier of `cexp` and `cexpf` (spec §10.5, D-10.53): both parts
 //! from the real functions' fast kernels with their proved error bounds, one rounding test per
 //! part. When a test cannot decide, or an operand or part leaves the tier's range, the caller runs
 //! the 384-bit route ([`crate::complex::cexp_route`]) unchanged; every special and degenerate case
@@ -120,7 +120,7 @@ fn parts(x: f64, y: f64) -> Option<([(Dd, f64); 2], i32)> {
 ///
 /// A part the quick test declines makes this decline too: the middle tier is reached from the
 /// boundary's cold fallback ([`cexp`] through the envelope), never from here, so no operand has
-/// to stay live across the kernel for it (LIBM-CEXP-COLD-MIDDLE, D-10.99).
+/// to stay live across the kernel for it (D-10.99).
 $(#[$a])*
 $(#[$i])*
 pub fn cexp_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
@@ -130,7 +130,7 @@ pub fn cexp_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
     Some((round(re, er, m, Rounding::Nearest)?, round(im, ei, m, Rounding::Nearest)?))
 }
 
-/// `cexp(x ± 0i) = (e^x, ±0)` for the in-place entry (LIBM-CPLX-LOG-SQRT-4, D-10.74; C Annex
+/// `cexp(x ± 0i) = (e^x, ±0)` for the in-place entry (D-10.74; C Annex
 /// G.6.3.1: the imaginary part is `e^x·sin(±0)`): `e^x` from the real function's in-place kernel
 /// (correctly rounded, normal and finite for `2^-60 <= |x| < 708`, inexact raised in hardware),
 /// and `cexp(±0 ± 0i) = (1, ±0)` exact. Out of line: only the tier's declines reach it.
@@ -199,12 +199,12 @@ pub fn cexp(x: f64, y: f64, mode: Rounding) -> Option<((f64, f64), Status)> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The middle tier of `cexp` (LIBM-CEXP-ROUTE, D-10.99). A part whose quick rounding test cannot
+// The middle tier of `cexp` (D-10.99). A part whose quick rounding test cannot
 // decide (its exact value within about `2^-66` of a rounding boundary: about one part in a
 // thousand) is evaluated again near `2^-99` before the 384-bit route is consulted; only a part
 // within that of a boundary still reaches the route. Only [`cexp`] (the envelope's tier) calls
 // this out-of-line code: both builds of the in-place [`cexp_nearest`] decline such a part, and
-// the boundary's cold fallback then runs [`cexp`] (LIBM-CEXP-COLD-MIDDLE: the hot kernel keeps no
+// the boundary's cold fallback then runs [`cexp`] (the hot kernel keeps no
 // operand live for the call), so the in-place results stay bit-identical between the builds.
 //
 // * `e^x = V·2^s` from [`wide_dd::exp_dd`] within `2^-100·|V|` (its module comment: below
@@ -363,7 +363,7 @@ pub(crate) fn cexp_any<F: Float>(x: F, y: F, mode: Rounding) -> Option<((F, F), 
 }
 
 // ---------------------------------------------------------------------------------------------
-// `clog` and `csqrt` (LIBM-CPLX-LOG-SQRT, D-10.53, D-10.74): the same shape as `cexp` above, each
+// `clog` and `csqrt` (D-10.53, D-10.74): the same shape as `cexp` above, each
 // part a double-double with a proved bound and one rounding test ([`round`]); the 384-bit route
 // for everything else. Both take `2^-400 <= |x|, |y| < 2^400` (so every square below is an exact
 // `two_prod` with a normal error term, every part is a normal `double`, and no scaling is
@@ -505,7 +505,7 @@ fn normal(v: f64) -> bool {
     (f64::MIN_POSITIVE..=f64::MAX).contains(&dd::abs(v))
 }
 
-/// `csqrt` on an axis for the in-place entry (LIBM-CPLX-LOG-SQRT-4, D-10.74): one part an exact
+/// `csqrt` on an axis for the in-place entry (D-10.74): one part an exact
 /// zero, the other normal. `csqrt(x ± 0i)` is `(√x, ±0)` for `x > 0` and `(+0, ±√|x|)` for
 /// `x < 0`; `csqrt(±0 + iy)` is `(t, t)` with the sign of `y` on the second, `t = √(|y|/2)`
 /// (`|y|/2` exact for `|y| >= 2^-1021`) (C Annex G.6.4.2 and conjugate symmetry). Each part is
@@ -524,7 +524,7 @@ fn csqrt_axis(x: f64, y: f64, sqrt: &impl Fn(f64) -> f64) -> Option<(f64, f64)> 
     None
 }
 
-/// `clog` on an axis for the in-place entry (LIBM-CPLX-LOG-SQRT-4, D-10.74): one part an exact
+/// `clog` on an axis for the in-place entry (D-10.74): one part an exact
 /// zero, the other normal. `clog(x ± 0i) = (ln|x|, ±0)` for `x > 0` and `(ln|x|, ±π)` for
 /// `x < 0`; `clog(±0 + iy) = (ln|y|, π/2)` with the sign of `y` (C Annex G.6.3.2 and conjugate
 /// symmetry). `ln|v|` is the real logarithm's in-place kernel ([`fast64::log_nearest`]: correctly

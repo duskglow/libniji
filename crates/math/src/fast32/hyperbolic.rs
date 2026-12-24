@@ -3,7 +3,7 @@
 
 use super::*;
 
-// The hyperbolic family (LIBM-F32-HYPERBOLIC). No new polynomial or table: the kernels reuse
+// The hyperbolic family. No new polynomial or table: the kernels reuse
 // expm1_core, exp_core, sqrt64 and the log tables, so there is no Remez fit to record. u = 2^-53.
 #[cfg(test)]
 pub(super) const SINH_BOUND: f64 = 12.2;
@@ -185,7 +185,7 @@ pub(super) fn atanh_core(x: f32) -> Option<f64> {
     Some(if x < 0.0 { -y } else { y })
 }
 
-/// [`asinh_nearest`] with the square root `sqrt` (LIBM-F32-HYPERBOLIC-4): the boundary passes
+/// [`asinh_nearest`] with the square root `sqrt`: the boundary passes
 /// `sqrtsd` (this crate forbids `unsafe` and so cannot issue it; the tests pass `f64::sqrt`).
 /// `sqrt` must be correctly rounded to nearest (or at least meet [`sqrt64`]'s 2u bound) and
 /// raise at most inexact on a normal positive operand; the result and flags are then those of

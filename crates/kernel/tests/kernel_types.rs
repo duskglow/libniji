@@ -55,7 +55,7 @@ fn kstr_requires_exactly_one_terminator() {
     let empty = KStr::from_nul_terminated(b"\0").unwrap();
     assert!(empty.is_empty());
     assert_eq!(empty.with_nul(), b"\0");
-    // REALPATH-DEPTH: the caller vouches for the body; only the terminator is checked.
+    // The caller vouches for the body; only the terminator is checked.
     let k = KStr::from_nul_free_terminated(b"abc\0").unwrap();
     assert_eq!((k.len(), k.with_nul()), (3, &b"abc\0"[..]));
     assert_eq!(KStr::from_nul_free_terminated(b"abc"), Err(Errno::EINVAL));
@@ -66,7 +66,7 @@ fn kstr_requires_exactly_one_terminator() {
 #[test]
 fn kstr_terminator_check_at_every_offset() {
     // Trace: no clause ID (§0.4 Path is not parsed into spec/clauses.tsv); D-H1.
-    // The check runs a word at a time (MKSTEMP-LONG): an earlier NUL is found at every offset of
+    // The check runs a word at a time: an earlier NUL is found at every offset of
     // every length, past word and alignment edges, and so is a missing terminator.
     let mut buf = vec![b'a'; 300];
     for start in 0..8 {

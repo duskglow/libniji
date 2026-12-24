@@ -1,7 +1,7 @@
 //! Kernel error numbers (spec C0.1: the numbering is kernel ABI, ⚑ KERN).
 //!
 //! The constants in `errno_list.rs` are generated from the Linux UAPI headers
-//! `asm-generic/errno-base.h` and `asm-generic/errno.h`, a normative reference (OD-2), by
+//! `asm-generic/errno-base.h` and `asm-generic/errno.h` (normative reference) by
 //! `cargo xtask errno-gen`. They are not typed by hand; the names are a string pool (D-X.1001).
 
 use core::num::NonZeroU16;

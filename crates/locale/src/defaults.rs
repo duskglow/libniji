@@ -1,5 +1,5 @@
-//! The defaults localedef writes for a category a source does not define (spec §31.8, #7534;
-//! D-31.24). XBD 7.3 leaves a category whose definition is missing unspecified, so these are the
+//! The defaults localedef writes for a category a source does not define (spec §31.8, D-31.24).
+//! XBD 7.3 leaves a category whose definition is missing unspecified, so these are the
 //! values the reference writes for an undefined category (probe-settled, black box:
 //! `tests/reference.rs` `undefined_categories_get_the_references_defaults` compares every item):
 //! `LC_CTYPE`'s `print` and `graph` only the letters, digits (and space), no `cntrl` or `punct`;

@@ -175,7 +175,7 @@ fn runs(dir: &Path, text: &str) -> usize {
 
 #[test]
 fn the_shards_of_one_run_share_the_programs_outputs() {
-    // no spec clause: the oracle sweeps run both programs once per test run (MATH-ORACLE-PROFILE).
+    // no spec clause: the oracle sweeps run both programs once per test run.
     let b = Bench::new("share");
     let (host, ours) = (counting_program(&b.dir, "host", 0), counting_program(&b.dir, "ours", 0));
     let out = b.dir.join("outputs");
@@ -202,7 +202,7 @@ fn the_shards_of_one_run_share_the_programs_outputs() {
 
 #[test]
 fn an_output_of_a_failed_program_or_an_incomplete_key_is_not_shared() {
-    // no spec clause: only a complete output of a program that exited with 0 is shared (MATH-ORACLE-PROFILE).
+    // no spec clause: only a complete output of a program that exited with 0 is shared.
     let b = Bench::new("noshare");
     let (bad, good) = (counting_program(&b.dir, "bad", 3), counting_program(&b.dir, "good", 0));
     let out = b.dir.join("outputs");

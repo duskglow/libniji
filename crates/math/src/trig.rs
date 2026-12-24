@@ -215,7 +215,7 @@ fn tan_accurate<F: Small>(x: F, mode: Rounding) -> (F, Status) {
 }
 
 /// `sincos(x)`: `(sin x, cos x)` with the flags of both, each result the one [`sin`] and [`cos`]
-/// give. One reduction serves both (LIBM-SINCOS-SHARED, D-10.89): the fast path's for `double`,
+/// give. One reduction serves both (D-10.89): the fast path's for `double`,
 /// and the double-double path's ([`sin_cos`]) for whichever results the fast path leaves.
 pub fn sincos<F: Small>(x: F, mode: Rounding) -> ((F, F), Status) {
     if trig_special(x, None).is_some() {
@@ -645,8 +645,8 @@ pub mod kernel_fma {
     trig_kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma);
 }
 
-/// The `double` fast paths of `sin`, `cos`, `tan` and `sincos` (M6-6, Ziv's strategy;
-/// LIBM-F64-TRIG-TIER). They return `None` when they cannot prove their result is the correctly
+/// The `double` fast paths of `sin`, `cos`, `tan` and `sincos` (Ziv's strategy). They return
+/// `None` when they cannot prove their result is the correctly
 /// rounded one, and the double-double path then runs unchanged. One reduction
 /// ([`kernel::reduce`]) and one polynomial ([`kernel::poly`]) serve all; `tan` and `sincos`
 /// assemble the sine and the cosine from them. The in-place entries (`kernel::sin_nearest`, ...,
@@ -664,7 +664,7 @@ pub mod kernel_fma {
 ///   `< 2^-84`), `cos` to `r^8` (`< 2^-75.2`, times `|S| <= 2|y|`). `C·rh`, `S·(−rh²/2)` and the
 ///   two leading sums are exact (Dekker `two_prod` or one FMA, `two_sum`); the rest is summed in
 ///   `double` ([`kernel::assemble`]).
-/// * Error bound (LIBM-F64-TRIG-TIER, term by term; `u = 2^-53`, `|rh| <= 2^-5.34`,
+/// * Error bound (term by term; `u = 2^-53`, `|rh| <= 2^-5.34`,
 ///   `z = RN(rh²) <= 2^-10.68`). Reduction `2^-89.9`, table `2^-105`, tails `2^-75.2`. Dropped:
 ///   `z` for `rh²` in `rh·z·S3` (`2^-5.34·u·2^-10.68/6 < 2^-71.6`), `rl²/2` and `rh·rl²/2`
 ///   (`< 2^-110`). `sr` (`|sr| < 2^-18.6`): the tail's products, sums and coefficients, `5u·2^-18.6
@@ -704,7 +704,7 @@ mod fast {
 
     /// `x` (the nearest value of `sin x`, `tan x` for `|x| < 2^-30`), computed in hardware when it is
     /// subnormal: `x·(1 − 2^-53)` is inexact and below half an ulp from `x` there, so it rounds to `x`
-    /// unless the caller's flush-to-zero (or denormals-are-zero) acts on it (#1077). `1 ± 2^-61` would
+    /// unless the caller's flush-to-zero (or denormals-are-zero) acts on it. `1 ± 2^-61` would
     /// round to 1 and make the multiplication exact, invisible to FTZ.
     #[inline(always)]
     fn tiny_x(x: f64) -> f64 {
@@ -776,7 +776,7 @@ mod fast {
         counted("cos", settle(y, eps(sh, y), mode))
     }
 
-    /// [`sin`] and [`cos`] from one reduction and one polynomial (LIBM-SINCOS-SHARED, D-10.89):
+    /// [`sin`] and [`cos`] from one reduction and one polynomial (D-10.89):
     /// each result is the one its own function gives (the same operations on the same values),
     /// or `None` where that function refuses.
     pub(super) fn sincos(x: f64, mode: Rounding) -> crate::wide_int::Pair<f64> {
@@ -914,7 +914,7 @@ mod fast {
             for (i, &n) in fb.iter().enumerate() {
                 // Ceiling (speed, not correctness): sin and cos at most one fallback in 50
                 // evaluations, tan one in 25 (its bound is the sum of both, so about twice the
-                // rate: measured 795 of 32196 on 2026-10-23).
+                // rate: ~2.5%).
                 let ceiling = if i == 2 { 25 } else { 50 };
                 eprintln!("{}: {n} fallbacks of {total}", FUNS[i].2);
                 assert!(n * ceiling <= total, "{}: {n} fallbacks of {total}", FUNS[i].2);

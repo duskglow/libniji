@@ -79,7 +79,7 @@ pub type wctrans_t = *const i32;
 /// `locale_t`: an opaque pointer (spec §7).
 pub type locale_t = *mut c_void;
 
-/// The bits of an x87 `long double` (`_Float64x`) as the Rust side sees them (OD-C4): the
+/// The bits of an x87 `long double` (`_Float64x`) as the Rust side sees them: the
 /// 64-bit significand with its explicit leading bit, then sign and exponent. The trailing
 /// padding bytes of x86-64 `long double` may be uninitialized in C, so they are `MaybeUninit`.
 #[repr(C)]
@@ -132,7 +132,7 @@ impl LdBits {
     }
 }
 
-/// The bits of a `_Float128`, low half first (OD-C4).
+/// The bits of a `_Float128`, low half first.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct F128Bits {
@@ -166,7 +166,7 @@ mod tests {
 
     use super::LdBits;
 
-    // no spec clause (x86-64 psABI long double layout; OD-C4): LdBits keeps its ABI layout and
+    // no spec clause (x86-64 psABI long double layout): LdBits keeps its ABI layout and
     // tolerates poisoned or uninitialized trailing padding bytes without affecting value equality.
     #[test]
     fn ldbits_layout_and_padding() {

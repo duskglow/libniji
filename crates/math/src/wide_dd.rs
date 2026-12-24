@@ -1,5 +1,5 @@
-//! The double-double first tier of the wide elementary functions (spec §10.3, D-10.19, ruling
-//! #2760 option A): an approximation of `f(x)` in double-double arithmetic ([`crate::dd`]) with a
+//! The double-double first tier of the wide elementary functions (spec §10.3, D-10.19): an
+//! approximation of `f(x)` in double-double arithmetic ([`crate::dd`]) with a
 //! proved relative error bound `2^-b`, and the rounding test of Ziv's strategy ([`decide`]) on
 //! it. When every value within the bound rounds alike in the caller's direction, that rounding is
 //! the correctly rounded result; otherwise (about `2^(PREC + 2 − b)` of the operands) the caller

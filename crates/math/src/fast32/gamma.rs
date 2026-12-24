@@ -1,5 +1,4 @@
-//! tgammaf and lgammaf from `double` kernels and [`super::round`]'s rounding test
-//! (LIBM-F32-GAMMA; rulings #2760, #2784, #2783, #2889).
+//! tgammaf and lgammaf from `double` kernels and [`super::round`]'s rounding test.
 
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects, clippy::indexing_slicing)] // as in fast32.rs: bit fields, bounded exponents, table indices below 128
 
@@ -129,8 +128,8 @@ fn lgamma_core_signed(x: f32) -> Option<(f64, u64, i32, bool)> {
 /// [`lgamma_core_signed`] (`EDGE`), or without [`lgamma_edge`]'s pieces (`!EDGE`: x < -42 still
 /// by [`lgamma_reflect`], the rest of [`lgamma_edge`]'s operands `None`). [`lgamma_rest`] takes the
 /// latter: it covers no refusal of those pieces, and recomputing them (the double-double kernel)
-/// to find that out cost the cbench row beside the zero at -3.14382577 5 instructions per call
-/// (LIBM-LGAMMAF-EDGE-3).
+/// to find that out costs the cbench row beside the zero at -3.14382577 5 instructions per
+/// call.
 #[inline(always)]
 fn lgamma_core_pieces<const EDGE: bool>(x: f32) -> Option<(f64, u64, i32, bool)> {
     let xd = f64::from(x);
@@ -184,9 +183,9 @@ fn lgamma_wide(xd: f64) -> Option<(f64, u64, i32, bool)> {
 
 /// [`lgamma_wide`] as its own function, for [`lgamma_edge`]. The cbench row beside the zero at
 /// -3.14382577 (its operands answered by [`lgamma_edge`]'s kernel) measured, in instructions per
-/// call: a test ahead of [`lgamma_edge`] in [`lgamma_core_signed`] (two refusal call sites where
-/// one did) +4 (LIBM-LGAMMAF-EDGE-3), the reflection inlined into [`lgamma_edge`] +3 (its prologue,
-/// LIBM-LGAMMAF-EDGE-4), this call on the kernel's refusal branch 0. The rows below -42 pay the
+/// call: a test ahead of [`lgamma_edge`] in [`lgamma_core_signed`] (two refusal call sites
+/// instead of one) adds 4, the reflection inlined into [`lgamma_edge`] adds 3 (its prologue),
+/// and this call on the kernel's refusal branch adds 0. The rows below -42 pay the
 /// domain test and this call (about 18 instructions on 350).
 #[cold]
 #[inline(never)]
@@ -197,7 +196,7 @@ fn lgamma_wide_cold(xd: f64) -> Option<(f64, u64, i32, bool)> {
 /// lnΓ(x) for the operands [`lgamma_core_signed`]'s `double` pieces refuse, as its (y, margin in
 /// ulp of y, sign of Γ(x)), or `None` (the poles, -42 ≤ x ≤ -16 off the poles, 0, NaN: the
 /// accurate path). x < -42, outside the kernel's domain, goes on to [`lgamma_wide`].
-/// Cold: on the cbench row's 256 operands only x = -3.14382577 comes here (LIBM-F32-REST-NEXT).
+/// Cold: on the cbench row's 256 operands only x = -3.14382577 comes here.
 /// * |y| < 2^-8 beside the negative zeros, and 2^-60 ≤ |x| < 2^-20: the `double` tier's
 ///   double-double kernel ([`crate::fast_gamma::lgamma_kernel`], x in its domain: |x| < 16, not a
 ///   negative integer), Y = Y.hi + Y.lo with |lnΓ(x) - Y| ≤ ε (its proved absolute bound: tables
@@ -443,7 +442,7 @@ mod tests {
     /// lgammaf beside the negative zeros of lnΓ (the 1024 encodings around the cbench row's
     /// x = -3.14382577 and around the zero near -2.4570) and for 0 < |x| < 2^-60 takes the fast path
     /// ([`lgamma_edge`]) and agrees with the accurate path (value, flags, signgam) in every mode.
-    /// (No spec clause: LIBM-F32-REST-NEXT.)
+    /// (No spec clause.)
     #[test]
     fn lgammaf_beside_the_negative_zeros_takes_the_fast_path() {
         let around = |c: f32| (-512i32..512).map(move |k| f32::from_bits(c.to_bits().wrapping_add_signed(k)));
@@ -475,7 +474,7 @@ mod tests {
 
     /// The reflection below -42 is within [`LGAMMA_REFLECT_BOUND`] of the correctly rounded
     /// `double` accurate path (≤ 0.5 ulp more), with its sign of Γ(x), and refuses the poles, x ≤
-    /// -2^23, -∞ and NaN. (No spec clause: LIBM-LGAMMAF-EDGE-2.)
+    /// -2^23, -∞ and NaN. (No spec clause.)
     #[test]
     fn lgamma_reflection_is_within_its_bound() {
         let (mut n, mut worst) = (0u32, 0.0f64);
@@ -502,7 +501,7 @@ mod tests {
 
     /// lgammaf below -42 takes the fast path for every operand of the sample (table entries
     /// included) and agrees with the accurate path (value, flags, signgam) in every mode. (No spec
-    /// clause: LIBM-LGAMMAF-EDGE-2.)
+    /// clause.)
     #[test]
     fn lgammaf_below_minus_42_takes_the_fast_path() {
         let xs = reflect_sample().step_by(16).chain(LGT.iter().map(|e| f32::from_bits((e >> 32) as u32)).filter(|x| *x < -42.0));
@@ -523,7 +522,7 @@ mod tests {
     /// The operands of 2^-8 ≤ |y| < 1 that the rounding test refuses (margin [`LGAMMA_SMALL_DELTA`])
     /// in x ∈ [-2.6, -2.46] (beside the zero near -2.4570) take the second try ([`lgamma_edge`]
     /// through [`lgamma_rest`]) and agree with the accurate path (value, flags, signgam) in every
-    /// mode; prints the first 64 of them. (No spec clause: LIBM-LGAMMAF-EDGE-2.)
+    /// mode; prints the first 64 of them. (No spec clause.)
     #[test]
     fn lgammaf_small_refusals_take_the_second_try() {
         let mut found = std::vec::Vec::new();
@@ -549,8 +548,7 @@ mod tests {
 
     /// Every table entry is an operand whose last try the rounding test refuses, in a piece the
     /// table covers, and the fast path answers it as the accurate path does (value, flags,
-    /// signgam) in every mode; the table is sorted and not empty. (No spec clause:
-    /// LIBM-LGAMMAF-EDGE-2.)
+    /// signgam) in every mode; the table is sorted and not empty. (No spec clause.)
     #[test]
     fn lgammaf_table_entries() {
         assert!(!LGT.is_empty() && LGT.windows(2).all(|w| (w[0] >> 32) < (w[1] >> 32)), "LGT sorted, not empty");
@@ -588,7 +586,7 @@ mod tests {
     /// The table is exactly the set of operands whose last try is refused (an exhaustive
     /// enumeration of every `float`). On a mismatch it prints the set and, with
     /// NIJI_LGAMMAF_TABLE_OUT=<path>, writes the table file (lgamma_tab.rs) there, |F| and its side
-    /// from the accurate path. (No spec clause: LIBM-LGAMMAF-EDGE-2.)
+    /// from the accurate path. (No spec clause.)
     #[test]
     #[ignore]
     fn lgammaf_table_is_the_refused_set() {
@@ -632,7 +630,7 @@ mod tests {
     }
 
     /// The tiered oracle's decided gamma answers equal the accurate path's in every mode on the
-    /// sample. (No spec clause: ruling #2889's oracle.)
+    /// sample. (No spec clause: tiered test oracle.)
     #[test]
     fn gamma_oracle_agrees_with_the_accurate_path() {
         use crate::oracle32 as o;
@@ -653,7 +651,7 @@ mod tests {
 
     /// The tier decides lgammaf at the integers n ≥ 3 and above 2^23 (where the fast path's
     /// Stirling piece runs up to overflow) and refuses its exact zeros and the poles: sending that
-    /// range to mp put the exhaustive sweep past its time limit. (No spec clause: ruling #2889.)
+    /// range to mp puts the exhaustive sweep past its time limit. (No spec clause: tiered oracle.)
     #[test]
     fn lgamma_oracle_decides_integers_and_large_operands() {
         use crate::oracle32 as o;
@@ -663,7 +661,7 @@ mod tests {
                 assert_eq!(r.map(f32::to_bits), Some(accurate(Fast::Lgamma, x, m).0.to_bits()), "lgamma oracle at {x:e} {m:?}");
             }
         }
-        // Below -64 too since LIBM-LGAMMAF-EDGE-2 (the fast path's reflection takes x < -42).
+        // Below -64 too (the fast path's reflection takes x < -42).
         for x in [-64.5f32, -1000.25, -4_194_303.5, -8_388_607.5] {
             for m in MODES {
                 let r = o::decide(&o::lgamma_est(x), m);
@@ -713,7 +711,7 @@ mod tests {
     }
 
     /// tgammaf on every `float` operand in every mode, against the tiered oracle (whose mp tier is
-    /// the accurate path). (No spec clause: LIBM-F32-GAMMA.)
+    /// the accurate path). (No spec clause.)
     #[test]
     #[ignore]
     fn tgammaf_fast_path_agrees_exhaustively() {

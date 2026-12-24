@@ -7,7 +7,7 @@
 //! for an item already placed moves it), numbers it, then writes the multibyte and wide lookup
 //! tables (D.1.4 "Element lookup") with each element's weights.
 //!
-//! Settled by comparing keys with the reference's compiled locales (black box, UTIL-12):
+//! Settled by comparing keys with the reference's compiled locales (black-box probe):
 //! * every character the source does not order shares one element, placed after the symbols
 //!   listed before the first `order_start` and before every character, wherever an `UNDEFINED`
 //!   line stands; its weights are that line's, or without one empty at every level but the

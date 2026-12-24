@@ -190,7 +190,7 @@ fn quick_domain() {
     }
 }
 
-// exp2 and exp10 on the same kernel (LIBM-F64-EXP-FAMILY-QUICK, D-10.64), SSE2 build. Clauses:
+// exp2 and exp10 on the same kernel (D-10.64), SSE2 build. Clauses:
 // §10.2 exp2/exp10, D-10.3 (an answer is the correctly rounded result).
 
 /// The correctly rounded `2^x` / `10^x`: today's tier, else the accurate path.

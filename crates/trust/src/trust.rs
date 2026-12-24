@@ -1,7 +1,7 @@
 //! The trust policy for a file libniji reads and acts on without the program naming it (the
 //! loader's preload file and cache, the execstack allowlist, locale and zone files): one pure
-//! verdict on what one `fstat` of the opened descriptor showed (D-X.254, TRUSTED-FILES-DESIGN
-//! section 3). No system call is made here; the boundary's `open_trusted` asks the kernel and
+//! verdict on what one `fstat` of the opened descriptor showed (D-X.254). No system call is
+//! made here; the boundary's `open_trusted` asks the kernel and
 //! calls [`verdict`].
 //!
 //! A file is used when it is a regular file, its owner is trusted, no one but the owner can write
@@ -375,8 +375,8 @@ pub fn verdict<
     }
 }
 
-/// Whether the object with `DT_SONAME` `soname` may answer a lookup of `name` through the cache
-/// (TRUSTED-FILES-DESIGN section 4): the names are equal, or `name` is the soname's development
+/// Whether the object with `DT_SONAME` `soname` may answer a lookup of `name` through the cache:
+/// the names are equal, or `name` is the soname's development
 /// link (`name` followed by `.` and more), or the object has no `DT_SONAME`.
 pub fn soname_binds(name: &[u8], soname: Option<&[u8]>) -> bool {
     match soname {
@@ -705,7 +705,7 @@ mod tests {
         assert_eq!(run(Kind::Cache, &f, false, None).0, Verdict::Ignored(Reason::TooLarge));
     }
 
-    /// no spec clause (COMPAT-19 allowlist, owner ruling 2026-11-20: directories root-owned, not
+    /// no spec clause (COMPAT-19 allowlist: directories root-owned, not
     /// writable by group or others).
     #[test]
     fn directories() {
@@ -729,7 +729,7 @@ mod tests {
         assert!(!object_trusted(0o010_644, 0));
     }
 
-    /// no spec clause (TRUSTED-FILES-DESIGN section 4): a cache hit binds when the soname equals
+    /// no spec clause: a cache hit binds when the soname equals
     /// the name, extends it after a dot, or is absent.
     #[test]
     fn soname_binding() {
@@ -745,7 +745,7 @@ mod tests {
         assert!(!soname_binds(b"libz", Some(b"")));
     }
 
-    /// no spec clause (owner ruling #12478): only a secure process refuses a group- or
+    /// no spec clause: only a secure process refuses a group- or
     /// other-writable library found by search.
     #[test]
     fn secure_library_mode() {

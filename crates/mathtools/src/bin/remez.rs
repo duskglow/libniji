@@ -48,7 +48,7 @@ struct Outcome {
 }
 
 /// The fit's `step: remez/<fit> <seconds>s` line, the gate's step-time format (xtask/src/steptime.rs), so a fit
-/// whose check grows is named in the gate log (XTASK-TEST-STEP-TIMES). The time is the fit's own, measured in its
+/// whose check grows is named in the gate log. The time is the fit's own, measured in its
 /// worker (a cached verdict shows ~0.0s); fits run concurrently, so these times overlap and do not add up to the
 /// wall time of the whole check.
 fn step_line(path: &str, secs: f64) -> String {

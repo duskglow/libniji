@@ -1,9 +1,9 @@
 //! `jn`, `yn` (`double` and `float`) of order `|n| >= 2` by three-term recurrence on the fast
-//! tier's `J0`, `J1`, `Y0`, `Y1` kernels (Ziv's first step; LIBM-F64-BESSEL-N, D-10.76; spec
+//! tier's `J0`, `J1`, `Y0`, `Y1` kernels (Ziv's first step; D-10.76; spec
 //! §10.3, D-10.13: correctly rounded in the caller's mode). Each entry builds a double-double
 //! `y·2^e` with a proved absolute bound `eps·2^e` and settles it with the rounding test
-//! ([`near64`], [`near32`]); `None` leaves the call to the 384-bit path unchanged. The proofs
-//! are in `handoff/libm-f64-bessel-n.md`; in short (`x > 0`, `f_{k+1} = (2k/x)·f_k − f_{k−1}`,
+//! ([`near64`], [`near32`]); `None` leaves the call to the 384-bit path unchanged. In short
+//! (`x > 0`, `f_{k+1} = (2k/x)·f_k − f_{k−1}`,
 //! A&S 9.1.27):
 //!
 //! * Forward (`yn` always; `jn` for `n <= x` and up to `⌊x⌋`): an error `δ` put into `f_{k+1}`

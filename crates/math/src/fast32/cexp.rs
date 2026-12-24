@@ -1,4 +1,4 @@
-//! The `float` `cexp` quick tier (LIBM-CPLX-EXP-TIER, D-10.53): `e^x·cos y` and `e^x·sin y`
+//! The `float` `cexp` quick tier (D-10.53): `e^x·cos y` and `e^x·sin y`
 //! evaluated in `double` from the `expf` and `sinf`/`cosf` kernels, each part rounded to `float`
 //! by the online test of [`round`] (DESIGN.md §3.1 B).
 
