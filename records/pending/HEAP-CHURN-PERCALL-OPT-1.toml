@@ -1,0 +1,12 @@
+id = "D-NEW"
+series = "D-3"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+story = "HEAP-CHURN-PERCALL-OPT"
+date = "2026-12-24"
+tests = ["crates/rt/src/heap.rs::r_used_group_mask_round_trips_every_class_and_word", "crates/rt/tests/heap_and_sync.rs::large_live_set_random_churn_across_multiple_segments", "crates/rt/tests/heap_and_sync.rs::multi_segment_multi_thread_churn_with_remote_frees_and_park", "crates/rt/tests/heap_and_sync.rs::multi_generation_segment_registry_lookup_and_churn"]
+body = '''
+**Non-current quick reuse, `R_USED` free-group mask packing, and outlined start-up heap cold paths** (HEAP-CHURN-PERCALL-OPT, 2026-12-24). To cut per-call churn cost across multiple segments without enlarging start-up hot text: (1) each thread cache class carries a single non-current freed-block reuse slot (`K_REUSE`) filled on local free into a non-current slab, consumed by `Heap::alloc_group` without switching current slabs, cleared if that slab empties, and flushed onto `K_PARTIAL` on cache park; (2) non-current slabs pack their free-group mask into the upper bits of `R_USED` (`pack_used`/`unpack_free`, 2-bit pairs for class 0) so partial-slab promotion restores `K_FREE` directly without rescanning the bitmap; (3) `malloc_general` and `free_general` pass the already-read thread-block cache address to `Heap::alloc_slow_cached` and `Heap::free_slow_cached`, avoiding a redundant registry or thread-block read, and generation-0 segment lookups check the single-generation fast path before `find_seg_more`; (4) outlining cold fallback paths from `Heap::refill` and `Heap::first_cache` and removing panic-location bounds checks from start-up heap paths shrank release start-up bin 0 and reduced `mode fork` from 2 release windows to 1, tightening `WINDOW-BIN-BYTES` `windows-release` `fork` from 2 to 1 in `layout/contracts.tsv` (D-X.136).
+'''
