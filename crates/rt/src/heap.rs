@@ -1041,10 +1041,17 @@ impl Heap {
     /// page of `L`), so that their reservations, which count against `L`, stay small. The
     /// segment registry and the cache table start at most at [`FIRST_SEGS`] and
     /// [`FIRST_CACHES`] either way (D-3.19).
+    #[inline(always)]
     fn choose_capacities<P: Pages>(&self, pages: &P) {
-        if self.seg.cap.load(Acquire) != 0 {
-            return;
+        if self.seg.cap.load(Acquire) == 0 {
+            self.init_capacities(pages);
         }
+    }
+
+    /// Out-of-line one-time body of [`Heap::choose_capacities`], shared across its callers.
+    #[cold]
+    #[inline(never)]
+    fn init_capacities<P: Pages>(&self, pages: &P) {
         let limit = pages.address_limit();
         if limit.is_some_and(|l| l < 4 * SEG_MIN) {
             self.no_segments.store(true, Relaxed);
@@ -1325,17 +1332,7 @@ impl Heap {
         }
         let len = gen_len(g, segs);
         if g >= self.seg.ngens.load(Relaxed) {
-            if g > 0 {
-                self.recheck_limit(pages);
-            }
-            let bases = pages.map(len * 8, PAGE, None)?;
-            let Some(hash) = pages.map(len * 2 * 8, PAGE, None) else {
-                pages.unmap(bases, len * 8);
-                return None;
-            };
-            self.seg.bases[g].store(bases, Release);
-            self.seg.hash[g].store(hash, Release);
-            self.seg.ngens.store(g + 1, Release);
+            self.map_seg_gen(pages, g, len)?;
         }
         // The first reservation's segment, unless it was mapped for another node.
         let spare = self.spare_seg.load(Relaxed);
@@ -1367,6 +1364,24 @@ impl Heap {
         self.nsegs.store(n + 1, Release);
         self.peak_mapped.fetch_max(self.seg_mapped.load(Relaxed) + self.large_mapped.load(Relaxed), Relaxed);
         Some((n, first))
+    }
+
+    /// Allocate and publish generation `g` of the segment registry under `grow`.
+    #[cold]
+    #[inline(never)]
+    fn map_seg_gen<P: Pages>(&self, pages: &P, g: usize, len: usize) -> Option<()> {
+        if g > 0 {
+            self.recheck_limit(pages);
+        }
+        let bases = pages.map(len * 8, PAGE, None)?;
+        let Some(hash) = pages.map(len * 2 * 8, PAGE, None) else {
+            pages.unmap(bases, len * 8);
+            return None;
+        };
+        self.seg.bases[g].store(bases, Release);
+        self.seg.hash[g].store(hash, Release);
+        self.seg.ngens.store(g + 1, Release);
+        Some(())
     }
 
     /// The base of a segment other than the first reservation's (a second node's, or a node's
@@ -1510,13 +1525,23 @@ impl Heap {
         Some(w64(idx * SLABS + mapped))
     }
 
+    /// Pop an empty slab from `sh`'s list (its lock held).
+    #[cold]
+    #[inline(never)]
+    fn pop_empty<P: Pages>(&self, pages: &P, sh: &Shard) -> Option<u64> {
+        let s = sh.empty.load(Relaxed).checked_sub(1)?;
+        let next = self.head_of(pages, s).first().map_or(0, |w| rec_next(w.load(Relaxed)));
+        sh.empty.store(next, Relaxed);
+        sh.empties.fetch_sub(1, Relaxed);
+        Some(s)
+    }
+
     /// An empty or never-used slab `shard` already holds (its lock held); maps nothing.
     fn take_held<P: Pages>(&self, pages: &P, shard: usize) -> Option<u64> {
         let sh = self.shards.get(shard)?;
-        if let Some(s) = sh.empty.load(Relaxed).checked_sub(1) {
-            let next = self.head_of(pages, s).first().map_or(0, |w| rec_next(w.load(Relaxed)));
-            sh.empty.store(next, Relaxed);
-            sh.empties.fetch_sub(1, Relaxed);
+        if sh.empty.load(Relaxed) != 0
+            && let Some(s) = self.pop_empty(pages, sh)
+        {
             return Some(s);
         }
         let (seg, next) = (sh.seg.load(Relaxed), sh.next_slab.load(Relaxed));
@@ -1532,6 +1557,7 @@ impl Heap {
     /// own lock alone (no lock is held across the visits, so the lock order is untouched). The
     /// slab keeps its segment's home shard (`adopt`), so a free returns it there (`release_slab`).
     #[cold]
+    #[inline(never)]
     fn take_elsewhere<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize, c: usize) -> Option<u64> {
         (1..SHARDS).find_map(|i| {
             let other = (shard + i) % SHARDS;
@@ -1656,16 +1682,25 @@ impl Heap {
         let slot = pages.cache_slot()?;
         let shard = self.shard_of(pages);
         let id = self
-            .unpark(sys, pages, shard)
+            .shards
+            .get(shard)
+            .filter(|sh| sh.pool.load(Acquire) != 0)
+            .and_then(|_| self.unpark(sys, pages, shard))
             .or_else(|| self.new_cache(sys, pages, shard))
             .or_else(|| self.unpark_elsewhere(sys, pages, shard))?;
-        let k = self.cache_at(pages, id)?;
-        slot.store(self.cache_addr(pages, id), Relaxed);
+        let addr = self.cache_addr(pages, id);
+        if addr == 0 {
+            return None;
+        }
+        let k = Self::cache_of(pages, addr)?;
+        slot.store(addr, Relaxed);
         self.live_caches.fetch_add(1, AcqRel);
         self.reset_large_bound();
         Some(k)
     }
 
+    #[cold]
+    #[inline(never)]
     fn unpark<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
         let sh = self.shards.get(shard)?;
         let _g = sh.lock.lock(sys);
@@ -1682,8 +1717,32 @@ impl Heap {
     /// own lock alone. The cache keeps its recorded shard, to which it is parked again; its slabs
     /// come from the shard of the thread using it (`refill`) and return to their segments' homes.
     #[cold]
+    #[inline(never)]
     fn unpark_elsewhere<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
         (1..SHARDS).find_map(|i| self.unpark(sys, pages, (shard + i) % SHARDS))
+    }
+
+    /// Allocate and publish generation `g` of the cache table under `grow`.
+    #[cold]
+    #[inline(never)]
+    fn map_tab_gen<P: Pages>(&self, pages: &P, g: usize, cap: usize) -> Option<()> {
+        if g > 0 {
+            self.recheck_limit(pages);
+        }
+        let tab = pages.map(gen_len(g, cap) * 8, PAGE, None)?;
+        self.cache_tab[g].store(tab, Release);
+        self.cache_ngens.store(g + 1, Release);
+        Some(())
+    }
+
+    /// Map a fresh chunk of cache slots for `shard` under `grow`.
+    #[cold]
+    #[inline(never)]
+    fn map_chunk<P: Pages>(&self, pages: &P, shard: usize) -> Option<()> {
+        let chunk = pages.map(CACHE_CHUNK, PAGE, self.node_for(shard))?;
+        self.cache_room.store(chunk, Relaxed);
+        self.cache_left.store(CACHE_CHUNK, Relaxed);
+        Some(())
     }
 
     fn new_cache<S: Sys, P: Pages>(&self, sys: &S, pages: &P, shard: usize) -> Option<u64> {
@@ -1697,17 +1756,10 @@ impl Heap {
             return None;
         }
         if g >= self.cache_ngens.load(Relaxed) {
-            if g > 0 {
-                self.recheck_limit(pages);
-            }
-            let tab = pages.map(gen_len(g, cap) * 8, PAGE, None)?;
-            self.cache_tab[g].store(tab, Release);
-            self.cache_ngens.store(g + 1, Release);
+            self.map_tab_gen(pages, g, cap)?;
         }
         if self.cache_left.load(Relaxed) < CACHE_BYTES {
-            let chunk = pages.map(CACHE_CHUNK, PAGE, self.node_for(shard))?;
-            self.cache_room.store(chunk, Relaxed);
-            self.cache_left.store(CACHE_CHUNK, Relaxed);
+            self.map_chunk(pages, shard)?;
         }
         let addr = self.cache_room.load(Relaxed);
         self.cache_room.store(addr + CACHE_BYTES, Relaxed);
