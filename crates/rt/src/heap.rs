@@ -295,20 +295,25 @@ const TOMBSTONE: u64 = 1;
 /// reservation, generation g ≥ 1 twice the one before it; never moved, never unmapped.
 const GENS: usize = 24;
 
-/// The generation and offset of entry `i` of an index registry whose generation 0 holds `c`
-/// entries (generation g ≥ 1 holds `c << (g - 1)`, starting at entry `c << (g - 1)`).
-fn gen_of(i: usize, c: usize) -> (usize, usize) {
-    if i < c {
+/// The generation and offset of entry `i` of an index registry whose generation 0 holds `c0`
+/// entries and generation `g >= 1` holds `c1 << (g - 1)` entries.
+fn gen_of_with(i: usize, c0: usize, c1: usize) -> (usize, usize) {
+    if i < c0 {
         return (0, i);
     }
-    let q = i / c;
+    let q = (i - c0) / c1 + 1;
     let g = usize::try_from(usize::BITS - 1 - q.leading_zeros()).unwrap_or(0) + 1;
-    (g, i - (c << (g - 1)))
+    if g >= GENS {
+        return (GENS, 0);
+    }
+    let start = c0 + c1 * ((1usize << (g - 1)) - 1);
+    (g, i - start)
 }
 
-/// The entries of generation `g` of an index registry whose generation 0 holds `c`.
-fn gen_len(g: usize, c: usize) -> usize {
-    if g == 0 { c } else { c << (g - 1) }
+/// The entries of generation `g` of an index registry whose generation 0 holds `c0` entries and
+/// generation `g >= 1` holds `c1 << (g - 1)` entries.
+fn gen_len_with(g: usize, c0: usize, c1: usize) -> usize {
+    if g == 0 { c0 } else { c1 << (g - 1) }
 }
 /// Length-word flag: the large block sits in a thread's cache (D-3.13).
 const CACHED: u64 = 1 << 63;
@@ -402,12 +407,29 @@ const _: () = assert!(FORECAST_CAP >> 4 == SMALL_CLASS.len() - 1 && CLASSES[31] 
 const _: () = assert!(C_SLABS + SLAB_HINTS <= CACHE_WORDS && SLAB_HINTS.is_power_of_two());
 const CACHE_BYTES: usize = CACHE_WORDS * 8;
 const CACHE_CHUNK: usize = 64 << 10;
-/// Generation 0 of the segment registry and of the cache table at most (D-3.19): 128 segments
-/// (2 GiB of slabs) and 64 caches, so that the three generation-0 tables (cache addresses,
-/// segment bases, segment hash at twice the entries) share one page; later generations double.
-const FIRST_SEGS: usize = 128;
-const FIRST_CACHES: usize = 64;
-const _: () = assert!((FIRST_CACHES + 3 * FIRST_SEGS) * 8 <= PAGE && FIRST_SEGS.is_power_of_two() && FIRST_CACHES.is_power_of_two());
+/// Generation 0 of the segment registry and of the cache table at most (D-3.19): 4 segments
+/// (64 MiB of slabs) and 4 caches (128 bytes total), so the three generation-0 tables share
+/// page 0 of the first cache chunk with the initial thread's cache (`128 + 3968 == 4096`).
+const FIRST_SEGS: usize = 4;
+const FIRST_CACHES: usize = 4;
+/// Generation 1 capacities once a process outgrows generation 0: 128 segments (2 GiB of slabs;
+/// bases and hash fit one page together) and 512 caches (one page), doubling per generation
+/// thereafter.
+const SEG_GEN1: usize = 128;
+const CACHE_GEN1: usize = 512;
+const FIRST_TABLES: usize = ((FIRST_CACHES + 3 * FIRST_SEGS) * 8).next_multiple_of(64);
+const _: () = assert!(
+    FIRST_TABLES + CACHE_BYTES <= PAGE
+        && FIRST_TABLES.is_multiple_of(64)
+        && FIRST_SEGS.is_power_of_two()
+        && FIRST_CACHES.is_power_of_two()
+        && SEG_GEN1.is_power_of_two()
+        && CACHE_GEN1.is_power_of_two()
+        && SEG_GEN1 * 3 * 8 <= PAGE
+        && CACHE_GEN1 * 8 <= PAGE
+        && CACHE_BYTES <= PAGE
+        && CACHE_CHUNK.is_multiple_of(PAGE)
+);
 
 /// The size classes: 16-byte steps to 128, eight per doubling to 1024 (a step of at most an
 /// eighth of the class below), then four per doubling up to 64 KiB (D-3.26). Eight per
@@ -552,7 +574,7 @@ struct SegRegistry {
     cap: AtomicUsize,
     /// Published generations.
     ngens: AtomicUsize,
-    /// Segment index → base address, by generation ([`gen_of`]).
+    /// Segment index → base address, by generation ([`gen_of_with`]).
     bases: [AtomicUsize; GENS],
     /// Base >> 24 → index (open addressing, insert-only), one table per generation of `bases`
     /// (twice its entries) holding that generation's segments.
@@ -1056,7 +1078,7 @@ impl Heap {
             ),
             _ => (MAX_SEGS, MAX_CACHES, LARGE_CAP),
         };
-        // Generation 0 of the segments and caches fits one page (D-3.19); they grow by generations.
+        // Generation 0 of the segments and caches shares page 0 with the initial cache (D-3.19).
         let (segs, caches) = (segs.min(FIRST_SEGS), caches.min(FIRST_CACHES));
         let _ = self.caches.compare_exchange(0, caches, AcqRel, Acquire);
         let _ = self.large_cap.compare_exchange(0, large.min(FIRST_LARGE), AcqRel, Acquire);
@@ -1064,13 +1086,13 @@ impl Heap {
     }
 
     /// The heap's first reservation (D-3.19), under `grow` after [`Heap::choose_capacities`]:
-    /// one mapping holds one page with the generation-0 cache table, segment bases and segment
-    /// hash, then the first cache chunk, then the first segment (at its 16 MiB boundary, mapped
-    /// as far as [`SEG_MIN`], with room to grow).
-    /// Separately they were five mappings (and their pages three more faults). Does nothing once
-    /// any of them exists, without segments, or when the mapping fails (each part is then
-    /// mapped on its own as before). The test is inlined into its two cold callers; the mapping,
-    /// run once per process, is one out-of-line copy (start-up text stays in its window bins).
+    /// one mapping holds the first cache chunk (whose page 0 packs the generation-0 cache table,
+    /// segment bases, segment hash and the initial thread's cache together), followed by the
+    /// first segment (at its 16 MiB boundary, mapped as far as [`SEG_MIN`], with room to grow).
+    /// Does nothing once any of them exists, without segments, or when the mapping fails (each
+    /// part is then mapped on its own). The test is inlined into its two cold callers; the
+    /// mapping, run once per process, is one out-of-line copy (start-up text stays in its window
+    /// bins).
     #[inline(always)]
     fn first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         if self.no_segments.load(Relaxed)
@@ -1089,19 +1111,19 @@ impl Heap {
     #[inline(never)]
     fn map_first_reservation<P: Pages>(&self, pages: &P, shard: usize) {
         let (caches, segs) = (self.caches.load(Relaxed), self.seg.cap.load(Relaxed));
-        let tables = ((caches + 3 * segs) * 8).next_multiple_of(PAGE);
-        let Some(base) = pages.map_room(tables + CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
-        let tab = base - tables - CACHE_CHUNK;
+        let tables = ((caches + 3 * segs) * 8).next_multiple_of(64);
+        let Some(base) = pages.map_room(CACHE_CHUNK, SEG_MIN, SEG, SEG, self.node_for(shard)) else { return };
+        let tab = base - CACHE_CHUNK;
         // The whole mapping (one VMA): its first 2 MiB-aligned range holds the slabs start-up
         // touches (D-3.36).
-        pages.no_huge(tab, tables + CACHE_CHUNK + SEG_MIN);
+        pages.no_huge(tab, CACHE_CHUNK + SEG_MIN);
         self.cache_tab[0].store(tab, Release);
         self.cache_ngens.store(1, Release);
         self.seg.bases[0].store(tab + caches * 8, Release);
         self.seg.hash[0].store(tab + (caches + segs) * 8, Release);
         self.seg.ngens.store(1, Release);
         self.cache_room.store(tab + tables, Relaxed);
-        self.cache_left.store(CACHE_CHUNK, Relaxed);
+        self.cache_left.store(CACHE_CHUNK - tables, Relaxed);
         self.spare_shard.store(shard, Relaxed);
         self.spare_seg.store(base, Relaxed);
     }
@@ -1118,8 +1140,8 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn seg_base_more<P: Pages>(&self, pages: &P, idx: usize, c: usize) -> usize {
-        let (g, o) = gen_of(idx, c);
-        uz(pages.words(self.seg.bases[g].load(Acquire), gen_len(g, c))[o].load(Acquire))
+        let (g, o) = gen_of_with(idx, c, SEG_GEN1);
+        uz(pages.words(self.seg.bases[g].load(Acquire), gen_len_with(g, c, SEG_GEN1))[o].load(Acquire))
     }
 
     /// Slab `slab`'s head line without reading `R_BITS` or forming bitmap views.
@@ -1318,11 +1340,11 @@ impl Heap {
         self.first_reservation(pages, shard);
         let segs = self.seg.cap.load(Relaxed);
         let n = self.nsegs.load(Relaxed);
-        let (g, o) = gen_of(n, segs);
+        let (g, o) = gen_of_with(n, segs, SEG_GEN1);
         if n >= MAX_SEGS || g >= GENS {
             return None;
         }
-        let len = gen_len(g, segs);
+        let len = gen_len_with(g, segs, SEG_GEN1);
         if g >= self.seg.ngens.load(Relaxed) {
             self.map_seg_gen(pages, g, len)?;
         }
@@ -1365,13 +1387,19 @@ impl Heap {
         if g > 0 {
             self.recheck_limit(pages);
         }
-        let bases = pages.map(len * 8, PAGE, None)?;
-        let Some(hash) = pages.map(len * 2 * 8, PAGE, None) else {
-            pages.unmap(bases, len * 8);
-            return None;
-        };
-        self.seg.bases[g].store(bases, Release);
-        self.seg.hash[g].store(hash, Release);
+        if len * 3 * 8 <= PAGE {
+            let map = pages.map(len * 3 * 8, PAGE, None)?;
+            self.seg.bases[g].store(map, Release);
+            self.seg.hash[g].store(map + len * 8, Release);
+        } else {
+            let bases = pages.map(len * 8, PAGE, None)?;
+            let Some(hash) = pages.map(len * 2 * 8, PAGE, None) else {
+                pages.unmap(bases, len * 8);
+                return None;
+            };
+            self.seg.bases[g].store(bases, Release);
+            self.seg.hash[g].store(hash, Release);
+        }
         self.seg.ngens.store(g + 1, Release);
         Some(())
     }
@@ -1448,7 +1476,7 @@ impl Heap {
     #[inline(never)]
     fn find_seg_more<P: Pages>(&self, pages: &P, key: u64, ngens: usize, c: usize) -> Option<(usize, usize)> {
         for g in 1..ngens {
-            let len = gen_len(g, c) * 2;
+            let len = gen_len_with(g, c, SEG_GEN1) * 2;
             let mask = len.wrapping_sub(1);
             let table = pages.words(self.seg.hash[g].load(Acquire), len);
             let mut i = seg_slot(key, len);
@@ -1612,11 +1640,23 @@ impl Heap {
     fn cache_addr<P: Pages>(&self, pages: &P, id: u64) -> usize {
         let c = self.caches.load(Relaxed);
         let Some(i) = uz(id).checked_sub(1).filter(|_| c != 0) else { return 0 };
-        let (g, o) = gen_of(i, c);
+        if i < c {
+            if self.cache_ngens.load(Acquire) == 0 {
+                return 0;
+            }
+            return uz(pages.words(self.cache_tab[0].load(Acquire), c)[i].load(Acquire));
+        }
+        self.cache_addr_more(pages, i, c)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn cache_addr_more<P: Pages>(&self, pages: &P, i: usize, c: usize) -> usize {
+        let (g, o) = gen_of_with(i, c, CACHE_GEN1);
         if g >= self.cache_ngens.load(Acquire) {
             return 0;
         }
-        uz(pages.words(self.cache_tab[g].load(Acquire), gen_len(g, c))[o].load(Acquire))
+        uz(pages.words(self.cache_tab[g].load(Acquire), gen_len_with(g, c, CACHE_GEN1))[o].load(Acquire))
     }
 
     #[inline]
@@ -1721,7 +1761,7 @@ impl Heap {
         if g > 0 {
             self.recheck_limit(pages);
         }
-        let tab = pages.map(gen_len(g, cap) * 8, PAGE, None)?;
+        let tab = pages.map(gen_len_with(g, cap, CACHE_GEN1) * 8, PAGE, None)?;
         self.cache_tab[g].store(tab, Release);
         self.cache_ngens.store(g + 1, Release);
         Some(())
@@ -1743,7 +1783,7 @@ impl Heap {
         self.first_reservation(pages, shard);
         let cap = self.caches.load(Relaxed);
         let n = self.ncaches.load(Relaxed);
-        let (g, o) = gen_of(n, cap);
+        let (g, o) = gen_of_with(n, cap, CACHE_GEN1);
         if n >= MAX_CACHES || g >= GENS {
             return None;
         }
@@ -1753,14 +1793,17 @@ impl Heap {
         if self.cache_left.load(Relaxed) < CACHE_BYTES {
             self.map_chunk(pages, shard)?;
         }
+        // Cache 0 finishes page 0 after the generation-0 tables; each later cache starts on its
+        // own page so no cache straddles two pages.
         let addr = self.cache_room.load(Relaxed);
-        self.cache_room.store(addr + CACHE_BYTES, Relaxed);
-        self.cache_left.fetch_sub(CACHE_BYTES, Relaxed);
+        let step = (addr + CACHE_BYTES).next_multiple_of(PAGE) - addr;
+        self.cache_room.store(addr + step, Relaxed);
+        self.cache_left.fetch_sub(step, Relaxed);
         let id = w64(n) + 1;
         let w = pages.words(addr, CACHE_WORDS).first_chunk::<CACHE_WORDS>()?;
         w[C_ID].store(id, Relaxed);
         w[C_SHARD].store(w64(shard), Relaxed);
-        if let Some(slot) = pages.words(self.cache_tab[g].load(Relaxed), gen_len(g, cap)).get(o) {
+        if let Some(slot) = pages.words(self.cache_tab[g].load(Relaxed), gen_len_with(g, cap, CACHE_GEN1)).get(o) {
             slot.store(w64(addr), Release);
         }
         self.ncaches.store(n + 1, Release);
@@ -3286,6 +3329,24 @@ mod tests {
             assert_ne!(unpacked & (1u64 << g), 0, "class 0 word {w}: group {g} must be set");
         }
         assert_eq!(Heap::unpack_free(Heap::pack_used(42, (1u64 << 1) | (1u64 << 63), 0), 0), 0x3 | (0x3u64 << 62));
+    }
+
+    #[test]
+    fn registry_generation_indexing_is_contiguous_and_bounded() {
+        // no spec clause (generation-0 and generation-1+ registry index mapping)
+        for (c0, c1) in [(2, SEG_GEN1), (FIRST_SEGS, SEG_GEN1), (FIRST_CACHES, CACHE_GEN1)] {
+            let mut next = 0usize;
+            for g in 0..5usize {
+                let len = gen_len_with(g, c0, c1);
+                for o in 0..len {
+                    assert_eq!(gen_of_with(next, c0, c1), (g, o), "c0={c0} c1={c1} i={next}");
+                    next += 1;
+                }
+            }
+            let (max_g, _) = gen_of_with(MAX_SEGS - 1, c0, c1);
+            assert!(max_g < GENS, "c0={c0} c1={c1}: max_g={max_g}");
+            assert_eq!(gen_of_with(usize::MAX - 1, c0, c1), (GENS, 0));
+        }
     }
 
     struct Tests;

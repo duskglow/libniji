@@ -1,0 +1,13 @@
+id = "D-NEW"
+series = "D-3"
+section = "s03"
+spec = "§3.1"
+ann = "—"
+status = "active"
+amends = ["D-3.19"]
+story = "HEAP-START-METADATA-PACK"
+date = "2026-12-24"
+tests = ["crates/rt/tests/heap_and_sync.rs::the_first_allocation_reserves_one_mapping", "crates/rt/tests/heap_and_sync.rs::first_cache_and_registries_pack_on_one_page_and_grow_cleanly", "crates/products/tests/image/heap_meta_products.rs::the_first_allocation_touches_few_pages"]
+body = '''
+**Generation-0 heap registries share page 0 with the initial thread cache** (HEAP-START-METADATA-PACK, 2026-12-24; amends D-3.19). Generation 0 of the segment registry and cache table now holds at most 4 segments (64 MiB of slabs) and 4 caches (128 bytes total: 4 cache pointers, 4 segment bases, 8 segment hash slots), packed at the start of page 0 of the 64 KiB cache chunk right before the initial thread's cache (`128 + 3968 == 4096`). A process's first small `malloc` therefore faults 3 metadata pages instead of 4 (`FIRST_BOUND` 4 -> 3 in `heap_meta_products.rs`, and the first reservation drops 4 KiB of virtual address space: 4420 -> 4416 KiB) with zero changes to the hot `malloc`/`free` paths or static `.data1`/`.bss`/`.lbss` budgets. Each later cache advances to the next 4 KiB page boundary so no cache straddles two pages (still 16 caches per 64 KiB chunk). Processes that grow past generation 0 transition directly to full-page generation 1 capacities (`SEG_GEN1 = 128` segments, 2 GiB, with bases and hash packed in one 3072-byte page; `CACHE_GEN1 = 512` caches in one page) and double per generation thereafter.
+'''

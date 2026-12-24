@@ -440,7 +440,7 @@ fn an_address_space_limit_sizes_the_registries() {
     let heap = Heap::new();
     let blocks: Vec<usize> = (0..100).map(|i| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 24 + i, ALIGN).unwrap().addr).collect();
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
-    assert_eq!(lens, [PAGE + (64 << 10) + 17 * (256 << 10)], "small registries, a segment's first slabs: {lens:?}");
+    assert_eq!(lens, [(64 << 10) + 17 * (256 << 10)], "small registries, a segment's first slabs: {lens:?}");
     for b in blocks {
         heap.free(&CSys, &pages, b).unwrap();
     }
@@ -450,9 +450,10 @@ fn an_address_space_limit_sizes_the_registries() {
     let heap = Heap::new();
     let a = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 40, ALIGN).unwrap().addr;
     let lens: Vec<usize> = pages.maps.borrow().values().map(|m| m.len).collect();
-    // One mapping: one page of registries sized to 1 GiB, the first cache chunk (D-3.19), then
-    // the segment's first part: its 256 KiB of metadata and sixteen 256 KiB slabs.
-    assert_eq!(lens, [PAGE + (64 << 10) + 17 * (256 << 10)], "small registries and a segment's first slabs: {lens:?}");
+    // One mapping: the first cache chunk (page 0 packed with the generation-0 registries and
+    // initial cache, D-3.19), then the segment's first part: its 256 KiB of metadata and sixteen
+    // 256 KiB slabs.
+    assert_eq!(lens, [(64 << 10) + 17 * (256 << 10)], "small registries and a segment's first slabs: {lens:?}");
     heap.free(&CSys, &pages, a).unwrap();
 }
 
@@ -632,12 +633,12 @@ fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
 #[test]
 fn the_first_allocation_reserves_one_mapping() {
     // Clauses: s3_1_c_1 (T14, D-3.14, D-3.19). No limit (or 64 GiB and more): the first
-    // allocation maps one range, one page holding the generation-0 cache table, segment bases
-    // and segment hash, then the first cache chunk, then the first segment at its 16 MiB
-    // boundary, mapped as far as its first 16 slabs; the next 99 blocks
-    // (7 classes in all) fit in them: still one mapping. Growth in place is tested by
-    // `segments_are_aligned_and_found_from_any_address`. The generations that follow are tested under a
-    // raised limit (`a_raised_address_space_limit_lets_the_heap_grow`).
+    // allocation maps one range: the first cache chunk (whose page 0 packs the generation-0
+    // cache table, segment bases, segment hash and the initial thread's cache together), then
+    // the first segment at its 16 MiB boundary, mapped as far as its first 16 slabs; the next 99
+    // blocks (7 classes in all) fit in them: still one mapping. Growth in place is tested by
+    // `segments_are_aligned_and_found_from_any_address`. The generations that follow are tested
+    // under a raised limit (`a_raised_address_space_limit_lets_the_heap_grow`).
     for limit in [None, Some(64usize << 30)] {
         let pages = FakePages::new();
         pages.limit.set(limit);
@@ -648,17 +649,18 @@ fn the_first_allocation_reserves_one_mapping() {
         let maps: Vec<(usize, usize)> = pages.maps.borrow().iter().map(|(&b, m)| (b, m.len)).collect();
         assert_eq!(maps.len(), 1, "{limit:?}: {maps:?}");
         let (base, len) = maps[0];
-        let seg = base + PAGE + (64 << 10);
-        assert_eq!((seg % SEG, len), (0, PAGE + (64 << 10) + 17 * (256 << 10)), "{limit:?}");
-        // The registry page, the mapping's first, holds without overlap the cache table (64
-        // words; entry 0 is the first cache, at the chunk after the page), the segment bases
-        // (128 words; entry 0 is the segment) and the segment hash (256 words; the entry
+        let seg = base + (64 << 10);
+        assert_eq!((seg % SEG, len), (0, (64 << 10) + 17 * (256 << 10)), "{limit:?}");
+        // Page 0 holds the 128-byte generation-0 registries header without overlap: cache table
+        // (4 words; entry 0 is the first cache at base + 128, sharing page 0), segment bases
+        // (4 words; entry 0 is the segment) and segment hash (8 words; the entry
         // `key << 21 | index + 1` at the key's slot of the heap's multiplicative hash).
         let w = |x: usize| u64::try_from(x).unwrap();
-        let reg: Vec<(usize, u64)> = pages.words(base, PAGE / 8).iter().map(|v| v.load(Ordering::Relaxed)).enumerate().filter(|&(_, v)| v != 0).collect();
+        let reg: Vec<(usize, u64)> = pages.words(base, 16).iter().map(|v| v.load(Ordering::Relaxed)).enumerate().filter(|&(_, v)| v != 0).collect();
         let key = w(seg / SEG);
-        let slot = usize::try_from(key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - 21)).unwrap() & 255;
-        assert_eq!(reg, [(0, w(base + PAGE)), (64, w(seg)), (192 + slot, (key << 21) | 1)], "{limit:?}: registry page");
+        let slot = usize::try_from(key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - 21)).unwrap() & 7;
+        assert_eq!(reg, [(0, w(base + 128)), (4, w(seg)), (8 + slot, (key << 21) | 1)], "{limit:?}: registry header on page 0");
+        assert_eq!(pages.words(base + 128, 1)[0].load(Ordering::Relaxed), 1, "{limit:?}: first cache id at base + 128");
         assert_eq!(first / SEG, seg / SEG, "{limit:?}: the block is in the first segment");
         heap.free(&CSys, &pages, first).unwrap();
         for b in blocks {
@@ -666,6 +668,84 @@ fn the_first_allocation_reserves_one_mapping() {
         }
         assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
     }
+}
+
+#[test]
+fn first_cache_and_registries_pack_on_one_page_and_grow_cleanly() {
+    // Clauses: s3_1_c_1, s3_1_t_0 (D-3.19: generation-0 registries and initial cache share
+    // page 0 so the first small allocation touches only 3 metadata pages, later caches do not
+    // straddle pages, and both cache and segment registries grow cleanly into generation 1).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+
+    // First small allocation: exactly 3 distinct 4 KiB metadata pages carry non-zero state
+    // (page 0: registries + cache 0; segment 0 head page; segment 0 local bitmap page 0).
+    let b0 = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 16, ALIGN).unwrap();
+    let (map_base, map_len) = {
+        let maps = pages.maps.borrow();
+        assert_eq!(maps.len(), 1);
+        let (&b, &m) = maps.iter().next().unwrap();
+        (b, m.len)
+    };
+    let seg0 = map_base + (64 << 10);
+    let touched_pages: Vec<usize> = (0..map_len / PAGE)
+        .map(|p| map_base + p * PAGE)
+        .filter(|&addr| pages.words(addr, PAGE / 8).iter().any(|w| w.load(Ordering::Relaxed) != 0))
+        .collect();
+    assert_eq!(touched_pages, [map_base, seg0, seg0 + PAGE], "first small malloc touches exactly 3 metadata pages");
+
+    // Create 6 threads (> generation-0 capacity 4): cache 0 sits at map_base + 128 (page 0),
+    // caches 1..6 each start on a distinct page boundary (no page straddling), and generation 1
+    // of cache_tab publishes cleanly.
+    let mut cache_addrs = vec![pages.slots[0].load(Ordering::Relaxed)];
+    assert_eq!(cache_addrs[0], map_base + 128);
+    let mut thread_blocks = vec![b0.addr];
+    for t in 1..6usize {
+        pages.thread.set(t);
+        let blk = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap();
+        let caddr = pages.slots[t].load(Ordering::Relaxed);
+        assert!(caddr.is_multiple_of(PAGE), "cache {t} starts on a page boundary");
+        assert_eq!(caddr, map_base + t * PAGE, "cache {t} sits on page {t} of the first chunk");
+        assert_eq!(heap.own_cache_id(&pages), (t + 1) as u64);
+        cache_addrs.push(caddr);
+        thread_blocks.push(blk.addr);
+    }
+
+    // Exercise remote free, park, unpark, and park_others across generation-0 (cache 0) and
+    // generation-1 (caches 4, 5) caches.
+    pages.thread.set(5);
+    heap.free(&CSys, &pages, thread_blocks[0]).unwrap();
+    pages.thread.set(0);
+    heap.park(&CSys, &pages);
+    pages.thread.set(6);
+    let reused = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 16, ALIGN).unwrap();
+    assert_eq!(heap.own_cache_id(&pages), 1, "unparked cache 0 retains id 1");
+    assert_eq!(pages.slots[6].load(Ordering::Relaxed), cache_addrs[0], "unparked cache 0 keeps its packed page-0 address");
+    assert_eq!(reused.addr, thread_blocks[0], "remote free collected on park and reused after unpark");
+    heap.free(&CSys, &pages, reused.addr).unwrap();
+    for (t, &blk) in thread_blocks.iter().enumerate().skip(1) {
+        pages.thread.set(t);
+        heap.free(&CSys, &pages, blk).unwrap();
+    }
+    pages.thread.set(6);
+    heap.park_others(&CSys, &pages);
+    let mut parked = [0u64; 8];
+    assert_eq!(heap.parked_ids(&pages, &mut parked), 5, "park_others parks caches across gen 0 and gen 1");
+
+    // Grow past 4 segments (> generation-0 capacity 4) into segment generation 1 (128 entries,
+    // bases and hash packed in one 3072-byte mapping): 1200 x 64 KiB spans 5+ segments.
+    let big: Vec<usize> = (0..1200).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+    let segs = segment_nodes(&pages);
+    assert!(segs.len() >= 5, "allocated across generation 0 and generation 1 segments: {}", segs.len());
+    assert_eq!(pages.maps.borrow().values().filter(|m| m.len == 128 * 3 * 8).count(), 1, "segment generation 1 packs bases and hash in one page");
+    for &p in &big {
+        assert_eq!(heap.usable(&CSys, &pages, p), Ok(65536));
+    }
+    for &p in big.iter().rev() {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
 }
 
 #[test]
