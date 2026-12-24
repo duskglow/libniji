@@ -16,7 +16,7 @@
 //! `conformance/c/s02_report.c`; the data objects' initial values are checked here, in children
 //! (they are libniji's own objects in a test process too). `fmtmsg` and `addseverity` change and
 //! read process-wide state (the severity table, the environment), so they run in children.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 

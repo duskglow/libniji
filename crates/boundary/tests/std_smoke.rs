@@ -1,5 +1,5 @@
-//! A Rust `std` program run under libniji (STD-SMOKE). In the gate's native pass
-//! (`NIJI_TEST_PASS=native`, PASS2-NATIVE-RUNNER, D-X.135) this binary is a copy whose program
+//! A Rust `std` program run under libniji. In the gate's native pass
+//! (`NIJI_TEST_PASS=native`, D-X.135) this binary is a copy whose program
 //! interpreter is libniji's prefixed `ld.so`, which loads libniji's `libc.so.6` and the
 //! toolchain's `libgcc_s.so.1` (the unwinder every `std` program names in `NEEDED`). The test
 //! re-executes `current_exe()` as "the program": it runs threads with thread-local storage,

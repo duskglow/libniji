@@ -1,4 +1,4 @@
-//! Constructors and exit finalisers of the start-time objects (DL-11, D-27.19): `run_init`
+//! Constructors and exit finalisers of the start-time objects (D-27.19): `run_init`
 //! runs the initialisation functions after relocation and records the termination hooks
 //! that `fini_all` runs at exit.
 
@@ -42,12 +42,12 @@ pub(super) fn array_words(a: init::Array) -> &'static [u64] {
     }
 }
 
-/// The objects' termination hooks in finalisation order (DL-11): `[DT_FINI_ARRAY address, entries,
+/// The objects' termination hooks in finalisation order: `[DT_FINI_ARRAY address, entries,
 /// DT_FINI]` per object, written once before the program is entered, read by [`fini_all`].
 static FINI_HOOKS: [[AtomicU64; 3]; INLINE] = [const { [const { AtomicU64::new(0) }; 3] }; INLINE];
 static FINI_LEN: AtomicUsize = AtomicUsize::new(0);
 /// Each [`FINI_HOOKS`] slot's start-time object (its index in [`START_OBJS`], the `dlopen` loader's
-/// node index), for the exit order with the `dlopen`ed objects (DL-EXIT-ORDER-PROBE). Every index
+/// node index), for the exit order with the `dlopen`ed objects. Every index
 /// is below [`INLINE`]: a larger start keeps its whole sequence in [`FINI_SPILL`] instead.
 static FINI_IDX: [AtomicU8; INLINE] = [const { AtomicU8::new(0) }; INLINE];
 /// The finalisation sequence of a start of more than [`INLINE`] objects: (object, hooks) per entry.
@@ -131,7 +131,7 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
             unsafe { crate::ffi::niji_machine_call3(usize::try_from(f).unwrap_or(0), args(at), 0, 0) };
     } else if EXEC_STACK.load(Relaxed) {
         // COMPAT-19 without libniji's C library: an accepted object asked for an executable stack
-        // (set only on that branch). With it, `f` above does this itself (D-27.66, ruling #6941).
+        // (set only on that branch). With it, `f` above does this itself (D-27.66).
         exec_stacks_at_start(envp);
     }
     // Only the program's preinit array is non-empty (`init::hooks` drops a shared object's).
@@ -165,8 +165,8 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
 
 /// The termination function passed to the program (`rtld_fini`): each object's `DT_FINI_ARRAY` in
 /// reverse, then its `DT_FINI`. Without `dlopen`, the objects in [`init::fini_order`], the program
-/// first; with it, the start-time and `dlopen`ed objects as one sequence ([`dlopen::fini_exit`],
-/// DL-EXIT-ORDER-PROBE). Runs once.
+/// first; with it, the start-time and `dlopen`ed objects as one sequence ([`dlopen::fini_exit`]).
+/// Runs once.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 extern "C" fn fini_all() {

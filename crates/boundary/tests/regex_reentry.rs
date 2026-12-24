@@ -1,4 +1,4 @@
-//! `regexec` re-entered from a signal handler on the same thread (D-14.12, plan row RX-T2-0).
+//! `regexec` re-entered from a signal handler on the same thread (D-14.12).
 //!
 //! A search too large for the stack runs in the thread's scratch blocks. A signal handler that
 //! calls `regexec` during such a search must not share (or grow, and so free) those blocks:
@@ -74,11 +74,9 @@ fn right(m: &[regmatch_t], units: usize, at: i32) -> bool {
 /// the timer cannot starve the outer loop).
 ///
 /// The inner search can outlast the timer period, so each such call is followed at once by the
-/// next signal. Work done outside a search would therefore not be one stray call but a run of
-/// them: a signal left pending at the unblock before a search (the process preempted for one
-/// period) used to start a run that spent the whole budget there, and the test then proved
-/// nothing (mid-search 0). Now a call outside a search returns at once, and the budget counts
-/// only calls that re-entered `regexec`.
+/// next signal. A call outside a search therefore returns at once rather than spending the
+/// budget on back-to-back non-reentrant deliveries, and the budget counts only calls that
+/// re-entered `regexec`.
 extern "C" fn on_alarm(_sig: i32) {
     HITS.fetch_add(1, Ordering::SeqCst);
     if !IN_SEARCH.load(Ordering::SeqCst) || MID.fetch_add(1, Ordering::SeqCst) >= WORK {
@@ -175,7 +173,7 @@ fn body() -> bool {
 
 #[test]
 fn regexec_reentered_from_a_signal_handler_keeps_both_answers() {
-    // Clauses: no spec clause (D-14.12: the busy word; plan row RX-T2-0).
+    // Clauses: no spec clause (D-14.12: the busy word).
     const NAME: &str = "regexec_reentered_from_a_signal_handler_keeps_both_answers";
     if std::env::var("NIJI_REGEX_REENTRY").is_ok_and(|v| v == NAME) {
         CSys.exit_group(if single_threaded(body) { 0 } else { 1 });

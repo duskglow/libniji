@@ -20,7 +20,7 @@
 //! binary in the plain pass (it would link the C variadic adapters, whose targets only the
 //! products export), so they are tested through real C varargs only. Every getopt and argp
 //! symbol is also called from C by `conformance/c/s01_symbols_options.c`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -482,12 +482,12 @@ fn sym___cxa_thread_atexit_impl() {
     conformance(&["s01_thread_dtors"]);
 }
 
-/// s1_1_c_5, D-1.13 (STATIC-RELRO): a static program's RELRO segment is read-only before its
+/// s1_1_c_5, D-1.13: a static program's RELRO segment is read-only before its
 /// constructors run, and a write there faults.
 #[test]
 fn s1_1_c_5_static_relro_read_only() {
     // s1_1_c_5: the segment is read-only before the constructors run; an ifunc's `.got` slot in
-    // it is resolved first, then protected (RELRO-IRELATIVE-ORDER).
+    // it is resolved first, then protected.
     conformance(&["s01_relro", "s01_irelative_relro"]);
 }
 
@@ -534,7 +534,7 @@ fn s1_2_c_5_owner_optin_link_and_reference_refusal() {
 
 #[test]
 fn s1_2_c_5_nonshared_notice_warning_and_loader_report() {
-    // s1_2_c_5 (D-27.29, ruling #4861): the archive's notice is off by default; built in, the
+    // s1_2_c_5 (D-27.29): the archive's notice is off by default; built in, the
     // link warns and the loader's report names each module still registering through the archive.
     products::nonshared_notice();
 }
@@ -664,7 +664,7 @@ fn sym_getenv() {
 
 #[test]
 fn getenv_reads_whatever_array_the_program_installed() {
-    // Clauses: s1_3_c_0, s1_3_c_1 (D-1.3; PJ-8: the one-pass C-layer scan of the array). In a
+    // Clauses: s1_3_c_0, s1_3_c_1 (D-1.3; one-pass C-layer scan of the array). In a
     // child: the test installs its own `environ`, edits it, and finally sets it to NULL.
     if let Some((st, err)) = in_child("getenv_reads_whatever_array_the_program_installed", "env", || {
         let long = "L".repeat(40);
@@ -709,7 +709,7 @@ fn getenv_reads_whatever_array_the_program_installed() {
 
 #[test]
 fn getenv_word_compare_matches_a_byte_reference() {
-    // Clauses: s1_3_c_0, s1_3_c_1 (TINY-HOT: the scanner compares an entry's first 8 bytes as one
+    // Clauses: s1_3_c_0, s1_3_c_1 (the scanner compares an entry's first 8 bytes as one
     // masked word). In a child: every name length 1..=17 against entries that differ from
     // "name=" at each byte, stop short of it or match it, each entry and name placed 1..=24 bytes
     // before a page boundary (the byte path; long ones cross it) and further away (the word path), the bytes after

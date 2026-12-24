@@ -20,7 +20,7 @@ use super::state::OWN_BASE;
 use super::table::PathStore;
 
 /// The identity of an open file, (`st_dev`, `st_ino`): one object reached by two paths (a symlink, a
-/// hard link) is the same object (L14-4).
+/// hard link) is the same object.
 pub(super) type FileId = (u64, u64);
 
 /// The `st_mode` of the open descriptor `fd` (0 when `fstat` fails: no bit set, never admitted).
@@ -537,7 +537,7 @@ pub(super) fn records_release() {
 
 /// `len` zero-filled read-write bytes, never used before. With `arena` (`link`'s views, which end
 /// with `link` or are kept with the start's records), from the loader's scratch arena while it has
-/// room (no system call, DYN-START-QUICK); otherwise, or when it is full, from the records arena
+/// room (no system call); otherwise, or when it is full, from the records arena
 /// ([`Chunks`]). The views read after the start (`adopt_start`, `own_object`) never take the
 /// scratch arena: there, they made `dladdr` report `ld.so` for a `dlopen`ed object's address.
 fn scratch(len: usize, name: &[u8], arena: bool) -> &'static mut [u8] {
@@ -577,8 +577,8 @@ fn live_segment(at: usize, len: usize) -> &'static [u8] {
 /// The span slots [`image_spans`] can fill for the program header table `table` (`phnum` entries of
 /// this machine's byte order): one per `PT_LOAD` and one for `PT_DYNAMIC`'s copy, at most `phnum`.
 /// A typical object has 4 `PT_LOAD`s among 10 to 14 headers, so the start's views take about 150
-/// bytes less of the scratch arena per object than one slot per header (LOADER-OBJECT-RECORD-2:
-/// room for the start's records in the pages its views already touch).
+/// bytes less of the scratch arena per object than one slot per header (leaving room for the
+/// start's records in the pages its views already touch).
 fn span_count(table: &[u8], phnum: usize) -> usize {
     let loads = table.as_chunks::<{ niji_ld::elf::PHDR_SIZE }>().0.iter().take(phnum).filter(|h| h.first_chunk::<4>().is_some_and(|t| u32::from_ne_bytes(*t) == niji_ld::elf::pt::LOAD)).count();
     loads.saturating_add(1).min(phnum)
@@ -612,12 +612,12 @@ fn span_slots(bytes: &'static mut [u8], n: usize, name: &[u8]) -> &'static mut [
     }
 }
 
-/// The program as the reader sees it, read from its memory image (ruling #4229, D-27.18): its program
+/// The program as the reader sees it, read from its memory image (D-27.18): its program
 /// header table and `PT_DYNAMIC` copied into one buffer ([`scratch`]), each `PT_LOAD` whose bytes cannot
 /// change during loading sliced in place, and each that can change and holds a table copied into a
 /// second one, all before the first relocation store. The span list lives in the first buffer, after
 /// the table. Returns the reader of the table (checked once) with the spans. `published`:
-/// the object's dynamic array may already hold run-time addresses (DL-DYNAMIC-RELOC: `ld.so`'s own
+/// the object's dynamic array may already hold run-time addresses (`ld.so`'s own
 /// from its start, every start-time object's once `link` ended); the copies are turned back into
 /// link-time values, so the reader sees what the file holds.
 // The span index stays below `spans.len()` (checked before each store).
@@ -672,9 +672,8 @@ fn image_spans(
     published: bool,
 ) -> Result<niji_ld::elf::Elf<'static>, &'static [u8]> {
     use niji_ld::elf::{pt, ProgramHeader, Span, SpanKind};
-    // The PT_LOADs (up to eight kept) and the first PT_DYNAMIC, from one walk of the headers
-    // (LD-ELF-VIEW-ONCE: each later step read every header again); an object with more PT_LOADs
-    // walks the table where it reads them, as before.
+    // Cache up to eight PT_LOADs and the first PT_DYNAMIC from one walk of the headers so later
+    // steps avoid rescanning; an object with more PT_LOADs walks the table on demand.
     let mut kept = [None::<ProgramHeader>; 8];
     let (mut n, mut more, mut dynph) = (0usize, false, None);
     for p in probe.program_headers() {
@@ -719,7 +718,7 @@ fn image_spans(
             }
         }
     }
-    // A published array (DL-DYNAMIC-RELOC) back to link-time values: the reader's one view.
+    // Convert a published dynamic array back to link-time values for the reader's view.
     let unpublish = published && probe.published_dynamic().is_some();
     let link_time = u64::try_from(bias).unwrap_or(0).wrapping_neg();
     if unpublish {
@@ -727,7 +726,7 @@ fn image_spans(
     }
     let dynamic: &'static [u8] = buf;
     // Pass 2: the PT_LOADs that change and hold a table, copied into one buffer.
-    // The entries the segments' kinds read, read once (LD-OBJECT-ONCE).
+    // The entries the segments' kinds read, read once.
     let tables = probe.image_tables(dynamic);
     // Each PT_LOAD's kind, worked out once (each asks about every header): two bits per PT_LOAD for
     // the first 32, a later one (rare) asked again where it is needed.
@@ -763,7 +762,7 @@ fn image_spans(
         for (_, p) in loads().enumerate().filter(|(i, p)| kind_of(*i, p) == kind) {
             let len = usize::try_from(p.filesz).unwrap_or(usize::MAX);
             // A Copy or Live segment is a readable PT_LOAD with file-backed bytes (`image_span_kind_with`),
-            // so it maps itself: `mapped` holds without walking the headers again (LD-ELF-VIEW-ONCE).
+            // so it maps itself: `mapped` holds without walking the headers again.
             if k == spans.len() {
                 return Err(malformed);
             }
@@ -1071,7 +1070,7 @@ fn program_by_view(path: usize, fd32: i32, len: usize, page: u64, ld: &start::Ld
 }
 
 /// End the start for the program file named at `path` (NUL-terminated): `PROGRAM: error while loading
-/// shared libraries: PROGRAM: <reason>`, status 127 (the reference's form, probed; LDSO-RUN-PROGRAM).
+/// shared libraries: PROGRAM: <reason>`, status 127 (the reference's form, probed).
 #[cold]
 #[inline(never)]
 pub(super) fn fail_program(path: usize, msg: &[u8]) -> ! {
@@ -1081,8 +1080,8 @@ pub(super) fn fail_program(path: usize, msg: &[u8]) -> ! {
 
 /// Open the program file `ld.so PROGRAM` (or `--list PROGRAM`) names at `path` (NUL-terminated):
 /// its descriptor and size, or the start ends ([`fail_program`]) with the reference's reasons for a
-/// missing or unreadable file, a directory and a file shorter than an ELF header (probed:
-/// LDSO-RUN-PROGRAM for running, LDSO-PROGRAM-OPTIONS-REST for `--list`). Cold: program mode only.
+/// missing or unreadable file, a directory and a file shorter than an ELF header (probed for
+/// running and `--list`). Cold: program mode only.
 #[cold]
 #[inline(never)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -1177,7 +1176,7 @@ impl map::Mapper for SysMapper {
 /// [`SysMapper`] for the objects of the start (its dependencies; the program `ld.so PROGRAM` maps
 /// goes through [`ProgramMapper`]): never unmapped, so
 /// an aligned reservation's slack stays reserved, inaccessible, rather than being trimmed by two
-/// `munmap`s ([`map::Mapper::keeps_slack`], DYN-START-RING).
+/// `munmap`s ([`map::Mapper::keeps_slack`]).
 pub(super) struct StartMapper {
     pub(super) fd: i32,
 }
@@ -1237,7 +1236,7 @@ impl map::Mapper for StartMapper {
 
 /// [`StartMapper`] for the program `ld.so PROGRAM` maps (program mode only): an aligned
 /// reservation's slack is trimmed, not kept, so the program takes the address space it takes when
-/// the kernel maps it for an exec (LDSO-PROGRAM-MODE-SPACE, D-27.98: up to `p_align` minus a page
+/// the kernel maps it for an exec (D-27.98: up to `p_align` minus a page
 /// more otherwise, 2 MiB for a 2 MiB-aligned program). The start's dependencies keep
 /// [`StartMapper`]'s rule in both modes.
 pub(super) struct ProgramMapper(pub(super) StartMapper);
@@ -1301,7 +1300,7 @@ const VIEW_ALIGN: usize = 0x1_0000;
 /// Map the first `len` bytes of the file `fd` private and read-only at an address the loader
 /// chooses, a multiple of [`VIEW_ALIGN`]: the view's pages then share fault-around windows exactly
 /// as their file offsets do, so the faults its reads cost do not depend on where the kernel would
-/// have put the mapping (which varies with the file system holding the file: DYN-START-SPEED-2).
+/// have put the mapping (which varies with the file system holding the file).
 /// The address range is reserved oversized and inaccessible first, the file is mapped over its
 /// aligned part, and both ends are given back, so the result is one mapping of exactly `len`
 /// bytes (rounded to the page) that `munmap(at, len)` removes. Nothing stays mapped on failure.
@@ -1335,7 +1334,7 @@ static VIEWS_HIDDEN: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8
 
 /// Whether this process runs under valgrind, whose debug-information reader records every readable
 /// mapping of an object file made before the object's segments, as a mapping of the object, and keeps
-/// it after `munmap` (valgrind 3.24 `di_notify_mmap`, ruling #7301): a whole-file view covers every
+/// it after `munmap` (valgrind 3.24 `di_notify_mmap`): a whole-file view covers every
 /// read-only segment's file range, so valgrind would take those segments' load bias (`.eh_frame`,
 /// `.rodata`) from the view, and every stack walk through the object would use unwind data read from
 /// the wrong address. A mapping made inaccessible is not recorded, and a later `mprotect` is not
@@ -1416,7 +1415,7 @@ static VIEWS_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 static VIEWS_USED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// Take the start's whole-file views (`link`, which runs before any other thread exists) from one
-/// arena (DYN-START-RING): one inaccessible reservation at the first view, each view then mapped
+/// arena: one inaccessible reservation at the first view, each view then mapped
 /// over its next [`VIEW_ALIGN`]-aligned slot with one `mmap` (same alignment, so the same faults,
 /// as [`map_view_alone`]'s), and the whole arena unmapped by one `munmap` ([`views_close`]). Four
 /// system calls fewer per loaded object than a reservation and two trims per view and an unmap
@@ -1503,7 +1502,7 @@ pub(super) fn open_whole(path: &[u8]) -> Option<(&'static [u8], i64)> {
     Some((file, fd))
 }
 
-/// The cache (R14-3 (a): `<prefix>/etc/ld.so.cache`), mapped read-only and parsed: the mapping and
+/// The cache (`<prefix>/etc/ld.so.cache`), mapped read-only and parsed: the mapping and
 /// the reader, or `None` when it is missing, unreadable or inconsistent ("no cache", threat model
 /// rule 5; an inconsistent file is unmapped). One reader for program start, `--list` and `dlopen`;
 /// none after `ld.so --inhibit-cache` (`state::cache_inhibited`).
@@ -1544,7 +1543,7 @@ pub(super) fn open_candidate(path: &[u8], page: u64, env: &List<'_>, checked: &m
     bind_view(view, path, bind, &st, checked)
 }
 
-/// The binding guard (TRUSTED-FILES-DESIGN section 4) on a candidate checked through its whole-file
+/// The binding guard on a candidate checked through its whole-file
 /// view: one that may not answer `bind`'s lookup is unmapped, closed, reported and skipped (and
 /// `checked` cleared).
 // UNSAFE(extern): calls the C/assembly FFI layer.
@@ -1656,7 +1655,7 @@ pub(super) enum Found {
     Unmapped(i32, FileId, map::MapError),
 }
 
-/// A start dependency mapped from its headers alone and read from its mapped image (LD-START-MAPS).
+/// A start dependency mapped from its headers alone and read from its mapped image.
 pub(super) struct Mapped {
     pub(super) fd: i32,
     pub(super) id: FileId,
@@ -1697,7 +1696,7 @@ impl Found {
 }
 
 /// What a search callback knows about the candidate it was handed: how the search reached it and
-/// the name it looked up (the binding guard, TRUSTED-FILES-DESIGN section 4).
+/// the name it looked up (for the binding guard).
 #[derive(Clone, Copy)]
 pub(super) struct Bind<'a> {
     pub(super) via: Via,
@@ -1717,7 +1716,7 @@ impl Bind<'_> {
     }
 }
 
-/// [`open_candidate`] for a program start's dependency (LD-START-MAPS): the same verdict in the
+/// [`open_candidate`] for a program start's dependency: the same verdict in the
 /// same order (the headers, `ET_EXEC`, the plan, then the dynamic section), without a whole-file
 /// view. The ELF header and program header table are read with one `pread` into the scratch arena;
 /// the plan is made from them against the file's length ([`map::plan_headers`]); the object is
@@ -1890,7 +1889,7 @@ fn image_object(fd: i32, head: &'static [u8], elf: &elf::Elf<'static>, bias: u64
     let n = span_count(table, phnum);
     let slots = scratch(n.saturating_mul(size_of::<niji_ld::elf::Span<'static>>()), name, true);
     let spans = span_slots(slots, n, name);
-    // The reader of the table `Elf::parse` checked, not checked again (LD-ELF-VIEW-ONCE).
+    // The reader of the table `Elf::parse` checked, not checked again.
     let probe = elf.image_of_file::<Native>().ok_or(Refusal::Malformed)?.map_err(|_| Refusal::Malformed)?;
     let img = image_spans(Some(fd), probe, spans, usize::try_from(bias).unwrap_or(0), name, false).map_err(|what| if what.starts_with(b": no valid dynamic") { Refusal::NoDynamic } else { Refusal::Malformed })?;
     let dynm = niji_ld::dlopen::loadable_dynamic(&img)?;
@@ -2122,7 +2121,7 @@ mod tests {
         line.split_whitespace().nth(1).unwrap().to_owned()
     }
 
-    /// LD-START-MAPS (D-27.92); no spec clause (the loader's scratch arena). A range given back in
+    /// D-27.92; no spec clause (the loader's scratch arena). A range given back in
     /// part (`read_headers` keeps a file's headers and returns the rest of its read) keeps its first
     /// bytes: the next range taken starts at or after their 16-byte rounded end, so bytes still in use
     /// are never handed out twice, and the given-back bytes come back zeroed.
@@ -2141,7 +2140,7 @@ mod tests {
         assert!(kept.iter().all(|&x| x == 0xa5), "a byte still in use was written through the next range");
     }
 
-    /// VALGRIND-LOADER-VIEW (ruling #7301); no spec clause (a tool's view of the loader). The view
+    /// no spec clause (valgrind view of the loader). The view
     /// valgrind must not record is inaccessible when it is mapped (a readable file mapping made before
     /// an object's segments is taken for one of the object's own) and readable once `reveal` has run;
     /// a failed `reveal` leaves nothing mapped. Run on the bare machine, where `map_view` itself never

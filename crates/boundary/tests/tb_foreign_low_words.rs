@@ -99,7 +99,7 @@ fn spare_child(_: &niji_boundary::sys::CSys) -> i32 {
 
 #[test]
 fn spare_words_hold_no_heap_cache() {
-    // Trace: no spec clause (D-X.60, #4837: the spare words when the registry has no room).
+    // Trace: no spec clause (D-X.60: the spare words when the registry has no room).
     let end = niji_boundary::selftest::in_child(spare_child).unwrap();
     assert_eq!(end, niji_boundary::selftest::ChildEnd::Exited(0), "spare words: 1 = a heap cache slot, 2 = errno did not round-trip, 3 = errno in the block");
 }

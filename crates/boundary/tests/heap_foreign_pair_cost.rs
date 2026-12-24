@@ -1,4 +1,4 @@
-//! The cost of libniji's `malloc`/`free` pair on the foreign path (PASS2-NATIVE-RUNNER): in a
+//! The cost of libniji's `malloc`/`free` pair on the foreign path: in a
 //! process another C library started (this test process, under the host's loader or with the
 //! exports interposed), every C entry of the heap takes its general path, which asks whose block it
 //! is (`heap::DEBUG` starts `FOREIGN`, D-X.60). The gate's second pass now runs as libniji
@@ -35,11 +35,9 @@ const MANY: u64 = 201_000;
 
 /// The most user-mode instructions one foreign `malloc(64)`/`free` pair may cost (with the loop's
 /// own few), in the test profile (unoptimised: the count is the test build's, not the products').
-/// Measured on a Zen 1 host (60 vCPU), 2026-11-20: 1911 in the first pass's build, 2063 with the
-/// exports interposed; the bound is the higher plus 37 (under 2%).
-/// COST-TEST-COUNTS (the gate now records the count, `COUNT heap_foreign_pair_cost:` in `target/affected.log`):
-/// the direct gate on a Skylake-SP host, 2026-12-08, read 1620 in the first pass and 1629 with the exports
-/// interposed; 2100 -> 1662, the higher plus 33 (2%, the margin above). Only ratchets down.
+/// The gate records the count as `COUNT heap_foreign_pair_cost:` in `target/affected.log`.
+/// Set ~2% above the measured count on Skylake-SP (1620 plain, 1629 interposed); only ratchets
+/// down.
 const PAIR_BOUND: u64 = 1662;
 
 /// The launcher: `launcher <program> <args>...` runs the program in a counted child and prints its
@@ -126,7 +124,7 @@ fn counted(launcher: &std::path::Path, n: u64) -> Option<u64> {
 
 #[test]
 fn foreign_malloc_free_pair_cost() {
-    // Trace: no spec clause (a cost bound on libniji's foreign heap path, D-X.60; PASS2-NATIVE-RUNNER).
+    // Trace: no spec clause (a cost bound on libniji's foreign heap path, D-X.60).
     if let Ok(n) = std::env::var(CHILD) {
         pairs(n.parse().unwrap());
         return;

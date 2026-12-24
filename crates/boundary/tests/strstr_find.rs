@@ -1,4 +1,4 @@
-//! `strstr` and `strcasestr` on the pair scanner (STRSTR-FIND): against a naive search for every
+//! `strstr` and `strcasestr` on the pair scanner: against a naive search for every
 //! needle length 0..=70, every haystack length 0..=300, a match at the edges of every 16- and
 //! 32-byte block (and none), six alignments, with decoys, with a copy of the needle placed AFTER
 //! the haystack's terminator (a search that reads past it finds that copy) and bytes after the
@@ -6,7 +6,7 @@
 //! haystack ending on the last byte of a page whose next page is unmapped; `strcasestr` with the
 //! case varied, with non-ASCII bytes (0x80..0xFF fold to nothing in the C and C.UTF-8 locales) in
 //! both strings. Both scan paths (SSE2, and AVX2 where the CPU has it).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use std::sync::{Mutex, MutexGuard};
@@ -128,7 +128,7 @@ fn call(at: *mut u8, h: &[u8], nd: &[u8], nbuf: &mut Vec<u8>, ci: bool, bait: bo
 fn sweep(ci: bool, high: bool, flip: bool, ms: core::ops::Range<usize>) {
     let mut buf = vec![0xEEu8; 64 + 300 + 80 + 8];
     let mut nbuf = Vec::new();
-    // strstr (STRSTR-VEC's fused scan): every offset in a 32-byte block; strcasestr: six.
+    // strstr (fused scan): every offset in a 32-byte block; strcasestr: six.
     let aligns: Vec<usize> = if ci { vec![0, 1, 17, 31, 32, 63] } else { (0..32).collect() };
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
@@ -156,7 +156,7 @@ fn sweep(ci: bool, high: bool, flip: bool, ms: core::ops::Range<usize>) {
     niji_boundary::cpu::init();
 }
 
-/// GATE-SPEED: each sweep test runs in needle-length ranges (one test each); `M_SHARDS` tiles
+/// Each sweep test runs in needle-length ranges (one test each); `M_SHARDS` tiles
 /// 0..=70 (checked by `the_needle_length_shards_tile_0_to_70`), so the coverage is the whole sweep's.
 const M_SHARDS: [core::ops::Range<usize>; 4] = [0..16, 16..32, 32..48, 48..71];
 
@@ -261,7 +261,7 @@ fn strstr_and_strcasestr_never_read_past_the_terminator() {
 #[test]
 fn strstr_needle_ending_on_the_last_mapped_byte_is_measured_inside_its_page() {
     // Clauses: s4_6_c_0 (D-4.28). The needle's NUL is the last mapped byte, so every needle
-    // offset from 4095 down to 4074 meets the direct entry's 16-byte needle load (TIMING-COV-STRSTR-PAIR).
+    // offset from 4095 down to 4074 meets the direct entry's 16-byte needle load.
     let _g = level();
     set_ctype(b"C\0");
     let r = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
@@ -328,7 +328,7 @@ fn strstr_and_strcasestr_with_many_failed_candidates_stay_correct() {
 
 #[test]
 fn strstr_across_a_page_boundary_from_the_last_bytes_of_a_page() {
-    // Clauses: s4_6_c_0 (D-4.28). STRSTR-VEC: a haystack starting in the last 40 bytes of a page
+    // Clauses: s4_6_c_0 (D-4.28). A haystack starting in the last 40 bytes of a page
     // and running into the next, so the fused scan starts (and resumes after false candidates)
     // within 32 bytes of a page end; the page after the second is unmapped.
     let _g = level();
@@ -365,7 +365,7 @@ fn strstr_across_a_page_boundary_from_the_last_bytes_of_a_page() {
 
 /// A candidate that differs from the needle in one byte only (the scanner's pair bytes may
 /// match) is rejected, for every needle length 2..=40 and every differing position
-/// (STRSTR-SHORT-SETUP: the short candidate compare's overlapping word loads).
+/// (exercising the short candidate compare's overlapping word loads).
 #[test]
 fn strstr_rejects_candidates_differing_in_one_byte() {
     // Clauses: s4_6_c_0 (D-4.28).
@@ -393,7 +393,7 @@ fn strstr_rejects_candidates_differing_in_one_byte() {
 
 #[test]
 fn strstr_large_haystacks_find_every_position_in_the_wide_groups() {
-    // Clauses: s4_6_c_0 (D-4.28). PERF-STRSTR-LONG: the 128-byte (AVX2) and 64-byte (SSE2) groups of
+    // Clauses: s4_6_c_0 (D-4.28). The 128-byte (AVX2) and 64-byte (SSE2) groups of
     // the scanner: a match, and the terminator, at every offset of a group, four start alignments.
     let _g = level();
     set_ctype(b"C\0");
@@ -423,7 +423,7 @@ fn strstr_large_haystacks_find_every_position_in_the_wide_groups() {
 
 #[test]
 fn strpair_names_the_first_candidate_or_the_terminator_exactly() {
-    // Clauses: s4_6_c_0 (D-4.28; the scanner contract under strstr). TIMING-N100-STRSTR-64:
+    // Clauses: s4_6_c_0 (D-4.28; the scanner contract under strstr):
     // the head blocks' one-mask test names the first stop itself, not an earlier unit that
     // strstr's compare would reject and resume after. A candidate or the terminator at every
     // position of the first 160 bytes from p, a lone c1 (no candidate) before it, 34 alignments,
@@ -464,7 +464,7 @@ fn strpair_names_the_first_candidate_or_the_terminator_exactly() {
 
 #[test]
 fn strstr_filter_switch_keeps_every_candidate() {
-    // Clauses: s4_6_c_0 (D-4.28). STRSTR-ADAPTIVE-FILTER-EXP: a haystack whose start holds no
+    // Clauses: s4_6_c_0 (D-4.28). A haystack whose start holds no
     // last needle byte runs the one-stream filter; a lone last byte ("decoy") is a one-stream stop
     // that is no candidate. One decoy at `d`, then the match at every offset after it, so the match
     // lies in the group of a sparse stop (d far from the start), of a dense switch (d near the start,
@@ -495,7 +495,7 @@ fn strstr_filter_switch_keeps_every_candidate() {
 
 #[test]
 fn strstr_dense_last_byte_then_first_byte_stream_keeps_every_candidate() {
-    // Clauses: s4_6_c_0 (D-4.28). STRSTR-SHORT-DENSE-PARITY-4: a one-stream stop on the last needle
+    // Clauses: s4_6_c_0 (D-4.28). A one-stream stop on the last needle
     // byte close to the previous one tests its group for a pair and for the first needle byte; with
     // neither, the scan goes on with a one-stream filter on the first byte. 'a's, then from `d` a run
     // of "xe" (the last byte every 2 bytes, never a candidate) of length `run`, then the needle or

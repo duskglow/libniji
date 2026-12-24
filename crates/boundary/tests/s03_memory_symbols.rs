@@ -8,7 +8,7 @@
 //! never with `unsafe` here. The heap is process-wide, so tests that compare its statistics hold
 //! [`GLOBAL`]. Aborts and exits run in a re-executed copy of this binary (`NIJI_S03_PROBE`):
 //! forking a multi-threaded test process and then allocating could deadlock.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -393,7 +393,7 @@ fn sym_mallinfo2() {
 fn sym_mallinfo() {
     isolated("sym_mallinfo", || {
         // The process is not quiescent (the harness thread and the interposed runtime may allocate a few
-        // bytes between two calls, finding #6881), so `mallinfo` is compared with `mallinfo2` within one
+        // bytes between two calls), so `mallinfo` is compared with `mallinfo2` within one
         // window: two `mallinfo2` reads around it that agree. A budget of tries, no clock.
         const TRIES: u32 = 1000;
         let window = (0..TRIES).find_map(|_| {
@@ -476,7 +476,7 @@ fn sym_malloc_set_state() {
 
 #[test]
 fn sym___default_morecore() {
-    // Compat-only (`__default_morecore@GLIBC_2.2.5`, LG-11): the translation under its internal name.
+    // Compat-only (`__default_morecore@GLIBC_2.2.5`): the translation under its internal name.
     assert!(s::niji_compat___default_morecore(4096).is_null(), "the heap never uses the break (D-3.7)");
     assert!(s::niji_compat___default_morecore(0).is_null());
 }
@@ -522,7 +522,7 @@ fn sym_muntrace() {
 
 #[test]
 fn sym_tr_break() {
-    // Compat-only (`tr_break@GLIBC_2.2.5`, LG-11): a no-op mtrace breakpoint.
+    // Compat-only (`tr_break@GLIBC_2.2.5`): a no-op mtrace breakpoint.
     errno::set_raw(12345);
     s::niji_compat_tr_break();
     assert_eq!(errno::get(), 12345, "tr_break does nothing, errno included");
@@ -893,8 +893,8 @@ fn vm_size() -> u64 {
 
 #[test]
 fn kernel_pages_map_aligned_under_an_address_space_limit() {
-    // Trace: no spec clause (the heap's kernel page source under RLIMIT_AS, T14; issue #21,
-    // HEAP-ADDRESS-SPACE). Under a limit that leaves room for a segment but not for the
+    // Trace: no spec clause (the heap's kernel page source under RLIMIT_AS, T14; issue #21).
+    // Under a limit that leaves room for a segment but not for the
     // alignment slack, `map` and `map_room` still return aligned, zero-filled, writable memory
     // (the exact placement path), and `grow` extends the `map_room` mapping in place. In a
     // re-executed copy: the limit is process-wide.
@@ -939,8 +939,8 @@ fn kernel_pages_map_aligned_under_an_address_space_limit() {
 
 #[test]
 fn kernel_pages_map_aligned_past_a_gap_without_an_aligned_range() {
-    // Trace: no spec clause (the heap's kernel page source under RLIMIT_AS, T14; issue #21,
-    // HEAP-ADDRESS-SPACE-10). The kernel's first choice for SEG bytes is made a gap that holds
+    // Trace: no spec clause (the heap's kernel page source under RLIMIT_AS, T14; issue #21).
+    // The kernel's first choice for SEG bytes is made a gap that holds
     // SEG bytes but no SEG-aligned range (pinned by a page at each end), as a gap just above a
     // segment is in a process whose heap is libniji's. Under a limit that refuses the
     // over-mapping, `map` still returns an aligned range (from another gap) and leaves nothing
@@ -1017,7 +1017,7 @@ fn kernel_pages_map_aligned_past_a_gap_without_an_aligned_range() {
 #[test]
 fn kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken() {
     // Trace: no spec clause (the heap's kernel page source under RLIMIT_AS, T14; issue #21,
-    // HEAP-FIND-DEPTH-NEED, D-3.25). A segment after the first reservation's maps its metadata
+    // D-3.25). A segment after the first reservation's maps its metadata
     // and 8 slabs (`map_room(0, LATER, SEG, SEG)`, LATER = 2304 KiB, D-3.24). Under a limit that
     // refuses the over-mapping, the kernel's first choice for LATER bytes is made a gap with no
     // aligned range whose two aligned neighbours (the multiples of SEG below and above it) are
@@ -1116,9 +1116,9 @@ fn kernel_pages_place_a_later_segment_when_both_aligned_slots_are_taken() {
     });
 }
 
-/// no spec clause (libniji's in-place rule, REALLOC-FUSE): `realloc` returns the same pointer
+/// no spec clause (libniji's in-place rule): `realloc` returns the same pointer
 /// while the request fits the block's class and is more than half the class below it, and moves
-/// the block otherwise. The export tests this before its general path (PERF-REALLOC-USABLE-2).
+/// the block otherwise. The export tests this before its general path.
 #[test]
 // opaque-ok: the test needs the export's own in-place rule (pointer identity), not a folded call
 fn realloc_in_place_fit_rule() {
@@ -1150,7 +1150,7 @@ fn realloc_in_place_fit_rule() {
     }
 }
 
-/// `realloc` across every small size class boundary (REALLOC-ONE-LOOKUP): growing one byte past
+/// `realloc` across every small size class boundary: growing one byte past
 /// a class, back to it, and shrinking to half the class below, through the export (the fused
 /// path `Heap::fit` / `resize_held`), keeps the old bytes and returns a block whose usable size
 /// covers the request; a request that fits the class and is above half the class below stays

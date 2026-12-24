@@ -1,6 +1,6 @@
-//! The debugger rendezvous (phase 14 DL-23; plan/ph14/design.md §13, M14-9; spec s27_4_c_0;
-//! the values are `niji_ld::debug`'s). `ld.so` exports `_r_debug` (`GLIBC_2.2.5`) and
-//! `_dl_debug_state` (`GLIBC_PRIVATE`), the function a debugger sets its breakpoint on.
+//! The debugger rendezvous (spec s27_4_c_0; the values are `niji_ld::debug`'s). `ld.so` exports
+//! `_r_debug` (`GLIBC_2.2.5`) and `_dl_debug_state` (`GLIBC_PRIVATE`), the function a debugger
+//! sets its breakpoint on.
 //!
 //! * **From the start.** [`super::link`] links the start-time objects' link maps (program first,
 //!   then load order, `ld.so` at its place or last; [`super::dlopen::start_node`]), then
@@ -35,8 +35,7 @@ pub struct RDebugBase {
 #[repr(C)]
 pub struct RDebug {
     base: RDebugBase,
-    /// The next namespace's rendezvous; null: this is the only (base) namespace. Never written
-    /// while `dlmopen` (DL-22) is absent.
+    /// The next namespace's rendezvous; null when only the base namespace exists.
     r_next: AtomicUsize,
 }
 
@@ -233,7 +232,7 @@ fn check_copy(at: usize, (lo, hi): (usize, usize)) {
     }
 }
 
-/// Link-map namespaces past the base one (DL-22, design §11a, D-27.110): namespace `k` (1 up) has
+/// Link-map namespaces past the base one (D-27.110): namespace `k` (1 up) has
 /// its own rendezvous, linked from the one of `k - 1` by `r_next` once made, never unlinked (probe
 /// N-9: an emptied namespace keeps its entry, `r_map` null). That chain is the loader's namespace
 /// table too: a namespace's `r_map` is its chain's head and [`Space::root`] the root of the first
@@ -244,8 +243,8 @@ pub(super) struct Space {
     rd: RDebug,
     /// The first set's root plus one (0: none, or unloaded). Under the loader's lock.
     root: AtomicUsize,
-    /// The link maps that list the objects every namespace shares (the C library, then `ld.so`;
-    /// ruling #9393) at the end of this namespace's list, as the reference lists `ld.so` (N-9).
+    /// The link maps that list the objects every namespace shares (the C library, then `ld.so`)
+    /// at the end of this namespace's list, as the reference lists `ld.so` (N-9).
     /// The loader's walks end at them (they are no node of its own).
     shared: [LinkMap; 2],
 }

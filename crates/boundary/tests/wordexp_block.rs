@@ -1,5 +1,5 @@
-//! `wordexp` makes the result vector and all its strings ONE block (WORDEXP-4, owner ruling
-//! 2026-10-09; D-14.5): the slots point inside the vector's own allocation, `WRDE_APPEND` moves
+//! `wordexp` makes the result vector and all its strings ONE block (D-14.5): the slots point
+//! inside the vector's own allocation, `WRDE_APPEND` moves
 //! the words to a new block, `WRDE_DOOFFS` keeps its null slots, and `wordfree` releases the one
 //! block. (Planted bugs that must fail here: APPEND keeps pointers into the old block; DOOFFS
 //! slots not null; strings allocated apart.) Its own binary: heap statistics stay undisturbed.
@@ -16,7 +16,7 @@ const DOOFFS: i32 = 1;
 const APPEND: i32 = 2;
 
 /// Bytes the C family has in use.
-/// Caller-owned blocks this thread holds (FREE-POISON-TESTS-6 ruling #296): exact, and the
+/// Caller-owned blocks this thread holds: exact, and the
 /// same with the host allocator (default pass) or libniji's with perturbation (interposed pass).
 fn in_use() -> i64 {
     niji_boundary::selftest::caller_blocks()
@@ -60,7 +60,7 @@ fn check(w: &wordexp_t, offs: usize, expect: &[&str]) {
 
 #[test]
 fn wordexp_result_is_one_block() {
-    // Trace: no spec clause (single-block result, §14.10 wordexp/wordfree; WORDEXP-4); D-14.5.
+    // Trace: no spec clause (single-block result, §14.10 wordexp/wordfree); D-14.5.
     let text1 = CString::new("alpha 'beta gamma' $((6*7))").unwrap();
     let mut w = wordexp_t { we_wordc: 0, we_wordv: 0, we_offs: 0 };
     assert_eq!(s::wordexp(text1.as_ptr(), Some(&mut w), 0), 0);
@@ -99,7 +99,7 @@ fn wordexp_result_is_one_block() {
 
 #[test]
 fn wordexp_append_and_error_paths_do_not_leak() {
-    // Trace: no spec clause (APPEND and failed calls give memory back, §14.10; WORDEXP-4); D-14.5.
+    // Trace: no spec clause (APPEND and failed calls give memory back, §14.10); D-14.5.
     let ok = CString::new("one two three").unwrap();
     let bad = CString::new("a ( b").unwrap();
     let mut w = wordexp_t { we_wordc: 0, we_wordv: 0, we_offs: 0 };
@@ -109,7 +109,7 @@ fn wordexp_append_and_error_paths_do_not_leak() {
     }
     // Leaks are counted as caller-owned blocks live on this thread (allocations minus releases),
     // not by whether addresses come back (the allocator's choice) nor by heap bytes in use (blind
-    // when the host allocator serves the blocks, noisy with other threads; FREE-POISON-TESTS-6). A leaked block per round is 300 blocks.
+    // when the host allocator serves the blocks, noisy with other threads). A leaked block per round is 300 blocks.
     let before = in_use();
     for _ in 0..300 {
         assert_eq!(s::wordexp(ok.as_ptr(), Some(&mut w), 0), 0);

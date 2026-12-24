@@ -10,7 +10,7 @@
 //! family runs unprivileged: `rexec` against a test server on loopback, `rcmd` and `rresvport`
 //! to their refusals; process-wide state (`__rcmd_errstr`, `__check_rhosts_file`, `HOME` for
 //! `ruserpass`) is changed only in re-executed children.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 

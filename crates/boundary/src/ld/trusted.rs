@@ -1,5 +1,5 @@
-//! The loader's door to the shared trusted-file open ([`crate::trusted`], D-X.254,
-//! TRUSTED-FILES-DESIGN): its own view mapper (the start's view arena) and the descriptor-free
+//! The loader's door to the shared trusted-file open ([`crate::trusted`], D-X.254): its own
+//! view mapper (the start's view arena) and the descriptor-free
 //! unmap. `cargo xtask static` forbids `open_whole` and a mapping of a constant system path
 //! anywhere else (allow-list rows until the loader's readers move here).
 

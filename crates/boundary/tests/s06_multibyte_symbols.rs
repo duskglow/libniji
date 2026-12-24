@@ -7,7 +7,7 @@
 //! The tests run in the C locale (D-6.7): ASCII, `MB_CUR_MAX` 1, every byte from 0x80
 //! `EILSEQ`. `iconv` is tested with built-in codecs here; `iconv_products.rs` compares it with
 //! the reference library, charmaps included.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -63,7 +63,7 @@ fn sym_mbrtowc() {
     assert_eq!(s::mbrtowc(None, c(b"q").as_ptr(), 1, None), 1, "NULL state: the hidden one");
 }
 
-/// AUD-M4: the single-character forms read only the bytes of the character, not all of `n`
+/// The single-character forms read only the bytes of the character, not all of `n`
 /// (the reference returns 1 for an "A" that ends a page before an inaccessible one, `n`
 /// 100000; probe 551e4d076fae). Scanning `n` faulted, and made a loop over a buffer O(N^2).
 #[test]
@@ -514,7 +514,7 @@ fn sym_iconv_close() {
 
 #[test]
 fn single_character_quick_path_matches_the_general_decoder() {
-    // Trace: s6_2_c_1 (mbrtowc/mbrlen/mbrtoc32 results, stored character and state); D-6.10 (WL-HOT-SEQ3).
+    // Trace: s6_2_c_1 (mbrtowc/mbrlen/mbrtoc32 results, stored character and state); D-6.10.
     // The quick path takes an all-zero state; a state whose __count is zero but whose __value is
     // not is the same initial state (mbsinit) yet goes the general way, so it is the oracle. Every
     // one- and two-byte input, n 0..=3, output and state NULL or not, in C and C.UTF-8.

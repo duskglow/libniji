@@ -1,12 +1,11 @@
-//! `ld.so`'s `dladdr`, `dladdr1` and `dlinfo` (phase 14 DL-18 `DL-DLADDR`; plan/ph14/design.md §8
-//! and §10, plan/ph14/dl-16-dlopen.md §4; spec/behaviour/dynlink.md "dladdr and dlinfo"). The C
+//! `ld.so`'s `dladdr`, `dladdr1` and `dlinfo` (spec/behaviour/dynlink.md "dladdr and dlinfo"). The C
 //! library's entries reach [`dladdr_entry`] through `StartInfo::dladdr` and [`dlinfo_entry`]
 //! through `StartInfo::dlinfo`.
 //!
 //! * **Readers.** Both read the published objects through [`read_section`] and take no lock
 //!   (D-27.1): a crash handler or profiler may call `dladdr` while another thread is in `dlopen`.
 //!   Only the process's first loader call builds the loader's state under the lock. The section
-//!   counts them as readers (DL-17, D-27.50 (3)): an object `dlclose` unloads leaves the chain at
+//!   counts them as readers (D-27.50 (3)): an object `dlclose` unloads leaves the chain at
 //!   once, so neither finds it afterwards, and stays mapped until every reader that may stand on
 //!   it has left.
 //! * **The object** holding an address: the first object in chain order whose mapped range (lowest
@@ -17,7 +16,7 @@
 //!   holds the address (`st_value <= addr < st_value + st_size`, or `addr == st_value` for size 0)
 //!   with the highest start; at equal starts the lowest symbol index. An IFUNC is reported by its
 //!   resolver's address (its `st_value`). The program's canonical PLT entries (an undefined function
-//!   with a non-zero value, DL-CANONICAL-PLT) count as defined there: each holds only its own
+//!   with a non-zero value) count as defined there: each holds only its own
 //!   address (size 0). None holds it: `dli_sname` and `dli_saddr` NULL.
 //! * **`dlinfo`** answers `RTLD_DI_LMID`, `LINKMAP`, `ORIGIN`, `SERINFO`, `SERINFOSIZE`,
 //!   `TLS_MODID`, `TLS_DATA` and `PHDR`; any other request is refused with the reference's text.
@@ -183,7 +182,7 @@ extern "C" fn dladdr_entry(addr: usize, info: usize, extra: usize, flags: i32) -
 }
 
 /// [`dladdr_entry`] for an address no loaded object holds: the vDSO's when its `PT_LOAD` range
-/// (lowest to highest address) holds it (DL-OBJECT-PATHS, D-27.93; probed): `dli_fname`
+/// (lowest to highest address) holds it (D-27.93; probed): `dli_fname`
 /// `linux-vdso.so.1`, the symbol by the module's rule over its dynamic symbols, and its link map
 /// for `RTLD_DL_LINKMAP`. Out of line: a lookup in the vDSO is rare, and the objects' path stays
 /// as it was.
@@ -302,7 +301,7 @@ fn phdr(v: &View, i: usize) -> (usize, usize) {
 }
 
 /// Object `i`'s TLS module ID and block offset from the published module table every thread's
-/// static area is filled from (DL-15, DL-16d), the source `dl_iterate_phdr` reads too; `None`
+/// static area is filled from, the source `dl_iterate_phdr` reads too; `None`
 /// without `PT_TLS`.
 fn tls_place(v: &View, i: usize) -> Option<Placed> {
     let o = v.obj(i)?;
@@ -319,7 +318,7 @@ fn request(v: &View, i: usize, req: i32, arg: usize) -> Result<i32, &'static [u8
         RTLD_DI_ORIGIN => put_str(arg, origin(v, i).ok_or(&b"dlinfo: the origin of the object is unknown"[..])?),
         RTLD_DI_TLS_MODID => put(arg, tls_place(v, i).map_or(0, |p| usize::try_from(p.module).unwrap_or(0))),
         RTLD_DI_TLS_DATA => {
-            // An on-demand block (DL-19) the calling thread has not made yet: 0, as documented.
+            // An on-demand block the calling thread has not made yet: 0, as documented.
             let data = tls_place(v, i).map_or(0, |p| super::super::tls::thread_address(p, 0, false));
             put(arg, data);
         }
@@ -335,7 +334,7 @@ fn request(v: &View, i: usize, req: i32, arg: usize) -> Result<i32, &'static [u8
 
 /// `dlinfo(handle, request, arg)`: the request's result (0, or the header count for
 /// `RTLD_DI_PHDR`), or -1 with the calling thread's dlerror text set. A success clears a pending
-/// text (#5127).
+/// text.
 extern "C" fn dlinfo_entry(handle: usize, req: i32, arg: usize) -> i32 {
     let r = read_section(|v| {
         let i = v.find(|i| v.node_addr(i) == handle).ok_or(&b"dlinfo: invalid handle"[..])?;
@@ -370,8 +369,8 @@ pub(super) fn keep_start_paths(l: &Loader) {
             continue;
         }
         let mut out = PathBuf::default();
-        // A link map the start named keeps the path the start found the object by (DL-NAME-PATH-2;
-        // its `$ORIGIN` came from the program's, which a search again may not know).
+        // A link map the start named keeps the path the start found the object by (its `$ORIGIN`
+        // came from the program's, which a search again may not know).
         let (l_ld, l_name) = (l.nodes[i].l_ld.get(), l.nodes[i].l_name.get());
         let linked = l_ld != 0 && l_name != 0 && c_string(l_name).contains(&b'/');
         if ((linked && out.push(c_string(l_name))) || start_path(l, i, &mut out))
@@ -383,7 +382,7 @@ pub(super) fn keep_start_paths(l: &Loader) {
 }
 
 /// Start-time object `i` without `DT_SONAME`: the bare `DT_NEEDED` name it was found by (its path
-/// ends in `/` and that name), which a bare `dlopen` name matches (DL-RUNPATH, probed).
+/// ends in `/` and that name), which a bare `dlopen` name matches (probed).
 fn given_name(l: &Loader, i: usize) {
     let total = l.n_start.get().min(CAP);
     let Some(o) = l.objs_upto(total).get(i).copied() else { return };

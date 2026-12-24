@@ -15,7 +15,7 @@
 //! variadic: its fixed-arity target `niji_mq_open4` is tested here and the C entry point
 //! through real varargs in `conformance/c/s25_mqueue.c`. Shared-memory objects are made in a
 //! scratch directory under `target/` that `selftest::shm_dir` substitutes for `/dev/shm/`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 #[path = "../../core/tests/support/skip_note.rs"]

@@ -137,7 +137,7 @@ pub(super) fn lo32(w: u64) -> u32 {
     u32::try_from(w & 0xffff_ffff).unwrap_or(0)
 }
 
-/// End the start for a table that cannot grow (the only limit on the number of objects, DL-STARTUP-OBJECTS):
+/// End the start for a table that cannot grow (the only limit on the number of objects):
 /// `name` (the object being loaded, or what needed the table), then the reason, status 127.
 pub(super) fn no_memory(name: &[u8]) -> ! {
     fail_with(&[name, b": cannot allocate memory\n"], program::FAILURE)
@@ -150,8 +150,8 @@ pub(super) fn fail_with(parts: &[&[u8]], status: i32) -> ! {
     exit(status)
 }
 
-/// End the start for an object that cannot be loaded, as the reference does (DL-START-SEARCH
-/// probe): `<prog>: error while loading shared libraries: <what>: <text>`, status 127.
+/// End the start for an object that cannot be loaded, as the reference does (probed):
+/// `<prog>: error while loading shared libraries: <what>: <text>`, status 127.
 pub(super) fn fail_loading(prog: &[u8], what: &[u8], text: &[u8]) -> ! {
     for part in [prog, &b": error while loading shared libraries: "[..], what, b": ", text, b"\n"] {
         write_all(2, part);

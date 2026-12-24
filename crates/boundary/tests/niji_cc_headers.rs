@@ -207,7 +207,7 @@ fn niji_cc_loops_call_the_libmvec_variants_the_reference_calls() {
     assert!(differ.is_empty(), "{} differences:\n{}", differ.len(), differ.join("\n"));
 }
 
-/// Programs on `<complex.h>` and `<tgmath.h>` (SL-HEADERS-COMPLEX-TGMATH): (name, C++, compiler flags,
+/// Programs on `<complex.h>` and `<tgmath.h>`: (name, C++, compiler flags,
 /// source, expected output). Shapes of the sources that include them: a configure run test of csqrt,
 /// a C99 detection program, the header-coexistence compile test of a TLS library, a tgmath user, the
 /// double-complex get/set of a multiprecision library, a binding generator's complex types, and a

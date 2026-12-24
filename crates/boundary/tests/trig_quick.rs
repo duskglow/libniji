@@ -1,4 +1,4 @@
-//! The `double` sin, cos, tan, sincos quick phase (LIBM-F64-TRIG-QUICK, D-10.51, D-10.61; their
+//! The `double` sin, cos, tan, sincos quick phase (D-10.51, D-10.61; their
 //! tier 1) in both builds through the boundary (the FMA build needs the startup dispatch, so its
 //! tests live here; the SSE2 build's own tests are in `niji-math`'s `trig/quick/tests.rs`).
 //! Clauses: s10_0_f_0 (D-10.3: every value the quick phase returns is the correctly rounded
@@ -131,7 +131,7 @@ fn trig_quick_builds_agree() {
     }
 }
 
-/// The accuracy job (LIBM-F64-TRIG-QUICK, brief "10^8 operands"): `TRIG_QUICK_N` operands
+/// The accuracy sweep (10^8 operands): `TRIG_QUICK_N` operands
 /// (default 10^8) per function, distribution and build, over the threads available. Ignored in
 /// the gate.
 // s10_0_f_0, s10_3_c_r4: 0 mismatches against the correctly rounded sin, cos, tan in both builds.

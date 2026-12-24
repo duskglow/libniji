@@ -1,5 +1,5 @@
-//! `ld.so --list-tunables` and `ld.so --list-diagnostics` (ld.so(8); LDSO-PROGRAM-OPTIONS-REST-2,
-//! D-27.88): the reference's line forms (black-box probes), libniji's own content
+//! `ld.so --list-tunables` and `ld.so --list-diagnostics` (ld.so(8); D-27.88): the reference's
+//! line forms (black-box probes), libniji's own content
 //! (docs/differences-from-glibc.md). Program mode only: cold, and panic-free (each panic site of the
 //! loader is a relocation every start pays for).
 

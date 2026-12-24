@@ -118,28 +118,28 @@ fn one_set(sig: i32) -> sigset_t {
 // ------------------------------------------------------------------------------ §18.9 attributes
 
 #[test]
-// ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+// ARCH(x86_64): arch_prctl is exported on x86_64 only
 fn sym___arch_prctl() {
     exported("__arch_prctl");
     let mut fs = 0u64;
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(s::__arch_prctl(0x1003, core::ptr::from_mut(&mut fs) as u64), 0, "ARCH_GET_FS");
     assert_eq!(fs as usize, niji_boundary::tb::tp());
     errno::set_raw(0);
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(fails(i64::from(s::__arch_prctl(0x7777, 0))), (-1, EINVAL));
 }
 
 #[test]
-// ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+// ARCH(x86_64): arch_prctl is exported on x86_64 only
 fn sym_arch_prctl() {
     exported("arch_prctl");
     let mut fs = 0u64;
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(s::arch_prctl(0x1003, core::ptr::from_mut(&mut fs) as u64), 0, "ARCH_GET_FS");
     assert_eq!(fs as usize, niji_boundary::tb::tp());
     errno::set_raw(0);
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(fails(i64::from(s::arch_prctl(0x7777, 0))), (-1, EINVAL));
 }
 

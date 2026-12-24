@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
-//! The math kernels raise no invalid flag in hardware for operands that are not invalid (D-10.95,
-//! LIBM-INVALID-CONVERT-SCAN). A float-to-integer conversion of a value outside the signed 64-bit
+//! The math kernels raise no invalid flag in hardware for operands that are not invalid (D-10.95).
+//! A float-to-integer conversion of a value outside the signed 64-bit
 //! range raises invalid in hardware; the envelope then clears it with an MXCSR write (no caller sees
 //! it, every call pays it), so the kernels are called here directly, between `feclearexcept` and
 //! `fetestexcept`. Covered: the `long double` arc kernels (`atan`, `atan2`, `asin`, `acos`), whose

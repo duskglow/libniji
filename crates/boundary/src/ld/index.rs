@@ -1,5 +1,5 @@
-//! The loader's address index (DL-FIND-OBJECT-FAST, D-27.75,
-//! `records/decisions/D-27/D-27.75.toml`): which published object holds an address, for
+//! The loader's address index (D-27.75, `records/decisions/D-27/D-27.75.toml`): which published
+//! object holds an address, for
 //! `_dl_find_object` ([`super::readers`]) and `dladdr` (`super::dlopen::dladdr`), in a binary search
 //! instead of a walk over every object (the unwinders call `_dl_find_object` once per frame).
 //!
@@ -29,7 +29,7 @@
 //!   torn entry, and a reader that interrupts the writer (a signal handler) always reads a
 //!   complete copy. After [`TRIES`] moved attempts it walks the table instead.
 //! * **Unloading.** `dlclose` removes an object's entries when it unpublishes it, before the grace
-//!   period whose end lets its slot be reused (DL-17): a reader that entered later cannot find it,
+//!   period whose end lets its slot be reused: a reader that entered later cannot find it,
 //!   and one that found it earlier is still counted, so the object stays mapped and its index
 //!   means the same object while that reader runs.
 //! * **Memory.** A copy that must grow moves to a new mapping twice its size; the old one stays

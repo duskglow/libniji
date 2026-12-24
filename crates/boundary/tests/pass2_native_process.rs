@@ -1,5 +1,5 @@
-//! The gate's second pass runs its test processes as libniji processes (PASS2-NATIVE-RUNNER,
-//! D-X.135): `cargo xtask test` and `cargo xtask affected --run` set `NIJI_TEST_PASS=native` on that
+//! The gate's second pass runs its test processes as libniji processes (D-X.135):
+//! `cargo xtask test` and `cargo xtask affected --run` set `NIJI_TEST_PASS=native` on that
 //! pass and run each test binary's copy through the runner, so the process maps the prefixed loader
 //! (`/tmp/niji2-<hex>/ld.so`) and libniji's `libc.so.6` from that root's `lib/`. Without the variable
 //! (the first pass, the interposed suite, a plain `cargo test`) the process maps neither. A pass that
@@ -26,7 +26,7 @@ fn the_native_pass_runs_libniji_processes() {
 
 #[test]
 fn every_pass_libniji_serves_the_c_family_in_poisons_its_fresh_blocks() {
-    // Trace: no spec clause (PASS2-NATIVE-POISON, D-X.137: the test processes poison C-family blocks
+    // Trace: no spec clause (D-X.137: the test processes poison C-family blocks
     // wherever libniji's heap serves them, so a read of a fresh or freed block fails in both passes).
     // Natively the products' heap serves the C family (`MALLOC_PERTURB_` from the runner); with the
     // exports interposed, the test binary's own heap (`NIJI_TEST_MALLOC_PERTURB`). In the first pass

@@ -12,7 +12,7 @@
 //! of a process forked from a re-executed copy of the test; the POSIX timers and `timerfd`s
 //! are private to the test that makes them. Descriptors that must be seen closed are private
 //! numbers (931, 932).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::as_conversions, clippy::indexing_slicing, missing_docs)]
 #[path = "../../core/tests/support/skip_note.rs"]
@@ -254,7 +254,7 @@ fn sym_clock() {
     let a = s::clock();
     let cpu = || s::clock() - a;
     let spin = Instant::now();
-    // Spin until 30 ms of CPU time (not wall time) has passed: under load a 30 ms wall spin may get far less CPU (FL-13).
+    // Spin until 30 ms of CPU time (not wall time) has passed: under load a 30 ms wall spin may get far less CPU.
     while cpu() < 30_000 && spin.elapsed() < Duration::from_secs(10) {
         std::hint::black_box(0u64);
     }
@@ -541,13 +541,13 @@ fn localtime_r_follows_tz_changes() {
         }
     });
 }
-/// TB-SLOTS: the thread's period lives in its block's cache words: the `%fs`-relative loads
+/// The thread's period lives in its block's cache words: the `%fs`-relative loads
 /// read what the block holds, each thread keeps its own, a hit leaves the words alone, and a
 /// forked child starts with its parent's (still valid: zone numbers are never reused) and
 /// changes only its own.
 #[test]
 fn tz_period_words_per_thread_and_fork() {
-    // Trace: no spec clause (an internal per-thread cache; the answers are localtime_r's); TB-SLOTS.
+    // Trace: no spec clause (an internal per-thread cache; the answers are localtime_r's).
     zoned("tz_period_words_per_thread_and_fork", || {
         use niji_boundary::tb;
         use niji_rt::tls::CACHE_TZ_PERIOD;
@@ -1240,7 +1240,7 @@ const LC_ALL_MASK: i32 = 0x1FBF;
 
 static ZONE_UTC: &[u8] = b"UTC\0";
 
-/// 2024-02-29 13:05:09, a Thursday, `tm_zone` "UTC".
+/// 29 Feb 2024 13:05:09, a Thursday, `tm_zone` "UTC".
 fn feb29() -> struct_tm {
     struct_tm {
         tm_sec: 9,
@@ -1658,7 +1658,7 @@ fn compile_locale_atomic(dest: &std::path::Path, lang: &str, charset: &str, prob
     let _ = std::fs::create_dir_all(parent);
     let tmp = parent.join(format!(".build-{}-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed), dest.file_name().unwrap().to_string_lossy()));
     let _ = std::fs::remove_dir_all(&tmp);
-    // Absent (cannot be started) is a skip for the caller; present but failing is a failure (TEST-SILENT-SKIPS).
+    // Absent (cannot be started) is a skip for the caller; present but failing is a failure.
     let made = match std::process::Command::new("localedef").args(["-i", lang, "-f", charset]).arg(&tmp).output() {
         Err(_) => false,
         Ok(o) => {

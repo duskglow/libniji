@@ -13,7 +13,7 @@
 //! enumeration cursors, the `utmp` file name, the shell list, the password lock) is used only in
 //! re-executed children. The system's `utmp`, `wtmp` and lock file are never written: the calls
 //! that would write them run only unprivileged, where they are refused.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "../../core/tests/support/skip_note.rs"]

@@ -17,15 +17,15 @@ use super::state::PHDR_WORDS;
 /// field (errno, canary, pointer guard, ...) lands inside it.
 const TB_WORDS: usize = core::mem::size_of::<ThreadBlock>().div_ceil(8);
 
-/// The provisional thread block (L14-2): zero in `.bss`, its first word the thread pointer itself
-/// once installed. The final block replaces it after the TLS layout (DL-6 onwards).
+/// The provisional thread block: zero in `.bss`, its first word the thread pointer itself
+/// once installed. The final block replaces it after the TLS layout.
 #[repr(C, align(64))]
 pub(super) struct Provisional(pub(super) [AtomicUsize; TB_WORDS]);
 
 pub(super) static PROVISIONAL: Provisional = Provisional([const { AtomicUsize::new(0) }; TB_WORDS]);
 
-/// The TLS generation (design §7): the dtv of every thread was built for it; loading or unloading a
-/// module with TLS after start (DL-15/DL-16) moves it on. 0 for the initially loaded objects.
+/// The TLS generation: the dtv of every thread was built for it; loading or unloading a
+/// module with TLS after start moves it on. 0 for the initially loaded objects.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Whether this loader started the process (D-X.58: ownership is a process-level fact, never a word
@@ -125,8 +125,8 @@ pub(super) fn install_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Opt
     STARTED_HERE.store(true, Release);
 }
 
-/// Every module's static block, which each thread's static area holds (DL-15 `DL-TLS-THREADS`,
-/// DL-16d `DL-DLOPEN-TLS-SURPLUS`; design §7, D-27.20): per module `[image address, p_filesz,
+/// Every module's static block, which each thread's static area holds (D-27.20): per module
+/// `[image address, p_filesz,
 /// p_memsz, module ID, block offset from TP]`, in module-ID order (IDs 1 onwards, entry `i` holds
 /// ID `i + 1`). The initially loaded modules are written by [`record_thread_tls`] while the process
 /// has one thread; a `dlopen`ed module is appended by [`tls_visit`] at the end of the C library's
@@ -141,8 +141,8 @@ pub(super) fn thread_mod(i: usize) -> Option<&'static [AtomicU64; 5]> {
     dlopen::thread_mods_head().get(i).or_else(|| THREAD_MODS.get(i.wrapping_sub(dlopen::MODS_HEAD))).or_else(|| thread_mod_past(i))
 }
 
-/// Generations of the module table past its first [`ltls::MODULES_MAX`] entries (DL-PROCESS-OBJECTS
-/// part 3, audit HL-3): never moved, each mapped by the `dlopen` that first takes an ID in it
+/// Generations of the module table past its first [`ltls::MODULES_MAX`] entries: never moved,
+/// each mapped by the `dlopen` that first takes an ID in it
 /// ([`reserve_thread_mods`]) before the walk publishes the entry; read without a lock below
 /// [`THREAD_MODS_LEN`] (Acquire), like the entries in place.
 static THREAD_MODS_PAST: Gens<{ ltls::MODULES_MAX }, MODS_GENS> = Gens::new();
@@ -207,7 +207,7 @@ pub(super) fn reserve_thread_mods(id: u64) -> bool {
     len <= ltls::MODULES_MAX || (THREAD_MODS_PAST.reserve(MOD_BYTES, len) && THREAD_MODS_SEQ_PAST.reserve(SEQ_BYTES, len))
 }
 
-/// The static surplus's place store (DL-PROCESS-OBJECTS part 3): the first [`ltls::MODULES_MAX`]
+/// The static surplus's place store: the first [`ltls::MODULES_MAX`]
 /// places in place in the loader, then a contiguous lock-held copy grown by `mremap`
 /// ([`Places::grow`]). All-zero is the empty store (the loader's zeroed mapping holds it).
 pub(super) struct Places {
@@ -253,7 +253,7 @@ static THREAD_DTV_WORDS: AtomicU64 = AtomicU64::new(0);
 pub(super) static THREAD_TLS_SIZE: AtomicU64 = AtomicU64::new(0);
 /// The thread pointer's alignment (`StartInfo::tls_align`).
 pub(super) static THREAD_TLS_ALIGN: AtomicU64 = AtomicU64::new(0);
-/// The static surplus, `[lo, hi)` in bytes below every thread pointer (DL-16d, R14-4).
+/// The static surplus, `[lo, hi)` in bytes below every thread pointer.
 static SURPLUS_LO: AtomicU64 = AtomicU64::new(0);
 static SURPLUS_HI: AtomicU64 = AtomicU64::new(0);
 
@@ -403,8 +403,8 @@ fn fill_static(tp: usize, dtv_at: usize, zero: bool) -> Option<()> {
     for i in 0..n {
         let [src, filesz, memsz, module, off] = module_words(i)?;
         if module == 0 || ltls::dynamic_align(off).is_some() {
-            // A released ID (DL-17) has no block until it is reused (entry `i` is ID `i + 1`); an
-            // on-demand block (DL-19) is made at the thread's first access ([`tls_slow`]). Either way
+            // A released ID has no block until it is reused (entry `i` is ID `i + 1`); an
+            // on-demand block is made at the thread's first access ([`tls_slow`]). Either way
             // the slot reads 0, as in a fresh mapping: a reused one holds an earlier thread's vector
             // here (the C library leaves this area to the loader). The slots past the count are
             // never read before a `dlopen` or `tls_slow` writes them.
@@ -419,7 +419,7 @@ fn fill_static(tp: usize, dtv_at: usize, zero: bool) -> Option<()> {
         }
         let block = tp64.wrapping_add_signed(i64::from_ne_bytes(off.to_ne_bytes()));
         init_block(block, [src, filesz, memsz], zero)?;
-        // A module past the vector's slots (DL-PROCESS-OBJECTS part 3) is left to `tls_slow`, which
+        // A module past the vector's slots is left to `tls_slow`, which
         // gives the thread a larger vector at its first access; the count stays within the slots.
         if let Some(w) = dtv_slot(module).and_then(|s| dtv.get(s)) {
             w.store(block, Relaxed);
@@ -436,10 +436,10 @@ fn fill_static(tp: usize, dtv_at: usize, zero: bool) -> Option<()> {
 /// offset]`, the IDs following [`THREAD_MODS`]'s, and the generation they make. Handed to the C
 /// library's thread walk as [`tls_visit`]'s context.
 pub(super) struct NewTls {
-    /// One entry per module, any number (DL-DLOPEN-NEW-OBJECTS).
+    /// One entry per module, any number.
     pub(super) mods: Table<[u64; 5], INLINE>,
     generation: u64,
-    /// The modules are unloaded ([`release_tls`], DL-17), not added.
+    /// The modules are unloaded ([`release_tls`]), not added.
     release: bool,
     /// Whether the release walk has already snapshotted and cleared [`THREAD_MODS`] entries.
     cleared: bool,
@@ -460,7 +460,7 @@ pub(super) fn surplus() -> (u64, u64, u64) {
 }
 
 /// The IDs [`THREAD_MODS`] covers already: the floor of the IDs a `dlopen` may hand out
-/// (`ltls::ModuleIds::take`). No ceiling (DL-PROCESS-OBJECTS part 3): a thread whose vector lacks a
+/// (`ltls::ModuleIds::take`). No ceiling: a thread whose vector lacks a
 /// module's slot gets a larger one at its first access ([`tls_slow`]).
 pub(super) fn module_floor() -> u64 {
     u64::try_from(THREAD_MODS_LEN.load(Acquire)).unwrap_or(u64::MAX)
@@ -497,8 +497,8 @@ fn dtv_room(tp: usize, dtv: usize) -> usize {
 }
 
 /// Give the calling thread (at `tp`, its vector `old` of `old_words` words) a vector with slots
-/// for module `need` and the `n` modules loaded now, at least twice as many (DL-PROCESS-OBJECTS
-/// part 3): a mapping of its own, `[old, words, vector...]`, named by the thread block from now on.
+/// for module `need` and the `n` modules loaded now, at least twice as many: a mapping of its own,
+/// `[old, words, vector...]`, named by the thread block from now on.
 /// `old` stays mapped: a `dlopen`'s walk may still write it; the vectors a thread grew are unmapped
 /// when it ends ([`thread_tls_release`]). No mapping: the process cannot go on (as a module
 /// the table does not hold).
@@ -531,7 +531,7 @@ fn grow_dtv(tp: usize, old: usize, old_words: usize, need: u64, n: usize) -> &'s
         // No `dlopen` has loaded TLS: no walk writes vectors and no slot holds an on-demand block.
         crate::tb::with_listed(tp, |b| b.dtv.store(dtv, Release));
     } else {
-        // Under the thread-list lock (DL-19): the slots move to the new vector, and the old
+        // Under the thread-list lock: the slots move to the new vector, and the old
         // vector's are emptied, so a walk sees each on-demand block in exactly one vector.
         #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
         let visit = (grow_visit as *const ()).expose_provenance();
@@ -612,7 +612,7 @@ fn release_grown(tp: usize, at: usize) {
     }
 }
 
-/// The TLS generation now (DL-17: `ltls::ModuleIds::release` makes the next).
+/// The TLS generation now (`ltls::ModuleIds::release` makes the next).
 pub(super) fn tls_generation() -> u64 {
     GENERATION.load(Relaxed)
 }
@@ -639,7 +639,7 @@ pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
 
 /// The place of the module whose image starts at `image` (its object's bias + `p_vaddr`): an
 /// initially loaded one, or (for `dlinfo`) a `dlopen`ed one [`tls_visit`] has appended. A module
-/// with on-demand blocks (DL-19; its offset word is `ltls::DYNAMIC | align`) has `ltls::NO_STATIC`.
+/// with on-demand blocks (its offset word is `ltls::DYNAMIC | align`) has `ltls::NO_STATIC`.
 pub(super) fn initial_place(image: u64) -> Option<Placed> {
     let place = |w: [u64; 5]| {
         let [_, _, _, module, off] = w;
@@ -747,7 +747,7 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
     let mut count = None;
     for &[src, filesz, memsz, module, off] in mods {
         let block = if ltls::dynamic_align(off).is_some() {
-            // No block until the thread's first access (DL-19).
+            // No block until the thread's first access.
             0
         } else {
             let block = u64::try_from(tp).unwrap_or(0).wrapping_add_signed(i64::from_ne_bytes(off.to_ne_bytes()));
@@ -768,7 +768,7 @@ extern "C" fn tls_visit(ctx: usize, tp: usize) -> usize {
     0
 }
 
-/// `StartInfo::tls_init` (DL-15 `DL-TLS-THREADS`, design §7): the static area of a thread the C
+/// `StartInfo::tls_init`: the static area of a thread the C
 /// library is about to start, below its thread pointer `tp`. Every block gets its image and zeros to
 /// `p_memsz`, and every dtv word up to the count it sets is written (the C library may reuse an
 /// exited thread's mapping, and it does not clear this area; the rest of it, the free surplus, is
@@ -790,14 +790,14 @@ pub(super) extern "C" fn thread_tls_init(tp: usize) -> usize {
     0
 }
 
-/// `StartInfo::tls_release` (DL-15, design §7): the thread at `tp` is ending (still listed). Its
+/// `StartInfo::tls_release`: the thread at `tp` is ending (still listed). Its
 /// static blocks and dtv lie in the C library's mapping and go with it; the loader's own per-thread
-/// state does not: its on-demand blocks (DL-19) and the vectors it grew.
+/// state does not: its on-demand blocks and the vectors it grew.
 pub(super) extern "C" fn thread_tls_release(tp: usize) -> usize {
     if DYNAMIC_SEEN.load(Acquire) {
         release_blocks(tp);
     }
-    // The vectors the thread grew (DL-PROCESS-OBJECTS part 3) are the loader's.
+    // The vectors the thread grew are the loader's.
     let at = crate::tb::with_listed(tp, |b| b.dtv.load(Relaxed));
     if at != 0 && !in_place(tp, at) {
         release_grown(tp, at);
@@ -805,7 +805,7 @@ pub(super) extern "C" fn thread_tls_release(tp: usize) -> usize {
     0
 }
 
-/// Whether a module with on-demand blocks (DL-19) was ever published: only then does a thread's
+/// Whether a module with on-demand blocks was ever published: only then does a thread's
 /// exit look for blocks to free. Set by the walk that publishes the first one, before any thread
 /// can reach it.
 static DYNAMIC_SEEN: AtomicBool = AtomicBool::new(false);
@@ -819,7 +819,7 @@ fn block_len(memsz: u64) -> Option<usize> {
     usize::try_from(memsz.max(1).checked_next_multiple_of(PAGE)?).ok()
 }
 
-/// A new on-demand block (DL-19) for module entry `[image, p_filesz, p_memsz]` with alignment
+/// A new on-demand block for module entry `[image, p_filesz, p_memsz]` with alignment
 /// `align`: a private zero mapping holding its image, aligned as the module asks. The calling
 /// thread's own (only it stores the address in its vector). No memory ends the process as the
 /// reference does (probe-settled: the text, status 127): the access has no error path.
@@ -853,8 +853,8 @@ fn block_alloc(image: [u64; 3], align: u64) -> usize {
     block
 }
 
-/// Copy `len` bytes of a module's TLS image from `src` to the new on-demand block at `block`
-/// (DL-19), a byte at a time through atomics. This runs under the TLS descriptor trampoline
+/// Copy `len` bytes of a module's TLS image from `src` to the new on-demand block at `block`,
+/// a byte at a time through atomics. This runs under the TLS descriptor trampoline
 /// (tlsdesc.S), which keeps only the x87/SSE state, so it must not reach `memcpy`: the copy
 /// kernels may use AVX and end in `vzeroupper`, clearing the caller's upper ymm halves. Atomic
 /// accesses are never turned into a library call. Cold: once per thread and module.
@@ -921,7 +921,7 @@ fn block_free_for(tp: usize, block: u64, memsz: u64) {
     block_free_checked(tp, below, block, memsz);
 }
 
-/// Free the on-demand blocks of the ending thread at `tp` (DL-19), serialized under the C
+/// Free the on-demand blocks of the ending thread at `tp`, serialized under the C
 /// library's thread-list lock via the walk when registered so `THREAD_MODS` and `dtv` cannot race
 /// with `dlopen` or `dlclose`.
 #[cold]
@@ -967,8 +967,8 @@ fn release_blocks_locked(tp: usize) {
 
 /// `__tls_get_addr` (spec §22.6, s22_6_c_4; exported by `ld.so` at `GLIBC_2.3`): the address of
 /// `ti->offset` in module `ti->module`'s block for the calling thread. `ti` points at a `tls_index`
-/// (two words: module ID, offset; x86-64 psABI §3.4.6). DL-12: static modules only; any other answer
-/// is a failure (the dlopen family, DL-15/DL-16, adds the slow path).
+/// (two words: module ID, offset; x86-64 psABI §3.4.6). Fast path reads the thread's dtv;
+/// stale generations, missing slots, and on-demand blocks fall back to [`tls_slow`].
 // UNSAFE(export): the exported `__tls_get_addr` of the ld.so product.
 #[unsafe(no_mangle)]
 #[allow(unsafe_code)]
@@ -981,7 +981,7 @@ pub extern "C" fn __tls_get_addr(ti: usize) -> usize {
     }
     let dtv = crate::tb::read::<crate::tb::Dtv>();
     if dtv == 0 {
-        // A thread the runtime made without a vector (DL-12: threads get theirs with DL-15/DL-16).
+        // A thread without a TLS vector cannot resolve dynamic TLS.
         refuse(b"ld.so: __tls_get_addr: this thread has no TLS vector\n");
     }
     // UNSAFE(slice): the caller's `tls_index`.
@@ -1113,7 +1113,7 @@ fn tls_slow_pass(dtv: &[AtomicU64], tp: u64, module: u64) -> SlowStep {
 #[cold]
 #[inline(never)]
 fn tls_slow(dtv: &[AtomicU64], module: u64, offset: u64) -> usize {
-    // A grown vector (DL-PROCESS-OBJECTS part 3) has more words than the fast path reads: a current
+    // A grown vector has more words than the fast path reads: a current
     // one answers here, else it is the vector to fill.
     let me = crate::tb::tp();
     let mut at = crate::tb::read::<crate::tb::Dtv>();
@@ -1148,7 +1148,7 @@ fn tls_slow(dtv: &[AtomicU64], module: u64, offset: u64) -> usize {
 }
 
 /// `_dl_get_tls_static_info(size_t *size, size_t *align)` (`GLIBC_PRIVATE` in versions.tsv, here
-/// `NIJI_PRIVATE`, R14-12): the static TLS every thread has, for a runtime that finds it by name
+/// `NIJI_PRIVATE`): the static TLS every thread has, for a runtime that finds it by name
 /// (sanitizers' `dlsym`). `*size`: the bytes from the lowest static block (the surplus included,
 /// `SURPLUS_HI` below the thread pointer) to the end of the initial thread block above it
 /// ([`INITIAL_TAIL`]); `*align`: the thread pointer's alignment. A null or misaligned pointer is not
@@ -1168,7 +1168,7 @@ pub extern "C" fn _dl_get_tls_static_info(size: usize, align: usize) {
 
 /// The calling thread's address of `offset` in the block of module `p` (`dlsym` of an `STT_TLS`
 /// symbol, `dlinfo`'s `RTLD_DI_TLS_DATA`): a static block's at its offset from the thread pointer;
-/// an on-demand block's (DL-19) through `__tls_get_addr`, which makes it now when `make`, else the
+/// an on-demand block's through `__tls_get_addr`, which makes it now when `make`, else the
 /// block the thread has (0 when it has none yet: the reference's documented `dlinfo` answer).
 pub(super) fn thread_address(p: Placed, offset: u64, make: bool) -> usize {
     let tp = crate::tb::tp();
@@ -1187,7 +1187,7 @@ pub(super) fn thread_address(p: Placed, offset: u64, make: bool) -> usize {
     if block == 0 { 0 } else { usize::try_from(block.wrapping_add(offset)).unwrap_or(0) }
 }
 
-/// The records of the on-demand TLS descriptor function (DL-19, tlsdesc.S
+/// The records of the on-demand TLS descriptor function (tlsdesc.S
 /// `niji_machine_ld_tlsdesc_ondemand`): four words each, `[resolver, module ID, offset, address of
 /// GENERATION]` (words 1 and 2 a `tls_index`; the fast path compares the thread's vector against
 /// word 3's generation as `__tls_get_addr` does), in pages the loader maps, never unmapped: a

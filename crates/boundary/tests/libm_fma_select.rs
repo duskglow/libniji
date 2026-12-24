@@ -1,5 +1,5 @@
 //! The libm product runs the FMA builds of the `double` exp/log fast paths on a CPU with FMA, and
-//! `GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA` keeps the baseline (D-10.25, D-10.50, #2920): `libm.a`
+//! `GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA` keeps the baseline (D-10.25, D-10.50): `libm.a`
 //! carries its own copy of the dispatch byte, which its load-time constructor decides. Both builds
 //! return the same bits, so the only observable is the work done: a static program linked with
 //! `-lm` counts its own user-mode instructions over a fixed loop of `exp` and `log` calls
@@ -135,8 +135,8 @@ int main(void) {
 
 #[test]
 fn libm_product_selects_the_fma_hypot_kernel_in_a_directed_mode() {
-    // Trace: no spec clause (D-10.25 run-time FMA builds; the directed `hypot` kernel's FMA build,
-    // LIBM-HYPOT-DIRECTED-FAST). Both builds return the same bits; the FMA one does less work.
+    // Trace: no spec clause (D-10.25 run-time FMA builds: the directed `hypot` kernel's FMA
+    // build). Both builds return the same bits; the FMA one does less work.
     if !std::arch::is_x86_feature_detected!("fma") {
         println!("SKIP: this CPU has no FMA (or the OS does not save the AVX state): one build only");
         return;
@@ -179,7 +179,7 @@ fn libm_product_selects_the_fma_hypot_kernel_in_a_directed_mode() {
 }
 
 /// The `double` trig exports' bits over a fixed argument set: every binade 2^-36..2^20 (both
-/// signs) and multiples of pi/2, the range of the in-place fast entries (LIBM-F64-TRIG-TIER).
+/// signs) and multiples of pi/2, the range of the in-place fast entries.
 const TRIG_PROGRAM: &str = r#"
 #define _GNU_SOURCE
 #include <math.h>
@@ -240,7 +240,7 @@ fn libm_product_trig_fma_builds_return_the_baseline_bits() {
     }
 }
 
-/// `exp`'s tiers through the product (D-10.51, LIBM-F64-EXP-QUICK-WIRE): `@MISS@` holds operands
+/// `exp`'s tiers through the product (D-10.51): `@MISS@` holds operands
 /// whose SSE2 quick phase declines and whose tier 2 decides, `@HIT@` operands the quick phase
 /// decides. The program counts its user-mode instructions over 32 passes of each set (2048
 /// calls) and prints both counts, then the bits of `exp` on each miss operand.

@@ -1,4 +1,4 @@
-// §29.1 ONC RPC client, port mapper and server calls as failing stubs (D-29.5, owner rulings R13 and 2026-10-27).
+// §29.1 ONC RPC client, port mapper and server calls as failing stubs (D-29.5).
 //! Every stub in `s29_rpc_clnt` and `s29_rpc_svc` is called from one table: each must return its
 //! failure value, set `errno` to `EOPNOTSUPP`, set `rpc_createerr` where D-29.5 says so, leave the
 //! caller's buffers (socket numbers, results, addresses) as they were, open no file descriptor and
@@ -6,8 +6,7 @@
 //! One test only: the heap check reads process-wide counters, which another test thread would move.
 //! With `export` the test harness allocates from libniji's heap too (libtest's main thread may
 //! allocate while the test runs), so there the checks run in a child forked from the test's thread:
-//! the child's only thread, so nothing else moves the counters and the equality stays exact
-//! (RPC-STUB-HEAP-CHECK-ISOLATE).
+//! the child's only thread, so nothing else moves the counters and the equality stays exact.
 #![allow(clippy::unwrap_used, clippy::as_conversions, clippy::indexing_slicing, unreachable_pub)]
 
 use core::ffi::{c_char, c_int, c_ulong, c_void};
@@ -119,7 +118,7 @@ fn run(f: &dyn Fn(*mut c_char) -> i64) -> (i64, i32, [u8; 64]) {
 
 #[test]
 fn every_rpc_client_and_server_stub_fails_cleanly() {
-    // Trace: no spec clause (§29.1 RPC client/server stubs; D-29.5 failure table, owner rulings R13 and 2026-10-27).
+    // Trace: no spec clause (§29.1 RPC client/server stubs; D-29.5 failure table).
     // Without `export` the harness's allocations come from the host allocator and never move
     // libniji's counters: the checks run here.
     if cfg!(feature = "export") {

@@ -1,6 +1,6 @@
 // Specified from spec §7 and its Appendix B list (strfmon, §7.5: phase 8; the catalogs, §7.7–7.8: phase 13). Generated stubs were
 // replaced by real tests of the SAME NAME (see crates/spectest); `cargo xtask stubs` now only
-// checks coverage. rpmatch: milestone 5 (2026-10-04, D-7.9).
+// checks coverage. rpmatch: D-7.9.
 
 //! Translation-layer tests for the exported symbols of spec §7 (35 entries).
 //! Test names keep the exported C name verbatim (`sym_<name>`) for traceability.
@@ -8,7 +8,7 @@
 //! The built-in locales (`C`, `C.UTF-8`) need no files; the named locales are compared with the
 //! reference library in `crates/products/tests/text/locale_products.rs`. Tests that set the global
 //! locale hold [`GLOBAL`] and restore `"C"`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::unwrap_used, clippy::as_conversions, clippy::arithmetic_side_effects, clippy::indexing_slicing, missing_docs)]
 
@@ -94,7 +94,7 @@ fn sym_setlocale() {
     assert!(s::setlocale(-1, c("C").as_ptr()).is_null(), "an unknown category");
 }
 
-/// Repeated queries (answered from the query cache, WL-HOT-LS) follow every change of the
+/// Repeated queries (answered from the query cache) follow every change of the
 /// global locale, including a return to an earlier locale.
 #[test]
 fn sym_setlocale_query_follows_changes() {
@@ -266,7 +266,7 @@ fn sym_nl_langinfo() {
     s::setlocale(LC_CTYPE, c("C.UTF-8").as_ptr());
     assert_eq!(text(s::nl_langinfo(CODESET)), "UTF-8");
     assert_eq!(text(s::nl_langinfo(-5)), "", "unknown items give the empty string");
-    // _NL_LOCALE_NAME(category) = _NL_ITEM(category, 0xffff) (NL-LOCALE-NAME-ABI; perl's perl.h asks it once
+    // _NL_LOCALE_NAME(category) = _NL_ITEM(category, 0xffff) (perl's perl.h asks it once
     // <langinfo.h> defines the macro): the category's name as setlocale(category, NULL) gives it, "POSIX" read
     // back as "C"; "" for LC_ALL and for a category number that does not exist (black-box probes of the reference).
     s::setlocale(LC_ALL, c("POSIX").as_ptr());
@@ -294,7 +294,7 @@ fn sym_nl_langinfo_l() {
         assert_eq!(text(s::nl_langinfo_l(cat << 16 | 0xFFFF, d)), want, "_NL_LOCALE_NAME({cat}) of its duplicate");
     }
     // The objects' `__names` member (struct __locale_struct, offset 128, 13 pointers; <locale.h> shows the structure
-    // complete, NL-LOCALE-NAME-ABI-3): gnulib's localename module reads `__names[category]` directly, so each real
+    // complete): gnulib's localename module reads `__names[category]` directly, so each real
     // category's slot holds the name _NL_LOCALE_NAME gives (black-box probes: the reference's slots match these for C,
     // POSIX, en_US.UTF-8, a mixed object, its duplicate and duplocale(LC_GLOBAL_LOCALE)). LC_ALL's slot is not asserted.
     for (obj, what) in [(m, "a mixed object"), (d, "its duplicate")] {
@@ -656,7 +656,7 @@ fn sym_catclose() {
 }
 
 /// The C locale's answers (`YESEXPR` `^[yY]`, `NOEXPR` `^[nN]`), as the host's glibc gives them
-/// (probed 2026-10-04), globally and as a thread's own locale (D-7.9); NULL is -1 (no
+/// (probed), globally and as a thread's own locale (D-7.9); NULL is -1 (no
 /// response: neither yes nor no).
 #[test]
 fn sym_rpmatch() {
@@ -695,7 +695,7 @@ fn conformance(names: &[&str]) {
 #[test]
 fn langinfo_one_byte_items_are_nul_terminated() {
     // Clauses: s7_4_c_2
-    // LANGINFO-DIFF: the "C"/"POSIX" one-byte items (monetary CHAR_MAX items, week-calendar items,
+    // The "C"/"POSIX" one-byte items (monetary CHAR_MAX items, week-calendar items,
     // measurement) are strings of length 1, as on glibc 2.39 (the program is also run there as a probe).
     conformance(&["s07_langinfo_items"]);
 }
@@ -720,7 +720,7 @@ fn sym_strfmon_l() {
 
 #[test]
 fn cxx_locales_through_the_lc_all_bit() {
-    // Clauses: s7_3_c_1, s7_3_f_0 (NEWLOCALE-LC-ALL-BIT; spec/behaviour/newlocale-mask.md): the
+    // Clauses: s7_3_c_1, s7_3_f_0 (spec/behaviour/newlocale-mask.md): the
     // C++ library starts iostreams and makes std::locale("C"), std::locale("") and named
     // locales through newlocale(1 << LC_ALL, ...); a C++ program, hence the conformance runner.
     conformance(&["s07_newlocale_cxx"]);
@@ -738,7 +738,7 @@ fn ctype_words_follow_uselocale_and_setlocale() {
 
 #[test]
 fn legacy_ctype_objects_give_an_old_binary_the_c_tables() {
-    // LG-6 (spec/behaviour/ctype-objects.md): a program bound to `__ctype_b`, `__ctype_tolower`,
+    // Compat ctype objects (spec/behaviour/ctype-objects.md): a program bound to `__ctype_b`, `__ctype_tolower`,
     // `__ctype_toupper`, `__ctype32_*` and `_obstack` at GLIBC_2.2.5 (COPY relocations, as a binary
     // linked before the `__ctype_*_loc` accessors) reads the "C" tables through them, on the
     // reference and on libniji alike. Needs libc.so.6's compat versions, hence a C program.
@@ -796,7 +796,7 @@ fn latin_round() -> Vec<(i32, u32, u32, i32)> {
 
 #[test]
 fn latin1_wide_answers_after_setlocale() {
-    // WL-REGRESS-2: a compiled UTF-8 LC_CTYPE answers U+0080..U+00FF from a per-view cache filled
+    // A compiled UTF-8 LC_CTYPE answers U+0080..U+00FF from a per-view cache filled
     // on first use (D-7.13). The first call (fill), a second call (cached) and a call after
     // switching to C.UTF-8 and back give the Unicode answers (s5_2_g_0, s5_3_c_0). Runs in a
     // re-executed child with en_US.UTF-8 compiled by the host's `localedef` (without it it says so).
@@ -843,7 +843,7 @@ fn latin1_wide_answers_after_setlocale() {
 /// `LD_DEBUG=trust`, and names the file and the reason.
 #[test]
 fn refused_locale_files_are_reported_once_each() {
-    // no spec clause (TRUSTED-FILES-DESIGN section 5: the LD_DEBUG=trust line; D-X.254, D-X.271).
+    // no spec clause (the LD_DEBUG=trust line; D-X.254, D-X.271).
     use std::os::unix::fs::PermissionsExt;
     const TEST: &str = "refused_locale_files_are_reported_once_each";
     if std::env::var(PROBE).is_ok_and(|v| v == TEST) {

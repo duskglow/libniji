@@ -1,5 +1,4 @@
-//! Threads with TLS in dynamically linked programs (phase 14 DL-15 `DL-TLS-THREADS`,
-//! plan/ph14/design.md §7, R14-8; closes D-22.10's dynamic `EAGAIN`).
+//! Threads with TLS in dynamically linked programs (D-22.10).
 //!
 //! Two layers: (1) the TLS descriptor functions of `csys/src/machine/tlsdesc.S`, called directly
 //! (each variant forced by the caller) by `oracle/tlsdesc_abi.c` through `oracle/tlsdesc_harness.S`:
@@ -48,7 +47,7 @@ fn cc(dir: &Path, args: &[&str]) {
     assert!(o.status.success(), "cc {args:?}: {}", String::from_utf8_lossy(&o.stderr));
 }
 
-/// no spec clause (R14-8; A. Oliva, "Thread-Local Storage Descriptors for IA32 and AMD64/EM64T";
+/// no spec clause (A. Oliva, "Thread-Local Storage Descriptors for IA32 and AMD64/EM64T";
 /// the convention in tlsdesc.S's header): the static and the dynamic descriptor function return the
 /// offset from the thread pointer in `%rax` and change no other general register, no xmm register,
 /// neither MXCSR nor the x87 control word, with the stack 16-byte aligned or off by 8 at the call;
@@ -224,13 +223,13 @@ const LIB_STATIC: &str = "__attribute__((tls_model(\"initial-exec\"))) __thread 
 long *a_get(void) { return a_var; }
 ";
 
-/// A `dlopen`ed library with global-dynamic TLS only (a block made at first access, DL-19).
+/// A `dlopen`ed library with global-dynamic TLS only (a block made at first access).
 const LIB_ON_DEMAND: &str = "__thread long b_var[8] = { 0x4444, 0x4445, 0x4446, 0x4447, 0x4448, 0x4449, 0x444a, 0x444b };
 long *b_get(void) { return b_var; }
 ";
 
 /// Threads mark the static library's block, end, and the library is closed; the on-demand library
-/// opened next takes its module ID (DL-17), and the threads created then (in the ended threads'
+/// opened next takes its module ID, and the threads created then (in the ended threads'
 /// mappings) must each see that library's own image. Exits 0, else a number naming the step.
 const PROG_REUSE: &str = "#define _GNU_SOURCE
 #include <dlfcn.h>
@@ -283,8 +282,8 @@ int main(int argc, char **argv) {
 ";
 
 /// s27_3_c_0 (the block of a module loaded by `dlopen` is allocated on first access), s22_6_c_4
-/// (each thread its own instance): a module made per thread at first access (DL-19) that takes the
-/// ID of an unloaded static-surplus module (DL-17) gives threads created in ended threads' mappings
+/// (each thread its own instance): a module made per thread at first access that takes the
+/// ID of an unloaded static-surplus module gives threads created in ended threads' mappings
 /// its own image, not the old module's block (the reused mapping's area below the thread pointer
 /// is not cleared, D-22.25); on the reference and on libniji, where the ID is checked to be reused.
 #[test]
@@ -326,7 +325,7 @@ fn a_reused_mapping_gets_its_own_block_of_a_module_on_a_reused_id() {
 
 // ------------------------------------------------------------------------------ locale state
 
-// THREAD-SMALL-PARITY: a thread created in an ended thread's mapping starts with its own locale
+// A thread created in an ended thread's mapping starts with its own locale
 // state, never the ended thread's (its class-word table `wclass` included, D-X.203).
 
 /// The first thread selects `C.UTF-8` with `uselocale` (its class words then name that locale's

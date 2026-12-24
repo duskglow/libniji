@@ -1,4 +1,4 @@
-//! ALLOC-FAIL-INJECT (#2020): the test builds' allocation-failure hook
+//! The test builds' allocation-failure hook
 //! (`niji_boundary::selftest::failinject`) fails the allocations a test selects, in both
 //! allocation domains (the internal heap behind the fallible collections, and the caller-owned
 //! `malloc` family), and nothing once it is off.
@@ -21,7 +21,7 @@ fn z(s: &str) -> Vec<u8> {
 
 #[test]
 fn failinject_nth_allocation_fails_once() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test allocation-failure hook).
     let before = failinject::injected();
     failinject::fail_nth(3);
     let a = TryBox::new(1u64);
@@ -37,7 +37,7 @@ fn failinject_nth_allocation_fails_once() {
 
 #[test]
 fn failinject_counts_only_real_allocations() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test allocation-failure hook).
     let mut v: TryVec<u8> = TryVec::with_capacity(16).unwrap();
     failinject::fail_nth(1);
     // Spare capacity covers these: no allocation, so the plan stays armed.
@@ -51,7 +51,7 @@ fn failinject_counts_only_real_allocations() {
 
 #[test]
 fn failinject_size_threshold() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test allocation-failure hook).
     failinject::fail_at_least(4096);
     let small = TryBox::new([0u8; 64]);
     let big: Result<TryVec<u8>, _> = TryVec::with_capacity(4096);
@@ -65,8 +65,8 @@ fn failinject_size_threshold() {
 
 #[test]
 fn failinject_does_not_reach_caller_domain() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT-4: the caller-owned `malloc` family
-    // (`strdup`, `FTSENT` blocks, stdio buffers) is outside the hook's reach, #2101).
+    // Trace: no spec clause (test allocation-failure hook: the caller-owned `malloc` family
+    // (`strdup`, `FTSENT` blocks, stdio buffers) is outside the hook's reach).
     let src = z("dup");
     failinject::fail_at_least(1);
     let p = niji_boundary::selftest::opaque::strdup(src.as_ptr().cast());
@@ -77,7 +77,7 @@ fn failinject_does_not_reach_caller_domain() {
 
 #[test]
 fn failinject_off_again() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test allocation-failure hook).
     failinject::fail_at_least(1);
     assert_eq!(TryBox::new(7u32).err(), Some(Errno::ENOMEM), "armed: everything fails");
     failinject::off();
@@ -97,7 +97,7 @@ fn failinject_off_again() {
 
 #[test]
 fn failinject_plan_is_per_thread() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test allocation-failure hook).
     // The thread and the barriers exist before the plan is armed: spawning allocates.
     let armed = Arc::new(Barrier::new(2));
     let tried = Arc::new(Barrier::new(2));
@@ -119,7 +119,7 @@ fn failinject_plan_is_per_thread() {
 
 #[test]
 fn failinject_reach_global_allocator_not_niji_malloc() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT-3: which allocations the hook reaches).
+    // Trace: no spec clause (test allocation-failure hook: which allocations the hook reaches).
     failinject::fail_at_least(1);
     // Reached: everything that allocates through Rust's global allocator - niji::mem's
     // fallible collections (the fs walkers' and qsort's scratch) and any plain `try_reserve`.

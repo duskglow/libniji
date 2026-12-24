@@ -107,7 +107,7 @@ pub(crate) fn compat_only(name: &str) {
 }
 
 /// A compat-only symbol with a real `sym@VER` binding (D-27.4): `libc.so.6` exports it at the
-/// non-default `VER` only; `libc.a` defines neither `sym` nor the alias `sym@VER` (R15-2, LG-1:
+/// non-default `VER` only; `libc.a` defines neither `sym` nor the alias `sym@VER` (
 /// the `.symver` stubs go into libc.so.6 alone, as glibc's archive has no compat versions); and
 /// a program that names `sym` cannot be linked statically. The logic behind it is tested
 /// in-process (`niji_compat_<sym>`).
@@ -147,7 +147,7 @@ pub(crate) fn resolv_only(name: &str) {
     assert!(root().join("target/niji/libresolv.a").exists(), "the libresolv.a placeholder is missing");
 }
 
-/// A symbol `ld.so` owns (versions.tsv, R14-12, D-27.26): in `libc.a` for the programs libniji
+/// A symbol `ld.so` owns (versions.tsv, D-27.26): in `libc.a` for the programs libniji
 /// starts statically, local in `libc.so.6`, and exported by libniji's `ld.so` as its default
 /// version of the versions.tsv row.
 pub(crate) fn loader_owned(name: &str) {
@@ -202,7 +202,7 @@ fn default_versions() -> &'static BTreeMap<(String, String), String> {
 /// shared object at its default version and defined by its archive (`libm.a`, `libc.a`), except
 /// that a name both shared objects export (`copysign`, `frexp`, `__finite`, ...) is defined by
 /// `libc.a` only: glibc 2.39's `libm.a` does not define those 24 names (black-box `nm` of the
-/// host's archives, LIBC-A-PLACEMENT-2), and a static link with `-lm -lc` takes `libc.a`'s.
+/// host's archives), and a static link with `-lm -lc` takes `libc.a`'s.
 pub(crate) fn math_exported(name: &str) {
     type Product = (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>);
     static PRODUCTS: OnceLock<[Product; 2]> = OnceLock::new();
@@ -261,7 +261,7 @@ pub(crate) fn dynsym_line(name: &str) -> String {
 }
 
 /// A copy of `libc.so.6` in `dir` whose `DT_SONAME` tag is retagged `DT_CHECKSUM`, so a program
-/// linked against it names it by path: libniji's `ld.so` has no library search yet (#4537).
+/// linked against it names this exact copy by path rather than via library search.
 fn libc_by_path(dir: &std::path::Path) -> PathBuf {
     let mut so = std::fs::read(root().join("target/niji/libc.so.6")).expect("libc.so.6");
     let word = |so: &[u8], at: usize, n: usize| so.get(at..at.saturating_add(n)).map_or(0, |b| b.iter().rev().fold(0usize, |v, &x| v.wrapping_shl(8) | usize::from(x)));
@@ -421,11 +421,11 @@ fn needed_libs(obj: &std::path::Path) -> Vec<String> {
     text.lines().filter(|l| l.contains("(NEEDED)")).filter_map(|l| l.split_once('[')).filter_map(|(_, r)| r.split_once(']')).map(|(n, _)| n.to_string()).collect()
 }
 
-/// D-27.29 (ruling #4860): the opt-in's link-stub directory, `target/niji/niji-owner/`. A shared
+/// D-27.29: the opt-in's link-stub directory, `target/niji/niji-owner/`. A shared
 /// object and a program linked with `-L niji-owner -L target/niji -lc` bind `atexit`,
 /// `at_quick_exit` and `pthread_atfork` at `NIJI_OWNER_1` (no `libc_nonshared.a` on the link line)
 /// and need `libc.so.6` once. On the reference, the program is refused at load with a message naming
-/// the node (probe P3, handoff/DL-NONSHARED-OPTOUT.md), never run with a handler unregistered.
+/// the node (probe P-3), never run with a handler unregistered.
 pub(crate) fn owner_opt_in() {
     require_products();
     let niji = niji_nonshared().parent().expect("product directory").to_path_buf();
@@ -469,7 +469,7 @@ pub(crate) fn owner_opt_in() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// D-27.29 (ruling #4861): the libc_nonshared.a notice, off by default. libniji's default archive
+/// D-27.29: the libc_nonshared.a notice, off by default. libniji's default archive
 /// carries neither notice section. Members built with `-DNIJI_NONSHARED_NOTICE` (what
 /// `NIJI_NONSHARED_NOTICE=1 cargo xtask so` passes) make the link editor warn about each
 /// registration taken from the archive, and libniji's `ld.so` with `NIJI_LD_REPORT_NONSHARED=1`
@@ -553,7 +553,7 @@ pub(crate) fn nonshared_notice() {
 /// libniji's `ld.so` and a `libc.so` linker script in `dir` for linking against libniji's
 /// `libc.so.6` by path, the way an installed `libc.so` script does: the C library, libniji's link-time
 /// archive (D-27.28), and the loader for the symbols the ABI places in it (`__libc_stack_end`,
-/// `__tls_get_addr`; R14-12), as needed. Link with `-nodefaultlibs`, the script and `-lgcc`.
+/// `__tls_get_addr`), as needed. Link with `-nodefaultlibs`, the script and `-lgcc`.
 pub(crate) fn niji_link_script(dir: &std::path::Path) -> (PathBuf, PathBuf) {
     require_products();
     let ld = root().join("target/niji/ld-linux-x86-64.so.2");
@@ -566,12 +566,12 @@ pub(crate) fn niji_link_script(dir: &std::path::Path) -> (PathBuf, PathBuf) {
 /// Self-checking conformance programs linked dynamically by the host's compiler: run on the
 /// host's glibc (the oracle), then the same source linked with the host's start files against
 /// libniji's `libc.so.6` (by path, through a `libc.so` script) with libniji's `ld.so` as its
-/// interpreter (design §14, D-27.24; #814): each must exit 0 both ways. The link-time archive
+/// interpreter (D-27.24): each must exit 0 both ways. The link-time archive
 /// `libc_nonshared.a` (`atexit`, `at_quick_exit`, `pthread_atfork`: not in `libc.so.6`'s ABI) is
 /// libniji's (D-27.28), and the link map shows no host C library file on the link line (the start
 /// files `crt1.o`, `crti.o`, `crtn.o` and the compiler's are still the host's). No other shared C library
-/// is named and the loader has no search, so the library that runs is libniji's. A program's `RUN-ARGS`, `RUN-ENV` (distinct
-/// names) and `EXPECT-EXIT` directives apply as in `conformance/run.sh`; any other directive is
+/// is named, so the library that runs is libniji's. A program's argument, environment (distinct
+/// names), and expected-exit directives apply as in `conformance/run.sh`; any other directive is
 /// refused, so a program that needs one is never run here without it.
 pub(crate) fn conformance_dynamic(names: &[&str]) {
     require_products();

@@ -1,9 +1,9 @@
-//! The `double` `exp` quick phase (LIBM-F64-EXP-QUICK, D-10.51, D-10.54; `exp`'s tier 1 since LIBM-F64-EXP-QUICK-WIRE)
+//! The `double` `exp` quick phase (D-10.51, D-10.54; `exp`'s tier 1)
 //! in both builds through the boundary (the FMA build needs the startup dispatch, so its tests live
 //! here; the SSE2 build's own tests are in `niji-math`'s `fast64/quick/tests.rs`). Clause:
 //! s10_0_f_0 (§10.2 exp, D-10.3): every value the quick phase returns is the correctly rounded
 //! `e^x`, so its two builds are bit-identical wherever both answer. Its directed variant
-//! (LIBM-DIRECTED-INPLACE, D-10.94) is checked the same way in each directed rounding direction,
+//! (D-10.94) is checked the same way in each directed rounding direction,
 //! with MXCSR set by the test around the calls.
 
 // Sample generation is bit-level arithmetic on bounded values.
@@ -53,7 +53,7 @@ fn cr(x: f64) -> f64 {
 /// Held while a test needs one build to stay selected (the choice is process-wide).
 static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// The wired entry (LIBM-F64-EXP-QUICK-WIRE, D-10.51) in the SSE2 build: `m::exp` on the operands
+/// The wired entry (D-10.51) in the SSE2 build: `m::exp` on the operands
 /// of a seeded sample whose quick result, rounded without the test, is wrong (found here, so the
 /// test cannot pass vacuously) must return the correctly rounded `e^x` (tier 2 or the accurate
 /// path decides them).
@@ -212,7 +212,7 @@ fn exp_quick_fma_error_within_bound() {
     assert!(worst > 0.0);
 }
 
-/// The accuracy job (LIBM-F64-EXP-QUICK, brief "10^8 per distribution"): `EXP_QUICK_N` operands
+/// The accuracy sweep (10^8 per distribution): `EXP_QUICK_N` operands
 /// (default 10^8) per distribution and build, over the threads available. Ignored in the gate.
 // s10_0_f_0: 0 mismatches against the correctly rounded exp in both builds.
 #[test]
@@ -290,7 +290,7 @@ fn exp_quick_count_loop() {
     eprintln!("count loop: build {build}, {calls} calls, {miss} fallbacks");
 }
 
-// exp2 and exp10 on the quick kernel (LIBM-F64-EXP-FAMILY-QUICK, D-10.64), both builds through the
+// exp2 and exp10 on the quick kernel (D-10.64), both builds through the
 // boundary. s10_0_f_0 (§10.2 exp2/exp10, D-10.3): every answer is the correctly rounded result,
 // within the build's stated bound (`RHO_FAM_FMA`, `RHO_FAM_SSE2`), and the entries agree.
 type FamQuick = fn(f64) -> Option<f64>;
@@ -483,8 +483,8 @@ fn exp_directed_rounds_correctly_in_both_builds() {
     assert!(selftest::set_math_fma(true) || selftest::set_math_fma(false));
 }
 
-/// The accuracy job (LIBM-DIRECTED-INPLACE, brief "10^7 in the three directed modes plus
-/// nearest"): `EXP_DIR_N` operands (default 10^7) per distribution, direction and build, over the
+/// The accuracy sweep (10^7 in the three directed modes plus nearest): `EXP_DIR_N` operands
+/// (default 10^7) per distribution, direction and build, over the
 /// threads available (MXCSR is per thread), each through `m::exp` and the directed quick phase
 /// against niji-math's accurate `exp` in that direction; nearest through `m::exp`. Ignored in
 /// the gate.

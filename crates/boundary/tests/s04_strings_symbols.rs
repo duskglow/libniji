@@ -489,7 +489,7 @@ fn sym_rawmemchr() {
 }
 
 /// s0_6_c0_6_0: `memcpy@GLIBC_2.2.5` permits overlapping arguments (compat-plan.tsv behaviour row
-/// memcpy@GLIBC_2.2.5, LG-2, probe-settled): every overlap gives memmove's result.
+/// memcpy@GLIBC_2.2.5, probe-settled): every overlap gives memmove's result.
 #[test]
 fn compat_memcpy_2_2_5_is_overlap_safe() {
     // Trace: s0_6_c0_6_0 (the old version's overlap contract).
@@ -603,7 +603,7 @@ fn sym___mempcpy_chk() {
 
 #[test]
 fn fam_mempcpy_every_size_class() {
-    // WL-HOT-SEQ: the mempcpy entries share memcpy's size-class kernels; each class boundary,
+    // The mempcpy entries share memcpy's size-class kernels; each class boundary,
     // both alignments and all three entries return d + n and write exactly [d, d + n).
     type Copy = fn(*mut c_void, *const c_void, usize) -> *mut c_void;
     let entries: [(&str, Copy); 3] = [
@@ -970,7 +970,7 @@ fn sym___strcpy_chk() {
 
 #[test]
 fn fam_strncpy_short_kernel_sweep() {
-    // STRNCPY-SHORT: n 0..=72 (every store class of the one-pass entry, its 64-byte limit and the
+    // n 0..=72 (every store class of the one-pass entry, its 64-byte limit and the
     // general path) against text lengths 0..=70 (n < len, n == len, n > len with padding) at
     // source offsets around a page end and destination offsets 0..=3: exactly n bytes are
     // written (the text up to n, then NULs), nothing outside, and d is returned.
@@ -984,9 +984,9 @@ fn fam_strncpy_short_kernel_sweep() {
             let sp = src[at..].as_ptr().cast::<c_char>();
             for n in 0..=72usize {
                 for (doff, f) in (0..4usize).flat_map(|o| (0..5).map(move |f| (o, f))) {
-                    // STRNCPY-FAMILY: f 0 strncpy, 1 stpncpy (returns the end), 2 __strncpy_chk
-                    // with destlen == n (the largest size the check accepts); STPNCPY-ALIAS:
-                    // 3 __stpncpy, 4 __stpncpy_chk with destlen == n (both return the end).
+                    // f: 0 strncpy, 1 stpncpy (returns the end), 2 __strncpy_chk with
+                    // destlen == n (the largest size the check accepts), 3 __stpncpy,
+                    // 4 __stpncpy_chk with destlen == n (both return the end).
                     let mut d = vec![0x5au8; n + 8];
                     let dp = d[doff..].as_mut_ptr().cast::<c_char>();
                     let k = len.min(n);
@@ -1009,7 +1009,7 @@ fn fam_strncpy_short_kernel_sweep() {
 
 #[test]
 fn fam_strncpy_chk_rejects_n_over_destlen() {
-    // STRNCPY-FAMILY: the fortify check comes first, for every n of the one-pass range too.
+    // The fortify check comes first, for every n of the one-pass range too.
     fn over(n: usize) -> i32 {
         let mut b = [0 as c_char; 80];
         s::__strncpy_chk(b.as_mut_ptr(), c"ab".as_ptr(), n, n - 1);
@@ -1024,7 +1024,7 @@ fn fam_strncpy_chk_rejects_n_over_destlen() {
 
 #[test]
 fn fam_stpncpy_chk_rejects_n_over_destlen() {
-    // STPNCPY-ALIAS: __stpncpy_chk's fortify check comes first, for every n of the one-pass range too.
+    // __stpncpy_chk's fortify check comes first, for every n of the one-pass range too.
     fn over(n: usize) -> i32 {
         let mut b = [0 as c_char; 80];
         s::__stpncpy_chk(b.as_mut_ptr(), c"ab".as_ptr(), n, n - 1);
@@ -1039,7 +1039,7 @@ fn fam_stpncpy_chk_rejects_n_over_destlen() {
 
 #[test]
 fn fam_strcpy_short_kernel_sweep() {
-    // STRCPY-SHORT: every length 0..=80 (each copy class of the one-pass kernel, its 64-byte limit
+    // Every length 0..=80 (each copy class of the one-pass kernel, its 64-byte limit
     // and the general path) at source offsets around a page end (the kernel's page rule) and
     // destination offsets 0..=3: strcpy/stpcpy/__strcpy_chk/__stpcpy_chk (exact room) copy the
     // text and its terminator, return the right pointer and write nothing past the terminator.
@@ -1080,7 +1080,7 @@ fn fam_chk_copies_sweep_class_boundaries() {
     // static the child inherits and the child rebuilds the source itself.
     // The children never touch the heap (selftest::in_child): another test thread may hold the
     // allocator's lock at the fork, and a child that then allocates blocks forever while the parent
-    // waits for it (MEMCMP-EQ-24-32-2: this test hung a gate for 45 minutes). `source` is therefore
+    // waits for it. `source` is therefore
     // a stack array, 300 non-zero bytes and a terminator; a child cuts the text with `text[len] = 0`.
     static LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     fn source() -> [u8; 301] {
@@ -1122,7 +1122,7 @@ fn fam_chk_copies_sweep_class_boundaries() {
             s::__strcpy_chk(b.as_mut_ptr().cast(), text.as_ptr().cast(), len);
             0
         });
-        // STRCPY-FAMILY: the direct __stpcpy_chk entry checks the room before any store too.
+        // The direct __stpcpy_chk entry checks the room before any store too.
         aborts(|_| {
             let len = LEN.load(std::sync::atomic::Ordering::Relaxed);
             let mut text = source();
@@ -1236,7 +1236,7 @@ fn sym_strdup() {
 
 #[test]
 fn sym_strdup_every_short_length() {
-    // STRDUP-FAST: copies of 0 to 40 units take the inline short path (up to 16 bytes) or the
+    // Copies of 0 to 40 units take the inline short path (up to 16 bytes) or the
     // kernel; each must hold every unit and the terminator, however the string ends.
     for len in 0..=40usize {
         let text: String = (0..len).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
@@ -1852,4 +1852,4 @@ fn sym___wmemset_chk() {
     });
 }
 
-// opaque-ok: audited in GATE-SPEED-4/5: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.
+// opaque-ok: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.

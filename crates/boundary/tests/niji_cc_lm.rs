@@ -1,4 +1,4 @@
-//! `scripts/niji-cc` links libniji's `libm.a` for `-lm` (GAWK-LM-CHECK-2): a program using the
+//! `scripts/niji-cc` links libniji's `libm.a` for `-lm`: a program using the
 //! maths library links and runs with `-lm`, and without it the maths names stay undefined, as
 //! with the system compiler and glibc (whose `libc.a` does not define them).
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]

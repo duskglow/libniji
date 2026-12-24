@@ -1,4 +1,4 @@
-//! The `double` exp/log fast paths' two builds (MATH-F64-FMA-PATH, D-10.25): the FMA build and
+//! The `double` exp/log fast paths' two builds (D-10.25): the FMA build and
 //! the baseline must return the same results bit for bit, so a random sample goes through both
 //! (forced by `selftest::set_math_fma`) and through the accurate path. Clause: s10_0_f_0 (the
 //! functions are correctly rounded in every build).
@@ -60,7 +60,7 @@ fn exp_and_log_fma_build_matches_baseline_bit_for_bit() {
     let mut ls: Vec<f64> = (0..200_000).map(|_| f64::from_bits(next(&mut s) >> 1)).filter(|x| x.is_finite()).collect();
     ls.extend((0..50_000).map(|_| 1.0 + ((next(&mut s) >> 11) as f64 * 2f64.powi(-53) - 0.5) * 2f64.powi(-((next(&mut s) % 60) as i32))));
     let k = both(m::log, |x| Real::log(x, Rounding::Nearest).0, &ls);
-    // exp10 (LIBM-F64-FAST-KERNELS): uniform over the fast domain, next to the multiples of
+    // exp10: uniform over the fast domain, next to the multiples of
     // log10(2)/64 (tiny reduced arguments) and small magnitudes.
     let l = core::f64::consts::LOG10_2 / 64.0;
     let mut ts: Vec<f64> = (0..200_000).map(|_| (next(&mut s) >> 11) as f64 * 2f64.powi(-53) * 616.0 - 308.0).collect();
@@ -93,7 +93,7 @@ fn both2(xs: &[(f64, f64)]) -> usize {
     checked
 }
 
-// s10_3_c_0, s10_0_g_0: exp2, log2, log10 and pow (LIBM-F64-EXPLOGPOW-TIER: each export with an
+// s10_3_c_0, s10_0_g_0: exp2, log2, log10 and pow (each export with an
 // FMA build) compute the same, correctly rounded result in both builds.
 #[test]
 fn exp2_logb_pow_fma_build_matches_baseline_bit_for_bit() {
@@ -156,7 +156,7 @@ fn sincos_bits(x: f64) -> (u64, u64) {
     (s.to_bits(), c.to_bits())
 }
 
-/// The trig sample (LIBM-F64-TRIG-TIER): every binade of the fast domain [2^-30, 2^20) and beyond
+/// The trig sample: every binade of the fast domain [2^-30, 2^20) and beyond
 /// it on both sides, next to the cell edges k·π/64 ± π/128 and the multiples of π/2 (a few ulps
 /// apart: reduced arguments near zero and cancellations), and both signs.
 fn trig_sample(s: &mut u64) -> Vec<f64> {
@@ -181,7 +181,7 @@ fn trig_sample(s: &mut u64) -> Vec<f64> {
     xs
 }
 
-// s10_3_c_0, s10_0_g_0: sin, cos, tan and sincos (LIBM-F64-TRIG-TIER: each export with an FMA
+// s10_3_c_0, s10_0_g_0: sin, cos, tan and sincos (each export with an FMA
 // build) compute the same, correctly rounded result in both builds.
 #[test]
 fn trig_fma_build_matches_baseline_bit_for_bit() {
@@ -208,7 +208,7 @@ fn trig_fma_build_matches_baseline_bit_for_bit() {
     assert!(selftest::set_math_fma(true));
 }
 
-// s10_3_c_0 (D-10.13), s10_0_g_0: erf and erfc (LIBM-SPECIAL-FAST-TIER-3's in-place paths) give
+// s10_3_c_0 (D-10.13), s10_0_g_0: erf and erfc (in-place fast paths) give
 // the same correctly rounded result in both builds, and in the default environment raise inexact
 // alone (and underflow for a subnormal result), as the accurate path does.
 #[test]
@@ -252,7 +252,7 @@ fn erf_and_erfc_fma_build_matches_baseline_and_raises_inexact_alone() {
     assert!(selftest::set_math_fma(true));
 }
 
-// s10_3_c_0 (D-10.13), s10_0_g_0: erf for |x| < 2^-55 (LIBM-ERF-TINY-F64: c·x rounded by one FMA
+// s10_3_c_0 (D-10.13), s10_0_g_0: erf for |x| < 2^-55 (c·x rounded by one FMA
 // or by integer arithmetic, tools/proofs/erf_tiny_f64.py) in both builds and all four modes against
 // the 384-bit path: every binade of the band with random significands, each binade's ends, the
 // significands either side of 2^53/c (the integer path's switch) and the proof's hard significand
@@ -336,7 +336,7 @@ fn sample(s: &mut u64, count: usize, emax: u64, scale: f64, lo: f64, hi: f64) ->
 }
 
 // s10_0_f_0, s10_0_g_0: every build of expm1/log1p/sinh/cosh/tanh/cbrt computes the same,
-// correctly rounded result (LIBM-F64-EXPM1-HYPER-CBRT-TIER).
+// correctly rounded result.
 #[test]
 fn expm1_log1p_hyperbolic_cbrt_fma_build_matches_baseline_bit_for_bit() {
     if !selftest::set_math_fma(true) {
@@ -365,7 +365,7 @@ fn cexp_bits((x, y): (f64, f64)) -> (u64, u64) {
     (r.re.to_bits(), r.im.to_bits())
 }
 
-// s10_0_f_0, s10_0_g_0: cexp's in-place quick tier (LIBM-CPLX-EXP-TIER, D-10.53) gives the same
+// s10_0_f_0, s10_0_g_0: cexp's in-place quick tier (D-10.53) gives the same
 // pair in both builds, and that pair is the 384-bit route's (correctly rounded) one. Regimes:
 // general, y next to π/2 + kπ (cos y tiny, the bound stays relative), x near the overflow and
 // underflow thresholds (the scaling's range checks), and |y| up to 2^20 (the reduction's range).

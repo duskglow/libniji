@@ -9,7 +9,7 @@
 //! Dispositions and masks are process- or thread-wide, so every test that installs a handler,
 //! blocks a signal or sends one runs in a re-executed child of this binary (`alone`).
 //! `psignal`/`psiginfo` output is compared with the host glibc's, byte for byte.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 

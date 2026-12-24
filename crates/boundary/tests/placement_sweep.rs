@@ -1,9 +1,9 @@
-//! Operand placement as a contract (LAYOUT-PLACEMENT-SWEEP, layout inventory L16, D-X.52): the
+//! Operand placement as a contract (layout inventory L16, D-X.52): the
 //! string kernels whose path depends on where their operands sit in a page (head page tests,
 //! the back-up at a page end) must cost about the same wherever the operands are. A kernel edit
-//! that sends some placements to a slow path (BENCH-CASECMP-ALIGN-2: a page-aligned start took
-//! the generic loop; a pair near a page end took byte steps, 554-1949 instructions where 254
-//! was usual) is invisible to the correctness tests and to a bench at one fixed offset.
+//! that sends some placements to a slow path (e.g. a page-aligned start hitting the generic
+//! loop, or a pair near a page end falling back to byte steps) is invisible to the correctness
+//! tests and to a bench at one fixed offset.
 //!
 //! A static program linked against the products counts its own user-mode instructions
 //! (`perf_event_open`, self-monitoring, as in `libm_fma_select.rs`) over `REPS` calls of each
@@ -36,7 +36,7 @@ const HEAD_MAX: u32 = 32;
 /// Xeon 8151, AVX2 kernels; D-X.52) plus about 10 percent, rounded up to 5. The spreads differ
 /// by kernel: strcmp, strncmp and strncasecmp already take longer paths near a page end
 /// (426, 470 and 527 percent measured), so one K for all would not see a casecmp regression
-/// (280 percent measured; 645 before BENCH-CASECMP-ALIGN-2). Bounds only tighten (owner 11-07).
+/// (280 percent measured). Bounds only tighten.
 const BOUNDS: [(&str, u64, u64); 9] = [
     ("memchr", 115, 110),      // measured 102 / 100
     ("memcmp", 110, 110),      // measured 100 / 100

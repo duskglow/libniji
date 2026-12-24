@@ -657,7 +657,7 @@ fn tz_converts_both_ways() {
         (1970, 1, 1, 1, 0, 0, 4, 0, 0, 3600)
     );
     assert_eq!((tm.abbr_len, &tm.abbr[..3], tm.abbr[3]), (3, &b"CET"[..], 0));
-    // 2026-07-01 12:00:00 UTC is 14:00 CEST.
+    // 1 Jul 2026 12:00:00 UTC is 14:00 CEST.
     assert_eq!(niji_tz_to_local(1_782_907_200, Some(&mut tm)), 0);
     assert_eq!((tm.year, tm.month, tm.day, tm.hour, tm.isdst, tm.utc_offset, tm.abbr_len), (2026, 7, 1, 14, 1, 7200, 4));
     assert_eq!(&tm.abbr[..4], b"CEST");
@@ -793,4 +793,4 @@ fn products_export_the_node_and_pass_the_c_program() {
     products::conformance(&["native_v1"]);
 }
 
-// opaque-ok: audited in GATE-SPEED-4/5: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.
+// opaque-ok: the direct calls here use their results and pass at opt-level 1 and 2 in both pass types; any case LLVM folds goes through selftest::opaque.

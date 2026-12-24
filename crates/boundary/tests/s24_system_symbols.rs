@@ -11,7 +11,7 @@
 //! reference system's), through a C program compiled against it. `ulimit` and `syscall` are
 //! variadic: their fixed-arity targets are tested here and the C entry points in
 //! `conformance/c/s24_variadic.c`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -35,7 +35,7 @@ const ENOENT: i32 = 2;
 const ESRCH: i32 = 3;
 
 /// Whether a conformance program dies by `SIGABRT` (fortify checks): `conformance/c/NAME.c`
-/// with `EXPECT-SIGNAL: 6`.
+/// expecting signal 6.
 fn conformance_dies(name: &str) -> bool {
     conformance(&[name]);
     true
@@ -1257,8 +1257,8 @@ fn sym_vlimit() {
 #[test]
 fn sym_vtimes() {
     let (mut cur, mut child) = (Vtimes::default(), Vtimes::default());
-    // Spin until 50 ms of CPU time (3 units of 1/60 s) were charged, not 50 ms of wall time: on a loaded host
-    // (the 5.10 guest under the parallel gate, 2026-10-08) 50 ms of wall time gave fewer than 2 units. The
+    // Spin until 50 ms of CPU time (3 units of 1/60 s) are charged, not 50 ms of wall time:
+    // under parallel load 50 ms of wall time can yield fewer than 2 units. The
     // wall-time cap only bounds a broken vtimes.
     let spin = std::time::Instant::now();
     loop {

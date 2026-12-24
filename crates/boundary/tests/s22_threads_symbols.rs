@@ -631,7 +631,7 @@ fn sym_niji_compat_pthread_cond_objects() {
 /// s22_5_c_1_2: the old condition variable across libniji's threads, through the products: signal
 /// hands each of 20000 items to one of 4 consumers, broadcast releases 4 waiters for each of 2000
 /// generations, timedwait returns 0 when signalled before its deadline and ETIMEDOUT past it, and
-/// destroy zeroes the word. A lost wakeup hangs the program until its alarm fails it (LG-3, #1167).
+/// destroy zeroes the word. A lost wakeup hangs the program until its alarm fails it.
 #[test]
 fn sym_niji_compat_pthread_cond_threads() {
     conformance(&["s22_compat_condvar"]);
@@ -866,7 +866,7 @@ fn sym___pthread_mutex_unlock() {
 }
 #[test]
 fn mutex_unlock_checks_the_owner_of_checked_types() {
-    // Clauses: s22_4_c_0 (TINY-HOT: the inlined unlock fast path keeps the owner checks). An
+    // Clauses: s22_4_c_0 (the inlined unlock fast path keeps the owner checks). An
     // error-checking or recursive mutex held by this thread: another thread's unlock is EPERM and
     // leaves it held; an unlocked error-checking mutex's unlock is EPERM; a recursive mutex held
     // twice stays held after one unlock.
@@ -919,7 +919,7 @@ fn within_hang_limit(what: &str, f: impl FnOnce() + Send + 'static) {
 
 #[test]
 fn mutex_kinds_exclude_under_contention() {
-    // Clauses: s22_4_c_0 (MUTEX-FAST: the inlined fast paths). Eight threads each take every kind
+    // Clauses: s22_4_c_0 (inlined fast paths). Eight threads each take every kind
     // of plain mutex 4000 times (the recursive one two levels deep, through the nested fast path)
     // and bump a counter with a separate load and store: any lost update (no exclusion) or lost
     // wake-up (a release that does not wake a sleeper) shows as a wrong total or a hang.
@@ -967,7 +967,7 @@ fn mutex_kinds_exclude_under_contention() {
 
 #[test]
 fn mutex_kind_rules_on_the_fast_paths() {
-    // Clauses: s22_4_c_0 (MUTEX-FAST). Relock by the owner: EDEADLK (error-checking), one more level
+    // Clauses: s22_4_c_0. Relock by the owner: EDEADLK (error-checking), one more level
     // (recursive, trylock too); trylock of a held mutex: EBUSY; a recursive mutex is released only
     // by its last unlock; an error-checking one unlocked twice: EPERM.
     const EPERM: i32 = 1;

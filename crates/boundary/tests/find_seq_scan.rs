@@ -1,10 +1,10 @@
-//! The pair scanner behind `memmem` (and the regex literal prefilter), FIND-SEQ-AVX2 (D-4.28):
+//! The pair scanner behind `memmem` (and the regex literal prefilter, D-4.28):
 //! `memmem` against a naive search for every needle length 1..=64, every haystack length 0..=300,
 //! the match at the edges of every 16- and 32-byte block (and no match), at six alignments, with
 //! decoys that match the first byte, the last byte, or both without the middle; and with the
 //! haystack ending on the last byte of a page whose next page is unmapped (a load across the page
 //! would fault). Both paths (SSE2, and AVX2 where the CPU has it).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use std::sync::{Mutex, MutexGuard};

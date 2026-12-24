@@ -1,4 +1,4 @@
-//! Which execution path a regex search takes (RE-SEARCH-3). The paths are counted under the
+//! Which execution path a regex search takes. The paths are counted under the
 //! `selftest` feature (`niji::pattern::regex::paths`); this test pins the path for the
 //! patterns that matter (both sed patterns, a back-reference, a translate table, a backward
 //! range), so that a later merge cannot silently drop a fast path. One test function: the
@@ -44,14 +44,14 @@ fn run(b: &mut regex_t, subject: &str, start: i32, range: i32) -> (Vec<Path>, i3
 
 #[test]
 fn the_expected_execution_path_runs() {
-    // no spec clause: pins the internal execution path of each search shape (RE-SEARCH-3).
+    // no spec clause: pins the internal execution path of each search shape.
     let line = "word 100037 /usr/lib/word/1.so";
     let n = line.len() as i32;
     // sed 's/([a-z]+) ([0-9]+)/\2:\1/': a one-pass program; the DFA finds the span and the
-    // one-pass walk collects the groups (the RE-SEARCH merge fix).
+    // one-pass walk collects the groups.
     let mut swap = compile("([a-z]+) ([0-9]+)", POSIX_EXTENDED, false);
     assert_eq!(run(&mut swap, line, 0, n), (vec![Path::SpanOnePass, Path::GnuEngine], 0), "swap");
-    // An optional grouped iteration (`ENTER` with its skip and group fused in, REGCOMP-SCOPE-COST-2):
+    // An optional grouped iteration (`ENTER` with its skip and group fused in):
     // still one-pass, and the walk leaves the loop by the skip after the last `a`.
     let mut star = compile("(a)*b", POSIX_EXTENDED, false);
     assert_eq!(run(&mut star, "xaab", 0, 4), (vec![Path::SpanOnePass, Path::GnuEngine], 1), "star");

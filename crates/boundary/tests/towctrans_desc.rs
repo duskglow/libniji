@@ -1,4 +1,4 @@
-//! TOWCTRANS-DESC (D-5.8): `towctrans` with the `toupper` or `tolower` descriptor of the
+//! D-5.8: `towctrans` with the `toupper` or `tolower` descriptor of the
 //! thread's locale (or of the `locale_t` it is given) answers exactly what `towupper` and
 //! `towlower` answer, for every code point, in `"C"`, `"C.UTF-8"` and (when the host has it)
 //! `en_US.UTF-8`, through `towctrans`, `__towctrans`, `towctrans_l` and `__towctrans_l`; a

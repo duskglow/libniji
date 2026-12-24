@@ -1,4 +1,4 @@
-//! LOCALE-CTYPE-L: the `_l` ctype family reads the locale object's own view and tables. Each class
+//! The `_l` ctype family reads the locale object's own view and tables. Each class
 //! function, each case map and `iswctype_l` answer for a `locale_t` what the plain function
 //! answers when that locale is the thread's (`uselocale`), in `"C"`, `"C.UTF-8"` and (when the
 //! host has it) `en_US.UTF-8`, both through the `_l` form and its `__*_l` alias, while the thread
@@ -6,7 +6,7 @@
 //! argument fails); the object follows `newlocale` over a base, `duplocale` and the global locale
 //! (`LC_GLOBAL_LOCALE`, null).
 //!
-//! Also the locale files' trust verdict (D-X.254, TRUSTED-FILES-DESIGN F4-F6): `Glue::map` of an
+//! Also the locale files' trust verdict (D-X.254, F4-F6): `Glue::map` of an
 //! archive or category file that fails it is as the file absent, and the alias table and charmaps
 //! (F7, F9) are mapped as they are.
 #![no_builtins]
@@ -236,7 +236,7 @@ fn global_and_null_locale_name_the_global_locale() {
 }
 
 /// Trace: no spec clause (libniji trust boundary for the locale archive and category files;
-/// TRUSTED-FILES-DESIGN F4-F6, D-X.253). A file that fails the verdict is as the file absent
+/// F4-F6, D-X.253). A file that fails the verdict is as the file absent
 /// (`ENOENT`: the locale is not installed), a FIFO is refused by its type without a wait, the
 /// real user's own file is used, and the plain (alias table, charmap) map is not judged.
 #[test]

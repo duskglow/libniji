@@ -215,12 +215,12 @@ fn in_child(name: &str, body: fn() -> bool) {
 
 #[test]
 fn a_signal_handler_inside_the_dfa_keeps_both_answers() {
-    // Clauses: no spec clause (D-14.12 busy word, D-14.13 store; plan row RX-T2-1).
+    // Clauses: no spec clause (D-14.12 busy word, D-14.13 store).
     in_child("a_signal_handler_inside_the_dfa_keeps_both_answers", || single_threaded(signal_body));
 }
 
 #[test]
 fn a_forked_child_keeps_its_own_correct_dfa_store() {
-    // Clauses: no spec clause (D-14.13 store; plan row RX-T2-1).
+    // Clauses: no spec clause (D-14.13 store).
     in_child("a_forked_child_keeps_its_own_correct_dfa_store", fork_body);
 }

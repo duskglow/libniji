@@ -1,4 +1,4 @@
-//! The dependency list (`--list`, `ldd`, `LD_TRACE_LOADED_OBJECTS`; DL-8, D-27.16): the search
+//! The dependency list (`--list`, `ldd`, `LD_TRACE_LOADED_OBJECTS`; D-27.16): the search
 //! of program start, printed instead of run.
 
 use niji_ld::arch::{Arch, Native};
@@ -39,15 +39,15 @@ fn hex16(v: u64) -> [u8; 16] {
     out
 }
 
-/// `ld.so --list PROGRAM` and `LD_TRACE_LOADED_OBJECTS` (ld.so(8), design §19, DL-8): find and map
+/// `ld.so --list PROGRAM` and `LD_TRACE_LOADED_OBJECTS` (ld.so(8)): find and map
 /// (through [`map::load`]) every object the program needs, breadth first in `DT_NEEDED` order, each
 /// once, and write one line per object as `ldd` shows them; nothing is relocated or run. The lines
 /// are written once the walk is complete. A dependency that is not found is a `NAME => not found`
 /// line (status 0) when tracing; with `strict` (`--list`) it is the loader's error on stderr, nothing
-/// on stdout, status 127, as the reference's `ld.so --list` does (DL-8 probe). The interpreter's
+/// on stdout, status 127, as the reference's `ld.so --list` does (probed). The interpreter's
 /// line is listed only when an object names the interpreter in `DT_NEEDED` (libniji's own
 /// libraries name it last), at its breadth-first place; a program with no `DT_NEEDED` is
-/// `statically linked`, status 0 (DL-TRACE-INTERP probe, spec/behaviour/dynlink.md). `invoked` is
+/// `statically linked`, status 0 (probed, spec/behaviour/dynlink.md). `invoked` is
 /// the loader's own path when it was run as a program, `None` when the kernel started it.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -92,7 +92,7 @@ pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: O
         write_all(1, b"\tstatically linked\n");
         exit(0)
     }
-    // The cache, once (R14-3 (a): `<prefix>/etc/ld.so.cache`); unreadable or inconsistent = none.
+    // The cache, once (`<prefix>/etc/ld.so.cache`); unreadable or inconsistent = none.
     let cache = read_cache();
     let ctx = env.ctx(cache.as_ref().map(|(_, c)| c).into());
     let mut objs: Table<Obj, INLINE> = Table::new(Obj::default());
@@ -128,7 +128,7 @@ pub(super) fn list(env: &List<'_>, prog: &'static [u8], strict: bool, invoked: O
         }
         let chain = chain.get(..depth).unwrap_or(&[]);
         // libniji's own libraries run only under this loader: each names it after its own
-        // DT_NEEDED entries, where the reference's libc and libm name theirs (DL-TRACE-INTERP probe).
+        // DT_NEEDED entries, where the reference's libc and libm name theirs (probed).
         let own = me != 0 && objs.get(me).is_some_and(|o| !o.file.is_empty() && niji_ld::search::pinned(o.name));
         for name in d.needed().flatten().chain(core::iter::once(Native::INTERP.as_bytes()).filter(|_| own)) {
             objs.reserve(count.wrapping_add(1)).unwrap_or_else(|_| fail(name, b"cannot allocate memory\n"));

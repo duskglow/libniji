@@ -1,5 +1,5 @@
 //! `setlocale(cat, "POSIX")` asked again for the locale a category already has costs what
-//! `setlocale(cat, "C")` costs (SETLOCALE-POSIX-ATTR). `"POSIX"` selects the built-in locale that
+//! `setlocale(cat, "C")` costs. `"POSIX"` selects the built-in locale that
 //! reports itself as `"C"` (s7_1_c_p1), and a category whose current name is the name asked for is
 //! not looked up again (s7_2_c_4). Comparing the name as given with the reported `"C"` missed that
 //! check on every call: the whole locale was rebuilt, compared and copied under the lock (about
@@ -90,7 +90,7 @@ int main(void) {
 #[test]
 fn setlocale_posix_again_costs_what_c_costs() {
     // Trace: s7_2_c_4 (a category already named so is not looked up again) and s7_1_c_p1 ("POSIX"
-    // is the built-in "C"); the bound is a cost property (SETLOCALE-POSIX-ATTR).
+    // is the built-in "C"); the bound is a cost property.
     let products = std::env::var_os("NIJI_PRODUCTS").map_or_else(|| root().join("target/niji"), PathBuf::from);
     assert!(products.join("libc.a").exists(), "the products are missing: run `cargo xtask so`");
     let dir = root().join("target/test-scratch/setlocale_posix_repeat").join(format!("{}", std::process::id()));
@@ -136,7 +136,7 @@ fn setlocale_posix_again_costs_what_c_costs() {
     }
     // "C" again is answered from the query cache like the query itself: it may add only the
     // name's own handling (its length, the no-change compare made inline), never a library call
-    // for the compare or the locked path's frame (SETLOCALE-C-ROWS: those were 20-35 per call).
+    // for the compare or the locked path's frame.
     for (what, query, asked) in [("LC_CTYPE", q, c), ("LC_ALL", all_q, all_c)] {
         assert!(
             asked <= query + NAME_EXTRA * CALLS,

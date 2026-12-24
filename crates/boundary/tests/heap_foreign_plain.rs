@@ -1,4 +1,4 @@
-//! The plain route of a foreign thread's heap calls (HEAP-FOREIGN-PAIR, D-X.139): in a process
+//! The plain route of a foreign thread's heap calls (D-X.139): in a process
 //! another C library started (this test process), `heap::DEBUG` holds `FOREIGN`, and while no
 //! debugging is on the debugging paths call the heap directly with the thread's cache word found
 //! once. That route must still zero `calloc`'s block, and must not be taken once debugging is on

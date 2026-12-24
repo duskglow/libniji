@@ -1,14 +1,14 @@
-//! `strcasecmp`/`strncasecmp` with the AVX2 and SSE2 kernels (CASECMP-K1, CASECMP, D-4.14, D-5.6): byte-identical to
-//! the path of before (both strings measured, `ctype::compare_folded`) on every input.
+//! `strcasecmp`/`strncasecmp` with the AVX2 and SSE2 kernels (D-4.14, D-5.6): byte-identical to
+//! the measured path (both strings measured, `ctype::compare_folded`) on every input.
 //!
-//! Each test runs on every path: the AVX2 kernel (where the CPU has it), the SSE2 kernel (CASECMP)
-//! and the measured one (forced through `selftest::set_casecmp_kernel`). The reference is the pre-change export body, written out
+//! Each test runs on every path: the AVX2 kernel (where the CPU has it), the SSE2 kernel
+//! and the measured one (forced through `selftest::set_casecmp_kernel`). The reference is the measured export body, written out
 //! here, and an independent naive loop; both must agree with the export. Inputs cover every
 //! alignment of the first string in a 32-byte window against eight of the second's, every length up to 80, every position of the first
 //! difference, bytes just outside `A`-`Z` (`@ [ \` {`), bytes of 128 and above, a second string
 //! that is shorter, embedded bound `n` values around the difference, and strings that end at the
 //! last byte of a page whose next page is unmapped.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use std::cmp::Ordering;
@@ -46,7 +46,7 @@ fn measured(v: &[u8], n: usize) -> &[u8] {
     &v[..end]
 }
 
-/// The export body before CASECMP-K1 on the bytes `va`, `vb` the strings hold (C locale).
+/// The reference measured comparison on the bytes `va`, `vb` the strings hold (C locale).
 fn before(va: &[u8], vb: &[u8], n: usize) -> c_int {
     match niji::ctype::compare_folded(measured(va, n), measured(vb, n), locale::current()) {
         Ordering::Less => -1,
@@ -94,7 +94,7 @@ const PAIRS: [(u8, u8); 16] = [
 
 #[test]
 fn casecmp_equals_the_path_of_before_at_every_alignment_pair_length_and_difference() {
-    // Clauses: s4_3_c_1 (CASECMP-K1).
+    // Clauses: s4_3_c_1.
     let _g = level();
     for kernel in paths() {
         assert!(selftest::set_casecmp_kernel(kernel));
@@ -164,7 +164,7 @@ fn next(state: &mut u64) -> u64 {
 
 #[test]
 fn casecmp_equals_the_path_of_before_on_random_mixed_text() {
-    // Clauses: s4_3_c_1 (CASECMP-K1). Seeded; letters, the bytes beside them, digits, and bytes
+    // Clauses: s4_3_c_1. Seeded; letters, the bytes beside them, digits, and bytes
     // of 128 and above, in pairs that differ only in case at random bytes and in random ones.
     let _g = level();
     const ALPHA: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@[`{ 0189_";
@@ -218,7 +218,7 @@ fn put(base: usize, v: &[u8]) {
 
 #[test]
 fn casecmp_never_reads_past_the_pages_holding_the_strings_or_the_bound() {
-    // Clauses: s4_3_c_1 (CASECMP-K1). Both strings end on the last byte of a page whose next page
+    // Clauses: s4_3_c_1. Both strings end on the last byte of a page whose next page
     // is unmapped, at every pair of lengths (every pair of page offsets): equal up to case,
     // differing in the last byte, one a prefix of the other; and strncasecmp on text with NO
     // terminator whose bound is the page end.
@@ -280,7 +280,7 @@ fn fenced() -> [niji_kernel::mem::Region; 3] {
 
 #[test]
 fn casecmp_reads_neither_neighbour_page_nor_the_bytes_before_the_strings_at_any_start_offset() {
-    // Clauses: s4_3_c_1 (BENCH-CASECMP-ALIGN-2). Each string lies in one page whose neighbours on both
+    // Clauses: s4_3_c_1. Each string lies in one page whose neighbours on both
     // sides are unmapped, starting at page offsets near the page start (page-aligned included) and
     // near the page end, every pair: the block that ends at a page end and starts before the strings
     // stays in their pages, and what lies before the strings (NUL before a, a non-letter before b)
@@ -328,7 +328,7 @@ fn casecmp_reads_neither_neighbour_page_nor_the_bytes_before_the_strings_at_any_
 
 #[test]
 fn casecmp_is_right_on_long_text_across_a_page_boundary_inside_the_strings() {
-    // Clauses: s4_3_c_1 (CASECMP-K1). The 64-byte steps and the 32-byte and byte steps next to a
+    // Clauses: s4_3_c_1. The 64-byte steps and the 32-byte and byte steps next to a
     // page end: strings of 300 bytes starting just before the end of the first of two mapped pages
     // (the third is unmapped), against copies at other offsets, with a difference at every position.
     let _g = level();
@@ -381,10 +381,10 @@ fn casecmp_is_right_on_long_text_across_a_page_boundary_inside_the_strings() {
 
 #[test]
 fn casecmp_takes_the_kernel_for_ascii_and_the_measured_path_for_bytes_of_128_and_up() {
-    // Clauses: s4_3_c_1 (CASECMP-K1, CASECMP). With a kernel (SSE2 always, AVX2 where present) the
+    // Clauses: s4_3_c_1. With a kernel (SSE2 always, AVX2 where present) the
     // kernel decides plain-ASCII calls (a counter, self-test builds); a byte of 128 or more at the
     // difference sends the call down the measured path; with no kernel forced nothing reaches one.
-    // The kernel also decides when the deciding bytes are letters (STRCASECMP-SHORT-2): a kernel
+    // The kernel also decides when the deciding bytes are letters: a kernel
     // that sent those to the measured path would give the same answers, only slower.
     let _g = level();
     let (a, b) = (b"Hello World, this is a longer ASCII line\0", b"hELLO wORLD, THIS IS A LONGER ascii line\0");
@@ -404,8 +404,8 @@ fn casecmp_takes_the_kernel_for_ascii_and_the_measured_path_for_bytes_of_128_and
             assert_eq!((k1 - k0, m1 - m0), (0, 4), "no kernel forced: every call takes the measured path");
         } else {
             assert_eq!((k1 - k0, m1 - m0), (3, 1), "kernel {kernel} for ASCII (letters deciding too), measured path for 0xC9 vs 0xE9");
-            // An ASCII difference or end in any block of any step is decided by the kernel itself
-            // (PERF-STRCASECMP-SSE2): a stop index placed too early lands on equal bytes, which the
+            // An ASCII difference or end in any block of any step is decided by the kernel itself:
+            // a stop index placed too early lands on equal bytes, which the
             // kernel hands to the measured path: right answers, but slow, so it is counted here.
             for p in 0..140 {
                 let mut x = vec![b'q'; p];
@@ -431,7 +431,7 @@ fn casecmp_takes_the_kernel_for_ascii_and_the_measured_path_for_bytes_of_128_and
 
 #[test]
 fn casecmp_keeps_the_error_and_zero_bound_behaviour() {
-    // Clauses: s4_3_c_1 (CASECMP-K1). n = 0 compares nothing, so even NULL is equal; a bound
+    // Clauses: s4_3_c_1. n = 0 compares nothing, so even NULL is equal; a bound
     // shorter than the difference sees only the equal prefix.
     let _g = level();
     for kernel in paths() {

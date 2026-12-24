@@ -8,9 +8,9 @@
 // the products export (§12.13).
 // Pending: `cuserid` (§17, it needs the user database), `popen`/`pclose` and `_IO_popen`
 // (§18): the products do not export them yet.
-// The phase 15 libio internals (F32, D-12.15) are specified (IO-VTABLES): `_IO_sungetc` and the
-// two jump tables (R15-3), and the 69 internals with no public signature plus `_IO_proc_open`/
-// `_IO_proc_close` as fixed-failure stubs (ruling #1064, `libio_stub`).
+// The libio internals (D-12.15) cover `_IO_sungetc`, the two jump tables, and the 69 internals
+// with no public signature plus `_IO_proc_open`/`_IO_proc_close` as fixed-failure stubs
+// (`libio_stub`).
 // The C0.5 cases of the fortified printf forms (a bound larger than the object whose result
 // fits, an empty object, `%n` in a read-only wide format) are in
 // conformance/c/s12_symbols_printf_chk.c.
@@ -50,7 +50,7 @@
 //! public functions under their old names (§12.13) and reuse those functions' checks; the
 //! open-streams list and the libio data objects are checked in children, and from C by
 //! `s12_symbols_libio.c`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -620,7 +620,7 @@ fn getc_forms(f: GetC, locked: bool) {
     assert_eq!(waits(fp, |fp| assert_eq!(f(fp), EOF)), locked, "the stream lock, an empty window on a buffer (STDIO-6)");
     assert_eq!(x::fclose(fp), 0);
     read_front(f, locked);
-    // PUTC-FRONT: a read window the program widened past the data. The locked forms validate
+    // A read window the program widened past the data. The locked forms validate
     // under the lock (the test harness has several threads) and refuse the bytes past the
     // engine's end of data; the general path answers EOF with the indicator.
     let fp = open(&tmp_with("getc-widened", b"abc"), "r");
@@ -631,7 +631,7 @@ fn getc_forms(f: GetC, locked: bool) {
         assert_eq!((f(fp), f(fp)), (ch(b'b'), ch(b'c')));
         assert_eq!(f(fp), EOF, "no byte past the data");
     } else {
-        // GETC-PUTC-FASTPATH (D-12.19): the `_unlocked` forms trust the window as the program
+        // D-12.19: the `_unlocked` forms trust the window as the program
         // left it (validated at the refill, not per call), as header-inline `getc` reads it: a
         // byte the program placed in its own buffer just past the data is taken. With the
         // window put back at its end, the refill path answers EOF.
@@ -648,7 +648,7 @@ fn getc_forms(f: GetC, locked: bool) {
     assert_eq!(x::fclose(fp), 0);
 }
 
-/// The read front path (STDIO-2, D-12.19): bytes taken from the published read window are the
+/// The read front path (D-12.19): bytes taken from the published read window are the
 /// engine's, through pushback, repositioning, a switch to output, end of input and a wide
 /// stream; a crafted `FILE` is refused (`EBADF`) and nothing is read through it.
 fn read_front(f: GetC, locked: bool) {
@@ -687,7 +687,7 @@ fn read_front(f: GetC, locked: bool) {
     assert_eq!(x::fgetwc(fp), wint_t::MAX, "the byte was consumed: WEOF at end of input");
     assert_eq!(x::fclose(fp), 0);
     // An unbuffered stream reads one byte per refill: its window never holds a byte ahead
-    // (GETC-PUTC-FASTPATH; spec §12.5 setvbuf `_IONBF`).
+    // (spec §12.5 setvbuf `_IONBF`).
     let fp = open(&tmp_with("getc-unbuf", b"xyz"), "r");
     assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
     for &b in b"xyz" {
@@ -703,7 +703,7 @@ fn read_front(f: GetC, locked: bool) {
 
 /// [`front_crafted`] for input: a copy of a stream's words whose `_codecvt` names a fake record
 /// (its buffer the caller's), or a copy that keeps the original's record, is refused. With
-/// `trusted` (the getc fast path with no lock to take, GETC-PUTC-FASTPATH, D-12.19; spec §12.5,
+/// `trusted` (the getc fast path with no lock to take, D-12.19; spec §12.5,
 /// no spec clause for the misuse itself), an open window in the program's own `FILE` words is
 /// the program's: its byte is returned; the refused cases are those that reach a buffer
 /// boundary (an empty window: the refill validates the record).
@@ -740,7 +740,7 @@ fn read_crafted(f: impl Fn(*mut FILE) -> c_int, trusted: bool) {
         assert_eq!(f(copy.as_mut_ptr().cast()), EOF, "another FILE's record: refused");
         assert_eq!(errno::get(), EBADF);
     }
-    // The same with an empty window on a named buffer (the refill path, STDIO-6): refused, and
+    // The same with an empty window on a named buffer (the refill path): refused, and
     // nothing read into the fake record's buffer.
     fake[at(core::mem::offset_of!(FILE, _IO_read_ptr))] = v + 64;
     fake[at(core::mem::offset_of!(FILE, _IO_read_end))] = v + 64;
@@ -757,7 +757,7 @@ fn read_crafted(f: impl Fn(*mut FILE) -> c_int, trusted: bool) {
     assert_eq!(x::fclose(fp), 0);
     victim[0] = 0;
     // The stream's own read window set past its (caller's) buffer, onto guard bytes: never a
-    // byte read from past the buffer (STDIO-2).
+    // byte read from past the buffer.
     let mut mem = vec![b'G'; 64];
     let fp = open(&tmp_with("getc-bound", b"abcdefgh"), "r");
     assert_eq!(x::setvbuf(fp, mem.as_mut_ptr().cast(), IOFBF, 32), 0);
@@ -793,10 +793,10 @@ fn putc_forms(f: PutC, locked: bool) {
     assert_eq!(t.read(), b"A\xfez");
     // The `_unlocked` forms take the trusted fast path here (a test process never runs alone).
     front_corners(|fp, s| s.iter().all(|&b| f(ch(b), fp) == ch(b)), !locked);
-    // PUTC-FRONT: a write window the program widened past the buffer. The locked forms validate
+    // A write window the program widened past the buffer. The locked forms validate
     // under the lock and refuse the bytes past the buffer; the general path writes them, so
     // every byte arrives. The `_unlocked` forms trust the window as the program left it
-    // (GETC-PUTC-FASTPATH, D-12.19: validated at the flush, not per call), as header-inline
+    // (D-12.19: validated at the flush, not per call), as header-inline
     // `putc` does, so past the buffer they would store into memory the program named: not run.
     if locked {
         let fp = open(&t, "w");
@@ -830,14 +830,14 @@ fn fgets_forms(f: Fgets, locked: bool) {
     assert!(f(p, 8, fp).is_null() && x::feof(fp) != 0, "end of file before any byte");
     assert_eq!(x::fclose(fp), 0);
     fgets_pieces(f);
-    // The front path (STDIO-2): a crafted FILE is refused, nothing read past the buffer.
+    // The front path: a crafted FILE is refused, nothing read past the buffer.
     read_crafted(|fp| {
         let mut b = [0 as c_char; 2];
         if f(b.as_mut_ptr(), 2, fp).is_null() { EOF } else { c_int::from(b[0] as u8) }
     }, false);
 }
 
-/// `fgets` takes a line from the buffer in pieces (STDIO-FGETS): every line split, at every
+/// `fgets` takes a line from the buffer in pieces: every line split, at every
 /// buffering mode, refill boundary and caller size, as reading byte by byte splits it; then
 /// `ungetc`, `rewind` and `ftell` around it, the line-buffered streams flushed before each read
 /// of an unbuffered stream (also inside one line), a read error inside a line, a wide stream.
@@ -896,7 +896,7 @@ fn fgets_pieces(f: Fgets) {
     assert_eq!(x::fclose(fp), 0);
     assert_eq!(x::fclose(out), 0);
     // A read error after some bytes is NULL with the error indicator set; the bytes stay in the
-    // buffer, unterminated (the reference; STDIO-EOF-PARTIAL-REFERENCE).
+    // buffer, unterminated (matches the reference).
     let fp = script(Script { data: b"ab".to_vec(), step: 1, fail: true, ..Script::default() });
     assert!(f(p, 100, fp).is_null() && x::ferror(fp) != 0, "NULL on the error after some bytes");
     assert!(f(p, 100, fp).is_null(), "the error before any byte");
@@ -1013,7 +1013,7 @@ fn lock_free_elsewhere(fp: *mut FILE) -> bool {
     .unwrap()
 }
 
-/// STDIO-MT-FPUTS: a locked form's front path with other threads alive (this binary has them),
+/// A locked form's front path with other threads alive (this binary has them),
 /// the uncontended lock fused with the copy: the bytes in order, the lock released after each
 /// call, and recursive under the caller's own `flockfile` (free only after its `funlockfile`).
 fn front_lock_pins(t: &Tmp, put: impl Fn(*mut FILE, &core::ffi::CStr) -> bool) {
@@ -1052,7 +1052,7 @@ fn fputs_forms(f: Fputs, locked: bool) {
     assert_eq!(x::fclose(fp), 0);
 }
 
-/// The `fputs` leaf (FPUTS-FUSE, D-12.19, §12.5): around a 64-byte buffer (64 bytes, one more, a
+/// The `fputs` leaf (D-12.19, §12.5): around a 64-byte buffer (64 bytes, one more, a
 /// 65-byte text) every byte reaches the file once, in order (when a full buffer is written out is
 /// the engine's, not asserted); a line-buffered stream writes a line at its newline only.
 fn fputs_fuse_corners(f: Fputs) {
@@ -1080,7 +1080,7 @@ fn fputs_fuse_corners(f: Fputs) {
     fputs_nbf_writes(f);
 }
 
-/// The output direct path (FPUTS-NBF, D-12.19, §12.5): unbuffered and line-buffered streams write
+/// The output direct path (D-12.19, §12.5): unbuffered and line-buffered streams write
 /// the same bytes at the same calls as the engine (the file's length after each call), a text
 /// longer than the buffer included; a failing write (`/dev/full`) returns EOF and sets the error
 /// indicator in both policies, and the stream stays usable.
@@ -1143,7 +1143,7 @@ fn fread_forms(f: Fread, locked: bool) {
     fread_direct_fd(f);
 }
 
-/// The `fread` front path (STDIO-2, D-12.19): reads of 1..=40 bytes, inside the published read
+/// The `fread` front path (D-12.19): reads of 1..=40 bytes, inside the published read
 /// window or straddling its end, at a small caller's buffer and the default one, are the
 /// engine's byte for byte, position included; pushback and the lock; a crafted `FILE` is
 /// refused and nothing is read past the stream's buffer.
@@ -1186,7 +1186,7 @@ fn fread_pieces(f: Fread) {
     }, false);
 }
 
-/// The `fread` direct path (FREAD-BIG): a request at least as large as the buffer with nothing
+/// The `fread` direct path: a request at least as large as the buffer with nothing
 /// read ahead goes from the backing into the caller's buffer as the engine reads it: the bytes,
 /// the count, the position (no read-ahead past it), a stream left idle by a seek, end of file
 /// and the error indicator inside the direct reads, and the backing calls asked for (a short
@@ -1246,7 +1246,7 @@ fn fread_big(f: Fread) {
     }
 }
 
-/// The `fread` direct path on a descriptor (FREAD-DIRECT): the position after a direct read is
+/// The `fread` direct path on a descriptor: the position after a direct read is
 /// the one later reads and seeks build on (a refill, a seek back into bytes read before it and a
 /// re-read return the file's bytes; `ftell` and the descriptor agree), and a read error inside
 /// the direct path sets the error indicator, not end of file, with the read's errno.
@@ -1360,8 +1360,8 @@ fn fwrite_forms(f: Fwrite, locked: bool, high: c_int) {
     assert_eq!(waits(fp, |fp| assert_eq!(f(b"ef".as_ptr().cast(), 1, 2, fp), 2)), locked, "the stream lock");
     assert_eq!(x::fclose(fp), 0);
     assert_eq!(t.read(), b"abcdef");
-    // Every small length through the front path's inline copy (WL-HOT-CUT), as 1 x len and len x 1;
-    // past 32 bytes the leaf's two 32-byte pieces, past 64 the general copy (FWRITE-FRONT). The
+    // Every small length through the front path's inline copy, as 1 x len and len x 1;
+    // past 32 bytes the leaf's two 32-byte pieces, past 64 the general copy. The
     // ~6.5 KB also cross the buffer's end at many lengths (a full window: the general path).
     let fp = open(&t, "w");
     let mut want = Vec::new();
@@ -1375,7 +1375,7 @@ fn fwrite_forms(f: Fwrite, locked: bool, high: c_int) {
     assert_eq!(x::fclose(fp), 0);
     assert_eq!(t.read(), want, "the bytes of every small write");
     // Arguments that name no bytes (a NULL buffer, `size * n` past the address space): no element,
-    // nothing stored, `errno` set; the stream stays usable (FWRITE-FRONT: the leaf's error exit).
+    // nothing stored, `errno` set; the stream stays usable (the leaf's error exit).
     let fp = open(&t, "w");
     for (p, size, n) in [(null(), 1, 5), (b"ab".as_ptr().cast(), usize::MAX, 2)] {
         errno::set_raw(0);
@@ -1472,7 +1472,7 @@ fn window_states(put: &impl Fn(*mut FILE, &[u8]) -> bool) {
 /// words whose `_codecvt` names a fake record (a copy of the real one, the word before it
 /// included, but its buffer the caller's), or a copy that keeps the original's genuine record,
 /// is refused (`EBADF`) by the front and the general path alike, and nothing is written. With
-/// `trusted` (the putc fast path with no lock to take, GETC-PUTC-FASTPATH, D-12.19; no spec
+/// `trusted` (the putc fast path with no lock to take, D-12.19; no spec
 /// clause for the misuse itself), an open window in the program's own `FILE` words is the
 /// program's: the byte goes where they point, as header-inline `putc` puts it.
 fn front_crafted(put: &impl Fn(*mut FILE, &[u8]) -> bool, trusted: bool) {
@@ -1513,7 +1513,7 @@ fn front_crafted(put: &impl Fn(*mut FILE, &[u8]) -> bool, trusted: bool) {
     assert_eq!(x::fclose(fp), 0);
     assert_eq!(t.read(), b"a", "nothing written into the original stream");
     // The stream's own window words set past its (caller's) buffer: refused or contained, never
-    // a byte written past the buffer (STDIO-2).
+    // a byte written past the buffer.
     let mut mem = vec![0u8; 64];
     let fp = open(&t, "w");
     assert_eq!(x::setvbuf(fp, mem.as_mut_ptr().cast(), IOFBF, 32), 0);
@@ -1565,7 +1565,7 @@ fn getdelim_forms(f: Getdelim) {
     }
     assert_eq!(x::fclose(fp), 0);
     delim_front(f);
-    // PERF-GETLINE-SHORT: the same records through the SSE2 build of the fused front path (the
+    // The same records through the SSE2 build of the fused front path (the
     // kernels are correct under either build, so other tests running meanwhile are unaffected).
     let had_avx2 = niji_boundary::selftest::set_kernel_avx2(true);
     niji_boundary::selftest::set_kernel_avx2(false);
@@ -1895,7 +1895,7 @@ fn puts_forms(test: &str, f: extern "C" fn(*const c_char) -> c_int) {
     if let Some(out) = with_stdio(test, "stdout", b"", || f(c"ab".as_ptr()) >= 0 && f(c"".as_ptr()) >= 0) {
         assert!(out.ends_with(b"ab\n\n"), "the text and a newline on stdout: {out:?}");
     }
-    // FPUTS-FUSE (D-12.19, §12.5): with the caller locking, the lock-free front path puts the text
+    // D-12.19, §12.5: with the caller locking, the lock-free front path puts the text
     // and its newline in the open window; each newline right after its text, nothing between.
     let (s62, s63) = ([b'x'; 62], [b'y'; 63]);
     let front = || {
@@ -2418,7 +2418,7 @@ fn sym_flockfile() {
 
 #[test]
 fn fam_flockfile_excludes_under_contention() {
-    // Clauses: s12_9_c_0 (MUTEX-FAST: the stream lock's depth is owner-only). Eight threads each
+    // Clauses: s12_9_c_0 (the stream lock's depth is owner-only). Eight threads each
     // take a stream's lock two levels deep 3000 times and bump a counter with a separate load and
     // store; a lost update or a lost wake-up shows as a wrong total or a hang (120 s detector).
     let fp = x::tmpfile();
@@ -2576,10 +2576,10 @@ fn fmemopen_probe_lines(tag: &str, fo: FmemOpen) -> Vec<String> {
     out
 }
 
-// no spec clause: compat-plan.tsv behaviour row fmemopen@GLIBC_2.2.5 (LG-2; probe-settled).
+// no spec clause: compat-plan.tsv behaviour row fmemopen@GLIBC_2.2.5 (probe-settled).
 #[test]
 fn compat_fmemopen_2_2_5_follows_the_record() {
-    // Trace: no spec clause (compat-plan.tsv behaviour row fmemopen@GLIBC_2.2.5; LG-2).
+    // Trace: no spec clause (compat-plan.tsv behaviour row fmemopen@GLIBC_2.2.5).
     let record = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/behaviour/compat.glibc.txt")).unwrap();
     let lines = [
         fmemopen_probe_lines("fmemopen@GLIBC_2.2.5", x::niji_compat_fmemopen),
@@ -3006,7 +3006,7 @@ fn fam_flockfile_copied_file_takes_no_lock() {
 
 #[test]
 fn fam_lockfile_direct_path_on_library_threads() {
-    // FILE-LOCK-3D: the direct lock path needs a thread the library set up (the test threads here
+    // The direct lock path needs a thread the library set up (the test threads here
     // are not), so the C program runs it: standard streams at first use, nesting, ftrylockfile
     // and funlockfile from other threads, a byte copy of a FILE.
     conformance(&["s12_stdio_lockfile"]);
@@ -3014,7 +3014,7 @@ fn fam_lockfile_direct_path_on_library_threads() {
 
 #[test]
 fn fam_front_locked_path_on_library_threads() {
-    // STDIO-MT-FPUTS: the fused locked front path of fputs and fwrite needs a thread the library
+    // The fused locked front path of fputs and fwrite needs a thread the library
     // set up (the test threads here are not), so the C program runs it with a second thread
     // alive: bytes and order, the lock free after a call, nesting under flockfile, a holder
     // waited for.
@@ -3097,8 +3097,8 @@ fn sym_fwide() {
     puts("a", fp);
     assert!(x::fwide(fp, 0) < 0, "fixed by the first byte operation");
     assert_eq!(x::fclose(fp), 0);
-    // A stream in memory an earlier stream used starts clean: undecided, no indicators (STDIO-3;
-    // since D-12.31 a closed stream's memory goes back to the allocator, which hands it out again).
+    // A stream in memory an earlier stream used starts clean: undecided, no indicators
+    // (D-12.31: a closed stream's memory goes back to the allocator, which hands it out again).
     for _ in 0..8 {
         let fp = x::tmpfile();
         assert_eq!((x::fwide(fp, 0), x::feof(fp), x::ferror(fp)), (0, 0, 0), "a fresh stream");
@@ -3381,7 +3381,7 @@ fn sym__IO_file_fopen() {
 fn sym__IO_file_init() {
     libio_stub(x::_IO_file_init, x::LIBIO_STUB_ZERO);
 }
-/// The fixed-failure libio stubs (s12_13_c_0, ruling #1064): every call returns the fixed
+/// The fixed-failure libio stubs (s12_13_c_0): every call returns the fixed
 /// result, and nothing changes behind any of the six argument registers (each points into one
 /// guard buffer, which also holds a byte stream's worth of a fake `FILE`), nor `errno`.
 fn libio_stub(f: extern "C" fn(usize, usize, usize, usize, usize, usize) -> isize, want: isize) {
@@ -3397,7 +3397,7 @@ fn libio_stub(f: extern "C" fn(usize, usize, usize, usize, usize, usize) -> isiz
     assert_eq!(errno::get(), 1234, "errno changed");
     assert!(guard.iter().all(|&b| b == 0xA5), "stub wrote through an argument");
 }
-/// `_IO_file_jumps`/`_IO_wfile_jumps` (R15-3): of the manifest size, all zero (never called
+/// `_IO_file_jumps`/`_IO_wfile_jumps`: of the manifest size, all zero (never called
 /// through) and in read-only memory, as the reference's are (spec/behaviour/compat-libio.md).
 fn jump_table(t: &'static [u8; 168]) {
     assert_eq!(core::mem::size_of_val(t), 168);
@@ -4414,7 +4414,7 @@ fn sym_rewind() {
 
 #[test]
 fn sym_rewind_keeps_the_read_window() {
-    // Clauses: s12_8_c_1, s12_8_c_4 (D-12.22, owner ruling 2026-10-10, COMPAT-5): once the
+    // Clauses: s12_8_c_1, s12_8_c_4 (D-12.22, COMPAT-5): once the
     // stream knows its offset (a first seek), a seek inside the bytes read ahead reuses them: a
     // byte changed in the file behind the stream is not re-read, and the descriptor ends at the
     // window's end even if the caller moved it.
@@ -4457,7 +4457,7 @@ fn sym_rewind_keeps_the_read_window() {
 
 #[test]
 fn sym_ftell_answers_from_the_known_offset() {
-    // Clauses: s12_8_c_1 (D-12.22 FTELL-CACHE): once the stream knows its offset, ftell answers
+    // Clauses: s12_8_c_1 (D-12.22): once the stream knows its offset, ftell answers
     // without asking the kernel, so a descriptor moved under the stream does not show (the
     // reference library's probe f21612fa); after fflush gave read-ahead back, and at end of
     // input, it asks the kernel again.
@@ -4482,7 +4482,7 @@ fn sym_ftell_answers_from_the_known_offset() {
 
 #[test]
 fn sym_ftell_known_offset_counts_the_wide_pushback() {
-    // Clauses: s12_8_c_1 (D-12.22 FTELL-CACHE, SEEKWIN-4): with the offset known, a wide stream's
+    // Clauses: s12_8_c_1 (D-12.22): with the offset known, a wide stream's
     // ftell is still before the characters given back, by their encoded length.
     let t = tmp_with("ftell-cache-wide", "a\u{263A}b".as_bytes());
     let fp = utf8(&t, "r");
@@ -4497,7 +4497,7 @@ fn sym_ftell_known_offset_counts_the_wide_pushback() {
 
 #[test]
 fn sym_ftell_known_offset_while_writing() {
-    // Clauses: s12_8_c_1 (D-12.22 FTELL-CACHE): a stream writing at a known offset answers from
+    // Clauses: s12_8_c_1 (D-12.22): a stream writing at a known offset answers from
     // it (a descriptor moved under it does not show), but an append stream asks for the end
     // (probe 27220349984e: 3 and 6, glibc and libniji).
     let t = tmp_with("ftell-cache-write", b"hello");
@@ -4517,7 +4517,7 @@ fn sym_ftell_known_offset_while_writing() {
 
 #[test]
 fn sym_fseek_in_window_drops_the_wide_pushback() {
-    // Clauses: s12_8_c_1 (D-12.22 STDIO-SEEKWIN): an in-window fseek on a wide stream drops the
+    // Clauses: s12_8_c_1 (D-12.22): an in-window fseek on a wide stream drops the
     // characters given back (probe 27220349984e: ftell 3, then 'd').
     let t = tmp_with("seekwin-wide", b"abcdef");
     let fp = utf8(&t, "r");
@@ -5005,7 +5005,7 @@ fn child_report(o: &std::process::Output) -> String {
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
 mod no_heap {
-    //! printf allocates nowhere the reference does not (PRINTF-NO-HEAP; spec §12.6, `s12_6_f_2`: a
+    //! printf allocates nowhere the reference does not (spec §12.6, `s12_6_f_2`: a
     //! formatted-output call fails with `ENOMEM` only where it needs memory).
     //!
     //! Probe record (glibc 2.39, a C program run with a malloc replacement that counts calls, then

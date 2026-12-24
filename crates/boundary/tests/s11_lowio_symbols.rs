@@ -10,7 +10,7 @@
 //! `ioctl`, `mremap` and their aliases) are tested through their fixed-arity targets here and
 //! through real C varargs in `conformance/c/s11_variadic.c`. Aborts run in re-executed copies
 //! of this binary.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -105,7 +105,7 @@ fn file(tag: &str, content: &[u8]) -> (Tmp, c_int) {
 
 /// A memory file (memfd) holding `content`, for the durability calls (`fsync`, `fdatasync`,
 /// `syncfs`, `msync`, `sync_file_range`): on the target file system they wait for the journal and
-/// with it every dirty page of a parallel build (GATE-FSYNC: ~100 s each under gate load). What
+/// with it every dirty page of a parallel build (~100 s each under heavy I/O load). What
 /// the tests check - the call reaches the kernel, its result and its errors - is the same on any
 /// regular file; a memfd's sync returns at once.
 fn mem_file(tag: &CStr, content: &[u8]) -> c_int {
@@ -293,8 +293,7 @@ fn check_write(write: extern "C" fn(*mut c_void) -> c_int) {
 fn check_fsync(fsync: extern "C" fn(c_int, *mut c_void) -> c_int) {
     // A memory file, not one under the target directory: on ext4 (data=ordered) an fsync of a
     // 4-byte file waits for the journal commit and with it every other dirty file on the disk.
-    // Measured on Zen 1 host (FLAKES-6): 8 s with 4 GB dirty, 39 s under a 12 GB write, and in gates
-    // over 60 s (sym_fsync and sym_fdatasync took 100 s in the same run). The library's part -
+    // Under heavy writeback an ext4 fsync can stall for tens of seconds. The library's part -
     // queue, run, status words - is the same on any descriptor; a memfd's fsync returns at once.
     let fd = s::memfd_create(c"aio_fsync".as_ptr(), 1);
     assert!(fd >= 0, "memfd_create: errno {}", errno::get());
@@ -2016,7 +2015,7 @@ fn sym_select() {
 }
 
 /// Linux 5.10 refuses `sendfile` from a regular file into a pipe (`EINVAL`; the reference on
-/// that kernel gives the same, probed 2026-10-05); later kernels transfer. Whether this kernel
+/// that kernel gives the same, probed); later kernels transfer. Whether this kernel
 /// refuses it: one byte of `fd` into a pipe of its own.
 fn sendfile_to_pipe_refused(fd: i32) -> bool {
     let (r, w) = pipe();
@@ -2097,7 +2096,7 @@ fn sym_sync() {
         return;
     }
     // SYS_sync issued once and success returned, under a seccomp trap instead of the machine-wide
-    // writeback (GATE-FSYNC-2); no test makes a real sync().
+    // writeback; no test makes a real sync().
     sync_trap::check("sym_sync");
 }
 

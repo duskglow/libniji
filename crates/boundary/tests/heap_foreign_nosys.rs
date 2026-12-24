@@ -1,4 +1,4 @@
-//! D-X.60 (HEAP-FOREIGN-TB-SPEED): in a process the runtime did not start (this test process:
+//! D-X.60: in a process the runtime did not start (this test process:
 //! another C library made every thread block), a thread's heap cache word lives in the thread
 //! registry, and the heap finds it there by thread pointer alone: a warm `malloc`/`free` makes no
 //! system call (a `gettid` per operation roughly doubled the time of a foreign thread's heap
@@ -34,7 +34,7 @@ fn strict_pairs() -> i32 {
 
 #[test]
 fn foreign_thread_warm_malloc_free_make_no_system_call() {
-    // Trace: no spec clause (D-X.60, HEAP-FOREIGN-TB-SPEED: a foreign thread's heap cache word,
+    // Trace: no spec clause (D-X.60: a foreign thread's heap cache word,
     // found without a system call).
     // One live block of each class, so that no slab of the warm cache empties in the child.
     let keep: Vec<_> = SIZES.iter().map(|&n| mem::malloc(n)).collect();

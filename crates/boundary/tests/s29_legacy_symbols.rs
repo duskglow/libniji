@@ -328,7 +328,7 @@ symbol!(sym_xdr_ypstat, "xdr_ypstat", "29", "2.2.5", r##""##);
 symbol!(sym_xdr_ypupdate_args, "xdr_ypupdate_args", "29", "2.2.5", r##""##);
 symbol!(sym_xdr_ypxfrstat, "xdr_ypxfrstat", "29", "2.2.5", r##""##);
 symbol!(sym_xdrmem_create, "xdrmem_create", "29", "2.2.5", r##""##);
-// §29.1 record and stdio streams (LG-13), against spec/behaviour/xdr_streams.glibc.txt.
+// §29.1 record and stdio streams, against spec/behaviour/xdr_streams.glibc.txt.
 // The callbacks are C functions over the test thread's own pipe (a thread-local, so no pointer
 // is read here); bytes cross through the memcpy export.
 #[allow(clippy::unwrap_used, clippy::as_conversions, clippy::arithmetic_side_effects, unreachable_pub)]

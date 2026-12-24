@@ -1,5 +1,5 @@
-//! `ld.so`'s `dlopen` (phase 14 DL-16a `DL-DLOPEN-LOAD`; plan/ph14/dl-16-dlopen.md §1, §3, §4;
-//! D-27.34). The C library's `dlopen` reaches [`entry`] through `StartInfo::dlopen` with the name,
+//! `ld.so`'s `dlopen` (D-27.34). The C library's `dlopen` reaches [`entry`] through
+//! `StartInfo::dlopen` with the name,
 //! the mode and its caller's return address.
 //!
 //! * **State.** One [`Loader`] in a private anonymous mapping made at the first call (nothing at
@@ -7,21 +7,21 @@
 //!   sees it (the start-time objects read again from their memory images, as `link` read them),
 //!   their lookup views, the link-map nodes (the public `struct link_map` prefix first), the global
 //!   scope, and two arenas (paths, dependency lists) that grow by generations never moved
-//!   ([`Arena`], DL-PROCESS-OBJECTS). A new set is linked in with one Release
-//!   store; `dlclose` ([`close_entry`], DL-17) unlinks what it unloads.
+//!   ([`Arena`]). A new set is linked in with one Release
+//!   store; `dlclose` ([`close_entry`]) unlinks what it unloads.
 //! * **Locks.** The writer lock [`CALL`], re-entrant for its owner (a constructor may call
 //!   `dlopen`), held for the whole call; inside it [`STATE`] while the call changes the loader's
-//!   state, which `fork` waits for (DL-16c). `STATE` is released before any IFUNC resolver or
+//!   state, which `fork` waits for. `STATE` is released before any IFUNC resolver or
 //!   constructor runs. Readers take neither (`super::readers`); the lock order is written at [`CALL`].
 //! * **A new set.** The name is found (the caller's object as requester), every object of the set
 //!   is opened, checked ([`niji_ld::dlopen::check`]), identified by (`st_dev`, `st_ino`) and
 //!   mapped; versions are checked; pass 1 of the relocation resolves every reference of the whole
-//!   set without running foreign code; only then pass 2 runs the IFUNC resolvers (ruling #5125), the
+//!   set without running foreign code; only then pass 2 runs the IFUNC resolvers, the
 //!   RELRO pages are protected, the set is published, and the constructors run in
 //!   `init::init_order`. Any failure before publication unmaps every new object and leaves the
 //!   loader as it was, with one dlerror text set.
 //!
-//! * **Unloading** (DL-17, design in handoff/DL-DLCLOSE.md; probe `== close`). `dlclose` drops one
+//! * **Unloading** (probe `== close`). `dlclose` drops one
 //!   open; an object stays while it is initial, `nodelete`, open, pinned by a pending C++
 //!   `thread_local` destructor ([`pin_entry`]), or reachable from such an object through its
 //!   dependencies and its relocations' bindings ([`live_set`]). The others run their
@@ -55,7 +55,7 @@ use niji_ld::{init, map, start};
 
 /// The object tables' entries in place (their generation 0: the link-map nodes in `ld.so`'s data,
 /// the object records, the readers' table, the lock-held lists and the stack scratch). Past it each
-/// table grows by generations ([`OBJ_GENS`], DL-PROCESS-OBJECTS part 2, audit HL-3): memory is the
+/// table grows by generations ([`OBJ_GENS`]): memory is the
 /// only bound on the objects a process holds. The start-time objects stay below it (the start
 /// writes their nodes before any loader exists).
 pub(super) const CAP: usize = 512;
@@ -78,20 +78,20 @@ impl From<Rel> for usize {
         ix(r.0)
     }
 }
-/// One `dlopen` adds any number of new objects (DL-DLOPEN-NEW-OBJECTS): its per-object tables
+/// One `dlopen` adds any number of new objects: its per-object tables
 /// ([`Binds`], [`Ctors`], the pass-2 marks, the dependency edges and the init walk, the new TLS
 /// modules) hold their first [`INLINE`] entries in place and spill to a mapping beyond that,
 /// reserved before anything is published; the only failure left is that mapping's,
 /// `<file>: cannot allocate memory`.
 const NO_MEMORY: &[u8] = b": cannot allocate memory";
-/// [`Found::Full`]'s text when an arena cannot grow (DL-PROCESS-OBJECTS: memory is the only bound).
+/// [`Found::Full`]'s text when an arena cannot grow (memory is the only bound).
 const NO_ROOM: &[u8] = b"cannot allocate memory";
 /// Dependency edges between one call's new objects held in place (a set of a few dozen objects
 /// has a few hundred).
 const EDGES_INLINE: usize = 256;
 /// The path arena's bytes in place (its generation 0, in the loader's mapping); later generations
 /// double, each mapped at its first use and never moved: the paths of every object the process holds
-/// (DL-PROCESS-OBJECTS, audit HL-5). `l_name`, `dlpi_name` and `dli_fname` point into it.
+/// `l_name`, `dlpi_name` and `dli_fname` point into it.
 const NAMES: usize = 128 * 1024;
 /// Generations of the path arena past the one in place (its offsets fit 32 bits: 4 GiB of paths,
 /// past the mappings the kernel lets a process hold for that many objects).
@@ -451,7 +451,7 @@ impl<T: Copy> MapStack<T> {
 /// `SHN_ABS` (ELF gABI): an absolute symbol, not moved by the load bias.
 const SHN_ABS: u16 = 0xfff1;
 
-/// The object records (`Obj` or `Object`) as two copies (DL-PROCESS-OBJECTS part 2): the published
+/// The object records (`Obj` or `Object`) as two copies: the published
 /// ones in never-moved generations (generation 0 the array in place), which [`View`] reads without
 /// a lock, and, once the process holds more than [`CAP`] objects, a contiguous lock-held copy of
 /// every record, which the relocator and the lookups take as one slice. Within [`CAP`] the array in
@@ -555,9 +555,9 @@ struct Uniq<'a> {
     table: &'a mut Unique,
     syms: &'a [Object<'static>],
     start: &'a [usize],
-    /// A `dlopen`'s record of its relocations' bindings (DL-17); `None` for a lookup (`dlsym`).
+    /// A `dlopen`'s record of its relocations' bindings; `None` for a lookup (`dlsym`).
     binds: Option<&'a mut Binds>,
-    /// The namespace whose entries count (DL-22), and the nodes that say which namespace a
+    /// The namespace whose entries count, and the nodes that say which namespace a
     /// definer is in: each namespace has its own table (the entries of one table, filtered).
     space: u16,
     nodes: &'a Nodes,
@@ -565,7 +565,7 @@ struct Uniq<'a> {
     tag: u64,
 }
 
-/// The bindings one `dlopen`'s relocations made (DL-17): per new object (index - `base`), a row of
+/// The bindings one `dlopen`'s relocations made: per new object (index - `base`), a row of
 /// `width` words with a bit per object it bound to (`CAP` bits while the set ends within [`CAP`]).
 struct Binds {
     base: usize,
@@ -643,7 +643,7 @@ struct Node {
     /// The mapped range [`lo`, `hi`): which object a caller address is in.
     lo: Cell<usize>,
     hi: Cell<usize>,
-    /// Direct `dlopen` calls holding it (saturating, DL-17 reads it).
+    /// Direct `dlopen` calls holding it (saturating, read by `dlclose`).
     opens: Cell<u32>,
     /// Pending C++ `thread_local` destructors of any thread registered with an address in it
     /// ([`pin_entry`], spec s1_2_c_6): it stays loaded while any is left.
@@ -652,7 +652,7 @@ struct Node {
     nodelete: Cell<bool>,
     /// In the global scope.
     global: Cell<bool>,
-    /// Its link-map namespace (DL-22, D-27.110; 0 the base one): in the padding before `deps`.
+    /// Its link-map namespace (D-27.110; 0 the base one): in the padding before `deps`.
     ns: Cell<u16>,
     /// Its dependencies (indices), a span of the dependency arena.
     deps: Cell<(u32, u32)>,
@@ -664,18 +664,18 @@ struct Node {
     fini: Cell<[u64; 3]>,
     /// A `dlopen`ed object's read-only file mapping (address, length), which its `Obj` reads.
     file: Cell<(usize, usize)>,
-    /// A `dlopen`ed object's reservation (base, span): what DL-17 (and a failed attempt) unmaps.
+    /// A `dlopen`ed object's reservation (base, span): what `dlclose` (and a failed attempt) unmaps.
     reserve: Cell<(u64, u64)>,
     /// A `dlopen`ed object: the root of the call that loaded it, whose local scope it was relocated
     /// with (`RTLD_NEXT` and `RTLD_DEFAULT` from it search that scope, probe P-5); itself once that
     /// root is unloaded.
     root: Cell<u32>,
     /// The objects its relocations bound to outside itself (indices), a span of the dependency
-    /// arena: they stay loaded while it does (DL-17, probe `== close` C-3).
+    /// arena: they stay loaded while it does (probe `== close` C-3).
     binds: Cell<(u32, u32)>,
-    /// `dlclose` (or the exit) is running its finalisers (DL-17).
+    /// `dlclose` (or the exit) is running its finalisers.
     finalising: Cell<bool>,
-    /// Unloaded (DL-17): out of the chain, the scopes and the readers' table; its memory is
+    /// Unloaded: out of the chain, the scopes and the readers' table; its memory is
     /// unmapped and the slot reusable once `freed`.
     gone: Cell<bool>,
     freed: Cell<bool>,
@@ -698,14 +698,14 @@ struct Loader {
     /// The namespace's `STB_GNU_UNIQUE` table (plan §2): the first definition bound for a (name,
     /// version) is every later binding's.
     unique: UnsafeCell<Unique>,
-    /// The namespace the `dlopen` or `dlmopen` in progress loads into (DL-22; 0 otherwise): the
+    /// The namespace the `dlopen` or `dlmopen` in progress loads into (0 otherwise): the
     /// objects it matches by name or file are this namespace's and the shared ones ([`Loader::shared`]).
     space: Cell<u16>,
     /// `dlopen`ed objects whose constructors started, in that order (destructors run backwards).
     n_log: AtomicUsize,
     log: UnsafeCell<Spill<u32, CAP>>,
     global: UnsafeCell<Spill<usize, CAP>>,
-    /// The link-map nodes: the first [`CAP`] in [`NODES`] (DL-23), then the directory of their
+    /// The link-map nodes: the first [`CAP`] in [`NODES`], then the directory of their
     /// later generations.
     nodes: Nodes,
     objs: Recs<Obj<'static>>,
@@ -731,13 +731,13 @@ struct Loader {
     /// `__niji_thread_walk`'s address once looked up (0: not yet).
     thread_walk: Cell<usize>,
     /// The C library's object index once the first load into a namespace other than the base one
-    /// looked it up (0: not yet, or none; index 0 is the program): [`Loader::shared`] (DL-22).
+    /// looked it up (0: not yet, or none; index 0 is the program): [`Loader::shared`].
     libc: Cell<usize>,
     /// `__niji_owner_unload`'s address once looked up (0: not yet).
     owner_unload: Cell<usize>,
-    /// The TLS module IDs of `dlopen`ed modules (DL-17: an unloaded module's ID is reused).
+    /// The TLS module IDs of `dlopen`ed modules (an unloaded module's ID is reused).
     ids: UnsafeCell<ltls::ModuleIds>,
-    /// The free bits of module IDs past the ones `ids` holds (DL-PROCESS-OBJECTS part 3), grown by
+    /// The free bits of module IDs past the ones `ids` holds, grown by
     /// the `dlopen` that takes such an ID ([`tls_room_past`]).
     ids_more: UnsafeCell<Wide<u64>>,
     /// Unloaded objects still mapped: (index, whether the reader parity flipped since it was
@@ -756,7 +756,7 @@ struct Loader {
     publish_seq: Cell<u64>,
     /// Monotonic non-zero tag assigned to each `load_set` attempt's pending `STB_GNU_UNIQUE` rows.
     unique_tag: Cell<u64>,
-    /// The program's `$ORIGIN` (DL-RUNPATH, [`program_origin`]): `origin[..origin_len]`, published
+    /// The program's `$ORIGIN` ([`program_origin`]): `origin[..origin_len]`, published
     /// once (`origin_len` 0: not known); `origin_tried` once looked up.
     origin_tried: Cell<bool>,
     origin_len: AtomicUsize,
@@ -859,7 +859,7 @@ const _: () = assert!(size_of::<Node>().is_multiple_of(8) && core::mem::align_of
 pub(super) const MODS_HEAD: usize = 16;
 const _: () = assert!((MODS_HEAD * 5 * 8).is_multiple_of(64));
 
-/// The storage of every link-map node (DL-23): in `ld.so`'s own zero-filled data rather than in the
+/// The storage of every link-map node: in `ld.so`'s own zero-filled data rather than in the
 /// loader's mapping, so the start fills the start-time objects' public `struct link_map` prefix
 /// ([`start_node`]) for the debugger rendezvous before any `dlopen`, and a node's address (an
 /// object's handle and link map) is the same from the start to the exit. Only the pages the start
@@ -898,7 +898,7 @@ fn gen0_nodes() -> &'static [Node; CAP] {
     unsafe { &*core::ptr::with_exposed_provenance::<[Node; CAP]>(nodes_base()) }
 }
 
-/// The loader's view of the link-map nodes (DL-PROCESS-OBJECTS part 2): the first [`CAP`] in
+/// The loader's view of the link-map nodes: the first [`CAP`] in
 /// [`NODES`], then generations never moved ([`Gens`]), so a node's address (a handle, a link map)
 /// stays valid for the process. Accessed only via shared `&Node` references (interior mutability)
 /// so writers under `STATE` never alias lock-free readers. All-zero is the view with no later
@@ -972,7 +972,7 @@ pub(super) fn start_name(k: usize) -> usize {
     unsafe { core::ptr::with_exposed_provenance::<usize>(at).read() }
 }
 
-/// The start's link map of start-time object `k` (DL-23; [`super::link`], before any `dlopen`, one
+/// The start's link map of start-time object `k` ([`super::link`], before any `dlopen`, one
 /// thread): its public prefix, with `l_prev` = `prev` (the previous link map's address, 0 for the
 /// program's) and no `l_next` yet ([`link_next`]). `name` is a NUL-terminated string kept for the
 /// process's lifetime. The node's address, or 0 when `k` is past the nodes ([`CAP`]).
@@ -986,7 +986,7 @@ pub(super) fn start_node(k: usize, l_addr: usize, name: usize, l_ld: usize, prev
     core::ptr::from_ref(node).expose_provenance()
 }
 
-/// Link `next` after start-time node `k` (DL-23, [`super::link`], one thread).
+/// Link `next` after start-time node `k` ([`super::link`], one thread).
 pub(super) fn link_next(k: usize, next: usize) {
     if let Some(p) = gen0_nodes().get(k) {
         p.l_next.store(next, Release);
@@ -1079,9 +1079,9 @@ impl Reentrant {
     }
 }
 
-// Lock order (plan/ph14/dl-16-dlopen.md §4, one rule for every story): the loader's writer lock
-// [`CALL`] -> its state lock [`STATE`] -> DL-15's thread-list lock (`thread::list_lock`) -> the
-// loader arena's lock (DL-19's dynamic blocks; the dlerror records take none) -> the C library's
+// Lock order: the loader's writer lock [`CALL`] -> its state lock [`STATE`] -> the thread-list
+// lock (`thread::list_lock`) -> the loader arena's lock (dynamic TLS blocks; the dlerror records
+// take none) -> the C library's
 // internal locks (heap, stdio, ...). A constructor runs holding `CALL` only, so it may call
 // `malloc`, stdio, `pthread_create` and the loader itself (both locks are re-entrant); `fork`'s
 // prepare step takes `STATE` before every library lock (`crate::fork::lock_all`). Readers take no
@@ -1115,7 +1115,7 @@ pub(super) struct View {
 }
 
 /// Run `f` over the published objects without the writer lock (D-27.1), counted as a reader in
-/// [`readers::read_section`](super::readers::read_section) (DL-17): nothing it may reach is
+/// [`readers::read_section`](super::readers::read_section): nothing it may reach is
 /// unmapped or its slot reused before it leaves. `f` must not wait for another thread. The process's
 /// first loader call builds the loader's state under [`STATE`] (the lock every state change holds;
 /// taking it without [`CALL`] keeps the lock order, as `fork` does); `None` when it cannot be
@@ -1228,7 +1228,7 @@ impl View {
         self.find_spaces(&mut pred)
     }
 
-    /// The chains of the namespaces past the base one (DL-22), in id order.
+    /// The chains of the namespaces past the base one, in id order.
     #[cold]
     #[inline(never)]
     fn find_spaces(&self, pred: &mut impl FnMut(usize) -> bool) -> Option<usize> {
@@ -1305,7 +1305,7 @@ impl View {
     }
 
     /// Object `i`'s mapped range [lo, hi).
-    /// Node `i`'s link-map namespace (DL-22, `dlinfo(RTLD_DI_LMID)`).
+    /// Node `i`'s link-map namespace (`dlinfo(RTLD_DI_LMID)`).
     pub(super) fn ns(&self, i: usize) -> u16 {
         self.field(i, core::mem::offset_of!(Node, ns))
     }
@@ -1641,7 +1641,7 @@ impl Loader {
     }
 
     /// Room in every object table for objects `0..len` and, past [`CAP`], the scratch of the calls
-    /// that must not allocate (DL-PROCESS-OBJECTS part 2): called before object `len - 1` is written
+    /// that must not allocate: called before object `len - 1` is written
     /// (`written` records are). `false` when a mapping cannot be made (the call fails with
     /// `cannot allocate memory`; what was mapped stays, as every generation does).
     fn grow_to(&self, len: usize, written: usize) -> bool {
@@ -1813,10 +1813,9 @@ impl Loader {
         objs_of(&self.objs, k)
     }
 
-    /// Whether object `j` is one every namespace shares (D-27.110, design §11a item 1): `ld.so`, as
-    /// in the reference, and the C library, whose state is the process's (its per-thread words are
-    /// the thread block's, so a second copy would share them with the first; ruling #9393 decides
-    /// whether this stays). The one place that decides it.
+    /// Whether object `j` is one every namespace shares (D-27.110): `ld.so`, as in the reference,
+    /// and the C library, whose state is the process's (its per-thread words live in the thread
+    /// block, so a second copy would share them with the first). The one place that decides it.
     ///
     /// The C library is the start object with the private start interface (`NIJI_PRIVATE`), not a
     /// name: [`libc_of`] records it before the first object enters another namespace.
@@ -1836,7 +1835,7 @@ impl Loader {
     }
 
     /// Namespace `ns`'s global scope into `out` (room for every object): its length. The base
-    /// namespace's is the global list; another's (DL-22, probe N-2, N-7) is the local scope of the
+    /// namespace's is the global list; another's (probe N-2, N-7) is the local scope of the
     /// root of the first set loaded into it, then the shared objects of the base global scope.
     #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)] // counts stay within the buffers
     fn global_of(&self, ns: u16, out: &mut [usize], local: &mut [u32]) -> Option<usize> {
@@ -1885,7 +1884,7 @@ fn describe(l: &Loader, i: usize, o: &Obj<'static>, name: usize, id: (u64, u64),
     let dynv = o.elf().find(pt::DYNAMIC).map_or(0, |p| p.vaddr);
     let prev = if i == 0 { 0 } else { l.node_addr(i.wrapping_sub(1)) };
     if let Some(node) = l.nodes.get(i) {
-        // A start-time node the start linked (DL-23) keeps its public prefix: the chain a debugger
+        // A start-time node the start linked keeps its public prefix: the chain a debugger
         // or a program may be walking is never cut.
         if prefix {
             node.l_addr.set(usize::try_from(o.bias).unwrap_or(0));
@@ -1962,7 +1961,7 @@ struct StartScope {
 static START_SCOPE: AtomicUsize = AtomicUsize::new(0);
 
 /// The start's global scope for a `dlsym(RTLD_DEFAULT)` made before any `dlopen` (the legacy
-/// ctype objects the first non-"C" `setlocale` looks up, LOCALE-ADDRESS-SPACE-2): the start-time
+/// ctype objects the first non-"C" `setlocale` looks up): the start-time
 /// objects' readers and symbol tables, read once ([`start_object`]) and adopted by
 /// [`adopt_start`] later, so the loader's state (528 KiB of address space for [`CAP`] objects)
 /// is made only by the calls that need more than this lookup. `None` without start records, past
@@ -2198,7 +2197,7 @@ impl Ctors {
 /// Run the exit's finalisers once `dlopen` was used (from `fini_all`; false, nothing run, when it
 /// never was): the start-time objects (`start`: each one's node and finalisation words, in
 /// [`init::fini_order`], the program first) and the `dlopen`ed objects still loaded whose
-/// constructors ran, as one sequence (DL-EXIT-ORDER-PROBE, [`init::exit_order`]): the earliest
+/// constructors ran, as one sequence ([`init::exit_order`]): the earliest
 /// loaded first, each object after every object that needs it (`DT_NEEDED`, or a binding its
 /// relocation made), a dependency cycle as one group, the last initialised first. Each `dlopen`ed
 /// object is marked finalising first, so a `dlclose` that a destructor or a later exit step makes
@@ -2210,7 +2209,7 @@ pub(super) fn fini_exit(start: &[(usize, [u64; 3])]) -> bool {
     fini_exit_loaded(start)
 }
 
-/// [`fini_exit`] once a `dlopen` loader exists. Out of line (ICONV-CJK-STARTUP-2): its frame holds
+/// [`fini_exit`] once a `dlopen` loader exists. Out of line: its frame holds
 /// [`Finis`] and [`exit_set`]'s tables (more than 24 KiB at [`CAP`] entries), and inlined into the
 /// interpreter's `fini_all` the stack probes of that frame touched four more stack pages at every
 /// exit, `dlopen` used or not (Zen 1 host, empty main: 4 of the 5 page faults start-up gained).
@@ -2433,9 +2432,9 @@ pub(super) fn close_address() -> usize {
     (close_entry as *const ()).expose_provenance()
 }
 
-/// `dlclose(handle)` (DL-17; module documentation): 0, or -1 with the text `dlclose: invalid
-/// handle` for NULL, a pointer that is not a handle, or a handle with no open left (pending
-/// D-27.32, ruling #5006). A success clears a pending text (probe `== close` C-2).
+/// `dlclose(handle)` (module documentation): 0, or -1 with the text `dlclose: invalid
+/// handle` for NULL, a pointer that is not a handle, or a handle with no open left (D-27.32).
+/// A success clears a pending text (probe `== close` C-2).
 extern "C" fn close_entry(handle: usize) -> i64 {
     room_wait();
     CALL.lock();
@@ -2467,7 +2466,7 @@ pub(super) fn pin_address() -> usize {
 }
 
 /// A C++ `thread_local` destructor's hold on its object (spec s1_2_c_6: `__cxa_thread_atexit_impl`
-/// keeps `dso` loaded until the destructor has run; DL-TLS-DTOR-PIN). `(0, dso)`: the `dlopen`ed
+/// keeps `dso` loaded until the destructor has run). `(0, dso)`: the `dlopen`ed
 /// object holding the address `dso` gains a pin, and the result is its token (its index plus one);
 /// 0 when `dso` is in no such object (the program, an initial object, `ld.so` or no object need
 /// none). `(1, token)`: the destructor has run; drop that pin, and when it was the object's last and
@@ -2781,7 +2780,7 @@ fn unload(l: &Loader, j: usize) -> Option<u64> {
     }
     let p = tls?;
     if p.tp_offset == ltls::NO_STATIC {
-        // On-demand blocks (DL-19): each thread's is freed by the release walk; the descriptor
+        // On-demand blocks: each thread's is freed by the release walk; the descriptor
         // records of the module go now.
         super::tls::desc_release(p.module);
     } else {
@@ -2857,9 +2856,9 @@ fn reclaim(l: &Loader) {
     TOP.store(l.n.get(), Relaxed);
 }
 
-/// Retired objects past which a `dlopen` or `dlclose` first waits for the readers to drain
-/// (ruling #5651): a quarter of the tables in place, a count (DL-PROCESS-OBJECTS part 2: the
-/// tables grow, so it bounds the memory that retired objects hold, not a table). A reader preempted
+/// Retired objects past which a `dlopen` or `dlclose` first waits for the readers to drain:
+/// a quarter of the tables in place (the tables grow, so this bounds the memory that retired
+/// objects hold, not a table). A reader preempted
 /// inside `dl_iterate_phdr` stalls every unmap, so without the wait a loop of opens and closes
 /// would grow the tables without end.
 const RETIRED_WAIT: usize = 128;
@@ -3058,7 +3057,7 @@ fn origin_listed(l: &Loader) -> bool {
     [DT_RPATH, DT_RUNPATH].into_iter().any(|t| dyn_string(&o.dynm, t).is_some_and(|s| s.contains(&b'$')))
 }
 
-/// Look up the program's `$ORIGIN` once (DL-RUNPATH): the start's when it looked it up, else by
+/// Look up the program's `$ORIGIN` once: the start's when it looked it up, else by
 /// the start's rule now ([`super::link::program_origin`]), so `dlopen`, `RTLD_DI_SERINFO` and
 /// `RTLD_DI_ORIGIN` expand it as the start did. Cold: only for a search that can expand it.
 #[cold]
@@ -3126,7 +3125,8 @@ fn candidate(l: &'static Loader, path: &[u8], bind: super::image::Bind<'_>, k: u
         close();
         return None;
     }
-    // The binding guard (TRUSTED-FILES-DESIGN section 4), before an already-loaded match: a secure process takes no library that group or others can write from the cache or a default directory.
+    // The binding guard, before an already-loaded match: a secure process takes no library that
+    // group or others can write from the cache or a default directory.
     if bind.refuses_mode(st.mode) {
         close();
         super::trusted::report_binding(&st, path, super::trusted::Reason::Writable);
@@ -3218,12 +3218,12 @@ fn candidate(l: &'static Loader, path: &[u8], bind: super::image::Bind<'_>, k: u
         drop_file();
         return refused(l, Refusal::Shstk);
     }
-    // `ld.so` by any path is the start-time `ld.so` (ruling #5126).
+    // `ld.so` by any path is the start-time `ld.so`.
     if dyn_string(&dynm, DT_SONAME) == Some(Native::INTERP.as_bytes()) {
         drop_file();
         return Some(l.by_soname(Native::INTERP.as_bytes(), k).map_or(Found::Missing, Found::Loaded));
     }
-    // Room in every object table for object `k` (DL-PROCESS-OBJECTS part 2: memory is the bound).
+    // Room in every object table for object `k` (memory is the bound).
     if !l.grow_to(k.saturating_add(1), k) {
         drop_file();
         return Some(Found::Full(NO_ROOM));
@@ -3341,7 +3341,7 @@ const LM_ID_NEWLM: i64 = -1;
 const EINVAL_TEXT: &[u8] = b": Invalid argument";
 
 /// One `dlopen` or `dlmopen` under the lock: the handle (0 on failure) and the constructors to run.
-/// The namespace (DL-22, D-27.110, the texts of probe N-6 and N-7): `dlopen` loads into its
+/// The namespace (D-27.110, the texts of probe N-6 and N-7): `dlopen` loads into its
 /// caller's, `dlmopen` into `lmid`'s (an existing one, or a new one for `LM_ID_NEWLM`); an
 /// `RTLD_GLOBAL` load into a namespace other than the base one is refused.
 fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (usize, Ctors) {
@@ -3710,7 +3710,7 @@ fn chain_next(l: &Loader, i: usize) -> Option<usize> {
 }
 
 /// Link the new set `base..k` (its own `l_next`s written) at the end of its namespace's list
-/// (DL-22): after the namespace's last node, else as its head, and before the shared objects' link
+/// after the namespace's last node, else as its head, and before the shared objects' link
 /// maps (N-9). One Release store publishes it, as in the base namespace.
 #[cold]
 #[inline(never)]
@@ -3729,7 +3729,7 @@ fn link_in_space(l: &Loader, base: usize, k: usize) {
         i
     });
     let prev = tail.map_or(0, |t| l.node_addr(t));
-    // The shared objects' link maps go after the set: the C library, then `ld.so` (ruling #9393).
+    // The shared objects' link maps go after the set: the C library, then `ld.so`.
     let mut maps = [(0usize, 0usize, 0usize); 2];
     let libc = l.libc.get();
     for j in 0..l.n_start.get() {
@@ -3780,11 +3780,11 @@ fn pin_and_commit_unique(l: &Loader, tag: u64) {
     });
 }
 
-/// Give each new object (`base..k`) with `PT_TLS` a module ID and a place in the static surplus
-/// (DL-16d, plan/ph14/dl-16-dlopen.md §5), recorded in its `Obj` for relocation and in `new` for
-/// [`super::publish_tls`]; `new.mods` stays empty for a set without TLS. Nothing is written to any
-/// thread yet. A block that has no place fails with `<path>: cannot allocate memory in static TLS
-/// block` (dynamic blocks are DL-19's), as does a C library without the thread walk.
+/// Give each new object (`base..k`) with `PT_TLS` a module ID and a place in the static surplus,
+/// recorded in its `Obj` for relocation and in `new` for [`super::publish_tls`]; `new.mods` stays
+/// empty for a set without TLS. Nothing is written to any thread yet. A static block that has no
+/// place fails with `<path>: cannot allocate memory in static TLS block`, as does a C library
+/// without the thread walk.
 fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::NewTls) -> Result<(), Fail> {
     let (lo, hi, tp_align) = super::surplus();
     for i in base..k {
@@ -3803,7 +3803,7 @@ fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::NewTls) -> Resu
             return Err(fail_parts(&[l_path_static(l, i), NO_MEMORY]));
         }
         // Only an object marked `DF_STATIC_TLS` (initial-exec accesses) needs a place in every
-        // thread's static area; any other gets its block per thread on demand (DL-19), so the
+        // thread's static area; any other gets its block per thread on demand, so the
         // surplus stays for the objects that need it.
         let static_tls = o.dynm.get(dt::FLAGS).is_some_and(|f| f & dt::DF_STATIC_TLS != 0);
         let off = if static_tls {
@@ -3843,7 +3843,7 @@ fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::NewTls) -> Resu
 #[allow(clippy::as_conversions)] // const context: `try_from` is not const; 512 fits
 const MODS_IN_PLACE: u64 = ltls::MODULES_MAX as u64;
 
-/// [`place_tls`] past the room in place (DL-PROCESS-OBJECTS part 3, rare): a larger store of
+/// [`place_tls`] past the room in place (rare): a larger store of
 /// surplus places when it is full, then, for the next new module ID, the word of its free bit and
 /// its entry of the module table every new thread copies. `false` when a mapping cannot be made
 /// (the store and words grown so far stay, as every table's generations do).
@@ -3891,7 +3891,7 @@ fn grow_cold(l: &Loader, len: usize, written: usize) -> bool {
 }
 
 /// Records in [`Loader::libc`] the start object that defines `__niji_thread_walk` at `NIJI_PRIVATE`
-/// (the C library, whatever its name), once: only a load into another namespace asks (DL-22), so
+/// (the C library, whatever its name), once: only a load into another namespace asks, so
 /// a program that never calls `dlmopen` never looks.
 #[cold]
 #[inline(never)]
@@ -4253,7 +4253,7 @@ fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<
                 global.chain(local_it).for_each(&mut push);
             }
         } else {
-            // Another namespace (DL-22): the first set into an empty one is its global scope (N-2).
+            // Another namespace: the first set into an empty one is its global scope (N-2).
             if let Some(s) = super::debug::space(usize::from(cur_space)).filter(|s| s.head() == 0 && s.root().is_none()) {
                 s.set_root(Some(base));
             }
@@ -4270,7 +4270,7 @@ fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<
         let (objs, syms) = (objs_of(&l.objs, end), syms_of(&l.syms, end));
         let set = Objects { objs, syms, global: &scope[..sn] };
         let SetTables { binds, deferred, .. } = &mut set_tables;
-        // One memo room for pass 1, mapped only if an object uses it (LD-SYMBOL-INDEX-MEMO).
+        // One memo room for pass 1, mapped only if an object uses it.
         let mut room_memo = MemoMap::default();
         let mut memo = reloc::SymbolMemo::new(&mut room_memo);
         let mut img = ProcImage::with_lazy(lazy_mode);
@@ -4421,7 +4421,7 @@ fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<
     {
         let objs = objs_of(&l.objs, cur_n);
         // Each new dynamic array's address entries as run-time addresses, before any reader or
-        // constructor sees the object (DL-DYNAMIC-RELOC).
+        // constructor sees the object.
         for o in &objs[base..k] {
             reloc::publish_dynamic(o, &mut ProcImage::eager());
         }
@@ -4512,7 +4512,7 @@ fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<
     Ok((l.node_addr(base), set_tables.ctors))
 }
 
-/// The scope of a new set loaded into another namespace (DL-22; `load_set`'s for the base one):
+/// The scope of a new set loaded into another namespace (`load_set`'s for the base one):
 /// the namespace's global scope, then the root's local scope `local` (`RTLD_DEEPBIND`: the other
 /// way round), each object once. `None` when the namespace's scope does not fit the buffers.
 #[cold]
@@ -4587,7 +4587,7 @@ fn l_path_static(l: &Loader, i: usize) -> &'static [u8] {
 
 fn fail_text(l: &Loader, name: &[u8], f: Found, who: usize) -> Fail {
     if let Found::Refused(Refusal::ExecutableStack, span) = f {
-        // COMPAT-19 (ruling of 2026-11-20): the object, the `dlopen` caller and the ways in.
+        // COMPAT-19: the object, the `dlopen` caller and the ways in.
         let p = l.path_span(span).unwrap_or(name);
         // The program's own entry has an empty path: name it by `argv[0]`.
         let from = l_path_static(l, who);

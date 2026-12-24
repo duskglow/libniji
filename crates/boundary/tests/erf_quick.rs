@@ -1,4 +1,4 @@
-//! The `double` `erf`, `erfc` quick phase (LIBM-F64-SPECIAL-QUICK, D-10.84) through the C entries
+//! The `double` `erf`, `erfc` quick phase (D-10.84) through the C entries
 //! in both builds (the FMA build needs the startup dispatch). Clause: s10_0_f_0 (§10.2, D-10.3):
 //! every value the entries return is the correctly rounded result, so the two builds are
 //! bit-identical. `NIJI_ERF_N` (default 20000) sets the operands per region; the long accuracy
