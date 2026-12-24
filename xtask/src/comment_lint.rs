@@ -36,8 +36,10 @@ const TECH_PREFIXES: &[&str] = &[
     "MAC-", "EBCDIC-", "RFC-", "IEEE-", "POSIX-", "SUS-", "XSI-", "CVE-", "CWE-", "GNU-", "GLIBC-", "SSE-", "AVX-",
     "SHA-", "CRC-",
 ];
+/// Policy markers (`LAB-ONLY`, `FS-ORDER` for `xtask/src/fs_order.rs`) and technical hyphenated terms.
 const TECH_EXACT: &[&str] = &[
-    "LAB-ONLY", "US-ASCII", "ELF-32", "ELF-64", "X86-64", "X86-64-V2", "X86-64-V3", "X86-64-V4", "AMD-64", "C-ABI",
+    "LAB-ONLY", "FS-ORDER",
+    "US-ASCII", "ELF-32", "ELF-64", "X86-64", "X86-64-V2", "X86-64-V3", "X86-64-V4", "AMD-64", "C-ABI",
     "C-LOCALE", "C-STRING", "C-STRINGS", "NON-NULL", "NON-ZERO", "NON-EMPTY", "NON-BLOCKING", "NON-LOCAL",
     "NON-FATAL", "NON-NEGATIVE", "NON-FINITE", "NON-ASCII", "NON-STANDARD", "NON-POSIX", "NON-ATOMIC",
     "NON-REENTRANT", "READ-ONLY", "WRITE-ONLY", "READ-WRITE", "COPY-ON-WRITE", "NO-OP", "NO-OPS", "IN-PLACE",
@@ -1004,8 +1006,80 @@ pub(crate) fn verify_comment_only_pair(path: &str, old: &str, new: &str) -> Resu
     }
 }
 
-/// `cargo xtask comment-only [--base <ref>]`.
-pub fn run_only(root: &Path, args: &[String]) -> Result<(), String> {
+fn is_synced_role(root: &Path) -> bool {
+    !root.join(".git").exists() && root.join(".changed").exists()
+}
+
+fn is_regular_file(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+}
+
+fn finish_comment_only(checked: usize, errs: &[String], base: &str) -> Result<(), String> {
+    for e in errs {
+        eprintln!("comment-only: {e}");
+    }
+    if !errs.is_empty() {
+        return Err(format!("{} file(s) have non-comment changes", errs.len()));
+    }
+    println!("comment-only: ok ({checked} file(s) verified against {base})");
+    Ok(())
+}
+
+/// Verify comment-only changes in a `.git`-less synced role tree against its primed merge-base directory.
+fn run_only_synced(root: &Path, base_dir: Option<&Path>, base: &str) -> Result<(), String> {
+    let Some(base_dir) = base_dir.filter(|d| d.is_dir()) else {
+        return Err("comment-only: no primed merge-base source directory for synced role (sync with --base)".into());
+    };
+    let list = fs::read_to_string(root.join(".changed"))
+        .map_err(|e| format!("comment-only: cannot read .changed ({e})"))?;
+    let mut files: BTreeSet<String> =
+        list.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
+    let synced = crate::changed::read_kv(&root.join(".synced"));
+    let deleted: BTreeSet<String> = synced.get("deleted").map_or_default(|v| {
+        v.split('\t').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
+    });
+    files.extend(deleted.iter().cloned());
+
+    let mut checked = 0usize;
+    let mut errs = Vec::new();
+    for rel in files.iter().filter(|f| lang_of(f.as_str()).is_some()) {
+        checked += 1;
+        if deleted.contains(rel) {
+            errs.push(format!("{rel}: deleted file is not a comment-only change"));
+            continue;
+        }
+        let base_path = base_dir.join(rel);
+        let head_path = root.join(rel);
+        if !is_regular_file(&base_path) {
+            errs.push(format!("{rel}: missing in merge base (added or non-regular file)"));
+            continue;
+        }
+        if !is_regular_file(&head_path) {
+            errs.push(format!("{rel}: missing in working tree (deleted or non-regular file)"));
+            continue;
+        }
+        let old = match fs::read(&base_path) {
+            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Err(e) => {
+                errs.push(format!("{rel}: cannot read merge-base file ({e})"));
+                continue;
+            }
+        };
+        let new = match fs::read(&head_path) {
+            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Err(e) => {
+                errs.push(format!("{rel}: cannot read working-tree file ({e})"));
+                continue;
+            }
+        };
+        if let Err(msg) = verify_comment_only_pair(rel, &old, &new) {
+            errs.push(msg);
+        }
+    }
+    finish_comment_only(checked, &errs, base)
+}
+
+fn run_only_with_base(root: &Path, args: &[String], synced_base: Option<&Path>) -> Result<(), String> {
     let mut base = DEFAULT_BASE.to_string();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -1016,6 +1090,9 @@ pub fn run_only(root: &Path, args: &[String]) -> Result<(), String> {
                 return Err(format!("comment-only: unexpected argument `{other}` ({u})"));
             }
         }
+    }
+    if is_synced_role(root) {
+        return run_only_synced(root, synced_base, &base);
     }
     let mb = git_out(root, &["merge-base", "HEAD", &base])?.trim().to_string();
     let mut files: BTreeSet<String> = git_out(root, &["diff", "--name-only", &mb])?
@@ -1046,14 +1123,13 @@ pub fn run_only(root: &Path, args: &[String]) -> Result<(), String> {
             errs.push(e);
         }
     }
-    for e in &errs {
-        eprintln!("comment-only: {e}");
-    }
-    if !errs.is_empty() {
-        return Err(format!("{} file(s) have non-comment changes", errs.len()));
-    }
-    println!("comment-only: ok ({checked} file(s) verified against {base})");
-    Ok(())
+    finish_comment_only(checked, &errs, &base)
+}
+
+/// `cargo xtask comment-only [--base <ref>]`.
+pub fn run_only(root: &Path, args: &[String]) -> Result<(), String> {
+    let base_dir = synced_base_dir(root);
+    run_only_with_base(root, args, base_dir.as_deref())
 }
 
 #[cfg(test)]
@@ -1152,7 +1228,6 @@ mod tests {
             "// EFFICIENT-BY-CONSTRUCTION: zero copy.\n",
             "// ERROR-H-NORETURN: exit path.\n",
             "// SSE2-MID: fast loop.\n",
-            "// FS-ORDER: keep mount order.\n",
             "// SO-MUTANT-PRODUCTS: partial rebuild.\n",
             "// DL-17 and OD-6 and IP-27 and R-H7 and R15-1 and L14-1.\n",
             "// LAYOUT(RAWMEMCHR-LOOP-32): added by MY-STORY-1.\n",
@@ -1167,6 +1242,7 @@ mod tests {
             "// Uses SSE-2, AVX-512, SHA-256, CRC-32, ELF-32, ELF-64, X86-64, AMD-64, C-ABI.\n",
             "// Committed records: D-27.94, D-4.21, D-X.289, D-T.1, D-C0.2, D-H3, COMPAT-12, SR-7.\n",
             "// Layout contracts and directives: FN-ALIGN-EXPORTS, LAB-ONLY, P-1, A-2, R-5, R-6.\n",
+            "// FS-ORDER: keep mount order.\n",
             "// LAYOUT(RAWMEMCHR-LOOP-32) UNSAFE(EXPORT) ARCH(X86-64) TIER(FAST-SCAN) MEMO(LOCALE-KEY).\n",
             "// Proof steps L1-L4 and X1-X6: NON-NULL, READ-ONLY, NO-OP, IN-PLACE, LOCK-FREE, BIG-ENDIAN.\n",
             "// The re-read was reached before returning.\n",
@@ -1362,6 +1438,67 @@ mod tests {
         // Changing 1 code token makes `comment-only` fail.
         fs::write(tmp.join("crates/core/src/a.rs"), "// OLD-STORY-1\npub fn f() -> u32 { 2 }\n").unwrap();
         assert!(run_only(&tmp, &["--base".into(), base]).is_err());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    // no spec clause: synced role comment-only verifies comment edits and fails closed on code/add/delete/missing base
+    #[test]
+    fn synced_role_comment_only_verifies_and_fails_closed() {
+        let tmp = std::env::temp_dir().join(format!("xtask-comment-only-synced-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (role, base) = (tmp.join("role"), tmp.join("base"));
+        fs::create_dir_all(role.join("crates/core/src")).unwrap();
+        fs::create_dir_all(role.join("csys/src")).unwrap();
+        fs::create_dir_all(role.join("handoff")).unwrap();
+        fs::create_dir_all(base.join("crates/core/src")).unwrap();
+        fs::create_dir_all(base.join("csys/src")).unwrap();
+
+        fs::write(base.join("crates/core/src/a.rs"), "// old\npub fn f() -> u32 { 1 }\n").unwrap();
+        fs::write(role.join("crates/core/src/a.rs"), "// updated\npub fn f() -> u32 { 1 }\n").unwrap();
+        fs::write(base.join("csys/src/b.c"), "/* old */\nint g(void) { return 0; }\n").unwrap();
+        fs::write(role.join("csys/src/b.c"), "/* new */\nint g(void) { return 0; }\n").unwrap();
+        fs::write(role.join("handoff/note.md"), "non-source file\n").unwrap();
+        let clean_changed = "crates/core/src/a.rs\ncsys/src/b.c\nhandoff/note.md\n";
+        fs::write(role.join(".changed"), clean_changed).unwrap();
+        fs::write(role.join(".synced"), "merge_base=deadbeef0000\n").unwrap();
+
+        // Comment-only changes in Rust and C pass (non-source files ignored).
+        let args = ["--base".to_string(), "origin/next".to_string()];
+        assert!(run_only_with_base(&role, &args, Some(&base)).is_ok());
+
+        // Executable token change fails.
+        fs::write(role.join("crates/core/src/a.rs"), "// updated\npub fn f() -> u32 { 2 }\n").unwrap();
+        let err = run_only_with_base(&role, &[], Some(&base)).unwrap_err();
+        assert!(err.contains("non-comment changes"), "expected token diff failure, got {err}");
+        fs::write(role.join("crates/core/src/a.rs"), "// updated\npub fn f() -> u32 { 1 }\n").unwrap();
+
+        // Newly added source file (absent in merge base) fails even when comment-only.
+        fs::write(role.join("crates/core/src/added.rs"), "// comment only\n").unwrap();
+        fs::write(role.join(".changed"), format!("{clean_changed}crates/core/src/added.rs\n")).unwrap();
+        assert!(run_only_with_base(&role, &[], Some(&base)).is_err(), "newly added file must fail");
+        let _ = fs::remove_file(role.join("crates/core/src/added.rs"));
+        fs::write(role.join(".changed"), clean_changed).unwrap();
+
+        // Deleted file listed in `.synced` `deleted=` fails even when omitted from `.changed`.
+        fs::write(role.join(".synced"), "merge_base=deadbeef0000\ndeleted=crates/core/src/gone.rs\n").unwrap();
+        assert!(run_only_with_base(&role, &[], Some(&base)).is_err(), "deleted= entry must fail");
+        fs::write(role.join(".synced"), "merge_base=deadbeef0000\n").unwrap();
+
+        // File present in merge base and `.changed` but missing in working tree fails.
+        fs::write(base.join("crates/core/src/removed.rs"), "pub fn r() {}\n").unwrap();
+        fs::write(role.join(".changed"), format!("{clean_changed}crates/core/src/removed.rs\n")).unwrap();
+        assert!(run_only_with_base(&role, &[], Some(&base)).is_err(), "missing working-tree file must fail");
+        fs::write(role.join(".changed"), clean_changed).unwrap();
+
+        // Missing merge-base directory fails closed both via helper and top-level `run_only`.
+        let err_none = run_only_with_base(&role, &[], None).unwrap_err();
+        assert!(err_none.contains("merge-base"), "{err_none}");
+        let err_missing = run_only_with_base(&role, &[], Some(&tmp.join("no-such-base"))).unwrap_err();
+        assert!(err_missing.contains("merge-base"), "{err_missing}");
+        fs::write(role.join(".synced"), "merge_base=0000000000000000000000000000000000000000-absent\n").unwrap();
+        let err_top = run_only(&role, &[]).unwrap_err();
+        assert!(err_top.contains("merge-base"), "{err_top}");
+
         let _ = fs::remove_dir_all(&tmp);
     }
 }
