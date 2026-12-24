@@ -148,7 +148,7 @@ fn dyn_start_bounds(model: &str) -> [u64; 2] {
     ratio_bounds(if bounds_table().iter().any(|(k, _, _)| *k == own) { &own } else { "DYN_START_RATIO/*" })
 }
 
-/// No spec clause (the test's own bounds). The table parses, holds a row for every key a test
+/// no spec clause (the test's own bounds). The table parses, holds a row for every key a test
 /// reads with the value shape it reads (one number or fast/release), and no row nothing reads.
 #[test]
 fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
@@ -169,7 +169,7 @@ fn harness_bounds_table_holds_exactly_the_bounds_the_tests_read() {
     }
 }
 
-/// No spec clause. [`parse_bounds`] refuses every layout that would let two rows touch (and
+/// no spec clause. [`parse_bounds`] refuses every layout that would let two rows touch (and
 /// conflict on independent edits), as well as other malformed rows.
 #[test]
 fn harness_bounds_parser_refuses_touching_unsorted_and_malformed_rows() {
@@ -467,7 +467,7 @@ fn harness_fault_counts_pin_what_the_warm_up_mapped_and_drop_a_major_fault() {
 
 #[test]
 fn harness_fault_call_dirs_are_never_shared() {
-    // No spec clause (this file's harness, `call_dir`). Every call gets a distinct directory,
+    // no spec clause (this file's harness, `call_dir`). Every call gets a distinct directory,
     // and all have the same length so fault counts do not depend on the call index.
     let dirs: Vec<PathBuf> = (0..32).map(|_| call_dir()).collect();
     for d in &dirs {
@@ -496,7 +496,7 @@ fn run_failure(what: &str, o: &std::process::Output) -> Option<String> {
 
 #[test]
 fn harness_failed_run_reports_its_stderr() {
-    // No spec clause (this file's harness, `run_failure`).
+    // no spec clause (this file's harness, `run_failure`).
     let o = Command::new("sh").args(["-c", "echo 'page_faults: not found' >&2; exit 127"]).stdin(Stdio::null()).output().expect("sh");
     let why = run_failure("probe", &o).expect("a failed run must read as a failure");
     assert!(why.contains("127") && why.contains("page_faults: not found"), "the failure does not carry the status and stderr: {why}");
@@ -510,7 +510,7 @@ fn harness_failed_run_reports_its_stderr() {
 
 #[test]
 fn harness_relay_names_a_failed_exec_and_its_errno() {
-    // No spec clause (this file's harness, `page_faults.c` relay). The relay's
+    // no spec clause (this file's harness, `page_faults.c` relay). The relay's
     // child execs the path the relay was exec'd by (AT_EXECFN). Exec'd as `/proc/self/fd/<n>` with <n>
     // close-on-exec, the relay itself starts (the kernel opens the path before it closes the descriptor),
     // and its child's exec of that path finds no descriptor <n>: the relay must name the path and the
@@ -714,7 +714,7 @@ impl std::ops::Deref for PrivateOracle {
 
 #[test]
 fn harness_private_oracles_are_never_shared_and_go_when_dropped() {
-    // No spec clause (this file's harness, `private_oracle`). Two calls for one
+    // no spec clause (this file's harness, `private_oracle`). Two calls for one
     // program never get one path (a shared one could be replaced or half written under another test's `cp`),
     // and each file is gone once its guard is dropped, so the per-call names do not pile up in the target.
     let made: Vec<PrivateOracle> = (0..32).map(|_| private_oracle("page_faults_reference")).collect();
@@ -803,7 +803,7 @@ const COEXIST_PREFIX: &str = "/usr/lib/niji";
 /// xtask/src/so/ld.rs; the same path).
 const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
 
-/// No spec clause (the product build's interpreter trace). A product build traces its
+/// no spec clause (the product build's interpreter trace). A product build traces its
 /// interpreter with the build's installation prefix: `cargo xtask ldso-trace` compiles the interpreter again
 /// with the coexist prefix and runs `tools/hottext/ldso_trace.sh` on it. The trace must read no host file
 /// (trace_gdb.py fails it on a configuration file below the prefix that the trace does not redirect) and must
@@ -882,7 +882,7 @@ fn init_prefixed_interpreter_trace_reads_no_host_file_and_matches_the_products_t
     }
 }
 
-/// No spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the
+/// no spec clause (layout of the products). `page_faults.c` linked as a dynamic program of the
 /// products: the whole process's faults per mode against the reference's dynamic probe, bounded by the `DYN_RATIO/<mode>`
 /// rows of tests/data/hot_text_bounds.tsv (their blocks hold the history).
 #[test]
@@ -913,7 +913,7 @@ fn dyn_probe_modes() -> Vec<&'static str> {
         .collect()
 }
 
-/// No spec clause (cost of the products). The start-up count of the program above does
+/// no spec clause (cost of the products). The start-up count of the program above does
 /// not depend on the file system that holds ld.so and libc.so.6: the same products staged on the RAM file
 /// system (/dev/shm, tmpfs) and under the build tree (another file system on the build hosts) read the same
 /// count. The loader places each whole-file view it reads an object through at a 64 KiB-aligned address
@@ -1091,7 +1091,7 @@ fn start_calls_with(lib: &Path, exe: &Path, args: &[&Path]) -> Option<Vec<[u64; 
     Some(calls)
 }
 
-/// No spec clause (cost of the products). A dynamic empty main started by
+/// no spec clause (cost of the products). A dynamic empty main started by
 /// the products' interpreter makes none of the system calls its start does without: no `lseek` (a regular
 /// file's size comes from the `fstat` the loader makes), no anonymous mapping smaller than a page (the
 /// image views' buffers come from the loader's scratch arena), no `arch_prctl(ARCH_GET_FS)`
@@ -1143,7 +1143,7 @@ fn init_explicit_run_maps_the_program_without_a_whole_file_view() {
     assert_eq!(count(&|c| c[0] == MUNMAP && c[2] == len), 0, "a munmap of the program file's length ({len} bytes): the program was read through a whole-file view");
 }
 
-/// No spec clause (cost of the products). The number of system calls three dynamic starts
+/// no spec clause (cost of the products). The number of system calls three dynamic starts
 /// make, from the exec to the exit: an empty main, a main calling into three libraries, and a main calling
 /// `clock_gettime`. Each count may only go down: a bound is the count measured when it was set (lower it
 /// when a change removes calls). `openat` is bounded apart, by the objects searched: each library
@@ -1195,7 +1195,7 @@ fn init_dynamic_start_system_calls_stay_within_their_bounds() {
     assert!(over.is_empty(), "a dynamic start makes more system calls than its bound (DYN-START-RING: the counts only go down): {over:?}");
 }
 
-/// No spec clause (cost of the products). The user-mode instructions from exec to exit of a dynamic
+/// no spec clause (cost of the products). The user-mode instructions from exec to exit of a dynamic
 /// empty main against the host C library's, per CPU model and profile: the `DYN_START_RATIO/<model>` rows of
 /// tests/data/hot_text_bounds.tsv (the `*` row for a model without one), whose blocks hold the history.
 #[test]
@@ -1561,7 +1561,7 @@ fn init_startup_path_lies_in_the_hot_text_range() {
 
 #[test]
 fn harness_staged_copy_execs_while_other_threads_spawn() {
-    // No spec clause (it checks this file's harness, `stage`). Four threads spawn
+    // no spec clause (it checks this file's harness, `stage`). Four threads spawn
     // programs without pause while this one stages copies and execs each at once, as `faults`
     // does while the other tests of this file spawn cc and their programs. Any exec that fails
     // (ETXTBSY: a spawned child still held the copy's write fd) fails the test.
