@@ -1,4 +1,4 @@
-//! The quick and middle tiers of `cpow` and `cpowf` (spec §10.5; LIBM-CPLX-POW, under D-10.53):
+//! The quick and middle tiers of `cpow` and `cpowf` (spec §10.5, D-10.53):
 //! `z^w = e^E·cis Φ` with `w = c + id`, `L = log z = ℓr + iℓi` (principal branch),
 //! `E = c·ℓr − d·ℓi`, `Φ = d·ℓr + c·ℓi`. Every special, degenerate or out-of-range operand, and
 //! every part neither tier decides, takes the 384-bit route ([`crate::complex::cpow_route`]).

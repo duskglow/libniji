@@ -3,7 +3,7 @@
 //! ends in.
 //!
 //! Every format is handled through its encoding as an integer (`u128`), so the two formats Rust
-//! has no type for (x87 `long double`, `_Float128`) work exactly like `f32` and `f64` (OD-C4).
+//! has no type for (x87 `long double`, `_Float128`) work exactly like `f32` and `f64`.
 //! Underflow is detected after rounding, as x86 does in both of its units: a result is tiny when
 //! its value rounded to the format's precision with an unbounded exponent is below the smallest
 //! normal magnitude.

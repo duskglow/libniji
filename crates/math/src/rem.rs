@@ -51,8 +51,7 @@ fn special<F: Float>(x: F, a: &Num, b: &Num, errno: bool, pick: Pick) -> Option<
     let invalid = (float::default_nan(), Status::INVALID.with(if errno { MathError::Domain } else { MathError::None }));
     match (a.kind, b.kind) {
         (Kind::Inf, _) | (_, Kind::Zero) => Some(invalid),
-        // x itself, canonical: a pseudo-denormal comes back normalized as glibc returns it
-        // (X87-NAN-RULE-AUDIT-2).
+        // x itself, canonical: a pseudo-denormal comes back normalized as glibc returns it.
         (Kind::Zero, _) | (_, Kind::Inf) => Some((if a.kind == Kind::Finite { float::pack(a.neg, a.sig, a.exp) } else { x }, Status::OK)),
         _ => None,
     }
@@ -127,7 +126,7 @@ pub fn remainder<F: Float>(x: F, y: F) -> (F, Status) {
 pub fn remquo<F: Float>(x: F, y: F) -> ((F, Option<i32>), Status) {
     let (a, b) = (float::decode(x), float::decode(y));
     if let Some((v, st)) = special(x, &a, &b, false, Pick::Format)
-        // remquol returns a pseudo-denormal x beside ±∞ as it is (probed, X87-NAN-RULE-AUDIT-2).
+        // remquol returns a pseudo-denormal x beside ±∞ as it is (probed).
         .map(|(v, st)| (if b.kind == Kind::Inf && a.kind == Kind::Finite { x } else { v }, st))
     {
         let written = !(a.is_nan() || b.is_nan() || a.kind == Kind::Invalid || b.kind == Kind::Invalid || a.kind == Kind::Inf || b.kind == Kind::Zero);

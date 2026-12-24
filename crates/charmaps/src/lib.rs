@@ -1,4 +1,4 @@
-//! Charmaps read off libniji's built-in iconv codecs (LOCALE-CHARMAPS-GEN; spec §31.8, POSIX.1-2017
+//! Charmaps read off libniji's built-in iconv codecs (spec §31.8, POSIX.1-2017
 //! XBD 6.4 "Character Set Description File").
 //!
 //! `localedef -f NAME` needs `/usr/share/i18n/charmaps/NAME[.gz]`. For the charsets libniji's iconv

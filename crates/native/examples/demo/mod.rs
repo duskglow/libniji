@@ -2,7 +2,7 @@
 //! <what it did>` or `FAIL <step>: <why>`. `cargo xtask native` runs the static example as
 //!
 //! ```text
-//! env -i NIJI_NATIVE_GREETING=hello TZ=CET-1CEST,M3.5.0,M10.5.0/3 native_static <dir> alpha beta
+//! env -i NIJI_NATIVE_GREETING=hello TZ=<posix-tz> native_static <dir> alpha beta
 //! ```
 //!
 //! and compares its output with the lines it expects (xtask/src/native_examples.rs). `<dir>` is an
@@ -172,7 +172,7 @@ fn file() -> Result<String, String> {
 /// The clocks.
 fn clocks() -> Result<String, String> {
     let now = clock::realtime().map_err(at("realtime"))?;
-    // 2026-01-01 00:00:00 UTC.
+    // Jan 1, 2026 00:00:00 UTC.
     check(now.sec >= 1_767_225_600 && (0..1_000_000_000).contains(&now.nsec), "the current time is implausible")?;
     let a = clock::monotonic().map_err(at("monotonic"))?;
     let b = clock::monotonic().map_err(at("monotonic"))?;
@@ -188,7 +188,7 @@ fn local(tm: &tz::Tm) -> String {
 /// The time zone `TZ` names, in both directions; then `TZ` changed through the environment,
 /// which the zone follows (one environment, one zone).
 fn zone() -> Result<String, String> {
-    let t = 1_782_907_200; // 2026-07-01 12:00:00 UTC
+    let t = 1_782_907_200; // Jul 1, 2026 12:00:00 UTC
     let summer = tz::to_local(t).map_err(at("to_local"))?;
     let (back, _) = tz::from_local(&summer).map_err(at("from_local"))?;
     check(back == t, "from_local(to_local(t)) is not t")?;

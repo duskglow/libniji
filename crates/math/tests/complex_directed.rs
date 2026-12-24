@@ -1,5 +1,5 @@
 //! The complex functions in the asymptotic regimes, in every rounding direction (spec §10.5,
-//! D-10.17; Track M story M6-10 `MATH-M6-CPLX-DIRECTED`). A part there is a representable
+//! D-10.17). A part there is a representable
 //! value, or a power of two, plus a correction negligible against it (`catanh(2^-100 +
 //! i·2^200)`, whose real part is `2^-500·(1 − 2^-400 + ...)`; `cos y·cosh x` next to 1 at a tiny
 //! operand; `atan2(y, x)` next to `y/x` with `|x|` far above `|y|`), so a directed mode rounds it
@@ -20,8 +20,8 @@
 //! `float` and `double` pass in every mode. The `long double` and `_Float128` grids are
 //! `#[ignore]`d: on them `catan`/`catanh` reach the 3072-bit residual path and differ in the
 //! directed modes at the grid's `y = 2^4096` (`catan` part 1, `catanh` part 0), and operands at
-//! the subnormal end are beyond the oracle's 2^14 bits (open findings,
-//! `handoff/math-m6-cplx-directed.md`); run them with `--ignored` as the follow-up's probe. The
+//! the subnormal end are beyond the oracle's 2^14 bits; run them with `--ignored` to probe
+//! those cases. The
 //! counters are global, so under the parallel harness a test's counts include its neighbours'
 //! (run with `--test-threads=1` for exact per-test counts).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::arithmetic_side_effects, missing_docs)]

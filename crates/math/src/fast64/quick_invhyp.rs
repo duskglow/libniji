@@ -1,8 +1,8 @@
-//! The quick phase of `double` `asinh`, `acosh` and `atanh` (D-10.51, D-10.65;
-//! LIBM-F64-INVHYP-QUICK): the logarithm's argument as an unevaluated pair `(hi, lo)` accurate to
+//! The quick phase of `double` `asinh`, `acosh` and `atanh` (D-10.51, D-10.65): the
+//! logarithm's argument as an unevaluated pair `(hi, lo)` accurate to
 //! about `2^-100`, then the quick log's pair entries ([`super::quick_log`]: `log_pair_parts`,
 //! `log1p_pair_parts`, relative bound `RHO_PAIR = 2^-63`) and Ziv's one-sided rounding test
-//! (Ziv, ACM TOMS 17(3), 1991; de Dinechin, Lauter & Muller, RAIRO-ITA 41, 2007) with `C_PAIR`.
+//! (Ziv, ACM TOMS 17(3), 1991; de Dinechin, Lauter & Muller, RAIRO ITA 41, 2007) with `C_PAIR`.
 //! A miss or an argument outside the ranges below returns `None`: the caller runs the accurate
 //! path (tier 2, `crate::hyper`, unchanged).
 //!

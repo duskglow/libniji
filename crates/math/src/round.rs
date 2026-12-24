@@ -185,7 +185,7 @@ pub fn fromfp<F: Float>(x: F, rnd: i32, width: u32, signed: bool, inexact: bool)
         }
     let n = float::decode(x);
     // glibc picks the end by the sign bit, NaNs included.
-    // An invalid x87 encoding counts as the default NaN (negative), whatever its sign bit (#902).
+    // An invalid x87 encoding counts as the default NaN (negative), whatever its sign bit.
     let low_end = n.neg || n.kind == Kind::Invalid;
     let v = match (w, low_end) {
         (0, _) => 0,

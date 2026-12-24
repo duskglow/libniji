@@ -1,4 +1,4 @@
-//! localedef's library (UTIL-12; spec §31.8, Appendix D.1; plan/utilities.md §4 "Locale").
+//! localedef's library (spec §31.8, Appendix D.1; plan/utilities.md §4 "Locale").
 //!
 //! * [`lex`]: the lexical layer of locale sources (POSIX XBD 7.3).
 //! * [`source`]: a source file split into its categories, with `copy` resolved.
@@ -137,7 +137,7 @@ pub struct Output {
     /// in category order).
     pub failed: [bool; 13],
     /// The values written empty because a character is neither in the charmap nor
-    /// transliterable (probed, LOCALEDEF-TRANSLIT: one report per value, a warning, the locale
+    /// transliterable (probed: one report per value, a warning, the locale
     /// still written): (source line, category number, keyword), in source order.
     pub unknown: TryVec<(u32, usize, TryVec<u8>)>,
 }
@@ -160,7 +160,7 @@ pub fn compile(locale: &[u8], charmap: &[u8], files: &mut dyn Files) -> Result<C
 
 /// Compile as [`compile`] does, going past syntax errors (recorded in [`Output::errors`]) and
 /// writing the POSIX default for every category without a file of its own (spec §31.8: the
-/// reference writes all twelve, #7534). A missing input or exhausted memory is still the error.
+/// reference writes all twelve, D-31.24). A missing input or exhausted memory is still the error.
 pub fn compile_output(locale: &[u8], charmap: &[u8], files: &mut dyn Files) -> Result<Output> {
     let cs = charset::Charset::parse(&files.read(Kind::Charmap, charmap)?)?;
     let text = files.read(Kind::Locale, locale)?;

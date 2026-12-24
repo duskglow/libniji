@@ -1,4 +1,4 @@
-//! Value cache of the math oracle (ORACLE-VALUE-CACHE, D-10.131): the correctly rounded
+//! Value cache of the math oracle (D-10.131): the correctly rounded
 //! values the C-oracle sweeps ask `niji_mathtools` for, kept across runs whose libniji bytes
 //! differ. Only the oracle's side is cached; libniji's and the reference's results are read from
 //! the programs' outputs on every run and compared with the (cached or fresh) oracle value, so a
@@ -475,7 +475,7 @@ impl<F: Fn(&Query) -> Option<String>> Values<F> {
             let _ = std::fs::remove_file(&tmp);
             return;
         }
-        // FS-ORDER: each file of another key is removed on its own; the order does not matter.
+        // Each file of another key is removed on its own; the order does not matter.
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {
                 let n = e.file_name();

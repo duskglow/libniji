@@ -1,4 +1,4 @@
-//! The `double` `lgamma`/`tgamma` fast tier (Ziv's first step, LIBM-SPECIAL-GAMMA-TIER; spec
+//! The `double` `lgamma`/`tgamma` fast tier (Ziv's first step; spec
 //! §10.3, D-10.13: every result correctly rounded in the caller's mode), the pattern of
 //! [`crate::fast_special`]: a double-double value with a proved bound, [`fast64::settle`], and the
 //! unchanged 384-bit path when the test refuses. Domain: `2^-60 <= |x| < 16`, `x` not an integer
@@ -185,7 +185,7 @@ pub fn tgamma(x: f64, mode: Rounding) -> Option<(f64, Status)> {
     fast64::settle(y, eps, m, mode)
 }
 
-// The bands outside [`domain`] (LIBM-RETHINK-GAMMA, D-10.105): closed forms instead of the
+// The bands outside [`domain`] (D-10.105): closed forms instead of the
 // 384-bit path. Series: lnΓ(1 + x) = −γx + Σ_{k≥2} (−1)^k ζ(k) x^k / k and its exponential
 // (DLMF 5.7.3, 5.7.1); Stirling's series (DLMF 5.11.1) with its remainder bound for real x > 0
 // (DLMF 5.11.ii: smaller than the first omitted term). Every result goes through

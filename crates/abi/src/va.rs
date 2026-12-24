@@ -1,4 +1,4 @@
-//! The typed `va_list` reader (IP-14, finding F11): a [`VaSource`] yields the next argument of
+//! The typed `va_list` reader: a [`VaSource`] yields the next argument of
 //! a C `va_list` by its register class. The boundary implements it with the C layer's `va_arg`
 //! accessors; the formatted-I/O engines read arguments only through it.
 

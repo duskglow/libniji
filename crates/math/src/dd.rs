@@ -57,7 +57,7 @@ pub fn two_prod(a: f64, b: f64) -> Dd {
     Dd { hi: p, lo: e }
 }
 
-/// [`two_prod`] by one fused multiply-add (MATH-F64-FMA-PATH): `lo = a·b − hi` rounded once.
+/// [`two_prod`] by one fused multiply-add: `lo = a·b − hi` rounded once.
 /// Wherever [`two_prod`] is exact (no overflow, `a·b` error representable), that error is a
 /// `double`, so the FMA returns it unrounded: the SAME pair `(hi, lo)` bit for bit. Callable only
 /// from code built for FMA (the caller proves the CPU has it).

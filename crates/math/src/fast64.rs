@@ -1,14 +1,14 @@
-//! Fast paths for the `double` exponentials and logarithms (Track M milestone 6, story M6-4;
-//! Ziv's strategy). Each evaluates `f(x)` as a double-double `y` with a proved bound `eps` on
+//! Fast paths for the `double` exponentials and logarithms (Ziv's strategy). Each evaluates
+//! `f(x)` as a double-double `y` with a proved bound `eps` on
 //! `|f(x) − y|`, then [`settle`] checks that every value in `[y − eps, y + eps]` rounds to the same
 //! `double` in the caller's mode. If it does, that is the correctly rounded result (the accurate
 //! path in [`crate::exp_log`] would return the same); if not (`None`), the caller runs the accurate
 //! path unchanged. The arithmetic is hardware `double` in round-to-nearest (the entry wrapper
 //! guarantees the default SSE environment, D-10.13); every product that must be exact uses
-//! [`two_prod`] (Dekker, no FMA needed), so the bounds below hold with or without FMA (#932).
+//! [`two_prod`] (Dekker, no FMA needed), so the bounds below hold with or without FMA.
 //!
-//! Tables: the existing `EXP2_J64` (2^(j/64), 1 KiB), `LOG_C`/`LOG_L` (728 B + 1,456 B) and the
-//! constants of the accurate path; this story adds no table (#933). `LOG2_L`/`LOG10_L` (1,456 B
+//! Tables: `EXP2_J64` (2^(j/64), 1 KiB), `LOG_C`/`LOG_L` (728 B + 1,456 B) and the constants
+//! of the accurate path; `LOG2_L`/`LOG10_L` (1,456 B
 //! each) and `LOG10_2_E` are `LOG_L` pre-scaled by `1/ln b` for `log2`/`log10` (register 16.5 #7).
 //!
 //! **Bounds.** Write `u = 2^-53`. The double-double operations ([`Dd::add`], [`Dd::mul`],
@@ -50,16 +50,16 @@ const SLACK: f64 = f64::from_bits(0x39b0_0000_0000_0000);
 /// 2^52: adding and subtracting it rounds a value in `[0, 2^52)` to an integer.
 const TWO52: f64 = 4_503_599_627_370_496.0;
 
-// The kernels exist in two builds (MATH-F64-FMA-PATH, D-10.25): `$prod` is the exact product,
+// The kernels exist in two builds (D-10.25): `$prod` is the exact product,
 // [`two_prod`] (Dekker) or [`dd::two_prod_fma`] (one FMA). Both return the same pair bit for bit
 // wherever the product is exact, which holds for every product below (operands far from overflow;
 // the smallest, `rh²` with `|rh| >= 2^-64`, has its error above 2^-240), so the two builds compute
 // the same `y` and tail, take the same `None` branches and return the same results: the bounds
 // below are those of either build. `$ln2` is the exact product `r·LN2[0]` of [`ln2_times`] as a
 // pair: [`ln2_prod`] (Dekker with the constant split ahead of time) or [`fused::ln2_prod`] (one
-// FMA); the same pair wherever it is exact, which [`exp2`]'s proof shows. LIBM-F64-EXPLOGPOW-TIER
-// moved `exp2`, `log2`, `log10` and `pow`'s kernels in here, so those four have FMA builds too
-// (register 16.5 #8). `$i` is the inlining of the kernels: `#[inline(always)]` cannot be combined
+// FMA); the same pair wherever it is exact, which [`exp2`]'s proof shows. `exp2`, `log2`,
+// `log10` and `pow`'s kernels live here too so they share the FMA build (register 16.5 #8).
+// `$i` is the inlining of the kernels: `#[inline(always)]` cannot be combined
 // with `#[target_feature]`.
 macro_rules! kernels {
     ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path; $ln2:path) => {
@@ -76,7 +76,7 @@ macro_rules! kernels {
 /// `rh` instead of `r` in `T` costs `< |rh|²·|rl| < 2^-74`. `2^(j/64) = th + tl` is stored as a
 /// double-double (error `< 2^-104`, `1 <= th < 2`, `|tl| <= 2^-53·th`).
 ///
-/// Assembly `y = t + t·p` (MATH-M6-F64-GAP-ASSEMBLY, register 16.5 #1; Fast2Sum and Dekker's
+/// Assembly `y = t + t·p` (register 16.5 #1; Fast2Sum and Dekker's
 /// product as in Muller et al., Handbook of Floating-Point Arithmetic, 2018, ch. 4): `p = ph + pl`
 /// with `|ph| <= 0.00602`, `pl = a.lo + small` (`|a.lo| <= 2^-53·|ph|`, the small sum carrying `T`).
 /// `q = th·ph` exactly (`two_prod`); `th + q.hi` by Fast2Sum, exact since `|q.hi| <= 0.0121 < th`;
@@ -166,7 +166,7 @@ pub(crate) fn exp_dd(z: Dd) -> Option<(Dd, i32, f64)> {
 }
 
 /// [`exp10`]'s reduced argument `(x − k·log10(2)/64)·ln10` as a normalized double-double for
-/// `k = kf = nearest(x·64/log10(2))` and `2^-60 <= |x| <= 325` (LIBM-F64-FAST-KERNELS): the
+/// `k = kf = nearest(x·64/log10(2))` and `2^-60 <= |x| <= 325`: the
 /// argument [`exp_kernel`] takes, since `10^x = 2^(k/64)·e^((x − k·log10(2)/64)·ln10)`. One
 /// Cody–Waite reduction in `double` and one double-double product, no double-double arithmetic
 /// on the reduction itself.
@@ -215,7 +215,7 @@ fn ln2_times(r: f64) -> Dd {
 }
 
 /// `log_b x = e·log_b 2 + (−log_b c) + (lh + ll)/ln b` for `b = 2` (`TEN` false) or `10`, from
-/// [`log_series`] and the tables pre-scaled by `1/ln b` (MATH-M6-F64-GAP-LOG-TABLES, register 16.5
+/// [`log_series`] and the tables pre-scaled by `1/ln b` (register 16.5
 /// #7): `−log_b c = LOG2_L`/`LOG10_L[idx] = ch + cl` (`|ch| <= 0.501` / `0.151`, `|cl| <=
 /// 2^-53·|ch|`, within `2^-104·|ch|` of exact), `1/ln b = ih + il` (`INV_LN2`/`INV_LN10`, within
 /// `2^-105.9·ih`), `log10 2 = kh + kl` (`LOG10_2_E`: `kh` of 42 bits, `|kl| < 2^-43`,
@@ -383,7 +383,7 @@ const C0: f64 = f64::from_bits(t::LN2_64_CW[0]);
 const NC1: f64 = f64::from_bits(t::LN2_64_CW[1] ^ 0x8000_0000_0000_0000);
 const NC2: f64 = f64::from_bits(t::LN2_64_CW[2] ^ 0x8000_0000_0000_0000);
 
-/// The fast paths' Cody–Waite reduction (MATH-M6-F64-GAP-EXP-REDUCE, register 16.5 #2):
+/// The fast paths' Cody–Waite reduction (register 16.5 #2):
 /// `(h, l)` with `h + l = xh − k·(C0 + C1) − k·C2` up to one rounding of `l`, for
 /// `k = kf = nearest(xh·64/ln2)` and `|xh| <= 746` (`|k| <= 68,880 < 2^17`). The caller adds its
 /// low part to `l` and joins the two by Fast2Sum.
@@ -470,8 +470,7 @@ pub fn exp10(x: f64, mode: Rounding) -> Option<(f64, Status)> {
     settle(y, exp_eps(y, tail), m, mode)
 }
 
-/// The FMA build of the in-place entries (MATH-F64-FMA-PATH, D-10.25; exp10 LIBM-F64-FAST-KERNELS;
-/// exp2, log2, log10 and pow LIBM-F64-EXPLOGPOW-TIER): the same arithmetic as [`exp_nearest`] and
+/// The FMA build of the in-place entries (D-10.25): the same arithmetic as [`exp_nearest`] and
 /// the others with every exact product a single FMA, so the same results bit for bit (see
 /// `kernels!`). Callable only on a CPU with FMA and the OS-enabled AVX state; the boundary selects
 /// it once at startup (`dispatch::fma`).
@@ -493,7 +492,7 @@ pub mod fused {
         dd::two_prod_fma(r, f64::from_bits(t::LN2[0]))
     }
 
-    /// [`super::exp2_nearest`], FMA build (LIBM-F64-EXPLOGPOW-TIER).
+    /// [`super::exp2_nearest`], FMA build.
     ///
     /// # Safety
     ///
@@ -509,7 +508,7 @@ pub mod fused {
         finish(y, Some(C_EXP), m, || exp_eps(y, tail), &mut 0)
     }
 
-    /// [`super::log2_nearest`], FMA build (LIBM-F64-EXPLOGPOW-TIER).
+    /// [`super::log2_nearest`], FMA build.
     ///
     /// # Safety
     ///
@@ -524,7 +523,7 @@ pub mod fused {
         finish(y, (dd::abs(y.hi) >= LOG2_NEAR).then_some(C_LOG), 0, || logb_eps(y, tail, LOG2_SCALE), &mut 0)
     }
 
-    /// [`super::log10_nearest`], FMA build (LIBM-F64-EXPLOGPOW-TIER).
+    /// [`super::log10_nearest`], FMA build.
     ///
     /// # Safety
     ///
@@ -539,7 +538,7 @@ pub mod fused {
         finish(y, (dd::abs(y.hi) >= LOG10_NEAR).then_some(C_LOG), 0, || logb_eps(y, tail, LOG10_SCALE), &mut 0)
     }
 
-    /// [`super::pow_nearest`], FMA build (LIBM-F64-EXPLOGPOW-TIER).
+    /// [`super::pow_nearest`], FMA build.
     ///
     /// # Safety
     ///
@@ -557,7 +556,7 @@ pub mod fused {
     pub use super::exp_log::fused::{cbrt_nearest, expm1_nearest, log1p_nearest};
     pub use super::hyperbolic::fused::{cosh_nearest, sinh_nearest, tanh_nearest};
 
-    /// [`super::exp10_nearest`], FMA build (LIBM-F64-FAST-KERNELS).
+    /// [`super::exp10_nearest`], FMA build.
     ///
     /// # Safety
     ///
@@ -616,7 +615,7 @@ pub(crate) fn log_eps(y: Dd, tail: f64) -> f64 {
 const LN2H: f64 = f64::from_bits(0x3fe6_2e42_fefa_3800);
 const LN2L: f64 = f64::from_bits(0x3d2e_f357_93c7_6730);
 
-/// `e·ln2 + (−ln c) + (lh + ll)`, the logarithms' assembly (MATH-M6-F64-GAP-ASSEMBLY, register
+/// `e·ln2 + (−ln c) + (lh + ll)`, the logarithms' assembly (register
 /// 16.5 #1), for `|e| <= 1075`, `−ln c = LOG_L[idx] = ch + cl` (`|ch| <= 0.347`, `|cl| <=
 /// 2^-53·|ch|`) and `log1p r = lh + ll` (`|lh| <= 2^-7·1.01`, `|ll| <= |T| + 2^-51·|lh|`).
 ///
@@ -679,8 +678,8 @@ fn integral(x: f64) -> bool {
     dd::abs(x) >= INT_ALL || dd::nearest_int(x) == x
 }
 
-// The in-place entry (MATH-M6-F64-FAST-ENTRY, the `double` twin of the `float` one of
-// MATH-M6-ENVELOPE-COST): `f(x)` rounded to nearest by the fast path, or `None`, for a caller
+// The in-place entry (the `double` twin of `fast32`'s in-place entry): `f(x)` rounded to
+// nearest by the fast path, or `None`, for a caller
 // whose MXCSR control word is the default one (round to nearest, traps masked, no FTZ/DAZ; the
 // boundary's `elem_fast` checks it). The answer must be the one the accurate entry gives, and the
 // hardware arithmetic must raise exactly the inexact flag, because nothing is merged afterwards:
@@ -780,7 +779,7 @@ pub(crate) fn finish(y: Dd, c: Option<f64>, m: i32, eps: impl FnOnce() -> f64, s
 
 /// Which step of the in-place entry `which` (0 exp, 1 exp2, 2 log, 3 log2, 4 log10, 5 pow, 6 exp10; `y`
 /// only for pow) answers: the codes of [`finish`], 4 refused before the test. For the sweep's
-/// count of the constant test's miss rate (MATH-M6-F64-GAP-ROUND-TEST); not part of the ABI.
+/// count of the constant test's miss rate; not part of the ABI.
 #[doc(hidden)]
 pub fn nearest_stage(which: usize, x: f64, y: f64) -> u8 {
     let mut st = 4;
@@ -796,7 +795,7 @@ pub fn nearest_stage(which: usize, x: f64, y: f64) -> u8 {
     st
 }
 
-/// A refused argument the in-place entries still answer before the cold call (ruling #2378): a
+/// A refused argument the in-place entries still answer before the cold call: a
 /// quiet NaN is its own result, `+∞` is `+∞` (exp, exp2, log, log2, log10) and `-∞` gives
 /// `neg_inf` (`+0` for exp and exp2, none for the logarithms, which are invalid there). Each is
 /// exact and raises nothing, so the caller's default MXCSR already holds what it must see and no
@@ -876,8 +875,8 @@ fn exp10_near(x: f64, st: &mut u8) -> Option<f64> {
 /// Whether `x` is a positive normal finite `double` other than 1 (the logarithms' fast domain).
 /// No cap below `f64::MAX`: the kernel's only magnitude-dependent steps are the exponent `e`
 /// (`|e| <= 1024`, `e·ln2` within the bound of [`log_kernel`] and [`log_pow`]) and the
-/// decomposition, which is integer-only (#1722: its old floating `x·2^54` overflowed in
-/// hardware from 2^970 up, and the domain was capped at 2^960).
+/// decomposition, which is integer-only (a floating `x·2^54` would overflow in hardware
+/// from 2^970 up).
 #[inline(always)]
 fn log_domain(x: f64) -> bool {
     (f64::MIN_POSITIVE..=f64::MAX).contains(&x) && x != 1.0
@@ -1172,7 +1171,7 @@ fn tiny(y: Dd, e: f64, m: i32, mode: Rounding) -> Option<(f64, Status)> {
 
 // The kernels' error bounds checked directly against the multi-precision oracle (`crate::mp`):
 // each dropped or misplaced term of an assembly is far above its bound, so these catch what the
-// rounding tests would see only rarely (MATH-M6-F64-GAP-ASSEMBLY). No spec clause: internal
+// rounding tests would see only rarely. No spec clause: internal
 // bounds of the fast paths (D-10.13).
 #[cfg(test)]
 mod bounds {

@@ -1,5 +1,5 @@
-//! vDSO symbol lookup over a byte slice (spec Appendix A.2 "vDSO"; ELF is a normative reference,
-//! OD-2). This is the ELF subset of IP-24 needed before the dynamic linker exists: the dynamic
+//! vDSO symbol lookup over a byte slice (spec Appendix A.2 "vDSO"; ELF normative reference).
+//! This is the ELF subset needed before the dynamic linker runs: the dynamic
 //! section, the symbol and string tables, both hash tables, and symbol versions.
 //!
 //! The boundary turns the kernel's mapping (`AT_SYSINFO_EHDR`) into a slice: first
@@ -51,7 +51,7 @@ fn u64_at(b: &[u8], off: usize) -> Option<u64> {
 /// small call takes the NULL-folding decision (the `vm.mmap_min_addr` read, 3 system calls). The
 /// vDSO lookup runs on the first heap slow path of a multi-node process (D-3.20) and at the first
 /// clock call; it compares names of about 20 bytes, so a byte loop costs nothing measurable and
-/// leaves that decision to the program's own first copy, fill or compare (#4170, ruling #4197).
+/// leaves that decision to the program's own first copy, fill or compare.
 fn same_bytes(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -106,7 +106,7 @@ pub struct Vdso<'a> {
 impl<'a> Vdso<'a> {
     /// Parse `image` (the whole mapping). `None` if anything required is missing or out of
     /// bounds.
-    // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+    // Always inlined so its code stays inside the keyed caller in every build profile.
     #[inline(always)]
     pub fn parse(image: &'a [u8]) -> Option<Vdso<'a>> {
         image_len(image)?;
@@ -130,10 +130,9 @@ impl<'a> Vdso<'a> {
         let (dyn_off, dyn_size) = dynamic?;
         let dyn_off = usz(dyn_off)?;
         let (mut gnu_hash, mut versym, mut verdef) = (None, None, None);
-        // STARTUP-READ-CONSTANTS: the low tags (`DT_HASH`, `DT_STRTAB`, `DT_SYMTAB`) index this
-        // array. A `match` over all tags compiled to a jump table in `.rodata`, one more
-        // read-only page that start-up touched, wherever unrelated code moved it. A later entry
-        // of a tag replaces an earlier one, as the `match` did.
+        // The low tags (`DT_HASH`, `DT_STRTAB`, `DT_SYMTAB`) index this array. A `match` over all
+        // tags compiles to a jump table in `.rodata`, adding another read-only page touched at
+        // start-up. A later entry of a tag replaces an earlier one, matching a `match`.
         let mut low: [Option<usize>; 7] = [None; 7];
         let mut i = 0usize;
         while i < usz(dyn_size)? / 16 {
@@ -171,7 +170,7 @@ impl<'a> Vdso<'a> {
     }
 
     /// Name of version index `ndx` from the version definitions.
-    // LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+    // Always inlined so its code stays inside the keyed caller in every build profile.
     #[inline(always)]
     fn version_name(&self, ndx: u16) -> Option<&'a [u8]> {
         let mut def = self.verdef?;
@@ -200,13 +199,13 @@ impl<'a> Vdso<'a> {
     }
 
     /// [`Vdso::lookup`] of each of `names` (with the same `version`) in one pass over the symbols
-    /// (SETLOCALE-2: five separate walks cost ~5.5k instructions on the first heap slow path). The
+    /// (five separate walks cost ~5.5k instructions on the first heap slow path). The
     /// answers are those of separate lookups, also for a damaged image: a symbol entry or name that
     /// cannot be read ends every lookup still open (each would have stopped there), a version or
     /// address that cannot be read ends only the lookups of that symbol's name.
-    // LAYOUT-HOTKEY-INLINE-STABLE-2: a fixed boundary for its start-up hot-text key (#4986: fat LTO inlined it
-    // after unrelated libm growth). It runs once per process, so the call is free; its helpers below are always
-    // inlined into it (the fast-profile shape on next), so no other vdso key exists to go dead.
+    // Pinned boundary for its start-up hot-text key so fat LTO does not inline it into callers.
+    // It runs once per process, so the call is free; its helpers below are always inlined into
+    // it so no other vdso key exists to go dead.
     #[inline(never)]
     pub fn lookup_many<const N: usize>(&self, names: &[&[u8]; N], version: &[u8]) -> [Option<usize>; N] {
         let mut out = [None; N];
@@ -243,8 +242,8 @@ impl<'a> Vdso<'a> {
 
     /// Symbol `i`: `Some((Some(name), value))` for a defined global or weak function,
     /// `Some((None, _))` for any other symbol, `None` when the entry or its name cannot be read.
-    // LAYOUT-HOTKEY-INLINE-STABLE-2: inlined in both profiles on next; always inlined into the pinned
-    // `lookup_many`, so its code keeps that shape and never becomes its own (unpinned) start-up key.
+    // Always inlined into the pinned `lookup_many` so its code never becomes its own unpinned
+    // start-up key.
     #[inline(always)]
     fn defined_function(&self, i: usize) -> Option<(Option<&'a [u8]>, u64)> {
         let sym = self.symtab.checked_add(i.checked_mul(SYM_SIZE)?)?;
@@ -260,8 +259,7 @@ impl<'a> Vdso<'a> {
 
     /// Whether symbol `i` has `version` (always, without a version table); `None` when its
     /// version index cannot be read.
-    // LAYOUT-HOTKEY-INLINE-STABLE-2: as `defined_function`: inlined in both profiles on next, always inlined
-    // so it stays inside the pinned `lookup_many`.
+    // Always inlined so it stays inside the pinned `lookup_many`.
     #[inline(always)]
     fn version_ok(&self, i: usize, version: &[u8]) -> Option<bool> {
         let Some(vs) = self.versym else { return Some(true) };

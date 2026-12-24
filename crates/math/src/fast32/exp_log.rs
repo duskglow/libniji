@@ -63,7 +63,7 @@ pub(super) fn onepass_scaled(x: f32) -> f64 {
 
 /// e^x (`c` = [`INV_L`], `amax` = the bits of 87.33) or 2^x (`c` = 128, `amax` = the bits of 126)
 /// rounded in the caller's rounding direction by one evaluation in `double` and one `cvtsd2ss`
-/// (LIBM-F32-ONEPASS, D-10.63), or `None` for the caller's envelope.
+/// (D-10.63), or `None` for the caller's envelope.
 ///
 /// It runs in the caller's MXCSR without reading it, so the proof holds in every rounding
 /// direction and under FTZ and DAZ:
@@ -88,7 +88,7 @@ pub(super) fn onepass_scaled(x: f32) -> f64 {
 ///   the caller's direction is f correctly rounded in that direction; y is not a `float`, so the
 ///   conversion raises inexact, and the result is normal: no overflow, no underflow, no errno.
 /// * The operand reaches the `double` domain as [`onepass_scaled`]`(x)` = x·2^-896 (integer
-///   operations and one full-register move, LIBM-EXPF-RATCHET, D-10.67), multiplied by c·2^896:
+///   operations and one full-register move, D-10.67), multiplied by c·2^896:
 ///   both scalings are exact (x·2^-896 ≥ 2^-922 is normal, c·2^896 < 2^904 finite) and z = x·c
 ///   is normal, so RN, RD, RU and RZ of the product are those of x·c and the bound above holds
 ///   unchanged.
@@ -104,7 +104,7 @@ pub(super) fn exp_onepass(x: f32, c: f64, amax: u32) -> Option<f32> {
     Some(y as f32)
 }
 
-/// [`exp_onepass`]'s answer below its range (LIBM-TINY-FASTPATHS, D-10.108), inlined into the
+/// [`exp_onepass`]'s answer below its range (D-10.108), inlined into the
 /// kernel's refusal branch: as an out-of-line call it made the entry a non-leaf function, 2
 /// instructions more on every operand (probed). e^x, 2^x or 10^x for a normal x with |x| < 2^-27, as 1 + x
 /// rounded in the caller's direction, or `None` (zeros, subnormals, |x| ≥ 2^-27, NaN).
@@ -143,7 +143,7 @@ const TEN_POW_BITS: [u32; 32] = {
 };
 
 /// ln x (`BASE` 0), log2 x (1) or log10 x (2) rounded in the caller's rounding direction by one
-/// evaluation in `double` and one `cvtsd2ss` (LIBM-F32-ONEPASS-REST, D-10.72), or `None` for the
+/// evaluation in `double` and one `cvtsd2ss` (D-10.72), or `None` for the
 /// caller's envelope. The kernel of [`log_core`] with every operand built from x's bits:
 /// * Operands: positive normal x only, tested on the bits first (zero, negative, subnormal, ∞ and
 ///   NaN never reach a floating-point instruction). log10 also refuses x = 10^n (n = 1..=10), whose
@@ -334,11 +334,11 @@ pub(super) fn cbrt_core(x: f32) -> Option<f64> {
     Some(if x < 0.0 { -y } else { y })
 }
 
-/// |x|^y as a `double` with |result/|x|^y - 1| ≤ 89·2^-53 (MATH-M6-F32-POWF), for a finite
+/// |x|^y as a `double` with |result/|x|^y - 1| ≤ 89·2^-53, for a finite
 /// nonzero `float` x, a finite nonzero `float` y and t = y·ln|x| in (-104, 89); the sign is the
 /// caller's. No new tables: ln|x| comes from LOG_INV/LOG_C, e^t from EXP2_TAB. Its kernels are
 /// its own (log1p's series D3..D8, expm1's L_HI/L_LO and C3..C5), not [`log_core`]'s and
-/// [`exp_core`]'s shorter ones (MATH-M6-F32-KERNEL), whose 2^-45 bounds it does not inherit.
+/// [`exp_core`]'s shorter ones, whose 2^-45 bounds it does not inherit.
 ///
 /// 1. ln|x| = H + lo, with e, i, r the reduction of [`log_core`] (r exact) and
 ///    s = r²·(-1/2 + r·(D3 + … + r·D8)), the series of [`log1p_core`]. a = RN(e·LN2_HI + LOG_C[i])
@@ -406,7 +406,7 @@ fn f32_mag_to_f64(a: u32) -> f64 {
 }
 
 /// `powf` rounded in the caller's rounding direction by one evaluation in `double` and one
-/// `cvtsd2ss`, without reading MXCSR (LIBM-F32-POWF, D-10.78), or `None` for the caller's
+/// `cvtsd2ss`, without reading MXCSR (D-10.78), or `None` for the caller's
 /// envelope. The proof holds in every rounding direction and under FTZ and DAZ.
 ///
 /// Decided on the bits, before any floating-point operation:

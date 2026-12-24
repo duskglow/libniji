@@ -1,4 +1,4 @@
-//! The quick tier of `csinh` and `csin` (spec §10.5; LIBM-CPLX-SINCOS, the structure of D-10.53):
+//! The quick tier of `csinh` and `csin` (spec §10.5, D-10.53):
 //! `csinh(x + iy) = sinh x·cos y + i·cosh x·sin y`, and `csin(x + iy) = sin x·cosh y + i·cos x·sinh
 //! y` is `csinh(y + ix)` with its parts swapped (no sign changes, so every rounding mode carries
 //! over). Each part is a double-double with a proved bound, rounded by the `cexp` tier's test
@@ -136,7 +136,7 @@ fn both(x: f64, y: f64, swap: bool, mode: Rounding) -> Option<(f64, f64)> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// After a quick decline (LIBM-CPLX-SINCOS-4). Only the envelope's tier ([`csinh`], [`csin`]) runs
+// After a quick decline: only the envelope's tier ([`csinh`], [`csin`]) runs
 // this cold code; the in-place `*_nearest` entries still decline such a part (they raise inexact
 // only), and the boundary's cold fallback then runs the envelope's tier, as for `cexp` (D-10.99).
 //

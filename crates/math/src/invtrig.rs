@@ -1,5 +1,5 @@
 //! Round-to-nearest fast paths of the `double` `atan`, `asin`, `acos`, `atan2` and `hypot`
-//! (LIBM-F64-INVTRIG-HYPOT-TIER; Ziv's first step, the in-place entry `mret::elem_fast` of a
+//! (Ziv's first step, the in-place entry `mret::elem_fast` of a
 //! caller in the default MXCSR). Each `*_nearest` function returns the correctly rounded result or
 //! `None` (operand outside the window below, or the rounding test failed); the caller then runs
 //! the accurate path unchanged, so every result is the accurate path's (D-10.13). Where a function
@@ -45,7 +45,7 @@
 //!   `double` (an exact root such as `hypot(3, 4)`, which must not raise inexact, or too close to
 //!   tell): the accurate path decides those.
 //!
-//! **Quick phase** (D-10.69, LIBM-F64-INVTRIG-QUICK). The `atan` family first evaluates
+//! **Quick phase** (D-10.69). The `atan` family first evaluates
 //! `atan_quick` on the same reduced argument `(th, tl, tab, sg)` and the same rounding test
 //! (`EPS`); only when that test refuses does today's kernel `atan_unit` run (tier 2, unchanged),
 //! then the accurate path. Method (table-driven reduction after Tang, ACM TOMS 15(2), 1989;
@@ -71,7 +71,7 @@
 //! `unsafe` and so cannot issue it; the tests pass `f64::sqrt`). Any correctly rounded root gives
 //! the same results.
 //!
-//! **Two builds** (MATH-F64-FMA-PATH, D-10.25): the kernels below take the exact product as a
+//! **Two builds** (D-10.25): the kernels below take the exact product as a
 //! parameter, Dekker's [`dd::two_prod`] or one FMA ([`dd::two_prod_fma`]). Every product here
 //! has normal operands within `2^±901` and an error term above `2^-1006`, so both return the same
 //! pair bit for bit, the two builds compute the same values and take the same branches: the
@@ -405,7 +405,7 @@ macro_rules! kernels {
 
         /// `atan2(|y|, x)` as a double-double within `2^-65.5` relative (module comment, tier 2
         /// [`atan_unit`]), for `2^-400 <= |x|, |y| < 2^400` with `min/max >= 2^-60`, else `None`:
-        /// the argument of the `clog` quick tier (`crate::complex_fast`, LIBM-CPLX-LOG-SQRT).
+        /// the argument of the `clog` quick tier (`crate::complex_fast`).
         $(#[$a])* $(#[$i])*
         #[allow(dead_code)] // the clog tier calls the plain build only; the FMA build's copy is unused
         pub(crate) fn atan2_abs(y: f64, x: f64) -> Option<Dd> {
@@ -495,7 +495,7 @@ macro_rules! kernels {
         /// within it, the exact integer sign of `a^2 + b^2 − m^2` at `yh` or at the midpoint (a tie
         /// goes to even); scaled back, an overflow is `inf` (nearest, upward; `ERANGE`) or `DBL_MAX`.
         /// The first root is `O::sqrt` ([`HwOps`]): the boundary passes its `sqrtsd`, the tests both.
-        /// The FMA build (`fused`, LIBM-HYPOT-DIRECTED-FAST) gives the same result bit for bit: its
+        /// The FMA build (`fused`) gives the same result bit for bit: its
         /// exact products are FMAs (module comment).
         ///
         /// # Safety
@@ -639,7 +639,7 @@ fn hypot_finish(q: u64, unscale: f64, exact: bool, mode: Rounding) -> (f64, Stat
     (v, if exact { Status::OK } else { Status::flags(Flags::INEXACT) })
 }
 
-/// The FMA build of the kernels (MATH-F64-FMA-PATH, D-10.25): the same arithmetic with every
+/// The FMA build of the kernels (D-10.25): the same arithmetic with every
 /// exact product one FMA, so the same results bit for bit (module comment). Every function here
 /// may be called only on a CPU with FMA whose AVX state the OS saves (the `#[target_feature]`
 /// contract); the boundary selects it once at startup (`dispatch::fma`).

@@ -73,7 +73,7 @@ macro_rules! unit_fns {
             let (Some(d), Some(s)) = (dst.get_mut(..n), src.get(..n)) else { return 0 };
             if n >= UNITS && n < UNITS.wrapping_mul(2) {
                 // One to two blocks: two overlapping blocks, no loop (the most frequent large
-                // size, 64 bytes, stays straight-line code, PJ-7).
+                // size, 64 bytes, stays straight-line code).
                 put::<UNITS>(d, s, 0);
                 put::<UNITS>(d, s, n.wrapping_sub(UNITS));
                 return n;
@@ -82,7 +82,7 @@ macro_rules! unit_fns {
                 // From two blocks on, the first block is copied alone and the whole blocks start
                 // at the first block boundary of the destination after it, so no store crosses a
                 // cache line (measured on Zen 1: 4 KiB to a destination 7 bytes past a line took
-                // 368 ns unaligned, D-4.14, PJ-7).
+                // 368 ns unaligned, D-4.14).
                 let head = if n >= UNITS.wrapping_mul(2) {
                     put::<UNITS>(d, s, 0);
                     (d.as_ptr().addr().wrapping_neg() & (BLOCK - 1)).checked_div(size_of::<$t>()).unwrap_or(0)
@@ -121,7 +121,7 @@ macro_rules! unit_fns {
         /// As the copy, with the whole blocks taken from the end towards the start (the first
         /// block then overlaps the lowest whole one): a destination a short distance above the
         /// source modulo 4 KiB makes each forward load wait on a store whose address it shares
-        /// in the low 12 bits, which this order avoids (D-4.14, PJ-7).
+        /// in the low 12 bits, which this order avoids (D-4.14).
         pub fn $back(dst: &mut [$t], src: &[$t]) -> usize {
             const UNITS: usize = BLOCK / size_of::<$t>();
             let n = dst.len().min(src.len());
@@ -307,7 +307,7 @@ mod tests {
     }
 
     /// The word-at-a-time block compare must neither cancel nor miss a difference
-    /// (MUTATION-CAMPAIGN-2 survivors; no spec clause: kernel internals behind memcmp).
+    /// (no spec clause: kernel internals behind memcmp).
     #[test]
     fn block_compare_sees_every_difference_in_a_block() {
         // Two equal differences in two words of the first block.

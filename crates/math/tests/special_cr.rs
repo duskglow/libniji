@@ -328,15 +328,14 @@ fn long_double_lgamma_and_tgamma_are_correctly_rounded() {
     verdict.pass();
 }
 
-/// GATE-SPEED: one test per function (the operands are the same for each), so the four run side by
-/// side; `BESSEL_FUNCTIONS` is the list the shards index (the shard tests are 0..4).
+/// One test per function (the operands are the same for each), so the four run side by side;
+/// `BESSEL_FUNCTIONS` is the list the shards index (the shard tests are 0..4).
 const BESSEL_FUNCTIONS: [&str; 4] = ["j0", "j1", "y0", "y1"];
 
-/// GATE-MATH-SHARD: j0 and j1 took 849 s and 685 s on one core in the CI gate, so their operands
-/// are split into `BESSEL_SHARDS` shards by index (operand `i` goes to shard `i % BESSEL_SHARDS`);
-/// y0 and y1 run whole (`shards` = 1). Each shard checks that it took exactly its share of the
-/// operand list, so the shards together check the same operands in the same modes as one test.
-/// CI-GATE-DIET: 17 (was 8; j0's shard 0 took 432 s, the others ~200 s). A prime count spreads
+/// j0 and j1 operands are split into `BESSEL_SHARDS` shards by index (operand `i` goes to
+/// shard `i % BESSEL_SHARDS`) so they run in parallel; y0 and y1 run whole (`shards` = 1).
+/// Each shard checks that it took exactly its share of the operand list, so the shards
+/// together check the same operands in the same modes as one test. A prime count (17) spreads
 /// operands that recur at a fixed stride in the list over all shards; the operands are unchanged.
 const BESSEL_SHARDS: usize = 17;
 
@@ -418,7 +417,7 @@ const _: () = assert!(bessel_list_is_exact(BESSEL_LISTED), "the bessel_shards! l
 
 #[test]
 fn the_bessel_shards_take_every_operand_exactly_once() {
-    // no spec clause: the sharding of the sweep (CI-GATE-DIET) covers the unsharded operand list.
+    // no spec clause: the sharding of the sweep covers the unsharded operand list.
     let Some(verdict) = verdict::Key::new(concat!(env!("CARGO_CRATE_NAME"), ".the_bessel_shards_take_every_operand_exactly_once")).begin() else {
         return;
     };
@@ -719,7 +718,7 @@ fn bessel_jn_beside_its_dyadic_leading_term() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// `_Float128` next to the zeros of the Bessel functions (MATH-M5-MP-WIDE, D-10.20): the operands
+// `_Float128` next to the zeros of the Bessel functions (D-10.20): the operands
 // nearest each zero on 20 <= x < 160, where the 384-bit power series (below 100) and Hankel's
 // expansion (above) cancel or truncate too much to decide every rounding and the 768-bit step
 // of Ziv's strategy takes over. The oracle works in up to 2^16 bits.

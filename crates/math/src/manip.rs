@@ -136,7 +136,7 @@ pub fn scalb<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
         (Kind::Zero | Kind::Inf, _) => (x, Status::OK),
         (_, Kind::Inf) if b.neg => (float::zero(a.neg), Status::OK),
         (_, Kind::Inf) => (float::inf(a.neg), Status::OK),
-        // x itself, canonical (a pseudo-denormal comes back normalized, X87-NAN-RULE-AUDIT-2).
+        // x itself, canonical (a pseudo-denormal comes back normalized).
         (_, Kind::Zero) => (if a.kind == Kind::Finite { float::pack(a.neg, a.sig, a.exp) } else { x }, Status::OK),
         _ => {
             // Beyond 2^62 the scale saturates anyway.
@@ -237,8 +237,8 @@ pub fn nexttoward<F: Float>(x: F, y: crate::float::F80) -> (F, Status) {
     let (a, b) = (float::decode(x), float::decode(y));
     let nan_a = a.is_nan() || a.kind == Kind::Invalid;
     if F::PREC == 64 && (nan_a || b.is_nan() || b.kind == Kind::Invalid) {
-        // `nexttowardl` is `nextafterl`: both operands under the x87 unit's NaN rule, as glibc
-        // has it (X87-NAN-RULE-AUDIT-2).
+        // `nexttowardl` is `nextafterl`: both operands follow the x87 unit's NaN rule, as in
+        // glibc.
         return crate::fused::nan_operands::<F80, F>(&[a, b]).unwrap_or((float::default_nan(), Status::INVALID));
     }
     if nan_a {
@@ -249,7 +249,7 @@ pub fn nexttoward<F: Float>(x: F, y: crate::float::F80) -> (F, Status) {
     }
     let (wide, _) = float::convert::<F, F80>(x, Rounding::Nearest);
     let (equal, _) = float::convert::<F80, F>(y, Rounding::Nearest);
-    // nexttowardl(x, x) returns y as it is, a pseudo-denormal too (probed, X87-NAN-RULE-AUDIT-2).
+    // nexttowardl(x, x) returns y as it is, a pseudo-denormal too (probed).
     let equal = if F::PREC == 64 { F::from_bits(y.to_bits()) } else { equal };
     match compare(&b, &float::decode(wide)) {
         Some(dir) => next_step(x, dir, equal),

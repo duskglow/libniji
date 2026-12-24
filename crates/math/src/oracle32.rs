@@ -1,4 +1,4 @@
-//! The tiered test oracle for `float` functions (tests only; ruling #2889). One call per operand
+//! The tiered test oracle for `float` functions (tests only). One call per operand
 //! answers all four rounding modes: a double-double estimate `v` of `y = f(x)` with a proven
 //! absolute bound `|y − v| ≤ err` decides a mode when no rounding boundary of that mode (the
 //! `float`s for the directed modes, their midpoints for nearest) lies within `err` of `v`; only an
@@ -347,7 +347,7 @@ fn gamma_unknown(xd: f64) -> bool {
 /// never a `float` or a midpoint, and [`stirling`]'s bound holds for every x > 0. (Sending the
 /// integers and every |x| ≥ 2^23 to the accurate path put about 0.9·10^9 operands, 4 modes each,
 /// of the exhaustive lgammaf sweep on mp: the fast path takes all of x ≥ 36 up to overflow; likewise
-/// the reflection below −42, LIBM-LGAMMAF-EDGE-2, so the tier covers every x < 0 too.)
+/// the reflection below −42, so the tier covers every x < 0 too.)
 fn lgamma_unknown(xd: f64) -> bool {
     !(xd.abs() > 0.0 && xd.abs() < f64::INFINITY) || xd <= -8_388_608.0 || xd == 1.0 || xd == 2.0 || (xd < 0.0 && xd == dd::nearest_int(xd))
 }
@@ -408,7 +408,7 @@ mod tests {
 
     /// The tier refuses every boundary: a value on a `float` decides nearest only, one on a
     /// midpoint decides the directed modes only, and a bound that reaches the boundary decides
-    /// nothing; the sign maps up and down. (No spec clause: ruling #2889's oracle.)
+    /// nothing; the sign maps up and down. (No spec clause: tiered test oracle.)
     #[test]
     fn oracle_decides_only_clear_cells() {
         let near = |hi: f64, lo: f64, err: f64| Est::Near { v: dd::two_sum(hi, lo), err };
@@ -435,7 +435,7 @@ mod tests {
     }
 
     /// The estimates hold their bounds against the 384-bit mp erf and erfc: every 997th `float`
-    /// in [2^-26, 10), both signs (No spec clause: ruling #2889's oracle.)
+    /// in [2^-26, 10), both signs (No spec clause: tiered test oracle.)
     #[test]
     fn erf_estimates_are_within_their_bounds() {
         use crate::mp::Mp;

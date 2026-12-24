@@ -1,5 +1,4 @@
-//! erff and erfcf from one `double` kernel each and [`super::round`]'s rounding test
-//! (LIBM-F32-ERF; rulings #2760, #2784, #2783, #2889).
+//! erff and erfcf from one `double` kernel each and [`super::round`]'s rounding test.
 
 #![allow(clippy::as_conversions, clippy::arithmetic_side_effects, clippy::indexing_slicing)] // as in fast32.rs: bit fields, bounded exponents, piece indices below 6
 
@@ -127,7 +126,7 @@ const TWO_OVER_SQRT_PI: f64 = f64::from_bits(0x3ff2_0dd7_5042_9b6d);
 /// rounding (no underflow), so those operands stay with the accurate path.
 pub(super) const ERF_TINY_MAX: u32 = 0x0071_6fe1;
 
-/// erff for `0 < |x| ≤ ERF_TINY_MAX` (LIBM-RETHINK-ERFC, D-10.107), whose subnormal results
+/// erff for `0 < |x| ≤ ERF_TINY_MAX` (D-10.107), whose subnormal results
 /// [`super::round`] refuses. erf x = c·x·(1 - x²/3 + …) with c = 2/√π, the x³ term below 2^-250
 /// relative; for x = n·2^-149 (n < 2^23) the result is c·n rounded to an integer, in units of
 /// 2^-149. `y` = C·x (C = c to `double`) is within 2^-28.4 units of c·n (C's error 2^-53·n, the
@@ -157,7 +156,7 @@ pub(super) fn erf_tiny(x: f32, mode: Rounding) -> Option<(f32, Status)> {
     Some((f32::from_bits(bits), Status::flags(f).hw(f.union(Status::HW_DENORMAL))))
 }
 
-/// erfcf for `0 < |x| < 2^-26` (LIBM-RETHINK-ERFC, D-10.107), which [`super::round`] refuses
+/// erfcf for `0 < |x| < 2^-26` (D-10.107), which [`super::round`] refuses
 /// (y lies within its margin of the `float` 1). erfc x = 1 - c·x·(1 - x²/3 + …) with
 /// c·|x| < 2^-25: inside (1 - 2^-25, 1) for x > 0 and (1, 1 + 2^-24) for x < 0, open intervals
 /// between rounding boundaries (the midpoints 1 - 2^-25 and 1 + 2^-24, the `float` 1). So the
@@ -178,8 +177,8 @@ pub(super) fn erfc_tiny(x: f32, mode: Rounding) -> Option<(f32, Status)> {
     Some((f32::from_bits(bits), Status::flags(Flags::INEXACT).hw(hw)))
 }
 
-/// erff where [`super::eval`] refused: [`erf_tiny`]'s band, else the accurate path. Out of line
-/// (LIBM-RETHINK-ERFC-3): the entry calls it from its refusal arm where it called the accurate
+/// erff where [`super::eval`] refused: [`erf_tiny`]'s band, else the accurate path. Out of
+/// line: the entry calls it from its refusal arm in place of the accurate
 /// path, so a typical operand runs the same code as without the band. Not `#[cold]`: that
 /// changed the entry's block layout (erfcf lost a duplicated rounding block on one piece, one
 /// jump more per call there); inside `eval`, after the rounding test, the band cost a typical
@@ -209,8 +208,7 @@ mod tests {
 
     /// erff on every `float` operand in every mode, against the tiered oracle (whose mp tier is
     /// the accurate path): what the entry answers before the accurate path, the fast path and,
-    /// where it refuses, the tiny operands' direct path. (No spec clause: LIBM-F32-ERF,
-    /// LIBM-RETHINK-ERFC.)
+    /// where it refuses, the tiny operands' direct path. (No spec clause: D-10.107.)
     #[test]
     #[ignore]
     fn erff_fast_path_agrees_exhaustively() {
@@ -226,7 +224,7 @@ mod tests {
 
     /// The tiered oracle's decided answers equal the accurate path's in every mode: a stride over
     /// every encoding, a grid over [-10, 10] and the oracle's own seams (3, 4) ±8 floats. (No
-    /// spec clause: ruling #2889's oracle.)
+    /// spec clause: tiered test oracle.)
     #[test]
     fn erf_oracle_agrees_with_the_accurate_path() {
         use crate::oracle32 as o;
@@ -256,7 +254,7 @@ mod tests {
     /// grid over [-10, 10], and each piece edge (1, the erfcx pieces, ERF_SAT, ERFC_MAX, the
     /// direct paths' band ends) ±8 floats on both sides; the tiny operands' dispatch to the direct
     /// paths. (Clause s10_0_f_0's Annex F reference for the special values, which must be refused
-    /// or agree; LIBM-F32-ERF, LIBM-RETHINK-ERFC.)
+    /// or agree.)
     #[test]
     fn erf_fast_path_agrees_with_the_accurate_path() {
         let fs = [Fast::Erf, Fast::Erfc];
@@ -310,7 +308,7 @@ mod tests {
 
     /// erf_core and erfc_core within ERF_BOUND and ERFC_BOUND against the correctly rounded
     /// `double` accurate path (≤ half an ulp, so a gap of bound - 1 ulp proves the bound), and the
-    /// margins exceed the bounds by half and one ulp. (No spec clause: LIBM-F32-ERF.)
+    /// margins exceed the bounds by half and one ulp. (No spec clause.)
     #[test]
     fn erf_cores_are_within_their_bounds() {
         assert!(ERF_DELTA as f64 >= 1.5 * ERF_BOUND + 1.0 && ERFC_DELTA as f64 >= 1.5 * ERFC_BOUND + 1.0);

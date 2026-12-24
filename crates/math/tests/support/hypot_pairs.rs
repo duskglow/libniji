@@ -1,5 +1,5 @@
 //! The `double` hypot kernel's hard pairs (D-10.104), shared by the math crate's kernel test
-//! (the software root, `SoftOps`) and the boundary's (the hardware root, `Hw`; LIBM-HYPOT-DIRECTED):
+//! (the software root, `SoftOps`) and the boundary's (the hardware root, `Hw`):
 //! bit patterns, near-binade pairs at every magnitude, the gap boundary (26/27/28), ties (triples
 //! with an odd 54-bit hypotenuse) and exact roots at several scales, overflow at `DBL_MAX`, two
 //! subnormals (the `2^-1022` tininess edge), a subnormal beside a normal, and roots just off a midpoint.

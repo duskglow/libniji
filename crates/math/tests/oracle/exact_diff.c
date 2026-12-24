@@ -20,7 +20,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include "../../../../conformance/c/expect_crash.h" /* the expected-crash helper (CORE-STORM) */
+#include "../../../../conformance/c/expect_crash.h" /* the expected-crash helper */
 
 static const int MODES[4] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
 static const char MODE_NAME[4] = {'N', 'U', 'D', 'Z'};

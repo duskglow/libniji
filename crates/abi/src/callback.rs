@@ -1,8 +1,8 @@
 //! C callback types (safe to call in Rust: the export signatures type them) and the
-//! foreign-unwind policy. Finding F12.
+//! foreign-unwind policy.
 //!
 //! The callbacks of the search, sort, tree, `ftw`/`nftw`, `scandir`, `fts` and `glob` functions
-//! are plain `extern "C"` (OD-6 revised, D-14.6, D-14.26): a C++ exception one throws passes the library's
+//! are plain `extern "C"` (D-14.6, D-14.26): a C++ exception one throws passes the library's
 //! Rust frames, which have no landing pads (the products are `panic = "abort"`), by their
 //! call-frame information and reaches the C caller, as in glibc; the library puts its state
 //! back in order on the way (`boundary::posix::s22_threads::guarded`). As `"C-unwind"` types they would

@@ -1,4 +1,4 @@
-// The large band's exception table (LIBM-F32-BESSEL-LARGE, D-10.109), as printed by
+// The large band's exception table (D-10.109), as printed by
 // `bessel_large_table_is_the_refused_set` (the exhaustive enumeration of 2^19 <= x < 2^128):
 // bits 32..62 |x|, 0..31 the nearest `float` F of the value at |x|, bit 63 set when the value
 // lies above F; sorted by |x|.

@@ -1,7 +1,7 @@
 //! A category file (spec Appendix D.1.1) from its items: the magic word, the item count, the
 //! offsets, then the items in order. An item that holds words (a `u32`, a wide string, a table)
 //! starts at a multiple of 4 bytes; the zero bytes before it end the previous item, as in the
-//! files the reference localedef writes (format inspection, UTIL-12). Every other item follows the
+//! files the reference localedef writes (format inspection). Every other item follows the
 //! previous one directly.
 #![allow(clippy::arithmetic_side_effects)] // sums of item lengths of one file, each bounded by u32 (checked at the end)
 
