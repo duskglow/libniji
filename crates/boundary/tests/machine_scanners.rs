@@ -2108,7 +2108,58 @@ fn bulk_kernel_choice_follows_the_cpu_flags() {
             selftest::set_kernel_avx2(false);
         }
     }
+    // D-4.14: the `memset` window per CPU class. Skylake-SP's class (ERMS, AVX2, AVX-512F, no FSRM)
+    // starts `rep stosb` at 2,560 with the vector gap 36,864..1,048,577; every other class 1,280
+    // with none; a tunable threshold gives its own start and no gap.
+    use niji::config::Tunables;
+    use niji_boundary::cpu::{fill_window, FillWindow, FILL_AVX512_NO_FSRM, FILL_DEFAULT};
+    assert_eq!(FILL_AVX512_NO_FSRM, FillWindow { from: 2560, gap: (36_864, 1_048_577) });
+    assert_eq!(FILL_DEFAULT, FillWindow { from: 1280, gap: (usize::MAX, 0) });
+    assert_eq!(fill_window(true, false, true, true, None), FILL_AVX512_NO_FSRM);
+    for (erms, fsrm, avx2, avx512f) in [(true, true, true, true), (true, false, false, true), (true, false, true, false), (false, false, true, true)] {
+        assert_eq!(fill_window(erms, fsrm, avx2, avx512f, None), FILL_DEFAULT, "class {erms} {fsrm} {avx2} {avx512f}");
+    }
+    assert_eq!(fill_window(true, false, true, true, Some(4096)), FillWindow { from: 4096, gap: (usize::MAX, 0) }, "the tunable");
+    let w = FILL_AVX512_NO_FSRM;
+    for (n, rep) in [(1279usize, false), (1280, false), (2559, false), (2560, true), (36_863, true), (36_864, false), (1_048_576, false), (1_048_577, true), (usize::MAX, true)] {
+        assert_eq!(w.takes_erms(n), rep, "skylake-sp window {n}");
+        assert_eq!(FILL_DEFAULT.takes_erms(n), n >= 1280, "default window {n}");
+    }
+    // The live window is the class's, and the kernel choice and the `memset` entry follow it: with
+    // the AVX2 flag off the entry's vector path reaches `hot::fill_large` (counted for a watched
+    // destination), its `rep stosb` path never does (64-byte aligned d).
+    let f = niji_boundary::cpu::features_cached();
+    let class_win = fill_window(f.erms(), f.fsrm(), niji_boundary::cpu::avx2_wanted(&f, &Tunables::default()), f.avx512f(), None);
     niji_boundary::cpu::init();
+    assert_eq!(niji_boundary::cpu::fill_window_now(), class_win, "the class fill_window");
+    selftest::set_erms(true);
+    selftest::set_kernel_avx2(false);
+    let mut buf = vec![0u8; (1 << 20) + 128];
+    let d = buf.as_mut_ptr().addr().next_multiple_of(64);
+    selftest::set_fill_window(FILL_DEFAULT);
+    for (n, rep) in [(1279usize, false), (1280, true), (36_864, true), (1_048_576, true)] {
+        assert_eq!(selftest::bulk_fill_kernel(n), if rep { "erms" } else { "sse2" }, "fill {n}, default window");
+        selftest::watch_fill_large(d);
+        s::memset(d as *mut c_void, 0x5A, n);
+        assert_eq!(selftest::fill_large_hits(), usize::from(!rep), "memset entry {n}, default window");
+        assert!(buf[d - buf.as_ptr().addr()..][..n].iter().all(|&b| b == 0x5A), "memset default {n}");
+    }
+    selftest::set_fill_window(w);
+    for (n, rep) in [(1279usize, false), (2559, false), (2560, true), (32_768, true), (36_863, true), (36_864, false), (1_048_576, false), (1_048_577, true)] {
+        assert_eq!(selftest::bulk_fill_kernel(n), if rep { "erms" } else { "sse2" }, "fill {n}, skylake-sp window");
+        selftest::watch_fill_large(d);
+        s::memset(d as *mut c_void, 0x3C, n);
+        assert_eq!(selftest::fill_large_hits(), usize::from(!rep), "memset entry {n}, skylake-sp window");
+        assert!(buf[d - buf.as_ptr().addr()..][..n].iter().all(|&b| b == 0x3C), "memset {n}");
+    }
+    selftest::watch_fill_large(0);
+    // A tunable threshold overrides the class window with no gap, and `init` restores the class window.
+    let tuned = Tunables { rep_stosb_threshold: Some(4096), ..Tunables::default() };
+    niji_boundary::cpu::init_with(&tuned);
+    assert_eq!(niji_boundary::cpu::fill_window_now(), FillWindow { from: 4096, gap: (usize::MAX, 0) }, "init_with tunable fill_window");
+    selftest::set_fill_window(FillWindow { from: 3000, gap: (5000, 6000) });
+    niji_boundary::cpu::init();
+    assert_eq!(niji_boundary::cpu::fill_window_now(), class_win, "init restores the class fill_window");
 }
 
 #[test]

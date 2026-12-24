@@ -97,6 +97,45 @@ pub const ERMS_LARGE_FSRM_FROM: usize = 1_048_577;
 /// `niji.cpu.rep_stosb_threshold` overrides it.
 pub const FILL_ERMS_MIN: usize = 1280;
 
+/// Which `memset` sizes take `rep stosb` on an ERMS CPU: from `from`, except the sizes
+/// `gap.0..gap.1`, which keep the vector fill (D-4.14). An empty gap (`gap.0 >= gap.1`) has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FillWindow {
+    /// The first size that takes `rep stosb`.
+    pub from: usize,
+    /// The vector fill's sizes above `from`: `gap.0` up to, not including, `gap.1`.
+    pub gap: (usize, usize),
+}
+
+impl FillWindow {
+    /// Whether a fill of `n` bytes takes `rep stosb` (ERMS decided): the one predicate the Rust
+    /// paths share; machine/fold.S's `memset` entry tests the same words.
+    #[inline(always)]
+    pub const fn takes_erms(self, n: usize) -> bool {
+        n >= self.from && !(n >= self.gap.0 && n < self.gap.1)
+    }
+}
+
+/// No vector gap (the asm words' initial values).
+pub const FILL_NO_GAP: (usize, usize) = (usize::MAX, 0);
+/// Every class not measured otherwise, and Ivy Bridge (measured: a later start or a gap loses at a
+/// cold destination, D-4.14).
+pub const FILL_DEFAULT: FillWindow = FillWindow { from: FILL_ERMS_MIN, gap: FILL_NO_GAP };
+/// ERMS, AVX2, AVX-512F, no FSRM (Skylake-SP, D-4.14): the AVX2 fill against `rep stosb`, median
+/// of 11 interleaved rounds, wins below 2,560 bytes (0.61-0.98) and from 36 KiB to 1 MiB
+/// (0.44-0.76), cache-hot and at a cold destination; `rep stosb` wins hot at 2,816-32,768
+/// (1.05-2.2).
+pub const FILL_AVX512_NO_FSRM: FillWindow = FillWindow { from: 2560, gap: (36_864, 1_048_577) };
+
+/// The `memset` window for a CPU class: a tunable threshold `t` gives `(t, no gap)`.
+pub fn fill_window(erms: bool, fsrm: bool, avx2: bool, avx512f: bool, threshold: Option<usize>) -> FillWindow {
+    match threshold {
+        Some(t) => FillWindow { from: t, gap: FILL_NO_GAP },
+        None if erms && avx2 && avx512f && !fsrm => FILL_AVX512_NO_FSRM,
+        None => FILL_DEFAULT,
+    }
+}
+
 /// The size range, in bytes, of the AVX2 copy: from `AVX2_COPY_MIN` up to, not including,
 /// `AVX2_COPY_END` (64 KiB, the largest size measured, included). Measured (D-4.14) on
 /// Haswell and Zen 1, worst placement: at 128 bytes 12.2 against 12.8 ns for
@@ -223,10 +262,20 @@ pub(crate) fn publish_move_span() {
     ffi::niji_machine_move_span.store(w, Relaxed);
 }
 
-/// The current `rep stosb` threshold.
+/// The current `memset` window ([`FillWindow`]); the gap is the `memset` entry's own two words.
 #[inline]
-pub(crate) fn fill_erms_min() -> usize {
-    FILL_MIN.load(Relaxed)
+pub fn fill_window_now() -> FillWindow {
+    let gap = (ffi::niji_machine_fill_gap_from.load(Relaxed), ffi::niji_machine_fill_gap_to.load(Relaxed));
+    FillWindow { from: FILL_MIN.load(Relaxed), gap }
+}
+
+/// Store a `memset` window and the entry's gap words (the caller then writes the `rep stosb` word,
+/// [`publish_fill_erms_from`]). Any values are a correct fill (they only choose the kernel), so a
+/// call that reads them mid-update stays correct.
+fn set_fill_window(w: FillWindow) {
+    FILL_MIN.store(w.from, Relaxed);
+    ffi::niji_machine_fill_gap_from.store(w.gap.0, Relaxed);
+    ffi::niji_machine_fill_gap_to.store(w.gap.1, Relaxed);
 }
 
 /// The decided flags, deciding them on first use.
@@ -287,9 +336,7 @@ pub fn init_with(t: &Tunables) -> u8 {
     if let Some(n) = t.rep_movsb_threshold {
         COPY_MIN.store(n, Relaxed);
     }
-    if let Some(n) = t.rep_stosb_threshold {
-        FILL_MIN.store(n, Relaxed);
-    }
+    set_fill_window(fill_window(erms, f.fsrm(), avx2, f.avx512f(), t.rep_stosb_threshold));
     set_avx2_erms_window(avx2, avx2_erms_window(erms, f.fsrm(), f.avx512f(), t.rep_movsb_threshold));
     ERMS_LARGE_FROM.store(erms_large_window(f.fsrm(), avx2, t.rep_movsb_threshold), Relaxed);
     let s = READY | if erms { ERMS } else { 0 } | if avx2 { AVX2 } else { 0 };
@@ -324,7 +371,7 @@ pub fn sets_cpu_paths(t: &Tunables) -> bool {
 /// that reads it mid-update stays correct.
 fn publish_fill_erms_from() {
     // 257: the first size past the entry's straight-line 129-256 class.
-    let from = if erms_decided() { fill_erms_min().max(257) } else { usize::MAX };
+    let from = if erms_decided() { FILL_MIN.load(Relaxed).max(257) } else { usize::MAX };
     ffi::niji_machine_fill_erms_from.store(from, Relaxed);
 }
 
@@ -423,16 +470,26 @@ pub(crate) fn force_casecmp_kernel(kernel: Option<u8>) {
 
 /// Force the ERMS flag on or off (self-tests): `rep movsb`/`rep stosb` are correct on
 /// every x86-64 CPU and the flag only chooses speed, so the `rep` paths can run on a gate machine
-/// without ERMS (Zen 1). [`init`] puts the CPUID decision back.
+/// without ERMS (Zen 1). The windows become the narrow copy window and [`FILL_DEFAULT`], so the
+/// tests see the same choices on every host. [`init`] puts the CPUID decision back.
 #[cfg(feature = "selftest")]
 pub(crate) fn force_erms(on: bool) {
     flags();
     set_avx2_erms_window(crate::dispatch::avx2(), if on { AVX2_ERMS_NARROW } else { (usize::MAX, 0) });
+    set_fill_window(FILL_DEFAULT);
     if on {
         STATE.fetch_or(ERMS, Release);
     } else {
         STATE.fetch_and(!ERMS, Release);
     }
+    publish_fill_erms_from();
+}
+
+/// Force the `memset` window (self-tests): [`init`] puts the CPU class's back.
+#[cfg(feature = "selftest")]
+pub(crate) fn force_fill_window(w: FillWindow) {
+    flags();
+    set_fill_window(w);
     publish_fill_erms_from();
 }
 

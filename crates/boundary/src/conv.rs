@@ -576,7 +576,7 @@ pub(crate) unsafe fn fill_bytes_raw(d: *mut u8, v: u8, n: usize) {
     if n == 0 {
         return;
     }
-    if n >= crate::cpu::fill_erms_min() && crate::cpu::erms() {
+    if crate::cpu::fill_window_now().takes_erms(n) && crate::cpu::erms() {
         let head = d.addr().wrapping_neg() & 63;
         let lead = head.min(n);
         if lead != 0 {
