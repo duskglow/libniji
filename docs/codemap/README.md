@@ -13,7 +13,7 @@ exactly which tests a change reaches.
 | 4 | Byte arrays and strings | crates/boundary/src/posix/s04_strings.rs | abi::ctypes, boundary::caller_alloc, boundary::conv, boundary::dispatch, boundary::ffi, boundary::hot, boundary::locale, boundary::native, boundary::ret, boundary::strz, boundary::sys, kernel::errno, legacy::cstring, legacy::string_compat | s04_strings_symbols.rs, crates/core/tests/s04_strings_clauses.rs | s04_casecmp_locales.c, s04_classed_memset.c, s04_strings_early_copies.c, s04_strings_smoke.c | plan/07-decisions/s04-byte-arrays-and-strings.md |  |
 | 5 | Character classification and case mapping | crates/boundary/src/posix/s05_ctype.rs | abi::ctypes, boundary::conv, boundary::locale, boundary::ret, boundary::strz, legacy::ctype_tables | s05_ctype_symbols.rs, crates/core/tests/s05_ctype_clauses.rs | s05_ctype_legacy_objects.c, s05_ctype_legacy_objects_got.c, s05_ctype_words.c | plan/07-decisions/s05-character-classification.md | ctype-objects.md, ctype-words.md |
 | 6 | Multibyte text, wide characters and character-set conversion | crates/boundary/src/posix/s06_multibyte.rs | abi::ctypes, boundary::conv, boundary::heap, boundary::iconv, boundary::locale, boundary::ret, boundary::strz, legacy::mb_compat, legacy::mb_state | s06_multibyte_symbols.rs, crates/core/tests/s06_multibyte_clauses.rs | s06_mbrtowc_quick_ceiling.c | plan/07-decisions/s06-multibyte-text-wide-characters-and.md |  |
-| 7 | Locales and message translation | crates/boundary/src/posix/s07_locale.rs | abi::ctypes, abi::layout, boundary::catalog, boundary::conv, boundary::heap, boundary::locale, boundary::monetary, boundary::ret, boundary::strz | s07_locale_symbols.rs, crates/core/tests/s07_locale_clauses.rs | s07_langinfo_items.c, s07_newlocale_cxx.c, s07_setlocale_first_case.c, s07_strfmon.c, s07_symbols_strfmon.c | plan/07-decisions/s07-locales-and-message-translation.md | catalogs-format.md, catalogs.md, ctype-words.md, env-cache.md, strfmon.md |
+| 7 | Locales and message translation | crates/boundary/src/posix/s07_locale.rs | abi::ctypes, abi::layout, boundary::catalog, boundary::conv, boundary::heap, boundary::locale, boundary::monetary, boundary::regex, boundary::ret, boundary::strz | s07_locale_symbols.rs, crates/core/tests/s07_locale_clauses.rs | s07_langinfo_items.c, s07_newlocale_cxx.c, s07_setlocale_first_case.c, s07_strfmon.c, s07_symbols_strfmon.c | plan/07-decisions/s07-locales-and-message-translation.md | catalogs-format.md, catalogs.md, ctype-words.md, env-cache.md, strfmon.md |
 | 8 | Numeric conversion and integer arithmetic | crates/boundary/src/posix/s08_numeric.rs | abi::ctypes, abi::layout, abi::pack, boundary::conv, boundary::locale, boundary::ret, boundary::strz, boundary::sys, boundary::users, kernel::machine, legacy::num_compat, legacy::string_compat | s08_numeric_symbols.rs, crates/core/tests/s08_numeric_clauses.rs | s08_strto_fenv_flags.c, s08_strto_internal_group.c | plan/07-decisions/s08-numeric-conversion-and-integer-arithmetic.md | zones.md |
 | 9 | Random numbers | crates/boundary/src/posix/s09_random.rs | abi::ctypes, abi::layout, boundary::cancel, boundary::conv, boundary::ret, boundary::sys, kernel::sys, legacy::prng_global, legacy::prng_r | s09_random_symbols.rs, crates/core/tests/s09_random_clauses.rs |  | plan/07-decisions/s09-random-numbers.md |  |
 | 10 | Mathematics (`libm`) | crates/boundary/src/posix/s10_math.rs, crates/boundary/src/posix/s10_math_gen.rs | abi::ctypes, abi::layout, boundary::conv, boundary::hot, boundary::mathret, boundary::ret, boundary::strz, boundary::sys, rt::fpu | s10_math_symbols.rs, crates/math/tests/s10_math_clauses.rs | s10_sqrt_env.c, s10_sqrtl_entry.c | plan/07-decisions/s10-mathematics.md | libm-complex.md, libm-elem-ld.md, libm-elem.md, libm-exact.md, libm-special-ld.md, libm-special.md, math-ftz-daz.md |
@@ -50,15 +50,15 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:307, crates/core/src/log.rs:66, crates/core/src/term.rs:505 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/fork.rs:975, crates/boundary/src/fork.rs:976, crates/boundary/src/ld/trusted.rs:148, crates/boundary/src/selftest.rs:557, crates/boundary/src/spawn.rs:781, crates/boundary/src/spawn.rs:849, crates/rt/src/start.rs:265 |
+| `/dev/null` | crates/boundary/src/fork.rs:975, crates/boundary/src/fork.rs:976, crates/boundary/src/ld/trusted.rs:148, crates/boundary/src/selftest.rs:556, crates/boundary/src/spawn.rs:781, crates/boundary/src/spawn.rs:849, crates/rt/src/start.rs:265 |
 | `/dev/ptmx` | crates/core/src/term.rs:334, crates/core/src/term.rs:506 |
 | `/dev/pts/` | crates/core/src/term.rs:390, crates/core/src/term.rs:501 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:377, crates/boundary/src/nscache.rs:68 |
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:976 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1028 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2551, crates/boundary/src/users.rs:985, crates/core/src/term.rs:502, crates/core/src/term.rs:504 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:974 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1026 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2542, crates/boundary/src/users.rs:985, crates/core/src/term.rs:502, crates/core/src/term.rs:504 |
 | `/dev/ttyS` | crates/core/src/term.rs:503 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
@@ -100,7 +100,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2119, crates/boundary/src/ld/image.rs:2169, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1478, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2118, crates/boundary/src/ld/image.rs:2168, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1477, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:601 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
