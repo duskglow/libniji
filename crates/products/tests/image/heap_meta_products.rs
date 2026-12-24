@@ -27,9 +27,10 @@ use niji_kernel::uapi::{ADDR_NO_RANDOMIZE, PERSONALITY_QUERY};
 const BOUND: u64 = 1;
 const RUNS: usize = 5;
 /// The lowest of [`RUNS`] counts of the process's first `malloc(16)` (D-3.19), exact (one more page is a
-/// regression): the heap's own 4 pages, the probe's image and stack mapped before the count.
+/// regression): the heap's own 3 pages (page 0 packed with generation-0 registries and cache 0, segment 0
+/// heads page, segment 0 local bitmap page 0), the probe's image and stack mapped before the count.
 /// `the_first_allocation_reserves_one_mapping` (rt) holds the one mapping.
-const FIRST_BOUND: u64 = 4;
+const FIRST_BOUND: u64 = 3;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -251,7 +252,7 @@ fn a_large_pair_alone_takes_no_locked_instruction() {
 /// malloc1 maps a new segment's first 16 slabs (4 MiB of address space).
 /// refill and realloc: the measured level (Skylake-SP build host; the alloc level is the same on
 /// Zen 1) with the freed blocks of the two classes above reused before a new slab (D-3.34).
-const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4420 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 31044), ("realloc", 28052, 33096)];
+const AS_STEPS: [(&str, u64, u64); 4] = [("malloc1", 132, 4416 + 256), ("alloc", 27984, 28996 + 256), ("refill", 29568, 31044), ("realloc", 28052, 33096)];
 /// RLIMIT_AS over the VmSize at start under which the whole program must still succeed, run
 /// with a fixed layout (`ADDR_NO_RANDOMIZE`): the least the reference needs is
 /// 29568 KiB; libniji's measured need is 33096 (bisected to 4 KiB, Skylake-SP build host, with the
