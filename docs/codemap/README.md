@@ -50,7 +50,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/` | crates/legacy/src/accounting.rs:476 |
 | `/dev/console` | crates/boundary/src/fmtmsg.rs:307, crates/core/src/log.rs:66, crates/core/src/term.rs:505 |
 | `/dev/log` | crates/core/src/log.rs:64 |
-| `/dev/null` | crates/boundary/src/fork.rs:975, crates/boundary/src/fork.rs:976, crates/boundary/src/ld/trusted.rs:148, crates/boundary/src/selftest.rs:557, crates/boundary/src/spawn.rs:781, crates/boundary/src/spawn.rs:849, crates/rt/src/start.rs:274 |
+| `/dev/null` | crates/boundary/src/fork.rs:975, crates/boundary/src/fork.rs:976, crates/boundary/src/ld/trusted.rs:148, crates/boundary/src/selftest.rs:557, crates/boundary/src/spawn.rs:781, crates/boundary/src/spawn.rs:849, crates/rt/src/start.rs:265 |
 | `/dev/ptmx` | crates/core/src/term.rs:334, crates/core/src/term.rs:506 |
 | `/dev/pts/` | crates/core/src/term.rs:390, crates/core/src/term.rs:501 |
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
@@ -122,7 +122,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/` | crates/core/src/catalog/xopen.rs:206 |
 | `/usr/../lib/x` | crates/boundary/src/ld/exec_stack.rs:632 |
 | `/usr/./lib/x` | crates/boundary/src/ld/exec_stack.rs:632 |
-| `/usr/bin/ls` | crates/rt/src/start.rs:606 |
+| `/usr/bin/ls` | crates/rt/src/start.rs:597 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
 | `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:119 |
 | `/usr/lib/` | crates/boundary/src/ld/exec_stack.rs:632 |
@@ -136,7 +136,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
 | `/usr/share/i18n/SUPPORTED` | crates/locale/src/cmds.rs:19 |
 | `/usr/share/i18n/charmaps` | crates/locale/src/prog.rs:12 |
-| `/usr/share/i18n/charmaps/` | crates/legacy/src/global_locale.rs:144 |
+| `/usr/share/i18n/charmaps/` | crates/legacy/src/global_locale.rs:143 |
 | `/usr/share/i18n/locales` | crates/locale/src/prog.rs:14 |
 | `/usr/share/locale` | crates/legacy/src/intl.rs:61 |
 | `/usr/share/locale-langpack` | crates/legacy/src/intl.rs:65 |
