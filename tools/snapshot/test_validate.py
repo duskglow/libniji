@@ -1100,5 +1100,133 @@ class ConfigureDiffShardAndMerge(Tmp):
         self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
 
 
+class RetrySteps(Tmp):
+    """validate.py run --retry: force named ended steps to start attempt + 1 while leaving other done steps untouched,
+    and reject unknown step ids. Trace: no spec clause (release tooling)."""
+
+    def setUp(self):
+        super().setUp()
+        self.steps = {"a": step("a"), "b": step("b"), "c": step("c", needs=["a"])}
+        self.params = {"head": HEAD, "head12": HEAD[:12], "serial": "2026-12-24.1", "prefix": "snap-t",
+                       "prev_head": PREV, "prev_serial": "2026-12-23.1"}
+        self.hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r"}}
+        self.st = self.d / "state"
+        self.tr = FakeHosts()
+
+    def labels(self):
+        return [c.split("jobrun ", 1)[1].split()[0] for _, c in self.tr.started]
+
+    def test_retry_bumps_attempt_for_ended_steps_and_leaves_others_untouched(self):
+        v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None)
+        self.tr.end("snap-t-a-1", rc=0)
+        self.tr.end("snap-t-b-1", rc=1)
+        v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None)
+        self.tr.end("snap-t-c-1", rc=0)
+        self.assertEqual(v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None), 0)
+        self.assertEqual(self.labels(), ["snap-t-a-1", "snap-t-b-1", "snap-t-c-1"])
+
+        # Retry both a (rc=0) and b (rc=1); c stays untouched at attempt 1.
+        retry = {"a", "b"}
+        left = v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry=retry)
+        self.assertEqual(left, 2)
+        self.assertEqual(retry, set(), "started retries are consumed so --wait does not loop")
+        self.assertEqual(self.labels(), ["snap-t-a-1", "snap-t-b-1", "snap-t-c-1", "snap-t-a-2", "snap-t-b-2"])
+        self.assertEqual(v.read_stamp(self.st, "a")["attempt"], 2)
+        self.assertEqual(v.read_stamp(self.st, "b")["attempt"], 2)
+        self.assertEqual(v.read_stamp(self.st, "c")["attempt"], 1)
+
+        self.tr.end("snap-t-a-2", rc=0)
+        self.tr.end("snap-t-b-2", rc=0)
+        self.assertEqual(v.tick(self.steps, self.params, self.hosts, self.st, self.tr,
+                                log=lambda *_: None, retry=retry), 0)
+        self.assertEqual(self.labels(), ["snap-t-a-1", "snap-t-b-1", "snap-t-c-1", "snap-t-a-2", "snap-t-b-2"])
+
+        # A subsequent retry of b alone bumps 2 -> 3 while a stays at 2 and c stays at 1.
+        v.tick(self.steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry={"b"})
+        self.assertEqual(self.labels()[-1], "snap-t-b-3")
+        self.assertEqual(v.read_stamp(self.st, "a")["attempt"], 2)
+        self.assertEqual(v.read_stamp(self.st, "b")["attempt"], 3)
+        self.assertEqual(v.read_stamp(self.st, "c")["attempt"], 1)
+
+    def test_retry_unblocks_dependent_and_orders_retried_chain(self):
+        steps = {"a": step("a"), "b": step("b", needs=["a"])}
+        v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None)
+        self.tr.end("snap-t-a-1", rc=1)
+        self.assertEqual(v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None), 0)
+        self.assertEqual(v.plan_state(steps, self.params, self.st)["b"][0], "blocked")
+
+        # Retrying failed a unblocks b once a-2 passes.
+        retry = {"a"}
+        v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry=retry)
+        self.assertEqual(self.labels(), ["snap-t-a-1", "snap-t-a-2"])
+        self.tr.end("snap-t-a-2", rc=0)
+        v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry=retry)
+        self.assertEqual(self.labels(), ["snap-t-a-1", "snap-t-a-2", "snap-t-b-1"])
+        self.tr.end("snap-t-b-1", rc=0)
+        self.assertEqual(v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None), 0)
+
+        # Retrying both a and b waits for a-3 to finish before starting b-2.
+        retry2 = {"a", "b"}
+        v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry=retry2)
+        self.assertEqual(self.labels()[-1], "snap-t-a-3")
+        self.assertEqual(retry2, {"b"})
+        self.tr.end("snap-t-a-3", rc=0)
+        v.tick(steps, self.params, self.hosts, self.st, self.tr, log=lambda *_: None, retry=retry2)
+        self.assertEqual(self.labels()[-1], "snap-t-b-2")
+        self.assertEqual(retry2, set())
+        self.tr.end("snap-t-b-2", rc=0)
+        self.assertEqual(v.tick(steps, self.params, self.hosts, self.st, self.tr,
+                                log=lambda *_: None, retry=retry2), 0)
+
+    def test_cli_run_retry_rejects_unknown_step_and_reruns_named_step(self):
+        steps_file = self.d / "steps.toml"
+        steps_file.write_text(
+            "[[step]]\nid = 'ok'\nclass = 'c1'\npass = ['rc == 0']\n\n"
+            "[[step]]\nid = 'fix'\nclass = 'c1'\npass = ['rc == 0']\n",
+            encoding="utf-8",
+        )
+        hosts_file = self.d / "hosts.toml"
+        hosts_file.write_text("[class.c1]\nssh = 'h'\nkit = '/k'\nram = '/r'\n", encoding="utf-8")
+        st_dir = self.d / "cli-state"
+        base = ["run", "--steps", str(steps_file), "--state", str(st_dir), "--head", HEAD,
+                "--serial", "2026-12-24.1", "--epoch", "1", "--hosts", str(hosts_file)]
+
+        # Unknown step id fails fast with exit 2 before creating state or touching hosts.
+        self.assertEqual(v.main(base + ["--retry", "ok,no_such_step"]), 2)
+        self.assertFalse(st_dir.exists())
+
+        class AutoEndHosts(FakeHosts):
+            def __init__(self, hosts):
+                super().__init__()
+                self.hosts = hosts
+
+            def sh(self, cls, cmd, inp=None):
+                rc, out = super().sh(cls, cmd, inp)
+                if not cmd.startswith("cat "):
+                    if len(self.started) > 8:
+                        raise RuntimeError("retry loop exceeded bound")
+                    lab = cmd.split("jobrun ", 1)[1].split()[0]
+                    self.end(lab, rc=0)
+                return rc, out
+
+        saved_ssh, saved_ram = v.Ssh, v.check_ram_dirs
+        created = []
+        v.Ssh = lambda hosts: (created.append(AutoEndHosts(hosts)) or created[-1])
+        v.check_ram_dirs = lambda hosts, tr: None
+        try:
+            self.assertEqual(v.main(base + ["--wait", "--interval", "0"]), 0)
+            self.assertEqual(v.read_stamp(st_dir, "ok")["attempt"], 1)
+            self.assertEqual(v.read_stamp(st_dir, "fix")["attempt"], 1)
+
+            # --retry fix bumps fix 1 -> 2 while keeping ok at attempt 1, and exits cleanly under --wait.
+            self.assertEqual(v.main(base + ["--retry", "fix", "--wait", "--interval", "0"]), 0)
+            self.assertEqual(v.read_stamp(st_dir, "ok")["attempt"], 1)
+            self.assertEqual(v.read_stamp(st_dir, "fix")["attempt"], 2)
+            self.assertTrue(v.read_stamp(st_dir, "fix")["label"].endswith("-fix-2"))
+            self.assertEqual(len(created[-1].started), 1, "only the named retry step should start")
+        finally:
+            v.Ssh, v.check_ram_dirs = saved_ssh, saved_ram
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

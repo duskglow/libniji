@@ -37,12 +37,33 @@ V="python3 -I tools/snapshot/validate.py"
 $V kit <prev kit> <new kit> --exclude debs --exclude tree ...  # on each host: rsync -a, inventory-checked
 $V lint <kit> --forbid <prev head>                             # no literal inputs, no bash under sh
 $V run --state S --head H --serial N --prev P --hosts F --wait # idempotent: a rerun starts only what is not done
+$V run --state S --head H --serial N --prev P --hosts F --retry STEP[,STEP,...] --wait  # rerun ended steps as attempt+1
 $V verdict --state S                                           # verdict.json + report.txt
 ```
+
+* `--retry STEP[,STEP,...]` on `validate.py run` validates that every named step exists in `steps.toml` (failing fast
+  on unknown step names). For each named step currently recorded as ended (whether `rc == 0` or `rc != 0`), it starts
+  `attempt + 1` with a fresh `jobrun` label (`-2`, `-3`, ...), while leaving all other already-done steps untouched.
+* When excluding per-run log directories with `validate.py kit --exclude`, preserve static precomputed reference
+  baselines such as `logs-ystage2-stock`. Do not blindly pass `--exclude 'logs-*'` without preserving
+  `logs-ystage2-stock` (either exclude per-run log directories individually or restore `logs-ystage2-stock` into the
+  new kit before running).
 
 The first line of `report.txt` is `SNAPSHOT-READY <sha>` or `NOT-READY: <steps>`. A step stops the snapshot when it
 is blocking and did not pass, or when it shows a difference that no `allowed.toml` entry records. A non-blocking
 failure is listed as advisory.
+
+## Concurrency tuning
+
+* **Three-host class split**: when three build hosts are available, assign `[class.role]` to a dedicated third host
+  separate from `[class.zen1]` and `[class.skylake-sp]`. Keeping the role builds (`smoke`, `source`, `debs`,
+  `debs-nmu`, `debs-web`, `gate`, `plants`) off the `zen1` and `skylake-sp` validation hosts avoids CPU and RAM
+  contention during the full validation wave.
+* **Bounded `skylake-sp` job cap**: keep `jobs` under `[class.skylake-sp]` in `--hosts` bounded (for example
+  `jobs = 4`–`6`) so parallel package steps do not oversubscribe cores or RAM alongside the configure-diff shards.
+* **Two-way `cdiff` shard parallelism**: run the two configure-diff shards (`cdiff-0` and `cdiff-1`) at `-j 12` per
+  shard in `run-cdiff-shard.sh`, so two concurrent shards use 24 worker slots total and fit on a 24-physical-core host
+  without thrashing.
 
 ## Host kit script contracts
 

@@ -14,7 +14,7 @@ Commands (see README.md):
            inventory check: every file, directory and symbolic link of the source is in the copy)
   lint     scan a kit for literal snapshot inputs (heads, serials, labels) and for bash syntax in sh scripts
   run      start every step whose needs have passed and that is not done for the same inputs; collect what ended;
-           --wait repeats until nothing is left to start or wait for
+           --wait repeats until nothing is left to start or wait for; --retry forces ended steps to start a new attempt
   verdict  judge the collected evidence against the previous snapshot's: verdict.json and report.txt
   ingest   turn a hand-run snapshot's jobrun logs into an evidence dir (so it can be the previous snapshot)
 
@@ -658,7 +658,7 @@ def write_stamp(state, s):
     tmp.replace(p)
 
 
-def plan_state(steps, params, state):
+def plan_state(steps, params, state, retry=()):
     """For each step: (state, hash, stamp). state is done-pass, done-fail, running, ready, blocked or waiting."""
     res, hashes = {}, {}
     for sid in order(steps):
@@ -670,11 +670,13 @@ def plan_state(steps, params, state):
         s = read_stamp(state, sid)
         if s and s.get("inputs") == h:
             if s.get("ended"):
-                ok = s.get("rc") == 0 and not s.get("missing")
-                res[sid] = ("done-pass" if ok else "done-fail", h, s)
+                if sid not in retry:
+                    ok = s.get("rc") == 0 and not s.get("missing")
+                    res[sid] = ("done-pass" if ok else "done-fail", h, s)
+                    continue
+            else:
+                res[sid] = ("running", h, s)
                 continue
-            res[sid] = ("running", h, s)
-            continue
         needs = [res[n][0] for n in st["needs"]]
         ends = [res[n][0] for n in after]
         if any(x in ("done-fail", "blocked") for x in needs) or "blocked" in ends:
@@ -700,11 +702,13 @@ def prev_wall(params, sid):
     return float((s or {}).get("wall") or 0)
 
 
-def tick(steps, params, hosts, state, transport, only=None, log=None):
+def tick(steps, params, hosts, state, transport, only=None, log=None, retry=None):
     """One pass: collect ended jobs, start ready ones. Returns the count of steps still running or waiting."""
     log = log or (lambda m: print(m, flush=True))  # a detached run's log file shows each line as it happens
-    ps = plan_state(steps, params, state)
+    retry_set = retry if isinstance(retry, set) else set(retry or ())
+    ps = plan_state(steps, params, state, retry_set)
     running = [(sid, s) for sid, (k, _, s) in ps.items() if k == "running"]
+    retry_set.difference_update(sid for sid, _ in running)
     by_cls = collections.defaultdict(list)
     for sid, s in running:
         by_cls[steps[sid]["class"]].append((sid, s))
@@ -739,7 +743,7 @@ def tick(steps, params, hosts, state, transport, only=None, log=None):
                       "fetched": frc == 0, "missing": missing})
             write_stamp(state, s)
             log(f"ended {sid} {s['label']} rc={jrc} wall={wall:.0f}s" + (f" MISSING {missing}" if missing else ""))
-    ps = plan_state(steps, params, state)
+    ps = plan_state(steps, params, state, retry_set)
     left = 0
     # A class's `jobs` (hosts file) caps the steps running there at once; the rest start on a later tick.
     busy = collections.Counter(steps[sid]["class"] for sid, (k, _, _) in ps.items() if k == "running")
@@ -769,6 +773,7 @@ def tick(steps, params, hosts, state, transport, only=None, log=None):
             continue
         write_stamp(state, {"id": sid, "inputs": h, "attempt": attempt, "label": v["label"], "ended": False,
                             "class": st["class"], "started_at": time.time()})
+        retry_set.discard(sid)
         log(f"started {sid} {v['label']}")
         left += 1
     return left
@@ -856,22 +861,29 @@ def cmd_plan(a):
     return 0
 
 
+def parse_step_ids(spec, steps, flag):
+    ids = set(spec.split(","))
+    for sid in sorted(ids):
+        if sid not in steps:
+            raise Error(f"{flag}: unknown step {sid}")
+    return ids
+
+
 def cmd_run(a):
     steps = load_steps(a.steps)
+    only = parse_step_ids(a.only, steps, "--only") if a.only is not None else None
+    retry = parse_step_ids(a.retry, steps, "--retry") if a.retry is not None else set()
     p = open_state(a)
     hosts = load_hosts(a.hosts)
     missing = {st["class"] for st in steps.values()} - set(hosts)
     if missing:
         raise Error(f"hosts: no entry for classes {sorted(missing)}")
-    only = set(a.only.split(",")) if a.only else None
-    for sid in only or ():
-        if sid not in steps:
-            raise Error(f"--only: unknown step {sid}")
     if only:
         steps = collections.OrderedDict((k, v) for k, v in steps.items() if k in only)
         for v in steps.values():
             v["needs"] = [n for n in v["needs"] if n in only]
             v["after"] = [n for n in v["after"] if n in only]
+    retry = {sid for sid in retry if sid in steps and (read_stamp(a.state, sid) or {}).get("ended")}
     tr = Ssh(hosts)
     for cls, h in hosts.items():
         # A quoted "~/x" is never expanded by the remote shell: resolve it against that host's $HOME once.
@@ -885,7 +897,7 @@ def cmd_run(a):
     check_ram_dirs(hosts, tr)
     p.update(peer_vars(p, hosts))
     while True:
-        left = tick(steps, p, hosts, a.state, tr, only)
+        left = tick(steps, p, hosts, a.state, tr, only, retry=retry)
         if not a.wait or left == 0:
             print(f"run: {left} step(s) running or waiting")
             return 0 if left == 0 else 3
@@ -993,6 +1005,7 @@ def main(argv=None):
     common(p)
     p.add_argument("--hosts", required=True, help="host classes file (outside the repo)")
     p.add_argument("--only", help="comma-separated step ids")
+    p.add_argument("--retry", help="comma-separated step ids to rerun as a new attempt")
     p.add_argument("--wait", action="store_true")
     p.add_argument("--interval", type=int, default=60)
     p.set_defaults(fn=cmd_run)

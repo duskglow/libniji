@@ -3,7 +3,7 @@
 # flavour, extract every probe answer and diff them. See README.md.
 # Usage: cdiff.sh -m <mirror url> -k <keyring> -d <libniji system debs dir> -o <run dir> [-j <parallel>]
 #                 [-s <stock239 debdir>] [-S <k>/<n>] <pkglist>
-#   pkglist: lines "<source package> <version|->"; "-" = trixie's version. mklist.sh writes Aqours' stage-2 list.
+#   pkglist: lines "<source package> <version|->"; "-" = trixie's version. Duplicate package names keep the last entry.
 #   -S <k>/<n>: run deterministic shard k of n (0 <= k < n, round-robin over pkglist) into <run>/shard-<k>,
 #               sharing <run>/base.tar safely across shards; runs pkg.sh + extract.py and skips after.sh
 #               (combine shards with merge.sh).
@@ -84,8 +84,13 @@ if [ ! -f "$R/base.tar" ] || [ ! -s "$R/base.tar" ]; then
     fi
 fi
 export CDIFF_BASE=$R/base.tar CDIFF_STAGE=$WORK/stage
+# Normalise and deduplicate by package name, keeping the last occurrence in kept-entry order.
+_dedup_pkglist='
+    !/^#/ && NF { n++; pkg[n] = $1; ver[n] = ($2 == "" ? "-" : $2); last[$1] = n }
+    END { for (i = 1; i <= n; i++) if (last[pkg[i]] == i) print pkg[i], ver[i] }
+'
 if [ -n "$SHARD" ]; then
-    awk '!/^#/ && NF { print $1, ($2 == "" ? "-" : $2) }' "$LIST" > "$WORK/pkglist.full"
+    awk "$_dedup_pkglist" "$LIST" > "$WORK/pkglist.full" || exit 1
     awk -v k="$SHARD_K" -v n="$SHARD_N" '(NR - 1) % n == k' "$WORK/pkglist.full" > "$WORK/pkglist"
     echo "cdiff: shard $SHARD_K/$SHARD_N: $(wc -l < "$WORK/pkglist") of $(wc -l < "$WORK/pkglist.full") packages, $J at a time"
     if [ -s "$WORK/pkglist" ]; then
@@ -98,7 +103,7 @@ if [ -n "$SHARD" ]; then
     mv -f "$WORK/shard.meta.tmp" "$WORK/shard.meta"
     echo "cdiff: shard $SHARD_K/$SHARD_N done"
 else
-    awk '!/^#/ && NF { print $1, ($2 == "" ? "-" : $2) }' "$LIST" > "$R/pkglist"
+    awk "$_dedup_pkglist" "$LIST" > "$R/pkglist" || exit 1
     echo "cdiff: $(wc -l < "$R/pkglist") packages, $J at a time"
     if [ -s "$R/pkglist" ]; then
         xargs -P "$J" -L 1 sh "$PKG" "$R" < "$R/pkglist" > "$R/pkgs.txt" 2>&1
