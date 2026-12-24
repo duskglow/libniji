@@ -1,5 +1,5 @@
-//! The quick phase of `double` `sin`, `cos`, `tan` and `sincos` (D-10.51, D-10.61;
-//! LIBM-F64-TRIG-QUICK): a cheap evaluation with a proven relative bound and Ziv's rounding test
+//! The quick phase of `double` `sin`, `cos`, `tan` and `sincos` (D-10.51, D-10.61):
+//! a cheap evaluation with a proven relative bound and Ziv's rounding test
 //! (Ziv, ACM TOMS 17(3), 1991) in front of today's in-place tier ([`super::kernel`], tier 2,
 //! unchanged) and the accurate path (tier 3). One reduction serves all four functions.
 //!
@@ -63,7 +63,7 @@
 //! 2^-53` rounded up to `1 + 2^-7 + 2^-12`. `tan = s/c`: `qh = RN(sh/ch)`, the residual
 //! `sh − qh·ch` exact (FMA or Dekker's product), `ql = ((sh − qh·ch) + sl − qh·cl)/ch`, then Fast2Sum(`qh`, `ql`): relative
 //! error `<= ρs + ρc + 2ρc(ρs + ρc) + 2^-100 < 2^-60`, multiplier `C_TAN` of today's tier
-//! (`rho = 2^-60`). The test (de Dinechin, Lauter & Muller, RAIRO-ITA 41, 2007) needs `y`
+//! (`rho = 2^-60`). The test (de Dinechin, Lauter & Muller, RAIRO ITA 41, 2007) needs `y`
 //! neither a double nor a midpoint (true: `sin`, `cos`, `tan` of a nonzero double are
 //! transcendental, Lindemann–Weierstrass) and normal (`|y| > 2^-27`). Every intermediate is far
 //! from the subnormal range, so only inexact is raised. The `bounds` test recomputes the sums.

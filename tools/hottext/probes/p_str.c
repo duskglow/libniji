@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-/* RC1-FIRST: the string and memory calls most programs make early; through volatile pointers so the
+/* The string and memory calls most programs make early; through volatile pointers so the
    compiler cannot fold them, and the library's own entry points (and their CPU-variant kernels) run. */
 static size_t (*volatile len_fn)(const char *) = strlen;
 static int (*volatile cmp_fn)(const char *, const char *) = strcmp;
@@ -25,7 +25,7 @@ int main(int argc, char **argv)
     mov_fn(a + 1, a, 64);
     scpy_fn(a, s);
     n += cmp_fn(a, b) + ncmp_fn(a, "hello", 5) + mcmp_fn(a, b, (size_t)n);
-    /* HOT-ORDER-3: memcmp's head probe covers 8..64 bytes only; under 8 it tail-jumps to
+    /* memcmp's head probe covers 8..64 bytes only; under 8 it tail-jumps to
        niji_hot_compare_rest, which a long compare never reaches (page_faults.c "strings": 1 fault). */
     n += mcmp_fn(a, "hel", 3);
     n += chr_fn(a, ':') != NULL;

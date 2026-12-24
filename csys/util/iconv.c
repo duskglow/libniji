@@ -1,4 +1,4 @@
-/* iconv: convert text between character sets (spec §31.6, plan/utilities.md UTIL-7).
+/* iconv: convert text between character sets (spec §31.6, plan/utilities.md).
  *
  * A thin front end over the C library's iconv(3): every conversion is what any program gets from
  * libniji's iconv_open/iconv (the built-in codecs and the charmaps of /usr/share/i18n/charmaps, D-6.8);

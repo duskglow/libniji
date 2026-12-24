@@ -6,7 +6,7 @@
 //! limit (`n`, `nms`); `bounded` says whether a terminator follows inside that limit. One
 //! character never needs more than [`text::MAX_ENCODED`] bytes, so the single-character forms
 //! look at no more than that, and read their input ([`MbInput`]) one byte at a time, only as
-//! far as the character needs (AUD-M4: no scan over all of `n`, so a loop over a buffer stays
+//! far as the character needs (no scan over all of `n`, so a loop over a buffer stays
 //! O(N), and no byte past the character is touched, as the reference does).
 
 use niji::error::{Errno, Result};
@@ -123,7 +123,7 @@ fn step<I: MbInput>(s: Option<&I>, mut st: State<'_>, dec: fn(&mut MbState, &[u8
     let start = st.load();
     // UTF-8 from the initial state (the common case): the lead byte gives the length, so read
     // exactly the bytes the per-byte loop below would read and decode them in the same pass
-    // (`text::decode_utf8_initial` applies the decoder's own rules; AUD-FIX, MB-K2).
+    // (`text::decode_utf8_initial` applies the decoder's own rules).
     if enc == Encoding::Utf8 && start.is_initial() {
         let (d, mut m) = text::decode_utf8_initial(byte);
         let d = split(&mut m, d);

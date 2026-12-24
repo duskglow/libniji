@@ -2,7 +2,7 @@
 //! stream, as plain arithmetic the C layer (`niji_boundary::posix::s29_legacy`) applies to the
 //! caller's `XDR`. Every rule here was settled black-box against the reference library
 //! (`spec/behaviour/xdr.md`, `xdr.glibc.txt`); none depends on pointers, so all of it is tested
-//! in-process (R15-2).
+//! in-process.
 
 /// `XDR_ENCODE`: the stream writes.
 pub const XDR_ENCODE: i32 = 0;
@@ -213,7 +213,7 @@ mod tests {
         assert_eq!((low32(0x1_ffff_ffff), low32(-1), low32(i64::MIN)), (u32::MAX, u32::MAX, 0));
         assert_eq!((word_of_i32(-1), word_of_i32(i32::MIN), i32_of_word(0x8000_0000), i32_of_word(7)), (u32::MAX, 0x8000_0000, i32::MIN, 7));
         assert_eq!((i16_of_word(0x1_8000), u16_of_word(0x1_ffff), i8_of_word(0x1ff), u8_of_word(0x1ff)), (i16::MIN, u16::MAX, -1, 0xff));
-        // MUTATION-CAMPAIGN-1: a positive, a zero and the most negative low byte (a constant -1 survived 0x1ff alone).
+        // Cover a positive, a zero, and the most negative low byte (0x1ff alone would allow a constant -1).
         assert_eq!((i8_of_word(0x17f), i8_of_word(0x100), i8_of_word(0xffff_ff80)), (127, 0, i8::MIN));
         assert_eq!((i64_bits(-1), i64_of_bits(0x8000_0000_0000_0000), i64_of_bits(i64_bits(-5))), (u64::MAX, i64::MIN, -5));
     }

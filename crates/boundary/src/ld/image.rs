@@ -115,68 +115,236 @@ fn arena_give_back(tail: &'static mut [u8]) {
         }
 }
 
-/// The start-time objects' records (LOADER-OBJECT-RECORD, D-27.113): each object's lookup view
-/// (`Object`) as `link` derived it, kept for the process with its load bias, so the first `dlsym` or
-/// `dlopen` takes them over instead of reading the images and walking the tables again. In the
-/// scratch arena after the start's views (no mapping of their own): `[u64; RECS_LEN]` (the biases),
-/// then `[Object; RECS_LEN]`, then room for `[Obj; RECS_LEN]`, one per start-time object (`ld.so`
-/// joining last included: its view, last, is written at adoption, so the bytes the start writes
-/// end at the last view `link` builds). The start writes the views and biases only: an object's reader
-/// (`Obj`) is its view's dynamic section's reader ([`niji_ld::elf::Dynamic::elf`]), so the readers are
-/// written when the records are adopted ([`start_records`]), and a start that never adopts them
-/// never touches their pages (LOADER-OBJECT-RECORD-2: written at the start, they took one page more
-/// than the start's views). 0: none (the arena had no room, more than 64 objects, or `link` did not
-/// run); the callers then read the images again.
-static RECS_AT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-/// The number of records at [`RECS_AT`].
-static RECS_LEN: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-/// Bit `k`: record `k` holds `link`'s view and bias (written by [`record_syms`] and [`record_keep`];
-/// its reader, name and TLS place are made at adoption).
-static RECS_KEPT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-/// Bit `k`: record `k` is complete ([`start_records`]); never written again.
-static RECS_READY: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// The start-time objects' records (D-27.113): each object's lookup view (`Object`) as `link`
+/// derived it, kept for the process with its load bias, so the first `dlsym` or `dlopen` adopts
+/// them instead of re-reading the images and walking the tables again.
+///
+/// Layout of `len` records at `at`: `[u64; len]` (biases), `[Object; len]` (lookup views),
+/// `[AtomicU64; extra]` (kept bits for indices `>= 64`), `[Obj; len]` (readers), and
+/// `[AtomicU64; extra]` (ready bits for indices `>= 64`), where `extra = len.saturating_sub(64)
+/// .div_ceil(64)`. Indices `0..64` use the inline `kept`/`ready` words so small starts (`len <= 64`
+/// fitting in [`ARENA`]) add no extra bytes or syscalls. The start writes biases, views, and kept
+/// bits only; readers and ready bits lie at the end and remain untouched until adoption.
+struct RecsTable {
+    at: core::sync::atomic::AtomicUsize,
+    len: core::sync::atomic::AtomicUsize,
+    /// Bit `k` (`k < 64`): record `k` holds `link`'s view and bias.
+    kept: core::sync::atomic::AtomicU64,
+    /// Bit `k` (`k < 64`): record `k` is complete ([`start_records`]); never written again.
+    ready: core::sync::atomic::AtomicU64,
+}
+
+impl RecsTable {
+    const fn new() -> Self {
+        Self {
+            at: core::sync::atomic::AtomicUsize::new(0),
+            len: core::sync::atomic::AtomicUsize::new(0),
+            kept: core::sync::atomic::AtomicU64::new(0),
+            ready: core::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn open(&self, len: usize, use_arena: bool) -> bool {
+        let Some(layout) = rec_layout(len) else { return false };
+        let at = use_arena
+            .then(|| arena_take(layout.total))
+            .flatten()
+            .or_else(|| map_records(layout.total));
+        let Some(at) = at else { return false };
+        self.len.store(len, Relaxed);
+        self.at.store(at, Relaxed);
+        true
+    }
+
+    fn write_syms(&self, k: usize, s: RecSyms) {
+        let (at, len) = (self.at.load(Relaxed), self.len.load(Relaxed));
+        if at != 0 && k < len && let Some(layout) = rec_layout(len) {
+            rec_write(rec_slot::<RecSyms>(at.wrapping_add(layout.views), k), s);
+        }
+    }
+
+    fn syms(&self, n: usize) -> Option<&'static [RecSyms]> {
+        let (at, len) = (self.at.load(Relaxed), self.len.load(Relaxed));
+        if at == 0 || n > len {
+            return None;
+        }
+        let layout = rec_layout(len)?;
+        Some(rec_slice(at.wrapping_add(layout.views), n))
+    }
+
+    fn keep(&self, k: usize, bias: u64) {
+        let (at, len) = (self.at.load(Relaxed), self.len.load(Relaxed));
+        if at == 0 || k >= len {
+            return;
+        }
+        let Some(layout) = rec_layout(len) else { return };
+        rec_write(rec_slot::<u64>(at.wrapping_add(layout.biases), k), bias);
+        if let Some((word, bit)) = rec_bit(&self.kept, at.wrapping_add(layout.kept_hi), layout.extra_words, k) {
+            word.fetch_or(bit, Relaxed);
+        }
+    }
+
+    fn adopt(
+        &self,
+        len: usize,
+        upto: usize,
+        mut adopt_fn: impl FnMut(usize, &mut RecObj),
+        mut make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>,
+    ) -> Option<(&'static [RecObj], &'static [RecSyms])> {
+        let at = self.at.load(Relaxed);
+        if at == 0 || self.len.load(Relaxed) != len || upto > len {
+            return None;
+        }
+        let layout = rec_layout(len)?;
+        let biases_at = at.wrapping_add(layout.biases);
+        let syms_at = at.wrapping_add(layout.views);
+        let kept_hi_at = at.wrapping_add(layout.kept_hi);
+        let objs_at = at.wrapping_add(layout.readers);
+        let ready_hi_at = at.wrapping_add(layout.ready_hi);
+        for k in 0..upto {
+            let (ready_word, bit) = rec_bit(&self.ready, ready_hi_at, layout.extra_words, k)?;
+            if ready_word.load(Relaxed) & bit != 0 {
+                continue;
+            }
+            let (kept_word, kept_bit) = rec_bit(&self.kept, kept_hi_at, layout.extra_words, k)?;
+            let po = rec_slot::<RecObj>(objs_at, k);
+            let ps = rec_slot::<RecSyms>(syms_at, k);
+            if kept_word.load(Relaxed) & kept_bit != 0 {
+                let dynm = rec_slice::<RecSyms>(ps.expose_provenance(), 1).first()?.dynamic();
+                let bias_addr = rec_slot::<u64>(biases_at, k).expose_provenance();
+                let bias = rec_slice::<u64>(bias_addr, 1).first().copied()?;
+                let mut o = niji_ld::reloc::Obj::new(dynm, bias, b"", None);
+                adopt_fn(k, &mut o);
+                rec_write(po, o);
+            } else {
+                let (o, s) = make(k)?;
+                rec_write(po, o);
+                rec_write(ps, s);
+            }
+            ready_word.fetch_or(bit, Relaxed);
+        }
+        Some((rec_slice(objs_at, upto), rec_slice(syms_at, upto)))
+    }
+
+    #[cfg(test)]
+    fn release(&self) {
+        let at = self.at.swap(0, Relaxed);
+        let len = self.len.swap(0, Relaxed);
+        self.kept.store(0, Relaxed);
+        self.ready.store(0, Relaxed);
+        if at == 0 {
+            return;
+        }
+        let base = ARENA.0.as_ptr().expose_provenance();
+        if (base..base.wrapping_add(ARENA_LEN)).contains(&at) {
+            return;
+        }
+        if let Some(bytes) = rec_layout(len).and_then(|l| l.total.checked_next_multiple_of(4096)) {
+            let _ = raw::munmap(at, bytes);
+        }
+    }
+}
+
+static START_RECS: RecsTable = RecsTable::new();
 
 type RecObj = niji_ld::reloc::Obj<'static>;
 type RecSyms = niji_ld::symbols::Object<'static>;
-// The arena hands out 16-byte aligned ranges; the lookup views follow the biases (`len` words: any
-// multiple of 8 bytes), the readers the views (a multiple of 8 bytes each), so each array is aligned
-// when 8 bytes suffice.
-const _: () = assert!(align_of::<RecSyms>() <= 8 && size_of::<RecSyms>().is_multiple_of(8) && align_of::<RecObj>() <= 8 && align_of::<u64>() == 8);
+// Every record block starts on at least a 16-byte boundary (arena or page-aligned mmap), and every
+// section's element size is a multiple of 8 bytes with alignment at most 8.
+const _: () = assert!(
+    align_of::<RecSyms>() <= 8
+        && size_of::<RecSyms>().is_multiple_of(8)
+        && align_of::<RecObj>() <= 8
+        && size_of::<RecObj>().is_multiple_of(8)
+        && align_of::<u64>() == 8
+        && align_of::<core::sync::atomic::AtomicU64>() == 8
+);
 
-/// Where the record arrays of `len` records at `at` start: (lookup views, biases, readers).
-fn rec_parts(at: usize, len: usize) -> (usize, usize, usize) {
-    let views = at.wrapping_add(len.wrapping_mul(size_of::<u64>()));
-    (views, at, views.wrapping_add(len.wrapping_mul(size_of::<RecSyms>())))
+/// Byte offsets and sizes of the arrays in one start-time records block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RecLayout {
+    biases: usize,
+    views: usize,
+    kept_hi: usize,
+    readers: usize,
+    ready_hi: usize,
+    extra_words: usize,
+    total: usize,
 }
 
-/// Room for `len` start-time records ([`RECS_AT`]); false without it (the start then keeps its
-/// lookup views on its stack and releases its views as before). `link` calls it once, when it knows
-/// its objects, before it builds their lookup views ([`record_syms`]). The readers' room is taken
-/// here too, so adoption always finds it; untouched until then, it costs no page.
+/// Compute the checked byte layout of a records block for `len` start-time objects.
+fn rec_layout(len: usize) -> Option<RecLayout> {
+    if len == 0 {
+        return None;
+    }
+    let extra_words = len.saturating_sub(64).div_ceil(64);
+    let biases = 0usize;
+    let views = len.checked_mul(size_of::<u64>())?;
+    let kept_hi = views.checked_add(len.checked_mul(size_of::<RecSyms>())?)?;
+    let readers = kept_hi.checked_add(extra_words.checked_mul(size_of::<core::sync::atomic::AtomicU64>())?)?;
+    let ready_hi = readers.checked_add(len.checked_mul(size_of::<RecObj>())?)?;
+    let total = ready_hi.checked_add(extra_words.checked_mul(size_of::<core::sync::atomic::AtomicU64>())?)?;
+    Some(RecLayout { biases, views, kept_hi, readers, ready_hi, extra_words, total })
+}
+
+/// Map a private zero-filled anonymous records block when the static scratch arena cannot hold it.
+#[cold]
+#[inline(never)]
+fn map_records(bytes: usize) -> Option<usize> {
+    let aligned = bytes.checked_next_multiple_of(4096)?;
+    let flags = MAP_PRIVATE_I32 | MAP_ANONYMOUS_I32;
+    raw::mmap(0, aligned, map::PROT_READ | map::PROT_WRITE, flags, -1, 0).ok()
+}
+
+/// The atomic bitmap word and single-bit mask for object index `k`: `inline` for `k < 64`, or the
+/// `(k - 64) / 64` word at `hi_base` (bounded by `extra_words`) for `k >= 64`.
+fn rec_bit(
+    inline: &core::sync::atomic::AtomicU64,
+    hi_base: usize,
+    extra_words: usize,
+    k: usize,
+) -> Option<(&core::sync::atomic::AtomicU64, u64)> {
+    if k < 64 {
+        return Some((inline, 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0))));
+    }
+    let hi = k.wrapping_sub(64);
+    let word = hi >> 6;
+    if word >= extra_words {
+        return None;
+    }
+    let bit = 1u64.wrapping_shl(u32::try_from(hi & 63).unwrap_or(0));
+    let addr = hi_base.wrapping_add(word.wrapping_mul(size_of::<core::sync::atomic::AtomicU64>()));
+    // UNSAFE(slice): one overflow bitmap word inside the records block.
+    #[allow(unsafe_code)]
+    // SAFETY: `hi_base` is 8-byte aligned inside the zero-initialized records block (either static
+    // `ARENA` or a private read-write anonymous mapping kept alive for the table's lifetime), and
+    // `word < extra_words` lies within the `extra_words` `AtomicU64` slots reserved by `rec_layout`.
+    Some((unsafe { &*core::ptr::with_exposed_provenance::<core::sync::atomic::AtomicU64>(addr) }, bit))
+}
+
+/// Room for `len` start-time records; false without it (the start then keeps its lookup views in
+/// a temporary table and releases its arena). Takes [`ARENA`] while it fits (zero syscalls), and
+/// falls back to one private anonymous mapping otherwise. The readers and overflow ready bitmap
+/// lie at the end of the block, untouched until adoption.
 pub(super) fn records_open(len: usize) -> bool {
-    let each = size_of::<RecSyms>().wrapping_add(size_of::<u64>()).wrapping_add(size_of::<RecObj>());
-    let Some(at) = (1..=64).contains(&len).then(|| len.checked_mul(each)).flatten().and_then(arena_take) else { return false };
-    RECS_LEN.store(len, Relaxed);
-    RECS_AT.store(at, Relaxed);
-    true
+    START_RECS.open(len, true)
 }
 
-/// Slot `k` of the record array of `T`s at `at` (an address inside the range [`records_open`] took).
+/// Slot `k` of the record array of `T`s at `at` (an address inside the block [`records_open`] took).
 fn rec_slot<T>(at: usize, k: usize) -> *mut T {
     core::ptr::with_exposed_provenance_mut::<T>(at.wrapping_add(k.wrapping_mul(size_of::<T>())))
 }
 
-/// Write record slot `p` ([`rec_slot`] of a slot below [`RECS_LEN`]) while no live slice covers it:
-/// by `link` (before any other thread and any reader; its own slice, [`records_syms`], is made after
+/// Write record slot `p` ([`rec_slot`] of a slot below `len`) while no live slice covers it: by
+/// `link` (before any other thread and any reader; its own slice, [`records_syms`], is made after
 /// its writes and dies with it) or by [`start_records`]'s lock holder on a slot not yet ready,
 /// before it hands the slices out.
 fn rec_write<T>(p: *mut T, v: T) {
-    // UNSAFE(slice): one record slot in the scratch arena, written before any reader exists.
+    // UNSAFE(slice): one record slot in the records block, written before any reader exists.
     #[allow(unsafe_code)]
-    // SAFETY: `p` lies inside the `RECS_LEN * (size_of Object + 8 + size_of Obj)` bytes of `ARENA` that
-    // `records_open` took (16-byte aligned, handed out once, writable through the address: atomic words
-    // never used as words) and is aligned (each array starts at a multiple of its type's alignment,
-    // asserted above); no live slice covers the slot while it is written (function documentation).
+    // SAFETY: `p` lies inside the records block `RecsTable::open` reserved (16-byte or page aligned,
+    // handed out once, writable through the address) and is aligned for `T` (asserted above); no
+    // live slice covers the slot while it is written.
     unsafe {
         p.write(v);
     }
@@ -188,10 +356,10 @@ fn rec_write<T>(p: *mut T, v: T) {
 fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
     // UNSAFE(slice): the complete records, shared for the process's lifetime.
     #[allow(unsafe_code)]
-    // SAFETY: the `len` slots at `at` lie in the arena range `records_open` took (a static, never unmapped
-    // or handed out again), aligned and each written (function documentation); a ready slot is never written
-    // again, `link`'s slice dies with `link` (it never returns) before `start_records` writes, and a kept
-    // slot read before it is ready is copied out at once, before any write.
+    // SAFETY: the `len` slots at `at` lie in the records block `RecsTable::open` reserved (never
+    // unmapped or handed out again while shared), aligned and each written; a ready slot is never
+    // written again, `link`'s slice dies with `link` (it never returns) before `start_records`
+    // writes, and a kept slot read before it is ready is copied out before any write.
     unsafe {
         core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<T>(at), len)
     }
@@ -201,29 +369,20 @@ fn rec_slice<T>(at: usize, len: usize) -> &'static [T] {
 /// `link` builds the views there, so keeping them copies nothing. Not yet a kept record
 /// ([`record_keep`]).
 pub(super) fn record_syms(k: usize, s: RecSyms) {
-    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
-    if at != 0 && k < len {
-        rec_write(rec_slot::<RecSyms>(rec_parts(at, len).0, k), s);
-    }
+    START_RECS.write_syms(k, s);
 }
 
 /// The first `n` lookup views [`record_syms`] wrote, for `link`'s own use while it runs (`None`
 /// without records or with fewer than `n`). `link` never returns (it enters the program), so the
 /// slice is dead before [`start_records`] writes a slot again.
 pub(super) fn records_syms(n: usize) -> Option<&'static [RecSyms]> {
-    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
-    (at != 0 && n <= len).then(|| rec_slice(rec_parts(at, len).0, n))
+    START_RECS.syms(n)
 }
 
 /// Keep start-time object `k`'s record: the lookup view [`record_syms`] wrote, with the object's load
 /// `bias`. Its reader is the view's own ([`start_records`]).
 pub(super) fn record_keep(k: usize, bias: u64) {
-    let (at, len) = (RECS_AT.load(Relaxed), RECS_LEN.load(Relaxed));
-    if at == 0 || k >= len {
-        return;
-    }
-    rec_write(rec_slot::<u64>(rec_parts(at, len).1, k), bias);
-    RECS_KEPT.fetch_or(1u64.wrapping_shl(u32::try_from(k).unwrap_or(0)), Relaxed);
+    START_RECS.keep(k, bias);
 }
 
 /// The start-time objects' first `upto` records of `len` (`upto <= len`), all complete: a record
@@ -232,35 +391,13 @@ pub(super) fn record_keep(k: usize, bias: u64) {
 /// without records for `len` objects or when `make` fails. Only the holder of the loader's `STATE`
 /// lock calls this: every write happens before the first slice is handed out, and a slot made ready
 /// is never written again.
-pub(super) fn start_records(len: usize, upto: usize, mut adopt: impl FnMut(usize, &mut RecObj), mut make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>) -> Option<(&'static [RecObj], &'static [RecSyms])> {
-    let at = RECS_AT.load(Relaxed);
-    if at == 0 || RECS_LEN.load(Relaxed) != len || upto > len {
-        return None;
-    }
-    let (syms_at, biases_at, objs_at) = rec_parts(at, len);
-    let kept = RECS_KEPT.load(Relaxed);
-    let ready = RECS_READY.load(Relaxed);
-    for k in 0..upto {
-        let bit = 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0));
-        if ready & bit != 0 {
-            continue;
-        }
-        let po = rec_slot::<RecObj>(objs_at, k);
-        let ps = rec_slot::<RecSyms>(syms_at, k);
-        if kept & bit != 0 {
-            let dynm = rec_slice::<RecSyms>(ps.expose_provenance(), 1).first()?.dynamic();
-            let bias = rec_slice::<u64>(rec_slot::<u64>(biases_at, k).expose_provenance(), 1).first().copied()?;
-            let mut o = niji_ld::reloc::Obj::new(dynm, bias, b"", None);
-            adopt(k, &mut o);
-            rec_write(po, o);
-        } else {
-            let (o, s) = make(k)?;
-            rec_write(po, o);
-            rec_write(ps, s);
-        }
-        RECS_READY.fetch_or(bit, Relaxed);
-    }
-    Some((rec_slice(objs_at, upto), rec_slice(syms_at, upto)))
+pub(super) fn start_records(
+    len: usize,
+    upto: usize,
+    adopt: impl FnMut(usize, &mut RecObj),
+    make: impl FnMut(usize) -> Option<(RecObj, RecSyms)>,
+) -> Option<(&'static [RecObj], &'static [RecSyms])> {
+    START_RECS.adopt(len, upto, adopt, make)
 }
 
 /// `len` bytes of [`ARENA`] not handed out before (16-byte aligned), or `None` when they do not fit.
@@ -1683,22 +1820,20 @@ pub(super) fn open_start(path: &[u8], page: u64, env: &List<'_>, checked: &mut O
 }
 
 /// The first bytes of the open file `fd` (`len` bytes, at least an ELF header's), read with one
-/// `pread` into the scratch arena: through the end of the program header table its ELF header
-/// names, or the whole of the first [`HEAD_READ`] bytes when that table does not lie in the file.
-/// [`elf::Elf::parse`] gives the same verdict on these bytes as on the whole file: it reads only the
-/// ELF header and that table, and checks the table's range against the bytes it is given (here a
-/// range past them is past the file). `Ok(None)` when the table ends past [`HEAD_READ`] or the arena
-/// is full: the caller reads the file whole.
+/// `pread` into the scratch arena (spilling to the records arena once full): through the end of the
+/// program header table its ELF header names, or the whole of the first [`HEAD_READ`] bytes when
+/// that table does not lie in the file. `Ok(None)` when the table ends past [`HEAD_READ`] or no
+/// arena memory can be obtained: the caller reads the file whole.
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn read_headers(fd: i32, len: usize) -> Result<Option<&'static mut [u8]>, Refusal> {
     let first = len.min(HEAD_READ);
-    let Some(at) = arena_take(first) else { return Ok(None) };
-    // UNSAFE(slice): a range of the scratch arena, handed out once.
+    let Some(at) = arena_take(first).or_else(|| chunk_take(first)) else { return Ok(None) };
+    // UNSAFE(slice): a range of the scratch or records arena, handed out once.
     #[allow(unsafe_code)]
-    // SAFETY: [at, at + first) lies inside `ARENA` (`arena_take` checked the end), a static of atomic
-    // words that nothing reads or writes as words; no other slice in use covers these bytes
-    // (`ARENA_USED` moves back only over given-up bytes); they live for the process.
+    // SAFETY: [at, at + first) lies inside `ARENA` (end checked; atomic words never read or written
+    // as words) or a read-write chunk from `chunk_take`; no other slice covers these bytes, and
+    // they live for the process or until `records_release` after the last use of the start's views.
     let buf = unsafe { conv::bytes_at_mut(at, first) };
     let got =
         // UNSAFE(extern) SAFETY: loader supplies valid pointers, buffers, or mapping bounds for `pread64(2)`.
@@ -1793,11 +1928,191 @@ pub(super) fn dir_of(path: &[u8]) -> &[u8] {
     }
 }
 
+/// Build a minimal valid ELF64 shared object lookup view for unit tests, optionally defining one
+/// global function `sym = (name, value)`.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::panic,
+    reason = "test-only ELF builder with fixed offsets"
+)]
+pub(super) fn synthetic_dso_syms(sym: Option<(&[u8], u64)>) -> RecSyms {
+    let mut img = std::vec![0u8; 512];
+    img[0..4].copy_from_slice(b"\x7fELF");
+    img[4] = Native::EI_CLASS;
+    img[5] = Native::EI_DATA;
+    img[6] = 1;
+    img[16..18].copy_from_slice(&elf::et::DYN.to_ne_bytes());
+    img[18..20].copy_from_slice(&Native::E_MACHINE.to_ne_bytes());
+    img[20..24].copy_from_slice(&1u32.to_ne_bytes());
+    img[32..40].copy_from_slice(&64u64.to_ne_bytes());
+    img[52..54].copy_from_slice(&64u16.to_ne_bytes());
+    img[54..56].copy_from_slice(&56u16.to_ne_bytes());
+    img[56..58].copy_from_slice(&2u16.to_ne_bytes());
+    // PT_LOAD covering the full 512-byte image.
+    img[64..68].copy_from_slice(&elf::pt::LOAD.to_ne_bytes());
+    img[68..72].copy_from_slice(&4u32.to_ne_bytes());
+    img[96..104].copy_from_slice(&512u64.to_ne_bytes());
+    img[104..112].copy_from_slice(&512u64.to_ne_bytes());
+    img[112..120].copy_from_slice(&4096u64.to_ne_bytes());
+    // PT_DYNAMIC at offset 176 (112 bytes).
+    img[120..124].copy_from_slice(&elf::pt::DYNAMIC.to_ne_bytes());
+    img[124..128].copy_from_slice(&4u32.to_ne_bytes());
+    img[128..136].copy_from_slice(&176u64.to_ne_bytes());
+    img[136..144].copy_from_slice(&176u64.to_ne_bytes());
+    img[144..152].copy_from_slice(&176u64.to_ne_bytes());
+    img[152..160].copy_from_slice(&112u64.to_ne_bytes());
+    img[160..168].copy_from_slice(&112u64.to_ne_bytes());
+    img[168..176].copy_from_slice(&8u64.to_ne_bytes());
+    let dyn_entries: [(u64, u64); 6] = [
+        (elf::dt::HASH, 288),
+        (elf::dt::STRTAB, 320),
+        (elf::dt::SYMTAB, 352),
+        (elf::dt::STRSZ, 32),
+        (elf::dt::SYMENT, 24),
+        (elf::dt::NULL, 0),
+    ];
+    for (i, (t, v)) in dyn_entries.into_iter().enumerate() {
+        let off = 176 + i * 16;
+        img[off..off + 8].copy_from_slice(&t.to_ne_bytes());
+        img[off + 8..off + 16].copy_from_slice(&v.to_ne_bytes());
+    }
+    // SysV DT_HASH at offset 288: 1 bucket, 1 or 2 chains.
+    img[288..292].copy_from_slice(&1u32.to_ne_bytes());
+    if let Some((name, value)) = sym {
+        assert!(name.len() <= 30, "test symbol name exceeds synthetic strtab");
+        img[292..296].copy_from_slice(&2u32.to_ne_bytes());
+        img[296..300].copy_from_slice(&1u32.to_ne_bytes());
+        img[321..321 + name.len()].copy_from_slice(name);
+        img[376..380].copy_from_slice(&1u32.to_ne_bytes());
+        img[380] = 0x12; // STB_GLOBAL | STT_FUNC
+        img[382..384].copy_from_slice(&1u16.to_ne_bytes());
+        img[384..392].copy_from_slice(&value.to_ne_bytes());
+        img[392..400].copy_from_slice(&16u64.to_ne_bytes());
+    } else {
+        img[292..296].copy_from_slice(&1u32.to_ne_bytes());
+    }
+    let bytes: &'static [u8] = std::boxed::Box::leak(img.into_boxed_slice());
+    let parsed = elf::Elf::parse::<Native>(bytes).unwrap();
+    let dynm = parsed.dynamic().unwrap().unwrap();
+    RecSyms::new(dynm).unwrap()
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions,
+    reason = "test assertions and address arithmetic"
+)]
 mod tests {
-    use super::{map_view_hidden, raw, unmap_view, views_hidden};
+    use super::{
+        map_view_hidden, raw, rec_layout, synthetic_dso_syms, unmap_view, views_hidden,
+        RecObj, RecsTable, Relaxed, ARENA, ARENA_LEN,
+    };
     use std::os::unix::io::AsRawFd;
+
+    /// no spec clause (start-time record layout bounds): `rec_layout` rejects zero and overflowing
+    /// lengths, adds zero overflow bitmap words at `<= 64`, and scales bitmap words cleanly past 64.
+    #[test]
+    fn records_layout_small_and_overflow_bounds() {
+        assert!(rec_layout(0).is_none());
+        assert!(rec_layout(usize::MAX).is_none());
+        assert_eq!(rec_layout(1).unwrap().extra_words, 0);
+        assert_eq!(rec_layout(64).unwrap().extra_words, 0);
+        assert_eq!(rec_layout(65).unwrap().extra_words, 1);
+        assert_eq!(rec_layout(128).unwrap().extra_words, 1);
+        assert_eq!(rec_layout(129).unwrap().extra_words, 2);
+        let small = RecsTable::new();
+        assert!(small.open(4, true));
+        let base = ARENA.0.as_ptr().expose_provenance();
+        let at = small.at.load(Relaxed);
+        assert!((base..base.wrapping_add(ARENA_LEN)).contains(&at), "small start must use static ARENA");
+        let syms = synthetic_dso_syms(None);
+        for k in 0..4 {
+            small.write_syms(k, syms);
+            small.keep(k, 0x1000 * (k as u64 + 1));
+        }
+        assert_eq!(small.syms(4).unwrap().len(), 4);
+        small.release();
+    }
+
+    /// no spec clause (unbounded start-time kept records, D-27.113): `RecsTable` opens and adopts
+    /// 80 and 130 start-time records across inline (`< 64`) and overflow (`>= 64`) bitmaps without
+    /// invoking `make` for kept slots, invokes `make` only for unkept slots, and remembers ready
+    /// bits across repeated adoptions.
+    #[test]
+    fn records_open_and_adopt_past_64_objects() {
+        let base_syms = synthetic_dso_syms(Some((b"kept_fn", 0x40)));
+        let fallback_syms = synthetic_dso_syms(Some((b"made_fn", 0x80)));
+        for len in [80usize, 130usize] {
+            let table = RecsTable::new();
+            assert!(table.open(len, false), "records open failed for len={len}");
+            let unkept = [10usize, 64usize, 70usize, len - 1];
+            for k in 0..len {
+                table.write_syms(k, base_syms);
+                if !unkept.contains(&k) {
+                    table.keep(k, 0x10_0000 + (k as u64) * 0x1000);
+                }
+            }
+            assert_eq!(table.syms(len).unwrap().len(), len);
+            let mut adopted = std::vec::Vec::new();
+            let mut made = std::vec::Vec::new();
+            let first_upto = len - 1;
+            let (objs, syms) = table
+                .adopt(
+                    len,
+                    first_upto,
+                    |k, o| {
+                        adopted.push(k);
+                        o.name = b"kept";
+                    },
+                    |k| {
+                        made.push(k);
+                        let bias = 0x20_0000 + (k as u64) * 0x1000;
+                        Some((RecObj::new(fallback_syms.dynamic(), bias, b"made", None), fallback_syms))
+                    },
+                )
+                .expect("first adoption must succeed");
+            assert_eq!(objs.len(), first_upto);
+            assert_eq!(syms.len(), first_upto);
+            assert_eq!(made, std::vec![10, 64, 70], "len={len}: only unkept slots call make");
+            assert_eq!(adopted.len(), first_upto - 3);
+            for k in [0usize, 63, 65, 78, len - 2] {
+                assert_eq!(objs[k].bias, 0x10_0000 + (k as u64) * 0x1000, "kept bias at {k}");
+                assert_eq!(objs[k].name, b"kept", "kept slot {k} must be adopted");
+            }
+            for k in [10usize, 64, 70] {
+                assert_eq!(objs[k].bias, 0x20_0000 + (k as u64) * 0x1000, "made bias at {k}");
+                assert_eq!(objs[k].name, b"made", "unkept slot {k} must be made");
+            }
+            // Second adoption up to `len`: ready bits for `< 64` and `>= 64` skip 0..first_upto.
+            let mut adopted2 = std::vec::Vec::new();
+            let mut made2 = std::vec::Vec::new();
+            let (objs2, syms2) = table
+                .adopt(
+                    len,
+                    len,
+                    |k, _| adopted2.push(k),
+                    |k| {
+                        made2.push(k);
+                        Some((RecObj::new(fallback_syms.dynamic(), 0x30_0000, b"tail", None), fallback_syms))
+                    },
+                )
+                .expect("second adoption must succeed");
+            assert_eq!(objs2.len(), len);
+            assert_eq!(syms2.len(), len);
+            assert!(adopted2.is_empty(), "len={len}: ready kept slots must not re-adopt");
+            assert_eq!(made2, std::vec![len - 1], "len={len}: only newly requested tail slot is made");
+            assert_eq!(objs2[len - 1].name, b"tail");
+            table.release();
+        }
+    }
 
     /// The permissions column of `/proc/self/maps` for the mapping that starts at `at`.
     fn perms_at(at: usize) -> String {

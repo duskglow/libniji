@@ -1,4 +1,4 @@
-//! `harness-contain` (ROOT-HARNESS-CONTAIN, `docs/testing/harness-containment.md`): a test that
+//! `harness-contain` (`docs/testing/harness-containment.md`): a test that
 //! starts processes through `sudo` or `unshare` goes through the containment helpers
 //! (`crates/core/tests/support/contain.rs`), so that a killed or hung test leaves nothing behind.
 //! Two rules over the tracked test sources (`crates/*/tests/**/*.rs`):
@@ -10,7 +10,7 @@
 //! * A file that runs an oracle script (`oracle/<name>.sh`) whose code runs `sudo` or `unshare`, or
 //!   whose own code has a `sudo -n` command line, uses `contain::`.
 //!
-//! ROOT-HARNESS-FOLLOWUP extends it past the tests:
+//! Additional scope beyond the tests:
 //!
 //! * xtask's own sources (`xtask/src/**/*.rs`): the line rule above, with `Command::new(unshare)` (a resolved
 //!   path) too and a third marker, `contain: inside(<why>)`, for a spawn already inside a contained run. Other runs
@@ -144,7 +144,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 mod tests {
     use super::*;
 
-    // ROOT-HARNESS-CONTAIN: no spec clause (developer tooling). Probes pass, a direct run and an
+    // no spec clause (developer tooling): probes pass, a direct run and an
     // uncontained root script are named, a contained file passes.
     #[test]
     fn direct_runs_and_uncontained_scripts_are_named() {
@@ -165,7 +165,7 @@ mod tests {
         assert!(script_namespaces("# sudo is not here\nsudo -n unshare -m true\n") && !script_namespaces("# sudo -n x\necho\n"));
     }
 
-    // ROOT-HARNESS-FOLLOWUP: no spec clause (developer tooling). Past the tests: an xtask spawn of a resolved
+    // no spec clause (developer tooling): beyond the tests, an xtask spawn of a resolved
     // `unshare` is named unless marked `inside(...)`; a script that runs sudo or unshare must source
     // tools/contained.sh, with a root kind for sudo; scope covers by-hand oracle scripts only.
     #[test]

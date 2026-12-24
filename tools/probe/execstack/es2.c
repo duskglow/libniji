@@ -1,4 +1,4 @@
-/* Black-box probe (COMPAT19-TUNABLE): the stacks an executable-stack request reaches. Prints the
+/* Black-box probe: the stacks an executable-stack request reaches. Prints the
  * permissions of the main stack, of a thread stack the library made before the dlopen, of a
  * caller-supplied stack (pthread_attr_setstack) in use before it, and of a thread stack made
  * after it. With no argument nothing is opened (for a program whose startup dependency asks).

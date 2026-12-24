@@ -1,11 +1,10 @@
 //! `cargo xtask release-notes`: the unreleased release notes, one fragment file per change (D-X.166).
 //!
-//! Every story that adds a release note used to add lines under one "Unreleased" heading of
-//! `docs/RELEASE-NOTES.md`, so every landing changed the lines the next note's branch had to merge into, and parallel
-//! notes conflicted with each other in CI (2026-11-23: five branches, two rounds). A note is now its own file,
-//! `docs/release-notes.d/<STORY-ID>.md`; adding one never edits a shared line, so two notes merge in either order. At
-//! a snapshot or release, `release` assembles them into a new section of `docs/RELEASE-NOTES.md` and removes the
-//! fragments it used, so that file holds only released sections. Format and workflow: `docs/release-notes.d/README.md`.
+//! Each unreleased release note lives in its own fragment file, `docs/release-notes.d/<id>.md`, so
+//! concurrent branches add notes without editing a shared line or conflicting on merge. At a snapshot
+//! or release, `release` assembles the fragments into a new section of [`DOC`] and removes the
+//! consumed fragments, keeping [`DOC`] strictly for released sections. Format and workflow:
+//! `docs/release-notes.d/README.md`.
 //!
 //! A fragment:
 //!
@@ -21,7 +20,7 @@
 //! * `cargo xtask release-notes [show]`: print the unreleased notes, assembled (the old "Unreleased" section).
 //! * `cargo xtask release-notes check`: the static check (also in `cargo xtask static` and the precheck).
 //! * `cargo xtask release-notes release --heading <text> [--intro <file>] [--outro <file>] [--dry-run]`: write the
-//!   assembled notes into `docs/RELEASE-NOTES.md` as `## <text>` above the newest released section, then delete the
+//!   assembled notes into [`DOC`] as `## <text>` above the newest released section, then delete the
 //!   fragments. Run again with the same heading, it changes nothing.
 
 use std::collections::BTreeMap;
@@ -48,7 +47,7 @@ pub(crate) const SECTIONS: &[(&str, Option<&str>)] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fragment {
-    /// The file name (`SYS-THREAD-DB-2.md`), the order within a section.
+    /// The fragment file name, which defines the sort order within a section.
     pub name: String,
     /// The index into [`SECTIONS`].
     pub section: usize,
@@ -503,7 +502,7 @@ mod tests {
 
     #[test]
     fn the_tree_fragments_and_document_pass_the_check() {
-        // no spec clause: the committed fragments and docs/RELEASE-NOTES.md are well formed (the static check, as a test)
+        // no spec clause: the committed fragments and DOC are well formed (the static check, as a test)
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         check(root).unwrap();
     }

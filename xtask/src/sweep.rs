@@ -1,10 +1,9 @@
-//! `sweep` (SWEEP-RUN-TOOL): the periodic timing sweep's runner and its analyzer.
+//! `sweep`: the periodic timing sweep's runner and analyzer.
 //!
 //! `sweep run --out <dir> [--only <bench>,...]`, in a staged tree (`bench --stage`) on the timing host, runs
 //! `bench --no-build --staged --counters --only <groups>` with its output in `<dir>/bench.log`. The default groups
-//! are every `cbench_*` group of `bench/budgets.tsv`, `cbench_libm` included (SWEEP-COMPARE-SELECTED: the libm bench
-//! takes about two minutes per host). It then decides from the tables the
-//! bench wrote, not from its exit status alone, whether the MEASUREMENT finished:
+//! are every `cbench_*` group of `bench/budgets.tsv`, including `cbench_libm` (about two minutes per host). It
+//! decides from the tables the bench wrote, not from its exit status alone, whether the measurement finished:
 //! - finished (exit 0): every selected `ratio_host` row has a median in a `ratio_host.tsv` written by this run,
 //!   `rounds.tsv` and a non-empty `counters.tsv` were written, and a nonzero bench exit is explained entirely by
 //!   limit flags (every line of the bench's `budget regressions` report says that a row exceeds a limit). It
@@ -13,22 +12,22 @@
 //!   never fails the run. `sweep.tsv`'s `selected` column is `yes` for the selected `ratio_host` rows and `no` for
 //!   counted rows outside the selection (the libm bench's calibration rows). With libm rows selected it also writes
 //!   and prints the per-family table of the libm time ratios (`<dir>/libm-families.md`).
-//!   It also writes and prints the distribution of the selected rows' time ratios (`<dir>/distribution.md`,
-//!   SWEEP-DISTRIBUTION): rows per bucket (<= 1.05, 1.05-2, 2-10, 10-100, > 100), the five slowest rows, and the
-//!   median per family (libm: family and precision; other benches: the bench), `RETHINK?` above 10x.
+//!   It also writes and prints the distribution of the selected rows' time ratios (`<dir>/distribution.md`): rows
+//!   per bucket (<= 1.05, 1.05-2, 2-10, 10-100, > 100), the five slowest rows, and the median per family (libm:
+//!   family and precision; other benches: the bench), flagging `RETHINK?` above 10x.
 //! - not finished (nonzero): the bench died on a signal, a table is missing (the tables of an earlier run are
 //!   deleted before the bench starts, so they never count), a selected row has no median, or the bench reported a
 //!   failure that is not a limit flag (a stage refused, a row not measured, a counted value missing). No
 //!   `sweep.tsv` is written and `summary.txt` says `INCOMPLETE`.
 //!
 //! `sweep compare --new <class>=<sweep.tsv>... (--old <class>=<sweep.tsv>... | --old-table <results.md>)
-//! [--label <name>]` compares the new per-host tables (one per CPU class) with the previous sweep's and prints the
-//! report sections to stdout: verdict counts per class, the time-ratio distribution and family medians per class, (a) regressions, (b) reopen, (c) improved, rows new or no
-//! longer measured, run-to-run spread, the median change of the time ratio and the libm per-family table. It judges
-//! only the rows whose `selected` column is `yes`; a table without the column (written before
-//! SWEEP-COMPARE-SELECTED) has every row judged, as before, and the report says so. `--old-table` reads the combined
-//! markdown table of a results file written before this tool (the rows after `## Table`, columns `instr <CLASS>`,
-//! `time <CLASS>`, `spread <CLASS>`). The output depends only on the input tables (rows sorted by name).
+//! [--label <name>]` compares the new per-host tables (one per CPU class) with the previous sweep's and prints
+//! the report sections to stdout: verdict counts per class, the time-ratio distribution and family medians per
+//! class, (a) regressions, (b) reopen, (c) improved, rows new or no longer measured, run-to-run spread, the
+//! median change of the time ratio, and the libm per-family table. It judges only rows whose `selected` column is
+//! `yes`; a legacy table without that column has every row judged, and the report notes this. `--old-table` reads
+//! the combined markdown table of a results file (the rows after `## Table`, columns `instr <CLASS>`,
+//! `time <CLASS>`, `spread <CLASS>`). Output depends only on the input tables (rows sorted by name).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -39,7 +38,7 @@ use std::process::Command;
 
 /// The bench tables a sweep reads and keeps (`bench::out_dir`).
 const OUT_TABLES: [&str; 5] = ["ratio_host.tsv", "rounds.tsv", "counters.tsv", "decision.tsv", "bench_times.tsv"];
-/// Rows timed but not judged (owner deferral of the wordexp rows, kept from the 1106 sweeps).
+/// Rows timed but not judged (the `wordexp` rows are deferred).
 const DEFERRED: [&str; 1] = ["wordexp"];
 /// Verdict bounds on the median libniji/glibc time ratio.
 const FASTER: f64 = 0.95;
@@ -381,9 +380,8 @@ fn render(s: &Sweep) -> String {
     out
 }
 
-/// The verdict counts cover the selected rows only (TIMING-SWEEP-LIBM-1107: the libm bench also counts
-/// `add_baseline` and two `mxcsr_*` rows, which are in `sweep.tsv` but are not `ratio_host` rows); the
-/// other counted rows are named after them.
+/// Verdict counts cover selected rows only (the libm bench also counts `add_baseline` and two `mxcsr_*` rows,
+/// which appear in `sweep.tsv` but are not `ratio_host` rows); other counted rows are named after them.
 fn summary_line(s: &Sweep) -> String {
     let judged: Vec<&str> = s.rows.iter().filter(|r| r.selected && !deferred(&r.row)).map(|r| verdict(r.time)).filter(|v| *v != "-").collect();
     let n = |v: &str| judged.iter().filter(|x| **x == v).count();
@@ -430,8 +428,8 @@ fn load_sweep(name: &str, text: &str) -> Result<SweepTable, String> {
     Ok(out)
 }
 
-/// The libm families of the per-family table (the grouping of TIMING-SWEEP-LIBM-1107); a row named
-/// `<function>_<case>` (an input or rounding-mode case) is in `special`.
+/// The libm families of the per-family table; a row named `<function>_<case>` (an input or rounding-mode case)
+/// is grouped under `special`.
 const LIBM_FAMILIES: [(&str, &[&str]); 8] = [
     ("exp/log/pow", &["exp", "exp2", "exp10", "expm1", "log", "log2", "log10", "log1p", "pow"]),
     ("trig", &["sin", "cos", "tan", "asin", "acos", "atan", "atan2"]),
@@ -493,7 +491,7 @@ fn libm_families(rows: &ClassRows) -> Option<String> {
     Some(s)
 }
 
-/// Upper edges of the time-ratio buckets (SWEEP-DISTRIBUTION); a ratio on an edge is in the lower bucket.
+/// Upper edges of the time-ratio buckets; a ratio on an edge belongs to the lower bucket.
 const BUCKET_EDGES: [f64; 4] = [SLOWER, 2.0, 10.0, 100.0];
 const BUCKET_NAMES: [&str; 5] = ["<= 1.05", "1.05-2", "2-10", "10-100", "> 100"];
 /// The magnitude trigger of the RUT rule: a family whose median time ratio is above this is marked `RETHINK?`.
@@ -747,8 +745,8 @@ fn report(new: &[(String, SweepTable)], old: &BTreeMap<String, ClassRows>, label
 mod tests {
     use super::*;
 
-    // SWEEP-RUN-TOOL: no spec clause (developer tooling). Fixture tables in the bench's own formats
-    // (`ratio_host.tsv`, `rounds.tsv`, `counters.tsv`, `decision.tsv` as `cargo xtask bench` writes them).
+    // no spec clause (developer tooling): fixture tables in the bench's own formats (`ratio_host.tsv`,
+    // `rounds.tsv`, `counters.tsv`, `decision.tsv` as `cargo xtask bench` writes them).
     const RH: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\nCPU X\tcbench_x\tb\t10.00\t13.00\t1.300\t1.400\t1.100\tFAIL\n";
     const RH_OK: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\nCPU X\tcbench_x\tb\t10.00\t10.00\t1.000\t1.100\t1.100\tok\n";
     const RH_NO_B: &str = "cpu\tbench\trow\thost_median\tniji_median\tmedian_ratio\tworst_ratio\tlimit\tstatus\nCPU X\tcbench_x\ta\t10.00\t9.00\t0.900\t0.950\t1.100\tok\n";
@@ -809,8 +807,8 @@ mod tests {
         let line = summary_line(&s);
         assert!(line.starts_with("sweep: COMPLETE: cpu CPU X; all 2 selected ratio_host rows measured (1 faster, 0 parity, 1 slower); bench rc 1; 1 rows flagged"), "{line}");
         assert!(line.contains("cbench_x/b"), "{line}");
-        // TIMING-SWEEP-LIBM-1107 (no spec clause; the libm bench's add_baseline/mxcsr_* rows): a counted row outside
-        // the selection stays in the table but not in the selected rows' verdict counts, and the line names it.
+        // no spec clause (developer tooling): a counted row outside the selection (such as libm's
+        // `add_baseline`/`mxcsr_*` rows) stays in the table but not in the selected rows' verdict counts.
         let rounds_z = format!("{ROUNDS}cbench_x\tz\t1\t20\t10\n");
         let cnt_z = format!("{CNT}cbench_x\tz\t2.000\t2.000\t-\t2.000\n");
         let z = assess(&sel(), Some(1), LOG_FLAG, &tables(Some(RH), Some(&rounds_z), Some(&cnt_z), None)).unwrap();
@@ -865,7 +863,7 @@ mod tests {
         assert!(fs::read_to_string(out.join("sweep.tsv")).unwrap().contains("cbench_x\tb\t-\t-\t1.300\t0.000\t1\tslower\t1.100\tFAIL\tyes\tyes"));
         let fam = fs::read_to_string(out.join("libm-families.md")).unwrap();
         assert!(fam.contains("| exp/log/pow | 1 | 2.50 | 2.50 (1) | - | - | - |\n| all | 1 | 2.50 |"), "{fam}");
-        // SWEEP-DISTRIBUTION: the selected rows' distribution and family medians.
+        // Check the selected rows' distribution and family medians.
         let dist = fs::read_to_string(out.join("distribution.md")).unwrap();
         assert!(dist.contains("| <= 1.05 | 1 |\n| 1.05-2 | 1 |\n| 2-10 | 1 |\n"), "{dist}");
         assert!(dist.contains("| cbench_libm exp/log/pow f32 | 1 | 2.50 | |\n| cbench_x | 2 | 1.11 | |\n"), "{dist}");
@@ -928,8 +926,8 @@ mod tests {
 
     #[test]
     fn compare_judges_only_the_selected_rows() {
-        // SWEEP-COMPARE-SELECTED (no spec clause; developer tooling): the libm bench's calibration rows are in
-        // sweep.tsv with `selected` no; counts, spread and the new-row list cover the selected rows only.
+        // no spec clause (developer tooling): the libm bench's calibration rows are in `sweep.tsv` with
+        // `selected` = `no`; counts, spread, and the new-row list cover selected rows only.
         let d = std::env::temp_dir().join(format!("xtask-sweep-cmp-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         let (new_p, old_p, legacy_p) = (d.join("new.tsv"), d.join("old.tsv"), d.join("legacy.tsv"));
@@ -959,7 +957,7 @@ mod tests {
 
     #[test]
     fn libm_rows_are_grouped_by_family_and_precision() {
-        // SWEEP-COMPARE-SELECTED (no spec clause): the per-family table of the libm sweep (TIMING-SWEEP-LIBM-1107).
+        // no spec clause (developer tooling): the per-family table of the libm sweep.
         for (row, want) in [
             ("expf", ("exp/log/pow", "f32")),
             ("exp10l", ("exp/log/pow", "long double")),
@@ -990,7 +988,7 @@ mod tests {
 
     #[test]
     fn time_ratio_buckets_have_exact_edges() {
-        // SWEEP-DISTRIBUTION (no spec clause; developer tooling): a ratio on an edge is in the lower bucket.
+        // no spec clause (developer tooling): a ratio on an edge belongs to the lower bucket.
         for (t, want) in [(0.5, 0), (1.05, 0), (1.051, 1), (2.0, 1), (2.001, 2), (10.0, 2), (10.001, 3), (100.0, 3), (100.001, 4), (800.0, 4)] {
             assert_eq!(bucket(t), want, "{t}");
         }
@@ -1006,7 +1004,7 @@ mod tests {
 
     #[test]
     fn distribution_counts_buckets_names_the_slowest_and_marks_families_above_10x() {
-        // SWEEP-DISTRIBUTION (no spec clause): the magnitude trigger of the RUT rule (family median above 10x).
+        // no spec clause (developer tooling): the magnitude trigger of the RUT rule (family median above 10x).
         let rows = timed(&[
             ("cbench_x/a", 0.9),
             ("cbench_x/b", 1.05),

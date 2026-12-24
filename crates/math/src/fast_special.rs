@@ -1,10 +1,10 @@
-//! The `double` `erf`/`erfc` fast tier (Ziv's first step, LIBM-SPECIAL-FAST-TIER; spec §10.3,
+//! The `double` `erf`/`erfc` fast tier (Ziv's first step; spec §10.3,
 //! D-10.13: every result correctly rounded in the caller's mode). Each entry evaluates the
 //! function as a double-double `y·2^m` with a proved bound `eps` on its error and hands both to
 //! [`fast64::settle`], which returns the correctly rounded result when every value within `eps`
 //! of `y` rounds alike, and `None` otherwise; the caller ([`crate::special::erf`],
 //! [`crate::special::erfc`]) then runs the 384-bit path unchanged. The accuracy contract is
-//! unchanged (correct rounding, ruling #2760 option A).
+//! unchanged (correct rounding).
 //!
 //! **Tables** (`crates/mathtools/src/special_tables.rs` derives them and proves the per-slot
 //! bounds; `cargo xtask tables` regenerates them). A table operand `x` falls in the slot of its
@@ -53,7 +53,7 @@
 //! above 1, and `2^-15.6` for `erfc` just below 1 (`1 − erf x` near 0.157 carries `erf`'s
 //! absolute bound); the tests' ceiling of 1 in 10^4 is above all of these.
 //!
-//! **In-place entries** ([`erf_nearest`], [`erfc_nearest`], LIBM-SPECIAL-FAST-TIER-3): the
+//! **In-place entries** ([`erf_nearest`], [`erfc_nearest`]): the
 //! round-to-nearest results for the boundary's in-place envelope (`mret::elem_fast`, the contract
 //! of `fast64::exp_nearest`): `fast64`'s constant test `near` first (one multiply, one add, one
 //! compare), `settle` when it misses, `None` for every operand they do not take. `near` needs
@@ -68,12 +68,12 @@
 //! proves an addition inexact) and nothing else; the exact `±1`/`2` limits of `±∞` and the operands
 //! below `2^-55` are left to the caller's accurate path.
 //!
-//! **Builds** (MATH-F64-FMA-PATH, D-10.25): the kernels exist in the baseline build (Dekker's
+//! **Builds** (D-10.25): the kernels exist in the baseline build (Dekker's
 //! [`two_prod`]) and in [`fused`] (one FMA per exact product, [`dd::two_prod_fma`]). Every product
 //! formed is exact in both (operands near 1, far from overflow and underflow), so the two builds
 //! return the same pairs bit for bit, take the same branches and return the same results.
 //!
-//! **Quick phase** (LIBM-F64-SPECIAL-QUICK, D-10.84): a cheaper first evaluation in front of the
+//! **Quick phase** (D-10.84): a cheaper first evaluation in front of the
 //! in-place entries' table path, round-to-nearest only ([`erf_nearest`], [`erfc_nearest`]). For
 //! `2^-5 <= |x| < 6` it evaluates the same `ERF_T` row to degree 12 with one exact product:
 //! `t² = RN(t·t)`, `t⁴ = RN(t²·t²)`,`a = p3 + p4·t + p5·t²`, `b1 = p6 + … + p9·t³`, `b2 = p10 + p11·t + p12·t²` by
@@ -88,7 +88,7 @@
 //! `erfc` on `(−6, 1)` takes `1 ± (zh + zl)` as the in-place entry does: below 0 within
 //! `RHO_ERF_Q` (`|r.hi| >= 1`), on `(0, 1)` the absolute bound over `1 − erf b` per slot within
 //! `RHO_ERFC_Q_LOW = 2^-61` (same test: 2^-61.55). Rounding: [`fast64`]'s `near` with the matching
-//! multiplier (de Dinechin, Lauter & Muller, RAIRO-ITA 41, 2007); `erf` and `erfc` are never a
+//! multiplier (de Dinechin, Lauter & Muller, RAIRO ITA 41, 2007); `erf` and `erfc` are never a
 //! double or a midpoint at a double `x != 0`, so `w != 0` holds wherever the test answers. Every
 //! operand the test refuses continues on the table path; the phase sits inside the entries' own
 //! `|x| >= 2^-5` branch, so the series path and `erfc`'s `x >= 1` path run with no added compare.
@@ -168,7 +168,7 @@ const M_TINY: u64 = 0x000e_2dfc_48da_77b5;
 const E60: f64 = f64::from_bits(0x3c30_0000_0000_0000);
 
 /// `erf x` for `|x| < 2^-55` rounded to nearest with the default environment's flags, by integer
-/// arithmetic (LIBM-ERF-TINY-F64; the proof is tools/proofs/erf_tiny_f64.py, case I): `erf x`
+/// arithmetic (proof: tools/proofs/erf_tiny_f64.py, case I): `erf x`
 /// lies below `c·x` by less than `2^-110/3` relative, and no `c·x` comes within `2^-57.3` ulps of a
 /// rounding breakpoint, so the result is `c·x` rounded, `n = round(X'·c/2)` with the 128-bit
 /// constant (`X' = X`, `2X` or `2m` in `[2^53/c, 2^54/c)`, error at most `2^-75` ulps); its bits
@@ -317,7 +317,7 @@ pub fn erfc_kernel(x: f64) -> Option<(Dd, f64, i32)> {
 
 /// `erf x` rounded to nearest for the in-place envelope (module doc, "In-place entries"), or
 /// `None`: NaN and `±∞` always, and the rare operands both rounding tests refuse. `|x| < 2^-55`
-/// is `c·x` rounded (`erf_linear_int`, or one FMA in [`fused`]; LIBM-ERF-TINY-F64).
+/// is `c·x` rounded (`erf_linear_int`, or one FMA in [`fused`]).
 ///
 /// # Safety
 ///
@@ -328,7 +328,7 @@ $(#[$i])*
 pub fn erf_nearest(x: f64) -> Option<f64> {
     let ax = dd::abs(x);
     if !(LINEAR..).contains(&ax) {
-        // |x| < 2^-55 (LIBM-ERF-TINY-F64): c·x rounded, inside the test the entry already makes,
+        // |x| < 2^-55: c·x rounded, inside the test the entry already makes,
         // so the typical path sees no new compare. NaN fails both tests.
         if ax < LINEAR {
             return Some($lin(x, ax));
@@ -508,8 +508,8 @@ pub fn erfc_quick(x: f64) -> Option<f64> {
 }
 
 /// The baseline build's tiny-band call: [`erf_linear_int`] kept out of line, so the in-place
-/// entry's typical path keeps its register assignment (LIBM-ERF-TINY-F64-2: inlined, the band
-/// cost the baseline build's typical erf one extra register copy per call).
+/// entry's typical path keeps its register assignment (inlining it costs the baseline
+/// build's typical erf one extra register copy per call).
 #[cold]
 #[inline(never)]
 fn erf_linear_cold(x: f64, ax: f64) -> f64 {
@@ -518,8 +518,8 @@ fn erf_linear_cold(x: f64, ax: f64) -> f64 {
 
 kernels!(; #[inline(always)]; two_prod; fast64::exp_dd; erf_linear_cold);
 
-/// The FMA build of the kernels and in-place entries (module doc, "Builds"; MATH-F64-FMA-PATH,
-/// D-10.25): the same arithmetic with every exact product a single FMA, so the same results bit
+/// The FMA build of the kernels and in-place entries (module doc, "Builds"; D-10.25): the
+/// same arithmetic with every exact product a single FMA, so the same results bit
 /// for bit. Callable only on a CPU with FMA and the OS-enabled AVX state; the boundary selects it
 /// once at startup (`dispatch::fma`).
 // ARCH(x86_64): the run-time FMA build (D-10.25); FMA is base ISA on aarch64, so one build there
@@ -649,7 +649,7 @@ mod tests {
         // The tier's hard cases: operands where the quick `(zh, zl)` lies on a midpoint (or within
         // 2^-12 ulp of one) and the exact `erf x` on its other side, so only the rounding test keeps
         // the phase from misrounding them (from a search of 2^28 operands of [2^-5, 6) against the
-        // accurate path: 3867 such operands, about 1 in 69000; LIBM-F64-SPECIAL-QUICK-2).
+        // accurate path: 3867 such operands, about 1 in 69000).
         const HARD: [u64; 10] = [
             0x3ff0_2c47_393a_484c, // 2^-12 ulp from the midpoint
             0x3ff4_f02c_80f0_96af,

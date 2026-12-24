@@ -16,7 +16,7 @@ pub(crate) const PRODUCTS: &[&str] = &["libc.so.6", "libm.so.6", "libc.a", "libm
 /// canonical), `$CARGO_HOME` and `$HOME`'s `.cargo` and `.rustup`. Never shorter than 4 bytes
 /// (a root of `/` would match everything).
 pub fn needles(root: &Path) -> Vec<String> {
-    // Every spelling of the root, the logical one through `$PWD` included (BUILD-REPRODUCIBLE-PATHS).
+    // Every spelling of the root, the logical one through `$PWD` included.
     let pwd = std::env::var_os("PWD").map(std::path::PathBuf::from);
     let mut v = crate::align::root_spellings(root, pwd.as_deref());
     if let Ok(h) = std::env::var("CARGO_HOME") {
@@ -45,7 +45,7 @@ pub fn find_paths(bytes: &[u8], needles: &[String]) -> Vec<(String, usize)> {
 }
 
 /// Fails when a built product under `dir` contains one of `needles`: the listed products and every other file at
-/// the top of `dir` (the utilities, libmvec, libBrokenLocale and the markers carried the root too: BUILD-REPRODUCIBLE-PATHS).
+/// the top of `dir` (including the utilities, libmvec, libBrokenLocale and the markers).
 pub fn check_dir(dir: &Path, needles: &[String]) -> Result<usize, String> {
     let mut bad = Vec::new();
     let mut scanned = 0;
@@ -175,7 +175,7 @@ mod tests {
         assert!(config_problems(root, &flags, bypass)[0].starts_with("so.rs:2"));
     }
 
-    /// no spec clause (tooling, BUILD-REPRODUCIBLE-PATHS): a C product compiled with the release debug flags is
+    /// no spec clause (tooling): a C product compiled with the release debug flags is
     /// byte-identical in two trees of different paths and depths, each reached through a symlink as a role is
     /// (`~/w/<role>` -> `/mnt/.../w/<role>`; the compiler records `$PWD`, the logical path, as the compile
     /// directory) and built from the tree's top or a subdirectory; neither object names its tree.
@@ -240,7 +240,7 @@ mod tests {
         assert!(names.iter().any(|n| n == "so/ld.rs") && !names.iter().any(|n| n == "so/tests.rs"), "{names:?}");
     }
 
-    /// BUILD-PATH-HASH: cargo hashes a path package's path into `-C metadata` relative to the workspace
+    /// Cargo hashes a path package's path into `-C metadata` relative to the workspace
     /// root when the package lies inside it, else absolutely. The product crates therefore share the
     /// workspace rooted at `crates/` (not one of their own), so the products do not depend on the build
     /// directory: no product manifest may declare its own `[workspace]`, and every path dependency must

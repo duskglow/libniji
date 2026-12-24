@@ -44,7 +44,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     let what = "each program copy aligned to at most twice its own or";
     println!("so: {copies} linkable exported objects: {what} {limit}, the writable ones in {section} (D-X.1012)");
     let relro = check_relocated_data(so)?;
-    // D-X.1002: the RELRO ratchet (docs/plans/RELRO-TABLES.md), on every link (the relink is the one published).
+    // D-X.1002: the RELRO ratchet, checked on every link (the relink is the one published).
     let warning = relro_bound_errors(&relro, c).map_err(|e| format!("{}: {e}", so.display()))?;
     if let Some(bound) = c.relro_pages {
         println!("so: {} RELRO spans {} pages ({:#x} bytes; {} written, {} relocated words), bound {bound} (D-X.1002)", so.display(), relro.pages, relro.span, relro.written, relro.words);
@@ -76,7 +76,7 @@ pub(super) fn check_libc_so(root: &Path, so: &Path, c: &LibcSoChecks) -> Result<
     Ok(native)
 }
 
-/// LAYOUT-DYN-TRACE: what [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
+/// What [`relayout_libc_so`] needs of libc.so.6's link: the compiler, the link's arguments, the
 /// input it linked (`input`, replaced in a copy of the arguments), its output path, and what the shared input
 /// preparation ([`prepare_libc_so_input`]) and checks ([`check_libc_so`]) take.
 pub(super) struct LibcRelink {
@@ -110,15 +110,16 @@ pub(super) fn prepare_libc_so_input(archive: &Path, product: &Path, tag: &str, i
     Ok(())
 }
 
-/// LAYOUT-DYN-TRACE: libc.so.6 laid out from its own list. libc's list comes from static probes only, so the dynamic
-/// start (`start_under_niji_ld`, `__niji_libc_early_init`, ...) and what tools call that no static probe does sat
-/// wherever object order put them. The interpreter's trace step (`tools/hottext/ldso_trace.sh`) also traces
-/// libc.so.6's functions in a dynamic empty main and a tool probe (`libc.dyn.<mode>.names`; the functions run do not
-/// depend on where they are placed, so the libc.so.6 linked from libc's list is traced). From them
-/// [`crate::hottext::so_lists`] writes libc.so.6's list and signatures ([`crate::hottext::SO_LISTS`]); a copy of the
-/// archive before grouping is laid out from them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again
-/// from it with the same arguments, input preparation and checks ([`prepare_libc_so_input`], [`check_libc_so`]).
-/// libc.a keeps libc's list (its layout and contracts do not change).
+/// Lays out libc.so.6 from its own dynamic-trace list. libc's static list comes from static probes
+/// only, which omits dynamic-start functions (`start_under_niji_ld`, `__niji_libc_early_init`, ...)
+/// and tool paths not exercised by static probes. The interpreter's trace step
+/// (`tools/hottext/ldso_trace.sh`) also traces libc.so.6's functions in a dynamic empty main and a
+/// tool probe (`libc.dyn.<mode>.names`; the functions executed do not depend on placement, so the
+/// initial libc.so.6 is traced). From them [`crate::hottext::so_lists`] writes libc.so.6's list and
+/// signatures ([`crate::hottext::SO_LISTS`]); a copy of the archive before grouping is laid out from
+/// them as libc's is ([`lay_out_archive`]), and libc.so.6 is linked again from it with the same
+/// arguments, input preparation and checks ([`prepare_libc_so_input`], [`check_libc_so`]).
+/// libc.a keeps libc's static list (its layout and contracts do not change).
 pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) -> Result<(), String> {
     let product = root.join("target/product");
     let lists = trace_lists_dir(&product, profile);
@@ -155,8 +156,9 @@ pub(super) fn relayout_libc_so(root: &Path, profile: Profile, r: &LibcRelink) ->
     Ok(())
 }
 
-/// LAYOUT-DYN-TRACE: the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over its
-/// `.symtab`) and holds every function its dynamic traces ran (`traced`); returns the members and traced functions found.
+/// Checks that the published libc.so.6 holds the plan it was laid out from ([`so_plan_errors`] over
+/// its `.symtab`) and holds every function its dynamic traces ran (`traced`); returns the members
+/// and traced functions found.
 fn check_so_plan(so: &Path, plan: &Path, traced: &[&str]) -> Result<(usize, usize), String> {
     let out = command("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {
@@ -196,7 +198,7 @@ pub(crate) struct Def {
     pub(crate) section: String,
 }
 
-/// LAYOUT-DYN-TRACE: the plan places each function by renaming the section of one definition of it; the
+/// The plan places each function by renaming the section of one definition of it; the
 /// whole-archive link takes the first strong (global) definition of a name, else its first weak one. This is
 /// an error when that definition is in no grouped section (`.text.sorted.*`; an entry label may sit in another
 /// function's): the link would keep a copy outside the group (a toolchain object with a strong copy of a weak
@@ -253,7 +255,7 @@ fn check_plan_definitions(input: &Path, plan: &Path) -> Result<usize, String> {
         .map_err(|e| format!("{}: not linkable as {} lays it out (LAYOUT-DYN-TRACE): {e}", input.display(), plan.display()))
 }
 
-/// LAYOUT-DYN-TRACE: why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
+/// Checks why a library's hot group does not hold its window-bin plan (`plan`, [`crate::bins::PLAN`]),
 /// from `readelf -sW` output: each member's function (the plan's section `.text.sorted.h<n>.<name>` or a filler's
 /// `.text.<name>`, found by name among the `.symtab` functions without a version) sits at or after the one before it
 /// in plan order (an alias shares an address), and no other function lies inside the group, from its first member

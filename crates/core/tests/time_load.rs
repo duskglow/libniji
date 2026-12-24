@@ -1,6 +1,5 @@
 //! Which zone a `TZ` value selects (§23.6) through `niji::time::load`, on a scratch zone
-//! directory this test builds (no dependence on the host's zone files). Written before the
-//! COLD-REWRITE2-cold-02 rewrite and passing on the old code.
+//! directory this test builds (no dependence on the host's zone files).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
 
 use niji::time::{self, Loaded, Zone};
@@ -199,7 +198,7 @@ fn s23_6_c_2_secure_names_files_only_inside_the_zone_directory() {
 /// counted as the one `sendto` the test makes fail (nothing reaches the system log).
 #[test]
 fn zone_file_takes_the_trust_verdict() {
-    // no spec clause (TRUSTED-FILES-DESIGN F3/F8: the default zone file; D-X.254 reports).
+    // no spec clause (default zone file trust verdict; D-X.254 reports).
     use niji_kernel::errno::Errno;
     use niji_kernel::testing::Faulty;
     use std::os::unix::fs::PermissionsExt;
@@ -279,7 +278,7 @@ fn unmapped_owner_is_the_overflow_id_only_when_uid_map_leaves_it_unmapped() {
 /// made to fail so nothing reaches the system log); a refusal of type or size is quiet.
 #[test]
 fn locale_file_refusal_is_reported_once() {
-    // no spec clause (TRUSTED-FILES-DESIGN F4-F6; D-X.254, D-X.271).
+    // no spec clause (locale file trust verdict; D-X.254, D-X.271).
     use niji_trust::trust::{Facts, Identity, Kind, Verdict};
     use niji_kernel::errno::Errno;
     use niji_kernel::testing::Faulty;

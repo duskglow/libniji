@@ -2,7 +2,7 @@
 //! are what `spec/tools/abi_extract.py` writes, the reference's rows merged with `spec/abi/versions-additions.tsv`.
 //!
 //! The extractor reads the reference's dynamic symbol tables, which give only the reference's exports. The exports
-//! libniji adds beyond them (GLIBC_2.41's `sched_getattr` and `sched_setattr`, owner ruling R3, D-24.12) are rows of
+//! libniji adds beyond them (GLIBC_2.41's `sched_getattr` and `sched_setattr`, D-24.12) are rows of
 //! the additions file, each naming the decision record that adds it, and the extractor merges them in: each after the
 //! last row of its library, in file order. The extractor also writes `versions{,-aarch64}.sha256`, the sha256 and
 //! count of the reference rows alone, so this check can redo the merge without the reference system:

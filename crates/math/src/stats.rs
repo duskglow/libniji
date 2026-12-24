@@ -1,4 +1,4 @@
-//! Fast-path statistics (Track M milestone 6, story M6-0). A fast path (Ziv's strategy) evaluates
+//! Fast-path statistics. A fast path (Ziv's strategy) evaluates
 //! cheaply with a proved error bound and falls back to the accurate path when its rounding test
 //! fails; its tests must show the fast path is actually taken, with a ceiling on the fallback rate
 //! per function (for example at most 1 in 10^4 random operands).

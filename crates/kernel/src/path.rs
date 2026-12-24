@@ -87,9 +87,8 @@ impl<'a> KStr<'a> {
     /// View `bytes`, which must end with its only NUL; otherwise `EINVAL`.
     ///
     /// The search for an earlier NUL is `<[u8]>::contains`, which core runs a word at a time:
-    /// a byte-by-byte `position` cost about 5 instructions per byte, 10k for one 2 KiB
-    /// `mkstemp` template, on every attempt (MKSTEMP-LONG), and execvp builds one per PATH
-    /// element (EXECVP-PATH).
+    /// a byte-by-byte `position` costs about 5 instructions per byte, 10k for one 2 KiB
+    /// `mkstemp` template on every attempt, and `execvp` builds one per PATH element.
     pub fn from_nul_terminated(bytes: &'a [u8]) -> KResult<KStr<'a>> {
         match bytes.split_last() {
             Some((&0, rest)) if !rest.contains(&0) => Ok(KStr(Repr::Slice(bytes))),
@@ -100,8 +99,8 @@ impl<'a> KStr<'a> {
     /// View `bytes`, which must end with a NUL, when the caller has already ensured the rest
     /// holds none (it was built from parts known to be NUL-free); otherwise `EINVAL`. Only the
     /// last byte is checked, so a caller that extends one name a component at a time and looks
-    /// each prefix up pays O(1) per lookup instead of a scan of the whole name (REALPATH-DEPTH:
-    /// realpath in deep trees). A NUL the caller let through is not a memory-safety problem
+    /// each prefix up pays O(1) per lookup instead of a scan of the whole name (such as
+    /// `realpath` in deep trees). A NUL the caller let through is not a memory-safety problem
     /// (the kernel stops at it); debug builds check for one.
     pub fn from_nul_free_terminated(bytes: &'a [u8]) -> KResult<KStr<'a>> {
         match bytes.split_last() {

@@ -74,23 +74,23 @@ pub fn carry_test_caches(src: &Path, copy: &Path) -> Result<Vec<String>, String>
     Ok(names)
 }
 
-/// PLANTS-WARM-COPY: the role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in
-/// `--dir`'s grandparent, beside the story directories (`/dev/shm/claude/<story>/plants-<n>` gives
-/// `/dev/shm/claude/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.
+/// The role's warm copies when `--warm` and `--cold` are not given: `plants-warm/<tree name>` in `--dir`'s
+/// grandparent, beside the run directories (`/dev/shm/work/<run>/plants-<n>` gives
+/// `/dev/shm/work/plants-warm/<role>`). `None` (every copy cold) when that grandparent is `/` or absent.
 pub fn default_warm(dir: &Path, src: &Path) -> Option<PathBuf> {
     let grand = dir.parent()?.parent()?;
     grand.parent()?;
     Some(grand.join("plants-warm").join(src.file_name()?))
 }
 
-/// PLANTS-WARM-COPY: one warm copy, held by this run: its path and its lock (released when dropped, or when the process
+/// One warm copy, held by this run: its path and its lock (released when dropped, or when the process
 /// ends however it ends).
 pub(crate) struct Warm {
     pub(crate) path: PathBuf,
     pub(super) _lock: crate::so::FileLock,
 }
 
-/// PLANTS-WARM-COPY: take warm copy `k` (from 0) of `root`, `<root>/copy-<k+1>`, by its exclusive `flock`
+/// Take warm copy `k` (from 0) of `root`, `<root>/copy-<k+1>`, by its exclusive `flock`
 /// (`<root>/copy-<k+1>.lock`); `None` when another run holds it.
 pub(super) fn take_warm(root: &Path, k: usize) -> Result<Option<Warm>, String> {
     fs::create_dir_all(root).map_err(|e| format!("{}: {e}", root.display()))?;
@@ -249,12 +249,12 @@ pub(super) fn fit_budget(root: &Path, own: &Warm) -> Result<Fitted, String> {
     Ok(Fitted { fits, evicted, summary: format!("budget {} ({how}), {} with this copy at {}", gib(budget), gib(need + rest - freed), gib(need)) })
 }
 
-/// PLANTS-WARM-COPY: cargo's own entries of a profile directory (`target/debug`, `target/product/release`, ...), the
+/// Cargo's own entries of a profile directory (`target/debug`, `target/product/release`, ...), the
 /// ones a warm copy keeps. The uplifted binaries and libraries beside them go: cargo links them again for every unit
 /// a build uses, fresh or rebuilt, so a command finds one only when its build ran in this run.
 pub(super) const CARGO_PROFILE_ENTRIES: &[&str] = &[".fingerprint", "build", "deps", "examples", "incremental"];
 
-/// PLANTS-WARM-COPY: prune the cargo target directory `dir` of a warm copy (`target`, `fuzz/target`) to cargo's build
+/// Prune the cargo target directory `dir` of a warm copy (`target`, `fuzz/target`) to cargo's build
 /// cache, so the copy holds what a cold copy holds plus what cargo itself judges fresh. Kept: in a target directory
 /// its `CACHEDIR.TAG`, its profile directories (holding `.fingerprint`) with [`CARGO_PROFILE_ENTRIES`] only, and its
 /// nested target directories (holding `CACHEDIR.TAG` or a profile directory, as `target/product`), pruned the same
@@ -331,13 +331,13 @@ pub struct Synced {
     pub pruned: usize,
 }
 
-/// PLANTS-WARM-COPY: bring the warm copy `copy` to the tree `src`. Its target directories are pruned to cargo's cache;
+/// Bring the warm copy `copy` to the tree `src`. Its target directories are pruned to cargo's cache;
 /// then rsync compares every file by content (`-c`) and keeps no times (no `-t`): a file that differs, such as a
 /// plant's mutant a killed run left, is written again with a fresh mtime, newer than every build cargo made from the
 /// old text, and a path the tree lacks is deleted. A second rsync pass that only compares (`-n`) must then find
 /// nothing to change, else the copy is not used.
 pub fn sync_warm(src: &Path, copy: &Path) -> Result<Synced, String> {
-    // PLANTS-COPY-RESET-OUTPUTS: the pre-plant links a killed run left (they include a `CACHEDIR.TAG`, which would
+    // Remove pre-plant links a killed run left (they include a `CACHEDIR.TAG`, which would
     // make the prune below take them for a cargo target directory).
     let backup = copy.join(reset::BACKUP);
     if fs::symlink_metadata(&backup).is_ok() {
@@ -373,40 +373,38 @@ pub fn sync_warm(src: &Path, copy: &Path) -> Result<Synced, String> {
     Ok(Synced { written, deleted, pruned })
 }
 
-/// PLANTS-COPIES: the peak RAM one plants copy needs, in bytes: its tree and target directories on the RAM file system plus
-/// the build and the tests. Measured per copy on the current head (docs/plants.md, "Copies"); the larger host's figure,
+/// Peak RAM one plants copy needs, in bytes: its tree and target directories on the RAM file system plus
+/// the build and the tests. Measured per copy (`docs/plants.md`, "Copies"); the larger host's figure,
 /// rounded up.
 pub const COPY_PEAK_BYTES: u64 = 14 << 30;
 
-/// PLANTS-WARM-COPY: below this many CPUs a slot runs two copies only for a file of more than [`SPLIT_PLANTS`] plants:
+/// Below this many CPUs a slot runs two copies only for a file of more than [`SPLIT_PLANTS`] plants:
 /// the copies share the CPUs, so each copy's builds slow down and the split must win it back over enough plants.
 pub const SPLIT_CPUS: usize = 8;
 
-/// PLANTS-WARM-COPY: in a slot of fewer than [`SPLIT_CPUS`] CPUs, the plant count past which two copies pay. Cold, on
-/// a 4-CPU slot, the split paid only past about 6 plants (one copy's baseline 10.2 min, two copies' 14.5 min each,
-/// handoff/PIPELINE-TEST-TIME-1127-report.md); warm, on 4 CPUs, a 6-plant file took 1221 s in two copies against
-/// 1433 s in one (handoff/PLANTS-WARM-COPY.md), so two copies from 6 plants on.
+/// In a slot of fewer than [`SPLIT_CPUS`] CPUs, the plant count past which two copies pay. On a 4-CPU slot, two
+/// copies beat one starting at 6 plants (cold baseline 10.2 min vs 14.5 min each; warm 6-plant run 1221 s in two
+/// copies vs 1433 s in one).
 pub const SPLIT_PLANTS: usize = 5;
 
-/// PLANTS-COPIES-WIDE: the most copies `--copies auto` runs. On a 12-CPU slot (warm copies, 13 plants that read no
-/// products) three copies took 19% and 43% less wall time than two in two rounds, four took 14% and 25% more than
-/// three (handoff/PLANTS-COPIES-WIDE.md), so auto stops at three. With a plant that reads the products, the copy that
-/// builds them was the longest at two copies and three took 6% more on a quiet host, so auto then keeps two.
+/// Maximum copies `--copies auto` runs. On a 12-CPU slot with warm copies and product-free plants, three copies
+/// cut wall time by 19%-43% over two while four add 14%-25% overhead, so auto stops at three. When any plant reads
+/// products, the building copy is the bottleneck and three copies add overhead, so auto caps at two.
 pub const AUTO_MAX_COPIES: usize = 3;
 
-/// PLANTS-COPIES-WIDE: past two copies, auto gives each copy at least this many of the slot's CPUs ...
+/// Past two copies, auto gives each copy at least this many of the slot's CPUs.
 pub const CPUS_PER_COPY: usize = 4;
 
-/// PLANTS-COPIES-WIDE: ... and at least this many of the file's plants (a copy's baseline must be shared by enough
-/// plants to pay).
+/// Past two copies, auto gives each copy at least this many of the file's plants (a copy's baseline must be shared
+/// by enough plants to pay).
 pub const PLANTS_PER_COPY: usize = 3;
 
-/// PLANTS-COPIES: how many copies `--copies auto` (the default) runs, given the RAM this job may use (`None`: unknown),
-/// the CPUs it may use and the plants in the file: two when that RAM holds two copies at [`COPY_PEAK_BYTES`] each, the
-/// file has two plants or more, and (PLANTS-WARM-COPY) the slot has [`SPLIT_CPUS`] CPUs or the file more than
-/// [`SPLIT_PLANTS`] plants; else one (a serial run). Where two qualify (PLANTS-COPIES-WIDE), the smallest of the
-/// copies that RAM holds, the CPUs over [`CPUS_PER_COPY`], the plants over [`PLANTS_PER_COPY`] and [`AUTO_MAX_COPIES`],
-/// when that is more than two and no plant reads the products (`reads_products`, asked only then).
+/// How many copies `--copies auto` (the default) runs, given the RAM this job may use (`None`: unknown), the CPUs
+/// it may use, and the plants in the file: two when RAM holds two copies at [`COPY_PEAK_BYTES`] each, the file has
+/// at least two plants, and the slot has [`SPLIT_CPUS`] CPUs or more than [`SPLIT_PLANTS`] plants; else one. Where
+/// two qualify, auto scales up to the minimum of RAM-fitting copies, `cpus / CPUS_PER_COPY`,
+/// `plants / PLANTS_PER_COPY`, and [`AUTO_MAX_COPIES`], provided no plant reads products (`reads_products` is
+/// queried only when more than two copies qualify).
 pub fn auto_copies(limit: Option<u64>, cpus: usize, plants: usize, reads_products: impl FnOnce() -> bool) -> usize {
     match limit {
         Some(l) if l >= 2 * COPY_PEAK_BYTES && plants >= 2 && (cpus >= SPLIT_CPUS || plants > SPLIT_PLANTS) => {
@@ -444,8 +442,7 @@ pub fn smallest_limit(env_gib: Option<&str>, memory_max: &[String], meminfo: &st
     env.into_iter().chain(cgroups).chain(available).min()
 }
 
-/// What one copy's worker ended with.
-/// PLANTS-ONE-BASELINE: the state of one layout's shared baseline products.
+/// The state of one layout's shared baseline products.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Slot {
     /// The provider has not built them yet.
@@ -456,7 +453,7 @@ pub(super) enum Slot {
     Gone(String),
 }
 
-/// PLANTS-ONE-BASELINE: one baseline product build per layout and run. Each layout's first copy that builds the
+/// One baseline product build per layout and run. Each layout's first copy that builds the
 /// products (its provider) keeps its finished baseline set in `--dir`; every other copy that builds them waits for it
 /// and restores it (each file checked by sha256) instead of building the same set at the same time. The copies are
 /// content copies of one tree, built with one build tag (warm or cold), one environment and one layout, and the
@@ -545,7 +542,7 @@ pub(super) struct CopyRun {
     pub(super) failed: bool,
 }
 
-/// PLANTS-WARM-COPY: warm copy `k` of `root` when it is free, fits the warm copies' budget ([`fit_budget`]) and syncs
+/// Warm copy `k` of `root` when it is free, fits the warm copies' budget ([`fit_budget`]) and syncs
 /// with `src` ([`sync_warm`]), held (locked) until dropped; `None` (the reason printed after `pre`): a cold copy
 /// instead. `cargo xtask plants` and `cargo xtask mutants` both make their copies through it.
 pub(crate) fn take_synced_warm(src: &Path, root: &Path, k: usize, pre: &str) -> Option<Warm> {

@@ -1,4 +1,4 @@
-//! Internal tests of IP-5 (`sync`) and IP-7 (`heap`): the heap against a fake page source with
+//! Internal tests of `sync` and `heap`: the heap against a fake page source with
 //! fault injection at every page request, a randomised allocation-trace fuzzer checking the
 //! block invariants, misuse detection, shard ownership and NUMA placement (D-3.10), and the
 //! futex primitives under real threads.
@@ -269,7 +269,7 @@ fn classes_cover_every_small_size_with_the_fundamental_alignment() {
         assert!(CLASSES[c] >= size.max(1) && CLASSES[c].is_multiple_of(ALIGN));
         assert!(c == 0 || CLASSES[c - 1] < size.max(1), "the smallest fitting class");
     }
-    // Smaller alignments pick the same class (the table path for sizes up to 1024, HEAP-CUTS C3).
+    // Smaller alignments pick the same class (the table path for sizes up to 1024).
     for align in [1, 2, 4, 8] {
         for size in 0..=1100 {
             assert_eq!(class_for(size, align), class_for(size, ALIGN), "size {size} align {align}");
@@ -281,7 +281,7 @@ fn classes_cover_every_small_size_with_the_fundamental_alignment() {
 
 #[test]
 fn a_block_up_to_1024_bytes_exceeds_its_request_by_at_most_an_eighth() {
-    // Clauses: s3_1_c_1 (D-3.26; GitHub issue #21, HEAP-WALK-ADDRESS-SPACE). Up to 1024 bytes a
+    // Clauses: s3_1_c_1 (D-3.26; GitHub issue #21). Up to 1024 bytes a
     // class is at most an eighth (and 16 bytes) above the class below, so no request pays more:
     // with a quarter, find's 264-byte directory entries took 320 bytes each.
     for size in 1..=1024 {
@@ -430,7 +430,7 @@ fn every_page_request_can_fail_without_damage() {
 #[test]
 fn an_address_space_limit_sizes_the_registries() {
     // Clauses: s3_1_c_1, s3_1_f_1 (T14). Under a limit of 20 MiB the registries are small and a
-    // segment maps only the slabs it hands out (HEAP-ADDRESS-SPACE: four segments' first parts
+    // segment maps only the slabs it hands out (four segments' first parts
     // fit well under the limit): 100 blocks of 7 classes take one mapping, one page of
     // registries, the cache chunk, the segment's 256 KiB of metadata and the 16 slabs a new
     // segment maps first, 7 of them used; no large registry. Under 1 GiB the same small
@@ -458,7 +458,7 @@ fn an_address_space_limit_sizes_the_registries() {
 
 #[test]
 fn a_raised_address_space_limit_lets_the_heap_grow() {
-    // Clauses: s3_1_c_1, s3_1_f_1 (T14, owner requirement 2026-10-05): a process that raises
+    // Clauses: s3_1_c_1, s3_1_f_1 (T14): a process that raises
     // its address-space limit after the heap's first reservations can grow the heap past the
     // earlier limit: the registries chosen for 20 MiB grow by generations. Without a limit the
     // first allocation maps one range: `the_first_allocation_reserves_one_mapping`.
@@ -601,7 +601,7 @@ fn vm_flags_at(addr: usize) -> Option<String> {
 fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
     // Trace: D-3.36 (no spec clause: footprint). The kernel's own record, on any host whatever its
     // transparent huge page setting: every segment mapping, the first reservation's, its growth
-    // in place and a later segment, shows `nh` in `VmFlags` (MEM-FOOTPRINT row R1). Under THP
+    // in place and a later segment, shows `nh` in `VmFlags`. Under THP
     // `always` an unadvised segment backs its first touched page with a 2 MiB huge page.
     if !std::path::Path::new("/sys/kernel/mm/transparent_hugepage").exists() {
         eprintln!("skipped: this kernel has no transparent huge pages, so MADV_NOHUGEPAGE is refused and no mapping shows nh");
@@ -634,7 +634,7 @@ fn the_first_allocation_reserves_one_mapping() {
     // Clauses: s3_1_c_1 (T14, D-3.14, D-3.19). No limit (or 64 GiB and more): the first
     // allocation maps one range, one page holding the generation-0 cache table, segment bases
     // and segment hash, then the first cache chunk, then the first segment at its 16 MiB
-    // boundary, mapped as far as its first 16 slabs (HEAP-ADDRESS-SPACE); the next 99 blocks
+    // boundary, mapped as far as its first 16 slabs; the next 99 blocks
     // (7 classes in all) fit in them: still one mapping. Growth in place is tested by
     // `segments_are_aligned_and_found_from_any_address`. The generations that follow are tested under a
     // raised limit (`a_raised_address_space_limit_lets_the_heap_grow`).
@@ -891,7 +891,7 @@ fn shards_place_their_memory_on_their_node() {
 #[test]
 fn under_an_address_space_limit_a_moved_thread_takes_held_slabs_before_a_new_segment() {
     // Trace: no spec clause (address space under a limit, T14; a thread that changes node mid-run,
-    // GitHub issue #21 and ruling #7441); D-3.12, D-3.22. Node 0's shard holds a never-used
+    // GitHub issue #21); D-3.12, D-3.22. Node 0's shard holds a never-used
     // mapped slab (one class used of its segment's first 16) or empty slabs (a whole segment of
     // 64 KiB blocks, freed). The thread then runs on node 1: under a limit it takes node 0's
     // slab; without one its node gets a segment of its own (placement per node).
@@ -949,7 +949,7 @@ fn a_segment_after_the_first_maps_one_growth_step_first() {
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 8 * slab, "node 1's segment maps its metadata and 8 slabs first");
     big.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr);
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, first + meta + 16 * slab, "then it grows by 8 slabs");
-    // LOCALE-ADDRESS-SPACE-2: another mapping inside the next step (a later segment's head in the
+    // Another mapping inside the next step (e.g. a later segment's head in the
     // window's last page, the locale archive under a limit): the growth maps the 3 slabs below
     // it instead of ending the segment, and only a step with no slab free maps a new segment.
     let seg1 = big[0] & !(SEG - 1);
@@ -1087,7 +1087,7 @@ fn a_thread_whose_cache_cannot_be_made_takes_a_parked_cache_of_another_shard() {
     pages.thread.set(1);
     pages.shard.set(3);
     heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 100, ALIGN).unwrap();
-    // A segment maps its slabs as they are used (HEAP-ADDRESS-SPACE): 60 slabs of 64 KiB blocks,
+    // A segment maps its slabs as they are used: 60 slabs of 64 KiB blocks,
     // freed, leave 59 empty slabs on shard 3, more than a cache chunk has caches, so the new
     // threads below run out of cache room, not of slabs.
     let big: Vec<usize> = (0..240).map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
@@ -1251,7 +1251,7 @@ fn a_refused_remote_double_free_leaves_no_pin_behind() {
 
 #[test]
 fn realloc_takes_one_fused_path_and_forecasts_growth() {
-    // Trace: no spec clause beyond s3_1_c_7 (REALLOC-FUSE: fused small resize, growth forecast); D-3.11, S6.
+    // Trace: no spec clause beyond s3_1_c_7 (fused small resize, growth forecast); D-3.11, S6.
     let heap = Heap::new();
     let pages = FakePages::new();
     let a = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
@@ -1357,7 +1357,7 @@ fn every_class_places_blocks_by_index_and_finds_them_again() {
 
 #[test]
 fn freed_blocks_of_another_slab_are_reused_before_fresh_words() {
-    // Trace: no spec clause (block placement, HEAP-GROWTH-IN-PLACE): a class whose current slab
+    // Trace: no spec clause (block placement): a class whose current slab
     // has no free block below its touched frontier takes its partial slab when a bitmap word of
     // that slab's written blocks is free, and opens a fresh word of the current slab otherwise.
     const SLAB: usize = 1 << 18;
@@ -1390,7 +1390,7 @@ fn freed_blocks_of_another_slab_are_reused_before_fresh_words() {
 
 #[test]
 fn the_free_fast_path_finds_each_blocks_own_slab() {
-    // Trace: no spec clause (the free fast path's slab hints, HEAP-CUTS2 S-C); D-3.11, S6.
+    // Trace: no spec clause (the free fast path's slab hints); D-3.11, S6.
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
     let pages = FakePages::new();
@@ -1450,7 +1450,7 @@ fn the_free_fast_path_finds_each_blocks_own_slab() {
 
 #[test]
 fn malloc_reuses_blocks_freed_into_several_words() {
-    // Trace: no spec clause (the allocation hint's free groups, HEAP-HINT-2); D-3.16.
+    // Trace: no spec clause (the allocation hint's free groups); D-3.16.
     let heap = Heap::new();
     let pages = FakePages::new();
     // Five bitmap words of 16-byte blocks in use: the class's first slab, from block 0.
@@ -1502,14 +1502,14 @@ fn segments_are_aligned_and_found_from_any_address() {
     for &p in blocks.iter().rev() {
         heap.free(&CSys, &pages, p).unwrap();
     }
-    // Three whole segments and the fourth as far as used (HEAP-ADDRESS-SPACE): 36 slabs in
+    // Three whole segments and the fourth as far as used: 36 slabs in
     // use, 40 mapped by growth steps of at most 8 (16, 24, 32, 40).
     assert_eq!(heap.stats(&CSys, &pages).small_mapped, 3 * SEG + (256 << 10) + 40 * (256 << 10));
 }
 
 #[test]
 fn a_large_block_in_a_segments_unmapped_tail_is_found_as_large() {
-    // Trace: no spec clause (the heap's block lookup); D-3.10, D-3.13, HEAP-ADDRESS-SPACE.
+    // Trace: no spec clause (the heap's block lookup); D-3.10, D-3.13.
     // Invariant: a segment maps its 16 MiB window only as far as it is used, so another mapping
     // (here a large block) can sit in the window's unmapped tail. An address there belongs to no
     // slab: free, usable and realloc take it to the large-block table, which knows the block and
@@ -1567,7 +1567,7 @@ fn a_group_mutex_marks_its_group_on_every_take() {
 
 #[test]
 fn mutex_excludes_and_wakes() {
-    // Clauses: s22_4_c_0, s22_n_3 (IP-5, D-22.1).
+    // Clauses: s22_4_c_0, s22_n_3 (D-22.1).
     let m = Arc::new(RawMutex::new());
     let n = Arc::new(AtomicUsize::new(0));
     let racy = Arc::new(AtomicU32::new(0));
@@ -1594,7 +1594,7 @@ fn mutex_excludes_and_wakes() {
 
 #[test]
 fn once_runs_exactly_once() {
-    // Clauses: s22_5_c_5 (IP-5).
+    // Clauses: s22_5_c_5.
     let once = Arc::new(RawOnce::new());
     let runs = Arc::new(AtomicUsize::new(0));
     let hs: Vec<_> = (0..8).map(|_| {
@@ -1615,7 +1615,7 @@ fn once_runs_exactly_once() {
 
 #[test]
 fn rwlock_shares_readers_and_excludes_writers() {
-    // Clauses: s22_5_c_2 (IP-5).
+    // Clauses: s22_5_c_2.
     let l = Arc::new(RawRwLock::new());
     assert!(l.try_read() && l.try_read(), "readers share");
     assert!(!l.try_write());
@@ -1648,7 +1648,7 @@ fn rwlock_shares_readers_and_excludes_writers() {
 
 #[test]
 fn condvar_hands_off() {
-    // Clauses: s22_5_c_1 (IP-5).
+    // Clauses: s22_5_c_1.
     let m = Arc::new(RawMutex::new());
     let cv = Arc::new(RawCondvar::new());
     let ready = Arc::new(AtomicU32::new(0));
@@ -1670,7 +1670,7 @@ fn condvar_hands_off() {
 
 #[test]
 fn a_mid_size_buffer_grown_by_half_skips_classes() {
-    // Trace: no spec clause beyond s3_1_c_7 (HEAP-REUSE: mid-size growth forecast up to MAX_SMALL); D-3.11.
+    // Trace: no spec clause beyond s3_1_c_7 (mid-size growth forecast up to MAX_SMALL); D-3.11.
     let heap = Heap::new();
     let pages = FakePages::new();
     let mut p = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 2187, ALIGN).unwrap().addr;
@@ -1720,7 +1720,7 @@ fn a_mid_size_buffer_grown_by_half_skips_classes() {
 
 #[test]
 fn the_fast_paths_follow_each_free_and_each_filled_word() {
-    // Trace: no spec clause (the allocation hint and free groups, D-3.16; HEAP-MUTATION-CAMPAIGN).
+    // Trace: no spec clause (the allocation hint and free groups, D-3.16).
     for size in [8, 200, 1000] {
         let heap = Heap::new();
         let pages = FakePages::new();
@@ -1756,7 +1756,7 @@ fn the_fast_paths_follow_each_free_and_each_filled_word() {
 
 #[test]
 fn a_current_slab_takes_back_a_slab_hint_another_slab_overwrote() {
-    // Trace: no spec clause (the free fast path's slab hints, D-3.11; HEAP-MUTATION-CAMPAIGN).
+    // Trace: no spec clause (the free fast path's slab hints, D-3.11).
     let heap = Heap::new();
     let pages = FakePages::new();
     // One current slab per class, 56 in one segment: slabs 32 apart share a slab-hint word, so
@@ -1773,7 +1773,7 @@ fn a_current_slab_takes_back_a_slab_hint_another_slab_overwrote() {
 
 #[test]
 fn freed_blocks_are_reused_before_a_new_slab() {
-    // Trace: no spec clause (partial slabs and collected remote frees come first, D-3.11, D-3.15; HEAP-MUTATION-CAMPAIGN).
+    // Trace: no spec clause (partial slabs and collected remote frees come first, D-3.11, D-3.15).
     let _wd = Watchdog::new("freed_blocks_are_reused_before_a_new_slab", 30);
     let heap = Heap::new();
     let pages = FakePages::new();
@@ -1909,7 +1909,7 @@ fn a_free_racing_a_remote_free_of_the_same_block_keeps_the_slab_consistent() {
 
 #[test]
 fn remote_frees_collected_into_the_current_slab_are_reused_first() {
-    // Trace: no spec clause (a collection restarts the current slab's search, D-3.16; HEAP-MUTATION-CAMPAIGN).
+    // Trace: no spec clause (a collection restarts the current slab's search, D-3.16).
     let _wd = Watchdog::new("remote_frees_collected_into_the_current_slab_are_reused_first", 60);
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();
@@ -1939,7 +1939,7 @@ fn remote_frees_collected_into_the_current_slab_are_reused_first() {
 #[test]
 fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
     // Trace: no spec clause (a shard keeps KEEP_EMPTY emptied slabs resident and discards the
-    // rest as they empty, D-3.33; HEAP-RELEASE-EMPTY).
+    // rest as they empty, D-3.33).
     let _wd = Watchdog::new("emptied_slabs_past_the_kept_count_give_their_pages_back", 60);
     const SLAB: usize = 1 << 18;
     // A 4 MiB peak of 1 KiB blocks, all freed: the slabs emptied (the current one stays with
@@ -1977,8 +1977,7 @@ fn emptied_slabs_past_the_kept_count_give_their_pages_back() {
 fn exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches() {
     // Trace: no spec clause (footprint: a parked cache holds no kept large block, the hand-over pool
     // holds its allowance until aged, and only the
-    // most recently parked one keeps empty slabs, within the kept budget: D-3.13, D-3.33;
-    // docs/plans/MEM-FOOTPRINT.md P2).
+    // most recently parked one keeps empty slabs, within the kept budget: D-3.13, D-3.33).
     let _wd = Watchdog::new("exited_threads_leave_no_empty_slab_or_large_block_in_their_parked_caches", 60);
     const SLAB: usize = 1 << 18;
     let heap = Heap::new();

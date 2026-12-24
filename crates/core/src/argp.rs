@@ -44,7 +44,7 @@
 //! children merge into their parent's level. Groups order 0, 1, 2, ..., then the negative ones up
 //! to -1. At the root's level, a cluster is placed at its group after the root's own entries of the
 //! group; inside a cluster, the cluster's own entries (by group) come before its sub-clusters (by
-//! group); sibling clusters of one group come in reverse order (probed, ARGP-HEADER-WHITESPACE-2).
+//! group); sibling clusters of one group come in reverse order (probed).
 //! A header or keyless entry prints its text after a blank line (an empty text prints nothing);
 //! another entry follows a blank line when its group differs from the previous entry's, then its
 //! cluster's header after a blank line when the previous entry is in another cluster (so a cluster
@@ -181,7 +181,7 @@ impl Opt<'_> {
     }
 }
 
-/// The short option a key denotes. Probed (ARGP-HELP-FILTER-KEYS): `:`, `;` and `-` are short
+/// The short option a key denotes. Probed: `:`, `;` and `-` are short
 /// options too, as the GNU C Library manual says of every printable key: help and usage list
 /// them (`-:`, `-;`, `--`) and `-` parses in a cluster (`-a-`); `:` and `;` never parse (see
 /// `optstring`).
@@ -333,7 +333,7 @@ fn own(g: i32) -> Step {
 /// The sort key of step `s` at depth `i` of a path. At the root's level (depth 0) a group's own
 /// entries come before its clusters; inside a cluster its own entries come before all its
 /// sub-clusters; sibling clusters of one group come later parser first (probed against the
-/// reference, ARGP-HEADER-WHITESPACE-2).
+/// reference).
 fn step_key(i: usize, s: Step) -> (u8, bool, i32, u8, usize) {
     let (neg, g, kind, p) = s;
     let back = usize::MAX.saturating_sub(p);
@@ -736,7 +736,7 @@ impl<H: Host + ?Sized> Run<'_, '_, '_, H> {
                     self.count(p, n.min(argc.max(after)).saturating_sub(i));
                     n
                 } else if n == i {
-                    // Ruling #397: lowered to the operand's own index, the reference resumes one earlier.
+                    // Lowered to the operand's own index, the reference resumes one earlier.
                     i.saturating_sub(1)
                 } else {
                     n
@@ -1279,7 +1279,7 @@ impl<'t, 'a> Table<'t, 'a> {
 
     /// The help order of entries `a` and `b`: by place (section), then by name, then table order. A header
     /// sorts first in its group through its empty name, with no rule of its own: probed, a nameless
-    /// entry listed before a header of its group stays before it (COLD-REWRITE2-W-far-01-PROOF-2).
+    /// entry listed before a header of its group stays before it.
     fn cmp_help(&self, a: usize, b: usize) -> Ordering {
         let (Some(ea), Some(eb)) = (self.entries.get(a), self.entries.get(b)) else { return a.cmp(&b) };
         let pa = self.path(ea.level).iter().copied().chain(core::iter::once(own(ea.group))).enumerate().map(|(i, s)| step_key(i, s));
@@ -1335,7 +1335,7 @@ impl<F: FnMut(usize, i32, Option<&[u8]>) -> Filtered> Help<'_, '_, '_, F> {
             if let Some(mark) = lead {
                 o.separate(mark)?;
             }
-            // Probed (ARGP-HEADER-WHITESPACE): every line of a header starts at header-col, an empty
+            // Probed: every line of a header starts at header-col, an empty
             // one included, and keeps its spaces, trailing ones included, so a header of only spaces
             // prints a line of header-col plus those spaces. (Not probed: the empty line after a
             // final newline, left unpadded as before.)
@@ -1426,10 +1426,10 @@ impl<F: FnMut(usize, i32, Option<&[u8]>) -> Filtered> Help<'_, '_, '_, F> {
         Ok(e.kind == Kind::Option && e.arg.is_some() && shorts && has_long)
     }
 
-    /// The option list in help order (probed against the reference, ARGP-HEADER-WHITESPACE-2): a
+    /// The option list in help order (probed against the reference): a
     /// header or keyless entry prints its text after a blank line (an empty text prints nothing);
     /// another entry follows a blank line when its group differs from the previous entry's and a
-    /// header has come before it (ARGP-HELP-FILTER-KEYS-2: a group header or keyless entry, an
+    /// header has come before it (a group header or keyless entry, an
     /// empty one included, or a child's non-empty header; before the first, groups run on without one),
     /// then its cluster's header after a blank line when the previous entry is in another level.
     /// Then the `dup-args` note.
@@ -1442,7 +1442,7 @@ impl<F: FnMut(usize, i32, Option<&[u8]>) -> Filtered> Help<'_, '_, '_, F> {
             let Some(e) = self.order.get(k).and_then(|&i| table.entries.get(i)).copied() else { continue };
             let last = prev.replace((e.level, e.group));
             if e.kind == Kind::Header {
-                // Probed (ARGP-HELP-FILTER-KEYS): a group header reaches the filter with
+                // Probed: a group header reaches the filter with
                 // `ARGP_KEY_HELP_HEADER`, like a keyless entry and a child's header.
                 self.header(o, Some(e.parser), KEY_HELP_HEADER, e.text, Some(mark))?;
                 headed = true;

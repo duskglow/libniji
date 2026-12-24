@@ -331,8 +331,8 @@ fn got_words(dump: &str) -> BTreeMap<u64, u64> {
 }
 
 /// Step 6's build, the arguments after `cargo`: the release profile (fat LTO, one codegen unit), the longest build of
-/// the step on a train that changes the workspace crates. The train's prebuild (`overlap.rs`,
-/// GATE-VARIANT-BUILD-OVERLAP-2) runs the same command ahead, so the step finds it fresh.
+/// the step on a train that changes the workspace crates. The train's prebuild (`overlap.rs`)
+/// runs the same command ahead, so the step finds it fresh.
 pub const SECURE_ZERO_BUILD: [&str; 10] = ["rustc", "-q", "--release", "-p", "niji-boundary", "--example", "secure_zero_codegen", "--", "-C", "relocation-model=static"];
 
 /// Step 6: the proof that `niji_secure_zero`'s zeroing survives where a plain one is
@@ -387,7 +387,7 @@ fn check_secure_zero(root: &Path) -> Result<String, String> {
 }
 
 /// A copy of `libc_so` in `dir` whose `DT_SONAME` tag is retagged `DT_CHECKSUM`, so a program
-/// linked against it names it by path (#4537). `cargo xtask so` ships one (`libc-by-path.so`);
+/// linked against it names it by path. `cargo xtask so` ships one (`libc-by-path.so`);
 /// the examples here link `libc.so.6` by its soname.
 pub(crate) fn libc_by_path(libc_so: &Path, dir: &Path) -> Result<PathBuf, String> {
     let mut so = fs::read(libc_so).map_err(|e| format!("{}: {e}", libc_so.display()))?;
@@ -445,7 +445,7 @@ pub(crate) fn link_helpers(root: &Path) -> Result<(PathBuf, PathBuf, PathBuf, Pa
 pub const CRATE_FEATURES: [&str; 2] = ["static", "dynamic"];
 
 /// Step 2's cargo commands for `feature`, the arguments after `cargo`: clippy, then the unit tests. The train's
-/// prebuild (`overlap.rs`, GATE-VARIANT-BUILD-OVERLAP) builds the same ahead.
+/// prebuild (`overlap.rs`) builds the same ahead.
 pub fn crate_steps(feature: &str) -> [Vec<&str>; 2] {
     [
         vec!["clippy", "-q", "-p", "niji-native", "--all-targets", "--features", feature, "--", "-D", "warnings"],

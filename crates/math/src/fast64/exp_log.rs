@@ -1,5 +1,5 @@
 //! Round-to-nearest in-place fast tier for the `double` `expm1`, `log1p` and `cbrt`
-//! (LIBM-F64-EXPM1-HYPER-CBRT-TIER, Ziv's strategy as in [`crate::fast64`]); the hyperbolic
+//! (Ziv's strategy as in [`crate::fast64`]); the hyperbolic
 //! family is in `fast64/hyperbolic.rs` and shares this file's error terms and rounding. Each
 //! entry forms `f(x)` as a double-double `y` with a proved bound `eps` and rounds it by
 //! [`crate::fast64::settle`]; `None` sends the caller to the accurate path unchanged (D-10.13),

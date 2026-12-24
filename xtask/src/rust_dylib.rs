@@ -952,7 +952,7 @@ pub(crate) fn crates_agree(id: &str, table: &[(String, String, Vec<String>)], la
 mod crate_graph_tests {
     use super::*;
 
-    // XTASK-GATE-HONEST item 5, no spec clause: rust-abi.toml's crate table and the Cargo path dependencies agree,
+    // no spec clause: rust-abi.toml's crate table and the Cargo path dependencies agree,
     // both ways, in the tree and in a synthetic pair that differs each way.
     #[test]
     fn the_rust_abi_crates_match_cargo_path_dependencies() {

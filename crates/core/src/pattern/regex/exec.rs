@@ -43,7 +43,7 @@ const BR_RING: usize = 8;
 /// (with back-references: the closure-walk word of [`Matcher::mark_inline`] instead).
 const INFO: usize = 4;
 
-/// Closure walk (BACKREF-EPS), patterns with back-references: an epsilon node is followed
+/// Closure walk for patterns with back-references: an epsilon node is followed
 /// directly, without a bucket or thread of its own, when it has one predecessor (the walk is then
 /// a tree, each node at most once per expansion) or when its own walk takes at most this many
 /// hops (a join: copied per arrival, at most this much).
@@ -284,8 +284,7 @@ struct Inline<const A: usize, const B: usize, const C: usize, const D: usize, co
 type Small = Inline<256, 16, 128, 192, 64>;
 
 /// The stack storage of a fast pass alone (REG_NOSUB, no back-references) on a small program:
-/// 800 bytes, so that such a call does not zero all of [`Small`] (RX-CAP2: zeroing it was
-/// about 2,000 instructions of a 39,000-instruction search).
+/// 800 bytes, avoiding zeroing all of [`Small`] on simple searches.
 type Tiny = Inline<64, 4, 0, 64, 0>;
 
 /// Packed as four words in the scratch: `next | best << 32`, `start`, `node | slot << 32`, `key`.
@@ -348,8 +347,8 @@ struct Frontier<'s> {
     /// it again needs no fill. False at the start of a search (the storage is reused).
     table_zeroed: bool,
     /// Its states, and whether `node_gen`, `active` and `table` are initialised: a frontier is
-    /// set up at its first insertion, not per search ([`Frontier::prepare`]; BACKREF-ARCH: a
-    /// short subject touches a few of the 16 frontiers of a back-reference search).
+    /// set up at its first insertion, not per search ([`Frontier::prepare`]; a short subject
+    /// touches only a few of the 16 frontiers of a back-reference search).
     nodes: usize,
     ready: bool,
 }
@@ -498,7 +497,7 @@ impl<'s> Frontier<'s> {
             self.table.as_mut_slice().fill(0);
             return;
         }
-        // Each bucket remembers its slot (BACKREF-ARCH: no probe per bucket).
+        // Each bucket remembers its slot, avoiding a probe per bucket.
         for b in 0..nb {
             let Some(bk) = bucket_at(&self.buckets, b) else { continue };
             if let Some(t) = self.table.get_mut(idx(bk.slot)) {
@@ -518,7 +517,7 @@ impl<'s> Frontier<'s> {
 
     /// Enter bucket `b` in the table (at most half full: the table has twice the buckets' room),
     /// from slot `i` on: the empty slot the lookup that missed it ended at, so that the insertion
-    /// does not probe the same chain twice (BACKREF-COST).
+    /// does not probe the same chain twice.
     /// Returns the slot used.
     fn index(&mut self, b: u32, mut i: usize) -> u32 {
         let len = self.table.len();
@@ -594,7 +593,7 @@ struct State<'r, 's> {
     best_caps: Buf<'s, i32>,
     work: u64,
     /// The key of the thread being advanced, while its captures are those it was stored with
-    /// (BACKREF-LONG): [`Matcher::insert`] then reuses it instead of hashing the texts again.
+    /// so [`Matcher::insert`] can reuse it instead of hashing the texts again.
     /// Set by [`Matcher::visit`]; cleared by every step that changes captures.
     carry: Option<u64>,
     /// Patterns without back-references: per node, its instruction index, chain index, number
@@ -792,7 +791,7 @@ impl<P: Policy> Matcher<'_, P> {
         // The bucket with the same back-referenced texts.
         let mut b = NONE;
         let mut empty = 0usize;
-        // The budget bounds TIME, not insertions (DFA-TIMEOUT): one unit for the insertion
+        // The budget bounds total work, not just insertions: one unit for the insertion
         // (charged above), plus one per bucket probed and one per group compared in each class
         // below, so a pattern whose insertions are expensive (many classes and groups, long
         // probe chains) reaches `REG_ESPACE` as fast as one with many cheap insertions.
@@ -1065,7 +1064,7 @@ impl<P: Policy> Matcher<'_, P> {
         }
     }
 
-    /// BACKREF-EPS: mark in word 3 of each node's [`State::info`] whether a thread's expansion
+    /// Mark in word 3 of each node's [`State::info`] whether a thread's expansion
     /// follows it directly ([`Self::reach`]): an epsilon node with one predecessor (the seed counts
     /// as one), or whose own walk is at most [`EPS_JOIN`] hops. Hops are counted in reverse
     /// topological order over the inlined successors, so one expansion is bounded by the nodes of
@@ -1131,7 +1130,7 @@ impl<P: Policy> Matcher<'_, P> {
     /// Follow the epsilon instruction `inst` (chain index `j`) of a thread at `pos`, and its
     /// inlined successors, without buckets; the first non-inlined node reached is inserted. A
     /// split's first branch is walked on a copy of the captures (nested at most [`EPS_DEPTH`]),
-    /// its second continues here. Each hop is one unit of work (DFA-TIMEOUT), as an insertion.
+    /// its second continues here. Each hop counts as one unit of work, like an insertion.
     #[allow(clippy::too_many_arguments)] // one thread's state, as `advance_plain`
     fn walk(&self, st: &mut State<'_, '_>, pos: usize, mut inst: super::program::Inst, mut j: u32, start: usize, caps: &mut [i32], depth: u32) -> Result<(), Fail> {
         let prog = self.prog;
@@ -1211,9 +1210,8 @@ impl<P: Policy> Matcher<'_, P> {
 
     /// [`Self::walk`]'s step over an optional iteration's `ENTER` `inst` (its split fused in,
     /// `inst.c` the skip): the iteration first, on a copy of the captures, as a split's first
-    /// branch; the skip is returned for the walk to go on. Out of line (REGCOMP-SCOPE-COST-3): its
-    /// copy and recursion inside `walk` grew every walk's frame and set-up, back-reference
-    /// patterns without such a scope included.
+    /// branch; the skip is returned for the walk to go on. Out of line so its copy and
+    /// recursion do not enlarge `walk`'s frame for patterns without optional iterations.
     #[inline(never)]
     #[allow(clippy::too_many_arguments)] // one thread's state, as `walk`
     fn walk_optional(&self, st: &mut State<'_, '_>, pos: usize, inst: super::program::Inst, j: u32, start: usize, caps: &mut [i32], depth: u32) -> Result<u32, Fail> {
@@ -1239,8 +1237,7 @@ impl<P: Policy> Matcher<'_, P> {
     /// A branch [`Self::walk`] takes first: `node` reached on a copy of the captures (at most
     /// [`EPS_LOCAL`] elements), the walk's own captures and carry left as they were. `enter`: the
     /// optional iteration's `ENTER` and position whose changes the copy takes first. Out of line
-    /// (REGCOMP-SCOPE-COST-3): inside `walk`, the copy's set-up was hoisted to every walk's
-    /// entry, taken or not.
+    /// so copy setup is not hoisted into every `walk` entry.
     #[inline(never)]
     #[allow(clippy::too_many_arguments)] // one thread's state, as `walk`
     fn reach_copy(&self, st: &mut State<'_, '_>, pos: usize, node: u32, start: usize, caps: &[i32], depth: u32, enter: Option<(super::program::Inst, i32)>) -> Result<(), Fail> {
@@ -1260,12 +1257,12 @@ impl<P: Policy> Matcher<'_, P> {
         r
     }
 
-    /// [`Self::advance_plain`] for patterns with back-references (chosen once per search, by
-    /// [`Self::visit`]; BACKREF-BREFS-DISPATCH).
+    /// [`Self::advance_plain`] for patterns with back-references (chosen once per search by
+    /// [`Self::visit`]).
     #[allow(clippy::too_many_arguments)] // one thread's state, as `advance_plain`
     fn advance_brefs(&self, st: &mut State<'_, '_>, p: usize, inst: super::program::Inst, j: u32, start: usize, caps: &mut [i32]) -> Result<(), Fail> {
         let prog = self.prog;
-        // BACKREF-EPS: consuming steps reach their target's closure directly; epsilon
+        // Consuming steps reach their target's closure directly; epsilon
         // instructions (a bucket that a walk's guard left) walk on.
         match inst.op {
             OP_BYTE => {
@@ -1424,7 +1421,7 @@ impl<P: Policy> Matcher<'_, P> {
         }
         // Per node: instruction, chain index, best slots, their offset ([`State::info`]).
         let mut classes = 0usize;
-        // With back-references too (BACKREF-LONG): every insertion and visit reads its node's
+        // With back-references too: every insertion and visit reads its node's
         // classes here instead of walking the program's mask chains.
         let mut info = pools.u32s.take(nodes * INFO)?;
         for n in 0..nodes {
@@ -1452,7 +1449,7 @@ impl<P: Policy> Matcher<'_, P> {
         scratch.expose(stride)?;
         let best_caps = pools.i32s.take(stride)?;
         // Patterns with back-references on subjects longer than [`DIRECT_HASH`] only: heap
-        // buffers sized by the subject (a short subject hashes each text directly, BACKREF-ARCH).
+        // buffers sized by the subject (a short subject hashes each text directly).
         let (mut prefix, mut pows) = (TryVec::new(), TryVec::new());
         if self.prog.brefs != 0 && len > DIRECT_HASH {
             const BASE: u64 = HASH_BASE;
@@ -1522,7 +1519,7 @@ impl<P: Policy> Matcher<'_, P> {
                 st.pending_caps.clear();
             }
             // A seed at a byte no match begins with dies at its first character test, after
-            // several insertions (BACKREF-COST): seed only where a match can begin.
+            // several insertions: seed only where a match can begin.
             let can_begin = self.prog.empty_ok || self.subject.get(p).is_some_and(|&b| self.prog.can_start_with(b));
             if p <= run.last_start && (run.late || st.best.is_none()) && can_begin {
                 let seed = self.prog.node(self.prog.start, 0);
@@ -1621,11 +1618,9 @@ impl Fast<'_, '_> {
 }
 
 impl State<'_, '_> {
-    /// The parts to grow after `d` overflowed: `d`, and each of threads, buckets and best slots
-    /// that some frontier has half filled. They tend to fill together (a pattern with
-    /// back-references needed 29 reruns growing one part at a time, and timed out in the fuzzer);
-    /// growing only the parts in use keeps the memory near the need (growing all of them ran a
-    /// pattern with many states out of memory).
+    /// The parts to grow after `d` overflowed: `d`, and each of threads, buckets, and best slots
+    /// that some frontier has half filled. Growing active parts together avoids repeated single-part
+    /// reruns on back-reference patterns while keeping memory proportional to demand.
     fn widen(&self, d: Dim) -> Dim {
         let (mut threads, mut buckets, mut bests) = match d {
             Dim::Threads => (true, false, false),
@@ -1735,7 +1730,7 @@ impl<P: Policy> Matcher<'_, P> {
     /// nothing else tells threads apart), kept in flat arrays instead of buckets and capture
     /// vectors. The same positions are visited and the same threads kept, so the answer is
     /// [`Matcher::run`]'s. Memory: two words per state per ring position (16), for this call.
-    /// With `CAP` (a call with [`Run::budget`], FUZZ-REGEX-TIMEOUTS-4) one unit of work is
+    /// With `CAP` (a call with [`Run::budget`]) one unit of work is
     /// charged per state advanced and the budget is checked once per position: past it the
     /// call answers `REG_ESPACE`, as the thread-set pass does. Without `CAP` (every call that
     /// carries no budget) the loop is the uncapped one, so the default search pays nothing.
@@ -1880,7 +1875,7 @@ impl<P: Policy> Matcher<'_, P> {
     /// the heap otherwise, and larger while a search needs more room ([`Grow`]).
     pub(crate) fn search(&self, base: &Run, caps: bool, budget: u64, src: &mut dyn super::ScratchSource, out: &mut dyn FnMut(&[i32]) -> Result<(), ReError>) -> Result<Option<(usize, usize)>, ReError> {
         // Decided once per search: `room` and `sizes` are compiled for each kind of pattern
-        // (BACKREF-BREFS-DISPATCH), so a pattern without back-references does not test for them.
+        // so a pattern without back-references does not test for them.
         if self.prog.has_backrefs() {
             self.search_as::<true>(base, caps, budget, src, out)
         } else {
@@ -1932,10 +1927,8 @@ impl<P: Policy> Matcher<'_, P> {
             super::paths::hit(super::paths::Path::Backref);
             Run { caps: true, budget: Some(budget.max(1)), ..*base }
         } else if base.caps {
-            // The caller found the span already (the lazy DFA, D-14.16): no overall pass. The
-            // one-pass walk collects the subexpressions on it when the program allows (D-14.15
-            // amendment RX-ONEPASS; RE-SEARCH: the merge of both left this arm without it, so
-            // every regexec/re_search with a DFA span ran the thread-set pass).
+            // The caller found the span already (the lazy DFA, D-14.16): no overall pass.
+            // Collect subexpressions via the one-pass walk when the program allows (D-14.15).
             if let (true, true, Some(end)) = (caps, self.prog.one_pass, base.end)
                 && base.first_start == base.last_start
                     && let Some(f) = self.one_pass(base.first_start, end, &mut mem.pools())? {

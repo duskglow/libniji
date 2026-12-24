@@ -11,8 +11,8 @@
 //! returns to the caller's working directory.
 //!
 //! Each `FTSENT` is one block: the 120-byte structure with `fts_name` at its end, then the
-//! `struct stat` `fts_statp` points to. Paths live in one buffer per stream (FTS-SHARED-PATH,
-//! ruling #615): every entry's `fts_path` points at its start and `fts_pathlen` gives the
+//! `struct stat` `fts_statp` points to. Paths live in one buffer per stream: every entry's
+//! `fts_path` points at its start and `fts_pathlen` gives the
 //! entry's length; only the entry `fts_read` returned last is NUL-terminated there, and its
 //! ancestors' paths are its prefixes (fts(3): directories stay valid while inside them;
 //! entries from `fts_children`, kept past their validity, or seen by the comparison show
@@ -30,14 +30,13 @@
 //! * `fts_set` with an instruction other than 0, `FTS_AGAIN`, `FTS_FOLLOW`, `FTS_NOINSTR`,
 //!   `FTS_SKIP` returns -1 with `EINVAL` (fts(3); the reference returns 1).
 //! * `fts_instr` is `FTS_NOINSTR` in every entry the library makes, and again once `fts_read`
-//!   has acted on an instruction, as the reference (probe, FTS-FLAT-FIXES-2).
+//!   has acted on an instruction, matching the reference.
 //! * The instruction lives only in the entry's `fts_instr`: one the caller writes there
-//!   directly, without `fts_set`, is acted on as if `fts_set` had given it, as the reference
-//!   (probe, FTS-INSTR-DIRECT; programs do this). A value that is no instruction is ignored
-//!   and, like any other, reset to `FTS_NOINSTR` by the `fts_read` that sees it.
-//! * `FTS_DC`'s `fts_cycle` is the ancestor the directory repeats (fts(3); the reference too:
-//!   FTS-SHARED-PATH showed by name and level that the earlier record of the entry itself came
-//!   from reading the ancestor's `fts_path`, which is the shared buffer there).
+//!   directly, without `fts_set`, is acted on as if `fts_set` had given it, matching the
+//!   reference (programs do this). A value that is no instruction is ignored and, like any
+//!   other, reset to `FTS_NOINSTR` by the `fts_read` that sees it.
+//! * `FTS_DC`'s `fts_cycle` is the ancestor the directory repeats (fts(3); matching the
+//!   reference, where the ancestor's `fts_path` points into the shared buffer).
 //! * `fts_children` after the walk has ended returns NULL, as at the end of a directory
 //!   (D-13.13).
 //! * A path longer than `fts_pathlen` (an `unsigned short`) can express, or a level deeper than
@@ -139,7 +138,7 @@ const STAT_SIZE: usize = 144;
 pub trait FtsMem {
     /// An 8-aligned block from the caller's allocator, every byte written once: `head` zero
     /// bytes, then `tail`'s parts one after another, then a NUL (`head` plus the parts' total
-    /// plus 1 bytes): its address. The tail is copied in, never zeroed first (FTS-PATH-ZERO).
+    /// plus 1 bytes): its address. The tail is copied in, never zeroed first.
     fn alloc(&mut self, head: usize, tail: &[&[u8]]) -> Option<usize>;
     /// Return a block [`alloc`](Self::alloc) gave.
     fn free(&mut self, addr: usize);
@@ -190,8 +189,8 @@ impl Node {
 struct Node {
     block: usize,
     stat_off: usize,
-    /// `fts_namelen`. The name itself is only in the block (`fts_name`): a copy kept here cost
-    /// ~199 instructions per entry (FTS-FLAT-FIXES).
+    /// `fts_namelen`. The name itself lives only in the block (`fts_name`): keeping a copy here
+    /// adds ~199 instructions per entry.
     name_len: usize,
     /// A root's whole argument (empty for other entries): its path.
     arg: TryVec<u8>,
@@ -238,8 +237,8 @@ pub struct Fts {
     state: State,
     /// `fts_children` has listed entries (which the caller may mark `FTS_SKIP` directly), or
     /// `fts_set` has given `FTS_SKIP` to an entry other than the current one: only then does
-    /// the walk look for entries to pass over
-    /// ([`Fts::passed_over`]; looking on every entry cost ~48 instructions each, FTS-FLAT-FIXES-2).
+    /// the walk look for entries to pass over ([`Fts::passed_over`]; checking on every entry adds
+    /// ~48 instructions each).
     skips_listed: bool,
     levels: Levels,
     orig: Option<Fd>,
@@ -328,10 +327,10 @@ fn classify(st: &Stat, dot: bool) -> u16 {
 
 /// The status of `namez` (a name with its terminator) in `dir`: following links (then a link
 /// naming nothing is `FTS_SLNONE`, whatever made `stat` fail) or not. The listing's names
-/// already end in NUL, so a child's status needs no copy of its name (FTS-FLAT-PROFILE).
+/// already end in NUL, so a child's status needs no copy of its name.
 ///
 /// The result is written into `out` (info, status, errno), the kernel writing the status straight
-/// into it: no status is built and moved per entry (PERF-NFTW-ENTRY-9).
+/// into it so no status struct is built and moved per entry.
 fn stat_entry<S: Sys>(sys: &S, dir: Fd, namez: &[u8], follow: bool, dot: bool, out: &mut Probe) -> Result<()> {
     let k = KStr::from_nul_terminated(namez)?;
     let dst = out.1.get_or_insert_with(Stat::default);
@@ -402,7 +401,7 @@ impl Fts {
         let stat_off = align8(off::NAME.saturating_add(name_cap));
         // The stat ends past the 120-byte structure, so the block is never shorter than an
         // `FTSENT`; no path is kept in it.
-        // Each byte written once (FTS-FLAT-FIXES): the structure zeroed (filled in below), the
+        // Each byte written once: the structure zeroed (filled in below), the
         // name, its terminator and padding, the status.
         let pad = stat_off.saturating_sub(off::NAME).saturating_sub(name.len());
         let sb = match &st.1 {
@@ -454,7 +453,7 @@ impl Fts {
     }
 
     /// Entry `n`'s instruction: its `fts_instr`, as `fts_set` or the caller wrote it (the block
-    /// is its only copy, FTS-INSTR-DIRECT).
+    /// is its only copy).
     fn instr_of<M: FtsMem>(&self, mem: &mut M, n: usize) -> u16 {
         let Ok(x) = self.node(n) else { return FTS_NOINSTR };
         let b = mem.bytes(x.block, off::NAME);
@@ -469,8 +468,7 @@ impl Fts {
 
     /// Whether `n` is a directory below a root that the caller marked `FTS_SKIP` after
     /// `fts_children` listed it (through `fts_set` or by writing `fts_instr`): the walk never
-    /// returns it, as the reference (probe, FTS-FLAT-FIXES-2, FTS-INSTR-DIRECT; a file or root
-    /// so marked is returned).
+    /// returns it, matching the reference (a file or root so marked is still returned).
     fn passed_over<M: FtsMem>(&self, mem: &mut M, n: usize) -> bool {
         self.skips_listed && self.node(n).is_ok_and(|x| x.info == info::D && !x.root) && self.instr_of(mem, n) == FTS_SKIP
     }
@@ -482,8 +480,8 @@ impl Fts {
 
     /// Entry `n`'s structure: every field before `fts_name`.
     /// Write entry `n`'s structure fields straight into the first `off::NAME` bytes `b` of its
-    /// block: each field once, at its offset (PERF-NFTW-ENTRY-8: no temporary structure and no
-    /// copy of it). `fts_number`, `fts_pointer`, `fts_instr` and the padding stay as they are:
+    /// block: each field once, at its offset (no temporary structure and no copy of it).
+    /// `fts_number`, `fts_pointer`, `fts_instr` and the padding stay as they are:
     /// the caller's or `fts_set`'s, and the zeros the block was made with.
     fn put_header(&self, n: usize, x: &Node, b: &mut [u8]) {
         // The fixed length lets every field write below drop its bounds check.
@@ -804,8 +802,8 @@ impl Fts {
             }
         let mut kids = TryVec::with_capacity(16)?;
         // A directory read before (`fts_children` called again) is read from its start. Each
-        // entry is made from the kernel's record as it is read, with no listing of the names
-        // copied first (it cost ~196 instructions per entry, FTS-FLAT-FIXES).
+        // entry is made from the kernel's record as it is read, with no intermediate copy of the
+        // name list (which adds ~196 instructions per entry).
         let mut d = match sys.lseek(fd, 0, SEEK_SET).and_then(|_| DirStream::with_fd(fd, LIST_BUFFER, 0)) {
             Ok(d) => d,
             Err(e) => {
@@ -934,7 +932,7 @@ impl Fts {
         }
         // Every other entry's block is current: written when it was made, and by every change
         // since (cycle check, `fts_link`, `fts_set`, a restat, a buffer move). A root's name
-        // changed above. Writing every entry again cost ~316 instructions each (FTS-FLAT-PROFILE).
+        // changed above; rewriting every entry adds ~316 instructions each.
         if root {
             self.write_header(mem, n);
         }
@@ -1046,8 +1044,8 @@ impl Fts {
                 }
             };
         }
-        // One lookup of the parent unless an entry may be passed over (FTS-FLAT-FIXES-2: the
-        // second lookup and the search cost ~25 instructions per entry).
+        // One lookup of the parent unless an entry may be passed over (the second lookup and
+        // search add ~25 instructions per entry).
         let next = if self.skips_listed {
             let p = self.node(parent)?;
             let found = match &p.children {
@@ -1098,8 +1096,8 @@ impl Fts {
         }
         let how = if options == FTS_NAMEONLY { Build::NameOnly } else { Build::Children };
         self.build(sys, mem, cur, how)?;
-        // The caller may write `FTS_SKIP` into any listed entry without `fts_set`
-        // (FTS-INSTR-DIRECT): from now on the walk looks for entries to pass over. A
+        // The caller may write `FTS_SKIP` into any listed entry without `fts_set`: from now on
+        // the walk looks for entries to pass over. A
         // `FTS_NAMEONLY` list is dropped by the next `fts_read`, so its marks never count.
         if how == Build::Children {
             self.skips_listed = true;

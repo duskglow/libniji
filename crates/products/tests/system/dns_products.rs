@@ -153,8 +153,8 @@ fn check(want: &str, got: &str, known: &[Entry], added: &[Entry], dropped: &[Ent
 /// Runs `args` (a command and its arguments, with only `PATH` in its environment) contained
 /// (`oracle::contain`, `support/contain.rs`): in its own PID namespace, so that when the command
 /// ends, times out or this test process dies, every process it started ends too, including the
-/// root ones under `sudo` that the user cannot signal (a hung or killed run used to leave them
-/// behind for days; `harness_containment.rs` kills a run to check). Output goes to files and only
+/// root ones under `sudo` that the user cannot signal (preventing hung or killed runs from
+/// leaving them behind; `harness_containment.rs` kills a run to check). Output goes to files and only
 /// the child is waited for: a process holding a pipe open cannot keep the test waiting.
 fn contained(args: &[OsString], out: &Path, err: &Path) -> ExitStatus {
     let mut cmd = Command::new(&args[0]);

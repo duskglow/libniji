@@ -1,9 +1,10 @@
 use super::*;
 
-/// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check): a hot group that holds its plan passes
+/// No spec clause (the product build's layout check): a hot group that holds its plan passes
 /// (an alias at its member's address, a member absent by name, functions outside the group); a member out of
-/// plan order (members of one list key in either order), a function inside the group that is no member and a traced function outside every member (its
-/// version suffix dropped) are each refused, named; a traced name that is no function of the library is skipped.
+/// plan order (members of one list key in either order), a function inside the group that is no member and a
+/// traced function outside every member (its version suffix dropped) are each refused, named; a traced name
+/// that is no function of the library is skipped.
 #[test]
 fn so_plan_errors_hold_the_group_to_its_plan() {
     let sym = |rows: &[(u64, &str)]| {
@@ -32,7 +33,7 @@ fn so_plan_errors_hold_the_group_to_its_plan() {
     assert!(so_plan_errors(&sym(&[(0x1000, "other")]), plan, &[]).is_err_and(|e| e.contains("no member")));
 }
 
-/// LAYOUT-DYN-TRACE (no spec clause: the product build's layout check, before the link): a plan whose functions'
+/// No spec clause (the product build's layout check, before the link): a plan whose functions'
 /// grouped sections hold the definitions a whole-archive link takes passes; a strong copy of one in plain `.text`
 /// (a toolchain C object beside a Rust weak builtin) is refused, naming the member and section, wherever it sits
 /// in archive order; with weak copies only, the first in archive order is the one taken.
@@ -68,9 +69,9 @@ fn plan_definitions_are_the_ones_the_link_takes() {
     assert!(e.contains("first weak definition in other-weak.o, section .text.f,"), "{e}");
 }
 
-/// XTASK-STALE-PRODUCTS (no spec clause: the product build's tooling): a program an earlier build of another
-/// tree left in the products directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes
-/// on what the build then makes; the other commands' directories and their files stay.
+/// No spec clause (the product build's tooling): a program an earlier build of another tree left in the products
+/// directory (`old-tool-not-a-product`) is gone once a build starts there, and the manifest lint passes on what
+/// the build then makes; the other commands' directories and their files stay.
 #[test]
 fn a_product_build_leaves_no_earlier_product_for_the_manifest_lint() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("tree root").to_path_buf();
@@ -127,7 +128,7 @@ fn a_product_build_leaves_no_earlier_product_for_the_manifest_lint() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-/// LIBC-SELF-BIND (no spec clause: the build of libc.so.6, D-27.76): `readelf -rW` and `--dyn-syms -W` rows
+/// No spec clause (the build of libc.so.6, D-27.76): `readelf -rW` and `--dyn-syms -W` rows
 /// of a linked library. References to the malloc family, to the object's data and to names it does not
 /// define pass; a reference to any other function it defines (FUNC or IFUNC) is reported by name, and a
 /// table with no data reference left (data bound at link time too) is reported.
@@ -146,7 +147,7 @@ fn libc_self_binding_keeps_only_the_malloc_family_and_data_symbolic() {
     assert!(LIBC_PREEMPTIBLE.iter().all(|n| libc_dynamic_list().contains(&format!("  {n};\n"))));
 }
 
-/// VALGRIND-LDSO-SYMBOLS (no spec clause: the build of the interpreter; valgrind's must-be-redirected
+/// No spec clause (the build of the interpreter; valgrind's must-be-redirected
 /// names): `readelf -sW` rows of a linked interpreter. The good table passes; a missing name, an
 /// export, a non-function, or an alias away from its target is each reported.
 #[test]
@@ -166,7 +167,7 @@ fn ld_tool_names() {
     assert!(tool_names_errors(&zero_size).unwrap_err().contains("strlen has size 0"));
 }
 
-/// VALGRIND-LOADER-VIEW (no spec clause: the build of libc.so.6; the `.symtab` names tools match):
+/// No spec clause (the build of libc.so.6; the `.symtab` names tools match):
 /// `readelf --dyn-syms -W` rows. A function default with a compat version beside it gets its
 /// `name@@VERSION` alias at the default's value; a default alone, a data object and an undefined
 /// reference get none.
@@ -227,7 +228,7 @@ fn tiny_elf(syms: &[(&str, u8, u16, u64, u64)]) -> Vec<u8> {
     b
 }
 
-/// VALGRIND-LOADER-VIEW (no spec clause: the build of libc.so.6): an alias objcopy added (absolute,
+/// No spec clause (the build of libc.so.6): an alias objcopy added (absolute,
 /// size 0) becomes a copy of its function's global entry (binding, type, section, value, size), not
 /// of a local symbol of the same name and value; a missing alias or function is refused.
 #[test]
@@ -251,7 +252,7 @@ fn versioned_default_alias_copies_its_function() {
     assert!(copy_alias_entries(&mut elf, &alias).unwrap_err().contains("no non-local pthread_create at 0x9000"));
 }
 
-/// VALGRIND-LOADER-VIEW (no spec clause: the build of libc.so.6): renaming in `.symtab` and moving
+/// No spec clause (the build of libc.so.6): renaming in `.symtab` and moving
 /// the section headers leave the loaded bytes as they were, also when the loaded segment starts at
 /// file offset 0 and so covers the ELF header's section header fields (as libc.so.6's first does);
 /// a changed byte inside the loaded segment, or a changed program header, is reported.
@@ -272,7 +273,7 @@ fn loaded_bytes_compare_only_what_is_loaded() {
     assert_eq!(loaded_bytes_errors(&elf, &phdr), Err("the program headers differ".into()));
 }
 
-/// VALGRIND-STRING-REDIRECT (no spec clause: the build of libc.so.6; GitHub #13, memcheck's string
+/// No spec clause (the build of libc.so.6; GitHub #13, memcheck's string
 /// replacements): `readelf -sW` rows in the shape of a linked libc.so.6. The good table passes; an export
 /// of size 0, a kernel without its name, and a name valgrind moves off the kernel's start (a longer
 /// symbol sharing the start of a shorter one) are each reported.
@@ -307,7 +308,7 @@ fn valgrind_string_names_resolve_to_the_bodies() {
     assert_eq!(view, vec![(0x80, 0x11, vec!["memchr".to_string()]), (0x91, 1936, vec!["k".to_string(), "a".to_string()])]);
 }
 
-/// LAYOUT-LDSO-WINDOW (no spec clause: the build of the interpreter): member names as rustc writes them
+/// No spec clause (the build of the interpreter): member names as rustc writes them
 /// (a fast-profile interpreter archive, 16 units). A crate in units 1.. is reported, two-digit unit
 /// numbers included; unit 0 of every crate, the allocator shim, the C objects and the prebuilt
 /// `compiler_builtins` object are not, nor (a constructed name, for the prefix rule) a unit object
@@ -331,7 +332,7 @@ fn interpreter_archive_units_beyond_the_first_are_reported() {
     );
 }
 
-/// UTIL-5 (no spec clause: the build of getconf's name table): each name takes the kind and number of its
+/// No spec clause (the build of getconf's name table): each name takes the kind and number of its
 /// constant, in file order; a constant the library does not answer for, a repeated name or a bad `listed` cell
 /// stops the build.
 #[test]
@@ -348,7 +349,7 @@ fn getconf_names_join_the_two_tables() {
 
 #[test]
 fn the_group_end_is_found_with_its_alignment() {
-    // LAYOUT-WINDOW-BINS-5 (no spec clause: build tooling): the start object's group-end section is
+    // No spec clause (build tooling): the start object's group-end section is
     // read from readelf's last column; another section's alignment or a missing one is not taken.
     let ok = "  [ 7] .data.rel.ro.local PROGBITS 0000000000000000 000040 000000 00  WA  0   0 65536\n  [ 8] .text.sorted.h9z.niji_group_end PROGBITS 0000000000000000 000040 000000 00  AX  0   0 65536\n";
     assert_eq!(group_end_align(ok), Some(crate::bins::BIN));
@@ -357,7 +358,7 @@ fn the_group_end_is_found_with_its_alignment() {
     assert_eq!(group_end_align("  [ 7] .data.rel.ro.local PROGBITS 0 40 0 00 WA 0 0 65536\n"), None);
 }
 
-/// readelf's text of a good start object (CRT-START-FILES): sections, notes, symbols, `_start`'s bytes.
+/// readelf's text of a good start object: sections, notes, symbols, `_start`'s bytes.
 const START_SECS: &str = "  [Nr] Name Type Address Off Size ES Flg Lk Inf Al\n  [ 1] .note.gnu.property NOTE 0000000000000000 000040 000030 00   A  0   0  8\n  [ 3] .data PROGBITS 0000000000000000 000080 000004 00  WA  0   0  1\n  [ 6] .text.startup._start PROGBITS 0000000000000000 0000c0 000026 00  AX  0   0 64\n";
 const START_NOTES: &str = "  GNU                  0x00000020\tNT_GNU_PROPERTY_TYPE_0\t      Properties: x86 feature: IBT, SHSTK, x86 ISA needed: x86-64-baseline\n  GNU                  0x00000010\tNT_GNU_ABI_TAG (ABI version tag)\t    OS: Linux, ABI: 3.2.0\n";
 const START_SYMS: &str = "     3: 0000000000000000    38 FUNC    GLOBAL DEFAULT    6 _start\n     4: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT    3 __data_start\n     5: 0000000000000000     0 NOTYPE  WEAK   DEFAULT    3 data_start\n     6: 0000000000000000     4 OBJECT  GLOBAL DEFAULT    4 _IO_stdin_used\n     7: 0000000000000000     0 NOTYPE  GLOBAL HIDDEN     5 niji_eh_frame_start\n     8: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND main\n";
@@ -365,8 +366,8 @@ const START_CODE: &str = "Hex dump of section '.text.startup._start':\n  0x00000
 
 #[test]
 fn start_file_check_names_each_missing_or_extra_piece() {
-    // CRT-START-FILES (GitHub #27; x86-64 psABI program properties, LSB ABI note tag; no spec clause: product
-    // checks): the good object passes; each defect is named.
+    // No spec clause (product checks; GitHub #27; x86-64 psABI program properties, LSB ABI note tag):
+    // the good object passes; each defect is named.
     assert_eq!(start_file_errors(START_SECS, START_NOTES, START_SYMS, START_CODE), Vec::<String>::new());
     let wide = format!("{START_SECS}  [ 7] .rodata1 PROGBITS 0000000000000000 010000 000000 00   A  0   0 65536\n");
     assert_eq!(start_file_errors(&wide, START_NOTES, START_SYMS, START_CODE), ["section .rodata1 aligned to 65536 (at most 64)"]);
@@ -387,7 +388,7 @@ fn start_file_check_names_each_missing_or_extra_piece() {
 
 #[test]
 fn start_files_and_static_anchors_assemble_as_checked() {
-    // CRT-START-FILES (GitHub #27; no spec clause: product checks): the shipped sources, assembled as
+    // No spec clause (product checks; GitHub #27): the shipped sources, assembled as
     // `cargo xtask so` assembles them, pass the start-file check (crt1/Scrt1, rcrt1, gcrt1, grcrt1, crti and
     // crtn carry the property note), and each static anchor holds the group end and its start symbol, weak.
     if ["cc", "readelf"].iter().any(|t| Command::new(t).arg("--version").output().is_err()) {
@@ -440,7 +441,7 @@ impl Drop for Dir {
     }
 }
 
-/// No spec clause (product build tooling, LDSO-TRACE-PREFIX): the configuration paths the interpreter trace
+/// No spec clause (product build tooling): the configuration paths the interpreter trace
 /// redirects are the paths the loader opens: for the prefix this crate was compiled with, each equals what
 /// `niji_ld::search::prefixed` builds; the system and coexist prefixes give `/etc/...` and `<prefix>/etc/...`.
 #[test]
@@ -456,7 +457,7 @@ fn ldso_trace_redirects_the_paths_the_loader_opens() {
     assert_eq!(ldso_config_paths("/usr/lib/niji/"), ["/usr/lib/niji/etc/ld.so.preload", "/usr/lib/niji/etc/ld.so.cache"]);
 }
 
-/// No spec clause (product build tooling, LDSO-TRACE-PREFIX): the prefixed trace matches the products' own when
+/// No spec clause (product build tooling): the prefixed trace matches the products' own when
 /// both run the same functions in the same order, whatever ThinLTO's `.llvm.<n>` suffix on a promoted function
 /// (a hash of its module, which the compiled-in prefix changes). Another function, another order, a missing
 /// name, another crate disambiguator or a `.llvm.` without digits is a difference, reported as traced.
@@ -474,11 +475,11 @@ fn ldso_trace_compares_functions_not_thinlto_suffixes() {
     assert!(trace_difference("true", "/p", "f.llvm.x\n", "f.llvm.y\n").is_some(), "a `.llvm.` without digits is part of the name");
 }
 
-/// No spec clause (product build tooling, XTASK-SO-NOCHANGE-PROFILE): the product builds that share a cargo target
+/// No spec clause (product build tooling): the product builds that share a cargo target
 /// directory build with the same flags and the same environment, so that none rebuilds another's dependencies
 /// when nothing changed; the interpreter's own flags give it a directory of its own; every build sets the tag;
 /// and each build's archive is read from its own directory.
-/// ICONV-CJK-STARTUP-2 (no spec clause: the product build's own check): the prefixed trace runs only over
+/// No spec clause (the product build's own check): the prefixed trace runs only over
 /// products of this tree. A C library holding the tree's tag passes; one holding another tree's tag, a tag
 /// the wanted one only begins (no terminating zero), or no tag at all is reported as not built from this tree.
 #[test]
@@ -496,7 +497,7 @@ fn ldso_trace_takes_only_products_of_this_tree() {
     assert!(e.contains("not built from this tree") && e.contains("cargo xtask so"), "{e}");
     fs::write(&so, lib(b"src-0123456789abcdef")).unwrap();
     assert_eq!(products_of_this_tree(&so, "src-0123456789abcdef"), Ok(()));
-    // #7456: the native runner's interpreter (`build_native_ld`) refuses another tree's products before it
+    // The native runner's interpreter (`build_native_ld`) refuses another tree's products before it
     // builds anything, with the same message.
     let tree = dir.join("tree");
     fs::create_dir_all(tree.join("target/niji")).unwrap();
@@ -508,7 +509,7 @@ fn ldso_trace_takes_only_products_of_this_tree() {
     fs::remove_dir_all(&dir).unwrap();
 }
 
-/// BUILD-TAG-NARROW (no spec clause: the products' build tag, D-27.22, D-27.100): the object `so` links into the
+/// No spec clause (the products' build tag, D-27.22, D-27.100): the object `so` links into the
 /// products defines `__niji_build_tag`, global, [`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes, alone in the
 /// section asked for, holding this build's tag as the loader compares it; [`check_products_tag`] passes a
 /// `libc.so.6` and an interpreter that both carry this build's tag and fails a pair where either carries another
@@ -554,7 +555,7 @@ fn the_tag_object_holds_this_builds_tag_and_both_products_must_carry_it() {
 
 #[test]
 fn a_fixed_tag_replaces_the_source_hash_and_only_a_fixed_one() {
-    // no spec clause (PLANTS-BUILD-2): a plants run's constant tag is the tag, whatever the sources; without one (or an
+    // no spec clause: a plants run's constant tag is the tag, whatever the sources; without one (or an
     // empty one) the tag is the hash of the sources, which changes with a source byte
     let root = std::env::temp_dir().join(format!("xtask-so-tag-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -599,7 +600,7 @@ fn tag_tree(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn the_build_tag_follows_what_a_product_build_compiles_and_nothing_else() {
-    // no spec clause (CI-INSTR-REBUILDS, D-27.78): an edit that no product build reads (a crate's tests, benches or
+    // no spec clause (D-27.78): an edit that no product build reads (a crate's tests, benches or
     // examples, a crate the products do not depend on or only as a dev-dependency, a file outside the product
     // directories) keeps the tag, so the release libraries are not rebuilt for it; an edit to any product input
     // (a dependency's source or manifest, a build or target dependency, csys, include, either lock, a data file a product source includes) changes it
@@ -623,7 +624,7 @@ fn the_build_tag_follows_what_a_product_build_compiles_and_nothing_else() {
 
 #[test]
 fn a_product_build_that_reads_a_file_outside_the_tag_fails() {
-    // no spec clause (CI-INSTR-REBUILDS, D-27.78): the check that holds the tag's file set to what the builds read:
+    // no spec clause (D-27.78): the check that holds the tag's file set to what the builds read:
     // a dep-info input outside the tag (a test file, a non-product crate) is named; inputs the tag covers, the
     // build's own output under target/ and files outside the workspace are not
     let root = tag_tree("tagcheck");
@@ -643,7 +644,7 @@ fn a_product_build_that_reads_a_file_outside_the_tag_fails() {
 
 #[test]
 fn ldconfig_and_localedef_share_one_boundary_build() {
-    // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): the two freestanding programs ask for the same niji-boundary
+    // no spec clause: the two freestanding programs ask for the same niji-boundary
     // features, so cargo builds the crate once (one codegen unit) for both in their target directory
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let boundary = |b: &ProductBuild| fs::read_to_string(root.join(b.manifest)).unwrap().lines().find(|l| l.starts_with("niji-boundary = ")).map(str::to_string);
@@ -654,7 +655,7 @@ fn ldconfig_and_localedef_share_one_boundary_build() {
 
 #[test]
 fn boundarys_build_script_must_watch_what_it_compiles_and_no_more() {
-    // no spec clause (PRODUCT-BUILD-BOUNDARY-ONCE): niji-boundary's build script watches csys/src and every
+    // no spec clause: niji-boundary's build script watches csys/src and every
     // file its compiles read outside it (the compiler's dependency output), never all of csys/; the check
     // names a header left unwatched, a whole-csys/ watch and a missing csys/src watch; a run that left no
     // dependency output (an older script) is not checked
@@ -684,7 +685,7 @@ fn boundarys_build_script_must_watch_what_it_compiles_and_no_more() {
 
 #[test]
 fn a_phase_prints_one_gate_step_line() {
-    // no spec clause (PLANTS-BUILD-2): `so/<phase>` in the gate's `step:` format, which a log reader parses
+    // no spec clause: `so/<phase>` in the gate's `step:` format, which a log reader parses
     let line = phase_line("headers-gen", std::time::Duration::from_millis(1500));
     assert_eq!(line, "step: so/headers-gen 1.5s");
     assert_eq!(crate::steptime::parse(&line), Some(("so/headers-gen", 1.5)));
@@ -716,8 +717,7 @@ fn product_builds_sharing_a_target_directory_build_alike() {
             assert!(b.raw_archive(&product, profile).starts_with(Path::new(&dir).join(profile.name())), "{}: archive read from another directory than the one cargo built it in", b.manifest);
             let mut env: Vec<String> = cmd.get_envs().map(|(k, v)| format!("{}={:?}", k.to_string_lossy(), v.map(|v| v.to_string_lossy().into_owned()))).collect();
             env.sort();
-            // BUILD-TAG-NARROW: the tag is a link input; as a compile input it rebuilt every crate under the two
-            // that read it whenever any product source changed.
+            // The tag is a link input, not a compile input, so product source edits do not force crate rebuilds.
             assert!(!env.iter().any(|e| e.starts_with("NIJI_BUILD_TAG=")), "{}: compiled with the build tag: {env:?}", b.manifest);
             match by_dir.get(&format!("{dir} {}", profile.name())) {
                 Some((other, env0)) => assert_eq!(env0, &env, "{} and {other} share the target directory {dir} but build with other flags or environment: each rebuilds the other's dependencies on every `xtask so`", b.manifest),
@@ -754,7 +754,7 @@ fn boot_anchor_reference_is_pc_relative() {
     assert!(boot_anchor_errors(&undefined_only).is_err(), "a reference to the anchor is not its definition");
 }
 
-/// LAYOUT-DYN-PHASE (no spec clause: layout of the products): libc.so.6's start-up read-only group
+/// No spec clause (layout of the products): libc.so.6's start-up read-only group
 /// passes when it starts on its alignment and holds the build tag, and fails when it starts off it
 /// (the anchor not first), holds no tag, or is missing.
 #[test]
@@ -772,7 +772,7 @@ fn libc_so_rodata1_group_is_anchored_and_holds_the_build_tag() {
     assert!(rodata1_anchor_errors(&sec("00000000003e0000"), "", 65536).is_err_and(|e| e.contains("not defined")));
 }
 
-/// STATIC-ARCHIVE-NODEBUG (no spec clause: a size property of the static archive): `archive_debug_errors`
+/// No spec clause (a size property of the static archive): `archive_debug_errors`
 /// names any `.debug_*` section of the archive's members, and `strip_archive_debug` leaves a real archive
 /// (a member built with `-g`) with none while keeping its symbols and `.text`.
 #[test]
@@ -801,7 +801,7 @@ fn libc_a_members_carry_no_debug_sections() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13; no spec clause: what valgrind's debug-file reader needs
+/// D-X.150 (GitHub issue #13; no spec clause: what valgrind's debug-file reader needs
 /// of a shared object): one `.rodata`, beside a start-up group named outside the `.rodata` prefix, passes;
 /// the group named `.rodata1` ahead of `.rodata` (the section pair that aborted valgrind with libc6-dbg),
 /// or any other `.rodata*` name beside `.rodata`, fails.
@@ -818,10 +818,10 @@ fn libc_so_has_one_read_only_data_section_for_valgrind() {
     assert!(debug_reader_rodata_errors(&row(11, ".rodata1")).is_err());
 }
 
-/// LAYOUT-RO-STABLE (D-X.143; no spec clause: layout of the products): libc.so.6 passes with one read-only
-/// PT_LOAD after its text led by the group (`.startup_ro`, D-X.150), and fails with the split layout DYN-START-BISECT-1120 found
-/// (the group 64 KiB aligned after `.rodata`, a 62 KiB gap: a second read-only PT_LOAD) and with the
-/// group after `.rodata` in one segment (the layout a few KiB less text gave).
+/// D-X.143 (no spec clause: layout of the products): libc.so.6 passes with one read-only
+/// PT_LOAD after its text led by the group (`.startup_ro`, D-X.150), and fails with a split layout
+/// (the group 64 KiB aligned after `.rodata`, leaving a second read-only PT_LOAD) or with the
+/// group placed after `.rodata` in one segment.
 #[test]
 fn libc_so_read_only_data_is_one_segment_led_by_the_startup_group() {
     let load = |at: u64, flags: &str| format!("  LOAD           0x{at:06x} 0x{at:016x} 0x{at:016x} 0x010000 0x010000 {flags} 0x10000\n");
@@ -838,7 +838,7 @@ fn libc_so_read_only_data_is_one_segment_led_by_the_startup_group() {
     assert!(read_only_segment_errors(&load(0, "R  "), &secs(0)).is_err_and(|e| e.contains("no executable")));
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224; ELF gABI, `DT_RELR`): an even word relocates its own address, an odd
+/// D-X.224 (ELF gABI, `DT_RELR`): an even word relocates its own address, an odd
 /// word the bits it sets among the 63 words after the previous run.
 #[test]
 fn relr_targets_decodes_addresses_and_bitmaps() {
@@ -846,7 +846,7 @@ fn relr_targets_decodes_addresses_and_bitmaps() {
     assert_eq!(relr_targets([0x1000, 1 | (1 << 63), 1 | 2]), [0x1000, 0x1008 + 62 * 8, 0x1008 + 63 * 8]);
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224; no spec clause: layout of the products): a RELR or RELA target inside
+/// D-X.224 (no spec clause: layout of the products): a RELR or RELA target inside
 /// `.data` is named; targets in `.data1` or RELRO pass; `.data1` off a page is refused.
 #[test]
 fn relocated_data_errors_names_relocations_into_data() {
@@ -893,7 +893,7 @@ fn relocated_data_errors_names_relocations_into_data() {
     assert_eq!(lbss_head_errors(&bss(0xa000, 0xa000)), Ok(()));
 }
 
-/// LAYOUT-RO-STABLE (D-X.143; no spec clause: layout of the products): with [`RODATA1_FIRST`] a shared
+/// D-X.143 (no spec clause: layout of the products): with [`RODATA1_FIRST`] a shared
 /// library shaped like libc.so.6 (the 64 KiB-aligned `.rodata1` anchor first, 20 KiB of `.rodata`) keeps
 /// one read-only PT_LOAD led by the group at text sizes 0x30 + k * 4 KiB, k = 0..16 (every 4 KiB phase of
 /// a 64 KiB window); linked without it, some of those sizes give two (the split this guards against).
@@ -928,7 +928,7 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
             }
             assert!(cc.arg(&src).arg("-o").arg(&so).status().expect("cc").success(), "text {text:#x}: link failed");
             let verdict = read_only_segment_errors(&readelf("-lW", &so), &readelf("-SW", &so));
-            // VALGRIND-DBG-RODATA (D-X.150): the group's output section is not a second `.rodata*` section
+            // D-X.150: the group's output section is not a second `.rodata*` section
             // (GNU ld's default script names it `.rodata1`, which aborts valgrind with libc6-dbg).
             let rodata = debug_reader_rodata_errors(&readelf("-SW", &so));
             assert_eq!(rodata.is_ok(), with, "text {text:#x}, fragment {with}: {rodata:?}");
@@ -979,7 +979,7 @@ fn startup_group_first_keeps_one_read_only_segment_at_every_text_size() {
     assert!(gap_without > 0 && ldso_gap_without > 0, "no text size left a gap without the lead ({gap_without}, {ldso_gap_without}): the test no longer sees the case it guards");
 }
 
-/// LAYOUT-DYN-PHASE, D-X.288 (no spec clause: layout of the products): the interpreter's phase check on
+/// D-X.288 (no spec clause: layout of the products): the interpreter's phase check on
 /// `readelf -SW` rows passes `.rodata` at `.text`'s 64 KiB phase (after the zero lead) and names one a page off it.
 #[test]
 fn interp_ro_phase_errors_names_rodata_off_the_text_phase() {
@@ -992,7 +992,7 @@ fn interp_ro_phase_errors_names_rodata_off_the_text_phase() {
     assert!(interp_ro_phase_errors("  [ 1] .text             PROGBITS        0000000000001000 001000 07e497 00  AX  0   0 4096\n").is_err_and(|e| e.contains("no .rodata")));
 }
 
-/// DYN-START-RING (no spec clause: layout of the products): one executable PT_LOAD passes, the split a
+/// No spec clause (layout of the products): one executable PT_LOAD passes, the split a
 /// whole-page gap between `.plt` and the 64 KiB-aligned `.text` gave (0x2e000 and 0x30000) fails, and so
 /// does a library with no executable segment.
 #[test]
@@ -1006,7 +1006,7 @@ fn libc_so_text_is_one_executable_segment() {
     assert!(executable_segment_errors(&load(0, "R  ")).is_err_and(|e| e.contains("no executable")));
 }
 
-/// DYN-START-RING (no spec clause: layout of the products): with [`PLT_AFTER_TEXT`] a shared library shaped
+/// No spec clause (layout of the products): with [`PLT_AFTER_TEXT`] a shared library shaped
 /// like libc.so.6 (a PLT entry, 64 KiB-aligned `.text`) keeps one executable PT_LOAD at sizes 0x100 + k * 4 KiB,
 /// k = 0..16, of a read-only section ahead of the text (every 4 KiB phase of a 64 KiB window); linked
 /// without it, some of those sizes give two (the split this guards against).
@@ -1042,7 +1042,7 @@ fn plt_after_text_keeps_one_executable_segment_at_every_header_size() {
     assert!(split_without > 0, "no header size split the text without the fragment: the test no longer sees the case it guards");
 }
 
-/// LDSO-NO-TAIL-ZERO (D-X.252; no spec clause: layout of the products): with [`RW_FILE_TO_PAGE_END`] a shared
+/// D-X.252 (no spec clause: layout of the products): with [`RW_FILE_TO_PAGE_END`] a shared
 /// library shaped like libc.so.6 (relro, a page-aligned `.data1`, a `.bss`) ends its writable file part on a page
 /// at every `.data1` size, the page-filling one included (no padding added then), and pads less than a page;
 /// linked without it, the sizes off a page leave a tail the loader would zero, which [`rw_file_tail_errors`] names.
@@ -1094,7 +1094,7 @@ fn rw_page_end_fragment_leaves_the_loader_no_tail_to_zero() {
     assert!(rw_file_tail_errors("").is_err_and(|e| e == "no PT_LOAD"));
 }
 
-/// COPYRELOC-ALIGN-GUARD (D-X.1012; no spec clause: layout of the products): an exported 8-byte object placed
+/// D-X.1012 (no spec clause: layout of the products): an exported 8-byte object placed
 /// on a page in a page-aligned `.data1` (one of two `.data1` sections of its object) gives a program that
 /// copy-relocates it a page-aligned `.bss`, and [`copyreloc::copy_object_errors`] names it alongside any
 /// small-aligned writable export outside `.niji_copy`/`.niji_copy_bss` (leaving read-only exports in `.rodata`
@@ -1200,7 +1200,7 @@ fn binding_check_catches_a_wrong_binding() {
     assert!(weak_names(&wrong).is_err());
 }
 
-/// Planted version-set mismatches (SO-CHECK-DEFAULT-VERSION): a lost default, a compat-only
+/// Planted version-set mismatches: a lost default, a compat-only
 /// name that gained a default, a missing compat version, an extra version, a name the archive
 /// defines but the library does not export, and a name with no row; agreeing names and skipped
 /// (native) names pass.
@@ -1289,8 +1289,7 @@ fn version_set_check_catches_lost_and_gained_defaults() {
     );
 }
 
-/// The reference table is consistent: no name has both bindings, and `fgetc` (the symbol that
-/// started the ruling) is weak.
+/// The reference table is consistent: no name has both bindings, and `fgetc` is weak.
 #[test]
 fn reference_scopes_are_consistent() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -1326,7 +1325,7 @@ fn ar_bytes(members: &[(&str, &[u8])]) -> Vec<u8> {
     out
 }
 
-/// XTASK-SO-ATOMIC: the product check passes ELF members (the symbol table and long-name members are
+/// The product check passes ELF members (the symbol table and long-name members are
 /// not objects), and names a zeroed member, a truncated archive and a non-archive.
 #[test]
 fn archive_check_catches_a_zeroed_member() {
@@ -1342,7 +1341,7 @@ fn archive_check_catches_a_zeroed_member() {
     assert!(archive_elf_errors(&[0u8; 64]).unwrap_err().contains("not an ar archive"));
 }
 
-/// XTASK-SO-ATOMIC: a second product lock on a directory waits for the first and gets it
+/// A second product lock on a directory waits for the first and gets it
 /// once the first is dropped; a product is renamed into place whole.
 #[test]
 fn product_lock_excludes_and_publish_renames() {
@@ -1428,8 +1427,8 @@ fn interp_prerelocation_reads_are_refused() {
 #[test]
 fn alias_sections_keep_whole_names_at_their_index() {
     // D-X.14 (no spec clause: product build): the in-place aliases go into the section the
-    // renamed definition's `Ndx` names, by whole name (readelf -SW cut names at 256 bytes,
-    // #4375) and by header index (index 0, the null section, names nothing).
+    // renamed definition's `Ndx` names, by whole name (`readelf -SW` truncates names at 256
+    // bytes) and by header index (index 0, the null section, names nothing).
     let sec = |name: &str| crate::hottext::Shdr { name: name.to_string(), kind: 1, size: 8, align: 16 };
     let long = format!(".text.{}", "y".repeat(300));
     let got = index_names(vec![sec(""), sec(".text.a"), sec(&long), sec(".text.b")]);
@@ -1440,7 +1439,7 @@ fn alias_sections_keep_whole_names_at_their_index() {
     assert_eq!(got["3"], ".text.b");
 }
 
-/// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: the product build's inputs): the C objects of a
+/// No spec clause (the product build's inputs): the C objects of a
 /// `compiler_builtins` rlib are its members other than rustc's metadata and codegen units, under both
 /// namings (Debian's rustc, compiler-rt's sources built by CMake; rustup's, built by the cc crate).
 #[test]
@@ -1451,7 +1450,7 @@ fn builtins_c_objects_are_the_rlibs_members_rustc_did_not_write() {
     assert_eq!(builtins_c_members(listing).into_iter().collect::<Vec<_>>(), ["45c91108d938afe8-divdc3.o", "x86.c.o"]);
 }
 
-/// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause): a candidate is needed through another needed candidate too
+/// No spec clause: a candidate is needed through another needed candidate too
 /// (a link pulls in the chain), and one only a dropped candidate refers to is not; a symbol another member
 /// already defines pulls in nothing.
 #[test]
@@ -1467,7 +1466,7 @@ fn needed_candidates_follow_the_chain_of_references() {
     assert_eq!(needed.into_iter().collect::<Vec<_>>(), ["a.c.o", "b.c.o"]);
 }
 
-/// DSC-DEBIAN-RUSTC-BUILTINS (no spec clause: what the library's whole-archive links take): a toolchain C
+/// No spec clause (what the library's whole-archive links take): a toolchain C
 /// object with a constructor and state that no member calls (compiler-rt's x86 CPU model, `x86.c.o`) leaves
 /// the archive, and so does one whose every name another member defines (a strong copy of a weak builtin); the
 /// other C objects stay, needed or not; an archive without one is not touched; and one the
@@ -1593,8 +1592,8 @@ fn layout_ratchets_report_only_when_asked() {
     assert!(set < so && export < so, "tools/deb/build.sh sets {LAYOUT_RATCHETS_ENV} after it runs `cargo xtask so`");
 }
 
-// no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002,
-// CR-RELRO-STRPOOL-ERRNO-3-R2): the bound travels in the checks both links run, not beside one of them.
+// no spec clause: libniji's RELRO page bound holds for every link of the shipped libc.so.6 (D-X.1002):
+// the bound travels in the checks both links run, not beside one of them.
 #[test]
 fn relro_bound_holds_for_the_shipped_profile_on_every_link() {
     assert_eq!(relro_bound(Profile::Release), Some(LIBC_RELRO_PAGES));

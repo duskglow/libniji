@@ -18,7 +18,7 @@ pub enum MathError {
 }
 
 /// Flags plus the `errno` report, and a hint for the envelope: `hw`, the MXCSR flag bits the
-/// computation itself may have set in hardware (D-10.13, #1360). The in-place envelope exit skips
+/// computation itself may have set in hardware (D-10.13). The in-place envelope exit skips
 /// its MXCSR write when the caller's saved word already holds every bit of `flags` and `hw`, since
 /// the write would then store what MXCSR already holds. `hw` is conservative: every constructor
 /// gives [`Status::HW_ANY`] (all six bits) and only a path that proves a smaller set narrows it

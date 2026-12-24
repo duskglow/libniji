@@ -1,5 +1,5 @@
-//! The one-pass directive interpreter (design A of `docs/plans/STDIO-ENGINE-DESIGN-ANALYSIS.md`,
-//! D-12.36): the format is walked once; each directive is decoded into a [`Conv`] held in
+//! The one-pass directive interpreter (D-12.36): the format is walked once; each directive is
+//! decoded into a [`Conv`] held in
 //! registers, its arguments are read from the `va_list` in order, and its field is written to the
 //! [`Out`] with its padding. There is no whole-format parse, no argument array and no second
 //! pass. Integers, `%p`, `%c` and strings, the commonest conversions, are written from a stack
@@ -143,7 +143,7 @@ static SKIM_CLASS: [u8; 128] = {
 /// How [`walk`] may take `fmt`, from a skim of each directive's characters: [`Skim::Positional`]
 /// when a directive may name an argument by position (a `$`); [`Skim::Whole`] (the whole-format
 /// path then decides, exactly) when a directive may give a width or precision past `INT_MAX` (a run of 10 or more digits: that
-/// fails the call before any output, owner ruling R3), or, when `count_checked` (a fortified
+/// fails the call before any output), or, when `count_checked` (a fortified
 /// call, whose `%n` rule needs the whole format before output), may be a `%n`. The skim may
 /// decline a format the loop could take, never take one it could not: it passes over
 /// every character [`super::parse_from`] can read before a conversion letter (flags, digits, `*`,
@@ -204,8 +204,8 @@ pub fn skim<U: Unit>(fmt: &[U], count_checked: bool) -> Skim {
         }
         i = fmt.len() - units.as_slice().len();
     }
-    // A positional format with a floating conversion measured slower through the loop by index
-    // (`%1$.2f` 2,030 instructions against 1,912 on the whole-format path; PRINTF-ONE-ENGINE).
+    // A positional format with a floating conversion runs faster on the whole-format path
+    // than through the indexed loop.
     match (positional, floating) {
         (false, _) => Skim::InOrder,
         (true, false) => Skim::Positional,
@@ -860,7 +860,7 @@ mod tests {
             (b"%1$*2$A", false, false),
         ] {
             // A positional format with a floating conversion (any of `aAeEfFgG`) stays on the
-            // whole-format path (ruling #9594); one without is walked by index.
+            // whole-format path; one without is walked by index.
             if fmt.contains(&b'$') && fmt.iter().any(|b| b"aAeEfFgG".contains(b)) {
                 assert_eq!(skim(fmt, fortified), Skim::Whole, "{}", std::string::String::from_utf8_lossy(fmt));
             }

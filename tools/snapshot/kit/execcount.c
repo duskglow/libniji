@@ -1,23 +1,23 @@
-/* execcount: the snapshot kit's start-up counter (copy it into the kit's startup/ directory; COUNT-ENV-LENGTH).
+/* execcount: the snapshot kit's start-up counter (copy it into the kit's startup/ directory).
  * User-mode instructions and page faults of a program from exec to exit, counted with perf_event_open
  * (enable_on_exec, user mode only) on a forked child that waits on a pipe until the counters are open.
  *
  *   execcount [--loader LDSO] LIBPATH RUNS PROG
  *   execcount --pair RUNS [--loader-a LDSO_A] [--loader-b LDSO_B] LIBPATH_A PROG_A LIBPATH_B PROG_B
  *
- * --loader (SNAPSHOT-KIT-LOADER-PROOF): before any counted run, prove that LDSO is the program interpreter the kernel
- * starts PROG with. A libniji row whose program in fact runs the host's loader counts the host C library and nothing
- * fails (PERF-GAPS-1210: an interpreter rewrite that did not happen). The proof is one extra, uncounted start of PROG
+ * --loader: before any counted run, prove that LDSO is the program interpreter the kernel
+ * starts PROG with. A libniji row whose program in fact runs the host's loader would count the host C library
+ * silently (e.g. if an interpreter rewrite did not happen). The proof is one extra, uncounted start of PROG
  * made exactly as the counted runs make it (the same descriptor, execveat, argv and environment) under
  * PTRACE_TRACEME: the kernel stops the child after the exec, before its first user instruction; the object mapped at
  * AT_BASE must carry LDSO's GNU build id (read from the child's memory, which neither loader nor program can change
  * before that stop), and the next instruction must be that object's entry. Then the child is killed. The counted
  * runs are separate processes: the proof costs them nothing and the stdout lines are unchanged. The verdict goes to
  * stderr: "execcount: loader proved: ..." or "execcount: refused: ..." (exit 7, nothing counted). It is the check of
- * validation/loader_proof.c (MEASURE-LOADER-PROOF), repeated here because the kit copies this file alone.
+ * validation/loader_proof.c, repeated here because the kit copies this file alone.
  *
- * A start-up's count depends on inputs other than the program. One input at a time on the same products (Zen 1,
- * ASLR off, handoff/COUNT-ENV-LENGTH.md): libniji's start costs about 16 instructions per byte of argv[0] and 8
+ * A start-up's count depends on inputs other than the program. Measured one input at a time on the same
+ * products (Zen 1, ASLR off): libniji's start costs about 16 instructions per byte of argv[0] and 8
  * per byte of environment; the loader's work grows by about 22 (libniji) and 31 (glibc) per byte of
  * LD_LIBRARY_PATH; and moving the stack strings (AT_EXECFN, argv, environment) moves either library by up to
  * about 70 in alignment steps. A product set's path once entered all of them, so a 16-character longer kit path

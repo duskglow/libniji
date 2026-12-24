@@ -217,7 +217,7 @@ fn s25_2_c_2() {
 #[test]
 fn s25_2_c_3() {
     // SEM_UNDO: a child's adjustment is reversed when it exits. The child (this test re-run) does only this: it makes no
-    // semaphore set of its own, which nothing would remove (SEMTIMEDOP-LOAD).
+    // semaphore set of its own, which nothing would remove.
     if std::env::var("NIJI_C25_UNDO").is_ok_and(|v| v.parse::<i32>().is_ok()) {
         let id: i32 = std::env::var("NIJI_C25_UNDO").unwrap().parse().unwrap();
         let mut up = [Sembuf { num: 0, op: 3, flg: SEM_UNDO }];

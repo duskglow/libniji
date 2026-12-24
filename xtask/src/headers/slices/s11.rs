@@ -1,4 +1,4 @@
-//! Slice 11 (plan/headers.md section 4: math): the markers of `complex.h` and `tgmath.h` (SL-HEADERS-COMPLEX-TGMATH).
+//! Slice 11 (plan/headers.md section 4: math): the markers of `complex.h` and `tgmath.h`.
 //! Listed by `xtask/build.rs` (plan/headers.md section 4, "Adding a slice").
 //!
 //! The C++ standard library wraps both headers: its `<complex.h>` and `<tgmath.h>` come first on a C++ search path

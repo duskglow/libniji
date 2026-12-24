@@ -1,4 +1,4 @@
-//! `cargo xtask classed-xref`: the classed pages' XREF bias rule (D-4.53, D-X.34; CLASSED-SLOT-XREF-CHECK).
+//! `cargo xtask classed-xref`: the classed pages' XREF bias rule (D-4.53, D-X.34).
 //!
 //! Page 1 of the classed section is assembled for page 0's address (`csys/src/machine/fold.S`): after the swap it
 //! runs there, so every reference it makes out of its own page must address page 0's target + 4096. The slot tests
@@ -281,7 +281,7 @@ mod tests {
         (check_file(&o), check_file(&so))
     }
 
-    // no spec clause (CLASSED-SLOT-XREF-CHECK, developer tooling): the XREF rule on a synthetic two-page object, as
+    // no spec clause (developer tooling): the XREF rule on a synthetic two-page object, as
     // an object and linked: a correct pair passes, a biasless load or jump on page 1 fails naming both targets, and
     // a page 1 reference with no page 0 partner fails.
     #[test]
@@ -308,7 +308,7 @@ mod tests {
         }
     }
 
-    // no spec clause (CLASSED-SLOT-XREF-CHECK): the readers' parsing of readelf and objdump lines.
+    // no spec clause: the readers' parsing of readelf and objdump lines.
     #[test]
     fn the_readers_parse_relocations_and_instructions() {
         let rel = "Relocation section '.rela.text.cls' at offset 0x1 contains 2 entries:\n    Offset Info Type Value Name + Addend\n\

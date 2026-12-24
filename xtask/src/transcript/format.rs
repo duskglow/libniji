@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn escape_round_trips_every_byte() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS transcript format).
+        // Trace: no spec clause (test-harness tooling; transcript format).
         let all: Vec<u8> = (0..=255u8).chain(*b"  a b  ").collect();
         for token in [false, true] {
             let e = escape(&all, token);
@@ -530,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_recorded_outcome_parses_back_to_itself() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS transcript format).
+        // Trace: no spec clause (test-harness tooling; transcript format).
         let o = Outcome {
             status: Status::Exit(1),
             stdout: b"one\n\ttwo \n\nlast".to_vec(),
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn the_outcome_must_come_last_and_binds_need_a_namespace() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS transcript format).
+        // Trace: no spec clause (test-harness tooling; transcript format).
         let e = parse("name: n\nclause: x\ncommand: c\nstatus: exit 0\narg: -p\n", "t").unwrap_err();
         assert!(e.contains("comes last"), "{e}");
         let e = parse("name: n\nclause: x\ncommand: c\nbind: etc/x /etc/x\n", "t").unwrap_err();

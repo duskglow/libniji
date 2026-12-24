@@ -109,7 +109,7 @@ const MASK_RUNS: [&[(&str, &str)]; 5] = [
 
 #[test]
 fn newlocale_masks_equal_the_reference() {
-    // Clauses: s7_3_c_1, s7_3_f_0 (NEWLOCALE-LC-ALL-BIT; spec/behaviour/newlocale-mask.md):
+    // Clauses: s7_3_c_1, s7_3_f_0 (spec/behaviour/newlocale-mask.md):
     // `1 << LC_ALL` alone is every category, with any other bit `EINVAL`; `""` takes each
     // category from the environment; a NULL name is `EINVAL`.
     let r = root();

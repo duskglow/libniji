@@ -1,4 +1,4 @@
-//! The shipped `localedef` (UTIL-12, spec §31.8): `niji_boundary::localedef` linked with the
+//! The shipped `localedef` (spec §31.8): `niji_boundary::localedef` linked with the
 //! `localedef` variant of `machine/entry.S` into a static PIE whose entry point is
 //! `niji_machine_localedef_entry`; `cargo xtask so` builds it into `target/niji/localedef` and
 //! checks it needs no interpreter and no shared object.

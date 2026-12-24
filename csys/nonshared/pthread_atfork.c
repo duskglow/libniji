@@ -1,4 +1,4 @@
-/* Class nonshared: the `pthread_atfork` member of libc_nonshared.a (DL-LIBC-NONSHARED, D-27.28).
+/* Class nonshared: the `pthread_atfork` member of libc_nonshared.a (D-27.28).
  *
  * libc.so.6 exports `pthread_atfork` only as a compat version (no default), so a new link binds
  * an unversioned reference to this member: `__pthread_atfork` (hidden) with `pthread_atfork` a

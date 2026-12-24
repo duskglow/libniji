@@ -268,7 +268,7 @@ fn trig_abs(xe: i64) -> i64 {
 /// functions are 1-Lipschitz, so `v` and `1` within `2^(max(a, 3e − 2) + 1)` and
 /// `2^(max(a, 2e − 1) + 1)`. For an exact `v` this is a relative `2^(2e − 1)` on the sine,
 /// where [`trig_abs`]'s absolute `2^(10 − B)` would exceed `|sin v|` itself for a subnormal
-/// operand (ZIV-C Step 0: those parts were never decided at any width). `None` above.
+/// operand. `None` above.
 fn small_trig(v: Mp, a: i64) -> Option<(Approx, Approx)> {
     let e = v.exp;
     (!v.is_zero() && e <= -(B / 2)).then(|| (Approx::fix(v, a.max(3 * e - 2) + 1), Approx::fix(Mp::from_i64(1), a.max(2 * e - 1) + 1)))
@@ -668,7 +668,7 @@ pub(super) fn cexp<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
                 ((inf(cy), inf(sy)), Status::OK)
             }
             K::Inf => ((x, dn()), Status::DOMAIN),
-            // An invalid x87 encoding gives the default NaN (X87-NAN-RULE-AUDIT-2).
+            // An invalid x87 encoding gives the default NaN.
             K::Nan if float::decode(y).kind == Kind::Invalid => ((x, dn()), s),
             K::Nan => ((x, b.quiet()), s),
         },
@@ -1902,7 +1902,7 @@ fn pow_axis<F: Real>(a: &Op<F>, b: &Op<F>, p: &Op<F>, q: &Op<F>, mode: Rounding)
     // relative: `e^x` within `2^(max(x.exp, 6) + 29 − B)` relative. A part `e·t` with `t` the sine or
     // cosine (`< 2^(10−B)` absolute, `|t| ≤ 1`) and the product (`ε`): absolute error
     // `< 2^(e.exp + max(x.exp, 6) + 30 − B)` (D-10.17). Beyond `2^39` the exponential is a
-    // marker far outside every format: an exact-short part (#1906).
+    // marker far outside every format: an exact-short part.
     let m = mo.abs_mp();
     let one = Mp::from_i64(1);
     let l = if m.exp == 0 || m.exp == 1 { mp::ln1p(m.sub(one)) } else { mp::ln_atanh(m) };
@@ -1983,7 +1983,7 @@ fn pow_int<F: Float>(a: &Op<F>, b: &Op<F>, p: &Op<F>, mode: Rounding) -> Option<
 }
 
 /// `z^n` for an integer `0 < |n| <= 64` whose exact parts need more than `B` bits because one
-/// part of `z` dominates the other (D-10.17; #1720): `(1 + i·2^-2000)²` has the real part
+/// part of `z` dominates the other (D-10.17): `(1 + i·2^-2000)²` has the real part
 /// `1 − 2^-4000`, which no width of the ladder holds and the `exp`/`log` path cannot place
 /// beside 1. Decided here from the exact value instead, at every width.
 ///
@@ -2167,7 +2167,7 @@ fn pow_general<F: Float>(a: &Op<F>, b: &Op<F>, p: &Op<F>, q: &Op<F>, mode: Round
         return pair(mulf(mag, Fac::V(Approx::exact(one))), Part::Zero(neg), mode);
     }
     let (s, co) = sin_cos_any(dm.mul(lr).add(cm.mul(th)));
-    // #1905: with huge `|c|`, `|d|` (E and Φ cancelling between terms up to about 2^1000) the
+    // With huge `|c|`, `|d|` (E and Φ cancelling between terms up to about 2^1000) the
     // bounds exceed what 768 bits can decide: the ladder (`complex::ladder`) decides it at 1536
     // or 3072 bits.
     pair(mulf(mag, Fac::V(co)), mulf(mag, Fac::V(s)), mode)

@@ -1,6 +1,6 @@
-//! Per-step wall times of the gate (XTASK-TEST-STEP-TIMES): `cargo xtask test`, and `cargo xtask affected --run` when
+//! Per-step wall times of the gate: `cargo xtask test`, and `cargo xtask affected --run` when
 //! it escalates to FULL, print one line per step as it finishes and a summary, slowest first, at the end, so a step
-//! that grows (the remez check went from ~100 s to ~1000 s in a day, GATE-TIME-PROFILE) shows in every gate log.
+//! that grows noticeably shows in every gate log.
 //!
 //! The format is fixed so a log reader can grep it (the CI trend check reads these lines from the gate log):
 //!
@@ -11,7 +11,7 @@
 //! ```
 //!
 //! `<name>` has no whitespace (any is replaced by `-`); `<seconds>` has one decimal. Wall time is reported, never
-//! asserted (CLAUDE.md rule 3): these lines are for trends, not limits. `crates/mathtools/src/bin/remez.rs` prints
+//! asserted: these lines are for trends, not limits. `crates/mathtools/src/bin/remez.rs` prints
 //! the same `step:` line for each fit it checks (`remez/<fit>`), inside the gate's `remez` step.
 
 use std::time::{Duration, Instant};
@@ -74,7 +74,7 @@ impl Steps {
 
 #[cfg(test)]
 mod tests {
-    // no spec clause: the gate's own report format (XTASK-TEST-STEP-TIMES).
+    // no spec clause: the gate's own report format.
     use super::*;
 
     #[test]

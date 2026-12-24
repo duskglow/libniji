@@ -1,18 +1,17 @@
-//! `float` fast paths for `exp`, `exp2`, `exp10`, `log`, `log2`, `log10` (Track M milestone 6,
-//! M6-3 `MATH-M6-F32-CORE`), `log1p` (`MATH-M6-F32-REST`), `sin`, `cos`, `tan`, `sincos`
-//! (`MATH-M6-F32-TRIG`, the accurate path being [`crate::trig`]; it reuses that module's `sin(kπ/64)` table)
-//! and `pow` (`MATH-M6-F32-POWF`). Each evaluates `f(x)` in `double` with a table and a polynomial to a
+//! `float` fast paths for `exp`, `exp2`, `exp10`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`,
+//! `tan`, `sincos` (the accurate path being [`crate::trig`]; it reuses that module's `sin(kπ/64)`
+//! table), and `pow`. Each evaluates `f(x)` in `double` with a table and a polynomial to a
 //! proved relative error bound ε, then applies the rounding test ([`round`]). When the test fails
 //! the caller runs the accurate double-double path ([`crate::exp_log`]) unchanged, so every result
 //! and every flag is bit-identical to it in every rounding direction (D-10.13).
 //!
-//! The arithmetic is plain IEEE `double` (no FMA, so one variant serves every x86-64 CPU; ruling
-//! #932's FMA variant is not written). It runs in the environment the envelope set up: MXCSR's
+//! The arithmetic is plain IEEE `double` (no FMA, so one variant serves every x86-64 CPU). It
+//! runs in the environment the envelope set up: MXCSR's
 //! default control word (round to nearest, FTZ and DAZ off), either the caller's own or switched
 //! to (`mathret::elem`). The final conversion to `float` is a hardware `cvtsd2ss`, so a caller's
 //! flush-to-zero would be visible if the envelope ever ran this in place under FTZ.
 //!
-//! Tables (ruling #933): 3 KiB for both families together (EXP2_TAB 1 KiB, LOG_INV + LOG_C 2 KiB).
+//! Tables: 3 KiB for both families together (EXP2_TAB 1 KiB, LOG_INV + LOG_C 2 KiB).
 //! Generated (with the constants) by 80-digit decimal arithmetic; the tests re-check every entry
 //! against the accurate path.
 //!
@@ -72,51 +71,51 @@ pub enum Fast {
     Log2,
     /// `log10f`.
     Log10,
-    /// `log1pf` (MATH-M6-F32-REST).
+    /// `log1pf`.
     Log1p,
-    /// `sinf` (MATH-M6-F32-TRIG).
+    /// `sinf`.
     Sin,
-    /// `cosf` (MATH-M6-F32-TRIG).
+    /// `cosf`.
     Cos,
-    /// `tanf` (MATH-M6-F32-TRIG).
+    /// `tanf`.
     Tan,
-    /// `expm1f` (MATH-M6-F32-REST-2).
+    /// `expm1f`.
     Expm1,
-    /// `cbrtf` (MATH-M6-F32-REST-2).
+    /// `cbrtf`.
     Cbrt,
-    /// `asinf` (LIBM-F32-DOUBLE-KERNELS).
+    /// `asinf`.
     Asin,
-    /// `acosf` (LIBM-F32-DOUBLE-KERNELS).
+    /// `acosf`.
     Acos,
-    /// `atanf` (LIBM-F32-DOUBLE-KERNELS).
+    /// `atanf`.
     Atan,
-    /// `sinhf` (LIBM-F32-HYPERBOLIC).
+    /// `sinhf`.
     Sinh,
-    /// `coshf` (LIBM-F32-HYPERBOLIC).
+    /// `coshf`.
     Cosh,
-    /// `tanhf` (LIBM-F32-HYPERBOLIC).
+    /// `tanhf`.
     Tanh,
-    /// `asinhf` (LIBM-F32-HYPERBOLIC).
+    /// `asinhf`.
     Asinh,
-    /// `acoshf` (LIBM-F32-HYPERBOLIC).
+    /// `acoshf`.
     Acosh,
-    /// `atanhf` (LIBM-F32-HYPERBOLIC).
+    /// `atanhf`.
     Atanh,
-    /// `erff` (LIBM-F32-ERF).
+    /// `erff`.
     Erf,
-    /// `erfcf` (LIBM-F32-ERF).
+    /// `erfcf`.
     Erfc,
-    /// `tgammaf` (LIBM-F32-GAMMA).
+    /// `tgammaf`.
     Tgamma,
-    /// `lgammaf` (LIBM-F32-GAMMA; the sign by [`eval_lgamma`]).
+    /// `lgammaf` (the sign by [`eval_lgamma`]).
     Lgamma,
-    /// `j0f` (LIBM-F32-BESSEL).
+    /// `j0f`.
     J0,
-    /// `j1f` (LIBM-F32-BESSEL).
+    /// `j1f`.
     J1,
-    /// `y0f` (LIBM-F32-BESSEL).
+    /// `y0f`.
     Y0,
-    /// `y1f` (LIBM-F32-BESSEL).
+    /// `y1f`.
     Y1,
 }
 
@@ -124,11 +123,11 @@ pub enum Fast {
 /// a bound ε on the relative error gives |y - f| < ε·2^53/(1 - ε) ulp(y) (y < 2^(E+1) in
 /// binade E). The proofs are at [`exp_core`] and [`log_core`].
 /// The fast path's error bounds are far looser than a `float` needs (ε ≤ 2^-45 rather than
-/// 2^-52, MATH-M6-F32-KERNEL): a shorter reduction and polynomial, at the price of about
+/// 2^-52): a shorter reduction and polynomial, at the price of about
 /// 2·DELTA/2^28 < 4·10^-6 of the operands going to the accurate path.
 /// exp: ε ≤ 2^-45.16, so < 229 ulp.
 const EXP_DELTA: u64 = 512;
-/// The one-pass exp and exp2 in the caller's rounding direction (LIBM-F32-ONEPASS, D-10.63):
+/// The one-pass exp and exp2 in the caller's rounding direction (D-10.63):
 /// ε ≤ 2^-43.71 in every direction, so < 627 ulp (proof at [`exp_onepass`]).
 const EXP_ONEPASS_DELTA: u64 = 1024;
 /// log: ε ≤ 2^-44.79 (case A dominates), so < 296 ulp; log2, log10 add the rounding of the
@@ -150,7 +149,7 @@ const B6: f64 = -154.0 / 6561.0;
 /// pow: ε < 89·2^-53 (proof at [`pow_core`]), so < 89.01 ulp; 96 leaves room. A `float` result
 /// falls back with probability about 2·96/2^28 (one call in 1.4 million).
 const POW_DELTA: u64 = 96;
-/// The one-pass pow in the caller's rounding direction (LIBM-F32-POWF, D-10.78): ε ≤ 2^-42.45
+/// The one-pass pow in the caller's rounding direction (D-10.78): ε ≤ 2^-42.45
 /// in every direction, so < 1499 ulp (proof at [`pow_onepass`]); 4096 ≥ 1.5·1499 + 1 with room.
 /// A `float` result falls back with probability about 2·4096/2^28 (one call in 32768).
 const POW_ONEPASS_DELTA: u64 = 4096;
@@ -166,13 +165,13 @@ const D3: f64 = 1.0 / 3.0;
 const D4: f64 = -1.0 / 4.0;
 const D5: f64 = 1.0 / 5.0;
 const D6: f64 = -1.0 / 6.0;
-// log1p's longer series and split ln 2 (log_core's shorter kernel, MATH-M6-F32-KERNEL, does not use them).
+// log1p's longer series and split ln 2 (log_core's shorter kernel does not use them).
 const D7: f64 = 1.0 / 7.0;
 const D8: f64 = -1.0 / 8.0;
 const LN2_HI: f64 = f64::from_bits(0x3fe62e42fefa3a00); // ln 2, 44 significant bits
 const LN2_LO: f64 = f64::from_bits(0xbce0ca86c3898d00); // RN(ln 2 - LN2_HI)
-// expm1's two-part reduction and Taylor coefficients (exp_core's one-step kernel, MATH-M6-F32-KERNEL,
-// does not use them). L_HI = ln 2/128 cut to 38 significant bits, so kd·L_HI is exact for |k| < 2^15;
+// expm1's two-part reduction and Taylor coefficients (exp_core's one-step kernel does not
+// use them). L_HI = ln 2/128 cut to 38 significant bits, so kd·L_HI is exact for |k| < 2^15;
 // L_LO = RN(ln 2/128 - L_HI); |L_HI + L_LO - ln 2/128| < 2^-99.9, ≤ 2^-85 after the ·k scaling.
 const L_HI: f64 = f64::from_bits(0x3f762e42fefa0000);
 const L_LO: f64 = f64::from_bits(0x3d0cf79abc9e3b3a);
@@ -337,11 +336,11 @@ const LOG_C: [f64; 128] = [
 /// `f(x)` for `float` `x` by the fast path, or `None` when the operand is outside its domain or
 /// the rounding test fails (the caller then runs the accurate path).
 ///
-/// Always inlined (#1362): each `fast_fn!` wrapper passes a constant `f`, so the match folds and
+/// Always inlined: each `fast_fn!` wrapper passes a constant `f`, so the match folds and
 /// every function gets its own straight-line body instead of one shared body with a jump table.
 ///
 /// The result's [`Status::hw`] is the set of MXCSR bits these kernels can raise in hardware (the
-/// in-place envelope skips its exit write when the caller already holds them, #1360): inexact
+/// in-place envelope skips its exit write when the caller already holds them): inexact
 /// always; underflow only from `y as f32` when the result is tiny, and then `flags` has it too;
 /// denormal-operand only from `f64::from` of a subnormal `x` or of a subnormal result. Every other
 /// operation acts on normal `double`s (the domain checks and `round`'s range bound them: no
@@ -433,7 +432,7 @@ pub(crate) fn round(y: f64, delta: u64, mode: Rounding) -> Option<f32> {
 }
 
 /// `f(x)` rounded to nearest by the fast path, for the in-place entry of a caller in the default
-/// MXCSR (MATH-M6-ENVELOPE-COST prototype), or `None`. Where it answers, its hardware arithmetic
+/// MXCSR, or `None`. Where it answers, its hardware arithmetic
 /// raises exactly inexact: the operations of [`eval`] on normal `double`s, the final conversion
 /// inexact by the rounding test; a subnormal `x` (whose conversion raises denormal-operand) is
 /// refused here (exp refuses it anyway: y is exactly 1).
@@ -446,7 +445,7 @@ pub fn eval_nearest(f: Fast, x: f32) -> Option<f32> {
         Fast::Log => (log_core_from(x, 0x0080_0000)?, LOG_DELTA),
         Fast::Log2 => (log_core_from(x, 0x0080_0000)? * INV_LN2, LOG_DELTA),
         Fast::Log10 => (log_core_from(x, 0x0080_0000)? * INV_LN10, LOG_DELTA),
-        // The hyperbolic family (LIBM-F32-HYPERBOLIC-3): the cores of [`eval`], unchanged. Where
+        // The hyperbolic family: the cores of [`eval`], unchanged. Where
         // they answer, |x| ≥ 2^-26 (acosh: x > 1), so x is a normal `float` and its conversion
         // raises nothing; a subnormal x raises denormal-operand in that conversion and is then
         // refused (the entry's cold path drops the bit, FAST_ATTEMPT_HW). Every intermediate is a
@@ -464,7 +463,7 @@ pub fn eval_nearest(f: Fast, x: f32) -> Option<f32> {
         // trig_core_wide takes only normal x (2^-26 ≤ |x| < 2^19 converted, so no denormal-operand;
         // |x| ≥ 2^19 read from its bits by reduce_large, one inexact `cvtsi2sd`), keeps every
         // intermediate a normal `double` or zero (its proof) and |c| ≥ 2^-37, so s/c raises no
-        // divide-by-zero, overflow or underflow: inexact only (LIBM-F32-SINF-SHRINK).
+        // divide-by-zero, overflow or underflow: inexact only.
         Fast::Sin => (trig_core_wide(x)?.0, TRIG_DELTA),
         Fast::Cos => (trig_core_wide(x)?.1, TRIG_DELTA),
         Fast::Tan => {
@@ -507,7 +506,7 @@ nearest_fn!(acosh_nearest, Fast::Acosh);
 nearest_fn!(atanh_nearest, Fast::Atanh);
 
 /// `expf` in the caller's rounding direction and MXCSR, which it does not read, by one `double`
-/// evaluation and one conversion (LIBM-F32-ONEPASS, D-10.63), or `None` for the envelope. Where
+/// evaluation and one conversion (D-10.63), or `None` for the envelope. Where
 /// it answers it raises exactly inexact (proof at [`exp_onepass`]).
 #[inline]
 pub fn exp_onepass_any(x: f32) -> Option<f32> {
@@ -521,7 +520,7 @@ pub fn exp2_onepass_any(x: f32) -> Option<f32> {
 }
 
 /// `powf` in the caller's rounding direction and MXCSR, which it does not read, by one `double`
-/// evaluation and one conversion (LIBM-F32-POWF, D-10.78), or `None` for the envelope. Where it
+/// evaluation and one conversion (D-10.78), or `None` for the envelope. Where it
 /// answers it raises inexact for an inexact result and nothing otherwise (proof at
 /// [`pow_onepass`]).
 #[inline]
@@ -600,7 +599,7 @@ fast_fn!(atanh, Fast::Atanh, hyper);
 
 /// `erf` for `float`: the fast path, else [`erf_refused`] (the tiny operands' direct path, else
 /// the accurate path). The tiny operands are reached only from the refusal arm, out of line, so
-/// a typical operand runs the fast path's code alone (LIBM-RETHINK-ERFC-3, D-10.107).
+/// a typical operand runs the fast path's code alone (D-10.107).
 pub fn erf(x: f32, mode: Rounding) -> (f32, Status) {
     match eval(Fast::Erf, x, mode) {
         Some(r) => r,

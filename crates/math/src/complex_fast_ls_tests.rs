@@ -226,7 +226,7 @@ fn bench_route_counts(set: usize) -> [[usize; 2]; 6] {
 
 #[test]
 fn bench_rows_reach_the_route_only_where_measured() {
-    // No spec clause: the bench rows' cost model (#4270). On the plain rows' 256 operands the
+    // No spec clause: the bench rows' cost model. On the plain rows' 256 operands the
     // in-place tiers answer every clog/csqrt call and all but the counted cexp calls, so a time
     // ratio worse than the instruction ratio is not explained by route calls beyond these.
     let names = ["cexp", "clog", "csqrt", "cexpf", "clogf", "csqrtf"];
@@ -238,7 +238,7 @@ fn bench_rows_reach_the_route_only_where_measured() {
     for k in [1, 2, 4, 5] {
         assert_eq!(sq.get(k), Some(&[0, 0]), "{}: the plain bench row leaves the in-place tier", names.get(k).unwrap_or(&"?"));
     }
-    // LIBM-CPLX-LOG-SQRT-4: the exact-zero imaginary parts are answered in place (the axis paths).
+    // The exact-zero imaginary parts are answered in place (the axis paths).
     for k in [0, 1, 2, 4, 5] {
         assert_eq!(ax.get(k), Some(&[0, 0]), "{}: the _axis bench row leaves the in-place tier", names.get(k).unwrap_or(&"?"));
     }

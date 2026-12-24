@@ -1,5 +1,5 @@
 //! Kernel ABI data: x86_64 structure layouts and constants from the Linux UAPI (normative
-//! reference, OD-2; ⚑ KERN). Every structure is plain data (`#[repr(C)]`, integers only, no
+//! reference; ⚑ KERN). Every structure is plain data (`#[repr(C)]`, integers only, no
 //! pointers), so a `&mut` to one may be handed to the kernel for it to fill.
 //!
 //! Layout tests: `crates/kernel/tests/uapi_layout.rs`.

@@ -188,7 +188,7 @@ fn complex_functions(k: usize) {
     let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
-    // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
+    // Both programs run once per test run; every shard reads their outputs.
     let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
     let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let t_oracle = t0.elapsed();

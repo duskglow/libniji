@@ -1,5 +1,5 @@
-/* COMPAT-BEHAVIOUR-3 (LG-2, LG-0b probe lines): the old (compat) versions of the LG-2 behaviour rows that
- * compat_libc.c and compat_thread.c do not cover, plus __isnanf128@GLIBC_2.26 (LG-4's started row).
+/* Probe for the old (compat) versions of compatibility behaviour rows that
+ * compat_libc.c and compat_thread.c do not cover, plus __isnanf128@GLIBC_2.26.
  * Black-box: each old version is bound with .symver and called through a local name next to the default
  * one; only observable results are printed (no addresses, pids or times). Every output line starts with
  * the versioned name it observes. readdir's d_type is forced to DT_UNKNOWN in the ALTDIRFUNC callbacks
@@ -377,7 +377,7 @@ static void probe_isnanf128(void) {
         printf("__isnanf128@GLIBC_2.26 %s: %d | isnan: %d\n", n[i], isnanf128_226(v[i]), isnan(v[i]) ? 1 : 0);
 }
 
-/* ---- stime @GLIBC_2.2.5 (LG-1's started row): never sets the clock (skipped as root), NULL in a child ---- */
+/* ---- stime @GLIBC_2.2.5: never sets the clock (skipped as root), NULL in a child ---- */
 static void probe_stime(void) {
     if (geteuid() == 0) { printf("stime@GLIBC_2.2.5: skipped (root)\n"); return; }
     time_t now = time(NULL);

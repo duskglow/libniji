@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// XTASK-AFFECTED-DOCS-PATHS (D-X.35): a documentation file (rule 2) selects no tests by itself, only the always-run
+/// D-X.35: a documentation file (rule 2) selects no tests by itself, only the always-run
 /// checks and `cargo xtask static` (lab names, decision and compat ids, the register, trace). A file that code names
 /// as a path (`names_path`) selects what reads it: the test target, the owning crate's unit tests (a crate source),
 /// or the xtask unit tests (an xtask source). Known limit: a path assembled at run time (`format!("docs/{x}")`) is
@@ -10,12 +10,12 @@ use super::*;
 pub(super) fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
     sel.xtask_cmds.insert("static".to_string());
     let mut readers = path_readers(repo, f, sel);
-    // XTASK-AFFECTED-TOOL-TESTS: an operator tool that a test reaches without naming it selects the readers of the
+    // An operator tool that a test reaches without naming it selects the readers of the
     // path the test does name.
     for (_, _, via, why) in TOOL_REACH.iter().filter(|(dir, ext, _, _)| tool_reached(f, dir, ext)) {
         readers.extend(readers_of(repo, &format!("tools/{via}"), &format!("{f}: reached through tools/{via} ({why})"), sel));
     }
-    // WEBSITE-LIBNIJI-ORG (D-X.187): a file of the site's sources selects the site's own check (the whole build and
+    // D-X.187: a file of the site's sources selects the site's own check (the whole build and
     // its link check), and no test: the generator's suite is reached by that command, not named by a test.
     if f.starts_with(WEBSITE_DIR) {
         sel.xtask_cmds.insert("website".to_string());
@@ -33,7 +33,7 @@ pub(super) fn docs_readers(repo: &Repo, f: &str, sel: &mut Selection) {
 /// The code that names `f` as a path (`names_path`), selected: a test target, the owning crate's unit tests (a crate
 /// source), the xtask unit tests (an xtask source). Returns the readers' names for the note.
 ///
-/// XTASK-DOC-READERS (D-X.219): when only xtask code names `f` (no test target, no crate source), the xtask tests
+/// D-X.219: when only xtask code names `f` (no test target, no crate source), the xtask tests
 /// that read it ([`file_readers`], a scan at selection time) instead of the whole xtask suite; a scan that finds no
 /// test keeps the whole suite. A file another rule gives the whole suite to (`xtask_tests`) still gets it, and the
 /// FULL train runs it.
@@ -51,11 +51,11 @@ pub(super) fn path_readers(repo: &Repo, f: &str, sel: &mut Selection) -> Vec<Str
     readers_of(repo, f, &format!("{f}: the source names the file"), sel)
 }
 
-/// WEBSITE-LIBNIJI-ORG (D-X.187): the libniji.org site's sources. A change under it is docs (`docs_readers`) and
+/// D-X.187: the libniji.org site's sources. A change under it is docs (`docs_readers`) and
 /// selects `cargo xtask website`.
 pub(super) const WEBSITE_DIR: &str = "website/";
 
-/// XTASK-AFFECTED-TOOL-TESTS: operator tools under `tools/` (rule 2) that a test reaches at run time without naming
+/// Operator tools under `tools/` (rule 2) that a test reaches at run time without naming
 /// the file, so `names_path` cannot see them: `(directory or file, extension, the path the test names, why)`, the
 /// paths relative to `tools/` (written in full, this module's own text would name them and read as their reader). A
 /// changed file under the directory (direct children only) with that extension (`""`: any), or the file itself,
@@ -65,7 +65,7 @@ pub(super) const TOOL_REACH: [(&str, &str, &str, &str); 6] = [
     ("hottext/",".sh", "hottext", "a test lists the directory and reads every script; runner.sh's test runs canon_host.sh"),
     ("deb/copyright", "", "deb/system.sh", "system.sh stages it in the symbols-only run"),
     ("deb/system/", "", "deb/system.sh", "system.sh stages its configuration files in the symbols-only run"),
-    // AFFECTED-PACKAGING-LD: the packages' `libc.so`/`libm.so` linker scripts (manifest.tsv text rows) are packaging
+    // The packages' `libc.so`/`libm.so` linker scripts (manifest.tsv text rows) are packaging
     // data, not a link input of the products.
     ("deb/coexist/", "", "deb/check.sh", "manifest.py lint requires each text row's file; build.sh installs it in niji6-dev and check.sh compares the package's copy"),
     ("deb/system/", ".ld", "deb/check-system.sh", "manifest.py lint requires each text row's file; check-system.sh compares libc6-dev's copy"),
@@ -123,7 +123,7 @@ pub(super) fn names_path(text: &str, path: &str) -> bool {
     text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| l.match_indices(path).any(|(i, _)| at(&l[..i])))
 }
 
-/// XTASK-RECORD-READERS (D-X.209): the xtask tests a change under `records/` can reach, found by a scan of the xtask
+/// D-X.209: the xtask tests a change under `records/` can reach, found by a scan of the xtask
 /// sources ([`Repo::xtask_texts`]: `xtask/src` without this file's own tests, and `xtask/tests`) at selection time,
 /// never from a kept list, so a new reader is selected the day it is added.
 ///
@@ -154,7 +154,7 @@ pub(crate) struct XtaskReaders {
 }
 
 impl XtaskReaders {
-    /// XTASK-DOC-READERS (D-X.219): add `other`'s tests (a union; a test selected twice keeps its first why).
+    /// D-X.219: add `other`'s tests (a union; a test selected twice keeps its first why).
     pub(super) fn merge(&mut self, other: XtaskReaders) {
         for (k, why) in other.units {
             self.units.entry(k).or_insert(why);
@@ -336,13 +336,13 @@ pub(super) fn scan_items(code: &str) -> Vec<ScanItem> {
         .collect()
 }
 
-/// XTASK-RECORD-READERS: the scan (see [`XtaskReaders`]) over `texts`, `(path from the root, text)` of the xtask
+/// The records scan (see [`XtaskReaders`]) over `texts`, `(path from the root, text)` of the xtask
 /// sources.
 pub(crate) fn record_readers(texts: &[(String, String)]) -> XtaskReaders {
     reader_scan(texts, &names_records, "records/")
 }
 
-/// XTASK-DOC-READERS (D-X.219): the same scan for one file `path` (a doc or data file only xtask code names): an item
+/// D-X.219: the same scan for one file `path` (a doc or data file only xtask code names): an item
 /// reads it when its code names the path ([`names_path`]), so the reader modules, the tests that reach a reader through
 /// a helper and the integration targets that name the path or run a reading command are selected, as for records/.
 pub(crate) fn file_readers(texts: &[(String, String)], path: &str) -> XtaskReaders {

@@ -1,6 +1,5 @@
 /* p_nss: an `ls -l`/`id`-shaped program: repeated user and group lookups, so the name-service
-   cache's attach (second lookup), validation and hit paths are traced into the hot-text list
-   (NSCACHE-SECOND-LOOKUP). */
+   cache's attach (second lookup), validation and hit paths are traced into the hot-text list. */
 #include <grp.h>
 #include <pwd.h>
 #include <stdio.h>

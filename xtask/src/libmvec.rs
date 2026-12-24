@@ -1,5 +1,5 @@
-//! `libmvec.so.1` and `libmvec.a`, the vector math library (SYS-LIBMVEC, ledger M-0/M-1,
-//! plan/package-parity-audit.md row 2), built by `cargo xtask so` after `libm.so.6`.
+//! `libmvec.so.1` and `libmvec.a`, the vector math library, built by `cargo xtask so`
+//! after `libm.so.6`.
 //!
 //! **Generated from `spec/abi/versions.tsv`, nothing hand-listed.** The exports are the table's
 //! `libmvec.so.1` rows (216 `_ZGV*` names at `GLIBC_2.22` and `GLIBC_2.35`), each at its row's
@@ -15,8 +15,8 @@
 //! and a `.symver` per export names the clone. If the compiler's lane count for an ISA differed from
 //! the table's, the `.symver` would name an undefined clone and the build fails.
 //!
-//! Each lane is the scalar function's result: libmvec's results are libm's, bit for bit (the
-//! accuracy bound of the vector variants is looser; SYS-LIBMVEC's decision record, still to be written).
+//! Each lane is the scalar function's result: libmvec's results match libm's bit for bit
+//! (tighter than the vector variants' accuracy bound).
 //!
 //! **The check** is [`crate::placeholders::product_errors`] (soname, `DT_NEEDED libc.so.6`, version
 //! definitions, every defined dynamic symbol against the table), plus `DT_NEEDED libm.so.6`.
@@ -216,7 +216,7 @@ pub fn build(root: &Path, release: &Path, work: &Path, cc: &str, ar: &str, cdebu
 mod tests {
     use super::*;
 
-    // no spec clause: decoding the vector function ABI names (SYS-LIBMVEC).
+    // no spec clause: decoding the vector function ABI names.
     #[test]
     fn names_decode_to_isa_lanes_parameters_and_scalar() {
         assert_eq!(parse("_ZGVbN2v_sin"), Some(Variant { isa: 'b', lanes: 2, params: "v".into(), scalar: "sin".into() }));
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(parse("sin"), None);
     }
 
-    // no spec clause: the element type is the register width over the lanes (SYS-LIBMVEC).
+    // no spec clause: the element type is the register width over the lanes.
     #[test]
     fn the_element_type_follows_width_over_lanes() {
         let t = |n: &str| parse(n).map(|v| element(&v));
@@ -246,7 +246,7 @@ mod tests {
         }
     }
 
-    // no spec clause: one wrapper per scalar function, one symbol version per export (SYS-LIBMVEC).
+    // no spec clause: one wrapper per scalar function, one symbol version per export.
     #[test]
     fn the_source_has_one_wrapper_per_function_and_one_symver_per_export() {
         let p = plan_of(&[("_ZGVbN2v_sin", "GLIBC_2.22"), ("_ZGVeN8v_sin", "GLIBC_2.22"), ("_ZGVbN4vvv_sincosf", "GLIBC_2.22"), ("_ZGVdN8vv_atan2f", "GLIBC_2.35")]);

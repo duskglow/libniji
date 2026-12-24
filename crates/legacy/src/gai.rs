@@ -412,8 +412,8 @@ const ENTRY_WORDS: usize = ENTRY_BYTES.div_ceil(8);
 /// `gai.conf`, read once (or again when it changes, with `reload yes`). Its three tables
 /// (precedence, label, scopev4) are held in atomics, read and written under the file's lock: a
 /// table's first [`INLINE_ENTRIES`] entries in `inline`, the rest in `more`
-/// ([`ENTRY_WORDS`] words each, table after table), so a table has no limit but memory
-/// (CONFIG-TABLES-GROWTH). The chunks only grow and never move.
+/// ([`ENTRY_WORDS`] words each, table after table), so a table has no limit but memory. The
+/// chunks only grow and never move.
 pub struct GaiConf {
     file: Watched,
     /// `reload yes` in the file read last: read before the lock, so it is its own atomic.

@@ -1,5 +1,5 @@
 /* The built-in charset names of libniji's iconv(3) (crates/core/src/iconv/mod.rs, `builtin_names`), listed by
- * `iconv -l` beside the installed charmaps (UTIL-7). The core test `iconv_listing_names_match_the_builtins`
+ * `iconv -l` beside the installed charmaps. The core test `iconv_listing_names_match_the_builtins`
  * (crates/core/tests/iconv_cmd_names.rs) fails when this list and the library's table differ. */
 static const char *const BUILTIN_NAMES[] = {
     "BIG5", "BIG-5", "BIG-FIVE", "BIGFIVE", "CN-BIG5", "CP950",

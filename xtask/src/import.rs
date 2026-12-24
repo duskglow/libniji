@@ -1,4 +1,4 @@
-//! The products manifest and the products import (CI-PRODUCTS-ONCE, D-27.82, a cache trust boundary).
+//! The products manifest and the products import (D-27.82, a cache trust boundary).
 //!
 //! Every finished product build (`so::run_so_as`) writes [`MANIFEST`] into `target/niji`, last: the build tag of the
 //! sources (`so::build_tag`), the commit ([`commit_of`]), the toolchain ([`toolchain`]: the compilers, linkers and
@@ -398,7 +398,7 @@ mod tests {
         d
     }
 
-    // no spec clause (tooling: the products import, CI-PRODUCTS-ONCE)
+    // no spec clause (tooling: the products import)
     #[test]
     fn manifest_round_trip() {
         let e = vec![Entry::File { path: "a".into(), sha: "f".repeat(64) }, Entry::Link { path: "b".into(), target: "a".into() }];

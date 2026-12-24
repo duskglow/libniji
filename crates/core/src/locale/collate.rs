@@ -58,7 +58,7 @@ static ASCII_POOL: [AsciiSlot; ASCII_SLOTS] = [const {
     }
 }; ASCII_SLOTS];
 
-/// Lead bytes per catalog whose `extramb` list gets an index (PERF-STRCOLL-ELEMENTS, D-4.51).
+/// Lead bytes per catalog whose `extramb` list gets an index (D-4.51).
 const LEAD_SLOTS: usize = 16;
 /// The shortest list worth an index: a shorter one is walked.
 const LEAD_MIN: usize = 8;
@@ -78,7 +78,7 @@ struct LeadIndex {
     at: [AtomicU16; 257],
 }
 
-/// One catalog's precomputed tables (STRCOLL-1 D-4.30, STRCOLL-CTEXT D-4.37).
+/// One catalog's precomputed tables (D-4.30, D-4.37).
 #[derive(Debug)]
 pub struct AsciiSlot {
     /// Per ASCII byte: `start << 8 | count` of its first-level weights in `weightmb`, or
@@ -89,22 +89,22 @@ pub struct AsciiSlot {
     /// first-level unit), [`UNIT_END`] (the terminator) or [`UNIT_SLOW`] (the general path: more
     /// units, a contraction, a backward or positional rule, a non-ASCII byte, one level only).
     /// [`UNIT_LOOK`] marks a byte whose contractions all continue with a non-ASCII byte
-    /// (STRCOLL-2, D-4.37): its units hold when the next byte is ASCII.
+    /// (D-4.37): its units hold when the next byte is ASCII.
     unit: [AtomicU32; 256],
     /// No ASCII byte's `unit` is [`UNIT_SLOW`] (set once the table is filled): a shared prefix
     /// then needs the general path only if it holds a non-ASCII byte.
     ascii_fast: AtomicBool,
-    /// Per byte, for [`decide_first_flag`] (STRCOLL-4, D-4.37): `0x100 | u` where the byte's
+    /// Per byte, for [`decide_first_flag`] (D-4.37): `0x100 | u` where the byte's
     /// `unit` entry is plain (one to [`UNIT_MAX`] units, no flag) with first unit `u` and
     /// `ascii_fast` holds; 0 (no decision at this byte) otherwise. Written after `ascii_fast`,
     /// so a reader meets 0 or the final value: both correct.
     rank: [AtomicU16; 256],
-    /// The tables above are filled (STRCOLL-START, D-4.37): they are filled at the first
+    /// Whether the tables above are filled (D-4.37): populated at the first
     /// comparison that needs them ([`Collate::warm`]), not when the catalog is loaded, so a
     /// process that never collates (`setlocale(LC_ALL, "")` at every program start) pays
     /// only the slot claim.
     ready: AtomicBool,
-    /// Per lead byte with an `extramb` list (PERF-STRCOLL-ELEMENTS, D-4.51): 0 = not looked at
+    /// Per lead byte with an `extramb` list (D-4.51): 0 = not looked at
     /// yet, `k + 1` = indexed in `lead[k]`, [`LEAD_WALK`] = walked from the start. Built at the
     /// first element of that lead byte, published after its index (Release).
     lead_map: [AtomicU8; 256],
@@ -130,7 +130,7 @@ const UNIT_MAX: u32 = 3;
 
 /// What a compiled `LC_COLLATE` holds.
 #[derive(Clone, Copy, Debug)]
-#[allow(clippy::large_enum_variant)] // the ASCII table lives in a pool (STRCMP-FIXED)
+#[allow(clippy::large_enum_variant)] // the ASCII table lives in a pool
 pub enum Collation {
     /// No rules: strings order by code point (bytes in the multibyte form).
     CodePoint,
@@ -152,10 +152,9 @@ pub struct Collate {
     extrawc: &'static [u8],
     indirectwc: &'static [u8],
     /// The first-level weights of each ASCII byte as `first_level` would find them, precomputed
-    /// once per catalog in [`ASCII_POOL`] (STRCOLL-1, D-4.30): `start << 8 | count` in `weightmb`,
+    /// once per catalog in [`ASCII_POOL`] (D-4.30): `start << 8 | count` in `weightmb`,
     /// or [`ASCII_SLOW`]; `None` (every byte takes the general path) when the pool is full. A
-    /// reference, not an inline table, so that copying a `Locale` (every regcomp does) costs 8
-    /// bytes instead of 512 (STRCMP-FIXED).
+    /// reference, not an inline table, so copying a `Locale` costs 8 bytes instead of 512.
     ascii1: Option<&'static AsciiSlot>,
     /// The category, for the items read rarely: `_NL_COLLATE_COLLSEQMB` (the collation-sequence
     /// value of each byte, `u8[256]`) and `_NL_COLLATE_COLLSEQWC` (that of each code point, a
@@ -969,7 +968,7 @@ trait KeySink {
     fn unit(&mut self, u: u32);
 }
 
-/// The whole key of `s` under `c` in one pass (STRXFRM-EN), into `sink`; its last unit is
+/// The whole key of `s` under `c` in one pass, into `sink`; its last unit is
 /// returned (`None`: no units). The units are exactly those of [`key`] before the final-separator
 /// rule; the difference is the cost: the string's elements are found once (not once per level
 /// and visit) and each level is a plain walk over them. `Err(())` (nothing put) if the elements
@@ -1090,7 +1089,7 @@ fn advance<T: Text>(c: &Collate, cur: &mut usize) -> Weights {
     w
 }
 
-/// The whole key of `s` under `c` in one pass (STRXFRM-EN): unit `i` of the key goes to
+/// The whole key of `s` under `c` in one pass: unit `i` of the key goes to
 /// `put(i, unit)`, and the key's length is returned. The units are exactly those of [`key`],
 /// except that a dropped final separator is put too (at the returned length). `None` (nothing
 /// put) if the elements cannot be kept: use [`key`] then.
@@ -1114,7 +1113,7 @@ pub fn key_each<T: Text>(c: &Collate, s: T, put: impl FnMut(usize, u32)) -> Opti
     Some(sink.1 - usize::from(last == Some(1)))
 }
 
-/// The bytes the reference's `strxfrm` writes for one wide weight unit (COLLATE-STRXFRM-DA-WEIGHT):
+/// The bytes the reference's `strxfrm` writes for one wide weight unit:
 /// the UTF-8 form of a unit from 0x80 on (so 0x97 is `c2 97`, as in da_DK.UTF-8's long-string
 /// keys), the byte itself below that; a unit that is not a scalar value stays one byte, 255.
 #[inline(always)]
@@ -1149,7 +1148,7 @@ pub fn key_bytes(c: &Collate, s: &[u8], out: &mut [u8]) -> Option<usize> {
             }
             // Weights are one to three bytes (en_US: two at the first level, one at the middle
             // ones, two or three at the position level): a checked store per byte beats a
-            // memcpy call (measured, STRXFRM-EN). Bytes past `out` are counted, not written.
+            // memcpy call. Bytes past `out` are counted, not written.
             for &b in w.data.get(w.start..w.start.saturating_add(w.count)).unwrap_or_default() {
                 if let Some(o) = self.0.get_mut(self.1) {
                     *o = b;
@@ -1169,7 +1168,7 @@ pub fn key_bytes(c: &Collate, s: &[u8], out: &mut [u8]) -> Option<usize> {
         }
     }
     /// No room at all (`strxfrm(NULL, s, 0)`, the measuring call): the key's length only, each
-    /// element's weights counted at once instead of stored byte by byte (STRXFRM-3).
+    /// element's weights counted at once instead of stored byte by byte.
     struct Count(usize);
     impl KeySink for Count {
         #[inline(always)]
@@ -1382,7 +1381,7 @@ fn prefix_slow(slot: Option<&AsciiSlot>, t: &[AtomicU32; 256], prefix: &[u8]) ->
 }
 
 /// Whether any byte of `p` is non-ASCII (bit 7 set): whole words, the last one overlapping
-/// the one before it (a short prefix costs one or two loads, STRCOLL-3).
+/// the one before it (a short prefix costs one or two loads).
 #[inline]
 fn any_high(p: &[u8]) -> bool {
     const HIGH: u64 = 0x8080_8080_8080_8080;
@@ -1398,8 +1397,8 @@ fn any_high(p: &[u8]) -> bool {
     p.iter().fold(0u8, |m, &x| m | x) >= 0x80
 }
 
-/// `strcoll`'s decision at the first differing bytes, without reading further (STRCOLL-3,
-/// D-4.37 amendment): the strings share `prefix` (no terminator in it) and then hold the bytes
+/// `strcoll`'s decision at the first differing bytes, without reading further
+/// (D-4.37): the strings share `prefix` (no terminator in it) and then hold the bytes
 /// `x` and `y`, the first where they differ or both terminators. Byte-identical strings are
 /// equal. Otherwise the order is decided here only in the common case [`compare_stream`] would
 /// decide at its first step: no shared byte the table leaves to the general path, and `x` and
@@ -1411,7 +1410,7 @@ pub fn decide_first(c: &Collate, prefix: &[u8], x: u8, y: u8) -> Option<core::cm
     decide_first_flag(c, any_high(prefix), x, y)
 }
 
-/// [`decide_first`] with the prefix's test already made (STRCOLL-4): `high` is whether a
+/// [`decide_first`] with the prefix's test already made: `high` is whether a
 /// shared byte (or `x`) is non-ASCII - `strcoll`'s kernel reports it from the blocks it loaded.
 /// Counting `x` changes nothing: a non-ASCII `x` has no [`AsciiSlot::rank`] (no decision).
 /// The decision is [`decide_first`]'s, from [`AsciiSlot::rank`]: both bytes plain with
@@ -1456,7 +1455,7 @@ fn unit_order(x: u32, y: u32) -> Option<core::cmp::Ordering> {
     }
 }
 
-/// `strcoll`'s single pass over two C strings (STRCOLL-CTEXT, STRCOLL-2; D-4.37): both start with
+/// `strcoll`'s single pass over two C strings (D-4.37): both start with
 /// `prefix` (no terminator in it; found by a word-wise kernel), and `a` and `b` give each
 /// string's next byte after it (0 = the terminator, after which neither is called again). Byte-identical
 /// strings are equal (read to the end only while equal). Otherwise the first levels are compared unit by unit from

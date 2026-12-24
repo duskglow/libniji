@@ -1,4 +1,4 @@
-/* Class nonshared: the `atexit` member of libc_nonshared.a (DL-LIBC-NONSHARED, D-27.28).
+/* Class nonshared: the `atexit` member of libc_nonshared.a (D-27.28).
  *
  * `atexit` is not in libc.so.6's ABI: a program or shared object linked through the installed
  * `libc.so` script takes this member from the archive, so the function is linked into the

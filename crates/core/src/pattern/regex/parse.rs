@@ -2,7 +2,7 @@
 //! (`RE_*`, `<regex.h>`), into a tree. Errors are the `regcomp` codes.
 //!
 //! The tree is an arena ([`Parsed::nodes`]) in which every node comes after its children, and
-//! no pass over it recurses without a bound (D-14 pending record REGCOMP-DEEP-NESTING-2-1): the
+//! no pass over it recurses without a bound: the
 //! parser keeps its open groups on an explicit stack, the facts the compiler needs about a node
 //! (whether it can match the empty string, the groups it holds) are computed as the node is
 //! added, `hide_subpatterns` walks with an explicit stack, and the compiler recurses only to a
@@ -811,7 +811,7 @@ impl<'a> Parser<'a> {
                 return Ok(node);
             }
             // A repetition of an anchor (ERE `^*`, `x$+`, `(^){2}` written `^{2}`) is REG_BADRPT where the
-            // syntax rejects repetition operators without an operand (#1783).
+            // syntax rejects repetition operators without an operand (D-14.19).
             if matches!(at(&self.nodes, node).node, Node::Assert(Assert::Bol | Assert::Eol)) && self.has(s::CONTEXT_INVALID_OPS) {
                 return Err(ReError::BadRpt);
             }
@@ -913,8 +913,7 @@ fn hide_subpatterns(p: &mut Parsed) -> Result<(), ReError> {
         return Ok(());
     }
     // The pattern has back-references: a repetition holding groups is not weighed on its own (a
-    // back-reference sees the group as the subexpressions alone select it, the owner's ruling of
-    // 2026-10-04 and the POSIX reading of `(a*)*\1`).
+    // back-reference sees the group as the subexpressions alone select it, per POSIX for `(a*)*\1`).
     let brefs = p.brefs != 0;
     let ix = |id: u32| usize::try_from(id).unwrap_or(usize::MAX);
     // Per node: the hidden group wrapping it (0: none). Per subexpression: its group.
@@ -941,7 +940,7 @@ fn hide_subpatterns(p: &mut Parsed) -> Result<(), ReError> {
         let (body, alt, rep) = (how & BODY != 0, how & ALT != 0, how & REP != 0);
         let wrapped = match it.node {
             // A group-free repetition that is another repetition's whole operand (`a**`, `a*?*`)
-            // is not weighed on its own (FUZZ-REGEX-TIMEOUTS-3, D-14.8): the outer repetition's
+            // is not weighed on its own (D-14.8): the outer repetition's
             // hidden group fixes the stack's span, and how a group-free stack splits that span
             // into iterations changes no later subexpression. Left unwrapped, the stack's scopes
             // are group-free and share one empty-iteration level (program.rs `chain_shared`).

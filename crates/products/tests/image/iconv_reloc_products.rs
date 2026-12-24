@@ -1,11 +1,11 @@
-//! The built-in iconv tables cost a process nothing at load (ICONV-CJK-STARTUP): the CJK
+//! The built-in iconv tables cost a process nothing at load: the CJK
 //! descriptors (`niji::iconv::cjk_tables`) and the built-in name table (`niji::iconv::NAME_ROWS`,
 //! `NAME_BYTES`) hold offsets, never addresses, so `libc.so.6` has no dynamic relocation inside
 //! them, and no relocated word (e.g. a compiler lookup table of descriptor addresses) points into
-//! them. A pointer in one of them is one `R_X86_64_RELATIVE` per row that every dynamic program
-//! applies at start, whether it converts or not (snapshot 2026-11-21.6: 71 of them, +1,408
-//! instructions per start). A static program that only writes wide characters to `stderr` links
-//! none of the CJK codecs (D-6.21). Needs `cargo xtask so` and `readelf`; without either it skips.
+//! them. A pointer in one of them would add one `R_X86_64_RELATIVE` per row that every dynamic
+//! program applies at start, whether it converts or not. A static program that only writes wide
+//! characters to `stderr` links none of the CJK codecs (D-6.21). Needs `cargo xtask so` and
+//! `readelf`; without either it skips.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 #[path = "../../../core/tests/support/skip_note.rs"]
 mod skip_note;
@@ -48,9 +48,8 @@ fn iconv_tables_have_no_load_relocations() {
     let inside = |a: u64| objs.iter().find(|(_, s, e)| (*s..*e).contains(&a)).map(|(n, _, _)| n.as_str());
     // A `.got` slot holds one table's address once, whatever its row count: the non-LTO (dev)
     // profile keeps the crate's statics preemptible-looking and reads them through
-    // `add sym@GOTPCREL(%rip)`, which the linker cannot rewrite in a shared object (ICONV-CJK-STARTUP:
-    // `builtin` on `NAME_BYTES`, and the same for about 20 other statics of that build, e.g.
-    // `locale::classes::C_TABLE`). The release profile (fat LTO) has no such slot. Not a per-row
+    // `add sym@GOTPCREL(%rip)`, which the linker cannot rewrite in a shared object (e.g.
+    // `NAME_BYTES` and `locale::classes::C_TABLE`). The release profile (fat LTO) has no such slot. Not a per-row
     // cost and not what this check bounds, so `.got` words are left out of "points into".
     let mut got = 0..0;
     for line in readelf("-SW", &so).lines() {

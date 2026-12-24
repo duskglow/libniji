@@ -1,4 +1,4 @@
-//! The report of an ignored file (D-X.254, TRUSTED-FILES-DESIGN section 5): `niji::trust_report`
+//! The report of an ignored file (D-X.254): `niji::trust_report`
 //! against a datagram socket of the test's own and a private marker directory. Child processes are
 //! this binary run again (`NIJI_TEST_TR_CASE`). no spec clause (RFC 3164 for the record's shape).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]

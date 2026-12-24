@@ -260,7 +260,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 
 #[cfg(test)]
 mod tests {
-    //! no spec clause: Appendix C.13's table format (SL-HEADERS slice 3); each test breaks one rule of the check.
+    //! no spec clause: Appendix C.13's table format; each test breaks one rule of the check.
     use super::*;
 
     const VIS: &str = "header\tname\tkind\tconfigs\n-\tlinux\tmacro\t*\nmath.h\tM_PI\tmacro\t*\nmath.h\tFP_NAN\tenumerator\t*\nstdio.h\tFILE\ttypedef\t*\nstdio.h\tfopen\tfunction\t*\nstdio.h\tstdin\tobject\t*\nstdio.h\tP_tmpdir\tmacro\t*\nstdint.h\tINT64_MAX\tmacro\t*\nsys/stat.h\tstat\tstruct\t*\n";

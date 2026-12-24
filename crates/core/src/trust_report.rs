@@ -1,4 +1,4 @@
-//! The report of a file libniji refused to trust (D-X.254, TRUSTED-FILES-DESIGN section 5): one
+//! The report of a file libniji refused to trust (D-X.254): one
 //! RFC 3164 datagram, `<PRI>niji-trust[PID]: ignored FILE (REASON) for PROGRAM`, sent once per
 //! file version. The loader (its own raw calls, libc not yet up) and libc use this one function.
 //!
@@ -14,7 +14,7 @@
 //! group or other permission: no other user can then create, link, rename or remove a name in it,
 //! so one check covers every marker. A dropped record leaves no marker and frees its table key:
 //! the next load reports again. Each name is bounded; the number of markers is not (one per
-//! reported version) and tmpfs clears them at boot (R5 of TRUSTED-FILES-DESIGN section 8).
+//! reported version) and tmpfs clears them at boot.
 //! A secure process makes no marker and prints nothing. Nothing is sent while a seccomp filter is
 //! active (the `Seccomp:` line of procfs, [`crate::system::seccomp_mode`]): a filter that kills
 //! on `socket` would turn a report into a crash.

@@ -18,7 +18,7 @@
 //!
 //! The limit is process-wide and permanent, so each case runs in a re-executed child that
 //! calibrates the limit from its own size. `s12_stdio_clauses.rs` has no `RLIMIT_AS` case.
-#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::cast_possible_truncation, missing_docs)]
 
 use core::ptr::null_mut;
@@ -320,8 +320,7 @@ const RAN: &str = "enomem-stream case ran: ";
 
 /// Run `body` in a re-executed child and require exit 0. The child is started with
 /// `--include-ignored` and must print [`RAN`]: a child whose libtest filtered out or ignored the
-/// test runs nothing and exits 0, which once made an `#[ignore]`d case look like an intermittent
-/// pass (MEMSTREAM-FERROR-INTERMITTENT).
+/// test runs nothing and exits 0, which would make an `#[ignore]`d case look like a pass.
 fn run(name: &'static str, body: fn() -> i32) {
     if std::env::var("NIJI_ENOMEM_STREAM").is_ok_and(|v| v == name) {
         use std::io::Write as _;

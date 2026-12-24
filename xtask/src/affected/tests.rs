@@ -12,11 +12,11 @@ fn opts(args: &[&str]) -> Result<Opts, String> {
     parse_args(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), "origin/main".into())
 }
 
-// XTASK-AFFECTED-EXPLICIT: no default mode. Without --list or --run there is no mode (main exits 2 with USAGE; the
-// binary's exit status is checked in xtask/tests/affected_mode.rs); --replay needs neither; both together are refused.
+// No default mode: without --list or --run there is no mode (main exits 2 with USAGE; the binary's exit status is
+// checked in xtask/tests/affected_mode.rs); --replay needs neither; both together are refused.
 #[test]
 fn affected_requires_list_or_run() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-EXPLICIT).
+    // Trace: no spec clause (test-harness tooling).
     assert_eq!(opts(&[]).unwrap().mode(), None);
     assert_eq!(opts(&["--base", "origin/next", "--tier", "direct", "--files", "docs/plants.md"]).unwrap().mode(), None);
     assert_eq!(opts(&["--list"]).unwrap().mode(), Some(Mode::List));
@@ -27,10 +27,10 @@ fn affected_requires_list_or_run() {
     assert!(USAGE.contains("--list") && USAGE.contains("--run") && !USAGE.contains('\n'), "{USAGE}");
 }
 
-// XTASK-AFFECTED-EXPLICIT: --run hands the selection to the runner, --list does not.
+// --run hands the selection to the runner; --list does not.
 #[test]
 fn affected_run_runs_the_selection_and_list_does_not() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-EXPLICIT).
+    // Trace: no spec clause (test-harness tooling).
     for (flag, want_runs) in [("--run", 1), ("--list", 0)] {
         let o = opts(&["--files", "docs/plants.md", flag]).unwrap();
         let mut runs = 0;
@@ -49,12 +49,12 @@ fn affected_run_runs_the_selection_and_list_does_not() {
     assert_eq!(execute(&root(), &o, Mode::Run, &mut fail).unwrap_err(), "a selected test failed");
 }
 
-// REPEAT-BUILD-ONCE: `--run --repeat 3` hands the selection to the runner three times, numbered 1, 2, 3 (run 1
-// builds, the later runs reuse it: `run_selection` keys its build on the number); a failed run fails the command
-// and is named by its number; without --repeat the runner runs once, as run 1.
+// `--run --repeat 3` hands the selection to the runner three times, numbered 1, 2, 3 (run 1 builds, later runs
+// reuse it via the run index); a failed run fails the command and is named by number; without --repeat it runs
+// once as run 1.
 #[test]
 fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
-    // Trace: no spec clause (test-harness tooling; REPEAT-BUILD-ONCE).
+    // Trace: no spec clause (test-harness tooling).
     for (args, want) in [(&["--files", "docs/plants.md", "--run", "--repeat", "3"][..], vec![1, 2, 3]), (&["--files", "docs/plants.md", "--run"][..], vec![1])] {
         let o = opts(args).unwrap();
         let mut runs = Vec::new();
@@ -76,8 +76,8 @@ fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
     assert_eq!(e, "repeat: 1 of 3 runs failed (runs 2)");
     // Only run 1 writes the log every reader of `target/affected.log` reads.
     assert_eq!((run_log_name(1).as_str(), run_log_name(2).as_str()), ("affected.log", "affected.run2.log"));
-    // What `run_selection` does in each run: run 1 builds the products a selection needs and runs the checks; the
-    // later runs build nothing and check nothing (the premise: every run rebuilt the traced products).
+    // Run 1 builds the products a selection needs and runs the checks; later runs build and check nothing, reusing
+    // the traced products from run 1.
     assert!(builds_in_run(1, true) && !builds_in_run(1, false) && checks_in_run(1));
     for run in [2, 3, MAX_REPEAT] {
         assert!(!builds_in_run(run, true) && !checks_in_run(run), "run {run} rebuilds or rechecks");
@@ -94,19 +94,19 @@ fn repeat_runs_the_selection_n_times_and_names_a_failed_run() {
     assert_eq!(opts(&["--repeat", "5", "--run"]).unwrap().repeat, Some(5));
 }
 
-// TOOLS-7 (1): a failed step's FULL output lands in target/<name> (only that step's, not earlier steps'), and a
-// stale file from an earlier run is replaced; a passing step leaves its (short) output there too.
+// A failed step's FULL output lands in target/<name> (only that step's, not earlier steps'), and a stale file from
+// an earlier run is replaced; a passing step leaves its (short) output there too.
 #[test]
 fn skipped_lines_are_counted_with_their_repeats() {
-    // Trace: no spec clause (test-harness reporting; TEST-SILENT-SKIPS).
+    // Trace: no spec clause (test-harness reporting).
     let log = "SKIPPED a: no cc\n  SKIPPED b: no msgfmt (x2)\nSKIPPED lines: 9 (x)\nskipped: old\nSKIPPED (as wanted): no cc\n";
     assert_eq!(count_skips(log), 3);
 }
 
 #[test]
 fn near_edge_lines_from_every_step_reach_the_summary_once() {
-    // Trace: no spec clause (test-harness reporting; HOT-TEXT-COUNTS-ON-PASS). The fixture holds a bound forced
-    // near its edge in the nextest summary (twice, from two steps) and a layout bin 56 bytes under its budget.
+    // Trace: no spec clause (test-harness reporting). The fixture holds a bound forced near its edge in the nextest
+    // summary (twice, from two steps) and a layout bin 56 bytes under its budget.
     let count = "WARN near the edge (under 1% headroom): COUNT h: t [x]: 13100 of 13182 (headroom 82, 0.62%)";
     let bin = "WARN near the edge (under 1% of a 65536-byte window left): window bin 0: 64456 bytes of 64512 (headroom 56)";
     let log = format!("noise\n  {count}\nlayout: WINDOW-BIN-BYTES:   {bin}\n  {count}\nCOUNT h: t [far]: 5 of 100 (headroom 95, 95.00%)\n");
@@ -133,8 +133,8 @@ fn step_saving_keeps_the_whole_output_of_the_failed_step() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// GATE-BOUNDED-PARALLEL: a step that marks `own` and waits for `other`, within an iteration budget (a hang guard,
-/// not a time bound); it fails unless the other step ran at the same time, then exits `rc`.
+/// Step that marks `own` and waits for `other`, within an iteration budget (a hang guard, not a time bound); it
+/// fails unless the other step runs concurrently, then exits `rc`.
 fn rendezvous(own: &str, other: &str, rc: u8) -> Command {
     let mut c = Command::new("sh");
     c.args(["-c", &format!("echo out-{own}; touch {own}; i=0; while [ ! -f {other} ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done; [ -f {other} ] || exit 9; exit {rc}")]);
@@ -146,7 +146,7 @@ fn rendezvous(own: &str, other: &str, rc: u8) -> Command {
 // log kept.
 #[test]
 fn the_products_and_the_xtask_tests_run_side_by_side_with_their_own_verdicts_and_logs() {
-    // Trace: no spec clause (gate tooling; GATE-BOUNDED-PARALLEL, AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     for (prc, trc) in [(0u8, 0u8), (1, 0), (0, 1)] {
         let root = std::env::temp_dir().join(format!("xtask-beside-{}-{prc}{trc}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -177,12 +177,12 @@ fn wait_for(file: &str, rc: u8) -> String {
     format!("i=0; while [ ! -f {file} ] && [ $i -lt 3000 ]; do sleep 0.01; i=$((i+1)); done; [ -f {file} ] || exit {rc}")
 }
 
-// AFFECTED-LAYOUT-ROWS-2: a step starts only after the steps it needs have ended, a step that needs none runs
-// beside them, and the run's log and console read in the steps' order whatever order they end in; a step that
-// needs a later one fails instead of hanging the run.
+// A step starts only after the steps it needs have ended, a step that needs none runs beside them, and the run's
+// log and console read in step order whatever order they finish in; a step needing a later one fails rather than
+// hanging the run.
 #[test]
 fn steps_start_after_the_steps_they_need_and_read_in_their_order() {
-    // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     let root = std::env::temp_dir().join(format!("xtask-steps-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("target")).unwrap();
@@ -293,11 +293,11 @@ fn a_step_that_reads_the_products_waits_for_every_step_that_writes_them() {
     assert_eq!(tail, [LAYOUT_CHECK, "static"]);
 }
 
-// AFFECTED-LAYOUT-ROWS-2: two steps that run test-group binaries never run at once (a nextest group orders its
-// tests within one run only), while a step outside the groups runs beside them.
+// Two steps that run test-group binaries never run at once (a nextest group orders its tests within one run only),
+// while a step outside the groups runs beside them.
 #[test]
 fn two_test_group_steps_never_run_at_once() {
-    // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     let root = std::env::temp_dir().join(format!("xtask-groups-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("target")).unwrap();
@@ -313,11 +313,11 @@ fn two_test_group_steps_never_run_at_once() {
     let _ = fs::remove_dir_all(&root);
 }
 
-// GATE-CI-OVERLAP: a step that runs only after steps that ended ok is not run when one of them failed, one at a time
-// or side by side: the run fails, the failed step keeps the only FAIL line, and a step that needs nothing still runs.
+// A step that runs only after steps that ended ok is skipped when one of them fails, one at a time or side by side:
+// the run fails, the failed step keeps the only FAIL line, and an independent step still runs.
 #[test]
 fn a_step_needing_a_failed_step_is_not_run() {
-    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    // Trace: no spec clause (gate tooling).
     let root = std::env::temp_dir().join(format!("xtask-needs-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("target")).unwrap();
@@ -340,17 +340,15 @@ fn a_step_needing_a_failed_step_is_not_run() {
     let _ = fs::remove_dir_all(&root);
 }
 
-// GATE-CI-OVERLAP: the escalated FULL run's plan runs every check the serial gate ran (clippy, each of `cargo xtask
-// test`'s steps, the cheap steps when asked, each validation self-test), each once; the first pass waits for the
-// products and the test build, every other step that runs or reads products (the validation self-tests too) for the
-// products, the native pass for the test build too. Only the steps that run no test (clippy, status, the validation
-// self-tests) are niced beside others; a step that runs tests runs at the gate's priority (tests set and read their
-// own), and one step at a time nothing is niced. A niced and a direct step of the plan
-// run the given program with their arguments (`nice` runs that program, not itself), and the program the gate
-// gives, this binary, runs under `nice`.
+// The escalated FULL run's plan runs every gate check (clippy, each of `cargo xtask test`'s steps, cheap steps when
+// requested, each validation self-test) once; the first pass waits for products and the test build, every other
+// product-reading step (including validation self-tests) waits for products, and the native pass waits for the test
+// build too. Only non-test steps (clippy, status, validation self-tests) are niced beside others; test-running steps
+// keep the gate's priority (tests read/set their own), and nothing is niced when running serially. Both niced and
+// direct steps run the configured program with its arguments, including this binary under `nice`.
 #[test]
 fn the_full_plan_runs_every_gate_step_once_after_what_it_needs() {
-    // Trace: no spec clause (gate tooling; GATE-CI-OVERLAP).
+    // Trace: no spec clause (gate tooling).
     let args = |s: &RunStep<'_>| s.cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
     let name = |s: &RunStep<'_>| args(s).last().cloned().unwrap_or_default();
     let exe = Path::new("/bin/echo");
@@ -459,13 +457,12 @@ fn a_step_that_runs_tests_refuses_conditions_other_than_its_gates() {
     assert!(own.iter().all(|(_, v)| !v.is_empty()), "{own:?}");
 }
 
-// AFFECTED-LAYOUT-ROWS-2: the binaries of the nextest test groups are read from the grouped overrides; any other
-// form of a grouped filter (a test name, a pattern) gives none, so no test step runs beside another; a unit-test
-// binary is the crate's name with `_`. PRODUCTS-AREA-BINARIES leg 3: a whole area binary is grouped as
-// `binary_id(<package>::<area>)`, and each of its modules is then in the group.
+// Nextest test-group binaries are read from grouped overrides; any other grouped filter form (a test name or
+// pattern) yields none so test steps do not overlap; a unit-test binary uses the crate's name with `_`. A whole
+// area binary is grouped as `binary_id(<package>::<area>)`, placing each of its modules in the group.
 #[test]
 fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
-    // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     let live = test_group_binaries(&read(&root().join(".config/nextest.toml"))).expect("the live grouped filters are binary names");
     let pkg = crate::products_area::PACKAGE;
     assert!(live.contains(&format!("{pkg}::system")) && !live.contains("aio_products"), "{live:?}");
@@ -499,12 +496,11 @@ fn the_test_group_binaries_come_from_the_grouped_overrides_or_none() {
     assert!(in_test_group(None, "niji", false, &["x"]));
 }
 
-// AFFECTED-LAYOUT-ROWS-2: a crate's first pass splits into what runs no products (beside the products build) and
-// what may (after it): a products target, a target the repository does not know, unit tests whose sources name
-// the products or of a crate it does not know.
+// A crate's first pass splits into what runs no products (beside the products build) and what may (after it):
+// products targets, unknown targets, unit tests whose sources name products, or unknown crates.
 #[test]
 fn the_first_pass_splits_at_what_runs_the_products() {
-    // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     let r = root();
     let mut repo = Repo::load(&r);
     for (name, products) in [("pure_fixture", false), ("products_fixture", true)] {
@@ -516,11 +512,11 @@ fn the_first_pass_splits_at_what_runs_the_products() {
     assert_eq!(first_pass_split(&repo, &r, "no-such-crate", &[], true), (vec![], false, vec![], true));
 }
 
-// AFFECTED-LAYOUT-ROWS-2: beside other steps a test step gets its share of the CPUs' test threads; alone, nothing
-// is set; a count the caller set is kept.
+// Beside other steps a test step gets its share of CPU test threads; alone, nothing is set; any caller-set count is
+// preserved.
 #[test]
 fn a_test_step_beside_others_gets_its_share_of_the_test_threads() {
-    // Trace: no spec clause (gate tooling; AFFECTED-LAYOUT-ROWS-2).
+    // Trace: no spec clause (gate tooling).
     let env = |c: &Command, k: &str| c.get_envs().find(|(n, _)| *n == k).and_then(|(_, v)| v).map(|v| v.to_string_lossy().into_owned());
     let mut alone = Command::new("true");
     share_test_threads(&mut alone, 48, 1);
@@ -543,7 +539,7 @@ fn a_test_step_beside_others_gets_its_share_of_the_test_threads() {
 // (cargo's rule: `tests/*.rs` and `tests/*/main.rs`, nothing else), so none is dropped.
 #[test]
 fn the_xtask_targets_that_run_products_wait_for_the_products() {
-    // Trace: no spec clause (gate tooling; GATE-BOUNDED-PARALLEL).
+    // Trace: no spec clause (gate tooling).
     let named = |v: &[String]| v.windows(2).filter(|w| w[0] == "--test").map(|w| w[1].clone()).collect::<Vec<_>>();
     let fx = std::env::temp_dir().join(format!("xtask-split-{}", std::process::id()));
     let _ = fs::remove_dir_all(&fx);
@@ -559,9 +555,9 @@ fn the_xtask_targets_that_run_products_wait_for_the_products() {
     assert!(units.is_empty(), "{units:?}");
     assert_eq!(after[..3], ["test", "-p", "xtask"], "{after:?}");
     assert_eq!((named(&beside), named(&after)), (vec!["dir_plain".to_string(), "plain".into()], vec!["dir_products".to_string(), "runs".into()]));
-    // AFFECTED-LAYOUT-ROWS-2: unit tests that read products (`reads_live`, and `later` through the helper after
-    // the file's last test) are skipped beside the build and run after it by the same names; `plain` names one of
-    // them, so it runs unfiltered after the build too. A test that only writes text naming a product stays.
+    // Unit tests that read products (`reads_live`, and `later` through the helper after the file's last test) are
+    // skipped beside the build and run after it by the same names; `plain` names one of them, so it runs unfiltered
+    // after the build too. A test that only writes text naming a product stays beside the build.
     let s = fx.join("xtask").join("src");
     fs::create_dir_all(s.join("sub")).unwrap();
     let unit = "#[test]\nfn reads_live() {\n    let real = root.join(\"target/niji\");\n}\n#[test]\nfn unrelated() {\n    let x = \"target/niji\";\n}\n";
@@ -586,9 +582,9 @@ fn the_xtask_targets_that_run_products_wait_for_the_products() {
 
 #[test]
 fn xtask_steps_after_the_products_build_say_the_products_are_built() {
-    // no spec clause (test-harness tooling; TRANSCRIPTS-SKIP-NO-ICONV, D-X.197): an xtask step that waits for the
-    // products build carries the variable that makes a missing product fail the xtask tests; a step that may
-    // run beside the build has it removed, also when the gate's own environment holds it.
+    // no spec clause (test-harness tooling; D-X.197): an xtask step that waits for the products build carries the
+    // variable that makes a missing product fail xtask tests; a step beside the build has it removed even if set in
+    // the gate's environment.
     let built = crate::nextest::PRODUCTS_BUILT;
     let var = |s: &RunStep<'_>| s.cmd.get_envs().find(|(k, _)| *k == built.0).map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
     let args = ["test".to_string(), "-p".to_string(), "xtask".to_string()];
@@ -604,7 +600,7 @@ fn xtask_steps_after_the_products_build_say_the_products_are_built() {
 // `SIDE_BY_SIDE_BYTES`, and an unreadable limit runs the steps one after the other.
 #[test]
 fn side_by_side_needs_the_measured_memory_under_the_smallest_cgroup_limit() {
-    // Trace: no spec clause (gate tooling; GATE-BOUNDED-PARALLEL).
+    // Trace: no spec clause (gate tooling).
     let fs_of = |m: &'static [(&'static str, &'static str)]| move |p: &str| m.iter().find(|(k, _)| *k == p).map(|(_, v)| (*v).to_string());
     let nested = fs_of(&[("/sys/fs/cgroup/a/memory.max", "17179869184\n"), ("/sys/fs/cgroup/a/b/memory.max", "8589934592\n"), ("/sys/fs/cgroup/a/b/c/memory.max", "max\n")]);
     assert_eq!(cgroup_limit("1:name=x:/q\n0::/a/b/c\n", &nested), Some(8 << 30));
@@ -612,9 +608,8 @@ fn side_by_side_needs_the_measured_memory_under_the_smallest_cgroup_limit() {
     assert_eq!(cgroup_limit("0::/\n", &nested), None);
     assert_eq!(cgroup_limit("0::a/b\n", &nested), None);
     assert_eq!(cgroup_limit("1:memory:/a\n", &nested), None);
-    // AFFECTED-LAYOUT-ROWS-2: steps at a time: memory first (one below the measured pair), then one per
-    // STEP_CPUS free CPUs (the run's own, at most the host's free ones; unknown: none free), never fewer than the
-    // pair.
+    // Concurrent steps: memory first (one below the measured pair), then one per STEP_CPUS free CPUs (the run's
+    // own, capped at the host's free CPUs; unknown means none free), never fewer than the pair.
     let slots = |room: Option<u64>, cpus: usize, host: Option<usize>| step_slots(room, cpus, host).0;
     assert_eq!(slots(Some(SIDE_BY_SIDE_BYTES), 96, Some(96)), 2);
     assert_eq!(slots(Some(SIDE_BY_SIDE_BYTES - 1), 96, Some(96)), 1);
@@ -636,12 +631,11 @@ fn side_by_side_needs_the_measured_memory_under_the_smallest_cgroup_limit() {
     assert_eq!(host_free_cpus("intr 5\n", "0.5 0 0 1/1 1\n"), None);
 }
 
-/// XTASK-AFFECTED-FAIL-EARLY: an env-gated fixture. It passes unless `NIJI_AFFECTED_FAIL_FIXTURE` is set; with it
-/// set, `NIJI_AFFECTED_FAIL_FIXTURE=1 cargo xtask affected --only xtask --run` shows a real failed test step's
-/// report (the end-to-end plant in handoff/XTASK-AFFECTED-FAIL-EARLY-plants.txt).
+/// Env-gated fixture: passes unless `NIJI_AFFECTED_FAIL_FIXTURE` is set; with it set,
+/// `NIJI_AFFECTED_FAIL_FIXTURE=1 cargo xtask affected --only xtask --run` exercises a real failed test step report.
 #[test]
 fn affected_fail_early_fixture() {
-    // Trace: no spec clause (test-harness reporting fixture; XTASK-AFFECTED-FAIL-EARLY).
+    // Trace: no spec clause (test-harness reporting fixture).
     if std::env::var_os("NIJI_AFFECTED_FAIL_FIXTURE").is_some() {
         panic!("FIXTURE-PANIC-MARKER: this test fails on purpose because NIJI_AFFECTED_FAIL_FIXTURE is set");
     }
@@ -654,7 +648,7 @@ const CARGO_TEST_FAILS: &str = "   Compiling niji-x v0.1.0\n    Finished `test` 
 // line; a passing test step prints its line only; an earlier step's output is not read.
 #[test]
 fn a_failed_test_step_names_its_failures_under_its_fail_line() {
-    // Trace: no spec clause (test-harness reporting; XTASK-AFFECTED-FAIL-EARLY).
+    // Trace: no spec clause (test-harness reporting).
     let root = std::env::temp_dir().join(format!("xtask-failearly-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("target")).unwrap();
@@ -692,8 +686,8 @@ fn a_failed_test_step_names_its_failures_under_its_fail_line() {
         "ok    test -p niji-z".to_string(),
     ];
     assert_eq!(lines, want, "the console was {got:?}");
-    // A step a signal stops (XTASK-GATE-HONEST item 2): its FAIL line says tooling, its failing tests are still named,
-    // and this run's marker records it, so the marker stays for the next run.
+    // A step stopped by a signal reports a tooling failure on its FAIL line, still names its failing tests, and
+    // records the stop in the build marker so the marker persists for the next run.
     let marker = root.join("target").join(super::memory::BUILD_MARKER);
     super::memory::distrust_stopped_build(&root, "false", &[]).unwrap();
     let mut out: Vec<u8> = Vec::new();
@@ -713,11 +707,11 @@ fn a_failed_test_step_names_its_failures_under_its_fail_line() {
 // test shows its first error lines.
 #[test]
 fn the_failed_test_report_reads_nextest_output_and_stays_bounded() {
-    // Trace: no spec clause (test-harness reporting; XTASK-AFFECTED-FAIL-EARLY).
+    // Trace: no spec clause (test-harness reporting).
     let mut own = String::from("== test -p niji-y\n    Starting 14 tests across 1 binary\n        SIGSEGV [   0.010s] (  1/14) niji-y::t crash\n");
     own.push_str("        PASS [   0.001s] (  2/14) niji-y::t fine\nthread 'fine' panicked at tests/t.rs:1:1:\nnot this one\n");
-    // nextest 0.9.1xx (as on the build hosts, 11-06): indented output under `stdout ───` / `stderr ───`; case_1
-    // has the older `──── STDERR: <binary id> <test>` header, which names the test.
+    // nextest 0.9.1xx emits indented output under `stdout ───` / `stderr ───`; case_1 uses the older
+    // `──── STDERR: <binary id> <test>` header, which names the test directly.
     for i in 0..12 {
         let (out_h, err_h, ind) = if i == 1 { (format!("──── STDOUT:             niji-y::t case_{i}"), format!("──── STDERR:             niji-y::t case_{i}"), "") } else { ("  stdout ───".to_string(), "  stderr ───".to_string(), "    ") };
         own.push_str(&format!("        FAIL [   0.010s] ({:>3}/14) niji-y::t case_{i}\n{out_h}\n\n{ind}running 1 test\n{ind}test case_{i} ... FAILED\n\n{ind}failures:\n\n{ind}failures:\n{ind}    case_{i}\n\n{ind}test result: FAILED. 0 passed; 1 failed\n\n", i + 3));
@@ -828,9 +822,9 @@ fn a_failed_niji_headers_conformance_program_reports_its_own_files() {
     let _ = fs::remove_dir_all(&root);
 }
 
-// Trace: no spec clause (test-harness reporting, D-X.27, CONF-DYN-HELPERS): a dynamic-link program failing on libniji
-// reports libniji's end with the run named and the tails of libniji's own stdout and stderr, not the reference's run
-// or the static-mode files of an earlier build.
+// Trace: no spec clause (test-harness reporting, D-X.27): a dynamic-link program failing on libniji reports
+// libniji's exit with the run named and the tails of libniji's own stdout and stderr, not the reference run or
+// static-mode files from an earlier build.
 #[test]
 fn a_failed_dynamic_link_conformance_program_reports_the_failing_run() {
     let root = fake_conformance_root("dyn");
@@ -894,7 +888,7 @@ fn repo() -> &'static Repo {
     REPO.get_or_init(|| Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) })
 }
 
-// TOOLS-7 (3): only one-line `niji_*` declarations are mappable; anything structural is not.
+// Only one-line `niji_*` declarations are mappable; anything structural escalates.
 #[test]
 fn header_symbols_reads_one_line_declarations_only() {
     let head = "diff --git a/csys/include/h.h b/csys/include/h.h\n--- a/csys/include/h.h\n+++ b/csys/include/h.h\n@@ -1,0 +2,3 @@\n";
@@ -906,8 +900,8 @@ fn header_symbols_reads_one_line_declarations_only() {
     assert_eq!(header_symbols(&d("+int niji_a(void);\n"), "csys/include/zzz.h"), None, "other file's lines are not this file's");
 }
 
-// no spec clause: HEADERS-ABI-REGEN. A layouts.tsv change runs the abi-gen, headers-gen and stubs checks first,
-// in every tier (it still escalates); a table that feeds one generator only selects none.
+// no spec clause: a layouts.tsv change runs the abi-gen, headers-gen, and stubs checks first in every tier (while
+// still escalating); a table feeding no multi-generator precheck selects none.
 #[test]
 fn layouts_table_selects_the_generator_prechecks() {
     for tier in [Tier::Direct, Tier::Wide, Tier::Full] {
@@ -923,9 +917,8 @@ fn layouts_table_selects_the_generator_prechecks() {
     }
 }
 
-// no spec clause: HANDBACK-INLOOP-CHECKS. Every generator's inputs and outputs select its own check (directory
-// entries by prefix, the stub files by their name pattern), so the direct tier shows a stale generated file before
-// the hand-back; a path that is neither selects none.
+// no spec clause: every generator's inputs and outputs select its own check (directory entries by prefix, stub files
+// by name pattern), catching stale generated files in the direct tier; unrelated paths select none.
 #[test]
 fn generator_inputs_and_outputs_select_their_checks() {
     let cases: &[(&str, &[&str])] = &[
@@ -964,10 +957,9 @@ fn generator_inputs_and_outputs_select_their_checks() {
     }
 }
 
-// no spec clause: XTASK-UNKNOWN-CMD-FAILS. Every command a selection can run (`cargo xtask <c>`: the tables, and each
-// literal `xtask_cmds.insert` of affected's sources) is one main.rs dispatches (`COMMANDS`, read from its arms), so a
-// removed or renamed command is red here, not a gate step that never ran; and every precheck name XTASK_TRAIN gives is
-// a step `cheap_step` knows.
+// no spec clause: every command a selection can run (`cargo xtask <c>` from tables and literal `xtask_cmds.insert`
+// calls) must be dispatched by main.rs (`COMMANDS`), and every precheck name in XTASK_TRAIN must exist in
+// `CHEAP_STEPS`.
 #[test]
 fn gate_commands_are_dispatched_commands() {
     let mut named: Vec<(String, String)> = vec![("LAYOUT_CHECK".into(), LAYOUT_CHECK.into())];
@@ -999,8 +991,8 @@ fn gate_commands_are_dispatched_commands() {
     }
 }
 
-// no spec clause: HANDBACK-INLOOP-CHECKS. A selection that escalates to FULL runs every cheap FULL step first,
-// `stubs` first; one that does not runs only what its files selected; `--only` runs none.
+// no spec clause: an escalated FULL selection runs every cheap FULL step first (`stubs` first); a non-escalated
+// selection runs only what its files selected; `--only` runs none.
 #[test]
 fn escalated_selection_runs_every_cheap_step_first() {
     let mut s = Selection { full: vec!["test".into()], ..Selection::default() };
@@ -1014,9 +1006,8 @@ fn escalated_selection_runs_every_cheap_step_first() {
     assert!(prechecks(&s).is_empty(), "--only runs no precheck");
 }
 
-// no spec clause (TOOLING-PAPERCUTS, audit item 9): an escalated FULL run runs each cheap step once, as a
-// precheck: no second `stubs`, and `cargo xtask test` is told to skip them; a run without those prechecks
-// (--only) keeps both, so nothing goes unchecked
+// no spec clause: an escalated FULL run runs each cheap step once as a precheck (no second `stubs`, and
+// `cargo xtask test` skips them); `--only` skips prechecks so neither is dropped.
 #[test]
 fn escalated_full_run_does_not_repeat_the_cheap_steps() {
     let mut s = Selection { full: vec!["test".into()], ..Selection::default() };
@@ -1025,8 +1016,8 @@ fn escalated_full_run_does_not_repeat_the_cheap_steps() {
     assert_eq!(full_steps(&s), (true, vec!["cargo", "xtask", "test"]));
 }
 
-// no spec clause: HEADERS-ABI-REGEN. The prechecks really run the generators' checks: green on this (consistent)
-// tree, red on a tree whose tables are missing; the red ones are named.
+// no spec clause: generator prechecks execute the real checks (passing on this consistent tree, failing and naming
+// the failed checks when tables are missing).
 #[test]
 fn generator_prechecks_run_the_checks() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root");
@@ -1086,10 +1077,9 @@ fn has_test(s: &Selection, name: &str) -> bool {
     s.tests.keys().any(|(_, t)| t == name)
 }
 
-// XTASK-AFFECTED-LAYOUT, no spec clause: the start-up layout tests measure the whole static image, so every change
-// linked into libc.a selects them in the direct and wide tiers (a libm change moved start-up pages and its own
-// gate never ran them, CI trains 582/583); a docs change and another crate's test do not. Code built only into
-// ld.so selects the image-wide tests alone (D-X.240: the loader's system calls run under the server profiles).
+// no spec clause: start-up layout tests measure the whole static image, so every change linked into libc.a selects
+// them in direct and wide tiers; docs and unrelated crate tests do not. Code built only into ld.so selects
+// image-wide tests alone (D-X.240: loader syscalls run under the server profiles).
 #[test]
 fn image_changes_select_the_start_up_layout_tests() {
     // The image-wide tests (the sandbox tier) go with them, the direct tier included.
@@ -1119,9 +1109,8 @@ fn image_changes_select_the_start_up_layout_tests() {
     }
 }
 
-// XTASK-AFFECTED-LAYOUT, no spec clause: the image model follows the manifests (normal dependencies only, the
-// libc product's features), and the list of layout tests names real targets and every products test that counts
-// a static program's page faults (a new fault bound left out of the list would go unselected again).
+// no spec clause: the image model follows manifests (normal dependencies and libc product features), and
+// LAYOUT_TESTS names real targets including every products test that counts static-program page faults.
 #[test]
 fn image_model_and_layout_test_list_follow_the_tree() {
     let r = repo();
@@ -1140,8 +1129,8 @@ fn image_model_and_layout_test_list_follow_the_tree() {
     for (k, t) in LAYOUT_TESTS {
         assert!(r.targets.iter().any(|x| x.krate == *k && x.name == *t && x.products), "{k}::{t} is no products test target");
     }
-    // The ld tests that run the built `ld.so` from the products directory use the products
-    // (TB-FOREIGN-SAFETY-6: a plant in ld.rs was tested against an unmutated `ld.so`).
+    // The ld tests that run the built `ld.so` from the products directory must be classified as product tests so
+    // plants in `ld.rs` run against a freshly built `ld.so`.
     for t in ["tls", "ldso_run", "ldso_link", "init_order", "map", "search_cache"] {
         assert_eq!(r.test_uses_products(Some("niji-ld"), t), Some(true), "niji-ld::{t} runs the built ld.so");
     }
@@ -1155,11 +1144,10 @@ fn image_model_and_layout_test_list_follow_the_tree() {
     assert_eq!(feature_gated_modules("#[cfg(feature = \"ld\")]\npub mod ld;\n#[cfg(any(feature = \"ld\"))]\nmod a;\nmod b;\n"), vec![("ld".to_string(), "ld".to_string())]);
 }
 
-// XTASK-AFFECTED-LOADER, no spec clause: niji-math's tests take boundary with `selftest` only, and boundary uses
-// niji-ld only in modules the libc and ld.so products build (`bootstrap`, `ld`, `arch`), so a loader change does
-// not select niji-math's suites (DL-INIT-ORDER-2's gate ran them for 2203 s); the loader's own tests, boundary's,
-// the conformance programs and the start-up layout tests still run. A math change, and a change to niji-rt
-// (which both the loader and niji-math link), still select niji-math.
+// no spec clause: niji-math's tests depend on boundary with `selftest` only, and boundary uses niji-ld only in
+// product-only modules (`bootstrap`, `ld`, `arch`), so a loader change skips niji-math's suites while still running
+// loader tests, boundary tests, conformance programs, and start-up layout tests. Math and niji-rt changes still
+// select niji-math.
 #[test]
 fn a_loader_change_does_not_select_the_math_suites() {
     // niji-math's own suites, and its products tests, now modules of the math area of niji-products.
@@ -1182,11 +1170,10 @@ fn a_loader_change_does_not_select_the_math_suites() {
     }
     let r = repo();
     assert!(r.dependents("niji-ld").contains("niji-boundary") && !r.dependents("niji-ld").contains("niji-math"), "{:?}", r.dependents("niji-ld"));
-    // AFFECTED-SELECTION-FOLLOWUPS red-before-green: a file only ld.so is built from (boundary's `ld`, `arch`, the
-    // ld.so product crate) selects the niji-ld tests that run the built ld.so and the sandbox tier, in both tiers;
-    // before, `ld/exec_stack.rs` selected none of them. One reading of ld.so's manifest (`Repo::loader`) decides
-    // both. Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's, and
-    // `bootstrap` (`any(runtime, ld)`) is libc.a's too.
+    // Files compiled only into ld.so (boundary's `ld`/`arch` and `crates/ld-so/`) select the niji-ld tests that run
+    // the built ld.so and the sandbox tier in both tiers, determined from one reading of ld.so's manifest
+    // (`Repo::loader`). Boundary's other product-only modules (`selftest`, `ldconfig`, `localedef`) are not ld.so's,
+    // and `bootstrap` (`any(runtime, ld)`) is linked into libc.a too.
     let src = |m: &str| format!("crates/boundary/src/{m}.rs");
     assert!(["ld", "ld/link", "arch/mod"].iter().all(|m| r.loader_only(&src(m))) && r.loader_only("crates/ld-so/src/lib.rs"), "built into ld.so only: {:?}", r.loader.off);
     assert!(["selftest", "ldconfig", "localedef", "bootstrap", "runtime", "lib"].iter().all(|m| !r.loader_only(&src(m))) && !r.loader_only("crates/ld/src/lib.rs"), "not ld.so only: {:?}", r.loader.off);
@@ -1234,7 +1221,7 @@ fn escalations() {
         "spec/abi/layouts.tsv",
         "include/niji/native.h",
         "crates/core/src/unicode/tables.rs",
-        // XTASK-AFFECTED-MATH(-2): the math generated files outside the mapped set still escalate.
+        // Generated math files outside the mapped set still escalate.
         "crates/math/fits/fast32_tables_gen.py",
         "crates/math/fits/sub/x.fit",
         "crates/math/fits/removed_in_this_change.fit",
@@ -1252,8 +1239,8 @@ fn escalations() {
     }
 }
 
-// XTASK-AFFECTED-MATH (ruling #3188), no spec clause: a change of the math export wiring or of a generated
-// coefficient file selects the math export tests and the generator's check, not FULL, in the direct and wide tiers.
+// no spec clause: changing math export wiring or a generated coefficient file selects the math export tests and its
+// generator check, not FULL, in direct and wide tiers.
 #[test]
 fn math_wiring_and_coefficients_select_the_math_suites_not_full() {
     let math_set: &[(&str, &str)] = &[
@@ -1335,10 +1322,9 @@ fn mathtools_generator_inputs_select_their_checks() {
     }
 }
 
-// XTASK-AFFECTED-MATH-2 (ruling #3204), no spec clause: a fit file selects its family's math set (everything its
-// generated coefficient file selects) plus `remez --check <fit>`; the tables generator selects its own mapping as a
-// niji-mathtools source, the whole math set, `tables --check` and `kernel-index --check`. Not FULL, in the direct
-// and wide tiers.
+// no spec clause: a fit file selects its family's math set (everything its generated coefficient file selects) plus
+// `remez --check <fit>`; the tables generator selects its niji-mathtools mapping, the math set, `tables --check`,
+// and `kernel-index --check`, without escalating in direct and wide tiers.
 #[test]
 fn math_fits_and_tables_generator_select_the_math_set_not_full() {
     let fit = "crates/math/fits/fast32_sin.fit";
@@ -1381,7 +1367,7 @@ fn math_fits_and_tables_generator_select_the_math_set_not_full() {
     }
 }
 
-// TS-2b: the exact output of an empty nextest run, as `cargo xtask nextest -p niji-ld` prints it.
+// Exact output of an empty nextest run, as `cargo xtask nextest -p niji-ld` prints it.
 const NO_TESTS: &str = "== test -p niji-ld\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s\n────────────\n Nextest run ID fcec0948 with nextest profile: default\n    Starting 0 tests across 1 binary\n────────────\n     Summary [   0.000s] 0 tests run: 0 passed, 0 skipped\nerror: no tests to run\n(hint: use `--no-tests` to customize)\ntest result: FAILED. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.000s (nextest)\nxtask nextest: cd \"/h/w/b\" && \"cargo\" \"nextest\" \"run\" \"-p\" \"niji-ld\" failed: exit status: 4\n";
 
 #[test]
@@ -1411,7 +1397,7 @@ fn a_skipped_step_is_counted_apart_in_the_summary() {
     assert!(!s.contains("FAILED") && !s.contains("error"), "{s}");
 }
 
-// AFF-OWNER: whatever the module graph reaches, the suite of the crate that owns a changed source file runs.
+// Whatever the module graph reaches, the suite of the crate owning a changed source file always runs.
 #[test]
 fn the_owning_crates_suite_is_always_selected() {
     let r = repo();
@@ -1440,9 +1426,9 @@ fn docs_only_runs_no_tests() {
     }
 }
 
-// WEBSITE-LIBNIJI-ORG (D-X.187); no spec clause. A file of the site's sources is docs: no escalation, no tests, no
-// xtask tests, and the site's own check beside `static`, in the direct and wide tiers. A docs change does not
-// select the site's check (docs_paths_select_static_only). Paths are built at run time so this text names none.
+// D-X.187; no spec clause. Website source files act like docs: no escalation, no crate/xtask tests, and the site
+// check beside `static` in direct and wide tiers. Plain docs changes do not select the site check. Paths are built
+// at run time so this test's text names none.
 #[test]
 fn website_paths_select_the_site_check_only() {
     let files = ["build.py", "test_build.py", "static/style.css", "pages/home.html", "made-up/new.md"].map(|f| format!("{}/{f}", "website"));
@@ -1455,9 +1441,8 @@ fn website_paths_select_the_site_check_only() {
     }
 }
 
-// XTASK-AFFECTED-DOCS-PATHS (D-X.35); no spec clause. A results table alone: `cargo xtask static`, no tests, in
-// every tier but full (it used to escalate: "not a path the selection knows"). Paths are built at run time so this
-// test's own text does not name them.
+// D-X.35; no spec clause. A results table alone runs `cargo xtask static` with no tests in every tier except full.
+// Paths are built at run time so this test's own text does not name them.
 #[test]
 fn docs_paths_select_static_only() {
     let made_up = ["results", "spec/security", "spec"].map(|d| format!("{d}/{}.md", "docs-paths-made-up"));
@@ -1473,7 +1458,7 @@ fn docs_paths_select_static_only() {
     assert!(s.tests.is_empty() && s.libs.is_empty() && !s.xtask_tests, "{s:?}");
 }
 
-// XTASK-AFFECTED-DOCS-PATHS; no spec clause. A docs file that code reads selects its readers and nothing wider.
+// no spec clause. A docs file that code reads selects its readers and nothing wider.
 #[test]
 fn docs_read_by_code_select_their_readers() {
     let has = |s: &Selection, k: &str, n: &str| s.tests.contains_key(&(k.to_string(), n.to_string()));
@@ -1484,16 +1469,15 @@ fn docs_read_by_code_select_their_readers() {
         // Read by a test target and by a crate's unit-test module (`pattern::regex_oracle_diff`).
         let s = tier(&["spec/behaviour/patterns.glibc.txt.gz"], t);
         assert!(has(&s, "niji", "regex_record") && has(&s, crate::products_area::PACKAGE, "patterns_products") && s.libs.contains_key("niji"), "{t:?}: {s:?}");
-        // Read by this command (`Repo::load`) and no crate, so by this module's unit tests, not the whole xtask
-        // suite (XTASK-DOC-READERS, D-X.219).
+        // Read by this command (`Repo::load`) and no crate, so only this module's unit tests run, not the whole
+        // xtask suite (D-X.219).
         let s = tier(&["docs/codemap/symbols.tsv"], t);
         assert!(s.no_escalation() && !s.xtask_tests && s.xtask_narrowed() && s.xtask_readers.units.contains_key("affected::"), "{t:?}: {s:?}");
     }
 }
 
-// XTASK-AFFECTED-TOOL-TESTS; no spec clause. The probe client is run by an xtask integration test that names it
-// (`xtask/tests/probe_client.rs`): a change to the client alone selects that xtask test (it selected none), not the
-// whole xtask suite (XTASK-DOC-READERS, D-X.219).
+// no spec clause. The probe client is run by `xtask/tests/probe_client.rs`: changing the client alone selects that
+// xtask integration test rather than the whole xtask suite (D-X.219).
 #[test]
 fn direct_tier_tool_named_by_an_xtask_integration_test_selects_the_xtask_tests() {
     let s = tier(&["tools/probe/probe"], Tier::Direct);
@@ -1501,10 +1485,9 @@ fn direct_tier_tool_named_by_an_xtask_integration_test_selects_the_xtask_tests()
     assert!(s.notes.iter().any(|n| n.contains("xtask/tests/probe_client.rs")), "the reader is the integration test: {:?}", s.notes);
 }
 
-// XTASK-AFFECTED-TOOL-TESTS; no spec clause. TOOL_REACH row 1: the tools/hottext scripts no code names (a test lists
-// the directory and reads each script; runner.sh's test runs canon_host.sh) select the xtask tests, and the
-// products test that runs tools/hottext/ldso_trace.sh (which sources runner.sh and runs canon_host.sh) on a
-// prefixed interpreter (LDSO-TRACE-PREFIX); only `.sh` files directly in the directory.
+// no spec clause. TOOL_REACH row 1: tools/hottext scripts reached by directory listing select the xtask tests and
+// the products test running `tools/hottext/ldso_trace.sh` (which sources runner.sh and runs canon_host.sh) on a
+// prefixed interpreter; applies only to `.sh` files directly in the directory.
 #[test]
 fn direct_tier_hottext_scripts_reached_by_listing_select_the_xtask_tests() {
     let products = (crate::products_area::PACKAGE.to_string(), "hot_text_products".to_string());
@@ -1519,8 +1502,8 @@ fn direct_tier_hottext_scripts_reached_by_listing_select_the_xtask_tests() {
     }
 }
 
-// XTASK-AFFECTED-TOOL-TESTS; no spec clause. TOOL_REACH row 2: tools/deb/copyright, which system.sh stages in the
-// symbols-only run of deb_symbols_products, selects that test; the row names the file, not a prefix.
+// no spec clause. TOOL_REACH row 2: `tools/deb/copyright`, staged by system.sh in the symbols-only run of
+// `deb_symbols_products`, selects that test; matches the exact file, not a prefix.
 #[test]
 fn direct_tier_deb_copyright_selects_the_deb_symbols_test() {
     let s = tier(&["tools/deb/copyright"], Tier::Direct);
@@ -1529,8 +1512,8 @@ fn direct_tier_deb_copyright_selects_the_deb_symbols_test() {
     assert!(!has_test(&s, "deb_symbols_products"), "{s:?}");
 }
 
-// XTASK-AFFECTED-TOOL-TESTS; no spec clause. TOOL_REACH row 3: the configuration files under tools/deb/system/,
-// which system.sh stages in the same run, select deb_symbols_products; a deeper path does not.
+// no spec clause. TOOL_REACH row 3: configuration files directly under `tools/deb/system/`, staged by system.sh in
+// the same run, select `deb_symbols_products`; deeper paths do not.
 #[test]
 fn direct_tier_deb_system_files_select_the_deb_symbols_test() {
     for f in ["tools/deb/system/gai.conf", "tools/deb/system/nsswitch.conf"] {
@@ -1553,11 +1536,9 @@ fn direct_tier_sandbox_profiles_select_the_sandbox_tier() {
     assert!(!has_test(&s, "sandbox_products"), "{s:?}");
 }
 
-// AFFECTED-PACKAGING-LD (D-X.196); no spec clause. The packages' libc.so/libm.so linker scripts under tools/deb/
-// are packaging data (#7102: they were classed a libc.a linker input): each selects the packaging checks that read
-// it, deb_manifest (lint requires every text row's file, the coexist build installs and check.sh compares it, the
-// libm.so tests read both flavours), the system ones also deb_symbols_products (its symbols-only run installs
-// libc6-dev's rows), and never the products build with the start-up layout tests or k5, in either per-fix tier.
+// D-X.196; no spec clause. Package libc.so/libm.so linker scripts under `tools/deb/` are packaging data rather than
+// libc.a linker inputs: each selects the packaging checks that read it (`deb_manifest`, plus `deb_symbols_products`
+// for `tools/deb/system/`), never the products build, start-up layout tests, or k5, in either per-fix tier.
 #[test]
 fn packaging_linker_scripts_select_the_packaging_checks_not_the_layout_tests() {
     for f in ["tools/deb/coexist/libc-so.ld", "tools/deb/coexist/libm-so.ld", "tools/deb/system/libc-so.ld", "tools/deb/system/libm-so.ld"] {
@@ -1575,9 +1556,8 @@ fn packaging_linker_scripts_select_the_packaging_checks_not_the_layout_tests() {
     assert!(s.no_escalation() && !has_test(&s, "deb_manifest"), "{s:?}");
 }
 
-// AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A linker script, version script or export list under crates/
-// (a product crate's, or one another crate's link would take) is still a link input of the image: it escalates,
-// and the per-fix tier runs the products build with the start-up layout tests and k5.
+// D-X.196; no spec clause. A linker script, version script, or export list under `crates/` is an image link input:
+// it escalates, and per-fix tiers run the products build with start-up layout tests and k5.
 #[test]
 fn a_crate_link_map_still_selects_the_start_up_layout_tests() {
     for f in ["crates/libc-so/libc.map", "crates/ld/src/ldso.lds", "crates/rt/start.ld", "crates/native/link/niji.version"] {
@@ -1587,9 +1567,8 @@ fn a_crate_link_map_still_selects_the_start_up_layout_tests() {
     }
 }
 
-// AFFECTED-PACKAGING-LD (D-X.196); no spec clause. A conformance helper's version script (HELPER-FLAGS
-// `--version-script=dlf_v1.map`) takes the helpers' rule: every conformance program, the user among them; it is not
-// a link input of the image (no escalation, no layout tests).
+// D-X.196; no spec clause. A conformance helper's version script (`--version-script=dlf_v1.map`) follows the helpers
+// rule (all conformance programs, without escalating or running layout tests).
 #[test]
 fn a_conformance_helper_version_script_selects_the_conformance_programs() {
     let repo = repo();
@@ -1601,9 +1580,8 @@ fn a_conformance_helper_version_script_selects_the_conformance_programs() {
     }
 }
 
-// AFFECTED-PACKAGING-LD (D-X.196); no spec clause. niji-locale's `src/build.rs` is a module (`pub mod build`), not
-// a build script: it takes its crate's ordinary mapping, not the build-configuration escalation. A `build.rs` at a
-// package root still is build configuration.
+// D-X.196; no spec clause. `crates/locale/src/build.rs` is a Rust module (`pub mod build`), not a build script, so
+// it uses ordinary crate mapping; a `build.rs` at a package root remains build configuration.
 #[test]
 fn a_build_module_under_src_is_source_and_a_package_root_build_script_is_configuration() {
     let s = tier(&["crates/locale/src/build.rs"], Tier::Direct);
@@ -1618,7 +1596,7 @@ fn a_build_module_under_src_is_source_and_a_package_root_build_script_is_configu
     assert_eq!(TrainClass::of("crates/locale/src/build.rs"), TrainClass::Unknown);
 }
 
-// XTASK-AFFECTED-DOCS-PATHS; no spec clause. Mixed with code: the code's selection as before, plus `static`.
+// no spec clause. Mixed with code: keeps the code's selection and adds `static`.
 #[test]
 fn docs_mixed_with_code_select_as_before() {
     let doc = format!("results/{}.md", "docs-paths-made-up");
@@ -1655,8 +1633,8 @@ fn xtask_and_bench_files_select_the_xtask_tests() {
     assert!(!sel(&["fuzz/seeds/x"]).1.xtask_tests, "fuzz stays unselected");
 }
 
-// #4338: no spec clause (test-harness tooling). The fuzz workspace's manifest, lock and toolchain file never
-// escalate to FULL (the build-configuration rule must not win over `fuzz/`); they select only `fuzz-check`.
+// no spec clause (test-harness tooling). The fuzz workspace's manifest, lock, and toolchain file do not escalate to
+// FULL (the `fuzz/` rule takes precedence over build configuration); they select only `fuzz-check`.
 #[test]
 fn fuzz_workspace_files_select_only_fuzz_check() {
     for f in ["fuzz/Cargo.toml", "fuzz/Cargo.lock", "fuzz/rust-toolchain.toml", "fuzz/fuzz_targets/new_target.rs"] {
@@ -1669,8 +1647,7 @@ fn fuzz_workspace_files_select_only_fuzz_check() {
     assert!(!sel(&["validation/Cargo.toml"]).1.no_escalation(), "only fuzz/ is a separate workspace");
 }
 
-// XTASK-AFFECTED-RECORDS (D-X.57): no spec clause. A record, a view input or the layout manifest selects its
-// readers, never FULL and never nothing.
+// D-X.57; no spec clause. A record, view input, or the layout manifest selects its readers, never FULL or nothing.
 #[test]
 fn records_select_the_xtask_tests_and_static_not_full() {
     let files = ["records/decisions/D-X/D-X.57.toml", "records/compat/COMPAT-1.toml", "records/saturation/x.toml", "records/views/s01.head.md", "records/views/h.tail.md", "records/views.toml"];
@@ -1678,7 +1655,7 @@ fn records_select_the_xtask_tests_and_static_not_full() {
         for f in files {
             let s = select_tier(repo(), &[f.to_string()], t);
             assert!(s.no_escalation(), "{f} ({t:?}) must not escalate: {s:?}");
-            // XTASK-RECORD-READERS (D-X.209): the record readers, not the whole xtask suite.
+            // D-X.209: only the record readers, not the whole xtask suite.
             assert!(!s.xtask_tests && s.xtask_narrowed() && s.xtask_cmds.contains("static"), "{f} ({t:?}) must select the xtask tests that read records/ and `cargo xtask static`: {s:?}");
             for m in ["records::", "records::check::", "layout::", "compat_ids::", "trace::"] {
                 assert!(s.xtask_readers.units.contains_key(m), "{f} ({t:?}): the reader module {m} must be selected: {:?}", s.xtask_readers.units);
@@ -1688,17 +1665,16 @@ fn records_select_the_xtask_tests_and_static_not_full() {
     }
 }
 
-// XTASK-RECORD-READERS (D-X.209): no spec clause. A record change beside a file that gives the whole xtask suite
-// keeps the whole suite (the narrowed set is not run on its own).
+// D-X.209; no spec clause. A record change beside a file requiring the whole xtask suite keeps the whole suite
+// rather than running only the narrowed reader set.
 #[test]
 fn a_record_beside_xtask_code_keeps_the_whole_xtask_suite() {
     let s = select_tier(repo(), &["records/compat/COMPAT-1.toml".to_string(), "xtask/src/trace.rs".to_string()], Tier::Direct);
     assert!(s.xtask_tests && !s.xtask_narrowed(), "{s:?}");
 }
 
-// XTASK-DOC-READERS (D-X.219): no spec clause. A doc or data file that only xtask code names selects the xtask
-// tests that read it (its reader module's unit tests), never the whole suite; beside a file that gives the whole
-// suite it keeps the whole suite; beside a record the two reader sets are joined.
+// D-X.219; no spec clause. A doc or data file named only by xtask code selects its reading xtask unit tests rather
+// than the whole suite; beside whole-suite xtask code it keeps the whole suite; beside a record the sets merge.
 #[test]
 fn docs_read_only_by_xtask_select_their_readers_not_the_suite() {
     let cases = [("docs/RELEASE-NOTES.md", "oldname::"), ("spec/tools/table_keys.tsv", "table_keys::"), ("plan/headers-inventory.tsv", "visibility::"), ("spec/tools/header_check.py", "headers::slices::s12::")];
@@ -1717,10 +1693,9 @@ fn docs_read_only_by_xtask_select_their_readers_not_the_suite() {
     }
 }
 
-// XTASK-DOC-READERS (D-X.219): no spec clause. Over a small xtask: the reader module is selected whole, a test in
-// another module that reaches the reader through a helper and a new integration test naming the file are selected,
-// a test reaching no reader is not; a file a crate test or a crate source also names keeps the whole suite, and a
-// file whose only xtask reader has no test the scan can find keeps it too.
+// D-X.219; no spec clause. Over a synthetic xtask: the reader module is selected whole, tests reaching the reader
+// through a helper and integration tests naming the file are selected, unrelated tests are not; files also named by
+// crate tests or sources (or whose reader has no discoverable test) fall back to the whole suite.
 #[test]
 fn a_doc_read_only_by_xtask_selects_the_scanned_readers() {
     const F: &str = "docs/doc-readers-probe.tsv";
@@ -1750,10 +1725,9 @@ fn a_doc_read_only_by_xtask_selects_the_scanned_readers() {
     assert!(s.xtask_tests && !s.xtask_narrowed(), "no test found: the whole suite: {s:?}");
 }
 
-// XTASK-RECORD-READERS (D-X.209): no spec clause. The reader scan over a small xtask: a module whose code reads
-// records/ is selected whole; a test elsewhere that reaches a reader through a helper (two hops, a `use` import) is
-// selected by its path; a path classifier, a same-named local item, a name inside a string and a test that reaches
-// no reader are not; an integration test running a command whose arm reads is selected, another is not.
+// D-X.209; no spec clause. Over a synthetic xtask: a module reading `records/` is selected whole; tests reaching a
+// reader through helpers (`use` imports, multiple hops) are selected by path; classifiers, same-named locals, string
+// literals, and unrelated tests are skipped; integration tests invoking a reading command arm are selected.
 #[test]
 fn the_record_reader_scan_follows_helpers_and_skips_non_reads() {
     let texts: Vec<(String, String)> = [
@@ -1777,11 +1751,9 @@ fn the_record_reader_scan_follows_helpers_and_skips_non_reads() {
     assert!(r.units["user::tests::reaches"].contains("through mid::helper"), "the note says how: {r:?}");
 }
 
-// XTASK-RECORD-READERS (D-X.209): no spec clause. A module split into parts (`sp.rs` glob-importing `sp/<part>.rs`,
-// each part `use super::*`): a part's bare call of a sibling's reader reads, the reading part selects the parent's unit
-// tests (`sp::`, where its tests live), a test in `sp/tests.rs` that calls a reading helper bare is selected, a
-// `tp/tests.rs` naming records selects `tp::` as when it was `tp.rs`'s own tests, a caller elsewhere reaches a part's
-// item as `sp::<name>` (also from a command arm), and a bare name in an unrelated file does not resolve into the module.
+// D-X.209; no spec clause. Split modules (`sp.rs` glob-importing `sp/<part>.rs` with `use super::*`): sibling bare
+// calls propagate reads, reading parts select the parent's tests (`sp::`), reading tests in `sp/tests.rs` or
+// `tp/tests.rs` are selected, external callers resolve via `sp::<name>`, and unrelated bare calls do not match.
 #[test]
 fn the_record_reader_scan_sees_a_split_module_as_one_scope() {
     let texts: Vec<(String, String)> = [
@@ -1807,8 +1779,8 @@ fn the_record_reader_scan_sees_a_split_module_as_one_scope() {
     assert_eq!(glob_uses("use super::*;\npub(crate) use self::a::*;\nuse b::*;\nuse std::fs::*;\n    use super::*;\n"), ["super", "a", "b"]);
 }
 
-// XTASK-DOC-READERS (D-X.219): no spec clause. Code naming a split module's root file (`xtask/src/so.rs`) reads
-// every file of the module; a path elsewhere, or another module's file, is not named that way.
+// D-X.219; no spec clause. Code naming a split module's root file (`xtask/src/so.rs`) counts as reading every part
+// of that module; unrelated paths or modules are not matched.
 #[test]
 fn a_split_module_part_is_named_by_its_root_file() {
     assert_eq!(module_root("xtask/src/so/ld.rs").as_deref(), Some("xtask/src/so.rs"));
@@ -1837,7 +1809,7 @@ fn a_split_module_part_selects_as_its_root_file() {
     assert!(repo().reaches_image("xtask/src/so/ld.rs"), "so.rs links the image: its parts do too");
 }
 
-// XTASK-RECORD-READERS: no spec clause. String contents are blanked at the same byte offsets.
+// no spec clause. String contents are blanked at the same byte offsets.
 #[test]
 fn blank_strings_keeps_offsets_and_code() {
     let code = "let a = \"x\\\"y\"; let b = r#\"fn main() {}\n\"#; let c = '\"'; f(a)";
@@ -1947,8 +1919,8 @@ fn csys_change_is_full() {
 
 #[test]
 fn csys_assembly_selects_the_users_of_its_symbols() {
-    // restorer.S defines only `niji_` symbols, used by a plain function of sys.rs. (scan.S,
-    // the earlier example, defines the C symbol `memchr` since MEMCHR-2: it escalates.)
+    // restorer.S defines only `niji_` symbols, used by a plain function of sys.rs (unlike scan.S, which exports the
+    // C ABI symbol `memchr` and escalates in wide tier).
     let (repo, s) = sel(&["csys/src/machine/restorer.S"]);
     assert!(s.no_escalation(), "{:?}", s.full);
     assert!(s.clippy.contains_key(CSYS_CRATE));
@@ -1962,8 +1934,7 @@ fn csys_assembly_selects_the_users_of_its_symbols() {
     // A trait method that uses a symbol escalates (cpuid.S: `Machine::cpuid` in sys.rs).
     let (_, s) = sel(&["csys/src/machine/cpuid.S"]);
     assert!(s.full.iter().any(|r| r.contains("trait method")), "{s:?}");
-    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: in the direct tier each rule maps its file (`select` above keeps the wide
-    // rules, which still escalate).
+    // In the direct tier each assembly rule maps its file (`select` above keeps the wide rules, which escalate).
     let d = |f: &str| select_tier(repo, &[f.to_string()], Tier::Direct);
     // A trait method's module as if it changed (sys.rs).
     let c = d("csys/src/machine/cpuid.S");
@@ -2012,7 +1983,7 @@ fn function_spans_and_traits() {
 fn csys_falls_back_to_full_when_unsure() {
     for f in [
         "csys/src/machine/setjmp.S",   // defines setjmp (exported C ABI)
-        "csys/src/machine/scan.S",       // defines memchr (exported C ABI, MEMCHR-2)
+        "csys/src/machine/scan.S",       // defines memchr (exported C ABI)
         "csys/src/machine/entry.S",    // defines _start
         "csys/src/machine/new_file.S", // not in the tree
         "csys/src/sys/lock.c",         // generated
@@ -2023,16 +1994,14 @@ fn csys_falls_back_to_full_when_unsure() {
         let (_, s) = sel(&[f]);
         assert!(!s.no_escalation(), "{f} must escalate to full: {s:?}");
     }
-    // TOOLS-21: in the DIRECT tier a listed machine export selects its fixed machine tests, not FULL; an unlisted
-    // export (setjmp, getcontext, _start) stays FULL; --tier full is FULL. CSYS-MAP-2: read against a fixture whose
-    // listed files export exactly `FIXTURE_EXPORTS`, not the live exports, so a branch that adds an export cannot
-    // break this test; `machine_exports_check` (`cargo xtask static`) holds the live tree to the map.
+    // In the direct tier a listed machine export selects its fixed machine tests rather than FULL; an unlisted
+    // export (setjmp, getcontext, _start) stays FULL; `--tier full` is FULL. Evaluated against a fixture whose
+    // listed files export exactly `FIXTURE_EXPORTS` so adding an export cannot break this test;
+    // `machine_exports_check` (`cargo xtask static`) holds the live tree to the map.
     let fx = machine_fixture(&[]);
     let t = |f: &str, tr: Tier| select_tier(&fx, &[f.to_string()], tr);
-    // GATE-MATH-SHARD: a direct-tier selection of scan.S or fold.S takes about 20 s in the
-    // debug build (it follows every user of their symbols), and this test asked for the same
-    // two selections six times (390 s on a loaded CI host). Each is computed once, the two
-    // side by side; every check below reads the same selections as before.
+    // Direct-tier selection of scan.S and fold.S is expensive in debug builds (following all symbol users), so each
+    // is computed once in parallel and reused across all assertions below.
     let (scan, fold) = std::thread::scope(|sc| {
         let scan = sc.spawn(|| t("csys/src/machine/scan.S", Tier::Direct));
         let fold = t("csys/src/machine/fold.S", Tier::Direct);
@@ -2046,14 +2015,14 @@ fn csys_falls_back_to_full_when_unsure() {
         assert!(!t(f, Tier::Full).no_escalation(), "{f}: --tier full stays FULL");
     }
     assert!(has_test(&fold, "small_copy"));
-    // CSYS-MAP-4: the scanner race tests run when the scanners they call (memchr, strcmp in scan.S; memcmp in fold.S) change.
+    // Scanner race tests run when the scanners they call (memchr, strcmp in scan.S; memcmp in fold.S) change.
     for f in ["csys/src/machine/scan.S", "csys/src/machine/fold.S"] {
         assert!(has_test(direct(f), "scanner_races"), "{f}: scanner_races must be selected in the direct tier");
     }
     // fold.S defines `niji_machine_chr_limit`, read by scan.S: the sibling is mapped as if it changed (direct tier).
     let d = &fold;
     assert!(d.notes.iter().any(|n| n.contains("mapped as if it changed") && n.contains("scan.S")), "{:?}", d.notes);
-    // XTASK-PRECHECK-SKIP-ASM-AFFECTED: setjmp.S's unlisted exports now map through their namers and spec section.
+    // `setjmp.S`'s unlisted exports map through their namers and spec section; unreadable files stay FULL.
     for f in ["csys/src/machine/context.S", "csys/src/machine/entry.S"] {
         assert!(!t(f, Tier::Direct).no_escalation(), "{f}: an unreadable file must stay FULL in the direct tier");
     }
@@ -2068,10 +2037,10 @@ fn csys_falls_back_to_full_when_unsure() {
 
 #[test]
 fn layout_manifest_names_select_the_layout_check() {
-    // Trace: no spec clause (test-harness tooling; LAYOUT-MANIFEST-2, D-X.48).
-    // The layout manifest and its checker name scan.S symbols (`libc.a:niji_machine_rawmemchr_entry`): in the
-    // direct tier that selects `cargo xtask layout-check` on fresh products, not FULL. Read against the CSYS-MAP-2
-    // fixture with one reference from each consumer added, so a manifest edit cannot break this test.
+    // Trace: no spec clause (test-harness tooling; D-X.48).
+    // The layout manifest and its checker name scan.S symbols (`libc.a:niji_machine_rawmemchr_entry`): in the direct
+    // tier that selects `cargo xtask layout-check` on fresh products rather than FULL. Evaluated against the machine
+    // fixture with one reference per consumer so manifest edits do not break this test.
     // The live manifest is scanned: each csys symbol it names has a reference from it.
     let live = repo();
     let manifest = read(&root().join(LAYOUT_CONSUMERS[0]));
@@ -2100,7 +2069,7 @@ fn layout_manifest_names_select_the_layout_check() {
     assert!(u.train.iter().any(|w| w.contains("tools/unknown.txt")), "{:?}", u.train);
 }
 
-/// CSYS-MAP-2 fixture: the exported (non-`niji_`) symbols of the listed machine files, fixed; scan.S gets `extra` too.
+/// Machine-export fixture: fixed exported (non-`niji_`) symbols of listed machine files; scan.S gets `extra` too.
 const FIXTURE_EXPORTS: &[(&str, &[&str])] = &[
     ("fold.S", &["memmove", "memcpy", "mempcpy", "__mempcpy", "memset", "memcmp", "bcmp", "__memcmpeq"]),
     ("scan.S", &["memchr"]),
@@ -2132,7 +2101,7 @@ fn csys_symbol_reading() {
     assert_eq!(csys_symbols("a.S", ".macro M\nniji_a:\n.endm\n"), None);
     assert_eq!(csys_symbols("a.S", "#define memset niji_a\n"), None);
     assert_eq!(csys_symbols("a.S", "#define SLOT(x) x\n"), None);
-    // TOOLS-9: a one-line .symver alias maps to the alias and the exported name; a malformed one stays unmappable.
+    // A one-line .symver alias maps to the alias and exported name; a malformed one stays unmappable.
     assert_eq!(
         csys_symbols("a.S", "\t.globl niji_x_alias\nniji_x_alias:\n\tjmp niji_x@PLT\n\t.symver niji_x_alias, stime@GLIBC_2.2.5\n"),
         Some(vec!["niji_x_alias".into(), "stime".into()])
@@ -2146,8 +2115,8 @@ fn csys_symbol_reading() {
     sym_refs("x.rs", "    pub(crate) safe fn niji_a(s: *const u8) -> usize;\n    /// As `niji_a`\n    let n = ffi::niji_a(p);\n", &syms, &mut out);
     let r = &out["niji_a"];
     assert_eq!(r.iter().map(|r| r.decl).collect::<Vec<_>>(), [true, false], "a declaration, a comment (skipped), a use");
-    // AFFECTED-SELECTION-FOLLOWUPS: the prefilter (first byte, length) keeps every symbol and drops words that share
-    // only one of the two with a symbol (`niji_b`, `y`) or neither (`a`, ``).
+    // The prefilter (first byte, length) keeps every symbol and drops words sharing only one or neither attribute
+    // (`niji_b`, `y`, `a`, ``).
     assert!(syms.contains("niji_a") && syms.contains("x"));
     assert!(!syms.contains("niji_b") && !syms.contains("y") && !syms.contains("xx") && !syms.contains("niji_aa") && !syms.contains("a") && !syms.contains(""));
     let long = "n".repeat(130);
@@ -2174,8 +2143,8 @@ fn an_audit_module_selects_its_checks_not_full() {
 
 #[test]
 fn a_bin_only_package_runs_its_unit_tests_through_its_bins() {
-    // no spec clause: XTASK-AFFECTED-XTASK-TESTS (D-X.41). xtask has no library target, so `--lib` fails the build;
-    // a library crate keeps `--lib`. xtask is reached through `wide` of a crate it depends on (niji-ld).
+    // no spec clause (D-X.41): xtask has no library target, so `--lib` fails the build; library crates keep `--lib`.
+    // xtask is reached through `wide` of a crate it depends on (niji-ld).
     let r = repo();
     assert_eq!(unit_tests_flag(r, "xtask"), "--bins");
     assert_eq!(unit_tests_flag(r, "niji"), "--lib");
@@ -2262,7 +2231,7 @@ fn xtask_test_code_selects_the_xtask_tests_and_static_not_full() {
 
 #[test]
 fn a_plants_change_selects_exactly_the_xtask_tests_and_clippy() {
-    // no spec clause: ruling #2993, plants.rs is a leaf like the audit modules, not FULL.
+    // no spec clause: `plants.rs` is a leaf like the audit modules, not FULL.
     let (_, s) = sel(&["xtask/src/plants.rs"]);
     assert!(s.no_escalation(), "plants.rs must not escalate to FULL: {s:?}");
     assert!(s.xtask_tests && s.xtask_cmds.is_empty() && s.tests.is_empty() && s.conf.is_empty(), "{s:?}");
@@ -2289,9 +2258,8 @@ fn audit_modules_are_leaves() {
 
 #[test]
 fn a_long_sweep_registration_selects_the_xtask_checks_not_full() {
-    // no spec clause: XTASK-AFFECTED-LONGSWEEPS (#5145). A diff touching only the long-sweep table runs the xtask
-    // unit tests (the table's own tests), its clippy and `cargo xtask static` (the long-sweeps check against the
-    // tests of the workspace), and selects no product test and no FULL.
+    // no spec clause: a diff touching only the long-sweep table runs xtask unit tests, xtask clippy, and
+    // `cargo xtask static` (checking long-sweeps against workspace tests), with no product tests or FULL escalation.
     for f in ["xtask/src/longsweeps.rs", "xtask/src/float_casts.rs"] {
         let (_, s) = sel(&[f]);
         assert!(s.no_escalation(), "{f} escalated to FULL: {:?}", s.full);
@@ -2302,8 +2270,8 @@ fn a_long_sweep_registration_selects_the_xtask_checks_not_full() {
 
 #[test]
 fn a_records_only_change_selects_the_xtask_checks_not_full() {
-    // no spec clause: XTASK-AFFECTED-XTASK (#4684). The records tool builds no product and runs no suite: the
-    // xtask unit tests, the xtask clippy and `cargo xtask static` (records, records-gen, register, ...) cover it.
+    // no spec clause: the records tool builds no product and runs no suite; xtask unit tests, xtask clippy, and
+    // `cargo xtask static` cover it.
     for f in ["xtask/src/records/mod.rs", "xtask/src/records/check.rs", "xtask/src/kernel_index.rs", "xtask/src/bench.rs"] {
         let (_, s) = sel(&[f]);
         assert!(s.no_escalation(), "{f} is an xtask tool module off the product path, not FULL: {:?}", s.full);
@@ -2316,8 +2284,8 @@ fn a_records_only_change_selects_the_xtask_checks_not_full() {
 
 #[test]
 fn a_product_build_path_change_still_selects_full() {
-    // no spec clause: XTASK-AFFECTED-XTASK. The product build, its image tools, the generators, the test runners and
-    // the dispatcher can change any product or test outcome.
+    // no spec clause: product build, image tools, generators, test runners, and dispatcher can alter any product or
+    // test outcome, so they escalate to FULL.
     for f in ["xtask/src/so.rs", "xtask/src/hottext.rs", "xtask/src/coldbss.rs", "xtask/src/layout.rs", "xtask/src/compat.rs", "xtask/src/unicode.rs", "xtask/src/math.rs", "xtask/src/nextest.rs", "xtask/src/spec.rs", "xtask/src/headers.rs", "xtask/src/main.rs", "xtask/src/labnames.rs", "xtask/src/new_module.rs", "xtask/Cargo.toml"] {
         assert!(!sel(&[f]).1.no_escalation(), "{f} takes part in building or checking the products: FULL");
     }
@@ -2325,8 +2293,7 @@ fn a_product_build_path_change_still_selects_full() {
 
 #[test]
 fn a_hottext_change_selects_the_layout_tests() {
-    // no spec clause: XTASK-AFFECTED-XTASK, XTASK-AFFECTED-LAYOUT. hottext.rs groups libc.a's hot text: the
-    // start-up layout tests measure it (and the change stays FULL: the products change).
+    // no spec clause: `hottext.rs` groups libc.a's hot text, so it selects start-up layout tests while remaining FULL.
     let (_, s) = sel(&["xtask/src/hottext.rs"]);
     for (k, t) in LAYOUT_TESTS {
         assert!(s.tests.contains_key(&(k.to_string(), t.to_string())), "hottext.rs must select {k}/{t}: {:?}", s.tests.keys().collect::<Vec<_>>());
@@ -2348,9 +2315,8 @@ fn names_xtask_module(text: &str, m: &str) -> bool {
 
 #[test]
 fn tool_modules_stay_off_the_product_path() {
-    // no spec clause: XTASK-AFFECTED-XTASK. A module of XTASK_TOOLS is named only by main.rs, this command, other
-    // tool or audit modules, or an XTASK_TOOL_USES row; and the full gate's steps call it only where
-    // `cargo xtask static` calls it too.
+    // no spec clause: a module in `XTASK_TOOLS` is named only by main.rs, this command, other tool/audit modules, or
+    // an `XTASK_TOOL_USES` row; full gate steps call it only where `cargo xtask static` calls it too.
     let audits: Vec<&str> = XTASK_AUDITS.iter().filter_map(|(p, _)| xtask_module(p)).collect();
     let tools: Vec<&str> = XTASK_TOOLS.iter().map(|(m, _)| *m).collect();
     let mut files = Vec::new();
@@ -2496,9 +2462,9 @@ fn tier(files: &[&str], t: Tier) -> Selection {
     select_tier(repo(), &files.iter().map(|s| s.to_string()).collect::<Vec<_>>(), t)
 }
 
-// XTASK-PLANTS-TRACKED-COPY red-before-green: legacy::intl has no section and no `posix/sNN` one-hop user (its users
-// are boundary::catalog and boundary::data); the gettext entries of posix/s07_locale name boundary::catalog. The
-// products test diffing the catalogs names no module, only §7.7/§7.8. Before: not selected for an intl.rs change.
+// `legacy::intl` has no section and no `posix/sNN` one-hop user (its users are `boundary::catalog` and
+// `boundary::data`); gettext entries in `posix/s07_locale` name `boundary::catalog`. The products test diffing
+// catalogs names only §7.7/§7.8 and is reached through those C entries.
 #[test]
 fn direct_tier_selects_the_products_tests_of_the_c_entries_a_helper_reaches() {
     let repo = repo();
@@ -2513,9 +2479,8 @@ fn direct_tier_selects_the_products_tests_of_the_c_entries_a_helper_reaches() {
     assert!(d.tests.keys().all(|k| w.tests.contains_key(k)), "direct stays inside wide");
 }
 
-// GATE-TIER-2 red-before-green: a conformance program is C, so no module name reaches it; it is reached through the
-// entry points it calls. s12_printf calls `printf`/`snprintf` (csys -> `niji_vfprintf4` etc., whose bodies name
-// boundary::printf, a one-hop user of core::printf). Before: 0 conformance programs for a core printf change.
+// Conformance programs are C, so no module name reaches them; direct tier reaches them through the entry points they
+// call (`s12_printf` calls `printf`/`snprintf` -> `niji_vfprintf4` -> `boundary::printf` -> `core::printf`).
 #[test]
 fn direct_tier_reaches_conformance_programs_through_their_entry_points() {
     let repo = repo();
@@ -2535,8 +2500,8 @@ fn direct_tier_reaches_conformance_programs_through_their_entry_points() {
     }
 }
 
-// GATE-TIER-2 red-before-green: a module re-exported at its crate root resolves to the modules naming the
-// re-exported items (`niji_kernel::Errno`), so it stays direct. Before: wide (every dependent crate).
+// A module re-exported at its crate root resolves to modules naming the re-exported items (`niji_kernel::Errno`),
+// keeping selection direct rather than falling back to wide.
 #[test]
 fn direct_tier_resolves_re_exports_to_their_users() {
     let repo = repo();
@@ -2554,7 +2519,7 @@ fn direct_tier_resolves_re_exports_to_their_users() {
     assert!(d.tests.len() < tier(&["crates/kernel/src/errno.rs"], Tier::Wide).tests.len());
 }
 
-// GATE-TIER: the direct tier keeps every target that names the changed module, and is narrower than wide.
+// Direct tier keeps every target that names the changed module and stays narrower than wide.
 #[test]
 fn direct_tier_keeps_the_namers_and_is_narrower_than_wide() {
     let repo = repo();
@@ -2572,8 +2537,8 @@ fn direct_tier_keeps_the_namers_and_is_narrower_than_wide() {
     assert!(has_test(&d, "printf_products") && !has_test(&d, "s18_processes_clauses"), "{:?}", d.tests.keys());
 }
 
-// GATE-TIER red-before-green: the one-hop users are followed. Some target names a one-hop user of
-// core::printf (not the module itself) and is selected only through it; dropping the users fails here.
+// Direct tier follows one-hop users: targets naming a one-hop user of `core::printf` (not the module itself) are
+// selected through it, without transitive expansion.
 #[test]
 fn direct_tier_follows_one_hop_users() {
     let repo = repo();
@@ -2593,8 +2558,8 @@ fn direct_tier_follows_one_hop_users() {
     assert!(d.modules.len() < w.modules.len(), "direct {} vs wide {} modules", d.modules.len(), w.modules.len());
 }
 
-// GATE-TIER: the tier does not touch the escalations (GATE-DEV-NO-FULL: the direct tier hands them to the train),
-// and `full` is everything.
+// Direct tier preserves escalation rules (deferring them to the CI train), crate roots stay wide, and `--tier full`
+// runs everything.
 #[test]
 fn direct_tier_keeps_the_full_escalations_and_root_files_stay_wide() {
     for f in ["csys/src/x.c", "crates/abi/src/lib.rs", "Cargo.toml", "crates/boundary/build.rs", "xtask/src/main.rs", "spec/clauses.tsv", "include/niji/native.h", "crates/libc-so/src/lib.rs"] {
@@ -2607,10 +2572,10 @@ fn direct_tier_keeps_the_full_escalations_and_root_files_stay_wide() {
     assert!(d.tests.len() == 1 && has_test(&d, "printf_products"), "a test file selects its target");
 }
 
-// PRODUCTS-AREA-BINARIES (D-X.218): the modules of an area binary are selected one by one, as their targets were.
+// D-X.218: modules of an area binary are selected individually, matching their standalone target granularity.
 #[test]
 fn an_area_module_selects_its_own_test_set_only() {
-    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES), not libc behaviour.
+    // no spec clause: test tooling, not libc behaviour.
     let pkg = crate::products_area::PACKAGE;
     for t in [Tier::Direct, Tier::Wide] {
         let d = tier(&["crates/products/tests/text/getopt_products.rs"], t);
@@ -2621,7 +2586,7 @@ fn an_area_module_selects_its_own_test_set_only() {
 
 #[test]
 fn an_area_root_selects_every_module_of_its_area() {
-    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    // no spec clause: test tooling.
     let d = tier(&["crates/products/tests/text/main.rs"], Tier::Direct);
     let mut got: Vec<&str> = d.tests.keys().map(|(_, t)| t.as_str()).collect();
     got.sort_unstable();
@@ -2635,7 +2600,7 @@ fn an_area_root_selects_every_module_of_its_area() {
 
 #[test]
 fn an_oracle_program_selects_the_area_module_that_runs_it_by_path() {
-    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    // no spec clause: test tooling.
     let d = tier(&["crates/core/tests/oracle/getopt_diff.c"], Tier::Direct);
     let pkg: Vec<&str> = d.tests.keys().filter(|(c, _)| c == crate::products_area::PACKAGE).map(|(_, t)| t.as_str()).collect();
     assert_eq!(pkg, ["getopt_products"], "{:?}", d.tests.keys());
@@ -2645,7 +2610,7 @@ fn an_oracle_program_selects_the_area_module_that_runs_it_by_path() {
 
 #[test]
 fn a_step_over_area_modules_keeps_only_them() {
-    // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+    // no spec clause: test tooling.
     let keep = ["getopt_products".to_string()];
     assert_eq!(with_modules(Vec::new(), true, Some(&keep)), ["-E", "test(/^getopt_products::/)"]);
     assert_eq!(with_modules(vec!["-E".into(), "not (x)".into()], true, Some(&keep)), ["-E", "(not (x)) & (test(/^getopt_products::/))"]);
@@ -2655,11 +2620,11 @@ fn a_step_over_area_modules_keeps_only_them() {
     assert!(matches!(FailedId::parse(id), FailedId::Target(c, t) if c == crate::products_area::PACKAGE && t == "getopt_products"));
 }
 
-// GATE-DEV-NO-FULL: in the per-fix tiers an escalated file of every class selects its bounded set, prints the
-// train's line where the FULL line was, runs every cheap FULL step and `static`, and never runs FULL.
+// In per-fix tiers, an escalated file of any class selects its bounded set, prints the train notice in place of the
+// FULL line, runs every cheap FULL step and `static`, and never runs FULL locally.
 #[test]
 fn per_fix_tiers_leave_full_to_the_train_with_a_bounded_set_per_class() {
-    // Trace: no spec clause (test-harness tooling; GATE-DEV-NO-FULL).
+    // Trace: no spec clause (test-harness tooling).
     let repo = repo();
     let cases = [
         ("xtask/src/main.rs", TrainClass::Xtask),
@@ -2723,8 +2688,8 @@ fn per_fix_tiers_leave_full_to_the_train_with_a_bounded_set_per_class() {
     assert!(has_lib(&s, "niji-boundary") && repo.targets.iter().filter(|t| t.krate == "niji-boundary").all(|t| s.tests.contains_key(&(t.krate.clone(), t.name.clone()))), "{s:?}");
 }
 
-// GATE-TIER-3: an rt-internal module reaches its own crate's test targets (REALLOC-GROW-2: a heap.rs plant must run
-// niji-rt::heap_and_sync). Every niji-rt target naming an rt module is selected for a change to it.
+// An rt-internal module reaches its own crate's test targets (e.g. `heap.rs` selects `niji-rt::heap_and_sync`).
+// Every niji-rt target naming an rt module is selected when that module changes.
 #[test]
 fn direct_tier_selects_the_own_crate_targets_of_an_internal_module() {
     let repo = repo();
@@ -2739,8 +2704,8 @@ fn direct_tier_selects_the_own_crate_targets_of_an_internal_module() {
     }
 }
 
-// GATE-TIER-3 red-before-green: one file of `tests/oracle/` selects the targets whose own source names it (or names
-// the run script that names it), not every target naming the directory (AIO-510: 48 targets for aio_diff.c).
+// A single file in `tests/oracle/` selects only targets whose own source names it (or names the run script naming
+// it), rather than every target referencing the directory.
 #[test]
 fn direct_tier_maps_a_support_file_to_the_targets_naming_it() {
     let repo = repo();
@@ -2758,10 +2723,8 @@ fn direct_tier_maps_a_support_file_to_the_targets_naming_it() {
     assert!(names("crates/core/tests/oracle/no_such_file_named.c").is_none(), "an unnamed file keeps the directory rule");
 }
 
-// AFFECTED-SELECTION-FOLLOWUPS red-before-green (no spec clause): a Rust file of a support directory selects the
-// targets that compile it (`Target::uses`, followed through `#[path]`, `mod` and `include!`), not every target whose
-// text names the directory. Before: `support/timeout.rs` selected all 157 core targets (45 compile it, by their
-// dep-info) and `helpers/exec_stage.rs` 10 (3 compile it).
+// no spec clause: a Rust file in a support directory selects the targets that compile it (`Target::uses`, followed
+// through `#[path]`, `mod`, and `include!`), not every target whose text mentions the directory.
 #[test]
 fn direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it() {
     let repo = repo();
@@ -2799,11 +2762,9 @@ fn direct_tier_maps_a_support_rust_file_to_the_targets_compiling_it() {
     assert_eq!(support_edges("mod sup;\n", &c), None, "a directory module without mod.rs: cannot be told");
 }
 
-// SELECT-CORE-SUPPORT-HELPER red-before-green (no spec clause): a Rust file of a support directory that no target of
-// its crate compiles selects none of them (only those whose includes cannot be followed); another crate's tests that
-// include it by path still run. Before: `support/verdict.rs` and `support/verdict_programs.rs` (no core target
-// compiles either; niji-math's tests include `verdict.rs`) selected all 154 core targets. A target that starts
-// compiling the file is selected the day it does; a file not in the tree (deleted, renamed) keeps the directory rule.
+// no spec clause: a support-directory Rust file compiled by no target of its own crate selects only targets whose
+// includes cannot be resolved, while other crates including it by path still run. A target that begins compiling the
+// file is selected automatically; a missing (deleted or renamed) file falls back to the directory rule.
 #[test]
 fn direct_tier_selects_no_core_target_for_a_support_file_none_compiles() {
     let repo = repo();
@@ -2835,8 +2796,8 @@ fn direct_tier_selects_no_core_target_for_a_support_file_none_compiles() {
     assert_eq!(core(&select_tier(&r, &[f.to_string()], Tier::Direct)), naming(&r), "{f} deleted: the directory rule");
 }
 
-// GATE-TIER-3 red-before-green: a sectionless core module does not pull in other sections' programs through
-// sectionless cross-crate helpers (pattern -> boundary::process -> `_exit` -> s01_abort); printf still reaches s12.
+// A sectionless core module does not pull in unrelated sections' programs through sectionless cross-crate helpers
+// (`pattern` -> `boundary::process` -> `_exit` -> `s01_abort`), while `printf` still reaches section 12.
 #[test]
 fn direct_tier_follows_cross_crate_users_only_into_matching_sections() {
     let d = tier(&["crates/core/src/pattern/mod.rs"], Tier::Direct);
@@ -2847,9 +2808,8 @@ fn direct_tier_follows_cross_crate_users_only_into_matching_sections() {
     assert!(p.conf.contains_key("s12_printf"), "{:?}", p.conf.keys().collect::<Vec<_>>());
 }
 
-// XTASK-AFFECTED-EXAMPLES red-before-green (no spec clause): a crate example that a step of `cargo xtask test`
-// builds and runs selects that step's command on fresh products. Before: the native examples escalated to FULL
-// and the boundary's `secure_zero_codegen` (built by the native-examples step) selected its crate's clippy only.
+// no spec clause: a crate example built and run by a `cargo xtask test` step selects that step's command on fresh
+// products (covering native examples and boundary's `secure_zero_codegen`).
 #[test]
 fn direct_tier_maps_an_example_to_the_step_that_runs_it() {
     for (f, want) in [
@@ -2869,8 +2829,8 @@ fn direct_tier_maps_an_example_to_the_step_that_runs_it() {
     }
 }
 
-// XTASK-AFFECTED-EXAMPLES (no spec clause): an example no gate step runs (the bench examples, which `cargo xtask
-// bench` builds) keeps its crate's clippy only; a file that belongs to no example cannot be placed (FULL).
+// no spec clause: an example no gate step runs (such as bench examples built by `cargo xtask bench`) selects only
+// its crate's clippy; a file belonging to no example cannot be placed and escalates.
 #[test]
 fn direct_tier_keeps_clippy_only_for_examples_no_gate_step_runs() {
     for f in ["crates/boundary/examples/bench_mem.rs", "crates/boundary/examples/copy_sweep.rs"] {
@@ -2881,9 +2841,9 @@ fn direct_tier_keeps_clippy_only_for_examples_no_gate_step_runs() {
     assert!(s.train.iter().any(|w| w.contains("cannot place")), "{:?}", s.train);
 }
 
-// XTASK-AFFECTED-EXAMPLES (no spec clause): the steps come from the xtask sources: a module naming the example by
-// path, the `cargo xtask test` step calling that module and the command arm running the same function; a step
-// with no such arm is FULL, and a module no step calls (a bench runner) selects nothing.
+// no spec clause: example steps are derived from xtask sources (a module naming the example by path, the
+// `cargo xtask test` step calling it, and the matching command arm); a step with no matching arm escalates, and a
+// module called by no gate step selects nothing.
 #[test]
 fn example_steps_follow_the_xtask_source_that_names_the_example() {
     let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
@@ -2906,8 +2866,8 @@ t.time("lonely", || lonely::go(root))?;
     assert!(err.contains("`lonely` step"), "{err}");
 }
 
-// GATE-TIER-3b: an oracle diff prints its results: a change to printf's entry (or a module it names) reaches the tests
-// whose C support files call it.
+// Oracle diffs print their results, so a change to printf's entry (or a module it names) reaches tests whose C
+// support files call it.
 #[test]
 fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
     for f in ["crates/boundary/src/printf.rs", "crates/boundary/src/posix/s12_stdio.rs"] {
@@ -2916,7 +2876,7 @@ fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
     }
 }
 
-// GATE-TIER: the replay finds a failure outside the tier and passes one inside it; `--only` records are skipped.
+// Replay reports failures outside the tier, passes failures inside it, and skips `--only` records.
 #[test]
 fn replay_reports_failures_outside_the_tier() {
     let repo = repo();
@@ -2975,10 +2935,10 @@ fn plain() {}", &aliases);
     }
 }
 
-// AFFECTED-TESTS-ONE-LOAD, D-X.160: `Repo::load` joins the references of closed texts instead of reading the joined text; for
-// every pair of these texts that are both closed, the union must be what the joined text gives, and each text that
-// a neighbour can change (a `use`, `mod`, `as` or path cut off by its end, a `::` at either end) must not be closed.
-// Trace: no spec clause (test-harness tooling; AFFECTED-TESTS-ONE-LOAD, D-X.160).
+// D-X.160: `Repo::load` joins references of closed texts instead of reparsing concatenated text; for every pair of
+// closed texts the union matches concatenated parsing, and any text whose boundary a neighbour could alter (cut-off
+// `use`, `mod`, `as`, or `::`) is marked not closed.
+// Trace: no spec clause (test-harness tooling; D-X.160).
 #[test]
 fn closed_texts_join_by_the_union_of_their_references() {
     let aliases = BTreeMap::from([("niji".to_string(), "niji".to_string())]);
@@ -3009,9 +2969,9 @@ fn closed_texts_join_by_the_union_of_their_references() {
     }
 }
 
-// AFFECTED-TESTS-ONE-LOAD, D-X.160: on the tree itself, a target with support directories has the references of its whole
-// text (one target per distinct support set, so the check stays cheap; the fragments above cover the rule).
-// Trace: no spec clause (test-harness tooling; AFFECTED-TESTS-ONE-LOAD, D-X.160).
+// D-X.160: on the live tree, each target with support directories has the exact references of its concatenated text
+// (checked on one target per distinct support set to stay fast; the fragment tests above cover the edge cases).
+// Trace: no spec clause (test-harness tooling; D-X.160).
 #[test]
 fn a_target_s_references_are_those_of_its_whole_text() {
     let repo = repo();
@@ -3027,10 +2987,10 @@ fn a_target_s_references_are_those_of_its_whole_text() {
     assert!(checked >= 2, "only {checked} targets with support directories: the check reads nothing");
 }
 
-// AFFECTED-TESTS-ONE-LOAD, D-X.160: a support file that is not closed (a `use` cut off by its end, which the next
-// file's tokens end) makes `Repo::load` read the target's whole text, as before: here the joined text names `m`
-// and not `z`, while the union of the parts would name `z` and not `m`. No target of the tree has such a part.
-// Trace: no spec clause (test-harness tooling; AFFECTED-TESTS-ONE-LOAD, D-X.160).
+// D-X.160: a support file that is not closed (e.g. a `use` split across file end) causes `Repo::load` to parse the
+// target's full concatenated text: here concatenated text names `m` and not `z`, whereas the per-file union would
+// name `z` and not `m`.
+// Trace: no spec clause (test-harness tooling; D-X.160).
 #[test]
 fn a_small_tree_reads_a_cut_off_support_file_whole_and_counts_hubs() {
     let root = std::env::temp_dir().join(format!("xtask-oneload-{}", std::process::id()));
@@ -3080,9 +3040,8 @@ fn summary_keeps_each_errors_location() {
     assert!(s.contains("error: could not compile `niji`\n") && !s.contains("c.rs") && !s.contains("d.rs"), "{s}");
 }
 
-// GATE-VALIDATION-SH-TESTS (no spec clause: gate tooling): every `validation/wl_*.sh` script is either covered by a
-// self-test the gate runs or listed with a reason; every path the tables name exists; every self-test a row names
-// is one the FULL tier runs, and covers itself.
+// no spec clause (gate tooling): every `validation/wl_*.sh` script is either covered by a gate self-test or listed
+// with a reason; every listed path exists; every referenced self-test runs in the FULL tier and covers itself.
 #[test]
 fn every_validation_wl_script_is_mapped() {
     let root = root();
@@ -3118,9 +3077,8 @@ fn every_validation_wl_script_is_mapped() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-// GATE-VALIDATION-SH-TESTS red-before-green: a change to the workload syscall verdict selected nothing (a
-// `Nothing` note); it now selects its three self-tests, in the direct tier, without escalating to FULL. An
-// uncovered validation script and a Rust source select no self-test.
+// Changes to workload syscall verdict scripts select their covering self-tests in the direct tier without escalating
+// to FULL; uncovered validation scripts and Rust sources select no validation self-test.
 #[test]
 fn validation_script_changes_select_their_self_tests() {
     let d = tier(&["validation/wl_syscls.sh"], Tier::Direct);
@@ -3134,7 +3092,7 @@ fn validation_script_changes_select_their_self_tests() {
     }
 }
 
-// XTASK-AFFECTED-REVERSE ------------------------------------------------------------------------------------------
+// Reverse attribution ---------------------------------------------------------------------------------------------
 
 fn branches(bs: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
     bs.iter().map(|(n, fs)| (n.to_string(), fs.iter().map(|f| f.to_string()).collect())).collect()
@@ -3150,7 +3108,7 @@ fn ids(v: &[&str]) -> Vec<String> {
 
 #[test]
 fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let bs = branches(&[("docs", &["docs/x.md"]), ("printf", &["docs/y.md", "crates/core/src/printf.rs"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x"]), &bs, Tier::Direct);
     assert_eq!(full, [false, false]);
@@ -3165,7 +3123,7 @@ fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
 
 #[test]
 fn reverse_reports_every_branch_that_selects_the_test() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let bs = branches(&[("a", &["crates/boundary/src/printf.rs"]), ("b", &["crates/boundary/src/posix/s12_stdio.rs"])]);
     let (atts, _) = reverse(repo(), &ids(&["FAILED: niji-products::runtime aio_products::t"]), &bs, Tier::Direct);
     assert_eq!(hit_names(&atts[0]), ["a", "b"], "{atts:?}");
@@ -3174,7 +3132,7 @@ fn reverse_reports_every_branch_that_selects_the_test() {
 
 #[test]
 fn reverse_reports_a_test_no_branch_selects() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let bs = branches(&[("a", &["crates/core/src/printf.rs"]), ("d", &["docs/x.md"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
     assert!(atts[0].hits.is_empty(), "{atts:?}");
@@ -3185,7 +3143,7 @@ fn reverse_reports_a_test_no_branch_selects() {
 
 #[test]
 fn reverse_flags_full_escalation_as_low_confidence() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let bs = branches(&[("cargo", &["Cargo.toml"]), ("printf", &["crates/core/src/printf.rs"]), ("mixed", &["Cargo.toml", "crates/core/src/printf.rs"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x", "niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
     assert_eq!(full, [true, false, true]);
@@ -3228,7 +3186,7 @@ fn forward_runs(sel: &Selection, id: &str) -> bool {
 // selection of that set runs it, and each claim is explained by a single file (the rules are per file).
 #[test]
 fn reverse_agrees_with_forward_over_file_sets() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let r = repo();
     let conf = format!("conformance/c/{}.c", r.conf.first().map(|c| c.name.as_str()).unwrap_or("x"));
     let sets: Vec<Vec<&str>> = vec![
@@ -3240,7 +3198,7 @@ fn reverse_agrees_with_forward_over_file_sets() {
         vec!["docs/x.md"],
         vec!["Cargo.toml"],
     ];
-    // GATE-DEV-NO-FULL: attribution keeps an escalation FULL, so the oracle reads the selection before the train.
+    // Attribution treats escalations as FULL, so the oracle reads forward selection without train deferral.
     let forward: Vec<Selection> = sets.iter().map(|s| select_with(r, &s.iter().map(|f| f.to_string()).collect::<Vec<_>>(), false, Tier::Direct, false)).collect();
     let mut cands: BTreeSet<String> = BTreeSet::from(["xtask::bin/xtask t".to_string(), "niji-boundary::s18_processes_symbols x".to_string()]);
     for sel in &forward {
@@ -3268,7 +3226,7 @@ fn reverse_agrees_with_forward_over_file_sets() {
 
 #[test]
 fn reverse_arguments_and_failed_ids() {
-    // Trace: no spec clause (test-harness tooling; XTASK-AFFECTED-REVERSE).
+    // Trace: no spec clause (test-harness tooling).
     let o = opts(&["--reverse", "--failed", "niji::a x", "niji b", "--branch", "one=l1", "--failed", "xtask::bin/xtask y", "--tier", "wide"]).unwrap();
     assert_eq!(o.mode(), Some(Mode::List));
     assert_eq!(o.failed, ["niji::a x", "niji b", "xtask::bin/xtask y"]);
@@ -3293,7 +3251,7 @@ fn reverse_arguments_and_failed_ids() {
 
 #[test]
 fn the_iconv_names_header_and_the_encoding_reference_map_to_their_tests() {
-    // AFFECTED-COVERAGE (#7313): both escalated to FULL before.
+    // Both map directly to their tests and checks rather than escalating to FULL.
     let h = tier(&["csys/util/iconv-names.h"], Tier::Direct);
     assert!(h.no_escalation() && h.train.is_empty(), "{:?} {:?}", h.full, h.train);
     assert!(h.tests.contains_key(&("niji".to_string(), "iconv_cmd_names".to_string())) && h.xtask_cmds.contains("so"));
@@ -3305,7 +3263,7 @@ fn the_iconv_names_header_and_the_encoding_reference_map_to_their_tests() {
 
 #[test]
 fn a_feature_test_set_runs_where_its_files_change() {
-    // AFFECTED-COVERAGE: the loader's unit tests (feature `ld`) no ordinary pass builds.
+    // Feature-gated test sets (such as the loader's `ld` unit tests) run when their files change.
     for (f, set) in [("crates/boundary/src/ld/image.rs", "niji-boundary+ld"), ("crates/boundary/tests/machine_scanners.rs", "niji-boundary+portable-scan"), ("crates/math/src/stats.rs", "niji-math+fastpath-stats"), ("fuzz/src/lib.rs", "niji-fuzz")] {
         assert!(tier(&[f], Tier::Direct).test_sets.contains_key(set), "{f} selects {set}");
     }
@@ -3314,7 +3272,7 @@ fn a_feature_test_set_runs_where_its_files_change() {
 
 #[test]
 fn niji_boundary_tests_get_the_second_pass_whatever_selected_them() {
-    // AFFECTED-COVERAGE: a niji change selecting boundary targets ran them as host processes only.
+    // `niji-boundary` targets receive the native second pass regardless of which crate selected them.
     assert!(second_pass(false, "niji-boundary", &["s03_memory_symbols"]) && second_pass(false, "niji-boundary", &[]));
     assert!(!second_pass(false, "niji", &["printf_rules"]) && second_pass(false, "niji", &["s07_stdio_clauses"]));
     assert!(second_pass(true, "niji-math", &[]) && !second_pass(true, "niji-legacy", &[]) && !second_pass(false, "niji-math", &[]));
@@ -3322,7 +3280,7 @@ fn niji_boundary_tests_get_the_second_pass_whatever_selected_them() {
 
 #[test]
 fn the_native_pass_runs_only_the_listed_products_targets() {
-    // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
+    // no spec clause: gate tooling (D-X.161), not libc behaviour.
     let ts = ["aio_products", "timers_products", "s03_memory_clauses", "printf_rules"];
     assert_eq!(pass_targets(0, "niji", &ts), ts, "the first pass runs every selected target");
     // A products name outside the area binaries runs in both passes, as the train's native filter leaves it in.
@@ -3338,7 +3296,7 @@ fn the_native_pass_runs_only_the_listed_products_targets() {
 
 #[test]
 fn the_native_pass_runs_the_first_shard_only_of_the_listed_kernel_sweeps() {
-    // no spec clause: gate tooling (PASS2-KERNEL-SHARD0, D-X.167), not libc behaviour.
+    // no spec clause: gate tooling (D-X.167), not libc behaviour.
     let ts = ["strstr_find", "heap_threads"];
     let native = pass_filter(1, true, "niji-boundary", &ts);
     assert_eq!(native, crate::nextest::pass2_filter("niji-boundary", &ts));
@@ -3357,7 +3315,7 @@ fn entries(text: &str, hunks: &str) -> Option<Vec<String>> {
 
 #[test]
 fn entry_table_diffs_tell_entries_from_code() {
-    // no spec clause: AFFECTED-LAYOUT-ROWS. Entries only: the changed entries and the entries containing them.
+    // no spec clause: entries-only diffs identify the changed entries and any entries containing them.
     let v = |s: &[&str]| Some(s.iter().map(|x| x.to_string()).collect::<Vec<_>>());
     assert_eq!(entries(ENTRY_TEXT, "@@ -8 +8 @@\n-    pub rem: u32,\n+    pub rem: i32,\n"), v(&["div_t", "outer"]), "a member, and the entry holding it");
     assert_eq!(entries(ENTRY_TEXT, "@@ -4 +4 @@\n-#[repr(C, align(8))]\n+#[repr(C, align(4))]\n"), v(&["div_t", "outer"]), "an attribute belongs to the entry after it");
@@ -3387,8 +3345,8 @@ fn entry_table_diffs_tell_entries_from_code() {
 
 #[test]
 fn an_entries_only_layout_change_selects_by_its_entries() {
-    // no spec clause: AFFECTED-LAYOUT-ROWS. The real table: `div_t` as if added. Its namers are selected, not the
-    // sections of every module naming `layout`; a diff touching code keeps the module's selection.
+    // no spec clause: against the real table (`div_t` as if added), its namers are selected rather than the sections
+    // of every module naming `layout`; a diff touching non-entry code falls back to module selection.
     let f = "crates/abi/src/layout.rs";
     let module = tier(&[f], Tier::Direct);
     let mut r = Repo { hdr_diff: None, xtask_diff: None, entry_diff: None, ..Repo::load(&root()) };
@@ -3425,8 +3383,8 @@ fn an_entries_only_layout_change_selects_by_its_entries() {
 
 #[test]
 fn an_xtask_only_change_builds_the_products_its_tests_run() {
-    // no spec clause: AFFECTED-LAYOUT-ROWS (its gate on a role with cleared products: the transcripts ran no
-    // program). This module alone selects the xtask tests and nothing that needs products; the transcripts do.
+    // no spec clause: an xtask-only change selects xtask tests including `transcripts`, which needs built products,
+    // so the run builds products even when nothing else requires them.
     let (r, s) = sel(&["xtask/src/affected.rs"]);
     assert!(s.xtask_tests && !needs_products(r, &s), "{s:?}");
     assert!(builds_products(&root(), r, &s, false), "the xtask targets that run products get them");
@@ -3434,9 +3392,8 @@ fn an_xtask_only_change_builds_the_products_its_tests_run() {
     assert!(!none.xtask_tests && !builds_products(&root(), r, &none, false), "docs: no products");
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): whether the unit tests a plant's `cargo test` selects may read the
-// products: xtask's by the per-test rule and libtest's filters, another package's by its sources, an unknown or
-// unnamed package always
+// no spec clause: determines whether unit tests selected by a plant's `cargo test` may read products (xtask by
+// per-test rules and libtest filters, other packages by their sources, unknown or unnamed packages conservatively).
 #[test]
 fn unit_tests_may_read_products_follows_the_unit_rule() {
     let t = std::env::temp_dir().join(format!("affected-unit-reads.{}", std::process::id()));
@@ -3479,11 +3436,11 @@ fn unit_tests_may_read_products_follows_the_unit_rule() {
     let _ = fs::remove_dir_all(&t);
 }
 
-// XTASK-GATE-HONEST item 1: a target that reaches a product-needing file only through `#[path]` (niji-products' corpus
-// modules include core's `support/corpus.rs`, which links `target/niji/libc.a`) needs the products.
+// A target reaching a product-needing file only via `#[path]` (such as niji-products' corpus modules including
+// core's `support/corpus.rs`, which links `target/niji/libc.a`) is classified as needing products.
 #[test]
 fn a_target_reaching_products_through_a_path_attribute_needs_them() {
-    // no spec clause: test tooling (XTASK-GATE-HONEST), not libc behaviour.
+    // no spec clause: test tooling, not libc behaviour.
     let d = std::env::temp_dir().join(format!("xtask-path-products-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("a/tests/text")).unwrap();
@@ -3502,11 +3459,11 @@ fn a_target_reaching_products_through_a_path_attribute_needs_them() {
     }
 }
 
-// XTASK-GATE-HONEST item 2: a run's steps are planned at their measured peaks; steps whose peaks together exceed the
-// cap never run side by side, an unmeasured step is planned at the conservative fallback.
+// Run steps are admitted against their measured peak memory; steps whose combined peaks exceed the cap never run
+// side by side, and unmeasured steps use the conservative fallback estimate.
 #[test]
 fn a_plan_whose_peaks_exceed_the_cap_is_split() {
-    // no spec clause: test tooling (XTASK-GATE-HONEST), not libc behaviour.
+    // no spec clause: test tooling, not libc behaviour.
     use super::memory::{admits, parse_peaks, step_estimate, UNMEASURED_BYTES};
     const G: u64 = 1 << 30;
     let peaks = parse_peaks("8589934592\tniji-kernel tests\n7516192768\tniji-boundary tests\nnot a line\n-1\tbad\n1073741824\tniji tests\n");
@@ -3530,10 +3487,10 @@ fn a_plan_whose_peaks_exceed_the_cap_is_split() {
     assert!(admits(0, 20 * G, room, 0) && !admits(G, 20 * G, room, 1) && admits(40 * G, 20 * G, None, 3));
 }
 
-// XTASK-GATE-HONEST item 2: a step stopped by the memory cap or a signal is a tooling red naming the cap and the peak.
+// A step stopped by the memory cap or a signal reports a tooling failure naming the cap and measured peak.
 #[test]
 fn a_cap_stop_is_reported_as_tooling() {
-    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    // no spec clause: test tooling.
     use super::memory::cap_stop;
     const G: u64 = 1 << 30;
     let why = cap_stop(false, None, 1, Some(16 * G), 17 * G + G / 5).expect("an OOM kill during the step is a cap stop");
@@ -3572,11 +3529,11 @@ fn a_cap_stop_is_reported_as_tooling() {
     assert!(super::memory::measured("xtask-gate-honest self-test").is_some(), "its peak is kept for the record");
 }
 
-// XTASK-GATE-HONEST item 3: a run stopped mid-build leaves its marker; the next run cleans each workspace crate whose
-// rlib was written since, and only those, before it builds.
+// A run stopped mid-build leaves its marker; the next run cleans only workspace crates whose rlib was written since
+// that marker before building.
 #[test]
 fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
-    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    // no spec clause: test tooling.
     use super::memory::{distrust_stopped_build, marker_read, written_since, BUILD_MARKER};
     use std::time::{Duration, SystemTime};
     let d = std::env::temp_dir().join(format!("xtask-stopped-build-{}", std::process::id()));
@@ -3623,11 +3580,11 @@ fn a_stopped_build_is_cleaned_before_the_next_run_builds() {
     let _ = fs::remove_dir_all(&d);
 }
 
-// XTASK-GATE-HONEST item 6: a change to a workspace manifest (the crate graph's edges, the hot crates' profiles)
-// selects the Rust dylib build and the start-up layout gate in the per-fix tiers; another file does not.
+// A change to a workspace manifest (crate graph edges or hot crate profiles) selects the Rust dylib build and
+// start-up layout gate in per-fix tiers; unrelated files do not.
 #[test]
 fn a_manifest_change_selects_the_rust_dylib_and_the_layout_gate() {
-    // no spec clause: test tooling (XTASK-GATE-HONEST).
+    // no spec clause: test tooling.
     // An ld.so-only crate's manifest: the dylib build, no layout step (`image_changes_select_the_start_up_layout_tests`).
     let s = tier(&["crates/ld-so/Cargo.toml"], Tier::Direct);
     assert!(s.xtask_cmds.contains("rust-dylib") && !s.xtask_cmds.contains("layout-check"), "{:?}", s.xtask_cmds);

@@ -130,12 +130,12 @@ pub fn is_w(c: u32, mask: Class, loc: &Locale) -> bool {
 }
 
 /// [`is_w`] in a compiled locale through its checked wide tables `w` (a locale view, D-7.13).
-/// Always inlined: its one caller is the view's out-of-line file-backed arm, which would
-/// otherwise pay a second call per character (PERF-REGRESS-1023-1105-2).
+/// Always inlined: its one caller is the view's out-of-line file-backed arm, avoiding a second
+/// call per character.
 #[inline(always)]
 pub fn is_w_file(c: u32, mask: Class, w: &Wide) -> bool {
     // One class (every `wctype`/`iswalpha` descriptor): one table, found by its bit, instead of
-    // testing all twelve masks in a loop (WCTYPE-LOCALE-3). A bit of no standard class has
+    // testing all twelve masks in a loop. A bit of no standard class has
     // no table, which `in_class_bit` answers `false`, as the loop would.
     if mask.0.is_power_of_two() {
         return w.in_class_bit(mask.0.trailing_zeros(), c);
@@ -144,14 +144,14 @@ pub fn is_w_file(c: u32, mask: Class, w: &Wide) -> bool {
 }
 
 /// The classes of `c` among the standard ones in a compiled locale through its wide tables `w`
-/// (a locale view's Latin-1 table, WCTYPE-LOCALE): `is_w_file(c, m, w)` is
+/// (a locale view's Latin-1 table): `is_w_file(c, m, w)` is
 /// `w_classes_file(c, w).intersects(m)` for every mask `m`.
 pub fn w_classes_file(c: u32, w: &Wide) -> Class {
     Class(STANDARD_MASKS.iter().enumerate().filter(|(k, _)| w.in_class(*k, c)).fold(0, |m, (_, b)| m | b))
 }
 
 /// [`wtrans`] `toupper` (`upper`) or `tolower` in a compiled locale through its checked wide
-/// tables `w`; `ascii_case` is the locale's flag (PJ-23).
+/// tables `w`; `ascii_case` is the locale's flag.
 #[inline]
 pub fn wtrans_file(c: u32, upper: bool, ascii_case: bool, w: &Wide) -> u32 {
     if c < 128 && ascii_case {
@@ -180,7 +180,7 @@ pub fn ascii_case(loc: &Locale) -> bool {
 }
 
 /// `a` and `b` compared after `tolower` in `loc` (`strcasecmp`): [`bytes::compare_text_by`],
-/// eight bytes at a time where the locale's case maps are ASCII's on 0…127 (PJ-23).
+/// eight bytes at a time where the locale's case maps are ASCII's on 0…127.
 pub fn compare_folded(a: &[u8], b: &[u8], loc: &Locale) -> core::cmp::Ordering {
     let fold = |c| to_lower(c, loc);
     if ascii_case(loc) { crate::bytes::compare_text_ascii_folded(a, b, fold) } else { crate::bytes::compare_text_by(a, b, fold) }
@@ -279,7 +279,7 @@ pub fn wtrans(c: u32, t: Trans, loc: &Locale) -> u32 {
             }),
             _ => c,
         },
-        // ASCII characters map as in ASCII in Unicode, and in a locale whose flag says so (PJ-23).
+        // ASCII characters map as in ASCII in Unicode, and in a locale whose flag says so.
         Ctype::CUtf8 | Ctype::File(_) if c < 128 && ascii_case(loc) && matches!(t, Trans::Lower | Trans::Upper) => {
             let b = u8::try_from(c).unwrap_or(0);
             u32::from(if t == Trans::Lower { b.to_ascii_lowercase() } else { b.to_ascii_uppercase() })

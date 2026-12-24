@@ -10,7 +10,7 @@
 //! through the exports, the Ethernet and trust-file lookups through `niji_legacy` on fixture
 //! files (the system's files are not touched), and `rexec` against a test server on loopback.
 //! `rcmd` and `rresvport` need privileged ports: unprivileged, their refusals are tested.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 #[path = "support/skip_note.rs"]
 mod skip_note;
@@ -1052,7 +1052,7 @@ fn s15_7_c_0() {
 
 #[test]
 fn s15_8_c_1() {
-    // Trace: s15_8_c_1 (rcmd is a failing stub: D-15.7, owner ruling R10 2026-11-04).
+    // Trace: s15_8_c_1 (rcmd is a failing stub: D-15.7).
     // Whatever the host (known, unknown, any family) and privilege: -1, errno EOPNOTSUPP, no
     // lookup (*ahost keeps its pointer) and *fd2p untouched.
     for name in [c"LOCALHOST", c"127.0.0.1", c"nosuchhost.invalid"] {
@@ -1073,7 +1073,7 @@ fn s15_8_c_1() {
 
 #[test]
 fn s15_8_c_2() {
-    // Trace: s15_8_c_2 (rresvport is a failing stub: D-15.7, owner ruling R10 2026-11-04;
+    // Trace: s15_8_c_2 (rresvport is a failing stub: D-15.7;
     // bindresvport is unchanged and tested in userns_paths).
     // Any start port, any family, any privilege: -1, errno EOPNOTSUPP, *port untouched.
     for start in [0, 600, 1023, 2000, -5] {
@@ -1113,7 +1113,7 @@ fn ivalid(text: &str, from: [u8; 4], luser: &CStr, ruser: &CStr) -> (c_int, i64,
 
 #[test]
 fn s15_8_c_3() {
-    // Trace: s15_8_c_3 (the trust checks are denying stubs: D-15.7, owner rulings R10/R11 2026-11-04).
+    // Trace: s15_8_c_3 (the trust checks are denying stubs: D-15.7).
     const LO: [u8; 4] = [127, 0, 0, 1];
     const OTHER: [u8; 4] = [192, 0, 2, 7];
     // __ivaliduser denies every line, even one that admits anyone, without reading the stream
@@ -1136,7 +1136,7 @@ fn s15_8_c_3() {
 
 #[test]
 fn s15_8_c_4() {
-    // Trace: s15_8_c_4 (rexec and ruserpass are failing stubs: D-15.7, owner rulings R10/R11 2026-11-04).
+    // Trace: s15_8_c_4 (rexec and ruserpass are failing stubs: D-15.7).
     // -1 with errno EOPNOTSUPP; nothing connects, no .netrc is read, no argument is written.
     for af in [None, Some(AF_INET as u16), Some(AF_INET6 as u16)] {
         let mut host = c"localhost".as_ptr() as usize;
@@ -1156,7 +1156,7 @@ fn s15_8_c_4() {
     assert_eq!((errno::get(), name, pass), (Errno::EOPNOTSUPP.get(), 7, 9), "ruserpass: *aname and *apass untouched");
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s15_3_c_5() {

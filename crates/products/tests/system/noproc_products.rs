@@ -1,4 +1,4 @@
-//! The functions that read `/proc` or `/sys`, with and without them (OD-5; the plan's table
+//! The functions that read `/proc` or `/sys`, with and without them (the plan's table
 //! "Without /proc"): `tests/oracle/noproc_diff.c` built against the host C library and
 //! statically against libniji's products, each run twice: as is, and in a private user and mount
 //! namespace with an empty tmpfs over `/proc` and `/sys` (`unshare -r -m`). The outputs must be
@@ -82,7 +82,7 @@ const KNOWN: [(&str, &str, &str, When, &str); 4] = [
 fn noproc_equals_the_reference() {
     // Clauses: s1_5_c_0, s1_5_g_0, s11_2_c_0, s13_7_c_1, s17_1_c_0, s17_5_c_1, s17_5_c_2, s17_5_f_0,
     // s18_5_c_4, s19_3_c_0, s19_3_f_1, s19_3_f_2, s22_2_c_4, s24_4_c_1_2, s24_4_c_1_3, s24_4_c_2,
-    // s24_4_c_4, s13_7_c_1 (OD-5; pthread_setname_np/getname_np: no clause ID, §22 thread names).
+    // s24_4_c_4, s13_7_c_1 (pthread_setname_np/getname_np: no clause ID, §22 thread names).
     let r = root();
     assert!(r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") {

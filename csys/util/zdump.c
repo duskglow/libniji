@@ -1,4 +1,4 @@
-/* zdump: print the time, or the transitions, of time zones (spec §31.10, plan/utilities.md, story TZ-TOOLS).
+/* zdump: print the time, or the transitions, of time zones (spec §31.10, plan/utilities.md).
  *
  * Written from zdump(8) and black-box runs of the reference command; no implementation of the tz tools was
  * consulted. A front end over the C library: each zone is selected with TZ and read back through

@@ -1,11 +1,11 @@
-//! ALLOC-FAIL-INJECT (#2020): the allocation-failure hook (`niji_boundary::selftest::failinject`) is test-only;
+//! The allocation-failure hook (`niji_boundary::selftest::failinject`) is test-only;
 //! no shipped product carries its code, its symbols or its name.
 
 #![allow(clippy::unwrap_used, missing_docs)]
 
 #[test]
 fn failinject_absent_from_products() {
-    // Trace: no spec clause (test facility, ALLOC-FAIL-INJECT).
+    // Trace: no spec clause (test facility).
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/niji");
     assert!(dir.join("libc.a").exists(), "the products are missing: run `cargo xtask so` (`cargo xtask test` does)");
     let needle = b"failinject";

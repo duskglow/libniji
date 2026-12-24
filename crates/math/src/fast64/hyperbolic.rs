@@ -1,5 +1,5 @@
-//! Round-to-nearest in-place fast tier for the `double` `sinh`, `cosh` and `tanh`
-//! (LIBM-F64-EXPM1-HYPER-CBRT-TIER). The error terms, the exp kernel's bound ([`exp_err`]) and
+//! Round-to-nearest in-place fast tier for the `double` `sinh`, `cosh` and `tanh`.
+//! The error terms, the exp kernel's bound ([`exp_err`]) and
 //! the rounding are `fast64/exp_log.rs`'s (its module doc has the notation and the argument
 //! that only inexact is raised and every accepted result is irrational); `None` sends the caller
 //! to the accurate path unchanged (D-10.13). The FMA build ([`fused`]) is the same arithmetic

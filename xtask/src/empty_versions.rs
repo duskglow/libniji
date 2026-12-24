@@ -1,5 +1,5 @@
 //! The reference's version definitions that no exported symbol carries (`spec/abi/empty-versions.tsv`,
-//! from `spec/tools/abi_extract.py`; SYS-ABI-DT-RELR). `versions.tsv` has rows for symbols only, so
+//! from `spec/tools/abi_extract.py`). `versions.tsv` has rows for symbols only, so
 //! these nodes have no row there, yet a program can require one: the link editor records a
 //! requirement on `libc.so.6`'s `GLIBC_ABI_DT_RELR` when it packs relative relocations (`DT_RELR`),
 //! so that a C library that cannot apply them refuses the program at start-up. The product defines
@@ -110,7 +110,7 @@ pub fn check(root: &Path, release: &Path) -> Result<usize, String> {
 mod tests {
     use super::*;
 
-    // no spec clause: the table's rule and the export check over readelf text (SYS-ABI-DT-RELR).
+    // no spec clause: the table's rule and the export check over readelf text.
     const V: &str = "Version definition section '.gnu.version_d' contains 3 entries:\n  Addr: 0x0000000000000400  Offset: 0x000400  Link: 4 (.dynstr)\n  \
         000000: Rev: 1  Flags: BASE  Index: 1  Cnt: 1  Name: libc.so.6\n  \
         0x001c: Rev: 1  Flags: none  Index: 2  Cnt: 1  Name: GLIBC_2.39\n  \

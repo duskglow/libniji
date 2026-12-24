@@ -41,7 +41,7 @@ use crate::real::Real;
 use crate::status::{Rounding, Status};
 use core::sync::atomic::Ordering;
 
-// Ziv's strategy (owner #1719, #1758, D-10.17): the evaluation below is compiled four times, in
+// Ziv's strategy (D-10.17): the evaluation below is compiled four times, in
 // the 384-bit arithmetic of `crate::mp` (`n`), the 768-bit of `crate::mpw` (`w`), the 1536-bit of
 // `crate::mpx` (`wx`) and the 3072-bit of `crate::mpy` (`wy`). Each approximate part carries a
 // proven bound on its absolute error (`Part::Mp(v, err)`); a part whose interval `v ± 2^err`
@@ -184,8 +184,8 @@ pub fn cexp_route<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     ziv(|| n::cexp(x, y, mode), || w::cexp(x, y, mode), || wx::cexp(x, y, mode), || wy::cexp(x, y, mode))
 }
 
-/// `csinh`: the quick tier of `float` and `double` ([`crate::complex_fast::sinh`],
-/// LIBM-CPLX-SINCOS) when it can prove both parts, else the 384-bit route.
+/// `csinh`: the quick tier of `float` and `double` ([`crate::complex_fast::sinh`]) when it can
+/// prove both parts, else the 384-bit route.
 pub fn csinh<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     if let Some(r) = crate::complex_fast::sinh::csinh_any(x, y, mode) {
         return r;
@@ -292,7 +292,7 @@ pub fn cpow_route<F: Real>(x: F, y: F, c: F, d: F, mode: Rounding) -> Res<F> {
 }
 
 /// The retry of Ziv's strategy, forced through the test-only bound offset of each width
-/// (MATH-M5-CPLX-F128-ZIV-B1; spec D-10.17).
+/// (D-10.17).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ziv_tests {
@@ -413,9 +413,9 @@ mod ziv_tests {
     }
 
     /// A subnormal or minimum-normal operand of a sine or cosine decides at 384 bits in all four
-    /// modes (ZIV-C Step 0: `small_trig` gives the sine a relative bound; with the absolute
-    /// `2^(10 − B)` such parts were undecided at every width), for each family that takes a sine
-    /// or cosine of an operand (no spec clause; D-10.17).
+    /// modes (`small_trig` gives the sine a relative bound where the absolute `2^(10 − B)` would
+    /// exceed `|sin v|`), for each family that takes a sine or cosine of an operand
+    /// (no spec clause; D-10.17).
     #[test]
     fn tiny_trig_operands_decide_at_384() {
         let tiny = [F128::from_bits(1), F128::from_bits(1 << 112), F128::from_bits((1 << 127) | (1 << 100))];
@@ -490,7 +490,7 @@ mod ziv_tests {
         }
     }
 
-    /// The csqrt and inverse-function sites proven in ZIV-B1-3 (`sqrt_general`, `asin_parts`'s
+    /// The csqrt and inverse-function sites (`sqrt_general`, `asin_parts`'s
     /// `Q` and `I`, `angle`, `atanh_parts`'s `R` and run-time `θ/2`) decide at 384 bits on their
     /// own, and retry at 768 bits with the same parts when loosened, in all four modes; both
     /// branches of `asin_parts` (`|x| < 1`, `|x| >= 1`), `x < 0`, the axes of catanh/catan and a
@@ -583,7 +583,7 @@ mod ziv_tests {
         }
     }
 
-    /// The retry count on a random sample (#1761: expected about zero): every family, all four
+    /// The retry count on a random sample (expected about zero): every family, all four
     /// modes, operands of random sign, 53-bit significand and exponent in [−12, 12]. Run by
     /// hand or as a count job (`-- --ignored --nocapture`); it prints the counts and requires
     /// no part to stay undecided at 768 bits (no spec clause; D-10.17).
@@ -629,7 +629,7 @@ mod ziv_tests {
         assert_eq!(w::misses(), w0, "a random part was undecided at 768 bits");
     }
 
-    /// #1905: `cpow` with huge `|c|`, `|d|` is not decidable at 768 bits; the ladder decides it
+    /// `cpow` with huge `|c|`, `|d|` is not decidable at 768 bits; the ladder decides it
     /// at 1536 or 3072 bits, before the residual path (no spec clause; D-10.17).
     #[test]
     fn cpow_huge_exponents_decide_on_the_ladder() {
@@ -744,7 +744,7 @@ mod ziv_tests {
     /// cpow with a small integer exponent whose exact parts need more than 384 bits (and more
     /// than 3072 for the long double and `_Float128` ones) because one part dominates: the
     /// directed modes round on the side of the exact value, in every format (no spec clause;
-    /// D-10.17, #1720).
+    /// D-10.17).
     #[test]
     fn cpow_integer_powers_beyond_the_exact_width() {
         use crate::float::F80;

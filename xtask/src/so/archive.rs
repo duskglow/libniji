@@ -61,7 +61,7 @@ pub(super) fn symbols_of(obj: &Path) -> Result<Vec<SymRow>, String> {
 
 /// The section headers of `obj`: section index (decimal, as `readelf -sW` prints `Ndx`) to whole
 /// name. Read from the ELF headers, not `readelf -SW`, which cuts a name at 256 bytes: an alias
-/// added at a cut name would land in a section the object does not have (#4375).
+/// added at a cut name would land in a section the object does not have.
 pub(crate) fn sections_of(obj: &Path) -> Result<BTreeMap<String, String>, String> {
     let b = fs::read(obj).map_err(|e| format!("{}: {e}", obj.display()))?;
     let headers = crate::hottext::elf_headers(&b).ok_or_else(|| format!("{}: not a well-formed ELF64 little-endian object", obj.display()))?;
@@ -82,7 +82,7 @@ pub(super) fn plain(name: &str) -> bool {
 
 /// The `core::`/`alloc::` names `nm -g -C --defined-only` output (`text`) defines: a static
 /// `libc.a` must define none globally, or a Rust program's own `core` and `alloc` collide with
-/// them ("multiple definition", COPY-FILL-3). Undefined names are ignored, and so are the
+/// them ("multiple definition"). Undefined names are ignored, and so are the
 /// members of `compiler_builtins` (the toolchain's own objects, archived unchanged: the same
 /// objects a Rust program links, so the library adds no definition of its own there).
 pub(super) fn exported_rust_std(text: &str) -> Vec<String> {
@@ -191,7 +191,7 @@ pub(super) fn weaken_archive(src: &Path, work: &Path, dst: &Path) -> Result<(usi
     Ok((rename.len(), weakened))
 }
 
-/// SO-MUTANT-PRODUCTS: the product groups `cargo xtask so --products` can build alone, by name, with what each holds.
+/// The product groups `cargo xtask so --products` can build alone, by name, with what each holds.
 /// The charmaps, locale sources and staged headers (the data products) are written by every build.
 pub(crate) const GROUPS: [(&str, Group, &str); 5] = [
     ("libc", Group::Libc, "libc.a, libc.so.6, libc-owner.so, the start objects and libc_nonshared.a"),
@@ -211,7 +211,7 @@ pub(crate) enum Group {
     Tools,
 }
 
-/// SO-MUTANT-PRODUCTS: a set of [`GROUPS`] (`libc,ld`), the products a partial build makes.
+/// A set of [`GROUPS`] (`libc,ld`), the products a partial build makes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Products(pub(crate) BTreeSet<Group>);
 
@@ -247,7 +247,7 @@ impl std::fmt::Display for Products {
     }
 }
 
-/// SO-MUTANT-PRODUCTS: the file in a partial set (`target/niji`) that lists, one path per line, the products the
+/// The file in a partial set (`target/niji`) that lists, one path per line, the products the
 /// partial build left as the earlier full build made them (`cargo xtask plants` reads it to see a stale read).
 pub(crate) const BASELINE_LIST: &str = ".products-baseline";
 
@@ -317,14 +317,15 @@ pub(super) fn left_from_baseline(release: &Path, before: &std::collections::BTre
 /// localized, its copies bound to the internal entries (D-X.15), weakened (D-X.14) into `out`.
 /// Returns the archive as rustc built it (input of the shared object), the weakening counts and
 /// the internal-copies report.
-/// `rustflags` (measurement builds only, MEASURE-1: `-Ctarget-cpu=x86-64-v3`) applies to every
+/// `rustflags` (measurement builds only, e.g. `-Ctarget-cpu=x86-64-v3`) applies to every
 /// crate of the product build, after the product flags that every build gets (64-byte function
 /// alignment, D-4.33); the products themselves are built with `None`. `profile`: the
 /// test paths pass `Profile::for_tests()`; every measurement build (`rustflags` or not) passes
 /// `Release`. The cargo output lands in `product/<profile>`, so profiles never share an archive.
-/// `layout`: as every product build, a measurement build is grouped from a trace of itself ([`Layout::Traced`],
-/// ruling #5463: timing measures the layout that ships); [`Layout::Ungrouped`] only where the build host cannot
-/// run the build's code, so its probes cannot be traced (the caller says so in its output).
+/// `layout`: as every product build, a measurement build is grouped from a trace of itself
+/// ([`Layout::Traced`], so timing measures the layout that ships); [`Layout::Ungrouped`] is used
+/// only where the build host cannot run the build's code, so its probes cannot be traced (the
+/// caller says so in its output).
 pub fn build_archive(root: &Path, product: &Path, out: &Path, rustflags: Option<&str>, profile: Profile, layout: Layout) -> Result<(std::path::PathBuf, (usize, usize), crate::copies::Stats), String> {
     let _lock = lock_product_dir(product)?;
     build_archive_locked(root, product, out, rustflags, profile, layout)
@@ -344,8 +345,8 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     leave_out_builtins_c(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), root, &archive, "libc")?;
     // libc's math exports (`copysign`, `frexp`, ...) must not merge with compiler_builtins' copies,
     // and its copies of libm's names (`fmod`, `ceil`, ...) must not be visible in libc.a: glibc's
-    // libc.a does not define them, and a configure test that finds one there drops `-lm`
-    // (LIBC-A-PLACEMENT). The libm names glibc's libc.a does define stay as they are.
+    // libc.a does not define them, and a configure test that finds one there drops `-lm`.
+    // The libm names glibc's libc.a does define stay as they are.
     let (libc_math, both, libm_only) = crate::math::owners(root)?;
     let names = product.join("libc-math.names");
     let localize = libc_math.union(&both).chain(libm_only.iter().filter(|s| !LIBC_A_LIBM_NAMES.contains(&s.as_str()))).map(|s| format!("{s}\n")).collect::<String>();
@@ -370,8 +371,8 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     // The written start-up state into the `.data1` cluster first (D-X.64), so that a written object of
     // 1 KiB or more joins it instead of `.lbss`; then the large zero-initialised tables after the small
     // state words, out of the start-up pages (D-X.22). Both after the copies pass: its `ld -r` join of the
-    // library's members merges every `.data1` input in member order, which would undo the declared order
-    // (ruling #4923); the declared statics' own sections survive the join.
+    // library's members merges every `.data1` input in member order, which would undo the declared
+    // order; the declared statics' own sections survive the join.
     // The report goes beside the profile's lists, where the products' marker points (one per profile); the
     // report of an earlier build is removed first, as its lists are, so it never stands in for this one.
     let state_report = trace_lists_dir(product, profile).join("startup-state.tsv");
@@ -379,9 +380,9 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     let report = crate::coldbss::move_startup_state(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("state-work"))?;
     fs::write(&state_report, report).map_err(|e| format!("{}: {e}", state_report.display()))?;
     crate::coldbss::move_cold_bss(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), &archive, &product.join("coldbss-work"), crate::coldbss::MIN)?;
-    // LAYOUT-TRACE-AT-BUILD (LT-1), LAYOUT-TRACE-DEFAULT, LAYOUT-DELETE-LISTS (LT-5): `layout` is the trace of
-    // this build (the default of every build, measurement builds included) or the explicit `ungrouped`. A
-    // trace-at-build run links its probes against a product finished, ungrouped, from the archive saved here.
+    // `layout` is either the trace of this build (the default of every build, measurement builds
+    // included) or the explicit `ungrouped`. A trace-at-build run links its probes against a product
+    // finished ungrouped from the archive saved here.
     let saved = product.join(profile.name()).join(crate::hottext::PRE_GROUP_ARCHIVE);
     fs::copy(&archive, &saved).map_err(|e| format!("copy {}: {e}", saved.display()))?;
     // The lists start empty (headers only): an ungrouped product is built from them, the trace then rewrites
@@ -399,12 +400,12 @@ pub(super) fn build_archive_locked(root: &Path, product: &Path, out: &Path, rust
     Ok((archive, weak, copies))
 }
 
-/// The directory of the lists a trace-at-build run writes and groups from (LT-1): `target/product/<profile>`.
+/// The directory of the lists a trace-at-build run writes and groups from: `target/product/<profile>`.
 pub fn trace_lists_dir(product: &Path, profile: Profile) -> std::path::PathBuf {
     product.join(profile.name())
 }
 
-/// LAYOUT-TRACE-AT-BUILD (LT-1): the start-up lists of this build, from a trace of this build. A product finished
+/// The start-up lists of this build, from a trace of this build. A product finished
 /// ungrouped from [`crate::hottext::PRE_GROUP_ARCHIVE`] (`libc.a`, `niji-crt1.o`, `.profile` in
 /// `target/product/<profile>/trace`) is what the probes link against; `tools/hottext/regen.sh --products <dir>`
 /// traces them (every probe and `page_faults` mode the contracts measure) and writes the generated lists into
@@ -428,7 +429,7 @@ pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Res
     let tdir = lists.join("trace");
     let _ = fs::remove_dir_all(&tdir);
     let saved = lists.join(crate::hottext::PRE_GROUP_ARCHIVE);
-    // XTASK-SO-PRODUCT-CACHE: the lists of an earlier trace of this archive, with the same tree (but its Rust
+    // Cached lists from an earlier trace of this archive with the same tree (excluding its Rust
     // sources), tools, xtask binary, environment and profile.
     let env = |k: &str| std::env::var(k).ok();
     let cache_names: Vec<String> = crate::hotlists::GENERATED.iter().map(|g| g.to_string()).chain(std::iter::once("trace.log".to_string())).collect();
@@ -462,7 +463,7 @@ pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Res
     let errf = logf.try_clone().map_err(|e| e.to_string())?;
     println!("so: trace-at-build: tracing the probes linked against this build (log {})", log.display());
     let before = tracked_files(root)?;
-    // HOT-TRACER-COST-2: the trace's own `step:` line (also when it failed): its share of the build shows in every log.
+    // Emit the trace's own `step:` line (also on failure) so its share of the build shows in every log.
     let started = std::time::Instant::now();
     let mut regen = Command::new("bash");
     pin_locale(&mut regen)
@@ -507,7 +508,7 @@ pub(super) fn trace_layout(root: &Path, product: &Path, profile: Profile) -> Res
 }
 
 /// The regular files directly in [`crate::hotlists::TRACKED`] (the hand-kept layout inputs), by
-/// name, with their contents (LAYOUT-TRACE-AT-BUILD: [`trace_layout`] checks the trace left them alone).
+/// name, with their contents ([`trace_layout`] checks the trace left them alone).
 pub(super) fn tracked_files(root: &Path) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
     let dir = root.join(crate::hotlists::TRACKED);
     let mut out = std::collections::BTreeMap::new();
@@ -556,17 +557,17 @@ pub(super) fn finish_archive(root: &Path, archive: &Path, product: &Path, out: &
 }
 
 /// The layout steps of [`finish_archive`] on `archive`, in place: the hot-text grouping from `list`, the start-up
-/// read-only data and the link-edge words. LAYOUT-DYN-TRACE: libc.so.6's own layout runs them on a copy of the
-/// archive before grouping, with its own list ([`relayout_libc_so`]). `take` orders the window bins' members
+/// read-only data and the link-edge words. For libc.so.6, [`relayout_libc_so`] runs them on a copy
+/// of the archive before grouping with its own list. `take` orders the window bins' members
 /// ([`crate::bins::Take`]).
 pub(super) fn lay_out_archive(root: &Path, archive: &Path, product: &Path, list: &Path, layout: Layout, take: crate::bins::Take) -> Result<(), String> {
-    // The functions short programs run, grouped into `.text.hot.*` (PAGEFAULTS-2: fewer text faults).
+    // Group the functions short programs run into `.text.hot.*` for fewer text page faults.
     let (hot, _) = crate::hottext::group(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, list, &product.join("hot-work"), layout, take)?;
     println!("so: {hot} function sections grouped as hot text");
     // The read-only data start-up reads, after the grouping (it places STARTUP_NAMES), in one aligned section (D-X.62).
     let (ro, ro_bytes, relro, relro_bytes) = crate::startup_ro::place(&std::env::var("AR").unwrap_or_else(|_| "ar".into()), archive, root, &product.join("startup-ro-work"))?;
     println!("so: {ro} start-up read-only data sections in {} (at most {ro_bytes} of {} bytes)", crate::startup_ro::SECTION, crate::startup_ro::ALIGN);
-    // STARTUP-DATA-PAGE-ALIGN: and the start-up relro sections in one page-aligned group.
+    // Report the start-up relro sections placed in one page-aligned group.
     println!("so: {relro} start-up relro sections in {} (at most {relro_bytes} bytes, from a {}-byte boundary)", crate::startup_ro::RELRO_SECTION, crate::startup_ro::PAGE);
     let edges = exclude_link_edges(archive)?;
     println!("so: {edges} link-edge words excluded from every link output (D-22.16)");
@@ -585,7 +586,7 @@ fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged
     // D-X.225: the published archive only (libc.so.6 is linked from `archive` with the marker defined).
     static_realloc_member(root, &staged, &product.join("realloc-work"))?;
     println!("so: libc.a defines realloc in {REALLOC_MEMBER}: a static program defining realloc starts routed (D-X.225)");
-    // LAYOUT-GOT-ORDER (D-X.140): the published archive only (libc.so.6 was linked from `archive`, and a
+    // D-X.140: the published archive only (libc.so.6 was linked from `archive`, and a
     // position-independent link keeps these GOT slots anyway), so a static program has no `.got`.
     let got = crate::gotrelax::mark_archive(&staged)?;
     if got.marked == 0 {
@@ -596,7 +597,7 @@ fn finish_staged(root: &Path, archive: &Path, product: &Path, out: &Path, staged
     }
     println!("so: {} GOT operands of add/cmp/... marked relaxable in {} members, {} plain GOTPCREL left (D-X.140)", got.marked, got.members, got.left);
     insert_static_anchors(root, &staged, &product.join("anchor-work"))?;
-    // STATIC-LINK-PULL L1 (D-X.242): last, so every step above edits one object; the checks below see the split.
+    // D-X.242: run last so every step above edits one object; the checks below see the split.
     let anchors: Vec<&str> = STATIC_ANCHORS.iter().map(|a| a.0).collect();
     let split = crate::arsplit::split_archive(&staged, &anchors)?;
     println!(
@@ -622,10 +623,10 @@ pub(super) fn build_crt1(root: &Path, cc: &str, dir: &Path) -> Result<(), String
     publish(&crt1, &dir.join("niji-crt1.o"))
 }
 
-/// CRT-START-FILES (GitHub #27): the static-link anchors, libc.a's first two members (`entry.S`
-/// assembled with `-DNIJI_STATIC_ANCHOR`): (member name, the start symbol it defines, static PIE). Each
-/// holds the start-up data clusters' empty anchor sections and the text group's end, which the start
-/// objects held before, so that only a static link (the one link that reads libc.a) gets them.
+/// The static-link anchors, libc.a's first two members (`entry.S` assembled with
+/// `-DNIJI_STATIC_ANCHOR`): (member name, the start symbol it defines, static PIE). Each holds
+/// the start-up data clusters' empty anchor sections and the text group's end, so only a static
+/// link (the link that reads libc.a) gets them.
 pub(super) const STATIC_ANCHORS: [(&str, &str, bool); 2] = [("niji_static_anchor.o", "__libc_start_main", false), ("niji_static_pie_anchor.o", STATIC_PIE_START, true)];
 
 /// Whether `file` (a link map's input, `.../libc.a(<member>)`) is one of the [`STATIC_ANCHORS`].
@@ -633,10 +634,10 @@ pub fn static_anchor_member(file: &str) -> bool {
     STATIC_ANCHORS.iter().any(|a| file.ends_with(&format!("libc.a({})", a.0)))
 }
 
-/// STATIC-ARCHIVE-NODEBUG (docs/plans/STATIC-LINK-PULL-DESIGN.md 1.3): strips the `.debug_*` sections of the
-/// archive's members. A static link copies them whole into each program though none is mapped. Symbols and
-/// allocated sections stay. Run after the utilities, which link the release archive, and only when this build
-/// wrote it; [`check_archive_nodebug`] checks the result.
+/// Strips the `.debug_*` sections of the archive's members. A static link copies them whole into
+/// each program though none is mapped. Symbols and allocated sections stay. Run after the utilities,
+/// which link the release archive, and only when this build wrote it; [`check_archive_nodebug`]
+/// checks the result.
 pub(super) fn strip_archive_debug(archive: &Path) -> Result<(), String> {
     let tmp = tmp_name(archive);
     fs::copy(archive, &tmp).map_err(|e| format!("copy {}: {e}", archive.display()))?;
@@ -683,14 +684,14 @@ pub(super) fn insert_static_anchors(root: &Path, archive: &Path, work: &Path) ->
     Ok(())
 }
 
-/// The largest section alignment a start object may have: its `_start`'s 64 bytes (CRT-START-FILES).
+/// The largest section alignment a start object may have: its `_start`'s 64 bytes.
 pub(super) const START_FILE_ALIGN: u64 = 64;
 /// The global definitions a start object may export (a hidden one, such as `niji_eh_frame_start`,
 /// exports nothing): `_start`, the data symbols, and gcrt1's `__gmon_start__`.
 pub(super) const START_FILE_EXPORTS: [&str; 5] = ["_start", "__data_start", "data_start", "_IO_stdin_used", "__gmon_start__"];
 
-/// CRT-START-FILES (GitHub #27): a start object holds what a program needs of it and nothing that
-/// shapes the program beyond that (`readelf -SW -nW -sW` of `obj`, and `_start`'s first bytes).
+/// Checks that a start object holds what a program needs of it and nothing that shapes the program
+/// beyond that (`readelf -SW -nW -sW` of `obj`, and `_start`'s first bytes).
 pub(super) fn check_start_file(obj: &Path) -> Result<(), String> {
     let text = |args: &[&str]| -> Result<String, String> {
         let o = command("readelf").args(args).arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
@@ -761,9 +762,9 @@ pub fn start_file_errors(sections: &str, notes: &str, symbols: &str, start: &str
     errors
 }
 
-/// LAYOUT-WINDOW-BINS-5: the static-link anchor ends the window bins with an empty section named
-/// [`crate::bins::GROUP_END`] aligned to [`crate::bins::BIN`] (`entry.S`), or the program's text after the
-/// group starts wherever the last bin ends.
+/// Checks that the static-link anchor ends the window bins with an empty section named
+/// [`crate::bins::GROUP_END`] aligned to [`crate::bins::BIN`] (`entry.S`), so the program's text
+/// after the group starts on a window boundary instead of wherever the last bin ends.
 pub(super) fn check_group_end(obj: &Path) -> Result<(), String> {
     let out = command("readelf").arg("-SW").arg(obj).output().map_err(|e| format!("readelf: {e}"))?;
     group_end_align(&String::from_utf8_lossy(&out.stdout))

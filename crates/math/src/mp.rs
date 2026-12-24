@@ -1265,8 +1265,7 @@ mod tests {
         assert!(!b.neg && b.exp == 1 && b.m == LN_PI, "ln_pi {b:?}");
         // The series values they replace (`ln_atanh`, still the route of the wider steps) are
         // within `ln_atanh`'s proven `2^(e_ln + 8 − B)`: 256 units of the last bit of each
-        // (`e_ln` = 2 for ln 10, 1 for ln π). They differ from the constants, which is why `narrow_kernels_unchanged`
-        // was retaken for `ln10` (LIBM-MP-CORE-SPEED).
+        // (`e_ln` = 2 for ln 10, 1 for ln π).
         let units = |old: Mp, new: Mp| old.sub(new).ldexp(BITS - new.exp).to_f64();
         let (da, db) = (units(ln_atanh(Mp::from_i64(10)), a), units(ln_atanh(pi()), b));
         eprintln!("ln_atanh(10) - MP_LN10 = {da} units; ln_atanh(pi) - MP_LN_PI = {db} units");
@@ -1275,12 +1274,8 @@ mod tests {
 
     #[test]
     fn narrow_kernels_unchanged() {
-        // no spec clause: the 384-bit results are bit-for-bit those before the 768-bit kernels
-        // were added (MATH-M5-CPLX-F128-ZIV-A; the digest was taken on c30e8f83, the code before it),
-        // except `ln1p` above 2^-6 and `ln10`, which now use the proven `ln_atanh` in place of the
-        // Halley `ln` (MATH-M5-CPLX-F128-ZIV-B1-2, #1912; digest retaken then, every other kernel as before),
-        // and `ln10`, now the generated `MP_LN10` (LIBM-MP-CORE-SPEED; with the series `ln10` the
-        // digest was still the previous one after the `div_u64`, `pack` and `shr` rewrites).
+        // no spec clause: regression digest over the 384-bit kernels (`ln_atanh` for `ln1p`
+        // above 2^-6, and the generated `MP_LN10` for `ln10`).
         assert_eq!(narrow_digest(), 0x6e1d_732c_6aea_f08c);
     }
 }

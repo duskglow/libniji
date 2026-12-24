@@ -1,4 +1,4 @@
-//! The opt-in diagnostic channel from a real process start (D-2.9, owner ruling #422):
+//! The opt-in diagnostic channel from a real process start (D-2.9):
 //! `tests/oracle/diag_timers.c`, linked statically against the products, makes a `SIGEV_THREAD`
 //! timer's notification thread fail for a while (`RLIMIT_NPROC` lowered to 0) and then start.
 //! `NIJI_DIAG` is read lazily, at the first failure (not at startup): set in the environment

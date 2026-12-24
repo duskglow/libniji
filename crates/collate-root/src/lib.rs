@@ -1,5 +1,4 @@
-//! The shared root of libniji's generated `LC_COLLATE` (LOCALE-COLLATE-TAILORINGS-2; coordinator
-//! decisions #7890 and #7958, owner ruling #7791: locale data by black-box probe).
+//! The shared root of libniji's generated `LC_COLLATE` (locale data by black-box probe).
 //!
 //! [`source`] writes a locale source (spec §31.8, POSIX.1-2017 XBD 7.3.2) whose `LC_COLLATE`
 //! orders every character the root defines, built from two inputs:

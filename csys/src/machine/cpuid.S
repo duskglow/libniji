@@ -1,8 +1,7 @@
-/* Class machine: CPUID and XGETBV (owner decision OD-C1).
+/* Class machine: CPUID and XGETBV.
  * niji_machine_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t out[4]): out = eax, ebx, ecx, edx.
  * niji_machine_xgetbv0(void): XCR0 (callers check CPUID.1:ECX.OSXSAVE first).
- * One section per function (HOT-ORDER): startup runs both, so the hot-text list can place them
- * in the startup group (the build's traced hot-text.list). */
+ * One section per function so startup placement groups them with hot text. */
 	.section .text.niji_machine_cpuid,"ax",@progbits
 	.globl niji_machine_cpuid
 	.type niji_machine_cpuid, @function

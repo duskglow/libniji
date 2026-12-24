@@ -1,4 +1,4 @@
-//! The quick phase of `double` `log` (D-10.51, D-10.60; LIBM-F64-LOG-QUICK): a cheap evaluation
+//! The quick phase of `double` `log` (D-10.51, D-10.60): a cheap evaluation
 //! with a proven relative bound and Ziv's rounding test (Ziv, ACM TOMS 17(3), 1991), in front of
 //! today's in-place tier [`super::log_nearest`] (tier 2, unchanged) and the accurate path.
 //!
@@ -28,7 +28,7 @@
 //! * `(sh, sl) = Fast2Sum(th, vh)` (`th = 0`, or `|th| >= 0.0077 > |vh|`, checked per row);
 //!   `lo = r³·q + ((sl + vl) + tl)`; `(zh, zl) = Fast2Sum(sh, lo)`.
 //! * Rounding: `zh` when `zh + zl·C == zh`, `C` the least double with `C·(1 − 2^54·RHO) > 1 +
-//!   2^-53` (de Dinechin, Lauter & Muller, RAIRO-ITA 41, 2007). Its proof needs `ln x` neither a
+//!   2^-53` (de Dinechin, Lauter & Muller, RAIRO ITA 41, 2007). Its proof needs `ln x` neither a
 //!   double nor a midpoint: true for every double `x != 1` (Lindemann–Weierstrass); at `x = 1`
 //!   every term is `+0` and `+0` is the answer. `zl = 0` passes: then `|ln x − zh| <=
 //!   RHO·|zh| < ulp(zh)/4`.
@@ -48,7 +48,7 @@
 //!
 //! Both builds are correctly rounded wherever they answer, so they return the same values.
 //!
-//! **Pair arguments** (LIBM-F64-INVHYP-QUICK, D-10.65): `log_pair_parts(xh, xl)` and
+//! **Pair arguments** (D-10.65): `log_pair_parts(xh, xl)` and
 //! `log1p_pair_parts(yh, yl)` take the argument as an unevaluated sum, for asinh/acosh/atanh
 //! ([`super::quick_invhyp`]). With `xh` reduced as above, `x = 2^e·(m + xl·2^-e)` and
 //! `c·m·(1 + δ) − 1 = r + d`, `d = RN(c·(xl·2^-e))` (`2^-e` exact, one rounding: `u·|d|`), and
@@ -70,7 +70,7 @@
 //! Stated `RHO_PAIR = 2^-63` (`C_PAIR − 1 = 0.196%`, the expected fallback); the callers add their
 //! own argument errors (below `2^-74`) in [`super::quick_invhyp`]'s bound.
 //!
-//! **`log2`, `log10`** (D-10.66, LIBM-F64-LOG-FAMILY-WIRE): `log_b x = ln x · k`, `k = 1/ln b`, as
+//! **`log2`, `log10`** (D-10.66): `log_b x = ln x · k`, `k = 1/ln b`, as
 //! one double-double product of `log`'s unrounded `(zh, zl)` and `k`, then Fast2Sum
 //! (`INV_LN2`, `INV_LN10`: `[k0, k1, k26, k26l]`, `k0 = RN(k)`, `k1 = RN(k − k0)`, `k26` = `k0`
 //! cut to 26 significant bits, `k26l = RN(k − k26)`; the `bounds` test checks them). A scaled

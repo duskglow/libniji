@@ -1,5 +1,5 @@
 /* probe.c - black-box probe of the order in which the destructors of dlopen()ed objects still loaded
- * at exit run (story DL-EXIT-ORDER-PROBE). Usage: probe DIR OP... where each OP is `<name>:<how>` on
+ * at exit run. Usage: probe DIR OP... where each OP is `<name>:<how>` on
  * DIR/lib<name>.so, done in the order given:
  *   k  dlopen(RTLD_NOW), handle kept open to exit
  *   n  dlopen(RTLD_NOW | RTLD_NODELETE), then dlclose (the object stays: NODELETE)

@@ -332,7 +332,7 @@ fn diff_collate_of(theirs: Category, ours: Category, utf8: bool, keep: fn(char) 
     println!("LC_COLLATE: {} strings, {same} strxfrm keys byte-equal", bytes.len());
 }
 
-/// The installed sources with libniji's generated charmaps (`niji_charmaps`, LOCALE-CHARMAPS-GEN)
+/// The installed sources with libniji's generated charmaps (`niji_charmaps`)
 /// in place of the installed ones: what localedef reads on a system with libniji's `locales`.
 struct Generated;
 
@@ -438,7 +438,7 @@ fn en_us_iso_8859_1() {
 }
 
 /// s31_8_c_1, s31_8_g_3: a source that defines one category gets every other category's
-/// default, equal to what the reference writes for a category a source does not define (#7534):
+/// default, equal to what the reference writes for a category a source does not define (D-31.24):
 /// once for a multi-byte charmap (UTF-8) and once for a single-byte one (ISO-8859-1). Every item
 /// of every file is compared, none excepted: XBD 7.3 leaves a category the source omits
 /// unspecified, so libniji writes the reference's defaults (D-31.24).
@@ -591,13 +591,13 @@ fn generated_charmaps_compile_like_the_reference_en_us_iso_8859_1() {
     charmaps_compile_like_the_reference("en_US", "ISO-8859-1");
 }
 
-/// The #14 locales compiled with libniji's generated charmaps (LOCALE-CHARMAPS-GEN) equal the
+/// The #14 locales compiled with libniji's generated charmaps equal the
 /// reference's compile with its own, compared as the module comment says: `locale` with `charmap`.
 fn charmaps_compile_like_the_reference(locale: &str, charmap: &str) {
     compare_with(locale, charmap, &mut Generated, false);
 }
 
-/// The generated locale sources (LOCALE-SOURCES-GEN, D-31.27: `cargo xtask so` writes them to
+/// The generated locale sources (D-31.27: `cargo xtask so` writes them to
 /// `target/niji/locale-sources`, or `$NIJI_PRODUCTS/locale-sources`) with the generated charmaps:
 /// what localedef reads on a system with libniji's `locales` and no file of the reference's.
 struct Sources(PathBuf);
@@ -697,8 +697,8 @@ fn ctype_numbers_and_root_order(locale: &str) {
     assert!(out.is_empty(), "{locale}: {} differences from the reference:\n{}", out.len(), out.join("\n"));
 }
 
-/// The values the reference's `locale -k` printed for one locale (`spec/locale-probe/locales.tsv`,
-/// LOCALE-PROBE-GEN): (category, keyword) -> the bytes, a string without its quotes.
+/// The values the reference's `locale -k` printed for one locale (`spec/locale-probe/locales.tsv`):
+/// (category, keyword) -> the bytes, a string without its quotes.
 fn probed(name: &str) -> std::collections::BTreeMap<(String, String), Vec<u8>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dump = std::fs::read_to_string(root.join("spec/locale-probe/locales.tsv")).unwrap();
@@ -728,7 +728,7 @@ fn probed(name: &str) -> std::collections::BTreeMap<(String, String), Vec<u8>> {
 
 /// Asserts that `shards` cut `0..len` into non-empty ranges, each following the one before: every
 /// item of the list is in exactly one shard, and the union of the shards is the whole list
-/// (NEXTEST-TAIL-SHARD: a long test over a list runs as shards, so no one test sets the run's wall).
+/// (a long test over a list runs as shards so no single test sets the run's wall time).
 fn assert_cover(shards: &[std::ops::Range<usize>], len: usize) {
     let joined = shards.windows(2).all(|w| w[0].end == w[1].start) && shards.iter().all(|r| r.start < r.end);
     assert!(
@@ -759,7 +759,7 @@ const NAT_LOCALES: [(&str, &str); 15] = [
 /// The shards of [`NAT_LOCALES`], one test each.
 const NAT_SHARDS: [std::ops::Range<usize>; 4] = [0..4, 4..8, 8..12, 12..15];
 
-/// s31_8_c_1 (D-31.27, ruling #7791): `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE` of the generated
+/// s31_8_c_1 (D-31.27): `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE` of the generated
 /// sources, compiled for UTF-8, hold what the reference's `locale -k` printed for every keyword
 /// (the probe dump), for a sample across scripts and regions: names Unicode CLDR covers (Latin,
 /// Cyrillic, Arabic, Devanagari, Han, Kana, Ethiopic) and names it does not, generated from the
@@ -791,25 +791,25 @@ fn name_address_telephone(shard: usize, of: usize) {
     assert!(out.is_empty(), "{} differences from the probe:\n{}", out.len(), out.join("\n"));
 }
 
-/// s31_8_c_1 (D-31.27, ruling #7791): shard 0 of [`name_address_telephone`].
+/// s31_8_c_1 (D-31.27): shard 0 of [`name_address_telephone`].
 #[test]
 fn generated_sources_carry_the_probed_name_address_and_telephone_shard_0() {
     name_address_telephone(0, 4);
 }
 
-/// s31_8_c_1 (D-31.27, ruling #7791): shard 1 of [`name_address_telephone`].
+/// s31_8_c_1 (D-31.27): shard 1 of [`name_address_telephone`].
 #[test]
 fn generated_sources_carry_the_probed_name_address_and_telephone_shard_1() {
     name_address_telephone(1, 4);
 }
 
-/// s31_8_c_1 (D-31.27, ruling #7791): shard 2 of [`name_address_telephone`].
+/// s31_8_c_1 (D-31.27): shard 2 of [`name_address_telephone`].
 #[test]
 fn generated_sources_carry_the_probed_name_address_and_telephone_shard_2() {
     name_address_telephone(2, 4);
 }
 
-/// s31_8_c_1 (D-31.27, ruling #7791): shard 3 of [`name_address_telephone`].
+/// s31_8_c_1 (D-31.27): shard 3 of [`name_address_telephone`].
 #[test]
 fn generated_sources_carry_the_probed_name_address_and_telephone_shard_3() {
     name_address_telephone(3, 4);
@@ -835,7 +835,7 @@ const VALUES_LOCALES: [(&str, &str); 13] = [
 /// The shards of [`VALUES_LOCALES`], one test each.
 const VALUES_SHARDS: [std::ops::Range<usize>; 4] = [0..4, 4..7, 7..10, 10..13];
 
-/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): names Unicode CLDR covers take the reference's
+/// s31_8_c_1 (D-31.30): names Unicode CLDR covers take the reference's
 /// value (the probe dump) in LC_NUMERIC, LC_MONETARY, LC_TIME, LC_MESSAGES and LC_PAPER, compiled
 /// for UTF-8 (the separators, currency strings, signs, day, month and AM/PM names, the four
 /// formats, answers and paper size; scripts: Latin, Cyrillic, Arabic, Devanagari, Han, Kana,
@@ -904,25 +904,25 @@ fn values_and_ctype(shard: usize, of: usize) {
     assert!(out.is_empty(), "{} differences from the reference:\n{}", out.len(), out.join("\n"));
 }
 
-/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 0 of [`values_and_ctype`].
+/// s31_8_c_1 (D-31.30): shard 0 of [`values_and_ctype`].
 #[test]
 fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_0() {
     values_and_ctype(0, 4);
 }
 
-/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 1 of [`values_and_ctype`].
+/// s31_8_c_1 (D-31.30): shard 1 of [`values_and_ctype`].
 #[test]
 fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_1() {
     values_and_ctype(1, 4);
 }
 
-/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 2 of [`values_and_ctype`].
+/// s31_8_c_1 (D-31.30): shard 2 of [`values_and_ctype`].
 #[test]
 fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_2() {
     values_and_ctype(2, 4);
 }
 
-/// s31_8_c_1 (D-31.30, decisions #7890 and #7892): shard 3 of [`values_and_ctype`].
+/// s31_8_c_1 (D-31.30): shard 3 of [`values_and_ctype`].
 #[test]
 fn generated_sources_take_the_reference_values_and_its_ctype_differences_shard_3() {
     values_and_ctype(3, 4);
@@ -1013,14 +1013,13 @@ enum Item {
 /// A category's name, its number (`LC_NUMERIC` 1) and its compared keywords.
 type Compared = (&'static str, usize, &'static [(&'static str, Item)]);
 
-/// s31_8_c_1 (LOCALE-TRANSLIT-TABLE, ruling #7791): every legacy-codeset entry of the generated
+/// s31_8_c_1: every legacy-codeset entry of the generated
 /// `SUPPORTED`, compiled in its codeset, holds what the reference's `locale -k` printed for that
 /// name where it differs from its UTF-8 sibling (the probe dump's own rows; the rest the UTF-8
 /// tests cover): the characters the codeset lacks transliterated through the locale's table at
 /// compile time (`€` as `EUR`, U+202F as U+00A0, `’` as `'`, `₽` as `руб` in Cyrillic codesets),
 /// the wide separators keeping the source's character (compared from the sibling's rows for every
-/// entry compiled here). LOCALE-PROBE-GEN-2 measured 251 such
-/// values differing in 81 of the 182 entries before the probed table was generated.
+/// entry compiled here).
 #[test]
 fn generated_legacy_codesets_hold_the_references_transliterated_values() {
     use Item::{List, Str, Word};

@@ -3,7 +3,7 @@
 //! `LC_MEASUREMENT` and `LC_IDENTIFICATION`.
 //!
 //! Item order is the `<langinfo.h>` index order (`spec/abi/langinfo.tsv`). Values a source leaves
-//! out take the value observed in the reference localedef's output (format inspection, UTIL-12):
+//! out take the value observed in the reference localedef's output (format inspection):
 //! an empty string, `CHAR_MAX` (127) for a byte, the `int_*` and `duo_*` monetary values the
 //! corresponding national ones, the alternative month names the month names, and the `wide`
 //! form of each string its code points.
@@ -151,7 +151,7 @@ pub fn mb(cs: &Charset, s: &[u32]) -> Result<TryVec<u8>> {
 }
 
 /// The charmap with the locale's `LC_CTYPE` (its transliteration table): how a value of every
-/// other category becomes bytes. Probed (LOCALEDEF-TRANSLIT): a character the charmap lacks is
+/// other category becomes bytes. Probed: a character the charmap lacks is
 /// transliterated at compile time ([`Ctype::transliterate`]); a value with a character neither
 /// encodes is written empty, whole, and reported ([`Enc::convert`]).
 pub struct Enc<'c> {
@@ -204,7 +204,7 @@ impl Out<'_> {
         self.f.string(&b)
     }
 
-    /// A string's wide form: empty when its multibyte form is (probed, LOCALEDEF-TRANSLIT: a
+    /// A string's wide form: empty when its multibyte form is (probed: a
     /// string the charmap cannot take is written empty in both forms).
     fn wide(&mut self, s: &[u32]) -> Result<()> {
         let ok = self.cs.convert(s)?.is_some();
@@ -522,7 +522,7 @@ pub fn time(b: &Body<'_>, cs: &Enc<'_>) -> Result<TryVec<u8>> {
 /// direction (the character), offset, start year − 1900, month − 1, day, the same for the end
 /// (`+*` and `-*` as `i32::MAX` and `i32::MIN` in all three), then the name and the format as
 /// multibyte strings, zero bytes to a multiple of 4, and both again as wide strings (layout
-/// from format inspection of the reference localedef's output, UTIL-12).
+/// from format inspection of the reference localedef's output).
 fn era_entries(eras: &[TryVec<u32>], cs: &Enc<'_>, no: u32) -> Result<TryVec<u8>> {
     let mut out = TryVec::new();
     for e in eras {

@@ -1,5 +1,5 @@
-//! The `p`-form exec search (spec §18.3; D-18.2) seen through the candidates it hands to `exec`
-//! (EXECVP-PATH): one buffer serves the whole search, so every candidate must be exactly
+//! The `p`-form exec search (spec §18.3; D-18.2) seen through the candidates it hands to `exec`:
+//! one buffer serves the whole search, so every candidate must be exactly
 //! `element/name` with nothing left from a longer one before it, across a long `PATH`.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
@@ -63,7 +63,7 @@ fn model(name: &[u8], path: &[u8]) -> Vec<Vec<u8>> {
 
 #[test]
 fn split_matches_a_plain_split_at_every_length() {
-    // Trace: no clause ID (§18.3 is not parsed into spec/clauses.tsv); D-18.2. EXECVP-PATH-2:
+    // Trace: no clause ID (§18.3 is not parsed into spec/clauses.tsv); D-18.2:
     // the separator search reads a word at a time, so elements of every length around a word,
     // and bytes next to ':' in value or with the high bit set, must split exactly as byte-wise.
     let fill = [b'a', b':' | 0x80, b';', b'9', 0x01, 0xff, 0x80];

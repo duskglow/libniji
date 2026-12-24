@@ -1,6 +1,6 @@
 //! A minimal spin lock for the contract-visible global states of this crate (`rand`, `random`,
 //! `drand48`). Critical sections are a few dozen instructions with no system calls, so
-//! spinning is adequate; phase 3's `rt::sync` primitives will replace it.
+//! spinning is adequate.
 
 use core::sync::atomic::{AtomicBool, Ordering};
 

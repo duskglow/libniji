@@ -139,7 +139,7 @@ pub trait Access {
     fn home(&mut self, user: Option<&[u8]>) -> Result<Option<TryVec<u8>>>;
     /// Whether `GLOB_NOCHECK` on a plain name (no metacharacter, backslash, brace, tilde,
     /// `GLOB_MARK` or `GLOB_ONLYDIR`) returns the name without an existence check
-    /// (`glob@GLIBC_2.2.5`, LG-2: neither stat function is called). The result is the same
+    /// (`glob@GLIBC_2.2.5`: neither stat function is called). The result is the same
     /// either way; only the caller's callbacks can tell.
     fn nocheck_skips_existence(&self) -> bool {
         false

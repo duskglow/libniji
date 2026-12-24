@@ -1,12 +1,11 @@
-// Specified in part from spec §24 (phase 5: §24.1–24.4; the validation stage: §24.5–24.6; the
-// compat entries, s24_6_c_6: phase 15, LEGACY-STUBS).
+// Specified in part from spec §24 (§24.1–24.6 and compat entries).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
 //! Clause tests for spec §24: the calls through the exports; the computed configuration values
 //! through `niji::system` and `niji_legacy::sys_compat`, with the kernel's answers injected
 //! by `Faulty` for the fallbacks.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -693,7 +692,7 @@ fn s24_6_c_6_syscall_numbers() {
     assert_eq!(status, 0, "child status {status:#x}: exit 10 + n = the n-th wrapper (uselib, create_module, get_kernel_syms, query_module, nfsservctl, bdflush, sstk) saw the wrong errno");
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s24_3_c_3() {

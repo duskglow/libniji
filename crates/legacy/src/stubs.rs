@@ -1,7 +1,5 @@
-//! STREAMS and removed-interface stubs that fail with ENOSYS (spec §29.3-29.4).
-//!
-//! Implementation phase: 15 (implementation-plan.md §6), except the §13.15 BSD file flags
-//! (phase 5).
+//! STREAMS and removed-interface stubs that fail with ENOSYS (spec §29.3-29.4), plus §13.15 BSD
+//! file flags.
 
 use niji::error::{Errno, Result};
 use niji_kernel::Fd;

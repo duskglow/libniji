@@ -1,6 +1,6 @@
-//! A table that grows with use in chunks that never move (LIMITS-RUNTIME-SMALL; D-1.2, D-2.6,
-//! D-16.8): the library's registries that have no limit but memory (exit handlers, added
-//! severities, `getaddrinfo_a`'s queue and notification groups).
+//! A table that grows with use in chunks that never move (D-1.2, D-2.6, D-16.8): the library's
+//! registries that have no limit but memory (exit handlers, added severities, `getaddrinfo_a`'s
+//! queue and notification groups).
 //!
 //! Entries are `w` words each. The first chunk is one page, each later one twice the one before,
 //! and a chunk is mapped only when an entry in it is first needed, so the memory mapped is never
@@ -19,8 +19,8 @@ use crate::heap::{Pages, PAGE};
 pub const DIR: usize = 48;
 
 /// The memory a [`Chunks`] table lives in: the three operations it uses, object-safe so an owner
-/// can take the boundary's memory source as `&dyn ChunkPages` (CONFIG-TABLES-GROWTH: the switch
-/// and `gai.conf` tables, read through a lookup's context). Every [`Pages`] is one.
+/// can take the boundary's memory source as `&dyn ChunkPages` (the switch and `gai.conf` tables,
+/// read through a lookup's context). Every [`Pages`] is one.
 pub trait ChunkPages {
     /// [`Pages::map`] of `len` bytes, page-aligned, on no particular node.
     fn map_chunk(&self, len: usize) -> Option<usize>;

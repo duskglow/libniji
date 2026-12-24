@@ -1,4 +1,4 @@
-/* Phase 0: the only function of the C layer, proving the build and link path. */
+/* Returns the C syscall layer ABI version (build/link verification probe). */
 #include "niji_csys.h"
 
 uint32_t niji_csys_abi_version(void)

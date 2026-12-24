@@ -72,7 +72,7 @@ fn signed_order(a: &Num, b: &Num) -> Ordering {
 pub fn select<F: Float>(x: F, y: F, s: Select) -> (F, Status) {
     let (a, b) = (float::decode(x), float::decode(y));
     // An invalid x87 encoding is not a number for any selection, `_num` forms included: the
-    // default NaN with invalid (D-10.20, ruling #902, X87-INVALID-ENC-SWEEP).
+    // default NaN with invalid (D-10.20).
     if F::PREC == 64 && (a.kind == Kind::Invalid || b.kind == Kind::Invalid) {
         return (float::default_nan(), Status::INVALID);
     }
@@ -91,7 +91,7 @@ pub fn select<F: Float>(x: F, y: F, s: Select) -> (F, Status) {
         }
         // Which NaN glibc returns for C's fmax/fmin family: binary128 takes a quiet operand over
         // a signalling one, then the first; x87 follows the x87 unit's rule, except that x87
-        // fmaxmag/fminmag take the first of two quiet NaNs (probed, X87-NAN-RULE-AUDIT-2).
+        // fmaxmag/fminmag take the first of two quiet NaNs (probed).
         let pick = match (s.nans, s.mag, F::PREC) {
             (Nans::Missing, _, 113) | (Nans::Missing, true, 64) if F::PREC == 113 || !signalling => Pick::QuietFirst,
             _ => Pick::Format,

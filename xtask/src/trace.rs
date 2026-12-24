@@ -1,4 +1,4 @@
-//! `cargo xtask trace`: clause traceability (owner item 6, 2026-10-04). A spec correction must
+//! `cargo xtask trace`: clause traceability. A spec correction must
 //! yield its affected set by a search for the clause's ID, so:
 //!
 //! * every test (`#[test]` in `crates/*/tests`) carries the ID of the clause it came from: its
@@ -409,10 +409,9 @@ fn text_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Decision IDs (owner, 2026-10-04): every `D-…` cited in the tree resolves to a decision record
-/// (`records/decisions/<series>/<id>.toml`, RECORDS-1, D-X.55). Report-only. One file per id makes a decision defined
-/// twice impossible (the DUP-D check of TOOL-CLEAN, 2026-10-08, is gone with the tables it scanned); record bodies are
-/// scanned for citations like any other text.
+/// Decision IDs: every `D-…` cited in the tree resolves to a decision record
+/// (`records/decisions/<series>/<id>.toml`, D-X.55). Report-only. Storing one file per id makes
+/// defining a decision twice impossible; record bodies are scanned for citations like any other text.
 fn decisions(root: &Path) {
     let ids = crate::records::ids(root, crate::records::Kind::Decision);
     let rows: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
@@ -452,7 +451,7 @@ mod tests {
 
     #[test]
     fn a_tag_is_credited_to_the_test_it_belongs_to() {
-        // Trace: no spec clause (internal check of the trace tool itself); TOOL-TRACE-TAG-SCOPE.
+        // Trace: no spec clause (internal check of the trace tool itself).
         let src = "#[test]
 fn above_none() {
     // Trace: TAG_INSIDE

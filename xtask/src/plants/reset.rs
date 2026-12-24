@@ -1,8 +1,7 @@
-//! PLANTS-COPY-RESET-OUTPUTS: after each plant the copy is put back to the state it had just before the plant, every
-//! file the plant's command wrote included, however the command ended (passed, failed, killed by the timeout), so the
-//! next plant in the copy gets the verdict it would get alone (team finding #29: a plant's command regenerated
-//! `libc-include/signal.h` from its mutant template; restoring the template left the generated header planted, and
-//! the next plant, which does not regenerate, failed on it).
+//! After each plant the copy is put back to the state it had just before the plant, including every file the plant's
+//! command wrote, however the command ended (passed, failed, or killed by timeout), so the next plant in the copy
+//! gets the verdict it would get alone (for example, when a plant's command regenerates a header from a mutated
+//! template, restoring only the template would leave the generated header mutated for later plants).
 //!
 //! The copy has two areas, judged differently:
 //! - the source area (everything outside `target/` and `fuzz/target/`, and outside `.git`, git's own bookkeeping):
@@ -409,7 +408,7 @@ mod tests {
         }
     }
 
-    // no spec clause (PLANTS-COPY-RESET-OUTPUTS): every kind of change a plant's build or command makes in a copy is
+    // no spec clause: every kind of change a plant's build or command makes in a copy is
     // undone: in the source area a file rewritten, removed, added or made executable, a directory removed or added,
     // a symlink pointed elsewhere, a file a baseline wrote (not in the tree) changed; in target/ a file replaced, removed
     // or added, a directory made unreadable; a target/ file rewritten in place is removed and reported lost; cargo's

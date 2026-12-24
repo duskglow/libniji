@@ -1,7 +1,7 @@
-/* Hot-text probe (HOT-TEXT-LOCALE): a typical coreutils start in en_US.UTF-8 - setlocale(LC_ALL, "") then the
+/* Hot-text probe: a typical coreutils start in en_US.UTF-8 - setlocale(LC_ALL, "") then the
  * first locale uses (message domain, codeset, MB_CUR_MAX, localeconv, ctype tables, collation) and the usual
- * exit path (atexit, __fpending, fclose(stdout)). FAULTS-1: these ran from pages outside the hot group in the
- * printf / md5sum / ls / sort workloads (en_US 78 text+data faults vs C 60). regen.sh traces it in en_US. */
+ * exit path (atexit, __fpending, fclose(stdout)) - so these stay in the hot group for
+ * printf / md5sum / ls / sort workloads. regen.sh traces it in en_US. */
 #include <ctype.h>
 #include <errno.h>
 #include <getopt.h>

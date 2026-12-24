@@ -2,7 +2,7 @@
 //! `spec/tools/abi_extract.py` writes, the reference's rows merged with `spec/abi/prototypes-additions.tsv`.
 //!
 //! The extractor reads the reference's headers, which declare only the reference's functions. The prototypes of the
-//! functions libniji adds beyond them (GLIBC_2.41's `sched_getattr` and `sched_setattr`, owner ruling R3, D-24.12)
+//! functions libniji adds beyond them (GLIBC_2.41's `sched_getattr` and `sched_setattr`, D-24.12)
 //! are rows of the additions file, each naming the decision record that adds it, and the extractor merges them in:
 //! each before the first row whose name sorts after its own. The extractor also writes `prototypes.sha256`, the
 //! sha256 and count of the reference rows alone, so this check can redo the merge without the reference system (the

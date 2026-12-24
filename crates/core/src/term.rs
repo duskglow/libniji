@@ -12,8 +12,7 @@
 //!   is opened from the master with `TIOCGPTPEER` ([`open_pair`]), never by name.
 //! * **Terminal names** (§19.3, D-19.3): [`name`] reads the descriptor's `/proc/self/fd` link and
 //!   accepts it only when that path is the same file (device, inode and device number) in this
-//!   mount namespace; without `/proc`, or when the path is another file or none, it is `ENODEV`
-//!   (OD-5).
+//!   mount namespace; without `/proc`, or when the path is another file or none, it is `ENODEV`.
 //! * **`/etc/ttys`** (§19.5): [`TtyLine::parse`] reads one line of the BSD terminal table.
 
 use niji_kernel::errno::Errno;
@@ -448,7 +447,7 @@ pub fn open_pair<S: Sys, O: Sys>(sys: &S, open: &O, settings: Option<&Termios>, 
 /// The path of the terminal open on `fd`, in `out`: its length. `ENOTTY` (or `EBADF`) when
 /// `fd` is not a terminal; `ENODEV` when the kernel's name for it (the `/proc/self/fd` link)
 /// is not that same terminal in this mount namespace, or, without `/proc`, when no name the
-/// device number suggests is that terminal ([`name_by_device`], D-19.3, OD-5).
+/// device number suggests is that terminal ([`name_by_device`], D-19.3).
 pub fn name<S: Sys>(sys: &S, fd: Fd, out: &mut [u8; PATH_MAX]) -> Result<usize> {
     name_in(sys, fd, out).map_err(|e| if e == Errno::ENAMETOOLONG { Errno::ENODEV } else { e })
 }
@@ -469,7 +468,7 @@ pub fn name_in<S: Sys>(sys: &S, fd: Fd, out: &mut [u8]) -> Result<usize> {
     let link = KStr::from_nul_terminated(link.get(..=end).ok_or(Errno::ENODEV)?)?;
     let len = match sys.readlinkat(Fd::CWD, link, out) {
         Ok(len) => len,
-        // No `/proc` (OD-5): the name the device number suggests, if it is this terminal.
+        // No `/proc`: the name the device number suggests, if it is this terminal.
         Err(Errno::ENOENT) => return name_by_device(sys, &st, out),
         Err(_) => return Err(Errno::ENODEV),
     };
@@ -488,7 +487,7 @@ pub fn name_in<S: Sys>(sys: &S, fd: Fd, out: &mut [u8]) -> Result<usize> {
     }
 }
 
-/// Without `/proc` (OD-5): the name below `/dev` that the terminal's device number gives under
+/// Without `/proc`: the name below `/dev` that the terminal's device number gives under
 /// the kernel's device list (Documentation/admin-guide/devices.txt): majors 136-143 the Unix98
 /// pseudo-terminal slaves `pts/N`, major 4 the virtual consoles `ttyN` (minors 0-63) and the
 /// serial ports `ttySN` (64-255), major 5 `tty`, `console` and `ptmx`. The name is accepted only

@@ -159,8 +159,8 @@ fn uts_text(field: &[u8; 65]) -> &[u8] {
 }
 
 /// Copy `text` and its NUL into `buf`, as much as fits: whether it all fitted. A name that does
-/// not fit leaves `buf.len()` bytes of it, unterminated (the reference's behaviour, probed
-/// 2026-10-04: `gethostname(buf, 4)` with a 4-byte node name writes the four bytes).
+/// not fit leaves `buf.len()` bytes of it, unterminated (probed reference behaviour:
+/// `gethostname(buf, 4)` with a 4-byte node name writes the four bytes).
 fn copy_name(text: &[u8], buf: &mut [u8]) -> bool {
     for (d, s) in buf.iter_mut().zip(text.iter().chain(core::iter::once(&0u8))) {
         *d = *s;
@@ -414,9 +414,8 @@ pub fn min_sigstksz<A: Aux, M: Machine>(aux: &A, m: &M) -> i64 {
     if max_leaf >= 0xd && osxsave {
         // sizeof(struct rt_sigframe) + the return address, aligned to 16; up to 64 bytes of
         // padding that align the XSAVE buffer to 64; the buffer; FP_XSTATE_MAGIC2. (Validated on
-        // Linux 5.10, which has no AT_MINSIGSTKSZ: 448 + 64 + 832 + 4 = 1348 bytes, the
-        // reference's answer on the same CPU; the padding had been counted as 48. Kernel-5.10
-        // validation, 2026-10-05.)
+        // Linux 5.10 without AT_MINSIGSTKSZ: 448 + 64 + 832 + 4 = 1348 bytes, matching the
+        // reference's answer on the same CPU.)
         let frame: u32 = (440 + 8 + 15) & !15;
         let [_, xsave, _, _] = m.cpuid(0xd, 0);
         return i64::from(frame).saturating_add(64).saturating_add(i64::from(xsave)).saturating_add(4);

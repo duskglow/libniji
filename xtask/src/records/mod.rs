@@ -1,4 +1,4 @@
-//! Records (RECORDS-1, D-X.55): decision rows, compat flags and the classified saturation rows are one file per record
+//! Records (D-X.55): decision rows, compat flags and the classified saturation rows are one file per record
 //! under `records/`, in a strict TOML subset (`toml.rs`); the markdown tables are generated views
 //! (`records/views.toml`, `render.rs`) that the train regenerates and branches never edit.
 //!
@@ -90,7 +90,7 @@ pub struct View {
     pub tail: Option<String>,
     /// `renames = ["old => new", ...]`: names the view shows under their current spelling, replaced only inside the
     /// backtick code spans of record cells, so a renamed interface reads by its new name while the record keeps the
-    /// text it was written with (RENAME-NIJI-COMPAT-VIEW; the rename D-X.114). Prose, head and tail are untouched.
+    /// text it was written with (D-X.114). Prose, head and tail are untouched.
     pub renames: Vec<(String, String)>,
 }
 
@@ -396,7 +396,7 @@ const NEW_USAGE: &str = "<decision|compat|saturation> <id issued to your story |
 
 /// The file in the role (`~/w/<role>/.issued`, the root of the synced tree) where `ops reserve --story <story>
 /// <series>` on the ops host appends each number it issues, one `<id> <story>` line each; syncs keep it and a new
-/// owner of the role starts without it (IDS-ISSUED-ONCE-4).
+/// checkout of the role starts without it.
 const ISSUED_FILE: &str = ".issued";
 /// Read no more of `.issued` than this: a role holds a handful of lines; a larger file is not one `ops` wrote.
 const ISSUED_MAX: u64 = 64 * 1024;
@@ -456,10 +456,10 @@ fn story_of(root: &Path, args: &[String]) -> Option<String> {
 }
 
 /// `records new <kind> <id> [--series S] [--section S] [--story S]`: a canonical skeleton whose empty values must be
-/// filled before `records check` passes. IDS-ISSUED-ONCE (owner 12-15: a number is issued once by the service and
-/// never reused; no one else can use it): `<id>` is accepted only when the role's `.issued` lists it for this story;
-/// any other number is refused with how to get one. The kind's placeholder (`D-NEW`, `COMPAT-NEW`, `SR-NEW`: the
-/// service is unreachable) writes `records/pending/<story>-<k>.toml`; CI assigns its number.
+/// filled before `records check` passes. Each id is issued once by the service and never reused: `<id>` is accepted
+/// only when the role's `.issued` lists it for this story; any other number is refused with instructions on how to
+/// obtain one. Passing the kind's placeholder (`Kind::placeholder`, when the service is unreachable) writes
+/// `records/pending/<story>-<k>.toml` for CI to assign a permanent id.
 fn new(root: &Path, args: &[String]) -> Result<(), String> {
     let Some(kind) = args.first().and_then(|k| Kind::from_name(k)) else {
         return Err(format!("usage: records new {NEW_USAGE}"));
@@ -672,7 +672,7 @@ mod tests {
 
     #[test]
     fn new_writes_a_skeleton_that_check_rejects_until_filled() {
-        // no spec clause: IDS-ISSUED-ONCE (owner 12-15), a number is valid only for the story it was issued to
+        // no spec clause: a record id is valid only for the story it was issued to.
         let issued = "D-4.11 S-1\nD-4.12 OTHER\nD-4.13 S-1 extra\n\nD-4.14\n";
         let root = root_with(&[(".issued", Some(issued.into()))]);
         let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn issued_lists_only_the_story_and_nothing_from_an_oversized_file() {
-        // no spec clause: IDS-ISSUED-ONCE-4, the role's .issued (`<id> <story>` lines) written by `ops reserve`
+        // no spec clause: the role's .issued (`<id> <story>` lines) written by `ops reserve`.
         let root = root_with(&[(".issued", Some("COMPAT-7 S-1\nSR-3 S-2\nCOMPAT-8 S-1\n".into()))]);
         assert_eq!(issued_to(&root, "S-1"), ["COMPAT-7", "COMPAT-8"]);
         assert_eq!(issued_to(&root, "S-2"), ["SR-3"]);
@@ -711,7 +711,7 @@ mod tests {
 
     #[test]
     fn story_comes_from_the_flag_then_the_environment_then_the_task_branch() {
-        // no spec clause: IDS-ISSUED-ONCE, records new names the story its number was issued to
+        // no spec clause: `records new` resolves the story its id was issued to.
         assert_eq!(story_from(Some("A-1"), Some("B-2"), Some("task/c-3")).as_deref(), Some("A-1"));
         assert_eq!(story_from(None, Some("B-2"), Some("task/c-3")).as_deref(), Some("B-2"));
         assert_eq!(story_from(None, Some(""), Some("task/ids-issued-once-3")).as_deref(), Some("IDS-ISSUED-ONCE-3"));

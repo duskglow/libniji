@@ -1,4 +1,4 @@
-//! The quick phase of `double` `pow` (D-10.51, D-10.62; LIBM-F64-POW-QUICK): `x^y = e^(y·ln x)`
+//! The quick phase of `double` `pow` (D-10.51, D-10.62): `x^y = e^(y·ln x)`
 //! from the quick log (D-10.60) and the quick exp (D-10.54), with Ziv's rounding test (Ziv, ACM
 //! TOMS 17(3), 1991) on a bound composed at run time, in front of today's in-place tier
 //! [`super::pow_nearest`] (tier 2, unchanged) and the accurate path.
@@ -43,7 +43,7 @@
 //! 2^-49)` covers `r3`'s two roundings, `|y·ln x| <= 1.001·|th|`), and `|x^y − (zh + zl)·sc| <=
 //! |zh|·sc·rho` with `rho = RHO_E + D·(1 + 2^-38)` (`|e^d − 1| <= |d|·(1 + 2^-40)` for `|d| <=
 //! 2^-40`, and `e^(th + tl) <= |zh|·sc·(1 + 2^-52)`). With `|y·r3| <= 2^-12` and `|th| < 708`,
-//! `2^54·rho <= 2^-7.16`. [`super::near`]'s proof (de Dinechin, Lauter & Muller, RAIRO-ITA 41,
+//! `2^54·rho <= 2^-7.16`. [`super::near`]'s proof (de Dinechin, Lauter & Muller, RAIRO ITA 41,
 //! 2007) holds for any `c` with `c·(1 − 2^54·rho) > 1 + u` once `2^54·rho < 1/2` (the far side's
 //! distance `H/2` then exceeds `rho·|zh|`); `zl = 0` passes rightly too. The least such `c` is
 //! below `1 + (2^54·rho + u)/(1 − 2^-7)`, which is linear in `|y·r3|` and `|th|`: the `|th|`

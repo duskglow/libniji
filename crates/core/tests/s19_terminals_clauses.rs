@@ -12,7 +12,7 @@
 //! differential test's mount namespace (`terminals_products.rs`); here `ENODEV` is reached
 //! through a kernel with injected faults. The whole surface is also compared with the
 //! reference by `terminals_products.rs`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::panic, clippy::as_conversions, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -817,7 +817,7 @@ fn s19_3_f_1() {
 #[test]
 fn s19_3_f_2() {
     // ENODEV: the kernel's name for the device is not that device here (D-19.3); when the path
-    // names nothing (the entry is gone) the name is not given. Without /proc (OD-5, D-X.12)
+    // names nothing (the entry is gone) the name is not given. Without /proc (D-X.12)
     // the name the device number gives, only when it is the same terminal. The namespace cases
     // (another devpts instance, /proc hidden) run in `terminals_products.rs` and
     // `noproc_products.rs`.

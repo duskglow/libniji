@@ -28,7 +28,7 @@ pub struct Tzif<'a> {
     pub transitions: TryVec<(i64, u8)>,
     /// The local time type records as stored (six bytes each, at least one), already checked:
     /// read them with [`Tzif::types`]. Kept in the file's bytes rather than copied into a table
-    /// of their own, so that loading a zone makes one allocation fewer (PERF-ZONE-LOAD-FAULTS).
+    /// of their own, saving an allocation when loading a zone.
     pub type_records: &'a [u8],
     /// The designation bytes (NUL-separated).
     pub designations: &'a [u8],

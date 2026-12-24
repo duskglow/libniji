@@ -1,4 +1,4 @@
-// XTASK-PLANTS: no spec clause (developer tooling): the plants runner on a toy tree.
+// no spec clause (developer tooling): the plants runner on a toy tree.
 use super::*;
 
 /// A toy tree in a fresh temporary directory, and a `--dir` beside it that does not exist yet.
@@ -31,19 +31,18 @@ fn toy_restore(dir: &Path, name: &str, root: &Path) -> Result<usize, String> {
 
 const PRODUCT_CHECK: &str = "grep -q answer=42 product.txt || { echo WRONG-PRODUCT; exit 1; }";
 
-/// A record file beside the toy tree `src`, outside every copy (PLANTS-COPY-RESET-OUTPUTS: what a plant's build or
-/// command writes in the copy is undone after it).
+/// A record file beside the toy tree `src`, outside every copy (what a plant's build or command writes in the copy
+/// is undone after it).
 fn record(src: &Path, name: &str) -> PathBuf {
     src.parent().unwrap().join(name)
 }
 
-// no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a plant seen only through the products is CAUGHT (the baseline
-// products alone would let it survive); a command that does not use them reuses the build, which is first rebuilt
-// unmutated when the plant before left its mutant in it and the command reads them (PLANTS-PRODUCTS-ONCE: one that
-// reads none is not rebuilt for). PLANTS-COPY-RESET-OUTPUTS: the mutant is left in the products only when the build
-// rewrote a product in place (here `cp` onto `target/product.txt`: the reset cannot put it back and removes it);
-// a build that replaces its products (a new file renamed over each) has them put back exactly, and nothing is
-// rebuilt
+// no spec clause: a plant seen only through the products is CAUGHT (the baseline products alone would let it
+// survive); a command that does not use them reuses the build, which is first rebuilt unmutated when the plant
+// before left its mutant in it and the command reads them (one that reads none is not rebuilt for). The mutant is
+// left in the products only when the build rewrote a product in place (here `cp` onto `target/product.txt`: the
+// reset cannot put it back and removes it); a build that replaces its products (a new file renamed over each) has
+// them put back exactly, and nothing is rebuilt.
 #[test]
 fn a_products_command_gets_the_products_rebuilt_with_the_mutant() {
     for (name, write, restores) in [("products", "cp src/value.txt target/product.txt", true), ("products-renamed", "cp src/value.txt target/p.new && mv target/p.new target/product.txt", false)] {
@@ -81,11 +80,11 @@ fn a_products_command_gets_the_products_rebuilt_with_the_mutant() {
     }
 }
 
-// no spec clause (SO-MUTANT-PRODUCTS): a plant whose command reads only the groups it is rebuilt with keeps the
-// other products from the baseline (no full rebuild); a plant whose command reads a product the partial build left
-// is not judged on it: the read is seen, the products are rebuilt in full with the mutant and the command runs
-// again, so a mutant that only the stale product would hide is CAUGHT, not SURVIVED; a reset that loses a file
-// outside target/niji does not stop the next plant's narrowing (SO-MUTANT-PRODUCTS-2)
+// no spec clause: a plant whose command reads only the groups it is rebuilt with keeps the other products from the
+// baseline (no full rebuild); a plant whose command reads a product the partial build left is not judged on it:
+// the read is seen, the products are rebuilt in full with the mutant and the command runs again, so a mutant that
+// only the stale product would hide is CAUGHT, not SURVIVED; a reset that loses a file outside target/niji does
+// not stop the next plant's narrowing.
 #[test]
 fn a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one() {
     let (src, dir) = toy("partial");
@@ -129,7 +128,7 @@ fn a_partial_rebuild_whose_command_reads_a_left_product_runs_again_on_a_full_one
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (SO-MUTANT-PRODUCTS): the groups a plant's command reads come from its test targets' text; a unit
+// no spec clause: the groups a plant's command reads come from its test targets' text; a unit
 // test, an unnamed target or another command is unsure (every product)
 #[test]
 fn a_plant_is_narrowed_to_the_groups_its_test_targets_name() {
@@ -148,7 +147,7 @@ fn a_plant_is_narrowed_to_the_groups_its_test_targets_name() {
     assert!(crate::so::Products::parse("libc,").is_err() && crate::so::Products::parse("lib").is_err());
 }
 
-// no spec clause (PLANTS-UNGROUPED-MUTANTS): an ordinary plant's products (and its baseline) are built ungrouped, a
+// no spec clause: an ordinary plant's products (and its baseline) are built ungrouped, a
 // plant that measures the layout (marked `layout:traced`, or naming a layout test) is built traced, and each command
 // sees its plant's layout in NIJI_LAYOUT_TRACE
 #[test]
@@ -169,7 +168,7 @@ fn ordinary_plants_build_ungrouped_and_layout_plants_traced() {
     let out = run(&cfg);
     assert_eq!(out.verdicts, vec![("or".into(), Verdict::Caught), ("mk".into(), Verdict::Caught), ("nm".into(), Verdict::Caught)]);
     assert_eq!(out.code, EXIT_OK);
-    // Baseline traced, then ungrouped (the first plant's layout last, SO-MUTANT-PRODUCTS); then each plant's mutant
+    // Baseline traced, then ungrouped (the first plant's layout last); then each plant's mutant
     // in its own layout.
     let builds = fs::read_to_string(&builds).unwrap();
     assert_eq!(builds, "answer=42 layout=1\nanswer=42 layout=ungrouped\nanswer=43 layout=ungrouped\nanswer=44 layout=1\nanswer=45 layout=1\n");
@@ -180,7 +179,7 @@ fn ordinary_plants_build_ungrouped_and_layout_plants_traced() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-UNGROUPED-MUTANTS): a file without layout plants never builds traced
+// no spec clause: a file without layout plants never builds traced
 #[test]
 fn a_file_without_layout_plants_builds_ungrouped_only() {
     let (src, dir) = toy("ungrouped");
@@ -196,7 +195,7 @@ fn a_file_without_layout_plants_builds_ungrouped_only() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-BUILD-2): the baseline build and every mutant's build of one run get ONE build tag (the
+// no spec clause: the baseline build and every mutant's build of one run get ONE build tag (the
 // variable `so::build_tag` reads), a plants-run tag and not an empty one, so a mutant outside the crates that
 // carry the tag does not rebuild them; and the command that tests a mutant sees the same tag
 #[test]
@@ -224,9 +223,9 @@ fn every_build_of_a_run_gets_one_build_tag() {
     assert!(run_build_tag().starts_with("plants-") && run_build_tag().len() > "plants-".len());
     let cmds = fs::read_to_string(&cmds).unwrap();
     assert!(cmds.lines().all(|l| l == format!("cmd={}", tags.iter().next().unwrap())), "{cmds:?}");
-    // PLANTS-WARM-COPY-2: in a warm copy every build and command of every run gets the warm copies' one tag, the
-    // same in every copy (PLANTS-ONE-BASELINE); never the run's tag (new each run: the tagged crates would rebuild
-    // every run). The record is kept outside the copies: the sync deletes what the tree lacks.
+    // In a warm copy every build and command of every run gets the warm copies' single tag, shared across copies;
+    // never the run's tag (which changes per run and would rebuild tagged crates). The record is kept outside the
+    // copies because the sync deletes what the tree lacks.
     let base = src.parent().unwrap().to_path_buf();
     let record = base.join("warm-tags.txt");
     let warm_cfg = |dir: &Path| {
@@ -238,7 +237,7 @@ fn every_build_of_a_run_gets_one_build_tag() {
     for (n, dir) in [base.join("w1"), base.join("w2")].iter().enumerate() {
         let out = run(&warm_cfg(dir));
         assert_eq!(out.verdicts, vec![("pr".into(), Verdict::Caught), ("p2".into(), Verdict::Caught)], "warm run {n}");
-        // PLANTS-ONE-BASELINE: copy 2's baseline products are copy 1's set, restored, not built again; its plant
+        // Copy 2's baseline products are copy 1's set, restored, not built again; its plant
         // (p2) still rebuilds them with its own mutant, which is what catches it.
         let so2 = fs::read_to_string(dir.join("logs-2/so.log")).unwrap();
         assert!(so2.contains("baseline products: restored from copy 1"), "warm run {n}: {so2:?}");
@@ -273,7 +272,7 @@ fn every_build_of_a_run_gets_one_build_tag() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-UNGROUPED-MUTANTS): the commands that measure the start-up layout
+// no spec clause: the commands that measure the start-up layout
 #[test]
 fn which_commands_target_the_layout() {
     for cmd in [
@@ -301,7 +300,7 @@ fn which_commands_target_the_layout() {
     }
 }
 
-// no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): one `cargo test -p xtask` of a filtered set or of `--test`
+// no spec clause (D-X.212): one `cargo test -p xtask` of a filtered set or of `--test`
 // targets gets the unoptimised profile as `--config` after `cargo`; a whole unit-test run, another package, another
 // program or several commands run as written
 #[test]
@@ -331,7 +330,7 @@ fn filtered_xtask_test_commands_get_the_unoptimised_profile() {
     }
 }
 
-// no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): an unoptimised baseline is kept only when it passed and its
+// no spec clause (D-X.212): an unoptimised baseline is kept only when it passed and its
 // tests (every test binary's `finished in`) took at most XTASK_UNOPT_TEST_SECS
 #[test]
 fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
@@ -346,7 +345,7 @@ fn an_unoptimised_baseline_is_kept_only_when_it_passes_with_short_tests() {
     assert_eq!(keeps_unoptimised(End::Limit, ""), Err("timed out".into()));
 }
 
-// no spec clause (XTASK-PLANT-BUILD-OPT, D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
+// no spec clause (D-X.212): end to end on a toy `xtask` crate (opt-level 1 in its manifest)
 // whose build script records the opt-level: a command whose unoptimised baseline passes runs its baseline and plant
 // at 0; one whose unoptimised baseline fails runs both as written (1); both plants are caught
 #[test]
@@ -372,7 +371,7 @@ fn a_filtered_xtask_test_command_runs_unoptimised_unless_its_baseline_fails() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (XTASK-PLANT-BUILD-OPT with SO-MUTANT-PRODUCTS, D-X.212): a filtered xtask test command kept
+// no spec clause (D-X.212): a filtered xtask test command kept
 // unoptimised that reads a product its partial rebuild left runs again, after the full rebuild, still unoptimised
 #[test]
 fn an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised() {
@@ -408,7 +407,7 @@ fn an_unoptimised_command_that_reads_a_left_product_runs_again_unoptimised() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): a mutant whose products do not build is judged on the build's log
+// no spec clause: a mutant whose products do not build is judged on the build's log
 #[test]
 fn a_mutant_that_breaks_the_products_build_is_judged_on_its_log() {
     let (src, dir) = toy("nobuild");
@@ -422,7 +421,7 @@ fn a_mutant_that_breaks_the_products_build_is_judged_on_its_log() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (XTASK-PLANTS-PRODUCTS-REBUILD): only a plain `cargo test` of named targets none of which uses the
+// no spec clause: only a plain `cargo test` of named targets none of which uses the
 // products skips the rebuild
 #[test]
 fn which_commands_use_the_products() {
@@ -458,7 +457,7 @@ fn judged(cmd: &str, lookup: impl Fn(Option<&str>, &str) -> Option<bool>, units:
     (cmd_uses_products(cmd, &judge), cmd_reads_products(cmd, &judge))
 }
 
-// no spec clause (PLANTS-REBUILD-ONLY-NEEDED): `cargo xtask transcript check` of files whose command is the xtask
+// no spec clause: `cargo xtask transcript check` of files whose command is the xtask
 // binary itself (ldconfig) and whose text names no products reads none; any other command, a directory, an option,
 // `record`, a missing or unparsable file or a text naming the products may
 #[test]
@@ -496,7 +495,7 @@ fn transcript_checks_of_ldconfig_read_no_products() {
     }
 }
 
-// no spec clause (PLANTS-REBUILD-ONLY-NEEDED): a test target whose text names the products is narrowed to the tests
+// no spec clause: a test target whose text names the products is narrowed to the tests
 // the plant's command selects, judged on the tree and on the tree with the plant's mutant; a walk that is unsure
 // keeps the whole-target verdict
 #[test]
@@ -551,7 +550,7 @@ fn xtask_test_targets_are_judged_by_their_text() {
     let _ = fs::remove_dir_all(&copy);
 }
 
-// no spec clause: a plant its command catches is CAUGHT, a declared one with no msg is WARN-RC-ONLY, the copy has no target/
+// no spec clause: a caught plant is CAUGHT, one with no msg gets `Verdict::WarnRcOnly`, and target/ is omitted.
 #[test]
 fn a_caught_plant_exits_zero_and_is_restored() {
     let (src, dir) = toy("caught");
@@ -568,7 +567,7 @@ fn a_caught_plant_exits_zero_and_is_restored() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-COPY-RESET-OUTPUTS, team finding #29): every file a plant's command wrote in the copy is
+// no spec clause: every file a plant's command wrote in the copy is
 // put back after the plant, however the command ended (failed after writing, killed by --timeout half-way), in the
 // source area (a generated file the tree holds, one a baseline made) and in target/ (a file only the mutant makes),
 // so a later plant whose command does not regenerate them gets the verdict it gets alone; in a cold copy and a warm
@@ -607,7 +606,7 @@ fn a_plant_never_sees_files_an_earlier_plants_command_wrote() {
     let _ = fs::remove_dir_all(&base);
 }
 
-// no spec clause (PLANTS-WARM-COPY): a run in the role's warm copy judges as a cold run does, and the next run brings
+// no spec clause: a run in the role's warm copy judges as a cold run does, and the next run brings
 // the copy back to the tree by content: a mutant a killed run left (its mtime older than the build made from it) is
 // written again with a fresh mtime, an unchanged file keeps its mtime, a path the tree lacks goes, and target/ keeps
 // cargo's cache only (no products, test scratch or uplifted binaries), so no run tests a left mutant
@@ -642,7 +641,7 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(copy.join("target/tmp/t"), fs::Permissions::from_mode(0o000)).unwrap();
     }
-    // A killed run's pre-plant links (PLANTS-COPY-RESET-OUTPUTS): its CACHEDIR.TAG must not save them from the prune.
+    // A killed run's pre-plant links: its CACHEDIR.TAG must not save them from the prune.
     fs::create_dir_all(copy.join(reset::BACKUP).join("target")).unwrap();
     fs::write(copy.join(reset::BACKUP).join("target/CACHEDIR.TAG"), "tag").unwrap();
     let before = std::time::SystemTime::now();
@@ -670,7 +669,7 @@ fn a_warm_copy_is_synced_by_content_and_never_tests_a_left_mutant() {
     let _ = fs::remove_dir_all(&base);
 }
 
-// no spec clause (PLANTS-BUILD-WHAT-IS-READ): a copy whose plants were judged to read no products holds none, warm
+// no spec clause: a copy whose plants were judged to read no products holds none, warm
 // or cold: a command that reads them anyway fails its baseline, an error, never a SURVIVED
 #[test]
 fn a_copy_that_builds_no_products_holds_none() {
@@ -687,7 +686,7 @@ fn a_copy_that_builds_no_products_holds_none() {
     let _ = fs::remove_dir_all(&base);
 }
 
-// no spec clause (PLANTS-WARM-COPY): a warm copy another run holds is never shared: this run copies cold into --dir,
+// no spec clause: a warm copy another run holds is never shared: this run copies cold into --dir,
 // and the warm copy is free again once its holder ends
 #[test]
 fn a_busy_warm_copy_gives_a_cold_copy() {
@@ -699,7 +698,7 @@ fn a_busy_warm_copy_gives_a_cold_copy() {
     assert_eq!((out.verdicts, out.code), (vec![("p1".to_string(), Verdict::Caught)], EXIT_OK));
     assert!(dir.join("src/src/value.txt").is_file() && !warm.join("copy-1").exists(), "a cold copy, the busy warm copy untouched");
     drop(held);
-    // XTASK-FILE-LOCK (D-X.1011): the lock ends with its holder, at once, even while a child another thread is spawning
+    // D-X.1011: the lock ends with its holder at once, even while a child another thread is spawning
     // shares its open file description (until that child's exec closes it). A duplicate kept open stands in for such a
     // child, after real children spawned without pause beside 200 takes and releases.
     let stop = std::sync::atomic::AtomicBool::new(false);
@@ -722,7 +721,7 @@ fn a_busy_warm_copy_gives_a_cold_copy() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-/// PLANTS-WARM-BUDGET: a warm copy `<pool>/<name>` of 1 MiB that does not compress, last used `age` seconds ago (its lock
+/// A warm copy `<pool>/<name>` of 1 MiB that does not compress, last used `age` seconds ago (its lock
 /// file's mtime).
 fn pool_copy(pool: &Path, name: &str, age: u64) -> PathBuf {
     let copy = pool.join(name);
@@ -742,12 +741,12 @@ fn pool_copy(pool: &Path, name: &str, age: u64) -> PathBuf {
     copy
 }
 
-/// PLANTS-WARM-BUDGET: set the pool's budget to `mib` MiB.
+/// Set the pool's budget to `mib` MiB.
 fn set_budget(pool: &Path, mib: f64) {
     fs::write(pool.join(BUDGET_FILE), format!("{}\n", mib / 1024.0)).unwrap();
 }
 
-// no spec clause (PLANTS-WARM-BUDGET): over the budget the host's warm copies (every role's) go least recently used
+// no spec clause: over the budget the host's warm copies (every role's) go least recently used
 // first, only as many as the copy being taken needs (sized as the largest copy when it is new); a run's take is its use
 #[test]
 fn warm_copies_over_budget_go_least_recently_used_first() {
@@ -777,7 +776,7 @@ fn warm_copies_over_budget_go_least_recently_used_first() {
     let _ = fs::remove_dir_all(&pool);
 }
 
-// no spec clause (PLANTS-WARM-BUDGET): a warm copy another run holds is never evicted; when the copies that are free
+// no spec clause: a warm copy another run holds is never evicted; when the copies that are free
 // cannot make room, they stay unless the pool without the run's copy is over the budget, the run's copy does not
 // fit, goes (this run holds it), and the run copies cold and passes
 #[test]
@@ -824,7 +823,7 @@ fn a_held_warm_copy_is_never_evicted_and_a_run_over_budget_goes_cold() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-WARM-BUDGET): the budget is the operator's number of GiB in the pool, else a share of the file
+// no spec clause: the budget is the operator's number of GiB in the pool, else a share of the file
 // system; a budget file that is not a number is ignored and named
 #[test]
 fn the_warm_budget_is_the_operators_or_a_share_of_the_file_system() {
@@ -843,7 +842,7 @@ fn the_warm_budget_is_the_operators_or_a_share_of_the_file_system() {
     let _ = fs::remove_dir_all(&pool);
 }
 
-// no spec clause (XTASK-PLANTS-CATCHER): one failing test in a recorded `cargo test` log names its binary and test
+// no spec clause: one failing test in a recorded `cargo test` log names its binary and test
 #[test]
 fn catcher_names_the_failing_test_of_a_cargo_test_log() {
     let log = "   Compiling niji-ld v0.1.0\n     Running `target/debug/xtask affected --run`\n     Running unittests src/lib.rs (target/debug/deps/niji_ld-0f3a9c2b1d4e5f60)\n\nrunning 3 tests\ntest elf::ok ... ok\n\n     Running tests/elf_tables.rs (target/debug/deps/elf_tables-a1b2c3d4e5f60718)\n\nrunning 2 tests\ntest tables_read_back ... ok\ntest sysv_chain_loop ... FAILED\n\nfailures:\n\n---- sysv_chain_loop stdout ----\nthread 'sysv_chain_loop' panicked at crates/ld/tests/elf_tables.rs:9:5:\nloop not found\n\nerror: test failed, to rerun pass `-p niji-ld --test elf_tables`\n";
@@ -852,7 +851,7 @@ fn catcher_names_the_failing_test_of_a_cargo_test_log() {
     assert_eq!(catcher("   Doc-tests niji_ld\ntest crates/ld/src/elf.rs - Elf (line 3) ... FAILED\n"), "doctests::niji_ld crates/ld/src/elf.rs - Elf (line 3)");
 }
 
-// no spec clause (XTASK-PLANTS-CATCHER): with several failing tests the first one in the log is the catcher
+// no spec clause: with several failing tests the first one in the log is the catcher
 #[test]
 fn catcher_names_the_first_of_several_failing_tests() {
     let cargo = "     Running tests/stdio.rs (target/debug/deps/stdio-00112233aabbccdd)\ntest b_second ... ok\ntest c_third ... FAILED\ntest a_first ... FAILED\n";
@@ -862,7 +861,7 @@ fn catcher_names_the_first_of_several_failing_tests() {
     assert_eq!(catcher("     SIGABRT [   0.020s] niji-core crash_test\n        FAIL [   0.004s] niji-core other\n"), "niji-core crash_test");
 }
 
-// no spec clause (XTASK-PLANTS-CATCHER): a panic with no test name, a binary that aborted, a build that fails, nothing
+// no spec clause: a panic with no test name, a binary that aborted, a build that fails, nothing
 #[test]
 fn catcher_without_a_failing_test_line() {
     let main = "     Running tests/posixipc_run.rs (target/debug/deps/posixipc_run-0123456789abcdef)\nthread 'main' panicked at crates/core/tests/posixipc_run.rs:40:9:\nphase nodev failed\nerror: test failed, to rerun pass `-p niji-core --test posixipc_run`\n";
@@ -877,7 +876,7 @@ fn catcher_without_a_failing_test_line() {
     assert_eq!(catcher("WRONG-ANSWER\n"), "no test the log names");
 }
 
-// no spec clause (XTASK-PLANTS-CATCHER): results.txt replaces the block an earlier run appended
+// no spec clause: results.txt replaces the block an earlier run appended
 #[test]
 fn results_replace_an_earlier_block() {
     let first = with_results("# story\np | a | lit:x ==> y | true\n", "1 plants: 1 CAUGHT", &["# p: CAUGHT, caught by t x".into()]);
@@ -887,7 +886,7 @@ fn results_replace_an_earlier_block() {
     assert_eq!(with_results("p | a | lit:x ==> y | true", "s", &[]), "p | a | lit:x ==> y | true\n# cargo xtask plants results (s):\n");
 }
 
-// no spec clause: a surviving plant exits non-zero; a wrong msg is WARN-NO-MSG; an equivalent one is EQUIVALENT
+// no spec clause: a surviving plant exits non-zero; a wrong msg is `Verdict::WarnNoMsg`; equivalent is EQUIVALENT
 #[test]
 fn a_surviving_plant_exits_non_zero() {
     let (src, dir) = toy("survived");
@@ -959,15 +958,15 @@ fn plants_lines_parse() {
     assert!(parse_plants("x | a | a ==> b | true | msg:X").is_err());
     assert_eq!(parse_plants("d | a | lit:drop me ==> | true").unwrap()[0].pattern, Pattern::Literal { old: "drop me".into(), new: String::new() });
     assert!(names_machine_anchor("(niji_machine_toyfn:.*?)x") && !names_machine_anchor("niji_machine_:") && !names_machine_anchor("niji_machine_x"));
-    // PLANTS-UNGROUPED-MUTANTS: `layout:traced` after the expectation (or alone after the command).
+    // `layout:traced` after the expectation (or alone after the command).
     let l = parse_plants("a | f | lit:x ==> y | c1 | c2 | msg:BAD | layout:traced\nb | f | lit:x ==> y | c3 | layout:traced\nc | f | lit:x ==> y | c4 | msg:Z\n").unwrap();
     assert_eq!((l[0].cmd.as_str(), &l[0].expect, l[0].layout), ("c1 | c2", &Expect::Msg("BAD".into()), true));
     assert_eq!((l[1].cmd.as_str(), &l[1].expect, l[1].layout), ("c3", &Expect::RcOnly, true));
     assert!(!l[2].layout);
     assert!(parse_plants("a | f | lit:x ==> y | c | msg:X | layout:yes").unwrap_err().contains("layout:traced"));
-    // XTASK-GATE-HONEST: a malformed row is refused when the file is read, naming the line and the field: a
-    // misspelt expectation (else a pipe stage of the command, the expectation lost) and a regex grep -E refuses
-    // (else it never matches: WARN-NO-MSG after the whole run).
+    // A malformed row is refused when the file is read, naming the line and the field: a misspelt expectation
+    // (else it parses as a pipe stage of the command) and a regex grep -E refuses (else it never matches and
+    // reports a message mismatch after the whole run).
     for (row, field) in [("q | f | lit:x ==> y | c | msq:FAILED", "field 5 (expectation) `msq:FAILED`"), ("q | f | lit:x ==> y | c | msg FAILED", "field 5 (expectation)"), ("q | f | lit:x ==> y | c1 | c2 | Equivalent: same", "field 6 (expectation)"), ("q | f | lit:x ==> y | c | msg:a(b", "field 5 (msg): `a(b`")] {
         let e = parse_plants(&format!("# head
 {row}
@@ -1002,7 +1001,7 @@ fn git(dir: &Path, args: &[&str]) -> bool {
     Command::new("git").arg("-C").arg(dir).args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
-// XTASK-PLANTS-TRACKED-COPY, no spec clause: every source path of a git work tree reaches the copy, including
+// no spec clause: every source path of a git work tree reaches the copy, including
 // unusual kinds (a symlink, a dangling symlink, an executable script, a dot directory, a name with a space and a
 // newline, a `target` directory below the top), and the copy check lists them all; without git, every file but /target.
 #[test]
@@ -1038,7 +1037,7 @@ fn every_tracked_path_of_an_unusual_kind_is_copied() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// XTASK-PLANTS-TRACKED-COPY, no spec clause: a tracked file the copy lacks (here one force-added under the excluded
+// no spec clause: a tracked file the copy lacks (here one force-added under the excluded
 // /target) refuses the run before the build or any plant, naming the path
 #[test]
 fn a_tracked_path_missing_from_the_copy_refuses_the_run() {
@@ -1073,7 +1072,7 @@ fn slow_prepare_is_not_cut_by_the_test_timeout() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (TOOLING-PAPERCUTS): a timeout is reported as one with its limit and flag, an exit status as
+// no spec clause: a timeout is reported as one with its limit and flag, an exit status as
 // itself, and a failed baseline names the plants whose command it ran (one command shared by two plants, another not)
 #[test]
 fn a_timeout_names_its_limit_and_the_baseline_names_its_plants() {
@@ -1102,7 +1101,7 @@ fn baseline_prepare_timeout_is_reported() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause: a mutant whose build times out is BUILD-TIMEOUT, never CAUGHT, and fails the run
+// no spec clause: a mutant whose build times out gets `Verdict::BuildTimeout`, never CAUGHT, and fails the run
 #[test]
 fn a_plant_build_that_times_out_is_not_caught() {
     let (src, dir) = toy("prepplant");
@@ -1247,7 +1246,7 @@ const MUT: Need = Need { reads: true, mutant: true };
 const READ: Need = Need { reads: true, mutant: false };
 const NONE: Need = Need { reads: false, mutant: false };
 
-// no spec clause (PLANTS-COPIES, PLANTS-PRODUCTS-ONCE): plants that rebuild the products are dealt to the copies in
+// no spec clause: plants that rebuild the products are dealt to the copies in
 // turn, every plant once, no copy without a plant
 #[test]
 fn plants_are_dealt_to_the_copies_in_turn() {
@@ -1258,7 +1257,7 @@ fn plants_are_dealt_to_the_copies_in_turn() {
     assert_eq!(assign(&[], 2), vec![Vec::<usize>::new()]);
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): the products are built in as few copies as the plants allow: one per plant
+// no spec clause: the products are built in as few copies as the plants allow: one per plant
 // that rebuilds them (up to the copies), one for plants that only read them, none for plants that read none; a
 // plant that only reads joins a building copy, one that reads none fills a copy that builds nothing
 #[test]
@@ -1286,7 +1285,7 @@ fn the_products_are_built_in_as_few_copies_as_possible() {
     assert_eq!(assign(&[MUT, NONE, MUT, NONE], 2), vec![vec![0, 1], vec![2, 3]]);
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): any plant whose file may change the products and whose command uses,
+// no spec clause: any plant whose file may change the products and whose command uses,
 // reads (including product-reading unit tests), or traces them gets them rebuilt with its mutant
 #[test]
 fn what_each_plant_needs_from_the_products() {
@@ -1306,7 +1305,7 @@ fn what_each_plant_needs_from_the_products() {
     assert_eq!(needs(&ps, &uses, &reads, &traced), vec![MUT, READ, MUT, READ, NONE, READ, MUT]);
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): a file under a crate's tests/, benches/ or examples/ or under xtask/tests/
+// no spec clause: a file under a crate's tests/, benches/ or examples/ or under xtask/tests/
 // cannot change the products; anything else (a source, a header, xtask's own source, an odd path) may
 #[test]
 fn which_files_may_change_the_products() {
@@ -1316,7 +1315,7 @@ fn which_files_may_change_the_products() {
     for p in ["crates/niji/tests/stdio.rs", "crates/x/tests/support/mod.rs", "crates/x/benches/b.rs", "crates/x/examples/e.rs", "xtask/tests/plain.rs"] {
         assert!(!may_change_products(p), "{p}");
     }
-    // PLANTS-NO-PRODUCTS-REBUILD: what `cargo xtask affected`'s map keeps off the product path (records, xtask tool
+    // Paths `cargo xtask affected`'s map keeps off the product path (records, xtask tool
     // and audit modules); the product build's own modules and `affected.rs` (the layout step calls it) stay in.
     for p in ["records/compat/COMPAT-1.toml", "records/decisions/D-X/D-X.57.toml", "xtask/src/records/mod.rs", "xtask/src/records/check.rs", "xtask/src/compat_ids.rs", "xtask/src/plants.rs", "xtask/src/plants/reach.rs"] {
         assert!(!may_change_products(p), "{p}");
@@ -1326,7 +1325,7 @@ fn which_files_may_change_the_products() {
     }
 }
 
-// no spec clause (PLANTS-NO-PRODUCTS-REBUILD): an affected run without `--only` builds traced when the plant's file
+// no spec clause: an affected run without `--only` builds traced when the plant's file
 // may change the products or the command's own selection measures the layout; a plant on a file that reaches no
 // product under a selection that measures none builds ungrouped. A layout mark or a named layout test stays traced.
 #[test]
@@ -1347,7 +1346,7 @@ fn an_affected_run_is_traced_only_when_the_mutant_or_its_selection_reaches_the_l
     assert!(plant_traced(root, &marked));
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): a list of simple commands is split into words; any other shell syntax is
+// no spec clause: a list of simple commands is split into words; any other shell syntax is
 // not read (None: the caller treats it as using the products)
 #[test]
 fn simple_commands_split_a_list_and_refuse_other_syntax() {
@@ -1361,7 +1360,7 @@ fn simple_commands_split_a_list_and_refuse_other_syntax() {
     }
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): a header story's commands (the generator, then the header checks) read no
+// no spec clause: a header story's commands (the generator, then the header checks) read no
 // products unless an argument names them; anything else in the list still decides
 #[test]
 fn header_checks_read_no_products() {
@@ -1384,7 +1383,7 @@ fn header_checks_read_no_products() {
     }
 }
 
-// no spec clause (PLANTS-BUILD-WHAT-IS-READ): an xtask command is judged by affected's rule for its gate step:
+// no spec clause: an xtask command is judged by affected's rule for its gate step:
 // `static`, an audit command and a check of `static` run by name read no products; a products step, a name whose
 // dispatch is not its static check, or any argument may
 #[test]
@@ -1420,7 +1419,7 @@ fn xtask_gate_steps_read_what_the_gate_builds_for_them() {
     }
 }
 
-// no spec clause (PLANTS-PRODUCTS-ONCE): unit tests (`--lib`, `--bin`, `--bins`) that may read the products also
+// no spec clause: unit tests (`--lib`, `--bin`, `--bins`) that may read the products also
 // use them so their mutants rebuild the products; pure unit tests still skip product rebuilds
 #[test]
 fn unit_tests_read_the_products_by_the_unit_rule() {
@@ -1437,9 +1436,9 @@ fn unit_tests_read_the_products_by_the_unit_rule() {
     }
 }
 
-// no spec clause (PLANTS-COPIES): auto runs two copies only when the job's RAM holds two at the measured peak, and
-// (PLANTS-WARM-COPY) only when the slot's CPUs or the file's plants make the split pay; (PLANTS-COPIES-WIDE) three when
-// each copy gets 4 CPUs and 3 plants and no plant reads the products, never more
+// no spec clause: auto runs two copies only when the job's RAM holds two at the measured peak and the slot's CPUs
+// or the file's plants make the split pay; three when each copy gets 4 CPUs and 3 plants and no plant reads the
+// products, never more.
 #[test]
 fn auto_copies_follows_the_ram_limit() {
     let big = SPLIT_CPUS;
@@ -1448,7 +1447,7 @@ fn auto_copies_follows_the_ram_limit() {
     assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES), big, 9, || false), 2);
     assert_eq!(auto_copies(Some(u64::MAX), big, 9, || false), 2, "8 CPUs give two copies 4 each, not three");
     assert_eq!(auto_copies(Some(u64::MAX), big, 1, || false), 1, "one plant needs one copy");
-    // PLANTS-COPIES-WIDE: a third copy needs the RAM for three, 4 CPUs and 3 plants each; never a fourth.
+    // A third copy needs the RAM for three, 4 CPUs and 3 plants each; never a fourth.
     let wide = 3 * CPUS_PER_COPY;
     assert_eq!(auto_copies(Some(u64::MAX), 12, 9, || false), 3, "a 12-CPU slot with 9 plants runs three");
     assert_eq!(auto_copies(Some(u64::MAX), 11, 50, || false), 2, "an 11-CPU slot keeps two");
@@ -1467,7 +1466,7 @@ fn auto_copies_follows_the_ram_limit() {
     assert_eq!(auto_copies(Some(2 * COPY_PEAK_BYTES - 1), SPLIT_CPUS - 1, 50, || false), 1, "RAM still decides first");
 }
 
-// no spec clause (PLANTS-COPIES): the RAM a job may use is the smallest of the role budget, every cgroup's
+// no spec clause: the RAM a job may use is the smallest of the role budget, every cgroup's
 // memory.max (`max` is no limit) and MemAvailable
 #[test]
 fn the_ram_limit_is_the_smallest_known() {
@@ -1481,7 +1480,7 @@ fn the_ram_limit_is_the_smallest_known() {
     assert_eq!(smallest_limit(Some("lots"), &maxes(&["max"]), ""), None);
 }
 
-// no spec clause (PLANTS-COPIES): --copies takes a number from 1 to 8 or auto
+// no spec clause: --copies takes a number from 1 to 8 or auto
 #[test]
 fn copies_option_is_parsed_and_bounded() {
     let (src, dir) = toy("copiesarg");
@@ -1493,7 +1492,7 @@ fn copies_option_is_parsed_and_bounded() {
     for bad in ["0", "9", "two"] {
         assert!(parse_args(&src, &args(bad)).is_err(), "--copies {bad} accepted");
     }
-    // PLANTS-WARM-COPY: warm copies by default beside the story directories, `--warm <dir>` elsewhere, `--cold` none.
+    // Warm copies default beside the story directories; `--warm <dir>` overrides and `--cold` disables them.
     let base = src.parent().unwrap();
     assert_eq!(parse_args(&src, &args("1")).unwrap().warm, Some(base.parent().unwrap().join("plants-warm/tree")));
     assert_eq!(default_warm(Path::new("/dev/shm/claude/S-1/plants-2"), Path::new("/w/sh1")), Some(PathBuf::from("/dev/shm/claude/plants-warm/sh1")));
@@ -1505,7 +1504,7 @@ fn copies_option_is_parsed_and_bounded() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-COPIES): two copies give each plant the verdict, and results.txt the text, of a serial run;
+// no spec clause: two copies give each plant the verdict, and results.txt the text, of a serial run;
 // a plant that survives in the second copy is still SURVIVED and the run exits 1
 #[test]
 fn two_copies_report_as_a_serial_run() {
@@ -1527,7 +1526,7 @@ fn two_copies_report_as_a_serial_run() {
         let out = run(&cfg);
         outs.push((out.code, out.verdicts, fs::read_to_string(dir.join("results.txt")).unwrap()));
         if copies == 2 {
-            // PLANTS-PRODUCTS-ONCE: p4, the one plant that reads the products, ran in the first copy, which built
+            // p4, the one plant that reads the products, ran in the first copy, which built
             // them (baseline, mutant); the others ran in the second copy, with its own tree and logs and no build.
             assert!(dir.join("logs/p4.so.log").is_file() && dir.join("logs/so.log").is_file() && dir.join("logs-2/c1.log").is_file() && dir.join("logs-2/s2.log").is_file());
             assert!(!dir.join("logs/c1.log").exists() && !dir.join("logs-2/p4.log").exists());
@@ -1544,7 +1543,7 @@ fn two_copies_report_as_a_serial_run() {
     assert_eq!(got, vec![("c1", Verdict::Caught), ("s2", Verdict::Survived), ("e3", Verdict::Equivalent), ("p4", Verdict::Caught), ("c5", Verdict::Caught)]);
 }
 
-// no spec clause (PLANTS-COPIES): a baseline that fails in one copy fails the run (exit 2, no results.txt), as in a
+// no spec clause: a baseline that fails in one copy fails the run (exit 2, no results.txt), as in a
 // serial run
 #[test]
 fn a_baseline_failing_in_one_copy_fails_the_run() {
@@ -1561,10 +1560,9 @@ fn a_baseline_failing_in_one_copy_fails_the_run() {
     let _ = fs::remove_dir_all(src.parent().unwrap());
 }
 
-// no spec clause (PLANTS-RELEASE-TEST-PROFILE, D-X.211): a plant whose command builds with the release profile
-// (`--release`, cargo's `-r`, `--profile release`, also inside `sh -c`) gets one WARN-RELEASE line naming it and
-// the cost; a dev-profile command, another profile, another program's `-r` or a word that only contains
-// "release" gets none
+// no spec clause (D-X.211): a plant whose command builds with the release profile (`--release`, cargo's `-r`,
+// `--profile release`, also inside `sh -c`) gets one release-profile warning line naming it and the cost; a
+// dev-profile command, another profile, another program's `-r` or a word that only contains "release" gets none.
 #[test]
 fn a_release_plant_command_is_warned_about() {
     let warned = ["cargo test -p niji-math --release --lib -- wide_core::tests", "cargo test -r -p x", "cargo test --profile release -p x", "cargo test --profile=release -p x", "sh -c 'cargo build && cargo test --release -p x'"];
@@ -1578,7 +1576,7 @@ fn a_release_plant_command_is_warned_about() {
 
 #[test]
 fn a_plant_command_names_a_dispatched_xtask_command() {
-    // no spec clause: XTASK-UNKNOWN-CMD-FAILS. An unknown `cargo xtask <c>` exits non-zero, which would read as the
+    // no spec clause: an unknown `cargo xtask <c>` exits non-zero, which would read as the
     // plant caught: a plants line naming one is rejected when the file is read.
     let line = |cmd: &str| parse_line(&format!("p | crates/k/src/lib.rs | lit:a ==> b | {cmd} | msg:x"));
     for ok in ["cargo xtask so && cargo test -p niji-k", "cargo xtask affected --run --only t", "cargo test -p niji-k"] {
@@ -1620,10 +1618,10 @@ fn skips_under(n: u32) -> String {
     format!("if grep -q answer=4{n} src/value.txt; then echo 'SKIPPED fake_products: no localedef' >&2; exit 0; fi; {CHECK}")
 }
 
-// no spec clause: the copy complete: a plant whose only catching test skipped under the
-// mutant is SURVIVED with the skip named, or WARN-SKIP when the plants file expects that skip; never CAUGHT. A
-// failure of a test that ran stands as a catch, and so does a `msg:` match outside the skip lines; a failure the log
-// attributes to nothing does not, nor a `msg:` that matches only the skip line.
+// no spec clause: a plant whose only catching test skipped under the mutant is SURVIVED with the skip named, or
+// `Verdict::WarnSkip` when the plants file expects that skip; never CAUGHT. A failure of a test that ran stands as
+// a catch, and so does a `msg:` match outside the skip lines; a failure the log attributes to nothing does not, nor
+// a `msg:` that matches only the skip line.
 #[test]
 fn a_plant_whose_catcher_skipped_is_not_caught() {
     let (src, dir) = toy("skipcatch");

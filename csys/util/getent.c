@@ -1,4 +1,4 @@
-/* getent: entries from the name service databases (spec §31, plan/utilities.md UTIL-6, D-31.4).
+/* getent: entries from the name service databases (spec §31, plan/utilities.md, D-31.4).
  *
  * A thin front end over the C library's public name service functions: every answer is what any
  * program gets from libniji's NSS (nsswitch.conf, the built-in `files` and `dns` services, the

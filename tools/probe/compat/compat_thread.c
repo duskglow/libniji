@@ -1,4 +1,4 @@
-/* LEGACY-PROBE-COMPAT (LG-0b): the old (compat) versions of the affinity calls, pthread_getattr_np and
+/* Probe comparing the old (compat) versions of the affinity calls, pthread_getattr_np and
  * pthread_sigmask against the default ones. Black-box: each old version is bound with .symver; every
  * call that might take a different argument shape runs in a forked child, so a crash is a result
  * (printed as the signal). Masks are reported as byte counts and relations, never as CPU numbers,

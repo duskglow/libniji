@@ -1,12 +1,13 @@
-/* Class adapter, floating ABI (OD-C4): the exports whose parameters or results are `long double`
- * (x87, `_Float64x`) or `_Float128`. Rust cannot name those types, so each export is one
- * statement that converts between the C type and a plain bit struct (through a union compound
- * literal) and calls the Rust implementation (`niji_*_bits`, crates/boundary/src/posix/
- * s08_numeric.rs), which works on the bits. All logic stays in Rust.
+/* Class adapter, floating ABI: exports whose parameters or results are `long double` (x87,
+ * `_Float64x`) or `_Float128`. Rust cannot name those types, so each export converts between the
+ * C type and a plain bit struct (through a union compound literal) and calls the Rust
+ * implementation (`niji_*_bits`, crates/boundary/src/posix/s08_numeric.rs). All logic stays in
+ * Rust.
  *
- * Names are the exported glibc names under NIJI_EXPORT, and `niji_fwd_<name>` otherwise
- * (test builds never interpose on the host libc, but the forwarders still compile). Locale and
- * grouping arguments are ignored: every locale is the C locale until phase 7 (D-6.7). */
+ * Names are the exported glibc names under NIJI_EXPORT, and `niji_fwd_<name>` otherwise (test
+ * builds never interpose on the host libc, while the forwarders still compile).
+ * `__strtold_internal` and `__wcstold_internal` forward `group` for `LC_NUMERIC` grouping;
+ * `*_l` wrappers and `_Float128` internal wrappers ignore `loc`/`group` (D-6.7). */
 #include <stddef.h>
 #include <stdint.h>
 #include "niji_csys.h"

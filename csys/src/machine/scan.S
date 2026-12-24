@@ -1,4 +1,4 @@
-/* Class machine: terminator and byte scanners (OD-C2 standing approval, rule P7, D-4.14).
+/* Class machine: terminator and byte scanners (D-4.14).
  *
  * Safe Rust may not read past a C string's terminator (F1), so it scans a byte at a time.
  * Assembly may read whole aligned vectors: an aligned load never crosses a page boundary, so
@@ -15,8 +15,8 @@
  * constant-time postconditions (the byte at the returned index is the one searched for;
  * strnlen's result is at most its bound). */
 
-	/* .data1: with the other start-up state words (STARTUP-FAULTS-RESTORE, xtask/src/coldbss.rs
-	 * STATE_KEY_SUFFIXES): set_scan_level writes it before main. */
+	/* .data1: placed with other startup state words (xtask/src/coldbss.rs STATE_KEY_SUFFIXES);
+	 * set_scan_level writes it before main. */
 	.section .data1,"aw",@progbits
 	.p2align 2
 	.globl niji_machine_scan_level
@@ -26,7 +26,7 @@
 niji_machine_scan_level:
 	.long 0
 
-/* SMALL-STR (D-4.45): the short-head page limit. The AVX2 heads of strlen, strnlen, rawmemchr,
+/* Short-head page limit (D-4.45): AVX2 heads of strlen, strnlen, rawmemchr,
  * strchr and strchrnul run when s's page offset is BELOW this value: 4033 on the AVX2 level (then
  * [s, s + 64) lies in s's page), 0 on the SSE2 level (no offset is below 0: the head never runs).
  * One compare against it is both the page test and the level test. Set with the level. */
@@ -38,14 +38,10 @@ niji_machine_scan_level:
 niji_machine_short_lim:
 	.long 0
 
-/* REGEX-WL (D-4.45 as amended): memrchr's end-page mask. 0xfc0 on the AVX2 level, 0 on SSE2.
- * (s + n - 1) & mask != 0 exactly when the AVX2 level runs and (s + n - 1) & 4095 >= 64, so
- * [s + n - 64, s + n) lies in the page of s + n - 1. One test is the page test and the level
- * test, with no negation of the end address (three instructions fewer than the limit compare).
- * STR-CHR-CMP-SHORT: the direct strchr / strchrnul / strncmp entries compare (s - 1) & 4095 below
- * it: below 0xfc0 exactly when s's page offset is 1..4032 ([s, s + 64) in s's page) on the AVX2
- * level; a NULL s (offset 4095 after the - 1) and every SSE2 call take the slow path, which holds
- * the S6 NULL test. Set with the level. */
+/* End-page mask (D-4.45): 0xfc0 on AVX2, 0 on SSE2 (set with the level).
+ * For memrchr, `(s + n - 1) & mask != 0` iff AVX2 is active and `[s + n - 64, s + n)` stays in
+ * the end byte's page. Direct strchr/strchrnul/strncmp entries compare `(s - 1) & 4095 < mask`
+ * (passes for offsets 1..4032 on AVX2; NULL wraps to 4095 and enters the slow path's NULL check). */
 	.p2align 2
 	.globl niji_machine_rshort_mask
 	.hidden niji_machine_rshort_mask
@@ -54,12 +50,9 @@ niji_machine_short_lim:
 niji_machine_rshort_mask:
 	.long 0
 
-/* TIMING-COV-STRCMP-SHORT-AVX2: strcmp's entry limit for (a - 1) & 4095, set with the level:
- * 3968 on the AVX2 level (below it, the 129 bytes from a - 1 lie in a's page: the AVX2 head's
- * page test of a), 0 on SSE2 (no offset is below 0). One compare at the entry is the level test
- * and a's page test of the AVX2 head; every other call takes the SSE2 head. The strcpy and
- * stpcpy entries compare (s - 1) & 4095 below it too: [s, s + 128) in s's page for their
- * 64-127 classes (STRCPY-MEMCMP-SHORT-CLASSES). */
+/* Entry limit for `(p - 1) & 4095` (set with the level): 3968 on AVX2, 0 on SSE2. Combines the
+ * AVX2 level check and the 128-byte in-page check for strcmp (129 bytes from a - 1) and for
+ * strcpy/stpcpy (`[s, s + 128)` in s's page for their 64-127 classes); other calls take SSE2. */
 	.p2align 2
 niji_machine_strcmp_vlim:
 	.long 0
@@ -83,14 +76,14 @@ niji_machine_set_scan_level:
 	movl %eax, %ecx
 	andl $0xf80, %ecx
 	movl %ecx, niji_machine_strcmp_vlim(%rip)
-	/* level 1 -> 0xfc0, level 0 -> 0 (REGEX-WL, memrchr's end-page mask). */
+	/* level 1 -> 0xfc0, level 0 -> 0 (memrchr end-page mask). */
 	andl $0xfc0, %eax
 	movl %eax, niji_machine_rshort_mask(%rip)
 	ret
 	.size niji_machine_set_scan_level, .-niji_machine_set_scan_level
 	.section .text.niji_machine_scan_level_get,"ax",@progbits
 
-/* uint32_t niji_machine_scan_level_get(void): the current path, for the self-tests (SHORT-3). */
+/* uint32_t niji_machine_scan_level_get(void): returns the active scan level (for selftests). */
 	.globl niji_machine_scan_level_get
 	.type niji_machine_scan_level_get, @function
 	.p2align 4
@@ -99,11 +92,11 @@ niji_machine_scan_level_get:
 	ret
 	.size niji_machine_scan_level_get, .-niji_machine_scan_level_get
 
-/* SSE2 pattern "mask64 at base" (inlined): rdx = the 64-bit match mask of the aligned 64-byte group at base (bit i
- * set iff byte base + i equals the byte xmm0 holds in every lane). Clobbers xmm1-xmm4, r8-r10.
- * Used for the masked head near a page end (STR-K1). */
+/* SSE2 pattern "mask64 at base" (inlined): rdx = 64-bit match mask of the aligned 64-byte group at
+ * base (bit i set iff byte base + i equals xmm0's broadcast byte). Clobbers xmm1-xmm4, r8-r10.
+ * Used for the masked head near a page end. */
 
-/* SSE2 scan patterns (STR-K1), written out inline where used (the affected-map reads this file
+/* SSE2 scan patterns, written out inline where used (the affected-map reads this file
  * statically, so no .macro). xmm0 holds the byte searched for in every lane (zero for the
  * terminator scanners). Groups are 64-byte aligned unless a macro says otherwise.
  * Pattern "anyz64 at base": edx != 0 iff the group at base holds a zero byte (unsigned-minimum fold,
@@ -123,16 +116,14 @@ niji_machine_scan_level_get:
 	.p2align 6
 niji_machine_strlen:
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT (D-X.154): a local name memcheck replaces in libc.so.6, so calls inside
-	 * libc that reach this kernel without `strlen`'s entry are replaced too (VALGRIND_KERNEL_NAMES in
-	 * xtask so). Symbol table only: no code byte changes. */
+	/* Local alias for valgrind memcheck redirection in libc.so.6 (D-X.154; VALGRIND_KERNEL_NAMES
+	 * in xtask so) so internal calls reaching this kernel are redirected too. Symbol table only. */
 	.type __GI_strlen, @function
 __GI_strlen:
 #endif
-	/* SMALL-STR head (D-4.45): on the AVX2 level with [s, s + 64) inside s's page, two unaligned
-	 * 32-byte blocks [s, s + 32) and [s + 32, s + 64), one branch each, before any other setup
-	 * (SAFETY: both loads lie in s's page, which holds s's first byte). A miss in both continues
-	 * with the aligned block holding s + 64 (.Lstrlen_h64, STR-SCAN-SHORT), then the aligned body. */
+	/* Short-string head (D-4.45): on AVX2 with [s, s + 64) inside s's page, two unaligned 32-byte
+	 * blocks [s, s + 32) and [s + 32, s + 64), one branch each (SAFETY: both lie in s's page).
+	 * A miss continues with the aligned block holding s + 64 (.Lstrlen_h64), then the aligned body. */
 	movl %edi, %ecx
 	andl $4095, %ecx
 	cmpl niji_machine_short_lim(%rip), %ecx
@@ -153,14 +144,10 @@ __GI_strlen:
 	vzeroupper
 	ret
 .Lstrlen_h64:
-	/* STR-SCAN-SHORT: the aligned 32-byte block a = (s + 64) & -32, which holds s + 64 (the
-	 * next unchecked byte) and starts in (s + 32, s + 64]: a 64-byte string ends here with one
-	 * branch, no 64-bit mask merge and no group setup. SAFETY: a is aligned (no page crossing)
-	 * and its first byte is a checked non-NUL string byte or s + 64 itself, which the string
-	 * holds (no NUL before it). A miss checks a + 32 the same way (it starts at a + 32, the next
-	 * unchecked byte). Two misses enter the 128-byte loop at L = (a + 64) & -128: with
-	 * G = (s & -64) + 64, a is G or G + 32, so L = (G + 64) & -128, in [G, G + 64]: after s, at
-	 * or before a + 64, so [s, L) is checked (the old entry from s & -64: no extra group). */
+	/* Aligned 32-byte block a = (s + 64) & -32, holding s + 64 and starting in (s + 32, s + 64].
+	 * SAFETY: a is aligned (no page crossing) and starts at a checked non-NUL byte or s + 64.
+	 * A miss checks a + 32 identically; two misses enter the 128-byte loop at L = (a + 64) & -128
+	 * (after s, at or before a + 64, so [s, L) is already checked). */
 	leaq 64(%rdi), %rax
 	andq $-32, %rax
 	vpcmpeqb (%rax), %ymm0, %ymm1
@@ -181,14 +168,10 @@ __GI_strlen:
 	vzeroupper
 	ret
 .Lstrlen_h128:
-	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch, before the loop: a
-	 * 128-159 B string ends here instead of in the 128-byte group and its locate step (+20
-	 * instructions at 128 B). SAFETY: a + 64 is aligned and starts at the next unchecked byte,
-	 * which the string holds (no NUL in [s, a + 64)); a + 96 likewise after a miss. Two misses
-	 * enter the loop at L = (a + 128) & -128, in (a, a + 128]: after s, at or before the next
-	 * unchecked byte, so [s, L) is checked; L's group is aligned (no page crossing). The hit's
-	 * return, the loop and its locate step are in subsection 1 (after the SSE2 path, which keeps
-	 * its offset: the .org below). */
+	/* Fifth and sixth aligned blocks (a + 64, a + 96) before the loop so 128-159 B strings avoid
+	 * the 128-byte group fold and locate step. SAFETY: aligned, starting at unchecked bytes with
+	 * no prior NUL. Two misses enter the loop at L = (a + 128) & -128 (in subsection 1 so the
+	 * SSE2 path keeps its pinned offset below). */
 	vpcmpeqb 64(%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
 	bsfl %edx, %edx
@@ -204,13 +187,9 @@ __GI_strlen:
 	andq $-128, %rax
 	jmp .Lstrlen_avx_loop
 .Lstrlen_pre:
-	/* Short-string prologue (PJ-8): one unaligned SSE2 load of the first 16 bytes, with no
-	 * AVX state and no vzeroupper. Page rule: taken only when [s, s + 16) lies inside the page
-	 * holding s's first byte, so the load touches no page the string does not occupy. A NUL
-	 * in it ends the scan. SHORT-3: then a second SSE2 load, [s + 16, s + 32), so 16-31 B
-	 * strings stay on SSE2 as well (no AVX state, no vzeroupper); the prologue is taken only
-	 * when [s, s + 32) lies in s's page (page offset <= 4064). Otherwise (or near a page end)
-	 * the paths below run from s. SSE2-STRLEN: ecx = s's page offset, from the entry test. */
+	/* Short-string SSE2 prologue (no AVX state, no vzeroupper): taken when [s, s + 32) stays in
+	 * s's page (page offset ecx <= 4064, carried from the entry test). Scans [s, s + 16) then
+	 * [s + 16, s + 32) with unaligned SSE2 loads; page-end strings take the aligned paths below. */
 	cmpl $4064, %ecx
 	ja .Lstrlen_main
 	pxor %xmm0, %xmm0
@@ -229,8 +208,8 @@ __GI_strlen:
 	addl $16, %eax
 	ret
 .Lstrlen_third:
-	/* SSE2-STRLEN-2: ecx >= short_lim here, which is 4033 on the AVX2 level, so ecx <= 4032 means
-	 * the SSE2 level AND [s, s + 64) inside s's page: one compare is both tests. Then
+	/* ecx >= short_lim (4033 on AVX2), so ecx <= 4032 proves SSE2 level AND [s, s + 64) inside
+	 * s's page in one compare. Then
 	 * [s + 32, s + 64) as one unsigned-minimum fold (SAFETY: both loads lie in s's page) and,
 	 * on a miss, the aligned body from s & -64 ([s, (s & -64) + 64) is checked). */
 	cmpl $4032, %ecx
@@ -242,7 +221,7 @@ __GI_strlen:
 	pmovmskb %xmm2, %edx
 	testl %edx, %edx
 	jnz .Lstrlen_at32
-	/* PERF-STRLEN-NONAVX2: the aligned 16-byte block b = (s + 64) & -16, which holds s + 64 (the
+	/* Aligned 16-byte block b = (s + 64) & -16, holding s + 64 (the
 	 * next unchecked byte) and starts in (s + 48, s + 64]: a 64-79 B string ends here with one
 	 * branch, no group fold and no locate step. SAFETY: b is aligned (no page crossing) and its
 	 * first byte is a checked non-NUL string byte or s + 64 itself, which the string holds. A miss
@@ -273,8 +252,8 @@ __GI_strlen:
 .Lstrlen_main:
 	cmpl $0, niji_machine_scan_level(%rip)
 	je .Lstrlen_sse2
-	/* AVX2 (STR-K2), the SSE2 path's shape with 32-byte blocks. Head: [s + 16, s + 80) as two
-	 * unaligned blocks when [s, s + 80) lies in s's page (page offset <= 4016; SHORT-2), else the
+	/* AVX2 path (32-byte blocks). Head: [s + 16, s + 80) as two unaligned blocks when [s, s + 80)
+	 * lies in s's page (page offset <= 4016), else the
 	 * aligned 64-byte group holding s, masked below s. Then the aligned group g1 = (s & -64) + 64, then 128-byte aligned groups from
 	 * (g1 + 64) & -128 (g1 or g1 + 64), folded with vpminub, ONE branch per 128 bytes. Head and
 	 * g1 build the 64-bit match mask of their two blocks directly (two pieces: no locate step).
@@ -282,7 +261,7 @@ __GI_strlen:
 	 * 128-byte group (never spans two pages) or in [s, s + 80) inside s's page, a group is loaded
 	 * only when every byte from s to its first byte is a checked byte of the string, and no
 	 * group starts below s except the masked head, which shares s's page. */
-	/* ecx = s's page offset (the prologue computed it on both of its exits). SHORT-2: when
+	/* ecx = s's page offset (computed by the prologue on both exits). When
 	 * [s, s + 80) lies in s's page (offset <= 4016) the prologue ran and found no NUL in
 	 * [s, s + 16), so two unaligned 32-byte blocks [s + 16, s + 48) and [s + 48, s + 80) come
 	 * next, one branch each (16-79 B strings: no mask merge, no aligned-group setup). Then the
@@ -348,11 +327,11 @@ __GI_strlen:
 	vzeroupper
 	ret
 
-	/* LAYOUT(STRLEN-SSE2-PIN): int3 fill, never reached (after a ret): the SSE2 path starts at
-	 * offset 0x220, as before STRING-KERNELS-ZEN1-MID moved the AVX2 loop to subsection 1 (the
-	 * assembler refuses if the code above grows past it). */
+	/* LAYOUT(STRLEN-SSE2-PIN): int3 fill, never reached (after a ret): pins the SSE2 path at
+	 * offset 0x220 while the AVX2 loop sits in subsection 1 (assembler fails if code above
+	 * grows past it). */
 	.org niji_machine_strlen + 0x220, 0xcc
-	/* SSE2 (STR-K1). Head: [s, s + 64) unaligned when it lies in s's page (page offset <=
+	/* SSE2 path. Head: [s, s + 64) unaligned when it lies in s's page (page offset <=
 	 * 4032), else the aligned 64-byte group holding s, masked below s. Then the aligned group
 	 * g1 = (s & -64) + 64, then 128-byte aligned groups from (g1 + 64) & -128 (g1 or g1 + 64),
 	 * one branch per 128 bytes. SAFETY (D-4.14 page rule): every load lies in an aligned
@@ -361,8 +340,7 @@ __GI_strlen:
 	 * string: its first byte then belongs to the string (or is its terminator), so its page is
 	 * mapped. No group starts below s except the masked head, which shares s's page. */
 .Lstrlen_sse2:
-	/* Reached only with ecx > 4032 (SSE2-STRLEN-2: .Lstrlen_third takes the rest): the masked
-	 * head. ecx = s's page offset (entry test). */
+	/* Reached only with ecx > 4032 (.Lstrlen_third takes the rest): masked head; ecx = s & 4095. */
 	movq %rdi, %rax
 	andq $-64, %rax
 .Lstrlen_sse_masked:
@@ -398,8 +376,8 @@ __GI_strlen:
 .Lstrlen_sse_body:
 	/* rax = s & -64; [s, rax + 64) holds no NUL. */
 	addq $64, %rax
-	/* SSE2-MID: anyz64 %rax keeping xmm1 = min(b0, b1) and xmm2 = min(b0..b3) (bk = block k) for
-	 * the locate step (same instruction count as a plain fold). */
+	/* anyz64 %rax keeping xmm1 = min(b0, b1) and xmm2 = min(b0..b3) (bk = block k) for the
+	 * locate step. */
 	movdqa (%rax), %xmm1
 	pminub 16(%rax), %xmm1
 	movdqa 32(%rax), %xmm2
@@ -421,7 +399,7 @@ __GI_strlen:
 	pminub 80(%rax), %xmm3
 	movdqa 96(%rax), %xmm4
 	pminub 112(%rax), %xmm4
-	/* SSE2-MID: xmm1 = min01, xmm2 = min0123, xmm3 = min45, xmm4 = min of all eight. */
+	/* Prefix fold: xmm1 = min01, xmm2 = min0123, xmm3 = min45, xmm4 = min of all eight. */
 	pminub %xmm1, %xmm2
 	pminub %xmm3, %xmm4
 	pminub %xmm2, %xmm4
@@ -496,8 +474,7 @@ __GI_strlen:
 	bsfq %rdx, %rax
 	ret
 
-	/* STRING-KERNELS-ZEN1-MID: the AVX2 fifth block's hit, the 128-byte loop and its locate step,
-	 * assembled after the SSE2 path. */
+	/* AVX2 fifth-block hit, 128-byte loop, and locate step (assembled in subsection 1 after SSE2). */
 	.subsection 1
 .Lstrlen_h128_hit:
 	subq %rdi, %rax
@@ -518,13 +495,10 @@ __GI_strlen:
 	vpminub %ymm1, %ymm2, %ymm3
 	vpcmpeqb %ymm0, %ymm3, %ymm3
 	subq $-128, %rax
-	/* PARITY-SCAN-AVX2: vptest is the any-match test (ZF set iff no byte compared equal), one
-	 * instruction for vpmovmskb + test: 9 per 128 bytes. */
+	/* vptest is the any-match test (ZF set iff no byte matched), 9 instructions per 128 bytes. */
 	vptest %ymm3, %ymm3
 	jz .Lstrlen_avx_loop
-	/* STRING-KERNELS-ZEN1-MID: locate block by block, one branch each (rax = the group's end):
-	 * a NUL in the group's first block costs 8 instructions to the return, 12 / 16 / 19 in the
-	 * later ones (the 64-byte half merge took 16 / 16 / 17 / 17). */
+	/* Locate block by block, one branch each (rax = group end), avoiding a 64-byte mask merge. */
 	vpcmpeqb -128(%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
 	bsfl %edx, %edx
@@ -569,7 +543,7 @@ __GI_strlen:
 	.subsection 0
 	.section .text.niji_machine_strcpy,"ax",@progbits
 
-/* The direct strcpy entry (STRCPY-SHORT-2, D-4.22): in the products this IS `strcpy` (second
+/* Direct strcpy entry (D-4.22): under NIJI_EXPORT this IS `strcpy` (second
  * label under NIJI_EXPORT); the Rust export is its twin and calls it (ffi). One pass for a
  * string whose terminator lies in [s, s + 64) inside s's page: its len + 1 bytes go to d, then
  * the terminator is stored on its own, so d ends in NUL at the returned length even if a writer
@@ -577,7 +551,7 @@ __GI_strlen:
  * 16-byte blocks and len + 1 bytes go through niji_machine_memmove, then the terminator.
  * NULL d or s, or [s, s + 64) leaving s's page, tail-jump to the Rust rest entry with nothing
  * written: %rdi, %rsi unchanged, %rcx = 0 (leading bytes known to hold no NUL). NULL goes
- * there before any access (explicit S6 checks there; no folding). AVX2 level: STRCPY-AVX2 head.
+ * there before any access (explicit S6 checks there; no folding). AVX2 level uses the VEX head.
  * SAFETY: the head loads lie in [s, s + 64), inside s's page; each later aligned block holds
  * a string byte not past the NUL, so it lies in a page the string occupies; every store lies
  * in [d, d + len + 1). Returns d. */
@@ -596,7 +570,7 @@ strcpy:
 #endif
 	testq %rdi, %rdi
 	jz niji_hot_strcpy_rest
-	/* STRCPY-MEMCMP-SHORT-CLASSES: r8d = (s - 1) & 4095, below niji_machine_strcmp_vlim (3968
+	/* r8d = (s - 1) & 4095, below niji_machine_strcmp_vlim (3968
 	 * on the AVX2 level, else 0) exactly when s's page offset is 1..3968 on that level, so
 	 * [s, s + 128) lies in s's page and the 64-127 classes need no page test of their own; a
 	 * NULL s (4095), offset 0 and offsets 3969..4095 go to .Lsc_sse (the SSE2 head when
@@ -605,10 +579,9 @@ strcpy:
 	andl $4095, %r8d
 	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsc_sse
-	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
-	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
-	 * 16-31 B, then ONE 32-byte test for 32-63 B with two overlapping 32-byte stores, and
-	 * (STRCPY-MEMCMP-SHORT-CLASSES) one 32-byte test each for 64-95 and 96-127 B. */
+	/* AVX2 level (D-4.22), [s, s + 64) inside s's page: 16-byte VEX.128 head (no upper state,
+	 * so 0-15 B need no vzeroupper), 16-byte test for 16-31 B, one 32-byte test for 32-63 B with
+	 * overlapping 32-byte stores, and one 32-byte test each for 64-95 and 96-127 B. */
 	movq %rdi, %rax
 	vpxor %xmm2, %xmm2, %xmm2
 	vpcmpeqb (%rsi), %xmm2, %xmm0
@@ -678,8 +651,8 @@ strcpy:
 	movb $0, (%rdi,%rcx)
 	ret
 .Lsc_h16:
-	/* len 16..31 (STRCPY-CLASSES): one block test; %ecx = len - 16; two overlapping 16-byte
-	 * stores cover [d, d + len + 1). */
+	/* len 16..31: one block test; %ecx = len - 16; two overlapping 16-byte stores cover
+	 * [d, d + len + 1). */
 	movdqu 16(%rsi), %xmm0
 	pcmpeqb %xmm2, %xmm0
 	pmovmskb %xmm0, %ecx
@@ -770,7 +743,7 @@ strcpy:
 	.size strcpy, .-strcpy
 #endif
 
-/* STRCPY-MEMCMP-SHORT-CLASSES: the strcpy 64-127 byte classes (AVX2 level, entered from .Lsc_a32 with
+/* strcpy 64-127 byte classes (AVX2 level, entered from .Lsc_a32 with
  * no NUL in [s, s + 64)) in a section of their own, so the start-up text of the hot strcpy entry
  * keeps its size: a string of 64 or more bytes is not on a start-up path. */
 	.section .text.niji_machine_strcpy_mid,"ax",@progbits
@@ -817,7 +790,7 @@ niji_machine_strcpy_mid:
 	jmp .Lsc_from
 	.size niji_machine_strcpy_mid, .-niji_machine_strcpy_mid
 
-/* The direct stpcpy / __stpcpy / __stpcpy_chk entries (STRCPY-FAMILY, D-4.22): the strcpy
+/* Direct stpcpy / __stpcpy / __stpcpy_chk entries (D-4.22): the strcpy
  * entry's shape with a room limit in %rdx (SIZE_MAX for stpcpy and __stpcpy, set by their
  * entry, which falls through) and the end pointer d + len returned. The room is checked
  * (len < room) BEFORE any store (fortify): a string that does not fit, a NULL d or s, or
@@ -863,9 +836,9 @@ __stpcpy_chk:
 	andl $4095, %r8d
 	cmpl niji_machine_strcmp_vlim(%rip), %r8d
 	jae .Lsp_sse
-	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
-	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
-	 * 16-31 B, then ONE 32-byte test for 32-63 B with two overlapping 32-byte stores. */
+	/* AVX2 level (D-4.22), [s, s + 64) inside s's page: 16-byte VEX.128 head (no upper state,
+	 * so 0-15 B need no vzeroupper), 16-byte test for 16-31 B, and one 32-byte test for 32-63 B
+	 * with two overlapping 32-byte stores. */
 	vpxor %xmm2, %xmm2, %xmm2
 	vpcmpeqb (%rsi), %xmm2, %xmm0
 	vpmovmskb %xmm0, %ecx
@@ -953,7 +926,7 @@ __stpcpy_chk:
 	movb $0, (%rax)
 	ret
 .Lsp_h16:
-	/* len 16..31 (STRCPY-CLASSES): one block test, as .Lsc_h16. */
+	/* len 16..31: one block test, as .Lsc_h16. */
 	movdqu 16(%rsi), %xmm0
 	pcmpeqb %xmm2, %xmm0
 	pmovmskb %xmm0, %ecx
@@ -1043,7 +1016,7 @@ __stpcpy_chk:
 	.size __stpcpy, .-__stpcpy
 #endif
 
-/* STRCPY-MEMCMP-SHORT-CLASSES: the stpcpy 64-127 byte classes (AVX2 level, entered from .Lsp_a32 with
+/* stpcpy 64-127 byte classes (AVX2 level, entered from .Lsp_a32 with
  * no NUL in [s, s + 64)) in a section of their own, so the start-up text of the hot stpcpy entry
  * keeps its size: a string of 64 or more bytes is not on a start-up path. */
 	.section .text.niji_machine_stpcpy_mid,"ax",@progbits
@@ -1096,7 +1069,7 @@ niji_machine_stpcpy_mid:
 	jmp .Lsp_from
 	.size niji_machine_stpcpy_mid, .-niji_machine_stpcpy_mid
 
-/* The direct __strcpy_chk entry (STRCPY-FAMILY, D-4.22): the stpcpy_chk shape returning d;
+/* Direct __strcpy_chk entry (D-4.22): the stpcpy_chk shape returning d;
  * len < destlen (%rdx) is checked BEFORE any store; else, for a NULL, or for [s, s + 64)
  * leaving s's page, a tail jump to the Rust rest with nothing written and %rdi, %rsi, %rdx
  * unchanged. SAFETY: as niji_machine_stpcpy_chk. */
@@ -1119,9 +1092,9 @@ __strcpy_chk:
 	andl $4095, %ecx
 	cmpl niji_machine_short_lim(%rip), %ecx
 	jae .Lsk_sse
-	/* AVX2 level (STRCPY-AVX2, D-4.22), [s, s + 64) inside s's page: the 16-byte head in
-	 * VEX-128 (memory operand, no upper state: 0-15 B need no vzeroupper), a 16-byte test for
-	 * 16-31 B, then ONE 32-byte test for 32-63 B with two overlapping 32-byte stores. */
+	/* AVX2 level (D-4.22), [s, s + 64) inside s's page: 16-byte VEX.128 head (no upper state,
+	 * so 0-15 B need no vzeroupper), 16-byte test for 16-31 B, and one 32-byte test for 32-63 B
+	 * with two overlapping 32-byte stores. */
 	movq %rdi, %rax
 	vpxor %xmm2, %xmm2, %xmm2
 	vpcmpeqb (%rsi), %xmm2, %xmm0
@@ -1203,7 +1176,7 @@ __strcpy_chk:
 	movb $0, (%rdi,%rcx)
 	ret
 .Lsk_h16:
-	/* len 16..31 (STRCPY-CLASSES): one block test, as .Lsc_h16. */
+	/* len 16..31: one block test, as .Lsc_h16. */
 	movdqu 16(%rsi), %xmm0
 	pcmpeqb %xmm2, %xmm0
 	pmovmskb %xmm0, %ecx
@@ -1286,7 +1259,7 @@ __strcpy_chk:
 	.size __strcpy_chk, .-__strcpy_chk
 #endif
 
-/* The direct strncpy entry (STRNCPY-SHORT, D-4.22): in the products this IS `strncpy` (second
+/* Direct strncpy entry (D-4.22): under NIJI_EXPORT this IS `strncpy` (second
  * label under NIJI_EXPORT); the Rust export is its twin and calls it (ffi). One pass for
  * 1 <= n <= 64 when [s, s + 64) lies in s's page: the blocks of s that can hold the first NUL
  * before n are scanned, len = min(first NUL, n), and every store of the n-byte copy classes takes
@@ -1439,7 +1412,7 @@ strncpy:
 	.size strncpy, .-strncpy
 #endif
 
-/* The direct __strncpy_chk entry (STRNCPY-FAMILY; `__strncpy_chk` in the products): the fortify
+/* Direct __strncpy_chk entry (`__strncpy_chk` under NIJI_EXPORT): the fortify
  * check n <= destlen comes before any load or store; n > destlen or a NULL d or s: tail jump to
  * the Rust rest entry with the arguments unchanged (it fails the check / reports S6). Else the
  * strncpy body, whose own general path (n > 64, page edge) then sees n <= destlen. */
@@ -1467,8 +1440,8 @@ __strncpy_chk:
 	.size __strncpy_chk, .-__strncpy_chk
 #endif
 
-/* The direct stpncpy entry (STRNCPY-FAMILY; `stpncpy` and, STPNCPY-ALIAS, `__stpncpy` in the
- * products): the strncpy body returning d + min(strlen(s), n); NULLs and the general path:
+/* Direct stpncpy entry (`stpncpy` and `__stpncpy` under NIJI_EXPORT): the strncpy body returning
+ * d + min(strlen(s), n); NULLs and the general path go to
  * niji_hot_stpncpy_rest. */
 	.section .text.niji_machine_stpncpy,"ax",@progbits
 	.hidden niji_hot_stpncpy_rest  /* crates/boundary/src/posix/s04_strings.rs */
@@ -1614,7 +1587,7 @@ __stpncpy:
 	.size __stpncpy, .-__stpncpy
 #endif
 
-/* The direct __stpncpy_chk entry (STPNCPY-ALIAS; `__stpncpy_chk` in the products): the fortify
+/* Direct __stpncpy_chk entry (`__stpncpy_chk` under NIJI_EXPORT): the fortify
  * check n <= destlen comes before any load or store; n > destlen or a NULL d or s: tail jump to
  * the Rust rest entry with the arguments unchanged (it fails the check / reports S6). Else the
  * stpncpy body, whose own general path (n > 64, page edge) then sees n <= destlen. */
@@ -1651,11 +1624,11 @@ __stpncpy_chk:
 	.p2align 6
 niji_machine_strnlen:
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as __GI_strlen. */
+	/* Local alias for valgrind memcheck redirection (D-X.154), as __GI_strlen. */
 	.type __GI_strnlen, @function
 __GI_strnlen:
 #endif
-	/* PERF-STRNLEN-MID-2: max <= 64 (max = 0 included) takes .Lstrnlen_small, so the fast path
+	/* max <= 64 (including 0) takes .Lstrnlen_small, so the fast path
 	 * below knows max > 64 without a further test. ecx = s's page offset on every path. */
 	movl %edi, %ecx
 	andl $4095, %ecx
@@ -1663,10 +1636,9 @@ __GI_strnlen:
 	jbe .Lstrnlen_small
 	cmpl niji_machine_short_lim(%rip), %ecx
 	jae .Lstrnlen_pre
-	/* SMALL-STR head (D-4.45), max > 64: on the AVX2 level with [s, s + 64) inside s's page,
-	 * two unaligned 32-byte blocks [s, s + 32) and [s + 32, s + 64), one branch each (SAFETY:
-	 * both loads lie in s's page, mapped because max >= 1). PARITY-SCAN-AVX2: an answer from
-	 * these two blocks is below 64 < max, so it needs no clamp. */
+	/* Short-string head (D-4.45), max > 64: on AVX2 with [s, s + 64) inside s's page, two unaligned
+	 * 32-byte blocks [s, s + 32) and [s + 32, s + 64), one branch each (SAFETY: both lie in s's
+	 * page, mapped since max >= 1). Matches here are < 64 < max and need no clamping. */
 	vpxor %xmm0, %xmm0, %xmm0
 	vpcmpeqb (%rdi), %ymm0, %ymm1
 	vpmovmskb %ymm1, %eax
@@ -1683,7 +1655,7 @@ __GI_strnlen:
 	vzeroupper
 	ret
 .Lstrnlen_f64:
-	/* PERF-STRNLEN-MID-2, the in-page chain: a = (s + 64) & -32 (holds s + 64, starts in
+	/* In-page chain: a = (s + 64) & -32 (holds s + 64, starts in
 	 * (s + 32, s + 64]). With s's page offset <= 3871 the six aligned 32-byte blocks a, a + 32,
 	 * ..., a + 160 all start at or below s + 224, inside s's page, so each is loaded with one
 	 * branch and no bound test (SAFETY: s's page is mapped because max >= 1, and an aligned
@@ -1765,7 +1737,7 @@ __GI_strnlen:
 	vzeroupper
 	ret
 .Lstrnlen_small:
-	/* max <= 64: the SMALL-STR head with a max test per block (max = 0 reads nothing). On the
+	/* max <= 64: short-string head with a max check per block (max = 0 reads nothing). On the
 	 * AVX2 level with [s, s + 64) inside s's page, [s, s + 32), then [s + 32, s + 64) if
 	 * max > 32 (SAFETY: both loads lie in s's page, mapped because max >= 1); answers are
 	 * clamped to max, and past them [s, s + max) is all checked (.Lstrnlen_h64: max). The
@@ -1803,7 +1775,7 @@ __GI_strnlen:
 .Lstrnlen_h64:
 	cmpq $64, %rsi
 	jbe .Lstrnlen_hmax
-	/* STR-SCAN-SHORT: as strlen's .Lstrlen_h64, the aligned 32-byte block a = (s + 64) & -32
+	/* As strlen's .Lstrlen_h64: aligned 32-byte block a = (s + 64) & -32
 	 * (holds s + 64, starts in (s + 32, s + 64]), one branch, the answer clamped to max.
 	 * SAFETY: max > 64, so a lies below s + max after bytes with no NUL: the caller guarantees
 	 * a's first byte, and the aligned block never leaves its page. A miss sets r11 = s + max
@@ -1844,14 +1816,9 @@ __GI_strnlen:
 	andq $-128, %rax
 	jmp .Lstrnlen_avx_loop
 .Lstrnlen_pre:
-	/* Short-string prologue (PJ-8), as in strlen: max >= 1, so s's first byte is readable and
-	 * its page mapped; the load is taken only when [s, s + 16) stays inside that page. eax =
-	 * the first NUL's index, or 16 if none (the sentinel bit); at or past max the answer is
-	 * max, below 16 it is the NUL; 16 below max goes on to the second block. SHORT-3: a second
-	 * SSE2 load, [s + 16, s + 32), the same way (32 below max goes on to the paths below), so
-	 * 16-31 B strings take no AVX state; the prologue is taken only when [s, s + 32) lies in
-	 * s's page (page offset <= 4064). PERF-STRNLEN-RAWMEMCHR: ecx = s's page offset, from the
-	 * entry test (no recompute). */
+	/* Short-string SSE2 prologue (no AVX state): taken when [s, s + 32) stays in s's page (page
+	 * offset ecx <= 4064, carried from the entry test; max >= 1 guarantees s's page is mapped).
+	 * Scans [s, s + 16) then [s + 16, s + 32) with sentinel-bit masking, clamping results to max. */
 	cmpl $4064, %ecx
 	ja .Lstrnlen_main
 	pxor %xmm0, %xmm0
@@ -1881,7 +1848,7 @@ __GI_strnlen:
 	movq %rsi, %rax
 	ret
 .Lstrnlen_third:
-	/* PERF-STRNLEN-RAWMEMCHR, as strlen's .Lstrlen_third: ecx >= short_lim here (4033 on the
+	/* As strlen's .Lstrlen_third: ecx >= short_lim here (4033 on the
 	 * AVX2 level), so ecx <= 4032 means the SSE2 level AND [s, s + 64) inside s's page. Here
 	 * max > 32 and [s, s + 32) holds no NUL. [s + 32, s + 64) as one unsigned-minimum fold
 	 * (SAFETY: both loads lie in s's page, mapped because max >= 1; a NUL index at or past max
@@ -1895,11 +1862,9 @@ __GI_strnlen:
 	pmovmskb %xmm2, %edx
 	testl %edx, %edx
 	jnz .Lstrnlen_at32
-	/* The aligned 16-byte block b = (s + 64) & -16, which holds s + 64 (the next unchecked
-	 * byte) and starts in (s + 48, s + 64]: a 64-79 B string ends here with one branch, no
-	 * group fold and no locate step. If max <= 64, [s, s + max) is all checked: max.
-	 * PERF-STRNLEN-MID-3: the test is max against 64 (it was b - s against max, with b - s
-	 * kept in r8). SAFETY: otherwise max > 64, so b <= s + 64 lies below s + max and its
+	/* Aligned 16-byte block b = (s + 64) & -16 (holds s + 64, starts in (s + 48, s + 64]):
+	 * settles 64-79 B strings with one branch. If max <= 64, [s, s + max) is already checked.
+	 * SAFETY: otherwise max > 64, so b <= s + 64 lies below s + max and its
 	 * first byte is a checked non-NUL byte or s + 64 itself, which the caller guarantees (no
 	 * NUL before it, and below s + max); b is aligned, so it never leaves that byte's page.
 	 * A miss enters the bounded aligned body from s & -64: its first group starts at or before
@@ -1919,10 +1884,9 @@ __GI_strnlen:
 	cmovaq %rsi, %rax
 	ret
 .Lstrnlen_b_miss:
-	/* PERF-STRNLEN-BODY-3: q = b + 16 (16-aligned, in (s + 64, s + 80]; [s, q) holds no NUL).
-	 * With [s, s + 144) inside s's page (ecx <= 3952), the group [q, q + 64) as one fold,
-	 * located from registers. PERF-STRNLEN-MID-3: loaded with no bound test (it was loaded
-	 * only below r11): SAFETY: every load lies in s's page, mapped because max >= 1; a NUL
+	/* In-page group q = b + 16 (16-aligned, in (s + 64, s + 80]; [s, q) holds no NUL): when
+	 * [s, s + 144) fits in s's page (ecx <= 3952), folds [q, q + 64) without a bound test and
+	 * locates from registers. SAFETY: every load lies in s's page, mapped because max >= 1; a NUL
 	 * index at or past max is clamped, and a clean group with q at or past s + max leaves
 	 * the loop's first bound test to return max. r11 is set only on the way to the loop.
 	 * The aligned body from s & -64 would re-check bytes already done
@@ -2008,7 +1972,7 @@ __GI_strnlen:
 	movl %edi, %ecx
 	cmpl $0, niji_machine_scan_level(%rip)
 	je .Lstrnlen_sse2
-	/* AVX2 (STR-K2): strlen's AVX2 shape, bounded as the SSE2 path: r11 = s + max, saturated;
+	/* AVX2 path: strlen's AVX2 shape, bounded as the SSE2 path: r11 = s + max, saturated;
 	 * g1 and each 128-byte group are loaded only if they start below r11, so their first byte
 	 * lies inside the caller's guaranteed min(max, strlen + 1) bytes (SAFETY: as strlen's; the
 	 * head stays in s's page, mapped because max >= 1). Found indices are clamped to max. */
@@ -2070,7 +2034,7 @@ __GI_strnlen:
 	vpminub %ymm1, %ymm2, %ymm3
 	vpcmpeqb %ymm0, %ymm3, %ymm3
 	subq $-128, %rax
-	/* PARITY-SCAN-AVX2: vptest for vpmovmskb + test (as strlen's loop). */
+	/* vptest replaces vpmovmskb + test (as in strlen's loop). */
 	vptest %ymm3, %ymm3
 	jz .Lstrnlen_avx_loop
 	addq $-128, %rax
@@ -2099,7 +2063,7 @@ __GI_strnlen:
 	ret
 
 .Lstrnlen_sse2:
-	/* SSE2 (STR-K1), as strlen's, bounded: r11 = s + max, saturated; a group is loaded only
+	/* SSE2 path, as strlen's, bounded: r11 = s + max, saturated; a group is loaded only
 	 * if it starts below r11, so its first byte lies inside the caller's guaranteed
 	 * min(max, strlen + 1) bytes (SAFETY: as strlen's). Found indices are clamped to max. */
 	movq %rdi, %r11
@@ -2107,7 +2071,7 @@ __GI_strnlen:
 	movq $-1, %rdx
 	cmovcq %rdx, %r11
 	andq $-64, %rax
-	/* PERF-STRNLEN-RAWMEMCHR: reached only near a page end (page offset > 4032; the prologue's
+	/* Reached only near a page end (page offset > 4032; the prologue's
 	 * .Lstrnlen_third takes the rest on this level), so the masked aligned head always runs. */
 .Lstrnlen_sse_masked:
 	andl $63, %ecx
@@ -2138,7 +2102,7 @@ __GI_strnlen:
 	addq $64, %rax
 	cmpq %r11, %rax
 	jae .Lstrnlen_max
-	/* anyz64 %rax as a prefix fold (PERF-STRNLEN-BODY-3): xmm1 = the minimum of the group's
+	/* anyz64 %rax as a prefix fold: xmm1 = the minimum of the group's
 	 * first 32 bytes, ecx = the zero mask of the whole group's minimum; the hit is located from
 	 * them by .Lstrnlen_sse_half with one block reload. */
 	movdqa (%rax), %xmm1
@@ -2174,8 +2138,8 @@ __GI_strnlen:
 	pmovmskb %xmm4, %edx
 	testl %edx, %edx
 	jz .Lstrnlen_sse_loop
-	/* PERF-STRNLEN-BODY-3: the exit locates from the fold registers (it used to re-load the
-	 * first half, then reload up to four blocks). The first half holds the NUL iff xmm2's
+	/* Locate directly from the fold registers without reloading. The first half holds the NUL iff
+	 * xmm2's
 	 * compare is nonzero; else edx (0-127) is the second half's mask and xmm3 its first 32. */
 	pcmpeqb %xmm0, %xmm2
 	pmovmskb %xmm2, %ecx
@@ -2227,11 +2191,10 @@ __GI_strnlen:
 #endif
 	.section .text.niji_machine_rawmemchr_entry,"ax",@progbits
 
-/* const void *niji_machine_rawmemchr(const void *s, int c): a POINTER to the first byte equal
- * to (unsigned char)c, which the caller asserts exists (STR-K2: a pointer, so the rawmemchr
- * export tail-calls it). Groups as in strlen, combined with OR. */
-/* const void *niji_machine_rawmemchr_entry(const void *s, int c): the direct rawmemchr entry
- * (SCAN-TAIL; `rawmemchr` and `__rawmemchr` in the products). The S6 NULL test stays (rawmemchr
+/* const void *niji_machine_rawmemchr(const void *s, int c): pointer to the first byte equal
+ * to (unsigned char)c, which the caller asserts exists. Groups as in strlen, combined with OR. */
+/* const void *niji_machine_rawmemchr_entry(const void *s, int c): direct rawmemchr entry
+ * (`rawmemchr` and `__rawmemchr` under NIJI_EXPORT). The S6 NULL test stays (rawmemchr
  * is not folded, D-4.48): a NULL s tail-jumps to `niji_hot_rawmemchr_rest` (strz::find: the
  * explicit abort); any other s falls through into the kernel below, saving the Rust entry's
  * byte conversion and jump. The kernel reads only c's low byte. Reads nothing itself. */
@@ -2256,11 +2219,11 @@ __rawmemchr:
 	.type niji_machine_rawmemchr, @function
 niji_machine_rawmemchr:
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as __GI_strlen (`rawmemchr` is the entry above). */
+	/* Local alias for valgrind memcheck redirection (D-X.154; `rawmemchr` is the entry above). */
 	.type __GI___rawmemchr, @function
 __GI___rawmemchr:
 #endif
-	/* SMALL-STR head (D-4.45): on the AVX2 level with [s, s + 64) inside s's page, two unaligned
+	/* Short-string head (D-4.45): on AVX2 with [s, s + 64) inside s's page, two unaligned
 	 * 32-byte blocks [s, s + 32) and [s + 32, s + 64), one branch each, before any other setup
 	 * (SAFETY: both loads lie in s's page, which holds s's first byte). A miss in both continues
 	 * in the aligned AVX2 body with rax = s & -64: [s, rax + 64) is inside [s, s + 64), checked. */
@@ -2286,15 +2249,10 @@ __GI___rawmemchr:
 	vzeroupper
 	ret
 .Lraw_h64:
-	/* SCAN-RAW: the next two aligned 32-byte blocks, one branch each as the head (the 64-127
-	 * byte strings skip the 64-byte mask merge). SAFETY: an aligned block starting at or before
-	 * the asserted match (which is past s + 64) is readable. */
-	/* STR-SCAN-SHORT: the blocks are a = (s + 64) & -32 and a + 32 (a in (s + 32, s + 64],
-	 * so a holds s + 64: a match at s + 64 is found in the first block whatever s & 63 is;
-	 * from s & -64 it took the second block for half the offsets). Same safety: both start at
-	 * or before s + 96, past checked bytes, and before the asserted match. Two misses: [s, a + 64)
-	 * is checked, and the loop entry (a + 64) & -128 is ((s & -64) + 128) & -128 (strlen's
-	 * .Lstrlen_h64): in (s, a + 64]. */
+	/* Next two aligned 32-byte blocks a = (s + 64) & -32 and a + 32 (a in (s + 32, s + 64], so
+	 * a holds s + 64), one branch each. SAFETY: both are aligned and start after checked bytes,
+	 * at or before the asserted match. Two misses leave [s, a + 64) checked and enter the loop at
+	 * (a + 64) & -128 (in (s, a + 64]). */
 	leaq 64(%rdi), %rax
 	andq $-32, %rax
 	vpcmpeqb (%rax), %ymm0, %ymm1
@@ -2313,7 +2271,7 @@ __GI___rawmemchr:
 	vzeroupper
 	ret
 .Lraw_h128:
-	/* STRING-KERNELS-ZEN1-MID: a fifth block, the aligned a + 64, one branch (a match at 128-159
+	/* Fifth and sixth aligned blocks (a + 64, a + 96), one branch each (a match at 128-159
 	 * bytes ends here, not in the peeled group and its locate step). SAFETY: a + 64 is aligned
 	 * and starts after checked bytes, before the asserted match. Then the sixth, a + 96, the
 	 * same way; a miss peels the group at (a + 128) & -128, in (a, a + 128]: after s, at or
@@ -2326,7 +2284,7 @@ __GI___rawmemchr:
 	vpmovmskb %ymm1, %edx
 	bsfl %edx, %edx
 	jnz .Lraw_h160_hit
-	/* PERF-STRNLEN-MID-2: the loop's first group, peeled as two 64-byte halves, so a match in
+	/* First loop group peeled into two 64-byte halves so a match in
 	 * the first half is located without the second half's compares and the second half ends
 	 * in the loop's own branch (no jmp). The group at (a + 64) & -128 starts in (a - 64, a + 64]
 	 * after bytes with no match (SAFETY: aligned groups never leave their page, as the loop's).
@@ -2347,13 +2305,13 @@ __GI___rawmemchr:
 	addq $-128, %rax
 	jmp .Lraw_avx_hi
 .Lraw_pre:
-	/* ecx = s's page offset, from the entry test (SSE2-STRLEN), and ecx > 4032 (the compare at
-	 * .Lraw_sse_fast, TIMING-IVB-MEMREF-ENTRY): the AVX2 level, or the SSE2 level near a page end. */
+	/* ecx = s's page offset (from entry test) and ecx > 4032 (.Lraw_sse_fast): AVX2 level or
+	 * SSE2 near a page end. */
 	movq %rdi, %rax
 	movd %esi, %xmm0
 	cmpl $0, niji_machine_scan_level(%rip)
 	je .Lraw_sse2
-	/* AVX2 (STR-K2): strlen's AVX2 shape with compares against the broadcast byte (vpor fold).
+	/* AVX2 path: strlen's AVX2 shape with compares against the broadcast byte (vpor fold).
 	 * SAFETY: as strlen's, with "no earlier byte matched" in place of "no earlier NUL": a loaded
 	 * group's first byte is at or before the match the caller asserts, hence readable. */
 	vpbroadcastb %xmm0, %ymm0
@@ -2361,7 +2319,7 @@ __GI___rawmemchr:
 	andl $4095, %ecx
 	cmpl $4032, %ecx
 	ja .Lraw_avx_masked
-	/* SHORT-2: [s, s + 64) in s's page as two unaligned 32-byte blocks, one branch each
+	/* [s, s + 64) inside s's page as two unaligned 32-byte blocks, one branch each
 	 * (a hit in the first block costs no second load and no mask merge). */
 	vpcmpeqb (%rdi), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
@@ -2375,7 +2333,7 @@ __GI___rawmemchr:
 	leaq 32(%rdi,%rdx), %rax
 	vzeroupper
 	ret
-	/* TIMING-N100-SCAN-64K-3 (D-4.56): the AVX2 long path in subsection 1, after the SSE2
+	/* AVX2 long path in subsection 1 (D-4.56), after the SSE2
 	 * path, which keeps its offset (memchr's layout rule, below). */
 	.subsection 1
 .Lraw_avx_at0:
@@ -2411,7 +2369,7 @@ __GI___rawmemchr:
 	addq $64, %rax
 	andq $-128, %rax
 .Lraw_avx_align:
-	/* TIMING-N100-SCAN-64K: rax is 128-aligned; 256-byte groups, 256-aligned (SAFETY: an aligned
+	/* rax is 128-aligned; 256-byte groups, 256-aligned (SAFETY: an aligned
 	 * group never spans two pages; its first byte is at or before the asserted match). A rax
 	 * that is not 256-aligned first takes one 128-byte group. */
 	testl $128, %eax
@@ -2428,7 +2386,7 @@ __GI___rawmemchr:
 	subq $-128, %rax
 	.p2align 4
 .Lraw_avx_loop:
-	/* Eight loads before one test (memchr's loop, TIMING-N100-SCAN-64K): 9 per 128 bytes. */
+	/* Eight loads before one test (as in memchr's loop): 9 instructions per 128 bytes. */
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpcmpeqb 32(%rax), %ymm0, %ymm2
 	vpcmpeqb 64(%rax), %ymm0, %ymm3
@@ -2450,8 +2408,7 @@ __GI___rawmemchr:
 	addq $-256, %rax
 	vptest %ymm9, %ymm9
 	jnz .Lraw_avx_lo
-	/* STRING-KERNELS-ZEN1-MID: the second 128 bytes, block by block (one branch each; the
-	 * 64-byte mask merges took one to three instructions more per block). */
+	/* Second 128 bytes, resolved block by block (one branch each). */
 	subq $-128, %rax
 	vpmovmskb %ymm5, %edx
 	bsfl %edx, %edx
@@ -2515,24 +2472,19 @@ __GI___rawmemchr:
 	punpcklbw %xmm0, %xmm0
 	punpcklwd %xmm0, %xmm0
 	pshufd $0, %xmm0, %xmm0
-	/* SSE2 (STR-K1), as strlen's with compares against the broadcast byte. STR-K2 measured the
-	 * alternatives for 64-byte strings on Ivy Bridge host A (cycles/call, best of 5): the old aligned
-	 * 16-byte-step head 30-32, one unaligned 64-byte fold 27, this 16 + 48 head 27 (glibc 15);
-	 * most of the gap is the fixed cost (17 vs 9 at length 0), hence the pointer return.
+	/* SSE2 path, as strlen's with compares against the broadcast byte.
 	 * SAFETY: as strlen's, with "no earlier byte matched" in place of "no earlier NUL": a loaded
 	 * group's first byte is at or before the match the caller asserts, hence readable. */
 	/* Reached only near a page end (ecx > 4032; the fast path below takes the rest). */
 	andq $-64, %rax
 	jmp .Lraw_sse_masked
-	/* TIMING-IVB-MEMREF-ENTRY: the entry's one taken branch lands here, 32-byte aligned (before:
-	 * .Lraw_pre's compare and a second taken branch). ecx >= short_lim, which is 4033 on the AVX2
-	 * level, so ecx <= 4032 means the SSE2 level AND [s, s + 64) inside s's page (SSE2-STRLEN-2:
-	 * one compare is both tests); every other call continues at .Lraw_pre. */
+	/* Entry's branch target, 32-byte aligned. ecx >= short_lim (4033 on AVX2), so ecx <= 4032
+	 * proves SSE2 level AND [s, s + 64) inside s's page in one compare; others go to .Lraw_pre. */
 	.p2align 5
 .Lraw_sse_fast:
 	cmpl $4032, %ecx
 	ja .Lraw_pre
-	/* SSE2-STRLEN-2: SSE2 level, [s, s + 64) inside s's page (SAFETY: every unaligned load
+	/* SSE2 level, [s, s + 64) inside s's page (SAFETY: every unaligned load
 	 * below lies in it). Broadcast, then [s, s + 16) and [s + 16, s + 32) one branch each
 	 * (bsf sets ZF on an empty mask: no separate test), then [s + 32, s + 64) folded. */
 	movd %esi, %xmm0
@@ -2563,7 +2515,7 @@ __GI___rawmemchr:
 	pmovmskb %xmm2, %edx
 	testl %edx, %edx
 	jnz 3f
-	/* PERF-STRNLEN-RAWMEMCHR: the aligned 16-byte block b = (s + 64) & -16, which holds s + 64
+	/* Aligned 16-byte block b = (s + 64) & -16, holding s + 64
 	 * (the next unchecked byte) and starts in (s + 48, s + 64]: a match at s + 64..79 ends here
 	 * with one branch, no group fold and no locate step. SAFETY: b is aligned (no page crossing)
 	 * and its first byte is a checked non-matching byte or s + 64 itself, which is at or before
@@ -2579,7 +2531,7 @@ __GI___rawmemchr:
 	addq %rdx, %rax
 	ret
 .Lraw_b_miss:
-	/* PERF-STRNLEN-BODY-3: q = b + 16 (16-aligned, in (s + 64, s + 80]; [s, q) is checked). With
+	/* In-page group q = b + 16 (16-aligned, in (s + 64, s + 80]; [s, q) is checked). With
 	 * [s, s + 144) inside s's page (ecx = s's page offset <= 3952; SAFETY: the q group
 	 * [q, q + 64) lies in that page, whose first checked bytes precede the asserted match), the
 	 * group [q, q + 64) as the body's prefix fold, located by .Lraw_sse_g_hit from registers: the
@@ -2624,7 +2576,7 @@ __GI___rawmemchr:
 	bsfl %edx, %edx
 	leaq 48(%rdi,%rdx), %rax
 	ret
-	/* LAYOUT(RAWMEMCHR-LOOP-32), PERF-RAWMEMCHR-4K-IVB (D-4.63): int3 fill after a ret, never executed. It puts
+	/* LAYOUT(RAWMEMCHR-LOOP-32) (D-4.63): int3 fill after a ret, never executed. It puts
 	 * .Lraw_sse_loop (0xa8 bytes on) at entry + 0x3e0, 32-byte aligned, so the 117-byte loop
 	 * spans four 32-byte fetch windows instead of five (at entry + 0x3d0 it did, and
 	 * rawmemchr_4k timed slower on Ivy Bridge). The fill keeps the function's end before the
@@ -2657,7 +2609,7 @@ __GI___rawmemchr:
 	jnz .Lraw_sse_head
 .Lraw_sse_body:
 	addq $64, %rax
-	/* SSE2-MID: anyeq64 %rax as a prefix fold that keeps what the locate step needs: xmm1 = c0,
+	/* anyeq64 %rax as a prefix fold keeping what the locate step needs: xmm1 = c0,
 	 * xmm2 = c0|c1, xmm3 = c2, xmm4 = c0|c1|c2|c3 (ck = the compare of block k). Blocks before
 	 * the first matching one are all zero, so the first nonzero of xmm1, xmm2, xmm3, xmm4's masks
 	 * is that block's own mask: the hit is located from registers, with no reload (same por count
@@ -2696,7 +2648,7 @@ __GI___rawmemchr:
 	pcmpeqb 96(%rax), %xmm7
 	movdqa %xmm0, %xmm8
 	pcmpeqb 112(%rax), %xmm8
-	/* SSE2-MID prefix fold (as the body's): xmm2 = c0|c1, xmm4 = c0..c3, xmm6 = c4|c5,
+	/* Prefix fold (as the body's): xmm2 = c0|c1, xmm4 = c0..c3, xmm6 = c4|c5,
 	 * xmm8 = c0..c7; xmm1, xmm3, xmm5, xmm7 = c0, c2, c4, c6. */
 	por %xmm1, %xmm2
 	por %xmm3, %xmm4
@@ -2775,38 +2727,24 @@ __GI___rawmemchr:
 	.size __GI___rawmemchr, .-__GI___rawmemchr
 #endif
 
-/* Bounded scanners (OD-C2 revised: memchr and memcmp; D-4.14's treatment). memcmp knows both
- * regions are readable whole, so every load lies inside [a, a + n) and [b, b + n): unaligned
- * vectors, in unrolled groups, and a last vector that overlaps the previous one and ends exactly
- * at the end. memchr may stop early (see below), so it reads as the terminator scanners do.
- * memcmp returns an index: the first difference, or n when there is none; Rust checks it (at
- * most n; the bytes there differ) and derives the sign itself. memchr returns a pointer or NULL
- * (STR-K3), checked in the selftest build. */
+/* Bounded scanners (memchr and memcmp; D-4.14). memcmp reads only within [a, a + n) and
+ * [b, b + n) (unaligned unrolled vectors plus an overlapping tail ending at n) and returns the
+ * first differing index or n. memchr stops at the first match (C17 7.24.5.1p2), uses terminator-
+ * scanner page rules, and returns a pointer or NULL (checked in selftest builds). */
 
-/* const void *niji_machine_memchr(const void *s, int c, size_t n): a POINTER to the first byte
- * of [s, s + n) equal to (unsigned char)c, or NULL (STR-K3: the export tail-calls it, as
- * rawmemchr; Rust checks the answer in the selftest build only, RESULT CHECKS ruling). ISO C
- * (C17 7.24.5.1p2) has memchr behave as if it read the bytes in order and stopped at the first
- * match, so a caller may pass an n that reaches past the end of the readable memory as long as
- * the byte is found before it. The scan is therefore the terminator scanners' (STR-K2: strlen's
- * shape, bounded as strnlen's). The caller (Rust, strz::find_n) answers n == 0 and rejects NULL
- * itself: here s != NULL and n >= 1 (STR-K3, HOT KERNELS ruling: the caller validates once).
- * AVX2 with [s, s + 64) inside s's page (page offset <= 4032): the head is [s, s + 64) unaligned,
- * read as two 32-byte halves whatever n is (MEMCHR-2); SSE2 the same as block 0 alone, then
- * [s + 16, s + 64) when n > 16 (MEMCHR-SSE2). Otherwise n <= 32 (AVX2) or 16 (SSE2) with that
- * vector inside s's page is one unaligned vector (STR-K3); else the head is the aligned
- * 64-byte group holding s, masked below s; then the aligned group
- * g1 = (s & -64) + 64 and aligned groups after it, each loaded only if it starts below
- * r8 = s + n: SSE2, 128-byte groups from (g1 + 64) & -128; AVX2, from g1 + 64 a 64-byte group
- * and a 128-byte group as needed to reach 256-alignment (no byte checked twice), then 256-byte
- * groups (STRING-KERNELS-ZEN1-MID-2). SAFETY (D-4.14 page rule): n >= 1 makes s's page
- * readable, and the head never leaves it; an aligned group never spans two pages, and its first
- * byte lies in [s, s + n) after bytes that did not match, so the caller guarantees it. A match
- * found at or beyond s + n gives NULL. */
+/* const void *niji_machine_memchr(const void *s, int c, size_t n): pointer to the first byte of
+ * [s, s + n) equal to (unsigned char)c, or NULL (s != NULL, n >= 1; caller validates n == 0 and
+ * NULL when not folded). Per C17 7.24.5.1p2, stops at the first match without crossing into an
+ * unmapped page past it (D-4.14 page rule).
+ *
+ * Head: when [s, s + 64) stays in s's page (offset <= 4032), reads two 32-byte halves (AVX2) or
+ * block 0 then [s + 16, s + 64) for n > 16 (SSE2); near a page end, uses one in-page vector when
+ * n <= 32 (AVX2) / 16 (SSE2) or a masked aligned 64-byte head. Body: aligned g1 = (s & -64) + 64,
+ * then aligned 128-byte (SSE2) or stepped 64/128/256-byte (AVX2) groups loaded only below s + n.
+ * Matches at or beyond s + n return NULL. */
 
-/* const void *niji_machine_memchr_entry(const void *s, int c, size_t n): the direct memchr entry
- * (MEMCHR-FOLD, D-4.48 amendment; owner ruling 2026-10-11 extending the S6 NULL-folding exception
- * to memchr under the same startup guard; `memchr` in the products). One gate: n - 1 below
+/* const void *niji_machine_memchr_entry(const void *s, int c, size_t n): direct `memchr` entry
+ * (D-4.48, NULL folding under the startup page-zero guard). One gate: n - 1 below
  * `niji_machine_chr_limit` (machine/fold.S: isize::MAX while NULL folding is on, 0 otherwise)
  * falls through into the kernel below with no NULL test. A NULL s then faults on page zero: every
  * path's first load lies in [s & -64, s + 64), which for s = NULL is [0, 64), below the guard's
@@ -2833,23 +2771,20 @@ memchr:
 	.type niji_machine_memchr, @function
 niji_machine_memchr:
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as __GI_strlen (`memchr` is the entry above). */
+	/* Local alias for valgrind memcheck redirection (D-X.154; `memchr` is the entry above). */
 	.type __GI_memchr, @function
 __GI_memchr:
 #endif
-	/* SMALL-STR-2 (D-4.45): the short limit is the level test and the page test ([s, s + 64)
-	 * inside s's page) in one compare; then, for every n, the 64-byte head (WL-GREP, D-4.48;
-	 * MEMCHR-2 splits it in two 32-byte halves): [s, s + 64) unaligned, whose first match is
-	 * the answer when it lies below n; a miss with n <= 64 is NULL, else the aligned groups
-	 * follow. A match settled in the head pays no setup (grep's memchr calls mostly end in
-	 * their first 64 bytes). */
+	/* Short-string head (D-4.45, D-4.48): one compare against short_lim checks AVX2 level and
+	 * [s, s + 64) in-page together. Scans [s, s + 64) as two 32-byte halves for any n; a match
+	 * below n returns immediately, a miss with n <= 64 returns NULL, else continues to aligned groups. */
 	movl %edi, %ecx
 	andl $4095, %ecx
 	cmpl niji_machine_short_lim(%rip), %ecx
 	jae .Lmemchr_sse_pre
 	vmovd %esi, %xmm0
 	vpbroadcastb %xmm0, %ymm0
-	/* MEMCHR-2: [s, s + 64) lies in s's page (the short limit), so both of its 32-byte halves
+	/* [s, s + 64) lies in s's page (short limit), so both 32-byte halves
 	 * may be read whatever n is. The first half goes first and alone: a match there settles
 	 * with one compare against n and no branch on n's class (most memchr calls end in their
 	 * first 32 bytes). A match at or past n is outside the region, and then so is every later
@@ -2881,8 +2816,8 @@ __GI_memchr:
 	/* [s, s + 64) holds no match: NULL when n <= 64 (the head covered [s, s + n)). Else the
 	 * aligned group g1 = (s & -64) + 64 starts in (s, s + 64], below s + n, after bytes that did
 	 * not match: both of its blocks are loaded with no end test (D-4.14 page rule: an aligned
-	 * 64-byte group never spans two pages). STRING-KERNELS-ZEN1-MID-2: one block at a time,
-	 * one branch each (a match in g1 settles with no mask merge), and no re-check after:
+	 * 64-byte group never spans two pages). Checked one 32-byte block at a time (no mask merge)
+	 * with no re-check afterward:
 	 * .Lmemchr_avx_g2 continues at g1 + 64. r8 = s + n needs no saturation: the kernel's
 	 * n <= isize::MAX (strz::find_n, the gate above) and a user address is below 2^63, so the
 	 * sum stays below 2^64. */
@@ -2902,7 +2837,7 @@ __GI_memchr:
 	/* rax = g1 + 64: as .Lmemchr_avx_body after its first group. */
 	subq $-128, %rax
 	jmp .Lmemchr_avx_g2
-	/* STR-K3: 1 <= n <= 32 and [s, s + 32) inside s's page: one vector; a match counts only
+	/* 1 <= n <= 32 and [s, s + 32) inside s's page: one vector; a match counts only
 	 * below n (bsf's undefined target for a zero mask is never used: ZF is then set). */
 .Lmemchr_n32:
 	vpcmpeqb (%rdi), %ymm0, %ymm1
@@ -2924,7 +2859,7 @@ __GI_memchr:
 	cmpl $4064, %ecx
 	ja .Lmemchr_avx_setup
 	jmp .Lmemchr_n32
-	/* TIMING-N100-SCAN-64K-3 (D-4.56): the AVX2 long path is assembled in subsection 1, after
+	/* AVX2 long path assembled in subsection 1 (D-4.56), after
 	 * the SSE2 path, and the SSE2 path keeps the offset it had with the 128-byte loop (pinned by
 	 * the .org below): a longer AVX2 loop then moves no SSE2-reached block (Ivy Bridge timed
 	 * memchr_16_mix 14% slower when it moved). */
@@ -2977,13 +2912,9 @@ __GI_memchr:
 	addq $64, %rax
 .Lmemchr_avx_g2:
 	/* rax = g1 + 64 (64-aligned); [s, rax) holds no match; r8 = s + n.
-	 * TIMING-N100-SCAN-64K: 256-byte groups, 256-aligned (SAFETY: an aligned group never spans
-	 * two pages, 4096 being a multiple of 256; its first byte lies below r8 after bytes that did
-	 * not match). STRING-KERNELS-ZEN1-MID-2: rax reaches 256-alignment with no byte checked twice:
-	 * one 64-byte group when rax is not 128-aligned, then one 128-byte group when it is not
-	 * 256-aligned (each aligned to its size, so in one page, and loaded only below r8). Rounding
-	 * rax down to 128 instead re-checked g1 inside a 256-byte group (memchr_128 paid the loop
-	 * and its locate step for a match 64 bytes past g1). */
+	 * Steps up to 256-alignment without re-checking bytes (one 64-byte group if not 128-aligned,
+	 * one 128-byte group if not 256-aligned), then scans 256-byte aligned groups. SAFETY: each
+	 * aligned group stays in one page and is loaded only when it starts below r8. */
 	cmpq %r8, %rax
 	jae .Lmemchr_avx_none
 	testl $64, %eax
@@ -3011,9 +2942,8 @@ __GI_memchr:
 	subq $-128, %rax
 	.p2align 4
 .Lmemchr_avx_loop:
-	/* Eight loads before one test: more L2 lines in flight per branch (TIMING-N100-SCAN-64K:
-	 * a 64 KiB scan streams from L2; the 128-byte loop stalled on L2 hits); 10 per 128 bytes. A software prefetch 512 bytes
-	 * ahead measured +1 per 64 bytes, rawmemchr_64k past the reference's count. */
+	/* Eight loads before one test (10 instructions per 128 bytes) to keep L2 lines in flight
+	 * during 64 KiB scans without software prefetch overhead. */
 	cmpq %r8, %rax
 	jae .Lmemchr_avx_none
 	vpcmpeqb (%rax), %ymm0, %ymm1
@@ -3038,8 +2968,7 @@ __GI_memchr:
 	/* ymm9 = the first 128 bytes' fold; the compares are still in ymm1-ymm8. */
 	vptest %ymm9, %ymm9
 	jnz .Lmemchr_avx_lo
-	/* STRING-KERNELS-ZEN1-MID-2: the match is in the second 128 bytes (ymm5-ymm8); located
-	 * block by block, one branch each (the 64-bit mask merges cost 5 more per 64 bytes). */
+	/* Match in second 128 bytes (ymm5-ymm8); located block by block, one branch each. */
 	vpmovmskb %ymm5, %r9d
 	bsfl %r9d, %r9d
 	jnz .Lmemchr_avx_hit128
@@ -3138,19 +3067,16 @@ __GI_memchr:
 	/* LAYOUT(MEMCHR-SSE2-PIN): int3 fill, never reached (it follows the jmp above): the SSE2 path starts at offset 0x231
 	 * of the section, as before (the assembler refuses if the code above grows past it). */
 	.org niji_machine_memchr_entry + 0x231, 0xcc
-	/* SSE2: the same with 16-byte blocks; the head and the groups fold with por, and a hit is
-	 * located per 16-byte block with a branch each (STR-K1's measurement).
-	 * .Lmemchr_sse2 is reached from .Lmemchr_entry only, so with ecx > 4032: the page-end form. */
+	/* SSE2 path (16-byte blocks): folds head/groups with por and locates hits per 16-byte block.
+	 * .Lmemchr_sse2 is reached from .Lmemchr_entry only (ecx > 4032: page-end form). */
 .Lmemchr_sse2:
 	punpcklbw %xmm0, %xmm0
 	punpcklwd %xmm0, %xmm0
 	pshufd $0, %xmm0, %xmm0
 	jmp .Lmemchr_sse_edge
-	/* TIMING-IVB-MEMREF-ENTRY (as TIMING-IVB-STRSCAN-DISPATCH did for strchr): the entry's one
-	 * taken branch lands here, 32-byte aligned. Here ecx >= short_lim, which is 4033 on the AVX2
-	 * level, so ecx <= 4032 means the SSE2 level AND [s, s + 64) inside s's page: one compare is
-	 * both tests (before: a taken branch to .Lmemchr_entry, its level load and a second taken
-	 * branch). Every other call takes the old dispatch at .Lmemchr_entry. */
+	/* Entry's branch target, 32-byte aligned. ecx >= short_lim (4033 on AVX2), so ecx <= 4032
+	 * proves SSE2 level AND [s, s + 64) inside s's page in one compare; other calls take
+	 * .Lmemchr_entry. */
 	.p2align 5
 .Lmemchr_sse_pre:
 	cmpl $4032, %ecx
@@ -3159,7 +3085,7 @@ __GI_memchr:
 	punpcklbw %xmm0, %xmm0
 	punpcklwd %xmm0, %xmm0
 	pshufd $0, %xmm0, %xmm0
-	/* MEMCHR-SSE2 (the AVX2 head's order, MEMCHR-2): [s, s + 64) lies in s's page, so all four
+	/* SSE2 head: [s, s + 64) lies in s's page, so all four
 	 * of its 16-byte blocks may be read whatever n is. Block 0 goes first and alone: a match
 	 * there settles with one compare against n and no branch on n's class. A match at or past n
 	 * is outside the region, and then so is every later one, so the first match decides (bsf's
@@ -3174,13 +3100,9 @@ __GI_memchr:
 	addq %rdi, %rax
 	ret
 .Lmemchr_sse_head16:
-	/* [s, s + 16) holds no match: NULL when n <= 16 (TIMING-COV-MEMCHR-SHORT-NONAVX2, D-4.57:
-	 * a 16-byte miss skips the fold below; a long call pays the test and its not-taken
-	 * branch). Blocks 1-3 ([s + 16, s + 64), inside s's page) fold with por whatever n > 16
-	 * is. The fold goes into block 3's compare (no copy), so its mask is block 3's own when blocks 1-2 hold
-	 * no match. A hit is resolved per block (SSE2-GAP-2 measured a combined 48-bit mask: 2 more
-	 * instructions per miss). A match at or past n is outside the region, and then so is every
-	 * later one, so the lowest match decides. */
+	/* [s, s + 16) holds no match: return NULL when n <= 16 (D-4.57). Otherwise fold blocks 1-3
+	 * ([s + 16, s + 64), in-page) into block 3's compare register and resolve any hit per block.
+	 * Any match at or past n returns NULL (lowest match decides). */
 	cmpq $16, %rdx
 	jbe .Lmemchr_none
 	movdqu 16(%rdi), %xmm1
@@ -3221,8 +3143,8 @@ __GI_memchr:
 .Lmemchr_sse_head_miss:
 	/* [s, s + 64) holds no match: NULL when n <= 64 (the head covered [s, s + n)). Else the
 	 * aligned group g1 = (s & -64) + 64 starts in (s, s + 64], below s + n, after bytes that did
-	 * not match (D-4.14 page rule): it is loaded with no end test, as the AVX2 head_miss
-	 * (SSE2-GAP-3). The fold goes into block 3's compare, so blocks 0-2 keep theirs and a hit is
+	 * not match (D-4.14 page rule): loaded with no end test, matching the AVX2 head_miss.
+	 * The fold goes into block 3's compare, so blocks 0-2 keep theirs and a hit is
 	 * resolved from registers (no reload), checked as an index from s (no end pointer); the
 	 * saturated end pointer r8 is set up only when g1 misses, for the loop. */
 	cmpq $64, %rdx
@@ -3280,7 +3202,7 @@ __GI_memchr:
 	ja .Lmemchr_sse_setup
 	cmpl $4080, %ecx
 	ja .Lmemchr_sse_setup
-	/* STR-K3: 1 <= n <= 16 and [s, s + 16) inside s's page: one vector, as the AVX2 path. */
+	/* 1 <= n <= 16 and [s, s + 16) inside s's page: one vector, as the AVX2 path. */
 	movdqu (%rdi), %xmm1
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %eax
@@ -3630,7 +3552,7 @@ niji_machine_memcmp:
 	ret
 	.size niji_machine_memcmp, .-niji_machine_memcmp
 
-/* int niji_machine_strcmp(const char *a, const char *b) (PJ-8; STRCOLL-1, D-4.29): the order
+/* int niji_machine_strcmp(const char *a, const char *b) (D-4.29): the order
  * of the strings as strcmp defines it (unsigned bytes): -1, 0 or 1. One pass over both strings
  * (no separate measuring). SSE2 at scan level 0; at level 1 the same steps with 32-byte AVX2
  * blocks (two per 64-byte step), VEX-encoded, vzeroupper before returning from them.
@@ -3650,9 +3572,8 @@ niji_machine_memcmp:
  * writer made them equal and not NUL since the vector read, the scan goes on after them
  * (D-4.21's rescan, here in the kernel; counted in niji_machine_strcmp_rescans for the
  * selftest), so the answer always comes from bytes this call read. */
-/* int niji_machine_strcmp_entry(const char *a, const char *b): the direct strcmp entry
- * (STRCMP-ENTRY; `strcmp` in the products): the kernel below itself, with no wrapper, call or
- * jump. The S6 NULL tests (§4.3: NULL aborts) live in the kernel's slow path (STRCMP-HEADNULL):
+/* int niji_machine_strcmp_entry(const char *a, const char *b): direct `strcmp` entry (no
+ * wrapper or jump). Explicit NULL checks (§4.3: NULL aborts) live in the slow path:
  * the head's page test takes its window from one byte before each string, so a NULL argument
  * (window 0xFFFFFFFF..63, or ..127 in the AVX2 head) always fails it and reaches them before any read; they jump to
  * `niji_hot_strcmp_null`, the checked entry, which aborts. Page-aligned starts take the slow
@@ -3669,36 +3590,23 @@ niji_machine_strcmp_entry:
 	.type strcmp, @function
 strcmp:
 #endif
-	/* Falls through: the NULL tests are in the kernel's slow path (STRCMP-HEADNULL). */
+	/* Falls through: NULL checks live in the kernel's slow path. */
 	.globl niji_machine_strcmp
 	.type niji_machine_strcmp, @function
 niji_machine_strcmp:
-	/* Entry (TIMING-COV-STRCMP-SHORT-AVX2): one compare of (a - 1) & 4095 with strcmp_vlim is the
-	 * level test and the AVX2 head's page test of a (was: a load-compare of the level and a taken
-	 * branch to the AVX2 head before its own test of a, 2 instructions more per AVX2 call). The
-	 * AVX2 head's first block follows as the fall-through; the SSE2 level (vlim 0) and the AVX2
-	 * level's a near its page end or NULL go on to the SSE2 head (its own page test
-	 * sends page ends and NULL to the SSE2 slow path, which holds the NULL tests). The SSE2
-	 * level runs as many instructions as before (the compare and branch replace the level
-	 * test); an AVX2 a near its page end runs no more than the AVX2 slow path did.
-	 * The SSE2 head is the fall-through and the AVX2 first block the branch target (out of line,
-	 * .Lstrcmp_v_first): with the AVX2 block as the fall-through, every SSE2 call took the branch
-	 * and the strcmp rows ran 3-12% more cycles on the SSE2 class (Ivy Bridge) at equal
-	 * instructions. */
+	/* Entry: one compare of `(a - 1) & 4095` against `strcmp_vlim` combines the AVX2 level check
+	 * and a's 128-byte in-page check. The SSE2 head falls through (avoiding a taken branch on
+	 * SSE2-only CPUs); passing AVX2 calls branch to `.Lstrcmp_v_first`. Page-end and NULL inputs
+	 * fall through to the SSE2 head and reach its slow-path NULL checks. */
 	leal -1(%rdi), %ecx
 	andl $4095, %ecx
 	cmpl niji_machine_strcmp_vlim(%rip), %ecx
 	jb .Lstrcmp_v_first
 .Lstrcmp_s_head:
-	/* Head (STRCMP-3, STRCMP-HEAD, D-4.38): the AVX2 head below in SSE2, as four 16-byte blocks
-	 * (both loads movdqu; the zero vector from the aligned .rodata constant). Each later block's
-	 * stop is settled with its offset in the displacement, sharing the head's returns.
-	 * Page test per string (PERF-STRCMP-LOOP): the 65 bytes from one before the start stay in
-	 * one page iff that byte's page offset is at most 4031 (8 instructions; the bit-12 XOR of
-	 * both ends for both strings took 9). NULL (offset 4095) and page-aligned starts fail it.
-	 * ecx = (a - 1) & 4095 from the entry. On the AVX2 level only a near its page end (or NULL)
-	 * comes here: this head and the SSE2 steps serve it (SSE2 runs on every level, as after
-	 * strchr's AVX2 head), at no more instructions than the AVX2 slow path took. */
+	/* SSE2 head (D-4.38): four 16-byte unaligned blocks sharing returns via displacement offsets.
+	 * Page test per string: 65 bytes from `(p - 1)` stay in one page iff `((p - 1) & 4095) <= 4031`
+	 * (NULL wraps to 4095 and page-aligned starts fail into the slow-path NULL checks).
+	 * ecx = (a - 1) & 4095 carried from entry. */
 	cmpl $4031, %ecx
 	ja .Lstrcmp_start
 	leal -1(%rsi), %edx
@@ -3780,10 +3688,8 @@ niji_machine_strcmp:
 	leal 48(%rdx), %eax
 	jmp .Lstrcmp_rescan
 .Lstrcmp_head_miss:
-	/* Bytes 0-63 equal and not NUL: the general steps go on at 64 (their page test first).
-	 * Going straight to the groups here instead was measured (PERF-STRCMP-NONAVX2): -9
-	 * instructions at a stop near 256 but +16 at a stop in bytes 64-127, so the four tested
-	 * blocks stay. */
+	/* Bytes 0-63 equal and not NUL: continue at 64 through the general steps (four tested blocks
+	 * before the 64-byte groups keep 64-127 B stops fast). */
 	pxor %xmm0, %xmm0
 	movl $64, %eax
 	jmp .Lstrcmp_top
@@ -3801,8 +3707,8 @@ niji_machine_strcmp:
 	incl %ecx
 	jmp .Lstrcmp_group
 .Lstrcmp_start:
-	/* S6 NULL tests (STRCMP-HEADNULL): the head's page window starts one byte before each
-	 * string, so NULL and page-aligned starts always come here first. */
+	/* Explicit NULL checks: the head's page window starts one byte before each string, so NULL
+	 * and page-aligned starts always reach here first. */
 	testq %rdi, %rdi
 	je niji_hot_strcmp_null
 	testq %rsi, %rsi
@@ -3826,7 +3732,7 @@ niji_machine_strcmp:
 	testl %edx, %edx
 	jnz .Lstrcmp_found
 	/* Blocks 1-3 carry their offset in the displacement and settle through .Lstrcmp_found16/
-	 * 32/48 (PERF-STRCMP-LOOP): one add per pass instead of four, never more per stop. */
+	 * 32/48 (one add per pass instead of four). */
 	movdqu 16(%rdi,%rax), %xmm1
 	movdqu 16(%rsi,%rax), %xmm2
 	pcmpeqb %xmm1, %xmm2
@@ -3872,9 +3778,8 @@ niji_machine_strcmp:
 	movdqu 48(%rsi,%rax), %xmm8
 	pcmpeqb %xmm7, %xmm8
 	pminub %xmm7, %xmm8
-	/* The fold is a tree in place (3 instructions per group): blocks 1 and 3 keep their
-	 * minima (xmm4, xmm8), and a's blocks 0 and 2 stay in xmm1 and xmm5 for .Lstrcmp_locate.
-	 * A copy that kept all four (PERF-STRCMP-NONAVX2 run 1) cost one instruction per group. */
+	/* In-place tree fold (3 instructions per group): blocks 1 and 3 keep their minima (xmm4,
+	 * xmm8), and a's blocks 0 and 2 stay in xmm1 and xmm5 for .Lstrcmp_locate. */
 	pminub %xmm4, %xmm2
 	pminub %xmm8, %xmm6
 	pminub %xmm6, %xmm2
@@ -3887,13 +3792,9 @@ niji_machine_strcmp:
 	jnz .Lstrcmp_group
 	jmp .Lstrcmp_gtop
 .Lstrcmp_locate:
-	/* The group holds the index: blocks in order, first stop wins. Blocks 1 and 3 from the
-	 * kept minima; blocks 0 and 2 from a's kept bytes and b's block read once more (the fold
-	 * overwrote them). PERF-STRCMP-NONAVX2-3: 9 instructions to the settle for a stop in
-	 * block 0, 14 / 22 / 27 in blocks 1 / 2 / 3 (the old four-block re-read loop: 11, 22,
-	 * 33, 44; the 64-bit mask of run 1: 17 everywhere); PERF-STRCMP-LOOP moved the offsets
-	 * into the displacement and .Lstrcmp_found16/32/48: 9 / 14 / 21 / 25. If a writer removed
-	 * it meanwhile, go on after the group; the settle rescans a stop a writer moved. */
+	/* Group holds a stop: check blocks 0..3 in order (blocks 1 and 3 from kept minima; blocks 0
+	 * and 2 from a's kept registers and re-read b) and settle via .Lstrcmp_found{16,32,48}. If a
+	 * concurrent writer cleared the difference, resume after the group; settle rescans if moved. */
 	movdqu (%rsi,%rax), %xmm2
 	pcmpeqb %xmm1, %xmm2
 	pminub %xmm1, %xmm2
@@ -3938,8 +3839,8 @@ niji_machine_strcmp:
 	cmova %edx, %ecx
 	subl $4032, %ecx
 	jbe .Lstrcmp_blocks
-	/* Above offset 4080 the 16-byte block steps back to end at the page end (as in the AVX2
-	 * steps below, STRCMP-2); single bytes only when i is below the step. */
+	/* Above offset 4080, step back so the 16-byte block ends at the page end (as in the AVX2
+	 * steps below); fall back to single bytes only when i is below the step. */
 	subl $48, %ecx
 	jbe .Lstrcmp_one
 	cmpq %rcx, %rax
@@ -3996,8 +3897,7 @@ niji_machine_strcmp:
 	ret
 .Lstrcmp_rescan:
 	jmp niji_machine_strcmp_rescan
-	/* strcmp's AVX2 first block (TIMING-COV-STRCMP-SHORT-AVX2): the entry's branch target, see
-	 * niji_machine_strcmp. */
+	/* strcmp AVX2 first block (entry branch target); see niji_machine_strcmp. */
 	.p2align 4
 .Lstrcmp_v_first:
 	leal -1(%rsi), %edx
@@ -4016,8 +3916,8 @@ niji_machine_strcmp:
 	jne .Lstrcmp_v_ret_head_differ
 	testl %eax, %eax
 	jnz .Lstrcmp_v_head_rescan
-	/* The first block's returns ran only VEX.128 instructions, which zero the upper halves of
-	 * what they write: no vzeroupper (STRCMP-3, D-4.38; a caller that came in clean leaves clean). */
+	/* First-block returns run only VEX.128 instructions (zeroing upper halves of written regs),
+	 * so no vzeroupper is needed (D-4.38). */
 .Lstrcmp_v_ret_head_equal:
 	ret
 .Lstrcmp_v_ret_head_differ:
@@ -4029,31 +3929,16 @@ niji_machine_strcmp:
 	movl %edx, %eax
 	jmp .Lstrcmp_v_rescan
 .Lstrcmp_avx2:
-	/* AVX2 (scan level 1): the same steps with 32-byte blocks and VEX encoding throughout
-	 * (no legacy-SSE transition); vzeroupper before each return that ran a 256-bit instruction.
-	 * Every return is labelled .Lstrcmp_v_ret_<path> (SSE2: .Lstrcmp_ret_<path>): the ymm test
-	 * in machine_scanners.rs reads these labels and needs a case for each.
+	/* AVX2 path (scan level 1; D-4.38): VEX-encoded throughout, emitting vzeroupper before every
+	 * return that executed 256-bit instructions. Every return is labelled `.Lstrcmp_v_ret_<path>`
+	 * (SSE2: `.Lstrcmp_ret_<path>`), required by the upper-YMM test in machine_scanners.rs.
 	 *
-	 * Head (STRCMP-2, STRCMP-HEAD; D-4.38): 16-byte VEX.128 blocks at the strings' starts and at
-	 * 16, with no index register, settle most calls (equal strings and differences in bytes
-	 * 0-31) and return without vzeroupper (a 32-byte first block cost ~5 cycles more per short
-	 * call on Zen 1: 256-bit uops plus vzeroupper). Then 32-byte blocks at 32, 64 and 96, returning
-	 * through the 256-bit returns below. Later blocks settle their stop with the offset in the
-	 * displacement. One page test, exact for the first 128 bytes (STRCMP-MIX), over the 128 bytes and
-	 * the byte before them (NULL and page-aligned starts fail it and meet the NULL tests,
-	 * STRCMP-HEADNULL): a range crosses a page iff bit 12
-	 * differs between its first and last byte (the OR of the two offsets misjudged about 1 in 5
-	 * random pairs, an unpredictable branch). The zero vector comes from memory; the equal
-	 * return gives a's byte (0) as the answer. A miss goes on at index 128 through the general
-	 * page test: the blocks keep their positions relative to the strings' starts (32-byte
-	 * blocks at 16 + 32k split cache lines for aligned strings, measured slower on Zen 1 host), and
-	 * the 16-byte head that restarted at 0 cost 14 instructions more for every stop past 15.
-	 * The test is per string (PERF-STRCMP-LOOP): the 129 bytes from one before the start stay
-	 * in one page iff that byte's page offset is at most 3967 (8 instructions, the XOR form 9). */
-	/* Each block's "no stop" test is the bsf itself (ZF set when the mask is empty; the register is
-	 * not read on that path): one instruction fewer per block passed (PERF-STRCMP-MIX).
-	 * The page tests and the first 16-byte block are at the entry (TIMING-COV-STRCMP-SHORT-AVX2:
-	 * a's test is the level test, strcmp_vlim); the head goes on here. */
+	 * Head: two 16-byte VEX.128 blocks at 0 and 16 (return without vzeroupper), then 32-byte
+	 * blocks at 32, 64, and 96, continuing at index 128 on a miss. Per-string page test checks
+	 * `((p - 1) & 4095) <= 3967` (covers 129 bytes from p - 1, sending NULL and page-aligned
+	 * starts to the slow-path NULL checks). */
+	/* Each block's "no stop" check uses bsf's ZF directly. Entry ran the page tests and first
+	 * 16-byte block; the remaining head blocks continue here. */
 .Lstrcmp_v_head16:
 	vmovdqu 16(%rdi), %xmm1
 	vpcmpeqb 16(%rsi), %xmm1, %xmm2
@@ -4087,9 +3972,7 @@ niji_machine_strcmp:
 	leal 32(%rdx), %eax
 	jmp .Lstrcmp_v_rescan
 .Lstrcmp_v_head64:
-	/* STRCMP-MIX (D-4.38): the head's page test covers 128 bytes, so the blocks at 64 and 96 need
-	 * no page test of their own (was: the general steps' offset test at 64, which misjudged about
-	 * 1 in 5 random pairs - an unpredictable branch for every string of 64-127 bytes). */
+	/* Head's 128-byte page test covers blocks at 64 and 96 directly (D-4.38), with no extra page check. */
 	vmovdqu 64(%rdi), %ymm1
 	vpcmpeqb 64(%rsi), %ymm1, %ymm2
 	vpminub %ymm1, %ymm2, %ymm2
@@ -4127,8 +4010,8 @@ niji_machine_strcmp:
 	movl $128, %eax
 	jmp .Lstrcmp_v_top
 .Lstrcmp_v_start:
-	/* S6 NULL tests (STRCMP-HEADNULL): the head's page window starts one byte before each
-	 * string, so NULL and page-aligned starts always come here first. */
+	/* Explicit NULL checks: the head's page window starts one byte before each string, so NULL
+	 * and page-aligned starts always reach here first. */
 	testq %rdi, %rdi
 	je niji_hot_strcmp_null
 	testq %rsi, %rsi
@@ -4177,8 +4060,8 @@ niji_machine_strcmp:
 	jnz .Lstrcmp_v_group
 	jmp .Lstrcmp_v_top
 .Lstrcmp_v_locate:
-	/* The group holds the index: the two blocks' min vectors are still in ymm2 and ymm4, so
-	 * their masks form one 64-bit mask (no second read, no branch on the half; STRCMP-2). */
+	/* Group holds a stop: ymm2 and ymm4 hold both blocks' min vectors, forming one 64-bit mask
+	 * without reloading or branching per half. */
 	vpcmpeqb %ymm0, %ymm2, %ymm2
 	vpcmpeqb %ymm0, %ymm4, %ymm4
 	vpmovmskb %ymm2, %edx
@@ -4189,12 +4072,9 @@ niji_machine_strcmp:
 	addq %rdx, %rax
 	jmp .Lstrcmp_v_settle
 .Lstrcmp_v_blocks4:
-	/* PARITY-STRCMP-AVX2: from .Lstrcmp_v_top with both offsets at most 3968, four tested blocks
-	 * (a stop in them costs what it did in the two blocks and the 64-byte group, or less), then
-	 * (3968 - offset) / 128 groups of 128 bytes, all inside both pages: 22 instructions per 128
-	 * bytes against 28 in the 64-byte groups. The 0-127 bytes left before a page end go through
-	 * .Lstrcmp_v_top again. The first page of a call that came through .Lstrcmp_v_start keeps
-	 * the 64-byte groups (a stop at 64-383 there costs up to 11 fewer). */
+	/* From .Lstrcmp_v_top with both offsets <= 3968: four tested 32-byte blocks, then
+	 * `(3968 - offset) / 128` groups of 128 bytes inside both pages (22 instructions per 128 B).
+	 * Remaining 0-127 B before a page end re-enter .Lstrcmp_v_top. */
 	vmovdqu (%rdi,%rax), %ymm1
 	vpcmpeqb (%rsi,%rax), %ymm1, %ymm2
 	vpminub %ymm1, %ymm2, %ymm2
@@ -4277,7 +4157,7 @@ niji_machine_strcmp:
 	addq %rdx, %rax
 	jmp .Lstrcmp_v_settle
 .Lstrcmp_v_top:
-	/* As .Lstrcmp_top, with the 128-byte groups behind four tested blocks (PARITY-STRCMP-AVX2):
+	/* As .Lstrcmp_top, with 128-byte groups behind four tested blocks:
 	 * the OR of the two offsets at most 3968 proves 128 bytes fit in both pages. Above it the
 	 * exact test goes on to the two blocks and 64-byte groups when 64 bytes fit. */
 	leal (%rdi,%rax), %ecx
@@ -4295,7 +4175,7 @@ niji_machine_strcmp:
 	cmova %edx, %ecx
 	subl $4032, %ecx
 	jbe .Lstrcmp_v_blocks
-	/* Near a page end (STRCMP-2): one 32-byte block. Up to offset 4064 it starts at i; above,
+	/* Near a page end: one 32-byte block. Up to offset 4064 it starts at i; above,
 	 * it steps back by k = offset - 4064 so that it ends exactly at that page's end. Bytes
 	 * i-k..i-1 were already found equal and not NUL, so the first stop in the block is still
 	 * the first at or after i (a writer's change there is a stop this call read); the other
@@ -4348,8 +4228,8 @@ niji_machine_strcmp:
 .Lstrcmp_v_rescan:
 	jmp niji_machine_strcmp_v_rescan
 	.size niji_machine_strcmp, .-niji_machine_strcmp
-	/* VALGRIND-STRING-REDIRECT: the entry names share the kernel's size (memcheck passes over a
-	 * function symbol of size 0, and `strcmp` went unreplaced). */
+	/* Entry aliases share the kernel's size so valgrind memcheck redirects them (size-0 symbols
+	 * are skipped; D-X.154). */
 	.size niji_machine_strcmp_entry, .-niji_machine_strcmp_entry
 #ifdef NIJI_EXPORT
 	.size strcmp, .-strcmp
@@ -4386,8 +4266,8 @@ niji_machine_strcmp_rescan_count:
 	ret
 	.size niji_machine_strcmp_rescan_count, .-niji_machine_strcmp_rescan_count
 
-/* struct niji_strdiff niji_machine_strdiff(const char *a, const char *b) (STRCOLL-2,
- * STRCOLL-4; D-4.37): in rax the first index i at which a[i] != b[i] or a[i] is the terminator
+/* struct niji_strdiff niji_machine_strdiff(const char *a, const char *b) (D-4.37): in rax the
+ * first index i at which a[i] != b[i] or a[i] is the terminator
  * (so the strings share the i bytes before it, none of them a terminator); in rdx a value that
  * is nonzero iff one of a[0..=i] has bit 7 set (strcoll's "prefix is ASCII" test, from the
  * blocks already loaded). SSE2 only (every x86-64; strcoll's prefixes are short).
@@ -4400,8 +4280,8 @@ niji_machine_strcmp_rescan_count:
  * and b + i only while the larger page offset of the two is at most 4080, so both loads stay in
  * the pages holding a[i] and b[i], which are readable (every byte before i is shared and not a
  * terminator). Above 4080 one byte is compared, then the offsets are taken again. At
- * .Lstrdiff_top, edx = the number of whole blocks before either page ends. The first block is
- * entered with a cheaper sufficient test (STRCOLL-4): (a | b) & 4095 is at least each page
+ * .Lstrdiff_top, edx = the number of whole blocks before either page ends. The first block
+ * uses a sufficient test: (a | b) & 4095 is at least each page
  * offset, so at most 4080 means both are; otherwise .Lstrdiff_top decides. In a block, lane k
  * is zero in min(a, a == b ? 0xFF : 0) iff the bytes differ or a's byte is the terminator.
  *
@@ -4472,7 +4352,7 @@ niji_machine_strdiff:
 	.size niji_machine_strdiff, .-niji_machine_strdiff
 
 /* uint64_t niji_machine_clean_upper_call(int (*f)(const char *, const char *), const char *a,
- * const char *b, int *result) (STRCMP-3 selftest, D-4.38): vzeroupper, f(a, b) with no other code
+ * const char *b, int *result) (selftest, D-4.38): vzeroupper, f(a, b) with no other code
  * in between, its result stored at *result, and the OR of the upper halves of ymm0..ymm15 returned:
  * 0 = f left no upper state behind (a caller that came in clean leaves clean). AVX2 only.
  * niji_machine_ymm15_dirty_cmp is its positive control: it sets ymm15 to all ones, returns 0. */
@@ -4561,8 +4441,8 @@ niji_machine_strcmp_rescans:
 	.zero 8
 	.section .text.niji_machine_ymm15_dirty_cmp,"ax",@progbits
 
-/* size_t niji_machine_env_find(const char *const *env, const char *name, size_t len)
- * (PJ-8): the address of the first entry of the NULL-terminated array env (0 = no array)
+/* size_t niji_machine_env_find(const char *const *env, const char *name, size_t len):
+ * address of the first entry of the NULL-terminated array env (0 = no array)
  * that is name's len bytes followed by '=', or 0. One pass over the array: an entry whose
  * first byte differs from name's (from '=' when len is 0) is passed over after that byte.
  *
@@ -4571,13 +4451,10 @@ niji_machine_strcmp_rescans:
  * compare (it can match no byte of a name). Contract: name's len bytes hold no NUL (the
  * callers pass a measured C string or a slice checked for one).
  *
- * Word compare (TINY-HOT): once byte 0 matched, the entry's first 8 bytes are compared as one
- * masked word with "name=" (its first min(len + 1, 8) bytes, precomputed in r10/r11 at entry),
- * when the 8-byte load stays inside the entry's page (an aligned page is mapped whole; bytes
- * past the entry's NUL are masked off or differ from the name, which holds no NUL in its len
- * bytes and ends in '='). Entries that share a prefix with the name (BENCHVARxx vs BENCHNOPE)
- * now cost one load instead of a byte loop. A page-crossing entry takes the byte loop. The
- * name's word is loaded the same way, or built byte by byte when it would cross its page. */
+ * Word compare: once byte 0 matches, compares the first 8 bytes as a masked word against
+ * "name=" (precomputed in r10/r11) when the 8-byte load stays in the entry's page (bytes past
+ * NUL are masked off or differ from the NUL-free name). Page-crossing entries use the byte
+ * loop; the name word is built byte-by-byte if it would cross a page. */
 	.section .text.niji_machine_env_find,"ax",@progbits
 	.globl niji_machine_env_find
 	.type niji_machine_env_find, @function
@@ -4612,7 +4489,7 @@ niji_machine_env_find:
 	shlq $8, %r11
 	orq $0xff, %r11
 .Lenv_top:
-	/* Four slots per pass (ENV-SCAN): each slot is loaded once, tested against NULL before
+	/* Four slots per pass: each slot is loaded once, tested against NULL before
 	 * anything is read through it, and its first byte compared; the next slot is read only
 	 * after this one was not the terminator. 5.5 instructions per entry that differs at
 	 * byte 0. */
@@ -4702,12 +4579,11 @@ niji_machine_env_find:
 	.size niji_machine_env_find, .-niji_machine_env_find
 	.section .text.niji_machine_env_slot,"ax",@progbits
 
-/* struct niji_env_slot niji_machine_env_slot(const char *const *env, const char *name, size_t len)
- * (ENVIRON-SMALL-CYCLE): niji_machine_env_find's scan, answering also where it stopped.
- * rax = the entry found (0: none, as env_find); rdx = the address of its slot, or on a miss
- * the address of the array's NULL slot (0 when env is 0). setenv/putenv/unsetenv need the
- * slot index (to store into it) and, on a miss, the entry count (to append): both used to cost
- * a second pass over the pointers. A separate copy (.Lens_*) so env_find (getenv's scanner)
+/* struct niji_env_slot niji_machine_env_slot(const char *const *env, const char *name, size_t len):
+ * niji_machine_env_find's scan, also returning the stop slot. rax = entry found (0: none);
+ * rdx = address of its slot, or the terminating NULL slot on a miss (0 when env is 0),
+ * giving setenv/putenv/unsetenv the slot index and entry count in one pass. Kept as a separate
+ * copy (.Lens_*) so env_find (getenv's scanner)
  * keeps its exact instructions; the loop, the word compare and the byte loop are the same,
  * with the same contract (name's len bytes hold no NUL). The miss exits note which of the four
  * slots of the pass held the NULL. */
@@ -4843,7 +4719,7 @@ niji_machine_env_slot:
 	jmp .Lens_name_word
 	.size niji_machine_env_slot, .-niji_machine_env_slot
 
-/* ERMS copy and fill (OD-C2 b): `rep movsb` / `rep stosb`. Rust calls them only for disjoint,
+/* ERMS copy and fill: `rep movsb` / `rep stosb`. Rust calls them only for disjoint,
  * validated regions above the measured threshold, and only when CPUID reports ERMS. */
 	.section .text.niji_machine_copy_erms,"ax",@progbits
 
@@ -4861,8 +4737,8 @@ niji_machine_copy_erms:
 /* void *niji_machine_copy_erms_a64(void *dst, const void *src, size_t n): n >= 64, disjoint;
  * returns dst. The first 64 bytes go with four unaligned SSE2 moves, then `rep movsb` copies the
  * rest from the next 64-byte-aligned destination (h = -dst & 63 bytes in; h = 0 when aligned,
- * the head store is then rewritten). MEMCPY-POLICY-2: rep movsb from a misaligned destination
- * lost 1.8x on Broadwell, aligned it won (D-4.14). */
+ * the head store is then rewritten). Aligning the destination to 64 bytes avoids misaligned
+ * `rep movsb` slowdowns (D-4.14). */
 	.section .text.niji_machine_copy_erms_a64,"ax",@progbits
 	.globl niji_machine_copy_erms_a64
 	.type niji_machine_copy_erms_a64, @function
@@ -4900,7 +4776,7 @@ niji_machine_fill_erms:
 	ret
 	.size niji_machine_fill_erms, .-niji_machine_fill_erms
 
-/* AVX2 copy and move (owner ruling 2026-10-05, D-4.14, PJ-7; overlap MEM-BULK). Rust calls it only
+/* AVX2 copy and move (D-4.14). Rust calls it only
  * when the CPU has AVX2 and the OS saves the YMM state (`boundary::cpu`), for validated regions of
  * at least 128 bytes (AVX2_COPY_MIN); they may overlap (memmove).
  *
@@ -4998,9 +4874,8 @@ niji_machine_move_avx2:
 
 	/* Backward: r10 walks the destination down from its last 32-byte boundary, the loads at
 	 * r10 + (src - dst): 128-byte steps while more than 128 bytes are left below r10, then 32-byte
-	 * steps while more than 32 are left; the held head covers the rest. No held 128-byte head
-	 * block here (TIMING-N100-MEMMOVE-4K-REGRESS): on the N100 (Gracemont) it made a 4 KiB
-	 * backward copy 17% slower, overlapping or not, at no gain at 1, 16 or 64 KiB. */
+	 * steps while more than 32 are left; the held head covers the rest. Omits a held 128-byte
+	 * head block to avoid Gracemont-class backward-copy regressions at 4 KiB. */
 .Lcpy_back:
 	leaq (%rdi,%rdx), %r10
 	leal -1(%r10), %ecx
@@ -5043,7 +4918,7 @@ niji_machine_move_avx2:
 	.size niji_machine_move_avx2, .-niji_machine_move_avx2
 	.section .text.niji_machine_move_sse2,"ax",@progbits
 
-/* SSE2 move (MEM-FALLBACK, D-4.14 Amendment MEM-FALLBACK): the AVX2 copy above in 16-byte vectors,
+/* SSE2 move (D-4.14): the AVX2 copy above in 16-byte vectors,
  * for CPUs without AVX2 (SSE2 is the x86-64 baseline). The same rules: the first and last 16
  * bytes are loaded before anything is stored and written last; between them, whole 16-byte
  * vectors go to 16-byte-aligned destination addresses (eight per step, then one at a time), each
@@ -5168,7 +5043,7 @@ niji_machine_move_sse2:
 	ret
 	.size niji_machine_move_sse2, .-niji_machine_move_sse2
 
-/* AVX2 fill (MEM-FALLBACK): for AVX2 CPUs where `rep stosb` is not chosen (no ERMS, e.g. Zen 1, or
+/* AVX2 fill: for AVX2 CPUs where `rep stosb` is not chosen (no ERMS, e.g. Zen 1, or
  * below the threshold). The first 32 bytes as one unaligned vector, then four 32-byte-aligned
  * vectors per step from the first 32-byte boundary above dst while a whole step fits, then the
  * last 128 bytes as four unaligned vectors ending at the end (they may overlap stored bytes: every
@@ -5180,8 +5055,8 @@ niji_machine_move_sse2:
 	.section .text.niji_machine_fill_avx2,"ax",@progbits
 	.globl niji_machine_fill_avx2
 	.type niji_machine_fill_avx2, @function
-	/* The hidden second label: the `memset` entry (machine/fold.S, MEMSET-4K-3) tail-jumps here
-	 * directly (no PLT hop through the exported name), after its NULL test and AVX2 flag test. */
+	/* Hidden second label: `memset` (machine/fold.S) tail-jumps here directly (no PLT hop)
+	 * after its NULL test and AVX2 flag test. */
 	.globl niji_machine_fill_avx2_entry
 	.hidden niji_machine_fill_avx2_entry
 	.type niji_machine_fill_avx2_entry, @function
@@ -5198,12 +5073,10 @@ niji_machine_fill_avx2:
 	leaq -128(%r9), %r10			/* the last 128 bytes start here (n >= 128: not below dst) */
 	cmpq %r10, %rcx
 	ja .Lfill_ends
-	/* MEMSET-4K-LOOP: k = (r10 - rcx) / 128 + 1 whole steps; rdx = the end of the last one, rcx the
-	 * negative offset -128 * k from it, so the loop counts rcx up to zero (one add, one branch).
-	 * STRING-KERNELS-ZEN1-MID-2: rdx (n is no longer needed) as the base and an 8-bit immediate
-	 * keep the loop at 29 bytes (two-byte VEX prefixes; r11 needed three), so from a 16-byte
-	 * aligned label its fused sub/jnz neither crosses nor ends on a 32-byte boundary and the JCC
-	 * padding (D-4.67) puts no NOP inside the loop (it had one per 128 bytes). */
+	/* k = (r10 - rcx) / 128 + 1 whole steps; rdx = end of last step, rcx = -128 * k counting up
+	 * to zero (one add, one branch). Using rdx as base (two-byte VEX prefixes) and an 8-bit
+	 * immediate keeps the 16-byte aligned loop at 29 bytes so its fused sub/jnz does not hit a
+	 * 32-byte JCC boundary (D-4.67). */
 	movq %r10, %rdx
 	subq %rcx, %rdx
 	andq $-128, %rdx
@@ -5226,7 +5099,7 @@ niji_machine_fill_avx2:
 	ret
 	.size niji_machine_fill_avx2, .-niji_machine_fill_avx2
 
-/* SSE2 fill (MEMSET-4K-SSE2): the AVX2 fill's shape with 16-byte vectors, for CPUs (or the
+/* SSE2 fill: the AVX2 fill's shape with 16-byte vectors, for CPUs (or the
  * hwcaps=-AVX2 level) without the AVX2 kernel: the first 16 bytes as one unaligned vector, then
  * eight 16-byte-aligned vectors per step from the first 16-byte boundary above dst while a whole
  * step fits, then the last 128 bytes as eight unaligned vectors ending at the end (overlap is
@@ -5276,7 +5149,7 @@ niji_machine_fill_sse2:
 	.size niji_machine_fill_sse2, .-niji_machine_fill_sse2
 	.section .text.niji_machine_move_sse2,"ax",@progbits
 
-/* size_t niji_machine_casecmp_avx2(const char *a, const char *b, size_t n) (CASECMP-K1): the
+/* size_t niji_machine_casecmp_avx2(const char *a, const char *b, size_t n): the
  * first index i < n where a[i] and b[i] differ after folding the ASCII letters A-Z to a-z, or
  * where a[i] is NUL; n if there is none. AVX2 only (the caller runs it when the CPU and OS have
  * AVX2); 32 bytes of each string for the first step (short strings), then 64 per step. Bytes of 0x80 and above are not folded, so two such
@@ -5613,8 +5486,8 @@ niji_machine_casecmp_sse2:
 	.size niji_machine_casecmp_sse2, .-niji_machine_casecmp_sse2
 
 /* int niji_machine_casecmp_ord_avx2(const char *a, const char *b, size_t n, const void *loc) and
- * int niji_machine_casecmp_ord_sse2(const char *a, const char *b, size_t n, const void *loc)
- * (STRCASECMP-SHORT, STRCASECMP-SHORT-2): the answer of strcasecmp/strncasecmp (-1, 0 or 1) for
+ * int niji_machine_casecmp_ord_sse2(const char *a, const char *b, size_t n, const void *loc):
+ * ordering result of strcasecmp/strncasecmp (-1, 0 or 1) for
  * a locale loc whose case map is A-Z -> a-z below 0x80. Same proof obligation as the index
  * kernels (non-NULL, readable up to a NUL or n bytes, n != 0); loc is the caller's &Locale,
  * passed through untouched. The order is the order of the first n bytes after folding A-Z.
@@ -5623,7 +5496,7 @@ niji_machine_casecmp_sse2:
  * tail-jumps to niji_hot_casecmp_rest(a, b, n, loc, code) with rdi, rsi, rdx, rcx unchanged
  * and r8 = 2; r8 = 3 there is an index above n (never happens; the rest aborts).
  *
- * The AVX2 entry is one kernel (STRCASECMP-SHORT-2): the loop of niji_machine_casecmp_avx2
+ * The AVX2 entry is a single kernel: the loop of niji_machine_casecmp_avx2
  * (same steps, same page rule, same fold; after a 32-byte step, a bound at most 32 bytes on
  * takes another 32-byte step, not a 64-byte one); at the stop the two deciding bytes are read again with scalar loads and ordered in the same
  * call (no second call level); equal non-NUL bytes there mean a writer changed the text (open).
@@ -5634,17 +5507,11 @@ niji_machine_casecmp_sse2:
 	.type niji_machine_casecmp_ord_avx2, @function
 	.p2align 6
 niji_machine_casecmp_ord_avx2:
-	/* Head (PERF-STRCASECMP-AVX2): the first 32 bytes, with the fold's constants as memory
-	 * operands (no register set-up) and no bound test before a stop. The fold is the loop's:
-	 * t = x + 0x3f is A-Z iff not (t > -103).
-	 * A NULL a or b goes to the rest entry (the measured path answers it), so the caller's
-	 * kernel path tests neither.
-	 * Page test (TIMING-COV-STRCMP-SHORT-AVX2): per string, the 65 bytes from one before the
-	 * start lie in one page iff that byte's page offset is at most 4031; it covers both 32-byte
-	 * head blocks, so the second needs no test of its own. A NULL string (offset 4095) and a
-	 * page-aligned start fail it and meet the NULL tests (8 instructions where the NULL tests and
-	 * the or-test took 9, plus the second block's or-test, 5). Every start that fails it takes the
-	 * loop from offset 0 (one pair in about 32 of random starts). */
+	/* Head: first 32 bytes using memory-operand fold constants (`t = x + 0x3f` is A-Z iff not
+	 * `t > -103`) and no bound check before a stop. Per-string page test checks
+	 * `((p - 1) & 4095) <= 4031` (covering both 32-byte head blocks); NULL (4095) and
+	 * page-aligned starts fail into the explicit NULL checks, and near-page-end starts enter
+	 * the loop from offset 0. */
 	leal -1(%rdi), %r8d
 	andl $4095, %r8d
 	cmpl $4031, %r8d
@@ -5684,8 +5551,8 @@ niji_machine_casecmp_ord_avx2:
 	movl %r8d, %eax
 	jmp .Lcord_found_idx
 .Lcord_head_exact:
-	/* A start near a page end, page-aligned or NULL: the NULL tests, then the exact page test
-	 * (BENCH-CASECMP-ALIGN-2): a start at page offset 4032 or below has its 64 head bytes in its
+	/* Near page end, page-aligned, or NULL: run NULL checks, then exact page test: a start at
+	 * page offset <= 4032 has its 64 head bytes in its
 	 * page, so a page-aligned start (which fails the test from one byte before) takes the head
 	 * too, 9 instructions later, instead of the loop from 0. The others take the loop from 0. */
 	testq %rdi, %rdi
@@ -5702,8 +5569,8 @@ niji_machine_casecmp_ord_avx2:
 	jbe .Lcord_head
 	jmp .Lcord_generic
 .Lcord_head_next:
-	/* No stop in the first 32 bytes. A bound above 64 enters the loop at offset 32 (it needs
-	 * no bound test there). A bound of 64 or less (PERF-STRNCASECMP-64-AVX2) needs one more
+	/* No stop in the first 32 bytes. A bound > 64 enters the loop at offset 32 (no bound test
+	 * needed there). A bound <= 64 needs one more
 	 * 32-byte step and no loop (a bound of 32 or less is met in it: any stop is at 32 or above,
 	 * which answers 0): taken here with the
 	 * head's memory-operand constants (the head's page test covered the block at +32 in both
@@ -5860,7 +5727,7 @@ niji_machine_casecmp_ord_avx2:
 	orl $1, %eax
 	ret
 .Lcord_back:
-	/* A 32-byte block at rax would cross a page (BENCH-CASECMP-ALIGN-2): r8d, the larger page
+	/* A 32-byte block at rax would cross a page: r8d, the larger page
 	 * offset, is 4065-4095. Both strings back up by k = r8d - 4064 (1-31): the string at r8d
 	 * then ends its block at its page end, the other's block ends no later in its own page.
 	 * With rax >= k the block starts at or after both strings' starts (readable, and its first
@@ -5963,8 +5830,7 @@ niji_machine_casecmp_ord_avx2:
 	jmp niji_hot_casecmp_rest
 	.size niji_machine_casecmp_ord_avx2, .-niji_machine_casecmp_ord_avx2
 
-/* The SSE2 entry is one kernel too (PERF-STRCASECMP-SSE2; it was a wrapper calling
- * niji_machine_casecmp_sse2, then re-reading): the steps of the AVX2 entry with each 32 bytes
+/* Single-kernel SSE2 entry: the steps of the AVX2 entry with each 32 bytes
  * as two 16-byte blocks (the fold of niji_machine_casecmp_sse2: xmm12 = 0x25, xmm13 = 0x65,
  * xmm14 = 0x20, xmm15 = 0); the first step is 32 bytes, not 16 then 64, so a string under 32
  * bytes takes two blocks. Same page rule (the larger page offset <= 4064 reads 32 bytes, <= 4032
@@ -6167,7 +6033,7 @@ niji_machine_casecmp_ord_sse2:
 	jnz .Lcord2_open
 	ret
 .Lcord2_back:
-	/* A 32-byte block at rax would cross a page (BENCH-CASECMP-ALIGN-2): as the AVX2 entry's
+	/* A 32-byte block at rax would cross a page: as the AVX2 entry's
 	 * .Lcord_back, both strings back up by k = r8d - 4064 (1-31) when rax >= k (the block then
 	 * ends at the nearer page end and starts inside the text already passed); a start in the last
 	 * k bytes of a page (rax < k) takes byte steps. */
@@ -6220,7 +6086,7 @@ niji_machine_casecmp_ord_sse2:
 
 /* size_t niji_machine_pairscan(const void *h, size_t count, size_t off, int b0, int b1): the
  * first index i < count with h[i] == (unsigned char)b0 and h[i + off] == (unsigned char)b1, or
- * count (FIND-SEQ-AVX2: the candidate scan of a substring search, first and last byte of the
+ * count (candidate scan for substring search, first and last byte of the
  * needle, off = needle length - 1). Contract (the Rust caller `conv::find_slice` enforces it):
  * count >= 16 and [h, h + count + off) is readable. Every load lies inside that range: whole
  * blocks (32 bytes on AVX2 when count >= 32, else 16) at h + k and h + off + k with k + block <=
@@ -6305,7 +6171,7 @@ niji_machine_pairscan:
 	.size niji_machine_pairscan, .-niji_machine_pairscan
 
 /* size_t niji_machine_pairscan_ci(const void *h, size_t count, size_t off, int b0, int b1,
- * unsigned fl): `niji_machine_pairscan` with an ASCII case fold (STRSTR-FIND: the candidate
+ * unsigned fl): `niji_machine_pairscan` with an ASCII case fold (candidate
  * scan of strcasestr). Bit 0 of fl set: the haystack byte at i is OR-ed with 0x20 before the
  * compare with b0; bit 1: the same for the byte at i + off and b1. The caller passes b0/b1
  * already lowered and sets the bit only for an ASCII letter (so the OR-ed byte equals b exactly
@@ -6411,25 +6277,15 @@ niji_machine_pairscan_ci:
 	.size niji_machine_pairscan_ci, .-niji_machine_pairscan_ci
 
 /* const char *niji_machine_strchr(const char *s, int c) and
- * const char *niji_machine_strchrnul(const char *s, int c) (SHORT-1, D-4.35): one pass for the
- * first byte equal to (unsigned char)c or NUL (before SHORT-1 the exports measured the string,
- * then searched it: two passes). strchrnul returns that byte's address; strchr returns it if the
- * byte is c and NULL if it is the terminator (c == 0 finds the terminator). The caller (Rust,
- * strz::chr / chr_or_end) rejects NULL: here s != NULL. One test per 16 bytes: x ^ splat(c) is
- * zero where x == c, so min(x ^ splat(c), x) is zero exactly where x == c or x == 0.
- * Head: the aligned 16-byte block holding s (ALIGNED BLOCKS), its mask shifted right by s & 15;
- * then aligned 16-byte blocks up to a 64-byte boundary, then aligned 64-byte groups folded with
- * pminub (one branch per 64 bytes); a group with a hit is searched again block by block.
- * SAFETY (D-4.14 page rule): every load is an aligned 16-byte block (or a 64-byte aligned
- * group) whose first byte is s's block or follows bytes that were neither c nor NUL, so the
- * string reaches it; an aligned block or group never spans two pages. SSE2 only (the baseline):
- * no AVX state, no scan-level test. strchr settles from the byte at the answer: c returns it,
- * NUL gives NULL, anything else means a writer changed it after the scan, and the scan resumes
- * after it (so every answer comes from bytes the call read, D-4.21).
- * DIRECT ENTRIES (STR-CHR-CMP-SHORT): `strchrnul`, `strchr` and `index` in the products are these
- * kernels, with no Rust wrapper. The head's page test takes (s - 1) & 4095 below
- * niji_machine_rshort_mask, which a NULL s never passes; the slow path tests s for NULL and
- * tail-jumps to `niji_hot_strchr_null` (the S6 abort) before any read. */
+ * const char *niji_machine_strchrnul(const char *s, int c) (D-4.35): single-pass scan for the
+ * first byte equal to (unsigned char)c or NUL (`strchrnul`, `strchr`, and `index` under
+ * NIJI_EXPORT). `min(x ^ splat(c), x)` is zero iff `x == c` or `x == 0`.
+ *
+ * Fast heads check `(s - 1) & 4095` against `niji_machine_rshort_mask` (NULL wraps to 4095 and
+ * enters the slow path's NULL check -> `niji_hot_strchr_null`). Aligned SSE2 body scans aligned
+ * 16-byte blocks up to a 64-byte boundary, then 64-byte pminub-folded groups (D-4.14 page rule:
+ * aligned loads never cross pages). `strchr` verifies the hit byte (or compares from one load in
+ * the head) so answers always come from bytes read by this call (D-4.21). */
 	.section .text.niji_machine_strchrnul,"ax",@progbits
 	.hidden niji_hot_strchr_null  /* crates/boundary/src/posix/s04_strings.rs */
 	.globl niji_machine_strchrnul
@@ -6441,7 +6297,7 @@ niji_machine_strchrnul:
 	.type strchrnul, @function
 strchrnul:
 #endif
-	/* SMALL-STR head (D-4.45): on the AVX2 level with [s, s + 64) inside s's page, two unaligned
+	/* Short-string head (D-4.45): on AVX2 with [s, s + 64) inside s's page, two unaligned
 	 * 32-byte blocks, each loaded ONCE and compared with c and with zero from that register (the
 	 * answer comes from the bytes this call read, D-4.21). SAFETY: both loads lie in s's page. A
 	 * miss in both continues in the SSE2 scan from s + 64 (every byte before it was neither c nor
@@ -6479,21 +6335,18 @@ strchrnul:
 	addq $64, %rdi
 	xorl %r11d, %r11d
 	jmp .Lschr_body
-	/* TIMING-COV-STRSCAN-FRONTEND-SSE2 (D-4.59): the AVX2 level's page-end and NULL calls, placed
-	 * before the head so the head's `jae` to it is a 2-byte backward branch (a 6-byte forward one
-	 * before): the head's first 32-byte window then holds its first load too. */
+	/* AVX2 page-end and NULL fallback placed before the head (D-4.59) so the head's `jae` is a
+	 * 2-byte backward branch, keeping the first load inside the first 32-byte fetch window. */
 .Lschrnul_snull:
 	testq %rdi, %rdi
 	jz niji_hot_strchr_null
 	xorl %r11d, %r11d
 	jmp .Lschr_body
-	/* TIMING-IVB-STRSCAN-DISPATCH: the entry's one taken branch lands here, on a 32-byte boundary
-	 * (the padding follows the jmp above and never runs): no second mask test, no second taken
-	 * branch before the SSE2 head (measured on an Ivy Bridge host: the decoded-uop cache delivers
-	 * one 32-byte window per cycle and a taken branch ends that cycle's delivery). */
+	/* Entry's branch target on a 32-byte boundary (padding after jmp never executes): enters the
+	 * SSE2 head without a second mask test or taken branch. */
 	.p2align 5
 .Lschrnul_pre:
-	/* PERF-STRCHR-NONAVX2: ecx = (s - 1) & 4095 >= rshort_mask here (4032 on the AVX2 level), so
+	/* ecx = (s - 1) & 4095 >= rshort_mask here (4032 on AVX2), so
 	 * ecx < 4032 means the SSE2 level AND [s, s + 64) inside s's page (page offset 1..4032; a NULL
 	 * s gives 4095): one compare is both tests. On the AVX2 level ecx >= 4032 always holds here,
 	 * so that level's page-end and NULL calls go to .Lschrnul_snull (the NULL test, then the
@@ -6518,8 +6371,8 @@ strchrnul:
 	jz .Lschrnul_s16
 	leaq (%rdi,%rdx), %rax
 	ret
-	/* TIMING-COV-STRSCAN-SHORT-IVB (D-4.68): block 2 falls through into block 3 on a miss and
-	 * leaves on a hit to its out-of-line tail (.Lschrnul_t32), as strchr's (.Lschr_t32). */
+	/* Block 2 falls through into block 3 on a miss and leaves on a hit to `.Lschrnul_t32` (D-4.68),
+	 * matching strchr's `.Lschr_t32`. */
 .Lschrnul_s16:
 	movdqu 16(%rdi), %xmm1
 	movdqa %xmm1, %xmm2
@@ -6561,7 +6414,7 @@ strchrnul:
 	ret
 	.size niji_machine_strchrnul, .-niji_machine_strchrnul
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as strcmp. */
+	/* Entry aliases share the kernel's size for valgrind memcheck redirection (D-X.154). */
 	.size strchrnul, .-strchrnul
 #endif
 	.section .text.niji_machine_strchr,"ax",@progbits
@@ -6578,12 +6431,12 @@ strchr:
 	.type index, @function
 index:
 #endif
-	/* SMALL-STR head (D-4.45): on the AVX2 level with [s, s + 64) inside s's page, two unaligned
+	/* Short-string head (D-4.45): on AVX2 with [s, s + 64) inside s's page, two unaligned
 	 * 32-byte blocks, each loaded ONCE and compared with c and with zero from that register (the
 	 * answer comes from the bytes this call read, D-4.21). SAFETY: both loads lie in s's page. A
 	 * miss in both continues in the SSE2 scan from s + 64 (every byte before it was neither c nor
 	 * NUL). */
-	/* strchr (STRCHR-SHORT): one mask of c-or-NUL; its first bit is the deciding byte (none: the
+	/* strchr: one mask of c-or-NUL; its first bit is the deciding byte (none: the
 	 * next block). That byte is c (c's own mask has the bit: return it; c == 0 finds the
 	 * terminator) or the NUL (NULL). A miss costs what a hit costs. */
 	leal -1(%rdi), %ecx
@@ -6634,12 +6487,12 @@ index:
 	testq %rdi, %rdi
 	jz niji_hot_strchr_null
 	jmp .Lschr_pre1
-	/* TIMING-IVB-STRSCAN-DISPATCH: the entry's one taken branch lands here, 32-byte aligned (as
+	/* Entry's branch target, 32-byte aligned (as
 	 * strchrnul's .Lschrnul_pre); the AVX2 level's page-end and NULL calls leave at the compare
 	 * to .Lschr_snullchk. */
 	.p2align 5
 .Lschr_pre:
-	/* PERF-STRCHR-NONAVX2: strchrnul's SSE2 head (one compare: SSE2 level and [s, s + 64) in s's
+	/* SSE2 head as in strchrnul (one compare: SSE2 level and [s, s + 64) in s's
 	 * page; four unaligned blocks, SAFETY as there). Each block's c lanes and NUL lanes are two
 	 * masks of the one loaded register: the first set bit of their OR is the deciding byte, and
 	 * c's mask having it means c (c == 0: both masks are the NUL's), else NULL. The answer comes
@@ -6668,10 +6521,8 @@ index:
 .Lschr_snull:
 	xorl %eax, %eax
 	ret
-	/* TIMING-COV-STRSCAN-SHORT-IVB (D-4.68): block 2 falls through into block 3 on a miss and
-	 * leaves on a hit to its out-of-line tail (.Lschr_t32); blocks 0, 1 and 3 keep their hit
-	 * inline. Taken branches per call by deciding block 0/1/2/3/beyond: 0/1/3/2/3 (one per
-	 * missed block before: 0/1/2/3/4), plus the NULL return's. Same instructions on every path. */
+	/* Block 2 falls through into block 3 on a miss and branches to `.Lschr_t32` on a hit (D-4.68);
+	 * blocks 0, 1, and 3 keep their hit inline to minimize taken branches on misses. */
 .Lschr_s16:
 	movdqu 16(%rdi), %xmm1
 	movdqa %xmm1, %xmm2
@@ -6842,24 +6693,24 @@ index:
 	ret
 	.size niji_machine_strchr, .-niji_machine_strchr
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as strcmp. */
+	/* Entry aliases share the kernel's size for valgrind memcheck redirection (D-X.154). */
 	.size strchr, .-strchr
 	.size index, .-index
 #endif
 
-/* const void *niji_machine_memrchr(const void *s, int c, size_t n) (SHORT-1, D-4.35): the
+/* const void *niji_machine_memrchr(const void *s, int c, size_t n) (D-4.35): the
  * address of the last byte of [s, s + n) equal to (unsigned char)c, or NULL. The caller (Rust,
  * strz::rfind_n) answers n == 0 and rejects NULL and n > isize::MAX: here s != NULL and
  * 1 <= n. Scans from the end (most hits lie within 64 bytes of it): the aligned 64-byte group
  * holding s + n - 1 (four unaligned vectors ending at s + n when they stay in that byte's page), its 64-bit mask shifted left by 63 - ((s + n - 1) & 63) so bits past the end
  * fall out (the highest set bit then gives s + n - 64 + bit); then aligned 128-byte blocks
- * lying wholly in [s, s + n) (both levels; PERF-MEMRCHR-NONAVX2 for SSE2); then aligned 64-byte
+ * lying wholly in [s, s + n) (both AVX2 and SSE2); then aligned 64-byte
  * groups down to s. A match
  * below s gives NULL. SAFETY: memrchr's contract makes all of [s, s + n) readable; every load
  * is an aligned 16/32-byte vector of an aligned 64-byte group that holds a byte of [s, s + n),
  * and an aligned group never spans two pages. */
-/* const void *niji_machine_memrchr_entry(const void *s, int c, size_t n): the direct memrchr
- * entry (SCAN-RAW; `memrchr` in the products). n == 0, n > isize::MAX (one signed test) and a
+/* const void *niji_machine_memrchr_entry(const void *s, int c, size_t n): direct `memrchr`
+ * entry under NIJI_EXPORT. n == 0, n > isize::MAX (one signed test), and a
  * NULL s (memrchr is not folded, D-4.48: the S6 abort stays) tail-jump to
  * `niji_hot_memrchr_rest` (strz::rfind_n: NULL for n == 0, else the explicit abort); any other
  * call falls through into the kernel below, saving the Rust entry's tests and jump. Reads
@@ -6884,13 +6735,13 @@ memrchr:
 	.globl niji_machine_memrchr
 	.type niji_machine_memrchr, @function
 niji_machine_memrchr:
-	/* SMALL-STR-2 head (D-4.45; REGEX-WL end-page mask): the head runs on the AVX2 level when
+	/* Short-string head (D-4.45, end-page mask): runs on AVX2 when
 	 * [s + n - 64, s + n) lies in the page of s + n - 1 and that byte is not among the page's
 	 * first 64 (SAFETY: that page holds a byte of [s, s + n); bytes below s are read but never
 	 * reported: a highest match below s gives NULL). Two unaligned 32-byte blocks from the end,
 	 * one branch each; n > 64 with no match continues at .Lmrc_more with rax = (s + n - 1) & -64
 	 * (>= s + n - 64, so [max(s, rax), s + n) is checked) and c in xmm0's low lanes. */
-	/* REGEX-WL: r8 = s + n - 1 here; the end-page mask (0 on SSE2) passes exactly when
+	/* r8 = s + n - 1; end-page mask (0 on SSE2) passes exactly when
 	 * (s + n - 1) & 4095 >= 64, so [s + n - 64, s + n) = [r8 - 63, r8] lies in r8's page. */
 	leaq -1(%rdi,%rdx), %r8
 	testl niji_machine_rshort_mask(%rip), %r8d
@@ -6923,7 +6774,7 @@ niji_machine_memrchr:
 	jbe .Lmrc_hnull
 	movq %r8, %rax
 	andq $-64, %rax
-	/* SCAN-TAIL: ymm0 holds c broadcast already: straight into the 128-byte blocks. */
+	/* ymm0 already holds broadcast c: jump straight into the 128-byte blocks. */
 	jmp .Lmrc_avx_go
 .Lmrc_hnull:
 	vzeroupper
@@ -6936,12 +6787,12 @@ niji_machine_memrchr:
 	punpcklbw %xmm0, %xmm0
 	punpcklwd %xmm0, %xmm0
 	pshufd $0, %xmm0, %xmm0
-	/* PERF-MEMRCHR-NONAVX2: (s + n - 1) & 0xfc0 == 0 exactly when (s + n - 1) & 4095 < 64; else
+	/* (s + n - 1) & 0xfc0 == 0 iff (s + n - 1) & 4095 < 64; else
 	 * [s + n - 64, s + n) = [r8 - 63, r8] lies in r8's page (two instructions; the rax group
 	 * is formed only on the paths that use it). */
 	testl $0xfc0, %r8d
 	jz .Lmrc_masked
-	/* SSE2-GAP: the last 16 bytes first (most hits lie there); n <= 16 is then settled. A
+	/* Check the last 16 bytes first (settling n <= 16 immediately). A
 	 * highest match below s gives NULL (every other match is lower still). */
 	movdqu -15(%r8), %xmm1
 	pcmpeqb %xmm0, %xmm1
@@ -7035,7 +6886,7 @@ niji_machine_memrchr:
 	vpor %ymm1, %ymm2, %ymm5
 	vpor %ymm3, %ymm4, %ymm6
 	vpor %ymm5, %ymm6, %ymm5
-	/* PARITY-SCAN-AVX2: vptest for vpmovmskb + test (as strlen's loop): 12 per 128 bytes. */
+	/* vptest replaces vpmovmskb + test (as in strlen's loop): 12 instructions per 128 bytes. */
 	vptest %ymm5, %ymm5
 	jz .Lmrc_avx
 	vpmovmskb %ymm3, %edx
@@ -7057,7 +6908,7 @@ niji_machine_memrchr:
 	vzeroupper
 	ret
 .Lmrc_avx_out:
-	/* SCAN-TAIL: rax < s + 128 and [max(s, rax), s + n) holds no c: at most two aligned 64-byte
+	/* rax < s + 128 and [max(s, rax), s + n) holds no c: at most two aligned 64-byte
 	 * groups below rax remain, each as two 32-byte vectors with one vpor test (the SSE2 loop's
 	 * four 16-byte vectors cost twice the instructions). A group starting at or above s is
 	 * skipped when rax <= s; a match below s gives NULL. SAFETY: each group holds a byte of
@@ -7093,7 +6944,7 @@ niji_machine_memrchr:
 	jb .Lmrc_null
 	ret
 .Lmrc_sse_go:
-	/* PERF-MEMRCHR-NONAVX2: the SSE2 level's main loop, aligned 128-byte blocks lying wholly in
+	/* SSE2 main loop: aligned 128-byte blocks lying wholly in
 	 * [s, s + n) (rax - 128 >= s), eight compares and one or-tree per block: 29 instructions
 	 * per 128 bytes where the 64-byte groups below cost 36. rax < s + 128 then leaves at most
 	 * two groups to .Lmrc_loop. A block with a match: rax moves to its upper group when that
@@ -7191,22 +7042,13 @@ niji_machine_memrchr:
 	.size memrchr, .-memrchr
 #endif
 
-/* int niji_machine_strncmp(const char *a, const char *b, size_t n) (SHORT-1, D-4.35): the
- * order of the first n bytes of a and b as strncmp defines it (unsigned bytes, stopping at a
- * NUL), -1, 0 or 1, in one pass (before SHORT-1 the export measured both texts, then compared
- * them: three passes). The caller (Rust, strz::order_n) answers n == 0 and rejects NULL: here
- * a, b != NULL and n >= 1. Steps of 16 bytes at i: one unaligned vector from each side when
- * neither crosses its page (page offset <= 4080), else one byte; four such vectors under one
- * page test when 64 bytes fit in both pages (offset <= 4032). min(x, (x == y)) is zero
- * exactly where the bytes differ or x is NUL; a hit at or past n is no hit. The deciding bytes
- * are read again: equal and NUL gives 0, different gives the order, equal and not NUL means a
- * writer changed them after the scan, and the scan resumes after them (D-4.21).
- * SAFETY: a step's first bytes a[i], b[i] lie before n and after bytes that were equal and not
- * NUL, so the caller's contract makes them readable; a vector never leaves their page.
- * DIRECT ENTRY (STR-CHR-CMP-SHORT): `strncmp` in the products is this kernel, with no Rust
- * wrapper: n == 0 returns 0 before any read; the head's page test takes (a - 1) | (b - 1) & 4095
- * below niji_machine_rshort_mask, which a NULL a or b never passes; the SSE2 head's test below
- * 4032 does not pass either, and .Lsnc_slow tests both for NULL and tail-jumps to `niji_hot_strncmp_null` (the S6 abort) before any read. */
+/* int niji_machine_strncmp(const char *a, const char *b, size_t n) (D-4.35): single-pass
+ * `strncmp` ordering (-1, 0, or 1; direct `strncmp` entry under NIJI_EXPORT).
+ * n == 0 returns 0 before any read. Fast heads check `((a - 1) | (b - 1)) & 4095` against
+ * `niji_machine_rshort_mask` (AVX2) or 4032 (SSE2); NULL wraps to 4095 and enters `.Lsnc_slow`
+ * for explicit NULL checks -> `niji_hot_strncmp_null`. Main steps compare 16-byte vectors
+ * (or 64-byte groups when both offsets <= 4032) using `min(x, x == y)` and fall back to bytes
+ * near page ends. Deciding bytes are re-read to order and rescan on concurrent writes (D-4.21). */
 	.section .text.niji_machine_strncmp,"ax",@progbits
 	.hidden niji_hot_strncmp_null  /* crates/boundary/src/posix/s04_strings.rs */
 	.globl niji_machine_strncmp
@@ -7221,7 +7063,7 @@ niji_machine_strncmp:
 	.type strncmp, @function
 strncmp:
 #endif
-	/* SMALL-STR-2 head (D-4.45): on the AVX2 level with [a, a + 64) and [b, b + 64) inside their
+	/* Short-string head (D-4.45): on AVX2 with [a, a + 64) and [b, b + 64) inside their
 	 * pages, two unaligned 32-byte blocks of both strings, one branch each. The page test is one
 	 * compare of (a | b) & 4095 against the short limit: the OR is at least either offset, so
 	 * passing it passes both; a rejected pair re-tests exactly at .Lsnc_pt (SAFETY: every load
@@ -7249,10 +7091,9 @@ strncmp:
 	vzeroupper
 	cmpq %rdx, %rax
 	jae .Lsnc_zero
-	/* .Lsnc_byte inline; re-read equal and not NUL (a writer) resumes there through
-	 * .Lsnc_swriter, which zeroes xmm3 first: the head used only ymm1 and ymm2, so xmm3 still
-	 * holds the caller's value, and the steps compare against it as the zero vector
-	 * (STRNCMP-AVX2-WRITER). */
+	/* .Lsnc_byte inline; if re-read bytes are equal and non-NUL (concurrent writer), resume via
+	 * .Lsnc_swriter which zeroes xmm3 first (the head only touched ymm1/ymm2, while the loop
+	 * uses xmm3 as the zero vector). */
 	movzbl (%rdi,%rax), %ecx
 	movzbl (%rsi,%rax), %r8d
 	cmpl %r8d, %ecx
@@ -7261,8 +7102,8 @@ strncmp:
 	jz .Lsnc_zero
 	jmp .Lsnc_swriter
 .Lsnc_h32:
-	/* No n <= 32 exit here: the second block lies in the same pages as the first (the 64-byte
-	 * page test), and a hit at or past n gives 0 as the first block's does (PERF-STRNCMP-ROWS). */
+	/* No n <= 32 exit here: the second block shares the 64-byte page check and any hit >= n
+	 * returns 0 just like the first block. */
 	vmovdqu 32(%rdi), %ymm1
 	vpcmpeqb 32(%rsi), %ymm1, %ymm2
 	vpminub %ymm1, %ymm2, %ymm2
@@ -7291,7 +7132,7 @@ strncmp:
 	/* The entry's taken branch lands on a 32-byte boundary (padding after the jmp above). */
 	.p2align 5
 .Lsnc_pt:
-	/* TIMING-COV-STRNCMP-DIFF8 (D-4.69): the SSE2 head. eax = ((a - 1) | (b - 1)) & 4095 from the
+	/* SSE2 head (D-4.69): eax = ((a - 1) | (b - 1)) & 4095 from the
 	 * entry, at least either offset after the - 1: below 4032, [a, a + 64) and [b, b + 64) lie in
 	 * their pages and neither is NULL (NULL - 1 has offset 4095), so up to four 16-byte blocks
 	 * run with no NULL test, no per-step page test and no index register. The AVX2 level reaches
@@ -7385,7 +7226,7 @@ strncmp:
 	jz niji_hot_strncmp_null
 	testq %rsi, %rsi
 	jz niji_hot_strncmp_null
-	/* TIMING-IVB-STRSCAN-DISPATCH: the SSE2 level (limit 0) falls through to the SSE2 steps with
+	/* SSE2 level (limit 0) falls through to the SSE2 steps with
 	 * no taken branch after the entry's; an AVX2-level a inside its page tests b out of line. */
 	movl %edi, %eax
 	andl $4095, %eax
@@ -7454,7 +7295,7 @@ strncmp:
 	xorl %eax, %eax
 	ret
 .Lsnc_hit:
-	/* TIMING-COV-STRSCAN-FRONTEND-SSE2 (D-4.59): a hit before n falls through into the byte step
+	/* Hit before n falls through into the byte step (D-4.59)
 	 * (no taken branch), and an equal NUL returns there (no taken branch to a shared ret): the
 	 * decoded-uop cache stops a cycle's delivery at each taken branch. */
 	bsfl %eax, %eax
@@ -7518,12 +7359,12 @@ strncmp:
 	jmp .Lsnc_old
 	.size niji_machine_strncmp, .-niji_machine_strncmp
 #ifdef NIJI_EXPORT
-	/* VALGRIND-STRING-REDIRECT: as strcmp. */
+	/* Entry aliases share the kernel's size for valgrind memcheck redirection (D-X.154). */
 	.size strncmp, .-strncmp
 #endif
 
 /* int niji_machine_strncmp_stepped(const char *a, const char *b, size_t n, uint32_t fill,
- * char *at, int to) (STRNCMP-AVX2-WRITER selftest): xmm3 = fill in every 32-bit lane (a value
+ * char *at, int to) (selftest): xmm3 = fill in every 32-bit lane (a value
  * a caller may leave there), then niji_machine_strncmp(a, b, n) with the trap flag set, so each
  * of its instructions raises SIGTRAP. The handler niji_machine_strncmp_step_trap (installed by
  * the selftest for the call) stores the byte `to` at `at` once, when the next instruction is the
@@ -7614,7 +7455,7 @@ niji_machine_step_to:
 
 
 /* size_t niji_machine_strpair(const char *p, size_t off, int c0, int c1) and
- * size_t niji_machine_wcspair(const int *p, size_t off, int c0, int c1) (STRSTR-VEC): the fused
+ * size_t niji_machine_wcspair(const int *p, size_t off, int c0, int c1): fused
  * candidate and terminator scan of strstr / wcsstr. A position q >= p (in units: bytes for
  * strpair, 4-byte units for wcspair) is a CANDIDATE when unit q is c1 and unit q - off is c0.
  * Returns 2*k when q = p + k is the first candidate and no unit in [p, q] is 0; returns 2*k + 1
@@ -7639,7 +7480,7 @@ niji_machine_step_to:
  * after a dense run of c1 in a group free of c0) or the pair test, each with the 0 test of q.
  * Units past the terminator are read only inside the terminator's page and are masked off
  * (the bits from the first 0 unit on). Rust verifies the needle at every candidate.
- * Registers (TIMING-COV-STRSTR-PAIR): strpair uses no stack and writes no rdi, rsi or rcx and no
+ * Registers: strpair uses no stack and preserves rdi, rsi, rcx, and
  * xmm13-xmm15; niji_machine_strstr keeps its values there across the call. */
 	.section .text.niji_machine_strpair,"ax",@progbits
 	.globl niji_machine_strpair
@@ -7658,7 +7499,7 @@ niji_machine_strpair:
 	vpbroadcastb %xmm0, %ymm0
 	vpbroadcastb %xmm1, %ymm1
 	vpxor %xmm2, %xmm2, %xmm2
-	/* Head blocks (TIMING-N100-STRSTR-64): one test per block, as in the group loops: unit q is
+	/* Head blocks: one test per block, as in the group loops: unit q is
 	 * a candidate or 0 exactly when min((Y ^ c1) | (L ^ c0), Y) is 0, so one mask names the first
 	 * stop, and the unit there tells which (0: the terminator; else a candidate, no 0 before it).
 	 * r10 = p - off; r9d keeps p's page offset for the second block's test. */
@@ -7673,7 +7514,7 @@ niji_machine_strpair:
 	vpmovmskb %ymm5, %r11d
 	testl %r11d, %r11d
 	jnz .Lniji_machine_strpair_avx_stop
-	/* Second head block (STRSTR-SHORT-DENSE-PARITY-3): when p's page has 64 bytes from p on (page
+	/* Second head block: when p's page has 64 bytes from p on (page
 	 * offset <= 4032), the unaligned block at p + 32 (and at p + 32 - off), so a string of up to 64
 	 * bytes from p is settled without the walk to a 64-byte boundary, whatever p's alignment. */
 	cmpl $4032, %r9d
@@ -7736,7 +7577,7 @@ niji_machine_strpair:
 	vpxor %xmm2, %xmm2, %xmm2
 	jmp .Lniji_machine_strpair_avx_loop
 .Lniji_machine_strpair_avx_head1:
-	/* Filter mode (STRSTR-ADAPTIVE-FILTER-EXP): r8 = 0 (one stream, c1 or 0 only) when the head
+	/* Filter mode: r8 = 0 (one stream, c1 or 0 only) when the head
 	 * block holds no c1, else nonzero (pair). rdx = where the last one-stream stop was (p). */
 	vpcmpeqb %ymm3, %ymm1, %ymm6
 	vpmovmskb %ymm6, %r8d
@@ -7763,9 +7604,9 @@ niji_machine_strpair:
 	addq $32, %rax
 	testl $63, %eax
 	jnz .Lniji_machine_strpair_avx_loop
-	/* rax is 64-aligned. One 64-byte group first when it is not 128-aligned (PERF-STRSTR-LONG). */
+	/* rax is 64-aligned; run one 64-byte group first if not 128-aligned. */
 .Lniji_machine_strpair_avx_al64:
-	/* niji_machine_strpair_avx_run (STRSTR-HIT-64): niji_machine_strstr enters here after its
+	/* niji_machine_strpair_avx_run: niji_machine_strstr enters here after its
 	 * own head, with rax 64-aligned, rdi = p, rsi = off, rdx = p, r8 the mode, ymm0-2 as here. */
 	.globl niji_machine_strpair_avx_run
 	.hidden niji_machine_strpair_avx_run
@@ -7778,7 +7619,7 @@ niji_machine_strpair_avx_run:
 	testl %r8d, %r8d
 	jz .Lniji_machine_strpair_avx_loop128s
 	/* 128-byte aligned: the same test over a group of four blocks (all in one page), memory operands
-	 * so a block costs four instructions, the step before one vptest per 128 bytes (STRSTR-HIT-4K).
+	 * so a block costs four instructions, feeding one vptest per 128 bytes.
 	 * A hit sends the run back to the block loop from the group's start, which resolves it. From a
 	 * 64-byte boundary that is not a 128-byte one, one pair (loop64) first reaches the next. */
 	.p2align 4
@@ -7828,7 +7669,7 @@ niji_machine_strpair_avx_run:
 	jmp .Lniji_machine_strpair_avx_mode
 	.p2align 4
 .Lniji_machine_strpair_avx_loop128s:
-	/* One stream (STRSTR-ADAPTIVE-FILTER-EXP): unit q is c1 or 0 exactly when min(Y ^ c1, Y) is 0;
+	/* One-stream filter: unit q is c1 or 0 exactly when min(Y ^ c1, Y) is 0;
 	 * 16 instructions per 128 bytes and no load at q - off. */
 	vpxor (%rax), %ymm1, %ymm5
 	vpxor 32(%rax), %ymm1, %ymm8
@@ -7848,8 +7689,8 @@ niji_machine_strpair_avx_run:
 	addq $-128, %rax
 	/* A stop: c1 or 0 in this group. Sparse (1024 bytes or more after the last stop): the block
 	 * loop resolves the group and the run comes back through avx_mode. Dense: this group gets the
-	 * pair test and, when it holds no candidate and no 0, a test for c0 at q - off
-	 * (STRSTR-SHORT-DENSE-PARITY-4): with no c0 either, the rest of the call runs the one-stream
+	 * pair test and, when it holds no candidate and no 0, tests for c0 at q - off: with no c0
+	 * either, the rest of the call runs the one-stream
 	 * filter on c0 (loop128c); else the pair filter. A pair or 0 here: the block loop resolves it. */
 	movq %rax, %r10
 	subq %rdx, %r10
@@ -7890,7 +7731,7 @@ niji_machine_strpair_avx_run:
 	movl $1, %r8d
 	.p2align 4
 .Lniji_machine_strpair_avx_loop128c:
-	/* One stream on c0 (STRSTR-SHORT-DENSE-PARITY-4): unit q is a candidate only when unit q - off
+	/* One-stream filter on c0: unit q is a candidate only when unit q - off
 	 * is c0, so q is c0 at q - off or 0 exactly when min(L ^ c0, Y) is 0; 16 instructions per 128
 	 * bytes. A stop: the block loop resolves the group (exact pair and 0 test per block); a c0 that
 	 * is no candidate continues in pair mode (r8). */
@@ -7942,7 +7783,7 @@ niji_machine_strpair_avx_run:
 	movq %rsi, %r9
 	negq %r9
 	jmp .Lniji_machine_strpair_sse_loop
-	/* TIMING-COV-STRSTR-NONAVX2: every SSE2 block uses the group loop's test: unit q is a
+	/* Every SSE2 block uses the group loop's test: unit q is a
 	 * candidate or 0 exactly when min((Y ^ c1) | (L ^ c0), Y) is 0, one mask and one branch per
 	 * block; the first stop unit itself says which (0: the terminator). r9 = -off throughout.
 	 * When p's page has 64 bytes from p on (page offset <= 4032): four unaligned head blocks at
@@ -8058,13 +7899,13 @@ niji_machine_strpair_avx_run:
 	testl $63, %eax
 	jnz .Lniji_machine_strpair_sse_loop
 	.p2align 4
-	/* niji_machine_strpair_sse_run (STRSTR-HIT-64): niji_machine_strstr enters here after its
+	/* niji_machine_strpair_sse_run: niji_machine_strstr enters here after its
 	 * own head, with rax 64-aligned, rdi = p, r9 = -off, xmm0-2 as here. */
 	.globl niji_machine_strpair_sse_run
 	.hidden niji_machine_strpair_sse_run
 niji_machine_strpair_sse_run:
 .Lniji_machine_strpair_sse_loop64:
-	/* PERF-STRSTR-LONG: a 64-aligned group of four blocks (one page) tested at once: unit q is a
+	/* 64-aligned group of four blocks (one page) tested at once: unit q is a
 	 * candidate or 0 exactly when min((Y ^ c1) | (L ^ c0), Y) is 0, as on AVX2. */
 	movdqa (%rax), %xmm3
 	movdqa 16(%rax), %xmm4
@@ -8103,7 +7944,7 @@ niji_machine_strpair_sse_run:
 	jmp .Lniji_machine_strpair_sse_loop
 	.size niji_machine_strpair, .-niji_machine_strpair
 
-/* char *niji_machine_strstr(const char *h, const char *n) (TIMING-COV-STRSTR-PAIR): strstr's
+/* char *niji_machine_strstr(const char *h, const char *n): strstr's
  * direct entry. In the products `strstr` is this code, with no Rust frame before the scan; the
  * Rust twin (posix::strstr) calls it too, so the strstr tests run it. It settles a needle of at
  * most 15 bytes whose first candidate decides the call, and hands every other call to Rust:
@@ -8114,7 +7955,7 @@ niji_machine_strpair_sse_run:
  *   - one 16-byte load of h: a NUL at an index below last = m - 1 means the haystack is shorter
  *     than the needle's first m - 1 bytes: NULL. Else bytes [0, last) of h are text, the
  *     contract of niji_machine_strpair(h + last, last, n[0], n[last]).
- *   - STRSTR-HIT-64: when h's page offset is 1..4016, strpair's head test runs here on
+ *   - When h's page offset is 1..4016, strpair's head test runs inline on
  *     [p, p + 64), p = h + last (no call); a stop is compared in place (below), and with no stop
  *     the call enters strpair's aligned run (niji_machine_strpair_avx_run / _sse_run).
  *   - its answer 2k (candidate at h + k): when h + k has a page offset <= 4080, one 16-byte load
@@ -8167,7 +8008,7 @@ strstr:
 	bsfl %edx, %edx
 	cmpl %eax, %edx
 	jb .Lsstr_null
-	/* STRSTR-HIT-64: when h has a page offset of 1..4016 the head is settled here, without the
+	/* When h has page offset 1..4016, settle the head inline without the
 	 * strpair call: [h, h + 80) lies in h's page, which holds every load below (the blocks at
 	 * p = h + last up to p + 64 <= h + 78, their blocks at h + j, the compare at a candidate
 	 * h + k, k < 64). r11d = the bits from m on, for the compare. */
@@ -8554,7 +8395,7 @@ niji_machine_wcspair:
 	jmp .Lniji_machine_wcspair_sse_loop
 	.size niji_machine_wcspair, .-niji_machine_wcspair
 
-/* size_t niji_machine_wcsnlen(const int *s, size_t max) (TEXT-CURSOR, D-4.74): the wide
+/* size_t niji_machine_wcsnlen(const int *s, size_t max) (D-4.74): the wide
  * zero-unit scanner under wcslen, wcsnlen, strz::wcsz and the text cursor's windows. Units
  * (4 bytes) before the first zero unit at s, at most max. Contract (Rust's, strz::wide_len): s
  * is 4-byte aligned and max >= 1 (s's first unit is readable). A max of 2^45 or more is no

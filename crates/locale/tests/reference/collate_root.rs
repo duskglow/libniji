@@ -46,10 +46,10 @@ const ROOT_SHARDS: usize = 3;
 /// holds them and the gate runs the shards at once (the reference's: 12047892 bytes).
 const ORDER_KEY_BYTES: usize = 16 << 20;
 
-/// No spec clause (generated locale data by probe: owner ruling #7791, decision #7958). The
+/// No spec clause (generated locale data by black-box probe). The
 /// generated root collation (`niji_collate_root`: the DUCET and spec/locale/collate-root.txt)
-/// compiled by libniji's localedef orders as the reference's en_US.UTF-8 does (the root order: 206
-/// of the reference's 327 UTF-8 locales order as en_US; results/locale-collate-2026-11-23.md).
+/// compiled by libniji's localedef orders as the reference's en_US.UTF-8 does (the root order:
+/// 206 of the reference's 327 UTF-8 locales order as en_US).
 /// Every code point U+0001-U+10FFFF but the surrogates, in the reference's `strxfrm` order: for
 /// each adjacent pair the order and the level at which the two differ (the filler test of
 /// tools/probe/collate/collorder.c) must be the same; then the corpus and `wcscoll`
@@ -123,8 +123,7 @@ fn root_collation_against_en_us(shard: usize) {
         diff_collate(cat(theirs), cat(ours), true, &mut corpus);
     }
     // Bracket-range order (collation sequence numbers) is not part of the probed order: the
-    // reference's differs from its strcoll order (U+03B1 before U+0041). Open, not asserted here
-    // (handoff/LOCALE-COLLATE-TAILORINGS.md).
+    // reference's differs from its strcoll order (U+03B1 before U+0041); open, not asserted here.
     let (collseq, corpus): (Vec<String>, Vec<String>) = corpus.into_iter().partition(|d| d.starts_with("LC_COLLATE collseq"));
     println!("collseq differences (open): {}", collseq.len());
     assert!(count == 0 && corpus.is_empty(), "{count} pairs differ from the reference:\n{}\ncorpus:\n{}", diffs.join("\n"), corpus.join("\n"));

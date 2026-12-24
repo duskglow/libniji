@@ -1,4 +1,4 @@
-/* probe.c - DL-22 black-box probe of dlmopen (N-1..N-12). argv[1]: the directory holding libC.so
+/* probe.c - black-box probe of dlmopen (N-1..N-12). argv[1]: the directory holding libC.so
  * (lib.c plain), libT.so (TLS), libG.so (GDEF), libU.so (GUSE). Each item runs in its own child so
  * one crash cannot hide the others. Prints relations (same/distinct), never addresses.
  * Public interfaces only (dlmopen(3), dlinfo(3), dl_iterate_phdr(3), <link.h> r_debug_extended,

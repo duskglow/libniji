@@ -1,4 +1,4 @@
-//! `memo-sites` (static; EFFICIENT-BY-CONSTRUCTION pillar 3 "derive once"): a fact derived from stable inputs is a
+//! `memo-sites` (static, "derive once"): a fact derived from stable inputs is a
 //! field of the record built once (the locale's [`facts`], the CPU's start-up decision), not a memo added beside a
 //! call. A branch that adds one outside a record module fails unless [`LIST`] has its row.
 //!

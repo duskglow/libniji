@@ -16,7 +16,7 @@
 //!   every future belongs to exactly one class and, within a class, the final vectors compare as
 //!   the current ones do with the masked groups ignored.
 //!
-//! [`Posix`] implements spec §14.9 (POSIX XBD 9.1, owner ruling 2026-10-03).
+//! [`Posix`] implements spec §14.9 (POSIX XBD 9.1).
 //!
 //! **An alternation-priority mode (glibc's selection; designed for, not built).** It would be a
 //! second implementation of this trait, chosen per pattern at compile time and passed to the

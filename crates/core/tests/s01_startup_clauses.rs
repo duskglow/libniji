@@ -15,7 +15,7 @@
 //! `argp_failure`), and may exit: its clauses are checked by the self-checking C program
 //! `conformance/c/s01_argp.c`, built against the products and run once per test binary; each
 //! clause test requires its clause's checks to have run and passed.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -523,7 +523,7 @@ fn s1_1_g_4() {
     for name in ["LD_PRELOAD", "LD_LIBRARY_PATH", "GCONV_PATH", "LOCPATH", "MALLOC_ARENA_MAX", "TMPDIR", "NLSPATH", "HOSTALIASES", "RES_OPTIONS", "GLIBC_TUNABLES"] {
         assert!(start::is_unsecure(format!("{name}=x").as_bytes()), "{name}");
     }
-    // Exact names only (the set-group-ID probe of 2026-10-03 shows these kept), and PWD is ignored
+    // Exact names only (probed set-group-ID behaviour keeps these), and PWD is ignored
     // where it is read rather than removed.
     for name in ["MALLOC_CHECK_", "MALLOC_TCACHE_MAX", "LD_USE_LOAD_BIAS", "LD_LIBRARY_PATH_X", "TMPDIRX", "PWD", "TZ", "PATH"] {
         assert!(!start::is_unsecure(format!("{name}=x").as_bytes()), "{name}");
@@ -768,8 +768,8 @@ impl CCall for Descending {
 #[test]
 fn s1_2_i_3() {
     // The first 32 registrations need no memory at all; many more succeed with it: no fixed
-    // limit (LIMITS-RUNTIME-SMALL: 3 million, well past the 2^20 an earlier fixed extension
-    // held), all run once each, most recent first; and the memory mapped grows with the
+    // limit (3 million registrations, growing dynamically with the handlers registered; all run
+    // once each, most recent first), and the memory mapped grows with the
     // handlers registered (100 take one page past the fixed entries, not a worst-case area).
     let r: Registry = Registry::new();
     for i in 0..32 {
@@ -874,10 +874,10 @@ fn s1_3_c_1() {
 
 #[test]
 fn k_getenv_many_answers_as_getenv_bounded() {
-    // Clauses: s1_3_c_1, s7_1_c_0 (SETLOCALE-3): the one-walk lookup setlocale(cat, "") uses gives
+    // Clauses: s1_3_c_1, s7_1_c_0: the one-walk lookup setlocale(cat, "") uses gives
     // each name getenv_bounded's answer: the first entry for it, entries without `=`, names that
     // are prefixes of others, a leading `=`, the empty name, duplicates, and found names before or
-    // after the others, a name holding a `=` (SETLOCALE-CTYPE-ENV-2); `out` past the names (and names past `out` or past the 64th) untouched.
+    // after the others, a name holding a `=`; `out` past the names (and names past `out` or past the 64th) untouched.
     let mut m = Mem::new();
     let entries = ["", "=v", "LANG=x", "LANGUAGE=de", "LC_ALL", "L=1", "LC_ALL=a", "LC_ALL=b", "LANG=y", "XLC_CTYPE=z", "LC_CTYPE=c", "LC_CTYPE=", "LC=x=1"];
     let env = m.env(&entries);
@@ -941,7 +941,7 @@ fn s1_3_c_4() {
     assert_eq!(m.entries(env), ["B=2", "C=4"], "every entry, the rest in order");
 }
 
-/// Removal (`unsetenv`, `putenv` without '=') writes only what it must (ENVIRON-UNSET-SCAN): an
+/// Removal (`unsetenv`, `putenv` without '=') writes only what it must: an
 /// absent name writes no slot, slots before the first match are never written, and every copy
 /// goes (adjacent copies, the first and the last slot, one string in two slots), the rest in
 /// order; names that are prefixes of the name, or that it is a prefix of, and entries without
@@ -1034,7 +1034,7 @@ fn s1_3_c_6() {
 }
 
 /// `setenv`, `unsetenv` and `putenv` find entries by comparing each one's prefix, never by
-/// measuring it (ENVIRON-FIND-PREFIX): no entry is read through `text` (only the string `putenv`
+/// measuring it: no entry is read through `text` (only the string `putenv`
 /// is given), an entry whose first byte differs is passed over after that byte, and the answers
 /// are those of a full comparison (prefix names, entries without '=', duplicates, a changed
 /// putenv string).
@@ -1218,8 +1218,8 @@ fn s1_3_t_0() {
     // MT-Unsafe `env`: C callers serialise; the library still serialises its own writers, so
     // concurrent setenv calls lose no entry. It runs in a child: the calls rewrite the process's
     // real `environ` (this binary exports it, so the host C library reads the same array), which
-    // in-process races the `cc` spawn of the C-program tests (FL-cc1: a torn or freed array, seen
-    // as EFAULT or a gcc that cannot find cc1).
+    // in-process races the `cc` spawn of the C-program tests (a torn or freed array causes
+    // EFAULT or child exec failures).
     in_child("s1_3_t_0", "mt_env", &[], || {
         let threads: Vec<_> = (0..4)
             .map(|t| {
@@ -1614,8 +1614,8 @@ fn s1_8_c_0() {
     conformance(&["s01_tunables", "s01_secure"]);
 }
 
-/// §1.8 (D-1.8, R15-6): the `GLIBC_TUNABLES` syntax and value rules, each case settled by a
-/// black-box probe of glibc 2.39 (LEGACY-TUNABLES-POLICY, 2026-10-23; `docs/tunables.md`).
+/// §1.8 (D-1.8): the `GLIBC_TUNABLES` syntax and value rules, each case settled by a
+/// black-box probe of glibc 2.39 (`docs/tunables.md`).
 #[test]
 fn s1_8_c_0_syntax() {
     let p = |s: &[u8]| Tunables::malloc_perturb(s, false);
@@ -1659,7 +1659,7 @@ fn s1_8_c_0_syntax() {
         assert_eq!(t(&[whole, b"glibc.pthread.rseq=0:"].concat()), Tunables::default());
     }
     assert_eq!(t(b"glibc.cpu.hwcaps=-AVX2:x"), Tunables::default(), "a malformed string drops every entry");
-    // A second `=` in any entry makes the whole string malformed (TUNABLES-WARNING probes).
+    // A second `=` in any entry makes the whole string malformed (probed).
     for whole in [&b"glibc.malloc.perturb=a=b"[..], b"glibc.malloc.perturb==5", b"foo=a=b:glibc.malloc.perturb=5", b"glibc.malloc.perturb=5:foo=a=b", b"foo=1=:glibc.malloc.perturb=7"] {
         assert_eq!(p(whole), None, "malformed string {:?}", String::from_utf8_lossy(whole));
     }
@@ -1674,7 +1674,7 @@ fn s1_8_c_0_syntax() {
 }
 
 /// §1.8 (D-1.8): glibc's `GLIBC_TUNABLES` diagnostics, byte for byte as glibc 2.39 prints them
-/// (probes the tunables-warning probe script (task work directory on the Zen 1 host), TUNABLES-WARNING 2026-10-23).
+/// (probe-settled).
 #[test]
 fn s1_8_c_0_warnings() {
     let p = |s: &[u8]| Tunables::malloc_perturb(s, false);
@@ -1717,7 +1717,7 @@ fn s1_8_c_0_warnings() {
         }
     }
     assert_eq!(numeric, 38, "glibc 2.39 warns for 38 names (probe)");
-    // The ranges, as `ld.so --list-tunables` of glibc 2.39 listed them (Zen 1 host, LEGACY-TUNABLES-POLICY).
+    // The ranges, as `ld.so --list-tunables` of glibc 2.39 reports them.
     let m = u64::MAX;
     let i = 0x7fff_ffff;
     let listed: [(&str, u64, u64); 38] = [

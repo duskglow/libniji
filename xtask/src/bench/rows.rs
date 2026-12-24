@@ -2,13 +2,12 @@
 
 use super::*;
 
-/// `--tunables <value>` (BENCH-TUNABLES): the `GLIBC_TUNABLES` value both sides of the comparison run with.
+/// The `GLIBC_TUNABLES` value set via `--tunables <value>` for both sides of a benchmark comparison.
 pub(super) static TUNABLES: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// D-X.39 (XTASK-BENCH-TUNABLES-AND-MATHTOOLS): the `GLIBC_TUNABLES` value a bench run uses: `--tunables <value>`,
-/// else the caller's own non-empty `GLIBC_TUNABLES` (a `GLIBC_TUNABLES=... cargo xtask bench` measured the default
-/// level on both sides while it looked like a forced one). Both given and different, or a caller value that is not
-/// UTF-8: an error, never a silent choice.
+/// Resolves the `GLIBC_TUNABLES` value a bench run uses (D-X.39): `--tunables <value>`, or else the caller's
+/// own non-empty `GLIBC_TUNABLES` so a forced level never silently measures the default level. Giving both with
+/// different values, or a non-UTF-8 caller value, is an error rather than a silent choice.
 pub(super) fn resolve_tunables(option: Option<String>, caller: Option<std::ffi::OsString>) -> Result<Option<String>, String> {
     let caller = match caller.filter(|v| !v.is_empty()) {
         Some(v) => Some(v.into_string().map_err(|v| format!("bench: the caller's GLIBC_TUNABLES={v:?} is not UTF-8; pass the value with --tunables"))?),
@@ -152,9 +151,9 @@ pub(super) fn c_bench_names(dir: &Path) -> Vec<String> {
     v
 }
 
-/// XTASK-BENCH-NAMES: every positional name of `--compare` must be a bench file, checked before anything is
-/// built (a row or function name such as `exp` used to become `bench/c/exp.c` and fail in cc1 after the product build).
-/// XTASK-BENCH-COMPARE-STAGED: the message names `dir` (where the names were looked for) and says so when it holds none.
+/// Checks that every positional name of `--compare` is a real bench file before anything is built, preventing a
+/// row or function name (such as `exp`) from failing late in the compiler as `bench/c/exp.c`. The error names
+/// `dir` (where the names were looked for) and says so explicitly when it holds no `*.c` files.
 pub(super) fn check_bench_names(names: &[String], valid: &[String], dir: &Path) -> Result<(), String> {
     for n in names {
         if !valid.iter().any(|v| v == n) {
@@ -183,7 +182,7 @@ pub(super) fn only_list(v: Option<&str>) -> Result<Vec<String>, String> {
     Ok(list)
 }
 
-/// XTASK-BENCH-ROWS-BASE: the arguments of the base tree's `bench --stage` run: these, without `--base <ref>`, with
+/// Builds the arguments for the base tree's `bench --stage` run: `args` without `--base <ref>`, with
 /// `--stage` writing `base_out`.
 pub(super) fn base_args(args: &[String], base_out: &Path) -> Vec<String> {
     let mut out = Vec::new();
@@ -214,15 +213,15 @@ pub(super) fn base_args(args: &[String], base_out: &Path) -> Vec<String> {
 /// same as TSV to `target/niji/bench/<name>.compare.tsv`. A host build that does not build or
 /// fails (a static glibc cannot load everything) leaves its column empty. No budgets are checked.
 ///
-/// Measurement columns (MEASURE-1; none of them is a product change): `--v3` adds the products'
+/// Measurement columns (none of them is a product change): `--v3` adds the products'
 /// archive built with `-Ctarget-cpu=x86-64-v3`; `--sorted` adds the libniji build linked with
 /// `--sort-section=name` (the same code in another order: the code-layout effect); `--counters`
 /// runs each build once more with `CBENCH_COUNTERS=1` (`bench/c/cbench_counters.h`: aggregate
 /// hardware counters of the process per row, no sampling) and reports instructions, cycles, IPC,
 /// branch and L1d misses per operation. All columns of all benchmarks go to
-/// `target/niji/bench/measure.tsv`. BENCH-COMPARE-LIBC: libniji's `libc.so.6` is measured too, in the
-/// `libniji (dynamic)` column, its ratio over glibc (dynamic) beside it (the like-for-like dynamic pair; the
-/// `niji_dyn_ratio` column of `measure.tsv`): the program runs under libniji's own `ld-linux-x86-64.so.2`
+/// `target/niji/bench/measure.tsv`. Libniji's `libc.so.6` is measured too, in the
+/// `libniji (dynamic)` column, with its ratio over glibc (dynamic) beside it (the like-for-like dynamic pair;
+/// the `niji_dyn_ratio` column of `measure.tsv`): the program runs under libniji's own `ld-linux-x86-64.so.2`
 /// (`Build::NijiDynamic`).
 /// The options of `bench --compare`, parsed from the words after `bench` (flags may stand before or after
 /// `--compare` and between bench names; a `-`word that is not a known flag is an error, never a bench name).
@@ -236,7 +235,7 @@ pub(super) struct CompareArgs {
     pub(super) build_only: bool,
     pub(super) no_build: bool,
     pub(super) tunables: Option<String>,
-    /// XTASK-BENCH-ROWS-BASE: `--rows` items (`row`, `bench/row`, or a glob of either); empty: every row.
+    /// `--rows` items (`row`, `bench/row`, or a glob of either); empty means every row.
     pub(super) rows: Vec<String>,
 }
 
@@ -279,7 +278,7 @@ pub(super) fn parse_compare_args(args: &[String]) -> Result<CompareArgs, String>
     Ok(o)
 }
 
-/// XTASK-BENCH-ROWS-BASE: the `--rows` patterns that apply to bench `name`: the unqualified items (every named
+/// The `--rows` patterns that apply to bench `name`: the unqualified items (every named
 /// bench) and the `name/...` items. A `b/row` whose `b` is not a named bench, or a named bench no item applies to
 /// (only qualified items, none for it), is an error: never a bench run whole or skipped silently.
 pub(super) fn compare_row_patterns(name: &str, names: &[String], items: &[String]) -> Result<Vec<String>, String> {

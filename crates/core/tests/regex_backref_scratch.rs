@@ -1,4 +1,4 @@
-//! The per-search scratch of a pattern with back-references (TIMING-COV-REGEX-BACKREF-SCRATCH): a
+//! The per-search scratch of a pattern with back-references: a
 //! frontier builds its bucket table only when it holds enough buckets, and empties it for the
 //! next position that reuses the frontier; the scratch a caller lends is reused from search to
 //! search with whatever an earlier search left in it. Every answer must equal the one found with

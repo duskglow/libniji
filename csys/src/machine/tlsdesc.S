@@ -1,6 +1,5 @@
-/* Class machine: the TLS descriptor functions of libniji's ld.so (phase 14 DL-15 `DL-TLS-THREADS`,
- * R14-8 "TLSDESC return and fallback", plan/ph14/design.md section 7). Declared once in
- * boundary/src/arch/.
+/* Class machine: TLS descriptor entry points for libniji's ld.so (plan/ph14/design.md section 7).
+ * Declared once in boundary/src/arch/.
  *
  * A TLS descriptor (R_X86_64_TLSDESC; A. Oliva, "Thread-Local Storage Descriptors for IA32 and
  * AMD64/EM64T", 2005) is two words in the object's GOT: [function, argument]. Code compiled with
@@ -87,8 +86,8 @@ niji_machine_ld_tlsdesc_dynamic:
 	.cfi_endproc
 	.size niji_machine_ld_tlsdesc_dynamic, .-niji_machine_ld_tlsdesc_dynamic
 
-/* niji_machine_ld_tlsdesc_ondemand: the descriptor function of a block made per thread on first
- * access (DL-19, D-27.94). The argument word points at a record [resolver, module ID, offset,
+/* niji_machine_ld_tlsdesc_ondemand: descriptor function for a block allocated per thread on first
+ * access (D-27.94). The argument word points at a record [resolver, module ID, offset,
  * address of the loader's TLS generation] (boundary/src/ld/tls.rs `desc_record`). The fast path
  * reads the thread's vector (%fs:8) as `__tls_get_addr` does (ltls::lookup): word 0 equal to the
  * generation, the module not past word 1, its slot (word 1 + module) not 0; then the slot plus

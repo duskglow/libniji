@@ -5,7 +5,7 @@
 //! thread-library threads, each one's backtrace reaches its own function, `tv` reads per thread;
 //! then gdb writes a core file and a second gdb lists the same threads and values from it.
 //! Dynamic programs need the loader's debugger rendezvous (`_r_debug`), which libniji's `ld.so`
-//! does not offer yet (pending: DL-23): this test proves static programs only.
+//! does not offer yet: this test proves static programs only.
 //! Needs the products (`cargo xtask so`), a C compiler and gdb; without either tool the test says
 //! so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]

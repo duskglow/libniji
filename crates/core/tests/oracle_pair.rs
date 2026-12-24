@@ -26,7 +26,7 @@ const SRC: &str = "crates/core/tests/oracle/t.c";
 
 #[test]
 fn build_pair_links_the_same_source_against_each_library() {
-    // Trace: no spec clause (test-harness behaviour: the products link line, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: the products link line).
     let p = build_pair(SRC);
     assert_eq!(argv(p, false), strs(&["-std=gnu17", "-O1", "<root>/crates/core/tests/oracle/t.c"]));
     assert_eq!(
@@ -37,7 +37,7 @@ fn build_pair_links_the_same_source_against_each_library() {
 
 #[test]
 fn build_pair_keeps_each_tests_flags_and_libraries() {
-    // Trace: no spec clause (test-harness behaviour: per-test flags and libraries, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: per-test flags and libraries).
     let math = build_pair(SRC).libm();
     assert_eq!(argv(math, false), strs(&["-std=gnu17", "-O1", "-fno-builtin", "<root>/crates/core/tests/oracle/t.c", "-lm"]));
     assert_eq!(
@@ -75,9 +75,9 @@ fn build_pair_keeps_each_tests_flags_and_libraries() {
 
 #[test]
 fn build_pair_quiet_reports_a_failed_build_as_false() {
-    // Trace: no spec clause (test-harness behaviour: a build that may fail by design, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: a build that may fail by design).
     // A source that does not exist: the compiler starts and fails. Quiet, that is `false` for the
-    // caller to judge; not quiet, it is a test failure (TEST-SILENT-SKIPS).
+    // caller to judge; not quiet, it is a test failure.
     let out = root().join("target/test-oracles/oracle-pair-missing");
     let missing = build_pair("crates/core/tests/oracle/oracle-pair-no-such-source.c");
     assert!(!missing.quiet().build(&out, false));
@@ -96,7 +96,7 @@ const OUT: &str = "== open\nok 1\n-- twice\nsame\nsame\n== close\nsame\nok 2\n";
 
 #[test]
 fn with_headers_gives_each_line_the_last_header_above_it() {
-    // Trace: no spec clause (test-harness behaviour: the case a recorded difference names, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: the case a recorded difference names).
     let both: Vec<(String, String)> = with_headers(OUT, &["== ", "-- "]);
     let heads: Vec<&str> = both.iter().map(|(h, _)| h.as_str()).collect();
     assert_eq!(heads, ["== open\n", "== open\n", "-- twice\n", "-- twice\n", "-- twice\n", "== close\n", "== close\n", "== close\n"]);
@@ -107,7 +107,7 @@ fn with_headers_gives_each_line_the_last_header_above_it() {
 
 #[test]
 fn without_takes_one_line_per_entry_and_only_in_its_case() {
-    // Trace: no spec clause (test-harness behaviour: the known-differences filter, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: the known-differences filter).
     let lines = with_headers(OUT, &["== ", "-- "]);
     // One entry takes the first `same` of its case only: the second, and the one in `== close`, stay.
     let left = without(lines.clone(), &[("-- twice", "same", "one")], "libniji");
@@ -122,7 +122,7 @@ fn without_takes_one_line_per_entry_and_only_in_its_case() {
 
 #[test]
 fn without_fails_on_a_recorded_line_no_longer_printed() {
-    // Trace: no spec clause (test-harness behaviour: a stale record fails, PRODUCTS-HARNESS-SHARED).
+    // Trace: no spec clause (test-harness behaviour: a stale record fails).
     let lines = with_headers(OUT, &["== ", "-- "]);
     let stale = std::panic::catch_unwind(|| without(lines.clone(), &[("== open", "same", "not in this case")], "libniji"));
     let msg = stale.expect_err("an entry that takes no line must fail").downcast::<String>().unwrap();

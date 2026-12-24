@@ -1,4 +1,4 @@
-//! The `iconv` command's list of built-in charset names (`csys/util/iconv-names.h`, UTIL-7) is the
+//! The `iconv` command's list of built-in charset names (`csys/util/iconv-names.h`) is the
 //! library's table: `iconv -l` lists exactly the names `iconv_open` accepts.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, missing_docs)]
 

@@ -1,78 +1,55 @@
-//! `cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--skip <check>,...] [--base <ref>] [--logs <dir>]
-//! [--base-src <dir>] [--host <name>] [--story <id>]` (HANDBACK-INLOOP-CHECKS): every cheap check that judges a
-//! hand-back, run in the agent's own loop on its role before it hands back. One verdict line per check
-//! (`precheck: <check> ok|RED|WAIT|note ...`), each red naming its fix; exit 0 = green, 1 = a red, 3 = no red but a
-//! named job is still queued or running (a hand-back now is `PENDING JOBS`, never `COMPLETE`), 2 = usage.
+//! `cargo xtask precheck [--jobs <label>,...] [--head <sha>] [--only <check>,...] [--skip <check>,...]
+//! [--base <ref>] [--logs <dir>] [--base-src <dir>] [--host <name>] [--story <id>]`: runs every cheap
+//! hand-back check in-loop before hand-back. Prints one verdict line per check
+//! (`precheck: <check> ok|RED|WAIT|note ...`) with fixes on reds. Exit codes: 0 = green, 1 = red,
+//! 2 = usage, 3 = no red but a named job is still queued or running (`PENDING JOBS`, never `COMPLETE`).
 //!
-//! Why: of 30 header-slice reds (11-14 to 11-18), 29 were decided by a check that ran only after the hand-back or was
-//! never read: jobs still queued at a budget checkpoint, named jobs that failed later, jobs that tested older content
-//! than the hand-back head, a FULL-tier `stubs` red, an undiagnosed gate, placeholder record ids. Each cost a whole new
-//! run. The checks, in order (`--only` runs a subset, for a quick rerun; its verdict says it is partial. `--skip` leaves
-//! checks out; a skip of `static` and `clippy` alone, which `ops handback-check` runs on the head merged with next,
-//! says so and is still a hand-back precheck, any other skip is partial; XTASK-PRECHECK-SKIP-ASM-AFFECTED):
+//! `--only` runs a subset (marked partial). `--skip` omits checks: skipping only `static` and `clippy`
+//! (which `ops handback-check` runs on the head merged with next) remains a hand-back precheck; any
+//! other skip is partial. Checks run in order:
 //!
-//! 1. `stubs` and every other step of the FULL tier (`cargo xtask test`, `test_steps` in main.rs) that takes seconds:
-//!    the policy audits, `trace`, `fuzz-check`, every `*-gen --check`, `remez --check`, `tables --check`
-//!    ([`CHEAP_STEPS`], whatever the change touches), then the validation self-tests the FULL tier adds
-//!    (`affected::VALIDATION_SELF_TESTS`). `stubs` writes into the tree: a file it rewrites is a red ("run
-//!    `cargo xtask stubs` and commit"), since the committed tree is then not what the gate tests. Not here because
-//!    they take minutes (times from a FULL gate on the Skylake-SP host, 11-18): `products` (424 s), the two nextest passes
-//!    (1385 s and 875 s), `conformance` (27 s, needs the products), `native-examples` (54 s), `rust-dylib` (66 s).
-//! 2. `static`: the rest of `cargo xtask static` (the list `~/bin/static-checks` and CI's precheck run), each check by
-//!    name; the ones step 1 already ran are not run twice.
-//!    `waste-counts` (PRECHECK-WASTE-CHECKS, `waste.rs`): the counted waste rows of `bench/waste/tailcost.c` on the
-//!    products, only when the product cache holds this tree's set (then `cargo xtask so` is a copy; never a product
-//!    build: without them a NOTE names the command that counts): a tail row whose T = 4000 minus T = 0 cost exceeds
-//!    its limit, or a single-thread row with more locked operations, is red. A pass is stored by the products' and
-//!    the program's hash.
-//! 3. `placeholders`: the ops hand-back check's step b (`ops/handback.py` `id_problems`, which reuses CI's
-//!    `CloneGit.placeholders`): a line the branch adds that names a placeholder id (`COMPAT-`, `D-` or `SR-` with `NEW` as its number) is red, except
-//!    under `handoff/`, the placeholder machinery (`xtask/src/records/`, `tools/records_import.py`) and
-//!    `records/pending/` (a pending record is the documented hand-back without an id: a note, `pending_notes`). Also
-//!    red (rules/thread_common.txt, "Ids are assigned"): an added line of `docs/differences-from-glibc.md` (or a fragment of it, `docs/differences.d/`) or
-//!    `docs/compat-flags.md` that names an id as pending or to-be-assigned. The fix names `ops reserve`. Not mirrored:
-//!    the reservation check of a real id (`decision_id_problems`) needs the ops store; `ops handback-check` runs it.
-//! 4. `train-owned`: the files of CI's train-owned rule (`ci.train_owned_changes`, also hand-back step b): a changed
-//!    generated view (`path = "..."` in `records/views.toml`, `crates/math/KERNELS.md`, `docs/codemap/symbols.tsv`,
-//!    `validation/code-health.tsv`) that differs from the merge base is a NOTE here, since the dispatcher restores it
-//!    at hand-back (CI's rule itself stays red). The note names the file, the exact `git checkout <merge-base> --
-//!    <file>` command and what to edit instead: a records view's records, fragments or prose, or for the other three
-//!    files the code they are rendered from.
-//!    `slice-contract` (plan/headers.md 4.1): a header slice story (`SL-HEADERS-*`, `--story` or the role's `.synced`)
-//!    whose branch changes the shared header generator (`xtask/src/headers.rs`, `xtask/src/headers/*.rs` outside
-//!    `slices/`, `spec/tools/header_check.py`) is red, with a `RULING NEEDED:` line naming the files. A file that an
-//!    accepted ruling of the story's chain names (a row of `plan/headers-generator-rulings.tsv` on the merge base:
-//!    the chain's first story id, matching it and its `-<n>` continuations, the file, the ruling) is a NOTE instead.
-//!    `health` (CODE-HEALTH-RATCHET): `cargo xtask health --base <merge base>` as a verdict: a gated count that rises
-//!    in an area, a function over a threshold that grows, a file over 2 000 code lines that appears or grows, a new
-//!    shortcut pair or new calls to its rare side, and the per-site rules (an allow without a reason, an untagged tier
-//!    function or memo static). Each line names the site and its fix; a row of `validation/code-health-accepted.tsv`
-//!    accepts it. The base is the merge base (`git archive` in a checkout, the primed source in a role); without it
-//!    only the per-site rules run, and that is a finding too. Notes until the switch of D-X.233, then red.
-//! 5. `jobs` (`--jobs`, the labels you will name in `JOBS:`; labels of another host are left to `ops handback-check`):
-//!    hand-back step a (`jobs_problems`): no job at all, or an ended job with rc != 0, is red (with the first failure
-//!    lines of its log); a plants job must have run through `cargo xtask plants` (a `plants: copy` line); a job with a
-//!    log but no `jobs.tsv` row is still queued or running: WAIT. A job is judged by its recorded kind (the `jobs.tsv`
-//!    column) and tested record, never by the text of its label (a label is only a name). Also red: a `gate` job
-//!    whose log has no `affected: ok` verdict (an `affected --list`, or a run that stopped before its verdict). Step
-//!    a2 (`tested_problems`, the verifier's `dispatcher.tested_diff`): the job's `~/logs/.tested/<label>` content
-//!    tree must be the tree the role holds now, outside prose (`handoff/`, `docs/`, `records/`, `results/`, `*.md`).
-//!    A job that measures the merge base on purpose declares it in its kind, `baseline` (`jobrun <label> baseline --
-//!    ...`): its content is not judged (a NOTE) when its tested record is a clean sync of exactly the merge base
-//!    (`head` = `merge_base`), else it is red. Every other kind is judged on its content. See [`stale_files`] for how a
-//!    role without git tells a prose-only difference.
-//! 6. `head` (`--head <sha>`): the role holds that commit, synced from a clean worktree, so the jobs and checks above
-//!    judged the head you hand back. In a git checkout a head that differs from HEAD only in prose ([`is_prose`], the
-//!    verifier's tested rule through [`git_code_diff`]) is a NOTE. A role has no git and cannot see the hand-back
-//!    head's content, so there any other head stays red; its line keeps the form `the role holds <40-hex> (synced
-//!    <time>), not <sha>` for a caller with git to judge the pair by the same rule.
-//! 7. `clippy`: `cargo xtask clippy` (the gate's flags), last because it is the slowest.
-//! 8. `msrv` (D-X.185): the workspace's `rust-version`, an exact release, still builds the tree: [`msrv_verdict`].
+//! 1. `stubs` and the fast steps of `cargo xtask test` ([`CHEAP_STEPS`]: policy audits, `trace`,
+//!    `fuzz-check`, every `*-gen --check`, `remez --check`, `tables --check`) plus the FULL-tier
+//!    validation self-tests (`affected::VALIDATION_SELF_TESTS`). Any file `stubs` rewrites is red
+//!    ("run `cargo xtask stubs` and commit"). Slow steps (`products`, nextest passes, `conformance`,
+//!    `native-examples`, `rust-dylib`) are excluded.
+//! 2. `static`: remaining `cargo xtask static` checks (skipping those already run in step 1), plus
+//!    `waste-counts` (`waste.rs`, `bench/waste/tailcost.c`) when current or cached products match this
+//!    tree (never builds products; emits a NOTE otherwise; caches passes by product and program hash;
+//!    red on tail-slope or single-thread locked-op regressions).
+//! 3. `placeholders`: rejects added placeholder IDs (`COMPAT-`, `D-`, or `SR-` with `NEW`) outside
+//!    `handoff/`, placeholder machinery (`xtask/src/records/`, `tools/records_import.py`), and
+//!    `records/pending/` (reported as notes via `pending_notes`), plus added pending/unassigned ID
+//!    lines in `docs/differences-from-glibc.md`, `docs/differences.d/`, or `docs/compat-flags.md`
+//!    (fix names `ops reserve`; real-ID reservation checks stay in `ops handback-check`).
+//! 4. `train-owned`: changed generated views (`records/views.toml`, `crates/math/KERNELS.md`,
+//!    `docs/codemap/symbols.tsv`, `validation/code-health.tsv`) emit a NOTE naming the exact
+//!    `git checkout <merge-base> -- <file>` restore command and upstream source (the dispatcher
+//!    restores them; CI rejects them).
+//!    `slice-contract` (`plan/headers.md 4.1`): a header slice story (`sl-headers-*`, from `--story`
+//!    or `.synced`) modifying the shared header generator (`xtask/src/headers.rs`,
+//!    `xtask/src/headers/*.rs` outside `slices/`, `spec/tools/header_check.py`) is red with
+//!    `RULING NEEDED:`, unless covered by an accepted merge-base ruling in
+//!    `plan/headers-generator-rulings.tsv` (NOTE).
+//!    `health`: runs `cargo xtask health --base <merge base>` (gated count increases, growth of
+//!    oversized functions or >2,000-line files, new shortcut pairs or rare-side calls, and per-site
+//!    rules; accepted via `validation/code-health-accepted.tsv`; without a base only per-site rules
+//!    run; notes until D-X.233).
+//! 5. `jobs` (`--jobs`; other hosts left to `ops handback-check`): empty list or non-zero exit is red
+//!    (with failure lines); a log without a `jobs.tsv` row is WAIT. Judged by recorded `jobs.tsv` kind
+//!    and `~/logs/.tested/<label>` record, never label text: `plants` jobs must run through
+//!    `cargo xtask plants` (`plants: copy`); `gate` jobs require `affected: ok`; content tree must
+//!    match the role outside prose (`handoff/`, `docs/`, `records/`, `results/`, `*.md`), except
+//!    `baseline` jobs cleanly synced to `merge_base` (NOTE). See [`stale_files`].
+//! 6. `head` (`--head <sha>`): verifies the role holds that clean commit. In a git checkout, prose-only
+//!    diffs ([`is_prose`], [`git_code_diff`]) are a NOTE; in a role without git, any other head is red
+//!    (`the role holds <40-hex> (synced <time>), not <sha>`).
+//! 7. `clippy`: `cargo xtask clippy` (last because it is slowest).
+//! 8. `msrv` (D-X.185): verifies the workspace's exact `rust-version` release builds ([`msrv_verdict`]).
 //!
-//! Changed files and added lines come from git in a checkout (merge base with `--base`, default `origin/next`), and
-//! in a role directory (no `.git`) from what the sync wrote: `.changed` (files changed against the merge base),
-//! `.synced` (`merge_base`, `content_tree`) and the merge base's source primed on the host (`~/wl/src/<merge base>`,
-//! or `--base-src`). Without that source an added line is any line of a changed file (stricter, never laxer).
+//! Diff inputs come from git (`--base`, default `origin/next`) in checkouts, or `.changed`, `.synced`,
+//! and primed merge-base source (`~/wl/src/<merge base>` or `--base-src`) in roles (without base
+//! source, every line of a changed file counts as added).
 
 use crate::records::{self, View, ViewKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,7 +60,7 @@ use std::process::{Command, ExitCode};
 use std::time::{Instant, SystemTime};
 
 /// `cargo xtask test`'s first argument from an escalated `affected` run whose prechecks ran every [`CHEAP_STEPS`]
-/// entry green on the same tree: `test` then skips them (run once, not twice; TOOLING-PAPERCUTS, audit item 9).
+/// entry green on the same tree: `test` then skips them (run once, not twice).
 pub(crate) const CHEAP_DONE: &str = "--cheap-steps-done";
 
 /// The steps of the FULL tier that take seconds, in `test_steps` order (main.rs runs them from this list), with
@@ -681,7 +658,7 @@ pub(crate) fn shared_header_generator(f: &str) -> bool {
     f == "xtask/src/headers.rs" || f == "spec/tools/header_check.py" || (f.starts_with("xtask/src/headers/") && f.ends_with(".rs") && !f.starts_with("xtask/src/headers/slices/"))
 }
 
-/// Accepted rulings on a header slice chain's change to the shared generator (SLICE-CONTRACT-CARRY): one row per
+/// Accepted rulings on a header slice chain's change to the shared generator: one row per
 /// (chain, file), so a continuation of the chain does not ask again for what was already ruled on.
 pub(crate) const GENERATOR_RULINGS: &str = "plan/headers-generator-rulings.tsv";
 
@@ -716,7 +693,7 @@ fn in_chain(story: &str, chain: &str) -> bool {
     s == ch || s.strip_prefix(&ch).and_then(|r| r.strip_prefix('-')).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `slice-contract`: a header slice story (`SL-HEADERS-*`) whose branch changes the shared generator is red, with a
+/// `slice-contract`: a header slice story (`sl-headers-*`) whose branch changes the shared generator is red, with a
 /// `RULING NEEDED` line naming the files, so the change is ruled on instead of meeting another slice's in a merge.
 /// A file an accepted ruling of the story's chain names ([`generator_rulings`]) is a note instead; any other file stays
 /// red. Returns (red lines, notes).
@@ -1310,7 +1287,7 @@ pub(crate) fn declared_min_rust(cargo_toml: &str) -> Result<String, String> {
     }
 }
 
-/// `msrv` (RUST-VERSION-TRUE, D-X.185): `cargo check` with the declared minimum toolchain (rustup's `X.Y.Z`) of what a
+/// `msrv` (D-X.185): `cargo check` with the declared minimum toolchain (rustup's `X.Y.Z`) of what a
 /// package build compiles: the main workspace's libraries and programs (xtask among them) and the product
 /// workspace (crates/Cargo.toml), in `target/msrv`. Language and library features newer than the minimum fail
 /// here; code generation is the pinned compiler's, and the product flags state what differs by default
@@ -1383,7 +1360,7 @@ mod tests {
 
     #[test]
     fn a_head_that_differs_only_in_prose_is_a_note_and_code_is_red() {
-        // no spec clause: PRECHECK-HEAD-PROSE. The verifier's tested rule (dispatcher.tested_diff, TESTED_EXCLUDES)
+        // no spec clause: the verifier's tested rule (dispatcher.tested_diff, TESTED_EXCLUDES)
         // applied to the head: a hand-off note committed after the checks ran does not make the hand-back red.
         let (tmp, base, prose, code) = head_repo("verdict");
         let run = |want: &str| head_verdict(&tmp, &Opts { head: Some(want.into()), ..Default::default() });
@@ -1423,7 +1400,7 @@ mod tests {
 
     #[test]
     fn the_declared_minimum_compiler_is_one_exact_release() {
-        // no spec clause: RUST-VERSION-TRUE (D-X.185). `msrv` builds with the toolchain rust-version names, so a
+        // no spec clause (D-X.185): `msrv` builds with the toolchain rust-version names, so a
         // bare "X.Y" (no such rustup toolchain to match), a second declaration or none is red, never a guess.
         assert_eq!(declared_min_rust("[workspace.package]\nrust-version = \"1.96.1\"\n").as_deref(), Ok("1.96.1"));
         for bad in ["rust-version = \"1.96\"\n", "edition = \"2024\"\n", "rust-version = \"1.96.1\"\nrust-version = \"1.99.1\"\n", "rust-version = \"1.96.x\"\n"] {
@@ -1433,9 +1410,8 @@ mod tests {
 
     #[test]
     fn the_sync_files_are_not_role_content() {
-        // no spec clause: AFFECTED-LAYOUT-ROWS-2. Every sync writes `.changed.abi` (#8697) beside `.changed.xtask`;
-        // read as content, it made every job look like it tested an older tree once the next sync rewrote it.
-        // XTASK-ROLE-SKIP-ISSUED: `.issued` too, rewritten by every sync (HEAP-PARK-RELEASE-5 and -6 read red).
+        // no spec clause: every sync writes `.changed.abi` beside `.changed.xtask` and rewrites
+        // `.issued`; none of these role-local files are tested content.
         for f in [".synced", ".released", ".issued", ".changed", ".changed.hdr", ".changed.xtask", ".changed.abi", "target/debug/x"] {
             assert!(role_skip(f, &Vec::new()), "{f}");
         }
@@ -1531,7 +1507,7 @@ mod tests {
 
     #[test]
     fn slice_contract_carries_an_accepted_ruling_to_the_chains_continuations() {
-        // no spec clause: the header slice contract (plan/headers.md 4.1), SLICE-CONTRACT-CARRY.
+        // no spec clause: the header slice contract (plan/headers.md 4.1).
         let text = "# comment\nchain\tfile\truling\nSL-HEADERS-UNSHIPPED-REST\txtask/src/headers.rs\towner 12-10 (#8536)\nSL-HEADERS-UNSHIPPED-REST\txtask/src/headers/aggregates.rs\tTBD\nSL-HEADERS-S08\tspec/tools/header_check.py\towner 12-01\n";
         let files = ["xtask/src/headers.rs", "spec/tools/header_check.py", "headers/aio.h.in"];
         let c = Changes { files: files.iter().map(|f| f.to_string()).collect(), ..Changes::default() };
@@ -1674,9 +1650,9 @@ mod tests {
 
     #[test]
     fn a_short_label_finds_the_job_jobrun_stored_under_the_story_prefix() {
-        // no spec clause: precheck jobs check (PRECHECK-JOBLABEL). jobrun stores `tgc-cost3-gate-2` run in a role of
-        // story TIME-GETTIMEOFDAY-COST as `time-gettimeofday-cost-tgc-cost3-gate-2` (~/bin/joblabel); the short label,
-        // the full one and a host-qualified one all find that green job; a label with no job anywhere stays red.
+        // no spec clause: precheck jobs check. jobrun stores a short label under the story's
+        // lowercase prefix (`~/bin/joblabel`); the short label, full label, and host-qualified
+        // label all find that green job, while an unknown label stays red.
         let c = "c".repeat(40);
         let (h, b) = ("2".repeat(40), "b".repeat(40));
         let rec = format!("tree={h}-clean\nhead={h}\nmerge_base={b}\ncontent_tree={c}\n");
@@ -1694,7 +1670,7 @@ mod tests {
 
     #[test]
     fn the_stored_label_is_joblabels_rule() {
-        // no spec clause: PRECHECK-JOBLABEL. JobLabel::stored is ~/bin/joblabel --story's rule: pinned to fixed cases,
+        // no spec clause: JobLabel::stored matches ~/bin/joblabel --story's rule, pinned to fixed cases
         // and to the installed helper's output when it is installed beside jobrun.
         let cases = [
             ("TIME-GETTIMEOFDAY-COST", "tgc-cost3-gate-2", "time-gettimeofday-cost-tgc-cost3-gate-2"),
@@ -1730,7 +1706,7 @@ mod tests {
 
     #[test]
     fn skip_of_the_merged_checks_is_a_hand_back_precheck() {
-        // no spec clause: XTASK-PRECHECK-SKIP-ASM-AFFECTED. `--skip static,clippy` (what `ops handback-check` runs on
+        // no spec clause: `--skip static,clippy` (what `ops handback-check` runs on
         // the merged head) names what it skipped and why and is not partial; any other skip, or `--only`, is partial.
         let args = |a: &[&str]| parse_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         let merged = args(&["--skip", "static,clippy"]).unwrap();
@@ -1821,10 +1797,9 @@ mod tests {
         r
     }
 
-    /// The six red classes of the hand-back (HANDBACK-INLOOP-CHECKS): the fixture is a hand-back that passes every
-    /// one (two jobs ended rc 0 on the content the role holds, with a prose-only commit since; a pending record; a
-    /// handoff naming a placeholder), so this test is green; each plant in handoff/HANDBACK-INLOOP-CHECKS-plants.txt
-    /// puts one class into the fixture and the verdict names it.
+    /// The six red classes of hand-back precheck: the fixture passes every one (two jobs ended rc 0
+    /// on the content the role holds, with a prose-only commit since; a pending record; a handoff
+    /// naming a placeholder), so this test is green.
     #[test]
     fn precheck_fixture_hand_back_is_green() {
         // no spec clause: the ops hand-back check's rules (ops/handback.py steps a, a2, b; ci.py placeholders)
@@ -1841,7 +1816,7 @@ mod tests {
 
     #[test]
     fn stubs_rewrite_is_red_even_when_stubs_passes() {
-        // no spec clause: HANDBACK-INLOOP-CHECKS. The FULL gate runs `stubs` first and tests what it writes, so a
+        // no spec clause: the FULL gate runs `stubs` first and tests what it writes, so a
         // stub file or spec/clauses.tsv it rewrites (same length, other text included) is a red with its fix.
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-stubs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
@@ -1872,7 +1847,7 @@ mod tests {
 
     #[test]
     fn precheck_fixture_names_each_red_class() {
-        // no spec clause: HANDBACK-INLOOP-CHECKS. Each red class of the hand-back put into the green fixture is named
+        // no spec clause: each red class of the hand-back put into the green fixture is named
         // by its check (ops/handback.py steps a, a2, b): a named job still queued (WAIT), a failed job, a job that
         // tested older code, a gate log without its verdict, a plants job outside `cargo xtask plants`, a placeholder
         // id in a docs row. (The sixth class, a FULL-tier `stubs` red, needs the real tree: the plants file has it.)
@@ -1903,7 +1878,7 @@ mod tests {
 
     #[test]
     fn a_gate_that_left_full_to_the_train_is_green() {
-        // no spec clause: GATE-DEV-NO-FULL. A per-fix gate never runs FULL; its log carries the train's line (where
+        // no spec clause: a per-fix gate never runs FULL; its log carries the train's line (where
         // the FULL line was) before its verdict, and the hand-back checks take it as an ordinary gate.
         let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/precheck");
         let train = "FULL: the train's (xtask/src/main.rs: xtask (its commands are part of the gate))\naffected: ok";
@@ -1918,7 +1893,7 @@ mod tests {
 
     #[test]
     fn a_sync_rewriting_only_role_local_files_leaves_no_stale_files() {
-        // no spec clause: XTASK-ROLE-SKIP-ISSUED. A later sync rewrites every role-local file of
+        // no spec clause: a later sync rewrites every role-local file of
         // tools/role-local-files (`.issued` among them) and nothing else: the job still tested this head's content.
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-role-local-{}", std::process::id()));
         let none = BTreeSet::new();
@@ -1975,7 +1950,7 @@ mod tests {
 
     #[test]
     fn stale_files_tells_a_removed_file_from_a_build_output() {
-        // no spec clause: HANDBACK-INLOOP-CHECKS-2. After a gate, a handoff-only sync removed the ignored
+        // no spec clause: after a gate, a handoff-only sync removes the ignored
         // `conformance/build` and precheck's own fuzz check wrote the nested-ignored `fuzz/target`: both directories
         // are newer, nothing tested changed. A file the merge base has and the role lost is a change.
         let tmp = std::env::temp_dir().join(format!("xtask-precheck-stale-base-{}", std::process::id()));
@@ -2012,7 +1987,7 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
     }
 
-    /// A role and merge base for the removed-at-job-start tests (#11893): the merge base's `tools/` holds a script,
+    /// A role and merge base for the removed-at-job-start tests: the merge base's `tools/` holds a script,
     /// two files and two two-file directories; the branch removed `aliases-order-known.tsv`, all of `old/` and half of
     /// `half/` before the job, and the job's tested record says so in its `deleted=` line (tab-separated, as the sync
     /// writes it). After the job a sync deleted the job's ignored `tools/__pycache__`, so `tools/` is newer. Returns
@@ -2046,7 +2021,7 @@ mod tests {
 
     #[test]
     fn a_file_removed_before_the_job_is_not_stale_in_a_directory_a_sync_touched() {
-        // no spec clause: PRECHECK-REMOVED-AT-JOB-START (#11893). The branch removed a tracked file and a whole
+        // no spec clause: the branch removed a tracked file and a whole
         // directory before the job; a later sync's removal of an ignored build output made their directory newer.
         // The tested record names them as absent at the job's start, so nothing the job tested has changed.
         let (tmp, r, b, since, gone) = removed_case("before");
@@ -2064,7 +2039,7 @@ mod tests {
 
     #[test]
     fn a_file_removed_after_the_job_started_is_stale() {
-        // no spec clause: PRECHECK-REMOVED-AT-JOB-START. A tracked file and a directory that were in the tested content
+        // no spec clause: a tracked file and a directory that were in the tested content
         // (the record does not name them, or names only part of the directory) and that a sync removed since are
         // changes the job did not test.
         let (tmp, r, b, since, gone) = removed_case("after");

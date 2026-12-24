@@ -1,4 +1,4 @@
-//! The shipped `ldconfig` (UTIL-3, spec §31.2, D-31.2): `niji_boundary::ldconfig` linked with the
+//! The shipped `ldconfig` (spec §31.2, D-31.2): `niji_boundary::ldconfig` linked with the
 //! `ldconfig` variant of `machine/entry.S` into a static PIE whose entry point is
 //! `niji_machine_ldconfig_entry`; `cargo xtask so` builds it into `target/niji/ldconfig` and
 //! checks it needs no interpreter and no shared object.

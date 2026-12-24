@@ -1,4 +1,4 @@
-//! The shadow-stack property of every shipped object (D-X.164, SHSTK-OPT-IN).
+//! The shadow-stack property of every shipped object (D-X.164).
 //!
 //! An x86-64 object says that its code is shadow-stack-correct (no `ret` to an address other than
 //! its caller's) with `GNU_PROPERTY_X86_FEATURE_1_AND` (0xc0000002) bit SHSTK (2) in a

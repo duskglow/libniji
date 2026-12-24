@@ -1,4 +1,4 @@
-//! Which engine POSIX AIO uses (§11.11; D-11.11, owner ruling 2026-10-04): io_uring by default,
+//! Which engine POSIX AIO uses (§11.11; D-11.11): io_uring by default,
 //! the worker threads without trying io_uring in secure-execution mode, under a seccomp filter
 //! (any filter: also one that allows everything and never mentions io_uring, and one under which
 //! `prctl(PR_GET_SECCOMP)` itself fails), after `niji_aio_use_threads`, or with

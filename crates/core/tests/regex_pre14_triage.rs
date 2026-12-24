@@ -1,4 +1,4 @@
-//! Validation triage T28, T29, T30 (PRE14-REGEX-TRIAGE): the expected results are glibc 2.39's,
+//! Validation cases T28, T29, T30: the expected results are glibc 2.39's,
 //! probed in en_US.UTF-8 (`spec/behaviour/regex-pre14-triage.md`).
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
@@ -79,7 +79,7 @@ fn nested(open: &str, mid: &str, close: &str, n: usize) -> Vec<u8> {
 
 #[test]
 fn deep_nesting_compiles_and_names_an_unbalanced_pattern() {
-    // Clauses: s14_9_c_1_2 (validation T30; no depth bound: REGCOMP-DEEP-NESTING).
+    // Clauses: s14_9_c_1_2 (validation T30; no fixed nesting depth bound).
     let loc = Locale::C;
     let ere = regex::regcomp_syntax(cflags::EXTENDED);
     let bre = regex::regcomp_syntax(0);

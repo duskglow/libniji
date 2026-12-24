@@ -1,10 +1,10 @@
-//! `lab-names` (static): lab host names and lab addresses stay out of main (owner, 2026-10-24).
+//! `lab-names` (static): lab host names and lab addresses stay out of main.
 //!
-//! The owner's lab machines may be named on task branches (under `handoff/`, which this check skips) but never
+//! Lab machines may be named on task branches (under `handoff/`, which this check skips) but never
 //! in what reaches main. Every tracked file outside `handoff/` is scanned for the host names in [`NAMES`] as
 //! whole words (ASCII case-insensitive; a letter, digit or underscore next to the name makes it part of a
 //! longer word) and for `10.0.100.x` / `10.0.0.x` addresses. Prose names the processor class instead
-//! ("a Zen 1 server part"), as RELEASE-TESTED-CPUS did.
+//! ("a Zen 1 server part").
 //!
 //! Exemptions, each with its reason:
 //! - [`ALLOW`]: whole files, matched by exact path or by a directory prefix ending in `/`. Only tool host maps
@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::process::Command;
 
-/// The lab host names (the owner's list, 2026-10-24).
+/// The lab host names kept out of main.
 const NAMES: [&str; 13] = ["keke", "shiki", "kanon", "mei", "sumire", "nico", "kotori", "nozomi", "natsumi", "chisato", "alma", "nijika", "hayase"];
 
 /// Whole files exempt from the scan: `(path or directory prefix, reason)`.

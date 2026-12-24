@@ -715,7 +715,7 @@ fn fflush_on_a_full_pipe() {
 
 // ---------------------------------------------------------------- the seek hook at close and flush
 //
-// GitHub #20 (FCLOSE-COOKIE-SEEK). Probed on the reference library (cookie streams whose seek
+// GitHub #20. Probed on the reference library (cookie streams whose seek
 // hook works, fails with ESPIPE or EINVAL; a pipe; a regular file through a dup'ed descriptor):
 // `fclose` of a reading cookie stream calls no seek hook and returns 0; `fflush` gives the
 // read-ahead back through the hook, tolerates ESPIPE, reports another errno with EOF, and in

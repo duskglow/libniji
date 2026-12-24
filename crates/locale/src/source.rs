@@ -60,7 +60,7 @@ pub struct Source {
     /// The statements per category number 0…12.
     pub cats: [Option<TryVec<Stmt>>; 13],
     /// The lines outside any category, each skipped with a syntax error (the reference goes on
-    /// past them, with or without `-c`: probe `localedef-outside`, #7534).
+    /// past them, with or without `-c`: probe `localedef-outside`).
     pub errors: TryVec<Error>,
     /// The line of each category's `END` (0: not defined).
     pub ends: [u32; 13],

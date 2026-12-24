@@ -1,7 +1,7 @@
-//! The quick phase of `double` `exp` (D-10.51, D-10.54; LIBM-F64-EXP-QUICK): a cheap evaluation with
-//! a proven relative bound and Ziv's rounding test (Ziv, ACM TOMS 17(3), 1991), in front of today's
-//! in-place tier [`super::exp_nearest`] (tier 2, unchanged) and the accurate path. Not wired into
-//! the C entry yet (LIBM-F64-EXP-QUICK-WIRE): `None` means "run tier 2".
+//! The quick phase of `double` `exp` (D-10.51, D-10.54): a cheap evaluation with a proven
+//! relative bound and Ziv's rounding test (Ziv, ACM TOMS 17(3), 1991), in front of the
+//! in-place tier [`super::exp_nearest`] (tier 2) and the accurate path; `None` means
+//! "run tier 2".
 //!
 //! **Method.** `x = (128m + j)·ln2/128 + r` (Tang, "Table-driven implementation of the exponential
 //! function in IEEE floating-point arithmetic", ACM TOMS 15(2), 1989; N = 128):
@@ -22,11 +22,11 @@
 //!   `w = th·(rl + q) + tl·(1 + rh)`; `yl = (e1 + ul) + w` with `ul = th·rh − u` exactly by one
 //!   FMA in the FMA build and `ul = 0` (dropped) in the SSE2 build; `(zh, zl)` = Fast2Sum of
 //!   `(yh, yl)` (Dekker 1971; Muller et al., Handbook of Floating-Point Arithmetic, 2nd ed. 2018).
-//! * Rounding: the one-sided test of [`super::near`] (de Dinechin, Lauter & Muller, RAIRO-ITA 41,
+//! * Rounding: the one-sided test of [`super::near`] (de Dinechin, Lauter & Muller, RAIRO ITA 41,
 //!   2007) with `c` the least double with `c·(1 − 2^54·rho) > 1 + 2^-53`; `zh·2^m` is formed
 //!   beside the test, not after it. Its proof needs `e^x` neither a double nor a midpoint (true for
 //!   every double `x != 0`: Lindemann–Weierstrass) and `zh·2^m` normal (below). exp's test has
-//!   no `w != 0` guard (D-10.77, LIBM-F64-QUICK-PROFILE): `zl = 0` passes it, and then the
+//!   no `w != 0` guard (D-10.77): `zl = 0` passes it, and then the
 //!   error `<= rho·|zh| < 2^-61·|zh|` is below a quarter of `ulp(zh)` (the gap below a power of
 //!   two included), so `zh` is still `e^x` rounded to nearest; the guard exists only for the
 //!   family's exact results (exp2, exp10 below), which exp has none of.
@@ -54,7 +54,7 @@
 //! The `bounds` tests recompute every term from the constants. Expected fallback `≈ c − 1`: SSE2
 //! 0.565%, FMA 0.0076%.
 //!
-//! **Directed rounding** (LIBM-DIRECTED-INPLACE, D-10.94): [`exp_directed`] runs the same
+//! **Directed rounding** (D-10.94): [`exp_directed`] runs the same
 //! reduction and kernel in the caller's direction (down, up or toward zero; the entry has checked
 //! that the rest of MXCSR is the default word), so every rounding below may err by up to one ulp
 //! (`2u = 2^-52` relative) instead of half of one:
@@ -85,7 +85,7 @@
 //!   attempt's inexact flag is dropped with it). The arithmetic raises inexact only, as in round
 //!   to nearest (the magnitudes are those of the nearest proof).
 //!
-//! **exp2 and exp10** (LIBM-F64-EXP-FAMILY-QUICK, D-10.64): the same kernel (`T_j` on, above)
+//! **exp2 and exp10** (D-10.64): the same kernel (`T_j` on, above)
 //! fed by their own reductions, so `2^x` or `10^x` is `2^(k/128)·e^r` with `r = rh + rl`:
 //! * exp2, `2^-60 <= |x| < 1021`: `t = RN(x·128 + SHIFT)` (`x·128` exact, so `|x·128 − k| <=
 //!   1/2`), `s = x − kd/128` exact (`kd/128` exact; for `k != 0`, `|x| >= 2^-8` puts `x` and
@@ -117,7 +117,7 @@
 //!   `10^x` for the integers `1 ..= 23` (a double or, at 23, a midpoint) is declined before the
 //!   kernel. Every other `2^x`, `10^x` for a double `x` is irrational or not dyadic.
 //!
-//! **expm1** (LIBM-F64-EXP-FAMILY-QUICK-2, D-10.64; Tang, "Table-driven implementation of the expm1
+//! **expm1** (D-10.64; Tang, "Table-driven implementation of the expm1
 //! function in IEEE floating-point arithmetic", ACM TOMS 18(2), 1992: a table region and a
 //! polynomial region), `2^-60 <= |x| < 708`, `x > −37` (one compare more on the bits):
 //! * `|x| >= 2^-5`: exp's reduction and kernel, with `th·rh`'s low part kept in both builds (the
@@ -139,7 +139,7 @@
 //!   about 0.6%. `e^x − 1` is irrational for every double `x != 0` (Lindemann–Weierstrass), so
 //!   no exact case; `zh` is normal and needs no scaling.
 //!
-//! **cosh, sinh, tanh** (LIBM-F64-HYPERB-QUICK, D-10.70), `a = |x|`, in front of tier 2
+//! **cosh, sinh, tanh** (D-10.70), `a = |x|`, in front of tier 2
 //! (`fast64::hyperbolic`, unchanged), all tested with `C_M1` (`RHO_M1 = 1.5·2^-62 = 2^-61.415`
 //! relative to the returned head `h`):
 //! * `e^a` and `e^-a` from ONE reduction (`exp_pm`, `a < 23`): exp's reduction gives `k`, `rh`,
@@ -240,7 +240,7 @@ pub const RHO_DIR_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000);
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub const RHO_DIR_FMA: f64 = f64::from_bits(0x3bc4_0000_0000_0000);
 
-// exp2 and exp10 on the same kernel (LIBM-F64-EXP-FAMILY-QUICK, D-10.64): their own reductions
+// exp2 and exp10 on the same kernel (D-10.64): their own reductions
 // feed `kernel` a `(rh, rl)` with the bound of the exp2/exp10 section of the module doc.
 /// `ln2 = LN2H + LN2L` and `ln10 = LN10H + LN10L` (`|LN2L|`, `|LN10L| < 2^-52`, each pair within
 /// `2^-106` relative of exact; `mp::ln2`, `mp::ln10`).

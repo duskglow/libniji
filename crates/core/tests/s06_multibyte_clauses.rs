@@ -551,7 +551,7 @@ fn s6_5_c_2() {
     assert_eq!(mb_compat::wcswidth(&[0x61, 0x4E00], &C_UTF8), 3);
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 #[test]
 fn s6_2_c_5() {
@@ -646,7 +646,7 @@ fn s6_2_c_7() {
     );
 }
 
-/// AUD-M4: a single-character form reads its input one byte at a time and stops where the
+/// A single-character form reads its input one byte at a time and stops where the
 /// character does: the largest index read is the character's last byte, however long the text.
 #[test]
 fn single_character_forms_read_only_the_character() {
@@ -668,7 +668,7 @@ fn single_character_forms_read_only_the_character() {
     }
 }
 
-/// AUD-FIX: the UTF-8 fast path (lead byte gives the length, one decode) answers and reads
+/// The UTF-8 fast path (lead byte gives the length, one decode) answers and reads
 /// exactly as the per-byte definition does: decode a window grown one byte at a time until the
 /// decoder stops asking for more. Every lead byte, continuation candidates at every range
 /// boundary, NUL, and every limit `n` = 0..=4; all four single-character forms.

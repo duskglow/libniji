@@ -11,7 +11,7 @@
 //! * A failed `getdents64` is reported, except the kernel's `ENOENT` for a directory removed
 //!   while open: that ends the stream (`Ok(None)`, as the end of the directory) once the
 //!   entries already buffered are used up, on every further call too, so `readdir` leaves
-//!   `errno` alone there (coordinator ruling #5467, superseding D-13.2's removed-directory part;
+//!   `errno` alone there (superseding D-13.2's removed-directory part;
 //!   `spec/behaviour/fstree.md`). Every reader of a stream (`readdir` and its forms, `scandir`,
 //!   the tree walks, `fts`, `glob`) ends that way.
 
@@ -88,7 +88,7 @@ fn field<const N: usize>(b: &[u8], at: usize) -> Option<[u8; N]> {
 
 /// The record at `pos` of `area` (`len` bytes in use): its entry, or `EIO` for a malformed
 /// record (never produced by the kernel). The name is not scanned here: `getdents64` always
-/// terminates it, and `name`/`name_z` stop at the first NUL inside the record (READDIR-1).
+/// terminates it, and `name`/`name_z` stop at the first NUL inside the record.
 fn parse(area: &[u8], pos: usize) -> Result<Entry> {
     let rec = area.get(pos..).ok_or(Errno::EIO)?;
     let reclen = field::<2>(rec, D_RECLEN).map(u16::from_ne_bytes).ok_or(Errno::EIO)?;
@@ -110,12 +110,12 @@ impl DirStream {
 
     /// Like [`with_fd`](Self::with_fd), on `spare` (a buffer an earlier stream gave up with
     /// [`close_keep`](Self::close_keep)) when it is large enough: no allocation and nothing to
-    /// clear, since only the bytes `getdents64` writes are ever read (WL-HOT-DU).
+    /// clear, since only the bytes `getdents64` writes are ever read.
     ///
     /// A new buffer reserves all `cap` bytes but clears (and so touches) only the first
     /// [`FIRST_FILL`]; it grows in place to `cap` once a `getdents64` call nearly fills it. A
     /// program holding one stream per tree level (tar, du, ls -R) then faults in one page per
-    /// small directory, not eight (FAULTS-TARGZ-2). A large directory costs one more
+    /// small directory, not eight. A large directory costs one more
     /// `getdents64` call, no copy and no new allocation.
     #[inline]
     pub fn with_fd_reusing(fd: Fd, cap: usize, offset: i64, spare: Option<TryVec<u8>>) -> Result<DirStream> {
@@ -164,7 +164,7 @@ impl DirStream {
     /// is not open or cannot be read (`O_PATH`, write-only). On success the descriptor belongs to
     /// the stream and is close-on-exec; on failure it is left as it was. The position is not
     /// asked for here: [`tell`](Self::tell) asks the kernel while no entry has been read
-    /// (WL-HOT-DU: one `lseek` less per directory). `FD_CLOEXEC` is the only descriptor flag,
+    /// (saving an `lseek` per directory). `FD_CLOEXEC` is the only descriptor flag,
     /// so it is set without reading the flags first.
     pub fn adopt<S: Sys>(sys: &S, fd: Fd, cap: usize, spare: Option<TryVec<u8>>) -> Result<DirStream> {
         let st = sys.fstat(fd)?;
@@ -216,7 +216,7 @@ impl DirStream {
     }
 
     /// The address of the next record if one is buffered (`Ok(None)` when the buffer is used
-    /// up): a few loads and compares, no [`Entry`] built, no system call (DU-3).
+    /// up): a few loads and compares, no [`Entry`] built, no system call.
     #[inline]
     pub fn buffered_addr(&mut self) -> Result<Option<usize>> {
         if self.pos >= self.len {
@@ -246,7 +246,7 @@ impl DirStream {
         // entry of the old one is used up, so nothing is copied). Within the reserved capacity
         // it doubles: a grown page is cleared (touched) whether or not a record lands in it, so
         // a directory just over one page costs one more page, not the whole reservation
-        // (TAR-HEAP: tar holds one stream per tree level and each grew to 8 KiB-32 KiB at once).
+        // (avoids jumping straight to 8-32 KiB per open stream in deep trees).
         if self.nearly_full && self.cap < self.max {
             self.nearly_full = false;
             let doubled = self.max.min(self.cap.saturating_mul(2));
@@ -426,7 +426,7 @@ mod tests {
         s
     }
 
-    /// No spec clause (READDIR-1, the `getdents64` record walk): every record is returned once,
+    /// No spec clause (`getdents64` record walk): every record is returned once,
     /// in order, with `d_off` kept for `telldir`; then the buffer is used up.
     #[test]
     fn buffered_addr_walks_each_record_once() {
@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(s.buffered_addr(), Ok(None));
     }
 
-    /// No spec clause (READDIR-1): a record too short to hold a name, or one whose `d_reclen`
+    /// No spec clause: a record too short to hold a name, or one whose `d_reclen`
     /// runs past the bytes `getdents64` returned, is `EIO`, never an entry.
     #[test]
     fn buffered_addr_rejects_bad_record_lengths() {

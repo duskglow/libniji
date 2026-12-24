@@ -1,4 +1,4 @@
-/* lib.c - the probe object of tools/probe/dl/dladdr/run.sh (DL-18 DL-DLADDR): symbols laid out in
+/* lib.c - the probe object of tools/probe/dl/dladdr/run.sh: symbols laid out in
  * one assembler block, in a known order, so the probe can ask dladdr about exact places:
  *   s_a (16 bytes) | 32 bytes of local code (no dynamic symbol) | s_zero (size 0) + 16 bytes |
  *   s_b, s_b_alias (global, same address), s_b_weak (weak, same address), all 16 bytes |

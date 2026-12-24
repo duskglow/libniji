@@ -1,4 +1,4 @@
-//! Placement by phase (docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md §7, D-X.243): a static
+//! Placement by phase (D-X.243): a static
 //! the library writes or reads at start-up, or at the first call of an operation, says so where it is
 //! defined. [`phase!`] gives it a section whose name carries the phase,
 //! `.data.niji.phase.<tag>.<module path>::<NAME>` (`.bss.` for a `zeroed` one), and `cargo xtask so`

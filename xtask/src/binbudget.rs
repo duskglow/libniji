@@ -1,4 +1,4 @@
-//! LAYOUT-BYTE-BUDGETS (owner ruling R2 of `plan/layout-budget-rethink.md`, D-X.136): the per-story gate on the
+//! D-X.136: the per-story gate on the
 //! start-up layout, in bytes and windows read from the link map of the static probe (`page_faults.c` linked as
 //! `crates/products/tests/image/hot_text_products.rs` links it). No program runs: the verdict is a function of the archive, the
 //! build's signatures (`hot-text.signatures`) and the probe's link.
@@ -17,7 +17,7 @@
 //!   and against a base plan (`NIJI_LAYOUT_BASE_BINS`: next's `layout-bins.tsv`) the members new or grown, in bytes.
 //!   D-X.145: the count blocks only in the profiles `windows-block` names (the shipped `release`); in the others (the
 //!   `fast` tool profile, whose codegen-unit partition moves with edits to unrelated code in the same crate) the same
-//!   lines are a non-blocking WINDOW-COUNT REPORT. D-X.188: so are they when a compiler other than the pinned one
+//!   lines are a non-blocking window-count report. D-X.188: so are they when a compiler other than the pinned one
 //!   (rust-toolchain.toml) built the products, as a distribution's build does: the budgets are the pinned codegen's.
 //!   The bins' bytes and placement and the data bins block everywhere.
 //! * **Data bins.** The start-up read-only cluster (`.rodata1`) within `rodata1-windows` windows from its window's
@@ -181,10 +181,11 @@ pub struct Budgets {
     pub head_room: u64,
     pub profile: String,
     pub modes: BTreeMap<String, u64>,
-    /// Whether the windows per mode block: `None` blocks; `Some(why)` prints them as a non-blocking WINDOW-COUNT
-    /// REPORT headed with `why`. D-X.145: the shipped profile's block (`windows-block=<profile>,...`); the tool
-    /// profile's (thin LTO, 16 codegen units) move when an edit re-partitions a crate's codegen units, a layout that
-    /// ships nowhere. D-X.188: a compiler other than the pinned one reports too (the budgets are its codegen's).
+    /// Whether the windows per mode block: `None` blocks; `Some(why)` prints them as a non-blocking
+    /// window-count report headed with `why`. D-X.145: the shipped profile's block
+    /// (`windows-block=<profile>,...`); the tool profile's (thin LTO, 16 codegen units) move when an
+    /// edit re-partitions a crate's codegen units, a layout that ships nowhere. D-X.188: a compiler
+    /// other than the pinned one reports too (the budgets are its codegen's).
     pub counts_report: Option<String>,
     /// `.rodata1` and its budget in windows.
     pub rodata1: Option<(Linked, u64)>,
@@ -246,8 +247,8 @@ pub fn verdict(a: &Analysis, b: &Budgets, base: Option<&BTreeMap<String, u64>>) 
         report.push(bin_line(n, lb));
         let room = if n == 0 { b.head_room } else { 0 };
         let budget = lb.budget(w, room);
-        // HOT-TEXT-COUNTS-ON-PASS: a bin within 1% of one window of its budget is near the edge before it is red.
-        // Only a bin some counted mode runs (ruling #9999): the planner fills the others to capacity by
+        // A bin within 1% of one window of its budget is near the edge before it is red.
+        // Only bins run by some counted mode warn: the planner fills the others to capacity by
         // construction, and no mode's window count can grow from them.
         if lb.bytes() <= budget && (budget - lb.bytes()).saturating_mul(100) < w && !lb.modes().is_empty() {
             report.push(format!("WARN near the edge (under 1% of a {w}-byte window left): {}", bin_line(n, lb)));
@@ -636,9 +637,9 @@ mod tests {
 
     #[test]
     fn a_bin_within_one_percent_of_a_window_of_its_budget_is_warned() {
-        // no spec clause: tooling (HOT-TEXT-COUNTS-ON-PASS). The head bin forced to 56 bytes under its budget (the
-        // release bin 0 of CI trains 1164-1167): still green, and a WARN line names it; bin 1 is far from its edge.
-        // Bin 2, as near its edge but run by no counted mode (only a warm-up), is not warned (ruling #9999).
+        // no spec clause: tooling. The head bin forced to 56 bytes under its budget is still green,
+        // and a WARN line names it; bin 1 is far from its edge. Bin 2, as near its edge but run by
+        // no counted mode (only a warm-up), is not warned.
         let mut l = link();
         l[1] = sec(0x41_8040, 0x7bc8, &crate::bins::section(0, false, 2, "setlocale"));
         l[2] = sec(0x41_fc08, 0x300, &crate::bins::section(0, true, 0, "cold_a"));
@@ -772,8 +773,8 @@ mod tests {
 
     #[test]
     fn a_written_section_straddling_a_page_is_red_in_bytes() {
-        // no spec clause: tooling (D-X.138); THREAD-FORCED-UNWIND-2: the section ahead of .got shrank by 0x148 bytes and
-        // .got crossed a page boundary (8 written pages counted while every byte bin passed).
+        // no spec clause: tooling (D-X.138): when the section ahead of .got shrinks by 0x148 bytes,
+        // .got crosses a page boundary and must fail in bytes.
         let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
         let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
         let (report, broken) = data_verdict(&data_bins(&next, BIN, 4096, &budgets), &budgets, "fast", None);
@@ -844,7 +845,7 @@ mod tests {
 
     #[test]
     fn a_data_plan_round_trips_and_rejects_a_malformed_row() {
-        // no spec clause: tooling (LAYOUT-BINS-VS-BASE): the plan a check writes is the base a later check reads.
+        // no spec clause: tooling: the plan a check writes is the base a later check reads.
         let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
         let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
         let plan = DataBase::of(&data_bins(&next, BIN, 4096, &budgets));
@@ -861,12 +862,12 @@ mod tests {
 
     #[test]
     fn a_red_data_bin_names_what_grew_against_the_base() {
-        // no spec clause: tooling (LAYOUT-BINS-VS-BASE, backlog #75): a red data bin names, against next's data plan,
+        // no spec clause: tooling: a red data bin names, against next's data plan,
         // its objects new or grown and its sections moved further into their unit, largest growth first.
         let budgets = parse_budgets(".data.rel.ro:2,.got:1,.lbss:1,.rodata1:1").unwrap();
         let next = data_link(sec(0x86_b110, 0xc8, ".got"), [0x86_b128, 0x86_b1d0]);
         let base = DataBase::of(&data_bins(&next, BIN, 4096, &budgets));
-        // D-X.138's red (THREAD-FORCED-UNWIND-2): nothing in .got grew; what is linked ahead of it moved it 3,768 bytes.
+        // D-X.138: nothing in .got grew; what is linked ahead of it moved it 3,768 bytes.
         let moved = data_link(sec(0x86_afc8, 0xc8, ".got"), [0x86_afe0, 0x86_b088]);
         let (_, broken) = data_verdict(&data_bins(&moved, BIN, 4096, &budgets), &budgets, "fast", Some(&base));
         assert_eq!(broken.len(), 1, "{broken:?}");

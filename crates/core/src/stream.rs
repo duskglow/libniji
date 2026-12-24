@@ -51,7 +51,7 @@ pub trait Backing {
         true
     }
     /// The backing's position as last learnt from its own successful seek and advanced by the
-    /// reads since (STDIO-SEEKWIN, D-12.22); `None` when not known (no seek yet, a write, an
+    /// reads since (D-12.22); `None` when not known (no seek yet, a write, an
     /// error) or not tracked. Only a backing that can seek ever answers `Some`.
     fn position(&self) -> Option<u64> {
         None
@@ -113,7 +113,7 @@ pub struct State {
     /// Writes go to the end (`O_APPEND`): positions after writing count from the end.
     pub append: bool,
     /// The read window's bytes `buf[RESERVE..rend]` are the backing's bytes ending at offset
-    /// [`State::win_end`] (STDIO-SEEKWIN, D-12.22): set by a fill when the backing knew its
+    /// [`State::win_end`] (D-12.22): set by a fill when the backing knew its
     /// position; cleared when the window goes, the backing moves past it without the buffer
     /// (a direct read), or pushback overwrites one of its bytes.
     pub win_known: bool,
@@ -479,7 +479,7 @@ impl State {
     }
 
     /// The logical position (`ftell`): the backing's, less the bytes read ahead, plus the bytes
-    /// pending. FTELL-CACHE (D-12.22): a backing that knows its position answers without a seek,
+    /// pending (D-12.22): a backing that knows its position answers without a seek,
     /// as the reference library does (seccomp probe f21612fa: no `lseek` once the offset is known,
     /// whatever the descriptor did since); an append stream that is writing still asks for the end.
     pub fn tell(&mut self, back: &mut dyn Backing) -> Result<u64> {
@@ -518,8 +518,7 @@ impl State {
         Ok(at)
     }
 
-    /// The read-window seek (STDIO-SEEKWIN, D-12.22; owner ruling 2026-10-10 "keep the buffer,
-    /// mark for inclusion for a COMPAT flag later", COMPAT-5): a `SEEK_SET` or `SEEK_CUR` target
+    /// The read-window seek (D-12.22, COMPAT-5): a `SEEK_SET` or `SEEK_CUR` target
     /// inside the window's backing range `[win_end - (rend - RESERVE), win_end]` moves the read
     /// pointer instead of discarding the bytes read ahead; pushback is dropped and end of input
     /// cleared, as by any seek. The backing is put back at `win_end` (one seek, its result not
@@ -534,7 +533,7 @@ impl State {
         Some(target)
     }
 
-    /// The in-window part of [`State::seek_in_window`] without the backing (SEEKWIN-3: the C
+    /// The in-window part of [`State::seek_in_window`] without the backing (the C
     /// layer's descriptor fast path calls it directly): for a reading stream whose window is
     /// known, the target offset and its buffer index when the target lies in the window, else
     /// `None`. Nothing changes; the caller puts the backing at [`State::win_end`] and then calls
@@ -602,7 +601,7 @@ impl State {
         }
     }
 
-    /// Up to `out.len()` bytes into `out`, stopping after `delim` (`fgets`, STDIO-FGETS: the
+    /// Up to `out.len()` bytes into `out`, stopping after `delim` (`fgets`: the
     /// buffered window is scanned with `find` and copied in pieces instead of byte by byte).
     /// The bytes stored and whether the line is complete: `delim` stored, `out` full, or end of
     /// input. A read error is the result, with any bytes already stored left in `out` (the

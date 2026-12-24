@@ -1,14 +1,14 @@
-//! A test that skips because its tool is missing says so (MSGFMT-SILENT-PASS): `skip_note::skipped` writes
+//! A test that skips because its tool is missing says so: `skip_note::skipped` writes
 //! its line to the real stderr (libtest does not capture that, so `cargo test` shows it for a passing
 //! test) and to the file `NIJI_SKIP_LOG` names (what `cargo xtask nextest` collects), `skip_note::measured`
-//! writes a cost test's measured number there the same way (COST-TEST-COUNTS: a passing run records it), and
+//! writes a cost test's measured number there the same way (so passing runs record it), and
 //! `skip_note::missing` answers yes for the tools `NIJI_FORCE_NO_TOOLS` names and no for a tool that
 //! exists. The checks run a child copy of this test binary, so the environment is the test's own.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 
 #[path = "support/skip_note.rs"]
 mod skip_note;
-// A second copy as a `_products` module, as an area binary of niji-products includes it (PRODUCTS-AREA-BINARIES):
+// A second copy as a `_products` module, as an area binary of niji-products includes it:
 // its lines name that module (the former target), not this binary.
 #[allow(clippy::duplicate_mod)]
 #[path = "support/skip_note.rs"]
@@ -21,7 +21,7 @@ const CHILD: &str = "NIJI_SKIP_NOTE_CHILD";
 /// Not a test of its own: the child side. Does nothing unless the parent set `CHILD`.
 #[test]
 fn child_probe() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no avoidable environment dependence).
+    // Trace: no spec clause (test-harness behaviour; no avoidable environment dependence).
     if std::env::var_os(CHILD).is_none() {
         return;
     }
@@ -53,7 +53,7 @@ fn run_child(tag: &str, envs: &[(&str, &str)]) -> (String, String, String) {
 
 #[test]
 fn a_skip_prints_one_line_and_is_logged() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no avoidable environment dependence).
+    // Trace: no spec clause (test-harness behaviour; no avoidable environment dependence).
     let (_, err, log) = run_child("line", &[]);
     let want = "SKIPPED skip_note_visible: no msgfmt (probe)\n";
     let count = "COUNT skip_note_visible: probe pair: 7 instructions (bound 9)\n";
@@ -69,7 +69,7 @@ fn a_skip_prints_one_line_and_is_logged() {
 
 #[test]
 fn forcing_a_tool_missing_does_not_touch_the_others() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no avoidable environment dependence).
+    // Trace: no spec clause (test-harness behaviour; no avoidable environment dependence).
     let (out, _, _) = run_child("force", &[("NIJI_FORCE_NO_TOOLS", "msgfmt, gencat")]);
     assert!(out.contains("sh=false msgfmt-forced-or-absent=true nosuchtool=true"), "stdout: {out}");
     let (out, _, _) = run_child("force-other", &[("NIJI_FORCE_NO_TOOLS", "gencat,cc")]);
@@ -80,7 +80,7 @@ fn forcing_a_tool_missing_does_not_touch_the_others() {
 
 #[test]
 fn an_existing_tool_is_never_missing() {
-    // Trace: no spec clause (test-harness behaviour; owner rule 2026-10-21, no avoidable environment dependence).
+    // Trace: no spec clause (test-harness behaviour; no avoidable environment dependence).
     let (out, _, _) = run_child("plain", &[]);
     assert!(out.contains("sh=false "), "stdout: {out}");
     assert!(out.contains("nosuchtool=true\n"), "a tool that does not exist is missing; stdout: {out}");
@@ -88,12 +88,12 @@ fn an_existing_tool_is_never_missing() {
 
 #[test]
 fn a_bounded_count_shows_its_headroom_never_rounded_up() {
-    // Trace: no spec clause (gate tooling, HOT-TEXT-COUNTS-ON-PASS: headroom visible on a pass).
+    // Trace: no spec clause (gate tooling: headroom visible on a pass).
     assert_eq!(skip_note::bounded_line("t", "w", 13288, 13182, ""), "t [w]: 13288 of 13182 (headroom -106, -0.80%)", "over the bound: negative headroom");
     assert_eq!(skip_note::bounded_line("t", "w", 1, 3, "d"), "t [w]: 1 of 3 (headroom 2, 66.66%); d", "66.666...% truncates, never rounds up");
     assert_eq!(skip_note::bounded_line("t", "w", 9901, 10000, ""), "t [w]: 9901 of 10000 (headroom 99, 0.99%)");
     assert_eq!(skip_note::bounded_line("t", "w", 0, 0, ""), "t [w]: 0 of 0 (headroom 0, 0.00%)", "a zero bound: no division");
-    // Ruling #9998: an exact ratchet at its bound is its normal state (no headroom, so no WARN); under it, the line
+    // An exact ratchet at its bound is its normal state (no headroom, so no WARN); under it, the line
     // asks for the bound to come down; over it, the bounded line with its negative headroom (warned).
     assert_eq!(skip_note::ratchet_line("t", "w", 25, 25, "d"), "t [w]: 25 of 25 (at its ratchet); d");
     assert_eq!(skip_note::ratchet_line("t", "w", 23, 25, ""), "t [w]: 23 of 25 (2 under its ratchet: lower the bound to 23)");

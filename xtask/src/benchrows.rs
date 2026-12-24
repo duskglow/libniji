@@ -1,6 +1,5 @@
 //! `cargo xtask bench-rows [--base <ref>] [--range <a>..<b>] [--files <path>,...] [--out <file>] [--all-rows]`:
-//! the bench rows a change can move (BENCH-AFF; owner 2026-10-10: "more targeted time tests on Haswell-EP host, only
-//! testing the things that are different in the merge").
+//! selects the bench rows a change can affect so timing runs can test only the rows relevant to a merge.
 //!
 //! The selection, CONSERVATIVE like `affected` (an extra row costs time, a missed row hides a regression):
 //!
@@ -775,7 +774,7 @@ fn rt_users(root: &Path, m: &str) -> Vec<String> {
         .collect()
 }
 
-/// `narrow_alloc`: the allocator is not a FULL trigger (RULING NEEDED, BENCH-AFF).
+/// When `narrow_alloc` is true, allocator changes narrow via entry points instead of triggering FULL.
 pub fn select_with(root: &Path, repo: &Repo, files: &[String], narrow_alloc: bool) -> Result<Plan, String> {
     let mut plan = Plan::default();
     let mut alloc_reached = false;
@@ -1204,8 +1203,8 @@ int main(void) { /* MEASURE(\"gone\", 1, memset(0,0,0)) */\n    MEASURE(\"a\", 1
         let (rows, _) = plan(&["crates/boundary/src/hot/mem.rs"]);
         let rows = rows.expect("hot/mem.rs must narrow, not go FULL");
         assert!(rows.get(&("cbench_memref".into(), "memcpy_64k".into())).is_some_and(|w| w != "sentinel"), "{rows:?}");
-        // No negative row any more: since WL-HOT-MAKE calloc zeroes through hot.rs, and the module-level
-        // reach (heap -> s11/s18 exports) then takes in nearly every row, the name service included.
+        // No negative row here: `calloc` zeroes through `hot.rs`, so module-level reach (`heap` -> s11/s18
+        // exports) pulls in nearly every row, including the name service.
     }
 
     #[test]

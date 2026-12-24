@@ -1,8 +1,8 @@
 //! Per-thread storage for functions that return library-owned buffers (H3). Decision D-H3.
 //!
 //! [`Buf`] is the view of one: a slot in the calling thread's mapping (`strerror`, `strsignal`,
-//! ...) or a block of the thread's (D-C0.2: no result buffer is shared between threads since
-//! milestone 6, 2026-10-04; a function that cannot get its thread's buffer fails instead). An
+//! ...) or a block of the thread's (D-C0.2: no result buffer is shared between threads; a
+//! function that cannot get its thread's buffer fails instead). An
 //! array of atomics, so the views are memory-safe. The caller receives the address of the first
 //! byte.
 
@@ -94,8 +94,8 @@ impl<const N: usize> Default for Buf<N> {
 }
 
 /// A library-owned table of `N` native words (the per-thread block table, D-C0.2). Word-sized
-/// atomics, so a read or store is one access instead of eight byte accesses (REGEX-SED: the
-/// byte view made every `block_addr` call cost ~90 instructions on the regex hot path).
+/// atomics, so a read or store is one access instead of eight byte accesses (a byte view adds
+/// ~90 instructions per `block_addr` call on the regex hot path).
 #[repr(transparent)]
 pub struct Words<const N: usize>([AtomicUsize; N]);
 

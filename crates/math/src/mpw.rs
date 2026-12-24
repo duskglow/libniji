@@ -10,8 +10,8 @@
 //! truncation). Each operation truncates to 768 bits, a relative error below 2^-767.
 //!
 //! The same kernels as [`crate::mp`] (`mp::mp_kernels`, expanded here) exist at this width for
-//! the retry step of Ziv's strategy in the complex `_Float128` functions (MATH-M5-CPLX-F128-ZIV-A;
-//! nothing calls them yet outside their tests). Their error bounds, proved here for a
+//! the retry step of Ziv's strategy in the complex `_Float128` functions. Their error bounds,
+//! proved here for a
 //! significand of `B` bits (`B = 384` in `mp`, `768` here), with `ε = 2^(1−B)`:
 //!
 //! - Every operation computes its exact result into a wider buffer and truncates (`pack`) to `B`

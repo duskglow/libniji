@@ -11,7 +11,7 @@
 //! Two clauses stay pending: §4 Notes 5 and 6 are design commentary with no observable
 //! behaviour.
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use core::cmp::Ordering;
@@ -357,7 +357,7 @@ fn s4_4_c_0() {
 
 #[test]
 fn s4_4_c_0_one_pass_fill() {
-    // Clauses: s4_4_c_0 (STRXFRM-EN: the one-pass key writes as the two-pass one did).
+    // Clauses: s4_4_c_0 (the one-pass key writes identically to the two-pass key).
     fn put(k: &[u8]) -> impl Fn(&mut [u8]) -> Option<usize> + '_ {
         move |o: &mut [u8]| {
             let n = k.len().min(o.len());
@@ -710,7 +710,7 @@ fn s4_14_c_0() {
     assert_eq!(entries(&cstring::envz_strip(e).unwrap()), [&b"A=1"[..], b"E="]);
 }
 
-// ------------------------------------------------------------------------------ clauses after a flag line (2026-10-04)
+// ------------------------------------------------------------------------------ clauses after a flag line
 
 fn cz(s: &str) -> Vec<c_char> {
     s.bytes().map(|b| b as c_char).chain(core::iter::once(0)).collect()

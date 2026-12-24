@@ -244,7 +244,7 @@ fn lookup<S: Sys>(sys: &S, result: &mut TryVec<u8>, rel: Option<usize>, buf: Opt
     result.push(0)?;
     // `result` is NUL-free (the path was checked once in `canonicalize`; the working directory and
     // link targets come from the kernel as C strings, ⚑ KERN), so only the terminator is checked:
-    // a scan per lookup would cost O(depth) per component, O(depth^2) per call (REALPATH-DEPTH).
+    // a scan per lookup would cost O(depth) per component, O(depth^2) per call.
     let r = match KStr::from_nul_free_terminated(result.get(from..).unwrap_or(&[])) {
         Ok(name) => match buf {
             Some(b) => sys.readlinkat(Fd::CWD, name, b),

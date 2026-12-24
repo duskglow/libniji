@@ -1,5 +1,5 @@
 /* Class machine: setjmp/longjmp register save and restore, pointer mangling (spec §21.1;
- * D-21.1, D-21.3, D-21.4). Status: approved.
+ * D-21.1, D-21.3, D-21.4).
  *
  * jmp_buf (spec/abi/layouts.tsv): rbx, rbp, r12, r13, r14, r15, rsp, pc at 0..56, the
  * stack pointer, frame pointer and program counter mangled with the thread's pointer guard

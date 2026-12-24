@@ -1,4 +1,4 @@
-//! Elapsed-time bounds for tests (TEST-TIME-BOUNDS, D-X.236), and the CPU-wait reading they share with the plants
+//! Elapsed-time bounds for tests (D-X.236), and the CPU-wait reading they share with the plants
 //! clock (`xtask/src/plants/clock.rs`, D-X.232).
 //!
 //! A test that bounds elapsed time asserts one of two different things, and each has its own form here:

@@ -1,4 +1,4 @@
-/* Class adapter (proposed, OD-C1): va_arg accessors, one per C type class, each a single
+/* Class adapter: va_arg accessors, one per C type class, each a single
  * `va_arg` of the next argument of a va_list Rust holds. Kept apart from variadic.c, whose
  * entry points name the products' exports: a test executable that reads a va_list (the
  * formatting engines) links these without the variadic entry points. */

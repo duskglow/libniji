@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 //! Every exported `long double` / `_Float64x` function treats an invalid x87 encoding one way
-//! (spec §10.3, D-10.20, owner ruling #902, X87-INVALID-ENC-SWEEP): an operand the x87 unit does
+//! (spec §10.3, D-10.20): an operand the x87 unit does
 //! not generate (pseudo-NaN, pseudo-infinity, unnormal, pseudo-zero) gives the default NaN
 //! `ffffc000000000000000` with the invalid flag, beside a number and beside a quiet NaN, in every
 //! operand position (each part of a complex operand). The function list is not written here: it is

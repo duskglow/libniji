@@ -1,4 +1,4 @@
-/* Class machine: pthread_once/call_once (spec §22.5; S11, OD-6 revised). Status: approved.
+/* Class machine: pthread_once/call_once (spec §22.5).
  *
  * int niji_machine_once(pthread_once_t *once, void (*init)(void)): the routine runs in this
  * frame, so that an exception thrown by it (a C++ `std::call_once` routine, libstdc++ builds

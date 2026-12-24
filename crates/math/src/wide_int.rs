@@ -110,7 +110,7 @@ pub(crate) type Pair<F> = (Option<(F, Status)>, Option<(F, Status)>);
 
 /// `(sin x, cos x)` as [`sin_cos`] gives each (the same operations on the same values, so the
 /// same result or refusal), from one reduction and one evaluation of each series (`sincos`,
-/// LIBM-SINCOS-SHARED, D-10.89; binary128 through [`quad::sin_and_cos`], D-10.91). Same
+/// D-10.89; binary128 through [`quad::sin_and_cos`], D-10.91). Same
 /// precondition on `n`.
 pub(crate) fn sin_cos_pair<F: Float>(n: &Num, mode: Rounding) -> Pair<F> {
     if F::PREC == 113
@@ -274,7 +274,7 @@ pub(crate) fn mul_wide(a: u128, b: u64) -> u128 {
 /// read from the bits: no SSE conversion. `as u64` of a value at or above `2^63` converts it
 /// signed first, which overflows and raises the invalid flag in MXCSR on every call; the
 /// envelope's exit drops that flag again with an MXCSR write, and on Ivy Bridge the next call's
-/// MXCSR read then stalls in microcode (LIBM-LD-ARC-RETHINK-2's attribution: ~58 microcode uops a
+/// MXCSR read then stalls in microcode (~58 microcode uops a
 /// call, successive asinl calls no longer overlapping). The root's seed `s0` and its reciprocal
 /// lie in `[2^63, 2^64]` on every call; arc's `div` and quad's `div3` reciprocals reach `2^63` when
 /// the divisor's top word is below `2^63 + 2^11`, and arc's `soft_sqrt` passes `[2^52, 2^54)` (D-10.95).

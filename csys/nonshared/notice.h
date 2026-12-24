@@ -1,5 +1,5 @@
-/* Class nonshared: the opt-in notice of the registration members of libc_nonshared.a (D-27.29,
- * owner ruling #4861). Off by default: the default archive carries neither section, and a link
+/* Class nonshared: opt-in notice for the registration members of libc_nonshared.a (D-27.29).
+ * Off by default: the default archive carries neither section, and a link
  * against it prints nothing. A distribution that wants its packages moved to the opt-in
  * (the niji-owner link-stub directory, NIJI_OWNER_1) builds the archive with
  * `NIJI_NONSHARED_NOTICE=1 cargo xtask so`, which compiles each registration member with

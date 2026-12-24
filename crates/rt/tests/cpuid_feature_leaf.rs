@@ -1,5 +1,5 @@
 //! `__x86_get_cpuid_feature_leaf` table (spec §27.5): the raw CPUID words and active bits that
-//! glibc 2.39 reported on four CPUs (probe X86-CPUID-FEATURE-LEAF, 2026-10-22), replayed through
+//! glibc 2.39 reported on four CPUs (probed), replayed through
 //! a fake CPU that answers with the same raw words.
 
 use niji_kernel::machine::{Machine, X87Env};
@@ -61,7 +61,7 @@ fn word(t: &[FeatureLeaf; FEATURE_LEAVES], i: usize, w: usize) -> u32 {
 
 #[test]
 fn sumire_skylake_avx512_tsx_force_abort() {
-    // no clause ID (spec §27.5 states no clause for the table; probe X86-CPUID-FEATURE-LEAF)
+    // no clause ID (spec §27.5 states no clause for the table)
     // spec §27.5: AVX-512 active with XCR0 AVX-512 state; RTM/HLE present but inactive under
     // TSX_FORCE_ABORT, RTM_ALWAYS_ABORT reported active; XSAVES present but inactive.
     replay("Skylake-SP host", 0x16, 0x2ff, &[
@@ -77,7 +77,7 @@ fn sumire_skylake_avx512_tsx_force_abort() {
 
 #[test]
 fn shiki_haswell() {
-    // no clause ID (spec §27.5 states no clause for the table; probe X86-CPUID-FEATURE-LEAF)
+    // no clause ID (spec §27.5 states no clause for the table)
     // spec §27.5
     replay("Haswell-EP host", 0xd, 0x7, &[
         (0, [0x0003_06f2, 0x1720_0800, 0xfffa_b223, 0x1f8b_fbff, 0, 0, 0x7ed8_3203, 0x1788_8110]),
@@ -90,7 +90,7 @@ fn shiki_haswell() {
 
 #[test]
 fn kanon_broadwell_tsx_active() {
-    // no clause ID (spec §27.5 states no clause for the table; probe X86-CPUID-FEATURE-LEAF)
+    // no clause ID (spec §27.5 states no clause for the table)
     // spec §27.5: HLE and RTM active without an abort bit.
     replay("Broadwell-EP host", 0xd, 0x7, &[
         (0, [0x0004_06f1, 0x0f20_0800, 0xfffa_b223, 0x1f8b_fbff, 0, 0, 0x7ed8_3203, 0x1788_8110]),
@@ -103,7 +103,7 @@ fn kanon_broadwell_tsx_active() {
 
 #[test]
 fn keke_epyc_zen1() {
-    // no clause ID (spec §27.5 states no clause for the table; probe X86-CPUID-FEATURE-LEAF)
+    // no clause ID (spec §27.5 states no clause for the table)
     // spec §27.5: SHA and SSE4A active; CLZERO etc. (0x80000008) present only.
     replay("Zen 1 host", 0xd, 0x7, &[
         (0, [0x0080_0f12, 0x1728_0800, 0xfff8_3203, 0x178b_fbff, 0, 0, 0x7ed8_3203, 0x1788_8110]),
@@ -117,7 +117,7 @@ fn keke_epyc_zen1() {
 
 #[test]
 fn avx_bits_need_os_state() {
-    // no clause ID (spec §27.5 states no clause for the table; probe X86-CPUID-FEATURE-LEAF)
+    // no clause ID (spec §27.5 states no clause for the table)
     // spec §27.5: "active" requires OS support via XCR0.
     let row0 = [0x0005_0654, 0x5640_0800, 0x7ffe_fbff, 0xbfeb_fbff];
     let row1 = [0, 0xd39f_fffb, 0x18, 0];

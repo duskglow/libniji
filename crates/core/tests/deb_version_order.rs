@@ -1,6 +1,6 @@
 //! `tools/deb/version.sh` gives the coexist packages (`niji6`, `niji6-dev`) versions that apt orders by
-//! snapshot: no spec clause (release packaging; RELEASE-SNAPSHOT-1120B: snapshot-2026-11-20.2's niji6, with
-//! the commit hash 3f2a84520118, sorted below 20.1's, 50abc44ed51f, because the version had no serial).
+//! snapshot serial (no spec clause; release packaging): including the daily serial ensures same-day
+//! snapshots sort in serial order regardless of commit hash.
 //!
 //! Checks with `dpkg --compare-versions`: two serials of one day sort in serial order whatever their commit
 //! hashes (both directions of hash order), a later day sorts above an earlier day's every serial, every
@@ -43,7 +43,7 @@ fn lt(a: &str, b: &str) {
 
 #[test]
 fn same_day_snapshots_sort_by_serial_not_commit() {
-    // no spec clause (release packaging; RELEASE-SNAPSHOT-1120B).
+    // no spec clause (release packaging).
     if let Some(t) = ["sh", "dpkg", "date"].into_iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));
         return;
@@ -74,7 +74,7 @@ fn serial_versions_sort_above_published_serialless_versions() {
 
 #[test]
 fn system_flavour_keeps_its_serial_and_bad_serials_are_refused() {
-    // no spec clause (release packaging; owner ruling R2 for the system version).
+    // no spec clause (release packaging; system version format).
     if let Some(t) = ["sh", "date"].into_iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));
         return;
@@ -93,7 +93,7 @@ fn system_flavour_keeps_its_serial_and_bad_serials_are_refused() {
 
 #[test]
 fn binnmu_versions_sort_above_the_plain_build_and_below_the_next_serial() {
-    // no spec clause (release packaging; deb-version(5) ordering; DSC-BINNMU: a rebuild such as
+    // no spec clause (release packaging; deb-version(5) ordering: a binNMU rebuild such as
     // `sbuild --append-to-version=+0yohane1` appends its suffix to every Architecture: amd64 package's version).
     if let Some(t) = ["sh", "dpkg", "date"].into_iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));
@@ -129,7 +129,7 @@ fn changelog_line(dir: &std::path::Path, entries: &[(&str, &str, &str)]) -> Opti
 
 #[test]
 fn changelog_sh_reads_the_snapshot_entry_below_binary_only_entries() {
-    // no spec clause (release packaging; deb-changelog(5) binary-only=yes; DSC-BINNMU: sbuild puts a
+    // no spec clause (release packaging; deb-changelog(5) binary-only=yes: sbuild puts a
     // binary-only entry above the snapshot's, and debian/rules builds the snapshot's commit at its version).
     if let Some(t) = ["sh", "dpkg-parsechangelog"].into_iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));

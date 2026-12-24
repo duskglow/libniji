@@ -1,8 +1,7 @@
-//! The product cache of `cargo xtask so` (XTASK-SO-PRODUCT-CACHE, coordinator ruling #8827, challenge #8851).
+//! The product cache of `cargo xtask so`.
 //!
-//! A product build re-made every product on every run: a no-op build of the default (traced) layout took 329 s on
-//! the Zen 1 build host, 274 s of it the trace-at-build of `libc.a`. Two caches, both keyed on content only (sha256 of
-//! bytes, never a modification time), let a build skip work whose inputs are those of an earlier full build:
+//! Two caches, both keyed on content only (sha256 of bytes, never a modification time), let a product build skip work
+//! whose inputs match an earlier full build instead of rebuilding and re-tracing every product on every run:
 //!
 //! * **The set** (`target/so-cache/sets/<key>`): every product of `target/niji` and the files later commands read
 //!   from `target/product` ([`side_files`]: the start-up lists the products' marker names, the bin plan, the trace
@@ -10,7 +9,7 @@
 //!   and library by path, served to this tree only: the key takes the tree's root).
 //!   The key ([`set_key`]) covers the tree's product inputs ([`in_key`], by
 //!   [`tree_lines`]: what cargo compiles for a product, the Rust sources the compat scan reads, and the tables,
-//!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool, PRODUCT-CACHE-KEY-INPUTS),
+//!   headers, scripts and data `cargo xtask so` opens; no test, document or other tool),
 //!   the headers the build staged from the host before the key is taken
 //!   (the kernel UAPI copies, [`staged_lines`]), the system headers the trace's probes include ([`probe_lines`]),
 //!   the xtask sources the product build runs (not the whole binary: [`crate::product_key`], D-X.1006),
@@ -36,7 +35,7 @@
 //! Only a finished build is stored (the set after its manifest, the trace after a successful trace). An entry that
 //! does not read back exactly (magic, key, sum of its index, every file's sha256) is a miss, never a hit. Under the CI
 //! train (`NIJI_TRAIN` set, not `0`) and with `NIJI_SO_CACHE=0` ([`OFF_ENV`]) neither cache is read or written, as the
-//! layout verdict cache does (the train decision: RULING NEEDED in the story's hand-back).
+//! layout verdict cache does.
 //!
 //! Each key's text (the lines it hashes) is left in `target/so-cache/set.key` and `trace.key`: a diff of two builds'
 //! texts names the input that made a miss.
@@ -195,7 +194,7 @@ fn outside_tree(rel: &str) -> bool {
 }
 
 /// The tree files outside the cargo inputs ([`crate::so::tag_covers`]) that a product build reads
-/// (PRODUCT-CACHE-KEY-INPUTS, measured with the read watcher on a full fast and release build): cargo's workspace
+/// (measured with the read watcher on full fast and release builds): cargo's workspace
 /// files and toolchain, the trace's `page_faults.c` and its header, the layout contracts, the package manifest, and
 /// the ABI tables the link steps read (prototypes, versions, the compat plan and lists, the message tables, sysconf and getconf).
 const KEY_FILES: &[&str] = &[
@@ -383,7 +382,7 @@ fn set_text(ctx: &Ctx, release: &Path) -> Result<String, String> {
     Ok(key_text(SET_MAGIC, &[("flags", &flags), ("host", &host), ("tree", &tree), ("staged", &staged), ("probes", &probes)]))
 }
 
-/// PRECHECK-WASTE-CHECKS: whether the cache holds a readable set for `ctx` with the headers staged in `release` (a
+/// Whether the cache holds a readable set for `ctx` with the headers staged in `release` (a
 /// scratch directory holding only them): then `cargo xtask so` restores the products instead of building them. The
 /// key is taken as [`set_key`] takes it, but its text is not written (`set.key` stays the last build's).
 pub(crate) fn set_present(ctx: &Ctx, release: &Path) -> Result<bool, String> {
@@ -692,10 +691,10 @@ fn store_set(kind_dir: &Path, key: &str, release: &Path, product: &Path, test: O
     Ok(entries.len())
 }
 
-/// PLANTS-ONE-BASELINE: the manifest kept beside a run snapshot's entry.
+/// The manifest kept beside a run snapshot's entry.
 const SNAPSHOT_MANIFEST: &str = "manifest";
 
-/// PLANTS-ONE-BASELINE: keeps the finished product set of the tree `root` (`target/niji` with its manifest, and the side
+/// Keeps the finished product set of the tree `root` (`target/niji` with its manifest, and the side
 /// files of `target/product`, [`side_files`] of `profile`) as the entry `dir/name`, for [`restore_snapshot`] into
 /// another tree that is a content copy of this one built with the same build tag, environment and layout. The entry is
 /// the product cache's (each file with its sha256, the index summed); it is not keyed: the caller vouches that the
@@ -709,7 +708,7 @@ pub(crate) fn snapshot(dir: &Path, name: &str, root: &Path, profile: &str) -> Re
     Ok(n)
 }
 
-/// PLANTS-ONE-BASELINE: puts the entry `dir/name` of [`snapshot`] into the tree `root`, whose `target/niji` holds no
+/// Puts the entry `dir/name` of [`snapshot`] into the tree `root`, whose `target/niji` holds no
 /// product (a pruned warm copy or a new copy). Every file is checked against its stored sha256 and the products
 /// directory must then hold exactly the listed products ([`restore_records`]); the manifest is written from the
 /// restored files with the stored header and must equal the stored manifest byte for byte. On an error the set is
@@ -931,7 +930,7 @@ impl Reads {
         Reads::start_on(root, root, &root.join(DIR).join("reads"))
     }
 
-    /// SO-MUTANT-PRODUCTS: the watcher of `root`'s tree on the directory `watched` (its paths relative to that),
+    /// Starts the watcher of `root`'s tree on the directory `watched` (its paths relative to that),
     /// with its files in `dir` (made anew).
     pub(crate) fn start_on(root: &Path, watched: &Path, dir: &Path) -> Result<Reads, String> {
         use std::io::BufRead;
@@ -1128,7 +1127,7 @@ mod tests {
         set_key(&ctx(f, &env, &names, flags), &f.release).unwrap()
     }
 
-    /// [`set_present`] for the key of `pairs` and `flags` (PRECHECK-WASTE-CHECKS's probe).
+    /// [`set_present`] for the key of `pairs` and `flags`.
     fn present_of(f: &Fx, pairs: &[(&str, &str)], flags: &str) -> bool {
         let env = env_of(pairs);
         let names: Vec<&str> = pairs.iter().map(|(k, _)| *k).collect();
@@ -1164,7 +1163,7 @@ mod tests {
         let base = [("NIJI_LAYOUT_TRACE", "ungrouped")];
         let stored = build_and_store(&f, &base, "fast ungrouped");
         clear(&f);
-        // PRECHECK-WASTE-CHECKS: the probe sees the stored set, and leaves the last build's key text.
+        // The probe sees the stored set and leaves the last build's key text untouched.
         let text = fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap();
         assert!(present_of(&f, &base, "fast ungrouped"), "{tag}: the probe must see the stored set");
         assert_eq!(fs::read_to_string(f.root.join(DIR).join("set.key")).unwrap(), text, "{tag}: the probe must not write set.key");
@@ -1181,7 +1180,7 @@ mod tests {
 
     #[test]
     fn a_tree_file_change_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a table, a Rust source and a C source of the tree.
+        // no spec clause: tooling: a table, a Rust source and a C source of the tree.
         assert_rebuilds("tree-table", |f| {
             put(&f.root.join("spec/abi/versions.tsv"), "name\tversion\nx\tGLIBC_2.2.5\n");
             (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
@@ -1198,7 +1197,7 @@ mod tests {
 
     #[test]
     fn a_change_of_a_product_build_xtask_source_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE, PRODUCT-CACHE-KEY-XTASK): the steps, their constants and
+        // no spec clause: tooling: the steps, their constants and
         // flags live in the product-build sources of xtask, whose key lines stand in here.
         assert_rebuilds("checker", |f| {
             put(&f.key_lines, "xtask 2\n");
@@ -1208,7 +1207,7 @@ mod tests {
 
     #[test]
     fn a_change_of_a_tool_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a tool of the same version string with other bytes.
+        // no spec clause: tooling: a tool of the same version string with other bytes.
         assert_rebuilds("tool", |f| {
             put(&f.tool, "ld 1 patched\n");
             (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast ungrouped")
@@ -1217,7 +1216,7 @@ mod tests {
 
     #[test]
     fn a_change_of_an_output_changing_variable_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the layout switch, the full profile, the compiler flags
+        // no spec clause: tooling: the layout switch, the full profile, the compiler flags
         // and the archiver.
         for (tag, extra) in [("env-trace", ("NIJI_LAYOUT_TRACE", "1")), ("env-full", ("NIJI_FULL_PROFILE", "1")), ("env-rustflags", ("RUSTFLAGS", "-Copt-level=1")), ("env-ar", ("AR", "llvm-ar"))] {
             assert_rebuilds(tag, |_| {
@@ -1234,14 +1233,14 @@ mod tests {
 
     #[test]
     fn a_change_of_the_profile_or_layout_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): `<profile> <layout>`.
+        // no spec clause: tooling: `<profile> <layout>`.
         assert_rebuilds("flags-profile", |_| (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "release ungrouped"));
         assert_rebuilds("flags-layout", |_| (vec![("NIJI_LAYOUT_TRACE", "ungrouped")], "fast traced"));
     }
 
     #[test]
     fn a_change_of_the_staged_headers_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the staged headers copy the host's kernel UAPI headers,
+        // no spec clause: tooling: the staged headers copy the host's kernel UAPI headers,
         // which are not in the tree.
         assert_rebuilds("staged", |f| {
             put(&f.release.join("uapi/linux/types.h"), "/* host */\n");
@@ -1251,7 +1250,7 @@ mod tests {
 
     #[test]
     fn a_change_of_a_system_header_a_probe_includes_rebuilds_the_products() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the trace compiles its probes with the system headers.
+        // no spec clause: tooling: the trace compiles its probes with the system headers.
         let f = fx("probe");
         let a = probe_lines(&f.root, "cc").unwrap();
         put(&f.outside, "#define H 2\n");
@@ -1266,7 +1265,7 @@ mod tests {
 
     #[test]
     fn a_modification_time_alone_keeps_the_key() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): contents only, never modification times, and no
+        // no spec clause: tooling: contents only, never modification times, and no
         // build output or bytecode cache.
         let f = fx("mtime");
         let a = set_key_of(&f, &[], "fast traced");
@@ -1282,7 +1281,7 @@ mod tests {
 
     #[test]
     fn a_change_outside_the_product_inputs_keeps_the_key() {
-        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): a document, a test, a spec tool or table the build does
+        // no spec clause: tooling: a document, a test, a spec tool or table the build does
         // not read, or a non-product crate's data keep the set and the trace; a product input changes both.
         let f = fx("narrow");
         let env = env_of(&[]);
@@ -1312,7 +1311,7 @@ mod tests {
 
     #[test]
     fn the_strict_read_switch_is_in_no_part_of_the_host_key() {
-        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): every host line (env_lines and layout_verdict's
+        // no spec clause: tooling: every host line (env_lines and layout_verdict's
         // NIJI_* lines) leaves NIJI_SO_READS out, so a strict build stores the entry a plain build looks up; another
         // NIJI_ variable still changes the lines (the comparison sees those parts).
         let f = fx("strict-host");
@@ -1332,7 +1331,7 @@ mod tests {
 
     #[test]
     fn a_gate_entry_serves_a_plain_build_at_the_same_tree() {
-        // no spec clause: tooling (PRODUCT-CACHE-KEY-ENV): the gate's products step stores its set from its own view
+        // no spec clause: tooling: the gate's products step stores its set from its own view
         // of the tree (NIJI_SO_VIEW, NIJI_SO_VIEW_OUTSIDE) under NIJI_SO_READS=key; a plain `cargo xtask so` at the
         // same tree, with none of the three, without the LC_CTYPE python3 gives the view's children, and with another
         // LANG and CARGO_BUILD_JOBS (D-X.277), is a hit on that entry.
@@ -1350,7 +1349,7 @@ mod tests {
 
     #[test]
     fn a_build_that_opened_a_file_outside_the_key_stores_nothing() {
-        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the watcher (tools/so_reads.py) sees every open of a
+        // no spec clause: tooling: the watcher (tools/so_reads.py) sees every open of a
         // tree file, and the store decision follows it.
         let f = fx("watch");
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(READS_SCRIPT);
@@ -1534,7 +1533,7 @@ mod tests {
 
     #[test]
     fn the_key_takes_what_the_build_reads() {
-        // no spec clause: tooling (PRODUCT-CACHE-KEY-INPUTS): the input list against the reads of a full build.
+        // no spec clause: tooling: the input list against the reads of a full build.
         let crates: std::collections::BTreeSet<String> = ["core".to_string()].into();
         for p in ["Cargo.lock", ".cargo/config.toml", "crates/core/src/lib.rs", "crates/core/build.rs", "crates/core/data/x.tsv", "crates/native/src/aio.rs", "crates/native/examples/demo/mod.rs", "crates/core/examples/e.rs", "crates/spectest/Cargo.toml", "csys/README.md", "include/niji/native.h", "libc-include/sys/types.h", "spec/abi/versions.tsv", "spec/encoding/unicode/ISO8859/8859-2.TXT", "spec/iconv-aliases.tsv", "tools/hottext/probes/p_true.c", PAGE_FAULTS, FAULT_COUNT_H] {
             assert_eq!(in_key(p, &crates), p != "spec/iconv-aliases.tsv", "{p}");
@@ -1550,7 +1549,7 @@ mod tests {
 
     #[test]
     fn a_restored_set_is_the_stored_one_and_a_damaged_entry_is_a_miss() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): every copy is checked by sha256, the marker last.
+        // no spec clause: tooling: every copy is checked by sha256, the marker last.
         let f = fx("restore");
         put(&f.product.join("fast/libc-so/hot-text.signatures"), "k\tdyn-true\n");
         let s = build_and_store(&f, &[], "fast traced");
@@ -1611,7 +1610,7 @@ mod tests {
 
     #[test]
     fn the_trace_key_follows_the_archive_and_not_the_rust_sources() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): the trace links the pre-group archive, a cargo output.
+        // no spec clause: tooling: the trace links the pre-group archive, a cargo output.
         let f = fx("trace");
         let env = env_of(&[]);
         let archive = f.product.join("fast/hot-text.pre-group.a");
@@ -1639,7 +1638,7 @@ mod tests {
 
     #[test]
     fn the_train_and_the_opt_out_never_use_the_cache() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): as the layout verdict cache.
+        // no spec clause: tooling: as the layout verdict cache.
         assert_eq!(mode(&env_of(&[("NIJI_TRAIN", "1")])), Mode::Train);
         assert_eq!(mode(&env_of(&[(OFF_ENV, "0")])), Mode::Off);
         assert_eq!(mode(&env_of(&[("NIJI_TRAIN", "0")])), Mode::Use);
@@ -1648,7 +1647,7 @@ mod tests {
 
     #[test]
     fn eviction_keeps_the_entries_used_last() {
-        // no spec clause: tooling (XTASK-SO-PRODUCT-CACHE): a use count orders them, never a time.
+        // no spec clause: tooling: a use count orders them, never a time.
         let f = fx("evict");
         let kind = f.root.join(DIR).join("traces");
         for k in ["k1", "k2", "k3"] {
@@ -1659,9 +1658,9 @@ mod tests {
         assert!(kind.join("k1").exists() && kind.join("k3").exists() && !kind.join("k2").exists());
     }
 
-    // no spec clause (PLANTS-ONE-BASELINE): a plants run's kept baseline set restores into another copy exactly (the
-    // products, the side files, the same manifest; a partial rebuild may start on it), and a set that does not verify leaves the copy unfinished (no
-    // manifest, no profile marker), so its own product build runs
+    // no spec clause: a plants run's kept baseline set restores into another copy exactly (the products, the side
+    // files, the same manifest; a partial rebuild may start on it), and a set that does not verify leaves the copy
+    // unfinished (no manifest, no profile marker), so its own product build runs.
     #[test]
     fn a_kept_baseline_set_restores_exactly_or_not_at_all() {
         let base = std::env::temp_dir().join(format!("xtask-so-snapshot-{}", std::process::id()));
@@ -1683,7 +1682,7 @@ mod tests {
         for f in ["target/niji/libc.a", "target/niji/include/stdio.h", "target/niji/.profile", "target/niji/.products-manifest", "target/product/fast/start-up.lists"] {
             assert_eq!(fs::read(two.join(f)).unwrap(), fs::read(one.join(f)).unwrap(), "{f}");
         }
-        // SO-MUTANT-PRODUCTS: a plant's partial rebuild starts on the restored set as on one its copy built.
+        // A plant's partial rebuild starts on the restored set just as on one its copy built.
         let set = crate::so::Products::parse("libc").unwrap();
         assert_eq!(crate::so::partial_refused(&two.join("target/niji"), &header, crate::hotlists::Layout::Ungrouped, &set), None);
         // A kept file that changed, and a copy that already holds an unlisted product: neither is taken.

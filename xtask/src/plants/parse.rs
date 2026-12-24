@@ -119,7 +119,7 @@ pub(super) fn looks_like_expectation(last: &str) -> bool {
 }
 
 /// `Err` with grep's complaint when `re` is no extended regular expression `grep -E` accepts (status 2), as the
-/// judge reads it (`exec::log_matches`): a bad one would never match and read as WARN-NO-MSG.
+/// judge reads it (`exec::log_matches`): a bad one would never match and report a message mismatch.
 pub(super) fn ere_valid(re: &str) -> Result<(), String> {
     let out = Command::new("grep").args(["-q", "-E", "-e", re]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| format!("cannot run grep: {e}"))?;
     if out.status.code() == Some(2) {

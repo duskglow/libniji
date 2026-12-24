@@ -21,7 +21,7 @@ fn mount_entry(dir: &Path) -> Option<(String, String, String)> {
         .max_by_key(|(_, mnt, _)| mnt.len())
 }
 
-/// The one build tag of this plants run (PLANTS-BUILD-2): the baseline and every mutant copy build their products with
+/// The one build tag of this plants run: the baseline and every mutant copy build their products with
 /// it (`so::build_tag`), so a mutant outside the crates that carry the tag does not rebuild them in every product
 /// target directory. Constant for the run, and another for each run (the process id; a run's copy and target
 /// directories are new). The products of a plants copy carry it instead of a hash of their sources: the ld.so
@@ -30,15 +30,12 @@ pub(super) fn run_build_tag() -> String {
     format!("plants-{}", std::process::id())
 }
 
-/// PLANTS-WARM-COPY-2: the build tag of the warm copies, the same in every run and every copy. The tag is a cargo input
-/// of the crates that carry it (`niji-boundary`, `niji-ld`) and of the loader-side builds (`ld.so`, `ldconfig`,
-/// `localedef`), so a tag new in every run ([`run_build_tag`]) rebuilt them, and everything built on them, in every
-/// warm copy's baseline whatever the tree held. With one fixed tag cargo's own freshness check decides, as it does for
-/// every other crate of a warm copy and for every mutant of one run (which share one tag): a file the sync or a reset
-/// wrote has a fresh mtime, so what was built from its old text rebuilds. Both products of one build still carry one
-/// tag (the ld.so start-up check). PLANTS-ONE-BASELINE: one tag for every copy (it was one per copy), so the copies of
-/// a run, synced to one tree by content, build the same baseline products and one copy's set serves the others
-/// ([`Baselines`]). A cold copy keeps the run's tag (also one for every copy).
+/// The build tag of the warm copies, shared across runs and copies. Because the tag is a cargo input of
+/// `niji-boundary`, `niji-ld`, and the loader-side builds (`ld.so`, `ldconfig`, `localedef`), a per-run tag
+/// ([`run_build_tag`]) would force them and their dependents to rebuild in every warm baseline. A fixed tag lets
+/// cargo's freshness check decide (synced or reset files get fresh mtimes), keeps matching tags across products of
+/// one build for the ld.so start-up check, and ensures all warm copies of a run produce identical baseline products
+/// for sharing via [`Baselines`]. Cold copies share the run's tag across copies instead.
 pub(super) fn warm_build_tag() -> String {
     "plants-warm".to_string()
 }
@@ -106,7 +103,7 @@ pub fn is_compile_error(log: &str) -> bool {
     })
 }
 
-/// XTASK-PLANTS-CATCHER: what caught a plant, read from its command's log: `<test binary> <test name>` of the
+/// What caught a plant, read from its command's log: `<test binary> <test name>` of the
 /// first failing test the log names, so a run's record says which test is the evidence for the plant.
 ///
 /// It reads a `cargo test` log (`Running <src> (<path>/<target>-<hash>)` names the binary, `test <name> ... FAILED`

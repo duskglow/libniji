@@ -1,4 +1,4 @@
-//! GATE-VARIANT-BUILD-OVERLAP: the train's later variant builds, run ahead beside the main nextest run.
+//! The train's later variant builds, run ahead beside the main nextest run.
 //!
 //! The steps after the main run (`test-sets`, the native pass's setup, the interposed suite, `native-examples`) each
 //! build a variant the main run does not (other crate features, the prefixed interpreter). On a train whose change
@@ -60,7 +60,7 @@ pub fn plan(root: &Path, cargo: &str) -> Vec<(String, Result<Command, String>)> 
             v.push((format!("native-examples {} {f}", args[0]), Ok(c)));
         }
     }
-    // native-examples' release build (GATE-VARIANT-BUILD-OVERLAP-2): its own command, `-j` after the subcommand.
+    // native-examples' release build: its own command, `-j` after the subcommand.
     let z = crate::native_examples::SECURE_ZERO_BUILD;
     let mut c = Command::new(cargo);
     c.current_dir(root).arg(z[0]).args(["-j", &j]).args(&z[1..]);
@@ -197,7 +197,7 @@ mod tests {
 
     #[test]
     fn each_test_set_is_built_ahead_with_its_own_arguments() {
-        // no spec clause: gate tooling (GATE-VARIANT-BUILD-OVERLAP). Built ahead with other features, the step
+        // no spec clause: gate tooling. Built ahead with other features, the step
         // rebuilds (the gain is lost silently), so the prebuild's arguments are the step's plus `--no-run`.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new("."));
         let p = plan(root, "cargo");
@@ -233,7 +233,7 @@ mod tests {
                 assert_eq!(args(&format!("native-examples {} {f}", step[0])), want);
             }
         }
-        // The release build of native-examples' step 6 as the step runs it (GATE-VARIANT-BUILD-OVERLAP-2): built ahead
+        // The release build of native-examples' step 6 as the step runs it: built ahead
         // in another profile or with other rustc arguments, the step rebuilds it (about a minute on a heavy train).
         let z = crate::native_examples::SECURE_ZERO_BUILD;
         let mut want: Vec<String> = vec![z[0].to_string(), "-j".to_string(), jobs()];
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_test_set_that_fails_fails_its_step() {
-        // no spec clause: gate tooling (GATE-VARIANT-BUILD-OVERLAP). The step runs its own command whatever was built
+        // no spec clause: gate tooling. The step runs its own command whatever was built
         // ahead: a variant that does not build fails the step, named.
         let r = crate::coverage::run_each(crate::coverage::RUNS, |_| Ok(Command::new("false")));
         let e = r.expect_err("every command failed");
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn the_tests_start_line_is_recognised_and_build_lines_are_not() {
-        // no spec clause: gate tooling (GATE-VARIANT-BUILD-OVERLAP). Started during nextest's build, the prebuild
+        // no spec clause: gate tooling. Started during nextest's build, the prebuild
         // would wait on cargo's lock and delay the main run.
         assert!(crate::nextest::run_started("    Starting 7685 tests across 353 binaries (791 tests skipped)"));
         for l in ["   Compiling niji-boundary v0.1.0", "    Finished `test` profile [unoptimized] target(s) in 2m 05s", "        PASS [   0.458s] (   1/7685) niji::starting tests across"] {

@@ -236,7 +236,7 @@ fn cexp_middle_tier_decides_the_bench_hard_case() {
         let Some(((a, b), st)) = got else { continue };
         assert_eq!((a.to_bits(), b.to_bits(), st), (w.0 .0.to_bits(), w.0 .1.to_bits(), w.1), "cexp middle tier differs in {mode:?}");
     }
-    // no spec clause (performance guard, ruling #4885): the in-place kernel declines the part
+    // no spec clause (performance guard): the in-place kernel declines the part
     // and leaves the middle tier to the cold fallback (`cexp` above), so the hot kernel keeps no
     // operand live for an out-of-line call.
     assert_eq!(cexp_nearest(x, y), None, "the in-place kernel answered a quick-test decline");

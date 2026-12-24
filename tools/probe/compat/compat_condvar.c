@@ -1,4 +1,4 @@
-/* COMPAT-CONDVAR-OLD (LG-3): the old (pre-2.3.2) condition-variable entries pthread_cond_*@GLIBC_2.2.5.
+/* Probe for the old (pre-2.3.2) condition-variable entries pthread_cond_*@GLIBC_2.2.5.
  * Black-box: each old entry is bound with .symver; only return values, the bytes of the caller's object
  * (reported as which offsets changed and whether a word is zero, never their values) and wake counts are
  * printed. Every call that might touch more than the old object runs in a forked child with the object
@@ -218,7 +218,7 @@ int main(void) {
     wake_case("pthread_cond_signal@GLIBC_2.2.5", 4, 0);
     wake_case("pthread_cond_broadcast@GLIBC_2.2.5", 4, 1);
 
-    /* COMPAT-CONDVAR-OLD-2: what the old entries do when the allocator fails on first use, and
+    /* What the old entries do when the allocator fails on first use, and
      * whether destroy gives memory back (mallinfo2 in-use bytes over many init/use/destroy). */
     alloc_fail_case("pthread_cond_signal@GLIBC_2.2.5", 0);
     alloc_fail_case("pthread_cond_broadcast@GLIBC_2.2.5", 1);

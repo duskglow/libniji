@@ -79,7 +79,7 @@ fn cpow_tiers_match_the_384_bit_route_in_every_mode() {
     assert!(answered + mid > 1400 && declined == 0, "answered {answered} middle {mid} declined {declined}");
 }
 
-/// No spec clause (the bounds the middle tier's strict test relies on, #5023): the table facts
+/// No spec clause (bounds the middle tier's strict test relies on): the table facts
 /// of the proofs at `log_dd` and `atan_dd` hold, every constant covers its proof (a bound made
 /// 2x too small fails), and sampled errors against the 384-bit `crate::mp` stay inside.
 #[test]
@@ -135,7 +135,7 @@ fn wlog_operand(st: &mut u64, band: usize) -> [f64; 4] {
     [x, y, m * a.cos(), m * a.sin()]
 }
 
-/// The decline rates per `|w·log z|` band (#5022; a long-sweeps row): quick declines measured;
+/// The decline rates per `|w·log z|` band (a long-sweeps row): quick declines measured;
 /// the middle tier run on every part, its declines measured (none expected) and expected from
 /// its bound (`4·eps/ulp` averaged), which must be `2^-30` or less per part.
 #[test]

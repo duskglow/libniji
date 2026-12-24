@@ -1,4 +1,4 @@
-//! Header-inline bodies and C++ overloads of the call-site names (D-X.158, HEADERS-O2-INLINES). Listed by
+//! Header-inline bodies and C++ overloads of the call-site names (D-X.158). Listed by
 //! `xtask/build.rs`.
 //!
 //! The slice adds no marker: the bodies are hand-written template text under `__NIJI_INLINES` (`headers/features.h.in`)
@@ -175,7 +175,7 @@ mod tests {
     }
 
     // Spec 0.6 (s0_6_c0_1_2: a call may change errno) with C 7.22.1.1 / 7.22.1.4 (atof is strtod, which sets ERANGE)
-    // and C 7.12.4.1 (acos sets EDOM under math_errhandling & MATH_ERRNO); owed #145, D-X.158. A caller's errno test
+    // and C 7.12.4.1 (acos sets EDOM under math_errhandling & MATH_ERRNO; D-X.158). A caller's errno test
     // after the call is kept at every level: with a pure or const declaration the compiler may assume the call leaves
     // errno alone and drop the test (conformance s08_strto_fenv_flags missed ERANGE for atof that way). Opaque
     // arguments, so only the declaration decides.

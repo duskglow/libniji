@@ -1,6 +1,6 @@
-//! LAYOUT-WINDOW-BINS (plan/layout-budget-rethink.md section 3, D-X.103): the window-bin plan of the hot
-//! text group. `cargo xtask so` applies the plan (slice 2: section names and alignments, [`Plan::placements`]),
-//! writes it to `target/product/<profile>/layout-bins.tsv` and prints its summary.
+//! D-X.103: the window-bin plan of the hot text group. `cargo xtask so` applies the plan
+//! (section names and alignments, [`Plan::placements`]), writes it to
+//! `target/product/<profile>/layout-bins.tsv` and prints its summary.
 //!
 //! Every grouped section has a **signature**: the `page_faults.c` modes whose trace runs it
 //! (`hot-text.signatures`, written by `tools/hottext/regen.sh`). A **bin** holds at most [`BIN`] bytes and,
@@ -18,22 +18,22 @@
 //! the residual fill. [`Plan::bound`] is a lower bound per mode (its bytes over [`BIN`], rounded up), so
 //! the plan's distance from optimal is printed, not assumed.
 //!
-//! LAYOUT-WINDOW-BINS-5: the last bin is filled to its boundary too, and libc.a's static anchor ends the group there
+//! The last bin is filled to its boundary too, and libc.a's static anchor ends the group there
 //! ([`GROUP_END`]), so a program's own text after the group (the probe's `main`, compiled into `.text`)
-//! starts on a window boundary instead of wherever the last bin happens to end: a `main` across that
-//! boundary cost every mode a second fault for it (start-up 12 against 11, fast products).
+//! starts on a window boundary instead of wherever the last bin happens to end, preventing `main` from
+//! straddling a boundary and costing an extra fault.
 //!
-//! LAYOUT-WINDOW-BINS-4: a phase mode counts only the faults after its warm-up, so its signatures carry the
-//! warm-up as a mode of its own ([`WARM_UP`]); the planner groups by the modes that count a section
-//! ([`counted`]) and charges a phase mode nothing in a bin its warm-up runs in, so the measured phase's
-//! sections join the bins the warm-up faulted when they have room. (Placing them there ahead of their
-//! turn was tried in LAYOUT-WINDOW-BINS-4: it pushed start-up and printf text out of the head bins.)
-//! HEAP-ADDRESS-SPACE-6: a group only measured phases count never joins the head bin, which can lie
-//! across two windows ([`head_may_take`]). A group that counts a measured phase besides other modes
-//! prefers a later bin to the head bin at equal cost ([`head_takes`], CRT-START-FILES-2), for the same reason.
-//! LAYOUT-HEAD-BIN-TAIL (D-X.162): when, in list order, a section a measured phase counts would be linked
-//! after the last head-bin section its warm-up runs, the sections measured phases count are linked ahead of
-//! the last member every such warm-up runs ([`head_order`]), so no split of the head bin leaves a measured
+//! A phase mode counts only the faults after its warm-up, so its signatures carry the warm-up as a
+//! mode of its own ([`WARM_UP`]); the planner groups by the modes that count a section ([`counted`])
+//! and charges a phase mode nothing in a bin its warm-up runs in, so the measured phase's sections
+//! join the bins the warm-up faulted when they have room (without placing them ahead of their turn,
+//! which would push start-up and printf text out of the head bins).
+//! A group only measured phases count never joins the head bin, which can lie across two windows
+//! ([`head_may_take`]). A group that counts a measured phase besides other modes prefers a later bin
+//! to the head bin at equal cost ([`head_takes`]), for the same reason.
+//! D-X.162: when, in list order, a section a measured phase counts would be linked after the last
+//! head-bin section its warm-up runs, the sections measured phases count are linked ahead of the last
+//! member every such warm-up runs ([`head_order`]), so no split of the head bin leaves a measured
 //! phase's section alone in a window its warm-up did not fault, whichever function happens to sort last.
 
 use std::cmp::Reverse;
@@ -85,7 +85,7 @@ pub struct Cold {
 /// One bin: its members (indices into the items, list order) and fillers (indices into the cold pool,
 /// in placement order), the members' extent, the end after the fillers, the modes that touch it, and
 /// whether what follows it (the next bin, or after the last one the program's text, [`GROUP_END`]) starts
-/// on a boundary (a gap to fill; every bin of a plan has one since LAYOUT-WINDOW-BINS-5).
+/// on a boundary (a gap to fill; every bin of a plan has one).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Bin {
     pub members: Vec<usize>,
@@ -142,8 +142,8 @@ pub struct Placement {
     pub align: u64,
 }
 
-/// Whether the head bin (the start-up bin, first in the group) starts on a [`BIN`] boundary too
-/// (variant i of plan/layout-budget-rethink.md section 3). No: a static program's first text fault maps
+/// Whether the head bin (the start-up bin, first in the group) starts on a [`BIN`] boundary too.
+/// No: a static program's first text fault maps
 /// the 64 KiB from the start of its executable segment, which the group follows by a few bytes (crt1,
 /// `.init`, the PLTs), so the head bin is in that first window as long as it fits; anchoring it at the
 /// next boundary would put it half in that window and half in the next.
@@ -173,11 +173,11 @@ pub fn section(bin: usize, filler: bool, place: usize, f: &str) -> String {
 }
 
 /// The empty, [`BIN`]-aligned section libc.a's static anchor (`csys/src/machine/entry.S`) carries to end the
-/// group (LAYOUT-WINDOW-BINS-5): its name sorts after every [`section`] name (`z` after any digit), so GNU
+/// group: its name sorts after every [`section`] name (`z` after any digit), so GNU
 /// ld places it after the last bin and starts the program's own `.text` on the next window boundary.
 pub const GROUP_END: &str = ".text.sorted.h9z.niji_group_end";
 
-/// The suffix of a phase mode's warm-up mode in the signatures (LAYOUT-WINDOW-BINS-4). A **phase mode** of
+/// The suffix of a phase mode's warm-up mode in the signatures. A **phase mode** of
 /// `page_faults.c` (one that prints `f1 - f0`) counts only the faults of its measured phase, after its
 /// warm-up; `tools/hottext/regen.sh` writes the names the warm-up runs (up to the first `getrusage`, the
 /// `fault_count()` at f0) as the mode `<mode>.pre`. Every window a warm-up section is in has faulted before the
@@ -202,12 +202,10 @@ fn added(sig: &BTreeSet<String>, modes: &BTreeSet<String>) -> usize {
     sig.difference(modes).count()
 }
 
-/// STARTUP-ALIGN-16 (D-4.33 as amended by the owner's ruling of 2026-12-10, #9954: "The point is to avoid
-/// page faults and keep to memory alignment, not to use memory unnecessarily"): the alignment a grouped
-/// member keeps when it is start-up text ([`startup_only`]) and holds no exported entry. 16 bytes is the
-/// compilers' own alignment of loop heads inside a function, so no code in such a section asks for more;
-/// what the 64-byte entry alignment bought there was padding in the start-up windows (5.8 KB in the release
-/// layout's bins 0 and 2). Exported entries and the hot library paths keep their 64.
+/// D-4.33: the alignment a grouped member keeps when it is start-up text ([`startup_only`]) and
+/// holds no exported entry. 16 bytes matches the compilers' own alignment of loop heads inside a
+/// function, avoiding unnecessary padding in start-up windows while keeping 64-byte alignment for
+/// exported entries and hot library paths.
 pub const STARTUP_ALIGN: u64 = 16;
 
 /// Whether a member of signature `sig` is start-up text: some mode counts it and no measured phase (`phases`: the modes
@@ -217,7 +215,7 @@ pub fn startup_only(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
     !c.is_empty() && c.is_disjoint(phases)
 }
 
-/// STARTUP-ALIGN-16: lowers to [`STARTUP_ALIGN`] the alignment of every item that is start-up text
+/// Lowers to [`STARTUP_ALIGN`] the alignment of every item that is start-up text
 /// ([`startup_only`]) and that `lowerable` allows (the caller's knowledge of the object: no exported entry in
 /// the section, and a compiler, not hand-written assembly, chose its alignment). Before the plan, so the
 /// planner packs the bins with the alignments the link will see. Returns the indices lowered.
@@ -238,7 +236,7 @@ fn phases(items: &[Item]) -> BTreeSet<String> {
     items.iter().flat_map(|it| it.sig.iter()).filter_map(|m| m.strip_suffix(WARM_UP)).map(String::from).collect()
 }
 
-/// HEAP-ADDRESS-SPACE-6: whether a group of counted signature `sig` may join the head bin. Not when only
+/// Whether a group of counted signature `sig` may join the head bin. Not when only
 /// measured phases count it (its sections first run inside a zero-fault measurement): the head bin is not
 /// anchored ([`HEAD_ANCHOR`]), so a program with more than [`HEAD_ROOM`] ahead of the group puts the
 /// head bin's tail, where such late sections sort, alone in a second window that nothing faulted before
@@ -268,14 +266,14 @@ fn exposed(items: &[Item], b: &Bin, phases: &BTreeSet<String>) -> BTreeSet<Strin
     out
 }
 
-/// LAYOUT-HEAD-BIN-TAIL: the head bin's link order, when list order leaves a phase mode exposed. The head
+/// The head bin's link order, when list order leaves a phase mode exposed. The head
 /// bin is the one bin not on a window boundary ([`HEAD_ANCHOR`]): with more than [`HEAD_ROOM`] ahead of the
 /// group, a suffix of it lies in a second window, whose first byte can be anywhere in the bin. A phase
 /// mode's measured phase takes no fault there only if a section its warm-up runs is linked at or after its
 /// own last section in the bin ([`exposed`]). List order (first touch) puts the measured phases' own
-/// sections last, so whether that held depended on which warm-up function happened to sort after them
-/// (PRINTF-NO-HEAP-3: with printf's `pair_s` inlined, the strings phase faulted on `resolve_fold_slow` at
-/// a 0x2000 text pad). The **cover** is the last member with bytes that the warm-up of every phase mode
+/// sections last, so whether that holds would otherwise depend on which warm-up function happens to
+/// sort after them (e.g., inlining a warm-up helper can expose a late phase section under a text
+/// pad). The **cover** is the last member with bytes that the warm-up of every phase mode
 /// the bin counts runs; every member after it that some phase mode counts is linked just ahead of it, in
 /// list order, so the cover is linked after all of them. The cover stays where it is otherwise: moving it
 /// to the end instead would stretch every mode that runs it (start-up, when the cover is a start-up
@@ -320,8 +318,8 @@ fn join(items: &[Item], b: &mut Bin, rest: &mut Vec<usize>) {
 /// [`HEAD_ROOM`] pushes a suffix of the head bin into a window of its own, and the next bin moves to the
 /// boundary after it. A section of that suffix the warm-up runs faults the window before the phase; a
 /// section only the measured phase runs, with no warm-up section after it in the bin, is the phase's first
-/// touch there: one fault the plan does not show (CRT-START-FILES-2: a start file padded by 0x800 bytes,
-/// rebind 1 fault from its 6 measured-only sections at the end of the head bin). In any later bin the
+/// touch there: one fault the plan does not show (e.g., a padded start file can push measured-only
+/// sections at the end of the head bin into a second window). In any later bin the
 /// warm-up's windows stay the phase's, so such a group goes to a later bin that charges it no more modes
 /// than the head bin; the plan's cost per mode is the same either way. A group only measured phases count
 /// never gets that far ([`head_may_take`]); this tie-break covers the groups other modes count too.
@@ -408,7 +406,7 @@ pub enum Take {
 }
 
 /// The window-bin plan of `items` with fillers from `cold` (see the module comment), members ordered for `take`. Groups are the
-/// sections of one counted signature ([`counted`], LAYOUT-WINDOW-BINS-4): a warm-up section no counted
+/// sections of one counted signature ([`counted`]): a warm-up section no counted
 /// mode measures waits with the unmeasured ones, and a measured phase's sections stay one group whatever
 /// other warm-ups run them.
 ///
@@ -630,7 +628,7 @@ impl Plan {
         out
     }
 
-    /// LAYOUT-HEAD-BIN-TAIL: the phase modes a section of the head bin, in link order, leaves exposed: one
+    /// The phase modes a section of the head bin, in link order, leaves exposed: one
     /// the mode counts lies after the last section its warm-up runs, so a text pad ahead of the group that
     /// puts it alone in a second window costs the measured phase a fault ([`head_order`]). Empty when every
     /// phase mode is covered.
@@ -680,7 +678,7 @@ mod tests {
 
     #[test]
     fn nested_signatures_share_a_bin() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): a section whose modes are inside a
+        // (no spec clause: build tooling, D-X.103): a section whose modes are inside a
         // bin's modes joins that bin (no mode touches another window), whatever the list order; a
         // disjoint signature that no longer fits goes to its own bin.
         let items = [
@@ -699,7 +697,7 @@ mod tests {
 
     #[test]
     fn a_group_no_counting_bin_holds_whole_is_spread_over_them() {
-        // LOCALE-FILES-TRUST-6 (no spec clause: build tooling): mode `t` is counted by bins 0 and 1, each with
+        // (no spec clause: build tooling): mode `t` is counted by bins 0 and 1, each with
         // 0x2000 bytes left; its two 0x1800-byte functions fit neither whole, and bin 2 (mode `q`) has room for
         // both. Placed there, `t` would count a third window; one function in each counted bin keeps it at two.
         let items = [
@@ -719,7 +717,7 @@ mod tests {
         // D-X.274 (no spec clause: build tooling): libc.so.6's dynamic start-up group (`d`, narrower than the
         // tool-only group `t`) joins bin 1, which `dyn-true` already touches, before `t` can take that room;
         // `t` then opens its own bin. Placed by width alone, `t` filled bin 1 first and `d` took a third
-        // dyn-true window (TRUST-REPORT-7's head: a code-size change outside start-up text cost a fault).
+        // dyn-true window (a code-size change outside start-up text would otherwise cost a fault).
         let items = [
             item("a", 0xf000, 1, 0, &["dyn-tool", "dyn-true", "locale", "tool", "true"]),
             item("b", 0x2000, 1, 1, &["dyn-tool", "dyn-true", "forkmt", "forkmt-parent"]),
@@ -791,7 +789,7 @@ mod tests {
 
     #[test]
     fn a_group_splits_only_where_a_bin_is_full() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): three 0x6000-byte sections of one
+        // (no spec clause: build tooling, D-X.103): three 0x6000-byte sections of one
         // signature take two bins (two, then one), not three; a later narrower group fills the second
         // bin's room instead of opening a third. Every mode then meets its lower bound.
         let items = [
@@ -808,7 +806,7 @@ mod tests {
 
     #[test]
     fn alignment_counts_in_a_bin() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): a bin's extent includes the
+        // (no spec clause: build tooling, D-X.103): a bin's extent includes the
         // padding its members' alignments ask for, so a pair whose bytes fit but whose aligned extent
         // does not goes to two bins; the extent follows list order, not the order of the input.
         let items = [item("b", 0x7fff, 0x1000, 1, &["a"]), item("a", 0x8001, 1, 0, &["a"])];
@@ -823,9 +821,9 @@ mod tests {
 
     #[test]
     fn fillers_take_the_gap_best_fit_and_never_twice() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): the gap to the next boundary is
+        // (no spec clause: build tooling, D-X.103): the gap to the next boundary is
         // filled largest-first with cold sections that fit (alignment included); a cold section fills
-        // one gap only. The last bin fills its gap too (LAYOUT-WINDOW-BINS-5: the group ends on a boundary).
+        // one gap only. The last bin fills its gap too (the group ends on a boundary).
         let items = [item("x", 0xec00, 1, 0, &["a"]), item("y", 0xf800, 1, 1, &["b"]), item("z", 0x1100, 1, 2, &["c"])];
         let pool = [cold("big", 0x2000, 1), cold("m", 0x800, 1), cold("s", 0x680, 1), cold("t", 0x100, 0x100), cold("u", 0x80, 1), cold("z0", 0, 1)];
         let p = plan(&items, &pool, Take::All);
@@ -842,7 +840,7 @@ mod tests {
 
     #[test]
     fn every_bin_fills_to_its_boundary_and_the_group_end_sorts_last() {
-        // LAYOUT-WINDOW-BINS-5 (no spec clause: build tooling, D-X.103): sections no counted mode runs come
+        // (no spec clause: build tooling, D-X.103): sections no counted mode runs come
         // after the counted bins; every bin, theirs and the last included, has a gap to its boundary that
         // fillers take, because the start file's GROUP_END starts what follows the group on the next
         // boundary (a probe `main` after an unfilled last bin spanned two windows). GROUP_END sorts after
@@ -863,7 +861,7 @@ mod tests {
 
     #[test]
     fn the_plan_does_not_depend_on_input_order() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): the plan is a function of the
+        // (no spec clause: build tooling, D-X.103): the plan is a function of the
         // sections (signature, list position, size), not of the order the archive lists them in.
         let items = [
             item("p0", 0x9000, 1, 0, &["a", "b", "true"]),
@@ -881,10 +879,10 @@ mod tests {
 
     #[test]
     fn placements_name_sections_in_link_order_and_align_each_bin_after_a_gap() {
-        // LAYOUT-WINDOW-BINS slice 2 (no spec clause: build tooling, D-X.103): the names sort (as GNU ld's
+        // (no spec clause: build tooling, D-X.103): the names sort (as GNU ld's
         // SORT(.text.sorted.*) does) into bin order, members by list position, then the bin's fillers; the
         // first member with bytes of every bin after a gap asks for a 64 KiB start, the head bin's does not
-        // (HEAD_ANCHOR); a bin no counted mode touches gets it too (LAYOUT-WINDOW-BINS-5: every bin has a gap).
+        // (HEAD_ANCHOR); a bin no counted mode touches gets it too (every bin has a gap).
         let items = [
             item("h0", 0, 1, 0, &["a", "b", "true"]),
             item("h1", 0x8000, 16, 1, &["a", "b", "true"]),
@@ -927,7 +925,7 @@ mod tests {
 
     #[test]
     fn startup_text_that_is_no_exported_entry_keeps_16_bytes() {
-        // STARTUP-ALIGN-16 (no spec clause: build tooling, D-4.33 as amended 2026-12-10): a member only whole-process
+        // (no spec clause: build tooling, D-4.33): a member only whole-process
         // modes count (start-up text) is lowered to 16 when the caller allows it (no exported entry); one a measured
         // phase counts (a hot library path), one the caller refuses (an exported entry) and one already at 16 keep
         // their alignment. The planner then packs with 16, and the placements give it, except to a bin's first member.
@@ -952,7 +950,7 @@ mod tests {
 
     #[test]
     fn the_head_bin_leaves_room_for_what_precedes_the_group() {
-        // LAYOUT-WINDOW-BINS slice 2 (no spec clause: build tooling, D-X.103): an unanchored head bin
+        // (no spec clause: build tooling, D-X.103): an unanchored head bin
         // holds at most BIN - HEAD_ROOM bytes, so it ends inside the first window of a program whose
         // start file and PLTs precede the group; a group that fits a later bin still fills that one whole.
         let items = [item("t0", BIN - HEAD_ROOM, 1, 0, &["true"]), item("t1", 0x10, 1, 1, &["true"]), item("x", BIN, 1, 2, &["a"])];
@@ -963,12 +961,12 @@ mod tests {
 
     #[test]
     fn a_section_a_measured_phase_counts_prefers_a_later_bin_on_a_tie() {
-        // CRT-START-FILES-2 (no spec clause: build tooling, D-X.144): the head bin does not start on a
+        // (no spec clause: build tooling, D-X.144): the head bin does not start on a
         // window boundary, so text ahead of the group beyond HEAD_ROOM pushes its tail into a window of its
         // own. Section `p`, which phase `s` and mode `c` count and which the head bin and bin 1 (where
         // `s.pre` runs `b`) would both take at no cost, goes to bin 1; `v` (`true` and `s`) and `q` (`e` and
         // `s`), which only the head bin takes at no cost, stay there: the tie-break never outweighs a mode
-        // (no mode's windows change). LAYOUT-HEAD-BIN-TAIL (D-X.162): `q` would sort after every section the
+        // (no mode's windows change). D-X.162: `q` would sort after every section the
         // `s` warm-up runs there, so `v` and `q` are linked ahead of `t` (which it runs). Read as whole-process traces (no
         // warm-ups), `s` is no phase mode and `p` takes the first bin, the head bin, in list order.
         let items = [
@@ -988,10 +986,10 @@ mod tests {
 
     #[test]
     fn a_measured_phase_shares_its_warm_up_windows() {
-        // LAYOUT-WINDOW-BINS-4 (no spec clause: build tooling, D-X.103): phase mode `s` counts only what
+        // (no spec clause: build tooling, D-X.103): phase mode `s` counts only what
         // runs after its warm-up (`s.pre`). The warm-up's own section `r` is measured by no mode, so it
         // waits; the phase's section `p` joins a bin the warm-up runs in, and `s` is charged no window.
-        // HEAP-ADDRESS-SPACE-6: not the head bin, though `p` fits there: only the phase counts `p`, and the
+        // Not the head bin, though `p` fits there: only the phase counts `p`, and the
         // head bin's tail is alone in a second window when more than HEAD_ROOM precedes the group, so `p`
         // opens bin 1, where the warm-up's section `r` joins it. Read as whole-process traces (no `s.pre`),
         // `r` and `p` are one group of `s` that no longer fits the head bin: two windows for `s`.
@@ -1006,7 +1004,7 @@ mod tests {
         let w = p.windows();
         assert_eq!((w["s"], w["a"], w["true"]), (0, 1, 1), "{w:?}");
         // A group a non-phase mode counts too still joins the head bin when it fits; `t`, which the `s`
-        // warm-up runs, is then linked after it (LAYOUT-HEAD-BIN-TAIL, D-X.162).
+        // warm-up runs, is then linked after it (D-X.162).
         let mixed: Vec<Item> = items.iter().map(|it| if it.name == "p" { item("p", 0x2000, 1, 2, &["s", "a"]) } else { it.clone() }).collect();
         assert_eq!(names(&plan(&mixed, &[], Take::All), &mixed)[0], ["p", "t"]);
         assert!(!w.contains_key("s.pre"), "a warm-up mode is not charged");
@@ -1019,7 +1017,7 @@ mod tests {
 
     #[test]
     fn the_start_up_group_takes_the_head_bin_before_wider_groups() {
-        // LAYOUT-WINDOW-BINS-4 (no spec clause: build tooling, D-X.103): with phase modes left out of the
+        // (no spec clause: build tooling, D-X.103): with phase modes left out of the
         // start-up sections' counted modes, another group can be wider than start-up; start-up still
         // takes the head bin, so `true` stays in one window.
         let items = [item("w", 0x2000, 1, 0, &["a", "b"]), item("t", 0xf000, 1, 1, &["true"])];
@@ -1030,7 +1028,7 @@ mod tests {
 
     #[test]
     fn a_phase_split_by_its_warm_up_is_one_group() {
-        // LAYOUT-WINDOW-BINS-4 (no spec clause: build tooling, D-X.103): sections the phase of `f` runs
+        // (no spec clause: build tooling, D-X.103): sections the phase of `f` runs
         // are one group whatever else runs them in a warm-up (`f2.pre`), so they share one fresh bin,
         // and a section of the warm-up only is charged to no mode.
         let items = [
@@ -1073,8 +1071,8 @@ mod tests {
 
     #[test]
     fn a_head_bin_split_costs_no_phase_a_fault_whatever_is_inlined() {
-        // LAYOUT-HEAD-BIN-TAIL (no spec clause: build tooling, D-X.162), reduced from the release head bin
-        // (PRINTF-NO-HEAP-3): the head bin is not on a window boundary, so text ahead of the group beyond
+        // (no spec clause: build tooling, D-X.162): the head bin is not on a window boundary, so text
+        // ahead of the group beyond
         // HEAD_ROOM puts a suffix of it in a second window, starting anywhere in the bin. `fold` (the
         // strings phase `s` and mktime phase `k` count it; their warm-ups do not run it) sorts after
         // `rusage`, which every warm-up runs. With `pair` (printf's, which the `s` warm-up runs) after it,
@@ -1112,7 +1110,7 @@ mod tests {
 
     #[test]
     fn signatures_parse_and_refuse_bad_lines() {
-        // LAYOUT-WINDOW-BINS (no spec clause: build tooling, D-X.103): `-` is the empty signature; a line
+        // (no spec clause: build tooling, D-X.103): `-` is the empty signature; a line
         // without exactly two fields, an empty mode or `-` among modes is refused by line number.
         let s = parse_signatures("# c\nk1\ttrue,locale\nk2\t-\n").unwrap();
         assert_eq!(s["k1"], ["locale", "true"].iter().map(|x| x.to_string()).collect::<BTreeSet<_>>());

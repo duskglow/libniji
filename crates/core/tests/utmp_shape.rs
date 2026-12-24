@@ -1,4 +1,4 @@
-//! The per-architecture login record (`niji::users::UtmpShape`, ARCH-UTMP-LAYOUT): the shapes
+//! The per-architecture login record (`niji::users::UtmpShape`): the shapes
 //! agree with the probed layout tables, and a record encodes and decodes in either shape on any
 //! host. Spec clause: §17.6 (utmp and wtmp records); the aarch64 numbers are the compile-only
 //! probes in `spec/abi/layouts-aarch64.tsv` (no spec clause for the aarch64 shape itself).
@@ -35,7 +35,7 @@ fn check(shape: &UtmpShape, file: &str) {
 
 #[test]
 fn shapes_match_the_layout_tables() {
-    // no spec clause: ARCH-UTMP-LAYOUT, the record layouts of spec/abi/layouts*.tsv.
+    // no spec clause: utmp record layouts of spec/abi/layouts*.tsv.
     check(&UtmpShape::X86_64, "layouts.tsv");
     check(&UtmpShape::AARCH64, "layouts-aarch64.tsv");
 }
@@ -51,7 +51,7 @@ fn sample() -> Utmp {
 
 #[test]
 fn aarch64_record_encodes_at_the_probed_offsets_and_round_trips() {
-    // no spec clause: ARCH-UTMP-LAYOUT, the record layouts of spec/abi/layouts*.tsv.
+    // no spec clause: utmp record layouts of spec/abi/layouts*.tsv.
     let (size, off) = table("layouts-aarch64.tsv");
     let mut u = sample();
     // Values the 32-bit record cannot hold: 64-bit seconds past 2106, a wide session and microseconds.
@@ -75,7 +75,7 @@ fn aarch64_record_encodes_at_the_probed_offsets_and_round_trips() {
 
 #[test]
 fn x86_64_record_is_unchanged_and_never_wraps() {
-    // no spec clause: ARCH-UTMP-LAYOUT, the record layouts of spec/abi/layouts*.tsv.
+    // no spec clause: utmp record layouts of spec/abi/layouts*.tsv.
     let u = sample();
     let mut b = vec![0u8; 384];
     u.encode(&UtmpShape::X86_64, &mut b);
@@ -105,7 +105,7 @@ fn x86_64_record_is_unchanged_and_never_wraps() {
 
 #[test]
 fn aarch64_session_outside_i32_survives_the_codec() {
-    // no spec clause: ARCH-UTMP-LAYOUT, the record layouts of spec/abi/layouts*.tsv.
+    // no spec clause: utmp record layouts of spec/abi/layouts*.tsv.
     let mut b = vec![0u8; UtmpShape::AARCH64.size];
     for s in [0x1_0000_0007_i64, 0x8000_0000, -0x8000_0001, i64::MAX, i64::MIN] {
         Utmp { session: s, ..sample() }.encode(&UtmpShape::AARCH64, &mut b);
@@ -115,7 +115,7 @@ fn aarch64_session_outside_i32_survives_the_codec() {
 
 #[test]
 fn native_codec_is_the_native_shape() {
-    // no spec clause: ARCH-UTMP-LAYOUT, the record layouts of spec/abi/layouts*.tsv.
+    // no spec clause: utmp record layouts of spec/abi/layouts*.tsv.
     let u = sample();
     let mut b = vec![0u8; UtmpShape::NATIVE.size];
     u.encode(&UtmpShape::NATIVE, &mut b);

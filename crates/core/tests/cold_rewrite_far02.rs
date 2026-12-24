@@ -1,6 +1,5 @@
-//! Equivalence tests written before the COLD-REWRITE-W-far-02 rewrite of `search`, `random` and
-//! `config`: they pin the observable behaviour of the previous implementation (Clauses: s14_1_c_0,
-//! s14_4_c_3, s14_5_c_0, s14_6_c_0, s9_3_c_0, s9_4_c_0, s1_8_c_0; D-14.1–D-14.3, D-9.3, OD-13, D-1.8).
+//! Behavioural tests of `search`, `random`, and `config` (Clauses: s14_1_c_0,
+//! s14_4_c_3, s14_5_c_0, s14_6_c_0, s9_3_c_0, s9_4_c_0, s1_8_c_0; D-14.1–D-14.3, D-9.3, D-1.8).
 
 #![allow(clippy::type_complexity, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::arithmetic_side_effects, clippy::cast_possible_truncation, missing_docs)]
 
@@ -199,7 +198,7 @@ fn tunables_probed_shapes() {
         ("glibc.cpu.hwcaps=-AVX2:glibc.cpu.hwcaps=ERMS", f, t, None, N, None),
         ("GLIBC.cpu.hwcaps=-AVX2", N, N, None, N, None),
         ("glibc.cpu.hwcaps=-AVX2=3", N, N, None, N, None),
-        // Probe-settled against glibc 2.39 (LEGACY-TUNABLES-POLICY): base 0, leading blanks and
+        // Probe-settled against glibc 2.39: base 0, leading blanks and
         // a sign accepted, the listed minimum 0x100 for this threshold.
         ("glibc.cpu.x86_rep_movsb_threshold=0X1000", N, N, Some(4096), N, None),
         ("glibc.cpu.x86_rep_movsb_threshold=0X10", N, N, None, N, None),
@@ -224,8 +223,7 @@ fn tunables_probed_shapes() {
         ("glibc.pthread.rseq= 0", N, N, None, f, None),
         ("glibc.pthread.rseq=2", N, N, None, N, None),
         ("glibc.pthread.rseq=0=1", N, N, None, N, None),
-        // Re-probed on glibc 2.39 (Zen 1 host, TUNABLES-WARNING-3, #1374): the original row expected
-        // rseq=0 to still apply after the malformed item. glibc drops the WHOLE string:
+        // Probe-settled on glibc 2.39: a malformed item causes glibc to drop the WHOLE string:
         //   GLIBC_TUNABLES='a=b=c:glibc.pthread.rseq=0' /lib64/ld.so.1 --list-tunables
         // printed the "WARNING: ld.so: invalid GLIBC_TUNABLES ...: ignored." line and
         // glibc.pthread.rseq stayed at 1 (not 0). Hence all None here.
@@ -251,7 +249,7 @@ fn tunables_probed_shapes() {
 
 #[test]
 fn config_lines_trim_fields() {
-    // no spec clause: the internal line reader (IP-21)
+    // no spec clause: the internal line reader
     let got: Vec<&[u8]> = lines(b"# comment\n\n  host  a b # tail\r\n\tx\ty\t\nlast").collect();
     assert_eq!(got, [&b"host  a b"[..], b"x\ty", b"last"]);
     assert_eq!(lines(b"").count(), 0);

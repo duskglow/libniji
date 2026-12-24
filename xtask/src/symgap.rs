@@ -1,6 +1,6 @@
 //! `cargo xtask symgap`: the names glibc's static archive defines that libniji's `libc.a` does
-//! not (owner suggestion 2026-10-05, D-X.14). The reference is the symbol table of the installed
-//! `/usr/lib/x86_64-linux-gnu/libc.a` (interface data, OD-1), restricted to the exported ABI
+//! not (D-X.14). The reference is the symbol table of the installed
+//! `/usr/lib/x86_64-linux-gnu/libc.a` (interface data), restricted to the exported ABI
 //! (`spec/symbols.tsv`); nothing else of it is read. A missing name is reported as a gap, or as
 //! later work when a later phase owns it: §27 (dynamic linking, phase 14), §29 (legacy, phase
 //! 15), §28 (profiling, phase 15), the libio internals of §12.13 (the vtables and their

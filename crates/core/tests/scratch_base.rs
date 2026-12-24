@@ -8,7 +8,7 @@ use scratch::Scratch;
 
 #[test]
 fn path_in_makes_a_missing_base() {
-    // Trace: no spec clause (test-harness behaviour; no flakes, owner rule 2026-10-21).
+    // Trace: no spec clause (test-harness behaviour).
     let root = Scratch::path("scratch-base-root");
     let base = root.join("a").join("b");
     assert!(!base.exists(), "the base starts absent");

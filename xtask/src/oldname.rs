@@ -1,19 +1,18 @@
-//! `old-name` (static): the project's former name does not come back (RENAME-NIJI-DOCS; the rename to libniji, D-X.114).
+//! `old-name` (static): the project's former name does not come back (the rename to libniji, D-X.114).
 //!
-//! The project was renamed from its former name to libniji on 2026-11-16. This check fails on the former name, in any
-//! case, in every tracked file outside the allow-list below. Files that are not UTF-8 are read lossily. No spec clause:
-//! a project-name policy, no library behaviour.
+//! This check fails on the project's former name, in any case, in every tracked file outside the allow-list below.
+//! Files that are not UTF-8 are read lossily. No spec clause: a project-name policy, no library behaviour.
 //!
-//! The allow-list, all of it history or kept by an owner ruling:
+//! The allow-list, covering historical artifacts and explicitly retained spellings:
 //! - whole paths ([`ALLOWED_PATHS`]): `handoff/`, `records/`, `validation/results/` and `results/` (history and dated
 //!   measurement records), the views generated from `records/` ([`generated_view`]), `tools/rename_niji.py` (the
 //!   rename itself) and the fuzz seeds (binary inputs that hold the old run-time path bytes);
-//! - the release notes' past entries: every line of `docs/RELEASE-NOTES.md` after its history marker
+//! - the release notes' past entries: every line of [`NOTES`] after its history marker
 //!   ([`NOTES_MARKER`]); new releases go above the marker;
 //! - the old-to-new name table for package users: the table rows (lines starting `|`) of the section
-//!   [`RENAME_HEADING`] in [`RENAME_DOC`], up to the next `## ` heading (DOCS-SNAPSHOT-NIJI1);
-//! - fixed spellings ([`ALLOWED`]): the author identity (owner, Q3), the ops checkout's name and the historic
-//!   repository label (Q6), the one "was called" sentence, the two test names the code rename kept, and the compat
+//!   [`RENAME_HEADING`] in [`RENAME_DOC`], up to the next `## ` heading;
+//! - fixed spellings ([`ALLOWED`]): the retained author identity, the ops checkout's name and the historic
+//!   repository label, the one "was called" sentence, the two test names the code rename kept, and the compat
 //!   records' column key in the two files that read it;
 //! - story ids written `<OLD>-<NAME>` in capitals (they name history: handoff notes, plan files);
 //! - quoted rulings: a double-quoted span on a line that names a ruling or the owner.

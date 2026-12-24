@@ -191,8 +191,8 @@ const TABLE: usize = DATABASES * SLOT;
 
 /// One configuration's lines in atomics (S9), read and written under their owner's lock. The
 /// common line (at most [`INLINE_STEPS`] sources) is all in `inline`; the sources past those
-/// are one word each in `more`, database after database, so a line has no limit but memory
-/// (CONFIG-TABLES-GROWTH). The chunks only grow and never move.
+/// are one word each in `more`, database after database, so a line has no limit but memory. The
+/// chunks only grow and never move.
 struct Lines {
     inline: Buf<TABLE>,
     /// Per database, its sources in `more`.

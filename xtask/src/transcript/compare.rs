@@ -216,13 +216,13 @@ mod tests {
 
     #[test]
     fn identical_outcomes_have_no_mismatch() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         assert_eq!(compare("reference", &outcome(), "niji", &outcome()), vec![]);
     }
 
     #[test]
     fn a_changed_byte_in_stdout_is_a_mismatch() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         let mut b = outcome();
         let at = b.stdout.iter().position(|&c| c == b'z').unwrap();
         b.stdout[at] = b'Z';
@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn a_changed_exit_status_is_a_mismatch() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         for status in [Status::Exit(1), Status::Signal(0)] {
             let mut b = outcome();
             b.status = status;
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn the_same_text_on_the_other_stream_is_a_mismatch() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         let mut b = outcome();
         b.stderr = std::mem::take(&mut b.stdout);
         let m = compare("reference", &outcome(), "niji", &b);
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_written_file_that_differs_is_a_mismatch() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         let mut b = outcome();
         b.written[0].1 = Written::File(b"one\nTwo\n".to_vec());
         let m = compare("reference", &outcome(), "niji", &b);
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn the_diff_marks_a_missing_final_newline_and_elides_far_lines() {
-        // Trace: no spec clause (test-harness tooling; UTIL-HARNESS comparator).
+        // Trace: no spec clause (test-harness tooling; transcript comparator).
         let a: Vec<u8> = (0..20).flat_map(|i| format!("line {i}\n").into_bytes()).collect();
         let mut b = a.clone();
         b.pop();

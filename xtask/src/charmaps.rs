@@ -1,4 +1,4 @@
-//! The generated charmaps (SYS-ICONV-COVERAGE; D-6.8's format, data from public mapping tables):
+//! The generated charmaps (D-6.8's format, data from public mapping tables):
 //! `cargo xtask so` writes one POSIX charmap per row of `spec/encoding/charmaps.tsv` into
 //! `target/niji/charmaps/<name>`, which the system packages install as
 //! `/usr/share/i18n/charmaps/<name>` (`tools/deb/system.sh`), where `iconv_open` reads them.
@@ -71,7 +71,7 @@ fn charmap(root: &Path, name: &str, src: &str, controls: &str, aliases: &str) ->
     Ok(t)
 }
 
-/// LOCALE-CHARMAPS-GEN: the charmaps of the charsets libniji's iconv converts with built-in codecs
+/// The charmaps of the charsets libniji's iconv converts with built-in codecs
 /// (UTF-8, ASCII, ISO-8859-1, EUC-JP, the CJK codecs), read off those codecs by the program of
 /// `crates/charmaps` into `out` (replacing what is there), each then compressed by `gzip -9n`
 /// (no name or time in the header, so the bytes depend on the text alone) to `<name>.gz`, as the

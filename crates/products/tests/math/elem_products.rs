@@ -121,7 +121,7 @@ fn elementary_functions_on_special_operands() {
         });
         // Range errors: libniji reports ERANGE for an overflow to ±∞ and an underflow to ±0 (spec
         // §10.0); the reference also does for some overflows to the largest finite value and some
-        // underflows to a subnormal, not consistently (RULING NEEDED in the milestone-2 report).
+        // underflows to a subnormal, not consistently.
         let range_line = has(fl, 'O') || has(fl, 'U') || has(lw.flags, 'O') || has(lw.flags, 'U');
         let ok_errno = lg.errno == lw.errno || (range_line && lg.errno != "EDOM" && (lg.errno == "ERANGE") == range_by_rule);
         let _ = same;

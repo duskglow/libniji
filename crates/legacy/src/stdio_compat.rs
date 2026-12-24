@@ -117,7 +117,7 @@ impl StreamLock {
     ///
     /// `depth` is only ever written by the thread holding `raw` (the owner), so it is updated with
     /// a plain load and store, never a read-modify-write: on x86 a `fetch_add` is a LOCK-prefixed
-    /// instruction, a full barrier costing tens of cycles per stdio call (MUTEX-FAST). Another
+    /// instruction, a full barrier costing tens of cycles per stdio call. Another
     /// thread reads `owner` only to compare it with its own TID, which a stale value never equals.
     pub fn lock<S: Sys>(&self, sys: &S, me: u32) {
         if !self.lock_fast(me) {
@@ -125,7 +125,7 @@ impl StreamLock {
         }
     }
 
-    /// [`StreamLock::lock`] without waiting (FILE-LOCK-2): taken (again) by `me`, or false when
+    /// [`StreamLock::lock`] without waiting: taken (again) by `me`, or false when
     /// another thread holds it and nothing was taken. No call, so a caller's fast path needs no
     /// stack frame; on false it goes the full way ([`StreamLock::lock`]).
     #[inline(always)]
@@ -210,7 +210,7 @@ impl StreamLock {
     /// Release one level of a lock the calling thread holds (it took it with
     /// [`StreamLock::lock_fast`] or [`StreamLock::lock`] and has not released it since, so the owner
     /// check of [`StreamLock::unlock`] is known to pass). True when the lock became free with a
-    /// waiter to wake: the caller then calls [`StreamLock::wake`] (FILE-LOCK-2: out of its fast path).
+    /// waiter to wake: the caller then calls [`StreamLock::wake`] (out of its fast path).
     #[inline(always)]
     pub fn unlock_held(&self) -> bool {
         // Owner-only (see `lock`): a plain load and store.
@@ -273,7 +273,7 @@ pub struct MemStream {
     pub pos: usize,
     /// The library allocated the buffer (freed at close).
     pub owned: bool,
-    /// The `GLIBC_2.2.5` contract (`fmemopen@GLIBC_2.2.5`, LG-2): reads run to `size`, not to
+    /// The `GLIBC_2.2.5` contract (`fmemopen@GLIBC_2.2.5`): reads run to `size`, not to
     /// `len`, and `append` only places the first position.
     pub old: bool,
     /// Writes append.
@@ -457,8 +457,8 @@ pub struct Ext {
 /// to a pool for the next stream that makes one (D-12.31; a cache keyed on the format's bytes is
 /// not state). Outside the record so a
 /// one-shot printer pays neither its ~220 bytes in every stream's slot nor its fill: inline,
-/// the slot crossed a heap size class and cost every process ~2.7k instructions and two page
-/// faults (printf-loop, PRINTF-STAR-2).
+/// the slot crosses a heap size class and adds ~2.7k instructions and two page faults per
+/// process.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PlanSlot {
     /// The cache's address; 0 until it is made.
@@ -530,7 +530,7 @@ pub trait Env {
     }
     /// The index of the first `c` in `s` (`memchr`).
     fn find(&self, s: &[u8], c: u8) -> Option<usize>;
-    /// The `getdelim` front path's scan and copy (GETDELIM-FUSE, D-12.19): for the first `c` in
+    /// The `getdelim` front path's scan and copy (D-12.19): for the first `c` in
     /// `s` at an index `i < d.len() - 1`, `s[..=i]` and a NUL go to `d[..=i + 1]` and the result
     /// is `i + 1`; nothing past that NUL is written. `None` when there is no such `c`; a prefix
     /// of the record may then be in `d` (the general path writes the same bytes there again).
@@ -594,7 +594,7 @@ struct Live<'a, E: Env> {
 #[inline(always)]
 fn pos_after_read(pos: &mut u64, known: &mut bool, r: &KResult<usize>) {
     match r {
-        // FTELL-CACHE: end of input forgets the offset, so `ftell` there asks the kernel, as the
+        // End of input forgets the offset, so `ftell` there asks the kernel, as the
         // reference library does after `fgetc` reaches the end (probe f21612fa).
         Ok(0) => *known = false,
         Ok(n) if *known => match u64::try_from(*n).ok().and_then(|n| pos.checked_add(n)) {
@@ -866,7 +866,7 @@ fn grow_publish<E: Env>(env: &E, g: &GrowStream) {
 
 /// Read the window and the indicators back from the `FILE` words (C code may have moved them).
 fn load(file: &[AtomicUsize], ext: &mut Ext) {
-    // STDIO-3: every `FILE` slice holds FILE_WORDS words; with that length known the word
+    // Every `FILE` slice holds FILE_WORDS words; with that length known the word
     // accesses below need no bounds checks (a shorter slice, never made, keeps the checked way).
     match file.get(..FILE_WORDS) {
         Some(words) => load_words(words, ext),
@@ -895,7 +895,7 @@ fn load_words(file: &[AtomicUsize], ext: &mut Ext) {
 /// on any other stream `_IO_write_ptr == _IO_write_end`), so the front path's one test
 /// `ptr < end` also says "set up, byte-oriented, writing, fully buffered".
 fn store(file: &[AtomicUsize], ext: &Ext) {
-    // STDIO-3: as in [`load`], the known length removes the per-word bounds checks.
+    // As in [`load`], the known length removes the per-word bounds checks.
     match file.get(..FILE_WORDS) {
         Some(words) => store_words(words, ext),
         None => store_words(file, ext),
@@ -906,7 +906,7 @@ fn store(file: &[AtomicUsize], ext: &Ext) {
 fn store_words(file: &[AtomicUsize], ext: &Ext) {
     let s = &ext.state;
     let b = ext.buf;
-    // STDIO-4: no buffer (before first use, after `setvbuf`, at close): every window word is 0,
+    // No buffer (before first use, after `setvbuf`, at close): every window word is 0,
     // written without the per-word "is there a buffer" test of the general case below.
     if b == 0 {
         for i in word::READ_PTR..=word::BUF_END {
@@ -933,7 +933,7 @@ fn store_words(file: &[AtomicUsize], ext: &Ext) {
     store_flags(file, s);
 }
 
-/// The read window to publish (GETC-PUTC-FASTPATH, D-12.19): the engine's `rpos..rend`,
+/// The read window to publish (D-12.19): the engine's `rpos..rend`,
 /// bounded by the buffer, on a byte-oriented stream that is reading; on any other stream (wide
 /// or undecided orientation included) closed at `rpos` (`_IO_read_ptr == _IO_read_end`), so the
 /// trusted getc fast path (`ptr < end`, one load) never applies there. [`load`] reads only
@@ -959,7 +959,7 @@ fn store_flags(file: &[AtomicUsize], s: &State) {
 }
 
 /// [`store`] for an operation that kept the buffer and neither started nor ended in the write
-/// role (STDIO-4: a seek, a refill, a read): only the read window and the indicators can differ
+/// role (a seek, a refill, a read): only the read window and the indicators can differ
 /// from what the last [`store`] published. The base, write and buffer words then still hold
 /// what that store wrote for this buffer and a non-writing role (every `FILE` word in this
 /// module is written by [`store`], except `_IO_read_ptr` by the front paths and the write
@@ -1038,7 +1038,7 @@ fn run<E: Env, T>(env: &E, file: &[AtomicUsize], ext: &mut Ext, f: impl FnOnce(&
     if ext.kind == Kind::Closed {
         return Err(Errno::EBADF);
     }
-    // STDIO-4: a buffer already in place and no write role on either side: only the read
+    // A buffer already in place and no write role on either side: only the read
     // window and the indicators can have changed ([`store_read`]).
     let kept = ext.buf != 0 && ext.state.role() != Role::Writing;
     ensure_buffer(env, file, ext)?;
@@ -2112,7 +2112,7 @@ niji_kernel::phase! { startup(stdio), zeroed;
 /// The calling thread holds the open-streams list lock while `f` runs. Atomic take and release
 /// (D-12.35): `f` may run user code (a cookie stream's function, which may create a thread), so
 /// the single-thread form would read the thread mode twice, which costs every `exit` more
-/// instructions than the one locked instruction it saves (CI-STARTUP: startup_instr_c, +5 measured).
+/// instructions than the one locked instruction it saves (+5 measured in startup_instr_c).
 fn with_list<E: Env, T>(env: &E, f: impl FnOnce() -> T) -> T {
     LIST.lock_raw(env.sys(), Scope::Private);
     let r = f();
@@ -2169,7 +2169,7 @@ pub fn unlink<E: Env>(env: &E, fp: usize) {
 }
 
 /// Every open stream's address, with the list lock held.
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths, so the call is free).
 #[inline(never)]
 fn each_stream<E: Env>(env: &E, mut f: impl FnMut(usize)) {
     let mut at = env.list_head().load(Acquire);
@@ -2496,7 +2496,7 @@ pub fn setup<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, kind: Kind, m
 
 /// Set up a standard stream (`fd` 0, 1, 2) at first use: `stdin` reads, the others write;
 /// `stderr` is unbuffered.
-// LAYOUT-HOTKEY-INLINE-STABLE: release already inlines it; always inlined, its code stays in the keyed caller in both profiles.
+// Always inlined so its code stays inside the keyed caller across profiles.
 #[inline(always)]
 pub fn setup_standard<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, fd: i32) {
     let m = if fd == 0 { Mode { read: true, first: b'r', ..Mode::default() } } else { Mode { write: true, first: b'w', ..Mode::default() } };
@@ -2619,14 +2619,14 @@ fn input_flushes(ext: &Ext) -> bool {
 
 /// `fgetc` and `__uflow`: the next byte, `None` at end of input (a wide-oriented stream's next
 /// byte too, D-12.27).
-/// STDIO-6: the engine only; the refill path ([`refill`]) is the caller's to try first, before
+/// Runs the engine only; the refill path ([`refill`]) is the caller's to try first, before
 /// its locking plumbing, so a first read (no buffer) pays nothing for it here.
 pub fn getc<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<Option<u8>> {
     byte_access(file);
     getc_raw(env, file, ext)
 }
 
-/// The refill path of [`getc`] (STDIO-5): a byte-oriented, fully buffered, readable descriptor
+/// The refill path of [`getc`]: a byte-oriented, fully buffered, readable descriptor
 /// stream with its buffer in place, not writing, and an empty read window gets one `read(2)`
 /// straight into the buffer, the read window and indicators published as [`run`] would (its
 /// [`store_read`] case: the buffer kept, no write role before or after), and the first byte.
@@ -2694,7 +2694,7 @@ pub fn refill<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> Option<KR
 
 /// The next byte, whatever the orientation (the wide layer's input).
 fn getc_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<Option<u8>> {
-    // STDIO-4: a fully buffered stream never flushes the others first ([`input_flushes`]), so
+    // A fully buffered stream never flushes the others first ([`input_flushes`]), so
     // only the other policies need the window before [`run`] loads it.
     if ext.state.policy != Policy::Full {
         load(file, ext);
@@ -2706,7 +2706,7 @@ fn getc_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<Opt
     run(env, file, ext, |s, b, back| s.getc(b, back))?
 }
 
-/// The read window lent to scanf (SCANF-INPUT-WINDOW, D-12.37): the bytes read ahead and not
+/// The read window lent to scanf (D-12.37): the bytes read ahead and not
 /// consumed, pushed-back ones first, in the stream's buffer; when there are none, the window is
 /// refilled first, exactly as [`getc`] would before taking a byte (the line-buffered streams
 /// flushed first, end of input sticky, a read error set on the stream and returned). Empty at
@@ -2752,7 +2752,7 @@ pub fn read<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, out: &mut [u8]
     let was_reading = ext.state.role() == Role::Reading;
     match read_direct(env, ext, out) {
         Direct::Done(t) => {
-            // FREAD-DIRECT: a whole direct transfer on a stream already in the read role changed
+            // A whole direct transfer on a stream already in the read role changes
             // nothing `store_read` publishes (the window stays empty, no indicator was set: an
             // end of input or an error stops short of `out.len()`), so the store is skipped.
             if !(was_reading && t.done == out.len()) {
@@ -2797,7 +2797,7 @@ enum Direct {
     Done(Transfer),
 }
 
-/// The `fread` direct path (FREAD-BIG): a request at least as large as the buffer on a fully
+/// The `fread` direct path: a request at least as large as the buffer on a fully
 /// buffered stream that is already set up, with nothing read ahead, goes from the backing
 /// straight into `out` without the engine's set-up (`ensure_buffer`, a second [`load`], the
 /// window store). It makes the backing calls, and leaves the state, that [`State::read`] would:
@@ -2821,7 +2821,7 @@ fn read_direct<E: Env>(env: &E, ext: &mut Ext, out: &mut [u8]) -> Direct {
     // The backing moves past the (empty) window without it: a later seek must not count from the
     // window's end (D-12.22, [`State::win_known`]).
     s.win_known = false;
-    // FREAD-DIRECT: a descriptor backing is read here without the `Backing` dispatch; the first
+    // A descriptor backing is read here without the `Backing` dispatch; the first
     // read takes the whole request, the loop runs only after a short read. The same reads,
     // indicators, results and position tracking (D-12.22) as the general loop below.
     if let Kind::Fd(fd) = ext.kind {
@@ -2882,7 +2882,7 @@ fn write_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[u8]) 
     run(env, file, ext, |s, b, back| s.write(b, back, data)).unwrap_or_else(|e| Transfer { done: 0, error: Some(e) })
 }
 
-/// The output straddle path (FWRITE-STRADDLE): a fully buffered, byte-oriented descriptor stream
+/// The output straddle path: a fully buffered, byte-oriented descriptor stream
 /// that is writing, given a block smaller than its buffer that does not fit the room left, fills the
 /// buffer with the head, writes the whole buffer, and keeps the tail at the front: the same
 /// `write` calls, results, state and `FILE` words as [`State::write`]'s head copy, drain and tail
@@ -2939,7 +2939,7 @@ fn write_straddle<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, data: &[
     })
 }
 
-/// The output direct path (FPUTS-NBF): an unbuffered stream, or a line-buffered one given a text
+/// The output direct path: an unbuffered stream, or a line-buffered one given a text
 /// shorter than its buffer that ends in a newline, already writing with nothing pending, on a
 /// descriptor, writes `data` with `write(2)` straight from the caller's bytes, without the
 /// engine's set-up ([`load`], [`State::write`]'s drain, the window [`store`]). The same `write`
@@ -3031,8 +3031,8 @@ fn window_put<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8]) -> 
     })
 }
 
-/// The engine's write window held across one operation that writes many pieces (`vfprintf`;
-/// STDIO-HOT, D-12.19): the conditions and the bounds are exactly [`window_put`]'s, checked once
+/// The engine's write window held across one operation that writes many pieces (`vfprintf`,
+/// D-12.19): the conditions and the bounds are exactly [`window_put`]'s, checked once
 /// when it is opened, and `_IO_write_ptr` is published once ([`Window::publish`]) instead of per
 /// piece. Offsets into the stream's buffer: `at` is where the next byte goes, `end` the window's
 /// end (`at == end`: closed). Valid only while the caller holds the stream's lock (or needs
@@ -3118,10 +3118,10 @@ pub fn put_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], 
     }
 }
 
-/// [`put_front`] for 1 to [`FRONT_INLINE`] bytes only, with no call in it (STDIO-LOCKED-PATH):
-/// false, with nothing done, for any other length. The locked leaves bound their data before
-/// they take the lock, but the compiler did not carry that bound into [`front_copy`], whose
-/// `memcpy` call for longer data then gave the `fputs` locked leaf a stack frame.
+/// [`put_front`] for 1 to [`FRONT_INLINE`] bytes only, with no call in it: false, with nothing
+/// done, for any other length. The locked leaves bound their data before taking the lock, but
+/// the compiler does not carry that bound into [`front_copy`], whose `memcpy` call for longer
+/// data would otherwise give the `fputs` locked leaf a stack frame.
 #[inline(always)]
 pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], p: usize) -> bool {
     let n = data.len();
@@ -3157,13 +3157,13 @@ pub fn short_copy(dst: &mut [u8], data: &[u8]) {
 }
 
 /// The bytes a front path can copy without a call: [`front_copy`]'s two overlapping 32-byte
-/// pieces (FWRITE-FRONT).
+/// pieces.
 pub const FRONT_INLINE: usize = 64;
 
 /// [`put_front`]'s copy (`dst` and `data` of one length): 33 to [`FRONT_INLINE`] bytes as two
 /// overlapping 32-byte pieces, plain loads and stores; anything else as [`niji::mem::copy`]
-/// (inline up to 32 bytes, a call beyond). FWRITE-FRONT: a 33-64 byte line (sort's, uniq's)
-/// was a `memcpy` call that also gave the whole `fwrite` export a frame.
+/// (inline up to 32 bytes, a call beyond). Keeping 33-64 byte lines (e.g. `sort`, `uniq`) inline
+/// avoids a `memcpy` call that would force a stack frame on the `fwrite` export.
 #[inline(always)]
 pub fn front_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
@@ -3193,33 +3193,33 @@ pub fn window_room(file: &[AtomicUsize], n: usize) -> Option<usize> {
 }
 
 /// `_IO_read_ptr` when the published read window holds a byte (the read front path's first
-/// test, before the record is looked at; STDIO-2, D-12.19).
+/// test, before the record is looked at; D-12.19).
 #[inline(always)]
 pub fn read_room(file: &[AtomicUsize]) -> Option<usize> {
     let (p, e) = (get(file, word::READ_PTR), get(file, word::READ_END));
     (p < e).then_some(p)
 }
 
-/// Advance the published read window to `p` (the trusted getc fast path, GETC-PUTC-FASTPATH).
+/// Advance the published read window to `p` (the trusted getc fast path).
 #[inline(always)]
 pub fn set_read_ptr(file: &[AtomicUsize], p: usize) {
     set(file, word::READ_PTR, p);
 }
 
-/// Advance the published write window to `p` (the trusted putc fast path, GETC-PUTC-FASTPATH).
+/// Advance the published write window to `p` (the trusted putc fast path).
 #[inline(always)]
 pub fn set_write_ptr(file: &[AtomicUsize], p: usize) {
     set(file, word::WRITE_PTR, p);
 }
 
-/// Whether the published `_IO_buf_base` names a buffer (STDIO-6): a hint only, so that a stream
+/// Whether the published `_IO_buf_base` names a buffer: a hint only, so that a stream
 /// without one (a first read) skips the refill path's checks; [`refill`] re-checks the record.
 #[inline(always)]
 pub fn buf_hint(file: &[AtomicUsize]) -> bool {
     get(file, word::BUF_BASE) != 0
 }
 
-/// The read front path (STDIO-2, D-12.19): on a byte-oriented stream whose published read
+/// The read front path (D-12.19): on a byte-oriented stream whose published read
 /// window holds a byte, take it and advance `_IO_read_ptr`; `None` when it does not apply and
 /// [`getc`] must decide. The byte is the one [`getc`] would return: the window is the engine's
 /// (`store` publishes `rpos..rend`; pushed-back bytes lie inside it, `ungetc` moves `rpos`
@@ -3268,7 +3268,7 @@ fn ungetc_raw<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, c: u8) -> KR
     run(env, file, ext, |s, b, back| s.ungetc(b, back, c))?
 }
 
-/// `_IO_sungetc` (§12.13, IO-VTABLES): give back the last byte read, which the next read
+/// `_IO_sungetc` (§12.13): give back the last byte read, which the next read
 /// returns again, as `ungetc` of that byte. Only a byte still in the current read window (from
 /// `RESERVE` up to the read position) counts as read; anything else (nothing read yet, a
 /// writing or idle stream, a wide stream, no buffer) is `EINVAL` and changes nothing. libniji
@@ -3291,7 +3291,7 @@ pub fn unget_last<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResu
 pub fn gets_into<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, out: &mut [u8]) -> KResult<Option<usize>> {
     let room = out.len().saturating_sub(1);
     let mut n = 0;
-    // STDIO-FGETS: the line is scanned and copied from the window in pieces, one engine run per
+    // The line is scanned and copied from the window in pieces, one engine run per
     // piece, not per byte. A stream that is not fully buffered reads one window per run, so the
     // line-buffered streams are flushed before every read of the backing, as `getc` does.
     byte_access(file);
@@ -3377,7 +3377,7 @@ pub fn getdelim_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, p: usize
             set(file, word::READ_PTR, p + n);
             return Ok(n);
         }
-        // GETLINE-LONG: no delimiter in the whole window and all of it fits: the window is the
+        // No delimiter in the whole window and all of it fits: the window is the
         // record's first piece. Its bytes are put in place (the scan stored the first `done` of them)
         // and consumed; the general path goes on from there. Not with the error indicator set (the
         // general path fails first) and only when the caller holds the stream (`partial`).
@@ -3424,7 +3424,7 @@ fn read_window<'a, E: Env>(env: &'a E, file: &[AtomicUsize], ext: &Ext, p: usize
     env.bytes(ext.buf, ext.buf_len).get(at..ext.state.rend)
 }
 
-/// The `fgets` front path (STDIO-2, D-12.19), the mirror of [`getdelim_front`]: the line (up
+/// The `fgets` front path (D-12.19), the mirror of [`getdelim_front`]: the line (up
 /// to and including a newline, or `out.len() - 1` bytes, whichever comes first) lies inside
 /// the published read window. Its bytes and a NUL go to `out` and `_IO_read_ptr` moves past
 /// them; nothing else changes, as with [`getc`] (in-window bytes never flush a line-buffered
@@ -3447,7 +3447,7 @@ pub fn gets_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, p: usize, ou
     Some(n)
 }
 
-/// The `fread` front path (STDIO-2, D-12.19): all of `out` lies inside the published read
+/// The `fread` front path (D-12.19): all of `out` lies inside the published read
 /// window. The bytes go to `out` and `_IO_read_ptr` moves past them; nothing else changes, as
 /// with [`get_front`]. `None`, with nothing consumed, when the window holds fewer bytes (or
 /// the stream is wide or unset): [`read`] decides. `p` as for [`gets_front`].
@@ -3474,12 +3474,12 @@ pub fn getdelim<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, lineptr: u
     byte_access(file);
     // The error indicator stops a record read before it reads, and the result is -1 with
     // `errno` left as the caller had it: the indicator is the report, no error happens in this
-    // call (the reference; STDIO-STICKY-ERROR-ERRNO, D-12.1). The bit is read from `_flags`,
+    // call (matching the reference; D-12.1). The bit is read from `_flags`,
     // the word [`load`] takes `ext.state.err` from, so no load is needed here.
     if get(file, word::FLAGS) & ERR_SEEN != 0 {
         return Ok(None);
     }
-    // TIMING-COV-GETLINE-LONG: `run` loads the window itself; only the flush test needs it
+    // `run` loads the window itself; only the flush test needs it
     // earlier, and a fully buffered stream never flushes before input.
     if ext.state.policy != Policy::Full {
         load(file, ext);
@@ -3555,13 +3555,13 @@ pub fn flush<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<()
     if matches!(ext.kind, Kind::Cookie(_)) {
         return cookie_flush(env, file, ext);
     }
-    // STDIO-4: without a buffer nothing is pending or read ahead (the read and write roles
-    // need one), so there is nothing to flush - and no buffer to allocate for it (`fclose`
-    // of a stream never used made a block-size query and a malloc/free pair here).
+    // Without a buffer nothing is pending or read ahead (the read and write roles need one),
+    // so there is nothing to flush - and no buffer to allocate for it (avoiding a block-size
+    // query and malloc/free pair on `fclose` of an unused stream).
     if ext.buf != 0 {
         let gave_back = ext.state.role() == Role::Reading;
         run(env, file, ext, |s, b, back| s.flush(b, back))??;
-        // FTELL-CACHE (D-12.22): after giving read-ahead back the descriptor is handed over
+        // After giving read-ahead back (D-12.22), the descriptor is handed over
         // (POSIX 2.5.1), so the next `ftell` asks the kernel again, as the reference library
         // does (probe f21612fa).
         if gave_back {
@@ -3615,7 +3615,7 @@ pub fn seek<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: i64, w
     Ok(r)
 }
 
-/// SEEKWIN-3: the in-window seek of a descriptor stream (D-12.22) without the engine run: the
+/// In-window seek of a descriptor stream (D-12.22) without the engine run: the
 /// same steps as [`run`] with `State::seek` taking its window path (the buffer is in place and
 /// the role is reading, so [`run`] would load, seek the descriptor back to the window end through
 /// the backing, and [`store_read`]), minus the backing's dispatch and the closure. `None` when the
@@ -3645,11 +3645,11 @@ fn seek_window_fd<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, offset: 
     Some(target)
 }
 
-/// `rewind`: [`seek`] to the start with both indicators cleared, in one engine run (STDIO-4:
-/// the indicators go out with the window instead of a second update of `_flags`). Errors are
-/// not reported; the indicators are cleared whatever happened.
+/// `rewind`: [`seek`] to the start with both indicators cleared, in one engine run (the
+/// indicators go out with the window instead of a second update of `_flags`). Errors are not
+/// reported; the indicators are cleared whatever happened.
 pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
-    // SEEKWIN-3: in the window, both indicators go out with the read window.
+    // In the window, both indicators go out with the read window.
     if seek_window_fd(env, file, ext, 0, Whence::Set, true).is_some() {
         return;
     }
@@ -3672,8 +3672,8 @@ pub fn rewind<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) {
     }
 }
 
-/// SEEKWIN-4: `ftell` of a reading descriptor stream whose offset is known (FTELL-CACHE,
-/// D-12.22) without the engine run: the same answer as [`State::tell`] through [`run`] (the
+/// `ftell` of a reading descriptor stream whose offset is known (D-12.22) without the engine
+/// run: the same answer as [`State::tell`] through [`run`] (the
 /// known offset less the bytes read ahead, then less the characters given back), with no
 /// system call and nothing to store (the window and the indicators do not change). Only the
 /// read pointer is read back from the `FILE` words: C code moves it, nothing else here.
@@ -3726,7 +3726,7 @@ fn grow_tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u6
     u64::try_from(at.checked_sub(back).ok_or(Errno::EIO)? / unit).map_err(|_| Errno::EOVERFLOW)
 }
 
-/// FTELL-BOUNDARY: [`tell`]'s answer when it comes from the window ([`tell_window_fd`]) and is
+/// [`tell`]'s answer when it comes from the window ([`tell_window_fd`]) and is
 /// not an error, for the library's front path (inlined into the exports, no lock plumbing).
 /// `None`: anything else; the caller then goes [`tell`]'s way, which answers the same or reports
 /// the error (the only change made here, the read position taken back from the `FILE` words, is
@@ -3759,9 +3759,8 @@ impl Wide {
     /// length) and a partial character.
     #[inline(always)]
     fn back_bytes(&self) -> usize {
-        // SEEKWIN-3: nothing given back (every byte stream, most wide ones): no walk (27 of an
-        // in-window `fseek(SEEK_CUR)`'s 370 instructions went to setting the walk up; SEEKWIN-4:
-        // the early-out inline, the walk out of line - a call still cost 23 in `ftell`).
+        // Nothing given back (every byte stream, most wide ones): inline early-out skips the
+        // out-of-line walk (saving ~27 instructions in `fseek(SEEK_CUR)` and ~23 in `ftell`).
         if self.back_len == 0 {
             return self.partial + self.pending_len;
         }
@@ -3800,7 +3799,7 @@ pub fn getwc<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, enc: Encoding
     getwc_slow(env, file, ext, enc)
 }
 
-/// The front path of [`getwc`] (WIDE-READ-FAST, D-12.30): a stream already wide-oriented on a
+/// The front path of [`getwc`] (D-12.30): a stream already wide-oriented on a
 /// UTF-8, ASCII or ISO-8859-1 locale encoding (`Codec::Text`) gets the last character given back
 /// (`ungetwc`), if any; else, reading, with no partial character, whose read window holds the
 /// whole next character, that character decoded in place from the window, its bytes consumed. That is the character the

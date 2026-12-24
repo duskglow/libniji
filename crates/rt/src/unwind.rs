@@ -1,5 +1,5 @@
-//! The call-frame unwinder behind `backtrace` and the `mtrace` caller (IP-27; spec §2.7; D-2.7).
-//! Written for COLD-REWRITE2-W-far-03 from the x86-64 psABI §3.7 (DWARF register numbers,
+//! The call-frame unwinder behind `backtrace` and the `mtrace` caller (spec §2.7; D-2.7).
+//! Implements unwinding from the x86-64 psABI §3.7 (DWARF register numbers,
 //! figure 3.36; the CFA is the caller's stack pointer), DWARF 5 §6.4 (call frame instructions)
 //! and §2.5 (expressions), and the LSB's `.eh_frame` / `.eh_frame_hdr` layout (records,
 //! augmentation strings, pointer encodings). The design decisions are
@@ -29,7 +29,7 @@
 //! 16 bytes; [`REMEMBER_DEPTH`] remembered rows; an expression stack of [`EXPR_STACK`]); a
 //! deeper `DW_CFA_remember_state` nesting or expression stack spills to pages mapped for the
 //! call ([`Memory::spill_map`], an `mmap`, itself async-signal-safe) and unmapped before it
-//! returns (HL-20). Where no pages can be had, that frame's row cannot be evaluated.
+//! returns. Where no pages can be had, that frame's row cannot be evaluated.
 
 use core::borrow::Borrow;
 use core::cell::Cell;
@@ -185,7 +185,7 @@ impl<S: Sys> Memory for OwnMemory<'_, S> {
     }
 }
 
-/// Fixed-size records past an inline area (HL-20): pages mapped through [`Memory::spill_map`]
+/// Fixed-size records past an inline area: pages mapped through [`Memory::spill_map`]
 /// when record 0 is first needed, replaced by a mapping twice the size (a copy: only this call
 /// sees them) when one fills, and unmapped when dropped. Grows with use up to what the process
 /// may map; the only failure left is a mapping that cannot be had.
@@ -1665,7 +1665,7 @@ mod tests {
 
     #[test]
     fn expression_stack_spills_past_the_inline_entries() {
-        // no spec clause (HL-20, D-2.11 (8)): stacks deeper than EXPR_STACK spill to mapped
+        // no spec clause (D-2.11 (8)): stacks deeper than EXPR_STACK spill to mapped
         // pages and give every entry back, by pop and by pick, in place.
         let r = Regs::new();
         let mem = Counted::new(&niji_boundary::sys::CSys);
@@ -1690,13 +1690,13 @@ mod tests {
         assert_eq!(hundred(&[0x12, 0x22]), Some(200));
         assert_eq!(hundred(&[0x16, 0x1c]), Some(1));
         assert_eq!(mem.live.get(), 0);
-        // The budget (HL-26) still bounds an expression: 1024 pushes do not finish.
+        // The evaluation budget still bounds an expression: 1024 pushes do not finish.
         assert_eq!(run_expr_in(&[0x30; EXPR_BUDGET + 1], &r, &mem), None);
         assert_eq!(mem.live.get(), 0);
     }
 
     /// Instructions for `depth` nested remember_state levels, level k remembering CFA rsp+16+8k
-    /// and rbx at CFA-8(k+1); then CFA rsp+1 and `restores` restore_state.
+    /// and rbx at CFA - 8(k+1); then CFA rsp+1 and `restores` restore_state.
     fn nested(depth: usize, restores: usize) -> Vec<u8> {
         let mut insns = Vec::new();
         for k in 0..depth {
@@ -1713,7 +1713,7 @@ mod tests {
 
     #[test]
     fn remember_state_spills_past_the_inline_rows() {
-        // no spec clause (HL-20, D-2.11 (2)): rows remembered past REMEMBER_DEPTH spill to
+        // no spec clause (D-2.11 (2)): rows remembered past REMEMBER_DEPTH spill to
         // mapped pages and come back in reverse order, each whole.
         let cie = row_cie(-8);
         let mem = Counted::new(&niji_boundary::sys::CSys);
@@ -1748,9 +1748,9 @@ mod tests {
 
     #[test]
     fn a_spill_that_cannot_be_mapped_fails_the_row() {
-        // no spec clause (HL-20; ruling #5594: running out is a clean failure, never a crash):
+        // no spec clause (running out of spill pages is a clean failure, never a crash):
         // with mmap failing (ENOMEM), the row or expression that needs a spill cannot be
-        // evaluated, exactly as before the spill; the next one maps again.
+        // evaluated; the next one maps again.
         let sys = niji_kernel::testing::Faulty::new(niji_boundary::sys::CSys);
         let mem = Counted::new(&sys);
         let cie = row_cie(-8);

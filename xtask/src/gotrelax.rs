@@ -1,13 +1,12 @@
-//! LAYOUT-GOT-ORDER (D-X.140): the GOT-indirect operands of `add`/`cmp`/... in `libc.a` are marked relaxable, so a
-//! static program has no `.got` for its start-up to read.
+//! GOT relaxation in `libc.a` (D-X.140): the GOT-indirect operands of `add`/`cmp`/... in `libc.a` are marked
+//! relaxable, so a static program has no `.got` for its start-up to read.
 //!
 //! The compiler reaches a static of another crate through the GOT (the library is position-independent code), and
 //! when it folds that address into an arithmetic or compare instruction (`add foo@GOTPCREL(%rip), %rdx`) it emits a
 //! plain `R_X86_64_GOTPCREL`; GNU ld relaxes only the `R_X86_64_GOTPCRELX` / `R_X86_64_REX_GOTPCRELX` forms (x86-64
-//! psABI, "Optimize GOTPCRELX Relocations"). Those few operands (160 sites, 25 slots in the products of 2026-11-20)
-//! kept a 200-byte `.got` in every static program, right behind `.data.rel.ro` (GNU ld's default script), so its
-//! page position moved with `.data.rel.ro`'s size mod 4096 and start-up read it on a page of its own (D-X.138's
-//! `.got` data bin; LAYOUT-BYTE-BUDGETS-3 step 3: a 0x148-byte `.data.rel.ro` change pushed it across a page).
+//! psABI, "Optimize GOTPCRELX Relocations"). Without relaxation, those operands keep a small `.got` in every
+//! static program right behind `.data.rel.ro` (GNU ld's default script), so its page position moves with
+//! `.data.rel.ro`'s size mod 4096 and start-up can read it on a page of its own (D-X.138's `.got` data bin).
 //!
 //! The psABI's form for such an instruction is `R_X86_64_REX_GOTPCRELX`: the relocation sits on the 32-bit
 //! displacement of a RIP-relative memory operand of a REX.W-prefixed `adc add and cmp or sbb sub xor test`. This pass

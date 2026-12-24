@@ -97,7 +97,7 @@ pub trait Unit: Copy + Default + PartialEq + core::fmt::Debug {
     fn bytes(s: &[u8]) -> Option<&[Self]>;
     /// Copy `src` over the start of `dst` (the shorter's length). A field is a few units, so byte
     /// output stores it with a couple of wide loads and stores, not a call to the library's
-    /// `memmove` (LV-4).
+    /// `memmove`.
     #[inline]
     fn copy_into(dst: &mut [Self], src: &[Self]) {
         for (d, &s) in dst.iter_mut().zip(src) {
@@ -368,9 +368,8 @@ pub fn strftime<U: Unit>(out: &mut [U], fmt: &[U], tm: &Tm<'_>, loc: &Locale, en
 }
 
 /// [`strftime`], with or without the direct path.
-// Out of line (SETLOCALE-CTYPE-ENV-5): the general formatter is ~12 KiB, behind the products'
-// own fast path; inlined into the `strftime` entry point (which LLVM did or did not do with
-// unrelated changes to the codegen units) it moved into the traced start-up text with it.
+// Out of line: the general formatter is ~12 KiB behind the products' fast path; keeping it
+// out of line prevents it from being inlined into `strftime`'s start-up text.
 #[inline(never)]
 fn format<U: Unit>(out: &mut [U], fmt: &[U], tm: &Tm<'_>, loc: &Locale, env: &dyn Env, direct: bool) -> Result<Written> {
     let cx = Ctx { tm, loc, time: Time::of(loc), env, direct };
@@ -994,7 +993,7 @@ mod tests {
 
     /// A composite conversion's text with a padding width no memory could hold ends in ENOMEM
     /// at once (the fuzz time-out of a locale whose `d_t_fmt` has a width of 60 digits); a
-    /// width that fits still pads. Clause: no spec clause (resource bound, FUZZ-TIMEOUTS-RECHECK).
+    /// width that fits still pads. Clause: no spec clause (resource bound).
     #[test]
     fn composite_field_width_is_bounded_before_padding() {
         let mut b: Buf<u8> = InlineVec::new();
@@ -1213,7 +1212,7 @@ mod tests {
     }
 
     /// `Unit::copy_into` stores exactly what the unit-by-unit copy stores, for every length and
-    /// both unit types, and touches nothing past the shorter slice (LV-4).
+    /// both unit types, and touches nothing past the shorter slice.
     #[test]
     fn copy_into_is_the_unit_copy() {
         for n in 0..70usize {

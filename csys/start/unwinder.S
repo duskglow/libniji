@@ -1,5 +1,5 @@
 /* Class machine: the program's own unwinder, offered to the C library (niji-unwinder.o, linked by
- * niji-gcc and niji-g++ into every dynamic program; D-22.24, NIJI-GXX-UNWINDER).
+ * niji-gcc and niji-g++ into every dynamic program; D-22.24).
  *
  * A program linked with the compiler's unwinder library (libgcc_eh, as niji-gcc links it) carries
  * `_Unwind_ForcedUnwind` and `_Unwind_GetCFA` hidden: no lookup can see them, and its C++

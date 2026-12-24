@@ -299,8 +299,7 @@ impl Step {
     }
 }
 
-/// The sources a [`Spec`] holds without an allocation (a line naming more takes one: no limit
-/// but memory, CONFIG-TABLES-GROWTH).
+/// The sources a [`Spec`] holds without an allocation (a line naming more allocates on the heap).
 pub const INLINE_STEPS: usize = 16;
 
 /// A database's sources, in order.
@@ -447,7 +446,7 @@ const ITEM_MAX: usize = 1 + 16 + 1 + 16;
 
 /// Apply the rules of one `[...]` group to `step`. White space next to an `=` is dropped; then
 /// each word is one `STATUS=ACTION` item. The words are taken one at a time, so a group has no
-/// length limit (CONFIG-TABLES-GROWTH); only a word longer than [`ITEM_MAX`], which cannot be
+/// length limit; only a word longer than [`ITEM_MAX`], which cannot be
 /// an item, is refused at that length.
 fn rules(body: &[u8], step: &mut Step) -> Option<()> {
     let mut word = KeyBuf::<ITEM_MAX> { buf: [0; ITEM_MAX], len: 0 };

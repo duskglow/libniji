@@ -1,6 +1,6 @@
 //! `cargo xtask symcov [--tsv <file>]`: every name and version node of the glibc 2.39 ABI
-//! (`spec/abi/versions.tsv`, Appendix C) that libniji's products do not define (README-COVERAGE-TRUTH,
-//! ruling #811). Unlike `symgap` (glibc's `libc.a` only) and the stem list in `spec/symbols.tsv`
+//! (`spec/abi/versions.tsv`, Appendix C) that libniji's products do not define. Unlike `symgap`
+//! (glibc's `libc.a` only) and the stem list in `spec/symbols.tsv`
 //! (which names a family once), this walks every row of the version table, in every library.
 //!
 //! A row `library symbol version binding` is present when the library's `.so` in `target/niji/`
@@ -21,10 +21,10 @@ use std::process::Command;
 /// string, default, marker, backup-area and mode-switch operations behind them, 72 names, all
 /// default versions at GLIBC_2.2.5 (`spec/abi/versions.tsv`). `_IO_proc_open` and
 /// `_IO_proc_close` are not among them: D-12.15 gives them to `popen` (§18), so `symgap` counts
-/// them as gaps (validation T25). Since IO-VTABLES (LG-8) the products export all 72 and both
-/// `_IO_proc_*` names: `_IO_sungetc` and the two jump tables work (R15-3), the other 69 and
-/// the `_IO_proc_*` pair are fixed-failure stubs (ruling #1064). This list now classifies one
-/// only if a product stops exporting it (a regression shows as a phase-15 `e` row, not as done).
+/// them as gaps (validation T25). The products export all 72 and both `_IO_proc_*` names:
+/// `_IO_sungetc` and the two jump tables are implemented, while the other 69 and the
+/// `_IO_proc_*` pair are fixed-failure stubs. This list classifies an entry only if a product
+/// stops exporting it (a regression shows as a phase-15 `e` row, not as done).
 pub(crate) const F32_LIBIO: [&str; 72] = [
     "_IO_adjust_column", "_IO_adjust_wcolumn", "_IO_default_doallocate", "_IO_default_finish",
     "_IO_default_pbackfail", "_IO_default_uflow", "_IO_default_xsgetn", "_IO_default_xsputn",
@@ -87,7 +87,7 @@ pub fn owner(library: &str, name: &str, class: &str, shipped: bool, section: Opt
     } else if !shipped {
         ("c", if library == "libnsl.so.1" { "phase 15" } else { "not in plan" })
     } else if class == "private" {
-        // Ruling #822: GLIBC_PRIVATE names are glibc-internal (programs cannot link them); libniji
+        // GLIBC_PRIVATE names are glibc-internal (programs cannot link them); libniji
         // replaces those components together with its own internal interfaces. Phase 14 revisits
         // them only if libniji's ld.so must interoperate with glibc libraries.
         ("p", "out of scope")
@@ -190,7 +190,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         let dynsyms = if has_so { parse_dynamic(&nm(&["-D", "--defined-only"], &so)?) } else { BTreeSet::new() };
         let statics: Option<BTreeSet<String>> = if has_ar {
             let mut names = archive_names(&ar)?;
-            // libm.a leaves the names both libraries export to libc.a (LIBC-A-PLACEMENT-2: glibc's libm.a
+            // libm.a leaves the names both libraries export to libc.a (glibc's libm.a
             // does not define them), so a static link with `-lm` finds them in libc.a.
             if *lib == "libm.so.6" {
                 names.extend(archive_names(&products.join("libc.a"))?);

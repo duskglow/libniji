@@ -133,7 +133,7 @@ pub const REASON_NONE: u32 = 0;
 pub const REASON_NO_REGION: u32 = 1;
 /// `AT_SECURE`, or real and effective user or group IDs that differ.
 pub const REASON_SECURE: u32 = 2;
-/// The region file is not to be trusted (owner, mode, type, size, a symbolic link).
+/// The region file is not to be trusted (file owner, mode, type, size, a symbolic link).
 pub const REASON_REFUSED: u32 = 3;
 /// The region could not be opened, created, sized, locked or mapped.
 pub const REASON_UNAVAILABLE: u32 = 4;
@@ -281,7 +281,7 @@ fn mono_ns<S: Sys>(sys: &S) -> u64 {
     u64::try_from(t.sec).unwrap_or(0).saturating_mul(1_000_000_000).saturating_add(u64::try_from(t.nsec).unwrap_or(0)).max(1)
 }
 
-// LAYOUT-HOTKEY-INLINE-STABLE-3: a fixed boundary for its tool-tier hot-text key (a libm growth inlined it away, ruling #5024).
+// Fixed boundary for its tool-tier hot-text key so surrounding code growth cannot inline it away.
 #[inline(never)]
 fn real_secs<S: Sys>(sys: &S) -> u64 {
     u64::try_from(sys.clock_gettime(CLOCK_REALTIME).unwrap_or_default().sec).unwrap_or(0)
@@ -729,8 +729,8 @@ impl NsCache {
         // is taken as it is and `/proc` is not read (D-16.10); a region made or reinitialised
         // records the boot ID read from `/proc`, so one on another file system is still checked.
         // `fstatfs` is asked on creation too (once per region): the build's layout trace always
-        // creates its region (ruling #5223), so only then does it run, and group, the call every
-        // later attach makes (without it, a process's first attach took one more text fault).
+        // creates its region, so running `fstatfs` on creation groups the call every later attach
+        // makes (avoiding an extra text fault on first attach).
         let on_tmpfs = sys.fstatfs(fd).is_ok_and(|f| f.ftype == TMPFS_MAGIC);
         let tmpfs = !created && on_tmpfs;
         // The files the account stamp rests on, as they are now (the first validation reuses

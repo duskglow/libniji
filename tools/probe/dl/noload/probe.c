@@ -1,4 +1,4 @@
-/* Which failing dl* calls leave a dlerror text (DLOPEN-NOLOAD-ERROR). probe DIR: DIR holds lib.so
+/* Which failing dl* calls leave a dlerror text. probe DIR: DIR holds lib.so
  * (a valid object, never loaded before its row), zero.so (4096 zero bytes), the directory sub/,
  * exec.bin (an ET_EXEC program), pie.bin (a PIE) and xstack.so (an object asking for an executable
  * stack); the K rows write their files next to them. Each row prints the result and dlerror() (DIR

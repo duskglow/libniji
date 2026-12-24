@@ -1,4 +1,4 @@
-/* Class machine: gprof call-arc entry points (spec §28.1, §28.3; PROFILING-GMON, K2).
+/* Class machine: gprof call-arc entry points (spec §28.1, §28.3).
  *
  * gcc -pg calls mcount after the function's prologue (push %rbp; mov %rsp, %rbp): the callee's
  * pc is the return address at (%rsp) and its caller's pc is the function's own return address at

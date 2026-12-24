@@ -4,7 +4,7 @@
 //! **Registries.** An entry is four words: kind, function, argument, owning object (DSO). The
 //! first 32 entries are inside the registry itself, so the ISO C minimum of 32 registrations
 //! never needs memory. Later ones go to chunks mapped as they are needed (one page, then each
-//! twice the one before: [`Chunks`]), with no limit but memory (LIMITS-RUNTIME-SMALL): a
+//! twice the one before: [`Chunks`]), with no limit but memory: a
 //! registration that finds no memory fails (spec §1.2 failure clause 1). Entries run LIFO, each exactly once: an entry is taken (its kind
 //! cleared) under the lock before it is called, and the lock is not held during the call, so a
 //! handler may register more handlers (which then run next) or call `exit` again (which then
@@ -98,7 +98,7 @@ impl<const G: u32> Registry<G> {
     }
 
     /// Add an entry; `false` without memory (spec §1.2 failure clause 1).
-    // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+    // Fixed boundary for its start-up/fork hot-text key (off the hot paths, so the call is free).
     #[inline(never)]
     pub fn register<S: Sys, P: Pages>(&self, sys: &S, pages: &P, e: Entry) -> bool {
         let _g = self.lock.lock(sys);
@@ -187,7 +187,7 @@ pub fn invoke(e: &Entry, status: i32, call: &mut impl CCall) {
 }
 
 /// Run every entry, most recent first, including entries registered meanwhile.
-// LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+// Fixed boundary for its start-up/fork hot-text key (off the hot paths, so the call is free).
 #[inline(never)]
 pub fn run_all<const G: u32, S: Sys, P: Pages>(r: &Registry<G>, sys: &S, pages: &P, status: i32, call: &mut impl CCall) {
     while let Some(e) = r.pop(sys, pages) {
@@ -209,8 +209,7 @@ pub fn finalize<const Q: u32, S: Sys, P: Pages>(exit: &Registry, quick: &Registr
 
 /// A module mapped at `[lo, hi)` is being unloaded (D-27.29): run the opted-in exit entries
 /// ([`OPTED_EXIT`]) whose owner word or handler lies in it, most recent first, each once; and
-/// forget such opted-in quick-exit entries. Other kinds keep the owner-only rule of [`finalize`]
-/// (ruling #4862).
+/// forget such opted-in quick-exit entries. Other kinds keep the owner-only rule of [`finalize`].
 #[allow(clippy::too_many_arguments)]
 pub fn finalize_range<const Q: u32, S: Sys, P: Pages>(exit: &Registry, quick: &Registry<Q>, sys: &S, pages: &P, lo: usize, hi: usize, call: &mut impl CCall) {
     let (lo, hi) = (w(lo), w(hi));

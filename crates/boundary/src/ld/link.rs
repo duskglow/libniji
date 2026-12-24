@@ -31,6 +31,109 @@ use crate::arch::LOADER_BUILD_TAG;
 static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("unit-test");
 use super::tls::{INITIAL_TAIL, install_tls, map_area, surplus_bytes};
 
+/// Bit set of start-time objects whose image views stay alive for record keeping.
+/// Stores bits `0..64` inline and maps an overflow bitmap only past 64 objects.
+struct KeepSet {
+    lo: u64,
+    hi_at: usize,
+    hi_words: usize,
+}
+
+impl KeepSet {
+    #[inline]
+    fn new() -> Self {
+        Self { lo: 1, hi_at: 0, hi_words: 0 }
+    }
+
+    #[inline]
+    fn set(&mut self, k: usize) {
+        if k < 64 {
+            self.lo |= 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0));
+        } else {
+            self.set_hi(k);
+        }
+    }
+
+    #[inline]
+    fn has(&self, k: usize) -> bool {
+        if k < 64 {
+            self.lo & 1u64.wrapping_shl(u32::try_from(k).unwrap_or(0)) != 0
+        } else {
+            self.has_hi(k)
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn set_hi(&mut self, k: usize) {
+        let hi = k.wrapping_sub(64);
+        let word = hi >> 6;
+        if word >= self.hi_words {
+            let Some(need) = word.checked_add(1) else { return };
+            let want = need.max(self.hi_words.saturating_mul(2));
+            let Some(bytes) = want.checked_mul(8).and_then(|b| b.checked_next_multiple_of(4096)) else {
+                return;
+            };
+            let at = if self.hi_at == 0 {
+                let flags = super::image::MAP_PRIVATE_I32 | super::image::MAP_ANONYMOUS_I32;
+                crate::raw::mmap(0, bytes, map::PROT_READ | map::PROT_WRITE, flags, -1, 0).ok()
+            } else {
+                crate::raw::mremap(self.hi_at, self.hi_words.wrapping_mul(8), bytes).ok()
+            };
+            let Some(at) = at else { return };
+            self.hi_at = at;
+            self.hi_words = bytes >> 3;
+        }
+        let p = core::ptr::with_exposed_provenance_mut::<u64>(self.hi_at).wrapping_add(word);
+        let bit = 1u64.wrapping_shl(u32::try_from(hi & 63).unwrap_or(0));
+        // UNSAFE(slice): read one overflow bitmap word owned by `self`.
+        #[allow(unsafe_code)]
+        // SAFETY: `self.hi_at` is a page-aligned private read-write mapping of `self.hi_words`
+        // `u64` words owned by `self`, and `word < self.hi_words`.
+        let prev = unsafe { p.read() };
+        // UNSAFE(slice): write back one overflow bitmap word owned exclusively by `self`.
+        #[allow(unsafe_code)]
+        // SAFETY: as above; `&mut self` guarantees exclusive access.
+        unsafe {
+            p.write(prev | bit);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn has_hi(&self, k: usize) -> bool {
+        let hi = k.wrapping_sub(64);
+        let word = hi >> 6;
+        if self.hi_at == 0 || word >= self.hi_words {
+            return false;
+        }
+        let p = core::ptr::with_exposed_provenance::<u64>(self.hi_at).wrapping_add(word);
+        let bit = 1u64.wrapping_shl(u32::try_from(hi & 63).unwrap_or(0));
+        // UNSAFE(slice): read one overflow bitmap word owned by `self`.
+        #[allow(unsafe_code)]
+        // SAFETY: `self.hi_at` is a page-aligned private read-write mapping of `self.hi_words`
+        // `u64` words owned by `self`, and `word < self.hi_words`.
+        let val = unsafe { p.read() };
+        val & bit != 0
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn release_hi(&mut self) {
+        let _ = crate::raw::munmap(self.hi_at, self.hi_words.wrapping_mul(8));
+        self.hi_at = 0;
+        self.hi_words = 0;
+    }
+}
+
+impl Drop for KeepSet {
+    fn drop(&mut self) {
+        if self.hi_at != 0 {
+            self.release_hi();
+        }
+    }
+}
+
 /// Load the program's dependencies, check their versions, relocate everything and protect the RELRO
 /// pages (DL-10, design §6, D-27.17). A `DT_NEEDED` name with `/` is opened as given; one without is
 /// found by [`search::search`], the search `--list` and `dlopen` use (DL-START-SEARCH): the requester
@@ -64,7 +167,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // Bit `k`: object `k`'s views live in memory the start keeps or can keep (the arenas, the
     // mapped image), not in a whole-file view: its record can be kept.
     // The program's is (its image view).
-    let mut keepable = 1u64;
+    let mut keepable = KeepSet::new();
     // The objects' whole-file views come from one arena, unmapped whole below (DYN-START-RING).
     views_arm();
     let image = image_view(prog, bias, name, false);
@@ -236,7 +339,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             }
             if is_interp {
                 objs[n] = own_object(name);
-                keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
+                keepable.set(n);
                 paths[n] = &[];
                 parent[n] = q;
                 edge(q, n, name);
@@ -261,7 +364,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             }
             let (loaded, dynm) = match f {
                 Found::Mapped(m) => {
-                    keepable |= 1u64.checked_shl(u32::try_from(n).unwrap_or(u32::MAX)).unwrap_or(0);
+                    keepable.set(n);
                     // `open_start` gave the image-mode reader with every `Found::Mapped`.
                     let Some(c) = checked else { fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE) };
                     (m.loaded, c.dynm)
@@ -315,7 +418,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 fn finish(
     prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
     phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)],
-    keepable: u64, cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
+    keepable: KeepSet, cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
     env: &List<'_>, prog_name: &'static [u8], sp: usize, page: u64,
 ) -> ! {
     use niji_ld::reloc::{self, Obj, Objects};
@@ -493,15 +596,14 @@ fn finish(
     // `dlopen` (LOADER-OBJECT-RECORD, D-27.113; its reader is the view's own), with the arenas
     // its view's buffers are in. An object read from a whole-file view (released below) keeps none.
     // Without records the views were for the start alone: the records arena goes (D-27.124).
-    let kept = in_records;
-    if kept {
-        for k in (0..n).filter(|&k| keepable.checked_shr(u32::try_from(k).unwrap_or(u32::MAX)).unwrap_or(0) & 1 != 0) {
+    if in_records {
+        for k in (0..n).filter(|&k| keepable.has(k)) {
             super::image::record_keep(k, objs[k].bias);
         }
-    }
-    if !kept {
+    } else {
         super::image::records_release();
     }
+    drop(keepable);
     for &(at, len) in maps.iter().chain([&cache_map, &preload_map]).filter(|m| m.1 != 0) {
         unmap_view(at, len);
     }
@@ -853,4 +955,34 @@ fn fail_missing_version(
         fail_with(&start::foreign_pinned_report(path, file, version, dir), 1);
     }
     fail_with(&[file, b": version `", version, b"' not found (required by ", by, b")\n"], 1)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::KeepSet;
+
+    /// no spec clause (start-time keepable bitset): `KeepSet` starts with bit 0 set without
+    /// mapping, tracks inline and overflow bits past 64 and across bitmap growth, and leaves
+    /// unset bits clear.
+    #[test]
+    fn keep_set_tracks_bits_past_64() {
+        let mut ks = KeepSet::new();
+        assert!(ks.has(0));
+        assert!(!ks.has(1));
+        assert!(!ks.has(64));
+        assert_eq!(ks.hi_at, 0);
+
+        let marks = [1usize, 63, 64, 65, 127, 128, 300, 1000, 33_000];
+        for &k in &marks {
+            ks.set(k);
+        }
+        assert!(ks.has(0));
+        for &k in &marks {
+            assert!(ks.has(k), "expected bit {k} set");
+        }
+        for k in [2usize, 62, 66, 126, 129, 299, 1001, 32_999, 33_001] {
+            assert!(!ks.has(k), "expected bit {k} clear");
+        }
+    }
 }

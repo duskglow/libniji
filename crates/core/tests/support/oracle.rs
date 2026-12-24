@@ -201,7 +201,7 @@ pub(crate) fn locale(dest: &Path, lang: &str, charset: &str, probe: &str) -> boo
     }
     let tmp = sibling(dest, &format!(".tmp-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&tmp);
-    // Absent (cannot be started) is a skip for the caller; present but failing is a failure (TEST-SILENT-SKIPS).
+    // Absent (cannot be started) is a skip for the caller; present but failing is a failure.
     let made = match Command::new("localedef").args(["-i", lang, "-f", charset]).arg(&tmp).output() {
         Err(_) => false,
         Ok(o) => {
@@ -340,7 +340,7 @@ fn build_with(mut cmd: Command, out: &Path, quiet: bool) -> bool {
     }
     // A static link against the products drops the library sections the program never reaches
     // (the archive's functions and data are in sections of their own): ~5x smaller programs,
-    // so far less written per test run (CONF-DIET). Part of the command line, so of the stamp.
+    // so far less written per test run. Part of the command line, so part of the stamp.
     let args: Vec<&std::ffi::OsStr> = cmd.get_args().collect();
     if args.iter().any(|a| *a == "-static") && args.iter().any(|a| *a == "-nostdlib") && !args.iter().any(|a| *a == "-c" || *a == "-r") {
         cmd.arg("-Wl,--gc-sections");
@@ -367,7 +367,7 @@ fn build_with(mut cmd: Command, out: &Path, quiet: bool) -> bool {
     let ok = if quiet {
         cmd.output().is_ok_and(|o| o.status.success())
     } else {
-        // Not startable = the tool is absent (a skip for the caller); started and failed = a failure (TEST-SILENT-SKIPS).
+        // Not startable = the tool is absent (a skip for the caller); started and failed = a failure.
         match cmd.status() {
             Err(_) => false,
             Ok(s) => {

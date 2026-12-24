@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 /// File slugs per top-level spec section (shared with crates/posix/src/sNN_*.rs). §30 (the pattern
-/// catalogue) has no clauses; §31 is the utilities (UTIL-SPEC).
+/// catalogue) has no clauses; §31 is the utilities.
 pub const SLUGS: [&str; 32] = [
     "conventions", "startup", "diagnostics", "memory", "strings", "ctype", "multibyte", "locale",
     "numeric", "random", "math", "lowio", "stdio", "filesystem", "search", "sockets",
@@ -130,8 +130,7 @@ pub fn clauses(spec: &str) -> Vec<Clause> {
     let mut field_base = String::new();
     // A flag annotation (a line that starts with the flag character) continues the clause it
     // follows; one that starts a paragraph of its own annotates the field and is no clause. Either
-    // way the field goes on (until 2026-10-04 a flag line ended the field, and the items after it
-    // got no clause rows).
+    // way the field stays open so items after the flag line still produce clause rows.
     let mut flag_para = false;
     let mut blank = false;
 
@@ -622,8 +621,8 @@ mod tests {
 
     #[test]
     fn stubs_keeps_the_time_of_an_unchanged_file() {
-        // no spec clause: HANDBACK-INLOOP-CHECKS-2. The gate runs `stubs` in the role after its job started; a
-        // rewrite of identical spec/symbols.tsv made precheck call the job stale. Same text: time kept; other: written.
+        // no spec clause: the gate runs `stubs` while a job is active, so rewriting an identical
+        // spec/symbols.tsv would falsely mark the tree stale. Same text keeps mtime; different text writes.
         use std::time::{Duration, SystemTime};
         let p = std::env::temp_dir().join(format!("xtask-spec-wic-{}/spec/symbols.tsv", std::process::id()));
         super::write_if_changed(&p, "a\n").unwrap();
@@ -653,7 +652,7 @@ mod tests {
         );
     }
 
-    /// UTIL-SPEC (no spec clause: the generator's rule): §30, the pattern catalogue, gives no clauses, and the
+    /// no spec clause (the generator's rule): §30, the pattern catalogue, gives no clauses, and the
     /// section after it (§31, the utilities) does; the appendices end the body.
     #[test]
     fn the_catalogue_gives_no_clauses_and_the_section_after_it_does() {

@@ -176,26 +176,26 @@ const MX_FTZ: u32 = 1 << 15;
 const MX_DAZ: u32 = 1 << 6;
 
 /// Whether an MXCSR value has flush-to-zero set: SSE results that would be subnormal are zeros
-/// of their sign, with underflow and inexact raised (Intel SDM, FTZ; owner ruling 2026-10-23).
+/// of their sign, with underflow and inexact raised (Intel SDM, FTZ).
 pub const fn is_ftz(mxcsr: u32) -> bool {
     mxcsr & MX_FTZ != 0
 }
 
 /// Whether an MXCSR value has denormals-are-zero set: SSE operands that are subnormal are read
-/// as zeros of their sign, raising nothing (Intel SDM, DAZ; owner ruling 2026-10-23).
+/// as zeros of their sign, raising nothing (Intel SDM, DAZ).
 pub const fn is_daz(mxcsr: u32) -> bool {
     mxcsr & MX_DAZ != 0
 }
 
 /// Whether an MXCSR value holds the default control word in some rounding direction: every
-/// exception masked, no FTZ, no DAZ. `hypotf`'s fast entry runs only there (#1541); under FTZ or
-/// DAZ it takes the accurate path, which honours them (owner ruling 2026-10-23).
+/// exception masked, no FTZ, no DAZ. `hypotf`'s fast entry runs only there; under FTZ or DAZ it
+/// takes the accurate path, which honours them.
 pub const fn is_default_but_rounding(mxcsr: u32) -> bool {
     is_default_control(mxcsr & !MX_RC)
 }
 
-/// Whether an x87 control word is the default one in some rounding direction (M6-2): every
-/// exception masked and 64-bit precision, the word `fsqrt` runs in place under.
+/// Whether an x87 control word is the default one in some rounding direction: every exception
+/// masked and 64-bit precision, the word `fsqrt` runs in place under.
 pub const fn is_x87_default_but_rounding(cw: u16) -> bool {
     cw & !CW_RC == X87_DEFAULT_CONTROL
 }
@@ -402,8 +402,8 @@ pub fn enter(m: &impl Machine) -> (u32, bool) {
     (saved, enter_from(m, saved))
 }
 
-/// [`enter`] on an MXCSR value the caller already read (a fast entry whose attempt refused:
-/// `hypotf`, #1541), so the slow path does not read MXCSR a second time. Returns whether the
+/// [`enter`] on an MXCSR value the caller already read (e.g. a fast entry whose attempt refused,
+/// such as `hypotf`), so the slow path does not read MXCSR a second time. Returns whether the
 /// computation runs in place.
 #[inline]
 pub fn enter_from(m: &impl Machine, saved: u32) -> bool {
@@ -423,7 +423,7 @@ pub fn switch_default(m: &impl Machine) {
 }
 
 /// Read MXCSR once and say whether its control word is the default one, writing nothing: the
-/// fast-path entry (MATH-M6-ENVELOPE-COST), which runs only in place.
+/// fast-path entry, which runs only in place.
 #[inline]
 pub fn peek(m: &impl Machine) -> (u32, bool) {
     let saved = m.mxcsr();
@@ -433,13 +433,12 @@ pub fn peek(m: &impl Machine) -> (u32, bool) {
 /// End a computation [`enter`] ran in place: MXCSR becomes `saved` with `flags` raised, exactly
 /// what [`leave`] then [`raise`] leave. Every trap is masked in the default control word, so
 /// raising a flag is setting it, and a flag the computation raised on its own (an intermediate's
-/// inexact, the denormal-operand bit) is dropped as [`leave`] drops it. MXCSR is not read
-/// again (#1037). `hw` is a superset of the MXCSR flag bits the computation may have raised in
-/// hardware (the denormal-operand bit included). When `saved` already holds every bit of `flags`
-/// and `hw`, MXCSR now is `saved` exactly and the write is skipped (#1360, amending #1037's
-/// always-write): an `ldmxcsr` per call serialises consecutive calls on Intel (Skylake-SP 57 vs
-/// 33 cycles per call in MATH-M6-CALL-OVERHEAD's model; free on Zen1), and real programs keep
-/// inexact sticky after their first inexact operation. Otherwise it is written once, as before.
+/// inexact, the denormal-operand bit) is dropped as [`leave`] drops it. MXCSR is not read again.
+/// `hw` is a superset of the MXCSR flag bits the computation may have raised in hardware (the
+/// denormal-operand bit included). When `saved` already holds every bit of `flags` and `hw`,
+/// MXCSR now is `saved` exactly and the write is skipped: an `ldmxcsr` per call serialises
+/// consecutive calls on Intel (Skylake-SP ~57 vs 33 cycles per call; free on Zen 1), and real
+/// programs keep inexact sticky after their first inexact operation. Otherwise it is written once.
 #[inline]
 pub fn settle(m: &impl Machine, saved: u32, flags: Flags, hw: Flags) {
     let flags = u32::from(flags.and(Flags::ALL).0);
@@ -454,7 +453,7 @@ pub const MX_DEFAULT_WORD: u32 = MX_DEFAULT;
 
 /// The MXCSR value `saved` with the IEEE flags of `flags` set: the word a computation run in the
 /// default word leaves when the caller's word `saved` masks every trap, so raising a flag is
-/// setting it (LIBM-HYPOT-DIRECTED-FAST).
+/// setting it.
 pub fn with_flags(saved: u32, flags: Flags) -> u32 {
     saved | u32::from(flags.and(Flags::ALL).0)
 }

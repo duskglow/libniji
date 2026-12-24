@@ -77,7 +77,7 @@ pub struct Ctype {
     pick: BTreeMap<u32, usize>,
 }
 
-/// The compile-time choice among a file's transliteration entries, probed (LOCALEDEF-TRANSLIT):
+/// The compile-time choice among a file's transliteration entries (probed):
 /// the file's own entries first, the later of two for one character winning, then its
 /// `include`s in order, the first that has the character winning, each resolved the same way.
 /// The runtime table ([`write_translit`]) keeps its own order; only a one-character from-string
@@ -104,7 +104,7 @@ impl Ctype {
     /// Append to `out` the bytes for `ch`, a character the charmap `cs` lacks, through the entry
     /// [`Pick`] chose: its first alternative that is not empty and that `cs` encodes whole (an
     /// alternative is not transliterated again; `default_missing` is not used here). `false`
-    /// (and `out` unchanged): no such alternative. Probed (LOCALEDEF-TRANSLIT).
+    /// (and `out` unchanged): no such alternative (probed).
     pub fn transliterate(&self, cs: &Charset, ch: u32, out: &mut TryVec<u8>) -> Result<bool> {
         let Some(e) = self.pick.get(&ch).and_then(|&i| self.translit.get(i)) else { return Ok(false) };
         let mut one = TryVec::new();

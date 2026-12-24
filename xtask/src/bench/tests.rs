@@ -4,8 +4,8 @@ fn sudo() -> std::process::Command {
     std::process::Command::new("sudo")
 }
 
-/// ROOT-HARNESS-FOLLOWUP (no spec clause: measurement tooling): `bench_output` sends the private-/dev/shm route
-/// (a `sudo` command, the root processes) through containment, and every other bench command runs as built.
+/// no spec clause (measurement tooling): `bench_output` sends the private-/dev/shm route (a `sudo` command,
+/// the root processes) through containment, and every other bench command runs as built.
 #[test]
 fn the_root_route_alone_runs_contained() {
     assert!(super::is_root_route(&sudo()));
@@ -13,8 +13,8 @@ fn the_root_route_alone_runs_contained() {
     assert!(!super::is_root_route(&std::process::Command::new("setpriv")));
 }
 
-/// ROOT-HARNESS-FOLLOWUP (no spec clause: measurement tooling): the route's `CBENCH_*` variables pass `sudo` as
-/// `env` arguments (sudo resets the environment), so a counted run of `cbench_netdb` prints its counters.
+/// no spec clause (measurement tooling): the route's `CBENCH_*` variables pass `sudo` as `env` arguments
+/// (sudo resets the environment), so a counted run of `cbench_netdb` prints its counters.
 #[test]
 fn root_route_carries_the_bench_variables_past_sudo() {
     let mut c = sudo();
@@ -28,8 +28,8 @@ fn root_route_carries_the_bench_variables_past_sudo() {
     assert_eq!(plain.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>(), ["-n", "unshare"]);
 }
 
-/// Ruling #5463 (no spec clause: measurement tooling): the v3 measurement build is traced whenever the host can
-/// run v3 code, and the fallback says "UNGROUPED" in its line, never a silent ungrouped timing.
+/// no spec clause (measurement tooling): the v3 measurement build is traced whenever the host can run v3 code,
+/// and the fallback says "UNGROUPED" in its line, never a silent ungrouped timing.
 #[test]
 fn v3_measurement_build_is_traced_unless_the_host_cannot_run_it() {
     assert_eq!(super::v3_layout(true).0, crate::hotlists::Layout::Traced);
@@ -39,8 +39,8 @@ fn v3_measurement_build_is_traced_unless_the_host_cannot_run_it() {
     assert!(super::v3_layout(true).1.starts_with("traced"));
 }
 
-// BENCH-TUNABLES: no spec clause (developer tooling). `--tunables` reaches the benchmark's environment and the
-// caller's own GLIBC_TUNABLES does not.
+// no spec clause (developer tooling): `--tunables` reaches the benchmark's environment and the caller's own
+// `GLIBC_TUNABLES` does not.
 #[test]
 fn tunables_option_reaches_the_command_environment() {
     let env_of = |c: &std::process::Command| c.get_envs().find(|(k, _)| *k == "GLIBC_TUNABLES").and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
@@ -48,9 +48,9 @@ fn tunables_option_reaches_the_command_environment() {
     assert_eq!(env_of(&c).as_deref(), Some("glibc.cpu.hwcaps=-AVX2"));
 }
 
-// D-X.39: no spec clause (developer tooling). The caller's own GLIBC_TUNABLES is the bench's value when
-// `--tunables` is absent (it used to be dropped, so a forced level silently measured the default one); the
-// option wins only when it agrees; empty means unset; a conflict or a non-UTF-8 value is an error.
+// D-X.39: no spec clause (developer tooling). The caller's own `GLIBC_TUNABLES` supplies the bench value when
+// `--tunables` is absent (so a forced level never silently measures the default one); the option agrees when
+// both are given; empty means unset; a conflict or non-UTF-8 value is an error.
 #[test]
 fn caller_glibc_tunables_is_honoured_or_refused() {
     use std::ffi::OsString;
@@ -83,8 +83,8 @@ fn private_shm_route_carries_the_tunables_value() {
 
 use super::*;
 
-// XTASK-BENCH-NAMES: no spec clause (developer tooling). An unknown name fails at once, naming itself and the
-// valid benches, before any build; a valid name passes.
+// no spec clause (developer tooling): an unknown name fails at once, naming itself and the valid benches, before
+// any build; a valid name passes.
 #[test]
 fn compare_rejects_unknown_bench_name_listing_valid_ones() {
     let valid = vec!["cbench_libm".to_string(), "cbench_opt".to_string()];
@@ -92,7 +92,7 @@ fn compare_rejects_unknown_bench_name_listing_valid_ones() {
     let e = check_bench_names(&["exp".to_string()], &valid, d).unwrap_err();
     assert!(e.contains("`exp`") && e.contains("cbench_libm, cbench_opt") && e.contains("--only") && e.contains("/t/bench/c"), "{e}");
     assert!(check_bench_names(&["cbench_libm".to_string()], &valid, d).is_ok());
-    // XTASK-BENCH-COMPARE-STAGED: no names found says where it looked, never an empty list
+    // When no bench files are found, the error names where it looked rather than printing an empty list.
     let e = check_bench_names(&["cbench_opt".to_string()], &[], d).unwrap_err();
     assert!(e.contains("/t/bench/c holds no *.c file") && !e.contains("Valid names"), "{e}");
     // the real tree: nothing is built by the check, and the shipped benches are found
@@ -103,9 +103,8 @@ fn compare_rejects_unknown_bench_name_listing_valid_ones() {
     assert!(check_bench_names(&["exp".to_string()], &real, &real_dir).is_err());
 }
 
-// TEST-BENCH-TUNABLES-LEAK: no spec clause (developer tooling). Tests build commands with an explicit
-// `tunables` argument (None here) and never read or set the process-global `TUNABLES`, so no test order
-// or parallel run changes what another test sees.
+// no spec clause (developer tooling): tests build commands with an explicit `tunables` argument (`None` here)
+// and never read or set the process-global `TUNABLES`, so test order and parallelism stay hermetic.
 fn hermetic_stress(name: &str, exe: &Path, stress: &[String]) -> Command {
     stress_command(name, exe, stress, None)
 }
@@ -198,9 +197,9 @@ fn limits_are_keyed_by_cpu_model() {
     assert!(limit_for(&l, "cpu a", "b1", "r1").is_none());
 }
 
-/// no spec clause (tooling, BUILD-REPRODUCIBLE-PATHS #7550): a limited row whose count moved over the counted runs
-/// by more than max(2 instructions, 2%) fails as COUNT-SPREAD; a move within it, an unlimited or unselected row,
-/// and another CPU's limit do not.
+/// no spec clause (tooling): a limited row whose count moves over the counted runs by more than
+/// max(2 instructions, 2%) fails the count-spread check; a move within that tolerance, an unlimited or unselected
+/// row, and another CPU's limit do not.
 #[test]
 fn count_spread_fails_a_limited_row_that_moves_beyond_its_tolerance() {
     let lim = parse_instr_limits("*\tb1\tsmall\t20\n*\tb1\tbig\t1000\nCPU A\tb1\tcpu\t50\n*\tb1\tunsel\t20\n").unwrap();
@@ -239,10 +238,10 @@ fn instruction_limits_fail_over_limit_and_missing_rows_only() {
     assert!(parse_instr_limits("*\tb\tr\tx\n").is_err() && parse_instr_limits("*\tb\tr\n").is_err());
 }
 
-/// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a counted run is checked the same way with and
-/// without `--counters-only`: an over-limit libniji count fails as INSTR-REGRESS, a limited row without a count
-/// fails, an empty table fails when counters were asked for. `--counters-only` also repeat-tests (COUNT-SPREAD)
-/// every counted limited row, a timed run the selected ones only.
+/// no spec clause (measurement tooling): a counted run is checked the same way with and without
+/// `--counters-only`: an over-limit libniji count fails the instruction-limit check, a limited row without a count
+/// fails, and an empty table fails when counters were requested. `--counters-only` also repeat-tests count spread
+/// on every counted limited row, while a timed run checks the selected ones only.
 #[test]
 fn a_counted_only_run_checks_the_instruction_limits() {
     let lim = parse_instr_limits("*\tcbench_hot\tfast\t100\n*\tcbench_hot\tnobudget\t50\n").unwrap();
@@ -276,9 +275,8 @@ fn a_counted_only_run_checks_the_instruction_limits() {
     assert!(check(&c, true, Some("--only cbench_hot")).failures.iter().any(|f| f.contains("counters table is empty for --only cbench_hot")));
 }
 
-/// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a plain run times every selected bench;
-/// `--counters-only` none, or the `--time-only` ones alone; a name that is not a selected bench is an error, never
-/// a run that silently times nothing.
+/// no spec clause (measurement tooling): a plain run times every selected bench; `--counters-only` times none,
+/// or only the `--time-only` benches; a name that is not a selected bench is an error, never a silent no-op.
 #[test]
 fn time_only_times_the_named_benches_alone() {
     let b = ["cbench_memref", "cbench_hot", "cbench_startup"];
@@ -290,9 +288,9 @@ fn time_only_times_the_named_benches_alone() {
     assert!(timed_benches(&b, true, Some(&["cbench_startp".to_string()])).unwrap_err().contains("`cbench_startp` is not a selected bench"));
 }
 
-/// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): the rows of a timed bench are judged as before (a
-/// start-up `max_ns` row over its bound fails; a timed row without a value is `not measured`); the rows of a bench
-/// that got no timing round are counted as untimed and not judged.
+/// no spec clause (measurement tooling): rows of a timed bench are judged normally (a start-up `max_ns` row over
+/// its bound fails; a timed row without a value is `not measured`), while rows of a bench without timing rounds
+/// are counted as untimed and not judged.
 #[test]
 fn a_timed_start_up_row_over_its_bound_fails_and_untimed_rows_are_not_judged() {
     let rows: Vec<Vec<&str>> = vec![vec!["cbench_startup", "spawn_bin_true", "max_ns", "5000000"], vec!["cbench_hot", "malloc_16", "ratio_host", "1.1"]];
@@ -311,9 +309,9 @@ fn a_timed_start_up_row_over_its_bound_fails_and_untimed_rows_are_not_judged() {
     assert!(j.failures.is_empty() && (j.timed_rows, j.untimed_rows) == (0, 2));
 }
 
-/// CI-INSTR-COUNTED-PATH (no spec clause: measurement tooling): a fully timed run's success line is unchanged; a
-/// partly timed one names its timed rows, instruction limits and untimed rows, and both match the CI instr check's
-/// success pattern `^bench: all .* budgets met`.
+/// no spec clause (measurement tooling): a fully timed run prints `all N budgets met`, while a partly timed run
+/// names its timed rows, instruction limits, and untimed rows; both match the CI instr check's success pattern
+/// `^bench: all .* budgets met`.
 #[test]
 fn the_success_line_names_what_a_partly_timed_run_checked() {
     let b = ["cbench_memref", "cbench_hot", "cbench_startup"];
@@ -333,8 +331,8 @@ fn bad_limit_lines_are_errors() {
 
 #[test]
 fn c_benchmarks_see_only_the_fixed_environment() {
-    // BENCH-FIXED-ENV: whatever the calling job's environment holds (this test runs under cargo, so it holds
-    // CARGO_* and build-tree paths), the benchmark process gets exactly the fixed list.
+    // Whatever the calling job's environment holds (this test runs under cargo, so it holds `CARGO_*` and
+    // build-tree paths), the benchmark process gets exactly the fixed list.
     let out = hermetic_stress("cbench_env_probe", Path::new("/usr/bin/env"), &[]).output().expect("run env");
     let mut got: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect();
     got.sort();
@@ -343,8 +341,8 @@ fn c_benchmarks_see_only_the_fixed_environment() {
 
 #[test]
 fn stress_profiles_build_the_documented_environment() {
-    // STRESS-ENV-AUDIT: `env` adds 2,000 variables that sort before the fixed names, `path` makes PATH 200
-    // directories with the real ones last, `fds` leaves 10,000 descriptors open.
+    // `env` adds 2,000 variables that sort before the fixed names, `path` makes `PATH` 200 directories with the
+    // real ones last, and `fds` leaves 10,000 descriptors open.
     let sel = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let out = hermetic_stress("cbench_env_probe", Path::new("/usr/bin/env"), &sel(&["env", "path"])).output().expect("run env");
     let lines: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect();
@@ -367,7 +365,7 @@ fn stress_profiles_build_the_documented_environment() {
 
 #[test]
 fn stress_profiles_names_deep_threads() {
-    // STRESS-ENV-AUDIT-2: `deep` and `threads` are one variable each for the C side to act on.
+    // `deep` and `threads` each pass a single environment variable for the C side to act on.
     let sel = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let out = hermetic_stress("cbench_fstree", Path::new("/usr/bin/env"), &sel(&["deep", "threads"])).output().expect("run env");
     let mut got: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect();
@@ -412,9 +410,9 @@ fn a_ratio_to_base_without_a_budget_line_is_run_with_its_row() {
     assert_eq!(env.get("cbench_a").map(String::as_str), Some("r,out"));
 }
 
-// BENCH-COMPARE-LIBC: no spec clause (developer tooling). The libniji dynamic build links libniji's
-// libc.so.6 (libm.so.6 for the libm bench), never an archive or the host's start files, under libniji's own
-// loader, and finds its libraries through RUNPATH alone (the fixed environment has no LD_LIBRARY_PATH).
+// no spec clause (developer tooling): the libniji dynamic build links libniji's `libc.so.6` (`libm.so.6` for the
+// libm bench), never an archive or the host's start files, under libniji's own loader, and locates its libraries
+// without `LD_LIBRARY_PATH`.
 #[test]
 fn niji_dynamic_build_links_libniji_libc_so_under_its_loader() {
     let root = Path::new("/r");
@@ -437,9 +435,9 @@ fn niji_dynamic_build_links_libniji_libc_so_under_its_loader() {
         assert!(e.contains("D-27.16") && e.contains("no libniji dynamic build"), "{e}");
         let _ = fs::remove_dir_all(&tmp);
     }
-    // MEASURE-LOADER-PROOF: the column is measured only under the products' loader. A host program stands in
-    // (its interpreter is the host's loader): with the host loader as the tree's loader it is proved, with any
-    // other object (here the program itself) it is refused, naming both build ids.
+    // The dynamic column is measured only under the products' loader. A host program stands in (its interpreter is
+    // the host's loader): with the host loader as the tree's loader it is proved; with any other object (here the
+    // program itself) it is refused, naming both build ids.
     {
         let _run = RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = std::env::temp_dir().join(format!("xtask-loader-proof-{}", std::process::id()));
@@ -486,9 +484,9 @@ fn niji_dynamic_build_links_libniji_libc_so_under_its_loader() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-// BENCH-COMPARE-LIBC: no spec clause (developer tooling). Each build's cell lands under its own heading, the
-// dynamic ratio is libniji (dynamic) over glibc (dynamic), the TSV keeps its first eleven columns and appends the
-// dynamic ones, and a missing build leaves its cells and ratio empty.
+// no spec clause (developer tooling): each build's cell lands under its own heading, the dynamic ratio is libniji
+// (dynamic) over glibc (dynamic), the TSV keeps its first eleven columns and appends the dynamic ones, and a
+// missing build leaves its cells and ratio empty.
 #[test]
 fn compare_table_wires_the_libniji_dynamic_column() {
     let c = CompareCells { glibc_dyn: Some((10.0, 9.0, 11.0)), niji: Some((5.0, 4.0, 6.0)), niji_dyn: Some((12.0, 11.5, 13.0)), glibc_static: Some((8.0, 7.0, 9.0)) };
@@ -537,15 +535,15 @@ fn compare_args_flags_anywhere_and_unknown_flag_is_an_error() {
     assert_eq!((o.runs, o.counters, o.v3, o.names.clone()), (3, true, true, vec!["cbench_a".to_string(), "cbench_b".to_string()]));
     let o = v(&["--compare", "--no-build", "--tunables", "glibc.cpu.hwcaps=-AVX2"]).unwrap();
     assert!(o.no_build && o.names == ["cbench_opt"] && o.tunables.as_deref() == Some("glibc.cpu.hwcaps=-AVX2"));
-    // XTASK-BENCH-ROWS-BASE: --rows is a compare option now; a bench it names must be compared
+    // `--rows` is accepted by `--compare`, and any bench it names must be among the compared benches.
     assert!(v(&["--compare", "cbench_a", "--rows", "x/y"]).unwrap_err().contains("`x/y` names bench `x`"));
     assert!(v(&["--compare", "--no-archive"]).is_err());
     assert!(v(&["--compare", "--runs", "0"]).is_err() && v(&["--compare", "--tunables"]).is_err());
 }
 
-// XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). `--compare --rows`: unqualified items apply to every
-// compared bench, `bench/row` items to that bench only; a bench with no item, an item naming a bench that is not
-// compared, and an empty or missing list are errors.
+// no spec clause (developer tooling): under `--compare --rows`, unqualified items apply to every compared bench
+// and `bench/row` items to that bench only; a bench with no item, an item naming an uncompared bench, and an
+// empty or missing list are errors.
 #[test]
 fn compare_rows_select_per_bench() {
     let v = |a: &[&str]| parse_compare_args(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
@@ -563,8 +561,8 @@ fn compare_rows_select_per_bench() {
     assert!(v(&["--compare", "cbench_a", "--rows", ","]).unwrap_err().contains("at least one row"));
 }
 
-// XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). Globs resolve against the bench's own row list in its
-// order; exact names pass through; a glob matching nothing and an unknown name are errors that list the rows.
+// no spec clause (developer tooling): globs resolve against the bench's own row list in order; exact names pass
+// through; a glob matching nothing and an unknown name are errors that list the valid rows.
 #[test]
 fn compare_rows_globs_and_unknown_rows() {
     let all: Vec<String> = ["memchr_16", "memchr_64", "memchr_16_mix", "strlen_16"].iter().map(|s| s.to_string()).collect();
@@ -580,9 +578,9 @@ fn compare_rows_globs_and_unknown_rows() {
     assert!(glob_match(b"*", b"") && glob_match(b"a*c", b"abbc") && !glob_match(b"a?c", b"ac") && !glob_match(b"abc", b"abcd"));
 }
 
-// XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). Both sides of a comparison get the same CBENCH_ROWS
-// (one command builder for every build), no filter sets none, and a bench honouring CBENCH_ROWS prints only
-// the selected rows while the unfiltered listing run sees every row.
+// no spec clause (developer tooling): both sides of a comparison get the same `CBENCH_ROWS` (one command builder
+// for every build), no filter leaves it unset, and a bench honouring `CBENCH_ROWS` prints only the selected rows
+// while the unfiltered listing run sees every row.
 #[test]
 fn compare_rows_reach_both_builds_identically() {
     let env_of = |c: &Command| c.get_envs().find(|(k, _)| *k == "CBENCH_ROWS").and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
@@ -604,8 +602,8 @@ fn compare_rows_reach_both_builds_identically() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-// XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). The base tree's run is the same command without
-// `--base`, staging to the base tarball.
+// no spec clause (developer tooling): the base tree's run forwards the same command without `--base`, staging
+// to the base tarball.
 #[test]
 fn base_run_forwards_the_command_without_base() {
     let a: Vec<String> = ["--stage", "s.tar", "--only", "cbench_memref", "--base", "origin/next"].iter().map(|s| s.to_string()).collect();
@@ -645,7 +643,7 @@ fn settle_default_and_override() {
 
 #[test]
 fn the_yield_hook_is_a_no_op_unless_the_command_exits_10() {
-    // TOOLS-9: unset/empty = no-op; exit 10 = yielded; every other status = not a yield (never fatal).
+    // Unset/empty = no-op; exit 10 = yielded; every other status = not a yield (never fatal).
     assert!(!yield_point(None));
     assert!(!yield_point(Some("  ")));
     assert!(!yield_point(Some("exit 0")));
@@ -788,9 +786,9 @@ fn counters_benches(path: &Path) -> Vec<String> {
     text.lines().skip(1).map(|l| l.split('\t').next().unwrap().to_string()).collect()
 }
 
-// XTASK-BENCH-OUTPUTS: no spec clause (developer tooling). Each `--counters` run (bench and bench --compare)
-// rewrites counters.tsv with its own rows only and writes counters-<bench>.tsv per bench it counted, holding that
-// bench's rows only; a run whose counted run fails leaves no earlier run's rows in counters.tsv.
+// no spec clause (developer tooling): each `--counters` run (`bench` and `bench --compare`) rewrites
+// `counters.tsv` with its own rows only and writes `counters-<bench>.tsv` per counted bench; a failed counted
+// run leaves no earlier run's rows in `counters.tsv`.
 #[test]
 fn counters_files_hold_only_their_own_runs_rows() {
     use std::os::unix::fs::PermissionsExt;

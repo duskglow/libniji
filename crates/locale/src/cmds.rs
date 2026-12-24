@@ -1,4 +1,4 @@
-//! The `locales` package's commands, `locale-gen`, `update-locale` and `validlocale` (UTIL-LOCALE-GEN, spec
+//! The `locales` package's commands, `locale-gen`, `update-locale` and `validlocale` (spec
 //! §31.8, plan/utilities.md §2 and §4, D-31.36 and D-31.37): commands of the shipped `localedef` program chosen by
 //! `argv[0]`. Their interfaces come from their manual pages (locale-gen(8), locale.gen(5), update-locale(8),
 //! validlocale(8)) and black-box probes of the reference's `locales` package on Debian trixie.

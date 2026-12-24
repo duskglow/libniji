@@ -5,8 +5,8 @@
 //! Rust type of its C type (`int` → `i32`, `char *` → `usize`, `struct timespec` → the generated
 //! `struct_timespec`, nested anonymous structs and unions → generated types), and `#[repr(C)]`
 //! lets rustc lay them out. The tests then compare rustc's `size_of`, `align_of` and
-//! `offset_of!` with the table, which comes from the reference system's headers (owner decision
-//! OD-1). A wrong type mapping, a missing member or a wrong union/struct decision therefore fails
+//! `offset_of!` with the table, which comes from the reference system's headers. A wrong type
+//! mapping, a missing member or a wrong union/struct decision therefore fails
 //! a test; nothing is padded to make the numbers agree.
 //!
 //! Where the table gives a member's C type but neither a mapping nor sub-members (a handful of

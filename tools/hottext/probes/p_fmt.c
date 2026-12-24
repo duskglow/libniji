@@ -1,6 +1,5 @@
-/* hot-text probe (RC2-FAULT): the common printf conversions into a buffer and a stream, floats included
- * (the first snprintf of a program took 17 faults on RC2's cbench_opt: its float and buffer paths were
- * outside the hot group). */
+/* Hot-text probe: the common printf conversions into a buffer and a stream, floats included,
+ * so the float and buffer formatting paths sit in the hot group. */
 #include <stdio.h>
 #include <string.h>
 

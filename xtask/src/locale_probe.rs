@@ -1,4 +1,4 @@
-//! The probed locale data (LOCALE-PROBE-GEN, D-31.27; owner ruling #7791): what the reference
+//! The probed locale data (D-31.27): what the reference
 //! system's compiled locales report through its `locale -k` (a black box), read from
 //! `spec/locale-probe/locales.tsv` (written by `tools/probe/locale_dump.py`), and the LC_CTYPE /
 //! LC_COLLATE behaviour fingerprints of `spec/locale-probe/fingerprints.tsv`
@@ -214,7 +214,7 @@ impl Probe {
     }
 
     /// `text`, written in the single-byte `charmap` (one [`decode`] knows) through the
-    /// transliteration table as localedef does (probed, LOCALEDEF-TRANSLIT): a character the
+    /// transliteration table as localedef does (probed): a character the
     /// codeset lacks takes `name`'s own entry, else the shared one: its first alternative the
     /// codeset encodes whole; a character with none empties the whole string. None when the
     /// codeset is not one [`decode`] knows.

@@ -89,8 +89,8 @@ fn printf_behaviour_equals_the_reference() {
     }
 }
 
-/// A found-by-fuzzing timeout (2026-10-05): `%100000000$s` made `parse` record that many argument
-/// classes (gigabytes, seconds) before anything checked them. Positions are limited to
+/// Regression test against huge positional arguments: `%100000000$s` must not make `parse` record
+/// that many argument classes before checking bounds. Positions are limited to
 /// `[1, NL_ARGMAX]` as POSIX says, for `%n$` and for `*m$`; a higher one is `EINVAL` (D-12.18).
 /// Needs no products.
 #[test]

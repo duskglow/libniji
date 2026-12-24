@@ -1,11 +1,11 @@
-//! How often a kept file is checked against the file system (owner ruling 2026-10-05; D-7.12,
-//! D-23.6, D-7.27): at most once per clock second per file, timed with `time` (the vDSO's: one
-//! load from the kernel's time page, no TSC, no system call), so a replaced file is seen up to one
-//! second late. No watch of any kind. The first use in a process always checks (the file is read
-//! then), and the callers check at once, whatever the time, after the explicit resets and setting
-//! changes the ruling lists (`tzset`, `setlocale`, a changed `textdomain`, `bindtextdomain` or
-//! `bind_textdomain_codeset` value (not the same value again: owner ruling 2026-10-23, #1056), a
-//! changed `TZ` (not `LANGUAGE`: owner ruling 2026-10-07, D-7.12), the invalidate calls). The time
+//! How often a kept file is checked against the file system (D-7.12, D-23.6, D-7.27): at most
+//! once per clock second per file, timed with `time` (the vDSO's: one load from the kernel's time
+//! page, no TSC, no system call), so a replaced file is seen up to one second late. No watch of
+//! any kind. The first use in a process always checks (the file is read then), and the callers
+//! check at once, whatever the time, after explicit resets and setting changes (`tzset`,
+//! `setlocale`, a changed `textdomain`, `bindtextdomain`, or `bind_textdomain_codeset` value —
+//! setting the same value again is not a change — a changed `TZ` but not `LANGUAGE`, and the
+//! invalidate calls). The time
 //! of the last check is one atomic word kept with the file's record; reading and writing it takes
 //! no lock.
 

@@ -100,7 +100,7 @@ fn hyperbolic_tier_matches_the_accurate_path() {
 /// Hard cases for the kernel paths' rounding bounds: inputs whose exact result lies so close to a
 /// rounding boundary (a midpoint between two `double`s) that the double-double before rounding
 /// is on the wrong side of it. Found by a search of 10^8 to 1.6·10^9 uniform operands per range
-/// (LIBM-F64-EXPM1-HYPER-CBRT-TIER-3) for those where the tier with its bound set to zero
+/// for those where the tier with its bound set to zero
 /// disagreed with the accurate path; about one operand in 10^8 is such a case, so random sweeps
 /// never test the bound. The tier must decline each (or answer the accurate result). `cbrt` has
 /// none: 10^8 operands in [1, 8) gave no case (its second refinement leaves the double-double
