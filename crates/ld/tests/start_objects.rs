@@ -202,7 +202,7 @@ fn start_objects_past_every_old_bound() {
     assert_eq!(fields.get(11), Some(&"0"), "dlclose after adopting >64 start objects succeeds: {line}");
     // no spec clause (loader footprint, D-27.113 and D-27.124): kept start-time records stay live
     // past 64 objects so `dlsym(RTLD_DEFAULT)` adopts them without allocating `Loader` or
-    // re-reading images (< 1 KiB per start object), and the first `dlopen` stays well under two
+    // re-reading images (< 0.5 KiB per start object), and the first `dlopen` stays well under two
     // pages per start-time object.
     let line = out.lines().find(|l| l.starts_with("anon=")).unwrap_or_default();
     let kb: Vec<i64> = line.trim_start_matches("anon=").split(' ').filter_map(|v| v.parse().ok()).collect();
@@ -214,7 +214,7 @@ fn start_objects_past_every_old_bound() {
         eprintln!("SKIP footprint: /proc/self/smaps_rollup not readable");
     } else {
         assert!(
-            after_dlsym - before < (N as i64),
+            after_dlsym - before < (N as i64) / 2,
             "dlsym(RTLD_DEFAULT) on {N} start objects grew anonymous memory by {} kB (expected kept records)",
             after_dlsym - before,
         );
