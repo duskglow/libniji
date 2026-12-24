@@ -124,7 +124,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/./lib/x` | crates/boundary/src/ld/exec_stack.rs:632 |
 | `/usr/bin/ls` | crates/rt/src/start.rs:597 |
 | `/usr/bin/prog` | crates/legacy/src/argp.rs:72 |
-| `/usr/lib` | crates/ld/src/arch.rs:334, crates/ld/src/exec_list.rs:119 |
+| `/usr/lib` | crates/ld/src/arch.rs:332, crates/ld/src/exec_list.rs:119 |
 | `/usr/lib/` | crates/boundary/src/ld/exec_stack.rs:632 |
 | `/usr/lib/libexample.so` | crates/boundary/src/ld/trusted.rs:190 |
 | `/usr/lib/locale` | crates/core/src/locale/mod.rs:640, crates/locale/src/prog.rs:16 |
@@ -133,7 +133,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/usr/lib/niji/execstack.d` | crates/ld/src/exec_list.rs:12 |
 | `/usr/lib/x` | crates/boundary/src/ld/exec_stack.rs:635 |
 | `/usr/lib/x.so` | crates/ld/src/exec_list.rs:119 |
-| `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:334 |
+| `/usr/lib/x86_64-linux-gnu` | crates/ld/src/arch.rs:332 |
 | `/usr/share/i18n/SUPPORTED` | crates/locale/src/cmds.rs:19 |
 | `/usr/share/i18n/charmaps` | crates/locale/src/prog.rs:12 |
 | `/usr/share/i18n/charmaps/` | crates/legacy/src/global_locale.rs:143 |
