@@ -279,7 +279,7 @@ __mbsnrtowcs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:221	ret::s
 __mbsrtowcs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:215	ret::size_or_neg1
 __mbstowcs_chk	GLIBC_2.4	crates/boundary/src/posix/s06_multibyte.rs:233	ret::size_or_neg1
 __memalign_hook	GLIBC_2.2.5	csys/src/machine/compat_aliases.S:3913	
-__memcmpeq	GLIBC_2.35	csys/src/machine/fold.S:1250	niji_hot_equal_rest
+__memcmpeq	GLIBC_2.35	csys/src/machine/fold.S:1260	niji_hot_equal_rest
 __memcpy_chk	GLIBC_2.3.4	crates/boundary/src/posix/s04_strings.rs:38	hot::move_bytes
 __memmove_chk	GLIBC_2.3.4	crates/boundary/src/posix/s04_strings.rs:44	hot::move_bytes
 __mempcpy	GLIBC_2.2.5	csys/src/machine/fold.S:255	niji_machine_memmove
@@ -760,7 +760,7 @@ backtrace	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:162	bt::captu
 backtrace_symbols	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:174	ret::null
 backtrace_symbols_fd	GLIBC_2.2.5	crates/boundary/src/posix/s02_diagnostics.rs:186	ret::errno_only
 basename	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:961	ret::at
-bcmp	GLIBC_2.2.5	csys/src/machine/fold.S:1247	niji_hot_equal_rest
+bcmp	GLIBC_2.2.5	csys/src/machine/fold.S:1257	niji_hot_equal_rest
 bcopy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:155	ret::unit
 bdflush	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:654	ret::zero
 bind	GLIBC_2.2.5	crates/boundary/src/posix/s15_sockets.rs:44	ret::zero
@@ -2036,7 +2036,7 @@ mcount		csys/src/machine/mcount.S:37	niji_mcount_save
 memalign	GLIBC_2.2.5	crates/boundary/src/posix/s03_memory.rs:102	ret::null
 memccpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:161	conv::copy_until_byte
 memchr	GLIBC_2.2.5	csys/src/machine/scan.S:2764	niji_hot_memchr_rest
-memcmp	GLIBC_2.2.5	csys/src/machine/fold.S:538	niji_hot_compare_rescan
+memcmp	GLIBC_2.2.5	csys/src/machine/fold.S:548	niji_hot_compare_rescan
 memcpy	GLIBC_2.14	csys/src/machine/fold.S:39	niji_hot_move_rest
 memcpy	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:59	hot::move_bytes
 memfd_create	GLIBC_2.27	crates/boundary/src/posix/s11_lowio.rs:668	ret::fd
@@ -2045,7 +2045,7 @@ memmem	GLIBC_2.2.5	crates/boundary/src/posix/s04_strings.rs:291	ret::found
 memmove	GLIBC_2.2.5	csys/src/machine/fold.S:36	niji_hot_move_rest
 mempcpy	GLIBC_2.2.5	csys/src/machine/fold.S:252	niji_machine_memmove
 memrchr	GLIBC_2.2.5	csys/src/machine/scan.S:6728	niji_hot_memrchr_rest
-memset	GLIBC_2.2.5	csys/src/machine/fold.S:475	
+memset	GLIBC_2.2.5	csys/src/machine/fold.S:485	
 mincore	GLIBC_2.2.5	crates/boundary/src/posix/s11_lowio.rs:637	ret::zero
 mkdir	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:151	ret::zero
 mkdirat	GLIBC_2.4	crates/boundary/src/posix/s13_filesystem.rs:157	ret::zero
