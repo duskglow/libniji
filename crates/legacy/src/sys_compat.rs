@@ -285,8 +285,7 @@ pub const HOSTID_FILE: &[u8] = b"/etc/hostid\0";
 /// `hosts` database through the switch, `crate::netdb_compat`) read as a native-order `u32`
 /// with its 16-bit halves exchanged (the man page's "bit-twiddling"; observed: 127.0.1.1 gives
 /// 0x007f0101); without one, 0. A file shorter than 4 bytes, or empty, counts as absent; of a
-/// longer one only the first 4 bytes
-/// count (observed in a private mount namespace, 2026-10-03).
+/// longer one only the first 4 bytes count (observed in a private mount namespace).
 pub fn gethostid<S: Sys>(sys: &S, pages: &dyn niji_rt::chunks::ChunkPages, file: &[u8]) -> i32 {
     if let Ok(text) = system::read_file(sys, file)
         && let Some(b) = text.get(..4).and_then(|b| <[u8; 4]>::try_from(b).ok()) {

@@ -1,11 +1,11 @@
-//! Superseded versioned contracts (C0.6, H7; LG-2 `COMPAT-BEHAVIOUR`, R15-1).
+//! Superseded versioned contracts (C0.6, H7).
 //!
 //! A `behaviour` row of `spec/abi/compat-plan.tsv` is an old version whose contract differs
 //! from the default one. Each is a Rust entry `niji_compat_<name>` in the boundary crate that
 //! the generated `csys/src/machine/compat_aliases.S` gives the old version (single `@`; never
-//! the default), linked into `libc.so.6` only (R15-2). The rules that set an old contract apart
-//! live here; the entries combine them with the default code. Black-box probes of glibc 2.39
-//! settled each rule (handoff/compat-behaviour.md; glob: `spec/behaviour/patterns.md`, "glob compat"):
+//! the default), linked into `libc.so.6` only. The rules that set an old contract apart live
+//! here; the entries combine them with the default code. Black-box probes of glibc 2.39 settled
+//! each rule (glob: `spec/behaviour/patterns.md`, "glob compat"):
 //!
 //! * `memcpy@GLIBC_2.2.5`: overlap-safe, the `memmove` contract (no rule needed here; the entry
 //!   calls the move kernel);
@@ -14,8 +14,6 @@
 //!   existence of a name is checked with the caller's `gl_stat`, not `gl_lstat`;
 //! * `fmemopen@GLIBC_2.2.5`: the `old` buffer rules of `stdio_compat::mem_backing` (size 0 is
 //!   `EINVAL`, reads run to the size, `a` places only the first position, `w` stores a NUL first).
-//!
-//! The other `behaviour` rows assigned to LG-2 are still missing (see the handoff).
 
 use niji::error::{Errno, Result};
 

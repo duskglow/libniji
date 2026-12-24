@@ -47,9 +47,9 @@ impl<S: Sys, P: Pages> Ctx<'_, S, P> {
     }
 }
 
-/// `malloc`: `malloc(0)` returns a unique, freeable block (D-3.2). Always inlined (MALLOC-FAST):
-/// out of line, the export called it with the context in memory and read its result back
-/// through the stack (about 20 of a warm pair's instructions).
+/// `malloc`: `malloc(0)` returns a unique, freeable block (D-3.2). Always inlined: out of line,
+/// the export passes the context in memory and reads its result back through the stack (about 20
+/// instructions per warm alloc/free pair).
 #[inline(always)]
 pub fn malloc<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, n: usize) -> Result<usize> {
     c.alloc(n, ALIGN).map(|b| b.addr)
@@ -76,8 +76,8 @@ pub fn free<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, p: usize) -> core::result::Resu
 }
 
 /// `realloc`: NULL is `malloc`; size 0 frees and returns NULL without an error (D-3.2); a
-/// failure leaves the block intact (`ENOMEM`). Always inlined (TARC-ALLOC): out of line, the
-/// export passed the context through memory and the call reloaded its fields.
+/// failure leaves the block intact (`ENOMEM`). Always inlined: out of line, the export passes
+/// the context through memory and the callee reloads its fields.
 #[inline(always)]
 pub fn realloc<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, p: usize, n: usize, copy: impl FnOnce(usize, usize, usize)) -> core::result::Result<Result<usize>, Misuse> {
     if p == 0 {
@@ -200,7 +200,7 @@ pub const M_MXFAST: i32 = 1;
 const MXFAST_MAX: i32 = 160;
 
 /// `mallopt`: accepted (1) for every parameter, known or not, as the reference accepts them
-/// (owner ruling 2026-10-22, #412; D-3.4), except `M_MXFAST` outside `0..=160` (0, as the
+/// (D-3.4), except `M_MXFAST` outside `0..=160` (0, as the
 /// reference). `M_PERTURB` takes effect (the low byte of `value`, 0 for off;
 /// `crate::malloc_debug`); the heap has no use for the other parameters and ignores them.
 pub fn mallopt(debug: &Debug, param: i32, value: i32) -> bool {

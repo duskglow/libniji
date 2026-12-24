@@ -176,7 +176,7 @@ mod tests {
     use super::*;
     use niji::time::utc;
 
-    /// UTC, at 2026-10-02 19:46:39 (a Friday).
+    /// UTC, at Friday, Oct 2, 2026 19:46:39.
     struct At;
 
     const NOW: i64 = 1_790_970_399;

@@ -94,7 +94,7 @@ impl Slot {
         }
     }
 }
-/// The table, page-aligned (STARTUP-DATA-PAGE-ALIGN-3): start-up writes its first records, whose page
+/// The table, page-aligned: start-up writes its first records, whose page
 /// then stays the same wherever the objects ahead of it end (unaligned, the head straddled
 /// two pages). The alignment costs at most 4 KiB of zero-filled address space, no file bytes.
 #[repr(C, align(4096))]
@@ -120,8 +120,7 @@ niji_kernel::phase! { first_use(setlocale), zeroed;
 /// has no fixed size: it doubles by fallible allocation when full (the old table stays leaked, so
 /// all of them together hold at most twice the records in use), and a growth that cannot be
 /// allocated fails that one load with `ENOMEM`, leaving every loaded charmap as it was. Read and
-/// written only under [`LOCK`]. (Before SYS-ICONV-COVERAGE-2 a fixed table of 32, then 256,
-/// failed the next distinct charset with `EINVAL`.)
+/// written only under [`LOCK`].
 static CHARMAP_TABLE: AtomicUsize = AtomicUsize::new(0);
 static CHARMAP_ROOM: AtomicUsize = AtomicUsize::new(0);
 static CHARMAP_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -286,8 +285,8 @@ fn name_bytes(objs: &impl Objects, i: usize) -> &'static [u8] {
 
 /// [`name_bytes`] for the query cache's lock-free answers: one lookup reads both name fields, and
 /// a name past the static table is read by a tail call to a cold function, so the answer from the
-/// static table sets up no frame and runs no spill code (ruling #6981: two [`field`] lookups,
-/// each with its spill fallback, cost ~20 instructions per `setlocale` call).
+/// static table sets up no frame and runs no spill code (two [`field`] lookups, each with its
+/// spill fallback, add ~20 instructions per `setlocale` call).
 #[inline(always)]
 fn cached_name(objs: &impl Objects, i: usize) -> Option<&'static [u8]> {
     match SLOTS.0.get(i) {
@@ -312,7 +311,7 @@ fn interned(objs: &impl Objects, i: usize) -> &'static Locale {
 // entries: the common case (a process that loads a locale or two uses a few dozen entries) keeps
 // its instructions and touches no index memory. From that size on, a lookup goes through the
 // table's hash index, so loading or selecting a locale costs the same with a thousand locales
-// loaded as with a few (audit HL-10: a scan made 1100 locales quadratic).
+// loaded as with a few (a linear scan makes 1100 locales quadratic).
 //
 // An index is split into chunks over the entries: chunk 0 indexes entries `0..INDEXED_AT`, and
 // chunk `c` from 1 on the `INDEXED_AT << (c - 1)` entries from `INDEXED_AT << (c - 1)` on. A
@@ -330,7 +329,7 @@ const NAMES: usize = 1;
 /// The mapped files, by their paths.
 const FILES: usize = 2;
 /// The interned locales again, by each category's file data (the address of the mapping), for
-/// the view tables a new locale's view takes from an earlier one (LV-3).
+/// the view tables a new locale's view reuses from an earlier one.
 const TABS: usize = 3;
 /// The entries from which a table is searched through its index; chunk 0's entries.
 const INDEXED_AT: usize = 64;
@@ -585,7 +584,7 @@ fn intern_locked(objs: &impl Objects, l: Locale) -> KResult<usize> {
         index_grow(LOCALES, n)?;
         index_grow(TABS, n)?;
     }
-    // A category file an earlier view already tabulated is not tabulated again (LV-3).
+    // A category file an earlier view already tabulated is not tabulated again.
     let reuse = |cat: Cat, d: &Data| {
         if n >= INDEXED_AT {
             return tabulated(objs, n, cat, d);
@@ -642,7 +641,7 @@ fn intern_name_locked(objs: &impl Objects, name: &[u8]) -> KResult<(usize, &'sta
     let (addr, len) = (&e.name_addr, &e.name_len);
     // The built-in locale's name is a literal with its NUL: a query of the default locale never
     // allocates, so it cannot fail when the program's allocator (which serves the library's own
-    // allocations once it replaces malloc, ruling #7583) refuses every call.
+    // allocations once it replaces malloc) refuses every call.
     let leaked: &'static [u8] = if name == b"C" {
         b"C\0"
     } else {
@@ -679,12 +678,11 @@ pub fn global(objs: &impl Objects) -> &'static Locale {
 /// A locale [`Source`] over the mapper, through the file cache. Used with [`LOCK`] held.
 struct Files<'a, M: Mapper> {
     m: &'a M,
-    /// `m.locpath()`, read at the first need and kept for the selection (SETLOCALE-3: read
-    /// once per category before). `None` until then. A plain `Cell`, not a `OnceCell`
-    /// (HOTTEXT-TIME-CLUSTER-STABLE-2): `OnceCell::get_or_init` runs its first fill in an
-    /// out-of-line cold generic with no hot-text key, which `setlocale(LC_ALL, "")` touches in cold
-    /// text, where its distance from other cold code (and so its page-fault count) followed the
-    /// codegen-unit partition of unrelated code.
+    /// `m.locpath()`, read on first need and kept for the selection instead of re-reading per
+    /// category. `None` until then. Uses a plain `Cell` rather than `OnceCell`, because
+    /// `OnceCell::get_or_init` puts its first fill in an out-of-line cold generic with no
+    /// hot-text key, causing `setlocale(LC_ALL, "")` to fault into cold text depending on
+    /// codegen-unit partitioning.
     locpath: core::cell::Cell<Option<Option<&'a [u8]>>>,
     /// Whether a file could not be mapped or recorded for want of memory: a load that then
     /// finds nothing fails with `ENOMEM`, not as a missing locale.
@@ -1131,8 +1129,8 @@ pub fn env_name<'e>(cat: Cat, getenv: &dyn Fn(&[u8]) -> Option<&'e [u8]>) -> &'e
 
 /// The variables `setlocale(cat, "")` reads, by number: [`ENV_LC_ALL`], [`env_key`] of a
 /// category, [`ENV_LANG`] (`LC_ALL`, the categories in [`Cat::ALL`] order, `LANG`). The caller's
-/// lookup is then an index, not a name compare: by name it cost ~150 instructions per variable,
-/// fourteen per `setlocale(LC_ALL, "")` (SETLOCALE-CTYPE-ENV-2).
+/// lookup is then an index, not a name compare: lookup by name adds ~150 instructions per
+/// variable, fourteen times per `setlocale(LC_ALL, "")`.
 pub const ENV_LC_ALL: usize = 0;
 /// `LANG`'s number (see [`ENV_LC_ALL`]).
 pub const ENV_LANG: usize = 13;
@@ -1175,9 +1173,9 @@ fn replace<M: Mapper>(src: &Files<'_, M>, base: Locale, cats: &[Cat], names: &[&
 
 /// [`replace`] for `setlocale` (§7.2, s7_2_c_4): a category whose current name is the name
 /// asked for keeps its data, without a lookup (no file is read, `LOCPATH` is not consulted
-/// again), as the reference does (SETLOCALE-4 probe). `current` itself when every category asked
-/// keeps its name. The caller holds [`LOCK`]. `current` by reference: one copy of the locale
-/// fewer on the first `setlocale` of a process (SETLOCALE-4 trace).
+/// again), matching the reference. Returns `current` itself when every category asked keeps its
+/// name. The caller holds [`LOCK`]. Taking `current` by reference avoids an extra locale copy
+/// on the first `setlocale` of a process.
 fn replace_changed<M: Mapper>(src: &Files<'_, M>, current: &Locale, cats: &[Cat], names: &[&[u8]; 12]) -> Option<Locale> {
     let mut changed = [Cat::Ctype; 12];
     let mut n = 0;
@@ -1206,7 +1204,7 @@ fn failed<T>(e: Errno) -> Option<T> {
 }
 
 niji_kernel::phase! { first_use(setlocale), zeroed;
-    /// The query cache (WL-HOT-LS): for the global locale `QUERY_HANDLE`, each category's answer
+    /// The query cache: for the global locale `QUERY_HANDLE`, each category's answer
     /// to `setlocale(cat, NULL)` (index 12: `LC_ALL`'s composite name) as its interned name's
     /// slot + 1 (0: not cached yet). Programs query once per output line (`ls -l`: gnulib's
     /// `hard_locale (LC_TIME)`), and the locked path costs ~1,200 instructions against ~100.
@@ -1271,12 +1269,12 @@ fn query_cached_for(objs: &impl Objects, cat: Option<Cat>, handle: usize) -> Opt
 /// from the query cache, without the lock and without copying or comparing whole locales. The
 /// environment is read on every call (`getenv`; it may have changed since the last one); only
 /// the selection is skipped. `None`: a name differs, or the cache has no answer for this global
-/// locale; [`setlocale_locked`] then decides (SETLOCALE-CTYPE-ENV).
+/// locale; [`setlocale_locked`] then decides.
 ///
 /// Only entries of the static table are read here: a global locale or a name past it (a process
 /// with over a thousand locale entries) is also left to [`setlocale_locked`], which gives the same
-/// answer. A call into the spill code here, even never taken, cost every call 4 to 6
-/// instructions in register moves (ruling #6981).
+/// answer. A call into the spill code here, even when untaken, adds 4 to 6 instructions in
+/// register moves per call.
 pub fn setlocale_env_kept<'a>(objs: &impl Objects, cat: Option<Cat>, getenv: &dyn Fn(usize) -> Option<&'a [u8]>) -> Option<&'static [u8]> {
     let handle = GLOBAL.load(Acquire);
     // Interned locales never change, so their names may be read without the lock.
@@ -1324,9 +1322,8 @@ fn query_record(handle: usize, cat: Option<Cat>, slot: usize) {
 }
 
 /// `a == b` for two locale names, compared here eight bytes at a time rather than through a
-/// library call: names are short, and the call made the fast path of [`setlocale`] save and
-/// restore six registers and keep a frame, so its miss could not jump straight to
-/// [`setlocale_locked`] (SETLOCALE-C-ROWS).
+/// library call: names are short, and a call forces the fast path of [`setlocale`] to save and
+/// restore six registers and keep a frame instead of tail-jumping to [`setlocale_locked`].
 #[inline(always)]
 fn same_name(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
@@ -1347,11 +1344,11 @@ fn same_name(a: &[u8], b: &[u8]) -> bool {
 ///
 /// Only the lock-free answers are here; the rest is [`setlocale_locked`], kept out of line so
 /// that a call answered here does not set up that function's frame (several kilobytes of stack
-/// buffers, six saved registers): SETLOCALE-C-ROWS.
+/// buffers, six saved registers).
 ///
 /// The answer's name is read here only from the static table. A name in a spill chunk goes to
-/// [`setlocale_spilled`] by a tail call: a call here that returned would make every call set up
-/// a frame and save registers (+8 to +9 instructions per call; ruling #6981).
+/// [`setlocale_spilled`] by a tail call: a non-tail call here forces every call to set up a
+/// frame and save registers (+8 to +9 instructions per call).
 pub fn global_setlocale_request<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, req: Request<'_>) -> Option<&'static [u8]> {
     if !matches!(req, Request::Environment(_))
         && let Some(i) = query_slot(cat)
@@ -1395,10 +1392,9 @@ fn setlocale_spilled<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, req: &
 }
 
 /// [`setlocale`] when the query cache did not answer, under [`LOCK`]; also called directly for a
-/// [`Request::Environment`], which the cache never answers. A caller that calls this itself puts
-/// its stack buffers right below its own frame, where they were when this was part of
-/// `setlocale`: `setlocale(cat, "")` copies whole locales there and its memmove count follows
-/// their alignment (+6 to +8 per call when reached through [`setlocale`]; SETLOCALE-C-ROWS).
+/// [`Request::Environment`], which the cache never answers. Calling this directly places its
+/// stack buffers right below the caller's frame so `setlocale(cat, "")` locale copies keep
+/// aligned memmoves (avoiding +6 to +8 instructions per call through [`setlocale`]).
 #[inline(never)]
 pub fn setlocale_locked<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, req: &Request<'_>) -> Option<&'static [u8]> {
     let _g = LOCK.lock(sys);
@@ -1427,8 +1423,8 @@ fn select_locked<M: Mapper>(m: &M, cat: Option<Cat>, req: &Request<'_>) -> KResu
             l
         }
         Request::Environment(getenv) => {
-            // `env_name` for the categories asked, with `LC_ALL` and `LANG` each looked up once
-            // (SETLOCALE-START: three environment scans per category before).
+            // `env_name` for the categories asked, looking up `LC_ALL` and `LANG` once rather than
+            // scanning the environment per category.
             let nonempty = |k: usize| getenv(k).filter(|v| !v.is_empty());
             let all = nonempty(ENV_LC_ALL);
             let mut lang: Option<Option<&[u8]>> = None;

@@ -447,7 +447,7 @@ pub fn rewind_shells<S: Sys>(sys: &S) {
 
 /// The terminal open on `fd`, as its path below `/dev` (`pts/0`), in `out`: its length; `None`
 /// when `fd` is not a terminal, or when its name cannot be found (without `/proc`, a terminal
-/// whose device number names no node in `/dev` that is it, OD-5).
+/// whose device number names no matching node in `/dev`).
 pub fn tty_line<S: Sys>(sys: &S, fd: Fd, out: &mut [u8; 256]) -> Option<usize> {
     sys.tcgets(fd).ok()?;
     let mut path = *b"/proc/self/fd/0123456789";
@@ -469,7 +469,7 @@ pub fn tty_line<S: Sys>(sys: &S, fd: Fd, out: &mut [u8; 256]) -> Option<usize> {
     let mut link = [0u8; 300];
     let len = match sys.readlinkat(Fd::CWD, path.as_kstr(), &mut link) {
         Ok(len) => len,
-        // No `/proc` (OD-5): the name the device number gives, if it is this terminal.
+        // No `/proc`: the name the device number gives, if it is this terminal.
         Err(_) => niji::term::name_by_device(sys, &sys.fstat(fd).ok()?, &mut link).ok()?,
     };
     let target = link.get(..len)?;

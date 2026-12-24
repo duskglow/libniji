@@ -79,7 +79,7 @@ fn proc_fd_path(fd: Fd, buf: &mut [u8; 32]) -> Result<KStr<'_>> {
 /// descriptor checked not to be a symlink (Linux symlinks have no mode: `EOPNOTSUPP`) and
 /// changed through `/proc/self/fd`. Without `/proc` the fallback cannot work: `EOPNOTSUPP`
 /// (fchmodat(2): the flag "is not supported"; as the reference), never the `ENOENT` of the
-/// missing `/proc` path, which would say the file does not exist (milestone 6, 2026-10-05).
+/// missing `/proc` path, which would say the file does not exist.
 pub fn fchmodat<S: Sys>(sys: &S, dir: Fd, path: KStr<'_>, mode: u32, flags: u32) -> Result<()> {
     if flags & !AT_SYMLINK_NOFOLLOW != 0 {
         return Err(Errno::EINVAL);

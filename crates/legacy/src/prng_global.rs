@@ -1,4 +1,4 @@
-//! The global generator states of `rand`/`random`/`drand48` (spec §9.2–§9.4; D-9.3, OD-13).
+//! The global generator states of `rand`/`random`/`drand48` (spec §9.2–§9.4; D-9.3).
 //!
 //! * `random`/`srandom`/`initstate`/`setstate` and `rand`/`srand` share one current state:
 //!   either the library's default 128-byte state or a caller buffer from `initstate` (whose
@@ -94,7 +94,7 @@ pub fn random(mut mem: impl CMem) -> i64 {
     on_current(&mut mem, |w, _| AdditiveFeedback::next(w)).map_or(0, i64::from)
 }
 
-/// `rand()`: the same generator as `random` (OD-13).
+/// `rand()`: the same generator as `random`.
 pub fn rand(mem: impl CMem) -> i32 {
     i32::try_from(random(mem)).unwrap_or(0)
 }
@@ -107,7 +107,7 @@ pub fn rand_r(seed: &mut u32) -> i32 {
 
 /// `srandom(seed)` / `srand(seed)`: reseed the current state.
 pub fn srandom(seed: u32, mut mem: impl CMem) {
-    // Seed 0 is seed 1 (glibc black-box, FTOK-HIGHBIT-2); the same holds for every seeding entry point here and in prng_r.
+    // Seed 0 is seed 1 (glibc black-box); the same holds for every seeding entry point here and in prng_r.
     let _g = LOCK.lock();
     // The default state is (re)seeded either way; an unreachable caller buffer stays as is.
     let _ = on_current(&mut mem, |w, t| AdditiveFeedback::seed(w, t, seed.max(1)));

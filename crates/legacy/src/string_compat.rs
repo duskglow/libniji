@@ -50,7 +50,7 @@ pub fn strsep_step<T: Unit>(s: &mut [T], is_delim: impl Fn(T) -> bool) -> Option
 }
 
 /// Text reached by address (the boundary converts the address under the export's contract):
-/// read through a cursor that reads on demand (TEXT-CURSOR, D-4.74), cut by storing a
+/// read through a cursor that reads on demand (D-4.74), cut by storing a
 /// terminator.
 pub trait TextAt<T: Unit> {
     /// The cursor over the text at an address.
@@ -112,7 +112,7 @@ pub fn strtok<T: Unit>(s: usize, is_delim: impl Fn(T) -> bool, mut cur: impl Cur
         return 0;
     };
     // The token starts at the first unit that is no delimiter and ends at the next one that is:
-    // the text is read only that far (TEXT-CURSOR), never measured first.
+    // the text is read only that far, never measured first.
     let start = source::span(&mut text, &is_delim);
     text.take(start.saturating_sub(text.taken()));
     if text.peek().is_none() {
@@ -139,7 +139,7 @@ pub fn strsep<T: Unit>(mut cur: impl Cursor, is_delim: impl Fn(T) -> bool, mut m
     if tok == 0 {
         return 0;
     }
-    // Read only up to the first delimiter (TEXT-CURSOR).
+    // Read only up to the first delimiter.
     let at = mem.text_at(tok).and_then(|mut text| source::find_where(&mut text, &is_delim));
     if let Some(at) = at {
         mem.cut(advance::<T>(tok, at));

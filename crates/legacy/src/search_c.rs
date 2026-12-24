@@ -43,7 +43,7 @@ pub trait CWords {
     /// The index and address of the first entry of the NULL-terminated array at `env` (0: none)
     /// that is `name` followed by `=` (`setenv`'s and `putenv`'s lookup). The default compares
     /// entry by entry ([`crate::environ::find_scan`]); an implementation over real C memory
-    /// overrides it with a faster scanner giving the same answer (ENVIRON-PUTENV-SLOPE).
+    /// overrides it with a faster scanner giving the same answer.
     fn env_find(&self, env: usize, name: &[u8]) -> Option<(usize, usize)>
     where
         Self: Sized,
@@ -51,7 +51,7 @@ pub trait CWords {
         crate::environ::find_scan(env, name, self)
     }
     /// [`CWords::env_find`], answering on a miss the array's entry count instead of `None`
-    /// (`setenv`'s and `putenv`'s append; ENVIRON-SMALL-CYCLE). The default scans, then counts.
+    /// (`setenv`'s and `putenv`'s append). The default scans, then counts.
     fn env_find_end(&self, env: usize, name: &[u8]) -> core::result::Result<(usize, usize), usize>
     where
         Self: Sized,
@@ -74,7 +74,7 @@ pub use niji::search::{SortCompare, SortScratch};
 
 /// `qsort` and `qsort_r`: stable, never fails (D-14.1). `cmp` is the C comparator as the
 /// boundary calls it, on elements named by offset ([`SortCompare`]); `scratch` shows where the
-/// sort stands if the comparator throws (OD-6 revised).
+/// sort stands if the comparator throws.
 pub fn qsort<C: SortCompare>(base: &mut [u8], size: usize, cmp: C, scratch: &mut SortScratch) {
     search::sort_stable_tracked(base, size, cmp, scratch);
 }

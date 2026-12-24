@@ -1,4 +1,4 @@
-//! The thread block (IP-8; spec §1.1, §22.6, §27.3; ERRATA E7): per-thread state at the thread
+//! The thread block (spec §1.1, §22.6, §27.3; ERRATA E7): per-thread state at the thread
 //! pointer, reached through `Machine::thread_pointer` and handed to safe code by the boundary.
 //!
 //! **Layout.** Compiled code reads fixed offsets from `%fs` (the x86-64 psABI and GCC
@@ -26,7 +26,7 @@ use crate::thread::{DESC_SIZE, KEY_AREA, PAGE, SLOT_AREA};
 pub struct ThreadBlock {
     /// 0x00: the thread pointer itself (`%fs:0`).
     pub tcb: AtomicUsize,
-    /// 0x08: the dynamic thread vector (phase 14).
+    /// 0x08: the dynamic thread vector.
     pub dtv: AtomicUsize,
     /// 0x10: the thread pointer again (glibc's `self`).
     pub self_ptr: AtomicUsize,
@@ -49,9 +49,9 @@ pub struct ThreadBlock {
     pad84: AtomicU32,
     /// 0x88: the head of the C++ `thread_local` destructor list (`__cxa_thread_atexit_impl`).
     pub tls_dtors: AtomicUsize,
-    /// 0x90: the thread's allocator cache (phase 6, D-3.10).
+    /// 0x90: the thread's allocator cache (D-3.10).
     pub heap_cache: AtomicUsize,
-    /// 0x98: the thread's NUMA node + 1, 0 if unknown (phase 6, D-3.10).
+    /// 0x98: the thread's NUMA node + 1, 0 if unknown (D-3.10).
     pub node: AtomicU32,
     /// 0x9c: libniji flags ([`FLAG_OWN`]).
     pub flags: AtomicU32,
@@ -80,25 +80,25 @@ pub struct ThreadBlock {
     /// 0x138: the thread's current locale view (`niji::locale::view::LocaleView`), kept with
     /// the ctype words by the same writers; 0 until stored (D-7.13).
     pub view: AtomicUsize,
-    /// 0x140: the thread's cache words (TB-SLOTS): one cache line of per-thread caches the
-    /// library keeps for speed, never an answer by themselves (each owner validates what it
-    /// reads); zero in a fresh block. Read with one `%fs`-relative load (`tb::read`), so a
-    /// per-thread cache costs no descriptor lookup. The owners: [`CACHE_TZ_PERIOD`].
+    /// 0x140: the thread's cache words: one cache line of per-thread caches the library keeps for
+    /// speed, never an answer by themselves (each owner validates what it reads); zero in a fresh
+    /// block. Read with one `%fs`-relative load (`tb::read`), so a per-thread cache costs no
+    /// descriptor lookup. The owners: [`CACHE_TZ_PERIOD`].
     pub cache: [AtomicUsize; CACHE_WORDS],
     /// 0x180: the class-word table (`niji::locale::classes::ClassTable`) of the current view's
     /// `LC_CTYPE`, stored with `view` by the same writers; 0 until stored (D-5.11).
     pub wclass: AtomicUsize,
-    /// 0x188–0x280: room for later phases (0x180–0x280 is glibc's reserved area).
+    /// 0x188–0x280: reserved (0x180–0x280 is glibc's reserved area).
     tail: [AtomicUsize; 31],
-    /// 0x280: the thread's dlerror record (DL-16a, plan/ph14/dl-16-dlopen.md §4): 0 until the
-    /// thread's first `dl*` failure, then the address of its record (`dlerror` reads it).
+    /// 0x280: the thread's dlerror record: 0 until the thread's first `dl*` failure, then the
+    /// address of its record (`dlerror` reads it).
     pub dlerror: AtomicUsize,
     /// 0x288: how many of the loader's read sections (`dl_iterate_phdr`, `_dl_find_object`) the
-    /// thread is inside, nested, per reader parity (DL-17): written by the thread itself only. A
-    /// `dlopen` or `dlclose` it makes from inside one never waits for the readers to drain (it
-    /// could wait on itself), and a `fork` child rebuilds the reader counts from them.
+    /// thread is inside, nested, per reader parity: written by the thread itself only. A `dlopen`
+    /// or `dlclose` it makes from inside one never waits for the readers to drain (it could wait
+    /// on itself), and a `fork` child rebuilds the reader counts from them.
     pub dl_reading: [AtomicUsize; 2],
-    /// 0x298–0x2c0: room for later phases.
+    /// 0x298–0x2c0: reserved.
     tail_rest: [AtomicUsize; 5],
     /// 0x2c0–0x2d0: kept free of anything libniji writes (D-22.10: a list head in a block
     /// glibc's `ld.so` laid out).
@@ -111,7 +111,7 @@ pub struct ThreadBlock {
     pub tid: AtomicU32,
     /// 0x2d4: unused.
     pad2d4: AtomicU32,
-    /// 0x2d8–0x300: room for later phases.
+    /// 0x2d8–0x300: reserved.
     tail_end: [AtomicUsize; 5],
 }
 

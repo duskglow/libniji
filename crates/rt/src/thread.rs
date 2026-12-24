@@ -55,17 +55,16 @@ pub const SLOT_INET_NTOA: usize = 7;
 pub const SLOT_ETHER_NTOA: usize = 8;
 /// The `struct ether_addr` `ether_aton` returns (§15.7): 6 bytes.
 pub const SLOT_ETHER_ATON: usize = 9;
-/// The thread's result area (D-C0.2; milestone 6, 2026-10-04): one word, the address of a
-/// table the library allocates on first use (the address and size of each kind's block, each
-/// block also allocated on first use) and frees, with the blocks, when the thread exits; so the
-/// kinds are not limited by the slots. The records the non-`_r` database functions return (§16.3,
-/// §16.5, §16.6, §17.3–17.6; D-17.3, D-16.2) and the mount-table functions (§13.13; D-13.15)
-/// (`struct passwd`, `struct group`, `struct spwd`, `struct sgrp`, `struct utmp`, the login
-/// name, `struct hostent`, `struct netent`, `struct servent`, `struct protoent`, `struct
-/// rpcent`, `struct aliasent`, `struct mntent`, `struct fstab`), and the texts of `ecvt`,
-/// `fcvt`, `qecvt`, `qfcvt`, `l64a`, `tmpnam(NULL)`, `inet_nsap_ntoa`, `rcmd`'s host name,
-/// `ttyname`, `ptsname`, `getttyent`, `getusershell` and the resolver's `p_*`/`sym_*`/
-/// `hostalias`/`loc_ntoa` (milestone 6, 2026-10-04).
+/// The thread's result area (D-C0.2): one word, the address of a table the library allocates on
+/// first use (the address and size of each kind's block, each block also allocated on first use)
+/// and frees, with the blocks, when the thread exits; so the kinds are not limited by the slots.
+/// The records the non-`_r` database functions return (§16.3, §16.5, §16.6, §17.3–17.6; D-17.3,
+/// D-16.2) and the mount-table functions (§13.13; D-13.15) (`struct passwd`, `struct group`,
+/// `struct spwd`, `struct sgrp`, `struct utmp`, the login name, `struct hostent`, `struct netent`,
+/// `struct servent`, `struct protoent`, `struct rpcent`, `struct aliasent`, `struct mntent`,
+/// `struct fstab`), and the texts of `ecvt`, `fcvt`, `qecvt`, `qfcvt`, `l64a`, `tmpnam(NULL)`,
+/// `inet_nsap_ntoa`, `rcmd`'s host name, `ttyname`, `ptsname`, `getttyent`, `getusershell` and
+/// the resolver's `p_*`/`sym_*`/`hostalias`/`loc_ntoa`.
 /// Byte 8 of this slot is the thread's regex scratch busy flag (D-14.12; `users::scratch_claim`
 /// in the boundary crate): a `regexec` claims it for its call, so a re-entrant one (a signal
 /// handler) never shares the thread's regex blocks.
@@ -335,8 +334,8 @@ pub const RSEQ_SIZE: u32 = 32;
 /// The rseq area's offset in the descriptor.
 pub const RSEQ_IN_DESC: usize = core::mem::offset_of!(Thread, rseq);
 
-// The direct cancellation points (csys/src/machine/points.S, CANCEL-FAST-2) read the word at this
-// offset from the descriptor.
+// The direct cancellation points (csys/src/machine/points.S) read the word at this offset from
+// the descriptor.
 const _: () = assert!(core::mem::offset_of!(Thread, cancel) == 32);
 /// The robust head's offset of the futex word from a list entry: `__lock` (0) minus
 /// `__list.__next` (32) in `pthread_mutex_t`.
@@ -781,7 +780,7 @@ mod tests {
     }
 
     // s22_6_c_2: destructors run at exit for every non-NULL value, the highest key's included,
-    // whatever the scan bound (THREAD-CREATE-COST: the bound is kept, not scanned for).
+    // whatever the scan bound (the bound is kept, not scanned for).
     #[test]
     fn the_exit_scan_reaches_the_highest_key_ever_created() {
         let t = KeyTable::new();

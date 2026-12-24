@@ -116,7 +116,7 @@ pub fn xfrm_key<T: Unit, K: Iterator<Item = T> + Clone>(key: K, n: usize, mut d:
 /// Units of a key built on the stack by [`xfrm_fill`] before the destination is touched.
 const XFRM_STACK: usize = 256;
 
-/// `strxfrm`/`wcsxfrm` in one pass (STRXFRM-EN): `fill(out)` writes the key's leading units into
+/// `strxfrm`/`wcsxfrm` in one pass: `fill(out)` writes the key's leading units into
 /// `out` (as many as fit) and returns the key's length, or `None` having written nothing (then
 /// `key()` is measured and written as [`xfrm_key`] does). As there, the destination is written
 /// only if the key and its terminator fit in `n` units: the key is built in a stack buffer and
@@ -124,7 +124,7 @@ const XFRM_STACK: usize = 256;
 pub fn xfrm_fill<T: Unit, K: Iterator<Item = T> + Clone>(n: usize, mut d: impl Dest<T>, fill: impl Fn(&mut [T]) -> Option<usize>, key: impl FnOnce() -> K) -> Result<usize> {
     if n == 0 {
         // The measuring call (`strxfrm(NULL, s, 0)`): nothing is written, so no stack buffer
-        // to clear (STRXFRM-3).
+        // to clear.
         return match fill(&mut []) {
             Some(len) => Ok(len),
             None => xfrm_key(key(), n, d),

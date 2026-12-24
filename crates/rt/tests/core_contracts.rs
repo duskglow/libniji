@@ -1,7 +1,6 @@
-//! Contract tests for the runtime core (COLD-REWRITE-W-far-13): `futex`, `sync`, `cpu`, `tls`
-//! and `fatal`. Written against the implementation before its rewrite so that the rewrite is
-//! held to the same observable behaviour. The `fatal` cases run in a child copy of this test
-//! binary (they write to descriptor 2 and kill the process), selected by an environment variable.
+//! Contract tests for the runtime core: `futex`, `sync`, `cpu`, `tls` and `fatal`. The `fatal`
+//! cases run in a child copy of this test binary (they write to descriptor 2 and kill the
+//! process), selected by an environment variable.
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 use std::cell::Cell;
 use std::os::unix::process::ExitStatusExt;
@@ -35,7 +34,7 @@ fn eventually(what: &str, f: impl Fn() -> bool) {
 
 // ---------------------------------------------------------------- futex
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn futex_wait_returns_eagain_when_the_word_differs() {
     let w = AtomicU32::new(5);
@@ -45,7 +44,7 @@ fn futex_wait_returns_eagain_when_the_word_differs() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn futex_wake_with_no_waiters_wakes_none() {
     let w = AtomicU32::new(0);
@@ -55,7 +54,7 @@ fn futex_wake_with_no_waiters_wakes_none() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn futex_deadline_in_the_past_times_out_on_both_clocks() {
     let w = AtomicU32::new(0);
@@ -67,7 +66,7 @@ fn futex_deadline_in_the_past_times_out_on_both_clocks() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn futex_deadline_is_absolute_on_its_clock() {
     // A deadline 50 ms ahead on CLOCK_MONOTONIC: the wait lasts about that long, not 50 ms
@@ -84,7 +83,7 @@ fn futex_deadline_is_absolute_on_its_clock() {
     t.end().assert_between("a futex wait to its deadline", Duration::from_millis(40), Duration::from_secs(10));
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-3): a `CLOCK_REALTIME`
+/// Internal-primitive contract (no spec clause): a `CLOCK_REALTIME`
 /// deadline is read on the realtime clock. 50 ms past realtime-now is decades past the monotonic
 /// clock's now, so reading it on the wrong clock never returns by itself; the test then wakes
 /// the sleeper and fails instead of hanging.
@@ -118,7 +117,7 @@ fn futex_deadline_realtime_is_read_on_the_realtime_clock() {
     assert_eq!(got.ok(), Some(Err(Errno::ETIMEDOUT)), "a CLOCK_REALTIME deadline 50 ms ahead did not expire");
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn futex_wake_counts_the_sleepers_it_woke() {
     for scope in [Scope::Private, Scope::Shared] {
@@ -155,7 +154,7 @@ fn futex_wake_counts_the_sleepers_it_woke() {
 
 // ---------------------------------------------------------------- RawMutex
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn mutex_try_lock_reset_and_hints() {
     let m = RawMutex::new();
@@ -180,7 +179,7 @@ fn mutex_try_lock_reset_and_hints() {
     assert!(!m.release());
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn mutex_release_reports_a_waiter_and_wake_one_lets_it_in() {
     let m = Arc::new(RawMutex::new());
@@ -207,7 +206,7 @@ fn mutex_release_reports_a_waiter_and_wake_one_lets_it_in() {
     assert!(!m.is_locked());
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn mutex_stress_mixed_entry_points_lose_no_update() {
     const THREADS: usize = 8;
@@ -266,7 +265,7 @@ fn mutex_stress_mixed_entry_points_lose_no_update() {
 
 // ---------------------------------------------------------------- RawOnce
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn once_runs_once_and_late_callers_see_its_effects() {
     let o = Arc::new(RawOnce::new());
@@ -294,8 +293,8 @@ fn once_runs_once_and_late_callers_see_its_effects() {
     o.call_once(&CSys, || panic!("ran twice"));
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-2: an unwinding routine
-/// leaves the object new and lets the caller sleeping on it run the routine itself).
+/// Internal-primitive contract (no spec clause): an unwinding routine
+/// leaves the object new and lets the caller sleeping on it run the routine itself.
 #[test]
 fn once_unwinding_routine_lets_a_waiting_caller_run_it() {
     let o = Arc::new(RawOnce::new());
@@ -325,7 +324,7 @@ fn once_unwinding_routine_lets_a_waiting_caller_run_it() {
 
 // ---------------------------------------------------------------- RawRwLock
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn rwlock_try_paths() {
     let l = RawRwLock::new();
@@ -347,7 +346,7 @@ fn rwlock_try_paths() {
     l.unlock(&CSys, Scope::Private);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn rwlock_prefers_readers_while_a_writer_waits() {
     // D-22.4: readers share the lock whenever no writer holds it, even with a writer waiting.
@@ -375,7 +374,7 @@ fn rwlock_prefers_readers_while_a_writer_waits() {
     l.unlock(&CSys, Scope::Private);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn rwlock_stress_writers_exclude_everyone() {
     let l = Arc::new(RawRwLock::new());
@@ -412,7 +411,7 @@ fn rwlock_stress_writers_exclude_everyone() {
 
 // ---------------------------------------------------------------- RawCondvar
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn condvar_notify_all_wakes_every_waiter() {
     let m = Arc::new(RawMutex::new());
@@ -452,7 +451,7 @@ extern "C" fn notify_from_handler(_sig: i32) {
     SIG_CV.notify_all(&CSys, Scope::Private);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-3): a notify that lands
+/// Internal-primitive contract (no spec clause): a notify that lands
 /// after `wait` released the mutex is not lost, whether the waiter is still on its way to the
 /// sleep or already in it. The notify runs in a signal handler on the waiter's own thread
 /// (`SA_RESTART`), so the waiter's sleep starts, or restarts, only after the notify: it must
@@ -547,8 +546,8 @@ const OSXSAVE: u32 = 1 << 27;
 const AVX_STATE: u64 = 0b110;
 const AVX512_STATE: u64 = 0b1110_0110;
 
-/// (name, register index 0..4 = leaf1 ecx, leaf1 edx, leaf7 ebx, ext1 ecx, bit, needs AVX state,
-/// needs AVX-512 state).
+/// (name, predicate, register index 0..4 = leaf1 ecx, leaf1 edx, leaf7 ebx, ext1 ecx, bit,
+/// needs AVX state).
 type Probe = (&'static str, fn(&Features) -> bool, usize, u32, bool);
 const BITS: &[Probe] = &[
     ("sse3", Features::sse3, 0, 0, false),
@@ -576,7 +575,7 @@ fn regs_with(reg: usize, bit: u32) -> ([u32; 2], [u32; 2], u32) {
     ([r[0] | OSXSAVE, r[1]], [r[2], 0], r[3])
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn cpu_each_feature_reads_its_own_bit() {
     for &(name, f, reg, bit, needs_state) in BITS {
@@ -594,7 +593,7 @@ fn cpu_each_feature_reads_its_own_bit() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn cpu_keeps_the_raw_registers() {
     let cpu = FakeCpu::new([0x1234_5678 | OSXSAVE, 0x9abc_def0], [0x0fed_cba9, 0x8765_4321], 0x5555_aaaa, Some(0xe7));
@@ -603,7 +602,7 @@ fn cpu_keeps_the_raw_registers() {
     assert_eq!(Features::detect(&FakeCpu::new([0, 0], [0, 0], 0, None)).xcr0, 0, "no xgetbv: XCR0 reads 0");
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-3): leaf 7 is asked only
+/// Internal-primitive contract (no spec clause): leaf 7 is asked only
 /// when the highest basic leaf reaches 7. Below that a part answers garbage for leaf 7 (the fake
 /// answers all ones), which must not turn on any leaf-7 feature.
 #[test]
@@ -617,10 +616,10 @@ fn cpu_leaf7_is_ignored_below_its_maximum_leaf() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn cpu_asks_few_questions() {
-    // Startup cost (STARTUP-COST: the whole process makes ~12 cpuid): detection makes at most
+    // Startup cost (the whole process makes ~12 cpuid): detection makes at most
     // five queries (leaf 0, 1, 7, 0x8000_0000, 0x8000_0001).
     let cpu = FakeCpu::new([u32::MAX, u32::MAX], [u32::MAX, u32::MAX], u32::MAX, Some(AVX512_STATE));
     let _ = Features::detect(&cpu);
@@ -640,7 +639,7 @@ fn cpu_with(bits: &[(usize, u32)], xcr0: Option<u64>) -> Features {
     Features::detect(&FakeCpu::new([r[0] | OSXSAVE, r[1]], [r[2], 0], r[3], xcr0))
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn cpu_levels_need_every_member_and_the_os_state() {
     let all: Vec<_> = V2.iter().chain(&V3).chain(&V4).copied().collect();
@@ -664,7 +663,7 @@ fn cpu_levels_need_every_member_and_the_os_state() {
     }
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn cpu_detect_on_this_machine_is_consistent() {
     let f = Features::detect(&CSys);
@@ -677,7 +676,7 @@ fn cpu_detect_on_this_machine_is_consistent() {
 
 // ---------------------------------------------------------------- tls
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn tls_fixed_offsets() {
     assert_eq!(tls::BLOCK_SIZE, 0x300);
@@ -687,7 +686,7 @@ fn tls_fixed_offsets() {
     assert_eq!(tls::RSEQ_OFFSET, tls::BLOCK_SIZE + niji_rt::thread::RSEQ_IN_DESC);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn tls_block_size_rounds_to_the_alignment() {
     let img = |memsz, align| tls::TlsImage { addr: 0, filesz: 0, memsz, align };
@@ -699,7 +698,7 @@ fn tls_block_size_rounds_to_the_alignment() {
     assert_eq!(img(usize::MAX, 4096).block_size(), None);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn tls_area_property() {
     let tail = tls::BLOCK_SIZE + DESC_SIZE + KEY_AREA + SLOT_AREA;
@@ -725,7 +724,7 @@ fn tls_area_property() {
     assert_eq!(tls::InitialArea::new(Some(&tls::TlsImage { addr: 0, filesz: 0, memsz: 8, align: 48 })), None);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn tls_guards_use_both_halves_of_at_random() {
     let mut r = [0u8; 16];
@@ -738,7 +737,7 @@ fn tls_guards_use_both_halves_of_at_random() {
     assert_eq!(p, 0x7f00_0000_0000_0001);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-3): only the canary's
+/// Internal-primitive contract (no spec clause): only the canary's
 /// lowest byte is forced to zero; every other byte comes from its own `AT_RANDOM` byte.
 #[test]
 fn tls_guards_canary_keeps_each_random_byte_in_place() {
@@ -764,7 +763,7 @@ fn child(case: &str) -> (Vec<u8>, Option<i32>, Option<i32>) {
 }
 
 /// The child side: does nothing unless the variable names a case.
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn fatal_child() {
     let Ok(case) = std::env::var(CHILD) else { return };
@@ -807,7 +806,7 @@ fn fatal_child() {
     s.exit_group(0);
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn fatal_message_writes_parts_in_order() {
     let (err, code, _) = child("message");
@@ -818,8 +817,8 @@ fn fatal_message_writes_parts_in_order() {
     assert!(err.iter().all(|&b| b == b'x'));
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13-2: `EINTR` retries the
-/// write, any other error gives up without writing).
+/// Internal-primitive contract (no spec clause): `EINTR` retries the
+/// write, any other error gives up without writing.
 #[test]
 fn fatal_message_retries_eintr_and_gives_up_on_errors() {
     let (err, code, _) = child("eintr");
@@ -828,7 +827,7 @@ fn fatal_message_retries_eintr_and_gives_up_on_errors() {
     assert_eq!((err.as_slice(), code), (&b""[..], Some(0)));
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn fatal_assert_texts() {
     assert_eq!(child("assert").0, b"prog: f.c:12: main: Assertion `x == 1' failed.\n");
@@ -837,7 +836,7 @@ fn fatal_assert_texts() {
     assert_eq!(child("perror_bare").0, b"h.c:0: Unexpected error: Bad.\n");
 }
 
-/// Internal-primitive contract (no spec clause; COLD-REWRITE-W-far-13 equivalence).
+/// Internal-primitive contract (no spec clause).
 #[test]
 fn fatal_abort_dies_by_sigabrt() {
     // no spec clause here: an internal contract of rt::fatal (abort itself is §1.2).

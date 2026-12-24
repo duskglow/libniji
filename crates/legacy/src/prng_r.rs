@@ -1,6 +1,5 @@
 //! The reentrant generator forms of spec §9.3–§9.4 over caller structures: `drand48_data`
-//! (the 48-bit generator, bit-exact) and `random_data` (libniji's additive-feedback generator,
-//! OD-13).
+//! (the 48-bit generator, bit-exact) and `random_data` (libniji's additive-feedback generator).
 //!
 //! These are the primitive forms; `prng_global` is the same arithmetic over library-owned
 //! storage, and shares [`caller_words`] with this module.

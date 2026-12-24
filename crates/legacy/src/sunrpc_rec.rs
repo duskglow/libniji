@@ -453,7 +453,7 @@ mod tests {
     }
 
     /// A reader that returns 0 once `data` is used up and counts its calls; more than `cap` calls
-    /// panic, so a retry loop ends the test instead of hanging it. Spec: no spec clause (XDR-READ-EOF).
+    /// panic, so a retry loop ends the test instead of hanging it. Spec: no spec clause.
     fn bounded(data: Vec<u8>, calls: &core::cell::Cell<usize>) -> impl FnMut(&mut [u8]) -> i64 + '_ {
         let mut off = 0;
         move |buf: &mut [u8]| {
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn zero_read_ends_record_start_header_and_data() {
-        // no spec clause (XDR-READ-EOF): at the start of a record.
+        // no spec clause: at the start of a record.
         let calls = core::cell::Cell::new(0);
         let mut r = bounded(vec![], &calls);
         let mut s = RecStream::new(0, 0).unwrap();
