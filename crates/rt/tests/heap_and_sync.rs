@@ -2414,12 +2414,12 @@ fn multi_segment_multi_thread_churn_with_remote_frees_and_park() {
     let pages = FakePages::new();
     let alloc = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
 
-    // 1. Emptying a non-current slab while K_QUICK points into it must clear K_QUICK so that a
-    // later thread adopting that slab for another class never collides with stale K_QUICK.
+    // 1. Emptying a non-current slab while K_REUSE points into it must clear K_REUSE so that a
+    // later thread adopting that slab for another class never collides with stale K_REUSE.
     pages.thread.set(0);
     let slab_a: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
     let slab_b: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
-    // Free slab_a[1] first so K_QUICK targets index 1 (whose bit remains 0 when thread 1 allocates
+    // Free slab_a[1] first so K_REUSE targets index 1 (whose bit remains 0 when thread 1 allocates
     // only index 0 of slab_a for class 960 B).
     heap.free(&CSys, &pages, slab_a[1]).unwrap();
     heap.free(&CSys, &pages, slab_a[0]).unwrap();
@@ -2433,7 +2433,7 @@ fn multi_segment_multi_thread_churn_with_remote_frees_and_park() {
     // Thread 0 allocates 1024 B (slab_b is full): must NOT return stale slab_a[0].
     pages.thread.set(0);
     let fresh = alloc(1024);
-    assert_ne!(fresh.addr, other_cls.addr, "stale K_QUICK must not alias another thread's slab");
+    assert_ne!(fresh.addr, other_cls.addr, "stale K_REUSE must not alias another thread's slab");
     assert_eq!(heap.usable(&CSys, &pages, other_cls.addr), Ok(960));
     assert_eq!(heap.usable(&CSys, &pages, fresh.addr), Ok(1024));
     heap.free(&CSys, &pages, fresh.addr).unwrap();
@@ -2444,7 +2444,7 @@ fn multi_segment_multi_thread_churn_with_remote_frees_and_park() {
     heap.free(&CSys, &pages, other_cls.addr).unwrap();
     heap.park(&CSys, &pages);
 
-    // 2. Parking a thread while K_QUICK holds the sole freed block of an unlisted slab must flush
+    // 2. Parking a thread while K_REUSE holds the sole freed block of an unlisted slab must flush
     // that slab onto K_PARTIAL so the next thread adopting the cache reuses it before mapping.
     pages.thread.set(2);
     let w_a: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
@@ -2458,7 +2458,7 @@ fn multi_segment_multi_thread_churn_with_remote_frees_and_park() {
     pages.thread.set(3);
     let reused = alloc(1024).addr;
     assert_eq!(heap.own_cache_id(&pages), parked_id, "thread 3 took over parked cache");
-    assert_eq!(reused, w_a[7], "park flushed unlisted K_QUICK slab onto K_PARTIAL");
+    assert_eq!(reused, w_a[7], "park flushed unlisted K_REUSE slab onto K_PARTIAL");
     for &p in w_a.iter().chain(&w_b) {
         heap.free(&CSys, &pages, p).unwrap();
     }

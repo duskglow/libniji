@@ -372,7 +372,7 @@ const _: () = assert!(SLAB / ALIGN <= 0xffff);
 const K_END: usize = 6;
 /// A freed block of a non-current slab owned by this cache, ready for direct reuse without
 /// switching current slabs (0 for none).
-const K_QUICK: usize = 7;
+const K_REUSE: usize = 7;
 /// Bitmap words per `K_FREE` bit: 64 bits cover a whole bitmap.
 const GROUP_SHIFT: u32 = 2;
 const _: () = assert!(BITMAP_WORDS >> GROUP_SHIFT <= 64);
@@ -789,9 +789,9 @@ fn slab_hint(addr: usize) -> usize {
 
 /// Where a live block sits.
 enum Loc {
-    /// In a slab: (slab id, its local bitmap's address, class, index in the slab, the slab's index in
+    /// In a slab: (its local bitmap's address, class, index in the slab, the slab's index in
     /// its segment).
-    Small(u64, usize, usize, usize, usize),
+    Small(usize, usize, usize, usize),
     /// Not in a segment: a large block, if any.
     Large,
 }
@@ -1849,8 +1849,8 @@ impl Heap {
         k.set_class(c, K_CUR, s + 1);
         k.set_class(c, K_REC, w64(base + bits_off(w)));
         k.set_class(c, K_BASE, w64(slab_base));
-        if k.class(c, K_QUICK) & !(SLAB64 - 1) == w64(slab_base) {
-            k.set_class(c, K_QUICK, 0);
+        if k.class(c, K_REUSE) & !(SLAB64 - 1) == w64(slab_base) {
+            k.set_class(c, K_REUSE, 0);
         }
         // The search stops at the slab's touched frontier, at least its first word.
         let words = blocks(c).div_ceil(64);
@@ -1906,14 +1906,14 @@ impl Heap {
         head[R_DESC].store((w64(c) + 1) | (MAGIC[c] << 8) | (w64(CLASSES[c]) << 45), Release);
     }
 
-    /// Reuse the freed block cached in `K_QUICK` for class `c` without switching current slabs.
+    /// Reuse the freed block cached in `K_REUSE` for class `c` without switching current slabs.
     #[inline(never)]
-    fn take_quick<P: Pages>(pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
-        let addr = uz(k.class(c, K_QUICK));
+    fn take_reuse<P: Pages>(pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
+        let addr = uz(k.class(c, K_REUSE));
         if addr == 0 {
             return None;
         }
-        k.set_class(c, K_QUICK, 0);
+        k.set_class(c, K_REUSE, 0);
         let base = addr & !(SEG - 1);
         let within = addr - base - META;
         let si = within >> SLAB_SHIFT;
@@ -1939,10 +1939,10 @@ impl Heap {
         Some(Block { addr, usable: uz(csize), zeroed: false })
     }
 
-    /// Ensure a slab referenced only by `K_QUICK` is listed on `K_PARTIAL` before parking.
+    /// Ensure a slab referenced only by `K_REUSE` is listed on `K_PARTIAL` before parking.
     #[cold]
     #[inline(never)]
-    fn flush_quick<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, addr: usize) {
+    fn flush_reuse<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, addr: usize) {
         let base = addr & !(SEG - 1);
         let si = (addr - base - META) >> SLAB_SHIFT;
         let head = pages.words(base + HEADS + si * HEAD_WORDS * 8, HEAD_WORDS);
@@ -1964,9 +1964,9 @@ impl Heap {
             {
                 return Some(b);
             }
-            if k.class(c, K_QUICK) != 0
+            if k.class(c, K_REUSE) != 0
                 && (cur == 0 || uz(k.class(c, K_END)) >= blocks(c).div_ceil(64))
-                && let Some(b) = Self::take_quick(pages.general(), k, c)
+                && let Some(b) = Self::take_reuse(pages.general(), k, c)
             {
                 return Some(b);
             }
@@ -2062,10 +2062,10 @@ impl Heap {
     fn cool<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, budget: usize) -> bool {
         let (mut left, mut warm) = (budget, false);
         for c in 0..NCLASSES {
-            let q = uz(k.class(c, K_QUICK));
+            let q = uz(k.class(c, K_REUSE));
             if q != 0 {
-                k.set_class(c, K_QUICK, 0);
-                self.flush_quick(pages, k, c, q);
+                k.set_class(c, K_REUSE, 0);
+                self.flush_reuse(pages, k, c, q);
             }
             let Some(s) = k.class(c, K_CUR).checked_sub(1) else { continue };
             if Self::live_bits(k, self.record(pages, s), c) == 0 && Self::touched(k, c) <= left {
@@ -2100,16 +2100,11 @@ impl Heap {
             if size & (align.max(ALIGN) - 1) != 0 {
                 continue;
             }
-            if k.class(d, K_PARTIAL) & LINK_MASK == 0 && k.class(d, K_QUICK) == 0 {
+            if k.class(d, K_PARTIAL) & LINK_MASK == 0 && k.class(d, K_REUSE) == 0 {
                 continue;
             }
             if k.class(d, K_CUR) != 0
                 && let Some(b) = Self::take_current(pages, k, d)
-            {
-                return Some(b);
-            }
-            if k.class(d, K_QUICK) != 0
-                && let Some(b) = Self::take_quick(pages.general(), k, d)
             {
                 return Some(b);
             }
@@ -2132,6 +2127,11 @@ impl Heap {
                 if let Some(b) = Self::take_current(pages, k, d) {
                     return Some(b);
                 }
+            }
+            if k.class(d, K_REUSE) != 0
+                && let Some(b) = Self::take_reuse(pages.general(), k, d)
+            {
+                return Some(b);
             }
         }
         None
@@ -2297,9 +2297,9 @@ impl Heap {
         }
         let listed = head[R_LINKS].load(Relaxed) & LISTED != 0;
         if used == 0 && head[R_REMOTE].load(Acquire) == 0 {
-            let q = k.class(c, K_QUICK);
+            let q = k.class(c, K_REUSE);
             if q != 0 && (q & !(SLAB64 - 1)) == w64(self.slab_base(pages, s)) {
-                k.set_class(c, K_QUICK, 0);
+                k.set_class(c, K_REUSE, 0);
             }
             if listed {
                 self.unlist(pages, k, c, s);
@@ -2436,8 +2436,8 @@ impl Heap {
                 return Some(Block { addr: uz(base) + i * CLASSES[c], usable: CLASSES[c], zeroed: false });
             }
         }
-        if k.class(c, K_QUICK) != 0 && (cur == 0 || uz(k.class(c, K_END)) >= blocks(c).div_ceil(64)) {
-            return Self::take_quick(pages.general(), &k, c);
+        if k.class(c, K_REUSE) != 0 && (cur == 0 || uz(k.class(c, K_END)) >= blocks(c).div_ceil(64)) {
+            return Self::take_reuse(pages.general(), &k, c);
         }
         None
     }
@@ -2522,11 +2522,11 @@ impl Heap {
     /// [`Heap::locate`] for an address inside the registered segment `idx` at `base`.
     #[inline]
     fn locate_in<P: Pages>(pages: &P, idx: usize, base: usize, addr: usize) -> Result<Loc, Misuse> {
-        let Some((slab, class, q, i)) = Self::block_in(pages, idx, base, addr)? else { return Ok(Loc::Large) };
+        let Some((_, class, q, i)) = Self::block_in(pages, idx, base, addr)? else { return Ok(Loc::Large) };
         // The slot is written before the descriptor (`place_bits`, `adopt`), so the acquire in
         // `block_in` covers it.
         let ra = base + bits_off(pages.words(base + HEADS + i * HEAD_WORDS * 8 + R_BITS * 8, 1)[0].load(Relaxed));
-        Ok(Loc::Small(slab, ra, class, q, i))
+        Ok(Loc::Small(ra, class, q, i))
     }
 
     /// The small block at `addr` inside the registered segment `idx` at `base`, from its slab's
@@ -2709,21 +2709,21 @@ impl Heap {
             let used = (uw & USED_MASK) - 1;
             head[R_USED].store(((uw & !USED_MASK) | Self::used_group_bit(j, c)) | used, Relaxed);
             if used == 0 {
-                if k.class(c, K_QUICK) & !(SLAB64 - 1) == w64(addr & !(SLAB - 1)) {
-                    k.set_class(c, K_QUICK, 0);
+                if k.class(c, K_REUSE) & !(SLAB64 - 1) == w64(addr & !(SLAB - 1)) {
+                    k.set_class(c, K_REUSE, 0);
                 }
                 self.after_free_empty(sys, pages, &k, c, s, head);
             } else if head[R_LINKS].load(Relaxed) & LISTED == 0 {
-                if k.class(c, K_QUICK) == 0 && used + 1 == w64(blocks(c)) {
-                    k.set_class(c, K_QUICK, w64(addr));
+                if k.class(c, K_REUSE) == 0 && used + 1 == w64(blocks(c)) {
+                    k.set_class(c, K_REUSE, w64(addr));
                     if k.class(c, K_PARTIAL) & LINK_MASK == 0 {
                         Self::set_spill_hint(&k, c);
                     }
                 } else {
                     self.list_head(pages, &k, c, s, head);
                 }
-            } else if k.class(c, K_QUICK) == 0 {
-                k.set_class(c, K_QUICK, w64(addr));
+            } else if k.class(c, K_REUSE) == 0 {
+                k.set_class(c, K_REUSE, w64(addr));
             }
             Ok(())
         } else {
@@ -2794,7 +2794,7 @@ impl Heap {
     /// Usable bytes of the live block at `addr` (`malloc_usable_size`).
     pub fn usable<S: Sys, P: Pages>(&self, _sys: &S, pages: &P, addr: usize) -> Result<usize, Misuse> {
         match self.locate(pages, addr)? {
-            Loc::Small(_, ra, class, i, si) => {
+            Loc::Small(ra, class, i, si) => {
                 if Self::is_live(Self::rec_at(pages, ra, si), i) { Ok(CLASSES[class]) } else { Err(Misuse::DoubleFree) }
             }
             Loc::Large => {
@@ -2973,7 +2973,7 @@ impl Heap {
             return Ok(None);
         }
         let (usable, secure) = match self.locate(pages, addr)? {
-            Loc::Small(_, ra, class, i, si) => {
+            Loc::Small(ra, class, i, si) => {
                 if !Self::is_live(Self::rec_at(pages, ra, si), i) {
                     return Err(Misuse::DoubleFree);
                 }
