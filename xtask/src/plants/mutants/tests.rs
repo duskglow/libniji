@@ -44,7 +44,7 @@ fn the_diff_filter_keeps_every_changed_rust_source_and_only_those() {
     assert_eq!(keep_path("crates/core/src/unicode/tables.rs", text("crates/core/src/unicode/tables.rs")), Some("a generated file"));
 }
 
-/// The outcome lines cargo-mutants 27.1.0 writes (TOOLING-EVAL's unwind run).
+/// Parses the outcome lines cargo-mutants 27.1.0 writes.
 #[test]
 fn an_outcome_line_gives_file_line_and_operator() {
     assert_eq!(parse_mutant("crates/rt/src/unwind.rs:398:32: replace match guard at == addr with false in Object<'a>::cie_kept"), Some(Mutant { file: "crates/rt/src/unwind.rs".into(), line: 398, what: "replace match guard at == addr with false in Object<'a>::cie_kept".into() }));

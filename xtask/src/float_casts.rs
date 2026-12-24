@@ -3,8 +3,8 @@
 //! why its operand is in the target's range. On x86-64 before AVX-512 such a cast is a signed
 //! conversion (`cvttsd2si` / `cvttss2si`; `as u64` adds a second one on `x − 2^63`): an operand
 //! outside the signed range (or a NaN) raises invalid in hardware, which the math envelope must
-//! then clear with an MXCSR write, a serialising instruction on every call (LIBM-INVALID-CONVERT-SCAN:
-//! the long double arc kernels paid it on every `asinl` / `acosl`). Values that may reach `2^63`
+//! then clear with an MXCSR write, a serialising instruction on every call (for example, an unchecked
+//! cast in the long double arc kernels would hit every `asinl` / `acosl`). Values that may reach `2^63`
 //! go through the bits instead (`wide_int::arc::big_u64`).
 //!
 //! The casts are found by type, not by text: clippy's `cast_possible_truncation` and

@@ -1,4 +1,4 @@
-//! `cargo xtask bench --stage <out.tar>` and `./xtask-bin bench --no-build --staged` (XTASK-BENCH-STAGE).
+//! `cargo xtask bench --stage <out.tar>` and `./xtask-bin bench --no-build --staged`.
 //!
 //! Timing hosts have no compiler, so a timing run measures a tree built elsewhere. `--stage` writes that tree as
 //! one tarball: the workspace `Cargo.toml` and `xtask/Cargo.toml` (so the root is found from the unpacked
@@ -12,9 +12,9 @@
 //! product look older than its sources), never asks git or the build host's path, and prints the manifest's
 //! commit in its header. A product that does not match is refused.
 //!
-//! XTASK-BENCH-OUTPUTS: the run tables of the build host (`counters.tsv`, `bench_times.tsv`, ...) are not staged,
-//! and a run in a staged tree writes its tables to `bench-out/` at the staged root (`bench::out_dir`), never into
-//! the products, so the same unpacked tree runs any number of times.
+//! The run tables of the build host (`counters.tsv`, `bench_times.tsv`, ...) are not staged, and a run in a
+//! staged tree writes its tables to `bench-out/` at the staged root (`bench::out_dir`), never into the products,
+//! so the same unpacked tree can be run any number of times.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ use crate::sha256::{sha256_files, sha256_text};
 
 /// The manifest's name, at the root of the staged tree.
 pub(crate) const MANIFEST: &str = "bench-stage.manifest";
-/// XTASK-BENCH-OUTPUTS: where a staged tree's runs write their outputs (relative to the staged root).
+/// Where a staged tree's runs write their outputs (relative to the staged root).
 pub(crate) const STAGED_OUT: &str = "bench-out";
 /// The tables a bench run writes (besides `counters-<bench>.tsv` and `<bench>.compare.tsv`): outputs, never
 /// products, so `bench --stage` leaves them out of the tarball.
@@ -116,7 +116,7 @@ fn commit_of(root: &Path) -> String {
 /// selection measures (`target/release/examples/<name>`), `xtask_exe` the binary staged as `xtask-bin`.
 pub(crate) fn write_stage(root: &Path, out: &Path, rust_benches: &[&str], xtask_exe: &Path) -> Result<Manifest, String> {
     let mut products = files_below(root, "target/niji", Some(STRESS_DIR));
-    // XTASK-BENCH-OUTPUTS: the tables of earlier runs on the build host are outputs, not products: never staged
+    // Tables from earlier runs on the build host are outputs, not products, so never stage them
     // (a staged run writes its own into `bench-out/`, outside the products).
     products.retain(|p| !p.strip_prefix("target/niji/bench/").is_some_and(is_output));
     for b in rust_benches {
@@ -193,11 +193,9 @@ fn is_root(dir: &Path) -> bool {
     (dir.join("Cargo.toml").is_file() && dir.join("xtask/Cargo.toml").is_file()) || dir.join(MANIFEST).is_file()
 }
 
-/// XTASK-BENCH-COMPARE-STAGED: the tree to work on: the nearest ancestor of `cwd` (inclusive) that `is_root`, so a
-/// copied tree (TOOLS-10) or an unpacked staged tree acts on itself; else `built` (the build-time workspace root)
-/// if it is one. Neither: an error naming `cwd`, never a directory that does not exist (a staged tree unpacked
-/// without its `Cargo.toml` and manifest used to fall back to the build host's path, so every bench name was
-/// "not a benchmark" with an empty list).
+/// Resolves the tree to work on: the nearest ancestor of `cwd` (inclusive) matching `is_root`, so a copied tree
+/// or unpacked staged tree acts on itself; otherwise `built` (the build-time workspace root) if it is a root.
+/// If neither is a root, returns an error naming `cwd` instead of falling back to a nonexistent build-host path.
 pub(crate) fn find_root(cwd: Option<&Path>, built: &Path) -> Result<PathBuf, String> {
     if let Some(r) = cwd.and_then(|d| d.ancestors().find(|a| is_root(a))) {
         return Ok(r.to_path_buf());
@@ -213,7 +211,7 @@ pub(crate) fn find_root(cwd: Option<&Path>, built: &Path) -> Result<PathBuf, Str
     ))
 }
 
-/// XTASK-BENCH-ROWS-BASE: where `--stage <out> --base <ref>` writes the base tree: `<stem>.base.tar` next to `out`.
+/// Where `--stage <out> --base <ref>` writes the base tree: `<stem>.base.tar` next to `out`.
 pub(crate) fn base_out(out: &Path) -> PathBuf {
     let stem = out.file_stem().and_then(|n| n.to_str()).unwrap_or("stage");
     out.with_file_name(format!("{stem}.base.tar"))
@@ -238,9 +236,9 @@ pub(crate) fn base_worktree_dir(root: &Path) -> PathBuf {
     root.join("target/bench-base").join(std::process::id().to_string())
 }
 
-/// XTASK-BENCH-ROWS-BASE: `bench --stage <out> --base <ref>`: checks `<ref>` out as a temporary detached worktree
-/// below `root/target`, runs `build` in it (which must stage that tree to `base_out`), and returns the base tree's
-/// manifest read back from `base_out`. The worktree is removed afterwards whether `build` succeeded or not.
+/// Implements `bench --stage <out> --base <ref>`: checks `<ref>` out as a temporary detached worktree below
+/// `root/target`, runs `build` in it (staging that tree to `base_out`), and returns the base tree's manifest
+/// read back from `base_out`. Removes the worktree afterwards whether `build` succeeded or not.
 pub(crate) fn stage_base(root: &Path, rf: &str, base_out: &Path, build: impl FnOnce(&Path) -> Result<(), String>) -> Result<Manifest, String> {
     let o = Command::new("git").arg("-C").arg(root).args(["rev-parse", "--verify", "--quiet"]).arg(format!("{rf}^{{commit}}")).output().map_err(|e| format!("--base: git: {e}"))?;
     let sha = String::from_utf8_lossy(&o.stdout).trim().to_string();
@@ -290,9 +288,9 @@ mod tests {
         a.iter().map(|s| s.to_string()).collect()
     }
 
-    // XTASK-BENCH-STAGE: no spec clause (developer tooling). A staged tree, unpacked elsewhere with its sources
-    // made newer than its products, runs a `--no-build` row (the mtime checks refuse it without the manifest);
-    // a product changed after staging is refused by its hash; `--staged` without a manifest is refused.
+    // no spec clause (developer tooling): a staged tree unpacked elsewhere with sources newer than its products
+    // runs a `--no-build` row (mtime checks refuse it without the manifest); a product modified after staging
+    // is refused by hash; `--staged` without a manifest is refused.
     #[test]
     fn staged_tree_runs_without_mtimes_and_refuses_a_changed_product() {
         let _run = crate::bench::RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -371,9 +369,9 @@ mod tests {
         m
     }
 
-    // XTASK-BENCH-OUTPUTS: no spec clause (developer tooling). The tables an earlier run left on the build host are
-    // not staged; two staged runs of the same unpacked tree both succeed, write their tables to `bench-out/`, and
-    // leave every staged file as unpacked (no file changed, none added); the refusal of a changed tree stays.
+    // no spec clause (developer tooling): tables left by an earlier run on the build host are not staged; two
+    // staged runs of the same unpacked tree both succeed, write outputs to `bench-out/`, and leave every staged
+    // file untouched; modified staged trees are still refused.
     #[test]
     fn a_staged_tree_runs_twice_and_its_files_stay_as_unpacked() {
         let _run = crate::bench::RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -417,10 +415,9 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    // XTASK-BENCH-COMPARE-STAGED: no spec clause (developer tooling). The root is found from inside an unpacked staged
-    // tree (by its manifest alone too); `bench --compare --no-build` there measures a real bench name, refuses an
-    // unknown one listing the staged names and their directory, and refuses a product changed after staging. A tree
-    // with neither manifest nor Cargo.toml is no root: an error naming it, or the build-time root if that is one.
+    // no spec clause (developer tooling): root discovery works inside an unpacked staged tree (by manifest alone
+    // too); `bench --compare --no-build` measures a real bench, refuses an unknown name listing the staged names
+    // and directory, and refuses a modified product; a tree with neither manifest nor Cargo.toml is rejected.
     #[test]
     fn compare_in_a_staged_tree_finds_its_root_and_benches() {
         let _run = crate::bench::RUN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -438,7 +435,7 @@ mod tests {
         }
         write(&src.join("target/niji/libc.a"), "!<arch>\n");
         write(&src.join("target/niji/.profile"), "release\n");
-        // BENCH-COMPARE-LIBC: a libniji dynamic program too (a script: no interpreter to check, so it runs)
+        // Include a libniji dynamic program too (a script has no ELF interpreter to check, so it runs).
         for (suffix, ns) in [("", 5), (".host-dynamic", 4), (".niji-dynamic", 6)] {
             let exe = src.join(format!("target/niji/bench/cbench_stagecmp{suffix}"));
             write(&exe, &format!("#!/bin/sh\nprintf 'row\\t{ns}\\n'\n"));
@@ -464,7 +461,7 @@ mod tests {
         compare(&["cbench_stagecmp"]).unwrap();
         let table = fs::read_to_string(dst.join(super::STAGED_OUT).join("cbench_stagecmp.compare.tsv")).unwrap();
         assert!(table.lines().any(|l| l.starts_with("row\t")), "{table}");
-        // BENCH-COMPARE-LIBC: the dynamic build's median and its ratio over glibc (dynamic) in both tables
+        // Check the dynamic build's median and its ratio over glibc (dynamic) in both tables.
         let col = |text: &str, h: &str| {
             let mut l = text.lines();
             let i = l.next().unwrap().split('\t').position(|c| c == h).unwrap_or_else(|| panic!("no {h}: {text}"));
@@ -494,8 +491,8 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    // XTASK-BENCH-STAGE: no spec clause (developer tooling). The manifest reads back what it wrote and refuses
-    // malformed lines and paths that leave the tree.
+    // no spec clause (developer tooling): the manifest round-trips cleanly and refuses malformed lines and paths
+    // that escape the tree.
     fn git(dir: &Path, a: &[&str]) -> String {
         let o = Command::new("git").arg("-C").arg(dir).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(a).output().unwrap();
         assert!(o.status.success(), "git {a:?}: {}", String::from_utf8_lossy(&o.stderr));
@@ -525,9 +522,8 @@ mod tests {
         git(root, &["worktree", "list", "--porcelain"]).lines().filter(|l| l.starts_with("worktree ")).count()
     }
 
-    // XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). `--stage --base <ref>` stages a second tree from
-    // `<ref>` next to the current one; the two manifests record their own commits (they differ), and the temporary
-    // worktree is gone afterwards.
+    // no spec clause (developer tooling): `--stage --base <ref>` stages a second tree from `<ref>` next to the
+    // current one; each manifest records its own commit, and the temporary worktree is removed afterwards.
     #[test]
     fn stage_base_stages_two_trees_with_their_commits_and_cleans_up() {
         let (root, a, b) = two_commit_repo("ok");
@@ -554,8 +550,8 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    // XTASK-BENCH-ROWS-BASE: no spec clause (developer tooling). A failing base build, a build that stages nothing
-    // and an unknown ref are errors, and no worktree is left behind.
+    // no spec clause (developer tooling): a failing base build, a build that stages nothing, and an unknown ref
+    // all return errors and leave no worktree behind.
     #[test]
     fn stage_base_cleans_up_on_failure() {
         let (root, _, _) = two_commit_repo("fail");

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The stress profiles of `bench --stress` (STRESS-ENV-AUDIT): advisory runs that put the benchmark in a
+/// The stress profiles of `bench --stress`: advisory runs that put the benchmark in a
 /// large, realistic environment instead of the small fixed one, to find costs that only stay low because
 /// the test environment is small. Each is fixed and reproducible, needs no root and touches no system file:
 /// - `env`: 2,000 extra variables of 132 bytes each (about 258 KiB) named `AAA_STRESS_nnnn`, which sort
@@ -11,7 +11,7 @@ use super::*;
 /// - `fds`: 10,000 open descriptors (3 to 10002, all `/dev/null`, soft `RLIMIT_NOFILE` 16384), so the
 ///   benchmark's own descriptors are numbered above 10,000 (bash opens them; it may reorder the variables).
 ///
-/// - `deep` (STRESS-ENV-AUDIT-2): `CBENCH_STRESS_DEPTH=64`: cbench_fstree builds its tree 64 directories
+/// - `deep`: `CBENCH_STRESS_DEPTH=64`: cbench_fstree builds its tree 64 directories
 ///   (32-byte names, about 2 KiB of path) below its scratch directory;
 /// - `threads`: `CBENCH_STRESS_THREADS=64` (or the caller's `CBENCH_STRESS_THREADS`, a positive number): that many idle
 ///   threads, started before main (`bench/c/cbench_stress.h`);
@@ -150,8 +150,8 @@ pub(super) fn build_locale_archive(dir: &Path) -> Result<(), String> {
 }
 
 /// The `threads` profile's thread count: [`STRESS_THREADS`], or `CBENCH_STRESS_THREADS` from the
-/// caller's environment when it holds a positive number (STDIO-MT-FPUTS-2: a cost curve over the
-/// thread count; the benchmark's own environment is cleared, so the caller's value never reached it).
+/// caller's environment when it holds a positive number (allowing a cost curve over the thread count
+/// even though the benchmark's own environment is cleared).
 pub(super) fn stress_threads() -> usize {
     std::env::var("CBENCH_STRESS_THREADS").ok().and_then(|v| v.parse().ok()).filter(|&n| n > 0).unwrap_or(STRESS_THREADS)
 }
@@ -179,13 +179,13 @@ pub(super) fn stress_command_in(dir: &Path, name: &str, exe: &Path, stress: &[St
     } else {
         Command::new(exe)
     };
-    // BENCH-FIXED-ENV: the benchmark sees only `BENCH_ENV`, never the caller's environment (build-tree
-    // paths in it moved the environment-sensitive instruction counts with the directory a job ran from).
-    // The same command runs the libniji and the host (glibc) side, so the comparison stays fair.
+    // The benchmark sees only `BENCH_ENV`, never the caller's environment (build-tree paths would shift
+    // environment-sensitive instruction counts depending on the working directory). The same command runs
+    // both the libniji and host (glibc) sides, keeping the comparison fair.
     c.env_clear();
     c.envs(BENCH_ENV);
-    // BENCH-TUNABLES: the one caller setting that is passed on (`--tunables <value>`, or the caller's own
-    // GLIBC_TUNABLES, `resolve_tunables`, D-X.39): both sides read it, so a forced dispatch level is the same.
+    // The one caller setting passed through (`--tunables <value>`, or the caller's own `GLIBC_TUNABLES` via
+    // `resolve_tunables`, D-X.39): both sides read it, so a forced dispatch level matches.
     if let Some(t) = tunables {
         c.env("GLIBC_TUNABLES", t);
     }
@@ -211,7 +211,7 @@ pub(super) fn stress_command_in(dir: &Path, name: &str, exe: &Path, stress: &[St
         c.env("CBENCH_STRESS_USER", format!("stress{:05}", STRESS_NAMES - 1));
         c.env("CBENCH_STRESS_GROUP", format!("stressg{:05}", STRESS_NAMES - 1));
     }
-    // A targeted bench (BENCH-AFF): the binary times only these rows (`bench/c/cbench_rows.h`).
+    // In a targeted bench, the binary times only these rows (`bench/c/cbench_rows.h`).
     if let Some(list) = ROW_ENV.get().and_then(|m| m.get(name)) {
         c.env("CBENCH_ROWS", list);
     }

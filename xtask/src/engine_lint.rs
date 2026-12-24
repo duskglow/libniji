@@ -1,5 +1,5 @@
-//! One engine per grammar (EFFICIENT-BY-CONSTRUCTION pillar 2, docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md
-//! section 4): the two rules of the waste lint family that keep a second engine out, run in the `purity` step of
+//! One engine per grammar: the two rules of the waste lint family that keep a second engine out,
+//! run in the `purity` step of
 //! `cargo xtask static` and precheck. Their rows live in the family's one allow-list, [`waste::SITES`], as
 //! `file<TAB>function<TAB>kind<TAB>reason` lines, matched as a multiset on file, function and kind:
 //!
@@ -13,7 +13,7 @@
 //!
 //! Code built only into the unit tests or the self-test build is exempt, as in the waste lint ([`waste::production`]).
 //! A row's reason starts with one of [`REASONS`]: `two-phase-design` only for a tier of libm (`crates/math/`, whose
-//! fast and accurate phases are its design, LIBM-DESIGN-ANALYSIS); `LOCAL(<reason>)` for a documented local fix (the
+//! fast and accurate phases are its design); `LOCAL(<reason>)` for a documented local fix (the
 //! same mark at the site, the why in the handoff); `Legacy` only for the baseline taken when the rules landed, whose
 //! count per kind may only fall ([`LEGACY_ROWS`]: lowered with the rows it counts).
 //!

@@ -6,7 +6,7 @@
 //!   includes first defines those names as macros of their values (`<linux/mount.h>`'s `MS_*`); `@@emit` then
 //!   declares the enumeration with every member and the macros naming them, so the names have the enumeration's
 //!   type in C++ in either include order: a kernel header included after this one is not read again (its include
-//!   guard). HEADERS-ENUM-FOLLOWUPS.
+//!   guard).
 use super::super::{Gen, Marker, Slice};
 
 pub(super) const SLICE: Slice = Slice { markers: &[Marker { name: "@@replace-macros", run: replace_macros }], inline: &[], linked_elsewhere: &[] };

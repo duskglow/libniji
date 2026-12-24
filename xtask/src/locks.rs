@@ -1,4 +1,4 @@
-//! `cargo xtask locks`: the tracked `Cargo.lock` files stay fresh (FUZZ-LOCK-FRESH).
+//! `cargo xtask locks`: the tracked `Cargo.lock` files stay fresh.
 //!
 //! The repository has three workspaces, each with a tracked lock file: the main one (`Cargo.lock`),
 //! the product workspace (`crates/Cargo.lock`) and the fuzz harnesses (`fuzz/Cargo.lock`, built
@@ -119,7 +119,7 @@ mod tests {
         assert_eq!(metadata(stable(), &manifest, false).unwrap(), None, "the first resolution writes the lock");
         assert!(check_one(stable(), &manifest, "Cargo.lock").is_ok(), "a fresh lock passes");
         let fresh = fs::read_to_string(&lock).unwrap();
-        // the manifest gains a path dependency the lock does not list (the FUZZ-LOCK-FRESH case)
+        // the manifest gains a path dependency the lock does not list
         write(&manifest, &format!("[workspace]\nmembers = [\".\"]\n\n{}", pkg("a", "b = { path = \"b\" }\nc = { path = \"c\" }\n")));
         let err = check_one(stable(), &manifest, "Cargo.lock").expect_err("a stale lock must fail the check");
         assert!(err.contains("Cargo.lock: the lock file is stale"), "{err}");

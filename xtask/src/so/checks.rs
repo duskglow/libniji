@@ -108,7 +108,7 @@ pub fn start_object_errors(readelf: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// SL-CRT: the start files with no `_start`, each `csys/start/<name>.S` assembled alone into
+/// The start files with no `_start`, each `csys/start/<name>.S` assembled alone into
 /// `target/niji/niji-<name>.o` (installed as `<name>.o`), and niji-gcc's `niji-unwinder.o`
 /// (the program's own unwinder offered to the C library, D-22.24; installed under that name).
 pub(super) const START_FILES: [&str; 4] = ["crti", "crtn", "Mcrt1", "unwinder"];
@@ -126,7 +126,7 @@ pub(super) fn defined(path: &Path) -> Result<BTreeSet<String>, String> {
 }
 
 /// Every generated compat version exported by `so` as `name@VERSION`, and no compat version that
-/// `spec/abi/versions.tsv` lacks for `lib` (LG-1; `libm.so.6`: LG-4). The number of compat versions.
+/// `spec/abi/versions.tsv` lacks for `lib`. Returns the number of compat versions.
 /// `libc.so.6`'s only other non-default exports are the opt-in's registered pairs
 /// ([`owner_registered`]); [`take_owner_node`] checks that each of them is exported, non-default.
 pub(super) fn check_compat_exports(root: &Path, so: &Path, lib: &str, compat: &[crate::compat::Entry]) -> Result<usize, String> {
@@ -244,8 +244,7 @@ pub(super) fn static_unwinder_member(root: &Path, archive: &Path, work: &Path) -
     Ok(())
 }
 
-/// The source of libc.a's `realloc` member (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296)
-/// and the member made from it.
+/// The source of libc.a's `realloc` member (D-X.225) and the member made from it.
 pub(super) const REALLOC_SRC: &str = "csys/src/machine/realloc.S";
 pub(super) const REALLOC_MEMBER: &str = "niji-realloc.o";
 /// The absolute symbol [`REALLOC_MEMBER`] defines and libc.so.6's link defines too: the routing word's
@@ -350,13 +349,12 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
     Ok(())
 }
 
-/// LAYOUT-RO-STABLE (D-X.143): the linker-script fragment both libc links add. GNU ld's default script puts
-/// `.rodata1` (the start-up read-only group, 64 KiB aligned) after `.rodata`, so the gap ahead of the group
-/// followed the text's size, and the linker starts a new segment where a gap holds a whole page: one or two
-/// read-only PT_LOADs by the text's size (DYN-START-BISECT-1120: two cost each dynamic start about 1,250
-/// user instructions, the loader's extra mapping). Placed first, the group leads the read-only data, after the
-/// zero lead that starts the segment, and `.rodata` follows it without a gap.
-/// VALGRIND-DBG-RODATA (D-X.150): the group's output section is [`LIBC_SO_STARTUP_RO`], not `.rodata1`.
+/// D-X.143: the linker-script fragment both libc links add. GNU ld's default script puts `.rodata1`
+/// (the start-up read-only group, 64 KiB aligned) after `.rodata`, which makes the gap ahead of the
+/// group depend on text size and can split read-only data into two PT_LOADs (costing extra loader
+/// mappings at each dynamic start). Placed first, the group leads the read-only data after the zero
+/// lead that starts the segment, and `.rodata` follows it without a gap.
+/// D-X.150: the group's output section is [`LIBC_SO_STARTUP_RO`], not `.rodata1`.
 /// D-X.288: the read-only segment starts on the text's next page with [`RO_LEAD`] up to the group's
 /// alignment, so no reserved page between them is left unmapped.
 pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .niji_ro_lead ALIGN(CONSTANT (MAXPAGESIZE)) : { KEEP(*(.niji_ro_lead)) . = ALIGN(ALIGNOF(.startup_ro)); }\n  .startup_ro : { *(.rodata1) }\n}\nINSERT BEFORE .rodata;\n";
@@ -440,16 +438,16 @@ pub fn segment_gap_errors(phdrs: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// VALGRIND-DBG-RODATA (D-X.150, GitHub issue #13): the output section of libc.so.6's start-up read-only group
-/// (the archive's `.rodata1` input sections, [`RODATA1_FIRST`]). Valgrind's ELF reader (3.24) takes the
-/// first section whose name starts with `.rodata` as the object's read-only data and, reading the object's
-/// separate debug file (libc6-dbg), asserts that the section named exactly `.rodata` there has that size:
-/// with `.rodata1` ahead of `.rodata` every valgrind tool aborted once libc6-dbg was installed. A name
-/// outside the `.rodata` prefix leaves `.rodata` the one such section; only the section header's name
+/// D-X.150: the output section of libc.so.6's start-up read-only group (the archive's `.rodata1`
+/// input sections, [`RODATA1_FIRST`]). Valgrind's ELF reader (3.24) takes the first section whose
+/// name starts with `.rodata` as the object's read-only data and, when reading a separate debug
+/// file (libc6-dbg), asserts that the section named exactly `.rodata` has that size; placing
+/// `.rodata1` ahead of `.rodata` aborts valgrind when libc6-dbg is installed. A name outside the
+/// `.rodata` prefix leaves `.rodata` as the only such section; only the section header's name
 /// changes (no loaded byte moves).
 pub const LIBC_SO_STARTUP_RO: &str = ".startup_ro";
 
-/// VALGRIND-DBG-RODATA (D-X.150): `so` has at most one section whose name starts with `.rodata`, and it is
+/// D-X.150: `so` has at most one section whose name starts with `.rodata`, and it is
 /// `.rodata` (what valgrind's reader needs of a shared object with a separate debug file, [`LIBC_SO_STARTUP_RO`]).
 pub(super) fn check_debug_reader_rodata(so: &Path) -> Result<(), String> {
     let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -488,19 +486,19 @@ pub fn debug_reader_rodata_errors(readelf: &str) -> Result<(), String> {
     }
 }
 
-/// DYN-START-RING: the linker-script fragment that puts libc.so.6's PLT after its text. GNU ld's default script
-/// puts `.plt` and `.plt.got` ahead of `.text` (64 KiB aligned: the window bins), so the gap between them
-/// followed the size of the read-only headers and tables before them, and where that gap held a whole page the
-/// linker started a second executable PT_LOAD (a few hundred bytes fewer symbols did it: one more program header
-/// and mapping per dynamic start, about +3.2k user instructions). After the text, the PLT follows it without a
-/// gap and `.text` starts the executable segment on its alignment (the gap is the one between segments).
+/// The linker-script fragment that puts libc.so.6's PLT after its text. GNU ld's default script
+/// puts `.plt` and `.plt.got` ahead of `.text` (64 KiB aligned for the window bins), making the gap
+/// between them depend on the size of preceding read-only tables; when that gap reaches a full page,
+/// the linker emits a second executable PT_LOAD (extra program header and mapping per dynamic
+/// start). Placed after `.text`, the PLT follows without a gap and `.text` starts the executable
+/// segment on its alignment.
 pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt) }\n  .plt.got : { *(.plt.got) }\n  .plt.sec : { *(.plt.sec) }\n}\nINSERT AFTER .text;\n";
 
-/// LDSO-NO-TAIL-ZERO (D-X.252): the linker-script fragment both libc.so.6 links add: `.data1` (the written start-up
-/// cluster, the last section with file bytes in the writable segment) padded with zero file bytes to its page end,
-/// so the writable PT_LOAD's file part ends on a page and `.bss` starts the next one. A loader zeroes the bytes
-/// from the file part's end to that page's end at every load, a memset whose length (0 to 4095 bytes, so its
-/// cost) followed the layout; with no such bytes it zeroes nothing. 4 KiB: the x86-64 page.
+/// D-X.252: the linker-script fragment both libc.so.6 links add: `.data1` (the written start-up
+/// cluster, the last section with file bytes in the writable segment) padded with zero file bytes
+/// to its page end, so the writable PT_LOAD's file part ends on a page and `.bss` starts the next
+/// one. Otherwise a loader zeroes the tail from the file part's end to the page end at every load,
+/// whose cost depends on layout; with no tail bytes it zeroes nothing. 4 KiB is the x86-64 page.
 /// D-X.1012: the copy-relocatable objects follow `.data1` in their own output sections, by alignment then name
 /// ([`super::copyreloc`]): those with file bytes end the file part on the page (the `ALIGN` leaves the section's
 /// alignment theirs), the zero-initialised ones start the zero part, before `.bss`. With no copy object holding
@@ -537,7 +535,7 @@ pub fn lbss_head_errors(sections: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// LDSO-NO-TAIL-ZERO: no PT_LOAD of `so` leaves the loader bytes to zero on its last file page ([`RW_FILE_TO_PAGE_END`]).
+/// Checks that no PT_LOAD of `so` leaves the loader bytes to zero on its last file page ([`RW_FILE_TO_PAGE_END`]).
 pub(super) fn check_rw_file_page_end(so: &Path) -> Result<(), String> {
     let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     rw_file_tail_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (RW_FILE_TO_PAGE_END in xtask so)", so.display()))
@@ -567,17 +565,15 @@ pub fn rw_file_tail_errors(phdrs: &str) -> Result<(), String> {
     if loads == 0 { Err("no PT_LOAD".into()) } else { Ok(()) }
 }
 
-/// LIBC-SELF-BIND (D-27.76, ruling #7401): the functions libc.so.6's own references leave preemptible. The
-/// link binds every other reference to a function the library defines to that definition (`--dynamic-list`
-/// with `--dynamic-list-data`: `-Bsymbolic-functions` with exceptions), so a start no longer looks up ~230 of
-/// the library's own names through the whole scope. These stay preemptible: the malloc family the GNU C Library
-/// manual lets a program replace ("Replacing malloc"), whose internal callers (strdup, fopen, every allocation
-/// the library hands to its caller) reach the program's definitions, as on the reference. Data stays
-/// preemptible as a whole (`--dynamic-list-data`): a program's COPY of `stdout`, `optind`, `__fpu_control` or
-/// any other exported object is the one the library uses. Per-family probes of the reference
-/// (conformance/c/x_self_bind.c) found no other function whose internal callers reach a program's definition.
-/// It is the static archive's list ([`INTERPOSABLE`], D-X.14), so the two links cannot disagree on which
-/// functions a program replaces.
+/// D-27.76: the functions libc.so.6's own references leave preemptible. The link binds every other
+/// reference to a function the library defines to that definition (`--dynamic-list` with
+/// `--dynamic-list-data`: `-Bsymbolic-functions` with exceptions), avoiding load-time lookups of
+/// internal calls through the global scope. The malloc family stays preemptible ("Replacing malloc"
+/// in the GNU C Library manual) so internal callers (`strdup`, `fopen`, etc.) reach a program's
+/// definitions, matching the reference. Data stays preemptible as a whole (`--dynamic-list-data`)
+/// so a program's COPY of `stdout`, `optind`, `__fpu_control`, or any other exported object is the
+/// one the library uses. This matches the static archive's list ([`INTERPOSABLE`], D-X.14) so both
+/// links agree on which functions a program can replace.
 pub const LIBC_PREEMPTIBLE: &[&str] = INTERPOSABLE;
 
 /// The `--dynamic-list` file of [`LIBC_PREEMPTIBLE`].
@@ -590,7 +586,7 @@ pub(super) fn libc_dynamic_list() -> String {
     s
 }
 
-/// LIBC-SELF-BIND: the symbolic relocations of `so` that look up a function the object defines are exactly
+/// Checks that the symbolic relocations of `so` looking up a function the object defines are exactly
 /// those of [`LIBC_PREEMPTIBLE`], and the object's data references stay symbolic. Returns the number of
 /// symbolic relocations (all names) for the build log.
 pub(super) fn check_self_binding(so: &Path) -> Result<usize, String> {
@@ -636,7 +632,7 @@ pub fn self_binding_errors(relocs: &str, dynsyms: &str) -> Result<usize, String>
     Ok(symbolic)
 }
 
-/// DYN-START-RING: `so` has exactly one executable PT_LOAD ([`PLT_AFTER_TEXT`]).
+/// Checks that `so` has exactly one executable PT_LOAD ([`PLT_AFTER_TEXT`]).
 pub(super) fn check_executable_segment(so: &Path) -> Result<(), String> {
     let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     executable_segment_errors(&String::from_utf8_lossy(&ph.stdout)).map_err(|e| format!("{}: {e} (PLT_AFTER_TEXT in xtask so)", so.display()))
@@ -704,7 +700,7 @@ pub fn dynamic_targets(secs: &[Section], bytes: &[u8]) -> Result<Vec<u64>, Strin
     Ok(targets)
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224): no dynamic relocation of `so` writes into `.data`, `.data1` (the
+/// D-X.224: checks that no dynamic relocation of `so` writes into `.data`, `.data1` (the
 /// written start-up cluster, which holds the relocated writable objects) starts a page, and the relocations
 /// into RELRO write no more pages than its relocated sections need together. Each error names its fix site.
 /// Returns `so`'s RELRO map ([`relro_map`]) from the same read, for the bound of D-X.1002.
@@ -765,18 +761,18 @@ pub fn relocated_data_errors(secs: &[Section], targets: &[u64]) -> Result<(), St
 
 /// D-X.1002: the most pages libc.so.6's RELRO span (from its first relocated page to the
 /// end of `.dynamic`) may take. Each is faulted at every dynamic start (written by the relocation pass, or read
-/// for `.dynamic`). A ratchet: a story that shrinks RELRO lowers it (docs/plans/RELRO-TABLES.md).
+/// for `.dynamic`). A ratchet: lower it whenever RELRO shrinks.
 pub const LIBC_RELRO_PAGES: u64 = 4;
 
 /// D-X.1002: the relocated words into `.rodata` that libc.so.6's link input holds in string tables
-/// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. The tables still counted
-/// are those docs/plans/RELRO-TABLES.md converts in later stories; each lowers it. A ratchet.
+/// ([`string_table_words`]) outside [`STRING_TABLE_ABI`]; the count must equal it. This ratchet
+/// tracks remaining pointer-based string tables and is lowered as each table is converted.
 pub const LIBC_RELRO_STRING_WORDS: usize = 206;
 
 /// A `.data.rel.ro` input section with at least this many relocations into `.rodata` is a string table.
 pub const STRING_TABLE_MIN: usize = 8;
 
-/// The string tables that must stay pointers (docs/plans/RELRO-TABLES.md section 2): exported objects of type
+/// The string tables that must stay pointers: exported objects of type
 /// `const char *const []` that programs index directly (input sections `.data.rel.ro.<symbol>`).
 pub const STRING_TABLE_ABI: [&str; 3] = ["sys_errlist", "sys_siglist", "sys_sigabbrev"];
 
@@ -898,9 +894,8 @@ pub(super) fn check_string_tables(archive: &Path, mode: RatchetMode) -> Result<(
 /// position-relative form lies in `.rodata` and is not matched.
 const SWITCH_TABLE_RELA: &str = ".rela.data.rel.ro..Lswitch.table.";
 
-/// D-X.1002: the switch tables (built by the compiler from a `match` or an inlined lookup) in libc.so.6's link
-/// input that hold absolute addresses; the count must equal it. A ratchet down to none: the ones left are named in
-/// handoff/RELRO-SWITCH-TABLES.md.
+/// D-X.1002: the switch tables (built by the compiler from a `match` or an inlined lookup) in
+/// libc.so.6's link input that hold absolute addresses; the count must equal this ratchet down to 0.
 pub const LIBC_RELRO_SWITCH_TABLES: usize = 5;
 
 /// D-X.1002: the switch tables holding absolute addresses in `readelf -SsrW` text number exactly `bound`. LLVM makes
@@ -1027,7 +1022,8 @@ pub fn string_table_errors(text: &str, bound: usize, mode: RatchetMode) -> Resul
     Ok((words, None))
 }
 
-/// LAYOUT-RO-STABLE (D-X.143): `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is followed by the start-up group.
+/// D-X.143: `so`'s read-only data after its text is one PT_LOAD, whose zero lead ([`RO_LEAD`]) is
+/// followed by the start-up group.
 pub(super) fn check_read_only_segment(so: &Path) -> Result<(), String> {
     let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
@@ -1070,7 +1066,7 @@ pub(super) fn check_no_static_unwinder(so: &Path) -> Result<(), String> {
     }
 }
 
-/// LAYOUT-DYN-PHASE (D-X.133): libc.so.6's start-up read-only group starts on its alignment `align` (the
+/// D-X.133: libc.so.6's start-up read-only group starts on its alignment `align` (the
 /// anchor came first in the link) and holds every object the interpreter reads
 /// ([`crate::startup_ro::LOADER_READ`]).
 pub(super) fn check_rodata1_anchor(so: &Path, align: u64) -> Result<(), String> {

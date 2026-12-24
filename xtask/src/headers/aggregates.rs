@@ -1,5 +1,5 @@
 //! Structure, union and enumeration tags and their members, from layouts.tsv: ONE recursive member emitter for every
-//! aggregate construct the rows describe (HEADERS-GEN-COMPLETE): named and C11 anonymous nested structures and unions
+//! aggregate construct the rows describe: named and C11 anonymous nested structures and unions
 //! at any depth (an `<anon>` row's `size N rows K` gives its K member rows), bit-fields, fixed and flexible arrays,
 //! qualified and pointer members, enumeration members, function-pointer members, structure tags described only by a
 //! member's rows (`derive_layouts`), packed, over-aligned and padded layouts, `@@hidden-member`.
@@ -172,7 +172,7 @@ impl Gen<'_> {
         if mt.starts_with("fn(") && mt.trim_end().ends_with('*') {
             // headers/fnmembers.tsv spells the type of the members whose signature a standard or man page gives.
             let decl = self.t.fnmembers.get(&(key.to_string(), r["member"].clone())).map_or(format!("void (*{name}) (void)"), |d| d.replace('@', name));
-            // `GNU-DECL ;; OTHER-DECL`: the first with _GNU_SOURCE, the second otherwise. The tags the GNU form names are
+            // `gnu-decl ;; other-decl`: the first with _GNU_SOURCE, the second otherwise. The tags the GNU form names are
             // declared incomplete by the header's template (glob.h.in), so no dependency is pulled in for them.
             if let Some((gnu, other)) = decl.split_once(";;") {
                 lv.lines.push("# ifdef __USE_GNU".into());

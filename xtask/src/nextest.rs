@@ -15,7 +15,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 /// Integration targets `(crate, target)` that run in the first pass only, not again with the
-/// exports interposed (#889, GATE-MATH-SHARD-3): niji-math's pure-Rust accuracy sweeps. They
+/// exports interposed: niji-math's pure-Rust accuracy sweeps. They
 /// call libniji's Rust functions directly against the Rust test oracle, export no C symbol, call
 /// no C-family function and build or run no C program, so the interposed exports change nothing
 /// they check, while the second run doubled the longest part of the gate. A target that calls
@@ -76,14 +76,13 @@ pub fn pass0_only(krate: &str, target: &str) -> bool {
 #[cfg(test)]
 pub const PRODUCTS_SUFFIX: &str = "_products";
 
-/// Products targets `(crate, target)` that also run in the second pass (PASS2-PRODUCTS-ONCE,
-/// D-X.161; it supersedes D-X.36's shard-0 rule). Every other products module of an area binary
-/// runs in the first pass only: its subject is the child programs, which the second pass does not change (it
-/// rewrites the harness's interpreter and sets only `MALLOC_PERTURB_`, D-X.137, which most harnesses
-/// clear from the children's environment), so a second run compares the same programs' output again
-/// and adds only the harness's own spawn and pipe reads on libniji, which every other second-pass
-/// test that starts a child also makes. Listed: the targets that have failed in the second pass
-/// only (TEST-REDUNDANCY-AUDIT H1: 608 CI gates and 90 developer gates since 2026-10-21).
+/// Products targets `(crate, target)` that also run in the second pass (D-X.161; supersedes D-X.36's
+/// shard-0 rule). Every other products module of an area binary runs in the first pass only: its
+/// subject is the child programs, which the second pass does not change (it rewrites the harness's
+/// interpreter and sets only `MALLOC_PERTURB_`, D-X.137, which most harnesses clear from child
+/// environments), so a second run compares the same programs' output again and adds only harness
+/// spawn and pipe reads on libniji, already covered by other second-pass tests. Listed here are the
+/// targets sensitive to the second pass.
 pub const PASS2_PRODUCTS: &[(&str, &str)] = &[(crate::products_area::PACKAGE, "heap_meta_products"), (crate::products_area::PACKAGE, "hot_text_products"), (crate::products_area::PACKAGE, "timers_products")];
 
 /// Whether test target `target` of `krate` is a products target that runs in the first pass only
@@ -108,7 +107,7 @@ pub type ShardFamily = (&'static str, &'static str, &'static str, &'static str, 
 const STRSTR_LATER: &[&str] = &["m_16_to_31", "m_32_to_47", "m_48_to_70"];
 
 /// Sharded families of niji-boundary kernel sweeps that run every shard in the first pass and only
-/// the first in the second (PASS2-KERNEL-SHARD0, TEST-REDUNDANCY-AUDIT M1, D-X.167). The tests call
+/// the first in the second (D-X.167). The tests call
 /// niji-boundary's Rust functions in the test binary itself, the same code in both passes; what the
 /// second pass changes for that code is the thread block, the heap and the locale reached through
 /// the thread block, and a shard (a needle-length or size range) varies none of them, so the first
@@ -158,16 +157,15 @@ pub fn pass2_filter(krate: &str, targets: &[&str]) -> Vec<String> {
 /// foreign path, and the test builds' `#[cfg(feature = "export")]` code is compiled in.
 pub const INTERPOSED_FEATURES: &str = "niji-boundary/export,niji-boundary/selftest";
 
-/// The test targets of the interposed suite (ruling #6820; PASS2-NATIVE-POISON, D-X.137): those that
-/// reach code the `export` feature compiles differently, or whose subject is the foreign path. Every
-/// other target runs natively only (the second pass, `pass2.rs`), where its C-family blocks come from
-/// the products' heap, poisoned as the test binary's own heap is here (`pass2::products_perturb`).
-/// Kept: the source checks `feature = "export"` (`heap_threads`, `s29_rpc_clnt_svc_stubs`; a unit
-/// test of this file holds every such target here); it calls `reallocarray`, which goes by symbol
-/// only with `export` (`caller_alloc::reallocarray`), or `mcheck`, which meets the heap's `VIRGIN`
-/// bit only there (`s03_memory_symbols`, `s03_memory_clauses`, `native_v1`); the foreign path itself
-/// (`heap_threads`, `tb_foreign_*`, `heap_foreign_pair_cost`); and `pass2_native_process`, which
-/// checks each pass's own process. handoff/PASS2-NATIVE-POISON.md has the table of every target.
+/// The test targets of the interposed suite (D-X.137): those that reach code the `export` feature
+/// compiles differently, or whose subject is the foreign path. Every other target runs natively only
+/// (the second pass, `pass2.rs`), where its C-family blocks come from the products' heap, poisoned as
+/// the test binary's own heap is here (`pass2::products_perturb`). Kept: targets whose source checks
+/// `feature = "export"` (`heap_threads`, `s29_rpc_clnt_svc_stubs`; enforced by a unit test here);
+/// targets calling `reallocarray` (resolved by symbol only with `export`, `caller_alloc::reallocarray`)
+/// or `mcheck` (which exercises the heap's `VIRGIN` bit only there: `s03_memory_symbols`,
+/// `s03_memory_clauses`, `native_v1`); the foreign path itself (`heap_threads`, `tb_foreign_*`,
+/// `heap_foreign_pair_cost`); and `pass2_native_process`, which checks each pass's own process.
 pub const INTERPOSED: &[(&str, &str)] = &[
     ("niji-boundary", "heap_foreign_pair_cost"),
     ("niji-boundary", "heap_threads"),
@@ -181,7 +179,7 @@ pub const INTERPOSED: &[(&str, &str)] = &[
 ];
 
 /// Whether test target `target` of `krate` (`""`: the unit tests) runs again with the exports
-/// interposed (ruling #6820): niji-boundary's unit tests (the library's own `cfg(feature = "export")`
+/// interposed: niji-boundary's unit tests (the library's own `cfg(feature = "export")`
 /// code) and the targets in [`INTERPOSED`]. A new target runs natively only unless it is listed there.
 pub fn interposed(krate: &str, target: &str) -> bool {
     (krate == "niji-boundary" && target.is_empty()) || INTERPOSED.contains(&(krate, target))
@@ -230,7 +228,7 @@ fn products_once_term() -> String {
 /// of the [`PASS2_SHARD0`] families.
 /// `None` when `extra` brings its own filter expression (nextest ORs several `-E`s, so adding one
 /// would widen the caller's selection): the pass then runs as the caller asked.
-/// `once` adds the binary ids `unchanged_binaries` found (CI-GATE-DIET); one already left out by
+/// `once` adds the binary ids `unchanged_binaries` found; one already left out by
 /// the rules above is not repeated.
 pub fn pass1_filter(extra: &[String], once: &[String]) -> Option<Vec<String>> {
     if extra.iter().any(|a| a == "-E" || a.starts_with("--filter") || a.starts_with("-E")) {
@@ -251,7 +249,7 @@ const BOUNDARY_MARK: &[u8] = b"niji_boundary";
 /// Whether a binary's bytes may hold niji-boundary code. The exports-interposed pass changes
 /// only niji-boundary's features (`export = []` enables nothing in any other crate), and rustc
 /// links a dependency only into binaries that use it, so a binary without the marker is the same
-/// code in both passes and runs once (CI-GATE-DIET). Unreadable or empty = may hold it.
+/// code in both passes and runs once. Unreadable or empty = may hold it.
 pub fn may_hold_boundary_code(bytes: Option<&[u8]>) -> bool {
     match bytes {
         Some(b) if !b.is_empty() => b.windows(BOUNDARY_MARK.len()).any(|w| w == BOUNDARY_MARK),
@@ -303,9 +301,9 @@ impl PackageGraph {
     /// it, directly or through other packages. Every dependency of `pkg` itself counts (its test
     /// binaries link its dev-dependencies); further down, a dev-only dependency does not, since
     /// cargo links a package's dev-dependencies only into that package's own tests, examples and
-    /// benches (GATE-TEST-TIME: niji-rt's dev-dependency on niji-boundary made xtask, which uses
-    /// niji-rt through niji-ld, run its 500 unit tests in both passes). A package the graph does
-    /// not hold may depend on it.
+    /// benches (so a transitive dev-dependency like niji-rt's on niji-boundary does not force
+    /// downstream crates like xtask to run in both passes). A package absent from the graph is
+    /// conservatively treated as dependent.
     fn reaches_boundary(&self, pkg: &str) -> bool {
         let mut seen = std::collections::BTreeSet::new();
         let mut todo = vec![(pkg.to_string(), true)];
@@ -339,8 +337,8 @@ fn dev_only_deps(node: &str) -> std::collections::BTreeSet<String> {
 }
 
 /// Why a test binary runs in the first pass only, or `None` when it runs in both. A binary whose
-/// package does not depend on niji-boundary cannot link it (TVA-XTASK-RUN-ONCE); else the
-/// binary itself must not hold the marker (CI-GATE-DIET). No graph = the byte rule alone.
+/// package does not depend on niji-boundary cannot link it; otherwise the binary itself must not
+/// hold the marker. No graph = the byte rule alone.
 fn run_once_reason(package: &str, graph: Option<&PackageGraph>, bytes: impl FnOnce() -> Option<Vec<u8>>) -> Option<&'static str> {
     let independent = match graph {
         Some(g) => !package.is_empty() && !g.reaches_boundary(package),
@@ -463,7 +461,7 @@ impl Tally {
     }
 }
 
-/// The test processes poison the blocks they free (FREE-POISON-TESTS): the test builds of
+/// The test processes poison the blocks they free: the test builds of
 /// `niji-boundary` take this variable as `M_PERTURB` (`heap::TEST_PERTURB`), so a read after
 /// `free` sees 0xa5 bytes on every host, every run (a block of the C family: in the exports-interposed
 /// pass, where libniji's heap serves it, and in the native pass, whose runner hands the byte to the
@@ -476,19 +474,18 @@ pub fn poison(cmd: &mut Command) -> &mut Command {
     cmd.env(POISON.0, POISON.1)
 }
 
-/// TRANSCRIPTS-SKIP-NO-ICONV (D-X.197): set on the test commands a gate runs after its own products build (`cargo
+/// Set on the test commands a gate runs after its own products build (D-X.197; `cargo
 /// xtask test`'s workspace tests, `affected`'s xtask steps that wait for the products). An xtask test that finds a
 /// product missing then fails instead of skipping (`xtask/tests/test_link`: `built`, `built_program`): the gate
 /// built the products, so a missing one is a build that left it out, and `cargo test` hides a passing test's
 /// `SKIPPED` line. Steps that may run beside the products build get it removed.
 pub const PRODUCTS_BUILT: (&str, &str) = ("NIJI_PRODUCTS_BUILT", "1");
 
-/// The tests that returned early because a tool or capability was missing (MSGFMT-SILENT-PASS): they pass,
-/// and nextest hides a passing test's output, so each wrote its `SKIPPED <test set>: <cause>` line to the
-/// file `NIJI_SKIP_LOG` names. One heading line with the count, then the sorted distinct lines with how
-/// often each occurred; empty when nothing skipped. Then the same for the `COUNT <test set>: <quantity>`
-/// lines the cost and count tests write there (COST-TEST-COUNTS: their measured numbers, so a passing gate
-/// records them in its log).
+/// Reports tests that returned early because a tool or capability was missing: they pass, and
+/// nextest hides a passing test's output, so each writes its `SKIPPED <test set>: <cause>` line
+/// to the file `NIJI_SKIP_LOG` names. Emits one heading line with the count, then the sorted
+/// distinct lines with occurrence counts (empty when nothing skipped), followed by the same
+/// summary for `COUNT <test set>: <quantity>` lines recorded by cost and count tests.
 fn skip_report(log: &str) -> String {
     let mut out = grouped(log, "SKIPPED ", "tests that skipped part of their checks at run time");
     out.push_str(&grouped(log, "COUNT ", "counts the cost and count tests measured against their bounds"));
@@ -526,12 +523,10 @@ fn grouped(log: &str, prefix: &str, heading: &str) -> String {
     out
 }
 
-/// Test threads per CPU the process may use, as `(numerator, denominator)` (GATE-TEST-THREADS).
-/// `~/bin/gate` resets the environment, so the slot's `NEXTEST_TEST_THREADS` never reached
-/// nextest and the fixed `test-threads` of the config ran 24 tests on a 7- or 12-CPU slot.
-/// The ratio is the one measured fastest for the FULL gate on Skylake-SP host's 12-CPU slots with the products
-/// shards' `threads-required = 4`: 12 threads 1445 s, 18 threads 1218 s, 24 threads 1206 s
-/// (handoff/gate-test-threads.md); many tests wait on children, pipes and timers, so 2 per CPU pays.
+/// Test threads per CPU the process may use, as `(numerator, denominator)`.
+/// `~/bin/gate` resets the environment, so a slot's `NEXTEST_TEST_THREADS` does not reach
+/// nextest and a fixed config count would oversubscribe smaller slots. Two threads per CPU
+/// keeps slots busy while tests wait on children, pipes, and timers.
 pub const TEST_THREADS_PER_CPU: (usize, usize) = (2, 1);
 
 /// nextest's test threads for `cpus` CPUs: `cpus * TEST_THREADS_PER_CPU`, rounded up, at least 1.
@@ -585,7 +580,7 @@ pub fn run_with(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&s
 }
 
 /// Whether `line` is nextest's `Starting N tests across M binaries`: its build has ended (cargo's lock on the target
-/// directory is free) and the tests run (GATE-VARIANT-BUILD-OVERLAP).
+/// directory is free) and the tests run.
 pub fn run_started(line: &str) -> bool {
     let t = line.trim_start();
     t.starts_with("Starting ") && t.contains(" tests across ")
@@ -595,8 +590,8 @@ pub fn run_started(line: &str) -> bool {
 pub fn run_hooked(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)], mut on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
     let mut cmd = Command::new(cargo);
     cmd.envs(env.iter().copied());
-    // One file per run: `affected --run` runs several crates' steps side by side, and a shared file was emptied
-    // by each step's start, losing the lines of the steps already running (COST-TEST-COUNTS).
+    // One file per run: `affected --run` runs several crates' steps side by side, so a shared file
+    // would be truncated by later steps and lose lines from steps already running.
     let skip_log = root.join(format!("target/niji-skips-{}.log", std::process::id()));
     let _ = std::fs::remove_file(&skip_log);
     poison(&mut cmd).current_dir(root).args(["nextest", "run"]).args(args).env("NIJI_SKIP_LOG", &skip_log).stderr(Stdio::piped());
@@ -634,7 +629,7 @@ mod tests {
 
     #[test]
     fn test_threads_follow_the_cpu_count() {
-        // no spec clause: gate tooling (GATE-TEST-THREADS), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         let (n, d) = TEST_THREADS_PER_CPU;
         assert_eq!(test_threads(0), test_threads(1));
         assert!(test_threads(1) >= 1);
@@ -643,12 +638,12 @@ mod tests {
         assert_eq!(test_threads(12), CI_SLOT_TEST_THREADS);
     }
 
-    /// The measured best for the 12-CPU CI slot (handoff/gate-test-threads.md); a ratio change re-measures.
+    /// Measured target thread count for a 12-CPU CI slot; re-measure if changing the ratio.
     const CI_SLOT_TEST_THREADS: usize = 24;
 
     #[test]
     fn the_caller_s_choice_of_test_threads_wins() {
-        // no spec clause: gate tooling (GATE-TEST-THREADS), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         let none: Vec<String> = Vec::new();
         assert_eq!(pick_test_threads(false, &none, Some(12)), Some(CI_SLOT_TEST_THREADS));
         assert_eq!(pick_test_threads(false, &none, None), None);
@@ -661,7 +656,7 @@ mod tests {
 
     #[test]
     fn the_interposed_suite_keeps_every_target_that_checks_the_export_feature() {
-        // Trace: no spec clause (PASS2-NATIVE-RUNNER, ruling #6820; PASS2-NATIVE-POISON, D-X.137: the suite's membership).
+        // Trace: no spec clause (D-X.137: interposed suite membership).
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         // Every target of the suite's packages that checks the export feature, or calls `reallocarray`
         // (by symbol only with `export`) or `mcheck` (the `VIRGIN` bit), is in the suite.
@@ -711,12 +706,12 @@ mod tests {
 
     #[test]
     fn products_targets_run_in_the_second_pass_only_when_listed() {
-        // no spec clause: gate tooling (PASS2-PRODUCTS-ONCE, D-X.161), not libc behaviour.
+        // no spec clause: gate tooling (D-X.161), not libc behaviour.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         // A kept target that was renamed or removed would leave the list silently empty of it.
         for &(c, t) in PASS2_PRODUCTS {
             let dir = if c == "niji" { "core" } else { c.strip_prefix("niji-").unwrap_or(c) };
-            // A module of an area binary (PRODUCTS-AREA-BINARIES) is a file of its area's directory.
+            // A module of an area binary is a file in its area's directory.
             let l = crate::products_area::locate(c, t);
             let file = match l.module {
                 Some(m) => format!("crates/{dir}/tests/{}/{m}.rs", l.binary),
@@ -764,7 +759,7 @@ mod tests {
 
     #[test]
     fn filter_terms_name_binaries() {
-        // no spec clause: gate tooling (PRODUCTS-AREA-BINARIES). nextest refuses the whole filterset when one
+        // no spec clause: gate tooling. nextest refuses the whole filterset when one
         // `binary_id(..)` or `package(..)` term matches nothing, so the native step would fail before any test runs.
         // Every such term of the native filters names a test binary or package of the workspace, by name.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -806,7 +801,7 @@ mod tests {
 
     #[test]
     fn the_second_pass_runs_the_first_shard_only_of_the_listed_kernel_sweeps() {
-        // no spec clause: gate tooling (PASS2-KERNEL-SHARD0, D-X.167), not libc behaviour.
+        // no spec clause: gate tooling (D-X.167), not libc behaviour.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         // Every listed name is a test of its target, the first shard included (a renamed shard
         // would leave the filter matching nothing), and the first shard is never left out.
@@ -846,7 +841,7 @@ mod tests {
 
     #[test]
     fn pass0_only_includes_are_listed_and_scanned() {
-        // no spec clause: gate tooling (#889, TVA-MATH-VERDICT-CACHE-2, D-10.57), not libc behaviour.
+        // no spec clause: gate tooling (D-10.57), not libc behaviour.
         let listed = PASS0_INCLUDES[0];
         let target = format!("use x::y;\n#[path = \"{listed}\"]\nmod verdict;\n");
         let with = |text: &'static str| move |inc: &str| (inc == listed).then(|| text.to_string());
@@ -868,7 +863,7 @@ mod tests {
 
     #[test]
     fn a_binary_holding_boundary_code_is_never_run_once() {
-        // no spec clause: gate tooling (CI-GATE-DIET), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         assert!(may_hold_boundary_code(Some(b"\x7fELF..._ZN13niji_boundary6export6malloc17h0E...")));
         assert!(may_hold_boundary_code(Some(b"_RNvNtCs1_13niji_boundary4exp6malloc")));
         assert!(may_hold_boundary_code(Some(b"")), "an empty binary is not proof of anything");
@@ -888,7 +883,7 @@ mod tests {
 
     #[test]
     fn a_package_reaching_boundary_through_another_is_not_independent() {
-        // no spec clause: gate tooling (TVA-XTASK-RUN-ONCE), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         let g = PackageGraph::parse(METADATA).expect("graph");
         assert_eq!(g.boundary, "path+file:///w/crates/boundary#niji-boundary@0.0.0");
         assert!(g.reaches_boundary("path+file:///w/a#0.0.0"), "a -> b -> niji-boundary");
@@ -912,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_dev_dependency_further_down_is_not_linked() {
-        // no spec clause: gate tooling (GATE-TEST-TIME), not libc behaviour. Cargo links a package's
+        // no spec clause: gate tooling, not libc behaviour. Cargo links a package's
         // dev-dependencies only into that package's own test targets.
         let g = PackageGraph::parse(METADATA_DEV).expect("graph");
         assert!(g.reaches_boundary("path+file:///w/r#0.0.0"), "r's own tests link its dev-dependency");
@@ -927,7 +922,7 @@ mod tests {
 
     #[test]
     fn without_a_package_graph_only_the_bytes_decide() {
-        // no spec clause: gate tooling (TVA-XTASK-RUN-ONCE), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         let marked = || Some(b"_ZN13niji_boundary3foo".to_vec());
         let clean = || Some(b"_ZN9niji_math3foo".to_vec());
         assert_eq!(run_once_reason("path+file:///w/t#0.0.0", None, marked), None, "metadata unreadable: a marked binary runs in both passes");
@@ -947,7 +942,7 @@ mod tests {
 
     #[test]
     fn measured_counts_follow_the_skips_in_the_report() {
-        // no spec clause: gate tooling (COST-TEST-COUNTS), not libc behaviour.
+        // no spec clause: gate tooling, not libc behaviour.
         let r = skip_report("COUNT p: pair 1911 (bound 2100)\nSKIPPED a: no cc\nnoise\nCOUNT h: true 9 faults\n");
         assert_eq!(r, "tests that skipped part of their checks at run time: 1\n  SKIPPED a: no cc\ncounts the cost and count tests measured against their bounds: 2\n  COUNT h: true 9 faults\n  COUNT p: pair 1911 (bound 2100)\n");
         assert_eq!(skip_report("COUNT p: pair 1911\n"), "counts the cost and count tests measured against their bounds: 1\n  COUNT p: pair 1911\n", "counts without skips");
@@ -955,9 +950,9 @@ mod tests {
 
     #[test]
     fn bounds_under_one_percent_headroom_are_warned_in_the_summary() {
-        // no spec clause: gate tooling (HOT-TEXT-COUNTS-ON-PASS), not libc behaviour. The fixture holds a bound
+        // no spec clause: gate tooling, not libc behaviour. The fixture holds a bound
         // forced near its edge (13100 of 13182: 82 left, 0.62%), one over it, one exactly at 1% (not warned)
-        // and one far from it; exact ratchets at and under their bound (ruling #9998) are not near edges.
+        // and one far from it; exact ratchets at and under their bound are not near edges.
         let near = "COUNT h: init_dyn [dynamic empty main, release]: 13100 of 13182 (headroom 82, 0.62%); ratio in 1/10000";
         let over = "COUNT h: t [x: y]: 1330 of 1318 (headroom -12, -0.91%)";
         let at = "COUNT h: t [one percent]: 9900 of 10000 (headroom 100, 1.00%)";

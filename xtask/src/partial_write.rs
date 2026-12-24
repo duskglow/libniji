@@ -1,10 +1,10 @@
 //! `cargo xtask partial-write`: no libm export's hot path writes part of an `xmm` register whose old value it does not
-//! own (D-10.68, LIBM-PARTIAL-WRITE-CHECK).
+//! own (D-10.68).
 //!
 //! # The hazard
 //!
 //! Intel SDM vol. 2 (the instruction pages) gives the legacy-SSE scalar forms of several instructions a MERGE result:
-//! they write the low element and leave the rest of the destination unmodified (`DEST[MAXVL-1:32/64]` "unmodified"),
+//! they write the low element and leave the rest of the destination unmodified (`DEST[MAXVL - 1:32/64]` "unmodified"),
 //! so the result depends on the destination's previous value. For the two-operand arithmetic forms (`addsd`,
 //! `mulss`, ...) the destination is an input anyway; for the forms whose low element does NOT depend on the
 //! destination, the dependency is false but the hardware still waits for the old value's producer. The Intel 64 and
@@ -58,8 +58,7 @@ use std::process::Command;
 /// Accepted findings: `(containing function, instruction text as printed, reason)`. A ratchet: the findings present
 /// when the check landed, each to be removed by the story that fixes it (a fix that changes the register or the
 /// instruction makes the entry dead; a NEW finding fails). Anything else on the product is a failure.
-/// Empty since LIBM-F32-ONEPASS-REST-3 (D-10.72): the last five findings (sinf, cosf, tanf, asinhf, acoshf) build
-/// their `double` operand from the bits.
+/// Empty (D-10.72): all libm exports avoid partial-write false dependencies on their hot paths.
 pub(crate) const ALLOW: &[(&str, &str, &str)] = &[];
 
 /// Legacy-SSE mnemonics whose low element is computed from the sources only while the rest of the destination is
@@ -398,7 +397,7 @@ fn stamp_path(so: &Path) -> PathBuf {
 /// `crates/` and `csys/` (no `target/` directory) that is a product cache key input ([`crate::so_cache::in_key`]) and
 /// the workspace's `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `.cargo/config.toml`. Equal digests mean
 /// `libm.so.6` came from these sources. No test or document: a product cache hit restores this digest with the set,
-/// so it must change exactly when the key's inputs do (PRODUCT-CACHE-KEY-INPUTS).
+/// so it must change exactly when the key's inputs do.
 pub(crate) fn source_digest(root: &Path) -> String {
     fn files(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -523,7 +522,7 @@ mod tests {
         assert!(static_check(&root).is_ok(), "a source changed since the build: skipped");
         std::fs::write(&src, "a").unwrap();
         assert!(static_check(&root).is_err(), "back to the built sources: checked");
-        // PRODUCT-CACHE-KEY-INPUTS: a product cache hit restores the digest, so a file outside the key (a test, a
+        // A product cache hit restores the digest, so a file outside the key (a test, a
         // document) must keep it, or the check would be skipped after every test-only change.
         std::fs::create_dir_all(root.join("crates/math/tests")).unwrap();
         std::fs::write(root.join("crates/math/tests/t.rs"), "#[test] fn t() {}").unwrap();

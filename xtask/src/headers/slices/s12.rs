@@ -3,7 +3,7 @@
 //!
 //! * `@@needs H ...`: `#include <H>`; the headers H supply the names `visibility.tsv` lists for them. Each H needs a
 //!   template: every header libniji ships has one, and an include guarded by `__has_include (<H>)` is not
-//!   translatable by perl's h2ph (HEADERS-H2PH-TRANSLATABLE), so a header without one is an error.
+//!   translatable by perl's h2ph, so a header without one is an error.
 //! * `@@alias NAME OF`: `#define NAME OF`, spelled as the macro it equals (linux/in.h spells `IP_RECVRETOPTS` as `IP_RETOPTS`,
 //!   so a later kernel definition repeats the replacement list token for token, C 6.10.3p2); refused when `macros.tsv`
 //!   gives the two different types or values. The template also names NAME in `@@owns-macro`.
@@ -168,7 +168,7 @@ mod tests {
             .is_some_and(|c| c != 0 && c != 1), "--shard 2/2 is refused");
     }
 
-    // no spec clause: header_check.py runs its units in parallel (HEADER-CHECK-PARALLEL) and must print what a serial
+    // no spec clause: header_check.py runs its units in parallel and must print what a serial
     // run prints. A copy of libc-include/ whose <sys/rseq.h> starts with an #error fails units, clang units and the
     // s08.d rseq module's problems (run in a process of its own). Defects: results printed or listed in the order
     // units finish, a unit, a module's problems or a phase lost or moved, a wrong count or exit status, more
@@ -261,7 +261,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // no spec clause: header_check.py's compile cache (spec/tools/unit_cache.py, GATE-XTASK-TESTS-PATH) gives a stored
+    // no spec clause: header_check.py's compile cache (spec/tools/unit_cache.py) gives a stored
     // compiler result only where the compiler would give it again. Through header_check.py, on a copy of libc-include/
     // whose <stdarg.h> is shadowed by one with an #error (stdio.h units fail, string.h units pass), each run in a work
     // directory of its own: a cold and a warm cached run must print and list what an uncached run prints, the warm one
@@ -345,8 +345,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // no spec clause: the compile cache on the form probe's object runs (`-c` units and their `nm -S` listing,
-    // HEADER-CHECK-PROBE-CACHE), through header_check.py on <sys/vlimit.h> of a copy of libc-include/ (its INFINITY is
+    // no spec clause: the compile cache on the form probe's object runs (`-c` units and their `nm -S` listing),
+    // through header_check.py on <sys/vlimit.h> of a copy of libc-include/ (its INFINITY is
     // an enforced pair of header_checks/form.py): a warm run reuses every compile and listing; a planted INFINITY of
     // type long must miss and fail the check as an uncached run does; put back, it passes from the store. Defects:
     // object runs not cached, a stored listing used after the header it was made from changed, a forked worker's
@@ -446,7 +446,7 @@ mod tests {
         inc
     }
 
-    // no spec clause: the UAPI-PAIR sweep's stored units and verdicts (alias_matrix.py `pairs`, unit_cache.memo,
+    // no spec clause: the UAPI pair sweep's stored units and verdicts (alias_matrix.py `pairs`, unit_cache.memo,
     // D-X.268) on copies of libc-include/ and of the host's kernel UAPI trees: a warm run reuses them and prints what an
     // uncached run prints; a change only the pair reaches (a libc-compat.h branch taken after <net/if.h>, the same
     // line count, so neither header preprocessed alone shows it; a macro appended to <net/if.h> that breaks <linux/if.h>
@@ -533,7 +533,7 @@ mod tests {
         (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    // no spec clause: the iquote check (spec/tools/header_checks/iquote.py, HEADERS-H2PH-TRANSLATABLE-2) passes on the
+    // no spec clause: the iquote check (spec/tools/header_checks/iquote.py) passes on the
     // tree's libc-include/ (cases A and B) and on a coexist-style include tree that ships the kernel UAPI headers itself
     // (niji6-dev: there the kernel header is never only in the -iquote directory, so case B is skipped and the skip is
     // printed). Defects: case B run on a tree that ships linux/prctl.h (6 FAIL lines), or skipped

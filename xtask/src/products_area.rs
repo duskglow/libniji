@@ -1,4 +1,4 @@
-//! PRODUCTS-AREA-BINARIES (D-X.218): where a products test lives. The products tests (end-to-end tests of the built
+//! Where a products test lives (D-X.218). The products tests (end-to-end tests of the built
 //! products, once one `crates/*/tests/<name>_products.rs` target each) move into the test-only package
 //! [`PACKAGE`] as modules of a few area binaries, `crates/products/tests/<area>/<module>.rs` declared by
 //! `tests/<area>/main.rs`. Every tool keeps naming a test set by its logical `(crate, target)`: a moved one is
@@ -14,7 +14,7 @@ pub const PACKAGE: &str = "niji-products";
 
 /// The area binaries and their modules (each a former `*_products` target of the same name). About 2.5k lines an
 /// area: an edit recompiles its area at opt-level 0 (~3 s), a change of the libraries relinks a handful of binaries
-/// instead of every products target (PRODUCTS-ONE-BINARY-2's measurements).
+/// instead of every products target.
 pub const AREAS: &[(&str, &[&str])] = &[
     (
         "image",
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn areas_match_the_tree() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES), not libc behaviour.
+        // no spec clause: test tooling, not libc behaviour.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
         let tests = root.join(DIR).join("tests");
         let mut dirs: Vec<String> = std::fs::read_dir(&tests).unwrap().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn a_module_is_located_in_its_area_and_anything_else_in_place() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        // no spec clause: test tooling.
         assert_eq!(locate(PACKAGE, "getopt_products"), Loc { package: PACKAGE.into(), binary: "text".into(), module: Some("getopt_products".into()) });
         assert_eq!(locate(PACKAGE, "hot_text_products").binary, "image");
         assert_eq!(locate("niji", "timers_products"), Loc { package: "niji".into(), binary: "timers_products".into(), module: None });
@@ -315,7 +315,7 @@ mod tests {
 
     #[test]
     fn a_selection_builds_each_area_once_and_keeps_only_its_modules() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        // no spec clause: test tooling.
         let (args, keep) = cargo_selection(PACKAGE, &["getopt_products", "printf_products"]);
         assert_eq!(args, ["--test", "text"]);
         assert_eq!(keep, Some(vec!["getopt_products".to_string(), "printf_products".to_string()]));
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_nextest_command_naming_a_module_runs_it_in_its_area() {
-        // no spec clause: test tooling (CI's release step names hot_text_products, PRODUCTS-AREA-BINARIES).
+        // no spec clause: test tooling (CI's release step names hot_text_products).
         let v = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         let hot = "(binary_id(niji-products::image) & test(/^hot_text_products::/))";
         assert_eq!(resolve_test_args(&v(&["--test", "hot_text_products", "--failure-output", "final"])), Ok(v(&["--failure-output", "final", "--test", "image", "-E", hot])));
@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn binary_ids_and_test_names_map_back_to_their_sets() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES).
+        // no spec clause: test tooling.
         assert_eq!(set_of_test(PACKAGE, "text", "getopt_products::getopt_equals_the_reference"), Some((PACKAGE.to_string(), "getopt_products".to_string())));
         assert_eq!(set_of_test(PACKAGE, "text", "nothing_here::x"), None);
         assert_eq!(set_of_test("niji", "aio_products", "aio_equals_the_reference"), Some(("niji".to_string(), "aio_products".to_string())));
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn the_nextest_config_names_modules_in_their_areas() {
-        // no spec clause: test tooling (PRODUCTS-AREA-BINARIES). nextest refuses a `binary(=x)` or `binary_id(x)`
+        // no spec clause: test tooling. nextest refuses a `binary(=x)` or `binary_id(x)`
         // that matches no binary, but `binary_id(<area>) & test(/^<module>::/)` with a module of another area
         // matches no test and passes, so a group, priority or thread override would silently stop applying.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(std::path::Path::to_path_buf).unwrap_or_default();

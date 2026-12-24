@@ -1,4 +1,4 @@
-//! Cold zero-initialised data out of the startup pages (PAGEFAULTS-4, D-X.22). A static
+//! Cold zero-initialised data out of the startup pages (D-X.22). A static
 //! program's `.bss` holds the library's small state words (heap, locale, stdio, thread start-up)
 //! between large zero-initialised tables (thread keys, resolver queues, locale interning, heap
 //! reserve) that most processes never or barely touch; every first write to a 4 KiB page is a
@@ -170,8 +170,8 @@ fn usz(v: u64) -> Result<usize, String> {
     usize::try_from(v).map_err(|_| format!("ELF: {v:#x} out of range"))
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): put the sections named `want` (each name exactly once
-/// in the object) in `want`'s order, in place, in the ELF64 little-endian relocatable object `obj`.
+/// Put the sections named `want` (each name exactly once in the object) in `want`'s order, in
+/// place, in the ELF64 little-endian relocatable object `obj`.
 /// They and their relocation sections (each right after its target) swap places among the
 /// section-table slots they already hold, so every other section keeps
 /// its index; the data stays where it is (each header carries its offset). What refers to a moved
@@ -379,11 +379,12 @@ fn state_sections(members: &[(String, Vec<Shdr>)], tiers: &[Tier]) -> Result<BTr
     Ok(out)
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224): the `.data.<symbol>` sections of one object's `headers` that carry
-/// relocations (a `.rela<name>` or `.rel<name>` section of that type) or whose `<symbol>` is in `exported`
-/// (the library's exported names), not `.data.rel.ro*` (RELRO). In a shared library the loader's relocation
-/// pass writes every relocated object at each start, whether or not the program uses it, and reads every
-/// exported object a program copy-relocates (`optind`, ...); the library's own start reads `__fpu_control`.
+/// The `.data.<symbol>` sections of one object's `headers` that carry relocations (a `.rela<name>`
+/// or `.rel<name>` section of that type) or whose `<symbol>` is in `exported` (the library's
+/// exported names), not `.data.rel.ro*` (RELRO; D-X.224). In a shared library the loader's
+/// relocation pass writes every relocated object at each start, whether or not the program uses it,
+/// and reads every exported object a program copy-relocates (`optind`, ...); the library's own start
+/// reads `__fpu_control`.
 pub(crate) fn relocated_data(headers: &[Shdr], exported: &BTreeSet<String>) -> Vec<String> {
     let has_rel = |n: &str| headers.iter().any(|r| (r.kind == SHT_RELA && r.name == format!(".rela{n}")) || (r.kind == SHT_REL && r.name == format!(".rel{n}")));
     headers.iter().filter(|s| s.kind == SHT_PROGBITS && s.name.starts_with(".data.") && !s.name.starts_with(".data.rel.ro") && (has_rel(&s.name) || exported.contains(&s.name[".data.".len()..]))).map(|s| s.name.clone()).collect()
@@ -406,11 +407,11 @@ fn relocated_data_plan(members: Vec<(String, Vec<Shdr>)>, exported: &BTreeSet<St
         .collect())
 }
 
-/// LIBC-DATA-STARTUP-PAGES (D-X.224): rename every relocated `.data.<symbol>` section ([`relocated_data`]) of
-/// `archive` to [`STATE_SECTION`], in place (`work` is scratch). Only for libc.so.6's own input copy: there
-/// they join the written start-up cluster instead of each writing a `.data` page of its own at every
-/// start. GETOPT-STATE-SO-PAGE (D-X.226): so do the [`Tier::SoOnly`] phase sections. Returns the number
-/// renamed (each checked afterwards).
+/// Rename every relocated `.data.<symbol>` section ([`relocated_data`]) of `archive` to
+/// [`STATE_SECTION`] in place (`work` is scratch; D-X.224). Only for libc.so.6's own input copy:
+/// there they join the written start-up cluster instead of each writing a `.data` page of its own
+/// at every start. The [`Tier::SoOnly`] phase sections join it as well (D-X.226). Returns the
+/// number renamed (each checked afterwards).
 pub fn move_relocated_data(ar: &str, archive: &Path, work: &Path, exported: &BTreeSet<String>) -> Result<usize, String> {
     let renames = relocated_data_plan(archive_headers(archive)?, exported)?;
     rename(ar, archive, work, "relocated data", &renames, None)
@@ -481,10 +482,10 @@ fn cluster_starts_page<'a>(headers: impl IntoIterator<Item = &'a Shdr>) -> Resul
     }
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): the zero-filled first-call state ([`Tier::FirstUse`]:
-/// what the first setlocale, setenv, localtime_r, mktime and catalog lookups touch, never a process that
-/// makes none of those calls) goes here, after `.bss` in GNU ld's default script, not into
-/// [`STATE_SECTION`], where it would lie between the every-process tier and the C members' start-up words.
+/// Zero-filled first-call state ([`Tier::FirstUse`]: what the first setlocale, setenv,
+/// localtime_r, mktime and catalog lookups touch, never a process that makes none of those calls)
+/// goes here, after `.bss` in GNU ld's default script, not into [`STATE_SECTION`], where it would
+/// lie between the every-process tier and the C members' start-up words.
 /// In `.lbss` it stays in the one writable segment a static PIE needs (`.ldata` would start a second).
 /// Initialised first-call objects cannot be zero-filled and stay in [`STATE_SECTION`], after the
 /// every-process tier.
@@ -546,13 +547,12 @@ fn state_plan(members: &[(String, Vec<Shdr>)]) -> Result<StatePlan, String> {
     Ok(plan)
 }
 
-/// LAYOUT-STARTUP-STATE-LOCALE (ruling #4923): the order of each member's start-up state: by tier, then
-/// the phase tag (its group or call rank, D-X.243), a page-aligned section last in its tag (it starts a page
-/// of its own; before the tag's small objects it would push them onto the next page), then the path its name
-/// carries and the section name (one name may hold an object's split parts),
-/// never the order the compiler emitted (that changed with any code change anywhere, and the `.data1`
-/// pages then held other objects). So the cluster's layout depends only on the declarations and the
-/// objects' sizes.
+/// The order of each member's start-up state: by tier, then the phase tag (its group or call rank,
+/// D-X.243), a page-aligned section last in its tag (it starts a page of its own; before the tag's
+/// small objects it would push them onto the next page), then the path its name carries and the
+/// section name (one name may hold an object's split parts), never the order the compiler emitted
+/// (which varies with unrelated code changes). So the cluster's layout depends only on the
+/// declarations and the objects' sizes.
 fn state_order(state: &BTreeMap<String, Vec<Declared>>) -> BTreeMap<String, Vec<String>> {
     state
         .iter()
@@ -601,13 +601,13 @@ mod tests {
         let got = state_sections(&members, &[Tier::Start, Tier::FirstUse]).unwrap();
         assert_eq!((got["a.o"].len(), got["b.o"].len()), (5, 2));
         assert!(!got["b.o"].iter().any(|(n, ..)| n.contains("OTHER") || n.contains("getopt")));
-        // LAYOUT-STARTUP-STATE-LOCALE (#4923): tier, then the name's tag and path, whatever the headers' order.
+        // Order by tier, then the name's tag and path, whatever the headers' order.
         let order = state_order(&got);
         // By group rank, then path, not by section name: `.data.` cpu before `.bss.` heap; the `2aux` group
         // (process::ARGC) before `3heap` though its path sorts after.
         assert_eq!(order["a.o"], [".data.niji.phase.start.1cpu.niji_boundary::cpu::STATE", ".data.niji.phase.start.2aux.niji_boundary::process::ARGC", ".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL", ".data.niji.phase.start.5fork.niji_boundary::timer::EPOLL"]);
         assert_eq!(order["b.o"], [".bss.niji.phase.start.2aux.__libc_stack_end", ".bss.niji.phase.start.2aux.environ"]);
-        // LAYOUT-STARTUP-STATE-LOCALE-3 (ruling #4942): first-use state follows every start-up object, by rank;
+        // First-use state follows every start-up object, by rank;
         // D-X.243: a page-aligned section (RESOLVED) after its tag's small objects, whatever its path.
         // The zero-filled ones of the member with the most such bytes go to the page-aligned `.lbss` cluster,
         // ahead of that member's cold tables; an initialised one, and another member's, stay in `.data1` after
@@ -622,7 +622,7 @@ mod tests {
         assert_eq!(plan.order["r.o"], [".bss.niji.phase.start.3heap.niji_boundary::heap::HEAP", ".data.niji.phase.use.3printf.stdout", ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::LOCK", ".bss.niji.phase.use.6gettext.niji_legacy::intl::STRINGS", ".bss.niji.phase.use.6gettext.niji_legacy::intl::RESOLVED", ".bss.big"]);
         assert_eq!(plan.lead, Some(("r.o".to_string(), ".bss.niji.phase.use.1setlocale.niji_legacy::global_locale::MAPS".to_string())));
         assert_eq!(state_report(&plan).lines().next(), Some("c.o\t.bss.niji.phase.use.4localtime.__daylight\t.data1"));
-        // LAYOUT-STARTUP-STATE-LOCALE-4: the build checks that the cluster's first section starts a page; a
+        // The build checks that the cluster's first section starts a page; a
         // later one may be page aligned by its own type (intl::RESOLVED) and is no error.
         let aligned = |name: &str, align: u64| Shdr { align, ..sec(name, SHT_NOBITS, 8) };
         assert!(cluster_starts_page(&[aligned(".data1", 8), aligned(".lbss", 4096), aligned(".lbss", 8), aligned(".lbss", 4096)]).is_ok());
@@ -636,7 +636,7 @@ mod tests {
 
     #[test]
     fn reordered_sections_keep_their_symbols_and_relocations() {
-        // LAYOUT-STARTUP-STATE-LOCALE (#4923; no spec clause, layout of the products): the sections named
+        // no spec clause (layout of the products): the sections named
         // are linked in the order given, and every symbol and relocation still reaches its own data: the
         // program checks the values through pointers (relocations in moved sections and against moved
         // sections, a local and a global symbol) and the addresses follow the order. As in the build, the
@@ -676,7 +676,7 @@ mod tests {
         assert_eq!(ours, names, "linked order");
     }
 
-    /// GETOPT-STATE-SO-PAGE (D-X.226, D-X.243; no spec clause: layout of the products): a `so.` phase section
+    /// no spec clause (layout of the products; D-X.226, D-X.243): a `so.` phase section
     /// joins [`move_relocated_data`]'s plan with the relocated ones (once when both pick it), and the libc.a
     /// pass leaves it where the compiler put it.
     #[test]
@@ -698,7 +698,7 @@ mod tests {
         Shdr { name: name.to_string(), kind, size, align: 8 }
     }
 
-    /// LIBC-DATA-STARTUP-PAGES (D-X.224; no spec clause: layout of the products): a `.data.<symbol>` section
+    /// no spec clause (layout of the products; D-X.224): a `.data.<symbol>` section
     /// with its own relocation section is picked (RELA or REL); one without, a RELRO `.data.rel.ro.*` one, a
     /// zero-filled one and a relocation section of another type are not.
     #[test]
@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn picks_large_bss_sections_per_member() {
-        // PAGEFAULTS-4 (no spec clause; layout of the products): zero-filled `.bss.*` of at least
+        // no spec clause (layout of the products): zero-filled `.bss.*` of at least
         // MIN bytes, by whole name, whatever its length (readelf -SW cut names at 256 bytes).
         let long = format!(".bss.{}", "x".repeat(300));
         let members = vec![
@@ -740,7 +740,7 @@ mod tests {
 
     #[test]
     fn first_tables_lead_their_member_and_must_exist_once() {
-        // DL-23-2 (no spec clause; layout of the products): a named cold table goes first in its
+        // no spec clause (layout of the products): a named cold table goes first in its
         // member, whatever its split number or ThinLTO suffix; the rest keep their order; a member
         // without one is not reordered; a missing or ambiguous name is an error.
         let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<String>>();

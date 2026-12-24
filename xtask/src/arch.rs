@@ -1,5 +1,5 @@
-//! `cargo xtask arch-audit [--list]` (ARCH-SEAMS, plan/06-phases/20, story A-0): every place in `crates/` where the
-//! Rust code depends on x86_64. The second architecture (aarch64, OD-10) has to replace each of these, so none may
+//! `cargo xtask arch-audit [--list]` (A-0): every place in `crates/` where the
+//! Rust code depends on x86_64. The second architecture (aarch64) has to replace each of these, so none may
 //! appear silently: a seam sits in an allowed module (the table below, one reason each) or carries an
 //! `ARCH(x86_64): <why>` comment on its line or on one of the three lines above it. `--list` prints every seam with
 //! its category and where it is allowed (docs/arch-seams.md is written from that output). Also a clause of `static`.
@@ -102,8 +102,8 @@ fn scan(root: &Path, t: &Tools) -> Result<Vec<Seam>, String> {
     Ok(seams)
 }
 
-/// The second architecture's target for `cargo xtask arch-check` (ARCH-RUST-CHECK, story A-2; plain armv8.0-a,
-/// no target-feature flags, until RL-1 is ruled). Listed in rust-toolchain.toml.
+/// The second architecture's target for `cargo xtask arch-check` (A-2; plain armv8.0-a,
+/// no target-feature flags). Listed in rust-toolchain.toml.
 pub const CROSS_TARGET: &str = "aarch64-unknown-linux-gnu";
 
 /// The check set, every target and feature: the crates that build without csys (no `niji-boundary` among their

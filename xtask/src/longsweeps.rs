@@ -1,27 +1,18 @@
-//! `long-sweeps` (TEST-LONG-SWEEPS-RUN, TEST-LONG-SWEEPS-BOUNDARY): the runner of the workspace's long accuracy
-//! sweeps (the `#[ignore]`d ones, and the full-size runs of tests whose size an environment variable sets), and
-//! the check that every such test is named here.
+//! `long-sweeps`: runs the workspace's long accuracy sweeps (`#[ignore]`d tests and full-size runs of
+//! environment-scaled tests) and checks that every such test is registered here.
 //!
-//! An `#[ignore]`d test runs only when something asks for it by name, and a test whose size comes from an
-//! environment variable runs at its full size only when something sets it. Before this runner, the long sweeps
-//! said "the accuracy job runs them" while no command or script did (#4749, #4752), so they had never run. Each
-//! sweep is one row of [`SWEEPS`] with its group and the environment it runs under:
-//! - `long` (10^7 operands or so, minutes in release, and every row measured under [`NIGHTLY_SECS`], ruling
-//!   #5062: the static check keeps a measured row in the group its time allows) and `count` (Ziv retry counts that also assert the
-//!   retries end; about 3 s of tests after a release build of about 4 min on 26 threads, ruling #4751):
-//!   `cargo xtask test` runs both as its `long-sweeps` step when `NIJI_NO_VERDICT_CACHE=1`, the nightly and
-//!   release runs that already run every accuracy shard (D-10.57). The ordinary gate leaves them out.
-//! - `exhaustive` (every `float` operand, 10^8 to 10^9 operands, or 2^32 to 2^34 calls each: minutes to hours):
-//!   run only by `cargo xtask long-sweeps --group exhaustive`, a weekly job on an idle build host (ruling #4750).
-//!   A row's `secs` is the test time of one run where it was measured (`Took`: the libtest `finished in` figure
-//!   rounded up, build excluded; `Over`: the limit the run was stopped at), so that job can budget its slot. The
-//!   boundary quick and log rows and math quick_log: TEST-LONG-SWEEPS-BOUNDARY on a Skylake-SP build host, Xeon
-//!   Platinum 8151, a 6-CPU jobrun slot at load 15 to 25. The s10 and core rows: TEST-LONG-SWEEPS-BOUNDARY-2 on a
-//!   Broadwell-EP build host, Xeon E5-2699 v4, each row alone on the 7 CPUs of its jobrun slot under a 1800 s
-//!   limit, with up to three other rows on the host's other CPUs (load 20 to 30 of 35 CPUs). The math fast_special,
-//!   fast_bessel and fast_gamma rows: TEST-LONG-SWEEPS-SIZES on the same host, one after another, load 1 to 3.
-//!   The one-pass `float` sweeps take 14 to 23 min each, so the group as a whole runs for hours: longer than one
-//!   jobrun slot allows.
+//! An `#[ignore]`d test runs only when invoked by name, and an environment-scaled test runs at full size only
+//! when its size variable is set. Each sweep is a row of [`SWEEPS`] with its group and run environment:
+//! - `long` (~10^7 operands, measured under [`NIGHTLY_SECS`]; the static check keeps measured rows in the group
+//!   their runtime allows) and `count` (Ziv retry counts that also assert retries terminate; ~3 s after a release
+//!   build): `cargo xtask test` runs both when `NIJI_NO_VERDICT_CACHE=1` (nightly and release runs, D-10.57). The
+//!   ordinary gate skips them.
+//! - `exhaustive` (all `float` operands, 10^8 to 10^9 operands, or 2^32 to 2^34 calls each: minutes to hours):
+//!   run only via `cargo xtask long-sweeps --group exhaustive` in a weekly job on an idle build host. A row's
+//!   `secs` records reference test time (`Took`: libtest `finished in` rounded up, build excluded; `Over`: the
+//!   limit at which a run was stopped) for slot budgeting. Reference timings come from release runs on Skylake-SP
+//!   (boundary quick/log and math quick_log) and Broadwell-EP (s10, core, and math special/bessel/gamma) build
+//!   hosts. The one-pass `float` sweeps take 14 to 23 min each, so the full group spans multiple job slots.
 //!
 //! `cargo xtask long-sweeps [--group long|exhaustive|count|all] [--only <test>]... [--list|--table]` (default `long`; `--list` prints the
 //! row names one per line and runs nothing, `--table` the rows in full; `--only`
@@ -51,9 +42,9 @@ use std::time::Instant;
 pub enum Group {
     /// `cargo xtask test` with `NIJI_NO_VERDICT_CACHE=1` (nightly and release), and `long-sweeps`.
     Long,
-    /// `long-sweeps --group exhaustive` only (weekly, ruling #4750).
+    /// `long-sweeps --group exhaustive` only (weekly).
     Exhaustive,
-    /// As `Long` (ruling #4751), and `long-sweeps --group count`.
+    /// As `Long`, and `long-sweeps --group count`.
     Count,
 }
 
@@ -91,7 +82,7 @@ pub enum Secs {
     Over(u32),
 }
 
-/// Rows measured under this many seconds run nightly in `long`; rows at or over it do not (ruling #5062).
+/// Rows measured under this many seconds run nightly in `long`; rows at or over it do not.
 pub const NIGHTLY_SECS: u32 = 60;
 
 /// A sweep in the library's unit tests.
@@ -127,7 +118,7 @@ impl Sweep {
 /// Every float encoding (fast32 and the boundary's one-pass sweeps).
 const STRIDE1: &[(&str, &str)] = &[("NIJI_SWEEP_STRIDE", "1")];
 const S10: &str = "crates/boundary/tests/s10_math_symbols.rs";
-/// The 10^7-operand run of the double log family (LIBM-F64-LOG-FAMILY-WIRE).
+/// The 10^7-operand run of the double log family.
 const QUICK_LOG: &[(&str, &str)] = &[("NIJI_QUICK_LOG_N", "10000000")];
 
 /// Every sweep of the workspace. The static check keeps this list and the sources in step.
@@ -148,7 +139,7 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/complex_fast_pow_tests.rs", "complex_fast::pow::tests::cpow_decline_rates", Group::Long),
     it("crates/math/tests/fast_bessel_n.rs", "fast_bessel_n", "bessel_n_tier_sweep", Group::Long).env(&[("NIJI_BESSEL_N_SWEEP", "10000000")]),
     // The double special-function fast tiers against their 384-bit paths at 10^5 operands per function and mode
-    // (ruling #5061; the gate runs 1500 to 2000). Each took 60 s or more, so they run weekly (ruling #5062).
+    // (the gate runs 1500 to 2000). Each takes 60 s or more, so they run weekly.
     it("crates/math/tests/fast_special.rs", "fast_special", "double_erf_erfc_fast_tier_matches_the_accurate_path", Group::Exhaustive)
         .env(&[("NIJI_ERF_SWEEP", "100000")])
         .secs(60),
@@ -166,8 +157,8 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::j1f_fast_path_agrees_exhaustively", Group::Exhaustive),
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::y0f_fast_path_agrees_exhaustively", Group::Exhaustive),
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::y1f_fast_path_agrees_exhaustively", Group::Exhaustive),
-    // jnf/ynf orders 0 and ±1 against j0f..y1f, every float in every mode (LIBM-JNF-LARGE), in 16 shards of 2^28
-    // encodings: the whole sweep is about 5.6 h on 7 CPUs, over one job's limit (LIBM-JNF-LARGE-3).
+    // jnf/ynf orders 0 and ±1 against j0f..y1f, every float in every mode, in 16 shards of 2^28
+    // encodings: the whole sweep is about 5.6 h on 7 CPUs, exceeding one job's limit.
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::jnf_ynf_low_orders_are_the_order_functions_exhaustively_00", Group::Exhaustive),
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::jnf_ynf_low_orders_are_the_order_functions_exhaustively_01", Group::Exhaustive),
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::jnf_ynf_low_orders_are_the_order_functions_exhaustively_02", Group::Exhaustive),
@@ -187,8 +178,7 @@ pub const SWEEPS: &[Sweep] = &[
     // Every float of 2^19..2^128 through the large-band core, once per function, but no oracle: about 40 s at
     // opt-level 2 on a Haswell-EP host (26 vCPU), so it runs with the long group (D-10.109).
     lib("crates/math/src/fast32/bessel.rs", "fast32::bessel::tests::bessel_large_table_is_the_refused_set", Group::Long),
-    // Every float through lgammaf's pieces and its second try, no oracle: the exception table's
-    // enumeration (LIBM-LGAMMAF-EDGE-2).
+    // Every float through lgammaf's pieces and its second try, no oracle: enumerates the exception table.
     lib("crates/math/src/fast32/gamma.rs", "fast32::gamma::tests::lgammaf_table_is_the_refused_set", Group::Long),
     lib("crates/math/src/fast32/tests.rs", "fast32::tests::asinf_fast_path_agrees_exhaustively", Group::Exhaustive).env(STRIDE1),
     lib("crates/math/src/fast32/tests.rs", "fast32::tests::acosf_fast_path_agrees_exhaustively", Group::Exhaustive).env(STRIDE1),
@@ -217,9 +207,9 @@ pub const SWEEPS: &[Sweep] = &[
     lib("crates/math/src/fast64/quick_log/tests.rs", "fast64::quick_log::tests::log_family_quick_matches_correctly_rounded", Group::Long).env(QUICK_LOG).secs(3),
     lib("crates/math/src/complex.rs", "complex::ziv_tests::random_sample_retry_count", Group::Count),
     it("crates/products/tests/math/complex_f128_products.rs", "math", "complex_f128_products::accuracy_suite_retry_count", Group::Count),
-    // niji-boundary (TEST-LONG-SWEEPS-BOUNDARY, #4752)
+    // niji-boundary
     it("crates/boundary/tests/exp_quick.rs", "exp_quick", "exp_quick_accuracy_job", Group::Long).env(&[("EXP_QUICK_N", "100000000")]).secs(5),
-    // The directed-rounding quick phase of exp (LIBM-DIRECTED-INPLACE, D-10.94): 10^7 operands per distribution,
+    // The directed-rounding quick phase of exp (D-10.94): 10^7 operands per distribution,
     // direction and build.
     it("crates/boundary/tests/exp_quick.rs", "exp_quick", "exp_directed_accuracy_job", Group::Long).env(&[("EXP_DIR_N", "10000000")]).secs(3),
     it("crates/boundary/tests/trig_quick.rs", "trig_quick", "trig_quick_accuracy_job", Group::Long).env(&[("TRIG_QUICK_N", "100000000")]).secs(58),
@@ -245,7 +235,7 @@ pub const SWEEPS: &[Sweep] = &[
     it(S10, "s10_math_symbols", "math_atan2f_onepass_pairs", Group::Exhaustive).env(&[("NIJI_PAIRS", "250000000")]).secs(68),
     it(S10, "s10_math_symbols", "math_hypotf_fast_path_sweep", Group::Exhaustive).secs(864),
     // powf's one-pass path (D-10.78): 10^9 random pairs in each of the four rounding directions plus the hard
-    // pairs in all 16 modes (LIBM-F32-POWF; its 4·10^9-call run took longer than one jobrun slot allows).
+    // pairs in all 16 modes (its 4·10^9-call run exceeds a single jobrun slot).
     it(S10, "s10_math_symbols", "math_powf_onepass_random_pairs", Group::Exhaustive).env(&[("NIJI_POWF_PAIRS", "1000000000")]),
     // niji-core
     lib("crates/core/src/num/glibc_diff.rs", "num::glibc_diff::differential_millions", Group::Exhaustive)
@@ -441,7 +431,7 @@ pub fn package(root: &Path, file: &str) -> Result<String, String> {
 }
 
 /// Why row `s`'s `--test` target is not the one that builds its file, if it is not: `crates/<dir>/tests/<t>.rs` is
-/// target `<t>`, a module `crates/<dir>/tests/<area>/<m>.rs` of an area binary (PRODUCTS-AREA-BINARIES, D-X.218) is
+/// target `<t>`, a module `crates/<dir>/tests/<area>/<m>.rs` of an area binary (D-X.218) is
 /// target `<area>`, whose test names start `<m>::`. A wrong target runs no test, which only the sweep run itself says.
 pub fn target_mismatch(s: &Sweep) -> Option<String> {
     let t = s.target?;
@@ -459,7 +449,7 @@ pub fn target_mismatch(s: &Sweep) -> Option<String> {
     (t != want).then(|| format!("{}: the row runs `--test {t}`, but the file is built by `--test {want}`", s.file))
 }
 
-/// The measured rows in a group their time does not allow (ruling #5062): a row of `exhaustive` that took under
+/// The measured rows in a group their time does not allow: a row of `exhaustive` that took under
 /// [`NIGHTLY_SECS`] belongs in the nightly `long`, and a row of `long` that took that long or more, or was stopped
 /// at its limit, does not. `count` rows and unmeasured rows are left alone.
 pub fn group_mismatches(sweeps: &[Sweep]) -> Vec<String> {
@@ -649,7 +639,7 @@ mod tests {
         }
     }
 
-    /// No spec clause (PRODUCTS-AREA-BINARIES): a row's `--test` target is the file's own target, or the area binary
+    /// No spec clause: a row's `--test` target is the file's own target, or the area binary
     /// of a module with the module-qualified test name; a stale target or an unqualified name is reported.
     #[test]
     fn a_row_runs_the_target_that_builds_its_file() {
@@ -699,7 +689,7 @@ mod tests {
     }
 
     /// No spec clause: the runner's tables match the tree (the static check on the real sources).
-    /// No spec clause: a measured row's time decides between `long` and `exhaustive` (ruling #5062), at the
+    /// No spec clause: a measured row's time decides between `long` and `exhaustive`, at the
     /// boundary too (59 s nightly, 60 s weekly), and a row stopped at its limit never runs nightly.
     #[test]
     fn a_measured_row_lies_in_the_group_its_time_allows() {

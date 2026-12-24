@@ -1,4 +1,4 @@
-//! The split on an assembled object (no spec clause: build tooling, docs/plans/STATIC-LINK-PULL-DESIGN.md L1).
+//! The split on an assembled object (no spec clause: build tooling, D-X.242).
 
 use super::*;
 use std::path::PathBuf;

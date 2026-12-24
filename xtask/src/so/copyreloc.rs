@@ -1,4 +1,4 @@
-//! COPYRELOC-ALIGN-GUARD (D-X.1012): libc.so.6's exported writable objects, the ones programs copy-relocate
+//! D-X.1012: libc.so.6's exported writable objects, the ones programs copy-relocate
 //! (`stdout`, `__environ`, `optarg`, ...), in one output section of small alignment.
 //!
 //! The static linker (GNU ld and gold, probed) gives a program's copy of a library object the alignment of the

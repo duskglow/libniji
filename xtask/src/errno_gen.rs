@@ -1,6 +1,6 @@
 //! `cargo xtask errno-gen [--check] [--uapi <dir>]`: `crates/kernel/src/errno_list.rs` from the Linux UAPI
 //! headers `asm-generic/errno-base.h` and `asm-generic/errno.h` under `<dir>` (default `/usr/include`), a
-//! normative reference (OD-2): the `Errno` constants, the names as a string pool (D-X.1001) and `MAX_ERRNO`.
+//! normative reference: the `Errno` constants, the names as a string pool (D-X.1001) and `MAX_ERRNO`.
 
 use std::fs;
 use std::path::Path;

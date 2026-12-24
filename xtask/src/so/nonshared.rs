@@ -3,18 +3,18 @@
 use super::*;
 
 /// The names `spec/abi/versions.tsv` gives `libm.so.6` only that glibc 2.39's `libc.a` defines all
-/// the same (black-box `nm -g --defined-only` of the host's archive, LIBC-A-PLACEMENT, 2026-10-23).
+/// the same (per `nm -g --defined-only` on glibc 2.39's archive).
 pub(super) const LIBC_A_LIBM_NAMES: [&str; 28] = [
     "__finitef128", "__isinff128", "__signbitf128", "copysignf128", "copysignf32", "copysignf32x", "copysignf64", "copysignf64x", "frexpf128", "frexpf32", "frexpf32x", "frexpf64", "frexpf64x", "ldexpf128",
     "ldexpf32", "ldexpf32x", "ldexpf64", "ldexpf64x", "modff128", "modff32", "modff32x", "modff64", "modff64x", "scalbnf128", "scalbnf32", "scalbnf32x", "scalbnf64", "scalbnf64x",
 ];
 
-/// The archive placement of public names (LIBC-A-PLACEMENT): a name in the wrong static archive
-/// changes what a configure test finds (`fmod` in `libc.a` made gawk's configure drop `-lm`).
+/// Checks the archive placement of public names: a name in the wrong static archive changes what a
+/// configure test finds (e.g., `fmod` in `libc.a` causes configure to drop `-lm`).
 /// From `spec/abi/versions.tsv`: `libc.a` defines no name glibc exports from `libm.so.6` only
 /// (except [`LIBC_A_LIBM_NAMES`]) and refers to none it does not define (a static program
 /// without `-lm` must link); `libm.a` defines no name glibc exports from `libc.so.6`; `libc.a`
-/// defines every name glibc exports from both (LIBC-A-PLACEMENT-2).
+/// defines every name glibc exports from both.
 pub(super) fn check_placement(root: &Path, release: &Path) -> Result<(), String> {
     let table = fs::read_to_string(root.join("spec/abi/versions.tsv")).map_err(|e| format!("versions.tsv: {e}"))?;
     let (mut libc, mut libm) = (BTreeSet::new(), BTreeSet::new());
@@ -35,13 +35,13 @@ pub(super) fn check_placement(root: &Path, release: &Path) -> Result<(), String>
     errors.extend(libm_only.iter().filter(|s| needs.contains(**s) && !libc_a.contains(**s)).map(|s| format!("libc.a refers to {s}, which only libm.a defines")));
     errors.extend(libm_a.iter().filter(|s| libc.contains(*s)).map(|s| format!("libm.a defines {s}, which glibc's libm.a does not (a libc.so.6 name)")));
     // The shared objects follow the same split: libc.so.6 exports no libm.so.6-only name, libm.so.6 none
-    // that only libc.so.6 exports (PRE14-LIBC-FMOD). Compat versions (`name@VERSION`) count by their name.
+    // that only libc.so.6 exports. Compat versions (`name@VERSION`) count by their name.
     for (so, wrong, own, other) in [("libc.so.6", &libm, &libc, "libm.so.6"), ("libm.so.6", &libc, &libm, "libc.so.6")] {
         let dynsyms = dynamic_names(&release.join(so))?;
         errors.extend(dynsyms.iter().filter(|s| wrong.contains(*s) && !own.contains(*s)).map(|s| format!("{so} exports {s}, which glibc exports from {other} only")));
     }
     // The names both libraries export (`copysign`, `frexp`, `__finite`, ...: 24) are libc.a's: glibc's
-    // libc.a defines every one of them, its libm.a none (LIBC-A-PLACEMENT-2).
+    // libc.a defines every one of them, its libm.a none.
     errors.extend(libm.iter().filter(|s| libc.contains(*s) && !libc_a.contains(*s)).map(|s| format!("libc.a does not define {s}, which glibc's libc.a does (libc.so.6 and libm.so.6)")));
     if errors.is_empty() { Ok(()) } else { Err(format!("archive placement differs from glibc's:\n{}", errors.join("\n"))) }
 }
@@ -69,8 +69,8 @@ pub const NONSHARED_MEMBERS: &[(&str, &[&str])] = &[
 /// the library search path where the products are installed, never an absolute host path.
 pub const LIBC_SO_SCRIPT: &str = "/* GNU ld script: libniji's C library for the link editor. libc.so.6 is the\n   library; libc_nonshared.a holds the functions linked into the calling\n   module; the loader provides the symbols the ABI places in it. */\nOUTPUT_FORMAT(elf64-x86-64)\nGROUP ( libc.so.6 libc_nonshared.a AS_NEEDED ( ld-linux-x86-64.so.2 ) )\n";
 
-/// The build setting that adds the opt-in notice to the registration members (D-27.29, ruling
-/// #4861; csys/nonshared/notice.h): `1` turns it on; anything else, or unset, leaves it off.
+/// The build setting that adds the opt-in notice to the registration members (D-27.29;
+/// `csys/nonshared/notice.h`): `1` turns it on; anything else, or unset, leaves it off.
 pub const NONSHARED_NOTICE_ENV: &str = "NIJI_NONSHARED_NOTICE";
 
 /// The members that register exit or fork handlers: the ones the notice marks.
@@ -79,7 +79,7 @@ pub const NONSHARED_NOTICE_MEMBERS: &[&str] = &["atexit", "at_quick_exit", "pthr
 /// Errors of one `libc_nonshared.a` member's notice sections, from its `readelf -SW` text: with
 /// `notice` on, a registration member carries `.note.niji.nonshared` and
 /// `.gnu.warning.<member>`; otherwise (and for every other member) neither section is there, so a
-/// default link prints no warning (ruling #4861).
+/// default link prints no warning.
 pub fn nonshared_notice_errors(readelf: &str, member: &str, notice: bool) -> Vec<String> {
     let has = |name: &str| readelf.lines().any(|l| l.split_whitespace().any(|w| w == name));
     let want = notice && NONSHARED_NOTICE_MEMBERS.contains(&member);
@@ -121,7 +121,7 @@ pub(super) fn build_nonshared(root: &Path, cc: &str, release: &Path) -> Result<(
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let work = work.canonicalize().map_err(|e| format!("{}: {e}", work.display()))?;
-    // The opt-in notice (D-27.29, ruling #4861): off unless the distribution asks for it.
+    // The opt-in notice (D-27.29): off unless the distribution asks for it.
     let notice = std::env::var(NONSHARED_NOTICE_ENV).is_ok_and(|v| v == "1");
     let mut objects = Vec::new();
     for (member, names) in NONSHARED_MEMBERS {
@@ -174,7 +174,7 @@ pub(super) fn build_owner_dir(release: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// libresolv.so.2's own code (LIBRESOLV-OWN-CODE): `crates/libresolv-so` as a static library, then
+/// libresolv.so.2's own code: `crates/libresolv-so` as a static library, then
 /// one relocatable object of it with unused sections dropped (roots: the libresolv.so.2 exports
 /// not in `placeholders::STILL_FORWARDED`), only those names global. Checked: every root defined
 /// and nothing else global; every undefined symbol one `libc_so` exports (the C library's state is
@@ -396,7 +396,7 @@ pub(super) fn startup_section(name: &str) -> bool {
 }
 
 /// The toolchain's `compiler_builtins` C objects (`c_members`) in `archive` that hold start-up or exit code are
-/// taken out of it when no other member needs them (DSC-DEBIAN-RUSTC-BUILTINS). The library's archives are
+/// taken out of it when no other member needs them. The library's archives are
 /// linked whole (`--whole-archive`: libc.so.6, libm.so.6, libresolv.so.2) and libc.a ships its members, so a
 /// toolchain built with compiler-rt's x86 CPU model (Debian's rustc: `x86.c.o`) would otherwise bring its
 /// constructor (`__cpu_indicator_init`, in `.init_array`) and its state (`__cpu_model`, `__cpu_features2`)

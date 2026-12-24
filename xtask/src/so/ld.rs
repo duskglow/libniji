@@ -2,25 +2,23 @@
 
 use super::*;
 
-/// The interpreter product (phase 14 DL-5, R14-2, D-27.13): `crates/ld-so` as a static archive,
-/// linked with the `ld` variant of `machine/entry.S` into `target/niji/<Arch::INTERP>`, a shared
-/// object whose entry point is `niji_machine_ld_entry` and whose every symbol is local but
-/// [`LD_EXPORTS`] (R14-12, D-27.20), then checked: [`check_interp`] (L14-1) and [`check_interp_prerelocation`] (design §1).
+/// The interpreter product (D-27.13): `crates/ld-so` as a static archive, linked with the `ld`
+/// variant of `machine/entry.S` into `target/niji/<Arch::INTERP>`, a shared object whose entry
+/// point is `niji_machine_ld_entry` and whose every symbol is local except [`LD_EXPORTS`]
+/// (D-27.20), then checked by [`check_interp`] and [`check_interp_prerelocation`] (design §1).
 /// The interpreter's Rust code runs before its image is relocated (design §0a item 9): with the
 /// `pie` model every symbol is local to the image, so calls and data references are PC-relative,
 /// never through a GOT slot that still holds a link-time address (rustc's default no-PLT calls
 /// load the callee from the GOT; the first, `niji_link_image_header`, crashed ld.so). Every
 /// symbol is local in the linked object (version script), so the model's assumption holds.
 ///
-/// LAYOUT-LDSO-WINDOW: one codegen unit per crate in every profile, as `release` already has. With the
-/// `fast` profile's 16, a change anywhere in the interpreter's crates re-partitioned them: each unit
-/// keeps private copies of the constants it uses (`anon.*`, in `.data.rel.ro` when they hold
-/// pointers) and the static data comes out in unit order, so a 46 KiB cold function moved unrelated
-/// `.bss` arrays (20 KiB each) between the start-up statics and grew RELRO across a page: +3 start-up
-/// faults that came from the partition, not from the change (Skylake-SP host, Linux 6.8).
+/// Use one codegen unit per crate in every profile, matching `release`. With multiple codegen units,
+/// unrelated edits re-partition the crates: each unit keeps private copies of constants (`anon.*`,
+/// in `.data.rel.ro` when they hold pointers) and static data comes out in unit order, shifting
+/// unrelated `.bss` arrays between start-up statics and growing RELRO across page boundaries.
 pub(super) const LD_RUSTFLAGS: &str = "-Crelocation-model=pie\x1f-Ccodegen-units=1";
 
-/// SYS-DBG-PACKAGE-2: line tables for libniji's own crates in the shipped (`release`) products, which
+/// Line tables for libniji's own crates in the shipped (`release`) products, which
 /// libc6-dbg carries and a debugger reads. The product workspace (crates/Cargo.toml) has its own
 /// profiles, so the root Cargo.toml's `debug` never reached these builds. A flag, not the profile's
 /// `debug` key: cargo hashes profile settings into `-C metadata`, which changes every Rust symbol
@@ -29,7 +27,7 @@ pub(super) const LD_RUSTFLAGS: &str = "-Crelocation-model=pie\x1f-Ccodegen-units
 /// note aside). The `fast` tool profile stays without DWARF.
 pub(super) const RELEASE_DEBUG_RUSTFLAGS: &str = "-Cdebuginfo=line-tables-only";
 
-/// SYS-DBG-DWARF: the C counterpart of [`RELEASE_DEBUG_RUSTFLAGS`], for the C compiles of the shipped
+/// The C counterpart of [`RELEASE_DEBUG_RUSTFLAGS`], for the C compiles of the shipped
 /// products (the placeholder libraries, libmvec.so.1, the utilities): line tables and function
 /// entries without variable locations (`-g1`, what `line-tables-only` gives the crates) in the
 /// `release` profile, nothing in `fast`. Debug information leaves the generated code as it is
@@ -47,14 +45,14 @@ pub(crate) fn release_debug_cflags(root: &Path, profile: Profile) -> Vec<String>
     flags
 }
 
-/// BUILD-REPRODUCIBLE-PATHS: `-fdebug-prefix-map=<spelling>=/niji` for every spelling of `root`
+/// Returns `-fdebug-prefix-map=<spelling>=/niji` for every spelling of `root`
 /// ([`crate::align::root_spellings`]; `pwd` is the build's `$PWD`, which the compiler records as the compile
 /// directory), so the debug sections are the same whatever directory, or symlink to it, the tree is built in.
 pub(crate) fn debug_prefix_flags(root: &Path, pwd: Option<&Path>) -> Vec<String> {
     crate::align::root_spellings(root, pwd).iter().map(|r| format!("-fdebug-prefix-map={r}={}", crate::align::REMAP_ROOT)).collect()
 }
 
-/// SYS-DBG-DWARF: `objcopy --strip-unneeded` also removes the debug sections; the one-object
+/// `objcopy --strip-unneeded` also removes debug sections; the one-object
 /// builds of libm.so.6 and libresolv.so.2's own code keep them (the crates' line tables, which
 /// libc6-dbg carries), while unneeded symbols are still removed.
 pub(super) const KEEP_DEBUG_SECTIONS: &str = "--keep-section=.debug_*";
@@ -71,12 +69,12 @@ pub(super) fn run_ld(root: &Path, cc: &str, profile: Profile, layout: Layout) ->
     let link = |entry: &Path, archive: &Path, out: &Path| ld.link(cc, entry, archive, out);
     let out = release.join(name);
     let staged = tmp_name(&out);
-    // LAYOUT-LDSO-ORDER: the lists of an earlier build never survive into this one.
+    // Clear any lists from an earlier build so they never survive into this one.
     let lists = trace_lists_dir(&product, profile);
     for f in [crate::hottext::LDSO_LIST, crate::hottext::LDSO_SIGNATURES] {
         let _ = fs::remove_file(lists.join(f));
     }
-    // LAYOUT-DYN-TRACE: libc.so.6's dynamic traces and own lists come from this build's trace only.
+    // Clear libc.so.6's dynamic traces and lists so they come from this build's trace only.
     for m in crate::hottext::DYN_MODES {
         let _ = fs::remove_file(lists.join(format!("libc.dyn.{m}.names")));
     }
@@ -118,7 +116,7 @@ impl LdLink {
     pub(super) fn prepare(root: &Path, cc: &str, dir: &Path, raw: &Path, tag: &str) -> Result<LdLink, String> {
         use niji_ld::arch::Arch as _;
         check_ld_units(raw)?;
-        // LAYOUT-LDSO-WINDOW: the large zero-filled tables after the small state words (a copy: cargo owns `raw`).
+        // Move large zero-filled tables after the small state words (on a copy: cargo owns `raw`).
         let archive = dir.join("ld-coldbss.a");
         fs::copy(raw, &archive).map_err(|e| format!("copy {}: {e}", raw.display()))?;
         let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
@@ -163,7 +161,7 @@ impl LdLink {
     }
 }
 
-/// LAYOUT-LDSO-WINDOW: the interpreter's mapped span (from its first `PT_LOAD` page to the end of its
+/// The interpreter's mapped span (from its first `PT_LOAD` page to the end of its
 /// last, `.bss` included) is rounded up to a whole number of these bytes. The kernel maps the
 /// interpreter top-down, so the image's end, not its start, lands at a fixed place: without the
 /// rounding, every change in the image's size moved its start (and with it the 64 KiB fault-around
@@ -177,7 +175,7 @@ impl LdLink {
 /// spans an aligned huge page.
 pub(crate) const LDSO_SPAN_BUCKET: u64 = 0x8_0000;
 
-/// LAYOUT-LDSO-WINDOW: the interpreter's `.bss.*` sections from this size on go to `.lbss`, after
+/// The interpreter's `.bss.*` sections from this size on go to `.lbss`, after
 /// the small state words ([`crate::coldbss::move_cold_bss`]). With one codegen unit the order of
 /// `.bss` is stable but split the words start-up writes into three groups around two 20 KiB tables
 /// (`ld::THREAD_MODS`, `ld::readers::TABLE`): three zero-fill faults where two groups' worth of
@@ -186,7 +184,7 @@ pub(crate) const LDSO_SPAN_BUCKET: u64 = 0x8_0000;
 /// (1.5 KiB), which lie on the pages start-up writes (libc's threshold was not measured here).
 pub(super) const LDSO_COLD_BSS: u64 = 4096;
 
-/// DL-23-2: the interpreter's cold tables placed first in `.lbss`, on the page `.bss`'s last words
+/// The interpreter's cold tables placed first in `.lbss`, on the page `.bss`'s last words
 /// share, which every start writes: `ld::dlopen::NODES`, the first 16 entries of the thread-local
 /// module table (written at the start for each object with a `PT_TLS` segment; the C library has
 /// none) and then the link-map nodes (176 bytes each), whose first entries the start fills for the
@@ -216,7 +214,7 @@ pub(crate) fn interp_span(bytes: &[u8]) -> Result<u64, String> {
     Ok(hi.saturating_sub(lo))
 }
 
-/// LAYOUT-LDSO-WINDOW: the linked interpreter's span is a whole number of [`LDSO_SPAN_BUCKET`]s.
+/// Verifies the linked interpreter's span is a whole number of [`LDSO_SPAN_BUCKET`]s.
 pub(super) fn check_interp_span(path: &Path) -> Result<u64, String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let span = interp_span(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -229,7 +227,7 @@ pub(super) fn check_interp_span(path: &Path) -> Result<u64, String> {
     Ok(span)
 }
 
-/// LAYOUT-DYN-PHASE (D-X.133): the interpreter's `.rodata` starts at the same phase modulo this window
+/// D-X.133: the interpreter's `.rodata` starts at the same phase modulo this window
 /// size as its `.text` (the read-only segment starts on the text's next page with [`RO_LEAD`], its first section). The
 /// kernel places the interpreter's base (its end at the mmap base, [`LDSO_SPAN_BUCKET`]) at a fixed phase,
 /// one page below a 64 KiB boundary with ASLR off, so the text (image offset 0x1000) starts a fault-around
@@ -281,7 +279,7 @@ pub(crate) fn split_unit_members(members: &str) -> Vec<&str> {
     members.lines().filter(|m| m.starts_with("ld_so-") && unit(m).is_some_and(|n| n > 0)).collect()
 }
 
-/// LAYOUT-LDSO-WINDOW: the interpreter's crates were built as one codegen unit each ([`LD_RUSTFLAGS`]).
+/// Verifies the interpreter's crates were built as one codegen unit each ([`LD_RUSTFLAGS`]).
 pub(super) fn check_ld_units(archive: &Path) -> Result<(), String> {
     let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
     let out = command(&ar).arg("t").arg(archive).output().map_err(|e| format!("{ar} t {}: {e}", archive.display()))?;
@@ -300,7 +298,7 @@ pub(super) fn check_ld_units(archive: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// LAYOUT-LDSO-ORDER: the interpreter's start-up layout, from a trace of this build, as libc's
+/// Computes the interpreter's start-up layout from a trace of this build, as libc's
 /// ([`trace_layout`]). The interpreter linked ungrouped (`link`) runs two dynamic programs of this build
 /// (`libc.so.6` and `niji-crt1.o` of `release`) under `tools/hottext/ldso_trace.sh`; their traces make
 /// `ldso-text.list` and `ldso-text.signatures` ([`crate::hottext::ldso_lists`]) next to libc's lists, and
@@ -354,17 +352,17 @@ pub(super) fn ldso_layout(
     Ok((work.join(MEMBER), grouped))
 }
 
-/// LDSO-TRACE-PREFIX: `cargo xtask ldso-trace --prefix <dir>`: the interpreter of the built products' profile,
+/// `cargo xtask ldso-trace --prefix <dir>`: builds the interpreter of the built products' profile,
 /// compiled again with the installation prefix `<dir>` (the coexist package flavour's build, tools/deb/build.sh)
 /// in a cargo target directory of its own (`target/product/ld-prefix`), linked ungrouped and traced as
 /// `cargo xtask so` traces its own ([`ldso_trace`]). The trace must read no host file (a configuration file
 /// below `<dir>` that the trace does not redirect fails it) and must run the same functions in the same order
 /// as the products' own trace: the hot list is the same function of the tree in both flavours.
 ///
-/// LDSO-TRACE-SCRATCH-RACE: one run per tree at a time. The command holds the exclusive `flock` of
+/// Serialized to one run per tree at a time. The command holds the exclusive `flock` of
 /// [`LDSO_TRACE_LOCK`] from before its cargo build to its last read: its cargo build output (the archive
-/// `LdLink::prepare` copies) and its scratch directory `work` are fixed paths of the tree, and two runs at once
-/// (the gate's passes, #141) wiped and rewrote each other's files. A second run says so and waits.
+/// `LdLink::prepare` copies) and its scratch directory `work` are fixed paths of the tree, so concurrent
+/// runs would wipe and overwrite each other's files. A second run prints a notice and waits.
 pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     use niji_ld::arch::Arch as _;
     let prefix = match args {
@@ -403,11 +401,11 @@ pub fn run_ldso_trace(root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// LDSO-TRACE-SCRATCH-RACE: the lock file of `cargo xtask ldso-trace`, relative to the tree ([`run_ldso_trace`]).
+/// The lock file of `cargo xtask ldso-trace`, relative to the tree ([`run_ldso_trace`]).
 /// `crates/products/tests/image/hot_text_products.rs` names the same path.
 pub const LDSO_TRACE_LOCK: &str = "target/product/ld-prefix/.lock";
 
-/// LDSO-TRACE-PREFIX: why the `m` trace `got` of the interpreter compiled with `prefix` is not the products' own
+/// Explains why the `m` trace `got` of the interpreter compiled with `prefix` differs from the products' own
 /// `want`, or `None` when both run the same functions in the same order. Names are compared without ThinLTO's
 /// `.llvm.<n>` suffix: `<n>` is a hash of the contents of the module the promoted function came from, and the prefix
 /// is compiled into niji_ld, so a niji_ld function that ThinLTO promotes carries another suffix in each flavour
@@ -429,11 +427,10 @@ pub(super) fn trace_difference(m: &str, prefix: &str, want: &str, got: &str) -> 
     ))
 }
 
-/// ICONV-CJK-STARTUP-2: `Ok` when the C library at `libc` carries the build tag `tag` (`TAG_PREFIX` then the tag,
-/// zero-terminated, as `niji_rt::start::private::tag` lays it out). An interpreter built now carries the tag of
-/// the tree as it is now; products left by an earlier tree carry another, and that interpreter refuses their
-/// `libc.so.6` (D-27.22) at its first symbol-version check. The prefixed trace then ended early, inside
-/// `fail_with`, and read as a different hot list (77 vs 100 names, #7438) instead of as stale products.
+/// Returns `Ok` when the C library at `libc` carries the build tag `tag` (`TAG_PREFIX` then the tag,
+/// zero-terminated, as `niji_rt::start::private::tag` lays it out). A freshly built interpreter carries the
+/// current tree's tag and refuses a stale `libc.so.6` (D-27.22) at its first symbol-version check, which
+/// would otherwise make the prefixed trace exit early in `fail_with` and look like a mismatched hot list.
 pub(super) fn products_of_this_tree(libc: &Path, tag: &str) -> Result<(), String> {
     let bytes = fs::read(libc).map_err(|e| format!("{}: {e} (run `cargo xtask so` first)", libc.display()))?;
     if carries_tag(&bytes, tag) {
@@ -445,7 +442,7 @@ pub(super) fn products_of_this_tree(libc: &Path, tag: &str) -> Result<(), String
     ))
 }
 
-/// ICONV-CJK-STARTUP-2: whether `bytes` hold the build tag `tag` as the products store it.
+/// Returns whether `bytes` hold the build tag `tag` as the products store it.
 pub(super) fn carries_tag(bytes: &[u8], tag: &str) -> bool {
     use niji_ld::start::private::{TAG_LEN, TAG_PREFIX};
     let mut want = TAG_PREFIX.to_vec();
@@ -457,7 +454,7 @@ pub(super) fn carries_tag(bytes: &[u8], tag: &str) -> bool {
     bytes.windows(want.len()).any(|w| w == want.as_slice())
 }
 
-/// BUILD-TAG-NARROW: the build tag `tag` ([`build_tag`], laid out by `niji_rt::start::private::tag`) as the object
+/// Assembles the build tag `tag` ([`build_tag`], laid out by `niji_rt::start::private::tag`) as the object
 /// `dir/<stem>.o`, defining `__niji_build_tag` ([`TAG_LEN`](niji_ld::start::private::TAG_LEN) bytes) in `section`.
 /// `cargo xtask so` links it into `libc.so.6` (exported at `NIJI_PRIVATE` by the version script, in the start-up
 /// read-only group [`crate::startup_ro::SECTION`]), `ld.so` (local: the tag the loader compares the C library's
@@ -477,7 +474,7 @@ pub(crate) fn tag_object(cc: &str, dir: &Path, stem: &str, section: &str, tag: &
     Ok(o)
 }
 
-/// BUILD-TAG-NARROW: `Ok` when `libc.so.6` and the interpreter in `release` both carry the build tag `tag`, the one
+/// Returns `Ok` when `libc.so.6` and the interpreter in `release` both carry the build tag `tag`, the one
 /// the start-up check (D-27.22) compares: a build that linked another tag into either fails here, not at the start
 /// of every program.
 pub(super) fn check_products_tag(release: &Path, tag: &str) -> Result<(), String> {
@@ -492,7 +489,7 @@ pub(super) fn check_products_tag(release: &Path, tag: &str) -> Result<(), String
     Ok(())
 }
 
-/// GATE-VARIANT-BUILD-OVERLAP: the cargo build of [`build_native_ld`] alone, in its own target directory: the train
+/// Builds the cargo command for [`build_native_ld`] alone, in its own target directory: the train
 /// starts it beside the main nextest run, and the native pass's setup then finds it fresh.
 pub fn native_ld_cargo(root: &Path, prefix: &str) -> Result<Command, String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
@@ -501,14 +498,14 @@ pub fn native_ld_cargo(root: &Path, prefix: &str) -> Result<Command, String> {
     Ok(c)
 }
 
-/// PASS2-NATIVE-RUNNER: the interpreter of the built products' profile compiled with the installation prefix
+/// Compiles the interpreter of the built products' profile with the installation prefix
 /// `prefix` (so it pins libraries to `<prefix>/lib` and searches nowhere else), linked ungrouped to `out`. Its
 /// cargo target directory (`target/product/ld-native`) and work directory are its own: no other step or test
-/// builds there (`run_ldso_trace` and the tests that call it use `ld-prefix`, finding #6821).
+/// builds there (`run_ldso_trace` and its tests use `ld-prefix`).
 pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), String> {
     let profile = built_profile(root).ok_or("the products are missing or half-built: run `cargo xtask so` first")?;
-    // ICONV-CJK-STARTUP-2 (#7456): an interpreter built now carries this tree's tag and refuses a C library left by
-    // an earlier tree (D-27.22); say so here, before the build, rather than at the first program the runner starts.
+    // An interpreter built now carries this tree's tag and refuses a C library left by an earlier tree
+    // (D-27.22); fail here before building rather than at the first program the runner starts.
     let tag = build_tag(root);
     products_of_this_tree(&root.join("target/niji/libc.so.6"), &tag)?;
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
@@ -522,31 +519,31 @@ pub fn build_native_ld(root: &Path, prefix: &str, out: &Path) -> Result<(), Stri
     ld.link(&cc, &ld.entry, &ld.archive, out)
 }
 
-/// LDSO-TRACE-PREFIX: the installation prefix the interpreter of this build is compiled with: `NIJI_PREFIX` of
+/// The installation prefix the interpreter of this build is compiled with: `NIJI_PREFIX` of
 /// the environment the product build hands to cargo (`crates/ld/src/search.rs` reads it with `option_env!`), or
 /// the loader's own default when it is unset.
 pub(super) fn ldso_prefix() -> String {
     std::env::var_os("NIJI_PREFIX").map_or_else(|| niji_ld::search::DEFAULT_PREFIX.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
-/// LDSO-TRACE-PREFIX: the configuration files an interpreter compiled with `prefix` opens, as `prefixed` in
+/// The configuration files an interpreter compiled with `prefix` opens, as `prefixed` in
 /// `crates/ld/src/search.rs` builds them (`<prefix>/<file>`, no doubled `/`), one per
 /// [`niji_ld::search::CONFIG_FILES`].
 pub(crate) fn ldso_config_paths(prefix: &str) -> Vec<String> {
     niji_ld::search::CONFIG_FILES.iter().map(|f| format!("{}/{}", prefix.trim_end_matches('/'), String::from_utf8_lossy(f))).collect()
 }
 
-/// LAYOUT-LDSO-ORDER: trace the interpreter in `tdir` (`ld-linux-x86-64.so.2`, linked ungrouped), compiled with
+/// Traces the interpreter in `tdir` (`ld-linux-x86-64.so.2`, linked ungrouped), compiled with
 /// the installation prefix `prefix`, with `libc.so.6` and `niji-crt1.o` of `release`, under
-/// `tools/hottext/ldso_trace.sh`; it writes `ldso.<mode>.names` ([`crate::hottext::LDSO_MODES`]) into `lists`.
+/// `tools/hottext/ldso_trace.sh`; writes `ldso.<mode>.names` ([`crate::hottext::LDSO_MODES`]) into `lists`.
 /// Each of the interpreter's configuration files below `prefix` ([`ldso_config_paths`]) reads as absent
-/// (LDSO-TRACE-PREFIX): the trace reads no host file in either package flavour.
+/// so the trace reads no host file in either package flavour.
 pub(super) fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lists: &Path, prefix: &str) -> Result<(), String> {
-    // LAYOUT-DYN-TRACE: libc_nonshared.a too (the tool probe calls atexit).
+    // Stage libc_nonshared.a alongside niji-crt1.o (the tool probe calls atexit).
     for f in ["niji-crt1.o", "libc_nonshared.a"] {
         fs::copy(release.join(f), tdir.join(f)).map_err(|e| format!("copy {f}: {e}"))?;
     }
-    // The programs name libc.so.6 by path (the interpreter takes no libc.so.6 from a run path, #4537).
+    // The probe programs name libc.so.6 by path (the interpreter ignores run paths for libc.so.6).
     let by_path = tdir.join("by-path");
     fs::create_dir_all(&by_path).map_err(|e| format!("{}: {e}", by_path.display()))?;
     let libc = crate::native_examples::libc_by_path(&release.join("libc.so.6"), &by_path)?;
@@ -587,13 +584,13 @@ pub(super) fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lis
     Ok(())
 }
 
-/// The symbols the interpreter exports (DL-12, D-27.20), each at the version `spec/abi/versions.tsv`
-/// gives it for the interpreter's soname (a `GLIBC_PRIVATE` row at `NIJI_PRIVATE`, R14-12); every
+/// The symbols the interpreter exports (D-27.20), each at the version `spec/abi/versions.tsv`
+/// gives it for the interpreter's soname (a `GLIBC_PRIVATE` row at `NIJI_PRIVATE`); every
 /// other symbol stays local.
-/// `__libc_stack_end` and the rseq objects live here, not in `libc.so.6` (R14-12, D-27.26).
-/// `_r_debug` and `_dl_debug_state`: the debugger rendezvous (DL-23).
+/// `__libc_stack_end` and the rseq objects live here, not in `libc.so.6` (D-27.26).
+/// `_r_debug` and `_dl_debug_state`: the debugger rendezvous.
 /// `_dl_get_tls_static_info`: the static TLS size and alignment, which sanitizer runtimes look up by
-/// name (LDSO-TLS-STATIC-INFO).
+/// name.
 pub(super) const LD_EXPORTS: &[&str] = &["__tls_get_addr", "__libc_stack_end", "__rseq_offset", "__rseq_size", "__rseq_flags", "_r_debug", "_dl_debug_state", "_dl_get_tls_static_info"];
 
 /// The interpreter's version script: one node per version of [`LD_EXPORTS`], everything else local.
@@ -603,8 +600,8 @@ pub(super) fn ld_version_script(root: &Path, soname: &str) -> Result<String, Str
     for sym in LD_EXPORTS {
         let version = table.lines().map(|l| l.split('\t').collect::<Vec<_>>()).find(|f| f.first() == Some(&soname) && f.get(1) == Some(sym)).and_then(|f| f.get(2).map(|v| (*v).to_string()));
         let version = version.ok_or_else(|| format!("versions.tsv: no row for {soname} {sym}"))?;
-        // No GLIBC_PRIVATE node (R14-12): a private name is libniji's own interface, NIJI_PRIVATE
-        // (`_dl_debug_state`, found by name by a debugger, DL-23 / D-27.62).
+        // No GLIBC_PRIVATE node: a private name is libniji's own interface, NIJI_PRIVATE
+        // (`_dl_debug_state`, found by name by a debugger, D-27.62).
         let version = if version == "GLIBC_PRIVATE" { "NIJI_PRIVATE".to_string() } else { version };
         nodes.entry(version).or_default().push(sym);
     }
@@ -626,7 +623,7 @@ pub(super) fn ld_version_script(root: &Path, soname: &str) -> Result<String, Str
     Ok(out)
 }
 
-/// L14-1 over a linked interpreter: no undefined symbol, no `DT_NEEDED`, relocations only
+/// Checks link invariants over a linked interpreter: no undefined symbol, no `DT_NEEDED`, relocations only
 /// `RelocKind::Relative` and RELR, no text relocations (`niji_ld::link`, design §1).
 pub(crate) fn check_interp(path: &Path) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -641,9 +638,9 @@ pub(crate) fn check_interp(path: &Path) -> Result<(), String> {
     ))
 }
 
-/// VALGRIND-LDSO-SYMBOLS (GitHub issue #13): the names tools look up in the interpreter's symbol table
-/// (valgrind on amd64 refuses to start a program without `strcmp` and `strlen` there or in the debug
-/// file libc6-dbg ships). Each is a local function symbol: `strlen` an alias of the interpreter's own
+/// Names tools look up in the interpreter's symbol table (GitHub issue #13):
+/// valgrind on amd64 refuses to start a program without `strcmp` and `strlen` there or in the debug
+/// file libc6-dbg ships. Each is a local function symbol: `strlen` an alias of the interpreter's own
 /// string length routine, `strcmp` of `niji_machine_ld_strcmp` in `csys/src/machine/ld_names.S`
 /// ([`LD_TOOL_ALIASES`], `--defsym` in the link, sized after it). None is exported (the version
 /// script keeps them local).
@@ -724,7 +721,7 @@ pub(super) fn check_interp_tool_names(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: the names valgrind looks up in the interpreter (VALGRIND-LDSO-SYMBOLS): {e}", path.display()))
 }
 
-/// VALGRIND-LOADER-VIEW (GitHub issue #13): the `.symtab` aliases `name@@VERSION` of `readelf --dyn-syms -W`
+/// Computes the `.symtab` aliases `name@@VERSION` from `readelf --dyn-syms -W` (GitHub issue #13)
 /// text: (alias, name, the default's value) for each defined function whose default version has a
 /// non-default (compat) version beside it. The link names such a default plain in `.symtab` (the version
 /// script versions it, not a `.symver`), while its compat stub is `name@VERSION` there; tools that match
@@ -907,8 +904,8 @@ pub(super) fn symbols_with_sizes(readelf: &str) -> Vec<(String, String, String, 
     rows
 }
 
-/// VALGRIND-STRING-REDIRECT (GitHub issue #13): the names memcheck 3.24 replaces in an object whose soname
-/// is `libc.so*` on Linux (`shared/vg_replace_strmem.c` in valgrind's source). It binds a replacement to
+/// Names memcheck 3.24 replaces in an object whose soname is `libc.so*` on Linux (GitHub issue #13;
+/// `shared/vg_replace_strmem.c` in valgrind's source). It binds a replacement to
 /// the start address of each function symbol carrying one of these names, so every call that reaches that
 /// address, through the PLT or from inside libc, runs the replacement.
 pub(super) const VALGRIND_LIBC_NAMES: &[&str] = &[
@@ -1016,7 +1013,7 @@ pub(crate) fn valgrind_string_names_errors(readelf: &str) -> Result<(), String> 
     if errs.is_empty() { Ok(()) } else { Err(errs.join("; ")) }
 }
 
-/// VALGRIND-STRING-REDIRECT: [`valgrind_string_names_errors`] on the linked libc.so.6.
+/// Runs [`valgrind_string_names_errors`] on the linked `libc.so.6`.
 pub(super) fn check_valgrind_string_names(so: &Path) -> Result<(), String> {
     let out = command("readelf").args(["-sW"]).arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     if !out.status.success() {

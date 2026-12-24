@@ -1,7 +1,7 @@
-//! AB-BENCH (`cargo xtask bench --no-build --ab-from <dirA> [--runs N] [--only ..|--affected ..]`): an interleaved
-//! A/B comparison of two builds in ONE timing slot. Tree B is the tree xtask runs from (the branch), tree A is
-//! `<dirA>` (usually origin/main, built there with `cargo xtask bench --build-only`). Per round every bench binary
-//! runs A1, B, A2, B: the A1-vs-A2 difference is the noise floor measured in the same minutes as the comparison, so
+//! Interleaved A/B comparison of two builds in one timing slot (`cargo xtask bench --no-build --ab-from <dirA>
+//! [--runs N] [--only ..|--affected ..]`). Tree B is the tree xtask runs from (the branch), tree A is `<dirA>`
+//! (usually origin/main, built there with `cargo xtask bench --build-only`). Per round every bench binary runs
+//! A1, B, A2, B: the A1-vs-A2 difference is the noise floor measured in the same minutes as the comparison, so
 //! placement and thermal drift show up as spread instead of as a fake regression.
 
 use crate::bench::{c_command, parse_counters, parse_rows, stats};
@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Fewer than this relative difference is never reported as a change, whatever the spread (the 3% noise band is
-/// the owner's; 2% here because the spread is added on top).
+/// Fewer than this relative difference is never reported as a change, whatever the spread (2% here because
+/// the measured spread is added on top, against a 3% noise band).
 const MIN_BAND: f64 = 0.02;
 
 /// One row's samples: per round the four timed values `[A1, B1, A2, B2]` (ns/op).

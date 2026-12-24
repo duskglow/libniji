@@ -12,7 +12,7 @@ pub(super) const LIBM_DATA: [&str; 2] = ["signgam", "__signgam"];
 /// 2. One relocatable object of it, with unused sections dropped (roots: the exports). Only the
 ///    exports stay global; the symbols glibc exports from both libraries (`frexp`, ...) become
 ///    weak for `libm.so.6` and local in the copy archived as `target/niji/libm.a` (glibc's
-///    `libm.a` does not define them; a static link takes `libc.a`'s, LIBC-A-PLACEMENT).
+///    `libm.a` does not define them; a static link takes `libc.a`'s).
 /// 3. Checks with `nm`: every export defined, nothing else global, every undefined symbol
 ///    defined by `libc.a`, and no heap (the math code does not allocate).
 /// 4. `target/niji/libm.so.6`, linked from that object against `libc.so.6` with the version
@@ -30,9 +30,9 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
 
     // 2. One object, unused sections dropped, only the exports global. The own entries of the
     //    compat versions (`niji_compat_<name>`, compat.rs: the old `log`, `log2`) are roots and
-    //    global too, for the shared object's stubs; the archive's copy makes them local (R15-2: a
-    //    static link cannot bind an old version) and the version script keeps them out of libm.so.6's
-    //    dynamic symbols.
+    //    global too, for the shared object's stubs; the archive's copy makes them local (a static
+    //    link cannot bind an old compat version) and the version script keeps them out of
+    //    libm.so.6's dynamic symbols.
     let compat = crate::compat::libm_entries(root)?;
     let own: BTreeSet<String> = compat.iter().filter(|e| e.target.starts_with("niji_compat_")).map(|e| e.target.clone()).collect();
     let keep = product.join("libm.keep");
@@ -54,7 +54,7 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
     let obj = product.join("libm.o");
     run(Command::new("objcopy").arg("--strip-unneeded").arg(KEEP_DEBUG_SECTIONS).arg(format!("--keep-global-symbols={}", keep.display())).arg(format!("--weaken-symbols={}", weak.display())).arg(&all).arg(&obj))?;
     // The archive's copy: the names glibc exports from both libraries are libc.a's alone in a
-    // static link (glibc's libm.a does not define them, LIBC-A-PLACEMENT), so they are local here.
+    // static link (glibc's libm.a does not define them), so they are local here.
     let obj_a = product.join("libm-archive.o");
     fs::write(&local, both.iter().filter(|s| !s.starts_with("niji_")).chain(&own).map(|s| format!("{s}\n")).collect::<String>()).map_err(|e| e.to_string())?;
     run(Command::new("objcopy").arg(format!("--localize-symbols={}", local.display())).arg(&obj).arg(&obj_a))?;
@@ -92,7 +92,7 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
     }
     let libc = self::defined(&release.join("libc.a"))?;
     // libm.a and libm.so.6 export the same name set, except the names both glibc libraries export
-    // (`both`: local in libm.a by LIBC-A-PLACEMENT-2), which libc.a must define instead.
+    // (`both`, kept local in libm.a), which libc.a must define instead.
     for s in exports.iter().filter(|s| !defined.contains(*s) && !LIBM_DATA.contains(&s.as_str())) {
         if !(both.contains(s) && libc.contains(s)) {
             errors.push(format!("libm.so.6 exports {s}, which neither libm.a nor (as a shared name) libc.a defines"));
@@ -112,9 +112,9 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
         return Err(errors.join("\n"));
     }
 
-    // 4. The shared object, with the compat versions (LG-4, `compat.rs`): their stubs are
-    //    assembled here and linked into libm.so.6 only, never archived (R15-2); every stub's
-    //    target must be a libm export, or an own entry the shared object's input defines.
+    // 4. The shared object, with the compat versions (`compat.rs`): their stubs are assembled
+    //    here and linked into libm.so.6 only, never archived; every stub's target must be a libm
+    //    export, or an own entry the shared object's input defines.
     let compat_obj = product.join("compat_aliases_libm.o");
     run(Command::new(cc).arg("-c").arg(root.join(crate::compat::LIBM_FILE)).arg("-o").arg(&compat_obj))?;
     let so_input = self::defined(&obj)?;

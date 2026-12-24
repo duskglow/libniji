@@ -9,16 +9,16 @@ use super::*;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Build {
     Niji,
-    /// Measurement only (MEASURE-1): the products' archive built with `-Ctarget-cpu=x86-64-v3`
+    /// Measurement only: the products' archive built with `-Ctarget-cpu=x86-64-v3`
     /// (`target/niji-v3/libc.a`), an upper bound on what CPU multiversioning could buy.
     NijiV3,
-    /// Measurement only (MEASURE-1): the libniji build linked with `--sort-section=name`: the same
+    /// Measurement only: the libniji build linked with `--sort-section=name`: the same
     /// code in another order, to size the code-layout effect on a row.
     NijiSorted,
-    /// BENCH-COMPARE-LIBC: the products' `libc.so.6`, linked dynamically (position-independent, like the host
-    /// dynamic build) with libniji's `ld-linux-x86-64.so.2` as the program interpreter and the library named by
-    /// path (`DYNAMIC_LIBC`), so it runs in the same fixed environment as every other build (no
-    /// `LD_LIBRARY_PATH`). Not made for the libm bench (`c_build`).
+    /// The products' `libc.so.6`, linked dynamically (position-independent, like the host dynamic build)
+    /// with libniji's `ld-linux-x86-64.so.2` as the program interpreter and the library named by path
+    /// (`DYNAMIC_LIBC`), so it runs in the same fixed environment as every other build (no `LD_LIBRARY_PATH`).
+    /// Not made for the libm bench (`c_build`).
     NijiDynamic,
     HostDynamic,
     HostStatic,
@@ -42,7 +42,7 @@ pub(crate) static COMPARE_NO_BUILD: std::sync::atomic::AtomicBool = std::sync::a
 /// Builds `bench/c/<name>.c` into `target/niji/bench` and returns the program's path. The
 /// host builds use the same compiler flags as the products' build (`-fno-builtin` included), so
 /// both sides run identical code.
-/// The C benches that call libm (M6-0 `cbench_libm`): libniji's `libm.a` goes before `libc.a`, the
+/// The C benches that call libm (`cbench_libm`): libniji's `libm.a` goes before `libc.a`, the
 /// host builds add `-lm`. The archive is the one `cargo xtask so` stages (D-10.7), like `xtask mathcmp`.
 pub(super) fn uses_libm(name: &str) -> bool {
     name == "cbench_libm"
@@ -70,14 +70,14 @@ pub(super) fn c_build(root: &Path, name: &str, build: Build) -> Result<std::path
 {}", String::from_utf8_lossy(&built.stderr)));
     }
     if build == Build::NijiDynamic {
-        // MEASURE-LOADER-PROOF: the proof tool goes with the program, so a staged tree can prove it.
+        // Build the proof tool alongside the program so a staged tree can verify the loader.
         loader_proof_tool(root)?;
     }
     Ok(exe)
 }
 
-/// BENCH-COMPARE-LIBC: the copy of libniji's `libc.so.6` without its soname that `c_build` writes in
-/// `target/niji/bench` (`native_examples::libc_by_path`), so the libniji dynamic build names it by path.
+/// The copy of libniji's `libc.so.6` without its soname that `c_build` writes in `target/niji/bench`
+/// (`native_examples::libc_by_path`), so the libniji dynamic build names it by path.
 pub(super) const DYNAMIC_LIBC: &str = "libc-by-path.so";
 
 /// The compiler's own start file `f` (`crtbeginS.o`, `crtendS.o`: `__dso_handle` and the frame tables), as
@@ -118,7 +118,7 @@ pub(super) fn dynamic_unrunnable(exe: &Path) -> Option<String> {
     (!Path::new(&interp).exists()).then(|| format!("its interpreter {interp} (the building tree's loader) is not on this machine"))
 }
 
-/// MEASURE-LOADER-PROOF: the libniji dynamic column is measured only when libniji's loader is what starts `exe`.
+/// The libniji dynamic column is measured only when libniji's loader is what starts `exe`.
 /// `validation/loader_proof.c` (built into `target/niji/bench/`) starts `exe` once, unmeasured, stopped at its exec, and
 /// checks that the object the kernel mapped as the interpreter carries the build id of `root`'s
 /// `target/niji/ld-linux-x86-64.so.2` and is about to run; the counted runs are separate processes and pay nothing.

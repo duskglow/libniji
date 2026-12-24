@@ -70,7 +70,7 @@ pub(super) fn cpu_model_of(cpuinfo: &str) -> Option<String> {
     cpuinfo.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split_once(':')).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
-/// ICOUNT-LIMITS: the file of instruction-per-call limits (see `check_instr_limits`).
+/// The file of instruction-per-call limits (see `check_instr_limits`).
 pub(super) const INSTR_LIMITS: &str = "bench/instr_limits.tsv";
 
 /// One line of `bench/instr_limits.tsv`: the most instructions per call libniji may execute in one row (the
@@ -181,10 +181,10 @@ pub(super) fn ratio_stats(niji: &[f64], host: &[f64]) -> Option<(f64, f64)> {
     Some((lm / hm, lmax / hmin))
 }
 
-/// Rounds every `ratio_host` benchmark runs before the adaptive rule looks at it (BENCH-TP).
+/// Rounds every `ratio_host` benchmark runs before the adaptive rule checks whether it is settled.
 pub(super) const ROUNDS_FIRST: usize = 3;
 
-/// The adaptive-rounds rule (BENCH-TP): can rounds 4 and 5 change what this row reports? The gate
+/// The adaptive-rounds rule: can rounds 4 and 5 change what this row reports? The gate
 /// statistic is median(libniji) / median(glibc). The median of 5 values, 3 of which are known, lies
 /// between the minimum and maximum of those 3, so with 3 rounds in hand the final statistic lies in
 /// [lmin / hmax, lmax / hmin] whatever the last two rounds bring. The row is settled when that
@@ -217,11 +217,11 @@ pub(super) fn bench_settled(b: &str, rows: &[Vec<&str>], limits: &[Limit], cpu: 
     })
 }
 
-/// The target for `ratio_host` rows (owner, 2026-10-05): within about 10% of glibc. A miss is
-/// informational; the regression limit is the gate.
+/// Target ratio for `ratio_host` rows: within about 10% of glibc. A miss is informational; the regression
+/// limit is the gate.
 pub(super) const TARGET: f64 = 1.10;
 
-/// CI-INSTR-COUNTED-PATH: the selected benches that get timing rounds, in run order. A plain run times every one;
+/// The selected benches that get timing rounds, in run order. A plain run times every one;
 /// `--counters-only` times none, or only those `--time-only` names (each must be a selected bench: a misspelt name
 /// would otherwise time nothing and drop its `max_ns` rows from the run without a word).
 pub(super) fn timed_benches<'a>(benches: &[&'a str], counters_only: bool, time_only: Option<&[String]>) -> Result<Vec<&'a str>, String> {
@@ -302,7 +302,7 @@ pub(super) fn judge_rows(rows: &[Vec<&str>], timed: &[&str], niji_rounds: &Round
                 let (med, worst) = ratio_stats(lv, hv).ok_or(format!("{bench}/{name}: not measured with the host C library"))?;
                 let lim = limit_for(limits, cpu, bench, name);
                 let verdict = match lim {
-                    // FALLBACK-CYCLES: decided after the counted run, on cycles; the ns verdict is advisory here.
+                    // On cycles-gated CPUs, decide after the counted run on cycles; the ns verdict is advisory here.
                     _ if cycle_cpu => {
                         j.pending.push((bench.to_string(), name.to_string(), med, worst));
                         "advisory (decided on cycles below)".to_string()
@@ -361,7 +361,7 @@ pub(super) struct CountCheck<'a> {
 }
 
 /// The checks of a counted run (`counted_failures`): its failures, how many instruction limits were checked, how
-/// many limited rows the COUNT-SPREAD test covered and how many of them failed it.
+/// many limited rows the count-spread test covered, and how many of them failed it.
 #[derive(Debug, Default)]
 pub(super) struct CountVerdict {
     pub(super) failures: Vec<String>,
@@ -370,11 +370,10 @@ pub(super) struct CountVerdict {
     pub(super) spread: usize,
 }
 
-/// CI-INSTR-COUNTED-PATH: the checks of a counted run, the same for a timed run and for `--counters-only` (which
-/// until then checked only a non-empty table and COUNT-SPREAD, never the instruction limits): an empty table when
-/// counters were asked for (`check_counted`), the instruction limits of the selected rows of the counted benches
-/// (`check_instr_limits`, INSTR-REGRESS), and COUNT-SPREAD over the selected limited rows, with `--counters-only`
-/// also over every counted limited row (its repeat test, BUILD-REPRODUCIBLE-PATHS, covers rows without a budget row).
+/// Checks a counted run identically for timed runs and `--counters-only`: rejects an empty table when counters
+/// were requested (`check_counted`), enforces instruction limits on selected rows of counted benches
+/// (`check_instr_limits`), and runs the count-spread check over the selected limited rows (with `--counters-only`,
+/// also over every counted limited row so repeat-testing covers rows without a budget entry).
 pub(super) fn counted_failures(c: &Counted, k: &CountCheck) -> CountVerdict {
     let mut v = CountVerdict::default();
     if let Some(filter) = k.filter

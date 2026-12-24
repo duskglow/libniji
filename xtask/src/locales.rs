@@ -1,11 +1,11 @@
-//! The generated locale sources (LOCALE-SOURCES-GEN, D-31.27; owner ruling #7532: libniji makes
-//! its locale data itself). `cargo xtask locale-sources <dir>` (and `cargo xtask so`, into
-//! `target/niji/locale-sources`) writes one POSIX locale definition (POSIX.1-2017 XBD 7.3, the
-//! form `localedef` reads) for each name of `spec/cldr/locale-names.tsv`, the shared files they
-//! copy, and `SUPPORTED` (the list `locale-gen` reads). A name Unicode CLDR covers takes its values
-//! from CLDR, except `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE`, which CLDR has no source for: those
-//! come from the black-box probe of the reference's compiled locales (`crate::locale_probe`,
-//! LOCALE-PROBE-GEN, ruling #7791), as does every category of a name CLDR does not cover.
+//! Generated locale sources (D-31.27: libniji generates its own locale data).
+//! `cargo xtask locale-sources <dir>` (and `cargo xtask so`, into `target/niji/locale-sources`)
+//! writes one POSIX locale definition (POSIX.1-2017 XBD 7.3, the form `localedef` reads) for each
+//! name of `spec/cldr/locale-names.tsv`, the shared files they copy, and `SUPPORTED` (the list
+//! `locale-gen` reads). A name Unicode CLDR covers takes its values from CLDR, except `LC_NAME`,
+//! `LC_ADDRESS` and `LC_TELEPHONE`, which CLDR has no source for: those come from the black-box
+//! probe of the reference's compiled locales (`crate::locale_probe`), as does every category of a
+//! name CLDR does not cover.
 //!
 //! Inputs, all in the tree (nothing is fetched at build time):
 //! * `spec/cldr/<v>/locales.tsv` and `territories.tsv`: the CLDR values, already resolved through
@@ -285,9 +285,9 @@ fn day_index(d: &str) -> usize {
 }
 
 /// The locale source for `name` (`ll_CC[@modifier]`), or None when CLDR does not cover it.
-/// When the probe `p` has the name, every category after LC_COLLATE is the probe's (#7791 for
-/// LC_NAME, LC_ADDRESS and LC_TELEPHONE, which CLDR has no source for; #7890 for the others: the
-/// reference's value by default) and LC_CTYPE carries the probed edits; CLDR gives
+/// When the probe `p` has the name, every category after LC_COLLATE comes from the probe
+/// (LC_NAME, LC_ADDRESS and LC_TELEPHONE have no CLDR source, and the others default to the
+/// reference's values) and LC_CTYPE carries the probed edits; CLDR gives
 /// LC_IDENTIFICATION, and every category of a name the probe lacks.
 pub fn source(d: &Data, p: Option<&Probe>, name: &str) -> Result<Option<String>, String> {
     let Some(v) = d.locales.get(name) else { return Ok(None) };
@@ -502,7 +502,7 @@ fn probed_list(w: &mut String, p: &Probe, pn: &str, cat: &str, kw: &str, n: Opti
     Ok(())
 }
 
-/// `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE` from the probe of `pn` (no CLDR source: #7791).
+/// `LC_NAME`, `LC_ADDRESS` and `LC_TELEPHONE` from the probe of `pn` (no CLDR source).
 fn probed_contact(w: &mut String, p: &Probe, pn: &str) -> Result<(), String> {
     for (cat, kws) in [("LC_NAME", &NAME_KW[..]), ("LC_ADDRESS", &ADDRESS_KW[..]), ("LC_TELEPHONE", &TELEPHONE_KW[..])] {
         writeln!(w, "{cat}\n% probed: the reference's {pn} (spec/locale-probe)").ok();
@@ -515,7 +515,7 @@ fn probed_contact(w: &mut String, p: &Probe, pn: &str) -> Result<(), String> {
 }
 
 /// The LC_CTYPE lines that make `i18n` (en_US's classes and case maps) behave as the reference's
-/// probed name `fp` (#7892): the code points the probe found it adds to a class (U+1361 ETHIOPIC
+/// probed name `fp`: the code points the probe found it adds to a class (U+1361 ETHIOPIC
 /// WORDSPACE in `space` for the Ethiopic names) and its own case pairs (dotted and dotless i for
 /// the Turkic names), from `spec/locale-probe/ctype-diff.tsv`. What an addition cannot express (a
 /// code point taken out of a class, or a fingerprint difference the diff does not list, as
@@ -553,7 +553,7 @@ fn differs(p: &Probe, pn: &str, like: &str, prefix: &str) -> Result<Vec<String>,
 }
 
 /// The locale source for a name CLDR does not cover, every category from the probe of the
-/// reference's locale (#7791). `LC_CTYPE` and `LC_COLLATE` cannot be dumped: they are those of a
+/// reference's locale. `LC_CTYPE` and `LC_COLLATE` cannot be dumped: they are those of a
 /// generated locale's with the probed edits (fingerprints of every class, case map and width,
 /// and of `wcscoll` over each script group; `ctype_edits`): en_US's `i18n` and root order. A
 /// difference the edits cannot express is a gap, written in the source's comment, and the source
@@ -774,7 +774,7 @@ pub fn translit(root: &Path, compat: bool) -> Result<String, String> {
 }
 
 /// `translit_shared`: the transliteration table the reference's locales share, from the black-box
-/// probe (`spec/locale-probe/translit.tsv`, tools/probe/translit_table.py; ruling #7791): what
+/// probe (`spec/locale-probe/translit.tsv`, tools/probe/translit_table.py): what
 /// iconv `//TRANSLIT` gives for each code point under each legacy-codeset locale, the
 /// alternatives in an order that gives each codeset's result first. Currency signs (`€` to
 /// `EUR`), quotation marks and apostrophes (`’` to `'`), spaces (U+202F to U+00A0, then ` `)
@@ -1175,12 +1175,12 @@ mod tests {
             "country_num 276",
             "country_car \"D\"",
             "int_prefix \"49\"",
-            // #7890: the reference's value where CLDR's differs (CLDR: 3, ^[+1jJyY], 1).
+            // Use the reference's value where CLDR differs (CLDR: 3, ^[+1jJyY], 1).
             "grouping 3;3",
             "yesexpr \"<U005E><U005B>yY<U005D>\"",
             "measurement 2",
             "abday \"Su\";\"Mo\";\"Tu\";\"We\";\"Th\";\"Fr\";\"Sa\"",
-            // #7892: LC_CTYPE takes the probed additions.
+            // LC_CTYPE takes the probed additions.
             "space <U1361>",
             "title \"German locale for Germany\"",
         ] {
@@ -1299,9 +1299,8 @@ mod tests {
     fn the_root_table_shifts_punctuation_and_orders_han_after_every_listed_item() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the workspace");
         let t = iso14651_t1(root).expect("generates");
-        // HYPHEN-MINUS is ignorable at levels 1 to 3; LATIN SMALL LETTER A is not.
-        // HYPHEN-MINUS and PLUS SIGN (a symbol) are ignorable at levels 1 to 3; DOLLAR SIGN (a
-        // currency symbol) and LATIN SMALL LETTER A are not.
+        // U+002D (hyphen-minus) and U+002B (plus sign, a symbol) are ignorable at levels 1 to 3;
+        // U+0024 (dollar sign, a currency symbol) and U+0061 (Latin small letter a) are not.
         for c in ["<U002D>", "<U002B>"] {
             assert!(t.lines().any(|l| l == format!("{c} IGNORE;IGNORE;IGNORE;{c}")), "{c} not shifted");
         }

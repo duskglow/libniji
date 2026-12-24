@@ -1,5 +1,5 @@
-//! `cargo xtask kernel-index [--check]`: a one-page map of the libm fast-tier kernels
-//! (LIBM-KERNEL-INDEX), so a libm story learns what exists without reading the kernel code.
+//! `cargo xtask kernel-index [--check]`: a one-page map of the libm fast-tier kernels,
+//! listing what exists without having to read all the kernel code.
 //!
 //! Sources: every `crates/math/src/fast*.rs` and every `.rs` under a `crates/math/src/fast*/`
 //! directory except `tests.rs`. Output: `crates/math/KERNELS.md` (`@generated`), one line per

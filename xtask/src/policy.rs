@@ -175,9 +175,8 @@ fn words(line: &str) -> impl Iterator<Item = &str> {
 const ALLOCATOR_FILES: &[&str] = &["src/heap.rs", "src/selftest/failalloc.rs", "src/ld.rs", "src/ldconfig.rs"];
 const CATEGORIES: [&str; 8] = ["extern", "export", "slice", "allocator", "tb-field", "hot-kernel", "machine-register", "process-flag"];
 
-/// Category *process-flag* (owner ruling #4888, 2026-11-12, D-X.58; extended by owner ruling
-/// #7708, 2026-11-22, D-X.156): a non-atomic read of a word written only before the first thread
-/// starts. Exactly these (crate-relative file, block body with whitespace removed) pairs and
+/// Category *process-flag* (D-X.58, D-X.156): a non-atomic read of a word written only before the
+/// first thread starts. Exactly these (crate-relative file, block body with whitespace removed) pairs and
 /// nothing else, so the category cannot grow into other reads, other files or any write: the
 /// ownership word in thread.rs, and heap.rs's internal-routing word (written at most twice, both
 /// before any other thread exists).
@@ -199,7 +198,7 @@ fn block_body(lines: &[&str], n: usize) -> String {
     text[..end].chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-/// Category *machine-register* (owner ruling 2026-11-07, D-X.44): the libm envelope's inline
+/// Category *machine-register* (D-X.44): the libm envelope's inline
 /// MXCSR read and empty `xmm` barrier, in this one file of niji-boundary and nowhere else.
 const MACHINE_REGISTER_FILE: &str = "crates/boundary/src/hot/fpregs.rs";
 /// The only instruction template *machine-register* permits besides the barrier's: the MXCSR
@@ -208,7 +207,7 @@ const MXCSR_TEMPLATE: &str = "stmxcsr dword ptr [{p}]";
 /// The barrier's template: an assembler comment naming its one operand, no instruction (rustc
 /// refuses a template that does not use an operand, so a truly empty one cannot name the register).
 const BARRIER_TEMPLATE: &str = "/* {x} */";
-/// The widening's template (coordinator ruling #4434, D-10.79): one `cvtss2sd` whose destination is
+/// The widening's template (D-10.79): one `cvtss2sd` whose destination is
 /// its source, so the merge waits only for the operand (D-10.67).
 const WIDEN_TEMPLATE: &str = "cvtss2sd xmm0, xmm0";
 /// The widening's operands: the one register named for input and late output (`inout` needs one
@@ -417,10 +416,9 @@ fn is_asm_block(asm: &[(usize, &'static str)], n: usize) -> bool {
 /// for the Rust dylib the unmangled `NIJI_RUST_ABI` and the one named section
 /// [`NATIVE_SECTION`] (its ABI note). It is permitted only in this file of `crates/native`,
 /// which is not part of the C library: the facade is a library for programs.
-/// Coordinator ruling #406 (2026-10-21, PTHREAD-ONCE-UNWIND-2): category `export` is permitted
-/// outside export.rs/data.rs for exactly these unmangled helpers, which csys/src/machine/once.S
-/// calls (`niji_once_begin`, `niji_once_end`) or names in its call-frame information
-/// (`niji_once_personality`). The category is not widened anywhere else.
+/// Category `export` is permitted outside export.rs/data.rs for exactly these unmangled helpers,
+/// which csys/src/machine/once.S calls (`niji_once_begin`, `niji_once_end`) or names in its
+/// call-frame information (`niji_once_personality`). The category is not widened anywhere else.
 const ONCE_HELPER_FILE: &str = "src/posix/s22_threads.rs";
 const ONCE_HELPERS: [&str; 3] = ["niji_once_begin", "niji_once_end", "niji_once_personality"];
 
@@ -1088,7 +1086,7 @@ fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
 /// * every crate except niji-boundary and niji-native (and xtask) declares
 ///   `#![forbid(unsafe_code)]` and contains no `unsafe`;
 /// * niji-boundary declares `#![deny(unsafe_code)]`; each `unsafe` site belongs to one of the
-///   five categories (*tb-field*: the one inline `%fs` load, owner ruling 2026-10-06), sits in a
+///   five categories (*tb-field*: the one inline `%fs` load), sits in a
 ///   file where that category is permitted, and carries an
 ///   `// UNSAFE(<category>)` comment (plus clippy's `SAFETY:` text for blocks);
 /// * niji-native (D-X.10) declares `#![deny(unsafe_code)]` at its root and
@@ -1205,19 +1203,18 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                 } else if l.contains("unsafe(no_mangle)") || l.contains("unsafe(export_name") {
                     ("export", &["src/export.rs", "src/data.rs", "src/ld.rs", "src/ld/entry.rs", "src/ld/tls.rs", "src/ldconfig.rs", "src/localedef.rs"])
                 } else if l.contains("unsafe impl") {
-                    // ALLOC-FAIL-INJECT-4 (#2101): the test-only `FailAlloc` (`selftest` feature, never
+                    // The test-only `FailAlloc` (`selftest` feature, never
                     // in a product) lives outside every product-compiled file.
                     ("allocator", ALLOCATOR_FILES)
                 } else if l.contains("unsafe {") && is_asm_block(&asm, n) && rel == "src/hot/fpregs.rs" {
-                    // Owner ruling 2026-11-07 (D-X.44): the libm envelope's MXCSR read and xmm barrier.
+                    // D-X.44: the libm envelope's MXCSR read and xmm barrier.
                     ("machine-register", &["src/hot/fpregs.rs"])
                 } else if l.contains("unsafe {") && is_asm_block(&asm, n) {
-                    // Owner ruling 2026-10-06 (plan S2): the one `%fs`-relative field load.
+                    // Plan S2: the one `%fs`-relative field load.
                     ("tb-field", &["src/tb.rs"])
                 } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("process-flag") {
-                    // Owner rulings #4888 (D-X.58) and #7708 (D-X.156): write-once words read
-                    // without an atomic so the test folds into a memory operand; only the listed
-                    // reads, each in its own file.
+                    // D-X.58, D-X.156: write-once words read without an atomic so the test folds
+                    // into a memory operand; only the listed reads, each in its own file.
                     let body = block_body(&code_lines, n);
                     if !PROCESS_FLAG_READS.iter().any(|&(file, read)| file == rel && read == body) {
                         let allowed: Vec<String> = PROCESS_FLAG_READS.iter().map(|(file, read)| format!("`{read}` in {file}")).collect();
@@ -1225,8 +1222,7 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
                     }
                     ("process-flag", &PROCESS_FLAG_FILES)
                 } else if (is_unsafe_fn || l.contains("unsafe {")) && rel.starts_with("src/hot/") {
-                    // Owner ruling 2026-10-08 (plan S2, D-4.22): the small copy and fill kernels (the `hot`
-                    // module, one directory since LIBM-HOT-PER-FAMILY).
+                    // Plan S2, D-4.22: the small copy and fill kernels under `src/hot/`.
                     ("hot-kernel", &["src/hot/"])
                 } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("extern") {
                     if let Err(msg) = check_extern_call_block(&src, &toks, &starts, n) {
@@ -1446,7 +1442,7 @@ fn call_names(line: &str) -> Vec<(&str, usize)> {
     out
 }
 
-/// In-process environment writes in test binaries that also start processes (FL-1: the
+/// In-process environment writes in test binaries that also start processes (the
 /// library's `environ` IS the process's, so a `setenv` racing a `cc` spawn from another test
 /// thread tears the array the child is started with). A write must run inside an `in_child(..)` /
 /// `alone(..)` closure (a process of its own), or carry `// env-ok: <why it cannot race>` on its
@@ -1617,7 +1613,7 @@ fn args_after<'a>(text: &'a str, pat: &str) -> Vec<&'a str> {
 
 /// (expected-crash sites, expect_crash helper calls) in one test source. Rust: a `.signal(), Some(<core signal>)`
 /// assertion or a `Signaled(<x>)` with x not a plain (non-dumping) signal, against `expect_crash()` and
-/// `in_child_quiet(` calls. C: `EXPECT-SIGNAL: <core signal>` or `WTERMSIG(..) == <core signal>`, against
+/// `in_child_quiet(` calls. C: expected-signal markers (`<core signal>`) or `WTERMSIG(..) == <core signal>`, against
 /// `expect_crash();` calls.
 fn crash_counts(src: &str, c: bool) -> (usize, usize) {
     if c {
@@ -1635,11 +1631,11 @@ fn crash_counts(src: &str, c: bool) -> (usize, usize) {
     }
 }
 
-/// CORE-STORM (owner: "we shouldn't be trying to dump core on crashes we are [causing]"): every test that expects a
-/// child to die of a core-dumping signal makes that child non-dumpable first, through
-/// `niji_boundary::selftest::expect_crash` / `in_child_quiet` (Rust) or `conformance/c/expect_crash.h` (C). With a
-/// pipe `core_pattern` the kernel starts the core helper for every such crash, even under `RLIMIT_CORE` 0: a storm of
-/// them made a test VM unreachable. Per file, the helper calls must be at least the expected-crash sites (a removed
+/// Every test that expects a child to die of a core-dumping signal must make that child non-dumpable
+/// first, through `niji_boundary::selftest::expect_crash` / `in_child_quiet` (Rust) or
+/// `conformance/c/expect_crash.h` (C). With a pipe `core_pattern`, the kernel invokes the core helper
+/// on every dumpable crash even under `RLIMIT_CORE` 0, which can overwhelm a test VM. Per file, the
+/// helper calls must be at least the expected-crash sites (a removed
 /// call is flagged where the counts were equal; a file whose sites share one helper call, or that probes crashes it
 /// does not assert, says why in a `dump-ok: <why>` comment). Scans `crates/*/tests` (Rust and `oracle/*.c`) and
 /// `conformance/c`.
@@ -1936,7 +1932,7 @@ pub fn opaque_audit(root: &Path) -> Result<(), String> {
 /// The C library names LLVM's `TargetLibraryInfo` knows (LLVM `TargetLibraryInfo.def`, plus the math names its constant
 /// folder evaluates). With feature `export` the boundary crate defines these under their C names, so a test calling one
 /// with known arguments may get LLVM's answer instead of libniji's: `labs(-5)` is folded to 5 and a planted bug in `labs`
-/// survives (TOOLS-10).
+/// survives.
 pub const LLVM_BUILTINS: &[&str] = &[
     // integers, bits, ctype
     "abs", "labs", "llabs", "imaxabs", "ffs", "ffsl", "ffsll", "fls", "flsl", "flsll", "isdigit", "isascii", "toascii",
@@ -1976,7 +1972,7 @@ pub const LLVM_BUILTINS: &[&str] = &[
 /// (`current_exe()` with `"--exact"` in the same statement) must (1) pass `--include-ignored` (or
 /// `--ignored`) so an `#[ignore]`d case still runs, and (2) have its function assert
 /// `running 1 test` in the child's output, so a child in which libtest ran nothing fails instead
-/// of passing empty (MEMSTREAM-FERROR-INTERMITTENT: seven empty passes hid a failure). A reviewed
+/// of passing empty (preventing silent empty passes from hiding failures). A reviewed
 /// exception carries `// reexec-guard: allow(<why>)` on the call, within three lines above it, or in its statement.
 fn reexec_findings(src: &str) -> Vec<(usize, String)> {
     let lines: Vec<&str> = src.lines().collect();

@@ -1,4 +1,4 @@
-//! PLANTS-REBUILD-ONLY-NEEDED: whether the tests of one integration test target that libtest's name filters may
+//! Whether the tests of one integration test target that libtest's name filters may
 //! select can read the products, judged on the code they reach rather than on the target's whole text.
 //!
 //! The target's file and every module it declares (`mod x;`, with `#[path]`) are lexed (comments blanked; string,
@@ -173,7 +173,7 @@ mod inner {
         judge(&v, filters, exact)
     }
 
-    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): the selected tests read the products only through the helpers they
+    // no spec clause: the selected tests read the products only through the helpers they
     // reach; a filter that may select a test which reaches a helper naming them, or none, reads them
     #[test]
     fn selected_tests_read_by_the_helpers_they_reach() {
@@ -200,7 +200,7 @@ mod inner {
         assert_eq!(run(&helper, &["quick_model"], true).map(|w| w.is_some()), Ok(true));
     }
 
-    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): each thing the walk cannot follow makes it unsure (the caller keeps
+    // no spec clause: each thing the walk cannot follow makes it unsure (the caller keeps
     // the whole-target verdict)
     #[test]
     fn what_the_walk_cannot_follow_is_unsure() {
@@ -222,7 +222,7 @@ mod inner {
         assert!(run(&[("crates/k/tests/t/main.rs", TARGET.to_string())], &["quick"], false).is_err(), "directory target");
     }
 
-    // no spec clause (PLANTS-REBUILD-ONLY-NEEDED): a `#[path]` resolves within the tree; one leaving it is unsure
+    // no spec clause: a `#[path]` resolves within the tree; one leaving it is unsure
     #[test]
     fn paths_join_within_the_tree() {
         assert_eq!(joined("crates/ld/tests", "../../core/tests/support/x.rs").as_deref(), Some("crates/core/tests/support/x.rs"));

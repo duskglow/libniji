@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// The C++-only declarations of a template (HEADERS-STAGE2-GAPS-T): a line starting with `template` or `inline` (C++
+/// The C++-only declarations of a template: a line starting with `template` or `inline` (C++
 /// in a libniji template; C code uses `static` or the `__extern_inline` forms) must be in an `extern "C++" { }`
 /// block, and the template opens or closes no `extern "C"` block of its own (its C block is `__NIJI_BEGIN_C` ..
 /// `__NIJI_END_C`). A program may include the header inside an `extern "C" { }` of its own (jemalloc's
@@ -235,9 +235,8 @@ pub(super) fn stage_tree(dst: &Path, files: &[(std::path::PathBuf, String)]) -> 
 /// ABI's (`include/`), and `out/uapi` = the build host's kernel UAPI headers (the `UAPI` list). A program built
 /// against libniji's headers uses `-nostdinc -isystem out/include -isystem <compiler include> -isystem out/uapi`.
 /// Stages the committed `libc-include/` as it is: whether it matches the templates and the generator is
-/// `headers-gen-check`'s question (CI and `cargo xtask precheck`), not every product build's (TOOLING-PAPERCUTS: the
-/// check cost each build the whole generator, and a plant on a template or the generator failed in it before the
-/// plant's own command ran).
+/// `headers-gen-check`'s question (CI and `cargo xtask precheck`), not every product build's (running
+/// the generator on every build slows builds down and masks failures in tests of the templates or generator).
 pub fn stage(root: &Path, out: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     for dir in [OUT, "include"] {

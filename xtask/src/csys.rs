@@ -4,7 +4,7 @@
 //!
 //! Generated files:
 //! * `csys/include/niji_sysnr.h`  syscall numbers, copied from the Linux UAPI
-//!   `asm/unistd_64.h` (normative reference, OD-2) for the calls in the table;
+//!   `asm/unistd_64.h` (normative reference) for the calls in the table;
 //! * `csys/include/niji_sys.h`    wrapper declarations;
 //! * `csys/src/sys/<area>.c`        one single-statement wrapper per call;
 //! * `crates/boundary/src/ffi_sys.rs`  the matching foreign declarations (`safe` only for pure queries).
@@ -42,7 +42,7 @@ const SAFE_SYSCALLS: &[&str] = &[
 ];
 
 const UAPI: &str = "/usr/include/x86_64-linux-gnu/asm/unistd_64.h";
-/// The kernel's generic table, which aarch64 uses (ARCH-SYSCALLS, ledger A-3).
+/// The kernel's generic table, which aarch64 uses (A-3).
 const UAPI_GENERIC: &str = "/usr/include/asm-generic/unistd.h";
 /// The switches arm64's UAPI `asm/unistd.h` defines before it includes the generic table
 /// (kernel 6.8). Checked against `arch/arm64/include/uapi/asm/unistd.h` when a kernel header
@@ -61,7 +61,7 @@ enum Generic {
     /// (flags, newsp, parent_tid, tls, child_tid); only `clone` uses it.
     Backwards,
     /// `none:<call>`: no number on aarch64; the wrapper is built on `<call>` (a call of the table).
-    /// `none:-`: no number and no replacement (x86-only; its export follows the reference, RL-8).
+    /// `none:-`: no number and no replacement (x86-only; its export follows the reference).
     Absent(Option<String>),
 }
 
@@ -176,7 +176,7 @@ fn render(root: &Path) -> Result<BTreeMap<String, String>, String> {
                 let _ = write!(src, "\nlong niji_sys_{}({})\n{{\n    return niji_raw{}(NIJI_NR_{}{args});\n}}\n", c.name, c_params(c), c.args.len(), c.nr);
             }
         }
-        // The six veneer areas are written by `veneer` (COLD-REWRITE-W-far-08); the rest still by the loop above.
+        // The six veneer areas are written by `veneer`; the rest are written by the loop above.
         let src = if veneer::AREAS.contains(area) { veneer::unit(area, list) } else { src };
         files.insert(format!("csys/src/sys/{area}.c"), src);
     }

@@ -1,6 +1,6 @@
-//! The placeholder libraries (phase 14 DL-1 `DL-PLACEHOLDERS`, design `plan/ph14/design.md` §16,
-//! D-27.9): `libpthread.so.0`, `libdl.so.2`, `librt.so.1`, `libutil.so.1`, `libanl.so.1` and an
-//! empty `libc_malloc_debug.so.0`, built by `cargo xtask so` after `libc.so.6`.
+//! The placeholder libraries (design `plan/ph14/design.md` §16, D-27.9): `libpthread.so.0`,
+//! `libdl.so.2`, `librt.so.1`, `libutil.so.1`, `libanl.so.1` and an empty
+//! `libc_malloc_debug.so.0`, built by `cargo xtask so` after `libc.so.6`.
 //!
 //! **Generated from `spec/abi/versions.tsv`, nothing hand-listed.** For each library:
 //! * its version nodes are the versions of its rows, in numeric order, each node's parent the one
@@ -11,7 +11,7 @@
 //!   reached through the library's `DT_NEEDED libc.so.6`, never defined twice (no duplicated
 //!   logic): for the placeholders that is everything but `__lib<x>_version_placeholder`, for
 //!   `libc_malloc_debug.so.0` everything but `malloc_get_state`/`malloc_set_state`;
-//! * no `GLIBC_PRIVATE` node and no `GLIBC_PRIVATE` export (R14-12: libniji's private interface is
+//! * no `GLIBC_PRIVATE` node and no `GLIBC_PRIVATE` export (libniji's private interface is
 //!   `NIJI_PRIVATE`, owned by `libc.so.6`/`ld.so`).
 //!
 //! The bodies: a `__<lib>_version_placeholder` returns (it only carries the version nodes; no
@@ -36,18 +36,18 @@ use std::process::Command;
 pub const LIBRARIES: [&str; 10] = ["libpthread.so.0", "libdl.so.2", "librt.so.1", "libutil.so.1", "libanl.so.1", "libc_malloc_debug.so.0", "libnsl.so.1", "libresolv.so.2", "libBrokenLocale.so.1", "libthread_db.so.1"];
 
 /// The empty static archives the development package ships so `-l<x>` resolves in a static link
-/// (SL-SONAMES, plan/system-libc.md §2): the merged libraries' (their symbols are in `libc.a`;
+/// (plan/system-libc.md §2): the merged libraries' (their symbols are in `libc.a`;
 /// `libresolv.a`: D-16.6), and `libg.a`, `libmcheck.a`, `libpthread_nonshared.a`, which add
 /// nothing a libniji program needs. `libBrokenLocale.a` is not empty ([`OVERRIDES`]).
 pub const ARCHIVES: [&str; 9] = ["libpthread.a", "libdl.a", "librt.a", "libutil.a", "libanl.a", "libresolv.a", "libg.a", "libmcheck.a", "libpthread_nonshared.a"];
 
 /// Names a library defines although `libc.so.6` has a row for them, because replacing libc's
-/// definition is the library's whole effect (SL-SONAMES): `libBrokenLocale.so.1`'s
+/// definition is the library's whole effect: `libBrokenLocale.so.1`'s
 /// `__ctype_get_mb_cur_max` (probe-settled values in its body file). Each gets an export, a body
 /// from `crates/libc-so/placeholders/<lib>.c` and a static archive `lib<x>.a` built from it.
 pub const OVERRIDES: [(&str, &str); 1] = [("libBrokenLocale.so.1", "__ctype_get_mb_cur_max")];
 
-/// Libraries whose exports are `libc.so.6`'s own definitions (SL-SONAMES, D-16.6): `libc.a`
+/// Libraries whose exports are `libc.so.6`'s own definitions (D-16.6): `libc.a`
 /// defines them, `libc.so.6` exports each as [`FORWARD_PREFIX`]`<name>` at `NIJI_PRIVATE`
 /// (an alias, so one copy of the code and of the resolver state), and the library's export is a
 /// tail jump to it. A data export is the library's own object, filled from `libc.so.6`'s at load.
@@ -91,7 +91,7 @@ pub fn remove_stale(dir: &Path, now: &BTreeSet<String>) -> Result<Vec<String>, S
         }
     }
     let text: String = now.iter().map(|n| format!("{n}\n")).collect();
-    // SO-MUTANT-PRODUCTS-2: a new file renamed into place, never the old one rewritten: a partial build
+    // A new file renamed into place, never the old one rewritten: a partial build
     // (`so --products ... libs`) keeps the products directory, whose files the plants reset holds hard links to,
     // and an in-place rewrite cannot be put back, so the next plant would rebuild every product.
     let tmp = crate::so::tmp_name(&manifest);
@@ -103,7 +103,7 @@ pub fn remove_stale(dir: &Path, now: &BTreeSet<String>) -> Result<Vec<String>, S
 /// The prefix of `libc.so.6`'s private alias of a forwarded name.
 pub const FORWARD_PREFIX: &str = "__niji_fwd_";
 
-/// The [`FORWARDED`] libraries' exports whose code stays in `libc.so.6` (LIBRESOLV-OWN-CODE): they
+/// The [`FORWARDED`] libraries' exports whose code stays in `libc.so.6`: they
 /// use the C library's resolver state (`_res` read and initialized, its sockets), the hosts-file
 /// cursor, the name-service files or the DNS client, which `libc.so.6` holds for its own lookups.
 /// Every other export is the library's own code ([`crate::so::libresolv_object`]), so a process
@@ -194,7 +194,7 @@ fn is_override(soname: &str, name: &str) -> bool {
 /// The library every placeholder forwards to.
 const LIBC: &str = "libc.so.6";
 
-/// The version node no libniji library defines (R14-12).
+/// The version node no libniji library defines.
 pub const PRIVATE_NODE: &str = "GLIBC_PRIVATE";
 
 /// One export: name, version, default (`@@`) or not.
@@ -266,7 +266,7 @@ pub fn version_script(plan: &Plan) -> String {
     version_script_own(plan, &BTreeSet::new())
 }
 
-/// [`version_script`] for a library with its own definitions `own` (LIBRESOLV-OWN-CODE): every
+/// [`version_script`] for a library with its own definitions `own`: every
 /// export global at its node (an own default one by its name; the others carry their version
 /// through `.symver`, and a `local: *` would hide them unless listed), everything else local
 /// (`niji_ph_*`, `niji_own_*` and the own object's internals).
@@ -345,7 +345,7 @@ pub fn c_source(plan: &Plan, body_file: Option<(&Path, &str)>) -> Result<String,
     c_source_own(plan, body_file, &BTreeSet::new())
 }
 
-/// [`c_source`] without the library's own definitions `own` (LIBRESOLV-OWN-CODE), which the
+/// [`c_source`] without the library's own definitions `own`, which the
 /// version script exports ([`version_script_own`]), except each compat-only one ([`own_compat`]):
 /// its `niji_ph_<name>` jumps to the object's `niji_own_<name>` under `<name>@<version>`.
 pub fn c_source_own(plan: &Plan, body_file: Option<(&Path, &str)>, own: &BTreeSet<String>) -> Result<String, String> {
@@ -525,7 +525,7 @@ pub(crate) fn verdefs(v: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// No `GLIBC_PRIVATE` version definition or versioned export in a shared object (R14-12), from its
+/// No `GLIBC_PRIVATE` version definition or versioned export in a shared object, from its
 /// `readelf -V` and `readelf --dyn-syms -W` text.
 pub fn private_errors(so: &str, readelf_v: &str, dynsyms: &str) -> Vec<String> {
     let mut errors = Vec::new();
@@ -650,7 +650,7 @@ pub fn build(root: &Path, release: &Path, work: &Path, cc: &str, ar: &str, own_o
     let no_own = BTreeSet::new();
     for soname in LIBRARIES {
         let plan = plan(&table, soname)?;
-        // A forwarded library's own code (LIBRESOLV-OWN-CODE): every export not forwarded.
+        // A forwarded library's own code: every export not forwarded.
         let (own_obj, own) = match own_object {
             Some((obj, names)) if FORWARDED.contains(&soname) => {
                 let want = own_wanted(&plan);
@@ -665,7 +665,7 @@ pub fn build(root: &Path, release: &Path, work: &Path, cc: &str, ar: &str, own_o
             }
             _ => (None, &no_own),
         };
-        // A forwarded library's bodies are generated (SL-SONAMES); a failure table (D-29.6) gives
+        // A forwarded library's bodies are generated; a failure table (D-29.6) gives
         // them; otherwise the hand-written file, if any.
         let (bodies, body_text) = match fs::read_to_string(stub_table_path(root, soname)) {
             _ if FORWARDED.contains(&soname) => {
@@ -746,7 +746,7 @@ pub fn build(root: &Path, release: &Path, work: &Path, cc: &str, ar: &str, own_o
     Ok(format!("placeholders {}, each checked against spec/abi/versions.tsv; empty {}; {}; links {}{stale}", summary.join(", "), ARCHIVES.join(", "), built.join(", "), DEV_LINKS.join(", ")))
 }
 
-/// No shared product in `release` defines or exports a `GLIBC_PRIVATE` version (R14-12).
+/// No shared product in `release` defines or exports a `GLIBC_PRIVATE` version.
 pub fn check_no_private(release: &Path) -> Result<(), String> {
     let mut errors = Vec::new();
     for so in ["libc.so.6", "libm.so.6", crate::libmvec::SONAME].into_iter().chain(LIBRARIES) {
@@ -760,7 +760,7 @@ pub fn check_no_private(release: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    // no spec clause: the generator and the check over a small table (D-27.9, R14-12).
+    // no spec clause: the generator and the check over a small table (D-27.9).
     const TABLE: &str = "library\tsymbol\tversion\tbinding\ttype\tscope\tsize\n\
         libfoo.so.1\t__libfoo_version_placeholder\tV_1.10\tcompat\tFUNC\tGLOBAL\t\n\
         libfoo.so.1\t__libfoo_version_placeholder\tV_1.2\tcompat\tFUNC\tGLOBAL\t\n\
@@ -818,7 +818,7 @@ mod tests {
 
     #[test]
     fn own_definitions_keep_every_export_global() {
-        // no spec clause: a library with its own code (LIBRESOLV-OWN-CODE). Its version script
+        // no spec clause: a library with its own code. Its version script
         // hides everything not listed (`local: *`), so it lists every export at its node: the
         // own default name, and the `.symver` ones (a body's, and a compat-only own name's stub,
         // which jumps to the object's local `niji_own_<name>`).
@@ -908,7 +908,7 @@ mod tests {
         std::os::unix::fs::symlink("libold.so.1", dir.join("libold.so")).unwrap();
         let old = "libold.a\nlibold.so\nlibkept.a\nlibgone.a\n../libc.so.6\n";
         fs::write(dir.join(MANIFEST), old).unwrap();
-        // SO-MUTANT-PRODUCTS-2 (no spec clause): the plants reset keeps a hard link to each products-directory
+        // no spec clause: the plants reset keeps a hard link to each products-directory
         // file; the manifest is replaced by a new file, so the link still holds the old text and can be put back.
         fs::hard_link(dir.join(MANIFEST), dir.join("manifest.link")).unwrap();
         let now: BTreeSet<String> = ["libkept.a", "libnew.so.1"].iter().map(|s| (*s).to_string()).collect();

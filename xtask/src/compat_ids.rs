@@ -1,4 +1,4 @@
-//! `COMPAT-N` ids (COMPAT-FLAG-IDS-UNIQUE): one record per flag, `records/compat/COMPAT-<n>.toml` (RECORDS-1).
+//! `COMPAT-<n>` ids: one record per flag in `records/compat/COMPAT-<n>.toml`.
 //!
 //! Ids come from the ops store (`ops reserve COMPAT`); one file per id makes a duplicate impossible. The check (part
 //! of `cargo xtask static`, alone as `cargo xtask compat-ids`) fails when an id mentioned in `docs/`, `crates/`,

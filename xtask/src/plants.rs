@@ -1,13 +1,13 @@
 //! `cargo xtask plants <file> --dir <new-dir> [--timeout <secs>] [--prepare-timeout <secs>] [--copies <n>|auto] [--warm <dir>|--cold]`: run a story's plants (mutations
 //! that its tests must catch) the one way the rules ask for, instead of a hand-written script per
-//! story (XTASK-PLANTS; `docs/plants.md`).
+//! story (`docs/plants.md`).
 //!
 //! It removes four failure classes that repeated in hand-written plants scripts:
 //! - a reused copy directory (rsync restores old mtimes, so cargo skipped the rebuild and tested a
 //!   stale mutant): `--dir` must not exist, and nothing in it is ever deleted; the one copy that is reused, the role's
-//!   warm copy (PLANTS-WARM-COPY), is synced by content with fresh mtimes ([`sync_warm`]);
+//!   warm copy, is synced by content with fresh mtimes ([`sync_warm`]);
 //! - a copy without the products (`cargo xtask so` is run in the copy before the baseline);
-//! - a products test run against the baseline products, blind to the mutant (XTASK-PLANTS-PRODUCTS-REBUILD: the
+//! - a products test run against the baseline products, blind to the mutant (the
 //!   products are rebuilt with each plant whose command may use them, see [`cmd_uses_products`]);
 //! - an unanchored pattern that mutated the wrong site (every plant must change exactly one site,
 //!   and a plant on a `.S` file must name its `niji_machine_<fn>:` label);
@@ -16,9 +16,8 @@
 //!   and untracked-not-ignored, in a git work tree; every file and symlink outside `/target` and
 //!   `/fuzz/target` in a synced role, which has no `.git`) must exist in it, else the run is refused.
 //!
-//! A `--dir` under `/dev/shm` prints WARN-DEV-SHM: a test that mounts its own `/dev` or `/dev/shm`
-//! hides such a copy (XTASK-PLANTS-TRACKED-COPY: `nscache_mode.sh` binds the copy back; the
-//! `nodev` phase of `posixipc_run.sh` cannot).
+//! A `--dir` under `/dev/shm` prints a `/dev/shm` warning: a test that mounts its own `/dev` or `/dev/shm`
+//! hides such a copy (`nscache_mode.sh` binds the copy back; the `nodev` phase of `posixipc_run.sh` cannot).
 //!
 //! The plants file has one plant per line (blank lines and `#` comments are skipped):
 //! `id | path | pattern | cmd | msg:<regex>` or `id | path | pattern | cmd | equivalent:<reason>`,
@@ -28,13 +27,13 @@
 //!
 //! Everything is written under `--dir` (the copy in `<dir>/src` and the logs in `<dir>/logs`), except the warm copy.
 //!
-//! PLANTS-COPIES: `--copies <n>` runs the plants in `n` tree copies at the same time (`<dir>/src-2`, `<dir>/logs-2`, ...),
+//! `--copies <n>` runs the plants in `n` tree copies at the same time (`<dir>/src-2`, `<dir>/logs-2`, ...),
 //! plant `i` in copy `i % n` ([`distribute`]); each copy builds and runs the baselines of its own plants, and the verdicts
 //! and `results.txt` come out in the plants file's order, as a serial run's. The default, `auto`, is two copies when the
 //! RAM this job may use holds two and the slot's CPUs or the file's plants make the split pay ([`auto_copies`],
 //! [`ram_limit`]), else one.
 //!
-//! PLANTS-WARM-COPY: copy `k` runs in the role's warm copy `<warm>/copy-<k>` when no other run holds it (its `flock`),
+//! Copy `k` runs in the role's warm copy `<warm>/copy-<k>` when no other run holds it (its `flock`),
 //! instead of a cold copy in `--dir`: the cargo cache stays, so the baseline build costs what the change since the last
 //! run costs, not a build from nothing. Before use the warm copy is brought to the tree by content ([`sync_warm`]: a
 //! changed file gets a fresh mtime, a path the tree lacks goes, `target/` keeps cargo's cache only,
@@ -78,8 +77,7 @@ const EXIT_BASELINE: u8 = 2;
 /// Exit status: the input was refused (usage, plants file, an ambiguous plant, an existing `--dir`).
 const EXIT_REFUSED: u8 = 3;
 
-/// The default limit for one command, in seconds (a mutant may loop forever). The project's per-plant limit
-/// (owner, 2026-11-05): `--timeout 600`.
+/// The default limit for one command, in seconds (a mutant may loop forever): `--timeout 600`.
 const DEFAULT_TIMEOUT: u64 = 600;
 
 /// The default limit for the product build (`cargo xtask so`, baseline and per plant), in seconds. It is
@@ -128,7 +126,7 @@ pub enum Expect {
     Msg(String),
     /// `equivalent:<reason>`: the mutant behaves like the original by design.
     Equivalent(String),
-    /// Neither: caught by exit status alone (WARN-RC-ONLY).
+    /// Neither: caught by exit status alone (status-only warning verdict).
     RcOnly,
 }
 
@@ -148,11 +146,11 @@ pub struct Plant {
     pub pattern: Pattern,
     pub cmd: String,
     pub expect: Expect,
-    /// PLANTS-UNGROUPED-MUTANTS: the plant is marked `layout:traced` (its command measures the start-up layout).
+    /// The plant is marked `layout:traced` (its command measures the start-up layout).
     /// A command that names a layout test is traced without the mark ([`targets_layout`]).
     pub layout: bool,
     /// The test sets the plants file declares may skip under the mutant (`skips:<set>[,<set>...]`): a plant not
-    /// caught whose skipped sets are all listed is WARN-SKIP, not SURVIVED ([`skips::judge`]).
+    /// caught whose skipped sets are all listed gets `Verdict::WarnSkip`, not `SURVIVED` ([`skips::judge`]).
     pub skips: Vec<String>,
 }
 
@@ -205,22 +203,22 @@ pub struct Config {
     /// The limit for `prepare` (the product build), apart from `timeout`.
     pub prepare_timeout: u64,
     pub uses_products: fn(&Path, &[Plant]) -> Vec<bool>,
-    /// PLANTS-PRODUCTS-ONCE: which plants' commands may read the products at all ([`plants_read_products`]); a plant
+    /// Which plants' commands may read the products at all ([`plants_read_products`]); a plant
     /// that uses them reads them, whatever this says.
     pub reads_products: fn(&Path, &[Plant]) -> Vec<bool>,
-    /// SO-MUTANT-PRODUCTS: per plant, the product groups its command reads (`so --products`), `None` when unsure
+    /// Per plant, the product groups its command reads (`so --products`), `None` when unsure
     /// (every product is rebuilt with its mutant), [`plants_narrow`].
     pub narrow: fn(&Path, &[Plant]) -> Vec<Option<String>>,
-    /// PLANTS-COPIES: how many tree copies run plants at the same time (1: serial); `--copies`, default
+    /// How many tree copies run plants at the same time (1: serial); `--copies`, default
     /// [`auto_copies`].
     pub copies: usize,
-    /// PLANTS-WARM-COPY: the role's warm copies, `<warm>/copy-<k>` (each locked by `<warm>/copy-<k>.lock` for one run
+    /// The role's warm copies, `<warm>/copy-<k>` (each locked by `<warm>/copy-<k>.lock` for one run
     /// at a time); `None`: every copy is cold, in `--dir` (`--cold`). Default [`default_warm`].
     pub warm: Option<PathBuf>,
-    /// PLANTS-ONE-BASELINE: keeps a copy's finished baseline products as `<dir>/<name>` (given the copy's root), for
+    /// Keeps a copy's finished baseline products as `<dir>/<name>` (given the copy's root), for
     /// [`Config::restore`] into another copy; the number of products. [`so_snapshot`] for `cargo xtask so`.
     pub snapshot: fn(&Path, &str, &Path) -> Result<usize, String>,
-    /// PLANTS-ONE-BASELINE: puts `<dir>/<name>` of [`Config::snapshot`] into a copy that holds no products, every file
+    /// Puts `<dir>/<name>` of [`Config::snapshot`] into a copy that holds no products, every file
     /// checked; on an error the copy builds its own. [`so_restore`] for `cargo xtask so`.
     pub restore: fn(&Path, &str, &Path) -> Result<usize, String>,
 }
@@ -298,7 +296,7 @@ fn parse_args(root: &Path, args: &[String]) -> Result<Config, String> {
     Ok(Config { src: root.to_path_buf(), plants, text, dir, prepare: vec![cargo, "xtask".into(), "so".into()], timeout, prepare_timeout, uses_products: plants_use_products, reads_products: plants_read_products, narrow: plants_narrow, copies, warm, snapshot: so_snapshot, restore: so_restore })
 }
 
-/// The whole run: refuse what cannot be trusted, then one worker per copy (PLANTS-COPIES; one copy is the serial run),
+/// The whole run: refuse what cannot be trusted, then one worker per copy (one copy is the serial run),
 /// each copying the tree, building, running the baselines of its plants, then each of its plants; the verdicts merged in
 /// the plants file's order.
 pub fn run(cfg: &Config) -> Outcome {
@@ -329,11 +327,11 @@ pub fn run(cfg: &Config) -> Outcome {
     if let Err(e) = fs::create_dir(&cfg.dir) {
         return refused(format!("cannot create {}: {e}", cfg.dir.display()));
     }
-    // PLANTS-PRODUCTS-ONCE: what each plant needs from the products, judged on the source tree (each copy is a copy of
+    // What each plant needs from the products, judged on the source tree (each copy is a copy of
     // it), decides which copies build them.
     let traced: Vec<bool> = cfg.plants.iter().map(|p| plant_traced(&cfg.src, p)).collect();
     let needs = needs(&cfg.plants, &(cfg.uses_products)(&cfg.src, &cfg.plants), &(cfg.reads_products)(&cfg.src, &cfg.plants), &traced);
-    // PLANTS-NO-PRODUCTS-REBUILD: a plant whose file reaches no product says why its products are not rebuilt.
+    // A plant whose file reaches no product says why its products are not rebuilt.
     for ((p, n), t) in cfg.plants.iter().zip(&needs).zip(&traced) {
         if let Some(why) = crate::affected::reaches_no_product(&p.path).filter(|_| n.reads || affected_run(&p.cmd)) {
             println!("plants: {}: products: not rebuilt with the mutant: {} reaches no product ({why}); layout {}", p.id, p.path, if *t { "traced (its command's selection measures the layout)" } else { "ungrouped" });
@@ -347,7 +345,7 @@ pub fn run(cfg: &Config) -> Outcome {
     let builders = shares.iter().filter(|s| s.iter().any(|&i| needs[i].reads)).count();
     println!("plants: products: {} of {} plants read them, {} rebuilt with their mutant; built in {builders} of {} copies", needs.iter().filter(|n| n.reads).count(), needs.len(), needs.iter().filter(|n| n.mutant).count(), shares.len());
     let abort = std::sync::atomic::AtomicBool::new(false);
-    // PLANTS-ONE-BASELINE: the layouts each copy builds baseline products of (as `run_copy` decides).
+    // The layouts each copy builds baseline products of (as `run_copy` decides).
     let builds: Vec<Vec<crate::hotlists::Layout>> = shares
         .iter()
         .map(|s| {
@@ -376,7 +374,7 @@ pub fn run(cfg: &Config) -> Outcome {
     merge(cfg, shares.len(), runs)
 }
 
-/// The run's outcome from its copies' (PLANTS-COPIES): verdicts and result lines in the plants file's order. A copy that
+/// The run's outcome from its copies': verdicts and result lines in the plants file's order. A copy that
 /// stopped decides the exit status as a serial run's stop would (refused 3, then baseline 2, then 1), and, as there, no
 /// summary or `results.txt` follows.
 fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
@@ -434,7 +432,7 @@ fn merge(cfg: &Config, copies: usize, runs: Vec<CopyRun>) -> Outcome {
 /// others; copy the tree, build, run the baseline of each distinct command of its plants, then each of its plants
 /// (`share`, indices into the plants file). It stops before its next step when `abort` is set (another copy stopped).
 fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[bool], abort: &std::sync::atomic::AtomicBool, shared: &Baselines) -> CopyRun {
-    // SO-MUTANT-PRODUCTS: the groups each plant's command reads, judged on the source tree.
+    // The groups each plant's command reads, judged on the source tree.
     let narrow = (cfg.narrow)(&cfg.src, &cfg.plants);
     use std::sync::atomic::Ordering;
     let (cold, logs) = if k == 0 { (cfg.dir.join("src"), cfg.dir.join("logs")) } else { (cfg.dir.join(format!("src-{}", k + 1)), cfg.dir.join(format!("logs-{}", k + 1))) };
@@ -450,7 +448,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     if step("mkdir", fs::create_dir(&logs).map_err(|e| e.to_string())).is_err() {
         return stop(out, EXIT_SURVIVED);
     }
-    // PLANTS-COPY-RESET-OUTPUTS: the tree before the copy is made: a tree file whose state differs later is not what
+    // Record the tree before the copy is made: a tree file whose state differs later is not what
     // the copy was made from.
     let tree = match reset::tree(&cfg.src) {
         Ok(t) => t,
@@ -459,7 +457,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             return stop(out, EXIT_SURVIVED);
         }
     };
-    // PLANTS-WARM-COPY: this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
+    // Take this copy's warm copy when it is free and syncs, held (locked) until the copy's work ends;
     // otherwise a cold copy in `--dir`, as without one.
     let warm: Option<Warm> = cfg.warm.as_ref().and_then(|root| take_synced_warm(&cfg.src, root, k, &pre));
     let copy = warm.as_ref().map_or_else(|| cold.clone(), |w| w.path.clone());
@@ -487,7 +485,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         Ok(n) => println!("{pre} test caches carried from the tree: target/{}", n.join(", target/")),
         Err(e) => println!("{pre} test caches not carried ({e}); the tests compile what they need"),
     }
-    // PLANTS-COPY-RESET-OUTPUTS: the moment the copy equals the tree; a copy file written after it is stashed by each
+    // Record the moment the copy equals the tree; a copy file written after it is stashed by each
     // plant's snapshot ([`reset::snapshot`]).
     let marks = match reset::mark(&logs.join(".copy-ready")) {
         Ok(ready) => reset::Marks { tree, ready },
@@ -497,16 +495,16 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         }
     };
     let plants: Vec<&Plant> = share.iter().map(|&i| &cfg.plants[i]).collect();
-    // PLANTS-UNGROUPED-MUTANTS: a plant's products are built ungrouped (a compile only: a mutant's behaviour does not
+    // A plant's products are built ungrouped (a compile only: a mutant's behaviour does not
     // depend on the start-up layout) unless the plant measures the layout ([`targets_layout`] or `layout:traced`).
     use crate::hotlists::Layout;
     // This copy's plants, owned: the products check and a failed baseline's message take a slice of them.
     let owned: Vec<Plant> = plants.iter().map(|p| (*p).clone()).collect();
     let layouts: Vec<Layout> = share.iter().map(|&i| if traced[i] { Layout::Traced } else { Layout::Ungrouped }).collect();
     // The products, then each distinct command on the unmutated copy, once per layout the plants use: each command's
-    // baseline sees the products in the layout its plants are built with. SO-MUTANT-PRODUCTS: the first plant's
-    // layout last, so the copy holds it when the plants start (a partial rebuild needs the ungrouped full set there,
-    // and a plant that only reads the products needs no restore build).
+    // baseline sees the products in the layout its plants are built with. Build the first plant's layout last so the
+    // copy holds it when the plants start (a partial rebuild needs the ungrouped full set there, and a plant that
+    // only reads the products needs no restore build).
     let mut baseline: Vec<(String, Vec<String>, Layout)> = Vec::new();
     let mut n = 0;
     let order = if layouts.first() == Some(&Layout::Traced) { [Layout::Ungrouped, Layout::Traced] } else { [Layout::Traced, Layout::Ungrouped] };
@@ -515,7 +513,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             continue;
         }
         let so = if layout == Layout::Traced && layouts.contains(&Layout::Ungrouped) { "so-traced" } else { "so" };
-        // PLANTS-PRODUCTS-ONCE: built only when a plant of this layout here reads them.
+        // Built only when a plant of this layout here reads them.
         if share.iter().zip(&layouts).any(|(&i, l)| *l == layout && needs[i].reads) {
             baseline.push((so.into(), cfg.prepare.clone(), layout));
         }
@@ -529,7 +527,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
     }
     // The layout the products in the copy hold (the last build's).
     let mut held = Layout::Ungrouped;
-    // XTASK-PLANT-BUILD-OPT: (command, layout, the command run instead) of the commands whose plants build xtask's
+    // (command, layout, the command run instead) for commands whose plants build xtask's
     // tests unoptimised.
     let mut unoptimised: Vec<(String, Layout, String)> = Vec::new();
     for (name, argv, layout) in &baseline {
@@ -542,7 +540,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let build = name.starts_with("so");
         let limit = if build { cfg.prepare_timeout } else { cfg.timeout };
         let start = Instant::now();
-        // PLANTS-ONE-BASELINE: another copy builds these baseline products for this one; restore its set.
+        // Another copy builds these baseline products for this one; restore its set.
         if let Some(p) = build.then(|| shared.provider_for(k, *layout)).flatten() {
             let Some(slot) = shared.wait(*layout, abort) else {
                 out.aborted = true;
@@ -569,7 +567,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             };
             println!("{pre} baseline products: not restored from copy {} ({why}); built here", p + 1);
         }
-        // XTASK-PLANT-BUILD-OPT: a command that builds xtask's tests is first tried unoptimised; kept when its
+        // A command that builds xtask's tests is first tried unoptimised; kept when its
         // baseline passes with short tests, else (any failure too) the baseline and its plants run it as written.
         if let Some(fast) = xtask_unoptimised(&argv[2]).filter(|_| !build) {
             let fast_log = logs.join(format!("{name}-unoptimised.log"));
@@ -621,13 +619,11 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         }
     }
-    // XTASK-PLANTS-PRODUCTS-REBUILD: a command that uses the products gets them rebuilt with the
-    // mutant; the others reuse the baseline build, rebuilt unmutated first if a plant left a mutant in it.
-    // PLANTS-PRODUCTS-ONCE: a plant that may change the products and whose command uses them gets them rebuilt with its
-    // mutant ([`Need::mutant`]); one that only reads them runs on the unmutated build in its layout (rebuilt so first
-    // when a plant left its mutant or another layout in it); one that reads none needs nothing.
+    // A plant that may change the products and whose command uses them gets them rebuilt with its mutant
+    // ([`Need::mutant`]); one that only reads them runs on the unmutated build in its layout (rebuilt unmutated
+    // first when an earlier plant left a mutant or another layout in it); one that reads none needs nothing.
     let mut products_hold_mutant = false;
-    // SO-MUTANT-PRODUCTS: whether target/niji holds the unmutated ungrouped full set, which a partial rebuild keeps
+    // Whether target/niji holds the unmutated ungrouped full set, which a partial rebuild keeps
     // (a reset that lost files outside it, such as rewritten dep-info files, leaves it so).
     let mut niji_clean = held == Layout::Ungrouped;
     for ((&i, p), &layout) in share.iter().zip(&plants).zip(&layouts) {
@@ -679,7 +675,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 continue;
             }
         };
-        // PLANTS-COPY-RESET-OUTPUTS: the copy as this plant finds it, put back after it (every file its build and
+        // Snapshot the copy as this plant finds it and restore it afterwards (every file its build and
         // command wrote, not only the planted one), so the next plant's verdict is the one it gets alone.
         let snap_start = Instant::now();
         let snap = match reset::snapshot(&copy, &marks) {
@@ -702,7 +698,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
         let mut log = logs.join(format!("{}.log", p.id));
         let mut built = Ok(End::Exited(0));
         let mut products_build_failed = false;
-        // SO-MUTANT-PRODUCTS: only the groups the command reads, on the unmutated full set of this layout.
+        // Rebuild only the groups the command reads, on the unmutated full set of this layout.
         let only = narrow.get(i).cloned().flatten().filter(|_| products && niji_clean && layout == Layout::Ungrouped);
         if products {
             let so_log = logs.join(format!("{}.so.log", p.id));
@@ -721,10 +717,10 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
             }
         }
         let mut build_timed_out = products && matches!(built, Ok(End::Limit));
-        // XTASK-PLANT-BUILD-OPT: the command as its baseline kept it (unoptimised xtask tests, D-X.212) or as written.
+        // Run the command as its baseline kept it (unoptimised xtask tests, D-X.212) or as written.
         let cmd = unoptimised.iter().find(|(c, l, _)| *c == p.cmd && *l == layout).map_or(p.cmd.as_str(), |(_, _, fast)| fast.as_str());
         let rc = if matches!(built, Ok(End::Exited(0))) { run_watched(&copy, &logs, &p.id, cmd, only.is_some() && products, &log, cfg.timeout, layout, &tag, Some(&inc)) } else { Ok((built, None)) };
-        // SO-MUTANT-PRODUCTS: a command that read a product the partial build left (or ran unwatched) is not judged
+        // A command that read a product the partial build left (or ran unwatched) is not judged
         // on it: the products are rebuilt in full with the mutant and the command runs again.
         let rc = match rc {
             Ok((rc, Some(why))) => {
@@ -788,7 +784,7 @@ fn run_copy(cfg: &Config, k: usize, share: &[usize], needs: &[Need], traced: &[b
                 continue;
             }
         };
-        // XTASK-PLANTS-CATCHER: a failed command names what failed, kept beside the plants in results.txt.
+        // A failed command names what failed, kept beside the plants in results.txt.
         let text = String::from_utf8_lossy(&fs::read(&log).unwrap_or_default()).into_owned();
         let (verdict, detail) = judge_verdict(p, rc, &log, &text, build_timed_out, products_build_failed, cfg);
         let by = match rc {
@@ -849,7 +845,7 @@ fn rc_text(rc: &Result<End, String>) -> String {
     }
 }
 
-/// SO-MUTANT-PRODUCTS: plant `id`'s command `cmd` in `copy`, watched (when `watch`) for opens below `target/niji`; with
+/// Plant `id`'s command `cmd` in `copy`, watched (when `watch`) for opens below `target/niji`; with
 /// its result, why it must run again on a full rebuild: it read products the partial build left, or the watch failed.
 #[allow(clippy::too_many_arguments)]
 fn run_watched(copy: &Path, logs: &Path, id: &str, cmd: &str, watch: bool, log: &Path, timeout: u64, layout: crate::hotlists::Layout, tag: &str, inc: Option<&Incremental>) -> Result<(Result<End, String>, Option<String>), String> {

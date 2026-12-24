@@ -2,15 +2,16 @@
 //!
 //! A directory listing comes back in an order that belongs to the file system (ext4 hashes, xfs and btrfs
 //! differ, tmpfs is newest-first), so a test that records or compares one without ordering it passes on one
-//! machine and fails on another (owner rule "no file-system dependence", 2026-10-21).
+//! machine and fails on another (tests must not depend on file-system order).
 //!
 //! The check, per test source (`crates/*/tests`): each listing source in code (comments and string literals
 //! are stripped first) is one of [`SOURCES`]: `read_dir(`, `readdir(`, `readdir64(`, `scandir(`, `scandir64(`,
 //! `fts_read(`, `ftw(`, `nftw(` and the flag `GLOB_NOSORT`. A definition or declaration (`fn readdir(`) is not
 //! a use. A use is clean when the function that contains it also orders the listing or reduces it to
 //! something order-free: one of [`ORDERED`] (a sort, `alphasort`/`versionsort`, a `BTreeSet`/`BTreeMap`/
-//! `HashSet`, a plain `.count()`, an emptiness test `.next().is_none()`). A deliberate case carries `// FS-ORDER: <reason>` on its line or on one of
-//! the two lines above it or above the enclosing function's `fn` line (which covers the whole function). A token-level tripwire, like the other policy checks: a sort in a helper the function
+//! `HashSet`, a plain `.count()`, an emptiness test `.next().is_none()`). A deliberate case carries
+//! the [`WAIVER`] marker with a reason on its line, within two lines above it, or above the enclosing `fn`.
+//! A token-level tripwire, like the other policy checks: a sort in a helper the function
 //! calls is not followed (put the marker there).
 
 use crate::policy::{report, rust_files, strip};

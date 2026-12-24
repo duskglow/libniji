@@ -1,11 +1,9 @@
-//! `compat-probes` (part of `cargo xtask static`, LG-0b): the compat-version probe list
-//! `tools/probe/compat/LIST.tsv` stays true. Every row is a `compat` row of `spec/abi/versions.tsv`, its probe source
-//! binds `symbol@version` with `.symver`, and `spec/behaviour/compat.glibc.txt` has a line starting with
-//! `symbol@version `/`:`. When `spec/abi/compat-plan.tsv` exists (LG-0a), each `behaviour` row of a STARTED story must be
-//! listed: a story is started when it is LG-2 (the first behaviour story, ruling #1306) or when LIST.tsv already probes
-//! at least one of its plan rows (provisional call on #1330). Rows of unstarted stories are not required: the plan has
-//! behaviour rows for many LG stories, each of which adds its own probes, so requiring them all would make every branch
-//! and every combination of LG branches red until the last story lands.
+//! `compat-probes` (part of `cargo xtask static`): checks that the compat-version probe list
+//! `tools/probe/compat/LIST.tsv` stays consistent. Every row is a `compat` row of `spec/abi/versions.tsv`, its
+//! probe source binds `symbol@version` with `.symver`, and `spec/behaviour/compat.glibc.txt` has a line starting
+//! with `symbol@version `/`:`. When `spec/abi/compat-plan.tsv` exists, each `behaviour` row of a started group
+//! must be listed: a group is started when it is the initial behaviour group or when `LIST.tsv` already probes at
+//! least one of its plan rows. Rows of unstarted groups are not required so independent branches stay green.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -53,7 +51,7 @@ pub fn problems(list: &str, versions: &str, record: &str, plan: Option<&str>, pr
         let rows: Vec<Vec<&str>> = lines.map(|l| l.split('\t').collect()).collect();
         let get = |f: &[&str], i: usize| f.get(i).copied().unwrap_or("").to_string();
         let key = |f: &[&str]| (get(f, lib), get(f, name), get(f, ver));
-        // Without a story column every behaviour row counts (the LG-0b rule before #1330).
+        // Without a `story` column, every behaviour row is required.
         let mut started: HashSet<String> = HashSet::from(["LG-2".to_string()]);
         if let Some(st) = story {
             started.extend(rows.iter().filter(|f| listed.contains(&key(f))).map(|f| get(f, st)));
@@ -117,7 +115,7 @@ mod tests {
 
     #[test]
     fn only_started_stories_need_probes() {
-        // LG-2 is always started; LG-5 is started by its listed memcpy row; LG-9 has no listed row.
+        // First group is always started; second starts via its listed memcpy row; third has no listed row.
         let plan = "library\tsymbol\tversion\tkind\tstory\n\
             libc.so.6\trealpath\tGLIBC_2.2.5\tbehaviour\tLG-2\n\
             libc.so.6\tmemcpy\tGLIBC_2.2.5\tbehaviour\tLG-5\n\

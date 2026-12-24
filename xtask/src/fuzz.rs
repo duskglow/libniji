@@ -211,12 +211,12 @@ fn status(c: &mut Command) -> Result<bool, String> {
     c.status().map(|s| s.success()).map_err(|e| format!("cannot run {c:?}: {e} (is cargo-fuzz installed? `cargo install cargo-fuzz`)"))
 }
 
-/// `cargo xtask fuzz-check`: type-check every fuzz target (HYGIENE-1). The harnesses are a workspace of
-/// their own on a pinned nightly, so a signature change in a library crate breaks them without any gate
-/// noticing (wordexp after WORDEXP-3, regex after RX-T2-1: every fuzz binary failed to build for days).
+/// `cargo xtask fuzz-check`: type-check every fuzz target. The harnesses are a workspace of
+/// their own on a pinned nightly, so a signature change in a library crate would otherwise break them
+/// without any gate noticing.
 /// `cargo check --bins` needs no fuzzer runtime or sanitizer, and is incremental. The gate runs it
 /// (`xtask test`, and `affected` whenever `crates/` or `fuzz/` changed). `--locked`: the check never
-/// rewrites `fuzz/Cargo.lock`; a stale lock fails here and in `lock-fresh` (FUZZ-LOCK-FRESH).
+/// rewrites `fuzz/Cargo.lock`; a stale lock fails here and in `lock-fresh`.
 pub fn check(root: &Path) -> Result<(), String> {
     let nightly = toolchain(root)?;
     let mut c = nightly_cargo(root, &nightly);

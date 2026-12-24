@@ -24,7 +24,7 @@ use std::time::Instant;
 /// files and the mutation operators it reads are that release's.
 pub const PINNED: &str = "27.1.0";
 
-/// The per-mutant test limit in seconds: the plants' (`plants::DEFAULT_TIMEOUT`, owner 11-05).
+/// The per-mutant test limit in seconds, matching `plants::DEFAULT_TIMEOUT`.
 const DEFAULT_TIMEOUT: u64 = 600;
 
 /// The limit for one build of a mutant: a hang guard, as the plants' `--prepare-timeout`.

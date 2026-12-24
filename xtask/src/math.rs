@@ -9,7 +9,7 @@
 //! Outputs: `crates/boundary/src/posix/s10_math_gen.rs` (one `export!` per symbol, gated by the
 //! library that owns it: `libm`, `libc_libm` or the plain libc form) and the C forwarders for the
 //! symbols whose signatures carry `long double`, `_Float64x` or `_Float128` by value, which Rust
-//! cannot name (OD-C4): `csys/src/adapter/math_libc.c`, `math_both.c`, `math_libm.c`. A symbol
+//! cannot name: `csys/src/adapter/math_libc.c`, `math_both.c`, `math_libm.c`. A symbol
 //! whose family has no row yet is left out and counted.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -291,7 +291,7 @@ fn generate(root: &Path) -> Result<(String, [String; 3], String), String> {
                 families.insert(fam.clone(), body.clone());
             }
             // A family may have several rows with disjoint formats, each with its own body (the
-            // `float` exp/log fast entry, MATH-M6-ENVELOPE-COST-2): the family's formats are their union.
+            // `float` exp/log fast entry): the family's formats are their union.
             [fam, fmts, body] => {
                 families.entry(fam.clone()).or_insert_with(|| body.clone());
                 only.entry(fam.clone()).or_default().push_str(fmts);
@@ -396,7 +396,7 @@ fn generate(root: &Path) -> Result<(String, [String; 3], String), String> {
     rs.push_str("//! `niji_<name>_bits` functions behind the C forwarders `csys/src/adapter/math_*.c` (OD-C4).\n");
     // redundant_closure: the f64 fast rows pass `|x| math::fast64::exp_nearest(x)` on purpose. A fn
     // item reaches `elem_fast`'s `impl FnOnce` through the `call_once` shim, which LLVM leaves as a
-    // call on the hot path; the closure is inlined (MATH-M6-F64-GAP-ENVELOPE, disassembly of libm.a).
+    // call on the hot path; the closure is inlined (verified in disassembly of libm.a).
     rs.push_str("//! The f64 fast rows pass closures, not fn items, so the kernel inlines into the entry.\n");
     rs.push_str("#![allow(non_snake_case, clippy::too_many_lines, clippy::redundant_closure)]\n\n");
     rs.push_str("use niji_abi::ctypes::{c_char, c_int, c_long, c_longlong, c_uint, F128Bits, LdBits};\n");
@@ -609,7 +609,7 @@ pub fn run_tables(root: &Path, args: &[String]) -> Result<(), String> {
     // `--in-place` is the kernel index's (D-X.59), not the tables binary's.
     let pass = args.iter().filter(|a| *a != "--in-place");
     sh(std::process::Command::new(cargo).current_dir(root).args(["run", "-q", "--release", "-p", "niji-mathtools", "--bin", "tables", "--"]).args(pass))?;
-    // The kernel index rides on the same generate/check step (LIBM-KERNEL-INDEX).
+    // The kernel index rides on the same generate/check step.
     crate::kernel_index::run(root, args.iter().any(|a| a == "--check"), crate::records::in_place_env(args))
 }
 

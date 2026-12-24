@@ -1,5 +1,5 @@
-//! The compat data objects of `libc.so.6` (phase 15, LG-6 `LEGACY-OBJECTS`), generated into
-//! `csys/src/machine/compat_aliases.S` next to LG-1's stubs (`compat.rs`, R15-1, R15-2).
+//! The compat data objects of `libc.so.6`, generated into `csys/src/machine/compat_aliases.S` next to the
+//! compat function stubs (`compat.rs`).
 //!
 //! An old binary that names one of these objects gets a copy relocation of the object's `st_size`
 //! bytes, so a wrong size is memory corruption. Every `libc.so.6` compat `OBJECT` row of [`NAMES`]
@@ -355,8 +355,8 @@ pub fn render(m: &Model) -> String {
 /// `publish_global`): the 16-bit class, `tolower`, `toupper` tables, then the 32-bit ones.
 pub const CTYPE_STORE_ORDER: [&str; 6] = ["__ctype_b", "__ctype_tolower", "__ctype_toupper", "__ctype32_b", "__ctype32_tolower", "__ctype32_toupper"];
 
-/// CTYPE-OBJECTS-SETLOCALE: `niji_compat_ctype_store(const uintptr_t at[6], const uintptr_t
-/// words[6])`, which `setlocale` calls (through csys's weak hook, absent from libc.a) when the
+/// Emits `niji_compat_ctype_store(const uintptr_t at[6], const uintptr_t words[6])`, which
+/// `setlocale` calls (through csys's weak hook, absent from `libc.a`) when the
 /// global `LC_CTYPE` changes: `words[i]` goes to the object at `at[i]`, or to the library's own
 /// object when `at[i]` is 0. A non-zero address is the program's COPY of the object as `ld.so`
 /// noted it while relocating the program (`crates/boundary/src/locale.rs`), so an old binary's
@@ -375,7 +375,7 @@ fn store(s: &mut String, ctype: &[&Object]) {
     s.push_str(&format!("\tret\n\t.size {f}, .-{f}\n"));
 }
 
-/// `text` (LG-1's rendering) with the objects before its closing GNU-stack note.
+/// Inserts rendered compat objects into `text` (`compat::render` output) before its closing GNU-stack note.
 pub fn insert(text: &str, objects: &str) -> String {
     const NOTE: &str = "\t.section .note.GNU-stack";
     match text.rfind(NOTE) {
@@ -488,7 +488,7 @@ mod tests {
         assert!(probe.lines().any(|l| l == "_null_auth nonzero bytes=0"));
     }
 
-    // LG-10 (spec/behaviour/regexp-h.md, s29_4_c_0): step/advance write loc1/loc2, so the three
+    // spec/behaviour/regexp-h.md, s29_4_c_0: `step`/`advance` write `loc1`/`loc2`, so the three
     // `<regexp.h>` objects are writable zeroed storage, never a read-only table.
     #[test]
     fn the_regexp_h_objects_are_writable_zeroed_storage() {
@@ -500,8 +500,8 @@ mod tests {
         }
     }
 
-    // LG-6 (spec/behaviour/ctype-objects.md, s5_1_c_0 compat): every entry of the "C" tables the
-    // legacy pointers reach equals the reference's, read through the GLIBC_2.2.5 objects.
+    // spec/behaviour/ctype-objects.md, s5_1_c_0 compat: every entry of the "C" tables the legacy
+    // pointers reach equals the reference's, read through the GLIBC_2.2.5 objects.
     #[test]
     fn ctype_tables_equal_the_glibc_probe() {
         let t = ctype_tables();

@@ -7,8 +7,8 @@
 //! | `symgap`       | Report the ABI names glibc's installed `libc.a` defines and libniji's does not, apart from those phases 14 and 15 own (report only). Also run by `test`. |
 //! | `register`     | Check the saturation register layout (`docs/saturation-register.md` index, one file per section in `docs/saturation/`: section numbers unique (gaps allowed), headings, row ids unique across the SR records and the hand-written sections; the index is a generated view); also part of `static`. |
 //! | `records-gen`  | Render the generated views of `records/views.toml` (decision tables, `docs/compat-flags.md`, the saturation index and sections 1-7) from the records, and `spec/abi/PROVENANCE` from `spec/abi/provenance.d/` and the tables' counts (D-X.172), into `target/records-views/<view path>` (read them there: the tracked views are train-owned and stay untouched, D-X.59); `NIJI_TRAIN=1` or `--in-place` writes in place (the train); `--check` names each stale tracked view. Also part of `static` (advisory on a story branch, fatal under `NIJI_TRAIN=1`). |
-//! | `records`      | `records check` validates every record (also part of `static`); `records fmt [--check]` rewrites them canonically; `records new <kind> <id>` writes a skeleton under an id `ops reserve` issued to your story (listed in the role's `.issued`; RECORDS-1, D-X.55, IDS-ISSUED-ONCE). |
-//! | `compat-plan`  | Check that `spec/abi/compat-plan.tsv` (the phase-15 dispatch table: kind, owning story and D-row of every compat version, LG-0a) matches the `compat` rows of `spec/abi/versions.tsv` row for row; also part of `static`. |
+//! | `records`      | `records check` validates every record (also part of `static`); `records fmt [--check]` rewrites them canonically; `records new <kind> <id>` writes a skeleton under an id `ops reserve` issued to your story (listed in the role's `.issued`; D-X.55). |
+//! | `compat-plan`  | Check that `spec/abi/compat-plan.tsv` (the phase-15 dispatch table: kind, owning story and D-row of every compat version) matches the `compat` rows of `spec/abi/versions.tsv` row for row; also part of `static`. |
 //! | `symcov`       | Report every name and version of `spec/abi/versions.tsv` (all libraries) that `target/niji` does not define, grouped by library, version class and owning phase or milestone; `--tsv <file>` writes the per-name table (report only). |
 //! | `status`       | Pending versus specified tests, per spec section, then the schedule report (`spec/schedule.tsv`: the owner of the pending tests). `--schedule` lists each pending test with its owner and fails when one belongs to a finished phase, a track not started or past its join point, or nobody. |
 //! | `purity`       | Reject logic in the POSIX translation layer (implementation-plan.md §8.2). |
@@ -16,12 +16,12 @@
 //! | `csys-gen`     | Generate the C layer's syscall wrappers and their Rust declarations from `csys/syscalls.tsv` (K5); `--check` fails if stale. |
 //! | `abi-gen`      | Generate `niji_abi::layout` and the Appendix C layout tests from `spec/abi/layouts.tsv`; `--check` fails if stale. |
 //! | `locale-sources <dir>` | Write the locale sources generated from Unicode CLDR (`spec/cldr`) and the probe of the reference's locales (`spec/locale-probe`: every category after `LC_COLLATE`, `LC_CTYPE`'s differences from en_US's, and the names CLDR lacks), their shared files and `SUPPORTED` into `<dir>` (D-31.27). |
-//! | `unicode-gen`  | Generate the Unicode tables (`crates/core/src/unicode/tables.rs`) from `spec/unicode/15.1.0` (IP-19, D-5.4); `--check` fails if stale. |
+//! | `unicode-gen`  | Generate the Unicode tables (`crates/core/src/unicode/tables.rs`) from `spec/unicode/15.1.0` (D-5.4); `--check` fails if stale. |
 //! | `encodings-gen` | Generate the built-in multi-byte `iconv` codecs' tables (`crates/core/src/iconv/jis_tables.rs`) from the WHATWG Encoding Standard indexes in `spec/encoding/whatwg`; `--check` fails if stale. |
 //! | `errno-gen`   | Generate the kernel error numbers and their pooled names (`crates/kernel/src/errno_list.rs`) from the Linux UAPI headers under `--uapi <dir>` (default: their pinned copies in `spec/errno`); `--check` fails if stale. |
-//! | `headers-gen`  | Generate libniji's C headers (`libc-include/`) from the templates `headers/*.h.in` and the `spec/abi` tables (plan/headers.md 2.4, SL-HEADERS-S05; `--check` runs in `static`); `--check` fails if stale or a table fact does not fit. `--out DIR` writes the headers below DIR only (no `libc-include/`, no abi-gen), for probing the templates as they are.
+//! | `headers-gen`  | Generate libniji's C headers (`libc-include/`) from the templates `headers/*.h.in` and the `spec/abi` tables (plan/headers.md 2.4; `--check` runs in `static`); `--check` fails if stale or a table fact does not fit. `--out DIR` writes the headers below DIR only (no `libc-include/`, no abi-gen), for probing the templates as they are.
 //! | `native-gen`   | Generate the native C ABI's header (`include/niji/native.h`) from `spec/abi/native.tsv` (D-X.10); `--check` fails if stale or if the exports differ from the table. |
-//! | `compat-gen`   | Generate `csys/src/machine/compat_aliases.S` and `crates/libm-so/compat_aliases.S`, the `.symver` stubs of libc.so.6's and libm.so.6's compat versions, from `spec/abi/versions.tsv` and `spec/abi/compat-plan.tsv` (LG-1, LG-4, R15-1); `--check` fails if stale. |
+//! | `compat-gen`   | Generate `csys/src/machine/compat_aliases.S` and `crates/libm-so/compat_aliases.S`, the `.symver` stubs of libc.so.6's and libm.so.6's compat versions, from `spec/abi/versions.tsv` and `spec/abi/compat-plan.tsv`; `--check` fails if stale. |
 //! | `locale-gen`   | Generate the built-in locales' `nl_langinfo` items (`crates/core/src/locale/builtin_items.rs`) from `spec/abi/langinfo.tsv` (D-7.10); `--check` fails if stale. |
 //! | `math-gen`     | Generate the math exports (`crates/boundary/src/posix/s10_math_gen.rs`) and their C forwarders (`csys/src/adapter/math_*.c`) from `crates/boundary/src/posix/s10_math.tsv` and spec Appendix C (D-10.7); `--check` fails if stale. |
 //! | `mathcmp`      | Compare glibc and libniji on one math function and format, bit for bit, and classify each result against the test oracle (D-10.3; `crates/mathtools`). |
@@ -29,32 +29,32 @@
 //! | `tables`       | Generate or `--check` the elementary functions' constant tables, one `@generated` file per family in `crates/math/src/coeffs/` (D-10.3); also regenerates or checks `crates/math/KERNELS.md` (`kernel-index`, which writes it the same way). |
 //! | `kernel-index` | Generate or `--check` `crates/math/KERNELS.md`, the one-page index of the libm fast-tier kernels (file:line, signature, doc tags). Train-owned: written to `target/records-views/crates/math/KERNELS.md` unless `NIJI_TRAIN=1` or `--in-place` (D-X.59). |
 
-//! | `bench`        | Run the release-mode benchmarks and check `bench/budgets.tsv` (rule P6); `ratio_host` rows are gated on the median libniji/glibc ratio against the limit for this CPU model in `bench/host_limits.tsv` (`--runs N`, default 5 rounds; `--build-only` builds everything and stops, `--no-build` measures only and fails on a missing or stale program (the timing-lock split of `vm_bench.sh`), `BENCH_SETTLE_SECS` (default 12) idles before the first round; `--only a,b` runs just those benchmarks and says PARTIAL BENCH, not a merge bench); a CPU without entries is reported, not gated. Counted runs (`--counters`, `--count-runs N`; made whenever a selected row has an instruction limit in `bench/instr_limits.tsv`): `--counters-only` runs no timing round and checks the instruction limits, COUNT-SPREAD and a non-empty table as a timed run does; `--time-only a,b` (implies `--counters-only`) times those selected benchmarks alone and judges their rows; `--niji-only` counts libniji only (no glibc counted run, ratio columns `-`; refused on a cycles CPU with timed ratio_host rows). With `--compare [--runs N] [<cbench>...]` (rule P10 (9); names are checked against `bench/c/*.c` before anything is built; `--compare` has no row filter: `--rows`/`--affected` are plain-`bench` only): build each C benchmark (default `cbench_opt`) against the products and against the host C library (dynamic and static), run them alternately N times after a discarded warm-up run (default 5), and print medians with min and max and the same-run ratio; no budgets are checked. Measurement columns (MEASURE-1): `--v3` (archive built with `-Ctarget-cpu=x86-64-v3`), `--sorted` (libniji linked with `--sort-section=name`: layout effect), `--counters` (per-row aggregate perf counters, `CBENCH_COUNTERS=1`; the summary table shows instr/op for libniji and glibc and the ratio); all columns in `target/niji/bench/measure.tsv`. `--stress env,path,fds,names,locale,deep,threads` (or `all`, STRESS-ENV-AUDIT, -2): advisory runs of the C benchmarks in a large environment (2,000 extra variables, a 200-directory `PATH`, 10,000 open descriptors; `names`: 50,000 users and groups, `locale`: 500 more names in the locale archive, both through an unprivileged user and mount namespace; `deep`: the fstree rows 64 directories down; `threads`: 64 idle threads), normally with `--counters-only`, compared with the same command without `--stress` to find costs that grow with the environment; limits are not set for it. |
+//! | `bench`        | Run the release-mode benchmarks and check `bench/budgets.tsv` (rule P6); `ratio_host` rows are gated on the median libniji/glibc ratio against the limit for this CPU model in `bench/host_limits.tsv` (`--runs N`, default 5 rounds; `--build-only` builds everything and stops, `--no-build` measures only and fails on a missing or stale program (the timing-lock split of `vm_bench.sh`), `BENCH_SETTLE_SECS` (default 12) idles before the first round; `--only a,b` runs just those benchmarks and says PARTIAL BENCH, not a merge bench); a CPU without entries is reported, not gated. Counted runs (`--counters`, `--count-runs N`; made whenever a selected row has an instruction limit in `bench/instr_limits.tsv`): `--counters-only` runs no timing round and checks the instruction limits, count spread, and a non-empty table as a timed run does; `--time-only a,b` (implies `--counters-only`) times those selected benchmarks alone and judges their rows; `--niji-only` counts libniji only (no glibc counted run, ratio columns `-`; refused on a cycles CPU with timed ratio_host rows). With `--compare [--runs N] [<cbench>...]` (rule P10 (9); names are checked against `bench/c/*.c` before anything is built; `--compare` has no row filter: `--rows`/`--affected` are plain-`bench` only): build each C benchmark (default `cbench_opt`) against the products and against the host C library (dynamic and static), run them alternately N times after a discarded warm-up run (default 5), and print medians with min and max and the same-run ratio; no budgets are checked. Measurement columns: `--v3` (archive built with `-Ctarget-cpu=x86-64-v3`), `--sorted` (libniji linked with `--sort-section=name`: layout effect), `--counters` (per-row aggregate perf counters, `CBENCH_COUNTERS=1`; the summary table shows instr/op for libniji and glibc and the ratio); all columns in `target/niji/bench/measure.tsv`. `--stress env,path,fds,names,locale,deep,threads` (or `all`): advisory runs of the C benchmarks in a large environment (2,000 extra variables, a 200-directory `PATH`, 10,000 open descriptors; `names`: 50,000 users and groups, `locale`: 500 more names in the locale archive, both through an unprivileged user and mount namespace; `deep`: the fstree rows 64 directories down; `threads`: 64 idle threads), normally with `--counters-only`, compared with the same command without `--stress` to find costs that grow with the environment; limits are not set for it. |
 //! | `csys-audit`   | Enforce the C syscall layer's rules: single-statement wrappers, freestanding, assembly only in machine/ (plan §2.5). |
-//! | `env-audit`    | Reject an in-process `setenv`/`putenv`/`unsetenv`/`clearenv` in a test binary that also starts processes, unless it runs in `in_child`/`alone` or carries `// env-ok: <why>` (FL-1: the library's `environ` is the process's). |
-//! | `opaque-audit` | Reject a direct call to an exported allocator-family name (`malloc`, `free`, ...) in a test file unless it goes through `selftest::opaque` or the file says `// opaque-ok: <why>` (GATE-SPEED-5: LLVM folds those names at opt-level >= 1); and a test file linking `niji_boundary` that calls any LLVM-builtin libc name (`labs`, `strlen`, `fabs`, ...) directly unless it is `#![no_builtins]` (OPAQUE-AUDIT). |
-//! | `crash-audit`  | Reject a test that expects a core-dumping signal (`.signal(), Some(6)`, `Signaled(SIGABRT)`, `EXPECT-SIGNAL: 6`, `WTERMSIG(st) == SIGSEGV`) without as many `expect_crash` helper calls (`selftest::expect_crash`/`in_child_quiet`, `conformance/c/expect_crash.h`) unless the file says `dump-ok: <why>` (CORE-STORM: no core handler per deliberate crash). |
+//! | `env-audit`    | Reject an in-process `setenv`/`putenv`/`unsetenv`/`clearenv` in a test binary that also starts processes, unless it runs in `in_child`/`alone` or carries `// env-ok: <why>` (the library's `environ` is the process's). |
+//! | `opaque-audit` | Reject a direct call to an exported allocator-family name (`malloc`, `free`, ...) in a test file unless it goes through `selftest::opaque` or the file says `// opaque-ok: <why>` (LLVM folds those names at opt-level >= 1); and a test file linking `niji_boundary` that calls any LLVM-builtin libc name (`labs`, `strlen`, `fabs`, ...) directly unless it is `#![no_builtins]`. |
+//! | `crash-audit`  | Reject a test that expects a core-dumping signal (`.signal(), Some(6)`, `Signaled(SIGABRT)`, C expected-signal markers, `WTERMSIG(st) == SIGSEGV`) without as many `expect_crash` helper calls (`selftest::expect_crash`/`in_child_quiet`, `conformance/c/expect_crash.h`) unless the file says `dump-ok: <why>` (no core handler per deliberate crash). |
 //! | `test`         | policy checks, the workspace tests (internal + translation suites; under cargo-nextest when installed, `NIJI_NO_NEXTEST=1` for `cargo test`, see `nextest.rs`), then the C conformance suite, `native` and `rust-dylib`. The math accuracy sweeps skip a shard whose complete input key matches its last green run (prints `verdict cached: <name> <key>`; records in `target/test-verdicts/`, D-10.57); `NIJI_NO_VERDICT_CACHE=1` runs every shard (the nightly and release runs). Each step prints `step: <name> <seconds>s` as it ends and the run ends with `step-summary:` lines, slowest first, and `step-total:` (`steptime.rs`; `affected --run` does the same when it escalates to FULL). |
 //! | `ctest`        | Only the C conformance suite (`conformance/run.sh`). |
 //! | `nextest`      | `cargo nextest run <args>` with the summary lines of a `cargo test` log added (`nextest.rs`); `affected --run` runs its tests through it. |
-//! | `affected`     | Run only the tests a change can affect (conservative selection; see `affected.rs`): `--list` prints the selection with a reason per item, `--run` runs it and prints a summary; one of the two is required (without either: the one-line usage, exit 2; XTASK-AFFECTED-EXPLICIT); `--base <ref>` (default `origin/main`), `--files <path>...` instead of the git query. Escalates to the full gate for `csys/`, `crates/abi`, build and generated files. The full gate still runs once at merge. |
-//! | `so`           | Build the products: `libc.a`, `libc.so.6` (version script from Appendix C.3 and the native C ABI's nodes, D-X.10) and `niji-crt1.o` in `target/niji` (never on Cargo's library path). Built with `[profile.fast]` (thin LTO, 16 codegen units; TOOL-PROFILE) for tests and iteration; `NIJI_FULL_PROFILE=1` uses the shipped `release` profile (fat LTO). `bench` always builds `release` and refuses fast products (`target/niji/.profile` records which). |
-//! | `repro`        | The products must not depend on the build directory (ruling #713): builds them in two fresh source copies under `target/repro` (`--dir <base>` elsewhere; not `/dev/shm` under `~/bin/gate`, #714) with the `fast` profile (`--release`: the shipped one) and compares every file of `target/niji`: whole files, then ELF sections (archive members too), accepting differences in `.symtab`/`.strtab` only. Fails naming the first differing file, member and section (`repro.rs`). A nightly job, not part of the gate. |
+//! | `affected`     | Run only the tests a change can affect (conservative selection; see `affected.rs`): `--list` prints the selection with a reason per item, `--run` runs it and prints a summary; one of the two is required (without either: the one-line usage, exit 2); `--base <ref>` (default `origin/main`), `--files <path>...` instead of the git query. Escalates to the full gate for `csys/`, `crates/abi`, build and generated files. The full gate still runs once at merge. |
+//! | `so`           | Build the products: `libc.a`, `libc.so.6` (version script from Appendix C.3 and the native C ABI's nodes, D-X.10) and `niji-crt1.o` in `target/niji` (never on Cargo's library path). Built with `[profile.fast]` (thin LTO, 16 codegen units) for tests and iteration; `NIJI_FULL_PROFILE=1` uses the shipped `release` profile (fat LTO). `bench` always builds `release` and refuses fast products (`target/niji/.profile` records which). |
+//! | `repro`        | The products must not depend on the build directory: builds them in two fresh source copies under `target/repro` (`--dir <base>` elsewhere; not `/dev/shm` under `~/bin/gate`) with the `fast` profile (`--release`: the shipped one) and compares every file of `target/niji`: whole files, then ELF sections (archive members too), accepting differences in `.symtab`/`.strtab` only. Fails naming the first differing file, member and section (`repro.rs`). A nightly job, not part of the gate. |
 //! | `native`       | The native Rust interface (D-X.10): `niji-native` with each feature on its own (clippy, unit tests); its static example built against `libc.a` and run, its dynamic example built against `libc.so.6` and checked with `readelf`. |
 //! | `fuzz`         | The fuzz harnesses of `fuzz/` (a workspace of its own, nightly, libFuzzer through `cargo fuzz`): `--list`; `<target> --time <minutes>` (or `--all`) runs in chunks resuming from the corpus outside the repository (`~/niji-fuzz-corpus`); `--repro`, `--tmin <file>`, `--cmin` for triage (implementation-plan.md §4.5). |
-//! | `bench-rows`   | The bench rows a change can move plus the sentinel rows (`bench/sentinels.tsv`), for a TARGETED bench (`benchrows.rs`, BENCH-AFF): `--base <ref>` / `--range <a>..<b>` / `--files <p>,...`, `--out <file>` for `bench --rows-file`. `bench --affected <base>` selects and times only those rows (`bench/c/cbench_rows.h`). FULL for build, link, allocator, startup and harness changes. The full bench on main stays the safety net. |
-//! | `startup-pair` | The static start-up rows of `cbench_startup`, base tree against head tree, judged at one read-only layout (`startpair.rs`, D-X.148, ruling #7061): `--base <tree> [--head <tree>] [--runs N] [--rows a,b]`; when the two programs' read-only PT_LOAD counts differ it relinks both with the smallest text pad that makes them agree, prints `LAYOUT-FLIP`, reports the unpadded pair and judges the padded one. |
-//! | `sweep`        | The timing sweep (`sweep.rs`, SWEEP-RUN-TOOL): `run --out <dir> [--only a,b]` in a staged tree runs `bench --no-build --staged --counters` and exits 0 when every selected row was measured and `<dir>/sweep.tsv` written, flagged rows or not (nonzero: the measurement did not finish); `compare --new <class>=<sweep.tsv>... (--old <class>=<sweep.tsv>... \| --old-table <results.md>)` prints the report sections against the previous sweep. |
-//! | `long-sweeps`  | The long accuracy sweeps of the workspace, `#[ignore]`d or sized by an environment variable (`longsweeps.rs`, TEST-LONG-SWEEPS-RUN, TEST-LONG-SWEEPS-BOUNDARY): `[--group long\|exhaustive\|count\|all] [--only <test>]... [--list\|--table]` (default `long`) runs each once in release, in its crate's package, by its exact name with its row's environment (the full size), and fails naming each that failed or ran no test. `test` runs the `long` and `count` groups when `NIJI_NO_VERDICT_CACHE=1` (nightly and release); `exhaustive` is a weekly job of its own. `static` checks that every ignored or environment-scaled test under `crates/*/{src,tests}` is a row of the runner (setting every variable its size reads) or of its `NOT_SWEEPS` list. |
-//! | `fuzz-check`  | Type-check every fuzz target on the pinned nightly (`cargo check --bins` in `fuzz/`; no fuzzer runtime). Part of `test` and of `affected` when `crates/` or `fuzz/` sources change: the harnesses are a workspace of their own and a library signature change breaks them silently (HYGIENE-1). |
-//! | `locks`        | The tracked lock files (`Cargo.lock`, `crates/Cargo.lock`, `fuzz/Cargo.lock`) against their manifests (`locks.rs`, FUZZ-LOCK-FRESH): `--check` runs `cargo metadata --locked` per workspace and fails naming each lock cargo would rewrite (a `static` check, `lock-fresh`; a stale lock rewritten by a build made `affected --base` escalate to FULL); `--update` lets cargo rewrite them, to commit. |
+//! | `bench-rows`   | The bench rows a change can move plus the sentinel rows (`bench/sentinels.tsv`), for a TARGETED bench (`benchrows.rs`): `--base <ref>` / `--range <a>..<b>` / `--files <p>,...`, `--out <file>` for `bench --rows-file`. `bench --affected <base>` selects and times only those rows (`bench/c/cbench_rows.h`). FULL for build, link, allocator, startup and harness changes. The full bench on main stays the safety net. |
+//! | `startup-pair` | The static start-up rows of `cbench_startup`, base tree against head tree, judged at one read-only layout (`startpair.rs`, D-X.148): `--base <tree> [--head <tree>] [--runs N] [--rows a,b]`; when the two programs' read-only PT_LOAD counts differ it relinks both with the smallest text pad that makes them agree, notes the layout flip, reports the unpadded pair and judges the padded one. |
+//! | `sweep`        | The timing sweep (`sweep.rs`): `run --out <dir> [--only a,b]` in a staged tree runs `bench --no-build --staged --counters` and exits 0 when every selected row was measured and `<dir>/sweep.tsv` written, flagged rows or not (nonzero: the measurement did not finish); `compare --new <class>=<sweep.tsv>... (--old <class>=<sweep.tsv>... \| --old-table <results.md>)` prints the report sections against the previous sweep. |
+//! | `long-sweeps`  | The long accuracy sweeps of the workspace, `#[ignore]`d or sized by an environment variable (`longsweeps.rs`): `[--group long\|exhaustive\|count\|all] [--only <test>]... [--list\|--table]` (default `long`) runs each once in release, in its crate's package, by its exact name with its row's environment (the full size), and fails naming each that failed or ran no test. `test` runs the `long` and `count` groups when `NIJI_NO_VERDICT_CACHE=1` (nightly and release); `exhaustive` is a weekly job of its own. `static` checks that every ignored or environment-scaled test under `crates/*/{src,tests}` is a row of the runner (setting every variable its size reads) or of its `NOT_SWEEPS` list. |
+//! | `fuzz-check`  | Type-check every fuzz target on the pinned nightly (`cargo check --bins` in `fuzz/`; no fuzzer runtime). Part of `test` and of `affected` when `crates/` or `fuzz/` sources change: the harnesses are a workspace of their own and a library signature change breaks them silently. |
+//! | `locks`        | The tracked lock files (`Cargo.lock`, `crates/Cargo.lock`, `fuzz/Cargo.lock`) against their manifests (`locks.rs`): `--check` runs `cargo metadata --locked` per workspace and fails naming each lock cargo would rewrite (a `static` check, `lock-fresh`, preventing stale lock rewrites from escalating `affected --base` to FULL); `--update` lets cargo rewrite them, to commit. |
 //! | `rust-dylib`   | The Rust dylib `libniji_rust.so.<abi>` (D-X.10) of a version in `spec/abi/rust-abi.toml` (default: the current one): builds it with that version's pinned rustup toolchain (failing if it is absent), after checking that toolchain's `rustc -vV` against the definition; builds it and a program against it in `target/niji/rust/<abi>`, checks soname, note, `NIJI_RUST_ABI` and `DT_NEEDED` with `readelf`; builds a synthetic second version beside it and checks that both coexist. |
 //! | `classed-xref` | The classed pages' XREF bias rule (D-4.53, D-X.34): every out-of-page reference of page 1 addresses page 0's target + 4096, paired in order (an unpaired reference is an error). No file: assemble `csys/src/machine/fold.S` (also a `static` check); `<file>...`: check those archives, objects or linked objects (`so` checks `libc.a` and `libc.so.6`). |
 //! | `safe-statics` | Every `safe static` in the product sources (the `crates/` Rust files the product cache key covers) names an object of its declared size (D-X.230): defined, `OBJECT`, not `ABS`, size equal; an address marker (label, `--defsym`) must not be `safe`. No file: compile the csys sources naming a declared symbol and the tag object (also a `static` check); `<file>...`: check those (`so` checks `libc.a`, `libc.so.6`, `ld.so`). |
 //! | `jcc-check` | The hot machine assembly keeps every jump off 32-byte boundaries (D-4.67, JCC erratum): no jump or fused compare-and-jump crosses or ends on one, and each section holding one is 32-byte aligned. No file: assemble the files of `crates/boundary/jcc_pad.rs` with its flags (also a `static` check); `<file>...`: check those archives or objects (`so` checks `libc.a`). |
 //! | `partial-write` | No libm export's hot path (entry to the first call or return, both builds' branches) merges into an `xmm` register it has not written (D-10.68): `cvtss2sd`, `sqrtsd`, `cvtsi2sd`, register `movss`, ... into an unowned destination chains back-to-back calls. No file: `target/niji/libm.so.6` (also a `static` check when it is built; `so` checks the `libm.so.6` it builds); `<file>...`: those `libm.so.6` files. Prints `function+offset: instruction (why)`. |
 //! | `mutants`      | cargo-mutants on the branch's diff of Rust library and xtask sources (`plants/mutants.rs`, `docs/plants.md`): `--dir <new dir> [--base <ref>] [--diff <file>] [--shard k/n] [--timeout <secs>] [--warm <dir>\|--cold] [--list]`; per changed crate, the direct tier's tests that run without the products, in a copy made as the plants make theirs; writes the MISSED and TIMEOUT mutants to `<dir>/survivors.txt` (advice, never a red). |
-//! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT / WARN-RC-ONLY / WARN-NO-MSG; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
+//! | `plants`       | Run a story's plants from a plants file (`plants.rs`, `docs/plants.md`): `<file> --dir <new RAM dir>` copies the tree there without `target/` (an existing `--dir` is refused), runs `cargo xtask so` and the baseline (failed: exit 2), applies each plant (exactly one site; `.S` plants name their `niji_machine_<fn>:` label), runs its command, restores by writing, and prints CAUGHT / SURVIVED / EQUIVALENT or exit-only / missing-message warnings; any SURVIVED exits 1. `--copies <n>|auto` runs the plants in n tree copies at once (auto: two when the job's RAM holds two), results in the file's order. |
 //! | `health`       | Code-health signals per crate (long, branchy and deep functions, copied code, long lines, huge files, allow sites without a reason, untagged tier functions and memo statics, shortcut pairs; reported: unreferenced functions, comment signals, name twins) from the source in seconds (`health.rs`): `--list <signal>` prints the sites, `--json`/`--tsv <file>` write them (`--tsv <file> --check` compares), `--base <ref>` measures `<ref>` too (from `git archive`), prints the per-crate changes and the new or grown sites, then the ratchet's findings (exit 1 when any). Gated by `precheck` (`health`) and `static` (`health-sites`), notes until D-X.233. |
 //! | `comment-lint` | Tokenizer-based Comment Rule linter (`comment_lint.rs`); gated by `precheck`. |
 //! | `comment-only` | Verify changed Rust, C, asm, and header files differ only in comments (`comment_lint.rs`). |
@@ -83,7 +83,7 @@ use std::process::{Command, ExitCode};
 /// The tree to work on, found at run time: the nearest ancestor of the current directory holding
 /// `Cargo.toml` and `xtask/Cargo.toml`. The build-time `CARGO_MANIFEST_DIR` is only the fallback: a
 /// binary reused by a copied tree (plant.sh's `<role>-plant`) would otherwise act on the original
-/// tree (TOOLS-10). A staged tree (`bench-stage.manifest`) is a root too; no root at all is an error
+/// tree. A staged tree (`bench-stage.manifest`) is a root too; no root at all is an error
 /// (`benchstage::find_root`), never the build host's path on another machine.
 fn root() -> Result<PathBuf, String> {
     let here = std::env::current_dir().ok();
@@ -92,13 +92,13 @@ fn root() -> Result<PathBuf, String> {
 }
 
 fn main() -> ExitCode {
-    // UTIL-HARNESS, UTIL-3: ldconfig (argv[0] `ldconfig`) and the namespace helper run in a private root, outside any tree.
+    // ldconfig (argv[0] `ldconfig`) and the namespace helper run in a private root, outside any tree.
     if let Some(code) = transcript::early() {
         return code;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // No command, or one the dispatch has no arm for: the usage on stderr and a failure, never success, so a gate step
-    // or table naming a command xtask does not have is red (XTASK-UNKNOWN-CMD-FAILS). `help` asks for the usage: exit 0.
+    // or table naming a command xtask does not have is red. `help` asks for the usage: exit 0.
     let Some(cmd) = args.first().map(String::as_str) else {
         eprintln!("xtask: no command given\n{USAGE}");
         return ExitCode::from(2);
@@ -107,7 +107,7 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    // The native pass's test runner (PASS2-NATIVE-RUNNER): a copy of this binary outside any tree,
+    // The native pass's test runner: a copy of this binary outside any tree,
     // run in each test's directory; it needs no tree.
     if cmd == pass2::EXEC_CMD {
         eprintln!("{}", pass2::exec(&args[1..]));
@@ -208,7 +208,7 @@ fn main() -> ExitCode {
         "long-sweeps" => longsweeps::run(&root, &args[1..]),
         "so" => match (args.get(1).map(String::as_str), args.get(2), args.get(3)) {
             (None, _, _) => so::run_so(&root),
-            // SO-MUTANT-PRODUCTS: only these product groups, the others kept from the finished full build.
+            // Rebuild only these product groups; the others are kept from the finished full build.
             (Some("--products"), Some(set), None) => so::Products::parse(set).and_then(|set| so::run_so_products(&root, &set)),
             _ => Err(format!("so: unexpected arguments {:?} (usage: cargo xtask so [--products <group>,...]; NIJI_FULL_PROFILE=1 for the release profile, NIJI_LAYOUT_TRACE=ungrouped without a tracer)", &args[1..])),
         },
@@ -246,7 +246,7 @@ fn run(cmd: &mut Command) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{cmd:?} failed: {status}")) }
 }
 
-/// `cargo xtask arch-check` (ARCH-RUST-CHECK, A-2): `cargo check` for aarch64 over the crates that build without
+/// `cargo xtask arch-check` (A-2): `cargo check` for aarch64 over the crates that build without
 /// csys (the check set in xtask/src/arch.rs).
 fn arch_check(root: &Path) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -287,10 +287,11 @@ fn arch_tools() -> arch::Tools {
     arch::Tools { rust_files: policy::rust_files, strip: policy::strip }
 }
 
-/// `cargo xtask static`: the gate's static checks (the first steps of `test`: arch-audit (ARCH-SEAMS), purity, unsafe-audit, csys-audit,
-/// env-audit, opaque-audit, crash-audit, k5 (ffi.rs against niji_csys.h), align, trace, lock-fresh, fuzz-check, compat-probes) in one command, all of them run (a failure does not hide the next), so they can be run
-/// on Zen 1 host before a long gate. `~/bin/static-checks` on the VMs is the same list.
-/// WEBSITE-LIBNIJI-ORG (D-X.187): `cargo xtask website`, the site's own check. The generator's suite builds the whole
+/// `cargo xtask static`: the gate's static checks (the first steps of `test`: arch-audit, purity, unsafe-audit,
+/// csys-audit, env-audit, opaque-audit, crash-audit, k5 (ffi.rs against niji_csys.h), align, trace, lock-fresh,
+/// fuzz-check, compat-probes) in one command; all run (a failure does not hide the next). `~/bin/static-checks` is
+/// the same list.
+/// `cargo xtask website` (D-X.187): the site's own check. The generator's suite builds the whole
 /// site from the tree into a scratch directory, checks every page's title and every internal link and anchor, and
 /// tests the checker and the renderer. `affected` selects it, and only it, for a change under the site's directory.
 /// The path is joined from parts so this source does not read as a reader of the suite (`names_path`).
@@ -367,7 +368,7 @@ fn clippy_gate(root: &Path) -> Result<(), String> {
 }
 
 /// `cargo xtask test`, the full gate. Every step prints `step: <name> <seconds>s` when it ends and the run ends with
-/// the summary, slowest first, also when a step failed (`steptime.rs`, XTASK-TEST-STEP-TIMES).
+/// the summary, slowest first, also when a step failed (`steptime.rs`).
 ///
 /// A first argument [`precheck::CHEAP_DONE`] (only the escalated `affected` run passes it, right after it ran every
 /// cheap step on this tree green) skips the cheap steps; every other argument goes to the workspace tests.
@@ -454,7 +455,7 @@ fn test_steps(root: &Path, cheap: bool, extra: &[String], t: &mut steptime::Step
     } else {
         println!("cheap steps: not run again (the escalated `affected` run ran every one as a precheck, green)");
     }
-    // GATE-VARIANT-BUILD-OVERLAP: the later steps' variant builds start at nice 19 once the first pass's build has
+    // The later steps' variant builds start at nice 19 once the first pass's build has
     // ended, beside its tests. Each later step still runs its own command, so a prebuild that fails or used other
     // features changes only the time, never the result.
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -530,19 +531,19 @@ fn gate_step(root: &Path, name: &str, extra: &[String], t: &mut steptime::Steps,
         // nextest does not run doctests; `cargo test --doc` does.
         "tests-doc" if !nextest() => Ok(()),
         "tests-doc" => t.time(name, || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace", "--doc"]))),
-        // Again as libniji processes (PASS2-NATIVE-RUNNER, `pass2.rs`): the same binaries started by libniji's loader
+        // Again as libniji processes (`pass2.rs`): the same binaries started by libniji's loader
         // on libniji's `libc.so.6`, so the harness runs on libniji's start-up, heap, string functions and threads, and
         // a recursion in their paths crashes the run. No second build.
         "tests-native" => native_tests(root, cargo, extra, t, name),
         // The test sets none of these passes builds (crate features only a product enables, the fuzz workspace's
-        // library): `coverage::RUNS`, AFFECTED-COVERAGE.
+        // library): `coverage::RUNS`.
         "test-sets" => t.time(name, || coverage::run_all(root, cargo)),
-        // The interposed suite (D-4.13, ruling #6820): the targets that reach code `export` compiles differently, with
+        // The interposed suite (D-4.13): the targets that reach code `export` compiles differently, with
         // libniji's exports in the host-started test process (the foreign path). Not with `runtime`: a test process
         // must keep the host C library's start and exit.
         "tests-interposed" => interposed_suite(root, cargo, extra, t, name),
         // The nightly and release runs (`NIJI_NO_VERDICT_CACHE=1`, every accuracy shard) also run the ignored long
-        // sweeps in release (`longsweeps.rs`, TEST-LONG-SWEEPS-RUN); the ordinary gate leaves them out.
+        // sweeps in release (`longsweeps.rs`); the ordinary gate leaves them out.
         "long-sweeps" if std::env::var("NIJI_NO_VERDICT_CACHE").as_deref() != Ok("1") => Ok(()),
         "long-sweeps" => t.time(name, || longsweeps::run_groups(root, &[longsweeps::Group::Long, longsweeps::Group::Count])),
         "conformance" => t.time(name, || ctest(root)),
@@ -559,7 +560,7 @@ fn gate_step(root: &Path, name: &str, extra: &[String], t: &mut steptime::Steps,
     }
 }
 
-/// The second pass (PASS2-NATIVE-RUNNER): the first pass's test binaries as libniji processes
+/// The second pass: the first pass's test binaries as libniji processes
 /// (`pass2.rs`: the prefixed loader, the patched copies, the runner). Steps `<name>-setup`,
 /// `<name>-copies`, then `<name>-nextest` (`<name>-cargo-test` without nextest). Doctests do not
 /// go through a runner; the first pass ran them.
@@ -573,16 +574,16 @@ fn native_tests(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::St
         return t.time(&format!("{name}-cargo-test"), || run(nextest::poison(&mut Command::new(cargo)).current_dir(root).args(["test", "--workspace"]).args(extra).envs(env)));
     }
     let mut args = vec!["--workspace".to_string()];
-    // The pure-Rust sweeps (`nextest::PASS0_ONLY`, #889), the products targets but
-    // `nextest::PASS2_PRODUCTS` (D-X.161) and binaries without niji-boundary code (CI-GATE-DIET)
-    // run in the first pass only.
+    // The pure-Rust sweeps (`nextest::PASS0_ONLY`), the products targets outside
+    // `nextest::PASS2_PRODUCTS` (D-X.161), and binaries without niji-boundary code run in the
+    // first pass only.
     let once = if nextest::pass1_filter(extra, &[]).is_some() { t.time(&format!("{name}-unchanged-scan"), || nextest::unchanged_binaries(cargo, root, &[])) } else { Vec::new() };
     args.extend(nextest::pass1_filter(extra, &once).unwrap_or_default());
     args.extend(extra.iter().cloned());
     t.time(&format!("{name}-nextest"), || nextest::run_with(cargo, root, &args, &env))
 }
 
-/// The interposed suite (ruling #6820, `nextest::interposed`): its targets built with
+/// The interposed suite (`nextest::interposed`): its targets built with
 /// `nextest::INTERPOSED_FEATURES`, one run per package, then niji-boundary's doctests so built.
 /// Every failure is reported before the gate stops.
 fn interposed_suite(root: &Path, cargo: &str, extra: &[String], t: &mut steptime::Steps, name: &str) -> Result<(), String> {
@@ -607,7 +608,7 @@ fn ctest(root: &Path) -> Result<(), String> {
     run(Command::new("sh").current_dir(root).arg("conformance/run.sh"))
 }
 
-/// The counted waste rows (PRECHECK-WASTE-CHECKS) for `cargo xtask precheck`: here, not in precheck.rs, because main.rs
+/// The counted waste rows for `cargo xtask precheck`: here, not in precheck.rs, because main.rs
 /// is the module that may name the tool modules (`tool_modules_stay_off_the_product_path`).
 pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, String), String> {
     waste::counts_check(root).map(|v| (v.red, v.notes, v.ok))
@@ -617,7 +618,7 @@ pub(crate) fn waste_counts(root: &Path) -> Result<(Vec<String>, Vec<String>, Str
 mod tests {
     #[test]
     fn the_serial_gate_stops_at_a_red_step_but_reports_the_first_pass_and_its_doctests() {
-        // no spec clause: `cargo xtask test`'s serial order (GATE-CI-OVERLAP kept it): a red first pass still runs
+        // no spec clause: `cargo xtask test`'s serial order: a red first pass still runs
         // its doctests, then stops; any other red step stops the run before the next; green runs every step.
         let walk = |red: &[&str]| {
             let mut ran = Vec::new();

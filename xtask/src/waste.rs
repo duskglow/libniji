@@ -1,6 +1,6 @@
-//! The waste checks (PRECHECK-WASTE-CHECKS): three patterns of PERF-PATTERN-AUDIT that a check can see, so a branch
-//! adding a new instance fails before review. The instruction counts of `cargo xtask bench` cannot see them: their
-//! inputs are short, and one locked operation is one instruction.
+//! The waste checks: three performance-waste patterns that static and counted checks detect before
+//! review. The instruction counts of `cargo xtask bench` cannot see them: their inputs are short,
+//! and one locked operation is one instruction.
 //!
 //! 1. `measure-sites` (static check, pattern a, a whole-input measure): every call of an unbounded reader in
 //!    `crates/boundary/src` ([`READERS`]: `strz`, `strz_opt`, `strz_mut*`, `wcsz*`, `ZText::whole`, `strz::len`, `CText::text_at`)
@@ -22,8 +22,9 @@
 //!    needs; T = 4000 minus T = 0 (the slope) must not exceed the row's limit in [`LIMITS`] by more than
 //!    [`TAIL_SLACK_ABS`] + [`TAIL_SLACK_REL`] of it. A row the program also counts at T = 1 is judged from T = 1
 //!    (flatness in the tail; T = 1 minus T = 0 is the head read, reported only), and its T = 0 count has a `t0`
-//!    bound ([`HEAD_SLACK_ABS`] + [`HEAD_SLACK_REL`]), judged only on release products. The limits start at the measured values (PRECHECK-WASTE-CHECKS);
-//!    a fixing brief lowers its rows (to the reference's slope + 2, `cargo xtask waste-counts --reference`).
+//!    bound ([`HEAD_SLACK_ABS`] + [`HEAD_SLACK_REL`]), judged only on release products. Limits
+//!    start at the measured baseline and are lowered by fixing stories (to the reference's slope + 2,
+//!    `cargo xtask waste-counts --reference`).
 //!    The run rows of the same program count a parse whose result needs every unit of a long run (digits, white
 //!    space) at T = [`RUN_SHORT`] and T = [`RUN_LONG`] units: the instructions per unit between the two must not
 //!    exceed the row's `run` limit by more than [`RUN_SLACK_ABS`] + [`RUN_SLACK_REL`] of it, so cost that grows
@@ -704,8 +705,8 @@ pub(crate) fn row_coverage(sites: &[Site], limits: &[Limit]) -> (BTreeSet<String
     (missing, stale)
 }
 
-/// The run-time constructors a value known when the program is built must not reach: each scans or copies, and
-/// returns an error, that `niji_kernel::kpath!` settles when it is built (docs/plans/EFFICIENT-BY-CONSTRUCTION-DESIGN-ANALYSIS.md).
+/// The run-time constructors a value known when the program is built must not reach: each scans or
+/// copies and returns an error that `niji_kernel::kpath!` settles at compile time.
 /// `KStrBuf` stands for `KStrBuf::new` and `KStrBuf::<N>::new`.
 const LITERAL_CTORS: [&str; 4] = ["from_nul_terminated", "from_nul_free_terminated", "KPathBuf::new", "KStrBuf"];
 /// Files exempt from [`literal_sites`]: the run-time constructors' own tests, which feed them malformed literals.
@@ -1325,7 +1326,7 @@ mod tests {
 
     #[test]
     fn the_scan_finds_reader_calls_with_their_function_and_export() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the calls are attributed to the innermost fn, the export to
+        // no spec clause: tooling: the calls are attributed to the innermost fn, the export to
         // the innermost `extern "C" fn`; definitions, comments, strings and bounded readers are not calls.
         let src = "export! { \"GLIBC_2.2.5\";\npub extern \"C\" fn strspn(s: *const c_char) -> size_t {\n    let t = unsafe { strz::strz(s) };\n    // strz(s) in a comment\n    let u = \"strz(s)\";\n    let h = strz::strz_n(s, 4);\n    fn inner(p: *const i32) { let _ = wcsz(p); }\n    let n = unsafe { crate::strz::len(s) };\n    0\n}}\nfn helper(p: *mut i8) -> usize {\n    let a = strz_mut_or_empty(p);\n    let b = strz_opt(p as _);\n    a.len()\n}\nfn strz(p: *const i8) {}\n";
         let got: Vec<(usize, String, Option<String>, &str)> = scan("x.rs", src).into_iter().map(|s| (s.line, s.func, s.export, s.reader)).collect();
@@ -1344,7 +1345,7 @@ mod tests {
 
     #[test]
     fn selftest_and_test_code_is_exempt_but_not_its_negation() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the brief exempts self-test-only uses. Production code in
+        // no spec clause: tooling: self-test-only uses are exempt. Production code in
         // the shapes the tree uses is never exempt: `not(selftest)`, the `else` of `if cfg!(feature = "selftest")`
         // (on its own lines or one line), a condition with `||`, `cfg_attr` (it keeps the item) and `any(..)` with a
         // production option.
@@ -1386,13 +1387,13 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn the_definitions_module_is_not_scanned() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): strz.rs composes the readers; those are not uses.
+        // no spec clause: tooling: strz.rs composes the readers; those are not uses.
         assert!(scan(DEFINES, "pub fn strz_opt(p: *const i8) { strz(p) }\n").is_empty());
     }
 
     #[test]
     fn sites_match_as_a_multiset_and_name_new_and_stale_lines() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): a second call in a listed function needs a second line;
+        // no spec clause: tooling: a second call in a listed function needs a second line;
         // a line with no call left is stale.
         let sites = vec![site("f.rs", "a", "strz"), site("f.rs", "a", "strz"), site("f.rs", "b", "wcsz")];
         let reasons = parse_sites("# c\nf.rs\ta\tstrz\tstrdup: copies the whole string\nf.rs\tc\tstrz\tINSTANCE: PERF-SPAN-CURSOR\n").unwrap();
@@ -1403,7 +1404,7 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn a_reason_line_needs_a_reason_and_a_known_reader() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the reason format the red names.
+        // no spec clause: tooling: the reason format the red names.
         for bad in ["f.rs\ta\tstrz\t-\n", "f.rs\ta\tstrz\n", "f.rs\ta\tstrlen\tcopies the whole string\n", "f.rs\ta\tstrz\tINSTANCE: lower-case\n"] {
             assert!(parse_sites(bad).is_err(), "{bad:?} accepted");
         }
@@ -1412,7 +1413,7 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn every_parsing_export_needs_a_row_or_a_reason() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): a new export holding a reader call without a tail row or
+        // no spec clause: tooling: a new export holding a reader call without a tail row or
         // a `norow` line fails; a `norow` line for an export with a row or no call is stale.
         let mut s = site("f.rs", "x", "strz");
         s.export = Some("newparse".into());
@@ -1426,7 +1427,7 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn a_row_that_grows_is_red_and_one_within_the_slack_is_not() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): the slope limit, its slack, the locked limit, the run
+        // no spec clause: tooling: the slope limit, its slack, the locked limit, the run
         // rows' per-unit limit and its slack, and rows missing on either side.
         let limits = parse_limits("tail\tflat\t0\t-\ntail\tslope\t1000\t-\ntail\tgone\t0\t-\nlock\tmalloc_free_64\t0\nrun\tlinear\t25\nrun\tlost\t1\n").unwrap();
         let mut c = Counts::default();
@@ -1449,7 +1450,7 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn a_row_with_a_t1_point_is_judged_from_it_and_its_t0_has_its_own_bound() {
-        // no spec clause: tooling (ruling #11332): the slope from T = 1, the t0 bound and its slack, a T = 1 row
+        // no spec clause: tooling: the slope from T = 1, the t0 bound and its slack, a T = 1 row
         // without a t0 bound, and the t0 bounds skipped on other than release products.
         let limits = parse_limits("tail\tflt\t70\t-\nt0\tflt\t350\n").unwrap();
         let mut c = Counts::default();
@@ -1475,7 +1476,7 @@ fn e(p: *const i8) { let _ = strz(p); }
 
     #[test]
     fn the_counter_is_trusted_only_when_one_locked_add_reads_one() {
-        // no spec clause: tooling (PRECHECK-WASTE-CHECKS): calibration 1.00 +- 0.05, and the event by vendor.
+        // no spec clause: tooling: calibration 1.00 +- 0.05, and the event by vendor.
         assert_eq!(calib_problem(Some(1.04)), None);
         assert!(calib_problem(Some(0.91)).is_some_and(|w| w.starts_with("no locked-op counter")));
         assert!(calib_problem(None).is_some());

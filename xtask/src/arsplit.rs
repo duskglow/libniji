@@ -1,4 +1,4 @@
-//! The section-granular `libc.a` (docs/plans/STATIC-LINK-PULL-DESIGN.md L1, D-X.242): the product crate's one
+//! The section-granular `libc.a` (D-X.242): the product crate's one
 //! LTO object is written back as one archive member per allocated section, so an ordinary static link takes
 //! only the sections its references reach (what `--gc-sections` keeps) and the code stays byte for byte the same.
 //!

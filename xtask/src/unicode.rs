@@ -1,5 +1,5 @@
 //! `cargo xtask unicode-gen [--check]`: generate the Unicode tables of the built-in `C.UTF-8`
-//! locale and of the internal Unicode API from `spec/unicode/15.1.0` (IP-19, D-5.4, D-X.4).
+//! locale and of the internal Unicode API from `spec/unicode/15.1.0` (D-5.4, D-X.4).
 //!
 //! The derivation rules are those `spec/tools/ucd_derive.py` established against the reference
 //! system's compiled `C.utf8`: classes, simple case maps and widths agree for every code point.
@@ -403,7 +403,7 @@ fn generate(dir: &Path) -> Result<String, String> {
 
 // ------------------------------------------------------------------------------ IDNA (D-16.4)
 
-// The IDNA tables (UTS #46 15.1.0), derived here from the pinned public files only (COLD-TABLE-IDNA):
+// The IDNA tables (UTS #46 15.1.0), derived here from the pinned public files only:
 //
 // * `IdnaMappingTable.txt`: the status of every code point, the IDNA2008 flag (`NV8`/`XV8`) and the mapping;
 // * `UnicodeData.txt`: Bidi_Class (RFC 5893), General_Category M* (the leading-mark rule of UTS #46 4.1 step 4),

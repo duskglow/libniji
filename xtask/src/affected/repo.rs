@@ -8,7 +8,7 @@ pub(super) struct Crate {
     pub(super) dir: String,
     pub(super) deps: BTreeSet<String>,
     /// The package has a library target (`src/lib.rs` or a `[lib]` section). A bin-only package (xtask) has no
-    /// `--lib`: its unit tests are those of its bin targets (XTASK-AFFECTED-XTASK-TESTS).
+    /// `--lib`: its unit tests are those of its bin targets.
     pub(super) lib: bool,
 }
 
@@ -18,7 +18,7 @@ pub(super) struct Node {
     /// `lib.rs`, `main.rs`: the crate root.
     pub(super) root: bool,
     pub(super) section: Option<u32>,
-    /// GATE-TIER-3: the spec sections the module carries: its `posix/sNN` file name, else its header (`sections_of`).
+    /// The spec sections the module carries: its `posix/sNN` file name, else its header (`sections_of`).
     pub(super) hdr: BTreeSet<u32>,
     pub(super) refs: BTreeSet<Ref>,
     /// The text of the root file (for its `pub use` statements).
@@ -59,9 +59,9 @@ pub(super) struct Target {
     pub(super) products: bool,
     /// Whole text, lower-cased names of conformance programs it mentions are found by `mentions`.
     pub(super) text: String,
-    /// GATE-TIER-3: `text[..own]` is the target's own source (its file, or its directory), without the support files.
+    /// `text[..own]` is the target's own source (its file, or its directory), without the support files.
     pub(super) own: usize,
-    /// AFFECTED-SELECTION-FOLLOWUPS: the Rust files of its support directories the target compiles (relative paths,
+    /// The Rust files of its support directories the target compiles (relative paths,
     /// followed from its own source through `#[path]`, `mod` and `include!`: `support_edges`); `None` when that cannot
     /// be told (a target with no Rust support file, or an include this reading does not follow): all of them.
     pub(super) uses: Option<BTreeSet<String>>,
@@ -74,11 +74,11 @@ pub(super) struct Conf {
     pub(super) sections: BTreeSet<u32>,
     /// The quoted `#include "x"` names of the program.
     pub(super) includes: BTreeSet<String>,
-    /// GATE-TIER-2: the C entry points of the workspace it names (keys of `Repo::entries`).
+    /// The C entry points of the workspace it names (keys of `Repo::entries`).
     pub(super) calls: BTreeSet<String>,
 }
 
-/// GATE-TIER-2: one Rust definition of a C entry point (`extern "C" fn name`): the module that defines it and the
+/// One Rust definition of a C entry point (`extern "C" fn name`): the module that defines it and the
 /// modules its body names. A conformance program is C, so naming-based reach never finds it; it is reached through
 /// the entry points it calls instead.
 pub(super) struct Entry {
@@ -92,7 +92,7 @@ pub(super) struct CsysFile {
     pub(super) generated: bool,
     /// The symbols it defines (see `csys_symbols`); `None`: unmappable.
     pub(super) symbols: Option<Vec<String>>,
-    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the `niji_` names it labels or declares global (`csys_labels`), read even
+    /// The `niji_` names it labels or declares global (`csys_labels`), read even
     /// when `symbols` is `None`: an unmappable file still selects the tests that name them (its FULL stays).
     pub(super) labels: Vec<String>,
 }
@@ -106,9 +106,9 @@ pub(super) struct SymRef {
 
 pub struct Repo {
     pub(super) crates: Vec<Crate>,
-    /// GATE-TIER-3: the files of the `tests/` support directories some target names (path -> text).
+    /// The files of the `tests/` support directories some target names (path -> text).
     pub(super) support_texts: BTreeMap<String, String>,
-    /// SELECT-CORE-SUPPORT-HELPER: every Rust file of the `tests/` support directories some target names (relative
+    /// Every Rust file of the `tests/` support directories some target names (relative
     /// paths), used or not: such a file that no target compiles selects none of its crate's targets (`support_users`).
     pub(super) support_rust: BTreeSet<String>,
     /// Transitive dependencies per crate name (dev-dependencies included).
@@ -123,39 +123,38 @@ pub struct Repo {
     pub(super) test_only: BTreeSet<(String, String)>,
     /// `csys/src/...` path -> its symbols.
     pub(super) csys: BTreeMap<String, CsysFile>,
-    /// GATE-TIER-2: C symbol -> its Rust definitions (`entries_of`), plus the csys-defined symbols that
+    /// C symbol -> its Rust definitions (`entries_of`), plus the csys-defined symbols that
     /// `docs/codemap/symbols.tsv` maps to a Rust entry (`printf` -> `niji_vfprintf4`).
     pub(super) entries: BTreeMap<String, Vec<Entry>>,
-    /// GATE-TIER-2: modules named by the bodies of at least a sixth of all entries (`stdio`, `conv`, `ret`, ...): like
+    /// Modules named by the bodies of at least a sixth of all entries (`stdio`, `conv`, `ret`, ...): like
     /// `hubs`, an entry reaches a change through them only when they changed themselves.
     pub(super) entry_hubs: BTreeSet<usize>,
     /// csys symbol -> its occurrences in the repository's sources and link inputs.
     pub(super) csys_refs: BTreeMap<String, Vec<SymRef>>,
-    /// TOOLS-7 (3): `git diff -U0` of `csys/include/` against the base, which the sync writes to `.changed.hdr` (a VM
+    /// `git diff -U0` of `csys/include/` against the base, which the sync writes to `.changed.hdr` (a VM
     /// tree has no history). `None`: not available, so a changed header is not mapped (FULL).
     pub(super) hdr_diff: Option<String>,
-    /// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the exported C symbols of `spec/symbols.tsv` -> their spec section.
+    /// The exported C symbols of `spec/symbols.tsv` -> their spec section.
     pub(super) abi_sections: BTreeMap<String, u32>,
-    /// XTASK-AFFECTED-MATH-2: the fit files in the tree (`crates/math/fits/<name>.fit`). A changed fit that is not
+    /// The fit files in the tree (`crates/math/fits/<name>.fit`). A changed fit that is not
     /// here was removed, and `cargo xtask remez --check` cannot check it: FULL.
     pub(super) fits: BTreeSet<String>,
-    /// XTASK-AFFECTED-DOCS-PATHS: the xtask sources (path, text) that may read a documentation file; this command's own
-    /// unit tests are left out (they name made-up paths, not files they read). XTASK-AFFECTED-TOOL-TESTS: with the
-    /// integration tests under `xtask/tests/`.
+    /// The xtask sources (path, text) that may read a documentation file, including integration tests under
+    /// `xtask/tests/`; this command's own unit tests are left out (they name sample paths, not files they read).
     pub(super) xtask_texts: Vec<(String, String)>,
-    /// XTASK-AFFECTED-EXAMPLES: the crates' example programs, `<crate dir>/examples/<name>.rs` (path, text): which
+    /// The crates' example programs, `<crate dir>/examples/<name>.rs` (path, text): which
     /// example a file of a module directory `examples/<d>/` belongs to (`example_steps`).
     pub(super) examples: Vec<(String, String)>,
-    /// XTASK-AFFECTED-XTASK-TESTS (D-X.41): `git diff -U0` of `xtask/` against the base (from git, else the file
+    /// D-X.41: `git diff -U0` of `xtask/` against the base (from git, else the file
     /// `.changed.xtask` a sync may write). `None`: no diff, so a changed xtask source cannot be shown to touch only
-    /// its test module (FULL, as before).
+    /// its test module (FULL).
     pub(super) xtask_diff: Option<String>,
-    /// AFFECTED-LAYOUT-ROWS: `git diff -U0` of [`ENTRY_DIFF_DIR`] against the base (from git, else the file
-    /// `.changed.abi` a sync may write). `None`: no diff, so a changed entry table selects by its module, as before.
+    /// `git diff -U0` of [`ENTRY_DIFF_DIR`] against the base (from git, else the file
+    /// `.changed.abi` a sync may write). `None`: no diff, so a changed entry table selects by its module.
     pub(super) entry_diff: Option<String>,
-    /// AFFECTED-LAYOUT-ROWS: the current text of each [`ENTRY_TABLES`] file present in the tree.
+    /// The current text of each [`ENTRY_TABLES`] file present in the tree.
     pub(super) entry_texts: BTreeMap<String, String>,
-    /// XTASK-AFFECTED-LAYOUT: what `libc.a` links ([`product_image`] of [`IMAGE_MANIFEST`]).
+    /// What `libc.a` links ([`product_image`] of [`IMAGE_MANIFEST`]).
     pub(super) image: Image,
     /// What `ld.so` links ([`product_image`] of [`LDSO_MANIFEST`]): every dynamic program's first system calls.
     pub(super) loader: Image,
@@ -166,7 +165,7 @@ pub struct Repo {
 /// reading does not see (a macro, `#define`, `#include`, `.set`/`.equ`): unmappable. A one-line `.symver a, name@VER` alias is mapped (it defines `a` and `name`).
 /// C sources are not read (definitions behind macros and multi-line declarators need the
 /// compiler to be sure): `None`.
-/// XTASK-PRECHECK-SKIP-ASM-AFFECTED: the `niji_` names an assembly source labels at column 0 or names in a
+/// The `niji_` names an assembly source labels at column 0 or names in a
 /// `.globl`/`.global`/`.weak`/`.hidden` line, whatever else it holds (macros, includes): the names a test can use to
 /// reach it even when `csys_symbols` cannot map the file.
 pub(super) fn csys_labels(text: &str) -> Vec<String> {
@@ -195,7 +194,7 @@ pub(super) fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
     for l in text.lines() {
         let t = l.trim_start();
         let first = t.split([' ', '\t']).next().unwrap_or("");
-        // CLASSED-SLOT-INFRA (D-4.53): a `.macro` body that declares nothing global and labels only `.L` locals defines no
+        // D-4.53: a `.macro` body that declares nothing global and labels only `.L` locals defines no
         // symbol where it is written (its expansions are read where they occur); a `#define` of an upper-case name to a
         // number literal renames nothing. Anything else in either stays unmappable.
         if in_macro {
@@ -224,7 +223,7 @@ pub(super) fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
             return None;
         }
         if first == ".symver" {
-            // TOOLS-9: a one-line alias `.symver <local>, <name>@<VERSION>` (also `@@`) defines `<name>` (the exported
+            // A one-line alias `.symver <local>, <name>@<VERSION>` (also `@@`) defines `<name>` (the exported
             // symbol, the one tests and users refer to) and `<local>`. Any other shape stays unmappable.
             let args = t[first.len()..].trim();
             let (local, versioned) = args.split_once(',')?;
@@ -249,7 +248,7 @@ pub(super) fn csys_symbols(path: &str, text: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// AFFECTED-SELECTION-FOLLOWUPS: the csys symbols `sym_refs` looks for, with a prefilter in front of the hash: the
+/// The csys symbols `sym_refs` looks for, with a prefilter in front of the hash: the
 /// first bytes and the lengths the symbols have. Most words of the scanned files (`let`, `self`, `u8`, ...) fail one
 /// of the two bit tests and are never hashed.
 pub(super) struct SymSet<'a> {
@@ -288,7 +287,7 @@ pub(super) fn sym_refs(rel: &str, text: &str, symbols: &SymSet<'_>, out: &mut BT
         }
         for w in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| symbols.contains(w)) {
             // `fn name(...);` in an extern block, or a C prototype, or a C `extern` object declaration
-            // (`extern unsigned char name;`, XTASK-PRECHECK-SKIP-ASM-AFFECTED): a declaration, not a use.
+            // (`extern unsigned char name;`): a declaration, not a use.
             let c_object = !rel.ends_with(".rs") && t.starts_with("extern ") && !t.contains('(') && t.trim_end_matches(';').trim_end().ends_with(w);
             let decl = code && t.ends_with(';') && !t.contains('=') && !t.contains('{') && (t.contains(&format!("fn {w}(")) || (!rel.ends_with(".rs") && t.contains(&format!("{w}("))) || t.contains(&format!("static {w}:")) || t.contains(&format!("static mut {w}:")) || c_object);
             out.entry(w.to_string()).or_default().push(SymRef { file: rel.to_string(), decl });
@@ -507,7 +506,7 @@ pub(super) fn refs_of(text: &str, aliases: &BTreeMap<String, String>) -> BTreeSe
 /// one is a `::`, and the next closed text does not start with one; its only look-back is whether its first token
 /// follows a `::`, and the closed text before it does not end with one. So the references of closed texts joined
 /// with `\n` (whose tokens are theirs one after the other, see [`tokens`]) are the union of theirs: `Repo::load` reads
-/// a support file shared by many test targets once (AFFECTED-TESTS-ONE-LOAD, D-X.160) and reads a target whole as before when
+/// a support file shared by many test targets once (D-X.160) and falls back to reading a target whole when
 /// any of its parts is not closed.
 pub(super) fn refs_closed<'t, 'k>(text: &'t str, aliases: &'k BTreeMap<String, String>) -> (BTreeSet<Ref>, bool) {
     let toks = tokens(text);
@@ -624,7 +623,7 @@ pub(super) fn reexports_of(text: &str) -> Vec<BTreeSet<String>> {
     out
 }
 
-/// GATE-TIER-2: the C entry points a module's text defines (`extern "C" fn name`, `extern "C-unwind" fn name`) and the
+/// The C entry points a module's text defines (`extern "C" fn name`, `extern "C-unwind" fn name`) and the
 /// references of each body (the `fn` line to the first `}` line at its indentation; a one-line body is that line).
 pub(super) fn entries_of(text: &str, aliases: &BTreeMap<String, String>) -> Vec<(String, BTreeSet<Ref>)> {
     let lines: Vec<&str> = text.lines().collect();
@@ -649,7 +648,7 @@ pub(super) fn entries_of(text: &str, aliases: &BTreeMap<String, String>) -> Vec<
     out
 }
 
-/// GATE-TIER-2: the identifiers of a C text (comments are not removed: a name in a comment over-selects, never misses).
+/// The identifiers of a C text (comments are not removed: a name in a comment over-selects, never misses).
 pub(super) fn c_words(text: &str) -> BTreeSet<&str> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')).collect()
 }
@@ -680,7 +679,7 @@ pub(super) fn test_only_modules(nodes: &[Node]) -> BTreeSet<(String, String)> {
     out
 }
 
-/// XTASK-AFFECTED-LAYOUT: what a product links: `libc.a` ([`Repo::image`]) or `ld.so` ([`Repo::loader`]).
+/// What a product links: `libc.a` ([`Repo::image`]) or `ld.so` ([`Repo::loader`]).
 #[derive(Default)]
 pub(super) struct Image {
     /// The product crate's own directory with a trailing `/` (the manifest's): outside the workspace, so no
@@ -702,7 +701,7 @@ pub(super) fn link_deps(text: &str) -> BTreeMap<String, Option<BTreeSet<String>>
 }
 
 /// The edges of one dependency table `kind` (`dependencies`, `dev-dependencies`, `workspace.dependencies`; the
-/// `[target.*.<kind>]` tables too) and the features each enables, as [`link_deps`]. XTASK-AFFECTED-LOADER: with `ws`
+/// `[target.*.<kind>]` tables too) and the features each enables, as [`link_deps`]. With `ws`
 /// (the root manifest's `workspace.dependencies`), a `workspace = true` edge enables its own list plus the workspace
 /// entry's, `None` when that entry is unknown.
 pub(super) fn dep_edges(text: &str, kind: &str, ws: Option<&BTreeMap<String, Option<BTreeSet<String>>>>) -> BTreeMap<String, Option<BTreeSet<String>>> {
@@ -827,19 +826,19 @@ pub(super) fn product_image(root: &Path, manifest: &str, crates: &[Crate], nodes
     img
 }
 
-/// AFFECTED-SELECTION-FOLLOWUPS: the ld.so product: the dependencies it builds and the features it enables on them.
+/// The ld.so product: the dependencies it builds and the features it enables on them.
 pub(super) const LDSO_MANIFEST: &str = "crates/ld-so/Cargo.toml";
 
-/// AFFECTED-SELECTION-FOLLOWUPS: the crate whose products tests run the built `ld.so` (from the products directory). A
+/// The crate whose products tests run the built `ld.so` (from the products directory). A
 /// file only the ld.so product is built from ([`Repo::loader_only`]) is reached by none of them through names or
 /// dependencies (niji-ld is a dependency of boundary, not a dependent), so its change selects them all: every program
 /// they run starts through it.
 pub(super) const LDSO_TEST_CRATE: &str = "niji-ld";
 
-/// XTASK-AFFECTED-LOADER: the features `affected --run` adds to every crate's test build (its second pass).
+/// The features `affected --run` adds to every crate's test build (its second pass).
 pub(super) const RUN_FEATURES: &[(&str, &[&str])] = &[("niji-boundary", &["export", "selftest"])];
 
-/// XTASK-AFFECTED-LOADER: the modules a crate root declares under `#[cfg(feature = "X")]` or
+/// The modules a crate root declares under `#[cfg(feature = "X")]` or
 /// `#[cfg(any(feature = "X", feature = "Y", ...))]`, with the features any of which compiles them in. Any other cfg
 /// (`all`, `not`, stacked attributes) is not read: the module counts as compiled.
 pub(super) fn module_gates(root_text: &str) -> Vec<(BTreeSet<String>, String)> {
@@ -871,12 +870,12 @@ pub(super) fn module_gates(root_text: &str) -> Vec<(BTreeSet<String>, String)> {
     out
 }
 
-/// XTASK-AFFECTED-LOADER: per crate, the workspace crates its test build compiles code of (dev-dependencies
+/// Per crate, the workspace crates its test build compiles code of (dev-dependencies
 /// included), transitively. The crate's own edges always count. A dependency's edge onward (`B` -> `C`) counts
 /// only when a module of `B` that names `C` is compiled in with the features `B` gets in that build (the union of
 /// every edge into `B` there, plus [`RUN_FEATURES`]): niji-math's tests take boundary with `selftest`, and the
 /// boundary modules that use niji-ld (`bootstrap`, `ld`, `arch`) are built only for the libc and ld.so
-/// products, so a loader change does not reach niji-math's suites (DL-INIT-ORDER-2 ran them for 2203 s). Kept
+/// products, so a loader change does not pull in niji-math's suites. Kept
 /// whenever this cannot tell: features unknown (a `workspace = true` entry with its own features, a crate whose
 /// features another crate's feature table sets), no module of `B` names `C` (a use this reading does not see).
 pub(super) fn build_closures(root: &Path, crates: &[Crate], nodes: &[Node]) -> BTreeMap<String, BTreeSet<String>> {
@@ -946,7 +945,7 @@ pub(super) fn build_closures(root: &Path, crates: &[Crate], nodes: &[Node]) -> B
     out
 }
 
-/// SO-MUTANT-PRODUCTS: the product groups (`so::GROUPS`) a test's text names beyond libc, which every set holds:
+/// The product groups (`so::GROUPS`) a test's text names beyond libc, which every set holds:
 /// the interpreter (`INTERP`, `ld-linux`, `ld.so`), libm (`libm`, `-lm`), the placeholder libraries and libresolv,
 /// the tools. `None` when the text names the whole products directory to a program that may read any of them
 /// (`conformance`).
@@ -981,7 +980,7 @@ pub fn names_products(text: &str) -> bool {
         || text.contains("conformance")
 }
 
-/// XTASK-GATE-HONEST item 1: the text of every file `files` compile through a literal `#[path = "..."]` or
+/// The text of every file `files` compile through a literal `#[path = "..."]` or
 /// `include!("...")` (each resolved against the including file's directory, as rustc resolves an outline module's
 /// path attribute), followed transitively, wherever it lives (another crate's `tests/support/`). The products
 /// classification reads it beside the target's own text: `corpus.rs`, reached from niji-products' corpus modules,
@@ -1027,7 +1026,7 @@ fn normalize(p: &Path) -> PathBuf {
 }
 
 impl Repo {
-    /// XTASK-AFFECTED-LAYOUT: can a change to `f` change what a static program links from `libc.a`? A source,
+    /// Can a change to `f` change what a static program links from `libc.a`? A source,
     /// data file or build script of a crate the libc product links (not a module compiled only for tests or only
     /// under a feature the product does not enable), a C or assembly source or header of csys (boundary's build
     /// script compiles it), the libc product crate itself (its hot-text list included) and the image tools.
@@ -1070,7 +1069,7 @@ impl Repo {
         self.test_only.contains(&(krate.to_string(), module.to_string()))
     }
 
-    /// XTASK-PLANTS-PRODUCTS-REBUILD: does test target `name` (of package `krate`, or of any package) use the products,
+    /// Does test target `name` (of package `krate`, or of any package) use the products,
     /// by the rule `run` uses to build them? `None` when no target or more than one has that name.
     pub fn test_uses_products(&self, krate: Option<&str>, name: &str) -> Option<bool> {
         let mut found = self.targets.iter().filter(|t| t.name == name && krate.is_none_or(|k| t.krate == k));
@@ -1081,7 +1080,7 @@ impl Repo {
         Some(first.products)
     }
 
-    /// PLANTS-REBUILD-ONLY-NEEDED: test target `name` (of package `krate`, or of any package, as
+    /// Test target `name` (of package `krate`, or of any package, as
     /// [`Repo::test_uses_products`] finds it) as its package's directory (relative to the root) and the support
     /// directories of `tests/` it names; `None` when no target or more than one has that name.
     pub fn test_target_dirs(&self, krate: Option<&str>, name: &str) -> Option<(String, Vec<String>)> {
@@ -1146,12 +1145,12 @@ impl Repo {
             let tdir = cdir.join("tests");
             let entries = sorted_dir(&tdir);
             let subdirs: Vec<(String, PathBuf)> = entries.iter().filter(|p| p.is_dir()).map(|p| (p.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string(), p.clone())).collect();
-            // AFFECTED-TESTS-ONE-LOAD, D-X.160: each support directory's files (path, text, references, closed), read once for
+            // D-X.160: each support directory's files (path, text, references, closed), read once for
             // every target of the crate that names it (core's `oracle/` is named by about a hundred).
             type SupportFile = (String, String, BTreeSet<Ref>, bool);
             let mut support_files: BTreeMap<String, Vec<SupportFile>> = BTreeMap::new();
             if c.name == crate::products_area::PACKAGE {
-                // PRODUCTS-AREA-BINARIES (D-X.218): each module of an area binary is a test set of its own (the logical
+                // D-X.218: each module of an area binary is a test set of its own (the logical
                 // `(niji-products, <module>)`, `products_area::locate`), its text its own file; the support it includes
                 // lives in other crates' `tests/` and is reached by path (the cross-crate rule of `select_files`).
                 for p in entries.iter().filter(|p| p.is_dir() && p.join("main.rs").is_file()) {
@@ -1208,7 +1207,7 @@ impl Repo {
                         }
                     }
                 }
-                // AFFECTED-SELECTION-FOLLOWUPS: the Rust files of those directories the target compiles, followed from its
+                // The Rust files of those directories the target compiles, followed from its
                 // own source through `#[path]`, `mod` and `include!` (`support_edges`); `None` when a line includes a file
                 // by a path this reading cannot see.
                 let rust: Vec<&str> = support.iter().flat_map(|d| support_files[d].iter()).map(|(rel, ..)| rel.as_str()).filter(|r| r.ends_with(".rs")).collect();
@@ -1255,7 +1254,7 @@ impl Repo {
             }
             support_rust.extend(support_files.values().flatten().map(|(rel, ..)| rel).filter(|r| r.ends_with(".rs")).cloned());
         }
-        // GATE-TIER-2: the C entry points and the modules each one's body names.
+        // The C entry points and the modules each one's body names.
         let mut entries: BTreeMap<String, Vec<Entry>> = BTreeMap::new();
         for (x, n) in nodes.iter().enumerate() {
             for (name, refs) in entries_of(&n.text, &aliases) {
@@ -1272,8 +1271,8 @@ impl Repo {
                     entries.insert(sym.to_string(), to);
                 }
         }
-        // AFFECTED-TESTS-ONE-LOAD, D-X.160: the nodes each reference names, by (crate, module), so that a count below goes from a
-        // text's references to the nodes they name instead of asking every text about every node.
+        // D-X.160: index nodes by (crate, module) so the count below looks up references directly
+        // instead of scanning every node for each text.
         let mut node_index: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
         for (x, n) in nodes.iter().enumerate() {
             node_index.entry((n.krate.as_str(), n.name.as_str())).or_default().push(x);
@@ -1309,7 +1308,7 @@ impl Repo {
             let (r, text) = (rel(p), read(p));
             csys.insert(r.clone(), CsysFile { generated: text.contains("@generated"), symbols: csys_symbols(&r, &text), labels: csys_labels(&text) });
         }
-        // AFFECTED-TESTS-ONE-LOAD, D-X.160: a hash set, since `sym_refs` asks it about every word of the scanned files.
+        // D-X.160: a hash set, since `sym_refs` asks it about every word of the scanned files.
         let symbols = SymSet::new(csys.values().filter_map(|c| c.symbols.as_ref()).flatten().map(String::as_str).collect());
         let mut csys_refs = BTreeMap::new();
         let mut scan = Vec::new();
@@ -1344,7 +1343,7 @@ impl Repo {
         let closure = build_closures(root, &crates, &nodes);
         let mut xs = Vec::new();
         files_under(&root.join("xtask/src"), &["rs"], &mut xs);
-        // XTASK-AFFECTED-TOOL-TESTS: the integration tests too, so a docs or tool path one of them names (the probe
+        // Include integration tests too, so a docs or tool path one of them names (the probe
         // client, `tools/probe/probe`) selects the xtask tests (`docs_readers`).
         files_under(&root.join("xtask/tests"), &["rs"], &mut xs);
         let xtask_texts = xs
@@ -1378,7 +1377,7 @@ impl Repo {
         Some((c.name.clone(), name))
     }
 
-    /// AFFECTED-LAYOUT-ROWS: the changed entries of entry table `f` when its base diff changes only entries
+    /// The changed entries of entry table `f` when its base diff changes only entries
     /// ([`entry_change`]); `None` for any other file, without a diff or text, or for any other change.
     pub(super) fn entry_change(&self, f: &str) -> Option<BTreeSet<String>> {
         if !ENTRY_TABLES.contains(&f) {

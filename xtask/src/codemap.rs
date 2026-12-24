@@ -650,7 +650,7 @@ pub(crate) const STATIC_CHECKS: &[(&str, crate::StaticCheck)] = &[
 
 #[cfg(test)]
 mod tests {
-    // no spec clause: code map tooling (XTASK-CODEMAP).
+    // no spec clause: code map tooling.
     use super::*;
 
     const RS: &str = "export! { asm \"GLIBC_2.2.5\";\npub extern \"C\" fn asm_fn(x: usize) -> usize {\n    x\n}}\n\n\
@@ -676,7 +676,7 @@ mod tests {
     }
 
     // A macro label (`SQRTL:` with `#define SQRTL sqrtl` under NIJI_LIBM) gives the exported name, never the
-    // macro (#4293); the libc branch's `niji_` names stay rowless. no spec clause: code map tooling.
+    // macro; the libc branch's `niji_` names stay rowless. no spec clause: code map tooling.
     const MACRO_S: &str = "#if defined(NIJI_LIBM)\n#define SQRTL sqrtl\n#define SLOW niji_slow_sqrtl\n#else\n#define SQRTL niji_fwd_sqrtl\n#define SLOW niji_fwd_slow_sqrtl\n#endif\n\t.globl SQRTL\nSQRTL:\n\tjmp SLOW\n\t.size SQRTL, .-SQRTL\n";
 
     #[test]

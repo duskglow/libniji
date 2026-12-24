@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use super::{Report, SIGNALS, Site};
 
-/// Signals with sites a branch can make worse (gated by CODE-HEALTH-RATCHET); the others are listed for a reviewer.
+/// Signals with sites a branch can make worse (gated by the code-health ratchet); the others are listed for a reviewer.
 const SITE_SIGNALS: &[&str] = &[
     "long_fns",
     "branchy_fns",

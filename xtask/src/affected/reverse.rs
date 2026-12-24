@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A failed test as the gate names it (XTASK-AFFECTED-REVERSE): the text of a `FAILED: <id>` line of the summary
+/// A failed test as the gate names it: the text of a `FAILED: <id>` line of the summary
 /// (`summary`, `failed_tests`: `crate::target name` for a test target, `crate name` for unit tests, `xtask::bin/xtask
 /// name` or `xtask::<target> name` for xtask), or a conformance program (`conformance:<program>`, the `--only` form, or
 /// a whole `conformance FAILED: <program>: <why>` line of `conformance_failures`). A leading `FAILED: ` is ignored.
@@ -26,7 +26,7 @@ impl FailedId {
             return FailedId::Xtask;
         }
         match bin.split_once("::") {
-            // PRODUCTS-AREA-BINARIES: a test of an area binary belongs to its module's test set.
+            // A test of an area binary belongs to its module's test set.
             Some((c, t)) => match crate::products_area::set_of_test(c, t, id.split_whitespace().nth(1).unwrap_or_default()) {
                 Some((c, t)) => FailedId::Target(c, t),
                 None => FailedId::Target(c.to_string(), t.to_string()),
@@ -55,7 +55,7 @@ pub(super) enum Why {
     Rule(String),
 }
 
-/// THE membership rule of a failed test in a selection, for both directions (XTASK-AFFECTED-REVERSE): `replay` and
+/// The membership rule of a failed test in a selection, for both directions: `replay` and
 /// `--reverse` ask it, and `run_selection` runs exactly these items (`tests` by target, `libs` by `--lib`/`--bins`,
 /// `xtask_tests`, `conf`), so a reverse attribution can never disagree with what the forward gate ran.
 pub(super) fn selects(sel: &Selection, failed: &str) -> Option<Why> {
@@ -93,12 +93,12 @@ pub(super) struct Attribution {
     pub(super) hits: Vec<Hit>,
 }
 
-/// XTASK-AFFECTED-REVERSE: for each failed test, the branches whose changed files select it in `tier`, through the
+/// For each failed test, finds the branches whose changed files select it in `tier`, through the
 /// forward selection itself (`select_tier`, then [`selects`]). A branch that selects the test is explained file by
 /// file (each file's own selection; the rules are per file, so the union is the branch's selection); should no single
 /// file select it, the reason is the branch's combined selection, under the file name `(the branch's files together)`.
 pub(super) fn reverse(repo: &Repo, failed: &[String], branches: &[(String, Vec<String>)], tier: Tier) -> (Vec<Attribution>, Vec<bool>) {
-    // GATE-DEV-NO-FULL: attribution keeps the escalations FULL (a branch the train's FULL gate covers may break any
+    // Attribution keeps the escalations FULL (a branch the train's FULL gate covers may break any
     // test), whatever a per-fix gate of the tier ran.
     let select_tier = |repo: &Repo, files: &[String], tier: Tier| select_with(repo, files, false, tier, false);
     let combined: Vec<Selection> = branches.iter().map(|(_, files)| select_tier(repo, files, tier)).collect();
@@ -220,8 +220,8 @@ pub(super) fn counts(sel: &Selection) -> String {
     if sel.full.is_empty() { format!("{}t/{}c/{}l", sel.tests.len(), sel.conf.len(), sel.libs.len()) } else { "FULL".to_string() }
 }
 
-/// GATE-TIER replay proof: `records` holds `LOG <name>` / `FILES <path>...` / `FAILS <line>|<line>|...` (the output of
-/// `work/GATE-TIER/failures.sh` over the gate logs). For each record with changed files, the tier's selection is
+/// Replay proof: `records` holds `LOG <name>` / `FILES <path>...` / `FAILS <line>|<line>|...` (extracted from
+/// gate logs). For each record with changed files, the tier's selection is
 /// computed on THIS tree and every `FAILED: <test>` line is checked to be inside it. Returns the report and the
 /// number of misses. A record without files is an `--only` run (not a gate) and is skipped.
 pub fn replay(repo: &Repo, records: &str, tier: Tier) -> (String, usize) {
@@ -242,7 +242,7 @@ pub fn replay(repo: &Repo, records: &str, tier: Tier) -> (String, usize) {
                 continue;
             }
             gates += 1;
-            // GATE-DEV-NO-FULL: an escalation still covers everything here (the train's FULL gate runs it).
+            // An escalation still covers everything here (the train's FULL gate runs it).
             let sel = select_with(repo, &files, false, tier, false);
             let wide = select_tier(repo, &files, Tier::Wide);
             if sel.full.is_empty() {

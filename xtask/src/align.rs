@@ -1,9 +1,9 @@
-//! Product-wide 64-byte function alignment (FN-ALIGN, D-4.33).
+//! Product-wide 64-byte function alignment (D-4.33).
 //!
 //! Every product crate is built with `-Cllvm-args=-align-all-functions=6` (`PRODUCT_RUSTFLAGS`):
 //! the first instruction of a function then never straddles a cache line by accident, and a
 //! small kernel such as `memset_16` does not run 13% slower because the linker happened to place
-//! it at 0x30 mod 64 (MEM-K5c, measured on Haswell-EP host). Stable Rust cannot align a single function,
+//! it at 0x30 mod 64 (measured on a Haswell-EP host). Stable Rust cannot align a single function,
 //! so the flag is product-wide.
 //!
 //! `check` reads the dynamic symbol table of a built `libc.so.6` and fails when an exported
@@ -30,7 +30,7 @@ pub const REMAP_CARGO_HOME: &str = "/cargo";
 /// builds only: test builds keep their real paths, which makes their panic messages clickable.
 pub fn remap_flags(root: &Path) -> Vec<String> {
     let mut flags = vec![format!("--remap-path-prefix={}={REMAP_ROOT}", root.display())];
-    // A role reached through a symlink (`~/w` -> `/mnt/nvme/claude/w`): cargo may spell it either way.
+    // A role reached through a symlink (`~/w` -> `/mnt/nvme/work/w`): cargo may spell it either way.
     if let Ok(real) = root.canonicalize().map(|c| c.display().to_string())
         && real != root.display().to_string() {
             flags.push(format!("--remap-path-prefix={real}={REMAP_ROOT}"));
@@ -42,11 +42,11 @@ pub fn remap_flags(root: &Path) -> Vec<String> {
     flags
 }
 
-/// Every spelling of the workspace `root` a product build step may record (BUILD-REPRODUCIBLE-PATHS): as given,
-/// canonical, and the logical spelling through `pwd` (the `$PWD` of the build). The root xtask finds is what
+/// Every spelling of the workspace `root` a product build step may record: as given, canonical,
+/// and the logical spelling through `pwd` (the `$PWD` of the build). The root xtask finds is what
 /// `getcwd` returns, the canonical path; the C compiler names its working directory in the debug information
 /// (`DW_AT_comp_dir`, line-table directory 0) from `$PWD` whenever that names the same directory, so a role reached
-/// through a symlink (`~/w/<role>` -> `/mnt/zram/claude/w/<role>`) is spelled the logical way there. Measured on the
+/// through a symlink (`~/w/<role>` -> `/mnt/zram/work/w/<role>`) is spelled the logical way there. Measured on the
 /// Skylake-SP host: 19 utilities and small libraries carried the logical root in that one attribute.
 pub fn root_spellings(root: &Path, pwd: Option<&Path>) -> Vec<String> {
     let mut v = vec![root.display().to_string()];

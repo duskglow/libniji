@@ -1,5 +1,4 @@
-//! The verdict cache of the layout contract check (LAYOUT-CHECK-VERDICT-CACHE, pending decision
-//! `records/pending/LAYOUT-CHECK-VERDICT-CACHE-1.toml`).
+//! The verdict cache of the layout contract check.
 //!
 //! `cargo xtask so` checks every contract of `layout/contracts.tsv` after the last product (D-X.48). On products
 //! that did not change, the verdict cannot change either, so a PASS is stored under a key that covers everything the
@@ -345,7 +344,7 @@ mod tests {
 
     #[test]
     fn the_train_and_the_opt_out_never_use_the_cache() {
-        // no spec clause: tooling (LAYOUT-CHECK-VERDICT-CACHE): NIJI_TRAIN set (not 0) is the train, which always
+        // no spec clause: tooling: NIJI_TRAIN set (not 0) is the train, which always
         // checks in full, even with a valid entry for the key; NIJI_LAYOUT_CACHE=0 does too.
         let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
         assert_eq!(mode(&env(&[("NIJI_TRAIN", "1")])), Mode::Train);
@@ -372,7 +371,7 @@ mod tests {
 
     #[test]
     fn a_multi_line_ok_verdict_round_trips() {
-        // no spec clause: tooling (LAYOUT-VERDICT-CACHE-NEWLINE): an ok line holding newlines, CR or backslashes is
+        // no spec clause: tooling: an ok line holding newlines, CR or backslashes is
         // stored and read back identical; a version 1 entry, a bad escape and a changed text are misses.
         let d = scratch("multiline");
         let (p, k) = (d.join("k"), "k".to_string());
@@ -395,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_corrupt_or_foreign_entry_is_a_miss_never_a_pass() {
-        // no spec clause: tooling (LAYOUT-CHECK-VERDICT-CACHE): every change to a stored entry makes it a miss.
+        // no spec clause: tooling: every change to a stored entry makes it a miss.
         let d = scratch("corrupt");
         let (p, k) = (d.join("k"), "k".to_string());
         assert_eq!(verdict(Mode::Use, || Ok((p.clone(), k.clone())), pass).unwrap(), Outcome::Checked);
@@ -429,7 +428,7 @@ mod tests {
 
     #[test]
     fn the_key_changes_with_every_input() {
-        // no spec clause: tooling (LAYOUT-CHECK-VERDICT-CACHE): each input of the check, changed alone, changes the
+        // no spec clause: tooling: each input of the check, changed alone, changes the
         // key; an unchanged tree keeps it.
         let root = scratch("key-root");
         let write = |rel: &str, text: &str| {

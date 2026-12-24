@@ -2,27 +2,25 @@
 
 use super::*;
 
-/// The build tag `ld.so` and `libc.so.6` both carry (L14-10, D-27.22; linked in as [`tag_object`], BUILD-TAG-NARROW):
-/// FNV-1a 64 over the product sources ([`tag_covers`]: `Cargo.lock`, `csys/`, `include/`, the product workspace's
-/// manifest and lock, and the crates a product build compiles without their `tests/`, `benches/` and `examples/`;
-/// paths sorted, each path then its bytes), so products built from different sources refuse each other, in a git
-/// checkout or a synced copy alike.
+/// The build tag `ld.so` and `libc.so.6` both carry (D-27.22; linked in as [`tag_object`]):
+/// FNV-1a 64 over the product sources ([`tag_covers`]: `Cargo.lock`, `csys/`, `include/`, the
+/// product workspace's manifest and lock, and the crates a product build compiles without their
+/// `tests/`, `benches/` and `examples/`; paths sorted, each path then its bytes), so products
+/// built from different sources refuse each other, in a git checkout or a synced copy alike.
 ///
-/// CI-INSTR-REBUILDS (D-27.78): the hash used to cover all of `crates/`, so a change to a test file, a bench or a
-/// crate no product compiles changed the tag, and with it every release library (the tag is an input of
-/// `niji-boundary` and `niji-ld`, which everything else builds on): 7 to 8 minutes of cargo on the Zen 1 host for
-/// products that came out the same. [`check_tag_covers`] holds the narrower set to what the builds read: after each
-/// product build, every source file cargo's dep-info names must be one the hash covers, or the build fails.
+/// D-27.78: covering only the product sources avoids invalidating the tag on edits to tests,
+/// benchmarks, or non-product crates. [`check_tag_covers`] enforces completeness after each
+/// product build: every source file cargo's dep-info names must be covered by the hash, or the
+/// build fails.
 ///
-/// BUILD-TAG-NARROW: the tag is no longer a compile input of any crate. It is assembled into an object
-/// ([`tag_object`]) that the links of `libc.so.6`, `ld.so` and the freestanding programs take, so a source change
-/// rebuilds only the crates that compile the changed file and their dependants, and a tag change alone relinks.
+/// The tag is assembled into a standalone object ([`tag_object`]) linked into `libc.so.6`, `ld.so`,
+/// and the freestanding programs rather than being a compile input of any crate, so a source change
+/// rebuilds only the crates compiling that file and their dependants, and a tag change alone relinks.
 ///
-/// PLANTS-BUILD-2: a `cargo xtask plants` run sets [`PLANTS_TAG_ENV`] for every command it runs in its copy, so the
-/// baseline and every mutant of one run build with that one constant tag. (Until BUILD-TAG-NARROW the tag was an
-/// input of `niji-boundary` and `niji-ld`, so a changing hash rebuilt boundary in every product target directory
-/// for a mutant that did not touch it.) Products outside a plants copy never see the variable: they keep the
-/// hash. The ld.so start-up check (D-27.22) is unchanged: both products of one plants build carry the same tag.
+/// A `cargo xtask plants` run sets [`PLANTS_TAG_ENV`] for every command it runs in its copy, so the
+/// baseline and every mutant of one run build with one constant tag. Products outside a plants copy
+/// never see the variable and keep the source hash. The ld.so start-up check (D-27.22) is unchanged:
+/// both products of one plants build carry the same tag.
 pub(super) fn build_tag(root: &Path) -> String {
     tag_or_hash(root, std::env::var(PLANTS_TAG_ENV).ok().as_deref())
 }
@@ -75,7 +73,7 @@ pub(super) fn source_hash_tag(root: &Path) -> String {
 }
 
 /// The directories of a crate that a library build never reads: cargo compiles them only for `cargo test`,
-/// `cargo bench` and `cargo run --example` (CI-INSTR-REBUILDS).
+/// `cargo bench` and `cargo run --example`.
 pub(super) const TAG_SKIPPED_DIRS: &[&str] = &["tests", "benches", "examples"];
 
 /// The files outside `crates/`, `csys/` and `include/` that a product crate's source reads at compile time
@@ -246,7 +244,7 @@ pub(super) fn depinfo_paths(text: &str) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// CI-INSTR-REBUILDS (D-27.78): after `build`'s cargo run, every file inside the workspace that the build read
+/// D-27.78: after `build`'s cargo run, every file inside the workspace that the build read
 /// (cargo's dep-info for the archive, and the absolute paths its build scripts watch) must be one the build tag
 /// covers ([`tag_covers`]). A product source the hash missed would let two builds from different sources carry one
 /// tag, so it fails the build, naming the files.
@@ -268,7 +266,7 @@ pub(super) fn check_tag_covers(root: &Path, build: &ProductBuild, product: &Path
 }
 
 
-/// PRODUCT-BUILD-BOUNDARY-ONCE: niji-boundary's build script in `build` (a cargo target directory's `<profile>/build`)
+/// Checks that niji-boundary's build script in `build` (a cargo target directory's `<profile>/build`)
 /// watches what it compiles, so that a csys/ file it does not compile (a utility, a start file) leaves the crate
 /// built and a file it compiles rebuilds it: it watches the sources' directory `csys/src`, not all of `csys/`, and
 /// every file outside `csys/src` that its compiles read (their dependency output, `out/csys_*.d`). Each run of the

@@ -1,4 +1,4 @@
-/// No spec clause: the generator's own rule (HEADERS-STAGE2-GAPS-N) that a macro definition is read for the macro
+/// No spec clause: the generator's own rule that a macro definition is read for the macro
 /// names it uses, so the emitter can place it after them: identifiers outside literals, not a number's suffix.
 #[test]
 fn identifiers_skip_literals_and_number_suffixes() {
@@ -7,7 +7,7 @@ fn identifiers_skip_literals_and_number_suffixes() {
 }
 
 /// No spec clause beyond C++'s linkage rules (one C function per name; a template has no C linkage): the
-/// generator's rule (HEADERS-STAGE2-GAPS-T) that a template's C++-only declarations are in `extern "C++"`, never
+/// generator's rule that a template's C++-only declarations are in `extern "C++"`, never
 /// after a `}` that ends the header's own C block. Defect: <math.h>'s issignaling overloads, which the program's
 /// own `extern "C"` around the include gave C linkage (jemalloc's src/jemalloc_cpp.cpp).
 #[test]
@@ -58,10 +58,10 @@ fn layout_offsets_follow_the_row_order() {
     assert!(layout_order_problems(&part).iter().any(|p| p.contains("below its enclosing member `a`")));
 }
 
-// no spec clause (PLANTS-BUILD-SLOWDOWN): the visibility.tsv index answers as the row scan did: the row of the
-// kind asked for (not the name's first row), a header's rows in table order, and the configurations that do not
+// no spec clause: the visibility.tsv index matches a full row scan: the row of the kind asked for
+// (not the name's first row), a header's rows in table order, and the configurations that do not
 // decide a name joined from the header's include-error rows and the name's header-less rows of that kind only
-// (GATE-TEST-TIME: the first of two rows of one kind, and the union of a header's two include-error rows)
+// (taking the first of two rows of one kind, and the union of a header's two include-error rows).
 /// No spec clause: the generator's own rule that an include after `@@when` or an `#if` line is conditional.
 #[test]
 fn an_include_after_a_condition_is_conditional() {
@@ -170,7 +170,7 @@ fn literals_keep_type() {
     assert!(literal("double", "1.0").is_err());
 }
 
-// No spec clause (TS 18661-3 types by compiler support; HEADERS-GETTEXT-CLANG): a _Float128 line is kept only
+// No spec clause (TS 18661-3 types by compiler support): a _Float128 line is kept only
 // under __NIJI_FLOAT128; a _Float32/64/32x/64x declaration has a C-only fallback in the base types; a constant
 // with such a suffix or builtin has the base type's; casts alone, other lines and look-alike words are untouched.
 #[test]
@@ -216,7 +216,7 @@ fn floating_literals_are_decimal_and_exact() {
     assert!(literal("_Float64", "1.5").is_err());
 }
 
-// no spec clause: owner rulings R-H2, R-H3 (reserved names stay out unless listed).
+// no spec clause: reserved-name policy (reserved names stay out unless listed).
 #[test]
 fn stage_tree_copies_and_refuses_a_path_from_two_trees() {
     // no spec clause: plan/headers.md 2.4 staging (both header roots merge into one include tree).
@@ -281,8 +281,8 @@ fn unclosed_inline_directives_fail() {
     }
 }
 
-// no spec clause: decision D-X.107 (R-H1, `__NIJI__` is always defined) under the libniji rename
-// (records/pending/RENAME-NIJI-CODE-1.toml). Each header that defines it does so alone, through
+// no spec clause: decision D-X.107 (`__NIJI__` is always defined). Each header that defines it
+// does so alone, through
 // the compiler, against the committed headers only. features.h includes <stdc-predef.h> first,
 // so its own definition is checked with an empty stdc-predef.h ahead in the search path (the
 // case it exists for: another stdc-predef.h found first).
@@ -321,7 +321,7 @@ fn reserved_policy() {
     assert!(omitted(&r, "_SIGSET_NWORDS") && !omitted(&r, "_POSIX_ARG_MAX") && !omitted(&r, "INT8_MAX"));
 }
 
-// no spec clause: tooling (HEADERS-STAGE2-GAPS-L). A reserved.tsv row whose tab between policy and reason is
+// no spec clause: tooling. A reserved.tsv row whose tab between policy and reason is
 // missing reads as policy `emitlibc.so.6 ...`, which omitted() treats as omit: the load refuses it.
 #[test]
 fn reserved_policy_text_is_checked() {
@@ -356,9 +356,9 @@ fn copy_dir(src: &Path, dst: &Path) {
     }
 }
 
-// no spec clause: HEADERS-ABI-REGEN. A struct row added to spec/abi/layouts.tsv (as a header slice adds one)
+// no spec clause: tooling. A struct row added to spec/abi/layouts.tsv (as a header slice adds one)
 // and written out with `headers-gen` alone leaves abi-gen's outputs current and every Appendix C layout stub
-// id present in the layout tests (the `cargo xtask stubs` check that went red in the landing gate).
+// id present in the layout tests (checked by `cargo xtask stubs`).
 #[test]
 fn headers_gen_regenerates_the_abi_layouts() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root");
@@ -390,7 +390,7 @@ fn headers_gen_regenerates_the_abi_layouts() {
     assert!(tests.contains("fn abi_struct_niji_regen_probe()"), "the new row has its layout test");
 }
 
-// no spec clause: SL-HEADERS-REGISTRY (plan/headers.md section 4, "Adding a slice"): the slice modules build.rs
+// no spec clause: plan/headers.md section 4 ("Adding a slice"): the slice modules build.rs
 // lists are all registered, and no two define one marker.
 #[test]
 fn slice_modules_are_listed_and_markers_unique() {
@@ -402,7 +402,7 @@ fn slice_modules_are_listed_and_markers_unique() {
     assert_eq!(registry_problems(), Vec::<String>::new());
 }
 
-// no spec clause: SL-HEADERS-REGISTRY: a slice table row naming a header without a template, a header in two
+// no spec clause: tooling: a slice table row naming a header without a template, a header in two
 // rows and a template in no row each give a problem that names the row or the template.
 #[test]
 fn slice_table_problems_name_the_row() {
@@ -424,7 +424,7 @@ fn slice_table_problems_name_the_row() {
     );
 }
 
-// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-GEN-COMPLETE). Every table row, emitted in no
+// no spec clause: plan/headers.md 2.4 "Generated tests". Every table row, emitted in no
 // header placement, matches the tables in C and C++ (rows.rs: sizes, offsets, types, values, bit-fields,
 // initializers, call-site symbols). Needs gcc, g++ and nm.
 #[test]
@@ -442,7 +442,7 @@ fn every_table_row_is_emitted_and_matches_the_tables() {
     }
 }
 
-// no spec clause: rulings #6714, #6715 (HEADERS-TABLES-COMPLETE). headers/providers.tsv exempts a function from the
+// no spec clause: headers/providers.tsv exempts a function from the
 // export check, so a row that names an unknown provider, no declared function, or a function libc exports at a
 // default version (a stale row that would hide a missing export) is refused.
 #[test]
@@ -468,7 +468,7 @@ fn a_provider_row_is_refused_unless_it_is_needed() {
     assert!(!e.contains("getumask") && !e.contains("iszero"), "{e}");
 }
 
-// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-TABLES-COMPLETE). An `<anon>` row's `rows K`
+// no spec clause: plan/headers.md 2.4 "Generated tests". An `<anon>` row's `rows K`
 // counts its member rows at its own level only: a member with rows below it (an array of structures) does not use
 // up K, and the aggregate's next member stays outside the anonymous union. The tables' one such `<anon>`
 // (Dl_serinfo's) is the aggregate's last member, where a miscount changes nothing: synthetic rows.
@@ -579,7 +579,7 @@ fn a_structure_of_bytes_is_not_packed() {
     assert!(g.aggregate("struct niji_test_pk").expect("aggregate").attrs.contains("__packed__"), "a misaligned int member keeps the mark");
 }
 
-// no spec clause: plan/headers.md 2.4 "Generated tests" (HEADERS-GEN-COMPLETE). A vector typedef (typedefs.tsv
+// no spec clause: plan/headers.md 2.4 "Generated tests". A vector typedef (typedefs.tsv
 // spells it as the demangler does, `float __vector(4)`) is emitted as GCC's vector type, not as a structure of
 // its size and alignment, which a size check cannot tell apart and the psABI passes in other registers (the
 // construct of plant s16c-vector-newtype). next's tables have no vector type yet: synthetic rows through the
@@ -593,7 +593,7 @@ fn a_vector_typedef_is_emitted_as_a_vector() {
     }
     let mut t = load(&root).unwrap();
     let mut only = BTreeSet::new();
-    // niji_test_v8sf is an aligned vector (HEADERS-S16-FOLLOWUP, as La_x86_64_ymm): 32 bytes aligned to 16.
+    // niji_test_v8sf is an aligned vector (like La_x86_64_ymm): 32 bytes aligned to 16.
     for (name, cxx, size, align) in [("niji_test_v4sf", "float __vector(4)", "16", "16"), ("niji_test_v2di", "long long __vector(2)", "16", "16"), ("niji_test_v8sf", "float __vector(8)", "32", "16")] {
         let row = [("kind", "typedef"), ("name", name), ("header", "link.h"), ("size", size), ("align", align), ("cxx", cxx)];
         t.typedefs.insert(("typedef".into(), name.into()), row.into_iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());

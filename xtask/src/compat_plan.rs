@@ -1,4 +1,4 @@
-//! `spec/abi/compat-plan.tsv`, the phase-15 dispatch table (LG-0a, LEGACY-COMPAT-TABLE).
+//! `spec/abi/compat-plan.tsv`, the compat-version dispatch table.
 //!
 //! One row for every `compat` row of `spec/abi/versions.tsv` (library, symbol, version), sorted
 //! by those three columns, with how the old version is made and who makes it:
