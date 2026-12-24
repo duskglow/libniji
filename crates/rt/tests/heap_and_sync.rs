@@ -2321,10 +2321,10 @@ fn large_live_set_random_churn_across_multiple_segments() {
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
 
     // Large live set spanning multiple segments (> 16 MiB) across mixed 16..2048 B classes.
-    let mut g = Gen(0xC0FFEE_1234);
+    let mut g = Gen(0x00C0_FFEE_1234);
     let mut slots: Vec<(usize, usize)> = Vec::with_capacity(22_000);
     let mut live: BTreeMap<usize, usize> = BTreeMap::new();
-    let mut pick_size = |rng: &mut Gen| -> usize {
+    let pick_size = |rng: &mut Gen| -> usize {
         match rng.below(16) {
             0 => 16,
             1 => 32,
