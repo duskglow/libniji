@@ -1,4 +1,4 @@
-/* LAYOUT-DYN-TRACE: the tool probe of the dynamic trace (tools/hottext/ldso_trace.sh), the shape of
+/* The tool probe of the dynamic trace (tools/hottext/ldso_trace.sh), the shape of
  * `ls <dir>` (no spec clause: a layout input, not a test). A dynamic program of this build, run by this
  * build's interpreter; trace_gdb.py records which libc.so.6 functions it runs, and the build groups the
  * ones no static probe runs into libc.so.6's hot text (libc.a's layout does not read this trace).

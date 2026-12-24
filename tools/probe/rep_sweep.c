@@ -1,4 +1,4 @@
-/* rep_sweep: ns per memcpy / memset call over sizes 512 B to 1 MiB (MEMCPY-CLASS-TABLE).
+/* rep_sweep: ns per memcpy / memset call over sizes 512 B to 1 MiB.
  * A timing tool, not a probe of behaviour. One process measures every size once for one threshold setting; a
  * driver (tools/probe/rep_sweep.sh) starts it once per threshold in interleaved rounds, so thresholds compare
  * on the same host within minutes. The threshold comes from the environment (niji.cpu.rep_movsb_threshold /

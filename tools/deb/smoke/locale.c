@@ -1,4 +1,4 @@
-/* Smoke program for the locales package (tools/deb/root-system.sh, UTIL-LOCALE-GEN): takes the
+/* Smoke program for the locales package (tools/deb/root-system.sh): takes the
    locale the environment names and prints its name, its codeset and Monday's name. */
 #include <langinfo.h>
 #include <locale.h>

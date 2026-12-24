@@ -111,7 +111,7 @@ fn cr(func: &str, fmt: Fmt, mode: Round, ops: &[Big], j: usize) -> Option<(u128,
         return None;
     }
     let exact_zero = a.exact && a.value.is_zero();
-    // 2^17 bits (ruling #962): an x87 part next to a short dyadic value can sit 2^-32891 from it
+    // 2^17 bits: an x87 part next to a short dyadic value can sit 2^-32891 from it
     // (cos and ln(1 + y^2) of y = 2^-16445), and ccos/ccosh's real part at x, y = ±2^-16445 sits
     // 2^-65783 below 1 (cos x cosh y − 1 ≈ −x⁴/6, summed as its own quantity by the oracle), beyond
     // the 2^16 bits a Ziv interval of width 2^-p needs to resolve it.
@@ -196,7 +196,7 @@ fn complex_long_double_functions(k: usize) {
     let Some(verdict) = verdict::Key::new(&format!("{}.s{k}", skip_note::SET)).shard(k, shard::SHARDS).file(&host).file(&ours).loaded_by(&host).begin() else {
         return;
     };
-    // Both programs run once per test run, every shard reads their outputs (MATH-ORACLE-PROFILE).
+    // Both programs run once per test run; every shard reads their outputs.
     let outputs = verdict::Key::new(&format!("{}.outputs", skip_note::SET)).file(&host).file(&ours).loaded_by(&host);
     let [want_text, got_text]: [String; 2] = verdict_programs::shared_outputs(skip_note::SET, &outputs, &[&host, &ours], &dir.join("outputs")).try_into().unwrap();
     let t_oracle = t0.elapsed();
@@ -376,8 +376,8 @@ macro_rules! shards {
     };
 }
 
-/// The shards of the sweep: 20 since CI-GATE-DIET (8 shards ran 330-500 s each in the CI gate);
-/// the inputs are the same lines, split 20 ways instead of 8. The number is this target's entry in
+/// The shards of the sweep (20 shards keep per-shard wall time low in CI).
+/// The number is this target's entry in
 /// `shard.rs`'s `WIDE` table; the check in `shards!` holds the list below to it, and this one
 /// fails the build if the target ever falls back to the default.
 const SHARDS: usize = shard::SHARDS;
@@ -385,7 +385,7 @@ const _: () = assert!(SHARDS == 20 && SHARDS != shard::DEFAULT_SHARDS);
 
 #[test]
 fn the_shards_check_every_line_exactly_once() {
-    // no spec clause: the sharding of the sweep (CI-GATE-DIET) covers the unsharded test's lines.
+    // no spec clause: the sharding of the sweep covers the unsharded test's lines.
     for len in [0, 1, 19, 20, 21, 35_001, 36_017] {
         assert!(shard::partition_holds(len), "{len} lines");
     }

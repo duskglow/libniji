@@ -1,4 +1,4 @@
-/* LOCALE-TRANSLIT-TABLE: the transliterations a locale gives, seen through the C library's public
+/* The transliterations a locale gives, seen through the C library's public
  * iconv(3) only (a black box): `//TRANSLIT` consults the current locale's LC_CTYPE table.
  *
  * Usage:

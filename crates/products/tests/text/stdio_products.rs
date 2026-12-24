@@ -25,7 +25,7 @@ const KNOWN: [(&str, &str, &str); 2] = [
     // finds no room in it straight through; libniji keeps it until the buffer fills (§12.1).
     ("user_buffer ", "buffering", "small caller buffers"),
     // `fdopen(fd, "a")` on a descriptor without O_APPEND, at offset 2: POSIX sets the stream's
-    // position from the descriptor's offset (2, libniji; owner ruling 2026-10-04, D-12.16); the
+    // position from the descriptor's offset (2, libniji; D-12.16); the
     // reference also moves the descriptor to the end when it adds O_APPEND itself (6), but not
     // when the descriptor already had it (0 stays 0). Both set O_APPEND on the descriptor.
     ("fdopen off2 a ", "append", "fdopen position of a descriptor given O_APPEND"),

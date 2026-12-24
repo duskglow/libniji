@@ -1,5 +1,5 @@
-//! gettext's language-pack directory end to end (spec §7.7; D-7.5; owner ruling 2026-10-22,
-//! #411): `tests/oracle/langpack_diff.c` built against the host C library and statically against
+//! gettext's language-pack directory end to end (spec §7.7; D-7.5): `tests/oracle/langpack_diff.c`
+//! built against the host C library and statically against
 //! libniji's products, each run by `tests/oracle/langpack_run.sh` (fixture `/usr/share/locale` and
 //! `/usr/share/locale-langpack` in an unprivileged user and mount namespace); the outputs must be
 //! identical. Needs the products (`cargo xtask so`), a C compiler, `msgfmt`, `unshare -r -m` and

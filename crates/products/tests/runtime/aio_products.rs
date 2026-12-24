@@ -94,9 +94,9 @@ const CONFIGS: [(&str, &str, Option<&str>, &str); 4] = [
     ("allow-off", "workers (a seccomp filter allowing every system call, D-11.11)", Some("ALLOW"), "off"),
 ];
 
-// AIO-ONE-REFERENCE: one test builds aio_diff.c once for each side, runs the reference once and
-// compares every configuration of `CONFIGS` with it in turn (the four tests of GATE-SPEED-3 each
-// rebuilt both sides and reran the same reference, 55 % of each test, Skylake-SP host). A configuration
+// One test builds aio_diff.c once for each side, runs the reference once and
+// compares every configuration of `CONFIGS` with it in turn, avoiding repeated rebuilds
+// and duplicate reference runs. A configuration
 // that fails is reported by its tag, engine and cache mode, and the others are still compared.
 #[test]
 fn aio_equals_the_reference() {
@@ -121,9 +121,8 @@ fn aio_equals_the_reference() {
     assert!(oracle::build_quiet(cc, &noring), "aio_noring.c does not build");
     let script = r.join("crates/core/tests/oracle/aio_run.sh");
     let wrap = r.join("crates/core/tests/oracle/nscache_mode.sh");
-    // The probe's scratch files on tmpfs (GATE-FSYNC-2): its aio_fsync calls on a file under
-    // target/ waited for the journal and a parallel build's dirty pages (these tests took up to
-    // 258 s under gate load). The output names no path (`<dir>` only) and no file-system
+    // Put the probe's scratch files on tmpfs so its aio_fsync calls do not wait on a disk
+    // journal or parallel build writeback under target/. The output names no path (`<dir>` only) and no file-system
     // property, and the reference runs on the same file system as libniji. The libniji runs start
     // in a mount namespace with a private /dev/shm (nscache_mode.sh), so their directory is
     // created there and goes with it; the reference's is removed with the guard.

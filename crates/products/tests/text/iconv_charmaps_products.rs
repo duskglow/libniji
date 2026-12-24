@@ -130,7 +130,7 @@ const MANY_MORE: usize = 600;
 #[test]
 fn charmaps_load_past_any_fixed_count_and_fail_cleanly_without_memory() {
     // Clauses: s6_4_c_1, s6_4_f_1; POSIX iconv_open ERRORS [ENOMEM] (no spec clause names it).
-    // libniji's charmap table grows by fallible allocation (SYS-ICONV-COVERAGE-2): a process
+    // libniji's charmap table grows by fallible allocation: a process
     // loads MANY_FIRST distinct charmaps, and under RLIMIT_AS the first load that cannot get
     // memory fails ENOMEM while every loaded charmap keeps converting. libniji only: the host C
     // library does not build converters from charmap files.

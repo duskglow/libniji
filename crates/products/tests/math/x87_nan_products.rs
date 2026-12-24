@@ -1,4 +1,4 @@
-//! Which NaN the two-operand `long double` functions return (spec §10.3, X87-NAN-RULE-AUDIT):
+//! Which NaN the two-operand `long double` functions return (spec §10.3):
 //! `tests/oracle/x87_nan_diff.c` built against the host C library and statically against
 //! libniji's products (`libm.a`, `libc.a`), every ordered pair of NaNs (signs, payloads, quiet and
 //! signalling, equal payloads), invalid x87 encodings, a pseudo-denormal and a few numbers through
@@ -24,7 +24,7 @@ fn build(out: &Path, niji: bool) -> bool {
 /// Kept differences (operand index pairs of `x87_nan_diff.c`): an invalid x87 encoding (8
 /// pseudo-NaN, 9 pseudo-infinity, 10 unnormal) beside a number. libniji gives the default NaN with
 /// invalid, as the x87 unit and every other libniji `long double` function do; the reference
-/// returns the number, +0, or another invalid encoding there (X87-NAN-RULE-AUDIT-2, D-10.20: the
+/// returns the number, +0, or another invalid encoding there (D-10.20: the
 /// gain is a NaN for a non-number operand).
 const KEPT: &[(&str, &str)] = &[
     ("fmaxl", "8,11 8,12 8,13 8,14 10,11 10,12 10,13 10,14 11,8 11,10 12,8 12,10 13,8 13,10 14,8 14,10"),
@@ -33,7 +33,7 @@ const KEPT: &[(&str, &str)] = &[
     ("nexttowardl", "9,9 9,10 9,11 9,12 9,13 9,14 10,9 10,10 10,11 10,12 10,13 10,14 11,9 11,10 12,9 12,10 13,9 13,10 14,9 14,10"),
     ("powl", "8,8 8,9 8,10 9,8 9,9 9,10 10,8 10,9 10,10 11,8 11,9 11,10 12,8 12,9 12,10 13,8 13,9 13,10 14,8 14,9 14,10"),
     ("remquol", "10,9 10,11 10,12 10,13 11,9 11,10 12,9 12,10 14,9"),
-    // X87-INVALID-ENC-SWEEP: the number-preferring selections return the number there.
+    // The number-preferring selections return the number there.
     ("fmaximum_numl", NUM_PAIRS),
     ("fminimum_numl", NUM_PAIRS),
     ("fmaximum_mag_numl", NUM_PAIRS),
@@ -46,7 +46,7 @@ const NUM_PAIRS: &str = "8,11 8,12 8,13 8,14 9,11 9,12 9,13 9,14 10,11 10,12 10,
 /// results are checked for accuracy by `complex_ld_products`).
 const COMPLEX: &[&str] = &["cexpl", "clogl", "clog10l", "csqrtl", "cpowl", "cabsl", "cargl"];
 
-/// The complex functions under the same rule (X87-INVALID-ENC-CPLX, ruling #945, D-10.20): with an
+/// The complex functions under the same rule (D-10.20): with an
 /// invalid x87 encoding (8, 9, 10) in an operand part, every NaN part is the default NaN and
 /// invalid is raised; the reference gives the positive quiet NaN `7fffc000000000000000` there.
 const KEPT_COMPLEX: &[&str] = &["cexpl", "clogl", "clog10l", "csqrtl", "cpowl"];

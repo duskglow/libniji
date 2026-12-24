@@ -1,4 +1,4 @@
-/* probe.c - DL-17 black-box probe of dlclose (C-1..C-8): which objects stay loaded after dlclose
+/* probe.c - black-box probe of dlclose (C-1..C-8): which objects stay loaded after dlclose
  * (RTLD_GLOBAL definers, TLS, unique symbols, NODELETE), dlclose's result and dlerror, dlclose from
  * a destructor, and the dl_iterate_phdr counters. argv[1]: the directory holding the objects.
  * Public interfaces only (dlopen(3), dlclose(3), dlinfo(3), dl_iterate_phdr(3)). */

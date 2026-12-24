@@ -1,4 +1,4 @@
-//! `__nss_hostname_digits_dots` end to end (spec §16.1, written 2026-10-05 by owner ruling):
+//! `__nss_hostname_digits_dots` end to end (spec §16.1):
 //! `tests/oracle/digits_dots_probe.c` built against the host C library and statically against
 //! libniji's products; the outputs must be identical line by line. The record
 //! (`spec/behaviour/digits-dots.glibc.txt`) was made on the test machine; the test reports

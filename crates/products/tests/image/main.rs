@@ -1,4 +1,4 @@
-//! The image area of the products tests (PRODUCTS-AREA-BINARIES, D-X.218): the tests of the built library's image
+//! The image area of the products tests (D-X.218): the tests of the built library's image
 //! rather than of one interface: the page faults of short static programs and of the heap's first allocations, the
 //! `.lbss` placement of large tables, the relocations of the built-in iconv tables, the symbol table tools read, and
 //! the allocator's introspection and debugging interfaces; and the calls start-up and the common paths make under a

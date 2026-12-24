@@ -1,4 +1,4 @@
-/* probe.c - DL-DLOPEN-LOAD-2 black-box probe of the dlopen spec gaps (ruling #5266): the dlerror text
+/* probe.c - black-box probe of dlopen error cases: the dlerror text
  * of a long non-ELF file, of other malformed ELF headers, of an object without PT_DYNAMIC, of EI_CLASS
  * values other than 1 and 2, and whether an RTLD_NOLOAD miss clears a pending dlerror text.
  *   probe DIR      (DIR holds libok.so, a valid object; the variants are written next to it)

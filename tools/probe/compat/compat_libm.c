@@ -1,4 +1,4 @@
-/* LEGACY-PROBE-COMPAT (LG-0b): the 35 superseded libm names (old version against the default):
+/* Probe comparing the 35 superseded libm names (old version against the default):
  * result, errno and exception flags, whether a program-defined matherr is called, and the effect of
  * _LIB_VERSION@GLIBC_2.2.5. Black-box: old versions are bound with .symver; every line starts with the
  * versioned name it observes. */

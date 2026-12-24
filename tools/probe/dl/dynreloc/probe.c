@@ -1,4 +1,4 @@
-/* DL-DYNAMIC-RELOC black-box probe: for every object dl_iterate_phdr reports, compare each entry of
+/* Black-box probe of dynamic-section relocations: for every object dl_iterate_phdr reports, compare each entry of
  * its in-memory dynamic section with the same entry in its file, and print which entries differ by
  * exactly the load base (A), are unchanged (=), or differ otherwise (?). Also: the view from a
  * constructor, _DYNAMIC, and the systemd pattern (DT_RUNPATH string through DT_STRTAB).

@@ -1,4 +1,4 @@
-//! The runtime area of the products tests (PRODUCTS-AREA-BINARIES, D-X.218): the products' run-time services end to
+//! The runtime area of the products tests (D-X.218): the products' run-time services end to
 //! end against the reference: asynchronous I/O, timers, backtraces, C++ exceptions and forced unwinding, the start
 //! files and profiling, `libthread_db`, `libmvec`, the name lookups and DNS parsers of libresolv, host.conf, address
 //! conversion, the iconv code space, default symbol versions, and the shipped sonames, symbols and test-only hooks.

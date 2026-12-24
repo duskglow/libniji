@@ -1,4 +1,4 @@
-/* lib.c - one source for every shared object of the DL-16P dlopen/dlsym probes (P-1..P-13).
+/* lib.c - one source for every shared object of the dlopen/dlsym probes (P-1..P-13).
  *
  * Built many times by run.sh with different -D options. Every object prints what runs in it with
  * write(2), so the record shows the order of execution.

@@ -1,4 +1,4 @@
-//! The system packages' symbols step on the gate's products (SL-SYMBOLS-NODES). No spec clause:
+//! The system packages' symbols step on the gate's products. No spec clause:
 //! release packaging (plan/system-libc.md section 3.2; deb-symbols(5) is the specification).
 //!
 //! `tools/deb/build.sh --flavour system --symbols-only` stages libc6's libraries from
@@ -25,7 +25,7 @@ fn root() -> PathBuf {
 
 /// The files of the symbols step, named here as paths so that `cargo xtask affected` selects this
 /// test for a change to any of them (the driver, the system flavour, the generator, and the
-/// packages' contents and control fields as data: PKG-MANIFEST).
+/// packages' contents and control fields as data).
 const STEP: [&str; 6] = [
     "tools/deb/build.sh",
     "tools/deb/system.sh",
@@ -37,7 +37,7 @@ const STEP: [&str; 6] = [
 
 #[test]
 fn every_version_node_has_a_dependency_rule() {
-    // no spec clause (packaging; plan/system-libc.md section 3.2, SL-SYMBOLS-NODES).
+    // no spec clause (packaging; plan/system-libc.md section 3.2).
     if let Some(t) = ["sh", "python3", "readelf", "strip"].into_iter().find(|t| skip_note::missing(t)) {
         skip_note::skipped(&format!("skipped: no {t}"));
         return;

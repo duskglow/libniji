@@ -18,8 +18,8 @@ use std::process::Command;
 
 /// Programs on the paths a server takes: start-up and exit, stdio, the heap, threads, time, locale, the
 /// environment, files, sockets, the loader. Each must make no call outside either profile, on libniji
-/// and (dynamic ones) on the reference; none runs under a set-ID or namespace wrapper (RUN-SECURE,
-/// RUN-WRAP), which no_new_privs or the profiles refuse.
+/// and (dynamic ones) on the reference; none runs under a set-ID or namespace wrapper,
+/// which no_new_privs or the profiles refuse.
 const PROGRAMS: &[&str] = &[
     "s01_startup", "s01_env", "s01_exit_threads", "s00_threads", "s03_rlimit_as", "s07_setlocale_first_case",
     "s12_printf", "s12_stdio_mt_front", "s13_readdir_alone", "s15_accept_seccomp", "s18_fork", "s18_spawn_vm",

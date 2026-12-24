@@ -1,4 +1,4 @@
-/* LOCALE-PROBE-GEN: fingerprints of a locale's LC_CTYPE and LC_COLLATE behaviour, as seen through
+/* Fingerprints of a locale's LC_CTYPE and LC_COLLATE behaviour, as seen through
  * the C library's public functions only (a black box), so locales can be grouped by behaviour.
  *
  * Usage: locale_fingerprint <locale name>...   (one output line per name)

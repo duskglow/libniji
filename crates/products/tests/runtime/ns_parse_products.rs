@@ -69,7 +69,7 @@ fn run(link: Link, exe: &Path) -> String {
     cmd.arg(timeout::secs(60));
     if link == Link::Dynamic {
         // libc.so.6 is a pinned soname: a development build is reached through LD_LIBRARY_PATH
-        // (D-27.16, ruling #5909), and libresolv.so.2 with it. It is set by `env` for the probe
+        // (D-27.16), and libresolv.so.2 with it. It is set by `env` for the probe
         // alone: the host's `timeout` must keep the host's libc.so.6.
         cmd.arg("env").arg(format!("LD_LIBRARY_PATH={}", products().display()));
     }

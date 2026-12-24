@@ -1,4 +1,4 @@
-//! The profiling start object end to end (spec §28.1, GCRT1-START): `tests/oracle/gmon_pg.c`
+//! The profiling start object end to end (spec §28.1): `tests/oracle/gmon_pg.c`
 //! built with `-pg` against the host C library (its compiler driver links gcrt1.o) and
 //! statically against libniji's `niji-gcrt1.o` and `libc.a`. The program never calls the
 //! profiling interface; the start object must start it over the executable's text and have
@@ -81,7 +81,7 @@ fn symbol(exe: &Path, name: &str) -> u64 {
 
 #[test]
 fn gcrt1_profiles_like_the_reference() {
-    // Clauses: s28_1_c_1, s28_1_c_2 (GCRT1-START).
+    // Clauses: s28_1_c_1, s28_1_c_2.
     let r = root();
     assert!(r.join("target/niji/niji-gcrt1.o").exists(), "the products are missing: run `cargo xtask so`");
     if skip_note::missing("cc") || skip_note::missing("gprof") {

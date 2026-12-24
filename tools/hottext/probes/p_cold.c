@@ -1,4 +1,4 @@
-/* Hot-text probe (HOT-ORDER): the first calls of cbench_opt's cold sequence after setlocale -
+/* Hot-text probe: the first calls of cbench_opt's cold sequence after setlocale -
  * strcoll, iconv, localtime_r/mktime/strftime, regcomp/regexec, fnmatch, wordexp, bindtextdomain +
  * dgettext - so their first-call text sits in the hot group (after the startup, stdio, string,
  * setlocale and printf probes in regen.sh's order) instead of wherever object order leaves it. */
@@ -52,7 +52,7 @@ static void write_mo(const char *path)
 }
 
 /* Through a volatile pointer, as cold.c and cbench call it: a direct call with constant arguments
- * left no strcoll call in the probe at -O2 (HOT-ORDER-2), so strcoll never reached the list. */
+ * is folded away at -O2, so strcoll would never reach the list. */
 static int (*volatile coll_fn)(const char *, const char *) = strcoll;
 
 int main(void)
@@ -72,7 +72,7 @@ int main(void)
     time_t when = 1759579200;
     struct tm r;
     if (localtime_r(&when, &r) != NULL) {
-        /* PERF-ZONE-LOAD-FAULTS-2: mktime before strftime, so the first-mktime path sits in the
+        /* Call mktime before strftime, so the first-mktime path sits in the
          * hot group right behind the zone load (its text window), not behind strftime's. */
         ok += mktime(&r) != (time_t)-1;
         ok += strftime(buf, sizeof buf, "%c", &r) > 0;
@@ -89,10 +89,9 @@ int main(void)
         ok += we.we_wordc == 2;
         wordfree(&we);
     }
-    /* A real catalog, looked up twice with a same-directory rebind between (cbench's second pass,
-     * COLDSTART-BINDTEXTDOMAIN-REBIND-2): the repeat lookup's code (the resolution cache's text
-     * compare, the hinted catalog search) is otherwise outside the group, and the second
-     * bindtextdomain + dgettext of a fresh process took two file-backed text faults. */
+    /* A real catalog, looked up twice with a same-directory rebind between (cbench's second pass):
+     * keeps the repeat lookup's code (resolution cache text compare, hinted catalog search) in
+     * the hot group so the second bindtextdomain + dgettext avoids extra file-backed text faults. */
     char dir[] = "/tmp/hottext.XXXXXX", sub[64], mo[96];
     if (mkdtemp(dir) == NULL)
         return 1;

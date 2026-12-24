@@ -1,4 +1,4 @@
-/* fork + _exit + waitpid (TIMING-COV-FORK-COW-FAULTS): regen.sh traces this probe into the child
+/* fork + _exit + waitpid: regen.sh traces this probe into the child
  * (HOT_TEXT_FOLLOW_FORK=child), so the list holds the fork child's path, which faults on every
  * text window it touches (fork copies no page tables of file-backed text). The first waitpid finds
  * no child (ECHILD): it runs the wait path before the fork, where the trace still sees it. */
