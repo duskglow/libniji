@@ -37,6 +37,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "niji_machine_set_mid",
             "niji_machine_fold_limit",
             "niji_machine_fill_erms_from",
+            "niji_machine_fill_gap_from",
+            "niji_machine_fill_gap_to",
             "niji_machine_chr_limit",
         ],
     ),

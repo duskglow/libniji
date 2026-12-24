@@ -1,0 +1,7 @@
+# MEMSET-WINDOWS plants
+fill-from-gt | crates/boundary/src/cpu.rs | lit:        n >= self.from && !(n >= self.gap.0 && n < self.gap.1) ==>         n > self.from && !(n >= self.gap.0 && n < self.gap.1) | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:fill 1280 erms true|skylake-sp window 2560
+fill-gap-start-gt | crates/boundary/src/cpu.rs | lit:        n >= self.from && !(n >= self.gap.0 && n < self.gap.1) ==>         n >= self.from && !(n > self.gap.0 && n < self.gap.1) | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:36864
+fill-gap-end-le | crates/boundary/src/cpu.rs | lit:        n >= self.from && !(n >= self.gap.0 && n < self.gap.1) ==>         n >= self.from && !(n >= self.gap.0 && n <= self.gap.1) | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:1048577
+fill-tunable-override | crates/boundary/src/cpu.rs | lit:        Some(t) => FillWindow { from: t, gap: FILL_NO_GAP }, ==>         Some(_) => FILL_DEFAULT, | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:the tunable
+fold-window-jump | csys/src/machine/fold.S | perl:s/(niji_machine_mempcpy:.*?)\tjae \.Lset_window(\S*)/$1\tjae .Lset_erms$2/s | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:memset entry 36864
+fold-gap-jump | csys/src/machine/fold.S | perl:s/(niji_machine_mempcpy:.*?)\tjb \.Lset_vector(\S*)/$1\tjbe .Lset_vector$2/s | cargo test -p niji-boundary --test machine_scanners bulk_kernel_choice | msg:memset entry 1048577
