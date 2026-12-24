@@ -2280,3 +2280,276 @@ fn find_seg_reads_generation_count_before_capacity() {
     heap.free(&CSys, &pages, block).unwrap();
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
 }
+
+#[test]
+fn large_live_set_random_churn_across_multiple_segments() {
+    // Clauses: s3_1_g_1, s3_1_g_3, s3_1_c_7, s3_1_f_3 (large-live-set random churn across
+    // multiple segments, non-current quick reuse, R_USED group-mask promotion, and trim).
+    let _wd = Watchdog::new("large_live_set_random_churn_across_multiple_segments", 120);
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let alloc = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
+
+    // Direct verification of quick reuse, R_USED accounting, and non-current R_USED group mask
+    // on class 1024 B (256 blocks per slab): fill slabs A and B (B is current and full).
+    let a: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    let b: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    // Free a[10] into full non-current A, reuse via alloc_group (bringing A's R_USED back to 256),
+    // then free all 256 blocks of A while B remains current to verify exact R_USED accounting.
+    heap.free(&CSys, &pages, a[10]).unwrap();
+    assert_eq!(heap.usable(&CSys, &pages, a[10]), Err(Misuse::DoubleFree));
+    let quick = Heap::alloc_group(niji_rt::cap::Alloc::assume(), &pages, 1024).map(|blk| blk.addr);
+    assert_eq!(quick, Some(a[10]), "alloc_group reuses non-current quick slot");
+    for &p in &a {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 256 * 1024, "only slab B remains live");
+    // Refill a second slab C (current) so B becomes non-current and full, then free two blocks
+    // in B: alloc_group reuses b[10], and the next alloc promotes B via its R_USED group mask.
+    let c: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    heap.free(&CSys, &pages, b[10]).unwrap();
+    heap.free(&CSys, &pages, b[200]).unwrap();
+    assert_eq!(Heap::alloc_group(niji_rt::cap::Alloc::assume(), &pages, 1024).map(|blk| blk.addr), Some(b[10]));
+    let mapped_before = heap.stats(&CSys, &pages).small_mapped;
+    let promoted = alloc(1024).addr;
+    assert_eq!(promoted, b[200], "promoted partial slab reuses freed block via R_USED group mask");
+    assert_eq!(heap.stats(&CSys, &pages).small_mapped, mapped_before, "no extra slab mapped");
+    for &p in b.iter().chain(&c) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
+
+    // Large live set spanning multiple segments (> 16 MiB) across mixed 16..2048 B classes.
+    let mut g = Gen(0x00C0_FFEE_1234);
+    let mut slots: Vec<(usize, usize)> = Vec::with_capacity(22_000);
+    let mut live: BTreeMap<usize, usize> = BTreeMap::new();
+    let pick_size = |rng: &mut Gen| -> usize {
+        match rng.below(16) {
+            0 => 16,
+            1 => 32,
+            2..=4 => 16 + (rng.below(240) as usize),
+            5..=9 => 256 + (rng.below(769) as usize),
+            _ => 1024 + (rng.below(1025) as usize),
+        }
+    };
+    for _ in 0..22_000 {
+        let sz = pick_size(&mut g);
+        let blk = alloc(sz);
+        assert_eq!(blk.addr % ALIGN, 0);
+        assert!(blk.usable >= sz);
+        assert!(live.insert(blk.addr, blk.usable).is_none(), "unique live address");
+        slots.push((blk.addr, blk.usable));
+    }
+    assert!(heap.stats(&CSys, &pages).small_mapped > SEG, "live set spans multiple segments");
+
+    // Random free + malloc churn (plus periodic realloc and cached slow-path entry calls).
+    for round in 0..25_000usize {
+        let idx = (g.below(slots.len() as u64)) as usize;
+        let (old_addr, old_usable) = slots[idx];
+        assert_eq!(heap.usable(&CSys, &pages, old_addr), Ok(old_usable));
+        if round % 37 == 0 {
+            let new_sz = pick_size(&mut g);
+            let moved = heap
+                .resize(niji_rt::cap::Alloc::assume(), &CSys, &pages, old_addr, new_sz, |_, _, _| {})
+                .unwrap()
+                .unwrap();
+            assert_eq!(live.remove(&old_addr), Some(old_usable));
+            assert!(moved.usable >= new_sz);
+            if let Some((&lo, &lo_u)) = live.range(..=moved.addr).next_back() {
+                assert!(lo + lo_u <= moved.addr, "round {round}: overlap below");
+            }
+            if let Some((&hi, _)) = live.range(moved.addr..).next() {
+                assert!(moved.addr + moved.usable <= hi, "round {round}: overlap above");
+            }
+            live.insert(moved.addr, moved.usable);
+            slots[idx] = (moved.addr, moved.usable);
+            continue;
+        }
+        if round % 53 == 0 {
+            let cache = pages.cache_word();
+            heap.free_slow_cached(&CSys, &pages, old_addr, cache).unwrap();
+        } else {
+            heap.free(&CSys, &pages, old_addr).unwrap();
+        }
+        assert_eq!(live.remove(&old_addr), Some(old_usable));
+        assert_eq!(heap.free(&CSys, &pages, old_addr), Err(Misuse::DoubleFree));
+        let new_sz = pick_size(&mut g);
+        let blk = if round % 59 == 0 {
+            let cache = pages.cache_word();
+            heap.alloc_slow_cached(niji_rt::cap::Alloc::assume(), &CSys, &pages, new_sz, ALIGN, cache).unwrap()
+        } else {
+            alloc(new_sz)
+        };
+        assert_eq!(blk.addr % ALIGN, 0);
+        assert!(blk.usable >= new_sz);
+        if let Some((&lo, &lo_u)) = live.range(..=blk.addr).next_back() {
+            assert!(lo + lo_u <= blk.addr, "round {round}: overlap below");
+        }
+        if let Some((&hi, _)) = live.range(blk.addr..).next() {
+            assert!(blk.addr + blk.usable <= hi, "round {round}: overlap above");
+        }
+        live.insert(blk.addr, blk.usable);
+        slots[idx] = (blk.addr, blk.usable);
+    }
+
+    let expected_in_use: usize = live.values().sum();
+    assert_eq!(heap.stats(&CSys, &pages).in_use, expected_in_use, "in_use matches live set after churn");
+
+    for (addr, _) in slots {
+        heap.free(&CSys, &pages, addr).unwrap();
+    }
+    assert!(heap.trim(&CSys, &pages));
+    let s = heap.stats(&CSys, &pages);
+    assert_eq!(s.in_use, 0, "all churn blocks released");
+    assert!(*pages.discarded.borrow() > 0, "emptied slabs discarded");
+}
+
+#[test]
+fn multi_segment_multi_thread_churn_with_remote_frees_and_park() {
+    // Clauses: s3_1_g_1, s3_1_f_3, s3_1_c_3 (quick slot clearing on slab release, flushing on
+    // park, and multi-thread remote-free churn across multiple segments).
+    let _wd = Watchdog::new("multi_segment_multi_thread_churn_with_remote_frees_and_park", 120);
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let alloc = |n: usize| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, n, ALIGN).unwrap();
+
+    // 1. Emptying a non-current slab while K_REUSE points into it must clear K_REUSE so that a
+    // later thread adopting that slab for another class never collides with stale K_REUSE.
+    pages.thread.set(0);
+    let slab_a: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    let slab_b: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    // Free slab_a[1] first so K_REUSE targets index 1 (whose bit remains 0 when thread 1 allocates
+    // only index 0 of slab_a for class 960 B).
+    heap.free(&CSys, &pages, slab_a[1]).unwrap();
+    heap.free(&CSys, &pages, slab_a[0]).unwrap();
+    for &p in &slab_a[2..] {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    // Thread 1 adopts emptied slab_a for a different class (960 B) and allocates its first block.
+    pages.thread.set(1);
+    let other_cls = alloc(960);
+    assert_eq!(other_cls.addr, slab_a[0], "thread 1 reused emptied slab_a for 960 B");
+    // Thread 0 allocates 1024 B (slab_b is full): must NOT return stale slab_a[0].
+    pages.thread.set(0);
+    let fresh = alloc(1024);
+    assert_ne!(fresh.addr, other_cls.addr, "stale K_REUSE must not alias another thread's slab");
+    assert_eq!(heap.usable(&CSys, &pages, other_cls.addr), Ok(960));
+    assert_eq!(heap.usable(&CSys, &pages, fresh.addr), Ok(1024));
+    heap.free(&CSys, &pages, fresh.addr).unwrap();
+    for &p in &slab_b {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    pages.thread.set(1);
+    heap.free(&CSys, &pages, other_cls.addr).unwrap();
+    heap.park(&CSys, &pages);
+
+    // 2. Parking a thread while K_REUSE holds the sole freed block of an unlisted slab must flush
+    // that slab onto K_PARTIAL so the next thread adopting the cache reuses it before mapping.
+    pages.thread.set(2);
+    let w_a: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    let w_b: Vec<usize> = (0..256).map(|_| alloc(1024).addr).collect();
+    heap.free(&CSys, &pages, w_a[7]).unwrap();
+    let parked_id = heap.own_cache_id(&pages);
+    heap.park(&CSys, &pages);
+    let mut bad = [0u64; 8];
+    assert_eq!(heap.parked_holding(&CSys, &pages, &mut bad), 0);
+
+    pages.thread.set(3);
+    let reused = alloc(1024).addr;
+    assert_eq!(heap.own_cache_id(&pages), parked_id, "thread 3 took over parked cache");
+    assert_eq!(reused, w_a[7], "park flushed unlisted K_REUSE slab onto K_PARTIAL");
+    for &p in w_a.iter().chain(&w_b) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    heap.park(&CSys, &pages);
+
+    // 3. Multi-threaded random churn mixing local frees, remote frees, and class 0 (16 B).
+    let mut g = Gen(0xBEEF_5678);
+    let mut live: Vec<(usize, usize, usize)> = Vec::with_capacity(6_000);
+    for i in 0..6_000usize {
+        let t = i % 3;
+        pages.thread.set(t);
+        let sz = match i % 5 {
+            0 => 16,
+            1 => 32,
+            2 => 256,
+            3 => 1024,
+            _ => 2048,
+        };
+        let blk = alloc(sz);
+        live.push((blk.addr, blk.usable, t));
+    }
+    for step in 0..8_000usize {
+        let idx = (g.below(live.len() as u64)) as usize;
+        let (addr, usable, owner) = live[idx];
+        // Alternate local and remote frees.
+        let freer = if step % 3 == 0 { (owner + 1) % 3 } else { owner };
+        pages.thread.set(freer);
+        assert_eq!(heap.usable(&CSys, &pages, addr), Ok(usable));
+        heap.free(&CSys, &pages, addr).unwrap();
+        let allocer = (g.below(3)) as usize;
+        pages.thread.set(allocer);
+        let sz = match g.below(5) {
+            0 => 16,
+            1 => 32,
+            2 => 256,
+            3 => 1024,
+            _ => 2048,
+        };
+        let blk = alloc(sz);
+        assert!(blk.usable >= sz);
+        live[idx] = (blk.addr, blk.usable, allocer);
+    }
+    let expected: usize = live.iter().map(|&(_, u, _)| u).sum();
+    assert_eq!(heap.stats(&CSys, &pages).in_use, expected);
+    for (addr, _, _) in live {
+        pages.thread.set(0);
+        heap.free(&CSys, &pages, addr).unwrap();
+    }
+    for t in 0..3 {
+        pages.thread.set(t);
+        heap.trim(&CSys, &pages);
+    }
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
+}
+
+#[test]
+fn multi_generation_segment_registry_lookup_and_churn() {
+    // no spec clause (segment registry generation > 0 lookup and base resolution under churn)
+    let _wd = Watchdog::new("multi_generation_segment_registry_lookup_and_churn", 120);
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    // Seed generation-0 capacity to 8 segments (128 MiB / 16 MiB), then lift the limit so
+    // allocations spill into generation 1 (segments 8..9).
+    pages.limit.set(Some(128 << 20));
+    let seed = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 64, ALIGN).unwrap();
+    pages.limit.set(None);
+
+    let mut blocks: Vec<usize> = Vec::with_capacity(2_600);
+    for _ in 0..2_600 {
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, MAX_SMALL, ALIGN).unwrap();
+        assert_eq!(b.usable, MAX_SMALL);
+        blocks.push(b.addr);
+    }
+    assert!(heap.stats(&CSys, &pages).small_mapped > 8 * SEG, "allocated past generation 0 into generation 1");
+
+    // Verify lookups and random churn hit segments in both generation 0 and generation 1.
+    let mut g = Gen(0x9876_5432);
+    for _ in 0..2_000 {
+        let idx = (g.below(blocks.len() as u64)) as usize;
+        let old = blocks[idx];
+        assert_eq!(heap.usable(&CSys, &pages, old), Ok(MAX_SMALL));
+        heap.free(&CSys, &pages, old).unwrap();
+        let b = heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, MAX_SMALL, ALIGN).unwrap();
+        assert_eq!(b.usable, MAX_SMALL);
+        blocks[idx] = b.addr;
+    }
+    assert_eq!(heap.stats(&CSys, &pages).in_use, blocks.len() * MAX_SMALL + seed.usable);
+
+    heap.free(&CSys, &pages, seed.addr).unwrap();
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    assert!(heap.trim(&CSys, &pages));
+    assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
+}
