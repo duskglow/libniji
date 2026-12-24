@@ -1025,7 +1025,7 @@ impl Built {
         let all: Mask = if multibyte { [!0, !0, 0, 0] } else { [!0; 4] };
         // Word-ness splits classes only when an instruction asks for it (`\b`, `\B`, `\<`, `\>`; a
         // `\w` set carries its own table): in a multibyte locale each `is_word` is a wide-class
-        // lookup, and 128 of them per regcomp cost more than the rest of the compile (RX-T2-0c).
+        // lookup, and 128 of them per regcomp would cost more than the rest of the compile.
         let (word_lo, word_hi) = (assert_code(Assert::WordBoundary), assert_code(Assert::WordEnd));
         let word = self.insts.iter().any(|i| i.op == OP_ASSERT && (word_lo..=word_hi).contains(&i.a));
         let mut lits = [0u64; 4];

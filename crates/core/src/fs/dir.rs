@@ -216,7 +216,7 @@ impl DirStream {
     }
 
     /// The address of the next record if one is buffered (`Ok(None)` when the buffer is used
-    /// up): a few loads and compares, no [`Entry`] built, no system call (DU-3).
+    /// up): a few loads and compares, no [`Entry`] built, no system call.
     #[inline]
     pub fn buffered_addr(&mut self) -> Result<Option<usize>> {
         if self.pos >= self.len {

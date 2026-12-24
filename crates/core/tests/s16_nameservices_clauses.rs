@@ -1478,7 +1478,7 @@ fn rpc_malformed_line_corpus() {
 }
 
 /// Files whose last entry has no trailing newline (no spec clause: probe-settled on glibc 2.39,
-/// Haswell-EP host, a bind mount over /etc/rpc in an unprivileged namespace). Each case: the file, the
+/// via a bind mount over /etc/rpc in an unprivileged namespace). Each case: the file, the
 /// getrpcent sequence, then (name or alias, number) lookups that must find the last entry, and
 /// names/numbers that must find nothing.
 fn rpc_last_line_without_newline() {

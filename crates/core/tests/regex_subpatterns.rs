@@ -1,10 +1,8 @@
-//! Subexpressions after other subpatterns (spec §14.9; POSIX XBD 9.1, the owner's ruling for this
-//! engine, D-14.4): "each subpattern, from left to right, shall match the longest possible
-//! string", subpatterns that are not subexpressions included. Validation finding T5: coreutils'
-//! test harness runs `expr 'a/b/c' : '.*/\(.*\)'` and needs `c`; the engine, which weighed only
-//! the subexpressions, gave `b/c`. The expected values were checked against glibc 2.39 (a
-//! black-box probe on Haswell-EP host); where glibc's alternation priority departs from XBD 9.1 the line
-//! says so and the POSIX value is expected.
+//! Subexpressions after other subpatterns (spec §14.9; POSIX XBD 9.1, D-14.4): "each subpattern,
+//! from left to right, shall match the longest possible string", including subpatterns that are
+//! not subexpressions (e.g. `.*/\(.*\)` on `a/b/c` captures `c`, as `expr` requires). Expected
+//! values match glibc 2.39 (probe-settled); where glibc's alternation priority departs from
+//! XBD 9.1 the line says so and the POSIX value is expected.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::type_complexity, clippy::arithmetic_side_effects, missing_docs)]
 
 use niji::locale::Locale;
@@ -23,7 +21,7 @@ fn groups(pat: &str, cf: i32, subject: &str) -> Option<Vec<(i64, i64)>> {
 
 #[test]
 fn a_subpattern_before_a_subexpression_takes_the_longest_string() {
-    // Clauses: s14_9_g_0, s14_9_c_1_2 (D-14.4; validation T5).
+    // Clauses: s14_9_g_0, s14_9_c_1_2 (D-14.4).
     let cases: &[(&str, i32, &str, &[(i64, i64)])] = &[
         (r".*/\(.*\)", 0, "a/b/c", &[(0, 5), (4, 5)]),
         (r".*/\(.*\)$", 0, "././tests/misc/arch.sh", &[(0, 22), (15, 22)]),
@@ -87,14 +85,12 @@ const WORK_TENTH_277: u64 = 5_500_000;
 const WORK_HALF_277: u64 = 1_900_000;
 const WORK_TENTH_1000: u64 = 70_000_000;
 
-/// Validation finding T6: sed's binary.sed converts numbers through unary strings with patterns
-/// like these, and never finished. Their threads (one per start and group length) were found by
-/// walking every bucket of a state and every waiting thread at every position; the work is now
-/// proportional to the threads. Results match glibc 2.39; the counted work bounds catch cubic
-/// behaviour (seconds in a release build at 302 bytes, minutes at 1,025 in this test build).
+/// Back-references over unary strings (such as sed's binary.sed patterns): work stays
+/// proportional to active threads rather than walking every bucket and waiting thread at every
+/// position. Results match glibc 2.39; counted work bounds catch cubic regressions.
 #[test]
 fn back_references_over_unary_strings_finish() {
-    // Clauses: s14_9_g_0 (D-14.4; validation T6).
+    // Clauses: s14_9_g_0 (D-14.4).
     let tenth = r"\(a*\)\1\1\1\1\1\1\1\1\1\(a\{0,9\}\)\(;\2.\{9\}\(.\)[^!]*!\)";
     let half = r"\(a*\)\1\(a\{0,1\}\)\(;\2.\(.\)[^!]*!\)";
     let s = format!("{};aaaaaaaaa0123456789!rest", "a".repeat(277));

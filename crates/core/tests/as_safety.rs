@@ -49,8 +49,8 @@ static THREAD_TIMER: AtomicUsize = AtomicUsize::new(0);
 static DONE: AtomicBool = AtomicBool::new(false);
 /// The control's request: a LARGE block (above `MAX_SMALL`, 64 KiB). A small request is served from
 /// the calling thread's cache (D-3.12) without any lock once an earlier allocation in the child
-/// (std's own, via the exported `malloc`) has given that class a slab, so `malloc(64)` returned
-/// at once and the control saw no blocked lock (b21 gates, Zen 1 host and the 5.10 guest). A large
+/// (std's own, via the exported `malloc`) has given that class a slab, so `malloc(64)` returns
+/// without taking a lock and the control sees no blocked lock. A large
 /// block always needs its own mapping and an entry in the large-block table, taken under the
 /// large lock, which `with_all_locks` holds; the child never frees a large block first, so no
 /// kept block (D-3.13) can answer it either.

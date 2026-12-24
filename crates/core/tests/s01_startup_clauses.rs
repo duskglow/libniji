@@ -1218,8 +1218,8 @@ fn s1_3_t_0() {
     // MT-Unsafe `env`: C callers serialise; the library still serialises its own writers, so
     // concurrent setenv calls lose no entry. It runs in a child: the calls rewrite the process's
     // real `environ` (this binary exports it, so the host C library reads the same array), which
-    // in-process races the `cc` spawn of the C-program tests (FL-cc1: a torn or freed array, seen
-    // as EFAULT or a gcc that cannot find cc1).
+    // in-process races the `cc` spawn of the C-program tests (a torn or freed array causes
+    // EFAULT or child exec failures).
     in_child("s1_3_t_0", "mt_env", &[], || {
         let threads: Vec<_> = (0..4)
             .map(|t| {

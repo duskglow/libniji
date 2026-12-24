@@ -1075,8 +1075,8 @@ impl Pattern {
     /// [`text::unit_at`] segments it, invalid bytes one each), whether `matches(&string[..e])`:
     /// the result is indexed by offset (`string.len() + 1` entries; offsets inside a character
     /// are `false`). One pass over the whole string instead of one match per prefix, so the
-    /// work stays linear in the string for each pattern item (the prefix-removal operators of
-    /// `wordexp` were quadratic). A prefix is read as text exactly when it is valid text, as
+    /// work stays linear in the string for each pattern item (keeping `wordexp` prefix removal
+    /// linear). A prefix is read as text exactly when it is valid text, as
     /// in `matches`: the characters up to the first invalid byte are matched as characters, the
     /// longer prefixes byte by byte.
     ///

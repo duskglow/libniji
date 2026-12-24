@@ -627,7 +627,7 @@ pub fn leads_every_match(prog: &Program, loc: &Locale, bytes: &[u8]) -> bool {
 /// the engine decides from their first occurrence; otherwise from `first`. Always the engine when
 /// `opts.accel.prefilter` is off. `find(window, bytes)` is the first occurrence of `bytes` in
 /// `window` (`bytes::find_seq` with the identity fold, or a faster search with the same answer).
-#[inline(never)] // inlined into `regexec` its scan loop spills to the stack (+4 loads per byte, RX-T2-0d)
+#[inline(never)] // inlined into `regexec` its scan loop spills to the stack (+4 loads per byte)
 pub fn prefilter(req: Option<(&[u8], bool)>, leading: bool, subject: &[u8], first: usize, opts: &Options, find: impl Fn(&[u8], &[u8]) -> Option<usize>) -> Prefilter {
     let Some((bytes, whole)) = req.filter(|_| opts.accel.prefilter) else { return Prefilter::Engine };
     match (subject.get(first..).and_then(|w| find(w, bytes)), whole) {
@@ -638,7 +638,7 @@ pub fn prefilter(req: Option<(&[u8], bool)>, leading: bool, subject: &[u8], firs
     }
 }
 
-/// The bytes `L` of a pattern that is exactly "the bytes `L`, then `$`" (RE-SO-3): the chain of
+/// The bytes `L` of a pattern that is exactly "the bytes `L`, then `$`": the chain of
 /// [`leading_string`] (same `REG_ICASE` and multibyte limits) ending in the end-of-line
 /// assertion and then the match, with no subexpression and no back-reference. Its matches are
 /// then the occurrences of `L` the end-of-line assertion holds after, settled by
@@ -785,7 +785,7 @@ mod plain_tests {
         }
     }
 
-    /// RE-SO-3: an end-anchored literal is recognised exactly, and `end_prefilter` gives the
+    /// An end-anchored literal is recognised exactly, and `end_prefilter` gives the
     /// engine's answer for every window start over every subject of up to five bytes of `ab\nx`,
     /// with and without `REG_NEWLINE`, `REG_NOTEOL` and `REG_NOTBOL`, in C and UTF-8.
     #[test]

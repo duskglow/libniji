@@ -927,7 +927,7 @@ fn s14_9_f_0() {
     assert_eq!(code(&("a".to_string() + &"*".repeat(300)), E), 0, "300 repetitions of one operand");
     // Stacked `+` levels are compiled as written but grow linearly, one copy of the operand per
     // level (D-14.8 amendment, COMPAT-4); glibc doubles per level and answers REG_ESPACE from 24
-    // levels on `b*` (over 30 s on this 17-level pattern, FZ-1). regcomp has no size cap of its
+    // levels on `b*` (this 17-level pattern stays linear). regcomp has no size cap of its
     // own: memory is the bound (REG_ESPACE when the process's limit is reached; the boundary
     // test regex_enomem proves it in a child under RLIMIT_AS). A caller's limit stops it early.
     assert_eq!(code(&("b*".to_string() + &"+".repeat(10)), E), 0, "10 stacked levels compile");
@@ -2131,7 +2131,7 @@ fn s14_10_f_0() {
     assert_eq!(s::wordexp(core::ptr::null(), Some(&mut wx), 0), 5, "a NULL string is an error, not a crash");
 }
 
-/// FZ-2: `Pattern::prefix_matches` (one pass over the string) agrees with `Pattern::matches` on
+/// `Pattern::prefix_matches` (one pass over the string) agrees with `Pattern::matches` on
 /// every prefix that ends at a character boundary, in a byte locale and in UTF-8, for values with
 /// invalid bytes (a prefix is read as text exactly when it is valid text).
 #[test]
@@ -2175,11 +2175,11 @@ const PREFIX_WORK: u64 = 23440;
 const SUFFIX_WORK_2K: u64 = 12012;
 const SUFFIX_WORK_8K: u64 = 48012;
 
-/// FZ-2: the prefix-removal operators were quadratic in the value's length (a long value with a
-/// pattern that fails at every prefix took seconds; a fuzz input ran past libFuzzer's timeout).
+/// Prefix-removal operators stay linear in the value's length, even for patterns that fail at
+/// every prefix.
 #[test]
 fn fz2_prefix_removal_is_linear() {
-    // Trace: no spec clause (an implementation bound: prefix removal is not quadratic in the value; fuzz FZ-2); D-14.5.
+    // Trace: no spec clause (an implementation bound: prefix removal is not quadratic in the value); D-14.5.
     use pat::*;
     let n = 150_000;
     let mut sh = Sh::sample();

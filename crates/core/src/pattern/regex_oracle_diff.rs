@@ -96,7 +96,7 @@ fn search(p: &Prog, cf: i32, loc: &Locale, buf: &[u8], so: usize, eo: usize, ef:
             let opts = Options { not_bol, not_eol, newline_anchor, budget, accel: ACCEL.with(core::cell::Cell::get) };
             let leading = lead.as_ref().is_some_and(|(b, _)| regex::leads_every_match(prog, loc, b));
             let find = |w: &[u8], b: &[u8]| crate::bytes::find_seq(w, b, core::convert::identity);
-            // An end-anchored literal `L$` takes `end_prefilter` (RE-SO-3), as the boundary's
+            // An end-anchored literal `L$` takes `end_prefilter`, as the boundary's
             // compiled block does.
             let end = regex::end_literal(prog, loc).filter(|_| prog.nsub() == 0).map(|mut l| {
                 l.push(b'\n').unwrap();

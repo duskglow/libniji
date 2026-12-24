@@ -1831,7 +1831,7 @@ fn s7_8_f_0() {
     // An empty name searches the default templates with `%N` empty: the first existing path
     // (a directory such as /usr/share/locale/en/LC_MESSAGES/ under LANG=en_US.UTF-8) is not a
     // catalog, EINVAL; with none (LANG unset or C) the search ends with ENOENT. glibc 2.39
-    // answers the same under each (probe, milestone 3; the isolated gate resets LANG).
+    // answers the same under each (probe-settled; isolated runs reset LANG).
     if std::env::var_os("NLSPATH").is_none() {
         let lang = std::env::var("LANG").ok().filter(|l| !l.is_empty()).unwrap_or_else(|| "C".into());
         let short = lang.split(['_', '.', '@']).next().unwrap_or("C").to_string();

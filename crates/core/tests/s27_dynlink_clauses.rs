@@ -8,7 +8,7 @@
 //! libniji's ld.so. A program for behaviour libniji's loader does not have yet carries
 //! PENDING-NIJI: the reference must meet the expectations, libniji's run is reported PENDING and
 //! counted, and it turns into a FAIL the day libniji's run passes (then drop the directive and the
-//! pending assertion here). `s27_dlopen_failures` (DL-16a) and `s27_dlsym_handles` (DL-16b) pass
+//! pending assertion here). `s27_dlopen_failures` and `s27_dlsym_handles` pass
 //! on both.
 
 #![allow(clippy::unwrap_used, missing_docs)]
@@ -110,7 +110,7 @@ clause!(s27_1_g_0, "27.1", "Guarantees", r##"Symbol resolution follows ELF rules
 /// objects, the wrong ELF class, a missing dependency, an undefined symbol under RTLD_NOW, a
 /// missing version, bad modes, RTLD_NOLOAD),
 /// each a NULL handle with the reference's dlerror text. Static TLS exhaustion is checked by
-/// `s27_dlopen_tls_surplus` (s27_3_c_0). Checked on the reference and on libniji's loader (DL-16a).
+/// `s27_dlopen_tls_surplus` (s27_3_c_0). Checked on the reference and on libniji's loader.
 #[test]
 fn s27_1_f_0() {
     let out = conformance(&["s27_dlopen_failures"]);
