@@ -51,12 +51,12 @@ flags and configure probes identical to a single serial run):
     sh cdiff.sh -m <mirror> -k <keyring> -d <debdir> -o <rundir> -j <P> -S 1/2 <pkglist>
     sh merge.sh <rundir> 2 <P>
 
-Each shard `k` builds or reuses `<rundir>/base.tar` safely under lock, configures only packages with
-`index % N == k` (round-robin over the normalised `pkglist`) inside `<rundir>/shard-<k>`, runs `extract.py`, and
-skips `after.sh`. `merge.sh` verifies all `N` shards completed against the same `pkglist`, combines `pkgs/` and
-`probes/` into `<rundir>`, runs `after.sh` (`extract.py --missing`, `diff.py`, `signals.py`, one-time rerun,
-`diff.py --rerun`, `differing.tar`), and runs `diff.py --sides stockA,stockB`, producing outputs identical to a
-single serial run.
+Each shard `k` builds or reuses `<rundir>/base.tar` safely under lock, deduplicates `<pkglist>` by package name
+(keeping the last occurrence in kept-entry order), configures only packages with `index % N == k` (round-robin over
+the deduplicated `pkglist`) inside `<rundir>/shard-<k>`, runs `extract.py`, and skips `after.sh`. `merge.sh` verifies
+all `N` shards completed against the same `pkglist`, combines `pkgs/` and `probes/` into `<rundir>`, runs `after.sh`
+(`extract.py --missing`, `diff.py`, `signals.py`, one-time rerun, `diff.py --rerun`, `differing.tar`), and runs
+`diff.py --sides stockA,stockB`, producing outputs identical to a single serial run.
 
 ## A conftest ended by a signal: one rerun (CDIFF-RERUN-ON-SIGNAL)
 

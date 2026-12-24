@@ -166,5 +166,123 @@ class Rerun(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class DedupAndShard(unittest.TestCase):
+    """Deduplicate package entries (keeping the last occurrence in kept-entry order) before sharding and merging.
+
+    Trace: no spec clause (release tooling).
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="cdiff-dedup-")
+        self.first = os.path.join(self.tmp, "first")
+        self.debs = os.path.join(self.tmp, "debs")
+        self.debs239 = os.path.join(self.tmp, "debs239")
+        os.makedirs(self.debs)
+        os.makedirs(self.debs239)
+        for name in ("libc6_1.deb", "libc-bin_1.deb", "libc6-dev_1.deb", "libc-dev-bin_1.deb"):
+            with open(os.path.join(self.debs, name), "w", encoding="utf-8") as f:
+                f.write("deb\n")
+        for name in ("libc6_2.39-1.deb", "libc-bin_2.39-1.deb", "libc6-dev_2.39-1.deb", "libc-dev-bin_2.39-1.deb"):
+            with open(os.path.join(self.debs239, name), "w", encoding="utf-8") as f:
+                f.write("deb239\n")
+        self.keyring = os.path.join(self.tmp, "keyring.gpg")
+        with open(self.keyring, "w", encoding="utf-8") as f:
+            f.write("key\n")
+        stock = fixture("getcwd.stock.config.log")
+        real_s, real_n = fixture("real.stock.config.log"), fixture("real.niji.config.log")
+        for pkg, logs in (("alpha", same(stock)), ("beta", same(real_s, niji=real_n)),
+                          ("exim4", same(stock)), ("shadow", same(stock))):
+            for s in SIDES:
+                side_tar(os.path.join(self.first, pkg, s + ".tar"), logs[s])
+        self.runner = os.path.join(self.tmp, "fake-pkg.sh")
+        with open(self.runner, "w", encoding="utf-8") as f:
+            f.write(
+                "#!/bin/sh\n"
+                "set -u\n"
+                'printf "%s %s\\n" "$2" "$3" >> "$CDIFF_TEST_CALLS"\n'
+                'mkdir -p "$1/pkgs/$2/out"\n'
+                'cp "$CDIFF_TEST_FIRST/$2/"*.tar "$1/pkgs/$2/out/"\n'
+                'printf "cdiff: source %s got=%s\\ncdiff: configure niji rc=0 files=1\\n" "$2" "$3" > "$1/pkgs/$2/out/status.txt"\n'
+            )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_duplicate_packages_dedup_before_sharding_and_merge(self):
+        pkglist = os.path.join(self.tmp, "stage2.list")
+        # Duplicate entries sit at opposite parities so without dedup they would land in different shards.
+        with open(pkglist, "w", encoding="utf-8") as f:
+            f.write(
+                "# duplicate source packages with different versions\n\n"
+                "exim4 4.98-1\n"
+                "alpha 1.0-1\n"
+                "beta 2.0-1\n"
+                "exim4 4.98-2\n"
+                "shadow 1:4.13-1\n"
+                "shadow 1:4.13-2\n"
+            )
+        expected_list = ["alpha 1.0-1", "beta 2.0-1", "exim4 4.98-2", "shadow 1:4.13-2"]
+
+        r_sharded = os.path.join(self.tmp, "sharded")
+        os.makedirs(r_sharded)
+        with open(os.path.join(r_sharded, "base.tar"), "w", encoding="utf-8") as f:
+            f.write("base\n")
+        sharded_calls = os.path.join(self.tmp, "sharded.calls")
+        open(sharded_calls, "w", encoding="utf-8").close()
+
+        env = dict(os.environ, CDIFF_PKG=self.runner, CDIFF_TEST_FIRST=self.first, CDIFF_TEST_CALLS=sharded_calls)
+        base_args = ["sh", os.path.join(HERE, "cdiff.sh"), "-m", "http://mirror.invalid",
+                     "-k", self.keyring, "-d", self.debs, "-s", self.debs239, "-j", "2"]
+
+        for k in ("0", "1"):
+            r = subprocess.run(base_args + ["-o", r_sharded, "-S", f"{k}/2", pkglist],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            with open(os.path.join(r_sharded, f"shard-{k}", "pkglist.full"), encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), expected_list)
+
+        self.assertEqual(sorted(os.listdir(os.path.join(r_sharded, "shard-0", "pkgs"))), ["alpha", "exim4"])
+        self.assertEqual(sorted(os.listdir(os.path.join(r_sharded, "shard-1", "pkgs"))), ["beta", "shadow"])
+        with open(sharded_calls, encoding="utf-8") as f:
+            called = sorted(f.read().splitlines())
+        self.assertEqual(called, sorted(expected_list))
+
+        m = subprocess.run(["sh", os.path.join(HERE, "merge.sh"), r_sharded, "2", "2"],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
+        self.assertNotIn("duplicate package", m.stdout + m.stderr)
+        self.assertEqual(sorted(os.listdir(os.path.join(r_sharded, "pkgs"))), ["alpha", "beta", "exim4", "shadow"])
+        with open(os.path.join(r_sharded, "pkgs", "exim4", "out", "status.txt"), encoding="utf-8") as f:
+            self.assertIn("got=4.98-2", f.read())
+        with open(os.path.join(r_sharded, "pkgs", "shadow", "out", "status.txt"), encoding="utf-8") as f:
+            self.assertIn("got=1:4.13-2", f.read())
+
+        # Unsharded mode runs the same deduplicated set without configuring older duplicates.
+        r_serial = os.path.join(self.tmp, "serial")
+        os.makedirs(r_serial)
+        with open(os.path.join(r_serial, "base.tar"), "w", encoding="utf-8") as f:
+            f.write("base\n")
+        serial_calls = os.path.join(self.tmp, "serial.calls")
+        open(serial_calls, "w", encoding="utf-8").close()
+        serial_env = dict(env, CDIFF_TEST_CALLS=serial_calls)
+        s = subprocess.run(base_args + ["-o", r_serial, pkglist], env=serial_env, capture_output=True, text=True)
+        self.assertEqual(s.returncode, 0, s.stdout + s.stderr)
+        with open(os.path.join(r_serial, "pkglist"), encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines(), expected_list)
+        with open(serial_calls, encoding="utf-8") as f:
+            self.assertEqual(sorted(f.read().splitlines()), sorted(expected_list))
+        with open(os.path.join(r_sharded, "diff.tsv"), encoding="utf-8") as fs, \
+             open(os.path.join(r_serial, "diff.tsv"), encoding="utf-8") as fr:
+            self.assertEqual(fs.read(), fr.read())
+
+        # merge.sh stays strict if a duplicate package ever appears across shards.
+        shutil.copytree(os.path.join(r_sharded, "shard-0", "pkgs", "alpha"),
+                        os.path.join(r_sharded, "shard-1", "pkgs", "alpha"))
+        m_dup = subprocess.run(["sh", os.path.join(HERE, "merge.sh"), r_sharded, "2", "2"],
+                               env=env, capture_output=True, text=True)
+        self.assertNotEqual(m_dup.returncode, 0)
+        self.assertIn("duplicate package alpha in shard 1", m_dup.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
