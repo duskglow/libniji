@@ -828,9 +828,9 @@ fn s23_4_c_4() {
 
 #[test]
 fn s23_4_f_0() {
-    // No `forbid_threads` here: it is process-wide, and the tests of this file share one process
-    // under `cargo test` (a SIGEV_THREAD timer of another test then lost its notification:
-    // S23-4-C-3-3-LOAD). The two probes below forbid threads in their own child processes.
+    // No `forbid_threads` here: it is process-wide and blocks concurrent `SIGEV_THREAD` tests
+    // sharing the same process under `cargo test`. The two probes below forbid threads in their
+    // own child processes.
     // EINVAL: an unknown clock, notification or signal, a bad time, an unknown timer.
     assert_eq!(timer(99, Some(&SigEvent::new(SIGEV_NONE, 0, 0, 0))), Err(EINVAL));
     assert_eq!(timer(1, Some(&SigEvent::new(99, SIGUSR1, 0, 0))), Err(EINVAL));

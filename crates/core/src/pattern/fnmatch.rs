@@ -499,7 +499,7 @@ impl Bits {
         self.w().get(i / 64).is_some_and(|x| (x >> (i % 64)) & 1 != 0)
     }
     /// The set positions below `n`, in order; a zero word is skipped whole, so a sparse set costs
-    /// its size, not `n` (a run of literal items over a long string was quadratic).
+    /// its size rather than `n`, keeping runs of literal items over long strings linear.
     fn ones(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
         self.w().iter().enumerate().filter(|(_, x)| **x != 0).flat_map(|(k, x)| {
             let mut bits = *x;
@@ -1289,8 +1289,8 @@ fn direct_in<const UTF8: bool>(p: &[u8], s: &[u8], flags: i32, loc: &Locale, mod
         Some(_) => !period_at(q),
     };
     let escapes = flags & NOESCAPE == 0;
-    // A `[` with no `]` after it can never close: it is a literal, decided in O(1) (C1-TRIAGE:
-    // looking for the `]` from every `[` of a long unclosed run was quadratic).
+    // A `[` with no `]` after it can never close: it is a literal, decided in O(1) so a long
+    // unclosed run stays linear.
     // Looked for only when the pattern has a `[` (most patterns have none).
     // `usize::MAX`: not looked for yet; 0: no `]` (a `[` at `pi` is never before it).
     let mut last_close = usize::MAX;

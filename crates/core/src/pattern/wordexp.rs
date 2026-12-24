@@ -1456,8 +1456,7 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             Ok(false)
         };
         let len = v.len();
-        // Prefix removal: one pass over the value tells which prefixes match
-        // (a match per prefix was quadratic in the value's length).
+        // Prefix removal: one pass over the value tells which prefixes match in linear time.
         let prefix_ends = if matches!(op, Op::PrefixShort | Op::PrefixLong) { pat.prefix_matches(v, loc)? } else { None };
         // Suffix removal likewise: one backward pass for all suffixes.
         let suffix_starts = if matches!(op, Op::SuffixShort | Op::SuffixLong) { pat.suffix_matches(v, loc)? } else { None };

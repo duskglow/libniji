@@ -2425,9 +2425,8 @@ c	".into());
     assert_eq!(ran, ["echo a b", "echo c"]);
 }
 
-/// C1-TRIAGE: a pattern that is a long run of unclosed `[` (no `]` anywhere) was rescanned to its end from
-/// every `[` while compiling (quadratic), and matching it walked every string position for every item. The
-/// wordexp fuzz targets timed out on such patterns (built from expanded values, compiled over and over).
+/// Compiling and matching a long run of unclosed `[` (with no `]` anywhere) stays linear in the
+/// pattern length rather than rescanning to the end from every `[`.
 #[test]
 fn c1_unclosed_bracket_run_is_linear_to_compile() {
     // Trace: no spec clause (internal compile cost; fnmatch results unchanged); D-14.5.

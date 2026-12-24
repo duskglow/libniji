@@ -64,6 +64,5 @@ fn backref_budget_bounds_time_on_pinned_fuzz_inputs() {
 /// (`regex::BUDGET_PER_FAILURE` units per failure), so a call that ends is bounded by it
 /// deterministically, and wall time cannot show a regression in what the budget charges (uncharged
 /// work is invisible to a counter). This only stops a call that never returns: 60 s per call before
-/// the load scale (x2..x10), against 7-9 s for the worst input before the fix in a release build
-/// and well under 1 s after it. Do not tighten it.
+/// the load scale (x2..x10), well above honest runs so load cannot trip it. Do not tighten it.
 const BOUND_SECS: u64 = 60;

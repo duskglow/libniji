@@ -1563,10 +1563,9 @@ impl Built {
     }
 }
 
-/// The first word of a serialised program ("Lrx5": derived tables, the byte-class map and the
-/// predecessor section included). Bumped from "Lrx3" when the fixed byte-class section was added
-/// (D-14.12), from "Lrx4" for the predecessor section (D-14.16); a block never outlives the
-/// process, so a format bump costs nothing.
+/// The first word of a serialised program ("Lrx5"): includes derived tables, the fixed
+/// byte-class section (D-14.12), and the predecessor section (D-14.16). A block never outlives
+/// the process, so format versions are internal.
 const MAGIC: u32 = 0x3578_724c;
 /// The most nodes a program gets a predecessor section for (the lazy DFA's node cap).
 pub(crate) const PRED_CAP: usize = super::dfa::NODE_CAP;

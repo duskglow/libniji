@@ -1618,11 +1618,9 @@ impl Fast<'_, '_> {
 }
 
 impl State<'_, '_> {
-    /// The parts to grow after `d` overflowed: `d`, and each of threads, buckets and best slots
-    /// that some frontier has half filled. They tend to fill together (a pattern with
-    /// back-references needed 29 reruns growing one part at a time, and timed out in the fuzzer);
-    /// growing only the parts in use keeps the memory near the need (growing all of them ran a
-    /// pattern with many states out of memory).
+    /// The parts to grow after `d` overflowed: `d`, and each of threads, buckets, and best slots
+    /// that some frontier has half filled. Growing active parts together avoids repeated single-part
+    /// reruns on back-reference patterns while keeping memory proportional to demand.
     fn widen(&self, d: Dim) -> Dim {
         let (mut threads, mut buckets, mut bests) = match d {
             Dim::Threads => (true, false, false),
