@@ -1,4 +1,4 @@
-/* Class machine: the unwinder linked into a static program (D-22.21, THREAD-FORCED-UNWIND-STATIC).
+/* Class machine: the unwinder linked into a static program (D-22.21).
  *
  * `niji_machine_unwind_force` and `niji_machine_unwind_get_cfa` return the addresses of
  * `_Unwind_ForcedUnwind` and `_Unwind_GetCFA` (Itanium C++ ABI §1.3) as the program links them,
@@ -11,7 +11,7 @@
  * by a C++ runtime or by `-fexceptions` cleanups) resolves them, and one that does not (a C
  * program without unwind cleanups) gets 0 and links no unwinder because of them.
  * Called only by the exit of a thread (`crate::cancel`), never at start-up. Plain `.text.<name>`
- * sections: the link editor places `.text.unlikely.*` ahead of the hot group (TEXT-PREFIX). */
+ * sections so the link editor does not place `.text.unlikely.*` ahead of the hot group. */
 	.section .text.niji_machine_unwind_force,"ax",@progbits
 	.globl niji_machine_unwind_force
 	.hidden niji_machine_unwind_force

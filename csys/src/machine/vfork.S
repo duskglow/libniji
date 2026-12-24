@@ -1,4 +1,4 @@
-/* Class machine: vfork (spec §18.2; D-18.1, owner ruling #410, VFORK-CLONE-VM). Status: approved.
+/* Class machine: vfork (spec §18.2; D-18.1).
  *
  * vfork() is SYS_vfork, which is clone(CLONE_VM | CLONE_VFORK | SIGCHLD): the child shares the
  * caller's memory (no page-table copy, the parent's pages stay writable) and the caller is

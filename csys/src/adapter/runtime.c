@@ -1,4 +1,4 @@
-/* Class adapter, runtime (phase 4; spec §1.1, §1.3, §1.4): what the process runtime needs from C.
+/* Class adapter, runtime (spec §1.1, §1.3, §1.4): what the process runtime needs from C.
  *
  * 1. The startup data objects C programs name. Several names share one object (`environ`,
  *    `__environ` and `_environ`; `program_invocation_name` and `__progname_full`;
@@ -61,7 +61,7 @@ __attribute__((weak)) void rust_eh_personality(void) { return; }
  * a static program's start runs (a dynamic program's come from its dynamic section, DT_PREINIT_ARRAY,
  * DT_INIT_ARRAY, DT_FINI_ARRAY, DT_INIT and DT_FINI, run by the loader). Hidden, so they are resolved
  * when the object is linked: to the program's markers in a static link, to 0 in libc.so.6, which then
- * carries no dynamic symbol, relocation or start-up lookup for them (LIBC-INIT-ARRAY-REFS). */
+ * carries no dynamic symbol, relocation or start-up lookup for them. */
 extern void (*__preinit_array_start[])(void) __attribute__((weak, visibility("hidden")));
 extern void (*__preinit_array_end[])(void) __attribute__((weak, visibility("hidden")));
 extern void (*__init_array_start[])(void) __attribute__((weak, visibility("hidden")));
@@ -113,7 +113,7 @@ extern const char __ehdr_start[] __attribute__((weak, visibility("hidden")));
 
 /* The start (`__ehdr_start`) and end (`_end`) of this object's image and the addresses the four
  * calls above reach (each through this object's GOT in libc.so.6), in one call:
- * `caller_alloc::decide_route` asks whether the family resolves outside the image (ruling #7583).
+ * `caller_alloc::decide_route` asks whether the family resolves outside the image.
  * `volatile`: each store takes its address from a general register, loaded by a `mov` from the
  * GOT that the linker relaxes to a `lea` in a static program (D-X.140: libc.a leaves no `.got`).
  * Plain stores let the compiler pair the six addresses into vector loads straight from the GOT

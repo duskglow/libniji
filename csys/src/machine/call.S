@@ -1,4 +1,4 @@
-/* Class machine: call code at an address (owner decision OD-C1): ELF constructors and entry points
+/* Class machine: call code at an address: ELF constructors and entry points
  * in ld.so. niji_machine_callN(fn, args...) tail-calls fn with the arguments shifted down. */
 	.section .text.niji_machine_call0,"ax",@progbits
 	.globl niji_machine_call0

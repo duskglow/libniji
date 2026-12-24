@@ -1,4 +1,4 @@
-/* Class machine: user-context switch (spec §21.2; D-21.2, D-21.3, D-21.5). Status: approved.
+/* Class machine: user-context switch (spec §21.2; D-21.2, D-21.3, D-21.5).
  *
  * ucontext_t offsets (spec/abi/layouts.tsv): uc_link 8, gregs at 40 (R8 0, R9 1, R12 4,
  * R13 5, R14 6, R15 7, RDI 8, RSI 9, RBP 10, RBX 11, RDX 12, RAX 13, RCX 14, RSP 15, RIP 16,
@@ -23,7 +23,7 @@
  * signal frame's interrupted SSP instead (D-21.7). Every resume jumps to RIP (a `ret` would have
  * no matching shadow-stack entry). Without a shadow stack none of this runs.
  *
- * setcontext and swapcontext never block the library's internal signal (32, D-20.1, OD-8):
+ * setcontext and swapcontext never block the library's internal signal (32, D-20.1):
  * they install a copy of the context's mask with its bit cleared.
  *
  * makecontext's argument placement is Rust's (niji_boundary::context); it resumes the new
@@ -95,7 +95,7 @@ niji_machine_getcontext:
 niji_machine_setcontext:
 	pushq %rdi
 	movq 0x128(%rdi), %rax		/* a copy of the mask without the library's internal */
-	btrq $31, %rax			/* signal 32, which is never blocked (D-20.1, OD-8) */
+	btrq $31, %rax			/* signal 32, which is never blocked (D-20.1) */
 	pushq %rax
 	movq %rsp, %rsi			/* rt_sigprocmask(SIG_SETMASK, &copy, NULL, 8) */
 	xorl %edx, %edx

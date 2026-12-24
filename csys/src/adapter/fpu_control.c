@@ -5,7 +5,7 @@
  * `__fpu_control` then links (its definition satisfies the start-up reader in `runtime.c`, so
  * this member stays out). A dynamic program's definition interposes on this
  * one, and the start-up hook (`runtime.rs`, `start()`) applies it; a static program's is ignored,
- * as glibc ignores it (probe-settled, #812).
+ * matching glibc's observed behaviour.
  *
  * Defined only in the shipped products (NIJI_RUNTIME): in test builds the host C library owns
  * the name. */

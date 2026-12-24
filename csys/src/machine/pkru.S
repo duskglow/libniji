@@ -1,4 +1,4 @@
-/* Class machine: PKRU read and write (owner decision OD-C1). Callers check CPUID.7:ECX.OSPKE. */
+/* Class machine: PKRU read and write. Callers check CPUID.7:ECX.OSPKE. */
 	.section .text.niji_machine_rdpkru,"ax",@progbits
 	.globl niji_machine_rdpkru
 	.type niji_machine_rdpkru, @function

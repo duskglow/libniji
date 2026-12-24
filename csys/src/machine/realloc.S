@@ -1,4 +1,4 @@
-/* Class machine: libc.a's `realloc` (STATIC-MALLOC-REALLOC-KEY, ruling #7583, owner #10296).
+/* Class machine: libc.a's `realloc` shim.
  *
  * A static program's allocation route is decided by its link. `cargo xtask so` assembles this file
  * as a member of its own (`niji-realloc.o`, never part of libc.so.6) after moving the library's

@@ -1,4 +1,4 @@
-/* The notes of the start files (CRT-START-FILES, GitHub #27), included by csys/src/machine/entry.S
+/* Start-file ELF notes (GitHub #27), included by csys/src/machine/entry.S
  * (crt1.o, Scrt1.o, rcrt1.o, gcrt1.o, grcrt1.o), crti.S and crtn.S. Not a source of its own: the C
  * layer's archive takes only csys/src, and nothing assembles this file alone.
  *

@@ -1,4 +1,4 @@
-/* pldd (UTIL-TZSELECT-PLDD, spec §31.13, D-31.35): lists the shared objects loaded into a running process, those
+/* pldd (spec §31.13, D-31.35): lists the shared objects loaded into a running process, those
  * loaded with dlopen included, linked dynamically like zdump.
  *
  * Mechanism (D-31.35), from documented interfaces only: the target's tasks are attached with PTRACE_SEIZE and
@@ -10,7 +10,7 @@
  * pread on /proc/PID/mem. The target's memory is untrusted: every read may fail, the walk stops after MAX_OBJECTS
  * entries and a name is cut at PATH_MAX bytes, so a corrupt or cyclic list ends the listing instead of the program.
  *
- * Output and errors as probed against the reference (handoff/UTIL-TZSELECT-PLDD.md): `<pid>:\t<program>` then one
+ * Output and errors match black-box probes of the reference: `<pid>:\t<program>` then one
  * name per line, exit 0; a process without the rendezvous (a static program) prints nothing, exit 1. */
 #define _GNU_SOURCE
 #include <dirent.h>

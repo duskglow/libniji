@@ -1,4 +1,4 @@
-/* Class nonshared: the `at_quick_exit` member of libc_nonshared.a (DL-LIBC-NONSHARED, D-27.28).
+/* Class nonshared: the `at_quick_exit` member of libc_nonshared.a (D-27.28).
  *
  * Like `atexit` (atexit.c): linked into the caller's module, hidden, it registers the handler
  * with libc.so.6's `__cxa_at_quick_exit` (GLIBC_2.10) tagged with the module's `__dso_handle`,

@@ -1,4 +1,4 @@
-/* Class machine: the interpreter's names for tools (VALGRIND-LDSO-SYMBOLS, GitHub issue #13).
+/* Class machine: the interpreter's names for tools (GitHub issue #13).
  *
  * Valgrind (3.24, amd64) refuses to start a program unless it finds functions named `strcmp` and
  * `strlen` among the symbols of the object whose soname is ld-linux-x86-64.so.2: its message reads

@@ -1,27 +1,15 @@
-/* Class machine: the profiling start object, the content of niji-gcrt1.o (spec §28.1,
- * GCRT1-START). A `-pg` program links it instead of niji-crt1.o: the same _start (entry.S),
- * plus __gmon_start__, which starts profiling over the executable's text and has gmon.out
- * written at exit, as the compiler driver's gcrt1.o does with glibc.
+/* Class machine: profiling start object niji-gcrt1.o (spec §28.1). Linked by `-pg` instead of
+ * niji-crt1.o: provides _start (entry.S) plus __gmon_start__, which starts profiling over the
+ * executable's text (__executable_start.._etext) from .preinit_array (before constructors) and
+ * registers _mcleanup with atexit (so return from main and exit write gmon.out or
+ * $GMON_OUT_PREFIX.<pid>; _exit and fatal signals do not).
  *
- * Probe-settled against glibc 2.39 (GCRT1-START, 2026-10-23):
- * - the profiled range is the executable's text, __executable_start up to the end of text
- *   (_etext, rounded up to 4 bytes by monstartup);
- * - profiling starts before the program's own constructors (an arc out of a constructor is
- *   recorded), so the hook is in .preinit_array, which runs before every .init_array entry;
- * - gmon.out is written by _mcleanup, registered with atexit: on return from main and on
- *   exit, not on _exit or a fatal signal; a forked child that exits writes its own (the same
- *   name, or $GMON_OUT_PREFIX.<pid>, which secure mode ignores: _mcleanup reads it with
- *   secure_getenv);
- * - a -pg executable defines __gmon_start__ (global, text).
+ * __gmon_start__ is idempotent so a repeated call from crti.o does not register _mcleanup
+ * twice. Calls go through the GOT (linker-relaxed in static links); reserved names __monstartup
+ * and _etext avoid colliding with program symbols.
  *
- * __gmon_start__ runs its work once: an object that calls it again (a toolchain's crti.o
- * calls __gmon_start__ when defined) does not register _mcleanup twice. The calls go through
- * the GOT, as in entry.S, and the linker relaxes them in a static link. The reserved names
- * __monstartup and _etext keep a program's own monstartup or etext from being taken.
- *
- * Assembled with -DNIJI_STATIC_PIE it is niji-grcrt1.o (installed as grcrt1.o; SL-CRT), the
- * start object the compiler driver links for `-pg -static-pie`: rcrt1's relocating _start
- * (entry.S) and the same hook, which runs from .preinit_array after the relocation. */
+ * Assembled with -DNIJI_STATIC_PIE this produces niji-grcrt1.o (grcrt1.o) for `-pg -static-pie`:
+ * rcrt1's relocating _start plus the same .preinit_array hook running after relocation. */
 /* Outside csys/src on purpose: crates/boundary/build.rs archives every source under csys/src,
  * and no archive may carry _start or this .preinit_array entry. */
 #include "../src/machine/entry.S"

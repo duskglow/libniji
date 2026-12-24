@@ -1,5 +1,4 @@
-/* Class machine: thread start on a new stack (D-22.9), and the cancellation window (D-22.11).
- * Status: approved (thread start); the window is the system-call form D-22.11 describes. */
+/* Class machine: thread start on a new stack (D-22.9) and the cancellation window (D-22.11). */
 	.section .text.niji_machine_clone3_run,"ax",@progbits
 
 /* long niji_machine_clone3_run(const void *args, long size, void (*entry)(uintptr_t), uintptr_t arg)
@@ -95,13 +94,11 @@ niji_machine_clone3_thread:
  * (D-2.7) then unwinds out of a blocking call a signal handler interrupted.
  *
  * long niji_machine_syscall_cancel4(const uint32_t *word, long nr, long a, long b, long c, long d)
- * The same for system calls of at most four arguments (CANCEL-FAST, D-22.11): every argument
- * arrives in a register, so the caller needs no stack arguments. Both entries move the word's
- * address to %r11 (clobbered by `syscall` anyway) and the arguments to the kernel's registers
- * BEFORE the window: the window itself, shared by both, is only the load of the word, the test
- * and the `syscall` instruction. A request arriving before the load is seen by the load; one
- * arriving between the load and the `syscall` instruction (or while the kernel restarts it) is
- * redirected by the handler; both as before the split. */
+ * Same for syscalls of at most four arguments (D-22.11): all arguments arrive in registers, so
+ * callers need no stack arguments. Both entries move `word` into %r11 (clobbered by `syscall`)
+ * and load kernel argument registers before entering the shared window (word load, test, and
+ * `syscall`). Requests arriving before the load are observed by the load; requests arriving
+ * between the load and `syscall` (or during restart) are redirected by the signal handler. */
 	.section .text.niji_machine_syscall_cancel,"ax",@progbits
 	.globl niji_machine_syscall_cancel
 	.hidden niji_machine_syscall_cancel
@@ -109,8 +106,8 @@ niji_machine_clone3_thread:
 	.globl niji_machine_syscall_cancel4
 	.hidden niji_machine_syscall_cancel4
 	.type niji_machine_syscall_cancel4, @function
-/* The window itself, entered by `call` from the direct points (machine/points.S, CANCEL-FAST-2)
- * with the word's address in %r11 and the system call already in the kernel's registers. */
+/* Shared cancellation window entered by `call` from machine/points.S with `word` in %r11 and
+ * syscall arguments already in the kernel registers. */
 	.globl niji_machine_cancel_window
 	.hidden niji_machine_cancel_window
 	.p2align 6

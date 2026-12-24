@@ -1,5 +1,5 @@
 /*
- * ldd (UTIL-4, spec §31.3, plan/utilities.md §4, D-31.7): lists the shared objects each operand needs through
+ * ldd (spec §31.3, plan/utilities.md §4, D-31.7): lists the shared objects each operand needs through
  * libniji's loader in trace mode (LD_TRACE_LOADED_OBJECTS, D-27.16), so ldd and the loader cannot disagree. ldd
  * never runs the operand's code or another interpreter: it reads the ELF headers itself, answers static programs
  * and objects with no DT_NEEDED alone, and starts only libniji's loader (LDD_RTLD) on the rest. `-v` reads each
@@ -269,7 +269,7 @@ static int one(const char *file, int verbose) {
         static struct listed l[256];
         size_t nl = out ? parse_list(out, n, l, 256) : 0;
         /* The loader's listing as it is: the loader prints the interpreter's line only when a listed object
-           needs the interpreter (D-27.16 as amended by DL-TRACE-INTERP). */
+           needs the interpreter (D-27.16). */
         if (out) fwrite(out, 1, n, stdout);
         if (rc == 0 && verbose) {
             int header = 0;

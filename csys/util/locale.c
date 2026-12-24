@@ -1,4 +1,4 @@
-/* locale (UTIL-8, spec §31.7, plan/utilities.md §4): a thin front end over setlocale and nl_langinfo.
+/* locale (spec §31.7, plan/utilities.md §4): a thin front end over setlocale and nl_langinfo.
  *
  * Without operands it lists the locale environment; a keyword or category operand prints item values
  * (`-k` adds `keyword=`, `-c` the category name); `-a` lists the available locales (`-v` with their
