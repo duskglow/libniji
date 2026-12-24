@@ -1,5 +1,5 @@
 //! Category *allocator*: the process heap and `unsafe impl GlobalAlloc`, delegating every
-//! decision to the safe algorithm in `niji_rt::heap` (IP-7).
+//! decision to the safe algorithm in `niji_rt::heap`.
 //!
 //! * [`HEAP`] is the one heap behind the exported `malloc` family and, in the products, Rust's
 //!   global allocator (both allocation domains of D-3.1 meet here unless a C program
@@ -9,7 +9,7 @@
 //!   the metadata views and the zeroing of a released secure block (`conv::secure_zero`,
 //!   D-X.11), the two places this module converts addresses to references.
 //! * The `c_*` functions are the C `malloc` family's way into the heap, through the
-//!   debugging state [`DEBUG`] (`M_PERTURB`, `mcheck`, `mtrace`; D-3.5 as decided in phase 13),
+//!   debugging state [`DEBUG`] (`M_PERTURB`, `mcheck`, `mtrace`; D-3.5),
 //!   whose block accesses ([`BlockMem`]) are this module's third kind of conversion.
 
 use core::alloc::{GlobalAlloc, Layout};
@@ -59,7 +59,7 @@ impl Pages for KernelPages<'_> {
     fn general(&self) -> &Self {
         self
     }
-    // LAYOUT-HOTKEY-INLINE-STABLE: a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
+    // Keep a fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
     #[inline(never)]
     fn map(&self, len: usize, align: usize, _node: Option<u32>) -> Option<usize> {
         // Over-map by the alignment and cut the ends off, so that the range is aligned.
@@ -147,7 +147,7 @@ impl Pages for KernelPages<'_> {
         // D-3.36: advice; `EINVAL` without transparent huge pages leaves the range as it was.
         let _ = raw::madvise(addr, len, i32::try_from(niji_kernel::uapi::MADV_NOHUGEPAGE).unwrap_or(0));
     }
-    // TRACE-NUMA-PIN: out of line, the one entry every node read of the heap passes (`OwnPages`
+    // Out of line: the one entry every node read of the heap passes (`OwnPages`
     // calls it too); the hot-text tracer answers it from its virtual topology
     // (tools/hottext/trace_gdb.py), since the rseq area's `node_id` has no entry of its own.
     #[inline(never)]
@@ -276,10 +276,9 @@ fn map_aligned_exactly(head: usize, len: usize, align: usize) -> Option<usize> {
 const EXACT_ROUNDS: usize = 8;
 /// Bound on a round's blockers: `(align + head + len) / (head + len)` rounded up (one more than
 /// it places): 2 for a whole segment, 5 for a first segment's [`Pages::map_room`], 9 for a later
-/// segment's (metadata and 8 slabs, 2304 KiB, HEAP-SECOND-NODE-MAP); a gap needing more is not
-/// blocked. At 8 a later segment found no aligned range under an address-space limit, and the
-/// heap fell back to mapping per request: find over 200000 entries needed 2560 KiB more
-/// (HEAP-FIND-DEPTH-NEED, D-3.25).
+/// segment's (metadata and 8 slabs, 2304 KiB); a gap needing more is not blocked. A bound of 8
+/// leaves a later segment without an aligned range under an address-space limit, forcing
+/// per-request mappings (D-3.25).
 const EXACT_BLOCKERS: usize = 9;
 
 /// `len` bytes mapped with `prot` at exactly `start`, never replacing a mapping.
@@ -506,14 +505,13 @@ pub fn obstack_handler() -> usize {
     crate::data::obstack_alloc_failed_handler.load(core::sync::atomic::Ordering::Relaxed).expose_provenance()
 }
 
-/// The default `obstack_alloc_failed_handler`: report and exit with `obstack_exit_failure`.
-/// (`exit` runs no `atexit` handlers until phase 4.)
+/// The default `obstack_alloc_failed_handler`: report and terminate with `obstack_exit_failure`.
 pub extern "C" fn default_obstack_failure() {
     let _ = CSys.write(Fd::STDERR, niji_legacy::obstack::EXHAUSTED);
     CSys.exit_group(crate::data::obstack_exit_failure.load(core::sync::atomic::Ordering::Relaxed))
 }
 
-/// Rust's global allocator in the libresolv product (LIBRESOLV-OWN-CODE): the caller allocator
+/// Rust's global allocator in the libresolv product: the caller allocator
 /// (`malloc` through the symbol), so libresolv.so.2 holds no heap of its own. Blocks are at most
 /// 16-aligned (`malloc`'s alignment); a larger alignment fails (null), which the fallible
 /// containers report as `ENOMEM`.
@@ -552,7 +550,7 @@ unsafe impl GlobalAlloc for LibresolvAlloc {
 }
 
 /// Rust's global allocator in the products (`#[global_allocator]` is set by the product
-/// crate, phase 4): the same heap, with sizes and alignments from `Layout`.
+/// crate): the same heap, with sizes and alignments from `Layout`.
 pub struct Niji;
 
 // UNSAFE(allocator): implementing `GlobalAlloc` is the allocator category itself.
@@ -578,13 +576,13 @@ unsafe impl GlobalAlloc for Niji {
         }
     }
 
-    // UNSAFE(allocator): the trait's provided method, overridden (HEAP-CUTS C2).
+    // UNSAFE(allocator): the trait's provided method, overridden.
     #[allow(unsafe_code)]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         core::ptr::with_exposed_provenance_mut(rust_alloc_zeroed(A, layout.size(), layout.align()))
     }
 
-    // UNSAFE(allocator): the trait's provided method, overridden (HEAP-CUTS C2).
+    // UNSAFE(allocator): the trait's provided method, overridden.
     #[allow(unsafe_code)]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         core::ptr::with_exposed_provenance_mut(rust_realloc(A, ptr.expose_provenance(), layout.size(), layout.align(), new_size))
@@ -593,9 +591,9 @@ unsafe impl GlobalAlloc for Niji {
 
 // ------------------------------------------------------------------------------ internal routing
 //
-// Ruling #7583 (D-X.156): when a program, an `LD_PRELOAD` library or a tool replaces the malloc
+// D-X.156: when a program, an `LD_PRELOAD` library or a tool replaces the malloc
 // family, the library's own allocations at most `ALIGN`-aligned go through the replacement.
-// INTERNAL-ALLOC-ROUTING-3: the ordinary path makes no test of its own for it. One word,
+// The ordinary path makes no test of its own for it. One word,
 // `RESERVE_LAST`, carries it, read only where the paths already made a test:
 // * in the release and resize paths it is the reserve's bound: the largest offset from the
 //   reserve's base sent to the reserve's branch. `usize::MAX` (routed) sends every block they
@@ -614,8 +612,8 @@ unsafe impl GlobalAlloc for Niji {
 // `RESERVE - 8`) and no byte past it. `route_internal` (in `early_init`) and `open_own_fast` (in
 // `thread::init_initial`) are the only writers; both run at most once, on the initial thread,
 // before any other thread exists.
-// A static program's route is decided by its link (ruling #7583, owner #10296: keyed on
-// `realloc`, STATIC-MALLOC-REALLOC-KEY): the word starts at `caller_alloc::REALLOC_OWN_ADDR`,
+// A static program's route is decided by its link (D-X.156, keyed on `realloc`):
+// the word starts at `caller_alloc::REALLOC_OWN_ADDR`,
 // with no arithmetic on it (rustc 1.99 drops an offset outside the symbol's object from a constant
 // initialiser: `&SYM - 1` became `&SYM`, and LLVM may treat such an offset as poison). libc.a
 // defines `realloc` only in a member of its own, a `jmp` to the library's `realloc` that also
@@ -700,10 +698,10 @@ fn own_fast_open() -> bool {
 }
 
 /// [`RESERVE_LAST`] as a plain read, not an atomic load, so the paths' tests take it as a memory
-/// operand (owner ruling #7708).
+/// operand (D-X.156).
 #[inline(always)]
 fn reserve_last() -> usize {
-    // UNSAFE(process-flag): a write-once routing bound and gate, read without an atomic (#7708).
+    // UNSAFE(process-flag): a write-once routing bound and gate, read without an atomic.
     #[allow(unsafe_code)]
     // UNSAFE(process-flag) SAFETY: `route_internal` and `open_own_fast` are the only writers of
     // `RESERVE_LAST`; each runs at most once, on the initial thread (`early_init`,
@@ -850,7 +848,7 @@ pub fn rust_dealloc_private(addr: usize, size: usize) {
     }
 }
 
-/// [`libniji`]'s `realloc` (HEAP-CUTS C2): the live block at `addr`, allocated with `size` bytes
+/// [`libniji`]'s `realloc`: the live block at `addr`, allocated with `size` bytes
 /// at `align`, resized to `new_size` (> 0) bytes; its new address, or 0 without memory (the
 /// block is then unchanged). A heap block at the heap's own alignment goes through
 /// [`Heap::resize`], so a growth inside its size class stays in place and a large block moves by
@@ -891,9 +889,9 @@ const RESERVE: usize = 64 << 10;
 /// the top lowers it, and the whole reserve is free again when no block is live. Never used
 /// while the heap serves. Static, never mapped at first use: it is there for the moment a
 /// mapping fails (D-X.249).
-/// Page-aligned (STARTUP-DATA-PAGE-ALIGN): start-up code addresses its head, which then takes one page
-/// wherever the objects ahead of it in `.lbss` end (it straddled two pages at an offset of 0xc18). The
-/// alignment costs at most 4 KiB of zero-filled address space, no file bytes.
+/// Page-aligned: start-up code addresses its head, so it stays within one page regardless of
+/// where preceding objects in `.lbss` end. The alignment costs at most 4 KiB of zero-filled
+/// address space, no file bytes.
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);
@@ -951,8 +949,8 @@ fn reserve_free(addr: usize, size: usize) -> bool {
 // ------------------------------------------------------------------------------ the C family
 
 niji_kernel::phase! { startup(heap);
-    /// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5 as decided
-    /// in phase 13): `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
+    /// The C `malloc` family's debugging state (`niji_legacy::malloc_debug`; D-3.5):
+    /// `M_PERTURB`, `mcheck`, `mtrace`. In the products (feature `export`) libniji's
     /// heap serves the process from its start, so the state starts as `VIRGIN` and `mcheck` can
     /// succeed before the first allocation; in a test build the host's allocator served the
     /// process first, so it is always too late there. A test build (`selftest` without `runtime`:
@@ -968,7 +966,7 @@ niji_kernel::phase! { startup(heap);
     );
 }
 
-/// The test builds' switch for `M_PERTURB` (FREE-POISON-TESTS): decimal, as `MALLOC_PERTURB_`.
+/// The test builds' switch for `M_PERTURB`: decimal, as `MALLOC_PERTURB_`.
 /// The test runner sets it so that every test poisons the blocks it frees and a read after
 /// `free` sees the fill byte on every host, instead of whatever a reuse left there. Its own name,
 /// not `MALLOC_PERTURB_`, so that the host's allocator (cargo, rustc) does not perturb too.
@@ -977,7 +975,7 @@ pub const TEST_PERTURB: &[u8] = b"NIJI_TEST_MALLOC_PERTURB";
 /// [`Debug::begin`] for the debugging paths; in a test build the first one takes its settings
 /// from the environment ([`malloc_debug::ENVIRON`]).
 /// In the products (which never set `ENVIRON`) it is [`Debug::begin`] itself, so the
-/// environment step is not compiled into them (FREE-POISON-TESTS-8: `hot_text_products`).
+/// environment step is not compiled into them (`hot_text_products`).
 #[inline(always)]
 fn begin(allocating: bool) -> u32 {
     let f = DEBUG.begin(allocating);
@@ -1069,9 +1067,9 @@ fn zero_fresh(addr: usize, len: usize) {
         }
         return;
     }
-    // Larger blocks: the fill kernel `memset` uses (WL-HOT-MAKE: make callocs 4 KiB per
-    // target, where the inlined slice fill took about twice the kernel's instructions; below
-    // ZERO_INLINE the inlined fill is cheaper than the kernel call).
+    // Larger blocks use the `memset` fill kernel (the inlined slice fill takes roughly twice
+    // the kernel's instructions at 4 KiB; below `ZERO_INLINE` the inlined fill is cheaper than
+    // the kernel call).
     // UNSAFE(slice): a fresh heap block is zeroed.
     #[allow(unsafe_code)]
     // SAFETY: the heap hands a live block of at least `len` bytes at a nonzero address, which
@@ -1081,8 +1079,8 @@ fn zero_fresh(addr: usize, len: usize) {
     }
 }
 
-/// `realloc`'s move: the copy kernel `memcpy` uses (REALLOC-CHAIN: the generic slice copy took
-/// 226 instructions for a 128-byte block, about two thirds of a growing move).
+/// `realloc`'s move: uses the `memcpy` copy kernel rather than the generic slice copy, avoiding
+/// byte-loop overhead on growing moves.
 fn copy_blocks(from: usize, to: usize, len: usize) {
     // UNSAFE(slice): bytes move between two heap blocks.
     #[allow(unsafe_code)]
@@ -1104,7 +1102,7 @@ pub(crate) fn c_malloc(_a: Alloc<'_>, n: usize) -> KResult<usize> {
     with_own_ctx(|c| malloc_compat::malloc(c, n))
 }
 
-/// `malloc`'s entry point (TARC-ALLOC): the heap's fast path inline, everything else (the
+/// `malloc`'s entry point: the heap's fast path inline, everything else (the
 /// debugging state, the slow path, `ENOMEM`) in [`malloc_general`], which the export tail-calls,
 /// so the fast path keeps no stack frame (two of a warm `malloc`'s instructions; tar -c makes
 /// about four `malloc` calls per file). The same result as `ret::null(c_malloc(n))`.
@@ -1132,7 +1130,7 @@ fn malloc_general(n: usize) -> *mut core::ffi::c_void {
     crate::ret::null(KernelPages::with(|pages| HEAP.alloc_slow_cached(A, &CSys, pages, n, ALIGN, cache)).map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
-/// `free`'s entry point (TARC-ALLOC): `free(NULL)` and the heap's fast path inline, the rest in
+/// `free`'s entry point: `free(NULL)` and the heap's fast path inline, the rest in
 /// [`free_general`], tail-called, so neither keeps a stack frame (tar -c: eleven `free(NULL)`
 /// and four real frees per file). The same effect as `checked("free", c_free(p))`.
 #[inline(always)]
@@ -1174,14 +1172,14 @@ pub(crate) fn c_realloc(_a: Alloc<'_>, p: usize, n: usize) -> Result<KResult<usi
         return debug_realloc(p, n);
     }
     // `realloc(NULL, n)` is `malloc(n)` (s3_1_c_3_1): taken here, before the resize path's
-    // larger frame (REALLOC-FUSE; about a fifth of real reallocs).
+    // larger frame (about a fifth of real reallocs).
     if p == 0 {
         return Ok(with_own_ctx(|c| malloc_compat::malloc(c, n)));
     }
     with_own_ctx(|c| malloc_compat::realloc(c, p, n, copy_blocks))
 }
 
-/// The first test of the resize path for `realloc(p, n)` (REALLOC-FUSE, REALLOC-ONE-LOOKUP):
+/// The first test of the resize path for `realloc(p, n)`:
 /// [`Fit::Same`] returns `p` itself (a live small block of the thread's current slab whose
 /// class still fits `n`), [`Fit::Held`] goes to [`c_realloc_held`] with the block already
 /// found. Inlined into the export, so that the in-place case returns before the frame the rest
@@ -1216,8 +1214,8 @@ pub(crate) fn c_reallocarray(_a: Alloc<'_>, p: usize, k: usize, n: usize) -> Res
 #[inline(always)]
 pub(crate) fn c_free(p: usize) -> Result<(), Misuse> {
     // `free(NULL)` does nothing in every debugging mode too (`debug_free` returns before any
-    // check or trace), so it returns before the debugging word is read (MALLOC-FAST; about half
-    // of the `free` calls of `ls -lR`).
+    // check or trace), so it returns before the debugging word is read (about half of the
+    // `free` calls of `ls -lR`).
     if p == 0 {
         return Ok(());
     }
@@ -1292,10 +1290,9 @@ pub(crate) fn c_usable_size(p: usize) -> Result<usize, Misuse> {
     with_ctx_internal(|c| malloc_compat::usable_size(c, p))
 }
 
-/// The text naming the caller in a trace line (`MALLOC_TRACE`), when tracing. The buffer exists
-/// only then (HEAP-FOREIGN-TB-SPEED): zeroing and moving 256 bytes on every call through the
-/// debugging paths was about 45% of a foreign thread's `malloc`/`free` pair (every operation of
-/// a process the runtime did not start comes here, `FOREIGN`).
+/// The text naming the caller in a trace line (`MALLOC_TRACE`), when tracing. Allocated only
+/// when `TRACE` is set so foreign threads (`FOREIGN`) do not pay to zero and move a 256-byte
+/// buffer on every non-tracing call.
 struct Caller {
     buf: Option<[u8; 256]>,
     len: usize,
@@ -1407,10 +1404,10 @@ fn debug_free(p: usize) -> Result<(), Misuse> {
 /// is [`malloc_debug::FOREIGN`] alone, D-X.60): what `Debug::alloc` does with those flags, the
 /// heap's allocation (zeroed for `calloc`), with the calling thread's cache word found once
 /// ([`foreign::ForeignPages`]) instead of at each read the heap makes (each a registry probe
-/// through [`KernelPages`]), and without the steps of the debugging that is off
-/// (HEAP-FOREIGN-PAIR). Out of line and cold: `debug_alloc` runs at start-up (the first
-/// allocation clears `VIRGIN`), and inlined there the route grew it past its start-up layout
-/// window (WINDOW-BIN-BYTES); `debug_alloc` gains only the test and the call.
+/// through [`KernelPages`]), and without the steps of the debugging that is off. Out of line
+/// and cold: `debug_alloc` runs at start-up (the first allocation clears `VIRGIN`), so inlining
+/// this route would grow it past its start-up layout window (WINDOW-BIN-BYTES); `debug_alloc`
+/// pays only the test and the call.
 #[cold]
 #[inline(never)]
 fn foreign_alloc(n: usize, align: usize, zero: bool) -> KResult<usize> {
@@ -1542,8 +1539,8 @@ pub fn perturb_from_start(tunable: Option<u8>) {
 /// `niji.malloc.keep_large_bytes` and `niji.malloc.handover_large_bytes` (D-3.13; a secure
 /// process keeps the defaults) and answers
 /// `glibc.malloc.perturb` for [`perturb_from_start`]. Cold and out of line, so a process
-/// without `GLIBC_TUNABLES` pays one test for both: a second reader inlined into
-/// `runtime::start` cost every start an out-of-line environment scan (HEAP-RELEASE-EMPTY-3).
+/// without `GLIBC_TUNABLES` pays one test for both instead of a second environment scan
+/// inlined into `runtime::start`.
 #[cold]
 #[inline(never)]
 pub fn tunables_from_start(value: usize, secure: bool) -> Option<u8> {
@@ -1703,8 +1700,7 @@ impl<'id> Pages for OwnPages<'id> {
     }
     #[inline(always)]
     fn cache_word(&self) -> usize {
-        // HEAP-CUTS2 C4: one `%fs`-relative load (plan S2 category tb-field); the block is
-        // libniji's (see the type).
+        // One `%fs`-relative load (thread-block field); the block is libniji's (see the type).
         crate::tb::read::<crate::tb::HeapCache>()
     }
     #[inline(always)]
