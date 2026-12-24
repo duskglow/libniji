@@ -47,8 +47,7 @@ impl Entry {
     }
 }
 
-/// The entries a [`Table`] holds without an allocation (a table of more takes one: no limit
-/// but memory, CONFIG-TABLES-GROWTH).
+/// The entries a [`Table`] holds without an allocation (a table of more allocates on the heap).
 pub const INLINE_ENTRIES: usize = 32;
 
 /// A policy table (longest prefix wins).

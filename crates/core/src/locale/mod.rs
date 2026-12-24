@@ -45,8 +45,8 @@ impl ItemTable {
     }
 }
 
-/// One category's item table: the built-in locales' pointer-free records (no dynamic relocations,
-/// LOCALE-ITEMS-RELOC), or `Item`s built from a compiled category. Private to this module:
+/// One category's item table: the built-in locales' pointer-free records (no dynamic
+/// relocations), or `Item`s built from a compiled category. Private to this module:
 /// outside it a table is an [`ItemTable`].
 #[derive(Clone, Copy, Debug)]
 enum Tab {
@@ -134,14 +134,14 @@ pub struct Locale {
     collation: Collation,
     /// The `LC_CTYPE` codeset's charmap, when it is not a built-in encoding (D-6.8).
     charmap: Option<&'static crate::charmap::Charmap>,
-    /// Decoded once when the locale is built (LV-1), so the hot paths read fields: the
+    /// Decoded once when the locale is built, so the hot paths read fields: the
     /// `LC_CTYPE` encoding (with its charmap attached) and `MB_CUR_MAX`.
     encoding: crate::text::Encoding,
     mb_cur_max: u8,
     /// `LC_NUMERIC`'s radix, thousands separator and grouping (NUL stripped), decoded when the
-    /// category is set (LV-1); the other derived facts are in `tables` ([`facts`]).
+    /// category is set; the other derived facts are in `tables` ([`facts`]).
     numeric: facts::Numeric,
-    /// The item tables of this locale's categories (LV-3, D-7.13): set for the built-in locales
+    /// The item tables of this locale's categories (D-7.13): set for the built-in locales
     /// and when the locale is interned ([`view::LocaleView::new`]); until then `None` and the
     /// reads parse the category files per call.
     tables: Option<&'static Tables>,
@@ -174,7 +174,7 @@ static C_SET: Tables = Tables { cats: C_CATS, facts: facts::At::known(facts::Fac
 static C_UTF8_SET: Tables = Tables { cats: C_UTF8_CATS, facts: facts::At::known(facts::Facts::C_UTF8) };
 
 /// The index of the first NUL in `b` (`b.len()` if none): eight bytes at a time, as the names
-/// of `strftime` are a handful of bytes each (LV-4). The lowest flagged byte of the word test is
+/// of `strftime` are a handful of bytes each. The lowest flagged byte of the word test is
 /// exact (a borrow can only flag bytes above a real zero byte).
 #[inline]
 pub(crate) fn nul_at(b: &[u8]) -> usize {
@@ -301,7 +301,7 @@ impl Locale {
     }
 
     /// `nl_langinfo` item `index` of category `cat` (D-7.10); an unknown item is `""`. Reads the
-    /// category's item table when it has one (LV-3), else [`Locale::item_parsed`].
+    /// category's item table when it has one, else [`Locale::item_parsed`].
     /// Private to the locale module: a fact a hot path needs is a [`facts`] field; other code
     /// reads an item through a [`Key`] ([`Locale::langinfo`]).
     #[inline]
@@ -474,7 +474,7 @@ impl Locale {
     }
 
     /// `strcoll`'s decision at the first bytes `x` and `y` after a shared `prefix` where two C
-    /// strings differ (or both end), when that settles it (STRCOLL-3; see
+    /// strings differ (or both end), when that settles it (see
     /// [`collate::decide_first`]): `None` where [`Self::compare_stream`] must go on.
     #[inline]
     pub fn decide_first(&self, prefix: &[u8], x: u8, y: u8) -> Option<core::cmp::Ordering> {
@@ -484,7 +484,7 @@ impl Locale {
         }
     }
 
-    /// [`Self::decide_first`] with the prefix's test made by the caller (STRCOLL-4; see
+    /// [`Self::decide_first`] with the prefix's test made by the caller (see
     /// [`collate::decide_first_flag`]): `high` is whether a shared byte or `x` is non-ASCII.
     #[inline]
     pub fn decide_first_flag(&self, high: bool, x: u8, y: u8) -> Option<core::cmp::Ordering> {
@@ -510,7 +510,7 @@ impl Locale {
     /// Compare `wchar_t` strings as `wcscoll` does in this locale.
     ///
     /// By code point the texts are read only up to the first difference (slice order: a proper
-    /// prefix first; TEXT-CURSOR); collation rules weigh the whole texts, so they are read to
+    /// prefix first); collation rules weigh the whole texts, so they are read to
     /// their ends first. Inline, so the code-point compare runs in the caller's frame.
     #[inline]
     pub fn compare_wide(&self, a: &mut impl Held<Unit = i32>, b: &mut impl Held<Unit = i32>) -> core::cmp::Ordering {
@@ -528,7 +528,7 @@ impl Locale {
         }
     }
 
-    /// The `strxfrm` key of `s` in one pass (STRXFRM-EN): its leading bytes into `out`, as many
+    /// The `strxfrm` key of `s` in one pass: its leading bytes into `out`, as many
     /// as fit (perhaps one byte more, past the length); returns the key's length, or `None`
     /// (nothing written) when the one-pass engine cannot run - then use [`Self::xfrm_bytes`].
     pub fn xfrm_bytes_into(&self, s: &[u8], out: &mut [u8]) -> Option<usize> {
@@ -644,8 +644,8 @@ pub const ARCHIVE: &[u8] = b"/usr/lib/locale/locale-archive";
 pub const ALIAS_FILE: &[u8] = b"/usr/share/locale/locale.alias";
 
 /// The built-in locale named `name` and the name it reports, if it is one.
-// LAYOUT-HOTKEY-INLINE-STABLE-4: always inlined into its callers, so it has no hot-text key a libm growth
-// could kill; a fixed boundary cost about 25 instructions per setlocale(LC_CTYPE, "POSIX") (wl_percall).
+// Always inlined into callers so it carries no hot-text key and avoids call overhead on
+// `setlocale(LC_CTYPE, "POSIX")`.
 #[inline(always)]
 pub fn builtin(name: &'static [u8]) -> Option<(Data, &'static [u8])> {
     match name {
@@ -658,7 +658,7 @@ pub fn builtin(name: &'static [u8]) -> Option<(Data, &'static [u8])> {
 /// The name a category selected by `name` reports: `"POSIX"` reports `"C"` (the same built-in
 /// locale, [`builtin`]); every other name reports itself. `setlocale` compares this, not the name
 /// as given, with the current name, so asking again for the locale a category already has is a
-/// no-op whichever of the two built-in names is used (s7_2_c_4; SETLOCALE-POSIX-ATTR).
+/// no-op whichever of the two built-in names is used (s7_2_c_4).
 #[inline(always)]
 pub fn reported(name: &[u8]) -> &[u8] {
     if name == b"POSIX" { C_NAME } else { name }
@@ -716,8 +716,8 @@ impl Looked {
 
     /// Category `cat` straight from the record once [`Looked::held`]: the answer [`find_named`]
     /// gives then (the archive is consulted first and its record decides a category it holds), without
-    /// parsing the name and walking the search again for each of the twelve categories
-    /// (LOCALE-ARCHIVE-LOAD-COST). `None`: not settled, or the record does not hold a usable `cat`
+    /// parsing the name and walking the search again for each of the twelve categories.
+    /// `None`: not settled, or the record does not hold a usable `cat`
     /// (the caller then takes the full search).
     fn settled_category(&self, cat: Cat) -> Option<Data> {
         let Some((Some(record), Some(true))) = self.record else { return None };
@@ -744,8 +744,7 @@ impl FindCache {
 /// candidates, most specific first, each in every `LOCPATH` directory and then the default
 /// directory. The first place that holds the category decides: its codeset must be the requested
 /// one, or the category is not found. Only when the name is not found is it looked up in the
-/// alias file, and its value searched the same way (owner ruling 2026-10-11: as the reference
-/// does).
+/// alias file, and its value searched the same way (matching the reference).
 pub fn find(src: &impl Source, cat: Cat, requested: &'static [u8]) -> Option<Data> {
     find_cached(src, cat, requested, &mut FindCache::default())
 }
@@ -779,8 +778,7 @@ pub fn find_cached(src: &impl Source, cat: Cat, requested: &'static [u8], cache:
 }
 
 /// Category `cat` of the locale named `target` (no alias), with the archive's answer for `target`
-/// kept in `looked`. `target` is [`name::acceptable`] (the caller checks it once per selection,
-/// SETLOCALE-5).
+/// kept in `looked`. `target` is [`name::acceptable`] (checked once per selection by the caller).
 fn find_named(
     src: &impl Source,
     cat: Cat,
@@ -868,11 +866,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         if !path.join(file).exists() {
-            // Built in a directory of this process's own and renamed into place: under nextest every test is a
-            // process, and two tests compiling into the same directory at once failed in the 5.10 guest
-            // (2026-10-08). The thread id is in the name too: under plain `cargo test` two tests of one process compile the
-            // same locale at once and shared a pid-only directory ("cannot write output files ... File exists", 2026-10-21).
-            // A rename that loses the race leaves the winner's identical locale.
+            // Built in a pid+tid temp directory and renamed into place so parallel test processes
+            // and threads do not race on the same output directory; a losing rename leaves the
+            // winner's identical locale.
             let (lang, charset) = name.split_once('.').unwrap();
             let tmp = dir.join(format!("{name}.tmp.{}.{:?}", std::process::id(), std::thread::current().id()));
             let _ = std::fs::remove_dir_all(&tmp);
@@ -887,7 +883,7 @@ mod tests {
         Category::parse(bytes).unwrap_or_else(|| panic!("{name} {file} parses"))
     }
 
-    /// The old, per-call reads: the oracle for the fields decoded at build (LV-1).
+    /// Per-call reads serving as the oracle for the fields decoded at build.
     fn check(l: &Locale, what: &str) {
         assert_eq!(l.encoding(), Encoding::derive(l), "{what}: encoding");
         assert_eq!(l.mb_cur_max(), l.slow_mb_cur_max(), "{what}: MB_CUR_MAX");
@@ -936,7 +932,7 @@ mod tests {
         assert!(seen_comma && seen_group, "the oracle saw a non-C radix and a grouping");
     }
 
-    /// LV-3: every item of every category, read through the item tables a view builds, equals the
+    /// Every item of every category, read through the item tables a view builds, equals the
     /// read from the category file (`item_parsed`, the oracle), in C, C.UTF-8 and compiled UTF-8,
     /// Latin-1 and EUC-JP locales with all twelve categories from files.
     /// `nul_at` is the first-NUL position for every length, NUL position and trailing content.
@@ -961,8 +957,7 @@ mod tests {
 
     /// The built-in `"C"` and `"C.UTF-8"` item tables equal the repository spec's rows
     /// (`spec/abi/langinfo.tsv`, D-7.10): every recorded row byte for byte (words by value),
-    /// the table lengths per category, and what an unrecorded in-range item answers
-    /// (COLD-TABLE-LOCALE-ITEMS: the equivalence oracle for the table redesign).
+    /// the table lengths per category, and what an unrecorded in-range item answers.
     #[test]
     fn builtin_items_equal_the_spec_rows() {
         const TSV: &str = include_str!("../../../../spec/abi/langinfo.tsv");
@@ -1234,7 +1229,7 @@ mod tests {
         }
     }
 
-    /// no spec clause (D-5.10 as amended by WCTYPE-TRIE-FILE-8: a compiled locale's block is
+    /// no spec clause (D-5.10: a compiled locale's block is
     /// resolved at a set miss, the misses before walk): a block answers by the walk, as a whole
     /// word and per class, and stays unresolved for exactly `after` misses; the next miss
     /// resolves it, and from then on it is a hit. The slots' tables wait for more than the
@@ -1280,7 +1275,7 @@ mod tests {
         0x11_0000 >> 8
     }
 
-    /// no spec clause (D-5.10, WCTYPE-TRIE-FILE-10: a built-in table is all zero bytes, so it
+    /// no spec clause (D-5.10: a built-in table is all zero bytes, so it
     /// stays in `.bss` and start-up never touches it): a built-in table starts with every block
     /// unresolved and resolves a block at its first miss, through `word` and through
     /// `test_miss` (the `isw*` path), to its generated leaf. Every character of the blocks
@@ -1359,9 +1354,9 @@ mod tests {
 
     /// D-7.13: a locale view's wide class tests, case maps and widths equal the per-call reads
     /// (`wclasses`, `wtrans`, `display_width`: the oracle), and so does the masked `is_w`, for
-    /// every code point through U+10FFFF (and 0x110000) and the edge values (PERF-WCTYPE-ENUS: the
+    /// every code point through U+10FFFF (and 0x110000) and the edge values (covering the
     /// inline hit paths of `isw` and `wtrans`), in C, C.UTF-8 and compiled UTF-8,
-    /// Latin-1 and EUC-JP locales. This covers the view's U+0000..U+00FF table (WCTYPE-LOCALE)
+    /// Latin-1 and EUC-JP locales, including the view's U+0000..U+00FF table
     /// against the table walk for all 256 entries, every one-bit mask and mixed masks.
     #[test]
     fn view_equals_the_per_call_reads() {
@@ -1388,7 +1383,7 @@ mod tests {
                 }
                 for (upper, t) in [(true, Trans::Upper), (false, Trans::Lower)] {
                     let want = ctype::wtrans(c, t, l);
-                    // Twice: the first call fills the Latin-1 cache, the second reads it (WL-REGRESS-2).
+                    // Twice: the first call fills the Latin-1 cache, the second reads it.
                     assert_eq!(v.wtrans(c, upper), want, "{what}: wtrans {c:#x} {upper}");
                     assert_eq!(v.wtrans(c, upper), want, "{what}: wtrans {c:#x} {upper} (cached)");
                     mapped += usize::from(want != c);

@@ -1,4 +1,4 @@
-//! Back-reference searches seed threads only at bytes a match can begin with (BACKREF-COST; spec
+//! Back-reference searches seed threads only at bytes a match can begin with (spec
 //! §14.9 regexec leftmost-longest, D-14.4): the answers must be those of seeding at every position,
 //! including case-folded first bytes (REG_ICASE), newline anchors (REG_NEWLINE), patterns that can
 //! match empty (seeded everywhere) and multibyte subjects.
@@ -17,7 +17,7 @@ fn span(pat: &[u8], cflags: i32, subject: &[u8], loc: &Locale) -> Option<(usize,
 /// D-14.4; `no spec clause` of its own (a work cut: answers as seeding at every position).
 #[test]
 fn backref_seeds_only_where_a_match_begins() {
-    // D-14.4 (no spec clause): BACKREF-COST work cut.
+    // D-14.4 (no spec clause): first-byte thread seeding.
     let c = Locale::C;
     // §14.9: leftmost match, its group repeated after '@'.
     assert_eq!(span(br"\(b[a-z]*\)@\1", 0, b"xx bob@bob yy", &c), Some((3, 10)));
@@ -48,7 +48,7 @@ fn groups(pat: &[u8], subject: &[u8]) -> Found {
 /// whole (a thread's captures are copied in full when it is added to a frontier).
 #[test]
 fn backref_threads_keep_every_capture() {
-    // D-14.4 (no spec clause): BACKREF-COST work cut; the copy of captures must be complete.
+    // D-14.4 (no spec clause): complete capture copy during seeding.
     assert_eq!(groups(br"\(a\)\(b\)\(c\)\3\2\1", b"abccba"), Some((0, 6, vec![(0, 1), (1, 2), (2, 3)])));
     assert_eq!(groups(br"x\(a*\)\(b*\)\2\1", b"yxaabbbbaa"), Some((1, 10, vec![(2, 4), (4, 6)])));
     assert_eq!(groups(br"\(a\)\(b\)\(c\)\(d\)\4\3\2\1", b"zabcddcba"), Some((1, 9, vec![(1, 2), (2, 3), (3, 4), (4, 5)])));

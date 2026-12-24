@@ -39,8 +39,7 @@ fn s22_n_1() {
 
 /// §22 Notes (s22_n_1) and the other placeholders (D-27.9, design §16; no spec clause names
 /// libdl/librt/libutil/libanl): a program linked with `-lpthread -ldl -lrt -lutil -lanl` links and
-/// runs statically; linked dynamically against `libc.so.6` it links and needs each placeholder
-/// (it cannot run before libniji's loader, DL-14).
+/// runs statically; linked dynamically against `libc.so.6` it links and needs each placeholder.
 #[test]
 fn s22_n_1_placeholders_link() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -207,7 +206,7 @@ fn s22_3_c_1() {
 /// §22.3 Contract: In the **asynchronous** mode, the target acts at any instruction. Only async-cancel-safe code may run with this enabled.
 #[test]
 fn s22_3_c_2() {
-    // Asynchronous requests act at the next safe point outside libniji code (owner ruling, D-22.11).
+    // Asynchronous requests act at the next safe point outside libniji code (D-22.11).
     conformance(&["s22_cancel"]);
 }
 /// §22.3 Contract: **Cancellation state** may be disabled, in which case requests stay pending.
@@ -259,7 +258,7 @@ fn s22_4_c_4() {
 fn s22_4_c_5() {
     // `s22_past_deadline`: every timed wait (mutex, mtx, condition variable, cnd, rwlock read and
     // write, semaphore, timed join) given a deadline already past, a negative tv_sec included:
-    // ETIMEDOUT at once when contended, success when free (TIMED-WAIT-PAST-DEADLINE).
+    // ETIMEDOUT at once when contended, success when free.
     conformance(&["s22_sync", "s22_past_deadline"]);
 }
 /// §22.4 Contract: **Static initialization:** `PTHREAD_MUTEX_INITIALIZER` (all zero bytes) and the `_NP` initializers for the other types.
@@ -291,7 +290,7 @@ fn s22_5_c_1_1() {
 /// old binaries. `conformance/c/s22_compat_condvar.c` drives the translations behind those versions
 /// (`niji_compat_pthread_cond_*`, on the old one-word object) across libniji's threads: signal
 /// hands each item to one consumer, broadcast releases every waiter, timedwait meets its deadline,
-/// destroy zeroes the word; a lost wakeup hangs the program until its alarm fails it (LG-3, D-22.13).
+/// destroy zeroes the word; a lost wakeup hangs the program until its alarm fails it (D-22.13).
 #[test]
 fn s22_5_c_1_2() {
     conformance(&["s22_compat_condvar"]);

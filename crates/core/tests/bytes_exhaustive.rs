@@ -117,7 +117,7 @@ fn text_compare_and_sequence_search() {
 
 #[test]
 fn ascii_folded_compare_equals_the_per_byte_fold() {
-    // Clauses: s4_3_c_1 (PJ-23): the eight-byte path gives compare_text_by's answer for a fold that
+    // Clauses: s4_3_c_1: the eight-byte path gives compare_text_by's answer for a fold that
     // is ASCII's on 0..127, at every length, every position of a difference, and both cases of
     // every byte, including the neighbours of the letter ranges and bytes of 128 and more (which
     // a non-identity fold maps elsewhere).

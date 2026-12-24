@@ -344,7 +344,7 @@ pub fn compare_text_by<T: Unit>(a: &[T], b: &[T], fold: impl Fn(T) -> T) -> Orde
 }
 
 /// [`compare_text_by`] on bytes, for a `fold` that maps every ASCII byte (0…127) as
-/// [`u8::to_ascii_lowercase`] does (the caller checks: `ctype::ascii_case`, PJ-23). Eight bytes
+/// [`u8::to_ascii_lowercase`] does (the caller checks `ctype::ascii_case`). Eight bytes
 /// at a time: equal words are skipped, and words of ASCII bytes are folded with arithmetic; a
 /// word that differs and holds a byte of 128 or more goes through `fold` byte by byte, as does
 /// the tail. The answer is [`compare_text_by`]'s.

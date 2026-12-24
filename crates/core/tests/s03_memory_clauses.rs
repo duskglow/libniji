@@ -16,7 +16,7 @@
 //!
 //! Pending: `alloca` (§3.4: a compiler builtin, D-3.8, with no library behaviour to test).
 
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -491,7 +491,7 @@ fn s3_2_c_1() {
     assert_eq!(m::mallopt(-2, 0), 1, "M_TOP_PAD");
     assert_eq!(m::mallopt(-8, 4), 1, "M_ARENA_MAX");
     assert_eq!(m::mallopt(-6, 0xA5), 1, "M_PERTURB");
-    // D-3.4 (#412): every parameter is accepted as glibc does; only M_MXFAST outside 0..=160 is refused.
+    // D-3.4: every parameter is accepted as glibc does; only M_MXFAST outside 0..=160 is refused.
     assert_eq!(m::mallopt(-4, 0), 1, "M_MMAP_MAX");
     assert_eq!(m::mallopt(1, 64), 1, "M_MXFAST in range");
     assert_eq!(m::mallopt(1, 161), 0, "M_MXFAST above 160");
@@ -590,7 +590,7 @@ fn d3_33_keep_empty_tunable_at_start() {
 /// `mallopt` wins over the test runner's switch.
 #[test]
 fn s3_2_c_1_perturb_holds_released_blocks() {
-    // Clauses: s3_2_c_1 (D-3.4; the quarantine, FREE-POISON-TESTS-2).
+    // Clauses: s3_2_c_1 (D-3.4; the quarantine).
     isolated("s3_2_c_1_perturb_holds_released_blocks", || {
         assert_eq!(m::mallopt(-6, 0x5a), 1, "M_PERTURB");
         let p = opaque::malloc(48);

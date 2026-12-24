@@ -6,7 +6,7 @@
 //! [`MbState`] that serialises into the 8-byte ABI `mbstate_t` (D-6.1); the all-zero state is
 //! the initial state.
 //!
-//! Engines that parse or search text read it through a [`Source`] (TEXT-CURSOR, D-4.74): C text
+//! Engines that parse or search text read it through a [`Source`] (D-4.74): C text
 //! read in place, scanf's input, or a slice through the explicit adapter [`Known`].
 
 use crate::locale::Locale;
@@ -52,9 +52,8 @@ impl Encoding {
         loc.encoding()
     }
 
-    /// Work out the encoding of `loc`'s `LC_CTYPE` from its codeset item and attached charmap:
-    /// the validation that [`Encoding::of`] used to repeat on every call. The locale runs it
-    /// once, when it is built (LV-1).
+    /// Derive the encoding of `loc`'s `LC_CTYPE` from its codeset item and attached charmap.
+    /// Run once when the locale is built so [`Encoding::of`] can return the cached value.
     pub(crate) fn derive(loc: &Locale) -> Encoding {
         match loc.ctype() {
             crate::locale::Ctype::C => Encoding::Ascii,
@@ -175,7 +174,7 @@ fn utf8_valid_next(acc: u32, have: u8, need_total: u8, b: u8) -> bool {
 }
 
 /// One UTF-8 character from the initial state, read from `next(0)`, `next(1)`, ... and decoded
-/// in the same pass (MB-K2; AUD-FIX gathered the bytes first and then ran [`decode`] over them):
+/// in the same pass (avoiding buffering bytes first and calling [`decode`] separately):
 /// the answer and the state [`decode`] gives for the bytes a growing window would hold. It reads
 /// the lead byte, then continuation bytes until the character is complete, up to and including
 /// the first byte that proves it invalid (the terminator included), or until `next` returns
@@ -496,7 +495,7 @@ pub fn mbs_to_wcs<W: TryFrom<u32> + Copy>(state: &mut MbState, input: &[u8], out
     r
 }
 
-/// The common characters of [`mbs_to_wcs`] without the general decoder (STRXFRM-3): from the
+/// The common characters of [`mbs_to_wcs`] without the general decoder: from the
 /// initial state in a UTF-8 or ASCII locale, bytes 0x01..=0x7F (eight at a time when the next
 /// eight all are and the output has room for them) and, in UTF-8, well-formed two-byte
 /// characters (lead 0xC2..=0xDF, as [`decode`] accepts them). Each is a complete character from
@@ -684,7 +683,7 @@ mod tests {
 
     #[test]
     fn k_mbs_lane_equals_the_decoder_loop() {
-        // Trace: STRXFRM-3 (the mbs_to_wcs lane: eight-byte ASCII runs and two-byte UTF-8).
+        // Trace: no spec clause (the mbs_to_wcs lane: eight-byte ASCII runs and two-byte UTF-8).
         let pieces: [&[u8]; 9] = [b"abcdefgh", b"x", b"\xc3\xa9", b"\xe2\x82\xac", b"\x80", b"\xc3", b"\xc1\x81", b"\0", b"\xf0\x9f\x98\x80"];
         let mut inputs: Vec<Vec<u8>> = Vec::new();
         for a in 0..pieces.len() {
@@ -720,7 +719,7 @@ mod tests {
 
     #[test]
     fn k_mbs_lane_every_two_byte_pair_at_every_lane_position() {
-        // Trace: STRXFRM-3 (the lane's two-byte decode). Every (lead, second) byte pair, at each
+        // Trace: no spec clause (the lane's two-byte decode). Every (lead, second) byte pair, at each
         // offset of an eight-byte block (so a lead sits at every lane slot, the last one included),
         // followed by a tail, against the general decoder loop: covers every valid pair and every
         // invalid continuation (0x00..=0xFF, not only 0x80..=0xBF), in a UTF-8 and an ASCII locale.

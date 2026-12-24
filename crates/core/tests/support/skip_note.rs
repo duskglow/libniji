@@ -1,11 +1,11 @@
-//! Run-time skips and measured counts that show (MSGFMT-SILENT-PASS, COST-TEST-COUNTS: [`measured`]). A test whose tool is missing (`cc`, `msgfmt`,
+//! Run-time skips and measured counts ([`measured`]). A test whose tool is missing (`cc`, `msgfmt`,
 //! `gencat`, ...) returns early and passes; libtest hides an `eprintln!` of a passing test, so
 //! that pass said nothing. [`skipped`] writes the line straight to the process's stderr, which
 //! libtest does not capture (`cargo test` shows it in the log), and appends it to the file named
 //! by `NIJI_SKIP_LOG` when that is set (`cargo xtask nextest` sets it, because nextest hides the
 //! output of a passing test, and prints the collected lines after its report).
 //!
-//! The line is `SKIPPED <test set>: <what is missing>` (TEST-SILENT-SKIPS; `cargo xtask affected` counts them): the convention of the namespace tests.
+//! The line is `SKIPPED <test set>: <what is missing>` (`cargo xtask affected` counts them): the convention of the namespace tests.
 //! [`missing`] answers "is this tool absent", and `NIJI_FORCE_NO_TOOLS=msgfmt,gencat` makes it
 //! answer yes for the named tools (no root, no uninstalling), to see the skip path on any host.
 //! A tool that exists is never reported missing unless it is named there.
@@ -31,7 +31,7 @@ pub(crate) fn skipped(msg: &str) {
     note("SKIPPED", msg.strip_prefix("skipped: ").unwrap_or(msg));
 }
 
-/// Record a measured number a cost or count test checks against its bound (COST-TEST-COUNTS): the
+/// Record a measured number a cost or count test checks against its bound: the
 /// line `COUNT <test set>: <msg>` goes where [`skipped`]'s does, so a passing run records the
 /// number (`cargo xtask nextest` prints the collected lines after its report) and a green run
 /// compares with a red one. `msg` names the quantity, the measured value and the bound.
@@ -40,7 +40,7 @@ pub(crate) fn measured(msg: &str) {
 }
 
 /// The test set a line names, from the module path of this file's copy: the module ending in `_products` (one
-/// former products target, now a module of an area binary of niji-products, PRODUCTS-AREA-BINARIES), else the
+/// module of an area binary in niji-products), else the
 /// crate, which is the test binary. A `const fn`, so [`SET`] can key caches and size shards at compile time.
 const fn test_set(path: &'static str) -> &'static str {
     let mut first = None;
@@ -126,7 +126,7 @@ const _: () = assert!(same(test_set("complex_products::skip_note").as_bytes(), b
 const _: () = assert!(same(test_set("core_contracts::skip_note").as_bytes(), b"core_contracts"));
 const _: () = assert!(same(test_set("nscache").as_bytes(), b"nscache"));
 
-/// HOT-TEXT-COUNTS-ON-PASS: a measured value against its upper bound, on a pass as on a failure, in the one
+/// Record a measured value against its upper bound, on a pass as on a failure, in the one
 /// line format the gate summary reads (`cargo xtask nextest` lists a line under 1% headroom as a WARN):
 /// `COUNT <test set>: <test> [<what>]: <value> of <bound> (headroom <n>, <p>%)`, then `; <detail>` when
 /// `detail` is not empty. `<test>` is the running test (libtest names its thread after it), the headroom is
@@ -148,7 +148,7 @@ pub(crate) fn bounded_line(test: &str, what: &str, value: u64, bound: u64, detai
     format!("{test} [{what}]: {value} of {bound} (headroom {room}, {sign}{whole}.{frac:02}%){tail}")
 }
 
-/// [`bounded`] for an exact ratchet: a bound set to the measured count that may only go down (ruling #9998), so a
+/// [`bounded`] for an exact ratchet: a bound set to the measured count that may only go down, so a
 /// value at it is its normal state, not a near edge. At the bound the line ends `(at its ratchet)`, under it
 /// `(<n> under its ratchet: lower the bound to <value>)`; neither carries `(headroom `, so the gate summary does not
 /// WARN them. Over the bound it is [`bounded`]'s line (negative headroom, warned), as the test fails.

@@ -1,4 +1,4 @@
-//! Fused transcoders beside the pivot loop (ICONV-1, D-6.11): UTF-8 straight into UTF-16,
+//! Fused transcoders beside the pivot loop (D-6.11): UTF-8 straight into UTF-16,
 //! UTF-32, UCS-2 and UCS-4 without the per-character codec dispatch and staging of
 //! `Conv::convert`.
 //!
@@ -360,8 +360,8 @@ fn ascii_copy(input: &[u8], out: &mut [u8]) -> usize {
     k
 }
 
-/// The direct tables of a single-byte charmap on either side of a UTF-8 conversion (ICONV-3,
-/// D-6.13): `c` is a `Codec::Charmap` with them; the caller checks the other side is UTF-8.
+/// The direct tables of a single-byte charmap on either side of a UTF-8 conversion
+/// (D-6.13): `c` is a `Codec::Charmap` with them; the caller checks the other side is UTF-8.
 pub(super) fn single_byte(c: Codec) -> Option<&'static SingleByte> {
     match c {
         Codec::Charmap(cm) => cm.0.single_byte(),
@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(a, call(&mut conv(Codec::Utf16(Some(Order::Be)), false, false), text.as_bytes(), cap, &loc, false));
     }
 
-    // ---- ICONV-2: wide source into UTF-8 ----
+    // ---- wide source into UTF-8 ----
 
     /// Unit sequences (code units, not characters) of the wide-source corpus.
     const UNITS: &[&[u32]] = &[
@@ -773,7 +773,7 @@ mod tests {
         }
     }
 
-    // ---- ICONV-3: single-byte charmaps <-> UTF-8 (D-6.13) ----
+    // ---- single-byte charmaps <-> UTF-8 (D-6.13) ----
 
     /// A charmap text from (code point, byte) pairs.
     fn charmap_text(name: &str, pairs: &[(u32, u8)]) -> Vec<u8> {

@@ -48,8 +48,7 @@ pub type Exec<'f> = &'f mut dyn FnMut(KStr<'_>) -> Errno;
 /// error otherwise. The result is the error the search ends with.
 ///
 /// `exec` is generic, not `dyn`: it runs once per `PATH` element, and a concrete closure lets
-/// the caller's exec system call inline into the loop (SMALL-OPEN-ROWS; EXECVP-PATH-2 left
-/// about 62 instructions per element above glibc, part of it this indirect call). `shell`
+/// the caller's exec system call inline into the loop without an indirect call. `shell`
 /// runs at most once per search and stays an [`Exec`].
 pub fn search<E>(name: KStr<'_>, path: Option<&[u8]>, exec: &mut E, mut shell: Option<Exec<'_>>) -> Errno
 where
@@ -71,9 +70,8 @@ where
     }
     let mut eacces = false;
     // One buffer for the whole search, with `name` and its terminator placed once at its end:
-    // each candidate is then its element and a `/` written just before the name, in place, and
-    // costs only the element's bytes (a long `PATH` is common: EXECVP-PATH measured a 4 KiB
-    // clear per element, EXECVP-PATH-2 the per-element split, copies and scans of the name).
+    // each candidate writes only its element and a `/` in place before `name`, avoiding per-element
+    // buffer clears and repeated copies of `name` on long `PATH`s.
     let tail = name.with_nul();
     let mut buf = [0u8; PATH_MAX];
     let Some(start) = PATH_MAX.checked_sub(tail.len()) else {

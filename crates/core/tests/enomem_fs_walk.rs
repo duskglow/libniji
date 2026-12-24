@@ -1,4 +1,4 @@
-//! The file-system walkers run out of memory (ENOMEM-FS-WALK-2, on the ALLOC-FAIL-INJECT hook).
+//! Tests file-system walkers under allocation failure via the `failinject` hook.
 //!
 //! For each walker the test fails the 1st, 2nd, 3rd ... allocation the call makes (the hook,
 //! `niji_boundary::selftest::failinject`, fails one chosen allocation of the calling thread's
@@ -11,10 +11,9 @@
 //! any injection must succeed with the COMPLETE result.
 //!
 //! The hook reaches only global-allocator allocations (`niji::mem` collections,
-//! `try_reserve`), not the caller-owned `malloc` family, the C heap, `KernelPages` or `OLD_HEAP`
-//! (coordinator #2101/#2102). A walker none of whose allocations is reachable has nothing to
-//! inject: the test then prints "NOT TESTABLE YET: <walker>" and passes (an ENOMEM path on the C
-//! heap needs a product-code hook, which needs an owner ruling).
+//! `try_reserve`), not the caller-owned `malloc` family, the C heap, `KernelPages` or `OLD_HEAP`.
+//! A walker none of whose allocations is reachable has nothing to inject: the test then prints
+//! "NOT TESTABLE YET: <walker>" and passes (C-heap injection requires a separate product hook).
 //!
 //! The scratch tree is built by the test; names are compared in sorted order or as counts
 //! (no file-system dependence). `nftw` is compared by its number of callbacks.
@@ -89,8 +88,7 @@ fn sweep(walker: &str, mut attempt: impl FnMut() -> Verdict) -> String {
     // `uordblks` is process-wide. With the exports interposed (the suite's second pass) every
     // thread's Rust allocations are libniji heap blocks, so an allocation by libtest's main thread
     // (its bookkeeping right after it starts this test's thread) can land between `before` and
-    // `after` and look like a leak of the call (ENOMEM-REALPATH-INTERMITTENT: +32 and +1024 bytes
-    // at allocation 1 on a loaded 2-node host). A window that another thread's allocator call
+    // `after` and look like a leak of the call. A window that another thread's allocator call
     // overlapped is not judged: the same `n` is measured again (`disturbed`). The
     // per-thread checks need no such care.
     let mut disturbed = 0u64;

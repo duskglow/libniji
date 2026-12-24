@@ -1,6 +1,5 @@
 //! The privileged paths of the network, namespace, host-id and login-record interfaces, tested
-//! without root (plan next-batch-1024, USERNS-PRIV-PATHS). Phases 10 and 11 left these "untested
-//! for lack of privilege": a successful `bindresvport` bind to a reserved port,
+//! without root via user namespaces: a successful `bindresvport` bind to a reserved port,
 //! `unshare`/`setns` into real namespaces, `login`/`logout`/`logwtmp` writing the system `utmp`
 //! and `wtmp`, and `sethostid`'s success inside and `EPERM`/`EACCES` outside a namespace.
 //!

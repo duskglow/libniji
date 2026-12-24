@@ -31,7 +31,7 @@ fn root() -> PathBuf {
 /// pool slots (keyed by address, D-4.30) however many tests load it. Leaking a fresh copy per
 /// test filled the pool under `cargo test` (one process, many tests) and left later catalogs on
 /// the general path, where the single-pass and first-difference assertions then failed or
-/// covered nothing (STRCOLL-5).
+/// covered nothing.
 fn leak(path: &Path) -> Option<&'static [u8]> {
     static FILES: Mutex<BTreeMap<PathBuf, &'static [u8]>> = Mutex::new(BTreeMap::new());
     let mut files = FILES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -306,7 +306,7 @@ fn ascii_names(seed: u64) -> Vec<Vec<u8>> {
     v
 }
 
-/// The one-pass key ([`collate::key_each`], STRXFRM-EN), checking the indexes it puts.
+/// The one-pass key ([`collate::key_each`]), checking the indexes it puts.
 fn key_each<T: collate::Text>(c: &Collate, s: T) -> Vec<u32> {
     let mut v = Vec::new();
     let n = collate::key_each(c, s, |i, u| {
@@ -334,7 +334,7 @@ fn key_bytes(c: &Collate, s: &[u8]) -> Vec<u32> {
 
 #[test]
 fn one_pass_key_equals_the_lazy_key_in_every_rules_locale() {
-    // Clauses: s4_4_c_0 (D-4.18; STRXFRM-EN: strxfrm builds the key in one pass).
+    // Clauses: s4_4_c_0 (D-4.18: strxfrm builds the key in one pass).
     // Backward levels (fr_CA), position rules, contractions (cs_CZ "ch", hu_HU, da_DK), Thai
     // (th_TH) and strings past the 32 inline elements: unit for unit the lazy key's output.
     for name in ["en_US.UTF-8", "de_DE.ISO-8859-1", "cs_CZ.UTF-8", "da_DK.UTF-8", "hu_HU.UTF-8", "fr_CA.UTF-8", "th_TH.UTF-8"] {
@@ -419,7 +419,7 @@ fn single_pass_orders_every_pair_it_decides_as_the_keys_do() {
                     }
                     None => assert!(x != y, "{name}: identical {sx:?} not decided"),
                 }
-                // The decision at the first differing bytes (STRCOLL-3) agrees where it decides.
+                // The decision at the first differing bytes agrees where it decides.
                 let (p, q) = (x.get(n).copied().unwrap_or(0), y.get(n).copied().unwrap_or(0));
                 if let Some(o) = collate::decide_first(&c, &x[..n], p, q) {
                     assert_eq!(Some(o), whole, "{name}: {sx:?} vs {sy:?} decided first");
@@ -446,7 +446,7 @@ fn single_pass_orders_every_pair_it_decides_as_the_keys_do() {
 
 #[test]
 fn first_difference_decision_matches_the_keys_on_random_pairs() {
-    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37 as amended by STRCOLL-3).
+    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37).
     // Random pairs with a shared prefix and different tails (letters, digits, punctuation,
     // contraction starts, non-ASCII bytes), both orders and identical strings: wherever the
     // decision at the first differing bytes answers, it is the keys' order.
@@ -486,7 +486,7 @@ fn first_difference_decision_matches_the_keys_on_random_pairs() {
 
 #[test]
 fn first_difference_decision_after_every_one_byte_prefix_matches_the_keys() {
-    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37 as amended by STRCOLL-4: the rank table and the flag).
+    // Clauses: s4_4_c_0, s4_3_g_0 (D-4.37: the rank table and the flag).
     // Every one-byte shared prefix (each ASCII contraction start, each non-ASCII and invalid
     // byte) and a few whole non-ASCII characters, then every pair of differing bytes from a set
     // (letters that start or end contractions, digits, punctuation, the terminator): wherever
@@ -559,7 +559,7 @@ fn fold_inputs() -> Vec<Vec<u8>> {
 
 #[test]
 fn ascii_case_flag_and_fast_folding_match_the_tables() {
-    // Clauses: s5_3_c_0, s4_3_c_1 (PJ-23): the flag holds exactly when the byte and wide maps of
+    // Clauses: s5_3_c_0, s4_3_c_1: the flag holds exactly when the byte and wide maps of
     // 0..127 are ASCII's, and the fast paths it enables give the table answers.
     use niji::ctype::{self, Trans};
     use niji::locale::file::Cat;
@@ -668,7 +668,7 @@ fn private_archive(test_locales: &Path) -> Option<&'static [u8]> {
     Some(a)
 }
 
-/// The layout of the reference probes (D-7.21; the setlocale name table of LOCALE-PER-DIR-LOAD):
+/// The layout of the reference probes (D-7.21):
 /// an archive holding `en_US.utf8`, and directories in the default path and in two others.
 fn probe_layout() -> Option<MemFiles> {
     use niji::locale::file::Cat;
@@ -736,7 +736,7 @@ fn search_order_follows_the_reference() {
 
 #[test]
 fn find_cached_answers_every_category_as_find() {
-    // Clauses: s7_1_c_0 (SETLOCALE-START): one cache shared by the twelve categories of a name, in
+    // Clauses: s7_1_c_0: one cache shared by the twelve categories of a name, in
     // either order, gives `find`'s answer for each, and settles on the archive's record for a name
     // the archive holds.
     use niji::locale::file::Cat;
@@ -756,7 +756,7 @@ fn find_cached_answers_every_category_as_find() {
         }
     }
     assert!(settled, "en_US.UTF-8 settles on its archive record");
-    // LOCALE-ARCHIVE-LOAD-COST: a settled record answers the later categories directly; one whose
+    // A settled record answers the later categories directly; one whose
     // LC_TIME slot is empty (a damaged archive) must still send LC_TIME on to the directories, before
     // and after the record settles, as `find` does.
     let mut damaged = fs.clone();
@@ -783,7 +783,7 @@ fn find_cached_answers_every_category_as_find() {
 
 #[test]
 fn locale_name_found_before_its_alias() {
-    // Clauses: s7_1_c_0, s7_2_c_0 (D-7.7, owner ruling 2026-10-11: follow the reference, which opens
+    // Clauses: s7_1_c_0, s7_2_c_0 (D-7.7: follow the reference, which opens
     // only the archive for en_US.UTF-8 and reads locale.alias only for a name it does not find): a
     // name the archive (or a LOCPATH directory) holds is used as it is even when the alias file maps
     // it elsewhere, and the alias file is not consulted; a name found nowhere resolves through its
@@ -816,7 +816,7 @@ fn locale_name_found_before_its_alias() {
 
 #[test]
 fn ascii_case_run_compare_sees_every_entry() {
-    // Clauses: s5_3_c_0, s4_3_c_1 (SETLOCALE-START): the run compare behind the ASCII case flag
+    // Clauses: s5_3_c_0, s4_3_c_1: the run compare behind the ASCII case flag
     // proves en_US's wide maps ASCII's, refuses tr_TR's, and an expected value changed at any one
     // of the 128 characters is not proven (every entry is compared).
     use niji::locale::table3::Table3;
@@ -851,7 +851,7 @@ fn ascii_case_run_compare_sees_every_entry() {
 
 #[test]
 fn ctype_parse_rejects_a_corrupt_file_at_load() {
-    // Clauses: s7_1_c_0, s5_3_c_0 (Appendix D.1, ruling #3348, COLDSTART-SETLOCALE-FIRST): the
+    // Clauses: s7_1_c_0, s5_3_c_0 (Appendix D.1): the
     // table checks run when the file is loaded (at setlocale or newlocale), not at the first
     // class or case call, so a corrupt LC_CTYPE is rejected when the locale is selected.
     for name in ["en_US.UTF-8", "de_DE.ISO-8859-1", "tr_TR.UTF-8"] {
@@ -925,7 +925,7 @@ fn forged_archive(magic_ok: bool, namehash: u32) -> &'static [u8] {
 #[test]
 fn a_file_that_is_no_locale_file_is_absent_and_reported() {
     // no spec clause (libniji trust boundary: a malformed archive or category file is as the file
-    // absent and reported through `Source::rejected`; TRUSTED-FILES-DESIGN F4-F6).
+    // absent and reported through `Source::rejected`; D-X.254).
     use niji::locale::file::Cat;
     use niji::locale::{ARCHIVE, find};
     let run = |fs: MemFiles| {

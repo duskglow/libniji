@@ -41,7 +41,7 @@ pub struct Flags {
     pub i18n: bool,
 }
 
-/// `INT_MAX`, the largest width or precision a call may use (owner ruling R3).
+/// `INT_MAX`, the largest width or precision a call may use.
 const INT_MAX: usize = 0x7fff_ffff;
 
 /// A field width or precision.
@@ -181,7 +181,7 @@ impl<U: Copy> Units<U> for TryVec<U> {
 }
 
 /// A formatted field before padding: its first [`INLINE_FIELD`] units, inline. It never
-/// allocates (PRINTF-NO-HEAP): past its room it only counts; [`render`] writes such a field
+/// allocates: past its room it only counts; [`render`] writes such a field
 /// straight to the output as it is made when its width is within the room ([`Building`]),
 /// and otherwise a second time ([`Stream`]).
 #[derive(Debug)]
@@ -371,7 +371,7 @@ pub struct Parsed<const N: usize = INLINE_PIECES> {
     /// The class of each argument, by index.
     pub classes: InlineVec<Class, N>,
     /// A width or precision written in the format exceeds `INT_MAX`: rendering fails with
-    /// `EOVERFLOW` before anything is output (owner ruling R3, 2026-10-05).
+    /// `EOVERFLOW` before anything is output.
     pub overflow: bool,
     /// A bounded parse ([`Parsed::bounded`]) stopped where its pieces or classes would no
     /// longer fit inline: the index in the format where the rest begins (the pieces before it
@@ -380,7 +380,7 @@ pub struct Parsed<const N: usize = INLINE_PIECES> {
     /// An argument is named by position (`%n$`, `*m$`) in what was parsed.
     pub positional: bool,
     /// Stop (setting `more`) rather than grow past the inline room: such a parse never
-    /// allocates (PRINTF-NO-HEAP). Only without registered conversions (they may take any
+    /// allocates. Only without registered conversions (they may take any
     /// number of arguments).
     pub bounded: bool,
 }
@@ -953,7 +953,7 @@ pub trait Out<U: Unit> {
     /// The next `n` units of the output, to be written in place of `n` units' worth of
     /// [`Out::put`] calls, when the sink can lend them and all `n` fit; `None` (nothing taken)
     /// otherwise, the caller then [`Out::put`]s its pieces. A renderer that knows its whole
-    /// length writes its pieces into the slice without a call per piece (SPRINTF-CHK-LS).
+    /// length writes its pieces into the slice without a call per piece.
     fn room(&mut self, n: usize) -> Option<&mut [U]> {
         let _ = n;
         None
@@ -1189,9 +1189,9 @@ pub fn render<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>,
 /// (what `%n` counts from): the units output, those before included.
 #[inline]
 pub fn render_from<U: Unit, O: Out<U>, const N: usize>(fmt: &[U], parsed: &Parsed<N>, args: &[Arg], env: &mut dyn Env, out: &mut O, before: usize) -> Result<usize> {
-    // A width or a precision beyond INT_MAX in the format fails the call with EOVERFLOW (owner
-    // ruling R3, 2026-10-05: as the reference does, consistent with the rule for a result beyond
-    // INT_MAX), before anything is output; `*` counts are `int`s and cannot exceed it.
+    // A width or precision beyond INT_MAX in the format fails with EOVERFLOW (matching the
+    // reference, consistent with a result beyond INT_MAX) before any output; `*` counts are
+    // `int`s and cannot exceed it.
     if parsed.overflow {
         return Err(Errno::EOVERFLOW);
     }
@@ -1466,7 +1466,7 @@ struct Long {
 }
 
 /// A field longer than a [`Field`] holds (`l.len` units): [`field`] again, written straight to
-/// `out` with its padding, so that no length of field needs memory (PRINTF-NO-HEAP). The units
+/// `out` with its padding, so no field length needs heap memory. The units
 /// output.
 #[cold]
 #[inline(never)]
@@ -1593,7 +1593,7 @@ pub const INT_FIELD: usize = 32;
 /// The whole field of a right-justified integer conversion (`d i u x X`, no [`F_LEFT`]) of the
 /// argument word `raw`, `width` (at most [`INT_FIELD`]) wide, built backwards at the end of
 /// `buf`: digits, then zero padding and the sign, or the sign and space padding. Returns where
-/// the field starts. One buffer and one write per conversion (PRINTF-LAYERS); the same bytes as
+/// the field starts. One buffer and one write per conversion; the same bytes as
 /// the general path.
 #[inline(always)]
 fn int_field(c: SimpleConv, width: usize, raw: u64, buf: &mut [u8; INT_FIELD]) -> usize {
@@ -1624,8 +1624,7 @@ fn int_field(c: SimpleConv, width: usize, raw: u64, buf: &mut [u8; INT_FIELD]) -
                 let s = signed(raw, u32::from(c.bits));
                 (u64::try_from(s.unsigned_abs()).unwrap_or(u64::MAX), s < 0)
             };
-            // Two digits per division by 100, as `nf::u64_digits` (NEXT-REGRESS: one digit per
-            // division cost ls -l / tar -tv about 1% of their instructions).
+            // Two digits per division by 100, as in `nf::u64_digits`, to halve divisions.
             while v >= 100 {
                 let r = usize::try_from(v % 100).unwrap_or(0) * 2;
                 v /= 100;
@@ -1751,7 +1750,7 @@ fn simple_conv(fmt: &[u8], i: usize) -> core::result::Result<(SimpleConv, usize)
             return Ok((SimpleConv { width, bits: 32, letter, prec: NO_PREC, flags }, j + 1));
         }
     // A `*` width right after the flags (`%*s`, `%-*s`, `%*.*f`): parsed out of line, with no
-    // precision or length scan here (SPRINTF-RENDER).
+    // precision or length scan here.
     if digits == 0 && fmt.get(j) == Some(&b'*') {
         return simple_star(fmt, j + 1, flags);
     }
@@ -1789,8 +1788,7 @@ fn simple_conv(fmt: &[u8], i: usize) -> core::result::Result<(SimpleConv, usize)
 #[inline(never)]
 fn simple_star(fmt: &[u8], mut j: usize, flags: u8) -> core::result::Result<(SimpleConv, usize), ()> {
     let flags = flags | F_STAR;
-    // The letter right after the `*` (ls -l's `%*s` / `%-*s` columns): no precision, length or
-    // floating scan (SPRINTF-RENDER: those cost `%*s` about 40 instructions a parse).
+    // The letter right after the `*` (`%*s` / `%-*s`): skip precision, length, and floating scans.
     if fmt.get(j) != Some(&b'.') && flags & (F_ALT | F_PLUS | F_SPACE) == 0
         && let Some(&letter @ (b's' | b'c' | b'd' | b'i' | b'u' | b'x' | b'X')) = fmt.get(j) {
             return Ok((SimpleConv { width: 0, bits: 32, letter, prec: NO_PREC, flags }, j + 1));
@@ -1912,7 +1910,7 @@ impl SimpleFormat {
     /// For the plan of a format that is literal text around ONE plain `%s` (no width, no flags,
     /// nothing else to convert; tar -tv's `" %s"`): where its `%s` starts and where the text
     /// after it starts. [`render_simple`] would write the text before, the string, the text
-    /// after - the caller may write exactly those (TAR-TV, D-12.21).
+    /// after - the caller may write exactly those (D-12.21).
     pub fn lone_s(&self) -> Option<(usize, usize)> {
         if self.n != 1 || self.kinds != 0 {
             return None;
@@ -1923,7 +1921,7 @@ impl SimpleFormat {
 
     /// The plan of text around one right-justified integer conversion (`d i u x X`, no `-`, a
     /// width of at most [`INT_FIELD`], no `*`) and nothing else to convert (`%02x`, `%jd`): the
-    /// caller may write the text before, [`LoneInt::field`], the text after (PRINTF-LAYERS).
+    /// caller may write the text before, [`LoneInt::field`], the text after.
     pub fn lone_int(&self) -> Option<LoneInt> {
         if self.n != 1 || self.kinds != 0 {
             return None;
@@ -1935,7 +1933,7 @@ impl SimpleFormat {
 
     /// For the plan of text around ONE plain `%c` (no width, no flags, nothing else to convert;
     /// gawk's `"*.*%c"`): where its `%c` starts and where the text after it starts. The caller
-    /// may write the text before, the argument's low byte, the text after (SPRINTF-RENDER).
+    /// may write the text before, the argument's low byte, the text after.
     pub fn lone_c(&self) -> Option<(usize, usize)> {
         if self.n != 1 || self.kinds != 0 {
             return None;
@@ -1946,7 +1944,7 @@ impl SimpleFormat {
 
     /// The plan of text around TWO strings: a plain `%s` and then `%s`, `%Ns`, `%-Ns`, `%*s` or `%-*s` (ls -l's
     /// `"%s %*s "`: the mode column and the link count), nothing else to convert. The caller may write
-    /// the pieces as [`render_simple`] would (SPRINTF-CHK-NLINK).
+    /// the pieces as [`render_simple`] would.
     pub fn pair_s(&self) -> Option<PairS> {
         // Exactly two kept conversions leaves no room for [`F_MORE`], and two `s` leave none for
         // [`F_FLOAT`]: only a `*` width can be among the kinds.
@@ -2018,8 +2016,8 @@ pub enum Planned {
     Unknown,
 }
 
-/// The last two formats a stream printed and what [`simple_into`] made of them (PRINTF-STAR,
-/// D-12.21): a hit costs a length and byte compare instead of the parse (tar -tv prints two
+/// The last two formats a stream printed and what [`simple_into`] made of them
+/// (D-12.21): a hit costs a length and byte compare instead of the parse (tar -tv prints two
 /// formats per member). Keyed on the format's BYTES, never its address alone: a caller may
 /// build formats in a buffer it rewrites. A cache, not state: two caches always compare equal.
 #[derive(Clone, Copy, Debug)]
@@ -2066,7 +2064,7 @@ impl PlanCache {
         if simple { Planned::Simple } else { Planned::General }
     }
 
-    /// [`PlanCache::fill`] without the copy (TAR-TV): on a hit the kept plan itself is lent
+    /// [`PlanCache::fill`] without the copy: on a hit the kept plan itself is lent
     /// (`Some` exactly on [`Planned::Simple`]); a miss parses and keeps the format as `fill` does.
     pub fn route(&mut self, fmt: &[u8]) -> (Planned, Option<&SimpleFormat>) {
         let len = fmt.len();
@@ -2244,9 +2242,7 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             width = usize::try_from(w.unsigned_abs()).unwrap_or(0);
         }
         let raw = next();
-        // A string (ls -l's and tar -tv's `%*s` / `%-*s` columns) first: its text and the
-        // padding, without the number checks and the digit buffer below (NEXT-REGRESS: those in
-        // front of it cost tar -tv's format about 10% of render_simple's instructions).
+        // Handle `%s` before numeric checks and digit-buffer setup so string columns skip them.
         if c.letter == b's' {
             let addr = usize::try_from(raw).unwrap_or(0);
             let text: &[u8] = if addr == 0 { b"(null)" } else { env.text(addr, None) };
@@ -2270,8 +2266,7 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             continue;
         }
         if c.letter == b'c' {
-            // One byte and its padding (gawk builds each float format with `"*.*%c"`): no digit
-            // buffer (GAWK-PRINTF: setting it up cost this conversion about 28 instructions).
+            // One byte and its padding: handled before digit-buffer setup to avoid unused work.
             let one = [u8::try_from(raw & 0xFF).unwrap_or(0)];
             let fill = width.saturating_sub(1);
             if fill == 0 {
@@ -2462,7 +2457,7 @@ impl<O: Out<u8>> Sink for Capped<'_, O> {
 
 /// [`simple_float`] of a text longer than its inline room and a width beyond it: the general
 /// path's field, produced straight to the output ([`long_field`]), so that no length needs
-/// memory (PRINTF-NO-HEAP).
+/// heap memory.
 #[cold]
 #[inline(never)]
 fn simple_float_long<O: Out<u8>>(c: SimpleConv, flags: Flags, width: usize, precision: Option<usize>, raw: u64, env: &mut dyn Env, out: &mut O) -> Result<usize> {
@@ -2850,7 +2845,7 @@ mod simple_tests {
     /// What [`PlanCache::fill`] says about `fmt` against a fresh [`simple`] parse of the same bytes.
     fn check_cached(cache: &mut PlanCache, fmt: &[u8]) {
         // The reference is `fill` on a copy; the cache itself goes on through `route`, which must
-        // answer the same and lend the same plan (TAR-TV).
+        // answer the same and lend the same plan.
         let mut p = SimpleFormat::new();
         let mut copy = *cache;
         let r = copy.fill(fmt, &mut p);
@@ -2920,9 +2915,9 @@ mod simple_tests {
         check_cached(&mut cache, &buf);
     }
 
-    /// `lone_s` (TAR-TV): exactly the plans of text around one plain `%s`, and the text before,
+    /// `lone_s`: exactly the plans of text around one plain `%s`, and the text before,
     /// the string and the text after are what `render_simple` writes for them.
-    /// `lone_int` (PRINTF-LAYERS): exactly the plans of text around one right-justified integer
+    /// `lone_int`: exactly the plans of text around one right-justified integer
     /// of at most `INT_FIELD` bytes, and its pieces are what the general path writes.
     #[test]
     fn lone_int_pieces_are_what_the_general_path_writes() {

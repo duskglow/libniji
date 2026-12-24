@@ -1,5 +1,5 @@
 //! Back-reference searches read each node's classes from a per-search table and carry a thread's
-//! bucket key through steps that keep its captures (BACKREF-LONG; spec §14.9 regexec
+//! bucket key through steps that keep its captures (spec §14.9 regexec
 //! leftmost-longest and subexpression offsets, D-14.4): every group's offsets must be those of a
 //! search that hashes every insertion, on short subjects (direct hashing) and long ones.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
@@ -30,7 +30,7 @@ fn at(k: usize, n: usize) -> (i64, i64) {
 /// direct-hash length.
 #[test]
 fn backref_long_keeps_every_group() {
-    // D-14.4 (no spec clause): BACKREF-LONG work cut; §14.9 leftmost-longest and offsets.
+    // D-14.4 (no spec clause): cached bucket key; §14.9 leftmost-longest and offsets.
     for pad in [0usize, 40, 80] {
         let mut s = vec![b'x'; pad];
         s.extend_from_slice(b"aaaa bcd@bce bob bobby@bobby zz");
@@ -58,14 +58,14 @@ fn nested_optional(levels: usize) -> Vec<u8> {
     g
 }
 
-/// D-14.4; spec §14.9: the closure walk (BACKREF-EPS) follows splits, group opens and closes,
+/// D-14.4; spec §14.9: the closure walk follows splits, group opens and closes,
 /// joins and assertions without buckets, and falls back to buckets past its copy depth and
-/// stride. Offsets probe-settled against glibc 2.39 on Zen 1 host (BACKREF-EPS-2; the long subject is
+/// stride. Offsets probe-settled against glibc 2.39 (the long subject is
 /// derived: each group takes at most one byte); where glibc's later
 /// groups differ from the subexpression rule, only the match and group 1 are checked.
 #[test]
 fn backref_closure_walk_keeps_offsets() {
-    // D-14.4 (no spec clause): BACKREF-EPS work cut; §14.9 leftmost-longest and offsets.
+    // D-14.4 (no spec clause): closure walk; §14.9 leftmost-longest and offsets.
     // 17 groups: a stride past the walk's capture copy (bucket fallback); no match.
     let p = [rep(br"\(a\|b\)", 17), br"\1".to_vec()].concat();
     assert_eq!(groups(&p, b"abababababababababzz"), None);
@@ -81,8 +81,7 @@ fn backref_closure_walk_keeps_offsets() {
     let head = |s: &[u8]| groups(&p, s).map(|(b, e, g)| (b, e, g[0]));
     assert_eq!(head(b"abbaabxa"), Some((0, 8, at(0, 1))));
     assert_eq!(head(b"abbaabxb"), Some((0, 7, at(0, 0))));
-    // A long subject stays within regexec's default work budget (re_max_failures 2000; it takes
-    // about 4.9M units, the per-bucket walk before BACKREF-EPS 8.4M): the leftmost start is 12
+    // A long subject stays within regexec's default work budget (re_max_failures 2000): the leftmost start is 12
     // before the x.
     let mut s = rep(b"ab", 1000);
     s.extend_from_slice(b"xa");
@@ -95,14 +94,14 @@ fn backref_closure_walk_keeps_offsets() {
     assert_eq!(groups(br"\(a\|\>b\)x\1", b"ab bxb axa"), Some((7, 10, vec![at(7, 1)])));
 }
 
-/// D-14.4; DFA-TIMEOUT: the closure walk charges each hop to the work budget as the per-bucket
-/// walk charged each insertion. 30 nested groups: every "a" of the subject walks 30 opens and 30
-/// closes for two insertions. Measured on Zen 1 host (BACKREF-EPS-2): the search needs 62,280 units,
-/// 32,160 without the hop charge (998,122 with a bucket per epsilon node), so 45,000 must end in
+/// D-14.4: the closure walk charges each hop to the work budget like per-bucket insertions.
+/// 30 nested groups: every "a" of the subject walks 30 opens and 30 closes for two insertions.
+/// The search needs 62,280 units (32,160 without the hop charge), so 45,000 must end in
+/// `REG_ESPACE` while 80,000 matches (checked below).
 /// ESPACE. The match is derived: the only "aa" is at 1000.
 #[test]
 fn backref_closure_walk_charges_each_hop() {
-    // D-14.4 (no spec clause): BACKREF-EPS keeps the DFA-TIMEOUT charge.
+    // D-14.4 (no spec clause): closure walk charges hops to the work budget.
     let mut p = b"a".to_vec();
     for _ in 0..30 {
         p = [br"\(".as_slice(), &p, br"\)"].concat();

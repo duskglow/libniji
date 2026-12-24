@@ -9,7 +9,7 @@
 //! the pattern and the string are decoded into characters; if either is not valid text in the
 //! locale's encoding, both are matched byte by byte instead (each byte one character, a byte that
 //! is not a character of the locale in no class), so invalid text never makes the call fail
-//! (observed behaviour; pending an owner ruling, see the phase report).
+//! (observed behaviour).
 //!
 //! # Brackets
 //!
@@ -499,7 +499,7 @@ impl Bits {
         self.w().get(i / 64).is_some_and(|x| (x >> (i % 64)) & 1 != 0)
     }
     /// The set positions below `n`, in order; a zero word is skipped whole, so a sparse set costs
-    /// its size, not `n` (a run of literal items over a long string was quadratic).
+    /// its size rather than `n`, keeping runs of literal items over long strings linear.
     fn ones(&self, n: usize) -> impl Iterator<Item = usize> + '_ {
         self.w().iter().enumerate().filter(|(_, x)| **x != 0).flat_map(|(k, x)| {
             let mut bits = *x;
@@ -718,8 +718,8 @@ impl Matcher<'_> {
                         }
                     }
                 }
-                // A trailing `\`: nothing matches, so no position is reached (WORDEXP-TIMEOUT-2: giving
-                // up here sent `${x%...\}` to one match per suffix, cubic in the value).
+                // A trailing `\`: nothing matches, so no position is reached (avoids falling back
+                // to a cubic per-suffix scan on `${x%...\}`).
                 Item::Never => {}
                 Item::Group { .. } => return Ok(None),
             }
@@ -1027,7 +1027,7 @@ impl Pattern {
         Ok(self.compiled.get_or_init(|| Compiled { multi, bytes }))
     }
 
-    /// The general matcher's work in this pattern's calls so far (WALLCLOCK-ASSERT-SWEEP): one unit per
+    /// The general matcher's work in this pattern's calls so far: one unit per
     /// 64 string positions per pattern item advanced forward (one bit-set pass), one per position per item
     /// advanced backward (a byte loop). A count for tests
     /// to bound complexity deterministically instead of by a clock; the direct fast paths do not count.
@@ -1075,8 +1075,8 @@ impl Pattern {
     /// [`text::unit_at`] segments it, invalid bytes one each), whether `matches(&string[..e])`:
     /// the result is indexed by offset (`string.len() + 1` entries; offsets inside a character
     /// are `false`). One pass over the whole string instead of one match per prefix, so the
-    /// work stays linear in the string for each pattern item (the prefix-removal operators of
-    /// `wordexp` were quadratic). A prefix is read as text exactly when it is valid text, as
+    /// work stays linear in the string for each pattern item (keeping `wordexp` prefix removal
+    /// linear). A prefix is read as text exactly when it is valid text, as
     /// in `matches`: the characters up to the first invalid byte are matched as characters, the
     /// longer prefixes byte by byte.
     ///
@@ -1289,8 +1289,8 @@ fn direct_in<const UTF8: bool>(p: &[u8], s: &[u8], flags: i32, loc: &Locale, mod
         Some(_) => !period_at(q),
     };
     let escapes = flags & NOESCAPE == 0;
-    // A `[` with no `]` after it can never close: it is a literal, decided in O(1) (C1-TRIAGE:
-    // looking for the `]` from every `[` of a long unclosed run was quadratic).
+    // A `[` with no `]` after it can never close: it is a literal, decided in O(1) so a long
+    // unclosed run stays linear.
     // Looked for only when the pattern has a `[` (most patterns have none).
     // `usize::MAX`: not looked for yet; 0: no `]` (a `[` at `pi` is never before it).
     let mut last_close = usize::MAX;
@@ -1595,7 +1595,7 @@ mod tests {
     /// leaves to the general matcher a pattern that is not ASCII and a string that is not valid
     /// UTF-8 (overlong, surrogate, above U+10FFFF, cut short, a stray byte), which are matched
     /// byte by byte.
-    // no spec clause: speed-up of the direct matcher (MATCHER-WORDEXP-RETHINK); XCU 2.13 defines the results.
+    // no spec clause: direct-matcher equivalence; XCU 2.13 defines the results.
     #[test]
     fn the_direct_matcher_reads_utf8_names_as_the_general_one_does() {
         let toks: [&[u8]; 12] = [b"a", b"k", b".", b"/", b"*", b"?", b"[!a]", b"[[:upper:]]", b"[a-z]", b"\\*", b"[k]", "é".as_bytes()];
@@ -1657,7 +1657,7 @@ mod tests {
 
     /// A pattern without groups matches a UTF-8 file name, and fails to, without compiling its
     /// items: no allocation and no general-matcher work for the usual name in a UTF-8 locale.
-    // no spec clause: speed-up of the direct matcher (MATCHER-WORDEXP-RETHINK).
+    // no spec clause: direct-matcher fast path.
     #[test]
     fn a_utf8_name_is_matched_without_compiling_the_pattern() {
         let loc = Locale::c_utf8(b"C.UTF-8");
@@ -1680,7 +1680,7 @@ mod tests {
     /// string position, what the group machinery (with its memo) reaches: every pattern of up to
     /// three tokens over every string of up to three characters of `a é . /`, in C.UTF-8 (the
     /// text items) and C (the byte items), under the flags that change a step.
-    // no spec clause: speed-up of the general matcher (FNMATCH-GROUP-FREE-COMPILE); XCU 2.13 defines the results.
+    // no spec clause: group-free general-matcher equivalence; XCU 2.13 defines the results.
     #[test]
     fn a_group_free_pattern_matches_as_the_group_machinery_does() {
         let toks: [&[u8]; 11] = [b"a", "é".as_bytes(), b"*", b"?", "[aé]".as_bytes(), b"[!a]", b"[[:alpha:]]", b"\\*", b".", b"/", b"*(a)"];

@@ -1,4 +1,4 @@
-//! The Debian packages' contents as data (PKG-MANIFEST). No spec clause: release packaging.
+//! The Debian packages' contents as data. No spec clause: release packaging.
 //!
 //! `tools/deb/manifest.tsv` (one row per shipped file) and `tools/deb/control.tsv` (the control
 //! fields) are what `tools/deb/build.sh` installs and what the checks expect, through
@@ -103,11 +103,11 @@ fn control_fields(dir: &std::path::Path, pkg: &str, binnmu: &str) -> (String, Ve
 
 #[test]
 fn binnmu_control_versions_and_relations_follow_each_packages_architecture() {
-    // no spec clause (packaging; DSC-BINNMU, deb-control(5), deb-changelog(5) binary-only): a binNMU rebuilds
+    // no spec clause (packaging; deb-control(5), deb-changelog(5) binary-only): a binNMU rebuilds
     // the Architecture: amd64 packages only, so their versions and the `(= ...)` relations among them carry
     // the suffix, while an Architecture: all package (locales, libc-l10n) and every relation on one keep the
     // source version. control.tsv has no relation on locales or libc-l10n yet: the copy adds one to libc6.
-    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): a package whose version is not the source's names the source
+    // Debian Policy 5.6.1: a package whose version is not the source's names the source
     // version in Source, so an archive can match it to the .dsc; one whose version is the source's does not.
     if tools_missing(&["python3", "cp"]) {
         return;
@@ -190,7 +190,7 @@ fn products() -> PathBuf {
 
 #[test]
 fn tables_are_sorted_well_formed_and_name_built_products() {
-    // no spec clause (packaging; PKG-MANIFEST).
+    // no spec clause (packaging).
     if tools_missing(&["python3"]) {
         return;
     }
@@ -204,7 +204,7 @@ fn tables_are_sorted_well_formed_and_name_built_products() {
 
 #[test]
 fn check_system_fails_a_package_set_on_the_loader_prefix_verdict() {
-    // no spec clause (packaging; ruling #9436): section 2 of check-system.sh fails the system packages when
+    // no spec clause (packaging): section 2 of check-system.sh fails the system packages when
     // tools/deb/loader-prefix.sh rejects their loader (its own cases: xtask/tests/deb_loader_prefix.rs).
     let text = std::fs::read_to_string(root().join("tools/deb/check-system.sh")).expect("read check-system.sh");
     let call = text.lines().map(str::trim).any(|l| {
@@ -215,9 +215,8 @@ fn check_system_fails_a_package_set_on_the_loader_prefix_verdict() {
 
 #[test]
 fn a_package_that_ships_programs_lists_them_in_its_description() {
-    // no spec clause (packaging; PKG-COEXIST-SERIAL): a description naming programs by hand went stale
-    // (libc-bin shipped locale and localedef while its text said otherwise); `$programs` is filled from
-    // the manifest's usr/bin and usr/sbin file rows, so it cannot.
+    // no spec clause (packaging): `$programs` is filled from the manifest's usr/bin and usr/sbin
+    // file rows so package descriptions always match the shipped binaries.
     let manifest = std::fs::read_to_string(root().join("tools/deb/manifest.tsv")).unwrap();
     let mut with_programs = std::collections::BTreeSet::new();
     for line in manifest.lines().filter(|l| !l.starts_with('#')) {
@@ -237,7 +236,7 @@ fn a_package_that_ships_programs_lists_them_in_its_description() {
 // FS-ORDER: each listed entry is linked into the fixture once; the order of the links is never observed.
 #[test]
 fn an_unshipped_file_in_a_shipped_product_directory_fails_lint() {
-    // no spec clause (packaging; PKG-MANIFEST-4): lint --products also looks inside each product
+    // no spec clause (packaging): lint --products also looks inside each product
     // directory a file row reads from (charmaps/), so a file the build adds there without a row
     // cannot be left out of the packages unnoticed. The fixture is the real products (linked) plus
     // one extra regular file in charmaps/.
@@ -300,7 +299,7 @@ fn build_coexist_binnmu(products: &std::path::Path, work: &std::path::Path, binn
 
 #[test]
 fn coexist_packages_are_the_manifest() {
-    // no spec clause (packaging; PKG-MANIFEST).
+    // no spec clause (packaging).
     if tools_missing(&["sh", "python3", "readelf", "strip", "dpkg-deb"]) {
         return;
     }
@@ -317,7 +316,7 @@ fn coexist_packages_are_the_manifest() {
     };
     let (ok, report) = check(&out, "");
     assert!(ok && report.is_empty(), "the packages differ from the manifest:\n{report}");
-    // DSC-BINNMU (deb-changelog(5) binary-only): the same packages as a binNMU carry the suffix in their
+    // deb-changelog(5) binary-only: the same packages as a binNMU carry the suffix in their
     // versions, file names and `(= ...)` relations, and pass the check that is told the suffix.
     let nmu_work = work.join("binnmu");
     let nmu = build_coexist_binnmu(&products(), &nmu_work, "+0yohane1");
@@ -338,7 +337,7 @@ fn coexist_packages_are_the_manifest() {
     std::fs::copy(nmu.join(format!("niji6-dev_{v}_amd64.deb")), mixed.join("niji6-dev.deb")).unwrap();
     let (ok, report) = check(&mixed, "");
     assert!(!ok && report.contains("more than one source version"), "a plain niji6 with a binNMU niji6-dev passes:\n{report}");
-    // DSC-SOURCE-VERSION (Debian Policy 5.6.1): niji6's version is never the source's, so its Source names the
+    // Debian Policy 5.6.1: niji6's version is never the source's, so its Source names the
     // source version, plain or binNMU; a Source without it, or of another snapshot, fails the check.
     for (dir, want) in [(&out, "0.0~snapshot19700101.1+000000000000"), (&nmu, v)] {
         let deb = dir.join(format!("niji6_{want}_amd64.deb"));

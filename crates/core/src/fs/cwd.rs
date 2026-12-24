@@ -64,7 +64,7 @@ pub fn current<S: Sys>(sys: &S) -> Result<TryVec<u8>> {
 
 /// `get_current_dir_name()`: `pwd` (the `PWD` variable) when it is absolute, has no `.` or `..`
 /// component, and names the working directory (the same device and inode), which keeps the
-/// symbolic links the user went through; otherwise [`current`] (owner ruling 2026-10-03, D-13.14;
+/// symbolic links the user went through; otherwise [`current`] (D-13.14;
 /// glibc also accepts relative and dotted forms). The caller passes no `pwd` in secure-execution
 /// mode.
 pub fn named<S: Sys>(sys: &S, pwd: Option<&[u8]>) -> Result<TryVec<u8>> {

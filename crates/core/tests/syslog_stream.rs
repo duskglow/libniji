@@ -1,4 +1,4 @@
-//! §26 over a stream listener under stress (SYSLOG-STREAM-PARTIAL): the handle
+//! §26 over a stream listener under stress: the handle
 //! `niji::log::Logger` on channels in a scratch directory (no test writes to the system log),
 //! the log path a stream listener so the connection falls back to a stream socket
 //! (`EPROTOTYPE`). Each record is big (300000 bytes of text), so it takes many partial sends:
@@ -11,8 +11,8 @@
 //!   record and its NUL arrive.
 //!
 //! Probed against the reference C library 2.39 with a C program over a private listener bound
-//! on `/dev/log` in an unprivileged mount namespace (record in the SYSLOG-STREAM-PARTIAL
-//! report): the slow reader gets the whole record and its NUL; a reader closing mid-record does
+//! on `/dev/log` in an unprivileged mount namespace: the slow reader gets the whole record and
+//! its NUL; a reader closing mid-record does
 //! not kill the caller and the next record arrives on a new connection.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions, missing_docs)]
 

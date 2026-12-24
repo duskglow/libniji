@@ -1,9 +1,8 @@
 //! Command-line parsing (spec §1.6, §1.6a; D-1.6, D-1.6a): a re-entrant option parser whose whole
 //! position lives in a caller-owned [`State`], and a non-destructive suboption reader.
 //!
-//! Rewritten for COLD-REWRITE2-W-far-07 from the spec, `spec/behaviour/getopt.md`, POSIX and
-//! black-box probes (`tests/oracle/getopt_diff.c`); the design decisions are
-//! D-1.11.
+//! Implements the spec, `spec/behaviour/getopt.md`, POSIX, and black-box probes
+//! (`tests/oracle/getopt_diff.c`); design decisions are in D-1.11.
 //!
 //! **Elements.** An *operand* is an element that does not start with `-`, or is exactly `-`.
 //! `--` ends the options. Any other element holds options: one or more letters after one `-`,

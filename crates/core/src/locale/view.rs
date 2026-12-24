@@ -3,7 +3,7 @@
 //! rest of the process, D-7.8, D-X.13), so a thread that holds one always reads consistent data.
 //!
 //! The view holds the [`Locale`] itself (whose `LC_CTYPE` encoding, `MB_CUR_MAX` and
-//! `LC_NUMERIC` items are already decoded fields, LV-1), its interned handle, and for a compiled
+//! `LC_NUMERIC` items are already decoded fields), its interned handle, and for a compiled
 //! `LC_CTYPE` the wide class, case-map and width tables with their headers checked
 //! ([`Wide`]), which the wide-character functions otherwise parse on every call.
 
@@ -21,10 +21,10 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicUsize, Ordering
 /// Item `i` equals `Locale::item_parsed` for every `i < len`; past the end the reader answers
 /// the empty string.
 ///
-/// The tables of one view share one allocation (SETLOCALE-START: a dozen allocations of a dozen
-/// sizes cost more than the items): `out` (`f.len()` slots of it) gets the items of `f`.
+/// The tables of one view share one allocation (avoiding a separate allocation per category):
+/// `out` (`f.len()` slots of it) gets the items of `f`.
 ///
-/// One pass over the offset array (SETLOCALE-2): item `i` runs from offset `i` to offset `i + 1`
+/// One pass over the offset array: item `i` runs from offset `i` to offset `i + 1`
 /// (the last to the end of the file), which [`Category::parse`] checked to be in order and within
 /// the file, so this is [`Category::item`] / [`Category::word`] without re-reading two offsets and
 /// re-checking bounds per item; the word items come from a per-category bit mask.
@@ -77,7 +77,7 @@ const fn by_number(t: [Tab; 12]) -> [Tab; 13] {
     o
 }
 
-/// The `LC_TIME` names `strftime` copies (STRFTIME-NAMES, D-23.12): items 0..40 of the category
+/// The `LC_TIME` names `strftime` copies (D-23.12): items 0..40 of the category
 /// (`ABDAY_1..7`, `DAY_1..7`, `ABMON_1..12`, `MON_1..12`, `AM_STR`, `PM_STR`) as ready slices
 /// (pointer and length, the terminator already cut off), so that a name is one indexed load
 /// and no item decoding. An item the table lacks, or a word, is empty (as `Locale::string`).
@@ -150,10 +150,8 @@ impl TimeNames {
 
 /// One interned locale, pre-decoded.
 ///
-/// `repr(C)` keeps `locale` at offset 0 (SORT-ENUS-INSTR-3): the hot calls (`strcoll` first)
-/// take `&view.locale`, and at offset 0 that is the view pointer itself. With rustc's field
-/// order the 312-byte `cats` went first, and `strcoll` then held `view + 0x138` in one more
-/// callee-saved register across its kernel call: +5 instructions per call, +93M in sort-enUS.
+/// `repr(C)` keeps `locale` at offset 0 so hot calls taking `&view.locale` (e.g. `strcoll`)
+/// reuse the view pointer directly without holding an offset pointer across calls.
 #[derive(Debug)]
 #[repr(C)]
 pub struct LocaleView {
@@ -170,23 +168,22 @@ pub struct LocaleView {
     /// deriving every map's descriptor per call (D-5.8); unused (0) for the built-in ones.
     case_descs: [usize; 2],
     /// The slot in [`LATIN`] holding the answers of `wide` for U+0000..U+00FF (ASCII and
-    /// Latin-1 text is most of what wide-character calls see, WCTYPE-LOCALE): 0 until the first
+    /// Latin-1 text is most of what wide-character calls see): 0 until the first
     /// Latin-1 call takes one, `usize::MAX` when none was left (every call then walks `wide`).
     latin: AtomicUsize,
     /// The item tables of the locale's categories, inline so that `nl_langinfo` reaches an
     /// entry through the view alone (the same slices as `locale.tables`), indexed by the C
     /// category number (`item >> 16`: `LC_ALL`'s slot 6 is empty), so that the lookup is one
-    /// bounds check and no arithmetic (LV-4).
+    /// bounds check and no arithmetic.
     cats: [Tab; 13],
-    /// The `LC_TIME` names, ready to copy (STRFTIME-NAMES).
+    /// The `LC_TIME` names, ready to copy.
     names: TimeNames,
     /// The words of this locale's `struct lconv`, worked out by the first `localeconv` that
     /// asks (the same values every time, so a racing second fill stores the same words).
     lconv: LconvWords,
     /// `nl_langinfo`'s answer table ([`Answers`]): [`NO_ANSWERS`] until the view's
-    /// [`ANSWERS_AFTER`]th decoded call builds it (PARITY-SMALL-ENTRY-2), then a leaked table
-    /// that is never freed or changed. Never built when the view is: start-up and `setlocale`
-    /// do not pay for it (INSTR-REGRESS, +4.4k instructions per start-up when it was eager).
+    /// [`ANSWERS_AFTER`]th decoded call builds it, then a leaked table that is never freed or
+    /// changed. Built lazily so start-up and `setlocale` do not pay for it.
     answers: AtomicPtr<Answers>,
     /// The calls that decoded an entry while `answers` was [`NO_ANSWERS`] (a racy count: it
     /// only paces the build).
@@ -197,7 +194,7 @@ pub struct LocaleView {
 pub static EMPTY: [u8; 1] = [0];
 
 /// `nl_langinfo`'s answer for every entry of a view's `cats`, by the same category number and
-/// index (PARITY-SMALL-ENTRY): a word item's value, else the address of the item's bytes
+/// index: a word item's value, else the address of the item's bytes
 /// ([`EMPTY`] for an empty one). The call is then one bounds check and one load instead of
 /// decoding a `Tab` and an `Item`.
 #[derive(Debug)]
@@ -270,14 +267,12 @@ struct LconvWords {
 /// A compiled `LC_CTYPE`'s case maps and widths for U+0000..U+00FF ([`LocaleView::wtrans`],
 /// [`LocaleView::width`] read them instead of walking the tables; the classes are in the
 /// view's class-word table, D-5.10).
-/// Each entry is worked out by the first call that asks for it, not when the view is built
-/// (WL-REGRESS: filling all 256 characters eagerly cost ~194k instructions in every
-/// `setlocale(LC_ALL, "")`, 2.9x the whole of a short `printf` run). An entry holds 0 until
+/// Each entry is worked out lazily on first use, avoiding eager work in `setlocale(LC_ALL, "")`.
+/// An entry holds 0 until
 /// filled; a racing second fill stores the same value.
 ///
 /// Aligned to 4 KiB (3 KiB of data): a slot is one page, and the slot's address is the index
-/// shifted, where a 3 KiB stride cost `towupper`/`towlower` a multiply-add on every call
-/// (WCTYPE-TRIE-FILE-2).
+/// shifted, avoiding a multiply-add per call in `towupper`/`towlower`.
 #[derive(Debug)]
 #[repr(align(4096))]
 struct Latin {
@@ -289,9 +284,8 @@ struct Latin {
 }
 
 /// The Latin-1 caches of the views with a compiled `LC_CTYPE`, one per view, taken by the view's
-/// first Latin-1 wide call (WL-REGRESS-2). They live in `.bss`, not in the view: a 4 KiB cache
-/// in every view cost 3 heap pages per process (and an image page for the static `"C"` view)
-/// even in programs that never ask a wide question; a page here is touched only by a process
+/// first Latin-1 wide call. They live in `.bss`, not in the view, so programs that never make
+/// wide-character calls do not fault in cache pages; a page here is touched only by a process
 /// that does. Views live for the rest of the process, so a slot is never handed back.
 static LATIN: [Latin; LATIN_SLOTS] = [const { Latin::zero() }; LATIN_SLOTS];
 
@@ -383,7 +377,7 @@ impl LocaleView {
     }
 
     /// The view of `locale`, interned as `handle`. Every compiled category without an item table
-    /// gets one here, built once and leaked with the view (LV-3): `reuse` returns a table an
+    /// gets one here, built once and leaked with the view: `reuse` returns a table an
     /// earlier view already built for the same category file, so composite locales share them.
     /// The tables also hold the locale's derived facts, filled at their first read
     /// ([`super::facts::Cell`]): interning derives nothing more.
@@ -543,9 +537,7 @@ impl LocaleView {
 
     /// Whether wide character `c` has a class of `mask` (`iswalpha`, ...): [`ctype::is_w`].
     ///
-    /// Always inlined (PERF-WCTYPE-ENUS-2): with the inline hit paths below, a plain `#[inline]`
-    /// body was left out of line, and every export (the built-in locales' too) paid a call:
-    /// `iswalpha` in C.UTF-8 went from 68 to 76 instructions.
+    /// Always inlined so exports do not pay an out-of-line call on the fast hit paths below.
     #[inline(always)]
     pub fn isw(&self, c: u32, mask: Class) -> bool {
         self.isw_int(c, mask) != 0
@@ -572,7 +564,7 @@ impl LocaleView {
     /// stage-1 load, the leaf load and the mask test, inline and call-free. A block not resolved
     /// yet, a compiled locale's block without a leaf and a character above U+10FFFF take
     /// [`LocaleView::isw_wide`], which returns the `int` itself, so an export reaches it with a
-    /// tail jump and keeps no frame on its inline path (TIMING-COV-WCTYPE-L).
+    /// tail jump and keeps no frame on its inline path.
     #[inline(always)]
     pub fn isw_int(&self, c: u32, mask: Class) -> i32 {
         if let Some(r) = self.classes.test(c, mask.0) {
@@ -606,7 +598,7 @@ impl LocaleView {
     /// The out-of-line part of [`LocaleView::isw_int`], with its `int` answer: the block's
     /// resolution, or the walk of the file's tables.
     ///
-    /// The character comes first and the view last (WCTYPE-TRIE-BUILTIN-2): an export receives
+    /// The character comes first and the view last: an export receives
     /// `c` in the first argument register, so this order lets the tail jump keep it there.
     #[inline(never)]
     fn isw_wide(c: u32, mask: Class, v: &LocaleView) -> i32 {
@@ -617,10 +609,9 @@ impl LocaleView {
     /// [`LocaleView::isw`] (`towupper` in C.UTF-8 went from 53 to 68 instructions as a call).
     #[inline(always)]
     pub fn wtrans(&self, c: u32, upper: bool) -> u32 {
-        // The file-backed arm's common answers are inline and call-free, as in `isw`
-        // (PERF-WCTYPE-ENUS): a filled Latin-1 entry, and the case table's walk above U+00FF.
-        // The rest stays out of line so this body saves no registers for the built-in locales
-        // (PERF-WCTYPE-UTF8-REST-3).
+        // The file-backed arm's common answers are inline and call-free, as in `isw`:
+        // a filled Latin-1 entry, and the case table's walk above U+00FF.
+        // The rest stays out of line so this body saves no registers for the built-in locales.
         if let Some((w, ascii)) = &self.wide {
             if let Ok(b) = u8::try_from(c) {
                 if let Some(r) = self.latin_map_hit(b, upper) {
@@ -651,7 +642,7 @@ impl LocaleView {
     /// `wcwidth` of `c`: [`crate::text::display_width`].
     #[inline]
     pub fn width(&self, c: u32) -> i32 {
-        // The file-backed arm is out of line (PERF-WCTYPE-UTF8-REST-3, as `wtrans`).
+        // The file-backed arm is out of line (as in `wtrans`).
         if self.wide.is_some() {
             return self.width_wide(c);
         }
@@ -714,7 +705,7 @@ mod class_word_tests {
 mod answer_tests {
     use super::{answer, answers_of, Key, Locale, LocaleView, ANSWERS_AFTER, NO_ANSWERS};
 
-    /// no spec clause (the `nl_langinfo` answers of §7, PARITY-SMALL-ENTRY): the answer table
+    /// no spec clause (the `nl_langinfo` answers of §7): the answer table
     /// built for a view equals the `cats` decode for every category number and index, past the
     /// end of each table included; [`NO_ANSWERS`] answers nothing.
     #[test]
@@ -739,7 +730,7 @@ mod answer_tests {
         assert!(seen > 100, "the C view answers its items ({seen})");
     }
 
-    /// no spec clause (PARITY-SMALL-ENTRY-2: no eager work when a view is built): a new view,
+    /// no spec clause (no eager work when a view is built): a new view,
     /// the const `"C"` view included, has no table; its first [`ANSWERS_AFTER`] decoded calls
     /// build none, the next one publishes one, and later calls keep it.
     #[test]

@@ -3,7 +3,7 @@
 //!
 //! * [`civil`]: the proleptic Gregorian calendar, `struct tm`'s fields as [`CivilTime`] (full
 //!   year, month 1–12), normalisation of out-of-range [`Fields`], UTC (`gmtime`, `timegm`).
-//! * [`zone`]: IP-23, the zone engine: a [`Zone`] from a TZif file ([`tzif`]) or a POSIX rule
+//! * [`zone`]: the zone engine: a [`Zone`] from a TZif file ([`tzif`]) or a POSIX rule
 //!   ([`rule`]), instant to local time and back.
 //! * [`load`]: which zone a `TZ` value names (§23.6), read through the kernel value `S`.
 //! * [`format`] and [`parse`]: `strftime`/`wcsftime` and `strptime` (§23.7; D-23.7), with the

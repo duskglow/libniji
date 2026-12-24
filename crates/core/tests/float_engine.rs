@@ -1,4 +1,4 @@
-//! Internal tests of the exact float engine (IP-18, spec §8.2/§8.4 guarantees: correctly rounded
+//! Internal tests of the exact float engine (spec §8.2/§8.4 guarantees: correctly rounded
 //! parsing for any input length, exact formatting). Deterministic pseudo-random inputs, checked
 //! against Rust's own correctly rounded `f32`/`f64` parsing and formatting, and by round trips
 //! for the formats Rust has no type for.

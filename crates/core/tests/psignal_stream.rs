@@ -1,5 +1,5 @@
-// Spec §20.8 (`psignal`, `psiginfo`): the diagnostic goes through the `stderr` stream; cases (a)-(d) of
-// PSIGNAL-STDERR-STREAM, probed on glibc 2.39. The cases run as one self-checking C program
+// Spec §20.8 (`psignal`, `psiginfo`): the diagnostic goes through the `stderr` stream (cases (a)-(d),
+// probed on glibc 2.39). The cases run as one self-checking C program
 // (conformance/c/s20_psignal_stream.c) against the products, because they need a real descriptor 2.
 
 //! `psignal` and `psiginfo` against the `stderr` stream (§20.8).

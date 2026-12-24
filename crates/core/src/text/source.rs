@@ -1,5 +1,4 @@
-//! Text read forward through a source (spec §0.4 text arguments, §4, §8, §12.7; TEXT-CURSOR,
-//! D-4.74; EFFICIENT-BY-CONSTRUCTION pillar 1).
+//! Text read forward through a source (spec §0.4 text arguments, §4, §8, §12.7; D-4.74).
 //!
 //! One input model for every engine that parses or searches text. A [`Source`] is looked at one
 //! unit ahead ([`Source::peek`]) and taken unit by unit ([`Source::bump`]); it counts what it
@@ -630,7 +629,7 @@ mod tests {
 
     #[test]
     fn engines_give_the_slice_answers_at_every_window_split() {
-        // Clauses: no spec clause (TEXT-CURSOR, D-4.74: the engines' answers equal the
+        // Clauses: no spec clause (D-4.74: the engines' answers equal the
         // whole-slice functions they replace, whatever the window sizes, for a source that
         // lends no window and for one that lends none only in its head; negative units and
         // prefixes order by each end rule).
@@ -658,7 +657,7 @@ mod tests {
 
     #[test]
     fn engines_read_only_up_to_the_answer() {
-        // Clauses: no spec clause (TEXT-CURSOR, D-4.74: a search, a span and a compare decided
+        // Clauses: no spec clause (D-4.74: a search, a span and a compare decided
         // in the first window read no further).
         let long: Vec<i32> = (1..=4000).collect();
         let other: Vec<i32> = (2..=4001).collect();
@@ -738,7 +737,7 @@ mod tests {
 
     #[test]
     fn the_number_parsers_give_the_whole_text_answers_at_every_window_split() {
-        // Clauses: no spec clause (TEXT-CURSOR, D-4.74: strtol's prefix and strtod's head rule
+        // Clauses: no spec clause (D-4.74: strtol's prefix and strtod's head rule
         // hold across window ends; the answer is the one over the whole text).
         let radix = [i32::from(b'.')];
         for s in ["  -0x1Fz", "0x", "0xg", "0b101", "0b2", "017", "9223372036854775808", "-9223372036854775809", "+", "- 1", " 12345,lorem", "1.5e+3x", "1.5e+", "-inf", "infinity", "nan(12)", "nan(", "0x1p-2", ".5", "x", "        ", "1.5,lorem", "1.5-3", "1.5.5", "1e5 x", "0x1.8p-3,", "0x1.8p,", "7\u{e9}"] {

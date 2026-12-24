@@ -8,7 +8,7 @@
 //! The C-only forms (the variadic `l` forms, `daemon` and cancellation, which need a process
 //! libniji started) run in the conformance program `s18_exec`. The whole surface is also
 //! compared with the reference by `process_products.rs`.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::unwrap_used, clippy::panic, clippy::as_conversions, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 
 #[path = "support/scratch.rs"]
@@ -177,7 +177,7 @@ impl Drop for Scratch {
 /// Write `text` to `path` with `mode` through a separate `/bin/sh`, so that this process never
 /// holds a descriptor open for writing on a file a test then executes: a child another test
 /// thread forks meanwhile would inherit it until its own exec, and executing the file during that
-/// window fails with `ETXTBSY` (seen in the gate on 2026-10-04).
+/// window fails with `ETXTBSY`.
 fn write_file(path: &std::path::Path, text: &str, mode: u32) {
     let st = std::process::Command::new("/bin/sh")
         .args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod \"$3\" \"$2\"", "sh", text])
@@ -1113,7 +1113,7 @@ fn s18_4_g_3() {
                     }
                 }
             };
-            // FL-3/FL-4: the kernel refuses clone3 transiently with EAGAIN in this busy process
+            // The kernel can refuse clone3 transiently with EAGAIN in a busy process
             // (also without libniji; it clears in 4-23 ms). The clause tests posix_spawn, not thread
             // creation, so retry EAGAIN only, for at most ~1 s; any other error fails at once.
             let started = std::time::Instant::now();
@@ -1128,8 +1128,7 @@ fn s18_4_g_3() {
                 eprintln!("s18_4_g_3: thread spawn retried {retries}x after EAGAIN");
             }
             if let Err(e) = spawned {
-                // FL-1: this spawn failed with EAGAIN in the gate's context only, with no limit
-                // reached by the numbers seen afterwards. Record the state, then fail as before.
+                // Record process limits and cgroup state on spawn failure for diagnostics.
                 eprintln!("{}", thread_spawn_state(&e));
                 panic!("failed to spawn thread: {e}");
             }
@@ -1138,7 +1137,7 @@ fn s18_4_g_3() {
     assert_eq!(ok.load(Ordering::SeqCst), 100);
 }
 
-/// The process state at a failed thread creation (evidence for FL-1's s18_4_g_3): the error,
+/// Diagnostic process state snapshot on failed thread creation: the error,
 /// limits, thread and memory counts, the number of mappings and the cgroup's event counters.
 fn thread_spawn_state(e: &std::io::Error) -> String {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|err| format!("<{p}: {err}>"));
@@ -1598,8 +1597,8 @@ fn s18_7_c_2() {
     assert_eq!(line_of(probe), b"clean\n", "a popen child has no other popen stream's pipe");
     assert_eq!(x::pclose(probe), 0);
     assert_eq!(x::pclose(first), 0);
-    // FL-4: close-on-exec ("e"), and closed again: a plain descriptor kept open here leaks into
-    // a concurrent test's posix_spawn child (s18_4_c_1 saw an extra "open 8").
+    // Close-on-exec ("e") prevents leaking an extra descriptor into a concurrent test's
+    // posix_spawn child.
     let other = io::fopen(cs("/dev/null").as_ptr(), cs("re").as_ptr());
     errno::set_raw(0);
     assert_eq!((x::pclose(other), errno::get()), (-1, ECHILD), "a stream popen did not return");
@@ -1808,20 +1807,20 @@ fn s18_9_c_3() {
 /// §18.9 Contract: `arch_prctl` gets and sets x86 state.
 #[test]
 fn s18_9_c_4() {
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     const ARCH_GET_FS: i32 = 0x1003;
     const ARCH_GET_CPUID: i32 = 0x1011;
     let mut fs = 0u64;
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(x::arch_prctl(ARCH_GET_FS, core::ptr::from_mut(&mut fs) as u64), 0);
     assert_eq!(fs as usize, niji_boundary::tb::tp(), "the FS base is the thread pointer");
     let mut again = 0u64;
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!(x::__arch_prctl(ARCH_GET_FS, core::ptr::from_mut(&mut again) as u64), 0);
     assert_eq!(again, fs);
     assert!(matches!(x::arch_prctl(ARCH_GET_CPUID, 0), 0 | 1));
     errno::set_raw(0);
-    // ARCH(x86_64): arch_prctl is exported on x86_64 only (RL-8)
+    // ARCH(x86_64): arch_prctl is exported on x86_64 only
     assert_eq!((x::arch_prctl(0x7777, 0), errno::get()), (-1, EINVAL));
 }
 

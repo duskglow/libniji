@@ -9,7 +9,7 @@
 //! the contract a C caller sees; what glibc adds is also tested where it lives
 //! (`niji_legacy::io_compat`), with the kernel's failures injected by `Faulty`. The
 //! asynchronous I/O clauses run on both of its engines (io_uring and the worker pool, D-11.8).
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 #[path = "support/kernel.rs"]
@@ -90,7 +90,7 @@ fn file(tag: &str, content: &[u8]) -> (Tmp, c_int) {
 
 /// A memory file (memfd) holding `content`, for the durability calls (`fsync`, `fdatasync`,
 /// `syncfs`, `msync`, `sync_file_range`): on the target file system they wait for the journal and
-/// with it every dirty page of a parallel build (GATE-FSYNC: up to 80 s each under gate load).
+/// with it every dirty page of a parallel build.
 /// The library's part - the call reaches the kernel, its result - is the same on any regular file;
 /// durability itself is the kernel's (§11.8 Kernel) and no test can observe it. A memfd's sync
 /// returns at once.
@@ -629,7 +629,7 @@ fn s11_3_f_4() {
     errno::set_raw(0);
     assert!(err(x::read(d, b.as_mut_ptr().cast(), 1), Errno::EISDIR));
     assert!(err(x::read(-1, b.as_mut_ptr().cast(), 1), Errno::EBADF));
-    // The buffer goes to the kernel untested (SYSCALL-WRAPPER-PLAIN-PATH): a directory answers
+    // The buffer goes to the kernel untested: a directory answers
     // EISDIR before any byte moves, so a NULL buffer there is EISDIR, as in the reference; a
     // NULL buffer the kernel does write to is its EFAULT.
     assert!(err(x::read(d, core::ptr::null_mut(), 1), Errno::EISDIR));
@@ -1079,7 +1079,7 @@ fn s11_8_c_2() {
     }
     // sync() flushes every file system and waits on Linux: a real call stalls the whole host. The
     // clause's contract (one sync request reaches the kernel, the call returns) is checked under a
-    // seccomp trap instead (GATE-FSYNC-2, SYNC-LAST); the kernel flushes nothing.
+    // seccomp trap instead; the kernel flushes nothing.
     sync_trap::check("s11_8_c_2");
     // syncfs() needs only a descriptor on some file system; a memfd's is cheap to flush.
     let fd = mem_file(c"c82", b"x");
@@ -1164,7 +1164,7 @@ fn s11_8_c_8() {
 }
 
 /// Linux 5.10 refuses `sendfile` from a regular file into a pipe (EINVAL; the reference on that
-/// kernel too, probed 2026-10-05); later kernels transfer. Whether this kernel refuses it: one
+/// kernel too, probed); later kernels transfer. Whether this kernel refuses it: one
 /// byte of `fd` into a pipe of its own.
 fn sendfile_to_pipe_refused(fd: i32) -> bool {
     let (r, w) = pipe();
@@ -1699,8 +1699,7 @@ fn s11_11_c_0() {
 
         // A read proceeds concurrently; polling aio_error sees the end; aio_return the count.
         let content: Vec<u8> = (0..200u8).collect();
-        // A memfd (GATE-FSYNC-2): the aio_fsync below on a file under target/ waited for the
-        // journal and a parallel build's dirty pages (the test took up to 72 s under gate load). What this clause
+        // A memfd avoids waiting on disk writeback and parallel-build dirty pages. What this clause
         // checks - queue order, results, notification - is the same on any regular file.
         let fd = mem_file(c"aio-c", &content);
         let mut buf = [0u8; 64];

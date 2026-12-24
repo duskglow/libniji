@@ -1,4 +1,4 @@
-//! `niji::pattern::fnmatch` against the reference's `fnmatch`, in process (MUTATION-CAMPAIGN-1B):
+//! Differential tests of `niji::pattern::fnmatch` against the reference's `fnmatch` in process:
 //! every pattern of a corpus against every string, under all 64 flag combinations, in the C and
 //! C.UTF-8 locales. The corpus aims at what the in-process clause tests left open (cargo-mutants
 //! survivors): FNM_PERIOD after a slash, FNM_PATHNAME in wildcards and brackets, bracket
@@ -31,7 +31,7 @@ const PATTERNS: &[&[u8]] = &[
     b"*(a)", b"@()", b"a@(|b)", b"!(a|b)*", b"*(*/)b", b"?(.)a", b"@(\\|)", b"+([ab])c", b"x+(a)", b"*([!a])", b"!(a/*)",
     b"!(b)", b"!(a)/*", b"*([ab])c", b"+(a|b)c", b"+([ab])/c",
     // A bracket whose first member is `]` inside a group: the `)` / `|` it holds neither closes the
-    // group nor splits it (MUTATION-CAMPAIGN-1B-4: group_close / alternatives bracket start `j + 1`).
+    // group nor splits it (covers group_close / alternatives bracket start `j + 1`).
     b"@([])]|a)", b"@([]|]|a)",
     b"\xc3\xa9", b"?\xc3\xa9", b"[\xc3\xa9]", b"[\xc3\xa0-\xc3\xbf]", b"*\xc3", b"[[:alpha:]]?",
 ];
@@ -68,8 +68,7 @@ const EXTMATCH_LEADING_DIR: &[(&[u8], &[u8], &str)] = &[
     (b"+(a|b)c", b"b/c", "1"),
     (b"+([ab])/c", b"a/b/c", "1"),
     // Not among the 16 pins, same kept difference (`!(a)` matches the whole string, which is not
-    // `a`; the reference answers no match with LEADING_DIR). Found by this corpus (MUTATION-CAMPAIGN-1B-2);
-    // RULING NEEDED in handoff/mutation-campaign-1b.md on pinning them in patterns_products.rs too.
+    // `a`; the reference answers no match with LEADING_DIR).
     (b"!(a)", b"a/.b", "0"),
     (b"!(a)", b"a/xb", "0"),
 ];
@@ -152,10 +151,9 @@ fn fnmatch_agrees_with_the_reference_on_the_corpus() {
 fn a_class_name_runs_to_its_colon_bracket_not_to_the_first_bracket() {
     // Clauses: s14_7_c_1 (a `[` that does not begin a valid bracket expression). `[[:alphax]]` has
     // no `:]`, so it holds no class: it must not read as `[[:alpha:]]` closed by the `x]`
-    // (MUTATION-CAMPAIGN-1B-2: item_close's `&&` -> `||` survivor). The byte-level fast path reads
+    // (exercises item_close in the compiled matcher). The byte-level fast path reads
     // `[:name:]` itself, so the cases that reach the compiled matcher's item_close are the
-    // FNM_EXTMATCH ones and the `[.x.]` / `[=x=]` items (MUTATION-CAMPAIGN-1B-3: flags 0 alone
-    // never reached it, which is why plant P3 survived).
+    // FNM_EXTMATCH ones and the `[.x.]` / `[=x=]` items.
     for flags in [0, fm::EXTMATCH] {
         for s in [&b"a"[..], b"x", b"l"] {
             assert_eq!(fm::fnmatch(b"[[:alphax]]", s, flags, &Locale::C), Ok(false), "flags {flags} {:?}", String::from_utf8_lossy(s));
@@ -170,8 +168,8 @@ fn a_class_name_runs_to_its_colon_bracket_not_to_the_first_bracket() {
 
 #[test]
 fn extended_groups_nest_past_the_old_limit_in_every_alternative() {
-    // Clauses: s14_7_c_2_6 (groups nest as deep as the pattern allows; HL-13 removed the old limit
-    // of 64 levels). A group nested in a first alternative is matched as one in the last.
+    // Clauses: s14_7_c_2_6 (groups nest without a fixed depth limit). A group nested in a first
+    // alternative is matched as one in the last.
     let nest = |n: usize, alt: &str| "@(".repeat(n) + "a" + &format!("{alt})").repeat(n);
     for n in [64, 65, 100] {
         assert_eq!(fm::fnmatch(nest(n, "").as_bytes(), b"a", fm::EXTMATCH, &Locale::C), Ok(true), "{n} levels");
@@ -184,8 +182,8 @@ fn extended_groups_nest_past_the_old_limit_in_every_alternative() {
 #[test]
 fn the_general_matcher_tracks_every_position_of_a_long_string() {
     // Clauses: s14_7_c_2_6 (FNM_EXTMATCH repetition). Strings of 192..=255 characters fill exactly
-    // the matcher's inline position words (MUTATION-CAMPAIGN-1B-3: Bits::w / w_mut `>` -> `>=`
-    // survivors read the empty heap there); the lengths around the edges are checked too.
+    // the matcher's inline position words (covering Bits::w / w_mut inline-vs-heap boundary);
+    // lengths around the edges are checked too.
     for n in [63usize, 64, 191, 192, 200, 255, 256, 300] {
         let s = "a".repeat(n);
         assert_eq!(fm::fnmatch(b"*(a)", s.as_bytes(), fm::EXTMATCH, &Locale::C), Ok(true), "*(a) against {n} a's");
@@ -195,12 +193,12 @@ fn the_general_matcher_tracks_every_position_of_a_long_string() {
 }
 
 mod deep_nesting {
-    //! Deeply nested extended patterns (`FNM_EXTMATCH`; HL-13, PATTERN-NESTING): the compiler and the
+    //! Deeply nested extended patterns (`FNM_EXTMATCH`): the compiler and the
     //! matcher keep their work on heap stacks, so groups nest as deep as the pattern's length allows
     //! (memory, the process's limits, is the only bound) and never use the thread stack for it; a
     //! group nested in another is evaluated at most once per start position, so the work stays
     //! polynomial whatever the nesting. The reference matches 1,000 nested `@(a)` against `a`
-    //! (probed; the PATTERN-NESTING handoff). Running out of memory is `ENOMEM`, never a crash.
+    //! (probed). Running out of memory is `ENOMEM`, never a crash.
     #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::panic, missing_docs)]
 
     use niji::error::Errno;
@@ -256,7 +254,7 @@ mod deep_nesting {
 
     #[test]
     fn groups_nest_past_the_old_depth() {
-        // Trace: s14_7_c_2_6 (`FNM_EXTMATCH`: a group's alternatives are patterns, so groups nest); HL-13.
+        // Trace: s14_7_c_2_6 (`FNM_EXTMATCH`: a group's alternatives are patterns, so groups nest).
         for n in [65, 1000] {
             every_kind(n);
         }
@@ -269,7 +267,7 @@ mod deep_nesting {
     #[test]
     fn nested_complements_take_polynomial_work() {
         // Trace: no spec clause (an implementation bound: a nested group is evaluated at most once
-        // per start position, so the work is polynomial in the pattern and the string; HL-13).
+        // per start position, so the work is polynomial in the pattern and the string).
         // `!(*!(*...!(*b)...))` over `a`s: every group is tried from every position the `*` before
         // it reaches. With no `b`, one level matches everything, two nothing, and so on.
         let s = "a".repeat(24);
@@ -292,7 +290,7 @@ mod deep_nesting {
     #[test]
     fn deep_patterns_run_on_a_small_stack() {
         // Trace: no spec clause (resource bound of the implementation: nesting depth costs heap, not
-        // thread stack; HL-13).
+        // thread stack).
         let t = std::thread::Builder::new().stack_size(64 << 10).spawn(|| {
             every_kind(1000);
             // Compiled, matched and dropped on this stack.
@@ -305,8 +303,8 @@ mod deep_nesting {
 
     #[test]
     fn deep_patterns_out_of_memory_are_enomem() {
-        // Trace: s14_7_f_0 (`fnmatch` fails only for lack of memory); ruling #5594 (running out is a
-        // clean error from a fallible allocation); HL-13.
+        // Trace: s14_7_f_0 (`fnmatch` fails only for lack of memory: running out is a clean error
+        // from a fallible allocation).
         let p = nested("!(x|", "*(a)", ")", 200);
         for n in 1..100_000u64 {
             let hit = failinject::injected();

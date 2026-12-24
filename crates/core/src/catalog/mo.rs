@@ -7,11 +7,11 @@
 //! every string is terminated within it. A file that fails the checks is not a catalog: it is
 //! treated as absent (decision: nothing outside the checked file is ever read).
 //!
-//! **Lookup** (D-7.5, decision 2026-10-04): a binary search of the sorted original strings; the
+//! **Lookup** (D-7.5): a binary search of the sorted original strings; the
 //! hash table is neither used nor checked. Keys compare as NUL-terminated strings (the lengths in
 //! the original table are not used, as observed); a plural entry's key is its singular part.
 //!
-//! **Index** (D-7.12, PJ-9): [`index`] records, once per load, each original's offset and length
+//! **Index** (D-7.12): [`index`] records, once per load, each original's offset and length
 //! (from its NUL, as above) and, when the originals are strictly ascending, an open-addressing
 //! hash table of them; [`Mo::find_in`] then hashes the caller's key once and compares one
 //! candidate. Originals out of order or repeated keep the binary search (over the stored
@@ -116,7 +116,7 @@ impl<'a> Mo<'a> {
     }
 
     /// The image `image` with the header fields `f` that [`Mo::fields`] gave for it, without
-    /// reading its header again (a cached lookup plan, GETTEXT-4). Never unsafe: every access
+    /// reading its header again (a cached lookup plan). Never unsafe: every access
     /// is bounds-checked, so fields that do not describe `image` give wrong answers, not faults.
     pub fn from_fields(image: &'a [u8], f: [usize; 4]) -> Mo<'a> {
         let [flags, n, originals, translations] = f;
@@ -179,7 +179,7 @@ impl<'a> Mo<'a> {
     /// [`Mo::find_in`] with `hint`: an entry number plus one (0: none), which an earlier answer of
     /// this image's index gave. The answer is a function of the key's bytes and the image alone,
     /// so when the hinted entry's original equals `key` it is the answer, found without the hash
-    /// and the probe (GETTEXT-FOUND); a hint that does not match is ignored.
+    /// and the probe; a hint that does not match is ignored.
     ///
     /// The hint test is inlined into the caller and the rest is out of line: a caller that
     /// builds `self` from cached fields keeps them in registers on a hinted hit instead of
@@ -215,7 +215,7 @@ impl<'a> Mo<'a> {
     #[inline(never)]
     fn find_in_unhinted(&self, index: &[u8], key: &[u8]) -> Option<usize> {
         let word = |j: usize| -> Option<usize> { usize::try_from(u32::from_ne_bytes(index.get(j.checked_mul(4)?..j.checked_mul(4)?.checked_add(4)?)?.try_into().ok()?)).ok() };
-        // The three head words from one bounds check (GETTEXT-5).
+        // The three head words from one bounds check.
         let Some(&[a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3]) = index.first_chunk::<12>() else { return self.find(key) };
         let rd = |b: [u8; 4]| usize::try_from(u32::from_ne_bytes(b)).ok();
         let (Some(mode), Some(n), Some(mask)) = (rd([a0, a1, a2, a3]), rd([b0, b1, b2, b3]), rd([c0, c1, c2, c3])) else { return self.find(key) };
@@ -343,7 +343,7 @@ fn hash(key: &[u8]) -> u64 {
     h ^ (h >> 32)
 }
 
-/// The zero-padded little-endian word of `b`, at most eight bytes (GETTEXT-5): the same value as
+/// The zero-padded little-endian word of `b`, at most eight bytes: the same value as
 /// folding the bytes from the last, from two overlapping reads (four bytes each) or three byte
 /// reads, with no loop and no copy call. Bytes beyond the eighth are ignored.
 pub fn short_word(b: &[u8]) -> u64 {
@@ -664,7 +664,7 @@ pub fn expand(mo: &Mo<'_>) -> Result<TryVec<u8>, Errno> {
 mod tests {
     use super::*;
     /// `short_word` is the zero-padded little-endian fold of up to eight bytes, and `same_bytes`
-    /// agrees with `==` for every length up to 20 and a change of any single byte (GETTEXT-5).
+    /// agrees with `==` for every length up to 20 and a change of any single byte.
     #[test]
     fn short_word_and_same_bytes() {
         let text: Vec<u8> = (1..=40u8).map(|b| b.wrapping_mul(37) | 1).collect();
@@ -736,7 +736,7 @@ mod tests {
         let mo = Mo::parse(img).unwrap();
         let ix = index(&mo).unwrap().unwrap();
         assert_eq!(u32::from_ne_bytes(ix[..4].try_into().unwrap()) == 1, hashed, "index mode");
-        // Rebuilt from its fields (a lookup plan, GETTEXT-4): the same answers and forms.
+        // Rebuilt from its fields (a lookup plan): the same answers and forms.
         let again = Mo::from_fields(img, mo.fields());
         for p in probes {
             assert_eq!(mo.find_in(&ix, p), mo.find(p), "key {:?}", String::from_utf8_lossy(p));
@@ -747,7 +747,7 @@ mod tests {
             }
         }
         assert_eq!(mo.find_in(&ix[..8], b"hello"), mo.find(b"hello"), "a damaged index is ignored");
-        // GETTEXT-FOUND: a hint is taken only from an index of this image's count, in a known
+        // A hint is taken only from an index of this image's count, in a known
         // mode: entry 0's descriptor is made to name entry n-1's original, and a hint of entry 0
         // for that original must still give the search's answer.
         let n = mo.len();
@@ -820,7 +820,7 @@ mod tests {
             assert_eq!(mo.find_in(&ix, &[k.as_slice(), b"0"].concat()), mo.find(&[k.as_slice(), b"0"].concat()));
         }
         assert_eq!(mo.find_in(&ix, b"message number"), None);
-        // GETTEXT-FOUND: a hint (right, wrong, out of range, none) never changes the answer, also with repeated keys.
+        // A hint (right, wrong, out of range, none) never changes the answer, also with repeated keys.
         for (i, k) in many.iter().enumerate().step_by(37) {
             for hint in [0, 1, i, i + 1, i + 2, many.len(), many.len() + 1, usize::MAX] {
                 assert_eq!(mo.find_in_hinted(&ix, k, hint), Some(i), "hint {hint}");

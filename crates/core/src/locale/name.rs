@@ -153,7 +153,7 @@ pub fn archive_form(parts: &Parts<'_>) -> Candidate {
 }
 
 /// Whether a name may be looked up: not empty, not too long, no `/`, not `.` or `..`
-/// (Appendix D.1; D-7.7: a locale name is never resolved as a path, owner ruling 2026-10-04).
+/// (Appendix D.1; D-7.7: a locale name is never resolved as a path).
 pub fn acceptable(name: &[u8]) -> bool {
     name.len() < MAX_NAME && component(name)
 }

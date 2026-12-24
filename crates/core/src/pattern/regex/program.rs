@@ -62,15 +62,15 @@ pub(crate) const OP_ENTER: u32 = 9;
 pub(crate) const OP_EXIT: u32 = 10;
 pub(crate) const OP_MATCH: u32 = 11;
 
-/// The bit of `ENTER`'s and `EXIT`'s `a` that marks a shared scope (D-14.8 amendment
-/// FUZZ-REGEX-TIMEOUTS-2): a group-free `X*`/`X+` that is the whole body of another group-free
+/// The bit of `ENTER`'s and `EXIT`'s `a` that marks a shared scope (D-14.8): a group-free
+/// `X*`/`X+` that is the whole body of another group-free
 /// scope (through `?` only) counts its empty iterations on the enclosing scope's level instead of
 /// a level of its own, so stacked repetitions keep one node per instruction per enclosing level
 /// and the program grows linearly, not quadratically, in the stack's height.
 pub(crate) const SCOPE_SHARED: u32 = 1 << 31;
 /// The bit of `ENTER`'s and `EXIT`'s `a` that marks a scope whose body is a group (`(X)*`): the
 /// scope's first group ([`Built::scopes`]) is opened by its `ENTER` and closed by its `EXIT`,
-/// with no `OPEN`/`CLOSE` instruction of its own (REGCOMP-SCOPE-COST-2). An instruction inside k
+/// with no `OPEN`/`CLOSE` instruction of its own. An instruction inside k
 /// scopes costs k + 1 nodes, so the group's two instructions inside the scope were most of a
 /// nesting level's cost.
 pub(crate) const SCOPE_GROUP: u32 = 1 << 30;
@@ -887,7 +887,7 @@ impl Builder {
         }
         let scope = u32::try_from(self.scopes.len()).map_err(|_| ReError::ESpace)?;
         nomem(self.scopes.push(if groups.0 == NONE { (1, 0) } else { groups }))?;
-        // Shared (D-14.8 amendment FUZZ-REGEX-TIMEOUTS-2): an unbounded group-free scope that is
+        // Shared (D-14.8): an unbounded group-free scope that is
         // the whole body of a group-free scope (`share == chain`). Its first iteration starts
         // with the enclosing iteration still empty (`j >= 1`, kept); a later one follows an
         // iteration that consumed (`j = 0`, raised to 1). An empty iteration leaves `j` as it is,
@@ -896,7 +896,7 @@ impl Builder {
         // shared `ENTER` leaves `j >= 1`, so its `EXIT` loops only after a consuming instruction.
         r.scope = scope;
         r.shared = groups.0 == NONE && n.is_none() && share != NONE && share == chain;
-        // Fused group (REGCOMP-SCOPE-COST-2): an operand `(Y)` is compiled as `Y` between an
+        // Fused group: an operand `(Y)` is compiled as `Y` between an
         // `ENTER` that opens the group and an `EXIT` that closes it ([`SCOPE_GROUP`]), and an
         // optional iteration's split is its `ENTER`'s second successor (`c`), so a nesting level
         // of `((...)*)*` costs one instruction in the enclosing scope and one in its own, not
@@ -981,9 +981,9 @@ impl Built {
     /// literal), have the same newline-ness, the same word-ness when the program has a word
     /// assertion, and belong to exactly the same sets.
     /// In a multibyte (UTF-8) locale every byte `>= 0x80` is folded into one LEAVE class, since a
-    /// search that meets one restarts in the NFA. Pure groundwork: nothing reads the classes yet.
+    /// search that meets one restarts in the NFA.
     ///
-    /// Partition refinement on 256-bit byte masks (RX-T2-0c): literal singletons, newline, word
+    /// Partition refinement on 256-bit byte masks: literal singletons, newline, word
     /// (only when asked for), the rest; then each set splits every class it cuts (`class & set`,
     /// `class & !set`), a few word operations per class instead of a pass over every byte. The
     /// classes are numbered in order of their first byte.
@@ -1025,7 +1025,7 @@ impl Built {
         let all: Mask = if multibyte { [!0, !0, 0, 0] } else { [!0; 4] };
         // Word-ness splits classes only when an instruction asks for it (`\b`, `\B`, `\<`, `\>`; a
         // `\w` set carries its own table): in a multibyte locale each `is_word` is a wide-class
-        // lookup, and 128 of them per regcomp cost more than the rest of the compile (RX-T2-0c).
+        // lookup, and 128 of them per regcomp would cost more than the rest of the compile.
         let (word_lo, word_hi) = (assert_code(Assert::WordBoundary), assert_code(Assert::WordEnd));
         let word = self.insts.iter().any(|i| i.op == OP_ASSERT && (word_lo..=word_hi).contains(&i.a));
         let mut lits = [0u64; 4];
@@ -1297,7 +1297,7 @@ impl Built {
         Ok(())
     }
 
-    /// Whether the program is *one-pass* (D-14.15, RX-ONEPASS). An *entry* is the state a walk
+    /// Whether the program is *one-pass* (D-14.15). An *entry* is the state a walk
     /// starts a position in: (start, 0), or (`b`, 0) after a `Byte`/`Set` instruction. From each
     /// entry, follow every epsilon edge ([`Built::eps`], assertions taken as passable) to its
     /// *ends*: `Byte`, `Set` or `Match`. The program is one-pass when, for every entry, no state
@@ -1563,10 +1563,9 @@ impl Built {
     }
 }
 
-/// The first word of a serialised program ("Lrx5": derived tables, the byte-class map and the
-/// predecessor section included). Bumped from "Lrx3" when the fixed byte-class section was added
-/// (D-14.12), from "Lrx4" for the predecessor section (D-14.16); a block never outlives the
-/// process, so a format bump costs nothing.
+/// The first word of a serialised program ("Lrx5"): includes derived tables, the fixed
+/// byte-class section (D-14.12), and the predecessor section (D-14.16). A block never outlives
+/// the process, so format versions are internal.
 const MAGIC: u32 = 0x3578_724c;
 /// The most nodes a program gets a predecessor section for (the lazy DFA's node cap).
 pub(crate) const PRED_CAP: usize = super::dfa::NODE_CAP;
@@ -1781,8 +1780,8 @@ pub struct ProgRef<'a> {
     pub(crate) by_rank: Recs<'a, 1>,
     chain_masks: Recs<'a, 2>,
     masks: Recs<'a, 2>,
-    /// The byte-class section (D-14.12): `nclasses`, `leave`, 256 packed class ids. Read by the
-    /// lazy DFA (RX-T2-1) and the class tests; no non-test code reads it in this groundwork task.
+    /// The byte-class section (D-14.12): `nclasses`, `leave`, and 256 packed class ids, read by
+    /// the lazy DFA and class tests.
     #[allow(dead_code)]
     class_sec: &'a [u8],
     /// The predecessor section (D-14.16): offsets per node, then the lists; empty when absent.
@@ -1870,8 +1869,7 @@ impl<'a> ProgRef<'a> {
     }
 
     /// The class of byte `b` (D-14.12): bytes that share a class are indistinguishable to the
-    /// matcher. 0 if the section is damaged or absent. Read by the lazy DFA (RX-T2-1) and the
-    /// class tests; no non-test code reads these accessors in this groundwork task.
+    /// matcher. Returns 0 if the section is damaged or absent. Read by the lazy DFA and tests.
     #[inline]
     #[allow(dead_code)]
     pub(crate) fn class_of(&self, b: u8) -> u32 {
@@ -1956,7 +1954,7 @@ impl<'a> ProgRef<'a> {
 
     /// The index of the first byte of `r` that a match can begin with (every byte, when a match
     /// can be empty). Four bytes are tested per branch: the scan is the whole cost of a search
-    /// that finds nothing (PERF-REGEXEC-BACKREF).
+    /// that finds nothing.
     #[inline]
     pub fn first_start(&self, r: &[u8]) -> Option<usize> {
         if self.empty_ok {
@@ -2184,7 +2182,7 @@ mod recursion_tests {
 
     #[test]
     fn compiler_recurses_below_its_bound_and_hands_off_at_it() {
-        // Trace: no spec clause (resource bound of the implementation, ruling #5529: a tree
+        // Trace: no spec clause (implementation resource bound: a tree
         // shallower than RECURSE_DEPTH compiles by native recursion alone, the cheap path of
         // ordinary patterns; the node at that depth goes to the explicit stack, which bounds the
         // native stack whatever the nesting).
@@ -2214,7 +2212,7 @@ mod recursion_tests {
 
     #[test]
     fn recursion_and_explicit_stack_build_the_same_program() {
-        // Trace: no spec clause (an implementation invariant, ruling #5529: the two forms of the
+        // Trace: no spec clause (implementation invariant: the two forms of the
         // compiler are one compilation, so where the switch falls changes no program).
         let ere = cflags::EXTENDED;
         let cases: [(&[u8], i32); 22] = [

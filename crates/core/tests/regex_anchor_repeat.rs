@@ -1,6 +1,5 @@
 //! Repetition after an anchor (`^* ^+ ^? ^{n} $* $+ $? ${n}`) in ERE and BRE, with and without
-//! REG_NEWLINE, at the start, in the middle, after `(` and after `|` (REGEX-ANCHOR-REPEAT, #1783,
-//! D-14 syntax row). The table `data/regex_anchor_repeat.ref` is the reference's own answer
+//! REG_NEWLINE, at the start, in the middle, after `(` and after `|` (D-14.19). The table `data/regex_anchor_repeat.ref` is the reference's own answer
 //! (regcomp code, then the span regexec gives on each subject below), probed black-box on the
 //! conformance host; each cell is checked as the reference answers it, cell for cell.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]

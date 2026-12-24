@@ -1,5 +1,4 @@
-//! The phase 9 time spec gaps, settled by black-box probe (TIME-SPEC-GAPS-SETTLE; record
-//! `spec/behaviour/time-gaps.md`): `mktime` across skipped and repeated hours with `tm_isdst`
+//! Time spec gaps settled by black-box probe (`spec/behaviour/time-gaps.md`): `mktime` across skipped and repeated hours with `tm_isdst`
 //! -1/0/1, POSIX `TZ` rules before 1970, `getdate` with `%Z` and with partial times, a signed `%y`
 //! in `strptime`, and `TZ` unset with `/etc/localtime` unreadable. The probe [`PROBE`] is built
 //! against the host C library and statically against libniji's products; the outputs must agree
@@ -449,7 +448,7 @@ fn run_both(host: &Path, ours: &Path, dir: &Path, arg: &str) -> (String, String)
 #[test]
 fn time_gaps_equal_the_reference() {
     // Clauses: s23_5_c_2, s23_6_c_1, s23_7_c_2, s23_7_c_3 (record spec/behaviour/time-gaps.md).
-    // One instant, read once, gives both programs the same rule strings (#2012).
+    // One instant, read once, gives both programs the same rule strings.
     let Some((host, ours, dir)) = programs() else { return };
     // Not started near a minute's edge: at second 0 a field libniji sets to 0 prints as the current
     // one, and the recorded difference would not match (it failed once in 60 runs).
@@ -463,7 +462,7 @@ fn time_gaps_equal_the_reference() {
 #[test]
 fn time_gaps_agree_across_utc_midnight() {
     // Clauses: s23_7_c_3 (record spec/behaviour/time-gaps.md): the getdate dates follow a clock the test
-    // sets (#2012): both programs run with it reading 23:59:50 UTC, and 00:00:10 UTC, the nearest such
+    // sets: both programs run with it reading 23:59:50 UTC, and 00:00:10 UTC, the nearest such
     // instants to the real clock (within a day of it, so a rule string can carry the offset). The probe
     // pins the clock again before every call, so the 10 s margin bounds one call, not the run; a
     // program reading the real clock gives other dates and fails.

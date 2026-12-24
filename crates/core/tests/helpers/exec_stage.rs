@@ -5,8 +5,7 @@
 //! writing in this process until the write returns. The test binary runs its tests on parallel
 //! threads, and a sibling thread that forks or spawns in that window gives its child a copy of the
 //! descriptor (`O_CLOEXEC` closes it only at the child's own `exec`). An `exec` of the new file in
-//! this thread, before that child has exec'd, then fails with ETXTBSY (seen once in
-//! `reloc_ldso_kernel_started_without_proc`, finding #6787, and in STATIC-RELRO, #742).
+//! this thread, before that child has exec'd, then fails with ETXTBSY.
 //! The files here are written by a `cp` process that has exited before the function returns, so
 //! no process of the test holds the file open for writing.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]

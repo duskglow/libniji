@@ -1,7 +1,5 @@
-//! Monetary formatting (spec §7.5; D-7.11): `strfmon`'s format language over a locale's
-//! `LC_MONETARY` conventions (§7.4). Rewritten for COLD-REWRITE2-cold-02 from the spec, D-7.11
-//! and `spec/behaviour/strfmon.md`; the design choices are
-//! D-7.15.
+//! Monetary formatting (spec §7.5; D-7.11, D-7.15): `strfmon`'s format language over a locale's
+//! `LC_MONETARY` conventions (§7.4) and `spec/behaviour/strfmon.md`.
 //!
 //! **Format.** Text is copied; `%%` is a `%`. A conversion is `%`, flags, a field width, `#` and
 //! a left precision, `.` and a right precision, an optional `L` (the amount is a `long double`)
@@ -409,7 +407,7 @@ fn number(conv: &Conventions<'_>, d: &Directive, x: Float, fmt: Format, mode: Ro
     let text = raw.text.as_slice();
     let text = if x.neg { text.get(1..).unwrap_or(b"") } else { text };
     // Separator positions come from mon_grouping, one position each whatever the separator text (even
-    // empty: ruling #336, matches the reference's `#` padding).
+    // empty: matches the reference's `#` padding).
     let grouping = if d.group { conv.grouping } else { &[][..] };
     let mut out = Collect { text: TryVec::new(), cap: room, failed: None };
     if !text.first().is_some_and(u8::is_ascii_digit) {

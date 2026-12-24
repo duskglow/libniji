@@ -403,11 +403,11 @@ impl UtmpShape {
     /// aarch64: 400 bytes, `long ut_session` and a 64-bit `struct timeval ut_tv`.
     pub const AARCH64: UtmpShape = UtmpShape { size: 400, session_at: 336, session_len: 8, sec_at: 344, sec_len: 8, usec_at: 352, usec_len: 8, addr_at: 360 };
     /// The shape of the architecture this is built for.
-    // ARCH(x86_64): the 384-byte record; the aarch64 arm is the 400-byte one (ARCH-UTMP-LAYOUT)
+    // ARCH(x86_64): the 384-byte record; the aarch64 arm is the 400-byte one
     #[cfg(not(target_arch = "aarch64"))]
     pub const NATIVE: UtmpShape = UtmpShape::X86_64;
     /// The shape of the architecture this is built for.
-    // ARCH(x86_64): the 384-byte record; the aarch64 arm is the 400-byte one (ARCH-UTMP-LAYOUT)
+    // ARCH(x86_64): the 384-byte record; the aarch64 arm is the 400-byte one
     #[cfg(target_arch = "aarch64")]
     pub const NATIVE: UtmpShape = UtmpShape::AARCH64;
 

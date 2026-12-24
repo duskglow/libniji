@@ -8,10 +8,8 @@
 //! (the `cargo xtask unicode-gen` tables, D-5.9). A compiled locale's: the first [`RESOLVE_AFTER`] tests in a block walk the file's
 //! table of the class asked, and the next one works out the block's 256 words from the file's
 //! class tables and publishes its leaf, one of the built-in leaves when they are equal (every
-//! block of `en_US.UTF-8`), else a leaf of the shared [`POOL`]. Building every block when a
-//! locale is loaded cost 160-270 ms per locale (WCTYPE-RETHINK), and building one at its first
-//! test about 158,000 instructions (WCTYPE-TRIE-FILE-8), so nothing is built before a block is
-//! used often.
+//! block of `en_US.UTF-8`), else a leaf of the shared [`POOL`]. Building every block at load
+//! or on first miss is expensive, so a block is materialized only after repeated use.
 
 use super::ctype::Wide;
 use crate::ctype::{Class, STANDARD_MASKS, is_w_file, w_classes_file};
@@ -20,9 +18,8 @@ use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicUsize, Ordering
 
 /// A stage-1 value: 0 = not resolved yet; `1..=LEAVES.len()`: built-in leaf `v - 1`;
 /// `POOL_BASE + k`: [`POOL`] leaf `k`; [`WALK`]: no leaf (every test walks the file's tables).
-/// The values fit in 16 bits; a stage-1 cell is 32 bits wide because a 16-bit atomic load
-/// left the compiler a separate zero extension before the leaf index on every test (one
-/// instruction per call), where a 32-bit load extends for free (WCTYPE-TRIE-FILE-2).
+/// The values fit in 16 bits; a stage-1 cell is 32 bits wide because a 32-bit atomic load
+/// zero-extends for free, whereas a 16-bit load adds an extra zero-extension per test.
 const POOL_BASE: u32 = 0x8000;
 
 /// The stage-1 value of a block whose leaf did not fit in [`POOL`].
@@ -34,10 +31,9 @@ const WALK: u32 = 0xffff;
 const COUNT_BASE: u32 = 0x1_0000;
 
 /// The miss of a compiled locale's block that resolves it; the misses before walk the file's
-/// tables for the one class asked. Resolving a block works out its 256 words from the file's
-/// tables, which costs as much as several thousand single-class walks
-/// (WCTYPE-TRIE-FILE-8), so a short program that asks a handful of wide class questions never
-/// pays it, and a long one pays it once per block it keeps using.
+/// tables for the one class asked. Resolving a block computes all 256 words from the file's
+/// tables (costing as much as many single-class walks), so short programs never pay it while
+/// long ones pay it once per hot block.
 const RESOLVE_AFTER: u32 = 64;
 
 /// How many leaves the shared pool holds (128 KiB of `.bss`, touched only by a process that
@@ -54,9 +50,8 @@ const FILE_SLOTS: usize = 16;
 /// (the slots, the built-in locales' and the walking table, 17 KiB each) stay in `.bss` and
 /// nothing reads or writes them at start-up. A table with a non-zero byte goes to `.data`
 /// whole: the slots with a stored mode (278 KiB) gave a static program one more loadable
-/// segment and its start-up one more program header to walk, and the built-in tables'
-/// complete stage 1 (52 KiB with the walking table's mode) kept that segment and put the
-/// `"C"` table's head on two written start-up data pages (WCTYPE-TRIE-FILE-9, -10).
+/// segment and its start-up one more program header to walk, and a non-zero built-in stage 1
+/// (52 KiB) would keep that segment and place the `"C"` table's head on written start-up pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     /// A compiled locale: a block is resolved at its miss number `after` + 1 (earlier misses
@@ -209,9 +204,8 @@ impl ClassTable {
     /// Whether `c`'s class word has a bit of `mask`, as the C `int`, when its block is
     /// resolved: [`ClassTable::hit`] with the mask test.
     ///
-    /// The test is made in each leaf's arm, not on a merged word: on a word merged from the two
-    /// arms the compiler zero-extended again before a test of bit 15 (`iswgraph`, one
-    /// instruction per call; WCTYPE-TRIE-FILE-2).
+    /// The test is made in each leaf's arm, not on a merged word: merging first causes an extra
+    /// zero-extension before testing bit 15 (`iswgraph`).
     #[inline(always)]
     pub fn test(&self, c: u32, mask: u16) -> Option<i32> {
         let (v, low) = self.stage1_of(c)?;
@@ -357,9 +351,8 @@ fn pool_word(v: u32, low: usize) -> Option<u16> {
 }
 
 /// The class words of the 256 characters from `first` (a multiple of 256) on, as
-/// [`w_classes_file`] gives each: every standard class's table read 32 characters at a time
-/// ([`Wide::class_bits32`]), its mask added to the word of each member. 160,000 instructions per
-/// block as a walk per class and character (WCTYPE-TRIE-FILE-8).
+/// [`w_classes_file`] gives each: every standard class's table is read 32 characters at a time
+/// ([`Wide::class_bits32`]), avoiding per-character walks across all standard classes.
 fn block_words(first: u32, w: &Wide) -> [u16; 256] {
     let mut words = [0u16; 256];
     for &m in &STANDARD_MASKS {

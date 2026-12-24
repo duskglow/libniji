@@ -39,7 +39,7 @@ pub const MAGIC: u32 = 0x2009_0720;
 pub struct CtypeFile {
     cat: Category,
     /// Whether the case maps of characters 0…127 (the byte maps and the wide maps) are ASCII's:
-    /// computed once when the file is checked (PJ-23).
+    /// computed once when the file is checked.
     ascii_case: bool,
 }
 
@@ -118,7 +118,7 @@ impl CtypeFile {
         Some(f)
     }
 
-    /// The ASCII case check proven by whole-run compares (SETLOCALE-START): the byte maps of
+    /// The ASCII case check proven by whole-run compares: the byte maps of
     /// bytes 0…127 are one 512-byte compare each, the wide maps one compare per level-3 run.
     /// `false` when not proven ([`CtypeFile::ascii_case_each`] then decides).
     fn ascii_case_runs(&self) -> bool {
@@ -147,7 +147,7 @@ impl CtypeFile {
 
     /// Whether `tolower`, `toupper`, `towlower` and `towupper` map every character 0…127 as in
     /// ASCII (true of most locales; not of `tr_TR`, whose `I` and `i` map to the dotless and
-    /// dotted forms). Where it holds, case folding of those characters needs no table (PJ-23).
+    /// dotted forms). Where it holds, case folding of those characters needs no table.
     pub fn ascii_case(&self) -> bool {
         self.ascii_case
     }
@@ -327,8 +327,7 @@ fn width_of(t: Option<Table3>, wc: u32) -> i32 {
 pub struct Wide {
     /// The standard classes by the bit number of their `Class` mask ([`Table3::EMPTY`]: the
     /// bit of no standard class, or no valid table), so that a one-class test indexes it
-    /// directly. Not an `Option`: the empty table answers "not a member" with no extra test
-    /// (TIMING-COV-WCTYPE-L).
+    /// directly. Not an `Option`: the empty table answers "not a member" with no extra test.
     class: [Table3; 16],
     /// `toupper`, `tolower`.
     map: [Option<Table3>; 2],

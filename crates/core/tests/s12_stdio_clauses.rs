@@ -20,7 +20,7 @@
 //! each clause test here requires its clause's checks to have run and passed. (The `va_list`
 //! entry points cannot be called from Rust tests: the C layer's `va_arg` accessors share an
 //! object with the variadic forwarders, which need the exported names of the products.)
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, clippy::panic, missing_docs)]
 
 #[path = "support/timeout.rs"]
@@ -713,7 +713,7 @@ fn s12_1_g_1() {
         x::setvbuf(line_buffered, null_mut(), IOLBF, 0);
         x::fgetc(line_buffered);
         let again = o.read() == b"prompt again";
-        // getline reads input too (TIMING-COV-GETLINE-LONG).
+        // getline reads input too.
         puts(" third", out);
         let by_record = fopen(&i, "r");
         x::setvbuf(by_record, null_mut(), IOLBF, 0);
@@ -879,7 +879,7 @@ fn s12_2_c_2() {
     puts("!", fp);
     assert_eq!(x::fclose(fp), 0);
     assert_eq!(t.read(), b"fd data!");
-    // `a` on a descriptor without O_APPEND (D-12.16, owner ruling 2026-10-04): the stream's
+    // `a` on a descriptor without O_APPEND (D-12.16): the stream's
     // position is the descriptor's offset (POSIX fdopen), and the descriptor gets O_APPEND, so
     // every write through the stream (and, the description being shared, through the caller's
     // descriptor) lands at the end atomically.
@@ -1593,8 +1593,8 @@ fn s12_5_c_5_long_records_cross_the_window() {
 /// the middle of a record (the bytes read before it are the record, terminated, `errno` is
 /// `EIO`, the error indicator is set, and the next call reads nothing and returns -1 with
 /// `errno` unchanged, D-12.1); end of
-/// file is sticky (no read until `clearerr`). Probe sticky.c (task TIMING-COV-GETLINE-LONG)
-/// settled the reference's results for the error and end-of-file cases.
+/// file is sticky (no read until `clearerr`). Black-box probes settled the reference's
+/// results for the error and end-of-file cases.
 #[test]
 fn s12_5_c_5_records_around_the_buffer_size() {
     let pattern = |n: usize, seed: u8| -> Vec<u8> { (0..n).map(|i| b'a' + ((i as u8).wrapping_mul(5).wrapping_add(seed) % 26)).collect() };
@@ -1699,7 +1699,7 @@ fn s12_5_c_5_records_around_the_buffer_size() {
     }
     // A read error in the middle of a record, after the window was consumed more than once.
     // The backing then recovers: the error indicator still stops the next record before it
-    // reads (probe errrecover.c, task TIMING-COV-GETLINE-LONG-2), and `clearerr` resumes it.
+    // reads (probe-settled), and `clearerr` resumes it.
     for (fail, mode) in [150usize, 128, 64, 330, 359].into_iter().flat_map(|f| [(f, 0u8), (f, 1), (f, 2)]) {
         let mut data = pattern(300, 1);
         data.push(b'\n');
@@ -1725,7 +1725,7 @@ fn s12_5_c_5_records_around_the_buffer_size() {
             c.reads
         });
         // The indicator is already set: -1, nothing read, and `errno` as the caller left it
-        // (D-12.1, STDIO-STICKY-ERROR-ERRNO).
+        // (D-12.1).
         errno::set_raw(4242);
         assert_eq!(x::getline(Some(&mut p), Some(&mut cap), fp), -1, "after the error, {what}");
         assert_eq!(errno::get(), 4242, "errno untouched with the error indicator set, {what}");
@@ -2377,7 +2377,7 @@ fn s12_10_c_0() {
     x::fclose(fp);
 }
 
-/// §12.10 (D-12.30 WIDE-READ-FAST): characters in the locale's encoding that the read window
+/// §12.10 (D-12.30): characters in the locale's encoding that the read window
 /// holds only in part are read across the refill, whatever the buffer size; the bytes a shorter
 /// later fill leaves past the window's end are never part of a character.
 #[test]
@@ -2412,7 +2412,7 @@ fn wide_read_characters_cut_by_the_window_end() {
     x::fclose(fp);
 }
 
-/// §12.10 (D-12.30 WIDE-READ-FAST): a character begun before a read error (`EAGAIN` from an
+/// §12.10 (D-12.30): a character begun before a read error (`EAGAIN` from an
 /// empty non-blocking pipe) is continued by the next wide read, whatever the read window holds
 /// then: a byte given back with `ungetc` that cannot continue it makes the sequence invalid,
 /// both bytes coming back (D-12.28); bytes that arrive later complete it.
@@ -2545,7 +2545,7 @@ fn s12_12_c_3() {
 /// caller's `L_cuserid` (9-byte) buffer, zero-filled, or in the thread's `getlogin` block
 /// (D-C0.2); cut to 8 bytes. For a user without a name (an unmapped ID in a user namespace) the caller's buffer
 /// holds an empty string (only its first byte written) and NULL is returned for NULL (the
-/// reference's answers, probed 2026-10-04). users_products.rs switches the effective ID over a
+/// reference's answers, probed). users_products.rs switches the effective ID over a
 /// fixture database for the cut, the zero fill and a user without an entry.
 #[test]
 fn s12_12_c_4() {
@@ -2640,8 +2640,8 @@ fn child_report(o: &std::process::Output) -> String {
     format!("exit {:?}\n--- stdout ---\n{}\n--- stderr ---\n{}", o.status, tail(&o.stdout), tail(&o.stderr))
 }
 
-/// §12.5, §12.8, §12.10: a read that starts with an indicator already set (STDIO-STICKY-ERROR-ERRNO,
-/// D-12.1; black-box probe of the reference). No entry sets `errno` on account of an indicator:
+/// §12.5, §12.8, §12.10: a read that starts with an indicator already set
+/// (D-12.1; black-box probe of the reference). No entry sets `errno` on account of an indicator:
 /// `errno` changes only when this call's own read of the backing fails. With the end-of-file
 /// indicator set, every entry answers end of file without reading. With the error indicator set,
 /// `getline`/`getdelim` answer -1 without reading; the other entries read on, and the indicator

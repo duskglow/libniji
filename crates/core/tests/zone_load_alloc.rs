@@ -1,6 +1,6 @@
-//! A TZif header's counts are untrusted (PERF-ZONE-LOAD-FAULTS): the zone load sizes its tables
+//! A TZif header's counts are untrusted: the zone load sizes its tables
 //! from them, so a file whose counts claim more data than it holds must be rejected before any
-//! table is allocated. The ALLOC-FAIL-INJECT hook fails every allocation of a page or more while
+//! table is allocated. The `failinject` hook fails every allocation of a page or more while
 //! such a file is read: a load that sized a table from a lying count reports `ENOMEM` (and the
 //! hook counts the failure) instead of `EINVAL`.
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
@@ -41,7 +41,7 @@ fn at_most<T, E: core::fmt::Debug>(n: u64, f: impl FnOnce() -> Result<T, E>) -> 
 
 #[test]
 fn a_zone_load_makes_one_allocation_per_table() {
-    // no spec clause (cost of the products). PERF-ZONE-LOAD-FAULTS: each new allocation size
+    // no spec clause (cost of the products): each new allocation size
     // touches its own heap region (a page fault), so the load sizes each table once: the
     // path, the file's bytes, then the zone's transitions, names and types.
     let body: &[u8] = &[

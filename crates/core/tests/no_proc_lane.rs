@@ -1,4 +1,4 @@
-//! The no-`/proc` lane (D-X.12, OD-5): no function may crash or give a wrong answer where `/proc`
+//! The no-`/proc` lane (D-X.12): no function may crash or give a wrong answer where `/proc`
 //! is absent; it fails with an error or uses the fallback its decision row records. Each test runs
 //! its body in a copy of this test binary started in a private user and mount namespace with an
 //! empty tmpfs over `/proc` and `/sys` (`unshare -r -m`; no root, no host state changed), and

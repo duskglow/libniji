@@ -315,7 +315,7 @@ fn run(prog: &[u8], n: u64) -> Option<u64> {
     let d = usize::try_from(u32::from_le_bytes(prog.get(8..HEAD)?.try_into().ok()?)).ok()?;
     let code = prog.get(HEAD..)?;
     // One slot per level (`compile` checked the program needs `d`); `None` is "no value". No
-    // allocation for the usual depth (GETTEXT-3: one per plural lookup before).
+    // allocation for the usual depth.
     if d <= INLINE_DEPTH {
         let mut inline = [None; INLINE_DEPTH];
         return execute(code, n, inline.get_mut(..d)?);
@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(idx("nplurals=3; plural=n-5;", 3), 0, "wraps to a huge value, beyond nplurals");
     }
 
-    /// GETTEXT-3: `n != 1` takes the shortcut (its code is exactly [`NOT_ONE`]) and answers as the
+    /// `n != 1` takes the shortcut (its code is exactly [`NOT_ONE`]) and answers as the
     /// interpreter does; programs deeper than the local stack run on a heap stack, the others on
     /// the local one, with the same answers either side of the boundary.
     #[test]

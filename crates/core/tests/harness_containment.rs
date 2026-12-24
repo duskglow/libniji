@@ -1,4 +1,4 @@
-//! The containment rule for test harnesses (ROOT-HARNESS-CONTAIN, `docs/testing/harness-containment.md`):
+//! The containment rule for test harnesses (`docs/testing/harness-containment.md`):
 //! a harness run whose test process is killed mid-run (SIGKILL, so no cleanup code runs) leaves no
 //! process behind. One test per kind of `support/contain.rs`: a root run through `contain.sh`
 //! (`sudo -n` below the command) and a user-namespace run through `contain::user`. Each re-runs this
@@ -88,7 +88,7 @@ fn running(p: &[(u32, u32, Vec<String>)], mark: &str) -> usize {
 #[test]
 fn a_killed_root_run_leaves_no_process() {
     // Trace: no spec clause (test harness: a root run whose test process is killed mid-run leaves
-    // no process behind, root ones included; GAI-MASS-LOSS, ROOT-HARNESS-CONTAIN).
+    // no process behind, root ones included).
     if let Some(token) = helper_token("root") {
         let body = format!("sudo -n unshare -m -n sh -c ': root; {LOOPED}' sh \"$1\" & {LOOPED}");
         let mut cmd = Command::new("sh");
@@ -106,7 +106,7 @@ fn a_killed_root_run_leaves_no_process() {
 #[test]
 fn a_killed_user_namespace_run_leaves_no_process() {
     // Trace: no spec clause (test harness: a user-namespace run (`unshare -r`) whose test process
-    // is killed mid-run leaves no process behind, a forked child included; ROOT-HARNESS-CONTAIN).
+    // is killed mid-run leaves no process behind, a forked child included).
     if let Some(token) = helper_token("user") {
         let body = format!(": user; ({LOOPED}) & {LOOPED}");
         let _ = contain::user("unshare").args(["-r", "-m", "sh", "-c", &body, "sh", &token]).stdin(Stdio::null()).status();
@@ -124,7 +124,7 @@ fn a_killed_user_namespace_run_leaves_no_process() {
 fn a_killed_user_ids_run_leaves_no_process() {
     // Trace: no spec clause (test harness: a run in a user namespace mapping the caller's
     // subordinate ids (`contain::user_ids`) whose test process is killed mid-run leaves no process
-    // behind, a forked child included; COMPAT19-ALLOWLIST).
+    // behind, a forked child included).
     if let Some(token) = helper_token("userids") {
         let body = format!(": userids; ({LOOPED}) & {LOOPED}");
         let _ = contain::user_ids("sh").args(["-c", &body, "sh", &token]).stdin(Stdio::null()).status();
@@ -167,7 +167,7 @@ fn kill_script_mid_run(kind: &str, body: &str, started: impl Fn(&[(u32, u32, Vec
 fn a_killed_root_script_leaves_no_process() {
     // Trace: no spec clause (developer tooling: a script with the tools/contained.sh prologue of kind
     // root (validation/profile*.sh, tools/deb) that is killed mid-run leaves no process behind, root
-    // ones included; ROOT-HARNESS-FOLLOWUP).
+    // ones included).
     if !Command::new("sudo").args(["-n", "true"]).status().is_ok_and(|s| s.success()) {
         skip_note::skipped("skipped: no passwordless sudo (the root runs it contains need it)");
         return;
@@ -180,7 +180,7 @@ fn a_killed_root_script_leaves_no_process() {
 fn a_killed_user_namespace_script_leaves_no_process() {
     // Trace: no spec clause (developer tooling: a script with the tools/contained.sh prologue of kind
     // user (tools/probe, tools/deb/root-system.sh, the by-hand oracle scripts) that is killed mid-run leaves
-    // no process behind, its own `unshare -r` run and a forked child included; ROOT-HARNESS-FOLLOWUP).
+    // no process behind, its own `unshare -r` run and a forked child included).
     if skip_note::missing("setpriv") || !Command::new("unshare").args(["-r", "-m", "true"]).status().is_ok_and(|s| s.success()) {
         skip_note::skipped("skipped: no setpriv or no unprivileged user and mount namespaces (`unshare -r -m`)");
         return;

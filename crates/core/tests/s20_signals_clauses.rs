@@ -1,11 +1,11 @@
-// Specified in part from spec §20 (phase 5); `pthread_kill`/`pthread_sigqueue` (milestone 5,
-// 2026-10-04) through conformance/c/s20_pthread_kill.c.
+// Specified in part from spec §20; `pthread_kill`/`pthread_sigqueue` through
+// conformance/c/s20_pthread_kill.c.
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
 //! Clause tests for spec §20. Every test that changes a disposition, a mask or sends a signal
 //! runs in a re-executed child (`alone`): they are process- or thread-wide.
-#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding (OPAQUE-AUDIT)
+#![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -196,7 +196,7 @@ fn s20_1_c_2() {
         x::sigpending(Some(&mut p));
         order == [35, 40, 40] && x::sigisemptyset(Some(&p)) == 1
     });
-    // OD-8: 32 is never an application signal: no name, no real-time text, not sendable by
+    // Signal 32 is reserved for internal use: no name, no real-time text, not sendable by
     // raise, pthread_kill or pthread_sigqueue, never in a set the library reports (the C
     // program, with the library's real start-up and handler).
     conformance(&["s20_internal_signal"]);
@@ -399,7 +399,7 @@ fn s20_2_f_0() {
         assert_eq!((x::sigaction(sig, core::ptr::from_ref(&a), core::ptr::null_mut()), errno::get()), (-1, Errno::EINVAL.get()), "signal {sig}");
     }
     assert_eq!((x::sigaction(SIGKILL, core::ptr::from_ref(&act(1, 0, &[])), core::ptr::null_mut()), errno::get()), (-1, Errno::EINVAL.get()), "nor ignore it");
-    // OD-8: no route changes the internal signal's action: sigaction, signal, sigset,
+    // No route changes the internal signal's action: sigaction, signal, sigset,
     // sigignore, sighold, sigrelse, siginterrupt (the kernel's action read back raw).
     conformance(&["s20_internal_signal"]);
 }
@@ -473,7 +473,7 @@ fn s20_3_g_0() {
         let k = signal_compat::kernel_set(&all);
         m & bit(SIGKILL) == 0 && m & bit(SIGSTOP) == 0 && m & bit(32) == 0 && mask_now() & bit(32) == 0 && !k.contains(32)
     });
-    // OD-8: no route blocks the internal signal: sigprocmask, pthread_sigmask, sigblock,
+    // No route blocks the internal signal: sigprocmask, pthread_sigmask, sigblock,
     // sigsetmask, an action's sa_mask, setcontext and swapcontext masks, signalfd's set,
     // sigsuspend's and the waits' sets, posix_spawn's SETSIGMASK; the kernel's view read raw.
     conformance(&["s20_internal_signal"]);
@@ -523,7 +523,7 @@ fn s20_4_c_3() {
         .unwrap();
         r == 0 && delivered_before_return && SEEN_TID.load(Ordering::SeqCst) == other && other != me
     });
-    // OD-8: raise of the internal signal is EINVAL (as glibc refuses its own internal signals),
+    // raise of the internal signal is EINVAL (as glibc refuses its own internal signals),
     // checked before anything is sent.
     errno::set_raw(0);
     assert_eq!((x::raise(32), errno::get()), (-1, Errno::EINVAL.get()));

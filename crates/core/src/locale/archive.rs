@@ -30,9 +30,8 @@ impl Archive {
     ///
     /// The name table is scanned (D.1.6), four entries at a time: a group whose four
     /// `name_offset`s are all 0 (unused) is skipped with one test, and a used entry is rejected
-    /// at its first differing byte without measuring the stored name (SETLOCALE-5: the table of
-    /// a typical archive has hundreds of slots and a handful of names; the scan cost ~21
-    /// instructions per slot, 11.5k for `en_US.UTF-8`). An entry whose name lies outside the
+    /// at its first differing byte without measuring the stored name (an archive table typically
+    /// has hundreds of slots and a handful of names). An entry whose name lies outside the
     /// file is skipped.
     pub fn lookup(&self, name: &[u8]) -> Option<Record> {
         if name.contains(&0) {

@@ -1,4 +1,4 @@
-//! Load-tolerant watchdog limits for the test harnesses (task FL-9).
+//! Load-tolerant watchdog limits for the test harnesses.
 //!
 //! A fixed limit sized for an idle machine kills a child that is only slow when the gate shares the
 //! machine (16 test threads on few CPUs, a second gate on the same host). `scale()` multiplies every

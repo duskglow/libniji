@@ -1,5 +1,5 @@
-//! Containment for the test harnesses that start processes in namespaces (ROOT-HARNESS-CONTAIN;
-//! the rule, the inventory and why: `docs/testing/harness-containment.md`). A test killed mid-run
+//! Containment for test harnesses that start processes in namespaces
+//! (see `docs/testing/harness-containment.md`). A test killed mid-run
 //! (SIGKILL: no cleanup code runs), or a hung one that its runner ends, must leave nothing behind.
 //! A root orphan cannot be signalled by the developer or by `timeout`; a user-namespace orphan can,
 //! but holds files, ports and memory until someone notices. Both kinds put the command in a PID

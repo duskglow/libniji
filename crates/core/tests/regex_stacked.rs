@@ -1,4 +1,4 @@
-//! Stacked repetition operators (RX-STARS, D-14.8): the fuzz artifacts that stack ~60 `*` over a
+//! Stacked repetition operators (D-14.8): the fuzz artifacts that stack ~60 `*` over a
 //! nullable group stay cheap on the overall-match pass, and the stacked forms give the same
 //! matches as the single operator they are equivalent to. D-14.8 keeps stacked operators
 //! compiled as written; these tests are the evidence an opt-in collapse would need.
@@ -21,7 +21,7 @@ fn find(pattern: &[u8], cflags: i32, subject: &[u8], subs: bool) -> Result<Optio
     regex::exec(&prog, &Locale::C, subject, w, &Options::default(), subs).map(|m| m.map(|m| (m.start, m.end)))
 }
 
-/// The matcher's work on one call (FUZZ-REGEX-TIMEOUTS-5): the least [`regex::Accel::cap`] under
+/// The matcher's work on one call: the least [`regex::Accel::cap`] under
 /// which the call does not answer `REG_ESPACE`, with the accelerators off (the lazy DFA is not
 /// counted). The unit is one program node advanced at one subject position (the overall pass)
 /// or one thread-set step (the subexpression pass). A count, not a clock: the same on an idle
@@ -50,7 +50,7 @@ fn work(prog: &regex::Program, subject: &[u8], first: usize, subs: bool, bound: 
     Ok(hi)
 }
 
-/// The linear work bound for `pattern` over `subject` (FUZZ-REGEX-TIMEOUTS-5): every pass visits
+/// The linear work bound for `pattern` over `subject`: every pass visits
 /// each subject position (plus the end) at most once and advances each program node at most once
 /// there, so its work is at most positions x nodes. With the shared empty-iteration level (D-14.8
 /// amendment) the nodes are linear in the pattern as written: at most `NODES_PER_BYTE` per
@@ -73,8 +73,7 @@ fn artifact(bytes: &[u8]) -> (i32, &[u8], &[u8]) {
 
 /// The two libFuzzer artifacts (pinned as seeds): ~440 KB programs. The capture pass over them
 /// costs ~18 ms per subject byte (the fuzz harness bounds that); the overall-match pass must stay
-/// linear: its matcher work (counted, FUZZ-REGEX-TIMEOUTS-5; it used to be a wall-clock bound)
-/// is within [`linear_bound`].
+/// linear: its counted matcher work is within [`linear_bound`].
 #[test]
 // Trace: no spec clause (engine cost of D-14.8 stacked repetitions; the match is glibc's); D-14.8.
 fn stacked_star_artifacts_match_quickly() {
@@ -97,9 +96,8 @@ fn stacked_star_artifacts_match_quickly() {
     }
 }
 
-/// Stacked and nested `+` / `{1,}` compile to programs linear in the stack (REGCOMP-PLUS, fuzz
-/// artifact slow-unit-c63eda00): each level used to copy its body twice, so the program doubled
-/// per `+` (0.5 s and `REG_ESPACE` from about 20 levels). Deterministic: program sizes, no clock.
+/// Stacked and nested `+` / `{1,}` compile to programs linear in the stack (fuzz artifact
+/// slow-unit-c63eda00), avoiding exponential program blowup. Deterministic: program sizes, no clock.
 /// Nested scopes still add a node per level to every instruction inside (quadratic at most).
 #[test]
 // Trace: no spec clause (regcomp cost of D-14.8 stacked repetitions); D-14.8.
@@ -181,21 +179,17 @@ fn stacked_forms_equal_the_single_operator() {
     }
 }
 
-/// The FUZZ-CAMPAIGN-1024 timeouts (FUZZ-REGEX-TIMEOUTS-2): stacked `*` over a group-free operand
-/// inside a repeated group, with the subexpressions asked for. One node per enclosing
-/// empty-iteration level made the capture pass quadratic in the stack (1.8 s per call, release);
-/// group-free nested scopes now share the enclosing level, and a stack inside a repeated group
-/// is no longer split into hidden subpatterns per level (D-14.8 amendment, FUZZ-REGEX-TIMEOUTS-3).
-/// Bound: the matcher's counted work within [`linear_bound`] (FUZZ-REGEX-TIMEOUTS-5; a wall-clock
-/// bound of 10x the reference's time failed under CI load). 17cddcb6 is rebuilt from its
-/// structure: as written it answers `REG_BADRPT` (`$*`, as the reference; REGEX-ANCHOR-REPEAT),
+/// Stacked `*` over a group-free operand inside a repeated group, with subexpressions requested:
+/// group-free nested scopes share the enclosing empty-iteration level and avoid per-level hidden
+/// subpatterns (D-14.8), keeping counted matcher work within [`linear_bound`]. 17cddcb6 is rebuilt
+/// from its structure because as written it answers `REG_BADRPT` (`$*`, matching the reference; D-14.19),
 /// so the bound is checked on the same stacks with `c` for `$`.
 #[test]
 // Trace: no spec clause (engine cost of D-14.8 stacked repetitions; the match is glibc's); D-14.8.
 fn stacked_star_capture_pass_is_linear() {
     let stars = |n: usize| "*".repeat(n);
     let p17 = |anchor: char| format!(".((|)a{}4{}.{}?{}{anchor}{}\"**(b))+", stars(40), stars(40), stars(40), stars(40), stars(40));
-    // As written, the reference rejects its `$*` and so does libniji (REGEX-ANCHOR-REPEAT); the
+    // As written, the reference rejects its `$*` and so does libniji (D-14.19); the
     // same stacks with `c` for `$` keep the input's structure for the work bound.
     assert_eq!(regex::compile(p17('$').as_bytes(), regex::regcomp_syntax(ERE), &Locale::C).err(), Some(regex::ReError::BadRpt), "17cddcb6 as written");
     let p17 = p17('c');
@@ -224,7 +218,7 @@ fn stacked_star_capture_pass_is_linear() {
     }
 }
 
-/// The fuzz targets' in-call cap (FUZZ-REGEX-TIMEOUTS-2, `Accel::cap`): a search past it answers
+/// The fuzz targets' in-call cap (`Accel::cap`): a search past it answers
 /// `REG_ESPACE` within the call; with no cap the same call matches. Measured on the matcher alone
 /// (the fuzz target's `Accel::OFF` side): the lazy DFA (D-14.13) is linear in the subject and
 /// the cap does not count it.

@@ -1,7 +1,5 @@
-//! The collation rules (`niji::locale::collate`) against the reference's `strcoll`, `wcscoll`
-//! and `strxfrm`, in process (MUTATION-CAMPAIGN-1B). Before this, every in-process test of the
-//! rules path compared libniji with itself, so a mutant that broke the weights (or returned no key
-//! at all) survived. Locales compiled with the host's localedef: en_US.UTF-8 (the common case),
+//! Differential tests of `niji::locale::collate` against the reference's `strcoll`, `wcscoll`,
+//! and `strxfrm` in process. Locales compiled with the host's localedef: en_US.UTF-8 (the common case),
 //! cs_CZ.UTF-8 (the "ch" contraction), da_DK.UTF-8, de_DE.UTF-8 and en_US.ISO-8859-1 (a single-byte
 //! table). Strings: ASCII case and punctuation ties, accents, ligatures, contractions, digits,
 //! characters outside the locale's tables (CJK, emoji), invalid UTF-8 and long strings.
