@@ -409,10 +409,10 @@ __mempcpy:
 	ret
 	.endif
 /* Above 256: dispatch mirrors `hot::bulk_fill`. From `niji_machine_fill_erms_from` (at least 257;
- * usize::MAX without ERMS or before startup selection),
- * startup decision) `rep stosb` from d when d is 64-byte aligned, else the first 64 bytes
- * unaligned and `rep stosb` from the first 64-byte boundary above d; else with the AVX2 flag the AVX2 fill; a NULL d and every
- * other case `hot::fill_large`. Sizes below 129 (folding off) fail both size tests. */
+ * usize::MAX without ERMS or before startup selection), uses `rep stosb` from d when d is 64-byte
+ * aligned, else stores the first 64 bytes unaligned and runs `rep stosb` from the first 64-byte
+ * boundary above d; otherwise uses the AVX2 fill when AVX2 is active. NULL d and all other cases
+ * go to `hot::fill_large`. Sizes below 129 (folding off) fail both size tests. */
 .Lset_out\@:
 	cmpq niji_machine_fill_erms_from+\bias(%rip), %rdx
 	jae .Lset_erms\@
@@ -1603,8 +1603,9 @@ niji_machine_cmp_mid:
 	.size niji_machine_cmp_mid, 8
 /* Compare 65-2048 AVX2 fold word (`ffi::niji_machine_cmp_long`): 2048 (`hot::CMP_LONG`) while NULL
  * folding and AVX2 are both on, else 0 (updated by `crate::dispatch::store_cmp_gates`: dropped
- * before either turns off, raised after both are on). Guards the unfolded-NULL AVX2 65-2048 paths;
- * sizes > 64 with `n > word` go to SSE2 (compare) or checked fallback (equality). */
+ * before either turns off, raised after both are on). Guards the NULL-folded (no explicit NULL
+ * test) AVX2 65-2048 paths; sizes > 64 with `n > word` go to SSE2 (compare) or checked fallback
+ * (equality). */
 	.globl niji_machine_cmp_long
 	.hidden niji_machine_cmp_long
 	.type niji_machine_cmp_long, @object
