@@ -1035,7 +1035,7 @@ fn run_only_synced(root: &Path, base_dir: Option<&Path>, base: &str) -> Result<(
     let mut files: BTreeSet<String> =
         list.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
     let synced = crate::changed::read_kv(&root.join(".synced"));
-    let deleted: BTreeSet<String> = synced.get("deleted").map_or_default(|v| {
+    let deleted: BTreeSet<String> = synced.get("deleted").map_or_else(BTreeSet::new, |v| {
         v.split('\t').map(str::trim).filter(|p| !p.is_empty()).map(str::to_string).collect()
     });
     files.extend(deleted.iter().cloned());
