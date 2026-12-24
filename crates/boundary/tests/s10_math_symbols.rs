@@ -533,7 +533,7 @@ fn math_long_double_pow_and_atan2_head_keeps_the_callers_words_in_every_mode() {
     let (mut checked, mut bad) = (0usize, Vec::new());
     for (name, f, reference, pairs) in entries {
         for &(a, b) in pairs {
-            for (rc_x87, &mode) in (0u32..).zip(modes.iter()) {
+            for (rc, &mode) in (0u32..).zip(modes.iter()) {
                 let (want, st) = reference(F80::from_bits(a), F80::from_bits(b), mode);
                 let want_errno = match st.error {
                     MathError::None => 0,
@@ -541,7 +541,7 @@ fn math_long_double_pow_and_atan2_head_keeps_the_callers_words_in_every_mode() {
                     MathError::Range => 34,
                 };
                 for pc in [0x037f_u16, 0x027f] {
-                    let cw = (pc & !0x0c00) | u16::try_from(rc_x87 << 10).unwrap_or(0);
+                    let cw = (pc & !0x0c00) | u16::try_from(rc << 10).unwrap_or(0);
                     // ARCH(x86_64): set the x87 control word around the call; no x87 on aarch64 (A-9)
                     CSys.set_x87_control(cw);
                     for rc_mx in 0u32..4 {
