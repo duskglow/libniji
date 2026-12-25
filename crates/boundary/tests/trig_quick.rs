@@ -7,9 +7,15 @@
 
 // Sample generation is bit-level arithmetic on bounded values.
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::as_conversions)]
+// sin/cos/tan/sinf/cosf/tanf are libniji's C entries: keep LLVM from folding them as builtins.
+#![no_builtins]
 
+use niji_boundary::posix::s10_math_gen as m;
 use niji_boundary::selftest;
+use niji_boundary::sys::CSys;
+use niji_math::real::Real;
 use niji_math::status::Rounding;
+use niji_rt::fpu;
 
 /// xorshift64 states from `seed`.
 fn bits(n: usize, seed: u64) -> impl Iterator<Item = u64> {
@@ -128,6 +134,175 @@ fn trig_quick_builds_agree() {
             }
         }
         assert!(both > 190_000, "only {both} operands answered by both builds");
+    }
+}
+
+/// Directed rounding directions with their MXCSR control words (all traps masked, no FTZ/DAZ).
+const DIRECTED: [(Rounding, u32); 3] = [(Rounding::Down, 0x3f80), (Rounding::Up, 0x5f80), (Rounding::Zero, 0x7f80)];
+
+// ARCH(x86_64): sets the caller's MXCSR around the calls.
+fn in_word<T>(mxcsr: u32, f: impl FnOnce() -> T) -> T {
+    let saved = fpu::enter_default(&CSys);
+    fpu::leave(&CSys, mxcsr);
+    let v = f();
+    fpu::leave(&CSys, saved);
+    v
+}
+
+// s10_0_f_0, s10_3_c_r4: in each directed rounding mode and build, the double sin/cos/tan
+// directed quick phases return only correctly rounded results (including huge Payne-Hanek inputs
+// and near-2^-26 inputs sensitive to the directed index shift), answer > 92% on [-10, 10], and
+// the C entries match Real::{sin,cos,tan} bit for bit.
+#[test]
+fn trig_directed_rounds_correctly_in_both_builds() {
+    let n = 4_000usize;
+    let mut xs: Vec<f64> = uniform(n, 0x51ed_270b_2756_5f1d, -10.0, 10.0)
+        .chain(uniform(1_000, 31, -1e6, 1e6))
+        .chain(uniform_bits(1_000, 37))
+        .collect();
+    // 2^-26 + 2^-70 catches a missing h = ±0.5 shift in FE_UPWARD (kd jumps to 1, losing bits
+    // below 2^-57 in t1 = x - P1); huge input exercises directed Payne-Hanek.
+    xs.extend([
+        2f64.powi(-26) + 2f64.powi(-70),
+        -(2f64.powi(-26) + 2f64.powi(-70)),
+        2f64.powi(-25),
+        -2f64.powi(-25),
+        6_381_956_970_095_103.0 * 2f64.powi(797),
+    ]);
+    let specials = [0.0, -0.0, 2f64.powi(-30), -2f64.powi(-30), f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+    // cos(±2^-26) = (1 - 2^-53) + 2^-108.58: within 2^-108 of an exact double, so cos_directed
+    // must decline (catches RHO_DIR = 0 or a skipped rounding test).
+    let cos_bps = [2f64.powi(-26), -2f64.powi(-26)];
+    let wants: Vec<Vec<Vec<f64>>> = (0..3u8)
+        .map(|which| {
+            DIRECTED
+                .iter()
+                .map(|&(mode, _)| {
+                    xs.iter()
+                        .map(|&x| match which {
+                            0 => niji_math::trig::sin(x, mode).0,
+                            1 => niji_math::trig::cos(x, mode).0,
+                            _ => niji_math::trig::tan(x, mode).0,
+                        })
+                        .collect()
+                })
+                .collect()
+        })
+        .collect();
+    let run_build = |build: &str| {
+        for which in 0..3u8 {
+            for (mi, &(mode, word)) in DIRECTED.iter().enumerate() {
+                let got: Vec<(Option<f64>, f64)> = in_word(word, || {
+                    xs.iter()
+                        .map(|&x| {
+                            let e = match which {
+                                0 => m::sin(x),
+                                1 => m::cos(x),
+                                _ => m::tan(x),
+                            };
+                            (selftest::trig_directed(which, x, mode), e)
+                        })
+                        .collect()
+                });
+                let mut miss = 0usize;
+                for (i, ((&x, (quick, entry)), &want)) in xs.iter().zip(got).zip(&wants[which as usize][mi]).enumerate() {
+                    match quick {
+                        Some(v) => assert_eq!(v.to_bits(), want.to_bits(), "{build} directed quick {}({x:e} = {:#x}) {mode:?}: {v:e}, want {want:e}", NAMES[which as usize], x.to_bits()),
+                        None if i < n => miss += 1,
+                        None => {}
+                    }
+                    assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry {}({x:e} = {:#x}) {mode:?}: {entry:e}, want {want:e}", NAMES[which as usize], x.to_bits());
+                }
+                let limit = if which == 2 { n * 8 / 100 } else { n * 5 / 100 };
+                assert!(miss <= limit, "{build} directed {} {mode:?} declined {miss} of {n} (above {limit})", NAMES[which as usize]);
+                let sp: Vec<Option<f64>> = in_word(word, || specials.iter().map(|&x| selftest::trig_directed(which, x, mode)).collect());
+                for (&x, q) in specials.iter().zip(sp) {
+                    assert_eq!(q, None, "{build} directed {}({x:e}) {mode:?} must decline outside domain", NAMES[which as usize]);
+                }
+                if which == 1 {
+                    let bp: Vec<(Option<f64>, f64)> = in_word(word, || cos_bps.iter().map(|&x| (selftest::trig_directed(1, x, mode), m::cos(x))).collect());
+                    for (&x, (q, e)) in cos_bps.iter().zip(bp) {
+                        assert!(q.is_none(), "{build} directed cos({x:e}) {mode:?} decided {:e} next to a rounding boundary", q.unwrap_or(f64::NAN));
+                        let want = Real::cos(x, mode).0;
+                        assert_eq!(e.to_bits(), want.to_bits(), "{build} entry cos({x:e}) {mode:?} breakpoint mismatch");
+                    }
+                }
+            }
+        }
+    };
+    let _ = with_build(false, || run_build("SSE2"));
+    let _ = with_build(true, || run_build("FMA"));
+}
+
+// s10_0_f_0, s10_3_c_r4: in each directed rounding mode, the float sinf/cosf/tanf directed fast
+// paths run in place, answer > 99.8% on [-100, 100], decline near-boundary cosf(±2^-11), handle
+// large Payne-Hanek inputs, and match Real::{sin,cos,tan} bit for bit.
+#[test]
+fn trigf_directed_rounds_correctly_in_all_modes() {
+    let n = 2_000usize;
+    let mut xs: Vec<f32> = (0..n).map(|i| -100.0f32 + 200.0f32 * (i as f32) / (n as f32)).collect();
+    xs.extend([
+        2f32.powi(-26),
+        -2f32.powi(-26),
+        2f32.powi(-25),
+        -2f32.powi(-25),
+        f32::from_bits(0x48ff_ffff),
+        f32::from_bits(0x4900_0000),
+        f32::from_bits(0x4900_0001),
+        core::f32::consts::FRAC_PI_2,
+        core::f32::consts::PI,
+    ]);
+    for b in bits(500, 41) {
+        let e = 146 + ((b >> 32) as u32 % 109);
+        let v = f32::from_bits(((b as u32) & 0x807f_ffff) | (e << 23));
+        xs.push(v);
+    }
+    let specials = [0.0f32, -0.0, f32::from_bits(1), f32::from_bits(0x327f_ffff), f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    // cos(±2^-11) = (1 - 2^-23) + 2^-48.58 (21.3 double-ulps above an exact float, inside
+    // TRIG_DIR_DELTA = 64): cosf_directed must decline (catches TRIG_DIR_DELTA = 0).
+    let cosf_bps = [2f32.powi(-11), -2f32.powi(-11)];
+    for which in 0..3u8 {
+        for (mode, word) in DIRECTED {
+            let got: Vec<(Option<f32>, f32)> = in_word(word, || {
+                xs.iter()
+                    .map(|&x| {
+                        let e = match which {
+                            0 => m::sinf(x),
+                            1 => m::cosf(x),
+                            _ => m::tanf(x),
+                        };
+                        (selftest::trigf_directed(which, x, mode), e)
+                    })
+                    .collect()
+            });
+            let mut miss = 0usize;
+            for (i, (&x, (quick, entry))) in xs.iter().zip(got).enumerate() {
+                let want = match which {
+                    0 => Real::sin(x, mode).0,
+                    1 => Real::cos(x, mode).0,
+                    _ => Real::tan(x, mode).0,
+                };
+                match quick {
+                    Some(v) => assert_eq!(v.to_bits(), want.to_bits(), "directed quick {}f({x:e} = {:#x}) {mode:?}: {v:e}, want {want:e}", NAMES[which as usize], x.to_bits()),
+                    None if i < n && x.abs() >= 2f32.powi(-26) => miss += 1,
+                    None => {}
+                }
+                assert_eq!(entry.to_bits(), want.to_bits(), "entry {}f({x:e} = {:#x}) {mode:?}: {entry:e}, want {want:e}", NAMES[which as usize], x.to_bits());
+            }
+            assert!(miss <= n / 250, "directed {}f {mode:?} declined {miss} of {n}", NAMES[which as usize]);
+            let sp: Vec<Option<f32>> = in_word(word, || specials.iter().map(|&x| selftest::trigf_directed(which, x, mode)).collect());
+            for (&x, q) in specials.iter().zip(sp) {
+                assert_eq!(q, None, "directed {}f({x:e}) {mode:?} must decline outside domain", NAMES[which as usize]);
+            }
+            if which == 1 {
+                let bp: Vec<(Option<f32>, f32)> = in_word(word, || cosf_bps.iter().map(|&x| (selftest::trigf_directed(1, x, mode), m::cosf(x))).collect());
+                for (&x, (q, e)) in cosf_bps.iter().zip(bp) {
+                    assert!(q.is_none(), "directed cosf({x:e}) {mode:?} decided {:e} next to a rounding boundary", q.unwrap_or(f32::NAN));
+                    let want = Real::cos(x, mode).0;
+                    assert_eq!(e.to_bits(), want.to_bits(), "entry cosf({x:e}) {mode:?} breakpoint mismatch");
+                }
+            }
+        }
     }
 }
 

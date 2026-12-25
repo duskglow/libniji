@@ -251,6 +251,25 @@ pub(crate) fn pow_nearest((x, y): (f64, f64)) -> Option<f64> {
     niji_math::fast64::quick_pow::pow_tiered(x, y)
 }
 
+/// The `double` `pow` quick phase in the caller's directed rounding direction in its build
+/// chosen at startup (as [`exp_directed`]): `x^y` rounded in `mode`, or `None` (the entry then
+/// switches). `mode` is the caller's direction, never round to nearest.
+#[inline(always)]
+pub(crate) fn pow_directed((x, y): (f64, f64), mode: niji_math::Rounding) -> Option<f64> {
+    if matches!(mode, niji_math::Rounding::Up) { pow_directed_in::<true>(x, y) } else { pow_directed_in::<false>(x, y) }
+}
+
+/// [`pow_directed`] for one direction class (`UP`: upward; else downward or toward zero).
+#[inline(always)]
+fn pow_directed_in<const UP: bool>(x: f64, y: f64) -> Option<f64> {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+        #[allow(unsafe_code)]
+        return unsafe { niji_math::fast64::quick_pow::fused::pow_directed::<UP>(x, y) };
+    }
+    niji_math::fast64::quick_pow::pow_directed::<UP>(x, y)
+}
+
 /// The `double` `pow` quick phase alone (D-10.62) in its build chosen at startup (as
 /// [`exp_nearest`]): the correctly rounded result, or `None` when the phase declines.
 #[cfg(feature = "selftest")]

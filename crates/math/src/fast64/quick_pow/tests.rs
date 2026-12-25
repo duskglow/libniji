@@ -168,3 +168,37 @@ fn pow_quick_declines_exact_and_special_cases() {
     }
     assert!(pow_quick(1.5, 0.3).is_some(), "quick pow declined an ordinary operand");
 }
+
+/// Directed rounding domain check (`pow_domain_dir`, bit-only) agrees with `pow_domain` on exact,
+/// boundary, and ordinary operands, and the directed bounds cover the doubled rounding budget.
+// Clause: s10_0_f_0.
+#[test]
+fn pow_directed_bounds_and_domain() {
+    let cases = [
+        (4.0, 0.5, false),
+        (3.0, 2.0, false),
+        (2.0, two(-11), false),
+        (2.0, 1.0 + two(-11), false),
+        (2.0, two(39) * (1.0 + two(-50)), false),
+        (2.0, two(40), false),
+        (1.0, 0.3, false),
+        (0.0, 0.3, false),
+        (-2.0, 0.3, false),
+        (f64::NAN, 0.3, false),
+        (2.0, f64::NAN, false),
+        (f64::INFINITY, 0.3, false),
+        (5e-324, 0.3, false),
+        (2.0, two(-201), false),
+        (2.0, two(-12), true),
+        (2.0, 1.0 + two(-12), true),
+        (2.0, two(39) * (1.0 + two(-51)), true),
+        (1.5, 0.3, true),
+        (1.5, -0.3, true),
+    ];
+    for (x, y, want) in cases {
+        assert_eq!(pow_domain_dir(x, y), want, "pow_domain_dir({x:e}, {y:e})");
+        assert_eq!(pow_domain(x, y), want, "pow_domain({x:e}, {y:e})");
+    }
+    assert!(RHO_DIR_FMA >= 1.5 * two(-67) && RHO_DIR_SSE2 >= 1.75 * two(-61));
+    assert!(KC_DIR >= 2.0 * KC);
+}

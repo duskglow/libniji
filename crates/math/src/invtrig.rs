@@ -25,13 +25,21 @@
 //!   folded into the table (`HALF_MINUS`, within `2^-104`): the subtracted `atan v` is at most
 //!   `2^-7`, below the entry (at least `π/4`), so the two final double-double sums are as above
 //!   and the evaluation error of `atan v` stays below `2^-65.6` relative to the result.
-//! * `asin x = atan(a/s)` or `π/2 − atan(s/a)` (whichever ratio is at most 1), `s = sqrt((1−a)(1+a))`
-//!   with `(1 − a)(1 + a)` from two exact 2Sums and one exact product (within `2^-105`), its root
-//!   by `sqrtsd` and one correction step (within `2^-104`), the ratio by [`div_dd`] (within
-//!   `2^-103`). A relative error `e` of `t` moves `atan t` by at most `e` relative
-//!   (`t/((1 + t^2) atan t) <= 1`).
-//! * `acos x = 2 atan w` (`x > 0`) or `π − 2 atan w` (`x < 0`), `w = sqrt((1 − a)/(1 + a))`
-//!   (within `2^-103`): no cancellation (`2 atan w <= π/2`).
+//! * `asin x`, `acos x` (`2^-60 <= |x| < 1`): direct division-free quick phase on `z in [0, 1/4]`
+//!   (`asin t = t + t·z·R(z)` with `R(z) = C1 + z(C2 + z(C3 + z(C4 + z·Q5(z))))`, `C1..C4` exact
+//!   rational double-doubles `1/6, 3/40, 5/112, 35/1152`, `Q5` a degree-13 Chebyshev minimax fit
+//!   on `[0, 1/4]` evaluated in `double` by Estrin's scheme, error `< 2^-68.1` after `z^5`):
+//!   - `|x| <= 1/2`: `z = x^2` exact, `asin a = a + a·z·R(z)` (`< 2^-67.5` relative),
+//!     `acos x = π/2 ∓ asin a` (`< 2^-68.5` relative); zero divisions, zero square roots.
+//!   - `1/2 < |x| < 1`: `g = (1 − a)/2` exact (Sterbenz), `s = sqrt(g)` by hardware `sqrtsd`,
+//!     residual `rem = g − s^2` (one FMA, or 26-bit mask split within `2^-77 g`), `1/(2s)` from a
+//!     64-entry table `RECIP_2S` plus one Newton step (`< 2^-14` relative), so `(2s, 2·rem·r)`
+//!     is `2 sqrt(g)` within `2^-67` relative with zero divisions. Then
+//!     `u = 2 asin(sqrt g) = 2s + 2s·g·R(g) + 2sl·(1 + g·R(g))` (`< 2^-66.4` relative),
+//!     `asin a = π/2 − u` (`u <= 2·asin a`, `< 2^-65.4` relative), `acos x = u` (`x > 0`) or
+//!     `π − u` (`x < 0`, `< 2^-67.4` relative).
+//!   On a rounding-test miss (`EPS = 2^-62`, > 10x above the bound), cold tier 2 runs the
+//!   double-double `atan` reduction (`sqrt_dd`, `div_dd`, `two_tier`), then the accurate path.
 //! * `atan2(y, x)`: the ratio `min/max` as `th = RN(n/d)` and its exact residual divided by `d`
 //!   (within `2^-105`), then `r`, `π/2 − r`, `π − r` or `π/2 + r` by sign and order of the
 //!   operands (each at least the subtracted `r`'s size), the constant folded into the table as
@@ -88,6 +96,38 @@ const C3: f64 = -1.0 / 3.0;
 const C5: f64 = 1.0 / 5.0;
 const C7: f64 = -1.0 / 7.0;
 const C9: f64 = 1.0 / 9.0;
+/// `asin(t) = t + t·z·(C1 + z·(C2 + z·(C3 + z·(C4 + z·Q5(z)))))` on `z = t^2 in [0, 1/4]`:
+/// exact rational Taylor double-doubles for `1/6`, `3/40`, `5/112`, `35/1152`.
+const AS_C1H: f64 = f64::from_bits(0x3fc5_5555_5555_5555);
+const AS_C1L: f64 = f64::from_bits(0x3c65_5555_5555_5555);
+const AS_C2H: f64 = f64::from_bits(0x3fb3_3333_3333_3333);
+const AS_C2L: f64 = f64::from_bits(0x3c49_9999_9999_999a);
+const AS_C3H: f64 = f64::from_bits(0x3fa6_db6d_b6db_6db7);
+const AS_C3L: f64 = f64::from_bits(0xbc32_4924_9249_2492);
+const AS_C4H: f64 = f64::from_bits(0x3f9f_1c71_c71c_71c7);
+const AS_C4L: f64 = f64::from_bits(0x3c1c_71c7_1c71_c71c);
+/// Degree-13 Chebyshev minimax fit to `(R(z) − C1 − C2·z − C3·z^2 − C4·z^3) / z^4` on `[0, 1/4]`:
+/// `max |z^5·(Q5(z) − exact)| < 2^-70.2` (evaluated in `double`: `< 2^-68.1`).
+const ASIN_Q5: [f64; 14] = [
+    f64::from_bits(0x3f96_e8ba_2e8b_a2e9),
+    f64::from_bits(0x3f91_c4ec_4ec4_ed47),
+    f64::from_bits(0x3f8c_9999_9997_a2bc),
+    f64::from_bits(0x3f87_a878_7940_81e9),
+    f64::from_bits(0x3f83_fde4_e412_56c7),
+    f64::from_bits(0x3f81_2ef8_eccc_3e3e),
+    f64::from_bits(0x3f7d_f2ec_731b_799e),
+    f64::from_bits(0x3f7a_739f_d204_1c7c),
+    f64::from_bits(0x3f77_17cb_9dc7_4f76),
+    f64::from_bits(0x3f77_e313_f016_293e),
+    f64::from_bits(0x3f59_56b9_19ec_0bc7),
+    f64::from_bits(0x3f8c_3f41_9361_67a5),
+    f64::from_bits(0xbf8d_4388_9d43_e849),
+    f64::from_bits(0x3f95_ccb2_c53c_bcf4),
+];
+/// `bits(0.5)`: split between the direct polynomial and the half-angle form of `asin`/`acos`.
+const HALF_BITS: u64 = 0x3fe0_0000_0000_0000;
+/// Clears the low 27 significand bits, leaving 26 bits so `sh·sh` is exact.
+const MASK27: u64 = !((1u64 << 27) - 1);
 const HALF_HI: f64 = f64::from_bits(t::PI_2[0]);
 const HALF_LO: f64 = f64::from_bits(t::PI_2[1]);
 const PI_HI: f64 = f64::from_bits(t::PI[0]);
@@ -165,6 +205,36 @@ const fn recip_table() -> [[f64; 2]; 65] {
 }
 static RECIP: [[f64; 2]; 65] = recip_table();
 
+/// `bits(0.5 / m_j) + (1023 << 52)` for `m_j = 1 + (j + 0.5)/64`, `0 <= j < 64`: subtracting
+/// `s`'s exponent field gives `r0 ≈ 1/(2s)` within `2^-7` relative; one Newton step
+/// `r0·(2 − 2s·r0)` reaches `< 2^-14` relative with zero divisions.
+const fn recip_2s_table() -> [u64; 64] {
+    let mut o = [0u64; 64];
+    let mut j = 0;
+    let mut m = 1.0 + 0.5 / 64.0;
+    while j < 64 {
+        o[j] = (0.5 / m).to_bits() + (1023u64 << 52);
+        j += 1;
+        m += 1.0 / 64.0;
+    }
+    o
+}
+static RECIP_2S: [u64; 64] = recip_2s_table();
+
+/// `a·b + c` in two roundings (the SSE2 build).
+#[inline(always)]
+fn ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
+}
+
+/// `g − s^2` within `2^-77 g` for `s = RN(sqrt g)` without FMA: `sh` keeps 26 bits so `sh^2`
+/// and `g − sh^2` (Sterbenz) are exact; `(s − sh)·(s + sh)` rounds at `< 2^-77 g`.
+#[inline(always)]
+fn sqrt_rem(s: f64, g: f64) -> f64 {
+    let sh = f64::from_bits(s.to_bits() & MASK27);
+    (g - sh * sh) - (s - sh) * (s + sh)
+}
+
 /// `h·rh` as an exact pair for `rh` with at most 26 significant bits (a [`RECIP`] high part):
 /// `h = hh + hl` by a mask (`hh` 27 bits, `hl` at most 26), both partial products exact; `hh·rh − p`
 /// is exact (within `2^-26 |p|` of each other on a common grid) and the last sum is the exact,
@@ -230,11 +300,11 @@ fn done(y: Dd, sign: u64) -> Option<f64> {
     Some(f64::from_bits(v.to_bits() | (sign & SIGN)))
 }
 
-// The kernels in two builds (module comment): `$prod` the exact product, `$small` the exact
-// product by `j/64`, `$a` the build's attributes, `$i` the helpers' inlining (`#[inline(always)]`
-// cannot be combined with `#[target_feature]`).
+// The kernels in two builds (D-10.25): `$prod` the exact product, `$small` the exact
+// product by `j/64`, `$short` the short-table product, `$ma` multiply-add, `$srem` the square
+// root residual `g − s^2`, `$a` the build's attributes, `$i` the helpers' inlining.
 macro_rules! kernels {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $small:path, $short:path) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $small:path, $short:path, $ma:path, $srem:path) => {
         /// The quick phase (D-10.69): `tab[j] + sg·atan v` for the same arguments as
         /// [`atan_unit`], with no division: `1 + c t = (1 + c^2)(1 + g)`, `g = c (h + tl) R`,
         /// so `v = (h + tl)·R·(1 + s)`, `s = −g + g^2 (1 − g)(1 + g^2 + g^4)` (the series of
@@ -345,6 +415,144 @@ macro_rules! kernels {
             }
         }
 
+        /// `z·R(z)` as a double-double for `z = zh + zl in [0, 1/4]`, where
+        /// `asin(t) = t·(1 + z·R(z))` with `z = t^2` (module comment): within `2^-67.5` absolute.
+        $(#[$a])* $(#[$i])*
+        fn asin_poly(zh: f64, zl: f64) -> Dd {
+            let z2 = zh * zh;
+            let z4 = z2 * z2;
+            let q = &ASIN_Q5;
+            let q0 = $ma(z2, $ma(zh, q[3], q[2]), $ma(zh, q[1], q[0]));
+            let q1 = $ma(z2, $ma(zh, q[7], q[6]), $ma(zh, q[5], q[4]));
+            let q2 = $ma(z2, $ma(zh, q[11], q[10]), $ma(zh, q[9], q[8]));
+            let q3 = $ma(zh, q[13], q[12]);
+            let q5 = $ma(z4, $ma(z4, $ma(z4, q3, q2), q1), q0);
+            let u4 = fast_two_sum(AS_C4H, $ma(zh, q5, AS_C4L));
+            let s3 = fast_two_sum(AS_C3H, zh * u4.hi);
+            let u3 = fast_two_sum(s3.hi, s3.lo + $ma(zh, u4.lo, AS_C3L));
+            let p2 = $prod(zh, u3.hi);
+            let s2 = fast_two_sum(AS_C2H, p2.hi);
+            let u2 = fast_two_sum(s2.hi, s2.lo + (AS_C2L + $ma(zh, u3.lo, p2.lo)));
+            let p1 = $prod(zh, u2.hi);
+            let s1 = fast_two_sum(AS_C1H, p1.hi);
+            let u1 = fast_two_sum(s1.hi, s1.lo + (AS_C1L + $ma(zh, u2.lo, p1.lo)));
+            let py = $prod(zh, u1.hi);
+            let dr = zl * $ma(zh, $ma(zh, $ma(zh, $ma(zh, 5.0 * q[0], 4.0 * AS_C4H), 3.0 * AS_C3H), 2.0 * AS_C2H), AS_C1H);
+            fast_two_sum(py.hi, py.lo + $ma(zh, u1.lo, dr))
+        }
+
+        /// `asin(a)` for `2^-60 <= a <= 1/2`: direct polynomial `a + a·z·R(z)`, zero divisions
+        /// and zero square roots (within `2^-67.5` relative).
+        $(#[$a])* $(#[$i])*
+        fn asin_small(a: f64) -> Dd {
+            let z = $prod(a, a);
+            let y = asin_poly(z.hi, z.lo);
+            let p = $prod(a, y.hi);
+            let t = fast_two_sum(a, p.hi);
+            fast_two_sum(t.hi, t.lo + $ma(a, y.lo, p.lo))
+        }
+
+        /// `2·asin(sqrt((1 − a)/2))` for `1/2 < a < 1`: one hardware `sqrtsd` and zero divisions
+        /// (within `2^-66.4` relative; `asin_poly(g, 0)` runs in parallel with `sqrtsd`).
+        $(#[$a])* $(#[$i])*
+        fn asin_half(a: f64, sqrt: impl Fn(f64) -> f64) -> Dd {
+            let g = (1.0 - a) * 0.5;
+            let s = sqrt(g);
+            let y = asin_poly(g, 0.0);
+            let rem = $srem(s, g);
+            let sb = s.to_bits();
+            let idx = usize::try_from((sb >> 46) & 63).unwrap_or(0);
+            let r0 = f64::from_bits(RECIP_2S[idx].wrapping_sub(sb & (0x7ff << 52)));
+            let s2 = 2.0 * s;
+            let r = r0 * $ma(-s2, r0, 2.0);
+            let s2l = 2.0 * (rem * r);
+            let p = $prod(s2, y.hi);
+            let t = fast_two_sum(s2, p.hi);
+            fast_two_sum(t.hi, t.lo + (p.lo + $ma(s2, y.lo, s2l * (1.0 + y.hi))))
+        }
+
+        /// Direct quick phase of `asin(a)` for `2^-60 <= a < 1` (within `2^-65.4` relative).
+        $(#[$a])* $(#[$i])*
+        fn asin_quick(a: f64, sqrt: impl Fn(f64) -> f64) -> Dd {
+            if a.to_bits() <= HALF_BITS {
+                asin_small(a)
+            } else {
+                comb(HALF_HI, HALF_LO, -1.0, asin_half(a, sqrt))
+            }
+        }
+
+        /// Direct quick phase of `acos(±a)` for `2^-60 <= a < 1` (within `2^-66.4` relative).
+        $(#[$a])* $(#[$i])*
+        fn acos_quick(a: f64, neg: bool, sqrt: impl Fn(f64) -> f64) -> Dd {
+            if a.to_bits() <= HALF_BITS {
+                comb(HALF_HI, HALF_LO, if neg { 1.0 } else { -1.0 }, asin_small(a))
+            } else {
+                let u = asin_half(a, sqrt);
+                if neg { comb(PI_HI, PI_LO, -1.0, u) } else { u }
+            }
+        }
+
+        /// The quick phase alone on `asin x`, `2^-60 <= |x| < 1` (no tier 2): for the tests,
+        /// which verify it answers nearly every call by itself.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        #[doc(hidden)]
+        $(#[$a])* #[inline]
+        pub fn asin_quick_only(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
+                return None;
+            }
+            done(asin_quick(f64::from_bits(ab), sqrt), bits)
+        }
+
+        /// The quick phase alone on `acos x`, `2^-60 <= |x| < 1` (no tier 2): for the tests.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        #[doc(hidden)]
+        $(#[$a])* #[inline]
+        pub fn acos_quick_only(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
+                return None;
+            }
+            done(acos_quick(f64::from_bits(ab), bits & SIGN != 0, sqrt), 0)
+        }
+
+        /// Cold tier 2 of [`asin_nearest`] (double-double `atan` reduction), out of line so the
+        /// division-free quick phase keeps its registers.
+        $(#[$a])* #[cold] #[inline(never)]
+        fn asin_tier2(a: f64, bits: u64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let (m1, m2) = (two_sum(1.0, -a), two_sum(1.0, a));
+            let p = $prod(m1.hi, m2.hi);
+            let s = sqrt_dd(fast_two_sum(p.hi, p.lo + (m1.hi * m2.lo + m1.lo * m2.hi)), sqrt);
+            let av = Dd { hi: a, lo: 0.0 };
+            if a > s.hi {
+                let t = div_dd(s, av);
+                two_tier(t.hi, t.lo, &HALF_MINUS, -1.0, bits, |y| y)
+            } else {
+                let t = div_dd(av, s);
+                two_tier(t.hi, t.lo, &t::ATAN_J64, 1.0, bits, |y| y)
+            }
+        }
+
+        /// Cold tier 2 of [`acos_nearest`] (double-double `atan` reduction), out of line.
+        $(#[$a])* #[cold] #[inline(never)]
+        fn acos_tier2(a: f64, bits: u64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let w = sqrt_dd(div_dd(two_sum(1.0, -a), two_sum(1.0, a)), sqrt);
+            let neg = bits & SIGN != 0;
+            two_tier(w.hi, w.lo, &t::ATAN_J64, 1.0, 0, |at| {
+                let y2 = Dd { hi: 2.0 * at.hi, lo: 2.0 * at.lo };
+                if neg { comb(PI_HI, PI_LO, -1.0, y2) } else { y2 }
+            })
+        }
+
         /// `asin(x)` to nearest, for `2^-60 <= |x| < 1`.
         ///
         /// # Safety
@@ -358,17 +566,7 @@ macro_rules! kernels {
                 return None;
             }
             let a = f64::from_bits(ab);
-            let (m1, m2) = (two_sum(1.0, -a), two_sum(1.0, a));
-            let p = $prod(m1.hi, m2.hi);
-            let s = sqrt_dd(fast_two_sum(p.hi, p.lo + (m1.hi * m2.lo + m1.lo * m2.hi)), sqrt);
-            let av = Dd { hi: a, lo: 0.0 };
-            if a > s.hi {
-                let t = div_dd(s, av);
-                two_tier(t.hi, t.lo, &HALF_MINUS, -1.0, bits, |y| y)
-            } else {
-                let t = div_dd(av, s);
-                two_tier(t.hi, t.lo, &t::ATAN_J64, 1.0, bits, |y| y)
-            }
+            done(asin_quick(a, &sqrt), bits).or_else(|| asin_tier2(a, bits, sqrt))
         }
 
         /// `acos(x)` to nearest, for `2^-60 <= |x| < 1`.
@@ -384,12 +582,7 @@ macro_rules! kernels {
                 return None;
             }
             let a = f64::from_bits(ab);
-            let w = sqrt_dd(div_dd(two_sum(1.0, -a), two_sum(1.0, a)), sqrt);
-            let neg = bits & SIGN != 0;
-            two_tier(w.hi, w.lo, &t::ATAN_J64, 1.0, 0, |at| {
-                let y2 = Dd { hi: 2.0 * at.hi, lo: 2.0 * at.lo };
-                if neg { comb(PI_HI, PI_LO, -1.0, y2) } else { y2 }
-            })
+            done(acos_quick(a, bits & SIGN != 0, &sqrt), 0).or_else(|| acos_tier2(a, bits, sqrt))
         }
 
         /// `atan2(y, x)` to nearest, for `2^-400 <= |x|, |y| < 2^400` with `min/max >= 2^-60`.
@@ -563,7 +756,7 @@ macro_rules! kernels {
     };
 }
 
-kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short);
+kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short, ma, sqrt_rem);
 
 // The first root of `hypot_rounded` and `hypot_tiny` is `O::sqrt` ([`HwOps`]: within `2^-50`
 // relative; the boundary's `sqrtsd` in the default environment is correctly rounded, within
@@ -649,7 +842,26 @@ pub mod fused {
     use super::{comb, done, index, two_sum, fast_two_sum, t, Dd, Table, dd, pow2_bits};
     use super::{HYPOT_GAP, INF_BITS, M60_FIELD, ZIV_HYPOT};
     use super::{hypot_finish, hypot_tiny, parts, sq_cmp, HwOps, Rounding, Status, MANT};
-    use super::{C3, C5, C7, C9, EPS_HYPOT, HALF_MINUS, HALF_PLUS, PI_HI, PI_LO, PI_MINUS, RECIP, SIGN, TWO_M60};
+    use super::{
+        ASIN_Q5, AS_C1H, AS_C1L, AS_C2H, AS_C2L, AS_C3H, AS_C3L, AS_C4H, AS_C4L, C3, C5, C7, C9, EPS_HYPOT, HALF_BITS,
+        HALF_HI, HALF_LO, HALF_MINUS, HALF_PLUS, PI_HI, PI_LO, PI_MINUS, RECIP, RECIP_2S, SIGN, TWO_M60,
+    };
+    // ARCH(x86_64): the scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
 
-    kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma);
+    /// `a·b + c` in one rounding.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    /// `g − s^2` in one FMA (within `2^-105 g` for `s = RN(sqrt g)`).
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn sqrt_rem(s: f64, g: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(s), _mm_set_sd(s), _mm_set_sd(g)))
+    }
+
+    kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma, ma, sqrt_rem);
 }

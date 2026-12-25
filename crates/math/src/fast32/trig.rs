@@ -16,6 +16,10 @@ pub(super) const PI64_3: f64 = f64::from_bits(0x3bf4_c4c6_628b_80dc); // RN(π/6
 pub(super) const TRIG_DELTA: u64 = 40;
 /// tan = s/c: both quotients' bounds and the division, ε ≤ 49.7·2^-53, so < [`TAN_BOUND`] = 50 ulp.
 pub(super) const TAN_DELTA: u64 = 80;
+/// Directed rounding margins (`2u` per rounding, fit error unchanged): sin/cos ≤ 31.1 ulp (`64`),
+/// tan ≤ 64.1 ulp (`128`), each above `1.5·bound + 1`.
+pub(super) const TRIG_DIR_DELTA: u64 = 64;
+pub(super) const TAN_DIR_DELTA: u64 = 128;
 #[cfg(test)]
 pub(super) const TRIG_BOUND: f64 = 24.4;
 #[cfg(test)]
@@ -225,6 +229,63 @@ pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
 pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
     let (s, c) = trig_core_wide_with(x, widen)?;
     round(s / c, TAN_DELTA, Rounding::Nearest)
+}
+
+/// Cody–Waite on the fast range in a directed rounding direction (`UP`: upward; else downward or
+/// toward zero): `h = ±1/2` keeps `|x·64/π − kf| <= 1/2 + 2^-27` so `|r| < 0.0246` stays inside
+/// the minimax fit's interval.
+#[inline(always)]
+fn reduce_fast_dir<const UP: bool>(xd: f64) -> Option<(usize, f64)> {
+    let h = if UP { -0.5 } else { 0.5 };
+    let k = (xd * INV_PI64 + h) + SHIFT;
+    let n = (k.to_bits() & 127) as usize;
+    let kf = k - SHIFT;
+    let r = ((xd - kf * PI64_1) - kf * PI64_2) - kf * PI64_3;
+    if r.abs() < TRIG_R_MIN {
+        return None;
+    }
+    Some((n, r))
+}
+
+/// [`trig_core_wide_with`] in a directed rounding direction (`UP`: upward; else downward or
+/// toward zero).
+#[inline(always)]
+fn trig_core_wide_dir<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)> {
+    let (n, r) = if in_fast_range(x) { reduce_fast_dir::<UP>(widen(x))? } else { reduce_large(x.to_bits())? };
+    Some(sin_cos_at(n, r))
+}
+
+/// Margin test and hardware `cvtsd2ss` in the caller's directed rounding direction: refuses values
+/// outside `[2^-126, FLT_MAX + ulp/2)` or within `delta` double-ulps of any `float` or midpoint,
+/// so `y as f32` is correctly rounded and raises inexact only.
+#[inline(always)]
+fn round_dir(y: f64, delta: u64) -> Option<f32> {
+    const LO: u64 = 0x3810_0000_0000_0000;
+    let a = y.to_bits() & !(1 << 63);
+    if a.wrapping_sub(LO) >= 0x47ef_ffff_e000_0000 - LO || (a.wrapping_add(delta) & 0x0fff_ffff) <= 2 * delta {
+        return None;
+    }
+    Some(y as f32)
+}
+
+/// `sinf` in the caller's directed rounding direction (`UP`: upward; else downward or toward zero)
+/// with the `double` operand from `widen`, or `None` when the margin test declines.
+#[inline(always)]
+pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+    round_dir(trig_core_wide_dir::<UP>(x, widen)?.0, TRIG_DIR_DELTA)
+}
+
+/// [`sin_directed_widen`] for cos.
+#[inline(always)]
+pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+    round_dir(trig_core_wide_dir::<UP>(x, widen)?.1, TRIG_DIR_DELTA)
+}
+
+/// [`sin_directed_widen`] for tan = s/c.
+#[inline(always)]
+pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+    let (s, c) = trig_core_wide_dir::<UP>(x, widen)?;
+    round_dir(s / c, TAN_DIR_DELTA)
 }
 
 /// [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the

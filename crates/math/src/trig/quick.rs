@@ -99,6 +99,14 @@ const R26: f64 = f64::from_bits(0x3e50_0000_0000_0000);
 #[doc(hidden)] // public for the boundary's tests only
 pub const RHO: f64 = f64::from_bits(0x3c1c_0000_0000_0000);
 pub(crate) const C_Q: f64 = f64::from_bits(0x3ff0_2100_0000_0000);
+/// Directed rounding relative bounds for `sin`/`cos` (`2^-60`) and `tan` (`2^-59`): exact powers
+/// of two so `yh * RHO_DIR` is exact in every rounding mode, covering doubled roundings, Fast2Sum
+/// and TwoSum directed errors, and the SSE2 mask-split product.
+#[doc(hidden)]
+pub const RHO_DIR: f64 = f64::from_bits(0x3c30_0000_0000_0000);
+#[doc(hidden)]
+pub const RHO_DIR_TAN: f64 = f64::from_bits(0x3c40_0000_0000_0000);
+const MASK27: u64 = !((1u64 << 27) - 1);
 
 /// Word `j` of `2/π` with a zero word in front (`j = 0` is the word before the point).
 #[inline(always)]
@@ -145,7 +153,7 @@ fn payne_hanek_bits(ix: u64) -> (u64, f64, f64, bool) {
 // `$prod` Dekker's exact product or 2MultFMA, `$k` the module of today's tier in that build.
 // `#[inline(always)]` cannot be combined with `#[target_feature]`, hence `$i`.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $k:path) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $prod_dir:path; $k:path) => {
 use $k as tier;
 
 /// `x = n·π/64 + rh + rl` (module doc): `(n, rh, rl)`, or `None` outside `2^-26 <= |x|`, for
@@ -310,6 +318,118 @@ pub fn sincos_tiered(x: f64) -> Option<(f64, f64)> {
     tier2_sincos(x)
 }
 
+/// [`reduce`] in a directed rounding direction (`UP`: upward; else downward or toward zero):
+/// `h = ±1/2` keeps `|x·64/π − kd| <= 1/2 + 2^-26` so `t1 = x − kd·P1` stays exact.
+$(#[$a])*
+$(#[$i])*
+fn reduce_dir<const UP: bool>(x: f64) -> Option<(usize, f64, f64)> {
+    let ix = x.to_bits() & ABS;
+    if ix.wrapping_sub(LO_BITS) >= SPAN {
+        return reduce_huge_dir(x, ix);
+    }
+    let h = if UP { -0.5 } else { 0.5 };
+    let tt = $ma(x, SCALE_PI, h) + SHIFT;
+    let kd = tt - SHIFT;
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)] // the low 7 bits
+    let n = (tt.to_bits() & 127) as usize;
+    let t1 = $ma(kd, NP1, x);
+    let s = crate::dd::two_sum(t1, -(kd * P2));
+    let rl1 = $ma(kd, NP3, s.lo);
+    let rh = s.hi + rl1;
+    Some((n, rh, rl1 - (rh - s.hi)))
+}
+
+/// [`reduce_dir`] for `|x| >= 2^20` (integer Payne–Hanek), out of line.
+$(#[$a])*
+#[inline(never)]
+fn reduce_huge_dir(x: f64, ix: u64) -> Option<(usize, f64, f64)> {
+    if !(HI_BITS..INF_BITS).contains(&ix) {
+        return None;
+    }
+    let (k, fh, fl, ok) = payne_hanek_bits(ix);
+    if !ok {
+        return None;
+    }
+    let p = $prod_dir(fh, PIH);
+    let rl = p.lo + $ma(fh, PIL, fl * PIH);
+    let rh = p.hi + rl;
+    let rl = rl - (rh - p.hi);
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)] // the low 7 bits
+    let k = (k & 127) as usize;
+    if x < 0.0 { Some(((128 - k) & 127, -rh, -rl)) } else { Some((k, rh, rl)) }
+}
+
+/// [`assemble`] using `$prod_dir` so both SSE2 and FMA stay accurate in directed modes.
+$(#[$a])*
+$(#[$i])*
+fn assemble_dir(i: usize, [rh, crh, sr, cr]: [f64; 4]) -> (f64, f64, f64) {
+    let e = t::SIN_K_PI64[i & 127];
+    let (sh, sl) = (f64::from_bits(e[0]), f64::from_bits(e[1]));
+    let e = t::SIN_K_PI64[(i + 32) & 127];
+    let (ch, cl) = (f64::from_bits(e[0]), f64::from_bits(e[1]));
+    let p = $prod_dir(ch, rh);
+    let ah = sh + p.hi;
+    let al = (sh - ah) + p.hi;
+    let q = sh * crh;
+    let lo1 = $ma(ch, sr, $ma(sh, cr, $ma(cl, rh, sl)));
+    let lo = q + ((al + p.lo) + lo1);
+    let yh = ah + lo;
+    (yh, (ah - yh) + lo, sh)
+}
+
+/// Two-ended directed rounding test on one assembly: accepts when both ends of `[y − e, y + e]`
+/// round to the same `double` in the caller's direction (`e = yh·RHO_DIR`, exact).
+#[inline(always)]
+fn decide_dir((yh, yl, sh): (f64, f64, f64), rh: f64) -> Option<f64> {
+    if sh == 0.0 && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    let e = yh * RHO_DIR;
+    let lo = yh + (yl - e);
+    if lo == yh + (yl + e) { Some(lo) } else { None }
+}
+
+/// `sin x` rounded in the caller's directed rounding direction (`UP`: upward; else downward or
+/// toward zero), or `None` when the two-ended test declines.
+$(#[$a])*
+$(#[$i])*
+#[doc(hidden)]
+pub fn sin_directed<const UP: bool>(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_dir::<UP>(x)?;
+    decide_dir(assemble_dir(n, series(rh, rl)), rh)
+}
+
+/// `cos x` rounded in the caller's directed rounding direction, or `None`.
+$(#[$a])*
+$(#[$i])*
+#[doc(hidden)]
+pub fn cos_directed<const UP: bool>(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_dir::<UP>(x)?;
+    decide_dir(assemble_dir(n + 32, series(rh, rl)), rh)
+}
+
+/// `tan x` rounded in the caller's directed rounding direction, or `None`.
+$(#[$a])*
+$(#[$i])*
+#[doc(hidden)]
+pub fn tan_directed<const UP: bool>(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_dir::<UP>(x)?;
+    let p = series(rh, rl);
+    let (sh, sl, ss) = assemble_dir(n, p);
+    let (ch, cl, cs) = assemble_dir(n + 32, p);
+    if ss * cs == 0.0 && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    let qh = sh / ch;
+    let m = $prod_dir(qh, ch);
+    let ql = ((sh - m.hi - m.lo) + $ma(-qh, cl, sl)) / ch;
+    let th = qh + ql;
+    let tl = ql - (th - qh);
+    let e = th * RHO_DIR_TAN;
+    let lo = th + (tl - e);
+    if lo == th + (tl + e) { Some(lo) } else { None }
+}
+
 // Tier 2 (today's kernels in the same build), cold and out of line so the quick phase keeps
 // its registers.
 $(#[$a])*
@@ -345,13 +465,24 @@ fn ma(a: f64, b: f64, c: f64) -> f64 {
     a * b + c
 }
 
+/// `a·b` as `(hi, lo)` within `2^-75·|a·b|`, valid in any rounding direction (26-bit mask split).
+#[inline(always)]
+fn prod_dir(a: f64, b: f64) -> crate::dd::Dd {
+    let p = a * b;
+    let ah = f64::from_bits(a.to_bits() & MASK27);
+    let al = a - ah;
+    let bh = f64::from_bits(b.to_bits() & MASK27);
+    let bl = b - bh;
+    crate::dd::Dd { hi: p, lo: (((ah * bh - p) + ah * bl) + al * bh) + al * bl }
+}
+
 /// The quick phase, SSE2 build (Dekker's exact product).
 pub mod plain {
-    use super::{payne_hanek_bits, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
+    use super::{payne_hanek_bits, prod_dir, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR, RHO_DIR_TAN, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
     use super::ma;
     use crate::dd::two_prod;
 
-    quick!(; #[inline(always)]; ma; two_prod; super::super::kernel);
+    quick!(; #[inline(always)]; ma; two_prod; prod_dir; super::super::kernel);
 }
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
@@ -359,7 +490,7 @@ pub mod plain {
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{payne_hanek_bits, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
+    use super::{payne_hanek_bits, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR, RHO_DIR_TAN, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
     use crate::dd::two_prod_fma;
     // ARCH(x86_64): the scalar FMA intrinsic
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_set_sd};
@@ -376,7 +507,7 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; two_prod_fma; super::super::kernel_fma
+        #[target_feature(enable = "fma")]; #[inline]; ma; two_prod_fma; two_prod_fma; super::super::kernel_fma
     );
 }
 

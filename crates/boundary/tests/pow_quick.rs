@@ -12,8 +12,10 @@
 
 use niji_boundary::posix::s10_math_gen as m;
 use niji_boundary::selftest;
+use niji_boundary::sys::CSys;
 use niji_math::real::Real;
 use niji_math::status::Rounding;
+use niji_rt::fpu;
 
 /// Serialises the tests that switch the process-wide build.
 static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -106,4 +108,73 @@ fn pow_entry_tiers_round_correctly() {
         assert!(selftest::set_math_fma(had));
     }
     with_fma(|| check("FMA"));
+}
+
+/// Directed rounding directions with their MXCSR control words (all traps masked, no FTZ/DAZ).
+const DIRECTED: [(Rounding, u32); 3] = [(Rounding::Down, 0x3f80), (Rounding::Up, 0x5f80), (Rounding::Zero, 0x7f80)];
+
+// ARCH(x86_64): sets the caller's MXCSR around the calls.
+fn in_word<T>(mxcsr: u32, f: impl FnOnce() -> T) -> T {
+    let saved = fpu::enter_default(&CSys);
+    fpu::leave(&CSys, mxcsr);
+    let v = f();
+    fpu::leave(&CSys, saved);
+    v
+}
+
+/// Directed rounding for `pow`: in every directed direction and both builds, `pow_directed`
+/// returns only correctly rounded results, answers > 95% on the cbench box, declines exact and
+/// special cases, and `m::pow` matches `Real::pow` bit for bit. Clause: s10_0_f_0.
+#[test]
+fn pow_directed_rounds_correctly_in_both_builds() {
+    let n = 2_000usize;
+    let xs: Vec<(f64, f64)> = operands(n, 0x51ed_270b_2756_5f1d).collect();
+    // Breakpoints (1 + 2^-k)^(1 + 2^-k) = (1 + 2^-k) + 2^(-2k) + ... (within 2^-70 of an exact
+    // double): must decline in every directed mode and build (catches skipped rounding test or
+    // wrong directed shift sign h).
+    let breakpoints: Vec<(f64, f64)> = (35..=52).map(|k| {
+        let v = 1.0 + 2f64.powi(-k);
+        (v, v)
+    }).collect();
+    let specials = [(4.0, 0.5), (3.0, 2.0), (1.0, 0.3), (0.0, 0.3), (-2.0, 0.3), (2.0, 1.0 / 2048.0), (2.0, 1.0 + 1.0 / 2048.0)];
+    let wants: Vec<Vec<f64>> = DIRECTED.iter().map(|&(mode, _)| xs.iter().map(|&(x, y)| Real::pow(x, y, mode).0).collect()).collect();
+    let bp_wants: Vec<Vec<f64>> = DIRECTED.iter().map(|&(mode, _)| breakpoints.iter().map(|&(x, y)| Real::pow(x, y, mode).0).collect()).collect();
+    let sp_wants: Vec<Vec<f64>> = DIRECTED.iter().map(|&(mode, _)| specials.iter().map(|&(x, y)| Real::pow(x, y, mode).0).collect()).collect();
+    let check_build = |build: &str, fma: bool| {
+        for (mi, &(mode, word)) in DIRECTED.iter().enumerate() {
+            let got: Vec<(Option<f64>, f64)> = in_word(word, || xs.iter().map(|&(x, y)| (selftest::pow_directed(x, y, mode), m::pow(x, y))).collect());
+            let mut box_miss = 0usize;
+            for ((&(x, y), (quick, entry)), &want) in xs.iter().zip(got).zip(&wants[mi]) {
+                match quick {
+                    Some(v) => assert_eq!(v.to_bits(), want.to_bits(), "{build} directed quick pow({x:e}, {y:e}) {mode:?}: {v:e}, want {want:e}"),
+                    None => box_miss += 1,
+                }
+                assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry pow({x:e}, {y:e}) {mode:?}: {entry:e}, want {want:e}");
+            }
+            let limit = if fma { n / 50 } else { n / 20 };
+            assert!(box_miss <= limit, "{build} directed pow {mode:?} declined {box_miss} of {n} (above {limit})");
+            let bp: Vec<(Option<f64>, f64)> = in_word(word, || breakpoints.iter().map(|&(x, y)| (selftest::pow_directed(x, y, mode), m::pow(x, y))).collect());
+            for ((&(x, y), (quick, entry)), &want) in breakpoints.iter().zip(bp).zip(&bp_wants[mi]) {
+                assert!(quick.is_none(), "{build} directed pow({x:e}, {y:e}) {mode:?} decided {:e} next to a rounding boundary", quick.unwrap_or(f64::NAN));
+                assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry pow({x:e}, {y:e}) {mode:?} breakpoint mismatch");
+            }
+            let sp: Vec<(Option<f64>, f64)> = in_word(word, || specials.iter().map(|&(x, y)| (selftest::pow_directed(x, y, mode), m::pow(x, y))).collect());
+            for ((&(x, y), (quick, entry)), &want) in specials.iter().zip(sp).zip(&sp_wants[mi]) {
+                assert_eq!(quick, None, "{build} directed pow({x:e}, {y:e}) {mode:?} must decline special/exact case");
+                if want.is_nan() {
+                    assert!(entry.is_nan(), "{build} entry pow({x:e}, {y:e}) {mode:?} not NaN");
+                } else {
+                    assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry pow({x:e}, {y:e}) {mode:?} special mismatch");
+                }
+            }
+        }
+    };
+    {
+        let _held = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let had = selftest::math_fma();
+        assert!(selftest::set_math_fma(false));
+        check_build("SSE2", false);
+        assert!(selftest::set_math_fma(had));
+    }
+    with_fma(|| check_build("FMA", true));
 }

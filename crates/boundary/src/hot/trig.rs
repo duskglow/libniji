@@ -24,6 +24,34 @@ trig_nearest! {
     tan_nearest = tan_tiered;
 }
 
+/// The `double` `sin`, `cos` and `tan` quick phases in the caller's directed rounding direction
+/// and startup build (as [`exp_directed`](super::exp_directed)): `mode` is never round to nearest.
+macro_rules! trig_directed {
+    ($($name:ident, $helper:ident = $dir:ident;)+) => {$(
+        #[doc = concat!("`niji_math::trig::quick::plain::", stringify!($dir), "` or FMA build in a directed rounding mode.")]
+        #[inline(always)]
+        pub(crate) fn $name(x: f64, mode: niji_math::Rounding) -> Option<f64> {
+            if matches!(mode, niji_math::Rounding::Up) { $helper::<true>(x) } else { $helper::<false>(x) }
+        }
+
+        #[inline(always)]
+        fn $helper<const UP: bool>(x: f64) -> Option<f64> {
+            if crate::dispatch::fma() {
+                // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+                #[allow(unsafe_code)]
+                return unsafe { niji_math::trig::quick::fused::$dir::<UP>(x) };
+            }
+            niji_math::trig::quick::plain::$dir::<UP>(x)
+        }
+    )+};
+}
+
+trig_directed! {
+    sin_directed, sin_directed_in = sin_directed;
+    cos_directed, cos_directed_in = cos_directed;
+    tan_directed, tan_directed_in = tan_directed;
+}
+
 /// The `double` sin, cos, tan quick phase alone (D-10.51, D-10.61) in its
 /// build chosen at startup (as [`exp_nearest`](super::exp_nearest)): `which` 0 sin, 1 cos,
 /// otherwise tan; the correctly rounded result or `None` when the rounding test fails (tests).

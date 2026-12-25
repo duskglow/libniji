@@ -29,3 +29,34 @@ pub(crate) fn sincosf_nearest(x: f32) -> Option<(f32, f32)> {
 pub(crate) fn tanf_nearest(x: f32) -> Option<f32> {
     niji_math::fast32::tan_nearest_widen(x, widen)
 }
+
+/// The `float` sin fast path in the caller's directed rounding direction (`mode` is never round
+/// to nearest): runs in place on the caller's MXCSR with inline [`widen`].
+#[inline(always)]
+pub(crate) fn sinf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
+    if matches!(mode, niji_math::Rounding::Up) {
+        niji_math::fast32::sin_directed_widen::<true>(x, widen)
+    } else {
+        niji_math::fast32::sin_directed_widen::<false>(x, widen)
+    }
+}
+
+/// [`sinf_directed`] for cos.
+#[inline(always)]
+pub(crate) fn cosf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
+    if matches!(mode, niji_math::Rounding::Up) {
+        niji_math::fast32::cos_directed_widen::<true>(x, widen)
+    } else {
+        niji_math::fast32::cos_directed_widen::<false>(x, widen)
+    }
+}
+
+/// [`sinf_directed`] for tan.
+#[inline(always)]
+pub(crate) fn tanf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
+    if matches!(mode, niji_math::Rounding::Up) {
+        niji_math::fast32::tan_directed_widen::<true>(x, widen)
+    } else {
+        niji_math::fast32::tan_directed_widen::<false>(x, widen)
+    }
+}
