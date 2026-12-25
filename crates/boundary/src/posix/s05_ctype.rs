@@ -482,7 +482,7 @@ pub extern "C" fn towupper_l(wc: wint_t, loc: locale_t) -> wint_t {
 /// compiled-file locales never produce the built-in descriptor addresses, so a mismatched
 /// descriptor leaves `wc` unchanged.
 #[inline(always)]
-fn towctrans_builtin(wc: wint_t, upper: bool, ctype: Ctype<'_>) -> wint_t {
+fn towctrans_builtin(wc: wint_t, upper: bool, ctype: Ctype) -> wint_t {
     match ctype {
         Ctype::CUtf8 => if upper { unicode::to_upper(wc) } else { unicode::to_lower(wc) },
         Ctype::C => {

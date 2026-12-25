@@ -1953,7 +1953,7 @@ mod tests {
         let mut dst = [b'Z'; 8];
         let dst_addr = dst.as_mut_ptr().expose_provenance();
         write_terminated(dst_addr, 4, usize::MAX, b"abcd");
-        assert_eq!(dst.get(..4), Some(&b"abc "[..]), "exact maxlen must truncate and NUL-terminate");
+        assert_eq!(dst.get(..4), Some(&b"abc\0"[..]), "exact maxlen must truncate and NUL-terminate");
         assert_eq!(dst.get(4), Some(&b'Z'), "exact maxlen must not write past maxlen");
 
         let mut dst0 = [b'Q'; 4];
