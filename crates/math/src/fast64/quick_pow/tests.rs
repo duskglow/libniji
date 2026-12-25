@@ -200,5 +200,5 @@ fn pow_directed_bounds_and_domain() {
         assert_eq!(pow_domain(x, y), want, "pow_domain({x:e}, {y:e})");
     }
     assert!(RHO_DIR_FMA >= 1.5 * two(-67) && RHO_DIR_SSE2 >= 1.75 * two(-61));
-    assert!(KC_DIR >= 2.0 * KC);
+    const { assert!(KC_DIR >= 2.0 * KC) };
 }
