@@ -211,7 +211,7 @@ static RECIP: [[f64; 2]; 65] = recip_table();
 const fn recip_2s_table() -> [u64; 64] {
     let mut o = [0u64; 64];
     let mut j = 0;
-    let mut m = 1.0 + 0.5 / 64.0;
+    let mut m: f64 = 1.0 + 0.5 / 64.0;
     while j < 64 {
         o[j] = (0.5 / m).to_bits() + (1023u64 << 52);
         j += 1;

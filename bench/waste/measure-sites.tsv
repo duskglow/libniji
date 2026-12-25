@@ -466,6 +466,8 @@ crates/math/src/fast64/quick_log.rs	log_quick	tier-name	two-phase-design (LIBM-D
 crates/math/src/fast64/quick_pow.rs	pow_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
 crates/math/src/fast_special.rs	erf_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
 crates/math/src/fast_special.rs	erfc_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	acos_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
+crates/math/src/invtrig.rs	asin_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
 crates/math/src/invtrig.rs	atan_quick	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
 crates/math/src/invtrig.rs	prod_short	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
 crates/math/src/special.rs	from_fast	tier-name	two-phase-design (LIBM-DESIGN-ANALYSIS): libm's quick phase, with the accurate phase as its fallback
