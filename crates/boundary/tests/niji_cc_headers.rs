@@ -501,8 +501,12 @@ int main(void) {
         "niji-cc -shared vis.c (re-included <assert.h> under hidden visibility)",
     );
     ok(
-        &run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-fPIC", "-shared", "-o", "libvisxx.so", "vis.cc"]),
-        "niji-g++ -shared vis.cc (re-included <cassert> under hidden visibility)",
+        &run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-fPIC", "-c", "vis.cc", "-o", "visxx.o"]),
+        "niji-g++ -c vis.cc (re-included <cassert> under hidden visibility)",
+    );
+    ok(
+        &Command::new("g++").current_dir(&dir).args(["-shared", "visxx.o", "-o", "libvisxx.so"]).output().unwrap(),
+        "g++ -shared visxx.o (re-included <cassert> keeps default __assert_fail linkage)",
     );
     ok(
         &run(&niji, &dir, &[], &["-std=c11", "-o", "ndebug", "ndebug.c"]),
