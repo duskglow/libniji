@@ -396,77 +396,33 @@ __GI_strlen:
 	jz .Lstrlen_sse_loop
 	pcmpeqb %xmm0, %xmm2
 	pmovmskb %xmm2, %ecx
-	testl %ecx, %ecx
-	jz .Lstrlen_sse_h2
 	addq $-128, %rax
+	testl %ecx, %ecx
+	jnz .Lstrlen_sse_g_hit
+	addq $64, %rax
+	movdqa %xmm3, %xmm1
+	movl %edx, %ecx
 .Lstrlen_sse_g_hit:
 	/* rax = a 64-byte group holding a NUL, xmm1 = min(b0, b1), ecx = the NUL mask of min(b0..b3).
 	 * A NUL in b0|b1: b0 decides; else the min01 mask is b1's. Else b2 decides; else ecx is b3's. */
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %r8d
 	testl %r8d, %r8d
-	jz 5f
+	jnz 5f
+	addq $32, %rax
+	movl %ecx, %r8d
+5:
 	movdqa (%rax), %xmm1
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %edx
 	testl %edx, %edx
-	jz 6f
-	bsfl %edx, %edx
-	jmp 7f
+	jnz 6f
+	addq $16, %rax
+	movl %r8d, %edx
 6:
-	bsfl %r8d, %edx
-	addl $16, %edx
-	jmp 7f
-5:
-	movdqa 32(%rax), %xmm1
-	pcmpeqb %xmm0, %xmm1
-	pmovmskb %xmm1, %edx
-	testl %edx, %edx
-	jz 8f
 	bsfl %edx, %edx
-	addl $32, %edx
-	jmp 7f
-8:
-	bsfl %ecx, %edx
-	addl $48, %edx
-7:
 	subq %rdi, %rax
 	addq %rdx, %rax
-	ret
-.Lstrlen_sse_h2:
-	/* The second 64 bytes (the first are clean): xmm3 = min(b4, b5), edx = the NUL mask of the
-	 * whole group's minimum, which is b7's when b4..b6 are clean. */
-	addq $-64, %rax
-	pcmpeqb %xmm0, %xmm3
-	pmovmskb %xmm3, %r8d
-	testl %r8d, %r8d
-	jz 5f
-	movdqa (%rax), %xmm1
-	pcmpeqb %xmm0, %xmm1
-	pmovmskb %xmm1, %ecx
-	testl %ecx, %ecx
-	jz 6f
-	bsfl %ecx, %ecx
-	jmp 7f
-6:
-	bsfl %r8d, %ecx
-	addl $16, %ecx
-	jmp 7f
-5:
-	movdqa 32(%rax), %xmm1
-	pcmpeqb %xmm0, %xmm1
-	pmovmskb %xmm1, %ecx
-	testl %ecx, %ecx
-	jz 8f
-	bsfl %ecx, %ecx
-	addl $32, %ecx
-	jmp 7f
-8:
-	bsfl %edx, %ecx
-	addl $48, %ecx
-7:
-	subq %rdi, %rax
-	addq %rcx, %rax
 	ret
 .Lstrlen_sse_head:
 	bsfq %rdx, %rax
@@ -486,23 +442,14 @@ __GI_strlen:
 	vzeroupper
 	ret
 .Lstrlen_h96_hit:
-	tzcntl %edx, %edx
-	subq %rdi, %rax
-	leaq 32(%rax,%rdx), %rax
-	vzeroupper
-	ret
+	addq $32, %rax
+	jmp .Lstrlen_h64_hit
 .Lstrlen_h128_hit:
-	tzcntl %edx, %edx
-	subq %rdi, %rax
-	leaq 64(%rax,%rdx), %rax
-	vzeroupper
-	ret
+	addq $64, %rax
+	jmp .Lstrlen_h64_hit
 .Lstrlen_h160_hit:
-	tzcntl %edx, %edx
-	subq %rdi, %rax
-	leaq 96(%rax,%rdx), %rax
-	vzeroupper
-	ret
+	addq $96, %rax
+	jmp .Lstrlen_h64_hit
 	.p2align 4
 .Lstrlen_avx_loop:
 	vmovdqa (%rax), %ymm1
@@ -530,29 +477,22 @@ __GI_strlen:
 	jnz .Lstrlen_avx_g64
 	vpcmpeqb -32(%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
+	addq $-32, %rax
+.Lstrlen_avx_tail:
 	tzcntl %edx, %edx
-	leaq -32(%rax,%rdx), %rax
 	subq %rdi, %rax
+	addq %rdx, %rax
 	vzeroupper
 	ret
 .Lstrlen_avx_g0:
-	tzcntl %edx, %edx
-	leaq -128(%rax,%rdx), %rax
-	subq %rdi, %rax
-	vzeroupper
-	ret
+	addq $-128, %rax
+	jmp .Lstrlen_avx_tail
 .Lstrlen_avx_g32:
-	tzcntl %edx, %edx
-	leaq -96(%rax,%rdx), %rax
-	subq %rdi, %rax
-	vzeroupper
-	ret
+	addq $-96, %rax
+	jmp .Lstrlen_avx_tail
 .Lstrlen_avx_g64:
-	tzcntl %edx, %edx
-	leaq -64(%rax,%rdx), %rax
-	subq %rdi, %rax
-	vzeroupper
-	ret
+	addq $-64, %rax
+	jmp .Lstrlen_avx_tail
 	.subsection 0
 	/* The sizes run to the end of subsection 1, the section's end. */
 	.subsection 1
@@ -1728,45 +1668,20 @@ __GI_strnlen:
 	vzeroupper
 	ret
 .Lstrnlen_c1:
-	tzcntl %edx, %edx
-	leaq 32(%rax,%rdx), %rax
-	subq %rdi, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
+	addq $32, %rax
+	jmp .Lstrnlen_c0
 .Lstrnlen_c2:
-	tzcntl %edx, %edx
-	leaq 64(%rax,%rdx), %rax
-	subq %rdi, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
+	addq $64, %rax
+	jmp .Lstrnlen_c0
 .Lstrnlen_c3:
-	tzcntl %edx, %edx
-	leaq 96(%rax,%rdx), %rax
-	subq %rdi, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
+	addq $96, %rax
+	jmp .Lstrnlen_c0
 .Lstrnlen_c4:
-	tzcntl %edx, %edx
-	leaq 128(%rax,%rdx), %rax
-	subq %rdi, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
+	subq $-128, %rax
+	jmp .Lstrnlen_c0
 .Lstrnlen_c5:
-	tzcntl %edx, %edx
-	leaq 160(%rax,%rdx), %rax
-	subq %rdi, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
+	addq $160, %rax
+	jmp .Lstrnlen_c0
 .Lstrnlen_small:
 	/* max <= 64: short-string head with a max check per block (max = 0 reads nothing). On the
 	 * AVX2 level with [s, s + 64) inside s's page, [s, s + 32), then [s + 32, s + 64) if
@@ -1819,15 +1734,7 @@ __GI_strnlen:
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
 	testl %edx, %edx
-	jz .Lstrnlen_h96
-	tzcntl %edx, %edx
-	subq %rdi, %rax
-	addq %rdx, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
-.Lstrnlen_h96:
+	jnz .Lstrnlen_c0
 	movq %rdi, %r11
 	addq %rsi, %r11
 	movq $-1, %rdx
@@ -1838,15 +1745,7 @@ __GI_strnlen:
 	vpcmpeqb (%rax), %ymm0, %ymm1
 	vpmovmskb %ymm1, %edx
 	testl %edx, %edx
-	jz .Lstrnlen_h128
-	tzcntl %edx, %edx
-	subq %rdi, %rax
-	addq %rdx, %rax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	vzeroupper
-	ret
-.Lstrnlen_h128:
+	jnz .Lstrnlen_c0
 	addq $32, %rax
 	andq $-128, %rax
 	jmp .Lstrnlen_avx_loop
@@ -1962,29 +1861,21 @@ __GI_strnlen:
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %ecx
 	testl %ecx, %ecx
-	jnz 2f
+	jnz 1f
+	addq $16, %rax
 	pcmpeqb %xmm0, %xmm2
 	pmovmskb %xmm2, %ecx
 	testl %ecx, %ecx
-	jnz 3f
+	jnz 1f
+	addq $16, %rax
 	pcmpeqb %xmm0, %xmm3
 	pmovmskb %xmm3, %ecx
 	testl %ecx, %ecx
-	jnz 4f
-	bsfl %edx, %ecx
-	addl $48, %ecx
-	jmp 1f
-2:
-	bsfl %ecx, %ecx
-	jmp 1f
-3:
-	bsfl %ecx, %ecx
-	addl $16, %ecx
-	jmp 1f
-4:
-	bsfl %ecx, %ecx
-	addl $32, %ecx
+	jnz 1f
+	addq $16, %rax
+	movl %edx, %ecx
 1:
+	bsfl %ecx, %ecx
 	subq %rdi, %rax
 	addq %rcx, %rax
 	cmpq %rsi, %rax
@@ -2006,12 +1897,11 @@ __GI_strnlen:
 	jz 1f
 	bsfl %eax, %eax
 	addl $32, %eax
-	cmpq %rsi, %rax
-	cmovaq %rsi, %rax
-	ret
+	jmp 2f
 1:
 	bsfl %edx, %eax
 	addl $48, %eax
+2:
 	cmpq %rsi, %rax
 	cmovaq %rsi, %rax
 	ret
@@ -2471,21 +2361,25 @@ __GI___rawmemchr:
 	jnz .Lraw_f64
 	vpmovmskb %ymm4, %edx
 .Lraw_f96:
+.Lraw_h160_hit:
 	tzcntl %edx, %edx
 	leaq 96(%rax,%rdx), %rax
 	vzeroupper
 	ret
 .Lraw_f64:
+.Lraw_h128_hit:
 	tzcntl %edx, %edx
 	leaq 64(%rax,%rdx), %rax
 	vzeroupper
 	ret
 .Lraw_f32:
+.Lraw_h96_hit:
 	tzcntl %edx, %edx
 	leaq 32(%rax,%rdx), %rax
 	vzeroupper
 	ret
 .Lraw_f0:
+.Lraw_h64_hit:
 	tzcntl %edx, %edx
 	addq %rdx, %rax
 	vzeroupper
@@ -2493,26 +2387,6 @@ __GI___rawmemchr:
 .Lraw_h32_hit:
 	tzcntl %edx, %edx
 	leaq 32(%rdi,%rdx), %rax
-	vzeroupper
-	ret
-.Lraw_h64_hit:
-	tzcntl %edx, %edx
-	addq %rdx, %rax
-	vzeroupper
-	ret
-.Lraw_h96_hit:
-	tzcntl %edx, %edx
-	leaq 32(%rax,%rdx), %rax
-	vzeroupper
-	ret
-.Lraw_h128_hit:
-	tzcntl %edx, %edx
-	leaq 64(%rax,%rdx), %rax
-	vzeroupper
-	ret
-.Lraw_h160_hit:
-	tzcntl %edx, %edx
-	leaq 96(%rax,%rdx), %rax
 	vzeroupper
 	ret
 .Lraw_avx_found:
@@ -2852,8 +2726,7 @@ __GI_memchr:
 	vpbroadcastb %xmm0, %ymm0
 	/* [s, s + 64) lies in s's page (short limit), so both 32-byte halves may be read whatever n
 	 * is. Misses fall straight through with macro-fused test+jnz; a hit at or past n is outside
-	 * the region (and then so is every later one), so the first match decides. Hit handlers and
-	 * the n > 64 continuation live in subsection 1 so the SSE2 path keeps its pinned offset. */
+	 * the region (and then so is every later one), so the first match decides. */
 	vpcmpeqb (%rdi), %ymm0, %ymm1
 	vpmovmskb %ymm1, %eax
 	testl %eax, %eax
@@ -2867,6 +2740,39 @@ __GI_memchr:
 	vzeroupper
 	xorl %eax, %eax
 	ret
+.Lmemchr_h0_hit:
+	tzcntl %eax, %eax
+	vzeroupper
+	cmpq %rdx, %rax
+	jae .Lmemchr_none
+	addq %rdi, %rax
+	ret
+.Lmemchr_h32_hit:
+	tzcntl %eax, %eax
+	vzeroupper
+	addl $32, %eax
+	cmpq %rdx, %rax
+	jae .Lmemchr_none
+	addq %rdi, %rax
+	ret
+.Lmemchr_head_long:
+	/* [s, s + 64) holds no match and n > 64: aligned group g1 = (s & -64) + 64 starts in
+	 * (s, s + 64], below s + n, after bytes that did not match (D-4.14 page rule: an aligned
+	 * 64-byte group never spans two pages). r8 = s + n needs no saturation: n <= isize::MAX and
+	 * a user address is below 2^63. */
+	movq %rdi, %rax
+	andq $-64, %rax
+	leaq (%rdi,%rdx), %r8
+	vpcmpeqb 64(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %r9d
+	testl %r9d, %r9d
+	jnz .Lmemchr_g1_hit0
+	vpcmpeqb 96(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %r9d
+	testl %r9d, %r9d
+	jnz .Lmemchr_g1_hit32
+	subq $-128, %rax
+	jmp .Lmemchr_avx_g2
 	/* 1 <= n <= 32 and [s, s + 32) inside s's page: one vector; a match counts only below n. */
 .Lmemchr_n32:
 	vpcmpeqb (%rdi), %ymm0, %ymm1
@@ -2894,21 +2800,6 @@ __GI_memchr:
 	 * the .org below): a longer AVX2 loop then moves no SSE2-reached block (Ivy Bridge timed
 	 * memchr_16_mix 14% slower when it moved). */
 	.subsection 1
-.Lmemchr_h0_hit:
-	tzcntl %eax, %eax
-	vzeroupper
-	cmpq %rdx, %rax
-	jae .Lmemchr_none
-	addq %rdi, %rax
-	ret
-.Lmemchr_h32_hit:
-	tzcntl %eax, %eax
-	vzeroupper
-	addl $32, %eax
-	cmpq %rdx, %rax
-	jae .Lmemchr_none
-	addq %rdi, %rax
-	ret
 .Lmemchr_avx_setup:
 	movq %rdi, %rax
 	andq $-64, %rax
@@ -2955,24 +2846,6 @@ __GI_memchr:
 	orq %r10, %r9
 	jnz .Lmemchr_avx_found
 	addq $64, %rax
-	jmp .Lmemchr_avx_g2
-.Lmemchr_head_long:
-	/* [s, s + 64) holds no match and n > 64: aligned group g1 = (s & -64) + 64 starts in
-	 * (s, s + 64], below s + n, after bytes that did not match (D-4.14 page rule: an aligned
-	 * 64-byte group never spans two pages). r8 = s + n needs no saturation: n <= isize::MAX and
-	 * a user address is below 2^63. Misses fall straight through into .Lmemchr_avx_g2 at g1 + 64. */
-	movq %rdi, %rax
-	andq $-64, %rax
-	leaq (%rdi,%rdx), %r8
-	vpcmpeqb 64(%rax), %ymm0, %ymm1
-	vpmovmskb %ymm1, %r9d
-	testl %r9d, %r9d
-	jnz .Lmemchr_g1_hit0
-	vpcmpeqb 96(%rax), %ymm0, %ymm1
-	vpmovmskb %ymm1, %r9d
-	testl %r9d, %r9d
-	jnz .Lmemchr_g1_hit32
-	subq $-128, %rax
 .Lmemchr_avx_g2:
 	/* rax = g1 + 64 (64-aligned); [s, rax) holds no match; r8 = s + n.
 	 * Steps up to 256-alignment without re-checking bytes (one 64-byte group if not 128-aligned,
@@ -3032,22 +2905,18 @@ __GI_memchr:
 	vptest %ymm9, %ymm9
 	jnz .Lmemchr_avx_lo
 	/* Match in second 128 bytes (ymm5-ymm8); located block by block, one branch each. */
+	subq $-128, %rax
 	vpmovmskb %ymm5, %r9d
 	testl %r9d, %r9d
-	jnz .Lmemchr_avx_hit128
+	jnz .Lmemchr_avx_hit0
 	vpmovmskb %ymm6, %r9d
 	testl %r9d, %r9d
-	jnz .Lmemchr_avx_hit160
+	jnz .Lmemchr_avx_hit32
 	vpmovmskb %ymm7, %r9d
 	testl %r9d, %r9d
-	jnz .Lmemchr_avx_hit192
+	jnz .Lmemchr_avx_hit64
 	vpmovmskb %ymm8, %r9d
-	tzcntl %r9d, %r9d
-	leaq 224(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
+	jmp .Lmemchr_g1_hit32
 .Lmemchr_avx_lo:
 	/* The compares of the bytes at rax are in ymm1-ymm4 (the 128-byte group, the loop's first
 	 * 128 bytes) or ymm1-ymm2 (the 64-byte group, whose match is then in one of the two: the
@@ -3063,73 +2932,34 @@ __GI_memchr:
 	testl %r9d, %r9d
 	jnz .Lmemchr_avx_hit64
 	vpmovmskb %ymm4, %r9d
-	tzcntl %r9d, %r9d
-	leaq 96(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
+.Lmemchr_g1_hit32:
+	addq $96, %rax
 .Lmemchr_avx_hit0:
 	tzcntl %r9d, %r9d
 	addq %r9, %rax
 	vzeroupper
 	cmpq %r8, %rax
-	jae .Lmemchr_none
+	jae .Lmemchr_avx_ret0
 	ret
 .Lmemchr_avx_hit32:
-	tzcntl %r9d, %r9d
-	leaq 32(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
+	addq $32, %rax
+	jmp .Lmemchr_avx_hit0
 .Lmemchr_g1_hit0:
 	/* From .Lmemchr_head_long: rax = s & -64, the match in g1's first block. */
 .Lmemchr_avx_hit64:
-	tzcntl %r9d, %r9d
-	leaq 64(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
-.Lmemchr_g1_hit32:
-	tzcntl %r9d, %r9d
-	leaq 96(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
-.Lmemchr_avx_hit128:
-	tzcntl %r9d, %r9d
-	leaq 128(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
-.Lmemchr_avx_hit160:
-	tzcntl %r9d, %r9d
-	leaq 160(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
-.Lmemchr_avx_hit192:
-	tzcntl %r9d, %r9d
-	leaq 192(%rax,%r9), %rax
-	vzeroupper
-	cmpq %r8, %rax
-	jae .Lmemchr_none
-	ret
+	addq $64, %rax
+	jmp .Lmemchr_avx_hit0
 .Lmemchr_avx_found:
 	/* A pointer from here: at or past r8 = s + n (saturated) is outside the region. */
 	tzcntq %r9, %r9
 	addq %r9, %rax
 	vzeroupper
 	cmpq %r8, %rax
-	jae .Lmemchr_none
+	jae .Lmemchr_avx_ret0
 	ret
 .Lmemchr_avx_none:
 	vzeroupper
+.Lmemchr_avx_ret0:
 	xorl %eax, %eax
 	ret
 
@@ -3251,28 +3081,20 @@ __GI_memchr:
 	subq %rdi, %rax
 	pmovmskb %xmm1, %r10d
 	testl %r10d, %r10d
-	jnz 4f
+	jnz 7f
+	addq $16, %rax
 	pmovmskb %xmm2, %r10d
 	testl %r10d, %r10d
-	jnz 5f
+	jnz 7f
+	addq $16, %rax
 	pmovmskb %xmm3, %r10d
 	testl %r10d, %r10d
-	jnz 6f
-	bsfl %r9d, %r10d
-	addl $48, %r10d
-	jmp 7f
-4:
-	bsfl %r10d, %r10d
-	jmp 7f
-5:
-	bsfl %r10d, %r10d
-	addl $16, %r10d
-	jmp 7f
-6:
-	bsfl %r10d, %r10d
-	addl $32, %r10d
+	jnz 7f
+	addq $16, %rax
+	movl %r9d, %r10d
 7:
-	/* rax = g1 - s in (0, 64], r10 < 64: the match's index from s, no overflow. */
+	/* rax + r10 = the match's index from s (no overflow). */
+	bsfl %r10d, %r10d
 	addq %r10, %rax
 	cmpq %rdx, %rax
 	jae .Lmemchr_none
@@ -3394,34 +3216,25 @@ __GI_memchr:
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %r9d
 	testl %r9d, %r9d
-	jnz 4f
-	movdqa 16(%rax), %xmm1
+	jnz 7f
+	addq $16, %rax
+	movdqa (%rax), %xmm1
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %r9d
 	testl %r9d, %r9d
-	jnz 5f
-	movdqa 32(%rax), %xmm1
+	jnz 7f
+	addq $16, %rax
+	movdqa (%rax), %xmm1
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %r9d
 	testl %r9d, %r9d
-	jnz 6f
-	movdqa 48(%rax), %xmm1
+	jnz 7f
+	addq $16, %rax
+	movdqa (%rax), %xmm1
 	pcmpeqb %xmm0, %xmm1
 	pmovmskb %xmm1, %r9d
-	bsfl %r9d, %r9d
-	addl $48, %r9d
-	jmp 7f
-4:
-	bsfl %r9d, %r9d
-	jmp 7f
-5:
-	bsfl %r9d, %r9d
-	addl $16, %r9d
-	jmp 7f
-6:
-	bsfl %r9d, %r9d
-	addl $32, %r9d
 7:
+	bsfl %r9d, %r9d
 	addq %r9, %rax
 	cmpq %r8, %rax
 	jae .Lmemchr_none
