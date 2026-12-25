@@ -547,22 +547,21 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
             Ok(n)
         }));
     }
-    // Text around one right-justified integer (`%02x`, coreutils printf's `%jd`): its field
-    // built whole, written directly without render_simple's loop.
+    // Text around one right-justified integer (`%02x`, `%d\n`, coreutils printf's `%jd`):
+    // its field built whole, coalescing an optional single trailing byte into one write when
+    // there is no leading text.
     if let Some(li) = plan.lone_int() {
-        let mut buf = [0u8; pf::INT_FIELD];
-        let field = li.field(niji_abi::va::VaSource::int(&mut CVa(ap)), &mut buf);
-        if li.at == 0 && li.after == fmt.len() {
+        let mut buf = [0u8; INT_FIELD_PLUS_ONE];
+        let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
+        let (field, whole) = lone_int_piece(li, niji_abi::va::VaSource::int(&mut CVa(ap)), head, tail, &mut buf);
+        if whole {
             out.put(field);
             return Some(Ok(field.len()));
         }
-        let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
-        if !head.is_empty() {
-            out.put(head);
-        }
-        out.put(field);
-        if !tail.is_empty() {
-            out.put(tail);
+        for piece in [head, field, tail] {
+            if !piece.is_empty() {
+                out.put(piece);
+            }
         }
         let n = head.len().saturating_add(field.len()).saturating_add(tail.len());
         // The result is an `int` (D-12.5).
@@ -589,6 +588,38 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
         return Some(Ok(n));
     }
     None
+}
+
+/// Stack buffer size for [`lone_int_piece`]: one right-justified integer field plus one optional
+/// trailing literal byte (such as `\n`).
+const INT_FIELD_PLUS_ONE: usize = pf::INT_FIELD + 1;
+
+/// Format a lone integer into `buf` and append a single trailing byte when `head` is empty and
+/// `tail.len() <= 1`, returning `(slice, true)` when the entire format fits in one `out.put`.
+#[inline(always)]
+fn lone_int_piece<'a>(
+    li: pf::LoneInt,
+    raw: u64,
+    head: &[u8],
+    tail: &[u8],
+    buf: &'a mut [u8; INT_FIELD_PLUS_ONE],
+) -> (&'a [u8], bool) {
+    let field_len = buf
+        .first_chunk_mut::<{ pf::INT_FIELD }>()
+        .map_or(0, |b| li.field(raw, b).len());
+    let start = pf::INT_FIELD.wrapping_sub(field_len);
+    if head.is_empty() && tail.len() <= 1 {
+        let end = if let Some(&b) = tail.first() {
+            if let Some(slot) = buf.get_mut(pf::INT_FIELD) {
+                *slot = b;
+            }
+            INT_FIELD_PLUS_ONE
+        } else {
+            pf::INT_FIELD
+        };
+        return (buf.get(start..end).unwrap_or(&[]), true);
+    }
+    (buf.get(start..pf::INT_FIELD).unwrap_or(&[]), false)
 }
 
 /// A [`pf::SimpleFormat::pair_s`] plan (ls -l's `"%s %*s "`): the text before, the first string, the text between, the
@@ -1011,48 +1042,6 @@ const STAGE: usize = 128;
 /// An unbuffered stream's staging buffer and the bytes in it.
 type Stage = ([u8; STAGE], usize);
 
-/// Held write window of a byte-oriented, fully buffered stream during one `vfprintf` call
-/// (D-12.19). Uses [`sc::Env::write_front_bytes`] in [`ToStream::put`] so copies stay inline
-/// inside one out-of-line sink method without duplicating stream-byte checks across `render_simple`.
-struct StreamWindow {
-    buf: usize,
-    len: usize,
-    at: usize,
-    end: usize,
-}
-
-impl StreamWindow {
-    #[inline]
-    fn open(file: &[AtomicUsize], ext: &sc::Ext) -> StreamWindow {
-        let closed = StreamWindow::closed();
-        let mode_word = file.get(sc::word::MODE).map_or(0, |w| w.load(Relaxed));
-        let mode = i32::from_ne_bytes(u32::try_from(mode_word & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes());
-        if ext.buf == 0 || ext.state.role() != niji::stream::Role::Writing || mode >= 0 {
-            return closed;
-        }
-        let p = file.get(sc::word::WRITE_PTR).map_or(0, |w| w.load(Relaxed));
-        let end = ext.state.wend.min(ext.buf_len);
-        match p.checked_sub(ext.buf) {
-            Some(at) if at <= end => StreamWindow { buf: ext.buf, len: ext.buf_len, at, end },
-            _ => closed,
-        }
-    }
-
-    #[inline]
-    const fn closed() -> StreamWindow {
-        StreamWindow { buf: 0, len: 0, at: 0, end: 0 }
-    }
-
-    #[inline]
-    fn publish(&self, file: &[AtomicUsize]) {
-        if self.buf != 0
-            && let Some(w) = file.get(sc::word::WRITE_PTR)
-        {
-            w.store(self.buf.wrapping_add(self.at), core::sync::atomic::Ordering::Relaxed);
-        }
-    }
-}
-
 /// Bytes written to a stream whose lock is held. An unbuffered stream's bytes are staged in
 /// `stage` and reach it in [`STAGE`]-byte pieces; other streams buffer by themselves.
 struct ToStream<'a> {
@@ -1062,14 +1051,14 @@ struct ToStream<'a> {
     stage: Option<&'a mut Stage>,
     /// The stream's write window, held for the call (D-12.19): a piece that fits is
     /// one bound check and a copy; `_IO_write_ptr` is published before any other write.
-    window: StreamWindow,
+    window: sc::Window,
 }
 
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
     /// by reference: the struct stays small, so building it moves no buffer.
     fn new(file: &'a [AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
-        let window = StreamWindow::open(file, ext);
+        let window = sc::Window::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
     }
 
@@ -1110,27 +1099,20 @@ impl<'a> ToStream<'a> {
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
 #[inline(never)]
-fn send(file: &[AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut StreamWindow, s: &[u8]) {
+fn send(file: &[AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
         *error = stdio::Glue::with(|g| sc::write(g, file, ext, s)).error;
-        *window = if error.is_none() { StreamWindow::open(file, ext) } else { StreamWindow::closed() };
+        *window = if error.is_none() { sc::Window::open(file, ext) } else { sc::Window::closed() };
     }
 }
 
 impl Out<u8> for ToStream<'_> {
-    #[inline(never)]
+    #[inline]
     fn put(&mut self, s: &[u8]) {
-        if s.is_empty() {
-            return;
+        if !stdio::Glue::with(|g| self.window.put(g, s)) {
+            self.put_general(s);
         }
-        if s.len() <= self.window.end.wrapping_sub(self.window.at)
-            && stdio::Glue::with(|g| g.write_front_bytes(self.window.buf, self.window.len, self.window.at, s, false))
-        {
-            self.window.at = self.window.at.wrapping_add(s.len());
-            return;
-        }
-        self.put_general(s);
     }
 }
 
@@ -1930,7 +1912,7 @@ mod tests {
     }
 
     /// s12_6_c_1: `ToBuffer`'s precomputed limit, `write_terminated`, `format_bare_int_raw`, and
-    /// `StreamWindow` preserve exact output, truncation, and NUL-termination semantics.
+    /// `lone_int_piece` preserve exact output, truncation, and NUL-termination semantics.
     #[test]
     fn to_buffer_limit_and_bare_format_helpers() {
         fn fmt_int<'a>(raw: u64, fmt: &[u8], b: &'a mut [u8; 24]) -> &'a [u8] {
@@ -1972,37 +1954,16 @@ mod tests {
         assert_eq!(pos, 3, "to_buffer truncates at maxlen - 1");
         assert_eq!(tb_dst.get(..4), Some(&b"abcX"[..]), "to_buffer truncates without overwriting terminator slot");
 
-        // `StreamWindow::open` rejects wide-oriented (`mode >= 0`) and non-writing streams.
-        struct SinkBack;
-        impl niji::stream::Backing for SinkBack {
-            fn read(&mut self, _: &mut [u8]) -> KResult<usize> { Ok(0) }
-            fn write(&mut self, b: &[u8]) -> KResult<usize> { Ok(b.len()) }
-            fn seek(&mut self, _: i64, _: niji::stream::Whence) -> KResult<u64> { Err(Errno::ESPIPE) }
+        // `lone_int_piece` coalesces an optional single trailing byte only when `head` is empty
+        // and `tail.len() <= 1`.
+        let mut lbuf = [0u8; INT_FIELD_PLUS_ONE];
+        let li_nl = pf::simple(b"%d\n").and_then(|p| p.lone_int());
+        assert!(li_nl.is_some());
+        if let Some(li) = li_nl {
+            assert_eq!(lone_int_piece(li, 42, b"", b"\n", &mut lbuf), (&b"42\n"[..], true));
+            assert_eq!(lone_int_piece(li, u64::from_ne_bytes((-7i64).to_ne_bytes()), b"", b"", &mut lbuf), (&b"-7"[..], true));
+            assert_eq!(lone_int_piece(li, 5, b"x=", b"", &mut lbuf), (&b"5"[..], false), "non-empty head must not coalesce");
+            assert_eq!(lone_int_piece(li, 5, b"", b"\r\n", &mut lbuf), (&b"5"[..], false), "multi-byte tail must not coalesce");
         }
-        let file: [AtomicUsize; sc::FILE_WORDS] = [const { AtomicUsize::new(0) }; sc::FILE_WORDS];
-        let mut backing = [0u8; 32];
-        let mut state = niji::stream::State::new(false, true, false, niji::stream::Policy::Full);
-        let _ = state.write(&mut backing, &mut SinkBack, b"a");
-        let base = backing.as_mut_ptr().expose_provenance();
-        let ext = sc::Ext {
-            state,
-            kind: sc::Kind::Fd(1),
-            buf: base,
-            buf_len: backing.len(),
-            open: true,
-            ..sc::Ext::default()
-        };
-        if let Some(w) = file.get(sc::word::WRITE_PTR) {
-            w.store(base.wrapping_add(9), Relaxed);
-        }
-        if let Some(m) = file.get(sc::word::MODE) {
-            m.store(0, Relaxed);
-        }
-        assert_eq!(StreamWindow::open(&file, &ext).buf, 0, "undecided orientation stays closed");
-        if let Some(m) = file.get(sc::word::MODE) {
-            m.store(usize::try_from(u32::from_ne_bytes((-1i32).to_ne_bytes())).unwrap_or(0), Relaxed);
-        }
-        let w = StreamWindow::open(&file, &ext);
-        assert_eq!((w.buf, w.at, w.end), (base, 9, 32));
     }
 }

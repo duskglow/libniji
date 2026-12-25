@@ -9,7 +9,8 @@ section: changes
     without loading compiled-locale tables.
   - `setlocale(cat, NULL)` and repeated no-op `setlocale` calls now read `(addr, len)` directly
     from a seqlocked query-entry table cleared atomically on global handle transitions.
-  - `vfprintf` and `vsnprintf` recover instruction-count regressions via a single-bound `ToBuffer`,
-    single-copy bare `%s`/integer `vsnprintf` paths, inline front-path window writes in
-    `ToStream::put`, and a 64-byte folded SSE2 byte scan in `find_u8_long` while keeping fortified
-    `%wf<N>n` checks and `fopencookie` aliasing guards.
+  - `vfprintf` and `vsnprintf` improve instruction counts via a single-bound `ToBuffer`,
+    single-copy bare `%s`/integer `vsnprintf` paths, single-write lone-integer + trailing-byte
+    coalescing in `render_lone`, cold out-of-line unbuffered/unplanned stream paths, and a 64-byte
+    folded SSE2 byte scan in `find_u8_long` while keeping fortified `%wf<N>n` checks and
+    `fopencookie` aliasing guards.
