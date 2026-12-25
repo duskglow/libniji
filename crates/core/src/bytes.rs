@@ -73,8 +73,8 @@ impl Unit for u8 {
     }
 }
 
-/// Bytes searched per step of [`find_u8`] (two match masks).
-const SCAN: usize = 32;
+/// Bytes searched per step of [`find_u8`] (four 16-byte match masks folded together).
+const SCAN: usize = 64;
 
 /// Bytes compared per match mask (one vector register).
 const LANES: usize = 16;
@@ -82,26 +82,27 @@ const LANES: usize = 16;
 /// Bit `i` set where `b[i]` is `x`: the byte compare and mask the compiler emits as one vector
 /// compare and move-mask (SSE2 `pcmpeqb`/`pmovmskb`) from safe code.
 #[inline(always)]
-fn hits(b: &[u8; LANES], x: u8) -> u32 {
-    let mut m = 0u32;
+fn hits(b: &[u8; LANES], x: u8) -> u16 {
+    let mut m = 0u16;
     for (i, &v) in b.iter().enumerate() {
-        m |= u32::from(v == x) << i;
+        m |= u16::from(v == x) << i;
     }
     m
 }
 
 /// The index of the lowest bit of a nonzero mask.
 #[inline(always)]
-fn lowest(m: u32) -> usize {
+fn lowest(m: u16) -> usize {
     usize::try_from(m.trailing_zeros()).unwrap_or(0)
 }
 
 /// `memchr` over bytes (the C `memchr` is the machine entry): the index of the first `x`,
 /// reading only the slice. Here, not in `niji_mem`: a `no_builtins` crate is compiled outside
 /// link-time optimisation, which leaves these masks scalar (D-4.75). Under 16 bytes a
-/// plain loop (no vector setup for a short run); otherwise 32 bytes per step as two match
-/// masks, then the rest as at most two 16-byte blocks, the last one ending at the end. The
-/// short loop is inlined where it is called (a printf format's literal runs are mostly short).
+/// plain loop (no vector setup for a short run); otherwise 64 bytes per step folding four
+/// 16-byte match masks before locating a match, then the rest in 16-byte blocks with an
+/// overlapping last block when a tail remains. The short loop is inlined where it is called
+/// (a printf format's literal runs are mostly short).
 #[inline(always)]
 pub fn find_u8(s: &[u8], x: u8) -> Option<usize> {
     if s.len() <= SHORT { s.iter().position(|&v| v == x) } else { find_u8_long(s, x) }
@@ -130,29 +131,50 @@ impl<'a, T> Bounded<'a, T> {
     }
 }
 
+/// First offset of `x` in a 64-byte block known to hold `x`.
+#[cold]
+#[inline(never)]
+fn locate_in_64(b: &[u8; SCAN], x: u8) -> usize {
+    let mut off = 0usize;
+    for c in b.as_chunks::<LANES>().0 {
+        let m = hits(c, x);
+        if m != 0 {
+            return off.wrapping_add(lowest(m));
+        }
+        off = off.wrapping_add(LANES);
+    }
+    0
+}
+
 /// [`find_u8`] of at least 16 bytes.
 fn find_u8_long(s: &[u8], x: u8) -> Option<usize> {
-    let block = |b: &[u8]| <&[u8; LANES]>::try_from(b).map_or(0, |b| hits(b, x));
-    let mut base = 0usize;
     let (blocks, rest) = s.as_chunks::<SCAN>();
-    for b in blocks {
-        let (lo, hi) = b.split_at(LANES);
-        let m = block(lo) | block(hi) << LANES;
-        if m != 0 {
-            return Some(base.wrapping_add(lowest(m)));
+    for (k, b) in blocks.iter().enumerate() {
+        let [b0, b1, b2, b3] = b.as_chunks::<LANES>().0 else { continue };
+        let m01 = hits(b0, x) | hits(b1, x);
+        let m23 = hits(b2, x) | hits(b3, x);
+        if (m01 | m23) != 0 {
+            return Some(k.wrapping_mul(SCAN).wrapping_add(locate_in_64(b, x)));
         }
-        base = base.wrapping_add(SCAN);
     }
     if rest.is_empty() {
         return None;
     }
-    let m = rest.get(..LANES).map_or(0, block);
-    if m != 0 {
-        return Some(base.wrapping_add(lowest(m)));
+    let mut base = blocks.len().wrapping_mul(SCAN);
+    let (chunks, tail) = rest.as_chunks::<LANES>();
+    for c in chunks {
+        let m = hits(c, x);
+        if m != 0 {
+            return Some(base.wrapping_add(lowest(m)));
+        }
+        base = base.wrapping_add(LANES);
+    }
+    if tail.is_empty() {
+        return None;
     }
     // The last 16 bytes; any of them already searched holds no `x`.
     let end = s.len().wrapping_sub(LANES);
-    let m = s.get(end..).map_or(0, block);
+    let m = s.get(end..).and_then(|t| <&[u8; LANES]>::try_from(t).ok()).map_or(0, |t| hits(t, x));
     if m != 0 { Some(end.wrapping_add(lowest(m))) } else { None }
 }
 
@@ -745,8 +767,8 @@ mod tests {
     }
 
     /// The byte search finds the first `x` at every length and position: the short loop, the
-    /// 32-byte steps, the rest's two 16-byte blocks (the last overlapping), a second match after
-    /// the first in the same mask, and none (§4.5 memchr: the first occurrence; D-4.75).
+    /// 64-byte folded steps, the rest's 16-byte blocks (and overlapping last block), a second
+    /// match after the first across lanes, and none (§4.5 memchr: the first occurrence; D-4.75).
     #[test]
     fn find_u8_answers_the_first_match_at_every_length_and_position() {
         let src: Vec<u8> = (0..200u32).map(|i| (i * 7) as u8).collect();
@@ -755,7 +777,7 @@ mod tests {
             for pos in 0..n {
                 assert_eq!(find_u8(s, s[pos]), Some(pos), "n {n} pos {pos}");
                 let mut two = s.to_vec();
-                for later in [pos + 1, pos + 15, pos + 16, pos + 31, n - 1] {
+                for later in [pos + 1, pos + 15, pos + 16, pos + 31, pos + 32, pos + 48, pos + 63, n - 1] {
                     if later > pos && later < n {
                         two[later] = s[pos];
                     }

@@ -10,5 +10,6 @@ section: changes
   - `setlocale(cat, NULL)` and repeated no-op `setlocale` calls now read `(addr, len)` directly
     from a seqlocked query-entry table cleared atomically on global handle transitions.
   - `vfprintf` and `vsnprintf` recover instruction-count regressions via a single-bound `ToBuffer`,
-    single-copy bare `%s`/integer `vsnprintf` paths, and inline front-path window writes in
-    `ToStream::put` while keeping fortified `%wf<N>n` checks and `fopencookie` aliasing guards.
+    single-copy bare `%s`/integer `vsnprintf` paths, inline front-path window writes in
+    `ToStream::put`, and a 64-byte folded SSE2 byte scan in `find_u8_long` while keeping fortified
+    `%wf<N>n` checks and `fopencookie` aliasing guards.
