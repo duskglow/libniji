@@ -51,8 +51,11 @@ fn at(buf: &mut [u8], i: usize) -> *mut u8 {
 
 #[test]
 fn scanners_find_the_first_terminator_at_every_alignment_and_length() {
-    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, P7).
+    // Clauses: s4_8_c_0, s4_5_c_3 (D-4.14, D-4.21, P7).
     let _g = level();
+    // D-4.21's rescan heals an answer that is EARLY (the byte there does not match, so the rest
+    // is searched again): without this count an early-by-one scanner passes every assertion.
+    let rescans = selftest::rescans();
     for avx2 in paths() {
         assert!(selftest::set_scan_avx2(avx2));
         // Every offset from a 256-aligned base (0..128): the AVX2 loops step in 128-byte
@@ -96,6 +99,7 @@ fn scanners_find_the_first_terminator_at_every_alignment_and_length() {
     }
     selftest::set_scan_avx2(false);
     niji_boundary::cpu::init();
+    assert_eq!(selftest::rescans(), rescans, "a single-threaded scanner sweep took a rescan");
 }
 
 /// Two pages; the second unmapped (no access). Returns the mapping and the first page's base.
