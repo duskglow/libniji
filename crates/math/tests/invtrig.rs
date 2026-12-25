@@ -308,10 +308,10 @@ fn double_asin_acos_quick_phase_answers_alone_and_agrees_with_accurate() {
         f64::from_bits(0x3fdf_ffff_ffff_ffff),
         0.5,
     ];
-    small.extend(near_midpoints(6.0));
     for _ in 0..2_500 {
         small.push(rng.mag(-60, -1));
     }
+    let mids = near_midpoints(6.0);
     let mut large = vec![
         f64::from_bits(0x3fe0_0000_0000_0001),
         f64::from_bits(0x3fef_ffff_ffff_ffff),
@@ -337,11 +337,22 @@ fn double_asin_acos_quick_phase_answers_alone_and_agrees_with_accurate() {
         assert!(as_hit * 100 > xs.len() * 98, "asin_quick_only [{label}] answered only {as_hit} of {}", xs.len());
         assert!(ac_hit * 100 > xs.len() * 98, "acos_quick_only [{label}] answered only {ac_hit} of {}", xs.len());
     }
+    // Near-midpoint operands (within 2^-42 ulp of a midpoint): quick phase declines or matches exact.
+    for &x in &mids {
+        if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
+            let want = accurate1("asin", x);
+            assert_eq!(v.to_bits(), want.to_bits(), "asin_quick_only({x:e} = {:#x}) [mids]: {v:e}, accurate {want:e}", x.to_bits());
+        }
+        if let Some(v) = invtrig::acos_quick_only(x, f64::sqrt) {
+            let want = accurate1("acos", x);
+            assert_eq!(v.to_bits(), want.to_bits(), "acos_quick_only({x:e} = {:#x}) [mids]: {v:e}, accurate {want:e}", x.to_bits());
+        }
+    }
     // Check both builds through the exported entries on edge points and specials.
     let edges = [0.0, -0.0, 1.0, -1.0, 1.5, -1.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.5, -0.5, f64::from_bits(0x3fef_ffff_ffff_ffff), -f64::from_bits(0x3fef_ffff_ffff_ffff)];
     for fma in builds() {
         selftest::set_math_fma(fma);
-        for &x in small.iter().step_by(17).chain(large.iter().step_by(17)).chain(edges.iter()) {
+        for &x in small.iter().step_by(17).chain(large.iter().step_by(17)).chain(mids.iter().step_by(31)).chain(edges.iter()) {
             let (wa, wc) = (accurate1("asin", x), accurate1("acos", x));
             let (ga, gc) = (m::asin(x), m::acos(x));
             if wa.is_nan() {

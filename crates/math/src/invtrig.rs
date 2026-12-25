@@ -29,15 +29,15 @@
 //!   (`asin t = t + t·z·R(z)` with `R(z) = C1 + z(C2 + z(C3 + z(C4 + z·Q5(z))))`, `C1..C4` exact
 //!   rational double-doubles `1/6, 3/40, 5/112, 35/1152`, `Q5` a degree-13 Chebyshev minimax fit
 //!   on `[0, 1/4]` evaluated in `double` by Estrin's scheme, error `< 2^-68.1` after `z^5`):
-//!   - `|x| <= 1/2`: `z = x^2` exact, `asin a = a + a·z·R(z)` (`< 2^-67.5` relative),
-//!     `acos x = π/2 ∓ asin a` (`< 2^-68.5` relative); zero divisions, zero square roots.
-//!   - `1/2 < |x| < 1`: `g = (1 − a)/2` exact (Sterbenz), `s = sqrt(g)` by hardware `sqrtsd`,
-//!     residual `rem = g − s^2` (one FMA, or 26-bit mask split within `2^-77 g`), `1/(2s)` from a
-//!     64-entry table `RECIP_2S` plus one Newton step (`< 2^-14` relative), so `(2s, 2·rem·r)`
-//!     is `2 sqrt(g)` within `2^-67` relative with zero divisions. Then
-//!     `u = 2 asin(sqrt g) = 2s + 2s·g·R(g) + 2sl·(1 + g·R(g))` (`< 2^-66.4` relative),
-//!     `asin a = π/2 − u` (`u <= 2·asin a`, `< 2^-65.4` relative), `acos x = u` (`x > 0`) or
-//!     `π − u` (`x < 0`, `< 2^-67.4` relative).
+//!   For `|x| <= 1/2`: `z = x^2` exact, `asin a = a + a·z·R(z)` (`< 2^-67.5` relative),
+//!   `acos x = π/2 ∓ asin a` (`< 2^-68.5` relative); zero divisions, zero square roots.
+//!   For `1/2 < |x| < 1`: `g = (1 − a)/2` exact (Sterbenz), `s = sqrt(g)` by hardware `sqrtsd`,
+//!   residual `rem = g − s^2` (one FMA, or 26-bit mask split within `2^-77 g`), `1/(2s)` from a
+//!   64-entry table `RECIP_2S` plus one Newton step (`< 2^-14` relative), so `(2s, 2·rem·r)`
+//!   is `2 sqrt(g)` within `2^-67` relative with zero divisions. Then
+//!   `u = 2 asin(sqrt g) = 2s + 2s·g·R(g) + 2sl·(1 + g·R(g))` (`< 2^-66.4` relative),
+//!   `asin a = π/2 − u` (`u <= 2·asin a`, `< 2^-65.4` relative), `acos x = u` (`x > 0`) or
+//!   `π − u` (`x < 0`, `< 2^-67.4` relative).
 //!   On a rounding-test miss (`EPS = 2^-62`, > 10x above the bound), cold tier 2 runs the
 //!   double-double `atan` reduction (`sqrt_dd`, `div_dd`, `two_tier`), then the accurate path.
 //! * `atan2(y, x)`: the ratio `min/max` as `th = RN(n/d)` and its exact residual divided by `d`

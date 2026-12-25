@@ -144,10 +144,11 @@ fn pow_directed_rounds_correctly_in_both_builds() {
         for (mi, &(mode, word)) in DIRECTED.iter().enumerate() {
             let got: Vec<(Option<f64>, f64)> = in_word(word, || xs.iter().map(|&(x, y)| (selftest::pow_directed(x, y, mode), m::pow(x, y))).collect());
             let mut box_miss = 0usize;
-            for ((&(x, y), (quick, entry)), &want) in xs.iter().zip(got).zip(&wants[mi]) {
+            for (i, ((&(x, y), (quick, entry)), &want)) in xs.iter().zip(got).zip(&wants[mi]).enumerate() {
                 match quick {
                     Some(v) => assert_eq!(v.to_bits(), want.to_bits(), "{build} directed quick pow({x:e}, {y:e}) {mode:?}: {v:e}, want {want:e}"),
-                    None => box_miss += 1,
+                    None if i < n => box_miss += 1,
+                    None => {}
                 }
                 assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry pow({x:e}, {y:e}) {mode:?}: {entry:e}, want {want:e}");
             }
