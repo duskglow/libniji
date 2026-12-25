@@ -1933,11 +1933,11 @@ mod tests {
     /// `StreamWindow` preserve exact output, truncation, and NUL-termination semantics.
     #[test]
     fn to_buffer_limit_and_bare_format_helpers() {
-        let mut raw_buf = [0u8; 24];
-        let fmt_int = |raw: u64, fmt: &[u8], b: &mut [u8; 24]| -> &[u8] {
+        fn fmt_int<'a>(raw: u64, fmt: &[u8], b: &'a mut [u8; 24]) -> &'a [u8] {
             let start = format_bare_int_raw(raw, fmt, b).unwrap_or(23);
             b.get(start..23).unwrap_or(&[])
-        };
+        }
+        let mut raw_buf = [0u8; 24];
         assert_eq!(fmt_int(0, b"%d", &mut raw_buf), b"0");
         assert_eq!(fmt_int(u64::from_ne_bytes((-1i64).to_ne_bytes()), b"%d", &mut raw_buf), b"-1");
         assert_eq!(fmt_int(u64::from(u32::from_ne_bytes(i32::MIN.to_ne_bytes())), b"%d", &mut raw_buf), b"-2147483648");
