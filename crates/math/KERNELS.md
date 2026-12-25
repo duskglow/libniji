@@ -145,20 +145,26 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 
 ## fast32/trig.rs (f32 trig)
 
-- `fast32/trig.rs:66` `pub(super) fn trig_core(x: f32) -> Option<(f64, f64)>` — bound: undocumented — doc: (sin x, cos x) as `double`s, each with |y/f - 1| ≤ 24.3·2^-53, for 2^-26 ≤ |x| < 2^19.
-- `fast32/trig.rs:73` `fn widen_bits(x: f32) -> f64` — bound: undocumented — doc: `f64::from(x)` built from x's bits, for a normal `float` with biased exponent 101..=145 ([`trig_core`]'s range): the exponent rebased by 896, the fraction moved…
-- `fast32/trig.rs:85` `pub(super) fn trig_core_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core`] with the `double` operand from `widen` (D-10.79): the boundary passes one in-place `cvtss2sd` (`hot::fpregs::widen`; this crate forbids `unsafe`),…
-- `fast32/trig.rs:98` `pub(super) fn trig_core_wide_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_with`] that also takes 2^19 ≤ |x| < ∞ through [`reduce_large`]: the sin, cos, tan and sincos entries.
-- `fast32/trig.rs:105` `pub(super) fn trig_core_wide(x: f32) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_wide_with`] with the operand built from the bits (the envelope's [`super::eval`]).
-- `fast32/trig.rs:111` `fn in_fast_range(x: f32) -> bool` — bound: undocumented — doc: 2^-26 ≤ |x| < 2^19, from the bits: one subtraction and one comparison.
-- `fast32/trig.rs:120` `fn reduce_fast(xd: f64) -> Option<(usize, f64)>` — bound: undocumented — doc: Cody–Waite on the fast range ([`trig_core`]'s proof): (n mod 128, r), or `None` for |r| < 2^-36.
-- `fast32/trig.rs:133` `fn sin_cos_at(n: usize, r: f64) -> (f64, f64)` — bound: undocumented — doc: (sin, cos)(nπ/64 + r) from the table and the polynomials ([`trig_core`]'s proof), n < 128.
-- `fast32/trig.rs:186` `fn reduce_large(b: u32) -> Option<(usize, f64)>` — bound: undocumented — doc: Payne–Hanek in fixed point for 2^19 ≤ |x| < ∞ (Payne and Hanek, "Radian reduction for trigonometric functions", SIGNUM Newsletter 18(1), 1983; Muller, *Elementa…
-- `fast32/trig.rs:213` `pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: `sin_nearest` with the `double` operand from `widen` ([`trig_core_with`], D-10.79): the boundary passes the in-place `cvtss2sd`.
-- `fast32/trig.rs:219` `pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_nearest_widen`] for cos.
-- `fast32/trig.rs:225` `pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_nearest_widen`] for tan = s/c.
-- `fast32/trig.rs:234` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the `sincosf` fast path, D-10.89): both results, each the one its own function…
-- `fast32/trig.rs:241` `pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status)` — bound: undocumented — doc: `sincosf`: one reduction for both results; each one that fails its rounding test is computed by the accurate path, so the pair and the flags are those of `sinf`…
+- `fast32/trig.rs:70` `pub(super) fn trig_core(x: f32) -> Option<(f64, f64)>` — bound: undocumented — doc: (sin x, cos x) as `double`s, each with |y/f - 1| ≤ 24.3·2^-53, for 2^-26 ≤ |x| < 2^19.
+- `fast32/trig.rs:77` `fn widen_bits(x: f32) -> f64` — bound: undocumented — doc: `f64::from(x)` built from x's bits, for a normal `float` with biased exponent 101..=145 ([`trig_core`]'s range): the exponent rebased by 896, the fraction moved…
+- `fast32/trig.rs:89` `pub(super) fn trig_core_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core`] with the `double` operand from `widen` (D-10.79): the boundary passes one in-place `cvtss2sd` (`hot::fpregs::widen`; this crate forbids `unsafe`),…
+- `fast32/trig.rs:102` `pub(super) fn trig_core_wide_with(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_with`] that also takes 2^19 ≤ |x| < ∞ through [`reduce_large`]: the sin, cos, tan and sincos entries.
+- `fast32/trig.rs:109` `pub(super) fn trig_core_wide(x: f32) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_wide_with`] with the operand built from the bits (the envelope's [`super::eval`]).
+- `fast32/trig.rs:115` `fn in_fast_range(x: f32) -> bool` — bound: undocumented — doc: 2^-26 ≤ |x| < 2^19, from the bits: one subtraction and one comparison.
+- `fast32/trig.rs:124` `fn reduce_fast(xd: f64) -> Option<(usize, f64)>` — bound: undocumented — doc: Cody–Waite on the fast range ([`trig_core`]'s proof): (n mod 128, r), or `None` for |r| < 2^-36.
+- `fast32/trig.rs:137` `fn sin_cos_at(n: usize, r: f64) -> (f64, f64)` — bound: undocumented — doc: (sin, cos)(nπ/64 + r) from the table and the polynomials ([`trig_core`]'s proof), n < 128.
+- `fast32/trig.rs:190` `fn reduce_large(b: u32) -> Option<(usize, f64)>` — bound: undocumented — doc: Payne–Hanek in fixed point for 2^19 ≤ |x| < ∞ (Payne and Hanek, "Radian reduction for trigonometric functions", SIGNUM Newsletter 18(1), 1983; Muller, *Elementa…
+- `fast32/trig.rs:217` `pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: `sin_nearest` with the `double` operand from `widen` ([`trig_core_with`], D-10.79): the boundary passes the in-place `cvtss2sd`.
+- `fast32/trig.rs:223` `pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_nearest_widen`] for cos.
+- `fast32/trig.rs:229` `pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_nearest_widen`] for tan = s/c.
+- `fast32/trig.rs:238` `fn reduce_fast_dir<const UP: bool>(xd: f64) -> Option<(usize, f64)>` — bound: undocumented — doc: Cody–Waite on the fast range in a directed rounding direction (`UP`: upward; else downward or toward zero): `h = ±1/2` keeps `|x·64/π − kf| <= 1/2 + 2^-27` so `…
+- `fast32/trig.rs:253` `fn trig_core_wide_dir<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_wide_with`] in a directed rounding direction (`UP`: upward; else downward or toward zero).
+- `fast32/trig.rs:262` `fn round_dir(y: f64, delta: u64) -> Option<f32>` — bound: undocumented — doc: Margin test and hardware `cvtsd2ss` in the caller's directed rounding direction: refuses values outside `[2^-126, FLT_MAX + ulp/2)` or within `delta` double-ulp…
+- `fast32/trig.rs:274` `pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: `sinf` in the caller's directed rounding direction (`UP`: upward; else downward or toward zero) with the `double` operand from `widen`, or `None` when the margi…
+- `fast32/trig.rs:280` `pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for cos.
+- `fast32/trig.rs:286` `pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for tan = s/c.
+- `fast32/trig.rs:295` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the `sincosf` fast path, D-10.89): both results, each the one its own function…
+- `fast32/trig.rs:302` `pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status)` — bound: undocumented — doc: `sincosf`: one reduction for both results; each one that fails its rounding test is computed by the accurate path, so the pair and the flags are those of `sinf`…
 
 ## fast32.rs (f32 core)
 
@@ -299,18 +305,23 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 
 ## fast64/quick_pow.rs (f64 quick_pow)
 
-- `fast64/quick_pow.rs:84` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
-- `fast64/quick_pow.rs:90` `fn no_lo(_eh: f64, _rh: f64, _u: f64) -> f64` — bound: undocumented — doc: The low part of `eh·rh` the SSE2 build drops (the quick exp's bound term 1).
-- `fast64/quick_pow.rs:104` `pub fn pow_log_parts(x: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `(lh, ll, r3)`: `ln x = lh + ll` within `KC·|r|³ + 2^-84·|ln x|`, `r3 = RN(RN(r²)·r)`, for a positive normal finite `x` (module doc).
-- `fast64/quick_pow.rs:136` `pub fn pow_quick_parts(x: f64, y: f64) -> Option<(f64, f64, f64, f64)>` — bound: undocumented — doc: `(zh, zl, sc, c)`: `x^y = (zh + zl)·sc` within the bound [`super::near`] needs for the multiplier `c`, for `x`, `y` in [`super::pow_domain`] (unchecked here) wi…
-- `fast64/quick_pow.rs:174` `pub fn pow_quick(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `x^y` (round to nearest) when the quick phase's test decides it, else `None` (outside [`super::pow_domain`] too; the caller runs [`super::…
-- `fast64/quick_pow.rs:188` `pub fn pow_tiered(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: `pow`'s in-place fast path (D-10.51): the exact cases and specials refused first ([`super::pow_domain`]), the quick phase, then on a miss tier 2 (`fast64::pow_n…
-- `fast64/quick_pow.rs:206` `fn tier2(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`pow_tiered`] (the SSE2 build of [`super::pow_nearest`]), out of line and cold so the quick phase keeps its registers.
-- `fast64/quick_pow.rs:210` `quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2);`
-- `fast64/quick_pow.rs:225` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
-- `fast64/quick_pow.rs:232` `fn lo(eh: f64, rh: f64, u: f64) -> f64` — bound: undocumented — doc: `eh·rh − u` exactly for `u = RN(eh·rh)` (2MultFMA; the product is far from underflow).
-- `fast64/quick_pow.rs:241` `fn tier2(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`pow_tiered`] in the FMA build (`fast64::fused::pow_nearest`), out of line and cold.
-- `fast64/quick_pow.rs:245` `quick!` entries: 
+- `fast64/quick_pow.rs:98` `fn pow_domain_dir(x: f64, y: f64) -> bool` — bound: undocumented — doc: Bit-level domain check for `pow_directed` (no FP operations, exact in every rounding mode): `x` positive, normal, finite, not 1; `2^-200 <= |y| < 2^40`; `y·2^11…
+- `fast64/quick_pow.rs:122` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
+- `fast64/quick_pow.rs:128` `fn no_lo(_eh: f64, _rh: f64, _u: f64) -> f64` — bound: undocumented — doc: The low part of `eh·rh` the SSE2 build drops (the quick exp's bound term 1).
+- `fast64/quick_pow.rs:135` `fn half_square_dir(r: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `(vh, vl, r^2)` with `vh + vl = r − r^2/2` within `2^-76·r^2`, valid in any rounding direction (26-bit mask split of `r` avoids directed rounding of `r + SPLIT`…
+- `fast64/quick_pow.rs:146` `fn prod_dir(a: f64, b: f64) -> dd::Dd` — bound: undocumented — doc: `a·b` as `(hi, lo)` within `2^-75·|a·b|`, valid in any rounding direction (26-bit mask split).
+- `fast64/quick_pow.rs:166` `pub fn pow_log_parts(x: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `(lh, ll, r3)`: `ln x = lh + ll` within `KC·|r|³ + 2^-84·|ln x|`, `r3 = RN(RN(r²)·r)`, for a positive normal finite `x` (module doc).
+- `fast64/quick_pow.rs:198` `pub fn pow_quick_parts(x: f64, y: f64) -> Option<(f64, f64, f64, f64)>` — bound: undocumented — doc: `(zh, zl, sc, c)`: `x^y = (zh + zl)·sc` within the bound [`super::near`] needs for the multiplier `c`, for `x`, `y` in [`super::pow_domain`] (unchecked here) wi…
+- `fast64/quick_pow.rs:236` `pub fn pow_quick(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `x^y` (round to nearest) when the quick phase's test decides it, else `None` (outside [`super::pow_domain`] too; the caller runs [`super::…
+- `fast64/quick_pow.rs:250` `pub fn pow_tiered(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: `pow`'s in-place fast path (D-10.51): the exact cases and specials refused first ([`super::pow_domain`]), the quick phase, then on a miss tier 2 (`fast64::pow_n…
+- `fast64/quick_pow.rs:265` `fn pow_log_parts_dir(x: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `pow` log parts in any rounding direction (`$sq_dir` stays accurate in directed modes).
+- `fast64/quick_pow.rs:296` `pub fn pow_directed<const UP: bool>(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: `x^y` rounded in the caller's directed rounding direction (`UP`: upward; else downward or toward zero) when the two-ended test decides it, else `None`.
+- `fast64/quick_pow.rs:346` `fn tier2(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`pow_tiered`] (the SSE2 build of [`super::pow_nearest`]), out of line and cold so the quick phase keeps its registers.
+- `fast64/quick_pow.rs:350` `quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2; half_square_dir; prod_dir; RHO_DIR_SSE2);`
+- `fast64/quick_pow.rs:365` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
+- `fast64/quick_pow.rs:372` `fn lo(eh: f64, rh: f64, u: f64) -> f64` — bound: undocumented — doc: `eh·rh − u` exactly for `u = RN(eh·rh)` (2MultFMA; the product is far from underflow).
+- `fast64/quick_pow.rs:381` `fn tier2(x: f64, y: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`pow_tiered`] in the FMA build (`fast64::fused::pow_nearest`), out of line and cold.
+- `fast64/quick_pow.rs:385` `quick!` entries: 
 
 ## fast64/tier_tests.rs (f64 tier_tests)
 
