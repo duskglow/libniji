@@ -1108,7 +1108,9 @@ fn send(file: &[AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, wind
 }
 
 impl Out<u8> for ToStream<'_> {
-    #[inline]
+    // Out of line so `render_simple`, `format_planned`, and `to_stream` do not each duplicate
+    // `copy_small` at every `put` site (keeps release `mode tool` within 2 text windows).
+    #[inline(never)]
     fn put(&mut self, s: &[u8]) {
         if !stdio::Glue::with(|g| self.window.put(g, s)) {
             self.put_general(s);
