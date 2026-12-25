@@ -297,6 +297,79 @@ fn double_atan_quick_phase_answers_alone_and_agrees_with_the_multiprecision_atan
     assert!(answered * 100 > total * 98, "quick phase answered only {answered} of {total}: quick phase FAILED");
 }
 
+#[test]
+fn double_asin_acos_quick_phase_answers_alone_and_agrees_with_accurate() {
+    // Clauses: s10_3_c_0 (D-10.13). The division-free quick phase of asin and acos without tier 2:
+    // must answer nearly every operand in both |x| <= 1/2 (direct polynomial) and 1/2 < |x| < 1
+    // (half-angle sqrt with zero divisions) and match the accurate path bit for bit.
+    let mut rng = Rng(0x7c15_4f6c_9e37_79b9);
+    let mut small = vec![
+        f64::from_bits(0x3c30_0000_0000_0000),
+        f64::from_bits(0x3fdf_ffff_ffff_ffff),
+        0.5,
+    ];
+    for _ in 0..2_500 {
+        small.push(rng.mag(-60, -1));
+    }
+    let mids = near_midpoints(6.0);
+    let mut large = vec![
+        f64::from_bits(0x3fe0_0000_0000_0001),
+        f64::from_bits(0x3fef_ffff_ffff_ffff),
+    ];
+    for _ in 0..2_500 {
+        let m = 0.5 + (rng.next() >> 12) as f64 * 2f64.powi(-53);
+        large.push(if rng.next() & 1 == 0 { m } else { -m });
+    }
+    for (label, xs) in [("small", &small), ("large", &large)] {
+        let (mut as_hit, mut ac_hit) = (0usize, 0usize);
+        for &x in xs {
+            if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
+                as_hit += 1;
+                let want = accurate1("asin", x);
+                assert_eq!(v.to_bits(), want.to_bits(), "asin_quick_only({x:e} = {:#x}) [{label}]: {v:e}, accurate {want:e}", x.to_bits());
+            }
+            if let Some(v) = invtrig::acos_quick_only(x, f64::sqrt) {
+                ac_hit += 1;
+                let want = accurate1("acos", x);
+                assert_eq!(v.to_bits(), want.to_bits(), "acos_quick_only({x:e} = {:#x}) [{label}]: {v:e}, accurate {want:e}", x.to_bits());
+            }
+        }
+        assert!(as_hit * 100 > xs.len() * 98, "asin_quick_only [{label}] answered only {as_hit} of {}", xs.len());
+        assert!(ac_hit * 100 > xs.len() * 98, "acos_quick_only [{label}] answered only {ac_hit} of {}", xs.len());
+    }
+    // Near-midpoint operands (within 2^-42 ulp of a midpoint): quick phase declines or matches exact.
+    for &x in &mids {
+        if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
+            let want = accurate1("asin", x);
+            assert_eq!(v.to_bits(), want.to_bits(), "asin_quick_only({x:e} = {:#x}) [mids]: {v:e}, accurate {want:e}", x.to_bits());
+        }
+        if let Some(v) = invtrig::acos_quick_only(x, f64::sqrt) {
+            let want = accurate1("acos", x);
+            assert_eq!(v.to_bits(), want.to_bits(), "acos_quick_only({x:e} = {:#x}) [mids]: {v:e}, accurate {want:e}", x.to_bits());
+        }
+    }
+    // Check both builds through the exported entries on edge points and specials.
+    let edges = [0.0, -0.0, 1.0, -1.0, 1.5, -1.5, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.5, -0.5, f64::from_bits(0x3fef_ffff_ffff_ffff), -f64::from_bits(0x3fef_ffff_ffff_ffff)];
+    for fma in builds() {
+        selftest::set_math_fma(fma);
+        for &x in small.iter().step_by(17).chain(large.iter().step_by(17)).chain(mids.iter().step_by(31)).chain(edges.iter()) {
+            let (wa, wc) = (accurate1("asin", x), accurate1("acos", x));
+            let (ga, gc) = (m::asin(x), m::acos(x));
+            if wa.is_nan() {
+                assert!(ga.is_nan(), "asin({x:e}) fma={fma} not NaN");
+            } else {
+                assert_eq!(ga.to_bits(), wa.to_bits(), "asin({x:e}) fma={fma} entry mismatch");
+            }
+            if wc.is_nan() {
+                assert!(gc.is_nan(), "acos({x:e}) fma={fma} not NaN");
+            } else {
+                assert_eq!(gc.to_bits(), wc.to_bits(), "acos({x:e}) fma={fma} entry mismatch");
+            }
+        }
+    }
+    selftest::set_math_fma(false);
+}
+
 /// The `double` kernel `invtrig::hypot_rounded` (D-10.104) on the software root (`SoftOps`; the
 /// boundary's test runs the hardware root) is the exact path (D-10.13) in every direction, value bits, flags and `errno`, and the fast entry gives its nearest result in both
 /// builds: bit patterns, near-binade pairs at every magnitude, the gap boundary (26/27/28), ties

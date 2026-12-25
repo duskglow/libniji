@@ -78,6 +78,44 @@ pub(crate) const C0_FMA: f64 = f64::from_bits(0x3ff0_0052_060c_1832);
 /// `KC = 2.75·2^-53`: the log's error is within `KC·|r|³ + 2^-84·|ln x|` (module doc).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub const KC: f64 = 2.75 / 9_007_199_254_740_992.0;
+/// Directed rounding log error slope `6·2^-53` (doubles every rounding of `KC` with margin).
+#[doc(hidden)]
+pub const KC_DIR: f64 = 6.0 / 9_007_199_254_740_992.0;
+/// Directed rounding base relative bounds for `pow`: `2^-60` (SSE2) and `2^-66` (FMA), covering
+/// the directed exp kernel (`2^-60.46` / `2^-66.54`), log base terms, mask-split product (SSE2),
+/// and the two-ended test's own roundings.
+#[doc(hidden)]
+pub const RHO_DIR_SSE2: f64 = f64::from_bits(0x3c30_0000_0000_0000);
+#[doc(hidden)]
+pub const RHO_DIR_FMA: f64 = f64::from_bits(0x3bd0_0000_0000_0000);
+const MASK27: u64 = !((1u64 << 27) - 1);
+const Y_LO: u64 = 0x3370_0000_0000_0000; // 2^-200
+const Y_HI: u64 = 0x4270_0000_0000_0000; // 2^40
+
+/// Bit-level domain check for `pow_directed` (no FP operations, exact in every rounding mode):
+/// `x` positive, normal, finite, not 1; `2^-200 <= |y| < 2^40`; `y·2^11` not an integer.
+#[inline(always)]
+fn pow_domain_dir(x: f64, y: f64) -> bool {
+    const MIN_NORMAL: u64 = 0x0010_0000_0000_0000;
+    const SPAN_X: u64 = 0x7ff0_0000_0000_0000 - MIN_NORMAL;
+    const ONE: u64 = 0x3ff0_0000_0000_0000;
+    let ix = x.to_bits();
+    if ix.wrapping_sub(MIN_NORMAL) >= SPAN_X || ix == ONE {
+        return false;
+    }
+    let ay = y.to_bits() & ABS;
+    if ay.wrapping_sub(Y_LO) >= Y_HI - Y_LO {
+        return false;
+    }
+    let e = ay >> 52;
+    if e >= 1012 {
+        let shift = u32::try_from(e - 1012).unwrap_or(0);
+        if (ay << 12).checked_shl(shift).unwrap_or(0) == 0 {
+            return false;
+        }
+    }
+    true
+}
 
 /// `a·b + c` in two roundings (the SSE2 build).
 #[inline(always)]
@@ -91,11 +129,35 @@ fn no_lo(_eh: f64, _rh: f64, _u: f64) -> f64 {
     0.0
 }
 
+/// `(vh, vl, r^2)` with `vh + vl = r − r^2/2` within `2^-76·r^2`, valid in any rounding
+/// direction (26-bit mask split of `r` avoids directed rounding of `r + SPLIT`).
+#[inline(always)]
+fn half_square_dir(r: f64) -> (f64, f64, f64) {
+    let rh = f64::from_bits(r.to_bits() & MASK27);
+    let rl = r - rh;
+    let hh = (-0.5 * rh) * rh;
+    let vh = r + hh;
+    let vl = ((r - vh) + hh) - (0.5 * rl) * (r + rh);
+    (vh, vl, r * r)
+}
+
+/// `a·b` as `(hi, lo)` within `2^-75·|a·b|`, valid in any rounding direction (26-bit mask split).
+#[inline(always)]
+fn prod_dir(a: f64, b: f64) -> dd::Dd {
+    let p = a * b;
+    let ah = f64::from_bits(a.to_bits() & MASK27);
+    let al = a - ah;
+    let bh = f64::from_bits(b.to_bits() & MASK27);
+    let bl = b - bh;
+    dd::Dd { hi: p, lo: (((ah * bh - p) + ah * bl) + al * bh) + al * bl }
+}
+
 // The kernel in two builds (D-10.25, D-10.50): `$ma` is `a·b + c` (two roundings, or one FMA),
 // `$red` the log's exact reduction, `$sq` its half-square, `$prod` the exact product, `$lo` the
-// low part of `eh·rh` (0, or exact by one FMA), `$c0` the rounding test's constant.
+// low part of `eh·rh` (0, or exact by one FMA), `$c0` the rounding test's constant, and
+// `$sq_dir`, `$prod_dir`, `$rho_dir` their directed-rounding counterparts.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $red:path; $sq:path; $prod:path; $lo:path; $c0:expr) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $red:path; $sq:path; $prod:path; $lo:path; $c0:expr; $sq_dir:path; $prod_dir:path; $rho_dir:expr) => {
 /// `(lh, ll, r3)`: `ln x = lh + ll` within `KC·|r|³ + 2^-84·|ln x|`, `r3 = RN(RN(r²)·r)`, for a
 /// positive normal finite `x` (module doc).
 $(#[$a])*
@@ -196,6 +258,84 @@ pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
     }
     tier2(x, y)
 }
+
+/// `pow` log parts in any rounding direction (`$sq_dir` stays accurate in directed modes).
+$(#[$a])*
+$(#[$i])*
+fn pow_log_parts_dir(x: f64) -> (f64, f64, f64) {
+    let ix = x.to_bits();
+    let tmp = ix.wrapping_sub(OFF);
+    let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
+    let mb = ix.wrapping_sub(tmp & (0xfff << 52));
+    let row = &t::LOG_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
+    let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let th = $ma(ef, KH, f64::from_bits(row[2]));
+    let tl = $ma(ef, KL, f64::from_bits(row[3]));
+    let (vh, vl, r2) = $sq_dir(r);
+    let p01 = $ma(r, L4, L3);
+    let p23 = $ma(r, L6, L5);
+    let p45 = $ma(r, L8, L7);
+    let r4 = r2 * r2;
+    let qa = $ma(r2, p23, p01);
+    let qb = $ma(r2, $ma(r, L10, L9), p45);
+    let q = $ma(r4, qb, qa);
+    let r3 = r2 * r;
+    let sh = th + vh;
+    let sl = (th - sh) + vh;
+    let lo = $ma(r3, q, (sl + vl) + tl);
+    let lh = sh + lo;
+    (lh, (sh - lh) + lo, r3)
+}
+
+/// `x^y` rounded in the caller's directed rounding direction (`UP`: upward; else downward or
+/// toward zero) when the two-ended test decides it, else `None`.
+$(#[$a])*
+$(#[$i])*
+#[doc(hidden)]
+pub fn pow_directed<const UP: bool>(x: f64, y: f64) -> Option<f64> {
+    if !pow_domain_dir(x, y) {
+        return None;
+    }
+    let (lh, ll, r3) = pow_log_parts_dir(x);
+    let yr = dd::abs(y * r3);
+    let p = $prod_dir(y, lh);
+    let th = p.hi;
+    if (th.to_bits() & ABS).wrapping_sub(LO_BITS) >= E_SPAN || yr > YR_MAX {
+        return None;
+    }
+    let tl = $ma(y, ll, p.lo);
+    let h = if UP { -0.5 } else { 0.5 };
+    let tt = $ma(th, INV, h) + SHIFT;
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, th);
+    let s = $ma(kd, NL2, tl);
+    let rh = r1 + s;
+    let rl = (r1 - rh) + s;
+    let r2 = rh * rh;
+    let pa = $ma(rh, E3, 0.5);
+    let pb = $ma(rh, E5, E4);
+    let pc = $ma(r2, E6, pb);
+    let q = r2 * $ma(r2, pc, pa);
+    let j = usize::try_from(kb & 127).unwrap_or(0);
+    let eh = f64::from_bits(t::EXP2_J128[j][0]);
+    let el = f64::from_bits(t::EXP2_J128[j][1]);
+    let u = eh * rh;
+    let yh = eh + u;
+    let e1 = (eh - yh) + u;
+    let w = $ma(eh, rl + q, el * (1.0 + rh));
+    let yl = (e1 + $lo(eh, rh, u)) + w;
+    let zh = yh + yl;
+    let zl = (yh - zh) + yl;
+    let e = zh * $ma(yr, KC_DIR, $rho_dir);
+    let lo = zh + (zl - e);
+    if lo == zh + (zl + e) {
+        Some(lo * f64::from_bits((kb >> 7) << 52))
+    } else {
+        None
+    }
+}
     };
 }
 
@@ -207,14 +347,14 @@ fn tier2(x: f64, y: f64) -> Option<f64> {
     super::pow_nearest(x, y)
 }
 
-quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2);
+quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2; half_square_dir; prod_dir; RHO_DIR_SSE2);
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
 /// the OS saves; the boundary chooses it once at startup (`dispatch::fma`).
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{dd, pow_domain, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, SHIFT, E_SPAN, YR_MAX};
+    use super::{dd, pow_domain, pow_domain_dir, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KC_DIR, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, RHO_DIR_FMA, SHIFT, E_SPAN, YR_MAX};
     use crate::fast64::quick_log::fused::{half_square, reduce};
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
@@ -247,7 +387,7 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; dd::two_prod_fma; lo; C0_FMA
+        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; dd::two_prod_fma; lo; C0_FMA; half_square; dd::two_prod_fma; RHO_DIR_FMA
     );
 }
 

@@ -977,6 +977,28 @@ pub fn trig_quick(which: u8, x: f64) -> Option<f64> {
     crate::hot::trig_quick(which, x)
 }
 
+/// The `double` `sin` (0), `cos` (1) or `tan` (2) quick phase in a directed rounding direction
+/// (`mode` is never round to nearest) in the build [`set_math_fma`] chose.
+pub fn trig_directed(which: u8, x: f64, mode: niji_math::Rounding) -> Option<f64> {
+    let x = core::hint::black_box(x);
+    match which {
+        0 => crate::hot::sin_directed(x, mode),
+        1 => crate::hot::cos_directed(x, mode),
+        _ => crate::hot::tan_directed(x, mode),
+    }
+}
+
+/// The `float` `sinf` (0), `cosf` (1) or `tanf` (2) fast path in a directed rounding direction
+/// (`mode` is never round to nearest).
+pub fn trigf_directed(which: u8, x: f32, mode: niji_math::Rounding) -> Option<f32> {
+    let x = core::hint::black_box(x);
+    match which {
+        0 => crate::hot::sinf_directed(x, mode),
+        1 => crate::hot::cosf_directed(x, mode),
+        _ => crate::hot::tanf_directed(x, mode),
+    }
+}
+
 /// The `double` `sincos` quick phase alone in the build [`set_math_fma`] chose: both correctly
 /// rounded results, or `None`.
 pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
@@ -999,6 +1021,12 @@ pub fn log_tiered(x: f64) -> Option<f64> {
 /// chose: the correctly rounded `x^y`, or `None` when the phase declines.
 pub fn pow_quick(x: f64, y: f64) -> Option<f64> {
     crate::hot::pow_quick(x, y)
+}
+
+/// The `double` `pow` quick phase in a directed rounding direction (`mode` is never round to
+/// nearest) in the build [`set_math_fma`] chose.
+pub fn pow_directed(x: f64, y: f64, mode: niji_math::Rounding) -> Option<f64> {
+    crate::hot::pow_directed((core::hint::black_box(x), core::hint::black_box(y)), mode)
 }
 
 /// The `log` quick phase's unrounded `(zh, zl)` in the chosen build: `ln x = zh + zl` within
