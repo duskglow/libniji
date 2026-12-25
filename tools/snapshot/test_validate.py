@@ -527,7 +527,7 @@ class FromSnapshot1129A(Tmp):
     def test_the_registry_declares_the_pull_outputs_and_ram_scratch(self):
         steps = v.load_steps()
         self.assertIn("{kit}/tree.tgz", steps["pull"]["outputs"])
-        for sid in ("cdiff-0", "cdiff-1", "cdiff"):
+        for sid in ("cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
             self.assertTrue(steps[sid]["args"] and steps[sid]["args"][0].startswith("{ram}/"),
                             (sid, steps[sid]["args"]))
         self.assertTrue(steps["cdiff"]["keep"])
@@ -701,18 +701,18 @@ class CriticalPathDagAndVerdict(Tmp):
 
         # All split debs and sharded cdiff steps remain blocking on the expected host classes.
         for sid in ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
-                    "cdiff-0", "cdiff-1", "cdiff"):
+                    "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
             self.assertTrue(steps[sid]["blocking"], f"{sid} must be blocking")
-        for sid, idx in (("cdiff-0", "0"), ("cdiff-1", "1")):
+        for sid, idx in (("cdiff-0", "0"), ("cdiff-1", "1"), ("cdiff-2", "2"), ("cdiff-3", "3")):
             self.assertEqual(steps[sid]["class"], "skylake-sp")
             self.assertEqual(steps[sid]["needs"], ["relay"])
             self.assertEqual(steps[sid]["script"], "run-cdiff-shard.sh")
-            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "2"])
+            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "4"])
             self.assertEqual(steps[sid]["pass"], ["rc == 0"])
         self.assertEqual(steps["cdiff"]["class"], "skylake-sp")
-        self.assertEqual(steps["cdiff"]["needs"], ["cdiff-0", "cdiff-1"])
+        self.assertEqual(steps["cdiff"]["needs"], ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3"])
         self.assertEqual(steps["cdiff"]["script"], "merge-cdiff.sh")
-        self.assertEqual(steps["cdiff"]["args"], ["{ram}/cdiff", "2"])
+        self.assertEqual(steps["cdiff"]["args"], ["{ram}/cdiff", "4"])
         self.assertEqual(steps["cdiff"]["pass"], ["rc == 0", "probes > 0", "two-side > 0"])
         self.assertEqual(steps["cdiff"]["rows"], {"file": "diff.tsv", "key": [0, 2, 6]})
         self.assertEqual(steps["cdiff"]["outputs"], ["{ram}/cdiff/diff.tsv"])
@@ -722,7 +722,7 @@ class CriticalPathDagAndVerdict(Tmp):
     def _core_subset(self):
         all_steps = v.load_steps()
         ids = ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
-               "cdiff-0", "cdiff-1", "cdiff")
+               "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff")
         return {sid: all_steps[sid] for sid in ids}
 
     def _passing_logs_and_files(self):
@@ -735,8 +735,10 @@ class CriticalPathDagAndVerdict(Tmp):
             "gate": "GATE: RESULT bad=0\n",
             "plants": "plants: 6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED\n",
             "relay": "RELAY: RESULT bad=0\n",
-            "cdiff-0": "cdiff: shard 0/2 done\n",
-            "cdiff-1": "cdiff: shard 1/2 done\n",
+            "cdiff-0": "cdiff: shard 0/4 done\n",
+            "cdiff-1": "cdiff: shard 1/4 done\n",
+            "cdiff-2": "cdiff: shard 2/4 done\n",
+            "cdiff-3": "cdiff: shard 3/4 done\n",
             "cdiff": ("TOTAL packages=5 probes=100 noisy=0 differing=2\n"
                       "TWO-SIDE 2.41-only=1 libniji-vs-both=1 no-s239=0 as241=0\n"
                       "cdiff: RESULT rerun=0 rerun-kept=0 rerun-dropped=0\n"),
@@ -752,7 +754,7 @@ class CriticalPathDagAndVerdict(Tmp):
         out, diffs = v.judge(sub, cur, None, [])
         self.assertEqual(v.verdict(HEAD, out, diffs), f"SNAPSHOT-READY {HEAD}")
 
-        for fail_sid in ("debs", "debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff"):
+        for fail_sid in ("debs", "debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
             bad_logs = dict(logs)
             bad_rcs = {}
             if fail_sid in ("debs", "debs-nmu", "debs-web"):
@@ -768,7 +770,7 @@ class CriticalPathDagAndVerdict(Tmp):
     def test_new_steps_absent_from_prev_pass_and_compare_on_next_snapshot(self):
         sub = self._core_subset()
         logs, files = self._passing_logs_and_files()
-        new_ids = ("debs-nmu", "debs-web", "cdiff-0", "cdiff-1")
+        new_ids = ("debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3")
         prev_logs = {k: val for k, val in logs.items() if k not in new_ids}
         prev = v.load_evidence(self.evidence("prev", prev_logs, files=files))
         cur = v.load_evidence(self.evidence("cur", logs, files=files))
@@ -783,7 +785,7 @@ class CriticalPathDagAndVerdict(Tmp):
 
         # With a reviewed new-step allowance, the first snapshot reaches SNAPSHOT-READY.
         al_path = self.d / "allowed.toml"
-        al_path.write_text("[[allow]]\nid = 'A-new'\nsteps = '^(debs-nmu|debs-web|cdiff-0|cdiff-1)$'\n"
+        al_path.write_text("[[allow]]\nid = 'A-new'\nsteps = '^(debs-nmu|debs-web|cdiff-[0-3])$'\n"
                            "change = 'new-step'\ntext = '.'\nreason = 'first run'\n")
         out2, diffs2 = v.judge(sub, cur, prev, v.load_allowed(al_path))
         self.assertEqual(v.verdict(HEAD, out2, diffs2), f"SNAPSHOT-READY {HEAD}")
@@ -804,14 +806,14 @@ class CriticalPathDagAndVerdict(Tmp):
         prev = self.d / "prev"
         for sid, wall in (("cdiff", 4344.0), ("mid", 300.0), ("short", 30.0)):
             v.write_stamp(prev, {"id": sid, "ended": True, "rc": 0, "wall": wall})
-        steps = {s: step(s) for s in ("short", "mid", "cdiff-0", "cdiff-1")}
-        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r", "jobs": 2}}
+        steps = {s: step(s) for s in ("short", "mid", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3")}
+        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r", "jobs": 4}}
         params = {"head": HEAD, "head12": HEAD[:12], "prefix": "snap-t", "prev_state": str(prev),
                   **v.serial_parts("2026-12-23.1")}
         tr = FakeHosts()
         v.tick(steps, params, hosts, self.d / "st", tr, log=lambda *_: None)
         started = [c.split("jobrun ", 1)[1].split()[0] for _, c in tr.started]
-        self.assertEqual(started, ["snap-t-cdiff-0-1", "snap-t-cdiff-1-1"])
+        self.assertEqual(started, ["snap-t-cdiff-0-1", "snap-t-cdiff-1-1", "snap-t-cdiff-2-1", "snap-t-cdiff-3-1"])
 
     def test_sh_scripts_have_no_bashisms(self):
         repo = Path(v.__file__).resolve().parent.parent.parent

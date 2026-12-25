@@ -44,10 +44,10 @@ $V verdict --state S                                           # verdict.json + 
 * `--retry STEP[,STEP,...]` on `validate.py run` validates that every named step exists in `steps.toml` (failing fast
   on unknown step names). For each named step currently recorded as ended (whether `rc == 0` or `rc != 0`), it starts
   `attempt + 1` with a fresh `jobrun` label (`-2`, `-3`, ...), while leaving all other already-done steps untouched.
-* When excluding per-run log directories with `validate.py kit --exclude`, preserve static precomputed reference
-  baselines such as `logs-ystage2-stock`. Do not blindly pass `--exclude 'logs-*'` without preserving
-  `logs-ystage2-stock` (either exclude per-run log directories individually or restore `logs-ystage2-stock` into the
-  new kit before running).
+* When excluding per-run outputs with `validate.py kit --exclude` or `rsync`, preserve static precomputed reference
+  baselines such as `logs-ystage2-stock` and nested archives such as `ref/p215-products.tgz`. Anchor top-level archive
+  exclusions (for example `--exclude=/tree.tgz --exclude=/products.tgz` rather than `--exclude='*.tgz'`) and avoid
+  blindly passing `--exclude 'logs-*'` without preserving `logs-ystage2-stock`.
 
 The first line of `report.txt` is `SNAPSHOT-READY <sha>` or `NOT-READY: <steps>`. A step stops the snapshot when it
 is blocking and did not pass, or when it shows a difference that no `allowed.toml` entry records. A non-blocking
@@ -56,14 +56,14 @@ failure is listed as advisory.
 ## Concurrency tuning
 
 * **Three-host class split**: when three build hosts are available, assign `[class.role]` to a dedicated third host
-  separate from `[class.zen1]` and `[class.skylake-sp]`. Keeping the role builds (`smoke`, `source`, `debs`,
-  `debs-nmu`, `debs-web`, `gate`, `plants`) off the `zen1` and `skylake-sp` validation hosts avoids CPU and RAM
-  contention during the full validation wave.
+  separate from `[class.zen1]` and `[class.skylake-sp]`, with `jobs = 3` so `debs-web`, `debs-nmu`, and `plants`
+  overlap cleanly after `debs` finishes. Keeping the role builds off the `zen1` and `skylake-sp` validation hosts
+  avoids CPU and RAM contention during the full validation wave.
 * **Bounded `skylake-sp` job cap**: keep `jobs` under `[class.skylake-sp]` in `--hosts` bounded (for example
-  `jobs = 4`–`6`) so parallel package steps do not oversubscribe cores or RAM alongside the configure-diff shards.
-* **Two-way `cdiff` shard parallelism**: run the two configure-diff shards (`cdiff-0` and `cdiff-1`) at `-j 12` per
-  shard in `run-cdiff-shard.sh`, so two concurrent shards use 24 worker slots total and fit on a 24-physical-core host
-  without thrashing.
+  `jobs = 10` with `ybuild` capped at `parallel=6`) so parallel package steps do not oversubscribe cores or RAM
+  alongside the configure-diff shards.
+* **Four-way `cdiff` shard parallelism**: run the four configure-diff shards (`cdiff-0` through `cdiff-3`) at `-j 6`
+  per shard in `run-cdiff-shard.sh`, keeping 24 worker slots total while eliminating two-way shard imbalance.
 
 ## Host kit script contracts
 
@@ -90,12 +90,12 @@ The host kits hold the per-step scripts referenced by `steps.toml`. Scripts on t
   `{kit}/debs/system` or `{kit}/tree`.
 * Reference steps (`ysd-ref`, `drp-ref`, `y6r-ref`, `y13s-ref`, `y13v-ref`, `y21-ref`, `needs = []`): read only
   `{prev_kit}/debs/system` (never `{kit}/debs` or `{kit}/tree`).
-* `run-cdiff-shard.sh <rundir> <k> <n>` (steps `cdiff-0`, `cdiff-1`, `class = "skylake-sp"`, `needs = ["relay"]`,
+* `run-cdiff-shard.sh <rundir> <k> <n>` (steps `cdiff-0` through `cdiff-3`, `class = "skylake-sp"`, `needs = ["relay"]`,
   blocking): invokes `handoff/configure-diff/cdiff.sh -S <k>/<n> -o <rundir> ...` to configure and extract shard `k`
   of `n` into `<rundir>/shard-<k>` (sharing `<rundir>/base.tar` safely under lock), without running `after.sh`.
-* `merge-cdiff.sh <rundir> <n>` (step `cdiff`, `class = "skylake-sp"`, `needs = ["cdiff-0", "cdiff-1"]`, blocking):
+* `merge-cdiff.sh <rundir> <n>` (step `cdiff`, `class = "skylake-sp"`, `needs = ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3"]`, blocking):
   invokes `handoff/configure-diff/merge.sh <rundir> <n> [parallel]` to combine `<rundir>/shard-0..shard-(n-1)` into
   `<rundir>`, run `after.sh` (`extract.py --missing`, `diff.py`, `signals.py`, one-time signal rerun, `diff.py --rerun`,
-  `differing.tar`), and run `diff.py --sides stockA,stockB`. `cdiff-0`, `cdiff-1`, and `cdiff` share `{ram}/cdiff`
+  `differing.tar`), and run `diff.py --sides stockA,stockB`. `cdiff-0` through `cdiff-3` and `cdiff` share `{ram}/cdiff`
   (without `-{attempt}`) so retrying a single shard or the merge step always reuses the same directory.
 * `validate.sh` (step `lint`) and `ybuild/build.sh` (step `ybuild`): stay gated on `relay` and read `{kit}/debs`.
