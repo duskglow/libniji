@@ -49,16 +49,19 @@ pub extern "C" fn cfree(p: *mut c_void) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(heap::grant(), k, n))
+    heap::calloc_entry(heap::grant(), k, n)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(heap::grant(), k, n))
+    heap::calloc_entry(heap::grant(), k, n)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn realloc(p: *mut c_void, n: size_t) -> *mut c_void {
+    if p.is_null() {
+        return heap::realloc_null(heap::grant(), n);
+    }
     match heap::c_realloc_fit(conv::addr(p), n) {
         Fit::Same(_) => p,
         Fit::Held(h) => realloc_held(heap::grant(), p, n, h),
@@ -81,6 +84,9 @@ fn realloc_general(al: Alloc<'_>, p: *mut c_void, n: size_t) -> *mut c_void {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_realloc(p: *mut c_void, n: size_t) -> *mut c_void {
+    if p.is_null() {
+        return heap::realloc_null(heap::grant(), n);
+    }
     match heap::c_realloc_fit(conv::addr(p), n) {
         Fit::Same(_) => p,
         Fit::Held(h) => realloc_held(heap::grant(), p, n, h),

@@ -544,11 +544,11 @@ pub(crate) unsafe fn move_small_raw(d: *mut u8, s: *const u8, n: usize) {
 // UNSAFE(hot-kernel): exposes `fill_small` for raw-pointer fills in `conv`.
 #[allow(unsafe_code)]
 #[inline(never)]
-pub(crate) unsafe fn fill_small_raw(d: *mut u8, c: u8, n: usize) {
+pub(crate) unsafe fn fill_small_raw(d: *mut u8, c: u8, n: usize) -> *mut u8 {
     // UNSAFE(hot-kernel) SAFETY: the function's contract.
     #[allow(unsafe_code)]
     unsafe {
-        fill_small(d, c, n);
+        fill_small(d, c, n)
     }
 }
 

@@ -1058,6 +1058,18 @@ impl Mem for BlockMem<'_> {
 const ZERO_INLINE: usize = 256;
 
 fn zero_fresh(addr: usize, len: usize) {
+    if len == 0 {
+        return;
+    }
+    if len <= crate::hot::SMALL_MAX {
+        // UNSAFE(slice): a fresh heap block of `1 <= len <= SMALL_MAX` bytes is zeroed.
+        #[allow(unsafe_code)]
+        // SAFETY: the heap hands a live block of at least `len` writable bytes (§3.1).
+        unsafe {
+            crate::hot::fill_small_raw(core::ptr::with_exposed_provenance_mut(addr), 0, len);
+        }
+        return;
+    }
     if len <= ZERO_INLINE {
         // UNSAFE(slice): a fresh heap block is zeroed.
         #[allow(unsafe_code)]
@@ -1163,6 +1175,69 @@ pub(crate) fn c_calloc(_a: Alloc<'_>, k: usize, n: usize) -> KResult<usize> {
         return k.checked_mul(n).ok_or(Errno::ENOMEM).and_then(|t| debug_alloc(t, ALIGN, true));
     }
     with_own_ctx(|c| malloc_compat::calloc(c, k, n, zero_fresh))
+}
+
+/// `calloc`'s entry point: the heap's fast path inline with a tail call to the fill kernel for
+/// `1..=SMALL_MAX`, keeping the export frameless; everything else (debugging, product overflow,
+/// slow path, fresh-zeroed blocks, `ENOMEM`) goes to [`calloc_general`].
+#[inline(always)]
+pub(crate) fn calloc_entry(_a: Alloc<'_>, k: usize, n: usize) -> *mut core::ffi::c_void {
+    if !DEBUG.active()
+        && let Some(total) = k.checked_mul(n)
+        && let Some(b) = with_own_pages(|own| Heap::alloc_fast(A, own, total, ALIGN))
+    {
+        let p = core::ptr::with_exposed_provenance_mut::<u8>(b.addr);
+        if total.wrapping_sub(1) < crate::hot::SMALL_MAX {
+            // UNSAFE(slice): a fresh heap block of `1 <= total <= SMALL_MAX` bytes is zeroed.
+            #[allow(unsafe_code)]
+            // SAFETY: `Heap::alloc_fast` returned a live block of at least `total` writable bytes.
+            return unsafe { crate::hot::fill_small_raw(p, 0, total) }.cast();
+        }
+        return calloc_zero_rest(b.addr, total);
+    }
+    calloc_general(k, n)
+}
+
+/// Zero a warm [`calloc_entry`] block whose byte count is `0` or above [`crate::hot::SMALL_MAX`].
+#[inline(never)]
+fn calloc_zero_rest(addr: usize, len: usize) -> *mut core::ffi::c_void {
+    if len != 0 {
+        zero_fresh(addr, len);
+    }
+    core::ptr::with_exposed_provenance_mut(addr)
+}
+
+/// [`calloc_entry`] past its fast path: debugging, overflow, group/reuse lookup, or slow path.
+#[inline(never)]
+fn calloc_general(k: usize, n: usize) -> *mut core::ffi::c_void {
+    if DEBUG.active() {
+        return crate::ret::null(k.checked_mul(n).ok_or(Errno::ENOMEM).and_then(|t| debug_alloc(t, ALIGN, true)));
+    }
+    let Some(total) = k.checked_mul(n) else {
+        return crate::ret::null(Err(Errno::ENOMEM));
+    };
+    if let Some(b) = with_own_pages(|own| Heap::alloc_group(A, own, total)) {
+        zero_fresh(b.addr, total);
+        return core::ptr::with_exposed_provenance_mut(b.addr);
+    }
+    let cache = crate::tb::read::<crate::tb::HeapCache>();
+    let b = KernelPages::with(|pages| HEAP.alloc_slow_cached(A, &CSys, pages, total, ALIGN, cache));
+    crate::ret::null(
+        b.map(|b| {
+            if !b.zeroed {
+                zero_fresh(b.addr, total);
+            }
+            b.addr
+        })
+        .ok_or(Errno::ENOMEM),
+    )
+}
+
+/// `realloc(NULL, n)` is `malloc(n)` (s3_1_c_3_1): takes `malloc`'s frameless fast path without
+/// entering `realloc_general`'s frame.
+#[inline(never)]
+pub(crate) fn realloc_null(a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
+    malloc_entry(a, n)
 }
 
 /// `realloc`.
@@ -1315,7 +1390,7 @@ impl Caller {
 /// The functions that may stand between a C caller and the capture of its address: the entry
 /// points of the C family and the debugging paths below them.
 #[allow(clippy::as_conversions, clippy::fn_to_numeric_cast_any)] // a function's address is its pointer value
-fn entry_points() -> [usize; 25] {
+fn entry_points() -> [usize; 28] {
     use core::ffi::{c_int, c_void};
 
     use crate::native::heap as n;
@@ -1333,9 +1408,26 @@ fn entry_points() -> [usize; 25] {
     let alloc: fn(usize, usize, bool) -> KResult<usize> = debug_alloc;
     let release: fn(usize) -> Result<(), Misuse> = debug_free;
     let realloc: fn(usize, usize) -> Result<KResult<usize>, Misuse> = debug_realloc;
-    let mut out = [0usize; 25];
-    let all = size.iter().map(|&f| f as usize).chain(two.iter().map(|&f| f as usize)).chain(free.iter().map(|&f| f as usize)).chain(resize.iter().map(|&f| f as usize));
-    let all = all.chain([array as usize, posix as usize, alloc as usize, release as usize, realloc as usize]);
+    let mgen: fn(usize) -> *mut c_void = malloc_general;
+    let cgen: fn(usize, usize) -> *mut c_void = calloc_general;
+    let rnull: fn(Alloc<'static>, usize) -> *mut c_void = realloc_null;
+    let mut out = [0usize; 28];
+    let all = size
+        .iter()
+        .map(|&f| f as usize)
+        .chain(two.iter().map(|&f| f as usize))
+        .chain(free.iter().map(|&f| f as usize))
+        .chain(resize.iter().map(|&f| f as usize))
+        .chain([
+            array as usize,
+            posix as usize,
+            alloc as usize,
+            release as usize,
+            realloc as usize,
+            mgen as usize,
+            cgen as usize,
+            rnull as usize,
+        ]);
     for (slot, a) in out.iter_mut().zip(all) {
         *slot = a;
     }

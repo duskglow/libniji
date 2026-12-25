@@ -2633,3 +2633,117 @@ fn multi_generation_segment_registry_lookup_and_churn() {
     assert!(heap.trim(&CSys, &pages));
     assert_eq!(heap.stats(&CSys, &pages).in_use, 0);
 }
+
+#[test]
+fn fast_path_slab_hint_and_free_group_invariants_hold_across_all_classes() {
+    // Clauses: s3_1_c_1, s3_1_g_1, s3_1_c_7, s3_1_f_3 (D-3.11, D-3.16, D-3.26).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let a = niji_rt::cap::Alloc::assume();
+    let alloc = |n: usize| heap.alloc(a, &CSys, &pages, n, ALIGN).unwrap();
+
+    // 0. Immediate free_hint after first adoption (make_current_at populates C_SLABS), and tiny
+    // address < SLAB rejected even when class 0 has block 1 live and C_SLABS[0] is empty (0).
+    let first64 = alloc(64);
+    assert!(Heap::free_hint(&pages, first64.addr), "make_current_at must populate C_SLABS for immediate free_hint");
+    let c0_a = alloc(16);
+    let c0_b = alloc(16);
+    assert!(!Heap::free_hint(&pages, 16), "tiny address < SLAB must not match empty C_SLABS[0]");
+    assert_eq!(Heap::fit(&pages, 16, 16), niji_rt::heap::Fit::Other);
+    assert!(Heap::free_hint(&pages, c0_b.addr));
+    assert!(Heap::free_hint(&pages, c0_a.addr));
+
+    // 1. All 56 classes live simultaneously (> 32 SLAB_HINTS slots): verifies make_current_at
+    // populates the hint on adoption, free_seg refreshes colliding hints, and invalid pointers
+    // (including tiny addresses < SLAB and unaligned/tail offsets) are rejected by free_hint/fit.
+    let mut live = Vec::with_capacity(CLASSES.len());
+    for &sz in &CLASSES {
+        let b = alloc(sz);
+        assert_eq!(b.usable, sz);
+        assert!(!Heap::free_hint(&pages, b.addr + 1), "misaligned pointer rejected by free_hint");
+        assert_eq!(Heap::fit(&pages, b.addr + 1, sz), niji_rt::heap::Fit::Other);
+        assert_eq!(heap.free(&CSys, &pages, b.addr + 1), Err(Misuse::InvalidPointer));
+        assert_eq!(heap.free(&CSys, &pages, 16), Err(Misuse::InvalidPointer));
+        live.push((b.addr, sz));
+    }
+    // Non-colliding high classes hit free_hint directly; colliding low classes hit free_seg and
+    // refresh C_SLABS so the immediately following pair hits free_hint directly.
+    for &(addr, sz) in &live {
+        heap.free(&CSys, &pages, addr).unwrap();
+        assert_eq!(heap.free(&CSys, &pages, addr), Err(Misuse::DoubleFree));
+        let b2 = Heap::alloc_fast(a, &pages, sz, ALIGN).expect("alloc_fast reuses freed block");
+        assert_eq!(b2.addr, addr, "class {sz}: alloc_fast reuses freed block at hint");
+        assert!(Heap::free_hint(&pages, b2.addr), "class {sz}: free_hint hits refreshed slab hint");
+        assert!(!Heap::free_hint(&pages, b2.addr), "class {sz}: free_hint rejects double free");
+    }
+
+    // 2. Full-group recovery (was_full) and K_HINT updates across bitmap words.
+    // Fill 256 blocks (group 0 = words 0..4) plus 1 block in word 4 of class 3 (64 B) so
+    // alloc_group clears group 0 in K_FREE.
+    let mut blk64: Vec<usize> = (0..257).map(|_| alloc(64).addr).collect();
+    // Free one block in word 0 (was_full == true, K_HINT was 4 != 0): must restore K_FREE bit 0
+    // and update K_HINT to 0 so alloc_fast immediately reuses blk64[0].
+    let target0 = blk64[0];
+    assert!(Heap::free_hint(&pages, target0));
+    let reused0 = Heap::alloc_fast(a, &pages, 64, ALIGN).expect("alloc_fast after free from full word");
+    assert_eq!(reused0.addr, target0);
+    // Now free blk64[0] (word 0, was_full == true) and blk64[256] (word 4, K_HINT != 4):
+    // alloc_fast takes blk64[256] from K_HINT=4, then alloc_group finds blk64[0] via restored bit 0.
+    assert!(Heap::free_hint(&pages, blk64[0]));
+    assert!(Heap::free_hint(&pages, blk64[256]));
+    assert_eq!(Heap::alloc_fast(a, &pages, 64, ALIGN).map(|b| b.addr), Some(blk64[256]));
+    assert_eq!(Heap::alloc_group(a, &pages, 64).map(|b| b.addr), Some(blk64[0]));
+    // Free blk64[0] and blk64[1] (second free has was_full == false) and verify both reuse cleanly.
+    assert!(Heap::free_hint(&pages, blk64[0]));
+    assert!(Heap::free_hint(&pages, blk64[1]));
+    let r1 = Heap::alloc_fast(a, &pages, 64, ALIGN).unwrap().addr;
+    let r2 = Heap::alloc_fast(a, &pages, 64, ALIGN).unwrap().addr;
+    assert_ne!(r1, r2);
+    assert!((r1 == blk64[0] && r2 == blk64[1]) || (r1 == blk64[1] && r2 == blk64[0]));
+    blk64[0] = r1;
+    blk64[1] = r2;
+    for p in blk64 {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 3. Fit + resize_held when moving out of a completely full bitmap word (was_full == true).
+    let mut blk32: Vec<usize> = (0..64).map(|_| alloc(32).addr).collect();
+    // Ensure class 12 (208 B) has a warm current slab so resize_held takes its fast move path.
+    let warm200 = alloc(200);
+    heap.free(&CSys, &pages, warm200.addr).unwrap();
+    assert_eq!(Heap::fit(&pages, blk32[0], 24), niji_rt::heap::Fit::Same(32));
+    let held = match Heap::fit(&pages, blk32[0], 200) {
+        niji_rt::heap::Fit::Held(h) => h,
+        other => panic!("expected Fit::Held, got {other:?}"),
+    };
+    let mut copied = 0usize;
+    let moved = heap
+        .resize_held(a, &CSys, &pages, blk32[0], 200, held, |_, _, len| copied = len)
+        .unwrap()
+        .unwrap();
+    assert_eq!(copied, 32);
+    assert!(moved.usable >= 200);
+    // Word 0 of class 32 B was full before resize_held freed blk32[0]: alloc_fast must reuse it.
+    let re32 = Heap::alloc_fast(a, &pages, 32, ALIGN).expect("alloc_fast reuses block freed by resize_held");
+    assert_eq!(re32.addr, blk32[0]);
+    blk32[0] = re32.addr;
+    heap.free(&CSys, &pages, moved.addr).unwrap();
+    for p in blk32 {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 4. Retiring a current slab clears K_REC alongside K_CUR so alloc_fast returns None cleanly.
+    // Force cool() to release the empty current slab by keeping budget 0 via park after setting
+    // keep_empty(0).
+    let heap2 = Heap::new();
+    let pages2 = FakePages::new();
+    heap2.set_keep_empty(0);
+    let p = heap2.alloc(a, &CSys, &pages2, 64, ALIGN).unwrap();
+    heap2.free(&CSys, &pages2, p.addr).unwrap();
+    heap2.park(&CSys, &pages2);
+    // Unpark into a fresh thread and verify alloc_fast returns None before refill runs.
+    pages2.thread.set(1);
+    let q = heap2.alloc(a, &CSys, &pages2, 128, ALIGN).unwrap();
+    assert!(Heap::alloc_fast(a, &pages2, 64, ALIGN).is_none(), "retired class 64 B has K_REC == 0");
+    heap2.free(&CSys, &pages2, q.addr).unwrap();
+}
