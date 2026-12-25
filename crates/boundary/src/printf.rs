@@ -548,15 +548,21 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
         }));
     }
     // Text around one right-justified integer (`%02x`, coreutils printf's `%jd`): its field
-    // built whole, the three pieces written, without render_simple's loop.
+    // built whole, written directly without render_simple's loop.
     if let Some(li) = plan.lone_int() {
         let mut buf = [0u8; pf::INT_FIELD];
         let field = li.field(niji_abi::va::VaSource::int(&mut CVa(ap)), &mut buf);
+        if li.at == 0 && li.after == fmt.len() {
+            out.put(field);
+            return Some(Ok(field.len()));
+        }
         let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
-        for piece in [head, field, tail] {
-            if !piece.is_empty() {
-                out.put(piece);
-            }
+        if !head.is_empty() {
+            out.put(head);
+        }
+        out.put(field);
+        if !tail.is_empty() {
+            out.put(tail);
         }
         let n = head.len().saturating_add(field.len()).saturating_add(tail.len());
         // The result is an `int` (D-12.5).
@@ -1005,23 +1011,65 @@ const STAGE: usize = 128;
 /// An unbuffered stream's staging buffer and the bytes in it.
 type Stage = ([u8; STAGE], usize);
 
+/// Held write window of a byte-oriented, fully buffered stream during one `vfprintf` call
+/// (D-12.19). Uses [`sc::Env::write_front_bytes`] in [`ToStream::put`] so copies stay inline
+/// inside one out-of-line sink method without duplicating stream-byte checks across `render_simple`.
+struct StreamWindow {
+    buf: usize,
+    len: usize,
+    at: usize,
+    end: usize,
+}
+
+impl StreamWindow {
+    #[inline]
+    fn open(file: &[AtomicUsize], ext: &sc::Ext) -> StreamWindow {
+        let closed = StreamWindow::closed();
+        let mode_word = file.get(sc::word::MODE).map_or(0, |w| w.load(Relaxed));
+        let mode = i32::from_ne_bytes(u32::try_from(mode_word & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes());
+        if ext.buf == 0 || ext.state.role() != niji::stream::Role::Writing || mode >= 0 {
+            return closed;
+        }
+        let p = file.get(sc::word::WRITE_PTR).map_or(0, |w| w.load(Relaxed));
+        let end = ext.state.wend.min(ext.buf_len);
+        match p.checked_sub(ext.buf) {
+            Some(at) if at <= end => StreamWindow { buf: ext.buf, len: ext.buf_len, at, end },
+            _ => closed,
+        }
+    }
+
+    #[inline]
+    const fn closed() -> StreamWindow {
+        StreamWindow { buf: 0, len: 0, at: 0, end: 0 }
+    }
+
+    #[inline]
+    fn publish(&self, file: &[AtomicUsize]) {
+        if self.buf != 0
+            && let Some(w) = file.get(sc::word::WRITE_PTR)
+        {
+            w.store(self.buf.wrapping_add(self.at), core::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 /// Bytes written to a stream whose lock is held. An unbuffered stream's bytes are staged in
 /// `stage` and reach it in [`STAGE`]-byte pieces; other streams buffer by themselves.
 struct ToStream<'a> {
-    file: &'a [core::sync::atomic::AtomicUsize],
+    file: &'a [AtomicUsize],
     ext: &'a mut sc::Ext,
     error: Option<Errno>,
     stage: Option<&'a mut Stage>,
     /// The stream's write window, held for the call (D-12.19): a piece that fits is
     /// one bound check and a copy; `_IO_write_ptr` is published before any other write.
-    window: sc::Window,
+    window: StreamWindow,
 }
 
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
     /// by reference: the struct stays small, so building it moves no buffer.
-    fn new(file: &'a [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
-        let window = sc::Window::open(file, ext);
+    fn new(file: &'a [AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
+        let window = StreamWindow::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
     }
 
@@ -1036,6 +1084,7 @@ impl<'a> ToStream<'a> {
     }
 
     /// [`Out::put`] past the held window: the general write (or the unbuffered staging).
+    #[cold]
     #[inline(never)]
     fn put_general(&mut self, mut s: &[u8]) {
         let ToStream { file, ext, error, stage, window } = self;
@@ -1061,20 +1110,27 @@ impl<'a> ToStream<'a> {
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
 #[inline(never)]
-fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
+fn send(file: &[AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut StreamWindow, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
         *error = stdio::Glue::with(|g| sc::write(g, file, ext, s)).error;
-        *window = if error.is_none() { sc::Window::open(file, ext) } else { sc::Window::closed() };
+        *window = if error.is_none() { StreamWindow::open(file, ext) } else { StreamWindow::closed() };
     }
 }
 
 impl Out<u8> for ToStream<'_> {
-    #[inline]
+    #[inline(never)]
     fn put(&mut self, s: &[u8]) {
-        if !stdio::Glue::with(|g| self.window.put(g, s)) {
-            self.put_general(s);
+        if s.is_empty() {
+            return;
         }
+        if s.len() <= self.window.end.wrapping_sub(self.window.at)
+            && stdio::Glue::with(|g| g.write_front_bytes(self.window.buf, self.window.len, self.window.at, s, false))
+        {
+            self.window.at = self.window.at.wrapping_add(s.len());
+            return;
+        }
+        self.put_general(s);
     }
 }
 
@@ -1121,23 +1177,40 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
         } else {
             ensure_plans(&mut ext.printf_plans)
         };
-        let mut run = |route: pf::Planned, kept: Option<&pf::SimpleFormat>| {
-            if ext.state.policy == niji::stream::Policy::Unbuffered {
-                let mut stage = ([0u8; STAGE], 0);
-                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
-            } else {
-                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
-            }
-        };
         if plans_addr == 0 {
-            run(pf::Planned::Unknown, None)
-        } else {
-            tb::with_leaked_at::<KeptPlans, _>(plans_addr, |kp| {
-                let (route, kept) = kp.cache.route(fmt);
-                run(route, kept)
-            })
+            return to_stream_unplanned(file, ext, fmt, flag, ap);
         }
+        tb::with_leaked_at::<KeptPlans, _>(plans_addr, |kp| {
+            let (route, kept) = kp.cache.route(fmt);
+            if ext.state.policy == niji::stream::Policy::Unbuffered {
+                return to_stream_unbuffered(file, ext, fmt, flag, ap, route, kept);
+            }
+            to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
+        })
     })?
+}
+
+/// [`vfprintf`] into an unbuffered stream, keeping the staging buffer out of buffered frames.
+#[cold]
+#[inline(never)]
+fn to_stream_unbuffered(
+    file: &[AtomicUsize], ext: &mut sc::Ext, fmt: &[u8], flag: i32, ap: usize,
+    route: pf::Planned, kept: Option<&pf::SimpleFormat>,
+) -> KResult<usize> {
+    let mut stage = ([0u8; STAGE], 0);
+    to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
+}
+
+/// [`vfprintf`] without a stream plan cache (early calls, `%s`, and cookie streams).
+#[cold]
+#[inline(never)]
+fn to_stream_unplanned(
+    file: &[AtomicUsize], ext: &mut sc::Ext, fmt: &[u8], flag: i32, ap: usize,
+) -> KResult<usize> {
+    if ext.state.policy == niji::stream::Policy::Unbuffered {
+        return to_stream_unbuffered(file, ext, fmt, flag, ap, pf::Planned::Unknown, None);
+    }
+    to_stream(fmt, flag, ap, pf::Planned::Unknown, None, ToStream::new(file, ext, None))
 }
 
 /// Address of the stream's plan cache (D-12.21), made on its [`PlanSlot::AFTER`]th formatted call
@@ -1321,20 +1394,35 @@ pub(crate) struct ToBuffer<'id> {
     addr: usize,
     max: usize,
     slen: usize,
+    /// Precomputed fast-path bound (`0` when `addr == 0 || max == 0`, else `(max - 1).min(slen)`):
+    /// `pos <= limit` holds on every write that returns, so a piece fits iff `n <= limit - pos`.
+    limit: usize,
     pos: usize,
     _brand: conv::Brand<'id>,
+}
+
+impl<'id> ToBuffer<'id> {
+    #[inline(always)]
+    fn new(addr: usize, max: usize, slen: usize, brand: conv::Brand<'id>) -> ToBuffer<'id> {
+        let limit = if addr == 0 || max == 0 { 0 } else { max.wrapping_sub(1).min(slen) };
+        ToBuffer { addr, max, slen, limit, pos: 0, _brand: brand }
+    }
 }
 
 impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        // The common case: the piece fits before the terminator's byte and
-        // within the fortified size - one compare pair and the copy, inlined into the renderer
-        // (the general code below cost about 33 instructions per piece of ls's `"%s %*s "`).
-        let end = self.pos.saturating_add(s.len());
-        if end < self.max && end <= self.slen {
-            conv::with_out_bytes(self.addr.wrapping_add(self.pos), s.len(), |dst| niji::mem::copy(dst, s));
-            self.pos = end;
+        // One range check against the precomputed bound; copies <= SMALL bytes avoid the slice
+        // mismatch panic path.
+        let n = s.len();
+        if n <= self.limit.wrapping_sub(self.pos) {
+            let at = self.addr.wrapping_add(self.pos);
+            self.pos = self.pos.wrapping_add(n);
+            conv::with_out_bytes(at, n, |dst| {
+                if niji::mem::copy_small(dst, s).is_none() && dst.len() == n {
+                    dst.copy_from_slice(s);
+                }
+            });
             return;
         }
         self.put_rest(s);
@@ -1345,10 +1433,9 @@ impl Out<u8> for ToBuffer<'_> {
     /// take the piece-by-piece path and its checks).
     #[inline]
     fn room(&mut self, n: usize) -> Option<&mut [u8]> {
-        let end = self.pos.saturating_add(n);
-        if end < self.max && end <= self.slen {
+        if n <= self.limit.wrapping_sub(self.pos) {
             let at = self.addr.wrapping_add(self.pos);
-            self.pos = end;
+            self.pos = self.pos.wrapping_add(n);
             return Some(conv::out_bytes_for_buf(self, at, n));
         }
         None
@@ -1373,6 +1460,152 @@ impl ToBuffer<'_> {
     }
 }
 
+/// Decimal digit pairs `00`..`99` for [`format_bare_int_raw`].
+const BARE_DIGIT_PAIRS: &[u8; 200] = b"\
+    0001020304050607080910111213141516171819\
+    2021222324252627282930313233343536373839\
+    4041424344454647484950515253545556575859\
+    6061626364656667686970717273747576777879\
+    8081828384858687888990919293949596979899";
+
+/// Write `body` plus a NUL terminator into `s` when `maxlen`/`slen` truncate or trigger fortify.
+#[cold]
+#[inline(never)]
+fn write_terminated_rest(s: usize, maxlen: usize, slen: usize, body: &[u8]) {
+    if maxlen == 0 {
+        return;
+    }
+    let k = maxlen.wrapping_sub(1).min(body.len());
+    if k >= slen {
+        crate::ret::chk_fail();
+    }
+    conv::with_out_bytes(s, k.wrapping_add(1), |dst| {
+        if let Some((nul, head)) = dst.split_last_mut() {
+            if let Some(src) = body.get(..k)
+                && head.len() == k
+            {
+                niji::mem::copy(head, src);
+            }
+            *nul = 0;
+        }
+    });
+}
+
+/// Write `body` and trailing NUL in one `with_out_bytes` copy when it fits before `maxlen` and `slen`.
+#[inline(always)]
+fn write_terminated(s: usize, maxlen: usize, slen: usize, body: &[u8]) {
+    let len = body.len();
+    let fits_nul = len < maxlen && len < slen;
+    if fits_nul {
+        conv::with_out_bytes(s, len.wrapping_add(1), |dst| {
+            if let Some((nul, head)) = dst.split_last_mut() {
+                if niji::mem::copy_small(head, body).is_none() && head.len() == len {
+                    head.copy_from_slice(body);
+                }
+                *nul = 0;
+            }
+        });
+    } else {
+        write_terminated_rest(s, maxlen, slen, body);
+    }
+}
+
+/// Bare `%s` formatting for [`vsnprintf`]: copies the string and trailing NUL in one pass.
+#[inline(always)]
+fn vsnprintf_s(s: usize, maxlen: usize, slen: usize, ap: usize) -> KResult<usize> {
+    let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
+    conv::with_scope(|scope| {
+        let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
+        write_terminated(s, maxlen, slen, body);
+        if body.len() > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
+        }
+        Ok(body.len())
+    })
+}
+
+/// Format a bare plain integer conversion (`%d`/`%i`/`%u`/`%x`/`%X`, optional `l`) into `buf[..23]`
+/// with `buf[23] == 0`, returning the start offset of the digits (or `None` for any other format).
+#[inline(always)]
+fn format_bare_int_raw(raw: u64, fmt: &[u8], buf: &mut [u8; 24]) -> Option<usize> {
+    let (letter, wide) = match fmt {
+        [b'%', l @ (b'd' | b'i' | b'u' | b'x' | b'X')] => (*l, false),
+        [b'%', b'l', l @ (b'd' | b'i' | b'u' | b'x' | b'X')] => (*l, true),
+        _ => return None,
+    };
+    let mut i = 23usize;
+    if let Some(nul) = buf.get_mut(i) {
+        *nul = 0;
+    }
+    let mut put = |b: u8| {
+        i = i.wrapping_sub(1);
+        if let Some(d) = buf.get_mut(i) {
+            *d = b;
+        }
+    };
+    if matches!(letter, b'x' | b'X') {
+        let digits: &[u8; 16] = if letter == b'x' { b"0123456789abcdef" } else { b"0123456789ABCDEF" };
+        let mut v = if wide { raw } else { raw & 0xFFFF_FFFF };
+        loop {
+            put(digits.get(usize::try_from(v & 0xF).unwrap_or(0)).copied().unwrap_or(b'0'));
+            v >>= 4;
+            if v == 0 {
+                break;
+            }
+        }
+        return Some(i);
+    }
+    let (mut v, neg) = if letter == b'u' {
+        (if wide { raw } else { raw & 0xFFFF_FFFF }, false)
+    } else if wide {
+        let sv = i64::from_ne_bytes(raw.to_ne_bytes());
+        (sv.unsigned_abs(), sv < 0)
+    } else {
+        let sv = i32::from_ne_bytes(u32::try_from(raw & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes());
+        (u64::from(sv.unsigned_abs()), sv < 0)
+    };
+    while v >= 100 {
+        let r = usize::try_from(v % 100).unwrap_or(0).wrapping_mul(2);
+        v /= 100;
+        put(BARE_DIGIT_PAIRS.get(r.wrapping_add(1)).copied().unwrap_or(b'0'));
+        put(BARE_DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+    }
+    if v >= 10 {
+        let r = usize::try_from(v).unwrap_or(0).wrapping_mul(2);
+        put(BARE_DIGIT_PAIRS.get(r.wrapping_add(1)).copied().unwrap_or(b'0'));
+        put(BARE_DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+    } else {
+        put(b'0'.wrapping_add(u8::try_from(v).unwrap_or(0)));
+    }
+    if neg {
+        put(b'-');
+    }
+    Some(i)
+}
+
+/// Bare plain integer formatting for [`vsnprintf`] (`%d`, `%ld`, `%u`, `%lu`, `%x`, `%lx`, etc.)
+/// without `format_planned`'s frame or a separate terminator write.
+#[inline(never)]
+fn vsnprintf_bare_int(s: usize, maxlen: usize, slen: usize, fmt: &[u8], ap: usize) -> Option<KResult<usize>> {
+    match fmt {
+        [b'%', b'd' | b'i' | b'u' | b'x' | b'X'] | [b'%', b'l', b'd' | b'i' | b'u' | b'x' | b'X'] => {}
+        _ => return None,
+    }
+    let raw = niji_abi::va::VaSource::int(&mut CVa(ap));
+    let mut buf = [0u8; 24];
+    let start = format_bare_int_raw(raw, fmt, &mut buf)?;
+    let len = 23usize.wrapping_sub(start);
+    if len < maxlen && len < slen {
+        let with_nul = buf.get(start..24).unwrap_or(&[]);
+        conv::with_out_bytes(s, len.wrapping_add(1), |dst| {
+            let _ = niji::mem::copy_small(dst, with_nul);
+        });
+    } else {
+        write_terminated_rest(s, maxlen, slen, buf.get(start..23).unwrap_or(&[]));
+    }
+    Some(Ok(len))
+}
+
 /// `vsnprintf(s, maxlen, fmt, ap)` and `vsprintf` (`maxlen` `usize::MAX`); `slen` is the
 /// fortified destination size (`usize::MAX`: none). The full length is returned.
 ///
@@ -1382,12 +1615,19 @@ impl ToBuffer<'_> {
 #[inline(always)]
 pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
+    if fmt.first() == Some(&b'%') && fmt.len() <= 3 && !reg::active() {
+        if fmt == b"%s" {
+            return vsnprintf_s(s, maxlen, slen, ap);
+        }
+        if let Some(r) = vsnprintf_bare_int(s, maxlen, slen, fmt, ap) {
+            return r;
+        }
+    }
     let (r, pos) = conv::with_brand(|brand| {
-        let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0, _brand: brand };
-        // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
-        // stayed a function of its own between the entry and `format_planned` (15 instructions per
-        // `snprintf("%d")`).
-        let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
+        let mut out = ToBuffer::new(s, maxlen, slen, brand);
+        // The dispatcher itself, not [`format`]: `b"%s"` was already handled above, so `Simple`
+        // skips re-checking it and goes straight to `format_planned`.
+        let r = format_routed(fmt, flag, ap, pf::Planned::Simple, None, &mut out);
         (r, out.pos)
     });
     // The output so far is terminated, on an error too.
@@ -1687,5 +1927,82 @@ mod tests {
         assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x2000)), 0);
         assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x3010)), 0);
         assert_eq!(dso_read_only(&info, size_of_val(&info), 0x1010), 0);
+    }
+
+    /// s12_6_c_1: `ToBuffer`'s precomputed limit, `write_terminated`, `format_bare_int_raw`, and
+    /// `StreamWindow` preserve exact output, truncation, and NUL-termination semantics.
+    #[test]
+    fn to_buffer_limit_and_bare_format_helpers() {
+        let mut raw_buf = [0u8; 24];
+        let fmt_int = |raw: u64, fmt: &[u8], b: &mut [u8; 24]| -> &[u8] {
+            let start = format_bare_int_raw(raw, fmt, b).unwrap_or(23);
+            b.get(start..23).unwrap_or(&[])
+        };
+        assert_eq!(fmt_int(0, b"%d", &mut raw_buf), b"0");
+        assert_eq!(fmt_int(u64::from_ne_bytes((-1i64).to_ne_bytes()), b"%d", &mut raw_buf), b"-1");
+        assert_eq!(fmt_int(u64::from(u32::from_ne_bytes(i32::MIN.to_ne_bytes())), b"%d", &mut raw_buf), b"-2147483648");
+        assert_eq!(fmt_int(u64::from_ne_bytes(i64::MIN.to_ne_bytes()), b"%ld", &mut raw_buf), b"-9223372036854775808");
+        assert_eq!(fmt_int(1_234_567_890_123, b"%ld", &mut raw_buf), b"1234567890123");
+        assert_eq!(fmt_int(0xdead_beef, b"%x", &mut raw_buf), b"deadbeef");
+        assert_eq!(fmt_int(0xdead_beef, b"%X", &mut raw_buf), b"DEADBEEF");
+        assert_eq!(fmt_int(0x1_0000_0007, b"%u", &mut raw_buf), b"7");
+        assert_eq!(fmt_int(0x1_0000_0007, b"%lu", &mut raw_buf), b"4294967303");
+        assert_eq!(format_bare_int_raw(1, b"%5d", &mut raw_buf), None);
+
+        // `write_terminated`: exact-length fit vs exact-maxlen truncation (`len == maxlen`).
+        let mut dst = [b'Z'; 8];
+        let dst_addr = dst.as_mut_ptr().expose_provenance();
+        write_terminated(dst_addr, 4, usize::MAX, b"abcd");
+        assert_eq!(dst.get(..4), Some(&b"abc "[..]), "exact maxlen must truncate and NUL-terminate");
+        assert_eq!(dst.get(4), Some(&b'Z'), "exact maxlen must not write past maxlen");
+
+        let mut dst0 = [b'Q'; 4];
+        write_terminated(dst0.as_mut_ptr().expose_provenance(), 0, 0, b"abcd");
+        assert_eq!(dst0, [b'Q'; 4], "maxlen 0 writes nothing");
+
+        // `ToBuffer` precomputed limit keeps room for the NUL terminator.
+        let mut tb_dst = [b'X'; 8];
+        let tb_addr = tb_dst.as_mut_ptr().expose_provenance();
+        let pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(tb_addr, 4, usize::MAX, brand);
+            out.put(b"ab");
+            out.put(b"cd");
+            out.pos
+        });
+        assert_eq!(pos, 3, "to_buffer truncates at maxlen - 1");
+        assert_eq!(tb_dst.get(..4), Some(&b"abcX"[..]), "to_buffer truncates without overwriting terminator slot");
+
+        // `StreamWindow::open` rejects wide-oriented (`mode >= 0`) and non-writing streams.
+        struct SinkBack;
+        impl niji::stream::Backing for SinkBack {
+            fn read(&mut self, _: &mut [u8]) -> KResult<usize> { Ok(0) }
+            fn write(&mut self, b: &[u8]) -> KResult<usize> { Ok(b.len()) }
+            fn seek(&mut self, _: i64, _: niji::stream::Whence) -> KResult<u64> { Err(Errno::ESPIPE) }
+        }
+        let file: [AtomicUsize; sc::FILE_WORDS] = [const { AtomicUsize::new(0) }; sc::FILE_WORDS];
+        let mut backing = [0u8; 32];
+        let mut state = niji::stream::State::new(false, true, false, niji::stream::Policy::Full);
+        let _ = state.write(&mut backing, &mut SinkBack, b"a");
+        let base = backing.as_mut_ptr().expose_provenance();
+        let ext = sc::Ext {
+            state,
+            kind: sc::Kind::Fd(1),
+            buf: base,
+            buf_len: backing.len(),
+            open: true,
+            ..sc::Ext::default()
+        };
+        if let Some(w) = file.get(sc::word::WRITE_PTR) {
+            w.store(base.wrapping_add(9), Relaxed);
+        }
+        if let Some(m) = file.get(sc::word::MODE) {
+            m.store(0, Relaxed);
+        }
+        assert_eq!(StreamWindow::open(&file, &ext).buf, 0, "undecided orientation stays closed");
+        if let Some(m) = file.get(sc::word::MODE) {
+            m.store(usize::try_from(u32::from_ne_bytes((-1i32).to_ne_bytes())).unwrap_or(0), Relaxed);
+        }
+        let w = StreamWindow::open(&file, &ext);
+        assert_eq!((w.buf, w.at, w.end), (base, 9, 32));
     }
 }

@@ -443,14 +443,90 @@ pub extern "C" fn __wcsftime_l(s: *mut wchar_t, max: size_t, fmt: *const wchar_t
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strptime(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s and fmt are strings (§23.7).
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::current())))
+    let (text, fmt) = unsafe { (strz::byte_text(s), strz::strz(fmt)) };
+    ret::ptr(ret::size0(strptime_entry(conv::addr(s), text, fmt, tm, None)))
 }}
 
 export! { "GLIBC_2.3.2";
 pub extern "C" fn strptime_l(s: *const c_char, fmt: *const c_char, tm: Option<&mut struct_tm>, loc: locale_t) -> *mut c_char {
     // UNSAFE(slice) SAFETY: as strptime.
-    ret::ptr(ret::size0(timefmt::strptime(conv::addr(s), unsafe { strz::byte_text(s) }, unsafe { strz::strz(fmt) }, tm, locale::of(conv::addr(loc)))))
+    let (text, fmt) = unsafe { (strz::byte_text(s), strz::strz(fmt)) };
+    ret::ptr(ret::size0(strptime_entry(conv::addr(s), text, fmt, tm, Some(conv::addr(loc)))))
 }}
+
+/// Parse `text` by `fmt` into `tm`, taking the locale-independent numeric path first and falling
+/// back to [`timefmt::strptime`] only for locale-dependent or modified directives.
+#[inline(always)]
+fn strptime_entry(
+    base: usize,
+    text: KResult<strz::ZText<'_, u8>>,
+    fmt: KResult<&[u8]>,
+    tm: Option<&mut struct_tm>,
+    loc: Option<usize>,
+) -> KResult<usize> {
+    use niji::time::parse;
+    let (text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
+    let mut text = text.first_window();
+    match parse::parse_numeric(&mut text, fmt) {
+        parse::NumericOutcome::Matched(n, f) => {
+            apply_numeric(tm, &f);
+            Ok(base.saturating_add(n))
+        }
+        parse::NumericOutcome::Mismatch => Ok(0),
+        parse::NumericOutcome::NeedsLocale => strptime_fallback(base, text, fmt, tm, loc),
+    }
+}
+
+/// Store the fields present in `f` into `tm`.
+#[inline(always)]
+fn apply_numeric(tm: &mut struct_tm, f: &niji::time::parse::NumericFields) {
+    use niji::time::parse;
+    let m = f.mask;
+    if m & parse::F_SEC != 0 {
+        tm.tm_sec = f.sec;
+    }
+    if m & parse::F_MIN != 0 {
+        tm.tm_min = f.min;
+    }
+    if m & parse::F_HOUR != 0 {
+        tm.tm_hour = f.hour;
+    }
+    if m & parse::F_MDAY != 0 {
+        tm.tm_mday = f.mday;
+    }
+    if m & parse::F_MON != 0 {
+        tm.tm_mon = f.mon;
+    }
+    if m & parse::F_YEAR != 0 {
+        tm.tm_year = f.year;
+    }
+    if m & parse::F_WDAY != 0 {
+        tm.tm_wday = f.wday;
+    }
+    if m & parse::F_YDAY != 0 {
+        tm.tm_yday = f.yday;
+    }
+    if m & parse::F_GMTOFF != 0 {
+        tm.tm_gmtoff = f.gmtoff;
+    }
+}
+
+/// Cold locale-aware `strptime` fallback for formats [`niji::time::parse::parse_numeric`] declines.
+#[cold]
+#[inline(never)]
+fn strptime_fallback(
+    base: usize,
+    text: strz::ZText<'_, u8>,
+    fmt: &[u8],
+    tm: &mut struct_tm,
+    loc: Option<usize>,
+) -> KResult<usize> {
+    let l = match loc {
+        Some(addr) => locale::of(addr),
+        None => locale::current(),
+    };
+    timefmt::strptime(base, Ok(text), Ok(fmt), Some(tm), l)
+}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn getdate(s: *const c_char) -> *mut struct_tm {

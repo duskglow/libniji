@@ -94,8 +94,13 @@ impl Fields {
 }
 
 /// Whether `year` has a February 29.
+#[inline]
 pub const fn is_leap(year: i64) -> bool {
-    year.rem_euclid(4) == 0 && (year.rem_euclid(100) != 0 || year.rem_euclid(400) == 0)
+    if year & 3 != 0 {
+        return false;
+    }
+    let u = year.unsigned_abs();
+    !u.is_multiple_of(100) || u.is_multiple_of(400)
 }
 
 /// 365 or 366.
@@ -142,6 +147,19 @@ pub fn days_from_civil(year: i128, month: i128, day: i128) -> i128 {
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * ERA_DAYS + doe - EPOCH_SHIFT
+}
+
+/// Days from 1970-01-01 to `year-01-01` (`year` in `1..=1_000_000_000_000` uses one division by
+/// 100 instead of era arithmetic).
+#[inline]
+pub(crate) fn jan1_days64(year: i64) -> i64 {
+    if (1..=1_000_000_000_000).contains(&year) {
+        let y = year - 1;
+        let c = y / 100;
+        y * 365 + (y >> 2) - c + (c >> 2) - 719_162
+    } else {
+        days_from_civil64(year, 1, 1)
+    }
 }
 
 /// [`days_from_civil`] in 64-bit arithmetic: `year` and `day` below 2^40, `month` 1–12.
@@ -384,5 +402,23 @@ mod tests {
         assert_eq!(dysize(2100), 365);
         assert_eq!(dysize(2000), 366);
         assert_eq!(difftime(0, i64::MAX), -9.223_372_036_854_776e18);
+    }
+
+    /// no spec clause: `is_leap` and `jan1_days64` match era arithmetic across century, leap,
+    /// negative, and extreme years.
+    #[test]
+    fn leap_and_jan1_match_era_arithmetic() {
+        for y in -1000i64..=2500 {
+            let expected_leap = y.rem_euclid(4) == 0 && (y.rem_euclid(100) != 0 || y.rem_euclid(400) == 0);
+            assert_eq!(is_leap(y), expected_leap, "year {y}");
+            assert_eq!(jan1_days64(y), days_from_civil64(y, 1, 1), "jan1 year {y}");
+        }
+        for y in [i64::MIN, i64::MIN + 1, -1_000_000, 1_000_000, 1_000_000_000_000] {
+            let expected_leap = y.rem_euclid(4) == 0 && (y.rem_euclid(100) != 0 || y.rem_euclid(400) == 0);
+            assert_eq!(is_leap(y), expected_leap, "extreme year {y}");
+            if y.unsigned_abs() < FAST {
+                assert_eq!(jan1_days64(y), days_from_civil64(y, 1, 1), "extreme jan1 {y}");
+            }
+        }
     }
 }
