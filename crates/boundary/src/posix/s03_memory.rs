@@ -7,12 +7,10 @@
 //! inert data (D-3.5); `M_PERTURB`, `mcheck` and `mtrace` have the semantics glibc provides with
 //! `libc_malloc_debug.so`, here in the C library itself (D-3.5).
 
-use niji_rt::cap::Alloc;
 use niji_abi::ctypes::{c_int, c_void, size_t};
 use niji_abi::layout::{struct_mallinfo, struct_mallinfo2, struct_obstack, FILE};
 use niji_legacy::malloc_compat;
 use niji_legacy::obstack;
-use niji_rt::heap::{Fit, Held};
 
 use crate::caller_alloc;
 use crate::conv;
@@ -49,43 +47,22 @@ pub extern "C" fn cfree(p: *mut c_void) {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(heap::grant(), k, n))
+    heap::calloc_entry(heap::grant(), k, n)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_calloc(k: size_t, n: size_t) -> *mut c_void {
-    ret::null(heap::c_calloc(heap::grant(), k, n))
+    heap::calloc_entry(heap::grant(), k, n)
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn realloc(p: *mut c_void, n: size_t) -> *mut c_void {
-    match heap::c_realloc_fit(conv::addr(p), n) {
-        Fit::Same(_) => p,
-        Fit::Held(h) => realloc_held(heap::grant(), p, n, h),
-        Fit::Other => realloc_general(heap::grant(), p, n),
-    }
+    heap::realloc_entry(heap::grant(), p, n)
 }}
-
-/// `realloc` of a block the in-place test found and that moves (not looked
-/// up again).
-#[inline(never)]
-fn realloc_held(al: Alloc<'_>, p: *mut c_void, n: size_t, h: Held) -> *mut c_void {
-    ret::null(heap::checked("realloc", heap::c_realloc_held(al, conv::addr(p), n, h)))
-}
-
-/// `realloc` past the in-place test: `NULL`, size 0, debugging, large blocks and misuse.
-#[inline(never)]
-fn realloc_general(al: Alloc<'_>, p: *mut c_void, n: size_t) -> *mut c_void {
-    ret::null(heap::checked("realloc", heap::c_realloc(al, conv::addr(p), n)))
-}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __libc_realloc(p: *mut c_void, n: size_t) -> *mut c_void {
-    match heap::c_realloc_fit(conv::addr(p), n) {
-        Fit::Same(_) => p,
-        Fit::Held(h) => realloc_held(heap::grant(), p, n, h),
-        Fit::Other => realloc_general(heap::grant(), p, n),
-    }
+    heap::realloc_entry(heap::grant(), p, n)
 }}
 
 export! { "GLIBC_2.26";

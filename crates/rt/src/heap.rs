@@ -387,13 +387,13 @@ const C_LARGE: usize = C_CLASS + NCLASSES * CLASS_WORDS;
 const CACHE_WORDS: usize = 496;
 /// The free fast path's slab hints: a small table, indexed by the slab's address
 /// bits above `SLAB_SHIFT`, of slabs that are the current slab of their class: base | class, 0
-/// for none. Every allocation from a current slab records it; `refill` removes a class's entry
-/// before its slab stops being current, so an entry always names a current slab and a free
-/// inside it needs no lookup. (One word, the latest slab only, missed every free of a block of
-/// another class than the latest allocation's.) 32 entries (D-3.26): with eight classes per
-/// doubling to 1024 a mixed-size batch keeps more current slabs than 16 entries hold apart
-/// (`lifo_batch64`: 17 classes before, 20 after; 8937 instructions per batch with 16, 8214 with
-/// 32, Zen 1 build host).
+/// for none. `make_current_at` records a slab on adoption, `free_seg`/`free_slow_cached` refresh
+/// a colliding slot on a current-slab miss, and `retire_slab` removes a class's entry before its
+/// slab stops being current, so an entry always names a current slab and a free inside it needs
+/// no lookup (and `alloc_hint` avoids a per-allocation store-to-load stall on the slot).
+/// 32 entries (D-3.26): with eight classes per doubling to 1024 a mixed-size batch keeps more
+/// current slabs than 16 entries hold apart (`lifo_batch64`: 17 classes before, 20 after; 8937
+/// instructions per batch with 16, 8214 with 32, Zen 1 build host).
 const C_SLABS: usize = C_LARGE + 2 * LARGE_KEEP;
 const SLAB_HINTS: usize = 32;
 /// The largest size `resize`'s fused path and growth forecast serve.
@@ -485,20 +485,20 @@ const HALF_BELOW: [u64; 64] = {
     t
 };
 
-const FREE_VIEW: [[u64; 3]; 64] = {
-    let mut t = [[0u64; 3]; 64];
+const FREE_VIEW: [(u64, u32, u32); 64] = {
+    let mut t = [(0u64, 0u32, 0u32); 64];
     let mut i = 0;
     while i < NCLASSES {
-        // A const context: `as` is the only conversion there; both fit in 64 bits.
-        #[allow(clippy::as_conversions)]
+        // A const context: `as` is the only conversion there; classes and block counts fit in u32.
+        #[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
         {
-            t[i] = [CLASSES[i] as u64, MAGIC[i], (SLAB / CLASSES[i]) as u64];
+            t[i] = (MAGIC[i], CLASSES[i] as u32, (SLAB / CLASSES[i]) as u32);
         }
         i += 1;
     }
     t
 };
-const _: () = assert!(CLASSES.len() <= 64);
+const _: () = assert!(CLASSES.len() <= 64 && size_of::<(u64, u32, u32)>() == 16);
 
 /// A block handed out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -877,9 +877,11 @@ impl Cache<'_> {
     /// mallocs (gawk's regex sets, two slow mallocs per input line), found the hint word and the
     /// lowest word full while a higher one had the freed blocks.
     #[inline(always)]
-    fn freed_into(&self, c: usize, j: usize) {
-        self.set_class(c, K_HINT, w64(j));
-        self.set_class(c, K_FREE, self.class(c, K_FREE) | 1u64 << ((j >> GROUP_SHIFT) & 63));
+    fn freed_into(&self, c: usize, j: usize, was_full: bool) {
+        let j64 = w64(j);
+        if self.class(c, K_HINT) != j64 { self.set_class(c, K_HINT, j64); }
+        if was_full { self.set_class(c, K_FREE, self.class(c, K_FREE) | 1u64 << ((j >> GROUP_SHIFT) & 63)); }
+        debug_assert!(self.class(c, K_FREE) & (1u64 << ((j >> GROUP_SHIFT) & 63)) != 0);
     }
     /// Every group of the current slab of class `c` may have a free block again (a new current
     /// slab, or collected remote frees): the search restarts at word 0, so the lowest free block
@@ -1145,6 +1147,7 @@ impl Heap {
     }
 
     /// Slab `slab`'s head line without reading `R_BITS` or forming bitmap views.
+    // TIER(Heap::record): head-only lookup avoiding R_BITS and bitmap slice construction on churn paths.
     #[inline]
     fn head_of<'p, P: Pages>(&self, pages: &'p P, slab: u64) -> &'p [AtomicU64] {
         let (seg, i) = (uz(slab / w64(SLABS)), uz(slab % w64(SLABS)));
@@ -1963,6 +1966,7 @@ impl Heap {
         k.set_class(c, K_CUR, s + 1);
         k.set_class(c, K_REC, w64(base + bits_off(w)));
         k.set_class(c, K_BASE, w64(slab_base));
+        k.set(slab_hint(slab_base), w64(slab_base) | w64(c));
         if k.class(c, K_REUSE) & !(SLAB64 - 1) == w64(slab_base) {
             k.set_class(c, K_REUSE, 0);
         }
@@ -2041,10 +2045,10 @@ impl Heap {
         let within = addr - base - META;
         let si = within >> SLAB_SHIFT;
         let head = pages.words(base + HEADS + si * HEAD_WORDS * 8, HEAD_WORDS);
-        let [csize, magic, n] = FREE_VIEW[c & 63];
+        let (magic, csize, n) = FREE_VIEW[c & 63];
         let rel = w64(within & (SLAB - 1));
         let q = (rel * magic) >> 40;
-        if q >= n {
+        if q >= u64::from(n) {
             return None;
         }
         let ra = base + bits_off(head[R_BITS].load(Relaxed));
@@ -2058,8 +2062,8 @@ impl Heap {
         r.local[j].store(v | b, Relaxed);
         let uw = head[R_USED].load(Relaxed);
         let used = (uw & USED_MASK) + 1;
-        head[R_USED].store(if used == n { used } else { (uw & !USED_MASK) | used }, Relaxed);
-        Some(Block { addr, usable: uz(csize), zeroed: false })
+        head[R_USED].store(if used == u64::from(n) { used } else { (uw & !USED_MASK) | used }, Relaxed);
+        Some(Block { addr, usable: uz(u64::from(csize)), zeroed: false })
     }
 
     /// Ensure a slab referenced only by `K_REUSE` is listed on `K_PARTIAL` before parking.
@@ -2143,12 +2147,10 @@ impl Heap {
         let (j, v) = k.free_word(c, m, local)?;
         let b = (!v).trailing_zeros();
         let j = j & (BITMAP_WORDS - 1);
-        local[j].store(v | (1u64 << b), Relaxed);
+        local[j].store(v | v.wrapping_add(1), Relaxed);
         k.set_class(c, K_HINT, w64(j));
         let i = j * 64 + uz(u64::from(b));
-        let base = k.class(c, K_BASE);
-        k.set(slab_hint(uz(base)), base | w64(c));
-        Some(Block { addr: uz(base) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
+        Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
     }
 
     /// Count live bits in a partially full current slab when retiring it.
@@ -2199,6 +2201,7 @@ impl Heap {
             head[R_USED].store(Self::pack_used(w64(used), free, c), Relaxed);
         }
         k.set_class(c, K_CUR, 0);
+        k.set_class(c, K_REC, 0);
     }
 
     /// Each empty current slab of parked cache `k`, in class order, stays current if its touched
@@ -2494,6 +2497,7 @@ impl Heap {
         }
     }
 
+    // TIER(Heap::list): partial-list insertion reusing an already-resolved slab head.
     #[inline(never)]
     fn list_head<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, head_words: &[AtomicU64]) {
         let word = k.class(c, K_PARTIAL);
@@ -2600,26 +2604,17 @@ impl Heap {
     /// re-tests its discriminant, adding about a tenth of a warm alloc/free pair.
     #[inline(always)]
     fn alloc_hint<'p, P: Pages>(pages: &'p P, k: &Cache<'p>, c: usize) -> Option<Block> {
-        if k.class(c, K_CUR) == 0 {
-            return None;
-        }
-        let r = Self::record_words(pages, uz(k.class(c, K_REC)))?;
+        let rec = uz(k.class(c, K_REC));
+        if rec == 0 { return None; }
+        let local = pages.words(rec, BITMAP_WORDS).first_chunk::<BITMAP_WORDS>()?;
         // A valid hint is a bitmap word index; the mask only keeps a corrupt one in the bitmap.
         let j = uz(k.class(c, K_HINT)) & (BITMAP_WORDS - 1);
-        let v = r.local[j].load(Relaxed);
-        if v == u64::MAX {
-            // The hint word is full: `alloc_group` (malloc) or the slow path takes the lowest
-            // free block of the groups that may have one (D-3.16). Not here: inlined, the group
-            // loop made `malloc` save a register on every call (tar -c +0.4%); out of line, the
-            // call did too (+0.7%).
-            return None;
-        }
-        let b = (!v).trailing_zeros();
-        r.local[j].store(v | (1u64 << b), Relaxed);
-        let i = j * 64 + uz(u64::from(b));
-        let base = k.class(c, K_BASE);
-        k.set(slab_hint(uz(base)), base | w64(c));
-        Some(Block { addr: uz(base) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
+        let v = local[j].load(Relaxed);
+        if v == u64::MAX { return None; }
+        // Setting the lowest clear bit via `v | (v + 1)` avoids waiting for `bsf(~v)` before storing.
+        local[j].store(v | v.wrapping_add(1), Relaxed);
+        let i = j * 64 + uz(u64::from((!v).trailing_zeros()));
+        Some(Block { addr: uz(k.class(c, K_BASE)) + i * CLASSES[c], usable: CLASSES[c], zeroed: false })
     }
 
     /// Allocate a *secure* block (D-X.11): `size` bytes aligned to `align` (a power of two), in
@@ -2644,6 +2639,7 @@ impl Heap {
     }
 
     /// [`Heap::alloc_slow`] using an already-read calling-thread cache address (`0` if none yet).
+    // TIER(Heap::alloc_slow): slow-path allocation reusing the caller's thread-cache word.
     #[inline(never)]
     pub fn alloc_slow_cached<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize, cache_addr: usize) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
@@ -2749,17 +2745,12 @@ impl Heap {
         if let Some(k) = Self::own_cache(pages) {
             // A slab hint: a current slab of the cache, its class known.
             let last = k.get(slab_hint(addr));
-            let off = w64(addr).wrapping_sub(last & !(SLAB64 - 1));
-            if last != 0 && off < SLAB64 {
+            if last != 0 && (w64(addr) ^ last) < SLAB64 {
                 let c = uz(last & 63);
-                // A valid hint names a class; the test (instead of the cache words' bounds checks
-                // and their panic call) keeps the fast path free of a stack frame.
-                if c >= CLASSES.len() {
-                    return false;
-                }
-                let [size, magic, n] = FREE_VIEW[c];
+                let off = w64(addr & (SLAB - 1));
+                let (magic, size, n) = FREE_VIEW[c];
                 let q = (off * magic) >> 40;
-                if q * size == off && q < n {
+                if q < u64::from(n) && q * u64::from(size) == off && c < CLASSES.len() {
                     let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) else { return false };
                     let (j, b) = bit(uz(q));
                     // `q < n` keeps `j` in the bitmap; the mask lets the compiler see it.
@@ -2769,7 +2760,7 @@ impl Heap {
                     // ever reached a slab of this cache.
                     if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) {
                         r.local[j].store(v & !b, Relaxed);
-                        k.freed_into(c, j);
+                        k.freed_into(c, j, v == u64::MAX);
                         return true;
                     }
                 }
@@ -2796,7 +2787,8 @@ impl Heap {
                 let v = r.local[j].load(Relaxed);
                 if v & b != 0 && !(k.remote_any() && r.remote_has(j, b)) {
                     r.local[j].store(v & !b, Relaxed);
-                    k.freed_into(c, j);
+                    k.set(slab_hint(addr), w64(addr & !(SLAB - 1)) | w64(c));
+                    k.freed_into(c, j, v == u64::MAX);
                     return true;
                 }
             }
@@ -2812,6 +2804,7 @@ impl Heap {
     }
 
     /// [`Heap::free_slow`] using an already-read calling-thread cache address (`0` if none yet).
+    // TIER(Heap::free_slow): slow-path release reusing the caller's thread-cache word.
     #[inline(never)]
     pub fn free_slow_cached<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, cache_addr: usize) -> Result<(), Misuse> {
         let Some((idx, base)) = self.find_seg(pages, addr) else {
@@ -2852,7 +2845,8 @@ impl Heap {
             }
             local[j].store(v & !b, Relaxed);
             if k.class(c, K_CUR) == s + 1 {
-                k.freed_into(c, j);
+                k.set(slab_hint(addr), w64(addr & !(SLAB - 1)) | w64(c));
+                k.freed_into(c, j, v == u64::MAX);
                 return Ok(());
             }
             let uw = head[R_USED].load(Relaxed);
@@ -2992,14 +2986,14 @@ impl Heap {
         }
         let Some(k) = Self::own_cache(pages) else { return Fit::Other };
         let last = k.get(slab_hint(addr));
-        let off = w64(addr).wrapping_sub(last & !(SLAB64 - 1));
-        if last == 0 || off >= SLAB64 {
+        if last == 0 || (w64(addr) ^ last) >= SLAB64 {
             return Fit::Other;
         }
         let c = uz(last & 63);
-        let [csize, magic, n] = FREE_VIEW[c];
+        let off = w64(addr & (SLAB - 1));
+        let (magic, csize, n) = FREE_VIEW[c];
         let q = (off * magic) >> 40;
-        if q * csize != off || q >= n {
+        if q >= u64::from(n) || q * u64::from(csize) != off || c >= CLASSES.len() {
             return Fit::Other;
         }
         let Some(r) = Self::record_words(pages, uz(k.class(c, K_REC))) else { return Fit::Other };
@@ -3010,7 +3004,7 @@ impl Heap {
         if r.local[j].load(Relaxed) & b == 0 || (k.remote_any() && r.remote_has(j, b)) {
             return Fit::Other;
         }
-        let usable = uz(csize);
+        let usable = uz(u64::from(csize));
         // Up to the cap, `HALF_BELOW` is `keeps_in_place`'s rule (its slack is 2 for these
         // sizes: a class four times the need is above `MID_GROWTH * MID_FORECAST`, whose lower
         // bound is above the cap). `c` came from the masked hint: a padding entry has no blocks,
@@ -3035,7 +3029,7 @@ impl Heap {
             let (j, b) = bit(h.q);
             let j = j & (BITMAP_WORDS - 1);
             let word = &r.local[j];
-            let usable = uz(FREE_VIEW[c][0]);
+            let usable = uz(u64::from(FREE_VIEW[c].1));
             let target = Self::move_target(usable, size);
             // `target <= FORECAST_CAP`: the table's class (at most 31, so the mask is the
             // identity and spares the cache words' bounds checks); above it, the general rule.
@@ -3044,7 +3038,7 @@ impl Heap {
                 copy(addr, new.addr, usable.min(size));
                 let v = word.load(Relaxed);
                 word.store(v & !b, Relaxed);
-                k.freed_into(c, j);
+                k.freed_into(c, j, v == u64::MAX);
                 return Ok(Some(new));
             }
         }
