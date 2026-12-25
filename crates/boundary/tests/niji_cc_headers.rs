@@ -440,3 +440,78 @@ fn nameser_compat_names_are_enumerators_that_leave_program_identifiers_alone() {
     let o = Command::new(dir.join("own")).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&o.stdout), "ok 8\n", "the owner's probe on libniji's headers");
 }
+
+#[test]
+fn assert_h_reinclude_under_hidden_visibility_keeps_default_linkage() {
+    // Trace: no spec clause (C 7.2 re-evaluates assert and assert_perror against NDEBUG on each inclusion;
+    // guarding the extern failure declarations keeps default linkage when re-included under hidden visibility).
+    let dir = scratch("assert-vis");
+    let c_src = r#"#define _GNU_SOURCE
+#include <assert.h>
+
+#pragma GCC visibility push(hidden)
+#include <assert.h>
+void check_assert(int x) {
+    assert(x > 0);
+}
+void check_perror(int err) {
+    assert_perror(err);
+}
+#pragma GCC visibility pop
+"#;
+    let cc_src = r#"#include <cassert>
+
+#pragma GCC visibility push(hidden)
+#include <cassert>
+void check_cxx(int x) {
+    assert(x > 0);
+}
+#pragma GCC visibility pop
+"#;
+    let ndebug_src = r#"#include <assert.h>
+static int side = 0;
+#define NDEBUG
+#include <assert.h>
+static void disabled_check(void) {
+    assert(++side == 0);
+}
+#undef NDEBUG
+#include <assert.h>
+static void enabled_check(int x) {
+    assert(x > 0);
+}
+int main(void) {
+    disabled_check();
+    enabled_check(1);
+    return side == 0 ? 0 : 1;
+}
+"#;
+    std::fs::write(dir.join("vis.c"), c_src).unwrap();
+    std::fs::write(dir.join("vis.cc"), cc_src).unwrap();
+    std::fs::write(dir.join("ndebug.c"), ndebug_src).unwrap();
+
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+
+    ok(
+        &run(&niji, &dir, &[], &["-std=c11", "-fPIC", "-shared", "-o", "libvis.so", "vis.c"]),
+        "niji-cc -shared vis.c (re-included <assert.h> under hidden visibility)",
+    );
+    ok(
+        &run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-fPIC", "-c", "vis.cc", "-o", "visxx.o"]),
+        "niji-g++ -c vis.cc (re-included <cassert> under hidden visibility)",
+    );
+    ok(
+        &Command::new("g++").current_dir(&dir).args(["-shared", "visxx.o", "-o", "libvisxx.so"]).output().unwrap(),
+        "g++ -shared visxx.o (re-included <cassert> keeps default __assert_fail linkage)",
+    );
+    ok(
+        &run(&niji, &dir, &[], &["-std=c11", "-o", "ndebug", "ndebug.c"]),
+        "niji-cc ndebug.c (NDEBUG toggle across re-inclusions)",
+    );
+    let run_out = Command::new(dir.join("ndebug")).output().unwrap();
+    ok(&run_out, "ndebug executable must skip assert when NDEBUG is defined on re-inclusion");
+}
