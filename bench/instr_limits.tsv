@@ -109,7 +109,7 @@ AMD EPYC 7551 32-Core Processor	cbench_memref	strcmp_16_mix	57	libniji 54.7 vs g
 AMD EPYC 7551 32-Core Processor	cbench_memref	strcmp_64_mix	76	libniji 73.3 vs glibc 61.8; headroom 2%
 AMD EPYC 7551 32-Core Processor	cbench_memref	strlen_16_mix	29	libniji 26.4 vs glibc 28.4; headroom 2%
 AMD EPYC 7551 32-Core Processor	cbench_memref	strlen_64_mix	47	libniji 44.4 vs glibc 40.4; headroom 2%
-AMD EPYC 7551 32-Core Processor	cbench_memref	strnlen_16_mix	36	libniji 33.4 vs glibc 33.4; headroom 2%
+AMD EPYC 7551 32-Core Processor	cbench_memref	strnlen_16_mix	38	libniji 36.4 vs glibc 33.4; +1 macro-fused test+jcc cuts Zen 1 cycles 15.9 -> 14.8 (-7%) and strnlen_64 22.9 -> 14.8 (-35%); headroom 2%
 AMD EPYC 7551 32-Core Processor	cbench_memref	strnlen_64_mix	65	libniji 62.5 vs glibc 55.4; headroom 2%
 AMD EPYC 7551 32-Core Processor	cbench_memref	strstr_hit_64	263	libniji 257.6 vs glibc 157.5; headroom 2%
 AMD EPYC 7551 32-Core Processor	cbench_memref	strstr_miss_64	219	libniji 214.6 vs glibc 337.7; headroom 2%
