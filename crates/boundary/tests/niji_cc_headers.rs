@@ -443,6 +443,8 @@ fn nameser_compat_names_are_enumerators_that_leave_program_identifiers_alone() {
 
 #[test]
 fn assert_h_reinclude_under_hidden_visibility_keeps_default_linkage() {
+    // Trace: no spec clause (C 7.2 re-evaluates assert and assert_perror against NDEBUG on each inclusion;
+    // guarding the extern failure declarations keeps default linkage when re-included under hidden visibility).
     let dir = scratch("assert-vis");
     let c_src = r#"#define _GNU_SOURCE
 #include <assert.h>
