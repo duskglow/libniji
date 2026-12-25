@@ -1233,11 +1233,38 @@ fn calloc_general(k: usize, n: usize) -> *mut core::ffi::c_void {
     )
 }
 
+/// `realloc`'s entry point: `realloc(NULL, n)` tail-calls [`realloc_null`] (`malloc_entry`),
+/// in-place resize returns `p` without a frame, and moving or general cases tail-call
+/// [`realloc_held`] or [`realloc_general`].
+#[inline(always)]
+pub(crate) fn realloc_entry(a: Alloc<'_>, p: *mut core::ffi::c_void, n: usize) -> *mut core::ffi::c_void {
+    if p.is_null() {
+        return realloc_null(a, n);
+    }
+    match c_realloc_fit(crate::conv::addr(p), n) {
+        Fit::Same(_) => p,
+        Fit::Held(h) => realloc_held(a, p, n, h),
+        Fit::Other => realloc_general(a, p, n),
+    }
+}
+
 /// `realloc(NULL, n)` is `malloc(n)` (s3_1_c_3_1): takes `malloc`'s frameless fast path without
-/// entering `realloc_general`'s frame.
+/// entering [`realloc_general`]'s frame.
 #[inline(never)]
-pub(crate) fn realloc_null(a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
+fn realloc_null(a: Alloc<'_>, n: usize) -> *mut core::ffi::c_void {
     malloc_entry(a, n)
+}
+
+/// `realloc` of a block the in-place test found and that moves (not looked up again).
+#[inline(never)]
+fn realloc_held(al: Alloc<'_>, p: *mut core::ffi::c_void, n: usize, h: Held) -> *mut core::ffi::c_void {
+    crate::ret::null(checked("realloc", c_realloc_held(al, crate::conv::addr(p), n, h)))
+}
+
+/// `realloc` past the in-place test: size 0, debugging, large blocks and misuse.
+#[inline(never)]
+fn realloc_general(al: Alloc<'_>, p: *mut core::ffi::c_void, n: usize) -> *mut core::ffi::c_void {
+    crate::ret::null(checked("realloc", c_realloc(al, crate::conv::addr(p), n)))
 }
 
 /// `realloc`.
@@ -1260,7 +1287,7 @@ pub(crate) fn c_realloc(_a: Alloc<'_>, p: usize, n: usize) -> Result<KResult<usi
 /// found. Inlined into the export, so that the in-place case returns before the frame the rest
 /// needs. Not while debugging: [`Fit::Other`], the full path.
 #[inline(always)]
-pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
+fn c_realloc_fit(p: usize, n: usize) -> Fit {
     if p == 0 || DEBUG.active() {
         return Fit::Other;
     }
@@ -1271,7 +1298,7 @@ pub(crate) fn c_realloc_fit(p: usize, n: usize) -> Fit {
 /// (or by the general resize path on a miss; misuse is reported as `realloc` does). A held
 /// block comes only from [`c_realloc_fit`] with [`DEBUG`]'s word clear ([`OwnPages`]).
 #[inline(always)]
-pub(crate) fn c_realloc_held(_a: Alloc<'_>, p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
+fn c_realloc_held(_a: Alloc<'_>, p: usize, n: usize, h: Held) -> Result<KResult<usize>, Misuse> {
     Ok(KernelPages::with(|pages| HEAP.resize_held(A, &CSys, pages, p, n, h, copy_blocks))?.map(|b| b.addr).ok_or(Errno::ENOMEM))
 }
 
@@ -1390,7 +1417,7 @@ impl Caller {
 /// The functions that may stand between a C caller and the capture of its address: the entry
 /// points of the C family and the debugging paths below them.
 #[allow(clippy::as_conversions, clippy::fn_to_numeric_cast_any)] // a function's address is its pointer value
-fn entry_points() -> [usize; 28] {
+fn entry_points() -> [usize; 29] {
     use core::ffi::{c_int, c_void};
 
     use crate::native::heap as n;
@@ -1411,7 +1438,8 @@ fn entry_points() -> [usize; 28] {
     let mgen: fn(usize) -> *mut c_void = malloc_general;
     let cgen: fn(usize, usize) -> *mut c_void = calloc_general;
     let rnull: fn(Alloc<'static>, usize) -> *mut c_void = realloc_null;
-    let mut out = [0usize; 28];
+    let rgen: fn(Alloc<'static>, *mut c_void, usize) -> *mut c_void = realloc_general;
+    let mut out = [0usize; 29];
     let all = size
         .iter()
         .map(|&f| f as usize)
@@ -1427,6 +1455,7 @@ fn entry_points() -> [usize; 28] {
             mgen as usize,
             cgen as usize,
             rnull as usize,
+            rgen as usize,
         ]);
     for (slot, a) in out.iter_mut().zip(all) {
         *slot = a;

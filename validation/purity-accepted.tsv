@@ -5,9 +5,7 @@ file	func	kind	count
 crates/boundary/src/native/env.rs	niji_environ_contract	op:!=	1
 crates/boundary/src/posix/s02_diagnostics.rs	fmtmsg	kw:let	2
 crates/boundary/src/posix/s03_memory.rs	__libc_mallopt	kw:let	1
-crates/boundary/src/posix/s03_memory.rs	__libc_realloc	kw:match	1
 crates/boundary/src/posix/s03_memory.rs	mallopt	kw:let	1
-crates/boundary/src/posix/s03_memory.rs	realloc	kw:match	1
 crates/boundary/src/posix/s04_strings.rs	__memcmpeq	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	__memcpy_chk	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	__memmove_chk	unsafe:body	1
