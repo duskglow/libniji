@@ -2778,7 +2778,7 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
     for (c, &sz) in CLASSES.iter().enumerate() {
         let b = heap.alloc(a, &CSys, &pages, sz, ALIGN).unwrap();
         assert_eq!(b.usable, sz);
-        assert_eq!(b.addr % ALIGN, 0);
+        assert!(b.addr.is_multiple_of(ALIGN));
         // Ensure slab hint is fresh for this class even past 32 live classes.
         let p = b.addr;
         assert_eq!(Heap::fit(&pages, p, 0), niji_rt::heap::Fit::Other);
@@ -2798,8 +2798,8 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
         }
         let min_keep = if c == 0 {
             0
-        } else if sz > niji_rt::heap::MID_GROWTH * niji_rt::heap::MID_FORECAST {
-            CLASSES[c - 1] / niji_rt::heap::MID_GROWTH
+        } else if sz > MID_GROWTH * niji_rt::heap::MID_FORECAST {
+            CLASSES[c - 1] / MID_GROWTH
         } else {
             CLASSES[c - 1] / 2
         };
@@ -2811,9 +2811,9 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
         if sz < MAX_SMALL {
             assert!(matches!(Heap::fit(&pages, p, sz + 1), niji_rt::heap::Fit::Held(_)), "class {c}: sz + 1 moves");
         }
-        live.push((p, sz));
+        live.push(p);
     }
-    for (p, _) in live {
+    for p in live {
         heap.free(&CSys, &pages, p).unwrap();
     }
 
@@ -2821,7 +2821,7 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
     let heap2 = Heap::new();
     let pages2 = FakePages::new();
     let z = heap2.alloc(a, &CSys, &pages2, 0, ALIGN).unwrap();
-    assert_eq!(z.addr % ALIGN, 0);
+    assert!(z.addr.is_multiple_of(ALIGN));
     assert!(Heap::free_hint(&pages2, z.addr));
     let z2 = Heap::alloc_fast(a, &pages2, 0, ALIGN).unwrap();
     assert_eq!(z2.addr, z.addr);
@@ -2845,9 +2845,9 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
     heap3.set_keep_empty(0);
     let mut c32 = Vec::with_capacity(33);
     for &sz in &CLASSES[..33] {
-        c32.push((heap3.alloc(a, &CSys, &pages3, sz, ALIGN).unwrap().addr, sz));
+        c32.push(heap3.alloc(a, &CSys, &pages3, sz, ALIGN).unwrap().addr);
     }
-    for &(p, _) in &c32 {
+    for p in c32 {
         heap3.free(&CSys, &pages3, p).unwrap();
     }
     heap3.park(&CSys, &pages3);

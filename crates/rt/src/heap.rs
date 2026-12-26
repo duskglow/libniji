@@ -3207,8 +3207,8 @@ mod tests {
                 assert_eq!(via_meta, Heap::keeps_in_place(c, req), "class {c} ({size} B) req={req}");
             }
         }
-        for c in NCLASSES..64 {
-            assert_eq!(SLAB_META[c], 0, "padding slot {c} is zero");
+        for (c, &meta) in SLAB_META.iter().enumerate().skip(NCLASSES) {
+            assert_eq!(meta, 0, "padding slot {c} is zero");
         }
     }
 
