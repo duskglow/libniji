@@ -40,7 +40,7 @@
 //!   0.3360`), relative `2.3u·r²/(1 − 2^-8) <= 2^-65.79`; `lo`'s rounding `u·0.34·r²`;
 //!   `vh + vl` within `2^-87·|r|`: total `2^-64.92`.
 //! * B, `e = 0`, `c_j != 1` (`|ln x| >= 2^-8`, `|r| <= 2^-7.48`): the same absolute terms plus
-//!   `Ll`'s and `tl`'s roundings (`< 2^-95`), at worst on row 74: `2^-67.64`.
+//!   `Ll`'s and `tl`'s roundings (`< 2^-94`), at worst on row 74: `2^-67.64`.
 //! * C, `e != 0` (`|ln x| >= 0.341·|e|`): `2^-72.4` plus `|e|·2^-95` for `Kl`.
 //!
 //! Stated `RHO = 2^-64` for both builds (the FMA build has fewer roundings). Expected fallback
@@ -216,6 +216,46 @@ pub(crate) const C: f64 = f64::from_bits(0x3ff0_0401_0040_1005);
 pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
 /// `bits(1)`: `ln 1 = +0` exactly, left to the entry's switched path in a directed direction.
 const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
+/// Two-sided rounding-test half-width directly on unnormalized `(sh, lo)` (`1.25·2^-64`).
+const RHO_LOG_T: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
+/// `RN((-1)^(k+1) / (k·ln 2))` for `k = 3..=9`: `log2(1 + r) = (r − r²/2)/ln 2 + r³·Q2(r)`.
+const L2_3: f64 = f64::from_bits(0x3fdec709dc3a03fd);
+const L2_4: f64 = f64::from_bits(0xbfd71547652b82fe);
+const L2_5: f64 = f64::from_bits(0x3fd2776c50ef9bfe);
+const L2_6: f64 = f64::from_bits(0xbfcec709dc3a03fd);
+const L2_7: f64 = f64::from_bits(0x3fca61762a7aded9);
+const L2_8: f64 = f64::from_bits(0xbfc71547652b82fe);
+const L2_9: f64 = f64::from_bits(0x3fc484b13d7c02a9);
+
+/// `−log2(c_j) = [L2h, L2l]` derived from `LOG_Q128` and `INV_LN2`, with `L2h` a multiple of
+/// `2^-42` so `ef + L2h` is exact for all `|e| <= 1024`, and `|−log2(c_j) − (L2h + L2l)| < 2^-95`.
+const fn log2_table() -> [[u64; 2]; 128] {
+    const SPLIT_C: f64 = 134_217_729.0;
+    const ROUNDER_42: f64 = 1536.0;
+    let k0 = INV_LN2[0];
+    let k1 = INV_LN2[1];
+    let ck = k0 * SPLIT_C;
+    let kh = ck - (ck - k0);
+    let kl = k0 - kh;
+    let mut out = [[0u64; 2]; 128];
+    let mut j = 0;
+    while j < 128 {
+        let lh = f64::from_bits(t::LOG_Q128[j][2]);
+        let ll = f64::from_bits(t::LOG_Q128[j][3]);
+        let p = lh * k0;
+        let cl = lh * SPLIT_C;
+        let ah = cl - (cl - lh);
+        let al = lh - ah;
+        let pe = (((ah * kh - p) + ah * kl) + al * kh) + al * kl;
+        let pl = pe + (lh * k1 + ll * k0);
+        let h = (p + ROUNDER_42) - ROUNDER_42;
+        let l = (p - h) + pl;
+        out[j] = [h.to_bits(), l.to_bits()];
+        j += 1;
+    }
+    out
+}
+static LOG2_Q128: [[u64; 2]; 128] = log2_table();
 
 /// `a·b + c` in two roundings (the SSE2 build).
 #[inline(always)]
@@ -287,16 +327,24 @@ fn series(r: f64) -> (f64, f64, f64, f64) {
     (vh, vl, r2 * r, q)
 }
 
-/// `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the
-/// low sum.
+/// Unnormalized `(sh, lo)` of `ln y` from [`split`]'s parts; skips the closing `Fast2Sum`.
 $(#[$tf])*
 $(#[$i])*
-fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64) {
+fn join_raw<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64) {
     let (vh, vl, r3, q) = series(r);
     let sh = th + vh;
     let sl = (th - sh) + vh;
     let low = (sl + vl) + tl;
     let lo = $ma(r3, q, if X { low + extra } else { low });
+    (sh, lo)
+}
+
+/// `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the
+/// low sum.
+$(#[$tf])*
+$(#[$i])*
+fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64) {
+    let (sh, lo) = join_raw::<X>(r, th, tl, extra);
     let zh = sh + lo;
     let zl = (sh - zh) + lo;
     (zh, zl)
@@ -326,16 +374,20 @@ pub fn log_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log`'s in-place fast path (D-10.51): the quick phase, then on a miss or outside its domain
-/// tier 2 (`fast64::log_nearest` in the same build, out of line). `None` when tier 2 declines
-/// too: the caller then runs the accurate path.
+/// `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided
+/// rounding test directly, then falls back to tier 2 (`fast64::log_nearest`, out of line).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
 pub fn log_tiered(x: f64) -> Option<f64> {
-    if let Some((zh, zl)) = log_quick_parts(x) {
-        if zh + zl * C == zh {
-            return Some(zh);
+    let ix = x.to_bits();
+    if ix.wrapping_sub(MIN_NORMAL) < SPAN {
+        let (r, th, tl, _) = split(ix);
+        let (sh, lo) = join_raw::<false>(r, th, tl, 0.0);
+        let e = sh * RHO_LOG_T;
+        let rlo = sh + (lo - e);
+        if rlo == sh + (lo + e) {
+            return Some(rlo);
         }
     }
     tier2(x)
@@ -400,22 +452,48 @@ pub fn log2_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log2`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log2_nearest`
-/// in the same build, out of line); `None` when tier 2 declines too.
+/// `log2`'s in-place fast path (D-10.66): direct base-2 table `LOG2_Q128` (`ef + L2h` exact)
+/// and pre-scaled polynomial `Q2(r)` in parallel with `(r − r²/2)/ln 2`, avoiding any trailing
+/// double-double multiplication by `1/ln 2`.
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
 pub fn log2_tiered(x: f64) -> Option<f64> {
     let ix = x.to_bits();
-    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic
-    // (the quick phase would raise inexact; module doc).
-    if ix << 12 == 0 && ix.wrapping_sub(MIN_NORMAL) < SPAN {
+    if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
+        return tier2_log2(x);
+    }
+    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
+    if ix << 12 == 0 {
         return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
     }
-    if let Some((zh, zl)) = log2_quick_parts(x) {
-        if zh + zl * C == zh {
-            return Some(zh);
-        }
+    let tmp = ix.wrapping_sub(OFF);
+    let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
+    let eb = tmp & (0xfff << 52);
+    let mb = ix.wrapping_sub(eb);
+    let idx = usize::try_from((tmp >> 45) & 127).unwrap_or(0);
+    let row = &t::LOG_Q128[idx];
+    let l2 = &LOG2_Q128[idx];
+    let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let th = ef + f64::from_bits(l2[0]);
+    let tl = f64::from_bits(l2[1]);
+    let (vh, vl, r2) = $sq(r);
+    let (v2h, v2l) = $sc(vh, vl, &INV_LN2);
+    let p01 = $ma(r, L2_4, L2_3);
+    let p23 = $ma(r, L2_6, L2_5);
+    let p45 = $ma(r, L2_8, L2_7);
+    let r4 = r2 * r2;
+    let qa = $ma(r2, p23, p01);
+    let qb = $ma(r2, L2_9, p45);
+    let q2 = $ma(r4, qb, qa);
+    let sh = th + v2h;
+    let sl = (th - sh) + v2h;
+    let lo = $ma(r2 * r, q2, (sl + v2l) + tl);
+    let err = sh * RHO_LOG_T;
+    let rlo = sh + (lo - err);
+    if rlo == sh + (lo + err) {
+        return Some(rlo);
     }
     tier2_log2(x)
 }
@@ -563,7 +641,7 @@ quick!(; ; #[inline(always)]; ma; reduce; half_square; scale);
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE, RHO_DIR, SIGN, SMALL, SPAN};
+    use super::{t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, L2_3, L2_4, L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE, RHO_DIR, RHO_LOG_T, SIGN, SMALL, SPAN};
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
 

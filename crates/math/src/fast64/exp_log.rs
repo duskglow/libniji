@@ -33,8 +33,6 @@ const E73: f64 = f64::from_bits(0x3b60_0000_0000_0000);
 pub(super) const R70: f64 = f64::from_bits(0x3b90_0000_0000_0000);
 /// 2^-96: covers the double-double steps after a kernel (each below 2^-98 of the result).
 pub(super) const R96: f64 = f64::from_bits(0x39f0_0000_0000_0000);
-/// 2^-104: the cbrt residual's rounding.
-const E104: f64 = f64::from_bits(0x3970_0000_0000_0000);
 /// 2^-60, the least `|x|` handled (as the `fast64` entries).
 pub(super) const TINY: f64 = crate::exp_log::TINY;
 /// 2^-6: below it `expm1`, `sinh` and `tanh` use their series, at and above it the exp kernel.
@@ -43,10 +41,45 @@ pub(super) const SMALL: f64 = 0.015_625;
 const SMALL_LOG: f64 = 0.007_812_5;
 /// `x < 2^960` for `log1p` keeps `w.lo/w.hi` normal (`|w.lo| >= 2^-52` when nonzero and `x >= 2`).
 const LOG1P_MAX: f64 = f64::from_bits(0x7bf0_0000_0000_0000);
-/// The bit-trick seed of `z^(-1/3)` for `z` in `[1, 8)`: `(1023 + 341)·2^52`, exact at 1 and 8.
-const CBRT_SEED: u64 = 0x5540_0000_0000_0000;
-/// `|δ| <= 2^-20·y`: the cbrt correction's acceptance limit ([`cbrt_nearest`]).
-const CBRT_DELTA: f64 = f64::from_bits(0x3eb0_0000_0000_0000);
+/// Two-sided rounding-test half-width for `cbrt_nearest` (`2^-64`, > 2.4x above the `2^-65.3` bound).
+const RHO_CBRT: f64 = f64::from_bits(0x3bf0_0000_0000_0000);
+/// `2^(-r/3)` for `r = 0, 1, 2`.
+const CBRT_INV_S: [f64; 3] = [
+    f64::from_bits(0x3ff0_0000_0000_0000),
+    f64::from_bits(0x3fe9_65fe_a53d_6e3d),
+    f64::from_bits(0x3fe4_28a2_f98d_728b),
+];
+/// `m_j^(-1/3)` for `m_j = 1 + (j + 0.5)/128`, `0 <= j < 128` (1 KiB): puts `|1 − z·g0³| < 2^-8`.
+const fn cbrt_inv_table() -> [f64; 128] {
+    let mut out = [0.0f64; 128];
+    let mut j = 0;
+    let mut m: f64 = 1.0 + 0.5 / 128.0;
+    while j < 128 {
+        let mut g = 1.0f64;
+        let mut k = 0;
+        while k < 8 {
+            g = g * (4.0 - m * g * g * g) * (1.0 / 3.0);
+            k += 1;
+        }
+        out[j] = g;
+        j += 1;
+        m += 1.0 / 128.0;
+    }
+    out
+}
+static CBRT_INV_M: [f64; 128] = cbrt_inv_table();
+
+/// `a·b + c` (SSE2 build).
+#[inline(always)]
+fn ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
+}
+
+/// `c − a·b` (SSE2 build).
+#[inline(always)]
+fn fnma(a: f64, b: f64, c: f64) -> f64 {
+    c - a * b
+}
 
 /// [`exp_kernel`](crate::fast64::exp_kernel)'s error in units of `2^m` (module doc).
 #[inline(always)]
@@ -62,7 +95,7 @@ pub(super) fn round(y: Dd, eps: f64, m: i32) -> Option<f64> {
 
 /// The entries in one build; `$k` is the kernels' module, `$prod` the exact product.
 macro_rules! entries {
-    ($(#[$a:meta])*; $(#[$p:meta])*; $k:ident; $prod:path) => {
+    ($(#[$a:meta])*; $(#[$p:meta])*; $k:ident; $prod:path; $ma:path; $fnma:path) => {
 
 /// `x + x²/2 + x³·(1/3! + … + x⁶/9!)` for `TINY <= |x| < 2^-6`, the error at most
 /// `2^-49·|tail| + 2^-70·|y|`. Truncation: the omitted terms are below `|x|^10/10!·1.02 <
@@ -139,52 +172,47 @@ pub fn log1p_nearest(x: f64) -> Option<f64> {
     round(z, crate::fast64::log_eps(y, tail) + R96 * dd::abs(z.hi), 0)
 }
 
-/// `∛x` for the in-place entry: `x` normal and finite (nonzero).
+/// `∛x` for the in-place entry: `x` normal and finite (nonzero), zero divisions.
 ///
-/// Proof. `|x| = 2^(3q)·z`, `z` in `[1, 8)` (integer exponent arithmetic, exact). The seed
-/// `g = from_bits(CBRT_SEED − bits(z)/3)` is `z^(-1/3)` within 6% (piecewise linear, exact at 1
-/// and 8). Each refinement `g·(1 + h/3 + 2h²/9 + 14h³/81)` with `h = 1 − z·g³` is the series of
-/// `(1 − h)^(-1/3)` to `h³` (left out: below `0.2·|h|⁴`): `6% -> 2^-12 -> 2^-43`. None of this is
-/// trusted: `y = RN(z·g²)`, the residual `ρ = z − y³` (`y² = a.hi + a.lo` and `a.hi·y = c.hi + c.lo`
-/// exact by `$prod`, `z − c.hi` exact by Sterbenz) within `2u·|ρ| + 2^-105·z`, and `δ =
-/// RN(ρ/RN(3·a.hi))` within `5u·|δ| + 2^-106.5·y` of `ρ/(3y²)`. With `ε = ρ/y³`, `|ε| <= 2^-18`
-/// (checked as `|δ| <= 2^-20·y`), `∛z = y·(1 + ε)^(1/3)` and `|∛z − y − ρ/(3y²)| <=
-/// y·(ε²/9)·(1 + |ε|) <= 1.01·δ²/y <= 1.02·δ²·g` (`1/y <= g·(1 + |ε|)`, as `(z·g³)² ≈ 1 + ε`).
-/// So `y + δ` (exact Fast2Sum) is within `1.02·δ²·g + 2^-50·|δ| + 2^-104·y` of `∛z`. An exact
-/// cube has a root of at most 18 significant bits (`o³` odd below 2^53 needs `o < 2^17.7`), so
-/// a result with the low 35 bits of its significand clear is declined (the exact case and a
-/// rare inexact one alike); no midpoint is a cube root of a `double` (`o³` with `o` odd of 54
-/// bits has more than 53).
+/// Proof. `|x| = 2^(3q)·z`, `z = m·2^rem in [1, 8)` by unsigned division of the biased exponent
+/// `eb` by 3 (`1023 = 3·341`, so `q = eb/3 − 341` is exact floor). `g0 = CBRT_INV_M[idx]·CBRT_INV_S[rem]`
+/// has `|h| = |1 − z·g0³| < 2^-8`; one Estrin degree-3 Halley step gives `g1` within `2^-34.7` of
+/// `z^(-1/3)`. Then `y = z·g1²` is within `2^-33.7` of `∛z`, `rho = z − y³` is exact to `2^-104·z`
+/// (Sterbenz + `$prod`), and `d = rho·((1/3)·g1²)` approximates `rho/(3y²)` with zero divisions:
+/// `|∛z − (y + d)| < 2^-65.3·y`. The two-sided test with `RHO_CBRT = 2^-64` certifies `RN(∛z) = lo`
+/// and raises inexact; low 35 bits clear declines exact cubes (at most 18 significant bits).
 $(#[$a])*
 $(#[$p])*
 pub fn cbrt_nearest(x: f64) -> Option<f64> {
-    let b = x.to_bits() & 0x7fff_ffff_ffff_ffff;
-    if !(0x0010_0000_0000_0000..0x7ff0_0000_0000_0000).contains(&b) {
+    let xb = x.to_bits();
+    let b = xb & 0x7fff_ffff_ffff_ffff;
+    if b.wrapping_sub(0x0010_0000_0000_0000) >= 0x7ff0_0000_0000_0000 - 0x0010_0000_0000_0000 {
         return None;
     }
-    let e = i32::try_from(b >> 52).unwrap_or(1023) - 1023;
-    let q = e.div_euclid(3);
-    let zb = b.wrapping_add_signed(-(i64::from(3 * q) << 52));
+    let eb = u32::try_from(b >> 52).unwrap_or(1023);
+    let qb = eb / 3;
+    let rem = eb - 3 * qb;
+    let zb = (b & 0x000f_ffff_ffff_ffff) | (u64::from(1023 + rem) << 52);
     let z = f64::from_bits(zb);
-    let mut g = f64::from_bits(CBRT_SEED - zb / 3);
-    for _ in 0..2 {
-        let h = 1.0 - z * (g * g * g);
-        g *= 1.0 + h * (1.0 / 3.0 + h * (2.0 / 9.0 + h * (14.0 / 81.0)));
-    }
-    let y = z * (g * g);
+    let idx = usize::try_from((b >> 45) & 127).unwrap_or(0);
+    let g0 = CBRT_INV_M[idx] * CBRT_INV_S[usize::try_from(rem).unwrap_or(0)];
+    let h = $fnma(z * g0, g0 * g0, 1.0);
+    let h2 = h * h;
+    let g1 = g0 * $ma(h2, $ma(h, 14.0 / 81.0, 2.0 / 9.0), $ma(h, 1.0 / 3.0, 1.0));
+    let g1_2 = g1 * g1;
+    let y = z * g1_2;
+    let inv3 = (1.0 / 3.0) * g1_2;
     let sq = $prod(y, y);
     let c = $prod(sq.hi, y);
-    let rho = ((z - c.hi) - c.lo) - sq.lo * y;
-    let d = rho / (3.0 * sq.hi);
-    if dd::abs(d) > y * CBRT_DELTA {
-        return None;
+    let rho = $fnma(sq.lo, y, (z - c.hi) - c.lo);
+    let d = rho * inv3;
+    let err = y * RHO_CBRT;
+    let lo = y + (d - err);
+    if lo == y + (d + err) && lo.to_bits() & 0x0000_0007_ffff_ffff != 0 {
+        let sc = f64::from_bits((u64::from(qb + 682) << 52) | (xb & (1u64 << 63)));
+        return Some(lo * sc);
     }
-    let eps = 1.02 * d * d * g + TAIL * 0.5 * dd::abs(d) + E104 * y;
-    let v = round(fast_two_sum(y, d), eps, q)?;
-    if v.to_bits() & 0x0000_0007_ffff_ffff == 0 {
-        return None; // at most 18 significant bits: possibly an exact cube
-    }
-    Some(if x < 0.0 { -v } else { v })
+    None
 }
     };
 }
@@ -194,15 +222,31 @@ mod kern {
     pub(crate) use crate::fast64::{exp_kernel, log_kernel};
 }
 
-entries!(#[inline(always)]; ; kern; dd::two_prod);
+entries!(#[inline(always)]; ; kern; dd::two_prod; ma; fnma);
 
 /// The FMA build of the entries (bit-identical results, module doc). Callable only on a CPU with
 /// FMA and the OS-enabled AVX state; the boundary selects it once at startup (`dispatch::fma`).
 // ARCH(x86_64): the run-time FMA build (D-10.25); FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub(super) mod fused {
-    use super::{exp_err, fast_two_sum, round, two_sum, Dd, CBRT_DELTA, CBRT_SEED, E104, LOG1P_MAX, R70, R96, SMALL, SMALL_LOG, TAIL, TINY};
+    use super::{exp_err, fast_two_sum, round, two_sum, Dd, CBRT_INV_M, CBRT_INV_S, LOG1P_MAX, R70, R96, RHO_CBRT, SMALL, SMALL_LOG, TAIL, TINY};
     use crate::dd;
+    // ARCH(x86_64): the scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
+
+    /// `a·b + c` in one rounding.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    /// `c − a·b` in one rounding.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn fnma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
 
     /// The kernels of the FMA build.
     mod kern {
@@ -212,5 +256,5 @@ pub(super) mod fused {
     entries!(#[target_feature(enable = "fma")] #[inline];
         #[doc = ""] #[doc = "# Safety"] #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."];
-        kern; dd::two_prod_fma);
+        kern; dd::two_prod_fma; ma; fnma);
 }

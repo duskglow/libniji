@@ -407,3 +407,63 @@ fn double_hypot_kernel_is_the_exact_path_in_every_direction() {
     }
     selftest::set_math_fma(false);
 }
+
+#[test]
+fn double_asin_acos_atan_branchless_boundaries_and_flags() {
+    // Clauses: s10_3_c_0 (D-10.13), s10_0_g_0 (IEEE 754 flags).
+    use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INEXACT: i32 = 0x20;
+    let mut xs: Vec<f64> = Vec::new();
+    // Dense sweep across the 0.5 branchless split, near 0, and near 1.
+    for d in -256i64..=256 {
+        let h = f64::from_bits(0x3fe0_0000_0000_0000u64.wrapping_add_signed(d));
+        xs.push(h);
+        xs.push(-h);
+    }
+    for d in 1u64..=256 {
+        let u = f64::from_bits(0x3ff0_0000_0000_0000 - d);
+        xs.push(u);
+        xs.push(-u);
+        let t = f64::from_bits(0x3c30_0000_0000_0000 + d - 1);
+        xs.push(t);
+        xs.push(-t);
+    }
+    for fma in builds() {
+        selftest::set_math_fma(fma);
+        for &x in &xs {
+            let wa = accurate1("asin", x);
+            let wc = accurate1("acos", x);
+            let wt = accurate1("atan", x);
+            assert_eq!(m::asin(x).to_bits(), wa.to_bits(), "asin({x:e}) fma={fma}");
+            assert_eq!(m::acos(x).to_bits(), wc.to_bits(), "acos({x:e}) fma={fma}");
+            assert_eq!(m::atan(x).to_bits(), wt.to_bits(), "atan({x:e}) fma={fma}");
+        }
+        // Inexact raised alone on interior points (both <= 0.5 and > 0.5); zero flags on exacts.
+        for &x in &[0.25f64, -0.25, 0.5, -0.5, 0.75, -0.75, f64::from_bits(0x3fef_ffff_ffff_ffff)] {
+            feclearexcept(FE_ALL);
+            let _ = m::asin(x);
+            assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "asin({x:e}) flags fma={fma}");
+            feclearexcept(FE_ALL);
+            let _ = m::acos(x);
+            assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "acos({x:e}) flags fma={fma}");
+        }
+        for &x in &[0.5f64, 1.0, 2.5, -10.0] {
+            feclearexcept(FE_ALL);
+            let _ = m::atan(x);
+            assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "atan({x:e}) flags fma={fma}");
+        }
+        for z in [0.0f64, -0.0] {
+            feclearexcept(FE_ALL);
+            assert_eq!(m::asin(z).to_bits(), z.to_bits());
+            assert_eq!(fetestexcept(FE_ALL), 0, "asin({z:e}) raised flag");
+            feclearexcept(FE_ALL);
+            assert_eq!(m::atan(z).to_bits(), z.to_bits());
+            assert_eq!(fetestexcept(FE_ALL), 0, "atan({z:e}) raised flag");
+        }
+        feclearexcept(FE_ALL);
+        assert_eq!(m::acos(1.0).to_bits(), 0.0f64.to_bits());
+        assert_eq!(fetestexcept(FE_ALL), 0, "acos(1.0) raised flag");
+    }
+    selftest::set_math_fma(false);
+}

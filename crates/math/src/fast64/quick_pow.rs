@@ -88,6 +88,10 @@ pub const KC_DIR: f64 = 6.0 / 9_007_199_254_740_992.0;
 pub const RHO_DIR_SSE2: f64 = f64::from_bits(0x3c30_0000_0000_0000);
 #[doc(hidden)]
 pub const RHO_DIR_FMA: f64 = f64::from_bits(0x3bd0_0000_0000_0000);
+/// Nearest two-sided test slope (`3·2^-53`) and base relative half-widths directly on `(yh, yl)`.
+const KC_NEAR: f64 = 3.0 / 9_007_199_254_740_992.0;
+const RHO_E_NEAR_SSE2: f64 = f64::from_bits(0x3c18_0000_0000_0000); // 1.5·2^-62
+const RHO_E_NEAR_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
 const MASK27: u64 = !((1u64 << 27) - 1);
 const Y_LO: u64 = 0x3370_0000_0000_0000; // 2^-200
 const Y_HI: u64 = 0x4270_0000_0000_0000; // 2^40
@@ -109,8 +113,9 @@ fn pow_domain_dir(x: f64, y: f64) -> bool {
     }
     let e = ay >> 52;
     if e >= 1012 {
+        // `ay < 2^40` bounds `e <= 1062`, so `shift <= 50 < 64`.
         let shift = u32::try_from(e - 1012).unwrap_or(0);
-        if (ay << 12).checked_shl(shift).unwrap_or(0) == 0 {
+        if (ay << 12).wrapping_shl(shift) == 0 {
             return false;
         }
     }
@@ -157,7 +162,7 @@ fn prod_dir(a: f64, b: f64) -> dd::Dd {
 // low part of `eh·rh` (0, or exact by one FMA), `$c0` the rounding test's constant, and
 // `$sq_dir`, `$prod_dir`, `$rho_dir` their directed-rounding counterparts.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $red:path; $sq:path; $prod:path; $lo:path; $c0:expr; $sq_dir:path; $prod_dir:path; $rho_dir:expr) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $red:path; $sq:path; $prod:path; $lo:path; $c0:expr; $sq_dir:path; $prod_dir:path; $rho_dir:expr; $rho_near:expr) => {
 /// `(lh, ll, r3)`: `ln x = lh + ll` within `KC·|r|³ + 2^-84·|ln x|`, `r3 = RN(RN(r²)·r)`, for a
 /// positive normal finite `x` (module doc).
 $(#[$a])*
@@ -241,20 +246,46 @@ pub fn pow_quick(x: f64, y: f64) -> Option<f64> {
     if zh + zl * c == zh { Some(zh * sc) } else { None }
 }
 
-/// `pow`'s in-place fast path (D-10.51): the exact cases and specials refused first
-/// ([`super::pow_domain`]), the quick phase, then on a miss tier 2 (`fast64::pow_nearest` in the
-/// same build, out of line). `None` when tier 2 declines too: the caller then runs the accurate
-/// path.
+/// `pow`'s in-place fast path (D-10.51): bit-level domain check, quick evaluation tested
+/// directly on unnormalized `(yh, yl)` with a two-sided bound, then tier 2 out of line on a miss.
 $(#[$a])*
 $(#[$i])*
 pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
-    if !pow_domain(x, y) {
+    if !pow_domain_dir(x, y) {
         return None;
     }
-    if let Some((zh, zl, sc, c)) = pow_quick_parts(x, y) {
-        if zh + zl * c == zh {
-            return Some(zh * sc);
-        }
+    let (lh, ll, r3) = pow_log_parts(x);
+    let yr = dd::abs(y * r3);
+    let p = $prod(y, lh);
+    let th = p.hi;
+    if (th.to_bits() & ABS).wrapping_sub(LO_BITS) >= E_SPAN || yr > YR_MAX {
+        return tier2(x, y);
+    }
+    let tl = $ma(y, ll, p.lo);
+    let tt = $ma(th, INV, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, th);
+    let s = $ma(kd, NL2, tl);
+    let rh = r1 + s;
+    let rl = (r1 - rh) + s;
+    let r2 = rh * rh;
+    let r4 = r2 * r2;
+    let pa = $ma(rh, E3, 0.5);
+    let pb = $ma(rh, E5, E4);
+    let q = $ma(r4, $ma(r2, E6, pb), r2 * pa);
+    let j = usize::try_from(kb & 127).unwrap_or(0);
+    let eh = f64::from_bits(t::EXP2_J128[j][0]);
+    let el = f64::from_bits(t::EXP2_J128[j][1]);
+    let u = eh * rh;
+    let yh = eh + u;
+    let e1 = (eh - yh) + u;
+    let w = $ma(eh, rl + q, el * (1.0 + rh));
+    let yl = (e1 + $lo(eh, rh, u)) + w;
+    let err = yh * $ma(yr, KC_NEAR, $rho_near);
+    let lo = yh + (yl - err);
+    if lo == yh + (yl + err) {
+        return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
     tier2(x, y)
 }
@@ -347,14 +378,14 @@ fn tier2(x: f64, y: f64) -> Option<f64> {
     super::pow_nearest(x, y)
 }
 
-quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2; half_square_dir; prod_dir; RHO_DIR_SSE2);
+quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half_square; dd::two_prod; no_lo; C0_SSE2; half_square_dir; prod_dir; RHO_DIR_SSE2; RHO_E_NEAR_SSE2);
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
 /// the OS saves; the boundary chooses it once at startup (`dispatch::fma`).
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{dd, pow_domain, pow_domain_dir, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KC_DIR, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, RHO_DIR_FMA, SHIFT, E_SPAN, YR_MAX};
+    use super::{dd, pow_domain, pow_domain_dir, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KC_DIR, KC_NEAR, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, RHO_DIR_FMA, RHO_E_NEAR_FMA, SHIFT, E_SPAN, YR_MAX};
     use crate::fast64::quick_log::fused::{half_square, reduce};
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
@@ -387,7 +418,7 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; dd::two_prod_fma; lo; C0_FMA; half_square; dd::two_prod_fma; RHO_DIR_FMA
+        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; dd::two_prod_fma; lo; C0_FMA; half_square; dd::two_prod_fma; RHO_DIR_FMA; RHO_E_NEAR_FMA
     );
 }
 

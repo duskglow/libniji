@@ -346,3 +346,106 @@ fn trig_quick_accuracy_job() {
         };
     }
 }
+
+// s10_0_f_0, s10_3_c_0: float sinf, cosf, tanf and sincosf in both FMA and SSE2 builds return
+// bit-identical, correctly rounded results across round-to-nearest and all directed modes.
+#[test]
+fn trigf_fma_and_sse2_match_accurate_in_all_modes() {
+    let mut xs: Vec<f32> = (0..4_000).map(|i| -10.0f32 + 20.0f32 * (i as f32) / 4_000.0).collect();
+    xs.extend([
+        0.0f32,
+        -0.0,
+        f32::from_bits(1),
+        -f32::from_bits(1),
+        2f32.powi(-26),
+        -2f32.powi(-26),
+        2f32.powi(-11),
+        -2f32.powi(-11),
+        core::f32::consts::FRAC_PI_2,
+        -core::f32::consts::FRAC_PI_2,
+        core::f32::consts::PI,
+        -core::f32::consts::PI,
+        f32::from_bits(0x48ff_ffff),
+        f32::from_bits(0x4900_0000),
+        f32::from_bits(0x4900_0001),
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NAN,
+    ]);
+    // Near multiples of pi/64 and large arguments (|x| >= 2^19).
+    for k in 1..=128i32 {
+        let base = (k as f64 * core::f64::consts::PI / 64.0) as f32;
+        for d in -2i32..=2 {
+            xs.push(f32::from_bits(base.to_bits().wrapping_add_signed(d)));
+        }
+    }
+    for b in bits(400, 0x517c_c1b7_2722_0a95) {
+        let e = 146 + ((b >> 32) as u32 % 109);
+        xs.push(f32::from_bits(((b as u32) & 0x807f_ffff) | (e << 23)));
+    }
+    let wants_rn: Vec<(u32, u32, u32)> = xs
+        .iter()
+        .map(|&x| {
+            (
+                Real::sin(x, Rounding::Nearest).0.to_bits(),
+                Real::cos(x, Rounding::Nearest).0.to_bits(),
+                Real::tan(x, Rounding::Nearest).0.to_bits(),
+            )
+        })
+        .collect();
+    let wants_dir: Vec<Vec<(u32, u32, u32)>> = DIRECTED
+        .iter()
+        .map(|&(mode, _)| {
+            xs.iter()
+                .map(|&x| (Real::sin(x, mode).0.to_bits(), Real::cos(x, mode).0.to_bits(), Real::tan(x, mode).0.to_bits()))
+                .collect()
+        })
+        .collect();
+    let mut prev_rn: Option<Vec<(u32, u32, u32)>> = None;
+    for fma in [false, true] {
+        let name = if fma { "FMA" } else { "SSE2" };
+        let Some(cur_rn) = with_build(fma, || {
+            let mut got_rn = Vec::with_capacity(xs.len());
+            for (i, &x) in xs.iter().enumerate() {
+                let (s, c, t) = (m::sinf(x), m::cosf(x), m::tanf(x));
+                let (mut sc_s, mut sc_c) = (0.0f32, 0.0f32);
+                m::sincosf(x, &raw mut sc_s, &raw mut sc_c);
+                let (ws, wc, wt) = wants_rn[i];
+                if f32::from_bits(ws).is_nan() {
+                    assert!(s.is_nan() && c.is_nan() && t.is_nan() && sc_s.is_nan() && sc_c.is_nan(), "{name} trigf({x:e}) not NaN");
+                } else {
+                    assert_eq!(s.to_bits(), ws, "{name} sinf({x:e} = {:#x}) RN mismatch", x.to_bits());
+                    assert_eq!(c.to_bits(), wc, "{name} cosf({x:e} = {:#x}) RN mismatch", x.to_bits());
+                    assert_eq!(t.to_bits(), wt, "{name} tanf({x:e} = {:#x}) RN mismatch", x.to_bits());
+                    assert_eq!(sc_s.to_bits(), ws, "{name} sincosf.sin({x:e}) RN mismatch");
+                    assert_eq!(sc_c.to_bits(), wc, "{name} sincosf.cos({x:e}) RN mismatch");
+                }
+                got_rn.push((s.to_bits(), c.to_bits(), t.to_bits()));
+            }
+            for (mi, &(mode, word)) in DIRECTED.iter().enumerate() {
+                let got: Vec<(f32, f32, f32)> = in_word(word, || xs.iter().map(|&x| (m::sinf(x), m::cosf(x), m::tanf(x))).collect());
+                for (i, (&x, (s, c, t))) in xs.iter().zip(got).enumerate() {
+                    let (ws, wc, wt) = wants_dir[mi][i];
+                    if f32::from_bits(ws).is_nan() {
+                        assert!(s.is_nan() && c.is_nan() && t.is_nan(), "{name} trigf({x:e}) {mode:?} not NaN");
+                    } else {
+                        assert_eq!(s.to_bits(), ws, "{name} sinf({x:e}) {mode:?} mismatch");
+                        assert_eq!(c.to_bits(), wc, "{name} cosf({x:e}) {mode:?} mismatch");
+                        assert_eq!(t.to_bits(), wt, "{name} tanf({x:e}) {mode:?} mismatch");
+                    }
+                }
+            }
+            got_rn
+        }) else {
+            continue;
+        };
+        if let Some(ref base) = prev_rn {
+            for (i, (&x, (&a, &b))) in xs.iter().zip(base.iter().zip(cur_rn.iter())).enumerate() {
+                if !f32::from_bits(wants_rn[i].0).is_nan() {
+                    assert_eq!(a, b, "trigf({x:e}) SSE2 vs FMA mismatch");
+                }
+            }
+        }
+        prev_rn = Some(cur_rn);
+    }
+}
