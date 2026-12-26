@@ -5435,13 +5435,20 @@ fn getline_buffered_lengths_and_reuse_edge_cases() {
     let t = tmp_with("getline-edges", &data);
     let fp = open(&t, "r");
     let (mut line, mut cap) = (null_mut::<c_char>(), 0usize);
-    for expected in [&line_short[..], &line_mid[..], &line_80[..], &line_nul[..], &line_huge[..]] {
-        let got = x::getline(Some(&mut line), Some(&mut cap), fp);
-        assert_eq!(got, isize::try_from(expected.len()).unwrap());
-        assert_eq!(bytes(line.cast(), expected.len() + 1), [expected, &[0]].concat());
+    // Exercise both default locking (getdelim_miss) and FSETLOCKING_BYCALLER (getdelim_c fast path).
+    for by_caller in [false, true] {
+        if by_caller {
+            x::rewind(fp);
+            assert_eq!(x::__fsetlocking(fp, FSETLOCKING_BYCALLER), FSETLOCKING_INTERNAL);
+        }
+        for expected in [&line_short[..], &line_mid[..], &line_80[..], &line_nul[..], &line_huge[..]] {
+            let got = x::getline(Some(&mut line), Some(&mut cap), fp);
+            assert_eq!(got, isize::try_from(expected.len()).unwrap());
+            assert_eq!(bytes(line.cast(), expected.len() + 1), [expected, &[0]].concat());
+        }
+        assert_eq!(x::getline(Some(&mut line), Some(&mut cap), fp), -1);
+        assert!(x::feof(fp) != 0);
     }
-    assert_eq!(x::getline(Some(&mut line), Some(&mut cap), fp), -1);
-    assert!(x::feof(fp) != 0);
     // Re-read with a tiny cap=1 buffer to exercise buffer growth from getdelim_miss.
     x::rewind(fp);
     let mut small_cap = 1usize;
