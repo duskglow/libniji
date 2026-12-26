@@ -46,7 +46,9 @@
     clippy::indexing_slicing
 )] // fixed-point words, exponents and table indices of bounded range (each noted where it is formed)
 
+use crate::coeffs::tables as t;
 use crate::dd::{self, fast_two_sum, two_sum, Dd};
+use crate::exp_log;
 use crate::float::{self, Exact, Float, Num};
 use crate::status::{Rounding, Status};
 
@@ -331,6 +333,108 @@ fn expm1_upper(acc5: Dd, r: Dd) -> Dd {
     acc = acc.mul(r).add(Dd::of(E3));
     acc = acc.mul(r).add(Dd::of(E2));
     r.add(acc.mul(r).mul(r))
+}
+
+/// Word `i` of `2/pi` behind two zero words (bit `j` of `2/pi` at bit `j + 128`).
+#[inline]
+fn two_over_pi_word(i: usize) -> u64 {
+    match i.checked_sub(2) {
+        Some(k) => t::TWO_OVER_PI.get(k).copied().unwrap_or(0),
+        None => 0,
+    }
+}
+
+/// `((sin x, err_sin), (cos x, err_cos))` for a finite nonzero x87 operand `n` (`|x| >= 2^-55`)
+/// across the full x87 exponent range (`|x| < 2^16384`). Each error bound is a conservative
+/// absolute bound (`|sin x - s| <= err_sin`, `|cos x - c| <= err_cos`).
+pub(crate) fn sin_cos_f80_dd(n: &Num) -> Option<((Dd, f64), (Dd, f64))> {
+    const E98: f64 = f64::from_bits(0x39d0_0000_0000_0000);
+    const E99: f64 = f64::from_bits(0x39c0_0000_0000_0000);
+    const M64: u128 = (1 << 64) - 1;
+    let sig = u64::try_from(n.sig).ok()?;
+    if sig == 0 {
+        return None;
+    }
+    // Below 1500: Cody-Waite reduction mod pi/64 (exact for |k| < 2^15).
+    if n.top() <= 10 {
+        let ay = dd_of_f80(&Num { neg: false, ..*n })?;
+        if ay.hi < 1500.0 {
+            let kf = dd::nearest_int(ay.hi * f64::from_bits(t::SCALES[2]));
+            let k_raw = dd::to_i32(kf);
+            if k_raw == 0 {
+                let u = ay.sqr().neg();
+                let sr = ay.mul(dd::horner(u, &t::INV_ODD_FACT[..8], 4));
+                let cr = dd::horner(u, &t::INV_EVEN_FACT[..8], 4);
+                let sy = if n.neg { sr.neg() } else { sr };
+                return Some(((sy, dd::abs(sr.hi) * E99), (cr, E99)));
+            }
+            let k = k_raw & 127;
+            let r = exp_log::reduce(ay, kf, &t::PI64_CW);
+            let u = r.sqr().neg();
+            let sr = r.mul(dd::horner(u, &t::INV_ODD_FACT[..8], 4));
+            let cr = dd::horner(u, &t::INV_EVEN_FACT[..8], 4);
+            let s = Dd::of(t::SIN_K_PI64[k as usize]);
+            let c = Dd::of(t::SIN_K_PI64[((k + 32) & 127) as usize]);
+            let sin_ay = s.mul(cr).add(c.mul(sr));
+            let cos_ay = c.mul(cr).sub(s.mul(sr));
+            let sy = if n.neg { sin_ay.neg() } else { sin_ay };
+            return Some(((sy, E98), (cos_ay, E98)));
+        }
+    }
+    // Large arguments: exact Payne-Hanek reduction on the 64-bit significand.
+    let lz = sig.leading_zeros();
+    let m = sig << lz;
+    let e = n.exp - lz as i32;
+    if !(-97..=16320).contains(&e) {
+        return None;
+    }
+    let p = (e + 126) as usize;
+    let (w, r) = (p / 64, (p % 64) as u32);
+    let g = |i: usize| {
+        let a = two_over_pi_word(w + i);
+        if r == 0 { a } else { (a << r) | (two_over_pi_word(w + i + 1) >> (64 - r)) }
+    };
+    let mu = u128::from(m);
+    let p3 = mu * u128::from(g(3));
+    let p2 = mu * u128::from(g(2));
+    let p1 = mu * u128::from(g(1));
+    let s1 = (p3 >> 64) + (p2 & M64);
+    let s2 = (s1 >> 64) + (p2 >> 64) + (p1 & M64);
+    let l3 = ((s2 >> 64) as u64).wrapping_add((p1 >> 64) as u64).wrapping_add(m.wrapping_mul(g(0)));
+    let q = (l3 >> 62) as u32;
+    let gh = (u128::from(l3) << 66) | ((s2 & M64) << 2) | ((s1 & M64) >> 62);
+    let gl = ((s1 & M64) << 66) | ((p3 & M64) << 2);
+    let (q, negf, gh, gl) = if gh >> 127 != 0 {
+        let lo = gl.wrapping_neg();
+        ((q + 1) & 3, true, (!gh).wrapping_add(u128::from(lo == 0)), lo)
+    } else {
+        (q, false, gh, gl)
+    };
+    let f_dd = if gh == 0 {
+        return None;
+    } else {
+        let flz = gh.leading_zeros();
+        if flz > 80 {
+            return None;
+        }
+        let v = if flz == 0 { gh } else { (gh << flz) | (gl >> (128 - flz)) };
+        let mag = dd_of_u128(v, -128 - flz as i32);
+        if negf { mag.neg() } else { mag }
+    };
+    let theta = f_dd.mul(Dd::of(t::PI_2));
+    let u = theta.sqr().neg();
+    let sr = theta.mul(dd::horner(u, &t::INV_ODD_FACT[..15], 9));
+    let cr = dd::horner(u, &t::INV_EVEN_FACT[..15], 9);
+    let err_sr = dd::abs(sr.hi) * E98;
+    let err_cr = E98;
+    let ((sin_ay, err_s), (cos_ay, err_c)) = match q & 3 {
+        0 => ((sr, err_sr), (cr, err_cr)),
+        1 => ((cr, err_cr), (sr.neg(), err_sr)),
+        2 => ((sr.neg(), err_sr), (cr.neg(), err_cr)),
+        _ => ((cr.neg(), err_cr), (sr, err_sr)),
+    };
+    let sy = if n.neg { sin_ay.neg() } else { sin_ay };
+    Some(((sy, err_s), (cos_ay, err_c)))
 }
 
 /// `e^x`, `2^x` or `10^x` as `v·2^scale` (`|x| < 2^14`).
@@ -940,5 +1044,36 @@ mod tests {
         let refused = sweep(40_000, 0x2545_f491_4f6c_dd1d);
         // Out-of-range results (subnormal, overflow) and a rare undecided case only.
         assert!(refused < 1000, "refused {refused}");
+    }
+
+    /// Spec §10.3: `sin_cos_f80_dd` agrees with 384-bit `mp::sin_cos` within its reported
+    /// absolute error bounds across small, Cody-Waite, and Payne-Hanek ranges up to `2^16380`.
+    #[test]
+    fn sin_cos_f80_dd_within_bounds() {
+        let mut g = Rng(0x1234_5678_9abc_def1);
+        for &(lo, hi) in &[(-54, -8), (-7, 10), (11, 40), (41, 1000), (1001, 16380)] {
+            for _ in 0..80 {
+                let neg = g.next() & 1 == 1;
+                let n = operand(&mut g, lo, hi, neg);
+                let ((sy, es), (cy, ec)) = sin_cos_f80_dd(&n).unwrap();
+                let (ws, wc) = if n.top() < 30 {
+                    mp::sin_cos(Mp::from_u128(n.neg, n.sig, i64::from(n.exp)))
+                } else {
+                    let (k, r) = mp::reduce_wide(n.sig, i64::from(n.exp));
+                    let (s, c) = mp::sin_cos_small(r);
+                    let (ws_pos, wc) = match k.rem_euclid(4) {
+                        0 => (s, c),
+                        1 => (c, s.neg()),
+                        2 => (s.neg(), c.neg()),
+                        _ => (c.neg(), s),
+                    };
+                    (if n.neg { ws_pos.neg() } else { ws_pos }, wc)
+                };
+                let ds = mp_of(sy).sub(ws);
+                let dc = mp_of(cy).sub(wc);
+                assert_eq!(ds.cmp_abs(Mp::from_f64(es)), core::cmp::Ordering::Less, "sin {n:?}");
+                assert_eq!(dc.cmp_abs(Mp::from_f64(ec)), core::cmp::Ordering::Less, "cos {n:?}");
+            }
+        }
     }
 }
