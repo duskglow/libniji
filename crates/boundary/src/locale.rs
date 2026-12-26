@@ -1551,12 +1551,13 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used)]
     fn langinfo_l_and_current_match_view_and_special_handles() {
         // Clauses: s7_4_c_2 (nl_langinfo and nl_langinfo_l across real locale_t, LC_GLOBAL_LOCALE,
         // NULL, and misaligned handles).
-        let loc_c = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C"), 0).unwrap();
-        let loc_u = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C.UTF-8"), 0).unwrap();
+        let loc_c = conv::addr(crate::posix::s07_locale::newlocale(LC_ALL_BIT, c"C".as_ptr(), core::ptr::null_mut()));
+        let loc_u = conv::addr(crate::posix::s07_locale::newlocale(LC_ALL_BIT, c"C.UTF-8".as_ptr(), core::ptr::null_mut()));
+        assert_ne!(loc_c, 0);
+        assert_ne!(loc_u, 0);
         let items = [0, 14, 0x20000, 0x20001, 0x10000, 0x50000, 0xffff, -1, 0xd_0000];
         for &item in &items {
             assert_eq!(langinfo_current(item), langinfo(item, view()), "current item {item:#x}");

@@ -5447,8 +5447,8 @@ fn getline_buffered_lengths_and_reuse_edge_cases() {
     let mut small_cap = 1usize;
     let got = x::getline(Some(&mut line), Some(&mut small_cap), fp);
     assert_eq!(got, isize::try_from(line_short.len()).unwrap());
-    assert!(small_cap >= line_short.len() + 1);
-    assert_eq!(bytes(line.cast(), line_short.len() + 1), [line_short, &[0]].concat());
+    assert!(small_cap > line_short.len());
+    assert_eq!(bytes(line.cast(), line_short.len() + 1), [&line_short[..], &[0][..]].concat());
     // NULL fp returns -1 cleanly.
     errno::set_raw(0);
     assert_eq!(x::getline(Some(&mut line), Some(&mut cap), null_mut()), -1);
