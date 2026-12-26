@@ -1056,8 +1056,19 @@ mod tests {
                 let neg = g.next() & 1 == 1;
                 let n = operand(&mut g, lo, hi, neg);
                 let ((sy, es), (cy, ec)) = sin_cos_f80_dd(&n).unwrap();
-                let x = Mp::from_u128(n.neg, n.sig, i64::from(n.exp));
-                let (ws, wc) = mp::sin_cos(x);
+                let (ws, wc) = if n.top() < 30 {
+                    mp::sin_cos(Mp::from_u128(n.neg, n.sig, i64::from(n.exp)))
+                } else {
+                    let (k, r) = mp::reduce_wide(n.sig, i64::from(n.exp));
+                    let (s, c) = mp::sin_cos_small(r);
+                    let (ws_pos, wc) = match k.rem_euclid(4) {
+                        0 => (s, c),
+                        1 => (c, s.neg()),
+                        2 => (s.neg(), c.neg()),
+                        _ => (c.neg(), s),
+                    };
+                    (if n.neg { ws_pos.neg() } else { ws_pos }, wc)
+                };
                 let ds = mp_of(sy).sub(ws);
                 let dc = mp_of(cy).sub(wc);
                 assert_eq!(ds.cmp_abs(Mp::from_f64(es)), core::cmp::Ordering::Less, "sin {n:?}");
