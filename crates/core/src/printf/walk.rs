@@ -467,7 +467,7 @@ fn directive<U: Unit, O: Out<U>, S: Source>(fmt: &[U], s: Spec, src: &mut S, k: 
             let raw = src.int(k);
             let (neg, mag) = if matches!(letter, b'd' | b'i') {
                 let v = signed(raw, bits);
-                (v < 0, u64::try_from(v.unsigned_abs()).unwrap_or(u64::MAX))
+                (v < 0, v.unsigned_abs())
             } else {
                 (false, unsigned(raw, bits))
             };

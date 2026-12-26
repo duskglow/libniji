@@ -2000,7 +2000,87 @@ fn log_push(log: &mut [u32], lp: &mut usize, tag: u32, arg: u32) -> bool {
     }
 }
 
+/// Capture slots (`ngroups * 2`) kept on the stack for [`Matcher::one_pass_in_scratch`].
+const ONE_PASS_CAPS: usize = 16;
+
 impl<P: Policy> Matcher<'_, P> {
+    /// Collect subexpressions of a one-pass program on the known match `[s, e]` using caller-owned
+    /// `work` storage (`5 * nodes` `u32` words, such as the DFA's ephemeral closure scratch) so
+    /// common DFA span searches skip thread-set sizing and per-thread scratch acquisition. Returns
+    /// `Ok(Some(()))` when `out` was populated, or `Ok(None)` to fall back to [`Self::search`].
+    pub(crate) fn one_pass_in_scratch(
+        &self,
+        s: usize,
+        e: usize,
+        work: &mut [u32],
+        out: &mut dyn FnMut(&[i32]) -> Result<(), ReError>,
+    ) -> Result<Option<()>, ReError> {
+        let ng2 = idx(self.prog.ngroups).saturating_mul(2);
+        let nodes = idx(self.prog.nodes);
+        let stack_len = nodes.saturating_mul(3);
+        let log_len = nodes.saturating_mul(2);
+        if ng2 > ONE_PASS_CAPS || stack_len.saturating_add(log_len) > work.len() {
+            return Ok(None);
+        }
+        let mut caps_buf = [-1i32; ONE_PASS_CAPS];
+        let Some(caps) = caps_buf.get_mut(..ng2) else { return Ok(None) };
+        let Some((stack, rest)) = work.split_at_mut_checked(stack_len) else { return Ok(None) };
+        let Some(log) = rest.get_mut(..log_len) else { return Ok(None) };
+        if self.one_pass_run(s, e, caps, stack, log)? {
+            out(caps)?;
+            Ok(Some(()))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Core loop shared by [`Self::one_pass`] and [`Self::one_pass_in_scratch`].
+    fn one_pass_run(&self, s: usize, e: usize, caps: &mut [i32], stack: &mut [u32], log: &mut [u32]) -> Result<bool, ReError> {
+        if i32::try_from(e).is_err() {
+            return Err(ReError::ESpace);
+        }
+        let resets = self.policy.resets_on_iteration();
+        let (mut pc, mut p) = (self.prog.start, s);
+        loop {
+            let (step, n) = self.one_pass_step(pc, p, e, stack, log);
+            if matches!(step, OneStep::Fail) {
+                return Ok(false);
+            }
+            if n > 0 {
+                let v = i32::try_from(p).map_err(|_| ReError::ESpace)?;
+                for &w in log.get(..n).unwrap_or(&[]) {
+                    let a = w & LOG_ARG;
+                    match w & !LOG_ARG {
+                        LOG_OPEN => {
+                            let at = idx(a.saturating_sub(1)) * 2;
+                            Self::set_cap(caps, at, v);
+                            Self::set_cap(caps, at + 1, -1);
+                        }
+                        LOG_CLOSE => Self::set_cap(caps, idx(a.saturating_sub(1)) * 2 + 1, v),
+                        _ => {
+                            if resets {
+                                let (lo, hi) = self.prog.scopes.get(idx(a)).unwrap_or((1, 0));
+                                for g in lo..=hi {
+                                    let at = idx(g.saturating_sub(1)) * 2;
+                                    Self::set_cap(caps, at, -1);
+                                    Self::set_cap(caps, at + 1, -1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            match step {
+                OneStep::Next(t, len) => {
+                    pc = t;
+                    p += len;
+                }
+                _ => break,
+            }
+        }
+        Ok(true)
+    }
+
     /// The captures of the match `[s, e]` of a one-pass program (D-14.15, regcomp's
     /// `one_pass_check`): at most one path consumes each character and at most one accepts, so
     /// the walk follows the only path from `s` to `Match` at `e` and records its capture
@@ -2017,43 +2097,8 @@ impl<P: Policy> Matcher<'_, P> {
         // `ENTER`: the reset and the group's open).
         let mut log = pools.u32s.take(2 * nodes)?;
         log.expose(2 * nodes)?;
-        let resets = self.policy.resets_on_iteration();
-        let (mut pc, mut p) = (self.prog.start, s);
-        loop {
-            let (step, n) = self.one_pass_step(pc, p, e, stack.as_mut_slice(), log.as_mut_slice());
-            if matches!(step, OneStep::Fail) {
-                return Ok(None);
-            }
-            let v = i32::try_from(p).map_err(|_| Fail::Re(ReError::ESpace))?;
-            let c = caps.as_mut_slice();
-            for &w in log.as_slice().get(..n).unwrap_or(&[]) {
-                let a = w & LOG_ARG;
-                match w & !LOG_ARG {
-                    LOG_OPEN => {
-                        let at = idx(a.saturating_sub(1)) * 2;
-                        Self::set_cap(c, at, v);
-                        Self::set_cap(c, at + 1, -1);
-                    }
-                    LOG_CLOSE => Self::set_cap(c, idx(a.saturating_sub(1)) * 2 + 1, v),
-                    _ => {
-                        if resets {
-                            let (lo, hi) = self.prog.scopes.get(idx(a)).unwrap_or((1, 0));
-                            for g in lo..=hi {
-                                let at = idx(g.saturating_sub(1)) * 2;
-                                Self::set_cap(c, at, -1);
-                                Self::set_cap(c, at + 1, -1);
-                            }
-                        }
-                    }
-                }
-            }
-            match step {
-                OneStep::Next(t, len) => {
-                    pc = t;
-                    p += len;
-                }
-                _ => break,
-            }
+        if !self.one_pass_run(s, e, caps.as_mut_slice(), stack.as_mut_slice(), log.as_mut_slice())? {
+            return Ok(None);
         }
         Ok(Some(Found { start: s, end: e, caps: caps.into_slice() }))
     }
