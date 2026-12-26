@@ -204,7 +204,152 @@ pub fn hypot_with<F: Float, O: crate::hwop::HwOps>(x: F, y: F, mode: Rounding) -
             return (F::from_bits(u128::from(v.to_bits())), st);
         }
     }
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_hypot_int(x, y, mode)
+    {
+        return r;
+    }
     hypot_exact(x, y, mode)
+}
+
+/// Floor of `2^15 / sqrt((i + 1) / 64)` for `i = 16..64`: initial inverse-square-root estimate
+/// for normalized 128-bit radicands in `[2^126, 2^128)`.
+const RSQRT_LUT: [u16; 48] = [
+    63579, 61787, 60139, 58617, 57204, 55889, 54660, 53509,
+    52428, 51410, 50449, 49540, 48678, 47860, 47082, 46340,
+    45633, 44957, 44310, 43690, 43096, 42525, 41976, 41448,
+    40940, 40449, 39976, 39519, 39078, 38651, 38237, 37837,
+    37449, 37072, 36707, 36352, 36008, 35673, 35347, 35030,
+    34721, 34421, 34128, 33842, 33564, 33292, 33027, 32768,
+];
+
+/// Exact integer square root `(r, n - r^2)` for `n in [2^126, 2^128)` using pure `u64`/`u128`
+/// integer arithmetic (zero floating-point operations, independent of MXCSR).
+#[inline]
+#[allow(clippy::as_conversions, clippy::cast_possible_truncation, clippy::indexing_slicing)]
+fn isqrt_u128_norm(n: u128) -> (u64, u128) {
+    let x = (n >> 64) as u64; // in [2^62, 2^64)
+    let idx = ((x >> 58) - 16) as usize; // in 0..48
+    let mut y = u64::from(RSQRT_LUT[idx]) << 46; // Q2.61 inverse sqrt
+    for _ in 0..3 {
+        let y2 = ((u128::from(y) * u128::from(y)) >> 61) as u64;
+        let xy2 = ((u128::from(x) * u128::from(y2)) >> 64) as u64;
+        let t = (3u64 << 61).wrapping_sub(xy2);
+        y = ((u128::from(y) * u128::from(t)) >> 62) as u64;
+    }
+    let r0_wide = (u128::from(x) * u128::from(y)) >> 61;
+    let r0 = if r0_wide > u128::from(u64::MAX) { u64::MAX } else { r0_wide as u64 };
+    let sq0 = u128::from(r0) * u128::from(r0);
+    let mut r = if sq0 <= n {
+        let rem_hi = ((n - sq0) >> 32) as u64;
+        let dr = ((u128::from(rem_hi) * u128::from(y)) >> 94) as u64;
+        r0.saturating_add(dr)
+    } else {
+        let rem_hi = ((sq0 - n) >> 32) as u64;
+        let dr = ((u128::from(rem_hi) * u128::from(y)) >> 94) as u64;
+        r0.saturating_sub(dr)
+    };
+    let mut sq = u128::from(r) * u128::from(r);
+    while sq > n {
+        r -= 1;
+        sq -= (u128::from(r) << 1) + 1;
+    }
+    while r < u64::MAX {
+        let next = sq + (u128::from(r) << 1) + 1;
+        if next <= n {
+            r += 1;
+            sq = next;
+        } else {
+            break;
+        }
+    }
+    (r, n - sq)
+}
+
+/// Pure-integer exact `hypot(x, y)` for canonical normal x87 `F80` operands in the safe
+/// exponent range (`1 <= eb <= 0x7ffd`): handles all four rounding modes and exact Pythagorean
+/// roots/midpoints with zero floating-point operations (zero MXCSR dependence). Returns `None`
+/// for zeros, subnormals, infinities, NaNs, invalid encodings, or operands near overflow.
+#[inline]
+#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+fn f80_hypot_int<F: Float>(x: F, y: F, mode: Rounding) -> Option<(F, Status)> {
+    let xb = x.to_bits();
+    let yb = y.to_bits();
+    let mut ea = ((xb >> 64) & 0x7fff) as u32;
+    let mut eb = ((yb >> 64) & 0x7fff) as u32;
+    let mut ma = xb as u64;
+    let mut mb = yb as u64;
+    // Canonical normal finite with headroom below overflow (eb <= 0x7ffd guarantees sqrt < 2^16384).
+    if ea == 0 || eb == 0 || ea >= 0x7ffe || eb >= 0x7ffe || (ma >> 63) == 0 || (mb >> 63) == 0 {
+        return None;
+    }
+    if (eb, mb) > (ea, ma) {
+        core::mem::swap(&mut ea, &mut eb);
+        core::mem::swap(&mut ma, &mut mb);
+    }
+    let d = ea - eb;
+    if d >= 34 {
+        // |b| < 2^-33 |a| => a^2 < a^2 + b^2 < (a + 0.5 ulp(a))^2 strictly.
+        let (re, rm) = if mode == Rounding::Up {
+            if ma == u64::MAX { (ea + 1, 1u64 << 63) } else { (ea, ma + 1) }
+        } else {
+            (ea, ma)
+        };
+        return Some((
+            F::from_bits((u128::from(re) << 64) | u128::from(rm)),
+            Status::flags(crate::status::Flags::INEXACT),
+        ));
+    }
+    let pa = u128::from(ma) * u128::from(ma);
+    let pb = u128::from(mb) * u128::from(mb);
+    let s2 = 2 * d; // 0..=66
+    let pb_hi = pb >> s2;
+    let mut rem_b = if s2 == 0 { 0 } else { pb & ((1u128 << s2) - 1) };
+    let (sum_lo, carry) = pa.overflowing_add(pb_hi);
+    let (n, fb, mut res_e) = if carry {
+        rem_b |= (sum_lo & 3) << s2;
+        ((1u128 << 126) | (sum_lo >> 2), s2 + 2, ea + 1)
+    } else {
+        (sum_lo, s2, ea)
+    };
+    let (r, rem) = isqrt_u128_norm(n);
+    if rem == 0 && rem_b == 0 {
+        return Some((F::from_bits((u128::from(res_e) << 64) | u128::from(r)), Status::OK));
+    }
+    let up = match mode {
+        Rounding::Nearest => match rem.cmp(&u128::from(r)) {
+            core::cmp::Ordering::Greater => true,
+            core::cmp::Ordering::Less => false,
+            core::cmp::Ordering::Equal => {
+                if fb == 0 {
+                    false
+                } else {
+                    let quarter = 1u128 << (fb - 2);
+                    match rem_b.cmp(&quarter) {
+                        core::cmp::Ordering::Greater => true,
+                        core::cmp::Ordering::Less => false,
+                        core::cmp::Ordering::Equal => (r & 1) == 1,
+                    }
+                }
+            }
+        },
+        Rounding::Up => true,
+        Rounding::Down | Rounding::Zero => false,
+    };
+    let res_m = if up {
+        if r == u64::MAX {
+            res_e += 1;
+            1u64 << 63
+        } else {
+            r + 1
+        }
+    } else {
+        r
+    };
+    Some((
+        F::from_bits((u128::from(res_e) << 64) | u128::from(res_m)),
+        Status::flags(crate::status::Flags::INEXACT),
+    ))
 }
 
 /// [`hypot`] by the exact sum of the exact squares (D-10.13), every format: the `double`
@@ -226,4 +371,106 @@ pub fn hypot_exact<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     }
     let (v, flags) = float::round::<F>(root, mode);
     (v, float::range_errno(v, Status::flags(flags)))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::indexing_slicing,
+    clippy::unreadable_literal
+)]
+mod tests {
+    use super::*;
+    use crate::float::F80;
+
+    const MODES: [Rounding; 4] = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+
+    fn f80_raw(neg: bool, sig: u64, top: i32) -> F80 {
+        let s = sig | (1u64 << 63);
+        let eb = (top + 16383) as u128;
+        let sign = if neg { 1u128 << 79 } else { 0 };
+        F80(sign | (eb << 64) | u128::from(s))
+    }
+
+    fn f80_of(v: f64) -> F80 {
+        float::convert::<f64, F80>(v, Rounding::Nearest).0
+    }
+
+    /// Spec §10.3 (D-10.13): `hypotl` integer path matches `hypot_exact` bit-for-bit (value and
+    /// `Status` flags) across all four rounding modes, exact Pythagorean triples, exact 65-bit
+    /// midpoints, exponent carries, edge exponents, specials, and random normal inputs.
+    #[test]
+    fn f80_hypot_int_matches_exact_all_modes() {
+        let mut pairs = std::vec![
+            (f80_of(3.0), f80_of(4.0)),
+            (f80_of(-3.0), f80_of(4.0)),
+            (f80_of(5.0), f80_of(-12.0)),
+            (f80_of(8.0), f80_of(15.0)),
+            (f80_of(1.0), f80_of(1.0)),
+            (f80_of(0.0), f80_of(0.0)),
+            (f80_of(-0.0), f80_of(3.0)),
+            (f80_of(f64::INFINITY), f80_of(f64::NAN)),
+            (f80_of(f64::NEG_INFINITY), f80_of(1.0)),
+            (f80_of(f64::NAN), f80_of(1.0)),
+            (F80(1), F80(2)), // subnormals
+            (F80(0x3fffu128 << 64), f80_of(1.0)), // invalid x87 unnormal
+            (F80((0x7fffu128 << 64) | (1u128 << 63) | 1), f80_of(f64::INFINITY)), // sNaN + Inf
+            (f80_raw(false, u64::MAX, 0), f80_raw(false, 1u64 << 63, -32)), // r == MAX round up
+            (f80_raw(false, u64::MAX, 0), f80_raw(false, u64::MAX, -33)),
+            (f80_raw(false, u64::MAX, 0), f80_raw(false, u64::MAX, -34)),
+            (f80_raw(false, u64::MAX, 16382), f80_raw(false, u64::MAX, 16382)), // near overflow
+            (f80_raw(false, u64::MAX, 16383), f80_raw(false, u64::MAX, 16383)), // overflow
+            (f80_raw(false, 1u64 << 63, 16383), f80_raw(false, 1u64 << 63, 16350)),
+            (f80_raw(false, 1u64 << 63, -16382), f80_raw(false, 1u64 << 63, -16382)), // min normal
+        ];
+        // Exact 65-bit midpoints (Pythagorean triples with odd 65-bit hypotenuse).
+        for m in [3_037_000_501u128, 3_037_000_503, 4_000_000_001] {
+            let n = 2_000_000_000u128;
+            let a = (m * m - n * n) as u64;
+            let b = (2 * m * n) as u64;
+            let lza = a.leading_zeros() as i32;
+            let lzb = b.leading_zeros() as i32;
+            pairs.push((f80_raw(false, a << lza, -lza), f80_raw(false, b << lzb, -lzb)));
+        }
+        for (x, y) in pairs {
+            for mode in MODES {
+                assert_eq!(hypot(x, y, mode), hypot_exact(x, y, mode), "hypot({x:?}, {y:?}) {mode:?}");
+                assert_eq!(hypot(y, x, mode), hypot_exact(y, x, mode), "hypot({y:?}, {x:?}) {mode:?}");
+            }
+        }
+        // Exact 3-4-5 must raise no flags at all.
+        let (v, st) = hypot(f80_of(3.0), f80_of(4.0), Rounding::Nearest);
+        assert_eq!((v, st), (f80_of(5.0), Status::OK));
+
+        // Random normal sweep across exponent differences 0..100 and full exponent range.
+        let mut s = 0x517c_c1b7_2722_0a95u64;
+        let mut next = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        let diffs = [0, 0, 1, 2, 3, 5, 16, 31, 32, 33, 34, 35, 65, 100];
+        let mut handled = 0usize;
+        let mut total = 0usize;
+        for _ in 0..1500 {
+            let ea = -16380 + (next() % 32760) as i32; // -16380..=16379
+            let d = diffs[(next() as usize) % diffs.len()];
+            let eb = (ea - d).max(-16382);
+            let x = f80_raw(next() & 1 != 0, next(), ea);
+            let y = f80_raw(next() & 1 != 0, next(), eb);
+            for mode in MODES {
+                total += 1;
+                if f80_hypot_int(x, y, mode).is_some() {
+                    handled += 1;
+                }
+                assert_eq!(hypot(x, y, mode), hypot_exact(x, y, mode), "hypot({x:?}, {y:?}) {mode:?}");
+            }
+        }
+        assert_eq!(handled, total, "all normal interior pairs must be handled by f80_hypot_int");
+    }
 }

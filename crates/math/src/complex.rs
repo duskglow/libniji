@@ -41,6 +41,8 @@ use crate::real::Real;
 use crate::status::{Rounding, Status};
 use core::sync::atomic::Ordering;
 
+mod f80;
+
 // Ziv's strategy (D-10.17): the evaluation below is compiled four times, in
 // the 384-bit arithmetic of `crate::mp` (`n`), the 768-bit of `crate::mpw` (`w`), the 1536-bit of
 // `crate::mpx` (`wx`) and the 3072-bit of `crate::mpy` (`wy`). Each approximate part carries a
@@ -168,9 +170,15 @@ macro_rules! ziv_fns {
     )*};
 }
 
-/// `cexp`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.53) when it
-/// can prove both parts, else the 384-bit route and its ladder.
+/// `cexp`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.53) and the
+/// double-double tier of x87 `long double` ([`f80`]) when they prove both parts, else the
+/// 384-bit route and its ladder.
 pub fn cexp<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_cexp_dd(x, y, mode)
+    {
+        return r;
+    }
     if let Some(r) = crate::complex_fast::cexp_any(x, y, mode) {
         return r;
     }
@@ -214,18 +222,30 @@ pub fn csin_route<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     ziv(|| n::csin(x, y, mode), || w::csin(x, y, mode), || wx::csin(x, y, mode), || wy::csin(x, y, mode))
 }
 
-/// `clog`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.74) when it can
-/// prove both parts, else the 384-bit route.
+/// `clog`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.74) and the
+/// double-double tier of x87 `long double` ([`f80`]) when they prove both parts, else the
+/// 384-bit route.
 pub fn clog<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_clog_dd(x, y, mode)
+    {
+        return r;
+    }
     if let Some(r) = crate::complex_fast::clog_any(x, y, mode) {
         return r;
     }
     clog_route(x, y, mode)
 }
 
-/// `csqrt`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.74) when it can
-/// prove both parts, else the 384-bit route.
+/// `csqrt`: the quick tier of `float` and `double` ([`crate::complex_fast`], D-10.74) and the
+/// double-double tier of x87 `long double` ([`f80`]) when they prove both parts, else the
+/// 384-bit route.
 pub fn csqrt<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_csqrt_dd(x, y, mode)
+    {
+        return r;
+    }
     if let Some(r) = crate::complex_fast::csqrt_any(x, y, mode) {
         return r;
     }
@@ -276,8 +296,14 @@ pub fn carg<F: Real>(x: F, y: F, mode: Rounding) -> (F, Status) {
 }
 
 /// `cpow(x + iy, c + id)`: the quick and middle tiers of `float` and `double`
-/// ([`crate::complex_fast::pow`]) when they prove both parts, else the 384-bit route.
+/// ([`crate::complex_fast::pow`]) and the double-double tier of x87 `long double` ([`f80`])
+/// when they prove both parts, else the 384-bit route.
 pub fn cpow<F: Real>(x: F, y: F, c: F, d: F, mode: Rounding) -> Res<F> {
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_cpow_dd(x, y, c, d, mode)
+    {
+        return r;
+    }
     if let Some(r) = crate::complex_fast::pow::cpow_any(x, y, c, d, mode) {
         return r;
     }
