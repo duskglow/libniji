@@ -342,6 +342,7 @@ fn lgamma_pos_dd(x: Dd) -> Option<(Dd, f64)> {
         return Some(lgamma_near_one(t));
     }
     // Shift up to [16, 17): [0.25, 0.75), [1.25, 1.75), [2.25, 16.0).
+    // RANGE: h in [0.25, 16.0) here (h >= 16.0 returned above).
     let k = (16 - (h as i32)).max(1);
     let mut prod = x;
     for j in 1..k {
@@ -497,6 +498,7 @@ pub(super) fn f80_tgamma_dd<F: Float>(x: F, mode: Rounding) -> Option<(F, Status
             return None;
         }
         if xd.hi < 16.0 {
+            // RANGE: xd.hi in [2^-55, 16.0) here (tiny |x| returned above).
             let k = (16 - (xd.hi as i32)).max(1);
             let mut prod = xd;
             for j in 1..k {
@@ -674,7 +676,7 @@ mod tests {
         let edges = [
             0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN,
             1e-300, -1e-300, 1e-20, -1e-20, 0.1, -0.1, 0.25, -0.25, 0.5, -0.5,
-            0.75, -0.75, 0.999999, 1.0, 1.000001, 1.25, 1.4616321449683623, 1.5, -1.5,
+            0.75, -0.75, 0.999999, 1.0, 1.000001, 1.25, 1.4616321449683622, 1.5, -1.5,
             1.75, 1.999999, 2.0, 2.000001, 2.25, 2.5, -2.5, 3.0, -3.0, 3.5, -3.5,
             10.5, -10.5, 15.9, 16.0, 16.1, 20.0, 21.0, 22.0, 50.5, 100.25,
             -16.25, -50.75, -100.125, -1750.5, 1750.5, 1755.5, 1756.0, 2000.0, 1e200,

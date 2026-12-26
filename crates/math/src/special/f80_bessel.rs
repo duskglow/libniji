@@ -461,6 +461,7 @@ pub(super) fn f80_jn_dd<F: Float>(n: i32, x: F, mode: Rounding) -> Option<(F, St
         }
         let [j0, j1, y0, y1] = base01(&an)?;
         let r = Dd::from(1.0).div(ax);
+        // RANGE: ax.hi in (sqrt(3), MAX_STEPS] when !up (series and MAX_STEPS checks above).
         let stop = if up { m } else { ax.hi as u64 };
         let wj = forward_dd(ax.hi, r, j0, j1, stop)?;
         let wy = forward_dd(ax.hi, r, y0, y1, stop)?;
@@ -563,10 +564,10 @@ mod tests {
             0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN,
             1e-300, 1e-20, 1e-5, 0.5, 1.0,
             // Near first zeros of J0, J1, Y0, Y1
-            2.4048255576957728, 3.8317059702075125, 0.8935769662791675, 2.197141326031017,
+            2.404825557695773, 3.8317059702075125, 0.8935769662791675, 2.197141326031017,
             7.999999999, 8.0, 8.000000001, 15.999999, 16.0, 16.000001,
             32.0, 63.9999, 64.0, 64.0001, 100.0, 1500.0, 1501.0, 1e6, 1e20, 1e200,
-            -1.0, -2.4048255576957728, -10.0, -100.0,
+            -1.0, -2.404825557695773, -10.0, -100.0,
         ];
         for &v in &edges {
             let x = f80(v);
