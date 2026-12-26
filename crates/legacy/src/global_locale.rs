@@ -283,25 +283,6 @@ fn name_bytes(objs: &impl Objects, i: usize) -> &'static [u8] {
     objs.bytes_at(addr, len)
 }
 
-/// [`name_bytes`] for the query cache's lock-free answers: one lookup reads both name fields, and
-/// a name past the static table is read by a tail call to a cold function, so the answer from the
-/// static table sets up no frame and runs no spill code (two [`field`] lookups, each with its
-/// spill fallback, add ~20 instructions per `setlocale` call).
-#[inline(always)]
-fn cached_name(objs: &impl Objects, i: usize) -> Option<&'static [u8]> {
-    match SLOTS.0.get(i) {
-        Some(s) => Some(objs.bytes_at(s.name_addr.load(Acquire), s.name_len.load(Acquire))),
-        None => spilled_name(objs, i),
-    }
-}
-
-/// [`cached_name`] past the static table.
-#[cold]
-#[inline(never)]
-fn spilled_name(objs: &impl Objects, i: usize) -> Option<&'static [u8]> {
-    Some(name_bytes(objs, i))
-}
-
 /// The interned locale of entry `i`.
 fn interned(objs: &impl Objects, i: usize) -> &'static Locale {
     objs.view_at(field(objs, |s| &s.interned, i)).locale()
@@ -1203,65 +1184,85 @@ fn failed<T>(e: Errno) -> Option<T> {
     None
 }
 
+/// One cached `setlocale(cat, NULL)` answer: the permanent interned name's address (0 when not
+/// yet cached for the current global locale) and byte length.
+struct QueryEntry {
+    addr: AtomicUsize,
+    len: AtomicUsize,
+}
+
+impl QueryEntry {
+    const fn zero() -> QueryEntry {
+        QueryEntry { addr: AtomicUsize::new(0), len: AtomicUsize::new(0) }
+    }
+}
+
 niji_kernel::phase! { first_use(setlocale), zeroed;
-    /// The query cache: for the global locale `QUERY_HANDLE`, each category's answer
-    /// to `setlocale(cat, NULL)` (index 12: `LC_ALL`'s composite name) as its interned name's
-    /// slot + 1 (0: not cached yet). Programs query once per output line (`ls -l`: gnulib's
-    /// `hard_locale (LC_TIME)`), and the locked path costs ~1,200 instructions against ~100.
-    /// Written only with [`LOCK`] held; a handle change runs between two `QUERY_SEQ` increments
-    /// (odd while it runs), so a lock-free reader that sees the same even sequence number before
-    /// and after its reads saw one handle's slots. A name for a handle never changes (the handle
-    /// names one interned locale) and name slots are never reused, so a hit is always right.
+    /// Seqlock generation for the query cache and [`GLOBAL`]: odd while [`publish_global_handle`]
+    /// clears [`QUERY_ENTRIES`] and updates [`QUERY_HANDLE`] and [`GLOBAL`] under [`LOCK`]. Any
+    /// lock-free reader observing the same even `QUERY_SEQ` before and after loading an entry's
+    /// non-zero `(addr, len)` saw an interned permanent name belonging strictly to that epoch's
+    /// global locale handle.
     static QUERY_SEQ: AtomicUsize = AtomicUsize::new(0);
 }
 niji_kernel::phase! { first_use(setlocale), zeroed;
     static QUERY_HANDLE: AtomicUsize = AtomicUsize::new(0);
 }
 niji_kernel::phase! { first_use(setlocale), zeroed;
-    static QUERY_SLOT: [AtomicUsize; 13] = [const { AtomicUsize::new(0) }; 13];
+    static QUERY_ENTRIES: [QueryEntry; 13] = [const { QueryEntry::zero() }; 13];
 }
 
 /// The query cache's index for `cat` (`None`: `LC_ALL`).
+#[inline(always)]
 fn query_index(cat: Option<Cat>) -> usize {
     cat.map_or(12, Cat::index)
 }
 
-/// The name slot of the cached answer to `setlocale(cat, NULL)` for the current global locale,
-/// without the lock.
+/// Publish a new global locale handle and clear cached query entries under [`LOCK`].
+fn publish_global_handle(handle: usize) {
+    QUERY_SEQ.fetch_add(1, AcqRel);
+    for e in &QUERY_ENTRIES { e.addr.store(0, Release); }
+    QUERY_HANDLE.store(handle, Release);
+    GLOBAL.store(handle, Release);
+    QUERY_SEQ.fetch_add(1, Release);
+}
+
+/// Read the interned `(addr, len)` answer for `cat` without taking [`LOCK`], optionally requiring
+/// that [`QUERY_HANDLE`] match `expected`.
 #[inline(always)]
-fn query_slot(cat: Option<Cat>) -> Option<usize> {
+fn query_entry_raw(cat: Option<Cat>, expected: Option<usize>) -> Option<(usize, usize)> {
     let seq = QUERY_SEQ.load(Acquire);
     if seq & 1 != 0 {
         return None;
     }
-    let handle = QUERY_HANDLE.load(Acquire);
-    let slot = load(&QUERY_SLOT, query_index(cat)).checked_sub(1)?;
-    fence(Acquire);
-    if QUERY_SEQ.load(Relaxed) != seq || handle != GLOBAL.load(Acquire) {
+    if let Some(handle) = expected
+        && QUERY_HANDLE.load(Acquire) != handle
+    {
         return None;
     }
-    Some(slot)
+    let e = QUERY_ENTRIES.get(query_index(cat))?;
+    let addr = e.addr.load(Acquire);
+    if addr == 0 {
+        return None;
+    }
+    let len = e.len.load(Relaxed);
+    fence(Acquire);
+    if QUERY_SEQ.load(Acquire) != seq {
+        return None;
+    }
+    Some((addr, len))
 }
 
 /// The cached answer to `setlocale(cat, NULL)` for the current global locale, without the lock.
 fn query_cached(objs: &impl Objects, cat: Option<Cat>) -> Option<&'static [u8]> {
-    cached_name(objs, query_slot(cat)?)
+    let (addr, len) = query_entry_raw(cat, None)?;
+    Some(objs.bytes_at(addr, len))
 }
 
 /// [`query_cached`] for the global locale `handle` only: `None` once the global locale is another.
 fn query_cached_for(objs: &impl Objects, cat: Option<Cat>, handle: usize) -> Option<&'static [u8]> {
-    let seq = QUERY_SEQ.load(Acquire);
-    if seq & 1 != 0 || QUERY_HANDLE.load(Acquire) != handle {
-        return None;
-    }
-    let slot = load(&QUERY_SLOT, query_index(cat)).checked_sub(1)?;
-    fence(Acquire);
-    if QUERY_SEQ.load(Relaxed) != seq || handle != GLOBAL.load(Acquire) {
-        return None;
-    }
-    // The static table only (see `setlocale_env_kept`).
-    let s = SLOTS.0.get(slot)?;
-    Some(objs.bytes_at(s.name_addr.load(Acquire), s.name_len.load(Acquire)))
+    let (addr, len) = query_entry_raw(cat, Some(handle))?;
+    Some(objs.bytes_at(addr, len))
 }
 
 /// `setlocale(cat, "")` when every category asked already has the name the environment selects
@@ -1305,19 +1306,20 @@ pub fn setlocale_env_kept<'a>(objs: &impl Objects, cat: Option<Cat>, getenv: &dy
     query_cached_for(objs, cat, handle)
 }
 
-/// Record `slot` (an interned name's) as the answer for `cat` in the global locale `handle`.
-/// The caller holds [`LOCK`].
-fn query_record(handle: usize, cat: Option<Cat>, slot: usize) {
+/// Record `name` (an interned permanent NUL-terminated name) as the answer for `cat` in the
+/// global locale `handle`. The caller holds [`LOCK`].
+fn query_record(handle: usize, cat: Option<Cat>, name: &'static [u8]) {
     if QUERY_HANDLE.load(Acquire) != handle {
         QUERY_SEQ.fetch_add(1, AcqRel);
-        for s in &QUERY_SLOT {
-            s.store(0, Release);
+        for e in &QUERY_ENTRIES {
+            e.addr.store(0, Release);
         }
         QUERY_HANDLE.store(handle, Release);
-        QUERY_SEQ.fetch_add(1, AcqRel);
+        QUERY_SEQ.fetch_add(1, Release);
     }
-    if let Some(s) = QUERY_SLOT.get(query_index(cat)) {
-        s.store(slot.saturating_add(1), Release);
+    if let Some(e) = QUERY_ENTRIES.get(query_index(cat)) {
+        e.len.store(name.len(), Release);
+        e.addr.store(addr_of(name), Release);
     }
 }
 
@@ -1346,49 +1348,44 @@ fn same_name(a: &[u8], b: &[u8]) -> bool {
 /// that a call answered here does not set up that function's frame (several kilobytes of stack
 /// buffers, six saved registers).
 ///
-/// The answer's name is read here only from the static table. A name in a spill chunk goes to
-/// [`setlocale_spilled`] by a tail call: a non-tail call here forces every call to set up a
-/// frame and save registers (+8 to +9 instructions per call).
+/// Inlined into `locale_set_name` so `Request::Query` folds away `same_name` and `&Request`
+/// stack spills, keeping query hits frameless and tail-calling cold miss helpers on cache misses.
+#[inline(always)]
 pub fn global_setlocale_request<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, req: Request<'_>) -> Option<&'static [u8]> {
-    if !matches!(req, Request::Environment(_))
-        && let Some(i) = query_slot(cat)
-    {
-        let Some(s) = SLOTS.0.get(i) else { return setlocale_spilled(sys, m, cat, &req) };
-        let name = m.bytes_at(s.name_addr.load(Acquire), s.name_len.load(Acquire));
-        match req {
-            Request::Query => return Some(name),
-            // The name the query would answer (for `LC_ALL`: the single or composite name) names
-            // every category asked as it is: nothing to look up (s7_2_c_4), no lock. `"POSIX"` is
-            // compared as the `"C"` it reports: otherwise every repeated setlocale(cat, "POSIX")
-            // missed here and rebuilt, compared and copied whole locales under the lock (~2,300
-            // instructions, partly memmove whose count follows stack alignment). The name as
-            // given first: "C" and every file name match there at no extra cost.
-            Request::Name(n) if same_name(name, n) || same_name(name, locale::reported(n)) => return Some(name),
-            _ => {}
+    match req {
+        Request::Query => {
+            if let Some((addr, len)) = query_entry_raw(cat, None) {
+                return Some(m.bytes_at(addr, len));
+            }
+            setlocale_query_miss(sys, m, cat)
         }
+        Request::Name(n) => {
+            if let Some((addr, len)) = query_entry_raw(cat, None) {
+                let name = m.bytes_at(addr, len);
+                // The name the query answers names every category asked as it is: nothing to look
+                // up (s7_2_c_4), no lock. `"POSIX"` compares as `"C"`.
+                if same_name(name, n) || same_name(name, locale::reported(n)) {
+                    return Some(name);
+                }
+            }
+            setlocale_name_miss(sys, m, cat, n)
+        }
+        Request::Environment(getenv) => setlocale_locked(sys, m, cat, &Request::Environment(getenv)),
     }
-    setlocale_locked(sys, m, cat, &req)
 }
 
-/// [`setlocale`] when the query cache's answer is a name past the static table.
+/// Cold cache-miss path for `setlocale(cat, NULL)`.
 #[cold]
 #[inline(never)]
-fn setlocale_spilled<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, req: &Request<'_>) -> Option<&'static [u8]> {
-    match *req {
-        Request::Query => {
-            if let Some(s) = query_cached(m, cat) {
-                return Some(s);
-            }
-        }
-        // As in [`setlocale`].
-        Request::Name(n) => {
-            if let Some(s) = query_cached(m, cat).filter(|&s| same_name(s, n) || same_name(s, locale::reported(n))) {
-                return Some(s);
-            }
-        }
-        Request::Environment(_) => {}
-    }
-    setlocale_locked(sys, m, cat, req)
+fn setlocale_query_miss<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>) -> Option<&'static [u8]> {
+    setlocale_locked(sys, m, cat, &Request::Query)
+}
+
+/// Cold cache-miss path for `setlocale(cat, name)`.
+#[cold]
+#[inline(never)]
+fn setlocale_name_miss<S: Sys, M: Mapper>(sys: &S, m: &M, cat: Option<Cat>, name: &[u8]) -> Option<&'static [u8]> {
+    setlocale_locked(sys, m, cat, &Request::Name(name))
 }
 
 /// [`setlocale`] when the query cache did not answer, under [`LOCK`]; also called directly for a
@@ -1441,11 +1438,11 @@ fn select_locked<M: Mapper>(m: &M, cat: Option<Cat>, req: &Request<'_>) -> KResu
         }
     };
     if next != current {
-        GLOBAL.store(intern_locked(m, next)?, Release);
+        publish_global_handle(intern_locked(m, next)?);
     } else if let Some(s) = query_cached(m, cat) {
         return Ok(s);
     }
-    let (slot, s) = match cat {
+    let (_, s) = match cat {
         // Interned for its NUL: built-in names are plain literals.
         Some(c) => intern_name_locked(m, next.name(c))?,
         None => {
@@ -1454,7 +1451,7 @@ fn select_locked<M: Mapper>(m: &M, cat: Option<Cat>, req: &Request<'_>) -> KResu
             intern_name_locked(m, buf.get(..len).ok_or(Errno::ENOENT)?)?
         }
     };
-    query_record(GLOBAL.load(Acquire), cat, slot);
+    query_record(GLOBAL.load(Acquire), cat, s);
     Ok(s)
 }
 
@@ -1472,7 +1469,7 @@ pub fn invalidate_and_reload<S: Sys, M: Mapper>(sys: &S, m: &M) -> KResult<()> {
     let src = Files::new(m);
     let next = replace(&src, Locale::C, &Cat::ALL, &names).ok_or_else(|| src.missing())?;
     if next != current {
-        GLOBAL.store(intern_locked(m, next)?, Release);
+        publish_global_handle(intern_locked(m, next)?);
     }
     Ok(())
 }
@@ -1503,4 +1500,38 @@ pub fn newlocale_env<'a, S: Sys, M: Mapper>(sys: &S, m: &M, cats: &[Cat], getenv
     let src = Files::new(m);
     let l = replace(&src, base, cats, &names).ok_or_else(|| src.missing())?;
     intern_locked(m, l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// s7_2_c_4: `query_record` serves lock-free `query_entry_raw` hits, and
+    /// `publish_global_handle` clears every cached category entry and advances `QUERY_SEQ`
+    /// cleanly to an even generation.
+    #[test]
+    fn query_entry_cache_invalidation_on_handle_change() {
+        static NAME_C: &[u8] = b"C";
+        static NAME_EN: &[u8] = b"en_US.UTF-8";
+
+        publish_global_handle(0);
+        query_record(0, None, NAME_C);
+        query_record(0, Some(Cat::Time), NAME_C);
+        assert_eq!(query_entry_raw(None, None), Some((addr_of(NAME_C), NAME_C.len())));
+        assert_eq!(query_entry_raw(Some(Cat::Time), Some(0)), Some((addr_of(NAME_C), NAME_C.len())));
+        assert_eq!(query_entry_raw(Some(Cat::Time), Some(1)), None);
+
+        let seq_before = QUERY_SEQ.load(Acquire);
+        assert_eq!(seq_before & 1, 0);
+        publish_global_handle(7);
+        assert_eq!(GLOBAL.load(Acquire), 7);
+        assert_eq!(QUERY_HANDLE.load(Acquire), 7);
+        assert_eq!(QUERY_SEQ.load(Acquire), seq_before.wrapping_add(2));
+        assert_eq!(query_entry_raw(None, None), None, "stale query entry for LC_ALL after handle change");
+        assert_eq!(query_entry_raw(Some(Cat::Time), None), None, "stale query entry for LC_TIME after handle change");
+
+        query_record(7, None, NAME_EN);
+        assert_eq!(query_entry_raw(None, Some(7)), Some((addr_of(NAME_EN), NAME_EN.len())));
+        publish_global_handle(0);
+    }
 }

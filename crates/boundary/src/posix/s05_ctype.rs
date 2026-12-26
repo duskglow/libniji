@@ -7,6 +7,8 @@
 //! glibc.
 
 use niji::ctype::Class;
+use niji::locale::Ctype;
+use niji::unicode;
 use niji_abi::ctypes::{c_char, c_int, c_ushort, locale_t, wctrans_t, wctype_t, wint_t};
 use niji_legacy::ctype_tables;
 
@@ -476,14 +478,56 @@ pub extern "C" fn towupper_l(wc: wint_t, loc: locale_t) -> wint_t {
     locale::view_of(conv::addr(loc)).wtrans(wc, true)
 }}
 
+/// Apply the built-in `toupper` (`upper`) or `tolower` mapping when `ctype` is a built-in locale;
+/// compiled-file locales never produce the built-in descriptor addresses, so a mismatched
+/// descriptor leaves `wc` unchanged.
+#[inline(always)]
+fn towctrans_builtin(wc: wint_t, upper: bool, ctype: Ctype) -> wint_t {
+    match ctype {
+        Ctype::CUtf8 => if upper { unicode::to_upper(wc) } else { unicode::to_lower(wc) },
+        Ctype::C => {
+            if upper {
+                if (u32::from(b'a')..=u32::from(b'z')).contains(&wc) { wc.wrapping_sub(32) } else { wc }
+            } else if (u32::from(b'A')..=u32::from(b'Z')).contains(&wc) {
+                wc.wrapping_add(32)
+            } else {
+                wc
+            }
+        }
+        Ctype::File(_) => wc,
+    }
+}
+
+/// Built-in `toupper`/`tolower` descriptor match for `towctrans`: handles built-in locales inline
+/// without loading compiled-locale tables or spilling registers, delegating all other descriptors
+/// to [`towctrans_other`].
+#[inline(always)]
+fn towctrans_entry(wc: wint_t, desc: usize) -> wint_t {
+    let up = ctype_tables::C_TOUPPER.as_ptr().wrapping_add(ctype_tables::ZERO).expose_provenance();
+    let low = ctype_tables::C_TOLOWER.as_ptr().wrapping_add(ctype_tables::ZERO).expose_provenance();
+    if desc == up {
+        return locale::with_view(move |v| towctrans_builtin(wc, true, v.locale().ctype()));
+    }
+    if desc == low {
+        return locale::with_view(move |v| towctrans_builtin(wc, false, v.locale().ctype()));
+    }
+    towctrans_other(wc, desc)
+}
+
+/// General `towctrans` path for file-backed, locale-defined, or unknown descriptors.
+#[inline(never)]
+fn towctrans_other(wc: wint_t, desc: usize) -> wint_t {
+    locale::with_view(move |v| ctype_tables::towctrans_view(wc, desc, v))
+}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn towctrans(wc: wint_t, desc: wctrans_t) -> wint_t {
-    locale::with_view(move |v| ctype_tables::towctrans_view(wc, conv::addr(desc), v))
+    towctrans_entry(wc, conv::addr(desc))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __towctrans(wc: wint_t, desc: wctrans_t) -> wint_t {
-    locale::with_view(move |v| ctype_tables::towctrans_view(wc, conv::addr(desc), v))
+    towctrans_entry(wc, conv::addr(desc))
 }}
 
 export! { "GLIBC_2.3";
@@ -566,3 +610,44 @@ export! { "GLIBC_2.3";
 pub extern "C" fn __ctype_toupper_loc() -> *mut *const i32 {
     ret::ptr(locale::ctype_slot(2))
 }}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use niji::ctype::{self, Trans};
+    use niji::locale::Locale;
+
+    /// s5_3_c_1: built-in `towctrans` matches `ctype::wtrans` for both `C` and `C.UTF-8` across
+    /// ASCII, Latin-1, extended Latin, `U+10FFFF`, and `WEOF`, and unknown descriptors are identity.
+    #[test]
+    fn towctrans_builtin_matches_wtrans() {
+        let utf8 = Locale::c_utf8(b"C.UTF-8");
+        for wc in (0u32..=0x0300).chain([0x10FFFF, u32::MAX]) {
+            assert_eq!(
+                towctrans_builtin(wc, true, Ctype::CUtf8),
+                ctype::wtrans(wc, Trans::Upper, &utf8),
+                "utf8 upper {wc:#x}",
+            );
+            assert_eq!(
+                towctrans_builtin(wc, false, Ctype::CUtf8),
+                ctype::wtrans(wc, Trans::Lower, &utf8),
+                "utf8 lower {wc:#x}",
+            );
+            assert_eq!(
+                towctrans_builtin(wc, true, Ctype::C),
+                ctype::wtrans(wc, Trans::Upper, &Locale::C),
+                "c upper {wc:#x}",
+            );
+            assert_eq!(
+                towctrans_builtin(wc, false, Ctype::C),
+                ctype::wtrans(wc, Trans::Lower, &Locale::C),
+                "c lower {wc:#x}",
+            );
+        }
+        let up = ctype_tables::C_TOUPPER.as_ptr().wrapping_add(ctype_tables::ZERO).expose_provenance();
+        let low = ctype_tables::C_TOLOWER.as_ptr().wrapping_add(ctype_tables::ZERO).expose_provenance();
+        assert_eq!(towctrans_entry(u32::from(b'a'), up), u32::from(b'A'));
+        assert_eq!(towctrans_entry(u32::from(b'Z'), low), u32::from(b'z'));
+        assert_eq!(towctrans_entry(u32::from(b'a'), 0), u32::from(b'a'));
+    }
+}

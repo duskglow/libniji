@@ -499,11 +499,18 @@ fn format_planned<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
     render_planned(fmt, &plan, ap, out)
 }
 
-/// [`pf::simple_into`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line: the
-/// call to the long byte search stays out of [`format_planned`]'s planning loop (D-4.75).
+/// [`pf::simple_into_with`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line:
+/// scans long literal runs with the machine `memchr` scanner (`strz::find_in`) while keeping
+/// the call out of [`format_planned`]'s short-format loop (D-4.75).
 #[inline(never)]
 fn plan_long(fmt: &[u8], plan: &mut pf::SimpleFormat) -> bool {
-    pf::simple_into(fmt, plan)
+    pf::simple_into_with(fmt, plan, |s| {
+        if s.len() <= niji::bytes::SHORT {
+            s.iter().position(|&v| v == b'%')
+        } else {
+            crate::strz::find_in(s, b'%')
+        }
+    })
 }
 
 /// The rest of [`format_planned`] once `plan` holds a simple format's plan.
@@ -547,12 +554,17 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
             Ok(n)
         }));
     }
-    // Text around one right-justified integer (`%02x`, coreutils printf's `%jd`): its field
-    // built whole, the three pieces written, without render_simple's loop.
+    // Text around one right-justified integer (`%02x`, `%d\n`, coreutils printf's `%jd`):
+    // its field built whole, coalescing an optional single trailing byte into one write when
+    // there is no leading text.
     if let Some(li) = plan.lone_int() {
-        let mut buf = [0u8; pf::INT_FIELD];
-        let field = li.field(niji_abi::va::VaSource::int(&mut CVa(ap)), &mut buf);
+        let mut buf = [0u8; INT_FIELD_PLUS_ONE];
         let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
+        let (field, whole) = lone_int_piece(li, niji_abi::va::VaSource::int(&mut CVa(ap)), head, tail, &mut buf);
+        if whole {
+            out.put(field);
+            return Some(Ok(field.len()));
+        }
         for piece in [head, field, tail] {
             if !piece.is_empty() {
                 out.put(piece);
@@ -583,6 +595,38 @@ fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: 
         return Some(Ok(n));
     }
     None
+}
+
+/// Stack buffer size for [`lone_int_piece`]: one right-justified integer field plus one optional
+/// trailing literal byte (such as `\n`).
+const INT_FIELD_PLUS_ONE: usize = pf::INT_FIELD + 1;
+
+/// Format a lone integer into `buf` and append a single trailing byte when `head` is empty and
+/// `tail.len() <= 1`, returning `(slice, true)` when the entire format fits in one `out.put`.
+#[inline(always)]
+fn lone_int_piece<'a>(
+    li: pf::LoneInt,
+    raw: u64,
+    head: &[u8],
+    tail: &[u8],
+    buf: &'a mut [u8; INT_FIELD_PLUS_ONE],
+) -> (&'a [u8], bool) {
+    let field_len = buf
+        .first_chunk_mut::<{ pf::INT_FIELD }>()
+        .map_or(0, |b| li.field(raw, b).len());
+    let start = pf::INT_FIELD.wrapping_sub(field_len);
+    if head.is_empty() && tail.len() <= 1 {
+        let end = if let Some(&b) = tail.first() {
+            if let Some(slot) = buf.get_mut(pf::INT_FIELD) {
+                *slot = b;
+            }
+            INT_FIELD_PLUS_ONE
+        } else {
+            pf::INT_FIELD
+        };
+        return (buf.get(start..end).unwrap_or(&[]), true);
+    }
+    (buf.get(start..pf::INT_FIELD).unwrap_or(&[]), false)
 }
 
 /// A [`pf::SimpleFormat::pair_s`] plan (ls -l's `"%s %*s "`): the text before, the first string, the text between, the
@@ -1008,7 +1052,7 @@ type Stage = ([u8; STAGE], usize);
 /// Bytes written to a stream whose lock is held. An unbuffered stream's bytes are staged in
 /// `stage` and reach it in [`STAGE`]-byte pieces; other streams buffer by themselves.
 struct ToStream<'a> {
-    file: &'a [core::sync::atomic::AtomicUsize],
+    file: &'a [AtomicUsize],
     ext: &'a mut sc::Ext,
     error: Option<Errno>,
     stage: Option<&'a mut Stage>,
@@ -1020,7 +1064,7 @@ struct ToStream<'a> {
 impl<'a> ToStream<'a> {
     /// `stage` is given for an unbuffered stream only (no 128-byte fill per call otherwise),
     /// by reference: the struct stays small, so building it moves no buffer.
-    fn new(file: &'a [core::sync::atomic::AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
+    fn new(file: &'a [AtomicUsize], ext: &'a mut sc::Ext, stage: Option<&'a mut Stage>) -> ToStream<'a> {
         let window = sc::Window::open(file, ext);
         ToStream { file, ext, error: None, stage, window }
     }
@@ -1036,6 +1080,7 @@ impl<'a> ToStream<'a> {
     }
 
     /// [`Out::put`] past the held window: the general write (or the unbuffered staging).
+    #[cold]
     #[inline(never)]
     fn put_general(&mut self, mut s: &[u8]) {
         let ToStream { file, ext, error, stage, window } = self;
@@ -1061,7 +1106,7 @@ impl<'a> ToStream<'a> {
 /// `s` to the stream, unless an earlier piece failed. The held window is published first and
 /// opened again after (closed once a write failed: later pieces are not written).
 #[inline(never)]
-fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
+fn send(file: &[AtomicUsize], ext: &mut sc::Ext, error: &mut Option<Errno>, window: &mut sc::Window, s: &[u8]) {
     if error.is_none() && !s.is_empty() {
         window.publish(file);
         *error = stdio::Glue::with(|g| sc::write(g, file, ext, s)).error;
@@ -1070,7 +1115,9 @@ fn send(file: &[core::sync::atomic::AtomicUsize], ext: &mut sc::Ext, error: &mut
 }
 
 impl Out<u8> for ToStream<'_> {
-    #[inline]
+    // Out of line so `render_simple`, `format_planned`, and `to_stream` do not each duplicate
+    // `copy_small` at every `put` site (keeps release `mode tool` within 2 text windows).
+    #[inline(never)]
     fn put(&mut self, s: &[u8]) {
         if !stdio::Glue::with(|g| self.window.put(g, s)) {
             self.put_general(s);
@@ -1121,23 +1168,40 @@ pub fn vfprintf(fp: usize, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult
         } else {
             ensure_plans(&mut ext.printf_plans)
         };
-        let mut run = |route: pf::Planned, kept: Option<&pf::SimpleFormat>| {
-            if ext.state.policy == niji::stream::Policy::Unbuffered {
-                let mut stage = ([0u8; STAGE], 0);
-                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
-            } else {
-                to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
-            }
-        };
         if plans_addr == 0 {
-            run(pf::Planned::Unknown, None)
-        } else {
-            tb::with_leaked_at::<KeptPlans, _>(plans_addr, |kp| {
-                let (route, kept) = kp.cache.route(fmt);
-                run(route, kept)
-            })
+            return to_stream_unplanned(file, ext, fmt, flag, ap);
         }
+        tb::with_leaked_at::<KeptPlans, _>(plans_addr, |kp| {
+            let (route, kept) = kp.cache.route(fmt);
+            if ext.state.policy == niji::stream::Policy::Unbuffered {
+                return to_stream_unbuffered(file, ext, fmt, flag, ap, route, kept);
+            }
+            to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, None))
+        })
     })?
+}
+
+/// [`vfprintf`] into an unbuffered stream, keeping the staging buffer out of buffered frames.
+#[cold]
+#[inline(never)]
+fn to_stream_unbuffered(
+    file: &[AtomicUsize], ext: &mut sc::Ext, fmt: &[u8], flag: i32, ap: usize,
+    route: pf::Planned, kept: Option<&pf::SimpleFormat>,
+) -> KResult<usize> {
+    let mut stage = ([0u8; STAGE], 0);
+    to_stream(fmt, flag, ap, route, kept, ToStream::new(file, ext, Some(&mut stage)))
+}
+
+/// [`vfprintf`] without a stream plan cache (early calls, `%s`, and cookie streams).
+#[cold]
+#[inline(never)]
+fn to_stream_unplanned(
+    file: &[AtomicUsize], ext: &mut sc::Ext, fmt: &[u8], flag: i32, ap: usize,
+) -> KResult<usize> {
+    if ext.state.policy == niji::stream::Policy::Unbuffered {
+        return to_stream_unbuffered(file, ext, fmt, flag, ap, pf::Planned::Unknown, None);
+    }
+    to_stream(fmt, flag, ap, pf::Planned::Unknown, None, ToStream::new(file, ext, None))
 }
 
 /// Address of the stream's plan cache (D-12.21), made on its [`PlanSlot::AFTER`]th formatted call
@@ -1321,20 +1385,35 @@ pub(crate) struct ToBuffer<'id> {
     addr: usize,
     max: usize,
     slen: usize,
+    /// Precomputed fast-path bound (`0` when `addr == 0 || max == 0`, else `(max - 1).min(slen)`):
+    /// `pos <= limit` holds on every write that returns, so a piece fits iff `n <= limit - pos`.
+    limit: usize,
     pos: usize,
     _brand: conv::Brand<'id>,
+}
+
+impl<'id> ToBuffer<'id> {
+    #[inline(always)]
+    fn new(addr: usize, max: usize, slen: usize, brand: conv::Brand<'id>) -> ToBuffer<'id> {
+        let limit = if addr == 0 || max == 0 { 0 } else { max.wrapping_sub(1).min(slen) };
+        ToBuffer { addr, max, slen, limit, pos: 0, _brand: brand }
+    }
 }
 
 impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        // The common case: the piece fits before the terminator's byte and
-        // within the fortified size - one compare pair and the copy, inlined into the renderer
-        // (the general code below cost about 33 instructions per piece of ls's `"%s %*s "`).
-        let end = self.pos.saturating_add(s.len());
-        if end < self.max && end <= self.slen {
-            conv::with_out_bytes(self.addr.wrapping_add(self.pos), s.len(), |dst| niji::mem::copy(dst, s));
-            self.pos = end;
+        // One range check against the precomputed bound; copies <= SMALL bytes avoid the slice
+        // mismatch panic path.
+        let n = s.len();
+        if n <= self.limit.wrapping_sub(self.pos) {
+            let at = self.addr.wrapping_add(self.pos);
+            self.pos = self.pos.wrapping_add(n);
+            conv::with_out_bytes(at, n, |dst| {
+                if niji::mem::copy_small(dst, s).is_none() && dst.len() == n {
+                    dst.copy_from_slice(s);
+                }
+            });
             return;
         }
         self.put_rest(s);
@@ -1345,10 +1424,9 @@ impl Out<u8> for ToBuffer<'_> {
     /// take the piece-by-piece path and its checks).
     #[inline]
     fn room(&mut self, n: usize) -> Option<&mut [u8]> {
-        let end = self.pos.saturating_add(n);
-        if end < self.max && end <= self.slen {
+        if n <= self.limit.wrapping_sub(self.pos) {
             let at = self.addr.wrapping_add(self.pos);
-            self.pos = end;
+            self.pos = self.pos.wrapping_add(n);
             return Some(conv::out_bytes_for_buf(self, at, n));
         }
         None
@@ -1361,6 +1439,9 @@ impl ToBuffer<'_> {
     #[inline(never)]
     #[cold]
     fn put_rest(&mut self, s: &[u8]) {
+        if self.addr == 0 {
+            return;
+        }
         let room = self.max.saturating_sub(1).saturating_sub(self.pos);
         let n = room.min(s.len());
         if n > 0 && self.pos.saturating_add(n) > self.slen {
@@ -1373,6 +1454,152 @@ impl ToBuffer<'_> {
     }
 }
 
+/// Decimal digit pairs `00`..`99` for [`format_bare_int_raw`].
+const BARE_DIGIT_PAIRS: &[u8; 200] = b"\
+    0001020304050607080910111213141516171819\
+    2021222324252627282930313233343536373839\
+    4041424344454647484950515253545556575859\
+    6061626364656667686970717273747576777879\
+    8081828384858687888990919293949596979899";
+
+/// Write `body` plus a NUL terminator into `s` when `maxlen`/`slen` truncate or trigger fortify.
+#[cold]
+#[inline(never)]
+fn write_terminated_rest(s: usize, maxlen: usize, slen: usize, body: &[u8]) {
+    if maxlen == 0 {
+        return;
+    }
+    let k = maxlen.wrapping_sub(1).min(body.len());
+    if k >= slen {
+        crate::ret::chk_fail();
+    }
+    conv::with_out_bytes(s, k.wrapping_add(1), |dst| {
+        if let Some((nul, head)) = dst.split_last_mut() {
+            if let Some(src) = body.get(..k)
+                && head.len() == k
+            {
+                niji::mem::copy(head, src);
+            }
+            *nul = 0;
+        }
+    });
+}
+
+/// Write `body` and trailing NUL in one `with_out_bytes` copy when it fits before `maxlen` and `slen`.
+#[inline(always)]
+fn write_terminated(s: usize, maxlen: usize, slen: usize, body: &[u8]) {
+    let len = body.len();
+    let fits_nul = len < maxlen && len < slen;
+    if fits_nul {
+        conv::with_out_bytes(s, len.wrapping_add(1), |dst| {
+            if let Some((nul, head)) = dst.split_last_mut() {
+                if niji::mem::copy_small(head, body).is_none() && head.len() == len {
+                    head.copy_from_slice(body);
+                }
+                *nul = 0;
+            }
+        });
+    } else {
+        write_terminated_rest(s, maxlen, slen, body);
+    }
+}
+
+/// Bare `%s` formatting for [`vsnprintf`]: copies the string and trailing NUL in one pass.
+#[inline(always)]
+fn vsnprintf_s(s: usize, maxlen: usize, slen: usize, ap: usize) -> KResult<usize> {
+    let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
+    conv::with_scope(|scope| {
+        let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
+        write_terminated(s, maxlen, slen, body);
+        if body.len() > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+            return Err(Errno::EOVERFLOW);
+        }
+        Ok(body.len())
+    })
+}
+
+/// Format a bare plain integer conversion (`%d`/`%i`/`%u`/`%x`/`%X`, optional `l`) into `buf[..23]`
+/// with `buf[23] == 0`, returning the start offset of the digits (or `None` for any other format).
+#[inline(always)]
+fn format_bare_int_raw(raw: u64, fmt: &[u8], buf: &mut [u8; 24]) -> Option<usize> {
+    let (letter, wide) = match fmt {
+        [b'%', l @ (b'd' | b'i' | b'u' | b'x' | b'X')] => (*l, false),
+        [b'%', b'l', l @ (b'd' | b'i' | b'u' | b'x' | b'X')] => (*l, true),
+        _ => return None,
+    };
+    let mut i = 23usize;
+    if let Some(nul) = buf.get_mut(i) {
+        *nul = 0;
+    }
+    let mut put = |b: u8| {
+        i = i.wrapping_sub(1);
+        if let Some(d) = buf.get_mut(i) {
+            *d = b;
+        }
+    };
+    if matches!(letter, b'x' | b'X') {
+        let digits: &[u8; 16] = if letter == b'x' { b"0123456789abcdef" } else { b"0123456789ABCDEF" };
+        let mut v = if wide { raw } else { raw & 0xFFFF_FFFF };
+        loop {
+            put(digits.get(usize::try_from(v & 0xF).unwrap_or(0)).copied().unwrap_or(b'0'));
+            v >>= 4;
+            if v == 0 {
+                break;
+            }
+        }
+        return Some(i);
+    }
+    let (mut v, neg) = if letter == b'u' {
+        (if wide { raw } else { raw & 0xFFFF_FFFF }, false)
+    } else if wide {
+        let sv = i64::from_ne_bytes(raw.to_ne_bytes());
+        (sv.unsigned_abs(), sv < 0)
+    } else {
+        let sv = i32::from_ne_bytes(u32::try_from(raw & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes());
+        (u64::from(sv.unsigned_abs()), sv < 0)
+    };
+    while v >= 100 {
+        let r = usize::try_from(v % 100).unwrap_or(0).wrapping_mul(2);
+        v /= 100;
+        put(BARE_DIGIT_PAIRS.get(r.wrapping_add(1)).copied().unwrap_or(b'0'));
+        put(BARE_DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+    }
+    if v >= 10 {
+        let r = usize::try_from(v).unwrap_or(0).wrapping_mul(2);
+        put(BARE_DIGIT_PAIRS.get(r.wrapping_add(1)).copied().unwrap_or(b'0'));
+        put(BARE_DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+    } else {
+        put(b'0'.wrapping_add(u8::try_from(v).unwrap_or(0)));
+    }
+    if neg {
+        put(b'-');
+    }
+    Some(i)
+}
+
+/// Bare plain integer formatting for [`vsnprintf`] (`%d`, `%ld`, `%u`, `%lu`, `%x`, `%lx`, etc.)
+/// without `format_planned`'s frame or a separate terminator write.
+#[inline(never)]
+fn vsnprintf_bare_int(s: usize, maxlen: usize, slen: usize, fmt: &[u8], ap: usize) -> Option<KResult<usize>> {
+    match fmt {
+        [b'%', b'd' | b'i' | b'u' | b'x' | b'X'] | [b'%', b'l', b'd' | b'i' | b'u' | b'x' | b'X'] => {}
+        _ => return None,
+    }
+    let raw = niji_abi::va::VaSource::int(&mut CVa(ap));
+    let mut buf = [0u8; 24];
+    let start = format_bare_int_raw(raw, fmt, &mut buf)?;
+    let len = 23usize.wrapping_sub(start);
+    if len < maxlen && len < slen {
+        let with_nul = buf.get(start..24).unwrap_or(&[]);
+        conv::with_out_bytes(s, len.wrapping_add(1), |dst| {
+            let _ = niji::mem::copy_small(dst, with_nul);
+        });
+    } else {
+        write_terminated_rest(s, maxlen, slen, buf.get(start..23).unwrap_or(&[]));
+    }
+    Some(Ok(len))
+}
+
 /// `vsnprintf(s, maxlen, fmt, ap)` and `vsprintf` (`maxlen` `usize::MAX`); `slen` is the
 /// fortified destination size (`usize::MAX`: none). The full length is returned.
 ///
@@ -1382,12 +1609,19 @@ impl ToBuffer<'_> {
 #[inline(always)]
 pub fn vsnprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
+    if fmt.first() == Some(&b'%') && fmt.len() <= 3 && !reg::active() {
+        if fmt == b"%s" {
+            return vsnprintf_s(s, maxlen, slen, ap);
+        }
+        if let Some(r) = vsnprintf_bare_int(s, maxlen, slen, fmt, ap) {
+            return r;
+        }
+    }
     let (r, pos) = conv::with_brand(|brand| {
-        let mut out = ToBuffer { addr: s, max: maxlen, slen, pos: 0, _brand: brand };
-        // The dispatcher itself, not [`format`]: called from every C entry, `format::<ToBuffer>`
-        // stayed a function of its own between the entry and `format_planned` (15 instructions per
-        // `snprintf("%d")`).
-        let r = format_routed(fmt, flag, ap, pf::Planned::Unknown, None, &mut out);
+        let mut out = ToBuffer::new(s, maxlen, slen, brand);
+        // The dispatcher itself, not [`format`]: `b"%s"` was already handled above, so `Simple`
+        // skips re-checking it and goes straight to `format_planned`.
+        let r = format_routed(fmt, flag, ap, pf::Planned::Simple, None, &mut out);
         (r, out.pos)
     });
     // The output so far is terminated, on an error too.
@@ -1687,5 +1921,98 @@ mod tests {
         assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x2000)), 0);
         assert_eq!(dso_read_only(&info, size_of_val(&info), bias.wrapping_add(0x3010)), 0);
         assert_eq!(dso_read_only(&info, size_of_val(&info), 0x1010), 0);
+    }
+
+    /// s12_6_c_1: `ToBuffer`'s precomputed limit, `write_terminated`, `format_bare_int_raw`, and
+    /// `lone_int_piece` preserve exact output, truncation, and NUL-termination semantics.
+    #[test]
+    fn to_buffer_limit_and_bare_format_helpers() {
+        fn fmt_int<'a>(raw: u64, fmt: &[u8], b: &'a mut [u8; 24]) -> &'a [u8] {
+            let start = format_bare_int_raw(raw, fmt, b).unwrap_or(23);
+            b.get(start..23).unwrap_or(&[])
+        }
+        let mut raw_buf = [0u8; 24];
+        assert_eq!(fmt_int(0, b"%d", &mut raw_buf), b"0");
+        assert_eq!(fmt_int(u64::from_ne_bytes((-1i64).to_ne_bytes()), b"%d", &mut raw_buf), b"-1");
+        assert_eq!(fmt_int(u64::from(u32::from_ne_bytes(i32::MIN.to_ne_bytes())), b"%d", &mut raw_buf), b"-2147483648");
+        assert_eq!(fmt_int(u64::from_ne_bytes(i64::MIN.to_ne_bytes()), b"%ld", &mut raw_buf), b"-9223372036854775808");
+        assert_eq!(fmt_int(1_234_567_890_123, b"%ld", &mut raw_buf), b"1234567890123");
+        assert_eq!(fmt_int(0xdead_beef, b"%x", &mut raw_buf), b"deadbeef");
+        assert_eq!(fmt_int(0xdead_beef, b"%X", &mut raw_buf), b"DEADBEEF");
+        assert_eq!(fmt_int(0x1_0000_0007, b"%u", &mut raw_buf), b"7");
+        assert_eq!(fmt_int(0x1_0000_0007, b"%lu", &mut raw_buf), b"4294967303");
+        assert_eq!(format_bare_int_raw(1, b"%5d", &mut raw_buf), None);
+
+        // `write_terminated`: exact-length fit vs exact-maxlen truncation (`len == maxlen`).
+        let mut dst = [b'Z'; 8];
+        let dst_addr = dst.as_mut_ptr().expose_provenance();
+        write_terminated(dst_addr, 4, usize::MAX, b"abcd");
+        assert_eq!(dst.get(..4), Some(&b"abc\0"[..]), "exact maxlen must truncate and NUL-terminate");
+        assert_eq!(dst.get(4), Some(&b'Z'), "exact maxlen must not write past maxlen");
+
+        let mut dst0 = [b'Q'; 4];
+        write_terminated(dst0.as_mut_ptr().expose_provenance(), 0, 0, b"abcd");
+        assert_eq!(dst0, [b'Q'; 4], "maxlen 0 writes nothing");
+
+        // `ToBuffer` precomputed limit keeps room for the NUL terminator.
+        let mut tb_dst = [b'X'; 8];
+        let tb_addr = tb_dst.as_mut_ptr().expose_provenance();
+        let pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(tb_addr, 4, usize::MAX, brand);
+            out.put(b"ab");
+            out.put(b"cd");
+            out.pos
+        });
+        assert_eq!(pos, 3, "to_buffer truncates at maxlen - 1");
+        assert_eq!(tb_dst.get(..4), Some(&b"abcX"[..]), "to_buffer truncates without overwriting terminator slot");
+
+        let null_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(0, 10, usize::MAX, brand);
+            out.put(b"hello");
+            out.put(b"world");
+            assert!(out.room(4).is_none(), "null buffer must never yield a writable room slice");
+            out.pos
+        });
+        assert_eq!(null_pos, 0, "null buffer must keep pos == 0 across writes");
+
+        // `lone_int_piece` coalesces an optional single trailing byte only when `head` is empty
+        // and `tail.len() <= 1`.
+        let mut lbuf = [0u8; INT_FIELD_PLUS_ONE];
+        let li_nl = pf::simple(b"%d\n").and_then(|p| p.lone_int());
+        assert!(li_nl.is_some());
+        if let Some(li) = li_nl {
+            assert_eq!(lone_int_piece(li, 42, b"", b"\n", &mut lbuf), (&b"42\n"[..], true));
+            assert_eq!(lone_int_piece(li, u64::from_ne_bytes((-7i64).to_ne_bytes()), b"", b"", &mut lbuf), (&b"-7"[..], true));
+            assert_eq!(lone_int_piece(li, 5, b"x=", b"", &mut lbuf), (&b"5"[..], false), "non-empty head must not coalesce");
+            assert_eq!(lone_int_piece(li, 5, b"", b"\r\n", &mut lbuf), (&b"5"[..], false), "multi-byte tail must not coalesce");
+        }
+    }
+
+    /// s12_6_c_1: `plan_long` agrees with `pf::simple_into` on formats longer than `SHORT`
+    /// across leading conversions, long literal tails, multiple conversions, and non-simple specs.
+    #[test]
+    fn plan_long_matches_simple_on_long_formats() {
+        let mut long_tail = alloc::vec::Vec::from(&b"%d"[..]);
+        long_tail.resize(260, b'a');
+        let mut late_conv = alloc::vec::Vec::new();
+        late_conv.resize(128, b'x');
+        late_conv.extend_from_slice(b"%08x done");
+        let fmts: [&[u8]; 5] = [
+            &long_tail,
+            &late_conv,
+            b"request %d served, all good",
+            b"%s %2lu %-8s %-8s %8lld %s %s",
+            b"long format with unsupported precision %.2d tail",
+        ];
+        for fmt in fmts {
+            let mut want = pf::SimpleFormat::new();
+            let mut got = pf::SimpleFormat::new();
+            let ok_want = pf::simple_into(fmt, &mut want);
+            let ok_got = plan_long(fmt, &mut got);
+            assert_eq!(ok_got, ok_want, "plan_long acceptance mismatch");
+            if ok_want {
+                assert_eq!(alloc::format!("{got:?}"), alloc::format!("{want:?}"), "plan_long plan mismatch");
+            }
+        }
     }
 }

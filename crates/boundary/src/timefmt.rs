@@ -185,13 +185,91 @@ pub fn wcsftime(buf: KResult<&mut [i32]>, fmt: KResult<&[i32]>, tm: Option<&stru
     conv::with_scope(|scope| length(format::strftime(buf, fmt, &tm_of(scope, tm), loc, &Process::new())))
 }
 
+/// `strptime(s, fmt, tm)` (`loc: None` for the calling thread's locale, `Some(addr)` for
+/// `strptime_l`): takes the locale-independent numeric path first and falls back to the general
+/// locale-aware parser only for locale-dependent or modified directives.
+#[inline(always)]
+pub fn strptime_auto(
+    base: usize,
+    text: KResult<strz::ZText<'_, u8>>,
+    fmt: KResult<&[u8]>,
+    tm: Option<&mut struct_tm>,
+    loc: Option<usize>,
+) -> KResult<usize> {
+    let (text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
+    let mut text = text.first_window();
+    match parse::parse_numeric(&mut text, fmt) {
+        parse::NumericOutcome::Matched(n, f) => {
+            apply_numeric(tm, &f);
+            Ok(base.saturating_add(n))
+        }
+        parse::NumericOutcome::Mismatch => Ok(0),
+        parse::NumericOutcome::NeedsLocale => strptime_fallback(base, text, fmt, tm, loc),
+    }
+}
+
+/// Store the fields present in `f` into `tm`.
+#[inline(always)]
+fn apply_numeric(tm: &mut struct_tm, f: &parse::NumericFields) {
+    let m = f.mask;
+    if m & parse::F_SEC != 0 {
+        tm.tm_sec = f.sec;
+    }
+    if m & parse::F_MIN != 0 {
+        tm.tm_min = f.min;
+    }
+    if m & parse::F_HOUR != 0 {
+        tm.tm_hour = f.hour;
+    }
+    if m & parse::F_MDAY != 0 {
+        tm.tm_mday = f.mday;
+    }
+    if m & parse::F_MON != 0 {
+        tm.tm_mon = f.mon;
+    }
+    if m & parse::F_YEAR != 0 {
+        tm.tm_year = f.year;
+    }
+    if m & parse::F_WDAY != 0 {
+        tm.tm_wday = f.wday;
+    }
+    if m & parse::F_YDAY != 0 {
+        tm.tm_yday = f.yday;
+    }
+    if m & parse::F_GMTOFF != 0 {
+        tm.tm_gmtoff = f.gmtoff;
+    }
+}
+
+/// Cold locale-aware `strptime` fallback for formats [`parse::parse_numeric`] declines.
+#[cold]
+#[inline(never)]
+fn strptime_fallback(
+    base: usize,
+    mut text: strz::ZText<'_, u8>,
+    fmt: &[u8],
+    tm: &mut struct_tm,
+    loc: Option<usize>,
+) -> KResult<usize> {
+    let l = match loc {
+        Some(addr) => crate::locale::of(addr),
+        None => crate::locale::current(),
+    };
+    strptime_parsed(base, &mut text, fmt, tm, l)
+}
+
 /// `strptime(s, fmt, tm)` in `loc`, where `s` is at `base` and read through `text`: the address
 /// after the parsed text, or 0 if the text does not match; the fields it determined are stored
 /// in `tm`.
 pub fn strptime(base: usize, text: KResult<strz::ZText<'_, u8>>, fmt: KResult<&[u8]>, tm: Option<&mut struct_tm>, loc: &Locale) -> KResult<usize> {
     let (text, fmt, tm) = (text?, fmt?, tm.ok_or(Errno::EFAULT)?);
     let mut text = text.first_window();
-    let Some(p) = parse::strptime(&mut text, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
+    strptime_parsed(base, &mut text, fmt, tm, loc)
+}
+
+/// General locale-aware `strptime` over an already-windowed `text`.
+fn strptime_parsed(base: usize, text: &mut strz::ZText<'_, u8>, fmt: &[u8], tm: &mut struct_tm, loc: &Locale) -> KResult<usize> {
+    let Some(p) = parse::strptime(text, fmt, loc, &Process::new(), Options::default()) else { return Ok(0) };
     let set = |dst: &mut i32, v: Option<i32>| {
         if let Some(v) = v {
             *dst = v;
