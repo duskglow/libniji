@@ -534,67 +534,68 @@ fn render_planned<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, ou
 /// written as render_simple would write them; `None` for any other plan.
 #[inline(always)]
 fn render_lone<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> Option<KResult<usize>> {
-    // Text around one plain `%s` (tar -tv's `" %s"`): the three pieces render_simple would
-    // write, without its conversion loop.
-    if let Some((at, after)) = plan.lone_s() {
-        let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
-        return Some(conv::with_scope(|scope| {
-            let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
-            let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
-            for piece in [head, body, tail] {
+    match plan.single_conv()? {
+        // Text around one right-justified integer (`%02x`, `%d\n`, coreutils printf's `%jd`):
+        // its field built whole, coalescing an optional single trailing byte into one write when
+        // there is no leading text.
+        pf::SingleConv::Int(li) => {
+            let mut buf = [0u8; INT_FIELD_PLUS_ONE];
+            let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
+            let (field, whole) = lone_int_piece(li, niji_abi::va::VaSource::int(&mut CVa(ap)), head, tail, &mut buf);
+            if whole {
+                out.put(field);
+                return Some(Ok(field.len()));
+            }
+            for piece in [head, field, tail] {
                 if !piece.is_empty() {
                     out.put(piece);
                 }
             }
-            let n = head.len().saturating_add(body.len()).saturating_add(tail.len());
+            let n = head.len().saturating_add(field.len()).saturating_add(tail.len());
             // The result is an `int` (D-12.5).
             if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-                return Err(Errno::EOVERFLOW);
+                return Some(Err(Errno::EOVERFLOW));
             }
-            Ok(n)
-        }));
-    }
-    // Text around one right-justified integer (`%02x`, `%d\n`, coreutils printf's `%jd`):
-    // its field built whole, coalescing an optional single trailing byte into one write when
-    // there is no leading text.
-    if let Some(li) = plan.lone_int() {
-        let mut buf = [0u8; INT_FIELD_PLUS_ONE];
-        let (head, tail) = (fmt.get(..li.at).unwrap_or(&[]), fmt.get(li.after..).unwrap_or(&[]));
-        let (field, whole) = lone_int_piece(li, niji_abi::va::VaSource::int(&mut CVa(ap)), head, tail, &mut buf);
-        if whole {
-            out.put(field);
-            return Some(Ok(field.len()));
+            Some(Ok(n))
         }
-        for piece in [head, field, tail] {
-            if !piece.is_empty() {
-                out.put(piece);
+        // Text around one plain `%s` (tar -tv's `" %s"`): the three pieces render_simple would
+        // write, without its conversion loop.
+        pf::SingleConv::Str(at, after) => {
+            let addr = usize::try_from(niji_abi::va::VaSource::int(&mut CVa(ap))).unwrap_or(0);
+            Some(conv::with_scope(|scope| {
+                let body: &[u8] = if addr == 0 { b"(null)" } else { conv::printf_text(scope, addr, None) };
+                let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
+                for piece in [head, body, tail] {
+                    if !piece.is_empty() {
+                        out.put(piece);
+                    }
+                }
+                let n = head.len().saturating_add(body.len()).saturating_add(tail.len());
+                // The result is an `int` (D-12.5).
+                if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+                    return Err(Errno::EOVERFLOW);
+                }
+                Ok(n)
+            }))
+        }
+        // Text around one plain `%c`: its argument's low byte (gawk builds each float format with
+        // `"*.*%c"`).
+        pf::SingleConv::Char(at, after) => {
+            let one = [u8::try_from(niji_abi::va::VaSource::int(&mut CVa(ap)) & 0xFF).unwrap_or(0)];
+            let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
+            for piece in [head, &one[..], tail] {
+                if !piece.is_empty() {
+                    out.put(piece);
+                }
             }
-        }
-        let n = head.len().saturating_add(field.len()).saturating_add(tail.len());
-        // The result is an `int` (D-12.5).
-        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-            return Some(Err(Errno::EOVERFLOW));
-        }
-        return Some(Ok(n));
-    }
-    // Text around one plain `%c`: its argument's low byte (gawk builds each float format with
-    // `"*.*%c"`).
-    if let Some((at, after)) = plan.lone_c() {
-        let one = [u8::try_from(niji_abi::va::VaSource::int(&mut CVa(ap)) & 0xFF).unwrap_or(0)];
-        let (head, tail) = (fmt.get(..at).unwrap_or(&[]), fmt.get(after..).unwrap_or(&[]));
-        for piece in [head, &one[..], tail] {
-            if !piece.is_empty() {
-                out.put(piece);
+            let n = head.len().saturating_add(1).saturating_add(tail.len());
+            // The result is an `int` (D-12.5).
+            if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+                return Some(Err(Errno::EOVERFLOW));
             }
+            Some(Ok(n))
         }
-        let n = head.len().saturating_add(1).saturating_add(tail.len());
-        // The result is an `int` (D-12.5).
-        if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
-            return Some(Err(Errno::EOVERFLOW));
-        }
-        return Some(Ok(n));
     }
-    None
 }
 
 /// Stack buffer size for [`lone_int_piece`]: one right-justified integer field plus one optional
@@ -729,21 +730,17 @@ fn pad(rest: &mut &mut [u8], k: usize) {
 /// arguments read from `ap` as it goes.
 #[inline(always)]
 fn render_plan<O: Out<u8>>(fmt: &[u8], plan: &pf::SimpleFormat, ap: usize, out: &mut O) -> KResult<usize> {
-    // `CVa` is only the address of the caller's `va_list`, which holds the position: one
-    // handle per kind of argument.
-    let (mut ints, mut doubles) = (CVa(ap), CVa(ap));
-    let mut int_arg = || niji_abi::va::VaSource::int(&mut ints);
-    let mut double_arg = || niji_abi::va::VaSource::double(&mut doubles);
+    let mut va = CVa(ap);
     // Floating conversions need the locale's radix and the rounding mode; a format without
     // one is rendered by the instance with no floating code.
     // A format without a `*` width runs the instance with no width-argument code.
     // Each arm opens its own brand scope so the four `render_simple` specializations stay
     // separate instead of merging into one shared closure.
     let n = match (plan.has_float(), plan.has_star()) {
-        (true, true) => conv::with_brand(|brand| pf::render_simple::<true, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
-        (true, false) => conv::with_brand(|brand| pf::render_simple::<true, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::new(brand), out))?,
-        (false, true) => conv::with_brand(|brand| pf::render_simple::<false, true, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
-        (false, false) => conv::with_brand(|brand| pf::render_simple::<false, false, _>(fmt, plan, &mut int_arg, &mut double_arg, &mut Env::text_only(brand), out))?,
+        (true, true) => conv::with_brand(|brand| pf::render_simple::<true, true, _, _, _>(fmt, plan, &mut va, &mut Env::new(brand), out))?,
+        (true, false) => conv::with_brand(|brand| pf::render_simple::<true, false, _, _, _>(fmt, plan, &mut va, &mut Env::new(brand), out))?,
+        (false, true) => conv::with_brand(|brand| pf::render_simple::<false, true, _, _, _>(fmt, plan, &mut va, &mut Env::text_only(brand), out))?,
+        (false, false) => conv::with_brand(|brand| pf::render_simple::<false, false, _, _, _>(fmt, plan, &mut va, &mut Env::text_only(brand), out))?,
     };
     // The result is an `int` (D-12.5).
     if n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {

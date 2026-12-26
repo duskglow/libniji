@@ -1021,18 +1021,18 @@ fn int_bits(len: Len) -> u32 {
     }
 }
 
-/// The argument as a signed value of the conversion's width.
-fn signed(v: u64, bits: u32) -> i128 {
-    if bits >= 64 {
-        return i128::from(i64::from_ne_bytes(v.to_ne_bytes()));
-    }
-    let shift = 64 - bits;
-    i128::from(i64::from_ne_bytes((v << shift).to_ne_bytes()) >> shift)
+/// The argument as a signed value of the conversion's width (`bits` in `1..=64`).
+#[inline(always)]
+fn signed(v: u64, bits: u32) -> i64 {
+    let shift = 64u32.saturating_sub(bits) & 63;
+    i64::from_ne_bytes(v.wrapping_shl(shift).to_ne_bytes()).wrapping_shr(shift)
 }
 
-/// The argument as an unsigned value of the conversion's width.
+/// The argument as an unsigned value of the conversion's width (`bits` in `1..=64`).
+#[inline(always)]
 fn unsigned(v: u64, bits: u32) -> u64 {
-    if bits >= 64 { v } else { v & ((1u64 << bits) - 1) }
+    let shift = 64u32.saturating_sub(bits) & 63;
+    v.wrapping_shl(shift).wrapping_shr(shift)
 }
 
 /// Insert the locale's thousands separators into the run of ASCII digits `digits`.
@@ -1310,7 +1310,7 @@ fn field<U: Unit, S: Units<U>>(c: &Conv, letter: u8, prec: Option<usize>, args: 
             let raw = int_arg(args, c.arg);
             let (neg, mag) = if matches!(letter, b'd' | b'i') {
                 let v = signed(raw, bits);
-                (v < 0, u64::try_from(v.unsigned_abs()).unwrap_or(u64::MAX))
+                (v < 0, v.unsigned_abs())
             } else {
                 (false, unsigned(raw, bits))
             };
@@ -1599,18 +1599,15 @@ pub const INT_FIELD: usize = 32;
 fn int_field(c: SimpleConv, width: usize, raw: u64, buf: &mut [u8; INT_FIELD]) -> usize {
     let end = buf.len();
     let mut i = end;
-    let mut put = |i: &mut usize, b: u8| {
-        *i = i.wrapping_sub(1);
-        if let Some(d) = buf.get_mut(*i) {
-            *d = b;
-        }
-    };
     let neg = match c.letter {
         b'x' | b'X' => {
             let digits: &[u8; 16] = if c.letter == b'x' { b"0123456789abcdef" } else { b"0123456789ABCDEF" };
             let mut v = unsigned(raw, u32::from(c.bits));
             loop {
-                put(&mut i, digits.get(usize::try_from(v & 0xF).unwrap_or(0)).copied().unwrap_or(b'0'));
+                i = i.wrapping_sub(1);
+                if let Some(d) = buf.get_mut(i) {
+                    *d = digits.get(usize::try_from(v & 0xF).unwrap_or(0)).copied().unwrap_or(b'0');
+                }
                 v >>= 4;
                 if v == 0 {
                     break false;
@@ -1622,55 +1619,65 @@ fn int_field(c: SimpleConv, width: usize, raw: u64, buf: &mut [u8; INT_FIELD]) -
                 (unsigned(raw, u32::from(c.bits)), false)
             } else {
                 let s = signed(raw, u32::from(c.bits));
-                (u64::try_from(s.unsigned_abs()).unwrap_or(u64::MAX), s < 0)
+                (s.unsigned_abs(), s < 0)
             };
-            // Two digits per division by 100, as in `nf::u64_digits`, to halve divisions.
+            // Two digits per division by 100, stored as a 2-byte pair to halve divisions and stores.
+            let pairs = DIGIT_PAIRS.as_chunks::<2>().0;
             while v >= 100 {
-                let r = usize::try_from(v % 100).unwrap_or(0) * 2;
+                let r = usize::try_from(v % 100).unwrap_or(0);
                 v /= 100;
-                put(&mut i, DIGIT_PAIRS.get(r + 1).copied().unwrap_or(b'0'));
-                put(&mut i, DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+                let next = i.wrapping_sub(2);
+                if let (Some(&pair), Some(dst)) = (pairs.get(r), buf.get_mut(next..i))
+                    && let Ok(dst) = <&mut [u8; 2]>::try_from(dst) {
+                        *dst = pair;
+                    }
+                i = next;
             }
             if v >= 10 {
-                let r = usize::try_from(v).unwrap_or(0) * 2;
-                put(&mut i, DIGIT_PAIRS.get(r + 1).copied().unwrap_or(b'0'));
-                put(&mut i, DIGIT_PAIRS.get(r).copied().unwrap_or(b'0'));
+                let r = usize::try_from(v).unwrap_or(0);
+                let next = i.wrapping_sub(2);
+                if let (Some(&pair), Some(dst)) = (pairs.get(r), buf.get_mut(next..i))
+                    && let Ok(dst) = <&mut [u8; 2]>::try_from(dst) {
+                        *dst = pair;
+                    }
+                i = next;
             } else {
-                put(&mut i, b'0' + u8::try_from(v).unwrap_or(0));
+                i = i.wrapping_sub(1);
+                if let Some(d) = buf.get_mut(i) {
+                    *d = b'0' + u8::try_from(v).unwrap_or(0);
+                }
             }
             neg
         }
     };
+    if width == 0 {
+        if neg {
+            i = i.wrapping_sub(1);
+            if let Some(d) = buf.get_mut(i) {
+                *d = b'-';
+            }
+        }
+        return i;
+    }
     let start = end.saturating_sub(width.min(end));
-    // Padding is stored as one fill of its range, not a byte at a time.
-    let fill = |buf: &mut [u8; INT_FIELD], from: usize, to: usize, b: u8| {
-        if let Some(r) = buf.get_mut(from..to) {
-            r.fill(b);
+    let zero = c.has(F_ZERO);
+    if !zero && neg {
+        i = i.wrapping_sub(1);
+        if let Some(d) = buf.get_mut(i) {
+            *d = b'-';
         }
-    };
-    if c.has(F_ZERO) {
-        // Zeros up to the field's start, less the sign's byte, then the sign.
-        let stop = start.saturating_add(usize::from(neg));
-        if i > stop {
-            fill(buf, stop, i, b'0');
-            i = stop;
+    }
+    let stop = if zero { start.saturating_add(usize::from(neg)) } else { start };
+    if i > stop {
+        if let Some(r) = buf.get_mut(stop..i) {
+            let _ = crate::mem::fill_small(r, if zero { b'0' } else { b' ' });
         }
-        if neg {
-            i = i.wrapping_sub(1);
-            if let Some(d) = buf.get_mut(i) {
-                *d = b'-';
-            }
-        }
-    } else {
-        if neg {
-            i = i.wrapping_sub(1);
-            if let Some(d) = buf.get_mut(i) {
-                *d = b'-';
-            }
-        }
-        if i > start {
-            fill(buf, start, i, b' ');
-            i = start;
+        i = stop;
+    }
+    if zero && neg {
+        i = i.wrapping_sub(1);
+        if let Some(d) = buf.get_mut(i) {
+            *d = b'-';
         }
     }
     i
@@ -1901,10 +1908,43 @@ impl PairS {
     }
 }
 
+/// A single-conversion simple plan ([`SimpleFormat::is_lone`]) decoded in one check.
+#[derive(Clone, Copy, Debug)]
+pub enum SingleConv {
+    /// Text around one plain `%s`: `(at, after)`.
+    Str(usize, usize),
+    /// Text around one right-justified integer of at most [`INT_FIELD`] width.
+    Int(LoneInt),
+    /// Text around one plain `%c`: `(at, after)`.
+    Char(usize, usize),
+}
+
 impl SimpleFormat {
     /// An empty plan for [`simple_into`].
     pub const fn new() -> SimpleFormat {
         SimpleFormat { convs: [NO_CONV; SIMPLE_MAX], n: 0, kinds: 0 }
+    }
+
+    /// Decode a single-conversion plan ([`SimpleFormat::is_lone`]) in one check.
+    #[inline(always)]
+    pub fn single_conv(&self) -> Option<SingleConv> {
+        if self.n != 1 || self.kinds != 0 {
+            return None;
+        }
+        let &(c, len, lit) = self.convs.first()?;
+        if lit == LIT_SCAN {
+            return None;
+        }
+        let at = usize::from(lit);
+        let after = at + usize::from(len);
+        match c.letter {
+            b'd' | b'i' | b'u' | b'x' | b'X' if !c.has(F_LEFT) && usize::from(c.width) <= INT_FIELD => {
+                Some(SingleConv::Int(LoneInt { at, after, conv: c }))
+            }
+            b's' if c.width == 0 && c.flags == 0 => Some(SingleConv::Str(at, after)),
+            b'c' if c.width == 0 && c.flags == 0 => Some(SingleConv::Char(at, after)),
+            _ => None,
+        }
     }
 
     /// For the plan of a format that is literal text around ONE plain `%s` (no width, no flags,
@@ -2066,26 +2106,40 @@ impl PlanCache {
 
     /// [`PlanCache::fill`] without the copy: on a hit the kept plan itself is lent
     /// (`Some` exactly on [`Planned::Simple`]); a miss parses and keeps the format as `fill` does.
+    #[inline]
     pub fn route(&mut self, fmt: &[u8]) -> (Planned, Option<&SimpleFormat>) {
         let len = fmt.len();
         if len == 0 || len > PLAN_CACHE_FMT {
             return (Planned::Unknown, None);
         }
-        let hit = self.entries.iter().position(|e| usize::from(e.len) == len && e.text.get(..len).is_some_and(|t| same_short(t, fmt)));
-        let at = match hit {
-            Some(k) => k,
-            None => {
-                let mut plan = SimpleFormat::new();
-                self.fill(fmt, &mut plan);
-                // `fill` kept it in the entry it replaced, then moved `next` on.
-                usize::from((self.next ^ 1) & 1)
-            }
+        let [e0, e1] = &self.entries;
+        let hit = if usize::from(e0.len) == len && e0.text.get(..len).is_some_and(|t| same_short(t, fmt)) {
+            Some(0usize)
+        } else if usize::from(e1.len) == len && e1.text.get(..len).is_some_and(|t| same_short(t, fmt)) {
+            Some(1usize)
+        } else {
+            None
         };
-        match self.entries.get(at) {
-            Some(e) if e.simple => (Planned::Simple, Some(&e.plan)),
-            Some(_) => (Planned::General, None),
-            None => (Planned::Unknown, None),
+        if let Some(at) = hit {
+            let [e0, e1] = &self.entries;
+            let e = if at == 0 { e0 } else { e1 };
+            return if e.simple { (Planned::Simple, Some(&e.plan)) } else { (Planned::General, None) };
         }
+        self.route_miss(fmt)
+    }
+
+    /// Cold miss path for [`PlanCache::route`], kept out of line so cache hits pay no
+    /// `SimpleFormat` stack setup or planner call frame.
+    #[cold]
+    #[inline(never)]
+    fn route_miss(&mut self, fmt: &[u8]) -> (Planned, Option<&SimpleFormat>) {
+        let mut plan = SimpleFormat::new();
+        self.fill(fmt, &mut plan);
+        // `fill` kept it in the entry it replaced, then moved `next` on.
+        let at = usize::from((self.next ^ 1) & 1);
+        let [e0, e1] = &self.entries;
+        let e = if at == 0 { e0 } else { e1 };
+        if e.simple { (Planned::Simple, Some(&e.plan)) } else { (Planned::General, None) }
     }
 }
 
@@ -2116,7 +2170,11 @@ fn same_short(a: &[u8], b: &[u8]) -> bool {
         let w = |s: &[u8], i: usize| u32::from_ne_bytes(s.get(i..i + 4).and_then(|x| x.try_into().ok()).unwrap_or([0; 4]));
         return w(a, n - 4) == w(b, n - 4) && w(a, 0) == w(b, 0);
     }
-    a.iter().zip(b).all(|(x, y)| x == y)
+    if n >= 2 {
+        let w = |s: &[u8], i: usize| u16::from_ne_bytes(s.get(i..i + 2).and_then(|x| x.try_into().ok()).unwrap_or([0; 2]));
+        return w(a, n - 2) == w(b, n - 2) && w(a, 0) == w(b, 0);
+    }
+    a.first() == b.first()
 }
 
 impl Default for PlanCache {
@@ -2178,10 +2236,15 @@ pub fn simple_into_with(fmt: &[u8], plan: &mut SimpleFormat, mut find_pct: impl 
 }
 
 /// Render a [`simple`] format, `plan` being what [`simple_into`] made of `fmt`: each
-/// conversion's argument is the next `next(is_double)` word (an integer or a pointer register slot, as
-/// [`Class::Int`] reads it). The same output as [`render`] gives for it. Of `env`, only
-/// [`Env::text`] is used.
-pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8], plan: &SimpleFormat, next: &mut dyn FnMut() -> u64, next_double: &mut dyn FnMut() -> u64, env: &mut dyn Env, out: &mut O) -> Result<usize> {
+/// conversion's argument is read from `va`. The same output as [`render`] gives for it. Of
+/// `env`, only [`Env::text`] is used when `FLOAT` is false.
+pub fn render_simple<const FLOAT: bool, const STAR: bool, V: VaArgs, E: Env, O: Out<u8>>(
+    fmt: &[u8],
+    plan: &SimpleFormat,
+    va: &mut V,
+    env: &mut E,
+    out: &mut O,
+) -> Result<usize> {
     const SPACES: [u8; 16] = [b' '; 16];
     const ZEROS: [u8; 16] = [b'0'; 16];
     let mut total = 0usize;
@@ -2200,7 +2263,9 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             left -= k;
         }
     };
-    let mut i = 0;
+    let mut i = 0usize;
+    let mut lit_pos = 0usize;
+    let mut fbuf = [0u8; INT_FIELD + 1];
     let mut kept = plan.convs.get(..usize::from(plan.n)).unwrap_or(&[]).iter();
     let find = |i: usize| fmt.get(i..).and_then(u8::find_pct).map(|k| i + k);
     loop {
@@ -2217,8 +2282,9 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             let (c, after) = simple_conv(fmt, at).map_err(|()| Errno::EINVAL)?;
             (at, c, after)
         };
-        put(fmt.get(i..at).ok_or(Errno::EINVAL)?, out, &mut total);
+        put(fmt.get(lit_pos..at).ok_or(Errno::EINVAL)?, out, &mut total);
         i = after;
+        lit_pos = after;
         if c.letter == b'%' {
             put(b"%", out, &mut total);
             continue;
@@ -2230,11 +2296,11 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
                 if !STAR {
                     return Err(Errno::EINVAL);
                 }
-                total += simple_float_star(c, next, next_double, env, out)?;
+                total += simple_float_star(c, va, env, out)?;
                 continue;
             }
             let precision = if c.prec == NO_PREC { None } else { Some(usize::from(c.prec)) };
-            total += simple_float(c, usize::from(c.width), precision, next_double(), env, out)?;
+            total += simple_float(c, usize::from(c.width), precision, va.double(), env, out)?;
             continue;
         }
         // A `*` width is the `int` before the value; only the `STAR` instance has this code, so
@@ -2242,18 +2308,51 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
         let mut c = c;
         let mut width = usize::from(c.width);
         if STAR && c.has(F_STAR) {
-            let w = star_width(next);
+            let w = star_width_va(va);
             if w < 0 {
                 c.flags |= F_LEFT;
             }
             width = usize::try_from(w.unsigned_abs()).unwrap_or(0);
         }
-        let raw = next();
+        let raw = va.int();
+        let next_lit_one = match kept.as_slice().first() {
+            Some(&(_, _, lit)) => lit == 1,
+            None => plan.kinds & F_MORE == 0 && fmt.len().saturating_sub(i) == 1,
+        };
         // Handle `%s` before numeric checks and digit-buffer setup so string columns skip them.
         if c.letter == b's' {
             let addr = usize::try_from(raw).unwrap_or(0);
             let text: &[u8] = if addr == 0 { b"(null)" } else { env.text(addr, None) };
             let fill = width.saturating_sub(text.len());
+            let extra = usize::from(next_lit_one);
+            if (fill > 0 || extra > 0)
+                && let Some(need) = text.len().checked_add(fill).and_then(|n| n.checked_add(extra))
+                && let Some(dst) = out.room(need)
+            {
+                let body_dst = if extra > 0
+                    && let Some((last, head)) = dst.split_last_mut()
+                    && let Some(&b) = fmt.get(i)
+                {
+                    *last = b;
+                    lit_pos = i + 1;
+                    head
+                } else {
+                    dst
+                };
+                if fill == 0 {
+                    crate::mem::copy(body_dst, text);
+                } else if c.has(F_LEFT) {
+                    if let Some((s_dst, p_dst)) = body_dst.split_at_mut_checked(text.len()) {
+                        crate::mem::copy(s_dst, text);
+                        crate::mem::fill(p_dst, b' ');
+                    }
+                } else if let Some((p_dst, s_dst)) = body_dst.split_at_mut_checked(fill) {
+                    crate::mem::fill(p_dst, b' ');
+                    crate::mem::copy(s_dst, text);
+                }
+                total += need;
+                continue;
+            }
             if fill == 0 {
                 put(text, out, &mut total);
             } else if c.has(F_LEFT) {
@@ -2266,10 +2365,21 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             continue;
         }
         if matches!(c.letter, b'd' | b'i' | b'u' | b'x' | b'X') && !c.has(F_LEFT) && width <= INT_FIELD {
-            // A right-justified integer: its whole field, one write.
-            let mut fbuf = [0u8; INT_FIELD];
-            let start = int_field(c, width, raw, &mut fbuf);
-            put(fbuf.get(start..).unwrap_or(&[]), out, &mut total);
+            // A right-justified integer: its whole field, coalescing a single following literal
+            // byte into one write.
+            let start = fbuf
+                .first_chunk_mut::<INT_FIELD>()
+                .map_or(INT_FIELD, |b| int_field(c, width, raw, b));
+            let end = if next_lit_one
+                && let (Some(&b), Some(slot)) = (fmt.get(i), fbuf.get_mut(INT_FIELD))
+            {
+                *slot = b;
+                lit_pos = i + 1;
+                INT_FIELD + 1
+            } else {
+                INT_FIELD
+            };
+            put(fbuf.get(start..end).unwrap_or(&[]), out, &mut total);
             continue;
         }
         if c.letter == b'c' {
@@ -2295,7 +2405,7 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
         let (sign, text, zero_ok): (&[u8], &[u8], bool) = match c.letter {
             b'd' | b'i' => {
                 let v = signed(raw, u32::from(c.bits));
-                let mag = u64::try_from(v.unsigned_abs()).unwrap_or(u64::MAX);
+                let mag = v.unsigned_abs();
                 num = nf::u64_digits(&mut dbuf, mag, 10, Case::Lower).len();
                 (if v < 0 { b"-" } else { b"" }, b"", c.has(F_ZERO))
             }
@@ -2356,7 +2466,7 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
             put(body, out, &mut total);
         }
     }
-    put(fmt.get(i..).unwrap_or(&[]), out, &mut total);
+    put(fmt.get(lit_pos..).unwrap_or(&[]), out, &mut total);
     Ok(total)
 }
 
@@ -2364,6 +2474,12 @@ pub fn render_simple<const FLOAT: bool, const STAR: bool, O: Out<u8>>(fmt: &[u8]
 /// its magnitude, as `count` does on the general path).
 fn star_width(next: &mut dyn FnMut() -> u64) -> i32 {
     i32::from_ne_bytes(u32::try_from(next() & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes())
+}
+
+/// [`star_width`] reading from a generic [`VaArgs`].
+#[inline(always)]
+fn star_width_va<V: VaArgs>(va: &mut V) -> i32 {
+    i32::from_ne_bytes(u32::try_from(va.int() & 0xFFFF_FFFF).unwrap_or(0).to_ne_bytes())
 }
 
 /// One floating conversion of a simple format: the same text and padding as [`render`] gives
@@ -2481,10 +2597,10 @@ fn simple_float_long<O: Out<u8>>(c: SimpleConv, flags: Flags, width: usize, prec
 /// left-justifies its magnitude; a negative precision counts as none. Any size is rendered
 /// as [`render`] does (the same text and padding code); the caller checks the `int` total.
 #[inline(never)]
-fn simple_float_star<O: Out<u8>>(mut c: SimpleConv, next: &mut dyn FnMut() -> u64, next_double: &mut dyn FnMut() -> u64, env: &mut dyn Env, out: &mut O) -> Result<usize> {
+fn simple_float_star<V: VaArgs, O: Out<u8>>(mut c: SimpleConv, va: &mut V, env: &mut dyn Env, out: &mut O) -> Result<usize> {
     let mut width = usize::from(c.width);
     if c.has(F_STAR) {
-        let w = star_width(next);
+        let w = star_width_va(va);
         if w < 0 {
             c.flags |= F_LEFT;
         }
@@ -2492,10 +2608,10 @@ fn simple_float_star<O: Out<u8>>(mut c: SimpleConv, next: &mut dyn FnMut() -> u6
     }
     let precision = match c.prec {
         NO_PREC => None,
-        PREC_STAR => usize::try_from(star_width(next)).ok(),
+        PREC_STAR => usize::try_from(star_width_va(va)).ok(),
         p => Some(usize::from(p)),
     };
-    simple_float(c, width, precision, next_double(), env, out)
+    simple_float(c, width, precision, va.double(), env, out)
 }
 
 /// `n` copies of `b` into `out`, sixteen at a time; returns `n`.
@@ -2562,6 +2678,40 @@ mod simple_tests {
     impl Out<u8> for Vec<u8> {
         fn put(&mut self, s: &[u8]) {
             self.extend_from_slice(s);
+        }
+    }
+
+    struct TestVa<F, D>(F, D);
+
+    impl<F: FnMut() -> u64, D: FnMut() -> u64> VaArgs for TestVa<F, D> {
+        fn int(&mut self) -> u64 {
+            (self.0)()
+        }
+        fn double(&mut self) -> u64 {
+            (self.1)()
+        }
+        fn long_double(&mut self) -> u128 {
+            unreachable!()
+        }
+    }
+
+    struct RoomBuf {
+        buf: Vec<u8>,
+        cap: usize,
+    }
+
+    impl Out<u8> for RoomBuf {
+        fn put(&mut self, s: &[u8]) {
+            let take = s.len().min(self.cap.saturating_sub(self.buf.len()));
+            self.buf.extend_from_slice(&s[..take]);
+        }
+        fn room(&mut self, n: usize) -> Option<&mut [u8]> {
+            let start = self.buf.len();
+            if start.checked_add(n)? > self.cap {
+                return None;
+            }
+            self.buf.resize(start + n, 0);
+            Some(&mut self.buf[start..start + n])
         }
     }
 
@@ -2664,10 +2814,11 @@ mod simple_tests {
                 let mut it = seq.iter().copied();
                 // The instance the boundary picks for this plan.
                 let plan = plan.as_ref().unwrap();
+                let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
                 let n2 = if plan.has_star() {
-                    render_simple::<false, true, _>(fmt, plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick)
+                    render_simple::<false, true, _, _, _>(fmt, plan, &mut va, &mut TestEnv, &mut quick)
                 } else {
-                    render_simple::<false, false, _>(fmt, plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick)
+                    render_simple::<false, false, _, _, _>(fmt, plan, &mut va, &mut TestEnv, &mut quick)
                 }
                 .unwrap();
                 assert_eq!((n2, &quick), (n1, &general), "{} with {seq:x?}", std::string::String::from_utf8_lossy(fmt));
@@ -2735,7 +2886,8 @@ mod simple_tests {
                     assert_eq!(d, want_double);
                     v
                 };
-                let n2 = render_simple::<true, true, _>(fmt, &plan, &mut || take(false), &mut || take(true), &mut TestEnv, &mut quick).unwrap();
+                let mut va = TestVa(|| take(false), || take(true));
+                let n2 = render_simple::<true, true, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                 assert_eq!((n2, &quick), (n1, &general), "{}", std::string::String::from_utf8_lossy(fmt));
                 checked += 1;
             }
@@ -2795,7 +2947,8 @@ mod simple_tests {
                     assert_eq!(d, want_double);
                     v
                 };
-                let n2 = render_simple::<true, true, _>(fmt, &plan, &mut || take(false), &mut || take(true), &mut TestEnv, &mut quick).unwrap();
+                let mut va = TestVa(|| take(false), || take(true));
+                let n2 = render_simple::<true, true, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                 assert_eq!((n2, &quick), (n1, &general), "{} with {seq:x?}", std::string::String::from_utf8_lossy(fmt));
                 assert!(it.borrow_mut().next().is_none());
                 checked += 1;
@@ -2818,7 +2971,8 @@ mod simple_tests {
         let n1 = render(fmt, &parsed, &args, &mut TestEnv, &mut general).unwrap();
         let mut quick = Vec::new();
         let mut it = seq.iter().copied();
-        let n2 = render_simple::<false, false, _>(fmt, &plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
+        let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+        let n2 = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
         assert_eq!((n2, &quick), (n1, &general), "{}", std::string::String::from_utf8_lossy(&general));
     }
 
@@ -2843,7 +2997,8 @@ mod simple_tests {
                 let n1 = render(&fmt, &parsed, &args, &mut TestEnv, &mut general).unwrap();
                 let mut quick = Vec::new();
                 let mut it = seq.iter().copied();
-                let n2 = render_simple::<false, false, _>(&fmt, &plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
+                let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+                let n2 = render_simple::<false, false, _, _, _>(&fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                 assert_eq!((n2, &quick), (n1, &general), "run {run}, {convs} conversions");
             }
         }
@@ -2964,7 +3119,8 @@ mod simple_tests {
             let (at, after) = plan.lone_s().unwrap_or_else(|| panic!("{name}"));
             for arg in 1..=TEXTS.len() {
                 let mut quick = Vec::new();
-                let n = render_simple::<false, false, _>(fmt, &plan, &mut || u64::try_from(arg).unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
+                let mut va = TestVa(|| u64::try_from(arg).unwrap(), || unreachable!());
+                let n = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                 let mut lane = fmt[..at].to_vec();
                 lane.extend_from_slice(TestEnv.text(arg, None));
                 lane.extend_from_slice(&fmt[after..]);
@@ -3000,7 +3156,8 @@ mod simple_tests {
                     args.push(u64::try_from(a1).unwrap());
                     let mut it = args.into_iter();
                     let mut quick = Vec::new();
-                    let n = render_simple::<false, true, _>(fmt, &plan, &mut || it.next().unwrap(), &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
+                    let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+                    let n = render_simple::<false, true, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                     let (width, left) = p.field(star_arg);
                     let env = TestEnv;
                     let s1 = env.text(a1, None);
@@ -3038,7 +3195,8 @@ mod simple_tests {
             let (at, after) = plan.lone_c().unwrap_or_else(|| panic!("{name}"));
             for arg in [u64::from(b'f'), 0x1_0000_0167, u64::from(b'%')] {
                 let mut quick = Vec::new();
-                let n = render_simple::<false, false, _>(fmt, &plan, &mut || arg, &mut || unreachable!(), &mut TestEnv, &mut quick).unwrap();
+                let mut va = TestVa(|| arg, || unreachable!());
+                let n = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut quick).unwrap();
                 let mut lane = fmt[..at].to_vec();
                 lane.push(u8::try_from(arg & 0xFF).unwrap());
                 lane.extend_from_slice(&fmt[after..]);
@@ -3091,8 +3249,102 @@ mod simple_tests {
         let plan = simple(fmt).unwrap();
         assert!(plan.has_float());
         let mut out = Vec::new();
-        let r = render_simple::<false, true, _>(fmt, &plan, &mut || 1, &mut || unreachable!(), &mut TestEnv, &mut out);
+        let mut va = TestVa(|| 1, || unreachable!());
+        let r = render_simple::<false, true, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut out);
         assert_eq!(r.err(), Some(Errno::EINVAL));
+    }
+
+    /// s12_6_c_1: `SingleConv` matches `lone_s`, `lone_int`, and `lone_c` on single-conversion
+    /// plans and rejects multi-conversion or non-qualifying formats.
+    #[test]
+    fn single_conv_matches_lone_helpers() {
+        let cases: [&[u8]; 12] = [
+            b"%d\n", b"a%08x|", b"%s", b" %s\n", b"*.*%c", b"%c",
+            b"%-5d", b"%33d", b"%lu\t%s\n", b"%*d", b"%5s", b"%f",
+        ];
+        for fmt in cases {
+            let plan = simple(fmt).unwrap();
+            match plan.single_conv() {
+                Some(SingleConv::Str(a, b)) => assert_eq!(plan.lone_s(), Some((a, b))),
+                Some(SingleConv::Int(li)) => {
+                    let want = plan.lone_int().unwrap();
+                    assert_eq!((li.at, li.after), (want.at, want.after));
+                }
+                Some(SingleConv::Char(a, b)) => assert_eq!(plan.lone_c(), Some((a, b))),
+                None => {
+                    assert!(plan.lone_s().is_none());
+                    assert!(plan.lone_int().is_none());
+                    assert!(plan.lone_c().is_none());
+                }
+            }
+        }
+    }
+
+    /// s12_6_c_1: `render_simple` with `Out::room` (full-fit and truncated), 1-byte literal
+    /// coalescing after ints and strings, signed/unsigned width edges, and `PlanCache::route`
+    /// short-length hits/misses all match the general renderer.
+    #[test]
+    fn render_simple_room_coalesce_and_edges() {
+        let cases: [(&[u8], &[u64], &[u8]); 7] = [
+            (
+                b"%s %2lu %-8s %-8s %8lld %s %s",
+                &[2, 1, 2, 3, u64::from_ne_bytes((-409900i64).to_ne_bytes()), 1, 0],
+                b"abc  1 abc      a longer string  -409900  (null)",
+            ),
+            (b"%lu\t%s\n", &[1234567890, 3], b"1234567890\ta longer string\n"),
+            (
+                b"%s %8s %08d %hhd %ld\n",
+                &[1, 2, u64::from_ne_bytes((-42i64).to_ne_bytes()), 0x80, u64::from_ne_bytes(i64::MIN.to_ne_bytes())],
+                b"      abc -0000042 -128 -9223372036854775808\n",
+            ),
+            (
+                b"%d %u %x %X",
+                &[u64::from(u32::from_ne_bytes(i32::MIN.to_ne_bytes())), 0x1_0000_0005, 0xdead_beef, 0],
+                b"-2147483648 5 deadbeef 0",
+            ),
+            (b"%s!", &[0], b"(null)!"),
+            (b"%-4s %4s ", &[1, 2], b"      abc "),
+            (b"%010d %d\n", &[u64::from_ne_bytes((-1i64).to_ne_bytes()), 99], b"-000000001 99\n"),
+        ];
+        for (fmt, seq, expected) in cases {
+            let plan = simple(fmt).unwrap();
+            let mut parsed = Parsed::new();
+            parse_into(fmt, &mut Plain, &mut parsed).unwrap();
+            let args: Vec<Arg> = seq.iter().map(|&v| Arg::Int(v)).collect();
+            let mut general = Vec::new();
+            let n1 = render(fmt, &parsed, &args, &mut TestEnv, &mut general).unwrap();
+            assert_eq!(general.as_slice(), expected, "expected {}", std::string::String::from_utf8_lossy(fmt));
+
+            // Non-room sink (stream-like).
+            let mut stream_out = Vec::new();
+            let mut it = seq.iter().copied();
+            let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+            let n2 = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut stream_out).unwrap();
+            assert_eq!((n2, &stream_out), (n1, &general), "stream {}", std::string::String::from_utf8_lossy(fmt));
+
+            // Full-fit room sink (buffer-like).
+            let mut room_out = RoomBuf { buf: Vec::new(), cap: 256 };
+            let mut it = seq.iter().copied();
+            let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+            let n3 = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut room_out).unwrap();
+            assert_eq!((n3, &room_out.buf), (n1, &general), "room {}", std::string::String::from_utf8_lossy(fmt));
+
+            // Truncating room sink: room declines midway, falling back to put/pad while keeping full length.
+            let limit = general.len() / 2;
+            let mut trunc_out = RoomBuf { buf: Vec::new(), cap: limit };
+            let mut it = seq.iter().copied();
+            let mut va = TestVa(|| it.next().unwrap(), || unreachable!());
+            let n4 = render_simple::<false, false, _, _, _>(fmt, &plan, &mut va, &mut TestEnv, &mut trunc_out).unwrap();
+            assert_eq!(n4, n1, "trunc len {}", std::string::String::from_utf8_lossy(fmt));
+            assert_eq!(trunc_out.buf, general[..limit], "trunc bytes {}", std::string::String::from_utf8_lossy(fmt));
+        }
+
+        // Short format lengths (1, 2, 3, 4, 7 bytes) hit both PlanCache slots and evict cleanly.
+        let mut cache = PlanCache::new();
+        for f in [&b"x"[..], b"%d", b"%d\n", b"%lu\t", b"%lu\t%s\n", b"%.2d"] {
+            check_cached(&mut cache, f);
+            check_cached(&mut cache, f);
+        }
     }
 
     /// s12_6_c_1: `simple_into_with` produces the same plan and acceptance result as

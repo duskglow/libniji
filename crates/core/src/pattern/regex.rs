@@ -491,9 +491,8 @@ pub fn search_with(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Win
     let m = exec::Matcher { prog, mode, loc, subject, ctx, policy: &policy::Posix };
     let caps = subexpressions && prog.ngroups > 0;
     let base = exec::Run { caps: false, first_start: window.first, last_start: window.last, late: window.backward, end: None, budget: (opts.accel.cap != 0).then_some(opts.accel.cap) };
-    let mut groups = Groups::new();
     // The subexpressions, from the groups that hold them (hidden groups are not reported).
-    let mut out = |c: &[i32]| -> Result<(), ReError> {
+    let fill_groups = |groups: &mut Groups, c: &[i32]| -> Result<(), ReError> {
         groups.clear();
         for k in 1..=u32::try_from(prog.nsub()).unwrap_or(0) {
             let at = usize::try_from(prog.group_of(k)).unwrap_or(0).wrapping_sub(1).wrapping_mul(2);
@@ -507,19 +506,46 @@ pub fn search_with(prog: &ProgRef<'_>, loc: &Locale, subject: &[u8], window: Win
     };
     if opts.accel.dfa && serial != 0 && !window.backward && prog.brefs == 0 && prog.has_preds() {
         let d = dfa::Dfa { prog, mode, loc, ctx };
-        if let Some(span) = src.dfa_store().and_then(|store| d.span(subject, window.first, window.last, store, serial)) {
-            let Some((start, end)) = span else { return Ok(None) };
-            if !caps {
-                #[cfg(feature = "selftest")]
-                paths::hit(paths::Path::DfaOnly);
-                return Ok(Some(Match { start, end, groups }));
+        let span = if let Some(store) = src.dfa_store() {
+            match d.span(subject, window.first, window.last, store, serial) {
+                Some(None) => return Ok(None),
+                Some(Some((start, end))) => {
+                    if !caps {
+                        #[cfg(feature = "selftest")]
+                        paths::hit(paths::Path::DfaOnly);
+                        return Ok(Some(Match { start, end, groups: Groups::new() }));
+                    }
+                    if prog.one_pass
+                        && let Some(work) = store.get_mut(dfa::SCRATCH_START..dfa::SCRATCH)
+                    {
+                        let mut groups = Groups::new();
+                        let mut out = |c: &[i32]| fill_groups(&mut groups, c);
+                        if m.one_pass_in_scratch(start, end, work, &mut out)?.is_some() {
+                            #[cfg(test)]
+                            dfa::counters::bump(&dfa::counters::SPAN_ONE_PASS);
+                            #[cfg(feature = "selftest")]
+                            paths::hit(paths::Path::SpanOnePass);
+                            return Ok(Some(Match { start, end, groups }));
+                        }
+                    }
+                    Some((start, end))
+                }
+                None => None,
             }
+        } else {
+            None
+        };
+        if let Some((start, end)) = span {
             // The span is known: the matcher runs on it alone (`Run::caps` set = no overall pass).
+            let mut groups = Groups::new();
+            let mut out = |c: &[i32]| fill_groups(&mut groups, c);
             let known = exec::Run { caps: true, first_start: start, last_start: start, late: false, end: Some(end), budget: base.budget };
             let Some((start, end)) = m.search(&known, true, opts.budget, src, &mut out)? else { return Ok(None) };
             return Ok(Some(Match { start, end, groups }));
         }
     }
+    let mut groups = Groups::new();
+    let mut out = |c: &[i32]| fill_groups(&mut groups, c);
     let Some((start, end)) = m.search(&base, caps, opts.budget, src, &mut out)? else { return Ok(None) };
     Ok(Some(Match { start, end, groups }))
 }

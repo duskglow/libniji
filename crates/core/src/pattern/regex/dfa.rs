@@ -50,6 +50,8 @@ const VIS: usize = 8;
 const VIS_WORDS: usize = NODE_CAP / 32;
 const WL: usize = VIS + VIS_WORDS;
 const NK: usize = WL + NODE_CAP;
+/// Start of the ephemeral closure scratch inside a DFA store (`G_LRU` sits below this).
+pub(crate) const SCRATCH_START: usize = VIS;
 /// Words before the entries.
 pub(crate) const SCRATCH: usize = NK + KMAX;
 
@@ -274,7 +276,13 @@ impl Dfa<'_> {
         }
         let key = [w(usize::try_from(serial & 0xffff_ffff).unwrap_or(0)), w(usize::try_from(serial >> 32).unwrap_or(0)), 1 | (u32::from(self.ctx.newline_anchor) << 1)];
         let lru = u(get(scr, G_LRU) & 1);
-        let hit = (0..2).find(|&i| entries.get(i * esize..i * esize + 3) == Some(&key[..]));
+        let hit = if entries.get(..3) == Some(&key[..]) {
+            Some(0)
+        } else if entries.get(esize..esize + 3) == Some(&key[..]) {
+            Some(1)
+        } else {
+            None
+        };
         let i = hit.unwrap_or(1 - lru);
         set(scr, G_LRU, w(i));
         let e = entries.get_mut(i * esize..(i + 1) * esize)?;
@@ -327,13 +335,15 @@ impl Dfa<'_> {
         loop {
             // The hot loop: one class load and one row load per byte.
             let mut t = 0;
-            while let Some(&b) = subject.get(p) {
-                t = get(e, s + u(get(e, E_CMAP + usize::from(b))));
-                if t.wrapping_sub(1) >= SPECIAL - 1 {
-                    break;
+            if let (Some(cmap), Some(rest)) = (e.get(E_CMAP..E_CMAP + 256).and_then(|c| <&[u32; 256]>::try_from(c).ok()), subject.get(p..)) {
+                for &b in rest {
+                    t = get(e, s + u(*cmap.get(usize::from(b)).unwrap_or(&0)));
+                    if t.wrapping_sub(1) >= SPECIAL - 1 {
+                        break;
+                    }
+                    s = u(t);
+                    p += 1;
                 }
-                s = u(t);
-                p += 1;
             }
             if p >= len {
                 return Some(self.at_end(e, scr, s, ncls));
@@ -363,13 +373,15 @@ impl Dfa<'_> {
         let mut fl = Flush { n: 0, since: from };
         loop {
             let mut t = 0;
-            while let Some(&b) = subject.get(p) {
-                t = get(e, s + u(get(e, E_CMAP + usize::from(b))));
-                if t.wrapping_sub(1) >= DEAD - 1 {
-                    break;
+            if let (Some(cmap), Some(rest)) = (e.get(E_CMAP..E_CMAP + 256).and_then(|c| <&[u32; 256]>::try_from(c).ok()), subject.get(p..)) {
+                for &b in rest {
+                    t = get(e, s + u(*cmap.get(usize::from(b)).unwrap_or(&0)));
+                    if t.wrapping_sub(1) >= DEAD - 1 {
+                        break;
+                    }
+                    s = u(t);
+                    p += 1;
                 }
-                s = u(t);
-                p += 1;
             }
             if p >= len {
                 if self.at_end(e, scr, s, ncls) {
@@ -404,21 +416,22 @@ impl Dfa<'_> {
         let mut fl = Flush { n: 0, since: p };
         loop {
             let mut t = 0;
-            while p > first {
-                let b = *subject.get(p - 1)?;
-                t = get(e, s + u(get(e, E_CMAP + usize::from(b))));
-                if t.wrapping_sub(1) >= LEAVE - 1 {
-                    break;
-                }
-                if t & ACC != 0 {
-                    acc = Some(p);
-                    #[cfg(test)]
-                    if plant::on(&plant::FIRST_ACCEPT) {
-                        return Some(acc);
+            if let (Some(cmap), Some(slice)) = (e.get(E_CMAP..E_CMAP + 256).and_then(|c| <&[u32; 256]>::try_from(c).ok()), subject.get(first..p)) {
+                for &b in slice.iter().rev() {
+                    t = get(e, s + u(*cmap.get(usize::from(b)).unwrap_or(&0)));
+                    if t.wrapping_sub(1) >= LEAVE - 1 {
+                        break;
                     }
+                    if t & ACC != 0 {
+                        acc = Some(p);
+                        #[cfg(test)]
+                        if plant::on(&plant::FIRST_ACCEPT) {
+                            return Some(acc);
+                        }
+                    }
+                    s = u(t & OFF);
+                    p -= 1;
                 }
-                s = u(t & OFF);
-                p -= 1;
             }
             if p == first {
                 // Does a match start at `first`? Its look-behind is the subject's start or the
@@ -460,6 +473,8 @@ impl Dfa<'_> {
 
     /// Build state `s`'s transition on class `c` (at position `p`, for the blow-up bound): the
     /// row value, stored in the row unless a flush dropped `s`. `None`: fall back.
+    #[cold]
+    #[inline(never)]
     #[allow(clippy::too_many_arguments)] // one transition's inputs
     fn step(&self, e: &mut [u32], scr: &mut [u32], s: usize, ncls: usize, c: usize, fl: &mut Flush, p: usize) -> Option<u32> {
         let info = get(e, E_CINFO + c);
@@ -542,6 +557,8 @@ impl Dfa<'_> {
     }
 
     /// Set up entry `e` for this program.
+    #[cold]
+    #[inline(never)]
     fn init(&self, e: &mut [u32], key: [u32; 3], ncls: usize) {
         let prog = self.prog;
         let (mut bol, mut eol, mut word) = (false, false, false);
@@ -1114,6 +1131,66 @@ mod tests {
             let got = search_with(&prog.view(), &Locale::C, s, window, &opts, true, 7 + k as u64, &mut st).unwrap().map(|m| (m.start, m.end, m.groups.to_vec()));
             assert_eq!(got, want, "{k}");
             assert_eq!(get(&counters::SPAN_ONE_PASS), n0 + 1, "{k}: the span's subexpressions did not come from the one-pass walk");
+        }
+    }
+
+    /// s14_9_c_1: BRE sed capture patterns (`re_sed_kv`, `re_sed_swap`) and a >8-group one-pass
+    /// pattern collect exact submatches (including empty groups and non-matches) in C and UTF-8
+    /// locales via the DFA span + one-pass scratch path and its fallback.
+    #[test]
+    fn sed_patterns_take_one_pass_in_scratch() {
+        let utf8 = Locale::c_utf8(b"C.UTF-8");
+        let mut st = Store(std::vec![0; 8192]);
+        let cases: [(&[u8], i32, &[&[u8]]); 3] = [
+            (
+                br"^\([a-z0-9_]*\) = \(.*\)$",
+                0,
+                &[
+                    &b"option_1 = value_13"[..],
+                    b" = ",
+                    b"key_0 = ",
+                    b" = val",
+                    b"  # comment line 3: nothing to see here",
+                    b"    if (count_2 > 2.2) return lookup(table_2, key);",
+                ],
+            ),
+            (
+                br"\([a-z]*\)_\([0-9]*\)",
+                0,
+                &[
+                    &b"option_1 = value_13"[..],
+                    b"    if (count_2 > 2.2) return lookup(table_2, key);",
+                    b"_",
+                    b"_42",
+                    b"abc_",
+                    b"Oct  4 12:00:00 host sshd[1000]: Accepted publickey",
+                ],
+            ),
+            (
+                br"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)",
+                cflags::EXTENDED,
+                &[&b"xxabcdefghijyy"[..], b"xxabcdefghi_yy"],
+            ),
+        ];
+        let mut serial = 400u64;
+        for (pat, flags, inputs) in cases {
+            for loc in [&Locale::C, &utf8] {
+                let prog = compile(pat, regcomp_syntax(flags), loc).unwrap();
+                assert!(prog.view().one_pass, "expected one-pass for {:?}", std::string::String::from_utf8_lossy(pat));
+                serial += 1;
+                for &s in inputs {
+                    let window = Window { first: 0, last: s.len(), backward: false };
+                    let opts = Options { budget: 1 << 20, accel: Accel { prefilter: false, dfa: true, cap: 0 }, ..Options::default() };
+                    let off = Options { accel: Accel::OFF, ..opts };
+                    let want = exec(&prog, loc, s, window, &off, true).unwrap().map(|m| (m.start, m.end, m.groups.to_vec()));
+                    let n0 = get(&counters::SPAN_ONE_PASS);
+                    let got = search_with(&prog.view(), loc, s, window, &opts, true, serial, &mut st).unwrap().map(|m| (m.start, m.end, m.groups.to_vec()));
+                    assert_eq!(got, want, "{:?} on {:?}", std::string::String::from_utf8_lossy(pat), std::string::String::from_utf8_lossy(s));
+                    if want.is_some() {
+                        assert_eq!(get(&counters::SPAN_ONE_PASS), n0 + 1, "expected one-pass counter bump");
+                    }
+                }
+            }
         }
     }
 }

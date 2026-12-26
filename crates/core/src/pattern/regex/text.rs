@@ -45,22 +45,29 @@ pub(crate) enum Unit {
     End,
 }
 
+/// Decode a non-ASCII or charmap multibyte unit at the start of `rest`.
+#[cold]
+#[inline(never)]
+fn decode_unit(enc: Encoding, rest: &[u8], first: u8) -> Unit {
+    let mut st = MbState::INITIAL;
+    match text::decode(&mut st, rest, enc) {
+        Decoded::Char(c, n) if n >= 1 => Unit::Char(c, n),
+        Decoded::Null => Unit::Char(0, 1),
+        _ => Unit::Invalid(first),
+    }
+}
+
 /// The unit at `p` of `bytes`.
+#[inline(always)]
 pub(crate) fn unit_at(mode: Mode, bytes: &[u8], p: usize) -> Unit {
-    let Some(rest) = bytes.get(p..).filter(|r| !r.is_empty()) else { return Unit::End };
-    let first = rest.first().copied().unwrap_or(0);
+    let Some(&first) = bytes.get(p) else { return Unit::End };
     match mode {
         Mode::Bytes => Unit::Char(u32::from(first), 1),
         Mode::Multi(enc) => {
             if first < 0x80 && !matches!(enc, Encoding::Charmap(_)) {
                 return Unit::Char(u32::from(first), 1);
             }
-            let mut st = MbState::INITIAL;
-            match text::decode(&mut st, rest, enc) {
-                Decoded::Char(c, n) if n >= 1 => Unit::Char(c, n),
-                Decoded::Null => Unit::Char(0, 1),
-                _ => Unit::Invalid(first),
-            }
+            decode_unit(enc, bytes.get(p..).unwrap_or(&[]), first)
         }
     }
 }
@@ -332,6 +339,8 @@ fn listed<S: SetDef>(s: &S, mode: Mode, loc: &Locale, c: u32) -> bool {
 }
 
 /// Whether character `c` matches `s`, computed from the definition.
+#[cold]
+#[inline(never)]
 fn compute<S: SetDef>(s: &S, mode: Mode, loc: &Locale, c: u32) -> bool {
     let flags = s.flags();
     if (flags & SET_NOT_NEWLINE != 0 && c == u32::from(b'\n')) || (flags & SET_NOT_NUL != 0 && c == 0) {
