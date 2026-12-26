@@ -1141,8 +1141,9 @@ mod tests {
     fn sed_patterns_take_one_pass_in_scratch() {
         let utf8 = Locale::c_utf8(b"C.UTF-8");
         let mut st = Store(std::vec![0; 8192]);
-        let cases: [(&[u8], i32, &[&[u8]]); 3] = [
-            (
+        struct SedCase<'a>(&'a [u8], i32, &'a [&'a [u8]]);
+        let cases = [
+            SedCase(
                 br"^\([a-z0-9_]*\) = \(.*\)$",
                 0,
                 &[
@@ -1154,7 +1155,7 @@ mod tests {
                     b"    if (count_2 > 2.2) return lookup(table_2, key);",
                 ],
             ),
-            (
+            SedCase(
                 br"\([a-z]*\)_\([0-9]*\)",
                 0,
                 &[
@@ -1166,14 +1167,14 @@ mod tests {
                     b"Oct  4 12:00:00 host sshd[1000]: Accepted publickey",
                 ],
             ),
-            (
+            SedCase(
                 br"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)",
                 cflags::EXTENDED,
                 &[&b"xxabcdefghijyy"[..], b"xxabcdefghi_yy"],
             ),
         ];
         let mut serial = 400u64;
-        for (pat, flags, inputs) in cases {
+        for SedCase(pat, flags, inputs) in cases {
             for loc in [&Locale::C, &utf8] {
                 let prog = compile(pat, regcomp_syntax(flags), loc).unwrap();
                 assert!(prog.view().one_pass, "expected one-pass for {:?}", std::string::String::from_utf8_lossy(pat));
