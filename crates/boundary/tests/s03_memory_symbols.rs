@@ -12,6 +12,9 @@
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
+
 use core::ptr::null_mut;
 use core::sync::atomic::Ordering::Relaxed;
 use std::os::unix::process::ExitStatusExt;
@@ -1204,4 +1207,75 @@ fn realloc_keeps_bytes_and_usable_size_at_every_class_boundary() {
         assert!(bytes(small, half).iter().enumerate().all(|(k, &b)| b == pattern(k)), "class {u}: shrink to {half} kept its bytes");
         opaque::free(small);
     }
+}
+
+/// `mtrace` attributes each traced allocation, reallocation, and free to the calling site in the
+/// executable (`<prog>:[0x<offset>]`) rather than an internal wrapper such as `Caller::capture` or
+/// `free_general`, so distinct call sites log distinct caller offsets.
+// Clause: s3_3_c_3.
+#[test]
+fn mtrace_logs_distinct_executable_caller_addresses() {
+    if probe().as_deref() == Some("mtrace_callers") {
+        assert!(selftest::others_settled(), "libtest main thread did not settle");
+        let do_malloc: extern "C" fn(usize) -> *mut c_void = core::hint::black_box(s::malloc);
+        let do_calloc: extern "C" fn(usize, usize) -> *mut c_void = core::hint::black_box(s::calloc);
+        let do_realloc: extern "C" fn(*mut c_void, usize) -> *mut c_void = core::hint::black_box(s::realloc);
+        let do_free: extern "C" fn(*mut c_void) = core::hint::black_box(s::free);
+        s::mtrace();
+        let a = do_malloc(10);
+        let b = do_malloc(20);
+        let c = do_calloc(4, 8);
+        let a = do_realloc(a, 100);
+        do_free(b);
+        do_free(c);
+        do_free(a);
+        s::muntrace();
+        CSys.exit_group(0);
+    }
+    let exe = std::env::current_exe().unwrap();
+    let path = scratch::Scratch::path("mtrace-callers");
+    let o = std::process::Command::new(&exe)
+        .args(["mtrace_logs_distinct_executable_caller_addresses", "--exact", "--include-ignored", "--test-threads=1"])
+        .env(PROBE, "mtrace_callers")
+        .env("MALLOC_TRACE", &*path)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&o.stdout).contains("running 1 test"), "the child ran no test (libtest filtered it out): {:?}", o.status);
+    assert!(o.status.success(), "child failed: {:?} {}", o.status, String::from_utf8_lossy(&o.stderr));
+    let log = std::fs::read_to_string(&path).unwrap();
+    assert!(log.starts_with("= Start\n") && log.ends_with("= End\n"), "{log}");
+
+    let prefix = format!("{}:[0x", exe.to_string_lossy());
+    let mut events: Vec<(u64, &str)> = Vec::new();
+    for line in log.lines() {
+        let Some(rest) = line.strip_prefix("@ ") else { continue };
+        let (caller, tail) = rest.split_once(' ').unwrap();
+        let hex = caller.strip_prefix(&prefix).and_then(|s| s.strip_suffix(']'));
+        assert!(hex.is_some(), "expected executable caller `{prefix}<hex>]`, got `{caller}`\n{log}");
+        let off = u64::from_str_radix(hex.unwrap(), 16).unwrap();
+        events.push((off, tail));
+    }
+    assert_eq!(events.len(), 8, "expected 8 traced events (2 malloc, 1 calloc, 2 realloc, 3 free):\n{log}");
+    assert!(events[0].1.starts_with("+ 0x") && events[0].1.ends_with(" 0xa"), "malloc(10):\n{log}");
+    assert!(events[1].1.starts_with("+ 0x") && events[1].1.ends_with(" 0x14"), "malloc(20):\n{log}");
+    assert!(events[2].1.starts_with("+ 0x") && events[2].1.ends_with(" 0x20"), "calloc(4, 8):\n{log}");
+    assert!(events[3].1.starts_with("< 0x"), "realloc old:\n{log}");
+    assert!(events[4].1.starts_with("> 0x") && events[4].1.ends_with(" 0x64"), "realloc new:\n{log}");
+    assert!(events[5].1.starts_with("- 0x"), "free(b):\n{log}");
+    assert!(events[6].1.starts_with("- 0x"), "free(c):\n{log}");
+    assert!(events[7].1.starts_with("- 0x"), "free(a):\n{log}");
+    assert_eq!(events[3].0, events[4].0, "realloc < and > share one call site:\n{log}");
+
+    let unique: std::collections::BTreeSet<u64> = [
+        events[0].0,
+        events[1].0,
+        events[2].0,
+        events[3].0,
+        events[5].0,
+        events[6].0,
+        events[7].0,
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(unique.len(), 7, "all 7 call sites must log distinct executable offsets:\n{log}");
 }
