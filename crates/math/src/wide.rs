@@ -640,19 +640,59 @@ pub(crate) fn exact_power<F: Float>(ax: &Num, b: &Num, neg: bool, mode: Rounding
     Some(exact(Mp::from_u128(neg, p, ex), mode))
 }
 
-/// `cbrt(x)`, the real cube root; exact for perfect cubes.
-pub fn cbrt<F: Float>(x: F, mode: Rounding) -> (F, Status) {
-    let n = float::decode(x);
-    if let Some(r) = elem::nan_in(&n) {
-        return r;
+/// Double-double first tier for x87 `cbrtl`: splits `|x| = m · 2^(3q)` with `m in [1, 8)`
+/// exact as a `Dd`, seeds `y` with a degree-3 Chebyshev polynomial plus one Halley and one
+/// Newton step in `f64` (within `2^-52.4`), refines once with an exact double-double residual
+/// (within `2^-104.1`), and applies Ziv's rounding test at `b = 96`. Perfect cubes land within
+/// `2^-104` of an exact representable value, so `decide` declines and the 384-bit path settles
+/// their exactness.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_wrap)]
+fn f80_cbrt_dd<F: Float>(n: &Num, mode: Rounding) -> Option<(F, Status)> {
+    const C0: f64 = f64::from_bits(0x3ff2_32dc_e1cb_6a78);
+    const C1: f64 = f64::from_bits(0x3fc0_8b32_c79e_6525);
+    const C2: f64 = f64::from_bits(0xbf7e_35c8_cb11_1c60);
+    const C3: f64 = f64::from_bits(0x3f47_02d5_51bd_f691);
+    const CBRT2_1: f64 = f64::from_bits(0x3ff4_28a2_f98d_728b);
+    const CBRT2_2: f64 = f64::from_bits(0x3ff9_65fe_a53d_6e3d);
+    let sig = u64::try_from(n.sig).ok()?;
+    if sig == 0 {
+        return None;
     }
-    if n.kind != Kind::Finite {
-        return (x, Status::OK);
-    }
+    let lz = sig.leading_zeros() as i32;
+    let s64 = sig << lz;
+    let top = n.exp + 63 - lz;
+    let q = top.div_euclid(3);
+    let rem = top.rem_euclid(3);
+    let u = ((s64 >> 11) as f64) * crate::dd::pow2(-52);
+    let hi = ((s64 >> 11) as f64) * crate::dd::pow2(rem - 52);
+    let lo = ((s64 & 0x7ff) as f64) * crate::dd::pow2(rem - 63);
+    let m_dd = crate::dd::fast_two_sum(hi, lo);
+    let t = 2.0 * u - 3.0;
+    let t2 = t * t;
+    let scale = match rem {
+        0 => 1.0,
+        1 => CBRT2_1,
+        _ => CBRT2_2,
+    };
+    let mut y = (C0 + C1 * t + C2 * (2.0 * t2 - 1.0) + C3 * t * (4.0 * t2 - 3.0)) * scale;
+    let y3 = y * y * y;
+    y = y * (y3 + 2.0 * m_dd.hi) / (2.0 * y3 + m_dd.hi);
+    y -= (y * y * y - m_dd.hi) / (3.0 * y * y);
+    let y2 = crate::dd::two_prod(y, y);
+    let y3_dd = y2.mul_f64(y);
+    let diff = m_dd.sub(y3_dd);
+    let corr = diff.hi / (3.0 * y2.hi);
+    let r = crate::dd::fast_two_sum(y, corr);
+    let r = if n.neg { r.neg() } else { r };
+    wide_dd::decide::<F>(r, q, 96, mode)
+}
+
+/// 384-bit fallback for `cbrt`.
+fn cbrt_mp<F: Float>(n: &Num, mode: Rounding) -> (F, Status) {
     // |x| = m · 2^(3q) with m in [1, 8).
     let top = i64::from(n.top());
     let q = top.div_euclid(3);
-    let m = value(&Num { neg: false, ..n }).ldexp(-3 * q);
+    let m = value(&Num { neg: false, ..*n }).ldexp(-3 * q);
     let mf = m.to_f64();
     let mut y = 1.5;
     for _ in 0..8 {
@@ -670,6 +710,22 @@ pub fn cbrt<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         return exact(signed(c.ldexp(q), n.neg), mode);
     }
     approx(signed(r.ldexp(q), n.neg), mode)
+}
+
+/// `cbrt(x)`, the real cube root; exact for perfect cubes.
+pub fn cbrt<F: Float>(x: F, mode: Rounding) -> (F, Status) {
+    let n = float::decode(x);
+    if let Some(r) = elem::nan_in(&n) {
+        return r;
+    }
+    if n.kind != Kind::Finite {
+        return (x, Status::OK);
+    }
+    if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_cbrt_dd::<F>(&n, mode) {
+            return r;
+        }
+    cbrt_mp(&n, mode)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -1241,5 +1297,73 @@ mod tests {
         let q1 = float::convert::<f64, F128>(1.5, Rounding::Nearest).0;
         assert_eq!(pow_any_mxcsr(q1, q1, Rounding::Nearest), None);
         assert_eq!(atan2_any_mxcsr(q1, q1, Rounding::Nearest), None);
+    }
+
+    /// Spec §10.3 (D-10.13): `cbrtl` double-double tier matches `cbrt_mp` bit-for-bit across all
+    /// four rounding modes, exact cubes, subnormals, and extreme x87 exponents.
+    #[test]
+    fn f80_cbrt_matches_mp_all_modes() {
+        let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+        let edges = [
+            0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN,
+            1.0, -1.0, 8.0, -8.0, 27.0, -27.0, 0.125, -0.125,
+            2.0, -2.0, 3.0, -3.0, 7.999999999999999, 1e-300, -1e-300, 1e300, -1e300,
+        ];
+        for &v in &edges {
+            let x = f80(v);
+            let n = float::decode(x);
+            for mode in modes {
+                if n.kind == Kind::Finite {
+                    assert_eq!(cbrt(x, mode), cbrt_mp(&n, mode), "cbrt({v}) {mode:?}");
+                }
+            }
+        }
+        // Subnormals, near-exact cubes (27 +- 1 ulp), and extreme exponents.
+        let special = [
+            F80(1),
+            F80((1u128 << 79) | 1),
+            F80((16387u128 << 64) | (0xd800_0000_0000_0000u128 + 1)), // 27 + 1 ulp
+            F80((16387u128 << 64) | (0xd800_0000_0000_0000u128 - 1)), // 27 - 1 ulp
+            F80((32766u128 << 64) | u128::from(u64::MAX)), // LDBL_MAX
+            F80((1u128 << 79) | (32766u128 << 64) | u128::from(u64::MAX)),
+        ];
+        for x in special {
+            let n = float::decode(x);
+            for mode in modes {
+                assert_eq!(cbrt(x, mode), cbrt_mp(&n, mode), "cbrt({x:?}) {mode:?}");
+            }
+        }
+        let mut s = 0x1357_9bdf_2468_ace1u64;
+        let mut decided = 0usize;
+        let mut total = 0usize;
+        for i in 0..800 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            let neg = i & 1 != 0;
+            let top = match i % 10 {
+                0 => -16380,
+                1 => -1000,
+                2 => -5,
+                3 => -2,
+                4 => -1,
+                5 => 0,
+                6 => 1,
+                7 => 2,
+                8 => 100,
+                _ => 16380,
+            };
+            let be = (top + 16383) as u128;
+            let x = F80((u128::from(neg) << 79) | (be << 64) | u128::from(s | (1 << 63)));
+            let n = float::decode(x);
+            for mode in modes {
+                total += 1;
+                if f80_cbrt_dd::<F80>(&n, mode).is_some() {
+                    decided += 1;
+                }
+                assert_eq!(cbrt(x, mode), cbrt_mp(&n, mode), "cbrt({x:?}) {mode:?}");
+            }
+        }
+        assert!(decided * 100 >= total * 99, "cbrt decided {decided}/{total}");
     }
 }

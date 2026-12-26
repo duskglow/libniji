@@ -46,7 +46,7 @@
     clippy::indexing_slicing
 )] // fixed-point words, exponents and table indices of bounded range (each noted where it is formed)
 
-use crate::dd::{self, fast_two_sum, Dd};
+use crate::dd::{self, fast_two_sum, two_sum, Dd};
 use crate::float::{self, Exact, Float, Num};
 use crate::status::{Rounding, Status};
 
@@ -183,6 +183,30 @@ pub(crate) fn decide<F: Float>(v: Dd, scale: i32, bits: u32, mode: Rounding) -> 
     Some((r, float::range_errno(r, Status::flags(flags))))
 }
 
+/// [`decide`] from an absolute error bound `eps` on `v` (before scaling by `2^scale`): converts
+/// `eps` into a conservative relative bound exponent `b` (`eps / |v| < 2^-b`) and delegates to
+/// [`decide`]. Returns `None` if `eps` is non-positive, non-finite, or too large relative to `|v|`.
+pub(crate) fn decide_abs<F: Float>(v: Dd, scale: i32, eps: f64, mode: Rounding) -> Option<(F, Status)> {
+    let v = two_sum(v.hi, v.lo);
+    let hb = v.hi.to_bits();
+    let be = ((hb >> 52) & 0x7ff) as i32;
+    if be == 0 || be == 0x7ff {
+        return None;
+    }
+    let eb = eps.to_bits();
+    if eb == 0 || eb >= 0x7ff0_0000_0000_0000 {
+        return None;
+    }
+    let ee = ((eb >> 52) & 0x7ff) as i32;
+    let eps_top = if ee == 0 { -1022 } else { ee - 1022 };
+    let diff = (be - 1024) - eps_top;
+    if diff <= (F::PREC + 2) as i32 {
+        return None;
+    }
+    let bits = (diff as u32).min(104);
+    decide::<F>(v, scale, bits, mode)
+}
+
 /// `v·2^scale` as a double-double, within `2^-105` relative (the bits below the leading 106 of
 /// `|v|` are truncated). Every caller keeps `scale − 127 >= −1000`, so both parts are normal.
 fn dd_of(v: i128, scale: i32) -> Dd {
@@ -200,10 +224,53 @@ fn dd_of(v: i128, scale: i32) -> Dd {
     if v < 0 { r.neg() } else { r }
 }
 
+/// Positive `v·2^scale` as a double-double (callers keep `top(v) + scale` within normal `f64` range).
+pub(crate) fn dd_of_u128(v: u128, scale: i32) -> Dd {
+    if v == 0 {
+        return Dd::from(0.0);
+    }
+    let lz = v.leading_zeros() as i32;
+    let m = v << lz;
+    let e = scale - lz;
+    let hi = ((m >> 75) as i64) as f64 * dd::pow2(e + 75);
+    let lo = ((((m >> 22) as u64) & ((1 << 53) - 1)) as i64) as f64 * dd::pow2(e + 22);
+    fast_two_sum(hi, lo)
+}
+
 /// A finite operand of at most 64 significand bits, exactly.
 fn dd_of_num(n: &Num) -> Option<Dd> {
     let v = i128::try_from(n.sig).ok()?;
     Some(dd_of(if n.neg { -v } else { v }, n.exp))
+}
+
+/// A finite x87 operand as an exact double-double when its magnitude lies in `[2^-900, 2^901)`.
+pub(crate) fn dd_of_f80(n: &Num) -> Option<Dd> {
+    let sig = u64::try_from(n.sig).ok()?;
+    if sig == 0 || !(-900..=900).contains(&n.top()) {
+        return None;
+    }
+    let lz = sig.leading_zeros() as i32;
+    let s64 = sig << lz;
+    let top = n.exp + 63 - lz;
+    let hi = ((s64 >> 11) as f64) * dd::pow2(top - 52);
+    let lo = ((s64 & 0x7ff) as f64) * dd::pow2(top - 63);
+    let r = fast_two_sum(hi, lo);
+    Some(if n.neg { r.neg() } else { r })
+}
+
+/// Any finite nonzero x87 operand as `(m, top)` with `|m| in [1, 2)` (exact) and `x = m·2^top`.
+pub(crate) fn dd_of_f80_scaled(n: &Num) -> Option<(Dd, i32)> {
+    let sig = u64::try_from(n.sig).ok()?;
+    if sig == 0 {
+        return None;
+    }
+    let lz = sig.leading_zeros() as i32;
+    let s64 = sig << lz;
+    let top = n.exp + 63 - lz;
+    let hi = ((s64 >> 11) as f64) * dd::pow2(-52);
+    let lo = ((s64 & 0x7ff) as f64) * dd::pow2(-63);
+    let m = fast_two_sum(hi, lo);
+    Some((if n.neg { m.neg() } else { m }, top))
 }
 
 /// `x·c·2^-cs = k + f` with integral `k` and `|f| <= 1/2`: `k` and `r = f·ln2/64`, `r` within
@@ -273,6 +340,50 @@ pub(crate) fn exp_dd(n: &Num) -> Option<(Dd, i32)> {
     exp_kernel(Kernel::Exp, n)
 }
 
+/// `e^z ≈ v·2^scale` within `2^-101` relative for any double-double `z` with `|z| < 12000`.
+/// Uses a three-part split of `ln(2)/64` (31 + 31 + 53 bits, residual `< 2^-122`) so `kf * c0`
+/// and `kf * c1` are exact for `|kf| < 2^21`.
+pub(crate) fn exp_dd_wide(z: Dd) -> Option<(Dd, i32)> {
+    const INV_LN2_64: f64 = 64.0 / core::f64::consts::LN_2;
+    const C0: f64 = f64::from_bits(0x3f86_2e42_fec0_0000);
+    const C1: f64 = f64::from_bits(0x3d9d_1cf7_9a80_0000);
+    const C2: f64 = f64::from_bits(0x3bae_4f1d_9cc0_1f98);
+    if !z.hi.is_finite() || dd::abs(z.hi) >= 12_000.0 {
+        return None;
+    }
+    let kf = dd::nearest_int(z.hi * INV_LN2_64);
+    let k = dd::to_i32(kf);
+    let r0 = z.hi - kf * C0;
+    let r = two_sum(r0, -(kf * C1)).add_f64(-(kf * C2)).add_f64(z.lo);
+    let t = Dd::of(EXP2_64[(k & 63) as usize]);
+    Some((t.add(t.mul(expm1_poly(r))), k >> 6))
+}
+
+/// `e^(-x^2) ≈ v·2^scale` within `2^-101` relative for a finite x87 operand `1 <= |x| < 110`:
+/// squares the 64-bit significand exactly in `u128` so no high bits cancel in the range reduction.
+pub(crate) fn exp_neg_sq_f80(n: &Num) -> Option<(Dd, i32)> {
+    let sig = u64::try_from(n.sig).ok()?;
+    if sig == 0 {
+        return None;
+    }
+    let lz = sig.leading_zeros() as i32;
+    let s64 = sig << lz;
+    let e = n.exp - lz;
+    let top = e + 63;
+    if !(0..=6).contains(&top) {
+        return None;
+    }
+    let s2 = u128::from(s64) * u128::from(s64);
+    let e2 = 2 * e;
+    let hi = (s2 >> 64) as u64;
+    let lo = s2 as u64;
+    let hi_num = Num { neg: true, kind: crate::float::Kind::Finite, sig: u128::from(hi), exp: e2 + 64 };
+    let (k, r_hi) = reduce(&hi_num, C_E, 121)?;
+    let r = r_hi.add_f64(-(lo as f64) * dd::pow2(e2));
+    let t = Dd::of(EXP2_64[(k & 63) as usize]);
+    Some((t.add(t.mul(expm1_poly(r))), (k >> 6) as i32))
+}
+
 fn exp_kernel(k: Kernel, n: &Num) -> Option<(Dd, i32)> {
     if n.top() >= 14 {
         return None;
@@ -316,7 +427,7 @@ fn expm1_kernel(n: &Num) -> Option<(Dd, i32, u32)> {
 
 /// `2·atanh(u/(2 + u)) = ln(1 + u)` for `|u| <= 2^-7`, relative `2^-103`: `|s| <= 2^-8`, the
 /// series to `s^13` (the next term below `2^-112` of `s`), `s^9` onward in `f64`.
-fn ln1p_series(u: Dd) -> Dd {
+pub(crate) fn ln1p_series(u: Dd) -> Dd {
     let s = u.div(Dd::from(2.0).add(u));
     let z = s.sqr();
     let tail = f64::from_bits(A9) + z.hi * (f64::from_bits(A11) + z.hi * f64::from_bits(A13));
@@ -327,7 +438,7 @@ fn ln1p_series(u: Dd) -> Dd {
 }
 
 /// `ln(y·2^q)` for `y > 0` (relative `2^-102`; `y` truncated to 114 bits, `2^-113`).
-fn ln_kernel(y: u128, q: i32) -> Dd {
+pub(crate) fn ln_kernel(y: u128, q: i32) -> Dd {
     let lz = y.leading_zeros() as i32;
     let m = if lz >= 14 { y << (lz - 14) } else { y >> (14 - lz) };
     // y·2^q = (m/2^113)·2^e, m in [2^113, 2^114).

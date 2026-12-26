@@ -30,6 +30,10 @@ use crate::mpw;
 use crate::status::{Rounding, Status};
 use crate::wide::{self, beside, near_one, one};
 
+mod f80;
+mod f80_bessel;
+mod f80_tables;
+
 /// Below 2^-392 of the running sum: a series term that no longer matters.
 /// (`BITS + 8` below for the 768-bit second step.)
 fn negligible<M: Arith>(term: M, sum: M) -> bool {
@@ -147,7 +151,10 @@ pub fn erf<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("erf", fast_special::erf(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_erf_dd(x, mode) {
+            return r;
+        }
     erf_accurate(x, mode)
 }
 
@@ -180,7 +187,10 @@ pub fn erfc<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("erfc", fast_special::erfc(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_erfc_dd(x, mode) {
+            return r;
+        }
     erfc_accurate(x, mode)
 }
 
@@ -305,7 +315,10 @@ pub fn lgamma<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
             // |x| < 2^-60 and x >= 16 (D-10.105); NaN and x <= -16 skip the call.
             return ((F::from_bits(u128::from(v.to_bits())), st), sign);
         }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_lgamma_dd(x, mode) {
+            return r;
+        }
     lgamma_accurate(x, mode)
 }
 
@@ -364,7 +377,10 @@ pub fn tgamma<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             // 0 < |x| < 2^-60 (D-10.105); NaN and |x| >= 16 skip the call.
             return (F::from_bits(u128::from(v.to_bits())), st);
         }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80::f80_tgamma_dd(x, mode) {
+            return r;
+        }
     tgamma_accurate(x, mode)
 }
 
@@ -891,7 +907,10 @@ pub fn j0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("j0", fast_bessel::j0(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_j0_dd(x, mode) {
+            return r;
+        }
     j0_accurate(x, mode)
 }
 
@@ -931,7 +950,10 @@ pub fn j1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("j1", fast_bessel::j1(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_j1_dd(x, mode) {
+            return r;
+        }
     j1_accurate(x, mode)
 }
 
@@ -955,7 +977,10 @@ pub fn y0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("y0", fast_bessel::y0(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_y0_dd(x, mode) {
+            return r;
+        }
     y0_accurate(x, mode)
 }
 
@@ -979,7 +1004,10 @@ pub fn y1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             && let Some(r) = from_fast("y1", fast_bessel::y1(xf, mode)) {
                 return r;
             }
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_y1_dd(x, mode) {
+            return r;
+        }
     y1_accurate(x, mode)
 }
 
@@ -1009,7 +1037,10 @@ pub fn jn<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
         // One out-of-line call with the arguments the accurate path takes: the answered calls
         // keep the frame they had (an order test here cost ynf 4 instructions a call).
         return jn_low(n, x, mode);
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_jn_dd(n, x, mode) {
+            return r;
+        }
     jn_accurate(n, x, mode)
 }
 
@@ -1057,7 +1088,10 @@ pub fn yn<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
         // One out-of-line call with the arguments the accurate path takes: the answered calls
         // keep the frame they had (an order test here cost ynf 4 instructions a call).
         return yn_low(n, x, mode);
-    }
+    } else if F::PREC == 64 && F::EXPLICIT
+        && let Some(r) = f80_bessel::f80_yn_dd(n, x, mode) {
+            return r;
+        }
     yn_accurate(n, x, mode)
 }
 
