@@ -515,3 +515,201 @@ int main(void) {
     let run_out = Command::new(dir.join("ndebug")).output().unwrap();
     ok(&run_out, "ndebug executable must skip assert when NDEBUG is defined on re-inclusion");
 }
+
+#[test]
+fn signal_and_fcntl_uapi_macros_match_kernel_hex_spelling() {
+    // Trace: no spec clause (C 6.10.3 identical macro redefinition compatibility with Linux UAPI <asm/sigcontext.h> and <linux/fcntl.h>).
+    let dir = scratch("uapi-macro-hex");
+    let sig_after = r#"#ifndef _GNU_SOURCE
+# define _GNU_SOURCE 1
+#endif
+#include <signal.h>
+#define FP_XSTATE_MAGIC1 0x46505853U
+#define FP_XSTATE_MAGIC2 0x46505845U
+#define FP_XSTATE_MAGIC2_SIZE sizeof(FP_XSTATE_MAGIC2)
+#ifdef __cplusplus
+# define SA static_assert
+#else
+# define SA _Static_assert
+#endif
+SA(FP_XSTATE_MAGIC1 == 0x46505853U, "FP_XSTATE_MAGIC1");
+SA(FP_XSTATE_MAGIC2 == 0x46505845U, "FP_XSTATE_MAGIC2");
+SA(FP_XSTATE_MAGIC2_SIZE == 4UL, "FP_XSTATE_MAGIC2_SIZE");
+int check_sig(void) { return (int)(FP_XSTATE_MAGIC1 ^ FP_XSTATE_MAGIC2 ^ FP_XSTATE_MAGIC2_SIZE); }
+"#;
+    let sig_before = r#"#ifndef _GNU_SOURCE
+# define _GNU_SOURCE 1
+#endif
+#define FP_XSTATE_MAGIC1 0x46505853U
+#define FP_XSTATE_MAGIC2 0x46505845U
+#define FP_XSTATE_MAGIC2_SIZE sizeof(FP_XSTATE_MAGIC2)
+#include <signal.h>
+int check_sig_before(void) { return (int)(FP_XSTATE_MAGIC1 ^ FP_XSTATE_MAGIC2 ^ FP_XSTATE_MAGIC2_SIZE); }
+"#;
+    let fcntl_after = r#"#ifndef _GNU_SOURCE
+# define _GNU_SOURCE 1
+#endif
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/pidfd.h>
+#define F_SEAL_SEAL 0x0001
+#define F_SEAL_SHRINK 0x0002
+#define F_SEAL_GROW 0x0004
+#define F_SEAL_WRITE 0x0008
+#define F_SEAL_FUTURE_WRITE 0x0010
+#define F_SEAL_EXEC 0x0020
+#ifdef __cplusplus
+# define SA static_assert
+#else
+# define SA _Static_assert
+#endif
+SA(F_SEAL_SEAL == 0x0001 && F_SEAL_SHRINK == 0x0002 && F_SEAL_GROW == 0x0004, "F_SEAL low");
+SA(F_SEAL_WRITE == 0x0008 && F_SEAL_FUTURE_WRITE == 0x0010 && F_SEAL_EXEC == 0x0020, "F_SEAL high");
+int check_fcntl(void) { return F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_FUTURE_WRITE | F_SEAL_EXEC; }
+"#;
+    let fcntl_before = r#"#ifndef _GNU_SOURCE
+# define _GNU_SOURCE 1
+#endif
+#define F_SEAL_SEAL 0x0001
+#define F_SEAL_SHRINK 0x0002
+#define F_SEAL_GROW 0x0004
+#define F_SEAL_WRITE 0x0008
+#define F_SEAL_FUTURE_WRITE 0x0010
+#define F_SEAL_EXEC 0x0020
+#include <fcntl.h>
+int check_fcntl_before(void) { return F_SEAL_SEAL | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_FUTURE_WRITE | F_SEAL_EXEC; }
+"#;
+    let file_after = fcntl_after.replace("#include <fcntl.h>\n#include <sys/file.h>\n#include <sys/pidfd.h>", "#include <sys/file.h>");
+    let pidfd_after = fcntl_after.replace("#include <fcntl.h>\n#include <sys/file.h>\n#include <sys/pidfd.h>", "#include <sys/pidfd.h>");
+
+    std::fs::write(dir.join("sig_after.c"), sig_after).unwrap();
+    std::fs::write(dir.join("sig_after.cc"), sig_after).unwrap();
+    std::fs::write(dir.join("sig_before.c"), sig_before).unwrap();
+    std::fs::write(dir.join("fcntl_after.c"), fcntl_after).unwrap();
+    std::fs::write(dir.join("fcntl_after.cc"), fcntl_after).unwrap();
+    std::fs::write(dir.join("fcntl_before.c"), fcntl_before).unwrap();
+    std::fs::write(dir.join("file_after.c"), &file_after).unwrap();
+    std::fs::write(dir.join("pidfd_after.c"), &pidfd_after).unwrap();
+
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+
+    for src in ["sig_after.c", "fcntl_after.c", "file_after.c", "pidfd_after.c"] {
+        ok(&run(&niji, &dir, &[], &["-std=c11", "-Wall", "-Wextra", "-Werror", "-c", src, "-o", "out.o"]), &format!("niji-cc -Werror {src}"));
+    }
+    for src in ["sig_before.c", "fcntl_before.c"] {
+        ok(&run(&niji, &dir, &[], &["-std=c11", "-Wall", "-Wextra", "-Wsystem-headers", "-Werror", "-c", src, "-o", "out.o"]), &format!("niji-cc -Wsystem-headers -Werror {src}"));
+    }
+    for src in ["sig_after.cc", "fcntl_after.cc"] {
+        ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-Wall", "-Wextra", "-Werror", "-c", src, "-o", "out.o"]), &format!("niji-g++ -Werror {src}"));
+    }
+}
+
+#[test]
+fn sys_ptrace_h_exposes_rseq_configuration_and_peeksiginfo_shared() {
+    // Trace: no spec clause (Linux ptrace(2) struct __ptrace_rseq_configuration ABI layout and PTRACE_PEEKSIGINFO_SHARED flag).
+    let dir = scratch("ptrace-rseq");
+    let src = r#"#ifndef _GNU_SOURCE
+# define _GNU_SOURCE 1
+#endif
+#include <sys/ptrace.h>
+#include <stddef.h>
+#ifndef PTRACE_GET_RSEQ_CONFIGURATION
+# error PTRACE_GET_RSEQ_CONFIGURATION not defined
+#endif
+#ifdef __cplusplus
+# define SA static_assert
+#else
+# define SA _Static_assert
+#endif
+SA(sizeof(struct __ptrace_rseq_configuration) == 24, "rseq config size");
+SA(offsetof(struct __ptrace_rseq_configuration, rseq_abi_pointer) == 0, "rseq_abi_pointer offset");
+SA(offsetof(struct __ptrace_rseq_configuration, rseq_abi_size) == 8, "rseq_abi_size offset");
+SA(offsetof(struct __ptrace_rseq_configuration, signature) == 12, "signature offset");
+SA(offsetof(struct __ptrace_rseq_configuration, flags) == 16, "flags offset");
+SA(offsetof(struct __ptrace_rseq_configuration, pad) == 20, "pad offset");
+SA(PTRACE_PEEKSIGINFO_SHARED == 1, "PTRACE_PEEKSIGINFO_SHARED value");
+int check_ptrace(void) {
+    struct __ptrace_rseq_configuration c;
+    int f = PTRACE_PEEKSIGINFO_SHARED;
+    SA(sizeof(c.rseq_abi_pointer) == 8, "rseq_abi_pointer size");
+    SA(sizeof(c.rseq_abi_size) == 4, "rseq_abi_size size");
+    SA(sizeof(c.signature) == 4, "signature size");
+    SA(sizeof(c.flags) == 4, "flags size");
+    SA(sizeof(c.pad) == 4, "pad size");
+    c.rseq_abi_pointer = 0;
+    c.rseq_abi_size = 32;
+    c.signature = 0;
+    c.flags = 0;
+    c.pad = 0;
+    return (int)(c.rseq_abi_pointer + c.rseq_abi_size + c.signature + c.flags + c.pad + f);
+}
+"#;
+    std::fs::write(dir.join("ptrace.c"), src).unwrap();
+    std::fs::write(dir.join("ptrace.cc"), src).unwrap();
+
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+
+    ok(&run(&niji, &dir, &[], &["-std=c11", "-Wall", "-Wextra", "-Werror", "-c", "ptrace.c", "-o", "ptrace.o"]), "niji-cc -Werror ptrace.c");
+    ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-Wall", "-Wextra", "-Werror", "-c", "ptrace.cc", "-o", "ptrace_xx.o"]), "niji-g++ -Werror ptrace.cc");
+}
+
+#[test]
+fn sys_msg_h_exposes_struct_msgbuf_under_misc_only() {
+    // Trace: no spec clause (System V msgsnd(2)/msgrcv(2) struct msgbuf visibility under _GNU_SOURCE and _DEFAULT_SOURCE, hidden in strict POSIX/XOPEN modes).
+    let dir = scratch("sys-msg-msgbuf");
+    let misc_src = r#"#include <sys/msg.h>
+#ifdef __cplusplus
+# define SA static_assert
+#else
+# define SA _Static_assert
+#endif
+int check_msgbuf(void) {
+    struct msgbuf m;
+    SA(sizeof(m.mtype) == sizeof(long), "mtype is long");
+    SA(sizeof(m.mtext) == 1, "mtext is char[1]");
+    m.mtype = 1;
+    m.mtext[0] = 'x';
+    return (int)(m.mtype + m.mtext[0]);
+}
+"#;
+    let strict_own_src = r#"#include <sys/msg.h>
+struct msgbuf {
+    int own_field;
+};
+int check_own_msgbuf(void) {
+    struct msgbuf m;
+    m.own_field = 7;
+    return m.own_field;
+}
+"#;
+    let strict_incomplete_src = "#include <sys/msg.h>\nunsigned long sz = sizeof(struct msgbuf);\n";
+
+    std::fs::write(dir.join("misc.c"), misc_src).unwrap();
+    std::fs::write(dir.join("misc.cc"), misc_src).unwrap();
+    std::fs::write(dir.join("strict_own.c"), strict_own_src).unwrap();
+    std::fs::write(dir.join("strict_inc.c"), strict_incomplete_src).unwrap();
+
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+
+    ok(&run(&niji, &dir, &[], &["-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-c", "misc.c", "-o", "gnu.o"]), "niji-cc -D_GNU_SOURCE misc.c");
+    ok(&run(&niji, &dir, &[], &["-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror", "-c", "misc.c", "-o", "def.o"]), "niji-cc -D_DEFAULT_SOURCE misc.c");
+    ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-Wall", "-Wextra", "-Werror", "-c", "misc.cc", "-o", "cxx.o"]), "niji-g++ misc.cc");
+
+    for flag in ["-D_POSIX_C_SOURCE=200809L", "-D_XOPEN_SOURCE=700"] {
+        ok(&run(&niji, &dir, &[], &["-std=c11", flag, "-Wall", "-Wextra", "-Werror", "-c", "strict_own.c", "-o", "own.o"]), &format!("strict {flag} must not pollute struct msgbuf"));
+        let bad = run(&niji, &dir, &[], &["-std=c11", flag, "-c", "strict_inc.c", "-o", "inc.o"]);
+        assert!(!bad.status.success(), "strict {flag} unexpectedly exposed complete struct msgbuf");
+    }
+}

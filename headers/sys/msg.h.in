@@ -16,6 +16,17 @@ __NIJI_BEGIN_C
 # define msg_cbytes __msg_cbytes
 #endif
 
+/* msgsnd(2)/msgrcv(2): message buffer template (non-strict modes). */
+#if defined __USE_MISC
+# ifndef __NIJI_D_struct_msgbuf
+#  define __NIJI_D_struct_msgbuf 1
+struct msgbuf {
+  long int mtype;
+  char mtext[1];
+};
+# endif
+#endif
+
 __NIJI_END_C
 
 #endif

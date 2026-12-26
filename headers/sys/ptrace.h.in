@@ -8,10 +8,22 @@
 __NIJI_BEGIN_C
 
 @@enum __ptrace_request
-/* PTRACE_SETOPTIONS option bits and PTRACE_EVENT_* stop codes (plain enumerators, without matching macros). */
+/* PTRACE_SETOPTIONS option bits, PTRACE_EVENT_* stop codes, and PTRACE_PEEKSIGINFO_* flags (plain enumerators, without matching macros). */
 @@enum __ptrace_setoptions plain
 @@enum __ptrace_eventcodes plain
+@@enum __ptrace_peeksiginfo_flags plain
 @@emit
+
+#ifndef __NIJI_D_struct___ptrace_rseq_configuration
+# define __NIJI_D_struct___ptrace_rseq_configuration 1
+struct __ptrace_rseq_configuration {
+  __uint64_t rseq_abi_pointer;
+  __uint32_t rseq_abi_size;
+  __uint32_t signature;
+  __uint32_t flags;
+  __uint32_t pad;
+};
+#endif
 
 __NIJI_END_C
 

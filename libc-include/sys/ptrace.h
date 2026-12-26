@@ -58,7 +58,7 @@ enum __ptrace_request {
   PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG = 16913,
 };
 # endif
-/* PTRACE_SETOPTIONS option bits and PTRACE_EVENT_* stop codes (plain enumerators, without matching macros). */
+/* PTRACE_SETOPTIONS option bits, PTRACE_EVENT_* stop codes, and PTRACE_PEEKSIGINFO_* flags (plain enumerators, without matching macros). */
 # ifndef __NIJI_D_enum___ptrace_setoptions
 #  define __NIJI_D_enum___ptrace_setoptions 1
 enum __ptrace_setoptions {
@@ -86,6 +86,12 @@ enum __ptrace_eventcodes {
   PTRACE_EVENT_EXIT = 6,
   PTRACE_EVENT_SECCOMP = 7,
   PTRACE_EVENT_STOP = 128,
+};
+# endif
+# ifndef __NIJI_D_enum___ptrace_peeksiginfo_flags
+#  define __NIJI_D_enum___ptrace_peeksiginfo_flags 1
+enum __ptrace_peeksiginfo_flags {
+  PTRACE_PEEKSIGINFO_SHARED = 1,
 };
 # endif
 #if 1
@@ -608,6 +614,17 @@ extern long int ptrace (enum __ptrace_request, ...) __NIJI_NOTHROW;
 # ifndef PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
 #  define PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG PTRACE_GET_SYSCALL_USER_DISPATCH_CONFIG
 # endif
+
+#ifndef __NIJI_D_struct___ptrace_rseq_configuration
+# define __NIJI_D_struct___ptrace_rseq_configuration 1
+struct __ptrace_rseq_configuration {
+  __uint64_t rseq_abi_pointer;
+  __uint32_t rseq_abi_size;
+  __uint32_t signature;
+  __uint32_t flags;
+  __uint32_t pad;
+};
+#endif
 
 __NIJI_END_C
 

@@ -1088,23 +1088,29 @@ extern int openat (int, const char *, int, ...) __asm__ ("openat64") __attribute
 # ifndef DN_MULTISHOT
 #  define DN_MULTISHOT 2147483648U
 # endif
-# ifndef F_SEAL_SEAL
-#  define F_SEAL_SEAL 1
+# ifndef __NIJI_D_m_F_SEAL_SEAL
+#  define __NIJI_D_m_F_SEAL_SEAL 1
+# define F_SEAL_SEAL 0x0001
 # endif
-# ifndef F_SEAL_SHRINK
-#  define F_SEAL_SHRINK 2
+# ifndef __NIJI_D_m_F_SEAL_SHRINK
+#  define __NIJI_D_m_F_SEAL_SHRINK 1
+# define F_SEAL_SHRINK 0x0002
 # endif
-# ifndef F_SEAL_GROW
-#  define F_SEAL_GROW 4
+# ifndef __NIJI_D_m_F_SEAL_GROW
+#  define __NIJI_D_m_F_SEAL_GROW 1
+# define F_SEAL_GROW 0x0004
 # endif
-# ifndef F_SEAL_WRITE
-#  define F_SEAL_WRITE 8
+# ifndef __NIJI_D_m_F_SEAL_WRITE
+#  define __NIJI_D_m_F_SEAL_WRITE 1
+# define F_SEAL_WRITE 0x0008
 # endif
-# ifndef F_SEAL_FUTURE_WRITE
-#  define F_SEAL_FUTURE_WRITE 16
+# ifndef __NIJI_D_m_F_SEAL_FUTURE_WRITE
+#  define __NIJI_D_m_F_SEAL_FUTURE_WRITE 1
+# define F_SEAL_FUTURE_WRITE 0x0010
 # endif
-# ifndef F_SEAL_EXEC
-#  define F_SEAL_EXEC 32
+# ifndef __NIJI_D_m_F_SEAL_EXEC
+#  define __NIJI_D_m_F_SEAL_EXEC 1
+# define F_SEAL_EXEC 0x0020
 # endif
 # define RWH_WRITE_LIFE_NOT_SET 0
 # define RWF_WRITE_LIFE_NOT_SET RWH_WRITE_LIFE_NOT_SET
