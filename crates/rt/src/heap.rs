@@ -2942,6 +2942,9 @@ impl Heap {
         Fit::Held(Held { c: uz(w0 & 63), q: uz(q) })
     }
 
+    /// Move the block [`Heap::fit`] found as `h` into a block of the class for its growth
+    /// target ([`Heap::move_target`]) taken from that class's hint word, and clear its old bit
+    /// without looking it up again; falls back to `resize_slow` on any miss.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)] // the allocation token is zero-sized: nothing is passed for it
     pub fn resize_held<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
