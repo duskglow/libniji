@@ -1318,7 +1318,7 @@ fn query_record(handle: usize, cat: Option<Cat>, name: &'static [u8]) {
         QUERY_SEQ.fetch_add(1, Release);
     }
     if let Some(e) = QUERY_ENTRIES.get(query_index(cat)) {
-        e.len.store(name.len(), Relaxed);
+        e.len.store(name.len(), Release);
         e.addr.store(addr_of(name), Release);
     }
 }

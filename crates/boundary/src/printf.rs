@@ -1439,6 +1439,9 @@ impl ToBuffer<'_> {
     #[inline(never)]
     #[cold]
     fn put_rest(&mut self, s: &[u8]) {
+        if self.addr == 0 {
+            return;
+        }
         let room = self.max.saturating_sub(1).saturating_sub(self.pos);
         let n = room.min(s.len());
         if n > 0 && self.pos.saturating_add(n) > self.slen {
@@ -1962,6 +1965,15 @@ mod tests {
         });
         assert_eq!(pos, 3, "to_buffer truncates at maxlen - 1");
         assert_eq!(tb_dst.get(..4), Some(&b"abcX"[..]), "to_buffer truncates without overwriting terminator slot");
+
+        let null_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(0, 10, usize::MAX, brand);
+            out.put(b"hello");
+            out.put(b"world");
+            assert!(out.room(4).is_none(), "null buffer must never yield a writable room slice");
+            out.pos
+        });
+        assert_eq!(null_pos, 0, "null buffer must keep pos == 0 across writes");
 
         // `lone_int_piece` coalesces an optional single trailing byte only when `head` is empty
         // and `tail.len() <= 1`.
