@@ -4210,14 +4210,17 @@ enum {
 # define SIG_SETMASK 2
 #endif
 #if defined __USE_MISC
-# ifndef FP_XSTATE_MAGIC1
-#  define FP_XSTATE_MAGIC1 1179670611U
+# ifndef __NIJI_D_m_FP_XSTATE_MAGIC1
+#  define __NIJI_D_m_FP_XSTATE_MAGIC1 1
+# define FP_XSTATE_MAGIC1 0x46505853U
 # endif
-# ifndef FP_XSTATE_MAGIC2
-#  define FP_XSTATE_MAGIC2 1179670597U
+# ifndef __NIJI_D_m_FP_XSTATE_MAGIC2
+#  define __NIJI_D_m_FP_XSTATE_MAGIC2 1
+# define FP_XSTATE_MAGIC2 0x46505845U
 # endif
-# ifndef FP_XSTATE_MAGIC2_SIZE
-#  define FP_XSTATE_MAGIC2_SIZE ((unsigned long) 4UL)
+# ifndef __NIJI_D_m_FP_XSTATE_MAGIC2_SIZE
+#  define __NIJI_D_m_FP_XSTATE_MAGIC2_SIZE 1
+# define FP_XSTATE_MAGIC2_SIZE sizeof(FP_XSTATE_MAGIC2)
 # endif
 # define NGREG 23
 #endif
