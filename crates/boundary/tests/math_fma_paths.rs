@@ -452,7 +452,7 @@ fn hypotf_and_powf_fast_paths_match_accurate_in_all_modes() {
             }
         }
     }
-    for (a, b, c) in [(3.0f32, 4.0, 5.0), (5.0, 12.0, 13.0), (8.0, 15.0, 17.0), (20.0, 21.0, 29.0)] {
+    for (a, b, c) in [(3.0f32, 4.0f32, 5.0f32), (5.0, 12.0, 13.0), (8.0, 15.0, 17.0), (20.0, 21.0, 29.0)] {
         feclearexcept(FE_ALL);
         let v = m::hypotf(a, b);
         let flags = fetestexcept(FE_ALL);

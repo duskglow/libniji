@@ -405,6 +405,25 @@ fn f32_mag_to_f64(a: u32) -> f64 {
     f64::from_bits((u64::from(a) << 29) + (896 << 52))
 }
 
+/// `−log2(LOG_INV[i])` for [`pow_onepass`] (derived at compile time from `LOG_C` and `INV_LN2`).
+const fn log2_c_table() -> [f64; 128] {
+    let mut t = [0.0f64; 128];
+    let mut i = 0;
+    while i < 128 {
+        t[i] = LOG_C[i] * INV_LN2;
+        i += 1;
+    }
+    t
+}
+static LOG2_C: [f64; 128] = log2_c_table();
+/// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=7` ([`pow_onepass`] direct base-2 series).
+const P2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
+const P2_3: f64 = f64::from_bits(0x3fde_c709_dc3a_03fd);
+const P2_4: f64 = f64::from_bits(0xbfd7_1547_652b_82fe);
+const P2_5: f64 = f64::from_bits(0x3fd2_776c_50ef_9bfe);
+const P2_6: f64 = f64::from_bits(0xbfce_c709_dc3a_03fd);
+const P2_7: f64 = f64::from_bits(0x3fca_6176_2a7a_ded9);
+
 /// `powf` rounded in the caller's rounding direction by one evaluation in `double` and one
 /// `cvtsd2ss`, without reading MXCSR (D-10.78), or `None` for the caller's
 /// envelope. The proof holds in every rounding direction and under FTZ and DAZ.
@@ -468,25 +487,6 @@ fn f32_mag_to_f64(a: u32) -> f64 {
 ///   overflow, no underflow, no errno. A refusal
 ///   after the arithmetic leaves inexact raised for an inexact result only (exact ones never got
 ///   there): the envelope raises it too.
-/// `−log2(LOG_INV[i])` for `pow_onepass` (derived at compile time from `LOG_C` and `INV_LN2`).
-const fn log2_c_table() -> [f64; 128] {
-    let mut t = [0.0f64; 128];
-    let mut i = 0;
-    while i < 128 {
-        t[i] = LOG_C[i] * INV_LN2;
-        i += 1;
-    }
-    t
-}
-static LOG2_C: [f64; 128] = log2_c_table();
-/// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=7` (`pow_onepass` direct base-2 series).
-const P2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
-const P2_3: f64 = f64::from_bits(0x3fde_c709_dc3a_03fd);
-const P2_4: f64 = f64::from_bits(0xbfd7_1547_652b_82fe);
-const P2_5: f64 = f64::from_bits(0x3fd2_776c_50ef_9bfe);
-const P2_6: f64 = f64::from_bits(0xbfce_c709_dc3a_03fd);
-const P2_7: f64 = f64::from_bits(0x3fca_6176_2a7a_ded9);
-
 #[inline(always)]
 pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
     const POW_Y0_MIN: u64 = 0x3810_0000_0000_0000; // 2^-126
