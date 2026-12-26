@@ -1053,7 +1053,8 @@ mod tests {
         let mut g = Rng(0x1234_5678_9abc_def1);
         for &(lo, hi) in &[(-54, -8), (-7, 10), (11, 40), (41, 1000), (1001, 16380)] {
             for _ in 0..80 {
-                let n = operand(&mut g, lo, hi, g.next() & 1 == 1);
+                let neg = g.next() & 1 == 1;
+                let n = operand(&mut g, lo, hi, neg);
                 let ((sy, es), (cy, ec)) = sin_cos_f80_dd(&n).unwrap();
                 let x = Mp::from_u128(n.neg, n.sig, i64::from(n.exp));
                 let (ws, wc) = mp::sin_cos(x);
