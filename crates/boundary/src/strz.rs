@@ -3331,8 +3331,8 @@ mod tests {
             b"\xff\x80zy\0",
         ];
         for &set in sets {
-            let h = &hay[..hay.len() - 1];
-            let s_bytes = &set[..set.len() - 1];
+            let h = hay.split_last().map_or(&[][..], |(_, h)| h);
+            let s_bytes = set.split_last().map_or(&[][..], |(_, s)| s);
             let want_span = h.iter().take_while(|b| s_bytes.contains(b)).count();
             let want_cspan = h.iter().take_while(|b| !s_bytes.contains(b)).count();
             let want_pbrk = h.iter().position(|b| s_bytes.contains(b));

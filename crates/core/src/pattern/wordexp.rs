@@ -1311,7 +1311,7 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
     #[inline(never)]
     fn load_ifs(&mut self) -> Wr<()> {
         self.ifs_known = true;
-        let mut v = self.val.take().unwrap_or_else(ValBuf::new);
+        let mut v = self.val.take().unwrap_or_default();
         let set = self.sh.var(b"IFS", &mut v)?;
         if set {
             self.ifs_set = ifs_set(Some(v.as_slice()), self.loc);
@@ -1434,7 +1434,7 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             };
             let n = self.sh.arg_count();
             let mut v = TryVec::new();
-            let mut a = self.val.take().unwrap_or_else(ValBuf::new);
+            let mut a = self.val.take().unwrap_or_default();
             for i in 1..=n {
                 if i > 1 {
                     v.extend_from_slice(&sep)?;
@@ -1446,7 +1446,7 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             p.push(&v, kind)?;
             return Ok(None);
         }
-        let mut v = self.val.take().unwrap_or_else(ValBuf::new);
+        let mut v = self.val.take().unwrap_or_default();
         let set = self.lookup(name, &mut v)?;
         let res = self.param_value(name, form, kind, checks_undef, set.then_some(v.as_slice()), p, vals);
         self.val = Some(v);
@@ -1744,7 +1744,7 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                 }
                 Seg::Tilde(user) => {
                     let user = self.input(*user);
-                    let mut h = self.val.take().unwrap_or_else(ValBuf::new);
+                    let mut h = self.val.take().unwrap_or_default();
                     let known = self.sh.home(if user.is_empty() { None } else { Some(user) }, &mut h)?;
                     if known {
                         let r = p.push(&h, Kind::Quoted);
@@ -2060,7 +2060,7 @@ pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &
         }
         // Single unquoted `$VAR`: emit directly when its value has no IFS byte or glob magic.
         if let [Seg::ParamVar { name, quoted: false }] = w {
-            let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+            let mut v = ex.val.take().unwrap_or_default();
             let set = ex.sh.var(ex.input(*name), &mut v)?;
             if !set {
                 ex.val = Some(v);
@@ -2125,7 +2125,7 @@ pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &
                         buf.extend_from_slice(seg_text(words, text, *at, *input))?;
                     }
                     Seg::ParamVar { name, quoted: true } => {
-                        let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+                        let mut v = ex.val.take().unwrap_or_default();
                         let set = ex.sh.var(ex.input(*name), &mut v)?;
                         if !set {
                             ex.val = Some(v);
@@ -2140,7 +2140,7 @@ pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &
                     }
                     Seg::Tilde(user) => {
                         let u = ex.input(*user);
-                        let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+                        let mut v = ex.val.take().unwrap_or_default();
                         let known = ex.sh.home(if u.is_empty() { None } else { Some(u) }, &mut v)?;
                         if known {
                             let r = buf.extend_from_slice(&v);
@@ -2694,7 +2694,7 @@ mod tests {
             fn var(&mut self, name: &[u8], out: &mut ValBuf) -> Result<bool> {
                 out.clear();
                 if name == b"IFS" {
-                    self.ifs_queries += 1;
+                    self.ifs_queries = self.ifs_queries.saturating_add(1);
                     if let Some(ref v) = self.ifs {
                         out.extend_from_slice(v)?;
                         return Ok(true);
@@ -2750,7 +2750,7 @@ mod tests {
             }
         }
 
-        let loc = Locale::c();
+        let loc = Locale::C;
         let run = |input: &[u8], flags: i32, sh: &mut MockShell| -> core::result::Result<Vec<Vec<u8>>, WordError> {
             let mut out = Collect(Vec::new());
             wordexp(input, flags, &loc, sh, &mut out)?;

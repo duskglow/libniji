@@ -1,5 +1,5 @@
 # Plants for PERF-MISC-STRAGGLERS (docs/plants.md format).
-time-direct | csys/src/machine/vdso.S | perl:s/(niji_machine_time:.*?)jmp \*%rax/$1xorl %eax, %eax; ret/s | cargo test -p niji-boundary --test s23_time_symbols -- time_direct_entry_matches_repeated_calls_with_and_without_store | msg:FAILED|panicked
+time-direct | csys/src/machine/vdso.S | perl:s/(niji_machine_time:.*?)jmp \*%rsi/$1xorl %eax, %eax; ret/s | cargo test -p niji-boundary --test s23_time_symbols -- time_direct_entry_matches_repeated_calls_with_and_without_store | msg:FAILED|panicked
 wcsnlen-128 | csys/src/machine/scan.S | perl:s/(niji_machine_wcsnlen:.*?)addq \$-128, %rdx/$1addq \$-96, %rdx/s | cargo test -p niji-boundary --test machine_scanners -- wide_scanner_128byte_loop_handles_negative_units_and_every_lane | msg:FAILED|panicked
 casecmp-pageend16 | csys/src/machine/scan.S | perl:s/(niji_machine_casecmp_ord_avx2:.*?)movl \$16, %eax/$1movl \$15, %eax/s | cargo test -p niji-boundary --test casecmp_avx2 -- casecmp_pageend_16byte_transition_into_long_body | msg:FAILED|panicked
 strspn-short | crates/boundary/src/strz.rs | lit:if b != c0 && b != c1 { ==> if b != c0 { | cargo test -p niji-boundary --lib -- strz::tests::span_cspan_pbrk_and_a64l_read_handle_all_needle_sizes_high_bytes_and_null | msg:FAILED|panicked

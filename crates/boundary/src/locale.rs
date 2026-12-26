@@ -1557,7 +1557,7 @@ mod tests {
         // NULL, and misaligned handles).
         let loc_c = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C"), 0).unwrap();
         let loc_u = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C.UTF-8"), 0).unwrap();
-        let items = [0, 14, 0x20000, 0x20001, 0x10000, 0x50000, 0xffff, -1, 13 << 16];
+        let items = [0, 14, 0x20000, 0x20001, 0x10000, 0x50000, 0xffff, -1, 0xd_0000];
         for &item in &items {
             assert_eq!(langinfo_current(item), langinfo(item, view()), "current item {item:#x}");
             for loc in [loc_c, loc_u, GLOBAL, 0, 1] {
