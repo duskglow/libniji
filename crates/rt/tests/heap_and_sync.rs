@@ -2763,3 +2763,120 @@ fn fast_path_slab_hint_and_free_group_invariants_hold_across_all_classes() {
     assert!(Heap::alloc_fast(a, &pages2, 64, ALIGN).is_none(), "retired class 64 B has K_REC == 0");
     heap2.free(&CSys, &pages2, q.addr).unwrap();
 }
+
+#[test]
+fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
+    // Clauses: s3_1_c_1, s3_1_c_3, s3_1_c_5, s3_1_c_7, s3_1_f_3; D-3.11, D-3.16, D-18.6.
+    const SLAB: usize = 1 << 18;
+    let a = niji_rt::cap::Alloc::assume();
+
+    // 1. Fit & free_hint across all 56 classes: grow/shrink within usable size, min_keep boundary
+    // (including classes >= 44 where slack is 4), zero/oversize, misaligned, interior, and tail.
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let mut live = Vec::with_capacity(CLASSES.len());
+    for (c, &sz) in CLASSES.iter().enumerate() {
+        let b = heap.alloc(a, &CSys, &pages, sz, ALIGN).unwrap();
+        assert_eq!(b.usable, sz);
+        assert_eq!(b.addr % ALIGN, 0);
+        // Ensure slab hint is fresh for this class even past 32 live classes.
+        let p = b.addr;
+        assert_eq!(Heap::fit(&pages, p, 0), niji_rt::heap::Fit::Other);
+        assert_eq!(Heap::fit(&pages, p, MAX_SMALL + 1), niji_rt::heap::Fit::Other);
+        assert_eq!(Heap::fit(&pages, p + 8, sz), niji_rt::heap::Fit::Other);
+        assert!(!Heap::free_hint(&pages, p + 8));
+        if sz > ALIGN {
+            assert_eq!(Heap::fit(&pages, p + ALIGN, sz), niji_rt::heap::Fit::Other);
+            assert!(!Heap::free_hint(&pages, p + ALIGN));
+        }
+        // Tail offset past the last block (when SLAB is not a multiple of sz, e.g. 48 B).
+        let n = SLAB / sz;
+        if n * sz < SLAB {
+            let tail = (p & !(SLAB - 1)) + n * sz;
+            assert!(!Heap::free_hint(&pages, tail), "class {c} ({sz} B): tail past last block rejected");
+            assert_eq!(Heap::fit(&pages, tail, sz), niji_rt::heap::Fit::Other);
+        }
+        let min_keep = if c == 0 {
+            0
+        } else if sz > niji_rt::heap::MID_GROWTH * niji_rt::heap::MID_FORECAST {
+            CLASSES[c - 1] / niji_rt::heap::MID_GROWTH
+        } else {
+            CLASSES[c - 1] / 2
+        };
+        assert_eq!(Heap::fit(&pages, p, sz), niji_rt::heap::Fit::Same(sz), "class {c}: exact size");
+        assert_eq!(Heap::fit(&pages, p, min_keep + 1), niji_rt::heap::Fit::Same(sz), "class {c}: min_keep + 1");
+        if min_keep > 0 {
+            assert!(matches!(Heap::fit(&pages, p, min_keep), niji_rt::heap::Fit::Held(_)), "class {c}: min_keep moves");
+        }
+        if sz < MAX_SMALL {
+            assert!(matches!(Heap::fit(&pages, p, sz + 1), niji_rt::heap::Fit::Held(_)), "class {c}: sz + 1 moves");
+        }
+        live.push((p, sz));
+    }
+    for (p, _) in live {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 2. Zero-size allocation and multi-word HK_WORD/HK_WBASE transitions via alloc_fast/free_hint.
+    let heap2 = Heap::new();
+    let pages2 = FakePages::new();
+    let z = heap2.alloc(a, &CSys, &pages2, 0, ALIGN).unwrap();
+    assert_eq!(z.addr % ALIGN, 0);
+    assert!(Heap::free_hint(&pages2, z.addr));
+    let z2 = Heap::alloc_fast(a, &pages2, 0, ALIGN).unwrap();
+    assert_eq!(z2.addr, z.addr);
+    assert!(Heap::free_hint(&pages2, z2.addr));
+
+    let blks: Vec<usize> = (0..320).map(|_| heap2.alloc(a, &CSys, &pages2, 48, ALIGN).unwrap().addr).collect();
+    // Free across words 4, 2, 0 (updating HK_WORD and HK_WBASE each time) and verify exact reuse.
+    for idx in [4 * 64 + 17, 2 * 64 + 3, 5] {
+        assert!(Heap::free_hint(&pages2, blks[idx]));
+        let got = Heap::alloc_fast(a, &pages2, 48, ALIGN).unwrap();
+        assert_eq!(got.addr, blks[idx], "idx {idx}: HK_WORD/HK_WBASE reused exact block");
+    }
+    for p in blks {
+        heap2.free(&CSys, &pages2, p).unwrap();
+    }
+
+    // 3. Retired slab clears both words of C_SLABS (including slot 0, so small addresses < SLAB
+    // cannot match stale SLAB_META after retirement).
+    let heap3 = Heap::new();
+    let pages3 = FakePages::new();
+    heap3.set_keep_empty(0);
+    let mut c32 = Vec::with_capacity(33);
+    for &sz in &CLASSES[..33] {
+        c32.push((heap3.alloc(a, &CSys, &pages3, sz, ALIGN).unwrap().addr, sz));
+    }
+    for &(p, _) in &c32 {
+        heap3.free(&CSys, &pages3, p).unwrap();
+    }
+    heap3.park(&CSys, &pages3);
+    pages3.thread.set(1);
+    let keep = heap3.alloc(a, &CSys, &pages3, 64, ALIGN).unwrap();
+    for &sz in &CLASSES[..33] {
+        assert!(!Heap::free_hint(&pages3, sz), "retired slot 0 must reject small address {sz}");
+        assert_eq!(Heap::fit(&pages3, sz, sz), niji_rt::heap::Fit::Other);
+    }
+    heap3.free(&CSys, &pages3, keep.addr).unwrap();
+
+    // 4. Cross-thread free and fork-child park_others keep fast-path liveness and slab hints sound.
+    let heap4 = Heap::new();
+    let pages4 = FakePages::new();
+    let t0_blk = heap4.alloc(a, &CSys, &pages4, 64, ALIGN).unwrap();
+    pages4.thread.set(1);
+    let t1_blk = heap4.alloc(a, &CSys, &pages4, 64, ALIGN).unwrap();
+    // Thread 1 remotely frees thread 0's block; thread 0's free_hint/fit must reject it.
+    heap4.free(&CSys, &pages4, t0_blk.addr).unwrap();
+    pages4.thread.set(0);
+    assert!(!Heap::free_hint(&pages4, t0_blk.addr));
+    assert_eq!(Heap::fit(&pages4, t0_blk.addr, 64), niji_rt::heap::Fit::Other);
+    assert_eq!(heap4.free(&CSys, &pages4, t0_blk.addr), Err(Misuse::DoubleFree));
+    // Simulate fork child: park all caches except thread 0, then continue allocating/freeing.
+    heap4.park_others(&CSys, &pages4);
+    let after = heap4.alloc(a, &CSys, &pages4, 64, ALIGN).unwrap();
+    assert_eq!(Heap::fit(&pages4, after.addr, 48), niji_rt::heap::Fit::Same(64));
+    assert!(Heap::free_hint(&pages4, after.addr));
+    heap4.free(&CSys, &pages4, t1_blk.addr).unwrap();
+    heap4.trim(&CSys, &pages4);
+    assert_eq!(heap4.stats(&CSys, &pages4).in_use, 0);
+}

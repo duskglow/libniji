@@ -1401,10 +1401,17 @@ struct Caller {
 }
 
 impl Caller {
+    /// Keep the test inline so the capture and entry-point table stay out of start-up text.
+    #[inline(always)]
     fn new(f: u32) -> Caller {
         if f & malloc_debug::TRACE == 0 {
             return Caller { buf: None, len: 0 };
         }
+        Caller::capture()
+    }
+    #[cold]
+    #[inline(never)]
+    fn capture() -> Caller {
         let mut buf = [0; 256];
         let len = crate::backtrace::caller_text(&entry_points(), &mut buf);
         Caller { buf: Some(buf), len }
