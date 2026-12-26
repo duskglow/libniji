@@ -468,28 +468,59 @@ fn f32_mag_to_f64(a: u32) -> f64 {
 ///   overflow, no underflow, no errno. A refusal
 ///   after the arithmetic leaves inexact raised for an inexact result only (exact ones never got
 ///   there): the envelope raises it too.
+/// `−log2(LOG_INV[i])` for `pow_onepass` (derived at compile time from `LOG_C` and `INV_LN2`).
+const fn log2_c_table() -> [f64; 128] {
+    let mut t = [0.0f64; 128];
+    let mut i = 0;
+    while i < 128 {
+        t[i] = LOG_C[i] * INV_LN2;
+        i += 1;
+    }
+    t
+}
+static LOG2_C: [f64; 128] = log2_c_table();
+/// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=7` (`pow_onepass` direct base-2 series).
+const P2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
+const P2_3: f64 = f64::from_bits(0x3fde_c709_dc3a_03fd);
+const P2_4: f64 = f64::from_bits(0xbfd7_1547_652b_82fe);
+const P2_5: f64 = f64::from_bits(0x3fd2_776c_50ef_9bfe);
+const P2_6: f64 = f64::from_bits(0xbfce_c709_dc3a_03fd);
+const P2_7: f64 = f64::from_bits(0x3fca_6176_2a7a_ded9);
+
 #[inline(always)]
 pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
     const POW_Y0_MIN: u64 = 0x3810_0000_0000_0000; // 2^-126
     const POW_Y0_MAX: u64 = 0x47ef_ffff_e000_0000; // (2 - 2^-23)·2^127, the largest `float`
     let (xb, yb) = (x.to_bits(), y.to_bits());
     let (xa, ya) = (xb & 0x7fff_ffff, yb & 0x7fff_ffff);
-    if ya == 0 && xa <= 0x7f80_0000 {
-        return Some(1.0);
-    }
-    if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
-        return None; // zero, subnormal, infinite or NaN operand
-    }
-    if yb == 0x3f80_0000 {
-        return Some(x); // y = 1
-    }
-    if yb == 0x4000_0000 {
-        // y = 2: 2^-63 ≤ |x| < 2^64.
-        if xa.wrapping_sub(0x2000_0000) >= 0x5f80_0000 - 0x2000_0000 {
+    // y = ±0, 1, 2, ±inf, and every exact-candidate `0 < y < 16` with `8y` integral all have
+    // their low 17 significand bits clear (`yb << 15 == 0`), keeping general `y` branch-free.
+    if yb << 15 == 0 {
+        if ya == 0 && xa <= 0x7f80_0000 {
+            return Some(1.0);
+        }
+        if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
             return None;
         }
-        let d = f32_mag_to_f64(xa);
-        return Some((d * d) as f32);
+        if yb == 0x3f80_0000 {
+            return Some(x); // y = 1
+        }
+        if yb == 0x4000_0000 {
+            // y = 2: 2^-63 ≤ |x| < 2^64.
+            if xa.wrapping_sub(0x2000_0000) >= 0x5f80_0000 - 0x2000_0000 {
+                return None;
+            }
+            let d = f32_mag_to_f64(xa);
+            return Some((d * d) as f32);
+        }
+        if yb < 0x4180_0000 {
+            let ey = (yb >> 23) as i32 - 127;
+            if ey >= -3 && yb & ((1u32 << (20 - ey) as u32) - 1) == 0 {
+                return None;
+            }
+        }
+    } else if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
+        return None; // zero, subnormal, infinite or NaN operand
     }
     let mut sign = 0u64;
     if xb >> 31 != 0 {
@@ -509,26 +540,20 @@ pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
     if xa & 0x7f_ffff == 0 {
         return None; // |x| a power of two: possibly exact
     }
-    if yb < 0x4180_0000 {
-        // 0 < y < 16 (y normal and positive): exact candidates have 8y an integer.
-        let ey = (yb >> 23) as i32 - 127;
-        if ey >= -3 && yb & ((1u32 << (20 - ey) as u32) - 1) == 0 {
-            return None;
-        }
-    }
-    let xd = f32_mag_to_f64(xa).to_bits();
-    let e = xd.wrapping_sub(0x3fe8_0000_0000_0000) as i64 >> 52;
-    let m = f64::from_bits(xd.wrapping_sub((e as u64) << 52));
-    let i = ((m.to_bits() >> 45) & 127) as usize;
+    let e = (xa.wrapping_sub(0x3f40_0000) as i32) >> 23;
+    let mb = xa.wrapping_sub((e as u32) << 23);
+    let m = f64::from_bits((u64::from(mb) << 29).wrapping_add(896 << 52));
+    let i = ((mb >> 16) & 127) as usize;
     let r = m * LOG_INV[i] - 1.0;
     let r2 = r * r;
-    let s = r2 * ((-0.5 + r * D3) + r2 * ((D4 + r * D5) + r2 * ((D6 + r * D7) + r2 * D8)));
-    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as u64)) - SHIFT;
-    let l = ((ef * LN2_HI + LOG_C[i]) + r) + (s + ef * LN2_LO);
-    let yd = f64::from_bits(f32_mag_to_f64(ya).to_bits() | (u64::from(yb >> 31) << 63));
-    let z = (yd * l) * INV_L;
-    if !(z > -16512.0 && z < 16512.0) {
-        return None; // far outside the normal range: the envelope (overflow, underflow)
+    let s2 = r2 * ((P2_2 + r * P2_3) + r2 * ((P2_4 + r * P2_5) + r2 * (P2_6 + r * P2_7)));
+    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
+    let l2 = (ef + LOG2_C[i]) + (r * INV_LN2 + s2);
+    // 128·y directly in `double` bits (rebiased by 896 + 7 = 903; exact for normal `float` y).
+    let yd128 = f64::from_bits(((u64::from(ya) << 29) + (903 << 52)) | (u64::from(yb & 0x8000_0000) << 32));
+    let z = yd128 * l2;
+    if (z.to_bits() & 0x7fff_ffff_ffff_ffff) >= 0x40d0_2000_0000_0000 {
+        return None; // |z| >= 16512 or NaN: overflow/underflow to envelope
     }
     let b = exp_z(z).to_bits();
     if b.wrapping_sub(POW_Y0_MIN) >= POW_Y0_MAX - POW_Y0_MIN {

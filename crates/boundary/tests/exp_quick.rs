@@ -527,3 +527,105 @@ fn exp_directed_accuracy_job() {
     }
     assert!(selftest::set_math_fma(true) || selftest::set_math_fma(false));
 }
+
+// s10_0_f_0, s10_0_g_0: tiny normal |x| < 2^-60 and ±0 on exp, exp2, exp10, cosh and directed
+// exp return the correctly rounded value in both builds and raise only FE_INEXACT (or zero flags
+// on exact ±0 and exact integer exp2/exp10 inputs).
+#[test]
+fn exp_family_tiny_and_exact_flags_in_both_builds() {
+    use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INEXACT: i32 = 0x20;
+    let _held = BUILD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let tiny_normals = [
+        1e-300f64,
+        -1e-300,
+        2e-300,
+        f64::MIN_POSITIVE,
+        -f64::MIN_POSITIVE,
+        f64::from_bits(0x3c2f_ffff_ffff_ffff),
+        -f64::from_bits(0x3c2f_ffff_ffff_ffff),
+        2f64.powi(-100),
+        -2f64.powi(-100),
+    ];
+    let zeros_and_subs = [0.0f64, -0.0, 5e-324, -5e-324, f64::from_bits(0x000f_ffff_ffff_ffff)];
+    for fma in builds() {
+        assert!(selftest::set_math_fma(fma));
+        let build = if fma { "FMA" } else { "SSE2" };
+        // Tiny normal operands are answered directly by exp_tiered and exp_directed (no fallback).
+        for &x in &tiny_normals {
+            assert_eq!(selftest::exp_tiered(x).map(f64::to_bits), Some(1.0f64.to_bits()), "{build} exp_tiered({x:e}) must answer directly");
+            for (name, f, exact) in [
+                ("exp", m::exp as extern "C" fn(f64) -> f64, (|v| Real::exp(v, Rounding::Nearest).0) as fn(f64) -> f64),
+                ("exp2", m::exp2, |v| Real::exp2(v, Rounding::Nearest).0),
+                ("exp10", m::exp10, |v| Real::exp10(v, Rounding::Nearest).0),
+                ("cosh", m::cosh, |v| Real::cosh(v, Rounding::Nearest).0),
+            ] {
+                feclearexcept(FE_ALL);
+                let v = f(x);
+                let flags = fetestexcept(FE_ALL);
+                assert_eq!(v.to_bits(), exact(x).to_bits(), "{build} {name}({x:e}) tiny mismatch");
+                assert_eq!(flags, FE_INEXACT, "{build} {name}({x:e}) flags {flags:#x}, want FE_INEXACT");
+            }
+            for (mode, word) in DIRECTED {
+                let want = Real::exp(x, mode).0;
+                let (quick, entry, flags) = in_word(word, || {
+                    let q = selftest::exp_directed(x, mode);
+                    feclearexcept(FE_ALL);
+                    let e = m::exp(x);
+                    (q, e, fetestexcept(FE_ALL))
+                });
+                assert_eq!(quick.map(f64::to_bits), Some(want.to_bits()), "{build} exp_directed({x:e}) {mode:?}");
+                assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry exp({x:e}) {mode:?}");
+                assert_eq!(flags, FE_INEXACT, "{build} entry exp({x:e}) {mode:?} flags {flags:#x}");
+            }
+        }
+        // ±0 raises zero flags; subnormals round cleanly through the accurate path.
+        for &x in &zeros_and_subs {
+            for (name, f, exact) in [
+                ("exp", m::exp as extern "C" fn(f64) -> f64, (|v| Real::exp(v, Rounding::Nearest).0) as fn(f64) -> f64),
+                ("exp2", m::exp2, |v| Real::exp2(v, Rounding::Nearest).0),
+                ("exp10", m::exp10, |v| Real::exp10(v, Rounding::Nearest).0),
+                ("cosh", m::cosh, |v| Real::cosh(v, Rounding::Nearest).0),
+            ] {
+                feclearexcept(FE_ALL);
+                let v = f(x);
+                let flags = fetestexcept(FE_ALL);
+                assert_eq!(v.to_bits(), exact(x).to_bits(), "{build} {name}({x:e}) edge mismatch");
+                if x == 0.0 {
+                    assert_eq!(flags, 0, "{build} {name}({x:e}) raised flags {flags:#x}");
+                }
+            }
+            for (mode, word) in DIRECTED {
+                let want = Real::exp(x, mode).0;
+                let (entry, flags) = in_word(word, || {
+                    feclearexcept(FE_ALL);
+                    let e = m::exp(x);
+                    (e, fetestexcept(FE_ALL))
+                });
+                assert_eq!(entry.to_bits(), want.to_bits(), "{build} entry exp({x:e}) {mode:?}");
+                if x == 0.0 {
+                    assert_eq!(flags, 0, "{build} entry exp({x:e}) {mode:?} raised flags {flags:#x}");
+                }
+            }
+        }
+        // Exact integer exp2 and exp10 inputs raise no FE_INEXACT.
+        for n in [-1020, -100, -1, 0, 1, 10, 53, 1020] {
+            let x = f64::from(n);
+            feclearexcept(FE_ALL);
+            let v = m::exp2(x);
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!(v.to_bits(), 2f64.powi(n).to_bits(), "{build} exp2({n})");
+            assert_eq!(flags, 0, "{build} exp2({n}) raised flags {flags:#x}");
+        }
+        for n in 1..=22i32 {
+            let x = f64::from(n);
+            feclearexcept(FE_ALL);
+            let v = m::exp10(x);
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!(v.to_bits(), 10f64.powi(n).to_bits(), "{build} exp10({n})");
+            assert_eq!(flags, 0, "{build} exp10({n}) raised flags {flags:#x}");
+        }
+    }
+    assert!(selftest::set_math_fma(true) || selftest::set_math_fma(false));
+}

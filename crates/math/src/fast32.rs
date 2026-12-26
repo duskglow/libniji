@@ -54,6 +54,8 @@ use trig::*;
 pub use exp_log::{eval_pow, pow};
 pub use hyperbolic::{acosh_nearest_sqrt, asinh_nearest_sqrt};
 pub use inv_trig::{acos_onepass_any, asin_onepass_any, atan2, atan2_onepass_any, atan_onepass_any, eval_atan2};
+#[cfg(target_arch = "x86_64")]
+pub use trig::fused as trig_fused;
 pub use trig::{cos_directed_widen, cos_nearest_widen, sin_directed_widen, sin_nearest_widen, sincos, sincos_nearest_widen, tan_directed_widen, tan_nearest_widen};
 
 /// The functions with a fast path.

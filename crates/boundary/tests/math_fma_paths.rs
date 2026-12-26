@@ -399,3 +399,119 @@ fn cexp_fma_build_matches_baseline_bit_for_bit() {
     assert!(selftest::set_math_fma(true));
 }
 
+
+// s10_0_f_0, s10_3_c_0: hypotf (inline MXCSR + sqrtsd fast path) and powf (direct base-2
+// one-pass kernel) match niji-math's accurate paths bit for bit in all four rounding modes,
+// and exact Pythagorean hypotf triples raise no FE_INEXACT.
+#[test]
+fn hypotf_and_powf_fast_paths_match_accurate_in_all_modes() {
+    use niji_boundary::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INEXACT: i32 = 0x20;
+    const MODES: [(i32, Rounding); 4] = [
+        (0x000, Rounding::Nearest),
+        (0x400, Rounding::Down),
+        (0x800, Rounding::Up),
+        (0xc00, Rounding::Zero),
+    ];
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    let mut hpairs: Vec<(f32, f32)> = vec![
+        (3.0, 4.0),
+        (5.0, 12.0),
+        (8.0, 15.0),
+        (20.0, 21.0),
+        (0.0, 0.0),
+        (-0.0, 3.5),
+        (f32::MIN_POSITIVE, f32::MIN_POSITIVE),
+        (f32::from_bits(1), 1.0),
+        (f32::from_bits(1), f32::from_bits(1)),
+        (f32::MAX, f32::MAX),
+        (f32::MAX, 1.0),
+        (f32::INFINITY, f32::NAN),
+        (f32::NAN, 1.0),
+        (1.0, 2f32.powi(-12)),
+        (1.0, 2f32.powi(-25)),
+    ];
+    for _ in 0..4_000 {
+        let a = f32::from_bits((next(&mut s) as u32) & 0x7eff_ffff);
+        let b = f32::from_bits((next(&mut s) as u32) & 0x7eff_ffff);
+        let sa = if next(&mut s) & 1 == 0 { a } else { -a };
+        let sb = if next(&mut s) & 1 == 0 { b } else { -b };
+        hpairs.push((sa, sb));
+    }
+    for (rc, mode) in MODES {
+        let wants: Vec<f32> = hpairs.iter().map(|&(a, b)| niji_math::pow::hypot(a, b, mode).0).collect();
+        assert_eq!(fesetround(rc), 0);
+        let gots: Vec<f32> = hpairs.iter().map(|&(a, b)| m::hypotf(a, b)).collect();
+        assert_eq!(fesetround(0), 0);
+        for ((&(a, b), got), want) in hpairs.iter().zip(gots).zip(wants) {
+            if want.is_nan() {
+                assert!(got.is_nan(), "hypotf({a:e}, {b:e}) {mode:?} not NaN");
+            } else {
+                assert_eq!(got.to_bits(), want.to_bits(), "hypotf({a:e}, {b:e}) {mode:?}: {got:e}, want {want:e}");
+            }
+        }
+    }
+    for (a, b, c) in [(3.0f32, 4.0, 5.0), (5.0, 12.0, 13.0), (8.0, 15.0, 17.0), (20.0, 21.0, 29.0)] {
+        feclearexcept(FE_ALL);
+        let v = m::hypotf(a, b);
+        let flags = fetestexcept(FE_ALL);
+        assert_eq!(v.to_bits(), c.to_bits(), "hypotf({a}, {b}) exact");
+        assert_eq!(flags, 0, "hypotf({a}, {b}) raised flags {flags:#x}");
+    }
+    feclearexcept(FE_ALL);
+    let _ = m::hypotf(1.0, 2.0);
+    assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "hypotf(1, 2) must raise FE_INEXACT alone");
+
+    // powf: dense box, special y (0, ±0, 1, 2, k/8 for 0 < y < 16), negative x, powers of two, edges.
+    let mut ppairs: Vec<(f32, f32)> = vec![
+        (1.5, 0.0),
+        (1.5, -0.0),
+        (f32::INFINITY, 0.0),
+        (f32::NAN, 0.0),
+        (1.5, 1.0),
+        (-2.5, 1.0),
+        (1.5, 2.0),
+        (-3.25, 2.0),
+        (2f32.powi(-70), 2.0),
+        (2f32.powi(70), 2.0),
+        (-2.5, 3.0),
+        (-2.5, 4.0),
+        (-2.5, 2.5),
+        (-2.5, 0.5),
+        (2.0, 0.5),
+        (4.0, 0.5),
+        (8.0, 1.0 / 3.0),
+        (9.0, 1.5),
+        (1.0 + f32::EPSILON, 1e6),
+        (f32::from_bits(1), 0.5),
+        (1.5, f32::from_bits(1)),
+        (1.5, f32::INFINITY),
+        (1.5, f32::NEG_INFINITY),
+        (1.5, f32::NAN),
+    ];
+    for k in 1..=128u32 {
+        let y = (k as f32) * 0.125;
+        ppairs.push((1.375, y));
+        ppairs.push((1.375, f32::from_bits(y.to_bits().wrapping_add(1))));
+        ppairs.push((1.375, f32::from_bits(y.to_bits().wrapping_sub(1))));
+    }
+    for _ in 0..4_000 {
+        let x = 0.01f32 + 9.99f32 * ((next(&mut s) >> 40) as f32 * 2f32.powi(-24));
+        let y = -10.0f32 + 20.0f32 * ((next(&mut s) >> 40) as f32 * 2f32.powi(-24));
+        ppairs.push((x, y));
+    }
+    for (rc, mode) in MODES {
+        let wants: Vec<f32> = ppairs.iter().map(|&(x, y)| niji_math::pow::pow(x, y, mode).0).collect();
+        assert_eq!(fesetround(rc), 0);
+        let gots: Vec<f32> = ppairs.iter().map(|&(x, y)| m::powf(x, y)).collect();
+        assert_eq!(fesetround(0), 0);
+        for ((&(x, y), got), want) in ppairs.iter().zip(gots).zip(wants) {
+            if want.is_nan() {
+                assert!(got.is_nan(), "powf({x:e}, {y:e}) {mode:?} not NaN");
+            } else {
+                assert_eq!(got.to_bits(), want.to_bits(), "powf({x:e}, {y:e}) {mode:?}: {got:e}, want {want:e}");
+            }
+        }
+    }
+}

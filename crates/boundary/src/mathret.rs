@@ -610,19 +610,27 @@ pub trait Hypot: CVal {
 impl Hypot for f32 {
     #[inline]
     fn hypot_c(self, y: f32) -> f32 {
-        // One MXCSR read serves both paths (the envelope fast entry's pattern):
-        // a refusal takes its rounding direction from the value read on entry.
-        let mxcsr = crate::ffi::niji_machine_mxcsr_get();
+        // Inline MXCSR read (no out-of-line call or XMM spills); pin operands behind the
+        // control-word test so unmasked traps or DAZ never see speculative FP arithmetic.
+        let mxcsr = fpregs::mxcsr();
         if fpu::is_default_but_rounding(mxcsr) {
-            if let Some(r) = hypotf_fast(self, y) {
+            let (x, y) = (self, y).pin();
+            if let Some(r) = hypotf_fast(x, y) {
                 return r;
             }
-            // No FTZ, no DAZ, every trap masked: the accurate path runs in place as before.
-            return ret(niji_math::pow::hypot(self, y, fpu::rounding_of(mxcsr)));
         }
-        // FTZ, DAZ or an unmasked trap: the caller's FTZ/DAZ is honoured (D-10.22).
-        soft_hypot(mxcsr, self, y)
+        hypotf_cold(mxcsr, self, y)
     }
+}
+
+/// Out-of-line fallback for [`Hypot`] (`f32`) so the fast path stays a leaf with no spills.
+#[cold]
+#[inline(never)]
+fn hypotf_cold(mxcsr: u32, x: f32, y: f32) -> f32 {
+    if fpu::is_default_but_rounding(mxcsr) {
+        return ret(niji_math::pow::hypot(x, y, fpu::rounding_of(mxcsr)));
+    }
+    soft_hypot(mxcsr, x, y)
 }
 
 impl Hypot for f64 {
@@ -689,14 +697,14 @@ impl Hypot for F128 {
 /// `FLT_MIN` or above `FLT_MAX`, a NaN or an infinity also go to the accurate path, so the fast
 /// result never overflows, underflows or sets `errno`.
 #[doc(hidden)]
-#[inline]
+#[inline(always)]
 pub fn hypotf_fast(x: f32, y: f32) -> Option<f32> {
+    const MIN_BITS: u64 = 0x3810_0000_0000_0000; // f64::from(f32::MIN_POSITIVE)
+    const MAX_BITS: u64 = 0x47ef_ffff_e000_0000; // f64::from(f32::MAX)
     let (a, b) = (f64::from(x), f64::from(y));
-    let r = crate::ffi::niji_machine_sqrtsd(a * a + b * b);
-    if !(r >= f64::from(f32::MIN_POSITIVE) && r <= f64::from(f32::MAX)) {
-        return None;
-    }
-    if r.to_bits() & ((1 << 29) - 1) == 1 << 28 {
+    let r = crate::hot::sqrtsd(a * a + b * b);
+    let rb = r.to_bits();
+    if rb.wrapping_sub(MIN_BITS) > MAX_BITS - MIN_BITS || rb & ((1 << 29) - 1) == 1 << 28 {
         return None;
     }
     #[allow(clippy::as_conversions, clippy::cast_possible_truncation)] // the narrowing (cvtsd2ss) is the rounding step

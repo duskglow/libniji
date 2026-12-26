@@ -132,14 +132,37 @@ fn reduce_fast(xd: f64) -> Option<(usize, f64)> {
     Some((n, r))
 }
 
+/// Compact 8-byte-stride sine table for `n = 0..160` (`cos` at `n + 32` with no mask).
+const fn sin_tab_f64() -> [f64; 160] {
+    let mut out = [0.0f64; 160];
+    let mut k = 0;
+    while k < 160 {
+        out[k] = f64::from_bits(t::SIN_K_PI64[k & 127][0]);
+        k += 1;
+    }
+    out
+}
+static SIN_TAB: [f64; 160] = sin_tab_f64();
+
+/// `sin(nπ/64 + r)` from [`SIN_TAB`] (`n < 128`; pass `(n + 32) & 127` for `cos`).
+#[inline(always)]
+fn sin_at(n: usize, r: f64) -> f64 {
+    let z = r * r;
+    let sr = r + r * z * (S3 + z * S5);
+    let cm = z * (K2 + z * (K4 + z * K6));
+    let s = SIN_TAB[n];
+    let c = SIN_TAB[n + 32];
+    s + (s * cm + c * sr)
+}
+
 /// (sin, cos)(nπ/64 + r) from the table and the polynomials ([`trig_core`]'s proof), n < 128.
 #[inline(always)]
 fn sin_cos_at(n: usize, r: f64) -> (f64, f64) {
     let z = r * r;
     let sr = r + r * z * (S3 + z * S5);
     let cm = z * (K2 + z * (K4 + z * K6));
-    let s = f64::from_bits(t::SIN_K_PI64[n][0]);
-    let c = f64::from_bits(t::SIN_K_PI64[(n + 32) & 127][0]);
+    let s = SIN_TAB[n];
+    let c = SIN_TAB[n + 32];
     (s + (s * cm + c * sr), c + (c * cm - s * sr))
 }
 
@@ -186,7 +209,8 @@ const PI4_Q63: u64 = 0x6487_ed51_10b4_611a;
 ///
 /// Integer operations and one `cvtsi2sd` (inexact only, where the result is inexact anyway): no
 /// conversion of x, so no denormal-operand, and every `double` is normal.
-#[inline(always)]
+#[cold]
+#[inline(never)]
 fn reduce_large(b: u32) -> Option<(usize, f64)> {
     let ab = b & 0x7fff_ffff;
     let i = (ab >> 23).wrapping_sub(146);
@@ -215,13 +239,15 @@ fn reduce_large(b: u32) -> Option<(usize, f64)> {
 /// result and flags are those of `sin_nearest`.
 #[inline(always)]
 pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
-    round(trig_core_wide_with(x, widen)?.0, TRIG_DELTA, Rounding::Nearest)
+    let (n, r) = if in_fast_range(x) { reduce_fast(widen(x))? } else { reduce_large(x.to_bits())? };
+    round(sin_at(n, r), TRIG_DELTA, Rounding::Nearest)
 }
 
 /// [`sin_nearest_widen`] for cos.
 #[inline(always)]
 pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
-    round(trig_core_wide_with(x, widen)?.1, TRIG_DELTA, Rounding::Nearest)
+    let (n, r) = if in_fast_range(x) { reduce_fast(widen(x))? } else { reduce_large(x.to_bits())? };
+    round(sin_at((n + 32) & 127, r), TRIG_DELTA, Rounding::Nearest)
 }
 
 /// [`sin_nearest_widen`] for tan = s/c.
@@ -306,4 +332,174 @@ pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status) {
     let s = finish(x, ys, TRIG_DELTA, mode, "sinf").unwrap_or_else(|| crate::trig::sin(x, mode));
     let c = finish(x, yc, TRIG_DELTA, mode, "cosf").unwrap_or_else(|| crate::trig::cos(x, mode));
     ((s.0, c.0), s.1.and(c.1))
+}
+
+/// FMA build of the `float` trig fast paths (`sinf`, `cosf`, `tanf`, `sincosf`), using two-FMA
+/// Cody–Waite reduction with `t::PI64` and FMA polynomial evaluation. Every answered result is
+/// correctly rounded and bit-identical to the SSE2 build.
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub mod fused {
+    use super::{
+        in_fast_range, reduce_large, round, round_dir, t, Rounding, INV_PI64, K2, K4, K6, S3, S5, SHIFT, SIN_TAB,
+        TAN_DIR_DELTA, TRIG_DIR_DELTA, TRIG_R_MIN,
+    };
+    // ARCH(x86_64): the scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
+
+    /// `π/64` high and low double-double parts (`|π/64 − HI − LO| < 2^-112`).
+    const PI64_HI: f64 = f64::from_bits(t::PI64[0]);
+    const PI64_LO: f64 = f64::from_bits(t::PI64[1]);
+    /// Rounding margins covering the 2-FMA reduction's `<= 3u·|r|` error (`<= 25.3 ulp` for sin/cos,
+    /// `<= 51.7 ulp` for tan).
+    const TRIG_FMA_DELTA: u64 = 44;
+    const TAN_FMA_DELTA: u64 = 88;
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn fnma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn reduce_fma(xd: f64) -> Option<(usize, f64)> {
+        let k = ma(xd, INV_PI64, SHIFT);
+        let n = (k.to_bits() & 127) as usize;
+        let kf = k - SHIFT;
+        let r = fnma(kf, PI64_LO, fnma(kf, PI64_HI, xd));
+        if r.abs() < TRIG_R_MIN {
+            return None;
+        }
+        Some((n, r))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn reduce_dir_fma<const UP: bool>(xd: f64) -> Option<(usize, f64)> {
+        let h = if UP { -0.5 } else { 0.5 };
+        let k = ma(xd, INV_PI64, h) + SHIFT;
+        let n = (k.to_bits() & 127) as usize;
+        let kf = k - SHIFT;
+        let r = fnma(kf, PI64_LO, fnma(kf, PI64_HI, xd));
+        if r.abs() < TRIG_R_MIN {
+            return None;
+        }
+        Some((n, r))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn sin_at_fma(n: usize, r: f64) -> f64 {
+        let z = r * r;
+        let sr = ma(r * z, ma(z, S5, S3), r);
+        let cm = z * ma(z, ma(z, K6, K4), K2);
+        let s = SIN_TAB[n];
+        let c = SIN_TAB[n + 32];
+        ma(s, cm, ma(c, sr, s))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn sin_cos_at_fma(n: usize, r: f64) -> (f64, f64) {
+        let z = r * r;
+        let sr = ma(r * z, ma(z, S5, S3), r);
+        let cm = z * ma(z, ma(z, K6, K4), K2);
+        let s = SIN_TAB[n];
+        let c = SIN_TAB[n + 32];
+        (ma(s, cm, ma(c, sr, s)), ma(c, cm, fnma(s, sr, c)))
+    }
+
+    /// FMA build of [`super::sin_nearest_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        round(sin_at_fma(n, r), TRIG_FMA_DELTA, Rounding::Nearest)
+    }
+
+    /// FMA build of [`super::cos_nearest_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        round(sin_at_fma((n + 32) & 127, r), TRIG_FMA_DELTA, Rounding::Nearest)
+    }
+
+    /// FMA build of [`super::tan_nearest_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        let (s, c) = sin_cos_at_fma(n, r);
+        round(s / c, TAN_FMA_DELTA, Rounding::Nearest)
+    }
+
+    /// FMA build of [`super::sincos_nearest_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        let (s, c) = sin_cos_at_fma(n, r);
+        Some((round(s, TRIG_FMA_DELTA, Rounding::Nearest)?, round(c, TRIG_FMA_DELTA, Rounding::Nearest)?))
+    }
+
+    /// FMA build of [`super::sin_directed_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_dir_fma::<UP>(widen(x))? } else { reduce_large(x.to_bits())? };
+        round_dir(sin_at_fma(n, r), TRIG_DIR_DELTA)
+    }
+
+    /// FMA build of [`super::cos_directed_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_dir_fma::<UP>(widen(x))? } else { reduce_large(x.to_bits())? };
+        round_dir(sin_at_fma((n + 32) & 127, r), TRIG_DIR_DELTA)
+    }
+
+    /// FMA build of [`super::tan_directed_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_dir_fma::<UP>(widen(x))? } else { reduce_large(x.to_bits())? };
+        let (s, c) = sin_cos_at_fma(n, r);
+        round_dir(s / c, TAN_DIR_DELTA)
+    }
 }

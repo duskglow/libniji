@@ -223,6 +223,8 @@ pub(super) const C6: f64 = f64::from_bits(0x3f56_c16c_16c1_6c17);
 pub(super) const LO_BITS: u64 = 0x3c30_0000_0000_0000;
 pub(super) const SPAN: u64 = 0x4086_2000_0000_0000 - LO_BITS;
 pub(super) const ABS: u64 = 0x7fff_ffff_ffff_ffff;
+/// Smallest positive normal `f64` bits: tiny normal `|x| < 2^-60` (and `±0`) answer `1.0 + x`.
+const MIN_NORMAL: u64 = 0x0010_0000_0000_0000;
 
 /// The stated bounds (module doc) and their [`super::near`] multipliers: the least doubles with
 /// `c·(1 − 2^54·rho) > 1 + 2^-53` (checked exactly by the `bounds` tests).
@@ -302,6 +304,29 @@ const NEG37_BITS: u64 = 0xc042_8000_0000_0000;
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub const RHO_M1: f64 = f64::from_bits(0x3c18_0000_0000_0000);
 pub(crate) const C_M1: f64 = f64::from_bits(0x3ff0_1824_3651_7a38);
+/// Two-sided rounding-test half-widths directly on unnormalized `(yh, yl)` (covering the inner
+/// `yl ± e` rounding `<= 2^-70` in addition to each kernel's bound).
+const RHO_T_SSE2: f64 = f64::from_bits(0x3c18_0000_0000_0000); // 1.5·2^-62
+const RHO_T_FMA: f64 = f64::from_bits(0x3bb8_0000_0000_0000); // 1.5·2^-68
+const RHO_FAM_T_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000); // 1.5·2^-61
+const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
+const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
+/// Direct Taylor coefficients `RN((ln 2)^k / k!)` for `k = 2..=6` (`exp2_tiered`).
+const E2_2: f64 = f64::from_bits(0x3fce_bfbd_ff82_c58f);
+const E2_3: f64 = f64::from_bits(0x3fac_6b08_d704_a0c0);
+const E2_4: f64 = f64::from_bits(0x3f83_b2ab_6fba_4e77);
+const E2_5: f64 = f64::from_bits(0x3f55_d87f_e78a_6731);
+const E2_6: f64 = f64::from_bits(0x3f24_3091_2f86_c787);
+/// Direct Taylor coefficients `RN((ln 10)^k / k!)` for `k = 2..=6` (`exp10_tiered`).
+const E10_2: f64 = f64::from_bits(0x4005_3524_c73c_ea69);
+const E10_3: f64 = f64::from_bits(0x4000_4705_91de_2ca4);
+const E10_4: f64 = f64::from_bits(0x3ff2_bd76_09fd_98c4);
+const E10_5: f64 = f64::from_bits(0x3fe1_429f_fd1d_4d76);
+const E10_6: f64 = f64::from_bits(0x3fca_7ed7_0847_c8b6);
+/// Two-part Cody–Waite `−log10(2)/128 = NL10_1 + NL10_2` (`NL10_1` has 36 significant bits so
+/// `kd·NL10_1` and `x + kd·NL10_1` are exact for `|kd| < 2^17`; residual `< 2^-81.4` after `·ln10`).
+const NL10_1: f64 = -f64::from_bits(0x3f63_4413_50a0_0000);
+const NL10_2: f64 = -f64::from_bits(0xbd10_c021_9dc1_da99);
 
 /// `a·b + c` in two roundings (the SSE2 build).
 #[inline(always)]
@@ -336,7 +361,7 @@ fn dekker_lo(a: f64, b: f64, p: f64) -> f64 {
 // `$lo` the low part of `th·rh` (0, or exact by one FMA), `$lox` that low part exactly (Dekker's
 // product, or the FMA) for expm1, `$c` the rounding test's multiplier.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $lo:path; $lox:path; $c:expr; $cf:expr; $cd:expr) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $lo:path; $lox:path; $c:expr; $cf:expr; $cd:expr; $rho_t:expr; $rho_ft:expr) => {
 /// `e^x = (zh + zl)·sc` within `rho·|zh|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc).
 $(#[$a])*
 $(#[$i])*
@@ -367,7 +392,11 @@ $(#[$a])*
 $(#[$i])*
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn exp_directed<const UP: bool>(x: f64) -> Option<f64> {
-    if (x.to_bits() & ABS).wrapping_sub(LO_BITS) >= SPAN {
+    let ax = x.to_bits() & ABS;
+    if ax.wrapping_sub(LO_BITS) >= SPAN {
+        if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
+            return Some(1.0 + x);
+        }
         return None;
     }
     let h = if UP { -0.5 } else { 0.5 };
@@ -412,8 +441,11 @@ pub fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if (b & ABS).wrapping_sub(LO_BITS) >= SPAN10 {
         return None;
     }
-    if b.wrapping_sub(ONE_BITS) <= SPAN_EXACT10 && (x + SHIFT) - SHIFT == x {
-        return None;
+    if b << 16 == 0 && b.wrapping_sub(ONE_BITS) <= SPAN_EXACT10 {
+        let sh = 12 + ((b >> 52) - 1023);
+        if b << sh == 0 {
+            return None;
+        }
     }
     let tt = $ma(x, INV10, SHIFT);
     let kd = tt - SHIFT;
@@ -433,19 +465,18 @@ $(#[$a])*
 $(#[$i])*
 fn kernel<const X: bool>(kb: u64, rh: f64, rl: f64) -> (f64, f64, f64) {
     let r2 = rh * rh;
+    let r4 = r2 * r2;
     let pa = $ma(rh, C3, 0.5);
     let pb = $ma(rh, C5, C4);
-    let pc = $ma(r2, C6, pb);
-    let q = r2 * $ma(r2, pc, pa);
+    let q = $ma(r4, $ma(r2, C6, pb), r2 * pa);
     let (zh, zl) = side::<X>(kb, rh, rl, q);
     (zh, zl, f64::from_bits((kb >> 7) << 52))
 }
 
-/// The kernel from `T_j` on: `T_j·(1 + rh + rl + q)` as `(zh, zl)` for `j = kb mod 128` and
-/// `q ≈ e^rh − 1 − rh` (module doc, from `y = T·(1 + r + q)`).
+/// Unnormalized `T_j·(1 + rh + rl + q)` as `(yh, yl)` (`yh = RN(th + th·rh)`, `|yl| <= 2^-16`).
 $(#[$a])*
 $(#[$i])*
-fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
+fn side_raw<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
     let j = usize::try_from(kb & 127).unwrap_or(0);
     let th = f64::from_bits(t::EXP2_J128[j][0]);
     let tl = f64::from_bits(t::EXP2_J128[j][1]);
@@ -454,8 +485,39 @@ fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
     let e1 = (th - yh) + u;
     let w = $ma(th, rl + q, tl * (1.0 + rh));
     let yl = (e1 + if X { $lox(th, rh, u) } else { $lo(th, rh, u) }) + w;
+    (yh, yl)
+}
+
+/// The kernel from `T_j` on: `T_j·(1 + rh + rl + q)` as `(zh, zl)` for `j = kb mod 128` and
+/// `q ≈ e^rh − 1 − rh` (module doc, from `y = T·(1 + r + q)`).
+$(#[$a])*
+$(#[$i])*
+fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
+    let (yh, yl) = side_raw::<X>(kb, rh, rl, q);
     let zh = yh + yl;
     (zh, (yh - zh) + yl)
+}
+
+/// Unnormalized `e^a` and `e^-a` from one reduction (`2^-60 <= a < 23`), skipping the inner
+/// `Fast2Sum` on each exponential when the caller combines and tests directly.
+$(#[$a])*
+$(#[$i])*
+fn exp_pm_raw<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64) {
+    let tt = $ma(a, INV, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, a);
+    let rh = $ma(kd, NL2, r1);
+    let rl = $ma(kd, NL2, r1 - rh);
+    let r2 = rh * rh;
+    let r4 = r2 * r2;
+    let e = $ma(r4, $ma(r2, C6, C4), 0.5 * r2);
+    let o = (r2 * rh) * $ma(r2, C5, C3);
+    let (yh, yl) = side_raw::<X>(kb, rh, rl, e + o);
+    let kn = 2 * 1023 * 128 - kb;
+    let (wh, wl) = side_raw::<X>(kn, -rh, -rl, e - o);
+    let s = f64::from_bits(((kn >> 7) + 1023 - (kb >> 7)) << 52);
+    (yh, yl, wh * s, wl * s, kb)
 }
 
 /// `e^a` and `e^-a` from one reduction, for `2^-60 <= a < 23` (module doc, "cosh, sinh, tanh"):
@@ -466,20 +528,10 @@ fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
 $(#[$a])*
 $(#[$i])*
 fn exp_pm<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64) {
-    let tt = $ma(a, INV, SHIFT);
-    let kd = tt - SHIFT;
-    let kb = tt.to_bits().wrapping_sub(KBIAS);
-    let r1 = $ma(kd, NL1, a);
-    let rh = $ma(kd, NL2, r1);
-    let rl = $ma(kd, NL2, r1 - rh);
-    let r2 = rh * rh;
-    let e = r2 * $ma(r2, $ma(r2, C6, C4), 0.5);
-    let o = (r2 * rh) * $ma(r2, C5, C3);
-    let (zh, zl) = side::<X>(kb, rh, rl, e + o);
-    let kn = 2 * 1023 * 128 - kb;
-    let (wh, wl) = side::<X>(kn, -rh, -rl, e - o);
-    let s = f64::from_bits(((kn >> 7) + 1023 - (kb >> 7)) << 52);
-    (zh, zl, wh * s, wl * s, kb)
+    let (yh, yl, wh, wl, kb) = exp_pm_raw::<X>(a);
+    let zh = yh + yl;
+    let qh = wh + wl;
+    (zh, (yh - zh) + yl, qh, (wh - qh) + wl, kb)
 }
 
 /// `sinh|x| = (h + l)·sc` within `RHO_M1·|h|·sc` for `2^-60 <= |x| < 708`, else `None` (module
@@ -585,14 +637,35 @@ pub fn sinh_tiered(x: f64) -> Option<f64> {
     tier2_sinh(x)
 }
 
-/// `cosh`'s in-place fast path (as [`sinh_tiered`]).
+/// `cosh`'s in-place fast path (as [`sinh_tiered`]), testing directly on unnormalized `(dh, lo)`.
 $(#[$a])*
 $(#[$i])*
 pub fn cosh_tiered(x: f64) -> Option<f64> {
-    let Some((h, l, sc)) = cosh_quick_parts(x) else { return tier2_cosh(x) };
-    let w = l * C_M1;
-    if h + w == h && w != 0.0 {
-        return Some(h * sc);
+    let b = x.to_bits() & ABS;
+    if b.wrapping_sub(LO_BITS) >= SPAN {
+        if b < LO_BITS && (b >= MIN_NORMAL || b == 0) {
+            return Some(1.0 + f64::from_bits(b));
+        }
+        return tier2_cosh(x);
+    }
+    let a = f64::from_bits(b);
+    let (dh, lo, sc) = if b < SINH_POLY {
+        let s = a * a;
+        let tl = s * $ma(s, $ma(s, $ma(s, C8, C6), C4), 0.5);
+        (1.0, tl, 1.0)
+    } else if b >= HYP_BIG {
+        let Some((zh, zl, sc)) = exp_quick_parts(a) else { return tier2_cosh(x) };
+        (zh, zl, 0.5 * sc)
+    } else {
+        let (yh, yl, qh, ql, kb) = exp_pm_raw::<false>(a);
+        let dh = yh + qh;
+        let lo = (yl + ql) + ((yh - dh) + qh);
+        (dh, lo, f64::from_bits(((kb >> 7) - 1) << 52))
+    };
+    let e = dh * RHO_M1_T;
+    let rlo = dh + (lo - e);
+    if rlo == dh + (lo + e) {
+        return Some(rlo * sc);
     }
     tier2_cosh(x)
 }
@@ -636,17 +709,35 @@ pub fn exp_quick(x: f64) -> Option<f64> {
     if zh + zl * $c == zh { Some(v) } else { None }
 }
 
-/// `exp`'s in-place fast path (D-10.51): the quick phase, then on a miss tier 2
-/// (`fast64::exp_nearest` in the same build, out of line). `None` outside `2^-60 <= |x| < 708`
-/// (tier 2's own domain, so it is not tried) or when tier 2 declines too: the caller then runs
-/// the accurate path.
+/// `exp`'s in-place fast path (D-10.51): tiny normal `|x| < 2^-60` (and `±0`) return `1.0 + x`
+/// directly; `2^-60 <= |x| < 708` evaluates unnormalized `(yh, yl)` with the two-sided rounding
+/// test, then falls back to tier 2 (`fast64::exp_nearest`, out of line) on a miss.
 $(#[$a])*
 $(#[$i])*
 pub fn exp_tiered(x: f64) -> Option<f64> {
-    let (zh, zl, sc) = exp_quick_parts(x)?;
-    let v = zh * sc;
-    if zh + zl * $c == zh {
-        return Some(v);
+    let ax = x.to_bits() & ABS;
+    if ax.wrapping_sub(LO_BITS) >= SPAN {
+        if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
+            return Some(1.0 + x);
+        }
+        return None;
+    }
+    let tt = $ma(x, INV, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, x);
+    let rh = $ma(kd, NL2, r1);
+    let rl = $ma(kd, NL2, r1 - rh);
+    let r2 = rh * rh;
+    let r4 = r2 * r2;
+    let pa = $ma(rh, C3, 0.5);
+    let pb = $ma(rh, C5, C4);
+    let q = $ma(r4, $ma(r2, C6, pb), r2 * pa);
+    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
+    let e = yh * $rho_t;
+    let lo = yh + (yl - e);
+    if lo == yh + (yl + e) {
+        return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
     tier2(x)
 }
@@ -662,16 +753,43 @@ pub fn exp2_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(v) } else { None }
 }
 
-/// `exp2`'s in-place fast path (as [`exp_tiered`]): the quick phase, then on a miss tier 2
-/// (`fast64::exp2_nearest` in the same build, out of line; it answers integers exactly).
+/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `2^s − 1` directly in `s = x − k/128`
+/// in parallel with `s·ln2`, testing unnormalized `(yh, yl)` directly; exact integers decline so
+/// no inexact flag is raised.
 $(#[$a])*
 $(#[$i])*
 pub fn exp2_tiered(x: f64) -> Option<f64> {
-    let Some((zh, zl, sc)) = exp2_quick_parts(x) else { return tier2_exp2(x) };
-    let v = zh * sc;
-    let w = zl * $cf;
-    if zh + w == zh && w != 0.0 {
-        return Some(v);
+    let b = x.to_bits();
+    let ax = b & ABS;
+    if ax.wrapping_sub(LO_BITS) >= SPAN2 {
+        if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
+            return Some(1.0 + x);
+        }
+        return tier2_exp2(x);
+    }
+    // Exact integers in (-1021, 1021) have at most 10 significant bits (low 43 bits clear).
+    if b << 21 == 0 {
+        let ex = ax >> 52;
+        if ex >= 1023 && (b << (12 + (ex - 1023))) == 0 {
+            return None;
+        }
+    }
+    let tt = $ma(x, 128.0, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let s = $ma(kd, -1.0 / 128.0, x);
+    let s2 = s * s;
+    let s4 = s2 * s2;
+    let pa = $ma(s, E2_3, E2_2);
+    let pb = $ma(s, E2_5, E2_4);
+    let q = $ma(s4, $ma(s2, E2_6, pb), s2 * pa);
+    let rh = s * LN2H;
+    let rl = $ma(s, LN2L, $lo(s, LN2H, rh));
+    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
+    let e = yh * $rho_ft;
+    let lo = yh + (yl - e);
+    if lo == yh + (yl + e) {
+        return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
     tier2_exp2(x)
 }
@@ -687,16 +805,43 @@ pub fn exp10_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(v) } else { None }
 }
 
-/// `exp10`'s in-place fast path (as [`exp_tiered`]): the quick phase, then on a miss tier 2
-/// (`fast64::exp10_nearest` in the same build, out of line).
+/// `exp10`'s in-place fast path (as [`exp_tiered`]): two-part Cody–Waite reduction and direct
+/// `10^sh` polynomial in parallel with `sh·ln10`, testing unnormalized `(yh, yl)` directly.
 $(#[$a])*
 $(#[$i])*
 pub fn exp10_tiered(x: f64) -> Option<f64> {
-    let Some((zh, zl, sc)) = exp10_quick_parts(x) else { return tier2_exp10(x) };
-    let v = zh * sc;
-    let w = zl * $cf;
-    if zh + w == zh && w != 0.0 {
-        return Some(v);
+    let b = x.to_bits();
+    let ax = b & ABS;
+    if ax.wrapping_sub(LO_BITS) >= SPAN10 {
+        if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
+            return Some(1.0 + x);
+        }
+        return tier2_exp10(x);
+    }
+    if b << 16 == 0 && b.wrapping_sub(ONE_BITS) <= SPAN_EXACT10 {
+        let sh = 12 + ((b >> 52) - 1023);
+        if b << sh == 0 {
+            return None;
+        }
+    }
+    let tt = $ma(x, INV10, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL10_1, x);
+    let sh = $ma(kd, NL10_2, r1);
+    let sl = $ma(kd, NL10_2, r1 - sh);
+    let s2 = sh * sh;
+    let s4 = s2 * s2;
+    let pa = $ma(sh, E10_3, E10_2);
+    let pb = $ma(sh, E10_5, E10_4);
+    let q = $ma(s4, $ma(s2, E10_6, pb), s2 * pa);
+    let rh = sh * LN10H;
+    let rl = $ma(sh, LN10L, $ma(sl, LN10H, $lo(sh, LN10H, rh)));
+    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
+    let e = yh * $rho_ft;
+    let lo = yh + (yl - e);
+    if lo == yh + (yl + e) {
+        return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
     tier2_exp10(x)
 }
@@ -820,7 +965,7 @@ fn tier2(x: f64) -> Option<f64> {
     super::exp_nearest(x)
 }
 
-quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2);
+quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2; RHO_T_SSE2; RHO_FAM_T_SSE2);
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
 /// the OS saves; the boundary chooses it once at startup (`dispatch::fma`).
@@ -828,9 +973,10 @@ quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SS
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, RHO_DIR_FMA, INV, INV10, KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, NE0, NE1, NE2,
-        NEG37_BITS, NL1, NL2, ONE_BITS, SHIFT, SMALL_M1, SPAN, SPAN10, SPAN2, SPAN_EXACT10, SINH_POLY, HYP_BIG,
-        TANH_SPAN, TANH_POLY, T3, T5, T7, T9,
+        t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, E10_2, E10_3, E10_4, E10_5, E10_6, E2_2, E2_3,
+        E2_4, E2_5, E2_6, HYP_BIG, INV, INV10, KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, MIN_NORMAL, NE0,
+        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_FAM_T_FMA, RHO_M1_T, RHO_T_FMA,
+        SHIFT, SINH_POLY, SMALL_M1, SPAN, SPAN10, SPAN2, SPAN_EXACT10, T3, T5, T7, T9, TANH_POLY, TANH_SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
@@ -915,7 +1061,7 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; lo; lo; C_FMA; C_FAM_FMA; RHO_DIR_FMA
+        #[target_feature(enable = "fma")]; #[inline]; ma; lo; lo; C_FMA; C_FAM_FMA; RHO_DIR_FMA; RHO_T_FMA; RHO_FAM_T_FMA
     );
 }
 
