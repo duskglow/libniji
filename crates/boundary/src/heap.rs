@@ -1211,7 +1211,10 @@ fn calloc_zero_rest(addr: usize, len: usize) -> *mut core::ffi::c_void {
 #[inline(never)]
 fn calloc_general(k: usize, n: usize) -> *mut core::ffi::c_void {
     if DEBUG.active() {
-        return crate::ret::null(k.checked_mul(n).ok_or(Errno::ENOMEM).and_then(|t| debug_alloc(t, ALIGN, true)));
+        return crate::ret::null(match k.checked_mul(n) {
+            Some(t) => debug_alloc(t, ALIGN, true),
+            None => Err(Errno::ENOMEM),
+        });
     }
     let Some(total) = k.checked_mul(n) else {
         return crate::ret::null(Err(Errno::ENOMEM));
@@ -1401,10 +1404,17 @@ struct Caller {
 }
 
 impl Caller {
+    /// Keep the test inline so the capture and entry-point table stay out of start-up text.
+    #[inline(always)]
     fn new(f: u32) -> Caller {
         if f & malloc_debug::TRACE == 0 {
             return Caller { buf: None, len: 0 };
         }
+        Caller::capture()
+    }
+    #[cold]
+    #[inline(never)]
+    fn capture() -> Caller {
         let mut buf = [0; 256];
         let len = crate::backtrace::caller_text(&entry_points(), &mut buf);
         Caller { buf: Some(buf), len }
@@ -1417,7 +1427,7 @@ impl Caller {
 /// The functions that may stand between a C caller and the capture of its address: the entry
 /// points of the C family and the debugging paths below them.
 #[allow(clippy::as_conversions, clippy::fn_to_numeric_cast_any)] // a function's address is its pointer value
-fn entry_points() -> [usize; 29] {
+fn entry_points() -> [usize; 31] {
     use core::ffi::{c_int, c_void};
 
     use crate::native::heap as n;
@@ -1435,11 +1445,13 @@ fn entry_points() -> [usize; 29] {
     let alloc: fn(usize, usize, bool) -> KResult<usize> = debug_alloc;
     let release: fn(usize) -> Result<(), Misuse> = debug_free;
     let realloc: fn(usize, usize) -> Result<KResult<usize>, Misuse> = debug_realloc;
+    let capture: fn() -> Caller = Caller::capture;
     let mgen: fn(usize) -> *mut c_void = malloc_general;
+    let fgen: fn(usize) = free_general;
     let cgen: fn(usize, usize) -> *mut c_void = calloc_general;
     let rnull: fn(Alloc<'static>, usize) -> *mut c_void = realloc_null;
     let rgen: fn(Alloc<'static>, *mut c_void, usize) -> *mut c_void = realloc_general;
-    let mut out = [0usize; 29];
+    let mut out = [0usize; 31];
     let all = size
         .iter()
         .map(|&f| f as usize)
@@ -1452,7 +1464,9 @@ fn entry_points() -> [usize; 29] {
             alloc as usize,
             release as usize,
             realloc as usize,
+            capture as usize,
             mgen as usize,
+            fgen as usize,
             cgen as usize,
             rnull as usize,
             rgen as usize,
