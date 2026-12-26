@@ -485,8 +485,8 @@ impl Shell for ProcessShell {
 /// for a usual call), and where each ends. The result block is made from them in one go
 /// ([`place_block`]); dropped before that (a failure), there is nothing to free.
 struct Collected {
-    bytes: InlineVec<u8, 256>,
-    ends: InlineVec<usize, 16>,
+    bytes: InlineVec<u8, 128>,
+    ends: InlineVec<usize, 8>,
 }
 
 impl Collected {

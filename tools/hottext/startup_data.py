@@ -168,6 +168,23 @@ def pointer_targets(exe, secs, objs):
     return out
 
 
+def load_bss_starts(exe):
+    """`p_vaddr + p_filesz` of each LOAD segment whose file part ends mid-page before its BSS tail:
+    Linux's `load_elf_binary` (`padzero`) zeroes from that address to the page end during `execve`,
+    causing a kernel page fault there even when the process never touches the first `.bss` object.
+    The isolated probe (`SUBALIGN(65536)` on `.bss`) still catches any real access to that object."""
+    out = set()
+    for line in run(["readelf", "-lW", exe]).splitlines():
+        f = line.split()
+        if len(f) < 6 or f[0] != "LOAD":
+            continue
+        vaddr, filesz, memsz = int(f[2], 16), int(f[4], 16), int(f[5], 16)
+        end = vaddr + filesz
+        if memsz > filesz and filesz > 0 and (end & 0xfff) != 0:
+            out.add(end)
+    return out
+
+
 def fault_addrs(exe):
     perf, setarch = shutil.which("perf"), shutil.which("setarch")
     if not perf or not setarch:
@@ -239,7 +256,8 @@ def main():
         sys.exit(f"startup_data: NIJI_STARTUP_DATA_TRACE={skip}: want unset or skip")
     traced = set()
     if not skip:
-        traced = set(resolve(fault_addrs(exe), data, secs))
+        padzero = load_bss_starts(exe)
+        traced = set(resolve([a for a in fault_addrs(exe) if a not in padzero], data, secs))
         iso_data, _ = symbols(iso)
         traced |= set(resolve(fault_addrs(iso), iso_data, sections(iso), writable_only=True))
     extra = sorted(traced - set(decl) - own)

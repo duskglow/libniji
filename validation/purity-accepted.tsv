@@ -60,15 +60,12 @@ crates/boundary/src/posix/s04_strings.rs	strcasecmp	kw:let	1
 crates/boundary/src/posix/s04_strings.rs	strcasecmp	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	strcoll	kw:let	1
 crates/boundary/src/posix/s04_strings.rs	strcoll_l	kw:let	1
-crates/boundary/src/posix/s04_strings.rs	strcspn	kw:mut	4
 crates/boundary/src/posix/s04_strings.rs	strncasecmp	kw:let	1
 crates/boundary/src/posix/s04_strings.rs	strncasecmp	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	strndup	kw:else	1
 crates/boundary/src/posix/s04_strings.rs	strndup	kw:if	1
 crates/boundary/src/posix/s04_strings.rs	strndup	op:==	1
-crates/boundary/src/posix/s04_strings.rs	strpbrk	kw:mut	4
 crates/boundary/src/posix/s04_strings.rs	strsep	kw:mut	2
-crates/boundary/src/posix/s04_strings.rs	strspn	kw:mut	4
 crates/boundary/src/posix/s04_strings.rs	strtok	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	strtok_r	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	strverscmp	kw:mut	4
@@ -151,7 +148,6 @@ crates/boundary/src/posix/s08_numeric.rs	__wcstoull_internal	kw:mut	2
 crates/boundary/src/posix/s08_numeric.rs	__wcstoull_internal	kw:return	1
 crates/boundary/src/posix/s08_numeric.rs	__wcstoull_internal	op:!=	1
 crates/boundary/src/posix/s08_numeric.rs	__wcstoull_l	kw:mut	1
-crates/boundary/src/posix/s08_numeric.rs	a64l	kw:mut	2
 crates/boundary/src/posix/s08_numeric.rs	atof	kw:mut	1
 crates/boundary/src/posix/s08_numeric.rs	atoi	kw:mut	1
 crates/boundary/src/posix/s08_numeric.rs	atol	kw:mut	1

@@ -448,3 +448,54 @@ fn casecmp_keeps_the_error_and_zero_bound_behaviour() {
     }
     selftest::set_scan_avx2(false);
 }
+
+#[test]
+fn casecmp_pageend_16byte_transition_into_long_body() {
+    // Clauses: s4_3_c_1: strings starting near a page end (4033..=4095, including 4080) paired
+    // with page-aligned and near-end strings spanning into a second page, across diffs inside
+    // [0..16), at 16, and deep in the 64-byte loop.
+    let _g = level();
+    let ra = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
+    let rb = CSys.mmap(0, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, None, 0).unwrap();
+    let (ba, bb) = (ra.addr(), rb.addr());
+    let mut ma = vec![0u8; 2 * PAGE];
+    let mut mb = vec![0u8; 2 * PAGE];
+    for kernel in paths() {
+        assert!(selftest::set_casecmp_kernel(kernel));
+        for &oa in &[4033usize, 4064, 4079, 4080, 4081, 4095] {
+            for &ob in &[0usize, 1, 16, 4080, 4095] {
+                for &len in &[1usize, 15, 16, 17, 48, 49, 256, 300] {
+                    ma.fill(0);
+                    mb.fill(0);
+                    for i in 0..len {
+                        let ch = b'a' + (i % 26) as u8;
+                        ma[oa + i] = ch;
+                        mb[ob + i] = if i % 2 == 0 { ch.to_ascii_uppercase() } else { ch };
+                    }
+                    s::memcpy(ba as *mut c_void, ma.as_ptr().cast(), 2 * PAGE);
+                    s::memcpy(bb as *mut c_void, mb.as_ptr().cast(), 2 * PAGE);
+                    check(ba + oa, &ma[oa..], bb + ob, &mb[ob..], None, &|| format!("eq k={kernel} oa={oa} ob={ob} len={len}"));
+                    for &n in &[1usize, 15, 16, 17, 47, 48, 49, 256] {
+                        check(ba + oa, &ma[oa..], bb + ob, &mb[ob..], Some(n), &|| format!("eq n={n} k={kernel} oa={oa} ob={ob} len={len}"));
+                    }
+                    // Plant a difference near the start, at 15, at 16, and at the end.
+                    for d in [0usize, 15, 16, len - 1] {
+                        if d < len {
+                            let orig = mb[ob + d];
+                            mb[ob + d] = b'!';
+                            s::memcpy((bb + ob + d) as *mut c_void, (&raw const mb[ob + d]).cast(), 1);
+                            check(ba + oa, &ma[oa..], bb + ob, &mb[ob..], None, &|| format!("diff@{d} k={kernel} oa={oa} ob={ob} len={len}"));
+                            check(ba + oa, &ma[oa..], bb + ob, &mb[ob..], Some(d + 1), &|| format!("diff@{d} bound k={kernel} oa={oa} ob={ob}"));
+                            check(ba + oa, &ma[oa..], bb + ob, &mb[ob..], Some(d), &|| format!("before diff@{d} k={kernel} oa={oa} ob={ob}"));
+                            mb[ob + d] = orig;
+                            s::memcpy((bb + ob + d) as *mut c_void, (&raw const orig).cast(), 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    selftest::set_scan_avx2(false);
+    CSys.munmap(rb).unwrap();
+    CSys.munmap(ra).unwrap();
+}

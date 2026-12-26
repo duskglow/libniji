@@ -188,6 +188,14 @@ pub(crate) fn direct_close(fd: i32) -> i32 {
     unsafe { ffi::niji_machine_close(fd) }
 }
 
+/// `time` through its direct entry (machine/vdso.S).
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+pub(crate) fn direct_time(t: Option<&mut i64>) -> i64 {
+    // UNSAFE(extern) SAFETY: `t` is `None` (NULL) or a valid mutable reference to an `i64`.
+    unsafe { ffi::niji_machine_time(om(t)) }
+}
+
 /// Mark asynchronous I/O as started (before its first request or internal descriptor): from
 /// then on the direct `close` takes the Rust path (`crate::aio::closing`).
 pub(crate) fn mark_aio_used() {
@@ -508,12 +516,17 @@ fn vdso_ready(which: usize) -> usize {
 // Fixed boundary for its start-up/fork hot-text key (off the hot paths: the call is free).
 #[inline(never)]
 #[cold]
+// UNSAFE(extern): publishes the resolved vDSO `time` pointer to the assembly direct entry.
+#[allow(unsafe_code)]
 fn vdso_resolve(which: usize) -> Option<usize> {
     if VDSO_STATE.load(Ordering::Acquire) == 0 {
         let fns = resolve_vdso(sysinfo_ehdr());
         for (slot, v) in VDSO_FNS.iter().zip(fns) {
             slot.store(v, Ordering::Relaxed);
         }
+        let time_fn = fns.get(V_TIME).copied().unwrap_or(0);
+        // UNSAFE(extern) SAFETY: `time_fn` is 0 or the kernel vDSO `time(time_t *)` address.
+        unsafe { ffi::niji_machine_set_vdso_time(time_fn) };
         VDSO_STATE.store(1, Ordering::Release);
     }
     VDSO_FNS.get(which).map(|a| a.load(Ordering::Relaxed)).filter(|&a| a != 0)

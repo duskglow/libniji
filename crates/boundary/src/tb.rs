@@ -848,6 +848,30 @@ pub(crate) fn window_set_byte(addr: usize, b: u8) {
     }
 }
 
+/// Scoped slices over `[p, p + len)` of an open published read window and `[dst, dst + room)`
+/// of a caller's `getdelim` buffer (D-12.19).
+/// Crate-private contract: `[p, p + len)` is an open published read window (`0 < len <= isize::MAX`),
+/// `[dst, dst + room)` is a non-NULL caller line buffer (`2 <= room <= isize::MAX`), and the
+/// regions do not overlap.
+#[inline(always)]
+// UNSAFE(slice): views a trusted published read window and caller line buffer as scoped slices.
+#[allow(unsafe_code)]
+pub(crate) fn with_delim_window<R>(
+    p: usize,
+    len: usize,
+    dst: *mut u8,
+    room: usize,
+    f: impl FnOnce(&[u8], &mut [u8]) -> R,
+) -> R {
+    // UNSAFE(slice) SAFETY: `[p, p + len)` is readable stream buffer memory from an open
+    // published read window (`0 < len <= isize::MAX`), immutable for the duration of `f`.
+    let src = unsafe { core::slice::from_raw_parts(core::ptr::with_exposed_provenance::<u8>(p), len) };
+    // UNSAFE(slice) SAFETY: `[dst, dst + room)` is writable caller line buffer memory
+    // (`2 <= room <= isize::MAX`), distinct from the stream's internal buffer and exclusive for `f`.
+    let out = unsafe { core::slice::from_raw_parts_mut(dst, room) };
+    f(src, out)
+}
+
 /// A directory-stream or `fts` slot (§13.2, §13.3), bounded to `_scope`. Crate-private contract:
 /// `addr` is a non-NULL slot address `crate::dirtree` leaked. Shared access only.
 pub(crate) fn dir_slot_at<'a, T>(_scope: &'a crate::conv::Scope<'_>, addr: usize) -> Option<&'a T> {

@@ -115,16 +115,30 @@ pub fn l64a(n: i64, out: &mut [u8; 6]) -> usize {
     len
 }
 
-/// The value of `u` in [`RADIX64`]: `./`, digits, upper case, lower case are runs of it.
+/// Byte-to-digit table for [`RADIX64`]: 0..=63 for valid digits, -1 for every other byte
+/// (including NUL, so callers stop on `< 0` without a separate terminator test).
+#[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions)]
+const A64L_TABLE: [i8; 256] = {
+    let mut t = [-1i8; 256];
+    let mut i = 0usize;
+    while i < RADIX64.len() {
+        t[RADIX64[i] as usize] = i as i8;
+        i += 1;
+    }
+    t
+};
+
+/// Radix-64 digit value (`0..=63`) of byte `b` in [`RADIX64`], or `-1` when invalid (including 0).
+#[inline(always)]
+pub fn a64l_digit(b: u8) -> i8 {
+    A64L_TABLE.get(usize::from(b)).copied().unwrap_or(-1)
+}
+
+/// The value of `u` in [`RADIX64`]: one table lookup for bytes, `None` outside the alphabet.
 #[inline(always)]
 fn radix64_value(u: u32) -> Option<u32> {
-    let d = match u {
-        0x2e..=0x39 => u.wrapping_sub(0x2e),
-        0x41..=0x5a => u.wrapping_sub(0x41 - 12),
-        0x61..=0x7a => u.wrapping_sub(0x61 - 38),
-        _ => return None,
-    };
-    Some(d)
+    let b = u8::try_from(u).ok()?;
+    u32::try_from(a64l_digit(b)).ok()
 }
 
 /// `a64l`: the value of up to six radix-64 digits (least significant first) at the cursor,
@@ -138,4 +152,37 @@ pub fn a64l<C: Source + ?Sized>(c: &mut C) -> i64 {
         v |= d.wrapping_shl(shift);
     }
     i64::from(i32::from_le_bytes(v.to_le_bytes()))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::as_conversions)]
+mod tests {
+    use super::*;
+    use crate::text::Known;
+
+    #[test]
+    fn a64l_table_decodes_full_alphabet_stops_at_invalid_and_caps_at_six() {
+        // Clauses: s8_10_c_0 (POSIX a64l/l64a alphabet, 6-char cap, invalid stop, 32-bit sign extension).
+        for (i, &ch) in RADIX64.iter().enumerate() {
+            assert_eq!(a64l_digit(ch), i as i8, "digit {i} ({ch:#x})");
+            assert_eq!(a64l(&mut Known::new(&[ch][..])), i as i64);
+        }
+        for b in 0u8..=255 {
+            if !RADIX64.contains(&b) {
+                assert_eq!(a64l_digit(b), -1, "non-alphabet byte {b:#x}");
+            }
+        }
+        assert_eq!(a64l(&mut Known::new(&b""[..])), 0);
+        assert_eq!(a64l(&mut Known::new(&b"!zzz"[..])), 0);
+        assert_eq!(a64l(&mut Known::new(&b"/!zzz"[..])), 1);
+        // 7th character is ignored.
+        assert_eq!(a64l(&mut Known::new(&b"zzzzzz1"[..])), a64l(&mut Known::new(&b"zzzzzz"[..])));
+        // Bit 31 set sign-extends to negative i64; round-trip with l64a.
+        for val in [0i64, 1, 63, 64, 0x1234_5678, i64::from(i32::MAX), i64::from(i32::MIN), -1, -42] {
+            let mut buf = [0u8; 6];
+            let n = l64a(val, &mut buf);
+            assert_eq!(a64l(&mut Known::new(&buf[..n])), val, "round-trip {val}");
+        }
+        assert_eq!(radix64_value(0x100), None);
+    }
 }

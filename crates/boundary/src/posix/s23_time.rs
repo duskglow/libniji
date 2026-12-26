@@ -51,14 +51,20 @@ pub extern "C" fn clock_getcpuclockid(pid: c_int, id: Option<&mut c_int>) -> c_i
     ret::errnum_store(id, clock_compat::clock_getcpuclockid(&CSys, pid))
 }}
 
-export! { "GLIBC_2.2.5";
+export! { asm "GLIBC_2.2.5";
 pub extern "C" fn time(t: Option<&mut i64>) -> i64 {
-    // A resolved vDSO `time` stores into `t` itself: the call is a tail jump into it, no frame.
-    CSys.vdso_time_ready(t).unwrap_or_else(time_slow)
+    // Direct entry in machine/vdso.S (D-23.16): tail-jumps straight into the resolved vDSO `time`.
+    sys::direct_time(t)
 }}
 
-/// `time` before its vDSO slot is resolved (the first call), or on a kernel without a vDSO `time`:
-/// out of line, so the per-call path above needs no frame.
+export! { local "niji_hot_time_slow";
+/// `time` before its vDSO slot is resolved (the first call), or on a kernel without a vDSO `time`,
+/// reached by name from the direct entry `time` (machine/vdso.S).
+pub extern "C" fn hot_time_slow(t: Option<&mut i64>) -> i64 {
+    time_slow(t)
+}}
+
+/// Resolve the vDSO `time` slot and call it, or fall back to the clock syscall.
 #[cold]
 #[inline(never)]
 fn time_slow(mut t: Option<&mut i64>) -> i64 {

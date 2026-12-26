@@ -59,6 +59,8 @@ long niji_machine_vcall2(uintptr_t fn, long a, void *b);
 long niji_machine_vcall3(uintptr_t fn, void *a, void *b, void *c);
 long niji_machine_vtail1(void *a, uintptr_t fn);
 long niji_machine_vtail2(void *a, void *b, uintptr_t fn);
+long niji_machine_time(void *t);
+void niji_machine_set_vdso_time(uintptr_t fn);
 void niji_machine_restorer(void);
 /* Scanners and ERMS copies (D-4.14; src/machine/scan.S). */
 void niji_machine_set_scan_level(uint32_t level);

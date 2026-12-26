@@ -541,19 +541,19 @@ pub extern "C" fn __strcasestr(h: *const c_char, n: *const c_char) -> *mut c_cha
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strspn(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::must(unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::span(&mut t, bytes::ByteSet::read(&mut u).predicate()))))
+    ret::must(unsafe { strz::span_in(s, set) })
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strcspn(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::must(unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::span(&mut t, bytes::ByteSet::read(&mut u).absent()))))
+    ret::must(unsafe { strz::cspan_in(s, set) })
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strpbrk(s: *const c_char, set: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::found(s, unsafe { strz::byte_text(s) }.and_then(|mut t| unsafe { strz::byte_text(set) }.map(|mut u| text::find_where(&mut t, bytes::ByteSet::read(&mut u).predicate()))))
+    ret::found(s, unsafe { strz::pbrk_in(s, set) })
 }}
 
 export! { "GLIBC_2.2.5";
