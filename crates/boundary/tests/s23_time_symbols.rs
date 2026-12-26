@@ -1686,3 +1686,16 @@ fn child_report(o: &std::process::Output) -> String {
     };
     format!("exit {:?}\n--- stdout ---\n{}\n--- stderr ---\n{}", o.status, tail(&o.stdout), tail(&o.stderr))
 }
+
+#[test]
+fn time_direct_entry_matches_repeated_calls_with_and_without_store() {
+    // Clauses: s23_1_c_0 (D-23.16: direct asm `time` entry resolves vDSO on first call and
+    // tail-jumps on subsequent calls, both with NULL and with a store pointer).
+    let a = s::time(None);
+    let mut stored = -1i64;
+    let b = s::time(Some(&mut stored));
+    assert_eq!(b, stored, "time(t) stores its return value into *t");
+    let c = s::time(None);
+    assert!(a > 1_500_000_000 && b >= a && c >= b && c - a <= 5, "monotonic seconds: a={a} b={b} c={c}");
+    assert!((b as f64 - now()).abs() < 2.0, "matches system clock: {b}");
+}

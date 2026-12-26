@@ -2482,6 +2482,307 @@ fn check_answer(p: *const u8, r: *const u8, want: Option<usize>) {
     }
 }
 
+/// `a64l`: decode up to 6 radix-64 digits directly from C string `p`, stopping at the first byte
+/// outside the alphabet (including NUL, never reading past it). `Err(EFAULT)` for NULL.
+///
+/// # Safety
+/// `p` is NULL or points to a readable NUL-terminated string.
+#[inline]
+// UNSAFE(slice): reads at most 6 bytes of the caller's C string up to the first non-digit or NUL.
+#[allow(unsafe_code)]
+pub unsafe fn a64l_read(p: *const i8) -> KResult<i64> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    let base = p.cast::<u8>();
+    let mut v = 0u32;
+    let mut i = 0usize;
+    let mut shift = 0u32;
+    while i < 6 {
+        // UNSAFE(slice) SAFETY: `p` is non-NULL and NUL-terminated; no prior byte was NUL.
+        let b = unsafe { base.wrapping_add(i).read() };
+        let Ok(d) = u32::try_from(niji::num::a64l_digit(b)) else {
+            break;
+        };
+        v |= d.wrapping_shl(shift);
+        i = i.wrapping_add(1);
+        shift = shift.wrapping_add(6);
+    }
+    Ok(i64::from(i32::from_le_bytes(v.to_le_bytes())))
+}
+
+/// `strspn`: leading span of `s` consisting of bytes in `set`, without reading past the first
+/// mismatching byte or NUL. Short sets (0..=3 bytes) scan inline with no table; 4+ bytes use
+/// [`span_table`] out of line so the common short-set path stays frameless.
+///
+/// # Safety
+/// `s` and `set` are NULL (returns `Err(EFAULT)`) or readable NUL-terminated strings.
+#[inline]
+// UNSAFE(slice): reads bytes of NUL-terminated C strings `s` and `set` up to mismatch or NUL.
+#[allow(unsafe_code)]
+pub unsafe fn span_in(s: *const i8, set: *const i8) -> KResult<usize> {
+    if s.is_null() || set.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    let sp = s.cast::<u8>();
+    let tp = set.cast::<u8>();
+    // UNSAFE(slice) SAFETY: `set` is non-NULL and NUL-terminated.
+    let c0 = unsafe { tp.read() };
+    if c0 == 0 {
+        return Ok(0);
+    }
+    // UNSAFE(slice) SAFETY: `c0 != 0`, so `tp + 1` lies within `set`.
+    let c1 = unsafe { tp.wrapping_add(1).read() };
+    if c1 == 0 {
+        let mut i = 0usize;
+        // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; `c0 != 0`, so equal bytes are non-NUL.
+        while unsafe { sp.wrapping_add(i).read() } == c0 {
+            i = i.wrapping_add(1);
+        }
+        return Ok(i);
+    }
+    // UNSAFE(slice) SAFETY: `c1 != 0`, so `tp + 2` lies within `set`.
+    let c2 = unsafe { tp.wrapping_add(2).read() };
+    if c2 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; prior bytes matched non-NUL `c0` or `c1`.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b != c0 && b != c1 {
+                return Ok(i);
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `c2 != 0`, so `tp + 3` lies within `set`.
+    let c3 = unsafe { tp.wrapping_add(3).read() };
+    if c3 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; prior bytes matched non-NUL `c0..=c2`.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b != c0 && b != c1 && b != c2 {
+                return Ok(i);
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `s` and `set` are non-NULL NUL-terminated strings and `c0..=c3` are non-NUL.
+    Ok(unsafe { span_table(sp, tp, c0, c1, c2, c3) })
+}
+
+/// [`span_in`] for a `set` of 4+ bytes: 256-byte membership table with `table[0] == 0`.
+///
+/// # Safety
+/// `sp` and `tp` are non-NULL NUL-terminated strings and bytes `0..4` of `tp` are `c0..=c3` (all non-NUL).
+#[inline(never)]
+// UNSAFE(slice): scans NUL-terminated C strings `sp` and `tp`.
+#[allow(unsafe_code)]
+unsafe fn span_table(sp: *const u8, tp: *const u8, c0: u8, c1: u8, c2: u8, c3: u8) -> usize {
+    let mut table = [0u8; 256];
+    if let Some(slot) = table.get_mut(usize::from(c0)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c1)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c2)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c3)) {
+        *slot = 1;
+    }
+    let mut j = 4usize;
+    loop {
+        // UNSAFE(slice) SAFETY: `tp` is NUL-terminated; no prior byte was NUL.
+        let c = unsafe { tp.wrapping_add(j).read() };
+        if c == 0 {
+            break;
+        }
+        if let Some(slot) = table.get_mut(usize::from(c)) {
+            *slot = 1;
+        }
+        j = j.wrapping_add(1);
+    }
+    let mut i = 0usize;
+    loop {
+        // UNSAFE(slice) SAFETY: `sp` is NUL-terminated; `table[0] == 0` stops before reading past NUL.
+        let b = unsafe { sp.wrapping_add(i).read() };
+        if table.get(usize::from(b)).copied().unwrap_or(0) == 0 {
+            return i;
+        }
+        i = i.wrapping_add(1);
+    }
+}
+
+/// `strcspn`: leading span of `s` consisting of bytes not in `set`. Empty `set` uses `strlen`;
+/// 1-byte `set` uses `strchrnul`; 2..=3-byte sets scan inline; 4+ bytes use [`cspan_table`].
+///
+/// # Safety
+/// `s` and `set` are NULL (returns `Err(EFAULT)`) or readable NUL-terminated strings.
+#[inline]
+// UNSAFE(slice): reads bytes of NUL-terminated C strings `s` and `set` up to match or NUL.
+#[allow(unsafe_code)]
+pub unsafe fn cspan_in(s: *const i8, set: *const i8) -> KResult<usize> {
+    if s.is_null() || set.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    let sp = s.cast::<u8>();
+    let tp = set.cast::<u8>();
+    // UNSAFE(slice) SAFETY: `set` is non-NULL and NUL-terminated.
+    let c0 = unsafe { tp.read() };
+    if c0 == 0 {
+        // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated.
+        return Ok(unsafe { len(s) });
+    }
+    // UNSAFE(slice) SAFETY: `c0 != 0`, so `tp + 1` lies within `set`.
+    let c1 = unsafe { tp.wrapping_add(1).read() };
+    if c1 == 0 {
+        // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated.
+        let end = unsafe { chr_or_end(s, i32::from(c0)) };
+        return Ok(end.addr().wrapping_sub(sp.addr()));
+    }
+    // UNSAFE(slice) SAFETY: `c1 != 0`, so `tp + 2` lies within `set`.
+    let c2 = unsafe { tp.wrapping_add(2).read() };
+    if c2 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; no prior byte was NUL.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b == 0 || b == c0 || b == c1 {
+                return Ok(i);
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `c2 != 0`, so `tp + 3` lies within `set`.
+    let c3 = unsafe { tp.wrapping_add(3).read() };
+    if c3 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; no prior byte was NUL.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b == 0 || b == c0 || b == c1 || b == c2 {
+                return Ok(i);
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `s` and `set` are non-NULL NUL-terminated strings and `c0..=c3` are non-NUL.
+    Ok(unsafe { cspan_table(sp, tp, c0, c1, c2, c3) })
+}
+
+/// [`cspan_in`] / [`pbrk_in`] for a `set` of 4+ bytes: 256-byte stop table with `table[0] == 1`.
+///
+/// # Safety
+/// `sp` and `tp` are non-NULL NUL-terminated strings and bytes `0..4` of `tp` are `c0..=c3` (all non-NUL).
+#[inline(never)]
+// UNSAFE(slice): scans NUL-terminated C strings `sp` and `tp`.
+#[allow(unsafe_code)]
+unsafe fn cspan_table(sp: *const u8, tp: *const u8, c0: u8, c1: u8, c2: u8, c3: u8) -> usize {
+    let mut table = [0u8; 256];
+    if let Some(slot) = table.get_mut(0) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c0)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c1)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c2)) {
+        *slot = 1;
+    }
+    if let Some(slot) = table.get_mut(usize::from(c3)) {
+        *slot = 1;
+    }
+    let mut j = 4usize;
+    loop {
+        // UNSAFE(slice) SAFETY: `tp` is NUL-terminated; no prior byte was NUL.
+        let c = unsafe { tp.wrapping_add(j).read() };
+        if c == 0 {
+            break;
+        }
+        if let Some(slot) = table.get_mut(usize::from(c)) {
+            *slot = 1;
+        }
+        j = j.wrapping_add(1);
+    }
+    let mut i = 0usize;
+    loop {
+        // UNSAFE(slice) SAFETY: `sp` is NUL-terminated; `table[0] == 1` stops before reading past NUL.
+        let b = unsafe { sp.wrapping_add(i).read() };
+        if table.get(usize::from(b)).copied().unwrap_or(1) != 0 {
+            return i;
+        }
+        i = i.wrapping_add(1);
+    }
+}
+
+/// `strpbrk`: index of the first byte of `s` that occurs in `set`, or `None`.
+///
+/// # Safety
+/// `s` and `set` are NULL (returns `Err(EFAULT)`) or readable NUL-terminated strings.
+#[inline]
+// UNSAFE(slice): reads bytes of NUL-terminated C strings `s` and `set` up to match or NUL.
+#[allow(unsafe_code)]
+pub unsafe fn pbrk_in(s: *const i8, set: *const i8) -> KResult<Option<usize>> {
+    if s.is_null() || set.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    let sp = s.cast::<u8>();
+    let tp = set.cast::<u8>();
+    // UNSAFE(slice) SAFETY: `set` is non-NULL and NUL-terminated.
+    let c0 = unsafe { tp.read() };
+    if c0 == 0 {
+        return Ok(None);
+    }
+    // UNSAFE(slice) SAFETY: `c0 != 0`, so `tp + 1` lies within `set`.
+    let c1 = unsafe { tp.wrapping_add(1).read() };
+    if c1 == 0 {
+        // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated.
+        let found = unsafe { chr(s, i32::from(c0)) };
+        return Ok((!found.is_null()).then(|| found.addr().wrapping_sub(sp.addr())));
+    }
+    // UNSAFE(slice) SAFETY: `c1 != 0`, so `tp + 2` lies within `set`.
+    let c2 = unsafe { tp.wrapping_add(2).read() };
+    if c2 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; no prior byte was NUL.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b == 0 {
+                return Ok(None);
+            }
+            if b == c0 || b == c1 {
+                return Ok(Some(i));
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `c2 != 0`, so `tp + 3` lies within `set`.
+    let c3 = unsafe { tp.wrapping_add(3).read() };
+    if c3 == 0 {
+        let mut i = 0usize;
+        loop {
+            // UNSAFE(slice) SAFETY: `s` is non-NULL and NUL-terminated; no prior byte was NUL.
+            let b = unsafe { sp.wrapping_add(i).read() };
+            if b == 0 {
+                return Ok(None);
+            }
+            if b == c0 || b == c1 || b == c2 {
+                return Ok(Some(i));
+            }
+            i = i.wrapping_add(1);
+        }
+    }
+    // UNSAFE(slice) SAFETY: `s` and `set` are non-NULL NUL-terminated strings and `c0..=c3` are non-NUL.
+    let i = unsafe { cspan_table(sp, tp, c0, c1, c2, c3) };
+    // UNSAFE(slice) SAFETY: `i` is the stop index inside `s` (at most the NUL terminator).
+    let b = unsafe { sp.wrapping_add(i).read() };
+    Ok((b != 0).then_some(i))
+}
+
 /// Portable word-at-a-time (SWAR) versions of the `machine/scan.S` scanners (A-8):
 /// the build uses them on a target without tuned kernels, and the
 /// test-only feature `portable-scan` forces them on x86_64 (`crate::ffi` takes these in place
@@ -2995,5 +3296,68 @@ mod tests {
         assert_eq!(wchunks.next(5).unwrap(), &[30, 40]);
         wchunks.take(2);
         assert_eq!(wchunks.next(2).unwrap(), &[]);
+    }
+
+    #[test]
+    // UNSAFE(slice): passes live NUL-terminated buffers and NULL to `span_in`/`cspan_in`/`pbrk_in`/`a64l_read`.
+    #[allow(unsafe_code)]
+    fn span_cspan_pbrk_and_a64l_read_handle_all_needle_sizes_high_bytes_and_null() {
+        // Clauses: s4_7_c_0, s8_10_c_0 (strspn/strcspn/strpbrk across 0/1/2/3/4+ sets and a64l_read).
+        let empty = b"\0";
+        // NULL checks.
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert_eq!(unsafe { span_in(core::ptr::null(), empty.as_ptr().cast()) }, Err(Errno::EFAULT));
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert_eq!(unsafe { span_in(empty.as_ptr().cast(), core::ptr::null()) }, Err(Errno::EFAULT));
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert_eq!(unsafe { cspan_in(core::ptr::null(), empty.as_ptr().cast()) }, Err(Errno::EFAULT));
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert_eq!(unsafe { pbrk_in(empty.as_ptr().cast(), core::ptr::null()) }, Err(Errno::EFAULT));
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert_eq!(unsafe { a64l_read(core::ptr::null()) }, Err(Errno::EFAULT));
+
+        let hay = b"aaabbc\x80\xffxyz\0";
+        let sets: &[&[u8]] = &[
+            b"\0",
+            b"a\0",
+            b"ab\0",
+            b"abc\0",
+            b"abcd\0",
+            b"abc\x80\xff\0",
+            b"z\0",
+            b"xy\0",
+            b"xyz\0",
+            b"wxyz\0",
+            b"\xff\x80zy\0",
+        ];
+        for &set in sets {
+            let h = &hay[..hay.len() - 1];
+            let s_bytes = &set[..set.len() - 1];
+            let want_span = h.iter().take_while(|b| s_bytes.contains(b)).count();
+            let want_cspan = h.iter().take_while(|b| !s_bytes.contains(b)).count();
+            let want_pbrk = h.iter().position(|b| s_bytes.contains(b));
+            // UNSAFE(slice) SAFETY: `hay` and `set` are NUL-terminated.
+            assert_eq!(unsafe { span_in(hay.as_ptr().cast(), set.as_ptr().cast()) }, Ok(want_span), "span {set:?}");
+            // UNSAFE(slice) SAFETY: `hay` and `set` are NUL-terminated.
+            assert_eq!(unsafe { cspan_in(hay.as_ptr().cast(), set.as_ptr().cast()) }, Ok(want_cspan), "cspan {set:?}");
+            // UNSAFE(slice) SAFETY: `hay` and `set` are NUL-terminated.
+            assert_eq!(unsafe { pbrk_in(hay.as_ptr().cast(), set.as_ptr().cast()) }, Ok(want_pbrk), "pbrk {set:?}");
+        }
+
+        // a64l_read: empty, invalid stop, 6-char cap, high-bit sign extension.
+        for (input, want) in [
+            (&b"\0"[..], 0i64),
+            (b"!\0", 0),
+            (b"/!\0", 1),
+            (b"z\x80\0", 63),
+            (b"......\0", 0),
+            (b"zzzzz/\0", 0x7fff_ffff_i64),
+            (b".....0\0", i64::from(i32::MIN)),
+            (b"zzzzz1\0", -1i64),
+            (b"zzzzz1999\0", -1i64),
+        ] {
+            // UNSAFE(slice) SAFETY: `input` is NUL-terminated.
+            assert_eq!(unsafe { a64l_read(input.as_ptr().cast()) }, Ok(want), "a64l {input:?}");
+        }
     }
 }

@@ -174,6 +174,21 @@ enum Form {
     Op { op: Op, colon: bool, word: Range },
 }
 
+/// Full specification for a non-plain or special parameter expansion (`${x:-word}`, `$#`, `$@`,
+/// etc.), stored out-of-line in `Parser::params` so `Seg` stays 24 bytes.
+#[derive(Clone, Copy, Debug)]
+struct ParamSpec {
+    name: Name,
+    form: Form,
+    quoted: bool,
+}
+
+impl Default for ParamSpec {
+    fn default() -> ParamSpec {
+        ParamSpec { name: Name::Count, form: Form::Plain, quoted: false }
+    }
+}
+
 /// Plain data (`Copy`): nested words are ranges of the arena, a command's text a range of the
 /// input or of the parser's text, so that a call's segments live in inline buffers.
 #[derive(Clone, Copy, Debug)]
@@ -183,8 +198,10 @@ enum Seg {
     Text { at: Span, quoted: bool, input: bool },
     /// A tilde prefix (the user name's range in the input, empty for `~`).
     Tilde(Span),
-    /// A parameter expansion; `quoted` inside double quotes.
-    Param { name: Name, form: Form, quoted: bool },
+    /// Plain variable expansion (`$NAME` or `${NAME}`); `quoted` inside double quotes.
+    ParamVar { name: Span, quoted: bool },
+    /// Non-plain or special parameter expansion: index into `Parser::params`.
+    ParamSpec(usize),
     /// A command substitution (the command text).
     Cmd { at: Span, input: bool, quoted: bool },
     /// An arithmetic expansion (its text, expanded as inside double quotes).
@@ -198,7 +215,7 @@ impl Default for Seg {
 }
 
 /// A word list under construction: inline for a usual text.
-type Segs = InlineVec<Seg, 12>;
+type Segs = InlineVec<Seg, 8>;
 
 /// A context the parser is inside (one per open `"..."`, `${name<op>word}` or arithmetic
 /// expansion), on [`Parser::frames`]: nesting is a stack on the heap, not recursion, so it is
@@ -221,24 +238,23 @@ struct Parser<'a> {
     s: &'a [u8],
     i: usize,
     nocmd: bool,
-    /// The contexts open inside the current word, innermost last. This stack, `nest` and
-    /// `arena` are made on first use: most texts open no `${...}` word or arithmetic text, and
-    /// initializing their inline storage upfront would add cost to every call.
+    /// The contexts open inside the current word, innermost last. This stack, `nest`, `text`,
+    /// `arena` and `params` are made on first use so common inputs avoid initializing them.
     frames: LazyInlineVec<Frame, 2>,
     /// The segments of the open `${...}` words and arithmetic texts, each frame's from its
     /// `first`: moved to `arena` when the frame closes.
     nest: LazyInlineVec<Seg, 4>,
-    /// The words' text, every `Seg::Text` a range of it: one buffer for the whole call (inline
-    /// for a usual text: no allocation). Each word starts with a separator byte, so that no
-    /// range of an earlier word reaches the current word's `floor`.
-    text: InlineVec<u8, 128>,
-    /// Where the current word's text starts in `text`: [`push_text`] never extends a segment
-    /// that starts before it (one of an earlier word in the flat segment list).
-    floor: usize,
+    /// Synthesized text buffer (escapes, backquotes, brace words): lazy so inputs referencing
+    /// slices of `s` directly never initialize it.
+    text: LazyInlineVec<u8, 128>,
+    /// Index in `segs` where the current word started, preventing cross-word segment merges.
+    word_seg_start: usize,
     /// Where each word's segments end in the list [`Parser::words`] returns.
-    ends: InlineVec<usize, 16>,
+    ends: InlineVec<usize, 8>,
     /// The segments of nested words (`${x:-word}`, `$((expr))`), each stored when complete.
     arena: LazyInlineVec<Seg, 4>,
+    /// Out-of-line specs for non-plain or special parameter expansions.
+    params: LazyInlineVec<ParamSpec, 4>,
 }
 
 fn is_name_start(b: u8) -> bool {
@@ -249,42 +265,39 @@ fn is_name(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// Append `b` to the text of `segs`: to its last segment when that is text quoted alike and of
-/// the current word (it starts at or after `floor`; a segment that does not end the buffer is
-/// first copied to its end) and of the current context (at or after `first` in `segs`), else
-/// as a new segment.
-fn push_text<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, text: &mut InlineVec<u8, 128>, floor: usize, b: &[u8], quoted: bool) -> Wr<()> {
-    // With `first` 0 (a word's own list) any last segment is ours: no length read.
-    let ours = first == 0 || segs.len() > first;
-    if let Some(Seg::Text { at, quoted: q, input: false }) = segs.as_mut_slice().last_mut()
-        && ours && *q == quoted && at.0 >= floor {
-            if at.1 != text.len() {
-                let start = text.len();
+/// Append `b` to the text of `segs`: to its last segment when that is text quoted alike and
+/// belongs to the current word/context (`segs.len() > first`), else as a new segment.
+fn push_text<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, text: &mut LazyInlineVec<u8, 128>, b: &[u8], quoted: bool) -> Wr<()> {
+    if segs.len() > first
+        && let Some(Seg::Text { at, quoted: q, input: false }) = segs.as_mut_slice().last_mut()
+        && *q == quoted {
+            let tv = text.force();
+            if at.1 != tv.len() {
+                let start = tv.len();
                 for k in at.0..at.1 {
-                    let c = text.as_slice().get(k).copied().unwrap_or(0);
-                    text.push(c)?;
+                    let c = tv.as_slice().get(k).copied().unwrap_or(0);
+                    tv.push(c)?;
                 }
-                *at = (start, text.len());
+                *at = (start, tv.len());
             }
-            text.extend_from_slice(b)?;
-            at.1 = text.len();
+            tv.extend_from_slice(b)?;
+            at.1 = tv.len();
             return Ok(());
         }
-    let start = text.len();
-    text.extend_from_slice(b)?;
-    segs.push(Seg::Text { at: (start, text.len()), quoted, input: false })?;
+    let tv = text.force();
+    let start = tv.len();
+    tv.extend_from_slice(b)?;
+    segs.push(Seg::Text { at: (start, tv.len()), quoted, input: false })?;
     Ok(())
 }
 
 /// Append the input's bytes `at` to the text of `segs` without copying them: to its last
-/// segment when that is a range of the input quoted alike that ends where `at` starts (the two
-/// ranges make one; never one before `first`, of an enclosing context), else as a new segment.
-/// (Merging is not needed for the result: a word's text is the concatenation of its segments
-/// either way.)
+/// segment when that is a range of the input quoted alike that ends where `at` starts (never
+/// before `first`, of an earlier word or enclosing context), else as a new segment.
 fn push_input<const N: usize>(segs: &mut InlineVec<Seg, N>, first: usize, at: Span, quoted: bool) -> Wr<()> {
-    let ours = first == 0 || segs.len() > first;
-    if let Some(Seg::Text { at: last, quoted: q, input: true }) = segs.as_mut_slice().last_mut()
-        && ours && *q == quoted && last.1 == at.0 {
+    if segs.len() > first
+        && let Some(Seg::Text { at: last, quoted: q, input: true }) = segs.as_mut_slice().last_mut()
+        && *q == quoted && last.1 == at.0 {
             last.1 = at.1;
             return Ok(());
         }
@@ -322,11 +335,21 @@ impl Parser<'_> {
         }
     }
 
+    /// Build a parameter segment, keeping plain `$VAR`/`${VAR}` inline in `Seg`.
+    fn make_param(&mut self, name: Name, form: Form, quoted: bool) -> Wr<Seg> {
+        if let (Name::Var(span), Form::Plain) = (name, form) {
+            return Ok(Seg::ParamVar { name: span, quoted });
+        }
+        let idx = self.params.len();
+        self.params.push(ParamSpec { name, form, quoted })?;
+        Ok(Seg::ParamSpec(idx))
+    }
+
     /// [`push_text`] to the current context's list.
     fn put_text(&mut self, segs: &mut Segs, b: &[u8], quoted: bool) -> Wr<()> {
         match self.nest_first() {
-            Some(first) => push_text(self.nest.force(), first, &mut self.text, self.floor, b, quoted),
-            None => push_text(segs, 0, &mut self.text, self.floor, b, quoted),
+            Some(first) => push_text(self.nest.force(), first, &mut self.text, b, quoted),
+            None => push_text(segs, self.word_seg_start, &mut self.text, b, quoted),
         }
     }
 
@@ -334,7 +357,7 @@ impl Parser<'_> {
     fn put_input(&mut self, segs: &mut Segs, at: Span, quoted: bool) -> Wr<()> {
         match self.nest_first() {
             Some(first) => push_input(self.nest.force(), first, at, quoted),
-            None => push_input(segs, 0, at, quoted),
+            None => push_input(segs, self.word_seg_start, at, quoted),
         }
     }
 
@@ -384,7 +407,7 @@ impl Parser<'_> {
         let r = (start, self.arena.len());
         self.nest.truncate(first);
         let seg = match frame {
-            Some(Frame::Brace { name, op, colon, quoted, .. }) => Seg::Param { name, form: Form::Op { op, colon, word: r }, quoted },
+            Some(Frame::Brace { name, op, colon, quoted, .. }) => self.make_param(name, Form::Op { op, colon, word: r }, quoted)?,
             Some(Frame::Arith { quoted, .. }) => Seg::Arith { expr: r, quoted },
             _ => return Err(WordError::Syntax),
         };
@@ -401,9 +424,7 @@ impl Parser<'_> {
             if self.peek().is_none() {
                 return Ok(());
             }
-            // The separator: every range of the earlier words ends before the floor.
-            self.text.push(0)?;
-            self.floor = self.text.len();
+            self.word_seg_start = segs.len();
             self.word(segs)?;
             self.ends.push(segs.len())?;
         }
@@ -441,19 +462,19 @@ impl Parser<'_> {
                     let Some(n) = self.peek_at(1) else { return Err(WordError::Syntax) };
                     self.i += 2;
                     if n != b'\n' {
-                        push_text(segs, 0, &mut self.text, self.floor, &[n], true)?;
+                        push_text(segs, self.word_seg_start, &mut self.text, &[n], true)?;
                     }
                 }
                 b'\'' => {
                     let start = self.i + 1;
                     let Some(len) = self.s.get(start..).and_then(|r| r.iter().position(|&c| c == b'\'')) else { return Err(WordError::Syntax) };
-                    push_input(segs, 0, (start, start + len), true)?;
+                    push_input(segs, self.word_seg_start, (start, start + len), true)?;
                     self.i = start + len + 1;
                 }
                 b'"' => {
                     self.i += 1;
                     // A quoted piece even when empty.
-                    push_input(segs, 0, (self.i, self.i), true)?;
+                    push_input(segs, self.word_seg_start, (self.i, self.i), true)?;
                     self.dquote_word(segs)?;
                 }
                 b'$' => {
@@ -469,7 +490,7 @@ impl Parser<'_> {
                         self.i = z;
                     }
                     None => {
-                        push_input(segs, 0, (self.i, self.i + 1), false)?;
+                        push_input(segs, self.word_seg_start, (self.i, self.i + 1), false)?;
                         self.i += 1;
                     }
                 },
@@ -477,14 +498,14 @@ impl Parser<'_> {
                     assignment_seen = true;
                     let name = self.s.get(word_start..self.i).unwrap_or(&[]);
                     tilde_ok = name.first().is_some_and(|&c| is_name_start(c)) && name.iter().all(|&c| is_name(c));
-                    push_input(segs, 0, (self.i, self.i + 1), false)?;
+                    push_input(segs, self.word_seg_start, (self.i, self.i + 1), false)?;
                     self.i += 1;
                 }
                 _ => {
                     // This byte and the plain bytes after it, as one piece of text.
                     let start = self.i;
                     let run = self.s.get(start + 1..).and_then(|r| r.iter().position(|&c| ends_plain_run(c))).map_or(self.s.len(), |k| start + 1 + k);
-                    push_input(segs, 0, (start, run), false)?;
+                    push_input(segs, self.word_seg_start, (start, run), false)?;
                     self.i = run;
                 }
             }
@@ -524,7 +545,7 @@ impl Parser<'_> {
                 _ => {
                     let start = self.i;
                     let run = self.dquote_run(start);
-                    push_input(segs, 0, (start, run), true)?;
+                    push_input(segs, self.word_seg_start, (start, run), true)?;
                     self.i = run;
                 }
             }
@@ -766,7 +787,6 @@ impl Parser<'_> {
             self.i += 1;
             return Ok(());
         };
-        let simple = |name: Name| Seg::Param { name, form: Form::Plain, quoted };
         match n {
             b'(' if self.peek_at(2) == Some(b'(') => {
                 self.i += 3;
@@ -797,11 +817,12 @@ impl Parser<'_> {
                 while self.s.get(k).is_some_and(|&c| is_name(c)) {
                     k += 1;
                 }
-                self.put(segs, simple(Name::Var((start, k))))?;
+                self.put(segs, Seg::ParamVar { name: (start, k), quoted })?;
                 self.i = k;
             }
             c if c.is_ascii_digit() => {
-                self.put(segs, simple(Name::Positional(usize::from(c - b'0'))))?;
+                let seg = self.make_param(Name::Positional(usize::from(c - b'0')), Form::Plain, quoted)?;
+                self.put(segs, seg)?;
                 self.i += 2;
             }
             b'@' | b'*' | b'#' | b'$' => {
@@ -811,7 +832,8 @@ impl Parser<'_> {
                     b'#' => Name::Count,
                     _ => Name::Pid,
                 };
-                self.put(segs, simple(name))?;
+                let seg = self.make_param(name, Form::Plain, quoted)?;
+                self.put(segs, seg)?;
                 self.i += 2;
             }
             b'?' | b'-' | b'!' => {
@@ -873,12 +895,12 @@ impl Parser<'_> {
                 return Err(WordError::Syntax);
             }
             self.i += 1;
-            return Ok(Some(Seg::Param { name, form: Form::Length, quoted }));
+            return Ok(Some(self.make_param(name, Form::Length, quoted)?));
         }
         let Some(c) = self.peek() else { return Err(WordError::Syntax) };
         if c == b'}' {
             self.i += 1;
-            return Ok(Some(Seg::Param { name, form: Form::Plain, quoted }));
+            return Ok(Some(self.make_param(name, Form::Plain, quoted)?));
         }
         let (op, colon, len) = match (c, self.peek_at(1)) {
             (b':', Some(b'-')) => (Op::Default, true, 2),
@@ -908,7 +930,7 @@ impl Parser<'_> {
                     self.arena.push(Seg::Text { at: (at, self.text.len()), quoted, input: false })?;
                 }
                 self.i += n + 1;
-                return Ok(Some(Seg::Param { name, form: Form::Op { op, colon, word: (start, self.arena.len()) }, quoted }));
+                return Ok(Some(self.make_param(name, Form::Op { op, colon, word: (start, self.arena.len()) }, quoted)?));
             }
         let first = self.nest.len();
         self.frames.push(Frame::Brace { name, op, colon, quoted, depth: 0, at_start: true, first })?;
@@ -1189,13 +1211,19 @@ struct Expander<'a, S: Shell, W: Words> {
     text: &'a [u8],
     /// The segments of nested words (`Form::Op`, `Seg::Arith`).
     arena: &'a [Seg],
+    /// Out-of-line parameter specs (`Seg::ParamSpec`).
+    params: &'a [ParamSpec],
     flags: i32,
     loc: &'a Locale,
+    /// Whether `IFS` has been queried from the shell yet.
+    ifs_known: bool,
     /// `IFS` (`None`: unset).
     ifs: Option<ValBuf>,
     /// `IFS` as a set of bytes, and the bytes below which it decides alone: every byte in the
     /// single-byte form; ASCII in UTF-8 (an ASCII byte is always a character of its own).
     ifs_set: Option<([u64; 4], usize)>,
+    /// Reusable value buffer for `Shell::var` and `Shell::home`.
+    val: Option<ValBuf>,
 }
 
 /// The byte set of `ifs` (see `Expander::ifs_set`) in `loc`, when it decides membership.
@@ -1214,44 +1242,51 @@ fn ifs_set(ifs: Option<&[u8]>, loc: &Locale) -> Option<([u64; 4], usize)> {
     Some((set, limit))
 }
 
-/// `v` in decimal.
-fn decimal(v: i128) -> Result<InlineVec<u8, 48>> {
-    let mut out = InlineVec::new();
-    // Every value a caller passes fits 64 bits: divide in 64 bits (a 128-bit division is a
-    // library call per digit).
-    if let Ok(mut n) = u64::try_from(v.unsigned_abs()) {
-        let mut buf = [0u8; 20];
-        let mut k = buf.len();
-        loop {
-            k -= 1;
-            if let Some(slot) = buf.get_mut(k) {
-                *slot = b'0' + u8::try_from(n % 10).unwrap_or(0);
-            }
-            n /= 10;
-            if n == 0 {
-                break;
-            }
-        }
-        if v < 0 {
-            out.push(b'-')?;
-        }
-        out.extend_from_slice(buf.get(k..).unwrap_or(&[]))?;
-        return Ok(out);
-    }
-    let mut rev: InlineVec<u8, 48> = InlineVec::new();
+/// Format `v` as decimal ASCII into `buf`, returning the populated suffix slice.
+#[inline]
+fn format_i64(v: i64, buf: &mut [u8; 21]) -> &[u8] {
     let mut n = v.unsigned_abs();
+    let mut k = buf.len();
     loop {
-        rev.push(b'0' + u8::try_from(n % 10).unwrap_or(0))?;
+        k -= 1;
+        if let Some(slot) = buf.get_mut(k) {
+            *slot = b'0' + u8::try_from(n % 10).unwrap_or(0);
+        }
         n /= 10;
         if n == 0 {
             break;
         }
     }
     if v < 0 {
-        rev.push(b'-')?;
+        k -= 1;
+        if let Some(slot) = buf.get_mut(k) {
+            *slot = b'-';
+        }
     }
-    rev.as_mut_slice().reverse();
-    Ok(rev)
+    buf.get(k..).unwrap_or(&[])
+}
+
+/// Format `n` as decimal ASCII into `buf`, returning the populated suffix slice.
+#[inline]
+fn format_usize(mut n: usize, buf: &mut [u8; 20]) -> &[u8] {
+    let mut k = buf.len();
+    loop {
+        k -= 1;
+        if let Some(slot) = buf.get_mut(k) {
+            *slot = b'0' + u8::try_from(n % 10).unwrap_or(0);
+        }
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    buf.get(k..).unwrap_or(&[])
+}
+
+/// Whether `b` contains a pathname globbing metacharacter (`*`, `?`, `[`).
+#[inline]
+fn has_glob_magic(b: &[u8]) -> bool {
+    b.iter().any(|&c| matches!(c, b'*' | b'?' | b'['))
 }
 
 impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
@@ -1264,6 +1299,50 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
         self.input.get(at.0..at.1).unwrap_or(&[])
     }
 
+    /// Ensure `IFS` has been queried from the shell (lazy: quoted/tilde-only words never query it).
+    #[inline]
+    fn ensure_ifs(&mut self) -> Wr<()> {
+        if !self.ifs_known {
+            self.load_ifs()?;
+        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn load_ifs(&mut self) -> Wr<()> {
+        self.ifs_known = true;
+        let mut v = self.val.take().unwrap_or_else(ValBuf::new);
+        let set = self.sh.var(b"IFS", &mut v)?;
+        if set {
+            self.ifs_set = ifs_set(Some(v.as_slice()), self.loc);
+            self.ifs = Some(v);
+        } else {
+            self.val = Some(v);
+            self.ifs = None;
+            self.ifs_set = ifs_set(None, self.loc);
+        }
+        Ok(())
+    }
+
+    /// True when `bytes` is known to contain no IFS character (empty `IFS`, or every byte is
+    /// decided by `ifs_set` and absent from it). Caller must have called [`Self::ensure_ifs`].
+    #[inline]
+    fn no_ifs_byte(&self, bytes: &[u8]) -> bool {
+        if self.ifs.as_ref().is_some_and(|i| i.is_empty()) {
+            return true;
+        }
+        let Some((set, limit)) = &self.ifs_set else { return false };
+        for &b in bytes {
+            if usize::from(b) >= *limit {
+                return false;
+            }
+            if set.get(usize::from(b >> 6)).is_some_and(|w| w & (1 << (b & 63)) != 0) {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The value of a parameter into `v`; `false` when it is unset.
     fn lookup(&mut self, name: &Name, v: &mut ValBuf) -> Wr<bool> {
         v.clear();
@@ -1271,11 +1350,13 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             Name::Var(n) => self.sh.var(self.input(*n), v)?,
             Name::Positional(i) => self.sh.arg(*i, v)?,
             Name::Count => {
-                v.extend_from_slice(decimal(i128::try_from(self.sh.arg_count()).unwrap_or(0))?.as_slice())?;
+                let mut dbuf = [0u8; 20];
+                v.extend_from_slice(format_usize(self.sh.arg_count(), &mut dbuf))?;
                 true
             }
             Name::Pid => {
-                v.extend_from_slice(decimal(i128::from(self.sh.pid()))?.as_slice())?;
+                let mut dbuf = [0u8; 21];
+                v.extend_from_slice(format_i64(i64::from(self.sh.pid()), &mut dbuf))?;
                 true
             }
             Name::At | Name::Star => {
@@ -1346,13 +1427,14 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             return Ok(None);
         }
         if quoted && matches!(name, Name::Star) && matches!(form, Form::Plain) {
+            self.ensure_ifs()?;
             let sep: TryVec<u8> = match &self.ifs {
                 None => TryVec::from_slice(b" ")?,
                 Some(i) => TryVec::from_slice(i.get(..1).unwrap_or(&[]))?,
             };
             let n = self.sh.arg_count();
             let mut v = TryVec::new();
-            let mut a = ValBuf::new();
+            let mut a = self.val.take().unwrap_or_else(ValBuf::new);
             for i in 1..=n {
                 if i > 1 {
                     v.extend_from_slice(&sep)?;
@@ -1360,12 +1442,15 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                 self.sh.arg(i, &mut a)?;
                 v.extend_from_slice(&a)?;
             }
+            self.val = Some(a);
             p.push(&v, kind)?;
             return Ok(None);
         }
-        let mut v = ValBuf::new();
+        let mut v = self.val.take().unwrap_or_else(ValBuf::new);
         let set = self.lookup(name, &mut v)?;
-        self.param_value(name, form, kind, checks_undef, set.then_some(v.as_slice()), p, vals)
+        let res = self.param_value(name, form, kind, checks_undef, set.then_some(v.as_slice()), p, vals);
+        self.val = Some(v);
+        res
     }
 
     /// [`Self::param`] for a parameter whose value is `v` (`None`: unset). A pattern removal
@@ -1389,7 +1474,8 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                     return Ok(None);
                 };
                 let n = self.char_count(v);
-                p.push(decimal(i128::try_from(n).unwrap_or(0))?.as_slice(), kind)?;
+                let mut dbuf = [0u8; 20];
+                p.push(format_usize(n, &mut dbuf), kind)?;
             }
             Form::Op { op, colon, word } => {
                 let word = self.arena.get(word.0..word.1).unwrap_or(&[]);
@@ -1607,7 +1693,10 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                 let mut msg = TryVec::new();
                 match name {
                     Name::Var(n) => msg.extend_from_slice(self.input(n))?,
-                    Name::Positional(i) => msg.extend_from_slice(decimal(i128::try_from(i).unwrap_or(0))?.as_slice())?,
+                    Name::Positional(i) => {
+                        let mut dbuf = [0u8; 20];
+                        msg.extend_from_slice(format_usize(i, &mut dbuf))?;
+                    }
                     _ => {}
                 }
                 msg.extend_from_slice(b": ")?;
@@ -1628,7 +1717,8 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
             Job::Arith { quoted } => {
                 let undef = self.undef();
                 let v = arith::evaluate(w.text(), undef, &mut |name: &[u8], out: &mut ValBuf| self.sh.var(name, out))?;
-                p.push(decimal(i128::from(v))?.as_slice(), if quoted { Kind::Quoted } else { Kind::Expanded })?;
+                let mut dbuf = [0u8; 21];
+                p.push(format_i64(v, &mut dbuf), if quoted { Kind::Quoted } else { Kind::Expanded })?;
                 Ok(())
             }
         }
@@ -1654,17 +1744,26 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                 }
                 Seg::Tilde(user) => {
                     let user = self.input(*user);
-                    let mut h = ValBuf::new();
+                    let mut h = self.val.take().unwrap_or_else(ValBuf::new);
                     let known = self.sh.home(if user.is_empty() { None } else { Some(user) }, &mut h)?;
                     if known {
-                        p.push(&h, Kind::Quoted)?;
+                        let r = p.push(&h, Kind::Quoted);
+                        self.val = Some(h);
+                        r?;
                     } else {
+                        self.val = Some(h);
                         let mut t = TryVec::from_slice(b"~")?;
                         t.extend_from_slice(user)?;
                         p.push(&t, if in_word { Kind::Expanded } else { Kind::Literal })?;
                     }
                 }
-                Seg::Param { name, form, quoted: q } => return self.param(name, form, *q || quoted, p, vals),
+                Seg::ParamVar { name, quoted: q } => {
+                    return self.param(&Name::Var(*name), &Form::Plain, *q || quoted, p, vals);
+                }
+                Seg::ParamSpec(idx) => {
+                    let spec = self.params.get(*idx).copied().unwrap_or_default();
+                    return self.param(&spec.name, &spec.form, spec.quoted || quoted, p, vals);
+                }
                 Seg::Cmd { at, input, quoted: q } => {
                     let mut o = TryVec::new();
                     let text = seg_text(self.input, self.text, *at, *input);
@@ -1684,7 +1783,8 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                     // Text alone (the usual expression): evaluated where it lies, no expansion.
                     let text = seg_text(self.input, self.text, *at, *input);
                     let v = arith::evaluate(text, undef, &mut |name: &[u8], out: &mut ValBuf| self.sh.var(name, out))?;
-                    p.push(decimal(i128::from(v))?.as_slice(), if *q || quoted { Kind::Quoted } else { Kind::Expanded })?;
+                    let mut dbuf = [0u8; 21];
+                    p.push(format_i64(v, &mut dbuf), if *q || quoted { Kind::Quoted } else { Kind::Expanded })?;
                 }
             }
         }
@@ -1750,7 +1850,6 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
     fn emit(&mut self, p: &Pieces, cur: &mut Field) -> Wr<()> {
         cur.clear();
         let mut after_white = false;
-        let splitting = self.ifs.as_ref().is_none_or(|i| !i.is_empty());
         for (idx, (bytes, kind)) in p.iter().enumerate() {
             if p.breaks.as_slice().contains(&idx) && idx > 0 {
                 self.field(cur)?;
@@ -1767,13 +1866,16 @@ impl<'a, S: Shell, W: Words> Expander<'a, S, W> {
                     cur.add(bytes, true)?;
                     after_white = false;
                 }
-                Kind::Expanded if !splitting => {
-                    if !bytes.is_empty() {
+                Kind::Expanded => {
+                    if bytes.is_empty() {
+                        continue;
+                    }
+                    self.ensure_ifs()?;
+                    if self.ifs.as_ref().is_some_and(|i| i.is_empty()) {
                         cur.add(bytes, true)?;
                         after_white = false;
+                        continue;
                     }
-                }
-                Kind::Expanded => {
                     // The result's characters, each (in IFS, IFS white space); IFS white space
                     // at the start and the end of the result is dropped: first the extent
                     // without it, then its characters.
@@ -1884,55 +1986,205 @@ fn seg_text<'t>(input: &'t [u8], text: &'t [u8], at: Span, from_input: bool) -> 
     if from_input { input } else { text }.get(at.0..at.1).unwrap_or(&[])
 }
 
+/// True when every segment of `w` needs neither IFS splitting nor active pathname expansion:
+/// text without active glob metacharacters, tilde prefixes, and quoted plain variables.
+#[inline]
+fn is_direct_word(w: &[Seg], input: &[u8], text: &[u8]) -> bool {
+    if w.is_empty() {
+        return false;
+    }
+    for s in w {
+        match s {
+            Seg::Text { at, quoted, input: from_in } => {
+                if !*quoted && has_glob_magic(seg_text(input, text, *at, *from_in)) {
+                    return false;
+                }
+            }
+            Seg::Tilde(_) | Seg::ParamVar { quoted: true, .. } => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// `wordexp(words, flags)` in `loc`: the fields, in order, to `out`. On `WRDE_NOSPACE` the
 /// fields given so far are the partial result; on any other error the caller discards them.
 pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &mut S, out: &mut W) -> core::result::Result<(), WordError> {
-    // The words' text is about as long as the input: one allocation for it.
-    let mut parser = Parser { s: words, i: 0, nocmd: flags & NOCMD != 0, frames: LazyInlineVec::new(), nest: LazyInlineVec::new(), text: InlineVec::new(), floor: 0, ends: InlineVec::new(), arena: LazyInlineVec::new() };
+    let mut parser = Parser {
+        s: words,
+        i: 0,
+        nocmd: flags & NOCMD != 0,
+        frames: LazyInlineVec::new(),
+        nest: LazyInlineVec::new(),
+        text: LazyInlineVec::new(),
+        word_seg_start: 0,
+        ends: InlineVec::new(),
+        arena: LazyInlineVec::new(),
+        params: LazyInlineVec::new(),
+    };
     let mut segs = Segs::new();
     parser.words(&mut segs)?;
     let parsed = segs.as_slice();
     // The parser stays where it is: its buffers are borrowed, not moved.
-    let (text, ends, arena) = (parser.text.as_slice(), parser.ends.as_slice(), parser.arena.as_slice());
-    // `IFS` is looked up before the first expansion (a word of text alone never needs it: none
-    // when every word is such text).
-    let mut ex = Expander { sh, out, input: words, text, arena, flags, loc, ifs: None, ifs_set: None };
-    let mut ifs_known = false;
-    // Inline buffers: a usual word allocates nothing here.
-    let mut p = Pieces::new();
-    let mut field = Field::new();
+    let (text, ends, arena, params) = (
+        parser.text.as_slice(),
+        parser.ends.as_slice(),
+        parser.arena.as_slice(),
+        parser.params.as_slice(),
+    );
+    let mut ex = Expander {
+        sh,
+        out,
+        input: words,
+        text,
+        arena,
+        params,
+        flags,
+        loc,
+        ifs_known: false,
+        ifs: None,
+        ifs_set: None,
+        val: None,
+    };
+    // Lazy buffers: words handled directly never initialize `Pieces` or `Field`.
+    let mut p: Option<Pieces> = None;
+    let mut field: Option<Field> = None;
+    let mut direct: LazyInlineVec<u8, 128> = LazyInlineVec::new();
     let mut start = 0;
     for &end in ends {
         let w = parsed.get(start..end).unwrap_or(&[]);
         start = end;
         if let Some(b) = plain_word(w, words, text) {
-            // Its text as it stands is the field: straight to the sink (no field buffer).
             ex.out.push(b)?;
             continue;
         }
-        if w.iter().all(|s| matches!(s, Seg::Text { .. })) {
-            // Text alone (no expansion): nothing to split, so the pieces go straight into the
-            // field, as `emit` would add them (quoted text inactive, the word's own active).
-            field.clear();
+        // Single unquoted `$VAR`: emit directly when its value has no IFS byte or glob magic.
+        if let [Seg::ParamVar { name, quoted: false }] = w {
+            let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+            let set = ex.sh.var(ex.input(*name), &mut v)?;
+            if !set {
+                ex.val = Some(v);
+                if ex.undef() {
+                    return Err(WordError::BadVal);
+                }
+                continue;
+            }
+            if v.is_empty() {
+                ex.val = Some(v);
+                continue;
+            }
+            ex.ensure_ifs()?;
+            if ex.no_ifs_byte(&v) && !has_glob_magic(&v) {
+                let r = ex.out.push(&v);
+                ex.val = Some(v);
+                r?;
+                continue;
+            }
+            let pieces = p.get_or_insert_with(Pieces::new);
+            pieces.clear();
+            let r = pieces.push(&v, Kind::Expanded);
+            ex.val = Some(v);
+            r?;
+            let f = field.get_or_insert_with(Field::new);
+            ex.emit(pieces, f)?;
+            continue;
+        }
+        // Single plain `$((expr))`: evaluate into stack digits and emit directly unless IFS splits it.
+        if let [Seg::Arith { expr, quoted }] = w
+            && let Some(&[Seg::Text { at, input, .. }]) = ex.arena.get(expr.0..expr.1)
+        {
+            let expr_text = seg_text(words, text, at, input);
+            let undef = ex.undef();
+            let v = arith::evaluate(expr_text, undef, &mut |name: &[u8], out: &mut ValBuf| ex.sh.var(name, out))?;
+            let mut dbuf = [0u8; 21];
+            let digits = format_i64(v, &mut dbuf);
+            if *quoted {
+                ex.out.push(digits)?;
+                continue;
+            }
+            ex.ensure_ifs()?;
+            if ex.no_ifs_byte(digits) {
+                ex.out.push(digits)?;
+                continue;
+            }
+            let pieces = p.get_or_insert_with(Pieces::new);
+            pieces.clear();
+            pieces.push(digits, Kind::Expanded)?;
+            let f = field.get_or_insert_with(Field::new);
+            ex.emit(pieces, f)?;
+            continue;
+        }
+        // Quoted/tilde/non-magic word (e.g. `"c $HOME"`, `~/a`, `d\ e`): assemble directly.
+        if is_direct_word(w, words, text) {
+            let buf = direct.force();
+            buf.clear();
+            let mut fallback = false;
             for s in w {
-                if let Seg::Text { at, quoted, input } = s {
-                    field.add(seg_text(words, text, *at, *input), !*quoted)?;
+                match s {
+                    Seg::Text { at, input, .. } => {
+                        buf.extend_from_slice(seg_text(words, text, *at, *input))?;
+                    }
+                    Seg::ParamVar { name, quoted: true } => {
+                        let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+                        let set = ex.sh.var(ex.input(*name), &mut v)?;
+                        if !set {
+                            ex.val = Some(v);
+                            if ex.undef() {
+                                return Err(WordError::BadVal);
+                            }
+                        } else {
+                            let r = buf.extend_from_slice(&v);
+                            ex.val = Some(v);
+                            r?;
+                        }
+                    }
+                    Seg::Tilde(user) => {
+                        let u = ex.input(*user);
+                        let mut v = ex.val.take().unwrap_or_else(ValBuf::new);
+                        let known = ex.sh.home(if u.is_empty() { None } else { Some(u) }, &mut v)?;
+                        if known {
+                            let r = buf.extend_from_slice(&v);
+                            ex.val = Some(v);
+                            r?;
+                        } else {
+                            ex.val = Some(v);
+                            if has_glob_magic(u) {
+                                fallback = true;
+                                break;
+                            }
+                            buf.push(b'~')?;
+                            buf.extend_from_slice(u)?;
+                        }
+                    }
+                    _ => {
+                        fallback = true;
+                        break;
+                    }
                 }
             }
-            if field.started {
-                ex.field(&field)?;
+            if !fallback {
+                ex.out.push(buf.as_slice())?;
+                continue;
+            }
+        }
+        if w.iter().all(|s| matches!(s, Seg::Text { .. })) {
+            let f = field.get_or_insert_with(Field::new);
+            f.clear();
+            for s in w {
+                if let Seg::Text { at, quoted, input } = s {
+                    f.add(seg_text(words, text, *at, *input), !*quoted)?;
+                }
+            }
+            if f.started {
+                ex.field(f)?;
             }
             continue;
         }
-        if !ifs_known {
-            ifs_known = true;
-            let mut v = ValBuf::new();
-            ex.ifs = if ex.sh.var(b"IFS", &mut v)? { Some(v) } else { None };
-            ex.ifs_set = ifs_set(ex.ifs.as_deref(), loc);
-        }
-        p.clear();
-        ex.segs(w, false, false, &mut p)?;
-        ex.emit(&p, &mut field)?;
+        let pieces = p.get_or_insert_with(Pieces::new);
+        pieces.clear();
+        ex.segs(w, false, false, pieces)?;
+        let f = field.get_or_insert_with(Field::new);
+        ex.emit(pieces, f)?;
     }
     Ok(())
 }
@@ -2292,7 +2544,7 @@ pub mod arith {
     }
 
     /// How many [`Wait`]s [`Stack`] keeps inline: a usual expression needs no more.
-    const INLINE: usize = 6;
+    const INLINE: usize = 4;
 
     /// [`P::run`]'s stack: its first [`INLINE`] entries in place (no allocation), the rest on
     /// the heap, so an expression nests as deep as its text allows.
@@ -2399,7 +2651,18 @@ mod tests {
     #[test]
     fn the_nesting_stacks_are_made_only_when_a_text_nests() {
         let parse = |s: &[u8]| {
-            let mut p = Parser { s, i: 0, nocmd: true, frames: LazyInlineVec::new(), nest: LazyInlineVec::new(), text: InlineVec::new(), floor: 0, ends: InlineVec::new(), arena: LazyInlineVec::new() };
+            let mut p = Parser {
+                s,
+                i: 0,
+                nocmd: true,
+                frames: LazyInlineVec::new(),
+                nest: LazyInlineVec::new(),
+                text: LazyInlineVec::new(),
+                word_seg_start: 0,
+                ends: InlineVec::new(),
+                arena: LazyInlineVec::new(),
+                params: LazyInlineVec::new(),
+            };
             let mut segs = Segs::new();
             p.words(&mut segs).unwrap();
             (p.frames.is_made(), p.nest.is_made(), p.arena.is_made())
@@ -2411,5 +2674,125 @@ mod tests {
             assert_ne!(parse(s), (false, false, false), "{:?}", core::str::from_utf8(s));
         }
         assert!(parse(b"${HOME:-$x}").0, "an expansion inside a ${{...}} word opens a frame");
+    }
+
+    #[test]
+    fn lazy_ifs_and_direct_paths_match_posix_semantics() {
+        // Clauses: s14_10_c_0 (XCU 2.6: lazy IFS avoids lookups on quoted/tilde words, direct
+        // expansion preserves splitting, globbing, empty quoted words, and WRDE_UNDEF).
+        assert!(core::mem::size_of::<Seg>() <= 24, "Seg grew past 24 bytes: {}", core::mem::size_of::<Seg>());
+
+        struct MockShell {
+            home: Vec<u8>,
+            ifs: Option<Vec<u8>>,
+            vars: Vec<(&'static [u8], Vec<u8>)>,
+            args: Vec<Vec<u8>>,
+            ifs_queries: usize,
+            glob_queries: Vec<Vec<u8>>,
+        }
+        impl Shell for MockShell {
+            fn var(&mut self, name: &[u8], out: &mut ValBuf) -> Result<bool> {
+                out.clear();
+                if name == b"IFS" {
+                    self.ifs_queries += 1;
+                    if let Some(ref v) = self.ifs {
+                        out.extend_from_slice(v)?;
+                        return Ok(true);
+                    }
+                    return Ok(false);
+                }
+                if name == b"HOME" {
+                    out.extend_from_slice(&self.home)?;
+                    return Ok(true);
+                }
+                for (k, v) in &self.vars {
+                    if *k == name {
+                        out.extend_from_slice(v)?;
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
+            fn set_var(&mut self, _: &[u8], _: &[u8]) -> Result<()> { Ok(()) }
+            fn arg_count(&mut self) -> usize { self.args.len() }
+            fn arg(&mut self, i: usize, out: &mut ValBuf) -> Result<bool> {
+                out.clear();
+                if let Some(a) = i.checked_sub(1).and_then(|k| self.args.get(k)) {
+                    out.extend_from_slice(a)?;
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            fn pid(&mut self) -> i32 { 1234 }
+            fn home(&mut self, user: Option<&[u8]>, out: &mut ValBuf) -> Result<bool> {
+                out.clear();
+                if user.is_none() {
+                    out.extend_from_slice(&self.home)?;
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            fn run(&mut self, _: &[u8], _: bool, _: &mut TryVec<u8>) -> Result<()> { Ok(()) }
+            fn stderr(&mut self, _: &[u8]) {}
+            fn glob(&mut self, pat: &[u8], out: &mut TryVec<TryVec<u8>>) -> Result<()> {
+                self.glob_queries.push(pat.to_vec());
+                let mut m = TryVec::new();
+                m.extend_from_slice(b"matched")?;
+                out.push(m)?;
+                Ok(())
+            }
+        }
+        struct Collect(Vec<Vec<u8>>);
+        impl Words for Collect {
+            fn push(&mut self, w: &[u8]) -> Result<()> {
+                self.0.push(w.to_vec());
+                Ok(())
+            }
+        }
+
+        let loc = Locale::c();
+        let run = |input: &[u8], flags: i32, sh: &mut MockShell| -> core::result::Result<Vec<Vec<u8>>, WordError> {
+            let mut out = Collect(Vec::new());
+            wordexp(input, flags, &loc, sh, &mut out)?;
+            Ok(out.0)
+        };
+
+        // Quoted and tilde words never query IFS.
+        let mut sh = MockShell {
+            home: b"/u/me".to_vec(),
+            ifs: None,
+            vars: vec![(b"EMPTY", b"".to_vec()), (b"MULTI", b"a:b".to_vec()), (b"PAT", b"*.rs".to_vec())],
+            args: vec![b"one".to_vec(), b"two".to_vec()],
+            ifs_queries: 0,
+            glob_queries: Vec::new(),
+        };
+        assert_eq!(run(b"'a b' \"c $HOME\" d\\ e", NOCMD, &mut sh).unwrap(), vec![b"a b".to_vec(), b"c /u/me".to_vec(), b"d e".to_vec()]);
+        assert_eq!(sh.ifs_queries, 0, "quoted/escaped words must not query IFS");
+        assert_eq!(run(b"~/a \"$(($((1+2))*3))\" \"$((1 + 2 * 3))\"", NOCMD, &mut sh).unwrap(), vec![b"/u/me/a".to_vec(), b"9".to_vec(), b"7".to_vec()]);
+        assert_eq!(sh.ifs_queries, 0, "tilde and quoted arith must not query IFS");
+
+        // Unset / empty quoted and unquoted variables.
+        assert_eq!(run(b"$UNSET $EMPTY \"$UNSET\"", NOCMD, &mut sh).unwrap(), vec![b"".to_vec()]);
+        assert_eq!(run(b"$UNSET", NOCMD | UNDEF, &mut sh), Err(WordError::BadVal));
+        assert_eq!(run(b"\"$UNSET\"", NOCMD | UNDEF, &mut sh), Err(WordError::BadVal));
+
+        // Unquoted $VAR with IFS splitting and glob magic.
+        sh.ifs = Some(b":".to_vec());
+        assert_eq!(run(b"$MULTI", NOCMD, &mut sh).unwrap(), vec![b"a".to_vec(), b"b".to_vec()]);
+        assert_eq!(run(b"$PAT", NOCMD, &mut sh).unwrap(), vec![b"matched".to_vec()]);
+        assert_eq!(sh.glob_queries.last().map(Vec::as_slice), Some(&b"*.rs"[..]));
+
+        // Arithmetic split when IFS contains a digit.
+        sh.ifs = Some(b"2".to_vec());
+        assert_eq!(run(b"$((100 + 23))", NOCMD, &mut sh).unwrap(), vec![b"1".to_vec(), b"3".to_vec()]);
+
+        // Quoted "$*" uses first byte of IFS.
+        sh.ifs = Some(b":".to_vec());
+        assert_eq!(run(b"\"$*\"", NOCMD, &mut sh).unwrap(), vec![b"one:two".to_vec()]);
+
+        // Unknown tilde user without/with glob magic, and empty HOME.
+        assert_eq!(run(b"~nosuch ~nosuch*", NOCMD, &mut sh).unwrap(), vec![b"~nosuch".to_vec(), b"matched".to_vec()]);
+        sh.home.clear();
+        assert_eq!(run(b"~", NOCMD, &mut sh).unwrap(), vec![b"".to_vec()]);
     }
 }

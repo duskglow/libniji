@@ -276,17 +276,17 @@ pub extern "C" fn puts(s: *const c_char) -> c_int {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn getline(line: Option<&mut *mut c_char>, n: Option<&mut size_t>, fp: *mut FILE) -> ssize_t {
-    ret::record(stdio::getdelim(conv::var(line), conv::var(n), c_int::from(b'\n'), conv::addr(fp)))
+    stdio::getdelim_c(line, n, c_int::from(b'\n'), conv::addr(fp))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn getdelim(line: Option<&mut *mut c_char>, n: Option<&mut size_t>, delim: c_int, fp: *mut FILE) -> ssize_t {
-    ret::record(stdio::getdelim(conv::var(line), conv::var(n), delim, conv::addr(fp)))
+    stdio::getdelim_c(line, n, delim, conv::addr(fp))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __getdelim(line: Option<&mut *mut c_char>, n: Option<&mut size_t>, delim: c_int, fp: *mut FILE) -> ssize_t {
-    ret::record(stdio::getdelim(conv::var(line), conv::var(n), delim, conv::addr(fp)))
+    stdio::getdelim_c(line, n, delim, conv::addr(fp))
 }}
 
 export! { "GLIBC_2.2.5";

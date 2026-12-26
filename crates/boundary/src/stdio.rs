@@ -1589,6 +1589,162 @@ fn puts_general(fp: usize, s: &[u8], s_done: bool) -> KResult<usize> {
     })?
 }
 
+/// Scan and copy up to 15 bytes from `src` into `dst` until `d` (inclusive) plus a NUL.
+#[inline]
+fn find_copy_small(src: &[u8], dst: &mut [u8], d: u8) -> Option<usize> {
+    let lim = dst.len().checked_sub(1)?.min(src.len());
+    let mut i = 0usize;
+    while i < lim {
+        let b = *src.get(i)?;
+        *dst.get_mut(i)? = b;
+        if b == d {
+            let n = i.wrapping_add(1);
+            *dst.get_mut(n)? = 0;
+            return Some(n);
+        }
+        i = i.wrapping_add(1);
+    }
+    None
+}
+
+/// True when `FILE`'s `_mode` word indicates byte orientation (`_mode < 0`).
+#[inline(always)]
+fn mode_is_byte(file: &[AtomicUsize]) -> bool {
+    let w = file.get(word::MODE).map_or(0, |a| a.load(Relaxed));
+    let bytes = w.to_ne_bytes().first_chunk::<4>().copied().unwrap_or([0; 4]);
+    i32::from_ne_bytes(bytes) < 0
+}
+
+/// `getdelim`/`getline` in its C export form: returns the record length, or `-1` on EOF/error.
+/// On an open, sealed, byte-oriented read window that needs no lock (D-12.19), scans and copies
+/// directly from `ext.buf[at..rend]` into `*line` without `load_word`/`with_bytes_mut`/`KResult`
+/// layers or inline `Partial` miss plumbing; every other case tail-calls out of line.
+#[inline(always)]
+pub fn getdelim_c(
+    line: Option<&mut *mut core::ffi::c_char>,
+    cap: Option<&mut usize>,
+    delim: i32,
+    fp: usize,
+) -> isize {
+    let (Some(line_ref), Some(cap_ref)) = (line, cap) else {
+        return getdelim_einval();
+    };
+    let d = low_byte(delim);
+    let buf = *line_ref;
+    let cap_val = *cap_ref;
+    if fp != 0 && fp.is_multiple_of(8) && !buf.is_null() && cap_val >= 2 {
+        let hit = Glue::with(|glue| {
+            let file = tb::file_words_trusted_for_stdio(glue, fp);
+            let p = file.get(word::READ_PTR).map_or(0, |w| w.load(Relaxed));
+            let e = file.get(word::READ_END).map_or(0, |w| w.load(Relaxed));
+            if p < e {
+                let ext_addr = sc::ext_word(file);
+                if glue.record(fp, ext_addr)
+                    && (matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) || sc::by_caller(file))
+                    && mode_is_byte(file)
+                {
+                    let ext = tb::stream_ext_ref(glue, ext_addr);
+                    let at = p.wrapping_sub(ext.buf);
+                    let rend = ext.state.rend.min(ext.buf_len);
+                    if ext.buf != 0 && at < rend {
+                        let win_len = rend.wrapping_sub(at);
+                        if win_len < usize::try_from(isize::MAX).unwrap_or(0) {
+                            let room = cap_val.min(win_len.wrapping_add(1));
+                            let found = tb::with_delim_window(p, win_len, buf.cast::<u8>(), room, |src, dst| {
+                                if room > 32 && crate::dispatch::avx2() {
+                                    crate::hot::delim_copy(src, dst, d)
+                                } else if room > 16 {
+                                    crate::hot::delim_copy_sse2(src, dst, d)
+                                } else {
+                                    find_copy_small(src, dst, d)
+                                }
+                            });
+                            if let Some(n) = found {
+                                sc::set_read_ptr(file, p.wrapping_add(n));
+                                return isize::try_from(n).unwrap_or(-1);
+                            }
+                        }
+                    }
+                }
+            }
+            -1
+        });
+        if hit >= 0 {
+            return hit;
+        }
+    }
+    getdelim_miss(line_ref, cap_ref, d, fp)
+}
+
+/// [`getdelim_c`] for a NULL `lineptr` or `n` argument (`EINVAL`).
+#[cold]
+#[inline(never)]
+fn getdelim_einval() -> isize {
+    crate::errno::set(Errno::EINVAL);
+    -1
+}
+
+/// [`getdelim_c`] past its unlocked open-window path: locked front path when another thread may
+/// use the stream, `Partial` continuation when an open window held no delimiter and fit whole in
+/// `*line`, else [`getdelim_general`].
+#[inline(never)]
+fn getdelim_miss(
+    line_ref: &mut *mut core::ffi::c_char,
+    cap_ref: &mut usize,
+    d: u8,
+    fp: usize,
+) -> isize {
+    let line_addr = core::ptr::from_mut(line_ref).expose_provenance();
+    let cap_addr = core::ptr::from_mut(cap_ref).expose_provenance();
+    let buf = *line_ref;
+    let cap_val = *cap_ref;
+    let (need_lock, prefix) = if fp != 0 && fp.is_multiple_of(8) {
+        Glue::with(|glue| {
+            let file = tb::file_words_trusted_for_stdio(glue, fp);
+            let ext_addr = sc::ext_word(file);
+            if !glue.record(fp, ext_addr) {
+                return (false, 0);
+            }
+            if !matches!(niji_rt::thread::mode::now(), niji_rt::thread::mode::Now::Alone(_)) && !sc::by_caller(file) {
+                return (true, 0);
+            }
+            let p = file.get(word::READ_PTR).map_or(0, |w| w.load(Relaxed));
+            let e = file.get(word::READ_END).map_or(0, |w| w.load(Relaxed));
+            if p < e
+                && !buf.is_null()
+                && mode_is_byte(file)
+                && file.get(word::FLAGS).map_or(0, |w| w.load(Relaxed)) & sc::ERR_SEEN == 0
+            {
+                let ext = tb::stream_ext_ref(glue, ext_addr);
+                let at = p.wrapping_sub(ext.buf);
+                let rend = ext.state.rend.min(ext.buf_len);
+                if ext.buf != 0 && at < rend {
+                    let win_len = rend.wrapping_sub(at);
+                    if win_len < usize::try_from(isize::MAX).unwrap_or(0) && cap_val >= win_len.wrapping_add(1) {
+                        let done = if win_len >= 32 && crate::dispatch::avx2() { win_len & !31 } else { 0 };
+                        tb::with_delim_window(p, win_len, buf.cast::<u8>(), win_len.wrapping_add(1), |src, dst| {
+                            if let (Some(to), Some(from)) = (dst.get_mut(done..win_len), src.get(done..win_len)) {
+                                niji::mem::copy(to, from);
+                            }
+                        });
+                        sc::set_read_ptr(file, p.wrapping_add(win_len));
+                        return (false, win_len);
+                    }
+                }
+            }
+            (false, 0)
+        })
+    } else {
+        (false, 0)
+    };
+    let r = if need_lock {
+        delim_locked(fp, line_addr, cap_addr, d)
+    } else {
+        getdelim_general(fp, line_addr, cap_addr, d, prefix)
+    };
+    crate::ret::record(r)
+}
+
 /// `getdelim(&line, &n, delim, fp)`: the record's length, `None` at end of input. Inlined into
 /// the exports so the front path's result stays in registers.
 #[inline(always)]

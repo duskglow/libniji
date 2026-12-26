@@ -5418,3 +5418,40 @@ mod no_heap {
         });
     }
 }
+
+#[test]
+fn getline_buffered_lengths_and_reuse_edge_cases() {
+    // Clauses: s12_5_c_1 (getline/getdelim across short <=15B, 16..31B, 80B, and >8KiB lines,
+    // embedded NULs, cap=1 reuse, and NULL fp).
+    let mut data = Vec::new();
+    let line_short = b"short\n";
+    let line_mid = b"sixteen-to-thirty-one-bytes!\n";
+    let line_80 = format!("{}\n", "a".repeat(79)).into_bytes();
+    let line_nul = b"pre\0mid\0post\n".to_vec();
+    let line_huge = format!("{}\n", "H".repeat(12_000)).into_bytes();
+    for part in [&line_short[..], &line_mid[..], &line_80[..], &line_nul[..], &line_huge[..]] {
+        data.extend_from_slice(part);
+    }
+    let t = tmp_with("getline-edges", &data);
+    let fp = open(&t, "r");
+    let (mut line, mut cap) = (null_mut::<c_char>(), 0usize);
+    for expected in [&line_short[..], &line_mid[..], &line_80[..], &line_nul[..], &line_huge[..]] {
+        let got = x::getline(Some(&mut line), Some(&mut cap), fp);
+        assert_eq!(got, isize::try_from(expected.len()).unwrap());
+        assert_eq!(bytes(line.cast(), expected.len() + 1), [expected, &[0]].concat());
+    }
+    assert_eq!(x::getline(Some(&mut line), Some(&mut cap), fp), -1);
+    assert!(x::feof(fp) != 0);
+    // Re-read with a tiny cap=1 buffer to exercise buffer growth from getdelim_miss.
+    x::rewind(fp);
+    let mut small_cap = 1usize;
+    let got = x::getline(Some(&mut line), Some(&mut small_cap), fp);
+    assert_eq!(got, isize::try_from(line_short.len()).unwrap());
+    assert!(small_cap >= line_short.len() + 1);
+    assert_eq!(bytes(line.cast(), line_short.len() + 1), [line_short, &[0]].concat());
+    // NULL fp returns -1 cleanly.
+    errno::set_raw(0);
+    assert_eq!(x::getline(Some(&mut line), Some(&mut cap), null_mut()), -1);
+    assert!(errno::get() != 0);
+    assert_eq!(x::fclose(fp), 0);
+}

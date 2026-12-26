@@ -1151,7 +1151,7 @@ pub extern "C" fn l64a(n: c_long) -> *mut c_char {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn a64l(s: *const c_char) -> c_long {
     // UNSAFE(slice) SAFETY: s is a string (§8.10).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| num::a64l(&mut t)))
+    ret::must(unsafe { strz::a64l_read(s) })
 }}
 
 export! { "GLIBC_2.39";

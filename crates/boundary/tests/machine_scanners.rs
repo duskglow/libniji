@@ -2678,3 +2678,66 @@ fn wide_compares_keep_their_end_rules() {
     assert!(s::wcscoll(a.as_ptr(), b.as_ptr()) < 0 && s::wcscoll(b.as_ptr(), a.as_ptr()) > 0, "wcscoll: a proper prefix first");
     assert!(s::wcscmp(a.as_ptr(), c.as_ptr()) < 0 && s::wcscoll(a.as_ptr(), c.as_ptr()) < 0, "a positive unit orders after the end");
 }
+
+#[test]
+fn wide_scanner_128byte_loop_handles_negative_units_and_every_lane() {
+    // Clauses: s4_8_c_0 (D-4.74): 128-byte AVX2 vpminud loop and SSE2 loop across all 32-byte
+    // lane positions, odd/even 64-byte alignment, negative wchar_t values, and units containing
+    // zero bytes inside non-zero dwords, with zero rescans.
+    let _g = level();
+    let rescans = selftest::rescans();
+    for avx2 in paths() {
+        assert!(selftest::set_scan_avx2(avx2));
+        let mut buf = vec![0i32; 64 + 1060];
+        let base = buf.as_ptr().align_offset(128);
+        for fill in [-1i32, i32::MIN, 0x0100_0000, 0x0000_0001] {
+            for off in [0usize, 1, 15, 16, 17, 31] {
+                let at = base + off;
+                for len in [0usize, 1, 16, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 127, 128, 129, 255, 256, 257, 1000] {
+                    let p = wide_at(&mut buf, at, len, fill);
+                    assert_eq!(s::wcslen(p), len, "avx2={avx2} fill={fill:#x} off={off} len={len}");
+                    for m in [0, 1, len.saturating_sub(1), len, len + 1, usize::MAX] {
+                        assert_eq!(s::wcsnlen(p, m), len.min(m), "wcsnlen avx2={avx2} fill={fill:#x} off={off} len={len} m={m}");
+                    }
+                }
+            }
+        }
+    }
+    selftest::set_scan_avx2(false);
+    assert_eq!(selftest::rescans(), rescans, "128-byte wide sweep must take zero rescans");
+}
+
+#[test]
+fn strspn_strcspn_strpbrk_and_a64l_never_read_past_stop_at_page_end() {
+    // Clauses: s4_7_c_0, s8_10_c_0: strings ending on the last byte of a page before PROT_NONE
+    // must never fault on strspn, strcspn, strpbrk (0/1/2/3/4+ sets) or a64l (0..=8 chars).
+    let _g = level();
+    let (lo, hi, base) = guarded();
+    let sets: &[&[u8]] = &[b"\0", b"a\0", b"ab\0", b"abc\0", b"abcd\0", b"abcdefghij\0"];
+    for len in [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 15, 16, 31, 32, 65] {
+        let at = base + PAGE - (len + 1);
+        let mut txt = vec![b'a'; len];
+        if len >= 2 {
+            txt[len / 2] = b'b';
+        }
+        txt.push(0);
+        s::memcpy(at as *mut c_void, txt.as_ptr().cast(), len + 1);
+        let p = at as *const c_char;
+        for &set in sets {
+            let sb = &set[..set.len() - 1];
+            let body = &txt[..len];
+            let want_span = body.iter().take_while(|b| sb.contains(b)).count();
+            let want_cspan = body.iter().take_while(|b| !sb.contains(b)).count();
+            let want_pbrk = body.iter().position(|b| sb.contains(b));
+            assert_eq!(s::strspn(p, set.as_ptr().cast()), want_span, "strspn len={len} set={set:?}");
+            assert_eq!(s::strcspn(p, set.as_ptr().cast()), want_cspan, "strcspn len={len} set={set:?}");
+            let got_pbrk = s::strpbrk(p, set.as_ptr().cast());
+            let expect_ptr = want_pbrk.map_or(core::ptr::null_mut(), |k| p.wrapping_add(k).cast_mut());
+            assert_eq!(got_pbrk, expect_ptr, "strpbrk len={len} set={set:?}");
+        }
+        // a64l at page end (all 'a' -> digit 38; caps at 6 chars without crossing the page).
+        let _ = n::a64l(p);
+    }
+    CSys.munmap(hi).unwrap();
+    CSys.munmap(lo).unwrap();
+}

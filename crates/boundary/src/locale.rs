@@ -1173,6 +1173,33 @@ pub fn invalidate() -> Result<(), niji::error::Errno> {
     r
 }
 
+/// `nl_langinfo(item)` in the calling thread's current locale: frameless on the stored view
+/// path ([`with_view`]).
+#[inline(always)]
+pub fn langinfo_current(item: i32) -> usize {
+    with_view(move |v| langinfo(item, v))
+}
+
+/// `nl_langinfo_l(item, loc)`: reads the locale object's view word inline and looks up `item`
+/// in its answer table without building a stack frame; special handles (`LC_GLOBAL_LOCALE`,
+/// null, invalid) tail-call [`langinfo_l_special`].
+#[inline(always)]
+pub fn langinfo_l(item: i32, loc: usize) -> usize {
+    if let Some(a) = tb::with_locale_object(loc, |w| w.first().map_or(0, |a| a.load(Acquire)))
+        && a != 0
+    {
+        return langinfo(item, tb::view_at(a));
+    }
+    langinfo_l_special(item, loc)
+}
+
+/// [`langinfo_l`] for `LC_GLOBAL_LOCALE`, a null or an invalid `locale_t`.
+#[cold]
+#[inline(never)]
+fn langinfo_l_special(item: i32, loc: usize) -> usize {
+    langinfo(item, view_of_special(loc))
+}
+
 /// `nl_langinfo(item)` in `l`: the item's address, or for a word item its value (D-7.10). The
 /// category's item table answers; a category without one, the name item and an unknown
 /// category take [`langinfo_slow`].
@@ -1521,5 +1548,23 @@ mod tests {
         assert_eq!((zaddr, zlen), (0, 0));
         assert_eq!(map_plain(d.as_os_str().as_encoded_bytes()), Err(Errno::EINVAL));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn langinfo_l_and_current_match_view_and_special_handles() {
+        // Clauses: s7_4_c_0 (nl_langinfo and nl_langinfo_l across real locale_t, LC_GLOBAL_LOCALE,
+        // NULL, and misaligned handles).
+        let loc_c = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C"), 0).unwrap();
+        let loc_u = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C.UTF-8"), 0).unwrap();
+        let items = [0, 14, 0x20000, 0x20001, 0x10000, 0x50000, 0xffff, -1, 13 << 16];
+        for &item in &items {
+            assert_eq!(langinfo_current(item), langinfo(item, view()), "current item {item:#x}");
+            for loc in [loc_c, loc_u, GLOBAL, 0, 1] {
+                assert_eq!(langinfo_l(item, loc), langinfo(item, view_of(loc)), "loc {loc:#x} item {item:#x}");
+            }
+        }
+        freelocale(loc_c);
+        freelocale(loc_u);
     }
 }

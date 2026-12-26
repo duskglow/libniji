@@ -115,6 +115,13 @@ unsafe extern "C" {
     pub(crate) fn niji_machine_vtail1(a: *mut c_void, f: usize) -> i64;
     /// Calls `f(a, b)`, `f` last so the entry is a lone jump. Same obligation as `niji_machine_vcall2`.
     pub(crate) fn niji_machine_vtail2(a: *mut c_void, b: *mut c_void, f: usize) -> i64;
+    /// Direct `time(t)` entry (machine/vdso.S): tail-jumps into the resolved vDSO `time`, or to
+    /// `niji_hot_time_slow` before resolution. Proof obligation: `t` is NULL or a valid writable
+    /// `time_t` pointer.
+    pub(crate) fn niji_machine_time(t: *mut c_void) -> i64;
+    /// Publishes the resolved vDSO `time` address for `niji_machine_time`. Proof obligation: `f`
+    /// is 0 or the kernel vDSO `time(time_t *)` function address.
+    pub(crate) fn niji_machine_set_vdso_time(f: usize);
     /// Calls the C function at `f` with no arguments. Proof obligation: `f` is the address of a
     /// C function the C caller supplied for exactly this use (an `obstack` failure handler),
     /// callable as `void (*)(void)` or with ignored arguments.

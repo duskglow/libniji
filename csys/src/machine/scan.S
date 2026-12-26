@@ -5457,22 +5457,56 @@ niji_machine_casecmp_ord_avx2:
 	jmp .Lcord_found_idx
 .Lcord_head_exact:
 	/* Near page end, page-aligned, or NULL: run NULL checks, then exact page test: a start at
-	 * page offset <= 4032 has its 64 head bytes in its
-	 * page, so a page-aligned start (which fails the test from one byte before) takes the head
-	 * too, 9 instructions later, instead of the loop from 0. The others take the loop from 0. */
+	 * page offset <= 4032 has its 64 head bytes in its page; 4033..=4080 has 16 bytes in its
+	 * page (one VEX.128 step clears the page end without falling into the byte loop); the last
+	 * 15 bytes take the loop from 0. */
 	testq %rdi, %rdi
 	jz .Lcord_open
 	testq %rsi, %rsi
 	jz .Lcord_open
 	movl %edi, %r8d
-	andl $4095, %r8d
-	cmpl $4032, %r8d
-	ja .Lcord_generic
 	movl %esi, %r9d
+	andl $4095, %r8d
 	andl $4095, %r9d
-	cmpl $4032, %r9d
+	cmpl %r8d, %r9d
+	cmova %r9d, %r8d
+	cmpl $4032, %r8d
 	jbe .Lcord_head
-	jmp .Lcord_generic
+	cmpl $4080, %r8d
+	ja .Lcord_generic
+	vmovdqu (%rdi), %xmm1
+	vmovdqu (%rsi), %xmm2
+	vpaddb .Lcasecmp_k3f(%rip), %xmm1, %xmm3
+	vpaddb .Lcasecmp_k3f(%rip), %xmm2, %xmm4
+	vpcmpgtb .Lcasecmp_km103(%rip), %xmm3, %xmm3
+	vpcmpgtb .Lcasecmp_km103(%rip), %xmm4, %xmm4
+	vpandn .Lcasecmp_k20(%rip), %xmm3, %xmm3
+	vpandn .Lcasecmp_k20(%rip), %xmm4, %xmm4
+	vpor %xmm3, %xmm1, %xmm1
+	vpor %xmm4, %xmm2, %xmm2
+	vpcmpeqb %xmm1, %xmm2, %xmm3
+	vpminub %xmm1, %xmm3, %xmm4
+	vpcmpeqb .Lstrcmp_zero32(%rip), %xmm4, %xmm4
+	vpmovmskb %xmm4, %r8d
+	testl %r8d, %r8d
+	jnz .Lcord_head16_hit
+	cmpq $16, %rdx
+	jbe .Lcord_zero_clean
+	movl $16, %eax
+	vmovdqa .Lcasecmp_k3f(%rip), %ymm5
+	vmovdqa .Lcasecmp_km102(%rip), %ymm6
+	vmovdqa .Lcasecmp_k20(%rip), %ymm7
+	vpxor %xmm0, %xmm0, %xmm0
+	cmpq $48, %rdx
+	ja .Lcord_top64
+	jmp .Lcord_step32
+.Lcord_head16_hit:
+	vpmovmskb %xmm3, %r9d
+	bsfl %r8d, %r8d
+	btl %r8d, %r9d
+	jnc .Lcord_head_differ
+	xorl %eax, %eax
+	ret
 .Lcord_head_next:
 	/* No stop in the first 32 bytes. A bound > 64 enters the loop at offset 32 (no bound test
 	 * needed there). A bound <= 64 needs one more
@@ -8373,17 +8407,81 @@ niji_machine_wcsnlen:
 	addq $64, %rdx
 	cmpq %r8, %rdx
 	jae .Lniji_machine_wcsnlen_avx_max
-	.p2align 4
-.Lniji_machine_wcsnlen_avx_loop:
+	/* Align to 128 bytes with one 64-byte group if needed (safe: rdx < r8, 4096 % 64 == 0). */
+	testl $64, %edx
+	jz .Lniji_machine_wcsnlen_avx_aligned
 	vpcmpeqd (%rdx), %ymm0, %ymm1
 	vpcmpeqd 32(%rdx), %ymm0, %ymm2
 	vpor %ymm1, %ymm2, %ymm3
-	vpmovmskb %ymm3, %eax
-	testl %eax, %eax
+	vptest %ymm3, %ymm3
 	jnz .Lniji_machine_wcsnlen_avx_found
 	addq $64, %rdx
 	cmpq %r8, %rdx
-	jb .Lniji_machine_wcsnlen_avx_loop
+	jae .Lniji_machine_wcsnlen_avx_max
+.Lniji_machine_wcsnlen_avx_aligned:
+	/* 128-byte aligned groups (never cross a page; rdx < r8 guarantees the first unit is in
+	 * bounds). Unsigned 32-bit min folds 4 vectors to 1: a zero lane iff any lane is zero. */
+	cmpq $-1, %r8
+	jne .Lniji_machine_wcsnlen_avx_loop_n
+	.p2align 4
+.Lniji_machine_wcsnlen_avx_loop:
+	vmovdqa (%rdx), %ymm1
+	vpminud 32(%rdx), %ymm1, %ymm1
+	vmovdqa 64(%rdx), %ymm2
+	vpminud 96(%rdx), %ymm2, %ymm2
+	vpminud %ymm1, %ymm2, %ymm3
+	vpcmpeqd %ymm0, %ymm3, %ymm3
+	subq $-128, %rdx
+	vptest %ymm3, %ymm3
+	jz .Lniji_machine_wcsnlen_avx_loop
+.Lniji_machine_wcsnlen_avx_found128:
+	/* rdx = group end ([rdx - 128, rdx)). Locate the first zero unit. */
+	vpcmpeqd -128(%rdx), %ymm0, %ymm1
+	vpmovmskb %ymm1, %eax
+	testl %eax, %eax
+	jnz .Lniji_machine_wcsnlen_avx_g0
+	vpcmpeqd -96(%rdx), %ymm0, %ymm1
+	vpmovmskb %ymm1, %eax
+	testl %eax, %eax
+	jnz .Lniji_machine_wcsnlen_avx_g32
+	vpcmpeqd -64(%rdx), %ymm0, %ymm1
+	vpmovmskb %ymm1, %eax
+	testl %eax, %eax
+	jnz .Lniji_machine_wcsnlen_avx_g64
+	vpcmpeqd -32(%rdx), %ymm0, %ymm1
+	vpmovmskb %ymm1, %eax
+	addq $-32, %rdx
+.Lniji_machine_wcsnlen_avx_tail:
+	tzcntl %eax, %eax
+	addq %rdx, %rax
+	subq %rdi, %rax
+	shrq $2, %rax
+	cmpq %rsi, %rax
+	cmovaq %rsi, %rax
+	vzeroupper
+	ret
+.Lniji_machine_wcsnlen_avx_g0:
+	addq $-128, %rdx
+	jmp .Lniji_machine_wcsnlen_avx_tail
+.Lniji_machine_wcsnlen_avx_g32:
+	addq $-96, %rdx
+	jmp .Lniji_machine_wcsnlen_avx_tail
+.Lniji_machine_wcsnlen_avx_g64:
+	addq $-64, %rdx
+	jmp .Lniji_machine_wcsnlen_avx_tail
+	.p2align 4
+.Lniji_machine_wcsnlen_avx_loop_n:
+	vmovdqa (%rdx), %ymm1
+	vpminud 32(%rdx), %ymm1, %ymm1
+	vmovdqa 64(%rdx), %ymm2
+	vpminud 96(%rdx), %ymm2, %ymm2
+	vpminud %ymm1, %ymm2, %ymm3
+	vpcmpeqd %ymm0, %ymm3, %ymm3
+	subq $-128, %rdx
+	vptest %ymm3, %ymm3
+	jnz .Lniji_machine_wcsnlen_avx_found128
+	cmpq %r8, %rdx
+	jb .Lniji_machine_wcsnlen_avx_loop_n
 .Lniji_machine_wcsnlen_avx_max:
 	movq %rsi, %rax
 	vzeroupper

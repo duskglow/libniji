@@ -67,7 +67,7 @@ pub extern "C" fn localeconv() -> *mut niji_abi::layout::struct_lconv {
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn nl_langinfo(item: c_int) -> *mut c_char {
-    ret::ptr(locale::langinfo(item, locale::view()))
+    ret::ptr(locale::langinfo_current(item))
 }}
 
 export! { "GLIBC_2.2.5";
@@ -77,12 +77,12 @@ pub extern "C" fn rpmatch(response: *const c_char) -> c_int {
 
 export! { "GLIBC_2.3";
 pub extern "C" fn nl_langinfo_l(item: c_int, loc: locale_t) -> *mut c_char {
-    ret::ptr(locale::langinfo(item, locale::view_of(conv::addr(loc))))
+    ret::ptr(locale::langinfo_l(item, conv::addr(loc)))
 }}
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __nl_langinfo_l(item: c_int, loc: locale_t) -> *mut c_char {
-    ret::ptr(locale::langinfo(item, locale::view_of(conv::addr(loc))))
+    ret::ptr(locale::langinfo_l(item, conv::addr(loc)))
 }}
 
 // ------------------------------------------------------------------------------ §7.7
