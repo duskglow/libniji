@@ -11,6 +11,6 @@ section: changes
     from a seqlocked query-entry table cleared atomically on global handle transitions.
   - `vfprintf` and `vsnprintf` improve instruction counts via a single-bound `ToBuffer`,
     single-copy bare `%s`/integer `vsnprintf` paths, single-write lone-integer + trailing-byte
-    coalescing in `render_lone`, cold out-of-line unbuffered/unplanned stream paths, and a 64-byte
-    folded SSE2 byte scan in `find_u8_long` while keeping fortified `%wf<N>n` checks and
+    coalescing in `render_lone`, cold out-of-line unbuffered/unplanned stream paths, and machine
+    `memchr` literal-span scanning in `plan_long` while keeping fortified `%wf<N>n` checks and
     `fopencookie` aliasing guards.

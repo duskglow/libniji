@@ -499,11 +499,18 @@ fn format_planned<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
     render_planned(fmt, &plan, ap, out)
 }
 
-/// [`pf::simple_into`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line: the
-/// call to the long byte search stays out of [`format_planned`]'s planning loop (D-4.75).
+/// [`pf::simple_into_with`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line:
+/// scans long literal runs with the machine `memchr` scanner (`strz::find_in`) while keeping
+/// the call out of [`format_planned`]'s short-format loop (D-4.75).
 #[inline(never)]
 fn plan_long(fmt: &[u8], plan: &mut pf::SimpleFormat) -> bool {
-    pf::simple_into(fmt, plan)
+    pf::simple_into_with(fmt, plan, |s| {
+        if s.len() <= niji::bytes::SHORT {
+            s.iter().position(|&v| v == b'%')
+        } else {
+            crate::strz::find_in(s, b'%')
+        }
+    })
 }
 
 /// The rest of [`format_planned`] once `plan` holds a simple format's plan.
@@ -1966,6 +1973,34 @@ mod tests {
             assert_eq!(lone_int_piece(li, u64::from_ne_bytes((-7i64).to_ne_bytes()), b"", b"", &mut lbuf), (&b"-7"[..], true));
             assert_eq!(lone_int_piece(li, 5, b"x=", b"", &mut lbuf), (&b"5"[..], false), "non-empty head must not coalesce");
             assert_eq!(lone_int_piece(li, 5, b"", b"\r\n", &mut lbuf), (&b"5"[..], false), "multi-byte tail must not coalesce");
+        }
+    }
+
+    /// s12_6_c_1: `plan_long` agrees with `pf::simple_into` on formats longer than `SHORT`
+    /// across leading conversions, long literal tails, multiple conversions, and non-simple specs.
+    #[test]
+    fn plan_long_matches_simple_on_long_formats() {
+        let mut long_tail = alloc::vec::Vec::from(&b"%d"[..]);
+        long_tail.resize(260, b'a');
+        let mut late_conv = alloc::vec::Vec::new();
+        late_conv.resize(128, b'x');
+        late_conv.extend_from_slice(b"%08x done");
+        let fmts: [&[u8]; 5] = [
+            &long_tail,
+            &late_conv,
+            b"request %d served, all good",
+            b"%s %2lu %-8s %-8s %8lld %s %s",
+            b"long format with unsupported precision %.2d tail",
+        ];
+        for fmt in fmts {
+            let mut want = pf::SimpleFormat::new();
+            let mut got = pf::SimpleFormat::new();
+            let ok_want = pf::simple_into(fmt, &mut want);
+            let ok_got = plan_long(fmt, &mut got);
+            assert_eq!(ok_got, ok_want, "plan_long acceptance mismatch");
+            if ok_want {
+                assert_eq!(alloc::format!("{got:?}"), alloc::format!("{want:?}"), "plan_long plan mismatch");
+            }
         }
     }
 }

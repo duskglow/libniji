@@ -2150,8 +2150,15 @@ pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
 /// search loop alone (D-4.75).
 #[inline(always)]
 pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
+    simple_into_with(fmt, plan, u8::find_pct)
+}
+
+/// [`simple_into`] with a caller-supplied `%` search (`find_pct`), so callers with a faster
+/// slice scanner share the same planner without duplicating it.
+#[inline(always)]
+pub fn simple_into_with(fmt: &[u8], plan: &mut SimpleFormat, mut find_pct: impl FnMut(&[u8]) -> Option<usize>) -> bool {
     let mut i = 0;
-    while let Some(k) = fmt.get(i..).and_then(u8::find_pct) {
+    while let Some(k) = fmt.get(i..).and_then(&mut find_pct) {
         let Ok((conv, next)) = simple_conv(fmt, i + k) else { return false };
         // A run of repeated flags can make a conversion longer than its stored length allows.
         let Ok(len) = u8::try_from(next - (i + k)) else { return false };
@@ -3086,5 +3093,31 @@ mod simple_tests {
         let mut out = Vec::new();
         let r = render_simple::<false, true, _>(fmt, &plan, &mut || 1, &mut || unreachable!(), &mut TestEnv, &mut out);
         assert_eq!(r.err(), Some(Errno::EINVAL));
+    }
+
+    /// s12_6_c_1: `simple_into_with` produces the same plan and acceptance result as
+    /// `simple_into` when given an equivalent `%` searcher.
+    #[test]
+    fn simple_into_with_matches_simple_into() {
+        let cases: [(&[u8], bool, u8); 6] = [
+            (b"", true, 0),
+            (b"%d", true, 1),
+            (b"literal only without conversions at all", true, 0),
+            (b"%d,lorem ipsum dolor sit amet consectetur adipiscing elit", true, 1),
+            (b"prefix text %s middle text %08x suffix text %ld!", true, 3),
+            (b"long format with unsupported precision %.3d tail", false, 0),
+        ];
+        for (fmt, expect_ok, expect_n) in cases {
+            let mut want = SimpleFormat::new();
+            let mut got = SimpleFormat::new();
+            let ok_want = simple_into(fmt, &mut want);
+            let ok_got = simple_into_with(fmt, &mut got, |s| s.iter().position(|&b| b == b'%'));
+            assert_eq!(ok_got, expect_ok, "simple_into_with acceptance for {}", std::string::String::from_utf8_lossy(fmt));
+            assert_eq!(ok_got, ok_want, "simple_into_with mismatch for {}", std::string::String::from_utf8_lossy(fmt));
+            if expect_ok {
+                assert_eq!(got.n, expect_n, "simple_into_with count for {}", std::string::String::from_utf8_lossy(fmt));
+                assert_eq!(std::format!("{got:?}"), std::format!("{want:?}"), "simple_into_with plan mismatch for {}", std::string::String::from_utf8_lossy(fmt));
+            }
+        }
     }
 }
