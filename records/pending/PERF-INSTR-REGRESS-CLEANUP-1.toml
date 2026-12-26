@@ -1,0 +1,12 @@
+id = "D-NEW"
+series = "D-12"
+section = "s12"
+spec = "§12.6"
+ann = "PERF"
+status = "active"
+story = "PERF-INSTR-REGRESS-CLEANUP"
+date = "2026-12-26"
+tests = ["crates/core/src/printf.rs::single_conv_matches_lone_helpers", "crates/core/src/printf.rs::render_simple_room_coalesce_and_edges", "crates/core/src/pattern/regex/dfa.rs::sed_patterns_take_one_pass_in_scratch"]
+body = '''
+**Direct `render_simple` argument/env generics, single-check lone dispatch, and DFA-scratch one-pass capture** (PERF-INSTR-REGRESS-CLEANUP, 2026-12-26). To cut per-call instruction counts on `printf` (`fprintf_d`, `fprintf_du_line`, `snprintf_ls_line`) and `regex` (`re_sed_kv`, `re_sed_swap`) while keeping release hot-text windows tight: (1) `printf::signed` narrows to branchless `i64` (removing `i128` `unsigned_abs`/`try_from`), `int_field` stores decimal digit pairs in 2-byte chunks with a `width == 0` fast return and `mem::fill_small` padding, `SimpleFormat::single_conv` decodes single-conversion plans in one check, `PlanCache::route` outlines its miss path and compares 2-3 byte formats with `u16` loads, and `render_simple` takes generic `V: VaArgs` and `E: Env` with a hoisted field buffer, 1-byte post-integer literal coalescing, and `Out::room` padded `%s` writes (dead-code eliminated for `ToStream`); (2) `regex::search_with` collects one-pass subexpressions directly via `Matcher::one_pass_in_scratch` over the DFA store's ephemeral closure scratch (`dfa::SCRATCH_START..dfa::SCRATCH`), deferring `Groups::new()` until match, inlining ASCII `text::unit_at` with cold `decode_unit`/`compute`/`Dfa::init`/`Dfa::step`, and removing per-byte `cmap`/subject bounds checks in `Dfa::exists_in`, `longest`, and `reverse`. Shrinking release hot text reduced `mode forkmt` and `mode forkmt-parent` from 2 release windows to 1, tightening `WINDOW-BIN-BYTES` `windows-release` `forkmt` and `forkmt-parent` from 2 to 1 in `layout/contracts.tsv` (D-X.136).
+'''
