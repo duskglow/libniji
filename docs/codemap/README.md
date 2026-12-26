@@ -58,7 +58,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
 | `/dev/shm/sem.` | crates/boundary/src/sync.rs:974 |
 | `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1026 |
-| `/dev/tty` | crates/boundary/src/stdio.rs:2542, crates/boundary/src/users.rs:985, crates/core/src/term.rs:502, crates/core/src/term.rs:504 |
+| `/dev/tty` | crates/boundary/src/stdio.rs:2698, crates/boundary/src/users.rs:985, crates/core/src/term.rs:502, crates/core/src/term.rs:504 |
 | `/dev/ttyS` | crates/core/src/term.rs:503 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
 | `/etc/aliases` | crates/legacy/src/nss.rs:94 |
@@ -92,7 +92,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/ab` | crates/kernel/src/path.rs:15, crates/kernel/src/path.rs:15 |
 | `/proc/loadavg` | crates/core/src/system.rs:191, crates/kernel/src/path.rs:10 |
 | `/proc/self` | crates/boundary/src/ld/trusted.rs:125 |
-| `/proc/self/auxv` | crates/boundary/src/sys.rs:459 |
+| `/proc/self/auxv` | crates/boundary/src/sys.rs:467 |
 | `/proc/self/environ` | crates/boundary/src/ld/exec_stack.rs:485, crates/core/src/trust_report.rs:280 |
 | `/proc/self/exe` | crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/exec_stack.rs:185, crates/boundary/src/ld/link.rs:890, crates/boundary/src/ld/trusted.rs:42 |
 | `/proc/self/fd` | crates/core/src/process.rs:449, crates/legacy/src/io_compat.rs:39 |
@@ -100,7 +100,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:453 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2118, crates/boundary/src/ld/image.rs:2168, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1477, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2118, crates/boundary/src/ld/image.rs:2168, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1504, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:601 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:324 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
