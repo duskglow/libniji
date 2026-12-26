@@ -1553,7 +1553,7 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn langinfo_l_and_current_match_view_and_special_handles() {
-        // Clauses: s7_4_c_0 (nl_langinfo and nl_langinfo_l across real locale_t, LC_GLOBAL_LOCALE,
+        // Clauses: s7_4_c_2 (nl_langinfo and nl_langinfo_l across real locale_t, LC_GLOBAL_LOCALE,
         // NULL, and misaligned handles).
         let loc_c = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C"), 0).unwrap();
         let loc_u = newlocale(crate::heap::grant(), LC_ALL_BIT, Some(b"C.UTF-8"), 0).unwrap();

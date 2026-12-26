@@ -3302,7 +3302,7 @@ mod tests {
     // UNSAFE(slice): passes live NUL-terminated buffers and NULL to `span_in`/`cspan_in`/`pbrk_in`/`a64l_read`.
     #[allow(unsafe_code)]
     fn span_cspan_pbrk_and_a64l_read_handle_all_needle_sizes_high_bytes_and_null() {
-        // Clauses: s4_7_c_0, s8_10_c_0 (strspn/strcspn/strpbrk across 0/1/2/3/4+ sets and a64l_read).
+        // Clauses: s4_7_c_1, s4_7_c_2, s4_7_c_3, s8_10_c_0 (strspn/strcspn/strpbrk across 0/1/2/3/4+ sets and a64l_read).
         let empty = b"\0";
         // NULL checks.
         // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.

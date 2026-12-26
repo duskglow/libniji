@@ -2709,7 +2709,7 @@ fn wide_scanner_128byte_loop_handles_negative_units_and_every_lane() {
 
 #[test]
 fn strspn_strcspn_strpbrk_and_a64l_never_read_past_stop_at_page_end() {
-    // Clauses: s4_7_c_0, s8_10_c_0: strings ending on the last byte of a page before PROT_NONE
+    // Clauses: s4_7_c_1, s4_7_c_2, s4_7_c_3, s8_10_c_0: strings ending on the last byte of a page before PROT_NONE
     // must never fault on strspn, strcspn, strpbrk (0/1/2/3/4+ sets) or a64l (0..=8 chars).
     let _g = level();
     let (lo, hi, base) = guarded();
