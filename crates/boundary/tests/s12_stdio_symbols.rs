@@ -5551,8 +5551,11 @@ fn setvbuf_pipe_post_read_modes() {
     assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
     assert_eq!(errno::get(), 0);
     buf1.fill(POISON_A);
+    // Switching buffers resets the read window so ungetc works on the new smaller buffer.
+    assert_eq!(x::ungetc(ch(b'U'), fp), ch(b'U'));
     write_all_fd(wfd, b"XY");
     assert_eq!(io::close(wfd), 0);
+    assert_eq!(getc(fp), ch(b'U'));
     // Unbuffered mode reads one byte at a time, leaving 'Y' in the kernel pipe.
     assert_eq!(getc(fp), ch(b'X'));
     assert!(x::__fbufsize(fp) <= 1);
