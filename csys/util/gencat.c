@@ -8,11 +8,14 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <iconv.h>
+#include <langinfo.h>
 #include <locale.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -41,6 +44,16 @@ struct set {
 static struct set *sets; /* in the order they were first named */
 static size_t nsets, capsets;
 static int failed;
+static char *out_codeset; /* output catalog codeset, from the first $ codeset= or locale */
+
+struct file_conv {
+    iconv_t cd_in;    /* input codeset -> WCHAR_T */
+    iconv_t cd_oct;   /* input codeset -> WCHAR_T (single-byte octal escape probe) */
+    iconv_t cd_out;   /* WCHAR_T -> out_codeset, or (iconv_t)-1 when input and output match */
+    char *in_codeset; /* declared $ codeset= name or resolved locale codeset */
+    int seen_msg;     /* 1 once a message line has been parsed in this file */
+    int bad_codeset;  /* 1 if $ codeset= named an unsupported codeset */
+};
 
 static void *xrealloc(void *p, size_t n) {
     void *q = realloc(p, n ? n : 1);
@@ -103,49 +116,244 @@ static uint32_t number(const char *t, size_t n) {
     return v;
 }
 
+/* Decode one character from p[0..len] through cd (codeset -> WCHAR_T). Returns input bytes
+ * consumed, or (size_t)-1 on an invalid or incomplete sequence. Sets *got_wc to 1 when a wide
+ * character was produced (0 for a shift-only or BOM-only sequence). */
+static size_t next_char(iconv_t cd, const char *p, size_t len, wchar_t *wc, int *got_wc) {
+    char *ip = (char *)p;
+    size_t ileft = len;
+    char *op = (char *)wc;
+    size_t oleft = sizeof *wc;
+    size_t r = iconv(cd, &ip, &ileft, &op, &oleft);
+    if (oleft < sizeof *wc) {
+        *got_wc = 1;
+        return (size_t)(ip - p);
+    }
+    if (r == (size_t)-1 && (errno == EILSEQ || errno == EINVAL)) return (size_t)-1;
+    if (ip > p) {
+        *got_wc = 0;
+        return (size_t)(ip - p);
+    }
+    return (size_t)-1;
+}
+
+static void append_bytes(char **buf, size_t *n, size_t *cap, const char *src, size_t len) {
+    if (*n + len + 1 > *cap) {
+        size_t ncap = *cap ? *cap * 2 : 64;
+        while (ncap < *n + len + 1) ncap *= 2;
+        *buf = xrealloc(*buf, ncap);
+        *cap = ncap;
+    }
+    memcpy(*buf + *n, src, len);
+    *n += len;
+}
+
+static int emit_wchar(iconv_t cd_out, wchar_t wc, char **buf, size_t *n, size_t *cap) {
+    char tmp[32];
+    char *ip = (char *)&wc;
+    size_t ileft = sizeof wc;
+    char *op = tmp;
+    size_t oleft = sizeof tmp;
+    if (iconv(cd_out, &ip, &ileft, &op, &oleft) == (size_t)-1 || ileft != 0) return 0;
+    append_bytes(buf, n, cap, tmp, (size_t)(op - tmp));
+    return 1;
+}
+
+static void close_file_conv(struct file_conv *fc) {
+    if (fc->cd_in != (iconv_t)-1) iconv_close(fc->cd_in);
+    if (fc->cd_oct != (iconv_t)-1) iconv_close(fc->cd_oct);
+    if (fc->cd_out != (iconv_t)-1) iconv_close(fc->cd_out);
+    free(fc->in_codeset);
+    *fc = (struct file_conv){.cd_in = (iconv_t)-1, .cd_oct = (iconv_t)-1, .cd_out = (iconv_t)-1};
+}
+
+static int open_file_conv(struct file_conv *fc, const char *name, const char *file, size_t line) {
+    iconv_t cd_in = iconv_open("WCHAR_T", name);
+    if (cd_in == (iconv_t)-1) {
+        fprintf(stderr, "%s:%zu: conversion from `%s' is not supported\n", file, line, name);
+        failed = 1;
+        fc->bad_codeset = 1;
+        return 0;
+    }
+    iconv_t cd_oct = iconv_open("WCHAR_T", name);
+    if (cd_oct == (iconv_t)-1) {
+        iconv_close(cd_in);
+        fputs("gencat: memory exhausted\n", stderr);
+        exit(1);
+    }
+    iconv_t cd_out = (iconv_t)-1;
+    if (!out_codeset) {
+        out_codeset = xstrndup(name, strlen(name));
+    } else if (strcasecmp(out_codeset, name) != 0) {
+        cd_out = iconv_open(out_codeset, "WCHAR_T");
+        if (cd_out == (iconv_t)-1) {
+            iconv_close(cd_in);
+            iconv_close(cd_oct);
+            fprintf(stderr, "%s:%zu: conversion to `%s' is not supported\n", file, line, out_codeset);
+            failed = 1;
+            fc->bad_codeset = 1;
+            return 0;
+        }
+    }
+    fc->cd_in = cd_in;
+    fc->cd_oct = cd_oct;
+    fc->cd_out = cd_out;
+    fc->in_codeset = xstrndup(name, strlen(name));
+    return 1;
+}
+
+static int ensure_file_conv(struct file_conv *fc, const char *file, size_t line) {
+    if (fc->cd_in != (iconv_t)-1) return 1;
+    if (fc->bad_codeset) return 0;
+    const char *cs = nl_langinfo(CODESET);
+    if (!cs || !*cs) cs = "";
+    return open_file_conv(fc, cs, file, line);
+}
+
+/* Whether s[0..len] ends with an odd run of standalone backslash characters (not trail bytes of
+ * multibyte characters such as Shift_JIS or Big5). */
+static int ends_with_continuation(iconv_t cd, const char *s, size_t len) {
+    if (len == 0 || s[len - 1] != '\\') return 0;
+    if (cd == (iconv_t)-1) {
+        size_t bs = 0;
+        while (bs < len && s[len - 1 - bs] == '\\') bs++;
+        return bs % 2 == 1;
+    }
+    iconv(cd, NULL, NULL, NULL, NULL);
+    size_t bs = 0;
+    const char *p = s, *end = s + len;
+    while (p < end) {
+        wchar_t wc = 0;
+        int got = 0;
+        size_t step = next_char(cd, p, (size_t)(end - p), &wc, &got);
+        if (step == (size_t)-1) {
+            bs = *p == '\\' ? bs + 1 : 0;
+            p++;
+            iconv(cd, NULL, NULL, NULL, NULL);
+        } else {
+            bs = (step == 1 && got && *p == '\\') ? bs + 1 : 0;
+            p += step;
+        }
+    }
+    return bs % 2 == 1;
+}
+
+/* A `$ codeset=<name>` comment before any message selects this file's character encoding. */
+static void comment_line(const char *p, const char *end, struct file_conv *fc, const char *file, size_t line) {
+    if (fc->in_codeset || fc->seen_msg || fc->bad_codeset) return;
+    const char *c = p + 1;
+    while (c < end && blank(*c)) c++;
+    if ((size_t)(end - c) < 8 || memcmp(c, "codeset=", 8) != 0) return;
+    c += 8;
+    const char *ce = c;
+    while (ce < end && !blank(*ce) && *ce != '\r') ce++;
+    if (ce == c) return;
+    char *name = xstrndup(c, (size_t)(ce - c));
+    open_file_conv(fc, name, file, line);
+    free(name);
+}
+
 /* The text of a message line after its separator: escapes decoded, the quote character honoured. Returns 0 when
- * the message is dropped (a character invalid in the locale's encoding). */
-static int message_text(const char *p, const char *end, int quote, const char *file, size_t line, char **out, size_t *outlen) {
-    char *buf = xrealloc(NULL, (size_t)(end - p) + 1);
+ * the message is dropped (a character invalid in the active encoding). */
+static int message_text(const char *p, const char *end, int quote, struct file_conv *fc, const char *file, size_t line, char **out, size_t *outlen) {
+    size_t cap = (size_t)(end - p) + 1;
+    char *buf = xrealloc(NULL, cap);
     size_t n = 0;
     int quoted = quote && p < end && (unsigned char)*p == quote, closed = 0;
     if (quoted) p++;
-    mbstate_t st = {0};
+    iconv(fc->cd_in, NULL, NULL, NULL, NULL);
+    if (fc->cd_out != (iconv_t)-1) iconv(fc->cd_out, NULL, NULL, NULL, NULL);
     while (p < end) {
-        unsigned char c = (unsigned char)*p;
-        if (quoted && c == quote) {
-            closed = 1;
-            break;
-        }
-        if (c == '\\') {
-            p++;
-            if (p == end) break; /* a backslash at the end of the input */
-            char e = *p;
-            if (e >= '0' && e <= '7') {
-                unsigned v = 0;
-                while (p < end && *p >= '0' && *p <= '7' && v * 8 + (unsigned)(*p - '0') <= 0377) v = v * 8 + (unsigned)(*p++ - '0');
-                if (v > 0x7f)
-                    diag(file, line, "invalid escape sequence");
-                else
-                    buf[n++] = (char)v;
-                continue;
-            }
-            const char *from = "ntvbrf", *to = "\n\t\v\b\r\f";
-            const char *k = strchr(from, e);
-            buf[n++] = e && k ? to[k - from] : e; /* an unknown escape is the character itself */
-            p++;
-            continue;
-        }
-        size_t r = mbrtowc(NULL, p, (size_t)(end - p), &st);
-        if (r == (size_t)-1 || r == (size_t)-2) {
+        wchar_t wc = 0;
+        int got = 0;
+        size_t r = next_char(fc->cd_in, p, (size_t)(end - p), &wc, &got);
+        if (r == (size_t)-1) {
             diag(file, line, "invalid character: message ignored");
             free(buf);
             return 0;
         }
-        if (r == 0) r = 1;
-        memcpy(buf + n, p, r);
-        n += r;
+        if (quoted && r == 1 && got && (unsigned char)*p == quote) {
+            closed = 1;
+            break;
+        }
+        if (r == 1 && got && *p == '\\') {
+            p++;
+            if (p == end) break; /* a backslash at the end of the input */
+            wchar_t ewc = 0;
+            int egot = 0;
+            size_t er = next_char(fc->cd_in, p, (size_t)(end - p), &ewc, &egot);
+            if (er == (size_t)-1) {
+                diag(file, line, "invalid character: message ignored");
+                free(buf);
+                return 0;
+            }
+            if (er == 1 && egot) {
+                char e = *p;
+                if (e >= '0' && e <= '7') {
+                    unsigned v = 0;
+                    while (p < end && *p >= '0' && *p <= '7' && v * 8 + (unsigned)(*p - '0') <= 0377)
+                        v = v * 8 + (unsigned)(*p++ - '0');
+                    char ob = (char)v;
+                    wchar_t owc = 0;
+                    int ogot = 0;
+                    iconv(fc->cd_oct, NULL, NULL, NULL, NULL);
+                    if (next_char(fc->cd_oct, &ob, 1, &owc, &ogot) != 1 || !ogot) {
+                        diag(file, line, "invalid escape sequence");
+                    } else if (fc->cd_out != (iconv_t)-1) {
+                        if (!emit_wchar(fc->cd_out, owc, &buf, &n, &cap)) {
+                            diag(file, line, "invalid character: message ignored");
+                            free(buf);
+                            return 0;
+                        }
+                    } else {
+                        append_bytes(&buf, &n, &cap, &ob, 1);
+                    }
+                    continue;
+                }
+                const char *from = "ntvbrf", *to = "\n\t\v\b\r\f";
+                const char *k = e ? strchr(from, e) : NULL;
+                char mapped = k ? to[k - from] : e; /* an unknown escape is the character itself */
+                if (fc->cd_out != (iconv_t)-1) {
+                    if (!emit_wchar(fc->cd_out, (wchar_t)(unsigned char)mapped, &buf, &n, &cap)) {
+                        diag(file, line, "invalid character: message ignored");
+                        free(buf);
+                        return 0;
+                    }
+                } else {
+                    append_bytes(&buf, &n, &cap, &mapped, 1);
+                }
+                p++;
+                continue;
+            }
+            if (fc->cd_out != (iconv_t)-1) {
+                if (egot && !emit_wchar(fc->cd_out, ewc, &buf, &n, &cap)) {
+                    diag(file, line, "invalid character: message ignored");
+                    free(buf);
+                    return 0;
+                }
+            } else {
+                append_bytes(&buf, &n, &cap, p, er);
+            }
+            p += er;
+            continue;
+        }
+        if (fc->cd_out != (iconv_t)-1) {
+            if (got && !emit_wchar(fc->cd_out, wc, &buf, &n, &cap)) {
+                diag(file, line, "invalid character: message ignored");
+                free(buf);
+                return 0;
+            }
+        } else {
+            append_bytes(&buf, &n, &cap, p, r);
+        }
         p += r;
+    }
+    if (fc->cd_out != (iconv_t)-1) {
+        char tmp[32];
+        char *op = tmp;
+        size_t oleft = sizeof tmp;
+        if (iconv(fc->cd_out, NULL, NULL, &op, &oleft) != (size_t)-1 && op > tmp)
+            append_bytes(&buf, &n, &cap, tmp, (size_t)(op - tmp));
     }
     if (quoted && !closed) diag(file, line, "unterminated message");
     buf[n] = 0;
@@ -217,7 +425,7 @@ static void directive(const char *p, const char *end, const char *file, size_t l
     }
 }
 
-static void message(const char *p, const char *end, const char *file, size_t line) {
+static void message(const char *p, const char *end, struct file_conv *fc, const char *file, size_t line) {
     const char *te = p;
     while (te < end && !blank(*te)) te++;
     int symbolic = ident_start(*p);
@@ -226,7 +434,7 @@ static void message(const char *p, const char *end, const char *file, size_t lin
     const char *t = te < end ? te + 1 : te; /* one blank separates the number from the text */
     char *text;
     size_t len;
-    if (!message_text(t, end, quote, file, line, &text, &len)) return;
+    if (!message_text(t, end, quote, fc, file, line, &text, &len)) return;
     if (!current) {
         current = set_by_num(1);
         if (!current) current = new_set(1, file, line);
@@ -270,15 +478,16 @@ static void source(FILE *f, const char *file) {
     char *buf = NULL, *logical = NULL;
     size_t cap = 0, lcap = 0, line = 0;
     ssize_t r;
+    struct file_conv fc = {.cd_in = (iconv_t)-1, .cd_oct = (iconv_t)-1, .cd_out = (iconv_t)-1};
     current = NULL;
     while ((r = getline(&buf, &cap, f)) > 0) {
         size_t first = ++line, n = 0;
+        if (!fc.bad_codeset && fc.cd_in == (iconv_t)-1 && ((*buf >= '0' && *buf <= '9') || ident_start(*buf)))
+            ensure_file_conv(&fc, file, first);
         for (;;) {
             size_t len = (size_t)r;
             if (len && buf[len - 1] == '\n') len--;
-            size_t bs = 0;
-            while (bs < len && buf[len - 1 - bs] == '\\') bs++;
-            int cont = bs % 2 == 1 && (size_t)r > len; /* an odd run of backslashes before the newline */
+            int cont = (size_t)r > len && ends_with_continuation(fc.cd_in, buf, len);
             if (cont) len--;
             if (n + len + 1 > lcap) logical = xrealloc(logical, lcap = 2 * (n + len + 1));
             memcpy(logical + n, buf, len);
@@ -286,19 +495,26 @@ static void source(FILE *f, const char *file) {
             if (!cont || (r = getline(&buf, &cap, f)) <= 0) break;
             line++;
         }
+        if (fc.bad_codeset) break;
         if (!logical) logical = xrealloc(NULL, lcap = 1);
         logical[n] = 0;
         const char *p = logical, *end = logical + n;
         if (n == 0) continue;
         if (*p == '$') {
-            if (n > 1 && blank(p[1])) continue; /* a comment */
+            if (n > 1 && blank(p[1])) {
+                comment_line(p, end, &fc, file, first);
+                if (fc.bad_codeset) break;
+                continue;
+            }
             directive(p, end, file, first);
         } else if ((*p >= '0' && *p <= '9') || ident_start(*p)) {
-            message(p, end, file, first);
+            fc.seen_msg = 1;
+            if (ensure_file_conv(&fc, file, first)) message(p, end, &fc, file, first);
         } else {
             diag(file, first, "malformed line ignored");
         }
     }
+    close_file_conv(&fc);
     free(buf);
     free(logical);
 }
