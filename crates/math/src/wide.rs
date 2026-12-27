@@ -219,12 +219,14 @@ pub fn exp2<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         Ok(n) => n,
         Err(r) => return r,
     };
-    let e = est(&n);
-    if e > 20_000.0 {
-        return elem::overflow(false, mode);
-    }
-    if e < -20_000.0 {
-        return elem::underflow(false, mode);
+    if n.top() >= 14 {
+        let e = est(&n);
+        if e > 20_000.0 {
+            return elem::overflow(false, mode);
+        }
+        if e < -20_000.0 {
+            return elem::underflow(false, mode);
+        }
     }
     if let (true, Some(k)) = integer(&n) {
         return exact(Mp::from_i64(1).ldexp(k), mode);
@@ -245,12 +247,14 @@ pub fn exp10<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         Ok(n) => n,
         Err(r) => return r,
     };
-    let e = est(&n);
-    if e > 6_000.0 {
-        return elem::overflow(false, mode);
-    }
-    if e < -6_000.0 {
-        return elem::underflow(false, mode);
+    if n.top() >= 12 {
+        let e = est(&n);
+        if e > 6_000.0 {
+            return elem::overflow(false, mode);
+        }
+        if e < -6_000.0 {
+            return elem::underflow(false, mode);
+        }
     }
     if let (true, Some(k @ 1..=55)) = integer(&n) {
         let five = (0..k).fold(1u128, |p, _| p * 5);
@@ -271,13 +275,15 @@ pub fn expm1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         Ok(n) => n,
         Err(r) => return r,
     };
-    let e = est(&n);
-    if e > 11_400.0 {
-        return elem::overflow(false, mode);
-    }
-    if e < -(F::PREC as f64) * 0.7 - 6.0 {
-        // e^x below a quarter of the last place under 1: −1 plus a tiny positive amount.
-        return near_one(true, false, mode);
+    if n.top() >= 5 {
+        let e = est(&n);
+        if e > 11_400.0 {
+            return elem::overflow(false, mode);
+        }
+        if e < -(F::PREC as f64) * 0.7 - 6.0 {
+            // e^x below a quarter of the last place under 1: −1 plus a tiny positive amount.
+            return near_one(true, false, mode);
+        }
     }
     if linear_tiny::<F>(&n) {
         // x + x²/2: above x.
@@ -388,14 +394,8 @@ pub fn log1p<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         Kind::Inf => return elem::domain(),
         _ => {}
     }
-    let v = value(&n);
-    let one = Mp::from_i64(1);
-    if n.neg {
-        match v.cmp_abs(one) {
-            core::cmp::Ordering::Equal => return elem::pole(true),
-            core::cmp::Ordering::Greater => return elem::domain(),
-            core::cmp::Ordering::Less => {}
-        }
+    if n.neg && n.top() >= 0 {
+        return if odd_part(&n) == (1, 0) { elem::pole(true) } else { elem::domain() };
     }
     if linear_tiny::<F>(&n) {
         // x − x²/2: below x.
@@ -404,7 +404,7 @@ pub fn log1p<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if let Some(r) = tiers::<F>(wide_dd::Kernel::Log1p, &n, mode) {
         return r;
     }
-    approx(mp::ln1p(v), mode)
+    approx(mp::ln1p(value(&n)), mode)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -513,6 +513,11 @@ pub fn pow<F: Float>(x: F, y: F, mode: Rounding) -> (F, Status) {
     // the 384-bit arithmetic.
     if wide_core::serves::<F>()
         && let Some(r) = pow_on_cores::<F>(&ax, &b, neg, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::pow_cbrt::pow::<F>(&ax, &b, neg, mode)
     {
         return r;
     }
@@ -722,9 +727,15 @@ pub fn cbrt<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         return (x, Status::OK);
     }
     if F::PREC == 64 && F::EXPLICIT
-        && let Some(r) = f80_cbrt_dd::<F>(&n, mode) {
-            return r;
-        }
+        && let Some(r) = f80_cbrt_dd::<F>(&n, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::pow_cbrt::cbrt::<F>(&n, mode)
+    {
+        return r;
+    }
     cbrt_mp(&n, mode)
 }
 
@@ -1080,13 +1091,19 @@ pub fn sinh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if cubic_tiny::<F>(&n) {
         return near_x(&n, true, mode); // x + x³/6
     }
-    if crate::dd::abs(est(&n)) > 11_400.0 {
+    if n.top() >= 13 && crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(n.neg, mode);
     }
     if wide_core::serves::<F>()
-        && let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
-            return r;
-        }
+        && let Some(r) = on_cores::<F>(sinh_core(wide_core::of(&n).signed(false)), n.neg, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::sinh::<F>(&n, mode)
+    {
+        return r;
+    }
     approx(signed(mp::sinh_cosh(value(&n).abs()).0, n.neg), mode)
 }
 
@@ -1104,13 +1121,19 @@ pub fn cosh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     if cubic_tiny::<F>(&n) {
         return near_one(false, true, mode); // 1 + x²/2
     }
-    if crate::dd::abs(est(&n)) > 11_400.0 {
+    if n.top() >= 13 && crate::dd::abs(est(&n)) > 11_400.0 {
         return elem::overflow(false, mode);
     }
     if wide_core::serves::<F>()
-        && let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode) {
-            return r;
-        }
+        && let Some(r) = on_cores::<F>(cosh_core(wide_core::of(&n).signed(false)), false, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::cosh::<F>(&n, mode)
+    {
+        return r;
+    }
     approx(mp::sinh_cosh(value(&n).abs()).1, mode)
 }
 
@@ -1124,13 +1147,19 @@ pub fn tanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         return near_x(&n, false, mode); // x − x³/3
     }
     // 1 − tanh|x| = 2/(e^(2|x|) + 1) < 2^-(PREC + 2) beyond (PREC + 3)·ln2/2.
-    if crate::dd::abs(est(&n)) > f64::from(F::PREC + 3) * 0.35 {
+    if n.top() >= 4 && crate::dd::abs(est(&n)) > f64::from(F::PREC + 3) * 0.35 {
         return near_one(n.neg, false, mode);
     }
     if wide_core::serves::<F>()
-        && let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode) {
-            return r;
-        }
+        && let Some(r) = on_cores::<F>(tanh_core(wide_core::of(&n).signed(false)), n.neg, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::tanh::<F>(&n, mode)
+    {
+        return r;
+    }
     let (s, c) = mp::sinh_cosh(value(&n).abs());
     approx(signed(s.div(c), n.neg), mode)
 }
@@ -1150,9 +1179,15 @@ pub fn asinh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
         return near_x(&n, false, mode); // x − x³/6
     }
     if wide_core::serves::<F>()
-        && let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), sqrt), n.neg, mode) {
-            return r;
-        }
+        && let Some(r) = on_cores::<F>(asinh_core(wide_core::of(&n).signed(false), &sqrt), n.neg, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::asinh::<F>(&n, mode, &sqrt)
+    {
+        return r;
+    }
     let a = value(&n).abs();
     let one = Mp::from_i64(1);
     let a2 = a.sqr();
@@ -1171,22 +1206,26 @@ pub fn acosh_sqrt<F: Float>(x: F, mode: Rounding, sqrt: impl Fn(f64) -> f64) -> 
     if let Some(r) = elem::nan_in(&n) {
         return r;
     }
-    let v = value(&n);
-    let one = Mp::from_i64(1);
-    if n.neg || n.kind == Kind::Zero || (n.kind == Kind::Finite && v.cmp_abs(one).is_lt()) {
+    if n.neg || n.kind == Kind::Zero || (n.kind == Kind::Finite && n.top() < 0) {
         return elem::domain();
     }
     if n.kind == Kind::Inf {
         return (x, Status::OK);
     }
-    if v == one {
+    if odd_part(&n) == (1, 0) {
         return (float::zero(false), Status::OK);
     }
     if wide_core::serves::<F>()
-        && let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), sqrt), false, mode) {
-            return r;
-        }
-    let t = v.sub(one);
+        && let Some(r) = on_cores::<F>(acosh_core(wide_core::minus_one(&n), &sqrt), false, mode)
+    {
+        return r;
+    }
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::acosh::<F>(&n, mode, &sqrt)
+    {
+        return r;
+    }
+    let t = value(&n).sub(Mp::from_i64(1));
     let root = t.mul(Mp::from_i64(2).add(t)).sqrt();
     approx(mp::ln1p(t.add(root)), mode)
 }
@@ -1200,12 +1239,8 @@ pub fn atanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         Ok(n) => n,
         Err(r) => return r,
     };
-    let a = value(&n).abs();
-    let one = Mp::from_i64(1);
-    match a.cmp_abs(one) {
-        core::cmp::Ordering::Greater => return elem::domain(),
-        core::cmp::Ordering::Equal => return elem::pole(n.neg),
-        core::cmp::Ordering::Less => {}
+    if n.top() >= 0 {
+        return if odd_part(&n) == (1, 0) { elem::pole(n.neg) } else { elem::domain() };
     }
     if cubic_tiny::<F>(&n) {
         return near_x(&n, true, mode); // x + x³/3
@@ -1216,7 +1251,13 @@ pub fn atanh<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             return r;
         }
     }
-    let q = a.ldexp(1).div(one.sub(a));
+    if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = wide_int::quad::hyper::atanh::<F>(&n, mode)
+    {
+        return r;
+    }
+    let a = value(&n).abs();
+    let q = a.ldexp(1).div(Mp::from_i64(1).sub(a));
     approx(signed(mp::ln1p(q).ldexp(-1), n.neg), mode)
 }
 
@@ -1365,5 +1406,89 @@ mod tests {
             }
         }
         assert!(decided * 100 >= total * 99, "cbrt decided {decided}/{total}");
+    }
+
+    /// Spec clause: §10.3 (_Float128 elementary functions end-to-end against 384-bit mp, D-10.19).
+    #[test]
+    fn f128_quad_elem_matches_mp_end_to_end() {
+        use crate::F128;
+        let modes = [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::Zero];
+        let q = |v: f64| float::convert::<f64, F128>(v, Rounding::Nearest).0;
+        let one = Mp::from_i64(1);
+        let two = Mp::from_i64(2);
+        // Exact / special values across all 14 functions.
+        for mode in modes {
+            assert_eq!(exp2(q(-3.0), mode), (q(0.125), Status::OK));
+            assert_eq!(exp10(q(30.0), mode), exact(Mp::from_u128(false, 5u128.pow(30), 30), mode));
+            assert_eq!(log2(q(1024.0), mode), (q(10.0), Status::OK));
+            assert_eq!(log10(q(1e20), mode), (q(20.0), Status::OK));
+            assert_eq!(log1p(q(-1.0), mode), elem::pole(true));
+            assert_eq!(log1p(q(-2.0), mode), elem::domain());
+            assert_eq!(acosh(q(1.0), mode), (float::zero(false), Status::OK));
+            assert_eq!(acosh(q(0.5), mode), elem::domain());
+            assert_eq!(atanh(q(1.0), mode), elem::pole(false));
+            assert_eq!(atanh(q(-1.0), mode), elem::pole(true));
+            assert_eq!(atanh(q(1.5), mode), elem::domain());
+            assert_eq!(cbrt(q(-27.0), mode), (q(-3.0), Status::OK));
+            assert_eq!(pow(q(9.0), q(1.5), mode), (q(27.0), Status::OK));
+            assert_eq!(pow(q(-3.0), q(3.0), mode), (q(-27.0), Status::OK));
+        }
+        // Dense grid comparing all 14 F128 entry points against 384-bit mp in all 4 modes.
+        let xs = [
+            -200.25, -50.25, -7.25, -1.5, -0.75, -0.125, -1e-5, -1e-20, 1e-20, 1e-5, 0.125, 0.75, 1.5, 7.25, 50.25,
+            200.25,
+        ];
+        for &xv in &xs {
+            let x = q(xv);
+            let n = float::decode(x);
+            let v = value(&n);
+            for mode in modes {
+                assert_eq!(exp2(x, mode), approx(mp::exp(v.mul(mp::ln2())), mode), "exp2({xv}) {mode:?}");
+                assert_eq!(exp10(x, mode), approx(mp::exp(v.mul(mp::ln10())), mode), "exp10({xv}) {mode:?}");
+                if xv > -85.0 {
+                    assert_eq!(expm1(x, mode), approx(mp::exp(v).sub(one), mode), "expm1({xv}) {mode:?}");
+                }
+                if xv > 0.0 && odd_part(&n).0 != 1 {
+                    assert_eq!(log2(x, mode), approx(mp::ln_atanh(v).div(mp::ln2()), mode), "log2({xv}) {mode:?}");
+                    assert_eq!(log10(x, mode), approx(mp::ln_atanh(v).div(mp::ln10()), mode), "log10({xv}) {mode:?}");
+                }
+                if xv > -1.0 {
+                    assert_eq!(log1p(x, mode), approx(mp::ln1p(v), mode), "log1p({xv}) {mode:?}");
+                }
+                let (sh, ch) = mp::sinh_cosh(v.abs());
+                assert_eq!(sinh(x, mode), approx(signed(sh, n.neg), mode), "sinh({xv}) {mode:?}");
+                assert_eq!(cosh(x, mode), approx(ch, mode), "cosh({xv}) {mode:?}");
+                if xv.abs() < 40.0 {
+                    assert_eq!(tanh(x, mode), approx(signed(sh.div(ch), n.neg), mode), "tanh({xv}) {mode:?}");
+                } else {
+                    assert_eq!(tanh(x, mode), near_one(n.neg, false, mode), "tanh({xv}) {mode:?}");
+                }
+                let a = v.abs();
+                let a2 = a.sqr();
+                let ash = mp::ln1p(a.add(a2.div(one.add(one.add(a2).sqrt()))));
+                assert_eq!(asinh(x, mode), approx(signed(ash, n.neg), mode), "asinh({xv}) {mode:?}");
+                if xv > 1.0 {
+                    let t = v.sub(one);
+                    let ach = mp::ln1p(t.add(t.mul(two.add(t)).sqrt()));
+                    assert_eq!(acosh(x, mode), approx(ach, mode), "acosh({xv}) {mode:?}");
+                }
+                if xv.abs() < 1.0 {
+                    let ath = mp::ln1p(a.ldexp(1).div(one.sub(a))).ldexp(-1);
+                    assert_eq!(atanh(x, mode), approx(signed(ath, n.neg), mode), "atanh({xv}) {mode:?}");
+                }
+                assert_eq!(cbrt(x, mode), cbrt_mp(&n, mode), "cbrt({xv}) {mode:?}");
+            }
+        }
+        // pow grid: non-exact pairs, negative bases with odd/even integer exponents, huge/tiny.
+        for &(bx, by) in &[(1.3, 2.7), (0.7, -3.5), (1.0001, 5000.0), (2.5, -100.3), (-1.7, 5.0), (-1.7, 6.0)] {
+            let (fx, fy) = (q(bx), q(by));
+            let (a, b) = (float::decode(fx), float::decode(fy));
+            let ax = Num { neg: false, ..a };
+            let (_, odd) = pow_y_parity(&b);
+            let neg = a.neg && odd;
+            for mode in modes {
+                assert_eq!(pow(fx, fy, mode), pow_mp(&ax, &b, neg, mode), "pow({bx}, {by}) {mode:?}");
+            }
+        }
     }
 }

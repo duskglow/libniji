@@ -82,6 +82,8 @@
 
 pub(crate) mod arc;
 pub(crate) mod explog;
+pub(crate) mod hyper;
+pub(crate) mod pow_cbrt;
 
 use super::{M64, SC, big_u64, mul_wide, mulhi, mulhi64};
 use crate::coeffs::tables as t;
@@ -130,6 +132,16 @@ impl W3 {
     /// `self·2^n`, `n < 64`, the top `n` bits zero.
     fn shl(self, n: u32) -> W3 {
         if n == 0 { self } else { W3 { h: (self.h << n) | u128::from(self.l >> (64 - n)), l: self.l << n } }
+    }
+
+    /// `self·2^n` for any `n` (zero from `n = 192`).
+    fn shl_any(self, n: u32) -> W3 {
+        match n {
+            0..64 => self.shl(n),
+            64..128 => W3 { h: (self.h << 64) | u128::from(self.l), l: 0 }.shl(n - 64),
+            128..192 => W3 { h: u128::from(self.l) << 64, l: 0 }.shl(n - 128),
+            _ => W3 { h: 0, l: 0 },
+        }
     }
 
     /// `h·2^64 + lo` for a signed third limb.
