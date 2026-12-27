@@ -618,21 +618,25 @@ mod gencat {
         let (niji_probe, ref_probe) = build_probes(d);
         let reference = Path::new("/usr/bin/gencat");
 
-        // Built-in multibyte encodings, including trail byte 0x5c in CP932 and BIG5.
-        let cases: &[(&str, &[u8], &str, &str)] = &[
-            ("eucjp", b"$ codeset=EUC-JP\n$set 1\n1 \xc6\xfc\xcb\xdc\n", "1 1\n", "1 1 \\306\\374\\313\\334\n"),
+        // Built-in multibyte encodings, including trail byte 0x5c before newline in CP932 and BIG5.
+        let cases: &[(&str, bool, &[u8], &str, &str)] = &[
+            ("eucjp", true, b"$ codeset=EUC-JP\n$set 1\n1 \xc6\xfc\xcb\xdc\n", "1 1\n", "1 1 \\306\\374\\313\\334\n"),
+            ("big5", true, b"$ codeset=BIG5\n$set 1\n1 \xa4\xa4\xa4\xe5\n", "1 1\n", "1 1 \\244\\244\\244\\345\n"),
+            ("gb18030", true, b"$ codeset=GB18030\n$set 1\n1 \xc4\xe3\xba\xc3\n", "1 1\n", "1 1 \\304\\343\\272\\303\n"),
+            ("utf8_in_c", true, b"$ codeset=UTF-8\n$set 1\n1 caf\xc3\xa9\n", "1 1\n", "1 1 caf\\303\\251\n"),
+            // Multibyte trail byte 0x5c before newline: libniji decodes characters before checking line
+            // continuations; the reference strips raw trailing 0x5c before decoding and rejects these lines.
             (
-                "cp932",
+                "cp932_trail",
+                false,
                 b"$ codeset=CP932\n$set 1\n1 \x95\x5c\n2 \x95\x5c\\\nmore\n3 \x95\x5c\\n\n",
                 "1 1\n1 2\n1 3\n",
                 "1 1 \\225\\134\n1 2 \\225\\134more\n1 3 \\225\\134\\012\n",
             ),
-            ("big5", b"$ codeset=BIG5\n$set 1\n1 \xa5\x5c\n", "1 1\n", "1 1 \\245\\134\n"),
-            ("gb18030", b"$ codeset=GB18030\n$set 1\n1 \xc4\xe3\xba\xc3\n", "1 1\n", "1 1 \\304\\343\\272\\303\n"),
-            ("utf8_in_c", b"$ codeset=UTF-8\n$set 1\n1 caf\xc3\xa9\n", "1 1\n", "1 1 caf\\303\\251\n"),
+            ("big5_trail", false, b"$ codeset=BIG5\n$set 1\n1 \xa5\x5c\n", "1 1\n", "1 1 \\245\\134\n"),
         ];
 
-        for &(tag, body, keys, expect) in cases {
+        for &(tag, cmp_ref, body, keys, expect) in cases {
             let src = d.join(format!("{tag}.m"));
             std::fs::write(&src, body).unwrap();
             for lc in ["C.UTF-8", "C"] {
@@ -641,7 +645,7 @@ mod gencat {
                 assert!(o.status.success(), "{tag} ({lc}): {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
                 assert_eq!(lookup(&niji_probe, &out, keys), expect, "{tag} ({lc}) catgets on libniji");
                 assert_eq!(lookup(&ref_probe, &out, keys), expect, "{tag} ({lc}) catgets on host");
-                if reference.exists() && tag != "cp932" {
+                if reference.exists() && cmp_ref {
                     let ref_out = d.join(format!("{tag}_{lc}_ref.cat"));
                     let ro = run_gencat_env(reference, &[&src], &ref_out, lc);
                     assert!(ro.status.success(), "ref {tag} ({lc}): {:?}\n{}", ro.status, String::from_utf8_lossy(&ro.stderr));
