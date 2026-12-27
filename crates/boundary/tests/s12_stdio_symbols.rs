@@ -5462,3 +5462,233 @@ fn getline_buffered_lengths_and_reuse_edge_cases() {
     assert!(errno::get() != 0);
     assert_eq!(x::fclose(fp), 0);
 }
+
+/// A `(read_fd, write_fd)` pipe pair.
+fn pipe_pair() -> (c_int, c_int) {
+    let mut fds = [0 as c_int; 2];
+    assert_eq!(niji_boundary::posix::s25_ipc::pipe(core::ptr::from_mut(&mut fds)), 0);
+    (fds[0], fds[1])
+}
+
+/// Write all bytes of `data` to `fd`.
+fn write_all_fd(fd: c_int, data: &[u8]) {
+    let mut done = 0usize;
+    while done < data.len() {
+        let n = io::write(fd, data[done..].as_ptr().cast(), data.len() - done);
+        assert!(n > 0, "write fd {fd}: errno {}", errno::get());
+        done += n as usize;
+    }
+}
+
+/// Read all bytes from `fd` until EOF.
+fn read_all_fd(fd: c_int) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut chunk = [0u8; 64];
+    loop {
+        let n = io::read(fd, chunk.as_mut_ptr().cast(), chunk.len());
+        assert!(n >= 0, "read fd {fd}: errno {}", errno::get());
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&chunk[..n as usize]);
+    }
+    out
+}
+
+#[test]
+fn setvbuf_popen_post_read_detach() {
+    // Trace: s12_4_c_1 (no spec clause for late setvbuf after reading from a popen pipe).
+    use niji_boundary::posix::s18_processes as p;
+    const POISON: c_char = 0x5A_u8 as c_char;
+    let forms: [extern "C" fn(*mut FILE, *mut c_char, c_int, usize) -> c_int; 2] = [x::setvbuf, x::_IO_setvbuf];
+    for form in forms {
+        let mut buf = [0 as c_char; 4096];
+        let fp = p::popen(c"echo hi".as_ptr(), c"r".as_ptr());
+        assert!(!fp.is_null());
+        assert_eq!(form(fp, buf.as_mut_ptr(), IOFBF, buf.len()), 0);
+        assert_eq!(getc(fp), ch(b'h'));
+        errno::set_raw(0);
+        assert_eq!(form(fp, null_mut(), IONBF, 0), 0);
+        assert_eq!(errno::get(), 0);
+        // Poison the detached caller buffer; later reads and pclose must never touch it.
+        buf.fill(POISON);
+        assert_eq!(getc(fp), EOF);
+        assert!(x::feof(fp) != 0 && x::ferror(fp) == 0);
+        assert!(buf.iter().all(|&b| b == POISON));
+        assert_eq!(p::pclose(fp), 0);
+        assert!(buf.iter().all(|&b| b == POISON));
+    }
+    // Trace: s12_4_c_2 (setbuf(fp, NULL) detaches a caller buffer after reading a popen pipe).
+    let mut buf = [0 as c_char; 4096];
+    let fp = p::popen(c"echo hi".as_ptr(), c"r".as_ptr());
+    assert!(!fp.is_null());
+    assert_eq!(x::setvbuf(fp, buf.as_mut_ptr(), IOFBF, buf.len()), 0);
+    assert_eq!(getc(fp), ch(b'h'));
+    x::setbuf(fp, null_mut());
+    buf.fill(POISON);
+    assert_eq!(getc(fp), EOF);
+    assert!(x::feof(fp) != 0 && x::ferror(fp) == 0);
+    assert!(x::__fbufsize(fp) <= 1);
+    assert_eq!(p::pclose(fp), 0);
+    assert!(buf.iter().all(|&b| b == POISON));
+}
+
+#[test]
+fn setvbuf_pipe_post_read_modes() {
+    // Trace: s12_4_c_1 (no spec clause for late setvbuf switching modes on an unseekable pipe).
+    const POISON_A: c_char = 0x5A_u8 as c_char;
+    const POISON_B: c_char = 0xA5_u8 as c_char;
+
+    // _IOFBF (caller buffer) -> _IONBF after partial read on a pipe.
+    let (rfd, wfd) = pipe_pair();
+    let fp = x::fdopen(rfd, c"r".as_ptr());
+    assert!(!fp.is_null());
+    let mut buf1 = [0 as c_char; 4096];
+    assert_eq!(x::setvbuf(fp, buf1.as_mut_ptr(), IOFBF, buf1.len()), 0);
+    write_all_fd(wfd, b"abc");
+    assert_eq!(getc(fp), ch(b'a'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    buf1.fill(POISON_A);
+    write_all_fd(wfd, b"XY");
+    assert_eq!(io::close(wfd), 0);
+    // Unbuffered mode reads one byte at a time, leaving 'Y' in the kernel pipe.
+    assert_eq!(getc(fp), ch(b'X'));
+    assert!(x::__fbufsize(fp) <= 1);
+    let mut raw = 0u8;
+    assert_eq!(io::read(x::fileno(fp), core::ptr::from_mut(&mut raw).cast(), 1), 1);
+    assert_eq!(raw, b'Y');
+    assert_eq!(getc(fp), EOF);
+    assert!(x::feof(fp) != 0 && x::ferror(fp) == 0);
+    assert_eq!(x::fclose(fp), 0);
+    assert!(buf1.iter().all(|&b| b == POISON_A));
+
+    // _IOFBF (caller buffer 1) -> _IOFBF (caller buffer 2) after partial read on a pipe.
+    let (rfd, wfd) = pipe_pair();
+    let fp = x::fdopen(rfd, c"r".as_ptr());
+    assert!(!fp.is_null());
+    let mut buf1 = [0 as c_char; 64];
+    let mut buf2 = [0 as c_char; 128];
+    assert_eq!(x::setvbuf(fp, buf1.as_mut_ptr(), IOFBF, buf1.len()), 0);
+    write_all_fd(wfd, b"abc");
+    assert_eq!(getc(fp), ch(b'a'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, buf2.as_mut_ptr(), IOFBF, buf2.len()), 0);
+    assert_eq!(errno::get(), 0);
+    assert_eq!(x::__fbufsize(fp), buf2.len());
+    buf1.fill(POISON_B);
+    write_all_fd(wfd, b"Z!");
+    assert_eq!(io::close(wfd), 0);
+    assert_eq!((getc(fp), getc(fp), getc(fp)), (ch(b'Z'), ch(b'!'), EOF));
+    assert!(x::feof(fp) != 0 && x::ferror(fp) == 0);
+    assert_eq!(x::fclose(fp), 0);
+    assert!(buf1.iter().all(|&b| b == POISON_B));
+
+    // Library-owned buffer -> _IONBF after reading a pipe.
+    let (rfd, wfd) = pipe_pair();
+    let fp = x::fdopen(rfd, c"r".as_ptr());
+    assert!(!fp.is_null());
+    write_all_fd(wfd, b"123");
+    assert_eq!(getc(fp), ch(b'1'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    write_all_fd(wfd, b"9");
+    assert_eq!(io::close(wfd), 0);
+    assert_eq!((getc(fp), getc(fp)), (ch(b'9'), EOF));
+    assert_eq!(x::fclose(fp), 0);
+
+    // Wide-oriented pipe stream: wide pushback is cleared when detaching the read buffer.
+    let (rfd, wfd) = pipe_pair();
+    let fp = x::fdopen(rfd, c"r".as_ptr());
+    assert!(!fp.is_null());
+    assert!(x::fwide(fp, 1) > 0);
+    write_all_fd(wfd, b"ab");
+    assert_eq!(x::fgetwc(fp), wi('a'));
+    assert_eq!(x::ungetwc(wi('Q'), fp), wi('Q'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    write_all_fd(wfd, b"Z");
+    assert_eq!(io::close(wfd), 0);
+    assert_eq!((x::fgetwc(fp), x::fgetwc(fp)), (wi('Z'), WEOF));
+    assert_eq!(x::fclose(fp), 0);
+
+    // Unseekable cookie stream: read-ahead is discarded and the caller buffer is detached.
+    let mut cbuf = [0 as c_char; 64];
+    let fp = script(Script { data: b"abcXY".to_vec(), step: 3, ..Script::default() });
+    assert_eq!(x::setvbuf(fp, cbuf.as_mut_ptr(), IOFBF, cbuf.len()), 0);
+    assert_eq!(getc(fp), ch(b'a'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    cbuf.fill(POISON_A);
+    assert_eq!((getc(fp), getc(fp), getc(fp)), (ch(b'X'), ch(b'Y'), EOF));
+    assert_eq!(x::fclose(fp), 0);
+    assert!(cbuf.iter().all(|&b| b == POISON_A));
+}
+
+#[test]
+fn setvbuf_file_post_io_and_invalid_mode() {
+    // Trace: s12_4_c_1 (setvbuf after read/write on a seekable file preserves logical position
+    // and flushes output; invalid modes and NULL streams still fail with EINVAL).
+    const POISON: c_char = 0x5A_u8 as c_char;
+    let t = tmp_with("setvbuf-post-read", b"abcdef");
+    let mut buf = [0 as c_char; 64];
+    let fp = open(&t, "r");
+    assert_eq!(x::setvbuf(fp, buf.as_mut_ptr(), IOFBF, buf.len()), 0);
+    assert_eq!(getc(fp), ch(b'a'));
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    buf.fill(POISON);
+    assert_eq!(x::ftell(fp), 1);
+    assert_eq!((getc(fp), getc(fp)), (ch(b'b'), ch(b'c')));
+    // Invalid modes still fail with EINVAL and leave the stream usable.
+    errno::set_raw(0);
+    assert!(failed(i64::from(x::setvbuf(fp, null_mut(), 7, 0)), EINVAL));
+    errno::set_raw(0);
+    assert!(failed(i64::from(x::setvbuf(fp, null_mut(), -1, 0)), EINVAL));
+    assert_eq!(getc(fp), ch(b'd'));
+    assert_eq!(x::fclose(fp), 0);
+    assert!(buf.iter().all(|&b| b == POISON));
+
+    // Seekable write stream: pending buffered output is flushed before detaching the buffer.
+    let t = tmp("setvbuf-post-write");
+    let mut buf = [0 as c_char; 64];
+    let fp = open(&t, "w");
+    assert_eq!(x::setvbuf(fp, buf.as_mut_ptr(), IOFBF, buf.len()), 0);
+    puts("ab", fp);
+    assert!(t.read().is_empty());
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    assert_eq!(t.read(), b"ab");
+    buf.fill(POISON);
+    puts("cd", fp);
+    assert_eq!(t.read(), b"abcd");
+    assert_eq!(x::fclose(fp), 0);
+    assert!(buf.iter().all(|&b| b == POISON));
+
+    // Pipe write stream: pending output is flushed to the pipe before detaching the buffer.
+    let (rfd, wfd) = pipe_pair();
+    let fp = x::fdopen(wfd, c"w".as_ptr());
+    assert!(!fp.is_null());
+    let mut buf = [0 as c_char; 64];
+    assert_eq!(x::setvbuf(fp, buf.as_mut_ptr(), IOFBF, buf.len()), 0);
+    puts("hi", fp);
+    errno::set_raw(0);
+    assert_eq!(x::setvbuf(fp, null_mut(), IONBF, 0), 0);
+    assert_eq!(errno::get(), 0);
+    buf.fill(POISON);
+    puts("!", fp);
+    assert_eq!(x::fclose(fp), 0);
+    assert_eq!(read_all_fd(rfd), b"hi!");
+    assert_eq!(io::close(rfd), 0);
+    assert!(buf.iter().all(|&b| b == POISON));
+
+    // NULL stream is rejected with EINVAL.
+    errno::set_raw(0);
+    assert!(failed(i64::from(x::setvbuf(null_mut(), null_mut(), IONBF, 0)), EINVAL));
+}

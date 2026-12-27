@@ -4130,8 +4130,8 @@ pub fn clear_indicators(file: &[AtomicUsize]) {
     }
 }
 
-/// `setvbuf(buf, mode, size)`: must come before the first transfer (`EINVAL` otherwise, and
-/// for an unknown mode). `mode`: 0 `_IOFBF`, 1 `_IOLBF`, 2 `_IONBF`.
+/// `setvbuf(buf, mode, size)`: sets the buffering policy and optionally a caller buffer
+/// (`EINVAL` for an unknown mode). `mode`: 0 `_IOFBF`, 1 `_IOLBF`, 2 `_IONBF`.
 pub fn setvbuf<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, user: usize, mode: i32, size: usize) -> KResult<()> {
     let policy = match mode {
         0 => Policy::Full,
@@ -4140,8 +4140,8 @@ pub fn setvbuf<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, user: usize
         _ => return Err(Errno::EINVAL),
     };
     load(file, ext);
-    // After I/O the buffer is flushed first (the reference library accepts a late call); bytes
-    // read ahead that cannot be given back keep the old buffer.
+    // After I/O the buffer is flushed first; read-ahead that cannot be given back to an
+    // unseekable backing is discarded so the previous buffer can be detached safely.
     if ext.state.role() != Role::Idle {
         if matches!(ext.kind, Kind::Cookie(_)) {
             cookie_flush(env, file, ext)?;
@@ -4152,7 +4152,8 @@ pub fn setvbuf<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, user: usize
             run(env, file, ext, |s, b, back| s.flush(b, back))??;
         }
         if ext.state.role() != Role::Idle {
-            return Err(Errno::EINVAL);
+            ext.state.purge();
+            ext.wide.forget_input();
         }
     }
     if ext.buf_owned && ext.buf != 0 {
