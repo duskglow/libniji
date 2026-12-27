@@ -372,6 +372,9 @@ pub(super) fn round_exp_signed<F: Float>(neg: bool, m: W3, e: i32, mode: Roundin
         return round_within::<F>(neg, m, e, mode, err);
     }
     if be > 2 * F::EMAX {
+        if be == 2 * F::EMAX + 1 && (m.h, m.l) <= ((1u128 << 127) + (err >> 64), err as u64) {
+            return None;
+        }
         return Some(crate::elem::overflow(neg, mode));
     }
     let s = if be <= 0 { 80 - be } else { 79 };
@@ -609,6 +612,31 @@ mod tests {
                         round_exp_signed::<F128>(false, m, e, Rounding::Nearest, ERR).is_some(),
                         ok,
                         "be {be} low {low:#x}"
+                    );
+                }
+            }
+        }
+        // At be == 2*emax + 1, values within `err` above 2^191 must be refused (true value may
+        // lie strictly below 2^16384 where directed rounding toward zero does not overflow),
+        // while values strictly above `2^191 + err` overflow in all four modes.
+        let e_ov = 2 * emax + 1 - 191 - emax;
+        for err in [ERR, (1u128 << 62) + (1 << 44) + 16] {
+            let at_lim = W3 { h: (1u128 << 127) + (err >> 64), l: err as u64 };
+            let above_lim = at_lim.add(W3 { h: 0, l: 1 });
+            for neg in [false, true] {
+                for mode in MODES {
+                    assert!(
+                        round_exp_signed::<F128>(neg, ONE, e_ov, mode, err).is_none(),
+                        "be 2*emax+1 at 2^191 must refuse ({neg} {mode:?})"
+                    );
+                    assert!(
+                        round_exp_signed::<F128>(neg, at_lim, e_ov, mode, err).is_none(),
+                        "be 2*emax+1 at 2^191+err must refuse ({neg} {mode:?})"
+                    );
+                    assert_eq!(
+                        round_exp_signed::<F128>(neg, above_lim, e_ov, mode, err),
+                        Some(crate::elem::overflow(neg, mode)),
+                        "be 2*emax+1 above 2^191+err must overflow ({neg} {mode:?})"
                     );
                 }
             }
