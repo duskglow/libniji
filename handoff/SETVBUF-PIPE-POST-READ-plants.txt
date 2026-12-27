@@ -1,0 +1,4 @@
+# SETVBUF-PIPE-POST-READ plants
+setvbuf-unseekable-einval | crates/legacy/src/stdio_compat.rs | perl:s/(pub fn setvbuf.*?if ext\.state\.role\(\) != Role::Idle \{\n\s+)ext\.state\.purge\(\);\n\s+ext\.wide\.forget_input\(\);/$1return Err(Errno::EINVAL);/s | cargo test -p niji-boundary --test s12_stdio_symbols setvbuf_popen_post_read_detach | msg:setvbuf_popen_post_read_detach.*FAILED|panicked
+setvbuf-skip-purge | crates/legacy/src/stdio_compat.rs | perl:s/(pub fn setvbuf.*?if ext\.state\.role\(\) != Role::Idle \{\n\s+)ext\.state\.purge\(\);/$1/s | cargo test -p niji-boundary --test s12_stdio_symbols setvbuf_pipe_post_read_modes | msg:setvbuf_pipe_post_read_modes.*FAILED|panicked
+setvbuf-skip-wide-forget | crates/legacy/src/stdio_compat.rs | perl:s/(pub fn setvbuf.*?ext\.state\.purge\(\);\n\s+)ext\.wide\.forget_input\(\);/$1/s | cargo test -p niji-boundary --test s12_stdio_symbols setvbuf_pipe_post_read_modes | msg:setvbuf_pipe_post_read_modes.*FAILED|panicked
