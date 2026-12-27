@@ -362,7 +362,7 @@ fn catalogs_equal_the_reference() {
     }
 }
 
-/// `gencat` (spec §31.12, Appendix D.2.2): libniji's program (`target/niji-test/gencat`, run on this
+/// `gencat` (spec §31.12, Appendix D.2.2): libniji's program (`target/niji/gencat`, run on this
 /// tree's loader and library) and the reference's compile one generated source; the two catalogs must be the
 /// same bytes, and `catgets` (§7.8) must return every message of the source, and the default for keys the source
 /// does not define, from libniji's catalog both on libniji (`tests/oracle/gencat_lookup.c` linked statically
@@ -421,16 +421,38 @@ mod gencat {
         (src, want)
     }
 
-    fn run(cmd: &mut Command, what: &str) -> Vec<u8> {
-        let o = cmd.stdin(Stdio::null()).output().unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert!(o.status.success(), "{what}: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
-        o.stdout
+    fn require_products(r: &Path) {
+        let products = r.join("target/niji");
+        for f in ["gencat", "ld-linux-x86-64.so.2", "libc.so.6", "libc.a"] {
+            assert!(products.join(f).exists(), "the products are missing ({f}): run `cargo xtask so`");
+        }
     }
 
-    fn gencat(prog: &Path, src: &Path, out: &Path) {
+    fn run_gencat_env(prog: Option<&Path>, srcs: &[&Path], out: &Path, lc_all: &str) -> std::process::Output {
         let mut cmd = Command::new("timeout");
-        cmd.arg(timeout::secs(60)).arg(prog).args(["--new", "-o"]).arg(out).arg(src).env_clear().env("LC_ALL", "C.UTF-8");
-        run(&mut cmd, &format!("{} {}", prog.display(), src.display()));
+        cmd.arg(timeout::secs(60));
+        let label = match prog {
+            Some(p) => {
+                cmd.arg(p);
+                p.display().to_string()
+            }
+            None => {
+                let products = root().join("target/niji");
+                cmd.arg(products.join("ld-linux-x86-64.so.2")).arg("--library-path").arg(&products).arg(products.join("gencat"));
+                "target/niji/gencat".to_string()
+            }
+        };
+        cmd.args(["--new", "-o"]).arg(out);
+        for s in srcs {
+            cmd.arg(s);
+        }
+        cmd.env_clear().env("LC_ALL", lc_all).stdin(Stdio::null()).output().unwrap_or_else(|e| panic!("{label}: {e}"))
+    }
+
+    fn gencat(prog: Option<&Path>, src: &Path, out: &Path) {
+        let o = run_gencat_env(prog, &[src], out, "C.UTF-8");
+        let label = prog.map_or_else(|| "target/niji/gencat".to_string(), |p| p.display().to_string());
+        assert!(o.status.success(), "{label} {}: {:?}\n{}", src.display(), o.status, String::from_utf8_lossy(&o.stderr));
     }
 
     fn lookup(probe: &Path, cat: &Path, keys: &str) -> String {
@@ -455,8 +477,7 @@ mod gencat {
     fn catalogs_from_both_gencats_are_interchangeable() {
         // Clauses: s31_12_c_1, s31_12_g_1, s31_1_c_r3, s7_8_c_0.
         let r = root();
-        let ours = r.join("target/niji-test/gencat");
-        assert!(ours.exists() && r.join("target/niji/libc.a").exists(), "the products are missing: run `cargo xtask so`");
+        require_products(&r);
         if skip_note::missing("cc") {
             skip_note::skipped("no cc (the catgets probe needs it)");
             return;
@@ -491,7 +512,7 @@ mod gencat {
         assert!(oracle::build_quiet(cmd, &ref_probe), "gencat_lookup.c does not build against the host C library");
 
         let ours_cat = d.join("niji.cat");
-        gencat(&ours, &msg, &ours_cat);
+        gencat(None, &msg, &ours_cat);
         assert_eq!(lookup(&niji_probe, &ours_cat, &keys), expect, "catgets on libniji over libniji's catalog");
         assert_eq!(lookup(&ref_probe, &ours_cat, &keys), expect, "catgets on the host C library over libniji's catalog");
 
@@ -501,10 +522,230 @@ mod gencat {
             return;
         }
         let ref_cat = d.join("ref.cat");
-        gencat(reference, &msg, &ref_cat);
+        gencat(Some(reference), &msg, &ref_cat);
         assert_eq!(lookup(&niji_probe, &ref_cat, &keys), expect, "catgets on libniji over the reference's catalog");
         let (a, b) = (std::fs::read(&ours_cat).unwrap(), std::fs::read(&ref_cat).unwrap());
         let first = a.iter().zip(&b).position(|(x, y)| x != y);
         assert!(a == b, "libniji's catalog ({} bytes) differs from the reference's ({} bytes), first at byte {first:?}", a.len(), b.len());
+    }
+
+    fn build_probes(d: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+        let r = root();
+        let src_c = r.join("crates/core/tests/oracle/gencat_lookup.c");
+        let niji_probe = d.join("lookup_niji");
+        let mut cmd = Command::new("cc");
+        cmd.args(["-std=gnu17", "-O1", "-static", "-nostdlib", "-fno-builtin"]).arg(r.join("target/niji/niji-crt1.o")).arg(&src_c).arg(r.join("target/niji/libc.a")).arg("-lgcc");
+        assert!(oracle::build_quiet(cmd, &niji_probe), "gencat_lookup.c does not link against the products");
+        let ref_probe = d.join("lookup_ref");
+        let mut cmd = Command::new("cc");
+        cmd.args(["-std=gnu17", "-O1"]).arg(&src_c);
+        assert!(oracle::build_quiet(cmd, &ref_probe), "gencat_lookup.c does not build against the host C library");
+        (niji_probe, ref_probe)
+    }
+
+    #[test]
+    fn legacy_codeset_cp1251_and_single_byte() {
+        // Trace: s31_12_c_1, s31_12_g_1, s7_8_c_0.
+        let r = root();
+        require_products(&r);
+        if skip_note::missing("cc") {
+            skip_note::skipped("no cc (the catgets probe needs it)");
+            return;
+        }
+        let dir = scratch::Scratch::dir("gencat-legacy");
+        let d: &Path = &dir;
+        let (niji_probe, ref_probe) = build_probes(d);
+        let reference = Path::new("/usr/bin/gencat");
+        let has_charmaps = Path::new("/usr/share/i18n/charmaps").is_dir();
+
+        // ISO-8859-1 is built in; CP1251, ISO-8859-2, ISO-8859-15 and KOI8-R load from charmaps.
+        let cases: &[(&str, bool, &[u8], &str, &str)] = &[
+            ("latin1", false, b"$ codeset=ISO-8859-1\n$set 1\n1 caf\xe9\\t\\n\n", "1 1\n", "1 1 caf\\351\\011\\012\n"),
+            ("cp1251", true, b"$ codeset=CP1251\n$set 1\n1 \xd0\xd1\xd2\n", "1 1\n", "1 1 \\320\\321\\322\n"),
+            ("latin2", true, b"$ codeset=ISO-8859-2\n$set 1\n1 \xb1\xe6\xea\n", "1 1\n", "1 1 \\261\\346\\352\n"),
+            ("latin9", true, b"$ codeset=ISO-8859-15\n$set 1\n1 \xa4\n", "1 1\n", "1 1 \\244\n"),
+            ("koi8r", true, b"$ codeset=KOI8-R\n$set 1\n1 \xf0\xd2\xc9\xd7\xc5\xd4\n", "1 1\n", "1 1 \\360\\322\\311\\327\\305\\324\n"),
+        ];
+
+        for &(tag, needs_charmap, body, keys, expect) in cases {
+            if needs_charmap && !has_charmaps {
+                continue;
+            }
+            let src = d.join(format!("{tag}.m"));
+            std::fs::write(&src, body).unwrap();
+            let mut prev_bytes: Option<Vec<u8>> = None;
+            for lc in ["C.UTF-8", "C"] {
+                let out = d.join(format!("{tag}_{lc}.cat"));
+                let o = run_gencat_env(None, &[&src], &out, lc);
+                assert!(o.status.success(), "{tag} ({lc}): {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+                assert_eq!(lookup(&niji_probe, &out, keys), expect, "{tag} ({lc}) catgets on libniji");
+                assert_eq!(lookup(&ref_probe, &out, keys), expect, "{tag} ({lc}) catgets on host");
+                let bytes = std::fs::read(&out).unwrap();
+                if let Some(ref p) = prev_bytes {
+                    assert_eq!(&bytes, p, "{tag}: catalog must not depend on LC_ALL");
+                } else {
+                    prev_bytes = Some(bytes.clone());
+                }
+                if reference.exists() {
+                    let ref_out = d.join(format!("{tag}_{lc}_ref.cat"));
+                    let ro = run_gencat_env(Some(reference), &[&src], &ref_out, lc);
+                    assert!(ro.status.success(), "ref {tag} ({lc}): {:?}\n{}", ro.status, String::from_utf8_lossy(&ro.stderr));
+                    let rbytes = std::fs::read(&ref_out).unwrap();
+                    assert_eq!(bytes, rbytes, "{tag} ({lc}): libniji catalog differs from reference");
+                }
+            }
+        }
+
+        if has_charmaps {
+            // Comments, blank lines, tab after $, escapes, quotes, continuations and single-byte octal in CP1251.
+            let src = d.join("cp1251_full.m");
+            std::fs::write(
+                &src,
+                b"\n$ header comment\n$\tcodeset=CP1251\n$set 1\n1 \xd0\xd1\\t\\n\n2 cont\\\n\xd2\n$quote \"\n3 \"\xd0\xd1\" rest\n4 \\320\\101\n",
+            )
+            .unwrap();
+            let out = d.join("cp1251_full.cat");
+            let o = run_gencat_env(None, &[&src], &out, "C.UTF-8");
+            assert!(o.status.success(), "cp1251_full: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+            let keys = "1 1\n1 2\n1 3\n1 4\n";
+            let expect = "1 1 \\320\\321\\011\\012\n1 2 cont\\322\n1 3 \\320\\321\n1 4 \\320A\n";
+            assert_eq!(lookup(&niji_probe, &out, keys), expect);
+            assert_eq!(lookup(&ref_probe, &out, keys), expect);
+        }
+    }
+
+    #[test]
+    fn legacy_codeset_multibyte_and_trail_backslash() {
+        // Trace: s31_12_c_1, s31_12_g_1, s7_8_c_0.
+        let r = root();
+        require_products(&r);
+        if skip_note::missing("cc") {
+            skip_note::skipped("no cc (the catgets probe needs it)");
+            return;
+        }
+        let dir = scratch::Scratch::dir("gencat-mb");
+        let d: &Path = &dir;
+        let (niji_probe, ref_probe) = build_probes(d);
+        let reference = Path::new("/usr/bin/gencat");
+
+        // Built-in multibyte encodings, including trail byte 0x5c before newline in CP932 and BIG5.
+        let cases: &[(&str, bool, &[u8], &str, &str)] = &[
+            ("eucjp", true, b"$ codeset=EUC-JP\n$set 1\n1 \xc6\xfc\xcb\xdc\n", "1 1\n", "1 1 \\306\\374\\313\\334\n"),
+            ("big5", true, b"$ codeset=BIG5\n$set 1\n1 \xa4\xa4\xa4\xe5\n", "1 1\n", "1 1 \\244\\244\\244\\345\n"),
+            ("gb18030", true, b"$ codeset=GB18030\n$set 1\n1 \xc4\xe3\xba\xc3\n", "1 1\n", "1 1 \\304\\343\\272\\303\n"),
+            ("utf8_in_c", true, b"$ codeset=UTF-8\n$set 1\n1 caf\xc3\xa9\n", "1 1\n", "1 1 caf\\303\\251\n"),
+            // Multibyte trail byte 0x5c before newline: libniji decodes characters before checking line
+            // continuations; the reference strips raw trailing 0x5c before decoding and rejects these lines.
+            (
+                "cp932_trail",
+                false,
+                b"$ codeset=CP932\n$set 1\n1 \x95\x5c\n2 \x95\x5c\\\nmore\n3 \x95\x5c\\n\n",
+                "1 1\n1 2\n1 3\n",
+                "1 1 \\225\\134\n1 2 \\225\\134more\n1 3 \\225\\134\\012\n",
+            ),
+            ("big5_trail", false, b"$ codeset=BIG5\n$set 1\n1 \xa5\x5c\n", "1 1\n", "1 1 \\245\\134\n"),
+        ];
+
+        for &(tag, cmp_ref, body, keys, expect) in cases {
+            let src = d.join(format!("{tag}.m"));
+            std::fs::write(&src, body).unwrap();
+            for lc in ["C.UTF-8", "C"] {
+                let out = d.join(format!("{tag}_{lc}.cat"));
+                let o = run_gencat_env(None, &[&src], &out, lc);
+                assert!(o.status.success(), "{tag} ({lc}): {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+                assert_eq!(lookup(&niji_probe, &out, keys), expect, "{tag} ({lc}) catgets on libniji");
+                assert_eq!(lookup(&ref_probe, &out, keys), expect, "{tag} ({lc}) catgets on host");
+                if reference.exists() && cmp_ref {
+                    let ref_out = d.join(format!("{tag}_{lc}_ref.cat"));
+                    let ro = run_gencat_env(Some(reference), &[&src], &ref_out, lc);
+                    assert!(ro.status.success(), "ref {tag} ({lc}): {:?}\n{}", ro.status, String::from_utf8_lossy(&ro.stderr));
+                    assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&ref_out).unwrap(), "{tag} ({lc}): catalog differs from reference");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_bytes_without_codeset_and_unknown_codeset_fail() {
+        // Trace: s31_12_g_1, s31_12_f_1, s7_8_c_0.
+        let r = root();
+        require_products(&r);
+        if skip_note::missing("cc") {
+            skip_note::skipped("no cc (the catgets probe needs it)");
+            return;
+        }
+        let dir = scratch::Scratch::dir("gencat-invalid");
+        let d: &Path = &dir;
+        let (niji_probe, _) = build_probes(d);
+
+        // Invalid UTF-8 without $ codeset= must still fail in C.UTF-8 and drop only the bad message.
+        let bad_utf8 = d.join("bad_utf8.m");
+        std::fs::write(&bad_utf8, b"$set 1\n1 ok\n2 \xd0\xd1\xd2\n3 also ok\n").unwrap();
+        let out = d.join("bad_utf8.cat");
+        let o = run_gencat_env(None, &[&bad_utf8], &out, "C.UTF-8");
+        assert_eq!(o.status.code(), Some(1), "invalid UTF-8 without $ codeset= must exit 1");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains("invalid character: message ignored"), "stderr: {err}");
+        assert_eq!(lookup(&niji_probe, &out, "1 1\n1 2\n1 3\n"), "1 1 ok\n1 2 (default)\n1 3 also ok\n");
+
+        // Non-ASCII without $ codeset= must fail in C.
+        let bad_c = d.join("bad_c.m");
+        std::fs::write(&bad_c, b"$set 1\n1 ok\n2 caf\xe9\n").unwrap();
+        let out_c = d.join("bad_c.cat");
+        let o = run_gencat_env(None, &[&bad_c], &out_c, "C");
+        assert_eq!(o.status.code(), Some(1), "non-ASCII without $ codeset= in C must exit 1");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("invalid character: message ignored"));
+
+        // Invalid UTF-8 with explicit $ codeset=UTF-8 must fail even under LC_ALL=C.
+        let bad_decl = d.join("bad_decl.m");
+        std::fs::write(&bad_decl, b"$ codeset=UTF-8\n$set 1\n1 \xd0\xd1\xd2\n").unwrap();
+        let o = run_gencat_env(None, &[&bad_decl], &d.join("bad_decl.cat"), "C");
+        assert_eq!(o.status.code(), Some(1), "invalid UTF-8 under $ codeset=UTF-8 must exit 1");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("invalid character: message ignored"));
+
+        // Invalid octal escape above 0177 in UTF-8 must fail.
+        let bad_oct = d.join("bad_oct.m");
+        std::fs::write(&bad_oct, b"$ codeset=UTF-8\n$set 1\n1 a\\200b\n").unwrap();
+        let o = run_gencat_env(None, &[&bad_oct], &d.join("bad_oct.cat"), "C");
+        assert_eq!(o.status.code(), Some(1), "invalid octal escape in UTF-8 must exit 1");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("invalid escape sequence"));
+
+        // Unknown codeset must fail cleanly.
+        let unknown = d.join("unknown.m");
+        std::fs::write(&unknown, b"$ codeset=NO_SUCH_CODESET_99\n$set 1\n1 ok\n").unwrap();
+        let o = run_gencat_env(None, &[&unknown], &d.join("unknown.cat"), "C.UTF-8");
+        assert_eq!(o.status.code(), Some(1), "unknown $ codeset= must exit 1");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("not supported"));
+
+        // $ codeset= after a message line is ignored as a comment.
+        let late = d.join("late.m");
+        std::fs::write(&late, b"$set 1\n1 ok\n$ codeset=ISO-8859-1\n2 caf\xe9\n").unwrap();
+        let o = run_gencat_env(None, &[&late], &d.join("late.cat"), "C.UTF-8");
+        assert_eq!(o.status.code(), Some(1), "late $ codeset= must not switch encoding");
+        assert!(String::from_utf8_lossy(&o.stderr).contains("invalid character: message ignored"));
+
+        // Inputs with different codesets transcode subsequent files into the first's output codeset,
+        // including escaped non-ASCII single-byte characters from non-Latin-1 codesets.
+        let f1 = d.join("mix1.m");
+        let f2 = d.join("mix2.m");
+        let f3 = d.join("mix3.m");
+        std::fs::write(&f1, b"$ codeset=UTF-8\n$set 1\n1 caf\xc3\xa9\n").unwrap();
+        std::fs::write(&f2, b"$ codeset=ISO-8859-1\n$set 1\n2 caf\xe9\n").unwrap();
+        std::fs::write(&f3, b"$ codeset=CP932\n$set 1\n3 \\\xa1\\t\n").unwrap();
+        let mix_out = d.join("mix.cat");
+        let o = run_gencat_env(None, &[&f1, &f2, &f3], &mix_out, "C");
+        assert!(o.status.success(), "mixed codesets: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+        assert_eq!(lookup(&niji_probe, &mix_out, "1 1\n1 2\n1 3\n"), "1 1 caf\\303\\251\n1 2 caf\\303\\251\n1 3 \\357\\275\\241\\011\n");
+
+        if Path::new("/usr/share/i18n/charmaps").is_dir() {
+            let cp = d.join("mix_cp1251.m");
+            let l9 = d.join("mix_latin9.m");
+            std::fs::write(&cp, b"$ codeset=CP1251\n$set 1\n2 \\\xc0\\\xd0\\n\n").unwrap();
+            std::fs::write(&l9, b"$ codeset=ISO-8859-15\n$set 1\n3 \\\xa4\n").unwrap();
+            let mix_sb = d.join("mix_sb.cat");
+            let o = run_gencat_env(None, &[&f1, &cp, &l9], &mix_sb, "C");
+            assert!(o.status.success(), "mixed single-byte codesets: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+            assert_eq!(lookup(&niji_probe, &mix_sb, "1 1\n1 2\n1 3\n"), "1 1 caf\\303\\251\n1 2 \\320\\220\\320\\240\\012\n1 3 \\342\\202\\254\n");
+        }
     }
 }
