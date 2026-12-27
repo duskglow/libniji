@@ -237,7 +237,7 @@ const TWO36: f64 = (1u64 << 36) as f64;
 /// Step 8: `√W·2^64` (near `[2^190, 2^191)`) for `W = wh·2^128 + wl` in `[2^252, 2^254)`, within
 /// `2^-186`, and `v = 2^126/s0` as a `double` (step 9's index scale).
 #[inline(always)]
-fn root3((wh, wl): (u128, u128), hw: impl Fn(f64) -> f64) -> (W3, f64) {
+pub(super) fn root3((wh, wl): (u128, u128), hw: impl Fn(f64) -> f64) -> (W3, f64) {
     let wd = ((wh >> 72) as u64) as i64 as f64; // in [2^52, 2^54): rounded to 53 bits
     let iw = TWO90 / wd;
     let r = hw(wd); // √wd, in [2^26, 2^27]
