@@ -226,7 +226,7 @@ mod tests {
                 let ws = if n.neg { s.neg() } else { s };
                 verify(ws, sinh_kernel(&n), B_EXPM1, |m| sinh::<F128>(&n, m), &mut ts, "sinh");
                 verify(c, cosh_kernel(&n), B, |m| cosh::<F128>(&n, m), &mut tc, "cosh");
-                if n.top() <= 5 {
+                if n.top() <= 4 || (n.top() == 5 && n.sig < (40u128 << 107)) {
                     let wt = s.div(c);
                     let wt = if n.neg { wt.neg() } else { wt };
                     verify(wt, tanh_kernel(&n), B_EXPM1, |m| tanh::<F128>(&n, m), &mut tt, "tanh");

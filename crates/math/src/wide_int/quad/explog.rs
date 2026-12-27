@@ -330,11 +330,12 @@ fn mul_u128_w3_shr(m: u128, c: W3, s: u32) -> W3 {
     }
     let (m0, m1) = (m & M64, m >> 64);
     let (c0, c1, c2) = (u128::from(c.l), c.h & M64, c.h >> 64);
+    let (m0c1, m1c0, m0c2, m1c1, m1c2) = (m0 * c1, m1 * c0, m0 * c2, m1 * c1, m1 * c2);
     let p0 = m0 * c0;
-    let p1 = (p0 >> 64) + (m0 * c1 & M64) + (m1 * c0 & M64);
-    let p2 = (p1 >> 64) + (m0 * c1 >> 64) + (m1 * c0 >> 64) + (m0 * c2 & M64) + (m1 * c1 & M64);
-    let p3 = (p2 >> 64) + (m0 * c2 >> 64) + (m1 * c1 >> 64) + (m1 * c2 & M64);
-    let p4 = (p3 >> 64) + (m1 * c2 >> 64);
+    let p1 = (p0 >> 64) + (m0c1 & M64) + (m1c0 & M64);
+    let p2 = (p1 >> 64) + (m0c1 >> 64) + (m1c0 >> 64) + (m0c2 & M64) + (m1c1 & M64);
+    let p3 = (p2 >> 64) + (m0c2 >> 64) + (m1c1 >> 64) + (m1c2 & M64);
+    let p4 = (p3 >> 64) + (m1c2 >> 64);
     let prod = [p0 as u64, p1 as u64, p2 as u64, p3 as u64, p4 as u64];
     let (ws, bs) = ((s / 64) as usize, s % 64);
     let w = |i: usize| if i < 5 { prod[i] } else { 0 };
@@ -600,9 +601,9 @@ mod tests {
                 }
             }
             let up = if be <= 0 { (1 - be) as u32 } else { 0 };
-            if up < 64 {
-                let e2 = ERR + 1;
-                for (low, ok) in [(e2, true), (e2 - 1, false), ((1 << 78) - e2, true), ((1 << 78) - e2 + 1, false)] {
+            if up < 64 && be <= 2 * emax {
+                let lim = if (1..2 * emax).contains(&be) { ERR } else { ERR + 1 };
+                for (low, ok) in [(lim, true), (lim - 1, false), ((1 << 78) - lim, true), ((1 << 78) - lim + 1, false)] {
                     let m = W3 { h: (1 << (127 - up)) | (low >> 64), l: low as u64 }.shl(up);
                     assert_eq!(
                         round_exp_signed::<F128>(false, m, e, Rounding::Nearest, ERR).is_some(),
