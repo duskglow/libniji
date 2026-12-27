@@ -15,6 +15,13 @@ const LANGUAGE_MODE: &[(&str, &str)] = &[("max_align_t", "(defined __STDC_VERSIO
 /// and without _GNU_SOURCE, _DEFAULT_SOURCE, _XOPEN_SOURCE=700). P4 part 1 (validation/headers_p4.py) is the check.
 const NOT_CXX11: &[(&str, &str)] = &[("math.h", "isinf"), ("math.h", "isnan")];
 
+/// Legacy XPG4 `<wctype.h>` declarations in `<wchar.h>` are exposed only under pure X/Open modes (`__USE_XOPEN`
+/// without `__USE_MISC`, excluding `_GNU_SOURCE`, C++, and `_BSD_SOURCE`/`_SVID_SOURCE`/`_DEFAULT_SOURCE` combos).
+/// Over `headers/levels.tsv`, `__NIJI_ISOC < 2023` ties with `!defined __USE_MISC` on the `{xopen..xopenext}` set
+/// because `gnu`/`cxx*` set `isoc = 2023`; prefer `!defined __USE_MISC` to match `spec/abi/use-macro-effects.tsv`.
+const WCHAR_XOPEN_ISOC23: &str = "__NIJI_ISOC < 2023 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)";
+const WCHAR_XOPEN_NO_MISC: &str = "(defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !defined __USE_MISC";
+
 /// The level columns of `headers/levels.tsv`, their C names in `features.h` and the thresholds the
 /// condition search may test (an empty list: a 0/1 flag).
 pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
@@ -280,6 +287,7 @@ impl Gen<'_> {
         // levels separates a name there, they stop deciding it, and the generated tests keep the C probe's other rows.
         let fortify = self.fortify_mask();
         match condition(&self.t.lv, target, care).or_else(|| condition(&self.t.lv, target & !fortify, care & !fortify)) {
+            Some(c) if self.header == "wchar.h" && c == WCHAR_XOPEN_ISOC23 => WCHAR_XOPEN_NO_MISC.to_string(),
             Some(c) => c,
             None => match LANGUAGE_MODE.iter().find(|(n, _)| *n == name) {
                 Some((_, c)) => (*c).to_string(),

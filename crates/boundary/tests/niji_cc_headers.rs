@@ -713,3 +713,107 @@ int check_own_msgbuf(void) {
         assert!(!bad.status.success(), "strict {flag} unexpectedly exposed complete struct msgbuf");
     }
 }
+
+#[test]
+fn wchar_h_xopen_isw_guard_and_wctype_declarations() {
+    // Trace: no spec clause (XSH <wchar.h> legacy wide-character classification guard under __USE_XOPEN without __USE_MISC, and C 7.30 <wctype.h> declarations across standard modes).
+    let dir = scratch("wchar-xopen-isw");
+    let xaw3d_repro = r#"#define _POSIX_C_SOURCE 199309L
+#define _POSIX_SOURCE
+#define _XOPEN_SOURCE
+#define _BSD_SOURCE
+#define _SVID_SOURCE
+#include <ctype.h>
+#define iswspace(c) (isascii(c) && isspace(toascii(c)))
+#include <wchar.h>
+int f(int c) { return iswspace(c); }
+"#;
+    let xopen_default_src = r#"#define _POSIX_C_SOURCE 199309L
+#define _POSIX_SOURCE
+#define _XOPEN_SOURCE
+#define _DEFAULT_SOURCE
+#include <ctype.h>
+#define iswspace(c) (isascii(c) && isspace(toascii(c)))
+#include <wchar.h>
+int f_default(int c) { return iswspace(c); }
+"#;
+    let cxx_macro_src = r#"#include <cctype>
+#define iswspace(c) (isascii(c) && isspace(toascii(c)))
+#include <wchar.h>
+int f_cxx(int c) { return iswspace(c); }
+"#;
+    let gnu17_use_xopen_src = r#"#include <features.h>
+#define __USE_XOPEN
+#define iswspace(c) ((c) == ' ')
+#include <wchar.h>
+int f_use_xopen(int c) { return iswspace(c) + wcwidth(L'a'); }
+"#;
+    let pure_xopen_src = r#"#include <wchar.h>
+int check_pure_xopen(wint_t wc) {
+    wctype_t t = wctype("space");
+    return iswalnum(wc) + iswalpha(wc) + iswblank(wc) + iswcntrl(wc)
+        + iswctype(wc, t) + iswdigit(wc) + iswgraph(wc) + iswlower(wc)
+        + iswprint(wc) + iswpunct(wc) + iswspace(wc) + iswupper(wc)
+        + iswxdigit(wc) + (int)towlower(wc) + (int)towupper(wc);
+}
+"#;
+    let wctype_all_src = r#"#include <wctype.h>
+int check_wctype(wint_t wc) {
+    wctype_t ct = wctype("space");
+    wctrans_t tr = wctrans("tolower");
+    return iswalnum(wc) + iswalpha(wc)
+#if (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L) || defined __cplusplus || defined _GNU_SOURCE || defined _DEFAULT_SOURCE
+        + iswblank(wc)
+#endif
+        + iswcntrl(wc) + iswctype(wc, ct) + iswdigit(wc) + iswgraph(wc)
+        + iswlower(wc) + iswprint(wc) + iswpunct(wc) + iswspace(wc)
+        + iswupper(wc) + iswxdigit(wc) + (int)towlower(wc)
+        + (int)towupper(wc) + (int)towctrans(wc, tr);
+}
+"#;
+
+    std::fs::write(dir.join("xaw3d.c"), xaw3d_repro).unwrap();
+    std::fs::write(dir.join("xopen_default.c"), xopen_default_src).unwrap();
+    std::fs::write(dir.join("cxx_macro.cc"), cxx_macro_src).unwrap();
+    std::fs::write(dir.join("gnu17_use_xopen.c"), gnu17_use_xopen_src).unwrap();
+    std::fs::write(dir.join("pure_xopen.c"), pure_xopen_src).unwrap();
+    std::fs::write(dir.join("wctype_all.c"), wctype_all_src).unwrap();
+    std::fs::write(dir.join("wctype_all.cc"), wctype_all_src).unwrap();
+
+    let niji = root().join("scripts/niji-cc");
+    let root_dir = sysroot(&dir);
+    let sr = root_dir.to_str().unwrap();
+    let gxx = dir.join("niji-g++");
+    std::os::unix::fs::symlink(root().join("tools/deb/niji-gcc"), &gxx).unwrap();
+
+    // Verbatim xaw3d reproducer in default GNU C mode and strict C17 mode.
+    ok(&run(&niji, &dir, &[], &["-c", "xaw3d.c", "-o", "xaw3d.o"]), "niji-cc -c xaw3d.c");
+    ok(&run(&niji, &dir, &[], &["-std=c17", "-c", "xaw3d.c", "-o", "xaw3d_c17.o"]), "niji-cc -std=c17 -c xaw3d.c");
+    ok(&run(&niji, &dir, &[], &["-std=c17", "-Wall", "-Wextra", "-Werror", "-c", "xopen_default.c", "-o", "xopen_def.o"]), "niji-cc _XOPEN_SOURCE + _DEFAULT_SOURCE");
+    ok(&run(&niji, &dir, &[], &["-std=gnu17", "-Wall", "-Wextra", "-Werror", "-c", "gnu17_use_xopen.c", "-o", "g17_ux.o"]), "niji-cc gnu17 + __USE_XOPEN");
+    ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-Wall", "-Wextra", "-Werror", "-c", "cxx_macro.cc", "-o", "cxx_macro.o"]), "niji-g++ wchar.h with iswspace macro");
+
+    // Pure X/Open modes (without __USE_MISC) keep the legacy <wchar.h> classification prototypes.
+    for flags in [&["-std=c17", "-D_XOPEN_SOURCE"][..], &["-std=c17", "-D_XOPEN_SOURCE=500"][..], &["-std=c17", "-D_XOPEN_SOURCE=700"][..]] {
+        let mut args: Vec<&str> = flags.to_vec();
+        args.extend(["-Wall", "-Wextra", "-Werror", "-c", "pure_xopen.c", "-o", "pure_xopen.o"]);
+        ok(&run(&niji, &dir, &[], &args), &format!("niji-cc {flags:?} pure_xopen.c"));
+    }
+
+    // <wctype.h> declares all isw*/tow*/wctype/wctrans across standard C and C++ modes.
+    for flags in [
+        &["-std=c89"][..],
+        &["-std=c99"][..],
+        &["-std=c11"][..],
+        &["-std=c17"][..],
+        &["-std=gnu17"][..],
+        &["-std=c17", "-D_POSIX_C_SOURCE=200809L"][..],
+        &["-std=c17", "-D_XOPEN_SOURCE=700"][..],
+        &["-std=c17", "-D_GNU_SOURCE"][..],
+    ] {
+        let mut args: Vec<&str> = flags.to_vec();
+        args.extend(["-Wall", "-Wextra", "-Werror", "-c", "wctype_all.c", "-o", "wctype_all.o"]);
+        ok(&run(&niji, &dir, &[], &args), &format!("niji-cc {flags:?} wctype_all.c"));
+    }
+    ok(&run(&gxx, &dir, &[("NIJI_SYSROOT", sr)], &["-std=c++17", "-Wall", "-Wextra", "-Werror", "-c", "wctype_all.cc", "-o", "wctype_all_xx.o"]), "niji-g++ wctype_all.cc");
+}

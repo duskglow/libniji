@@ -688,3 +688,31 @@ fn no_macro_path_bypasses_the_data_model_rule() {
     // The tables reach both paths: the value path and a macro-spellings.tsv text (RLIM_INFINITY).
     assert!(checked > spelled && spelled > 0, "{checked} wide macros, {spelled} spelled");
 }
+
+// no spec clause: XSH <wchar.h> legacy wide-character classification guard (`__USE_XOPEN` without `__USE_MISC`).
+#[test]
+fn wchar_xopen_wctype_guard_excludes_misc() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mut g = Gen {
+        root: &root,
+        t: &t,
+        header: "wchar.h".into(),
+        out: Vec::new(),
+        errors: Vec::new(),
+        emitted: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        owned_macros: BTreeSet::new(),
+        hidden_members: BTreeMap::new(),
+        renamed: BTreeSet::new(),
+        marks: Vec::new(),
+        blocks: Vec::new(),
+    };
+    let isw = g.cond("iswspace", Some("function"));
+    assert!(isw.contains("defined __USE_XOPEN") && isw.contains("!defined __USE_MISC"), "{isw}");
+    assert!(!isw.contains("__NIJI_ISOC < 2023"), "{isw}");
+    assert_eq!(g.cond("wctype_t", Some("typedef")), isw);
+    let wcw = g.cond("wcwidth", Some("function"));
+    assert!(wcw.contains("defined __USE_XOPEN") && !wcw.contains("__USE_MISC"), "{wcw}");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+}
