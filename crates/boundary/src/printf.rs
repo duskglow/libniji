@@ -213,6 +213,7 @@ fn count_origin_allowed(fortify_origin: &mut Option<usize>) -> bool {
 }
 
 impl pf::Env for Env<'_> {
+    #[inline]
     fn text(&self, addr: usize, max: Option<usize>) -> &[u8] {
         conv::printf_text_for_env(self, addr, max)
     }
@@ -500,16 +501,16 @@ fn format_planned<O: Out<u8>>(fmt: &[u8], flag: i32, ap: usize, out: &mut O) -> 
 }
 
 /// [`pf::simple_into_with`] of a format longer than [`niji::bytes::SHORT`] bytes, out of line:
-/// scans long literal runs with the machine `memchr` scanner (`strz::find_in`) while keeping
-/// the call out of [`format_planned`]'s short-format loop (D-4.75).
+/// checks 0..2-byte literal gaps inline and scans longer runs with the machine `memchr` scanner
+/// (`strz::find_in`) while keeping the call out of [`format_planned`]'s short-format loop (D-4.75).
 #[inline(never)]
 fn plan_long(fmt: &[u8], plan: &mut pf::SimpleFormat) -> bool {
-    pf::simple_into_with(fmt, plan, |s| {
-        if s.len() <= niji::bytes::SHORT {
-            s.iter().position(|&v| v == b'%')
-        } else {
-            crate::strz::find_in(s, b'%')
-        }
+    pf::simple_into_with(fmt, plan, |s| match s {
+        [b'%', ..] => Some(0),
+        [_, b'%', ..] => Some(1),
+        [_, _, b'%', ..] => Some(2),
+        _ if s.len() <= niji::bytes::SHORT => s.iter().position(|&v| v == b'%'),
+        _ => crate::strz::find_in(s, b'%'),
     })
 }
 
@@ -1400,20 +1401,35 @@ impl<'id> ToBuffer<'id> {
 impl Out<u8> for ToBuffer<'_> {
     #[inline]
     fn put(&mut self, s: &[u8]) {
-        // One range check against the precomputed bound; copies <= SMALL bytes avoid the slice
-        // mismatch panic path.
+        // Short in-bounds pieces copy directly without the large-copy fallback or slice-length
+        // checks; longer or truncating writes go through `put_rest`.
         let n = s.len();
-        if n <= self.limit.wrapping_sub(self.pos) {
+        if n <= niji::mem::SMALL && n <= self.limit.wrapping_sub(self.pos) {
             let at = self.addr.wrapping_add(self.pos);
             self.pos = self.pos.wrapping_add(n);
             conv::with_out_bytes(at, n, |dst| {
-                if niji::mem::copy_small(dst, s).is_none() && dst.len() == n {
-                    dst.copy_from_slice(s);
-                }
+                let _ = niji::mem::copy_small(dst, s);
             });
             return;
         }
         self.put_rest(s);
+    }
+
+    #[inline(always)]
+    fn put_one(&mut self, s: &[u8]) {
+        if let Some(&b) = s.first() {
+            if self.pos < self.limit {
+                let at = self.addr.wrapping_add(self.pos);
+                self.pos = self.pos.wrapping_add(1);
+                conv::with_out_bytes(at, 1, |dst| {
+                    if let Some(out_byte) = dst.first_mut() {
+                        *out_byte = b;
+                    }
+                });
+            } else {
+                self.put_rest(s);
+            }
+        }
     }
 
     /// The same test as [`Out::put`]'s common case, for all `n` bytes at once: `None` when they
@@ -1994,11 +2010,14 @@ mod tests {
         let mut late_conv = alloc::vec::Vec::new();
         late_conv.resize(128, b'x');
         late_conv.extend_from_slice(b"%08x done");
-        let fmts: [&[u8]; 5] = [
+        let fmts: [&[u8]; 8] = [
             &long_tail,
             &late_conv,
             b"request %d served, all good",
             b"%s %2lu %-8s %-8s %8lld %s %s",
+            b"x%s: %d: %s 0123456789abcdef",
+            b"xy%d: %s 0123456789abcdef",
+            b"xyz%d 0123456789abcdef",
             b"long format with unsupported precision %.2d tail",
         ];
         for fmt in fmts {
@@ -2011,5 +2030,64 @@ mod tests {
                 assert_eq!(alloc::format!("{got:?}"), alloc::format!("{want:?}"), "plan_long plan mismatch");
             }
         }
+    }
+
+    /// s12_6_c_1: `ToBuffer::put_one` and `ToBuffer::put` above `SMALL` preserve exact writes,
+    /// exact-fit boundaries, truncation, zero-size buffers, and null buffers.
+    #[test]
+    fn to_buffer_put_one_and_large_writes() {
+        let mut dst = [b'Z'; 8];
+        let addr = dst.as_mut_ptr().expose_provenance();
+        let pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(addr, 4, usize::MAX, brand);
+            out.put_one(b":");
+            out.put_one(b"a");
+            out.put_one(b"b");
+            out.put_one(b"c");
+            out.pos
+        });
+        assert_eq!(pos, 3, "put_one must stop at maxlen - 1");
+        assert_eq!(dst.get(..4), Some(&b":abZ"[..]), "put_one must write exact bytes without overwriting NUL slot");
+
+        // Zero-size and null buffers write nothing.
+        let mut zero_dst = [b'Q'; 4];
+        let zero_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(zero_dst.as_mut_ptr().expose_provenance(), 0, 0, brand);
+            out.put_one(b"x");
+            out.put(b"0123456789012345678901234567890123456789");
+            out.pos
+        });
+        assert_eq!(zero_pos, 0);
+        assert_eq!(zero_dst, [b'Q'; 4]);
+
+        let null_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(0, 64, usize::MAX, brand);
+            out.put_one(b"x");
+            out.put(b"0123456789012345678901234567890123456789");
+            out.pos
+        });
+        assert_eq!(null_pos, 0);
+
+        // Large write (> SMALL = 32 bytes): full fit and truncation.
+        let payload = b"0123456789abcdefghijklmnopqrstuvwxyzABCD";
+        let mut big = [b'!'; 48];
+        let big_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(big.as_mut_ptr().expose_provenance(), 41, usize::MAX, brand);
+            out.put(payload);
+            out.pos
+        });
+        assert_eq!(big_pos, payload.len());
+        assert_eq!(big.get(..payload.len()), Some(&payload[..]));
+        assert_eq!(big.get(payload.len()), Some(&b'!'));
+
+        let mut trunc = [b'!'; 24];
+        let trunc_pos = conv::with_brand(|brand| {
+            let mut out = ToBuffer::new(trunc.as_mut_ptr().expose_provenance(), 16, usize::MAX, brand);
+            out.put(payload);
+            out.pos
+        });
+        assert_eq!(trunc_pos, 15);
+        assert_eq!(trunc.get(..15), Some(&payload[..15]));
+        assert_eq!(trunc.get(15), Some(&b'!'));
     }
 }
