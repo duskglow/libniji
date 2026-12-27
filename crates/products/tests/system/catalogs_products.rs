@@ -724,14 +724,28 @@ mod gencat {
         assert_eq!(o.status.code(), Some(1), "late $ codeset= must not switch encoding");
         assert!(String::from_utf8_lossy(&o.stderr).contains("invalid character: message ignored"));
 
-        // Two inputs with different codesets transcode the second into the first's output codeset.
+        // Inputs with different codesets transcode subsequent files into the first's output codeset,
+        // including escaped non-ASCII single-byte characters from non-Latin-1 codesets.
         let f1 = d.join("mix1.m");
         let f2 = d.join("mix2.m");
+        let f3 = d.join("mix3.m");
         std::fs::write(&f1, b"$ codeset=UTF-8\n$set 1\n1 caf\xc3\xa9\n").unwrap();
         std::fs::write(&f2, b"$ codeset=ISO-8859-1\n$set 1\n2 caf\xe9\n").unwrap();
+        std::fs::write(&f3, b"$ codeset=CP932\n$set 1\n3 \\\xa1\\t\n").unwrap();
         let mix_out = d.join("mix.cat");
-        let o = run_gencat_env(None, &[&f1, &f2], &mix_out, "C");
+        let o = run_gencat_env(None, &[&f1, &f2, &f3], &mix_out, "C");
         assert!(o.status.success(), "mixed codesets: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
-        assert_eq!(lookup(&niji_probe, &mix_out, "1 1\n1 2\n"), "1 1 caf\\303\\251\n1 2 caf\\303\\251\n");
+        assert_eq!(lookup(&niji_probe, &mix_out, "1 1\n1 2\n1 3\n"), "1 1 caf\\303\\251\n1 2 caf\\303\\251\n1 3 \\357\\275\\241\\011\n");
+
+        if Path::new("/usr/share/i18n/charmaps").is_dir() {
+            let cp = d.join("mix_cp1251.m");
+            let l9 = d.join("mix_latin9.m");
+            std::fs::write(&cp, b"$ codeset=CP1251\n$set 1\n2 \\\xc0\\\xd0\\n\n").unwrap();
+            std::fs::write(&l9, b"$ codeset=ISO-8859-15\n$set 1\n3 \\\xa4\n").unwrap();
+            let mix_sb = d.join("mix_sb.cat");
+            let o = run_gencat_env(None, &[&f1, &cp, &l9], &mix_sb, "C");
+            assert!(o.status.success(), "mixed single-byte codesets: {:?}\n{}", o.status, String::from_utf8_lossy(&o.stderr));
+            assert_eq!(lookup(&niji_probe, &mix_sb, "1 1\n1 2\n1 3\n"), "1 1 caf\\303\\251\n1 2 \\320\\220\\320\\240\\012\n1 3 \\342\\202\\254\n");
+        }
     }
 }

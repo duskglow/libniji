@@ -314,7 +314,7 @@ static int message_text(const char *p, const char *end, int quote, struct file_c
                 const char *k = e ? strchr(from, e) : NULL;
                 char mapped = k ? to[k - from] : e; /* an unknown escape is the character itself */
                 if (fc->cd_out != (iconv_t)-1) {
-                    if (!emit_wchar(fc->cd_out, (wchar_t)(unsigned char)mapped, &buf, &n, &cap)) {
+                    if (!emit_wchar(fc->cd_out, k ? (wchar_t)(unsigned char)to[k - from] : ewc, &buf, &n, &cap)) {
                         diag(file, line, "invalid character: message ignored");
                         free(buf);
                         return 0;
