@@ -21,19 +21,39 @@ fn name_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')
 }
 
+fn lab_prefixes() -> &'static [String; 2] {
+    static LAB: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+    LAB.get_or_init(|| [["10", "0", "100", ""].join("."), ["10", "0", "0", ""].join(".")])
+}
+
+fn has_win_users_path(b: &[u8]) -> bool {
+    b.windows(8).any(|w| {
+        (w[3] == b'u' || w[3] == b'U')
+            && w[0].is_ascii_alphabetic()
+            && w[1] == b':'
+            && matches!(w[2], b'/' | b'\\')
+            && w[3..8].eq_ignore_ascii_case(b"users")
+    })
+}
+
+fn might_have_hit(b: &[u8]) -> bool {
+    b.windows(5).any(|w| w == b"10.0.") || b.windows(6).any(|w| w == b"/home/") || has_win_users_path(b)
+}
+
 /// The first private address or personal path on a line, if any.
 fn hit(line: &str) -> Option<String> {
     let b = line.as_bytes();
-    let lab = [["10", "0", "100", ""].join("."), ["10", "0", "0", ""].join(".")];
-    for prefix in &lab {
-        let mut from = 0;
-        while let Some(i) = line[from..].find(prefix.as_str()) {
-            let s = from + i;
-            let digit = b.get(s + prefix.len()).is_some_and(u8::is_ascii_digit);
-            if digit && (s == 0 || !(b[s - 1].is_ascii_digit() || b[s - 1] == b'.')) {
-                return Some(format!("lab address `{prefix}x`"));
+    if line.contains("10.0.") {
+        for prefix in lab_prefixes() {
+            let mut from = 0;
+            while let Some(i) = line[from..].find(prefix.as_str()) {
+                let s = from + i;
+                let digit = b.get(s + prefix.len()).is_some_and(u8::is_ascii_digit);
+                if digit && (s == 0 || !(b[s - 1].is_ascii_digit() || b[s - 1] == b'.')) {
+                    return Some(format!("lab address `{prefix}x`"));
+                }
+                from = s + 1;
             }
-            from = s + 1;
         }
     }
     let mut from = 0;
@@ -46,29 +66,28 @@ fn hit(line: &str) -> Option<String> {
         }
         from = s;
     }
-    let lower = line.to_ascii_lowercase();
-    let lb = lower.as_bytes();
-    let mut from = 0;
-    while let Some(i) = lower[from..].find("users") {
-        let s = from + i;
-        if s >= 3 && lb[s - 3].is_ascii_alphabetic() && lb[s - 2] == b':' && matches!(lb[s - 1], b'/' | b'\\') {
-            return Some("Windows profile path `<drive>:/Users`".to_string());
-        }
-        from = s + 1;
+    if has_win_users_path(b) {
+        return Some("Windows profile path `<drive>:/Users`".to_string());
     }
     None
 }
 
 /// Findings (`path:line: what`) in one file's text.
 fn scan(path: &str, text: &str) -> Vec<String> {
+    if !might_have_hit(text.as_bytes()) {
+        return Vec::new();
+    }
     text.lines().enumerate().filter_map(|(n, l)| hit(l).map(|w| format!("{path}:{}: {w}", n + 1))).collect()
 }
 
 pub fn check(root: &Path) -> Result<(), String> {
     let mut found = Vec::new();
     for path in crate::labnames::tracked_with(root, true)? {
-        if let Ok(bytes) = std::fs::read(root.join(&path)) {
-            found.extend(scan(&path, &String::from_utf8_lossy(&bytes)));
+        if let Ok(bytes) = crate::repo_cache::read_bytes(&root.join(&path)) {
+            if !might_have_hit(bytes.as_bytes()) {
+                continue;
+            }
+            found.extend(scan(&path, &bytes.as_str_lossy()));
         }
     }
     if found.is_empty() {

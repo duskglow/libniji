@@ -111,9 +111,20 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
     hay.windows(needle.len()).position(|w| w == needle)
 }
 
+fn contains_ascii_icase(hay: &[u8], needle_lower: &[u8]) -> bool {
+    let Some(&first) = needle_lower.first() else { return true };
+    let first_up = first.to_ascii_uppercase();
+    hay.windows(needle_lower.len())
+        .any(|w| (w[0] == first || w[0] == first_up) && w.eq_ignore_ascii_case(needle_lower))
+}
+
 /// Findings (`path:line: text`) in one file's text.
 fn scan(path: &str, text: &str) -> Vec<String> {
     let name = old();
+    let needle = name.as_bytes();
+    if !contains_ascii_icase(text.as_bytes(), needle) {
+        return Vec::new();
+    }
     let mut found = Vec::new();
     let mut history = false;
     let mut rename_section = false;
@@ -125,11 +136,11 @@ fn scan(path: &str, text: &str) -> Vec<String> {
             rename_section = path == RENAME_DOC && line == RENAME_HEADING;
         }
         let rename_row = rename_section && line.starts_with('|');
-        if history || rename_row || !line.to_ascii_lowercase().contains(&name) {
+        if history || rename_row || !contains_ascii_icase(line.as_bytes(), needle) {
             continue;
         }
         let rest = strip_allowed(path, line, &name);
-        if rest.to_ascii_lowercase().windows(name.len()).any(|w| w == name.as_bytes()) {
+        if contains_ascii_icase(&rest, needle) {
             let shown: String = line.chars().take(120).collect();
             found.push(format!("{path}:{}: {}", n + 1, shown.trim()));
         }
@@ -138,13 +149,18 @@ fn scan(path: &str, text: &str) -> Vec<String> {
 }
 
 pub fn check(root: &Path) -> Result<(), String> {
+    let name = old();
+    let needle = name.as_bytes();
     let mut found = Vec::new();
     for path in crate::labnames::tracked_with(root, true)? {
         if allowed_path(&path) {
             continue;
         }
-        if let Ok(bytes) = std::fs::read(root.join(&path)) {
-            found.extend(scan(&path, &String::from_utf8_lossy(&bytes)));
+        if let Ok(bytes) = crate::repo_cache::read_bytes(&root.join(&path)) {
+            if !contains_ascii_icase(bytes.as_bytes(), needle) {
+                continue;
+            }
+            found.extend(scan(&path, &bytes.as_str_lossy()));
         }
     }
     if found.is_empty() {

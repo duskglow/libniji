@@ -1,47 +1,224 @@
-//! sha256 helpers shared by the product build and the tools: the layout check's verdict cache
-//! (`layout_verdict`, run by `cargo xtask so`) and the bench stage (`benchstage`).
+//! Pure-Rust FIPS 180-4 SHA-256 helpers shared by the product build and tools.
 //!
-//! They live in their own module, not in `benchstage`, because `benchstage` is a tool module (`affected::XTASK_TOOLS`:
-//! a change to it alone does not escalate the gate to FULL), and a module the product build calls must not be one.
+//! Lives in its own module (off `affected::XTASK_TOOLS`) so product-path modules (`layout_verdict`,
+//! `so_cache`, `import`) and tool modules (`benchstage`, `abi_versions`, `abi_prototypes`,
+//! `transcript`) can compute SHA-256 without spawning external `sha256sum` processes.
 
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
-use std::process::Stdio;
 
-/// The sha256 of each file (paths relative to `root`), in order, from `sha256sum` (coreutils, on every host).
+const H0: [u32; 8] = [
+    0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a,
+    0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19,
+];
+
+const K: [u32; 64] = [
+    0x428a_2f98, 0x7137_4491, 0xb5c0_fbcf, 0xe9b5_dba5,
+    0x3956_c25b, 0x59f1_11f1, 0x923f_82a4, 0xab1c_5ed5,
+    0xd807_aa98, 0x1283_5b01, 0x2431_85be, 0x550c_7dc3,
+    0x72be_5d74, 0x80de_b1fe, 0x9bdc_06a7, 0xc19b_f174,
+    0xe49b_69c1, 0xefbe_4786, 0x0fc1_9dc6, 0x240c_a1cc,
+    0x2de9_2c6f, 0x4a74_84aa, 0x5cb0_a9dc, 0x76f9_88da,
+    0x983e_5152, 0xa831_c66d, 0xb003_27c8, 0xbf59_7fc7,
+    0xc6e0_0bf3, 0xd5a7_9147, 0x06ca_6351, 0x1429_2967,
+    0x27b7_0a85, 0x2e1b_2138, 0x4d2c_6dfc, 0x5338_0d13,
+    0x650a_7354, 0x766a_0abb, 0x81c2_c92e, 0x9272_2c85,
+    0xa2bf_e8a1, 0xa81a_664b, 0xc24b_8b70, 0xc76c_51a3,
+    0xd192_e819, 0xd699_0624, 0xf40e_3585, 0x106a_a070,
+    0x19a4_c116, 0x1e37_6c08, 0x2748_774c, 0x34b0_bcb5,
+    0x391c_0cb3, 0x4ed8_aa4a, 0x5b9c_ca4f, 0x682e_6ff3,
+    0x748f_82ee, 0x78a5_636f, 0x84c8_7814, 0x8cc7_0208,
+    0x90be_fffa, 0xa450_6ceb, 0xbef9_a3f7, 0xc671_78f2,
+];
+
+struct Sha256 {
+    state: [u32; 8],
+    buf: [u8; 64],
+    buf_len: usize,
+    total_len: u64,
+}
+
+impl Sha256 {
+    fn new() -> Self {
+        Self { state: H0, buf: [0u8; 64], buf_len: 0, total_len: 0 }
+    }
+
+    fn compress(&mut self, block: &[u8; 64]) {
+        let mut w = [0u32; 64];
+        for (i, chunk) in block.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes(*chunk);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
+        for (&ki, &wi) in K.iter().zip(&w) {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(ki).wrapping_add(wi);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        let delta = [a, b, c, d, e, f, g, h];
+        for (s, x) in self.state.iter_mut().zip(delta) {
+            *s = s.wrapping_add(x);
+        }
+    }
+
+    fn update(&mut self, mut data: &[u8]) {
+        self.total_len = self.total_len.wrapping_add(data.len() as u64);
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 {
+                let block = self.buf;
+                self.compress(&block);
+                self.buf_len = 0;
+            }
+        }
+        let (chunks, rem) = data.as_chunks::<64>();
+        for block in chunks {
+            self.compress(block);
+        }
+        if !rem.is_empty() {
+            self.buf[..rem.len()].copy_from_slice(rem);
+            self.buf_len = rem.len();
+        }
+    }
+
+    fn finalize_hex(mut self) -> String {
+        let bit_len = self.total_len.wrapping_mul(8);
+        self.buf[self.buf_len] = 0x80;
+        self.buf_len += 1;
+        if self.buf_len > 56 {
+            self.buf[self.buf_len..64].fill(0);
+            let block = self.buf;
+            self.compress(&block);
+            self.buf_len = 0;
+        }
+        self.buf[self.buf_len..56].fill(0);
+        self.buf[56..64].copy_from_slice(&bit_len.to_be_bytes());
+        let block = self.buf;
+        self.compress(&block);
+
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(64);
+        for word in self.state {
+            for b in word.to_be_bytes() {
+                out.push(HEX[(b >> 4) as usize] as char);
+                out.push(HEX[(b & 0x0f) as usize] as char);
+            }
+        }
+        out
+    }
+}
+
+/// Lowercase hex SHA-256 digest of `bytes`.
+pub(crate) fn sha256_bytes(bytes: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(bytes);
+    h.finalize_hex()
+}
+
+/// Lowercase hex SHA-256 digest of each file (paths relative to `root`), in order.
 pub(crate) fn sha256_files(root: &Path, rel: &[String]) -> Result<Vec<String>, String> {
     let mut out = Vec::with_capacity(rel.len());
-    for chunk in rel.chunks(512) {
-        if let Some(p) = chunk.iter().find(|p| !root.join(p).is_file()) {
-            return Err(format!("{}: missing", root.join(p).display()));
+    let mut buf = [0u8; 65_536];
+    for p in rel {
+        let full = root.join(p);
+        if !full.is_file() {
+            return Err(format!("{}: missing", full.display()));
         }
-        let o = crate::so::command("sha256sum")
-            .arg("--")
-            .args(chunk)
-            .current_dir(root)
-            .output()
-            .map_err(|e| format!("sha256sum: {e}"))?;
-        if !o.status.success() {
-            return Err(format!("sha256sum failed: {}", String::from_utf8_lossy(&o.stderr)));
+        let mut file = File::open(&full).map_err(|e| format!("{}: {e}", full.display()))?;
+        let mut h = Sha256::new();
+        loop {
+            let n = file.read(&mut buf).map_err(|e| format!("{}: {e}", full.display()))?;
+            if n == 0 {
+                break;
+            }
+            h.update(&buf[..n]);
         }
-        let text = String::from_utf8_lossy(&o.stdout);
-        let hashes: Vec<String> = text.lines().filter_map(|l| l.get(..64).map(str::to_string)).collect();
-        if hashes.len() != chunk.len() {
-            return Err(format!("sha256sum: {} hashes for {} files", hashes.len(), chunk.len()));
-        }
-        out.extend(hashes);
+        out.push(h.finalize_hex());
     }
     Ok(out)
 }
 
-/// The sha256 of `text`, from `sha256sum`.
+/// Lowercase hex SHA-256 digest of `text`.
 pub(crate) fn sha256_text(text: &str) -> Result<String, String> {
-    use std::io::Write;
-    let mut c = crate::so::command("sha256sum")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("sha256sum: {e}"))?;
-    c.stdin.take().ok_or("sha256sum: no stdin")?.write_all(text.as_bytes()).map_err(|e| format!("sha256sum: {e}"))?;
-    let o = c.wait_with_output().map_err(|e| format!("sha256sum: {e}"))?;
-    String::from_utf8_lossy(&o.stdout).get(..64).map(str::to_string).ok_or_else(|| "sha256sum: no output".into())
+    Ok(sha256_bytes(text.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // no spec clause (tooling): FIPS 180-4 SHA-256 test vectors, streaming boundaries, and file hashing.
+    #[test]
+    fn fips_180_4_vectors_and_streaming() {
+        assert_eq!(sha256_text("").unwrap(), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(sha256_text("abc").unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_text("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq").unwrap(),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(
+            sha256_text(
+                "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmno\
+                 ijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"
+            )
+            .unwrap(),
+            "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1"
+        );
+        let million_a = vec![b'a'; 1_000_000];
+        assert_eq!(
+            sha256_bytes(&million_a),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+
+        // Multi-chunk streaming across block boundaries (55, 56, 63, 64, 65, 128 bytes) matches one-shot hashing.
+        for len in [55usize, 56, 63, 64, 65, 119, 120, 128, 200] {
+            let msg: Vec<u8> = (0..len).map(|i| (i * 31 + 7) as u8).collect();
+            let one_shot = sha256_bytes(&msg);
+            let mut h = Sha256::new();
+            for chunk in msg.chunks(13) {
+                h.update(chunk);
+            }
+            assert_eq!(h.finalize_hex(), one_shot, "len={len}");
+        }
+    }
+
+    // no spec clause (tooling): sha256_files hashes files in order and reports missing paths.
+    #[test]
+    fn sha256_files_hashes_and_reports_missing() {
+        let dir = std::env::temp_dir().join(format!("xtask-sha256-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("empty"), b"").unwrap();
+        std::fs::write(dir.join("abc"), b"abc").unwrap();
+        let got = sha256_files(&dir, &["empty".into(), "abc".into()]).unwrap();
+        assert_eq!(
+            got,
+            [
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ]
+        );
+        let err = sha256_files(&dir, &["missing".into()]).unwrap_err();
+        assert!(err.contains("missing"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -301,23 +301,9 @@ fn c_forwarders(text: &str) -> Vec<(String, usize, String)> {
     out
 }
 
-fn walk(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            if p.file_name().is_some_and(|n| n != "target") {
-                walk(&p, ext, out);
-            }
-        } else if p.extension().is_some_and(|x| x == ext) {
-            out.push(p);
-        }
-    }
-}
-
 fn files(root: &Path, dir: &str, ext: &str) -> Vec<PathBuf> {
     let mut v = Vec::new();
-    walk(&root.join(dir), ext, &mut v);
+    crate::repo_cache::walk_ext_skip(&root.join(dir), &[ext], "target", &mut v);
     v.sort();
     v
 }
@@ -326,8 +312,8 @@ fn rel(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).display().to_string()
 }
 
-fn read(root: &Path, p: &Path) -> Result<String, String> {
-    fs::read_to_string(p).map_err(|e| format!("{}: {e}", rel(root, p)))
+fn read(root: &Path, p: &Path) -> Result<std::sync::Arc<str>, String> {
+    crate::repo_cache::read_to_string(p).map_err(|e| format!("{}: {e}", rel(root, p)))
 }
 
 fn symbols(root: &Path, errors: &mut Vec<String>) -> Result<String, String> {
@@ -399,7 +385,7 @@ fn symbols(root: &Path, errors: &mut Vec<String>) -> Result<String, String> {
             rows.insert(format!("{name}\t\t{file}:{line}\t{call}"));
         }
     }
-    if let Ok(text) = fs::read_to_string(root.join(MATH_TSV)) {
+    if let Ok(text) = crate::repo_cache::read_to_string(&root.join(MATH_TSV)) {
         for (i, l) in text.lines().enumerate() {
             if l.trim().is_empty() || l.starts_with('#') {
                 continue;
@@ -477,15 +463,17 @@ fn modules(text: &str, out: &mut BTreeSet<String>) {
 }
 
 fn readme(root: &Path, old: &str, errors: &mut Vec<String>) -> Result<String, String> {
-    let spec = fs::read_to_string(root.join(SPEC)).unwrap_or_default();
+    let spec = crate::repo_cache::read_to_string(&root.join(SPEC)).unwrap_or_default();
     let records: Vec<(String, BTreeSet<u32>)> = files(root, "spec/behaviour", "md")
         .iter()
         .filter(|p| p.file_name().is_some_and(|n| n != "README.md"))
         .map(|p| Ok((p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), record_sections(&read(root, p)?))))
         .collect::<Result<_, String>>()?;
     let mut tests = Vec::new();
-    for c in fs::read_dir(root.join("crates")).into_iter().flatten().flatten() {
-        tests.extend(files(root, &rel(root, &c.path().join("tests")), "rs").into_iter().filter(|p| p.parent() == Some(&c.path().join("tests")) || p.to_string_lossy().ends_with("_products.rs")));
+    if let Some(entries) = crate::repo_cache::read_dir_entries(&root.join("crates")) {
+        for (c, _) in entries.iter() {
+            tests.extend(files(root, &rel(root, &c.join("tests")), "rs").into_iter().filter(|p| p.parent() == Some(&c.join("tests")) || p.to_string_lossy().ends_with("_products.rs")));
+        }
     }
     tests.sort();
     let mut o = String::from("# Code map (generated: `cargo xtask codemap`; do not edit by hand above the hand-written sections)\n\n\
@@ -527,7 +515,12 @@ fn readme(root: &Path, old: &str, errors: &mut Vec<String>) -> Result<String, St
     }
     let diff: Vec<String> = tests.iter().filter(|p| p.to_string_lossy().ends_with("_products.rs")).map(|p| rel(root, p)).collect();
     o += &format!("\nDifferential tests (`*_products.rs`: `crates/*/tests/` and the area binaries' modules, `crates/products/tests/<area>/`): {}\n", diff.join(", "));
-    let crates: Vec<String> = fs::read_dir(root.join("crates")).into_iter().flatten().flatten().filter(|e| e.path().join("Cargo.toml").exists()).map(|e| e.file_name().to_string_lossy().into_owned()).collect::<BTreeSet<_>>().into_iter().collect();
+    let crates: Vec<String> = crate::repo_cache::read_dir_entries(&root.join("crates"))
+        .into_iter()
+        .flat_map(|es| es.iter().filter(|(p, _)| p.join("Cargo.toml").exists()).filter_map(|(p, _)| p.file_name().map(|n| n.to_string_lossy().into_owned())).collect::<Vec<_>>())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     o += &format!("\nOther crates: {}\n\n{SYS_HEADING}\n\n| Path | Named at (file:line; the first is usually the constant) |\n|---|---|\n", crates.join(", "));
     let mut sys: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for c in &crates {
@@ -548,7 +541,7 @@ fn readme(root: &Path, old: &str, errors: &mut Vec<String>) -> Result<String, St
     }
     o += &format!("\n{HELPER_HEADING}\n\n");
     for h in HELPERS {
-        let Ok(text) = fs::read_to_string(root.join(h)) else {
+        let Ok(text) = crate::repo_cache::read_to_string(&root.join(h)) else {
             errors.push(format!("{h}: shared helper file does not exist"));
             continue;
         };
@@ -591,7 +584,7 @@ fn hand_written(old: &str) -> &str {
 pub fn generate(root: &Path) -> Result<(String, String), String> {
     let mut errors = Vec::new();
     let tsv = symbols(root, &mut errors)?;
-    let old = fs::read_to_string(root.join(README)).unwrap_or_default();
+    let old = crate::repo_cache::read_to_string(&root.join(README)).unwrap_or_default();
     let md = readme(root, &old, &mut errors)?;
     if errors.is_empty() {
         Ok((tsv, md))
@@ -618,7 +611,7 @@ fn on_train() -> bool {
 fn run_on(root: &Path, check: bool, in_place: bool, train: bool) -> Result<(), String> {
     let (tsv, md) = generate(root)?;
     let files = [(TSV, &tsv), (README, &md)];
-    let stale: Vec<&str> = files.iter().filter(|(p, new)| fs::read_to_string(root.join(p)).ok().as_ref() != Some(*new)).map(|(p, _)| *p).collect();
+    let stale: Vec<&str> = files.iter().filter(|(p, new)| crate::repo_cache::read_to_string(&root.join(p)).ok().as_deref() != Some(new.as_str())).map(|(p, _)| *p).collect();
     if check {
         if !train {
             println!("codemap: {} files pending regeneration by the train", stale.len());

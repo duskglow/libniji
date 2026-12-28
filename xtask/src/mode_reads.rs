@@ -19,10 +19,9 @@
 //!   `bool` would let a caller pick the plain form with a literal `true`, while one taking
 //!   `M: Mode` needs an `Alone`).
 
-use std::fs;
 use std::path::Path;
 
-use crate::policy::{rust_files, strip};
+use crate::policy::{rust_files, strip, strip_marked_cached};
 
 /// The only file that may read the mode byte.
 const HOME: &str = "crates/rt/src/thread/mode.rs";
@@ -95,21 +94,32 @@ fn mode_named(name: &str) -> bool {
     name.contains("alone") || ["single_thread", "one_thread", "multi_thread"].iter().any(|w| name.contains(w)) || name == "single" || name == "threaded"
 }
 
-/// The check over library sources `files` (`(path relative to the root, source)`): the problems,
-/// one entry per file with reads or claims outside [`HOME`].
-fn check(files: &[(String, String)]) -> Vec<String> {
+fn check_with<S: AsRef<str>>(root: Option<&Path>, files: &[(String, S)]) -> Vec<String> {
     let mut bad = Vec::new();
-    for (rel, src) in files {
+    for (rel, raw) in files {
         if rel == HOME {
             continue;
         }
-        let src = strip(src);
-        let found = reads(&src);
+        let raw = raw.as_ref();
+        if !raw.contains("alone()")
+            && !raw.contains("LOCK_ALONE")
+            && !raw.contains("SINGLE_THREADED")
+            && !raw.contains("__libc_single_threaded")
+            && !raw.contains(": bool")
+            && !raw.contains("Alone::assume(")
+        {
+            continue;
+        }
+        let stripped = match root {
+            Some(r) => strip_marked_cached(&r.join(rel), raw).0.clone(),
+            None => strip(raw),
+        };
+        let found = reads(&stripped);
         if !found.is_empty() {
             let sites: Vec<String> = found.iter().map(|(l, t)| format!("  {rel}:{l}: {t}")).collect();
             bad.push(format!("{rel}: {} plain thread-mode reads; take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`) instead:\n{}", found.len(), sites.join("\n")));
         }
-        let claimed = claims(&src);
+        let claimed = claims(&stripped);
         if !claimed.is_empty() {
             let sites: Vec<String> = claimed.iter().map(|(l, t)| format!("  {rel}:{l}: {t} (the mode claimed without a read)")).collect();
             bad.push(format!("{rel}: {} thread-mode claims; take the mode as a type (`M: Mode` from `niji_rt::thread::mode::now()` or `niji_rt::with_mode!`), never a `bool` or `Alone::assume()`:\n{}", claimed.len(), sites.join("\n")));
@@ -118,21 +128,28 @@ fn check(files: &[(String, String)]) -> Vec<String> {
     bad
 }
 
+#[cfg(test)]
+fn check(files: &[(String, String)]) -> Vec<String> {
+    check_with(None, files)
+}
+
 /// The check.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let mut paths = Vec::new();
-    let Ok(crates) = fs::read_dir(root.join("crates")) else { return Err("no crates/ directory".into()) };
-    for c in crates.flatten() {
-        rust_files(&c.path().join("src"), &mut paths);
+    let Some(crates) = crate::repo_cache::read_dir_entries(&root.join("crates")) else {
+        return Err("no crates/ directory".into());
+    };
+    for (c, _) in crates.iter() {
+        rust_files(&c.join("src"), &mut paths);
     }
     paths.sort();
     let mut files = Vec::new();
     for f in &paths {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-        let src = fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        let src = crate::repo_cache::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
         files.push((rel, src));
     }
-    let bad = check(&files);
+    let bad = check_with(Some(root), &files);
     if bad.is_empty() {
         println!("mode-reads: no thread-mode reads or claims outside {HOME} ({} files)", files.len());
         Ok(())
@@ -232,7 +249,7 @@ fn fn_bodies(s: &str, name: &str) -> Vec<(usize, usize)> {
 
 /// The async-signal-safe entry names of [`AS_SAFE_LIST`] (lines `("name", ...`).
 fn as_safe_names(root: &Path) -> Result<Vec<String>, String> {
-    let src = fs::read_to_string(root.join(AS_SAFE_LIST)).map_err(|e| format!("{AS_SAFE_LIST}: {e}"))?;
+    let src = crate::repo_cache::read_to_string(&root.join(AS_SAFE_LIST)).map_err(|e| format!("{AS_SAFE_LIST}: {e}"))?;
     let names: Vec<String> = src.lines().filter_map(|l| l.trim_start().strip_prefix("(\"")).filter_map(|l| l.split_once('"')).map(|(n, _)| n.to_string()).collect();
     if names.len() < 50 {
         return Err(format!("alloc-grant: only {} entries read from {AS_SAFE_LIST} (format changed?)", names.len()));
@@ -256,10 +273,17 @@ struct Grants {
 /// in [`GRANT_HOME`]; in [`GRANT_CRATE`] the identifier `grant` only in the form [`GRANT_CALL`]
 /// (so an import, a rename, a glob import's bare `grant()` or a function value is red), and only
 /// inside an allowed entry's body or a [`GRANT_SITES`] function's body.
-fn grant_check(files: &[(String, String)], as_safe: &[String]) -> Grants {
+fn grant_check_with<S: AsRef<str>>(root: Option<&Path>, files: &[(String, S)], as_safe: &[String]) -> Grants {
     let mut g = Grants::default();
-    for (rel, src) in files {
-        let s = strip(src);
+    for (rel, raw) in files {
+        let raw = raw.as_ref();
+        if !raw.contains("assume") && !raw.contains("grant") {
+            continue;
+        }
+        let s = match root {
+            Some(r) => strip_marked_cached(&r.join(rel), raw).0.clone(),
+            None => strip(raw),
+        };
         let b = s.as_bytes();
         let line = |i: usize| s[..i].matches('\n').count() + 1;
         for i in idents(&s, "assume") {
@@ -328,21 +352,28 @@ fn grant_check(files: &[(String, String)], as_safe: &[String]) -> Grants {
 /// [`GRANT_SITES`] function ([`grant_check`]). Everything else allocates only with a token its
 /// caller passed, so a function no entry handed one cannot allocate through the heap's entries.
 /// Tests are free to make tokens.
+#[cfg(test)]
+fn grant_check(files: &[(String, String)], as_safe: &[String]) -> Grants {
+    grant_check_with(None, files, as_safe)
+}
+
 pub fn alloc_grant(root: &Path) -> Result<(), String> {
     let mut paths = Vec::new();
-    let Ok(crates) = fs::read_dir(root.join("crates")) else { return Err("no crates/ directory".into()) };
-    for c in crates.flatten() {
-        rust_files(&c.path().join("src"), &mut paths);
+    let Some(crates) = crate::repo_cache::read_dir_entries(&root.join("crates")) else {
+        return Err("no crates/ directory".into());
+    };
+    for (c, _) in crates.iter() {
+        rust_files(&c.join("src"), &mut paths);
     }
     paths.sort();
     let as_safe = as_safe_names(root)?;
     let mut files = Vec::new();
     for f in &paths {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-        let src = fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        let src = crate::repo_cache::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
         files.push((rel, src));
     }
-    let mut g = grant_check(&files, &as_safe);
+    let mut g = grant_check_with(Some(root), &files, &as_safe);
     if g.home == 0 {
         return Err(format!("alloc-grant: no `Alloc::assume()` in {GRANT_HOME}: the check cannot see the grant (renamed?)"));
     }

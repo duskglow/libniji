@@ -299,17 +299,29 @@ pub(crate) fn roles(files: &[SrcFile]) -> Vec<Role> {
 
 /// Measure a set of files (paths relative to the repository, `/`-separated).
 pub(crate) fn measure(files: &[SrcFile], strip: fn(&str) -> (String, Vec<bool>)) -> Report {
+    measure_in(None, files, strip)
+}
+
+fn measure_in(root: Option<&Path>, files: &[SrcFile], strip: fn(&str) -> (String, Vec<bool>)) -> Report {
     let roles = roles(files);
     let mut rep = Report::default();
     let mut scans = Vec::new();
     let mut stripped = Vec::with_capacity(files.len());
     let mut test_lines = Vec::with_capacity(files.len());
     for (f, role) in files.iter().zip(&roles) {
-        let (code, marks) = strip(&f.text);
+        let cached = root.map(|r| crate::repo_cache::get_or_init_derived(&r.join(&f.path), "strip_marked", || strip(&f.text)));
+        let uncached;
+        let (code, marks): (&str, &[bool]) = match &cached {
+            Some(c) => (&c.0, &c.1),
+            None => {
+                uncached = strip(&f.text);
+                (&uncached.0, &uncached.1)
+            }
+        };
         let (area, _) = area_of(&f.path);
         match role {
             Role::Src => {
-                let s = scan::scan_file(&f.path, &area, &f.text, &code, &marks, &mut rep);
+                let s = scan::scan_file(&f.path, &area, &f.text, code, marks, &mut rep);
                 test_lines.push(s.tests.clone());
                 scans.push((area, f.path.as_str(), s));
             }
@@ -319,7 +331,7 @@ pub(crate) fn measure(files: &[SrcFile], strip: fn(&str) -> (String, Vec<bool>))
             }
             Role::Test | Role::TestRefs => test_lines.push(Vec::new()),
         }
-        stripped.push(code);
+        stripped.push(code.to_string());
     }
     copies::measure(&scans, &mut rep);
     refs::measure(&refs::Code { roles: &roles, stripped: &stripped, test_lines: &test_lines }, &scans, &mut rep);
@@ -330,9 +342,9 @@ pub(crate) fn measure(files: &[SrcFile], strip: fn(&str) -> (String, Vec<bool>))
 /// The measured and reference files of the tree at `root`, sorted by path.
 pub(crate) fn collect(root: &Path, t: &Tools) -> Vec<SrcFile> {
     let mut paths = Vec::new();
-    let mut crates: Vec<PathBuf> =
-        fs::read_dir(root.join("crates")).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-    crates.sort();
+    let crates: Vec<PathBuf> = crate::repo_cache::read_dir_entries(&root.join("crates"))
+        .map(|es| es.iter().map(|(p, _)| p.clone()).collect())
+        .unwrap_or_default();
     for c in &crates {
         (t.source_files)(&c.join("src"), &["rs", "c", "h"], &mut paths);
         for d in ["tests", "benches", "examples"] {
@@ -346,8 +358,8 @@ pub(crate) fn collect(root: &Path, t: &Tools) -> Vec<SrcFile> {
         .iter()
         .filter_map(|p| {
             let rel = p.strip_prefix(root).ok()?.to_str()?.replace('\\', "/");
-            let bytes = fs::read(p).ok()?;
-            Some(SrcFile { path: rel, text: String::from_utf8_lossy(&bytes).into_owned() })
+            let bytes = crate::repo_cache::read_bytes(p).ok()?;
+            Some(SrcFile { path: rel, text: bytes.as_str_lossy().into_owned() })
         })
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -479,7 +491,7 @@ pub fn gate(root: &Path, base: Option<Base>, t: &Tools) -> Result<Gate, String> 
 /// `cargo xtask static` clause `health-sites`: the per-site rules, base-free (every allow has a reason, every library
 /// tier function and memo static its tag or an accepted row). Notes only until `ratchet::ENFORCED` (D-X.233).
 pub fn sites_check(root: &Path, t: &Tools) -> Result<(), String> {
-    let head = measure(&collect(root, t), t.strip);
+    let head = measure_in(Some(root), &collect(root, t), t.strip);
     let (found, _) = findings(&head, &accepted_rows(&read_accepted(root))?, None);
     if found.is_empty() {
         return Ok(());

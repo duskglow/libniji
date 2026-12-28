@@ -4,8 +4,8 @@
 //! proof. Code review remains the primary control.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::rustlex::{self, Kind, Tok};
 
@@ -154,17 +154,20 @@ fn char_literal_end(b: &[u8], i: usize) -> Option<usize> {
     (next != b'\n' && b.get(i + 1 + width) == Some(&b'\'')).then_some(i + 2 + width)
 }
 
+/// [`strip_marked`], cached per path during `cargo xtask static`.
+pub(crate) fn strip_marked_cached(path: &Path, src: &str) -> Arc<(String, Vec<bool>)> {
+    crate::repo_cache::get_or_init_derived(path, "strip_marked", || strip_marked(src))
+}
+
+/// [`rustlex::lex`], cached per path during `cargo xtask static`.
+pub(crate) fn lex_cached(path: &Path, src: &str) -> Option<Arc<(String, Vec<Tok>)>> {
+    let hit = crate::repo_cache::get_or_init_derived(path, "rustlex", || rustlex::lex(src).map(Arc::new));
+    hit.as_ref().as_ref().map(Arc::clone)
+}
+
 /// Every file under `dir` (recursively) with one of `exts` as its extension.
 pub(crate) fn source_files(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            source_files(&p, exts, out);
-        } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext(dir, exts, out);
 }
 
 fn words(line: &str) -> impl Iterator<Item = &str> {
@@ -232,10 +235,8 @@ fn asm_macro_name(s: &str) -> Option<&'static str> {
 }
 
 /// `(1-based line, macro name)` for every inline-assembly macro invocation regardless of delimiter
-/// (`(`, `{`, `[`) or whitespace before `!`.
-fn asm_lines(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
-    let (_, toks) = rustlex::lex(src).ok_or_else(|| "could not lex source".to_string())?;
-    let starts = line_starts(src);
+/// (`(`, `{`, `[`) or whitespace before `!`, from an already-lexed token stream.
+fn asm_lines_in(src: &str, toks: &[Tok], starts: &[usize]) -> Vec<(usize, &'static str)> {
     let mut out = Vec::new();
     for i in 0..toks.len().saturating_sub(2) {
         if toks[i].kind == Kind::Ident
@@ -243,10 +244,10 @@ fn asm_lines(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
             && toks[i + 1].kind == Kind::Punct(b'!')
             && matches!(toks[i + 2].kind, Kind::Punct(b'(' | b'{' | b'['))
         {
-            out.push((byte_line(&starts, toks[i].start), name));
+            out.push((byte_line(starts, toks[i].start), name));
         }
     }
-    Ok(out)
+    out
 }
 
 fn is_string_lit(s: &str) -> bool {
@@ -728,20 +729,17 @@ fn find_body_open(toks: &[Tok], mut p: usize) -> Option<usize> {
     None
 }
 
-/// Scan one boundary source file for purity violations in exported `extern "C"` functions.
-/// Returns `(exports_checked, hits)`.
-fn purity_scan_file(rel: &str, src: &str) -> Result<(usize, Vec<PurityHit>), String> {
-    let (_, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for purity check"))?;
+fn purity_scan_toks(rel: &str, src: &str, toks: &[Tok]) -> (usize, Vec<PurityHit>) {
     let src_lines: Vec<&str> = src.lines().collect();
     let starts = line_starts(src);
-    let ctx = PurityCtx { rel, src, src_lines: &src_lines, starts: &starts, toks: &toks };
+    let ctx = PurityCtx { rel, src, src_lines: &src_lines, starts: &starts, toks };
     let mut exports = 0usize;
     let mut hits = Vec::new();
     let mut i = 0;
     while i < toks.len() {
-        if let Some((func, after_name)) = match_export_head(src, &toks, i)
-            && let Some(body_open) = find_body_open(&toks, after_name)
-            && let Some(body_end) = rustlex::close_of(&toks, body_open)
+        if let Some((func, after_name)) = match_export_head(src, toks, i)
+            && let Some(body_open) = find_body_open(toks, after_name)
+            && let Some(body_end) = rustlex::close_of(toks, body_open)
         {
             exports += 1;
             purity_scan_body(&ctx, &func, body_open + 1, body_end - 1, &mut hits);
@@ -750,7 +748,15 @@ fn purity_scan_file(rel: &str, src: &str) -> Result<(usize, Vec<PurityHit>), Str
         }
         i += 1;
     }
-    Ok((exports, hits))
+    (exports, hits)
+}
+
+/// Scan one boundary source file for purity violations in exported `extern "C"` functions.
+/// Returns `(exports_checked, hits)`.
+#[cfg(test)]
+fn purity_scan_file(rel: &str, src: &str) -> Result<(usize, Vec<PurityHit>), String> {
+    let (_, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for purity check"))?;
+    Ok(purity_scan_toks(rel, src, &toks))
 }
 
 fn parse_purity_accepted(text: &str) -> Result<BTreeMap<(String, String, String), usize>, String> {
@@ -819,8 +825,9 @@ pub fn purity(root: &Path) -> Result<(), String> {
     let mut hits = Vec::new();
     for f in &files {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-        let src = fs::read_to_string(f).map_err(|e| e.to_string())?;
-        let (n, file_hits) = purity_scan_file(&rel, &src)?;
+        let src = crate::repo_cache::read_to_string(f)?;
+        let lexed = lex_cached(f, &src).ok_or_else(|| format!("{rel}: could not lex source for purity check"))?;
+        let (n, file_hits) = purity_scan_toks(&rel, &src, &lexed.1);
         total_exports += n;
         hits.extend(file_hits);
     }
@@ -828,7 +835,7 @@ pub fn purity(root: &Path) -> Result<(), String> {
     if total_exports == 0 {
         errors.push("purity: 0 exported functions scanned".into());
     }
-    let accepted_text = fs::read_to_string(root.join(PURITY_ACCEPTED))
+    let accepted_text = crate::repo_cache::read_to_string(&root.join(PURITY_ACCEPTED))
         .map_err(|e| format!("{PURITY_ACCEPTED}: {e}"))?;
     let accepted = parse_purity_accepted(&accepted_text)?;
     errors.extend(purity_judge(&hits, &accepted));
@@ -1069,13 +1076,11 @@ fn check_extern_call_block(src: &str, toks: &[Tok], starts: &[usize], line0: usi
 }
 
 /// `(1-based line, "allow" | "expect")` for every attribute enabling `unsafe_code`.
-fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
-    let (_, toks) = rustlex::lex(src).ok_or_else(|| "could not lex source".to_string())?;
-    let starts = line_starts(src);
+fn unsafe_code_attrs_in(src: &str, toks: &[Tok], starts: &[usize]) -> Vec<(usize, &'static str)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < toks.len() {
-        let Some(end) = skip_attr(&toks, i, toks.len()) else {
+        let Some(end) = skip_attr(toks, i, toks.len()) else {
             i += 1;
             continue;
         };
@@ -1088,11 +1093,11 @@ fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
             if toks[k].kind == Kind::Ident
                 && matches!(tok_str(src, toks[k]), "allow" | "expect")
                 && toks[k + 1].kind == Kind::Punct(b'(')
-                && let Some(pe) = rustlex::close_of(&toks, k + 1)
+                && let Some(pe) = rustlex::close_of(toks, k + 1)
             {
                 let attr = if tok_str(src, toks[k]) == "expect" { "expect" } else { "allow" };
                 if toks[k + 2..pe - 1].iter().any(|&t| is_ident(src, t, "unsafe_code")) {
-                    out.push((byte_line(&starts, toks[i].start), attr));
+                    out.push((byte_line(starts, toks[i].start), attr));
                 }
                 k = pe;
                 continue;
@@ -1101,7 +1106,158 @@ fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
         }
         i = end;
     }
-    Ok(out)
+    out
+}
+
+struct UnsafeFileCtx<'a> {
+    dir: &'a Path,
+    f: &'a Path,
+    rel: &'a str,
+    rel_root: &'a str,
+    is_boundary: bool,
+    is_native: bool,
+    src: &'a str,
+    src_lines: &'a [&'a str],
+    code_lines: &'a [&'a str],
+    toks: &'a [Tok],
+    starts: &'a [usize],
+    asm: &'a [(usize, &'static str)],
+}
+
+fn audit_native_site(ctx: &UnsafeFileCtx<'_>, n: usize, line: &str, counts: &mut BTreeMap<String, usize>, errors: &mut Vec<String>) {
+    let l = strip_lint_attrs(line);
+    let section = l == "#[unsafe(link_section = \"\")]" && ctx.src_lines.get(n).is_some_and(|s| strip_lint_attrs(s) == NATIVE_SECTION);
+    let form = section || ["unsafe extern \"\"", "unsafe impl GlobalAlloc", "unsafe fn ", "unsafe {", "#[unsafe(no_mangle)]"].iter().any(|p| l.starts_with(p));
+    if ctx.rel != NATIVE_FILE {
+        errors.push(format!("{}:{}: niji-native permits `unsafe` only in {NATIVE_FILE}", ctx.f.display(), n + 1));
+    } else if !form {
+        errors.push(format!("{}:{}: `unsafe` form not in category `{NATIVE_CATEGORY}`", ctx.f.display(), n + 1));
+    } else {
+        match tag_above(ctx.src_lines, n, 6) {
+            Some(t) if t == NATIVE_CATEGORY => *counts.entry(t).or_default() += 1,
+            Some(t) => errors.push(format!("{}:{}: site is `{NATIVE_CATEGORY}` but documented as UNSAFE({t})", ctx.f.display(), n + 1)),
+            None => errors.push(format!("{}:{}: undocumented unsafe site (needs `// UNSAFE({NATIVE_CATEGORY}): why`)", ctx.f.display(), n + 1)),
+        }
+    }
+}
+
+fn classify_boundary_site(ctx: &UnsafeFileCtx<'_>, n: usize, line: &str, extern_spans: &[(usize, usize)], errors: &mut Vec<String>) -> Option<(&'static str, &'static [&'static str])> {
+    let ln = n + 1;
+    let l = line.trim();
+    if extern_spans.iter().any(|&(s, e)| ln > s && ln < e) && l.contains("unsafe fn ") && !l.contains("unsafe {") {
+        return None;
+    }
+    let is_extern_header = extern_spans.iter().any(|&(s, _)| s == ln);
+    let is_unsafe_fn = l.contains("unsafe fn ") || (l.contains("unsafe extern") && l.contains(" fn "));
+    if is_extern_header {
+        Some(("extern", &["src/ffi.rs", "src/ffi_sys.rs", "src/ffi_sys_aarch64.rs", "src/caller_alloc.rs", "src/arch/"]))
+    } else if l.contains("unsafe(no_mangle)") || l.contains("unsafe(export_name") {
+        Some(("export", &["src/export.rs", "src/data.rs", "src/ld.rs", "src/ld/entry.rs", "src/ld/tls.rs", "src/ldconfig.rs", "src/localedef.rs"]))
+    } else if l.contains("unsafe impl") {
+        Some(("allocator", ALLOCATOR_FILES))
+    } else if l.contains("unsafe {") && is_asm_block(ctx.asm, n) && ctx.rel == "src/hot/fpregs.rs" {
+        Some(("machine-register", &["src/hot/fpregs.rs"]))
+    } else if l.contains("unsafe {") && is_asm_block(ctx.asm, n) {
+        Some(("tb-field", &["src/tb.rs"]))
+    } else if l.contains("unsafe {") && tag_above(ctx.src_lines, n, 6).as_deref() == Some("process-flag") {
+        let body = block_body(ctx.code_lines, n);
+        if !PROCESS_FLAG_READS.iter().any(|&(file, read)| file == ctx.rel && read == body) {
+            let allowed: Vec<String> = PROCESS_FLAG_READS.iter().map(|(file, read)| format!("`{read}` in {file}")).collect();
+            errors.push(format!("{}:{}: a `process-flag` block may only be one of {} (D-X.58, D-X.156)", ctx.f.display(), n + 1, allowed.join(", ")));
+        }
+        Some(("process-flag", &PROCESS_FLAG_FILES))
+    } else if (is_unsafe_fn || l.contains("unsafe {")) && ctx.rel.starts_with("src/hot/") {
+        Some(("hot-kernel", &["src/hot/"]))
+    } else if l.contains("unsafe {") && tag_above(ctx.src_lines, n, 6).as_deref() == Some("extern") {
+        if let Err(msg) = check_extern_call_block(ctx.src, ctx.toks, ctx.starts, n) {
+            errors.push(format!("{}:{}: {msg}", ctx.f.display(), n + 1));
+        }
+        Some(("extern", &["src/"]))
+    } else if is_unsafe_fn || l.contains("unsafe {") {
+        Some(("slice", &["src/conv.rs", "src/strz.rs", "src/heap.rs", "src/tb.rs", "src/runtime.rs", "src/bootstrap.rs", "src/ld.rs", "src/ldconfig.rs", "src/ld/", "src/trusted.rs", "src/dlerr.rs", "src/posix/", "src/native/", "src/selftest/failalloc.rs"]))
+    } else {
+        errors.push(format!("{}:{}: `unsafe` form not in any permitted category", ctx.f.display(), n + 1));
+        None
+    }
+}
+
+fn audit_unsafe_attrs(ctx: &UnsafeFileCtx<'_>, errors: &mut Vec<String>) {
+    for (ln, attr) in unsafe_code_attrs_in(ctx.src, ctx.toks, ctx.starts) {
+        let n = ln - 1;
+        if ctx.is_native {
+            if ctx.rel != NATIVE_FILE {
+                errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside {NATIVE_FILE}", ctx.f.display()));
+            } else if tag_above(ctx.src_lines, n, 4).as_deref() != Some(NATIVE_CATEGORY) {
+                errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE({NATIVE_CATEGORY}) comment", ctx.f.display()));
+            }
+            continue;
+        }
+        if !ctx.is_boundary {
+            errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside niji-boundary", ctx.f.display()));
+            continue;
+        }
+        if !tag_above(ctx.src_lines, n, 4).is_some_and(|t| CATEGORIES.contains(&t.as_str())) {
+            errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE(<category>) comment", ctx.f.display()));
+        }
+    }
+}
+
+fn audit_unsafe_file(ctx: &UnsafeFileCtx<'_>, counts: &mut BTreeMap<String, usize>, errors: &mut Vec<String>) {
+    if !ctx.dir.ends_with("xtask") {
+        errors.extend(safe_extern_raw_ptr_errors(ctx.rel_root, ctx.src, ctx.toks, ctx.starts));
+    }
+    let extern_spans = extern_block_line_spans(ctx.src, ctx.toks, ctx.starts);
+    for (n, line) in ctx.code_lines.iter().enumerate() {
+        if !words(line).any(|w| w == "unsafe") {
+            continue;
+        }
+        let ln = n + 1;
+        let has_non_fnptr_unsafe = ctx.toks.iter().enumerate().any(|(ti, &t)| {
+            is_ident(ctx.src, t, "unsafe") && byte_line(ctx.starts, t.start) == ln && !is_fn_ptr_type_unsafe(ctx.src, ctx.toks, ti)
+        });
+        if !has_non_fnptr_unsafe {
+            continue;
+        }
+        if let Some(e) = raw_link_section(ctx.dir, ctx.rel, line.trim(), ctx.is_native) {
+            errors.push(format!("{}:{}: {e}", ctx.f.display(), ln));
+            continue;
+        }
+        if line.contains("link_section") && !ctx.is_native {
+            *counts.entry(PLACEMENT_CATEGORY.to_string()).or_default() += 1;
+            continue;
+        }
+        if ctx.is_native {
+            audit_native_site(ctx, n, line, counts, errors);
+            continue;
+        }
+        if !ctx.is_boundary {
+            errors.push(format!("{}:{}: `unsafe` outside niji-boundary is forbidden", ctx.f.display(), ln));
+            continue;
+        }
+        if ctx.rel.starts_with("tests/") {
+            errors.push(format!("{}:{}: tests may not use `unsafe`", ctx.f.display(), ln));
+            continue;
+        }
+        let Some((cat, allowed_in)) = classify_boundary_site(ctx, n, line, &extern_spans, errors) else { continue };
+        if ctx.rel == "src/hot/fpregs.rs" && cat != "machine-register" {
+            errors.push(format!("{}:{}: only category `machine-register` is permitted in {} (D-X.44)", ctx.f.display(), ln, ctx.rel));
+        }
+        let once_helper = cat == "export" && ctx.rel == ONCE_HELPER_FILE && next_fn_name(ctx.code_lines, n).is_some_and(|f| ONCE_HELPERS.contains(&f));
+        if !once_helper && !allowed_in.iter().any(|a| ctx.rel.starts_with(a)) {
+            errors.push(format!("{}:{}: category `{cat}` is not permitted in {}", ctx.f.display(), ln, ctx.rel));
+        }
+        match tag_above(ctx.src_lines, n, 6) {
+            Some(t) if CATEGORIES.contains(&t.as_str()) => {
+                if t != cat && !(cat == "slice" && t == "allocator" && ALLOCATOR_FILES.contains(&ctx.rel)) {
+                    errors.push(format!("{}:{}: site is `{cat}` but documented as UNSAFE({t})", ctx.f.display(), ln));
+                }
+                *counts.entry(t).or_default() += 1;
+            }
+            Some(t) => errors.push(format!("{}:{}: unknown unsafe category `{t}`", ctx.f.display(), ln)),
+            None => errors.push(format!("{}:{}: undocumented unsafe site (needs `// UNSAFE(<category>): why`)", ctx.f.display(), ln)),
+        }
+    }
+    audit_unsafe_attrs(ctx, errors);
 }
 
 /// The unsafe policy (implementation-plan.md §2.1):
@@ -1116,18 +1272,27 @@ fn unsafe_code_attrs(src: &str) -> Result<Vec<(usize, &'static str)>, String> {
 ///   the only file with `unsafe`, each site documented as `// UNSAFE(native)`.
 /// * no Rust file contains inline assembly except that *tb-field* block in boundary/src/tb.rs.
 pub fn unsafe_audit(root: &Path) -> Result<(), String> {
+    const SEALED: &[&str] = &["__from_kernel", "__kernel_update", "__set_len"];
+    const SEALED_OK: &[&str] = &["crates/kernel/src/", "crates/kernel/tests/", "crates/boundary/src/sys.rs"];
     let mut errors = Vec::new();
     let mut checked = 0;
+    let mut asm_sites = 0usize;
     let mut counts = BTreeMap::<String, usize>::new();
-    let mut dirs: Vec<PathBuf> = fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?
-        .flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let crates_dir = root.join("crates");
+    let crate_entries = crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?;
+    let mut dirs: Vec<PathBuf> = crate_entries
+        .iter()
+        .filter(|(_, is_dir)| *is_dir)
+        .map(|(p, _)| p.clone())
+        .collect();
     dirs.push(root.join("xtask"));
     dirs.sort();
     for dir in &dirs {
         let is_boundary = dir.ends_with("boundary");
         let is_native = dir.ends_with("native");
         let lib = if dir.ends_with("xtask") { dir.join("src/main.rs") } else { dir.join("src/lib.rs") };
-        if let Ok(text) = fs::read_to_string(&lib) {
+        if let Ok(text) = crate::repo_cache::read_to_string(&lib) {
             let want = if is_boundary || is_native { "#![deny(unsafe_code)]" } else { "#![forbid(unsafe_code)]" };
             if !text.contains(want) {
                 errors.push(format!("{}: missing {want}", lib.display()));
@@ -1135,208 +1300,72 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
         }
         let mut files = Vec::new();
         rust_files(dir, &mut files);
-        if let Ok(build) = fs::read_to_string(dir.join("build.rs"))
-            && words(&strip(&build)).any(|w| w == "unsafe") {
-                errors.push(format!("{}: `unsafe` in a build script", dir.join("build.rs").display()));
-            }
+        let build_path = dir.join("build.rs");
+        if let Ok(build) = crate::repo_cache::read_to_string(&build_path)
+            && build.contains("unsafe")
+            && words(&strip_marked_cached(&build_path, &build).0).any(|w| w == "unsafe")
+        {
+            errors.push(format!("{}: `unsafe` in a build script", build_path.display()));
+        }
         for f in &files {
             checked += 1;
-            let src = fs::read_to_string(f).map_err(|e| e.to_string())?;
-            let src_lines: Vec<&str> = src.lines().collect();
-            let code = strip(&src);
+            let src = crate::repo_cache::read_to_string(f)?;
             let rel = f.strip_prefix(dir).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-            if rel == "build.rs" {
+            let rel_root = f.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            let has_unsafe = src.contains("unsafe");
+            let has_asm = src.contains("asm");
+            let check_sealed = !SEALED_OK.iter().any(|ok| rel_root.starts_with(ok));
+            let has_sealed = check_sealed && SEALED.iter().any(|name| src.contains(name));
+            let needs_native_forbid = is_native && rel != "src/lib.rs" && rel != NATIVE_FILE && rel != "build.rs";
+            if !has_unsafe && !has_asm && !has_sealed && !needs_native_forbid && rel_root != MACHINE_REGISTER_FILE {
                 continue;
             }
-            // niji-native: every file but the root and the declarations forbids unsafe code
-            // itself, so a site added anywhere else fails to compile.
-            if is_native && rel != "src/lib.rs" && rel != NATIVE_FILE && !code.lines().any(|l| l.trim() == "#![forbid(unsafe_code)]") {
-                errors.push(format!("{}: missing #![forbid(unsafe_code)] (niji-native allows unsafe code only in {NATIVE_FILE})", f.display()));
-            }
-            let asm = asm_lines(&src).map_err(|e| format!("{}: {e}", f.display()))?;
-            let (_, toks) = rustlex::lex(&src).ok_or_else(|| format!("{}: could not lex source", f.display()))?;
-            let starts = line_starts(&src);
-            if !dir.ends_with("xtask") {
-                let rel_root = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-                errors.extend(safe_extern_raw_ptr_errors(&rel_root, &src, &toks, &starts));
-            }
-            let extern_spans = extern_block_line_spans(&src, &toks, &starts);
+            let stripped = strip_marked_cached(f, &src);
+            let code = stripped.0.as_str();
             let code_lines: Vec<&str> = code.lines().collect();
-            for (n, line) in code.lines().enumerate() {
-                if !words(line).any(|w| w == "unsafe") {
-                    continue;
+            let lexed = if has_unsafe || has_asm {
+                Some(lex_cached(f, &src).ok_or_else(|| format!("{}: could not lex source", f.display()))?)
+            } else {
+                None
+            };
+            let starts = if lexed.is_some() { line_starts(&src) } else { Vec::new() };
+            let asm = if has_asm {
+                let toks = &lexed.as_ref().expect("lexed").1;
+                asm_lines_in(&src, toks, &starts)
+            } else {
+                Vec::new()
+            };
+            if rel != "build.rs" {
+                if needs_native_forbid && !code.lines().any(|l| l.trim() == "#![forbid(unsafe_code)]") {
+                    errors.push(format!("{}: missing #![forbid(unsafe_code)] (niji-native allows unsafe code only in {NATIVE_FILE})", f.display()));
                 }
-                let ln = n + 1;
-                // Ignore lines whose only `unsafe` tokens are safe function-pointer types (`unsafe [extern "..."] fn(`).
-                let has_non_fnptr_unsafe = toks.iter().enumerate().any(|(ti, &t)| {
-                    is_ident(&src, t, "unsafe")
-                        && byte_line(&starts, t.start) == ln
-                        && !is_fn_ptr_type_unsafe(&src, &toks, ti)
-                });
-                if !has_non_fnptr_unsafe {
-                    continue;
-                }
-                // D-X.243: a section is named only by phase (`niji_kernel::phase!`), so placement is
-                // declared on the code and collected by `cargo xtask so`; native's ABI note aside.
-                if let Some(e) = raw_link_section(dir, &rel, line.trim(), is_native) {
-                    errors.push(format!("{}:{}: {e}", f.display(), n + 1));
-                    continue;
-                }
-                if line.contains("link_section") && !is_native {
-                    *counts.entry(PLACEMENT_CATEGORY.to_string()).or_default() += 1;
-                    continue;
-                }
-                if is_native {
-                    let l = strip_lint_attrs(line);
-                    // A named section only as NATIVE_SECTION (the stripped line has lost the
-                    // section's name, so the source line is compared).
-                    let section = l == "#[unsafe(link_section = \"\")]" && src_lines.get(n).is_some_and(|s| strip_lint_attrs(s) == NATIVE_SECTION);
-                    let form = section || ["unsafe extern \"\"", "unsafe impl GlobalAlloc", "unsafe fn ", "unsafe {", "#[unsafe(no_mangle)]"].iter().any(|f| l.starts_with(f));
-                    if rel != NATIVE_FILE {
-                        errors.push(format!("{}:{}: niji-native permits `unsafe` only in {NATIVE_FILE}", f.display(), n + 1));
-                    } else if !form {
-                        errors.push(format!("{}:{}: `unsafe` form not in category `{NATIVE_CATEGORY}`", f.display(), n + 1));
-                    } else {
-                        match tag_above(&src_lines, n, 6) {
-                            Some(t) if t == NATIVE_CATEGORY => *counts.entry(t).or_default() += 1,
-                            Some(t) => errors.push(format!("{}:{}: site is `{NATIVE_CATEGORY}` but documented as UNSAFE({t})", f.display(), n + 1)),
-                            None => errors.push(format!("{}:{}: undocumented unsafe site (needs `// UNSAFE({NATIVE_CATEGORY}): why`)", f.display(), n + 1)),
-                        }
-                    }
-                    continue;
-                }
-                if !is_boundary {
-                    errors.push(format!("{}:{}: `unsafe` outside niji-boundary is forbidden", f.display(), n + 1));
-                    continue;
-                }
-                if rel.starts_with("tests/") {
-                    errors.push(format!("{}:{}: tests may not use `unsafe`", f.display(), n + 1));
-                    continue;
-                }
-                let l = line.trim();
-                let in_extern_blk = extern_spans.iter().any(|&(s, e)| ln > s && ln < e);
-                if in_extern_blk && l.contains("unsafe fn ") && !l.contains("unsafe {") {
-                    continue;
-                }
-                let is_extern_header = extern_spans.iter().any(|&(s, _)| s == ln);
-                let is_unsafe_fn = l.contains("unsafe fn ") || (l.contains("unsafe extern") && l.contains(" fn "));
-                let (cat, allowed_in): (&str, &[&str]) = if is_extern_header {
-                    ("extern", &["src/ffi.rs", "src/ffi_sys.rs", "src/ffi_sys_aarch64.rs", "src/caller_alloc.rs", "src/arch/"])
-                } else if l.contains("unsafe(no_mangle)") || l.contains("unsafe(export_name") {
-                    ("export", &["src/export.rs", "src/data.rs", "src/ld.rs", "src/ld/entry.rs", "src/ld/tls.rs", "src/ldconfig.rs", "src/localedef.rs"])
-                } else if l.contains("unsafe impl") {
-                    // The test-only `FailAlloc` (`selftest` feature, never
-                    // in a product) lives outside every product-compiled file.
-                    ("allocator", ALLOCATOR_FILES)
-                } else if l.contains("unsafe {") && is_asm_block(&asm, n) && rel == "src/hot/fpregs.rs" {
-                    // D-X.44: the libm envelope's MXCSR read and xmm barrier.
-                    ("machine-register", &["src/hot/fpregs.rs"])
-                } else if l.contains("unsafe {") && is_asm_block(&asm, n) {
-                    // Plan S2: the one `%fs`-relative field load.
-                    ("tb-field", &["src/tb.rs"])
-                } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("process-flag") {
-                    // D-X.58, D-X.156: write-once words read without an atomic so the test folds
-                    // into a memory operand; only the listed reads, each in its own file.
-                    let body = block_body(&code_lines, n);
-                    if !PROCESS_FLAG_READS.iter().any(|&(file, read)| file == rel && read == body) {
-                        let allowed: Vec<String> = PROCESS_FLAG_READS.iter().map(|(file, read)| format!("`{read}` in {file}")).collect();
-                        errors.push(format!("{}:{}: a `process-flag` block may only be one of {} (D-X.58, D-X.156)", f.display(), n + 1, allowed.join(", ")));
-                    }
-                    ("process-flag", &PROCESS_FLAG_FILES)
-                } else if (is_unsafe_fn || l.contains("unsafe {")) && rel.starts_with("src/hot/") {
-                    // Plan S2, D-4.22: the small copy and fill kernels under `src/hot/`.
-                    ("hot-kernel", &["src/hot/"])
-                } else if l.contains("unsafe {") && tag_above(&src_lines, n, 6).as_deref() == Some("extern") {
-                    if let Err(msg) = check_extern_call_block(&src, &toks, &starts, n) {
-                        errors.push(format!("{}:{}: {msg}", f.display(), n + 1));
-                    }
-                    ("extern", &["src/"])
-                } else if is_unsafe_fn || l.contains("unsafe {") {
-                    ("slice", &["src/conv.rs", "src/strz.rs", "src/heap.rs", "src/tb.rs", "src/runtime.rs", "src/bootstrap.rs", "src/ld.rs", "src/ldconfig.rs", "src/ld/", "src/trusted.rs", "src/dlerr.rs", "src/posix/", "src/native/", "src/selftest/failalloc.rs"])
-                } else {
-                    errors.push(format!("{}:{}: `unsafe` form not in any permitted category", f.display(), n + 1));
-                    continue;
-                };
-                if rel == "src/hot/fpregs.rs" && cat != "machine-register" {
-                    errors.push(format!("{}:{}: only category `machine-register` is permitted in {rel} (D-X.44)", f.display(), n + 1));
-                }
-                let once_helper = cat == "export" && rel == ONCE_HELPER_FILE && next_fn_name(&code_lines, n).is_some_and(|f| ONCE_HELPERS.contains(&f));
-                if !once_helper && !allowed_in.iter().any(|a| rel.starts_with(a)) {
-                    errors.push(format!("{}:{}: category `{cat}` is not permitted in {rel}", f.display(), n + 1));
-                }
-                match tag_above(&src_lines, n, 6) {
-                    Some(t) if CATEGORIES.contains(&t.as_str()) => {
-                        let ok = t == cat || (cat == "slice" && t == "allocator" && ALLOCATOR_FILES.contains(&rel.as_str()));
-                        if !ok {
-                            errors.push(format!("{}:{}: site is `{cat}` but documented as UNSAFE({t})", f.display(), n + 1));
-                        }
-                        *counts.entry(t).or_default() += 1;
-                    }
-                    Some(t) => errors.push(format!("{}:{}: unknown unsafe category `{t}`", f.display(), n + 1)),
-                    None => errors.push(format!("{}:{}: undocumented unsafe site (needs `// UNSAFE(<category>): why`)", f.display(), n + 1)),
+                if has_unsafe {
+                    let toks = &lexed.as_ref().expect("lexed").1;
+                    let src_lines: Vec<&str> = src.lines().collect();
+                    let ctx = UnsafeFileCtx { dir, f, rel: &rel, rel_root: &rel_root, is_boundary, is_native, src: &src, src_lines: &src_lines, code_lines: &code_lines, toks, starts: &starts, asm: &asm };
+                    audit_unsafe_file(&ctx, &mut counts, &mut errors);
                 }
             }
-            // Every `#[allow(unsafe_code)]` and `#[expect(unsafe_code)]` must be documented too.
-            for (ln, attr) in unsafe_code_attrs(&src).map_err(|e| format!("{}: {e}", f.display()))? {
+            for &(ln, name) in &asm {
                 let n = ln - 1;
-                if is_native {
-                    if rel != NATIVE_FILE {
-                        errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside {NATIVE_FILE}", f.display()));
-                    } else if tag_above(&src_lines, n, 4).as_deref() != Some(NATIVE_CATEGORY) {
-                        errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE({NATIVE_CATEGORY}) comment", f.display()));
-                    }
-                    continue;
-                }
-                if !is_boundary {
-                    errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] outside niji-boundary", f.display()));
-                    continue;
-                }
-                match tag_above(&src_lines, n, 4) {
-                    Some(t) if CATEGORIES.contains(&t.as_str()) => {}
-                    _ => errors.push(format!("{}:{ln}: #[{attr}(unsafe_code)] without an UNSAFE(<category>) comment", f.display())),
-                }
-            }
-        }
-    }
-    // Sealed constructors (decision D-X.9): values that stand for kernel-owned memory may be
-    // minted only by the `Sys` implementation. A forged `Region` would let safe code unmap or
-    // view memory it does not own. Defined in crates/kernel/src; exercised as pure bookkeeping
-    // by crates/kernel/tests (which cannot reach a kernel).
-    const SEALED: &[&str] = &["__from_kernel", "__kernel_update", "__set_len"];
-    const SEALED_OK: &[&str] = &["crates/kernel/src/", "crates/kernel/tests/", "crates/boundary/src/sys.rs"];
-    let mut asm_sites = 0usize;
-    for dir in &dirs {
-        let mut files = Vec::new();
-        rust_files(dir, &mut files);
-        for f in &files {
-            let rel = f.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-            let raw = fs::read_to_string(f).map_err(|e| e.to_string())?;
-            let code = strip(&raw);
-            // Inline assembly (plan S2/S3): only the one *tb-field* block in boundary/src/tb.rs and
-            // the *machine-register* blocks of boundary/src/hot/fpregs.rs (D-X.44, their templates
-            // checked below); everything else that needs the machine is in csys/.
-            let lines: Vec<&str> = code.lines().collect();
-            for (ln, name) in asm_lines(&raw).map_err(|e| format!("{rel}: {e}"))? {
-                let n = ln - 1;
-                let in_unsafe = (n.saturating_sub(2)..=n).any(|k| lines.get(k).is_some_and(|l| l.contains("unsafe {")));
-                if name == "asm" && rel == "crates/boundary/src/tb.rs" && in_unsafe {
+                let in_unsafe = (n.saturating_sub(2)..=n).any(|k| code_lines.get(k).is_some_and(|l| l.contains("unsafe {")));
+                if name == "asm" && rel_root == "crates/boundary/src/tb.rs" && in_unsafe {
                     asm_sites += 1;
-                } else if name == "asm" && rel == MACHINE_REGISTER_FILE && in_unsafe {
+                } else if name == "asm" && rel_root == MACHINE_REGISTER_FILE && in_unsafe {
                     // Counted by the category audit above; the templates are checked below.
                 } else {
-                    errors.push(format!("{rel}:{ln}: inline assembly outside the tb-field and machine-register sites (plan S2/S3, D-X.44: machine code belongs in csys/)"));
+                    errors.push(format!("{rel_root}:{ln}: inline assembly outside the tb-field and machine-register sites (plan S2/S3, D-X.44: machine code belongs in csys/)"));
                 }
             }
-            if rel == MACHINE_REGISTER_FILE {
-                errors.extend(machine_register_templates(&rel, &raw));
+            if rel_root == MACHINE_REGISTER_FILE {
+                errors.extend(machine_register_templates(&rel_root, &src));
             }
-            if SEALED_OK.iter().any(|ok| rel.starts_with(ok)) {
-                continue;
-            }
-            for (n, line) in code.lines().enumerate() {
-                for name in SEALED {
-                    if words(line).any(|w| w == *name) {
-                        errors.push(format!("{rel}:{}: sealed constructor `{name}` used outside the Sys implementation (D-X.9)", n + 1));
+            if has_sealed {
+                for (n, line) in code_lines.iter().enumerate() {
+                    for name in SEALED {
+                        if words(line).any(|w| w == *name) {
+                            errors.push(format!("{rel_root}:{}: sealed constructor `{name}` used outside the Sys implementation (D-X.9)", n + 1));
+                        }
                     }
                 }
             }
@@ -1358,16 +1387,9 @@ pub fn unsafe_audit(root: &Path) -> Result<(), String> {
 pub fn csys_audit(root: &Path) -> Result<(), String> {
     const FORBIDDEN: &[&str] = &["if", "else", "switch", "for", "while", "do", "goto", "errno", "case", "default"];
     const INCLUDES: &[&str] = &["\"niji_csys.h\"", "\"niji_sys.h\"", "\"niji_sysnr.h\"", "\"niji_raw.h\"", "<stddef.h>", "<stdint.h>", "<stdarg.h>"];
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() { walk(&p, out) } else { out.push(p) }
-        }
-    }
     let mut files = Vec::new();
-    walk(&root.join("csys/src"), &mut files);
-    walk(&root.join("csys/include"), &mut files);
+    crate::repo_cache::walk_all(&root.join("csys/src"), &mut files);
+    crate::repo_cache::walk_all(&root.join("csys/include"), &mut files);
     files.sort();
     let mut errors = Vec::new();
     for f in &files {
@@ -1385,14 +1407,15 @@ pub fn csys_audit(root: &Path) -> Result<(), String> {
                 continue;
             }
         }
-        let raw = fs::read_to_string(f).map_err(|e| e.to_string())?;
+        let raw = crate::repo_cache::read_to_string(f)?;
         for (n, l) in raw.lines().enumerate() {
             if let Some(inc) = l.trim().strip_prefix("#include")
                 && !INCLUDES.contains(&inc.trim()) {
                     errors.push(format!("{rel}:{}: include {} not permitted (freestanding layer)", n + 1, inc.trim()));
                 }
         }
-        let code = strip(&raw);
+        let stripped = strip_marked_cached(f, &raw);
+        let code = stripped.0.as_str();
         let adapter = rel.starts_with("csys/src/adapter/");
         let mut depth = 0usize;
         let mut statements = 0usize;
@@ -1471,16 +1494,25 @@ fn call_names(line: &str) -> Vec<(&str, usize)> {
 /// line or the line above. A helper whose body writes is itself a writer: its callers are checked.
 pub fn env_audit(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
     }
     files.sort();
+    const SPAWN_KEYS: &[&str] = &["Command::new", "current_exe", "posix_spawn", "fork(", "in_child(", "alone("];
     let mut errors = Vec::new();
     let mut scanned = 0;
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
-        let stripped = strip(&src);
-        let spawns = ["Command::new", "current_exe", "posix_spawn", "fork(", "in_child(", "alone("].iter().any(|k| stripped.contains(k));
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
+        if !SPAWN_KEYS.iter().any(|k| src.contains(k)) {
+            continue;
+        }
+        let stripped_arc = strip_marked_cached(f, &src);
+        let stripped = stripped_arc.0.as_str();
+        let spawns = SPAWN_KEYS.iter().any(|k| stripped.contains(k));
         if !spawns {
             continue;
         }
@@ -1637,7 +1669,7 @@ fn args_after<'a>(text: &'a str, pat: &str) -> Vec<&'a str> {
 /// assertion or a `Signaled(<x>)` with x not a plain (non-dumping) signal, against `expect_crash()` and
 /// `in_child_quiet(` calls. C: expected-signal markers (`<core signal>`) or `WTERMSIG(..) == <core signal>`, against
 /// `expect_crash();` calls.
-fn crash_counts(src: &str, c: bool) -> (usize, usize) {
+fn crash_counts(path: &Path, src: &str, c: bool) -> (usize, usize) {
     if c {
         let mut sites = src.lines().filter_map(|l| l.split_once("EXPECT-SIGNAL:")).filter(|(_, r)| CORE_SIGNALS.contains(&r.trim().trim_end_matches("*/").trim())).count();
         for l in src.lines().filter(|l| l.contains("WTERMSIG(")) {
@@ -1646,9 +1678,13 @@ fn crash_counts(src: &str, c: bool) -> (usize, usize) {
         }
         (sites, src.matches("expect_crash();").count())
     } else {
-        let text = strip(src);
-        let signal = args_after(&text, ".signal(), Some(").iter().filter(|a| CORE_SIGNALS.contains(a)).count();
-        let signaled = args_after(&text, "Signaled(").iter().filter(|a| !PLAIN_SIGNALS.contains(a)).count();
+        if !src.contains(".signal(), Some(") && !src.contains("Signaled(") {
+            return (0, 0);
+        }
+        let stripped = strip_marked_cached(path, src);
+        let text = stripped.0.as_str();
+        let signal = args_after(text, ".signal(), Some(").iter().filter(|a| CORE_SIGNALS.contains(a)).count();
+        let signaled = args_after(text, "Signaled(").iter().filter(|a| !PLAIN_SIGNALS.contains(a)).count();
         (signal + signaled, text.matches("expect_crash()").count() + text.matches("in_child_quiet(").count())
     }
 }
@@ -1664,23 +1700,27 @@ fn crash_counts(src: &str, c: bool) -> (usize, usize) {
 pub fn crash_audit(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     let c_in = |dir: &Path, out: &mut Vec<PathBuf>| {
-        if let Ok(rd) = fs::read_dir(dir) {
-            out.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "c")));
+        if let Some(entries) = crate::repo_cache::read_dir_entries(dir) {
+            out.extend(entries.iter().filter(|(p, is_dir)| !*is_dir && p.extension().is_some_and(|x| x == "c")).map(|(p, _)| p.clone()));
         }
     };
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
-        c_in(&e.path().join("tests/oracle"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
+        c_in(&p.join("tests/oracle"), &mut files);
     }
     c_in(&root.join("conformance/c"), &mut files);
     files.sort();
     let (mut errors, mut total) = (Vec::new(), 0);
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
         if src.contains("dump-ok:") {
             continue;
         }
-        let (sites, helpers) = crash_counts(&src, f.extension().is_some_and(|x| x == "c"));
+        let (sites, helpers) = crash_counts(f, &src, f.extension().is_some_and(|x| x == "c"));
         total += sites;
         if helpers < sites {
             errors.push(format!(
@@ -1879,14 +1919,12 @@ fn check_opaque_unqual(
     }
 }
 
-/// Direct allocator and LLVM-builtin calls (both qualified and unqualified imported) in one test file.
-fn opaque_findings(rel: &str, src: &str) -> Result<Vec<String>, String> {
-    let (blank, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for opaque-audit"))?;
-    if has_opaque_ok(src, &blank) {
-        return Ok(Vec::new());
+fn opaque_findings_with(rel: &str, src: &str, blank: &str, toks: &[Tok]) -> Vec<String> {
+    if has_opaque_ok(src, blank) {
+        return Vec::new();
     }
-    let check_builtins = toks.iter().any(|&t| is_ident(src, t, "niji_boundary")) && !has_no_builtins(src, &toks);
-    let imp = collect_opaque_imports(src, &toks);
+    let check_builtins = toks.iter().any(|&t| is_ident(src, t, "niji_boundary")) && !has_no_builtins(src, toks);
+    let imp = collect_opaque_imports(src, toks);
     let starts = line_starts(src);
     let mut errors = Vec::new();
     let mut builtin_hits = Vec::new();
@@ -1921,7 +1959,14 @@ fn opaque_findings(rel: &str, src: &str) -> Result<Vec<String>, String> {
             if builtin_hits.len() > 5 { ", ..." } else { "" }
         ));
     }
-    Ok(errors)
+    errors
+}
+
+/// Direct allocator and LLVM-builtin calls (both qualified and unqualified imported) in one test file.
+#[cfg(test)]
+fn opaque_findings(rel: &str, src: &str) -> Result<Vec<String>, String> {
+    let (blank, toks) = rustlex::lex(src).ok_or_else(|| format!("{rel}: could not lex source for opaque-audit"))?;
+    Ok(opaque_findings_with(rel, src, &blank, &toks))
 }
 
 /// Checks `crates/*/tests` for direct calls (qualified or unqualified imported) to exported
@@ -1930,15 +1975,20 @@ fn opaque_findings(rel: &str, src: &str) -> Result<Vec<String>, String> {
 /// comment with a non-empty reason.
 pub fn opaque_audit(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
     }
     files.sort();
     let mut errors = Vec::new();
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-        errors.extend(opaque_findings(&rel, &src)?);
+        let lexed = lex_cached(f, &src).ok_or_else(|| format!("{rel}: could not lex source for opaque-audit"))?;
+        errors.extend(opaque_findings_with(&rel, &src, &lexed.0, &lexed.1));
     }
     if errors.is_empty() {
         println!("opaque-audit: ok ({} test files)", files.len());
@@ -2027,13 +2077,20 @@ fn reexec_findings(src: &str) -> Vec<(usize, String)> {
 /// [`reexec_findings`]).
 pub fn reexec_audit(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
     }
     files.sort();
     let mut errors = Vec::new();
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
+        if !src.contains("current_exe()") {
+            continue;
+        }
         for (n, why) in reexec_findings(&src) {
             errors.push(format!("{}:{n}: {why} (or `// reexec-guard: allow(<why>)`)", f.strip_prefix(root).unwrap_or(f).display()));
         }

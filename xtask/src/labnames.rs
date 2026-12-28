@@ -44,29 +44,61 @@ fn is_word(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
+/// Fast single-pass zero-allocation check whether `line` contains any host word in `NAMES`.
+fn has_host_word(b: &[u8]) -> bool {
+    let mut i = 0;
+    while i < b.len() {
+        if !is_word(b[i]) {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < b.len() && is_word(b[i]) {
+            i += 1;
+        }
+        let len = i - s;
+        if (3..=7).contains(&len) {
+            let word = &b[s..i];
+            if NAMES.iter().any(|n| n.len() == len && word.eq_ignore_ascii_case(n.as_bytes())) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// What a line holds that must not reach main: the first host name or lab address found, if any.
 fn hit(line: &str) -> Option<String> {
     let b = line.as_bytes();
-    let lower = line.to_ascii_lowercase();
-    for name in NAMES {
-        let mut from = 0;
-        while let Some(i) = lower[from..].find(name) {
-            let (s, e) = (from + i, from + i + name.len());
-            if (s == 0 || !is_word(b[s - 1])) && (e >= b.len() || !is_word(b[e])) {
-                return Some(format!("host name `{name}`"));
+    let maybe_host = has_host_word(b);
+    let maybe_addr = line.contains("10.0.");
+    if !maybe_host && !maybe_addr {
+        return None;
+    }
+    if maybe_host {
+        let lower = line.to_ascii_lowercase();
+        for name in NAMES {
+            let mut from = 0;
+            while let Some(i) = lower[from..].find(name) {
+                let (s, e) = (from + i, from + i + name.len());
+                if (s == 0 || !is_word(b[s - 1])) && (e >= b.len() || !is_word(b[e])) {
+                    return Some(format!("host name `{name}`"));
+                }
+                from = s + 1;
             }
-            from = s + 1;
         }
     }
-    for prefix in ["10.0.100.", "10.0.0."] {
-        let mut from = 0;
-        while let Some(i) = line[from..].find(prefix) {
-            let s = from + i;
-            let digit = b.get(s + prefix.len()).is_some_and(u8::is_ascii_digit);
-            if digit && (s == 0 || !(b[s - 1].is_ascii_digit() || b[s - 1] == b'.')) {
-                return Some(format!("lab address `{prefix}x`"));
+    if maybe_addr {
+        for prefix in ["10.0.100.", "10.0.0."] {
+            let mut from = 0;
+            while let Some(i) = line[from..].find(prefix) {
+                let s = from + i;
+                let digit = b.get(s + prefix.len()).is_some_and(u8::is_ascii_digit);
+                if digit && (s == 0 || !(b[s - 1].is_ascii_digit() || b[s - 1] == b'.')) {
+                    return Some(format!("lab address `{prefix}x`"));
+                }
+                from = s + 1;
             }
-            from = s + 1;
         }
     }
     None
@@ -113,21 +145,38 @@ pub(crate) fn tracked(root: &Path) -> Result<Vec<String>, String> {
 
 /// [`tracked`], with `handoff/` walked too when `handoff` is set (only matters without git metadata).
 pub(crate) fn tracked_with(root: &Path, handoff: bool) -> Result<Vec<String>, String> {
-    match Command::new("git").current_dir(root).args(["ls-files", "-z"]).output() {
-        Ok(o) if o.status.success() => Ok(o.stdout.split(|&b| b == 0).filter(|n| !n.is_empty()).map(|n| String::from_utf8_lossy(n).into_owned()).collect()),
-        _ => {
-            let mut v = Vec::new();
-            walk(root, root, handoff, &mut v);
-            Ok(v)
+    let git = crate::repo_cache::get_or_init_extra(root, "git_ls_files", || {
+        match Command::new("git").current_dir(root).args(["ls-files", "-z"]).output() {
+            Ok(o) if o.status.success() => Some(
+                o.stdout
+                    .split(|&b| b == 0)
+                    .filter(|n| !n.is_empty())
+                    .map(|n| String::from_utf8_lossy(n).into_owned())
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
         }
+    });
+    if let Some(files) = git.as_ref() {
+        return Ok(files.clone());
     }
+    let key = if handoff { "tracked_walk_handoff" } else { "tracked_walk" };
+    let walked = crate::repo_cache::get_or_init_extra(root, key, || {
+        let mut v = Vec::new();
+        walk(root, root, handoff, &mut v);
+        v
+    });
+    Ok((*walked).clone())
 }
 
 pub fn check(root: &Path) -> Result<(), String> {
     let mut found = Vec::new();
     for path in tracked(root)? {
+        if path.starts_with("handoff/") || allowed(&path) {
+            continue;
+        }
         // Files that are not UTF-8 text (binaries, fuzz seeds) are skipped; a deleted-but-listed file too.
-        if let Ok(text) = std::fs::read_to_string(root.join(&path)) {
+        if let Ok(text) = crate::repo_cache::read_to_string(&root.join(&path)) {
             found.extend(scan(&path, &text));
         }
     }

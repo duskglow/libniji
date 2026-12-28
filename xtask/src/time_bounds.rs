@@ -9,7 +9,6 @@
 //! in the message arguments only is fine. A site that must bound raw wall time is a row of [`ALLOW`], with its reason.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Sites that bound raw wall time on purpose: (file, a text of the assertion, the reason).
@@ -21,9 +20,9 @@ const MACROS: [&str; 5] = ["debug_assert!(", "assert!(", "assert_eq!(", "assert_
 pub fn check(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     for base in ["crates", "xtask"] {
-        let Ok(dirs) = fs::read_dir(root.join(base)) else { continue };
-        for d in dirs.flatten() {
-            collect(&d.path().join("tests"), &mut files);
+        let Some(dirs) = crate::repo_cache::read_dir_entries(&root.join(base)) else { continue };
+        for (p, _) in dirs.iter() {
+            collect(&p.join("tests"), &mut files);
         }
         collect(&root.join(base).join("tests"), &mut files);
     }
@@ -31,7 +30,7 @@ pub fn check(root: &Path) -> Result<(), String> {
     files.dedup();
     let (mut bad, mut used) = (Vec::new(), BTreeSet::new());
     for f in &files {
-        let Ok(text) = fs::read_to_string(f) else { continue };
+        let Ok(text) = crate::repo_cache::read_to_string(f) else { continue };
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().into_owned();
         for (line, site) in raw_bounds(&text) {
             match ALLOW.iter().position(|(file, needle, _)| *file == rel && site.contains(needle)) {
@@ -59,15 +58,7 @@ pub fn check(root: &Path) -> Result<(), String> {
 }
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for e in entries.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            collect(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext(dir, &["rs"], out);
 }
 
 /// `text` with every string and char literal emptied, so that an operator or marker inside one is not seen.
@@ -180,6 +171,9 @@ fn elapsed_names(code: &str) -> BTreeSet<String> {
 
 /// The raw elapsed-time bounds of one source text: (line number, the assertion's code).
 fn raw_bounds(text: &str) -> Vec<(usize, String)> {
+    if !text.contains(".elapsed()") && !text.contains("duration_since(") && !text.contains("Instant::now()") && !text.contains(".wall") {
+        return Vec::new();
+    }
     let code = without_clock_readings(&code_only(text));
     let names = elapsed_names(&code);
     let mut out = Vec::new();

@@ -489,10 +489,27 @@ pub(crate) fn production(text: &str) -> Vec<char> {
     m
 }
 
+/// [`production`], cached per path during `cargo xtask static`.
+pub(crate) fn production_cached(path: &Path, text: &str) -> std::sync::Arc<Vec<char>> {
+    crate::repo_cache::get_or_init_derived(path, "waste_prod", || production(text))
+}
+
 /// Every reader call of one source file (`rel` its path from the workspace root): its [`production`] code, read line
 /// by line for the enclosing functions and the calls.
+#[cfg(test)]
 pub(crate) fn scan(rel: &str, text: &str) -> Vec<Site> {
-    let masked: String = production(text).into_iter().collect();
+    scan_with(None, rel, text)
+}
+
+fn scan_with(path: Option<&Path>, rel: &str, text: &str) -> Vec<Site> {
+    if rel == DEFINES || (!text.contains("strz") && !text.contains("wcsz") && !text.contains("whole") && !text.contains("text_at")) {
+        return Vec::new();
+    }
+    let prod = match path {
+        Some(p) => production_cached(p, text),
+        None => std::sync::Arc::new(production(text)),
+    };
+    let masked: String = prod.iter().collect();
     let mut out = Vec::new();
     let mut depth: i64 = 0;
     // (name, depth outside its body, extern "C")
@@ -536,21 +553,17 @@ pub(crate) fn tree_sites(root: &Path) -> Result<Vec<Site>, String> {
     let mut out = Vec::new();
     for f in files {
         let rel = f.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-        let text = std::fs::read_to_string(&f).map_err(|e| format!("{rel}: {e}"))?;
-        out.extend(scan(&rel, &text));
+        let text = crate::repo_cache::read_to_string(&f).map_err(|e| format!("{rel}: {e}"))?;
+        out.extend(scan_with(Some(&f), &rel, &text));
     }
     Ok(out)
 }
 
 fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-        let p = e.map_err(|e| e.to_string())?.path();
-        if p.is_dir() {
-            collect_rs(&p, out)?;
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
+    if crate::repo_cache::read_dir_entries(dir).is_none() {
+        return Err(format!("{}: cannot read directory", dir.display()));
     }
+    crate::repo_cache::walk_ext(dir, &["rs"], out);
     Ok(())
 }
 
@@ -869,7 +882,10 @@ fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
         if LITERAL_CTOR_EXEMPT.contains(&rel.as_str()) {
             continue;
         }
-        let src = std::fs::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        let src = crate::repo_cache::read_to_string(f).map_err(|e| format!("{rel}: {e}"))?;
+        if !LITERAL_CTORS.iter().any(|c| src.contains(c)) && !src.contains("KStr::lit") {
+            continue;
+        }
         let lines: Vec<&str> = src.lines().collect();
         let ws = wrappers(&lines);
         for w in ws.iter().filter(|w| w.takes_static) {
@@ -895,11 +911,11 @@ fn literal_sites(root: &Path) -> Result<Vec<String>, String> {
 pub fn static_check(root: &Path) -> Result<(), String> {
     let sites = tree_sites(root)?;
     let mut red = Vec::new();
-    let reasons = match parse_sites(&std::fs::read_to_string(root.join(SITES)).map_err(|e| format!("{SITES}: {e}"))?) {
+    let reasons = match parse_sites(&crate::repo_cache::read_to_string(&root.join(SITES)).map_err(|e| format!("{SITES}: {e}"))?) {
         Ok(r) => r,
         Err(bad) => return Err(bad.join("\n")),
     };
-    let limits = match parse_limits(&std::fs::read_to_string(root.join(LIMITS)).map_err(|e| format!("{LIMITS}: {e}"))?) {
+    let limits = match parse_limits(&crate::repo_cache::read_to_string(&root.join(LIMITS)).map_err(|e| format!("{LIMITS}: {e}"))?) {
         Ok(l) => l,
         Err(bad) => return Err(bad.join("\n")),
     };

@@ -9,9 +9,8 @@
 //! a constant system path. A use beyond its row's count fails; a row that matches fewer uses than its
 //! count fails too, so the list shrinks as the readers move.
 
-use crate::policy::{report, rust_files, strip};
+use crate::policy::{report, rust_files, strip, strip_marked_cached};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 /// The allow-list rows.
@@ -72,7 +71,7 @@ fn rows(text: &str) -> Result<BTreeMap<(String, String), usize>, String> {
 }
 
 /// The errors for `sources` (path, text) against the rows `text`.
-fn check(sources: &[(String, String)], text: &str) -> Vec<String> {
+fn check_with<S: AsRef<str>>(root: Option<&Path>, sources: &[(String, S)], text: &str) -> Vec<String> {
     let allowed = match rows(text) {
         Ok(a) => a,
         Err(e) => return vec![e],
@@ -80,7 +79,15 @@ fn check(sources: &[(String, String)], text: &str) -> Vec<String> {
     let mut seen: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut errors = Vec::new();
     for (path, src) in sources.iter().filter(|(p, _)| !HELPERS.contains(&p.as_str())) {
-        for (tok, n) in uses(&strip(src)) {
+        let src = src.as_ref();
+        if !src.contains("open_whole") && !src.contains("Mapper") {
+            continue;
+        }
+        let stripped = match root {
+            Some(r) => strip_marked_cached(&r.join(path), src).0.clone(),
+            None => strip(src),
+        };
+        for (tok, n) in uses(&stripped) {
             let key = (path.clone(), tok.to_string());
             match allowed.get(&key) {
                 None => errors.push(format!("{path}: `{tok}` ({n}x) outside `open_trusted` with no row in xtask/src/trust_open.tsv - map a system file through `open_judged` (crates/boundary/src/trusted.rs)")),
@@ -99,18 +106,25 @@ fn check(sources: &[(String, String)], text: &str) -> Vec<String> {
     errors
 }
 
+#[cfg(test)]
+fn check(sources: &[(String, String)], text: &str) -> Vec<String> {
+    check_with(None, sources, text)
+}
+
 pub fn trust_open(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    let Ok(dirs) = fs::read_dir(root.join("crates")) else { return Err("no crates directory".into()) };
-    for e in dirs.flatten() {
-        rust_files(&e.path().join("src"), &mut files);
+    let Some(dirs) = crate::repo_cache::read_dir_entries(&root.join("crates")) else {
+        return Err("no crates directory".into());
+    };
+    for (p, _) in dirs.iter() {
+        rust_files(&p.join("src"), &mut files);
     }
     files.sort();
-    let sources: Vec<(String, String)> = files
+    let sources: Vec<(String, std::sync::Arc<str>)> = files
         .iter()
-        .filter_map(|f| Some((f.strip_prefix(root).unwrap_or(f).display().to_string(), fs::read_to_string(f).ok()?)))
+        .filter_map(|f| Some((f.strip_prefix(root).unwrap_or(f).display().to_string(), crate::repo_cache::read_to_string(f).ok()?)))
         .collect();
-    report("trust-open", sources.len(), check(&sources, ROWS))
+    report("trust-open", sources.len(), check_with(Some(root), &sources, ROWS))
 }
 
 /// This module's checks of `cargo xtask static` (build.rs collects them; `static_list` sorts them by name).
