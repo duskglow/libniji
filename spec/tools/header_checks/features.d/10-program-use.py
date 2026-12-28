@@ -76,7 +76,9 @@ def units(ctx):
         lines = ["#include <features.h>", f"#undef {macro}", f"#define {macro} {VALUES.get(macro, '')}".rstrip(),
                  f"#include <{header}>",
                  # A row may name a deprecated function (inet6_option_alloc): its presence is the test, not its use.
-                 '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"']
+                 '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"',
+                 # An absence test (`extern struct use_gN name;`) redeclares an undeclared library builtin (strftime).
+                 '#pragma GCC diagnostic ignored "-Wbuiltin-declaration-mismatch"']
         lines += [t for i, r in enumerate(rs) if (t := test_line(i, r["name"], r["kind"], r["effect"]))]
         out.append((base, f"USE-MACROS {macro} {base} {header}", "\n".join(lines) + "\n"))
     out.append(("gnu17", "USE-MACROS ipmitool", IPMITOOL))
