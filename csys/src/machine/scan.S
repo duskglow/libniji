@@ -8620,11 +8620,6 @@ niji_machine_set_strspn_lim:
 	.type niji_machine_strspn, @function
 	.p2align 6
 niji_machine_strspn:
-#ifdef NIJI_EXPORT
-	.globl strspn
-	.type strspn, @function
-strspn:
-#endif
 	testq %rdi, %rdi
 	jz niji_hot_strspn_slow
 	testq %rsi, %rsi
@@ -8657,8 +8652,5 @@ strspn:
 	addq %rcx, %rax
 	ret
 	.size niji_machine_strspn, .-niji_machine_strspn
-#ifdef NIJI_EXPORT
-	.size strspn, .-strspn
-#endif
 
 	.section .note.GNU-stack,"",@progbits

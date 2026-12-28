@@ -2594,6 +2594,19 @@ fn probe_strspn_sse42() {
     STRSPN_SSE42_PROBED.store(true, core::sync::atomic::Ordering::Relaxed);
 }
 
+/// `strspn` via the SSE4.2 machine entry (`niji_machine_strspn`), falling back to [`span_in_slow`]
+/// on NULL, page-boundary operands, sets of 16+ bytes, non-SSE4.2 CPUs, or before the SSE4.2 probe.
+///
+/// # Safety
+/// `s` and `set` are NULL (aborts via `span_in_slow`) or readable NUL-terminated strings.
+#[inline(always)]
+// UNSAFE(slice): reads bytes of NUL-terminated C strings `s` and `set` (§4.7).
+#[allow(unsafe_code)]
+pub unsafe fn span_in_entry(s: *const i8, set: *const i8) -> usize {
+    // UNSAFE(extern) SAFETY: `s` and `set` satisfy the C `strspn` contract (§4.7).
+    unsafe { ffi::niji_machine_strspn(s.cast(), set.cast()) }
+}
+
 /// Slow/fallback path for `niji_machine_strspn`: probes SSE4.2 once on first call, then runs
 /// [`span_in`].
 ///

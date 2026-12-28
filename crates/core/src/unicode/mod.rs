@@ -216,7 +216,7 @@ pub fn combining_class(c: u32) -> u8 {
 mod tests {
     use super::*;
 
-    /// s5_3_c_1: Latin-1 fast paths in `to_upper` and `to_lower` match the Unicode 15.1 property
+    /// s5_3_c_0: Latin-1 fast paths in `to_upper` and `to_lower` match the Unicode 15.1 property
     /// tables across all of U+0000..=U+0300, U+10FFFF, and WEOF (`u32::MAX`).
     #[test]
     fn latin1_case_fast_paths_match_tables() {

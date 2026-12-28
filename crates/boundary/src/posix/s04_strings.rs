@@ -538,17 +538,10 @@ pub extern "C" fn __strcasestr(h: *const c_char, n: *const c_char) -> *mut c_cha
     ret::found(h, unsafe { strz::strz(h) }.and_then(|x| unsafe { strz::strz(n) }.map(|y| conv::find_slice_ci(x, y))))
 }}
 
-// UNSAFE(extern): forwards the C `strspn` contract to the direct assembly entry.
-#[allow(unsafe_code)]
-#[inline(always)]
-fn call_strspn(s: *const c_char, set: *const c_char) -> size_t {
-    // UNSAFE(extern) SAFETY: `s` and `set` satisfy the C `strspn` contract (§4.7).
-    unsafe { crate::ffi::niji_machine_strspn(s.cast(), set.cast()) }
-}
-
-export! { asm "GLIBC_2.2.5";
+export! { "GLIBC_2.2.5";
 pub extern "C" fn strspn(s: *const c_char, set: *const c_char) -> size_t {
-    call_strspn(s, set)
+    // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
+    unsafe { strz::span_in_entry(s, set) }
 }}
 
 export! { local "niji_hot_strspn_slow";
