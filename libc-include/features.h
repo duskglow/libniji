@@ -364,7 +364,7 @@ typedef long double _Float64x;
 #  define _DEFAULT_SOURCE 1
 # endif
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef _ATFILE_SOURCE
 #  define _ATFILE_SOURCE 1
 # endif
@@ -394,7 +394,7 @@ typedef long double _Float64x;
 #  define _POSIX_SOURCE 1
 # endif
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef _POSIX_C_SOURCE
 #  define _POSIX_C_SOURCE __NIJI_POSIX_C
 # endif

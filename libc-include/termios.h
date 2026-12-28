@@ -24,20 +24,8 @@ struct termios {
   unsigned int c_ospeed;
 };
 # endif
-# ifndef __NIJI_D_cc_t
-#  define __NIJI_D_cc_t 1
-typedef unsigned char cc_t;
-# endif
-# ifndef __NIJI_D_speed_t
-#  define __NIJI_D_speed_t 1
-typedef unsigned int speed_t;
-# endif
-# ifndef __NIJI_D_tcflag_t
-#  define __NIJI_D_tcflag_t 1
-typedef unsigned int tcflag_t;
-# endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___blkcnt64_t
 #  define __NIJI_D___blkcnt64_t 1
 #  ifdef __INT64_TYPE__
@@ -418,6 +406,26 @@ typedef int pid_t;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_cc_t
+#  define __NIJI_D_cc_t 1
+typedef unsigned char cc_t;
+# endif
+# ifndef __NIJI_D_speed_t
+#  define __NIJI_D_speed_t 1
+typedef unsigned int speed_t;
+# endif
+# ifndef __NIJI_D_tcflag_t
+#  define __NIJI_D_tcflag_t 1
+typedef unsigned int tcflag_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_tcgetsid
+#  define __NIJI_D_tcgetsid 1
+extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
+# endif
+#endif
+#if 1
 # ifndef __cplusplus
 struct termios;
 # endif
@@ -493,11 +501,7 @@ struct termios;
 extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_tcgetsid
-#  define __NIJI_D_tcgetsid 1
-extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
-# endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define __FD_SETSIZE 1024
 #endif
 #if 1
@@ -833,7 +837,7 @@ extern __pid_t tcgetsid (int) __NIJI_NOTHROW;
 #  define ICANON 2
 # endif
 #endif
-#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+#if defined __USE_MISC || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef XCASE
 #  define XCASE 4
 # endif

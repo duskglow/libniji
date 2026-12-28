@@ -519,7 +519,7 @@ enum {
 # endif
 # define OPEN_TREE_CLONE 1
 # ifndef OPEN_TREE_CLOEXEC
-#  if defined __USE_XOPEN2K8
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 #   define OPEN_TREE_CLOEXEC O_CLOEXEC
 #  else
 #   define OPEN_TREE_CLOEXEC 524288

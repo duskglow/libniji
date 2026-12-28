@@ -17,6 +17,16 @@ __NIJI_BEGIN_C
 # pragma GCC diagnostic push
 # pragma GCC diagnostic ignored "-Wbuiltin-declaration-mismatch"
 #endif
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
+# ifndef __NIJI_D_femode_t
+#  define __NIJI_D_femode_t 1
+typedef struct {
+  unsigned short __control_word;
+  unsigned short __glibc_reserved;
+  unsigned int __mxcsr;
+} femode_t;
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_fenv_t
 #  define __NIJI_D_fenv_t 1
@@ -42,14 +52,22 @@ typedef struct {
 typedef unsigned short fexcept_t;
 # endif
 #endif
-#if __NIJI_ISOC >= 2023
-# ifndef __NIJI_D_femode_t
-#  define __NIJI_D_femode_t 1
-typedef struct {
-  unsigned short __control_word;
-  unsigned short __glibc_reserved;
-  unsigned int __mxcsr;
-} femode_t;
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
+# ifndef __NIJI_D_fegetmode
+#  define __NIJI_D_fegetmode 1
+extern int fegetmode (femode_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fesetexcept
+#  define __NIJI_D_fesetexcept 1
+extern int fesetexcept (int) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fesetmode
+#  define __NIJI_D_fesetmode 1
+extern int fesetmode (const femode_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_fetestexceptflag
+#  define __NIJI_D_fetestexceptflag 1
+extern int fetestexceptflag (const fexcept_t *, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -96,24 +114,6 @@ extern int fetestexcept (int) __NIJI_NOTHROW;
 # ifndef __NIJI_D_feupdateenv
 #  define __NIJI_D_feupdateenv 1
 extern int feupdateenv (const fenv_t *) __NIJI_NOTHROW;
-# endif
-#endif
-#if __NIJI_ISOC >= 2023
-# ifndef __NIJI_D_fegetmode
-#  define __NIJI_D_fegetmode 1
-extern int fegetmode (femode_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fesetexcept
-#  define __NIJI_D_fesetexcept 1
-extern int fesetexcept (int) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fesetmode
-#  define __NIJI_D_fesetmode 1
-extern int fesetmode (const femode_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_fetestexceptflag
-#  define __NIJI_D_fetestexceptflag 1
-extern int fetestexceptflag (const fexcept_t *, int) __NIJI_NOTHROW;
 # endif
 #endif
 #if defined __USE_GNU
@@ -206,7 +206,7 @@ enum { FE_UPWARD = 2048 };
 #if defined __USE_GNU
 # define FE_NOMASK_ENV ((fenv_t const *) (-2L))
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define FE_DFL_MODE ((femode_t const *) (-1L))
 #endif
 

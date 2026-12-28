@@ -64,7 +64,7 @@ struct _pthread_cleanup_buffer {
 };
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_barrier_t
 #  define __NIJI_D_pthread_barrier_t 1
 typedef union {
@@ -84,7 +84,7 @@ typedef union {
 typedef int volatile pthread_spinlock_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___pthread_rwlock_arch_t
 #  define __NIJI_D_struct___pthread_rwlock_arch_t 1
 struct __pthread_rwlock_arch_t {
@@ -250,7 +250,7 @@ extern int pthread_getconcurrency (void) __NIJI_NOTHROW;
 extern int pthread_setconcurrency (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_attr_getstack
 #  define __NIJI_D_pthread_attr_getstack 1
 extern int pthread_attr_getstack (const pthread_attr_t *, void **, size_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2, 3)));
@@ -314,20 +314,6 @@ extern int pthread_mutexattr_getrobust (const pthread_mutexattr_t *, int *) __NI
 #  define __NIJI_D_pthread_mutexattr_setrobust 1
 extern int pthread_mutexattr_setrobust (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_timedrdlock
-#  define __NIJI_D_pthread_rwlock_timedrdlock 1
-extern int pthread_rwlock_timedrdlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_timedwrlock
-#  define __NIJI_D_pthread_rwlock_timedwrlock 1
-extern int pthread_rwlock_timedwrlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
 # ifndef __NIJI_D_pthread_spin_destroy
 #  define __NIJI_D_pthread_spin_destroy 1
 extern int pthread_spin_destroy (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -349,7 +335,23 @@ extern int pthread_spin_trylock (volatile pthread_spinlock_t *) __NIJI_NOTHROW _
 extern int pthread_spin_unlock (volatile pthread_spinlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_timedrdlock
+#  define __NIJI_D_pthread_rwlock_timedrdlock 1
+extern int pthread_rwlock_timedrdlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_timedwrlock
+#  define __NIJI_D_pthread_rwlock_timedwrlock 1
+extern int pthread_rwlock_timedwrlock (pthread_rwlock_t *, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+#endif
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_rwlock_destroy
 #  define __NIJI_D_pthread_rwlock_destroy 1
 extern int pthread_rwlock_destroy (pthread_rwlock_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
@@ -401,6 +403,22 @@ extern int pthread_rwlockattr_setkind_np (pthread_rwlockattr_t *, int) __NIJI_NO
 # ifndef __NIJI_D_pthread_rwlockattr_setpshared
 #  define __NIJI_D_pthread_rwlockattr_setpshared 1
 extern int pthread_rwlockattr_setpshared (pthread_rwlockattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_pthread_mutex_consistent
+#  define __NIJI_D_pthread_mutex_consistent 1
+extern int pthread_mutex_consistent (pthread_mutex_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_pthread_mutexattr_gettype
+#  define __NIJI_D_pthread_mutexattr_gettype 1
+extern int pthread_mutexattr_gettype (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
+# endif
+# ifndef __NIJI_D_pthread_mutexattr_settype
+#  define __NIJI_D_pthread_mutexattr_settype 1
+extern int pthread_mutexattr_settype (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
 # endif
 #endif
 #if 1
@@ -689,7 +707,7 @@ extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
 extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
 # endif
 #endif
-#if __NIJI_DYNSTACK || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8))
+#if __NIJI_DYNSTACK || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # ifndef __NIJI_D___sysconf
 #  define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
@@ -727,13 +745,6 @@ extern int pthread_attr_setsigmask_np (pthread_attr_t *, const __sigset_t *);
 # ifndef __cplusplus
 struct timespec;
 # endif
-# ifndef __NIJI_D_pthread_clockjoin_np
-#  define __NIJI_D_pthread_clockjoin_np 1
-extern int pthread_clockjoin_np (pthread_t, void **, clockid_t, const struct timespec *);
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
 # ifndef __NIJI_D_pthread_cond_clockwait
 #  define __NIJI_D_pthread_cond_clockwait 1
 extern int pthread_cond_clockwait (pthread_cond_t *, pthread_mutex_t *, __clockid_t, const struct timespec *) __attribute__ ((__nonnull__ (1, 2, 4)));
@@ -754,13 +765,6 @@ extern int pthread_getattr_np (pthread_t, pthread_attr_t *) __NIJI_NOTHROW __att
 #  define __NIJI_D_pthread_getname_np 1
 extern int pthread_getname_np (pthread_t, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_mutex_clocklock
-#  define __NIJI_D_pthread_mutex_clocklock 1
-extern int pthread_mutex_clocklock (pthread_mutex_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
 # ifndef __NIJI_D_pthread_mutex_consistent_np
 #  define __NIJI_D_pthread_mutex_consistent_np 1
 extern int pthread_mutex_consistent_np (pthread_mutex_t *) __NIJI_NOTHROW __asm__ ("pthread_mutex_consistent") __attribute__ ((__nonnull__ (1), __deprecated__));
@@ -772,20 +776,6 @@ extern int pthread_mutexattr_getrobust_np (pthread_mutexattr_t *, int *) __NIJI_
 # ifndef __NIJI_D_pthread_mutexattr_setrobust_np
 #  define __NIJI_D_pthread_mutexattr_setrobust_np 1
 extern int pthread_mutexattr_setrobust_np (pthread_mutexattr_t *, int) __NIJI_NOTHROW __asm__ ("pthread_mutexattr_setrobust") __attribute__ ((__nonnull__ (1), __deprecated__));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_clockrdlock
-#  define __NIJI_D_pthread_rwlock_clockrdlock 1
-extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_pthread_rwlock_clockwrlock
-#  define __NIJI_D_pthread_rwlock_clockwrlock 1
-extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
 # endif
 # ifndef __NIJI_D_pthread_setaffinity_np
 #  define __NIJI_D_pthread_setaffinity_np 1
@@ -815,6 +805,38 @@ extern int pthread_tryjoin_np (pthread_t, void **) __NIJI_NOTHROW;
 extern int pthread_yield (void) __NIJI_NOTHROW __asm__ ("sched_yield") __attribute__ ((__deprecated__));
 # endif
 #endif
+#if defined __USE_GNU && ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_clockrdlock
+#  define __NIJI_D_pthread_rwlock_clockrdlock 1
+extern int pthread_rwlock_clockrdlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_rwlock_clockwrlock
+#  define __NIJI_D_pthread_rwlock_clockwrlock 1
+extern int pthread_rwlock_clockwrlock (pthread_rwlock_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+#endif
+#if defined __USE_GNU && (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_clockjoin_np
+#  define __NIJI_D_pthread_clockjoin_np 1
+extern int pthread_clockjoin_np (pthread_t, void **, clockid_t, const struct timespec *);
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_pthread_mutex_clocklock
+#  define __NIJI_D_pthread_mutex_clocklock 1
+extern int pthread_mutex_clocklock (pthread_mutex_t *, clockid_t, const struct timespec *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 3)));
+# endif
+#endif
 #if defined __USE_GNU && __NIJI_CXX < 1
 # ifndef __NIJI_D___pthread_register_cancel_defer
 #  define __NIJI_D___pthread_register_cancel_defer 1
@@ -825,23 +847,7 @@ extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
 extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_pthread_mutex_consistent
-#  define __NIJI_D_pthread_mutex_consistent 1
-extern int pthread_mutex_consistent (pthread_mutex_t *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_pthread_mutexattr_gettype
-#  define __NIJI_D_pthread_mutexattr_gettype 1
-extern int pthread_mutexattr_gettype (const pthread_mutexattr_t *, int *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
-# endif
-# ifndef __NIJI_D_pthread_mutexattr_settype
-#  define __NIJI_D_pthread_mutexattr_settype 1
-extern int pthread_mutexattr_settype (pthread_mutexattr_t *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
-# endif
-#endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_anon_PTHREAD_PRIO_INHERIT
 #  define __NIJI_D_anon_PTHREAD_PRIO_INHERIT 1
 #  if !defined PTHREAD_PRIO_NONE || !defined PTHREAD_PRIO_INHERIT || !defined PTHREAD_PRIO_PROTECT
@@ -864,7 +870,7 @@ enum {
 #  endif
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_anon_PTHREAD_MUTEX_ROBUST
 #  define __NIJI_D_anon_PTHREAD_MUTEX_ROBUST 1
 #  if !defined PTHREAD_MUTEX_STALLED || !defined PTHREAD_MUTEX_STALLED_NP || !defined PTHREAD_MUTEX_ROBUST || !defined PTHREAD_MUTEX_ROBUST_NP
@@ -891,7 +897,7 @@ enum {
 #  endif
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP
 #  define __NIJI_D_anon_PTHREAD_RWLOCK_DEFAULT_NP 1
 #  if !defined PTHREAD_RWLOCK_DEFAULT_NP || !defined PTHREAD_RWLOCK_PREFER_READER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NP || !defined PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP
@@ -989,15 +995,15 @@ enum {
 # endif
 # ifndef __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP
 #  define __NIJI_D_anon_PTHREAD_MUTEX_ADAPTIVE_NP 1
-#  if ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_DEFAULT) || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_NORMAL) || !defined PTHREAD_MUTEX_TIMED_NP || ((defined __USE_GNU) && !defined PTHREAD_MUTEX_FAST_NP) || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_RECURSIVE) || !defined PTHREAD_MUTEX_RECURSIVE_NP \
-    || ((defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_ERRORCHECK) || !defined PTHREAD_MUTEX_ERRORCHECK_NP || !defined PTHREAD_MUTEX_ADAPTIVE_NP
+#  if (((defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_DEFAULT) || (((defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_NORMAL) || !defined PTHREAD_MUTEX_TIMED_NP || ((defined __USE_GNU) && !defined PTHREAD_MUTEX_FAST_NP) || (((defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_RECURSIVE) || !defined PTHREAD_MUTEX_RECURSIVE_NP \
+    || (((defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && !defined PTHREAD_MUTEX_ERRORCHECK) || !defined PTHREAD_MUTEX_ERRORCHECK_NP || !defined PTHREAD_MUTEX_ADAPTIVE_NP
 enum {
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #  ifndef PTHREAD_MUTEX_DEFAULT
   PTHREAD_MUTEX_DEFAULT = 0,
 #  endif
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #  ifndef PTHREAD_MUTEX_NORMAL
   PTHREAD_MUTEX_NORMAL = 0,
 #  endif
@@ -1010,7 +1016,7 @@ enum {
   PTHREAD_MUTEX_FAST_NP = 0,
 #  endif
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #  ifndef PTHREAD_MUTEX_RECURSIVE
   PTHREAD_MUTEX_RECURSIVE = 1,
 #  endif
@@ -1018,7 +1024,7 @@ enum {
 #  ifndef PTHREAD_MUTEX_RECURSIVE_NP
   PTHREAD_MUTEX_RECURSIVE_NP = 1,
 #  endif
-#  if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #  ifndef PTHREAD_MUTEX_ERRORCHECK
   PTHREAD_MUTEX_ERRORCHECK = 2,
 #  endif
@@ -1031,21 +1037,21 @@ enum {
 #  endif
 };
 #  ifndef __LINE__
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   define PTHREAD_MUTEX_DEFAULT 0
 #   endif
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   define PTHREAD_MUTEX_NORMAL 0
 #   endif
 #   define PTHREAD_MUTEX_TIMED_NP 0
 #   if defined __USE_GNU
 #   define PTHREAD_MUTEX_FAST_NP 0
 #   endif
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   define PTHREAD_MUTEX_RECURSIVE 1
 #   endif
 #   define PTHREAD_MUTEX_RECURSIVE_NP 1
-#   if defined __USE_XOPEN2K8 || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#   if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 #   define PTHREAD_MUTEX_ERRORCHECK 2
 #   endif
 #   define PTHREAD_MUTEX_ERRORCHECK_NP 2
@@ -1111,7 +1117,7 @@ enum {
 #endif
 #if 1
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define PTHREAD_RWLOCK_INITIALIZER { { 0, 0, 0, 0, 0, 0, 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0 }, 0, 0 } }
 #endif
 #if 1
@@ -1142,7 +1148,7 @@ enum {
 #if 1
 # define PTHREAD_ONCE_INIT 0
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define PTHREAD_BARRIER_SERIAL_THREAD (-1)
 #endif
 #if defined __USE_GNU
@@ -1178,7 +1184,7 @@ public:
   do { __pthread_cleanup_class __clframe (routine, arg)
 #  define pthread_cleanup_pop(execute) \
   __clframe.__setdoit (execute); } while (0)
-#  if __NIJI_GNU
+#  if defined __USE_GNU
 #   define pthread_cleanup_push_defer_np(routine, arg) \
   do { __pthread_cleanup_class __clframe (routine, arg); __clframe.__defer ()
 #   define pthread_cleanup_pop_restore_np(execute) \
@@ -1201,7 +1207,7 @@ extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
 #    define __NIJI_D___pthread_unwind_next 1
 extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
 #   endif
-#   if __NIJI_GNU
+#   if defined __USE_GNU
 #    ifndef __NIJI_D___pthread_register_cancel_defer
 #     define __NIJI_D___pthread_register_cancel_defer 1
 extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
@@ -1231,7 +1237,7 @@ extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
     if (execute) \
       __cancel_routine (__cancel_arg); \
   } while (0)
-#  if __NIJI_GNU
+#  if defined __USE_GNU
 #   define pthread_cleanup_push_defer_np(routine, arg) \
   do { \
     __pthread_unwind_buf_t __cancel_buf; \

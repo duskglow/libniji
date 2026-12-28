@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -20,6 +20,14 @@ struct __locale_struct {
   const int * __ctype_toupper;
   const char * __names[13];
 };
+# endif
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
+# ifndef __NIJI_D_locale_t
+#  define __NIJI_D_locale_t 1
+typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
@@ -414,14 +422,10 @@ typedef long ssize_t;
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___locale_t
-#  define __NIJI_D___locale_t 1
-typedef struct __locale_struct * __locale_t;
-# endif
-# ifndef __NIJI_D_locale_t
-#  define __NIJI_D_locale_t 1
-typedef struct __locale_struct * locale_t;
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_strfmon_l
+#  define __NIJI_D_strfmon_l 1
+extern ssize_t strfmon_l (char *, size_t, locale_t, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__strfmon__, 4, 5)));
 # endif
 #endif
 #if 1
@@ -429,14 +433,6 @@ typedef struct __locale_struct * locale_t;
 #  define __NIJI_D_strfmon 1
 extern ssize_t strfmon (char *, size_t, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__strfmon__, 3, 4)));
 # endif
-#endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_strfmon_l
-#  define __NIJI_D_strfmon_l 1
-extern ssize_t strfmon_l (char *, size_t, locale_t, const char *, ...) __NIJI_NOTHROW __attribute__ ((__format__ (__strfmon__, 4, 5)));
-# endif
-#endif
-#if 1
 # define __FD_SETSIZE 1024
 #endif
 

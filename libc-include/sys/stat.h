@@ -53,8 +53,20 @@ struct statx {
 #endif
 
 
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_struct_timespec
+#  define __NIJI_D_struct_timespec 1
+#  ifndef _STRUCT_TIMESPEC
+#   define _STRUCT_TIMESPEC 1
+struct timespec {
+  long tv_sec;
+  long tv_nsec;
+};
+#  endif
+# endif
+#endif
 #if 1
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -66,7 +78,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -78,7 +90,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -104,19 +116,19 @@ struct stat {
   long st_size;
   long st_blksize;
   long st_blocks;
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_atim;
 #else
   long st_atime;
   long st_atimensec;
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_mtim;
 #else
   long st_mtime;
   long st_mtimensec;
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_ctim;
 #else
   long st_ctime;
@@ -127,7 +139,7 @@ struct stat {
 # endif
 #endif
 #if defined __USE_LARGEFILE64
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -139,7 +151,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -151,7 +163,7 @@ struct timespec {
 #  endif
 # endif
 # endif
-# if defined __USE_XOPEN2K8
+# if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -177,19 +189,19 @@ struct stat64 {
   long st_size;
   long st_blksize;
   long st_blocks;
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_atim;
 #else
   long st_atime;
   long st_atimensec;
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_mtim;
 #else
   long st_mtime;
   long st_mtimensec;
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
   struct timespec st_ctim;
 #else
   long st_ctime;
@@ -197,18 +209,6 @@ struct stat64 {
 #endif
   long __glibc_reserved[3];
 };
-# endif
-#endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_struct_timespec
-#  define __NIJI_D_struct_timespec 1
-#  ifndef _STRUCT_TIMESPEC
-#   define _STRUCT_TIMESPEC 1
-struct timespec {
-  long tv_sec;
-  long tv_nsec;
-};
-#  endif
 # endif
 #endif
 #if (defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
@@ -221,7 +221,7 @@ typedef long blkcnt_t;
 typedef long blksize_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_dev_t
 #  define __NIJI_D_dev_t 1
 typedef unsigned long dev_t;
@@ -631,7 +631,7 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && defined __USE_LARGEFILE64
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && defined __USE_LARGEFILE64
 # ifndef __cplusplus
 struct stat64;
 # endif
@@ -647,19 +647,19 @@ struct stat64;
 extern int lstat64 (const char *, struct stat64 *) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1, 2)));
 # endif
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_fchmod
 #  define __NIJI_D_fchmod 1
 extern int fchmod (int, __mode_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct stat;
 # endif
 # ifndef __NIJI_D_lstat
 #  define __NIJI_D_lstat 1
-#  if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE || defined __USE_LARGEFILE64
+#  if ((defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !__NIJI_FOB64) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_LARGEFILE || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || defined __USE_LARGEFILE64
 #   if __NIJI_FOB64
 extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64") __attribute__ ((__nonnull__ (1, 2)));
 #   else
@@ -668,6 +668,49 @@ extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __attribute__ ((__
 #  elif __NIJI_FOB64
 extern int lstat (const char *, struct stat *) __NIJI_NOTHROW __asm__ ("lstat64") __attribute__ ((__nonnull__ (1, 2)));
 #  endif
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_fchmodat
+#  define __NIJI_D_fchmodat 1
+extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
+# endif
+# ifndef __cplusplus
+struct stat;
+# endif
+# ifndef __NIJI_D_fstatat
+#  define __NIJI_D_fstatat 1
+#  if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) && !__NIJI_FOB64
+#   if __NIJI_FOB64
+extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm__ ("fstatat64") __attribute__ ((__nonnull__ (2, 3)));
+#   else
+extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
+#   endif
+#  elif __NIJI_FOB64
+extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm__ ("fstatat64") __attribute__ ((__nonnull__ (2, 3)));
+#  endif
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_futimens
+#  define __NIJI_D_futimens 1
+extern int futimens (int, const struct timespec [2]) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_mkdirat
+#  define __NIJI_D_mkdirat 1
+extern int mkdirat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __NIJI_D_mkfifoat
+#  define __NIJI_D_mkfifoat 1
+extern int mkfifoat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
+# endif
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_utimensat
+#  define __NIJI_D_utimensat 1
+extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
 #if 1
@@ -753,49 +796,10 @@ extern int mknod (const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ 
 extern int mknodat (int, const char *, __mode_t, __dev_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_fchmodat
-#  define __NIJI_D_fchmodat 1
-extern int fchmodat (int, const char *, __mode_t, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2))) __NIJI_FWUR;
-# endif
-# ifndef __cplusplus
-struct stat;
-# endif
-# ifndef __NIJI_D_fstatat
-#  define __NIJI_D_fstatat 1
-#  if defined __USE_XOPEN2K8 && !__NIJI_FOB64
-extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2, 3)));
-#  elif __NIJI_FOB64
-extern int fstatat (int, const char *, struct stat *, int) __NIJI_NOTHROW __asm__ ("fstatat64") __attribute__ ((__nonnull__ (2, 3)));
-#  endif
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_futimens
-#  define __NIJI_D_futimens 1
-extern int futimens (int, const struct timespec [2]) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_mkdirat
-#  define __NIJI_D_mkdirat 1
-extern int mkdirat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __NIJI_D_mkfifoat
-#  define __NIJI_D_mkfifoat 1
-extern int mkfifoat (int, const char *, __mode_t) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_utimensat
-#  define __NIJI_D_utimensat 1
-extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_NOTHROW __attribute__ ((__nonnull__ (2)));
-# endif
-#endif
 #if 1
 # define __FD_SETSIZE 1024
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234
@@ -1005,11 +1009,11 @@ extern int utimensat (int, const char *, const struct timespec [2], int) __NIJI_
 # define S_ISFIFO(m) (((m) & 61440) == 4096)
 # define S_ISREG(m) (((m) & 61440) == 32768)
 # define S_ISLNK(m) (((m) & 61440) == 40960)
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define S_ISSOCK(m) (((m) & 61440) == 49152)
 #endif
 /* XSH <sys/stat.h>: message queues, semaphores, and shared memory are not distinct file types on Linux. */
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define S_TYPEISMQ(buf) ((void) (buf), 0)
 # define S_TYPEISSEM(buf) ((void) (buf), 0)
 # define S_TYPEISSHM(buf) ((void) (buf), 0)

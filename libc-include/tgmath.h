@@ -193,55 +193,55 @@
 #if 1
 # define trunc(x) __builtin_tgmath (__NIJI_TGR (trunc) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define exp10(x) __builtin_tgmath (__NIJI_TGR (exp10) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fmaximum(x, y) __builtin_tgmath (__NIJI_TGR (fmaximum) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fmaximum_mag(x, y) __builtin_tgmath (__NIJI_TGR (fmaximum_mag) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fmaximum_mag_num(x, y) __builtin_tgmath (__NIJI_TGR (fmaximum_mag_num) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fmaximum_num(x, y) __builtin_tgmath (__NIJI_TGR (fmaximum_num) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fminimum(x, y) __builtin_tgmath (__NIJI_TGR (fminimum) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fminimum_mag(x, y) __builtin_tgmath (__NIJI_TGR (fminimum_mag) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fminimum_mag_num(x, y) __builtin_tgmath (__NIJI_TGR (fminimum_mag_num) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fminimum_num(x, y) __builtin_tgmath (__NIJI_TGR (fminimum_num) x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fromfp(x, r, w) __builtin_tgmath (__NIJI_TGR (fromfp) x, r, w)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fromfpx(x, r, w) __builtin_tgmath (__NIJI_TGR (fromfpx) x, r, w)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define llogb(x) __builtin_tgmath (__NIJI_TGR (llogb) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define nextdown(x) __builtin_tgmath (__NIJI_TGR (nextdown) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define nextup(x) __builtin_tgmath (__NIJI_TGR (nextup) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define roundeven(x) __builtin_tgmath (__NIJI_TGR (roundeven) x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define ufromfp(x, r, w) __builtin_tgmath (__NIJI_TGR (ufromfp) x, r, w)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define ufromfpx(x, r, w) __builtin_tgmath (__NIJI_TGR (ufromfpx) x, r, w)
 #endif
 #if defined __USE_GNU
@@ -275,10 +275,10 @@
 #endif
 /* C2X 7.25 p6 and TS 18661-3: narrowing type-generic macros (single rounding to the target format); the d and f64x
    forms select the widest matching function. */
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fadd(x, y) __builtin_tgmath (fadd, faddl, x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define dadd(x, y) daddl (x, y)
 #endif
 #if defined __USE_GNU
@@ -293,10 +293,10 @@
 #if defined __USE_GNU
 # define f64xadd(x, y) f64xaddf128 (x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fsub(x, y) __builtin_tgmath (fsub, fsubl, x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define dsub(x, y) dsubl (x, y)
 #endif
 #if defined __USE_GNU
@@ -311,10 +311,10 @@
 #if defined __USE_GNU
 # define f64xsub(x, y) f64xsubf128 (x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fmul(x, y) __builtin_tgmath (fmul, fmull, x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define dmul(x, y) dmull (x, y)
 #endif
 #if defined __USE_GNU
@@ -329,10 +329,10 @@
 #if defined __USE_GNU
 # define f64xmul(x, y) f64xmulf128 (x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fdiv(x, y) __builtin_tgmath (fdiv, fdivl, x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define ddiv(x, y) ddivl (x, y)
 #endif
 #if defined __USE_GNU
@@ -347,10 +347,10 @@
 #if defined __USE_GNU
 # define f64xdiv(x, y) f64xdivf128 (x, y)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define fsqrt(x) __builtin_tgmath (fsqrt, fsqrtl, x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define dsqrt(x) dsqrtl (x)
 #endif
 #if defined __USE_GNU
@@ -365,10 +365,10 @@
 #if defined __USE_GNU
 # define f64xsqrt(x) f64xsqrtf128 (x)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define ffma(x, y, z) __builtin_tgmath (ffma, ffmal, x, y, z)
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define dfma(x, y, z) dfmal (x, y, z)
 #endif
 #if defined __USE_GNU

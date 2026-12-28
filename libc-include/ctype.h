@@ -12,7 +12,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -22,6 +22,14 @@ struct __locale_struct {
   const int * __ctype_toupper;
   const char * __names[13];
 };
+# endif
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
+# ifndef __NIJI_D_locale_t
+#  define __NIJI_D_locale_t 1
+typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
@@ -400,20 +408,76 @@ typedef unsigned long __uintmax_t;
 typedef unsigned int __useconds_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___locale_t
-#  define __NIJI_D___locale_t 1
-typedef struct __locale_struct * __locale_t;
-# endif
-# ifndef __NIJI_D_locale_t
-#  define __NIJI_D_locale_t 1
-typedef struct __locale_struct * locale_t;
-# endif
-#endif
 #if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # ifndef __NIJI_D_isblank
 #  define __NIJI_D_isblank 1
 extern int isblank (int) __NIJI_NOTHROW;
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D___tolower_l
+#  define __NIJI_D___tolower_l 1
+extern int __tolower_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D___toupper_l
+#  define __NIJI_D___toupper_l 1
+extern int __toupper_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isalnum_l
+#  define __NIJI_D_isalnum_l 1
+extern int isalnum_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isalpha_l
+#  define __NIJI_D_isalpha_l 1
+extern int isalpha_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isblank_l
+#  define __NIJI_D_isblank_l 1
+extern int isblank_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iscntrl_l
+#  define __NIJI_D_iscntrl_l 1
+extern int iscntrl_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isdigit_l
+#  define __NIJI_D_isdigit_l 1
+extern int isdigit_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isgraph_l
+#  define __NIJI_D_isgraph_l 1
+extern int isgraph_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_islower_l
+#  define __NIJI_D_islower_l 1
+extern int islower_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isprint_l
+#  define __NIJI_D_isprint_l 1
+extern int isprint_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_ispunct_l
+#  define __NIJI_D_ispunct_l 1
+extern int ispunct_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isspace_l
+#  define __NIJI_D_isspace_l 1
+extern int isspace_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isupper_l
+#  define __NIJI_D_isupper_l 1
+extern int isupper_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_isxdigit_l
+#  define __NIJI_D_isxdigit_l 1
+extern int isxdigit_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_tolower_l
+#  define __NIJI_D_tolower_l 1
+extern int tolower_l (int, locale_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_toupper_l
+#  define __NIJI_D_toupper_l 1
+extern int toupper_l (int, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
@@ -506,72 +570,6 @@ extern int isascii (int) __NIJI_NOTHROW;
 extern int toascii (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___tolower_l
-#  define __NIJI_D___tolower_l 1
-extern int __tolower_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D___toupper_l
-#  define __NIJI_D___toupper_l 1
-extern int __toupper_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isalnum_l
-#  define __NIJI_D_isalnum_l 1
-extern int isalnum_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isalpha_l
-#  define __NIJI_D_isalpha_l 1
-extern int isalpha_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isblank_l
-#  define __NIJI_D_isblank_l 1
-extern int isblank_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iscntrl_l
-#  define __NIJI_D_iscntrl_l 1
-extern int iscntrl_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isdigit_l
-#  define __NIJI_D_isdigit_l 1
-extern int isdigit_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isgraph_l
-#  define __NIJI_D_isgraph_l 1
-extern int isgraph_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_islower_l
-#  define __NIJI_D_islower_l 1
-extern int islower_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isprint_l
-#  define __NIJI_D_isprint_l 1
-extern int isprint_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_ispunct_l
-#  define __NIJI_D_ispunct_l 1
-extern int ispunct_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isspace_l
-#  define __NIJI_D_isspace_l 1
-extern int isspace_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isupper_l
-#  define __NIJI_D_isupper_l 1
-extern int isupper_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_isxdigit_l
-#  define __NIJI_D_isxdigit_l 1
-extern int isxdigit_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_tolower_l
-#  define __NIJI_D_tolower_l 1
-extern int tolower_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_toupper_l
-#  define __NIJI_D_toupper_l 1
-extern int toupper_l (int, locale_t) __NIJI_NOTHROW;
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_anon__ISalnum
 #  define __NIJI_D_anon__ISalnum 1
@@ -617,7 +615,7 @@ enum {
 
 /* __tolower_l and __toupper_l: underlying locale case-conversion functions, also called by the optimized C macros
    for tolower_l and toupper_l. */
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # if defined __OPTIMIZE__ && !defined __cplusplus
 #  define __tolower_l(c, l) __tolower_l ((c), (l))
 #  define __toupper_l(c, l) __toupper_l ((c), (l))
@@ -718,7 +716,7 @@ __NIJI_END_C
 # endif
 /* The locale_t forms (POSIX.1-2008) are macros that call the exported functions of the same name (a macro does not
    expand inside its own replacement), so a call behaves exactly as the function does for every locale argument. */
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # define isalnum_l(c, l) isalnum_l ((c), (l))
 # define isalpha_l(c, l) isalpha_l ((c), (l))
 # define isblank_l(c, l) isblank_l ((c), (l))
@@ -735,7 +733,7 @@ __NIJI_END_C
 #endif
 /* In optimized C builds (__OPTIMIZE__, including under __NO_CTYPE), route tolower_l and toupper_l to __tolower_l
    and __toupper_l. */
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # if defined __OPTIMIZE__ && !defined __cplusplus
 #  define tolower_l(c, l) __tolower_l ((c), (l))
 #  define toupper_l(c, l) __toupper_l ((c), (l))

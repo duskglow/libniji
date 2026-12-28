@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -20,6 +20,14 @@ struct __locale_struct {
   const int * __ctype_toupper;
   const char * __names[13];
 };
+# endif
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
+# ifndef __NIJI_D_locale_t
+#  define __NIJI_D_locale_t 1
+typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
@@ -414,93 +422,13 @@ typedef unsigned int wint_t;
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___locale_t
-#  define __NIJI_D___locale_t 1
-typedef struct __locale_struct * __locale_t;
-# endif
-# ifndef __NIJI_D_locale_t
-#  define __NIJI_D_locale_t 1
-typedef struct __locale_struct * locale_t;
-# endif
-#endif
 #if (defined __USE_ISOC99 || defined __USE_ISOC11)
 # ifndef __NIJI_D_iswblank
 #  define __NIJI_D_iswblank 1
 extern int iswblank (wint_t) __NIJI_NOTHROW;
 # endif
 #endif
-#if 1
-# ifndef __NIJI_D_iswalnum
-#  define __NIJI_D_iswalnum 1
-extern int iswalnum (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswalpha
-#  define __NIJI_D_iswalpha 1
-extern int iswalpha (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswcntrl
-#  define __NIJI_D_iswcntrl 1
-extern int iswcntrl (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswctype
-#  define __NIJI_D_iswctype 1
-extern int iswctype (wint_t, wctype_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswdigit
-#  define __NIJI_D_iswdigit 1
-extern int iswdigit (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswgraph
-#  define __NIJI_D_iswgraph 1
-extern int iswgraph (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswlower
-#  define __NIJI_D_iswlower 1
-extern int iswlower (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswprint
-#  define __NIJI_D_iswprint 1
-extern int iswprint (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswpunct
-#  define __NIJI_D_iswpunct 1
-extern int iswpunct (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswspace
-#  define __NIJI_D_iswspace 1
-extern int iswspace (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswupper
-#  define __NIJI_D_iswupper 1
-extern int iswupper (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_iswxdigit
-#  define __NIJI_D_iswxdigit 1
-extern int iswxdigit (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_towctrans
-#  define __NIJI_D_towctrans 1
-extern wint_t towctrans (wint_t, wctrans_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_towlower
-#  define __NIJI_D_towlower 1
-extern wint_t towlower (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_towupper
-#  define __NIJI_D_towupper 1
-extern wint_t towupper (wint_t) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wctrans
-#  define __NIJI_D_wctrans 1
-extern wctrans_t wctrans (const char *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_wctype
-#  define __NIJI_D_wctype 1
-extern wctype_t wctype (const char *) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_iswalnum_l
 #  define __NIJI_D_iswalnum_l 1
 extern int iswalnum_l (wint_t, locale_t) __NIJI_NOTHROW;
@@ -575,6 +503,74 @@ extern wctype_t wctype_l (const char *, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
+# ifndef __NIJI_D_iswalnum
+#  define __NIJI_D_iswalnum 1
+extern int iswalnum (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswalpha
+#  define __NIJI_D_iswalpha 1
+extern int iswalpha (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswcntrl
+#  define __NIJI_D_iswcntrl 1
+extern int iswcntrl (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswctype
+#  define __NIJI_D_iswctype 1
+extern int iswctype (wint_t, wctype_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswdigit
+#  define __NIJI_D_iswdigit 1
+extern int iswdigit (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswgraph
+#  define __NIJI_D_iswgraph 1
+extern int iswgraph (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswlower
+#  define __NIJI_D_iswlower 1
+extern int iswlower (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswprint
+#  define __NIJI_D_iswprint 1
+extern int iswprint (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswpunct
+#  define __NIJI_D_iswpunct 1
+extern int iswpunct (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswspace
+#  define __NIJI_D_iswspace 1
+extern int iswspace (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswupper
+#  define __NIJI_D_iswupper 1
+extern int iswupper (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_iswxdigit
+#  define __NIJI_D_iswxdigit 1
+extern int iswxdigit (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_towctrans
+#  define __NIJI_D_towctrans 1
+extern wint_t towctrans (wint_t, wctrans_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_towlower
+#  define __NIJI_D_towlower 1
+extern wint_t towlower (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_towupper
+#  define __NIJI_D_towupper 1
+extern wint_t towupper (wint_t) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wctrans
+#  define __NIJI_D_wctrans 1
+extern wctrans_t wctrans (const char *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_wctype
+#  define __NIJI_D_wctype 1
+extern wctype_t wctype (const char *) __NIJI_NOTHROW;
+# endif
 # define __FD_SETSIZE 1024
 # ifndef _WINT_T
 #  define _WINT_T 1

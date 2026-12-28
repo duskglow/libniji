@@ -10,6 +10,18 @@
 
 __NIJI_BEGIN_C
 
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
+};
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_struct_lconv
 #  define __NIJI_D_struct_lconv 1
@@ -41,17 +53,7 @@ struct lconv {
 };
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_struct___locale_struct
-#  define __NIJI_D_struct___locale_struct 1
-struct __locale_struct {
-  struct __locale_data * __locales[13];
-  const unsigned short * __ctype_b;
-  const int * __ctype_tolower;
-  const int * __ctype_toupper;
-  const char * __names[13];
-};
-# endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___locale_t
 #  define __NIJI_D___locale_t 1
 typedef struct __locale_struct * __locale_t;
@@ -60,21 +62,6 @@ typedef struct __locale_struct * __locale_t;
 #  define __NIJI_D_locale_t 1
 typedef struct __locale_struct * locale_t;
 # endif
-#endif
-#if 1
-# ifndef __cplusplus
-struct lconv;
-# endif
-# ifndef __NIJI_D_localeconv
-#  define __NIJI_D_localeconv 1
-extern struct lconv *localeconv (void) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_setlocale
-#  define __NIJI_D_setlocale 1
-extern char *setlocale (int, const char *) __NIJI_NOTHROW;
-# endif
-#endif
-#if defined __USE_XOPEN2K8
 # ifndef __NIJI_D_duplocale
 #  define __NIJI_D_duplocale 1
 extern locale_t duplocale (locale_t) __NIJI_NOTHROW;
@@ -93,6 +80,17 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if 1
+# ifndef __cplusplus
+struct lconv;
+# endif
+# ifndef __NIJI_D_localeconv
+#  define __NIJI_D_localeconv 1
+extern struct lconv *localeconv (void) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_setlocale
+#  define __NIJI_D_setlocale 1
+extern char *setlocale (int, const char *) __NIJI_NOTHROW;
+# endif
 # define LC_CTYPE 0
 # define LC_NUMERIC 1
 # define LC_TIME 2
@@ -107,7 +105,7 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # define LC_MEASUREMENT 11
 # define LC_IDENTIFICATION 12
 #endif
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # define LC_CTYPE_MASK 1
 # define LC_NUMERIC_MASK 2
 # define LC_TIME_MASK 4
@@ -133,7 +131,7 @@ extern locale_t uselocale (locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 /* The handle of the global locale: (locale_t) -1 (uselocale returns it when no per-thread locale is set). */
 # define LC_GLOBAL_LOCALE ((locale_t) -1)
 #endif

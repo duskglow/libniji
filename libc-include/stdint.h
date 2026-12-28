@@ -744,7 +744,7 @@ typedef unsigned long uintptr_t;
 # define WINT_MIN 0U
 # define WINT_MAX 4294967295U
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define INT8_WIDTH 8
 # define UINT8_WIDTH 8
 # define INT16_WIDTH 16
