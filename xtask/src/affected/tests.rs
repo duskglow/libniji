@@ -1919,6 +1919,7 @@ fn csys_change_is_full() {
 
 #[test]
 fn csys_assembly_selects_the_users_of_its_symbols() {
+    // Trace: no spec clause (test-harness tooling).
     // restorer.S defines only `niji_` symbols, used by a plain function of sys.rs (unlike scan.S, which exports the
     // C ABI symbol `memchr` and escalates in wide tier).
     let (repo, s) = sel(&["csys/src/machine/restorer.S"]);
@@ -1954,8 +1955,8 @@ fn csys_assembly_selects_the_users_of_its_symbols() {
         assert!(l.no_escalation() && l.tests.keys().any(|(k, n)| k == "niji-ld" && n == "dlopen"), "{f}: {:?}", l.train);
     }
     // Unreadable: FULL stays (the train's), plus the targets naming its `niji_` names.
-    let tl = d("csys/src/machine/tlsdesc.S");
-    assert!(!tl.no_escalation() && tl.tests.values().any(|r| r.contains("tlsdesc.S: the test names")), "{:?}", tl.tests);
+    let cx = d("csys/src/machine/context.S");
+    assert!(!cx.no_escalation() && cx.tests.values().any(|r| r.contains("context.S: the test names")), "{:?}", cx.tests);
     // A start object: the targets naming it, no conformance program (they link niji-crt1.o alone); the owner
     // shims (libc.so.6): every conformance program too; the wide rules still escalate.
     let g = d("csys/start/gcrt1.S");

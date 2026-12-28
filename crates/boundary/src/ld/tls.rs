@@ -854,10 +854,8 @@ fn block_alloc(image: [u64; 3], align: u64) -> usize {
 }
 
 /// Copy `len` bytes of a module's TLS image from `src` to the new on-demand block at `block`,
-/// a byte at a time through atomics. This runs under the TLS descriptor trampoline
-/// (tlsdesc.S), which keeps only the x87/SSE state, so it must not reach `memcpy`: the copy
-/// kernels may use AVX and end in `vzeroupper`, clearing the caller's upper ymm halves. Atomic
-/// accesses are never turned into a library call. Cold: once per thread and module.
+/// a byte at a time through atomics so the loop never calls `memcpy` inside the dynamic loader.
+/// Cold: once per thread and module.
 #[cold]
 #[inline(never)]
 fn block_image(block: usize, src: u64, len: u64) -> Option<()> {
