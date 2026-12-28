@@ -276,6 +276,8 @@ cbench_time	mktime_new_york	ratio_host	1.10	target: within about 10% of glibc (o
 cbench_time	localtime_r_posix_rule	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_time	strftime_iso	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_time	strftime_c	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
+cbench_time	strptime_iso	ratio_host	1.10	target: within about 10% of glibc, informational; ISO date parsing, no host_limits entry yet (reported, not gated)
+cbench_time	strptime_tail200	ratio_host	1.10	target: within about 10% of glibc, informational; ISO date parsing with 200-byte unread tail, no host_limits entry yet (reported, not gated)
 cbench_locale	isalpha_c	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_locale	toupper_c	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
 cbench_locale	strtod_c	ratio_host	1.10	target: within about 10% of glibc (owner 2026-10-05), informational; the regression limit per CPU model is in host_limits.tsv
