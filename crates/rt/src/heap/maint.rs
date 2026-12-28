@@ -81,12 +81,10 @@ impl Heap {
             let _g = sh.lock.lock(sys);
             let mut s = sh.empty.load(Relaxed);
             while let Some(slab) = s.checked_sub(1) {
-                let head = &self.record(pages, slab).head[R_HEAD];
+                let head = &self.head_of(pages, slab)[R_HEAD];
                 // A slab discarded by an earlier trim holds no pages to release.
                 if head.fetch_or(DISCARDED, Relaxed) & DISCARDED == 0 {
-                    pages.discard(self.slab_base(pages, slab), SLAB);
-                    // Its pages are gone: nothing of it is touched any more (D-3.31).
-                    self.record(pages, slab).head[R_BITS].fetch_and((1 << FRONT_SHIFT) - 1, Relaxed);
+                    self.discard_slab(pages, slab);
                     released = true;
                 }
                 s = rec_next(head.load(Relaxed));
