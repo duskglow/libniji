@@ -2257,17 +2257,10 @@ impl Heap {
         if c >= NCLASSES {
             return None;
         }
-        let prev = k.cur(c).checked_sub(1);
-        if let Some(s) = prev {
-            let end = k.end(c);
-            if end < blocks(c).div_ceil(64) {
-                self.grow_in_place(sys, pages, k, c, s, end);
-                return Some(());
-            }
-        }
-        Self::retire_current(pages, k, c);
-        if let Some(s) = prev && blocks(c) <= 64 {
-            self.promote_slab(sys, pages, s);
+        if let Some(s) = k.cur(c).checked_sub(1)
+            && self.refill_current(sys, pages, k, c, s)
+        {
+            return Some(());
         }
         if k.w[C_PENDING].load(Acquire) != 0 {
             self.collect(sys, pages, k);
@@ -2290,10 +2283,10 @@ impl Heap {
         let base = self.seg_base(pages, seg);
         let head = Self::slab_line(pages, base, i)?;
         Self::adopt_at(pages, k, c, base, head);
-        Self::make_current_at(k, c, s, i, base | (seg + 1), head);
-        if i >= thp::THP_FIRST && k.end(c) > 1 {
+        if head[R_BITS].load(Relaxed) >= thp::DENSE_BITS {
             self.promote_at(sys, pages, base, i);
         }
+        Self::make_current_at(k, c, s, i, base | (seg + 1), head);
         Some(())
     }
 

@@ -18,11 +18,13 @@ const HUGE: usize = 2 << 20;
 /// Slabs per 2 MiB group.
 const THP_SLABS: usize = HUGE / SLAB;
 /// First slab index starting a 2 MiB-aligned group (`META == SLAB`, so `base + 2 MiB` is slab 7).
-pub(super) const THP_FIRST: usize = THP_SLABS - 1;
+const THP_FIRST: usize = THP_SLABS - 1;
 /// Full 2 MiB-aligned 8-slab groups per segment (`(63 - 7) / 8 == 7`).
 const THP_GROUPS: usize = (SLABS - THP_FIRST) / THP_SLABS;
 /// Per-slab touched frontier (or live bytes for single-word classes) required to promote (75%).
 pub(super) const DENSE_FRONT: usize = 3 * SLAB / 4;
+/// [`DENSE_FRONT`] shifted to its position in `R_BITS` for a single-compare check.
+pub(super) const DENSE_BITS: u64 = (3 * SLAB64 / 4) << FRONT_SHIFT;
 
 const _: () = assert!(
     SEG_HUGE + 8 <= HEADS
@@ -32,6 +34,7 @@ const _: () = assert!(
         && THP_GROUPS == 7
         && META + THP_FIRST * SLAB == HUGE
         && META + (THP_FIRST + THP_GROUPS * THP_SLABS) * SLAB == SEG
+        && (DENSE_BITS >> FRONT_SHIFT) == 3 * SLAB64 / 4
 );
 
 /// The 2 MiB group index (`0..THP_GROUPS`) and first slab index (`7, 15, ..., 55`) containing
@@ -74,6 +77,23 @@ fn group_dense<P: Pages>(pages: &P, base: usize, first: usize) -> bool {
 }
 
 impl Heap {
+    /// Handle a non-empty current slab `s` on [`Heap::refill`]: grow its frontier in place
+    /// (returning `true`), or retire it and check THP promotion for single-word classes.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn refill_current<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64) -> bool {
+        let end = k.end(c);
+        if end < blocks(c).div_ceil(64) {
+            self.grow_in_place(sys, pages, k, c, s, end);
+            return true;
+        }
+        Self::retire_slab(pages, k, c);
+        if blocks(c) <= 64 {
+            self.promote_slab(sys, pages, s);
+        }
+        false
+    }
+
     /// Try to promote the 2 MiB group containing global slab `s` if all eight slabs are dense.
     #[cold]
     #[inline(never)]
