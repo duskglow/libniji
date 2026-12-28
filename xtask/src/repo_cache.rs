@@ -8,7 +8,7 @@
 //!
 //! This module depends only on `std`, keeping it usable from both product-path and tool modules.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
@@ -52,7 +52,7 @@ struct StaticCache {
     dirs: [RwLock<HashMap<PathBuf, DirEntries>>; SHARDS],
     files: [RwLock<HashMap<PathBuf, Result<CachedBytes, String>>>; SHARDS],
     derived: [RwLock<DerivedMap>; SHARDS],
-    extras: Mutex<HashMap<&'static str, ExtraCell>>,
+    extras: Mutex<HashMap<(&'static str, TypeId), ExtraCell>>,
 }
 
 impl StaticCache {
@@ -252,10 +252,10 @@ pub(crate) fn get_or_init_extra<T: Send + Sync + 'static>(
     };
     let cell = {
         let mut map = cache.extras.lock().unwrap_or_else(|p| p.into_inner());
-        Arc::clone(map.entry(key).or_insert_with(|| Arc::new(OnceLock::new())))
+        Arc::clone(map.entry((key, TypeId::of::<T>())).or_insert_with(|| Arc::new(OnceLock::new())))
     };
     let any = cell.get_or_init(|| Arc::new(init()));
-    Arc::clone(any).downcast::<T>().unwrap_or_else(|_| Arc::new(init()))
+    Arc::clone(any).downcast::<T>().expect("repo_cache extra type matches TypeId key")
 }
 
 /// Returns a per-file derived value (such as stripped text or lexed tokens) cached for the active
