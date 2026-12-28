@@ -25,6 +25,10 @@
  * component mask and size are cached once by niji_machine_ld_tlsdesc_xsave_init. It calls the resolver
  * with the record, subtracts %fs:0 and restores every saved register before returning. */
 
+/* Legacy FXSAVE size and the end of the 64-byte XSAVE header. */
+#define TLSDESC_FXSAVE_SIZE 512
+#define TLSDESC_XSAVE_HDR_END 576
+
 	.section .bss.niji_ld_tlsdesc_xsave,"aw",@nobits
 	.p2align 3
 	.type niji_ld_tlsdesc_xsave_mask, @object
@@ -46,7 +50,7 @@ niji_machine_ld_tlsdesc_xsave_init:
 	.cfi_def_cfa_offset 16
 	.cfi_offset %rbx, -16
 	xorl %r8d, %r8d			/* XSAVE component mask (0: FXSAVE) */
-	movl $512, %r9d			/* FXSAVE area size */
+	movl $TLSDESC_FXSAVE_SIZE, %r9d	/* FXSAVE area size */
 	movl $1, %eax
 	cpuid
 	btl $27, %ecx			/* OSXSAVE */
@@ -55,7 +59,7 @@ niji_machine_ld_tlsdesc_xsave_init:
 	xgetbv
 	andl $0xe7, %eax		/* x87, SSE, AVX, opmask, ZMM_Hi256, Hi16_ZMM */
 	movl %eax, %r8d
-	movl $576, %r9d			/* legacy area and XSAVE header */
+	movl $TLSDESC_XSAVE_HDR_END, %r9d /* legacy area and XSAVE header */
 	movl $2, %esi
 1:	btl %esi, %r8d
 	jnc 3f
