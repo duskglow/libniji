@@ -1725,7 +1725,8 @@ mod tests {
                 (other_g, other_n) => panic!("mismatch for {fmt:?} {text:?}: gen={other_g:?} num={other_n:?}"),
             }
         }
-        for &(fmt, text) in [(b"%a %Y".as_slice(), b"Mon 2024".as_slice()), (b"%4d", b"0005"), (b"%OH", b"07")] {
+        let locale_cases: &[(&[u8], &[u8])] = &[(b"%a %Y", b"Mon 2024"), (b"%4d", b"0005"), (b"%OH", b"07")];
+        for &(fmt, text) in locale_cases {
             let mut cs = SliceC::new(text);
             let mut cf = SliceC::new(fmt);
             assert_eq!(parse_numeric_c(&mut cs, &mut cf), NumericMatch::NeedsLocale);

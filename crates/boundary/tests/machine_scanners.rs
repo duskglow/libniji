@@ -2755,7 +2755,7 @@ fn strspn_direct_entry_sse42_and_page_boundaries() {
 
     let full_set = b"abcdefghijklmno01234";
     for set_len in 0..=full_set.len() {
-        let mut set_buf = vec![0u8; 64];
+        let mut set_buf = [0u8; 64];
         set_buf[..set_len].copy_from_slice(&full_set[..set_len]);
         set_buf[set_len] = 0;
         let sb = &full_set[..set_len];
