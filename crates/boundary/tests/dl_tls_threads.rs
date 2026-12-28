@@ -48,10 +48,10 @@ fn cc(dir: &Path, args: &[&str]) {
 }
 
 /// no spec clause (A. Oliva, "Thread-Local Storage Descriptors for IA32 and AMD64/EM64T";
-/// the convention in tlsdesc.S's header): the static and the dynamic descriptor function return the
-/// offset from the thread pointer in `%rax` and change no other general register, no xmm register,
-/// neither MXCSR nor the x87 control word, with the stack 16-byte aligned or off by 8 at the call;
-/// the dynamic one under a resolver that changes all of them.
+/// the convention in tlsdesc.S's header): the static, dynamic, and on-demand slow-path descriptor
+/// functions return the offset from the thread pointer in `%rax` and change no other general
+/// register, no xmm/ymm/zmm/opmask register, neither MXCSR nor the x87 control word, with the
+/// stack 16-byte aligned or off by 8 at the call, under resolvers that clobber all of them.
 #[test]
 fn tlsdesc_functions_keep_every_register_but_rax() {
     if skip_note::missing("cc") {
@@ -1113,4 +1113,184 @@ fn ld_so_tlsdesc_entries_begin_with_endbr64() {
     for (name, got) in elf_func_prologues(&libc_bytes, "niji_machine_ld_tlsdesc_") {
         assert_eq!(got, ENDBR64, "{name} in libc.so.6 must begin with endbr64, got {got:02x?}");
     }
+}
+
+/// Shared library compiled with `-mtls-dialect=gnu2` whose global-dynamic TLS block is allocated
+/// on demand on first access in each thread via `niji_machine_ld_tlsdesc_ondemand` ->
+/// `niji_machine_ld_tlsdesc_dynamic`.
+const LIB_DESC_ONDEMAND: &str = r"#include <stdint.h>
+__thread uint64_t ondemand_v[4] = {
+  0x1122334455667788ULL, 0x2233445566778899ULL,
+  0x33445566778899aaULL, 0x445566778899aabbULL,
+};
+uint64_t *ondemand_get(void) { return ondemand_v; }
+";
+
+/// Calls `fn()` while holding distinct non-zero 256-bit patterns in `ymm0..ymm15` (pure AVX1) and
+/// returns `fn()`'s result, writing the post-call `ymm0..ymm15` bytes into `out`.
+const YMM_CALL_WRAPPER_S: &str = r#"	.text
+	.globl call_keeping_ymm
+	.type call_keeping_ymm, @function
+	.p2align 4
+call_keeping_ymm:
+	endbr64
+	pushq %rbp
+	movq %rsp, %rbp
+	pushq %rbx
+	subq $8, %rsp
+	movq %rdx, %rbx
+	vmovdqu 0(%rsi), %ymm0
+	vmovdqu 32(%rsi), %ymm1
+	vmovdqu 64(%rsi), %ymm2
+	vmovdqu 96(%rsi), %ymm3
+	vmovdqu 128(%rsi), %ymm4
+	vmovdqu 160(%rsi), %ymm5
+	vmovdqu 192(%rsi), %ymm6
+	vmovdqu 224(%rsi), %ymm7
+	vmovdqu 256(%rsi), %ymm8
+	vmovdqu 288(%rsi), %ymm9
+	vmovdqu 320(%rsi), %ymm10
+	vmovdqu 352(%rsi), %ymm11
+	vmovdqu 384(%rsi), %ymm12
+	vmovdqu 416(%rsi), %ymm13
+	vmovdqu 448(%rsi), %ymm14
+	vmovdqu 480(%rsi), %ymm15
+	call *%rdi
+	vmovdqu %ymm0, 0(%rbx)
+	vmovdqu %ymm1, 32(%rbx)
+	vmovdqu %ymm2, 64(%rbx)
+	vmovdqu %ymm3, 96(%rbx)
+	vmovdqu %ymm4, 128(%rbx)
+	vmovdqu %ymm5, 160(%rbx)
+	vmovdqu %ymm6, 192(%rbx)
+	vmovdqu %ymm7, 224(%rbx)
+	vmovdqu %ymm8, 256(%rbx)
+	vmovdqu %ymm9, 288(%rbx)
+	vmovdqu %ymm10, 320(%rbx)
+	vmovdqu %ymm11, 352(%rbx)
+	vmovdqu %ymm12, 384(%rbx)
+	vmovdqu %ymm13, 416(%rbx)
+	vmovdqu %ymm14, 448(%rbx)
+	vmovdqu %ymm15, 480(%rbx)
+	vzeroupper
+	addq $8, %rsp
+	popq %rbx
+	popq %rbp
+	ret
+	.size call_keeping_ymm, .-call_keeping_ymm
+	.section .note.GNU-stack,"",@progbits
+"#;
+
+const PROG_DESC_ONDEMAND_YMM: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+extern uint64_t *call_keeping_ymm(uint64_t *(*fn)(void), const void *in, void *out);
+
+static uint64_t *(*get_fn)(void);
+static int has_avx;
+
+static int detect_avx(void) {
+  uint32_t eax, ebx, ecx, edx;
+  __asm__ volatile("cpuid" : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) : "a"(1), "c"(0));
+  if ((ecx & ((1u << 27) | (1u << 28))) != ((1u << 27) | (1u << 28))) return 0;
+  __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+  return (eax & 0x6u) == 0x6u;
+}
+
+static int check_thread(uint64_t tag) {
+  unsigned char in[16][32], out[16][32];
+  for (int i = 0; i < 16; i++) {
+    for (int j = 0; j < 32; j++) {
+      in[i][j] = (unsigned char)((i * 19 + j * 7 + (int)tag + 1) | 1);
+    }
+  }
+  uint64_t *p1;
+  if (has_avx) {
+    memset(out, 0, sizeof out);
+    p1 = call_keeping_ymm(get_fn, in, out);
+    if (memcmp(in, out, sizeof in) != 0) return 1;
+  } else {
+    p1 = get_fn();
+  }
+  if (p1[0] != 0x1122334455667788ULL || p1[3] != 0x445566778899aabbULL) return 2;
+  p1[0] = tag;
+
+  uint64_t *p2;
+  if (has_avx) {
+    memset(out, 0, sizeof out);
+    p2 = call_keeping_ymm(get_fn, in, out);
+    if (memcmp(in, out, sizeof in) != 0) return 3;
+  } else {
+    p2 = get_fn();
+  }
+  if (p2 != p1 || p2[0] != tag) return 4;
+  return 0;
+}
+
+static void *worker(void *arg) {
+  return (void *)(intptr_t)check_thread((uint64_t)(uintptr_t)arg);
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 10;
+  has_avx = detect_avx();
+  void *h = dlopen(argv[1], RTLD_NOW);
+  if (!h) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 11; }
+  get_fn = (uint64_t *(*)(void))dlsym(h, "ondemand_get");
+  if (!get_fn) return 12;
+  int r = check_thread(0xaa01);
+  if (r) return 20 + r;
+  pthread_t t;
+  void *wr = 0;
+  if (pthread_create(&t, 0, worker, (void *)0xbb02) || pthread_join(t, &wr)) return 30;
+  if (wr) return 40 + (int)(intptr_t)wr;
+  if (dlclose(h)) return 50;
+  puts("tlsdesc ondemand ymm: ok");
+  return 0;
+}
+"#;
+
+/// s22_6_c_4, s27_3_c_0 (no spec clause for AVX register preservation across TLSDESC): accessing
+/// an on-demand `-mtls-dialect=gnu2` TLS block under libniji's `ld.so` on both the main thread and
+/// a worker thread preserves `ymm0..ymm15` across both the first slow-path allocation and later
+/// fast-path accesses.
+#[test]
+fn tlsdesc_ondemand_under_ldso_preserves_ymm_across_first_access() {
+    if skip_note::missing("cc") || skip_note::missing("readelf") {
+        skip_note::skipped("skipped: no C compiler or readelf; on-demand TLSDESC YMM preservation not checked");
+        return;
+    }
+    let own = Scratch::new("niji-tlsdesc-ondemand-ymm");
+    let (ld, libc) = products::niji_link_script(&own.0);
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let libc = libc.to_str().unwrap();
+
+    std::fs::write(own.0.join("libdesc.c"), LIB_DESC_ONDEMAND).unwrap();
+    let lib = own.0.join("libdesc_ondemand.so");
+    cc(&own.0, &[
+        "-O1", "-fPIC", "-shared", "-mtls-dialect=gnu2", "libdesc.c",
+        "-o", lib.to_str().unwrap(), "-nodefaultlibs", libc, "-lgcc",
+    ]);
+    let rels = String::from_utf8_lossy(
+        &Command::new("readelf").arg("-rW").arg(&lib).output().expect("readelf").stdout,
+    ).into_owned();
+    assert!(rels.contains("R_X86_64_TLSDESC"), "libdesc_ondemand.so must use R_X86_64_TLSDESC:\n{rels}");
+
+    std::fs::write(own.0.join("ymm_wrap.S"), YMM_CALL_WRAPPER_S).unwrap();
+    std::fs::write(own.0.join("prog.c"), PROG_DESC_ONDEMAND_YMM).unwrap();
+    let exe = own.0.join("prog");
+    cc(&own.0, &[
+        "-O1", "prog.c", "ymm_wrap.S", "-o", exe.to_str().unwrap(),
+        "-nodefaultlibs", &interp, libc, "-lgcc",
+    ]);
+
+    let o = Command::new(&exe).arg(&lib).output().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(0), "on libniji: stdout={out} stderr={err}");
+    assert!(out.contains("tlsdesc ondemand ymm: ok"), "unexpected stdout: {out}");
 }

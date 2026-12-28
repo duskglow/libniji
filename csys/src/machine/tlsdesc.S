@@ -20,11 +20,63 @@
  * word points at a record whose first word is the resolver, an `extern "C" fn(record) -> address`
  * that returns the variable's absolute address in the calling thread; what follows its first word
  * is the resolver's own. The trampoline saves the caller-saved general registers (rcx, rdx, rsi,
- * rdi, r8-r11) and the x87/SSE state (FXSAVE: x87, MXCSR, xmm0-15) in a 64-byte aligned frame,
- * calls the resolver with the record, subtracts %fs:0 and restores; it has no branch. The
- * resolver is baseline x86-64 code (SSE2, no AVX instruction), so the upper halves of the ymm/zmm
- * registers, zmm16-31 and the mask registers pass through it unchanged; FXSAVE covers everything
- * such code can change. */
+ * rdi, r8-r11) and the full vector state (XSAVE of x87, SSE, AVX and AVX-512 components 0-2 and
+ * 5-7, falling back to FXSAVE when OSXSAVE is disabled) in a 64-byte aligned frame whose
+ * component mask and size are cached once by niji_ld_tlsdesc_xsave_init. It calls the resolver
+ * with the record, subtracts %fs:0 and restores every saved register before returning. */
+
+	.section .bss.niji_ld_tlsdesc_xsave,"aw",@nobits
+	.p2align 3
+	.type niji_ld_tlsdesc_xsave_mask, @object
+	.size niji_ld_tlsdesc_xsave_mask, 4
+niji_ld_tlsdesc_xsave_mask:
+	.long 0
+	.type niji_ld_tlsdesc_xsave_size, @object
+	.size niji_ld_tlsdesc_xsave_size, 4
+niji_ld_tlsdesc_xsave_size:
+	.long 0
+
+	.section .text.niji_ld_tlsdesc_xsave_init,"ax",@progbits
+	.type niji_ld_tlsdesc_xsave_init, @function
+	.p2align 4
+niji_ld_tlsdesc_xsave_init:
+	.cfi_startproc
+	endbr64
+	pushq %rbx
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbx, -16
+	xorl %r8d, %r8d			/* XSAVE component mask (0: FXSAVE) */
+	movl $512, %r9d			/* FXSAVE area size */
+	movl $1, %eax
+	cpuid
+	btl $27, %ecx			/* OSXSAVE */
+	jnc 2f
+	xorl %ecx, %ecx
+	xgetbv
+	andl $0xe7, %eax		/* x87, SSE, AVX, opmask, ZMM_Hi256, Hi16_ZMM */
+	movl %eax, %r8d
+	movl $576, %r9d			/* legacy area and XSAVE header */
+	movl $2, %esi
+1:	btl %esi, %r8d
+	jnc 3f
+	movl $0xd, %eax
+	movl %esi, %ecx
+	cpuid				/* eax = component size, ebx = component offset */
+	addl %ebx, %eax
+	cmpl %r9d, %eax
+	cmoval %eax, %r9d
+3:	incl %esi
+	cmpl $8, %esi
+	jb 1b
+	addl $63, %r9d			/* 64-byte aligned save area */
+	andl $-64, %r9d
+2:	movl %r8d, niji_ld_tlsdesc_xsave_mask(%rip)
+	movl %r9d, niji_ld_tlsdesc_xsave_size(%rip)
+	popq %rbx
+	.cfi_def_cfa_offset 8
+	ret
+	.cfi_endproc
+	.size niji_ld_tlsdesc_xsave_init, .-niji_ld_tlsdesc_xsave_init
 
 	.section .text.niji_machine_ld_tlsdesc_static,"ax",@progbits
 	.globl niji_machine_ld_tlsdesc_static
@@ -39,9 +91,6 @@ niji_machine_ld_tlsdesc_static:
 	.cfi_endproc
 	.size niji_machine_ld_tlsdesc_static, .-niji_machine_ld_tlsdesc_static
 
-/* The frame: 8 saved general registers (64 bytes), then the 512-byte FXSAVE area (16-aligned). */
-#define TLSDESC_FRAME (64 + 512)
-
 	.section .text.niji_machine_ld_tlsdesc_dynamic,"ax",@progbits
 	.globl niji_machine_ld_tlsdesc_dynamic
 	.hidden niji_machine_ld_tlsdesc_dynamic
@@ -55,33 +104,70 @@ niji_machine_ld_tlsdesc_dynamic:
 	.cfi_offset %rbp, -16
 	movq %rsp, %rbp
 	.cfi_def_cfa_register %rbp
-	subq $TLSDESC_FRAME, %rsp
+	pushq %rbx
+	.cfi_offset %rbx, -24
+	pushq %r12
+	.cfi_offset %r12, -32
+	pushq %rcx
+	pushq %rdx
+	pushq %rsi
+	pushq %rdi
+	pushq %r8
+	pushq %r9
+	pushq %r10
+	pushq %r11
+	movq 8(%rax), %rbx
+	/* r11d = cached save-area size, r12d = cached XSAVE component mask (0: FXSAVE). */
+	movl niji_ld_tlsdesc_xsave_size(%rip), %r11d
+	testl %r11d, %r11d
+	jnz 2f
+	andq $-16, %rsp
+	call niji_ld_tlsdesc_xsave_init
+	movl niji_ld_tlsdesc_xsave_size(%rip), %r11d
+2:	movl niji_ld_tlsdesc_xsave_mask(%rip), %r12d
+	subq %r11, %rsp
 	andq $-64, %rsp
-	movq %rcx, 0(%rsp)
-	movq %rdx, 8(%rsp)
-	movq %rsi, 16(%rsp)
-	movq %rdi, 24(%rsp)
-	movq %r8, 32(%rsp)
-	movq %r9, 40(%rsp)
-	movq %r10, 48(%rsp)
-	movq %r11, 56(%rsp)
-	fxsave64 64(%rsp)
-	movq 8(%rax), %rdi
+	testl %r12d, %r12d
+	jz 4f
+	xorl %eax, %eax			/* XRSTOR needs the header's reserved words zero */
+	movq %rax, 512(%rsp)
+	movq %rax, 520(%rsp)
+	movq %rax, 528(%rsp)
+	movq %rax, 536(%rsp)
+	movq %rax, 544(%rsp)
+	movq %rax, 552(%rsp)
+	movq %rax, 560(%rsp)
+	movq %rax, 568(%rsp)
+	movl %r12d, %eax
+	xorl %edx, %edx
+	xsave64 (%rsp)
+	jmp 5f
+4:	fxsave64 (%rsp)
+5:	movq %rbx, %rdi
 	call *(%rdi)
 	subq %fs:0, %rax
-	fxrstor64 64(%rsp)
-	movq 0(%rsp), %rcx
-	movq 8(%rsp), %rdx
-	movq 16(%rsp), %rsi
-	movq 24(%rsp), %rdi
-	movq 32(%rsp), %r8
-	movq 40(%rsp), %r9
-	movq 48(%rsp), %r10
-	movq 56(%rsp), %r11
-	movq %rbp, %rsp
-	.cfi_def_cfa_register %rsp
+	testl %r12d, %r12d
+	jz 6f
+	movq %rax, %rbx
+	movl %r12d, %eax
+	xorl %edx, %edx
+	xrstor64 (%rsp)
+	movq %rbx, %rax
+	jmp 7f
+6:	fxrstor64 (%rsp)
+7:	leaq -80(%rbp), %rsp
+	popq %r11
+	popq %r10
+	popq %r9
+	popq %r8
+	popq %rdi
+	popq %rsi
+	popq %rdx
+	popq %rcx
+	popq %r12
+	popq %rbx
 	popq %rbp
-	.cfi_def_cfa_offset 8
+	.cfi_def_cfa %rsp, 8
 	ret
 	.cfi_endproc
 	.size niji_machine_ld_tlsdesc_dynamic, .-niji_machine_ld_tlsdesc_dynamic
