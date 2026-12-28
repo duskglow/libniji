@@ -9,7 +9,7 @@
 #include <features.h>
 /* The levels before POSIX.1-2001 without the default extensions show the whole of <time.h> here; the others only the
    names this header owns. */
-#if !__NIJI_MISC && __NIJI_POSIX < 200112
+#if !__NIJI_MISC && __NIJI_POSIX < 200112 && !defined __USE_XOPEN2K
 # include <time.h>
 #endif
 

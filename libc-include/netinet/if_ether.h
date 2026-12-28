@@ -40,15 +40,9 @@ typedef union pthread_attr_t pthread_attr_t;
 # endif
 #endif
 #if 1
-# define ETH_ALEN 6
-# define ETH_DATA_LEN 1500
-# define ETH_FCS_LEN 4
-# define ETH_FRAME_LEN 1514
-# define ETH_HLEN 14
 # ifndef ETH_MAX_MTU
 #  define ETH_MAX_MTU 65535U
 # endif
-# define ETH_MIN_MTU 68
 # ifndef ETH_P_1588
 #  define ETH_P_1588 35063
 # endif
@@ -352,8 +346,6 @@ typedef union pthread_attr_t pthread_attr_t;
 # ifndef ETH_P_XDSA
 #  define ETH_P_XDSA 248
 # endif
-# define ETH_TLEN 2
-# define ETH_ZLEN 60
 #endif
 
 /* The Ethernet group address of an IPv4 multicast address (RFC 1112 section 6.4): 01:00:5e, then the address's low
