@@ -56,6 +56,7 @@ use crate::cap::Alloc;
 
 mod large;
 mod maint;
+mod thp;
 pub use large::LARGE_AGE;
 
 /// Memory for the heap: page-granular mappings, never `brk` (D-3.7), and the calling thread's
@@ -97,6 +98,9 @@ pub trait Pages {
     /// zeros). Advice, best effort: a kernel without transparent huge pages refuses it and
     /// nothing changes. Required, so a wrapping source cannot drop it silently.
     fn no_huge(&self, addr: usize, len: usize);
+    /// Allow transparent huge pages in `[addr, addr + len)` (`MADV_HUGEPAGE`): a 2 MiB-aligned
+    /// group of dense slabs. Advice, best effort; required, so a wrapping source cannot drop it.
+    fn huge(&self, addr: usize, len: usize);
     /// The metadata words at `addr` (inside a mapping the heap made and never hands out).
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64];
     /// The shard serving the calling thread: its NUMA node when that is known cheaply (D-3.12).
@@ -1591,55 +1595,6 @@ impl Heap {
         })
     }
 
-    /// Give the empty slab `s` (no live block, nothing pending) back to its home shard.
-    fn release_slab<S: Sys, P: Pages>(&self, sys: &S, pages: &P, s: u64) {
-        let r = self.record(pages, s);
-        let head = r.head[R_HEAD].load(Relaxed);
-        // No live block and nothing pending: the only set local bits are the tail bits `adopt`
-        // wrote. Clearing them keeps an unowned slab's bitmap all zero (D-3.15).
-        if let Some(c) = rec_class(head) {
-            let n = blocks(c);
-            if !n.is_multiple_of(64) {
-                r.local[n / 64].store(0, Relaxed);
-            }
-        }
-        let home = rec_shard(head) % SHARDS;
-        let sh = &self.shards[home];
-        let _g = sh.lock.lock(sys);
-        r.head[R_OWNER].store(0, Release);
-        r.head[R_LINKS].store(0, Relaxed);
-        r.head[R_DESC].store(0, Release);
-        r.head[R_HEAD].store((w64(home) << 8) | (sh.empty.load(Relaxed) << 32), Release);
-        sh.empty.store(s + 1, Relaxed);
-        let held = sh.empties.fetch_add(1, Relaxed) + 1;
-        let keep = self.keep_empty();
-        if held > keep {
-            self.discard_past(pages, sh, keep);
-        }
-    }
-
-    /// Give back the pages of the empty slab at position `keep` of `sh`'s list (its lock held)
-    /// unless a release or a trim did already (D-3.33). The list is last in, first out, so that
-    /// slab is the one emptied longest ago of those still resident: each release past `keep`
-    /// discards the slab it moves to position `keep`, so every slab further down is discarded
-    /// already, and `take_held` hands out the resident ones first. Runs only when a whole slab
-    /// empties, never on the malloc and free fast paths; the walk is `keep` links through slab
-    /// records (segment metadata, resident).
-    #[cold]
-    #[inline(never)]
-    fn discard_past<P: Pages>(&self, pages: &P, sh: &Shard, keep: usize) {
-        let mut s = sh.empty.load(Relaxed);
-        for _ in 0..keep {
-            let Some(slab) = s.checked_sub(1) else { return };
-            s = rec_next(self.record(pages, slab).head[R_HEAD].load(Relaxed));
-        }
-        let Some(slab) = s.checked_sub(1) else { return };
-        let was = self.record(pages, slab).head[R_HEAD].fetch_or(DISCARDED, Relaxed);
-        if was & DISCARDED == 0 {
-            pages.discard(self.slab_base(pages, slab), SLAB);
-        }
-    }
-
     // ------------------------------------------------------------------------- caches
 
     fn cache_addr<P: Pages>(&self, pages: &P, id: u64) -> usize {
@@ -2265,12 +2220,17 @@ impl Heap {
 
     #[cold]
     #[inline(never)]
-    fn grow_in_place<P: Pages>(&self, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
+    fn grow_in_place<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
         if k.aux(c, AK_PARTIAL) & LINK_MASK == 0 || !self.reuse_partial(pages, k, c, s) {
+            let step = 64 * CLASSES[c];
+            let new_front = (end + 1) * step;
             let bits = &self.head_of(pages, s)[R_BITS];
-            bits.store(with_front(bits.load(Relaxed), (end + 1) * 64 * CLASSES[c]), Release);
+            bits.store(with_front(bits.load(Relaxed), new_front), Release);
             k.set_cur_end(c, s + 1, end + 1);
             k.set_class(c, HK_FREE, k.class(c, HK_FREE) | 1u64 << ((end >> GROUP_SHIFT) & 63));
+            if new_front >= thp::DENSE_FRONT && (end == 1 || end * step < thp::DENSE_FRONT) {
+                self.promote_slab(sys, pages, s);
+            }
         }
     }
 
@@ -2297,14 +2257,18 @@ impl Heap {
         if c >= NCLASSES {
             return None;
         }
-        if let Some(s) = k.cur(c).checked_sub(1) {
+        let prev = k.cur(c).checked_sub(1);
+        if let Some(s) = prev {
             let end = k.end(c);
             if end < blocks(c).div_ceil(64) {
-                self.grow_in_place(pages, k, c, s, end);
+                self.grow_in_place(sys, pages, k, c, s, end);
                 return Some(());
             }
         }
         Self::retire_current(pages, k, c);
+        if let Some(s) = prev && blocks(c) <= 64 {
+            self.promote_slab(sys, pages, s);
+        }
         if k.w[C_PENDING].load(Acquire) != 0 {
             self.collect(sys, pages, k);
         }
@@ -2327,6 +2291,9 @@ impl Heap {
         let head = Self::slab_line(pages, base, i)?;
         Self::adopt_at(pages, k, c, base, head);
         Self::make_current_at(k, c, s, i, base | (seg + 1), head);
+        if i >= thp::THP_FIRST && k.end(c) > 1 {
+            self.promote_at(sys, pages, base, i);
+        }
         Some(())
     }
 

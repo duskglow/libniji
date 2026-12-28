@@ -147,6 +147,9 @@ impl Pages for KernelPages<'_> {
         // D-3.36: advice; `EINVAL` without transparent huge pages leaves the range as it was.
         let _ = raw::madvise(addr, len, i32::try_from(niji_kernel::uapi::MADV_NOHUGEPAGE).unwrap_or(0));
     }
+    fn huge(&self, addr: usize, len: usize) {
+        let _ = raw::madvise(addr, len, i32::try_from(niji_kernel::uapi::MADV_HUGEPAGE).unwrap_or(0));
+    }
     // Out of line: the one entry every node read of the heap passes (`OwnPages`
     // calls it too); the hot-text tracer answers it from its virtual topology
     // (tools/hottext/trace_gdb.py), since the rseq area's `node_id` has no entry of its own.
@@ -1821,6 +1824,9 @@ impl<'id> Pages for OwnPages<'id> {
     fn no_huge(&self, addr: usize, len: usize) {
         self.0.no_huge(addr, len);
     }
+    fn huge(&self, addr: usize, len: usize) {
+        self.0.huge(addr, len);
+    }
     #[inline(always)]
     fn shard(&self) -> usize {
         self.0.shard()
@@ -1902,6 +1908,9 @@ mod foreign {
         }
         fn no_huge(&self, addr: usize, len: usize) {
             self.1.no_huge(addr, len);
+        }
+        fn huge(&self, addr: usize, len: usize) {
+            self.1.huge(addr, len);
         }
         #[inline(always)]
         fn shard(&self) -> usize {

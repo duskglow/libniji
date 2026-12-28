@@ -260,6 +260,7 @@ pub const MPOL_F_ADDR: u32 = 2;
 /// `MPOL_F_MEMS_ALLOWED` (`get_mempolicy`): return the nodes the process may allocate on.
 pub const MPOL_F_MEMS_ALLOWED: u32 = 4;
 pub const MADV_FREE: u32 = 8;
+pub const MADV_HUGEPAGE: u32 = 14;
 pub const MADV_NOHUGEPAGE: u32 = 15;
 pub const MADV_DONTDUMP: u32 = 16;
 pub const MADV_WIPEONFORK: u32 = 18;

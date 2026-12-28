@@ -44,6 +44,10 @@ struct FakePages {
     undumped: RefCell<Vec<(usize, usize)>>,
     /// Every range advised against transparent huge pages (D-3.36), in order.
     no_huge: RefCell<Vec<(usize, usize)>>,
+    /// Every range advised for transparent huge pages, in order.
+    huge: RefCell<Vec<(usize, usize)>>,
+    /// Ordered THP advice and discard events (for checking demotion strictly before discard).
+    thp_events: RefCell<Vec<ThpEvent>>,
     /// The shard the "calling thread" is on.
     shard: Cell<usize>,
     /// How often the heap read the calling thread's node (`Pages::shard`).
@@ -61,6 +65,13 @@ struct FakePages {
     hook: RefCell<Option<Hook>>,
     /// Where [`FakePages::hook`] runs (`RemotePinned` unless a test says otherwise).
     hook_at: Cell<RacePoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThpEvent {
+    Huge(usize, usize),
+    NoHuge(usize, usize),
+    Discard(usize, usize),
 }
 
 type Hook = Box<dyn FnOnce(&FakePages)>;
@@ -107,6 +118,8 @@ impl FakePages {
             wiped: RefCell::new(Vec::new()),
             undumped: RefCell::new(Vec::new()),
             no_huge: RefCell::new(Vec::new()),
+            huge: RefCell::new(Vec::new()),
+            thp_events: RefCell::new(Vec::new()),
             shard: Cell::new(0),
             shard_reads: Cell::new(0),
             nodes: Cell::new(2),
@@ -186,6 +199,7 @@ impl Pages for FakePages {
         let (base, m) = self.mapping_of(addr);
         assert!(addr + len <= base + m.len, "discard inside one mapping");
         *self.discarded.borrow_mut() += len;
+        self.thp_events.borrow_mut().push(ThpEvent::Discard(addr, len));
     }
     fn remap(&self, addr: usize, old_len: usize, new_len: usize) -> Option<usize> {
         let m = *self.maps.borrow().get(&addr).unwrap();
@@ -209,6 +223,13 @@ impl Pages for FakePages {
         let (base, m) = self.mapping_of(addr);
         assert!(len > 0 && addr + len <= base + m.len, "advice inside one mapping");
         self.no_huge.borrow_mut().push((addr, len));
+        self.thp_events.borrow_mut().push(ThpEvent::NoHuge(addr, len));
+    }
+    fn huge(&self, addr: usize, len: usize) {
+        let (base, m) = self.mapping_of(addr);
+        assert!(len > 0 && addr + len <= base + m.len, "advice inside one mapping");
+        self.huge.borrow_mut().push((addr, len));
+        self.thp_events.borrow_mut().push(ThpEvent::Huge(addr, len));
     }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
         let (base, m) = self.mapping_of(addr);
@@ -536,9 +557,7 @@ fn every_segment_byte_is_advised_against_huge_pages() {
 
 /// The real page source with a cache word of its own: the heap's segments in this (host C
 /// library) process, mapped and advised as libniji's are.
-struct RealPages<'a, 'id>(&'a niji_boundary::heap::KernelPages<'id>);
-
-static REAL_SLOT: AtomicUsize = AtomicUsize::new(0);
+struct RealPages<'a, 'id>(&'a niji_boundary::heap::KernelPages<'id>, AtomicUsize);
 
 impl Pages for RealPages<'_, '_> {
     type General = Self;
@@ -569,6 +588,9 @@ impl Pages for RealPages<'_, '_> {
     fn no_huge(&self, addr: usize, len: usize) {
         self.0.no_huge(addr, len);
     }
+    fn huge(&self, addr: usize, len: usize) {
+        self.0.huge(addr, len);
+    }
     fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
         self.0.words(addr, n)
     }
@@ -576,7 +598,7 @@ impl Pages for RealPages<'_, '_> {
         1
     }
     fn cache_slot(&self) -> Option<&AtomicUsize> {
-        Some(&REAL_SLOT)
+        Some(&self.1)
     }
 }
 
@@ -601,33 +623,298 @@ fn vm_flags_at(addr: usize) -> Option<String> {
 #[test]
 fn a_new_segment_carries_no_huge_pages_in_its_vm_flags() {
     // Trace: D-3.36 (no spec clause: footprint). The kernel's own record, on any host whatever its
-    // transparent huge page setting: every segment mapping, the first reservation's, its growth
-    // in place and a later segment, shows `nh` in `VmFlags`. Under THP
-    // `always` an unadvised segment backs its first touched page with a 2 MiB huge page.
+    // transparent huge page setting: sparse start-up allocations, unpromotable metadata-window
+    // slabs and incomplete 2 MiB groups carry `nh` (not `hg`) in `VmFlags`; full dense 2 MiB slab
+    // groups promote to `hg` (not `nh`); freeing and trimming demotes every group back to `nh`.
     if !std::path::Path::new("/sys/kernel/mm/transparent_hugepage").exists() {
         eprintln!("skipped: this kernel has no transparent huge pages, so MADV_NOHUGEPAGE is refused and no mapping shows nh");
         return;
     }
+    const SLAB: usize = 1 << 18;
+    const HUGE: usize = 2 << 20;
+    let has_flag = |flags: &str, name: &str| flags.split_whitespace().any(|f| f == name);
+    let a = niji_rt::cap::Alloc::assume();
     niji_boundary::heap::KernelPages::with(|kp| {
-        let real = RealPages(kp);
+        // 1. Sparse start-up allocations across 16 classes stay `nh` everywhere.
+        let sparse_real = RealPages(kp, AtomicUsize::new(0));
+        let sparse_heap = Heap::new();
+        let mut sparse = Vec::new();
+        for &sz in &CLASSES[..16] {
+            sparse.push(sparse_heap.alloc(a, &CSys, &sparse_real, sz, ALIGN).unwrap().addr);
+        }
+        for &b in &sparse {
+            let flags = vm_flags_at(b).unwrap();
+            assert!(has_flag(&flags, "nh") && !has_flag(&flags, "hg"), "sparse block {b:#x}: expected nh without hg, got VmFlags {flags}");
+        }
+        for b in sparse {
+            sparse_heap.free(&CSys, &sparse_real, b).unwrap();
+        }
+
+        // 2. Dense growth across 2+ segments promotes full 2 MiB groups to `hg` while keeping
+        //    metadata-window slabs (`0..7`) and incomplete trailing groups at `nh`.
+        let real = RealPages(kp, AtomicUsize::new(0));
         let heap = Heap::new();
         let mut blocks = Vec::new();
         for _ in 0..20 * 1024 {
-            blocks.push(heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &real, 1024, ALIGN).unwrap().addr);
+            blocks.push(heap.alloc(a, &CSys, &real, 1024, ALIGN).unwrap().addr);
         }
         let mut seen = std::collections::BTreeSet::new();
-        for &b in blocks.iter().step_by(256) {
-            let flags = vm_flags_at(b);
-            assert!(flags.is_some(), "block {b:#x} is in a mapping");
-            let flags = flags.unwrap();
-            assert!(flags.split_whitespace().any(|f| f == "nh"), "block {b:#x}: segment mapping without nh: VmFlags {flags}");
-            seen.insert(b >> SEG.trailing_zeros());
+        let mut slabs = std::collections::BTreeSet::new();
+        let mut group_counts: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        for &b in &blocks {
+            let slab = b & !(SLAB - 1);
+            if slabs.insert(slab) {
+                let seg = slab & !(SEG - 1);
+                seen.insert(seg);
+                let off = slab - seg;
+                if off >= HUGE {
+                    *group_counts.entry((seg, (off - HUGE) / HUGE)).or_insert(0) += 1;
+                }
+            }
         }
         assert!(seen.len() >= 2, "a later segment was checked too: {seen:x?}");
+        let full_groups = group_counts.values().filter(|&&n| n == 8).count();
+        assert!(full_groups >= 7, "expected at least 7 full 2 MiB groups, got {full_groups}");
+        for &slab in &slabs {
+            let seg = slab & !(SEG - 1);
+            let off = slab - seg;
+            let flags = vm_flags_at(slab).unwrap();
+            let dense_group = off >= HUGE && group_counts.get(&(seg, (off - HUGE) / HUGE)) == Some(&8);
+            if dense_group {
+                assert!(has_flag(&flags, "hg") && !has_flag(&flags, "nh"), "dense slab {slab:#x}: expected hg without nh, got VmFlags {flags}");
+            } else {
+                assert!(has_flag(&flags, "nh") && !has_flag(&flags, "hg"), "unpromoted slab {slab:#x}: expected nh without hg, got VmFlags {flags}");
+            }
+        }
+
+        // 3. Freeing all blocks and trimming demotes every promoted group back to `nh`.
         for b in blocks {
             heap.free(&CSys, &real, b).unwrap();
         }
+        heap.trim(&CSys, &real);
+        for &slab in &slabs {
+            let flags = vm_flags_at(slab).unwrap();
+            assert!(has_flag(&flags, "nh") && !has_flag(&flags, "hg"), "trimmed slab {slab:#x}: expected nh without hg, got VmFlags {flags}");
+        }
     });
+}
+
+#[test]
+fn sparse_and_startup_allocations_never_promote_huge_pages() {
+    // no spec clause (footprint: bare, start-up, and sparse allocations never promote THP).
+    const HUGE: usize = 2 << 20;
+    let a = niji_rt::cap::Alloc::assume();
+
+    // 1. Bare single allocation.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let b = heap.alloc(a, &CSys, &pages, 16, ALIGN).unwrap().addr;
+    assert!(pages.huge.borrow().is_empty(), "bare allocation must not promote");
+    heap.free(&CSys, &pages, b).unwrap();
+
+    // 2. Sixteen distinct small classes (start-up shape, covering slabs 0..16 sparsely).
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let startup: Vec<usize> = CLASSES[..16].iter().map(|&sz| heap.alloc(a, &CSys, &pages, sz, ALIGN).unwrap().addr).collect();
+    assert!(pages.huge.borrow().is_empty(), "start-up classes must not promote");
+    for p in startup {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 3. Single-word classes (4 KiB..64 KiB): 14 classes spanning slabs 0..14 with 1 block each,
+    //    plus a dense 1 KiB slab 14 that triggers a group-0 scan; sparse single-word slabs 7..14
+    //    must reject promotion despite having a full-slab R_BITS frontier.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let mut mixed: Vec<usize> = CLASSES[39..53].iter().map(|&sz| heap.alloc(a, &CSys, &pages, sz, ALIGN).unwrap().addr).collect();
+    for _ in 0..256 {
+        mixed.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    assert!(pages.huge.borrow().is_empty(), "sparse single-word slabs must not promote");
+    for p in mixed {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 4. Seven full slabs in group 0 plus an eighth slab below the 75% density threshold.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let mut blocks: Vec<usize> = (0..14 * 256).map(|_| heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr).collect();
+    // 128 blocks in slab 14 opens words 0 and 1 (128 KiB = 50% < 75%): still no promotion.
+    for _ in 0..128 {
+        blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    assert!(pages.huge.borrow().is_empty(), "50%-opened eighth slab must not promote yet");
+    // The 129th block opens word 2 (192 KiB = 75%): group 0 now promotes once.
+    blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    let seg0 = blocks[0] & !(SEG - 1);
+    assert_eq!(*pages.huge.borrow(), [(seg0 + HUGE, HUGE)], "group 0 promotes exactly at 75% frontier");
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+}
+
+#[test]
+fn dense_slab_groups_promote_demote_before_discard_and_repromote() {
+    // no spec clause (footprint: dense 2 MiB slab groups promote once, demote strictly before
+    // discard in release_slab and trim, and re-promote cleanly without double-promoting).
+    const SLAB: usize = 1 << 18;
+    const HUGE: usize = 2 << 20;
+    let a = niji_rt::cap::Alloc::assume();
+
+    // 1. Promotion, demotion strictly before discard via release_slab (keep_empty = 0), no
+    //    redundant demotion on a second slab discard, and clean re-promotion after discard.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    heap.set_keep_empty(0);
+    let mut blocks: Vec<usize> = (0..16 * 256).map(|_| heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr).collect();
+    let seg0 = blocks[0] & !(SEG - 1);
+    let group0 = seg0 + HUGE;
+    assert_eq!(group0 % HUGE, 0);
+    assert_eq!(*pages.huge.borrow(), [(group0, HUGE)], "only aligned 2 MiB group 0 promotes, once");
+
+    let slab7 = group0;
+    let slab8 = group0 + SLAB;
+    pages.thp_events.borrow_mut().clear();
+    blocks.retain(|&p| {
+        if (p & !(SLAB - 1)) == slab7 {
+            heap.free(&CSys, &pages, p).unwrap();
+            false
+        } else {
+            true
+        }
+    });
+    assert_eq!(
+        *pages.thp_events.borrow(),
+        [ThpEvent::NoHuge(group0, HUGE), ThpEvent::Discard(slab7, SLAB)],
+        "release_slab must demote the 2 MiB group strictly before discarding slab 7"
+    );
+
+    pages.thp_events.borrow_mut().clear();
+    blocks.retain(|&p| {
+        if (p & !(SLAB - 1)) == slab8 {
+            heap.free(&CSys, &pages, p).unwrap();
+            false
+        } else {
+            true
+        }
+    });
+    assert_eq!(
+        *pages.thp_events.borrow(),
+        [ThpEvent::Discard(slab8, SLAB)],
+        "discarding a second slab in an already-demoted group must not emit a duplicate NoHuge"
+    );
+
+    // Re-allocating pops slab 8 then slab 7 (both discarded, frontiers reset to 0).
+    pages.thp_events.borrow_mut().clear();
+    for _ in 0..256 + 128 {
+        blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    assert!(pages.thp_events.borrow().is_empty(), "discarded slab must be refilled past threshold before re-promoting");
+    for _ in 0..128 {
+        blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    assert_eq!(*pages.thp_events.borrow(), [ThpEvent::Huge(group0, HUGE)], "group re-promotes once when refilled densely");
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 2. Demotion strictly before discard via Heap::trim (kept empty slabs stay warm until trim).
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let mut blocks: Vec<usize> = (0..16 * 256).map(|_| heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr).collect();
+    let seg0 = blocks[0] & !(SEG - 1);
+    let group0 = seg0 + HUGE;
+    let slab7 = group0;
+    let slab8 = group0 + SLAB;
+    assert_eq!(*pages.huge.borrow(), [(group0, HUGE)]);
+    pages.thp_events.borrow_mut().clear();
+    for target in [slab7, slab8] {
+        blocks.retain(|&p| {
+            if (p & !(SLAB - 1)) == target {
+                heap.free(&CSys, &pages, p).unwrap();
+                false
+            } else {
+                true
+            }
+        });
+    }
+    assert!(pages.thp_events.borrow().is_empty(), "warm kept slabs stay resident without demotion until trim");
+    assert!(heap.trim(&CSys, &pages));
+    assert_eq!(
+        *pages.thp_events.borrow(),
+        [ThpEvent::NoHuge(group0, HUGE), ThpEvent::Discard(slab8, SLAB), ThpEvent::Discard(slab7, SLAB)],
+        "trim must demote once strictly before discarding kept slabs"
+    );
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 3. Re-adopting a warm (non-discarded) dense slab promotes when it completes the group.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    let mut blocks: Vec<usize> = (0..14 * 256 + 1).map(|_| heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr).collect();
+    let seg0 = blocks[0] & !(SEG - 1);
+    let group0 = seg0 + HUGE;
+    let slab13 = group0 + 6 * SLAB;
+    // Free slab 13 so it sits warm on sh.empty (frontier 256 KiB) while group 0 is unpromoted.
+    blocks.retain(|&p| {
+        if (p & !(SLAB - 1)) == slab13 {
+            heap.free(&CSys, &pages, p).unwrap();
+            false
+        } else {
+            true
+        }
+    });
+    // Fill slab 14 completely; slab 13 is unowned, so group 0 must not promote yet.
+    for _ in 0..255 {
+        blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    }
+    assert!(pages.huge.borrow().is_empty(), "group with an unowned warm slab must not promote");
+    // The next allocation pops warm slab 13 (frontier already 256 KiB): group 0 promotes immediately.
+    blocks.push(heap.alloc(a, &CSys, &pages, 1024, ALIGN).unwrap().addr);
+    assert_eq!(*pages.huge.borrow(), [(group0, HUGE)], "re-adopting warm dense slab completes and promotes group");
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+
+    // 4. Single-word class (64 KiB, 4 blocks/slab): promotes when the 8th slab retires full.
+    let pages = FakePages::new();
+    pages.nodes.set(1);
+    let heap = Heap::new();
+    heap.set_keep_empty(0);
+    let mut blocks: Vec<usize> = (0..15 * 4).map(|_| heap.alloc(a, &CSys, &pages, 65536, ALIGN).unwrap().addr).collect();
+    let seg0 = blocks[0] & !(SEG - 1);
+    let group0 = seg0 + HUGE;
+    blocks.push(heap.alloc(a, &CSys, &pages, 65536, ALIGN).unwrap().addr);
+    assert_eq!(*pages.huge.borrow(), [(group0, HUGE)], "dense 64 KiB group promotes once slab 14 retires");
+    for _ in 0..3 {
+        blocks.push(heap.alloc(a, &CSys, &pages, 65536, ALIGN).unwrap().addr);
+    }
+    assert_eq!(pages.huge.borrow().len(), 1, "no double promotion for 64 KiB class");
+    pages.thp_events.borrow_mut().clear();
+    blocks.retain(|&p| {
+        if (p & !(SLAB - 1)) == group0 {
+            heap.free(&CSys, &pages, p).unwrap();
+            false
+        } else {
+            true
+        }
+    });
+    assert_eq!(
+        *pages.thp_events.borrow(),
+        [ThpEvent::NoHuge(group0, HUGE), ThpEvent::Discard(group0, SLAB)],
+        "64 KiB group demotes before discard"
+    );
+    for p in blocks {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
 }
 
 #[test]
