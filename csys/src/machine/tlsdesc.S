@@ -22,7 +22,7 @@
  * is the resolver's own. The trampoline saves the caller-saved general registers (rcx, rdx, rsi,
  * rdi, r8-r11) and the full vector state (XSAVE of x87, SSE, AVX and AVX-512 components 0-2 and
  * 5-7, falling back to FXSAVE when OSXSAVE is disabled) in a 64-byte aligned frame whose
- * component mask and size are cached once by niji_ld_tlsdesc_xsave_init. It calls the resolver
+ * component mask and size are cached once by niji_machine_ld_tlsdesc_xsave_init. It calls the resolver
  * with the record, subtracts %fs:0 and restores every saved register before returning. */
 
 	.section .bss.niji_ld_tlsdesc_xsave,"aw",@nobits
@@ -36,10 +36,10 @@ niji_ld_tlsdesc_xsave_mask:
 niji_ld_tlsdesc_xsave_size:
 	.long 0
 
-	.section .text.niji_ld_tlsdesc_xsave_init,"ax",@progbits
-	.type niji_ld_tlsdesc_xsave_init, @function
+	.section .text.niji_machine_ld_tlsdesc_xsave_init,"ax",@progbits
+	.type niji_machine_ld_tlsdesc_xsave_init, @function
 	.p2align 4
-niji_ld_tlsdesc_xsave_init:
+niji_machine_ld_tlsdesc_xsave_init:
 	.cfi_startproc
 	endbr64
 	pushq %rbx
@@ -76,7 +76,7 @@ niji_ld_tlsdesc_xsave_init:
 	.cfi_def_cfa_offset 8
 	ret
 	.cfi_endproc
-	.size niji_ld_tlsdesc_xsave_init, .-niji_ld_tlsdesc_xsave_init
+	.size niji_machine_ld_tlsdesc_xsave_init, .-niji_machine_ld_tlsdesc_xsave_init
 
 	.section .text.niji_machine_ld_tlsdesc_static,"ax",@progbits
 	.globl niji_machine_ld_tlsdesc_static
@@ -122,7 +122,7 @@ niji_machine_ld_tlsdesc_dynamic:
 	testl %r11d, %r11d
 	jnz 2f
 	andq $-16, %rsp
-	call niji_ld_tlsdesc_xsave_init
+	call niji_machine_ld_tlsdesc_xsave_init
 	movl niji_ld_tlsdesc_xsave_size(%rip), %r11d
 2:	movl niji_ld_tlsdesc_xsave_mask(%rip), %r12d
 	subq %r11, %rsp
