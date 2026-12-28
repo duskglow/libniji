@@ -248,8 +248,11 @@ fn load_checked_shared(root: &Path) -> std::sync::Arc<CheckedRecords> {
     })
 }
 
+type SharedViews = std::sync::Arc<Result<Vec<View>, String>>;
+type SharedRecords = std::sync::Arc<(Vec<Record>, Vec<String>)>;
+
 /// Load and validate; returns shared views and records when there is no problem.
-fn load_checked(root: &Path) -> Result<(std::sync::Arc<Result<Vec<View>, String>>, std::sync::Arc<(Vec<Record>, Vec<String>)>), String> {
+fn load_checked(root: &Path) -> Result<(SharedViews, SharedRecords), String> {
     let checked = load_checked_shared(root);
     if let Err(e) = checked.0.as_ref() {
         return Err(e.clone());

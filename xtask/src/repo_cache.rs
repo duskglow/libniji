@@ -318,11 +318,11 @@ mod tests {
             // Directory walk is also cached for cached_root and bypassed for other_root.
             let mut v = Vec::new();
             walk_ext(&cached_root, &["rs"], &mut v);
-            assert_eq!(v, [f_cached.clone()]);
+            assert_eq!(v.as_slice(), std::slice::from_ref(&f_cached));
             fs::write(cached_root.join("added.rs"), "new").unwrap();
             let mut v2 = Vec::new();
             walk_ext(&cached_root, &["rs"], &mut v2);
-            assert_eq!(v2, [f_cached.clone()], "cached walk keeps initial snapshot");
+            assert_eq!(v2.as_slice(), std::slice::from_ref(&f_cached), "cached walk keeps initial snapshot");
 
             // Per-root extra and per-file derived values compute once inside the scope.
             let extra_runs = AtomicUsize::new(0);

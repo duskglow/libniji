@@ -123,7 +123,7 @@ fn scan_with(path: Option<&Path>, rel: &str, src: &str) -> Result<Vec<Key>, Stri
     // Ends the current part of a body at token `to`.
     let finish = |f: &mut Frame, to: usize, found: &mut Vec<(usize, &'static str, String)>| {
         if !f.skip && f.start < to {
-            let h = head(&s, &toks, f.start, to);
+            let h = head(s, toks, f.start, to);
             match h {
                 Head::Type(_, n) if n.ends_with("Memo") || n.ends_with("Cache") => found.push((f.start, "type", n.to_string())),
                 Head::Static(n) if n.split('_').any(|w| matches!(w, "MEMO" | "MEMOS" | "CACHE" | "CACHED" | "CACHES")) => found.push((f.start, "static", n.to_string())),
@@ -149,7 +149,7 @@ fn scan_with(path: Option<&Path>, rel: &str, src: &str) -> Result<Vec<Key>, Stri
         let Some(top) = stack.last_mut() else { return Err(format!("{rel}: unbalanced groups")) };
         match t.kind {
             Kind::Punct(c @ (b'{' | b'(' | b'[')) => {
-                let skip = top.skip || (c == b'{' && top.open == b'{' && matches!(head(&s, &toks, top.start, k), Head::Use | Head::TestMod));
+                let skip = top.skip || (c == b'{' && top.open == b'{' && matches!(head(s, toks, top.start, k), Head::Use | Head::TestMod));
                 stack.push(Frame { open: c, skip, start: k + 1, once: false, angle: 0 });
             }
             Kind::Punct(c @ (b'}' | b')' | b']')) => {
@@ -171,7 +171,7 @@ fn scan_with(path: Option<&Path>, rel: &str, src: &str) -> Result<Vec<Key>, Stri
             Kind::Punct(b'>') if !operator(k) => top.angle = top.angle.saturating_sub(1),
             Kind::Punct(b';') if top.open == b'{' => finish(top, k, &mut found),
             Kind::Punct(b',')
-                if top.open == b'{' && top.angle == 0 && !matches!(head(&s, &toks, top.start, k), Head::Let(_) | Head::Static(_) | Head::Type("type", _)) =>
+                if top.open == b'{' && top.angle == 0 && !matches!(head(s, toks, top.start, k), Head::Let(_) | Head::Static(_) | Head::Type("type", _)) =>
             {
                 finish(top, k, &mut found)
             }

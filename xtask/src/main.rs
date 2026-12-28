@@ -757,7 +757,8 @@ mod tests {
         use std::sync::Mutex;
         let ran = Mutex::new(Vec::<&'static str>::new());
         let ran_ref = &ran;
-        let mk = |name: &'static str| -> (&'static str, Box<dyn Fn(&std::path::Path) -> Result<(), String> + Sync + '_>) {
+        type BoxedCheck<'a> = (&'static str, Box<dyn Fn(&std::path::Path) -> Result<(), String> + Sync + 'a>);
+        let mk = |name: &'static str| -> BoxedCheck<'_> {
             (
                 name,
                 Box::new(move |_| {
