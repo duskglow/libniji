@@ -756,11 +756,12 @@ mod tests {
         // no spec clause (tooling): heavy checks run before lighter ones, yet failures report in input order.
         use std::sync::Mutex;
         let ran = Mutex::new(Vec::<&'static str>::new());
+        let ran_ref = &ran;
         let mk = |name: &'static str| -> (&'static str, Box<dyn Fn(&std::path::Path) -> Result<(), String> + Sync + '_>) {
             (
                 name,
                 Box::new(move |_| {
-                    ran.lock().unwrap().push(name);
+                    ran_ref.lock().unwrap().push(name);
                     Err(format!("err-{name}"))
                 }),
             )

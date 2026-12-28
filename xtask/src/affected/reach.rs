@@ -628,6 +628,7 @@ pub fn machine_exports_check(root: &Path) -> Result<(), String> {
     if out.is_empty() { Ok(()) } else { Err(out.join("\n")) }
 }
 
+#[cfg(test)]
 pub(super) fn machine_exports_problems(repo: &Repo) -> Option<Vec<String>> {
     let files: BTreeSet<&str> = MACHINE_EXPORTS.iter().map(|(f, _, _)| *f).collect();
     let mut out = Vec::new();

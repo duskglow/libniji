@@ -76,6 +76,7 @@ fn fn_bodies(s: &str) -> Vec<(usize, usize, usize)> {
 }
 
 /// The violations in one source (`rel` names it in the messages).
+#[cfg(test)]
 pub(crate) fn check_file(rel: &str, src: &str) -> Vec<String> {
     check_file_with(None, rel, src)
 }
