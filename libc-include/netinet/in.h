@@ -288,7 +288,7 @@ struct ip_opts {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -1121,7 +1121,7 @@ __bswap_64 (unsigned long int __x)
 /* RFC 3493: shorthand macros for the union members of struct in6_addr (skipped when <linux/in6.h> already defines them). */
 #ifndef __NIJI_UAPI_IN6_ADDR
 # define s6_addr __in6_u.__u6_addr8
-# if __NIJI_MISC
+# if defined __USE_MISC
 #  define s6_addr16 __in6_u.__u6_addr16
 #  define s6_addr32 __in6_u.__u6_addr32
 # endif

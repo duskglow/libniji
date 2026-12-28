@@ -402,7 +402,7 @@ typedef unsigned long size_t;
 #  endif
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_posix_madvise
 #  define __NIJI_D_posix_madvise 1
 extern int posix_madvise (void *, size_t, int) __NIJI_NOTHROW;
@@ -671,7 +671,7 @@ extern int mincore (void *, size_t, unsigned char *) __NIJI_NOTHROW;
 # define MADV_COLLAPSE 25
 # define MADV_HWPOISON 100
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define POSIX_MADV_NORMAL 0
 # define POSIX_MADV_RANDOM 1
 # define POSIX_MADV_SEQUENTIAL 2

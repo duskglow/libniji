@@ -21,7 +21,7 @@ struct group {
 };
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_gid_t
 #  define __NIJI_D_gid_t 1
 typedef unsigned int gid_t;
@@ -420,7 +420,7 @@ struct _IO_FILE;
 typedef struct _IO_FILE FILE;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct group;
 # endif
@@ -460,6 +460,8 @@ struct group;
 #  define __NIJI_D_getgrent_r 1
 extern int getgrent_r (struct group *, char *, size_t, struct group **);
 # endif
+#endif
+#if defined __USE_GNU && defined __USE_MISC
 # ifndef __cplusplus
 struct group;
 # endif

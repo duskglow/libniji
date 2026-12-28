@@ -23,7 +23,7 @@ __NIJI_BEGIN_C
 # define _NL_LOCALE_NAME(category) _NL_ITEM ((category), _NL_ITEM_INDEX (-1))
 #endif
 
-#if defined __USE_XOPEN2K8
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct___locale_struct
 #  define __NIJI_D_struct___locale_struct 1
 struct __locale_struct {
@@ -33,6 +33,14 @@ struct __locale_struct {
   const int * __ctype_toupper;
   const char * __names[13];
 };
+# endif
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
+# ifndef __NIJI_D_locale_t
+#  define __NIJI_D_locale_t 1
+typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
@@ -45,14 +53,10 @@ typedef void * nl_catd;
 typedef int nl_item;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___locale_t
-#  define __NIJI_D___locale_t 1
-typedef struct __locale_struct * __locale_t;
-# endif
-# ifndef __NIJI_D_locale_t
-#  define __NIJI_D_locale_t 1
-typedef struct __locale_struct * locale_t;
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_nl_langinfo_l
+#  define __NIJI_D_nl_langinfo_l 1
+extern char *nl_langinfo_l (nl_item, locale_t);
 # endif
 #endif
 #if 1
@@ -72,14 +76,6 @@ extern nl_catd catopen (const char *, int) __attribute__ ((__nonnull__ (1)));
 #  define __NIJI_D_nl_langinfo 1
 extern char *nl_langinfo (nl_item) __NIJI_NOTHROW;
 # endif
-#endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_nl_langinfo_l
-#  define __NIJI_D_nl_langinfo_l 1
-extern char *nl_langinfo_l (nl_item, locale_t);
-# endif
-#endif
-#if 1
 # ifndef __NIJI_D_anon_ABDAY_1
 #  define __NIJI_D_anon_ABDAY_1 1
 #  if !defined _NL_CTYPE_CLASS || !defined _NL_CTYPE_TOUPPER || !defined _NL_CTYPE_TOLOWER || !defined _NL_CTYPE_CLASS32 || !defined _NL_CTYPE_CLASS_NAMES || !defined _NL_CTYPE_MAP_NAMES \
@@ -1642,7 +1638,7 @@ enum {
 # define YESEXPR __YESEXPR
 # define NOEXPR __NOEXPR
 #endif
-#if defined __USE_GNU || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
+#if defined __USE_GNU || (!(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 # define YESSTR __YESSTR
 # define NOSTR __NOSTR
 #endif

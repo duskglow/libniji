@@ -11,7 +11,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_addrinfo
 #  define __NIJI_D_struct_addrinfo 1
 struct addrinfo {
@@ -137,7 +137,7 @@ union sigval {
 };
 # endif
 #endif
-#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pthread_attr_t
 #  define __NIJI_D_pthread_attr_t 1
 union pthread_attr_t {
@@ -192,7 +192,7 @@ struct sigevent {
 typedef struct sigevent sigevent_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct addrinfo;
 # endif
@@ -587,7 +587,7 @@ extern int setnetgrent (const char *);
 extern void setrpcent (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || !defined __USE_XOPEN2K8
+#if defined __USE_MISC || !(defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___h_errno_location
 #  define __NIJI_D___h_errno_location 1
 extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__));
@@ -600,10 +600,10 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define _PATH_PROTOCOLS "/etc/protocols"
 # define _PATH_SERVICES "/etc/services"
 #endif
-#if defined __USE_MISC || !defined __USE_XOPEN2K8
+#if defined __USE_MISC || !(defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # define h_errno (*__h_errno_location ())
 #endif
-#if defined __USE_MISC || !defined __USE_XOPEN2K8
+#if defined __USE_MISC || !(defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # define HOST_NOT_FOUND 1
 # define TRY_AGAIN 2
 # define NO_RECOVERY 3
@@ -614,7 +614,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define NETDB_SUCCESS 0
 # define NO_ADDRESS NO_DATA
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define IPPORT_RESERVED 1024
 #endif
 #if defined __USE_GNU
@@ -627,7 +627,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define GAI_WAIT 0
 # define GAI_NOWAIT 1
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define AI_PASSIVE 1
 # define AI_CANONNAME 2
 # define AI_NUMERICHOST 4
@@ -641,7 +641,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define AI_IDN_ALLOW_UNASSIGNED ((int) 256)
 # define AI_IDN_USE_STD3_ASCII_RULES ((int) 512)
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define AI_NUMERICSERV 1024
 # define EAI_BADFLAGS (-1)
 # define EAI_NONAME (-2)
@@ -668,7 +668,7 @@ extern int *__h_errno_location (void) __NIJI_NOTHROW __attribute__ ((__const__))
 # define NI_MAXHOST 1025
 # define NI_MAXSERV 32
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define NI_NUMERICHOST 1
 # define NI_NUMERICSERV 2
 # define NI_NOFQDN 4

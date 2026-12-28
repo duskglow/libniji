@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -439,7 +439,7 @@ typedef long time_t;
 typedef long fd_mask;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___sigset_t
 #  define __NIJI_D___sigset_t 1
 typedef struct {
@@ -464,7 +464,7 @@ extern int select (int, fd_set *, fd_set *, fd_set *, struct timeval *);
 # endif
 # define __FD_SETSIZE 1024
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_m___LITTLE_ENDIAN
 #  define __NIJI_D_m___LITTLE_ENDIAN 1
 # define __LITTLE_ENDIAN 1234

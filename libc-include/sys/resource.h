@@ -45,7 +45,7 @@ enum __priority_which {
 
 /* First parameter type of getpriority/setpriority: enum __priority_which in C under _GNU_SOURCE, int otherwise and in C++. */
 #if 1
-# if __NIJI_GNU && !defined __cplusplus
+# if defined __USE_GNU && !defined __cplusplus
 typedef enum __priority_which __priority_which_t;
 # else
 typedef int __priority_which_t;

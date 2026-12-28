@@ -29,17 +29,17 @@ extern imaxdiv_t imaxdiv (intmax_t, intmax_t) __NIJI_NOTHROW __attribute__ ((__c
 # endif
 # ifndef __NIJI_D_strtoimax
 #  define __NIJI_D_strtoimax 1
-#  if __NIJI_ISOC >= 2023
+#  if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern intmax_t strtoimax (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoimax");
-#  elif __NIJI_ISOC < 2023
+#  elif !(__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern intmax_t strtoimax (const char *, char **, int) __NIJI_NOTHROW;
 #  endif
 # endif
 # ifndef __NIJI_D_strtoumax
 #  define __NIJI_D_strtoumax 1
-#  if __NIJI_ISOC >= 2023
+#  if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern uintmax_t strtoumax (const char *, char **, int) __NIJI_NOTHROW __asm__ ("__isoc23_strtoumax");
-#  elif __NIJI_ISOC < 2023
+#  elif !(__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern uintmax_t strtoumax (const char *, char **, int) __NIJI_NOTHROW;
 #  endif
 # endif
@@ -49,9 +49,9 @@ typedef __NIJI_WCHAR __gwchar_t;
 # endif
 # ifndef __NIJI_D_wcstoimax
 #  define __NIJI_D_wcstoimax 1
-#  if __NIJI_ISOC >= 2023
+#  if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern intmax_t wcstoimax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoimax");
-#  elif __NIJI_ISOC < 2023
+#  elif !(__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern intmax_t wcstoimax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHROW;
 #  endif
 # endif
@@ -61,9 +61,9 @@ typedef __NIJI_WCHAR __gwchar_t;
 # endif
 # ifndef __NIJI_D_wcstoumax
 #  define __NIJI_D_wcstoumax 1
-#  if __NIJI_ISOC >= 2023
+#  if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern uintmax_t wcstoumax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHROW __asm__ ("__isoc23_wcstoumax");
-#  elif __NIJI_ISOC < 2023
+#  elif !(__NIJI_ISOC >= 2023 || defined __USE_GNU)
 extern uintmax_t wcstoumax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHROW;
 #  endif
 # endif
@@ -272,7 +272,7 @@ extern uintmax_t wcstoumax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHR
 #  define PRIXPTR "lX"
 # endif
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define PRIb8 "b"
 # define PRIb16 "b"
 # define PRIb32 "b"
@@ -514,7 +514,7 @@ extern uintmax_t wcstoumax (const __gwchar_t *, __gwchar_t **, int) __NIJI_NOTHR
 #  define SCNxPTR "lx"
 # endif
 #endif
-#if __NIJI_ISOC >= 2023
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # define SCNb8 "hhb"
 # define SCNb16 "hb"
 # define SCNb32 "b"

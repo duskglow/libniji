@@ -16,7 +16,7 @@ __NIJI_BEGIN_C
 # pragma GCC diagnostic ignored "-Wc++20-compat"
 #endif
 
-#if (defined __cplusplus || __NIJI_ISOC >= 2023 || __NIJI_GNU) && !defined __cpp_char8_t
+#if (defined __cplusplus || __NIJI_ISOC >= 2023 || defined __USE_GNU) && !defined __cpp_char8_t
 typedef unsigned char char8_t;
 #endif
 /* char16_t and char32_t are typedefs of uint_least16_t and uint_least32_t in C before C23 and in C++98. */
@@ -419,6 +419,18 @@ typedef __SIZE_TYPE__ size_t;
 typedef unsigned long size_t;
 #  endif
 # endif
+#endif
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
+# ifndef __NIJI_D_c8rtomb
+#  define __NIJI_D_c8rtomb 1
+extern size_t c8rtomb (char *, char8_t, mbstate_t *) __NIJI_NOTHROW;
+# endif
+# ifndef __NIJI_D_mbrtoc8
+#  define __NIJI_D_mbrtoc8 1
+extern size_t mbrtoc8 (char8_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
+# endif
+#endif
+#if 1
 # ifndef __NIJI_D_c16rtomb
 #  define __NIJI_D_c16rtomb 1
 extern size_t c16rtomb (char *, char16_t, mbstate_t *) __NIJI_NOTHROW;
@@ -435,18 +447,6 @@ extern size_t mbrtoc16 (char16_t *, const char *, size_t, mbstate_t *) __NIJI_NO
 #  define __NIJI_D_mbrtoc32 1
 extern size_t mbrtoc32 (char32_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
 # endif
-#endif
-#if __NIJI_ISOC >= 2023
-# ifndef __NIJI_D_c8rtomb
-#  define __NIJI_D_c8rtomb 1
-extern size_t c8rtomb (char *, char8_t, mbstate_t *) __NIJI_NOTHROW;
-# endif
-# ifndef __NIJI_D_mbrtoc8
-#  define __NIJI_D_mbrtoc8 1
-extern size_t mbrtoc8 (char8_t *, const char *, size_t, mbstate_t *) __NIJI_NOTHROW;
-# endif
-#endif
-#if 1
 # define __FD_SETSIZE 1024
 #endif
 

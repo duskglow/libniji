@@ -5,11 +5,15 @@
 
 #include <features.h>
 #include <sys/types.h>
-#include <net/ethernet.h>
-#include <net/if_arp.h>
+/* struct ethhdr, ETH_* sizes, and ETH_P_* protocol numbers come from the kernel UAPI header. */
+#include <linux/if_ether.h>
+@@needs-if ether_arp net/ethernet.h
+@@needs-if ether_arp net/if_arp.h
 
 __NIJI_BEGIN_C
 
+@@owns ethhdr
+@@owns-macro ETH_ALEN ETH_DATA_LEN ETH_FCS_LEN ETH_FRAME_LEN ETH_HLEN ETH_MIN_MTU ETH_TLEN ETH_ZLEN
 @@owns arp_hrd arp_pro arp_hln arp_pln arp_op
 @@emit
 

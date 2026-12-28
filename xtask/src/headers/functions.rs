@@ -22,11 +22,12 @@ fn redirect_line(name: &str, sym: &str, nt: &str, r: &BTreeMap<String, String>) 
     format!("extern {decl}{nt} __asm__ (\"{sym}\"){at};")
 }
 
-/// What a declaration needs before it: the reserved typedefs it spells, the structure and union tags it names, and
-/// the problems found while spelling it. Each entry once, in first-use order.
+/// What a declaration needs before it: the reserved typedefs it spells, the public typedefs it spells, the structure
+/// and union tags it names, and the problems found while spelling it. Each entry once, in first-use order.
 #[derive(Default)]
 pub(super) struct Needs {
     typedefs: Vec<String>,
+    pub(super) public_typedefs: Vec<String>,
     tags: Vec<String>,
     errors: Vec<String>,
 }
@@ -41,6 +42,7 @@ impl Needs {
             }
         };
         union(&mut self.typedefs, &other.typedefs);
+        union(&mut self.public_typedefs, &other.public_typedefs);
         union(&mut self.tags, &other.tags);
         union(&mut self.errors, &other.errors);
     }
@@ -125,6 +127,12 @@ impl Gen<'_> {
                 let reserved = !scalar(&w) && omitted(&self.t.reserved, &w);
                 if (twin || reserved) && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone())) {
                     own.typedefs.push(w.clone());
+                } else if word != name
+                    && !matches!(prev.as_str(), "struct" | "union" | "enum")
+                    && !omitted(&self.t.reserved, &w)
+                    && self.t.typedefs.contains_key(&("typedef".to_string(), w.clone()))
+                {
+                    own.public_typedefs.push(w.clone());
                 }
                 out.push_str(&w);
                 prev = std::mem::take(&mut word);
@@ -160,6 +168,34 @@ impl Gen<'_> {
             Some(t) if t["cxx"] == r["cxx"] => twin,
             _ => self.resolve(word),
         }
+    }
+
+    /// Condition of function `name`, conjoined with the condition of each public typedef its prototype spells whenever
+    /// that typedef covers `name` in every normal configuration but its rendered guard is not syntactically implied by
+    /// `name`'s guard (so a program's standalone `#define __USE_*` never exposes a prototype whose typedef is hidden).
+    pub(super) fn fn_cond(&mut self, name: &str) -> String {
+        let mut cur = self.cond(name, Some("function"));
+        if cur == "0" || cur == "1" {
+            return cur;
+        }
+        let Ok(spelled) = self.spell(name, name) else { return cur };
+        let Some(f_row) = self.t.vis_row(&self.header, name, "function") else { return cur };
+        let all = all_mask(self.t.lv.ids.len());
+        let care = all & !self.dont_care(name, "function");
+        let Ok(fm) = mask_of(&self.t.lv, &f_row["configs"]) else { return cur };
+        for td in spelled.needs.public_typedefs {
+            let Some(t_row) = self.t.vis_row(&self.header, &td, "typedef") else { continue };
+            let Ok(tm) = mask_of(&self.t.lv, &t_row["configs"]) else { continue };
+            if fm & care & !tm != 0 {
+                continue;
+            }
+            let tc = self.cond(&td, Some("typedef"));
+            if tc == "0" || tc == "1" || implies_syntactically(&cur, &tc) {
+                continue;
+            }
+            cur = conjoin(&cur, &tc);
+        }
+        cur
     }
 
     /// Whether this header shows the typedef `ty` in every configuration that matters where it shows the function

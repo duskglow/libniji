@@ -20,6 +20,16 @@ struct stat;
 struct stat64;
 #endif
 
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_size_t
+#  define __NIJI_D_size_t 1
+#  ifdef __SIZE_TYPE__
+typedef __SIZE_TYPE__ size_t;
+#  else
+typedef unsigned long size_t;
+#  endif
+# endif
+#endif
 #if 1
 # ifndef __NIJI_D_glob_t
 #  define __NIJI_D_glob_t 1
@@ -76,16 +86,6 @@ typedef struct {
 } glob64_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8 || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# ifndef __NIJI_D_size_t
-#  define __NIJI_D_size_t 1
-#  ifdef __SIZE_TYPE__
-typedef __SIZE_TYPE__ size_t;
-#  else
-typedef unsigned long size_t;
-#  endif
-# endif
-#endif
 #if 1
 # ifndef __NIJI_D_glob
 #  define __NIJI_D_glob 1
@@ -130,7 +130,7 @@ extern void globfree64 (glob64_t *) __NIJI_NOTHROW;
 # define GLOB_NOESCAPE 64
 # define GLOB_PERIOD 128
 #endif
-#if defined __USE_MISC || !(defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if defined __USE_MISC || !(defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define GLOB_MAGCHAR 256
 # define GLOB_ALTDIRFUNC 512
 # define GLOB_BRACE 1024

@@ -10,7 +10,7 @@
 
 __NIJI_BEGIN_C
 
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_struct_timespec
 #  define __NIJI_D_struct_timespec 1
 #  ifndef _STRUCT_TIMESPEC
@@ -36,6 +36,18 @@ struct timespec {
 struct itimerspec {
   struct timespec it_interval;
   struct timespec it_value;
+};
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D_struct___locale_struct
+#  define __NIJI_D_struct___locale_struct 1
+struct __locale_struct {
+  struct __locale_data * __locales[13];
+  const unsigned short * __ctype_b;
+  const int * __ctype_tolower;
+  const int * __ctype_toupper;
+  const char * __names[13];
 };
 # endif
 #endif
@@ -121,19 +133,7 @@ struct timespec {
 #  endif
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D_struct___locale_struct
-#  define __NIJI_D_struct___locale_struct 1
-struct __locale_struct {
-  struct __locale_data * __locales[13];
-  const unsigned short * __ctype_b;
-  const int * __ctype_tolower;
-  const int * __ctype_toupper;
-  const char * __names[13];
-};
-# endif
-#endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_clockid_t
 #  define __NIJI_D_clockid_t 1
 typedef int clockid_t;
@@ -143,10 +143,20 @@ typedef int clockid_t;
 typedef void * timer_t;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_pid_t
 #  define __NIJI_D_pid_t 1
 typedef int pid_t;
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __NIJI_D___locale_t
+#  define __NIJI_D___locale_t 1
+typedef struct __locale_struct * __locale_t;
+# endif
+# ifndef __NIJI_D_locale_t
+#  define __NIJI_D_locale_t 1
+typedef struct __locale_struct * locale_t;
 # endif
 #endif
 #if 1
@@ -541,17 +551,7 @@ typedef unsigned long size_t;
 typedef long time_t;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __NIJI_D___locale_t
-#  define __NIJI_D___locale_t 1
-typedef struct __locale_struct * __locale_t;
-# endif
-# ifndef __NIJI_D_locale_t
-#  define __NIJI_D_locale_t 1
-typedef struct __locale_struct * locale_t;
-# endif
-#endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_tzname
 #  define __NIJI_D_tzname 1
 extern char * tzname[2];
@@ -587,7 +587,16 @@ extern int daylight;
 extern long timezone;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (__NIJI_ISOC >= 2023 || defined __USE_GNU)
+# ifndef __cplusplus
+struct timespec;
+# endif
+# ifndef __NIJI_D_timespec_getres
+#  define __NIJI_D_timespec_getres 1
+extern int timespec_getres (struct timespec *, int) __NIJI_NOTHROW;
+# endif
+#endif
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -604,13 +613,13 @@ extern char *ctime_r (const time_t *, char *) __NIJI_NOTHROW;
 extern void tzset (void) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___sysconf
 #  define __NIJI_D___sysconf 1
 extern long int __sysconf (int) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8) || __NIJI_ISOC >= 2023
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -626,7 +635,7 @@ struct tm;
 extern struct tm *localtime_r (const time_t *, struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct timespec;
 # endif
@@ -694,7 +703,7 @@ struct tm;
 extern char *strptime (const char *, const char *, struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
-#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D_clock_getcpuclockid
 #  define __NIJI_D_clock_getcpuclockid 1
 extern int clock_getcpuclockid (pid_t, clockid_t *) __NIJI_NOTHROW;
@@ -705,6 +714,15 @@ struct timespec;
 # ifndef __NIJI_D_clock_nanosleep
 #  define __NIJI_D_clock_nanosleep 1
 extern int clock_nanosleep (clockid_t, int, const struct timespec *, struct timespec *);
+# endif
+#endif
+#if (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
+# ifndef __cplusplus
+struct tm;
+# endif
+# ifndef __NIJI_D_strftime_l
+#  define __NIJI_D_strftime_l 1
+extern size_t strftime_l (char *, size_t, const char *, const struct tm *, locale_t) __NIJI_NOTHROW;
 # endif
 #endif
 #if (defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
@@ -769,15 +787,6 @@ extern size_t strftime (char *, size_t, const char *, const struct tm *) __NIJI_
 extern time_t time (time_t *) __NIJI_NOTHROW;
 # endif
 #endif
-#if __NIJI_ISOC >= 2023
-# ifndef __cplusplus
-struct timespec;
-# endif
-# ifndef __NIJI_D_timespec_getres
-#  define __NIJI_D_timespec_getres 1
-extern int timespec_getres (struct timespec *, int) __NIJI_NOTHROW;
-# endif
-#endif
 #if defined __USE_GNU
 # ifndef __cplusplus
 struct timex;
@@ -793,6 +802,8 @@ struct tm;
 #  define __NIJI_D_getdate_r 1
 extern int getdate_r (const char *, struct tm *);
 # endif
+#endif
+#if defined __USE_GNU && (defined __USE_XOPEN2K8 || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -823,7 +834,7 @@ struct tm;
 extern time_t timelocal (struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_MISC || __NIJI_ISOC >= 2023
+#if defined __USE_MISC || (__NIJI_ISOC >= 2023 || defined __USE_GNU)
 # ifndef __cplusplus
 struct tm;
 # endif
@@ -832,20 +843,11 @@ struct tm;
 extern time_t timegm (struct tm *) __NIJI_NOTHROW;
 # endif
 #endif
-#if defined __USE_XOPEN2K8
-# ifndef __cplusplus
-struct tm;
-# endif
-# ifndef __NIJI_D_strftime_l
-#  define __NIJI_D_strftime_l 1
-extern size_t strftime_l (char *, size_t, const char *, const struct tm *, locale_t) __NIJI_NOTHROW;
-# endif
-#endif
 #if 1
 # define __FD_SETSIZE 1024
 # define CLOCKS_PER_SEC ((long) 1000000L)
 #endif
-#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define CLOCK_REALTIME 0
 # define CLOCK_MONOTONIC 1
 # define CLOCK_PROCESS_CPUTIME_ID 2

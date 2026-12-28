@@ -31,7 +31,7 @@ struct __jmp_buf_tag {
 };
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __NIJI_D___jmp_buf
 #  define __NIJI_D___jmp_buf 1
 typedef long __jmp_buf[8];
@@ -79,7 +79,7 @@ struct __jmp_buf_tag {
 typedef struct __jmp_buf_tag jmp_buf[1];
 # endif
 #endif
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # ifndef __cplusplus
 struct __jmp_buf_tag;
 # endif
@@ -163,7 +163,7 @@ extern void longjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__l
 #ifndef __cplusplus
 struct __jmp_buf_tag;
 #endif
-#if ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)) && __NIJI_FORTIFY >= 1
+#if ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)) && __NIJI_FORTIFY >= 1
 # ifndef __NIJI_F_siglongjmp
 #  define __NIJI_F_siglongjmp 1
 extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("__longjmp_chk") __attribute__ ((__noreturn__));
@@ -173,7 +173,7 @@ extern void siglongjmp (struct __jmp_buf_tag [1], int) __NIJI_NOTHROW __asm__ ("
 /* C 7.13.1.1: setjmp is defined as a macro (the function declaration above remains for address-of uses). */
 #define setjmp(env) _setjmp (env)
 
-#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)
+#if (defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
 # define sigsetjmp(env, savemask) __sigsetjmp (env, savemask)
 #endif
 

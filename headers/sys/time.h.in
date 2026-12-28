@@ -11,7 +11,7 @@ __NIJI_BEGIN_C
 @@owns-macro TIMESPEC_TO_TIMEVAL TIMEVAL_TO_TIMESPEC timerisset timerclear timercmp timeradd timersub
 @@emit
 
-# if __NIJI_MISC
+# if defined __USE_MISC
 #  define timerisset(tvp) ((tvp)->tv_sec || (tvp)->tv_usec)
 #  define timerclear(tvp) ((tvp)->tv_sec = (tvp)->tv_usec = 0)
 #  define timercmp(a, b, CMP) (((a)->tv_sec == (b)->tv_sec) ? ((a)->tv_usec CMP (b)->tv_usec) : ((a)->tv_sec CMP (b)->tv_sec))
