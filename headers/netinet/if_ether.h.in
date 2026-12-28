@@ -13,6 +13,7 @@
 __NIJI_BEGIN_C
 
 @@owns ethhdr
+@@owns-macro ETH_ALEN ETH_DATA_LEN ETH_FCS_LEN ETH_FRAME_LEN ETH_HLEN ETH_MIN_MTU ETH_TLEN ETH_ZLEN
 @@owns arp_hrd arp_pro arp_hln arp_pln arp_op
 @@emit
 

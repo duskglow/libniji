@@ -820,3 +820,21 @@ fn function_cond_conjoins_unsatisfied_typedef_guards() {
     assert!(implies_syntactically("(defined __USE_XOPEN2K || defined __USE_XOPEN2K8)", "(defined __USE_POSIX199309 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)"));
     assert!(!implies_syntactically("defined __USE_MISC", "defined __USE_XOPEN2K8"));
 }
+
+// no spec clause: spec/tools/header_checks/dup.py and spec/abi/use-macro-effects.tsv (<netinet/if_ether.h> gets
+// the unconditional ETH_* frame size macros from <linux/if_ether.h> without duplicating <net/ethernet.h>, and
+// <sched.h> suppresses its legacy <time.h> include when __USE_XOPEN2K is defined standalone).
+#[test]
+fn if_ether_owns_kernel_eth_macros_and_sched_guards_time_include() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let if_ether = &files.iter().find(|(h, _)| h == "netinet/if_ether.h").expect("netinet/if_ether.h").1;
+    assert!(if_ether.contains("#include <linux/if_ether.h>"));
+    assert!(if_ether.contains("#if defined __USE_MISC\n# include <net/ethernet.h>\n#endif"));
+    for name in ["ETH_ALEN", "ETH_DATA_LEN", "ETH_FCS_LEN", "ETH_FRAME_LEN", "ETH_HLEN", "ETH_MIN_MTU", "ETH_TLEN", "ETH_ZLEN"] {
+        assert!(!if_ether.contains(&format!("define {name} ")), "netinet/if_ether.h duplicated {name}");
+    }
+    let sched = &files.iter().find(|(h, _)| h == "sched.h").expect("sched.h").1;
+    assert!(sched.contains("#if !__NIJI_MISC && __NIJI_POSIX < 200112 && !defined __USE_XOPEN2K\n# include <time.h>"));
+}
