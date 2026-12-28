@@ -408,6 +408,12 @@ enum {
 # define ElfW(type) Elf64_##type
 #endif
 
+/* ELF gABI: linker-provided dynamic section array. */
+#ifndef __NIJI_D__DYNAMIC
+# define __NIJI_D__DYNAMIC 1
+extern ElfW(Dyn) _DYNAMIC[];
+#endif
+
 __NIJI_END_C
 
 #endif
