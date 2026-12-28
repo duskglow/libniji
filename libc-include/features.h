@@ -86,6 +86,12 @@
 #else
 # define __NIJI_POSIX 0
 #endif
+/* Record whether _REENTRANT/_THREAD_SAFE raised POSIX from below 2 (no caller POSIX.2+ request). */
+#if (defined _REENTRANT || defined _THREAD_SAFE) && __NIJI_POSIX < 2
+# define __NIJI_POSIX_RT_BELOW2 1
+#else
+# define __NIJI_POSIX_RT_BELOW2 0
+#endif
 /* _REENTRANT and _THREAD_SAFE: raise the POSIX level to at least 1003.1c (_POSIX_C_SOURCE=199506L and
    _POSIX_SOURCE) without lowering a higher level or disabling the default feature set. */
 #if (defined _REENTRANT || defined _THREAD_SAFE) && __NIJI_POSIX < 199506

@@ -6,37 +6,15 @@
 # define _FNMATCH_H 1
 #endif
 
-/* This header does not leave the feature-test macros that features.h derives defined for the program. */
-#pragma push_macro("_ATFILE_SOURCE")
-#pragma push_macro("_DEFAULT_SOURCE")
-#pragma push_macro("_DYNAMIC_STACK_SIZE_SOURCE")
-#pragma push_macro("_ISOC11_SOURCE")
-#pragma push_macro("_ISOC2X_SOURCE")
-#pragma push_macro("_ISOC95_SOURCE")
-#pragma push_macro("_ISOC99_SOURCE")
-#pragma push_macro("_LARGEFILE64_SOURCE")
-#pragma push_macro("_LARGEFILE_SOURCE")
-#pragma push_macro("_POSIX_C_SOURCE")
-#pragma push_macro("_POSIX_SOURCE")
-#pragma push_macro("_XOPEN_SOURCE")
-#pragma push_macro("_XOPEN_SOURCE_EXTENDED")
-# define __NIJI_TIME_BITS_UNCHECKED 1
-#include <features.h>
-#pragma pop_macro("_ATFILE_SOURCE")
-#pragma pop_macro("_DEFAULT_SOURCE")
-#pragma pop_macro("_DYNAMIC_STACK_SIZE_SOURCE")
-#pragma pop_macro("_ISOC11_SOURCE")
-#pragma pop_macro("_ISOC2X_SOURCE")
-#pragma pop_macro("_ISOC95_SOURCE")
-#pragma pop_macro("_ISOC99_SOURCE")
-#pragma pop_macro("_LARGEFILE64_SOURCE")
-#pragma pop_macro("_LARGEFILE_SOURCE")
-#pragma pop_macro("_POSIX_C_SOURCE")
-#pragma pop_macro("_POSIX_SOURCE")
-#pragma pop_macro("_XOPEN_SOURCE")
-#pragma pop_macro("_XOPEN_SOURCE_EXTENDED")
+#ifdef __cplusplus
+# define __NIJI_FNM_BEGIN_C extern "C" {
+# define __NIJI_FNM_END_C }
+#else
+# define __NIJI_FNM_BEGIN_C
+# define __NIJI_FNM_END_C
+#endif
 
-__NIJI_BEGIN_C
+__NIJI_FNM_BEGIN_C
 
 #if 1
 # ifndef __NIJI_D_fnmatch
@@ -47,7 +25,8 @@ extern int fnmatch (const char *, const char *, int);
 # define FNM_NOESCAPE 2
 # define FNM_PERIOD 4
 #endif
-#if defined __USE_MISC || !(defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) || (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+/* GNU extensions: visible unless POSIX.2+ was requested without GNU/default/XSI extensions. */
+#if !defined _POSIX_C_SOURCE || (_POSIX_C_SOURCE - 0) < 2 || defined _GNU_SOURCE || defined _DEFAULT_SOURCE || defined _XOPEN_SOURCE || (defined __NIJI_POSIX_RT_BELOW2 && __NIJI_POSIX_RT_BELOW2)
 # define FNM_FILE_NAME FNM_PATHNAME
 # define FNM_LEADING_DIR 8
 # define FNM_CASEFOLD 16
@@ -57,11 +36,15 @@ extern int fnmatch (const char *, const char *, int);
 # define FNM_NOMATCH 1
 #endif
 
-#if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !defined __USE_MISC
+
+#if defined _XOPEN_SOURCE
 /* XSI: the value of the "not supported" return. */
-# define FNM_NOSYS ((-1))
+# define FNM_NOSYS (-1)
 #endif
 
-__NIJI_END_C
+__NIJI_FNM_END_C
+
+#undef __NIJI_FNM_BEGIN_C
+#undef __NIJI_FNM_END_C
 
 #endif

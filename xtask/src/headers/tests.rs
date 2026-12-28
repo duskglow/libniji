@@ -887,3 +887,45 @@ fn macro_alias_uses_target_visibility_guard() {
     }
     assert!(checked > 0);
 }
+
+// POSIX XSH <fnmatch.h>, fnmatch(3), feature_test_macros(7): <fnmatch.h> stays standalone (no <features.h> include)
+// and guards its GNU flag extensions directly on _POSIX_C_SOURCE / _GNU_SOURCE / _DEFAULT_SOURCE / _XOPEN_SOURCE /
+// __NIJI_POSIX_RT_BELOW2 so -std=c11 -pthread does not hide FNM_CASEFOLD, while preserving macro-order.tsv order.
+#[test]
+fn fnmatch_h_is_standalone_and_guards_gnu_flags_by_posix_source() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let fnmatch = &files.iter().find(|(h, _)| h == "fnmatch.h").expect("fnmatch.h").1;
+    assert!(!fnmatch.contains("#include <features.h>"), "fnmatch.h must not include <features.h>:\n{fnmatch}");
+    assert!(!fnmatch.contains("push_macro"), "fnmatch.h must not use push_macro:\n{fnmatch}");
+    assert!(!fnmatch.contains("__USE_POSIX"), "fnmatch.h must not test __USE_POSIX*:\n{fnmatch}");
+    assert!(!fnmatch.contains("__USE_XOPEN"), "fnmatch.h must not test __USE_XOPEN*:\n{fnmatch}");
+    assert!(
+        fnmatch.contains("#if !defined _POSIX_C_SOURCE || (_POSIX_C_SOURCE - 0) < 2 || defined _GNU_SOURCE || defined _DEFAULT_SOURCE || defined _XOPEN_SOURCE || (defined __NIJI_POSIX_RT_BELOW2 && __NIJI_POSIX_RT_BELOW2)"),
+        "fnmatch.h missing direct GNU-flag guard:\n{fnmatch}"
+    );
+    assert!(fnmatch.contains("#if defined _XOPEN_SOURCE\n/* XSI: the value of the \"not supported\" return. */\n# define FNM_NOSYS (-1)"), "fnmatch.h missing direct FNM_NOSYS guard:\n{fnmatch}");
+    let pos_file_name = fnmatch.find("# define FNM_FILE_NAME FNM_PATHNAME").expect("FNM_FILE_NAME");
+    let pos_casefold = fnmatch.find("# define FNM_CASEFOLD 16").expect("FNM_CASEFOLD");
+    let pos_nomatch = fnmatch.find("# define FNM_NOMATCH 1").expect("FNM_NOMATCH");
+    assert!(pos_file_name < pos_casefold && pos_casefold < pos_nomatch, "fnmatch.h macro order broken:\n{fnmatch}");
+
+    let features = &files.iter().find(|(h, _)| h == "features.h").expect("features.h").1;
+    assert!(features.contains("# define __NIJI_POSIX_RT_BELOW2 1"), "features.h missing __NIJI_POSIX_RT_BELOW2");
+}
+
+// ELF gABI Dynamic Linking (_DYNAMIC); no POSIX clause: <link.h> declares `extern ElfW(Dyn) _DYNAMIC[];` with C
+// linkage after ElfW is defined.
+#[test]
+fn link_h_declares_dynamic_array() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let link = &files.iter().find(|(h, _)| h == "link.h").expect("link.h").1;
+    let pos_begin = link.find("__NIJI_BEGIN_C").expect("__NIJI_BEGIN_C");
+    let pos_elfw = link.find("# define ElfW(type) Elf64_##type").expect("ElfW");
+    let pos_dyn = link.find("extern ElfW(Dyn) _DYNAMIC[];").expect("_DYNAMIC");
+    let pos_end = link.find("__NIJI_END_C").expect("__NIJI_END_C");
+    assert!(pos_begin < pos_elfw && pos_elfw < pos_dyn && pos_dyn < pos_end, "link.h _DYNAMIC ordering broken:\n{link}");
+}
