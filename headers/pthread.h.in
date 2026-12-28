@@ -94,7 +94,7 @@ public:
   do { __pthread_cleanup_class __clframe (routine, arg)
 #  define pthread_cleanup_pop(execute) \
   __clframe.__setdoit (execute); } while (0)
-#  if __NIJI_GNU
+#  if defined __USE_GNU
 #   define pthread_cleanup_push_defer_np(routine, arg) \
   do { __pthread_cleanup_class __clframe (routine, arg); __clframe.__defer ()
 #   define pthread_cleanup_pop_restore_np(execute) \
@@ -117,7 +117,7 @@ extern void __pthread_unregister_cancel (__pthread_unwind_buf_t *);
 #    define __NIJI_D___pthread_unwind_next 1
 extern void __pthread_unwind_next (__pthread_unwind_buf_t *) __attribute__ ((__noreturn__));
 #   endif
-#   if __NIJI_GNU
+#   if defined __USE_GNU
 #    ifndef __NIJI_D___pthread_register_cancel_defer
 #     define __NIJI_D___pthread_register_cancel_defer 1
 extern void __pthread_register_cancel_defer (__pthread_unwind_buf_t *);
@@ -147,7 +147,7 @@ extern void __pthread_unregister_cancel_restore (__pthread_unwind_buf_t *);
     if (execute) \
       __cancel_routine (__cancel_arg); \
   } while (0)
-#  if __NIJI_GNU
+#  if defined __USE_GNU
 #   define pthread_cleanup_push_defer_np(routine, arg) \
   do { \
     __pthread_unwind_buf_t __cancel_buf; \

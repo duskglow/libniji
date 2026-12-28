@@ -149,7 +149,7 @@ impl Gen<'_> {
                 self.errors.push(format!("{}: {kind} {name} emitted twice", self.header));
                 continue;
             }
-            let c = self.cond(&name, Some(&kind));
+            let c = if kind == "function" { self.fn_cond(&name) } else { self.cond(&name, Some(&kind)) };
             items.push((rank, c, name, kind));
         }
         items.sort();

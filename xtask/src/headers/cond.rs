@@ -15,13 +15,6 @@ const LANGUAGE_MODE: &[(&str, &str)] = &[("max_align_t", "(defined __STDC_VERSIO
 /// and without _GNU_SOURCE, _DEFAULT_SOURCE, _XOPEN_SOURCE=700). P4 part 1 (validation/headers_p4.py) is the check.
 const NOT_CXX11: &[(&str, &str)] = &[("math.h", "isinf"), ("math.h", "isnan")];
 
-/// Legacy XPG4 `<wctype.h>` declarations in `<wchar.h>` are exposed only under pure X/Open modes (`__USE_XOPEN`
-/// without `__USE_MISC`, excluding `_GNU_SOURCE`, C++, and `_BSD_SOURCE`/`_SVID_SOURCE`/`_DEFAULT_SOURCE` combos).
-/// Over `headers/levels.tsv`, `__NIJI_ISOC < 2023` ties with `!defined __USE_MISC` on the `{xopen..xopenext}` set
-/// because `gnu`/`cxx*` set `isoc = 2023`; prefer `!defined __USE_MISC` to match `spec/abi/use-macro-effects.tsv`.
-const WCHAR_XOPEN_ISOC23: &str = "__NIJI_ISOC < 2023 && (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)";
-const WCHAR_XOPEN_NO_MISC: &str = "(defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !defined __USE_MISC";
-
 /// The level columns of `headers/levels.tsv`, their C names in `features.h` and the thresholds the
 /// condition search may test (an empty list: a 0/1 flag).
 pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
@@ -65,6 +58,19 @@ pub(crate) const USE_NAMES: &[(&str, i64, &str)] = &[
     ("xsi", 700, "__USE_XOPEN2K8XSI"),
     ("lfs", 0, "__USE_LARGEFILE"),
     ("lfs64", 0, "__USE_LARGEFILE64"),
+];
+
+/// Cross-column `__USE_*` implications guaranteed by `features.h`: each `(col, thr)` threshold is also satisfied
+/// whenever `(icol, ithr)` holds, so rendering `(col, thr)` includes the implying `__USE_*` family.
+pub(crate) const CROSS_IMPLIES: &[(&str, i64, &str, i64)] = &[
+    ("isoc", 2023, "gnu", 0),
+    ("posix", 1, "xsi", 500),
+    ("posix", 2, "xsi", 500),
+    ("posix", 199309, "xsi", 500),
+    ("posix", 199506, "xsi", 500),
+    ("posix", 200112, "xsi", 600),
+    ("posix", 200809, "xsi", 700),
+    ("lfs", 0, "xsi", 500),
 ];
 
 pub(crate) struct Levels {
@@ -120,12 +126,41 @@ impl Lit {
         let m = lv.values.iter().enumerate().filter(|(_, v)| if self.thr == 0 { v[self.col] != 0 } else { v[self.col] >= self.thr }).fold(0u64, |m, (i, _)| m | 1 << i);
         if self.neg { !m & all } else { m }
     }
+    /// Whether this literal renders purely in terms of `__USE_*` macros rather than an internal `__NIJI_*` level.
+    fn is_use_name(&self) -> bool {
+        let col = LEVEL_COLS[self.col].0;
+        matches!(col, "misc" | "gnu") || USE_NAMES.iter().any(|(c, t, _)| *c == col && *t == self.thr)
+    }
     pub(crate) fn render(&self) -> String {
         let col = LEVEL_COLS[self.col].0;
+        let mut names: Vec<String> = Vec::new();
         if USE_NAMES.iter().any(|(c, t, _)| *c == col && *t == self.thr) {
             // The levels of a column nest, and the condition search relies on it: a name stands for its threshold or
             // any higher one, so a program's own higher name (`__USE_XOPEN2K`) also brings what the lower ones gate.
-            let names: Vec<String> = USE_NAMES.iter().filter(|(c, t, _)| *c == col && *t >= self.thr).map(|(_, _, u)| format!("defined {u}")).collect();
+            names.extend(USE_NAMES.iter().filter(|(c, t, _)| *c == col && *t >= self.thr).map(|(_, _, u)| format!("defined {u}")));
+        } else if CROSS_IMPLIES.iter().any(|(c, t, _, _)| *c == col && *t == self.thr) {
+            let name = LEVEL_COLS[self.col].1;
+            names.push(if self.thr == 0 { name.to_string() } else { format!("{name} >= {}", self.thr) });
+        }
+        if !names.is_empty() {
+            for &(c, t, icol, ithr) in CROSS_IMPLIES {
+                if c != col || t != self.thr {
+                    continue;
+                }
+                if USE_NAMES.iter().any(|(uc, ut, _)| *uc == icol && *ut == ithr) {
+                    for (_, _, u) in USE_NAMES.iter().filter(|(uc, ut, _)| *uc == icol && *ut >= ithr) {
+                        let d = format!("defined {u}");
+                        if !names.contains(&d) {
+                            names.push(d);
+                        }
+                    }
+                } else if let Some((_, iname, _)) = LEVEL_COLS.iter().find(|lc| lc.0 == icol) {
+                    let d = if ithr == 0 { (*iname).to_string() } else { format!("{iname} >= {ithr}") };
+                    if !names.contains(&d) {
+                        names.push(d);
+                    }
+                }
+            }
             let any = if names.len() == 1 { names[0].clone() } else { format!("({})", names.join(" || ")) };
             return format!("{}{any}", if self.neg { "!" } else { "" });
         }
@@ -137,6 +172,89 @@ impl Lit {
             (t, true) => format!("{name} < {t}"),
         }
     }
+}
+
+/// Top-level split of `s` on `op` (`"&&"` or `"||"`), ignoring operators inside parentheses.
+fn split_top<'a>(s: &'a str, op: &str) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let bytes = s.as_bytes();
+    let opb = op.as_bytes();
+    let mut start = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            _ if depth == 0 && bytes[i..].starts_with(opb) => {
+                out.push(s[start..i].trim());
+                i += opb.len();
+                start = i;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(s[start..].trim());
+    out
+}
+
+/// Strip outer parentheses that enclose the entire expression.
+fn strip_parens(mut s: &str) -> &str {
+    loop {
+        let t = s.trim();
+        if !(t.starts_with('(') && t.ends_with(')')) {
+            return t;
+        }
+        let mut depth = 0i32;
+        let mut wraps = true;
+        for (i, b) in t.bytes().enumerate() {
+            if b == b'(' {
+                depth += 1;
+            } else if b == b')' {
+                depth -= 1;
+                if depth == 0 && i + 1 < t.len() {
+                    wraps = false;
+                    break;
+                }
+            }
+        }
+        if wraps {
+            s = &t[1..t.len() - 1];
+        } else {
+            return t;
+        }
+    }
+}
+
+/// Whether rendered condition `a` syntactically implies `b` without relying on cross-column level implications
+/// that a program's standalone `#define __USE_*` can break.
+pub(crate) fn implies_syntactically(a: &str, b: &str) -> bool {
+    let (a, b) = (strip_parens(a), strip_parens(b));
+    if b == "1" || a == b {
+        return true;
+    }
+    let a_and = split_top(a, "&&");
+    if a_and.len() > 1 {
+        return a_and.iter().any(|part| implies_syntactically(part, b));
+    }
+    let b_and = split_top(b, "&&");
+    if b_and.len() > 1 {
+        return b_and.iter().all(|part| implies_syntactically(a, part));
+    }
+    let a_or = split_top(a, "||");
+    let b_or = split_top(b, "||");
+    if a_or.len() > 1 || b_or.len() > 1 {
+        return a_or.iter().all(|ap| b_or.iter().any(|bp| strip_parens(ap) == strip_parens(bp)));
+    }
+    false
+}
+
+/// Conjoin two rendered preprocessor conditions, parenthesizing any top-level disjunction.
+pub(crate) fn conjoin(a: &str, b: &str) -> String {
+    let wrap = |s: &str| if split_top(s, "||").len() > 1 { format!("({s})") } else { s.to_string() };
+    format!("{} && {}", wrap(a), wrap(b))
 }
 
 /// The C condition true in exactly the configurations of `target` among `care` (see the module text).
@@ -168,9 +286,17 @@ pub(crate) fn condition(lv: &Levels, target: u64, care: u64) -> Option<String> {
     terms.retain(|(_, m)| m & t != 0 && m & care & !t == 0);
     let mut left = t;
     let mut chosen: Vec<&Vec<Lit>> = Vec::new();
+    let non_use = |ls: &[Lit]| ls.iter().filter(|l| !l.is_use_name()).count();
     while left != 0 {
-        // Ties go to the first term (level columns in table order, single literals first): stable output.
-        let best = terms.iter().rev().max_by(|a, b| (a.1 & left).count_ones().cmp(&(b.1 & left).count_ones()).then(b.0.len().cmp(&a.0.len())))?;
+        // Ties go to fewer literals, then fewer non-`__USE_*` literals (so `!defined __USE_MISC` beats
+        // `__NIJI_ISOC < 2023` on pure X/Open sets), then the first term (level columns in table order): stable output.
+        let best = terms.iter().rev().max_by(|a, b| {
+            (a.1 & left)
+                .count_ones()
+                .cmp(&(b.1 & left).count_ones())
+                .then(b.0.len().cmp(&a.0.len()))
+                .then(non_use(&b.0).cmp(&non_use(&a.0)))
+        })?;
         if best.1 & left == 0 {
             return None;
         }
@@ -287,7 +413,6 @@ impl Gen<'_> {
         // levels separates a name there, they stop deciding it, and the generated tests keep the C probe's other rows.
         let fortify = self.fortify_mask();
         match condition(&self.t.lv, target, care).or_else(|| condition(&self.t.lv, target & !fortify, care & !fortify)) {
-            Some(c) if self.header == "wchar.h" && c == WCHAR_XOPEN_ISOC23 => WCHAR_XOPEN_NO_MISC.to_string(),
             Some(c) => c,
             None => match LANGUAGE_MODE.iter().find(|(n, _)| *n == name) {
                 Some((_, c)) => (*c).to_string(),

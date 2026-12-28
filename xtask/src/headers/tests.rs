@@ -128,15 +128,31 @@ fn use_names_follow_features_levels() {
         });
         assert!(raised, "{name}: {gate:?}: no earlier raise makes {extra:?} imply {want}");
     }
-    // Rendering: a mapped literal tests the name, an unmapped one the level.
-    let xsi = LEVEL_COLS.iter().position(|c| c.0 == "xsi").unwrap();
-    let isoc = LEVEL_COLS.iter().position(|c| c.0 == "isoc").unwrap();
-    // A name also accepts the higher names of its column (the levels nest).
+    // Every cross-column implication must hold across all non-rejected configurations of headers/levels.tsv.
+    let lv = cond::levels(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
+    let col_ix = |name: &str| LEVEL_COLS.iter().position(|c| c.0 == name).unwrap();
+    let mask_of_lit = |c: &str, t: i64| {
+        let ci = col_ix(c);
+        lv.values.iter().enumerate().filter(|(i, v)| lv.reject >> i & 1 == 0 && if t == 0 { v[ci] != 0 } else { v[ci] >= t }).fold(0u64, |m, (i, _)| m | 1 << i)
+    };
+    for &(col, thr, icol, ithr) in CROSS_IMPLIES {
+        let (have, want) = (mask_of_lit(icol, ithr), mask_of_lit(col, thr));
+        assert_eq!(have & !want, 0, "CROSS_IMPLIES ({icol} >= {ithr} => {col} >= {thr}) violated in levels.tsv");
+    }
+    // Rendering: a mapped literal tests its name, higher same-column names, and any cross-column impliers.
+    let xsi = col_ix("xsi");
+    let isoc = col_ix("isoc");
+    let posix = col_ix("posix");
+    let lfs = col_ix("lfs");
     assert_eq!(Lit { col: xsi, thr: 700, neg: false }.render(), "defined __USE_XOPEN2K8XSI");
     assert_eq!(Lit { col: xsi, thr: 500, neg: true }.render(), "!(defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)");
-    let posix = LEVEL_COLS.iter().position(|c| c.0 == "posix").unwrap();
-    assert_eq!(Lit { col: posix, thr: 199309, neg: false }.render(), "(defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)");
-    assert_eq!(Lit { col: isoc, thr: 2023, neg: false }.render(), "__NIJI_ISOC >= 2023");
+    assert_eq!(
+        Lit { col: posix, thr: 199309, neg: false }.render(),
+        "(defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)"
+    );
+    assert_eq!(Lit { col: isoc, thr: 2023, neg: false }.render(), "(__NIJI_ISOC >= 2023 || defined __USE_GNU)");
+    assert_eq!(Lit { col: isoc, thr: 2023, neg: true }.render(), "!(__NIJI_ISOC >= 2023 || defined __USE_GNU)");
+    assert_eq!(Lit { col: lfs, thr: 0, neg: false }.render(), "(defined __USE_LARGEFILE || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)");
 }
 
 // no spec clause: plan/headers.md 2.3 (conditions are exact over the probed configurations).
@@ -715,4 +731,92 @@ fn wchar_xopen_wctype_guard_excludes_misc() {
     let wcw = g.cond("wcwidth", Some("function"));
     assert!(wcw.contains("defined __USE_XOPEN") && !wcw.contains("__USE_MISC"), "{wcw}");
     assert!(g.errors.is_empty(), "{:?}", g.errors);
+}
+
+// no spec clause: feature_test_macros(7); spec/abi/use-macro-effects.tsv (tie-break between `!defined __USE_MISC`
+// and `__NIJI_ISOC < 2023` on pure X/Open sets prefers the `__USE_*` literal across fnmatch.h and signal.h).
+#[test]
+fn xopen_tiebreak_prefers_use_misc_over_isoc23() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mk = |h: &str| Gen {
+        root: &root,
+        t: &t,
+        header: h.into(),
+        out: Vec::new(),
+        errors: Vec::new(),
+        emitted: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        owned_macros: BTreeSet::new(),
+        hidden_members: BTreeMap::new(),
+        renamed: BTreeSet::new(),
+        marks: Vec::new(),
+        blocks: Vec::new(),
+    };
+    let mut g = mk("fnmatch.h");
+    let fnm = g.cond("FNM_NOSYS", Some("macro"));
+    assert!(fnm.contains("defined __USE_XOPEN") && fnm.contains("!defined __USE_MISC"), "{fnm}");
+    assert!(!fnm.contains("__NIJI_ISOC"), "{fnm}");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+
+    let mut g = mk("signal.h");
+    let uc = g.cond("ucontext_t", Some("typedef"));
+    assert!(uc.contains("defined __USE_XOPEN_EXTENDED") && uc.contains("!(defined __USE_XOPEN2K8"), "{uc}");
+    assert!(!uc.contains("__NIJI_ISOC"), "{uc}");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+}
+
+// no spec clause: spec/abi/use-macro-effects.tsv (a function's guard conjoins the guard of any public typedef its
+// prototype spells when that typedef's guard is not syntactically implied, preventing standalone `#define __USE_*`
+// include errors without altering any normal feature-test configuration).
+#[test]
+fn function_cond_conjoins_unsatisfied_typedef_guards() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mk = |h: &str| Gen {
+        root: &root,
+        t: &t,
+        header: h.into(),
+        out: Vec::new(),
+        errors: Vec::new(),
+        emitted: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        owned_macros: BTreeSet::new(),
+        hidden_members: BTreeMap::new(),
+        renamed: BTreeSet::new(),
+        marks: Vec::new(),
+        blocks: Vec::new(),
+    };
+    let mut g = mk("string.h");
+    let sc_l = g.fn_cond("strcasecmp_l");
+    assert!(sc_l.contains("defined __USE_MISC") && sc_l.contains("defined __USE_XOPEN2K8"), "{sc_l}");
+    assert_eq!(g.fn_cond("strcasecmp"), "defined __USE_MISC");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+    g.emit(&BTreeSet::new());
+    let idx = g.out.iter().position(|l| l.contains("strcasecmp_l (")).expect("strcasecmp_l emitted");
+    let guard = g.out[..idx].iter().rev().find(|l| l.starts_with("#if ")).expect("enclosing #if");
+    assert!(guard.contains("defined __USE_MISC") && guard.contains("defined __USE_XOPEN2K8"), "{guard}");
+
+    let mut g = mk("signal.h");
+    let cfr = g.fn_cond("copy_file_range");
+    assert!(cfr.contains("defined __USE_GNU") && cfr.contains("__NIJI_DYNSTACK"), "{cfr}");
+    let sas = g.fn_cond("sigandset");
+    assert!(sas.contains("defined __USE_GNU") && sas.contains("defined __USE_POSIX"), "{sas}");
+    let psq = g.fn_cond("pthread_sigqueue");
+    assert!(psq.contains("defined __USE_GNU") && psq.contains("defined __USE_POSIX199506"), "{psq}");
+    assert_eq!(g.fn_cond("tgkill"), "defined __USE_GNU");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+
+    // C++ keyword typedef (`wchar_t`): its typedef visibility excludes C++, so it is never conjoined onto functions.
+    let mut g = mk("wchar.h");
+    let fw = g.fn_cond("fwprintf");
+    assert!(!fw.contains("__NIJI_CXX"), "{fw}");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+
+    // Syntactically implied typedef condition is not duplicated.
+    let mut g = mk("fcntl.h");
+    let fa = g.fn_cond("posix_fadvise64");
+    assert_eq!(fa.matches("defined __USE_LARGEFILE64").count(), 1, "{fa}");
+    assert!(implies_syntactically("(defined __USE_XOPEN2K || defined __USE_XOPEN2K8)", "(defined __USE_POSIX199309 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8)"));
+    assert!(!implies_syntactically("defined __USE_MISC", "defined __USE_XOPEN2K8"));
 }

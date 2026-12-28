@@ -93,7 +93,7 @@ __NIJI_INLINE_FN int putchar (int __c)
 }
 #endif
 @@when getline
-# if __NIJI_GNU
+# if defined __USE_GNU
 __NIJI_INLINE_FN ssize_t getline (char **__lineptr, size_t *__n, FILE *__stream)
 {
   return __getdelim (__lineptr, __n, '\n', __stream);
