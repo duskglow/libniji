@@ -75,12 +75,43 @@ fn apply(c: u32, delta: i32) -> u32 {
 }
 
 /// The simple (one-to-one) uppercase mapping.
+#[inline]
 pub fn to_upper(c: u32) -> u32 {
+    if c < 0x100 {
+        if c.wrapping_sub(0xE0) < 31 && c != 0xF7 {
+            return c.wrapping_sub(32);
+        }
+        if c.wrapping_sub(u32::from(b'a')) < 26 {
+            return c.wrapping_sub(32);
+        }
+        return match c {
+            0xB5 => 0x039C,
+            0xFF => 0x0178,
+            _ => c,
+        };
+    }
+    to_upper_non_latin1(c)
+}
+
+#[inline(never)]
+fn to_upper_non_latin1(c: u32) -> u32 {
     apply(c, props(c).upper)
 }
 
 /// The simple lowercase mapping.
+#[inline]
 pub fn to_lower(c: u32) -> u32 {
+    if c < 0x100 {
+        if (c.wrapping_sub(0xC0) < 31 && c != 0xD7) || c.wrapping_sub(u32::from(b'A')) < 26 {
+            return c.wrapping_add(32);
+        }
+        return c;
+    }
+    to_lower_non_latin1(c)
+}
+
+#[inline(never)]
+fn to_lower_non_latin1(c: u32) -> u32 {
     apply(c, props(c).lower)
 }
 
@@ -178,5 +209,20 @@ pub fn combining_class(c: u32) -> u8 {
     match tables::CCC.get(i) {
         Some(&(a, _, k)) if a <= c => k,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// s5_3_c_1: Latin-1 fast paths in `to_upper` and `to_lower` match the Unicode 15.1 property
+    /// tables across all of U+0000..=U+0300, U+10FFFF, and WEOF (`u32::MAX`).
+    #[test]
+    fn latin1_case_fast_paths_match_tables() {
+        for c in (0u32..=0x0300).chain([0x10FFFF, u32::MAX]) {
+            assert_eq!(to_upper(c), apply(c, props(c).upper), "to_upper({c:#x})");
+            assert_eq!(to_lower(c), apply(c, props(c).lower), "to_lower({c:#x})");
+        }
     }
 }

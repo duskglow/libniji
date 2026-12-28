@@ -359,6 +359,268 @@ pub enum NumericOutcome {
     NeedsLocale,
 }
 
+/// Forward cursor over a NUL-terminated byte sequence (`0` signals end-of-string and `advance`
+/// never moves past it).
+pub trait CBytes {
+    /// Current byte, or `0` at the terminator.
+    fn peek(&self) -> u8;
+    /// Advance by one byte if not at the terminator (`peek() != 0`).
+    fn advance(&mut self);
+}
+
+/// Outcome of [`parse_numeric_c`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumericMatch {
+    /// Input matched the format; cursor points to the first unconsumed byte.
+    Matched(NumericFields),
+    /// Input does not match the format.
+    Mismatch,
+    /// Format uses a modifier, width, or locale-dependent directive; use [`strptime`].
+    NeedsLocale,
+}
+
+/// Common-year day-of-year offsets before the first of each month (January = 0).
+const MONTH_START_U16: [u16; 12] = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+
+/// Skip leading ASCII whitespace on a [`CBytes`] cursor.
+#[cold]
+#[inline(never)]
+fn skip_ws_c<S: CBytes>(s: &mut S) {
+    while is_space(s.peek()) {
+        s.advance();
+    }
+}
+
+/// Skip leading ASCII whitespace and return the first digit value (`0..=9`), or `None`.
+#[cold]
+#[inline(never)]
+fn skip_ws_digit_c<S: CBytes>(s: &mut S) -> Option<u8> {
+    if !is_space(s.peek()) {
+        return None;
+    }
+    s.advance();
+    while is_space(s.peek()) {
+        s.advance();
+    }
+    let d = s.peek().wrapping_sub(b'0');
+    (d <= 9).then_some(d)
+}
+
+/// Parse 1..=2 decimal digits after optional whitespace, stopping early once another digit could
+/// only exceed `hi` (`hi_div10 == hi / 10`), and checking `lo..=hi`.
+#[inline(always)]
+fn digits2_c<S: CBytes>(s: &mut S, lo: u32, hi: u32, hi_div10: u32) -> Option<i32> {
+    let mut d = s.peek().wrapping_sub(b'0');
+    if d > 9 {
+        d = skip_ws_digit_c(s)?;
+    }
+    s.advance();
+    let mut v = u32::from(d);
+    if v <= hi_div10 {
+        let d1 = s.peek().wrapping_sub(b'0');
+        if d1 <= 9 {
+            s.advance();
+            v = v * 10 + u32::from(d1);
+        }
+    }
+    (v.wrapping_sub(lo) <= hi - lo).then(|| i32::try_from(v).unwrap_or(0))
+}
+
+/// Parse 1..=4 decimal digits (`%Y`, 0..=9999) after optional whitespace.
+#[inline(always)]
+fn digits4_c<S: CBytes>(s: &mut S) -> Option<i32> {
+    let mut d = s.peek().wrapping_sub(b'0');
+    if d > 9 {
+        d = skip_ws_digit_c(s)?;
+    }
+    s.advance();
+    let mut v = u32::from(d);
+    let d1 = s.peek().wrapping_sub(b'0');
+    if d1 <= 9 {
+        s.advance();
+        v = v * 10 + u32::from(d1);
+        let d2 = s.peek().wrapping_sub(b'0');
+        if d2 <= 9 {
+            s.advance();
+            v = v * 10 + u32::from(d2);
+            let d3 = s.peek().wrapping_sub(b'0');
+            if d3 <= 9 {
+                s.advance();
+                v = v * 10 + u32::from(d3);
+            }
+        }
+    }
+    Some(i32::try_from(v).unwrap_or(0))
+}
+
+/// Parse `%F` (`%Y-%m-%d`), `%T` (`%H:%M:%S`), or `%R` (`%H:%M`) from a [`CBytes`] cursor.
+#[cold]
+#[inline(never)]
+fn numeric_compound_c<S: CBytes>(s: &mut S, conv: u8, out: &mut NumericFields) -> bool {
+    if conv == b'F' {
+        let Some(y) = digits4_c(s) else { return false };
+        if s.peek() != b'-' {
+            return false;
+        }
+        s.advance();
+        let Some(m) = digits2_c(s, 1, 12, 1) else { return false };
+        if s.peek() != b'-' {
+            return false;
+        }
+        s.advance();
+        let Some(d) = digits2_c(s, 1, 31, 3) else { return false };
+        out.year = y - 1900;
+        out.mon = m - 1;
+        out.mday = d;
+        out.mask |= F_YEAR | F_MON | F_MDAY;
+        return true;
+    }
+    let Some(h) = digits2_c(s, 0, 23, 2) else { return false };
+    if s.peek() != b':' {
+        return false;
+    }
+    s.advance();
+    let Some(mi) = digits2_c(s, 0, 59, 5) else { return false };
+    out.hour = h;
+    out.min = mi;
+    out.mask |= F_HOUR | F_MIN;
+    if conv == b'T' {
+        if s.peek() != b':' {
+            return false;
+        }
+        s.advance();
+        let Some(sec) = digits2_c(s, 0, 61, 6) else { return false };
+        out.sec = sec;
+        out.mask |= F_SEC;
+    }
+    true
+}
+
+/// Parse `%z` (`Z`, or `+`/`-` with `hh`, `hhmm`, or `hh:mm`, `mm < 60`) from a [`CBytes`] cursor.
+#[cold]
+#[inline(never)]
+fn zone_offset_c<S: CBytes>(s: &mut S) -> Option<i64> {
+    let sign = match s.peek() {
+        b'Z' => {
+            s.advance();
+            return Some(0);
+        }
+        b'+' => 1i64,
+        b'-' => -1i64,
+        _ => return None,
+    };
+    s.advance();
+    let h0 = s.peek().wrapping_sub(b'0');
+    if h0 > 9 {
+        return None;
+    }
+    s.advance();
+    let h1 = s.peek().wrapping_sub(b'0');
+    if h1 > 9 {
+        return None;
+    }
+    s.advance();
+    let hh = i64::from(h0) * 10 + i64::from(h1);
+    let next = s.peek();
+    let mm = if next == b':' || next.is_ascii_digit() {
+        if next == b':' {
+            s.advance();
+        }
+        let m0 = s.peek().wrapping_sub(b'0');
+        if m0 > 9 {
+            return None;
+        }
+        s.advance();
+        let m1 = s.peek().wrapping_sub(b'0');
+        if m1 > 9 {
+            return None;
+        }
+        s.advance();
+        i64::from(m0) * 10 + i64::from(m1)
+    } else {
+        0
+    };
+    (mm < 60).then_some(sign * (hh * 3600 + mm * 60))
+}
+
+/// Parse a locale-independent numeric/ISO `strptime` format directly from NUL-terminated cursors
+/// without measuring either string or consulting a locale.
+#[inline(always)]
+pub fn parse_numeric_c<S: CBytes, F: CBytes>(s: &mut S, fmt: &mut F) -> NumericMatch {
+    let mut out = NumericFields::default();
+    loop {
+        let c = fmt.peek();
+        if c == 0 {
+            numeric_finish(&mut out);
+            return NumericMatch::Matched(out);
+        }
+        fmt.advance();
+        if c == b'%' {
+            let conv = fmt.peek();
+            if conv == 0 {
+                return NumericMatch::Mismatch;
+            }
+            fmt.advance();
+            match conv {
+                b'Y' => {
+                    let Some(v) = digits4_c(s) else { return NumericMatch::Mismatch };
+                    out.year = v - 1900;
+                    out.mask |= F_YEAR;
+                }
+                b'm' => {
+                    let Some(v) = digits2_c(s, 1, 12, 1) else { return NumericMatch::Mismatch };
+                    out.mon = v - 1;
+                    out.mask |= F_MON;
+                }
+                b'd' | b'e' => {
+                    let Some(v) = digits2_c(s, 1, 31, 3) else { return NumericMatch::Mismatch };
+                    out.mday = v;
+                    out.mask |= F_MDAY;
+                }
+                b'H' | b'k' => {
+                    let Some(v) = digits2_c(s, 0, 23, 2) else { return NumericMatch::Mismatch };
+                    out.hour = v;
+                    out.mask |= F_HOUR;
+                }
+                b'M' => {
+                    let Some(v) = digits2_c(s, 0, 59, 5) else { return NumericMatch::Mismatch };
+                    out.min = v;
+                    out.mask |= F_MIN;
+                }
+                b'S' => {
+                    let Some(v) = digits2_c(s, 0, 61, 6) else { return NumericMatch::Mismatch };
+                    out.sec = v;
+                    out.mask |= F_SEC;
+                }
+                b'F' | b'T' | b'R' => {
+                    if !numeric_compound_c(s, conv, &mut out) {
+                        return NumericMatch::Mismatch;
+                    }
+                }
+                b'%' => {
+                    if s.peek() != b'%' {
+                        return NumericMatch::Mismatch;
+                    }
+                    s.advance();
+                }
+                b'n' | b't' => skip_ws_c(s),
+                b'z' => {
+                    let Some(off) = zone_offset_c(s) else { return NumericMatch::Mismatch };
+                    out.gmtoff = off;
+                    out.mask |= F_GMTOFF;
+                }
+                _ => return NumericMatch::NeedsLocale,
+            }
+        } else if is_space(c) {
+            skip_ws_c(s);
+        } else if s.peek() == c {
+            s.advance();
+        } else {
+            return NumericMatch::Mismatch;
+        }
+    }
+}
+
 /// Forward cursor over a `Held<Unit = u8>` source that calls `more` only when a read reaches the
 /// end of the currently known window.
 struct NumericCursor<'a, S: Held<Unit = u8> + ?Sized> {
@@ -562,14 +824,22 @@ fn numeric_directive<S: Held<Unit = u8> + ?Sized>(
 fn numeric_finish(out: &mut NumericFields) {
     const YMD: u16 = F_YEAR | F_MON | F_MDAY;
     if out.mask & YMD == YMD {
-        let y = i64::from(out.year) + 1900;
-        let m = out.mon;
-        let leap = i64::from(m >= 2 && civil::is_leap(y));
-        let mstart = civil::MONTH_START.get(usize::try_from(m).unwrap_or(0)).copied().unwrap_or(0);
-        let yday = mstart + leap + i64::from(out.mday) - 1;
-        let day = civil::jan1_days64(y) + yday;
-        // 719_530 = 7 * 102_790; adding 719_534 keeps every year >= 0 positive with 1970-01-01 = 4.
-        let wday = (day + 719_534) % 7;
+        // `%Y` is in 0..=9999, `mon` in 0..=11, `mday` in 1..=31.
+        let y = u32::try_from(out.year.wrapping_add(1900)).unwrap_or(0);
+        let m = usize::try_from(out.mon).unwrap_or(0);
+        let leap = u32::from(m >= 2 && (y & 3 == 0) && (!y.is_multiple_of(100) || y.is_multiple_of(400)));
+        let mstart = u32::from(MONTH_START_U16.get(m).copied().unwrap_or(0));
+        let yday = mstart + leap + u32::try_from(out.mday).unwrap_or(1) - 1;
+        let wday = if y > 0 {
+            let y1 = y - 1;
+            let c = y1 / 100;
+            // 0001-01-01 was Monday (1); unsigned 32-bit arithmetic stays below 4_000_000.
+            let days = y1 * 365 + (y1 >> 2) - c + (c >> 2) + yday + 1;
+            days % 7
+        } else {
+            // 0000-01-01 was Saturday (6) in the proleptic Gregorian calendar.
+            (yday + 6) % 7
+        };
         out.wday = i32::try_from(wday).unwrap_or(0);
         out.yday = i32::try_from(yday).unwrap_or(0);
         out.mask |= F_WDAY | F_YDAY;
@@ -1374,5 +1644,98 @@ mod tests {
         let mut src = Drip { s: &long, known: 0, pos: 0, k: 16 };
         assert!(matches!(parse_numeric(&mut src, b"%Y-%m-%d"), NumericOutcome::Matched(10, _)));
         assert!(src.known <= 16, "scanned too far: {}", src.known);
+    }
+
+    /// s23_7_c_3: `parse_numeric_c` matches `strptime` across numeric/ISO formats, leap years
+    /// (0000, 1900, 2000, 2024), early-stop digit bounds, whitespace, and `NeedsLocale`, without
+    /// reading past the matched prefix.
+    #[test]
+    fn numeric_c_parser_matches_general_and_bounds() {
+        struct SliceC<'a> {
+            s: &'a [u8],
+            pos: usize,
+            max_read: usize,
+        }
+        impl<'a> SliceC<'a> {
+            fn new(s: &'a [u8]) -> Self {
+                Self { s, pos: 0, max_read: 0 }
+            }
+        }
+        impl CBytes for SliceC<'_> {
+            fn peek(&self) -> u8 {
+                self.s.get(self.pos).copied().unwrap_or(0)
+            }
+            fn advance(&mut self) {
+                if self.peek() != 0 {
+                    self.pos += 1;
+                    self.max_read = self.max_read.max(self.pos);
+                }
+            }
+        }
+
+        let cases: &[(&[u8], &[u8])] = &[
+            (b"%Y-%m-%d", b"2024-01-02,trailing-200-bytes-ignored"),
+            (b"%Y-%m-%d", b"0000-01-01"),
+            (b"%Y-%m-%d", b"0000-03-01"),
+            (b"%Y-%m-%d", b"1900-03-01"),
+            (b"%Y-%m-%d", b"2000-02-29"),
+            (b"%Y-%m-%d", b"2000-03-01"),
+            (b"%Y-%m-%d %H:%M:%S", b"2024-06-15 12:34:56"),
+            (b"%Y-%m-%dT%H:%M:%S%z", b"2000-02-29T23:59:61+05:30"),
+            (b"%F %T %z", b"1970-01-01 00:00:00 Z"),
+            (b"%F %R%z", b"0000-01-01 07:08-0430"),
+            (b"%F %k:%M", b"2025-12-31  9:05"),
+            (b"%Y-%m-%e%% %n%t", b"2024-03- 1%  \t\n "),
+            (b"%M", b"60"),
+            (b"%d", b"40"),
+            (b"%d", b"32"),
+            (b"%m", b"00"),
+            (b"%m", b"13"),
+            (b"%m", b"20"),
+            (b"%H", b"24"),
+            (b"%S", b"62"),
+            (b"%Y", b"123456"),
+            (b"%Y", b" 2024"),
+            (b"%Y", b"-2024"),
+            (b"%z", b"+05"),
+            (b"%z", b"+1260"),
+            (b"%", b"%"),
+        ];
+        for &(fmt, text) in cases {
+            let mut gen_src = Known::new(text);
+            let gen_res = strptime(&mut gen_src, fmt, &Locale::C, &Utc, Options::default());
+            let gen_n = gen_src.taken();
+            let mut cs = SliceC::new(text);
+            let mut cf = SliceC::new(fmt);
+            match (&gen_res, parse_numeric_c(&mut cs, &mut cf)) {
+                (Some(g), NumericMatch::Matched(f)) => {
+                    assert_eq!(cs.pos, gen_n, "len {fmt:?} {text:?}");
+                    let opt = |flag: u16, v: i32| (f.mask & flag != 0).then_some(v);
+                    assert_eq!(opt(F_SEC, f.sec), g.sec, "sec {fmt:?} {text:?}");
+                    assert_eq!(opt(F_MIN, f.min), g.min, "min {fmt:?} {text:?}");
+                    assert_eq!(opt(F_HOUR, f.hour), g.hour, "hour {fmt:?} {text:?}");
+                    assert_eq!(opt(F_MDAY, f.mday), g.mday, "mday {fmt:?} {text:?}");
+                    assert_eq!(opt(F_MON, f.mon), g.mon, "mon {fmt:?} {text:?}");
+                    assert_eq!(opt(F_YEAR, f.year), g.year, "year {fmt:?} {text:?}");
+                    assert_eq!(opt(F_WDAY, f.wday), g.wday, "wday {fmt:?} {text:?}");
+                    assert_eq!(opt(F_YDAY, f.yday), g.yday, "yday {fmt:?} {text:?}");
+                    assert_eq!((f.mask & F_GMTOFF != 0).then_some(f.gmtoff), g.gmtoff, "gmtoff {fmt:?}");
+                }
+                (None, NumericMatch::Mismatch) => {}
+                (other_g, other_n) => panic!("mismatch for {fmt:?} {text:?}: gen={other_g:?} num={other_n:?}"),
+            }
+        }
+        for &(fmt, text) in [(b"%a %Y".as_slice(), b"Mon 2024".as_slice()), (b"%4d", b"0005"), (b"%OH", b"07")] {
+            let mut cs = SliceC::new(text);
+            let mut cf = SliceC::new(fmt);
+            assert_eq!(parse_numeric_c(&mut cs, &mut cf), NumericMatch::NeedsLocale);
+        }
+        let mut long = alloc::vec::Vec::from(&b"2024-01-02"[..]);
+        long.extend(core::iter::repeat_n(b'x', 4000));
+        let mut cs = SliceC::new(&long);
+        let mut cf = SliceC::new(b"%Y-%m-%d");
+        assert!(matches!(parse_numeric_c(&mut cs, &mut cf), NumericMatch::Matched(_)));
+        assert_eq!(cs.pos, 10);
+        assert_eq!(cs.max_read, 10);
     }
 }

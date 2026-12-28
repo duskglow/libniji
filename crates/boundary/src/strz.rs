@@ -978,6 +978,73 @@ pub struct ZText<'a, T> {
     text: core::marker::PhantomData<&'a [T]>,
 }
 
+/// Zero-overhead forward cursor over a non-NULL NUL-terminated C string.
+/// Never advances past the NUL terminator.
+#[derive(Clone, Copy)]
+pub struct CBytes<'a> {
+    p: *const u8,
+    _lt: core::marker::PhantomData<&'a u8>,
+}
+
+/// Wrap `p` as a [`CBytes`] cursor; NULL is `EFAULT`. Reads nothing here.
+///
+/// # Safety
+/// `p` is NULL or points to a readable NUL-terminated string, not written for `'a`.
+#[inline(always)]
+// UNSAFE(slice): C text becomes a raw cursor that stops at NUL.
+#[allow(unsafe_code)]
+pub unsafe fn c_bytes<'a>(p: *const i8) -> KResult<CBytes<'a>> {
+    if p.is_null() {
+        return Err(Errno::EFAULT);
+    }
+    Ok(CBytes { p: p.cast(), _lt: core::marker::PhantomData })
+}
+
+impl<'a> CBytes<'a> {
+    /// Current byte address.
+    #[inline(always)]
+    pub fn addr(self) -> usize {
+        self.p.expose_provenance()
+    }
+
+    /// Convert into a windowed [`ZText`] starting at the current position (for cold fallbacks).
+    #[cold]
+    #[inline(never)]
+    pub fn into_byte_text(self) -> ZText<'a, u8> {
+        ZText { p: self.p, known: 0, pos: 0, head: HEAD, ended: false, text: core::marker::PhantomData }
+    }
+
+    /// Measure the remaining NUL-terminated string into a slice (for cold fallbacks).
+    #[cold]
+    #[inline(never)]
+    // UNSAFE(slice): `p` is a valid non-NULL pointer within the NUL-terminated string.
+    #[allow(unsafe_code)]
+    pub fn to_slice(self) -> &'a [u8] {
+        // UNSAFE(slice) SAFETY: `p` is non-NULL and points to a NUL-terminated string.
+        unsafe { strz(self.p.cast()) }.unwrap_or(&[])
+    }
+}
+
+impl niji::time::parse::CBytes for CBytes<'_> {
+    #[inline(always)]
+    // UNSAFE(slice): reads one byte at `p`, which never moves past NUL.
+    #[allow(unsafe_code)]
+    fn peek(&self) -> u8 {
+        // UNSAFE(slice) SAFETY: `p` stays within the NUL-terminated string or at its terminator.
+        unsafe { self.p.read() }
+    }
+
+    #[inline(always)]
+    // UNSAFE(slice): advances `p` only past non-NUL bytes.
+    #[allow(unsafe_code)]
+    fn advance(&mut self) {
+        // UNSAFE(slice) SAFETY: `p` only increments when `*p != 0`.
+        if unsafe { self.p.read() } != 0 {
+            self.p = self.p.wrapping_add(1);
+        }
+    }
+}
+
 /// The C string at `p` as a byte cursor; NULL is `EFAULT`. Nothing is read here.
 ///
 /// # Safety
@@ -2511,6 +2578,37 @@ pub unsafe fn a64l_read(p: *const i8) -> KResult<i64> {
     Ok(i64::from(i32::from_le_bytes(v.to_le_bytes())))
 }
 
+/// Whether `niji_machine_strspn_lim` has been initialized from CPUID SSE4.2.
+static STRSPN_SSE42_PROBED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Probe CPUID SSE4.2 once and publish the in-page limit (`4081`) for `niji_machine_strspn`.
+#[cold]
+#[inline(never)]
+// UNSAFE(extern): calls the machine setter for `niji_machine_strspn_lim`.
+#[allow(unsafe_code)]
+fn probe_strspn_sse42() {
+    if crate::cpu::features_cached().sse42() {
+        // UNSAFE(extern) SAFETY: CPUID.1:ECX.SSE4_2 verified; 4081 bounds 16-byte loads in-page.
+        unsafe { ffi::niji_machine_set_strspn_lim(4081) };
+    }
+    STRSPN_SSE42_PROBED.store(true, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Slow/fallback path for `niji_machine_strspn`: probes SSE4.2 once on first call, then runs
+/// [`span_in`].
+///
+/// # Safety
+/// `s` and `set` are NULL (returns `Err(EFAULT)`) or readable NUL-terminated strings.
+// UNSAFE(slice): delegates to `span_in` under the same contract.
+#[allow(unsafe_code)]
+pub unsafe fn span_in_slow(s: *const i8, set: *const i8) -> KResult<usize> {
+    if !STRSPN_SSE42_PROBED.load(core::sync::atomic::Ordering::Relaxed) {
+        probe_strspn_sse42();
+    }
+    // UNSAFE(slice) SAFETY: the caller's contract.
+    unsafe { span_in(s, set) }
+}
+
 /// `strspn`: leading span of `s` consisting of bytes in `set`, without reading past the first
 /// mismatching byte or NUL. Short sets (0..=3 bytes) scan inline with no table; 4+ bytes use
 /// [`span_table`] out of line so the common short-set path stays frameless.
@@ -3359,5 +3457,24 @@ mod tests {
             // UNSAFE(slice) SAFETY: `input` is NUL-terminated.
             assert_eq!(unsafe { a64l_read(input.as_ptr().cast()) }, Ok(want), "a64l {input:?}");
         }
+
+        // s23_7_c_3: CBytes cursor rejects NULL, advances up to NUL, and never advances past NUL.
+        use niji::time::parse::CBytes as _;
+        // UNSAFE(slice) SAFETY: NULL returns Err(EFAULT) without dereferencing.
+        assert!(unsafe { c_bytes(core::ptr::null()) }.is_err());
+        let date = b"2024\0";
+        // UNSAFE(slice) SAFETY: `date` is NUL-terminated.
+        let mut cur = unsafe { c_bytes(date.as_ptr().cast()) }.unwrap();
+        let start = cur.addr();
+        assert_eq!(cur.peek(), b'2');
+        for expected in b"2024" {
+            assert_eq!(cur.peek(), *expected);
+            cur.advance();
+        }
+        assert_eq!(cur.peek(), 0);
+        let at_nul = cur.addr();
+        assert_eq!(at_nul - start, 4);
+        cur.advance();
+        assert_eq!(cur.addr(), at_nul);
     }
 }
