@@ -179,7 +179,7 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 # define RE_DUP_MAX 32767
 #endif
 #if (defined __USE_XOPEN || defined __USE_XOPEN_EXTENDED || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
-# if defined __USE_MISC || !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI)
+# if defined __USE_GNU || ((defined __USE_POSIX || defined __USE_POSIX2 || defined __USE_POSIX199309 || defined __USE_POSIX199506 || defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_UNIX98 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI) && !(defined __USE_XOPEN2K || defined __USE_XOPEN2K8 || defined __USE_XOPEN2KXSI || defined __USE_XOPEN2K8XSI))
 #  define _XOPEN_IOV_MAX _POSIX_UIO_MAXIOV
 # else
 #  define _XOPEN_IOV_MAX 16
