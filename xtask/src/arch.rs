@@ -9,7 +9,6 @@
 //! from crates/abi, syscall numbers from csys/syscalls.tsv, `long double` handled as raw 80-bit words); those seams are
 //! listed by kind in docs/arch-seams.md, not per site.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The policy audits' file walker and comment/string stripper, passed in by main.rs.
@@ -83,7 +82,10 @@ fn scan(root: &Path, t: &Tools) -> Result<Vec<Seam>, String> {
     files.sort();
     let mut seams = Vec::new();
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
+        if !CATEGORIES.iter().any(|(_, toks)| toks.iter().any(|tok| src.contains(tok))) {
+            continue;
+        }
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
         let code = (t.strip)(&src);
         let raw: Vec<&str> = src.lines().collect();

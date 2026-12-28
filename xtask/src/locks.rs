@@ -55,13 +55,19 @@ fn check_one(c: Command, manifest: &Path, name: &str) -> Result<(), String> {
 
 /// The `static` check `lock-fresh`: every tracked lock file matches its manifest.
 pub fn static_check(root: &Path) -> Result<(), String> {
-    let mut errors = Vec::new();
-    for (manifest, nightly) in WORKSPACES {
-        let lock = manifest.replace("Cargo.toml", "Cargo.lock");
-        if let Err(e) = cargo(root, nightly).and_then(|c| check_one(c, &root.join(manifest), &lock)) {
-            errors.push(e);
-        }
-    }
+    let results: Vec<Result<(), String>> = std::thread::scope(|s| {
+        let handles: Vec<_> = WORKSPACES
+            .iter()
+            .map(|&(manifest, nightly)| {
+                s.spawn(move || {
+                    let lock = manifest.replace("Cargo.toml", "Cargo.lock");
+                    cargo(root, nightly).and_then(|c| check_one(c, &root.join(manifest), &lock))
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("lock-fresh worker panicked".into()))).collect()
+    });
+    let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
     if errors.is_empty() {
         println!("xtask lock-fresh: {} lock files match their manifests", WORKSPACES.len());
         Ok(())

@@ -72,6 +72,7 @@ pub(crate) const MODULES: &[&str] = &[
     "provenance",
     "records",
     "remap",
+    "repo_cache",
     "safe_statics",
     "sha256",
     "skip_line",

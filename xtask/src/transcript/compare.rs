@@ -20,20 +20,9 @@ impl std::fmt::Display for Mismatch {
     }
 }
 
-/// The sha256 of `bytes` (hex), from `sha256sum` (coreutils, on every host).
+/// The sha256 of `bytes` (hex).
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    let run = || -> Option<String> {
-        let mut c = Command::new("sha256sum").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().ok()?;
-        let mut stdin = c.stdin.take()?;
-        let data = bytes.to_vec();
-        let feeder = std::thread::spawn(move || stdin.write_all(&data));
-        let o = c.wait_with_output().ok()?;
-        feeder.join().ok()?.ok()?;
-        String::from_utf8_lossy(&o.stdout).get(..64).map(str::to_string)
-    };
-    run().unwrap_or_else(|| "sha256sum-failed".into())
+    crate::sha256::sha256_bytes(bytes)
 }
 
 /// Compare outcome `b` against `a`. The labels name the sides in the details (`reference`, `niji`, `record`).

@@ -489,8 +489,143 @@ pub(super) const MACHINE_EXPORTS: &[(&str, &str, &[&str])] = &[
 /// purpose: an entry whose symbol the file does not define (yet) is allowed, so the map can land before or after the
 /// branch that adds the export; the developer adding an export to a listed file gets this message in the same commit.
 /// Files not in the list (setjmp.S, context.S, entry.S, ...) are not checked: their exports stay FULL by design.
+fn load_support_dir(root: &Path, dp: &Path) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    crate::repo_cache::walk_ext(dp, &["rs", "c", "h"], &mut all);
+    all.iter()
+        .map(|f| {
+            let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
+            let t = crate::repo_cache::read_to_string(f).map(|s| s.to_string()).unwrap_or_default();
+            (rel, t)
+        })
+        .collect()
+}
+
+fn boundary_support_uses(
+    text: &str,
+    support: &BTreeSet<String>,
+    cache: &BTreeMap<String, Vec<(String, String)>>,
+) -> Option<BTreeSet<String>> {
+    let rust: Vec<&str> = support
+        .iter()
+        .flat_map(|d| cache[d].iter())
+        .map(|(rel, _)| rel.as_str())
+        .filter(|r| r.ends_with(".rs"))
+        .collect();
+    if rust.is_empty() {
+        return None;
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let mut stack = support_edges(text, &rust)?;
+    while let Some(next) = stack.pop() {
+        if seen.insert(next) {
+            let body = cache.values().flatten().find(|(rel, _)| rel == next).map_or("", |f| f.1.as_str());
+            stack.extend(support_edges(body, &rust)?);
+        }
+    }
+    Some(seen.into_iter().map(String::from).collect())
+}
+
+fn boundary_target_text(
+    root: &Path,
+    p: &Path,
+    is_dir: bool,
+    subdirs: &[(String, PathBuf)],
+    support_cache: &mut BTreeMap<String, Vec<(String, String)>>,
+) -> String {
+    let mut text = if is_dir {
+        let mut all = Vec::new();
+        crate::repo_cache::walk_ext(p, &["rs", "c", "h"], &mut all);
+        all.iter()
+            .map(|f| crate::repo_cache::read_to_string(f).map(|s| s.to_string()).unwrap_or_default())
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        crate::repo_cache::read_to_string(p).map(|s| s.to_string()).unwrap_or_default()
+    };
+    let mut support = BTreeSet::new();
+    let mut named = text.clone();
+    for (d, dp) in subdirs {
+        if *dp != *p && named.contains(d.as_str()) {
+            support.insert(d.clone());
+            let files = support_cache.entry(d.clone()).or_insert_with(|| load_support_dir(root, dp));
+            for (_, t) in files.iter() {
+                named.push('\n');
+                named.push_str(t);
+            }
+        }
+    }
+    let uses = boundary_support_uses(&text, &support, support_cache);
+    for d in &support {
+        for (rel, t) in support_cache[d].iter() {
+            if !rel.ends_with(".rs") || uses.as_ref().is_none_or(|u| u.contains(rel)) {
+                text.push('\n');
+                text.push_str(t);
+            }
+        }
+    }
+    text
+}
+
+fn boundary_target_idents(root: &Path, needed: &BTreeSet<&str>) -> BTreeMap<String, HashSet<String>> {
+    let tdir = root.join("crates/boundary/tests");
+    let Some(entries) = crate::repo_cache::read_dir_entries(&tdir) else {
+        return BTreeMap::new();
+    };
+    let subdirs: Vec<(String, PathBuf)> = entries
+        .iter()
+        .filter(|(_, is_dir)| *is_dir)
+        .map(|(p, _)| (p.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string(), p.clone()))
+        .collect();
+    let mut support_cache: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for (p, is_dir) in entries.iter() {
+        let name = if *is_dir {
+            if !p.join("main.rs").exists() {
+                continue;
+            }
+            p.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string()
+        } else if p.extension().is_some_and(|e| e == "rs") {
+            p.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string()
+        } else {
+            continue;
+        };
+        if !needed.contains(name.as_str()) {
+            continue;
+        }
+        let text = boundary_target_text(root, p, *is_dir, &subdirs, &mut support_cache);
+        out.insert(name, ident_words(&text));
+    }
+    out
+}
+
 pub fn machine_exports_check(root: &Path) -> Result<(), String> {
-    machine_exports_problems(&Repo::load(root)).map_or(Ok(()), |p| Err(p.join("\n")))
+    let files: BTreeSet<&str> = MACHINE_EXPORTS.iter().map(|(f, _, _)| *f).collect();
+    let needed_targets: BTreeSet<&str> = MACHINE_EXPORTS.iter().flat_map(|(_, _, ts)| ts.iter().copied()).collect();
+    let targets = boundary_target_idents(root, &needed_targets);
+    let mut out = Vec::new();
+    for file in files {
+        let path = format!("csys/src/machine/{file}");
+        let Ok(text) = crate::repo_cache::read_to_string(&root.join(&path)) else { continue };
+        let Some(symbols) = csys_symbols(&path, &text) else {
+            out.push(format!("{path}: its symbols cannot be read (see csys_symbols); MACHINE_EXPORTS cannot map it"));
+            continue;
+        };
+        for s in symbols.iter().filter(|s| !s.starts_with("niji_")) {
+            match MACHINE_EXPORTS.iter().find(|(f, x, _)| *f == file && x == s) {
+                None => out.push(format!("{path} defines exported `{s}`, which MACHINE_EXPORTS (xtask/src/affected/reach.rs) lacks: add (\"{file}\", \"{s}\", &[<niji-boundary test targets that call it>]) in the same commit")),
+                Some((_, _, [])) => out.push(format!("{path}: MACHINE_EXPORTS maps `{s}` to no test target")),
+                Some((_, _, tgts)) => {
+                    for t in tgts.iter() {
+                        if !targets.get(*t).is_some_and(|ids| ids.contains(s.as_str())) {
+                            out.push(format!("{path}: MACHINE_EXPORTS maps `{s}` to {t}, which does not exist in {CSYS_CRATE} or does not name `{s}`"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if out.is_empty() { Ok(()) } else { Err(out.join("\n")) }
 }
 
 pub(super) fn machine_exports_problems(repo: &Repo) -> Option<Vec<String>> {
@@ -525,11 +660,14 @@ pub(super) fn machine_exports_problems(repo: &Repo) -> Option<Vec<String>> {
 /// of the tree defines that `MACHINE_EXPORTS` does not map, one line each, `file symbol (listed file|unlisted file: FULL by design)`.
 /// Same symbol reading and same map lookup as the `machine-exports` static check; informational (exit 0), runnable on any tree.
 pub fn machine_exports_list(root: &Path) -> Result<(), String> {
-    let repo = Repo::load(root);
+    let mut files = Vec::new();
+    crate::repo_cache::walk_ext(&root.join("csys/src/machine"), &["S"], &mut files);
     let mut n = 0;
-    for (path, c) in repo.csys.iter().filter(|(p, _)| p.starts_with("csys/src/machine/") && p.ends_with(".S")) {
+    for p in files {
+        let path = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
         let file = path.trim_start_matches("csys/src/machine/");
-        let Some(symbols) = c.symbols.as_ref() else {
+        let text = crate::repo_cache::read_to_string(&p).unwrap_or_default();
+        let Some(symbols) = csys_symbols(&path, &text) else {
             println!("{file} (symbols unreadable statically: macro/include/.set; every export stays FULL)");
             continue;
         };

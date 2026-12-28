@@ -301,13 +301,55 @@ fn website_check(root: &Path) -> Result<(), String> {
     if st.success() { Ok(()) } else { Err(format!("{} failed ({st})", suite.display())) }
 }
 
-fn static_checks(root: &Path) -> Result<(), String> {
-    let checks = static_list();
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8);
-    run_static_checks(root, &checks, workers)
+/// Heavy static checks dispatched first so long-running checks do not leave workers idle at the tail.
+const HEAVY_STATIC_CHECKS: &[&str] = &[
+    "fuzz-check",
+    "tables-fresh",
+    "lock-fresh",
+    "safe-statics",
+    "jcc-check",
+    "classed-xref",
+    "partial-write",
+    "health-sites",
+    "trace",
+    "unsafe-audit",
+    "fork-locks",
+    "records-gen",
+    "records",
+    "codemap",
+    "lab-names",
+    "old-name",
+    "private-paths",
+    "purity",
+    "opaque-audit",
+    "measure-sites",
+];
+
+fn schedule_order<F>(checks: &[(&str, F)]) -> Vec<usize> {
+    let mut order = Vec::with_capacity(checks.len());
+    for &heavy in HEAVY_STATIC_CHECKS {
+        for (i, (name, _)) in checks.iter().enumerate() {
+            if *name == heavy {
+                order.push(i);
+            }
+        }
+    }
+    for (i, (name, _)) in checks.iter().enumerate() {
+        if !HEAVY_STATIC_CHECKS.contains(name) {
+            order.push(i);
+        }
+    }
+    order
 }
 
-/// Runs `checks` on `root` across up to `max_workers` threads, reporting failures in `checks`'s order.
+fn static_checks(root: &Path) -> Result<(), String> {
+    let checks = static_list();
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(16);
+    repo_cache::with_static_cache(root, || run_static_checks(root, &checks, workers))
+}
+
+/// Runs `checks` on `root` across up to `max_workers` threads, scheduling heavy checks first and
+/// reporting failures in `checks`'s input order.
 fn run_static_checks<F: Fn(&Path) -> Result<(), String> + Sync>(
     root: &Path,
     checks: &[(&str, F)],
@@ -318,6 +360,7 @@ fn run_static_checks<F: Fn(&Path) -> Result<(), String> + Sync>(
     if checks.is_empty() {
         return Ok(());
     }
+    let order = schedule_order(checks);
     let next = AtomicUsize::new(0);
     let failed: Mutex<Vec<(usize, &str, String)>> = Mutex::new(Vec::new());
     let workers = max_workers.max(1).min(checks.len());
@@ -325,8 +368,9 @@ fn run_static_checks<F: Fn(&Path) -> Result<(), String> + Sync>(
         for _ in 0..workers {
             s.spawn(|| {
                 loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((name, f)) = checks.get(i) else { break };
+                    let pos = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&i) = order.get(pos) else { break };
+                    let (name, f) = &checks[i];
                     if let Err(e) = f(root) {
                         failed.lock().unwrap_or_else(|p| p.into_inner()).push((i, *name, e));
                     }
@@ -705,6 +749,26 @@ mod tests {
         assert_eq!(err, "failed: first, second, third");
         assert!(peak.load(Ordering::SeqCst) <= 2, "worker bound exceeded: {}", peak.load(Ordering::SeqCst));
         assert!(super::run_static_checks::<super::StaticCheck>(root, &[], 4).is_ok());
+    }
+
+    #[test]
+    fn static_checks_schedule_heavy_first_with_deterministic_failure_order() {
+        // no spec clause (tooling): heavy checks run before lighter ones, yet failures report in input order.
+        use std::sync::Mutex;
+        let ran = Mutex::new(Vec::<&'static str>::new());
+        let mk = |name: &'static str| -> (&'static str, Box<dyn Fn(&std::path::Path) -> Result<(), String> + Sync + '_>) {
+            (
+                name,
+                Box::new(move |_| {
+                    ran.lock().unwrap().push(name);
+                    Err(format!("err-{name}"))
+                }),
+            )
+        };
+        let checks = [mk("alpha"), mk("trace"), mk("unsafe-audit"), mk("zebra")];
+        let err = super::run_static_checks(std::path::Path::new("."), &checks, 1).unwrap_err();
+        assert_eq!(*ran.lock().unwrap(), ["trace", "unsafe-audit", "alpha", "zebra"]);
+        assert_eq!(err, "failed: alpha, trace, unsafe-audit, zebra");
     }
 
     #[test]

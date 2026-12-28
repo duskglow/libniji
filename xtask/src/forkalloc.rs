@@ -14,11 +14,11 @@
 //! allocation carries `// fork-alloc-ok: <why>` on its line or the line above. A token-level tripwire, like
 //! the other policy checks: library calls that allocate internally are not followed.
 
-use crate::policy::{report, rust_files, strip};
+use crate::policy::{lex_cached, report, rust_files, strip, strip_marked_cached};
 use crate::rustlex::{Kind, Tok, close_of as tok_close, lex};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 /// The helpers of `niji_boundary::selftest` that run their `fn` argument in a forked child.
 const HELPERS: &[&str] = &["in_child", "in_child_quiet", "spawn_child", "in_library_child"];
@@ -188,8 +188,19 @@ fn alloc_in(s: &str, orig: &[&str], defs: &[Def], lo: usize, hi: usize, seen: &m
 }
 
 /// Lint one test source; violations as `file:line: ...` lines; `None` when the file names no fork helper.
+#[cfg(test)]
 fn check_file(rel: &str, src: &str) -> Option<Vec<String>> {
-    let s = strip(src);
+    check_file_with(None, rel, src)
+}
+
+fn check_file_with(path: Option<&Path>, rel: &str, src: &str) -> Option<Vec<String>> {
+    if !HELPERS.iter().any(|h| src.contains(h)) {
+        return None;
+    }
+    let s = match path {
+        Some(p) => strip_marked_cached(p, src).0.clone(),
+        None => strip(src),
+    };
     if !HELPERS.iter().any(|h| s.contains(h)) {
         return None;
     }
@@ -247,16 +258,20 @@ fn check_file(rel: &str, src: &str) -> Option<Vec<String>> {
 
 pub fn fork_child_alloc(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
     }
     files.sort();
     let mut errors = Vec::new();
     let mut scanned = 0;
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
         let rel = f.strip_prefix(root).unwrap_or(f).display().to_string();
-        if let Some(e) = check_file(&rel, &src) {
+        if let Some(e) = check_file_with(Some(f), &rel, &src) {
             scanned += 1;
             errors.extend(e);
         }
@@ -273,8 +288,7 @@ const FORK_LOCK_ROOT: &str = "niji_boundary::fork::lock_all";
 const FORK_REGISTRY_FN: &str = "niji_boundary::fork::free_gone_holders";
 
 struct ParsedFile {
-    blank: String,
-    toks: Vec<Tok>,
+    lexed: Arc<(String, Vec<Tok>)>,
 }
 
 struct FileView<'a> {
@@ -812,16 +826,20 @@ fn for_each_path(view: &FileView<'_>, body: std::ops::Range<usize>, mut f: impl 
 }
 
 impl Workspace {
-    fn scan_file(&mut self, rel: &str, src: &str) {
+    fn scan_file(&mut self, path: Option<&Path>, rel: &str, src: &str) {
         let Some((kroot, mpath)) = module_path(rel) else { return };
-        let Some((blank, toks)) = lex(src) else {
+        let lexed = match path {
+            Some(p) => lex_cached(p, src),
+            None => lex(src).map(Arc::new),
+        };
+        let Some(lexed) = lexed else {
             self.lex_errors.push(format!("{rel}: cannot lex source"));
             return;
         };
         let file = self.files.len();
-        let view = FileView { rel, file, blank: &blank, toks: &toks };
-        self.scan_scope(&view, 0, toks.len(), &mpath, &kroot);
-        self.files.push(ParsedFile { blank, toks });
+        let view = FileView { rel, file, blank: &lexed.0, toks: &lexed.1 };
+        self.scan_scope(&view, 0, lexed.1.len(), &mpath, &kroot);
+        self.files.push(ParsedFile { lexed });
     }
 
     fn scan_scope(&mut self, view: &FileView<'_>, lo: usize, hi: usize, mpath: &str, kroot: &str) {
@@ -1179,7 +1197,7 @@ impl Workspace {
         while let Some(cur) = q.pop_front() {
             let Some(def) = self.funcs.get(&cur) else { continue };
             let pf = &self.files[def.file];
-            let view = FileView { rel: "", file: def.file, blank: &pf.blank, toks: &pf.toks };
+            let view = FileView { rel: "", file: def.file, blank: &pf.lexed.0, toks: &pf.lexed.1 };
             self.visit_calls(&cur, &view, def.body.clone(), &self.scopes[def.scope], &mut r, &mut q);
         }
         r
@@ -1236,7 +1254,7 @@ impl Workspace {
         for f in &reach.funcs {
             let Some(def) = self.funcs.get(f) else { continue };
             let pf = &self.files[def.file];
-            let view = FileView { rel: "", file: def.file, blank: &pf.blank, toks: &pf.toks };
+            let view = FileView { rel: "", file: def.file, blank: &pf.lexed.0, toks: &pf.lexed.1 };
             if body_has_handle_method(&view, def.body.clone()) {
                 has_handle.insert(f.clone());
             }
@@ -1257,7 +1275,7 @@ impl Workspace {
         for f in &reach.funcs {
             let Some(def) = self.funcs.get(f) else { continue };
             let pf = &self.files[def.file];
-            let view = FileView { rel: "", file: def.file, blank: &pf.blank, toks: &pf.toks };
+            let view = FileView { rel: "", file: def.file, blank: &pf.lexed.0, toks: &pf.lexed.1 };
             let scope = &self.scopes[def.scope];
             self.collect_refs_in(&view, def.body.clone(), scope, has_handle.contains(f), &mut handled);
         }
@@ -1296,19 +1314,26 @@ fn advance_past_token(view: &FileView<'_>, k: usize, hi: usize, cfg_test: &mut b
 
 /// Every process-wide lock in `files` (`(path, source)`) is freed or acquired on a path reachable
 /// from `fork.rs`'s real fork hooks (`child_reset` / `lock_all`).
+#[cfg(test)]
 fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
+    lock_errors_with(None, files, fork)
+}
+
+fn lock_errors_with<S: AsRef<str>>(root: Option<&Path>, files: &[(String, S)], fork: &str) -> (usize, Vec<String>) {
     let mut ws = Workspace::default();
     let mut fork_seen = false;
     for (rel, src) in files {
+        let abs = root.map(|r| r.join(rel));
         if rel.replace('\\', "/") == FORK_RS {
             fork_seen = true;
-            ws.scan_file(rel, fork);
+            ws.scan_file(abs.as_deref(), rel, fork);
         } else {
-            ws.scan_file(rel, src);
+            ws.scan_file(abs.as_deref(), rel, src.as_ref());
         }
     }
     if !fork_seen {
-        ws.scan_file(FORK_RS, fork);
+        let abs = root.map(|r| r.join(FORK_RS));
+        ws.scan_file(abs.as_deref(), FORK_RS, fork);
     }
     let mut errors = std::mem::take(&mut ws.lex_errors);
     let child_reach = ws.reach(&[FORK_CHILD_ROOT]);
@@ -1337,16 +1362,20 @@ fn lock_errors(files: &[(String, String)], fork: &str) -> (usize, Vec<String>) {
 /// `fork-locks` (static): no library lock a gone thread held stays held in a fork child.
 pub fn fork_locks(root: &Path) -> Result<(), String> {
     let mut paths = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("src"), &mut paths);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("src"), &mut paths);
     }
     paths.sort();
-    let files: Vec<(String, String)> = paths
+    let files: Vec<(String, Arc<str>)> = paths
         .iter()
-        .filter_map(|p| Some((p.strip_prefix(root).unwrap_or(p).display().to_string(), fs::read_to_string(p).ok()?)))
+        .filter_map(|p| Some((p.strip_prefix(root).unwrap_or(p).display().to_string(), crate::repo_cache::read_to_string(p).ok()?)))
         .collect();
-    let fork = fs::read_to_string(root.join(FORK_RS)).map_err(|e| format!("{FORK_RS}: {e}"))?;
-    let (n, errors) = lock_errors(&files, &fork);
+    let fork = crate::repo_cache::read_to_string(&root.join(FORK_RS)).map_err(|e| format!("{FORK_RS}: {e}"))?;
+    let (n, errors) = lock_errors_with(Some(root), &files, &fork);
     report("fork-locks", n, errors)
 }
 

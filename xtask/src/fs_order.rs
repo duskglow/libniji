@@ -14,8 +14,7 @@
 //! A token-level tripwire, like the other policy checks: a sort in a helper the function
 //! calls is not followed (put the marker there).
 
-use crate::policy::{report, rust_files, strip};
-use std::fs;
+use crate::policy::{report, rust_files, strip, strip_marked_cached};
 use std::path::Path;
 
 /// Tokens that produce a directory-order listing.
@@ -78,7 +77,17 @@ fn fn_bodies(s: &str) -> Vec<(usize, usize, usize)> {
 
 /// The violations in one source (`rel` names it in the messages).
 pub(crate) fn check_file(rel: &str, src: &str) -> Vec<String> {
-    let s = strip(src);
+    check_file_with(None, rel, src)
+}
+
+fn check_file_with(path: Option<&Path>, rel: &str, src: &str) -> Vec<String> {
+    if !SOURCES.iter().any(|tok| src.contains(tok)) {
+        return Vec::new();
+    }
+    let s = match path {
+        Some(p) => strip_marked_cached(p, src).0.clone(),
+        None => strip(src),
+    };
     let orig: Vec<&str> = src.lines().collect();
     let bodies = fn_bodies(&s);
     let b = s.as_bytes();
@@ -134,14 +143,18 @@ pub(crate) fn check_file(rel: &str, src: &str) -> Vec<String> {
 
 pub fn fs_order(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    for e in fs::read_dir(root.join("crates")).map_err(|e| e.to_string())?.flatten() {
-        rust_files(&e.path().join("tests"), &mut files);
+    let crates_dir = root.join("crates");
+    for (p, _) in crate::repo_cache::read_dir_entries(&crates_dir)
+        .ok_or_else(|| format!("cannot read {}", crates_dir.display()))?
+        .iter()
+    {
+        rust_files(&p.join("tests"), &mut files);
     }
     files.sort();
     let mut errors = Vec::new();
     for f in &files {
-        let Ok(src) = fs::read_to_string(f) else { continue };
-        errors.extend(check_file(&f.strip_prefix(root).unwrap_or(f).display().to_string(), &src));
+        let Ok(src) = crate::repo_cache::read_to_string(f) else { continue };
+        errors.extend(check_file_with(Some(f), &f.strip_prefix(root).unwrap_or(f).display().to_string(), &src));
     }
     report("fs-order", files.len(), errors)
 }

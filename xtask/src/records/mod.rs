@@ -96,8 +96,8 @@ pub struct View {
 
 const VIEW_KEYS: [&str; 12] = ["name", "path", "kind", "section", "series", "header", "separator", "columns", "dir", "head", "tail", "renames"];
 
-pub fn load_views(root: &Path) -> Result<Vec<View>, String> {
-    let text = std::fs::read_to_string(root.join(VIEWS)).map_err(|e| format!("{VIEWS}: {e}"))?;
+fn load_views_uncached(root: &Path) -> Result<Vec<View>, String> {
+    let text = crate::repo_cache::read_to_string(&root.join(VIEWS)).map_err(|e| format!("{VIEWS}: {e}"))?;
     let tables = toml::parse_tables(&text).map_err(|(l, m)| format!("{VIEWS}:{l}: {m}"))?;
     let mut views = Vec::new();
     for t in tables {
@@ -143,26 +143,23 @@ pub fn load_views(root: &Path) -> Result<Vec<View>, String> {
     Ok(views)
 }
 
+fn load_views_shared(root: &Path) -> std::sync::Arc<Result<Vec<View>, String>> {
+    crate::repo_cache::get_or_init_extra(root, "records_views", || load_views_uncached(root))
+}
+
+pub fn load_views(root: &Path) -> Result<Vec<View>, String> {
+    (*load_views_shared(root)).clone()
+}
+
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk(&p, out);
-        } else {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_all(dir, out);
 }
 
 fn rel(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }
 
-/// Every record file (sorted by path), plus the problems found reading them: files that are not records, and parse
-/// errors (`file:line: message`).
-pub fn load_records(root: &Path) -> (Vec<Record>, Vec<String>) {
+fn load_records_uncached(root: &Path) -> (Vec<Record>, Vec<String>) {
     let mut files = Vec::new();
     walk(&root.join(DIR), &mut files);
     let mut out = Vec::new();
@@ -187,7 +184,7 @@ pub fn load_records(root: &Path) -> (Vec<Record>, Vec<String>) {
             bad.push(format!("{r}: a record file ends in .toml"));
             continue;
         }
-        let text = match std::fs::read_to_string(&f) {
+        let text = match crate::repo_cache::read_to_string(&f) {
             Ok(t) => t,
             Err(e) => {
                 bad.push(format!("{r}: {e}"));
@@ -212,37 +209,66 @@ pub fn load_records(root: &Path) -> (Vec<Record>, Vec<String>) {
     (out, bad)
 }
 
+fn load_records_shared(root: &Path) -> std::sync::Arc<(Vec<Record>, Vec<String>)> {
+    crate::repo_cache::get_or_init_extra(root, "records_all", || load_records_uncached(root))
+}
+
+/// Every record file (sorted by path), plus the problems found reading them: files that are not records, and parse
+/// errors (`file:line: message`).
+pub fn load_records(root: &Path) -> (Vec<Record>, Vec<String>) {
+    (*load_records_shared(root)).clone()
+}
+
 /// The ids of the (non-pending) records of `kind`, sorted. For the readers that only need the id set (trace,
 /// compat-ids); they do not validate.
 pub fn ids(root: &Path, kind: Kind) -> Vec<String> {
-    let mut v: Vec<String> = load_records(root).0.iter().filter(|r| r.kind == kind && !r.pending).map(|r| r.id().to_string()).collect();
+    let loaded = load_records_shared(root);
+    let mut v: Vec<String> = loaded.0.iter().filter(|r| r.kind == kind && !r.pending).map(|r| r.id().to_string()).collect();
     v.sort();
     v
 }
 
 /// The `row` cells of the saturation records, with their files.
 pub fn saturation_rows(root: &Path) -> Vec<(String, String)> {
-    load_records(root).0.into_iter().filter(|r| r.kind == Kind::Saturation && !r.pending).map(|r| (r.str("row").unwrap_or("").to_string(), r.path.clone())).collect()
+    let loaded = load_records_shared(root);
+    loaded.0.iter().filter(|r| r.kind == Kind::Saturation && !r.pending).map(|r| (r.str("row").unwrap_or("").to_string(), r.path.clone())).collect()
 }
 
-/// Load and validate; the records and views when there is no problem.
-fn load_checked(root: &Path) -> Result<(Vec<View>, Vec<Record>), String> {
-    let views = load_views(root)?;
-    let (records, mut bad) = load_records(root);
-    bad.extend(check::validate(root, &views, &records));
-    if bad.is_empty() {
-        Ok((views, records))
+type CheckedRecords = (std::sync::Arc<Result<Vec<View>, String>>, std::sync::Arc<(Vec<Record>, Vec<String>)>, Vec<String>);
+
+fn load_checked_shared(root: &Path) -> std::sync::Arc<CheckedRecords> {
+    crate::repo_cache::get_or_init_extra(root, "records_checked", || {
+        let views = load_views_shared(root);
+        let records = load_records_shared(root);
+        let mut bad = records.1.clone();
+        if let Ok(vs) = views.as_ref() {
+            bad.extend(check::validate(root, vs, &records.0));
+        }
+        (views, records, bad)
+    })
+}
+
+/// Load and validate; returns shared views and records when there is no problem.
+fn load_checked(root: &Path) -> Result<(std::sync::Arc<Result<Vec<View>, String>>, std::sync::Arc<(Vec<Record>, Vec<String>)>), String> {
+    let checked = load_checked_shared(root);
+    if let Err(e) = checked.0.as_ref() {
+        return Err(e.clone());
+    }
+    if checked.2.is_empty() {
+        Ok((std::sync::Arc::clone(&checked.0), std::sync::Arc::clone(&checked.1)))
     } else {
-        for b in bad.iter().take(60) {
+        for b in checked.2.iter().take(60) {
             eprintln!("records: {b}");
         }
-        Err(format!("{} problem(s) in records/", bad.len()))
+        Err(format!("{} problem(s) in records/", checked.2.len()))
     }
 }
 
 /// `cargo xtask records check` and the static check `records`.
 pub fn check(root: &Path) -> Result<(), String> {
-    let (views, records) = load_checked(root)?;
+    let (views_arc, records_arc) = load_checked(root)?;
+    let views = views_arc.as_ref().as_ref().map_err(Clone::clone)?;
+    let records = &records_arc.0;
     let n = |k: Kind| records.iter().filter(|r| r.kind == k && !r.pending).count();
     println!("records: ok: {} decision, {} compat, {} saturation records ({} pending); {} views", n(Kind::Decision), n(Kind::Compat), n(Kind::Saturation), records.iter().filter(|r| r.pending).count(), views.len());
     Ok(())
@@ -253,11 +279,13 @@ type Rendered = Vec<(String, String)>;
 
 /// Every view rendered, and the paths whose file differs from its rendering.
 fn stale(root: &Path) -> Result<(Rendered, Vec<String>), String> {
-    let (views, records) = load_checked(root)?;
-    let mut rendered = render::render_all(root, &views, &records)?;
+    let (views_arc, records_arc) = load_checked(root)?;
+    let views = views_arc.as_ref().as_ref().map_err(Clone::clone)?;
+    let records = &records_arc.0;
+    let mut rendered = render::render_all(root, views, records)?;
     // spec/abi/PROVENANCE is a view of its fragments and the tables, train-owned like the decision tables (D-X.172).
     rendered.extend(crate::provenance::rendered_view(root)?);
-    let stale = rendered.iter().filter(|(p, text)| std::fs::read_to_string(root.join(p)).ok().as_deref() != Some(text.as_str())).map(|(p, _)| p.clone()).collect();
+    let stale = rendered.iter().filter(|(p, text)| crate::repo_cache::read_to_string(&root.join(p)).ok().as_deref() != Some(text.as_str())).map(|(p, _)| p.clone()).collect();
     Ok((rendered, stale))
 }
 

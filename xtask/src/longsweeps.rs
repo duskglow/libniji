@@ -32,7 +32,6 @@
 //! the caller's environment says, without the check failing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -366,16 +365,7 @@ pub fn scaled_tests(src: &str) -> BTreeMap<String, BTreeSet<String>> {
 }
 
 fn rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut es: Vec<_> = rd.flatten().map(|e| e.path()).collect();
-    es.sort();
-    for p in es {
-        if p.is_dir() {
-            rs_files(&p, out);
-        } else if p.extension().is_some_and(|e| e == "rs") {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext(dir, &["rs"], out);
 }
 
 /// The tests found in the tree: `(file, item)` of each ignored test, and of each scaled test with its variables.
@@ -423,7 +413,7 @@ pub fn package(root: &Path, file: &str) -> Result<String, String> {
     let mut parts = file.split('/');
     let (Some("crates"), Some(dir)) = (parts.next(), parts.next()) else { return Err(format!("{file}: not under crates/<dir>/")) };
     let toml = root.join("crates").join(dir).join("Cargo.toml");
-    let text = fs::read_to_string(&toml).map_err(|e| format!("{}: {e}", toml.display()))?;
+    let text = crate::repo_cache::read_to_string(&toml).map_err(|e| format!("{}: {e}", toml.display()))?;
     text.lines()
         .find_map(|l| l.trim().strip_prefix("name = \"").and_then(|r| r.strip_suffix('"')))
         .map(str::to_string)
@@ -477,21 +467,29 @@ pub fn group_mismatches(sweeps: &[Sweep]) -> Vec<String> {
 /// [`NOT_SWEEPS`], every row names one, sets exactly the variables its test reads, and lies in a package.
 pub fn static_check(root: &Path) -> Result<(), String> {
     let mut files = Vec::new();
-    let mut crates: Vec<_> = fs::read_dir(root.join("crates")).map_err(|e| format!("crates: {e}"))?.flatten().map(|e| e.path()).collect();
-    crates.sort();
-    for c in crates {
+    let crates = crate::repo_cache::read_dir_entries(&root.join("crates")).ok_or_else(|| "crates: cannot read directory".to_string())?;
+    for (c, _) in crates.iter() {
         rs_files(&c.join("src"), &mut files);
         rs_files(&c.join("tests"), &mut files);
     }
     let mut found = Found::default();
     for p in &files {
-        let src = fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        let rel = p.strip_prefix(root).unwrap_or(p).display().to_string();
-        for item in ignored_items(&src) {
-            found.ignored.insert((rel.clone(), item));
+        let src = crate::repo_cache::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let has_ignore = src.contains("#[ignore");
+        let has_scale = src.contains("env::var(\"");
+        if !has_ignore && !has_scale {
+            continue;
         }
-        for (test, vars) in scaled_tests(&src) {
-            found.scaled.insert((rel.clone(), test), vars);
+        let rel = p.strip_prefix(root).unwrap_or(p).display().to_string();
+        if has_ignore {
+            for item in ignored_items(&src) {
+                found.ignored.insert((rel.clone(), item));
+            }
+        }
+        if has_scale {
+            for (test, vars) in scaled_tests(&src) {
+                found.scaled.insert((rel.clone(), test), vars);
+            }
         }
     }
     let mut why = mismatches(&found, SWEEPS, NOT_SWEEPS);

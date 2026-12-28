@@ -83,16 +83,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// The files under `dir` whose extension is one of `exts`, in sorted path order.
 fn files_with(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            files_with(&p, exts, out);
-        } else if p.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.contains(&e)) {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext(dir, exts, out);
 }
 
 /// `src` without its `clause!(...)` / `commentary!(...)` items (a pending stub or a commentary item is an ignored
@@ -256,7 +247,7 @@ fn test_texts(src: &str) -> Vec<String> {
 
 /// Check the traceability; the counts are printed.
 pub fn run(root: &Path) -> Result<(), String> {
-    let tsv = fs::read_to_string(root.join("spec/clauses.tsv")).map_err(|e| format!("spec/clauses.tsv: {e}"))?;
+    let tsv = crate::repo_cache::read_to_string(&root.join("spec/clauses.tsv")).map_err(|e| format!("spec/clauses.tsv: {e}"))?;
     let ids: BTreeSet<String> = tsv.lines().skip(1).filter_map(|l| l.split('\t').next()).map(String::from).collect();
     let mut problems = Vec::new();
     let rel = |p: &Path| p.strip_prefix(root).unwrap_or(p).display().to_string();
@@ -264,14 +255,13 @@ pub fn run(root: &Path) -> Result<(), String> {
     // Tests.
     let mut files = Vec::new();
     let crates = root.join("crates");
-    let mut krates: Vec<PathBuf> = fs::read_dir(&crates).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
-    krates.sort();
-    for k in krates {
+    let krates = crate::repo_cache::read_dir_entries(&crates).ok_or_else(|| format!("cannot read {}", crates.display()))?;
+    for (k, _) in krates.iter() {
         rust_files(&k.join("tests"), &mut files);
     }
     let mut c = Counts::default();
     for f in &files {
-        let src = fs::read_to_string(f).map_err(|e| format!("{}: {e}", rel(f)))?;
+        let src = crate::repo_cache::read_to_string(f).map_err(|e| format!("{}: {e}", rel(f)))?;
         let (_, stale) = named(&src, &ids);
         for s in stale.iter().collect::<BTreeSet<_>>() {
             problems.push(format!("{}: `{s}` is not a clause ID of spec/clauses.tsv", rel(f)));
@@ -316,11 +306,16 @@ pub fn run(root: &Path) -> Result<(), String> {
     }
 
     // Behaviour documents.
-    let mut docs: Vec<PathBuf> = fs::read_dir(root.join(BEHAVIOUR)).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "md") && !p.ends_with("README.md")).collect();
-    docs.sort();
+    let behaviour_dir = root.join(BEHAVIOUR);
+    let docs: Vec<PathBuf> = crate::repo_cache::read_dir_entries(&behaviour_dir)
+        .ok_or_else(|| format!("cannot read {}", behaviour_dir.display()))?
+        .iter()
+        .filter(|(p, is_dir)| !*is_dir && p.extension().is_some_and(|e| e == "md") && !p.ends_with("README.md"))
+        .map(|(p, _)| p.clone())
+        .collect();
     let mut docs_id = 0;
     for d in &docs {
-        let text = fs::read_to_string(d).map_err(|e| format!("{}: {e}", rel(d)))?;
+        let text = crate::repo_cache::read_to_string(d).map_err(|e| format!("{}: {e}", rel(d)))?;
         let (valid, stale) = named(&text, &ids);
         for s in stale.iter().collect::<BTreeSet<_>>() {
             problems.push(format!("{}: `{s}` is not a clause ID of spec/clauses.tsv", rel(d)));
@@ -395,18 +390,7 @@ fn decision_ids(text: &str) -> Vec<&str> {
 }
 
 fn text_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            if !p.ends_with("target") {
-                text_files(&p, out);
-            }
-        } else if p.extension().is_some_and(|e| ["rs", "c", "h", "md", "tsv", "txt", "sh", "toml"].iter().any(|x| e == *x)) {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext_skip(dir, &["rs", "c", "h", "md", "tsv", "txt", "sh", "toml"], "target", out);
 }
 
 /// Decision IDs: every `D-…` cited in the tree resolves to a decision record
@@ -425,7 +409,7 @@ fn decisions(root: &Path) {
         if f.ends_with("xtask/src/trace.rs") || f.starts_with(root.join("xtask/src/records")) {
             continue;
         }
-        let Ok(text) = fs::read_to_string(f) else { continue };
+        let Ok(text) = crate::repo_cache::read_to_string(f) else { continue };
         let rel = f.strip_prefix(root).unwrap_or(f).display().to_string();
         for id in decision_ids(&text) {
             if !rows.contains(id) {

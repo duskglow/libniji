@@ -22,7 +22,7 @@
 //! result rather than a C pointer.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::waste;
 
@@ -176,18 +176,30 @@ fn first_loop(m: &[char], from: usize, to: usize, skip: &[(usize, usize)]) -> Op
 }
 
 /// The functions of one source file (`rel` from the workspace root) that need a row.
+#[cfg(test)]
 pub(crate) fn scan(rel: &str, text: &str) -> Vec<Hit> {
-    let m = waste::production(text);
-    let all = defs(&m);
-    let mut out = Vec::new();
+    scan_with(None, rel, text)
+}
+
+fn scan_with(path: Option<&Path>, rel: &str, text: &str) -> Vec<Hit> {
     let boundary = rel.starts_with(BOUNDARY) && rel != READERS;
+    if !boundary && !TIERS.iter().any(|t| text.contains(t)) {
+        return Vec::new();
+    }
+    let prod = match path {
+        Some(p) => waste::production_cached(p, text),
+        None => std::sync::Arc::new(waste::production(text)),
+    };
+    let m = prod.as_slice();
+    let all = defs(m);
+    let mut out = Vec::new();
     for d in &all {
         if TIERS.iter().any(|t| d.name.ends_with(t)) {
             out.push(Hit { file: rel.into(), line: d.line, func: d.name.clone(), kind: TIER_NAME });
         }
         if boundary && takes_text(&d.sig) {
             let nested: Vec<(usize, usize)> = all.iter().filter(|n| n.body.0 > d.body.0 && n.body.1 < d.body.1).map(|n| n.body).collect();
-            if let Some(at) = first_loop(&m, d.body.0 + 1, d.body.1, &nested) {
+            if let Some(at) = first_loop(m, d.body.0 + 1, d.body.1, &nested) {
                 let line = 1 + m[..at].iter().filter(|c| **c == '\n').count();
                 out.push(Hit { file: rel.into(), line, func: d.name.clone(), kind: TEXT_LOOP });
             }
@@ -196,33 +208,20 @@ pub(crate) fn scan(rel: &str, text: &str) -> Vec<Hit> {
     out
 }
 
-fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-        let p = e.map_err(|e| e.to_string())?.path();
-        if p.is_dir() {
-            collect_rs(&p, out)?;
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
-    }
-    Ok(())
-}
-
 /// Every hit of the tree: the sources of each `crates/<crate>/src`, in path order.
 pub(crate) fn tree_hits(root: &Path) -> Result<Vec<Hit>, String> {
     let mut files = Vec::new();
-    for c in std::fs::read_dir(root.join("crates")).map_err(|e| format!("crates: {e}"))? {
-        let src = c.map_err(|e| e.to_string())?.path().join("src");
-        if src.is_dir() {
-            collect_rs(&src, &mut files)?;
-        }
+    let crates = crate::repo_cache::read_dir_entries(&root.join("crates")).ok_or_else(|| "crates: cannot read directory".to_string())?;
+    for (c, _) in crates.iter() {
+        let src = c.join("src");
+        crate::repo_cache::walk_ext(&src, &["rs"], &mut files);
     }
     files.sort();
     let mut out = Vec::new();
     for f in files {
         let rel = f.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
-        let text = std::fs::read_to_string(&f).map_err(|e| format!("{rel}: {e}"))?;
-        out.extend(scan(&rel, &text));
+        let text = crate::repo_cache::read_to_string(&f).map_err(|e| format!("{rel}: {e}"))?;
+        out.extend(scan_with(Some(&f), &rel, &text));
     }
     Ok(out)
 }
@@ -287,7 +286,7 @@ pub(crate) fn errors(hits: &[Hit], rows: &[waste::Reason]) -> Vec<String> {
 
 /// The rules over the tree, for `purity`.
 pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
-    let rows = waste::parse_sites(&std::fs::read_to_string(root.join(waste::SITES)).map_err(|e| format!("{}: {e}", waste::SITES))?).map_err(|bad| bad.join("\n"))?;
+    let rows = waste::parse_sites(&crate::repo_cache::read_to_string(&root.join(waste::SITES)).map_err(|e| format!("{}: {e}", waste::SITES))?).map_err(|bad| bad.join("\n"))?;
     Ok(errors(&tree_hits(root)?, &rows))
 }
 

@@ -2029,6 +2029,7 @@ fn csys_falls_back_to_full_when_unsure() {
     }
     // The fixture is consistent with the map (each listed export mapped to existing targets that name it).
     assert_eq!(machine_exports_problems(&fx), None);
+    assert_eq!(machine_exports_check(&root()).is_ok(), machine_exports_problems(repo()).is_none());
     // An export the map lacks: the direct tier escalates (safe), and the static check names the symbol and the fix.
     let fx = machine_fixture(&["zz_unlisted_export"]);
     assert!(!select_tier(&fx, &["csys/src/machine/scan.S".to_string()], Tier::Direct).no_escalation());
@@ -3684,4 +3685,10 @@ fn header_symbols_strips_trailing_and_inline_comments() {
     ] {
         assert_eq!(header_symbols(&d(bad), "csys/include/h.h"), None, "{bad:?}");
     }
+}
+
+#[test]
+fn machine_exports_check_passes_on_live_tree() {
+    // no spec clause (tooling): lightweight machine_exports_check validates the live tree without Repo::load.
+    machine_exports_check(&root()).unwrap();
 }

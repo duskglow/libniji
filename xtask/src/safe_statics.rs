@@ -119,20 +119,8 @@ pub(crate) fn decls_in(file: &str, text: &str) -> Result<Vec<Decl>, String> {
 /// ([`crate::so_cache::in_key`]): `cargo xtask so` runs this check, and a build that reads a file outside the key
 /// stores no cache entry.
 pub(crate) fn decls(root: &Path) -> Result<Vec<Decl>, String> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = fs::read_dir(dir) else { return };
-        let mut es: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
-        es.sort();
-        for p in es {
-            if p.is_dir() {
-                walk(&p, out);
-            } else if p.extension().is_some_and(|e| e == "rs") {
-                out.push(p);
-            }
-        }
-    }
     let mut files = Vec::new();
-    walk(&root.join("crates"), &mut files);
+    crate::repo_cache::walk_ext(&root.join("crates"), &["rs"], &mut files);
     let crates = crate::so::product_crates(root);
     let mut out = Vec::new();
     for f in files {
@@ -140,7 +128,10 @@ pub(crate) fn decls(root: &Path) -> Result<Vec<Decl>, String> {
         if !crate::so_cache::in_key(&rel, &crates) {
             continue;
         }
-        let text = fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+        let text = crate::repo_cache::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+        if !text.contains("safe static ") {
+            continue;
+        }
         out.extend(decls_in(&rel, &text)?);
     }
     Ok(out)
@@ -204,14 +195,12 @@ fn readelf(path: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// `Ok` when every declaration is an object of its size in `files` (objects, archives or linked objects).
-pub(crate) fn check_files(root: &Path, files: &[PathBuf]) -> Result<usize, String> {
-    let ds = decls(root)?;
+fn check_files_with(ds: &[Decl], files: &[PathBuf]) -> Result<usize, String> {
     let mut defs = BTreeMap::new();
     for f in files {
         defs_in(&f.display().to_string(), &readelf(f)?, &mut defs);
     }
-    let bad = problems(&ds, &defs);
+    let bad = problems(ds, &defs);
     if bad.is_empty() {
         Ok(ds.len())
     } else {
@@ -219,17 +208,24 @@ pub(crate) fn check_files(root: &Path, files: &[PathBuf]) -> Result<usize, Strin
     }
 }
 
+/// `Ok` when every declaration is an object of its size in `files` (objects, archives or linked objects).
+pub(crate) fn check_files(root: &Path, files: &[PathBuf]) -> Result<usize, String> {
+    check_files_with(&decls(root)?, files)
+}
+
 /// The csys sources compiled for the static reader: the assembly and adapter C files that mention a declared
 /// symbol (a definition elsewhere, e.g. in Rust, is reported as missing: add its source here).
 fn sources(root: &Path, ds: &[Decl]) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
     for (dir, ext) in [("csys/src/machine", "S"), ("csys/src/adapter", "c")] {
-        let mut es: Vec<PathBuf> = fs::read_dir(root.join(dir)).map_err(|e| format!("{dir}: {e}"))?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|e| e == ext)).collect();
-        es.sort();
-        for p in es {
-            let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let entries = crate::repo_cache::read_dir_entries(&root.join(dir)).ok_or_else(|| format!("{dir}: cannot read directory"))?;
+        for (p, is_dir) in entries.iter() {
+            if *is_dir || !p.extension().is_some_and(|e| e == ext) {
+                continue;
+            }
+            let text = crate::repo_cache::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
             if ds.iter().any(|d| text.contains(d.sym.as_str())) {
-                out.push(p);
+                out.push(p.clone());
             }
         }
     }
@@ -263,7 +259,7 @@ pub fn static_check(root: &Path) -> Result<(), String> {
             objs.push(obj);
         }
         objs.push(crate::so::tag_object(&cc, &dir, "tag", ".rodata", "safe-statics")?);
-        check_files(root, &objs)
+        check_files_with(&ds, &objs)
     })();
     let _ = fs::remove_dir_all(&dir);
     let n = res?;

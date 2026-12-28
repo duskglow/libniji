@@ -101,9 +101,22 @@ struct Frame {
 }
 
 /// The instances of one source text, in source order. `Err`: it does not lex or its groups do not balance.
+#[cfg(test)]
 pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
+    scan_with(None, rel, src)
+}
+
+fn scan_with(path: Option<&Path>, rel: &str, src: &str) -> Result<Vec<Key>, String> {
     let in_locale = rel.starts_with("crates/core/src/locale/");
-    let (s, toks) = lex(src).ok_or_else(|| format!("{rel}: cannot lex it (an unterminated comment or literal)"))?;
+    let lexed = match path {
+        Some(p) => {
+            let hit = crate::repo_cache::get_or_init_derived(p, "rustlex", || lex(src).map(std::sync::Arc::new));
+            hit.as_ref().as_ref().map(std::sync::Arc::clone)
+        }
+        None => lex(src).map(std::sync::Arc::new),
+    };
+    let lexed = lexed.ok_or_else(|| format!("{rel}: cannot lex it (an unterminated comment or literal)"))?;
+    let (s, toks) = (lexed.0.as_str(), lexed.1.as_slice());
     let text = |k: usize| toks.get(k).map_or("", |t| &s[t.start..t.end]);
     let punct = |k: usize, c: u8| toks.get(k).is_some_and(|t| t.kind == Kind::Punct(c));
     let mut found: Vec<(usize, &'static str, String)> = Vec::new();
@@ -196,31 +209,25 @@ pub(crate) fn scan(rel: &str, src: &str) -> Result<Vec<Key>, String> {
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            walk(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
-    }
+    crate::repo_cache::walk_ext(dir, &["rs"], out);
 }
 
 /// Every instance in the library crates outside the record modules, sorted, and the files that cannot be read.
 fn found(root: &Path) -> (Vec<Key>, Vec<String>) {
     let mut files: Vec<PathBuf> = Vec::new();
     let (mut out, mut bad) = (Vec::new(), Vec::new());
-    let Ok(rd) = std::fs::read_dir(root.join("crates")) else { return (out, vec!["crates/: cannot read it".to_string()]) };
-    for e in rd.flatten() {
-        walk(&e.path().join("src"), &mut files);
+    let Some(rd) = crate::repo_cache::read_dir_entries(&root.join("crates")) else {
+        return (out, vec!["crates/: cannot read it".to_string()]);
+    };
+    for (p, _) in rd.iter() {
+        walk(&p.join("src"), &mut files);
     }
     for f in files {
         let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if RECORDS.iter().chain(TOOLS).any(|r| if r.ends_with('/') { rel.starts_with(r) } else { rel == *r }) {
             continue;
         }
-        match std::fs::read_to_string(&f).map_err(|e| format!("{rel}: {e}")).and_then(|text| scan(&rel, &text)) {
+        match crate::repo_cache::read_to_string(&f).map_err(|e| format!("{rel}: {e}")).and_then(|text| scan_with(Some(&f), &rel, &text)) {
             Ok(keys) => out.extend(keys),
             Err(e) => bad.push(e),
         }
@@ -267,7 +274,7 @@ pub(crate) fn problems(found: &[Key], list: &str) -> Vec<String> {
 }
 
 pub(crate) fn check(root: &Path) -> Result<(), String> {
-    let list = std::fs::read_to_string(root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
+    let list = crate::repo_cache::read_to_string(&root.join(LIST)).map_err(|e| format!("{LIST}: {e}"))?;
     let (keys, mut bad) = found(root);
     bad.extend(problems(&keys, &list));
     for b in &bad {
