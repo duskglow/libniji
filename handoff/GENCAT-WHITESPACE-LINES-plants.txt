@@ -1,0 +1,5 @@
+# GENCAT-WHITESPACE-LINES plants
+reject-whitespace-only-lines | csys/util/gencat.c | lit:while (q < end && blank(*q)) q++; ==> | cargo test -p niji-products --test system -- catalogs_products::gencat | msg:whitespace_only_lines_ignored_and_malformed_lines_rejected.*(FAILED|panicked)
+reject-tab-only-lines | csys/util/gencat.c | lit:while (q < end && blank(*q)) q++; ==> while (q < end && *q == ' ') q++; | cargo test -p niji-products --test system -- catalogs_products::gencat | msg:whitespace_only_lines_ignored_and_malformed_lines_rejected.*(FAILED|panicked)
+reject-space-only-lines | csys/util/gencat.c | lit:while (q < end && blank(*q)) q++; ==> while (q < end && *q == '\t') q++; | cargo test -p niji-products --test system -- catalogs_products::gencat | msg:whitespace_only_lines_ignored_and_malformed_lines_rejected.*(FAILED|panicked)
+swallow-leading-blank-malformed | csys/util/gencat.c | lit:if (q == end) continue; ==> if (q == end || q > p) continue; | cargo test -p niji-products --test system -- catalogs_products::gencat | msg:whitespace_only_lines_ignored_and_malformed_lines_rejected.*(FAILED|panicked)

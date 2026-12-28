@@ -748,4 +748,108 @@ mod gencat {
             assert_eq!(lookup(&niji_probe, &mix_sb, "1 1\n1 2\n1 3\n"), "1 1 caf\\303\\251\n1 2 \\320\\220\\320\\240\\012\n1 3 \\342\\202\\254\n");
         }
     }
+
+    #[test]
+    fn whitespace_only_lines_ignored_and_malformed_lines_rejected() {
+        // Trace: s31_12_c_1, s31_12_g_1, s7_8_c_0.
+        let r = root();
+        require_products(&r);
+        if skip_note::missing("cc") {
+            skip_note::skipped("no cc (the catgets probe needs it)");
+            return;
+        }
+        let dir = scratch::Scratch::dir("gencat-whitespace");
+        let d: &Path = &dir;
+        let (niji_probe, ref_probe) = build_probes(d);
+        let reference = Path::new("/usr/bin/gencat");
+
+        // Spaces-and-tabs blank line, pure spaces, pure tabs, continued blank lines, and blank lines
+        // before and after $ codeset= (single-byte and multibyte) are ignored with exit 0 and empty stderr.
+        let ok_cases: &[(&str, bool, &[u8], &str, &str)] = &[
+            ("reproducer", true, b"$ codeset=UTF-8\n$set 1\n1 hello\n \t  \t \n", "1 1\n", "1 1 hello\n"),
+            (
+                "blank_variants",
+                true,
+                b"   \n\t\t\n$ codeset=UTF-8\n \t \n$set 1\n$quote \"\n1 \"first\"\n   \n\t\n2 \"second\"\n \t",
+                "1 1\n1 2\n",
+                "1 1 first\n1 2 second\n",
+            ),
+            (
+                "continued_blank",
+                false,
+                b"  \\\n\t \n$ codeset=ISO-8859-1\n$set 1\n1 caf\xe9\n  \\\n\t \n\\\n   \n2 ok\n",
+                "1 1\n1 2\n",
+                "1 1 caf\\351\n1 2 ok\n",
+            ),
+            (
+                "before_codeset_latin1",
+                true,
+                b" \t  \t \n$ codeset=ISO-8859-1\n \t \n$set 1\n1 caf\xe9\n \t \n",
+                "1 1\n",
+                "1 1 caf\\351\n",
+            ),
+            (
+                "before_codeset_big5",
+                true,
+                b" \t \n$ codeset=BIG5\n \t \n$set 1\n1 \xa4\xa4\xa4\xe5\n \t  \t \n",
+                "1 1\n",
+                "1 1 \\244\\244\\244\\345\n",
+            ),
+            (
+                "before_codeset_cp932",
+                false,
+                b" \t \n$ codeset=CP932\n \t \n$set 1\n1 \x95\x5c\n \t  \t \n2 ok\n",
+                "1 1\n1 2\n",
+                "1 1 \\225\\134\n1 2 ok\n",
+            ),
+            ("only_whitespace", true, b" \t  \t \n   \n\t\n", "1 1\n", "1 1 (default)\n"),
+        ];
+
+        for &(tag, cmp_ref, body, keys, expect) in ok_cases {
+            let src = d.join(format!("{tag}.m"));
+            std::fs::write(&src, body).unwrap();
+            for lc in ["C.UTF-8", "C"] {
+                let out = d.join(format!("{tag}_{lc}.cat"));
+                let o = run_gencat_env(None, &[&src], &out, lc);
+                let stderr = String::from_utf8_lossy(&o.stderr);
+                assert!(o.status.success(), "{tag} ({lc}): {:?}\n{stderr}", o.status);
+                assert!(stderr.is_empty(), "{tag} ({lc}): unexpected stderr: {stderr}");
+                assert_eq!(lookup(&niji_probe, &out, keys), expect, "{tag} ({lc}) catgets on libniji");
+                assert_eq!(lookup(&ref_probe, &out, keys), expect, "{tag} ({lc}) catgets on host");
+                if reference.exists() && cmp_ref {
+                    let ref_out = d.join(format!("{tag}_{lc}_ref.cat"));
+                    let ro = run_gencat_env(Some(reference), &[&src], &ref_out, lc);
+                    let rerr = String::from_utf8_lossy(&ro.stderr);
+                    assert!(ro.status.success(), "ref {tag} ({lc}): {:?}\n{rerr}", ro.status);
+                    assert!(rerr.is_empty(), "ref {tag} ({lc}): unexpected stderr: {rerr}");
+                    assert_eq!(std::fs::read(&out).unwrap(), std::fs::read(&ref_out).unwrap(), "{tag} ({lc}): catalog differs from reference");
+                }
+            }
+        }
+
+        if Path::new("/usr/share/i18n/charmaps").is_dir() {
+            let src = d.join("before_codeset_cp1251.m");
+            std::fs::write(&src, b" \t  \t \n$ codeset=CP1251\n \t \n$set 1\n1 \xd0\xd1\xd2\n \t \n").unwrap();
+            let out = d.join("before_codeset_cp1251.cat");
+            let o = run_gencat_env(None, &[&src], &out, "C.UTF-8");
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            assert!(o.status.success(), "cp1251 blank lines: {:?}\n{stderr}", o.status);
+            assert!(stderr.is_empty(), "cp1251 blank lines unexpected stderr: {stderr}");
+            assert_eq!(lookup(&niji_probe, &out, "1 1\n"), "1 1 \\320\\321\\322\n");
+        }
+
+        // Genuine malformed lines (including lines with leading blanks before non-blank garbage)
+        // still fail with rc=1 and report accurate line numbers after whitespace-only lines.
+        let bad = d.join("malformed.m");
+        std::fs::write(&bad, b"$set 1\n \t  \t \n  \\\n\t \n!bad\n-1 neg\n  !leading\n1 ok\n").unwrap();
+        let bad_out = d.join("malformed.cat");
+        let o = run_gencat_env(None, &[&bad], &bad_out, "C.UTF-8");
+        assert_eq!(o.status.code(), Some(1), "malformed lines must exit 1");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains(":5: malformed line ignored"), "stderr: {err}");
+        assert!(err.contains(":6: malformed line ignored"), "stderr: {err}");
+        assert!(err.contains(":7: malformed line ignored"), "stderr: {err}");
+        assert!(!err.contains(":2:") && !err.contains(":3:") && !err.contains(":4:"), "whitespace-only lines must not produce diagnostics: {err}");
+        assert_eq!(lookup(&niji_probe, &bad_out, "1 1\n"), "1 1 ok\n");
+    }
 }

@@ -499,7 +499,9 @@ static void source(FILE *f, const char *file) {
         if (!logical) logical = xrealloc(NULL, lcap = 1);
         logical[n] = 0;
         const char *p = logical, *end = logical + n;
-        if (n == 0) continue;
+        const char *q = p;
+        while (q < end && blank(*q)) q++;
+        if (q == end) continue;
         if (*p == '$') {
             if (n > 1 && blank(p[1])) {
                 comment_line(p, end, &fc, file, first);
