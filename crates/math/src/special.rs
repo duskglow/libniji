@@ -30,6 +30,10 @@ use crate::mpw;
 use crate::status::{Rounding, Status};
 use crate::wide::{self, beside, near_one, one};
 
+mod f128;
+mod f128_bessel;
+mod f128_q;
+mod f128_tables;
 mod f80;
 mod f80_bessel;
 mod f80_tables;
@@ -154,6 +158,9 @@ pub fn erf<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80::f80_erf_dd(x, mode) {
             return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128::f128_erf(x, mode) {
+            return r;
         }
     erf_accurate(x, mode)
 }
@@ -189,6 +196,9 @@ pub fn erfc<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             }
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80::f80_erfc_dd(x, mode) {
+            return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128::f128_erfc(x, mode) {
             return r;
         }
     erfc_accurate(x, mode)
@@ -318,6 +328,9 @@ pub fn lgamma<F: Float>(x: F, mode: Rounding) -> ((F, Status), i32) {
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80::f80_lgamma_dd(x, mode) {
             return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128::f128_lgamma(x, mode) {
+            return r;
         }
     lgamma_accurate(x, mode)
 }
@@ -379,6 +392,9 @@ pub fn tgamma<F: Float>(x: F, mode: Rounding) -> (F, Status) {
         }
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80::f80_tgamma_dd(x, mode) {
+            return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128::f128_tgamma(x, mode) {
             return r;
         }
     tgamma_accurate(x, mode)
@@ -910,6 +926,9 @@ pub fn j0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_j0_dd(x, mode) {
             return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_j0(x, mode) {
+            return r;
         }
     j0_accurate(x, mode)
 }
@@ -953,6 +972,9 @@ pub fn j1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_j1_dd(x, mode) {
             return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_j1(x, mode) {
+            return r;
         }
     j1_accurate(x, mode)
 }
@@ -980,6 +1002,9 @@ pub fn y0<F: Float>(x: F, mode: Rounding) -> (F, Status) {
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_y0_dd(x, mode) {
             return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_y0(x, mode) {
+            return r;
         }
     y0_accurate(x, mode)
 }
@@ -1006,6 +1031,9 @@ pub fn y1<F: Float>(x: F, mode: Rounding) -> (F, Status) {
             }
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_y1_dd(x, mode) {
+            return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_y1(x, mode) {
             return r;
         }
     y1_accurate(x, mode)
@@ -1039,6 +1067,9 @@ pub fn jn<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
         return jn_low(n, x, mode);
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_jn_dd(n, x, mode) {
+            return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_jn(n, x, mode) {
             return r;
         }
     jn_accurate(n, x, mode)
@@ -1090,6 +1121,9 @@ pub fn yn<F: Float>(n: i32, x: F, mode: Rounding) -> (F, Status) {
         return yn_low(n, x, mode);
     } else if F::PREC == 64 && F::EXPLICIT
         && let Some(r) = f80_bessel::f80_yn_dd(n, x, mode) {
+            return r;
+        } else if F::PREC == 113 && !F::EXPLICIT
+        && let Some(r) = f128_bessel::f128_yn(n, x, mode) {
             return r;
         }
     yn_accurate(n, x, mode)

@@ -46,44 +46,44 @@ const LOG2E_W3: W3 = W3 { h: 0xb8aa3b295c17f0bbbe87fed0691d3e88, l: 0xeb577aa8dd
 /// `1/ln 10`, units `2^-193`.
 const LOG10E_W3: W3 = W3 { h: 0xde5bd8a937287195355baaafad33dc32, l: 0x3ee3460245c9a202 };
 
-pub(super) const ZERO: W3 = W3 { h: 0, l: 0 };
+pub(crate) const ZERO: W3 = W3 { h: 0, l: 0 };
 
 /// An unrounded 192-bit value `±m·2^e`, `m` in `[2^191, 2^192)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct QVal {
-    pub(super) neg: bool,
-    pub(super) m: W3,
-    pub(super) e: i32,
+pub(crate) struct QVal {
+    pub(crate) neg: bool,
+    pub(crate) m: W3,
+    pub(crate) e: i32,
 }
 
 impl QVal {
     /// Exact 1.
-    pub(super) const ONE: QVal = QVal { neg: false, m: ONE, e: -191 };
+    pub(crate) const ONE: QVal = QVal { neg: false, m: ONE, e: -191 };
     /// Exact 2.
-    pub(super) const TWO: QVal = QVal { neg: false, m: ONE, e: -190 };
+    pub(crate) const TWO: QVal = QVal { neg: false, m: ONE, e: -190 };
 
     /// Exact `QVal` of a finite nonzero binary128 operand (`m` in `[2^112, 2^113)`).
     #[inline(always)]
-    pub(super) fn from_norm(neg: bool, m: u128, e: i32) -> QVal {
+    pub(crate) fn from_norm(neg: bool, m: u128, e: i32) -> QVal {
         QVal { neg, m: W3 { h: m << 15, l: 0 }, e: e - 79 }
     }
 
     /// Scale by `2^k` (exact).
     #[inline(always)]
-    pub(super) fn ldexp(self, k: i32) -> QVal {
+    pub(crate) fn ldexp(self, k: i32) -> QVal {
         QVal { e: self.e + k, ..self }
     }
 
     /// Replace the sign.
     #[inline(always)]
-    pub(super) fn signed(self, neg: bool) -> QVal {
+    pub(crate) fn signed(self, neg: bool) -> QVal {
         QVal { neg, ..self }
     }
 }
 
 /// Normalise a finite nonzero binary128 `Num` to `(m, e)` with `m` in `[2^112, 2^113)`.
 #[inline(always)]
-pub(super) fn unpack_f128(n: &Num) -> Option<(u128, i32)> {
+pub(crate) fn unpack_f128(n: &Num) -> Option<(u128, i32)> {
     if n.kind != Kind::Finite || n.sig == 0 || n.sig >> 113 != 0 {
         return None;
     }
@@ -93,7 +93,7 @@ pub(super) fn unpack_f128(n: &Num) -> Option<(u128, i32)> {
 
 /// `a · b` within `2^-187.4` relative.
 #[inline(always)]
-pub(super) fn mul_q(a: QVal, b: QVal) -> QVal {
+pub(crate) fn mul_q(a: QVal, b: QVal) -> QVal {
     let p = mulhi3(a.m, b.m);
     let l = p.h.leading_zeros();
     QVal { neg: a.neg ^ b.neg, m: p.shl(l), e: a.e + b.e + 192 - l as i32 }
@@ -101,7 +101,7 @@ pub(super) fn mul_q(a: QVal, b: QVal) -> QVal {
 
 /// `|a| + |b|` with `a`'s sign, within `2^-189` relative.
 #[inline(always)]
-pub(super) fn add_pos_q(a: QVal, b: QVal) -> QVal {
+pub(crate) fn add_pos_q(a: QVal, b: QVal) -> QVal {
     let (hi, lo) = if a.e >= b.e { (a, b) } else { (b, a) };
     let d = (hi.e - lo.e) as u32;
     let s = hi.m.shr(1).add(lo.m.shr(d.saturating_add(1)));
@@ -111,7 +111,7 @@ pub(super) fn add_pos_q(a: QVal, b: QVal) -> QVal {
 
 /// `a / b` within `2^-162.2` relative.
 #[inline(always)]
-pub(super) fn div_q(a: QVal, b: QVal) -> QVal {
+pub(crate) fn div_q(a: QVal, b: QVal) -> QVal {
     let q = div3(a.m, b.m);
     let l = q.h.leading_zeros();
     QVal { neg: a.neg ^ b.neg, m: q.shl(l), e: a.e - b.e - 190 - l as i32 }
@@ -119,7 +119,7 @@ pub(super) fn div_q(a: QVal, b: QVal) -> QVal {
 
 /// `√|a|` within `2^-186` relative, seeded by `hw`.
 #[inline(always)]
-pub(super) fn sqrt_q(a: QVal, hw: impl Fn(f64) -> f64) -> QVal {
+pub(crate) fn sqrt_q(a: QVal, hw: impl Fn(f64) -> f64) -> QVal {
     let (wh, wl, exp) = if a.e & 1 == 0 {
         let wh = a.m.h >> 2;
         let wl = ((a.m.h & 3) << 126) | (u128::from(a.m.l) << 62);
@@ -202,7 +202,7 @@ fn sar(v: W3, n: u32) -> W3 {
 }
 
 /// A nonzero `v` shifted left until bit 191 is set, and the shift.
-pub(super) fn normalize(v: W3) -> (W3, u32) {
+pub(crate) fn normalize(v: W3) -> (W3, u32) {
     let up = |v: W3| W3 { h: (v.h << 64) | u128::from(v.l), l: 0 };
     let (v, base) = if v.h >> 64 != 0 { (v, 0) } else { (up(v), 64) };
     let (v, base) = if v.h >> 64 != 0 { (v, base) } else { (up(v), base + 64) };
@@ -269,7 +269,7 @@ fn reduce_exp_q(z: QVal) -> Option<(u64, i64, bool, W3)> {
 }
 
 /// `e^z` for any 192-bit `QVal` with `|z| < 2^14`, within `2^-150` relative of `e^z`.
-pub(super) fn exp_q_wide(z: QVal) -> Option<QVal> {
+pub(crate) fn exp_q_wide(z: QVal) -> Option<QVal> {
     let (_, ks, rneg, a) = reduce_exp_q(z)?;
     let (m, e) = exp_from_reduced(ks, rneg, a);
     Some(QVal { neg: false, m, e })
@@ -366,7 +366,7 @@ fn exp10_kernel(neg: bool, m: u128, e: i32) -> Option<(W3, i32)> {
 
 /// `±M·2^E` (`M` in `[2^191, 2^192)`) rounded into `F` in `mode` for normal, subnormal and
 /// overflowing results, using error margin `err` (`< 2^76`) in units of `M`'s last place.
-pub(super) fn round_exp_signed<F: Float>(neg: bool, m: W3, e: i32, mode: Rounding, err: u128) -> Option<(F, Status)> {
+pub(crate) fn round_exp_signed<F: Float>(neg: bool, m: W3, e: i32, mode: Rounding, err: u128) -> Option<(F, Status)> {
     let be = e + 191 + F::EMAX;
     if (1..2 * F::EMAX).contains(&be) {
         return round_within::<F>(neg, m, e, mode, err);
@@ -419,7 +419,7 @@ fn ln_poly_h1(w: W3, upos: bool) -> W3 {
 }
 
 /// `ln(m·2^e)` for any 192-bit `m` in `[2^191, 2^192)`, within `2^-145.9` relative (`None` at 1).
-pub(super) fn ln_w3(m: W3, e: i32) -> Option<QVal> {
+pub(crate) fn ln_w3(m: W3, e: i32) -> Option<QVal> {
     let i = ((m.h >> 120) & 127) as usize;
     let ee = e + 191 + i32::from(i >= 64);
     let c1 = u128::from(WI_C1[i]);
@@ -483,7 +483,7 @@ fn ln_combine(ee: i32, i: usize, i2: i32, upos: bool, p: W3, lzw: u32) -> Option
 }
 
 /// `ln(1 + v)` for a positive 192-bit `QVal`, within `2^-145.8` relative.
-pub(super) fn ln1p_q(v: QVal) -> Option<QVal> {
+pub(crate) fn ln1p_q(v: QVal) -> Option<QVal> {
     if v.e + 191 <= -14 {
         let w = v.m.shr((-v.e - 192) as u32);
         let h1 = ln_poly_h1(w, !v.neg);

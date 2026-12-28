@@ -101,23 +101,23 @@ const MAX_LZ: u32 = 159;
 /// A 192-bit fixed-point value `h·2^64 + l`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct W3 {
-    h: u128,
-    l: u64,
+    pub(crate) h: u128,
+    pub(crate) l: u64,
 }
 
 impl W3 {
-    fn sub(self, b: W3) -> W3 {
+    pub(crate) fn sub(self, b: W3) -> W3 {
         let (l, borrow) = self.l.overflowing_sub(b.l);
         W3 { h: self.h - b.h - u128::from(borrow), l }
     }
 
-    fn add(self, b: W3) -> W3 {
+    pub(crate) fn add(self, b: W3) -> W3 {
         let (l, carry) = self.l.overflowing_add(b.l);
         W3 { h: self.h + b.h + u128::from(carry), l }
     }
 
     /// `⌊self/2^n⌋` (zero from `n = 192`).
-    fn shr(self, n: u32) -> W3 {
+    pub(crate) fn shr(self, n: u32) -> W3 {
         match n {
             0 => self,
             1..64 => W3 { h: self.h >> n, l: (self.l >> n) | ((self.h as u64) << (64 - n)) },
@@ -130,12 +130,12 @@ impl W3 {
     }
 
     /// `self·2^n`, `n < 64`, the top `n` bits zero.
-    fn shl(self, n: u32) -> W3 {
+    pub(crate) fn shl(self, n: u32) -> W3 {
         if n == 0 { self } else { W3 { h: (self.h << n) | u128::from(self.l >> (64 - n)), l: self.l << n } }
     }
 
     /// `self·2^n` for any `n` (zero from `n = 192`).
-    fn shl_any(self, n: u32) -> W3 {
+    pub(crate) fn shl_any(self, n: u32) -> W3 {
         match n {
             0..64 => self.shl(n),
             64..128 => W3 { h: (self.h << 64) | u128::from(self.l), l: 0 }.shl(n - 64),
@@ -152,7 +152,7 @@ impl W3 {
 
 /// `⌊a·b/2^192⌋` less at most 6 (the products below the third word dropped).
 #[inline(always)]
-fn mulhi3(a: W3, b: W3) -> W3 {
+pub(crate) fn mulhi3(a: W3, b: W3) -> W3 {
     let (a2, a1, a0) = (a.h >> 64, a.h & M64, u128::from(a.l));
     let (b2, b1, b0) = (b.h >> 64, b.h & M64, u128::from(b.l));
     let (s, c1) = (a2 * b1).overflowing_add(a1 * b2);
@@ -187,7 +187,7 @@ const C4: u128 = 0xf0fa8344_8dd5d7a3_2742da8f_da4be80e; // (π/2)^8/8!, units 2^
 const C3: u128 = 0xaae9e3f1_e5ffcfe2_a7d6df6c_89dad8bf; // (π/2)^6/6!, units 2^-133
 const C2: u128 = 0x81e0f840_dad61d9a_9980f007_d76d129c; // (π/2)^4/4!, units 2^-129
 const C1: W3 = W3 { h: 0x9de9e64d_f22ef2d2_56e26cd9_808c1ac7, l: 0x08566a3fe0d0a228 }; // (π/2)^2/2!, units 2^-191
-const ONE: W3 = W3 { h: 1 << 127, l: 0 }; // 1, units 2^-191
+pub(crate) const ONE: W3 = W3 { h: 1 << 127, l: 0 }; // 1, units 2^-191
 
 /// `f(x)` rounded into `F` (binary128) in `mode` when the tier decides it (`cos`: cosine, else
 /// sine); `None` sends the caller to the 384-bit route. `n` is finite, nonzero and at least
@@ -225,6 +225,18 @@ pub(crate) fn sin_and_cos<F: Float>(n: &Num, mode: Rounding) -> Option<(Decided<
         let (neg, odd) = sign(n, &r, cos);
         let (m, e) = if odd { c } else { s };
         round::<F>(neg, m, e, mode)
+    };
+    Some((pick(false), pick(true)))
+}
+
+/// `(sin x, cos x)` for a finite binary128 `n` (`|x| >= 2^-58`), each as a `QVal` within
+/// `2^-156` relative.
+pub(crate) fn sin_cos_q(n: &Num) -> Option<(explog::QVal, explog::QVal)> {
+    let (r, s, c) = both(n)?;
+    let pick = |cos: bool| {
+        let (neg, odd) = sign(n, &r, cos);
+        let (m, e) = if odd { c } else { s };
+        explog::QVal { neg, m, e }
     };
     Some((pick(false), pick(true)))
 }
@@ -345,7 +357,7 @@ const TWO115: f64 = (1u128 << 115) as f64;
 /// 2)`, the approximation a little either side), within `2^-162` relative. Inlined: with the arc
 /// tier's callers (D-10.96) it went out of line and `tan` paid the call (18 instructions).
 #[inline(always)]
-fn div3(n: W3, d: W3) -> W3 {
+pub(crate) fn div3(n: W3, d: W3) -> W3 {
     let dh = (d.h >> 64) as u64;
     let v = big_u64(TWO115 / ((dh >> 11) as i64 as f64)); // 2^62/δ within 2^-50.99, in (2^62, 2^63]
     // ε = 1 − δ'·v0 in units 2^-110 (one unit high at most): δ'·v0 is 2^190 within 2^139.1 in
@@ -509,7 +521,7 @@ pub(crate) fn round<F: Float>(neg: bool, m: W3, e: i32, mode: Rounding) -> Optio
 /// [`round`] for a bound of `err` units of the 192-bit significand's last place (the exponentials'
 /// and logarithms' tier, [`explog`], proves a different bound).
 #[inline(always)]
-fn round_within<F: Float>(neg: bool, m: W3, e: i32, mode: Rounding, err: u128) -> Option<(F, Status)> {
+pub(crate) fn round_within<F: Float>(neg: bool, m: W3, e: i32, mode: Rounding, err: u128) -> Option<(F, Status)> {
     let low = ((m.h & 0x7fff) << 64) | u128::from(m.l); // the 79 bits below the significand
     // The distance above the last representable value or midpoint must lie in [err, 2^78 - err].
     if (low & ((1 << 78) - 1)).wrapping_sub(err) > (1 << 78) - 2 * err {
