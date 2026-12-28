@@ -838,3 +838,52 @@ fn if_ether_owns_kernel_eth_macros_and_sched_guards_time_include() {
     let sched = &files.iter().find(|(h, _)| h == "sched.h").expect("sched.h").1;
     assert!(sched.contains("#if !__NIJI_MISC && __NIJI_POSIX < 200112 && !defined __USE_XOPEN2K\n# include <time.h>"));
 }
+
+// POSIX.1-2008 <limits.h> (`_XOPEN_IOV_MAX` expands to a valid integer constant expression even under combined
+// feature-test macros such as `_XOPEN_SOURCE=700` + `_DEFAULT_SOURCE`): a conditional macro alias solves the target's
+// visibility over the full configuration domain so the alias branch never holds when the target is undefined.
+#[test]
+fn macro_alias_uses_target_visibility_guard() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mk = |h: &str| Gen {
+        root: &root,
+        t: &t,
+        header: h.into(),
+        out: Vec::new(),
+        errors: Vec::new(),
+        emitted: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        owned_macros: BTreeSet::new(),
+        hidden_members: BTreeMap::new(),
+        renamed: BTreeSet::new(),
+        marks: Vec::new(),
+        blocks: Vec::new(),
+    };
+    let mut g = mk("limits.h");
+    let (target, cond) = g.macro_alias("_XOPEN_IOV_MAX").expect("_XOPEN_IOV_MAX alias");
+    assert_eq!(target, "_POSIX_UIO_MAXIOV");
+    let alias_cond = cond.expect("_XOPEN_IOV_MAX alias must be conditional");
+    assert!(!alias_cond.contains("__USE_MISC"), "_XOPEN_IOV_MAX alias guard must not test __USE_MISC: {alias_cond}");
+    assert!(alias_cond.contains("defined __USE_GNU"), "{alias_cond}");
+    let target_cond = g.cond("_POSIX_UIO_MAXIOV", Some("macro"));
+    assert_eq!(alias_cond, target_cond);
+    g.macro_def("_XOPEN_IOV_MAX");
+    assert_eq!(g.out[0], format!("# if {target_cond}"));
+    assert_eq!(g.out[1], "#  define _XOPEN_IOV_MAX _POSIX_UIO_MAXIOV");
+    assert_eq!(g.out[3], "#  define _XOPEN_IOV_MAX 16");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+
+    // Every conditional macro alias across all headers matches its target's own visibility guard.
+    let mut checked = 0usize;
+    for (h, name) in t.macro_aliases.keys() {
+        let mut g = mk(h);
+        let Some((a, Some(c))) = g.macro_alias(name) else { continue };
+        let akind = if t.vis_row(h, &a, "macro").is_some() { "macro" } else { "enumerator" };
+        let want = g.cond(&a, Some(akind));
+        assert_eq!(c, want, "{h}: {name} -> {a}");
+        assert!(g.errors.is_empty(), "{h}: {name}: {:?}", g.errors);
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
