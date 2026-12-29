@@ -42,7 +42,6 @@ pub(crate) struct Items {
 }
 
 impl Items {
-    /// The text of token `t`.
     pub(crate) fn text(&self, t: &Tok) -> &str {
         &self.blank[t.start..t.end]
     }

@@ -104,6 +104,7 @@ fn pages(len: usize) -> Option<usize> {
 /// A block of size class `c`, aligned to its size; 0 without memory.
 // UNSAFE(allocator): pops the free list, whose link lives in the freed block.
 #[allow(unsafe_code)]
+// TIER(ldconfig::alloc): power-of-two size-class freelist allocator fronting raw mmap.
 fn small_alloc(c: usize) -> usize {
     let Some(list) = FREE.get(c) else { return 0 };
     let head = list.load(Relaxed);

@@ -217,7 +217,6 @@ impl Snapshot {
     }
 }
 
-/// Whether `rel` is below one of `dirs`.
 fn below(rel: &str, dirs: &BTreeSet<String>) -> bool {
     rel.match_indices('/').any(|(i, _)| dirs.contains(&rel[..i]))
 }

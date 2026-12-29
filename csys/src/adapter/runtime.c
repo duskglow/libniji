@@ -1,22 +1,8 @@
-/* Class adapter, runtime (spec §1.1, §1.3, §1.4): what the process runtime needs from C.
- *
- * 1. The startup data objects C programs name. Several names share one object (`environ`,
- *    `__environ` and `_environ`; `program_invocation_name` and `__progname_full`;
- *    `program_invocation_short_name` and `__progname`), which Rust statics cannot express.
- *    Defined only in the shipped products (NIJI_RUNTIME): in test builds the host C library
- *    owns them, and the Rust side reaches the host's objects under the same names (D-2.1).
- *    argp's program-wide variables (§1.7, D-1.7) are defined here too, weakly.
- * 2. The link-time symbols of a static executable's constructor and destructor lists, through
- *    weak references, so that every link resolves them (to 0 when the linker provides none).
- * 3. Where `backtrace` (§2.7, D-2.7) finds call-frame information: the ELF header of the image
- *    this library is linked into (`__ehdr_start`, which the linker defines), and the bounds of a
- *    static executable's .eh_frame. The start label is in the start object (machine/entry.S);
- *    the end is the terminator defined here, in a section named `.eh_frame.*`, which the
- *    linker's default script places after every `.eh_frame` input section. A zero length word
- *    ends a list of call-frame records (the LSB's .eh_frame).
- *
- * Each function is one statement returning an address; all logic is in Rust
- * (crates/boundary/src/runtime.rs, crates/boundary/src/backtrace.rs). */
+/* Runtime C adapter (spec §1.1, §1.3, §1.4, §1.7, §2.7; D-1.7, D-2.1, D-2.7):
+ * 1. Aliased startup globals (`environ`, `__progname*`, weak `argp` vars) under NIJI_RUNTIME.
+ * 2. Weak init/fini array bounds for static links.
+ * 3. `__ehdr_start` and the `.eh_frame.*` zero terminator for `backtrace`.
+ * All logic lives in Rust (`runtime.rs`, `backtrace.rs`); each function returns one address. */
 #include <stddef.h>
 #include <stdint.h>
 #include "niji_csys.h"

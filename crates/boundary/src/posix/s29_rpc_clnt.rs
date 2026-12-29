@@ -423,7 +423,7 @@ fn emit(p: *const c_char) {
 }
 
 crate::internal_entry! {
-/// `clnt_sperrno`: the static text of a `clnt_stat`.
+/// Return the static human-readable message for an RPC status code.
 pub extern "C" fn niji_compat_clnt_sperrno(stat: c_int) -> *const c_char {
     render(|t| t.put(rules::sperrno(stat).as_bytes())).cast_const()
 }}
@@ -470,7 +470,6 @@ fn ops_of<'a>(c: *mut Client) -> Option<&'a ClntOps> {
     unsafe { c.as_ref() }.and_then(|cl| unsafe { cl.cl_ops.as_ref() })
 }
 
-/// `CLNT_GETERR`.
 fn clnt_geterr(c: *mut Client, e: &mut RpcErrC) {
     if let Some(g) = ops_of(c).and_then(|o| o.cl_geterr) {
         g(c, e);

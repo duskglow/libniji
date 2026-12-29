@@ -118,7 +118,6 @@ fn page0_symbol(syms: &str) -> Option<(usize, i64)> {
     })
 }
 
-/// `readelf -SW`: the name of section `index`.
 fn section_name(sections: &str, index: usize) -> Option<String> {
     sections.lines().find_map(|l| {
         let rest = l.trim_start().strip_prefix('[')?;

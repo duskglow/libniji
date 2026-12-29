@@ -192,6 +192,7 @@ pub const SMALL_DIGITS: usize = 176;
 /// the integer part is one `u128` and each fraction digit comes from one `u128`
 /// multiplication (`frac × 10 < 2^128`). The digits are exact, as [`exact`]'s; this only
 /// spares the 12 KiB buffer and the big arithmetic (the common `printf` arguments).
+// TIER(num::format::exact): u128 fast path for common exponents sparing the 12 KiB Big buffer.
 pub fn exact_small(mant: u128, exp: i32) -> Option<Decimal<SMALL_DIGITS>> {
     exact_small_limited(mant, exp, usize::MAX, usize::MAX)
 }
@@ -201,6 +202,7 @@ pub fn exact_small(mant: u128, exp: i32) -> Option<Decimal<SMALL_DIGITS>> {
 /// the decimal point are generated, and marks the decimal `sticky` when non-zero digits
 /// follow. The stored digits are then exactly the value's leading digits (never rounded), so
 /// [`round_digits`] stays exact for any `keep` below the stored length (D-8.9; P9).
+// TIER(num::format::exact): precision-bounded u128 fast path stopping once sticky suffices (D-8.9).
 pub fn exact_small_limited(mant: u128, exp: i32, sig: usize, frac: usize) -> Option<Decimal<SMALL_DIGITS>> {
     let mut d = Decimal::<SMALL_DIGITS>::zero();
     exact_small_into(mant, exp, sig, frac, &mut d).then_some(d)
@@ -209,6 +211,7 @@ pub fn exact_small_limited(mant: u128, exp: i32, sig: usize, frac: usize) -> Opt
 /// [`exact_small_limited`] built in `d` (which must be [`Decimal::zero`]): false when the value
 /// is out of the small range. No result is moved (a move of the 200-byte decimal is a `memcpy`
 /// call, about 150 instructions through the library's own copy).
+// TIER(num::format::exact): in-place u128 decimal formatter avoiding a 200-byte Decimal move.
 pub fn exact_small_into(mant: u128, exp: i32, sig: usize, frac: usize, d: &mut Decimal<SMALL_DIGITS>) -> bool {
     if mant == 0 {
         return true;
@@ -881,7 +884,7 @@ pub fn format_u64(out: &mut dyn Sink, v: u64, radix: u32, case: Case) {
     out.put(u64_digits(&mut buf, v, radix, case));
 }
 
-/// The digits of `v` in `radix` (2 to 36), at the end of `buf`.
+/// Format an unsigned 64-bit integer in base 2..=36 right-aligned in `buf`.
 pub fn u64_digits(buf: &mut [u8; 64], v: u64, radix: u32, case: Case) -> &[u8] {
     let mut i = buf.len();
     let mut v = v;

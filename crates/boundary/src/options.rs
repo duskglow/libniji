@@ -55,6 +55,7 @@ niji_kernel::phase! { first_use(getopt);
     static FIRST: AtomicUsize = AtomicUsize::new(1);
 }
 niji_kernel::phase! { first_use(getopt);
+    // MEMO(none; getopt state): end index of the current non-option permutation span under LOCK.
     static LAST: AtomicUsize = AtomicUsize::new(1);
 }
 niji_kernel::phase! { first_use(getopt), zeroed;

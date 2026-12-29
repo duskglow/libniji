@@ -93,9 +93,9 @@ const fn case_table(upper: bool) -> [i32; LEN] {
 pub static C_CLASS: [u16; LEN] = class_table();
 /// The `"C"` 32-bit class table (`__ctype32_b`, compat), in the `_ISwbit` encoding.
 pub static C_CLASS32: [u32; LEN] = class32_table();
-/// The `"C"` `tolower` table.
+/// POSIX C-locale byte table folding uppercase ASCII letters to lowercase.
 pub static C_TOLOWER: [i32; LEN] = case_table(false);
-/// The `"C"` `toupper` table.
+/// POSIX C-locale byte table folding lowercase ASCII letters to uppercase.
 pub static C_TOUPPER: [i32; LEN] = case_table(true);
 
 // ------------------------------------------------------------------------------ C-shaped calls

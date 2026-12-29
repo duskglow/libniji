@@ -133,7 +133,6 @@ pub enum Expect {
 /// How a plant changes its file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pattern {
-    /// `lit:<old> ==> <new>`.
     Literal { old: String, new: String },
     /// `perl:<s/// expression>`.
     Perl(String),

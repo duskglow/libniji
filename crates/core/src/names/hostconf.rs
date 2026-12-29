@@ -80,9 +80,9 @@ pub struct Env {
     pub multi: Option<Option<bool>>,
     /// `RESOLV_REORDER`, as `multi`.
     pub reorder: Option<Option<bool>>,
-    /// `RESOLV_OVERRIDE_TRIM_DOMAINS`.
+    /// Environment list replacing `/etc/host.conf` suffix-stripping rules.
     pub override_trim: Option<Domains>,
-    /// `RESOLV_ADD_TRIM_DOMAINS`.
+    /// Environment list appended to `/etc/host.conf` suffix-stripping rules.
     pub add_trim: Option<Domains>,
 }
 
@@ -122,7 +122,7 @@ pub struct Settings {
     pub multi: bool,
     /// `reorder on`.
     pub reorder: bool,
-    /// The trim domains.
+    /// Domain suffixes stripped from local hostnames returned by DNS.
     pub trim: Domains,
 }
 

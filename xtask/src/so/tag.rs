@@ -2,25 +2,9 @@
 
 use super::*;
 
-/// The build tag `ld.so` and `libc.so.6` both carry (D-27.22; linked in as [`tag_object`]):
-/// FNV-1a 64 over the product sources ([`tag_covers`]: `Cargo.lock`, `csys/`, `include/`, the
-/// product workspace's manifest and lock, and the crates a product build compiles without their
-/// `tests/`, `benches/` and `examples/`; paths sorted, each path then its bytes), so products
-/// built from different sources refuse each other, in a git checkout or a synced copy alike.
-///
-/// D-27.78: covering only the product sources avoids invalidating the tag on edits to tests,
-/// benchmarks, or non-product crates. [`check_tag_covers`] enforces completeness after each
-/// product build: every source file cargo's dep-info names must be covered by the hash, or the
-/// build fails.
-///
-/// The tag is assembled into a standalone object ([`tag_object`]) linked into `libc.so.6`, `ld.so`,
-/// and the freestanding programs rather than being a compile input of any crate, so a source change
-/// rebuilds only the crates compiling that file and their dependants, and a tag change alone relinks.
-///
-/// A `cargo xtask plants` run sets [`PLANTS_TAG_ENV`] for every command it runs in its copy, so the
-/// baseline and every mutant of one run build with one constant tag. Products outside a plants copy
-/// never see the variable and keep the source hash. The ld.so start-up check (D-27.22) is unchanged:
-/// both products of one plants build carry the same tag.
+/// Build tag shared by `ld.so` and `libc.so.6` (D-27.22, D-27.78): FNV-1a 64 over sorted product
+/// sources ([`tag_covers`], verified by [`check_tag_covers`]), linked via standalone [`tag_object`].
+/// `cargo xtask plants` overrides it via [`PLANTS_TAG_ENV`] so baseline and mutants share one tag.
 pub(super) fn build_tag(root: &Path) -> String {
     tag_or_hash(root, std::env::var(PLANTS_TAG_ENV).ok().as_deref())
 }

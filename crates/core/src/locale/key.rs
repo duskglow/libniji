@@ -80,7 +80,6 @@ impl Key {
         if self.0 & 0xffff == 0xffff { self.cat() } else { None }
     }
 
-    /// The key of `index` in category number `number`.
     pub(super) const fn of(number: u32, index: u32) -> Key {
         Key((number << 16) | (index & 0xffff))
     }
@@ -155,18 +154,18 @@ const MESSAGES: u32 = 5;
 
 /// `RADIXCHAR` (`LC_NUMERIC` `decimal_point`).
 pub const RADIXCHAR: Key = Key::of(NUMERIC, 0);
-/// `THOUSEP` (`LC_NUMERIC` `thousands_sep`).
+/// Numeric digit-group delimiter string key in `LC_NUMERIC`.
 pub const THOUSEP: Key = Key::of(NUMERIC, 1);
-/// `GROUPING` (`LC_NUMERIC` `grouping`).
+/// Numeric digit-cluster widths key in `LC_NUMERIC`.
 pub const GROUPING: Key = Key::of(NUMERIC, 2);
 
 /// `LC_TIME`'s `ABDAY_1`..`ABDAY_7` (Sunday first).
 pub const ABDAY: [TimeKey; 7] = time_run(0);
-/// `DAY_1`..`DAY_7`.
+/// Full localized weekday name keys starting at Sunday.
 pub const DAY: [TimeKey; 7] = time_run(7);
-/// `ABMON_1`..`ABMON_12`.
+/// Abbreviated localized calendar month keys from January to December.
 pub const ABMON: [TimeKey; 12] = time_run(14);
-/// `MON_1`..`MON_12`.
+/// Full localized calendar month keys from January to December.
 pub const MON: [TimeKey; 12] = time_run(26);
 /// `AM_STR`.
 pub const AM_STR: TimeKey = TimeKey(38);
@@ -178,17 +177,17 @@ pub const D_T_FMT: TimeKey = TimeKey(40);
 pub const D_FMT: TimeKey = TimeKey(41);
 /// `T_FMT`.
 pub const T_FMT: TimeKey = TimeKey(42);
-/// `T_FMT_AMPM`.
+/// Localized 12-hour clock format template key.
 pub const T_FMT_AMPM: TimeKey = TimeKey(43);
 /// `ERA`: the era entries, NUL-separated.
 pub const ERA: TimeKey = TimeKey(44);
-/// `ERA_D_FMT`.
+/// Alternative calendar date format template key.
 pub const ERA_D_FMT: TimeKey = TimeKey(46);
 /// `ALT_DIGITS`: the alternative digit symbols, NUL-separated.
 pub const ALT_DIGITS: TimeKey = TimeKey(47);
-/// `ERA_D_T_FMT`.
+/// Alternative calendar combined date-and-time template key.
 pub const ERA_D_T_FMT: TimeKey = TimeKey(48);
-/// `ERA_T_FMT`.
+/// Alternative calendar time-of-day format template key.
 pub const ERA_T_FMT: TimeKey = TimeKey(49);
 /// `_NL_TIME_ERA_NUM_ENTRIES`: the number of era entries (a word).
 pub const ERA_NUM_ENTRIES: TimeKey = TimeKey(50);
@@ -196,26 +195,26 @@ pub const ERA_NUM_ENTRIES: TimeKey = TimeKey(50);
 pub const TIME_CODESET: TimeKey = TimeKey(110);
 /// `ALTMON_1`..`ALTMON_12` (nominative month names).
 pub const ALTMON: [TimeKey; 12] = time_run(111);
-/// `_NL_ABALTMON_1`..`_NL_ABALTMON_12`.
+/// Standalone abbreviated calendar month keys (`%Ob`).
 pub const ABALTMON: [TimeKey; 12] = time_run(135);
 
-/// `INT_CURR_SYMBOL` (`LC_MONETARY`).
+/// Three-letter ISO 4217 code plus separator in `LC_MONETARY`.
 pub const INT_CURR_SYMBOL: Key = Key::of(MONETARY, 0);
-/// `CURRENCY_SYMBOL`.
+/// Local monetary unit glyph key in `LC_MONETARY`.
 pub const CURRENCY_SYMBOL: Key = Key::of(MONETARY, 1);
-/// `MON_DECIMAL_POINT`.
+/// Monetary fractional radix character key in `LC_MONETARY`.
 pub const MON_DECIMAL_POINT: Key = Key::of(MONETARY, 2);
-/// `MON_THOUSANDS_SEP`.
+/// Monetary digit-group delimiter key in `LC_MONETARY`.
 pub const MON_THOUSANDS_SEP: Key = Key::of(MONETARY, 3);
-/// `MON_GROUPING`.
+/// Monetary integer digit-cluster widths key in `LC_MONETARY`.
 pub const MON_GROUPING: Key = Key::of(MONETARY, 4);
-/// `POSITIVE_SIGN`.
+/// Sign string for non-negative currency amounts in `LC_MONETARY`.
 pub const POSITIVE_SIGN: Key = Key::of(MONETARY, 5);
-/// `NEGATIVE_SIGN`.
+/// Sign string for negative currency amounts in `LC_MONETARY`.
 pub const NEGATIVE_SIGN: Key = Key::of(MONETARY, 6);
-/// `INT_FRAC_DIGITS`.
+/// Decimal places for international currency formatting.
 pub const INT_FRAC_DIGITS: Key = Key::of(MONETARY, 7);
-/// `FRAC_DIGITS`.
+/// Decimal places for local currency formatting.
 pub const FRAC_DIGITS: Key = Key::of(MONETARY, 8);
 /// `P_CS_PRECEDES`, `P_SEP_BY_SPACE`, `P_SIGN_POSN`: a national positive amount's placement.
 pub const P_PLACEMENT: [Key; 3] = [Key::of(MONETARY, 9), Key::of(MONETARY, 10), Key::of(MONETARY, 13)];
@@ -232,7 +231,7 @@ pub const LCONV_CHARS: [Key; 14] = {
     [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], b[0], b[1], b[2], b[3], b[4], b[5]]
 };
 
-/// `YESEXPR` (`LC_MESSAGES`).
+/// Extended regular expression matching affirmative responses.
 pub const YESEXPR: Key = Key::of(MESSAGES, 0);
 /// `NOEXPR`.
 pub const NOEXPR: Key = Key::of(MESSAGES, 1);

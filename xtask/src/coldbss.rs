@@ -307,15 +307,9 @@ pub(crate) fn order_sections(obj: &mut [u8], want: &[String]) -> Result<usize, S
     Ok(moved)
 }
 
-/// The written start-up state (D-X.64, D-X.243): what every process's start writes, and what every fork
-/// child reads, moved into one cluster, [`STATE_SECTION`], which GNU ld's default script places right after
-/// `.data`, next to the start of `.bss`, so it takes a few pages instead of one page per object. Each
-/// object declares its phase where it is defined (`niji_kernel::phase!`, crates/kernel/src/phase.rs; C and
-/// assembler: the same section names), and its section's name carries it: `.data.` or `.bss.`, then
-/// [`PHASE_MARK`], then the tag ([`Tier`]) and the object's path. No list is read: placement follows the
-/// code, so a renamed or removed static takes its placement with it. The products test
-/// `init_startup_data_accesses_are_in_the_data1_cluster` traces the probes and names any start-up touch
-/// outside the cluster.
+/// Section-name marker for startup-data phase clustering into [`STATE_SECTION`] (`.data1`, D-X.64,
+/// D-X.243): emitted by `niji_kernel::phase!` as `.{data,bss}.niji.phase.<tier>.<path>` and
+/// verified against runtime startup probes.
 pub const PHASE_MARK: &str = "niji.phase.";
 /// See [`PHASE_MARK`].
 pub const STATE_SECTION: &str = ".data1";

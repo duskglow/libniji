@@ -40,7 +40,7 @@ pub const SCOPE_PROCESS: i32 = 1;
 /// `PTHREAD_ATTR_NO_SIGMASK_NP`.
 pub const NO_SIGMASK_NP: i32 = -1;
 
-/// The attribute words.
+/// Borrowed view over the raw atomic words of a `pthread_attr_t`.
 pub struct AttrWords<'a> {
     w: &'a [AtomicUsize],
 }
@@ -260,15 +260,15 @@ pub fn check_scope(v: i32) -> Result<()> {
 
 // ------------------------------------------------------------------------------ C11
 
-/// `thrd_success`.
+/// C11 threads status code indicating normal completion.
 pub const THRD_SUCCESS: i32 = 0;
-/// `thrd_busy`.
+/// C11 threads status code indicating a resource is already held.
 pub const THRD_BUSY: i32 = 1;
-/// `thrd_error`.
+/// C11 threads status code indicating an unspecified operation failure.
 pub const THRD_ERROR: i32 = 2;
-/// `thrd_nomem`.
+/// C11 threads status code indicating memory exhaustion.
 pub const THRD_NOMEM: i32 = 3;
-/// `thrd_timedout`.
+/// C11 threads status code indicating a deadline expired before wakeup.
 pub const THRD_TIMEDOUT: i32 = 4;
 
 /// A pthread error number as a C11 result code (§22.1, D-22.3).

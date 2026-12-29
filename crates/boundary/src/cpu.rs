@@ -64,6 +64,7 @@ pub fn detections() -> usize {
 }
 
 /// The decoded features, detecting them on first use.
+// TIER(cpu::features): public alias returning the startup-cached CPU feature flags.
 pub fn features_cached() -> Features {
     features()
 }
@@ -146,23 +147,9 @@ pub const AVX2_COPY_MIN: usize = 128;
 /// See [`AVX2_COPY_MIN`].
 pub const AVX2_COPY_END: usize = 65_537;
 
-/// The `rep movsb` window inside the AVX2 copy's range (D-4.14), per CPU class:
-/// a disjoint copy of `from..end` bytes whose destination and source agree modulo 64 takes
-/// `niji_machine_copy_erms_a64` (one 64-byte head store, then `rep movsb` from the aligned
-/// destination) instead of the AVX2 copy. Decided by cycles:u per call, the kernels interleaved
-/// in one pinned process (tools/probe/memcpy_cycles.c; paired per-round ratios, 10-90% range):
-/// - ERMS, no FSRM, AVX-512F (Skylake-SP): rep movsb / AVX2 0.90 at 4 KiB, 0.66
-///   at 10 KiB, 0.43-0.46 at 16 KiB, 0.93-0.98 at 20-64 KiB; a loss at 2 KiB (1.21): [`AVX2_ERMS_WIDE`].
-/// - ERMS, no FSRM, no AVX-512 (Broadwell): a 1-4% loss at 6-12 KiB, a win only at 16 KiB
-///   (0.72-0.82; at 14 KiB 0.77 at one placement, a 1% loss at another), a tie from 20 KiB:
-///   [`AVX2_ERMS_NARROW`]. Haswell (same class) not measured.
-/// - FSRM (N100): rep movsb loses 1.4-2x up to 16 KiB and ties at best above: no window.
-/// - No ERMS (Zen 1): no window.
-///
-/// Destinations that differ from the source modulo 64 keep the AVX2 copy: there rep movsb
-/// (head-aligned or not) lost on every class (dst 600 bytes after the source modulo 4 KiB:
-/// Skylake-SP 1.07-1.19, Broadwell 1.08-1.30, N100 1.3-2.0). `niji.cpu.rep_movsb_threshold`
-/// sets the start and widens the end to [`AVX2_COPY_END`].
+/// `rep movsb` window within the AVX2 copy range for dst/src aligned mod 64 (D-4.14):
+/// wide (4 KiB..64 KiB) for ERMS+AVX-512 without FSRM, narrow (16..20 KiB) for ERMS without AVX-512;
+/// disabled on FSRM/non-ERMS and misaligned pairs. Overridden by `niji.cpu.rep_movsb_threshold`.
 pub const AVX2_ERMS_WIDE: (usize, usize) = (4096, AVX2_COPY_END);
 /// See [`AVX2_ERMS_WIDE`].
 pub const AVX2_ERMS_NARROW: (usize, usize) = (16_384, 20_480);

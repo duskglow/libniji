@@ -94,7 +94,7 @@ pub const NO_EXIT: u32 = 0x20;
 /// `ARGP_LONG_ONLY`: long options with one dash too.
 pub const LONG_ONLY: u32 = 0x40;
 
-/// `ARGP_KEY_ARG`: an operand.
+/// Parser callback token delivered for each non-option positional operand.
 pub const KEY_ARG: i32 = 0;
 /// `ARGP_KEY_END`: no more arguments.
 pub const KEY_END: i32 = 0x100_0001;
@@ -115,7 +115,7 @@ pub const KEY_FINI: i32 = 0x100_0007;
 pub const KEY_HELP_PRE_DOC: i32 = 0x200_0001;
 /// `ARGP_KEY_HELP_POST_DOC`: the text after the options.
 pub const KEY_HELP_POST_DOC: i32 = 0x200_0002;
-/// `ARGP_KEY_HELP_HEADER`: a header.
+/// Help-filter token allowing callers to rewrite a section title string.
 pub const KEY_HELP_HEADER: i32 = 0x200_0003;
 /// `ARGP_KEY_HELP_EXTRA`: extra text after a parser's documentation (no text given).
 pub const KEY_HELP_EXTRA: i32 = 0x200_0004;
@@ -143,11 +143,11 @@ pub const HELP_BUG_ADDR: u32 = 0x40;
 pub const HELP_EXIT_ERR: u32 = 0x100;
 /// `ARGP_HELP_EXIT_OK` (`argp_state_help` only): exit with 0.
 pub const HELP_EXIT_OK: u32 = 0x200;
-/// `ARGP_HELP_STD_ERR`.
+/// Default flag mask printed on invalid command-line syntax before failing.
 pub const HELP_STD_ERR: u32 = HELP_SEE | HELP_EXIT_ERR;
-/// `ARGP_HELP_STD_USAGE`.
+/// Default flag mask displaying the terse synopsis and exiting non-zero.
 pub const HELP_STD_USAGE: u32 = HELP_SHORT_USAGE | HELP_SEE | HELP_EXIT_ERR;
-/// `ARGP_HELP_STD_HELP`.
+/// Complete `--help` output mask including synopsis, options, and bug address.
 pub const HELP_STD_HELP: u32 = HELP_SHORT_USAGE | HELP_LONG | HELP_EXIT_OK | HELP_PRE_DOC | HELP_POST_DOC | HELP_BUG_ADDR;
 
 // ------------------------------------------------------------------------------ the tree
@@ -185,6 +185,7 @@ impl Opt<'_> {
 /// options too, as the GNU C Library manual says of every printable key: help and usage list
 /// them (`-:`, `-;`, `--`) and `-` parses in a cluster (`-a-`); `:` and `;` never parse (see
 /// `optstring`).
+// TIER(none; option classifier): extracts a printable ASCII short-option byte from an argp key.
 fn short(key: i32) -> Option<u8> {
     u8::try_from(key).ok().filter(|c| (0x20..0x7f).contains(c))
 }
@@ -226,7 +227,7 @@ pub enum Builtin {
     Help,
     /// `--usage`.
     Usage,
-    /// `--program-name=NAME`.
+    /// Built-in GNU option overriding the executable label in diagnostics.
     ProgramName,
     /// `--HANG[=SECS]`.
     Hang,
@@ -243,7 +244,6 @@ const STANDARD: [Opt<'static>; 4] = [
 ];
 /// [`STANDARD`]'s meanings.
 const STANDARD_KINDS: [Builtin; 4] = [Builtin::Help, Builtin::Usage, Builtin::ProgramName, Builtin::Hang];
-/// `--version` (key `V`).
 const VERSION: [Opt<'static>; 1] = [Opt { name: Some(b"version".as_slice()), key: 0x56, arg: None, flags: 0, doc: Some(b"Print program version".as_slice()), group: -1 }];
 
 // ------------------------------------------------------------------------------ the compiled table
@@ -525,6 +525,7 @@ impl<'t, 'a> Table<'t, 'a> {
     }
 
     /// The name short letter `c` denotes.
+    // TIER(none; table lookup): maps a short-option byte to its parsed argp option metadata.
     fn short_name(&self, c: u8) -> Option<Name<'a>> {
         let i = self.by_letter.get(usize::from(c).wrapping_sub(0x20)).copied()?.checked_sub(1)?;
         self.names.get(i).copied()
@@ -536,7 +537,6 @@ impl<'t, 'a> Table<'t, 'a> {
         self.names.get(n).copied()
     }
 
-    /// The names of entry `e`.
     fn names(&self, e: &Entry<'_>) -> &[Name<'a>] {
         self.names.get(e.first..e.end).unwrap_or(&[])
     }
@@ -602,7 +602,7 @@ pub trait Host {
     /// Call parser `parser` with `key` and `arg`, the state set from `view`; afterwards `view`
     /// holds what the parser left. The parser's result.
     fn call(&mut self, parser: usize, key: i32, arg: Arg, view: &mut View) -> i32;
-    /// Slot `slot` of parser `parser`'s `child_inputs`.
+    /// Read the forwarded opaque context pointer for one nested sub-parser.
     fn child_input(&mut self, parser: usize, slot: usize) -> usize;
     /// Run a standard option (help and version texts, which may end the process).
     fn builtin(&mut self, which: Builtin, arg: Option<Span>, view: &mut View);

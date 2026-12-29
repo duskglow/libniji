@@ -75,7 +75,7 @@ impl Charset {
         self.map.name()
     }
 
-    /// `<mb_cur_max>`.
+    /// Longest encoded byte sequence declared in the parsed charmap.
     pub fn mb_cur_max(&self) -> u32 {
         self.mb_cur_max
     }

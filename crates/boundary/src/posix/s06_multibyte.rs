@@ -26,6 +26,7 @@ use crate::strz;
 /// from the initial state - so nothing is written to it. Everything else (`NULL` `s`, `n == 0`,
 /// a pending or non-zero state, other bytes or charsets) is `None`: the general path decides.
 #[inline(always)]
+// TIER(mb::decode): inline single-byte ASCII fast path for initial-state mbrtowc/mbrlen/mbtowc.
 fn quick(s: *const c_char, n: size_t, ps: Option<&mbstate_t>, slot: Slot) -> Option<(size_t, u32)> {
     if s.is_null() || n == 0 || !ps.map_or_else(|| mb_state::is_zero(slot), |m| m.bytes == [0; 8]) {
         return None;

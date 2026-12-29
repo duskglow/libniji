@@ -53,6 +53,7 @@ pub fn atexit(f: usize, ret_addr: usize) -> c_int {
 }
 
 /// `at_quick_exit(f)` at `NIJI_OWNER_1`.
+// TIER(none; C11 at_quick_exit): owner-tracked at_quick_exit entry, not a second path.
 pub fn at_quick_exit(f: usize, ret_addr: usize) -> c_int {
     let owner = module_of(ret_addr);
     ret::registered(process::register_quick(process::entry(OPTED_QUICK, f, 0, owner)))
@@ -82,6 +83,7 @@ pub extern "C" fn niji_owner_atexit(f: usize, ret_addr: usize) -> c_int {
 
 crate::internal_entry! {
 /// The `at_quick_exit@NIJI_OWNER_1` shim's target.
+// TIER(none; C11 at_quick_exit): ABI shim for owner-tracked at_quick_exit, not a second path.
 pub extern "C" fn niji_owner_at_quick_exit(f: usize, ret_addr: usize) -> c_int {
     at_quick_exit(f, ret_addr)
 }}

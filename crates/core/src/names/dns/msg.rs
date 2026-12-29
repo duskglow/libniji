@@ -58,7 +58,7 @@ pub struct Header {
 }
 
 impl Header {
-    /// The header of `msg`.
+    /// Decode the fixed 12-byte RFC 1035 prefix from a DNS packet.
     pub fn of(msg: &[u8]) -> Option<Header> {
         let h = msg.get(..HFIXEDSZ)?;
         let word = |i: usize| -> Option<u16> { Some(u16::from_be_bytes([*h.get(i)?, *h.get(i.checked_add(1)?)?])) };
@@ -274,7 +274,7 @@ pub fn rr_at(msg: &[u8], at: usize, section: usize) -> Result<Rr> {
     Ok(Rr { name, name_len, rtype, class, ttl, rdata: Some(rd), rdlen, next })
 }
 
-/// `ns_parserr`: record `index` of section `section`.
+/// Extract one decoded DNS resource entry from a parsed packet.
 pub fn rr(msg: &[u8], p: &Parsed, section: usize, index: usize) -> Result<Rr> {
     let count = usize::from(*p.header.counts.get(section).ok_or(Errno::ENODEV)?);
     if index >= count {

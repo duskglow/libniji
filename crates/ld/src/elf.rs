@@ -170,7 +170,7 @@ pub mod dt {
 pub mod nt {
     /// `NT_GNU_ABI_TAG`: OS and minimum kernel version.
     pub const GNU_ABI_TAG: u32 = 1;
-    /// `NT_GNU_BUILD_ID`.
+    /// ELF note type tag identifying a linker-generated binary hash.
     pub const GNU_BUILD_ID: u32 = 3;
     /// `NT_GNU_PROPERTY_TYPE_0`: an array of program properties.
     pub const GNU_PROPERTY_TYPE_0: u32 = 5;
@@ -188,9 +188,9 @@ pub enum Part {
 /// Which table a part-2 error is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Table {
-    /// The SysV hash table (`DT_HASH`).
+    /// Classic ELF bucket/chain symbol lookup table.
     SysvHash,
-    /// The GNU hash table (`DT_GNU_HASH`).
+    /// Bloom-filtered compact ELF symbol lookup table.
     GnuHash,
     /// The symbol version table (`DT_VERSYM`).
     Versym,
@@ -630,21 +630,9 @@ impl<'a> Elf<'a> {
         Ok(elf)
     }
 
-    /// Image mode (D-27.18): an object the kernel (or the loader) has already mapped,
-    /// read from its memory instead of its file. `phdrs` holds its program header table (`AT_PHDR`,
-    /// `AT_PHNUM` entries); `spans` give the bytes of the link-time address ranges the reader may
-    /// read (see [`Elf::image_span_kind`]), searched in order. Every address the reader resolves must
-    /// lie in the file-backed part of one `PT_LOAD` and wholly in one span; anything else is
-    /// [`ElfError::AddressNotMapped`], as for a file.
-    ///
-    /// There is no file header in this mode: [`Elf::header`] returns `A`'s identity, `e_type`
-    /// `ET_DYN`, `e_phoff` 0 and the table's `e_phnum`, nothing else. The program header checks are
-    /// those of [`Elf::parse`] except the file-offset overlaps with the headers.
-    ///
-    /// # Errors
-    ///
-    /// [`ElfError::OutOfRange`] for a table that is empty, not whole entries or `PN_XNUM` entries or
-    /// more, then each program header's error in index order.
+    /// Parse an already-mapped ELF image from its `AT_PHDR` table and readable `spans` (D-27.18).
+    /// Synthesizes an `ET_DYN` header and resolves addresses within file-backed `PT_LOAD` spans.
+    /// Returns [`ElfError::OutOfRange`] on malformed `phdrs` or the first invalid program header.
     pub fn from_image<A: Arch>(phdrs: &'a [u8], spans: &'a [Span<'a>]) -> Result<Self, ElfError> {
         let elf = Self::image_unchecked::<A>(phdrs, spans)?;
         elf.check_table()?;
@@ -1513,6 +1501,7 @@ const NOTE_SEEN: u8 = 0x80;
 
 /// What [`Elf::dynamic`]'s pass notes for `tag`, from [`slot_index`] and [`seen_bit`] (a const fn,
 /// so the tables below are built from the same two matches the readers use).
+// TIER(Elf::dynamic): const-time builder for the DT_* dispatch lookup tables.
 const fn note_slow(tag: u64) -> u8 {
     match (slot_index(tag), seen_bit(tag)) {
         (Some(i), _) => i.wrapping_add(1),
@@ -2447,7 +2436,6 @@ pub struct GnuEntry {
 }
 
 impl<'a> GnuHash<'a> {
-    /// Sets the mark to `on`.
     pub(crate) fn set_mark(&mut self, on: bool) {
         self.mark = u8::from(on);
     }
@@ -2460,6 +2448,7 @@ impl<'a> GnuHash<'a> {
 
     /// Records whether the tables of the view holding this table passed `symbols::Object::build`'s
     /// validation for the quick walk.
+    // TIER(symbols::Object::quick_lookup): records whether GNU hash tables passed validation.
     pub(crate) fn set_quick(&mut self, on: bool) {
         self.quick = u8::from(on);
     }
@@ -2467,6 +2456,7 @@ impl<'a> GnuHash<'a> {
     /// Whether [`GnuHash::set_quick`] recorded a validated view.
     #[must_use]
     #[inline]
+    // TIER(symbols::Object::quick_lookup): reports whether GNU hash tables passed validation.
     pub(crate) fn quick(&self) -> bool {
         self.quick != 0
     }
@@ -2532,7 +2522,6 @@ impl<'a> GnuHash<'a> {
         self.rd().u32(at)
     }
 
-    /// The chain word of symbol `sym`.
     fn chain_word(&self, sym: u32) -> Result<u32, ElfError> {
         let bad = ElfError::HashIndex(Table::GnuHash, sym);
         let rel = sym.checked_sub(self.symoffset).ok_or(bad)?;
@@ -2809,33 +2798,33 @@ impl<'a> Versym<'a> {
     }
 }
 
-/// `STB_LOCAL`.
+/// ELF symbol binding visible only within its defining object.
 pub const STB_LOCAL: u8 = 0;
-/// `STB_GLOBAL`.
+/// ELF symbol binding exported across dynamic objects with strong precedence.
 pub const STB_GLOBAL: u8 = 1;
-/// `STB_WEAK`.
+/// ELF symbol binding exported across objects with overridable precedence.
 pub const STB_WEAK: u8 = 2;
 /// `STB_GNU_UNIQUE`: one definition per namespace.
 pub const STB_GNU_UNIQUE: u8 = 10;
-/// `STT_NOTYPE`.
+/// ELF symbol kind for untyped labels and assembly markers.
 pub const STT_NOTYPE: u8 = 0;
-/// `STT_OBJECT`.
+/// ELF symbol kind denoting a data variable or array.
 pub const STT_OBJECT: u8 = 1;
-/// `STT_FUNC`.
+/// ELF symbol kind denoting executable code.
 pub const STT_FUNC: u8 = 2;
-/// `STT_COMMON`.
+/// ELF symbol kind denoting an unallocated tentative definition.
 pub const STT_COMMON: u8 = 5;
-/// `STT_TLS`.
+/// ELF symbol kind denoting a thread-local storage offset.
 pub const STT_TLS: u8 = 6;
 /// `STT_GNU_IFUNC`: the value is a resolver, called at bind time.
 pub const STT_GNU_IFUNC: u8 = 10;
-/// `STV_DEFAULT`.
+/// ELF visibility allowing normal dynamic preemption.
 pub const STV_DEFAULT: u8 = 0;
-/// `STV_INTERNAL`.
+/// Processor-reserved ELF visibility hiding a symbol from other objects.
 pub const STV_INTERNAL: u8 = 1;
-/// `STV_HIDDEN`.
+/// ELF visibility preventing dynamic export outside the defining DSO.
 pub const STV_HIDDEN: u8 = 2;
-/// `STV_PROTECTED`.
+/// ELF visibility exporting a symbol while forbidding external preemption.
 pub const STV_PROTECTED: u8 = 3;
 /// `SHN_UNDEF`: the symbol is not defined in this object.
 pub const SHN_UNDEF: u16 = 0;
@@ -3537,17 +3526,8 @@ impl Relrs<'_> {
 }
 
 impl Relrs<'_> {
-    /// The addresses the iterator yields, a table entry at a time: calls `f(base, bits)` with bit `k`
-    /// of `bits` naming the word at `base + 8 * k`, in table order from where the iterator stands (an
-    /// address entry as `(address, 1)`, a bitmap entry as its 63 bits after the run). Every address
-    /// a call names is representable (no `base + 8 * k` overflows): an entry whose higher bits would
-    /// overflow gets a call with the bits that fit, then the error, as [`Iterator::next`] gives it. A
-    /// pass relocates a whole entry after one range check rather than checking each address.
-    ///
-    /// # Errors
-    ///
-    /// The first error of `f`, or `err` of the iterator's own error ([`ElfError::RelrNoBase`],
-    /// [`ElfError::RelrOverflow`]).
+    /// Yield each RELR entry as `f(base, bits)` where bit `k` marks `base + 8 * k` without overflow;
+    /// propagates the first error from `f` or `err` (`RelrNoBase` / `RelrOverflow`).
     // Inlined into the pass that owns `f`: one call per table.
     #[allow(clippy::inline_always)]
     #[inline(always)]

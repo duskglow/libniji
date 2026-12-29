@@ -90,7 +90,7 @@ impl FileId {
 pub struct Loaded {
     /// The zone, unless static.
     pub zone: Option<Zone>,
-    /// The static zone when `zone` is `None`.
+    /// Fallback UTC/builtin timezone reference used when no owned zone is loaded.
     pub fixed: &'static Zone,
     /// The file and its identity.
     pub file: Option<(TryVec<u8>, Option<FileId>)>,
@@ -210,23 +210,9 @@ fn read_overflow_uid<S: Sys>(sys: &S) -> Option<u32> {
     trust::number(buf.get(..n)?.trim_ascii())
 }
 
-/// What the user namespace shows the owner `uid` to be ([`OwnerMap`]): an owner it does not map
-/// ([`OwnerMap::Unmapped`]: an ID outside every range of `/proc/self/uid_map`, [`UidMapScan`]), a
-/// user it has ([`OwnerMap::Mapped`]: not the overflow ID, or covered by a range), or not known
-/// ([`OwnerMap::Unknown`]). The overflow ID is read once per image ([`OverflowUid`]); `uid_map` is
-/// read per query (a process may enter another user namespace), only when `uid` is the overflow ID
-/// or the overflow ID could not be read. Without the overflow ID, `uid_map` alone decides (D-X.1010):
-/// a stat in a user namespace shows an owner the namespace does not map only as the overflow ID
-/// (user_namespaces(7)), so an owner no range covers can only be that ID, unmapped, and a covered
-/// one is mapped, the answers a successful read gives. Once the `uid_map` open is refused (`EACCES`,
-/// `EPERM`) it is not opened again in this image and every later query that needs it gives
-/// `Unknown`, as the refused query did (D-X.1007). Other open failures are not kept. A failed
-/// `uid_map` read (refused, absent, failed, short, or a map that cannot be parsed) gives `Unknown`,
-/// with no report, and each caller takes the answer that admits nothing (D-X.1008): the owner clause
-/// (asked after root and, outside a secure process, the real user were refused) does not admit the
-/// owner on this ground; the loader's owner clause (`trust::loader_owner_of`, asked for any non-root
-/// loader owner, which may be the real user) gives no loader owner, so no file is admitted as the
-/// loader owner's.
+/// Classify `uid` against `/proc/self/uid_map` and cached [`OverflowUid`] (D-X.1007, D-X.1008, D-X.1010).
+/// Reads `uid_map` per query when `uid` matches overflow (or overflow is unreadable); latches `EACCES`/`EPERM`
+/// refusals per image and fails closed to [`OwnerMap::Unknown`] on any read or parse error.
 pub fn owner_map<S: Sys>(sys: &S, uid: u32) -> OwnerMap {
     owner_map_in(&OVERFLOW_UID, sys, uid)
 }

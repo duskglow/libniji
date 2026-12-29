@@ -154,22 +154,9 @@ pub struct Debug {
     held: AtomicUsize,
 }
 
-/// Perturbation's quarantine: rings of block addresses that the releases fill in turn, so a
-/// block is held until [`QUARANTINE`] later releases of the same thread (a FIFO per thread).
-/// Lock-free and O(1): one `fetch_add` picks the slot and one `swap` takes the block it held
-/// (avoiding locked per-release slot scans that serialise threads). Each thread claims its own
-/// ring ([`Debug::ring`]), so a block leaves the quarantine on the thread that released it
-/// (a single global ring turns almost every release into a remote free and bounces slot cache
-/// lines between threads). A held block keeps the fill byte in every byte (including byte 0, so
-/// stale reads see the poison fill rather than metadata). Whether a block is held is checked by
-/// comparing its first byte against the fill and, on match, scanning the claimed rings lock-free
-/// (see [`Debug::is_held`]). The rings live in their own anonymous mapping, created on the first
-/// release that holds a block ([`Debug::held`] keeps its address): with perturbation off nothing
-/// is allocated, adding no `.data`/`.bss` pages and no start-up page faults.
-///
-/// One ring is [`RING_WORDS`] words, on cache lines of its own: the claiming thread's key at
-/// [`OWNER`] (the address of its heap cache word, 0 while unclaimed), the next slot's counter at
-/// [`NEXT`], then [`QUARANTINE`] slots from [`SLOTS`].
+/// Per-thread lock-free perturbation quarantine ring layout (lazily mmap'd on first held release).
+/// Each cache-line-aligned ring holds `[OWNER, NEXT, SLOTS..SLOTS+QUARANTINE]`; held blocks keep
+/// poison bytes intact (including byte 0) and are checked lock-free via [`Debug::is_held`].
 const RING_WORDS: usize = (SLOTS + QUARANTINE).next_multiple_of(8);
 const OWNER: usize = 0;
 const NEXT: usize = 1;
@@ -217,6 +204,7 @@ impl Line {
     }
 }
 
+// TIER(none; guard builder): computes the 16-byte leading redzone signature for a debug block.
 fn head_guard(user: usize, size: usize) -> [u8; HEAD] {
     let u = u64::try_from(user).unwrap_or(0);
     let s = u64::try_from(size).unwrap_or(0);
@@ -318,6 +306,7 @@ impl Debug {
     /// with perturbation off never come here).
     #[cold]
     #[inline(never)]
+    // TIER(Debug::is_held): cold quarantine-ring scan run only when perturbation has held blocks.
     fn is_held_slow<M: Mem>(&self, m: &M, p: usize) -> bool {
         let Some(w) = self.held(m) else { return false };
         let mut first = [0u8; 1];

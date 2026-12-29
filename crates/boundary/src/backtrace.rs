@@ -358,7 +358,6 @@ fn addresses(array: &[u8]) -> impl Iterator<Item = usize> + '_ {
     array.as_chunks::<WORD>().0.iter().map(|w| usize::from_ne_bytes(*w))
 }
 
-/// The text of the frame at `addr`.
 fn text<'a>(exe: &Executable, name: &'a [u8], addr: usize, fd: bool) -> FrameText<'a> {
     FrameText::new(addr, exe.offset(addr).map(|off| (name, off)), fd)
 }

@@ -373,11 +373,10 @@ pub fn nsap_text_len(n: usize) -> usize {
 
 /// `sizeof(struct cmsghdr)`.
 pub const CMSG_HDR: usize = 16;
-/// `IPPROTO_IPV6`.
 const IPPROTO_IPV6: i32 = 41;
-/// `IPV6_HOPOPTS`.
+/// Ancillary socket-option code for IPv6 hop-by-hop extension headers.
 pub const IPV6_HOPOPTS: i32 = 54;
-/// `IPV6_DSTOPTS`.
+/// Ancillary socket-option code for IPv6 destination extension headers.
 pub const IPV6_DSTOPTS: i32 = 59;
 
 /// `inet6_option_space(nbytes)`: an object for one option of `nbytes` (alignment padding, type
@@ -423,7 +422,6 @@ pub fn option_place(cmsg_len: usize, optlen: usize, multx: i32, plusy: i32) -> O
     Some((CMSG_HDR.checked_add(at)?, CMSG_HDR.checked_add(total)?))
 }
 
-/// Pad1 or PadN over `area`.
 fn pad(area: &mut [u8]) {
     area.fill(0);
     let n = area.len();

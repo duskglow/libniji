@@ -30,15 +30,8 @@ pub(crate) fn avx2() -> bool {
 }
 
 niji_kernel::phase! { startup(cpu), zeroed;
-    /// Whether the `double` exp/log fast paths run their FMA builds (D-10.25):
-    /// the same mechanism as [`avx2`] (one byte, read only by Rust: `hot::exp_nearest`,
-    /// `hot::log_nearest`, so it lives here rather than in fold.S). [`FMA_OFF`] (the baseline) or
-    /// [`FMA_ON`]. In the C library the startup writes it (`cpu::init_with`); `libm.a` and
-    /// `libm.so.6` link their own copy of this crate, whose byte that startup never sees, so the
-    /// libm product's load-time constructor writes its copy (`niji_libm_start`, D-10.50).
-    /// A math call never asks whether the byte is decided: before the constructor (a static
-    /// program's own constructors linked ahead of libm's) it runs the baseline, which returns the
-    /// same bits (D-10.25).
+    /// FMA selector for f64 exp/log fast paths (D-10.25): set by `cpu::init_with` or `niji_libm_start`
+    /// (D-10.50); defaults to [`FMA_OFF`] (bit-identical baseline before constructor runs).
     static FMA: AtomicU8 = AtomicU8::new(FMA_OFF);
 }
 const FMA_OFF: u8 = 0;
@@ -179,24 +172,9 @@ fn store_cmp_gates(fold: bool, avx2: bool) {
     CMP_LONG_WORD.store(long, Relaxed);
 }
 
-/// NULL folding (D-4.22): the copy and fill entries take sizes `1..=FOLD` straight to their
-/// assembly classes (`csys/src/machine/fold.S`) with no NULL test, where a NULL faults on page
-/// zero (SIGSEGV: a NULL with a non-zero size is the caller's error, and the fault stops the
-/// process at it). Every other size, 65-128 included, keeps the explicit S6 checks in Rust (no
-/// Rust code performs a deliberate NULL access); the compare and equality entries also fold
-/// 65-2048 in their AVX2 classes (`CMP_LONG_WORD`). `0` (the start value, and the value whenever
-/// page zero could be mapped) keeps the explicit checks for every size.
-///
-/// Proof obligation (every fold relies on it): `FOLD` is nonzero only while no access in
-/// `[0, 64 KiB)` can succeed, which [`page_zero_unmappable`] establishes at startup
-/// (`runtime`; `selftest` forces it in tests). A folded kernel touches at most
-/// `[d, d + FOLD_MAX)` with `FOLD_MAX` = 64 <= 64 KiB, so a NULL `d` or `s` faults; the 65-2048
-/// compare classes first touch `[a, a + 32)` and `[b, b + 32)` (their head block). The one
-/// exception is the loader build (`ld` without `export`, [`resolve_fold_slow`]): no caller outside
-/// its own Rust code exists there, so no NULL with a nonzero size reaches an entry, and the
-/// obligation holds without the read.
-// The word itself lives in machine/fold.S (`niji_machine_fold_limit`), which reads it on every
-// call (D-4.22).
+// NULL-folding threshold in `machine/fold.S` (D-4.22): `1..=FOLD` skips NULL checks only while
+// `[0, 64 KiB)` is unmappable ([`page_zero_unmappable`]) or in loader-only builds (`resolve_fold_slow`);
+// `0` keeps explicit Rust S6 checks. Folded kernels touch within `[p, p + 64)` so NULL faults.
 use crate::ffi::niji_machine_fold_limit as FOLD;
 // The memchr entry's gate (machine/fold.S): `isize::MAX` with folding on, else 0. Its
 // folded calls touch `[s & -64, s + 64)` first, page zero for a NULL `s`, so the same guard covers
@@ -320,6 +298,7 @@ niji_kernel::phase! { startup(cpu), zeroed;
 
 #[cold]
 #[inline(never)]
+// TIER(dispatch::resolve_fold): one-time cold initializer reading vm.mmap_min_addr for fold dispatch.
 fn resolve_fold_slow() {
     if FOLD_RESOLVING.swap(true, Relaxed) {
         return;

@@ -99,7 +99,7 @@ impl File {
         self.raw(true, v)
     }
 
-    /// A `u32` word.
+    /// Append a little-endian 32-bit unsigned integer to the binary image.
     pub fn word(&mut self, w: u32) -> Result<()> {
         self.raw(true, TryVec::from_slice(&w.to_le_bytes())?)
     }

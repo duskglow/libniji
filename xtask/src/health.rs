@@ -270,7 +270,6 @@ fn declared_mod(line: &str) -> Option<&str> {
     (ok && lead_ok).then_some(name)
 }
 
-/// Each file's role.
 pub(crate) fn roles(files: &[SrcFile]) -> Vec<Role> {
     let tests = declared_test_modules(files);
     files

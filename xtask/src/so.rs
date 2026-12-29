@@ -660,7 +660,6 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let owner_obj = product.join("owner.o");
         run(Command::new(&cc).arg("-c").arg(root.join(OWNER_SHIMS)).arg("-o").arg(&owner_obj))?;
 
-        // 3. The version script.
         let (script, count) = version_script(root, &have)?;
         let map = product.join("libc.map");
         fs::write(&map, script).map_err(|e| e.to_string())?;

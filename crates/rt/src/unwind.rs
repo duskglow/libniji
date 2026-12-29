@@ -303,7 +303,6 @@ impl<'a> Object<'a> {
         self.segments.get(..self.count)?.iter().find_map(|s| s.tail(addr))
     }
 
-    /// A cursor at `addr`.
     fn at(&self, addr: usize) -> Option<Cursor<'a>> {
         Some(Cursor { bytes: self.bytes(addr)?, pos: 0, base: addr })
     }
@@ -383,7 +382,6 @@ impl<'a> Object<'a> {
         Some(Record { id, id_at, body, next })
     }
 
-    /// The CIE at `addr`.
     fn cie(&self, addr: usize) -> Option<Cie<'a>> {
         let r = self.record(addr)?;
         if r.id != 0 {
@@ -404,7 +402,6 @@ impl<'a> Object<'a> {
         }
     }
 
-    /// The FDE at `addr`.
     fn fde(&self, addr: usize, last: &mut LastCie<'a>) -> Option<Fde<'a>> {
         let r = self.record(addr)?;
         let cie = self.cie_kept(r.cie_at()?, last)?;
@@ -444,7 +441,6 @@ impl Regs {
 
 /// `PT_LOAD`.
 const PT_LOAD: u64 = 1;
-/// `PT_GNU_EH_FRAME`.
 const PT_GNU_EH_FRAME: u64 = 0x6474_e550;
 /// `PF_W`.
 const PF_W: u64 = 2;
@@ -670,7 +666,6 @@ fn last_at_or_below(count: usize, pc: usize, start: impl Fn(usize) -> Option<usi
     lo.checked_sub(1)
 }
 
-/// The size of a fixed-size pointer encoding.
 fn fixed_size(enc: u8) -> Option<usize> {
     match enc & 0x0f {
         _ if enc == PE_OMIT || enc & 0x80 != 0 => None,

@@ -1041,7 +1041,6 @@ pub fn parse_rows_file(text: &str) -> Option<BTreeSet<(String, String)>> {
     Some(set)
 }
 
-/// The changed files for `--base`, `--range` or `--files`.
 pub fn changed(root: &Path, base: &str, range: Option<&str>, files: Option<Vec<String>>) -> Result<Vec<String>, String> {
     if let Some(f) = files {
         return Ok(f);

@@ -164,7 +164,7 @@ impl Stdio {
         write(self.raw, buf)
     }
 
-    /// Write all of `data`, as [`Fd::write_all`].
+    /// Loop partial writes until the entire slice is transmitted or an error occurs.
     pub fn write_all(self, data: &[u8]) -> Result<(), Errno> {
         write_all(self.raw, data)
     }

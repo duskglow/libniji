@@ -31,6 +31,7 @@ static LN10: Cache = Mutex::new(None);
 static TWO_OVER_PI: Cache = Mutex::new(None);
 
 /// A value of the constant with relative error below `2^-w`, truncated to `w + 2` bits.
+// TIER(mp::consts): caches computed mathematical constants at highest requested precision.
 fn cached(cache: &Cache, w: u32, compute: fn(u32) -> Big) -> Big {
     let need = w.saturating_add(4);
     {

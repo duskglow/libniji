@@ -206,7 +206,6 @@ impl Span {
         args.text(self.index).get(self.start..self.end).unwrap_or(&[])
     }
 
-    /// The whole of element `index` of `args`.
     fn whole<A: Args + ?Sized>(args: &A, index: usize) -> Span {
         Span { index, start: 0, end: args.text(index).len() }
     }

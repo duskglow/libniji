@@ -315,7 +315,7 @@ pub const TYPE_SYMS: [Sym; 45] = [
     Sym { number: 0, name: b"\0", human: None },
 ];
 
-/// `__p_class_syms`.
+/// Canonical table pairing DNS wire network codes with mnemonic strings.
 pub const CLASS_SYMS: [Sym; 7] = [
     Sym { number: 1, name: b"IN\0", human: None },
     Sym { number: 3, name: b"CHAOS\0", human: None },
@@ -446,23 +446,23 @@ impl Name {
     }
 }
 
-/// `p_type(type)`.
+/// Format a DNS resource record code into its canonical mnemonic.
 pub fn p_type(t: i32) -> Name {
     sym_name::<TypeNames>(&TYPE_NUMBERS, t).map_or(Name::Number(i64::from(t)), Name::Static)
 }
 
-/// `p_class(class)`.
+/// Format a DNS network class code into its canonical mnemonic.
 pub fn p_class(c: i32) -> Name {
     sym_name::<ClassNames>(&CLASS_NUMBERS, c).map_or(Name::Number(i64::from(c)), Name::Static)
 }
 
-/// `p_rcode(rcode)`.
+/// Format a DNS response status code into its canonical mnemonic.
 pub fn p_rcode(r: i32) -> Name {
     // A row without a name (11) is the empty text.
     RCODE_NUMBERS.iter().position(|&n| n == r).map_or(Name::Number(i64::from(r)), |i| Name::Static(RcodeNames::get_c(i).unwrap_or(b"\0")))
 }
 
-/// `p_option(option)`.
+/// Format a single resolver bitmask flag into its display string.
 pub fn p_option(o: u64) -> Name {
     OPTION_BITS.iter().position(|&v| v == o).and_then(OptionNames::get_c).map_or(Name::Hex(o), Name::Static)
 }

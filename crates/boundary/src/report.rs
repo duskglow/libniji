@@ -188,7 +188,7 @@ pub enum Kind {
     Errx,
     /// `error`.
     Error,
-    /// `error_at_line`.
+    /// Diagnostic entry point carrying a source file path and line number.
     ErrorAtLine,
 }
 
@@ -234,13 +234,18 @@ const LAST_FIXED: usize = 4096;
 const NO_LAST: usize = usize::MAX;
 /// The location of the previous `error_at_line` call made with `error_one_per_line` set: the
 /// file name's bytes, its length ([`NO_LAST`] for none) and the line; under [`LAST_LOCK`].
+// MEMO(filename, line under LAST_LOCK): fixed prefix of the previous error_at_line filename.
 static LAST_NAME: [AtomicU8; LAST_FIXED] = [const { AtomicU8::new(0) }; LAST_FIXED];
 /// The name's bytes past [`LAST_FIXED`], eight to a word (zero-padded), in chunks mapped when
 /// a longer name first needs them: the name has no limit but memory.
+// MEMO(filename, line under LAST_LOCK): overflow chunks of the previous error_at_line filename.
 static LAST_MORE: Chunks = Chunks::new();
+// MEMO(filename, line under LAST_LOCK): byte length of the previous error_at_line filename.
 static LAST_LEN: AtomicUsize = AtomicUsize::new(NO_LAST);
+// MEMO(filename, line under LAST_LOCK): line number of the previous error_at_line call.
 static LAST_LINE: AtomicU32 = AtomicU32::new(0);
 /// Serializes the comparison with the remembered location and its replacement.
+// MEMO(none; lock): serializes error_one_per_line comparison and update of LAST_* state.
 pub(crate) static LAST_LOCK: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::REPORT }> = niji_rt::sync::GroupMutex::new();
 
 /// Up to eight bytes as one word, zero-padded.

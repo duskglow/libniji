@@ -301,6 +301,7 @@ pub fn parse_i64<C: Source + ?Sized>(c: &mut C, base: u32, dialect: Dialect) -> 
 /// used))` when `head` decides the result exactly as [`parse_i64`] would (`used` 0 = no digits);
 /// `None` sends the call to [`parse_i64`] (white space, a `0` under base 0, other bases, long or
 /// undecided digit runs).
+// TIER(num::parse::parse_i64): head-only base-10/0 integer parse avoiding whole-string scan.
 pub fn parse_i64_short(head: &[u8], base: u32, whole: bool) -> Option<(i64, usize)> {
     if base != 10 && base != 0 {
         return None;
@@ -503,6 +504,7 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 /// letter, a digit or the radix's first unit (any other unit starts no continuation), or one
 /// that stops at a NaN's `(` (a payload runs to its `)`, however far).
 #[inline(always)]
+// TIER(num::parse::parse_float_text): head-only float parse avoiding whole-string length scan.
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
     let p = parse_float_bits(head, radix, fmt, mode, dialect);
     let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
@@ -969,7 +971,6 @@ mod table {
         let mut q = 0;
         while q <= POW5_MAX {
             let (t, bits) = top128(&x);
-            // bits − 1 = floor(log2(5^q)).
             assert!(bits - 1 == floor_log2_pow5(q));
             out[(q - POW5_MIN) as usize] = t;
             let mut carry = 0u128;

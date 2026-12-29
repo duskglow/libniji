@@ -247,6 +247,7 @@ pub(crate) fn emit_table(src: &mut String, name: &str, doc: &str, slots: &[Slot]
 }
 
 /// The small-operand series: `(coefficient bits, eps)` with `q0`, `q1` as double-doubles.
+// TIER(none; table generator): emits small-operand erf series tables.
 fn small(src: &mut String, k2: &Big) {
     let z = 2f64.powi(-10);
     let mut q = Vec::new();

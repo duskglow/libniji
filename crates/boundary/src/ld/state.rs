@@ -182,7 +182,6 @@ pub(super) fn keep_loader_path(addr: usize) {
     slot(T_LOADER).store(addr, Relaxed);
 }
 
-/// Keep the address of the program's name (for reports).
 pub(super) fn keep_program_name(addr: usize) {
     slot(T_NAME).store(addr, Relaxed);
 }

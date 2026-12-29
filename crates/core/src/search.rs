@@ -150,7 +150,6 @@ fn run_len(size: usize) -> usize {
     if size <= 64 { 8 } else { 4 }
 }
 
-/// Element `i` of `base`.
 fn elem(base: &[u8], size: usize, i: usize) -> &[u8] {
     &base[i * size..(i + 1) * size]
 }
@@ -461,13 +460,13 @@ pub fn linear_find(base: &[u8], size: usize, eq: &mut dyn FnMut(&[u8]) -> bool) 
 pub trait TreeNodes {
     /// The root (0 when empty).
     fn root(&self) -> usize;
-    /// Set the root.
+    /// Update the top node pointer of an intrusive binary search tree.
     fn set_root(&mut self, n: usize);
     /// The node's key.
     fn key(&self, n: usize) -> usize;
     /// A child link.
     fn link(&self, n: usize, right: bool) -> usize;
-    /// Set a child link.
+    /// Rewrite either the left or right branch pointer of node `n`.
     fn set_link(&mut self, n: usize, right: bool, child: usize);
     /// The node's height (1 for a leaf).
     fn height(&self, n: usize) -> u32;
@@ -723,7 +722,7 @@ pub trait HashMem {
     fn capacity(&self, seg: usize) -> usize;
     /// Entries used in `seg`.
     fn used(&self, seg: usize) -> usize;
-    /// Set the used count of `seg`.
+    /// Store the occupied-slot tally in a hash-table segment header.
     fn set_used(&mut self, seg: usize, n: usize);
     /// Entry `i`'s key pointer (0 = empty slot).
     fn key(&self, seg: usize, i: usize) -> usize;

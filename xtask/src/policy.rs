@@ -187,7 +187,6 @@ const PROCESS_FLAG_READS: [(&str, &str); 2] = [
     ("src/thread.rs", "*OWNED_HERE.as_ptr()"),
     ("src/heap.rs", "*RESERVE_LAST.as_ptr()"),
 ];
-/// The files of [`PROCESS_FLAG_READS`].
 const PROCESS_FLAG_FILES: [&str; 2] = ["src/thread.rs", "src/heap.rs"];
 
 /// The body of the (stripped) `unsafe {` block at `lines[n]`, whitespace removed, up to its first
@@ -432,16 +431,8 @@ fn is_asm_block(asm: &[(usize, &'static str)], n: usize) -> bool {
     asm.iter().any(|&(ln, _)| ln > n && ln <= n + 3)
 }
 
-/// The native Rust facade's one category (D-X.10): its declarations of the native C ABI (and
-/// the calls, made safe by `safe fn`), its `GlobalAlloc` over the native heap (with the one
-/// copy a move of an over-aligned block needs), the two byte views of the secure heap block
-/// its `SecureBlock` owns (D-X.11), the `entry!` macro's unmangled `main`, and
-/// for the Rust dylib the unmangled `NIJI_RUST_ABI` and the one named section
-/// [`NATIVE_SECTION`] (its ABI note). It is permitted only in this file of `crates/native`,
-/// which is not part of the C library: the facade is a library for programs.
-/// Category `export` is permitted outside export.rs/data.rs for exactly these unmangled helpers,
-/// which csys/src/machine/once.S calls (`niji_once_begin`, `niji_once_end`) or names in its
-/// call-frame information (`niji_once_personality`). The category is not widened anywhere else.
+/// Category `export` outside `export.rs`/`data.rs` is restricted to these three `once.S` helpers.
+/// Category `native` (D-X.10, D-X.11) is restricted to `crates/native/src/ffi.rs` below.
 const ONCE_HELPER_FILE: &str = "src/posix/s22_threads.rs";
 const ONCE_HELPERS: [&str; 3] = ["niji_once_begin", "niji_once_end", "niji_once_personality"];
 
@@ -1854,7 +1845,6 @@ fn parse_use_tree(src: &str, toks: &[Tok], mut i: usize, end: usize, prefix: &[S
     i
 }
 
-/// All `use` imports in `toks`.
 fn use_imports(src: &str, toks: &[Tok]) -> Vec<UseImport> {
     let mut out = Vec::new();
     let mut i = 0;

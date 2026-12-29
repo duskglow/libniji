@@ -209,12 +209,12 @@ impl CtypeFile {
         super::file::i32_at(t, 4 * i).unwrap_or(b)
     }
 
-    /// The index of the class named `name`.
+    /// Look up the bitmask slot for a `wctype` character-property label.
     pub fn class_index(&self, name: &[u8]) -> Option<usize> {
         names(self.cat.item(CLASS_NAMES)).position(|n| n == name)
     }
 
-    /// The index of the map named `name`.
+    /// Look up the table slot for a `wctrans` case-conversion label.
     pub fn map_index(&self, name: &[u8]) -> Option<usize> {
         names(self.cat.item(MAP_NAMES)).position(|n| n == name)
     }
@@ -273,7 +273,7 @@ impl CtypeFile {
         }
     }
 
-    /// `MB_CUR_MAX`.
+    /// Maximum encoded byte length of a single character in this locale.
     pub fn mb_cur_max(&self) -> usize {
         usize::try_from(self.cat.word(MB_CUR_MAX)).unwrap_or(1).max(1)
     }

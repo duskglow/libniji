@@ -20,7 +20,7 @@ use crate::text::{self, Decoded, Encoding, MbState};
 pub(crate) enum Mode {
     /// One byte, one character.
     Bytes,
-    /// A multibyte encoding.
+    /// Variable-width character set decoded through `Encoding`.
     Multi(Encoding),
 }
 

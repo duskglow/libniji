@@ -530,7 +530,6 @@ struct Sym {
     value: u64,
 }
 
-/// The dynamic symbols of `path`.
 fn dyn_syms(path: &Path) -> Result<Vec<Sym>, String> {
     let text = output(Command::new("readelf").args(["--dyn-syms", "-W"]).arg(path))?;
     let mut out = Vec::new();

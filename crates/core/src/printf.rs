@@ -134,7 +134,7 @@ pub enum Class {
     Int,
     /// A `double`.
     Double,
-    /// A `long double`.
+    /// Extended 80-bit x87 floating-point argument slot (`%L*`).
     LongDouble,
     /// A type added with `register_printf_type` (D-12.8): read by its own function into an
     /// object of `size` bytes.
@@ -1726,6 +1726,7 @@ const PREC_STAR: u8 = u8::MAX - 1;
 /// go to [`simple_conv_spec`].
 #[inline(always)]
 #[allow(clippy::result_unit_err)]
+// TIER(printf::parse): inline parser for bare %d/%i/%u/%x/%X/%s/%c/%l* conversions.
 fn simple_conv(fmt: &[u8], i: usize) -> core::result::Result<(SimpleConv, usize), ()> {
     let j = i + 1;
     let Some(&first) = fmt.get(j) else { return Err(()) };
@@ -1749,6 +1750,7 @@ fn simple_conv(fmt: &[u8], i: usize) -> core::result::Result<(SimpleConv, usize)
 /// (`j` is the offset immediately after `%`).
 #[inline(never)]
 #[allow(clippy::result_unit_err)]
+// TIER(printf::simple_conv): out-of-line parser for simple conversions with flags, width, or prec.
 fn simple_conv_spec(fmt: &[u8], mut j: usize) -> core::result::Result<(SimpleConv, usize), ()> {
     let mut flags = 0u8;
     loop {
@@ -1815,6 +1817,7 @@ fn simple_conv_spec(fmt: &[u8], mut j: usize) -> core::result::Result<(SimpleCon
 /// (`simple_float` takes the width from the plan): those take the general path.
 #[cold]
 #[inline(never)]
+// TIER(printf::simple_conv_spec): cold parser for `*` width/precision in simple formats.
 fn simple_star(fmt: &[u8], mut j: usize, flags: u8) -> core::result::Result<(SimpleConv, usize), ()> {
     let flags = flags | F_STAR;
     // The letter right after the `*` (`%*s` / `%-*s`): skip precision, length, and floating scans.
@@ -1852,6 +1855,7 @@ fn simple_star(fmt: &[u8], mut j: usize, flags: u8) -> core::result::Result<(Sim
 
 /// The precision of a simple conversion, `j` being just past its `.`: at most two digits
 /// (none is 0), or [`PREC_STAR`] for a `*`; `Err(())` for three digits or more.
+// TIER(printf::simple_conv_spec): parses <=2-digit or `*` precision for simple conversions.
 fn simple_prec(fmt: &[u8], j: &mut usize) -> core::result::Result<u8, ()> {
     if fmt.get(*j) == Some(&b'*') {
         *j += 1;
@@ -2169,6 +2173,7 @@ impl PlanCache {
 /// with an overlapping last one, the tail first (formats sharing a prefix differ late), in
 /// line rather than through `bcmp` (a call cost about as much as the compare of a short format).
 #[inline(always)]
+// TIER(printf::PlanCache): inline word-wise equality for <=PLAN_CACHE_FMT cached format strings.
 fn same_short(a: &[u8], b: &[u8]) -> bool {
     let n = a.len();
     if n != b.len() {
@@ -2215,6 +2220,7 @@ impl PartialEq for PlanCache {
 impl Eq for PlanCache {}
 
 /// [`simple_into`] into a new plan.
+// TIER(printf::render): allocates and plans a fast-path SimpleFormat, else None for general parse.
 pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
     let mut plan = SimpleFormat::new();
     simple_into(fmt, &mut plan).then_some(plan)
@@ -2229,6 +2235,7 @@ pub fn simple(fmt: &[u8]) -> Option<SimpleFormat> {
 /// Inlined where called, so a caller that passes a [`crate::bytes::Bounded`] slice gets the plain
 /// search loop alone (D-4.75).
 #[inline(always)]
+// TIER(printf::render): plans a simple format into caller storage (D-4.75).
 pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
     simple_into_with(fmt, plan, u8::find_pct)
 }
@@ -2236,6 +2243,7 @@ pub fn simple_into(fmt: &[u8], plan: &mut SimpleFormat) -> bool {
 /// [`simple_into`] with a caller-supplied `%` search (`find_pct`), so callers with a faster
 /// slice scanner share the same planner without duplicating it.
 #[inline(always)]
+// TIER(printf::render): simple format planner parameterized by the `%` scanner.
 pub fn simple_into_with(fmt: &[u8], plan: &mut SimpleFormat, mut find_pct: impl FnMut(&[u8]) -> Option<usize>) -> bool {
     let mut i = 0;
     while i < fmt.len()
@@ -2262,6 +2270,7 @@ pub fn simple_into_with(fmt: &[u8], plan: &mut SimpleFormat, mut find_pct: impl 
 /// Locate the next `%` when a plan entry's literal run exceeded `u8::MAX - 1`.
 #[cold]
 #[inline(never)]
+// TIER(printf::render_simple): cold `%` search when a literal segment exceeds 254 bytes.
 fn find_pct_cold(fmt: &[u8], i: usize) -> Result<usize> {
     fmt.get(i..).and_then(u8::find_pct).map(|k| i + k).ok_or(Errno::EINVAL)
 }
@@ -2280,6 +2289,7 @@ fn next_more_conv(fmt: &[u8], i: usize) -> Result<Option<(usize, SimpleConv, usi
 /// Out-of-line integer renderer for left-justified or wide (`width > INT_FIELD`) simple integers.
 #[cold]
 #[inline(never)]
+// TIER(printf::render_simple): cold out-of-line integer formatter for left-aligned or wide fields.
 fn simple_int_fallback<O: Out<u8>>(c: SimpleConv, width: usize, raw: u64, out: &mut O) -> Result<usize> {
     const SPACES: [u8; 16] = [b' '; 16];
     const ZEROS: [u8; 16] = [b'0'; 16];
@@ -2366,6 +2376,7 @@ fn simple_int_fallback<O: Out<u8>>(c: SimpleConv, width: usize, raw: u64, out: &
 /// Render a [`simple`] format, `plan` being what [`simple_into`] made of `fmt`: each
 /// conversion's argument is read from `va`. The same output as [`render`] gives for it. Of
 /// `env`, only [`Env::text`] is used when `FLOAT` is false.
+// TIER(printf::render): direct single-pass renderer for planned simple format strings.
 pub fn render_simple<const FLOAT: bool, const STAR: bool, V: VaArgs, E: Env, O: Out<u8>>(
     fmt: &[u8],
     plan: &SimpleFormat,
@@ -2537,6 +2548,7 @@ fn star_width_va<V: VaArgs>(va: &mut V) -> i32 {
 /// (`float_text`, then spaces or zeros after the sign up to the width). Apart from
 /// [`render_simple`] so that the integer conversions' code stays small.
 #[inline(never)]
+// TIER(printf::render_simple): out-of-line double formatter keeping integer path small.
 fn simple_float<O: Out<u8>>(c: SimpleConv, width: usize, precision: Option<usize>, raw: u64, env: &mut dyn Env, out: &mut O) -> Result<usize> {
     let style = match c.letter {
         b'f' | b'F' => Style::Fixed,
@@ -2634,6 +2646,7 @@ impl<O: Out<u8>> Sink for Capped<'_, O> {
 /// heap memory.
 #[cold]
 #[inline(never)]
+// TIER(printf::simple_float): cold heap-free streaming fallback for wide float fields.
 fn simple_float_long<O: Out<u8>>(c: SimpleConv, flags: Flags, width: usize, precision: Option<usize>, raw: u64, env: &mut dyn Env, out: &mut O) -> Result<usize> {
     let conv = Conv { letter: u32::from(c.letter), flags: Flags { left: c.has(F_LEFT), zero: c.has(F_ZERO), ..flags }, ..Conv::default() };
     let args = [Arg::Double(raw)];
@@ -2648,6 +2661,7 @@ fn simple_float_long<O: Out<u8>>(c: SimpleConv, flags: Flags, width: usize, prec
 /// left-justifies its magnitude; a negative precision counts as none. Any size is rendered
 /// as [`render`] does (the same text and padding code); the caller checks the `int` total.
 #[inline(never)]
+// TIER(printf::render_simple): out-of-line `*` width/precision double formatter.
 fn simple_float_star<V: VaArgs, O: Out<u8>>(mut c: SimpleConv, va: &mut V, env: &mut dyn Env, out: &mut O) -> Result<usize> {
     let mut width = usize::from(c.width);
     if c.has(F_STAR) {

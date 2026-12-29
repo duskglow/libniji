@@ -114,7 +114,7 @@ impl State<'_> {
         u64::from_ne_bytes(self.get(off::OPTIONS))
     }
 
-    /// Set `options`.
+    /// Replace the active resolver bitmask flags inside `struct __res_state`.
     pub fn set_options(&mut self, o: u64) {
         self.put(off::OPTIONS, &o.to_ne_bytes());
     }
@@ -282,7 +282,7 @@ pub fn extend(c: &mut Config, full: &Config) -> Result<()> {
 pub struct Env<'a> {
     /// `LOCALDOMAIN`.
     pub localdomain: Option<&'a [u8]>,
-    /// `RES_OPTIONS`.
+    /// Environment override string appended to `/etc/resolv.conf` directives.
     pub res_options: Option<&'a [u8]>,
 }
 

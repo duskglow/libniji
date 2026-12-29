@@ -220,7 +220,7 @@ pub fn epoll_create<S: Sys>(sys: &S, size: i32) -> Result<Fd> {
     sys.epoll_create1(0)
 }
 
-/// `epoll_wait(ep, events, timeout)`.
+/// Block on an event-poll descriptor until descriptors become ready.
 pub fn epoll_wait<S: Sys>(sys: &S, ep: Fd, events: &mut [EpollEvent], timeout_ms: i32) -> Result<usize> {
     sys.epoll_pwait(ep, events, timeout_ms, None)
 }
@@ -245,7 +245,7 @@ pub fn eventfd_read<S: Sys>(sys: &S, fd: Fd, value: &mut u64) -> Result<()> {
     }
 }
 
-/// `eventfd_write(fd, value)`: one 8-byte write.
+/// Add a 64-bit increment to a kernel event counter via an 8-byte write.
 pub fn eventfd_write<S: Sys>(sys: &S, fd: Fd, value: u64) -> Result<()> {
     match sys.write(fd, &value.to_ne_bytes())? {
         8 => Ok(()),
@@ -312,7 +312,7 @@ pub fn posix_fallocate<S: Sys>(sys: &S, fd: Fd, off: i64, len: i64) -> Result<()
 
 // ------------------------------------------------------------------------------ §11.10 advice, keys
 
-/// `POSIX_MADV_DONTNEED`.
+/// Memory-advice hint that pages in the range will not be accessed soon.
 pub const POSIX_MADV_DONTNEED: i32 = 4;
 
 /// `posix_madvise(addr, len, advice)` (§11.10; D-11.7): `POSIX_MADV_DONTNEED` never discards

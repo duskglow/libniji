@@ -79,7 +79,7 @@ impl<Z> Default for Parsed<Z> {
 /// Local time of an instant (`%s`).
 #[derive(Clone, Copy, Debug)]
 pub struct Local<Z> {
-    /// The civil time.
+    /// Parsed broken-down Gregorian calendar and clock fields.
     pub civil: CivilTime,
     /// Daylight time.
     pub isdst: bool,
@@ -250,6 +250,7 @@ fn pivot(yy: i64) -> i64 {
     }
 }
 
+// TIER(none; narrowing helper): checked i64-to-i32 conversion for struct tm fields.
 fn small(v: i64) -> Option<i32> {
     i32::try_from(v).ok()
 }

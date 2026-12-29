@@ -184,15 +184,15 @@ pub fn trim<S: Sys, P: Pages>(c: &Ctx<'_, S, P>, _pad: usize) -> bool {
     c.heap.trim(c.sys, c.pages)
 }
 
-/// `M_TRIM_THRESHOLD`.
+/// `mallopt` parameter controlling top-of-heap release threshold.
 pub const M_TRIM_THRESHOLD: i32 = -1;
-/// `M_TOP_PAD`.
+/// `mallopt` parameter specifying extra padding retained on heap growth.
 pub const M_TOP_PAD: i32 = -2;
-/// `M_MMAP_THRESHOLD`.
+/// `mallopt` parameter setting the size cutoff for direct anonymous maps.
 pub const M_MMAP_THRESHOLD: i32 = -3;
 /// `M_PERTURB`.
 pub const M_PERTURB: i32 = -6;
-/// `M_ARENA_MAX`.
+/// `mallopt` parameter capping the maximum number of allocator arenas.
 pub const M_ARENA_MAX: i32 = -8;
 /// `M_MXFAST`.
 pub const M_MXFAST: i32 = 1;

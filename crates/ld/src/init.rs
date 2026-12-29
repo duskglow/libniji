@@ -147,9 +147,9 @@ pub struct Hooks {
     pub preinit: Array,
     /// `DT_INIT`.
     pub init: u64,
-    /// `DT_INIT_ARRAY`.
+    /// Slice of constructor function pointers executed after relocation.
     pub init_array: Array,
-    /// `DT_FINI_ARRAY`.
+    /// Slice of destructor function pointers executed in reverse on unload.
     pub fini_array: Array,
     /// `DT_FINI`.
     pub fini: u64,

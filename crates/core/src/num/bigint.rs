@@ -81,6 +81,7 @@ impl Big {
     }
 
     /// `self = self * m + a`.
+    // TIER(none; single-limb op): multiplies Big by a single u64 limb and adds a u64 carry.
     pub fn mul_add_small(&mut self, m: u64, a: u64) {
         let mut carry = a;
         for l in &mut self.limbs[..self.len] {
@@ -138,7 +139,7 @@ impl Big {
         self.trim();
     }
 
-    /// `self -= other`, assuming `self >= other`.
+    /// Subtract a smaller or equal multiprecision integer in place.
     pub fn sub(&mut self, other: &Big) {
         let mut borrow = false;
         for i in 0..self.len {
@@ -153,6 +154,7 @@ impl Big {
 
     /// Divide by a small non-zero value; returns the remainder (`d = 0` leaves `self` and
     /// returns 0).
+    // TIER(none; single-limb op): divides Big by a single u64 limb in place, returning the remainder.
     pub fn divrem_small(&mut self, d: u64) -> u64 {
         if d == 0 {
             return 0;
@@ -228,6 +230,7 @@ impl Big {
     }
 
     /// `floor(self / d)` for a quotient known to be below 2^128; `self` becomes the remainder.
+    // TIER(none; bounded quotient): computes floor(self / d) when the quotient is known to fit in u128.
     pub fn div_small_quotient(&mut self, d: &Big) -> u128 {
         if d.is_zero() || self.cmp_big(d) == Ordering::Less {
             return 0;

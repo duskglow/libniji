@@ -2,20 +2,9 @@
 
 use super::*;
 
-/// The interpreter product (D-27.13): `crates/ld-so` as a static archive, linked with the `ld`
-/// variant of `machine/entry.S` into `target/niji/<Arch::INTERP>`, a shared object whose entry
-/// point is `niji_machine_ld_entry` and whose every symbol is local except [`LD_EXPORTS`]
-/// (D-27.20), then checked by [`check_interp`] and [`check_interp_prerelocation`] (design §1).
-/// The interpreter's Rust code runs before its image is relocated (design §0a item 9): with the
-/// `pie` model every symbol is local to the image, so calls and data references are PC-relative,
-/// never through a GOT slot that still holds a link-time address (rustc's default no-PLT calls
-/// load the callee from the GOT; the first, `niji_link_image_header`, crashed ld.so). Every
-/// symbol is local in the linked object (version script), so the model's assumption holds.
-///
-/// Use one codegen unit per crate in every profile, matching `release`. With multiple codegen units,
-/// unrelated edits re-partition the crates: each unit keeps private copies of constants (`anon.*`,
-/// in `.data.rel.ro` when they hold pointers) and static data comes out in unit order, shifting
-/// unrelated `.bss` arrays between start-up statics and growing RELRO across page boundaries.
+/// Rustflags for `ld.so` (D-27.13, D-27.20): `relocation-model=pie` keeps pre-relocation refs
+/// PC-relative instead of reading unrelocated GOT slots, and `codegen-units=1` keeps `.bss`/RELRO
+/// layout deterministic across builds.
 pub(super) const LD_RUSTFLAGS: &str = "-Crelocation-model=pie\x1f-Ccodegen-units=1";
 
 /// Line tables for libniji's own crates in the shipped (`release`) products, which
@@ -161,18 +150,9 @@ impl LdLink {
     }
 }
 
-/// The interpreter's mapped span (from its first `PT_LOAD` page to the end of its
-/// last, `.bss` included) is rounded up to a whole number of these bytes. The kernel maps the
-/// interpreter top-down, so the image's end, not its start, lands at a fixed place: without the
-/// rounding, every change in the image's size moved its start (and with it the 64 KiB fault-around
-/// window phase of the start-up text group, which starts the text) and every mapping placed below it
-/// (vDSO, libc.so.6, the thread block: libc's thread registry hashes the thread pointer's address).
-/// With it, growth inside one bucket moves none of them. Measured (Skylake-SP host, Linux 6.8): a
-/// 46 KiB cold pad in ld.so changed the N=0 count by +2 unrounded, by +1 with a 64 KiB rounding (a
-/// registry slot across a page boundary at the moved thread pointer) and by 0 with this bucket. The
-/// rounding is `.bss` only: untouched, no file bytes, no page faults; it costs address space and,
-/// as writable private memory, commit charge (under 512 KiB). Kept under 2 MiB so the tail never
-/// spans an aligned huge page.
+/// Granularity (512 KiB, < 2 MiB huge page) to which `ld.so`'s mapped `.bss` span is rounded so
+/// small image growth does not shift top-down load addresses or startup fault-around phases.
+/// Costs zero file bytes and zero faults (untouched `.bss` tail).
 pub(crate) const LDSO_SPAN_BUCKET: u64 = 0x8_0000;
 
 /// The interpreter's `.bss.*` sections from this size on go to `.lbss`, after

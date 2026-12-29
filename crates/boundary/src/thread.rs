@@ -95,7 +95,9 @@ niji_kernel::phase! { startup(fork), zeroed;
     pub(crate) static RECYCLE: RawMutex = RawMutex::new();
 }
 /// Mappings kept for reuse (descriptor addresses, linked through `next`), and their bytes.
+// MEMO(stack size, guard under RECYCLE): freelist of reusable thread stack mappings (D-22.9).
 static CACHE: AtomicUsize = AtomicUsize::new(0);
+// MEMO(CACHE entries under RECYCLE): total bytes held in the thread stack reuse list (D-22.9).
 static CACHE_BYTES: AtomicUsize = AtomicUsize::new(0);
 /// Exited detached threads whose TID word may not be clear yet.
 static DEAD: AtomicUsize = AtomicUsize::new(0);
@@ -1729,6 +1731,7 @@ pub(crate) fn tid_of(tp: usize) -> KResult<i32> {
 /// The calling thread's TID when the block's word holds it (a thread libniji runs and
 /// the word set, as [`own_tid`] reads it), from two `%fs`-relative loads; `None`: ask [`own_tid`].
 #[inline]
+// TIER(thread::own_tid): %fs-relative TID load avoiding gettid syscall on owned threads (D-X.58).
 pub(crate) fn fast_tid() -> Option<u32> {
     let t = tb::read32::<tb::Tid>();
     // One signed test (`try_from` + `> 0` compiles to two branches on one flag set).
@@ -1740,6 +1743,7 @@ pub(crate) fn fast_tid() -> Option<u32> {
 /// holds none (a thread the library did not set up, or not yet). The stream-lock fast
 /// paths take it with no call, so they need no stack frame; `None` sends them to the full path.
 #[inline(always)]
+// TIER(thread::own_tid): inline frameless %fs-relative TID load for stream-lock fast paths.
 pub(crate) fn own_tid_fast() -> Option<u32> {
     if !owned() {
         return None;

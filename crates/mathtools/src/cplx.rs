@@ -82,6 +82,7 @@ fn half(a: V) -> V {
     V { v: a.v.mul_pow2(-1), k: a.k }
 }
 
+// TIER(none; conversion helper): converts an f64 constant into a multiprecision Big.
 fn small(v: f64) -> Big {
     Big::from_f64(v)
 }

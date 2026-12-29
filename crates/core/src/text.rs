@@ -98,7 +98,7 @@ pub struct MbState {
 }
 
 impl MbState {
-    /// The initial state.
+    /// Zeroed shift/accumulator value representing the base codec state.
     pub const INITIAL: MbState = MbState { acc: 0, need: 0, have: 0, kind: 0 };
 
     /// True in the initial state (`mbsinit`).

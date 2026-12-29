@@ -355,18 +355,9 @@ pub extern "C" fn __pthread_cleanup_routine(frame: *mut [usize; 3]) {
 
 // ------------------------------------------------------------------------------ keys (§22.6)
 
-/// Link edge ensuring a static link that takes this object (and with it
-/// `__pthread_key_create`, `pthread_getspecific`, `pthread_mutex_lock`, ...) also takes
-/// `pthread_once`, which lives in the C layer's member (machine/once.S, with
-/// `niji_machine_once`). A program's weak references to these names (a compiler runtime's
-/// "are threads in use" test is one) then find all of them, never `__pthread_key_create`
-/// without `pthread_once`. The kept address makes `niji_machine_once` an undefined symbol of
-/// this object, so `libc.a`'s member that defines it is pulled; nothing reads it. A static named
-/// `NIJI_LINK_EDGE_*` is a link edge only (D-22.16): `cargo xtask so` marks its section
-/// `SHF_EXCLUDE` in the archive, so the linker puts the word (and its relocation) in no program
-/// and not in `libc.so.6`, while the undefined symbol still pulls the member. The libresolv
-/// product has no such static: `#[used]` keeps the word through
-/// `--gc-sections`, and with it the once machinery and the thread state it reaches.
+/// Archive link edge pulling `machine/once.S` (`pthread_once`) whenever static links pull this
+/// object (D-22.16): `cargo xtask so` marks `NIJI_LINK_EDGE_*` sections `SHF_EXCLUDE` so no bytes
+/// land in outputs. Omitted from `libresolv` so `--gc-sections` does not retain thread machinery.
 #[cfg(any(feature = "runtime", not(feature = "libresolv")))]
 #[used]
 static NIJI_LINK_EDGE_PTHREAD_ONCE: unsafe extern "C" fn(usize, usize) -> i32 = crate::ffi::niji_machine_once;
@@ -763,42 +754,42 @@ pub extern "C" fn pthread_cond_broadcast(c: *mut pthread_cond_t) -> c_int {
 // compat-gen`, the `behaviour` rows of `spec/abi/compat-plan.tsv`) give the old version, in
 // libc.so.6 only (as `stime`, D-27.4); a program linked anew binds the 2.3.2 entries above.
 crate::internal_entry! {
-/// `pthread_cond_init@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper initializing a condition variable.
 pub extern "C" fn niji_compat_pthread_cond_init(c: *mut u64, attr: *const pthread_condattr_t) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word). attr is NULL or initialised.
     ret::errnum(sync::old_cond_init(unsafe { conv::obj64(c) }, unsafe { conv::opt_obj32(attr) }))
 }}
 
 crate::internal_entry! {
-/// `pthread_cond_destroy@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper tearing down a condition variable.
 pub extern "C" fn niji_compat_pthread_cond_destroy(c: *mut u64) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word).
     ret::errnum(sync::old_cond_destroy(unsafe { conv::obj64(c) }))
 }}
 
 crate::internal_entry! {
-/// `pthread_cond_wait@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper blocking on a condition variable.
 pub extern "C" fn niji_compat_pthread_cond_wait(c: *mut u64, m: *mut pthread_mutex_t) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t. m points to a pthread_mutex_t the caller holds.
     ret::errnum(sync::old_cond_wait(crate::heap::grant(), unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, None, false))
 }}
 
 crate::internal_entry! {
-/// `pthread_cond_timedwait@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper blocking on a condvar with a deadline.
 pub extern "C" fn niji_compat_pthread_cond_timedwait(c: *mut u64, m: *mut pthread_mutex_t, abstime: Option<&Timespec>) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t. m points to a pthread_mutex_t the caller holds.
     ret::errnum(sync::old_cond_wait(crate::heap::grant(), unsafe { conv::obj64(c) }, unsafe { conv::mutex(m) }, abstime, true))
 }}
 
 crate::internal_entry! {
-/// `pthread_cond_signal@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper waking one condvar waiter.
 pub extern "C" fn niji_compat_pthread_cond_signal(c: *mut u64) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word).
     ret::errnum(sync::old_cond_signal(crate::heap::grant(), unsafe { conv::obj64(c) }, false))
 }}
 
 crate::internal_entry! {
-/// `pthread_cond_broadcast@GLIBC_2.2.5`.
+/// Legacy GLIBC_2.2.5 ABI wrapper waking all condvar waiters.
 pub extern "C" fn niji_compat_pthread_cond_broadcast(c: *mut u64) -> c_int {
     // UNSAFE(slice) SAFETY: c points to an old pthread_cond_t (one word).
     ret::errnum(sync::old_cond_signal(crate::heap::grant(), unsafe { conv::obj64(c) }, true))

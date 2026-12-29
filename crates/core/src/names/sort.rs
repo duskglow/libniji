@@ -197,9 +197,9 @@ pub fn common_prefix(a: &[u8; 16], b: &[u8; 16]) -> usize {
 /// The policy `gai.conf` gives.
 #[derive(PartialEq, Eq, Debug)]
 pub struct Policy {
-    /// The precedence table.
+    /// RFC 6724 prefix-to-priority mapping governing destination order.
     pub precedence: Table,
-    /// The label table.
+    /// RFC 6724 prefix-to-tag mapping pairing source and destination prefixes.
     pub label: Table,
     /// The IPv4 scope table.
     pub scopev4: Table,

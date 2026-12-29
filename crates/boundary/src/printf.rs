@@ -1320,7 +1320,7 @@ pub fn collect_chk(fmt: &[u8], flag: i32, ap: usize) -> KResult<TryVec<u8>> {
     out.1.map_or(Ok(out.0), Err)
 }
 
-/// `vdprintf(fd, fmt, ap)`.
+/// Format a variadic message directly onto a raw file descriptor.
 pub fn vdprintf(fd: i32, flag: i32, fmt: KResult<&[u8]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
     let mut out = ToFd { fd: Fd::new(fd), buf: [0; TO_FD], len: 0, error: None };
@@ -1686,7 +1686,7 @@ impl Out<u32> for ToWideBuffer {
     }
 }
 
-/// `vswprintf(s, maxlen, fmt, ap)`.
+/// Format a variadic wide-character message into a bounded buffer.
 pub fn vswprintf(s: usize, maxlen: usize, flag: i32, slen: usize, fmt: KResult<&[i32]>, ap: usize) -> KResult<usize> {
     let fmt = fmt?;
     let units = conv::wide_units(fmt);

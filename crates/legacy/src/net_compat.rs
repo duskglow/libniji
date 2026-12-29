@@ -60,7 +60,7 @@ pub fn sockname<'a, S: Sys>(sys: &S, fd: Fd, out: impl FnOnce() -> Result<AddrOu
     Ok(())
 }
 
-/// `recvfrom(fd, buf, n, flags, addr, len)` (§15.2).
+/// Receive a datagram or stream chunk and optionally record peer address (§15.2).
 pub fn recvfrom<S: Sys>(sys: &S, fd: Fd, buf: &mut [u8], flags: u32, out: Option<AddrOut<'_>>) -> Result<usize> {
     let mut from = SockAddrBuf::new();
     let n = sys.recvfrom(fd, buf, flags, out.is_some().then_some(&mut from))?;

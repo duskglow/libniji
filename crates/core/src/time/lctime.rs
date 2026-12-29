@@ -48,7 +48,7 @@ pub struct Era {
     pub upward: bool,
     /// The era year of the start date's year.
     pub offset: i64,
-    /// The start date.
+    /// Inclusive beginning of an alternative calendar era interval.
     pub start: Date,
     /// The end date.
     pub end: Bound,
@@ -151,7 +151,7 @@ pub struct Time<'l> {
 }
 
 impl<'l> Time<'l> {
-    /// The `LC_TIME` of `loc`.
+    /// Construct a typed date/clock formatting view over a locale.
     pub fn of(loc: &'l Locale) -> Time<'l> {
         Time { loc }
     }

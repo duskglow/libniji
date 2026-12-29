@@ -559,6 +559,7 @@ fn unstored_view() -> &'static LocaleView {
 /// [`unstored_view`] out of line, for [`view`].
 #[cold]
 #[inline(never)]
+// TIER(locale::view): cold out-of-line lookup when the thread block view pointer is unset.
 fn unstored_view_cold() -> &'static LocaleView {
     unstored_view()
 }
@@ -803,6 +804,7 @@ pub fn ctype_slot(slot: usize) -> usize {
 /// else the words filled on first use.
 #[cold]
 #[inline(never)]
+// TIER(locale::ctype_slot): cold first-use fill or foreign-process lookup for ctype table pointers.
 fn ctype_slot_slow(slot: usize) -> usize {
     if crate::thread::owned() { ctype_fill(slot) } else { foreign_ctype_slot(slot) }
 }
@@ -1047,7 +1049,7 @@ pub fn duplocale(al: Alloc<'_>, loc: usize) -> Result<usize, niji::error::Errno>
     }
 }
 
-/// `freelocale(loc)`.
+/// Release a handle created by `newlocale` or `duplocale`.
 pub fn freelocale(loc: usize) {
     if loc != 0 && loc != GLOBAL {
         heap::free_words(loc);
@@ -1239,6 +1241,7 @@ fn langinfo_decode(key: Key, v: &LocaleView) -> usize {
 /// a category read from its file, an unknown category.
 #[cold]
 #[inline(never)]
+// TIER(locale::langinfo): cold fallback for locale-name items and categories outside the fast table.
 fn langinfo_slow(key: Key, l: &Locale) -> usize {
     let empty = EMPTY.as_ptr().expose_provenance();
     // `_NL_LOCALE_NAME(category)`: index 0xffff names the category's locale (glibc 2.26).

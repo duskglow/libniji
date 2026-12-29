@@ -250,6 +250,7 @@ pub fn is_unsecure(entry: &[u8]) -> bool {
 
 /// The final path component of `path` (`program_invocation_short_name`, spec §1.4): the bytes
 /// after the last `/` (all of `path` if it has none).
+// TIER(none; basename helper): extracts program_invocation_short_name (spec §1.4).
 pub fn short_name(path: &[u8]) -> &[u8] {
     path.rsplit(|&b| b == b'/').next().unwrap_or(path)
 }

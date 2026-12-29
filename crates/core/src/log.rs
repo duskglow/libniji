@@ -52,13 +52,13 @@ pub const LOG_PERROR: u32 = 0x20;
 pub const PRIMASK: u32 = 0x07;
 /// The facility field of a priority value.
 pub const FACMASK: u32 = 0x3f8;
-/// `LOG_KERN`.
+/// Syslog facility code reserved for kernel messages.
 pub const LOG_KERN: u32 = 0;
 /// `LOG_USER`, the default facility.
 pub const LOG_USER: u32 = 8;
-/// `LOG_AUTH`.
+/// Syslog facility code for security and authorization messages.
 pub const LOG_AUTH: u32 = 32;
-/// `LOG_ERR`.
+/// Syslog severity level indicating an error condition.
 pub const LOG_ERR: u32 = 3;
 /// `_PATH_LOG`, the system logger's socket (Config).
 pub const PATH_LOG: KStr<'static> = niji_kernel::kpath!("/dev/log");

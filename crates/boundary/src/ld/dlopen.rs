@@ -851,7 +851,6 @@ fn room<'a, T: ZeroValid>(inline: &'a mut [T], wide: Option<&'a mut Wide<T>>, n:
 /// The loader's address (0: not made yet).
 static LOADER: AtomicUsize = AtomicUsize::new(0);
 
-/// Words of [`NODES`].
 const NODE_WORDS: usize = CAP * size_of::<Node>() / 8;
 const _: () = assert!(size_of::<Node>().is_multiple_of(8) && core::mem::align_of::<Node>() <= 64);
 
@@ -881,6 +880,7 @@ fn nodes_base() -> usize {
 }
 
 /// The first [`MODS_HEAD`] entries of `ld.so`'s table of thread-local modules (`super::thread_mod`).
+// TIER(none; table accessor): returns the fixed inline prefix of the TLS module table.
 pub(super) fn thread_mods_head() -> &'static [[AtomicU64; 5]; MODS_HEAD] {
     &NODES.mods
 }
@@ -2009,7 +2009,6 @@ pub(super) fn start_scope(all: bool) -> Option<(&'static [Obj<'static>], &'stati
     Some((sc.objs.slice(total)?, sc.syms.slice(total)?))
 }
 
-/// The [`StartScope`] [`start_scope`] made, if it did.
 fn start_scope_if_made() -> Option<&'static StartScope> {
     let at = START_SCOPE.load(Acquire);
     if at == 0 {
@@ -2873,6 +2872,7 @@ static TOP: AtomicUsize = AtomicUsize::new(0);
 /// previous flip while the newest stay at the top, and the freed slots below become holes; a set
 /// goes into the first run of them that holds it ([`settle`]), so the top climbs only when no run
 /// does (sets larger than the holes), by every epoch's opens with few retired.
+// TIER(none; threshold predicate): reports whether retired dlopen slots need reclamation before growth.
 fn room_short() -> bool {
     let r = RETIRED.load(Relaxed);
     r > RETIRED_WAIT || (r > 0 && TOP.load(Relaxed) > CAP.saturating_sub(RETIRED_WAIT) && TOP.load(Relaxed) <= CAP)
@@ -3863,6 +3863,7 @@ fn tls_room_past(l: &Loader, floor: u64) -> bool {
 /// moves only when all of them have it.
 #[cold]
 #[inline(never)]
+// TIER(dlopen::ensure_room): cold table-growth path allocating next-generation loader arrays.
 fn grow_cold(l: &Loader, len: usize, written: usize) -> bool {
     if len > Gens::<CAP, OBJ_GENS>::MOST {
         return false;

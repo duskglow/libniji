@@ -105,6 +105,7 @@ pub extern "C" fn _Exit(status: c_int) {
 }}
 
 export! { runtime "GLIBC_2.10";
+// TIER(none; C11 quick_exit): standard C11 quick_exit export, not a second path.
 pub extern "C" fn quick_exit(status: c_int) {
     process::quick_exit(status)
 }}
@@ -120,6 +121,7 @@ pub extern "C" fn atexit(f: usize) -> c_int {
 }}
 
 export! { runtime "nonshared";
+// TIER(none; C11 at_quick_exit): standard C11 at_quick_exit export, not a second path.
 pub extern "C" fn at_quick_exit(f: usize) -> c_int {
     ret::registered(process::register_quick(process::entry(QUICK, f, 0, 0)))
 }}
@@ -135,6 +137,7 @@ pub extern "C" fn __cxa_atexit(f: usize, arg: *mut c_void, dso: *mut c_void) -> 
 }}
 
 export! { runtime "GLIBC_2.10";
+// TIER(none; C++ ABI): standard __cxa_at_quick_exit export, not a second path.
 pub extern "C" fn __cxa_at_quick_exit(f: usize, dso: *mut c_void) -> c_int {
     ret::registered(process::register_quick(process::entry(QUICK, f, 0, dso.expose_provenance())))
 }}

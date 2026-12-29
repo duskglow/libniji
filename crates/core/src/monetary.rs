@@ -55,7 +55,7 @@ pub struct Placement {
 pub struct Conventions<'a> {
     /// `int_curr_symbol` (its fourth byte, the ISO 4217 separator, is not printed).
     pub int_curr_symbol: &'a [u8],
-    /// `currency_symbol`.
+    /// Local monetary unit glyph rendered by `%n`.
     pub currency_symbol: &'a [u8],
     /// The decimal point: `mon_decimal_point`, else `LC_NUMERIC`'s, else `.`.
     pub decimal_point: &'a [u8],
@@ -63,9 +63,9 @@ pub struct Conventions<'a> {
     pub thousands_sep: &'a [u8],
     /// `mon_grouping`: group sizes from the right, the last repeating; 127 or more stops.
     pub grouping: &'a [u8],
-    /// `positive_sign`.
+    /// Sign token emitted for non-negative monetary values.
     pub positive_sign: &'a [u8],
-    /// `negative_sign`.
+    /// Sign token emitted for negative monetary values.
     pub negative_sign: &'a [u8],
     /// `int_frac_digits` (0xff or 127: unspecified).
     pub int_frac_digits: u8,
@@ -73,7 +73,7 @@ pub struct Conventions<'a> {
     pub frac_digits: u8,
     /// `p_*` and `n_*` placements.
     pub national: [Placement; 2],
-    /// `int_p_*` and `int_n_*` placements.
+    /// Sign and glyph positioning rules for ISO 4217 `%i` formatting.
     pub international: [Placement; 2],
 }
 
@@ -449,7 +449,6 @@ fn number(conv: &Conventions<'_>, d: &Directive, x: Float, fmt: Format, mode: Ro
     }
 }
 
-/// One conversion of the next amount into `out`.
 fn convert(out: &mut Out<'_>, conv: &Conventions<'_>, d: &Directive, amounts: &mut dyn Amounts, mode: Rounding) -> Result<()> {
     let fmt = if d.long_double { Format::F80 } else { Format::F64 };
     let x = amounts.amount(d.long_double);

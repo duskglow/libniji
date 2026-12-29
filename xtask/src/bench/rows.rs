@@ -203,28 +203,10 @@ pub(super) fn base_args(args: &[String], base_out: &Path) -> Vec<String> {
     out
 }
 
-/// `cargo xtask bench --compare [--runs N] [--v3] [--sorted] [--counters] [--only a,b | <cbench>...]` (rule
-/// P10 (9)): each named C benchmark (default `cbench_opt`) built against the products, the host C
-/// library dynamically linked (the reference, as `benchmarks/progress.md` uses it) and statically
-/// linked (the like-for-like pair of the static products), run alternately: one warm-up round
-/// whose results are discarded, then N rounds (default 5). Prints, per row, the median, minimum
-/// and maximum over the rounds of each build (each value is itself the program's own best of
-/// rounds) and the ratio of the medians (libniji ÷ host, dynamic), as a Markdown table; writes the
-/// same as TSV to `target/niji/bench/<name>.compare.tsv`. A host build that does not build or
-/// fails (a static glibc cannot load everything) leaves its column empty. No budgets are checked.
-///
-/// Measurement columns (none of them is a product change): `--v3` adds the products'
-/// archive built with `-Ctarget-cpu=x86-64-v3`; `--sorted` adds the libniji build linked with
-/// `--sort-section=name` (the same code in another order: the code-layout effect); `--counters`
-/// runs each build once more with `CBENCH_COUNTERS=1` (`bench/c/cbench_counters.h`: aggregate
-/// hardware counters of the process per row, no sampling) and reports instructions, cycles, IPC,
-/// branch and L1d misses per operation. All columns of all benchmarks go to
-/// `target/niji/bench/measure.tsv`. Libniji's `libc.so.6` is measured too, in the
-/// `libniji (dynamic)` column, with its ratio over glibc (dynamic) beside it (the like-for-like dynamic pair;
-/// the `niji_dyn_ratio` column of `measure.tsv`): the program runs under libniji's own `ld-linux-x86-64.so.2`
-/// (`Build::NijiDynamic`).
-/// The options of `bench --compare`, parsed from the words after `bench` (flags may stand before or after
-/// `--compare` and between bench names; a `-`word that is not a known flag is an error, never a bench name).
+/// Parsed options for `cargo xtask bench --compare [--runs N] [--v3] [--sorted] [--counters] [--only ...]`:
+/// runs alternating warm-up + N rounds (default 5) across static/dynamic libniji and host glibc,
+/// emitting Markdown and `target/niji/bench/{<name>.compare,measure}.tsv` without checking budgets.
+/// Flags may appear before or after `--compare`; unknown `-` tokens are rejected as errors.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct CompareArgs {
     pub(super) runs: usize,

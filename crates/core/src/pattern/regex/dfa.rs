@@ -542,6 +542,7 @@ impl Dfa<'_> {
     /// (computed, then the answer one bit up). `before`: a reverse state's look-behind; else the
     /// forward state's own context, with `after`.
     #[allow(clippy::too_many_arguments)] // one closure's inputs
+    // TIER(Dfa::closure): memoizes edge epsilon-closure results in the DFA state metadata word.
     fn cached(&self, e: &mut [u32], scr: &mut [u32], s: usize, ncls: usize, bits: u32, before: Option<u32>, after: u32) -> bool {
         let meta = get(e, s + ncls);
         if meta & bits != 0 {

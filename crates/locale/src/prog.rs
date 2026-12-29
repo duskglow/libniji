@@ -802,7 +802,6 @@ fn write_dir(host: &mut dyn Host, dir: &[u8], compiled: &crate::Compiled, o: &mu
     Ok(())
 }
 
-/// `n` in decimal, in `buf`.
 fn decimal(mut n: u32, buf: &mut [u8; 10]) -> &[u8] {
     let mut at = buf.len();
     while at > 0 {

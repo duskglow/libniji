@@ -21,7 +21,7 @@ use crate::search_c::CWords;
 /// The array's state: the exported `environ` word, the array this module last allocated (0 if
 /// none) and its capacity in pointers.
 pub struct EnvState<'a> {
-    /// The exported `environ` (and `__environ`, `_environ`).
+    /// Atomic slot holding the C `char **` environment vector pointer.
     pub environ: &'a AtomicUsize,
     /// The array this module allocated, if `environ` still names it.
     pub owned: &'a AtomicUsize,
@@ -221,7 +221,7 @@ fn make_entry(name: &[u8], value: &[u8], mem: &mut impl CWords) -> Result<usize>
     Ok(p)
 }
 
-/// `setenv(name, value, overwrite)`.
+/// Add or update a `KEY=VAL` entry in the process environment array.
 pub fn setenv(st: &EnvState<'_>, name: &[u8], value: &[u8], overwrite: bool, mem: &mut impl CWords) -> Result<()> {
     setenv_at(st, name, value, overwrite, mem).map(|_| ())
 }

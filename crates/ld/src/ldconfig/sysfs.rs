@@ -137,7 +137,6 @@ impl<'s, S: Sys> SysFs<'s, S> {
         Ok(meta(st.mode, st.dev, st.ino))
     }
 
-    /// Writes all of `data` to `fd`.
     fn write_all(&self, fd: Fd, mut data: &[u8]) -> Result<(), i32> {
         while !data.is_empty() {
             match self.sys.write(fd, data) {

@@ -849,7 +849,6 @@ impl<T: Text, S: Source<T>> Key<'_, T, S> {
         self.src.after(self.level, p, &ElementRef(*e))
     }
 
-    /// The `k`-th element (0-based) of the run starting at `start`.
     fn run_element(&mut self, start: usize, k: usize) -> Element {
         self.src.nth(self.c, self.s, self.level, start, k).0
     }
@@ -1372,6 +1371,7 @@ impl<F: FnMut() -> u8> Peek<F> {
 /// path; with [`AsciiSlot::ascii_fast`] that is any non-ASCII byte (one OR over the bytes).
 /// A [`UNIT_LOOK`] byte is not one: the byte after it is checked where it is read.
 #[inline]
+// TIER(collate::compare): checks whether a shared prefix contains any byte needing general collation.
 fn prefix_slow(slot: Option<&AsciiSlot>, t: &[AtomicU32; 256], prefix: &[u8]) -> bool {
     if slot.is_some_and(|s| s.ascii_fast.load(Ordering::Relaxed)) {
         any_high(prefix)

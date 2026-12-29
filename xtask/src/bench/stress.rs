@@ -2,30 +2,10 @@
 
 use super::*;
 
-/// The stress profiles of `bench --stress`: advisory runs that put the benchmark in a
-/// large, realistic environment instead of the small fixed one, to find costs that only stay low because
-/// the test environment is small. Each is fixed and reproducible, needs no root and touches no system file:
-/// - `env`: 2,000 extra variables of 132 bytes each (about 258 KiB) named `AAA_STRESS_nnnn`, which sort
-///   before every fixed name, so a lookup of `HOME`, `PATH` or a missing name walks all of them;
-/// - `path`: a `PATH` of 200 directories, the 197 first of them missing, the real three last;
-/// - `fds`: 10,000 open descriptors (3 to 10002, all `/dev/null`, soft `RLIMIT_NOFILE` 16384), so the
-///   benchmark's own descriptors are numbered above 10,000 (bash opens them; it may reorder the variables).
-///
-/// - `deep`: `CBENCH_STRESS_DEPTH=64`: cbench_fstree builds its tree 64 directories
-///   (32-byte names, about 2 KiB of path) below its scratch directory;
-/// - `threads`: `CBENCH_STRESS_THREADS=64` (or the caller's `CBENCH_STRESS_THREADS`, a positive number): that many idle
-///   threads, started before main (`bench/c/cbench_stress.h`);
-/// - `names`: /etc/passwd and /etc/group with 50,000 users and groups appended (`stressNNNNN`, `stressgNNNNN`,
-///   each group with two members), and `CBENCH_STRESS_USER` / `CBENCH_STRESS_GROUP` naming the last ones for
-///   the `*_named` rows of cbench_netdb;
-/// - `locale`: the host's locale archive with 500 more locale names added (`st_SNNN.UTF-8`, all copies of
-///   en_US.UTF-8, so the data is stored once and only the name tables grow).
-///
-/// `names` and `locale` replace system files only inside an unprivileged user and mount namespace (see
-/// `namespace_command`; no sudo, nothing outside the benchmark's own mount namespace changes); the generated
-/// files are kept in `STRESS_DIR` and reused. They reach every benchmark, the name-service ones included, and
-/// do not combine with `fds`. The other profiles are not applied to `cbench_netdb` and `cbench_nscache`: their
-/// `private_shm` route rebuilds the environment.
+/// Advisory `bench --stress` profiles exercising large environments without root or host writes:
+/// `env` (2k vars), `path` (200 dirs), `fds` (10k fds), `deep` (64-level tree), `threads` (64 idle),
+/// `names` (50k passwd/group in user+mount ns), and `locale` (+500 locale names in user+mount ns).
+/// `names`/`locale` do not combine with `fds`; other profiles skip `private_shm` netdb/nscache benches.
 pub(crate) const STRESS_PROFILES: [&str; 7] = ["env", "path", "fds", "names", "locale", "deep", "threads"];
 pub(super) static STRESS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 /// The absolute `STRESS_DIR` of this run (set with `--stress`).

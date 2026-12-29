@@ -509,6 +509,7 @@ pub extern "C" fn strstr(h: *const c_char, n: *const c_char) -> *mut c_char {
 export! { local "niji_hot_strstr_slow";
 /// `strstr`'s measuring path, reached by name from the direct entry before any scan: a NULL
 /// string, a string at a page offset of 0 or above 4080, or a needle of 16 bytes or more.
+// TIER(strz::find_str_n): fallback called from assembly strstr on NULL, page edge, or >=16B needle.
 pub extern "C" fn hot_strstr_slow(h: *const c_char, n: *const c_char) -> *mut c_char {
     // UNSAFE(slice) SAFETY: h and n are strings (§4.6). The needle is measured with the haystack
     // prefix (`strz::find_str_n`); the haystack is read by the fused candidate
@@ -547,6 +548,7 @@ pub extern "C" fn strspn(s: *const c_char, set: *const c_char) -> size_t {
 export! { local "niji_hot_strspn_slow";
 /// `strspn`'s general path, reached by name from the direct entry (`machine/scan.S`) on NULL,
 /// page-boundary operands, sets of 16+ bytes, non-SSE4.2 CPUs, or before the one-time SSE4.2 probe.
+// TIER(strz::span_in): fallback called from assembly strspn on NULL, page edge, or >=16B set.
 pub extern "C" fn hot_strspn_slow(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
     ret::must(unsafe { strz::span_in_slow(s, set) })

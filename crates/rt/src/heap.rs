@@ -209,21 +209,10 @@ const SLAB_SHIFT: u32 = 18;
 const SLAB: usize = 1 << SLAB_SHIFT;
 const SLAB64: u64 = 1 << SLAB_SHIFT;
 const BITMAP_WORDS: usize = SLAB / ALIGN / 64;
-// Slab head (one cache line per slab): word 0 class + 1 (bits 0..8), home shard (8..24),
-// shard-list link (32..64, slab id + 1); word 1 the owner cache (0: its shard holds it); word 2
-// blocks in use (owning thread only; kept for slabs that are not current, since a current slab's bitmap
-// says it already); word 3 the remote word (bits 0..63 remote frees in flight, bit 63 QUEUED: the
-// slab is on its owner's pending list or about to be; non-zero pins the slab); word 4 the pending-list link (slab id + 1); word 5
-// the owner's partial-list links (next 0..31, prev 31..62, listed 63); word 6 the descriptor (0
-// while no cache owns the slab): class + 1 (bits 0..8), the class's division magic (8..45), its
-// size (45..62). `free` learns all three from one load. Word 7 (R_BITS) the slab's bitmap slot
-// (D-3.32; 0 before its first adoption): bits 0..32 the local bitmap's offset from the segment
-// base, bits 32..40 the slot's length in [`UNIT`]s. Written only while no cache owns the slab,
-// under its home shard's lock (`place_bits`), before the descriptor; read after it. Bits 40..64
-// the slab's touched frontier ([`FRONT_SHIFT`]), which steers allocation only: written by the
-// slab's owner (the slot bits unchanged) and by `place_bits` and `malloc_trim` under the home
-// shard's lock while no cache owns it, so its writers never overlap; every reader of the slot
-// masks it out (`bits_off`, `slot_len`).
+// Slab head (one 64-byte line): W0 class+1/shard/shard-link; W1 owner cache; W2 owner-used;
+// W3 remote count + bit 63 QUEUED pin; W4 pending link; W5 partial links; W6 free descriptor
+// (class+1, div magic, size); W7 R_BITS (D-3.32: offset 0..32, len 32..40 set under shard lock,
+// touched frontier 40..64 steered by owner or under shard lock when unowned).
 const R_HEAD: usize = 0;
 const R_OWNER: usize = 1;
 const R_USED: usize = 2;
@@ -262,20 +251,9 @@ const SEG_STEP: usize = 8;
 /// Generation 0 of the large-block table at most: 256 slots, one page (later generations
 /// double, T14). Was the maximum, 16 MiB of address space at the first large block.
 const FIRST_LARGE: usize = 256;
-// Segment metadata, dense (D-3.15): line 0 the shard + 1 (word 0); line 1 + i slab i's head; from
-// LOCALS the local bitmap region, then the remote one (REMOTE_OFF after it: a slab's remote
-// bitmap sits at its local one's offset there); slab data from META. Each region is 63 chunks of
-// 2 KiB (the bitmap of a 16-byte class). A slab's bitmap is a slot sized by its class's need
-// (D-3.32): a power of two of 64-byte units, 64 B (512 blocks) to 2 KiB, aligned to its length,
-// so it never crosses a chunk; slots are handed out upward from the region's start, so the
-// couple of dozen slabs of a short program share two or three bitmap pages (a fixed 2 KiB per
-// slab put two slabs on each page, whatever their class needed). The heads of all slabs share
-// one page and a bitmap is written only as far as its class uses it. The bitmaps stay out of
-// band: an overflow of a block never reaches them.
-// Line 0 word 1 (SEG_REMOTE): non-zero once any block of the segment was freed remotely, set
-// before the remote bit. While it reads zero every remote bitmap of the segment is all zero, so
-// the double-free and liveness checks skip the remote word: a process that never frees across
-// threads never reads (and faults in) the remote bitmap pages.
+// Dense segment metadata (D-3.15, D-3.32): line 0 header, lines 1..64 slab heads, then out-of-band
+// local/remote bitmap regions (64 B..2 KiB aligned slots). SEG_REMOTE (line 0 W1) stays 0 until the
+// first cross-thread free so single-thread liveness checks never fault in remote bitmap pages.
 const SEG_REMOTE: usize = 8;
 /// Line 0 word 2: the bitmap units handed out upward from the region's start (`place_bits`);
 /// no slot reaches past it.
@@ -1997,6 +1975,7 @@ impl Heap {
     /// Allocate a block of class `c` from cache `k`. Inline in both callers: `alloc_slow` runs it at
     /// every program's start-up, where a call of its own costs instructions.
     #[inline(always)]
+    // TIER(Heap::alloc_slow): inline small-class slab allocation from the thread cache.
     fn alloc_small<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize) -> Option<Block> {
         if c >= NCLASSES {
             return None;
@@ -2449,6 +2428,7 @@ impl Heap {
     /// with nothing changed (then [`Heap::alloc_slow`] decides). Separate so that `malloc` can
     /// tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
+    // TIER(Heap::alloc): inline frameless hint-word allocation fronting Heap::alloc_slow.
     pub fn alloc_fast<P: Pages>(_: Alloc<'_>, pages: &P, size: usize, align: usize) -> Option<Block> {
         if align <= ALIGN && size <= FORECAST_CAP {
             // The common sizes: their classes are below 32 (asserted with
@@ -2524,6 +2504,7 @@ impl Heap {
 
     /// [`Heap::alloc`] past its fast path.
     #[inline(never)]
+    // TIER(Heap::alloc): out-of-line slab refill and large-allocation path past alloc_fast.
     pub fn alloc_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
         self.alloc_slow_cached(a, sys, pages, size, align, pages.cache_word())
     }
@@ -2627,6 +2608,7 @@ impl Heap {
     /// false leaves everything unchanged for [`Heap::free_slow`]. Separate so that `free` can
     /// tail-call the slow path and its fast path needs no stack frame.
     #[inline(always)]
+    // TIER(Heap::free): inline frameless local-slab release fronting Heap::free_slow.
     pub fn free_fast<P: Pages>(pages: &P, addr: usize) -> bool {
         Self::free_hint(pages, addr) || Self::free_seg(pages, addr)
     }
@@ -2688,6 +2670,7 @@ impl Heap {
     /// [`Heap::free`] past its fast path (the registry lookup, other slabs, remote and large
     /// blocks, misuse).
     #[inline(never)]
+    // TIER(Heap::free): out-of-line registry lookup, remote free, and large release past free_fast.
     pub fn free_slow<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize) -> Result<(), Misuse> {
         self.free_slow_cached(sys, pages, addr, pages.cache_word())
     }
@@ -2837,21 +2820,10 @@ impl Heap {
         }
     }
 
-    /// Resize the block at `addr` to `size` bytes (`realloc`): in place when it fits, by
-    /// `mremap` for large blocks, otherwise into a new block (`copy(from, to, len)` moves the
-    /// contents; the boundary performs it). `Ok(None)` without memory: the block is unchanged.
-    /// A secure block stays secure: it shrinks in place, and grows into a new secure block,
-    /// the old one zeroed and unmapped as [`Heap::free`] does (never by `remap`, so every
-    /// mapping a secure block gives up passes through [`Pages::wipe`]).
-    ///
-    /// A small block of a current slab of the calling thread's cache, resized to at most
-    /// [`MAX_SMALL`] bytes, takes one fused path ([`Heap::fit`] then [`Heap::resize_held`]): the
-    /// block is found once
-    /// through the slab hint (as [`Heap::free`]'s fast path finds it), checked live, kept in
-    /// place when its class still fits, or else moved into a block from the target class's hint
-    /// word and its old bit cleared, without looking it up again. Anything else, and any miss on
-    /// the way, takes the general path. A block that moves upward gets the general path's
-    /// growth forecast ([`Heap::move_target`]).
+    /// Resize `addr` to `size` (`realloc`), returning `Ok(None)` on OOM with the old block intact.
+    /// Current-slab small blocks use the fused [`Heap::fit`]/[`Heap::resize_held`] path; large blocks
+    /// use `mremap`; secure blocks shrink in place or allocate-copy-wipe (never `mremap`).
+    /// Upward moves apply [`Heap::move_target`] growth forecasting.
     #[inline(always)]
     pub fn resize<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         match Self::fit(pages, addr, size) {
@@ -2950,21 +2922,9 @@ impl Heap {
         if size < FORECAST_CAP { (size * 2).min(FORECAST_CAP) } else { size }
     }
 
-    /// The general path's growth forecast: about four times the request, so that a mid-size buffer
-    /// grown step by step (tar's directory reads grow one by half each time, 2 KiB to 56 KiB)
-    /// moves twice instead of four times: a slab block cannot grow past its class, so each move is
-    /// a copy of the whole old block (two thirds of a moving call), and each class it skips is a
-    /// fresh block it does not touch. A forecast above [`MAX_SMALL`] is not cut to the largest
-    /// class (D-3.30): the block becomes a large one, mapped for the forecast (untouched past
-    /// what is written) and grown by `remap` from then on, which moves its pages instead of
-    /// copying them into fresh ones. Cutting to the largest class would fill a 64 KiB block that
-    /// the next move copies into a mapping and leaves resident (e.g. `ls -lR`'s file table, 16
-    /// pages per run). A
-    /// request already above `MAX_SMALL` stays exact: it is a large block, mapped for its own
-    /// length and grown by `remap`. Only blocks of at least [`MID_FORECAST`] bytes: between
-    /// `FORECAST_CAP` and it growth stays exact. [`Heap::keeps_in_place`] (a small block) and
-    /// [`Heap::keeps_forecast`] (a large one) keep such a block where it is when it is resized
-    /// back down to the request it was forecast for.
+    /// Mid-size growth forecast (`MID_GROWTH * size` for `size <= MAX_SMALL`, exact above, D-3.30):
+    /// skips intermediate slab copies and promotes past `MAX_SMALL` into a `mremap`-backed large block.
+    /// [`Heap::keeps_in_place`] and [`Heap::keeps_forecast`] retain forecast slack on shrink.
     #[inline(always)]
     fn forecast_mid(size: usize) -> usize {
         if size <= MAX_SMALL { size * MID_GROWTH } else { size }
@@ -2994,6 +2954,7 @@ impl Heap {
     }
 
     #[inline(never)]
+    // TIER(Heap::resize): out-of-line realloc fallback when in-place slab resize does not apply.
     fn resize_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
         if size > MAX_REQUEST {
             return Ok(None);

@@ -68,7 +68,7 @@ pub struct Tm<'a> {
 }
 
 impl Tm<'_> {
-    /// The full year.
+    /// Return the signed proleptic Gregorian year (`tm_year + 1900`).
     pub fn full_year(&self) -> i64 {
         i64::from(self.year) + 1900
     }

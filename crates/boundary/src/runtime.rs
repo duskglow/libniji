@@ -33,7 +33,7 @@ use crate::strz;
 use crate::sys::CSys;
 use crate::tb;
 
-/// `main`'s C type.
+/// Signature of the hosted program entry point taking argc, argv, and envp.
 pub type Main = extern "C" fn(c_int, *mut *mut c_char, *mut *mut c_char) -> c_int;
 /// A `void (*)(void)` function (`init`, `fini`, `rtld_fini`).
 pub type Fn0 = extern "C" fn();

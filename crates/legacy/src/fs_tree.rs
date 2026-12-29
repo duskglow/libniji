@@ -24,15 +24,15 @@ use niji_kernel::fd::Fd;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Stat, O_CLOEXEC, O_DIRECTORY, O_PATH};
 
-/// `FTW_PHYS`.
+/// Directory walk flag using `lstat` instead of following symbolic links.
 pub const FTW_PHYS: i32 = 1;
-/// `FTW_MOUNT`.
+/// Directory walk flag staying within the starting filesystem device.
 pub const FTW_MOUNT: i32 = 2;
-/// `FTW_CHDIR`.
+/// Directory walk flag changing cwd into each directory before reading it.
 pub const FTW_CHDIR: i32 = 4;
-/// `FTW_DEPTH`.
+/// Directory walk flag invoking callbacks in post-order after children.
 pub const FTW_DEPTH: i32 = 8;
-/// `FTW_ACTIONRETVAL`.
+/// GNU extension flag enabling callback return codes like `FTW_SKIP_SUBTREE`.
 pub const FTW_ACTIONRETVAL: i32 = 16;
 
 /// The `FTW_*` type code of a kind (`ftw` reports a dangling link as `FTW_NS`).

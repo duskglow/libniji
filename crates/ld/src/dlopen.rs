@@ -10,7 +10,7 @@ use crate::map::{self, MapError};
 /// `RTLD_LAZY` (`<dlfcn.h>`). Eligible `JUMP_SLOT` references are deferred until first call
 /// ([`Mode::lazy`]).
 pub const RTLD_LAZY: i32 = 0x1;
-/// `RTLD_NOW`.
+/// Mode flag requesting eager relocation of every PLT symbol on load.
 pub const RTLD_NOW: i32 = 0x2;
 /// `RTLD_NOLOAD`: never map; the handle of an object already loaded, or NULL with no text.
 pub const RTLD_NOLOAD: i32 = 0x4;
@@ -138,7 +138,7 @@ pub enum Refusal {
     Truncated,
     /// Any other malformed header.
     Malformed,
-    /// An `ET_EXEC` executable.
+    /// Non-PIE fixed-address ELF binary rejected by `dlopen`.
     Executable,
     /// A position-independent executable (`DF_1_PIE`).
     PieExecutable,

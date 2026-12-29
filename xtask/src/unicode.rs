@@ -403,21 +403,9 @@ fn generate(dir: &Path) -> Result<String, String> {
 
 // ------------------------------------------------------------------------------ IDNA (D-16.4)
 
-// The IDNA tables (UTS #46 15.1.0), derived here from the pinned public files only:
-//
-// * `IdnaMappingTable.txt`: the status of every code point, the IDNA2008 flag (`NV8`/`XV8`) and the mapping;
-// * `UnicodeData.txt`: Bidi_Class (RFC 5893), General_Category M* (the leading-mark rule of UTS #46 4.1 step 4),
-//   canonical decompositions (NFC step of UTS #46 4);
-// * `ArabicShaping.txt`: Joining_Type (RFC 5892 A.1), with the derived rule "unlisted Mn, Me, Cf are T";
-// * `DerivedNormalizationProps.txt`: Full_Composition_Exclusion (which decompositions compose back).
-//
-// Form (decisions in D-16.12):
-// * One two-level trie answers every per-code-point property in a single lookup: the 16-bit property word is
-//   `status | excluded << 4 | bidi << 5 | joining << 9 | mark << 12`; level 2 holds palette indices (bytes),
-//   level 1 holds block numbers; blocks are deduplicated and the block size is the one giving the least data.
-// * Mappings are runs (start, length, delta) when consecutive code points map to consecutive single code points,
-//   and a deduplicated pool of code point strings otherwise.
-// * Decompositions: sorted keys with end offsets into one data array; compositions: one packed u64 per pair.
+// UTS #46 15.1.0 IDNA tables (D-16.12) derived from `IdnaMappingTable.txt`, `UnicodeData.txt`,
+// `ArabicShaping.txt`, and `DerivedNormalizationProps.txt`: two-level deduplicated trie packing
+// `status | excluded<<4 | bidi<<5 | joining<<9 | mark<<12`, delta/pool mappings, and NFC tables.
 const IDNA_OUT: &str = "crates/core/src/names/dns/idna_tables.rs";
 
 /// Status codes of the generated table (`idna.rs` reads them).

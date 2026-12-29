@@ -199,15 +199,15 @@ pub trait Atom {
     type V: Copy;
     /// Replace the value by `f(old)` with a plain (relaxed) load and store; the old value.
     fn plain(&self, f: impl FnOnce(Self::V) -> Self::V) -> Self::V;
-    /// `fetch_add`.
+    /// Atomically or plainly increment by `v` according to thread mode.
     fn fetch_add(&self, v: Self::V, o: Ordering) -> Self::V;
-    /// `fetch_sub`.
+    /// Atomically or plainly decrement by `v` according to thread mode.
     fn fetch_sub(&self, v: Self::V, o: Ordering) -> Self::V;
     /// `fetch_or`.
     fn fetch_or(&self, v: Self::V, o: Ordering) -> Self::V;
     /// `fetch_and`.
     fn fetch_and(&self, v: Self::V, o: Ordering) -> Self::V;
-    /// `fetch_max`.
+    /// Atomically or plainly raise to at least `v` according to thread mode.
     fn fetch_max(&self, v: Self::V, o: Ordering) -> Self::V;
     /// Wrapping sum (the atomic forms wrap too).
     fn wadd(a: Self::V, b: Self::V) -> Self::V;

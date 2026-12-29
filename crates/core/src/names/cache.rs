@@ -170,11 +170,11 @@ pub const ALL_CATEGORIES: u32 = (1 << CATEGORIES) - 1;
 pub enum File {
     /// `nsswitch.conf`.
     Nsswitch,
-    /// `host.conf`.
+    /// Watched resolver host-order configuration file (`/etc/host.conf`).
     HostConf,
-    /// `resolv.conf`.
+    /// Watched DNS nameserver configuration file (`/etc/resolv.conf`).
     ResolvConf,
-    /// `gai.conf`.
+    /// Watched RFC 6724 address-sorting policy file (`/etc/gai.conf`).
     GaiConf,
     /// `hosts`.
     Hosts,

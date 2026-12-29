@@ -185,15 +185,9 @@ const GENERATION: usize = 1 << 32;
 /// How many times the helper yields to settings in progress before it puts the timer's read off
 /// ([`READ_DEFERS`]).
 const READ_YIELDS: usize = 64;
-/// How many times in a row the helper puts a timer's read off for settings still in progress
-/// after [`READ_YIELDS`] yields, as a retry ([`schedule_retry`]) whose delay doubles from
-/// [`READ_DEFER_FIRST_NS`] up to [`READ_DEFER_CEILING_NS`] (about 2.3 s in all), before it reads
-/// anyway. A setting can be in progress after its `timerfd_settime`, with its expiry already in
-/// the descriptor: a count read then may be the new setting's, yet would be taken as the
-/// previous one's and dropped when its thread is refused (64 yields is too short for a setter
-/// preempted on a loaded host). The setting arms the descriptor again when it ends (it takes
-/// the retry). Only a setting that never ends (its thread left it by `longjmp` from a signal
-/// handler) meets the read made anyway; its count is then taken as the previous setting's.
+/// Max exponential backoff retries (`READ_DEFER_FIRST_NS`..`READ_DEFER_CEILING_NS`, ~2.3 s total)
+/// after [`READ_YIELDS`] before reading a timer whose concurrent `timerfd_settime` has not yet
+/// finished updating state (guards against preempted setters and abandoned `longjmp` exits).
 const READ_DEFERS: usize = 16;
 const READ_DEFER_FIRST_NS: usize = 1_000_000;
 const READ_DEFER_CEILING_NS: usize = 256_000_000;

@@ -303,7 +303,6 @@ fn path_of(f: File) -> &'static [u8] {
     }
 }
 
-/// The identity of the file at `path` now.
 fn identity<S: Sys>(sys: &S, path: &[u8]) -> FileId {
     match KStr::from_nul_terminated(path).and_then(|p| sys.fstatat(Fd::CWD, p, 0)) {
         Ok(s) => cache::file_id(s.dev, s.ino, s.size, (s.mtime.sec, s.mtime.nsec), (s.ctime.sec, s.ctime.nsec)),
@@ -974,7 +973,8 @@ impl NsCache {
 }
 
 niji_kernel::phase! { startup(locale);
-    /// The process's cache.
+    /// Process-wide name-service lookup cache.
+    // MEMO(category, key, config gens/mtimes, TTL): process-wide name-service lookup cache.
     pub static NSCACHE: NsCache = NsCache::new();
 }
 
@@ -1055,6 +1055,7 @@ pub fn lookup<S: Sys, V>(
 }
 
 /// The memory of a context the cache may serve: it has one, and reads the system's files.
+// TIER(nscache::lookup): returns the cache memory only when ctx uses the standard system files.
 fn cached<'a, S: Sys>(ctx: &Ctx<'a, S>) -> Option<&'a dyn Memory> {
     let p = ctx.paths;
     let system = [(p.nsswitch, SYSTEM.nsswitch), (p.host_conf, SYSTEM.host_conf), (p.gai_conf, SYSTEM.gai_conf), (p.hosts, SYSTEM.hosts), (p.networks, SYSTEM.networks), (p.services, SYSTEM.services), (p.protocols, SYSTEM.protocols), (p.passwd, SYSTEM.passwd), (p.group, SYSTEM.group)]

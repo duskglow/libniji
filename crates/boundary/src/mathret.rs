@@ -586,17 +586,9 @@ impl Sqrt for F128 {
     }
 }
 
-/// `sqrt`, `sqrtf`, `sqrtl` and their `fN`/`fNx` names (M6-2): `sqrtss`, `sqrtsd` and x87 `fsqrt`
-/// are correctly rounded in the unit's current direction by definition (IEEE 754 squareRoot,
-/// Intel SDM), so they run in place on the caller's control word and raise their flags there:
-/// inexact; invalid for a signalling NaN or an operand below −0, with x86's default NaN; never
-/// overflow or underflow (a non-zero root is at least 2^-75 in `float`, 2^-538 in `double`,
-/// 2^-8223 in `long double`, all normal), so flush-to-zero could not act either. `errno` EDOM
-/// for an operand below −0 that is not a NaN; NaN operands as the hardware propagates them
-/// (D-10.14). A caller with denormals-are-zero, flush-to-zero, an unmasked exception or x87
-/// precision below 64 bits gets the software path (`fused::sqrt`) as before, and so does
-/// `_Float128`. The hardware also sets the denormal-operand bit for a subnormal operand, as
-/// glibc's `sqrt` does; it is outside `FE_ALL_EXCEPT`.
+/// Hardware-backed `sqrt`/`sqrtf`/`sqrtl` (IEEE 754 correctly rounded in-place; D-10.14): sets
+/// `EDOM` for finite negative inputs and delegates DAZ/FTZ, unmasked traps, reduced x87 precision,
+/// and `_Float128` to software `fused::sqrt`.
 pub fn sqrt<T: Sqrt>(x: T) -> T::C {
     x.sqrt_c()
 }
@@ -626,6 +618,7 @@ impl Hypot for f32 {
 /// Out-of-line fallback for [`Hypot`] (`f32`) so the fast path stays a leaf with no spills.
 #[cold]
 #[inline(never)]
+// TIER(Hypot::f32): cold out-of-line fallback keeping the f32 hypot fast path a spill-free leaf.
 fn hypotf_cold(mxcsr: u32, x: f32, y: f32) -> f32 {
     if fpu::is_default_but_rounding(mxcsr) {
         return ret(niji_math::pow::hypot(x, y, fpu::rounding_of(mxcsr)));
@@ -698,6 +691,7 @@ impl Hypot for F128 {
 /// result never overflows, underflows or sets `errno`.
 #[doc(hidden)]
 #[inline(always)]
+// TIER(niji_math::pow::hypot): f64 sqrtsd fast path for in-range, non-midpoint f32 hypot.
 pub fn hypotf_fast(x: f32, y: f32) -> Option<f32> {
     const MIN_BITS: u64 = 0x3810_0000_0000_0000; // f64::from(f32::MIN_POSITIVE)
     const MAX_BITS: u64 = 0x47ef_ffff_e000_0000; // f64::from(f32::MAX)
@@ -952,6 +946,7 @@ pub fn elem87<A: Copy + Denorm, R: CVal + Denorm>(
 /// (checked in debug builds); today `f` narrows nothing on this path, so every row gives
 /// [`Status::HW_ANY`].
 #[inline(always)]
+// TIER(mathret::elem): round-to-nearest in-place f32 envelope fronting the general elem path.
 pub fn elem32_fast<const HW: u8>(
     x: f32,
     fast: impl FnOnce(f32) -> Option<f32>,
@@ -969,6 +964,7 @@ pub fn elem32_fast<const HW: u8>(
 /// inexact raised only when the result is inexact, and the fallback [`elem`] then reads MXCSR as
 /// usual. A NaN operand returns `x + x` (quiet; invalid for a signalling NaN) before the envelope.
 #[inline(always)]
+// TIER(mathret::elem): MXCSR-free single-pass f32 envelope falling back to elem on refusal.
 pub fn elem32_onepass(
     x: f32,
     fast: impl FnOnce(f32) -> Option<f32>,
@@ -983,6 +979,7 @@ pub fn elem32_onepass(
 /// [`elem32_onepass`] for a function of two `float`s (`atan2f`, D-10.82): `fast`
 /// meets the same contract on both operands; every refusal (NaN included) takes the full envelope.
 #[inline(always)]
+// TIER(mathret::elem): MXCSR-free single-pass two-arg f32 envelope (atan2f, D-10.82).
 pub fn elem32_onepass2(
     x: f32,
     y: f32,
@@ -998,6 +995,7 @@ pub fn elem32_onepass2(
 /// [`elem32_onepass2`]'s refusals, out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(mathret::elem32_onepass2): cold out-of-line fallback into the full elem envelope.
 fn elem32_onepass2_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> (f32, Status)) -> f32 {
     elem((x, y), Unit::Sse, f)
 }
@@ -1005,6 +1003,7 @@ fn elem32_onepass2_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> 
 /// [`elem32_onepass`]'s refusals, out of line and cold: a NaN, or the full envelope.
 #[cold]
 #[inline(never)]
+// TIER(mathret::elem32_onepass): cold out-of-line NaN quietening or full elem fallback.
 fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -> f32 {
     if x.is_nan() {
         return x + x;
@@ -1016,6 +1015,7 @@ fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -
 /// the same contract for `fast`. Every refusal (NaN operands included: pow's NaN cases are not
 /// all `x + y`) goes to the unchanged [`elem`] envelope, out of line and cold.
 #[inline(always)]
+// TIER(mathret::elem): MXCSR-free single-pass two-arg f32 envelope (powf, D-10.78).
 pub fn elem2_32_onepass(
     x: f32,
     y: f32,
@@ -1031,6 +1031,7 @@ pub fn elem2_32_onepass(
 /// [`elem2_32_onepass`]'s refusals: the full envelope.
 #[cold]
 #[inline(never)]
+// TIER(mathret::elem2_32_onepass): cold out-of-line fallback into the full elem envelope.
 fn elem2_32_onepass_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> (f32, Status)) -> f32 {
     elem((x, y), Unit::Sse, f)
 }
@@ -1047,6 +1048,7 @@ fn peek() -> (u32, bool) {
 /// log, log2, log10 and pow entries use it with the `*_nearest` functions of
 /// `niji_math::fast64`, under the same contract (including `HW`).
 #[inline(always)]
+// TIER(mathret::elem): in-place default-MXCSR fast envelope fronting elem_switched/elem_fast_cold.
 pub fn elem_fast<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
     x: A,
     fast: impl FnOnce(A) -> Option<R>,
@@ -1072,6 +1074,7 @@ pub fn elem_fast<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
 /// entry, under the same contract as `fast` (it answers only where its arithmetic raises exactly
 /// inexact); a refusal, and every other word, takes the switched path as before.
 #[inline(always)]
+// TIER(mathret::elem): in-place fast envelope supporting nearest and directed rounding modes.
 pub fn elem_fast_dir<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
     x: A,
     fast: impl FnOnce(A) -> Option<R>,
@@ -1116,6 +1119,7 @@ fn elem_directed<A: Denorm + Pin, R: CVal<C = R> + Denorm>(
 /// the MXCSR value read on entry.
 #[cold]
 #[inline(never)]
+// TIER(mathret::elem_fast): cold accurate fallback keeping callee-saved registers free on fast path.
 fn elem_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
     x: A,
     saved: u32,
@@ -1323,6 +1327,7 @@ pub fn cplx<C: CPart>(z: Complex<C>, unit: Unit, f: impl FnOnce(C::V, C::V, Roun
 /// nothing else where it answers); otherwise, and in every other mode, [`cplx`] runs, after the
 /// flags the attempt may have raised are dropped again (cold, out of line).
 #[inline(always)]
+// TIER(mathret::cplx): in-place default-MXCSR complex fast envelope fronting cplx_fast_cold.
 pub fn cplx_fast<C: CPart>(
     z: Complex<C>,
     unit: Unit,
@@ -1345,6 +1350,7 @@ pub fn cplx_fast<C: CPart>(
 /// denormal-operand bits dropped unless the caller had them), then [`cplx`].
 #[cold]
 #[inline(never)]
+// TIER(mathret::cplx_fast): cold MXCSR-restore and full cplx fallback after fast refusal.
 fn cplx_fast_cold<C: CPart>(z: Complex<C>, saved: u32, unit: Unit, f: impl FnOnce(C::V, C::V, Rounding) -> ((C::V, C::V), Status)) -> Complex<C> {
     fpu::settle(&CSys, saved, fpu::Flags(0), FAST_ATTEMPT_HW);
     cplx(z, unit, f)
@@ -1386,6 +1392,7 @@ pub fn sincos<A: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) ->
 /// `fast` answers both results in place, or the cold fallback runs `f` (in place, or in the full
 /// envelope of [`sincos`]). `HW` as in [`elem32_fast`].
 #[inline(always)]
+// TIER(mathret::sincos): in-place default-MXCSR sincos fast envelope fronting sincos_fast_cold.
 pub fn sincos_fast<const HW: u8, A: CVal<C = A> + Denorm + Pin>(
     x: A,
     fast: impl FnOnce(A) -> Option<(A, A)>,
@@ -1413,6 +1420,7 @@ pub fn sincos_fast<const HW: u8, A: CVal<C = A> + Denorm + Pin>(
 /// [`sincos_fast`]'s fallback, out of line and cold as [`elem_fast_cold`].
 #[cold]
 #[inline(never)]
+// TIER(mathret::sincos_fast): cold out-of-line accurate fallback for sincos_fast.
 fn sincos_fast_cold<const HW: u8, A: CVal<C = A> + Denorm>(
     x: A,
     saved: u32,

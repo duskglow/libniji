@@ -24,43 +24,43 @@ use crate::mem::TryVec;
 use crate::names::Ip;
 use crate::net::addr;
 
-/// `RES_INIT`.
+/// Resolver flag marking that `_res` state has been initialized.
 pub const RES_INIT: u64 = 0x1;
-/// `RES_DEBUG`.
+/// Resolver flag enabling verbose query tracing output.
 pub const RES_DEBUG: u64 = 0x2;
-/// `RES_USEVC`.
+/// Resolver flag forcing TCP virtual circuits instead of UDP.
 pub const RES_USEVC: u64 = 0x8;
-/// `RES_IGNTC`.
+/// Resolver flag suppressing TCP retry on truncated UDP responses.
 pub const RES_IGNTC: u64 = 0x20;
-/// `RES_RECURSE`.
+/// Resolver flag setting the RD bit to request recursive lookup.
 pub const RES_RECURSE: u64 = 0x40;
-/// `RES_DEFNAMES`.
+/// Resolver flag appending the local domain to single-label queries.
 pub const RES_DEFNAMES: u64 = 0x80;
-/// `RES_STAYOPEN`.
+/// Resolver flag keeping TCP connections open between successive queries.
 pub const RES_STAYOPEN: u64 = 0x100;
-/// `RES_DNSRCH`.
+/// Resolver flag walking the configured domain search list.
 pub const RES_DNSRCH: u64 = 0x200;
-/// `RES_NOALIASES`.
+/// Resolver flag disabling `HOSTALIASES` expansion.
 pub const RES_NOALIASES: u64 = 0x1000;
-/// `RES_ROTATE`.
+/// Resolver flag cycling through configured nameservers round-robin.
 pub const RES_ROTATE: u64 = 0x4000;
-/// `RES_USE_EDNS0`.
+/// Resolver flag attaching an RFC 6891 OPT pseudo-record to queries.
 pub const RES_USE_EDNS0: u64 = 0x10_0000;
-/// `RES_SNGLKUP`.
+/// Resolver flag serializing parallel A and AAAA lookups.
 pub const RES_SNGLKUP: u64 = 0x20_0000;
-/// `RES_SNGLKUPREOP`.
+/// Resolver flag reopening a fresh socket between serialized A/AAAA queries.
 pub const RES_SNGLKUPREOP: u64 = 0x40_0000;
-/// `RES_USE_DNSSEC`.
+/// Resolver flag setting the DO bit to request DNSSEC records.
 pub const RES_USE_DNSSEC: u64 = 0x80_0000;
-/// `RES_NOTLDQUERY`.
+/// Resolver flag skipping bare top-level domain lookups during search.
 pub const RES_NOTLDQUERY: u64 = 0x100_0000;
-/// `RES_NORELOAD`.
+/// Resolver flag suppressing automatic reloads of `/etc/resolv.conf`.
 pub const RES_NORELOAD: u64 = 0x200_0000;
-/// `RES_TRUSTAD`.
+/// Resolver flag preserving the AD authenticated-data bit from replies.
 pub const RES_TRUSTAD: u64 = 0x400_0000;
-/// `RES_NOAAAA`.
+/// Resolver flag suppressing IPv6 AAAA queries for dual-stack workarounds.
 pub const RES_NOAAAA: u64 = 0x800_0000;
-/// `RES_DEFAULT`.
+/// Initial option bitmask enabled on a fresh resolver state.
 pub const RES_DEFAULT: u64 = RES_RECURSE | RES_DEFNAMES | RES_DNSRCH;
 
 /// `RES_TIMEOUT`.

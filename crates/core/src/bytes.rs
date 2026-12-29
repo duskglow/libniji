@@ -235,7 +235,7 @@ pub fn apply_move<T: Unit>(m: Move<'_, T>) -> usize {
     }
 }
 
-/// Fill `dst` with `v`.
+/// Write a repeated scalar element across every slot of a slice.
 pub fn fill<T: Unit>(dst: &mut [T], v: T) {
     T::fill_units(dst, v);
 }
@@ -452,7 +452,7 @@ pub fn span<T: Unit>(s: &[T], member: impl Fn(T) -> bool) -> usize {
 pub struct ByteSet([u64; 4]);
 
 impl ByteSet {
-    /// The set of the bytes of `set`.
+    /// Build a 256-bit lookup table marking every octet present in `set`.
     pub fn new(set: &[u8]) -> ByteSet {
         let mut bits = [0u64; 4];
         for &b in set {

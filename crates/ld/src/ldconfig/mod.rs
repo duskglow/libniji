@@ -202,7 +202,7 @@ pub struct Options<'a> {
     pub no_cache: bool,
     /// `-X`: no links.
     pub no_links: bool,
-    /// `-n`: only the operands.
+    /// Process explicitly named directories without consulting `ld.so.conf`.
     pub only_operands: bool,
     /// `-p`.
     pub print: bool,
@@ -352,6 +352,7 @@ pub struct Outcome {
 }
 
 /// The basename of argv[0] (argp's short program name, used in the `Try` line).
+// TIER(none; basename helper): extracts the basename of argv[0] for ldconfig diagnostics.
 fn short_name(argv0: &[u8]) -> &[u8] {
     argv0.rsplit(|&c| c == b'/').next().unwrap_or(argv0)
 }

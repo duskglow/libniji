@@ -313,19 +313,9 @@ pub(super) fn left_from_baseline(release: &Path, before: &std::collections::BTre
     Ok(before.iter().filter(|(p, id)| !p.starts_with('.') && now.get(*p) == Some(id)).map(|(p, _)| p.clone()).collect())
 }
 
-/// Step 1 of `run_so`: the product crate as a static archive in `product`, its math names
-/// localized, its copies bound to the internal entries (D-X.15), weakened (D-X.14) into `out`.
-/// Returns the archive as rustc built it (input of the shared object), the weakening counts and
-/// the internal-copies report.
-/// `rustflags` (measurement builds only, e.g. `-Ctarget-cpu=x86-64-v3`) applies to every
-/// crate of the product build, after the product flags that every build gets (64-byte function
-/// alignment, D-4.33); the products themselves are built with `None`. `profile`: the
-/// test paths pass `Profile::for_tests()`; every measurement build (`rustflags` or not) passes
-/// `Release`. The cargo output lands in `product/<profile>`, so profiles never share an archive.
-/// `layout`: as every product build, a measurement build is grouped from a trace of itself
-/// ([`Layout::Traced`], so timing measures the layout that ships); [`Layout::Ungrouped`] is used
-/// only where the build host cannot run the build's code, so its probes cannot be traced (the
-/// caller says so in its output).
+/// Step 1 of `run_so`: builds the product archive in `product/<profile>` (D-4.33), localizes math,
+/// binds internal copies (D-X.15), weakens interposable exports (D-X.14) into `out`, and returns
+/// `(raw_archive, weak_counts, copy_stats)`. Optional `rustflags` and `layout` serve measurement builds.
 pub fn build_archive(root: &Path, product: &Path, out: &Path, rustflags: Option<&str>, profile: Profile, layout: Layout) -> Result<(std::path::PathBuf, (usize, usize), crate::copies::Stats), String> {
     let _lock = lock_product_dir(product)?;
     build_archive_locked(root, product, out, rustflags, profile, layout)

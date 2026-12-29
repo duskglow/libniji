@@ -159,7 +159,7 @@ pub trait Objects: Permanent {
     /// The `len` bytes at `addr`: a name this module recorded, or a mapping [`Mapper::map`]
     /// returned.
     fn bytes_at(&self, addr: usize, len: usize) -> &'static [u8];
-    /// The charmap at `addr`, an address [`charmap`] recorded.
+    /// Dereference a previously registered static character-table handle.
     fn charmap_at(&self, addr: usize) -> &'static Charmap;
     /// The `len` table entries at `addr`: a spill chunk this module leaked and recorded.
     fn slots_at(&self, addr: usize, len: usize) -> &'static [Slot];
@@ -486,6 +486,7 @@ fn index_add(objs: &impl Objects, t: usize, n: usize) {
 
 #[cold]
 #[inline(never)]
+// TIER(global_locale::index_add): cold hash-index build/insert once object count reaches INDEXED_AT.
 fn index_add_cold(objs: &impl Objects, t: usize, n: usize) {
     let first = if n.saturating_add(1) == INDEXED_AT { 0 } else { n };
     for i in first..=n {
@@ -529,7 +530,6 @@ pub fn last_failure() -> Errno {
 }
 
 niji_kernel::phase! { startup(locale);
-    /// The view of the `"C"` locale, as a static for [`view`].
     static C: LocaleView = LocaleView::c();
 }
 
@@ -651,7 +651,7 @@ pub fn global_handle() -> usize {
     GLOBAL.load(Acquire)
 }
 
-/// The global locale.
+/// Return a static reference to the active process-wide locale snapshot.
 pub fn global(objs: &impl Objects) -> &'static Locale {
     get(objs, global_handle())
 }
@@ -1254,12 +1254,14 @@ fn query_entry_raw(cat: Option<Cat>, expected: Option<usize>) -> Option<(usize, 
 }
 
 /// The cached answer to `setlocale(cat, NULL)` for the current global locale, without the lock.
+// TIER(global_locale::setlocale): lock-free query cache for setlocale(cat, NULL).
 fn query_cached(objs: &impl Objects, cat: Option<Cat>) -> Option<&'static [u8]> {
     let (addr, len) = query_entry_raw(cat, None)?;
     Some(objs.bytes_at(addr, len))
 }
 
 /// [`query_cached`] for the global locale `handle` only: `None` once the global locale is another.
+// TIER(global_locale::setlocale): lock-free query cache checked against an expected global handle.
 fn query_cached_for(objs: &impl Objects, cat: Option<Cat>, handle: usize) -> Option<&'static [u8]> {
     let (addr, len) = query_entry_raw(cat, Some(handle))?;
     Some(objs.bytes_at(addr, len))

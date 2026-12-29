@@ -35,6 +35,7 @@ niji_kernel::phase! { startup(fork), zeroed;
     /// walking the list without the lock.
     static FIRST: AtomicUsize = AtomicUsize::new(0);
 }
+// MEMO(none; list tail): tail pointer of the registered atfork handler list paired with FIRST.
 static LAST: AtomicUsize = AtomicUsize::new(0);
 
 fn node(addr: usize) -> &'static [AtomicUsize] {

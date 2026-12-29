@@ -219,7 +219,6 @@ fn read_tree<'a>(scope: &'a conv::Scope<'_>, root: usize) -> KResult<CTree<'a>> 
     Ok(t)
 }
 
-/// The state's `flags`.
 fn flags(state: usize) -> u32 {
     u32::from_ne_bytes(int(field(state, S_FLAGS)).to_ne_bytes())
 }
@@ -369,7 +368,6 @@ pub fn usage(state: usize) {
     state_help(state, stdio::stderr(), ap::HELP_STD_USAGE);
 }
 
-/// `argp_error`'s text `msg` for `state`.
 fn error_text(state: usize, msg: &[u8]) {
     let fl = (state != 0).then(|| flags(state));
     if !legacy::reports(fl) {
@@ -492,7 +490,6 @@ struct Run<'t, 'a, 'id> {
 }
 
 impl Run<'_, '_, '_> {
-    /// The address of the argument `a`.
     fn arg_addr(&self, a: Arg) -> usize {
         match a {
             Arg::None => 0,

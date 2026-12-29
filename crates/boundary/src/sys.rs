@@ -221,17 +221,14 @@ pub(crate) fn read_point_raw(fd: Fd, buf: *mut c_void, n: usize) -> i64 {
     point4(nr::READ, f(fd), buf.raw(), z(n), 0)
 }
 
-/// `write(2)`, as [`read_point_raw`].
 pub(crate) fn write_point_raw(fd: Fd, buf: *const c_void, n: usize) -> i64 {
     point4(nr::WRITE, f(fd), buf.raw(), z(n), 0)
 }
 
-/// `pread64(2)`, as [`read_point_raw`].
 pub(crate) fn pread_point_raw(fd: Fd, buf: *mut c_void, n: usize, offset: i64) -> i64 {
     point4(nr::PREAD64, f(fd), buf.raw(), z(n), offset)
 }
 
-/// `pwrite64(2)`, as [`read_point_raw`].
 pub(crate) fn pwrite_point_raw(fd: Fd, buf: *const c_void, n: usize, offset: i64) -> i64 {
     point4(nr::PWRITE64, f(fd), buf.raw(), z(n), offset)
 }

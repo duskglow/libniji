@@ -309,7 +309,7 @@ pub fn digits_dots<'a>(name: KResult<&[u8]>, af: i32, mut p: DigitsDots<'_>, vie
 
 // ------------------------------------------------------------------------------ §15.4
 
-/// `if_nametoindex(name)`: the index, or 0 with `errno`.
+/// Resolve a network interface string to its kernel slot number, or 0 on error.
 pub fn nametoindex(name: KResult<&[u8]>) -> (u32, Option<Errno>) {
     match name.and_then(|n| iface::index_of(&CSys, n)) {
         Ok(i) => (i, None),
@@ -432,7 +432,7 @@ pub fn rth_len(head: KResult<[u8; 8]>) -> KResult<usize> {
     Ok(ip6opt::rth_space(0, n).max(8))
 }
 
-/// `inet6_rth_add(bp, addr)`.
+/// Append an IPv6 hop address to a routing extension header buffer.
 pub fn rth_add(bp: KResult<&mut [u8]>, a: Option<&[u8; 16]>) -> i32 {
     match (bp, a) {
         (Ok(b), Some(a)) => opt_int(ip6opt::rth_add(b, a).map(|()| 0)),
@@ -459,6 +459,7 @@ pub fn rth_reverse<'a>(len: KResult<usize>, input: impl FnOnce(usize) -> KResult
 }
 
 /// The first 8 bytes of a header, copied (so the view that gave them can end).
+// TIER(none; header reader): copies the 8-byte IPv6 extension header prefix, not a second path.
 pub fn head8(v: KResult<&[u8]>) -> KResult<[u8; 8]> {
     v?.get(..8).and_then(|s| s.try_into().ok()).ok_or(Errno::EINVAL)
 }

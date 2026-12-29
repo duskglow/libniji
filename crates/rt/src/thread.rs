@@ -55,19 +55,9 @@ pub const SLOT_INET_NTOA: usize = 7;
 pub const SLOT_ETHER_NTOA: usize = 8;
 /// The `struct ether_addr` `ether_aton` returns (§15.7): 6 bytes.
 pub const SLOT_ETHER_ATON: usize = 9;
-/// The thread's result area (D-C0.2): one word, the address of a table the library allocates on
-/// first use (the address and size of each kind's block, each block also allocated on first use)
-/// and frees, with the blocks, when the thread exits; so the kinds are not limited by the slots.
-/// The records the non-`_r` database functions return (§16.3, §16.5, §16.6, §17.3–17.6; D-17.3,
-/// D-16.2) and the mount-table functions (§13.13; D-13.15) (`struct passwd`, `struct group`,
-/// `struct spwd`, `struct sgrp`, `struct utmp`, the login name, `struct hostent`, `struct netent`,
-/// `struct servent`, `struct protoent`, `struct rpcent`, `struct aliasent`, `struct mntent`,
-/// `struct fstab`), and the texts of `ecvt`, `fcvt`, `qecvt`, `qfcvt`, `l64a`, `tmpnam(NULL)`,
-/// `inet_nsap_ntoa`, `rcmd`'s host name, `ttyname`, `ptsname`, `getttyent`, `getusershell` and
-/// the resolver's `p_*`/`sym_*`/`hostalias`/`loc_ntoa`.
-/// Byte 8 of this slot is the thread's regex scratch busy flag (D-14.12; `users::scratch_claim`
-/// in the boundary crate): a `regexec` claims it for its call, so a re-entrant one (a signal
-/// handler) never shares the thread's regex blocks.
+/// Per-thread result table slot (D-C0.2, D-13.15, D-16.2, D-17.3): word 0 points to a lazily
+/// allocated table backing non-`_r` database, mount, and formatting buffers (freed on thread exit).
+/// Byte 8 holds the `regexec` scratch busy flag preventing signal-handler aliasing (D-14.12).
 pub const SLOT_RECORDS: usize = 10;
 /// The bytes of [`SLOT_RECORDS`] the result table uses: the table's address (word 0).
 pub const RECORDS_AREA: usize = 8;
@@ -145,11 +135,11 @@ pub struct Thread {
     pub joining: AtomicUsize,
     /// The whole mapping: base (0 for the initial and adopted threads).
     pub map_base: AtomicUsize,
-    /// Length of the mapping.
+    /// Total byte span of the thread allocation including guard and TLS.
     pub map_len: AtomicUsize,
     /// The stack: lowest usable address.
     pub stack_lo: AtomicUsize,
-    /// Size of the stack.
+    /// Usable call-stack byte capacity excluding the guard region.
     pub stack_size: AtomicUsize,
     /// Guard bytes below the stack.
     pub guard: AtomicUsize,
@@ -280,7 +270,7 @@ pub struct Debug<'a> {
     pub desc_start: usize,
     /// The stack's lowest address's offset in a descriptor.
     pub desc_stack_lo: usize,
-    /// The stack size's offset in a descriptor.
+    /// Byte displacement of `stack_size` inside `Thread` for `libthread_db`.
     pub desc_stack_size: usize,
     /// The scheduling priority's offset in a descriptor (32 bits).
     pub desc_prio: usize,
@@ -327,11 +317,11 @@ impl<'a> Debug<'a> {
     }
 }
 
-/// The descriptor's size.
+/// Byte footprint of a per-thread `Thread` control block.
 pub const DESC_SIZE: usize = size_of::<Thread>();
 /// `__rseq_size`: the registered size (the original 32-byte area).
 pub const RSEQ_SIZE: u32 = 32;
-/// The rseq area's offset in the descriptor.
+/// Byte displacement of the kernel restartable-sequence struct in `Thread`.
 pub const RSEQ_IN_DESC: usize = core::mem::offset_of!(Thread, rseq);
 
 // The direct cancellation points (csys/src/machine/points.S) read the word at this offset from

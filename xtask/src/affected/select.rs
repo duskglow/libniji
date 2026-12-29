@@ -420,18 +420,9 @@ impl Selection {
         }
     }
 
-    /// The DIRECT tier: a change in module `name` of crate `krate` selects
-    /// * the unit tests of the crates holding the module and its one-hop users (modules that name it; not
-    ///   transitive, hubs and test-support modules included as users but see below),
-    /// * the test targets that name the module or one of those users (a user that is a hub or a test-only module,
-    ///   e.g. `selftest`, does not select its own namers: that would reach most of the workspace again),
-    /// * the targets and conformance programs carrying a spec section of the module or of a one-hop `posix/sNN`
-    ///   user (never section 0 by default, never "carries no section"),
-    /// * the targets carrying the spec section of a C entry (a `posix/sNN` definition) whose body names the module or
-    ///   a one-hop user that is not a hub, an entry hub or test support: the products tests reach a helper module this way.
-    ///
-    /// A module re-exported at its crate root cannot be followed by name and falls back to `wide`. Escalations to
-    /// FULL are decided before this (`classify`); the landing gate runs the full suite.
+    /// DIRECT tier for `krate::name`: selects unit tests of the module and its one-hop users, targets
+    /// naming them (excluding hub/test-support fan-out), and spec-section targets/conformance programs
+    /// reached directly or via `posix/sNN` C entries; root re-exports fall back to `wide`.
     pub(super) fn narrow_direct(&mut self, repo: &Repo, krate: &str, name: &str, file: &str) {
         self.narrow_direct_by(repo, krate, name, file, None);
     }

@@ -40,17 +40,9 @@ pub(crate) trait Policy {
     fn prefer(&self, mask: Option<(u32, u32)>, cand: &[i32], inc: &[i32]) -> bool;
 }
 
-/// POSIX XBD 9.1 (spec §14.9): consistent with the whole match being the longest of the
-/// leftmost matches, each subexpression, from left to right, matches the longest possible
-/// string, a null string being longer than no match; a repeated group reports its last
-/// iteration, and a group nested in a repetition whose last iteration did not take it reports
-/// -1 (regexec's rule 3).
-///
-/// Compared group by group in the order of the opening parentheses: a group that takes part
-/// beats one that does not; then the earlier start (the longest possible string for the earlier
-/// subexpressions leaves this one starting where they end); then the longer match. A group that
-/// is still open in both threads has the same end in every common future, so only its start is
-/// compared.
+/// POSIX XBD 9.1 leftmost-longest disambiguation policy (spec §14.9): compares groups left-to-right
+/// by participation, earlier start, then longer match (open groups compare start only); repeated
+/// groups keep their final iteration and untaken nested groups report -1.
 pub(crate) struct Posix;
 
 impl Policy for Posix {
