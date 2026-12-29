@@ -38,7 +38,7 @@ use crate::fast32::{self, Fast};
 use crate::fast64;
 use crate::status::{Flags, Rounding, Status};
 
-use super::{hankel_kernel, kernel, mirrored, E95, HANKEL};
+use super::{hankel_kernel, kernel, mirrored, table_kernel_pair_tier1, E95, HANKEL, SMALL};
 
 /// The largest order (and, for `n > x`, the largest number of steps) taken here.
 pub const MAX_STEPS: u64 = 4096;
@@ -57,13 +57,21 @@ const U_BACK: f64 = f64::from_bits(0x39c0_0000_0000_0000);
 /// π/2 rounded up, and the slack covering the `f64` roundings of the bounds' own sums.
 const PI_2_UP: f64 = core::f64::consts::FRAC_PI_2 * 1.000_001;
 const SLK: f64 = 1.001;
+const U53: f64 = f64::from_bits(0x3ca0_0000_0000_0000);
 const E20: f64 = f64::from_bits(0x3eb0_0000_0000_0000);
+const E56: f64 = f64::from_bits(0x3c70_0000_0000_0000);
+const E58: f64 = f64::from_bits(0x3c50_0000_0000_0000);
+const E68: f64 = f64::from_bits(0x3bb0_0000_0000_0000);
+const E70: f64 = f64::from_bits(0x3b90_0000_0000_0000);
+const E72: f64 = f64::from_bits(0x3b70_0000_0000_0000);
 const E100: f64 = f64::from_bits(0x39b0_0000_0000_0000);
 const E102: f64 = f64::from_bits(0x3990_0000_0000_0000);
 const E103: f64 = f64::from_bits(0x3980_0000_0000_0000);
 const E107: f64 = f64::from_bits(0x3940_0000_0000_0000);
 const E108: f64 = f64::from_bits(0x3930_0000_0000_0000);
 const E110: f64 = f64::from_bits(0x3910_0000_0000_0000);
+/// Largest order handled by the Tier-1 quick paths (`jn_tier1`/`yn_tier1`/`jnf_f64`/`ynf_f64`).
+const QUICK_MAX_N: u64 = 256;
 const P400: f64 = f64::from_bits(0x58f0_0000_0000_0000);
 const P500: f64 = f64::from_bits(0x5f30_0000_0000_0000);
 const M500: f64 = f64::from_bits(0x20b0_0000_0000_0000);
@@ -81,17 +89,35 @@ struct Fwd {
     jb: f64,
 }
 
+/// `r · ck` where `ck = 2*k` (`k <= 4096`, <= 13 sig bits) and `(rh, rl) = dd::split(r.hi)`:
+/// `rh*ck` and `rl*ck` are both exact, avoiding all Dekker splits in recurrence loops.
+#[inline(always)]
+fn mul_int_presplit(r: Dd, rh: f64, rl: f64, ck: f64) -> Dd {
+    let p = r.hi * ck;
+    dd::fast_two_sum(p, ((rh * ck - p) + rl * ck) + r.lo * ck)
+}
+
+/// `a / d` for a positive `f64` `d` in one division (`<= 2^-104` relative error).
+#[inline(always)]
+fn div_f64_dd(a: Dd, d: f64) -> Dd {
+    let inv = 1.0 / d;
+    let q1 = a.hi * inv;
+    let p = two_prod(q1, d);
+    dd::fast_two_sum(q1, (((a.hi - p.hi) - p.lo) + a.lo) * inv)
+}
+
 /// `f_m` from `(f_0, eps_0)`, `(f_1, eps_1)` (`m >= 1`, `r = 1/x`), or `None` past [`LIM`].
 fn forward(x: f64, r: Dd, f0: (Dd, f64), f1: (Dd, f64), m: u64) -> Option<Fwd> {
     let h = 0.5 * x;
     let jb = |t: f64| t.clamp(JFLOOR, 1.0);
+    let (rh, rl) = dd::split(r.hi);
     let mut t = h; // (x/2)^k/k! at k = 1
     let (mut a, mut b) = (f0.0, f1.0);
     let mut s = f0.1 + f1.1;
     // An error in f_1 is anchored at 0 (Jb = 1), one in f_0 at 1.
     let mut sj = f1.1 + f0.1 * jb(t);
     for k in 1..m {
-        let p = b.mul_f64((2 * k) as f64).mul(r);
+        let p = b.mul(mul_int_presplit(r, rh, rl, (2 * k) as f64));
         if !matches!(dd::abs(p.hi).partial_cmp(&LIM), Some(Ordering::Less | Ordering::Equal)) {
             return None;
         }
@@ -104,6 +130,29 @@ fn forward(x: f64, r: Dd, f0: (Dd, f64), f1: (Dd, f64), m: u64) -> Option<Fwd> {
         b = c;
     }
     Some(Fwd { f: b, s, sj, jb: jb(t) })
+}
+
+/// Single-recurrence forward step with direct triangle-inequality error bound (`m >= 1`).
+#[inline(always)]
+fn forward_direct(r: Dd, f0: (Dd, f64), f1: (Dd, f64), m: u64) -> Option<(Dd, f64)> {
+    let (rh, rl) = dd::split(r.hi);
+    let inv_x = r.hi;
+    let (mut a, mut b) = (f0.0, f1.0);
+    let (mut ea, mut eb) = (f0.1, f1.1);
+    for k in 1..m {
+        let fk = (2 * k) as f64;
+        let p = b.mul(mul_int_presplit(r, rh, rl, fk));
+        if !matches!(dd::abs(p.hi).partial_cmp(&LIM), Some(Ordering::Less | Ordering::Equal)) {
+            return None;
+        }
+        let c = p.sub(a);
+        let ec = ((fk * inv_x) * eb + ea + U_STEP * (dd::abs(p.hi) + dd::abs(c.hi))) * SLK;
+        a = b;
+        b = c;
+        ea = eb;
+        eb = ec;
+    }
+    Some((b, eb))
 }
 
 /// The Casoratian bound on `|f_m − f̃_m|` given `ym >= |Y_m|` (module doc).
@@ -140,9 +189,12 @@ fn tight(x: f64, wj: &Fwd, wy: &Fwd, ej: f64, ey: f64) -> (f64, f64) {
     (ej.min(k * wj.s), ey.min(k * wy.s))
 }
 
-/// `1/x` (within 2^-102).
+/// `1/x` in one division (within `2^-104` for `XMIN <= x <= XMAX`).
+#[inline(always)]
 fn recip(x: f64) -> Dd {
-    Dd::from(1.0).div(Dd::from(x))
+    let q1 = 1.0 / x;
+    let p = two_prod(q1, x);
+    dd::fast_two_sum(q1, ((1.0 - p.hi) - p.lo) * q1)
 }
 
 /// `[J0, J1, Y0, Y1]` at `x` with their bounds.
@@ -207,29 +259,30 @@ pub fn jn_kernel(n: u64, x: f64) -> Option<(Dd, f64, i32)> {
     Some((y, (dd::abs(q.hi) * ej + dd::abs(y.hi) * (rel + E102)) * SLK, e))
 }
 
-/// `v_n/v_m` as `(q, e, rel)` (`q·2^e`, relative bound `rel`) by the backward recurrence from
-/// `N` (module doc), `x < m + 1 <= n`.
-fn miller(x: f64, r: Dd, n: u64, m: u64) -> Option<(Dd, i32, f64)> {
+/// `v_n/v_m` as `(q, e, rel)` (`q·2^e`, relative bound `rel`) by Miller's backward recurrence
+/// stopping once truncation falls below `tol`, capped at `max_steps`.
+fn miller_loop(x: f64, r: Dd, n: u64, m: u64, tol: f64, max_steps: u64) -> Option<(Dd, i32, f64)> {
     let q = |j: u64| x / ((2 * j) as f64 - x);
     let span = (n - m) as f64;
     let (mut p, mut top, mut qj) = (1.0f64, n, q(n));
     loop {
         let qn = q(top + 1);
         p *= qj * qn;
-        if p * SLK * span <= E110 {
+        if p * SLK * span <= tol {
             break;
         }
         top += 1;
-        if top - m > MAX_STEPS {
+        if top - m > max_steps {
             return None;
         }
         qj = qn;
     }
+    let (rh, rl) = dd::split(r.hi);
     let (mut a, mut b) = (Dd::from(0.0), Dd::from(1.0)); // v_{k+1}, v_k at k = N
     let (mut scale, mut vn, mut sn) = (0i32, b, 0i32);
     let mut k = top;
     while k > m {
-        let c = b.mul_f64((2 * k) as f64).mul(r).sub(a);
+        let c = b.mul(mul_int_presplit(r, rh, rl, (2 * k) as f64)).sub(a);
         a = b;
         b = c;
         k -= 1;
@@ -247,8 +300,13 @@ fn miller(x: f64, r: Dd, n: u64, m: u64) -> Option<(Dd, i32, f64)> {
     Some((vn.div(b), sn - scale, rel))
 }
 
-/// `J_n(x)` for `x² <= n + 1` by the power series (module doc), as in [`jn_kernel`].
-fn series(n: u64, x: f64) -> (Dd, f64, i32) {
+/// Full-precision Miller backward recurrence (module doc), `x < m + 1 <= n`.
+fn miller(x: f64, r: Dd, n: u64, m: u64) -> Option<(Dd, i32, f64)> {
+    miller_loop(x, r, n, m, E110, MAX_STEPS)
+}
+
+/// `(x/2)^n / n!` as `(q, e)` (`q·2^e`) shared by [`series`] and [`series_tier1`].
+fn series_prefix(n: u64, x: f64) -> (Dd, i32) {
     let h = 0.5 * x;
     let he = expo(h);
     let hm = h * dd::pow2(-he);
@@ -265,11 +323,17 @@ fn series(n: u64, x: f64) -> (Dd, f64, i32) {
             e -= 500;
         }
     }
+    (num.div(den), e)
+}
+
+/// Evaluate `Σ_{k=0..=kk} (−z)^k / (k!·(n+1)_k)` using plain `f64` for `k >= dd_cut` and 1-div DD
+/// for `k < dd_cut`, returning `(s, kk)`.
+fn series_sum(n: u64, x: f64, tol: f64, dd_cut: u64) -> (Dd, u64) {
     let zf = x * x * 0.25;
     let (mut t, mut kk) = (1.0f64, 0u64);
     loop {
         let nt = t * zf / ((kk + 1) * (n + kk + 1)) as f64;
-        if nt < E108 {
+        if nt < tol {
             break;
         }
         t = nt;
@@ -277,13 +341,230 @@ fn series(n: u64, x: f64) -> (Dd, f64, i32) {
     }
     // z exact: kk >= 1 only when x² >= 2^-106.
     let z = two_prod(x, x).scale(0.25);
-    let mut s = Dd::from(1.0);
-    for k in (1..=kk).rev() {
-        s = Dd::from(1.0).sub(z.mul(s).div(Dd::from((k * (n + k)) as f64)));
+    let mut sf = 1.0f64;
+    let mut k = kk;
+    while k >= dd_cut {
+        sf = 1.0 - zf * sf / (k * (n + k)) as f64;
+        k -= 1;
     }
-    let y = num.div(den).mul(s);
+    let mut s = Dd::from(sf);
+    while k >= 1 {
+        s = Dd::from(1.0).sub(div_f64_dd(z.mul(s), (k * (n + k)) as f64));
+        k -= 1;
+    }
+    (s, kk)
+}
+
+/// `J_n(x)` for `x² <= n + 1` by the power series (module doc), as in [`jn_kernel`].
+fn series(n: u64, x: f64) -> (Dd, f64, i32) {
+    let (pref, e) = series_prefix(n, x);
+    let (s, kk) = series_sum(n, x, E108, 14);
+    let y = pref.mul(s);
     let rel = (2 * n + 3) as f64 * E103 + (kk as f64 * E100 + E107) * 1.34;
     (y, dd::abs(y.hi) * rel * SLK, e)
+}
+
+/// Tier-1 quick power series for `jn` (`x² <= n + 1`, `n <= QUICK_MAX_N`): evaluates `k >= 8` in
+/// plain `f64` (`|t_8| <= 2^-31.3`) and `k = 1..7` in 1-div DD (`rel <= 2^-68`).
+// TIER(special::jn_accurate): Tier-1 quick series for jn; cbench_libm jn
+fn series_tier1(n: u64, x: f64) -> (Dd, f64, i32) {
+    let (pref, e) = series_prefix(n, x);
+    let (s, _) = series_sum(n, x, E72, 8);
+    let y = pref.mul(s);
+    let rel = (2 * n + 4) as f64 * E103 + E68;
+    (y, dd::abs(y.hi) * rel * SLK, e)
+}
+
+/// Tier-1 quick `jn(m, ax)` (`m >= 2`): skips `Y0/Y1` and the second recurrence using
+/// [`table_kernel_pair_tier1`] + [`forward_direct`], [`series_tier1`], or quick Miller.
+// TIER(special::jn_accurate): Tier-1 single-recurrence quick jn; cbench_libm jn
+fn jn_tier1(m: u64, ax: f64, neg: bool, mode: Rounding) -> Option<(f64, Status)> {
+    if m > QUICK_MAX_N {
+        return None;
+    }
+    let (y, eps, e) = if ax * ax <= (m + 1) as f64 {
+        series_tier1(m, ax)
+    } else if (SMALL..HANKEL).contains(&ax) {
+        let [j0, j1] = table_kernel_pair_tier1(0, ax);
+        let r = recip(ax);
+        if (m as f64) <= ax {
+            let (f, ef) = forward_direct(r, j0, j1, m)?;
+            (f, ef, 0)
+        } else {
+            // RANGE: ax < m <= QUICK_MAX_N here.
+            let base_m = ax as u64;
+            let (jm, ejm) = forward_direct(r, j0, j1, base_m)?;
+            let (q, e, rel) = miller_loop(ax, r, m, base_m, E70, QUICK_MAX_N)?;
+            let y = jm.mul(q);
+            (y, (dd::abs(q.hi) * ejm + dd::abs(y.hi) * (rel + E102)) * SLK, e)
+        }
+    } else {
+        return None;
+    };
+    near64(if neg { y.neg() } else { y }, eps, e, mode)
+}
+
+/// Tier-1 quick `yn(m, x)` (`m >= 2`, `2^-5 <= x < 32`): skips `J0/J1` and the second recurrence
+/// using [`table_kernel_pair_tier1`] + [`forward_direct`].
+// TIER(special::yn_accurate): Tier-1 single-recurrence quick yn; cbench_libm yn
+fn yn_tier1(m: u64, x: f64, flip: bool, mode: Rounding) -> Option<(f64, Status)> {
+    if m > QUICK_MAX_N || !(SMALL..HANKEL).contains(&x) {
+        return None;
+    }
+    let [y0, y1] = table_kernel_pair_tier1(2, x);
+    let r = recip(x);
+    let (y, eps) = forward_direct(r, y0, y1, m)?;
+    near64(if flip { y.neg() } else { y }, eps, 0, mode)
+}
+
+/// Plain-`f64` value `v ± eps` rounded to normal `float` in `mode`, or `None`.
+#[inline(always)]
+fn near32_f64(v: f64, eps: f64, mode: Rounding) -> Option<(f32, Status)> {
+    let av = dd::abs(v);
+    if eps.partial_cmp(&av) != Some(Ordering::Less)
+        || !(f64::from(f32::MIN_POSITIVE)..=f64::from(f32::MAX)).contains(&av)
+    {
+        return None;
+    }
+    let inv_ulp = f64::from_bits(0x8320_0000_0000_0000u64.wrapping_sub(av.to_bits() & 0x7ff0_0000_0000_0000));
+    let d = eps * inv_ulp;
+    if d.partial_cmp(&67_108_864.0) != Some(Ordering::Less) {
+        return None;
+    }
+    // RANGE: 0 <= d < 2^26 (NaN and larger returned above).
+    let r = fast32::round(v, d as u64 + 2, mode)?;
+    Some((r, Status::flags(Flags::INEXACT).hw(Flags::INEXACT)))
+}
+
+/// Plain-`f64` forward recurrence with triangle-inequality error bound for `jnf_f64`/`ynf_f64`.
+#[inline(always)]
+fn forward_f64(inv_x: f64, f0: (f64, f64), f1: (f64, f64), m: u64) -> Option<(f64, f64)> {
+    let (mut a, mut b) = (f0.0, f1.0);
+    let (mut ea, mut eb) = (f0.1, f1.1);
+    for k in 1..m {
+        let ck = (2 * k) as f64 * inv_x;
+        let p = b * ck;
+        let c = p - a;
+        if !(-1e300..1e300).contains(&c) {
+            return None;
+        }
+        let ec = (ck * eb + ea + 4.0 * U53 * (dd::abs(p) + dd::abs(c))) * (1.0 + 16.0 * U53);
+        a = b;
+        b = c;
+        ea = eb;
+        eb = ec;
+    }
+    Some((b, eb))
+}
+
+/// Plain-`f64` series for `jnf_f64` (`xd² <= m + 1`, `m <= 60`).
+fn jnf_series_f64(m: u64, ax: f32, xd: f64) -> Option<(f64, f64)> {
+    let eb = (ax.to_bits() >> 23) as i32;
+    if m > 60 || m * u64::from((128 - eb).max(0) as u32) > 900 {
+        return None;
+    }
+    let h = 0.5 * xd;
+    let mut pref = 1.0f64;
+    for k in 1..=m {
+        pref = pref * h / k as f64;
+    }
+    let zf = xd * xd * 0.25;
+    let (mut t, mut kk) = (1.0f64, 0u64);
+    loop {
+        let nt = t * zf / ((kk + 1) * (m + kk + 1)) as f64;
+        if nt < E56 {
+            break;
+        }
+        t = nt;
+        kk += 1;
+    }
+    let mut s = 1.0f64;
+    for k in (1..=kk).rev() {
+        s = 1.0 - zf * s / (k * (m + k)) as f64;
+    }
+    let v = pref * s;
+    let e = dd::abs(v) * ((2 * m + 4 * kk + 12) as f64 * U53) + dd::abs(pref) * (2.0 * E56);
+    Some((v, e))
+}
+
+/// Plain-`f64` Miller backward recurrence for `jnf_f64` (`xd < m <= QUICK_MAX_N`).
+fn jnf_miller_f64(m: u64, ax: f32, xd: f64) -> Option<(f64, f64)> {
+    // RANGE: xd < m <= QUICK_MAX_N here.
+    let base_m = xd as u64;
+    let [j0, j1] = fast32::bessel_core_pair(0, ax)?;
+    let inv_x = 1.0 / xd;
+    let (jm, ejm) = forward_f64(inv_x, j0, j1, base_m)?;
+    let q = |j: u64| xd / ((2 * j) as f64 - xd);
+    let span = (m - base_m) as f64;
+    let (mut p, mut top, mut qj) = (1.0f64, m, q(m));
+    loop {
+        let qn = q(top + 1);
+        p *= qj * qn;
+        if p * SLK * span <= E58 {
+            break;
+        }
+        top += 1;
+        if top - base_m > QUICK_MAX_N {
+            return None;
+        }
+        qj = qn;
+    }
+    let (mut va, mut vb, mut scale, mut vn, mut sn) = (0.0f64, 1.0f64, 0i32, 1.0f64, 0i32);
+    let mut k = top;
+    while k > base_m {
+        let vc = vb * ((2 * k) as f64 * inv_x) - va;
+        va = vb;
+        vb = vc;
+        k -= 1;
+        if dd::abs(vb) > P400 {
+            va *= M500;
+            vb *= M500;
+            scale += 500;
+        }
+        if k == m {
+            vn = vb;
+            sn = scale;
+        }
+    }
+    if sn - scale < -200 {
+        return None;
+    }
+    let qv = (vn / vb) * dd::pow2(sn - scale);
+    let y = jm * qv;
+    let rel = 1.05 * (span * (top + 1 - base_m) as f64 * 4.0 * U53 + span * p * SLK) + 2.0 * U53;
+    Some((y, (dd::abs(qv) * ejm + dd::abs(y) * (rel + 2.0 * U53)) * 1.02))
+}
+
+/// Plain-`f64` Ziv first tier for `jnf(m, x)` (`m >= 2`, normal `x`): series, forward, or Miller
+/// on [`fast32::bessel_core_pair`], falling back to `Dd` [`jn_kernel`] on `None`.
+// TIER(special::jn_accurate): plain-f64 first tier for jnf; cbench_libm jnf
+fn jnf_f64(m: u64, x: f32, neg: bool, mode: Rounding) -> Option<(f32, Status)> {
+    if m > QUICK_MAX_N {
+        return None;
+    }
+    let ax = x.abs();
+    let xd = f64::from(ax);
+    let (val, eps) = if xd * xd <= (m + 1) as f64 {
+        jnf_series_f64(m, ax, xd)?
+    } else if (m as f64) <= xd {
+        let [j0, j1] = fast32::bessel_core_pair(0, ax)?;
+        forward_f64(1.0 / xd, j0, j1, m)?
+    } else {
+        jnf_miller_f64(m, ax, xd)?
+    };
+    near32_f64(if neg { -val } else { val }, eps, mode)
+}
+
+/// Plain-`f64` Ziv first tier for `ynf(m, x)` (`m >= 2`, normal positive `x`): forward recurrence
+/// on [`fast32::bessel_core_pair`], falling back to `Dd` [`yn_kernel`] on `None`.
+// TIER(special::yn_accurate): plain-f64 first tier for ynf; cbench_libm ynf
+fn ynf_f64(m: u64, x: f32, flip: bool, mode: Rounding) -> Option<(f32, Status)> {
+    if m > QUICK_MAX_N {
+        return None;
+    }
+    let [y0, y1] = fast32::bessel_core_pair(2, x)?;
+    let (val, eps) = forward_f64(1.0 / f64::from(x), y0, y1, m)?;
+    near32_f64(if flip { -val } else { val }, eps, mode)
 }
 
 /// `(y ± eps)·2^e` correctly rounded to `double` in `mode`, or `None`: the rounding test.
@@ -346,8 +627,11 @@ pub fn jn(n: i32, x: f64, mode: Rounding) -> Option<(f64, Status)> {
             if !(XMIN..=XMAX).contains(&ax) {
                 return None;
             }
-            let (y, eps, e) = jn_kernel(m, ax)?;
             let neg = flip != (m % 2 == 1 && x < 0.0);
+            if let Some(res) = jn_tier1(m, ax, neg, mode) {
+                return Some(res);
+            }
+            let (y, eps, e) = jn_kernel(m, ax)?;
             near64(if neg { y.neg() } else { y }, eps, e, mode)
         }
     }
@@ -367,13 +651,16 @@ pub fn yn(n: i32, x: f64, mode: Rounding) -> Option<(f64, Status)> {
             if !(XMIN..=XMAX).contains(&x) {
                 return None;
             }
+            if let Some(res) = yn_tier1(m, x, flip, mode) {
+                return Some(res);
+            }
             let (y, eps) = yn_kernel(m, x)?;
             near64(if flip { y.neg() } else { y }, eps, 0, mode)
         }
     }
 }
 
-/// `jnf(n, x)` through the `double` kernels, or `None` (zero, subnormal and non-finite `x`).
+/// `jnf(n, x)` through the plain-`f64` quick tier, falling back to `Dd` [`jn_kernel`], or `None`.
 /// (`special::jn` sends orders 0 and ±1 this refuses to `j0f` and `j1f`, for their large band.)
 pub fn jnf(n: i32, x: f32, mode: Rounding) -> Option<(f32, Status)> {
     if !x.is_normal() {
@@ -384,15 +671,18 @@ pub fn jnf(n: i32, x: f32, mode: Rounding) -> Option<(f32, Status)> {
         0 => fast32::eval(Fast::J0, x, mode),
         1 => fast32::eval(Fast::J1, if flip { -x } else { x }, mode),
         _ => {
-            let (y, eps, e) = jn_kernel(m, f64::from(x.abs()))?;
             let neg = flip != (m % 2 == 1 && x < 0.0);
+            if let Some(res) = jnf_f64(m, x, neg, mode) {
+                return Some(res);
+            }
+            let (y, eps, e) = jn_kernel(m, f64::from(x.abs()))?;
             near32(if neg { y.neg() } else { y }, eps, e, mode)
         }
     }
 }
 
-/// `ynf(n, x)` through the `double` kernels, or `None`. (`special::yn` sends orders 0 and ±1
-/// this refuses to `y0f` and `y1f`.)
+/// `ynf(n, x)` through the plain-`f64` quick tier, falling back to `Dd` [`yn_kernel`], or `None`.
+/// (`special::yn` sends orders 0 and ±1 this refuses to `y0f` and `y1f`.)
 pub fn ynf(n: i32, x: f32, mode: Rounding) -> Option<(f32, Status)> {
     if !x.is_normal() || x.is_sign_negative() {
         return None;
@@ -403,6 +693,9 @@ pub fn ynf(n: i32, x: f32, mode: Rounding) -> Option<(f32, Status)> {
         1 if flip => fast32::eval(Fast::Y1, x, mirrored(mode)).map(|(v, st)| (-v, st)),
         1 => fast32::eval(Fast::Y1, x, mode),
         _ => {
+            if let Some(res) = ynf_f64(m, x, flip, mode) {
+                return Some(res);
+            }
             let (y, eps) = yn_kernel(m, f64::from(x))?;
             near32(if flip { y.neg() } else { y }, eps, 0, mode)
         }

@@ -166,11 +166,69 @@ fn cpow_decline_rates() {
 
 #[test]
 fn cpow_tiers_decline_exact_parts() {
+    // Clauses: s10_5_c_0, s10_0_f_0.
     // (3 + 4i)^1.5 = 2 + 11i and (3 + 4i)^2 = −7 + 24i: exact, so the route decides them.
     for (c, d) in [(1.5, 0.0), (2.0, 0.0), (0.5, 0.0)] {
         for mode in MODES {
             assert_eq!(cpow(3.0, 4.0, c, d, mode), None, "{c} {mode:?}");
             assert_eq!(cpowf(3.0, 4.0, c as f32, d as f32, mode), None, "{c} {mode:?}");
         }
+    }
+}
+
+#[test]
+fn cpowf_plain_f64_tier_and_cpow_quick_cover_cbench_domain() {
+    // Clauses: s10_5_c_0, s10_0_f_0. Verifies cpowf_f64 (plain-f64 tier) and cpow quick tier
+    // on the benchmark square [-3, 3]^2 with w = 1.5 + 0.25i across all 4 rounding modes.
+    let mut st = 0x1357_9bdf_2468_ace0u64;
+    let mut f32_quick_hits = 0usize;
+    let mut f64_hits = 0usize;
+    for _ in 0..200 {
+        let (x, y) = (uniform(&mut st, -3.0, 3.0), uniform(&mut st, -3.0, 3.0));
+        let (xf, yf) = (x as f32, y as f32);
+        for mode in MODES {
+            if let Some(r) = cpowf_f64(xf, yf, 1.5, 0.25, mode) {
+                if mode == Rounding::Nearest {
+                    f32_quick_hits += 1;
+                }
+                let w = cpow_route(xf, yf, 1.5, 0.25, mode);
+                assert_eq!((r.0 .0.to_bits(), r.0 .1.to_bits(), r.1), (w.0 .0.to_bits(), w.0 .1.to_bits(), w.1));
+            }
+            if let Some(r) = cpow(x, y, 1.5, 0.25, mode) {
+                if mode == Rounding::Nearest {
+                    f64_hits += 1;
+                }
+                let w = cpow_route(x, y, 1.5, 0.25, mode);
+                assert_eq!((r.0 .0.to_bits(), r.0 .1.to_bits(), r.1), (w.0 .0.to_bits(), w.0 .1.to_bits(), w.1));
+            }
+        }
+    }
+    assert!(f32_quick_hits >= 190 && f64_hits >= 195, "hits: f32_quick={f32_quick_hits}, f64={f64_hits}");
+}
+
+#[test]
+fn cpow_nearest_covers_cbench_operands_and_declines_exacts() {
+    // Clauses: s10_5_c_0, s10_0_f_0. Exercises cpow_nearest on the 256 cbench_libm operands
+    // ([-3, 3]^2, w = 1.5 + 0.25i) and verifies high hit rate, bit-exact match with cpow_route,
+    // and exact-part decline.
+    let mut r = 88_172_645_463_325_252u64;
+    let mut next = || {
+        r ^= r << 13;
+        r ^= r >> 7;
+        r ^= r << 17;
+        (r >> 11) as f64 / 9_007_199_254_740_992.0
+    };
+    let mut hits = 0usize;
+    for _ in 0..256 {
+        let (x, y) = (-3.0 + 6.0 * next(), -3.0 + 6.0 * next());
+        if let Some((a, b)) = cpow_nearest(x, y, 1.5, 0.25) {
+            hits += 1;
+            let w = cpow_route(x, y, 1.5, 0.25, Rounding::Nearest);
+            assert_eq!((a.to_bits(), b.to_bits()), (w.0 .0.to_bits(), w.0 .1.to_bits()), "cpow_nearest({x:e}, {y:e})");
+        }
+    }
+    assert!(hits >= 254, "cpow_nearest answered only {hits} of 256 cbench operands");
+    for (x, y, c, d) in [(3.0, 4.0, 1.5, 0.0), (3.0, 4.0, 2.0, 0.0), (1.0, 1.0, 2.0, 0.0)] {
+        assert_eq!(cpow_nearest(x, y, c, d), None, "cpow_nearest exact ({x}, {y})^({c}, {d}) must decline");
     }
 }

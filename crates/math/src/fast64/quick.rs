@@ -310,6 +310,25 @@ const RHO_T_SSE2: f64 = f64::from_bits(0x3c18_0000_0000_0000); // 1.5·2^-62
 const RHO_T_FMA: f64 = f64::from_bits(0x3bb8_0000_0000_0000); // 1.5·2^-68
 const RHO_FAM_T_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000); // 1.5·2^-61
 const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
+/// Two-sided rounding-test half-width for direct `exp2_tiered` (`3.0·2^-60` relative to `th`).
+///
+/// Error budget of `th + RN(yl ± e)` vs exact `Y = 2^x / 2^m = (th + tl + δ_T)·2^s` (`|s| <= 2^-8`,
+/// `|tl| <= 2^-53`, `|δ_T| <= 2^-105·th`), in units of `2^-62·th`:
+/// - `s·LN2L` dropped: `<= 0.418`;
+/// - 3 roundings of `pa`, `s²·pb + pa`, `s⁴·pc + ...` in `[0.5, 1)` (`0.5 ulp = 2^-54`) scaled by
+///   `|s| <= 2^-8`: `<= 3.000`, plus higher-order roundings, `E2_2..E2_6` coeff errors and degree-6
+///   truncation: `< 0.005`;
+/// - `p = RN(s·poly)` (`|p| < 2^-8`, `0.5 ulp <= 2^-62`): `<= 1.000`;
+/// - dropped `tl·(2^s − 1)` (`|2^s − 1| < 0.002712`): `<= 1.389` (`j <= 67`), `<= 0.961` (`j >= 68`);
+/// - `yl = $ma(th, p, tl)` and inner `yl ± e`:
+///   - `j <= 67` (`|th·p|, |yl|, |yl ± e| < 2^-8`, `0.5 ulp <= 2^-62`): `2.000 + 1.000` (SSE2),
+///     `1.000 + 1.000` (FMA) -> total `<= 8.812 = 2.203·2^-60·th` (SSE2), `1.953·2^-60·th` (FMA);
+///   - `j >= 68` (`th >= 2^(68/128) ≈ 1.445`, `|th·p|, |yl|, |yl ± e| < 2^-7`, `0.5 ulp <= 2^-61 <=
+///     1.384·2^-62·th`): `2.768 + 1.384` (SSE2), `1.384 + 1.384` (FMA) -> total `<= 9.536 =
+///     2.384·2^-60·th` (SSE2), `2.038·2^-60·th` (FMA).
+///
+/// `3.0·2^-60` covers both builds (including `RN(th·RHO_EXP2_Q)`) with > 25% margin.
+const RHO_EXP2_Q: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
 /// Direct Taylor coefficients `RN((ln 2)^k / k!)` for `k = 2..=6` (`exp2_tiered`).
 const E2_2: f64 = f64::from_bits(0x3fce_bfbd_ff82_c58f);
@@ -377,6 +396,23 @@ pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     let rh = $ma(kd, NL2, r1);
     let rl = $ma(kd, NL2, r1 - rh);
     Some(kernel::<false>(kb, rh, rl))
+}
+
+/// `e^x = (zh + zl)·sc` within `2^-67.5·|zh|·sc` in both builds (keeps `th·rh`'s low part via
+/// `kernel::<true>`), for `2^-60 <= |x| < 708`, else `None`.
+$(#[$a])*
+$(#[$i])*
+pub(crate) fn exp_parts_tight(x: f64) -> Option<(f64, f64, f64)> {
+    if (x.to_bits() & ABS).wrapping_sub(LO_BITS) >= SPAN {
+        return None;
+    }
+    let tt = $ma(x, INV, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, x);
+    let rh = $ma(kd, NL2, r1);
+    let rl = $ma(kd, NL2, r1 - rh);
+    Some(kernel::<true>(kb, rh, rl))
 }
 
 /// `e^x` rounded in the caller's direction (down, up or toward zero, read by nothing here: the
@@ -753,9 +789,31 @@ pub fn exp2_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(v) } else { None }
 }
 
-/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `2^s − 1` directly in `s = x − k/128`
-/// in parallel with `s·ln2`, testing unnormalized `(yh, yl)` directly; exact integers decline so
-/// no inexact flag is raised.
+/// Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`,
+/// degree-6 Taylor `p ≈ 2^s − 1` with `LN2H` folded into `pa`, and `yl = $ma(th, p, tl)`.
+$(#[$a])*
+$(#[$i])*
+fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
+    let tt = $ma(x, 128.0, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let s = $ma(kd, -1.0 / 128.0, x);
+    let s2 = s * s;
+    let s4 = s2 * s2;
+    let pa = $ma(s, E2_2, LN2H);
+    let pb = $ma(s, E2_4, E2_3);
+    let pc = $ma(s, E2_6, E2_5);
+    let p = s * $ma(s4, pc, $ma(s2, pb, pa));
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let yl = $ma(th, p, tl);
+    (th, yl, f64::from_bits((kb >> 7) << 52))
+}
+
+/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact
+/// `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `pa`), and tests `(th, yl)`
+/// directly via `th + (yl − e) == th + (yl + e)` with `e = th·RHO_EXP2_Q`; exact integers decline
+/// before arithmetic so no inexact flag is raised.
 $(#[$a])*
 $(#[$i])*
 pub fn exp2_tiered(x: f64) -> Option<f64> {
@@ -774,22 +832,11 @@ pub fn exp2_tiered(x: f64) -> Option<f64> {
             return None;
         }
     }
-    let tt = $ma(x, 128.0, SHIFT);
-    let kd = tt - SHIFT;
-    let kb = tt.to_bits().wrapping_sub(KBIAS);
-    let s = $ma(kd, -1.0 / 128.0, x);
-    let s2 = s * s;
-    let s4 = s2 * s2;
-    let pa = $ma(s, E2_3, E2_2);
-    let pb = $ma(s, E2_5, E2_4);
-    let q = $ma(s4, $ma(s2, E2_6, pb), s2 * pa);
-    let rh = s * LN2H;
-    let rl = $ma(s, LN2L, $lo(s, LN2H, rh));
-    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
-    let e = yh * $rho_ft;
-    let lo = yh + (yl - e);
-    if lo == yh + (yl + e) {
-        return Some(lo * f64::from_bits((kb >> 7) << 52));
+    let (th, yl, sc) = exp2_tiered_parts(x);
+    let e = th * RHO_EXP2_Q;
+    let lo = th + (yl - e);
+    if lo == th + (yl + e) {
+        return Some(lo * sc);
     }
     tier2_exp2(x)
 }
@@ -975,7 +1022,8 @@ pub mod fused {
     use super::{
         t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, E10_2, E10_3, E10_4, E10_5, E10_6, E2_2, E2_3,
         E2_4, E2_5, E2_6, HYP_BIG, INV, INV10, KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, MIN_NORMAL, NE0,
-        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_FAM_T_FMA, RHO_M1_T, RHO_T_FMA,
+        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_EXP2_Q, RHO_FAM_T_FMA, RHO_M1_T,
+        RHO_T_FMA,
         SHIFT, SINH_POLY, SMALL_M1, SPAN, SPAN10, SPAN2, SPAN_EXACT10, T3, T5, T7, T9, TANH_POLY, TANH_SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics

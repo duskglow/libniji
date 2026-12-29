@@ -38,11 +38,14 @@ mod inv_trig;
 mod trig;
 
 use bessel::bessel_eval;
-pub(crate) use bessel::bessel_large;
+pub(crate) use bessel::{bessel_core_pair, bessel_large};
 #[cfg(test)]
 pub(crate) use cexp::{cexp_core, CEXP_DELTA};
 pub use cexp::{cexpf, cexpf_nearest};
+pub(crate) use clog_csqrt::clog_core;
 pub use clog_csqrt::{clogf, clogf_nearest, csqrtf, csqrtf_nearest};
+pub(crate) use exp_log::exp_z;
+pub(crate) use trig::trig_core_f64;
 pub use csinh::{csinf, csinf_nearest, csinhf, csinhf_nearest};
 use erf::{erf_core, erf_refused, erfc_core, erfc_refused, ERFC_DELTA, ERF_DELTA};
 use exp_log::*;
@@ -181,7 +184,7 @@ const L_LO: f64 = f64::from_bits(0x3d0cf79abc9e3b3a);
 const C3: f64 = 1.0 / 6.0;
 const C4: f64 = 1.0 / 24.0;
 const C5: f64 = 1.0 / 120.0;
-const INV_L: f64 = f64::from_bits(0x40671547652b82fe); // RN(128 / ln 2)
+pub(crate) const INV_L: f64 = f64::from_bits(0x40671547652b82fe); // RN(128 / ln 2)
 const INV_M: f64 = f64::from_bits(0x407a934f0979a371); // RN(128 log2(10))
 const LN2: f64 = f64::from_bits(0x3fe62e42fefa39ef); // RN(ln 2)
 const INV_LN2: f64 = f64::from_bits(0x3ff71547652b82fe); // RN(1 / ln 2)

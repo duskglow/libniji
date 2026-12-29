@@ -1370,6 +1370,43 @@ pub fn cplx2<C: CPart>(z: Complex<C>, w: Complex<C>, unit: Unit, f: impl FnOnce(
     r
 }
 
+/// [`cplx2`] with an in-place attempt (as [`cplx_fast`]): in the default environment
+/// `in_place_fn` runs first and its parts are the result (raising inexact in hardware and nothing
+/// else where it answers); otherwise, and in every other mode, [`cplx2`] runs after the attempt's
+/// flags are settled (cold, out of line).
+#[inline(always)]
+pub fn cplx2_in_place<C: CPart>(
+    z: Complex<C>,
+    w: Complex<C>,
+    unit: Unit,
+    in_place_fn: impl FnOnce(C::V, C::V, C::V, C::V) -> Option<(C::V, C::V)>,
+    f: impl FnOnce(C::V, C::V, C::V, C::V, Rounding) -> ((C::V, C::V), Status),
+) -> Complex<C> {
+    let (saved, in_place) = peek();
+    if in_place {
+        let (z, w) = core::hint::black_box((z, w));
+        if let Some((re, im)) = in_place_fn(z.re.v(), z.im.v(), w.re.v(), w.im.v()) {
+            return Complex { re: C::of_v(re), im: C::of_v(im) };
+        }
+        return cplx2_in_place_cold(z, w, saved, unit, f);
+    }
+    cplx2(z, w, unit, f)
+}
+
+/// [`cplx2_in_place`]'s fallback after an attempt: MXCSR back to `saved`, then [`cplx2`].
+#[cold]
+#[inline(never)]
+fn cplx2_in_place_cold<C: CPart>(
+    z: Complex<C>,
+    w: Complex<C>,
+    saved: u32,
+    unit: Unit,
+    f: impl FnOnce(C::V, C::V, C::V, C::V, Rounding) -> ((C::V, C::V), Status),
+) -> Complex<C> {
+    fpu::settle(&CSys, saved, fpu::Flags(0), FAST_ATTEMPT_HW);
+    cplx2(z, w, unit, f)
+}
+
 /// A real function of a complex argument (`cabs`, `carg`), in [`elem`]'s environment.
 pub fn cplx_real<C: CPart, R: CVal + Denorm>(z: Complex<C>, unit: Unit, f: impl FnOnce(C::V, C::V, Rounding) -> (R, Status)) -> R::C {
     elem(z, unit, |z, m| f(z.re.v(), z.im.v(), m))

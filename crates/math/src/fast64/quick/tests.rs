@@ -442,3 +442,131 @@ fn expm1_matches_correctly_rounded() {
     }
     assert!(expm1_quick_parts(-f64::from_bits(NEG37_BITS - 1).abs()).is_some());
 }
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies direct `exp2_tiered` on `[-10, 10]`, exact integers,
+/// tiny normal values, and domain boundaries against 384-bit `cr2`.
+#[test]
+fn exp2_tiered_matches_correctly_rounded() {
+    let mut answered = 0usize;
+    for x in uniform(2000, 0x7a1b_2c3d_4e5f_6071, -10.0, 10.0) {
+        if let Some(v) = exp2_tiered(x) {
+            answered += 1;
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "exp2_tiered({x:e}) misrounded");
+        }
+    }
+    assert!(answered >= 1995, "exp2_tiered answered only {answered} of 2000");
+    for n in [-1020i32, -10, -1, 0, 1, 10, 1020] {
+        let x = f64::from(n);
+        if let Some(v) = exp2_tiered(x) {
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "exp2_tiered({n}) exact mismatch");
+        }
+    }
+    for x in [two(-61), -two(-61), two(-100), -two(-100)] {
+        assert_eq!(exp2_tiered(x).map(f64::to_bits), Some(1.0f64.to_bits()));
+    }
+}
+
+/// Bit-for-bit model of `fused::exp2_tiered_parts` using clean-room exact IEEE 754 FMA
+/// (`crate::fused::fma`), so the FMA build's bracketing is verified in `#![forbid(unsafe_code)]`.
+fn exp2_tiered_parts_fma(x: f64) -> (f64, f64, f64) {
+    let fma = |a: f64, b: f64, c: f64| crate::fused::fma(a, b, c, Rounding::Nearest).0;
+    let tt = fma(x, 128.0, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let s = fma(kd, -1.0 / 128.0, x);
+    let s2 = s * s;
+    let s4 = s2 * s2;
+    let pa = fma(s, E2_2, LN2H);
+    let pb = fma(s, E2_4, E2_3);
+    let pc = fma(s, E2_6, E2_5);
+    let p = s * fma(s4, pc, fma(s2, pb, pa));
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let yl = fma(th, p, tl);
+    (th, yl, f64::from_bits((kb >> 7) << 52))
+}
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_EXP2_Q` error budget and checks that
+/// `[th + RN(yl - e), th + RN(yl + e)] * 2^m` strictly brackets exact `2^x` (against `Mp`/`Real`)
+/// on the 4 counterexample inputs plus worst-case bin boundaries across all 128 bins (`j = 0..127`)
+/// in both SSE2 and FMA builds.
+#[test]
+fn exp2_tiered_brackets_exact_in_both_builds() {
+    // Recompute the formal bound in units of 2^-62·th for j <= 67 and j >= 68 in both builds.
+    let s_max = two(-8);
+    let e2s_m1 = (s_max * core::f64::consts::LN_2).exp() - 1.0;
+    let ln2l_u = dd::abs(LN2L) / two(-54);
+    let poly_and_p = ln2l_u + 3.0 + 0.005 + 1.0;
+    let tl_low = (two(-53) * e2s_m1) / two(-62);
+    let th68 = f64::from_bits(t::EXP2_J128[68][0]);
+    let tl_hi = tl_low / th68;
+    let half_ulp_hi = 2.0 / th68;
+    let sse2_bound = (poly_and_p + tl_low + 3.0).max(poly_and_p + tl_hi + 3.0 * half_ulp_hi) * two(-62);
+    let fma_bound = (poly_and_p + tl_low + 2.0).max(poly_and_p + tl_hi + 2.0 * half_ulp_hi) * two(-62);
+    assert!(sse2_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "SSE2 bound {sse2_bound:e} exceeds RHO_EXP2_Q");
+    assert!(fma_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "FMA bound {fma_bound:e} exceeds RHO_EXP2_Q");
+
+    let check = |x: f64| {
+        let exact = mp::exp(Mp::from_f64(x).mul(mp::ln2()));
+        let want = Real::exp2(x, Rounding::Nearest).0;
+        for (build, (th, yl, sc)) in [("SSE2", exp2_tiered_parts(x)), ("FMA", exp2_tiered_parts_fma(x))] {
+            let e = th * RHO_EXP2_Q;
+            let yl_lo = yl - e;
+            let yl_hi = yl + e;
+            let lower = Mp::from_f64(th).add(Mp::from_f64(yl_lo)).mul(Mp::from_f64(sc));
+            let upper = Mp::from_f64(th).add(Mp::from_f64(yl_hi)).mul(Mp::from_f64(sc));
+            assert!(
+                !lower.neg && lower.cmp_abs(exact).is_lt() && exact.cmp_abs(upper).is_lt(),
+                "{build} exp2_tiered bracket failed at x={x:e} ({:#x})",
+                x.to_bits()
+            );
+            let lo = th + yl_lo;
+            let hi = th + yl_hi;
+            if lo == hi {
+                assert_eq!(
+                    (lo * sc).to_bits(),
+                    want.to_bits(),
+                    "{build} exp2_tiered misrounded at x={x:e} ({:#x})",
+                    x.to_bits()
+                );
+            }
+        }
+        assert_eq!(
+            exp2_tiered(x).map(f64::to_bits),
+            Some(want.to_bits()),
+            "exp2_tiered({x:e} = {:#x}) mismatch",
+            x.to_bits()
+        );
+    };
+
+    // Worst-case inputs at j in {70, 71} (|th·p| >= 2^-8, |s| ≈ 2^-8) across SSE2 and FMA.
+    for bits in [
+        0x3fe1_a05c_286d_dfd5u64,
+        0x3fe1_a015_1d89_eed7,
+        0x3fe1_dfef_124b_101a,
+        0xbfdc_bf56_f13d_b4d4,
+    ] {
+        check(f64::from_bits(bits));
+    }
+
+    // Worst-case bin boundaries (|s| ≈ 2^-8) across all 128 bins j = 0..127 and signed exponents.
+    for base in [-500.0f64, -1.0, 0.0, 1.0, 500.0] {
+        for j in 0..128u8 {
+            let center = base + f64::from(j) / 128.0;
+            for edge in [center - 1.0 / 256.0, center + 1.0 / 256.0] {
+                let eb = edge.to_bits();
+                for cand in [
+                    f64::from_bits(eb - 2),
+                    f64::from_bits(eb - 1),
+                    edge,
+                    f64::from_bits(eb + 1),
+                    f64::from_bits(eb + 2),
+                ] {
+                    if (cand.to_bits() & ABS).wrapping_sub(LO_BITS) < SPAN2 && cand.fract() != 0.0 {
+                        check(cand);
+                    }
+                }
+            }
+        }
+    }
+}

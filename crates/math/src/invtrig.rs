@@ -96,32 +96,142 @@ const C3: f64 = -1.0 / 3.0;
 const C5: f64 = 1.0 / 5.0;
 const C7: f64 = -1.0 / 7.0;
 const C9: f64 = 1.0 / 9.0;
-/// `asin(t) = t + t·z·(C1 + z·(C2 + z·(C3 + z·(C4 + z·Q5(z)))))` on `z = t^2 in [0, 1/4]`:
-/// exact rational Taylor double-doubles for `1/6`, `3/40`, `5/112`, `35/1152`.
-const AS_C1H: f64 = f64::from_bits(0x3fc5_5555_5555_5555);
-const AS_C1L: f64 = f64::from_bits(0x3c65_5555_5555_5555);
-const AS_C2H: f64 = f64::from_bits(0x3fb3_3333_3333_3333);
-const AS_C2L: f64 = f64::from_bits(0x3c49_9999_9999_999a);
-const AS_C3H: f64 = f64::from_bits(0x3fa6_db6d_b6db_6db7);
-const AS_C3L: f64 = f64::from_bits(0xbc32_4924_9249_2492);
-const AS_C4H: f64 = f64::from_bits(0x3f9f_1c71_c71c_71c7);
-/// Degree-13 Chebyshev minimax fit to `(R(z) − C1 − C2·z − C3·z^2 − C4·z^3) / z^4` on `[0, 1/4]`:
-/// `max |z^5·(Q5(z) − exact)| < 2^-70.2` (evaluated in `double`: `< 2^-68.1`).
-const ASIN_Q5: [f64; 14] = [
-    f64::from_bits(0x3f96_e8ba_2e8b_a2e9),
-    f64::from_bits(0x3f91_c4ec_4ec4_ed47),
-    f64::from_bits(0x3f8c_9999_9997_a2bc),
-    f64::from_bits(0x3f87_a878_7940_81e9),
-    f64::from_bits(0x3f83_fde4_e412_56c7),
-    f64::from_bits(0x3f81_2ef8_eccc_3e3e),
-    f64::from_bits(0x3f7d_f2ec_731b_799e),
-    f64::from_bits(0x3f7a_739f_d204_1c7c),
-    f64::from_bits(0x3f77_17cb_9dc7_4f76),
-    f64::from_bits(0x3f77_e313_f016_293e),
-    f64::from_bits(0x3f59_56b9_19ec_0bc7),
-    f64::from_bits(0x3f8c_3f41_9361_67a5),
-    f64::from_bits(0xbf8d_4388_9d43_e849),
-    f64::from_bits(0x3f95_ccb2_c53c_bcf4),
+/// 33-interval degree-6 Chebyshev fit to `R(z) = (asin(sqrt z)/sqrt z − 1)/z` on `z in [0, 1/4]`,
+/// one 64-byte row `[c0h, c0l, c1, c2, c3, c4, c5, c6]` per bin `[j/128, (j+1)/128]` centered at
+/// `z_j = (j + 0.5)/128` (`j = 32` handles `z = 1/4`): `|z·(R(z) − P_j(z − z_j))| < 2^-64.8`.
+static ASIN_R32: [[u64; 8]; 33] = [
+    [
+        0x3fc55ef4a9b0ca30, 0x3c6716e36ef7692c, 0x3fb34a260d3e69d4, 0x3fa70a5d74f8fe50,
+        0x3f9f78c780a74a0f, 0x3f97426aecd0aadc, 0x3f921bc8fa1b4a24, 0x3f8d418e697c1e66,
+    ],
+    [
+        0x3fc57255f9c312ce, 0x3c64a7e16f6bbf81, 0x3fb37899edff22d5, 0x3fa769e1c3bdad86,
+        0x3fa01adc35b726e8, 0x3f97fafb130bfe5c, 0x3f92cf6138190e45, 0x3f8e9edbf292756f,
+    ],
+    [
+        0x3fc585e61df8cfc9, 0xbc47515520c45955, 0x3fb3a7cf1402cf94, 0x3fa7cba5a866d88d,
+        0x3fa07c452ad1228a, 0x3f98bab8cbac4d93, 0x3f938b62389869bd, 0x3f9007aa8314b198,
+    ],
+    [
+        0x3fc599a5d9dcc975, 0xbc52822a1175cf58, 0x3fb3d7ca10524de2, 0x3fa82fbb1d6a8af2,
+        0x3fa0e0bc0123904d, 0x3f9981fa78917d97, 0x3f9450429a71c271, 0x3f90ca1827b28c34,
+    ],
+    [
+        0x3fc5ad95f59d06ec, 0x3c6a3775a473726a, 0x3fb4088f989e6d23, 0x3fa89634d1a74509,
+        0x3fa1485f7d2d9a9f, 0x3f9a511b43053419, 0x3f951e8086ad75cd, 0x3f91975d67e4df31,
+    ],
+    [
+        0x3fc5c1b73e302d39, 0x3c230e9e04078b4d, 0x3fb43a2488b137fc, 0x3fa8ff2630f076eb,
+        0x3fa1b34fda239d91, 0x3f9b287b69cf5ba9, 0x3f95f6a23bdedbc3, 0x3f92702cd642490b,
+    ],
+    [
+        0x3fc5d60a857c587b, 0x3c5d5943f1be20d0, 0x3fb46c8de3f0cfc0, 0x3fa96aa36d150aab,
+        0x3fa221aedeeaa51b, 0x3f9c088094f3bec5, 0x3f96d936a4c91ebf, 0x3f9355461284f4fa,
+    ],
+    [
+        0x3fc5ea90a27f811f, 0x3c583a727131f44a, 0x3fb49fd0d6f4d585, 0x3fa9d8c18767d85b,
+        0x3fa2939ff46ef6a7, 0x3f9cf1962f8e993d, 0x3f97c6d5fb51ef88, 0x3f944776db8e41bb,
+    ],
+    [
+        0x3fc5ff4a71798030, 0x3c3e1191f7a106e3, 0x3fb4d3f2b92f6cfe, 0x3faa49965ad27198,
+        0x3fa309483d6f1f31, 0x3f9de42dc850a61c, 0x3f98c02278dfe265, 0x3f95479c3a619c63,
+    ],
+    [
+        0x3fc61438d417c6f1, 0x3c6b9c606129f5ce, 0x3fb508f90eaaf6c3, 0x3faabd38a67b5163,
+        0x3fa382ceafd7182d, 0x3f9ee0bf7926e656, 0x3f99c5c9155ed4ea, 0x3f9656a3c8981fcc,
+    ],
+    [
+        0x3fc6295cb1a2df0d, 0xbc5ede2d8124f130, 0x3fb53ee989ddb26c, 0x3fab33c01909291b,
+        0x3fa4005c2fc95ff8, 0x3f9fe7ca56a73fa3, 0x3f9ad88256446d9b, 0x3f97758d1514ff57,
+    ],
+    [
+        0x3fc63eb6f72dc9db, 0x3c4eb5c00a908691, 0x3fb575ca0d948d02, 0x3fabad455c8dbe2e,
+        0x3fa4821bac7662bf, 0x3fa07cea73f4a20d, 0x3f9bf9132f11f78b, 0x3f98a56b2a11a4c0,
+    ],
+    [
+        0x3fc6544897c756a3, 0xbc3de9d4a7f27e87, 0x3fb5ada0aef67609, 0x3fac29e223239631,
+        0x3fa5083a3ee54d05, 0x3fa10bb6d3c10ba2, 0x3f9d284df4f7f788, 0x3f99e76637f0cafe,
+    ],
+    [
+        0x3fc66a128cad8907, 0x3c2e57f81db8f051, 0x3fb5e673b7a1acb8, 0x3faca9b1344a8a95,
+        0x3fa592e74ad45e94, 0x3fa1a095c735d32b, 0x3f9e6713676b578a, 0x3f9b3cbd68ab00a5,
+    ],
+    [
+        0x3fc68015d5832a62, 0x3c5e3a08af21547f, 0x3fb62049a7e49002, 0x3fad2cce7b104b58,
+        0x3fa62254a1da1b02, 0x3fa23bd754d93a6b, 0x3f9fb653cfac7134, 0x3f9ca6c8e0164550,
+    ],
+    [
+        0x3fc696537887a263, 0x3c4f3f622a6451ef, 0x3fb65b293913972f, 0x3fadb3571512dae2,
+        0x3fa6b6b6a8f44b59, 0x3fa2ddd05ded252b, 0x3fa08b881cbb1a7e, 0x3f9e26fbedc783d8,
+    ],
+    [
+        0x3fc6accc82d134ef, 0x3c4b21be89ea41f2, 0x3fb697195ffe35f0, 0x3fae3d69626c2687,
+        0x3fa7504480b5b357, 0x3fa386daf580a96a, 0x3fa1452de3a3ec27, 0x3f9fbee775d95754,
+    ],
+    [
+        0x3fc6c3820889c527, 0x3c182ce3e4dba77a, 0x3fb6d4214f848e39, 0x3faecb2516971143,
+        0x3fa7ef383047adbb, 0x3fa43756be718244, 0x3fa208ae927f5143, 0x3fa0b81e4b40f762,
+    ],
+    [
+        0x3fc6da75252e3f5a, 0x3c331ef47dd65eff, 0x3fb712487b4ff445, 0x3faf5cab4a5f936e,
+        0x3fa893ced379a061, 0x3fa4efa950fc529c, 0x3fa2d6a80de0405d, 0x3fa19e67c88a3765,
+    ],
+    [
+        0x3fc6f1a6fbd0cdcb, 0xbc6bc32aac441e5f, 0x3fb751969ab06da3, 0x3faff21e8ef0fd25,
+        0x3fa93e48cc1d6e8b, 0x3fa5b03ea88a7557, 0x3fa3afc3a545ff1f, 0x3fa2934d7ee9d3a6,
+    ],
+    [
+        0x3fc70918b75dfe65, 0xbc5cec54acb7a52d, 0x3fb79213aba17bf7, 0x3fb045d1810b7a8b,
+        0x3fa9eee9f6f5ca9c, 0x3fa679899a7da617, 0x3fa494b703901ff2, 0x3fa397e1a96fc240,
+    ],
+    [
+        0x3fc720cb8ae501ed, 0xbc611acb06f5c87c, 0x3fb7d3c7f5f8aee6, 0x3fb094af31e3be8c,
+        0x3faaa5f9e481977e, 0x3fa74c0456cd4c32, 0x3fa5864535ac7d27, 0x3fa4ad4d63c3fc73,
+    ],
+    [
+        0x3fc738c0b1e32fbc, 0x3c41a45f9a33c14d, 0x3fb816bc0ec0a6f9, 0x3fb0e5bc16870edd,
+        0x3fab63c415f67d69, 0x3fa82830f35ede77, 0x3fa6853fc9c846af, 0x3fa5d4d2cf39b834,
+    ],
+    [
+        0x3fc750f97092fbea, 0xbc5057c77870ea34, 0x3fb85af8dbc365a5, 0x3fb1390cd4392eb6,
+        0x3fac28983ec48029, 0x3fa90e9a031af5f7, 0x3fa79288098f9604, 0x3fa70fcf71288411,
+    ],
+    [
+        0x3fc76977143e90af, 0xbc6f8224ba1eeef9, 0x3fb8a0879746fcf1, 0x3fb18eb705faedc8,
+        0x3facf4ca8b04db5d, 0x3fa9ffd339db8521, 0x3fa8af1052519a6c, 0x3fa85fbed122b37f,
+    ],
+    [
+        0x3fc7823af3963f05, 0xbc6567bb2f38f2f8, 0x3fb8e771d3ffec66, 0x3fb1e6d14a64688d,
+        0x3fadc8b3eb3fc254, 0x3faafc7a1e6da008, 0x3fa9dbdd8e336af3, 0x3fa9c63d5e75530a,
+    ],
+    [
+        0x3fc79b466f0afdf6, 0x3c5c50c8c28ce641, 0x3fb92fc1813cb8ff, 0x3fb24173526b2e40,
+        0x3faea4b265fef81f, 0x3fac0536cc02b583, 0x3fab1a08d1fa2c0d, 0x3fab450ba54fdec3,
+    ],
+    [
+        0x3fc7b49af12d33b4, 0xbc6d572b8f274025, 0x3fb97980ef4e9375, 0x3fb29eb5f1267218,
+        0x3faf89296faea5f5, 0x3fad1abcc4927948, 0x3fac6ac1235ff41e, 0x3facde11dd058b4c,
+    ],
+    [
+        0x3fc7ce39ef10078d, 0xbc6a8defceacd039, 0x3fb9c4bad4332c0a, 0x3fb2feb32ca5044e,
+        0x3fb03b4124ad4222, 0x3fae3dcbd5d88e4b, 0x3fadcf4d6c5f651e, 0x3fae9363da142794,
+    ],
+    [
+        0x3fc7e824e8b1802b, 0xbc53ee767b1e6a7d, 0x3fba117a50842540, 0x3fb361864fea8e64,
+        0x3fb0b6963371bd73, 0x3faf6f3112c7d1d8, 0x3faf490ea06a3bc6, 0x3fb033a2b801a7f7,
+    ],
+    [
+        0x3fc8025d6967b609, 0xbc50b500722e7dea, 0x3fba5fcaf4b0f0b4, 0x3fb3c74bfe2b79a1,
+        0x3fb136ceeeacbcfb, 0x3fb057e3f1c0d1f2, 0x3fb06cc10c8cae15, 0x3fb12e17a86457d0,
+    ],
+    [
+        0x3fc81ce50853671f, 0x3c6e849d43e500e4, 0x3fbaafb8c6884313, 0x3fb430224761037a,
+        0x3fb1bc29ed1b5348, 0x3fb1003d970d37fe, 0x3fb141221849df48, 0x3fb23a6a3c99ac72,
+    ],
+    [
+        0x3fc837bd68d83e22, 0x3c5e38e73014c04f, 0x3fbb01504716b6ae, 0x3fb49c28be51576e,
+        0x3fb246e992262256, 0x3fb1b1234d5b7446, 0x3fb22289905805b6, 0x3fb35a141dfd0c43,
+    ],
 ];
 /// `bits(0.5)`: split between the direct polynomial and the half-angle form of `asin`/`acos`.
 const HALF_BITS: u64 = 0x3fe0_0000_0000_0000;
@@ -241,6 +351,24 @@ fn sqrt_rem(s: f64, g: f64) -> f64 {
     (g - sh * sh) - (s - sh) * (s + sh)
 }
 
+/// `rem / s` within `2^-67·(2s)` for `s = RN(sqrt g)` without FMA using `RECIP_2S` + 1 Newton step.
+#[inline(always)]
+fn asin_s2l(s: f64, rem: f64) -> f64 {
+    let sb = s.to_bits();
+    let idx = usize::try_from((sb >> 46) & 63).unwrap_or(0);
+    let r0 = f64::from_bits(RECIP_2S[idx].wrapping_sub(sb & (0x7ff << 52)));
+    let s2 = 2.0 * s;
+    (2.0 * rem) * (r0 * (-s2 * r0 + 2.0))
+}
+
+/// `1 / dm` for `dm in [1, 2)` within `2^-14` relative without FMA (`RECIP_2S` + 1 Newton step).
+#[inline(always)]
+fn rcp_unit_sse2(dm: f64) -> f64 {
+    let idx = usize::try_from((dm.to_bits() >> 46) & 63).unwrap_or(0);
+    let r0 = f64::from_bits(RECIP_2S[idx].wrapping_sub(1022u64 << 52));
+    r0 * (2.0 - dm * r0)
+}
+
 /// `h·rh` as an exact pair for `rh` with at most 26 significant bits (a [`RECIP`] high part):
 /// `h = hh + hl` by a mask (`hh` 27 bits, `hl` at most 26), both partial products exact; `hh·rh − p`
 /// is exact (within `2^-26 |p|` of each other on a common grid) and the last sum is the exact,
@@ -296,7 +424,10 @@ fn done(y: Dd, sign: u64) -> Option<f64> {
 // root residual `g − s^2`, `$rrem` the reciprocal residual `1 − th·a`, `$a` the build's
 // attributes, `$i` the helpers' inlining.
 macro_rules! kernels {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $small:path, $short:path, $ma:path, $srem:path, $rrem:path) => {
+    (
+        $(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $small:path, $short:path, $ma:path,
+        $srem:path, $rrem:path, $s2l:path, $rcp1:path
+    ) => {
         /// The quick phase (D-10.69): `tab[j] + sg·atan v` for the same arguments as
         /// [`atan_unit`], with no division: `1 + c t = (1 + c^2)(1 + g)`, `g = c (h + tl) R`,
         /// so `v = (h + tl)·R·(1 + s)`, `s = −g + g^2 (1 − g)(1 + g^2 + g^4)` (the series of
@@ -408,49 +539,33 @@ macro_rules! kernels {
             }
         }
 
-        /// `z·R(z)` as a double-double for `z = zh + zl in [0, 1/4]`, where
-        /// `asin(t) = t·(1 + z·R(z))` with `z = t^2`: parallel evaluation of `C1·z + C2·z^2 + C3·z^3`
-        /// in double-double alongside the 4-level Estrin tail `z^4·(C4 + z·Q5(z))` (within `2^-64.7`
-        /// absolute in both builds, all intermediates normal for `zh >= 2^-120`).
+        /// `z·R(z)` as an unnormalized pair for `z = zh + zl in [0, 1/4]` using the 33-row
+        /// degree-6 table [`ASIN_R32`] (3-level Estrin, `< 2^-64.8` error in both builds).
         $(#[$a])* $(#[$i])*
         fn asin_poly(zh: f64, zl: f64) -> Dd {
-            let z2 = $prod(zh, zh);
-            let z3 = $prod(z2.hi, zh);
-            let z4 = z2.hi * z2.hi;
-            let z8 = z4 * z4;
-            let q = &ASIN_Q5;
-            let p0 = $ma(zh, q[1], q[0]);
-            let p1 = $ma(zh, q[3], q[2]);
-            let p2 = $ma(zh, q[5], q[4]);
-            let p3 = $ma(zh, q[7], q[6]);
-            let p4 = $ma(zh, q[9], q[8]);
-            let p5 = $ma(zh, q[11], q[10]);
-            let p6 = $ma(zh, q[13], q[12]);
-            let q0 = $ma(z2.hi, p1, p0);
-            let q1 = $ma(z2.hi, p3, p2);
-            let q2 = $ma(z2.hi, p5, p4);
-            let r0 = $ma(z4, q1, q0);
-            let r1 = $ma(z4, p6, q2);
-            let q5 = $ma(z8, r1, r0);
-            let t4 = $ma(z4, $ma(zh, q5, AS_C4H), (2.0 * z2.hi * z2.lo) * AS_C4H);
-            let t1 = $prod(zh, AS_C1H);
-            let t1_lo = $ma(zh, AS_C1L, t1.lo);
-            let t2 = $prod(z2.hi, AS_C2H);
-            let t2_lo = $ma(z2.hi, AS_C2L, $ma(z2.lo, AS_C2H, t2.lo));
-            let z3_lo = $ma(z2.lo, zh, z3.lo);
-            let t3 = $prod(z3.hi, AS_C3H);
-            let t3_lo = $ma(z3.hi, AS_C3L, $ma(z3_lo, AS_C3H, t3.lo));
-            let s12 = fast_two_sum(t1.hi, t2.hi);
-            let s123 = fast_two_sum(s12.hi, t3.hi);
-            let dr = zl * $ma(zh, $ma(zh, $ma(zh, 4.0 * AS_C4H, 3.0 * AS_C3H), 2.0 * AS_C2H), AS_C1H);
-            let low = ((s12.lo + s123.lo) + ((t1_lo + t2_lo) + (t3_lo + dr))) + t4;
-            fast_two_sum(s123.hi, low)
+            const LOW45: u64 = (1u64 << 45) - 1;
+            const BIT44: u64 = 1u64 << 44;
+            let sb = (1.0 + zh).to_bits();
+            let idx = usize::try_from((sb >> 45) & 63).unwrap_or(0).min(32);
+            let z0 = f64::from_bits((sb & !LOW45) | BIT44) - 1.0;
+            let r = &ASIN_R32[idx];
+            let u = zh - z0;
+            let u2 = u * u;
+            let u4 = u2 * u2;
+            let p0 = $ma(u, f64::from_bits(r[3]), f64::from_bits(r[2]));
+            let p1 = $ma(u, f64::from_bits(r[5]), f64::from_bits(r[4]));
+            let p2 = $ma(u, f64::from_bits(r[7]), f64::from_bits(r[6]));
+            let q = $ma(u4, p2, $ma(u2, p1, p0));
+            let rl = $ma(u, q, f64::from_bits(r[1]));
+            let c0 = f64::from_bits(r[0]);
+            let yh = $prod(zh, c0);
+            let dz = $ma(zh, f64::from_bits(r[2]), c0);
+            Dd { hi: yh.hi, lo: yh.lo + $ma(zh, rl, zl * dz) }
         }
 
         /// Shared branchless core for `asin` and `acos` on `2^-60 <= a < 1`: returns
         /// `asin(a)` when `!large` (`a <= 1/2`) and `2·asin(sqrt((1 − a)/2))` when `large`
-        /// (`a > 1/2`), running `sqrtsd` + reciprocal refinement in parallel with one `asin_poly`
-        /// call and zero data-dependent branches.
+        /// (`a > 1/2`), running `sqrtsd` + reciprocal refinement in parallel with [`asin_poly`].
         $(#[$a])* $(#[$i])*
         fn asin_core(a: f64, large: bool, sqrt: impl Fn(f64) -> f64) -> (f64, f64) {
             let g = (1.0 - a) * 0.5;
@@ -459,12 +574,8 @@ macro_rules! kernels {
             let (zh, zl) = if large { (g, 0.0) } else { (za.hi, za.lo) };
             let y = asin_poly(zh, zl);
             let rem = $srem(s, g);
-            let sb = s.to_bits();
-            let idx = usize::try_from((sb >> 46) & 63).unwrap_or(0);
-            let r0 = f64::from_bits(RECIP_2S[idx].wrapping_sub(sb & (0x7ff << 52)));
             let s2 = 2.0 * s;
-            let r = r0 * $ma(-s2, r0, 2.0);
-            let s2l = (2.0 * rem) * r;
+            let s2l = $s2l(s, rem);
             let (t, tl) = if large { (s2, s2l) } else { (a, 0.0) };
             let p = $prod(t, y.hi);
             let uh = t + p.hi;
@@ -472,8 +583,9 @@ macro_rules! kernels {
             (uh, ul)
         }
 
-        /// Direct quick phase of `asin(a)` for `2^-60 <= a < 1` (within `2^-63.7` relative).
+        /// Direct quick phase of `asin(a)` for `2^-60 <= a < 1` (within `2^-64.0` relative).
         $(#[$a])* $(#[$i])*
+        // TIER(trig::asin): division-free quick phase; cbench_libm asin
         fn asin_quick(a: f64, sqrt: impl Fn(f64) -> f64) -> Dd {
             let large = a.to_bits() > HALF_BITS;
             let (uh, ul) = asin_core(a, large, sqrt);
@@ -485,8 +597,9 @@ macro_rules! kernels {
             }
         }
 
-        /// Direct quick phase of `acos(±a)` for `2^-60 <= a < 1` (within `2^-64.7` relative).
+        /// Direct quick phase of `acos(±a)` for `2^-60 <= a < 1` (within `2^-64.9` relative).
         $(#[$a])* $(#[$i])*
+        // TIER(trig::acos): division-free quick phase; cbench_libm acos
         fn acos_quick(a: f64, neg: bool, sqrt: impl Fn(f64) -> f64) -> Dd {
             let large = a.to_bits() > HALF_BITS;
             let (uh, ul) = asin_core(a, large, sqrt);
@@ -511,6 +624,7 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         #[doc(hidden)]
         $(#[$a])* #[inline]
+        // TIER(trig::asin): test entry for quick phase alone; cbench_libm asin
         pub fn asin_quick_only(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
             let bits = x.to_bits();
             let ab = bits & !SIGN;
@@ -527,6 +641,7 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         #[doc(hidden)]
         $(#[$a])* #[inline]
+        // TIER(trig::acos): test entry for quick phase alone; cbench_libm acos
         pub fn acos_quick_only(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
             let bits = x.to_bits();
             let ab = bits & !SIGN;
@@ -539,6 +654,7 @@ macro_rules! kernels {
         /// Cold tier 2 of [`asin_nearest`] (double-double `atan` reduction), out of line so the
         /// division-free quick phase keeps its registers.
         $(#[$a])* #[cold] #[inline(never)]
+        // TIER(trig::asin): tier-2 double-double atan fallback on quick miss; cbench_libm asin
         fn asin_tier2(a: f64, bits: u64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
             let (m1, m2) = (two_sum(1.0, -a), two_sum(1.0, a));
             let p = $prod(m1.hi, m2.hi);
@@ -555,6 +671,7 @@ macro_rules! kernels {
 
         /// Cold tier 2 of [`acos_nearest`] (double-double `atan` reduction), out of line.
         $(#[$a])* #[cold] #[inline(never)]
+        // TIER(trig::acos): tier-2 double-double atan fallback on quick miss; cbench_libm acos
         fn acos_tier2(a: f64, bits: u64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
             let w = sqrt_dd(div_dd(two_sum(1.0, -a), two_sum(1.0, a)), sqrt);
             let neg = bits & SIGN != 0;
@@ -615,6 +732,52 @@ macro_rules! kernels {
         pub(crate) fn atan2_abs(y: f64, x: f64) -> Option<Dd> {
             let (th, tl, tab, sg) = atan2_reduce(y, x)?;
             Some(atan_unit(th, tl, tab, sg))
+        }
+
+        /// `atan2(|y|, x)` via direct `(n − c·d)/(d + c·n)` reduction with one division
+        /// (`1 / den.hi`), within `min(2^-64·|y|, 2^-71 + 2^-102·|y|)` absolute, for `cpow`.
+        $(#[$a])* $(#[$i])*
+        pub(crate) fn atan2_abs_1div(y: f64, x: f64) -> Option<Dd> {
+            let (yb, xb) = (y.to_bits(), x.to_bits());
+            let (ayb, axb) = (yb & !SIGN, xb & !SIGN);
+            let win = pow2_bits(-400)..pow2_bits(400);
+            if !(win.contains(&ayb) && win.contains(&axb)) {
+                return None;
+            }
+            let swap = ayb > axb;
+            let (nb, db) = if swap { (axb, ayb) } else { (ayb, axb) };
+            if nb + (60 << 52) < db {
+                return None;
+            }
+            let (n, d) = (f64::from_bits(nb), f64::from_bits(db));
+            let ed = db & (0x7ff << 52);
+            let dm = f64::from_bits((db ^ ed) | (1023 << 52));
+            let nm = f64::from_bits(nb.wrapping_sub(ed).wrapping_add(1023 << 52));
+            let (jf, j) = index(nm * $rcp1(dm));
+            let c = jf * (1.0 / 64.0);
+            let p = $small(c, d);
+            let s0 = two_sum(n, -p.hi);
+            let num = two_sum(s0.hi, s0.lo - p.lo);
+            let q = $small(c, n);
+            let d1 = fast_two_sum(d, q.hi);
+            let den = fast_two_sum(d1.hi, d1.lo + q.lo);
+            let inv_d = 1.0 / den.hi;
+            let q1 = num.hi * inv_d;
+            let pq = $prod(q1, den.hi);
+            let rem = (((num.hi - pq.hi) - pq.lo) + num.lo) - q1 * den.lo;
+            let q2 = rem * inv_d;
+            let z = q1 * q1;
+            let z2 = z * z;
+            let poly = (q1 * z) * $ma(z2, $ma(z, C9, C7), $ma(z, C5, C3));
+            let (tab, sg): (&'static Table, f64) = match (swap, xb & SIGN != 0) {
+                (false, false) => (&t::ATAN_J64, 1.0),
+                (true, false) => (&HALF_MINUS, -1.0),
+                (false, true) => (&PI_MINUS, -1.0),
+                (true, true) => (&HALF_PLUS, 1.0),
+            };
+            let a = tab[j];
+            let s = fast_two_sum(f64::from_bits(a[0]), sg * q1);
+            Some(fast_two_sum(s.hi, s.lo + (f64::from_bits(a[1]) + sg * (q2 + poly))))
         }
 
         /// The reduction shared by [`atan2_nearest`] and [`atan2_abs`]: `atan2(|y|, x)` =
@@ -767,7 +930,7 @@ macro_rules! kernels {
     };
 }
 
-kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short, ma, sqrt_rem, recip_rem);
+kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short, ma, sqrt_rem, recip_rem, asin_s2l, rcp_unit_sse2);
 
 // The first root of `hypot_rounded` and `hypot_tiny` is `O::sqrt` ([`HwOps`]: within `2^-50`
 // relative; the boundary's `sqrtsd` in the default environment is correctly rounded, within
@@ -854,11 +1017,14 @@ pub mod fused {
     use super::{HYPOT_GAP, INF_BITS, M60_FIELD, ZIV_HYPOT};
     use super::{hypot_finish, hypot_tiny, parts, sq_cmp, HwOps, Rounding, Status, MANT};
     use super::{
-        ASIN_Q5, AS_C1H, AS_C1L, AS_C2H, AS_C2L, AS_C3H, AS_C3L, AS_C4H, C3, C5, C7, C9, EPS_HYPOT, HALF_BITS,
-        HALF_HI, HALF_LO, HALF_MINUS, HALF_PLUS, PI_HI, PI_LO, PI_MINUS, RECIP, RECIP_2S, SIGN, TWO_M60,
+        ASIN_R32, C3, C5, C7, C9, EPS_HYPOT, HALF_BITS, HALF_HI, HALF_LO, HALF_MINUS, HALF_PLUS, PI_HI, PI_LO,
+        PI_MINUS, RECIP, SIGN, TWO_M60,
     };
-    // ARCH(x86_64): the scalar FMA intrinsics
-    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
+    // ARCH(x86_64): the scalar FMA and SSE reciprocal intrinsics
+    use core::arch::x86_64::{
+        _mm_cvtsd_f64, _mm_cvtsd_ss, _mm_cvtss_sd, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_rcp_ss, _mm_set_sd,
+        _mm_setzero_ps,
+    };
 
     /// `a·b + c` in one rounding.
     #[target_feature(enable = "fma")]
@@ -881,5 +1047,26 @@ pub mod fused {
         _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(th), _mm_set_sd(a), _mm_set_sd(1.0)))
     }
 
-    kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma, ma, sqrt_rem, recip_rem);
+    /// `rem / s` within `2^-76·(2s)` for `s = RN(sqrt g)` using `rcpss` + 1 Newton FMA (no GPR crossing).
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn asin_s2l_fma(s: f64, rem: f64) -> f64 {
+        let ss = _mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(s));
+        let r0 = _mm_cvtsd_f64(_mm_cvtss_sd(_mm_set_sd(0.0), _mm_rcp_ss(ss)));
+        let r1 = r0 * _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(s), _mm_set_sd(r0), _mm_set_sd(2.0)));
+        rem * r1
+    }
+
+    /// `1 / dm` for `dm in [1, 2)` within `1.5·2^-12` relative via `rcpss`.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn rcp_unit_fma(dm: f64) -> f64 {
+        let ds = _mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(dm));
+        _mm_cvtsd_f64(_mm_cvtss_sd(_mm_set_sd(0.0), _mm_rcp_ss(ds)))
+    }
+
+    kernels!(
+        #[target_feature(enable = "fma")]; #[inline];
+        dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma, ma, sqrt_rem, recip_rem, asin_s2l_fma, rcp_unit_fma
+    );
 }

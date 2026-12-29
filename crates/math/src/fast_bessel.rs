@@ -78,7 +78,9 @@ const J1_HALF: f64 = f64::from_bits(0x0020_0000_0000_0000);
 /// 2^-1068: an absolute floor on the series' bound, above the dozen absolute roundings
 /// (`2^-1075` each) of results below `2^-1022` and the underflow of `|y|·2^-90` itself.
 const FLOOR: f64 = f64::from_bits(0x0000_0000_0000_0040);
-/// 2^-74, 2^-90, 2^-95, 2^-104.
+/// 2^-48, 2^-69, 2^-74, 2^-90, 2^-95, 2^-104.
+const E48: f64 = f64::from_bits(0x3cf0_0000_0000_0000);
+const E69: f64 = f64::from_bits(0x3ba0_0000_0000_0000);
 const E74: f64 = f64::from_bits(0x3b50_0000_0000_0000);
 const E90: f64 = f64::from_bits(0x3a50_0000_0000_0000);
 const E95: f64 = f64::from_bits(0x3a00_0000_0000_0000);
@@ -103,6 +105,14 @@ const M: usize = t::BESSEL_T_DD;
 const D: usize = t::BESSEL_T_DEG;
 const W: usize = M + D + 2;
 
+/// Exact product `a·b` reusing pre-split `(bh, bl)` of `b`.
+#[inline(always)]
+fn prod_presplit(a: f64, b: f64, bh: f64, bl: f64) -> Dd {
+    let p = a * b;
+    let (ah, al) = dd::split(a);
+    Dd { hi: p, lo: (((ah * bh - p) + ah * bl) + al * bh) + al * bl }
+}
+
 /// The Taylor row `row` at `t` (layout and order in the module doc).
 #[inline(always)]
 fn taylor(row: &[u64; W], t: f64) -> Dd {
@@ -111,14 +121,83 @@ fn taylor(row: &[u64; W], t: f64) -> Dd {
     for k in (M..D).rev() {
         r = r * t + c(k + M);
     }
+    let (th, tl) = dd::split(t);
     let (mut sh, mut sl) = (r, 0.0);
     for k in (0..M).rev() {
-        let p = two_prod(sh, t);
+        let p = prod_presplit(sh, t, th, tl);
         let h = two_sum(c(2 * k), p.hi);
         sl = h.lo + (c(2 * k + 1) + (p.lo + sl * t));
         sh = h.hi;
     }
     fast_two_sum(sh, sl)
+}
+
+/// Precomputed powers and splits of `t` shared by [`table_kernel_pair_tier1`].
+struct TPows {
+    t: f64,
+    th: f64,
+    tl: f64,
+    t2: Dd,
+    t2h: f64,
+    t2l: f64,
+    t3: Dd,
+    t3h: f64,
+    t3l: f64,
+    t4: f64,
+    t8: f64,
+}
+
+/// Tier-1 quick Taylor evaluation of a `BESSEL_T` row: 3 parallel pre-split DD products (`k = 1..3`)
+/// plus plain-`f64` 4-level Estrin for `k = 4..18`, returning `(y, proved_eps)`.
+// TIER(special::jn/yn_accurate): 3-prod parallel DD + f64 Estrin Taylor row; cbench_libm jn/yn
+#[inline(always)]
+fn taylor_tier1(row: &[u64; W], p: &TPows) -> (Dd, f64) {
+    let c = |k: usize| f64::from_bits(row[k]);
+    let t = p.t;
+    let t2h = p.t2.hi;
+    let p4_7 = (c(8) + c(10) * t) + t2h * (c(12) + c(14) * t);
+    let p8_11 = (c(16) + c(17) * t) + t2h * (c(18) + c(19) * t);
+    let p12_15 = (c(20) + c(21) * t) + t2h * (c(22) + c(23) * t);
+    let p16_18 = (c(24) + c(25) * t) + t2h * c(26);
+    let tail = (p4_7 + p.t4 * p8_11) + p.t8 * (p12_15 + p.t4 * p16_18);
+    let q1 = prod_presplit(c(2), t, p.th, p.tl);
+    let q2 = prod_presplit(c(4), t2h, p.t2h, p.t2l);
+    let q3 = prod_presplit(c(6), p.t3.hi, p.t3h, p.t3l);
+    let s01 = two_sum(c(0), q1.hi);
+    let s23 = two_sum(q2.hi, q3.hi);
+    let sh = two_sum(s01.hi, s23.hi);
+    let t4_tail = p.t4 * tail;
+    let lo = (sh.lo + s01.lo + s23.lo)
+        + (c(1) + q1.lo + c(3) * t)
+        + (q2.lo + c(4) * p.t2.lo + c(5) * t2h)
+        + (q3.lo + c(6) * p.t3.lo + c(7) * p.t3.hi)
+        + (t4_tail + c(9) * p.t4);
+    let y = two_sum(sh.hi, lo);
+    let eps = c(W - 1)
+        + E48 * (dd::abs(c(8) * p.t4) + dd::abs(c(10) * p.t4 * t) + dd::abs(t4_tail))
+        + E69 * p.t4
+        + E90 * (dd::abs(y.hi) + dd::abs(c(0)) + dd::abs(c(2) * t));
+    (y, eps)
+}
+
+/// Paired `(J0, J1)` (`base_f = 0`) or `(Y0, Y1)` (`base_f = 2`) for `2^-5 <= x < 32` via
+/// [`taylor_tier1`], sharing slot lookup and powers/splits of `t`.
+// TIER(special::jn/yn_accurate): Tier-1 quick table pair for jn/yn; cbench_libm jn/yn
+#[inline(always)]
+pub(crate) fn table_kernel_pair_tier1(base_f: usize, x: f64) -> [(Dd, f64); 2] {
+    let b = x.to_bits();
+    let i = usize::try_from((b >> 48).wrapping_sub(0x3fa0)).unwrap_or(usize::MAX);
+    let c = f64::from_bits((b & 0xffff_0000_0000_0000) | 1 << 47);
+    let t = x - c;
+    let (th, tl) = dd::split(t);
+    let t2 = two_prod(t, t);
+    let (t2h, t2l) = dd::split(t2.hi);
+    let t3p = prod_presplit(t2.hi, t, th, tl);
+    let t3 = fast_two_sum(t3p.hi, t3p.lo + t2.lo * t);
+    let (t3h, t3l) = dd::split(t3.hi);
+    let t4 = t2.hi * t2.hi;
+    let p = TPows { t, th, tl, t2, t2h, t2l, t3, t3h, t3l, t4, t8: t4 * t4 };
+    [taylor_tier1(&t::BESSEL_T[base_f][i], &p), taylor_tier1(&t::BESSEL_T[base_f + 1][i], &p)]
 }
 
 /// `f(x)` (`f`: 0 `J0`, 1 `J1`, 2 `Y0`, 3 `Y1`) for `2^-5 <= x < 32` as `(y, eps)`.

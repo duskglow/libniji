@@ -59,6 +59,7 @@ pub(super) fn clenshaw(u: Dd, c_dd: &[[u64; 2]], c_f64: &[u64]) -> Dd {
 }
 
 /// `sin(theta)` for `|theta| <= pi/4`, accurate to `< 2^-104` relative.
+// TIER(special::lgamma_accurate): x87 double-double reflection sine; cbench_libm lgammal
 #[inline]
 fn sin_small_dd(theta: Dd) -> Dd {
     let u = theta.sqr().neg();
@@ -66,6 +67,7 @@ fn sin_small_dd(theta: Dd) -> Dd {
 }
 
 /// `cos(theta)` for `|theta| <= pi/4`, accurate to `< 2^-104` absolute.
+// TIER(special::lgamma_accurate): x87 double-double reflection cosine; cbench_libm lgammal
 #[inline]
 fn cos_small_dd(theta: Dd) -> Dd {
     let u = theta.sqr().neg();

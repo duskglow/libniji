@@ -288,3 +288,26 @@ fn cexp_middle_tier_declines_next_to_a_boundary() {
     }
     assert_eq!(middle_round(on_double, eps, 3, Rounding::Nearest), Some(8.0), "a clear part is answered and scaled");
 }
+
+#[test]
+fn cexp_nearest_tier1_quick_covers_cbench_and_extremes() {
+    // Clauses: s10_5_c_0, s10_0_f_0. Tier-1 cexp_quick_nearest must answer nearly every operand in
+    // [-3, 3]^2 and match cexp_route bit for bit, while declining near-overflow/underflow cleanly.
+    let mut st = 0x243f_6a88_85a3_08d3u64;
+    let mut quick_hits = 0usize;
+    for _ in 0..500 {
+        let (x, y) = (uniform(&mut st, -3.0, 3.0), uniform(&mut st, -3.0, 3.0));
+        if let Some((a, b)) = cexp_quick_nearest(x, y) {
+            quick_hits += 1;
+            let w = cexp_route(x, y, Rounding::Nearest);
+            assert_eq!((a.to_bits(), b.to_bits()), (w.0 .0.to_bits(), w.0 .1.to_bits()));
+        }
+    }
+    assert!(quick_hits >= 480, "Tier-1 cexp_quick_nearest answered only {quick_hits} of 500");
+    for &(x, y) in &[(707.5, 1.0), (-707.5, 1.0), (-707.5, 1e-8), (0.0, 0.0), (1.5, -0.0)] {
+        if let Some((a, b)) = cexp_nearest(x, y) {
+            let w = cexp_route(x, y, Rounding::Nearest);
+            assert_eq!((a.to_bits(), b.to_bits()), (w.0 .0.to_bits(), w.0 .1.to_bits()));
+        }
+    }
+}

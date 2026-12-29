@@ -75,15 +75,34 @@ const WIDEN: f64 = f64::from_bits(0x3ff0_0000_0000_0010);
 /// `rho = 2^-62` and its multiplier for [`fast64::near`].
 const RHO: f64 = f64::from_bits(0x3c10_0000_0000_0000);
 const C_PART: f64 = f64::from_bits(0x3ff0_1040_0000_0000);
+/// Tier-1 quick `cexp` relative bounds: `2^-60` (SSE2) and `2^-61` (FMA), covering
+/// `exp_quick_parts` (`RHO_SSE2`/`RHO_FMA`) + `trig::quick::RHO` + product/rounding terms.
+const RHO_CEXP_SSE2: f64 = f64::from_bits(0x3c30_0000_0000_0000);
+const RHO_CEXP_FMA: f64 = f64::from_bits(0x3c20_0000_0000_0000);
+
+/// `a·b + c` in two roundings (SSE2 build).
+#[inline(always)]
+fn ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
+}
+
+/// `c − a·b` via exact product (SSE2 build).
+#[inline(always)]
+fn rem_prod_sse2(a: f64, b: f64, c: f64) -> f64 {
+    let p = dd::two_prod(a, b);
+    (c - p.hi) - p.lo
+}
 
 // The parts and the in-place entry in two builds (D-10.25, as `fast64` and `trig`): `$prod` is
-// Dekker's `two_prod` or one FMA, `$exp` and `$trig` the kernels' matching builds. Every product
-// is exact in both (the operands are normal and far from the subnormal range: `|E.hi| >= 2^-1`,
-// the trig values `>= 2^-31`), so both builds compute the same values and take the same
-// branches: the bounds above hold for either, and the results agree bit for bit.
+// Dekker's `two_prod` or one FMA, `$exp` and `$trig` the kernels' matching builds. Tier 1 runs
+// `exp_quick_parts` + `trig::quick::sincos_parts` with a two-sided rounding test and falls back
+// to cold Tier 2 (`parts` + `round` + `axis`) on a miss.
 // `#[inline(always)]` cannot be combined with `#[target_feature]`, hence `$i`.
 macro_rules! cexp_kernels {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path; $exp:path; $trig:path) => {
+    (
+        $(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $exp:path; $trig:path;
+        $exp_q:path; $trig_q:path; $rho_q:expr
+    ) => {
 /// The two parts unscaled with their bounds, `[(e^x·cos y, eps), (e^x·sin y, eps)]`, and the
 /// scale `m`, or `None` outside the tier's range.
 $(#[$a])*
@@ -111,6 +130,53 @@ fn parts(x: f64, y: f64) -> Option<([(Dd, f64); 2], i32)> {
     Some(([part(c, trig::eps(cs, c)), part(s, trig::eps(ss, s))], m))
 }
 
+/// One part of [`cexp_quick_nearest`]: product, two-sided rounding test, and exponent-bit scale.
+$(#[$a])*
+$(#[$i])*
+fn cexp_part(eh: f64, el: f64, th: f64, tl: f64, sc_exp: i32, sc_delta: u64) -> Option<f64> {
+    let q = $prod(eh, th);
+    let lo = q.lo + $ma(eh, tl, el * th);
+    let e = q.hi * $rho_q;
+    let v = q.hi + (lo - e);
+    if v != q.hi + (lo + e) {
+        return None;
+    }
+    let vb = v.to_bits();
+    let eb = ((vb >> 52) & 0x7ff) as i32 + sc_exp;
+    if !(2..=0x7fe).contains(&eb) {
+        return None;
+    }
+    Some(f64::from_bits(vb.wrapping_add(sc_delta)))
+}
+
+/// Tier-1 quick `cexp` to nearest: `exp_quick_parts` + `trig::quick::sincos_parts` with
+/// exponent-bit scaling so no out-of-range product can touch hardware overflow/underflow flags.
+$(#[$a])*
+$(#[$i])*
+// TIER(complex::cexp_route): Tier-1 quick exp+trig path; cbench_libm cexp
+fn cexp_quick_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
+    use $exp_q as eq;
+    use $trig_q as tq;
+    let (eh, el, sc) = eq::exp_quick_parts(x)?;
+    let ((sh, sl), (ch, cl)) = tq::sincos_parts(y)?;
+    let scb = sc.to_bits();
+    let sc_exp = ((scb >> 52) & 0x7ff) as i32 - 1023;
+    let sc_delta = scb.wrapping_sub(0x3ff0_0000_0000_0000);
+    Some((cexp_part(eh, el, ch, cl, sc_exp, sc_delta)?, cexp_part(eh, el, sh, sl, sc_exp, sc_delta)?))
+}
+
+/// Cold tier-2 fallback of [`cexp_nearest`] on a Tier-1 miss or axis operand.
+$(#[$a])*
+#[cold]
+#[inline(never)]
+// TIER(complex::cexp_route): tier-2 DD fallback on quick miss; cbench_libm cexp
+fn cexp_nearest_tier2(x: f64, y: f64) -> Option<(f64, f64)> {
+    let Some(([(re, er), (im, ei)], m)) = parts(x, y) else {
+        return axis(x, y);
+    };
+    Some((round(re, er, m, Rounding::Nearest)?, round(im, ei, m, Rounding::Nearest)?))
+}
+
 /// `cexp(x + iy)` to nearest for the boundary's in-place entry (see the module comment).
 ///
 /// # Safety
@@ -124,10 +190,10 @@ fn parts(x: f64, y: f64) -> Option<([(Dd, f64); 2], i32)> {
 $(#[$a])*
 $(#[$i])*
 pub fn cexp_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
-    let Some(([(re, er), (im, ei)], m)) = parts(x, y) else {
-        return axis(x, y);
-    };
-    Some((round(re, er, m, Rounding::Nearest)?, round(im, ei, m, Rounding::Nearest)?))
+    if let Some(v) = cexp_quick_nearest(x, y) {
+        return Some(v);
+    }
+    cexp_nearest_tier2(x, y)
 }
 
 /// `cexp(x ± 0i) = (e^x, ±0)` for the in-place entry (D-10.74; C Annex
@@ -149,17 +215,93 @@ fn axis(x: f64, y: f64) -> Option<(f64, f64)> {
     };
 }
 
-cexp_kernels!(; #[inline(always)]; dd::two_prod; fast64; kernel);
+// `csqrt` double-double kernel in SSE2 and FMA builds: shares one reciprocal `inv_2t = 0.5 / t0`
+// between `t`'s correction and `o = b / (2t)`, uses `Fast2Sum(s, a)` (`s = sqrt(a² + b²) >= a`),
+// and evaluates residuals with single-FMA `fnma` in `fused`.
+macro_rules! csqrt_kernels {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path; $rem:path) => {
+/// `a² + b²` as a normalized double-double within `2^-104.4` relative.
+$(#[$a])*
+$(#[$i])*
+pub(super) fn sum_squares(a: f64, b: f64) -> Dd {
+    let (pa, pb) = ($prod(a, a), $prod(b, b));
+    let s = dd::two_sum(pa.hi, pb.hi);
+    dd::fast_two_sum(s.hi, s.lo + (pa.lo + pb.lo))
+}
 
-/// [`cexp_nearest`], FMA build: the same results bit for bit. Callable only on a CPU with FMA and
-/// the OS-enabled AVX state; the boundary selects it once at startup (`dispatch::fma`).
+/// `csqrt`'s parts `[re, im]` (Kahan's formulation, within `2^-103.2 < SQRT_EPS`), `sqrt` the
+/// correctly rounded `double` root.
+$(#[$a])*
+$(#[$i])*
+fn csqrt_parts(x: f64, y: f64, sqrt: &impl Fn(f64) -> f64) -> Option<[Dd; 2]> {
+    let (a, b) = window(x, y)?;
+    let ss = sum_squares(a, b);
+    let s = sqrt(ss.hi);
+    let mh = s + a;
+    let h_lo = ($rem(s, s, ss.hi) + ss.lo) / (2.0 * s);
+    let ml = ((s - mh) + a) + h_lo;
+    let (hm_hi, hm_lo) = (0.5 * mh, 0.5 * ml);
+    let t0 = sqrt(hm_hi);
+    let inv_2t = 0.5 / t0;
+    let t_lo = ($rem(t0, t0, hm_hi) + hm_lo) * inv_2t;
+    let t = dd::fast_two_sum(t0, t_lo);
+    let q1 = b * inv_2t;
+    let rem_q = $rem(q1, 2.0 * t0, b) - q1 * (2.0 * t_lo);
+    let o = dd::fast_two_sum(q1, rem_q * inv_2t);
+    let (re, im) = if x >= 0.0 { (t, o) } else { (o, t) };
+    Some([re, if y < 0.0 { im.neg() } else { im }])
+}
+
+/// `csqrt(x + iy)` to nearest for the boundary's in-place entry, `sqrt` the hardware root.
+///
+/// # Safety
+///
+/// In the FMA build the CPU must support FMA and the OS must save the AVX state (the
+/// `#[target_feature]` contract); the baseline build is safe.
+$(#[$a])*
+$(#[$i])*
+pub fn csqrt_nearest(x: f64, y: f64, sqrt: impl Fn(f64) -> f64) -> Option<(f64, f64)> {
+    let Some([re, im]) = csqrt_parts(x, y, &sqrt) else {
+        return csqrt_axis(x, y, &sqrt);
+    };
+    Some((round_root_nearest(re)?, round_root_nearest(im)?))
+}
+    };
+}
+
+cexp_kernels!(; #[inline(always)]; ma; dd::two_prod; fast64; kernel; fast64::quick; trig::quick::plain; RHO_CEXP_SSE2);
+csqrt_kernels!(; #[inline(always)]; dd::two_prod; rem_prod_sse2);
+
+/// [`cexp_nearest`] and [`csqrt_nearest`], FMA build: callable only on a CPU with FMA and the
+/// OS-enabled AVX state; the boundary selects it once at startup (`dispatch::fma`).
 // ARCH(x86_64): the run-time FMA build (D-10.25); FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{fast64, round, t, trig, Dd, Rounding, PROD, WIDEN, X_MAX, X_MIN, Y_MAX, Y_MIN};
+    use super::{
+        csqrt_axis, fast64, round, round_root_nearest, t, trig, window, Dd, Rounding, PROD, RHO_CEXP_FMA, WIDEN,
+        X_MAX, X_MIN, Y_MAX, Y_MIN,
+    };
     use crate::dd;
+    // ARCH(x86_64): scalar FMA intrinsics for the FMA build
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
 
-    cexp_kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma; fast64::fused; trig::kernel_fma);
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn fnma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    cexp_kernels!(
+        #[target_feature(enable = "fma")]; #[inline]; ma; dd::two_prod_fma; fast64::fused;
+        trig::kernel_fma; fast64::quick::fused; trig::quick::fused; RHO_CEXP_FMA
+    );
+    csqrt_kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma; fnma);
 }
 
 /// `v·2^m` when it is a normal `double` of biased exponent `2..=2046` (see the module comment).
@@ -433,45 +575,13 @@ fn window(x: f64, y: f64) -> Option<(f64, f64)> {
     Some((f64::from_bits(ax), f64::from_bits(ay)))
 }
 
-/// `a² + b²` as a normalized double-double within `2^-104.4` relative (exact products, one 2Sum,
-/// the tails added in two roundings).
+/// One `csqrt` part rounded to nearest in place: exact parts (`|P.lo| <= eps`) decline,
+/// and the two-sided test avoids `scale(v, 0)` since `window` guarantees normal parts.
 #[inline(always)]
-fn sum_squares(a: f64, b: f64) -> Dd {
-    let (pa, pb) = (dd::two_prod(a, a), dd::two_prod(b, b));
-    let s = dd::two_sum(pa.hi, pb.hi);
-    dd::fast_two_sum(s.hi, s.lo + (pa.lo + pb.lo))
-}
-
-/// The root of a positive normalized double-double, `sqrt` correctly rounded to nearest: one
-/// correction step `(x − s²)/(2s)` with `s²` exact, within `2^-104` relative plus half the
-/// operand's relative error (as the `hypot` kernel, `crate::invtrig`'s module comment).
-#[inline(always)]
-fn sqrt_dd(x: Dd, sqrt: &impl Fn(f64) -> f64) -> Dd {
-    let s = sqrt(x.hi);
-    let ps = dd::two_prod(s, s);
-    dd::fast_two_sum(s, (((x.hi - ps.hi) - ps.lo) + x.lo) / (2.0 * s))
-}
-
-/// `b/d` for a positive `double` `b` and a positive normalized double-double `d`, within `2^-103`
-/// relative (one correction step on the exact residual, as `invtrig`'s `div_dd`).
-#[inline(always)]
-fn div_b(b: f64, d: Dd) -> Dd {
-    let q1 = b / d.hi;
-    let pq = dd::two_prod(q1, d.hi);
-    dd::fast_two_sum(q1, (((b - pq.hi) - pq.lo) - q1 * d.lo) / d.hi)
-}
-
-/// `csqrt`'s parts `[re, im]` (see above), `sqrt` the correctly rounded `double` root.
-#[inline(always)]
-fn csqrt_parts(x: f64, y: f64, sqrt: &impl Fn(f64) -> f64) -> Option<[Dd; 2]> {
-    let (a, b) = window(x, y)?;
-    let h = sqrt_dd(sum_squares(a, b), sqrt);
-    let s = dd::two_sum(a, h.hi);
-    let m = dd::fast_two_sum(s.hi, s.lo + h.lo);
-    let t = sqrt_dd(m.scale(0.5), sqrt);
-    let o = div_b(b, t.scale(2.0));
-    let (re, im) = if x >= 0.0 { (t, o) } else { (o, t) };
-    Some([re, if y < 0.0 { im.neg() } else { im }])
+fn round_root_nearest(p: Dd) -> Option<f64> {
+    let eps = SQRT_EPS * dd::abs(p.hi);
+    let lo = p.hi + (p.lo - eps);
+    if dd::abs(p.lo) > eps && lo == p.hi + (p.lo + eps) { Some(lo) } else { None }
 }
 
 /// One `csqrt` part rounded in `mode`: an exact part (`|P.lo| <= eps`) declines.
@@ -482,15 +592,6 @@ fn round_root(p: Dd, mode: Rounding) -> Option<f64> {
         return None;
     }
     round(p, eps, 0, mode)
-}
-
-/// `csqrt(x + iy)` to nearest for the boundary's in-place entry, `sqrt` the hardware root.
-#[inline(always)]
-pub fn csqrt_nearest(x: f64, y: f64, sqrt: impl Fn(f64) -> f64) -> Option<(f64, f64)> {
-    let Some([re, im]) = csqrt_parts(x, y, &sqrt) else {
-        return csqrt_axis(x, y, &sqrt);
-    };
-    Some((round_root(re, Rounding::Nearest)?, round_root(im, Rounding::Nearest)?))
 }
 
 /// `v` (positive) with the sign bit of `s`.

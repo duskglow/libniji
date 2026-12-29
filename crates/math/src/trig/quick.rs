@@ -277,6 +277,20 @@ pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     Some((decide(assemble(n, p), rh)?, decide(assemble(n + 32, p), rh)?))
 }
 
+/// Unrounded `((sin x hi, lo), (cos x hi, lo))` within [`RHO`] relative for `cexp`'s quick tier.
+$(#[$a])*
+$(#[$i])*
+pub(crate) fn sincos_parts(x: f64) -> Option<((f64, f64), (f64, f64))> {
+    let (n, rh, rl) = reduce(x)?;
+    let p = series(rh, rl);
+    let (sh, sl, ss) = assemble(n, p);
+    let (ch, cl, cs) = assemble(n + 32, p);
+    if (ss == 0.0 || cs == 0.0) && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    Some(((sh, sl), (ch, cl)))
+}
+
 /// `sin`'s in-place fast path (D-10.51): the quick phase, then on a miss tier 2 out of line.
 /// `None` when both decline (the caller runs the accurate path).
 $(#[$a])*
