@@ -561,13 +561,15 @@ def job_vars(params, step, host, attempt):
 
 
 def peer_vars(params, hosts):
-    """Each class's ssh target and kit as ssh_<class> and kit_<class> ('-' becomes '_'): what a relay step on the
-    agent side needs to copy from one class's kit to another's."""
+    """Each class's ssh target, kit and ram dir as ssh_<class>, kit_<class> and ram_<class> ('-' becomes '_'):
+    what agent-side steps (relay, cdiff-gather) need to copy between host classes."""
+    base = {k: str(x) for k, x in params.items() if isinstance(x, (str, int))}
     out = {}
     for cls, h in hosts.items():
         n = cls.replace("-", "_")
         out["ssh_" + n] = h["ssh"]
-        out["kit_" + n] = expand(h["kit"], {k: str(x) for k, x in params.items() if isinstance(x, (str, int))})
+        out["kit_" + n] = expand(h["kit"], base)
+        out["ram_" + n] = expand(h["ram"], base)
     return out
 
 
@@ -691,14 +693,26 @@ def plan_state(steps, params, state, retry=()):
 def prev_wall(params, sid):
     """The step's wall seconds in the previous snapshot (0 if unknown): ready steps start longest first, so a capped
     class does not leave its longest step (the configure diff) queued behind short ones. A sharded step (<base>-<k>)
-    absent from the previous snapshot falls back to <base>'s previous wall time."""
+    absent from the previous snapshot falls back to the max wall time of sibling <base>-* shards, else <base>."""
     if not params.get("prev_state"):
         return 0.0
     s = read_stamp(params["prev_state"], sid)
     if s is None:
         m = re.fullmatch(r"(.+)-\d+", sid)
         if m:
-            s = read_stamp(params["prev_state"], m.group(1))
+            base = m.group(1)
+            sd = Path(params["prev_state"]) / "steps"
+            sibs = []
+            if sd.is_dir():
+                sib_rx = re.compile(re.escape(base) + r"-\d+")
+                for p in sd.glob(f"{base}-*.json"):
+                    if sib_rx.fullmatch(p.stem):
+                        st = read_stamp(params["prev_state"], p.stem)
+                        if st and st.get("wall") is not None:
+                            sibs.append(float(st["wall"]))
+            if sibs:
+                return max(sibs)
+            s = read_stamp(params["prev_state"], base)
     return float((s or {}).get("wall") or 0)
 
 

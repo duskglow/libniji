@@ -62,8 +62,11 @@ failure is listed as advisory.
 * **Bounded `skylake-sp` job cap**: keep `jobs` under `[class.skylake-sp]` in `--hosts` bounded (for example
   `jobs = 10` with `ybuild` capped at `parallel=6`) so parallel package steps do not oversubscribe cores or RAM
   alongside the configure-diff shards.
-* **Four-way `cdiff` shard parallelism**: run the four configure-diff shards (`cdiff-0` through `cdiff-3`) at `-j 6`
-  per shard in `run-cdiff-shard.sh`, keeping 24 worker slots total while eliminating two-way shard imbalance.
+* **Six-way cross-host `cdiff` shard parallelism**: split configure-diff across six shards — four on `skylake-sp`
+  (`cdiff-0` through `cdiff-3`) and two on `zen1` (`cdiff-4` and `cdiff-5`) — so `zen1`'s spare capacity carries a
+  third of the package configures while `skylake-sp` avoids being bottlenecked by all configure-diff shards. The
+  agent-class `cdiff-gather` step streams `shard-4` and `shard-5` from `zen1`'s RAM dir into `skylake-sp`'s RAM dir
+  before `cdiff` merges all six shards.
 
 ## Host kit script contracts
 
@@ -90,12 +93,20 @@ The host kits hold the per-step scripts referenced by `steps.toml`. Scripts on t
   `{kit}/debs/system` or `{kit}/tree`.
 * Reference steps (`ysd-ref`, `drp-ref`, `y6r-ref`, `y13s-ref`, `y13v-ref`, `y21-ref`, `needs = []`): read only
   `{prev_kit}/debs/system` (never `{kit}/debs` or `{kit}/tree`).
-* `run-cdiff-shard.sh <rundir> <k> <n>` (steps `cdiff-0` through `cdiff-3`, `class = "skylake-sp"`, `needs = ["relay"]`,
-  blocking): invokes `handoff/configure-diff/cdiff.sh -S <k>/<n> -o <rundir> ...` to configure and extract shard `k`
-  of `n` into `<rundir>/shard-<k>` (sharing `<rundir>/base.tar` safely under lock), without running `after.sh`.
-* `merge-cdiff.sh <rundir> <n>` (step `cdiff`, `class = "skylake-sp"`, `needs = ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3"]`, blocking):
-  invokes `handoff/configure-diff/merge.sh <rundir> <n> [parallel]` to combine `<rundir>/shard-0..shard-(n-1)` into
+* `run-cdiff-shard.sh <rundir> <k> <n>` (steps `cdiff-0` through `cdiff-3` on `skylake-sp` with `needs = ["relay"]`,
+  and `cdiff-4` through `cdiff-5` on `zen1` with `needs = ["pull"]`, blocking): invokes
+  `handoff/configure-diff/cdiff.sh -S <k>/<n> -o <rundir> ...` to configure and extract shard `k` of `n` into
+  `<rundir>/shard-<k>` (sharing `<rundir>/base.tar` safely under lock on each host), without running `after.sh`.
+* `cdiff-gather.sh <shard>...` (from `tools/snapshot/agent/cdiff-gather.sh`, step `cdiff-gather`, `class = "agent"`,
+  `needs = ["cdiff-4", "cdiff-5"]`, blocking): uses `SNAP_SSH_ZEN1`, `SNAP_RAM_ZEN1`, `SNAP_SSH_SKYLAKE_SP`, and
+  `SNAP_RAM_SKYLAKE_SP` to verify `done=1` in each `shard-<k>/shard.meta` on `zen1`, remove any stale copy on
+  `skylake-sp`, stream each `shard-<k>` into `$SNAP_RAM_SKYLAKE_SP/cdiff/` via `tar`, verify `done=1` arrived on
+  `skylake-sp`, and print `CDIFF-GATHER: RESULT shards=... bad=0|N`.
+* `merge-cdiff.sh <rundir> <n>` (step `cdiff`, `class = "skylake-sp"`,
+  `needs = ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-gather"]`, blocking): invokes
+  `handoff/configure-diff/merge.sh <rundir> <n> [parallel]` to combine `<rundir>/shard-0..shard-(n-1)` into
   `<rundir>`, run `after.sh` (`extract.py --missing`, `diff.py`, `signals.py`, one-time signal rerun, `diff.py --rerun`,
-  `differing.tar`), and run `diff.py --sides stockA,stockB`. `cdiff-0` through `cdiff-3` and `cdiff` share `{ram}/cdiff`
-  (without `-{attempt}`) so retrying a single shard or the merge step always reuses the same directory.
+  `differing.tar`), and run `diff.py --sides stockA,stockB`. `cdiff-0` through `cdiff-3`, `cdiff-gather`, and `cdiff`
+  share `{ram}/cdiff` on `skylake-sp` (and `cdiff-4`/`cdiff-5` share `{ram}/cdiff` on `zen1`, without `-{attempt}`)
+  so retrying a single shard, the gather step, or the merge step always reuses the same directory.
 * `validate.sh` (step `lint`) and `ybuild/build.sh` (step `ybuild`): stay gated on `relay` and read `{kit}/debs`.
