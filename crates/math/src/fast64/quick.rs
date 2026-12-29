@@ -326,6 +326,7 @@ const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
 ///   - `j >= 68` (`th >= 2^(68/128) ≈ 1.445`, `|th·p|, |yl|, |yl ± e| < 2^-7`, `0.5 ulp <= 2^-61 <=
 ///     1.384·2^-62·th`): `2.768 + 1.384` (SSE2), `1.384 + 1.384` (FMA) -> total `<= 9.536 =
 ///     2.384·2^-60·th` (SSE2), `2.038·2^-60·th` (FMA).
+///
 /// `3.0·2^-60` covers both builds (including `RN(th·RHO_EXP2_Q)`) with > 25% margin.
 const RHO_EXP2_Q: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
