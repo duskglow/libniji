@@ -97,7 +97,7 @@ def units(ctx):
 
 def problems(ctx):
     """C11 7.22.4.3/7.22.4.7, ISO C++11 [support.start.term]: compile the exact `g++ -std=c++11 -c` `<cstdlib>`
-    reproducer (and C++17) with `_POSIX_C_SOURCE 200809L` and `#undef _GNU_SOURCE`, plus strict C89/C99 absence and
+    reproducer (and C++14) with `_POSIX_C_SOURCE 200809L` and `#undef _GNU_SOURCE`, plus strict C89/C99 absence and
     C11 presence object builds."""
     from header_check import kernel_flags
     gccinc = subprocess.run(["g++", "-print-file-name=include"], capture_output=True, text=True, check=True).stdout.strip()
@@ -108,7 +108,7 @@ def problems(ctx):
     fails = []
     with tempfile.TemporaryDirectory(prefix="niji-quick-exit-") as d:
         kflags = kernel_flags(d)
-        for std in ("c++11", "c++17"):
+        for std in ("c++11", "c++14"):
             src = os.path.join(d, f"repro_{std.replace('+', 'x')}.cc")
             obj = os.path.join(d, f"repro_{std.replace('+', 'x')}.o")
             with open(src, "w") as f:
