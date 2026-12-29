@@ -14,8 +14,8 @@ use super::{Report, Site};
 /// The accepted findings, relative to the repository.
 pub(crate) const ACCEPTED: &str = "validation/code-health-accepted.tsv";
 
-/// The rollout switch (D-X.233): until it is true, precheck and static print the findings as notes.
-pub(crate) const ENFORCED: bool = false;
+/// The rollout switch (D-X.233): precheck and static fail red on ratchet findings when true.
+pub(crate) const ENFORCED: bool = true;
 
 /// Gated as a per-area count: (signal, counts functions). A function signal's new site adds 1; a line signal's new or
 /// grown site adds its lines.

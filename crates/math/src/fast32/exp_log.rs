@@ -55,6 +55,7 @@ const ONEPASS_SCALE: f64 = f64::from_bits((1023 + 896) << 52);
 /// full-register `movq` from an integer register, not by `cvtss2sd`, which writes only the low
 /// half of its destination and so waits for that register's previous writer (D-10.67: with the
 /// previous call's result there, back-to-back calls formed one latency chain).
+// TIER(fast32::eval): bit-built f32->f64*2^-896 widening avoiding cvtss2sd stall (D-10.67).
 #[inline(always)]
 pub(super) fn onepass_scaled(x: f32) -> f64 {
     let b = u64::from(x.to_bits());
@@ -92,6 +93,7 @@ pub(super) fn onepass_scaled(x: f32) -> f64 {
 ///   both scalings are exact (x·2^-896 ≥ 2^-922 is normal, c·2^896 < 2^904 finite) and z = x·c
 ///   is normal, so RN, RD, RU and RZ of the product are those of x·c and the bound above holds
 ///   unchanged.
+// TIER(exp_log::exp): shared one-pass f64 core for expf/exp2f/exp10f in any MXCSR (D-10.63).
 #[inline(always)]
 pub(super) fn exp_onepass(x: f32, c: f64, amax: u32) -> Option<f32> {
     if (x.to_bits() & 0x7fff_ffff).wrapping_sub(ONEPASS_AMIN) >= amax - ONEPASS_AMIN {
@@ -119,6 +121,7 @@ pub(super) fn exp_onepass(x: f32, c: f64, amax: u32) -> Option<f32> {
 ///   rounding of 1 + x; in round to nearest the sum stays within 2^-26 of 1 and converts to 1. x ≠ 0,
 ///   so the sum or the conversion is inexact, and nothing else is raised (operands and result
 ///   near 1: no overflow, underflow or subnormal): the one-pass contract, inexact only.
+// TIER(exp_log::exp): inlined 1 + x refusal branch for |x| < 2^-27 keeping entry leaf (D-10.108).
 #[inline(always)]
 fn exp_onepass_tiny(x: f32) -> Option<f32> {
     // 2^-27 and the least normal as `float` bits.
@@ -166,6 +169,7 @@ const TEN_POW_BITS: [u32; 32] = {
 ///   nonzero, r⁴ ≥ 2^-96), so FTZ and DAZ change nothing and nothing but inexact is raised.
 /// * Rounding: as [`exp_onepass`] (the result's magnitude lies in [2^-26, 128], a normal `float`).
 ///   The exhaustive tests (all 2^32 operands × 4 directions against the envelope) check the bound.
+// TIER(exp_log::log): shared one-pass f64 core for logf/log2f/log10f in any MXCSR (D-10.72).
 #[inline(always)]
 pub(super) fn log_onepass<const BASE: u8>(x: f32) -> Option<f32> {
     let b = x.to_bits();
@@ -576,6 +580,7 @@ fn pow_onepass_edge(x: f32, y: f32) -> Option<f32> {
     Some(f64::from_bits(y0.to_bits() | sign) as f32)
 }
 
+// TIER(pow::pow): one-pass f64 powf entry routing normal non-exact pairs to pow_eval_body (D-10.78).
 #[inline(always)]
 pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
     let (xb, yb) = (x.to_bits(), y.to_bits());

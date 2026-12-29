@@ -42,17 +42,17 @@ pub const FMIN: Select = Select { max: false, mag: false, nans: Nans::Missing };
 pub const FMAXIMUM: Select = Select { max: true, mag: false, nans: Nans::Propagate };
 /// `fminimum`.
 pub const FMINIMUM: Select = Select { max: false, mag: false, nans: Nans::Propagate };
-/// `fmaximum_num`.
+/// IEEE 754-2019 `maximumNumber`: larger value, preferring numbers over quiet NaNs.
 pub const FMAXIMUM_NUM: Select = Select { max: true, mag: false, nans: Nans::Number };
-/// `fminimum_num`.
+/// IEEE 754-2019 `minimumNumber`: smaller value, preferring numbers over quiet NaNs.
 pub const FMINIMUM_NUM: Select = Select { max: false, mag: false, nans: Nans::Number };
-/// `fmaximum_mag`.
+/// IEEE 754-2019 `maximumMagnitude`: larger magnitude, propagating any NaN.
 pub const FMAXIMUM_MAG: Select = Select { max: true, mag: true, nans: Nans::Propagate };
-/// `fminimum_mag`.
+/// IEEE 754-2019 `minimumMagnitude`: smaller magnitude, propagating any NaN.
 pub const FMINIMUM_MAG: Select = Select { max: false, mag: true, nans: Nans::Propagate };
-/// `fmaximum_mag_num`.
+/// IEEE 754-2019 `maximumMagnitudeNumber`: larger magnitude, preferring numbers over quiet NaNs.
 pub const FMAXIMUM_MAG_NUM: Select = Select { max: true, mag: true, nans: Nans::Number };
-/// `fminimum_mag_num`.
+/// IEEE 754-2019 `minimumMagnitudeNumber`: smaller magnitude, preferring numbers over quiet NaNs.
 pub const FMINIMUM_MAG_NUM: Select = Select { max: false, mag: true, nans: Nans::Number };
 /// `fmaxmag` (TS 18661-1).
 pub const FMAXMAG: Select = Select { max: true, mag: true, nans: Nans::Missing };

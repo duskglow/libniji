@@ -268,6 +268,7 @@ pub(super) fn root3((wh, wl): (u128, u128), hw: impl Fn(f64) -> f64) -> (W3, f64
 }
 
 /// `v·j` for `v` below `2^120` and `j <= 128`.
+// TIER(wide::atan): 192-bit multiply by table index j <= 128 for quad argument reduction.
 fn mul_small(v: W3, j: u64) -> W3 {
     let lo = u128::from(v.l) * u128::from(j);
     W3 { h: v.h * u128::from(j) + (lo >> 64), l: lo as u64 }
@@ -386,6 +387,7 @@ fn atan_le(y: Q, x: Q) -> Scaled {
 
 /// `atan|r|·2^(191 + kr)` for `|r| = rm·2^(-192-kr)`, `rm` in `[2^191, 2^192)`, `kr >= 7`; at
 /// least `2^189.99` (step 4).
+// TIER(wide::atan): 192-bit integer polynomial for reduced |r| <= 2^-7 in quad atan.
 #[inline(always)]
 fn atan_small(rm: W3, kr: i32) -> W3 {
     let u = mulhi3(rm, rm).shr((2 * kr - 14) as u32); // r², units 2^-206

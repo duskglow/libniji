@@ -265,6 +265,29 @@ fn csqrt_shared_reciprocal_matches_route_on_extremes() {
     assert_eq!(csqrt_nearest(-1.0, 1e-100, hw_sqrt), None);
 }
 
+#[test]
+fn csqrt_extreme_aspect_ratios_decline_before_underflow() {
+    // Clauses: s10_5_c_0, s10_0_f_0. Extreme aspect ratios inside `window` would underflow
+    // intermediate terms (`h_lo`, `t_lo`, `q1 * (2*t_lo)`, `rem_q * inv_2t`) in hardware;
+    // `csqrt_parts` must decline them cleanly so the route settles value and flags.
+    let cases = [
+        (dd::pow2(399), dd::pow2(-400)),
+        (-dd::pow2(399), dd::pow2(-400)),
+        (dd::pow2(399), -dd::pow2(-400)),
+        (-dd::pow2(399), -dd::pow2(-400)),
+        (dd::pow2(-400), dd::pow2(399)),
+        (dd::pow2(-400), -dd::pow2(399)),
+        (dd::pow2(-400), dd::pow2(398)),
+        (dd::pow2(398), dd::pow2(-100)),
+        (1.0, dd::pow2(-350)),
+    ];
+    for (x, y) in cases {
+        assert!(csqrt_parts(x, y, &soft_sqrt).is_none(), "csqrt_parts accepted underflow-prone ({x:e}, {y:e})");
+        assert_eq!(csqrt_nearest(x, y, hw_sqrt), None, "csqrt_nearest accepted ({x:e}, {y:e})");
+        assert_eq!(csqrt(x, y, Rounding::Nearest), None, "csqrt accepted ({x:e}, {y:e})");
+    }
+}
+
 /// The 10^7-operand sweep per function (`cargo test --release -p niji-math --lib -- --ignored
 /// clog_csqrt_quick_tier_sweep`): the comparison above on 8 threads, four modes.
 #[test]

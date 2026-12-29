@@ -189,6 +189,7 @@ fn lgamma_wide(xd: f64) -> Option<(f64, u64, i32, bool)> {
 /// domain test and this call (about 18 instructions on 350).
 #[cold]
 #[inline(never)]
+// TIER(special::lgamma): out-of-line x < -42 reflection path keeping lgamma_edge prologue free.
 fn lgamma_wide_cold(xd: f64) -> Option<(f64, u64, i32, bool)> {
     lgamma_wide(xd)
 }

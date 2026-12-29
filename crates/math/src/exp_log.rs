@@ -52,6 +52,7 @@ pub(crate) fn exp_dd(x: Dd) -> (Dd, i32) {
 
 /// `e^x − 1` for |x| <= 0.34 (|k| <= 32): `(2^(k/64) − 1) + 2^(k/64)·(e^r − 1)`; the parts do not
 /// cancel.
+// TIER(exp_log::exp_dd): cancellation-free e^x - 1 table+Horner path for |x| <= 0.34.
 pub(crate) fn expm1_small(x: Dd) -> Dd {
     let kf = dd::nearest_int(x.hi * SCALE_E);
     let r = reduce(x, kf, &t::LN2_64_CW);
@@ -190,6 +191,7 @@ pub fn expm1<F: Small>(x: F, mode: Rounding) -> (F, Status) {
 
 /// The `double` fast path ([`crate::fast64`], M6-4) when `F` is `double`: its result when its
 /// rounding test passes (counted by [`crate::stats`]); `None` sends the caller to the accurate path.
+// TIER(exp_log::exp_dd): routes f64 calls through fast64 before the double-double fallback.
 fn fast<F: Small>(name: &'static str, xf: f64, mode: Rounding, f: fn(f64, Rounding) -> Option<(f64, Status)>) -> Option<(F, Status)> {
     if F::PREC != 53 {
         return None;

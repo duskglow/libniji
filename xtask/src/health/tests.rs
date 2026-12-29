@@ -337,3 +337,20 @@ fn accepted_rows_need_four_fields_and_a_gated_signal() {
     assert!(ratchet::parse("functions\ta.rs::f\twhy\tS\n").is_err(), "not a gated signal");
     assert_eq!(ratchet::parse("tier_fns_untagged\ta.rs::f_fast\tbaseline\tS\n").unwrap().len(), 1);
 }
+
+#[test]
+fn ratchet_is_enforced_and_sites_check_fails_on_untagged_tier_fn() {
+    // no spec clause: tooling (D-X.233 code-health ratchet enforcement).
+    assert!(ratchet::ENFORCED, "ratchet::ENFORCED must stay true (D-X.233)");
+    let tmp = std::env::temp_dir().join(format!("xtask-health-enforced-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let src_dir = tmp.join("crates/demo/src");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::write(src_dir.join("lib.rs"), "pub fn parse_quick() {}\n").unwrap();
+    let tools = crate::health_tools();
+    let err = super::sites_check(&tmp, &tools).expect_err("untagged tier fn must fail health-sites");
+    assert!(err.contains("tier_fns_untagged") && err.contains("parse_quick"), "{err}");
+    let g = super::gate(&tmp, None, &tools).unwrap();
+    assert!(g.enforced && !g.findings.is_empty(), "gate must enforce findings: {:?}", g.findings);
+    let _ = std::fs::remove_dir_all(&tmp);
+}

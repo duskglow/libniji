@@ -590,3 +590,52 @@ fn cpow_in_place_matches_route_and_flags_in_both_builds() {
         assert!(selftest::set_math_fma(true));
     }
 }
+
+// s10_5_c_0, s10_0_f_0: extreme aspect ratios inside csqrt_parts's [2^-400, 2^400) window
+// return the exact csqrt_route result with zero FE_UNDERFLOW in both SSE2 and FMA builds.
+#[test]
+fn csqrt_extreme_aspect_ratio_raises_no_underflow() {
+    use niji_boundary::mathret::Complex;
+    use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_UNDERFLOW: i32 = 0x10;
+    const FE_INEXACT: i32 = 0x20;
+    let cases = [
+        (2.0f64.powi(399), 2.0f64.powi(-400)),
+        (-2.0f64.powi(399), 2.0f64.powi(-400)),
+        (2.0f64.powi(399), -2.0f64.powi(-400)),
+        (-2.0f64.powi(399), -2.0f64.powi(-400)),
+        (2.0f64.powi(-400), 2.0f64.powi(399)),
+        (-2.0f64.powi(-400), 2.0f64.powi(399)),
+        (2.0f64.powi(-400), -2.0f64.powi(399)),
+        (2.0f64.powi(-400), 2.0f64.powi(398)),
+        (-2.0f64.powi(-400), 2.0f64.powi(398)),
+        (2.0f64.powi(398), 2.0f64.powi(-100)),
+        (1.0, 2.0f64.powi(-350)),
+    ];
+    let has_fma = selftest::set_math_fma(true);
+    let builds: &[bool] = if has_fma { &[false, true] } else { &[false] };
+    for &fma in builds {
+        selftest::set_math_fma(fma);
+        for (x, y) in cases {
+            let (want, _) = niji_math::complex::csqrt_route(x, y, Rounding::Nearest);
+            feclearexcept(FE_ALL);
+            let got = m::csqrt(Complex { re: x, im: y });
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!(
+                (got.re.to_bits(), got.im.to_bits()),
+                (want.0.to_bits(), want.1.to_bits()),
+                "csqrt({x:e}, {y:e}) fma={fma}"
+            );
+            assert_eq!(
+                flags & FE_UNDERFLOW,
+                0,
+                "csqrt({x:e}, {y:e}) fma={fma} leaked FE_UNDERFLOW (flags={flags:#x})"
+            );
+            assert_eq!(flags, FE_INEXACT, "csqrt({x:e}, {y:e}) fma={fma} flags={flags:#x}");
+        }
+    }
+    if has_fma {
+        assert!(selftest::set_math_fma(true));
+    }
+}

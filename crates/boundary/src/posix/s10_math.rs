@@ -130,7 +130,7 @@ const fn negative_number_f(bits: u32) -> bool {
     bits.wrapping_sub(0x8000_0001) < 0x7f80_0000
 }
 
-/// [`old_log_result`] for `float` (`logf`, `log2f`).
+/// Clear the NaN sign bit on negative finite `float` inputs for legacy `GLIBC_2.2.5` `logf`/`log2f`.
 const fn old_log_result_f(x: f32, r: f32) -> f32 {
     if negative_number_f(x.to_bits()) { f32::from_bits(r.to_bits() & !(1 << 31)) } else { r }
 }

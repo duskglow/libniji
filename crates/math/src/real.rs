@@ -43,7 +43,7 @@ pub trait Real: Float {
     fn acos(self, mode: Rounding) -> (Self, Status);
     /// atan x.
     fn atan(self, mode: Rounding) -> (Self, Status);
-    /// atan2(self, x): the angle of (x, self).
+    /// Principal quadrant angle in `[-π, π]` for Cartesian point `(x, self)`.
     fn atan2(self, x: Self, mode: Rounding) -> (Self, Status);
     /// sinh x.
     fn sinh(self, mode: Rounding) -> (Self, Status);

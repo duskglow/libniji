@@ -40,6 +40,7 @@ fn exp_directed_in<const UP: bool>(x: f64) -> Option<f64> {
 /// The `double` `exp` quick phase alone (D-10.51) in its build chosen at
 /// startup (as [`exp_nearest`]): the correctly rounded result, or `None` when the rounding test
 /// fails (bound and count tests).
+// TIER(fast64::exp_nearest): selftest entry dispatching exp Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp_quick(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -51,6 +52,7 @@ pub(crate) fn exp_quick(x: f64) -> Option<f64> {
 }
 
 /// [`exp_quick`]'s unrounded `(zh, zl, scale)` in the build chosen at startup (bound tests).
+// TIER(fast64::exp_nearest): selftest entry exposing unrounded exp quick parts (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if crate::dispatch::fma() {
@@ -62,6 +64,7 @@ pub(crate) fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 }
 
 /// The `double` `exp2` quick phase alone (D-10.64) in the build chosen at startup (bound tests).
+// TIER(fast64::exp2_nearest): selftest entry dispatching exp2 Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp2_quick(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -73,6 +76,7 @@ pub(crate) fn exp2_quick(x: f64) -> Option<f64> {
 }
 
 /// [`exp2_quick`]'s unrounded `(zh, zl, scale)` in the build chosen at startup (bound tests).
+// TIER(fast64::exp2_nearest): selftest entry exposing unrounded exp2 quick parts (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if crate::dispatch::fma() {
@@ -84,6 +88,7 @@ pub(crate) fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 }
 
 /// The `double` `exp10` quick phase alone (D-10.64) in the build chosen at startup (bound tests).
+// TIER(fast64::exp10_nearest): selftest entry dispatching exp10 Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp10_quick(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -95,6 +100,7 @@ pub(crate) fn exp10_quick(x: f64) -> Option<f64> {
 }
 
 /// [`exp10_quick`]'s unrounded `(zh, zl, scale)` in the build chosen at startup (bound tests).
+// TIER(fast64::exp10_nearest): selftest entry exposing unrounded exp10 quick parts (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if crate::dispatch::fma() {
@@ -144,6 +150,7 @@ pub(crate) fn log_directed(x: f64, _mode: niji_math::Rounding) -> Option<f64> {
 
 /// The `double` `log` quick phase alone (D-10.60) in its build chosen at startup (as
 /// [`exp_nearest`]): the correctly rounded result, or `None` when the rounding test fails.
+// TIER(fast64::log_nearest): selftest entry dispatching log Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn log_quick(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -155,6 +162,7 @@ pub(crate) fn log_quick(x: f64) -> Option<f64> {
 }
 
 /// [`log_quick`]'s unrounded `(zh, zl)` in the build chosen at startup (bound tests).
+// TIER(fast64::log_nearest): selftest entry exposing unrounded log quick parts (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn log_quick_parts(x: f64) -> Option<(f64, f64)> {
     if crate::dispatch::fma() {
@@ -203,6 +211,7 @@ pub(crate) fn log10_nearest(x: f64) -> Option<f64> {
 
 /// The quick phase of `log2`, `log10` or `log1p` (`f` names it; D-10.66) in its build chosen at
 /// startup: the unrounded `(zh, zl)` and the rounded answer (`None` when the test fails).
+// TIER(fast64::log_nearest): selftest dispatch for log2/log10/log1p quick parts and results.
 #[cfg(feature = "selftest")]
 pub(crate) fn log_family_quick(f: &str, x: f64) -> (Option<(f64, f64)>, Option<f64>) {
     use niji_math::fast64::quick_log as q;
@@ -272,6 +281,7 @@ fn pow_directed_in<const UP: bool>(x: f64, y: f64) -> Option<f64> {
 
 /// The `double` `pow` quick phase alone (D-10.62) in its build chosen at startup (as
 /// [`exp_nearest`]): the correctly rounded result, or `None` when the phase declines.
+// TIER(fast64::pow_nearest): selftest entry dispatching pow Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn pow_quick(x: f64, y: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -295,6 +305,7 @@ pub(crate) fn expm1_nearest(x: f64) -> Option<f64> {
 }
 
 /// The `double` `expm1` quick phase alone (D-10.64) in the build chosen at startup (tests).
+// TIER(fast64::expm1_nearest): selftest entry dispatching expm1 Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn expm1_quick(x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
@@ -306,6 +317,7 @@ pub(crate) fn expm1_quick(x: f64) -> Option<f64> {
 }
 
 /// [`expm1_quick`]'s unrounded `(zh, zl)` in the build chosen at startup (bound tests).
+// TIER(fast64::expm1_nearest): selftest entry exposing unrounded expm1 quick parts (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn expm1_quick_parts(x: f64) -> Option<(f64, f64)> {
     if crate::dispatch::fma() {

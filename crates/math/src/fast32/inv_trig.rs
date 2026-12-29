@@ -228,6 +228,7 @@ pub(super) fn atan_red_any(s: f64, inv: bool) -> f64 {
 
 /// A positive normal `float`'s bits as the `double` of the same value (D-10.72: exponent rebased
 /// by 896, fraction moved up 29 places; a full-register `movq`, no `cvtss2sd`, D-10.67).
+// TIER(invtrig::asin): bit-rebased |x| widening via movq avoiding cvtss2sd merge stall (D-10.67).
 #[inline(always)]
 fn onepass_abs(ab: u32) -> f64 {
     f64::from_bits((u64::from(ab) << 29) + (896 << 52))
@@ -238,6 +239,7 @@ fn onepass_abs(ab: u32) -> f64 {
 /// are more than [`INV_ONEPASS_DELTA`] from 0 and from 2^28 no `float` and no midpoint lies
 /// between y and f, `cvtsd2ss` of y is f rounded in that direction, inexact, normal, and nothing
 /// else is raised.
+// TIER(invtrig::asin): shared one-pass margin check and cvtsd2ss narrowing for f32 invtrig.
 #[inline(always)]
 fn onepass_finish(y: f64) -> Option<f32> {
     if (y.to_bits().wrapping_add(INV_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * INV_ONEPASS_DELTA {
@@ -310,6 +312,7 @@ fn asin_half(a: f64, sqrt: impl Fn(f64) -> f64) -> f64 {
 /// = 19.3u < [`INV_ONEPASS_BOUND`]. The sign is applied before the conversion (RD of -y is
 /// -(RU of y)). asin of a nonzero rational is irrational, so f is inexact; |f| ≥ 2^-26 is a
 /// normal `float`.
+// TIER(invtrig::asin): single-pass f64 asinf kernel valid in any MXCSR mode (D-10.82).
 #[inline(always)]
 pub fn asin_onepass_any(x: f32, sqrt: impl Fn(f64) -> f64) -> Option<f32> {
     let b = x.to_bits();
@@ -336,6 +339,7 @@ pub(super) fn asin_y(b: u32, sqrt: impl Fn(f64) -> f64) -> f64 {
 /// π/3 against a result ≥ 2π/3: 4.0u, PI 0.5u, the difference 2u). For a ≥ 2^-126, a² ≥ 2^-252
 /// keeps [`asin_tail`] normal. acos x is irrational for |x| < 1, and f ≥ 2^-11.5 is a normal
 /// `float`.
+// TIER(invtrig::acos): single-pass f64 acosf kernel valid in any MXCSR mode (D-10.82).
 #[inline(always)]
 pub fn acos_onepass_any(x: f32, sqrt: impl Fn(f64) -> f64) -> Option<f32> {
     let b = x.to_bits();
@@ -395,6 +399,7 @@ pub(super) const ATAN_RECIP_J: [u8; 160] = {
 /// roundings < 2^-10·2u·3 and the last sum 2u: p carries ≤ 6.1u of |p| ≤ 1/32. Absolute in
 /// 2^-53: PIO2 0.5, ATAN32[j] 0.5, their difference 1, p 6.1/32, the last rounding 2: ≤ 4.2,
 /// over a result ≥ π/4: ≤ 5.4u. atan of a nonzero rational is irrational; |f| ≥ 2^-26.
+// TIER(invtrig::atan): single-pass f64 atanf kernel valid in any MXCSR mode (D-10.103).
 #[inline(always)]
 pub fn atan_onepass_any(x: f32) -> Option<f32> {
     let b = x.to_bits();
@@ -430,6 +435,7 @@ pub(super) fn atan_y(b: u32) -> f64 {
 /// ≤ 31.1 over a result ≥ π/2: ≤ 19.8u. Results below 2^-126 in magnitude (|y/x| tiny)
 /// are refused, so the conversion never underflows. atan2 of nonzero finite operands is
 /// irrational (Lambert: tan of a nonzero rational is irrational).
+// TIER(invtrig::atan2): single-pass f64 atan2f kernel valid in any MXCSR mode (D-10.82).
 #[inline(always)]
 pub fn atan2_onepass_any(y: f32, x: f32) -> Option<f32> {
     let (by, bx) = (y.to_bits(), x.to_bits());

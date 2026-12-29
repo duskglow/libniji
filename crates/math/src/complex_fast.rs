@@ -234,7 +234,7 @@ pub(super) fn sum_squares(a: f64, b: f64) -> Dd {
 $(#[$a])*
 $(#[$i])*
 fn csqrt_parts(x: f64, y: f64, sqrt: &impl Fn(f64) -> f64) -> Option<[Dd; 2]> {
-    let (a, b) = window(x, y)?;
+    let (a, b) = csqrt_window(x, y)?;
     let ss = sum_squares(a, b);
     let s = sqrt(ss.hi);
     let mh = s + a;
@@ -278,7 +278,7 @@ csqrt_kernels!(; #[inline(always)]; dd::two_prod; rem_prod_sse2);
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        csqrt_axis, fast64, round, round_root_nearest, t, trig, window, Dd, Rounding, PROD, RHO_CEXP_FMA, WIDEN,
+        csqrt_axis, csqrt_window, fast64, round, round_root_nearest, t, trig, Dd, Rounding, PROD, RHO_CEXP_FMA, WIDEN,
         X_MAX, X_MIN, Y_MAX, Y_MIN,
     };
     use crate::dd;
@@ -478,6 +478,7 @@ fn middle(x: f64, y: f64, part: Part, mode: Rounding) -> Option<f64> {
 
 /// A quick tier for any format: `d` for `double` operands, `f` for `float` ones, `None` for the
 /// others.
+// TIER(complex::cexp_route): format dispatch routing f64/f32 complex calls to quick tiers.
 #[inline(always)]
 fn tier_any<F: Float>(
     x: F,
@@ -570,6 +571,24 @@ const NEAR_HI: f64 = 1.25;
 fn window(x: f64, y: f64) -> Option<(f64, f64)> {
     let (ax, ay) = (x.to_bits() & !(1 << 63), y.to_bits() & !(1 << 63));
     if !(W_MIN..W_MAX).contains(&ax) || !(W_MIN..W_MAX).contains(&ay) {
+        return None;
+    }
+    Some((f64::from_bits(ax), f64::from_bits(ay)))
+}
+
+/// `(|x|, |y|)` in `[2^-400, 2^400)` whose aspect ratio keeps every intermediate of
+/// [`csqrt_parts`] (`h_lo`, `t_lo`, `q1 * (2*t_lo)`, `rem_q * inv_2t`) normal so
+/// `csqrt_nearest` never leaks `FE_UNDERFLOW` on a normal result.
+#[inline(always)]
+fn csqrt_window(x: f64, y: f64) -> Option<(f64, f64)> {
+    let (ax, ay) = (x.to_bits() & !(1 << 63), y.to_bits() & !(1 << 63));
+    if !(W_MIN..W_MAX).contains(&ax) || !(W_MIN..W_MAX).contains(&ay) {
+        return None;
+    }
+    let ea = (ax >> 52) as i32 - 1023;
+    let eb = (ay >> 52) as i32 - 1023;
+    let (emin, emax) = if ea <= eb { (ea, eb) } else { (eb, ea) };
+    if 2 * eb + 4 * emin - 4 * emax - emax.max(0) < -1800 {
         return None;
     }
     Some((f64::from_bits(ax), f64::from_bits(ay)))

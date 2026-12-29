@@ -384,6 +384,7 @@ macro_rules! quick {
 /// `e^x = (zh + zl)·sc` within `rho·|zh|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp_nearest): Tier-1 quick exp kernel returning (zh, zl, scale) (D-10.50).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if (x.to_bits() & ABS).wrapping_sub(LO_BITS) >= SPAN {
@@ -453,6 +454,7 @@ pub fn exp_directed<const UP: bool>(x: f64) -> Option<f64> {
 /// declines (the entry's exact path answers it).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp2_nearest): Tier-1 quick exp2 kernel returning (zh, zl, scale) (D-10.64).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     if (x.to_bits() & ABS).wrapping_sub(LO_BITS) >= SPAN2 {
@@ -471,6 +473,7 @@ pub fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 /// integers `1 ..= 23`, else `None` (module doc, "exp2 and exp10").
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp10_nearest): Tier-1 quick exp10 kernel returning (zh, zl, scale) (D-10.64).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     let b = x.to_bits();
@@ -575,6 +578,7 @@ fn exp_pm<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64) {
 /// `(e^a − e^-a)/2` from [`exp_pm`].
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::sinh_nearest): Tier-1 quick sinh kernel via odd series or exp_pm (D-10.70).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn sinh_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     let b = x.to_bits() & ABS;
@@ -604,6 +608,7 @@ pub fn sinh_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 /// [`sinh_quick_parts`], with the even series below `2^-5`).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::cosh_nearest): Tier-1 quick cosh kernel via even series or exp_pm (D-10.70).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn cosh_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     let b = x.to_bits() & ABS;
@@ -633,6 +638,7 @@ pub fn cosh_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
 /// division and one correction.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::tanh_nearest): Tier-1 quick tanh kernel via series or expm1 ratio (D-10.70).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn tanh_quick_parts(x: f64) -> Option<(f64, f64)> {
     let b = x.to_bits() & ABS;
@@ -722,6 +728,7 @@ pub fn tanh_tiered(x: f64) -> Option<f64> {
 /// or `None` when the phase declines (tests only).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::sinh_nearest): Tier-1 quick sinh/cosh/tanh phase with Ziv test (D-10.70).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn hyp_quick(f: u8, x: f64) -> Option<f64> {
     let sign = x.to_bits() & !ABS;
@@ -739,6 +746,7 @@ pub fn hyp_quick(f: u8, x: f64) -> Option<f64> {
 /// `None` (the caller runs [`super::exp_nearest`]).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp_nearest): Tier-1 quick exp rounded to nearest with Ziv test (D-10.50).
 pub fn exp_quick(x: f64) -> Option<f64> {
     let (zh, zl, sc) = exp_quick_parts(x)?;
     let v = zh * sc;
@@ -782,6 +790,7 @@ pub fn exp_tiered(x: f64) -> Option<f64> {
 /// `None`.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp2_nearest): Tier-1 quick exp2 rounded to nearest with Ziv test (D-10.64).
 pub fn exp2_quick(x: f64) -> Option<f64> {
     let (zh, zl, sc) = exp2_quick_parts(x)?;
     let v = zh * sc;
@@ -845,6 +854,7 @@ pub fn exp2_tiered(x: f64) -> Option<f64> {
 /// `None`.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp10_nearest): Tier-1 quick exp10 rounded to nearest with Ziv test (D-10.64).
 pub fn exp10_quick(x: f64) -> Option<f64> {
     let (zh, zl, sc) = exp10_quick_parts(x)?;
     let v = zh * sc;
@@ -898,6 +908,7 @@ pub fn exp10_tiered(x: f64) -> Option<f64> {
 /// `−1` folded in before rounding.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::expm1_nearest): Tier-1 quick expm1 kernel returning (zh, zl) (D-10.64).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)> {
     let b = x.to_bits();
@@ -940,6 +951,7 @@ pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)> {
 /// else `None`.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::expm1_nearest): Tier-1 quick expm1 rounded to nearest with Ziv test (D-10.64).
 pub fn expm1_quick(x: f64) -> Option<f64> {
     let (zh, zl) = expm1_quick_parts(x)?;
     let w = zl * C_M1;
@@ -964,6 +976,7 @@ pub fn expm1_tiered(x: f64) -> Option<f64> {
 /// Tier 2 of [`expm1_tiered`] (and its answer outside the quick domain), out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::expm1_nearest): cold SSE2 Tier-2 DD fallback on expm1 quick miss.
 fn tier2_expm1(x: f64) -> Option<f64> {
     super::expm1_nearest(x)
 }
@@ -971,6 +984,7 @@ fn tier2_expm1(x: f64) -> Option<f64> {
 /// Tier 2 of [`sinh_tiered`] (and its answer outside the quick domain), out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::sinh_nearest): cold SSE2 Tier-2 DD fallback on sinh quick miss.
 fn tier2_sinh(x: f64) -> Option<f64> {
     super::sinh_nearest(x)
 }
@@ -978,6 +992,7 @@ fn tier2_sinh(x: f64) -> Option<f64> {
 /// Tier 2 of [`cosh_tiered`] (as [`tier2_sinh`]).
 #[cold]
 #[inline(never)]
+// TIER(fast64::cosh_nearest): cold SSE2 Tier-2 DD fallback on cosh quick miss.
 fn tier2_cosh(x: f64) -> Option<f64> {
     super::cosh_nearest(x)
 }
@@ -985,6 +1000,7 @@ fn tier2_cosh(x: f64) -> Option<f64> {
 /// Tier 2 of [`tanh_tiered`] (as [`tier2_sinh`]).
 #[cold]
 #[inline(never)]
+// TIER(fast64::tanh_nearest): cold SSE2 Tier-2 DD fallback on tanh quick miss.
 fn tier2_tanh(x: f64) -> Option<f64> {
     super::tanh_nearest(x)
 }
@@ -993,6 +1009,7 @@ fn tier2_tanh(x: f64) -> Option<f64> {
 /// out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::exp2_nearest): cold SSE2 Tier-2 DD fallback on exp2 quick miss.
 fn tier2_exp2(x: f64) -> Option<f64> {
     super::exp2_nearest(x)
 }
@@ -1000,6 +1017,7 @@ fn tier2_exp2(x: f64) -> Option<f64> {
 /// Tier 2 of [`exp10_tiered`] (as [`tier2_exp2`]).
 #[cold]
 #[inline(never)]
+// TIER(fast64::exp10_nearest): cold SSE2 Tier-2 DD fallback on exp10 quick miss.
 fn tier2_exp10(x: f64) -> Option<f64> {
     super::exp10_nearest(x)
 }
@@ -1008,6 +1026,7 @@ fn tier2_exp10(x: f64) -> Option<f64> {
 /// the quick phase keeps its registers: about 0.5% of calls reach it.
 #[cold]
 #[inline(never)]
+// TIER(fast64::exp_nearest): cold SSE2 Tier-2 DD fallback on exp quick miss.
 fn tier2(x: f64) -> Option<f64> {
     super::exp_nearest(x)
 }
@@ -1048,6 +1067,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::exp_nearest): cold FMA Tier-2 DD fallback on exp quick miss.
     fn tier2(x: f64) -> Option<f64> {
         crate::fast64::fused::exp_nearest(x)
     }
@@ -1057,6 +1077,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::exp2_nearest): cold FMA Tier-2 DD fallback on exp2 quick miss.
     fn tier2_exp2(x: f64) -> Option<f64> {
         crate::fast64::fused::exp2_nearest(x)
     }
@@ -1066,6 +1087,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::exp10_nearest): cold FMA Tier-2 DD fallback on exp10 quick miss.
     fn tier2_exp10(x: f64) -> Option<f64> {
         crate::fast64::fused::exp10_nearest(x)
     }
@@ -1075,6 +1097,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::expm1_nearest): cold FMA Tier-2 DD fallback on expm1 quick miss.
     fn tier2_expm1(x: f64) -> Option<f64> {
         crate::fast64::fused::expm1_nearest(x)
     }
@@ -1084,6 +1107,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::sinh_nearest): cold FMA Tier-2 DD fallback on sinh quick miss.
     fn tier2_sinh(x: f64) -> Option<f64> {
         crate::fast64::fused::sinh_nearest(x)
     }
@@ -1092,6 +1116,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::cosh_nearest): cold FMA Tier-2 DD fallback on cosh quick miss.
     fn tier2_cosh(x: f64) -> Option<f64> {
         crate::fast64::fused::cosh_nearest(x)
     }
@@ -1100,6 +1125,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::tanh_nearest): cold FMA Tier-2 DD fallback on tanh quick miss.
     fn tier2_tanh(x: f64) -> Option<f64> {
         crate::fast64::fused::tanh_nearest(x)
     }
