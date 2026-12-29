@@ -515,3 +515,65 @@ fn hypotf_and_powf_fast_paths_match_accurate_in_all_modes() {
         }
     }
 }
+
+// s10_5_c_0, s10_0_f_0: cpow in-place entry matches cpow_route bit for bit in SSE2 and FMA
+// builds across cbench_libm operands, exact cases, and directed modes, raising FE_INEXACT alone
+// on interior points and zero flags on exact results.
+#[test]
+fn cpow_in_place_matches_route_and_flags_in_both_builds() {
+    use niji_boundary::mathret::Complex;
+    use niji_boundary::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INEXACT: i32 = 0x20;
+    let z = |re: f64, im: f64| Complex { re, im };
+    let w = z(1.5, 0.25);
+    let mut r = 88_172_645_463_325_252u64;
+    let mut pts = Vec::with_capacity(256);
+    for _ in 0..256 {
+        let mut u = || {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            let frac = (f64::from_bits(0x3ff0_0000_0000_0000 | (r >> 12)) - 1.0)
+                + if (r >> 11) & 1 != 0 { f64::from_bits(0x3ca0_0000_0000_0000) } else { 0.0 };
+            -3.0 + 6.0 * frac
+        };
+        pts.push((u(), u()));
+    }
+    let has_fma = selftest::set_math_fma(true);
+    let builds: &[bool] = if has_fma { &[false, true] } else { &[false] };
+    for &fma in builds {
+        selftest::set_math_fma(fma);
+        for &(x, y) in &pts {
+            let want = niji_math::complex::cpow_route(x, y, w.re, w.im, Rounding::Nearest).0;
+            feclearexcept(FE_ALL);
+            let got = m::cpow(z(x, y), w);
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!((got.re.to_bits(), got.im.to_bits()), (want.0.to_bits(), want.1.to_bits()), "cpow({x:e}, {y:e}) fma={fma}");
+            assert_eq!(flags, FE_INEXACT, "cpow({x:e}, {y:e}) fma={fma} flags={flags:#x}");
+        }
+        // Exact results must decline the in-place fast path and raise zero flags.
+        for ((xr, xi), (wr, wi), (er, ei)) in [
+            ((1.0, 1.0), (2.0, 0.0), (0.0, 2.0)),
+            ((3.0, 4.0), (1.5, 0.0), (2.0, 11.0)),
+            ((3.0, 4.0), (2.0, 0.0), (-7.0, 24.0)),
+        ] {
+            feclearexcept(FE_ALL);
+            let got = m::cpow(z(xr, xi), z(wr, wi));
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!((got.re.to_bits(), got.im.to_bits()), (er.to_bits(), ei.to_bits()), "cpow exact fma={fma}");
+            assert_eq!(flags, 0, "cpow exact fma={fma} raised flags {flags:#x}");
+        }
+        // Directed rounding falls through to the envelope and matches cpow_route.
+        for (rc, mode) in [(0x400, Rounding::Down), (0x800, Rounding::Up), (0xc00, Rounding::Zero)] {
+            assert_eq!(fesetround(rc), 0);
+            let got = m::cpow(z(1.75, -0.625), w);
+            assert_eq!(fesetround(0), 0);
+            let want = niji_math::complex::cpow_route(1.75, -0.625, w.re, w.im, mode).0;
+            assert_eq!((got.re.to_bits(), got.im.to_bits()), (want.0.to_bits(), want.1.to_bits()), "cpow {mode:?} fma={fma}");
+        }
+    }
+    if has_fma {
+        assert!(selftest::set_math_fma(true));
+    }
+}

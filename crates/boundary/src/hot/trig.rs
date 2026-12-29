@@ -111,3 +111,15 @@ pub(crate) fn cexp_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
     }
     niji_math::complex_fast::cexp_nearest(x, y)
 }
+
+/// The `double` `cpow` quick tier in its build chosen at startup (as [`cexp_nearest`]): both
+/// parts or `None`.
+#[inline(always)]
+pub(crate) fn cpow_nearest(x: f64, y: f64, c: f64, d: f64) -> Option<(f64, f64)> {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+        #[allow(unsafe_code)]
+        return unsafe { niji_math::complex_fast::pow::fused::cpow_nearest(x, y, c, d) };
+    }
+    niji_math::complex_fast::pow::cpow_nearest(x, y, c, d)
+}

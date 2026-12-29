@@ -1304,7 +1304,7 @@ pub extern "C" fn niji_cosl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cpow(x: mret::Complex<f64>, y: mret::Complex<f64>) -> mret::Complex<f64> {
-    mret::cplx2(x, y, mret::Unit::Sse, math::complex::cpow)
+    mret::cplx2_in_place(x, y, mret::Unit::Sse, |a, b, c, d| crate::hot::cpow_nearest(a, b, c, d), math::complex::cpow)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -1324,12 +1324,12 @@ pub extern "C" fn cpowf32(x: mret::Complex<f32>, y: mret::Complex<f32>) -> mret:
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cpowf32x(x: mret::Complex<f64>, y: mret::Complex<f64>) -> mret::Complex<f64> {
-    mret::cplx2(x, y, mret::Unit::Sse, math::complex::cpow)
+    mret::cplx2_in_place(x, y, mret::Unit::Sse, |a, b, c, d| crate::hot::cpow_nearest(a, b, c, d), math::complex::cpow)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cpowf64(x: mret::Complex<f64>, y: mret::Complex<f64>) -> mret::Complex<f64> {
-    mret::cplx2(x, y, mret::Unit::Sse, math::complex::cpow)
+    mret::cplx2_in_place(x, y, mret::Unit::Sse, |a, b, c, d| crate::hot::cpow_nearest(a, b, c, d), math::complex::cpow)
 }}
 
 export! { libm "NIJI_PRIVATE";

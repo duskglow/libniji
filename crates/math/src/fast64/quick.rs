@@ -380,6 +380,23 @@ pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     Some(kernel::<false>(kb, rh, rl))
 }
 
+/// `e^x = (zh + zl)·sc` within `2^-67.5·|zh|·sc` in both builds (keeps `th·rh`'s low part via
+/// `kernel::<true>`), for `2^-60 <= |x| < 708`, else `None`.
+$(#[$a])*
+$(#[$i])*
+pub(crate) fn exp_parts_tight(x: f64) -> Option<(f64, f64, f64)> {
+    if (x.to_bits() & ABS).wrapping_sub(LO_BITS) >= SPAN {
+        return None;
+    }
+    let tt = $ma(x, INV, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = $ma(kd, NL1, x);
+    let rh = $ma(kd, NL2, r1);
+    let rl = $ma(kd, NL2, r1 - rh);
+    Some(kernel::<true>(kb, rh, rl))
+}
+
 /// `e^x` rounded in the caller's direction (down, up or toward zero, read by nothing here: the
 /// arithmetic runs in it) for `2^-60 <= |x| < 708` when the directed test decides it, else `None`
 /// (module doc, "Directed rounding", D-10.94). `UP` is whether the caller rounds up: `h` is then

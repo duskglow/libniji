@@ -361,6 +361,14 @@ fn asin_s2l(s: f64, rem: f64) -> f64 {
     (2.0 * rem) * (r0 * (-s2 * r0 + 2.0))
 }
 
+/// `1 / dm` for `dm in [1, 2)` within `2^-14` relative without FMA (`RECIP_2S` + 1 Newton step).
+#[inline(always)]
+fn rcp_unit_sse2(dm: f64) -> f64 {
+    let idx = usize::try_from((dm.to_bits() >> 46) & 63).unwrap_or(0);
+    let r0 = f64::from_bits(RECIP_2S[idx].wrapping_sub(1022u64 << 52));
+    r0 * (2.0 - dm * r0)
+}
+
 /// `h·rh` as an exact pair for `rh` with at most 26 significant bits (a [`RECIP`] high part):
 /// `h = hh + hl` by a mask (`hh` 27 bits, `hl` at most 26), both partial products exact; `hh·rh − p`
 /// is exact (within `2^-26 |p|` of each other on a common grid) and the last sum is the exact,
@@ -418,7 +426,7 @@ fn done(y: Dd, sign: u64) -> Option<f64> {
 macro_rules! kernels {
     (
         $(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $small:path, $short:path, $ma:path,
-        $srem:path, $rrem:path, $s2l:path
+        $srem:path, $rrem:path, $s2l:path, $rcp1:path
     ) => {
         /// The quick phase (D-10.69): `tab[j] + sg·atan v` for the same arguments as
         /// [`atan_unit`], with no division: `1 + c t = (1 + c^2)(1 + g)`, `g = c (h + tl) R`,
@@ -726,15 +734,50 @@ macro_rules! kernels {
             Some(atan_unit(th, tl, tab, sg))
         }
 
-        /// `atan2(|y|, x)` via division-free [`atan_quick`] within `2^-63` relative, for `cpow`'s
-        /// quick tier (`crate::complex_fast::pow`).
+        /// `atan2(|y|, x)` via direct `(n − c·d)/(d + c·n)` reduction with one division
+        /// (`1 / den.hi`), within `min(2^-64·|y|, 2^-71 + 2^-102·|y|)` absolute, for `cpow`.
         $(#[$a])* $(#[$i])*
-        #[allow(dead_code)] // cpow's plain tier calls the baseline build; the FMA build's copy is unused
-        // TIER(trig::atan2): division-free atan2 argument for cpow quick tier; cbench_libm cpow
-        pub(crate) fn atan2_abs_tier1(y: f64, x: f64) -> Option<Dd> {
-            let (th, tl, tab, sg) = atan2_reduce(y, x)?;
-            let q = atan_quick(th, tl, tab, sg);
-            Some(fast_two_sum(q.hi, q.lo))
+        pub(crate) fn atan2_abs_1div(y: f64, x: f64) -> Option<Dd> {
+            let (yb, xb) = (y.to_bits(), x.to_bits());
+            let (ayb, axb) = (yb & !SIGN, xb & !SIGN);
+            let win = pow2_bits(-400)..pow2_bits(400);
+            if !(win.contains(&ayb) && win.contains(&axb)) {
+                return None;
+            }
+            let swap = ayb > axb;
+            let (nb, db) = if swap { (axb, ayb) } else { (ayb, axb) };
+            if nb + (60 << 52) < db {
+                return None;
+            }
+            let (n, d) = (f64::from_bits(nb), f64::from_bits(db));
+            let ed = db & (0x7ff << 52);
+            let dm = f64::from_bits((db ^ ed) | (1023 << 52));
+            let nm = f64::from_bits(nb.wrapping_sub(ed).wrapping_add(1023 << 52));
+            let (jf, j) = index(nm * $rcp1(dm));
+            let c = jf * (1.0 / 64.0);
+            let p = $small(c, d);
+            let s0 = two_sum(n, -p.hi);
+            let num = two_sum(s0.hi, s0.lo - p.lo);
+            let q = $small(c, n);
+            let d1 = fast_two_sum(d, q.hi);
+            let den = fast_two_sum(d1.hi, d1.lo + q.lo);
+            let inv_d = 1.0 / den.hi;
+            let q1 = num.hi * inv_d;
+            let pq = $prod(q1, den.hi);
+            let rem = (((num.hi - pq.hi) - pq.lo) + num.lo) - q1 * den.lo;
+            let q2 = rem * inv_d;
+            let z = q1 * q1;
+            let z2 = z * z;
+            let poly = (q1 * z) * $ma(z2, $ma(z, C9, C7), $ma(z, C5, C3));
+            let (tab, sg): (&'static Table, f64) = match (swap, xb & SIGN != 0) {
+                (false, false) => (&t::ATAN_J64, 1.0),
+                (true, false) => (&HALF_MINUS, -1.0),
+                (false, true) => (&PI_MINUS, -1.0),
+                (true, true) => (&HALF_PLUS, 1.0),
+            };
+            let a = tab[j];
+            let s = fast_two_sum(f64::from_bits(a[0]), sg * q1);
+            Some(fast_two_sum(s.hi, s.lo + (f64::from_bits(a[1]) + sg * (q2 + poly))))
         }
 
         /// The reduction shared by [`atan2_nearest`] and [`atan2_abs`]: `atan2(|y|, x)` =
@@ -887,7 +930,7 @@ macro_rules! kernels {
     };
 }
 
-kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short, ma, sqrt_rem, recip_rem, asin_s2l);
+kernels!(; #[inline(always)]; dd::two_prod, prod_small, prod_short, ma, sqrt_rem, recip_rem, asin_s2l, rcp_unit_sse2);
 
 // The first root of `hypot_rounded` and `hypot_tiny` is `O::sqrt` ([`HwOps`]: within `2^-50`
 // relative; the boundary's `sqrtsd` in the default environment is correctly rounded, within
@@ -1014,8 +1057,16 @@ pub mod fused {
         rem * r1
     }
 
+    /// `1 / dm` for `dm in [1, 2)` within `1.5·2^-12` relative via `rcpss`.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn rcp_unit_fma(dm: f64) -> f64 {
+        let ds = _mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(dm));
+        _mm_cvtsd_f64(_mm_cvtss_sd(_mm_set_sd(0.0), _mm_rcp_ss(ds)))
+    }
+
     kernels!(
         #[target_feature(enable = "fma")]; #[inline];
-        dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma, ma, sqrt_rem, recip_rem, asin_s2l_fma
+        dd::two_prod_fma, dd::two_prod_fma, dd::two_prod_fma, ma, sqrt_rem, recip_rem, asin_s2l_fma, rcp_unit_fma
     );
 }

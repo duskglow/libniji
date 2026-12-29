@@ -496,5 +496,25 @@ fn asin_acos_r32_bin_boundaries_match_accurate_in_both_builds() {
             assert_eq!(m::acos(x).to_bits(), accurate1("acos", x).to_bits(), "acos({x:e}) fma={fma}");
         }
     }
+    // Interior bin points with large x^2 rounding tail (zl != 0) near midpoints: verify the quick
+    // phase itself answers accurately (catching dropped zl*dz derivative terms).
+    for &bits in &[
+        0x3fdf_70a3_d70a_3ddeu64,
+        0x3fdf_70a3_d70a_3e14,
+        0x3fdf_70a3_d70a_3f5f,
+        0x3fdf_70a3_d70a_3f95,
+        0x3fdf_70a3_d70a_4037,
+    ] {
+        let x = f64::from_bits(bits);
+        let want_s = accurate1("asin", x).to_bits();
+        let want_c = accurate1("acos", x).to_bits();
+        assert_eq!(invtrig::asin_quick_only(x, f64::sqrt).map(f64::to_bits), Some(want_s), "asin({x:e}) quick sse");
+        assert_eq!(invtrig::acos_quick_only(x, f64::sqrt).map(f64::to_bits), Some(want_c), "acos({x:e}) quick sse");
+        for fma in builds() {
+            selftest::set_math_fma(fma);
+            assert_eq!(m::asin(x).to_bits(), want_s, "asin({x:e}) fma={fma}");
+            assert_eq!(m::acos(x).to_bits(), want_c, "acos({x:e}) fma={fma}");
+        }
+    }
     selftest::set_math_fma(false);
 }
