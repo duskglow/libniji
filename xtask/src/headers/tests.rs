@@ -929,3 +929,76 @@ fn link_h_declares_dynamic_array() {
     let pos_end = link.find("__NIJI_END_C").expect("__NIJI_END_C");
     assert!(pos_begin < pos_elfw && pos_elfw < pos_dyn && pos_dyn < pos_end, "link.h _DYNAMIC ordering broken:\n{link}");
 }
+
+// XSH <regex.h>, GNU C Library manual (no spec clause for the _REGEX_H include guard): <regex.h> skips all
+// declarations when _REGEX_H is already defined before inclusion, still defines _REGEX_H 1 on normal inclusion,
+// and preserves <re_comp.h> inclusion and balanced preprocessor directives.
+#[test]
+fn regex_h_honors_predefined_regex_h_guard() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let regex = &files.iter().find(|(h, _)| h == "regex.h").expect("regex.h").1;
+    let pos_outer = regex.find("#if !defined __NIJI_H_regex_h && !defined _REGEX_H").expect("outer _REGEX_H guard");
+    let pos_niji = regex.find("#define __NIJI_H_regex_h 1").expect("__NIJI_H_regex_h");
+    let pos_def = regex.find("# define _REGEX_H 1").expect("_REGEX_H define");
+    let pos_feat = regex.find("#include <features.h>").expect("<features.h>");
+    let pos_struct = regex.find("struct re_pattern_buffer {").expect("struct re_pattern_buffer");
+    let pos_regcomp = regex.find("extern int regcomp (").expect("regcomp");
+    assert!(
+        pos_outer < pos_niji && pos_niji < pos_def && pos_def < pos_feat && pos_feat < pos_struct && pos_struct < pos_regcomp,
+        "regex.h guard ordering broken:\n{regex}"
+    );
+    let depth: i32 = regex
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+        .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+        .sum();
+    assert_eq!(depth, 0, "regex.h unbalanced #if/#endif directives (depth {depth})");
+
+    let re_comp = &files.iter().find(|(h, _)| h == "re_comp.h").expect("re_comp.h").1;
+    assert!(re_comp.contains("#define _RE_COMP_H 1"));
+    assert!(re_comp.contains("#include <regex.h>"));
+}
+
+// C11 7.22.4.3, C11 7.22.4.7, ISO C++11 [support.start.term]: <stdlib.h> exposes at_quick_exit and quick_exit under
+// `defined __USE_ISOC11 || defined __USE_ISOCXX11` so C++11+ units that undefine _GNU_SOURCE still compile <cstdlib>,
+// while aligned_alloc (C11 / C++17) stays gated on `defined __USE_ISOC11`.
+#[test]
+fn stdlib_h_exposes_quick_exit_under_isocxx11() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    let mut g = Gen {
+        root: &root,
+        t: &t,
+        header: "stdlib.h".into(),
+        out: Vec::new(),
+        errors: Vec::new(),
+        emitted: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        owned_macros: BTreeSet::new(),
+        hidden_members: BTreeMap::new(),
+        renamed: BTreeSet::new(),
+        marks: Vec::new(),
+        blocks: Vec::new(),
+    };
+    assert_eq!(g.cond("at_quick_exit", Some("function")), "defined __USE_ISOC11 || defined __USE_ISOCXX11");
+    assert_eq!(g.cond("quick_exit", Some("function")), "defined __USE_ISOC11 || defined __USE_ISOCXX11");
+    assert_eq!(g.fn_cond("at_quick_exit"), "defined __USE_ISOC11 || defined __USE_ISOCXX11");
+    assert_eq!(g.fn_cond("quick_exit"), "defined __USE_ISOC11 || defined __USE_ISOCXX11");
+    assert_eq!(g.cond("aligned_alloc", Some("function")), "defined __USE_ISOC11");
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let stdlib = &files.iter().find(|(h, _)| h == "stdlib.h").expect("stdlib.h").1;
+    let lines: Vec<&str> = stdlib.lines().collect();
+    for name in ["at_quick_exit (", "quick_exit ("] {
+        let idx = lines.iter().position(|l| l.contains(name)).unwrap_or_else(|| panic!("{name} not emitted"));
+        let guard = lines[..idx].iter().rev().find(|l| l.starts_with("#if ")).expect("enclosing #if");
+        assert_eq!(*guard, "#if defined __USE_ISOC11 || defined __USE_ISOCXX11", "{name}: {guard}");
+    }
+    let aa_idx = lines.iter().position(|l| l.contains("aligned_alloc (")).expect("aligned_alloc not emitted");
+    let aa_guard = lines[..aa_idx].iter().rev().find(|l| l.starts_with("#if ")).expect("enclosing #if");
+    assert_eq!(*aa_guard, "#if defined __USE_ISOC11", "aligned_alloc: {aa_guard}");
+}
