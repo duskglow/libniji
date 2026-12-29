@@ -57,6 +57,12 @@ niji_machine_rshort_mask:
 niji_machine_strcmp_vlim:
 	.long 0
 
+/* memrchr AVX2+LZCNT end-page mask: 0 until probed on first AVX2 memrchr call (0xfc0 when both
+ * AVX2 and LZCNT are active), reset to 0 whenever niji_machine_set_scan_level runs. */
+	.p2align 2
+niji_machine_memrchr_mask:
+	.long 0
+
 	.text
 
 /* void niji_machine_set_scan_level(uint32_t level) */
@@ -66,19 +72,17 @@ niji_machine_strcmp_vlim:
 	.p2align 6
 niji_machine_set_scan_level:
 	movl %edi, niji_machine_scan_level(%rip)
-	/* level 1 (AVX2) -> 4033, level 0 -> 0 (D-4.45). */
-	xorl %eax, %eax
-	testl %edi, %edi
-	movl $4033, %edx
-	cmovnzl %edx, %eax
+	/* level != 0 -> -1, level == 0 -> 0; derive short_lim (4033), rshort_mask (0xfc0),
+	 * strcmp_vlim (0xf80 = 0xfc0 & 0xf80), and reset memrchr_mask so LZCNT is re-probed. */
+	negl %edi
+	sbbl %eax, %eax
+	andl $4033, %eax
 	movl %eax, niji_machine_short_lim(%rip)
-	/* strcmp's vlim: level 1 -> 3968 (4033 & 0xf80), level 0 -> 0. */
-	movl %eax, %ecx
-	andl $0xf80, %ecx
-	movl %ecx, niji_machine_strcmp_vlim(%rip)
-	/* level 1 -> 0xfc0, level 0 -> 0 (memrchr end-page mask). */
 	andl $0xfc0, %eax
 	movl %eax, niji_machine_rshort_mask(%rip)
+	andl $0xf80, %eax
+	movl %eax, niji_machine_strcmp_vlim(%rip)
+	movl $0, niji_machine_memrchr_mask(%rip)
 	ret
 	.size niji_machine_set_scan_level, .-niji_machine_set_scan_level
 	.section .text.niji_machine_scan_level_get,"ax",@progbits
@@ -6688,46 +6692,43 @@ memrchr:
 	.globl niji_machine_memrchr
 	.type niji_machine_memrchr, @function
 niji_machine_memrchr:
-	/* Short-string head (D-4.45, end-page mask): runs on AVX2 when
-	 * [s + n - 64, s + n) lies in the page of s + n - 1 and that byte is not among the page's
-	 * first 64 (SAFETY: that page holds a byte of [s, s + n); bytes below s are read but never
-	 * reported: a highest match below s gives NULL). Two unaligned 32-byte blocks from the end,
-	 * one branch each; n > 64 with no match continues at .Lmrc_more with rax = (s + n - 1) & -64
-	 * (>= s + n - 64, so [max(s, rax), s + n) is checked) and c in xmm0's low lanes. */
-	/* r8 = s + n - 1; end-page mask (0 on SSE2) passes exactly when
-	 * (s + n - 1) & 4095 >= 64, so [s + n - 64, s + n) = [r8 - 63, r8] lies in r8's page. */
-	leaq -1(%rdi,%rdx), %r8
-	testl niji_machine_rshort_mask(%rip), %r8d
+	/* Short-string head (D-4.45, end-page mask): runs on AVX2+LZCNT when
+	 * [s + n - 64, s + n) lies in the page of s + n - 1 (SAFETY: that page holds a byte of
+	 * [s, s + n); bytes below s are read but never reported: a highest match below s gives
+	 * NULL). Uses single-cycle lzcntl + subq instead of microcoded bsrl + 3-operand leaq. */
+	leaq -1(%rdi,%rdx), %rax
+	testl niji_machine_memrchr_mask(%rip), %eax
 	jz .Lmrc_entry
+.Lmrc_avx_fast:
 	vmovd %esi, %xmm0
 	vpbroadcastb %xmm0, %ymm0
-	vpcmpeqb -31(%r8), %ymm0, %ymm1
-	vpmovmskb %ymm1, %eax
-	testl %eax, %eax
+	vpcmpeqb -31(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %ecx
+	testl %ecx, %ecx
 	jz .Lmrc_h32
-	bsrl %eax, %eax
+	lzcntl %ecx, %ecx
 	vzeroupper
-	leaq -31(%r8,%rax), %rax
+	subq %rcx, %rax
 	cmpq %rdi, %rax
 	jb .Lmrc_null
 	ret
 .Lmrc_h32:
-	/* [r8 - 63, r8] lies in r8's page, so block 1 is safe to load even when n <= 32: any hit
+	/* [rax - 63, rax] lies in rax's page, so block 1 is safe to load even when n <= 32: any hit
 	 * below s fails cmpq %rdi, %rax and returns NULL; a miss reaches .Lmrc_h64's n <= 64 check. */
-	vpcmpeqb -63(%r8), %ymm0, %ymm1
-	vpmovmskb %ymm1, %eax
-	testl %eax, %eax
+	vpcmpeqb -63(%rax), %ymm0, %ymm1
+	vpmovmskb %ymm1, %ecx
+	testl %ecx, %ecx
 	jz .Lmrc_h64
-	bsrl %eax, %eax
+	lzcntl %ecx, %ecx
+	subq $32, %rax
 	vzeroupper
-	leaq -63(%r8,%rax), %rax
+	subq %rcx, %rax
 	cmpq %rdi, %rax
 	jb .Lmrc_null
 	ret
 .Lmrc_h64:
 	cmpq $64, %rdx
 	jbe .Lmrc_hnull
-	movq %r8, %rax
 	andq $-64, %rax
 	/* ymm0 already holds broadcast c: jump straight into the 128-byte blocks. */
 	jmp .Lmrc_avx_go
@@ -6736,8 +6737,22 @@ niji_machine_memrchr:
 	xorl %eax, %eax
 	ret
 .Lmrc_entry:
-	/* The SSE2 level, and the AVX2 level when s + n - 1 lies in its page's first 64 bytes (that
-	 * level then always takes the masked head below). r8 = s + n - 1 from the entry. */
+	/* On AVX2 with (s + n - 1) & 0xfc0 != 0, probe LZCNT once (lzcntl $1 == 31 when present,
+	 * 0 when decoded as bsrl) and publish 0xfc0 into niji_machine_memrchr_mask. */
+	cmpl $0, niji_machine_scan_level(%rip)
+	je .Lmrc_sse2_entry
+	testl $0xfc0, %eax
+	jz .Lmrc_sse2_entry
+	movl $1, %ecx
+	lzcntl %ecx, %ecx
+	cmpl $31, %ecx
+	jne .Lmrc_sse2_entry
+	movl $0xfc0, niji_machine_memrchr_mask(%rip)
+	jmp .Lmrc_avx_fast
+.Lmrc_sse2_entry:
+	movq %rax, %r8
+	/* The SSE2 level, AVX2 without LZCNT, and AVX2 when s + n - 1 lies in its page's first 64
+	 * bytes (which takes the masked head below). r8 = s + n - 1. */
 	movd %esi, %xmm0
 	punpcklbw %xmm0, %xmm0
 	punpcklwd %xmm0, %xmm0
@@ -8572,5 +8587,70 @@ niji_machine_wcsnlen:
 	cmovaq %rsi, %rax
 	ret
 	.size niji_machine_wcsnlen, .-niji_machine_wcsnlen
+
+/* Direct strspn entry (SSE4.2 pcmpistri fast path): active once niji_machine_set_strspn_lim
+ * publishes 4081 after verifying CPUID.1:ECX.SSE4_2 on first call. When both pointers are non-NULL
+ * and have page offset <= 4080 (so [s, s + 16) and [set, set + 16) stay in-page) and `set` ends
+ * within 16 bytes (SF=1), pcmpistri $0x10 finds the first byte of `s` not in `set` (or NUL) in
+ * one instruction per 16-byte aligned block; all other cases tail-jump to niji_hot_strspn_slow.
+ * SAFETY: initial 16-byte loads stay inside each operand's page; in .Lspn_loop, %rax is 16-byte
+ * aligned and every byte in [s, %rax) was proven non-NUL and in `set`, so %rax lies within `s`
+ * (at most its NUL) and its aligned load never crosses a page boundary. */
+	.section .bss.niji_machine_strspn_lim,"aw",@nobits
+	.p2align 2
+	.type niji_machine_strspn_lim, @object
+	.size niji_machine_strspn_lim, 4
+niji_machine_strspn_lim:
+	.zero 4
+
+	.section .text.niji_machine_set_strspn_lim,"ax",@progbits
+	.globl niji_machine_set_strspn_lim
+	.hidden niji_machine_set_strspn_lim
+	.type niji_machine_set_strspn_lim, @function
+	.p2align 6
+niji_machine_set_strspn_lim:
+	movl %edi, niji_machine_strspn_lim(%rip)
+	ret
+	.size niji_machine_set_strspn_lim, .-niji_machine_set_strspn_lim
+
+	.section .text.niji_machine_strspn,"ax",@progbits
+	.hidden niji_hot_strspn_slow  /* crates/boundary/src/posix/s04_strings.rs */
+	.globl niji_machine_strspn
+	.hidden niji_machine_strspn
+	.type niji_machine_strspn, @function
+	.p2align 6
+niji_machine_strspn:
+	testq %rdi, %rdi
+	jz niji_hot_strspn_slow
+	testq %rsi, %rsi
+	jz niji_hot_strspn_slow
+	movl %edi, %eax
+	movl %esi, %edx
+	andl $4095, %eax
+	andl $4095, %edx
+	cmpl %edx, %eax
+	cmovbl %edx, %eax
+	cmpl niji_machine_strspn_lim(%rip), %eax
+	jae niji_hot_strspn_slow
+	movdqu (%rsi), %xmm0
+	pcmpistri $0x10, (%rdi), %xmm0
+	jns niji_hot_strspn_slow
+	jnc .Lspn_more
+	movl %ecx, %eax
+	ret
+.Lspn_more:
+	leaq 16(%rdi), %rax
+	andq $-16, %rax
+	.p2align 4
+.Lspn_loop:
+	pcmpistri $0x10, (%rax), %xmm0
+	jc .Lspn_done
+	addq $16, %rax
+	jmp .Lspn_loop
+.Lspn_done:
+	subq %rdi, %rax
+	addq %rcx, %rax
+	ret
+	.size niji_machine_strspn, .-niji_machine_strspn
 
 	.section .note.GNU-stack,"",@progbits

@@ -69,6 +69,9 @@ size_t niji_machine_strlen(const char *s);
 size_t niji_machine_strnlen(const char *s, size_t max);
 /* Wide zero-unit scanner (D-4.74): s 4-byte aligned, max >= 1. */
 size_t niji_machine_wcsnlen(const int *s, size_t max);
+/* Direct strspn entry and SSE4.2 limit setter (src/machine/scan.S). */
+size_t niji_machine_strspn(const char *s, const char *set);
+void niji_machine_set_strspn_lim(uint32_t lim);
 /* Direct string copy entries (src/machine/scan.S). */
 char *niji_machine_strcpy(char *d, const char *s);
 char *niji_machine_strncpy(char *d, const char *s, size_t n);

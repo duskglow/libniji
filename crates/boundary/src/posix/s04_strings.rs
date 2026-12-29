@@ -541,7 +541,15 @@ pub extern "C" fn __strcasestr(h: *const c_char, n: *const c_char) -> *mut c_cha
 export! { "GLIBC_2.2.5";
 pub extern "C" fn strspn(s: *const c_char, set: *const c_char) -> size_t {
     // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
-    ret::must(unsafe { strz::span_in(s, set) })
+    unsafe { strz::span_in_entry(s, set) }
+}}
+
+export! { local "niji_hot_strspn_slow";
+/// `strspn`'s general path, reached by name from the direct entry (`machine/scan.S`) on NULL,
+/// page-boundary operands, sets of 16+ bytes, non-SSE4.2 CPUs, or before the one-time SSE4.2 probe.
+pub extern "C" fn hot_strspn_slow(s: *const c_char, set: *const c_char) -> size_t {
+    // UNSAFE(slice) SAFETY: s and set are strings (§4.7).
+    ret::must(unsafe { strz::span_in_slow(s, set) })
 }}
 
 export! { "GLIBC_2.2.5";

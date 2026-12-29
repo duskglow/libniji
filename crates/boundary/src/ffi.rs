@@ -167,6 +167,14 @@ unsafe extern "C" {
     /// readable up to a zero unit or `max` units, and `max >= 1` (`crate::strz::wide_len`).
     #[cfg(not(niji_portable_scan))]
     pub(crate) fn niji_machine_wcsnlen(s: *const i32, max: usize) -> usize;
+    /// Direct `strspn` entry (machine/scan.S): SSE4.2 `pcmpistri` fast path when enabled and both
+    /// strings stay in-page with `len(set) <= 15`; otherwise tail-jumps to `niji_hot_strspn_slow`.
+    /// Proof obligation: `s` and `set` satisfy the C `strspn` contract (§4.7).
+    pub(crate) fn niji_machine_strspn(s: *const u8, set: *const u8) -> usize;
+    /// Publishes the page-offset limit (`4081` when SSE4.2 is present, `0` otherwise) for
+    /// `niji_machine_strspn`. Proof obligation: non-zero only when CPUID reports SSE4.2 and at
+    /// most `4081`.
+    pub(crate) fn niji_machine_set_strspn_lim(lim: u32);
     /// The direct `strcpy` entry (machine/scan.S; the product's `strcpy`): the
     /// one-pass copy for a terminator in the first 64 bytes of `s`'s page, else (and for a NULL)
     /// a tail jump to `niji_hot_strcpy_rest`. Returns `d`.

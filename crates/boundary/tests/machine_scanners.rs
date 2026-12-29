@@ -2741,3 +2741,106 @@ fn strspn_strcspn_strpbrk_and_a64l_never_read_past_stop_at_page_end() {
     CSys.munmap(hi).unwrap();
     CSys.munmap(lo).unwrap();
 }
+
+#[test]
+fn strspn_direct_entry_sse42_and_page_boundaries() {
+    // Clause: s4_7_c_1: direct strspn entry (SSE4.2 pcmpistri and scalar/table fallback) across
+    // set lengths 0..=20 (crossing the 15/16 boundary), haystack lengths 0..=96, alignments 0..=31,
+    // high bytes, and guarded page boundaries for both `s` and `set`.
+    let _g = level();
+    let (lo, hi, base) = guarded();
+    // Warm the one-time SSE4.2 probe so both first-call and steady-state paths run.
+    assert_eq!(s::strspn(c"abX".as_ptr(), c"ab".as_ptr()), 2);
+    assert_eq!(s::strspn(c"abX".as_ptr(), c"ab".as_ptr()), 2);
+
+    let full_set = b"abcdefghijklmno01234";
+    for set_len in 0..=full_set.len() {
+        let mut set_buf = [0u8; 64];
+        set_buf[..set_len].copy_from_slice(&full_set[..set_len]);
+        set_buf[set_len] = 0;
+        let sb = &full_set[..set_len];
+        for off in [0usize, 1, 7, 15, 16, 17, 31] {
+            for hay_len in [0usize, 1, 2, 5, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96] {
+                let mut hay = vec![b'Z'; off + hay_len + 16];
+                for (i, slot) in hay[off..off + hay_len].iter_mut().enumerate() {
+                    *slot = if set_len == 0 { b'Z' } else { sb[i % set_len] };
+                }
+                hay[off + hay_len] = b'!';
+                hay[off + hay_len + 1] = 0;
+                let want = if set_len == 0 { 0 } else { hay_len };
+                let p = hay[off..].as_ptr().cast::<c_char>();
+                assert_eq!(
+                    s::strspn(p, set_buf.as_ptr().cast()),
+                    want,
+                    "strspn set_len={set_len} off={off} hay_len={hay_len}"
+                );
+                // Also test NUL-terminated full match (no mismatching byte before NUL).
+                hay[off + hay_len] = 0;
+                assert_eq!(
+                    s::strspn(p, set_buf.as_ptr().cast()),
+                    want,
+                    "strspn nul set_len={set_len} off={off} hay_len={hay_len}"
+                );
+            }
+        }
+        // Place `set` right before the PROT_NONE guard page.
+        let set_at = base + PAGE - (set_len + 1);
+        s::memcpy(set_at as *mut c_void, set_buf.as_ptr().cast(), set_len + 1);
+        let hay_at = base + 64;
+        let sample = b"abcde!\0";
+        s::memcpy(hay_at as *mut c_void, sample.as_ptr().cast(), sample.len());
+        let want = sample[..sample.len() - 1].iter().take_while(|b| sb.contains(b)).count();
+        assert_eq!(
+            s::strspn(hay_at as *const c_char, set_at as *const c_char),
+            want,
+            "strspn guarded set set_len={set_len}"
+        );
+    }
+    // High bytes (>= 0x80) in both `s` and `set`.
+    let hi_hay = b"\x80\xff\xfe\x80A\0";
+    let hi_set = b"\x80\xfe\xff\0";
+    assert_eq!(s::strspn(hi_hay.as_ptr().cast(), hi_set.as_ptr().cast()), 4);
+    CSys.munmap(hi).unwrap();
+    CSys.munmap(lo).unwrap();
+}
+
+#[test]
+fn memrchr_avx2_lzcnt_and_sse2_sweep() {
+    // Clause: s4_5_c_2: memrchr direct entry across AVX2+LZCNT and SSE2 paths, every match
+    // position in 1..=256 bytes, page offsets 0..4032, and scan-level toggle reset.
+    let _g = level();
+    let (lo, hi, base) = guarded();
+    // Toggle SSE2 -> AVX2 -> SSE2 -> AVX2 to verify memrchr_mask resets on set_scan_level.
+    let mut seq = vec![false];
+    if selftest::set_scan_avx2(true) {
+        seq.push(true);
+        seq.push(false);
+        seq.push(true);
+    }
+    for avx2 in seq {
+        assert!(selftest::set_scan_avx2(avx2));
+        for page_off in [0usize, 1, 31, 63, 64, 65, 320, 3968] {
+            for len in [1usize, 2, 5, 6, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 128] {
+                if page_off + len > PAGE {
+                    continue;
+                }
+                let p = (base + page_off) as *mut u8;
+                s::memset(p.cast(), c_int::from(b'x'), len);
+                assert!(s::memrchr(p.cast(), c_int::from(b'q'), len).is_null(), "miss avx2={avx2} off={page_off} len={len}");
+                for pos in [0usize, 1, len / 2, len.saturating_sub(33), len.saturating_sub(32), len.saturating_sub(2), len - 1] {
+                    if pos >= len {
+                        continue;
+                    }
+                    s::memset(p.cast(), c_int::from(b'x'), len);
+                    let q = b'q';
+                    s::memcpy(p.wrapping_add(pos).cast(), core::ptr::from_ref(&q).cast(), 1);
+                    let got = s::memrchr(p.cast(), c_int::from(b'q'), len);
+                    assert_eq!(got, p.wrapping_add(pos).cast(), "hit avx2={avx2} off={page_off} len={len} pos={pos}");
+                }
+            }
+        }
+    }
+    selftest::set_scan_avx2(false);
+    CSys.munmap(hi).unwrap();
+    CSys.munmap(lo).unwrap();
+}

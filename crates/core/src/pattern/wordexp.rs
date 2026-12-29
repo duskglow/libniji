@@ -2114,6 +2114,116 @@ pub fn wordexp<S: Shell, W: Words>(words: &[u8], flags: i32, loc: &Locale, sh: &
             ex.emit(pieces, f)?;
             continue;
         }
+        // Single `${VAR:-word}`, `${VAR-word}`, `${VAR:+word}`, `${VAR+word}`, or `${#VAR}`:
+        // emit directly without initializing `Pieces` or `Field` when no IFS split or glob applies.
+        if let [Seg::ParamSpec(idx)] = w
+            && let Some(&ParamSpec { name: Name::Var(name), form, quoted }) = ex.params.get(*idx)
+        {
+            match form {
+                Form::Length => {
+                    let mut v = ex.val.take().unwrap_or_default();
+                    let set = ex.sh.var(ex.input(name), &mut v)?;
+                    if !set {
+                        ex.val = Some(v);
+                        if ex.undef() {
+                            return Err(WordError::BadVal);
+                        }
+                        if quoted {
+                            ex.out.push(b"0")?;
+                            continue;
+                        }
+                        ex.ensure_ifs()?;
+                        if ex.no_ifs_byte(b"0") {
+                            ex.out.push(b"0")?;
+                            continue;
+                        }
+                    } else {
+                        let n = ex.char_count(&v);
+                        ex.val = Some(v);
+                        let mut dbuf = [0u8; 20];
+                        let digits = format_usize(n, &mut dbuf);
+                        if quoted {
+                            ex.out.push(digits)?;
+                            continue;
+                        }
+                        ex.ensure_ifs()?;
+                        if ex.no_ifs_byte(digits) {
+                            ex.out.push(digits)?;
+                            continue;
+                        }
+                    }
+                }
+                Form::Op { op: op @ (Op::Default | Op::Alt), colon, word } => {
+                    let mut v = ex.val.take().unwrap_or_default();
+                    let set = ex.sh.var(ex.input(name), &mut v)?;
+                    if !set && ex.undef() {
+                        ex.val = Some(v);
+                        return Err(WordError::BadVal);
+                    }
+                    let test = if colon { set && !v.is_empty() } else { set };
+                    let handled = match (op, test) {
+                        (Op::Default, true) => {
+                            let ok = if quoted {
+                                ex.out.push(&v)?;
+                                true
+                            } else if v.is_empty() {
+                                true
+                            } else {
+                                ex.ensure_ifs()?;
+                                if ex.no_ifs_byte(&v) && !has_glob_magic(&v) {
+                                    ex.out.push(&v)?;
+                                    true
+                                } else {
+                                    false
+                                }
+                            };
+                            ex.val = Some(v);
+                            ok
+                        }
+                        (Op::Alt, false) => {
+                            ex.val = Some(v);
+                            if quoted {
+                                ex.out.push(&[])?;
+                            }
+                            true
+                        }
+                        _ => {
+                            ex.val = Some(v);
+                            match ex.arena.get(word.0..word.1) {
+                                Some([]) => {
+                                    if quoted {
+                                        ex.out.push(&[])?;
+                                    }
+                                    true
+                                }
+                                Some(&[Seg::Text { at, quoted: wq, input: from_in }]) => {
+                                    let bytes = seg_text(words, text, at, from_in);
+                                    if quoted || wq {
+                                        ex.out.push(bytes)?;
+                                        true
+                                    } else if bytes.is_empty() {
+                                        true
+                                    } else {
+                                        ex.ensure_ifs()?;
+                                        if ex.no_ifs_byte(bytes) && !has_glob_magic(bytes) {
+                                            ex.out.push(bytes)?;
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                }
+                                _ => false,
+                            }
+                        }
+                    };
+                    if handled {
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+        }
         // Quoted/tilde/non-magic word (e.g. `"c $HOME"`, `~/a`, `d\ e`): assemble directly.
         if is_direct_word(w, words, text) {
             let buf = direct.force();
@@ -2794,5 +2904,29 @@ mod tests {
         assert_eq!(run(b"~nosuch ~nosuch*", NOCMD, &mut sh).unwrap(), vec![b"~nosuch".to_vec(), b"matched".to_vec()]);
         sh.home.clear();
         assert_eq!(run(b"~", NOCMD, &mut sh).unwrap(), vec![b"".to_vec()]);
+
+        // s14_10_c_3: direct single-ParamSpec fast paths (${VAR:-w}, ${VAR-w}, ${VAR:+w}, ${VAR+w}, ${#VAR}).
+        sh.home = b"/u/cbench/dir".to_vec();
+        sh.ifs = None;
+        assert_eq!(
+            run(b"${HOME:-/} ${UNSET:-x} ${#HOME} ${#UNSET}", NOCMD, &mut sh).unwrap(),
+            vec![b"/u/cbench/dir".to_vec(), b"x".to_vec(), b"13".to_vec(), b"0".to_vec()]
+        );
+        assert_eq!(
+            run(b"${EMPTY:-def} ${EMPTY-def} \"${EMPTY-def}\" ${EMPTY:+alt} ${EMPTY+alt} ${HOME:+yes}", NOCMD, &mut sh).unwrap(),
+            vec![b"def".to_vec(), b"".to_vec(), b"alt".to_vec(), b"yes".to_vec()]
+        );
+        assert_eq!(run(b"\"${UNSET:+x}\" \"${UNSET:-}\"", NOCMD, &mut sh).unwrap(), vec![b"".to_vec(), b"".to_vec()]);
+        assert_eq!(run(b"${UNSET:-'a b'}", NOCMD, &mut sh).unwrap(), vec![b"a b".to_vec()]);
+        assert_eq!(run(b"${UNSET:-x}", NOCMD | UNDEF, &mut sh), Err(WordError::BadVal));
+        assert_eq!(run(b"${#UNSET}", NOCMD | UNDEF, &mut sh), Err(WordError::BadVal));
+        // IFS splitting and globbing on default/alt values and digit-in-IFS on ${#VAR}.
+        sh.ifs = Some(b":".to_vec());
+        assert_eq!(
+            run(b"${MULTI:-x} ${UNSET:-p:q} ${PAT:-x} ${UNSET:-*.rs}", NOCMD, &mut sh).unwrap(),
+            vec![b"a".to_vec(), b"b".to_vec(), b"p".to_vec(), b"q".to_vec(), b"matched".to_vec(), b"matched".to_vec()]
+        );
+        sh.ifs = Some(b"3".to_vec());
+        assert_eq!(run(b"${#HOME}", NOCMD, &mut sh).unwrap(), vec![b"1".to_vec()]);
     }
 }
