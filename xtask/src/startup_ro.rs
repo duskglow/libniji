@@ -238,9 +238,16 @@ fn plan(members: &[(String, Member)], text_keys: &BTreeSet<String>, ro_keys: &BT
     (rename, bytes, sizes)
 }
 
-/// Whether `s` is a relocation-read-only data section ([`RELRO_SECTION`] candidates; TLS excluded).
+/// Whether `s` is a relocation-read-only data section ([`RELRO_SECTION`] candidates; TLS,
+/// link-order, retained, and excluded sections are left out so they cannot split the cluster).
 fn relro_data(s: &Sec) -> bool {
-    s.flags.contains('W') && !s.flags.contains('T') && !s.flags.contains('X') && s.name.starts_with(".data.rel.ro")
+    s.flags.contains('W')
+        && !s.flags.contains('T')
+        && !s.flags.contains('X')
+        && !s.flags.contains('L')
+        && !s.flags.contains('R')
+        && !s.flags.contains('E')
+        && s.name.starts_with(".data.rel.ro")
 }
 
 /// What [`relro_plan`] returns: per member, the (from, to) renames; and the bytes of the cluster.
@@ -259,21 +266,23 @@ fn relro_plan(members: &[(String, Member)], chosen: &BTreeSet<(usize, usize)>) -
             per.entry(mi).or_default().0.insert(s.name.clone());
         }
     }
-    let mut bytes = 0;
     for (mi, (names, b)) in &mut per {
         *b = members[*mi].1.secs.values().filter(|s| names.contains(&s.name)).map(|s| s.size + s.align.max(1) - 1).sum();
-        bytes += *b;
     }
-    // The member with the most bytes (the first such in archive order on a tie) holds the head.
+    // The member with the most bytes (the first such in archive order on a tie) holds the cluster;
+    // secondary archive members stay unrenamed so GNU ld cannot pull them ahead of RELRO_HEAD.
     let head_member = per.iter().max_by(|a, b| a.1.1.cmp(&b.1.1).then(b.0.cmp(a.0))).map(|(mi, _)| *mi);
+    let bytes = head_member.and_then(|mi| per.get(&mi)).map_or(0, |(_, b)| *b);
     let mut out: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    for (mi, (names, _)) in per {
+    if let Some(mi) = head_member
+        && let Some((names, _)) = per.get(&mi)
+    {
         let m = &members[mi].1;
-        let head = (Some(mi) == head_member).then(|| m.secs.iter().find(|(_, s)| names.contains(&s.name)).map(|(_, s)| s.name.clone())).flatten();
+        let head = m.secs.iter().find(|(_, s)| relro_data(s) && names.contains(&s.name)).map(|(_, s)| s.name.clone());
         let list = out.entry(members[mi].0.clone()).or_default();
         for n in names {
-            let to = if head.as_ref() == Some(&n) { RELRO_HEAD } else { RELRO_SECTION };
-            list.push((n, to.to_string()));
+            let to = if head.as_ref() == Some(n) { RELRO_HEAD } else { RELRO_SECTION };
+            list.push((n.clone(), to.to_string()));
         }
     }
     (out, bytes + PAGE - 1)
@@ -763,5 +772,45 @@ Symbol table '.symtab' contains 4 entries:
         let text: BTreeSet<String> = [crate::hottext::key(&format!("{LIB_PREFIX}start_fn"))].into();
         let (rename, ..) = plan(&parse(LISTING), &text, &BTreeSet::new());
         assert!(rename["a.o"].contains(".rodata.cst16"));
+    }
+
+    #[test]
+    fn relro_plan_excludes_special_flags_and_secondary_members() {
+        // no spec clause (layout of the products): sections with SHF_LINK_ORDER, SHF_GNU_RETAIN,
+        // or SHF_EXCLUDE and sections in secondary archive members stay out of the relro cluster
+        // so no unaligned archive member can precede RELRO_HEAD.
+        let listing = "
+File: libc.a(main.o)
+  [ 1] .text.start          PROGBITS 0000000000000000 000040 000020 00  AX  0   0 16
+  [ 2] .rela.text.start     RELA     0000000000000000 000300 000060 18   I  9   1  8
+  [ 3] .data.rel.ro.keep    PROGBITS 0000000000000000 000060 000040 00  WA  0   0  8
+  [ 4] .data.rel.ro.grp     PROGBITS 0000000000000000 0000a0 000020 00 WAG  0   0  8
+  [ 5] .data.rel.ro.ret     PROGBITS 0000000000000000 0000c0 000010 00 WAR  0   0  8
+  [ 6] .data.rel.ro.link    PROGBITS 0000000000000000 0000d0 000010 00 WAL  0   0  8
+Relocation section '.rela.text.start' at offset 0x300 contains 5 entries:
+0000000000000001  0000000100000002 R_X86_64_PC32 0000000000000000 .data.rel.ro.keep - 4
+0000000000000002  0000000200000002 R_X86_64_PC32 0000000000000000 .data.rel.ro.grp - 4
+0000000000000003  0000000300000002 R_X86_64_PC32 0000000000000000 .data.rel.ro.ret - 4
+0000000000000004  0000000400000002 R_X86_64_PC32 0000000000000000 .data.rel.ro.link - 4
+0000000000000005  0000000500000002 R_X86_64_PC32 0000000000000000 OTHER_REL - 4
+Symbol table '.symtab' contains 6 entries:
+     1: 0000000000000000     0 SECTION LOCAL  DEFAULT    3 .data.rel.ro.keep
+     2: 0000000000000000     0 SECTION LOCAL  DEFAULT    4 .data.rel.ro.grp
+     3: 0000000000000000     0 SECTION LOCAL  DEFAULT    5 .data.rel.ro.ret
+     4: 0000000000000000     0 SECTION LOCAL  DEFAULT    6 .data.rel.ro.link
+     5: 0000000000000000     0 NOTYPE  GLOBAL DEFAULT  UND OTHER_REL
+     6: 0000000000000000    32 FUNC    GLOBAL DEFAULT    1 start_fn
+
+File: libc.a(aux.o)
+  [ 1] .data.rel.ro.aux     PROGBITS 0000000000000000 000040 000010 00  WA  0   0  8
+Symbol table '.symtab' contains 2 entries:
+     1: 0000000000000000    16 OBJECT  GLOBAL DEFAULT    1 OTHER_REL
+";
+        let members = parse(listing);
+        let text: BTreeSet<String> = ["start_fn".to_string()].into();
+        let (renames, _) = relro_plan(&members, &reached(&members, &text));
+        assert_eq!(renames.keys().map(String::as_str).collect::<Vec<_>>(), ["main.o"]);
+        let r: Vec<(&str, &str)> = renames["main.o"].iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(r, [(".data.rel.ro.grp", RELRO_SECTION), (".data.rel.ro.keep", RELRO_HEAD)]);
     }
 }

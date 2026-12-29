@@ -247,3 +247,59 @@ fn a_static_link_takes_only_the_reached_sections() {
     let run = Command::new(&prog).status().unwrap();
     assert!(run.success(), "msg does not point at \"xyz\" in the linked program: {run}");
 }
+
+#[test]
+fn grouped_startup_relro_joins_the_cluster_behind_the_head() {
+    // no spec clause (layout of the products, D-X.242): a COMDAT SHT_GROUP carrying a start-up relro
+    // section stays in the single relro cluster member behind RELRO_HEAD rather than splitting out.
+    let src = r#"
+    .section .text.fa,"ax",@progbits
+    .globl fa
+    .type fa,@function
+fa:
+    ret
+    .size fa, .-fa
+
+    .section .data.rel.ro.local.niji_startup,"awG",@progbits,grel,comdat
+    .p2align 3
+    .weak grel
+grel:
+    .quad 1
+
+    .section .data.rel.ro.local.niji_startup_head,"aw",@progbits
+    .balign 4096
+hd:
+    .quad 2
+
+    .section .data.rel.ro.local.niji_startup,"aw",@progbits,unique,1
+ca:
+    .quad 3
+
+    .section .note.GNU-stack,"",@progbits
+"#;
+    let dir = work("relro-group");
+    let Some(obj) = assemble(&dir, "c-g.rcgu.o", src) else { return };
+    let data = fs::read(&obj).unwrap();
+    let o = Obj::parse(&data).unwrap();
+    let (members, _) = split_object(&data, &roots()).unwrap();
+    let relro_members: Vec<_> = members
+        .iter()
+        .filter(|m| m.sections.iter().any(|&i| o.sh[i].name.starts_with(crate::startup_ro::RELRO_SECTION)))
+        .collect();
+    assert_eq!(relro_members.len(), 1, "all start-up relro sections must stay in one member");
+    let alloc: Vec<&str> = relro_members[0]
+        .sections
+        .iter()
+        .copied()
+        .filter(|&i| o.sh[i].flags & SHF_ALLOC != 0)
+        .map(|i| o.sh[i].name.as_str())
+        .collect();
+    assert_eq!(
+        alloc,
+        [
+            crate::startup_ro::RELRO_HEAD,
+            crate::startup_ro::RELRO_SECTION,
+            crate::startup_ro::RELRO_SECTION,
+        ]
+    );
+}
