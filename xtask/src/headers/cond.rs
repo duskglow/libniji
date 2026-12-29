@@ -15,6 +15,13 @@ const LANGUAGE_MODE: &[(&str, &str)] = &[("max_align_t", "(defined __STDC_VERSIO
 /// and without _GNU_SOURCE, _DEFAULT_SOURCE, _XOPEN_SOURCE=700). P4 part 1 (validation/headers_p4.py) is the check.
 const NOT_CXX11: &[(&str, &str)] = &[("math.h", "isinf"), ("math.h", "isnan")];
 
+/// Functions (header, name) that C++11 and later declare even when `_GNU_SOURCE` is undefined (ISO C++11
+/// [support.start.term]): `visibility.tsv` cannot separate `defined __USE_ISOC11` from
+/// `defined __USE_ISOC11 || defined __USE_ISOCXX11` because every C++ probe in `ftm-configs.tsv` has g++'s
+/// predefined `_GNU_SOURCE` (`isoc == 2023`). Disjoining `defined __USE_ISOCXX11` preserves every probed
+/// configuration while keeping them visible to libstdc++ `<cstdlib>` when a C++11+ unit undefines `_GNU_SOURCE`.
+const ALSO_CXX11: &[(&str, &str)] = &[("stdlib.h", "at_quick_exit"), ("stdlib.h", "quick_exit")];
+
 /// The level columns of `headers/levels.tsv`, their C names in `features.h` and the thresholds the
 /// condition search may test (an empty list: a 0/1 flag).
 pub(crate) const LEVEL_COLS: &[(&str, &str, &[i64])] = &[
@@ -412,15 +419,20 @@ impl Gen<'_> {
         // The _FORTIFY_SOURCE configurations (-O2 probes) belong to slice 18 (fortify): when no condition over the
         // levels separates a name there, they stop deciding it, and the generated tests keep the C probe's other rows.
         let fortify = self.fortify_mask();
-        match condition(&self.t.lv, target, care).or_else(|| condition(&self.t.lv, target & !fortify, care & !fortify)) {
+        let c = match condition(&self.t.lv, target, care).or_else(|| condition(&self.t.lv, target & !fortify, care & !fortify)) {
             Some(c) => c,
             None => match LANGUAGE_MODE.iter().find(|(n, _)| *n == name) {
                 Some((_, c)) => (*c).to_string(),
                 None => {
                     self.errors.push(format!("{}: {name}: no condition over the levels selects {configs}", self.header));
-                    "0".into()
+                    return "0".into();
                 }
             },
+        };
+        if r["kind"] == "function" && ALSO_CXX11.contains(&(self.header.as_str(), name)) && !implies_syntactically("defined __USE_ISOCXX11", &c) {
+            format!("{c} || defined __USE_ISOCXX11")
+        } else {
+            c
         }
     }
 

@@ -1415,6 +1415,8 @@ extern int ptsname_r (int, char *, size_t) __NIJI_NOTHROW __attribute__ ((__nonn
 #  define __NIJI_D_aligned_alloc 1
 extern void *aligned_alloc (size_t, size_t) __NIJI_NOTHROW __attribute__ ((__malloc__, __alloc_size__ (2))) __NIJI_FWUR;
 # endif
+#endif
+#if defined __USE_ISOC11 || defined __USE_ISOCXX11
 # ifndef __NIJI_D_at_quick_exit
 #  define __NIJI_D_at_quick_exit 1
 extern int at_quick_exit (void (*) (void)) __NIJI_NOTHROW __attribute__ ((__nonnull__ (1)));
