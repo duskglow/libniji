@@ -112,6 +112,19 @@ fn exp2_logb_pow_fma_build_matches_baseline_bit_for_bit() {
         f64::from_bits(c.to_bits().wrapping_add((b >> 40) % 64).wrapping_sub(32))
     }).filter(|x| x.is_finite()));
     es.extend((0..20_000).map(|_| 2f64.powi(-((next(&mut s) % 62) as i32)) * (1.0 + unit(&mut s)) * if next(&mut s) & 1 == 0 { 1.0 } else { -1.0 }));
+    for bits in [
+        0x3fe1_a05c_286d_dfd5u64,
+        0x3fe1_a015_1d89_eed7,
+        0x3fe1_dfef_124b_101a,
+        0xbfdc_bf56_f13d_b4d4,
+    ] {
+        let x = f64::from_bits(bits);
+        let want = Real::exp2(x, Rounding::Nearest).0.to_bits();
+        for fma in [true, false] {
+            assert!(selftest::set_math_fma(fma));
+            assert_eq!(m::exp2(x).to_bits(), want, "exp2({bits:#x}) fma={fma}");
+        }
+    }
     let a = both(m::exp2, |x| Real::exp2(x, Rounding::Nearest).0, &es);
     // log2, log10: random positive bit patterns (every binade, subnormals included), values near
     // 1 and next to the powers of two and ten.

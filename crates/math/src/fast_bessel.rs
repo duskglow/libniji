@@ -172,7 +172,7 @@ fn taylor_tier1(row: &[u64; W], p: &TPows) -> (Dd, f64) {
         + (q2.lo + c(4) * p.t2.lo + c(5) * t2h)
         + (q3.lo + c(6) * p.t3.lo + c(7) * p.t3.hi)
         + (t4_tail + c(9) * p.t4);
-    let y = fast_two_sum(sh.hi, lo);
+    let y = two_sum(sh.hi, lo);
     let eps = c(W - 1)
         + E48 * (dd::abs(c(8) * p.t4) + dd::abs(c(10) * p.t4 * t) + dd::abs(t4_tail))
         + E69 * p.t4

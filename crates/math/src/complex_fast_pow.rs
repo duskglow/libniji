@@ -17,13 +17,19 @@
 //! `|part·2^-m − P| <= ((ev + A·eE)·B + A·(et + eΦ) + PROD·A·B)·W30` (as `cexp`'s proof in
 //! [`super`], plus the two argument errors).
 //!
-//! **Quick tier.** `L` from [`super::clog_parts`] (`ℓi` within `2^-65` relative: the
-//! bottleneck), `V` from [`fast64::exp_kernel`] on [`fast64::reduce_pow`] (`E.lo` folded: at most
-//! `2^-97` absolute more, `EXP_FOLD = 2^-96` added to `eE`), `ev` = [`fast64::exp_eps`]; `T` from
-//! the trig kernels with `Φ.lo` folded into the reduced argument by two 2Sums (at most `2^-110`
-//! more, inside [`trig::eps`]'s `2^-89` reduction term; `|r| < 2^-5.34` still).
+//! **Quick tier (`parts`, [`cpow_nearest`], [`fused::cpow_nearest`]).** Instantiated in both
+//! SSE2 and FMA builds: `L` comes from `clog_parts_eval` (`ℓi` via `invtrig::atan2_abs_1div`
+//! within `min(2^-64·|ℓi|, 2^-71 + 2^-102·|ℓi|)`; `ℓr` via `fast64::quick_log::log_quick_parts`
+//! within `2^-67` relative outside `[0.75, 1.25)` or `log1p_quick_parts` within `2^-63` near
+//! `|z| = 1`), `V` from `fast64::quick::exp_parts_tight(E.hi)` (`2^-67` relative in both builds,
+//! `EXP_TIGHT_REL = 2^-67`) with `vh·E.lo` folded into `vl`, and `T` from `trig::kernel` /
+//! `trig::kernel_fma` with `Φ.lo` folded into the reduced argument by two 2Sums (inside
+//! [`trig::eps`]). The round-to-nearest in-place entry [`cpow_nearest`] (and [`fused::cpow_nearest`]
+//! on FMA CPUs) settles each part with `strict_nearest` (`|P.lo| > 2·e`, keeping `P.lo ± e`
+//! strictly normal without denormal/underflow flags); general rounding ([`cpow`]) uses [`strict`]
+//! and falls back per part to the cold middle tier.
 //!
-//! **Middle tier** (cold; only a part the quick test declines): `ℓr = ln(s)/2`, `s = x² + y²`
+//! **Middle tier** (cold; only a part [`cpow`]'s quick test declines): `ℓr = ln(s)/2`, `s = x² + y²`
 //! ([`super::sum_squares`], `2^-104.4` relative, so `ℓr` moves by at most `2^-105.4 < 1.52u²`)
 //! by [`crate::exp_log::log_dd`] (proved [`crate::exp_log::LOG_DD_REL`] `= 32u²` relative):
 //! `er = LR_REL·|ℓr| + LR_ABS`; `ℓi` by [`crate::trig::atan_dd`] (proved
@@ -37,16 +43,17 @@
 //! the argument terms. The tests recheck each proof's table facts and that every constant
 //! covers its proof (a bound made 2x too small fails), and pin the tiers to the 384-bit route.
 //!
-//! **Strict test** ([`strict`]): a part is answered only when the interval `P ± eps` holds no
-//! `double` and no midpoint (`|P.lo| > eps`, then [`super::round`]). The parts of `z^w` may be
-//! `double`s (`(3+4i)^1.5 = 2 + 11i`) and, for `d != 0`, no theorem excludes rational parts, so
-//! exactness is never assumed: such operands decline and the route decides value and flags.
-//! Expected declines (the bound over an ulp): quick about `2^-10` per part, middle about
-//! `2^-44` per quick decline for `|w·log z| <= 2^4` (`cpow_decline_rates` measures both).
+//! **Strict test** ([`strict`], `strict_nearest`): a part is answered only when the interval
+//! `P ± eps` holds no `double` and no midpoint (`|P.lo| > eps` for [`strict`], `|P.lo| > 2·e` for
+//! `strict_nearest`). The parts of `z^w` may be `double`s (`(3+4i)^1.5 = 2 + 11i`) and, for
+//! `d != 0`, no theorem excludes rational parts, so exactness is never assumed: such operands
+//! decline and the route decides value and flags.
 //!
-//! **`float`** ([`cpowf`]): the quick tier's parts from the widened operands, rounded by
-//! [`round32`]: answered when `P ± eps` lies strictly between two neighbours of the 25-bit grid
-//! (the `float`s and their midpoints), in every mode; the route otherwise.
+//! **`float`** ([`cpowf`]): first tries the plain-`f64` tier [`cpowf_f64`] (`fast32::clog_core`,
+//! `fast32::exp_z`, `fast32::trig_core_f64`, with propagated per-part error bounds settled by
+//! [`fast32::round`]); on a miss falls back to the `Dd` quick tier's `parts` rounded by
+//! [`round32`] (answered when `P ± eps` lies strictly between two neighbours of the 25-bit grid),
+//! then to the 384-bit route.
 
 #![allow(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)] // exponent fields and format conversions of checked range
 

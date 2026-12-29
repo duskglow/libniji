@@ -218,7 +218,9 @@ pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
 const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
 /// Two-sided rounding-test half-width directly on unnormalized `(sh, lo)` (`1.25·2^-64`).
 const RHO_LOG_T: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
-/// Two-sided rounding-test half-width for direct `log2_tiered` (`2^-59`, > 2x above bound).
+/// Two-sided rounding-test half-width for direct `log2_tiered` (`2^-59`): worst-case analytical
+/// error (including inner `lo ± err` rounding at `|r| ∈ [0.0065, 2^-7)`) is `<= 0.83·2^-59` in
+/// SSE2 (~1.2x margin) and `<= 0.62·2^-59` in FMA (~1.6x margin).
 const RHO_LOG2_T: f64 = f64::from_bits(0x3c40_0000_0000_0000);
 /// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=9`: `log2(1 + r) = r/ln 2 + r²·L2_2 + r³·Q2(r)`.
 const L2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
@@ -465,7 +467,8 @@ pub fn log2_quick(x: f64) -> Option<f64> {
 }
 
 /// `log2`'s in-place fast path (D-10.66): direct base-2 table `LOG2_Q128` (`ef + L2h` exact)
-/// and pre-scaled polynomial `Q2(r)` in parallel with `(r − r²/2)/ln 2`, avoiding any trailing
+/// and pre-scaled `r / ln 2 + r²·L2_2 + r³·Q2(r)`, testing unnormalized `(sh, lo)` directly with
+/// `RHO_LOG2_T` (`2^-59`, ~1.2x margin in SSE2 / ~1.6x in FMA) and avoiding any trailing
 /// double-double multiplication by `1/ln 2`.
 $(#[$d])*
 $(#[$tf])*
