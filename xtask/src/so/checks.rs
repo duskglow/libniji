@@ -494,16 +494,9 @@ pub fn debug_reader_rodata_errors(readelf: &str) -> Result<(), String> {
 /// segment on its alignment.
 pub(super) const PLT_AFTER_TEXT: &str = "SECTIONS\n{\n  .plt : { *(.plt) *(.iplt) }\n  .plt.got : { *(.plt.got) }\n  .plt.sec : { *(.plt.sec) }\n}\nINSERT AFTER .text;\n";
 
-/// D-X.252: the linker-script fragment both libc.so.6 links add: `.data1` (the written start-up
-/// cluster, the last section with file bytes in the writable segment) padded with zero file bytes
-/// to its page end, so the writable PT_LOAD's file part ends on a page and `.bss` starts the next
-/// one. Otherwise a loader zeroes the tail from the file part's end to the page end at every load,
-/// whose cost depends on layout; with no tail bytes it zeroes nothing. 4 KiB is the x86-64 page.
-/// D-X.1012: the copy-relocatable objects follow `.data1` in their own output sections, by alignment then name
-/// ([`super::copyreloc`]): those with file bytes end the file part on the page (the `ALIGN` leaves the section's
-/// alignment theirs), the zero-initialised ones start the zero part, before `.bss`. With no copy object holding
-/// file bytes ld gives `.niji_copy` none, so the pad is lost: libc.so.6 always has some, and
-/// [`super::copyreloc::check_copy_objects`] runs before [`check_rw_file_page_end`] to name a move that did not happen.
+/// Linker-script fragment for `libc.so.6` (D-X.252, D-X.1012): places `.data1` and sorted
+/// `.niji_copy*` sections so the writable PT_LOAD file part ends on a 4 KiB page boundary
+/// before `.bss`, avoiding load-time partial-page zeroing.
 pub(super) const RW_FILE_TO_PAGE_END: &str = "SECTIONS\n{\n  .data1 : { *(.data1) }\n  .niji_copy : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy.*))) . = ALIGN(0x1000); }\n  .niji_copy_bss : { *(SORT_BY_ALIGNMENT(SORT_BY_NAME(.niji_copy_bss.*))) }\n}\nINSERT AFTER .data;\n";
 
 /// The linker-script fragment that ends libc.so.6's RELRO with `.dynamic`, which the loader reads but never
@@ -565,15 +558,9 @@ pub fn rw_file_tail_errors(phdrs: &str) -> Result<(), String> {
     if loads == 0 { Err("no PT_LOAD".into()) } else { Ok(()) }
 }
 
-/// D-27.76: the functions libc.so.6's own references leave preemptible. The link binds every other
-/// reference to a function the library defines to that definition (`--dynamic-list` with
-/// `--dynamic-list-data`: `-Bsymbolic-functions` with exceptions), avoiding load-time lookups of
-/// internal calls through the global scope. The malloc family stays preemptible ("Replacing malloc"
-/// in the GNU C Library manual) so internal callers (`strdup`, `fopen`, etc.) reach a program's
-/// definitions, matching the reference. Data stays preemptible as a whole (`--dynamic-list-data`)
-/// so a program's COPY of `stdout`, `optind`, `__fpu_control`, or any other exported object is the
-/// one the library uses. This matches the static archive's list ([`INTERPOSABLE`], D-X.14) so both
-/// links agree on which functions a program can replace.
+/// Preemptible functions in `libc.so.6` (D-27.76, matching [`INTERPOSABLE`] D-X.14):
+/// passed via `--dynamic-list` with `--dynamic-list-data` so malloc and exported data stay
+/// interposable while internal library calls bind locally.
 pub const LIBC_PREEMPTIBLE: &[&str] = INTERPOSABLE;
 
 /// The `--dynamic-list` file of [`LIBC_PREEMPTIBLE`].

@@ -60,6 +60,7 @@ pub extern "C" fn time(t: Option<&mut i64>) -> i64 {
 export! { local "niji_hot_time_slow";
 /// `time` before its vDSO slot is resolved (the first call), or on a kernel without a vDSO `time`,
 /// reached by name from the direct entry `time` (machine/vdso.S).
+// TIER(time_slow): fallback called from machine/vdso.S time entry before vDSO resolution.
 pub extern "C" fn hot_time_slow(t: Option<&mut i64>) -> i64 {
     time_slow(t)
 }}
@@ -67,6 +68,7 @@ pub extern "C" fn hot_time_slow(t: Option<&mut i64>) -> i64 {
 /// Resolve the vDSO `time` slot and call it, or fall back to the clock syscall.
 #[cold]
 #[inline(never)]
+// TIER(clock_compat::time): cold vDSO resolution and syscall fallback for time(2).
 fn time_slow(mut t: Option<&mut i64>) -> i64 {
     if let Some(v) = CSys.vdso_time(t.as_deref_mut()) {
         return v;
@@ -110,6 +112,7 @@ fn timeofday_failed(r: KResult<()>) -> c_int {
 /// kernel without a vDSO `gettimeofday`.
 #[cold]
 #[inline(never)]
+// TIER(clock_compat::gettimeofday): cold fallback for non-NULL tz, unresolved vDSO, or syscall.
 fn timeofday_slow(tv: *mut Timeval, tz: *mut Timezone) -> c_int {
     if tz.is_null()
         && let Some(r) = CSys.vdso_gettimeofday(tv)

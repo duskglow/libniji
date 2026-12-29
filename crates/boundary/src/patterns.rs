@@ -53,7 +53,7 @@ pub fn fnmatch(pattern: KResult<&[u8]>, string: KResult<&[u8]>, flags: c_int) ->
     }
 }
 
-/// `glob_pattern_p(pattern, quote)`.
+/// Report whether a string contains unescaped wildcard metacharacters.
 pub fn glob_pattern_p(pattern: KResult<&[u8]>, quote: c_int) -> c_int {
     pattern.map_or(0, |p| c_int::from(glob::is_magic(p, quote != 0)))
 }
@@ -66,7 +66,6 @@ fn z(bytes: &[u8]) -> KResult<TryVec<u8>> {
     Ok(v)
 }
 
-/// The passwd home directory for `key`.
 fn passwd_home(key: Key<'_>) -> KResult<Option<TryVec<u8>>> {
     crate::nscache::Memory::with(|mem| nss::found(nss::passwd_cached(&CSys, mem, key, |p| TryVec::from_slice(p.dir))))?.transpose()
 }
@@ -376,7 +375,7 @@ fn glob_versioned(pattern: KResult<&[u8]>, flags: c_int, errfunc: Option<GlobErr
     }
 }
 
-/// `globfree(pglob)` (and `globfree64`).
+/// Release path arrays allocated by a preceding wildcard expansion.
 pub fn globfree(pglob: Option<&mut GlobT>) {
     let Some(g) = pglob else { return };
     if g.gl_pathv != 0 {

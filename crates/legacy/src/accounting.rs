@@ -116,7 +116,6 @@ fn record_at<S: Sys>(sys: &S, fd: Fd, offset: u64) -> Result<Option<Utmp>> {
     Ok(Some(Utmp::from_bytes(&b)))
 }
 
-/// Write `rec` at `offset` whole.
 fn write_at<S: Sys>(sys: &S, fd: Fd, offset: u64, rec: &Utmp) -> Result<()> {
     let b = rec.to_bytes();
     let mut done = 0usize;
@@ -501,7 +500,7 @@ pub struct LoginFiles<'a> {
     pub utmp: &'a [u8],
 }
 
-/// The system's files.
+/// Default `/proc` and `/etc` paths used for login-name queries.
 pub const SYSTEM_LOGIN: LoginFiles<'static> = LoginFiles { loginuid: LOGINUID, passwd: nss_files::PASSWD, utmp: UTMP };
 
 /// The login name of the session (`getlogin`), given to `f`: the user of the audit login UID

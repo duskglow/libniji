@@ -131,7 +131,7 @@ pub struct Group<'a> {
     pub members: List<'a>,
 }
 
-/// The group record on `line` (`group(5)`).
+/// Parse a colon-delimited `/etc/group` entry into typed fields.
 pub fn group(line: &[u8]) -> Option<Group<'_>> {
     let [name, pw, gid, members] = fields::<4>(record(line)?);
     let name = name.filter(|n| !n.is_empty())?;

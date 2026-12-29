@@ -125,16 +125,9 @@ pub(super) fn install_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Opt
     STARTED_HERE.store(true, Release);
 }
 
-/// Every module's static block, which each thread's static area holds (D-27.20): per module
-/// `[image address, p_filesz,
-/// p_memsz, module ID, block offset from TP]`, in module-ID order (IDs 1 onwards, entry `i` holds
-/// ID `i + 1`). The initially loaded modules are written by [`record_thread_tls`] while the process
-/// has one thread; a `dlopen`ed module is appended by [`tls_visit`] at the end of the C library's
-/// thread walk, under its thread-list lock, which a thread's creation also holds while its
-/// `tls_init` reads this table: the creation either reads the table before the walk (and the walk,
-/// which then lists it, fills the new block) or after it (and fills the block itself).
-/// The first `dlopen::MODS_HEAD` entries live with the link-map nodes (`dlopen::thread_mods_head`, on
-/// the page a start already writes); this holds the rest. [`thread_mod`] reaches entry `i`.
+/// Per-module static TLS descriptors `[image, filesz, memsz, mod_id, tp_off]` past `MODS_HEAD`
+/// (D-27.20): written at startup or under the thread-list lock by `tls_visit`, paired with
+/// `tls_init` so new threads never miss a `dlopen`ed block. Indexed via [`thread_mod`].
 static THREAD_MODS: [[AtomicU64; 5]; ltls::MODULES_MAX - dlopen::MODS_HEAD] = [const { [const { AtomicU64::new(0) }; 5] }; ltls::MODULES_MAX - dlopen::MODS_HEAD];
 /// Entry `i` of the thread-local module table ([`THREAD_MODS`]), `None` past `MODULES_MAX`.
 pub(super) fn thread_mod(i: usize) -> Option<&'static [AtomicU64; 5]> {
@@ -342,7 +335,6 @@ fn module_words(i: usize) -> Option<[u64; 5]> {
     read_slot(i).map(|(w, _)| w)
 }
 
-/// The dtv word of module `module`.
 fn dtv_slot(module: u64) -> Option<usize> {
     usize::try_from(ltls::DTV_HEADER.checked_add(module)?.checked_sub(1)?).ok()
 }
@@ -808,6 +800,7 @@ pub(super) extern "C" fn thread_tls_release(tp: usize) -> usize {
 /// Whether a module with on-demand blocks was ever published: only then does a thread's
 /// exit look for blocks to free. Set by the walk that publishes the first one, before any thread
 /// can reach it.
+// MEMO(dynamic TLS publishes): monotonic flag skipping dynamic TLS teardown when none loaded.
 static DYNAMIC_SEEN: AtomicBool = AtomicBool::new(false);
 
 /// The page size on-demand blocks are mapped in.
@@ -1015,6 +1008,7 @@ enum SlowStep {
 /// `.tdata` is copied by [`block_alloc`] mapped until the pass returns, reads each [`THREAD_MODS`]
 /// entry atomically through its seqlock, and validates any dtv slot installation against the
 /// slot's sequence counter.
+// TIER(tls_get_addr): one read-section scan/allocation pass inside tls_slow.
 fn tls_slow_pass(dtv: &[AtomicU64], tp: u64, module: u64) -> SlowStep {
     let generation = GENERATION.load(Acquire);
     let n = THREAD_MODS_LEN.load(Acquire);
@@ -1110,6 +1104,7 @@ fn tls_slow_pass(dtv: &[AtomicU64], tp: u64, module: u64) -> SlowStep {
 /// cannot be unmapped concurrently. A module the table does not hold aborts (s27_3_f_0).
 #[cold]
 #[inline(never)]
+// TIER(tls_get_addr): cold DTV growth and on-demand dynamic TLS block allocation path.
 fn tls_slow(dtv: &[AtomicU64], module: u64, offset: u64) -> usize {
     // A grown vector has more words than the fast path reads: a current
     // one answers here, else it is the vector to fill.

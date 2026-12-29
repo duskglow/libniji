@@ -301,6 +301,7 @@ struct Rep {
 /// `ENTER`/`EXIT`: when `x` is a plain group whose number is the first of the operand's groups
 /// (so the scope's range names it), the group's body, the group being opened and closed by the
 /// scope's own instructions; otherwise `x` itself and no flag.
+// TIER(none; compiler helper): folds a scope's leading capture group into ENTER/EXIT instructions.
 fn head_group(t: &Parsed, x: u32) -> (u32, u32) {
     let it = t.item(x);
     match it.node {
@@ -579,6 +580,7 @@ impl Builder {
     /// [`Self::start`] would make of it, with no frame and no step. Ordinary patterns are mostly
     /// such parts, so the explicit stack costs them nothing.
     #[inline(always)]
+    // TIER(Builder::start): inline leaf compilation bypassing the explicit compiler stack.
     fn quick(&mut self, t: &Parsed, id: u32, next: u32, chain: u32) -> Result<Option<u32>, ReError> {
         let it = t.item(id);
         if it.wrap != 0 {
@@ -1652,7 +1654,6 @@ impl<'a, const W: usize> Recs<'a, W> {
         self.0.get(at..at.checked_add(4 * W)?)
     }
 
-    /// Records `off..off + len`.
     fn sub(&self, off: usize, len: usize) -> Recs<'a, W> {
         let lo = off.saturating_mul(4 * W);
         Recs(self.0.get(lo..lo.saturating_add(len.saturating_mul(4 * W))).unwrap_or(&[]))
@@ -1890,6 +1891,7 @@ impl<'a> ProgRef<'a> {
 
     /// The group an `ENTER` opens or an `EXIT` closes ([`SCOPE_GROUP`]): its scope's first group.
     #[inline]
+    // TIER(none; instruction accessor): returns the leading capture group opened/closed by ENTER/EXIT.
     pub(crate) fn head(&self, i: Inst) -> Option<u32> {
         if i.a & SCOPE_GROUP == 0 {
             return None;

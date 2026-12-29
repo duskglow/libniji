@@ -210,7 +210,7 @@ impl Locale {
         Locale { names: [name; 12], data: [Data::CUtf8; 12], ctype: Ctype::CUtf8, collation: Collation::CodePoint, charmap: None, encoding: crate::text::Encoding::Utf8, mb_cur_max: 6, numeric: facts::C_NUMERIC, tables: Some(&C_UTF8_SET) }
     }
 
-    /// The name of category `cat`.
+    /// Return the active locale identifier string for one POSIX category.
     pub fn name(&self, cat: Cat) -> &'static [u8] {
         self.names.get(cat.index()).copied().unwrap_or(C_NAME)
     }
@@ -220,7 +220,7 @@ impl Locale {
         &self.names
     }
 
-    /// The data of category `cat`.
+    /// Return the backing binary payload handle for one POSIX category.
     pub fn data(&self, cat: Cat) -> Data {
         self.data.get(cat.index()).copied().unwrap_or(Data::C)
     }
@@ -434,7 +434,7 @@ impl Locale {
         self.numeric.radix.first().copied().unwrap_or(b'.')
     }
 
-    /// The thousands separator (`THOUSEP`).
+    /// Return the active `LC_NUMERIC` digit-group delimiter string.
     pub fn thousands_sep(&self) -> &'static [u8] {
         self.numeric.thousands
     }
@@ -446,6 +446,7 @@ impl Locale {
     }
 
     /// `MB_CUR_MAX` read from the `LC_CTYPE` (computed once, at build).
+    // TIER(Locale::mb_cur_max): computes MB_CUR_MAX once at Locale construction for the cached field.
     fn slow_mb_cur_max(&self) -> usize {
         match self.ctype {
             Ctype::C => 1,
@@ -572,7 +573,7 @@ impl Locale {
 pub enum XfrmKey<'a, T: collate::Text> {
     /// Code-point order: the units themselves, from a position.
     Identity(T, usize),
-    /// The key of the rules.
+    /// Multi-level sort key derived from compiled `LC_COLLATE` weight tables.
     Rules(collate::Key<'a, T>),
 }
 
@@ -751,6 +752,7 @@ pub fn find(src: &impl Source, cat: Cat, requested: &'static [u8]) -> Option<Dat
 
 /// [`find`], keeping in `cache` what does not depend on the category (the answers are
 /// [`find`]'s).
+// TIER(locale::find): reuses category-independent locale path resolution across categories.
 pub fn find_cached(src: &impl Source, cat: Cat, requested: &'static [u8], cache: &mut FindCache) -> Option<Data> {
     if let Some((data, _)) = builtin(requested) {
         return Some(data);

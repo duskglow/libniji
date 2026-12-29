@@ -155,7 +155,7 @@ impl PathBuf {
     }
 }
 
-/// `<prefix>/<sub>` into `out` (no doubled `/` when the prefix is `/`).
+/// Join the configured sysroot with a relative DSO path without duplicate slashes.
 pub fn prefixed(sub: &[u8], out: &mut PathBuf) -> bool {
     out.clear();
     out.push(PREFIX.trim_end_matches('/').as_bytes()) && out.push(b"/") && out.push(sub)

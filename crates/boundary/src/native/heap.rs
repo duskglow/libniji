@@ -23,7 +23,7 @@ pub extern "C" fn niji_heap_alloc(size: usize, align: usize) -> *mut c_void {
 }}
 
 export! { "NIJI_NATIVE_1";
-/// As `niji_heap_alloc`, with the `size` bytes zeroed.
+/// Allocate an aligned block from the native allocator and clear every byte.
 pub extern "C" fn niji_heap_alloc_zeroed(size: usize, align: usize) -> *mut c_void {
     abi::addr(heap::c_aligned_calloc(heap::grant(), align, size))
 }}

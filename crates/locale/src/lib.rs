@@ -82,7 +82,7 @@ pub enum ErrorKind {
 }
 
 impl Error {
-    /// A syntax error at `line`.
+    /// Construct a parse failure tagged with its 1-based source row.
     pub const fn syntax(line: u32, what: &'static str) -> Error {
         Error { kind: ErrorKind::Syntax, line, what }
     }

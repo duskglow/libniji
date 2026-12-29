@@ -84,12 +84,10 @@ pub enum Secs {
 /// Rows measured under this many seconds run nightly in `long`; rows at or over it do not.
 pub const NIGHTLY_SECS: u32 = 60;
 
-/// A sweep in the library's unit tests.
 const fn lib(file: &'static str, test: &'static str, group: Group) -> Sweep {
     Sweep { file, target: None, test, group, env: &[], secs: Secs::Unmeasured }
 }
 
-/// A sweep in the integration test target `target`.
 const fn it(file: &'static str, target: &'static str, test: &'static str, group: Group) -> Sweep {
     Sweep { file, target: Some(target), test, group, env: &[], secs: Secs::Unmeasured }
 }

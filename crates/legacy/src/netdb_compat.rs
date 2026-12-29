@@ -30,9 +30,9 @@ use crate::nss::Ctx;
 use crate::resolv_compat as resolv;
 use crate::nss_files::{self as files, Host};
 
-/// `HOST_NOT_FOUND`.
+/// Legacy `h_errno` code indicating an authoritative unknown hostname.
 pub const HOST_NOT_FOUND: i32 = 1;
-/// `TRY_AGAIN`.
+/// Legacy `h_errno` code indicating a temporary nameserver failure.
 pub const TRY_AGAIN: i32 = 2;
 /// `NO_RECOVERY`.
 pub const NO_RECOVERY: i32 = 3;

@@ -646,7 +646,7 @@ fn finish(
 /// Cold: skipped when no object defers an IFUNC.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "cold helper taking startup pass-2 state directly")]
 fn relocate_start_deferred(
     set: &niji_ld::reloc::Objects<'_, 'static>, n: usize, interp: Option<usize>,
     deferred_mask: u64, deferred_hi: bool, lazy_mode: LazyMode,

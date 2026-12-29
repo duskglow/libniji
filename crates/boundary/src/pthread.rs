@@ -437,7 +437,7 @@ fn create_default_with_affinity(g: MutexGuard<'_, CSys>, start: usize, arg: usiz
     res
 }
 
-/// `pthread_create`.
+/// Spawn a new POSIX thread running the given entry routine.
 pub fn create(attr: KResult<Option<&[AtomicUsize]>>, start: usize, arg: usize) -> KResult<pthread_t> {
     if start == 0 {
         return Err(Errno::EINVAL);
@@ -452,12 +452,12 @@ pub fn create(attr: KResult<Option<&[AtomicUsize]>>, start: usize, arg: usize) -
     Ok(pthread_t(u64::try_from(tp).unwrap_or(0)))
 }
 
-/// `pthread_self`.
+/// Return the opaque handle of the calling POSIX thread.
 pub fn self_id() -> pthread_t {
     pthread_t(u64::try_from(tb::tp()).unwrap_or(0))
 }
 
-/// `pthread_equal`.
+/// Return non-zero if two thread handles identify the same thread.
 pub fn equal(a: pthread_t, b: pthread_t) -> c_int {
     c_int::from(a.0 == b.0)
 }
@@ -472,12 +472,12 @@ pub fn join(t: pthread_t, how: JoinWait<'_>) -> KResult<*mut core::ffi::c_void> 
     Ok(core::ptr::with_exposed_provenance_mut(r))
 }
 
-/// `pthread_join`.
+/// Block until the target thread exits and collect its return value.
 pub fn join_block(t: pthread_t) -> KResult<*mut core::ffi::c_void> {
     join(t, JoinWait::Block)
 }
 
-/// `pthread_tryjoin_np`.
+/// Collect an already-exited thread without blocking, or return `EBUSY`.
 pub fn join_try(t: pthread_t) -> KResult<*mut core::ffi::c_void> {
     join(t, JoinWait::Try)
 }
@@ -506,7 +506,7 @@ pub fn clock_of(clock: c_int) -> KResult<Clock> {
     }
 }
 
-/// `pthread_detach`.
+/// Mark a thread so its resources are reclaimed automatically on exit.
 pub fn detach(t: pthread_t) -> KResult<()> {
     thread::detach(tp_of(t)?)
 }
@@ -518,7 +518,7 @@ pub fn exit(v: usize) -> ! {
 
 // ------------------------------------------------------------------------------ C11 threads
 
-/// `thrd_create`.
+/// Spawn a new C11 thread and store its handle in `out`.
 pub fn thrd_create(out: Option<&mut niji_abi::layout::thrd_t>, start: usize, arg: usize) -> c_int {
     let r = (|| {
         let out = out.ok_or(Errno::EINVAL)?;
@@ -532,7 +532,7 @@ pub fn thrd_create(out: Option<&mut niji_abi::layout::thrd_t>, start: usize, arg
     pc::c11_create_code(r)
 }
 
-/// `thrd_join`: the `int` result.
+/// Wait for a C11 thread to finish and optionally store its exit code.
 pub fn thrd_join(t: niji_abi::layout::thrd_t, res: Option<&mut c_int>) -> c_int {
     let r = thread::join(usize::try_from(t.0).unwrap_or(0), JoinWait::Block).map(|v| {
         if let Some(res) = res {
@@ -543,22 +543,22 @@ pub fn thrd_join(t: niji_abi::layout::thrd_t, res: Option<&mut c_int>) -> c_int 
     pc::c11_code(r)
 }
 
-/// `thrd_detach`.
+/// Mark a C11 thread for automatic resource cleanup upon termination.
 pub fn thrd_detach(t: niji_abi::layout::thrd_t) -> c_int {
     pc::c11_code(thread::detach(usize::try_from(t.0).unwrap_or(0)))
 }
 
-/// `thrd_exit`.
+/// Terminate the calling C11 thread with an integer status code.
 pub fn thrd_exit(res: c_int) -> ! {
     crate::cancel::unwind(usize::from_ne_bytes(i64::from(res).to_ne_bytes()))
 }
 
-/// `thrd_current`.
+/// Return the C11 handle identifying the calling thread.
 pub fn thrd_current() -> niji_abi::layout::thrd_t {
     niji_abi::layout::thrd_t(self_id().0)
 }
 
-/// `thrd_equal`.
+/// Return non-zero if two C11 handles refer to the same thread.
 pub fn thrd_equal(a: niji_abi::layout::thrd_t, b: niji_abi::layout::thrd_t) -> c_int {
     c_int::from(a.0 == b.0)
 }
@@ -581,7 +581,7 @@ pub fn yield_now() -> c_int {
     0
 }
 
-/// `thrd_yield`.
+/// Voluntarily relinquish the processor to another runnable thread.
 pub fn thrd_yield() {
     CSys.sched_yield();
 }
@@ -591,13 +591,13 @@ pub fn no_op() {}
 
 // ------------------------------------------------------------------------------ keys
 
-/// `pthread_key_create`.
+/// Allocate a process-wide thread-specific storage slot with optional destructor.
 pub fn key_create(dtor: usize) -> KResult<niji_abi::layout::pthread_key_t> {
     let k = thread::KEYS.create(dtor).ok_or(Errno::EAGAIN)?;
     Ok(niji_abi::layout::pthread_key_t(u32::try_from(k).map_err(|_| Errno::EAGAIN)?))
 }
 
-/// `pthread_key_delete`.
+/// Release a thread-specific storage slot without invoking destructors.
 pub fn key_delete(k: niji_abi::layout::pthread_key_t) -> KResult<()> {
     if thread::KEYS.delete(usize::try_from(k.0).unwrap_or(usize::MAX)) { Ok(()) } else { Err(Errno::EINVAL) }
 }
@@ -608,28 +608,28 @@ pub fn getspecific(k: niji_abi::layout::pthread_key_t) -> *mut core::ffi::c_void
     core::ptr::with_exposed_provenance_mut(v)
 }
 
-/// `pthread_setspecific`.
+/// Bind a pointer value to a TLS slot for the calling thread.
 pub fn setspecific(k: niji_abi::layout::pthread_key_t, v: usize) -> KResult<()> {
     if thread::with_specific(|s| s.set(&thread::KEYS, usize::try_from(k.0).unwrap_or(usize::MAX), v))? { Ok(()) } else { Err(Errno::EINVAL) }
 }
 
-/// `tss_create`.
+/// Allocate a C11 thread-specific storage slot with optional destructor.
 pub fn tss_create(out: Option<&mut niji_abi::layout::tss_t>, dtor: usize) -> c_int {
     let r = out.ok_or(Errno::EINVAL).and_then(|o| key_create(dtor).map(|k| *o = niji_abi::layout::tss_t(k.0)));
     pc::c11_code(r)
 }
 
-/// `tss_set`.
+/// Store a per-thread pointer value in a C11 storage slot.
 pub fn tss_set(k: niji_abi::layout::tss_t, v: usize) -> c_int {
     pc::c11_code(setspecific(niji_abi::layout::pthread_key_t(k.0), v))
 }
 
-/// `tss_get`.
+/// Read the calling thread's pointer value from a C11 storage slot.
 pub fn tss_get(k: niji_abi::layout::tss_t) -> *mut core::ffi::c_void {
     getspecific(niji_abi::layout::pthread_key_t(k.0))
 }
 
-/// `tss_delete`.
+/// Release a C11 thread-specific storage slot.
 pub fn tss_delete(k: niji_abi::layout::tss_t) {
     let _ = key_delete(niji_abi::layout::pthread_key_t(k.0));
 }
@@ -681,7 +681,7 @@ pub fn getname(t: pthread_t, out: KResult<&mut [u8]>) -> KResult<()> {
     Ok(())
 }
 
-/// `pthread_setschedparam`.
+/// Update the scheduling policy and priority of a target thread.
 pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_param>) -> KResult<()> {
     let tp = tp_of(t)?;
     let tid = thread::tid_of(tp)?;
@@ -722,7 +722,7 @@ pub fn getschedparam(t: pthread_t) -> KResult<(c_int, struct_sched_param)> {
     .ok_or(Errno::ESRCH)?
 }
 
-/// `pthread_getschedparam` with its two out-parameters.
+/// Query the scheduling class and priority of a target thread.
 pub fn getschedparam_out(t: pthread_t, policy: Option<&mut c_int>, param: Option<&mut struct_sched_param>) -> c_int {
     let r = getschedparam(t).and_then(|(p, q)| match (policy, param) {
         (Some(a), Some(b)) => {
@@ -735,7 +735,7 @@ pub fn getschedparam_out(t: pthread_t, policy: Option<&mut c_int>, param: Option
     r.err().map_or(0, Errno::get)
 }
 
-/// `pthread_setschedprio`.
+/// Change the scheduling priority of a target thread without changing policy.
 pub fn setschedprio(t: pthread_t, prio: c_int) -> KResult<()> {
     let tp = tp_of(t)?;
     let tid = thread::tid_of(tp)?;
@@ -749,7 +749,7 @@ pub fn setschedprio(t: pthread_t, prio: c_int) -> KResult<()> {
     .ok_or(Errno::ESRCH)?
 }
 
-/// `pthread_setaffinity_np`.
+/// Restrict which CPU cores a target thread may run on.
 pub fn setaffinity(t: pthread_t, mask: KResult<&[u8]>) -> KResult<()> {
     let tid = thread::tid_of(tp_of(t)?)?;
     CSys.sched_setaffinity(tid, mask?)
@@ -766,7 +766,7 @@ pub fn getaffinity(t: pthread_t, out: KResult<&mut [u8]>) -> KResult<()> {
     Ok(())
 }
 
-/// `pthread_getcpuclockid`.
+/// Obtain the per-thread CPU-time clock identifier for `clock_gettime`.
 pub fn getcpuclockid(t: pthread_t) -> KResult<c_int> {
     Ok(pc::thread_cpuclock(thread::tid_of(tp_of(t)?)?))
 }
@@ -778,12 +778,12 @@ pub fn gettid() -> c_int {
 
 // ------------------------------------------------------------------------------ cancellation, signals
 
-/// `pthread_cancel`.
+/// Request asynchronous or deferred termination of a target thread.
 pub fn cancel(t: pthread_t) -> KResult<()> {
     crate::cancel::request(tp_of(t)?)
 }
 
-/// `pthread_kill`.
+/// Deliver a POSIX signal to a specific thread in the current process.
 pub fn kill(t: pthread_t, sig: c_int) -> KResult<()> {
     crate::cancel::kill(tp_of(t)?, sig)
 }

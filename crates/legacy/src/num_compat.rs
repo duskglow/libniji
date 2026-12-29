@@ -195,6 +195,7 @@ pub fn strtol<C: Source + ?Sized>(t: &mut C, addr: usize, end: Option<impl Curso
 /// [`strtol`] on narrow text when the first bytes decide it (STRTOIMAX): `head` is the start of
 /// the text at `addr`, `whole` whether it is all of it. `None`: call [`strtol`] on the whole text.
 /// The common shapes never set `errno`.
+// TIER(num_compat::strtol): head-only base-10/0 strtol fronting the general cursor parser.
 pub fn strtol_short(head: &[u8], addr: usize, end: Option<impl Cursor>, base: i32, whole: bool) -> Option<i64> {
     let (v, used) = parse_i64_short(head, u32::try_from(base).ok()?, whole)?;
     end_at::<u8>(end, addr, used);
@@ -252,6 +253,7 @@ pub fn strtod<C: Held + ?Sized>(t: &mut C, addr: usize, end: Option<impl Cursor>
 
 /// [`strto_float`] from the first units of the text at `addr` (`whole`: all of it) when they
 /// decide it ([`parse_float_head`]); `None`: call [`strto_float`] on the whole text.
+// TIER(num_compat::strto_float): head-only float conversion fronting the whole-string parser.
 pub fn strto_float_head<T: Unit>(head: &[T], whole: bool, addr: usize, end: Option<impl Cursor>, fmt: Format, m: &impl Machine, radix: &[T]) -> Option<(u128, Option<Errno>)> {
     let p = parse_float_head(head, whole, radix, fmt, mode_of(m), Dialect::C99)?;
     end_at::<T>(end, addr, p.used);
@@ -260,12 +262,14 @@ pub fn strto_float_head<T: Unit>(head: &[T], whole: bool, addr: usize, end: Opti
 }
 
 /// [`strtod`] from a head of the text ([`strto_float_head`]).
+// TIER(num_compat::strtod): head-only double conversion delegating to strto_float_head.
 pub fn strtod_head(head: &[u8], whole: bool, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[u8]) -> Option<(f64, Option<Errno>)> {
     let (b, e) = strto_float_head(head, whole, addr, end, Format::F64, m, radix)?;
     Some((f64::from_bits(b as u64), e))
 }
 
 /// [`strtof`] from a head of the text ([`strto_float_head`]).
+// TIER(num_compat::strtof): head-only float conversion delegating to strto_float_head.
 pub fn strtof_head(head: &[u8], whole: bool, addr: usize, end: Option<impl Cursor>, m: &impl Machine, radix: &[u8]) -> Option<(f32, Option<Errno>)> {
     let (b, e) = strto_float_head(head, whole, addr, end, Format::F32, m, radix)?;
     Some((f32::from_bits(b as u32), e))

@@ -27,11 +27,11 @@ pub const SIGRTMAX: i32 = 64;
 
 /// `SIG_DFL` (handler value).
 pub const SIG_DFL: usize = 0;
-/// `SIG_IGN`.
+/// Sentinel handler address instructing the kernel to discard a signal.
 pub const SIG_IGN: usize = 1;
-/// `SIG_HOLD` (SVR4 `sigset`).
+/// SVR4 `sigset` sentinel requesting that a signal be added to the block mask.
 pub const SIG_HOLD: usize = 2;
-/// `SIG_ERR`.
+/// Sentinel pointer returned by `signal`/`sigset` upon failure.
 pub const SIG_ERR: usize = usize::MAX;
 
 const SA_ONSTACK: u64 = 0x0800_0000;
@@ -66,7 +66,7 @@ pub struct CSigaction {
 }
 
 impl CSigaction {
-    /// An action with `handler`, `mask` and `flags`.
+    /// Build a C-layout `sigaction` value from disposition, blocked set, and bits.
     pub fn new(handler: usize, mask: SigSet, flags: u64) -> CSigaction {
         CSigaction { handler, mask: c_set(mask).__val, flags: i32::from_ne_bytes(u32::try_from(flags & 0xffff_ffff).unwrap_or(0).to_ne_bytes()), _pad: 0, restorer: 0 }
     }
@@ -426,7 +426,7 @@ pub fn sigqueue<S: Sys>(sys: &S, pid: i32, sig: i32, value: u64) -> Result<()> {
 
 // ------------------------------------------------------------------------------ waiting
 
-/// `sigsuspend(mask)` (§20.5).
+/// Atomically swap the thread signal mask and wait for delivery (§20.5).
 pub fn sigsuspend<S: Sys>(sys: &S, mask: &sigset_t) -> Result<()> {
     sys.sigsuspend(&kernel_set(mask))
 }
@@ -580,7 +580,7 @@ pub fn sigdescr(sig: i32) -> Option<&'static [u8]> {
     table::<Descriptions>(sig)
 }
 
-/// `sigabbrev_np(sig)` (§20.8, 2.32).
+/// Return the short uppercase mnemonic without `SIG` prefix (§20.8).
 pub fn sigabbrev(sig: i32) -> Option<&'static [u8]> {
     table::<Abbreviations>(sig)
 }
@@ -666,7 +666,6 @@ niji_kernel::str_pool!(
 /// Per signal with code texts: the signal, its first row in [`Codes`] and its number of codes.
 const CODE_RANGES: [(i32, (u8, u8)); 7] = [(4, (0, 8)), (8, (8, 8)), (11, (16, 2)), (7, (18, 3)), (5, (21, 2)), (17, (23, 6)), (29, (29, 6))];
 
-/// The text of `si_code` `code` (1 and up) of signal `sig`, if it has one.
 fn code_text(sig: i32, code: i32) -> Option<&'static [u8]> {
     let (first, n) = niji_kernel::strpool::value_of(&CODE_RANGES, sig)?;
     let k = usize::try_from(code).ok()?.checked_sub(1).filter(|&k| k < usize::from(n))?;

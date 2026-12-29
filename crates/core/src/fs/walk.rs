@@ -37,7 +37,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// An empty listing.
+    /// Construct a directory snapshot containing zero entries.
     pub fn empty() -> Listing {
         Listing { bytes: TryVec::from(alloc::vec::Vec::new()), pos: 0, dots: false }
     }

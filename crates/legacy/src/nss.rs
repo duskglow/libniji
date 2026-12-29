@@ -49,9 +49,9 @@ use crate::result_slots::Buf;
 pub struct Paths<'a> {
     /// `nsswitch.conf`.
     pub nsswitch: &'a [u8],
-    /// `host.conf`.
+    /// Path to the resolver host-ordering configuration file.
     pub host_conf: &'a [u8],
-    /// `gai.conf`.
+    /// Path to the RFC 6724 address-precedence policy file.
     pub gai_conf: &'a [u8],
     /// `hosts`.
     pub hosts: &'a [u8],
@@ -768,6 +768,7 @@ impl<'a, S: Sys> Ctx<'a, S> {
 
     /// This context with the name-service cache (D-16.10), which serves it only while it reads
     /// the system's files.
+    // TIER(nss::Ctx): builder attaching the name-service cache to a lookup context (D-16.10).
     pub fn cached(self, memory: &'a dyn crate::nscache::Memory) -> Ctx<'a, S> {
         Ctx { cache: Some(memory), ..self }
     }
@@ -850,13 +851,13 @@ pub fn passwd<S: Sys, T>(ctx: &Ctx<'_, S>, key: Key<'_>, f: impl FnOnce(&Passwd<
     users::passwd(&line).map(|p| f(&p)).ok_or(LookupError::NotFound)
 }
 
-/// The sources' passwd line for `key`.
 fn passwd_line<S: Sys>(ctx: &Ctx<'_, S>, key: Key<'_>) -> Answer<TryVec<u8>> {
     ctx.line(Database::Passwd, ctx.paths.passwd, |l| users::passwd(l).is_some_and(|p| files::passwd_is(&p, key)))
 }
 
 /// [`passwd`] with the process's configuration and the system's files, through the name-service
 /// cache (D-16.10): the switch configuration is read only when the cache cannot answer.
+// TIER(nss::passwd): checks nscache before reading nsswitch.conf for passwd lookups (D-16.10).
 pub fn passwd_cached<S: Sys, T>(sys: &S, memory: &dyn crate::nscache::Memory, key: Key<'_>, f: impl FnOnce(&Passwd<'_>) -> T) -> Answer<T> {
     let mut id = [0u8; 4];
     let (kind, part) = key_parts(key, &mut id);
@@ -927,6 +928,7 @@ fn group_line<S: Sys>(ctx: &Ctx<'_, S>, key: Key<'_>) -> Answer<TryVec<u8>> {
 
 /// [`group`] with the process's configuration and the system's files, through the name-service
 /// cache (D-16.10): the switch configuration is read only when the cache cannot answer.
+// TIER(nss::group): checks nscache before reading nsswitch.conf for group lookups (D-16.10).
 pub fn group_cached<S: Sys, T>(sys: &S, memory: &dyn crate::nscache::Memory, key: Key<'_>, f: impl FnOnce(&Group<'_>) -> T) -> Answer<T> {
     let mut id = [0u8; 4];
     let (kind, part) = key_parts(key, &mut id);

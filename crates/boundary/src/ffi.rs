@@ -425,7 +425,7 @@ unsafe extern "C" {
     /// AVX2 tests). `usize::MAX` and 0 (no gap) until the startup decision; written only by
     /// `crate::cpu`'s `set_fill_window` (proof obligation: none, any values are a correct fill).
     pub(crate) safe static niji_machine_fill_gap_from: core::sync::atomic::AtomicUsize;
-    /// See [`niji_machine_fill_gap_from`].
+    /// Upper byte-length bound of the non-ERMS fill window in assembly.
     pub(crate) safe static niji_machine_fill_gap_to: core::sync::atomic::AtomicUsize;
     /// The `memset` entry's 65-128 class word (machine/fold.S): 128
     /// while NULL folding is on, else 0; sizes above the fold limit with `n <= word` take the
@@ -671,7 +671,7 @@ unsafe extern "C" {
     pub safe static environ: core::sync::atomic::AtomicUsize;
     /// `program_invocation_name` (`__progname_full`).
     pub safe static program_invocation_name: core::sync::atomic::AtomicUsize;
-    /// `program_invocation_short_name` (`__progname`).
+    /// Pointer to the basename component of argv[0] exported as `__progname`.
     pub safe static program_invocation_short_name: core::sync::atomic::AtomicUsize;
 }
 

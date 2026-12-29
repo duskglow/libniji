@@ -32,7 +32,7 @@ pub struct LinkReport<'a> {
     pub needed: usize,
     /// RELA entries (`DT_RELA` and `DT_JMPREL`) of kind [`RelocKind::Relative`].
     pub relative: usize,
-    /// RELR words (`DT_RELR`).
+    /// Count of 64-bit compact relative relocation entries processed.
     pub relr_words: usize,
     /// RELA entries of any other kind.
     pub other: usize,

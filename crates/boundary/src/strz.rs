@@ -446,6 +446,7 @@ pub unsafe fn casecmp_int(a: *const i8, b: *const i8, n: usize, ascii: bool, loc
 #[inline(never)]
 // UNSAFE(slice): the kernel reads C text under the function's contract.
 #[allow(unsafe_code)]
+// TIER(strz::casecmp_in): out-of-line fallback when the CPU kernel is unchosen or non-ASCII locale.
 unsafe fn casecmp_int_slow(a: *const i8, b: *const i8, n: usize, ascii: bool, loc: &niji::locale::Locale) -> i32 {
     let kernel = crate::cpu::casecmp_kernel();
     if ascii && n != 0 && !a.is_null() && !b.is_null() && kernel != crate::cpu::CASECMP_MEASURED {
@@ -1506,15 +1507,8 @@ pub unsafe fn wcsz<'a>(p: *const i32) -> KResult<&'a [i32]> {
     unsafe { wide(p, usize::MAX) }
 }
 
-/// `strstr`'s search: the first index where `needle` occurs in the string at `h`
-/// (an empty needle at 0), the same answer as `bytes::find_seq` over the measured string, found
-/// without measuring the haystack first: the C layer's fused scanner
-/// (`niji_machine_strpair`) names the first candidate (two needle bytes in place: the first
-/// and last, after the first false candidate the two rarest) or the terminator, whichever comes
-/// first, and the needle is compared at each candidate. Work spent on failed candidates is
-/// counted; past 4 x progress + 256 units the rest is measured and searched by
-/// `bytes::find_seq` (two-way), so the worst case stays linear.
-///
+/// `strstr` over `h` without pre-measuring it: `niji_machine_strpair` scans for two needle bytes
+/// or NUL, falling back to two-way `bytes::find_seq` past `4*progress + 256` to stay linear.
 /// # Safety
 /// `h` is NULL or a readable NUL-terminated string, not written during the call.
 // UNSAFE(slice): the haystack is read through its terminator by the fused scanner and the compares.
@@ -2614,6 +2608,7 @@ pub unsafe fn span_in_entry(s: *const i8, set: *const i8) -> usize {
 /// `s` and `set` are NULL (returns `Err(EFAULT)`) or readable NUL-terminated strings.
 // UNSAFE(slice): delegates to `span_in` under the same contract.
 #[allow(unsafe_code)]
+// TIER(strz::span_in): probes SSE4.2 once then delegates to general strspn implementation.
 pub unsafe fn span_in_slow(s: *const i8, set: *const i8) -> KResult<usize> {
     if !STRSPN_SSE42_PROBED.load(core::sync::atomic::Ordering::Relaxed) {
         probe_strspn_sse42();

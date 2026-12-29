@@ -137,11 +137,11 @@ pub fn image(words: &[u64], phnum: usize) -> Result<Image<'_>, BootError> {
 /// absent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tables {
-    /// `DT_RELA` / `DT_RELASZ`.
+    /// Address and byte length of explicit-addend relocation entries.
     pub rela: (u64, u64),
     /// `DT_JMPREL` / `DT_PLTRELSZ` (RELA entries).
     pub jmprel: (u64, u64),
-    /// `DT_RELR` / `DT_RELRSZ`.
+    /// Address and byte length of compact relative relocation bitmaps.
     pub relr: (u64, u64),
 }
 

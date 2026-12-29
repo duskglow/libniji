@@ -30,6 +30,7 @@ pub(crate) fn dd(x: &Big) -> (u64, u64) {
 }
 
 /// `x` rounded to `bits` significant bits (to nearest), as an `f64`.
+// TIER(none; rounding helper): rounds a Big value to a reduced-precision f64 coefficient.
 fn short(x: &Big, bits: u32) -> f64 {
     f64_of(&x.round(bits, Round::Nearest))
 }
@@ -65,6 +66,7 @@ fn on_grid42(v: &Big) -> f64 {
 /// significant bits, the one of the two nearest `2/(2F_j + w_j)` with the smaller `max |c·m − 1|`
 /// over the interval; `c_j = 1` for the two intervals next to 1), `b_j = c_j·F_j − 1` (exact),
 /// `-ln c_j = hi + lo` with `hi` a multiple of `2^-42` and `lo` the nearest `f64` to the rest.
+// TIER(none; table generator): generates the 128-entry f64 log quick-phase lookup table.
 fn log_quick(o: &mut Out, ln2: &Big) {
     let p = WORK;
     let mut rows = Vec::new();
@@ -430,7 +432,7 @@ fn mp_constants(o: &mut Out) {
     o.mp_const("MP_TWO_OVER_SQRT_PI", "`2/√π`", &Big::from_i64(2).div(&sqrt_pi, p, Round::Nearest));
     o.mp_const("MP_INV_SQRT_PI", "`1/√π`", &Big::one().div(&sqrt_pi, p, Round::Nearest));
     o.mp_const("MP_TWO_OVER_PI", "`2/π`", &Big::from_i64(2).div(&pi, p, Round::Nearest));
-    // Stirling: c_k = B_2k / (2k (2k - 1)), k = 1..STIRLING_TERMS; the sign of c_k is (-1)^(k+1).
+    // Series coefficients c_k = B_{2k} / (2k * (2k - 1)) with alternating signs (-1)^(k+1).
     let b = bernoulli(2 * STIRLING_TERMS, 1200);
     // The 768-bit second step of Ziv's strategy (`mpw`, D-10.20), from 840 bits.
     let pw = 840;

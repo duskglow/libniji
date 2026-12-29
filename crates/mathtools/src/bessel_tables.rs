@@ -146,6 +146,7 @@ fn dd_list(src: &mut String, v: &[Big]) {
     }
 }
 
+// TIER(none; table generator): emits Bessel small-argument power-series coefficient tables.
 fn emit_small(src: &mut String, k: &Big, ln2: &Big, gamma: &Big) {
     const NS: usize = 8;
     let fact = |n: usize| (1..=n).fold(Big::one(), |a, j| a.mul(&Big::from_i64(j as i64)));

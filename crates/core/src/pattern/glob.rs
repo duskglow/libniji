@@ -123,11 +123,11 @@ pub struct Found {
 pub trait Access {
     /// An open directory.
     type Dir;
-    /// Open the directory `path` (`.` for the working directory).
+    /// Acquire a handle to enumerate entries under a filesystem path (`.` for cwd).
     fn open(&mut self, path: &[u8]) -> Result<Self::Dir>;
     /// The next entry of `dir`: its name in `name` and its `d_type`; `None` at the end.
     fn read(&mut self, dir: &mut Self::Dir, name: &mut TryVec<u8>) -> Result<Option<u8>>;
-    /// Close `dir`.
+    /// Release a directory enumeration handle acquired from `open`.
     fn close(&mut self, dir: Self::Dir);
     /// The mode of `path`, not following a final symbolic link.
     fn lstat(&mut self, path: &[u8]) -> Result<u32>;

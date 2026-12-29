@@ -595,7 +595,7 @@ impl Rseq {
     }
     /// The CPU the thread last ran on, as the kernel updates it; `u32::MAX` before registration.
     pub fn cpu_id(&self) -> u32 { self.cpu_id.load(core::sync::atomic::Ordering::Relaxed) }
-    /// `cpu_id_start`.
+    /// Current CPU number updated by the kernel on preemption.
     pub fn cpu_id_start(&self) -> u32 { self.cpu_id_start.load(core::sync::atomic::Ordering::Relaxed) }
     /// `node_id`: the NUMA node of the CPU the thread last ran on, as the kernel updates it.
     /// Meaningful only for an area registered with the kernel when [`Rseq::node_id_filled`] holds.
@@ -617,7 +617,7 @@ const _: () = assert!(core::mem::offset_of!(Rseq, node_id) == 20 && core::mem::s
 #[derive(Default, Debug)]
 #[repr(C)]
 pub struct RobustListHead { pub list: AtomicUsize, pub futex_offset: isize, pub list_op_pending: AtomicUsize }
-/// `RSEQ_CPU_ID_UNINITIALIZED`.
+/// Sentinel written before the kernel registers a restartable sequence area.
 pub const RSEQ_CPU_ID_UNINITIALIZED: u32 = u32::MAX;
 
 pub const FUTEX_WAIT: u32 = 0;
@@ -855,9 +855,9 @@ pub struct FsverityEnableArg {
 const _: () = assert!(core::mem::size_of::<FsverityEnableArg>() == 128);
 /// `FS_IOC_ENABLE_VERITY`: `_IOW('f', 133, struct fsverity_enable_arg)`.
 pub const FS_IOC_ENABLE_VERITY: u32 = 0x4080_6685;
-/// `FS_VERITY_HASH_ALG_SHA256`.
+/// Kernel fs-verity Merkle tree digest selector for 256-bit SHA.
 pub const FS_VERITY_HASH_ALG_SHA256: u32 = 1;
-/// `STATX_ATTR_VERITY`.
+/// Attribute flag reported by `statx` when fs-verity is enabled on an inode.
 pub const STATX_ATTR_VERITY: u64 = 0x10_0000;
 
 pub const GRND_NONBLOCK: u32 = 1;

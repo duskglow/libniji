@@ -1641,6 +1641,7 @@ impl State<'_, '_> {
 impl<P: Policy> Matcher<'_, P> {
     /// Offer a thread to `node` at position `pos` (fast search): kept if the node has none
     /// there, or replacing one with a worse start.
+    // TIER(Matcher::run): start-only thread insertion for the capture-free NFA execution tier.
     fn fast_insert(&self, st: &mut Fast<'_, '_>, pos: usize, node: u32, start: usize) {
         let n = idx(node);
         if node == NONE || n >= st.nodes {
@@ -1680,6 +1681,7 @@ impl<P: Policy> Matcher<'_, P> {
     }
 
     /// Advance the thread at `node`, position `p`, started at `start` (fast search).
+    // TIER(Matcher::run): single-step NFA advance for the capture-free fast execution tier.
     fn fast_advance(&self, st: &mut Fast<'_, '_>, p: usize, node: u32, start: usize) {
         let prog = self.prog;
         let (pc, j) = prog.owner.get(idx(node)).unwrap_or((0, 0));
@@ -1734,6 +1736,7 @@ impl<P: Policy> Matcher<'_, P> {
     /// charged per state advanced and the budget is checked once per position: past it the
     /// call answers `REG_ESPACE`, as the thread-set pass does. Without `CAP` (every call that
     /// carries no budget) the loop is the uncapped one, so the default search pays nothing.
+    // TIER(Matcher::run): capture-free leftmost-longest NFA tier avoiding per-thread slot arrays.
     fn run_fast<const CAP: bool>(&self, run: &Run, room: &Room, pools: &mut Pools<'_>) -> Result<Option<(usize, usize)>, Fail> {
         let limit = if CAP { run.budget.unwrap_or(u64::MAX) } else { u64::MAX };
         let mut work = 0u64;

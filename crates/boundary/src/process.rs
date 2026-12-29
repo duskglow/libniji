@@ -30,7 +30,7 @@ niji_kernel::phase! { startup(aux), zeroed;
     /// `atexit`, `on_exit` and `__cxa_atexit` registrations.
     pub static EXIT_HANDLERS: Registry = Registry::new();
 }
-/// `at_quick_exit` and `__cxa_at_quick_exit` registrations.
+/// Process-wide registry of C11 fast-termination callbacks.
 pub static QUICK_HANDLERS: Registry<{ niji_rt::sync::group::QUICK_EXIT }> = Registry::new();
 
 niji_kernel::phase! { startup(fork), zeroed;
@@ -287,22 +287,10 @@ fn with_env<T>(al: Alloc<'_>, f: impl for<'id> FnOnce(&EnvState<'static>, &mut c
     })
 }
 
-/// One environment variable's lookup remembered across calls:
-/// `gettext` asks for `LANGUAGE` at every call, and a scan costs the whole environment (11,000
-/// instructions with 2,000 entries). Words: [`ENV_VALUES`] and `environ` when it
-/// was remembered, the slot index and the entry address (0: no entry).
-///
-/// An answer is reused only for the same `environ`, and either the same [`ENV_VALUES`] (no
-/// writer call since) or one writer call since that replaced the remembered slot itself (`putenv` or
-/// `setenv` of the same name: that call's own scan found no earlier entry for it). A found
-/// entry's slot is read again and its name compared again (`conv::env_find_from`: one scanner
-/// call that compares the slot's entry first, and the hit only when that entry is its answer;
-/// so a hit costs no more than a short scan), so a slot the program
-/// stored a new pointer into, and a `putenv` string it edited in place, are seen.
-/// Anything else scans. Not seen until this library's next environment writer call (or a change
-/// of `environ`): a name the program made appear by a direct store into another slot, or by
-/// renaming a `putenv` string in place, and a duplicate it stored before the remembered slot
-/// (docs/differences-from-glibc.md). Callers serialise their calls (the gettext lock).
+/// Cached single-variable `environ` lookup `[env_gen, environ, slot, entry]` for hot callers (`LANGUAGE`).
+/// Reused only when `environ` and [`ENV_VALUES`] match (or a single writer updated the same slot), and
+/// re-verified via `conv::env_find_from`. Direct out-of-band `environ` edits to other slots are noted in
+/// `docs/differences-from-glibc.md`. Callers serialize access externally.
 pub struct EnvMemo([AtomicUsize; 4]);
 
 impl EnvMemo {
@@ -382,12 +370,12 @@ impl Default for EnvMemo {
     }
 }
 
-/// `setenv(name, value, overwrite)`.
+/// Insert or replace a variable in the process environment.
 pub fn setenv(al: Alloc<'_>, name: &[u8], value: &[u8], overwrite: i32) -> KResult<()> {
     with_env(al, |st, mem| environ::setenv_at(st, name, value, overwrite != 0, mem), |i| *i).map(|_| ())
 }
 
-/// `unsetenv(name)`.
+/// Remove every binding for a variable from the process environment.
 pub fn unsetenv(al: Alloc<'_>, name: &[u8]) -> KResult<()> {
     with_env(al, |st, mem| environ::unsetenv(st, name, mem), |()| None)
 }
@@ -549,6 +537,7 @@ pub fn register(e: Entry) -> bool {
 }
 
 /// Register a quick-exit entry.
+// TIER(none; C11 at_quick_exit): registers an entry on the quick_exit handler list.
 pub fn register_quick(e: Entry) -> bool {
     KernelPages::with(|pages| QUICK_HANDLERS.register(&CSys, pages, e))
 }
@@ -622,6 +611,7 @@ pub fn exit(status: i32) -> ! {
 }
 
 /// `quick_exit(status)`: only the quick-exit entries, then `_Exit`.
+// TIER(none; C11 quick_exit): runs registered quick_exit handlers and terminates the group.
 pub fn quick_exit(status: i32) -> ! {
     KernelPages::with(|pages| exit_handlers::run_all(&QUICK_HANDLERS, &CSys, pages, status, &mut conv::CCalls));
     CSys.exit_group(status)
@@ -672,7 +662,7 @@ pub fn fortify_fail(what: &[u8]) -> ! {
     fatal::fatal(&CSys, &[b"*** ", what, b" ***: terminated\n"], crate::ret::trap)
 }
 
-/// `__stack_chk_fail` (spec §2.5).
+/// Report stack-canary corruption and terminate abnormally (spec §2.5).
 pub fn stack_chk_fail() -> ! {
     fatal::fatal(&CSys, &[b"*** stack smashing detected ***: terminated\n"], crate::ret::trap)
 }

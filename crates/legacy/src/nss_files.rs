@@ -259,7 +259,6 @@ impl Host {
     }
 }
 
-/// Add the names of a `hosts` line to `h`.
 fn add_line(h: &mut Host, l: &db::HostLine<'_>) -> Result<()> {
     if !l.name.is_empty() {
         h.add_name(l.name)?;
@@ -300,12 +299,12 @@ pub fn host_at(text: &[u8], a: Ip) -> Answer<Host> {
     Ok(h)
 }
 
-/// The host named `name` in the hosts file `file`.
+/// Scan `/etc/hosts` for records matching a hostname and address family.
 pub fn host_by_name<S: Sys>(sys: &S, file: &[u8], name: &[u8], family: Family, multi: bool) -> Answer<Host> {
     host_in(&read(sys, file)?, name, family, multi)
 }
 
-/// The host whose address is `a` in the hosts file `file`.
+/// Scan `/etc/hosts` for a reverse-lookup record matching an IP literal.
 pub fn host_by_addr<S: Sys>(sys: &S, file: &[u8], a: Ip) -> Answer<Host> {
     host_at(&read(sys, file)?, a)
 }

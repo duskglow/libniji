@@ -31,20 +31,10 @@ pub fn secure_zero(buf: &mut [u8]) {
 /// The capacity of a buffer's first block.
 const FIRST: usize = 64;
 
-/// A growable byte buffer for secrets (keys, passwords, tokens), in secure heap blocks.
-///
-/// * **Zeroed on release.** Each block is a secure block of the C library's heap: when the
-///   buffer grows and the heap moves it, the old block is zeroed by the heap, and when the
-///   buffer is dropped, its block is zeroed (through `niji_heap_free`) before the memory
-///   can be reused by anything, the heap's own caches included. Bytes removed by
-///   [`truncate`](SecureVec::truncate) or [`clear`](SecureVec::clear) are zeroed at once.
-/// * **Out of core dumps.** The heap maps each secure block on its own and excludes it from
-///   core dumps.
-/// * **Not hidden.** What the program copies out of the buffer (`to_vec`, a moved array) is
-///   ordinary memory again; [`fmt::Debug`] shows the length only.
-///
-/// Every block is a mapping of its own (at least a page), so the type suits a few secrets, not
-/// many small values. Allocation is fallible (`ENOMEM`), as everywhere in the crate.
+/// Growable byte buffer for secrets backed by page-mapped, core-dump-excluded secure heap blocks.
+/// Bytes are zeroed on drop, grow-move, [`truncate`](Self::truncate), and [`clear`](Self::clear);
+/// [`fmt::Debug`] prints length only, and allocations are fallible (`ENOMEM`).
+/// Copies made out of the buffer (`to_vec`) live in ordinary memory.
 pub struct SecureVec {
     block: Option<SecureBlock>,
     len: usize,

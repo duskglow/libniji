@@ -195,6 +195,7 @@ impl Env for Glue<'_> {
         crate::errno::set(e);
     }
 
+    // TIER(none; trait accessor): returns the global _IO_list_all head pointer, not a second path.
     fn list_head(&self) -> &AtomicUsize {
         &data::_IO_list_all
     }
@@ -538,17 +539,9 @@ fn cookie_leave_local(fp: usize, ext: usize, local: &Ext, take: bool, me: u32) {
     slot_leave(fp, ext);
 }
 
-/// The front path of byte output (P5, before [`with`]'s general plumbing): a stream already set
-/// up, byte-oriented, with room in its open write window gets `data` there, under its lock as
-/// [`with`] decides; whether it applied. Anything else (a standard stream's first use, an
-/// undecided or wide stream, a closed or full window: line-buffered, unbuffered, reading, at a
-/// flush) returns false and the caller goes [`with`]'s way, unchanged.
-/// Inlined into each export, so a single byte is one store; the locked case is out of line.
-/// P5b (D-12.19): an open published window is the readiness test (the window-closed
-/// invariant), then the record's seal; no orientation, role or set-up checks are left here.
-/// The answer is [`Front::Locked`] when the stream lock must be taken: the caller then goes out
-/// of line to [`put_front_locked`], so the inlined part needs no frame and every other case
-/// ends in one store or one jump.
+/// Inline byte-output front path (D-12.19): writes directly into an open sealed write window,
+/// returning [`Front::Locked`] when locking is needed (handled out-of-line in `put_front_locked`)
+/// or [`Front::General`] for unbuffered/line-buffered/wide/full streams.
 #[inline(always)]
 fn put_front(fp: usize, how: Locking, data: &[u8]) -> Front {
     put_front_ext(fp, how, data).0
@@ -644,6 +637,7 @@ fn front_locked_full(fp: usize, ext: usize, data: &[u8]) -> bool {
 /// thread's or the TID is not the thread block's (then [`front_under_lock`]). Avoids routing
 /// multithreaded `fputs` through `fputs_slow` and re-validating the record and window.
 #[inline(always)]
+// TIER(stdio::front_under_lock): inline uncontended locked write fronting fputs_slow/fwrite_slow.
 fn front_lock_fast(fp: usize, ext: usize, data: &[u8]) -> Option<bool> {
     match front_lock_try(fp, ext, data) {
         Held::Done => Some(true),
@@ -768,7 +762,7 @@ fn start_at_end(fd: Fd, m: &sc::Mode) {
     }
 }
 
-/// `fopen(path, mode)`.
+/// Open a filesystem path as a buffered `FILE` stream.
 pub fn fopen(al: Alloc<'_>, path: KResult<KStr<'_>>, mode: KResult<&[u8]>) -> KResult<usize> {
     let mode = mode?;
     let m = sc::parse_mode(mode)?;
@@ -1117,6 +1111,7 @@ fn getc_lock_full(fp: usize, how: Locking, ext: usize) -> core::ffi::c_int {
 /// [`getc_c`] past its front path.
 #[cold]
 #[inline(never)]
+// TIER(stdio::getc_c): cold out-of-line slow wrapper past the inline buffered-read front path.
 fn getc_slow(fp: usize, how: Locking, f: ReadFront) -> core::ffi::c_int {
     crate::ret::byte_or_eof(getc_past_front(fp, how, f))
 }
@@ -1124,6 +1119,7 @@ fn getc_slow(fp: usize, how: Locking, f: ReadFront) -> core::ffi::c_int {
 /// [`getc_slow`] for [`ReadFront::General`]: the engine's path ([`getc_general`]).
 #[cold]
 #[inline(never)]
+// TIER(stdio::getc_c): cold out-of-line entry straight into the general stream reader.
 fn getc_slow_general(fp: usize, how: Locking) -> core::ffi::c_int {
     crate::ret::byte_or_eof(getc_general(fp, how))
 }
@@ -1337,6 +1333,7 @@ fn putc_lock_full(fp: usize, how: Locking, b: u8, ext: usize) -> core::ffi::c_in
 /// [`putc_c`] past its front path: the locked or the general way, as [`putc`] goes.
 #[cold]
 #[inline(never)]
+// TIER(stdio::putc_c): cold out-of-line slow wrapper past the inline buffered-write front path.
 fn putc_slow(fp: usize, how: Locking, b: u8, f: Front) -> core::ffi::c_int {
     crate::ret::byte_written(if f == Front::Locked { putc_locked(fp, how, b) } else { putc_general(fp, how, b) })
 }
@@ -1389,6 +1386,7 @@ pub fn fgets(buf: KResult<&mut [u8]>, fp: usize, how: Locking) -> KResult<Option
 /// [`fgets`] past its front path: the front path again under the stream's lock when another
 /// thread may use the stream, else the engine's.
 #[inline(never)]
+// TIER(stdio::fgets): out-of-line locked or general line-read path past the front window.
 fn fgets_slow(buf: &mut [u8], fp: usize, how: Locking, f: Front) -> KResult<Option<usize>> {
     if f == Front::Locked
         && let Some(n) = window_locked(fp, |g, file, ext, p| sc::gets_front(g, file, ext, p, buf)) {
@@ -1525,6 +1523,7 @@ fn fputs_long(s: &[u8], fp: usize, how: Locking) -> KResult<usize> {
 
 /// [`fputs`] past its leaf: the front path with the lock or the general path, as before.
 #[inline(never)]
+// TIER(stdio::fputs): out-of-line locked or general string-write path past the front leaf.
 fn fputs_slow(s: &[u8], fp: usize, from: WriteFrom) -> KResult<usize> {
     let how = match from {
         WriteFrom::Locked if put_front_locked(fp, s) => return Ok(1),
@@ -1591,6 +1590,7 @@ fn puts_general(fp: usize, s: &[u8], s_done: bool) -> KResult<usize> {
 
 /// Scan and copy up to 15 bytes from `src` into `dst` until `d` (inclusive) plus a NUL.
 #[inline]
+// TIER(stdio::fgets): inline <=15-byte byte-by-byte scan-and-copy avoiding memchr+memcpy overhead.
 fn find_copy_small(src: &[u8], dst: &mut [u8], d: u8) -> Option<usize> {
     let lim = dst.len().checked_sub(1)?.min(src.len());
     let mut i = 0usize;
@@ -1884,6 +1884,7 @@ fn fread_engine(out: &mut [u8], fp: usize, ext: usize) -> niji::stream::Transfer
 
 /// [`fread`] past its front path: as [`fgets_slow`].
 #[inline(never)]
+// TIER(stdio::fread): out-of-line locked or general read path past the front buffer window.
 fn fread_slow(out: &mut [u8], fp: usize, how: Locking, f: Front) -> niji::stream::Transfer {
     if f == Front::Locked
         && let Some(n) = window_locked(fp, |g, file, ext, p| sc::read_front(g, file, ext, p, out)) {
@@ -1976,6 +1977,7 @@ enum WriteFrom {
 /// [`fwrite_elements`] past its leaf: the answer of the front path with the lock or of the
 /// general path, as [`fwrite`] gives it.
 #[inline(never)]
+// TIER(stdio::fwrite_elements): out-of-line locked or general write path past the front leaf.
 fn fwrite_slow(d: &[u8], size: usize, n: usize, fp: usize, from: WriteFrom) -> usize {
     let t = match from {
         WriteFrom::Start(how) => fwrite(Ok(d), fp, how),
@@ -2215,7 +2217,7 @@ pub fn with_lock<T>(fp: usize, f: impl FnOnce() -> T) -> T {
     r
 }
 
-/// `setvbuf(fp, buf, mode, size)`.
+/// Configure buffering discipline and optional caller-owned storage on a stream.
 pub fn setvbuf(fp: usize, buf: usize, mode: i32, size: usize) -> KResult<()> {
     with(fp, Locking::Locked, |g, file, ext| sc::setvbuf(g, file, ext, buf, mode, size))?
 }
@@ -2250,7 +2252,7 @@ pub fn list_lock(take: bool) {
     sc::hold_list(&CSys, take);
 }
 
-/// `_IO_list_resetlock`.
+/// Reinitialize the global open-stream list mutex after `fork`.
 pub fn list_resetlock() {
     sc::reset_list_lock();
 }
@@ -2436,6 +2438,7 @@ pub fn getwc_c(fp: usize, how: Locking) -> u32 {
 
 /// [`getwc_c`] past its front path: [`getwc`] (under the lock as [`with`] decides).
 #[inline(never)]
+// TIER(stdio::getwc_c): out-of-line general wide-char read path past the ASCII front path.
 fn getwc_c_slow(fp: usize, how: Locking) -> u32 {
     crate::ret::wint_or_weof(getwc(fp, how))
 }
@@ -2528,7 +2531,7 @@ pub fn fputws(s: KResult<&[i32]>, fp: usize, how: Locking) -> KResult<usize> {
     })?
 }
 
-/// `fopencookie(cookie, mode, functions)`.
+/// Construct a custom `FILE` stream backed by user-supplied I/O callbacks.
 pub fn fopencookie(al: Alloc<'_>, cookie: usize, mode: KResult<&[u8]>, f: niji_abi::layout::cookie_io_functions_t) -> KResult<usize> {
     let m = sc::parse_mode(mode?)?;
     let c = sc::CookieStream { cookie, read: f.read, write: f.write, seek: f.seek, close: f.close };

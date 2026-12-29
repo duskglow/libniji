@@ -118,10 +118,12 @@ fn put(r: &[AtomicUsize], e: usize, v: [usize; W]) {
     }
 }
 
+// TIER(none; list accessor): reads bucket k chain head in the loaded-object range index.
 fn head(r: &[AtomicUsize], k: usize) -> usize {
     r.get(k).map_or(0, |w| w.load(Relaxed))
 }
 
+// TIER(none; list accessor): writes bucket k chain head in the loaded-object range index.
 fn set_head(r: &[AtomicUsize], k: usize, v: usize) {
     if let Some(w) = r.get(k) {
         w.store(v, Relaxed);

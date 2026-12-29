@@ -1901,7 +1901,6 @@ pub(super) fn dynamic_of(file: &'static [u8]) -> Option<elf::Dynamic<'static>> {
     elf::Elf::parse::<Native>(file).ok()?.dynamic().ok().flatten()
 }
 
-/// The string of dynamic tag `tag` in `d`.
 pub(super) fn dyn_string(d: &elf::Dynamic<'static>, tag: u64) -> Option<&'static [u8]> {
     d.get(tag).and_then(|o| d.string(o).ok())
 }

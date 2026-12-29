@@ -1186,7 +1186,7 @@ fn seccomp_filtered<K: Uring>(k: &K) -> bool {
 /// (`selftest::aio_choose_engine`), whose plan refuses any of them by name
 /// (`niji_kernel::testing::RAW_FALLIBLE` for the io_uring ones).
 pub(crate) trait Uring: Sys {
-    /// `io_uring_setup` ([`raw::io_uring_setup`]).
+    /// Create a kernel ring instance with the requested queue depth.
     fn uring_setup(&self, entries: u32, params: &mut [u32; 30]) -> KResult<i32>;
     /// `io_uring_register(IORING_REGISTER_PROBE)` ([`raw::io_uring_probe`]).
     fn uring_probe(&self, fd: i32, buf: &mut [u8], nr: u32) -> KResult<()>;
@@ -1411,7 +1411,7 @@ fn deadline(t: &Timespec) -> Option<Timespec> {
     Some(Timespec { sec, nsec })
 }
 
-/// `aio_suspend(list, nent, timeout)`.
+/// Block until at least one listed asynchronous I/O control block completes.
 pub fn suspend(nent: i32, list: KResult<&[u8]>, timeout: Option<&Timespec>) -> KResult<()> {
     if nent < 0 {
         return Err(Errno::EINVAL);

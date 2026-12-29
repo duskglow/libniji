@@ -88,7 +88,6 @@ pub(super) struct LibcRelink {
     pub(super) checks: LibcSoChecks,
 }
 
-/// The exported names of `scopes` ([`libc_scopes`]).
 pub(super) fn exported_names(scopes: &BTreeMap<(String, String), String>) -> BTreeSet<String> {
     scopes.keys().map(|(s, _)| s.clone()).collect()
 }

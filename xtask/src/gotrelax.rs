@@ -27,9 +27,7 @@ use std::path::Path;
 const GOTPCREL: u32 = 9;
 /// `R_X86_64_REX_GOTPCRELX`.
 const REX_GOTPCRELX: u32 = 42;
-/// `SHT_RELA`.
 const SHT_RELA: u32 = 4;
-/// `SHT_NOBITS`.
 const SHT_NOBITS: u32 = 8;
 
 /// What [`mark_archive`] did.

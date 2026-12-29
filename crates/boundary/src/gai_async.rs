@@ -55,25 +55,22 @@ use crate::netdb;
 use crate::sys::CSys;
 use crate::thread;
 
-/// `EAI_AGAIN`.
 const EAI_AGAIN: i32 = -3;
-/// `EAI_MEMORY`.
 const EAI_MEMORY: i32 = -10;
-/// `EAI_SYSTEM`.
 const EAI_SYSTEM: i32 = -11;
-/// `EAI_INPROGRESS`.
+/// Asynchronous lookup request has not yet completed.
 pub const EAI_INPROGRESS: i32 = -100;
-/// `EAI_CANCELED`.
+/// Asynchronous lookup request was stopped before completion.
 pub const EAI_CANCELED: i32 = -101;
-/// `EAI_NOTCANCELED`.
+/// Asynchronous lookup could not be stopped because work is underway.
 pub const EAI_NOTCANCELED: i32 = -102;
-/// `EAI_ALLDONE`.
+/// Every queued asynchronous lookup had already finished.
 pub const EAI_ALLDONE: i32 = -103;
-/// `EAI_INTR`.
+/// Asynchronous wait was interrupted by a signal.
 pub const EAI_INTR: i32 = -104;
-/// `GAI_WAIT`.
+/// Synchronous `getaddrinfo_a` mode blocking until all requests finish.
 pub const GAI_WAIT: i32 = 0;
-/// `GAI_NOWAIT`.
+/// Non-blocking `getaddrinfo_a` mode returning immediately after queueing.
 pub const GAI_NOWAIT: i32 = 1;
 /// `SI_ASYNCNL`: the `si_code` of the completion signal.
 const SI_ASYNCNL: i32 = -60;
@@ -134,6 +131,7 @@ static GROUP_MORE: Chunks = Chunks::new();
 /// Where the search for a free group starts: past the last group taken, lowered to any group
 /// freed. Lists waiting at once then take a group each in constant time, not a scan of every
 /// group in use (D-16.8). Only a hint: the search goes round once before mapping more groups.
+// MEMO(group allocations/frees): advisory start index for free-group scan; search wraps once (D-16.8).
 static GROUP_HINT: AtomicUsize = AtomicUsize::new(0);
 
 /// Group `g` is free again.
@@ -538,7 +536,7 @@ fn entries(list: &[u8]) -> impl Iterator<Item = usize> + Clone + '_ {
     list.as_chunks::<8>().0.iter().map(|c| usize::from_ne_bytes(*c))
 }
 
-/// `gai_error(req)`.
+/// Return the completion status code of an asynchronous lookup request.
 pub fn gai_error(req: usize) -> i32 {
     conv::with_scope(|scope| match cb(scope, req) {
         Some(c) => status(c).0,
@@ -549,7 +547,7 @@ pub fn gai_error(req: usize) -> i32 {
     })
 }
 
-/// `gai_suspend(list, nitems, timeout)`.
+/// Wait until one listed asynchronous resolution finishes or times out.
 pub fn gai_suspend(list: KList<'_>, timeout: Option<&Timespec>) -> i32 {
     let Ok(list) = list else { return EAI_ALLDONE };
     let reqs = || entries(list).filter(|&a| a != 0);

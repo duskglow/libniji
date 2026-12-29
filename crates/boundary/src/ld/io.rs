@@ -46,7 +46,6 @@ pub(crate) fn exit(status: i32) -> ! {
     }
 }
 
-/// The word at `addr` on the initial stack.
 pub(crate) fn stack_word(addr: usize) -> u64 {
     // UNSAFE(slice): one word of the initial stack (argc, argv[], envp[], auxv).
     #[allow(unsafe_code)]

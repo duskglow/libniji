@@ -124,7 +124,7 @@ fn copy_prefix(words: &[u64], out: &mut [u8]) {
     }
 }
 
-/// `semctl(id, num, cmd, arg)` (§25.2).
+/// Dispatch a System V semaphore control operation to the kernel (§25.2).
 pub fn semctl<S: Sys>(sys: &S, id: i32, num: i32, cmd: i32, arg: SemArg<'_>) -> Result<i64> {
     let code = u32::try_from(cmd & !IPC_64).map_err(|_| Errno::EINVAL)?;
     let kind = sem_shape(cmd).ok_or(Errno::EINVAL)?;

@@ -143,6 +143,7 @@ impl<'n> Request<'n> {
 
     /// This request, finding its definitions' version names through `memo` ([`VersionMemo`]).
     #[must_use]
+    // TIER(symbols::lookup): attaches a per-pass VersionMemo to avoid repeated version-table walks.
     pub fn with_memo(mut self, memo: &'n VersionMemo) -> Self {
         self.memo = Some(memo);
         self
@@ -189,6 +190,7 @@ struct MemoSlot {
 /// A [`MemoSlot`]'s key bits a probe compares, and its slot, for `index` of the object whose string
 /// table is at `base`, as a reference's name or a definition's.
 #[inline]
+// TIER(symbols::VersionMemo): hashes (index, reference, strtab base) into a direct-mapped slot.
 fn memo_key(index: u16, reference: bool, base: usize) -> (u32, usize) {
     let key = u32::from(index) | if reference { MEMO_REF } else { 0 } | MEMO_USED;
     let at = (usize::from(index) ^ usize::from(reference).wrapping_mul(MEMO_SLOTS / 2) ^ (base >> 4) ^ (base >> 10)) & (MEMO_SLOTS - 1);
@@ -268,6 +270,7 @@ enum Step {
 /// list): `(obj + 1) << 16 | index`, never 0; `None` past the 65,534th object.
 #[must_use]
 #[inline]
+// TIER(Object::quick_lookup): packs (object, version index) into a u32 for quick version compare.
 pub(crate) fn quick_id(obj: usize, index: u16) -> Option<u32> {
     let o = u32::try_from(obj).ok().filter(|&o| o < 0xffff)?;
     Some(o.wrapping_add(1).wrapping_shl(16) | u32::from(index))
@@ -414,6 +417,7 @@ impl<'a> Object<'a> {
     }
 
     /// The checks of [`Object::validate`].
+    // TIER(Object::quick_lookup): validates little-endian GNU-hash and symtab invariants once at load.
     fn quick_valid(&self, h: &Hashes<'a>) -> bool {
         let Hash::Gnu(g) = &self.hash else { return false };
         let (syms, be) = self.symtab.raw();
@@ -445,6 +449,7 @@ impl<'a> Object<'a> {
     /// `None` (the exact path answers) when the view was not validated, or `i` is 0 or at or past the
     /// symbol count.
     #[inline]
+    // TIER(Object::symbol): direct little-endian symtab decode on validated objects.
     pub(crate) fn quick_symbol(&self, i: u32) -> Option<Sym> {
         let Hash::Gnu(g) = &self.hash else { return None };
         if !g.quick() || i == 0 || i >= self.symtab.count()? {
@@ -458,6 +463,7 @@ impl<'a> Object<'a> {
     /// [`Object::quick_symbol`]): 1 without `versym`; `None` (the exact path reports it) for an index
     /// above the highest one the version tables give.
     #[inline]
+    // TIER(Object::version_index): direct little-endian versym decode on validated objects.
     pub(crate) fn quick_version(&self, i: u32) -> Option<u16> {
         let Some(vs) = self.versym else { return Some(VER_NDX_GLOBAL) };
         let e = vs.raw().0.get(usize::try_from(i).ok()?.wrapping_mul(2)..)?.first_chunk::<2>()?;
@@ -473,6 +479,7 @@ impl<'a> Object<'a> {
     /// checked again (its bounds check, which cannot fail after the validation, reads as "no
     /// candidate"); a name's offset and a version index are checked per candidate.
     #[inline]
+    // TIER(Object::lookup): validated in-place GNU-hash lookup avoiding per-read endian/bounds checks.
     pub(crate) fn quick_lookup(&self, me: usize, name: &[u8], hash: u32, want: Quick<'_>) -> Probe {
         let Hash::Gnu(g) = &self.hash else { return Probe::Slow };
         if !g.quick() {
@@ -512,6 +519,7 @@ impl<'a> Object<'a> {
     /// Candidate `sym` of [`Object::quick_lookup`] (its chain word matched the hash), by the rules of
     /// [`Object::lookup`].
     #[inline]
+    // TIER(Object::quick_lookup): validates one GNU-hash chain candidate against name and version.
     fn quick_candidate(&self, me: usize, sym: u32, name: &[u8], want: Quick<'_>, best: &mut Option<Def>) -> Step {
         let at = usize::try_from(sym).unwrap_or(usize::MAX);
         let Some(e) = self.symtab.raw().0.get(at.wrapping_mul(SYM)..).and_then(<[u8]>::first_chunk::<SYM>) else { return Step::Next };
@@ -573,6 +581,7 @@ impl<'a> Object<'a> {
     /// ([`Want::Reference`]); an index whose name the tables do not give is the exact walk's error.
     #[cold]
     #[inline(never)]
+    // TIER(Object::quick_candidate): cold string-name version check when quick_id does not match.
     fn quick_version_named(&self, version: u16, wanted: &[u8], def: Def) -> Step {
         match self.def_version_name(version) {
             Ok(Some(n)) if n == wanted => Step::Done(def),
@@ -733,6 +742,7 @@ impl<'a> Object<'a> {
 
     /// [`Object::reference_name`] (`reference`) or [`Object::def_version_name`] of `index`, through
     /// `memo` ([`VersionMemo`]) when there is one.
+    // TIER(Object::def_version_name): resolves a version name through VersionMemo when provided.
     fn memo_name(&self, memo: Option<&VersionMemo>, index: u16, reference: bool) -> Result<Option<&'a [u8]>, LookupError> {
         Ok(self.memo_name_from(memo, index, reference)?.map(|(n, _)| n))
     }
@@ -740,6 +750,7 @@ impl<'a> Object<'a> {
     /// [`Object::memo_name`], and whether the name is one of this object's own definitions (else a
     /// requirement's).
     #[inline]
+    // TIER(Object::def_version_name_from): inline VersionMemo hit check fronting memo_fill.
     fn memo_name_from(&self, memo: Option<&VersionMemo>, index: u16, reference: bool) -> Result<Option<(&'a [u8], bool)>, LookupError> {
         // The hit, inline in each caller; a miss (once per name and pass) walks the tables in
         // `memo_fill`.
@@ -761,6 +772,7 @@ impl<'a> Object<'a> {
     /// [`Object::memo_name_from`] by the walks, remembering a found name in `memo` when there is one.
     #[cold]
     #[inline(never)]
+    // TIER(Object::memo_name_from): cold version-table walk populating VersionMemo on miss.
     fn memo_fill(&self, memo: Option<&VersionMemo>, index: u16, reference: bool) -> Result<Option<(&'a [u8], bool)>, LookupError> {
         let found = if reference { self.reference_name(index)? } else { self.def_version_name_from(index)? };
         let (Some(memo), Some(tab), Some((n, own))) = (memo, self.dynm.strtab(), found) else { return Ok(found) };

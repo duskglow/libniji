@@ -154,7 +154,6 @@ pub fn hasmntopt(ent: Option<&struct_mntent>, query: KResult<Option<&[u8]>>, tex
 
 // ------------------------------------------------------------------------------ fstab
 
-/// Pack `e` as a `struct fstab` with `k`.
 fn pack_fstab(e: &Entry, k: &mut Packer<'_>) -> Option<struct_fstab> {
     Some(struct_fstab {
         fs_spec: k.text(e.field(0))?,

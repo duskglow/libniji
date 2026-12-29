@@ -79,63 +79,63 @@ pub extern "C" fn niji_compat_xdecrypt(_secret: *mut c_char, _passwd: *mut c_cha
 }
 
 crate::internal_entry! {
-/// `key_setsecret`: `-1`.
+/// Deprecated SunRPC keyserv stub returning `-1` (unsupported).
 pub extern "C" fn niji_compat_key_setsecret(_secret: *const c_char) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_secretkey_is_set`: `0` (no key is set).
+/// Deprecated SunRPC keyserv probe always reporting `0` (unset).
 pub extern "C" fn niji_compat_key_secretkey_is_set() -> c_int {
     fail_zero()
 }
 }
 
 crate::internal_entry! {
-/// `key_gendes`: `-1`.
+/// Deprecated SunRPC DES session-generator stub returning `-1`.
 pub extern "C" fn niji_compat_key_gendes(_key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_encryptsession`: `-1`.
+/// Deprecated SunRPC DES encryption stub returning `-1`.
 pub extern "C" fn niji_compat_key_encryptsession(_name: *const c_char, _key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_decryptsession`: `-1`.
+/// Deprecated SunRPC DES decryption stub returning `-1`.
 pub extern "C" fn niji_compat_key_decryptsession(_name: *const c_char, _key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_encryptsession_pk`: `-1`.
+/// Deprecated SunRPC public-key encryption stub returning `-1`.
 pub extern "C" fn niji_compat_key_encryptsession_pk(_name: *const c_char, _pk: *mut c_void, _key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_decryptsession_pk`: `-1`.
+/// Deprecated SunRPC public-key decryption stub returning `-1`.
 pub extern "C" fn niji_compat_key_decryptsession_pk(_name: *const c_char, _pk: *mut c_void, _key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_get_conv`: `-1`.
+/// Deprecated SunRPC conversation-key stub returning `-1`.
 pub extern "C" fn niji_compat_key_get_conv(_pk: *const c_char, _key: *mut c_void) -> c_int {
     fail_neg()
 }
 }
 
 crate::internal_entry! {
-/// `key_setnet`: `-1`.
+/// Deprecated SunRPC netname secret stub returning `-1`.
 pub extern "C" fn niji_compat_key_setnet(_arg: *mut c_void) -> c_int {
     fail_neg()
 }
@@ -172,7 +172,7 @@ pub extern "C" fn niji_compat_authdes_pk_create(_name: *const c_char, _pk: *mut 
 }
 
 crate::internal_entry! {
-/// `authdes_getucred`: `0` (no credential).
+/// Deprecated SunRPC DES credential translation stub returning `0`.
 pub extern "C" fn niji_compat_authdes_getucred(_cred: *const c_void, _uid: *mut c_uint, _gid: *mut c_uint, _len: *mut i16, _groups: *mut c_uint) -> c_int {
     fail_zero()
 }
@@ -222,7 +222,7 @@ pub extern "C" fn niji_compat_authunix_create(_machname: *mut c_char, _uid: c_in
 }
 
 crate::internal_entry! {
-/// `authunix_create_default`: `NULL`.
+/// Deprecated SunRPC AUTH_UNIX handle stub returning `NULL`.
 pub extern "C" fn niji_compat_authunix_create_default() -> *mut AuthC {
     unsupported();
     core::ptr::null_mut()

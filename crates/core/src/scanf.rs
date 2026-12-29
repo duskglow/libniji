@@ -1117,7 +1117,7 @@ enum Stop {
     Done,
     /// A matching failure (or an invalid specification, or an encoding error).
     Mismatch,
-    /// An input failure.
+    /// Stream reached EOF or I/O error before any conversion completed.
     InputFailure,
 }
 

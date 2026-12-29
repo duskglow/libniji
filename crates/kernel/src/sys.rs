@@ -126,11 +126,11 @@ fallible {
     fn wait4(&self, pid: i32, options: u32, usage: Option<&mut Rusage>) -> KResult<(i32, i32)>;
     /// `waitid`. `info.signo == 0` after `WNOHANG` with no child ready.
     fn waitid(&self, idtype: u32, id: i32, info: &mut SigInfo, options: u32, usage: Option<&mut Rusage>) -> KResult<()>;
-    /// `pidfd_open`.
+    /// Obtain a file descriptor referring to a process.
     fn pidfd_open(&self, pid: i32, flags: u32) -> KResult<Fd>;
-    /// `pidfd_getfd`.
+    /// Duplicate a file descriptor from another process.
     fn pidfd_getfd(&self, pidfd: Fd, target: i32, flags: u32) -> KResult<Fd>;
-    /// `pidfd_send_signal`.
+    /// Deliver a signal to the process identified by a descriptor.
     fn pidfd_send_signal(&self, pidfd: Fd, sig: i32, info: Option<&SigInfo>, flags: u32) -> KResult<()>;
     /// `set_tid_address`: the kernel clears `word` and wakes its futex when this thread exits.
     /// Returns the caller's TID.
@@ -231,21 +231,21 @@ fallible {
     /// `remap_file_pages` (deprecated; shared file mappings only, which are never viewed as
     /// bytes).
     fn remap_file_pages(&self, region: &Region, pgoff: usize) -> KResult<()>;
-    /// `memfd_create`.
+    /// Create an anonymous in-memory file backed by RAM.
     fn memfd_create(&self, name: KStr<'_>, flags: u32) -> KResult<Fd>;
-    /// `pkey_alloc`.
+    /// Allocate a hardware memory protection key with initial access rights.
     fn pkey_alloc(&self, flags: u32, access: u32) -> KResult<i32>;
-    /// `pkey_free`.
+    /// Release a previously allocated hardware memory protection key.
     fn pkey_free(&self, key: i32) -> KResult<()>;
-    /// `pkey_mprotect` of a whole region.
+    /// Apply access permissions and a hardware protection key across a mapping.
     fn pkey_mprotect(&self, region: &mut Region, prot: u32, key: i32) -> KResult<()>;
     /// `process_madvise`: advice on another process's memory; bytes advised.
     fn process_madvise(&self, pidfd: Fd, ranges: &[RemoteIoVec], advice: RemoteAdvice, flags: u32) -> KResult<usize>;
-    /// `process_mrelease`.
+    /// Reclaim memory of a dying task referenced by a process descriptor.
     fn process_mrelease(&self, pidfd: Fd, flags: u32) -> KResult<()>;
     /// `process_vm_readv`: copy from another process into local buffers; bytes copied.
     fn process_vm_readv(&self, pid: i32, local: &mut [IoVecMut<'_>], remote: &[RemoteIoVec], flags: u32) -> KResult<usize>;
-    /// `map_shadow_stack`.
+    /// Allocate a hardware CET return-address stack mapping.
     fn map_shadow_stack(&self, hint: usize, size: usize, flags: u32) -> KResult<Region>;
 
     // ---------------------------------------------------------------- futexes, threads
@@ -267,13 +267,13 @@ fallible {
     fn openat(&self, dir: Fd, path: KStr<'_>, flags: u32, mode: u32) -> KResult<Fd>;
     /// `openat2`.
     fn openat2(&self, dir: Fd, path: KStr<'_>, how: &OpenHow) -> KResult<Fd>;
-    /// `open_by_handle_at`.
+    /// Open an inode referenced by an opaque kernel filesystem handle.
     fn open_by_handle_at(&self, mount_fd: Fd, handle: &FileHandle, flags: u32) -> KResult<Fd>;
     /// `name_to_handle_at`: fills `handle`, returns the mount ID.
     fn name_to_handle_at(&self, dir: Fd, path: KStr<'_>, handle: &mut FileHandle, flags: u32) -> KResult<i32>;
     /// `close`.
     fn close(&self, fd: Fd) -> KResult<()>;
-    /// `close_range`.
+    /// Close or mark close-on-exec all descriptors in an inclusive span.
     fn close_range(&self, first: u32, last: u32, flags: u32) -> KResult<()>;
     /// `dup`.
     fn dup(&self, fd: Fd) -> KResult<Fd>;
@@ -281,7 +281,7 @@ fallible {
     fn dup2(&self, old: Fd, new: Fd) -> KResult<Fd>;
     /// `dup3`.
     fn dup3(&self, old: Fd, new: Fd, flags: u32) -> KResult<Fd>;
-    /// `fcntl` with an integer argument and result.
+    /// Issue a descriptor control command taking and returning a scalar word.
     fn fcntl_int(&self, fd: Fd, cmd: FcntlInt, arg: i64) -> KResult<i64>;
     /// `fcntl` record locks.
     fn fcntl_lock(&self, fd: Fd, cmd: FcntlLock, lock: &mut Flock) -> KResult<()>;
@@ -291,7 +291,7 @@ fallible {
     fn fcntl_hint(&self, fd: Fd, cmd: FcntlHint, hint: &mut u64) -> KResult<()>;
     /// `ioctl` without an argument.
     fn ioctl_none(&self, fd: Fd, req: IoctlNone) -> KResult<i64>;
-    /// `ioctl` with an integer argument.
+    /// Issue a device control request taking a scalar word operand.
     fn ioctl_int(&self, fd: Fd, req: IoctlIntArg, arg: i64) -> KResult<i64>;
     /// `ioctl` writing one `int`.
     fn ioctl_get_int(&self, fd: Fd, req: IoctlIntOut) -> KResult<i32>;
@@ -299,11 +299,11 @@ fallible {
     fn ioctl_set_int(&self, fd: Fd, req: IoctlIntIn, value: i32) -> KResult<i64>;
     /// `ioctl(TCGETS)`.
     fn tcgets(&self, fd: Fd) -> KResult<KTermios>;
-    /// `ioctl(TCSETS / TCSETSW / TCSETSF)`.
+    /// Apply legacy terminal line-discipline attributes to a tty.
     fn tcsets(&self, fd: Fd, when: TcSet, t: &KTermios) -> KResult<()>;
     /// `ioctl(TCGETS2)`.
     fn tcgets2(&self, fd: Fd) -> KResult<KTermios2>;
-    /// `ioctl(TCSETS2 / TCSETSW2 / TCSETSF2)`.
+    /// Apply extended arbitrary-baud terminal attributes to a tty.
     fn tcsets2(&self, fd: Fd, when: TcSet2, t: &KTermios2) -> KResult<()>;
     /// `ioctl(TIOCGWINSZ)`.
     fn tiocgwinsz(&self, fd: Fd) -> KResult<Winsize>;
@@ -340,7 +340,7 @@ fallible {
     fn lseek(&self, fd: Fd, offset: i64, whence: u32) -> KResult<u64>;
     /// `sendfile`.
     fn sendfile(&self, out: Fd, input: Fd, offset: Option<&mut i64>, count: usize) -> KResult<usize>;
-    /// `copy_file_range`.
+    /// Perform an in-kernel byte transfer between two descriptors.
     fn copy_file_range(&self, input: Fd, in_off: Option<&mut i64>, out: Fd, out_off: Option<&mut i64>, len: usize, flags: u32) -> KResult<usize>;
     /// `splice`.
     fn splice(&self, input: Fd, in_off: Option<&mut i64>, out: Fd, out_off: Option<&mut i64>, len: usize, flags: u32) -> KResult<usize>;
@@ -358,25 +358,25 @@ fallible {
     fn pselect6(&self, nfds: u32, read: Option<&mut FdSet>, write: Option<&mut FdSet>, except: Option<&mut FdSet>, timeout: Option<&mut Timespec>, mask: Option<&SigSet>) -> KResult<usize>;
     /// `ppoll`. The kernel writes the remaining time back into `timeout`.
     fn ppoll(&self, fds: &mut [PollFd], timeout: Option<&mut Timespec>, mask: Option<&SigSet>) -> KResult<usize>;
-    /// `epoll_create1`.
+    /// Open a new kernel I/O readiness event-polling instance.
     fn epoll_create1(&self, flags: u32) -> KResult<Fd>;
-    /// `epoll_ctl`.
+    /// Add, modify, or remove a watched descriptor in an event-polling instance.
     fn epoll_ctl(&self, ep: Fd, op: u32, fd: Fd, event: Option<&EpollEvent>) -> KResult<()>;
-    /// `epoll_pwait` (`timeout_ms` -1 = forever).
+    /// Wait for I/O readiness with a millisecond limit (-1 waits indefinitely).
     fn epoll_pwait(&self, ep: Fd, events: &mut [EpollEvent], timeout_ms: i32, mask: Option<&SigSet>) -> KResult<usize>;
-    /// `epoll_pwait2`.
+    /// Wait for I/O readiness with nanosecond timeout precision and signal mask.
     fn epoll_pwait2(&self, ep: Fd, events: &mut [EpollEvent], timeout: Option<&Timespec>, mask: Option<&SigSet>) -> KResult<usize>;
     /// `eventfd2`.
     fn eventfd2(&self, initval: u32, flags: u32) -> KResult<Fd>;
-    /// `inotify_init1`.
+    /// Create a filesystem event-monitoring descriptor.
     fn inotify_init1(&self, flags: u32) -> KResult<Fd>;
-    /// `inotify_add_watch`: the watch descriptor.
+    /// Register a path with a filesystem monitor and return its watch handle.
     fn inotify_add_watch(&self, fd: Fd, path: KStr<'_>, mask: u32) -> KResult<i32>;
-    /// `inotify_rm_watch`.
+    /// Stop monitoring a handle on a filesystem event descriptor.
     fn inotify_rm_watch(&self, fd: Fd, wd: i32) -> KResult<()>;
-    /// `fanotify_init`.
+    /// Create a whole-mount or permission-aware filesystem notification group.
     fn fanotify_init(&self, flags: u32, event_flags: u32) -> KResult<Fd>;
-    /// `fanotify_mark`.
+    /// Add, modify, or clear an inode/mount notification rule on a group.
     fn fanotify_mark(&self, fd: Fd, flags: u32, mask: u64, dir: Fd, path: Option<KStr<'_>>) -> KResult<()>;
 
     // ---------------------------------------------------------------- durability, space
@@ -386,7 +386,7 @@ fallible {
     fn fdatasync(&self, fd: Fd) -> KResult<()>;
     /// `syncfs`.
     fn syncfs(&self, fd: Fd) -> KResult<()>;
-    /// `sync_file_range`.
+    /// Flush or wait on dirty page-cache bytes within a byte span.
     fn sync_file_range(&self, fd: Fd, offset: i64, len: i64, flags: u32) -> KResult<()>;
     /// `fadvise64`.
     fn fadvise(&self, fd: Fd, offset: i64, len: i64, advice: u32) -> KResult<()>;
@@ -476,7 +476,7 @@ fallible {
     fn mount(&self, source: Option<KStr<'_>>, target: KStr<'_>, fstype: Option<KStr<'_>>, flags: u64, data: Option<KStr<'_>>) -> KResult<()>;
     /// `umount2`.
     fn umount2(&self, target: KStr<'_>, flags: u32) -> KResult<()>;
-    /// `pivot_root`.
+    /// Swap the mount namespace root directory with a mounted subtree.
     fn pivot_root(&self, new_root: KStr<'_>, put_old: KStr<'_>) -> KResult<()>;
     /// `fsopen`.
     fn fsopen(&self, fstype: KStr<'_>, flags: u32) -> KResult<Fd>;
@@ -486,11 +486,11 @@ fallible {
     fn fsmount(&self, fd: Fd, flags: u32, attrs: u32) -> KResult<Fd>;
     /// `fspick`.
     fn fspick(&self, dir: Fd, path: KStr<'_>, flags: u32) -> KResult<Fd>;
-    /// `move_mount`.
+    /// Attach a detached filesystem tree or relocate an existing mount point.
     fn move_mount(&self, from_dir: Fd, from: KStr<'_>, to_dir: Fd, to: KStr<'_>, flags: u32) -> KResult<()>;
-    /// `open_tree`.
+    /// Open a mount point or clone a detached bind-mount descriptor.
     fn open_tree(&self, dir: Fd, path: KStr<'_>, flags: u32) -> KResult<Fd>;
-    /// `mount_setattr`.
+    /// Modify propagation, read-only, or ID-mapping properties on a mount.
     fn mount_setattr(&self, dir: Fd, path: KStr<'_>, flags: u32, attr: &MountAttr) -> KResult<()>;
     /// `swapon`.
     fn swapon(&self, path: KStr<'_>, flags: u32) -> KResult<()>;
@@ -503,7 +503,7 @@ fallible {
     fn statmount(&self, req: &MntIdReq, buf: &mut [u8], flags: u32) -> KResult<()>;
     /// `listmount` (Linux 6.8): mount IDs under `req.mnt_id`; the count written.
     fn listmount(&self, req: &MntIdReq, ids: &mut [u64], flags: u32) -> KResult<usize>;
-    /// `quotactl(Q_QUOTAON)`.
+    /// Enable disk-usage accounting on a block device with a backing store.
     fn quotactl_on(&self, qtype: u32, special: KStr<'_>, format: i32, quota_file: KStr<'_>) -> KResult<()>;
 
     // ---------------------------------------------------------------- sockets
@@ -548,11 +548,11 @@ fallible {
     // ---------------------------------------------------------------- time
     /// `clock_gettime` (through the vDSO where the kernel provides it, P3).
     fn clock_gettime(&self, clock: i32) -> KResult<Timespec>;
-    /// `clock_getres`.
+    /// Query the tick resolution of a POSIX kernel clock.
     fn clock_getres(&self, clock: i32) -> KResult<Timespec>;
-    /// `clock_settime`.
+    /// Set the current timestamp of a writable POSIX kernel clock.
     fn clock_settime(&self, clock: i32, ts: &Timespec) -> KResult<()>;
-    /// `clock_adjtime`: the clock state (`TIME_OK`, ...).
+    /// Tune or inspect kernel NTP discipline parameters and return status.
     fn clock_adjtime(&self, clock: i32, tx: &mut Timex) -> KResult<i32>;
     /// `clock_nanosleep`. With `EINTR` and a relative sleep, `rem` receives the remainder.
     fn clock_nanosleep(&self, clock: i32, flags: u32, req: &Timespec, rem: Option<&mut Timespec>) -> KResult<()>;
@@ -570,39 +570,39 @@ fallible {
     fn getitimer(&self, which: u32) -> KResult<Itimerval>;
     /// `alarm`: seconds left on the previous alarm.
     fn alarm(&self, seconds: u32) -> KResult<u32>;
-    /// `timer_create`: the kernel timer ID.
+    /// Allocate a per-process POSIX interval timer on a given clock.
     fn timer_create(&self, clock: i32, event: Option<&SigEvent>) -> KResult<i32>;
     /// `timer_settime`; returns the previous setting.
     fn timer_settime(&self, id: i32, flags: u32, new: &Itimerspec) -> KResult<Itimerspec>;
-    /// `timer_gettime`.
+    /// Query the remaining expiration time and interval of a POSIX timer.
     fn timer_gettime(&self, id: i32) -> KResult<Itimerspec>;
-    /// `timer_getoverrun`.
+    /// Query the missed-expiration count of a POSIX interval timer.
     fn timer_getoverrun(&self, id: i32) -> KResult<i32>;
-    /// `timer_delete`.
+    /// Disarm and destroy a per-process POSIX interval timer.
     fn timer_delete(&self, id: i32) -> KResult<()>;
-    /// `timerfd_create`.
+    /// Open a pollable file descriptor delivering timer expiration counts.
     fn timerfd_create(&self, clock: i32, flags: u32) -> KResult<Fd>;
     /// `timerfd_settime`; returns the previous setting.
     fn timerfd_settime(&self, fd: Fd, flags: u32, new: &Itimerspec) -> KResult<Itimerspec>;
-    /// `timerfd_gettime`.
+    /// Query the remaining time and reload interval of a timer descriptor.
     fn timerfd_gettime(&self, fd: Fd) -> KResult<Itimerspec>;
 
     // ---------------------------------------------------------------- scheduling, resources
     /// `sched_setscheduler`.
     fn sched_setscheduler(&self, pid: i32, policy: u32, param: &SchedParam) -> KResult<()>;
-    /// `sched_getscheduler`.
+    /// Query the kernel scheduling policy of a task.
     fn sched_getscheduler(&self, pid: i32) -> KResult<u32>;
-    /// `sched_setparam`.
+    /// Apply static scheduling priority settings to a task.
     fn sched_setparam(&self, pid: i32, param: &SchedParam) -> KResult<()>;
-    /// `sched_getparam`.
+    /// Read static scheduling priority settings of a task.
     fn sched_getparam(&self, pid: i32) -> KResult<SchedParam>;
-    /// `sched_get_priority_min`.
+    /// Query the lowest valid static priority for a scheduling policy.
     fn sched_get_priority_min(&self, policy: u32) -> KResult<i32>;
-    /// `sched_get_priority_max`.
+    /// Query the highest valid static priority for a scheduling policy.
     fn sched_get_priority_max(&self, policy: u32) -> KResult<i32>;
-    /// `sched_rr_get_interval`.
+    /// Query the round-robin time quantum assigned to a task.
     fn sched_rr_get_interval(&self, pid: i32) -> KResult<Timespec>;
-    /// `sched_setaffinity`.
+    /// Set the permitted CPU bitmask for a task.
     fn sched_setaffinity(&self, pid: i32, mask: &[u8]) -> KResult<()>;
     /// `sched_getaffinity`: bytes the kernel wrote (its mask size).
     fn sched_getaffinity(&self, pid: i32, mask: &mut [u8]) -> KResult<usize>;
@@ -620,7 +620,7 @@ fallible {
     fn sysinfo(&self) -> KResult<Sysinfo>;
     /// `sched_setattr` (H17: a modern call the POSIX layer does not export).
     fn sched_setattr(&self, pid: i32, attr: &SchedAttr, flags: u32) -> KResult<()>;
-    /// `sched_getattr`.
+    /// Read extended deadline/policy scheduling attributes of a task.
     fn sched_getattr(&self, pid: i32, flags: u32) -> KResult<SchedAttr>;
 
     // ---------------------------------------------------------------- System V and POSIX IPC
@@ -642,7 +642,7 @@ fallible {
     fn semctl_ds(&self, id: i32, cmd: SemCtlDs, buf: &mut SemidDs) -> KResult<i32>;
     /// `semctl(GETALL)`: `values` needs one slot per semaphore (else `EINVAL`).
     fn semctl_getall(&self, id: i32, values: &mut [u16]) -> KResult<()>;
-    /// `semctl(SETALL)`.
+    /// Bulk-initialize every counter in a System V semaphore array.
     fn semctl_setall(&self, id: i32, values: &[u16]) -> KResult<()>;
     /// `shmget`.
     fn shmget(&self, key: i32, size: usize, flags: u32) -> KResult<i32>;
@@ -686,13 +686,13 @@ fallible {
     fn ioperm(&self, from: u64, num: u64, on: bool) -> KResult<()>;
     /// `iopl`.
     fn iopl(&self, level: u32) -> KResult<()>;
-    /// `modify_ldt` read (function 0 or 2): bytes read.
+    /// Copy the current process local descriptor table entries into `buf`.
     fn modify_ldt_read(&self, func: u32, buf: &mut [u8]) -> KResult<usize>;
-    /// `init_module`.
+    /// Load an ELF kernel module from a memory buffer.
     fn init_module(&self, image: &[u8], params: KStr<'_>) -> KResult<()>;
-    /// `finit_module`.
+    /// Load an ELF kernel module directly from an open file descriptor.
     fn finit_module(&self, fd: Fd, params: KStr<'_>, flags: u32) -> KResult<()>;
-    /// `delete_module`.
+    /// Unload a loaded kernel module by registered name.
     fn delete_module(&self, name: KStr<'_>, flags: u32) -> KResult<()>;
     /// `vhangup`.
     fn vhangup(&self) -> KResult<()>;
@@ -702,9 +702,9 @@ fallible {
     fn prctl_int(&self, opt: PrctlInt, a2: u64, a3: u64) -> KResult<i64>;
     /// `prctl` writing one `int`.
     fn prctl_get_int(&self, opt: PrctlIntOut) -> KResult<i32>;
-    /// `prctl(PR_SET_NAME)`.
+    /// Assign the 15-byte thread comm label visible in `/proc`.
     fn prctl_set_name(&self, name: &[u8; 16]) -> KResult<()>;
-    /// `prctl(PR_GET_NAME)`.
+    /// Read the calling thread's NUL-terminated comm label.
     fn prctl_get_name(&self) -> KResult<[u8; 16]>;
     /// `unshare`.
     fn unshare(&self, flags: u64) -> KResult<()>;
@@ -736,7 +736,7 @@ infallible {
     fn setfsgid(&self, gid: u32) -> u32;
     /// `getpgrp`.
     fn getpgrp(&self) -> i32;
-    /// `sched_yield`.
+    /// Relinquish the current CPU slice to other runnable tasks.
     fn sched_yield(&self) -> ();
     /// `sync`.
     fn sync(&self) -> ();

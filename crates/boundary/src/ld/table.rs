@@ -326,7 +326,6 @@ impl<T: Plain, const N: usize, const G: usize> Arena<T, N, G> {
     /// Power-of-two generations whose offsets fit 32 bits, entries no more aligned than a word.
     const FITS: () = assert!(N.is_power_of_two() && G >= 1 && G < 32 && N <= (1usize << 32) >> G && size_of::<T>() > 0 && align_of::<T>() <= align_of::<usize>());
 
-    /// The generation and index of offset `off`.
     fn gen_of(off: usize) -> (usize, usize) {
         let q = off.checked_div(N).unwrap_or(0);
         if q == 0 {

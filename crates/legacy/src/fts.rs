@@ -55,23 +55,23 @@ use niji_kernel::uapi::{Stat, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_DIRECTORY, O_PAT
 
 use crate::fs_tree::sort_slots;
 
-/// `FTS_COMFOLLOW`.
+/// Follow symbolic links specified directly on the initial root list.
 pub const FTS_COMFOLLOW: i32 = 1;
-/// `FTS_LOGICAL`.
+/// Dereference every symbolic link encountered during hierarchy traversal.
 pub const FTS_LOGICAL: i32 = 2;
-/// `FTS_NOCHDIR`.
+/// Avoid changing the calling process working directory while traversing.
 pub const FTS_NOCHDIR: i32 = 4;
-/// `FTS_NOSTAT`.
+/// Skip `stat`/`lstat` metadata calls where entry type is not required.
 pub const FTS_NOSTAT: i32 = 8;
-/// `FTS_PHYSICAL`.
+/// Report symbolic links themselves rather than their target nodes.
 pub const FTS_PHYSICAL: i32 = 16;
-/// `FTS_SEEDOT`.
+/// Include `.` and `..` directory entries in traversal output.
 pub const FTS_SEEDOT: i32 = 32;
-/// `FTS_XDEV`.
+/// Do not descend into directories mounted on a different device.
 pub const FTS_XDEV: i32 = 64;
-/// `FTS_OPTIONMASK`.
+/// Bitmask covering all valid option bits accepted by `fts_open`.
 pub const FTS_OPTIONMASK: i32 = 0xff;
-/// `FTS_NAMEONLY` (`fts_children`).
+/// Request only entry filenames without populating `stat` buffers.
 pub const FTS_NAMEONLY: i32 = 0x100;
 
 /// `fts_info` values.
@@ -587,7 +587,7 @@ impl Fts {
         }
     }
 
-    /// `fts_open(argv, options, compar)`.
+    /// Initialize a BSD hierarchy traversal stream over the given root paths.
     pub fn open<S: Sys, M: FtsMem>(sys: &S, mem: &mut M, argv: &[&[u8]], options: i32, compar: Option<SlotCompareFn>) -> Result<Fts> {
         if options & !FTS_OPTIONMASK != 0 || argv.is_empty() {
             return Err(Errno::EINVAL);
@@ -1121,7 +1121,7 @@ impl Fts {
         Ok(first.map(|c| self.block(c)))
     }
 
-    /// `fts_set(ftsp, f, instr)`.
+    /// Mark a traversal node for revisit, symlink follow, or subtree pruning.
     pub fn set<M: FtsMem>(&mut self, mem: &mut M, entry: usize, instr: i32) -> Result<()> {
         let instr = match u16::try_from(instr) {
             Ok(i @ (0 | FTS_AGAIN | FTS_FOLLOW | FTS_NOINSTR | FTS_SKIP)) => i,

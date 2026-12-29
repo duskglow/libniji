@@ -163,7 +163,6 @@ pub(crate) fn read(root: &Path, rel: &str) -> Result<String, String> {
     std::fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel}: {e}"))
 }
 
-/// The inventory's public header set.
 pub(crate) fn public_headers(root: &Path) -> Result<BTreeSet<String>, String> {
     let inventory = read(root, INVENTORY)?;
     Ok(inventory

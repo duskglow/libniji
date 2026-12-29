@@ -83,7 +83,6 @@ fn is_digit<T: Unit>(u: T) -> bool {
     u.as_byte().is_some_and(|b| b.is_ascii_digit())
 }
 
-/// Digits of `s` that end at `end`, counted back up to `limit + 1`.
 fn digits_back<T: Unit>(s: &[T], end: usize, limit: usize) -> usize {
     s.get(..end).unwrap_or(&[]).iter().rev().take(limit.saturating_add(1)).take_while(|&&u| is_digit(u)).count()
 }

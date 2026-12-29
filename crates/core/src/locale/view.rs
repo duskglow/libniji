@@ -89,7 +89,6 @@ impl TimeNames {
     /// The items covered (`AM_STR` and `PM_STR` are the last two).
     pub const N: usize = 40;
 
-    /// The names of the `LC_TIME` item table `t`.
     const fn of(t: Tab) -> TimeNames {
         let mut o: [&'static [u8]; TimeNames::N] = [&[]; TimeNames::N];
         let mut i = 0;

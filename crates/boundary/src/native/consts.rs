@@ -54,7 +54,7 @@ pub const NIJI_LC_TELEPHONE: i32 = 10;
 pub const NIJI_LC_MEASUREMENT: i32 = 11;
 pub const NIJI_LC_IDENTIFICATION: i32 = 12;
 
-/// The capacity of `struct niji_tm`'s abbreviation.
+/// Maximum byte buffer length for a NUL-terminated timezone tag in `niji_tm`.
 pub const NIJI_TZ_ABBR_CAP: usize = super::types::ABBR_CAP;
 
 

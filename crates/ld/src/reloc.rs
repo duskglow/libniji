@@ -456,6 +456,7 @@ impl Answers<'_> {
     /// [`quick_target`] through the memo.
     #[allow(clippy::inline_always)]
     #[inline(always)]
+    // TIER(reloc::target): memoized wrapper around quick_target during pass-1 relocation.
     fn quick<'a>(&mut self, set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, wants: &mut Wants) -> Option<Result<Target, RelocError<'a>>> {
         // Memo off (an object below the threshold): the lookup alone, as without the memo.
         if self.slots.is_empty() {
@@ -773,6 +774,7 @@ fn fill_wants(me: &Object<'_>, i: usize, w: &mut Wants) {
 /// canonical PLT entry). One pass over the global scope: per object a Bloom test, per candidate
 /// integer compares; a version is checked by index once its definition is known.
 #[inline]
+// TIER(reloc::target): single-pass validated GNU-hash symbol lookup fronting exact target().
 fn quick_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry, wants: &mut Wants) -> Option<Result<Target, RelocError<'a>>> {
     let me = set.syms.get(i)?;
     let st = me.quick_symbol(sym)?;
@@ -825,6 +827,7 @@ fn quick_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn 
 /// Whether `kind` is a symbol reference the quick path ([`quick_target`]) binds.
 #[allow(clippy::inline_always)]
 #[inline(always)]
+// TIER(reloc::quick_target): selects relocation kinds eligible for quick_target binding.
 fn quick_kind(kind: RelocKind) -> bool {
     matches!(kind, RelocKind::GlobDat | RelocKind::JumpSlot | RelocKind::Abs64)
 }
@@ -1307,7 +1310,7 @@ fn pass1<'a, A: Arch, I: Image>(
 /// processed eagerly.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "cold helper taking pass-1 lazy JMPREL state directly")]
 fn pass1_jmprel_lazy<'a, A: Arch, I: Image>(
     set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
     unique: &mut dyn UniqueRegistry, rs: crate::elf::Relas<'a, A>, cfg: LazyJmprel,

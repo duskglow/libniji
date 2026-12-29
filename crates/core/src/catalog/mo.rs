@@ -346,6 +346,7 @@ fn hash(key: &[u8]) -> u64 {
 /// The zero-padded little-endian word of `b`, at most eight bytes: the same value as
 /// folding the bytes from the last, from two overlapping reads (four bytes each) or three byte
 /// reads, with no loop and no copy call. Bytes beyond the eighth are ignored.
+// TIER(none; key packer): packs <=8 leading bytes into a u64 for branchless MO hash pre-compare.
 pub fn short_word(b: &[u8]) -> u64 {
     let n = b.len().min(8);
     let word4 = |at: usize| -> u64 { b.get(at..at.wrapping_add(4)).and_then(|s| <[u8; 4]>::try_from(s).ok()).map_or(0, |a| u64::from(u32::from_le_bytes(a))) };

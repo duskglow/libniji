@@ -547,7 +547,7 @@ pub extern "C" fn niji_compat_create_module(name: *const c_char, size: size_t) -
 }}
 
 crate::internal_entry! {
-/// `get_kernel_syms@GLIBC_2.2.5`.
+/// Removed Linux 2.4 module-table syscall stub returning ENOSYS.
 pub extern "C" fn niji_compat_get_kernel_syms(table: *mut c_void) -> c_int {
     ret::int(raw::syscall(nr::GET_KERNEL_SYMS, [addr_word(table.cast_const()), 0, 0, 0, 0, 0]))
 }}

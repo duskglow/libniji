@@ -312,17 +312,9 @@ fn join(items: &[Item], b: &mut Bin, rest: &mut Vec<usize>) {
     b.members.append(rest);
 }
 
-/// Whether a group of counted signature `sig` takes the head bin on a tie: not when it counts a phase mode
-/// (one of `phases`, a mode with a warm-up). The head bin is the one bin that does not start on a window
-/// boundary ([`HEAD_ANCHOR`]): text a program or its start file links ahead of the group beyond
-/// [`HEAD_ROOM`] pushes a suffix of the head bin into a window of its own, and the next bin moves to the
-/// boundary after it. A section of that suffix the warm-up runs faults the window before the phase; a
-/// section only the measured phase runs, with no warm-up section after it in the bin, is the phase's first
-/// touch there: one fault the plan does not show (e.g., a padded start file can push measured-only
-/// sections at the end of the head bin into a second window). In any later bin the
-/// warm-up's windows stay the phase's, so such a group goes to a later bin that charges it no more modes
-/// than the head bin; the plan's cost per mode is the same either way. A group only measured phases count
-/// never gets that far ([`head_may_take`]); this tie-break covers the groups other modes count too.
+/// Tie-break for the head bin ([`HEAD_ANCHOR`]): avoid placing phase-mode groups there because
+/// unaligned start-file padding past [`HEAD_ROOM`] can spill measured-only sections into a new
+/// 64 KiB fault window not shared with warm-up.
 fn head_takes(sig: &BTreeSet<String>, phases: &BTreeSet<String>) -> bool {
     sig.is_disjoint(phases)
 }

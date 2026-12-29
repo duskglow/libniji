@@ -59,13 +59,12 @@ use crate::recheck;
 
 /// `_nl_default_dirname`'s text: the directory of unbound domains.
 pub const DEFAULT_DIR_TEXT: [u8; 18] = *b"/usr/share/locale\0";
-/// `_libc_intl_domainname`'s text.
+/// NUL-terminated internal catalog identifier used by library diagnostics.
 pub const LIBC_DOMAIN_TEXT: [u8; 5] = *b"libc\0";
 /// The second directory searched for `LC_MESSAGES` catalogs, after the domain's own.
 const LANGPACK_DIR: &[u8] = b"/usr/share/locale-langpack";
 /// The default directory, as returned for an unbound domain.
 static DEFAULT_DIR: [u8; 18] = DEFAULT_DIR_TEXT;
-/// The default domain.
 static DEFAULT_DOMAIN: [u8; 9] = *b"messages\0";
 /// The longest catalog path tried, with its terminator.
 pub const PATH_MAX: usize = 4096;
@@ -83,9 +82,9 @@ pub struct Image {
     /// Length of the bytes (with the final NUL). It may exceed `map_len` by one: the NUL is then
     /// the first byte of the rest of the mapping's last page.
     pub len: usize,
-    /// The file's length.
+    /// Byte size of the on-disk MO catalog reported by `fstat`.
     pub file_len: usize,
-    /// The mapping's length (0 when nothing is mapped).
+    /// Page-rounded `mmap` span in bytes, or 0 for heap-buffered catalogs.
     pub map_len: usize,
     /// The file's identity.
     pub id: Identity,
@@ -282,6 +281,7 @@ pub fn locale_changed() {
 }
 
 /// The address `_nl_domain_bindings` holds: the newest binding record, 0 before the first.
+// TIER(none; list accessor): returns the _nl_domain_bindings list head address.
 pub fn bindings_head() -> usize {
     BINDINGS.load(Acquire)
 }
@@ -411,9 +411,11 @@ niji_kernel::phase! { first_use(gettext), zeroed;
     /// none yet), and the answer as an offset and length into the alias table (`MEMO[2]` is
     /// `usize::MAX` when the name has no alias). The table is loaded once and kept ([`aliases`]),
     /// so an answer never goes stale. Read and written under `LOCK`.
+    // MEMO(alias element under LOCK): last locale alias name queried against the immutable table.
     static MEMO_NAME: [AtomicU8; MEMO_MAX] = [const { AtomicU8::new(0) }; MEMO_MAX];
 }
 niji_kernel::phase! { first_use(gettext);
+    // MEMO(MEMO_NAME under LOCK): length and alias-table slice for the last alias_of lookup.
     static MEMO: [AtomicUsize; 3] = [const { AtomicUsize::new(usize::MAX) }; 3];
 }
 
@@ -562,7 +564,6 @@ impl Clock {
     }
 }
 
-/// Record a check of `rec`'s file at `now` in `generation`.
 fn checked(rec: &[AtomicUsize], now: u64, generation: usize) {
     put(rec, C_CHECKED, usize::try_from(now).unwrap_or(0));
     put(rec, C_CHECKED_GEN, generation);
@@ -815,6 +816,7 @@ fn plan_of<H: Host>(h: &H, rec: &[AtomicUsize], codeset: Option<&[u8]>, loc: &Lo
 /// The codec kept in the two words of `rec` at `at`, else `resolve`'s, kept when there is one (a
 /// name that denotes no codec now is resolved again at the next lookup: a charmap may be loaded
 /// by then; one that does is never unloaded, so a kept codec stays right).
+// TIER(iconv::Codec): caches resolved catalog source/target codecs in two words of the record.
 fn cached_codec<H: Host>(h: &H, rec: &[AtomicUsize], at: usize, resolve: impl FnOnce() -> Option<Codec>) -> Option<Codec> {
     let tag = get(rec, at);
     if tag != 0 {
@@ -830,15 +832,9 @@ fn cached_codec<H: Host>(h: &H, rec: &[AtomicUsize], at: usize, resolve: impl Fn
     Some(c)
 }
 
-/// The resolution cache's slots: a lookup's catalog candidates depend only on the domain (and its
-/// binding), the category, the locale name, `LANGUAGE` and the settings generation ([`SETTINGS`],
-/// which moves with every binding, domain and `setlocale` change; the alias file is read once), so the ordered list of catalog records a
-/// search would try is kept per such key instead of being rebuilt (paths assembled, aliases and
-/// variants worked out, the catalog list searched by path) at every lookup. Each record is still
-/// checked against its file as before ([`catalog_of`]), so the answers are those of the uncached
-/// search. Fixed memory, per process: [`R_SLOTS`] slots of [`R_KEY_WORDS`] key words and [`R_RECS`]
-/// record addresses (about 2.5 KiB); a key or a list longer than that is not cached. Read and
-/// written under `LOCK`.
+/// Fixed resolution cache slot count (~2.5 KiB total, under `LOCK`): caches ordered catalog
+/// records keyed by `(domain, cat, locale, LANGUAGE, SETTINGS)` while still checking each record
+/// against its file via [`catalog_of`].
 const R_SLOTS: usize = 4;
 /// The longest key: domain, NUL, locale name, NUL, `LANGUAGE`.
 const R_KEY: usize = 256;
@@ -1045,6 +1041,7 @@ impl Resolution {
 
     /// The slot's memo if it still holds at `now` in record generation `generation`, else an
     /// empty one: no covered candidate is due for a check (see [`recheck::due`]).
+    // TIER(intl::translate): reads a Resolution slot's freshness memo if generation and clock hold.
     fn memo(&self, generation: usize, now: u64) -> Memo {
         let (first, last) = (self.memo_first.load(Relaxed), self.memo_last.load(Relaxed));
         if self.memo_generation.load(Relaxed) != generation || recheck::due(first, now) || recheck::due(last, now) {
@@ -1217,11 +1214,13 @@ niji_kernel::phase! { first_use(gettext), zeroed;
 niji_kernel::phase! { first_use(gettext), zeroed;
     /// The slot the last lookup used, compared first (only a hint: every slot is still compared
     /// in full before it is used).
+    // MEMO(domain, cat, LANGUAGE, binding gen): most-recent RESOLVED slot hint; verified on hit.
     static R_LAST: AtomicUsize = AtomicUsize::new(0);
 }
 niji_kernel::phase! { first_use(gettext), zeroed;
     /// The slot used before [`R_LAST`], compared second (a hint like it): two keys used in turn
     /// (two `LANGUAGE` values alternating) hit one of the two without a scan.
+    // MEMO(domain, cat, LANGUAGE, binding gen): previous RESOLVED slot hint; verified on hit.
     static R_PREV: AtomicUsize = AtomicUsize::new(0);
 }
 

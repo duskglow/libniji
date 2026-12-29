@@ -109,7 +109,7 @@ pub type ValBuf = InlineVec<u8, 192>;
 pub trait Shell {
     /// The value of variable `name` into `out` (cleared first); `false` when it is unset.
     fn var(&mut self, name: &[u8], out: &mut ValBuf) -> Result<bool>;
-    /// Set variable `name` (`${name:=word}`).
+    /// Assign a shell environment binding during `${param:=word}` expansion.
     fn set_var(&mut self, name: &[u8], value: &[u8]) -> Result<()>;
     /// The number of positional parameters (`$#`).
     fn arg_count(&mut self) -> usize;

@@ -432,6 +432,7 @@ macro_rules! small_pieces {
 /// `mem*` exports reach: an unoptimised build may lower the pieces to `memcpy`/`memset` calls,
 /// which there would recurse (D-4.11); those use `niji-mem`, built without builtins.
 #[inline(always)]
+// TIER(core::mem::copy): inline fixed-width copy for <=SMALL byte slices avoiding call overhead.
 pub fn copy_small<T: Copy>(dst: &mut [T], src: &[T]) -> Option<usize> {
     /// `K` units at `at`.
     #[inline(always)]
@@ -458,6 +459,7 @@ pub fn copy_small<T: Copy>(dst: &mut [T], src: &[T]) -> Option<usize> {
 /// Set every unit of `dst` to `v` without a call when it is at most [`SMALL`] bytes (as
 /// [`copy_small`]); `false` (nothing set) when it is longer.
 #[inline(always)]
+// TIER(core::mem::fill): inline fixed-width fill for <=SMALL byte slices avoiding call overhead.
 pub fn fill_small<T: Copy>(dst: &mut [T], v: T) -> bool {
     /// `K` units at `at`.
     #[inline(always)]

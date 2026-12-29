@@ -290,23 +290,9 @@ extern "C" fn stop(_version: c_int, actions: c_int, _class: u64, _exc: usize, ct
     0
 }
 
-/// The exit without an unwinder (D-22.23): when a frame of the thread's
-/// stack has unwind work (`-fexceptions` cleanups, C++ destructors or handlers, found by this
-/// library's own call-frame walker), going on would skip it (a mutex a destructor owns stays
-/// locked, a promise is never broken), so the process ends: a message naming the cause and the
-/// fix on standard error, then `abort` (SIGABRT). A thread with nothing to unwind (C cleanup
-/// buffers and old-style records only) goes on to the exit without an unwinder. A program that
-/// links its own unwinder hidden (`-static-libgcc`) and loads no `libgcc_s.so.1` lands here.
-/// Only in a program this library's `ld.so` started: a static program with unwind work links
-/// its unwinder (D-22.21), and a process another loader started (the in-process test runtime)
-/// has no lookup to find one.
-///
-/// Before the message, the program's own unwinder (D-22.24): a program linked by niji-gcc or
-/// niji-g++ exports `__niji_program_unwinder` (csys/start/unwinder.S), which returns the hidden
-/// copy the program links; the exit then unwinds with it ([`with_program_unwinder`], called
-/// only once the walk finds work, keeping this frame minimal: every frame the walk
-/// passes costs it, and a plain-C `pthread_exit` walks this one: no argument, no register to
-/// keep across the walk).
+/// Fallback when `libgcc_s.so.1` is absent under libniji's `ld.so` (D-22.21, D-22.23, D-22.24):
+/// walks call frames for unwind work; if found, tries `__niji_program_unwinder` (`with_program_unwinder`)
+/// before logging and calling `abort`. Plain-C threads with no unwind work exit cleanly.
 #[cold]
 #[inline(never)]
 fn no_unwinder() {

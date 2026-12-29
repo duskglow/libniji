@@ -284,9 +284,11 @@ pub(super) fn spaces_made() -> usize {
 
 impl Space {
     /// The namespace's chain head (0: empty).
+    // TIER(none; link-map accessor): loads r_debug link-map chain head, not a second path.
     pub(super) fn head(&self) -> usize {
         self.rd.base.r_map.load(Acquire)
     }
+    // TIER(none; link-map accessor): stores r_debug link-map chain head, not a second path.
     pub(super) fn set_head(&self, at: usize) {
         self.rd.base.r_map.store(at, Release);
     }

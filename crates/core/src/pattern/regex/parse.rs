@@ -18,7 +18,6 @@ use crate::mem::TryVec;
 use super::text::{self, CharSet, Mode, Order, Unit};
 use super::{syntax as s, ReError};
 
-/// `RE_DUP_MAX`.
 pub(crate) const DUP_MAX: u32 = 0x7fff;
 
 /// A zero-width assertion.
@@ -855,7 +854,6 @@ impl<'a> Parser<'a> {
 
 }
 
-/// Parse `pattern` under `syntax` in `loc`.
 pub(crate) fn parse(pattern: &[u8], syntax: u64, loc: &Locale) -> Result<Parsed, ReError> {
     let mut p = Parser {
         p: pattern,

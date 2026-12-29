@@ -533,6 +533,7 @@ pub fn tan(x: &Big, prec: u32) -> Approx {
 /// Halvings `atan a = 2 atan(a / (1 + sqrt(1 + a^2)))` (each about `5u`; the map does not
 /// amplify relative errors, its logarithmic derivative being in (0, 1]) bring `a` below
 /// `2^-k`; then the alternating series `a - a^3/3 + ...` (sum at least `0.94 a`).
+// TIER(mp::atan): argument-halving plus alternating series for |a| <= 1 in the oracle.
 fn atan_small(a: &Big, w: u32) -> Big {
     let wi = inner(w);
     let k = (isqrt32(w) / 3).max(2);
@@ -1234,6 +1235,7 @@ fn bessel_series_big(n: u64, x: &Big, w: u32, want_y: bool) -> (Big, Big, Big) {
 
 /// Euler's constant at `w` bits (Brent–McMillan, as in the table generator).
 fn euler_w(w: u32) -> Big {
+    // MEMO(none; constant): 2048-bit Euler-Mascheroni constant cached once for euler_w(w <= 2040).
     static CACHE: std::sync::OnceLock<Big> = std::sync::OnceLock::new();
     if w + 8 <= 2048 {
         return CACHE.get_or_init(|| crate::tables::euler_gamma(2048)).round(w + 8, Round::Nearest);

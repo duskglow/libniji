@@ -10,7 +10,7 @@ use crate::buf;
 use crate::ffi;
 use crate::Errno;
 
-/// The capacity of [`Tm::abbr`] (`NIJI_TZ_ABBR_CAP`).
+/// Maximum byte length of a NUL-terminated timezone name stored inline.
 pub const ABBR_CAP: usize = 16;
 
 /// A local time in the current zone: `struct niji_tm` (64 bytes, alignment 8), field for

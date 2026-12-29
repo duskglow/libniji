@@ -78,6 +78,7 @@ static SERIAL: AtomicU64 = AtomicU64::new(1);
 const HEAD: usize = 24;
 
 /// The block head bytes for its fields (handle, serial, required length, whole flag).
+// TIER(none; header codec): encodes the 24-byte compiled regex block header.
 fn write_head(handle: u64, serial: u64, n: u32, whole: u32) -> [u8; HEAD] {
     let mut h = [0u8; HEAD];
     let (a, r) = h.split_at_mut(8);
@@ -92,6 +93,7 @@ fn write_head(handle: u64, serial: u64, n: u32, whole: u32) -> [u8; HEAD] {
 
 /// Read the block head: the locale handle, the serial, the required-bytes length and whole flag,
 /// and the rest of the block (the lead bytes and the program).
+// TIER(none; header codec): decodes the 24-byte compiled regex block header.
 fn read_head(bytes: &[u8]) -> Result<(usize, u64, u32, u32, &[u8]), ReError> {
     // One fixed-size split, then fixed-offset reads of the head array: no per-field bounds check.
     let (head, rest) = bytes.split_first_chunk::<HEAD>().ok_or(ReError::BadPat)?;
@@ -395,7 +397,7 @@ pub fn regfree(preg: Option<&mut regex_t>) {
 
 // ------------------------------------------------------------------------------ GNU
 
-/// `re_set_syntax`: the previous syntax.
+/// Replace the global GNU regex dialect flags and return the prior value.
 pub fn re_set_syntax(syn: u64) -> u64 {
     data::re_syntax_options.swap(syn, Relaxed)
 }
@@ -441,7 +443,7 @@ pub fn re_compile_fastmap(buffer: Option<&mut regex_t>) -> c_int {
     })
 }
 
-/// `re_set_registers`.
+/// Bind caller-owned match-offset arrays to a GNU regex registers struct.
 pub fn re_set_registers(buffer: Option<&mut regex_t>, regs: Option<&mut struct_re_registers>, num: u32, starts: usize, ends: usize) {
     let (Some(b), Some(r)) = (buffer, regs) else { return };
     let v = bits(b) & !REGS_MASK;

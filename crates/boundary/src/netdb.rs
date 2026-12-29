@@ -319,7 +319,7 @@ fn own_host(a: Answer<Host>) -> usize {
     }
 }
 
-/// `gethostbyname2(name, af)` (`AF_INET` for `gethostbyname`).
+/// Legacy non-reentrant host lookup filtered to a single address family.
 pub fn gethostbyname2(name: KResult<&[u8]>, af: i32) -> usize {
     let a = name.map_err(LookupError::Os).and_then(|n| with_hosts(|c| netdb::host_by_name(c, n, family(af)?)));
     let again = matches!(a, Err(LookupError::TryAgain | LookupError::Unreachable));
@@ -591,7 +591,7 @@ fn own_net(a: Answer<KResult<usize>>) -> usize {
     }
 }
 
-/// `getnetbyname(name)`.
+/// Legacy non-reentrant network database lookup by symbolic identifier.
 pub fn getnetbyname(name: KResult<&[u8]>) -> usize {
     own_net(name.map_err(LookupError::Os).and_then(|n| with_networks(|c| netdb::net_by_name(c, n, |e| users::own(NET, |k| pack_net(e, k))))))
 }
@@ -658,7 +658,7 @@ pub fn getservbyname_r(name: KResult<&[u8]>, proto: KResult<Option<&[u8]>>, out:
     r_form(out, buf, result, None, false, |buf, base| { let (n, p) = (name?, proto?); with_ctx(|c| netdb::serv_by_name(&c, n, p, |s| pack_serv(s, &mut Packer::new(buf, base)))) })
 }
 
-/// `getservbyport(port, proto)`.
+/// Look up a service database entry by network-order numeric socket endpoint.
 pub fn getservbyport(port: i32, proto: KResult<Option<&[u8]>>) -> KResult<usize> {
     own_found((|| { let p = proto?; with_ctx(|c| netdb::serv_by_port(&c, port_of(port), p, |s| users::own(SERV, |k| pack_serv(s, k)))) })())
 }
@@ -683,29 +683,29 @@ pub fn getservent() -> KResult<usize> {
     own_next(with_ctx(|c| netdb::next_serv(&c, |s| Step::Take(users::own(SERV, |k| pack_serv(s, k))))))
 }
 
-/// `getservent_r(ret, buf, buflen, result)`.
+/// Reentrant read of the next entry from the services database.
 pub fn getservent_r(out: Option<&mut struct_servent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_serv(&c, |s| step_r(s, buf, base, pack_serv)))))
 }
 
 // ------------------------------------------------------------------------------ protocols, RPC (§16.5)
 
-/// `getprotobyname(name)`.
+/// Look up an IP transport entry in `/etc/protocols` by symbolic identifier.
 pub fn getprotobyname(name: KResult<&[u8]>) -> KResult<usize> {
     own_found((|| { let n = name?; with_ctx(|c| netdb::proto_by_name(&c, n, |p| users::own(PROTO, |k| pack_proto(p, k)))) })())
 }
 
-/// `getprotobyname_r(name, ret, buf, buflen, result)`.
+/// Reentrant IP transport entry lookup in `/etc/protocols` by string key.
 pub fn getprotobyname_r(name: KResult<&[u8]>, out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| netdb::proto_by_name(&c, n, |p| pack_proto(p, &mut Packer::new(buf, base)))) })
 }
 
-/// `getprotobynumber(number)`.
+/// Look up an IP transport entry in `/etc/protocols` by numeric code.
 pub fn getprotobynumber(number: i32) -> KResult<usize> {
     own_found(with_ctx(|c| netdb::proto_by_number(&c, number, |p| users::own(PROTO, |k| pack_proto(p, k)))))
 }
 
-/// `getprotobynumber_r(number, ret, buf, buflen, result)`.
+/// Reentrant IP transport entry lookup in `/etc/protocols` by numeric code.
 pub fn getprotobynumber_r(number: i32, out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, false, |buf, base| with_ctx(|c| netdb::proto_by_number(&c, number, |p| pack_proto(p, &mut Packer::new(buf, base)))))
 }
@@ -725,27 +725,27 @@ pub fn getprotoent() -> KResult<usize> {
     own_next(with_ctx(|c| netdb::next_proto(&c, |p| Step::Take(users::own(PROTO, |k| pack_proto(p, k))))))
 }
 
-/// `getprotoent_r(ret, buf, buflen, result)`.
+/// Reentrant read of the next entry from `/etc/protocols`.
 pub fn getprotoent_r(out: Option<&mut struct_protoent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_proto(&c, |p| step_r(p, buf, base, pack_proto)))))
 }
 
-/// `getrpcbyname(name)`.
+/// Look up a SunRPC program entry in `/etc/rpc` by symbolic key.
 pub fn getrpcbyname(name: KResult<&[u8]>) -> KResult<usize> {
     own_found((|| { let n = name?; with_ctx(|c| netdb::rpc_by_name(&c, n, |p| users::own(RPC, |k| pack_rpc(p, k)))) })())
 }
 
-/// `getrpcbyname_r(name, ret, buf, buflen, result)`.
+/// Reentrant SunRPC program lookup in `/etc/rpc` by symbolic key.
 pub fn getrpcbyname_r(name: KResult<&[u8]>, out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| netdb::rpc_by_name(&c, n, |p| pack_rpc(p, &mut Packer::new(buf, base)))) })
 }
 
-/// `getrpcbynumber(number)`.
+/// Look up a SunRPC program entry in `/etc/rpc` by numeric program ID.
 pub fn getrpcbynumber(number: i32) -> KResult<usize> {
     own_found(with_ctx(|c| netdb::rpc_by_number(&c, number, |p| users::own(RPC, |k| pack_rpc(p, k)))))
 }
 
-/// `getrpcbynumber_r(number, ret, buf, buflen, result)`.
+/// Reentrant SunRPC program lookup in `/etc/rpc` by numeric program ID.
 pub fn getrpcbynumber_r(number: i32, out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, false, |buf, base| with_ctx(|c| netdb::rpc_by_number(&c, number, |p| pack_rpc(p, &mut Packer::new(buf, base)))))
 }
@@ -765,19 +765,19 @@ pub fn getrpcent() -> KResult<usize> {
     own_next(with_ctx(|c| netdb::next_rpc(&c, |p| Step::Take(users::own(RPC, |k| pack_rpc(p, k))))))
 }
 
-/// `getrpcent_r(ret, buf, buflen, result)`.
+/// Reentrant read of the next SunRPC entry from `/etc/rpc`.
 pub fn getrpcent_r(out: Option<&mut struct_rpcent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_rpc(&c, |p| step_r(p, buf, base, pack_rpc)))))
 }
 
 // ------------------------------------------------------------------------------ aliases (§16.6)
 
-/// `getaliasbyname(name)`.
+/// Look up a mail forwarding entry in `/etc/aliases` by local key.
 pub fn getaliasbyname(name: KResult<&[u8]>) -> KResult<usize> {
     own_found((|| { let n = name?; with_ctx(|c| nss::alias(&c, n, |a| users::own(ALIAS, |k| pack_alias(a, k)))) })())
 }
 
-/// `getaliasbyname_r(name, ret, buf, buflen, result)`.
+/// Reentrant mail forwarding lookup in `/etc/aliases` by local key.
 pub fn getaliasbyname_r(name: KResult<&[u8]>, out: Option<&mut struct_aliasent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, false, |buf, base| { let n = name?; with_ctx(|c| nss::alias(&c, n, |a| pack_alias(a, &mut Packer::new(buf, base)))) })
 }
@@ -797,14 +797,14 @@ pub fn getaliasent() -> KResult<usize> {
     own_next(with_ctx(|c| netdb::next_alias(&c, |a| Step::Take(users::own(ALIAS, |k| pack_alias(a, k))))))
 }
 
-/// `getaliasent_r(ret, buf, buflen, result)`.
+/// Reentrant read of the next mail forwarding entry from `/etc/aliases`.
 pub fn getaliasent_r(out: Option<&mut struct_aliasent>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
     r_form(out, buf, result, None, true, |buf, base| ended(with_ctx(|c| netdb::next_alias(&c, |a| step_r(a, buf, base, pack_alias)))))
 }
 
 // ------------------------------------------------------------------------------ netgroups (§16.5)
 
-/// `setnetgrent(group)`: 1 when the group is known, else 0.
+/// Open a netgroup database cursor; returns 1 if present, else 0.
 pub fn setnetgrent(group: KResult<&[u8]>) -> i32 {
     i32::from(group.is_ok_and(|g| with_ctx(|c| NETGROUP_CURSOR.set(&c, g))))
 }

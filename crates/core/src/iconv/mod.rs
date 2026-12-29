@@ -204,7 +204,6 @@ static NAME_BYTES: [u8; NAME_BYTES_LEN] = name_bytes();
 /// [`NAME_BYTES`], its length and its codec.
 static NAME_ROWS: [(u16, u8, Codec); NAMES.len() + LATIN1_MORE.len()] = name_rows();
 
-/// Row `i`'s name and codec ([`NAME_ROWS`]).
 fn name_row(i: usize) -> Option<(&'static [u8], Codec)> {
     let &(at, n, c) = NAME_ROWS.get(i)?;
     let at = usize::from(at);
@@ -1116,6 +1115,7 @@ impl Conv {
     /// [`Conv::encode_char`] for a `c` the target cannot encode, from `memo` when this call
     /// already transliterated `c` (D-6.14). Out of line: the loop above stays small.
     #[inline(never)]
+    // TIER(Conv::encode_char): out-of-line per-call transliteration cache keeping main loop small (D-6.14).
     fn encode_memo(&self, c: u32, memo: &mut Option<Memo>, buf: &mut [u8; 64], loc: &Locale) -> Option<(usize, bool)> {
         let memo = memo.get_or_insert(Memo::EMPTY);
         let slot = memo.slots.get_mut(usize::try_from(c).ok()? % MEMO_SLOTS)?;

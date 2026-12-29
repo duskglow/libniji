@@ -108,7 +108,7 @@ pub fn year_days(year: i64) -> i64 {
     if is_leap(year) { 366 } else { 365 }
 }
 
-/// Days in `month` (1–12) of `year`.
+/// Return Gregorian calendar length (28..=31) accounting for leap years.
 pub const fn month_days(year: i64, month: u8) -> i64 {
     match month {
         2 if is_leap(year) => 29,

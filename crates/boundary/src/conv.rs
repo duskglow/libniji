@@ -428,6 +428,7 @@ unsafe fn mv<T: Copy>(d: *mut u8, s: *const u8, off: usize) {
 // UNSAFE(slice): the moves stay inside `0..n` of the two regions of `fresh_copy_z`.
 #[allow(unsafe_code)]
 #[inline(always)]
+// TIER(fresh_copy_z): branchless <=16-byte overlapping copy for short string duplicates.
 unsafe fn small_copy(d: *mut u8, s: *const u8, n: usize) {
     if n >= 8 {
         // UNSAFE(slice): a short raw copy of the fresh duplicate.
@@ -718,6 +719,7 @@ pub(crate) fn unit_commonness(u: i32) -> u8 {
 /// load and compare; a racing store of another locale only costs a recomputation.
 fn ascii_fold(l: &'static niji::locale::Locale) -> bool {
     use core::sync::atomic::{AtomicUsize, Ordering};
+    // MEMO(locale pointer): caches whether the last queried locale has an exact ASCII tolower fold.
     static LAST: AtomicUsize = AtomicUsize::new(0);
     let key = core::ptr::from_ref(l).addr();
     let seen = LAST.load(Ordering::Relaxed);
@@ -3012,6 +3014,7 @@ pub(crate) unsafe fn mutex<'a, T>(p: *const T) -> KResult<(&'a [core::sync::atom
 /// moving the result through memory).
 #[cold]
 #[inline(never)]
+// TIER(conv::cold): empty cold marker giving unlikely branch weight without spilling results.
 fn cold() {}
 
 /// [`obj32`] where NULL means "none" (an attribute argument).

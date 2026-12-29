@@ -222,7 +222,7 @@ pub fn tdestroy(root: usize, mem: impl CWords, free_key: Option<FreeFn>) {
 pub enum Table<'a> {
     /// The process-global table of `hsearch` (⚑ HIST).
     Global,
-    /// A caller `struct hsearch_data`.
+    /// Reentrant hash table backed by user-provided descriptor storage.
     Caller(&'a mut struct_hsearch_data),
 }
 
@@ -247,12 +247,14 @@ impl<W: CWords> CHash<'_, W> {
 }
 
 impl<W: CWords> HashMem for CHash<'_, W> {
+    // TIER(none; trait accessor): returns the hash-table segment list head, not a second path.
     fn head(&self) -> usize {
         match &self.table {
             Table::Global => TABLE.load(AtomicOrdering::Relaxed),
             Table::Caller(d) => d.table,
         }
     }
+    // TIER(none; trait accessor): updates the hash-table segment list head, not a second path.
     fn set_head(&mut self, seg: usize) {
         match &mut self.table {
             Table::Global => TABLE.store(seg, AtomicOrdering::Relaxed),

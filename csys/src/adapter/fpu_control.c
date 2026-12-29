@@ -1,14 +1,6 @@
-/* `__fpu_control` (spec §10.6, D-10.5): the x87 control word a dynamically linked program starts
- * with, 0x037f (all exceptions masked, 64-bit precision, round to nearest).
- *
- * An archive member of its own, holding nothing else: a static program that defines its own
- * `__fpu_control` then links (its definition satisfies the start-up reader in `runtime.c`, so
- * this member stays out). A dynamic program's definition interposes on this
- * one, and the start-up hook (`runtime.rs`, `start()`) applies it; a static program's is ignored,
- * matching glibc's observed behaviour.
- *
- * Defined only in the shipped products (NIJI_RUNTIME): in test builds the host C library owns
- * the name. */
+/* Standalone `__fpu_control` member (spec §10.6, D-10.5, NIJI_RUNTIME only): defaults to 0x037f.
+ * Kept alone so static definitions satisfy `runtime.c` cleanly; dynamic definitions interpose
+ * and are applied by `runtime.rs::start()`. */
 #include "niji_csys.h"
 
 #ifdef NIJI_RUNTIME

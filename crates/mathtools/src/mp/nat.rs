@@ -133,6 +133,7 @@ impl Nat {
         Nat::from_limbs(r)
     }
 
+    // TIER(none; single-limb op): adds a single u64 limb to a Nat.
     pub(crate) fn add_small(&self, v: u64) -> Nat {
         self.add(&Nat::from_u64(v))
     }
@@ -203,6 +204,7 @@ impl Nat {
         Nat::from_limbs(r)
     }
 
+    // TIER(none; single-limb op): multiplies a Nat by a single u64 limb.
     pub(crate) fn mul_small(&self, m: u64) -> Nat {
         if m == 0 || self.is_zero() {
             return Nat::zero();
@@ -258,6 +260,7 @@ impl Nat {
     }
 
     /// Quotient and remainder by a single limb; division by zero gives (0, 0).
+    // TIER(none; single-limb op): divides a Nat by a single u64 limb, returning (quotient, rem).
     pub(crate) fn divrem_small(&self, v: u64) -> (Nat, u64) {
         if v == 0 {
             return (Nat::zero(), 0);

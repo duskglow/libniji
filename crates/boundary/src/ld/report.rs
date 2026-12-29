@@ -53,7 +53,6 @@ impl Out {
         self.put(b"\"\n");
     }
 
-    /// `key[0xI]` (`key[0xI].` + `field` when `field` is not empty).
     fn indexed(&mut self, key: &[u8], i: usize, field: &[u8]) {
         self.put(key);
         self.put(b"[");

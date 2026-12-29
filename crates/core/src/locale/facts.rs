@@ -63,7 +63,7 @@ pub(crate) struct Facts {
     pub(super) wradix: Option<u32>,
     /// `_NL_NUMERIC_THOUSANDS_SEP_WC`'s word, 0 when the item is not one (or there is none).
     pub(super) wthousands: u32,
-    /// The `LC_TIME` facts.
+    /// Precomputed date and clock formatting properties for this locale.
     pub(super) time: TimeFacts,
 }
 
@@ -140,7 +140,6 @@ pub(crate) enum At {
 }
 
 impl At {
-    /// Constant facts.
     pub(super) const fn known(f: Facts) -> At {
         let (words, bits) = pack(f);
         At::Known(words, bits)

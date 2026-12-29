@@ -123,28 +123,10 @@ pub(super) fn names_path(text: &str, path: &str) -> bool {
     text.lines().filter(|l| !matches!(l.trim_start().get(..2), Some("//" | "/*" | "* "))).any(|l| l.match_indices(path).any(|(i, _)| at(&l[..i])))
 }
 
-/// D-X.209: the xtask tests a change under `records/` can reach, found by a scan of the xtask
-/// sources ([`Repo::xtask_texts`]: `xtask/src` without this file's own tests, and `xtask/tests`) at selection time,
-/// never from a kept list, so a new reader is selected the day it is added.
-///
-/// What the scan reads (comment lines dropped): an ITEM is a `fn`, `const` or `static` starting a line indented at
-/// most 4 spaces (top level, an `impl`, `mod tests`); its text runs to the next item. An item READS records when its
-/// text names a records path ([`names_records`]), or names an item that reads: by its bare name in the same file or a
-/// file its glob `use`s reach ([`glob_scopes`]: a split module's parts), or, from another file, by a name that file
-/// reaches as `<module>::<name>` (a call or a `use <module>::{..}`; `crate::` for `main.rs`, `super::` from a child
-/// module; `<module>` may be an ancestor that glob-imports the item's file). So a helper's callers count as readers,
-/// to any depth.
-///
-/// Selected: (1) the whole unit-test module (`<path>::`) of every source whose code names records directly (the
-/// reader modules: records, compat_ids, trace, layout, ...; `register` only compares paths, so not; for a split
-/// module's part, its parent's); (2) every other unit test (`#[test]`) whose text reads (directly or through a helper
-/// anywhere in xtask); (3) every integration-test target whose text names records or a command whose `main.rs` arm
-/// (`"<cmd>" =>`) reads.
-///
-/// What it cannot see: a records path assembled at run time from strings that do not spell it, a read through a
-/// trait object or a function pointer stored outside the reading item's text, a macro body, and a name reached only
-/// through a glob `use crate::<module>::*`. `cargo xtask static`, which runs on every record change,
-/// checks the real tree through every one of those, and the FULL train gate runs the whole suite.
+/// D-X.209: xtask unit and integration tests reachable from `records/`, discovered by scanning
+/// [`Repo::xtask_texts`] transitively across item calls and module/glob scopes.
+/// Selects direct reader modules, unit tests calling any reader helper, and matching integration tests.
+/// Runtime-assembled paths, trait objects, and macro bodies are covered by `cargo xtask static` and FULL.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct XtaskReaders {
     /// libtest name filters for `cargo test -p xtask --bins -- <filters>` -> why.

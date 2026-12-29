@@ -197,17 +197,9 @@ impl Pages for KernelPages<'_> {
     }
 }
 
-/// D-X.60: [`KernelPages`] for the paths [`DEBUG`]'s word has already cleared: that word holds
-/// [`malloc_debug::FOREIGN`] until the runtime takes the process (`thread::init_initial`), so
-/// a path reached with the word clear runs in a process the runtime started, where 0x90 of the
-/// calling thread's block is libniji's, and the cache word is read with no further test (the
-/// heap fast paths pay nothing for the foreign case). Everything else is [`KernelPages`]'s,
-/// including the heap's slow paths (`alloc_slow`, `free_slow`, `resize_held`) even with the word
-/// clear: one copy of each, the one start-up already runs ([`Pages::General`] is
-/// [`KernelPages`], so `Heap::alloc`/`free`/`resize` reached through the plain `c_*` paths call
-/// the same slow paths). Their second copies for this type were about 6 KiB of text ahead of the
-/// 32 KiB-aligned string kernels and, with the inlined `errno` test, moved those kernels and the
-/// text after them by 32 KiB (the coreutils-shaped program 51 faults against 50, Skylake-SP).
+/// [`KernelPages`] wrapper for runtime-owned paths cleared by [`DEBUG`] (D-X.60): reads the TCB
+/// cache word directly without re-checking foreign ownership, while routing slow paths through
+/// [`Pages::General`] (`KernelPages`) to avoid duplicating ~6 KiB of cold monomorphized text.
 pub struct OwnPages<'id>(KernelPages<'id>);
 
 #[inline(always)]
@@ -649,6 +641,7 @@ const RESERVE_FIRST: *mut u8 = core::ptr::without_provenance_mut(RESERVE_OPEN + 
 niji_kernel::phase! { startup(heap);
     /// The largest offset from the reserve's base that the release path sends to the reserve's
     /// branch, and the allocation fast path's gate (the states above).
+    // MEMO(none; heap route state): reserve-address upper bound and malloc-routing gate word.
     static RESERVE_LAST: RouteWord = RouteWord(AtomicPtr::new(RESERVE_FIRST));
 }
 
@@ -683,6 +676,7 @@ pub(crate) fn route_internal() {
 #[inline(always)]
 // The workspace's rust-version is 1.95 (D-X.185); clippy.toml's msrv (1.85) only limits suggestions.
 #[allow(clippy::incompatible_msrv)]
+// TIER(heap::rust_alloc): enables the thread-cache fast path once startup initializes the main thread.
 pub(crate) fn open_own_fast() {
     RESERVE_LAST.0.fetch_byte_sub(1, Relaxed);
 }
@@ -696,6 +690,7 @@ pub(crate) fn routed() -> bool {
 /// Whether the library's own allocations take the fast path through the thread block's cache
 /// word ([`open_own_fast`] ran and nothing is routed).
 #[inline(always)]
+// TIER(heap::rust_alloc): plain-word check guarding the thread-cache allocation fast path (D-X.156).
 fn own_fast_open() -> bool {
     reserve_last() == RESERVE_OPEN
 }
@@ -753,6 +748,7 @@ fn reserve_or_routed(addr: usize) -> bool {
 /// only when the heap is exhausted.
 #[cold]
 #[inline(never)]
+// TIER(heap::rust_dealloc): cold out-of-line release path for reserve or caller-routed blocks.
 fn release_cold(addr: usize, size: usize) {
     if !reserve_free(addr, size) {
         caller_alloc::free(core::ptr::with_exposed_provenance_mut(addr));
@@ -775,6 +771,7 @@ pub fn rust_alloc(_: Alloc<'_>, size: usize, align: usize) -> usize {
 /// [`rust_alloc`] past its fast path: the heap's slow path, else the reserve. Out of line, so
 /// that `rust_alloc` stays small (the callers that inline it keep their constant alignment).
 #[inline(never)]
+// TIER(heap::rust_alloc): out-of-line Heap::alloc_slow and reserve fallback keeping fast callers small.
 fn rust_alloc_slow(size: usize, align: usize) -> usize {
     KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, size, align)).map_or_else(|| reserve_alloc(size, align), |b| b.addr)
 }
@@ -794,6 +791,7 @@ pub fn rust_alloc_zeroed(_: Alloc<'_>, size: usize, align: usize) -> usize {
 
 /// [`rust_alloc_zeroed`] past its fast path, as [`rust_alloc_slow`].
 #[inline(never)]
+// TIER(heap::rust_alloc_zeroed): out-of-line slow zeroed allocation and reserve fallback.
 fn rust_alloc_zeroed_slow(size: usize, align: usize) -> usize {
     zeroed_or_reserve(KernelPages::with(|pages| HEAP.alloc_slow(A, &CSys, pages, size, align)), size, align)
 }
@@ -885,16 +883,8 @@ pub fn rust_realloc(_: Alloc<'_>, addr: usize, size: usize, align: usize, new_si
 /// Bytes of the reserve.
 const RESERVE: usize = 64 << 10;
 
-/// The library's own allocations when the heap is exhausted (T22): the short-lived vectors a
-/// diagnostic needs (`printf`'s parsed format and arguments, `perror`'s line) come from here, so
-/// that a program out of memory can still say so; so does a standard stream's slot when the
-/// stream is first used then (`stdio`; kept for good, at most three). A stack: a block freed at
-/// the top lowers it, and the whole reserve is free again when no block is live. Never used
-/// while the heap serves. Static, never mapped at first use: it is there for the moment a
-/// mapping fails (D-X.249).
-/// Page-aligned: start-up code addresses its head, so it stays within one page regardless of
-/// where preceding objects in `.lbss` end. The alignment costs at most 4 KiB of zero-filled
-/// address space, no file bytes.
+/// Static stack-like OOM reserve for library diagnostics and standard stream slots (D-X.249).
+/// Used only when the heap fails; page-aligned so startup references stay in one `.lbss` page.
 #[repr(C, align(4096))]
 struct Reserve([AtomicU64; RESERVE / 8]);
 static RESERVE_MEM: Reserve = Reserve([const { AtomicU64::new(0) }; RESERVE / 8]);

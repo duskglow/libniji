@@ -319,6 +319,7 @@ pub fn readdir_addr(d: usize) -> usize {
 /// [`readdir_slow`], with the result turned into the export's form here so the caller keeps no
 /// frame (an error sets `errno`; the end of the directory leaves it alone).
 #[inline(never)]
+// TIER(readdir_addr): out-of-line slow wrapper keeping the readdir fast path frameless.
 fn readdir_cold(d: usize) -> usize {
     match conv::with_scope(|scope| dir_slot(scope, d).and_then(readdir_slow)) {
         Ok(Some(a)) => a,
@@ -332,6 +333,7 @@ fn readdir_cold(d: usize) -> usize {
 
 /// [`readdir_addr`] in full: under the lock (unless alone), refilling the buffer when needed.
 #[inline(never)]
+// TIER(readdir_addr): locked directory-buffer refill path when the fast window is empty.
 fn readdir_slow(slot: &DirSlot) -> KResult<Option<usize>> {
     let _g = lock_unless_alone(&slot.lock);
     tb::with_dir_state::<DirState, _>(slot.state.load(Relaxed), |st| st.stream.as_mut().ok_or(Errno::EBADF)?.next_addr(&CSys))
@@ -369,7 +371,7 @@ pub fn readdir_r(d: usize, entry: Option<&mut struct_dirent>, result: Option<&mu
     Ok(())
 }
 
-/// `readdir64_r`: as [`readdir_r`].
+/// Reentrant 64-bit directory entry reader delegating to `readdir_r` logic.
 pub fn readdir64_r(d: usize, entry: Option<&mut struct_dirent64>, result: Option<&mut *mut struct_dirent64>) -> KResult<()> {
     let (Some(entry), Some(result)) = (entry, result) else { return Err(Errno::EFAULT) };
     *result = core::ptr::null_mut();
@@ -385,7 +387,7 @@ pub fn telldir(d: usize) -> KResult<i64> {
     with_stream(d, |s| Ok(s.tell(&CSys)))
 }
 
-/// `seekdir(d, pos)`.
+/// Reposition an open directory stream to a prior `telldir` cookie.
 pub fn seekdir(d: usize, pos: i64) -> KResult<()> {
     with_stream(d, |s| s.seek(&CSys, pos))
 }
@@ -582,7 +584,7 @@ pub fn mkostemps(template: KResult<&mut [u8]>, suffix: i32, flags: i32) -> KResu
     }
 }
 
-/// `mkdtemp(template)`.
+/// Create a uniquely named directory with mode 0700 in place.
 pub fn mkdtemp(template: KResult<&mut [u8]>) -> KResult<()> {
     temp::make(&CSys, Fd::CWD, template?, 0, Create::Dir).map(|_| ())
 }
@@ -672,7 +674,7 @@ fn with_fts<T>(a: usize, f: impl FnOnce(&mut Fts) -> KResult<T>) -> KResult<T> {
     })
 }
 
-/// `fts_open(argv, options, compar)`.
+/// Start a BSD file-hierarchy traversal rooted at the given paths.
 pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Option<SlotCompareFn>) -> KResult<usize> {
     let argv = argv?;
     let a = new_fts_slot()?;
@@ -693,22 +695,22 @@ pub fn fts_open(argv: KResult<alloc::vec::Vec<&[u8]>>, options: i32, compar: Opt
     }
 }
 
-/// `fts_read(ftsp)`.
+/// Advance a file-hierarchy traversal and return the next entry handle.
 pub fn fts_read(a: usize) -> KResult<Option<usize>> {
     with_fts(a, |f| Blocks::with(|blocks| f.read(&CSys, blocks)))
 }
 
-/// `fts_children(ftsp, options)`.
+/// Materialize the child list of the current directory in a traversal.
 pub fn fts_children(a: usize, options: i32) -> KResult<Option<usize>> {
     with_fts(a, |f| Blocks::with(|blocks| f.children(&CSys, blocks, options)))
 }
 
-/// `fts_set(ftsp, f, instr)`.
+/// Apply a traversal directive (again, follow, or skip) to one node.
 pub fn fts_set(a: usize, entry: usize, instr: i32) -> KResult<()> {
     with_fts(a, |f| Blocks::with(|blocks| f.set(blocks, entry, instr)))
 }
 
-/// `fts_close(ftsp)`.
+/// Finish a file-hierarchy traversal, restore cwd if needed, and free state.
 pub fn fts_close(a: usize) -> KResult<()> {
     let r = conv::with_scope(|scope| {
         let slot = fts_slot(scope, a)?;

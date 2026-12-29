@@ -31,11 +31,11 @@ const fn mutex_of_kind(kind: u8) -> [u8; MUTEX_SIZE] {
 
 /// `PTHREAD_MUTEX_INITIALIZER`: all zero (a normal mutex, unlocked).
 pub const PTHREAD_MUTEX_INITIALIZER: [u8; MUTEX_SIZE] = mutex_of_kind(0);
-/// `PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP`.
+/// Static byte image of a lock allowing nested acquisition by the same thread.
 pub const PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP: [u8; MUTEX_SIZE] = mutex_of_kind(KIND_RECURSIVE);
-/// `PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP`.
+/// Static byte image of a lock diagnosing deadlock and wrong-owner release.
 pub const PTHREAD_ERRORCHECK_MUTEX_INITIALIZER_NP: [u8; MUTEX_SIZE] = mutex_of_kind(KIND_ERRORCHECK);
-/// `PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP`.
+/// Static byte image of a spinning-before-sleep lock variant.
 pub const PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP: [u8; MUTEX_SIZE] = mutex_of_kind(KIND_ADAPTIVE);
 
 /// `PTHREAD_RWLOCK_INITIALIZER`: all zero (reader-preferring, unlocked).
@@ -47,11 +47,11 @@ pub const PTHREAD_RWLOCK_WRITER_NONRECURSIVE_INITIALIZER_NP: [u8; RWLOCK_SIZE] =
     b
 };
 
-/// `PTHREAD_COND_INITIALIZER`: all zero.
+/// Zeroed static byte image for a default condition variable.
 pub const PTHREAD_COND_INITIALIZER: [u8; size_of::<pthread_cond_t>()] = [0; size_of::<pthread_cond_t>()];
 /// `PTHREAD_ONCE_INIT`: 0 (not yet run).
 pub const PTHREAD_ONCE_INIT: [u8; size_of::<pthread_once_t>()] = [0; size_of::<pthread_once_t>()];
-/// `ONCE_FLAG_INIT` (C11): 0.
+/// Zeroed C11 one-time call guard state.
 pub const ONCE_FLAG_INIT: [u8; size_of::<once_flag>()] = [0; size_of::<once_flag>()];
 /// `mbstate_t` initialised with `{0}`: the initial conversion state.
 pub const MBSTATE_T: [u8; size_of::<mbstate_t>()] = [0; size_of::<mbstate_t>()];

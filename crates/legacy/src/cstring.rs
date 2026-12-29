@@ -270,7 +270,6 @@ pub fn argz_next(argz: &[u8], at: Option<usize>) -> Option<usize> {
     }
 }
 
-/// The name part of an envz entry (up to `=`, or all of it).
 fn envz_name(entry: &[u8]) -> &[u8] {
     entry.split(|&b| b == b'=').next().unwrap_or(entry)
 }
@@ -321,7 +320,7 @@ pub fn envz_merge(envz: &[u8], other: &[u8], override_: bool) -> Result<Vec<u8>>
     Ok(cur)
 }
 
-/// `envz_remove`.
+/// Delete the matching `KEY=VAL` entry from a NUL-delimited environment vector.
 pub fn envz_remove(envz: &[u8], name: &[u8]) -> Result<Vec<u8>> {
     match envz_entry(envz, name) {
         Some(s) => argz_delete_list(envz, s),

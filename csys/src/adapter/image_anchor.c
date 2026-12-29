@@ -1,14 +1,6 @@
-/*
- * Class adapter: the start-up anchor of a static program's own image (D-27.10).
- *
- * The static-PIE start reads this address before the image is relocated, so the reference must
- * be PC-relative: `__ehdr_start` is declared hidden and NOT weak, and the compiler then takes its
- * address with one RIP-relative instruction instead of loading it from a GOT slot (which, in a
- * static PIE, holds an unrelocated link-time value until the relocator has run). The linker
- * defines `__ehdr_start` in every executable and shared object whose ELF header lies in a loaded
- * segment (the default layouts). This file holds nothing else: `cargo xtask so` checks that the
- * member defining `niji_link_image_header` has no GOT-indirect relocation at all.
- */
+/* Static-PIE pre-relocation image anchor (D-27.10): non-weak hidden `__ehdr_start` emits a
+ * RIP-relative load with no GOT relocation (checked by `cargo xtask so` on this sole-purpose
+ * member). */
 #include <stdint.h>
 
 #ifdef NIJI_RUNTIME

@@ -215,7 +215,7 @@ pub fn builtin_type(c: &Conv) -> Option<i32> {
 
 // ------------------------------------------------------------------------------ printf_info
 
-/// `is_long_double` (`L`, `q`, `ll`).
+/// Bitflag marking an `L`, `q`, or `ll` modifier in `struct printf_info`.
 pub const LONG_DOUBLE: u16 = 1 << 0;
 /// `is_short` (`h`).
 pub const SHORT: u16 = 1 << 1;

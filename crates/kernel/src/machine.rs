@@ -48,7 +48,7 @@ pub trait Machine {
     fn x87_clear_exceptions(&self);
     /// Store the x87 environment (`fnstenv`, then reload it: `fnstenv` masks exceptions).
     fn x87_store_env(&self) -> X87Env;
-    /// Load an x87 environment (`fldenv`).
+    /// Restore the 28-byte x87 FPU state register block via `fldenv`.
     fn x87_load_env(&self, env: &X87Env);
     /// Read PKRU, or `None` when the OS has not enabled protection keys (`CPUID.7:ECX.OSPKE`).
     fn pkru(&self) -> Option<u32>;

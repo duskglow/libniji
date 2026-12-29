@@ -187,7 +187,6 @@ pub fn addrs<S: Sys>(sys: &S) -> Result<TryVec<Addr>> {
     Ok(out)
 }
 
-/// One link, asked for by index or (`index` 0) by name.
 fn one<S: Sys>(sys: &S, index: u32, name: Option<&[u8]>) -> Result<Link> {
     let mut z = [0u8; IF_NAMESIZE];
     let attr = match name {

@@ -49,7 +49,6 @@ pub(crate) struct Header {
 pub(crate) enum Entry {
     /// A regular file: its path (relative, `/`-separated) and sha256.
     File { path: String, sha: String },
-    /// A symbolic link: its path and target.
     Link { path: String, target: String },
 }
 
@@ -61,7 +60,6 @@ impl Entry {
     }
 }
 
-/// The manifest's text.
 pub(crate) fn manifest_text(h: &Header, entries: &[Entry]) -> String {
     let mut s = format!("# products manifest (CI-PRODUCTS-ONCE): an import of these products checks every line\ntag\t{}\nhead\t{}\nprofile\t{}\n", h.tag, h.head, h.profile);
     for t in &h.toolchain {

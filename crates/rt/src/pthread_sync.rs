@@ -44,6 +44,7 @@ pub trait Ctx {
     /// paths then need no call and no saved registers); `None`: ask [`Ctx::tid`] on the general
     /// path. Default: [`Ctx::tid`].
     #[inline]
+    // TIER(Ctx::tid): syscall-free thread ID hook for frameless mutex fast paths.
     fn fast_tid(&self) -> Option<u32> {
         Some(self.tid())
     }
@@ -181,6 +182,7 @@ impl<'a> Mutex<'a> {
     /// would take it the same way, with the same owner and count stores. `false`: nothing was
     /// changed; call `lock`.
     #[inline(always)]
+    // TIER(Mutex::lock): inline uncontended mutex acquire avoiding slow-path spills.
     pub fn lock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
         if let [lock, count, owner, _, kind, ..] = self.words {
             let k = kind.load(Relaxed);
@@ -256,6 +258,7 @@ impl<'a> Mutex<'a> {
     /// The common case of [`Mutex::unlock`]: [`Mutex::unlock_fast_deferred`], with
     /// the waiter's wake made here. `false`: nothing was changed; call `unlock`.
     #[inline(always)]
+    // TIER(Mutex::unlock): inline uncontended mutex release with immediate waiter wake.
     pub fn unlock_fast<C: Ctx, P: Source>(&self, c: &C, p: P) -> bool {
         match self.unlock_fast_deferred(c, p) {
             FastUnlock::Done => true,
@@ -277,6 +280,7 @@ impl<'a> Mutex<'a> {
     // Always inlined: with two callers, LLVM otherwise emits `unlock_fast` out of line, adding a
     // call and a saved register on every release.
     #[inline(always)]
+    // TIER(Mutex::unlock): inline frameless mutex release deferring futex wake to caller.
     pub fn unlock_fast_deferred<C: Ctx, P: Source>(&self, c: &C, p: P) -> FastUnlock {
         if let [lock, count, owner, _, kind, ..] = self.words {
             let k = kind.load(Relaxed);
@@ -750,13 +754,13 @@ impl<'a> Mutex<'a> {
 pub mod mattr {
     /// Type mask.
     pub const KIND_MASK: u32 = 0xfff;
-    /// Protocol shift.
+    /// Bit offset of the priority-inheritance mode inside mutex attribute words.
     pub const PROTOCOL_SHIFT: u32 = 28;
-    /// Protocol mask.
+    /// Bitfield isolating the priority-inheritance mode inside mutex attributes.
     pub const PROTOCOL_MASK: u32 = 0x3000_0000;
-    /// Ceiling shift.
+    /// Bit offset of the priority-protection level inside mutex attribute words.
     pub const CEILING_SHIFT: u32 = 12;
-    /// Ceiling mask.
+    /// Bitfield isolating the priority-protection level inside mutex attributes.
     pub const CEILING_MASK: u32 = 0x00ff_f000;
     /// Robust.
     pub const ROBUST: u32 = 0x4000_0000;
@@ -1330,7 +1334,7 @@ pub fn once_reset<S: Sys>(sys: &S, word: &AtomicU32) {
 const S_VALUE: usize = 0;
 const S_WAITERS: usize = 1;
 const S_SHARED: usize = 2;
-/// `SEM_VALUE_MAX`.
+/// Upper bound on a POSIX semaphore counter value (`INT_MAX`).
 pub const SEM_VALUE_MAX: u32 = 0x7fff_ffff;
 
 /// A counting semaphore (§22.7). `post` is async-signal-safe: one atomic add, and a wake only

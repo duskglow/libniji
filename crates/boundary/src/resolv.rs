@@ -571,7 +571,7 @@ pub fn name_pack(wire: &[u8], dst: usize, dstsiz: usize, dnptrs: usize, last: us
     }
 }
 
-/// `dn_comp(exp_dn, comp_dn, length, dnptrs, lastdnptr)`.
+/// Compress a presentation domain name into DNS wire format.
 pub fn dn_comp(text: KResult<&[u8]>, dst: usize, len: i32, dnptrs: usize, last: usize) -> i32 {
     let mut w = [0u8; MAXCDNAME + 1];
     match text.ok().and_then(|t| name::pton(t, &mut w).ok()) {
@@ -610,7 +610,7 @@ pub fn name_ntop(src: usize, dst: KResult<&mut [u8]>) -> i32 {
     })
 }
 
-/// `ns_name_ntol(src, dst, dstsiz)`.
+/// Convert a wire-format DNS domain name to RFC 1035 label-length form.
 pub fn name_ntol(src: usize, dst: KResult<&mut [u8]>) -> i32 {
     let r = conv::with_scope(|scope| name::ntol(conv::named_wire(scope, src)?, dst.ok()?).ok());
     r.and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| {
@@ -653,7 +653,7 @@ pub fn name_pack_at(src: usize, dst: usize, dstsiz: usize, dnptrs: usize, last: 
     })
 }
 
-/// The name checks.
+/// Validate a hostname, domain, or mail label against RFC rules.
 pub fn check(name: KResult<&[u8]>, c: Check) -> i32 {
     i32::from(name.is_ok_and(|n| name::check(n, c)))
 }
@@ -676,7 +676,7 @@ pub fn subdomain(a: KResult<&[u8]>, b: KResult<&[u8]>) -> i32 {
     i32::from(matches!((a, b), (Ok(a), Ok(b)) if name::subdomain(a, b)))
 }
 
-/// `ns_makecanon(src, dst, dstsize)`: 0 or -1 (`EMSGSIZE`).
+/// Append a trailing dot to form a canonical FQDN, or fail with `EMSGSIZE`.
 pub fn makecanon(src: KResult<&[u8]>, dst: KResult<&mut [u8]>) -> i32 {
     match (src, dst) {
         (Ok(s), Ok(d)) => match name::makecanon(s, d) {
@@ -690,7 +690,7 @@ pub fn makecanon(src: KResult<&[u8]>, dst: KResult<&mut [u8]>) -> i32 {
     }
 }
 
-/// `dn_count_labels(name)`.
+/// Return the number of dot-separated components in a presentation domain.
 pub fn count_labels(name: KResult<&[u8]>) -> i32 {
     name.map_or(0, name::count_labels)
 }
@@ -731,7 +731,7 @@ pub fn initparse(m: KResult<&[u8]>, h: Option<&mut ns_msg>) -> i32 {
     }
 }
 
-/// `ns_skiprr(ptr, eom, section, count)`: the bytes, or -1.
+/// Advance past `count` wire-format DNS resource records in a message.
 pub fn skiprr(ptr: usize, eom: usize, section: i32, count: i32) -> i32 {
     let r = conv::with_scope(|scope| {
         let m = conv::named_bytes(scope, ptr, eom.checked_sub(ptr)?)?;
@@ -926,22 +926,22 @@ fn name_addr<const N: usize>(n: text::Name, kind: usize) -> usize {
     }
 }
 
-/// `p_type(type)`.
+/// Return the static mnemonic string for a DNS resource record code.
 pub fn p_type(t: i32) -> usize {
     name_addr::<32>(text::p_type(t), crate::users::P_TYPE)
 }
 
-/// `p_class(class)`.
+/// Return the static mnemonic string for a DNS network class code.
 pub fn p_class(c: i32) -> usize {
     name_addr::<32>(text::p_class(c), crate::users::P_CLASS)
 }
 
-/// `p_rcode(rcode)`.
+/// Return the static mnemonic string for a DNS response status code.
 pub fn p_rcode(r: i32) -> usize {
     name_addr::<32>(text::p_rcode(r), crate::users::P_RCODE)
 }
 
-/// `p_option(option)`.
+/// Return the static display string for a resolver bitmask flag.
 pub fn p_option(o: u64) -> usize {
     name_addr::<32>(text::p_option(o), crate::users::P_OPTION)
 }
@@ -953,7 +953,7 @@ pub fn p_time(v: u32) -> usize {
     static_text::<64>(crate::users::P_TIME, &t)
 }
 
-/// `p_secstodate(secs)`.
+/// Format a Unix epoch timestamp as `YYYYMMDDHHMMSS` for DNSSEC signatures.
 pub fn p_secstodate(s: u64) -> usize {
     let d = text::secstodate(s);
     let n = d.iter().position(|&c| c == 0).unwrap_or(d.len());
@@ -1015,7 +1015,7 @@ pub fn b64_pton(src: KResult<&[u8]>, out: KResult<Option<&mut [u8]>>) -> i32 {
     }
 }
 
-/// `loc_aton(ascii, binary)`: 16, or 0.
+/// Encode an RFC 1876 geographic location record into 16 wire bytes.
 pub fn loc_aton(ascii: KResult<&[u8]>, binary: KResult<&mut [u8]>) -> i32 {
     match (ascii.ok().and_then(text::loc_aton), binary) {
         (Some(b), Ok(out)) => {
@@ -1061,7 +1061,7 @@ fn syms(p: usize) -> TryVec<(i32, usize, usize)> {
     out
 }
 
-/// `sym_ston(syms, name, success)`.
+/// Map a symbolic mnemonic to its numeric value using a `res_sym` array.
 pub fn sym_ston(table: usize, name: KResult<&[u8]>, ok: Option<&mut i32>) -> i32 {
     let found = conv::with_scope(|scope| {
         name.ok().and_then(|n| syms(table).iter().find(|e| conv::named_text(scope, e.1).is_some_and(|t| t.eq_ignore_ascii_case(n))).map(|e| e.0))

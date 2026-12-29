@@ -195,18 +195,9 @@ pub fn spawn_child(body: fn(&CSys) -> i32) -> KResult<i32> {
     Ok(pid)
 }
 
-/// Test processes run under the host libc, where a thread made by libniji's `pthread_create`
-/// cannot run its start routine and a wait for it never ends. This makes thread creation fail
-/// with `EAGAIN` (D-22.10, as in a program under another `ld.so`), so the test sees the
-/// expected error and does not hang. Behind the `selftest` feature, which no product enables.
-///
-/// The flag is process-wide and never cleared, so it may only be set in a process of its own
-/// (a forked or re-executed child, a program that runs one test): a test that sets it in a
-/// `cargo test` process makes every other test's thread creation fail while they run
-/// concurrently (which can drop a SIGEV_THREAD notification). This panics unless the
-/// process was marked as such by [`mark_own_process`], which every child helper of this module
-/// calls in the child right after the fork, and which a test that re-executes itself calls in the
-/// re-executed process: the mistake fails every time, not by chance.
+/// Make `pthread_create` fail with `EAGAIN` in host-libc test children (D-22.10; `selftest` only).
+/// Process-wide and permanent: panics unless [`mark_own_process`] was called in an isolated child
+/// so concurrent `cargo test` threads are never broken.
 pub fn forbid_threads() {
     assert!(OWN_PROCESS.load(Ordering::Acquire), "forbid_threads: this process is not marked as a child process of its own (a forked helper of this module, or a test that called mark_own_process after re-executing itself); it is process-wide and would fail other tests' thread creation");
     crate::thread::forbid();
@@ -521,6 +512,7 @@ pub fn spawn_exiting_pidfd(code: i32) -> KResult<(i32, i32)> {
 }
 
 static HANDLED: AtomicU32 = AtomicU32::new(0);
+// MEMO(none; test state): last signal number observed by count_signal in signal_roundtrip.
 static LAST_SIG: AtomicU32 = AtomicU32::new(0);
 
 extern "C" fn count_signal(sig: i32) {
@@ -898,6 +890,7 @@ pub fn math_fma() -> bool {
 
 /// The `double` `exp` quick phase alone (D-10.51; `exp`'s tier 1) in the build [`set_math_fma`] chose:
 /// the correctly rounded `e^x`, or `None` when its rounding test does not decide.
+// TIER(hot::exp_quick): selftest bridge exposing the f64 exp tier-1 quick phase (D-10.51).
 pub fn exp_quick(x: f64) -> Option<f64> {
     crate::hot::exp_quick(x)
 }
@@ -930,42 +923,49 @@ pub fn exp_tiered(x: f64) -> Option<f64> {
 
 /// The quick phase's unrounded `(zh, zl, scale)` in the chosen build: `e^x = (zh + zl)·scale`
 /// within the build's bound (`RHO_FMA` or `RHO_SSE2` in `niji_math::fast64::quick`).
+// TIER(hot::exp_quick_parts): selftest bridge exposing f64 exp tier-1 unrounded parts.
 pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     crate::hot::exp_quick_parts(x)
 }
 
 /// The `double` `exp2` quick phase alone (D-10.64) in the build [`set_math_fma`] chose: the
 /// correctly rounded `2^x`, or `None` when its rounding test does not decide.
+// TIER(hot::exp2_quick): selftest bridge exposing the f64 exp2 tier-1 quick phase (D-10.64).
 pub fn exp2_quick(x: f64) -> Option<f64> {
     crate::hot::exp2_quick(x)
 }
 
 /// [`exp2_quick`]'s unrounded `(zh, zl, scale)` in the chosen build: `2^x = (zh + zl)·scale` within
 /// `RHO_FAM_FMA` or `RHO_FAM_SSE2` (`niji_math::fast64::quick`).
+// TIER(hot::exp2_quick_parts): selftest bridge exposing f64 exp2 tier-1 unrounded parts.
 pub fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     crate::hot::exp2_quick_parts(x)
 }
 
 /// The `double` `exp10` quick phase alone (D-10.64) in the build [`set_math_fma`] chose: the
 /// correctly rounded `10^x`, or `None` when its rounding test does not decide.
+// TIER(hot::exp10_quick): selftest bridge exposing the f64 exp10 tier-1 quick phase (D-10.64).
 pub fn exp10_quick(x: f64) -> Option<f64> {
     crate::hot::exp10_quick(x)
 }
 
 /// [`exp10_quick`]'s unrounded `(zh, zl, scale)` in the chosen build: `10^x = (zh + zl)·scale` within
 /// `RHO_FAM_FMA` or `RHO_FAM_SSE2` (`niji_math::fast64::quick`).
+// TIER(hot::exp10_quick_parts): selftest bridge exposing f64 exp10 tier-1 unrounded parts.
 pub fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)> {
     crate::hot::exp10_quick_parts(x)
 }
 
 /// The `double` `expm1` quick phase alone (D-10.64) in the build [`set_math_fma`] chose: the
 /// correctly rounded `e^x − 1`, or `None` when its rounding test does not decide.
+// TIER(hot::expm1_quick): selftest bridge exposing the f64 expm1 tier-1 quick phase (D-10.64).
 pub fn expm1_quick(x: f64) -> Option<f64> {
     crate::hot::expm1_quick(x)
 }
 
 /// [`expm1_quick`]'s unrounded `(zh, zl)` in the chosen build: `e^x − 1 = zh + zl` within
 /// `RHO_M1·|zh|` (`niji_math::fast64::quick`).
+// TIER(hot::expm1_quick_parts): selftest bridge exposing f64 expm1 tier-1 unrounded parts.
 pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)> {
     crate::hot::expm1_quick_parts(x)
 }
@@ -973,6 +973,7 @@ pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)> {
 /// The `double` sin (`which` 0), cos (1) or tan (2) quick phase alone (D-10.51, D-10.61; their
 /// tier 1) in the build [`set_math_fma`] chose: the correctly rounded result, or `None` when its
 /// rounding test does not decide.
+// TIER(hot::trig_quick): selftest bridge exposing f64 sin/cos/tan tier-1 quick phase (D-10.61).
 pub fn trig_quick(which: u8, x: f64) -> Option<f64> {
     crate::hot::trig_quick(which, x)
 }
@@ -1001,12 +1002,14 @@ pub fn trigf_directed(which: u8, x: f32, mode: niji_math::Rounding) -> Option<f3
 
 /// The `double` `sincos` quick phase alone in the build [`set_math_fma`] chose: both correctly
 /// rounded results, or `None`.
+// TIER(hot::sincos_quick): selftest bridge exposing the f64 sincos tier-1 quick phase.
 pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     crate::hot::sincos_quick(x)
 }
 
 /// The `double` `log` quick phase alone (D-10.60; `log`'s tier 1) in the build [`set_math_fma`]
 /// chose: the correctly rounded `ln x`, or `None` when its rounding test does not decide.
+// TIER(hot::log_quick): selftest bridge exposing the f64 log tier-1 quick phase (D-10.60).
 pub fn log_quick(x: f64) -> Option<f64> {
     crate::hot::log_quick(x)
 }
@@ -1019,6 +1022,7 @@ pub fn log_tiered(x: f64) -> Option<f64> {
 
 /// The `double` `pow` quick phase alone (D-10.62; `pow`'s tier 1) in the build [`set_math_fma`]
 /// chose: the correctly rounded `x^y`, or `None` when the phase declines.
+// TIER(hot::pow_quick): selftest bridge exposing the f64 pow tier-1 quick phase (D-10.62).
 pub fn pow_quick(x: f64, y: f64) -> Option<f64> {
     crate::hot::pow_quick(x, y)
 }
@@ -1031,17 +1035,20 @@ pub fn pow_directed(x: f64, y: f64, mode: niji_math::Rounding) -> Option<f64> {
 
 /// The `log` quick phase's unrounded `(zh, zl)` in the chosen build: `ln x = zh + zl` within
 /// `niji_math::fast64::quick_log::RHO·|zh|`.
+// TIER(hot::log_quick_parts): selftest bridge exposing f64 log tier-1 unrounded parts.
 pub fn log_quick_parts(x: f64) -> Option<(f64, f64)> {
     crate::hot::log_quick_parts(x)
 }
 
 /// The `double` `asinh` quick phase alone (D-10.65) in the build [`set_math_fma`] chose: the
 /// correctly rounded result, or `None` (the entry then runs the accurate path).
+// TIER(hot::asinh_nearest): selftest bridge exposing f64 asinh tier-1 quick phase (D-10.65).
 pub fn asinh_quick(x: f64) -> Option<f64> {
     crate::hot::asinh_nearest(x)
 }
 
 /// [`asinh_quick`] for `acosh`.
+// TIER(hot::acosh_nearest): selftest bridge exposing f64 acosh tier-1 quick phase (D-10.65).
 pub fn acosh_quick(x: f64) -> Option<f64> {
     crate::hot::acosh_nearest(x)
 }
@@ -1049,11 +1056,13 @@ pub fn acosh_quick(x: f64) -> Option<f64> {
 /// The `double` `sinh` (`f = 0`), `cosh` (1) or `tanh` (2) quick phase alone (D-10.70) in the
 /// build [`set_math_fma`] chose: the correctly rounded result, or `None` (the entry then runs
 /// tier 2 and the accurate path).
+// TIER(hot::hyp_quick): selftest bridge exposing f64 sinh/cosh/tanh tier-1 quick phase (D-10.70).
 pub fn hyp_quick(f: u8, x: f64) -> Option<f64> {
     crate::hot::hyp_quick(f, x)
 }
 
 /// [`asinh_quick`] for `atanh`.
+// TIER(hot::atanh_nearest): selftest bridge exposing f64 atanh tier-1 quick phase (D-10.65).
 pub fn atanh_quick(x: f64) -> Option<f64> {
     crate::hot::atanh_nearest(x)
 }
@@ -1061,6 +1070,7 @@ pub fn atanh_quick(x: f64) -> Option<f64> {
 /// The quick phase of `log2`, `log10` or `log1p` (`f` names it; D-10.66) in the build
 /// [`set_math_fma`] chose: its unrounded `(zh, zl)` (within `niji_math::fast64::quick_log::RHO·|zh|`)
 /// and its rounded answer (`None` when the rounding test does not decide).
+// TIER(hot::log_family_quick): selftest bridge exposing log2/log10/log1p tier-1 phase (D-10.66).
 pub fn log_family_quick(f: &str, x: f64) -> (Option<(f64, f64)>, Option<f64>) {
     crate::hot::log_family_quick(f, x)
 }
@@ -1482,6 +1492,7 @@ pub fn in_library_child(body: fn(&CSys) -> i32) -> KResult<ChildEnd> {
 /// The secure heap block being watched (its address; 0 for none), and the record of its wipes:
 /// count, bytes, non-zero bytes before, non-zero bytes after.
 static WIPE_WATCH: AtomicUsize = AtomicUsize::new(0);
+// MEMO(none; test state): wipe telemetry recorded for the watched secure block in WIPE_WATCH.
 static WIPE_SEEN: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
 
 /// What the heap saw when it zeroed a watched secure block on its release (D-X.11).

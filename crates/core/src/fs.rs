@@ -23,13 +23,13 @@ pub fn makedev(major: u32, minor: u32) -> u64 {
     ((ma & 0x0000_0fff) << 8) | ((ma & 0xffff_f000) << 32) | (mi & 0x0000_00ff) | ((mi & 0xffff_ff00) << 12)
 }
 
-/// `major(dev)` (§13.5).
+/// Extract the Linux device-driver class number from a `dev_t` (§13.5).
 pub fn major(dev: u64) -> u32 {
     // At most 32 bits by the masks.
     u32::try_from(((dev >> 8) & 0x0000_0fff) | ((dev >> 32) & 0xffff_f000)).unwrap_or(0)
 }
 
-/// `minor(dev)` (§13.5).
+/// Extract the Linux device-instance number from a `dev_t` (§13.5).
 pub fn minor(dev: u64) -> u32 {
     // At most 32 bits by the masks.
     u32::try_from((dev & 0x0000_00ff) | ((dev >> 12) & 0xffff_ff00)).unwrap_or(0)

@@ -143,11 +143,11 @@ data_word!(
 // with back-references (D-14.4; 2000 as observed, `crate::regex`).
 
 data_word!(
-    /// `re_syntax_options`.
+    /// Global GNU regex dialect flags read by `re_compile_pattern`.
     re_syntax_options: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0)
 );
 data_word!(
-    /// `re_max_failures`.
+    /// Legacy GNU regex backtracking limit exported for binary compatibility.
     re_max_failures: AtomicI32 = AtomicI32::new(2000)
 );
 
@@ -177,15 +177,15 @@ const fn c_table<P: niji_kernel::strpool::Pool, const N: usize>() -> [AtomicPtr<
 
 // Not exported from here, as the malloc hooks above (`compat_aliases.S`).
 compat_word!(
-    /// `sys_siglist` (compat).
+    /// Legacy array of human-readable signal description strings.
     sys_siglist: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Descriptions, 65>()
 );
 compat_word!(
-    /// `_sys_siglist` (compat).
+    /// Legacy underscored alias for the signal description string array.
     _sys_siglist: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Descriptions, 65>()
 );
 compat_word!(
-    /// `sys_sigabbrev` (compat).
+    /// Legacy array of short signal name strings without leading SIG.
     sys_sigabbrev: [AtomicPtr<u8>; 65] = c_table::<niji_legacy::signal_compat::Abbreviations, 65>()
 );
 
@@ -430,11 +430,11 @@ pub fn tz_globals() -> niji_legacy::time_compat::Globals<'static> {
 pub struct In6Addr(pub [u8; 16]);
 
 product_data!(
-    /// `in6addr_any` (§15.3): `::`.
+    /// IPv6 wildcard address `::` (spec §15.3).
     in6addr_any: In6Addr = In6Addr([0; 16])
 );
 product_data!(
-    /// `in6addr_loopback` (§15.3): `::1`.
+    /// IPv6 host-local address `::1` (spec §15.3).
     in6addr_loopback: In6Addr = In6Addr([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
 );
 
@@ -534,15 +534,15 @@ const fn opcode_table() -> [AtomicPtr<u8>; 16] {
 }
 
 libresolv_data!(
-    /// `__p_type_syms` (§16.4).
+    /// Exported DNS resource-record mnemonic lookup table (spec §16.4).
     __p_type_syms: [ResSym; 45] = sym_table(&TYPE_SYMS)
 );
 libresolv_data!(
-    /// `__p_class_syms` (§16.4).
+    /// Exported DNS network-class mnemonic lookup table (spec §16.4).
     __p_class_syms: [ResSym; 7] = sym_table(&CLASS_SYMS)
 );
 libresolv_data!(
-    /// `_res_opcodes` (§16.4): the opcode names.
+    /// Exported DNS header operation mnemonic strings (spec §16.4).
     _res_opcodes: [AtomicPtr<u8>; 16] = opcode_table()
 );
 product_data!(

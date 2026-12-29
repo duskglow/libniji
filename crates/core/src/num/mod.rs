@@ -61,7 +61,7 @@ pub fn first_leading_one<T: StdBit>(x: T) -> u32 {
     if x.is_zero_() { 0 } else { x.leading_zeros_().saturating_add(1) }
 }
 
-/// `stdc_first_leading_zero`.
+/// Return 1-based MSB index of the highest clear bit, or 0 if all set.
 pub fn first_leading_zero<T: StdBit>(x: T) -> u32 {
     if x.is_max_() { 0 } else { x.leading_ones_().saturating_add(1) }
 }
@@ -71,17 +71,17 @@ pub fn first_trailing_one<T: StdBit>(x: T) -> u32 {
     if x.is_zero_() { 0 } else { x.trailing_zeros_().saturating_add(1) }
 }
 
-/// `stdc_first_trailing_zero`.
+/// Return 1-based LSB index of the lowest clear bit, or 0 if all set.
 pub fn first_trailing_zero<T: StdBit>(x: T) -> u32 {
     if x.is_max_() { 0 } else { x.trailing_ones_().saturating_add(1) }
 }
 
-/// `stdc_count_zeros`.
+/// Return the population count of clear bits in an unsigned C23 integer.
 pub fn count_zeros<T: StdBit>(x: T) -> u32 {
     T::WIDTH.saturating_sub(x.count_ones_())
 }
 
-/// `stdc_has_single_bit`.
+/// Report whether an unsigned C23 integer is an exact power of two.
 pub fn has_single_bit<T: StdBit>(x: T) -> bool {
     x.count_ones_() == 1
 }

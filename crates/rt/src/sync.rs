@@ -259,7 +259,7 @@ pub mod group {
     pub const FMTMSG: u32 = 1 << 8;
     /// Scheduling-policy changes.
     pub const SCHED: u32 = 1 << 9;
-    /// Named semaphores.
+    /// Lock-order group bit assigned to the `/dev/shm` semaphore registry.
     pub const NAMED_SEM: u32 = 1 << 10;
     /// The terminal name buffers.
     pub const TERMINAL: u32 = 1 << 11;
@@ -476,6 +476,7 @@ impl RawOnce {
     }
 
     #[cold]
+    // TIER(RawOnce::call): cold contended/initial-run path past the relaxed ONCE_DONE check.
     fn call_slow<S: Sys>(&self, sys: &S, f: impl FnOnce()) {
         let mut s = self.state.load(Acquire);
         loop {

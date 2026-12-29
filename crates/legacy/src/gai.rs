@@ -114,31 +114,31 @@ pub const NI_IDN: i32 = 32;
 /// Every flag `getnameinfo` knows (the IDN flags included).
 pub const NI_MASK: i32 = 0xff;
 
-/// `EAI_BADFLAGS`.
+/// Lookup error for unsupported bitmask flags in `addrinfo` hints.
 pub const EAI_BADFLAGS: i32 = -1;
-/// `EAI_NONAME`.
+/// Lookup error when hostname or service cannot be resolved.
 pub const EAI_NONAME: i32 = -2;
-/// `EAI_AGAIN`.
+/// Temporary failure in name resolution.
 pub const EAI_AGAIN: i32 = -3;
-/// `EAI_FAIL`.
+/// Non-recoverable failure reported by the name resolver.
 pub const EAI_FAIL: i32 = -4;
-/// `EAI_NODATA`.
+/// Domain exists but holds no records of the requested address family.
 pub const EAI_NODATA: i32 = -5;
-/// `EAI_FAMILY`.
+/// Requested address family is not supported.
 pub const EAI_FAMILY: i32 = -6;
-/// `EAI_SOCKTYPE`.
+/// Requested socket type is not supported.
 pub const EAI_SOCKTYPE: i32 = -7;
-/// `EAI_SERVICE`.
+/// Port or protocol label is unknown for the requested socket type.
 pub const EAI_SERVICE: i32 = -8;
-/// `EAI_ADDRFAMILY`.
+/// Host has no network addresses in the requested protocol family.
 pub const EAI_ADDRFAMILY: i32 = -9;
-/// `EAI_MEMORY`.
+/// Heap allocation failed during address resolution.
 pub const EAI_MEMORY: i32 = -10;
-/// `EAI_SYSTEM`.
+/// Underlying OS error occurred; details are stored in `errno`.
 pub const EAI_SYSTEM: i32 = -11;
-/// `EAI_OVERFLOW`.
+/// Caller-supplied output buffer was too small for the result.
 pub const EAI_OVERFLOW: i32 = -12;
-/// `EAI_IDN_ENCODE`.
+/// Internationalized domain name UTS #46 conversion failed.
 pub const EAI_IDN_ENCODE: i32 = -105;
 
 /// Why `getaddrinfo` or `getnameinfo` failed.
@@ -316,7 +316,6 @@ fn scoped(a: &[u8; 16]) -> bool {
     matches!(a, [0xfe, b, ..] if b & 0xc0 == 0x80) || a.first() == Some(&0xff)
 }
 
-/// A numeric node: its addresses (`Ok(None)`: not numeric).
 fn numeric_node<S: Sys>(ctx: &Ctx<'_, S>, node: &[u8], h: &Hints) -> R<Option<Addr>> {
     let (text, zone) = match node.iter().position(|&c| c == b'%') {
         Some(i) => (node.get(..i).unwrap_or(&[]), Some(node.get(i.saturating_add(1)..).unwrap_or(&[]))),

@@ -76,7 +76,7 @@ pub fn confstr_into(name: i32, buf: &mut [u8]) -> Result<usize> {
 /// The file `pathconf` or `fpathconf` asks about.
 #[derive(Clone, Copy)]
 pub enum Target<'a> {
-    /// `pathconf(path, ...)`.
+    /// Filesystem limit query addressed by a NUL-terminated path.
     Path(KStr<'a>),
     /// `fpathconf(fd, ...)`.
     Fd(Fd),

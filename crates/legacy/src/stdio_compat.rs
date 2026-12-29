@@ -35,21 +35,21 @@ pub const FILE_WORDS: usize = 28;
 pub mod word {
     /// `_flags` (low 32 bits).
     pub const FLAGS: usize = 0;
-    /// `_IO_read_ptr`.
+    /// Word offset of the current input cursor in `FILE`.
     pub const READ_PTR: usize = 1;
-    /// `_IO_read_end`.
+    /// Word offset of the valid input limit in `FILE`.
     pub const READ_END: usize = 2;
-    /// `_IO_read_base`.
+    /// Word offset of the input region origin in `FILE`.
     pub const READ_BASE: usize = 3;
-    /// `_IO_write_base`.
+    /// Word offset of the output region origin in `FILE`.
     pub const WRITE_BASE: usize = 4;
-    /// `_IO_write_ptr`.
+    /// Word offset of the current output cursor in `FILE`.
     pub const WRITE_PTR: usize = 5;
-    /// `_IO_write_end`.
+    /// Word offset of the writable buffer limit in `FILE`.
     pub const WRITE_END: usize = 6;
-    /// `_IO_buf_base`.
+    /// Word offset of the backing storage start in `FILE`.
     pub const BUF_BASE: usize = 7;
-    /// `_IO_buf_end`.
+    /// Word offset of the backing storage end in `FILE`.
     pub const BUF_END: usize = 8;
     /// `_chain`: the next stream in the open-streams list.
     pub const CHAIN: usize = 13;
@@ -63,9 +63,9 @@ pub mod word {
     pub const MODE: usize = 24;
 }
 
-/// `_IO_EOF_SEEN` (public, Appendix C.9).
+/// Stream flag recording end-of-file status (Appendix C.9).
 pub const EOF_SEEN: usize = 0x10;
-/// `_IO_ERR_SEEN` (public, Appendix C.9).
+/// Stream flag recording a latched I/O error (Appendix C.9).
 pub const ERR_SEEN: usize = 0x20;
 /// `_IO_USER_LOCK` (public, Appendix C.9): the caller locks (`__fsetlocking`).
 pub const USER_LOCK: usize = 0x8000;
@@ -129,6 +129,7 @@ impl StreamLock {
     /// another thread holds it and nothing was taken. No call, so a caller's fast path needs no
     /// stack frame; on false it goes the full way ([`StreamLock::lock`]).
     #[inline(always)]
+    // TIER(StreamLock::lock): inline non-blocking lock/re-enter keeping caller fast paths frameless.
     pub fn lock_fast(&self, me: u32) -> bool {
         if self.owner.load(Relaxed) == me {
             self.depth.store(self.depth.load(Relaxed).wrapping_add(1), Relaxed);
@@ -176,6 +177,7 @@ impl StreamLock {
     /// [`StreamLock::lock`] when the lock is held by another thread: wait for it.
     #[cold]
     #[inline(never)]
+    // TIER(StreamLock::lock): cold futex-wait path when another thread holds the stream lock.
     fn lock_slow<S: Sys>(&self, sys: &S, me: u32) {
         self.raw.lock_raw(sys, Scope::Private);
         self.owner.store(me, Relaxed);
@@ -2454,7 +2456,7 @@ pub fn parse_mode(mode: &[u8]) -> KResult<Mode> {
     Ok(m)
 }
 
-/// The `open` flags of a mode.
+/// Translate a parsed `fopen` specification into Linux `O_*` bits.
 pub fn open_flags(m: &Mode) -> u32 {
     use niji_kernel::uapi::{O_APPEND, O_CLOEXEC, O_CREAT, O_EXCL, O_RDONLY, O_RDWR, O_TRUNC, O_WRONLY};
     let mut f = match (m.read, m.write) {
@@ -3123,6 +3125,7 @@ pub fn put_front<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], 
 /// the compiler does not carry that bound into [`front_copy`], whose `memcpy` call for longer
 /// data would otherwise give the `fputs` locked leaf a stack frame.
 #[inline(always)]
+// TIER(stdio_compat::put_front): <=FRONT_INLINE write path avoiding memcpy call in locked leaves.
 pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &[u8], p: usize) -> bool {
     let n = data.len();
     if ext.buf == 0 || n.wrapping_sub(1) >= FRONT_INLINE {
@@ -3140,6 +3143,7 @@ pub fn put_front_short<E: Env>(env: &E, file: &[AtomicUsize], ext: &Ext, data: &
 /// [`put_front_short`]'s copy (`dst` and `data` of one length, 1 to [`FRONT_INLINE`] bytes):
 /// as [`front_copy`], the bound taken as given, so neither branch has a call.
 #[inline(always)]
+// TIER(stdio_compat::front_copy): call-free overlapping copy for 1..=FRONT_INLINE bytes.
 pub fn short_copy(dst: &mut [u8], data: &[u8]) {
     const HALF: usize = FRONT_INLINE / 2;
     let n = data.len();
@@ -3863,6 +3867,7 @@ fn decode_front(win: &[u8], enc: Encoding) -> Option<(u32, usize)> {
 
 /// [`getwc`] past its front path ([`getwc_front`]): the general path, unchanged.
 #[inline(never)]
+// TIER(stdio_compat::getwc): out-of-line general wide-char read past getwc_front.
 pub fn getwc_slow<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext, enc: Encoding) -> KResult<Option<u32>> {
     if !wide_oriented(file, ext, enc) {
         return Ok(None);

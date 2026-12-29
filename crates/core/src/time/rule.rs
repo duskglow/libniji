@@ -43,9 +43,9 @@ pub struct When {
     pub time: i64,
 }
 
-/// The default start date (`M3.2.0/2`).
+/// US spring DST transition (`M3.2.0/2`) used when a POSIX TZ rule omits dates.
 pub const DEFAULT_START: When = When { date: Date::Month(3, 2, 0), time: 2 * HOUR };
-/// The default end date (`M11.1.0/2`).
+/// US autumn DST transition (`M11.1.0/2`) used when a POSIX TZ rule omits dates.
 pub const DEFAULT_END: When = When { date: Date::Month(11, 1, 0), time: 2 * HOUR };
 
 /// A parsed rule: names are byte ranges of the parsed text.

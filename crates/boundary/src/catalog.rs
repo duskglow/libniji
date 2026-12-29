@@ -38,7 +38,6 @@ const LC_MESSAGES: i32 = 5;
 const NL_CAT_LOCALE: i32 = 1;
 /// Marks a live `nl_catd` ("licatd\0\0"); `catclose` clears it.
 const TAG: usize = 0x6c69_6361_7464_0000;
-/// The words of an `nl_catd`.
 const CAT_WORDS: usize = 5;
 /// Maximum compiled catalog size read directly into a read-only anonymous mapping so in-place
 /// truncation cannot raise `SIGBUS`. Larger catalogs fall back to a file-backed read-only mapping.
@@ -304,7 +303,7 @@ pub fn dcgettext(domain: KResult<Option<&[u8]>>, msgid: usize, id: KResult<Optio
     Catalogs::with(|c| intl::translate(&CSys, c, text(domain), id, None, category)).unwrap_or(msgid)
 }
 
-/// `gettext(msgid)`.
+/// Translate a message key in the active default text domain.
 pub fn gettext(msgid: usize, id: KResult<Option<&[u8]>>) -> usize {
     dcgettext(Ok(None), msgid, id, LC_MESSAGES)
 }
@@ -334,12 +333,12 @@ fn bind(which: Setting, domain: KResult<Option<&[u8]>>, value: KResult<Option<&[
     })
 }
 
-/// `bindtextdomain(domain, dir)`.
+/// Query or set the base catalog directory path for a message catalog.
 pub fn bindtextdomain(domain: KResult<Option<&[u8]>>, dir: KResult<Option<&[u8]>>) -> usize {
     bind(Setting::Directory, domain, dir)
 }
 
-/// `bind_textdomain_codeset(domain, codeset)`.
+/// Query or set the output character encoding for a message catalog.
 pub fn bind_textdomain_codeset(domain: KResult<Option<&[u8]>>, codeset: KResult<Option<&[u8]>>) -> usize {
     bind(Setting::Codeset, domain, codeset)
 }

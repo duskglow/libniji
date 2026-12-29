@@ -464,7 +464,6 @@ pub fn run_native(root: &Path) -> Result<(), String> {
         }
     }
 
-    // 3. The link helpers.
     let (dir, driver, _, personality) = link_helpers(root)?;
 
     let arg = |a: &str| vec!["-C".to_string(), a.to_string()];
@@ -511,7 +510,6 @@ pub fn run_native(root: &Path) -> Result<(), String> {
         return Err(errors.join("\n"));
     }
 
-    // 6. The zeroing proof.
     let proof = check_secure_zero(root)?;
 
     let steps = |linkage| expected(linkage).lines().filter(|l| l.starts_with("ok ")).count();

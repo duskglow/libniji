@@ -50,6 +50,7 @@ impl Ctx for ThreadCtx<'_> {
         u32::try_from(thread::own_tid()).unwrap_or(0)
     }
     #[inline]
+    // TIER(Ctx::tid): thread-block TID load without syscall for lock-fast paths.
     fn fast_tid(&self) -> Option<u32> {
         thread::fast_tid()
     }
@@ -223,6 +224,7 @@ pub fn mutex_lock_block(m: MutexParts<'_>) -> KResult<()> {
 // `cold`: keeps the fast path's tests as separate predicted branches instead of setcc/and chains.
 #[cold]
 #[inline(never)]
+// TIER(sync::mutex_lock): cold contended/typed mutex lock path keeping fast-path branches linear.
 fn mutex_lock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, try_only: bool) -> KResult<()> {
     mutex_lock(Ok((w, l, e)), if try_only { LockWait::Try } else { LockWait::Block })
 }
@@ -272,6 +274,7 @@ pub fn mutex_unlock(m: MutexParts<'_>) -> KResult<()> {
 // `cold`: keeps the fast path's tests as separate predicted branches instead of setcc/and chains.
 #[cold]
 #[inline(never)]
+// TIER(sync::mutex_unlock): cold wake/typed unlock path keeping fast-path branches linear.
 fn mutex_unlock_slow(w: &[AtomicU32], l: &[AtomicUsize], e: usize, wake: bool) -> KResult<()> {
     let m = Mutex::new(w, l, e);
     if wake {
@@ -681,7 +684,7 @@ pub fn rwlock_tryrdlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
     ThreadCtx::with(|ctx| RwLock::new(l).read(ctx, LockWait::Try))
 }
 
-/// `pthread_rwlock_timedrdlock`/`clockrdlock`.
+/// Acquire a shared read lock before an absolute deadline.
 pub fn rwlock_timedrdlock(l: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<&Timespec>) -> KResult<()> {
     let (l, w) = (l?, wait_of(clock, at)?);
     ThreadCtx::with(|ctx| RwLock::new(l).read(ctx, w))
@@ -699,7 +702,7 @@ pub fn rwlock_trywrlock(l: KResult<&[AtomicU32]>) -> KResult<()> {
     ThreadCtx::with(|ctx| RwLock::new(l).write(ctx, LockWait::Try))
 }
 
-/// `pthread_rwlock_timedwrlock`/`clockwrlock`.
+/// Acquire an exclusive write lock before an absolute deadline.
 pub fn rwlock_timedwrlock(l: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<&Timespec>) -> KResult<()> {
     let (l, w) = (l?, wait_of(clock, at)?);
     ThreadCtx::with(|ctx| RwLock::new(l).write(ctx, w))
@@ -866,7 +869,7 @@ pub fn sem_init(s: KResult<&[AtomicU32]>, pshared: c_int, value: u32) -> KResult
     Sem::new(s?).init(value, pshared != 0)
 }
 
-/// `sem_destroy`.
+/// Tear down an unnamed POSIX semaphore.
 pub fn sem_destroy(s: KResult<&[AtomicU32]>) -> KResult<()> {
     s.map(drop)
 }
@@ -882,7 +885,7 @@ pub fn sem_wait(s: KResult<&[AtomicU32]>) -> KResult<()> {
     acted(ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, LockWait::Block)))
 }
 
-/// `sem_trywait`.
+/// Decrement a POSIX semaphore without blocking, or fail with `EAGAIN`.
 pub fn sem_trywait(s: KResult<&[AtomicU32]>) -> KResult<()> {
     let s = s?;
     ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, LockWait::Try))
@@ -894,7 +897,7 @@ pub fn sem_timedwait(s: KResult<&[AtomicU32]>, clock: Option<c_int>, at: Option<
     acted(ThreadCtx::with(|ctx| Sem::new(s).wait(ctx, w)))
 }
 
-/// `sem_getvalue`.
+/// Read the current counter of a POSIX semaphore.
 pub fn sem_getvalue(s: KResult<&[AtomicU32]>) -> KResult<c_int> {
     Ok(c_int::try_from(Sem::new(s?).value()).unwrap_or(c_int::MAX))
 }
@@ -1094,7 +1097,7 @@ pub fn sem_close(addr: usize) -> KResult<()> {
     Ok(())
 }
 
-/// `sem_unlink`.
+/// Remove a named POSIX semaphore entry from `/dev/shm`.
 pub fn sem_unlink(name: KResult<&[u8]>) -> KResult<()> {
     let path = sem_path(name?)?;
     CSys.unlinkat(Fd::CWD, kstr(&path)?, 0).map_err(|e| if e == Errno::EPERM { Errno::EACCES } else { e })
@@ -1119,13 +1122,13 @@ pub fn c11<T>(r: KResult<T>) -> c_int {
     niji_legacy::pthread_compat::c11_code(r.map(drop))
 }
 
-/// `mtx_destroy`.
+/// Release a C11 mutex (no-op for in-place futex storage).
 pub fn mtx_destroy(_m: MutexParts<'_>) {}
 
-/// `cnd_destroy`.
+/// Release a C11 condition variable (no-op for in-place futex storage).
 pub fn cnd_destroy(_c: KResult<&[AtomicU32]>) {}
 
-/// `call_once`.
+/// Execute a C11 initializer callback at most once across all threads.
 pub fn call_once(w: KResult<&[AtomicU32]>, f: usize) {
     let _ = once(w, f);
 }

@@ -289,7 +289,6 @@ fn to_stderr(m: &Message<'_>) -> bool {
     matches!(r, Ok(Ok(())))
 }
 
-/// Write all of `data` to `fd`.
 fn write_all(fd: Fd, mut data: &[u8]) -> bool {
     while !data.is_empty() {
         match CSys.write(fd, data) {

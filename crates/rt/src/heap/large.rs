@@ -403,7 +403,6 @@ impl Heap {
         }
     }
 
-    /// Kept large blocks in cache `k`.
     pub(super) fn kept_large(k: &Cache<'_>) -> usize {
         Kept(k).n()
     }

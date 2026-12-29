@@ -207,7 +207,6 @@ struct YearSlot {
     end: AtomicI64,
 }
 
-/// An `i128` instant as an `i64`, saturating.
 fn sat(v: i128) -> i64 {
     i64::try_from(v).unwrap_or(if v < 0 { i64::MIN } else { i64::MAX })
 }
@@ -567,6 +566,7 @@ impl Zone {
 
     /// [`Zone::at`] with the thread's [`Period`] `c`, which it reads and updates: the same
     /// answers.
+    // TIER(Zone::at): skips transition binary search when t lies in the thread's cached Period.
     pub fn at_cached(&self, t: i64, c: &mut Period) -> Result<Local> {
         self.local(t, self.kind_via(i128::from(t), c))
     }
@@ -695,6 +695,7 @@ impl Zone {
     /// updates: the same answers. When the period holds the whole window `resolve` searches
     /// (so the window has no change and one kind), the answer comes from that kind without the
     /// search.
+    // TIER(Zone::resolve): skips transition search when the local-time window lies in the cached Period.
     pub fn resolve_cached(&self, f: &Fields, isdst: i32, c: &mut Period) -> Result<(i64, Local)> {
         self.resolve_in(f, isdst, Some(c))
     }
@@ -802,6 +803,7 @@ impl Zone {
     /// shortcuts of `resolve_by` with the instant `l - offset + second` and its local time
     /// `l + second` (no leap correction), checked by `resolve_shortcuts_change_nothing`.
     #[inline(always)]
+    // TIER(Zone::resolve_in): inline i64 fast path for leap-free, single-kind local-time resolutions.
     fn resolve_small(&self, f: &Fields, isdst: i32, c: Option<&mut Period>) -> Option<Result<(i64, Local)>> {
         let l = f.seconds64()?;
         let want = (isdst >= 0).then_some(isdst > 0).filter(|&d| d || self.has_flag(d));

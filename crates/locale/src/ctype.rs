@@ -210,7 +210,6 @@ pub fn parse(stmts: &[Stmt], files: &mut dyn Files) -> Result<Ctype> {
             _ => return Err(Error::syntax(s.no, "unknown LC_CTYPE keyword")),
         }
     }
-    // alnum = alpha + digit.
     let (alpha, digit, alnum) = (2usize, 3usize, 11usize);
     let mut both = Set::new()?;
     both.union(&c.classes[alpha].1);

@@ -29,7 +29,7 @@ pub enum Kind {
     Cache,
     /// A fragment of the execstack allowlist (an empty one masks the vendor's).
     ExecList,
-    /// The locale archive.
+    /// Compiled binary catalog file at `/usr/lib/locale/locale-archive`.
     LocaleArchive,
     /// One locale category file.
     LocaleFile,

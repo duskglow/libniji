@@ -497,7 +497,6 @@ impl<R: CPod + Copy + 'static> Db<R> {
         next_entry(self.step(|line| step_own(self, line)))
     }
 
-    /// `getpwent_r(out, buf, buflen, result)`.
     pub(crate) fn next_r(&self, out: Option<&mut R>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
         reentrant(out, buf, result, |buf, base| ended(self.step(|line| step_r(self, line, buf, base))))
     }
@@ -507,7 +506,6 @@ impl<R: CPod + Copy + 'static> Db<R> {
         next_of(stream_next(fp, |line| step_own(self, line)))
     }
 
-    /// `fgetpwent_r(stream, out, buf, buflen, result)`.
     pub(crate) fn stream_r(&self, fp: usize, out: Option<&mut R>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
         reentrant(out, buf, result, |buf, base| ended(stream_next(fp, |line| step_r(self, line, buf, base))))
     }
@@ -521,7 +519,6 @@ impl<R: CPod + Copy + 'static> Db<R> {
         }
     }
 
-    /// `sgetspent_r(text, out, buf, buflen, result)`.
     pub(crate) fn text_r(&self, text: KResult<&[u8]>, out: Option<&mut R>, buf: KResult<&mut [u8]>, result: Option<&mut usize>) -> i32 {
         reentrant(out, buf, result, |buf, base| match step_r(self, text?, buf, base) {
             Step::Take(r) => Ok(Some(r)),
@@ -920,7 +917,6 @@ fn read_line_stream(fp: usize, limit: usize) -> KResult<Secret> {
     stdio::with_lock(fp, || read_line_stream_locked(fp, limit))
 }
 
-/// [`read_line_stream`] with `fp`'s lock held.
 fn read_line_stream_locked(fp: usize, limit: usize) -> KResult<Secret> {
     let mut line = Secret::new();
     let mut fail: Option<Errno> = None;
@@ -944,7 +940,6 @@ fn read_line_stream_locked(fp: usize, limit: usize) -> KResult<Secret> {
     fail.map_or(Ok(line), Err)
 }
 
-/// Write all of `text` to `fd`.
 fn write_all(fd: Fd, mut text: &[u8]) -> KResult<()> {
     while !text.is_empty() {
         let n = CSys.write(fd, text)?;
@@ -1038,7 +1033,7 @@ fn own_utmp(u: &Utmp) -> KResult<usize> {
     })
 }
 
-/// `utmpname(file)`.
+/// Select the accounting database path read by subsequent utmp calls.
 pub fn utmpname(file: KResult<&[u8]>) -> KResult<()> {
     UTMP_DB.set_name(&CSys, file?)
 }
@@ -1058,12 +1053,12 @@ pub fn getutent() -> KResult<usize> {
     UTMP_DB.next(&CSys)?.map_or(Ok(0), |u| own_utmp(&u))
 }
 
-/// `getutid(key)`.
+/// Search the utmp database forward for a matching type or terminal ID.
 pub fn getutid(key: Option<&struct_utmp>) -> KResult<usize> {
     own_utmp(&UTMP_DB.find_id(&CSys, &pack::utmp_in(key.ok_or(Errno::EINVAL)?))?)
 }
 
-/// `getutline(key)`.
+/// Search the utmp database forward for a matching login tty device.
 pub fn getutline(key: Option<&struct_utmp>) -> KResult<usize> {
     own_utmp(&UTMP_DB.find_line(&CSys, &pack::utmp_in(key.ok_or(Errno::EINVAL)?))?)
 }
@@ -1128,7 +1123,7 @@ fn utmp_r_raw(r: KResult<Option<Utmp>>, out: *mut struct_utmp, result: *mut usiz
     }
 }
 
-/// `getutid_r(key, buf, &result)`.
+/// Reentrant forward utmp search matching record type or terminal ID.
 pub fn getutid_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> i32 {
     let r = if key.is_null() {
         Err(Errno::EINVAL)
@@ -1138,7 +1133,7 @@ pub fn getutid_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut us
     utmp_r_raw(r, out, result)
 }
 
-/// `getutline_r(key, buf, &result)`.
+/// Reentrant forward utmp search matching a login tty device.
 pub fn getutline_r(key: *const struct_utmp, out: *mut struct_utmp, result: *mut usize) -> i32 {
     let r = if key.is_null() {
         Err(Errno::EINVAL)

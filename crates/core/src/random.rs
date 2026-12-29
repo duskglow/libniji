@@ -199,20 +199,10 @@ impl Words for ByteWords<'_> {
     }
 }
 
-/// libniji's additive-feedback generator. Documented algorithm:
-///
-/// * **Types by state size** (bytes, including the header word): 8 → type 0 (a 31-bit LCG,
-///   `x = x·1103515245 + 12345 mod 2^31`); 32 → lags (7, 3); 64 → (15, 1); 128 → (31, 3);
-///   256 → (63, 1). A buffer of `n >= 8` bytes uses the largest type that fits.
-/// * **Layout:** word 0 is the header: bits 0–2 the type, bits 8–15 the front index, bits
-///   16–23 the rear index; words 1..=deg are the table.
-/// * **Seeding:** the table is filled by SplitMix64 from the seed (low 32 bits of each
-///   output), then `10·deg` outputs are discarded.
-/// * **Output:** `t[f] += t[r]` (mod 2^32); the result is `t[f] >> 1` (31 bits); both indices
-///   then advance modulo `deg`.
-///
-/// The lags are the exponents of primitive trinomials `x^deg + x^sep + 1` over GF(2), which is
-/// what gives the recurrence its full period.
+/// Additive-feedback PRNG (`x^deg + x^sep + 1` over GF(2)): type 0 (8 B) is a 31-bit LCG;
+/// types 1..=4 (32..256 B) use lags (7,3), (15,1), (31,3), (63,1). Header word 0 packs
+/// `[type:0..3, front:8..16, rear:16..24]`; seeded via SplitMix64 with `10*deg` warm-up steps,
+/// stepping `t[f] += t[r]` (mod 2^32) and returning `t[f] >> 1`.
 pub struct AdditiveFeedback;
 
 /// (degree, separation) per type.

@@ -13,19 +13,19 @@ use niji_kernel::uapi::{AF_NETLINK, MSG_PEEK, MSG_TRUNC, NETLINK_ROUTE, NLMSG_DO
 use crate::error::{Errno, Result};
 use crate::mem::TryVec;
 
-/// `RTM_NEWLINK`.
+/// Kernel rtnetlink message type reporting a network interface entry.
 pub const RTM_NEWLINK: u16 = 16;
-/// `RTM_GETLINK`.
+/// Kernel rtnetlink request type querying network interface entries.
 pub const RTM_GETLINK: u16 = 18;
-/// `RTM_NEWADDR`.
+/// Kernel rtnetlink message type reporting an interface IP address.
 pub const RTM_NEWADDR: u16 = 20;
-/// `RTM_GETADDR`.
+/// Kernel rtnetlink request type querying interface IP addresses.
 pub const RTM_GETADDR: u16 = 22;
-/// `RTM_NEWROUTE`.
+/// Kernel rtnetlink message type reporting a routing-table entry.
 pub const RTM_NEWROUTE: u16 = 24;
-/// `RTM_GETROUTE`.
+/// Kernel rtnetlink request type querying kernel routing tables.
 pub const RTM_GETROUTE: u16 = 26;
-/// `NLM_F_REQUEST`.
+/// Netlink header bit required on every userspace-to-kernel query.
 pub const NLM_F_REQUEST: u16 = 1;
 /// `NLM_F_DUMP` (`NLM_F_ROOT | NLM_F_MATCH`).
 pub const NLM_F_DUMP: u16 = 0x300;

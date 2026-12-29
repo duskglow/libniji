@@ -32,7 +32,7 @@ pub const FIRST_FILL: usize = 4096;
 
 /// Offset of `d_ino` in a record.
 pub const D_INO: usize = 0;
-/// Offset of `d_off`.
+/// Byte position of the seek-cookie field within a `linux_dirent64` record.
 pub const D_OFF: usize = 8;
 /// Offset of `d_reclen`.
 pub const D_RECLEN: usize = 16;

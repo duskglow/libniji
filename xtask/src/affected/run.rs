@@ -832,7 +832,6 @@ pub(super) fn first_pass_split<'a>(repo: &Repo, root: &Path, c: &str, ts: &[&'a 
     (early, lib_early, late, lib && !lib_early)
 }
 
-/// A step of a bounded run ([`run_steps`]).
 pub(super) struct RunStep<'a> {
     pub(super) label: String,
     pub(super) cmd: Command,

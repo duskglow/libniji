@@ -246,7 +246,6 @@ const POSTAMBLE: &str = "
 #endif /* NIJI_NATIVE_H */
 ";
 
-/// The header for `rows`.
 pub fn header(rows: &[Row]) -> String {
     let nodes: BTreeSet<String> = rows.iter().map(|r| r.node.clone()).collect();
     let mut h = String::from(PREAMBLE);

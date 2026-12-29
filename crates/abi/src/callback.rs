@@ -10,7 +10,7 @@
 
 use crate::ctypes::{c_int, c_void};
 
-/// `__compar_fn_t`: `int (*)(const void *, const void *)`.
+/// Three-way C ordering callback used by qsort, bsearch, and tsearch.
 pub type CompareFn = extern "C" fn(*const c_void, *const c_void) -> c_int;
 /// `__compar_d_fn_t`: `int (*)(const void *, const void *, void *)` (`qsort_r`, GNU order).
 pub type CompareCtxFn = extern "C" fn(*const c_void, *const c_void, *mut c_void) -> c_int;
@@ -18,7 +18,7 @@ pub type CompareCtxFn = extern "C" fn(*const c_void, *const c_void, *mut c_void)
 pub type ActionFn = extern "C" fn(*const c_void, c_int, c_int);
 /// `void (*)(const void *node, VISIT, void *closure)` (`twalk_r`).
 pub type ActionCtxFn = extern "C" fn(*const c_void, c_int, *mut c_void);
-/// `__free_fn_t`: `void (*)(void *)` (`tdestroy`).
+/// Node destructor callback invoked by `tdestroy` for each tree entry.
 pub type FreeFn = extern "C" fn(*mut c_void);
 /// `__ftw_func_t`: `int (*)(const char *path, const struct stat *st, int typeflag)` (`ftw`).
 pub type FtwFn = extern "C" fn(*const crate::ctypes::c_char, *const c_void, c_int) -> c_int;
@@ -32,11 +32,11 @@ pub type DirFilterFn = extern "C" fn(*const c_void) -> c_int;
 pub type SlotCompareFn = extern "C" fn(*const *const c_void, *const *const c_void) -> c_int;
 /// `int (*)(const char *epath, int eerrno)`: `glob`'s error function.
 pub type GlobErrFn = extern "C" fn(*const crate::ctypes::c_char, c_int) -> c_int;
-/// `void (*)(void *)`: `glob_t::gl_closedir`.
+/// Custom directory-close hook stored in `glob_t` for `GLOB_ALTDIRFUNC`.
 pub type GlobClosedirFn = extern "C" fn(*mut c_void);
 /// `struct dirent *(*)(void *)`: `glob_t::gl_readdir`.
 pub type GlobReaddirFn = extern "C" fn(*mut c_void) -> *mut c_void;
-/// `void *(*)(const char *)`: `glob_t::gl_opendir`.
+/// Custom directory-open hook stored in `glob_t` for `GLOB_ALTDIRFUNC`.
 pub type GlobOpendirFn = extern "C" fn(*const crate::ctypes::c_char) -> *mut c_void;
 /// `int (*)(const char *, struct stat *)`: `glob_t::gl_lstat` and `gl_stat`.
 pub type GlobStatFn = extern "C" fn(*const crate::ctypes::c_char, *mut c_void) -> c_int;

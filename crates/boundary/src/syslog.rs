@@ -64,7 +64,7 @@ pub fn closelog() {
     used().close(&CSys);
 }
 
-/// `setlogmask(mask)`: the previous mask.
+/// Update the process syslog priority filter and return the old value.
 pub fn setlogmask(mask: i32) -> i32 {
     i32::from_ne_bytes(GLOBAL.set_mask(conv::bits(mask)).to_ne_bytes())
 }

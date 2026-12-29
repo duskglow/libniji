@@ -407,7 +407,7 @@ pub fn exchange<S: Sys>(sys: &S, t: &Transport<'_>, queries: &[&[u8]]) -> core::
 pub enum Miss {
     /// `HOST_NOT_FOUND`.
     NotFound,
-    /// `TRY_AGAIN`.
+    /// Transient upstream DNS failure; caller may retry the query.
     TryAgain,
     /// `NO_RECOVERY`.
     NoRecovery,

@@ -37,13 +37,13 @@ pub enum Query {
     PageSize,
     /// `_SC_SIGQUEUE_MAX`: `RLIMIT_SIGPENDING`.
     SigqueueMax,
-    /// `_SC_NPROCESSORS_CONF`: [`nprocs_conf`].
+    /// Total configured CPUs selector (`sysconf`, delegates to [`nprocs_conf`]).
     NprocsConf,
-    /// `_SC_NPROCESSORS_ONLN`: [`nprocs`].
+    /// Currently online CPUs selector (`sysconf`, delegates to [`nprocs`]).
     NprocsOnln,
-    /// `_SC_PHYS_PAGES`.
+    /// Total physical RAM page count selector for `sysconf`.
     PhysPages,
-    /// `_SC_AVPHYS_PAGES`.
+    /// Currently available physical RAM page count selector for `sysconf`.
     AvphysPages,
     /// `_SC_LEVEL*`: a cache's size, associativity or line size ([`Cache`]).
     Cache(Cache),
@@ -51,7 +51,7 @@ pub enum Query {
     MinSigStkSz,
     /// `_SC_SIGSTKSZ`.
     SigStkSz,
-    /// `_SC_THREAD_STACK_MIN`.
+    /// Minimum permitted pthread stack byte size selector for `sysconf`.
     ThreadStackMin,
 }
 
@@ -83,7 +83,6 @@ const KERNEL_ARG_MAX: i64 = 6_291_456;
 /// The constant `MINSIGSTKSZ` and `SIGSTKSZ` of the x86-64 headers.
 const MINSIGSTKSZ: i64 = 2048;
 const SIGSTKSZ: i64 = 8192;
-/// `PTHREAD_STACK_MIN` (x86-64).
 const PTHREAD_STACK_MIN: i64 = 16384;
 
 fn soft_limit<S: Sys>(sys: &S, resource: u32) -> Result<Rlimit> {

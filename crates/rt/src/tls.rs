@@ -120,7 +120,7 @@ pub const CACHE_WORDS: usize = 8;
 /// `cache[0..3]`: the thread's `localtime` period (P7, `time::Period::to_words`).
 pub const CACHE_TZ_PERIOD: usize = 0;
 
-/// The block's size.
+/// Byte footprint of the `%fs:0` TCB header prefix.
 pub const BLOCK_SIZE: usize = size_of::<ThreadBlock>();
 /// `__rseq_offset`: the rseq area's offset from the thread pointer, the same in every thread
 /// (the descriptor follows the thread block, D-22.9).

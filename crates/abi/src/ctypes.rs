@@ -25,7 +25,7 @@ pub type c_uint = u32;
 pub type c_long = i64;
 /// `unsigned long`.
 pub type c_ulong = u64;
-/// `long long`.
+/// Signed 64-bit C integer matching LP64 ABI width.
 pub type c_longlong = i64;
 /// `unsigned long long`.
 pub type c_ulonglong = u64;

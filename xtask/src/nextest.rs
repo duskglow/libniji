@@ -65,7 +65,6 @@ pub fn pass0_violations(src: &str, read: &dyn Fn(&str) -> Option<String>) -> Vec
     why
 }
 
-/// Whether `(krate, target)` is in `PASS0_ONLY`.
 pub fn pass0_only(krate: &str, target: &str) -> bool {
     PASS0_ONLY.iter().any(|&(c, t)| c == krate && t == target)
 }
@@ -564,7 +563,6 @@ pub fn run_adding(cargo: &str, root: &std::path::Path, args: &[String], env: &[(
     run_adding_hooked(cargo, root, args, env, None)
 }
 
-/// [`run_adding`] with [`run_hooked`]'s `on_start`.
 pub fn run_adding_hooked(cargo: &str, root: &std::path::Path, args: &[String], env: &[(&str, &str)], on_start: Option<&mut dyn FnMut()>) -> Result<(), String> {
     let mut all = env.to_vec();
     let via = std::env::var(crate::pass2::RUNNER_VIA);

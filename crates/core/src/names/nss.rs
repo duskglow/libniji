@@ -281,7 +281,7 @@ impl Step {
         Step { service, on: [Action::Return, Action::Continue, Action::Continue, Action::Continue] }
     }
 
-    /// The action for `status`.
+    /// Return whether NSS dispatch stops or advances on a lookup outcome.
     pub fn action(&self, status: Status) -> Action {
         self.on.get(status.index()).copied().unwrap_or(Action::Continue)
     }

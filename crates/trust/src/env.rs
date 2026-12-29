@@ -60,7 +60,7 @@ impl<'a, const N: usize> EnvValue<'a, N> {
     }
 }
 
-/// Whether the `LD_DEBUG` value `value` asks for `category` (or `all`).
+/// Check whether a colon/comma-delimited loader trace flag enables one topic.
 pub fn debug_asks_for(value: &[u8], category: &[u8]) -> bool {
     value.split(|&b| b == b',' || b == b':' || b == b' ').any(|w| w == category || w == b"all")
 }
