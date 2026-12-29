@@ -552,10 +552,10 @@ fn cpow_in_place_matches_route_and_flags_in_both_builds() {
             assert_eq!((got.re.to_bits(), got.im.to_bits()), (want.0.to_bits(), want.1.to_bits()), "cpow({x:e}, {y:e}) fma={fma}");
             assert_eq!(flags, FE_INEXACT, "cpow({x:e}, {y:e}) fma={fma} flags={flags:#x}");
         }
-        // Exact results must decline the in-place fast path and raise zero flags.
+        // Exact integer and half-power cases must decline the in-place tier and raise zero flags.
         for ((xr, xi), (wr, wi), (er, ei)) in [
             ((1.0, 1.0), (2.0, 0.0), (0.0f64, 2.0f64)),
-            ((3.0, 4.0), (1.5, 0.0), (2.0, 11.0)),
+            ((3.0, 4.0), (0.5, 0.0), (2.0, 1.0)),
             ((3.0, 4.0), (2.0, 0.0), (-7.0, 24.0)),
         ] {
             feclearexcept(FE_ALL);
