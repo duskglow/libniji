@@ -2,7 +2,10 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "libniji",
   "compatibility_date": "2026-12-28",
+  "build": {
+    "command": "python3 website/build.py"
+  },
   "assets": {
-    "directory": "./website"
+    "directory": "./target/website"
   }
 }
