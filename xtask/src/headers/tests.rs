@@ -1051,7 +1051,7 @@ fn features_h_enables_isoc11_for_cxx17() {
     use std::io::Write;
     let dir = std::env::temp_dir().join(format!("niji-features-cxx17-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    for name in ["features.h", "stdc-predef.h", "sys/cdefs.h", "gnu/stubs.h"] {
+    for name in ["features.h", "stdc-predef.h", "sys/cdefs.h", "bits/wordsize.h", "gnu/stubs.h"] {
         let text = &files.iter().find(|(h, _)| h == name).unwrap_or_else(|| panic!("missing {name}")).1;
         let dst = dir.join(name);
         fs::create_dir_all(dst.parent().unwrap()).unwrap();
