@@ -65,11 +65,11 @@ use crate::trig;
 const DD_REL: f64 = f64::from_bits(0x3990_0000_0000_0000);
 /// `2^-61`: `exp_quick_parts(e.hi)` + `vh·e.lo` relative bound (proved `0.72·2^-61`).
 const EXP_Q_REL: f64 = f64::from_bits(0x3c20_0000_0000_0000);
-/// `2^-62`: `atan2_abs_quick` relative bound (proved `2^-64`).
+/// `2^-62`: `atan2_abs_tier1` relative bound (proved `2^-64`).
 const ARG_Q_REL: f64 = f64::from_bits(0x3c10_0000_0000_0000);
 /// `2^-88`: `trig::quick::plain::sincos_parts_dd` absolute reduction error floor.
 const TRIG_Q_ABS: f64 = f64::from_bits(0x3a70_0000_0000_0000);
-/// `2^-53`: unit roundoff of `double` for [`cpowf_quick`]'s error propagation.
+/// `2^-53`: unit roundoff of `double` for [`cpowf_f64`]'s error propagation.
 const U53: f64 = f64::from_bits(0x3ca0_0000_0000_0000);
 /// `2^-30`: the largest argument error the second-order terms allow.
 const ARG_MAX: f64 = f64::from_bits(0x3e10_0000_0000_0000);
@@ -120,13 +120,13 @@ fn exponent(lr: (Dd, f64), li: (Dd, f64), c: f64, d: f64) -> Option<(Dd, Dd, f64
     Some((e, f, ee, ef))
 }
 
-/// Tier-1 quick `clog(x + iy)` for [`parts`]: `atan2_abs_quick` (`2^-62`) and `log_quick_parts`
+/// Tier-1 quick `clog(x + iy)` for [`parts`]: `atan2_abs_tier1` (`2^-62`) and `log_quick_parts`
 /// (`2^-64`) / `log1p_quick_parts` (`2^-63`).
 // TIER(complex::cpow_route): Tier-1 quick clog for cpow; cbench_libm cpow
 #[inline(always)]
-fn clog_parts_quick(x: f64, y: f64) -> Option<[(Dd, f64); 2]> {
+fn clog_parts_tier1(x: f64, y: f64) -> Option<[(Dd, f64); 2]> {
     let (ax, ay) = super::window(x, y)?;
-    let th = crate::invtrig::atan2_abs_quick(y, x)?;
+    let th = crate::invtrig::atan2_abs_tier1(y, x)?;
     let arg = (if y < 0.0 { th.neg() } else { th }, ARG_Q_REL * dd::abs(th.hi));
     let (a, b) = if ax >= ay { (ax, ay) } else { (ay, ax) };
     let (pa, pb) = (dd::two_prod(a, a), dd::two_prod(b, b));
@@ -152,7 +152,7 @@ fn clog_parts_quick(x: f64, y: f64) -> Option<[(Dd, f64); 2]> {
 /// The quick tier's parts unscaled with their bounds, `[(Re, eps), (Im, eps)]`, and the scale.
 #[inline(always)]
 fn parts(x: f64, y: f64, c: f64, d: f64) -> Option<([(Dd, f64); 2], i32)> {
-    let [lr, li] = clog_parts_quick(x, y)?;
+    let [lr, li] = clog_parts_tier1(x, y)?;
     if dd::abs(lr.0.hi) < W_LO || dd::abs(li.0.hi) < W_LO {
         return None;
     }
@@ -281,7 +281,7 @@ const SLACK_32: f64 = f64::from_bits(0x3ce0_0000_0000_0000);
 /// `fast32::clog_core` + `fast32::exp_z` + `fast32::trig_core_f64` with per-part error bounds.
 // TIER(complex::cpow_route): plain-f64 first tier for cpowf; cbench_libm cpowf
 #[inline(always)]
-fn cpowf_quick(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, f32), Status)> {
+fn cpowf_f64(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, f32), Status)> {
     let ok = |v: f32| v == 0.0 || (v.is_normal() && v.abs() <= 1_048_576.0);
     if !ok(c) || !ok(d) || (c == 0.0 && d == 0.0) {
         return None;
@@ -323,7 +323,7 @@ fn cpowf_quick(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, 
 
 /// `cpowf` by the plain-`f64` tier, falling back to the `Dd` quick tier on a miss.
 pub fn cpowf(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, f32), Status)> {
-    if let Some(r) = cpowf_quick(x, y, c, d, mode) {
+    if let Some(r) = cpowf_f64(x, y, c, d, mode) {
         return Some(r);
     }
     let ([(re, er), (im, ei)], m) = parts(x.into(), y.into(), c.into(), d.into())?;

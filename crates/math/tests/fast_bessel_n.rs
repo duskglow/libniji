@@ -302,7 +302,7 @@ fn bessel_n_quick_tiers_cover_cbench_and_edge_cases() {
             check("ynf", FUNCS[3].2, FUNCS[3].3, n, f64::from(x as f32));
         }
     }
-    // Random orders across [2^-5, 32) exercising table_kernel_pair_quick + forward_direct.
+    // Random orders across [2^-5, 32) exercising table_kernel_pair_tier1 + forward_direct.
     for _ in 0..120 {
         let n = (2 + rng.next() % 18) as i32;
         let x = rng.log(0.03125, 31.99);

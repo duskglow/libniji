@@ -178,7 +178,7 @@ fn cpow_tiers_decline_exact_parts() {
 
 #[test]
 fn cpowf_plain_f64_tier_and_cpow_quick_cover_cbench_domain() {
-    // Clauses: s10_5_c_0, s10_0_f_0. Verifies cpowf_quick (plain-f64 tier) and cpow quick tier
+    // Clauses: s10_5_c_0, s10_0_f_0. Verifies cpowf_f64 (plain-f64 tier) and cpow quick tier
     // on the benchmark square [-3, 3]^2 with w = 1.5 + 0.25i across all 4 rounding modes.
     let mut st = 0x1357_9bdf_2468_ace0u64;
     let mut f32_quick_hits = 0usize;
@@ -187,7 +187,7 @@ fn cpowf_plain_f64_tier_and_cpow_quick_cover_cbench_domain() {
         let (x, y) = (uniform(&mut st, -3.0, 3.0), uniform(&mut st, -3.0, 3.0));
         let (xf, yf) = (x as f32, y as f32);
         for mode in MODES {
-            if let Some(r) = cpowf_quick(xf, yf, 1.5, 0.25, mode) {
+            if let Some(r) = cpowf_f64(xf, yf, 1.5, 0.25, mode) {
                 if mode == Rounding::Nearest {
                     f32_quick_hits += 1;
                 }

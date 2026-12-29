@@ -731,7 +731,7 @@ macro_rules! kernels {
         $(#[$a])* $(#[$i])*
         #[allow(dead_code)] // cpow's plain tier calls the baseline build; the FMA build's copy is unused
         // TIER(trig::atan2): division-free atan2 argument for cpow quick tier; cbench_libm cpow
-        pub(crate) fn atan2_abs_quick(y: f64, x: f64) -> Option<Dd> {
+        pub(crate) fn atan2_abs_tier1(y: f64, x: f64) -> Option<Dd> {
             let (th, tl, tab, sg) = atan2_reduce(y, x)?;
             let q = atan_quick(th, tl, tab, sg);
             Some(fast_two_sum(q.hi, q.lo))

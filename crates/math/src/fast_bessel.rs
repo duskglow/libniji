@@ -132,7 +132,7 @@ fn taylor(row: &[u64; W], t: f64) -> Dd {
     fast_two_sum(sh, sl)
 }
 
-/// Precomputed powers and splits of `t` shared by [`table_kernel_pair_quick`].
+/// Precomputed powers and splits of `t` shared by [`table_kernel_pair_tier1`].
 struct TPows {
     t: f64,
     th: f64,
@@ -151,7 +151,7 @@ struct TPows {
 /// plus plain-`f64` 4-level Estrin for `k = 4..18`, returning `(y, proved_eps)`.
 // TIER(special::jn/yn_accurate): 3-prod parallel DD + f64 Estrin Taylor row; cbench_libm jn/yn
 #[inline(always)]
-fn taylor_quick(row: &[u64; W], p: &TPows) -> (Dd, f64) {
+fn taylor_tier1(row: &[u64; W], p: &TPows) -> (Dd, f64) {
     let c = |k: usize| f64::from_bits(row[k]);
     let t = p.t;
     let t2h = p.t2.hi;
@@ -181,10 +181,10 @@ fn taylor_quick(row: &[u64; W], p: &TPows) -> (Dd, f64) {
 }
 
 /// Paired `(J0, J1)` (`base_f = 0`) or `(Y0, Y1)` (`base_f = 2`) for `2^-5 <= x < 32` via
-/// [`taylor_quick`], sharing slot lookup and powers/splits of `t`.
+/// [`taylor_tier1`], sharing slot lookup and powers/splits of `t`.
 // TIER(special::jn/yn_accurate): Tier-1 quick table pair for jn/yn; cbench_libm jn/yn
 #[inline(always)]
-pub(crate) fn table_kernel_pair_quick(base_f: usize, x: f64) -> [(Dd, f64); 2] {
+pub(crate) fn table_kernel_pair_tier1(base_f: usize, x: f64) -> [(Dd, f64); 2] {
     let b = x.to_bits();
     let i = usize::try_from((b >> 48).wrapping_sub(0x3fa0)).unwrap_or(usize::MAX);
     let c = f64::from_bits((b & 0xffff_0000_0000_0000) | 1 << 47);
@@ -197,7 +197,7 @@ pub(crate) fn table_kernel_pair_quick(base_f: usize, x: f64) -> [(Dd, f64); 2] {
     let (t3h, t3l) = dd::split(t3.hi);
     let t4 = t2.hi * t2.hi;
     let p = TPows { t, th, tl, t2, t2h, t2l, t3, t3h, t3l, t4, t8: t4 * t4 };
-    [taylor_quick(&t::BESSEL_T[base_f][i], &p), taylor_quick(&t::BESSEL_T[base_f + 1][i], &p)]
+    [taylor_tier1(&t::BESSEL_T[base_f][i], &p), taylor_tier1(&t::BESSEL_T[base_f + 1][i], &p)]
 }
 
 /// `f(x)` (`f`: 0 `J0`, 1 `J1`, 2 `Y0`, 3 `Y1`) for `2^-5 <= x < 32` as `(y, eps)`.
