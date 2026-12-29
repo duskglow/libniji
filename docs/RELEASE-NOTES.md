@@ -18,7 +18,7 @@ be used in production. These notes cover the changes since
 ### Summary
 
 - **`gencat` whitespace-only lines ([#55](https://github.com/duskglow/libniji/issues/55), `fluxbox`).**
-  - `gencat` now ignores lines consisting solely of POSIX `<blank>` characters (`' '` and `'	'`) without emitting
+  - `gencat` now ignores lines consisting solely of POSIX `<blank>` characters (`' '` and `'\t'`) without emitting
     `malformed line ignored` or exiting `1`, while preserving column-1 directive/message parsing, line numbers,
     malformed-line diagnostics, and `$ codeset=` handling across single-byte and multibyte encodings.
 - **`<fnmatch.h>` `FNM_CASEFOLD` under `-std=c11 -pthread` ([#56](https://github.com/duskglow/libniji/issues/56), `labwc`).**
