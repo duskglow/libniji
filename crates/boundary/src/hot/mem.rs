@@ -45,6 +45,7 @@ use crate::ret;
 pub const SMALL_MAX: usize = 128;
 
 /// Whether `n` is in the kernel's range `1..=SMALL_MAX`: one compare (`n - 1` wraps for 0).
+// TIER(conv::move_units): size-class predicate gating 1..=SMALL_MAX hot copy/fill kernels.
 #[inline(always)]
 fn small(n: usize) -> bool {
     n.wrapping_sub(1) < SMALL_MAX
@@ -227,6 +228,7 @@ unsafe fn move_upto64(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
 /// The kernel contract (module documentation).
 // UNSAFE(hot-kernel): dispatches to the size classes under the kernel contract.
 #[allow(unsafe_code)]
+// TIER(conv::move_units): overlap-safe 1..=128 byte SSE2/AVX2 hot copy kernel (D-4.22).
 #[inline(always)]
 unsafe fn move_small(d: *mut u8, s: *const u8, n: usize) -> *mut u8 {
     if n <= 64 {
@@ -353,6 +355,7 @@ unsafe fn fill_upto64(d: *mut u8, c: u8, n: usize) -> *mut u8 {
 /// `1 <= n <= SMALL_MAX` and `d` valid for writing `n` bytes; writes only `[d, d + n)`.
 // UNSAFE(hot-kernel): dispatches to the fill size classes.
 #[allow(unsafe_code)]
+// TIER(conv::fill_uninit): 1..=128 byte SSE2 hot fill kernel (D-4.22).
 #[inline(always)]
 unsafe fn fill_small(d: *mut u8, c: u8, n: usize) -> *mut u8 {
     if n <= 64 {
@@ -528,6 +531,7 @@ unsafe fn fill_rep(d: *mut c_void, c: u8, n: usize) -> *mut c_void {
 /// The kernel contract (module documentation).
 // UNSAFE(hot-kernel): exposes `move_small` for raw-pointer moves in `conv`.
 #[allow(unsafe_code)]
+// TIER(conv::move_units): raw-pointer 1..=128 byte copy entry for conv without forming slices.
 #[inline(never)]
 pub(crate) unsafe fn move_small_raw(d: *mut u8, s: *const u8, n: usize) {
     // UNSAFE(hot-kernel) SAFETY: the function's contract.
@@ -543,6 +547,7 @@ pub(crate) unsafe fn move_small_raw(d: *mut u8, s: *const u8, n: usize) {
 /// `1 <= n <= SMALL_MAX` and `d` is valid for writing `n` bytes.
 // UNSAFE(hot-kernel): exposes `fill_small` for raw-pointer fills in `conv`.
 #[allow(unsafe_code)]
+// TIER(conv::fill_uninit): raw-pointer 1..=128 byte fill entry for conv without forming slices.
 #[inline(never)]
 pub(crate) unsafe fn fill_small_raw(d: *mut u8, c: u8, n: usize) -> *mut u8 {
     // UNSAFE(hot-kernel) SAFETY: the function's contract.
@@ -931,6 +936,7 @@ fn order_ne(p: u32, q: u32) -> c_int {
 /// `p` is valid for reading 8 bytes.
 // UNSAFE(hot-kernel): the head probe of the compare kernel.
 #[allow(unsafe_code)]
+// TIER(conv::compare): 8-byte unaligned load for memcmp head probe before vector compare.
 #[inline(always)]
 unsafe fn head8(p: *const u8) -> u64 {
     // UNSAFE(hot-kernel) SAFETY: the function's contract; an unaligned read.
@@ -955,6 +961,7 @@ fn order_words(x: u64, y: u64) -> c_int {
 /// `a` and `b` are each valid for reading 8 bytes.
 // UNSAFE(hot-kernel): the head probe of the compare kernel.
 #[allow(unsafe_code)]
+// TIER(conv::compare): scalar first-8-byte compare settling unequal inputs before vector scan.
 #[inline(always)]
 unsafe fn head_order(a: *const u8, b: *const u8) -> Option<c_int> {
     // UNSAFE(hot-kernel) SAFETY: the function's contract (this and the next).
@@ -1388,6 +1395,7 @@ unsafe fn cmp_upto64(a: *const u8, b: *const u8, n: usize) -> c_int {
 /// The compare kernel contract, `n <= CMP_MID`.
 // UNSAFE(hot-kernel): dispatches to the size classes under the compare kernel contract.
 #[allow(unsafe_code)]
+// TIER(conv::compare): 1..=64 byte SSE2/AVX2 hot compare kernel with head probe (D-4.23).
 #[inline(always)]
 unsafe fn cmp_small(a: *const u8, b: *const u8, n: usize) -> c_int {
     // Head probe first in every class from 8 bytes: most unequal inputs differ in
@@ -1615,6 +1623,7 @@ const EQ_HEAD_PROBE: bool = true;
 /// Both regions are readable for 16 bytes.
 // UNSAFE(hot-kernel): one block per region under the equality kernel contract.
 #[allow(unsafe_code)]
+// TIER(conv::compare): 16-byte SSE2 head probe rejecting early diffs before equality scan (D-4.44).
 #[inline(always)]
 unsafe fn head_ne16(a: *const u8, b: *const u8) -> bool {
     // UNSAFE(hot-kernel) SAFETY: the function's contract: 16 bytes at `a`.
@@ -1663,6 +1672,7 @@ unsafe fn ne_long(a: *const u8, b: *const u8, n: usize) -> c_int {
 /// The equality kernel contract, `n <= CMP_MID`.
 // UNSAFE(hot-kernel): dispatches to the size classes under the equality kernel contract.
 #[allow(unsafe_code)]
+// TIER(conv::compare): 1..=64 byte SSE2/AVX2 hot equality kernel behind __memcmpeq (D-4.41).
 #[inline(always)]
 unsafe fn ne_small(a: *const u8, b: *const u8, n: usize) -> c_int {
     if n > 32 && crate::dispatch::avx2() {
@@ -2053,6 +2063,7 @@ pub(crate) mod avx2 {
     /// the YMM state saved by the OS (`dispatch`).
     // UNSAFE(hot-kernel): the AVX2 block classes of the compare kernel.
     #[allow(unsafe_code)]
+    // TIER(conv::compare): AVX2 33..=128 byte compare class testing head blocks before tail (D-4.25).
     #[target_feature(enable = "avx2")]
     #[inline]
     unsafe fn cmp_head_first<const FOUR: bool>(a: *const u8, b: *const u8, n: usize) -> c_int {
@@ -2220,6 +2231,7 @@ pub(crate) mod avx2 {
     /// The `hot` equality kernel contract with `64 <= n <= 128`; AVX2 (`dispatch`).
     // UNSAFE(hot-kernel): the AVX2 65 to 128 byte class of the equality kernel, head first.
     #[allow(unsafe_code)]
+    // TIER(conv::compare): AVX2 65..=128 byte equality class with 32-byte head probe (D-4.44).
     #[target_feature(enable = "avx2")]
     pub(crate) unsafe fn ne_blocks4_head(a: *const u8, b: *const u8, n: usize) -> c_int {
         let (u, t) = (n.wrapping_sub(64), n.wrapping_sub(32));

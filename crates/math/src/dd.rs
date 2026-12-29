@@ -32,6 +32,7 @@ pub fn two_sum(a: f64, b: f64) -> Dd {
 }
 
 /// `a + b` exactly when `|a| >= |b|` (or `a` is zero).
+// TIER(dd::two_sum): 3-op error-free sum when caller guarantees |a| >= |b| or a == 0.
 #[inline]
 pub fn fast_two_sum(a: f64, b: f64) -> Dd {
     let s = a + b;

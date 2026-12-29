@@ -199,6 +199,7 @@ pub fn pow_log_parts(x: f64) -> (f64, f64, f64) {
 /// 708` and `|y·r3| <= 2^-12`, else `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::pow_nearest): Tier-1 quick pow kernel returning (zh, zl, sc, c) (D-10.62).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn pow_quick_parts(x: f64, y: f64) -> Option<(f64, f64, f64, f64)> {
     let (lh, ll, r3) = pow_log_parts(x);
@@ -238,6 +239,7 @@ pub fn pow_quick_parts(x: f64, y: f64) -> Option<(f64, f64, f64, f64)> {
 /// `None` (outside [`super::pow_domain`] too; the caller runs [`super::pow_nearest`]).
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::pow_nearest): Tier-1 quick pow rounded to nearest with Ziv test (D-10.62).
 pub fn pow_quick(x: f64, y: f64) -> Option<f64> {
     if !pow_domain(x, y) {
         return None;
@@ -374,6 +376,7 @@ pub fn pow_directed<const UP: bool>(x: f64, y: f64) -> Option<f64> {
 /// the quick phase keeps its registers.
 #[cold]
 #[inline(never)]
+// TIER(fast64::pow_nearest): cold SSE2 Tier-2 DD fallback on pow quick miss.
 fn tier2(x: f64, y: f64) -> Option<f64> {
     super::pow_nearest(x, y)
 }
@@ -409,6 +412,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::pow_nearest): cold FMA Tier-2 DD fallback on pow quick miss.
     fn tier2(x: f64, y: f64) -> Option<f64> {
         crate::fast64::fused::pow_nearest(x, y)
     }

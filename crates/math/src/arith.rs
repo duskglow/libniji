@@ -79,7 +79,7 @@ impl U256 {
         U256 { hi: self.hi.wrapping_add(o.hi).wrapping_add(u128::from(c)), lo }
     }
 
-    /// `self - o`, for `self >= o`.
+    /// Borrow-propagating 256-bit difference (caller guarantees no underflow).
     pub(crate) fn sub(self, o: U256) -> U256 {
         let (lo, b) = self.lo.overflowing_sub(o.lo);
         U256 { hi: self.hi.wrapping_sub(o.hi).wrapping_sub(u128::from(b)), lo }

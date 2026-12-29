@@ -307,15 +307,16 @@ struct Plan {
     property: Option<usize>,
 }
 
-fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
+/// Assigns every COMDAT group and its non-relocation members to one unit; a group holding a
+/// start-up cluster section joins that cluster's member so GNU ld cannot pull it ahead of `RELRO_HEAD`.
+fn place_groups(
+    o: &Obj,
+    roles: &[Role],
+    unit_of: &mut [Option<usize>],
+    units: &mut Vec<Vec<usize>>,
+    cluster: &mut [Option<usize>; CLUSTERS.len()],
+) -> Result<(), String> {
     let n = o.sh.len();
-    let mut roles = Vec::with_capacity(n);
-    for s in &o.sh {
-        roles.push(role(s)?);
-    }
-    let mut unit_of: Vec<Option<usize>> = vec![None; n];
-    let mut units: Vec<Vec<usize>> = Vec::new();
-    // Groups first: a group and every section it lists are one unit.
     for g in (0..n).filter(|&i| o.sh[i].ty == SHT_GROUP) {
         let d = o.bytes(g);
         let mut unit = vec![g];
@@ -331,13 +332,58 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
                 unit.push(m);
             }
         }
+        let u = match unit.iter().skip(1).filter_map(|&m| cluster_of(&o.sh[m].name)).min() {
+            Some(c) => *cluster[c].get_or_insert_with(|| {
+                units.push(Vec::new());
+                units.len() - 1
+            }),
+            None => {
+                units.push(Vec::new());
+                units.len() - 1
+            }
+        };
         for &m in &unit {
-            unit_of[m] = Some(units.len());
+            unit_of[m] = Some(u);
         }
-        units.push(unit);
+        units[u].extend(unit);
     }
-    let mut kept = Vec::new();
+    Ok(())
+}
+
+/// Verifies every start-up relro section stays in one member with `RELRO_HEAD` first among its
+/// allocated sections.
+fn check_relro_cluster(o: &Obj, units: &[Vec<usize>], unit_of: &[Option<usize>]) -> Result<(), String> {
+    let relro = |i: usize| o.sh[i].name.starts_with(crate::startup_ro::RELRO_SECTION);
+    let relro_units: BTreeSet<usize> = (0..o.sh.len()).filter(|&i| relro(i)).filter_map(|i| unit_of[i]).collect();
+    if relro_units.len() > 1 {
+        let bad: Vec<String> = (0..o.sh.len())
+            .filter(|&i| relro(i))
+            .map(|i| format!("[{i}] {} (flags={:#x}, unit={:?})", o.sh[i].name, o.sh[i].flags, unit_of[i]))
+            .collect();
+        return Err(format!("start-up relro cluster split across {} units: {}", relro_units.len(), bad.join(", ")));
+    }
+    if let Some(&u) = relro_units.first() {
+        let alloc: Vec<usize> = units[u].iter().copied().filter(|&i| o.sh[i].flags & SHF_ALLOC != 0).collect();
+        if alloc.iter().any(|&i| o.sh[i].name == crate::startup_ro::RELRO_HEAD)
+            && alloc.first().is_none_or(|&i| o.sh[i].name != crate::startup_ro::RELRO_HEAD)
+        {
+            return Err("start-up relro cluster head does not lead its member's allocated sections".into());
+        }
+    }
+    Ok(())
+}
+
+fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
+    let n = o.sh.len();
+    let mut roles = Vec::with_capacity(n);
+    for s in &o.sh {
+        roles.push(role(s)?);
+    }
+    let mut unit_of: Vec<Option<usize>> = vec![None; n];
+    let mut units: Vec<Vec<usize>> = Vec::new();
     let mut cluster: [Option<usize>; CLUSTERS.len()] = [None; CLUSTERS.len()];
+    place_groups(o, &roles, &mut unit_of, &mut units, &mut cluster)?;
+    let mut kept = Vec::new();
     for i in 0..n {
         match roles[i] {
             Role::Content if unit_of[i].is_none() && o.sh[i].flags & SHF_LINK_ORDER == 0 && cluster_of(&o.sh[i].name).is_some() => {
@@ -371,9 +417,10 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
         kept_unit = Some(units.len());
         units.push(kept);
     }
-    // The object's order: by each unit's first section; a group's own section leads its unit.
+    // The object's order: by each unit's first section; group headers lead their unit, and the
+    // page-aligned start-up relro head leads its cluster's allocated sections.
     for u in &mut units {
-        u.sort_by_key(|&i| (o.sh[i].ty != SHT_GROUP, i));
+        u.sort_by_key(|&i| (o.sh[i].ty != SHT_GROUP, o.sh[i].name != crate::startup_ro::RELRO_HEAD, i));
     }
     let mut order: Vec<usize> = (0..units.len()).collect();
     order.sort_by_key(|&u| units[u].iter().copied().min());
@@ -394,6 +441,7 @@ fn plan(o: &Obj, roots: &BTreeSet<String>) -> Result<Plan, String> {
     if kept.is_some_and(|k| root_units.contains(&k)) {
         return Err("a start-up root is defined in a kept section".into());
     }
+    check_relro_cluster(o, &units, &unit_of)?;
     let home = kept.or_else(|| root_units.first().copied()).unwrap_or(0);
     let eh = (0..n).find(|&i| roles[i] == Role::EhFrame);
     let property = (0..n).find(|&i| roles[i] == Role::Property);

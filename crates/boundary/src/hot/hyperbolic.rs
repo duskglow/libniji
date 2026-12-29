@@ -90,6 +90,7 @@ pub(crate) fn atanh_nearest(x: f64) -> Option<f64> {
 
 /// The `double` `sinh` (`f = 0`), `cosh` (1) or `tanh` (2) quick phase alone (D-10.70) in the
 /// build chosen at startup: the correctly rounded result, or `None` (tests only).
+// TIER(fast64::sinh_nearest): selftest dispatch for sinh/cosh/tanh Tier-1 quick phase (D-10.70).
 pub(crate) fn hyp_quick(f: u8, x: f64) -> Option<f64> {
     if crate::dispatch::fma() {
         // UNSAFE(hot-kernel) SAFETY: as in `exp_log::exp_nearest`.

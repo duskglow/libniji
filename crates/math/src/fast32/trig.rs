@@ -122,6 +122,7 @@ pub(super) fn trig_core_wide(x: f32) -> Option<(f64, f64)> {
 }
 
 /// 2^-26 ≤ |x| < 2^19, from the bits: one subtraction and one comparison.
+// TIER(trig::sin): bit-range gate 2^-26 <= |x| < 2^19 for Cody-Waite f32 trig reduction.
 #[inline(always)]
 fn in_fast_range(x: f32) -> bool {
     const LO: u32 = 0x3280_0000; // TRIG_MIN = 2^-26 as `float` bits
@@ -131,6 +132,7 @@ fn in_fast_range(x: f32) -> bool {
 }
 
 /// Cody–Waite on the fast range ([`trig_core`]'s proof): (n mod 128, r), or `None` for |r| < 2^-36.
+// TIER(trig::sin): Cody-Waite mod-pi/64 reduction for f32 trig within in_fast_range.
 #[inline(always)]
 fn reduce_fast(xd: f64) -> Option<(usize, f64)> {
     let k = xd * INV_PI64 + SHIFT;

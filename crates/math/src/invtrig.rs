@@ -373,6 +373,7 @@ fn rcp_unit_sse2(dm: f64) -> f64 {
 /// `h = hh + hl` by a mask (`hh` 27 bits, `hl` at most 26), both partial products exact; `hh·rh − p`
 /// is exact (within `2^-26 |p|` of each other on a common grid) and the last sum is the exact,
 /// representable error of `p`. Bit for bit the FMA build's `two_prod_fma(h, rh)`.
+// TIER(dd::two_prod): single-split exact product when rh has at most 26 significant bits.
 #[inline(always)]
 fn prod_short(h: f64, rh: f64) -> Dd {
     let p = h * rh;
@@ -390,6 +391,7 @@ fn index(th: f64) -> (f64, usize) {
 
 /// `c·th` exactly for `c = j/64` (at most 7 significant bits): Dekker's product with the split
 /// of `c` trivial (`c` is its own upper half).
+// TIER(dd::two_prod): single-split exact product when c = j/64 has at most 7 bits.
 #[inline(always)]
 fn prod_small(c: f64, th: f64) -> Dd {
     let (h, l) = dd::split(th);
@@ -433,6 +435,7 @@ macro_rules! kernels {
         /// so `v = (h + tl)·R·(1 + s)`, `s = −g + g^2 (1 − g)(1 + g^2 + g^4)` (the series of
         /// `1/(1 + g) − 1` to `g^7`). Within `2^-63` relative (module comment, "Quick phase").
         $(#[$a])* $(#[$i])*
+        // TIER(trig::atan_dd): division-free Tier-1 quick atan phase via series (D-10.69).
         fn atan_quick(th: f64, tl: f64, tab: &Table, sg: f64) -> Dd {
             let (jf, j) = index(th);
             let c = jf * (1.0 / 64.0);
@@ -456,6 +459,7 @@ macro_rules! kernels {
         /// The quick phase's answer, else today's kernel ([`atan_unit`], tier 2) on the same
         /// reduced argument; `post` maps either sum to the result's magnitude.
         $(#[$a])* $(#[$i])*
+        // TIER(trig::atan_dd): tries atan_quick then cold Tier-2 atan_unit on a rounding miss.
         fn two_tier(th: f64, tl: f64, tab: &Table, sg: f64, sign: u64, post: impl Fn(Dd) -> Dd) -> Option<f64> {
             done(post(atan_quick(th, tl, tab, sg)), sign).or_else(|| done(post(atan_unit(th, tl, tab, sg)), sign))
         }
@@ -468,6 +472,7 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         #[doc(hidden)]
         $(#[$a])* #[inline]
+        // TIER(trig::atan_dd): standalone Tier-1 atan_quick test entry without Tier-2 fallback.
         pub fn atan_quick_only(x: f64) -> Option<f64> {
             let bits = x.to_bits();
             let ab = bits & !SIGN;

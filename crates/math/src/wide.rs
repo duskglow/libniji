@@ -49,7 +49,7 @@ fn est(n: &Num) -> f64 {
     value(n).to_f64()
 }
 
-/// Round an approximation (see [`mp::round`]).
+/// Final IEEE-754 rounding of a 384-bit estimate with overflow/underflow status.
 fn approx<F: Float>(v: Mp, mode: Rounding) -> (F, Status) {
     mp::round::<F>(v, mode)
 }
@@ -198,17 +198,17 @@ fn exp_family_any<F: Float>(k: wide_dd::Kernel, x: F, mode: Rounding) -> Option<
     wide_int_el::eval::<F>(k, &n, mode)
 }
 
-/// [`exp`] in any MXCSR ([`exp_family_any`]).
+/// Integer-tier `e^x` safe under arbitrary caller MXCSR without SSE arithmetic (D-10.140).
 pub fn exp_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
     exp_family_any(wide_dd::Kernel::Exp, x, mode)
 }
 
-/// [`exp2`] in any MXCSR ([`exp_family_any`]).
+/// Integer-tier `2^x` safe under arbitrary caller MXCSR without SSE arithmetic (D-10.140).
 pub fn exp2_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
     exp_family_any(wide_dd::Kernel::Exp2, x, mode)
 }
 
-/// [`exp10`] in any MXCSR ([`exp_family_any`]).
+/// Integer-tier `10^x` safe under arbitrary caller MXCSR without SSE arithmetic (D-10.140).
 pub fn exp10_any_mxcsr<F: Float>(x: F, mode: Rounding) -> Option<(F, Status)> {
     exp_family_any(wide_dd::Kernel::Exp10, x, mode)
 }

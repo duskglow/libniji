@@ -211,6 +211,7 @@ pub fn table_kernel(f: usize, x: f64) -> (Dd, f64) {
 }
 
 /// `f(x)` for `2^-1000 <= x < 2^-5` as `(y, eps)`, or `None` when the logarithm declines.
+// TIER(special::j0): double-double small-argument power series for 2^-1000 <= x < 2^-5.
 pub fn small_kernel(f: usize, x: f64) -> Option<(Dd, f64)> {
     let z = two_prod(x, x);
     let s = |i: usize| dd::horner(z, &t::BESSEL_SMALL[i], 3);

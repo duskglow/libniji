@@ -488,7 +488,7 @@ pub fn gate(root: &Path, base: Option<Base>, t: &Tools) -> Result<Gate, String> 
 }
 
 /// `cargo xtask static` clause `health-sites`: the per-site rules, base-free (every allow has a reason, every library
-/// tier function and memo static its tag or an accepted row). Notes only until `ratchet::ENFORCED` (D-X.233).
+/// tier function and memo static its tag or an accepted row); fails red when `ratchet::ENFORCED` is true (D-X.233).
 pub fn sites_check(root: &Path, t: &Tools) -> Result<(), String> {
     let head = measure_in(Some(root), &collect(root, t), t.strip);
     let (found, _) = findings(&head, &accepted_rows(&read_accepted(root))?, None);

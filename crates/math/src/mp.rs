@@ -318,7 +318,7 @@ impl Mp {
         pack(self.neg, self.exp, &w)
     }
 
-    /// `self · x` for an `f64`.
+    /// Multiply this multi-precision value by a converted `f64` scalar.
     pub fn mul_f64(self, x: f64) -> Mp {
         self.mul(Mp::from_f64(x))
     }
@@ -587,9 +587,9 @@ pub trait Arith: Copy {
     fn pi() -> Self;
     /// Euler's constant `γ`.
     fn euler() -> Self;
-    /// `ln self` for `self > 0`.
+    /// Natural logarithm for a strictly positive multi-precision operand.
     fn ln(self) -> Self;
-    /// Round into `F` in `mode` (see [`round`]).
+    /// Final IEEE-754 conversion into target format `F` with `ERANGE` status (see [`round`]).
     fn round<F: Float>(self, mode: Rounding) -> (F, Status);
 }
 
@@ -768,6 +768,7 @@ pub fn exp(x: Mp) -> Mp {
 }
 
 /// `(sin r, cos r)` for `|r| <= 1` by the Taylor series (terms below 2^-400 of the sums).
+// TIER(mp::sin_cos): direct Taylor series on |r| <= 1 after range reduction.
 pub fn sin_cos_small(r: Mp) -> (Mp, Mp) {
     let r2 = r.sqr().neg();
     let one = Mp::from_i64(1);

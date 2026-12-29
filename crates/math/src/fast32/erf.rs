@@ -44,6 +44,7 @@ const ERFC_MAX: f64 = 9.1875;
 /// erf v for |v| < 1 as v·P(v²), ε ≤ 7u: the fit 3.67u; s = RN(v²) moves P by under
 /// s·|P'/P|·u < 0.4u; Horner in s ∈ [0, 1) with |c_k s^k| falling by over 3 per step from
 /// c_0 = 1.128 (each partial sum within 0.36 of c_k) adds ≤ 1.6u; the product u: 6.67u.
+// TIER(special::erf): odd minimax polynomial v*P(v^2) for f32 erf on |v| < 1.
 #[inline(always)]
 fn erf_small(v: f64) -> f64 {
     let s = v * v;

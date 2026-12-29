@@ -238,6 +238,7 @@ fn decide((yh, yl, sh): (f64, f64, f64), rh: f64) -> Option<f64> {
 /// The quick `sin x` (round to nearest) or `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(trig::sin_nearest): Tier-1 quick sin with Ziv rounding test (D-10.51).
 pub fn sin_quick(x: f64) -> Option<f64> {
     let (n, rh, rl) = reduce(x)?;
     decide(assemble(n, series(rh, rl)), rh)
@@ -246,6 +247,7 @@ pub fn sin_quick(x: f64) -> Option<f64> {
 /// The quick `cos x` (round to nearest) or `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(trig::cos_nearest): Tier-1 quick cos with Ziv rounding test (D-10.51).
 pub fn cos_quick(x: f64) -> Option<f64> {
     let (n, rh, rl) = reduce(x)?;
     decide(assemble(n + 32, series(rh, rl)), rh)
@@ -254,6 +256,7 @@ pub fn cos_quick(x: f64) -> Option<f64> {
 /// The quick `tan x` (round to nearest) or `None` (module doc): both assemblies, one division.
 $(#[$a])*
 $(#[$i])*
+// TIER(trig::tan_nearest): Tier-1 quick tan via one division and Ziv test (D-10.61).
 pub fn tan_quick(x: f64) -> Option<f64> {
     let (n, rh, rl) = reduce(x)?;
     let p = series(rh, rl);
@@ -271,6 +274,7 @@ pub fn tan_quick(x: f64) -> Option<f64> {
 /// The quick `(sin x, cos x)` (round to nearest), both or `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(trig::sincos_nearest): Tier-1 quick (sin, cos) sharing one reduction (D-10.89).
 pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     let (n, rh, rl) = reduce(x)?;
     let p = series(rh, rl);
@@ -449,24 +453,28 @@ pub fn tan_directed<const UP: bool>(x: f64) -> Option<f64> {
 $(#[$a])*
 #[cold]
 #[inline(never)]
+// TIER(trig::sin_nearest): cold Tier-2 DD fallback on sin quick miss.
 fn tier2_sin(x: f64) -> Option<f64> {
     tier::sin_nearest(x)
 }
 $(#[$a])*
 #[cold]
 #[inline(never)]
+// TIER(trig::cos_nearest): cold Tier-2 DD fallback on cos quick miss.
 fn tier2_cos(x: f64) -> Option<f64> {
     tier::cos_nearest(x)
 }
 $(#[$a])*
 #[cold]
 #[inline(never)]
+// TIER(trig::tan_nearest): cold Tier-2 DD fallback on tan quick miss.
 fn tier2_tan(x: f64) -> Option<f64> {
     tier::tan_nearest(x)
 }
 $(#[$a])*
 #[cold]
 #[inline(never)]
+// TIER(trig::sincos_nearest): cold Tier-2 DD fallback on sincos quick miss.
 fn tier2_sincos(x: f64) -> Option<(f64, f64)> {
     tier::sincos_nearest(x)
 }

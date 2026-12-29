@@ -269,6 +269,7 @@ fn trig_abs(xe: i64) -> i64 {
 /// `2^(max(a, 2e − 1) + 1)`. For an exact `v` this is a relative `2^(2e − 1)` on the sine,
 /// where [`trig_abs`]'s absolute `2^(10 − B)` would exceed `|sin v|` itself for a subnormal
 /// operand. `None` above.
+// TIER(mp::sin_cos): Taylor bound for |v| <= 2^(-B/2) keeping relative precision on subnormals.
 fn small_trig(v: Mp, a: i64) -> Option<(Approx, Approx)> {
     let e = v.exp;
     (!v.is_zero() && e <= -(B / 2)).then(|| (Approx::fix(v, a.max(3 * e - 2) + 1), Approx::fix(Mp::from_i64(1), a.max(2 * e - 1) + 1)))
@@ -349,7 +350,7 @@ fn with_re<F: Float>(re: F, st: Status, im: Part, mode: Rounding) -> Res<F> {
     two((re, st), im.round(mode))
 }
 
-/// `k·π/4`, negated if `neg`.
+/// Quarter-turn multiple `k·π/4` with 3-bit relative slack and sign flag for Annex G axes.
 fn pi4(k: u64, neg: bool) -> Part {
     rel(mp::pi().ldexp(-2).mul_u64(k), 3).with_neg(neg)
 }
@@ -1578,7 +1579,7 @@ pub(super) fn cacos<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     }
 }
 
-/// `casinh(x + iy) = −i casin(ix)`.
+/// Complex inverse hyperbolic sine via rotated `asin_parts` with Annex G branch-cut symmetry.
 pub(super) fn casinh<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     derived_for::<F>();
     let (a, b) = (Op::new(x), Op::new(y));
@@ -1716,7 +1717,7 @@ pub(super) fn catanh<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     }
 }
 
-/// `catan(x + iy) = −i catanh(ix)`.
+/// Complex inverse tangent via rotated `atanh_parts` with Annex G branch-cut symmetry.
 pub(super) fn catan<F: Real>(x: F, y: F, mode: Rounding) -> Res<F> {
     derived_for::<F>();
     let (a, b) = (Op::new(x), Op::new(y));

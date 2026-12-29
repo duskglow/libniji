@@ -142,6 +142,7 @@ fn as_f64<F: Float>(x: F) -> f64 {
 
 /// The fast tier's `double` result as `F` (`F::PREC == 53` only), counted for the fallback-rate
 /// tests (`crate::stats`).
+// TIER(special::erf_accurate): converts f64 fast-tier result to generic F and logs hit rate.
 fn from_fast<F: Float>(name: &'static str, r: Option<(f64, Status)>) -> Option<(F, Status)> {
     crate::stats::record(name, r.is_some());
     r.map(|(v, st)| (F::from_bits(u128::from(v.to_bits())), st))
@@ -814,7 +815,7 @@ fn miller(n: u64, a: &Arg, j0: Mp, j1: Mp, mp_max: u64) -> Mp {
                 at_n = cur;
             }
         }
-        // cur = b_0, above = b_1.
+        // Normalize backward recurrence against the larger of J0(x) and J1(x) to avoid cancellation.
         return if use_j0 { at_n.mul(j0).div(cur) } else { at_n.mul(j1).div(above) };
     }
     let tx = dd::Dd::from(2.0).div(mp_to_dd(a.v));

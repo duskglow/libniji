@@ -67,6 +67,7 @@ fn sqrt_pair(th: f64, tl: f64, sqrt: impl Fn(f64) -> f64) -> (f64, f64) {
 /// `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(hyper::acosh): Tier-1 quick acosh via pair-log and Ziv rounding test (D-10.65).
 pub fn acosh_quick(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
     if !(x > 1.0 && x < HUGE) {
         return if x == 1.0 { Some(0.0) } else { None };
@@ -97,6 +98,7 @@ pub fn acosh_quick(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
 /// `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(hyper::asinh): Tier-1 quick asinh via pair-log and Ziv rounding test (D-10.65).
 pub fn asinh_quick(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
     let a = f64::from_bits(x.to_bits() & !SIGN);
     if !(TINY..HUGE).contains(&a) {
@@ -127,6 +129,7 @@ pub fn asinh_quick(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
 /// `None` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(hyper::atanh): Tier-1 quick atanh via pair-log1p and Ziv rounding test (D-10.65).
 pub fn atanh_quick(x: f64) -> Option<f64> {
     let a = f64::from_bits(x.to_bits() & !SIGN);
     if !(TINY..1.0).contains(&a) {

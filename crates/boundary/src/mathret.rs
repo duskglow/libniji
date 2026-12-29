@@ -1396,6 +1396,7 @@ pub fn cplx2_in_place<C: CPart>(
 /// [`cplx2_in_place`]'s fallback after an attempt: MXCSR back to `saved`, then [`cplx2`].
 #[cold]
 #[inline(never)]
+// TIER(mathret::cplx2_in_place): cold MXCSR-restore and full cplx2 fallback after in-place refusal.
 fn cplx2_in_place_cold<C: CPart>(
     z: Complex<C>,
     w: Complex<C>,

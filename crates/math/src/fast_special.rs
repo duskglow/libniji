@@ -233,6 +233,7 @@ fn slot(x: f64, base: u64) -> (usize, f64) {
 /// small parts summed first and `zh²·R` last), then `x·S`.
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erf_accurate): DD series x*S(x^2) for 2^-55 <= x < 2^-5.
 fn erf_small(x: f64) -> Dd {
     let q = |k: usize| f64::from_bits(t::ERF_SMALL[k]);
     let z = $prod(x, x);
@@ -260,6 +261,7 @@ fn erf_table_dd(x: f64) -> (Dd, f64) {
 /// `erf x` for `2^-55 <= x < 2^-5` as `(y, eps)`: `|erf x − y| <= eps` (module doc).
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erf_accurate): erf_small paired with its proved relative error bound.
 fn erf_small_dd(x: f64) -> (Dd, f64) {
     let y = erf_small(x);
     (y, dd::abs(y.hi) * (f64::from_bits(t::ERF_SMALL_EPS) + E104))
@@ -404,6 +406,7 @@ pub fn erfc_nearest(x: f64) -> Option<f64> {
 /// doc, "Quick phase"; the order is the bound's).
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erf_accurate): Tier-1 quick erf Taylor evaluation on 2^-5 <= x < 6.
 fn erf_quick_dd(x: f64) -> Dd {
     let (i, c) = slot(x, 0x3fa0);
     let row = &t::ERF_T[i];
@@ -457,6 +460,7 @@ fn erfc_table_near(x: f64, ax: f64) -> Option<f64> {
 /// test refuses (module doc, "Quick phase").
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erf_accurate): Tier-1 quick erf to nearest with Ziv rounding test.
 fn erf_quick_near(x: f64) -> Option<f64> {
     fast64::near(erf_quick_dd(x), C_ERF_Q, 0)
 }
@@ -465,6 +469,7 @@ fn erf_quick_near(x: f64) -> Option<f64> {
 /// `None` when its rounding test refuses.
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erfc_accurate): Tier-1 quick erfc = 1 +- erf|x| on (-6, 1).
 fn erfc_quick_near(x: f64, ax: f64) -> Option<f64> {
     let y = erf_quick_dd(ax);
     let (y, c) = if x < 0.0 { (y, C_ERF_Q) } else { (y.neg(), C_ERFC_Q_LOW) };
@@ -480,6 +485,7 @@ fn erfc_quick_near(x: f64, ax: f64) -> Option<f64> {
 /// As [`erf_nearest`].
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erf_accurate): standalone Tier-1 quick erf entry for tests and benching.
 pub fn erf_quick(x: f64) -> Option<f64> {
     let ax = dd::abs(x);
     if !(SMALL..ERF_ONE).contains(&ax) {
@@ -497,6 +503,7 @@ pub fn erf_quick(x: f64) -> Option<f64> {
 /// As [`erf_nearest`].
 $(#[$a])*
 $(#[$i])*
+// TIER(special::erfc_accurate): standalone Tier-1 quick erfc entry for tests and benching.
 pub fn erfc_quick(x: f64) -> Option<f64> {
     let ax = dd::abs(x);
     if !(SMALL..ERF_ONE).contains(&ax) || x >= 1.0 {
@@ -512,6 +519,7 @@ pub fn erfc_quick(x: f64) -> Option<f64> {
 /// build's typical erf one extra register copy per call).
 #[cold]
 #[inline(never)]
+// TIER(special::erf_accurate): out-of-line |x| < 2^-55 path keeping erf_nearest registers free.
 fn erf_linear_cold(x: f64, ax: f64) -> f64 {
     erf_linear_int(x, ax)
 }

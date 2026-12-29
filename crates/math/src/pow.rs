@@ -46,7 +46,7 @@ fn odd_part(x: f64) -> (u64, i32) {
     (u64::try_from(n.sig >> tz).unwrap_or(u64::MAX), n.exp + i32::try_from(tz).unwrap_or(0))
 }
 
-/// Round an exact `odd · 2^e` with a sign.
+/// IEEE-754 rounding of a signed dyadic integer with clamped exponent and `ERANGE` status.
 fn exact_int<F: Small>(neg: bool, odd: u128, e: i64, mode: Rounding) -> (F, Status) {
     let e = i32::try_from(e.clamp(-100_000, 100_000)).unwrap_or(0);
     let (v, flags) = float::round::<F>(Exact { neg, sig: odd, exp: e, sticky: false }, mode);

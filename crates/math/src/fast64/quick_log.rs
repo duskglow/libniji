@@ -368,6 +368,7 @@ fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64) {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log_nearest): Tier-1 quick ln kernel returning (zh, zl) (D-10.60).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn log_quick_parts(x: f64) -> Option<(f64, f64)> {
     let ix = x.to_bits();
@@ -383,6 +384,7 @@ pub fn log_quick_parts(x: f64) -> Option<(f64, f64)> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log_nearest): Tier-1 quick ln rounded to nearest with Ziv test (D-10.60).
 pub fn log_quick(x: f64) -> Option<f64> {
     let (zh, zl) = log_quick_parts(x)?;
     if zh + zl * C == zh { Some(zh) } else { None }
@@ -451,6 +453,7 @@ pub fn log1p_pair_parts(yh: f64, yl: f64) -> (f64, f64) {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log2_nearest): Tier-1 quick log2 kernel returning (zh, zl) (D-10.66).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)> {
     let (zh, zl) = log_quick_parts(x)?;
@@ -461,6 +464,7 @@ pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log2_nearest): Tier-1 quick log2 rounded to nearest with Ziv test (D-10.66).
 pub fn log2_quick(x: f64) -> Option<f64> {
     let (zh, zl) = log2_quick_parts(x)?;
     if zh + zl * C == zh { Some(zh) } else { None }
@@ -516,6 +520,7 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log10_nearest): Tier-1 quick log10 kernel returning (zh, zl) (D-10.66).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)> {
     let (zh, zl) = log_quick_parts(x)?;
@@ -526,6 +531,7 @@ pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log10_nearest): Tier-1 quick log10 rounded to nearest with Ziv test (D-10.66).
 pub fn log10_quick(x: f64) -> Option<f64> {
     let (zh, zl) = log10_quick_parts(x)?;
     if zh + zl * C == zh { Some(zh) } else { None }
@@ -559,6 +565,7 @@ pub fn log10_tiered(x: f64) -> Option<f64> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log1p_nearest): Tier-1 quick log1p kernel returning (zh, zl) (D-10.66).
 #[doc(hidden)] // public for the boundary's FMA-build tests only
 pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)> {
     let ax = x.to_bits() & !SIGN;
@@ -587,6 +594,7 @@ pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)> {
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log1p_nearest): Tier-1 quick log1p rounded to nearest with Ziv test (D-10.66).
 pub fn log1p_quick(x: f64) -> Option<f64> {
     let (zh, zl) = log1p_quick_parts(x)?;
     if zh + zl * C == zh { Some(zh) } else { None }
@@ -622,6 +630,7 @@ pub const C_PAIR: f64 = f64::from_bits(0x3ff0_0804_0201_0081);
 /// the quick phase keeps its registers: about 0.1% of calls reach it.
 #[cold]
 #[inline(never)]
+// TIER(fast64::log_nearest): cold SSE2 Tier-2 DD fallback on log quick miss.
 fn tier2(x: f64) -> Option<f64> {
     super::log_nearest(x)
 }
@@ -629,6 +638,7 @@ fn tier2(x: f64) -> Option<f64> {
 /// Tier 2 of [`log2_tiered`] (SSE2 build), out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::log2_nearest): cold SSE2 Tier-2 DD fallback on log2 quick miss.
 fn tier2_log2(x: f64) -> Option<f64> {
     super::log2_nearest(x)
 }
@@ -636,6 +646,7 @@ fn tier2_log2(x: f64) -> Option<f64> {
 /// Tier 2 of [`log10_tiered`] (SSE2 build), out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::log10_nearest): cold SSE2 Tier-2 DD fallback on log10 quick miss.
 fn tier2_log10(x: f64) -> Option<f64> {
     super::log10_nearest(x)
 }
@@ -643,6 +654,7 @@ fn tier2_log10(x: f64) -> Option<f64> {
 /// Tier 2 of [`log1p_tiered`] (SSE2 build), out of line and cold.
 #[cold]
 #[inline(never)]
+// TIER(fast64::log1p_nearest): cold SSE2 Tier-2 DD fallback on log1p quick miss.
 fn tier2_log1p(x: f64) -> Option<f64> {
     super::log1p_nearest(x)
 }
@@ -693,6 +705,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::log_nearest): cold FMA Tier-2 DD fallback on log quick miss.
     fn tier2(x: f64) -> Option<f64> {
         crate::fast64::fused::log_nearest(x)
     }
@@ -721,6 +734,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::log2_nearest): cold FMA Tier-2 DD fallback on log2 quick miss.
     fn tier2_log2(x: f64) -> Option<f64> {
         crate::fast64::fused::log2_nearest(x)
     }
@@ -729,6 +743,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::log10_nearest): cold FMA Tier-2 DD fallback on log10 quick miss.
     fn tier2_log10(x: f64) -> Option<f64> {
         crate::fast64::fused::log10_nearest(x)
     }
@@ -737,6 +752,7 @@ pub mod fused {
     #[target_feature(enable = "fma")]
     #[cold]
     #[inline(never)]
+    // TIER(fast64::fused::log1p_nearest): cold FMA Tier-2 DD fallback on log1p quick miss.
     fn tier2_log1p(x: f64) -> Option<f64> {
         crate::fast64::fused::log1p_nearest(x)
     }

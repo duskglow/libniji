@@ -55,6 +55,7 @@ trig_directed! {
 /// The `double` sin, cos, tan quick phase alone (D-10.51, D-10.61) in its
 /// build chosen at startup (as [`exp_nearest`](super::exp_nearest)): `which` 0 sin, 1 cos,
 /// otherwise tan; the correctly rounded result or `None` when the rounding test fails (tests).
+// TIER(trig::sin): selftest dispatch for sin/cos/tan Tier-1 quick phase (D-10.51, D-10.61).
 #[cfg(feature = "selftest")]
 pub(crate) fn trig_quick(which: u8, x: f64) -> Option<f64> {
     use niji_math::trig::quick::{fused, plain};
@@ -78,6 +79,7 @@ pub(crate) fn trig_quick(which: u8, x: f64) -> Option<f64> {
 }
 
 /// The `double` `sincos` quick phase alone in its build chosen at startup (tests).
+// TIER(trig::sincos): selftest entry dispatching sincos Tier-1 quick phase (SSE2/FMA).
 #[cfg(feature = "selftest")]
 pub(crate) fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     if crate::dispatch::fma() {

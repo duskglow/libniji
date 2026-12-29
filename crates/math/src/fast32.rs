@@ -189,7 +189,7 @@ const INV_M: f64 = f64::from_bits(0x407a934f0979a371); // RN(128 log2(10))
 const LN2: f64 = f64::from_bits(0x3fe62e42fefa39ef); // RN(ln 2)
 const INV_LN2: f64 = f64::from_bits(0x3ff71547652b82fe); // RN(1 / ln 2)
 const INV_LN10: f64 = f64::from_bits(0x3fdbcb7b1526e50e); // RN(1 / ln 10)
-/// RN(2^(j/128)), j = 0..128 (1 KiB).
+/// Correctly rounded 2^(j/128) lookup table for j = 0..128 (1 KiB, shared by f32 exp kernels).
 const EXP2_TAB: [f64; 128] = [
     f64::from_bits(0x3ff0000000000000), f64::from_bits(0x3ff0163da9fb3335), f64::from_bits(0x3ff02c9a3e778061),
     f64::from_bits(0x3ff04315e86e7f85), f64::from_bits(0x3ff059b0d3158574), f64::from_bits(0x3ff0706b29ddf6de),
@@ -514,12 +514,14 @@ nearest_fn!(atanh_nearest, Fast::Atanh);
 /// `expf` in the caller's rounding direction and MXCSR, which it does not read, by one `double`
 /// evaluation and one conversion (D-10.63), or `None` for the envelope. Where
 /// it answers it raises exactly inexact (proof at [`exp_onepass`]).
+// TIER(exp_log::exp): single-pass f64 expf kernel valid in any MXCSR rounding mode (D-10.63).
 #[inline]
 pub fn exp_onepass_any(x: f32) -> Option<f32> {
     exp_onepass(x, INV_L, 0x42ae_a8f6) // |x| < 87.33
 }
 
 /// `exp2f` as [`exp_onepass_any`].
+// TIER(exp_log::exp2): single-pass f64 exp2f kernel valid in any MXCSR rounding mode (D-10.63).
 #[inline]
 pub fn exp2_onepass_any(x: f32) -> Option<f32> {
     exp_onepass(x, 128.0, 0x42fc_0000) // |x| < 126
@@ -529,6 +531,7 @@ pub fn exp2_onepass_any(x: f32) -> Option<f32> {
 /// evaluation and one conversion (D-10.78), or `None` for the envelope. Where it
 /// answers it raises inexact for an inexact result and nothing otherwise (proof at
 /// [`pow_onepass`]).
+// TIER(pow::pow): single-pass f64 powf kernel valid in any MXCSR rounding mode (D-10.78).
 #[inline]
 pub fn pow_onepass_any(x: f32, y: f32) -> Option<f32> {
     pow_onepass(x, y)
@@ -541,6 +544,7 @@ pub fn pow_onepass_any(x: f32, y: f32) -> Option<f32> {
 /// by one compare: d = bits(x) - bits(1) rotated right by 20 is ≤ 0x1a exactly when d's low 20
 /// bits are clear (any set bit lands at 2^12 or above) and d ≤ bits(10) - bits(1) = 0x1a·2^20 (x
 /// below 1 wraps d above). Two separate tests compiled branchless, 5 instructions more (D-10.72).
+// TIER(exp_log::exp10): single-pass f64 exp10f kernel refusing exact powers of 10 (D-10.72).
 #[inline]
 pub fn exp10_onepass_any(x: f32) -> Option<f32> {
     if x.to_bits().wrapping_sub(0x3f80_0000).rotate_right(20) <= (0x4120_0000 - 0x3f80_0000) >> 20 {
@@ -550,18 +554,21 @@ pub fn exp10_onepass_any(x: f32) -> Option<f32> {
 }
 
 /// `logf` in the caller's rounding direction and MXCSR, unread (D-10.72; proof at [`log_onepass`]).
+// TIER(exp_log::log): single-pass f64 logf kernel valid in any MXCSR rounding mode (D-10.72).
 #[inline]
 pub fn log_onepass_any(x: f32) -> Option<f32> {
     log_onepass::<0>(x)
 }
 
 /// `log2f` as [`log_onepass_any`].
+// TIER(exp_log::log2): single-pass f64 log2f kernel valid in any MXCSR rounding mode (D-10.72).
 #[inline]
 pub fn log2_onepass_any(x: f32) -> Option<f32> {
     log_onepass::<1>(x)
 }
 
 /// `log10f` as [`log_onepass_any`].
+// TIER(exp_log::log10): single-pass f64 log10f kernel valid in any MXCSR rounding mode (D-10.72).
 #[inline]
 pub fn log10_onepass_any(x: f32) -> Option<f32> {
     log_onepass::<2>(x)

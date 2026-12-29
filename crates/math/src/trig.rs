@@ -146,6 +146,7 @@ fn trig_special<F: Small>(x: F, zero: Option<f64>) -> Option<(F, Status)> {
 }
 
 /// A `double` result of the fast path ([`fast`]) as `F` (only called when `F` is `f64`).
+// TIER(trig::sin_cos): narrows f64 fast-tier result back into generic Small format F.
 fn from_fast<F: Small>((v, st): (f64, Status)) -> (F, Status) {
     (F::from_bits(u128::from(v.to_bits())), st)
 }
@@ -473,6 +474,7 @@ fn nearest(y: Dd, sh: f64, rh: f64, c: f64) -> Option<f64> {
 /// The in-place `sin`, `tan` (`c` = `S3`, `T3`) of `x` with `|x|` bits `ix` below `2^-30`:
 /// `x + x²·(x·c)`, which rounds to `x` raising inexact only; `None` below `2^-339` (a product would
 /// be subnormal), for a subnormal and for every `|x| >= 2^-30` it is called with.
+// TIER(trig::sin_cos): in-place sin/tan for 2^-339 <= |x| < 2^-30 raising inexact only.
 #[inline(always)]
 fn small(x: f64, ix: u64, c: f64) -> Option<f64> {
     if (SMALL_BITS..TINY_BITS).contains(&ix) { Some(x + x * x * (x * c)) } else { None }
@@ -480,6 +482,7 @@ fn small(x: f64, ix: u64, c: f64) -> Option<f64> {
 
 /// The in-place `cos` for `|x|` bits `ix` below `2^-30`: `1 − |x|·2^-30` (exact product), which
 /// rounds to 1 raising inexact only; `None` as for [`small`].
+// TIER(trig::sin_cos): in-place cos for 2^-339 <= |x| < 2^-30 returning 1 - |x|*2^-30.
 #[inline(always)]
 fn small_cos(x: f64, ix: u64) -> Option<f64> {
     if (SMALL_BITS..TINY_BITS).contains(&ix) { Some(1.0 - dd::abs(x) * TINY) } else { None }

@@ -223,6 +223,7 @@ fn atan_poly(u: u128, u1: u64) -> u128 {
 
 /// `atan|r|·2^(127 + kr)` for `|r| = rm·2^(-128-kr)`, `rm` in `[2^127, 2^128)`, `kr >= 7`.
 /// Inlined: one of its sites runs per call, and the call cost atanl its register saves.
+// TIER(wide::atan): 128-bit integer polynomial for reduced |r| <= 2^-7 in x87 atan.
 #[inline(always)]
 fn atan_small(rm: u128, kr: i32) -> u128 {
     let u = mulhi(rm, rm).checked_shr((2 * kr - 14) as u32).unwrap_or(0); // r², units 2^-142
@@ -282,7 +283,7 @@ fn atan_le_in(y: Val, x: Val, ix: impl FnOnce() -> f64) -> Val {
     norm(a, 128)
 }
 
-/// `atan2(y, x)` for positive `y`, `x`: in `(0, π/2)`.
+/// First-quadrant arc tangent in `(0, π/2)`, folding `y > x` via `π/2 − atan(x/y)`.
 fn atan2_pos(y: Val, x: Val) -> Val {
     if (y.e, y.m) <= (x.e, x.m) { atan_le(y, x, inv_top(x)) } else { sub_from(PIO2, atan_le(x, y, inv_top(y))) }
 }
