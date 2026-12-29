@@ -50,17 +50,27 @@
 
 #![allow(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)] // exponent fields and format conversions of checked range
 
-use super::{t, Part, COS_DD, HALF_PI, MID_EPS, PROD, SIN_DD, TWO_OVER_PI, X_MAX, X_MIN, Y_MAX, Y_MIN};
+use super::{
+    t, Part, COS_DD, HALF_PI, L1P_REL, LOG_EXTRA, MID_EPS, NEAR_HI, NEAR_LO, PROD, SIN_DD, TWO_OVER_PI, WIDEN,
+    W_ERR, X_MAX, X_MIN, Y_MAX, Y_MIN,
+};
 use crate::dd::{self, Dd};
+use crate::fast32;
 use crate::fast64;
 use crate::float::Float;
 use crate::status::{Flags, Rounding, Status};
-use crate::trig::{self, kernel};
+use crate::trig;
 
 /// `2^-102`: the products' and the sum's relative bound (proved `2^-103.3`).
 const DD_REL: f64 = f64::from_bits(0x3990_0000_0000_0000);
-/// `2^-96`: `E.lo` folded into the exponential's reduced argument.
-const EXP_FOLD: f64 = f64::from_bits(0x39f0_0000_0000_0000);
+/// `2^-61`: `exp_quick_parts(e.hi)` + `vh·e.lo` relative bound (proved `0.72·2^-61`).
+const EXP_Q_REL: f64 = f64::from_bits(0x3c20_0000_0000_0000);
+/// `2^-62`: `atan2_abs_quick` relative bound (proved `2^-64`).
+const ARG_Q_REL: f64 = f64::from_bits(0x3c10_0000_0000_0000);
+/// `2^-88`: `trig::quick::plain::sincos_parts_dd` absolute reduction error floor.
+const TRIG_Q_ABS: f64 = f64::from_bits(0x3a70_0000_0000_0000);
+/// `2^-53`: unit roundoff of `double` for [`cpowf_quick`]'s error propagation.
+const U53: f64 = f64::from_bits(0x3ca0_0000_0000_0000);
 /// `2^-30`: the largest argument error the second-order terms allow.
 const ARG_MAX: f64 = f64::from_bits(0x3e10_0000_0000_0000);
 /// `1 + 2^-29`.
@@ -79,6 +89,15 @@ const LI_REL: f64 = (crate::trig::ATAN_DD_REL + 10.01 * U2) * W49;
 const W_LO: f64 = f64::from_bits(0x3c30_0000_0000_0000);
 const W_HI: f64 = 1_048_576.0;
 
+/// `a · b` as a double-double reusing pre-split `(ah, al)` and `(bh, bl)` (saves 4 splits in
+/// [`exponent`]).
+#[inline(always)]
+fn mul_presplit(a: Dd, ah: f64, al: f64, b: f64, bh: f64, bl: f64) -> Dd {
+    let p = a.hi * b;
+    let pe = (((ah * bh - p) + ah * bl) + al * bh) + al * bl;
+    dd::fast_two_sum(p, pe + a.lo * b)
+}
+
 /// `E`, `Φ` and their absolute bounds from `L` and `w`, or `None` when an error exceeds
 /// [`ARG_MAX`] or `w` is out of range.
 #[inline(always)]
@@ -89,8 +108,10 @@ fn exponent(lr: (Dd, f64), li: (Dd, f64), c: f64, d: f64) -> Option<(Dd, Dd, f64
     }
     let ((r, er), (i, ei)) = (lr, li);
     let (ac, ad, ar, ai) = (dd::abs(c), dd::abs(d), dd::abs(r.hi), dd::abs(i.hi));
-    let e = r.mul_f64(c).sub(i.mul_f64(d));
-    let f = r.mul_f64(d).add(i.mul_f64(c));
+    let ((rh, rl), (ih, il)) = (dd::split(r.hi), dd::split(i.hi));
+    let ((ch, cl), (dh, dl)) = (dd::split(c), dd::split(d));
+    let e = mul_presplit(r, rh, rl, c, ch, cl).sub(mul_presplit(i, ih, il, d, dh, dl));
+    let f = mul_presplit(r, rh, rl, d, dh, dl).add(mul_presplit(i, ih, il, c, ch, cl));
     let ee = ac * er + ad * ei + DD_REL * (ac * ar + ad * ai);
     let ef = ad * er + ac * ei + DD_REL * (ad * ar + ac * ai);
     if !(ee <= ARG_MAX && ef <= ARG_MAX) || !(X_MIN..=X_MAX).contains(&dd::abs(e.hi)) || !(Y_MIN..Y_MAX).contains(&dd::abs(f.hi)) {
@@ -99,29 +120,59 @@ fn exponent(lr: (Dd, f64), li: (Dd, f64), c: f64, d: f64) -> Option<(Dd, Dd, f64
     Some((e, f, ee, ef))
 }
 
+/// Tier-1 quick `clog(x + iy)` for [`parts`]: `atan2_abs_quick` (`2^-62`) and `log_quick_parts`
+/// (`2^-64`) / `log1p_quick_parts` (`2^-63`).
+// TIER(complex::cpow_route): Tier-1 quick clog for cpow; cbench_libm cpow
+#[inline(always)]
+fn clog_parts_quick(x: f64, y: f64) -> Option<[(Dd, f64); 2]> {
+    let (ax, ay) = super::window(x, y)?;
+    let th = crate::invtrig::atan2_abs_quick(y, x)?;
+    let arg = (if y < 0.0 { th.neg() } else { th }, ARG_Q_REL * dd::abs(th.hi));
+    let (a, b) = if ax >= ay { (ax, ay) } else { (ay, ax) };
+    let (pa, pb) = (dd::two_prod(a, a), dd::two_prod(b, b));
+    let (z, eps) = if (NEAR_LO..NEAR_HI).contains(&(pa.hi + pb.hi)) {
+        let d = a - 1.0;
+        let e = dd::two_sum(a, 1.0);
+        let dp = dd::two_prod(d, e.hi);
+        let h = dd::two_sum(dp.hi, pb.hi);
+        let w = dd::two_sum(h.hi, ((h.lo + dp.lo) + pb.lo) + d * e.lo);
+        let (zh, zl) = fast64::quick_log::log1p_quick_parts(w.hi)?;
+        let z = dd::fast_two_sum(zh, zl + w.lo / (1.0 + w.hi));
+        (z, L1P_REL * dd::abs(zh) + W_ERR * (dd::abs(dp.hi) + pb.hi))
+    } else {
+        let s = dd::two_sum(pa.hi, pb.hi);
+        let s = dd::fast_two_sum(s.hi, s.lo + (pa.lo + pb.lo));
+        let (lh, ll) = fast64::quick_log::log_quick_parts(s.hi)?;
+        let z = dd::fast_two_sum(lh, ll + s.lo / s.hi);
+        (z, fast64::quick_log::RHO * dd::abs(lh) + LOG_EXTRA * (1.0 + dd::abs(lh)))
+    };
+    Some([(z.scale(0.5), 0.5 * eps * WIDEN), arg])
+}
+
 /// The quick tier's parts unscaled with their bounds, `[(Re, eps), (Im, eps)]`, and the scale.
 #[inline(always)]
 fn parts(x: f64, y: f64, c: f64, d: f64) -> Option<([(Dd, f64); 2], i32)> {
-    let [lr, li] = super::clog_parts(x, y)?;
+    let [lr, li] = clog_parts_quick(x, y)?;
     if dd::abs(lr.0.hi) < W_LO || dd::abs(li.0.hi) < W_LO {
         return None;
     }
     let (e, f, ee, ef) = exponent(lr, li, c, d)?;
-    let kf = dd::nearest_int(e.hi * f64::from_bits(t::SCALES[0]));
-    let (v, m, tail) = fast64::exp_kernel(fast64::reduce_pow(e, kf), dd::to_i32(kf))?;
-    let ev = fast64::exp_eps(v, tail);
-    let (n, r) = kernel::reduce(f.hi);
-    let s = dd::two_sum(r.hi, f.lo);
-    let p = kernel::poly(dd::two_sum(s.hi, s.lo + r.lo));
-    let (sn, ss) = kernel::assemble(n, p);
-    let (cs, cc) = kernel::assemble(n + 32, p);
+    let (vh, vl, sc) = fast64::quick::exp_quick_parts(e.hi)?;
+    let v = dd::fast_two_sum(vh, vl + vh * e.lo);
+    let m = ((sc.to_bits() >> 52) & 0x7ff) as i32 - 1023;
+    let ((sh, sl), (ch, cl)) = trig::quick::plain::sincos_parts_dd(f.hi, f.lo)?;
     let a = dd::abs(v.hi);
-    let ee = ee + EXP_FOLD;
-    let part = |u: Dd, et: f64| {
-        let b = dd::abs(u.hi);
-        (v.mul(u), ((ev + a * ee) * b + a * (et + ef) + PROD * a * b) * W30)
+    let ev = a * EXP_Q_REL;
+    let (vhi, vlo) = dd::split(v.hi);
+    let part = |uh: f64, ul: f64| {
+        let (b, (uhh, uhl)) = (dd::abs(uh), dd::split(uh));
+        let p = v.hi * uh;
+        let pe = (((vhi * uhh - p) + vhi * uhl) + vlo * uhh) + vlo * uhl;
+        let q = dd::fast_two_sum(p, pe + (v.hi * ul + v.lo * uh));
+        let et = b * trig::quick::RHO + TRIG_Q_ABS;
+        (q, ((ev + a * ee) * b + a * (et + ef) + PROD * a * b) * W30)
     };
-    Some(([part(cs, trig::eps(cc, cs)), part(sn, trig::eps(ss, sn))], m))
+    Some(([part(ch, cl), part(sh, sl)], m))
 }
 
 /// `P·2^m` in `mode` when `P ± eps` holds no `double` and no midpoint, else `None`.
@@ -226,8 +277,55 @@ fn round32(p: Dd, eps: f64, m: i32, mode: Rounding) -> Option<f32> {
 /// `2^-49`: [`round32`]'s margin.
 const SLACK_32: f64 = f64::from_bits(0x3ce0_0000_0000_0000);
 
-/// `cpowf` by the quick tier's parts and [`round32`], both parts or `None`.
+/// Plain-`f64` first tier for `cpowf` (53-bit intermediates for 24-bit `float` output):
+/// `fast32::clog_core` + `fast32::exp_z` + `fast32::trig_core_f64` with per-part error bounds.
+// TIER(complex::cpow_route): plain-f64 first tier for cpowf; cbench_libm cpowf
+#[inline(always)]
+fn cpowf_quick(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, f32), Status)> {
+    let ok = |v: f32| v == 0.0 || (v.is_normal() && v.abs() <= 1_048_576.0);
+    if !ok(c) || !ok(d) || (c == 0.0 && d == 0.0) {
+        return None;
+    }
+    let (lr, li) = fast32::clog_core(x, y)?;
+    let (cd, dd_v) = (f64::from(c), f64::from(d));
+    let (ac, ad) = (dd::abs(cd), dd::abs(dd_v));
+    let (e, phi) = (cd * lr - dd_v * li, dd_v * lr + cd * li);
+    if !(-88.0..88.0).contains(&e) {
+        return None;
+    }
+    let (er, ei) = (8.0 * U53 * dd::abs(lr), 12.0 * U53 * dd::abs(li));
+    let ee = ac * er + ad * ei + 2.0 * U53 * (ac * dd::abs(lr) + ad * dd::abs(li));
+    let ep = ad * er + ac * ei + 2.0 * U53 * (ad * dd::abs(lr) + ac * dd::abs(li));
+    if !(ee <= 1.490_116_119_384_765_6e-8 && ep <= 1.490_116_119_384_765_6e-8) {
+        return None;
+    }
+    let ev = fast32::exp_z(e * fast32::INV_L);
+    let (s, c_phi) = fast32::trig_core_f64(phi)?;
+    let (re, im) = (ev * c_phi, ev * s);
+    let e_rel = 280.0 * U53 + ee;
+    let t_abs = 26.0 * U53 + ep;
+    let finish = |v: f64, tv: f64| -> Option<f32> {
+        let av = dd::abs(v);
+        if !(f64::from(f32::MIN_POSITIVE)..=f64::from(f32::MAX)).contains(&av) {
+            return None;
+        }
+        let err = (ev * e_rel * dd::abs(tv) + ev * t_abs + U53 * av) * 1.02;
+        let inv_ulp = f64::from_bits(0x8320_0000_0000_0000u64.wrapping_sub(av.to_bits() & 0x7ff0_0000_0000_0000));
+        let ulps = err * inv_ulp;
+        if !(0.0..67_108_864.0).contains(&ulps) {
+            return None;
+        }
+        // RANGE: ulps is finite and in [0, 2^26) (checked above).
+        fast32::round(v, ulps as u64 + 2, mode)
+    };
+    Some(((finish(re, c_phi)?, finish(im, s)?), Status::flags(Flags::INEXACT)))
+}
+
+/// `cpowf` by the plain-`f64` tier, falling back to the `Dd` quick tier on a miss.
 pub fn cpowf(x: f32, y: f32, c: f32, d: f32, mode: Rounding) -> Option<((f32, f32), Status)> {
+    if let Some(r) = cpowf_quick(x, y, c, d, mode) {
+        return Some(r);
+    }
     let ([(re, er), (im, ei)], m) = parts(x.into(), y.into(), c.into(), d.into())?;
     Some(((round32(re, er, m, mode)?, round32(im, ei, m, mode)?), Status::flags(Flags::INEXACT)))
 }

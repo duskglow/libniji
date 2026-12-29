@@ -277,6 +277,46 @@ pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     Some((decide(assemble(n, p), rh)?, decide(assemble(n + 32, p), rh)?))
 }
 
+/// Unrounded `((sin x hi, lo), (cos x hi, lo))` within [`RHO`] relative for `cexp`'s quick tier.
+$(#[$a])*
+$(#[$i])*
+pub(crate) fn sincos_parts(x: f64) -> Option<((f64, f64), (f64, f64))> {
+    let (n, rh, rl) = reduce(x)?;
+    let p = series(rh, rl);
+    let (sh, sl, ss) = assemble(n, p);
+    let (ch, cl, cs) = assemble(n + 32, p);
+    if (ss == 0.0 || cs == 0.0) && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    Some(((sh, sl), (ch, cl)))
+}
+
+/// Unrounded `((sin(fh+fl)), (cos(fh+fl)))` for `2^-26 <= |fh| < 2^20`, `|fl| <= 0.5 ulp(fh)`,
+/// within `RHO·|head| + 2^-88` absolute, for `cpow`'s quick tier.
+$(#[$a])*
+$(#[$i])*
+#[allow(dead_code)] // cpow's plain tier calls the baseline build; the FMA copy is unused
+pub(crate) fn sincos_parts_dd(fh: f64, fl: f64) -> Option<((f64, f64), (f64, f64))> {
+    let ix = fh.to_bits() & ABS;
+    if ix.wrapping_sub(LO_BITS) >= SPAN {
+        return None;
+    }
+    let tt = $ma(fh, SCALE_PI, SHIFT);
+    let kd = tt - SHIFT;
+    #[allow(clippy::as_conversions, clippy::cast_possible_truncation)] // the low 7 bits
+    let n = (tt.to_bits() & 127) as usize;
+    let t1 = $ma(kd, NP1, fh);
+    let s = crate::dd::two_sum(t1, -(kd * P2));
+    let rl1 = $ma(kd, NP3, s.lo);
+    let rh1 = s.hi + rl1;
+    let rl2 = rl1 - (rh1 - s.hi);
+    let r = crate::dd::two_sum(rh1, fl);
+    let p = series(r.hi, r.lo + rl2);
+    let (sh, sl, _) = assemble(n, p);
+    let (ch, cl, _) = assemble(n + 32, p);
+    Some(((sh, sl), (ch, cl)))
+}
+
 /// `sin`'s in-place fast path (D-10.51): the quick phase, then on a miss tier 2 out of line.
 /// `None` when both decline (the caller runs the accurate path).
 $(#[$a])*

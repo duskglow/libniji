@@ -244,6 +244,24 @@ fn bench_rows_reach_the_route_only_where_measured() {
     }
 }
 
+#[test]
+fn csqrt_shared_reciprocal_matches_route_on_extremes() {
+    // Clauses: s10_5_c_0, s10_0_f_0. Shared-reciprocal csqrt_parts and round_root_nearest across
+    // extreme aspect ratios, wide exponents, branch-cut sides, and near-exact roots.
+    let cases = [
+        (1.0, 1e-100), (1e-100, 1.0), (-1.0, 1e-100), (-1.0, -1e-100),
+        (dd::pow2(380), dd::pow2(370)), (dd::pow2(-380), dd::pow2(-370)),
+        (f64::from_bits(3.0f64.to_bits() + 1), 4.0), (3.0, f64::from_bits(4.0f64.to_bits() - 1)),
+    ];
+    for (x, y) in cases {
+        let got = csqrt_nearest(x, y, hw_sqrt);
+        assert!(got.is_some(), "csqrt_nearest unexpectedly declined ({x:e}, {y:e})");
+        let Some((a, b)) = got else { continue };
+        let w = csqrt_route(x, y, Rounding::Nearest);
+        assert_eq!((a.to_bits(), b.to_bits()), (w.0 .0.to_bits(), w.0 .1.to_bits()));
+    }
+}
+
 /// The 10^7-operand sweep per function (`cargo test --release -p niji-math --lib -- --ignored
 /// clog_csqrt_quick_tier_sweep`): the comparison above on 8 threads, four modes.
 #[test]

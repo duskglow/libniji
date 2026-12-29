@@ -420,3 +420,23 @@ fn log_quick_declines_or_rounds_right_on_hard_cases() {
         assert_eq!(log_tiered(x).map(f64::to_bits).unwrap_or(want.to_bits()), want.to_bits(), "tiered log({x:e}) misrounded");
     }
 }
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies unified-table `log2_tiered` across `[0.01, 100]`,
+/// near-1 inputs, and exact powers of two against 384-bit `cr2`.
+#[test]
+fn log2_tiered_matches_correctly_rounded_fast() {
+    let mut answered = 0usize;
+    for x in uniform(2000, 0x3b4c_5d6e_7f80_91a2, 0.01, 100.0) {
+        if let Some(v) = log2_tiered(x) {
+            answered += 1;
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "log2_tiered({x:e}) misrounded");
+        }
+    }
+    assert!(answered >= 1995, "log2_tiered answered only {answered} of 2000");
+    for d in -32i64..=32 {
+        let x = f64::from_bits(1.0f64.to_bits().wrapping_add_signed(d));
+        if let Some(v) = log2_tiered(x) {
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "log2_tiered near-1 ({x:e}) misrounded");
+        }
+    }
+}

@@ -40,10 +40,15 @@ pub(crate) fn hypot_rounded(x: f64, y: f64, mode: niji_math::status::Rounding) -
     niji_math::invtrig::hypot_rounded::<super::Hw>(x, y, mode)
 }
 
-/// The `double` `csqrt` quick tier (D-10.74) with the hardware root: both
-/// parts or `None`.
+/// The `double` `csqrt` quick tier (D-10.74) with the hardware root in the build chosen at
+/// startup: both parts or `None`.
 #[inline(always)]
 pub(crate) fn csqrt_nearest(x: f64, y: f64) -> Option<(f64, f64)> {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+        #[allow(unsafe_code)]
+        return unsafe { niji_math::complex_fast::fused::csqrt_nearest(x, y, sqrtsd) };
+    }
     niji_math::complex_fast::csqrt_nearest(x, y, sqrtsd)
 }
 

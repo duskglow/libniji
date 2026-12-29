@@ -405,17 +405,17 @@ fn f32_mag_to_f64(a: u32) -> f64 {
     f64::from_bits((u64::from(a) << 29) + (896 << 52))
 }
 
-/// `−log2(LOG_INV[i])` for [`pow_onepass`] (derived at compile time from `LOG_C` and `INV_LN2`).
-const fn log2_c_table() -> [f64; 128] {
-    let mut t = [0.0f64; 128];
+/// Packed `[LOG_INV[i], −log2(LOG_INV[i])]` for [`pow_onepass`] (one cache line per lookup).
+const fn pow2_log_table() -> [[f64; 2]; 128] {
+    let mut t = [[0.0f64; 2]; 128];
     let mut i = 0;
     while i < 128 {
-        t[i] = LOG_C[i] * INV_LN2;
+        t[i] = [LOG_INV[i], LOG_C[i] * INV_LN2];
         i += 1;
     }
     t
 }
-static LOG2_C: [f64; 128] = log2_c_table();
+static POW2_LOG_TAB: [[f64; 2]; 128] = pow2_log_table();
 /// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=7` ([`pow_onepass`] direct base-2 series).
 const P2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
 const P2_3: f64 = f64::from_bits(0x3fde_c709_dc3a_03fd);
@@ -487,14 +487,47 @@ const P2_7: f64 = f64::from_bits(0x3fca_6176_2a7a_ded9);
 ///   overflow, no underflow, no errno. A refusal
 ///   after the arithmetic leaves inexact raised for an inexact result only (exact ones never got
 ///   there): the envelope raises it too.
+const POW_Y0_MIN: u64 = 0x3810_0000_0000_0000; // 2^-126
+const POW_Y0_MAX: u64 = 0x47ef_ffff_e000_0000; // (2 - 2^-23)·2^127, the largest `float`
+
+/// Core evaluation of `|x|^y` in `double` for normal non-power-of-two `|x|` (bits `xa`) and
+/// normal `y` (bits `yb`, magnitude `ya`).
 #[inline(always)]
-pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
-    const POW_Y0_MIN: u64 = 0x3810_0000_0000_0000; // 2^-126
-    const POW_Y0_MAX: u64 = 0x47ef_ffff_e000_0000; // (2 - 2^-23)·2^127, the largest `float`
+fn pow_eval_body(xa: u32, yb: u32, ya: u32) -> Option<f64> {
+    let e = (xa.wrapping_sub(0x3f40_0000) as i32) >> 23;
+    let mb = xa.wrapping_sub((e as u32) << 23);
+    let m = f64::from_bits((u64::from(mb) << 29).wrapping_add(896 << 52));
+    let row = POW2_LOG_TAB[((mb >> 16) & 127) as usize];
+    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
+    let r = m * row[0] - 1.0;
+    let r2 = r * r;
+    let r4 = r2 * r2;
+    let s2 = r2 * (((P2_2 + r * P2_3) + r2 * (P2_4 + r * P2_5)) + r4 * (P2_6 + r * P2_7));
+    let l2 = (ef + row[1]) + (r * INV_LN2 + s2);
+    // 128·y directly in `double` bits (rebiased by 896 + 7 = 903; exact for normal `float` y).
+    let yd128 = f64::from_bits(((u64::from(ya) << 29) + (903 << 52)) | (u64::from(yb & 0x8000_0000) << 32));
+    let z = yd128 * l2;
+    if !(-16512.0..16512.0).contains(&z) {
+        return None; // |z| >= 16512 or NaN: overflow/underflow to envelope
+    }
+    let y0 = exp_z(z);
+    let b = y0.to_bits();
+    if b.wrapping_sub(POW_Y0_MIN) >= POW_Y0_MAX - POW_Y0_MIN
+        || (b.wrapping_add(POW_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * POW_ONEPASS_DELTA
+    {
+        return None;
+    }
+    Some(y0)
+}
+
+/// Cold edge handler for [`pow_onepass`]: `x <= 0`, `y = ±0/1/2` or exact-candidate `0 < y < 16`,
+/// power-of-two `|x|`, subnormals, infinities, NaNs.
+// TIER(pow::pow): edge cases for powf one-pass kernel; cbench_libm powf
+#[cold]
+#[inline(never)]
+fn pow_onepass_edge(x: f32, y: f32) -> Option<f32> {
     let (xb, yb) = (x.to_bits(), y.to_bits());
     let (xa, ya) = (xb & 0x7fff_ffff, yb & 0x7fff_ffff);
-    // y = ±0, 1, 2, ±inf, and every exact-candidate `0 < y < 16` with `8y` integral all have
-    // their low 17 significand bits clear (`yb << 15 == 0`), keeping general `y` branch-free.
     if yb << 15 == 0 {
         if ya == 0 && xa <= 0x7f80_0000 {
             return Some(1.0);
@@ -503,10 +536,9 @@ pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
             return None;
         }
         if yb == 0x3f80_0000 {
-            return Some(x); // y = 1
+            return Some(x);
         }
         if yb == 0x4000_0000 {
-            // y = 2: 2^-63 ≤ |x| < 2^64.
             if xa.wrapping_sub(0x2000_0000) >= 0x5f80_0000 - 0x2000_0000 {
                 return None;
             }
@@ -520,13 +552,13 @@ pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
             }
         }
     } else if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
-        return None; // zero, subnormal, infinite or NaN operand
+        return None;
     }
     let mut sign = 0u64;
     if xb >> 31 != 0 {
         let ey = (ya >> 23) as i32 - 127;
         if ey < 0 {
-            return None; // 0 < |y| < 1: not an integer
+            return None;
         }
         if ey <= 23 {
             let sig = (ya & 0x7f_ffff) | 0x80_0000;
@@ -538,31 +570,24 @@ pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
         }
     }
     if xa & 0x7f_ffff == 0 {
-        return None; // |x| a power of two: possibly exact
-    }
-    let e = (xa.wrapping_sub(0x3f40_0000) as i32) >> 23;
-    let mb = xa.wrapping_sub((e as u32) << 23);
-    let m = f64::from_bits((u64::from(mb) << 29).wrapping_add(896 << 52));
-    let i = ((mb >> 16) & 127) as usize;
-    let r = m * LOG_INV[i] - 1.0;
-    let r2 = r * r;
-    let s2 = r2 * ((P2_2 + r * P2_3) + r2 * ((P2_4 + r * P2_5) + r2 * (P2_6 + r * P2_7)));
-    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
-    let l2 = (ef + LOG2_C[i]) + (r * INV_LN2 + s2);
-    // 128·y directly in `double` bits (rebiased by 896 + 7 = 903; exact for normal `float` y).
-    let yd128 = f64::from_bits(((u64::from(ya) << 29) + (903 << 52)) | (u64::from(yb & 0x8000_0000) << 32));
-    let z = yd128 * l2;
-    if (z.to_bits() & 0x7fff_ffff_ffff_ffff) >= 0x40d0_2000_0000_0000 {
-        return None; // |z| >= 16512 or NaN: overflow/underflow to envelope
-    }
-    let b = exp_z(z).to_bits();
-    if b.wrapping_sub(POW_Y0_MIN) >= POW_Y0_MAX - POW_Y0_MIN {
-        return None; // not in [2^-126, the largest `float`)
-    }
-    if (b.wrapping_add(POW_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * POW_ONEPASS_DELTA {
         return None;
     }
-    Some(f64::from_bits(b | sign) as f32)
+    let y0 = pow_eval_body(xa, yb, ya)?;
+    Some(f64::from_bits(y0.to_bits() | sign) as f32)
+}
+
+#[inline(always)]
+pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
+    let (xb, yb) = (x.to_bits(), y.to_bits());
+    let ya = yb & 0x7fff_ffff;
+    if xb.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+        || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+        || (yb << 15) == 0
+        || (xb & 0x7f_ffff) == 0
+    {
+        return pow_onepass_edge(x, y);
+    }
+    Some(pow_eval_body(xb, yb, ya)? as f32)
 }
 
 /// `powf`'s fast path: x, y finite and nonzero, x > 0 or y an integer (the sign from its parity).

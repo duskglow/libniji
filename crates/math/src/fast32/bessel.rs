@@ -64,27 +64,56 @@ const fn hankel_coeffs(nu: u32) -> [[f64; 11]; 2] {
 }
 const HANKEL: [[[f64; 11]; 2]; 2] = [hankel_coeffs(0), hankel_coeffs(1)];
 
+/// Degree-8 Estrin polynomial on precomputed powers `(t, t2, t4, t8)`.
+#[inline(always)]
+fn estrin9(c: &[u64], t: f64, t2: f64, t4: f64, t8: f64) -> f64 {
+    let b = |i: usize| f64::from_bits(c[i]);
+    let p03 = (b(0) + b(1) * t) + t2 * (b(2) + b(3) * t);
+    let p47 = (b(4) + b(5) * t) + t2 * (b(6) + b(7) * t);
+    (p03 + t4 * p47) + t8 * b(8)
+}
+
+/// Degree-13 Estrin polynomial on precomputed powers `(t, t2, t4, t8)`.
+#[inline(always)]
+fn estrin14(c: &[u64], t: f64, t2: f64, t4: f64, t8: f64) -> f64 {
+    let b = |i: usize| f64::from_bits(c[i]);
+    let p03 = (b(0) + b(1) * t) + t2 * (b(2) + b(3) * t);
+    let p47 = (b(4) + b(5) * t) + t2 * (b(6) + b(7) * t);
+    let p811 = (b(8) + b(9) * t) + t2 * (b(10) + b(11) * t);
+    (p03 + t4 * p47) + t8 * (p811 + t4 * (b(12) + b(13) * t))
+}
+
+/// Degree-16 Estrin polynomial on precomputed powers `(t, t2, t4, t8)`.
+#[inline(always)]
+fn estrin17(c: &[u64], t: f64, t2: f64, t4: f64, t8: f64) -> f64 {
+    let b = |i: usize| f64::from_bits(c[i]);
+    let p03 = (b(0) + b(1) * t) + t2 * (b(2) + b(3) * t);
+    let p47 = (b(4) + b(5) * t) + t2 * (b(6) + b(7) * t);
+    let p811 = (b(8) + b(9) * t) + t2 * (b(10) + b(11) * t);
+    let p1215 = (b(12) + b(13) * t) + t2 * (b(14) + b(15) * t);
+    ((p03 + t4 * p47) + t8 * (p811 + t4 * p1215)) + (t8 * t8) * b(16)
+}
+
 #[inline(always)]
 fn horner(c: &[u64], t: f64) -> f64 {
-    let n = c.len();
-    let mut y = f64::from_bits(c[n - 1]);
-    let mut i = n - 1;
-    while i > 0 {
-        i -= 1;
-        y = y * t + f64::from_bits(c[i]);
+    let t2 = t * t;
+    let t4 = t2 * t2;
+    let t8 = t4 * t4;
+    match c.len() {
+        9 => estrin9(c, t, t2, t4, t8),
+        14 => estrin14(c, t, t2, t4, t8),
+        _ => estrin17(c, t, t2, t4, t8),
     }
-    y
 }
 
 #[inline(always)]
 fn horner_f(c: &[f64; 11], t: f64) -> f64 {
-    let mut y = c[10];
-    let mut i = 10;
-    while i > 0 {
-        i -= 1;
-        y = y * t + c[i];
-    }
-    y
+    let t2 = t * t;
+    let t4 = t2 * t2;
+    let p03 = (c[0] + c[1] * t) + t2 * (c[2] + c[3] * t);
+    let p47 = (c[4] + c[5] * t) + t2 * (c[6] + c[7] * t);
+    let p810 = (c[8] + c[9] * t) + t2 * c[10];
+    (p03 + t4 * p47) + (t4 * t4) * p810
 }
 
 /// Hankel's form for x in [24, 2^19): f = √(2/(πx))·(P cos ω ∓ ...), ω = x - νπ/2 - π/4, written
@@ -169,6 +198,72 @@ pub(super) fn bessel_core(f: usize, x: f32) -> Option<(f64, f64)> {
         hankel_core(f, ax)?
     };
     Some((sign * y, e))
+}
+
+/// Paired `(J0, J1)` (`base_f = 0`) or `(Y0, Y1)` (`base_f = 2`) for positive `float` `x` in
+/// `[2^-20, 2^19)`, sharing slot reduction, polynomial powers, `log_core`, and Hankel trig/sqrt.
+#[inline(always)]
+pub(crate) fn bessel_core_pair(base_f: usize, x: f32) -> Option<[(f64, f64); 2]> {
+    let ax = f64::from(x);
+    if !(BES_MIN..BES_MAX).contains(&ax) {
+        return None;
+    }
+    if ax < 2.0 {
+        let z = ax * ax;
+        let z2 = z * z;
+        let z4 = z2 * z2;
+        let z8 = z4 * z4;
+        let j0 = estrin9(&J0S, z, z2, z4, z8);
+        let j1 = ax * estrin9(&J1S, z, z2, z4, z8);
+        if base_f == 0 {
+            return Some([(j0, BES_SMALL_E * U53), (j1, BES_SMALL_E * U53 * ax)]);
+        }
+        let l = TWO_OVER_PI * log_core(x)?;
+        let y0 = l * j0 + estrin9(&Y0R, z, z2, z4, z8);
+        let e0 = ((BES_LOG_E + BES_SMALL_E + 1.0) * l.abs() + BES_REG_E + 2.0 * y0.abs()) * U53;
+        let w = TWO_OVER_PI / ax;
+        let y1 = (l * j1 + ax * estrin9(&Y1R, z, z2, z4, z8)) - w;
+        let e1 = (3.0 * w
+            + (BES_LOG_E + BES_SMALL_E + 1.0) * (l * ax).abs()
+            + BES_REG_E * ax
+            + 1.0
+            + 2.0 * y1.abs())
+            * U53;
+        return Some([(y0, e0), (y1, e1)]);
+    }
+    if ax < BES_HANKEL {
+        // RANGE: 2 <= ax < BES_HANKEL here: a small nonnegative index.
+        let i = ((ax - 2.0) * 0.5) as usize;
+        let t = ax - (3 + 2 * i) as f64;
+        let t2 = t * t;
+        let t4 = t2 * t2;
+        let t8 = t4 * t4;
+        let (y0, y1) = if base_f == 0 {
+            (estrin14(&J0P[i], t, t2, t4, t8), estrin14(&J1P[i], t, t2, t4, t8))
+        } else {
+            (estrin17(&Y0P[i], t, t2, t4, t8), estrin17(&Y1P[i], t, t2, t4, t8))
+        };
+        let e0 = if i == 0 { BES_PIECE0_E[base_f] } else { BES_PIECE_E } * U53;
+        let e1 = if i == 0 { BES_PIECE0_E[base_f + 1] } else { BES_PIECE_E } * U53;
+        return Some([(y0, e0), (y1, e1)]);
+    }
+    let (s, c) = trig_core(x)?;
+    let r = 1.0 / ax;
+    let z = r * r;
+    let a = sqrt64(INV_PI_D * r);
+    let (sum, dif) = (c + s, s - c);
+    let (p0, q0) = (horner_f(&HANKEL[0][0], z), r * horner_f(&HANKEL[0][1], z));
+    let (p1, q1) = (horner_f(&HANKEL[1][0], z), r * horner_f(&HANKEL[1][1], z));
+    let (b0, b1) = if base_f == 0 {
+        (p0 * sum - q0 * dif, p1 * dif + q1 * sum)
+    } else {
+        (p0 * dif + q0 * sum, q1 * dif - p1 * sum)
+    };
+    let (y0, y1) = (a * b0, a * b1);
+    Some([
+        (y0, (BES_HANKEL_E * a + 6.0 * y0.abs()) * U53),
+        (y1, (BES_HANKEL_E * a + 6.0 * y1.abs()) * U53),
+    ])
 }
 
 /// The start of the tiny band, 2^-20, as `float` bits of |x|.

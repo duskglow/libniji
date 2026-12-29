@@ -467,3 +467,34 @@ fn double_asin_acos_atan_branchless_boundaries_and_flags() {
     }
     selftest::set_math_fma(false);
 }
+
+#[test]
+fn asin_acos_r32_bin_boundaries_match_accurate_in_both_builds() {
+    // Clauses: s10_3_c_0 (D-10.13). Exercises every bin center and midpoint of the 33-row ASIN_R32
+    // table (both |x| <= 0.5 and half-angle |x| > 0.5) in SSE2 and FMA builds.
+    let mut xs = Vec::new();
+    for j in 0..=32u32 {
+        let z = f64::from(j) / 64.0;
+        let a_small = z.sqrt();
+        let a_large = 1.0 - 2.0 * z;
+        for base in [a_small, a_large] {
+            if base > 0.0 && base < 1.0 {
+                for d in -2i64..=2 {
+                    let v = f64::from_bits(base.to_bits().wrapping_add_signed(d));
+                    if v > 0.0 && v < 1.0 {
+                        xs.push(v);
+                        xs.push(-v);
+                    }
+                }
+            }
+        }
+    }
+    for fma in builds() {
+        selftest::set_math_fma(fma);
+        for &x in &xs {
+            assert_eq!(m::asin(x).to_bits(), accurate1("asin", x).to_bits(), "asin({x:e}) fma={fma}");
+            assert_eq!(m::acos(x).to_bits(), accurate1("acos", x).to_bits(), "acos({x:e}) fma={fma}");
+        }
+    }
+    selftest::set_math_fma(false);
+}

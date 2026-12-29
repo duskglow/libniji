@@ -80,6 +80,17 @@ fn widen_bits(x: f32) -> f64 {
     f64::from_bits(((u64::from(ab) << 29) + (896 << 52)) | (u64::from(b ^ ab) << 32))
 }
 
+/// `(sin xd, cos xd)` for a `double` `xd` in `[2^-26, 2^19)` within `25u` relative, for `cpowf`.
+#[inline(always)]
+pub(super) fn trig_core_f64(xd: f64) -> Option<(f64, f64)> {
+    let ax = crate::dd::abs(xd);
+    if !(TRIG_MIN..TRIG_MAX).contains(&ax) {
+        return None;
+    }
+    let (n, r) = reduce_fast(xd)?;
+    Some(sin_cos_at(n, r))
+}
+
 /// [`trig_core`] with the `double` operand from `widen` (D-10.79): the
 /// boundary passes one in-place `cvtss2sd` (`hot::fpregs::widen`; this crate forbids `unsafe`),
 /// one instruction against [`widen_bits`]' six, with no false dependency either. `widen` is called
@@ -260,6 +271,7 @@ pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
 /// Cody–Waite on the fast range in a directed rounding direction (`UP`: upward; else downward or
 /// toward zero): `h = ±1/2` keeps `|x·64/π − kf| <= 1/2 + 2^-27` so `|r| < 0.0246` stays inside
 /// the minimax fit's interval.
+// TIER(trig::sin/cos/tan): directed-mode fast-range Cody-Waite reduction; cbench_libm sinf_upward
 #[inline(always)]
 fn reduce_fast_dir<const UP: bool>(xd: f64) -> Option<(usize, f64)> {
     let h = if UP { -0.5 } else { 0.5 };

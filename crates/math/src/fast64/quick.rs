@@ -310,6 +310,7 @@ const RHO_T_SSE2: f64 = f64::from_bits(0x3c18_0000_0000_0000); // 1.5·2^-62
 const RHO_T_FMA: f64 = f64::from_bits(0x3bb8_0000_0000_0000); // 1.5·2^-68
 const RHO_FAM_T_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000); // 1.5·2^-61
 const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
+const RHO_EXP2_Q: f64 = f64::from_bits(0x3c38_0000_0000_0000); // 1.5·2^-60 (exp2_tiered direct)
 const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
 /// Direct Taylor coefficients `RN((ln 2)^k / k!)` for `k = 2..=6` (`exp2_tiered`).
 const E2_2: f64 = f64::from_bits(0x3fce_bfbd_ff82_c58f);
@@ -780,15 +781,16 @@ pub fn exp2_tiered(x: f64) -> Option<f64> {
     let s = $ma(kd, -1.0 / 128.0, x);
     let s2 = s * s;
     let s4 = s2 * s2;
-    let pa = $ma(s, E2_3, E2_2);
-    let pb = $ma(s, E2_5, E2_4);
-    let q = $ma(s4, $ma(s2, E2_6, pb), s2 * pa);
-    let rh = s * LN2H;
-    let rl = $ma(s, LN2L, $lo(s, LN2H, rh));
-    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
-    let e = yh * $rho_ft;
-    let lo = yh + (yl - e);
-    if lo == yh + (yl + e) {
+    let pa = $ma(s, E2_2, LN2H);
+    let pb = $ma(s, E2_4, E2_3);
+    let pc = $ma(s, E2_6, E2_5);
+    let p = s * $ma(s4, pc, $ma(s2, pb, pa));
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let yl = $ma(th, p, tl);
+    let e = th * RHO_EXP2_Q;
+    let lo = th + (yl - e);
+    if lo == th + (yl + e) {
         return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
     tier2_exp2(x)
@@ -975,7 +977,8 @@ pub mod fused {
     use super::{
         t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, E10_2, E10_3, E10_4, E10_5, E10_6, E2_2, E2_3,
         E2_4, E2_5, E2_6, HYP_BIG, INV, INV10, KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, MIN_NORMAL, NE0,
-        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_FAM_T_FMA, RHO_M1_T, RHO_T_FMA,
+        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_EXP2_Q, RHO_FAM_T_FMA, RHO_M1_T,
+        RHO_T_FMA,
         SHIFT, SINH_POLY, SMALL_M1, SPAN, SPAN10, SPAN2, SPAN_EXACT10, T3, T5, T7, T9, TANH_POLY, TANH_SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics

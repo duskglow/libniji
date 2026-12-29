@@ -272,6 +272,48 @@ fn bessel_n_rounding_tests_decline_straddles() {
 }
 
 #[test]
+fn bessel_n_quick_tiers_cover_cbench_and_edge_cases() {
+    // Clauses: s10_3_c_0 (D-10.13, D-10.76).
+    // Covers the Tier-1 plain-f64 jnf/ynf paths (series, forward, Miller, Hankel) and Tier-1
+    // single-recurrence jn/yn paths across the benchmark domains and boundary/sign cases.
+    let mut rng = Rng(0x3141_5926_5358_9793);
+    let mut jnf_settled = 0u32;
+    let mut ynf_settled = 0u32;
+    let mut jn_settled = 0u32;
+    let mut yn_settled = 0u32;
+    for i in 0..256 {
+        let xj = -20.0 + 40.0 * (i as f64 + 0.37) / 256.0;
+        let xy = 0.01 + 19.99 * (i as f64 + 0.41) / 256.0;
+        jn_settled += check("jn", FUNCS[0].2, FUNCS[0].3, 3, xj);
+        yn_settled += check("yn", FUNCS[1].2, FUNCS[1].3, 3, xy);
+        jnf_settled += check("jnf", FUNCS[2].2, FUNCS[2].3, 3, f64::from(xj as f32));
+        ynf_settled += check("ynf", FUNCS[3].2, FUNCS[3].3, 3, f64::from(xy as f32));
+    }
+    assert!(jn_settled >= 1000 && yn_settled >= 1000 && jnf_settled >= 1000 && ynf_settled >= 1000);
+    // Explicit regime & sign edges: series, Miller, forward, Hankel (>= 24), negative n/x, tiny x.
+    for &(n, x) in &[
+        (2i32, 0.5f64), (-2, 0.5), (3, -1.75), (-3, 2.5), (5, 3.5), (5, -4.5),
+        (7, 25.25), (-7, 100.5), (12, 1.25), (3, 1e-20), (3, 1e-35), (20, 0.05),
+    ] {
+        check("jn", FUNCS[0].2, FUNCS[0].3, n, x);
+        check("jnf", FUNCS[2].2, FUNCS[2].3, n, f64::from(x as f32));
+        if x > 0.0 {
+            check("yn", FUNCS[1].2, FUNCS[1].3, n, x);
+            check("ynf", FUNCS[3].2, FUNCS[3].3, n, f64::from(x as f32));
+        }
+    }
+    // Random orders across [2^-5, 32) exercising table_kernel_pair_quick + forward_direct.
+    for _ in 0..120 {
+        let n = (2 + rng.next() % 18) as i32;
+        let x = rng.log(0.03125, 31.99);
+        check("jn", FUNCS[0].2, FUNCS[0].3, n, x);
+        check("yn", FUNCS[1].2, FUNCS[1].3, n, x);
+        check("jnf", FUNCS[2].2, FUNCS[2].3, n, f64::from(x as f32));
+        check("ynf", FUNCS[3].2, FUNCS[3].3, n, f64::from(x as f32));
+    }
+}
+
+#[test]
 #[ignore = "10^7 operands per function (NIJI_BESSEL_N_SWEEP): cargo xtask long-sweeps runs it in release (nightly and release runs)"]
 fn bessel_n_tier_sweep() {
     // Clauses: s10_3_c_0 (D-10.13, D-10.76).

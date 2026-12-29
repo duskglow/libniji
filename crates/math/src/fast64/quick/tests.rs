@@ -442,3 +442,26 @@ fn expm1_matches_correctly_rounded() {
     }
     assert!(expm1_quick_parts(-f64::from_bits(NEG37_BITS - 1).abs()).is_some());
 }
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies direct `exp2_tiered` on `[-10, 10]`, exact integers,
+/// tiny normal values, and domain boundaries against 384-bit `cr2`.
+#[test]
+fn exp2_tiered_matches_correctly_rounded() {
+    let mut answered = 0usize;
+    for x in uniform(2000, 0x7a1b_2c3d_4e5f_6071, -10.0, 10.0) {
+        if let Some(v) = exp2_tiered(x) {
+            answered += 1;
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "exp2_tiered({x:e}) misrounded");
+        }
+    }
+    assert!(answered >= 1995, "exp2_tiered answered only {answered} of 2000");
+    for n in [-1020i32, -10, -1, 0, 1, 10, 1020] {
+        let x = f64::from(n);
+        if let Some(v) = exp2_tiered(x) {
+            assert_eq!(v.to_bits(), cr2(x).to_bits(), "exp2_tiered({n}) exact mismatch");
+        }
+    }
+    for x in [two(-61), -two(-61), two(-100), -two(-100)] {
+        assert_eq!(exp2_tiered(x).map(f64::to_bits), Some(1.0f64.to_bits()));
+    }
+}
