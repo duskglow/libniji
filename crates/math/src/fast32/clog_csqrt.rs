@@ -32,7 +32,7 @@ fn operands(x: f32, y: f32) -> Option<(f64, f64)> {
 
 /// `(log|z|, arg z)` as `double`s within [`CLOG_DELTA`] and [`ATAN2_DELTA`] ulp, or `None`.
 #[inline(always)]
-pub(super) fn clog_core(x: f32, y: f32) -> Option<(f64, f64)> {
+pub(crate) fn clog_core(x: f32, y: f32) -> Option<(f64, f64)> {
     let (ax, ay) = operands(x, y)?;
     let im = atan2_core(y, x)?;
     let (a, b) = if ax >= ay { (ax, ay) } else { (ay, ax) };

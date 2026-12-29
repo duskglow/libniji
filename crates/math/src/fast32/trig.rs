@@ -82,7 +82,7 @@ fn widen_bits(x: f32) -> f64 {
 
 /// `(sin xd, cos xd)` for a `double` `xd` in `[2^-26, 2^19)` within `25u` relative, for `cpowf`.
 #[inline(always)]
-pub(super) fn trig_core_f64(xd: f64) -> Option<(f64, f64)> {
+pub(crate) fn trig_core_f64(xd: f64) -> Option<(f64, f64)> {
     let ax = crate::dd::abs(xd);
     if !(TRIG_MIN..TRIG_MAX).contains(&ax) {
         return None;
