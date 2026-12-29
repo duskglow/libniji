@@ -554,7 +554,7 @@ fn cpow_in_place_matches_route_and_flags_in_both_builds() {
         }
         // Exact results must decline the in-place fast path and raise zero flags.
         for ((xr, xi), (wr, wi), (er, ei)) in [
-            ((1.0, 1.0), (2.0, 0.0), (0.0, 2.0)),
+            ((1.0, 1.0), (2.0, 0.0), (0.0f64, 2.0f64)),
             ((3.0, 4.0), (1.5, 0.0), (2.0, 11.0)),
             ((3.0, 4.0), (2.0, 0.0), (-7.0, 24.0)),
         ] {
