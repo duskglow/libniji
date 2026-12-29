@@ -29,7 +29,7 @@ pub(super) struct Inline {
 /// The markers of the generator itself; a slice marker may not reuse one.
 pub(super) const CORE_MARKERS: &[&str] = &["@@generated", "@@emit", "@@owns", "@@owns-macro", "@@if", "@@when", "@@enum", "@@hidden-member", "@@place", "@@end"];
 
-/// The slice marker named `word`.
+/// Look up a template directive across all registered slice modules.
 pub(super) fn slice_marker(word: &str) -> Option<&'static Marker> {
     slices::ALL.iter().flat_map(|(_, s)| s.markers.iter()).find(|m| m.name == word)
 }
@@ -259,7 +259,7 @@ impl VisIndex {
         self.by_name.get(header).and_then(|m| m.get(name)).into_iter().flatten().map(|&i| &vis[i])
     }
 
-    /// The first row of (`name`, `kind`) in `header`.
+    /// First visibility table entry matching the requested kind in table order.
     pub(super) fn row<'a>(&'a self, vis: &'a Rows, header: &str, name: &str, kind: &str) -> Option<&'a BTreeMap<String, String>> {
         self.rows(vis, header, name).find(|r| r["kind"] == kind)
     }

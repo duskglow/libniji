@@ -39,7 +39,7 @@
 # define __NIJI_ISOC 2023
 #elif defined __STDC_VERSION__ && __STDC_VERSION__ >= 201710L
 # define __NIJI_ISOC 2017
-#elif defined _ISOC11_SOURCE || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 201112L)
+#elif defined _ISOC11_SOURCE || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 201112L) || (defined __cplusplus && __cplusplus >= 201703L)
 # define __NIJI_ISOC 2011
 #elif defined _ISOC99_SOURCE || (defined __STDC_VERSION__ && __STDC_VERSION__ >= 199901L)
 # define __NIJI_ISOC 1999

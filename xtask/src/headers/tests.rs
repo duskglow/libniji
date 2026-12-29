@@ -1002,3 +1002,86 @@ fn stdlib_h_exposes_quick_exit_under_isocxx11() {
     let aa_guard = lines[..aa_idx].iter().rev().find(|l| l.starts_with("#if ")).expect("enclosing #if");
     assert_eq!(*aa_guard, "#if defined __USE_ISOC11", "aligned_alloc: {aa_guard}");
 }
+
+// ISO C++17 [cstdlib.syn], ISO C++17 [ctime.syn], C11 7.22.3.1, C11 7.27.2.5, feature_test_macros(7): generated
+// features.h sets __NIJI_ISOC to 2011 for __cplusplus >= 201703L so C++17+ exposes __USE_ISOC11 even when
+// _GNU_SOURCE is undefined, while keeping C++98/11/14 without __USE_ISOC11 and not promoting C++17+ to 2023.
+#[test]
+fn features_h_enables_isoc11_for_cxx17() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let features = &files.iter().find(|(h, _)| h == "features.h").expect("features.h").1;
+    let lines: Vec<&str> = features.lines().collect();
+
+    let idx2011 = lines
+        .iter()
+        .position(|l| *l == "# define __NIJI_ISOC 2011")
+        .expect("__NIJI_ISOC 2011 define");
+    let gate2011 = lines[..idx2011]
+        .iter()
+        .rev()
+        .find(|l| l.starts_with('#') && !l.starts_with("# "))
+        .expect("directive governing __NIJI_ISOC 2011");
+    assert!(
+        gate2011.contains("defined __cplusplus && __cplusplus >= 201703L"),
+        "features.h missing C++17 __cplusplus >= 201703L guard for __NIJI_ISOC 2011: {gate2011}"
+    );
+
+    let idx2023 = lines
+        .iter()
+        .position(|l| *l == "# define __NIJI_ISOC 2023")
+        .expect("__NIJI_ISOC 2023 define");
+    let gate2023 = lines[..idx2023]
+        .iter()
+        .rev()
+        .find(|l| l.starts_with('#') && !l.starts_with("# "))
+        .expect("directive governing __NIJI_ISOC 2023");
+    assert!(!gate2023.contains("__cplusplus"), "__NIJI_ISOC 2023 must not match __cplusplus: {gate2023}");
+
+    let idx_use = lines
+        .iter()
+        .position(|l| *l == "# define __USE_ISOC11 1")
+        .expect("__USE_ISOC11 define");
+    assert_eq!(lines[idx_use - 1], "#if __NIJI_ISOC >= 2011");
+
+    if std::process::Command::new("g++").arg("--version").output().is_err() {
+        return;
+    }
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("niji-features-cxx17-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    for name in ["features.h", "stdc-predef.h", "sys/cdefs.h", "gnu/stubs.h"] {
+        let text = &files.iter().find(|(h, _)| h == name).unwrap_or_else(|| panic!("missing {name}")).1;
+        let dst = dir.join(name);
+        fs::create_dir_all(dst.parent().unwrap()).unwrap();
+        fs::write(&dst, text).unwrap();
+    }
+    for (std_flag, want_isoc11) in [
+        ("-std=c++98", false),
+        ("-std=c++11", false),
+        ("-std=c++14", false),
+        ("-std=c++17", true),
+        ("-std=c++20", true),
+        ("-std=c++23", true),
+    ] {
+        let check = if want_isoc11 {
+            "#if __NIJI_ISOC != 2011 || !defined __USE_ISOC11\n#error expected __USE_ISOC11\n#endif\n"
+        } else {
+            "#if __NIJI_ISOC != 1999 || defined __USE_ISOC11\n#error unexpected __USE_ISOC11\n#endif\n"
+        };
+        let src = format!("#define _POSIX_C_SOURCE 200809L\n#undef _GNU_SOURCE\n#include <features.h>\n{check}");
+        let mut cc = std::process::Command::new("g++")
+            .args([std_flag, "-E", "-nostdinc", "-I"])
+            .arg(&dir)
+            .args(["-x", "c++", "-o", "/dev/null", "-"])
+            .stdin(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("g++");
+        cc.stdin.take().expect("stdin").write_all(src.as_bytes()).expect("write");
+        let out = cc.wait_with_output().expect("g++");
+        assert!(out.status.success(), "{std_flag}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
