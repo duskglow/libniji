@@ -495,52 +495,85 @@ id = "cdiff-0"
 area = "configure"
 class = "skylake-sp"
 script = "run-cdiff-shard.sh"
-args = ["{ram}/cdiff", "0", "4"]
+args = ["{ram}/cdiff", "0", "6"]
 needs = ["relay"]
 blocking = true
 pass = ["rc == 0"]
-note = "configure diff shard 0 of 4 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
+note = "configure diff shard 0 of 6 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
 
 [[step]]
 id = "cdiff-1"
 area = "configure"
 class = "skylake-sp"
 script = "run-cdiff-shard.sh"
-args = ["{ram}/cdiff", "1", "4"]
+args = ["{ram}/cdiff", "1", "6"]
 needs = ["relay"]
 blocking = true
 pass = ["rc == 0"]
-note = "configure diff shard 1 of 4 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
+note = "configure diff shard 1 of 6 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
 
 [[step]]
 id = "cdiff-2"
 area = "configure"
 class = "skylake-sp"
 script = "run-cdiff-shard.sh"
-args = ["{ram}/cdiff", "2", "4"]
+args = ["{ram}/cdiff", "2", "6"]
 needs = ["relay"]
 blocking = true
 pass = ["rc == 0"]
-note = "configure diff shard 2 of 4 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
+note = "configure diff shard 2 of 6 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
 
 [[step]]
 id = "cdiff-3"
 area = "configure"
 class = "skylake-sp"
 script = "run-cdiff-shard.sh"
-args = ["{ram}/cdiff", "3", "4"]
+args = ["{ram}/cdiff", "3", "6"]
 needs = ["relay"]
 blocking = true
 pass = ["rc == 0"]
-note = "configure diff shard 3 of 4 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
+note = "configure diff shard 3 of 6 on skylake-sp; shares {ram}/cdiff with sibling shards and cdiff so retries keep the same shard dir"
+
+[[step]]
+id = "cdiff-4"
+area = "configure"
+class = "zen1"
+script = "run-cdiff-shard.sh"
+args = ["{ram}/cdiff", "4", "6"]
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0"]
+note = "configure diff shard 4 of 6 on zen1; shares {ram}/cdiff with cdiff-5 and is copied to skylake-sp by cdiff-gather"
+
+[[step]]
+id = "cdiff-5"
+area = "configure"
+class = "zen1"
+script = "run-cdiff-shard.sh"
+args = ["{ram}/cdiff", "5", "6"]
+needs = ["pull"]
+blocking = true
+pass = ["rc == 0"]
+note = "configure diff shard 5 of 6 on zen1; shares {ram}/cdiff with cdiff-4 and is copied to skylake-sp by cdiff-gather"
+
+[[step]]
+id = "cdiff-gather"
+area = "configure"
+class = "agent"
+script = "cdiff-gather.sh"
+args = ["4", "5"]
+needs = ["cdiff-4", "cdiff-5"]
+blocking = true
+pass = ["rc == 0", "bad == 0"]
+note = "copies completed configure-diff shards 4 and 5 from zen1's RAM dir into skylake-sp's RAM dir before cdiff merges all 6 shards"
 
 [[step]]
 id = "cdiff"
 area = "configure"
 class = "skylake-sp"
 script = "merge-cdiff.sh"
-args = ["{ram}/cdiff", "4"]
-needs = ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3"]
+args = ["{ram}/cdiff", "6"]
+needs = ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-gather"]
 blocking = true
 pass = ["rc == 0", "probes > 0", "two-side > 0"]
 extract = { two-side = 'TWO-SIDE .*libniji-vs-both=(\d+)' }
@@ -550,7 +583,7 @@ rows = { file = "diff.tsv", key = [0, 2, 6] }
 keep = ["{ram}/cdiff/diff.tsv", "{ram}/cdiff/rerun.tsv", "{ram}/cdiff/signals.tsv",
         "{ram}/cdiff/differing.tar"]
 outputs = ["{ram}/cdiff/diff.tsv"]
-note = "merges cdiff-0..3 in the class's RAM dir, runs extract/diff/signals/rerun/differing.tar and stockA-vs-stockB; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
+note = "merges cdiff-0..5 in skylake-sp's RAM dir after cdiff-gather copies shards 4 and 5 from zen1, runs extract/diff/signals/rerun/differing.tar and stockA-vs-stockB; the rows (package, probe, class) are compared with the previous snapshot's kept diff.tsv"
 
 # ---------------------------------------------------------------- 8 package units and builds
 [[step]]

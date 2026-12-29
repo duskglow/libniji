@@ -10,9 +10,23 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+/// The snapshot driver and data files the Python suite exercises (named here so `cargo xtask affected` selects
+/// this test when one changes).
+const SNAPSHOT_FILES: [&str; 6] = [
+    "tools/snapshot/validate.py",
+    "tools/snapshot/steps.toml",
+    "tools/snapshot/allowed.toml",
+    "tools/snapshot/agent/relay.sh",
+    "tools/snapshot/agent/cdiff-gather.sh",
+    "tools/snapshot/test_validate.py",
+];
+
 #[test]
 fn snapshot_validate_suite_passes() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    for f in SNAPSHOT_FILES {
+        assert!(repo.join(f).is_file(), "{f} is missing");
+    }
     let suite = repo.join("tools/snapshot/test_validate.py");
     let out = Command::new("python3").arg("-I").arg(&suite).current_dir(&repo).output().expect("run python3 on tools/snapshot/test_validate.py");
     let stderr = String::from_utf8_lossy(&out.stderr);

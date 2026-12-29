@@ -527,7 +527,7 @@ class FromSnapshot1129A(Tmp):
     def test_the_registry_declares_the_pull_outputs_and_ram_scratch(self):
         steps = v.load_steps()
         self.assertIn("{kit}/tree.tgz", steps["pull"]["outputs"])
-        for sid in ("cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
+        for sid in ("cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-4", "cdiff-5", "cdiff"):
             self.assertTrue(steps[sid]["args"] and steps[sid]["args"][0].startswith("{ram}/"),
                             (sid, steps[sid]["args"]))
         self.assertTrue(steps["cdiff"]["keep"])
@@ -619,14 +619,21 @@ class FirstFullRun(Tmp):
         self.assertEqual(left, 3)
 
     def test_peer_vars_and_host_keys(self):
-        hosts = {"skylake-sp": {"ssh": "m", "kit": "/k/snap-{serial_compact}", "ram": "/r"},
-                 "zen1": {"ssh": "z", "kit": "/z", "ram": "/r", "pull_from": "x:{serial}", "jobs": 4}}
+        hosts = {"skylake-sp": {"ssh": "m", "kit": "/k/snap-{serial_compact}", "ram": "/mnt/zram/u/snap-{serial_compact}"},
+                 "zen1": {"ssh": "z", "kit": "/z", "ram": "/dev/shm/u/snap-{serial_compact}", "pull_from": "x:{serial}", "jobs": 4}}
         pv = v.peer_vars(self.params(), hosts)
         self.assertEqual(pv["kit_skylake_sp"], "/k/snap-20261129.2")
+        self.assertEqual(pv["ram_skylake_sp"], "/mnt/zram/u/snap-20261129.2")
         self.assertEqual(pv["ssh_zen1"], "z")
-        jv = v.job_vars(self.params(), step("a"), hosts["zen1"], 1)
+        self.assertEqual(pv["ram_zen1"], "/dev/shm/u/snap-20261129.2")
+        jv = v.job_vars({**self.params(), **pv}, step("a"), hosts["zen1"], 1)
         self.assertEqual(jv["pull_from"], "x:2026-11-29.2")
+        self.assertEqual(jv["ram_skylake_sp"], "/mnt/zram/u/snap-20261129.2")
+        self.assertEqual(jv["ram_zen1"], "/dev/shm/u/snap-20261129.2")
         self.assertNotIn("ssh", jv)
+        cmd = v.job_command(step("cdiff-gather", args=["4", "5"]), jv)
+        self.assertIn("SNAP_RAM_SKYLAKE_SP=/mnt/zram/u/snap-20261129.2", cmd)
+        self.assertIn("SNAP_RAM_ZEN1=/dev/shm/u/snap-20261129.2", cmd)
 
     def test_lint_posix_constructs_are_not_bash(self):
         kit = self.d / "kit"
@@ -700,19 +707,32 @@ class CriticalPathDagAndVerdict(Tmp):
                               f"{sid} consumes current tree without transitive need on smoke")
 
         # All split debs and sharded cdiff steps remain blocking on the expected host classes.
-        for sid in ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
-                    "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
+        for sid in ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay", "pull",
+                    "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-4", "cdiff-5", "cdiff-gather", "cdiff"):
             self.assertTrue(steps[sid]["blocking"], f"{sid} must be blocking")
         for sid, idx in (("cdiff-0", "0"), ("cdiff-1", "1"), ("cdiff-2", "2"), ("cdiff-3", "3")):
             self.assertEqual(steps[sid]["class"], "skylake-sp")
             self.assertEqual(steps[sid]["needs"], ["relay"])
             self.assertEqual(steps[sid]["script"], "run-cdiff-shard.sh")
-            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "4"])
+            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "6"])
             self.assertEqual(steps[sid]["pass"], ["rc == 0"])
+        for sid, idx in (("cdiff-4", "4"), ("cdiff-5", "5")):
+            self.assertEqual(steps[sid]["class"], "zen1")
+            self.assertEqual(steps[sid]["needs"], ["pull"])
+            self.assertEqual(steps[sid]["script"], "run-cdiff-shard.sh")
+            self.assertEqual(steps[sid]["args"], ["{ram}/cdiff", idx, "6"])
+            self.assertEqual(steps[sid]["pass"], ["rc == 0"])
+            self.assertIn("debs", self.transitive_needs(steps, sid))
+            self.assertIn("smoke", self.transitive_needs(steps, sid))
+        self.assertEqual(steps["cdiff-gather"]["class"], "agent")
+        self.assertEqual(steps["cdiff-gather"]["needs"], ["cdiff-4", "cdiff-5"])
+        self.assertEqual(steps["cdiff-gather"]["script"], "cdiff-gather.sh")
+        self.assertEqual(steps["cdiff-gather"]["args"], ["4", "5"])
+        self.assertEqual(steps["cdiff-gather"]["pass"], ["rc == 0", "bad == 0"])
         self.assertEqual(steps["cdiff"]["class"], "skylake-sp")
-        self.assertEqual(steps["cdiff"]["needs"], ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3"])
+        self.assertEqual(steps["cdiff"]["needs"], ["cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-gather"])
         self.assertEqual(steps["cdiff"]["script"], "merge-cdiff.sh")
-        self.assertEqual(steps["cdiff"]["args"], ["{ram}/cdiff", "4"])
+        self.assertEqual(steps["cdiff"]["args"], ["{ram}/cdiff", "6"])
         self.assertEqual(steps["cdiff"]["pass"], ["rc == 0", "probes > 0", "two-side > 0"])
         self.assertEqual(steps["cdiff"]["rows"], {"file": "diff.tsv", "key": [0, 2, 6]})
         self.assertEqual(steps["cdiff"]["outputs"], ["{ram}/cdiff/diff.tsv"])
@@ -721,8 +741,8 @@ class CriticalPathDagAndVerdict(Tmp):
 
     def _core_subset(self):
         all_steps = v.load_steps()
-        ids = ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay",
-               "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff")
+        ids = ("smoke", "source", "debs", "debs-nmu", "debs-web", "gate", "plants", "relay", "pull",
+               "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff-4", "cdiff-5", "cdiff-gather", "cdiff")
         return {sid: all_steps[sid] for sid in ids}
 
     def _passing_logs_and_files(self):
@@ -735,10 +755,14 @@ class CriticalPathDagAndVerdict(Tmp):
             "gate": "GATE: RESULT bad=0\n",
             "plants": "plants: 6 plants: 6 CAUGHT, 0 CAUGHT (timeout), 0 SURVIVED\n",
             "relay": "RELAY: RESULT bad=0\n",
-            "cdiff-0": "cdiff: shard 0/4 done\n",
-            "cdiff-1": "cdiff: shard 1/4 done\n",
-            "cdiff-2": "cdiff: shard 2/4 done\n",
-            "cdiff-3": "cdiff: shard 3/4 done\n",
+            "pull": "PULL: RESULT bad=0\n",
+            "cdiff-0": "cdiff: shard 0/6 done\n",
+            "cdiff-1": "cdiff: shard 1/6 done\n",
+            "cdiff-2": "cdiff: shard 2/6 done\n",
+            "cdiff-3": "cdiff: shard 3/6 done\n",
+            "cdiff-4": "cdiff: shard 4/6 done\n",
+            "cdiff-5": "cdiff: shard 5/6 done\n",
+            "cdiff-gather": "=== cdiff-gather shard-4\n=== cdiff-gather shard-5\nCDIFF-GATHER: RESULT shards=4,5 bad=0\n",
             "cdiff": ("TOTAL packages=5 probes=100 noisy=0 differing=2\n"
                       "TWO-SIDE 2.41-only=1 libniji-vs-both=1 no-s239=0 as241=0\n"
                       "cdiff: RESULT rerun=0 rerun-kept=0 rerun-dropped=0\n"),
@@ -754,12 +778,16 @@ class CriticalPathDagAndVerdict(Tmp):
         out, diffs = v.judge(sub, cur, None, [])
         self.assertEqual(v.verdict(HEAD, out, diffs), f"SNAPSHOT-READY {HEAD}")
 
-        for fail_sid in ("debs", "debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3", "cdiff"):
+        for fail_sid in ("debs", "debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3",
+                         "cdiff-4", "cdiff-5", "cdiff-gather", "cdiff"):
             bad_logs = dict(logs)
             bad_rcs = {}
             if fail_sid in ("debs", "debs-nmu", "debs-web"):
                 bad_logs[fail_sid] = f"{fail_sid.upper()}: RESULT bad=1\n"
                 bad_rcs[fail_sid] = 1
+            elif fail_sid == "cdiff-gather":
+                bad_logs[fail_sid] = "CDIFF-GATHER: RESULT shards=4,5 bad=1\n"
+                bad_rcs[fail_sid] = 0
             else:
                 bad_rcs[fail_sid] = 1
             ev = v.load_evidence(self.evidence(f"fail-{fail_sid}", bad_logs, rcs=bad_rcs, files=files))
@@ -770,7 +798,8 @@ class CriticalPathDagAndVerdict(Tmp):
     def test_new_steps_absent_from_prev_pass_and_compare_on_next_snapshot(self):
         sub = self._core_subset()
         logs, files = self._passing_logs_and_files()
-        new_ids = ("debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3")
+        new_ids = ("debs-nmu", "debs-web", "cdiff-0", "cdiff-1", "cdiff-2", "cdiff-3",
+                   "cdiff-4", "cdiff-5", "cdiff-gather")
         prev_logs = {k: val for k, val in logs.items() if k not in new_ids}
         prev = v.load_evidence(self.evidence("prev", prev_logs, files=files))
         cur = v.load_evidence(self.evidence("cur", logs, files=files))
@@ -785,7 +814,7 @@ class CriticalPathDagAndVerdict(Tmp):
 
         # With a reviewed new-step allowance, the first snapshot reaches SNAPSHOT-READY.
         al_path = self.d / "allowed.toml"
-        al_path.write_text("[[allow]]\nid = 'A-new'\nsteps = '^(debs-nmu|debs-web|cdiff-[0-3])$'\n"
+        al_path.write_text("[[allow]]\nid = 'A-new'\nsteps = '^(debs-nmu|debs-web|cdiff-[0-5]|cdiff-gather)$'\n"
                            "change = 'new-step'\ntext = '.'\nreason = 'first run'\n")
         out2, diffs2 = v.judge(sub, cur, prev, v.load_allowed(al_path))
         self.assertEqual(v.verdict(HEAD, out2, diffs2), f"SNAPSHOT-READY {HEAD}")
@@ -815,12 +844,28 @@ class CriticalPathDagAndVerdict(Tmp):
         started = [c.split("jobrun ", 1)[1].split()[0] for _, c in tr.started]
         self.assertEqual(started, ["snap-t-cdiff-0-1", "snap-t-cdiff-1-1", "snap-t-cdiff-2-1", "snap-t-cdiff-3-1"])
 
+    def test_prev_wall_new_shards_inherit_sibling_shard_wall(self):
+        prev = self.d / "prev-4shard"
+        for sid, wall in (("cdiff", 105.0), ("cdiff-0", 2477.0), ("cdiff-1", 3069.0),
+                          ("g14b", 600.0), ("hc", 120.0)):
+            v.write_stamp(prev, {"id": sid, "ended": True, "rc": 0, "wall": wall})
+        steps = {s: step(s) for s in ("hc", "g14b", "cdiff-4", "cdiff-5")}
+        hosts = {"c1": {"ssh": "h", "kit": "/k", "ram": "/r", "jobs": 2}}
+        params = {"head": HEAD, "head12": HEAD[:12], "prefix": "snap-t", "prev_state": str(prev),
+                  **v.serial_parts("2026-12-29.2")}
+        tr = FakeHosts()
+        v.tick(steps, params, hosts, self.d / "st-sib", tr, log=lambda *_: None)
+        started = [c.split("jobrun ", 1)[1].split()[0] for _, c in tr.started]
+        self.assertEqual(started, ["snap-t-cdiff-4-1", "snap-t-cdiff-5-1"])
+
     def test_sh_scripts_have_no_bashisms(self):
         repo = Path(v.__file__).resolve().parent.parent.parent
-        for rel in ("tools/snapshot/kit/source.sh", "handoff/configure-diff/cdiff.sh",
+        for rel in ("tools/snapshot/kit/source.sh", "tools/snapshot/agent/relay.sh",
+                    "tools/snapshot/agent/cdiff-gather.sh", "handoff/configure-diff/cdiff.sh",
                     "handoff/configure-diff/after.sh", "handoff/configure-diff/merge.sh"):
             hits = v.bashisms((repo / rel).read_text(encoding="utf-8"))
             self.assertEqual(hits, [], f"{rel} has bashisms under sh: {hits}")
+        self.assertEqual(v.lint_kit(repo / "tools/snapshot/agent"), [])
 
 
 class SourceKitScript(Tmp):
@@ -1100,6 +1145,197 @@ class ConfigureDiffShardAndMerge(Tmp):
         m = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(r_conc), "2", "2"],
                            env=env, capture_output=True, text=True)
         self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
+
+    def test_six_shards_across_two_hosts_plus_gather_and_merge_matches_serial(self):
+        self._setup_fixtures()
+        repo = Path(v.__file__).resolve().parent.parent.parent
+        gather_sh = repo / "tools/snapshot/agent/cdiff-gather.sh"
+        stub_bin = self.d / "stub-ssh-bin"
+        stub_bin.mkdir()
+        ssh_log = self.d / "ssh.log"
+        stub_ssh = stub_bin / "ssh"
+        stub_ssh.write_text(
+            "#!/bin/sh\n"
+            "set -u\n"
+            "while [ $# -gt 0 ]; do case $1 in -o) shift 2;; -*) shift;; *) break;; esac; done\n"
+            "host=$1; shift\n"
+            "printf '%s\t%s\n' \"$host\" \"$*\" >> \"$STUB_SSH_LOG\"\n"
+            "exec sh -c \"$*\"\n",
+            encoding="utf-8",
+        )
+        os.chmod(stub_ssh, 0o755)
+
+        r_serial = self.d / "serial-6"
+        skl_ram = self.d / "skl-ram"
+        zen_ram = self.d / "zen-ram"
+        for d in (r_serial, skl_ram / "cdiff", zen_ram / "cdiff"):
+            d.mkdir(parents=True)
+            (d / "base.tar").write_text("base\n")
+
+        base_args = ["sh", str(self.cdiff_dir / "cdiff.sh"), "-m", "http://mirror.invalid", "-k", str(self.keyring),
+                     "-d", str(self.debs), "-s", str(self.debs239), "-j", "2"]
+        s1 = subprocess.run(base_args + ["-o", str(r_serial), str(self.pkglist)],
+                            env=self.env, capture_output=True, text=True)
+        self.assertEqual(s1.returncode, 0, s1.stdout + s1.stderr)
+        s1b = subprocess.run(["python3", str(self.cdiff_dir / "diff.py"), str(r_serial), "--sides", "stockA,stockB"],
+                             env=self.env, capture_output=True, text=True)
+        self.assertEqual(s1b.returncode, 0, s1b.stdout + s1b.stderr)
+
+        for k in ("0", "1", "2", "3"):
+            sh = subprocess.run(base_args + ["-o", str(skl_ram / "cdiff"), "-S", f"{k}/6", str(self.pkglist)],
+                                env=self.env, capture_output=True, text=True)
+            self.assertEqual(sh.returncode, 0, sh.stdout + sh.stderr)
+        for k in ("4", "5"):
+            sh = subprocess.run(base_args + ["-o", str(zen_ram / "cdiff"), "-S", f"{k}/6", str(self.pkglist)],
+                                env=self.env, capture_output=True, text=True)
+            self.assertEqual(sh.returncode, 0, sh.stdout + sh.stderr)
+
+        gather_env = dict(os.environ, PATH=f"{stub_bin}:{os.environ.get('PATH', '')}",
+                          STUB_SSH_LOG=str(ssh_log),
+                          SNAP_SSH_ZEN1="fake-zen1", SNAP_RAM_ZEN1=str(zen_ram),
+                          SNAP_SSH_SKYLAKE_SP="fake-skl", SNAP_RAM_SKYLAKE_SP=str(skl_ram))
+        g = subprocess.run(["sh", str(gather_sh), "4", "5"], env=gather_env, capture_output=True, text=True)
+        self.assertEqual(g.returncode, 0, g.stdout + g.stderr)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4,5 bad=0", g.stdout)
+
+        m = subprocess.run(["sh", str(self.cdiff_dir / "merge.sh"), str(skl_ram / "cdiff"), "6", "2"],
+                           env=self.env, capture_output=True, text=True)
+        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
+
+        for fname in ("diff.tsv", "signals.tsv", "rerun.tsv", "as241.tsv", "noise.tsv", "summary.txt",
+                      "diff-stockA-stockB.tsv", "summary-stockA-stockB.txt"):
+            self.assertEqual((skl_ram / "cdiff" / fname).read_text(), (r_serial / fname).read_text(),
+                             f"{fname} differs between serial and 6-shard cross-host+gather+merge")
+        self.assertEqual(self._tar_contents(skl_ram / "cdiff" / "differing.tar"),
+                         self._tar_contents(r_serial / "differing.tar"))
+        self.assertEqual(self._summary_lines(m.stdout), self._summary_lines(s1.stdout + s1b.stdout))
+
+
+class ConfigureDiffGather(Tmp):
+    """tools/snapshot/agent/cdiff-gather.sh copies completed configure-diff shards from zen1's RAM dir to
+    skylake-sp's RAM dir over SSH, removes stale copies for retry idempotency, and fails closed when a shard is
+    missing, incomplete, or fails transfer. Trace: no spec clause (release tooling)."""
+
+    def _setup_gather(self):
+        repo = Path(v.__file__).resolve().parent.parent.parent
+        self.script = repo / "tools/snapshot/agent/cdiff-gather.sh"
+        self.stub_bin = self.d / "stub-bin"
+        self.stub_bin.mkdir()
+        self.ssh_log = self.d / "ssh.log"
+        stub_ssh = self.stub_bin / "ssh"
+        stub_ssh.write_text(
+            "#!/bin/sh\n"
+            "set -u\n"
+            "batch=0\n"
+            "while [ $# -gt 0 ]; do\n"
+            "    case $1 in\n"
+            "        -o) [ \"${2:-}\" = \"BatchMode=yes\" ] && batch=1; shift 2 ;;\n"
+            "        -*) shift ;;\n"
+            "        *) break ;;\n"
+            "    esac\n"
+            "done\n"
+            "host=$1\n"
+            "shift\n"
+            "printf '%s\tbatch=%s\t%s\n' \"$host\" \"$batch\" \"$*\" >> \"$STUB_SSH_LOG\"\n"
+            "if [ -n \"${STUB_SSH_FAIL_MATCH:-}\" ]; then\n"
+            "    case \"$host:$*\" in\n"
+            "        *$STUB_SSH_FAIL_MATCH*) exit 255 ;;\n"
+            "    esac\n"
+            "fi\n"
+            "exec sh -c \"$*\"\n",
+            encoding="utf-8",
+        )
+        os.chmod(stub_ssh, 0o755)
+        self.zen_ram = self.d / "zen1 ram"
+        self.skl_ram = self.d / "skl ram"
+        (self.zen_ram / "cdiff").mkdir(parents=True)
+        self.skl_ram.mkdir(parents=True)
+
+    def _make_shard(self, root, idx, done=True, extra="fresh"):
+        sd = root / "cdiff" / f"shard-{idx}"
+        (sd / "pkgs" / f"pkg-{idx}").mkdir(parents=True)
+        (sd / "probes").mkdir(parents=True)
+        (sd / "pkgs" / f"pkg-{idx}" / "status.txt").write_text(f"ok {extra}\n", encoding="utf-8")
+        (sd / "probes" / f"pkg-{idx}.niji.tsv").write_text("probe\tyes\n", encoding="utf-8")
+        (sd / "pkglist.full").write_text("pkg-4 1.0\npkg-5 1.0\n", encoding="utf-8")
+        (sd / "pkgs.txt").write_text(f"{extra}-{idx}\n", encoding="utf-8")
+        meta = f"shard={idx}/6\npackages=1\n" + ("done=1\n" if done else "")
+        (sd / "shard.meta").write_text(meta, encoding="utf-8")
+
+    def _run_gather(self, args, fail_match=""):
+        env = dict(os.environ, PATH=f"{self.stub_bin}:{os.environ.get('PATH', '')}",
+                   STUB_SSH_LOG=str(self.ssh_log), STUB_SSH_FAIL_MATCH=fail_match,
+                   SNAP_SSH_ZEN1="fake-zen1", SNAP_RAM_ZEN1=str(self.zen_ram),
+                   SNAP_SSH_SKYLAKE_SP="fake-skl", SNAP_RAM_SKYLAKE_SP=str(self.skl_ram))
+        return subprocess.run(["sh", str(self.script)] + list(args), env=env, capture_output=True, text=True)
+
+    def test_gather_copies_completed_shards_and_passes_step_rule(self):
+        self._setup_gather()
+        self._make_shard(self.zen_ram, 4, done=True)
+        self._make_shard(self.zen_ram, 5, done=True)
+        r = self._run_gather(["4", "5"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4,5 bad=0", r.stdout)
+        for idx in (4, 5):
+            dst = self.skl_ram / "cdiff" / f"shard-{idx}"
+            self.assertTrue((dst / "shard.meta").is_file())
+            self.assertIn("done=1", (dst / "shard.meta").read_text(encoding="utf-8"))
+            self.assertEqual((dst / "pkgs.txt").read_text(encoding="utf-8"), f"fresh-{idx}\n")
+            self.assertEqual((dst / "pkgs" / f"pkg-{idx}" / "status.txt").read_text(encoding="utf-8"), "ok fresh\n")
+        calls = [l for l in self.ssh_log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertTrue(calls and all("\tbatch=1\t" in l for l in calls), calls)
+
+        st = v.load_steps()["cdiff-gather"]
+        cur = v.load_evidence(self.evidence("gather-ok", {"cdiff-gather": r.stdout}, rcs={"cdiff-gather": r.returncode}))
+        out, _ = v.judge({"cdiff-gather": st}, cur, None, [])
+        self.assertEqual(out[0]["status"], "pass", out[0]["why"])
+
+    def test_gather_is_idempotent_on_retry(self):
+        self._setup_gather()
+        self._make_shard(self.zen_ram, 4, done=True, extra="new")
+        self._make_shard(self.skl_ram, 4, done=True, extra="stale")
+        stale = self.skl_ram / "cdiff" / "shard-4" / "stale.txt"
+        stale.write_text("must be removed\n", encoding="utf-8")
+        r = self._run_gather(["4"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4 bad=0", r.stdout)
+        self.assertFalse(stale.exists(), "stale files from an earlier attempt must be wiped before extracting")
+        self.assertEqual((self.skl_ram / "cdiff" / "shard-4" / "pkgs.txt").read_text(encoding="utf-8"), "new-4\n")
+
+    def test_gather_rejects_missing_or_incomplete_shards(self):
+        self._setup_gather()
+        self._make_shard(self.zen_ram, 4, done=True)
+        # Missing shard-5 on zen1.
+        r_miss = self._run_gather(["4", "5"])
+        self.assertNotEqual(r_miss.returncode, 0)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4,5 bad=1", r_miss.stdout)
+        self.assertFalse((self.skl_ram / "cdiff" / "shard-5").exists())
+
+        # Incomplete shard-5 (no done=1 in shard.meta) must be rejected on zen1 before streaming.
+        self._make_shard(self.zen_ram, 5, done=False)
+        self.ssh_log.write_text("", encoding="utf-8")
+        r_inc = self._run_gather(["5"])
+        self.assertNotEqual(r_inc.returncode, 0)
+        self.assertIn("CDIFF-GATHER: RESULT shards=5 bad=1", r_inc.stdout)
+        self.assertFalse((self.skl_ram / "cdiff" / "shard-5").exists())
+        self.assertNotIn("tar cf -", self.ssh_log.read_text(encoding="utf-8"),
+                         "incomplete shard must be rejected on zen1 before streaming")
+
+        # Empty or invalid shard arguments fail closed.
+        r_empty = self._run_gather([])
+        self.assertNotEqual(r_empty.returncode, 0)
+        self.assertIn("CDIFF-GATHER: RESULT shards=none bad=1", r_empty.stdout)
+        r_bad = self._run_gather(["4x"])
+        self.assertNotEqual(r_bad.returncode, 0)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4x bad=1", r_bad.stdout)
+
+    def test_gather_fails_closed_on_stream_failure(self):
+        self._setup_gather()
+        self._make_shard(self.zen_ram, 4, done=True)
+        r = self._run_gather(["4"], fail_match="fake-zen1:*tar cf -*")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("CDIFF-GATHER: RESULT shards=4 bad=1", r.stdout)
+        self.assertFalse((self.skl_ram / "cdiff" / "shard-4").exists())
 
 
 class RetrySteps(Tmp):
