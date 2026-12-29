@@ -17,27 +17,33 @@ does the code look like when it is rewritten from documentation, with modern tec
 libniji is public as a work in progress. It is not an alpha or a release candidate, and nothing
 here should be used in production. In particular:
 
-* **The dynamic loader is complete enough to run real programs, but not every program.** `ld-linux` loads shared
-  objects, honours `LD_PRELOAD` and provides `dlopen`, `dlsym` and `dlclose`. C++ programs linked against the shared
-  `libstdc++.so.6` run: the loader binds C++ unique symbols (`STB_GNU_UNIQUE`) by the order of the global scope, and
-  the table `dlopen` keeps of them grows as needed. Some features (lazy
-  binding, `LD_AUDIT`) are not provided yet. Running unmodified glibc-linked binaries that need compatibility-only symbol versions (phase 15) is
-  not supported yet and has not been demonstrated.
+* **The dynamic loader is complete enough to run real programs and full desktop distributions, but not every feature is
+  done.** `ld-linux` loads shared objects, performs lazy PLT (`R_X86_64_JUMP_SLOT`) binding, honours `LD_PRELOAD`,
+  exports the debugger interface (`_r_debug` / `r_debug_extended`) and provides `dlopen`, `dlmopen`, `dlsym`, `dlvsym`,
+  `dlclose`, `dladdr`, `dladdr1` and `dlinfo`. C++ programs linked against the shared `libstdc++.so.6` run: the loader
+  binds C++ unique symbols (`STB_GNU_UNIQUE`) by the order of the global scope, and its object, TLS, kept-record and
+  unique-symbol tables grow as needed. `LD_AUDIT` is not provided yet. Running unmodified glibc-linked binaries that
+  need compatibility-only symbol versions (phase 15) is not supported yet and has not been demonstrated.
 * **libniji as the system C library is experimental.** The system packages (`libc6`, `libc-bin`, `libc6-dev` and
   friends) replace glibc's, for building a system on libniji, with libniji's own C headers
-  ([plan/headers.md](plan/headers.md); the headers not shipped yet are listed in the release notes' known
-  limitations). The packages that
-  sit beside glibc (`niji6`, `niji6-dev`) leave glibc untouched. See
+  ([plan/headers.md](plan/headers.md); all C headers ship, with only `math-vector-fortran.h` remaining in
+  `validation/headers_unshipped.tsv`). Yohane Linux runs libniji as its system C library across 12,177 Debian/Devuan
+  amd64 binary packages (5,323 source packages — 25% of compiled Devuan Excalibur), including KDE Plasma 6.3,
+  GNOME 48, Xfce 4.20, LibreOffice, Firefox, Thunderbird and self-hosted GHC/Haskell/Pandoc. The packages that sit
+  beside glibc (`niji6`, `niji6-dev`) leave glibc untouched. See
   [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md) and [docs/install-packages.md](docs/install-packages.md).
 * **It has not had a security audit.** That is planned after phase 15.
 * **It is under active development.** Interfaces, behaviour, file layout and the build change
   without notice, and there are no release branches or compatibility promises between commits.
 
-What changed in the latest pre-release (2026-11-17, tagged `snapshot-2026-11-17`, `main` at `30d07e74`, the first
-under the name libniji) is in [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). In short: Debian binaries that bind the
-old `GLIBC_2.2.5` versions of some `libm` and `libc` functions start, the system packages ship `libresolv.so.2`,
-`getaddrinfo` reports an unreachable nameserver as `EAI_AGAIN`, `iconv` converts EUC-JP (character-set coverage is
-still partial), and `ldd` ships in `libc-bin`.
+What changed in the latest pre-release (2026-12-29, tagged `snapshot-2026-12-29.1`, `main` at `2c1dbc9248e6`, the
+seventy-sixth pre-release) is in [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). In short: full lazy PLT binding and
+`XSAVE`/`XRSTOR` preservation on lazy PLT and dynamic TLSDESC slow paths, density-based transparent huge page (THP)
+heap footprint verified on a live Xfce 4.20 desktop (`#42` closed), proactive `__USE_*` header parity alongside
+`gencat`/`<fnmatch.h>`/`<link.h>` fixes (`#55`–`#57`), and December Zen 1 performance parity (>93% non-`libm` parity
+with 0 `INSTR-REGRESS` across 159 gated rows, allocator at parity, `long double` special and complex kernels 27×–71×
+faster than earlier software paths, and all `_Float128` elementary and special functions beating glibc 2.39 by
+2.1×–13.5× in safe `no_std` Rust).
 
 Its full development history is kept in a separate historical repository; references of the
 form `liella-historic:<path>` point into it.
@@ -45,11 +51,11 @@ form `liella-historic:<path>` point into it.
 | Area | State | Where it is recorded |
 |---|---|---|
 | Phases 1 to 13 (kernel boundary through remaining services: strings, locale, math, stdio, file system, sockets, name services, processes, signals, threads, time, IPC, ...) | Implemented on `main` and covered by the test gate; see [docs/spec-symbol-gaps.md](docs/spec-symbol-gaps.md) (`cargo xtask symcov`) for every name not yet defined. Every change lands on `main` only after the full test gate (unit and integration tests, conformance programs, static checks and an instruction-count check) passes in CI. | [plan/06-phases](plan/06-phases/00-overview.md), [docs/spec-symbol-gaps.md](docs/spec-symbol-gaps.md) |
-| Phase 14, the dynamic loader (`ld-linux`, `dlopen`, TLS descriptors, IFUNC, ...) | **Complete enough to run real programs.** `ld-linux-x86-64.so.2` loads shared objects, finds them by name at start-up, starts `libc.so.6`, runs constructors and destructors, creates threads with thread-local storage, and provides `dlopen`, `dlsym`, `dlvsym`, `dlclose`, `dladdr`, `dladdr1` and `dlinfo`. `LD_PRELOAD` is honoured. Programs linked against the shared `libstdc++.so.6` run (C++ unique symbols are bound by scope order; `dlopen`'s table of them grows). `libthread_db.so.1` lets a debugger list and inspect the threads of a statically linked program. Not provided yet: `dlmopen`, lazy binding, `LD_AUDIT`, thread debugging of dynamically linked programs (the loader's debugger interface, `_r_debug`); at most 512 loaded objects per process. | [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md), [docs/toolchain.md section 8](docs/toolchain.md), [plan phase 14](plan/06-phases/17-phase-14-dynamic-linking.md) |
+| Phase 14, the dynamic loader (`ld-linux`, `dlopen`, `dlmopen`, lazy PLT, TLS descriptors, IFUNC, ...) | **Complete enough to run real programs and full desktop distributions.** `ld-linux-x86-64.so.2` loads shared objects, finds them by name at start-up, performs lazy PLT (`R_X86_64_JUMP_SLOT`) binding with full `XSAVE`/`XRSTOR` vector state preservation, starts `libc.so.6`, runs constructors and destructors, creates threads with thread-local storage (including `XSAVE`/`XRSTOR` on the dynamic TLSDESC slow path), exports `_r_debug` (`r_debug_extended`) for debuggers, and provides `dlopen`, `dlmopen`, `dlsym`, `dlvsym`, `dlclose`, `dladdr`, `dladdr1` and `dlinfo`. `LD_PRELOAD` is honoured. Programs linked against the shared `libstdc++.so.6` run, and object, TLS, kept-record and unique-symbol tables scale beyond initial fixed limits. `libthread_db.so.1` lets a debugger list and inspect the threads of a statically linked program (dynamic-program `libthread_db` thread debugging has not been proven yet). Not provided yet: `LD_AUDIT`. | [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md), [docs/toolchain.md section 8](docs/toolchain.md), [plan phase 14](plan/06-phases/17-phase-14-dynamic-linking.md) |
 | Phase 15, legacy tier and binary-compatibility acceptance | **Not done.** Running unmodified glibc-linked binaries is the project's aim and has not been demonstrated. | [plan phase 15](plan/06-phases/18-phase-15-legacy-tier-and.md) |
 | Security pass | Planned after phase 15. The library has not had a security audit. | [plan](plan/06-phases/19-security-pass-after-phase-15.md) |
 | Rust `std` programs | **Run under libniji when built with the host toolchain.** Started by libniji's loader on libniji's `libc.so.6`, they run threads, unwind and catch panics, fork, re-execute themselves, do file and environment I/O and exit (the gate's native pass runs every Rust test binary this way; `crates/boundary/tests/std_smoke.rs`). They need the GCC unwinder `libgcc_s.so.1`, which libniji does not ship. Linking a `std` program against libniji itself has not been tried; libniji's own Rust programs are `#![no_std]`. | [docs/toolchain.md section 8](docs/toolchain.md) |
-| Performance | Measured against glibc with a micro-benchmark suite (parity per row is the target; some rows are still above it) and with a workload set of real programs (coreutils, gawk, sed, grep, tar, gzip, ...) built statically against libniji. Timing sweeps of every benchmark row against glibc on Ivy Bridge, N100 and Zen 3 (2026-11-06 and 11-07) are summarised in [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). **Preliminary:** on 2026-10-24 (the previous release's tree, one lab host; not repeated for this pre-release), each of the 30 workloads ran no more user-space instructions as libniji static builds than with the host's glibc 2.39; the geometric mean ratio was 0.821 (below 1.00 means fewer instructions). Their outputs match glibc's, except one documented difference: `ls -l` in `en_US.UTF-8` orders some punctuation differently, because libniji follows the POSIX collation rules there (decision D-4.42). This is one host and one counter, not a release benchmark, and per-call micro-benchmarks still show rows slower than glibc, notably in libm. Merge decisions use deterministic counters (instructions, page faults, system calls), never wall time. | [benchmarks/progress.md](benchmarks/progress.md), [docs/benchmarks.md](docs/benchmarks.md), [validation/README.md](validation/README.md) (workload gate) |
+| Performance | Measured against glibc with a micro-benchmark suite (parity per row is the target) and a workload set of real programs. As of `snapshot-2026-12-29.1` on Zen 1 (AVX2/FMA): **>93%** of non-`libm` rows are at parity or faster (median ~0.83× cycles, 0 `INSTR-REGRESS` across 159 gated rows), `malloc_free_16..1024` is at **1.00×** cycles (`0.80–0.82×` instructions, 0/17 `cbench_malloc` rows >1.20×), `strptime_iso` is **0.508×** (2.0× faster than glibc), `long double` special/complex kernels improved 27×–71× (zero non-`_Float128` rows >7× glibc), and all 24 `_Float128` elementary and special functions beat glibc 2.39 by **2.1×–13.5×** in safe `no_std` Rust. Density-based THP heap footprint is verified on a live Xfce 4.20 desktop (`#42` closed). Merge decisions use deterministic counters (instructions, page faults, system calls), never wall time alone. | [benchmarks/progress.md](benchmarks/progress.md), [docs/benchmarks.md](docs/benchmarks.md), [validation/README.md](validation/README.md) (workload gate) |
 | Platforms | Linux x86-64 only. Building on Windows is not supported (use WSL or Linux). | [docs/toolchain.md](docs/toolchain.md) |
 
 For exact numbers, run `cargo xtask status` (specified versus implemented tests) and
@@ -72,8 +78,10 @@ implemented).
 * `crates/`: the Rust library. Every crate is `#![forbid(unsafe_code)]` except `niji-boundary`,
   which permits `unsafe` only in documented, audited categories (`cargo xtask unsafe-audit`).
 * `crates/boundary/src/posix`: the translation layer between C conventions and the Rust library.
-* `crates/ld`: the dynamic loader (`ld-linux-x86-64.so.2`) and the `ldconfig` engine; `csys/util/`
-  and `crates/ldconfig-bin`: the C library utilities shipped so far (`getconf`, `getent`, `ldconfig`, `ldd`).
+* `crates/ld`: the dynamic loader (`ld-linux-x86-64.so.2`) and the `ldconfig` engine; `csys/util/`,
+  `crates/ldconfig-bin` and `crates/localedef-bin`: the shipped C library utilities (`gencat`, `getconf`, `getent`,
+  `iconv`, `ldconfig`, `ldd`, `locale`, `localedef` — also invoked as `locale-gen`, `update-locale` and
+  `validlocale` — `pldd`, `tzselect`, `zdump` and `zic`, plus the `ld.so` command link).
 * `implementation-plan.md` and `plan/`: architecture, phases and the decision register.
 
 ## Quick start
@@ -121,7 +129,7 @@ The project makes no claim of purity beyond what that record supports.
 
 ## AI use
 
-libniji was written with Claude Code under the direction of a human maintainer. See
+libniji was built using Claude Code and Gemini Neon under the direction of a human maintainer. See
 [AI_POLICY.md](AI_POLICY.md).
 
 ## License

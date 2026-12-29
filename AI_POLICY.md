@@ -2,8 +2,7 @@
 
 ## How this project was made
 
-libniji was written with [Claude Code](https://claude.com/claude-code), using Anthropic's
-Claude models (the `Co-Authored-By` trailer on each commit names the model), under the direction of a human maintainer. The maintainer:
+libniji was built using [Claude Code](https://claude.com/claude-code) and Gemini Neon (the `Co-Authored-By` trailer on each commit names the model), under the direction of a human maintainer. The maintainer:
 
 * set the goals;
 * made the design decisions and the owner rulings recorded in [plan/](plan/);

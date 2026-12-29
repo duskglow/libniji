@@ -20,7 +20,9 @@ anchor does not exist (it links to the page instead).
 
 ## What goes to the web host
 
-Everything in the output directory (`target/website/` by default; `target/` is ignored by git), as it is. Upload
+Everything in the output directory (`target/website/` by default; `target/` is ignored by git), as it is. The
+repository's [`wrangler.jsonc`](../wrangler.jsonc) configures Cloudflare Workers to run `python3 website/build.py`
+and deploy `./target/website` automatically. For manual hosting, upload
 the contents of that directory to the site's document root, replacing the whole folder: files of earlier builds that
 the new one does not write may be deleted (no page refers to them). The files are plain HTML, one stylesheet, the
 mascot image, and two small scripts used only by the search page (`search.js` and its index `search-index.js`). There is
