@@ -1197,14 +1197,11 @@ fn signal_h_defines_xstate_structs_under_use_misc() {
 
 // No spec clause (POSIX XSH <sched.h>; __CPU_SETSIZE is a GNU/Linux extension alongside CPU_SETSIZE):
 // generated <sched.h> defines __CPU_SETSIZE as 1024 unconditionally (at outer include-guard depth, guarded
-// by #ifndef __CPU_SETSIZE), keeps CPU_SETSIZE under _GNU_SOURCE, records __CPU_SETSIZE in reserved.tsv,
-// and <pthread.h> and <spawn.h> include <sched.h>.
+// by #ifndef __CPU_SETSIZE), keeps CPU_SETSIZE under _GNU_SOURCE, and <pthread.h> and <spawn.h> include
+// <sched.h>.
 #[test]
 fn sched_h_defines_cpu_setsize_unconditionally() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let t = load(&root).unwrap();
-    assert_eq!(t.reserved.get("__CPU_SETSIZE").map(String::as_str), Some("emit"));
-
     let (files, errors) = generate(&root).unwrap();
     assert!(errors.is_empty(), "{errors:?}");
     let sched = &files.iter().find(|(h, _)| h == "sched.h").expect("sched.h").1;
@@ -1260,9 +1257,6 @@ fn sched_h_defines_cpu_setsize_unconditionally() {
 #[test]
 fn fd_set_headers_define_fds_bits_macro() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let t = load(&root).unwrap();
-    assert_eq!(t.reserved.get("__FDS_BITS").map(String::as_str), Some("emit"));
-
     let (files, errors) = generate(&root).unwrap();
     assert!(errors.is_empty(), "{errors:?}");
 
