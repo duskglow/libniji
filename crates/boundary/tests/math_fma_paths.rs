@@ -735,6 +735,17 @@ fn leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks() {
             assert_eq!(g_hypot, w_hypot, "hypot {mode:?} fma={fma}");
             assert_eq!(g_atan2, w_atan2, "atan2 {mode:?} fma={fma}");
 
+            // Directed reduction edges just above 0.5*ln2/128 where exp(x) sits just below an
+            // f64 boundary: verifies the upward rounding direction's half-step offset.
+            for bits in [0x3f66_2e42_fefa_3c41u64, 0x3f66_2e42_fefa_3e40, 0x3f66_2e42_fefa_403e] {
+                let ex = f64::from_bits(bits);
+                let want = Real::exp(ex, mode).0.to_bits();
+                assert_eq!(fesetround(rc), 0);
+                let got = m::exp(ex).to_bits();
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(got, want, "exp({bits:#x}) {mode:?} fma={fma}");
+            }
+
             // Trig f64 (including huge Payne-Hanek arguments) and sincos.
             for &tx in &trig_xs {
                 let ws = Real::sin(tx, mode).0.to_bits();
