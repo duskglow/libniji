@@ -440,3 +440,85 @@ fn log2_tiered_matches_correctly_rounded_cbench() {
         }
     }
 }
+
+/// Bit-for-bit model of `fused::log2_tiered_parts` using clean-room exact IEEE 754 FMA
+/// (`crate::fused::fma`), so FMA bracketing is verified under `#![forbid(unsafe_code)]`.
+fn log2_tiered_parts_fma(x: f64) -> (f64, f64) {
+    let fma = |a: f64, b: f64, c: f64| crate::fused::fma(a, b, c, Rounding::Nearest).0;
+    let ix = x.to_bits();
+    let tmp = ix.wrapping_sub(OFF);
+    let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
+    let eb = tmp & (0xfff << 52);
+    let mb = ix.wrapping_sub(eb);
+    let row = &LOG2_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
+    let r = fma(f64::from_bits(mb), f64::from_bits(row[0]), -1.0);
+    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let th = ef + f64::from_bits(row[2]);
+    let tl = f64::from_bits(row[3]);
+    let w = r * INV_LN2[0];
+    let pl = fma(r, INV_LN2[0], -w);
+    let tl_wl = fma(r, INV_LN2[1], tl);
+    let r2 = r * r;
+    let r3 = r2 * r;
+    let r4 = r2 * r2;
+    let p01 = fma(r, L2_4, L2_3);
+    let p23 = fma(r, L2_6, L2_5);
+    let p45 = fma(r, L2_8, L2_7);
+    let qa = fma(r2, p23, p01);
+    let qb = fma(r2, L2_9, p45);
+    let q2 = fma(r4, qb, qa);
+    let sh = th + w;
+    let sl = (th - sh) + w;
+    let b_lo = fma(r2, L2_2, tl_wl) + pl;
+    let c_lo = fma(r3, q2, b_lo);
+    (sh, sl + c_lo)
+}
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_LOG2_T` analytical `0.5 ulp` error
+/// bound in bin 76 and checks that `[sh + RN(lo - err), sh + RN(lo + err)]` strictly brackets
+/// exact `log2(x)` across `x ∈ [1.006518, 1.0068]` and bin-76 edges in both SSE2 and FMA builds.
+#[test]
+fn log2_tiered_brackets_exact_in_both_builds() {
+    let r_crit = (two(-15) / dd::abs(L2_2)).sqrt();
+    let sh_crit = r_crit / core::f64::consts::LN_2;
+    let half_ulp = two(-68);
+    let e_coeff = two(-54) * r_crit * r_crit;
+    let e_r2 = half_ulp * dd::abs(L2_2);
+    let e_round = 4.0 * half_ulp;
+    let e_tail = 0.005 * sh_crit * two(-59);
+    let bound = (e_coeff + e_r2 + e_round + e_tail) / sh_crit;
+    assert!(bound <= RHO_LOG2_T * (1.0 - two(-52)), "log2_tiered bound {bound:e} exceeds RHO_LOG2_T");
+
+    let ln2 = mp::ln2();
+    let check = |x: f64| {
+        let exact = mp::ln(Mp::from_f64(x)).div(ln2);
+        let want = Real::log2(x, Rounding::Nearest).0;
+        for (build, (sh, lo)) in [("SSE2", log2_tiered_parts(x)), ("FMA", log2_tiered_parts_fma(x))] {
+            let err = sh * RHO_LOG2_T;
+            let (lo_a, lo_b) = (lo - err, lo + err);
+            let (lo_min, lo_max) = if err >= 0.0 { (lo_a, lo_b) } else { (lo_b, lo_a) };
+            let lower = Mp::from_f64(sh).add(Mp::from_f64(lo_min));
+            let upper = Mp::from_f64(sh).add(Mp::from_f64(lo_max));
+            let d_lo = exact.sub(lower);
+            let d_hi = upper.sub(exact);
+            assert!(
+                !d_lo.neg && !d_lo.is_zero() && !d_hi.neg && !d_hi.is_zero(),
+                "{build} log2_tiered bracket failed at x={x:e} ({:#x})",
+                x.to_bits()
+            );
+            let rlo = sh + lo_a;
+            if rlo == sh + lo_b {
+                assert_eq!(rlo.to_bits(), want.to_bits(), "{build} log2_tiered misrounded at x={x:e}");
+            }
+        }
+        assert_eq!(log2_tiered(x).map(f64::to_bits), Some(want.to_bits()), "log2_tiered({x:e}) mismatch");
+    };
+
+    // Dense sweep across bin 76 critical zone [1.006518, 1.0068] where |r^2 * L2_2| crosses 2^-15.
+    for k in 0..=400u32 {
+        check(1.006_518 + (1.006_8 - 1.006_518) * f64::from(k) / 400.0);
+    }
+    for x in [1.006_518_5, 1.006_768_9, 1.0 - two(-8) + two(-20), 1.0 + two(-7) - two(-20), 0.75, 1.5] {
+        check(x);
+    }
+}

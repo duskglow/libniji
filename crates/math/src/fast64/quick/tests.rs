@@ -474,15 +474,16 @@ fn exp2_tiered_parts_fma(x: f64) -> (f64, f64, f64) {
     let kd = tt - SHIFT;
     let kb = tt.to_bits().wrapping_sub(KBIAS);
     let s = fma(kd, -1.0 / 128.0, x);
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
     let s2 = s * s;
-    let s4 = s2 * s2;
+    let ths = th * s;
     let pa = fma(s, E2_2, LN2H);
     let pb = fma(s, E2_4, E2_3);
     let pc = fma(s, E2_6, E2_5);
-    let p = s * fma(s4, pc, fma(s2, pb, pa));
-    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
-    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let yl = fma(th, p, tl);
+    let head = fma(ths, pa, tl);
+    let tail = fma(s2, pc, pb);
+    let yl = fma(ths * s2, tail, head);
     (th, yl, f64::from_bits((kb >> 7) << 52))
 }
 
@@ -492,17 +493,18 @@ fn exp2_tiered_parts_fma(x: f64) -> (f64, f64, f64) {
 /// in both SSE2 and FMA builds.
 #[test]
 fn exp2_tiered_brackets_exact_in_both_builds() {
-    // Recompute the formal bound in units of 2^-62·th for j <= 67 and j >= 68 in both builds.
+    // Recompute the formal head/tail bound in units of 2^-62·th for j <= 67 and j >= 68.
     let s_max = two(-8);
     let e2s_m1 = (s_max * core::f64::consts::LN_2).exp() - 1.0;
     let ln2l_u = dd::abs(LN2L) / two(-54);
-    let poly_and_p = ln2l_u + 3.0 + 0.005 + 1.0;
+    let ths_u = 2.0 * (LN2H + s_max * E2_2);
+    let base_u = ln2l_u + ths_u + 1.0 + 0.01;
     let tl_low = (two(-53) * e2s_m1) / two(-62);
     let th68 = f64::from_bits(t::EXP2_J128[68][0]);
     let tl_hi = tl_low / th68;
     let half_ulp_hi = 2.0 / th68;
-    let sse2_bound = (poly_and_p + tl_low + 3.0).max(poly_and_p + tl_hi + 3.0 * half_ulp_hi) * two(-62);
-    let fma_bound = (poly_and_p + tl_low + 2.0).max(poly_and_p + tl_hi + 2.0 * half_ulp_hi) * two(-62);
+    let sse2_bound = (base_u + tl_low + 4.0).max(base_u + tl_hi + 4.0 * half_ulp_hi) * two(-62);
+    let fma_bound = (base_u + tl_low + 3.0).max(base_u + tl_hi + 3.0 * half_ulp_hi) * two(-62);
     assert!(sse2_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "SSE2 bound {sse2_bound:e} exceeds RHO_EXP2_Q");
     assert!(fma_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "FMA bound {fma_bound:e} exceeds RHO_EXP2_Q");
 

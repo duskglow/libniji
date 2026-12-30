@@ -218,10 +218,11 @@ pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
 const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
 /// Two-sided rounding-test half-width directly on unnormalized `(sh, lo)` (`1.25·2^-64`).
 const RHO_LOG_T: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
-/// Two-sided rounding-test half-width for direct `log2_tiered` (`2^-59`): worst-case analytical
-/// error (including inner `lo ± err` rounding at `|r| ∈ [0.0065, 2^-7)`) is `<= 0.83·2^-59` in
-/// SSE2 (~1.2x margin) and `<= 0.62·2^-59` in FMA (~1.6x margin).
-const RHO_LOG2_T: f64 = f64::from_bits(0x3c40_0000_0000_0000);
+/// Two-sided rounding-test half-width for direct `log2_tiered` (`1.5·2^-59`): in bin 76
+/// (`c_j = 1`, `th = 0`, `r ∈ [0.00650, 2^-7)`), `|r²·L2_2| >= 2^-15` has `0.5 ulp = 2^-68`, and
+/// `b_lo`, `c_lo`, and inner `lo ± err` take 4 roundings at that scale in both SSE2 and FMA,
+/// giving a worst-case analytical `0.5 ulp` error `<= 1.02·2^-59·|sh|` (> 47% margin).
+const RHO_LOG2_T: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 /// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=9`: `log2(1 + r) = r/ln 2 + r²·L2_2 + r³·Q2(r)`.
 const L2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
 const L2_3: f64 = f64::from_bits(0x3fdec709dc3a03fd);
@@ -470,22 +471,12 @@ pub fn log2_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log2`'s in-place fast path (D-10.66): direct base-2 table `LOG2_Q128` (`ef + L2h` exact)
-/// and pre-scaled `r / ln 2 + r²·L2_2 + r³·Q2(r)`, testing unnormalized `(sh, lo)` directly with
-/// `RHO_LOG2_T` (`2^-59`, ~1.2x margin in SSE2 / ~1.6x in FMA) and avoiding any trailing
-/// double-double multiplication by `1/ln 2`.
-$(#[$d])*
+/// Direct unnormalized `(sh, lo)` parts for [`log2_tiered`] on positive normal non-power-of-2
+/// `x`: base-2 table `LOG2_Q128` (`ef + L2h` exact) plus `r / ln 2 + r²·L2_2 + r³·Q2(r)`.
 $(#[$tf])*
 $(#[$i])*
-pub fn log2_tiered(x: f64) -> Option<f64> {
+fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let ix = x.to_bits();
-    if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
-        return tier2_log2(x);
-    }
-    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
-    if ix << 12 == 0 {
-        return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
-    }
     let tmp = ix.wrapping_sub(OFF);
     let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
     let eb = tmp & (0xfff << 52);
@@ -509,7 +500,25 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
     let sl = (th - sh) + w;
     let b_lo = $ma(r2, L2_2, tl_wl) + pl;
     let c_lo = $ma(r3, q2, b_lo);
-    let lo = sl + c_lo;
+    (sh, sl + c_lo)
+}
+
+/// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
+/// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
+/// any trailing double-double multiplication by `1/ln 2`.
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log2_tiered(x: f64) -> Option<f64> {
+    let ix = x.to_bits();
+    if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
+        return tier2_log2(x);
+    }
+    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
+    if ix << 12 == 0 {
+        return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
+    }
+    let (sh, lo) = log2_tiered_parts(x);
     let err = sh * RHO_LOG2_T;
     let rlo = sh + (lo - err);
     if rlo == sh + (lo + err) {
