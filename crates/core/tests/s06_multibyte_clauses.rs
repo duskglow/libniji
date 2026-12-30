@@ -385,7 +385,7 @@ fn s6_4_c_1_shift_jis_conv() {
     let (o, out) = iconv_once("SJIS", "UTF-8", sample.as_bytes(), 64, &Locale::C);
     assert_eq!((o.result, o.read, out.as_slice()), (Ok(0), sample.len(), want));
     let (o, back) = iconv_once("UTF-8", "SHIFT_JIS", want, 64, &Locale::C);
-    assert_eq!((o.result, o.read, back.as_slice()), (Ok(0), want.len(), "Hello 日本語 ｶﾀｶﾅ \ ~".as_bytes()));
+    assert_eq!((o.result, o.read, back.as_slice()), (Ok(0), want.len(), "Hello 日本語 ｶﾀｶﾅ \\ ~".as_bytes()));
 
     // Mixed ASCII, full-width symbols, hiragana, katakana, kanji, and half-width katakana round-trip.
     let title = "ゼルダの伝説 風のタクト ｶﾀｶﾅ ABC-123";
