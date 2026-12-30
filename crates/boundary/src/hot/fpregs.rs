@@ -120,6 +120,22 @@ impl Pin for f32 {
     }
 }
 
+// ARCH(x86_64): SSE2 128-bit double vector register; aarch64 uses Neon v-registers (A-4)
+impl Pin for core::arch::x86_64::__m128d {
+    #[inline(always)]
+    fn pin(self) -> Self {
+        let mut x = self;
+        // UNSAFE(machine-register): the empty xmm barrier (D-X.44).
+        #[allow(unsafe_code)]
+        // UNSAFE(machine-register) SAFETY: the template is only a comment: no instruction runs, so no
+        // memory, flag, stack or control effect; the value's register is its own in and out.
+        unsafe {
+            core::arch::asm!("/* {x} */", x = inout(xmm_reg) x, options(pure, nomem, nostack, preserves_flags)); // ARCH(x86_64): xmm register class; another target pins its own FP register class (A-4)
+        }
+        x
+    }
+}
+
 /// A two-operand entry (`pow`, `hypot`, `atan2`): each operand through its own barrier.
 impl<A: Pin, B: Pin> Pin for (A, B) {
     #[inline(always)]

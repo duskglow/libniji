@@ -138,13 +138,13 @@ const fn old_log_result_f(x: f32, r: f32) -> f32 {
 export! { libm "NIJI_PRIVATE";
 /// `log@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_log(x: f64) -> f64 {
-    old_log_result(x, super::s10_math_gen::log(x))
+    old_log_result(x, crate::hot::log_entry(x))
 }}
 
 export! { libm "NIJI_PRIVATE";
 /// `log2@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_log2(x: f64) -> f64 {
-    old_log_result(x, super::s10_math_gen::log2(x))
+    old_log_result(x, crate::hot::log2_entry(x))
 }}
 
 export! { libm "NIJI_PRIVATE";

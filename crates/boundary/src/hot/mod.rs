@@ -503,13 +503,29 @@ pub(crate) fn sqrtsd(x: f64) -> f64 {
     }
 }
 
-/// [`sqrtsd`] on a pinned copy of `x` for SSE2 callers where `x` stays live across the root:
-/// the dead copy lets legacy SSE2 emit `sqrtsd %xmmN, %xmmN` after a full-register move instead
-/// of merging into an unowned destination register (D-10.68).
+/// Packed SSE2 `sqrtpd` through a vector barrier: full-width 128-bit write with `+0` in the
+/// upper lane (whose root is exact and raises nothing in any MXCSR mode). Pinning the `__m128d`
+/// result prevents LLVM from folding it to scalar `sqrtsd`, which merges into an unowned
+/// destination register when the operand stays live across the root (D-10.68).
+#[target_feature(enable = "sse2")]
+#[inline]
+fn sqrtsd_packed(x: f64) -> f64 {
+    // ARCH(x86_64): SSE2 packed square root (hot-kernel); aarch64 needs `fsqrt` or a portable root (A-8)
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_set_sd, _mm_sqrt_pd};
+    use crate::hot::fpregs::Pin;
+    _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x)).pin())
+}
+
+/// [`sqrtsd_packed`] from a function without `#[target_feature]`, for SSE2 callers where the
+/// operand stays live across the root (avoids scalar `sqrtsd` partial-write merges, D-10.68).
 #[inline(always)]
 pub(crate) fn sqrtsd_sse(x: f64) -> f64 {
-    use crate::hot::fpregs::Pin;
-    sqrtsd(x.pin())
+    // UNSAFE(hot-kernel) SAFETY: the callee needs only SSE2, which the x86-64 baseline
+    // guarantees on every CPU this library runs on.
+    #[allow(unsafe_code)]
+    unsafe {
+        sqrtsd_packed(x)
+    }
 }
 
 /// `niji_math`'s hardware operations ([`niji_math::hwop::HwOps`], D-10.104):
