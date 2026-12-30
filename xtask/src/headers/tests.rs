@@ -1194,3 +1194,118 @@ fn signal_h_defines_xstate_structs_under_use_misc() {
         assert!(text.contains("include <signal.h>"), "{h} must include <signal.h>");
     }
 }
+
+// No spec clause (POSIX XSH <sched.h>; __CPU_SETSIZE is a GNU/Linux extension alongside CPU_SETSIZE):
+// generated <sched.h> defines __CPU_SETSIZE as 1024 unconditionally (at outer include-guard depth, guarded
+// by #ifndef __CPU_SETSIZE), keeps CPU_SETSIZE under _GNU_SOURCE, records __CPU_SETSIZE in reserved.tsv,
+// and <pthread.h> and <spawn.h> include <sched.h>.
+#[test]
+fn sched_h_defines_cpu_setsize_unconditionally() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    assert_eq!(t.reserved.get("__CPU_SETSIZE").map(String::as_str), Some("emit"));
+
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let sched = &files.iter().find(|(h, _)| h == "sched.h").expect("sched.h").1;
+    let lines: Vec<&str> = sched.lines().collect();
+
+    let pos_ifndef = lines
+        .iter()
+        .position(|l| l.trim() == "#ifndef __CPU_SETSIZE")
+        .expect("#ifndef __CPU_SETSIZE in sched.h");
+    let pos_def = lines
+        .iter()
+        .position(|l| l.trim() == "# define __CPU_SETSIZE 1024")
+        .expect("# define __CPU_SETSIZE 1024 in sched.h");
+    let pos_cpu = lines
+        .iter()
+        .position(|l| l.trim() == "# define CPU_SETSIZE 1024")
+        .expect("# define CPU_SETSIZE 1024 in sched.h");
+    let pos_end = lines
+        .iter()
+        .position(|l| l.trim() == "__NIJI_END_C")
+        .expect("__NIJI_END_C in sched.h");
+
+    assert!(pos_ifndef + 1 == pos_def && pos_def < pos_end, "sched.h __CPU_SETSIZE ordering broken");
+    assert_eq!(lines[pos_def + 1].trim(), "#endif", "expected #endif closing #ifndef __CPU_SETSIZE");
+
+    let depth_at_ifndef: i32 = lines[..pos_ifndef]
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+        .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+        .sum();
+    assert_eq!(depth_at_ifndef, 1, "expected only the outer include guard around __CPU_SETSIZE (depth {depth_at_ifndef})");
+
+    let cpu_gate = lines[..pos_cpu].iter().rev().find(|l| l.starts_with("#if")).expect("CPU_SETSIZE #if gate");
+    assert_eq!(*cpu_gate, "#if defined __USE_GNU", "CPU_SETSIZE must remain gated by __USE_GNU");
+
+    let total_depth: i32 = lines
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+        .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+        .sum();
+    assert_eq!(total_depth, 0, "sched.h unbalanced #if/#endif directives (depth {total_depth})");
+
+    for h in ["pthread.h", "spawn.h"] {
+        let text = &files.iter().find(|(name, _)| name == h).unwrap_or_else(|| panic!("missing {h}")).1;
+        assert!(text.contains("#include <sched.h>"), "{h} must include <sched.h>");
+    }
+}
+
+// No spec clause (POSIX XSH <sys/select.h> defines fd_set and FD_SET; __FDS_BITS is a GNU/Linux accessor macro):
+// generated <sys/select.h> and every sibling header emitting the FD_SET macro block define
+// `#  define __FDS_BITS(set) ((set)->fds_bits)` inside `# ifndef __NIJI_FD_BITS`, preserving __USE_MISC gating
+// on <sys/types.h> and <stdlib.h> and unconditional exposure on the other five headers.
+#[test]
+fn fd_set_headers_define_fds_bits_macro() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let t = load(&root).unwrap();
+    assert_eq!(t.reserved.get("__FDS_BITS").map(String::as_str), Some("emit"));
+
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+
+    for (hdr, want_gate) in [
+        ("sys/select.h", "#if 1"),
+        ("sys/types.h", "#if defined __USE_MISC"),
+        ("sys/time.h", "#if 1"),
+        ("stdlib.h", "#if defined __USE_MISC"),
+        ("sys/procfs.h", "#if 1"),
+        ("utmp.h", "#if 1"),
+        ("utmpx.h", "#if 1"),
+    ] {
+        let text = &files.iter().find(|(name, _)| name == hdr).unwrap_or_else(|| panic!("missing {hdr}")).1;
+        let lines: Vec<&str> = text.lines().collect();
+
+        let pos_guard = lines
+            .iter()
+            .position(|l| *l == "# ifndef __NIJI_FD_BITS")
+            .unwrap_or_else(|| panic!("{hdr}: missing # ifndef __NIJI_FD_BITS"));
+        let pos_bits = lines
+            .iter()
+            .position(|l| *l == "#  define __NIJI_FD_BITS(s) (8 * (int) sizeof (*(s)->fds_bits))")
+            .unwrap_or_else(|| panic!("{hdr}: missing __NIJI_FD_BITS"));
+        let pos_fds = lines
+            .iter()
+            .position(|l| *l == "#  define __FDS_BITS(set) ((set)->fds_bits)")
+            .unwrap_or_else(|| panic!("{hdr}: missing __FDS_BITS"));
+        let pos_fd_set = lines
+            .iter()
+            .position(|l| l.starts_with("#  define FD_SET(fd, s)"))
+            .unwrap_or_else(|| panic!("{hdr}: missing FD_SET"));
+
+        assert!(
+            pos_guard < pos_bits && pos_bits + 1 == pos_fds && pos_fds + 1 == pos_fd_set,
+            "{hdr}: __FDS_BITS must sit inside __NIJI_FD_BITS right before FD_SET"
+        );
+        assert_eq!(lines[pos_guard - 1], want_gate, "{hdr}: unexpected FD_SET visibility gate");
+
+        let total_depth: i32 = lines
+            .iter()
+            .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+            .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+            .sum();
+        assert_eq!(total_depth, 0, "{hdr}: unbalanced #if/#endif directives (depth {total_depth})");
+    }
+}
