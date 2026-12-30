@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// The built-in multi-byte codecs (`crates/core/src/iconv/jis.rs`, `cjk.rs`).
-const CHARSETS: [&str; 7] = ["EUC-JP", "BIG5", "EUC-KR", "CP949", "CP932", "CP936", "GB18030"];
+const CHARSETS: [&str; 8] = ["EUC-JP", "SHIFT_JIS", "BIG5", "EUC-KR", "CP949", "CP932", "CP936", "GB18030"];
 
 /// Charsets whose sequences longer than two bytes are compared as one hash per two-byte prefix
 /// (the oracle's `-c`): GB18030's four-byte area is 165 million lines.
@@ -27,7 +27,7 @@ const COMPACT: [&str; 1] = ["GB18030"];
 /// the built-in `C` locale's transliteration is derived from the UCD, not the reference library's
 /// table (D-6.9; e.g. U+00AD, U+00B2, U+00B5, U+2014). A `BT` difference in any other block fails;
 /// a listed block that stops differing is only noted (the transliteration may improve).
-const TRANSLIT_BLOCKS: [(&str, &[u32]); 6] = [
+const TRANSLIT_BLOCKS: [(&str, &[u32]); 7] = [
     (
         "CP949",
         &[
@@ -40,6 +40,13 @@ const TRANSLIT_BLOCKS: [(&str, &[u32]); 6] = [
         &[
             0x0, 0x2, 0x3, 0x4, 0x5, 0x1D, 0x20, 0x21, 0x22, 0x24, 0x25, 0x2A, 0x2C, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0xA6, 0xA7, 0xFB, 0xFE, 0xFF,
             0x107, 0x1D4, 0x1D6, 0x1D7, 0x1E0, 0x1F1, 0x1F2, 0x1FB,
+        ],
+    ),
+    (
+        "SHIFT_JIS",
+        &[
+            0x0, 0x1, 0x2, 0x3, 0x4, 0x5, 0x1D, 0x20, 0x21, 0x22, 0x24, 0x25, 0x2A, 0x2C, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0xA6, 0xA7, 0xFB, 0xFE, 0xFF, 0x107, 0x1D4,
+            0x1D6, 0x1D7, 0x1E0, 0x1F1, 0x1F2, 0x1FB,
         ],
     ),
     (
@@ -96,9 +103,9 @@ fn build(out: &Path, niji: bool) -> bool {
 /// The shards, one test each (sharding keeps the nextest run's wall time bounded): each a list
 /// of (charset, part, parts), the oracle's `-s part/parts` (the sequences whose first byte is `part` modulo `parts`
 /// and the blocks of 256 code points likewise). GB18030 takes nearly all the time (its four-byte area), so its parts
-/// are the shards; the other six together take about a second.
+/// are the shards; the other seven together take about a second.
 const SHARDS: [&[(&str, u32, u32)]; 5] = [
-    &[("EUC-JP", 0, 1), ("BIG5", 0, 1), ("EUC-KR", 0, 1), ("CP949", 0, 1), ("CP932", 0, 1), ("CP936", 0, 1)],
+    &[("EUC-JP", 0, 1), ("SHIFT_JIS", 0, 1), ("BIG5", 0, 1), ("EUC-KR", 0, 1), ("CP949", 0, 1), ("CP932", 0, 1), ("CP936", 0, 1)],
     &[("GB18030", 0, 4)],
     &[("GB18030", 1, 4)],
     &[("GB18030", 2, 4)],

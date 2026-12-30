@@ -662,7 +662,7 @@ impl Codec {
     /// Decode one character. `order` is the order a BOM selected (`None` before the first unit).
     fn decode(self, input: &[u8], order: Option<Order>) -> Dec {
         // ASCII is itself in the byte codecs that contain it.
-        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::ShiftJis | Codec::Cjk(_)) =
+        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_)) =
             (input.first(), self)
             && b < 0x80
         {
@@ -736,7 +736,7 @@ impl Codec {
     /// Whether a byte below 0x80 decodes to itself, one byte per character.
     fn ascii_source(self) -> bool {
         match self {
-            Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::ShiftJis | Codec::Cjk(_) => true,
+            Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_) => true,
             Codec::Charmap(c) => c.0.ascii(),
             _ => false,
         }
