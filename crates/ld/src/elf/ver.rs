@@ -58,15 +58,20 @@ pub struct DefHashes {
 /// The version definitions; yields one error and then stops.
 #[derive(Clone, Debug)]
 pub struct Verdefs<'a> {
-    pub(super) dynm: Dynamic<'a>,
-    pub(super) rd: Rd<'a>,
-    pub(super) off: usize,
-    pub(super) left: u64,
-    pub(super) budget: usize,
-    pub(super) done: bool,
+    dynm: Dynamic<'a>,
+    rd: Rd<'a>,
+    off: usize,
+    left: u64,
+    budget: usize,
+    done: bool,
 }
 
 impl<'a> Verdefs<'a> {
+    #[inline]
+    pub(super) fn new(dynm: Dynamic<'a>, b: &'a [u8], be: bool, left: u64) -> Self {
+        Self { dynm, rd: Rd { b, be }, off: 0, left, budget: b.len(), done: false }
+    }
+
     fn step(&mut self) -> Result<Verdef<'a>, ElfError> {
         let at = self.off;
         let bad = ElfError::VersionTruncated(Table::Verdef, at);
@@ -321,15 +326,20 @@ impl<'a> Verneed<'a> {
 /// The version requirements; yields one error and then stops.
 #[derive(Clone, Debug)]
 pub struct Verneeds<'a> {
-    pub(super) dynm: Dynamic<'a>,
-    pub(super) rd: Rd<'a>,
-    pub(super) off: usize,
-    pub(super) left: u64,
-    pub(super) budget: usize,
-    pub(super) done: bool,
+    dynm: Dynamic<'a>,
+    rd: Rd<'a>,
+    off: usize,
+    left: u64,
+    budget: usize,
+    done: bool,
 }
 
 impl<'a> Verneeds<'a> {
+    #[inline]
+    pub(super) fn new(dynm: Dynamic<'a>, b: &'a [u8], be: bool, left: u64) -> Self {
+        Self { dynm, rd: Rd { b, be }, off: 0, left, budget: b.len(), done: false }
+    }
+
     fn step(&mut self) -> Result<Verneed<'a>, ElfError> {
         let at = self.off;
         let bad = ElfError::VersionTruncated(Table::Verneed, at);

@@ -889,7 +889,7 @@ impl<'a> Dynamic<'a> {
     pub fn verdef(&self) -> Result<Option<Verdefs<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERDEF, dt::VERDEFNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verdefs { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
+        Ok(Some(Verdefs::new(*self, b, self.be, num)))
     }
 
     /// The version requirements (`DT_VERNEED`, `DT_VERNEEDNUM` entries).
@@ -900,7 +900,7 @@ impl<'a> Dynamic<'a> {
     pub fn verneed(&self) -> Result<Option<Verneeds<'a>>, ElfError> {
         let Some((addr, num)) = self.pair(dt::VERNEED, dt::VERNEEDNUM)? else { return Ok(None) };
         let b = self.elf.bytes_from(addr)?;
-        Ok(Some(Verneeds { dynm: *self, rd: Rd { b, be: self.be }, off: 0, left: num, budget: b.len(), done: false }))
+        Ok(Some(Verneeds::new(*self, b, self.be, num)))
     }
 
     /// The version tables found once, for an object whose [`Dynamic::versym`] succeeded (that walk
