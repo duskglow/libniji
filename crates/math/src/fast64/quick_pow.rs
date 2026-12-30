@@ -62,7 +62,7 @@
 
 use super::pow_domain;
 use super::quick::{ABS, C3 as E3, C4 as E4, C5 as E5, C6 as E6, INV, KBIAS, LO_BITS, NL1, NL2, SHIFT, SPAN as E_SPAN};
-use super::quick_log::{C3 as L3, C4 as L4, C5 as L5, C6 as L6, C7 as L7, C8 as L8, C9 as L9, KH, KL, OFF};
+use super::quick_log::{i64_to_f64_exact, C3 as L3, C4 as L4, C5 as L5, C6 as L6, C7 as L7, C8 as L8, C9 as L9, KH, KL, OFF};
 use crate::coeffs::tables as t;
 use crate::dd;
 
@@ -175,7 +175,7 @@ pub fn pow_log_parts(x: f64) -> (f64, f64, f64) {
     let mb = ix.wrapping_sub(tmp & (0xfff << 52));
     let row = &t::LOG_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = $ma(ef, KH, f64::from_bits(row[2]));
     let tl = $ma(ef, KL, f64::from_bits(row[3]));
     let (vh, vl, r2) = $sq(r);
@@ -309,7 +309,7 @@ fn pow_log_parts_dir(x: f64) -> (f64, f64, f64) {
     let mb = ix.wrapping_sub(tmp & (0xfff << 52));
     let row = &t::LOG_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = $ma(ef, KH, f64::from_bits(row[2]));
     let tl = $ma(ef, KL, f64::from_bits(row[3]));
     let (vh, vl, r2) = $sq_dir(r);
@@ -388,7 +388,7 @@ quick!(; #[inline(always)]; ma; super::quick_log::reduce; super::quick_log::half
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{dd, pow_domain, pow_domain_dir, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KC_DIR, KC_NEAR, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, RHO_DIR_FMA, RHO_E_NEAR_FMA, SHIFT, E_SPAN, YR_MAX};
+    use super::{dd, i64_to_f64_exact, pow_domain, pow_domain_dir, t, A2, ABS, C0_FMA, E3, E4, E5, E6, INV, KBIAS, KC_DIR, KC_NEAR, KH, KL, L10, L3, L4, L5, L6, L7, L8, L9, LO_BITS, NL1, NL2, OFF, RHO_DIR_FMA, RHO_E_NEAR_FMA, SHIFT, E_SPAN, YR_MAX};
     use crate::fast64::quick_log::fused::{half_square, reduce};
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};

@@ -414,7 +414,6 @@ crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (P
 crates/boundary/src/conv/text.rs	argv	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
 crates/boundary/src/runtime.rs	start	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
 crates/boundary/src/heap.rs	open_own_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
-crates/boundary/src/hot/hyperbolic.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/ld/dlopen/close.rs	room_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/mathret.rs	cplx_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/mathret.rs	elem32_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason

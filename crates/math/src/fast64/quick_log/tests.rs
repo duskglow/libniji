@@ -522,3 +522,14 @@ fn log2_tiered_brackets_exact_in_both_builds() {
         check(x);
     }
 }
+
+/// Clauses: s10_3_c_0 (D-10.68). Verifies `i64_to_f64_exact` matches `f64::from` bit-for-bit across
+/// all binary64 exponent values `[-1075, 1075]`, including `+0.0` at `e = 0`.
+#[test]
+fn i64_to_f64_exact_matches_f64_from() {
+    for e in -1075i32..=1075 {
+        let got = i64_to_f64_exact(i64::from(e));
+        let want = f64::from(e);
+        assert_eq!(got.to_bits(), want.to_bits(), "i64_to_f64_exact({e}): got {got:e}, want {want:e}");
+    }
+}

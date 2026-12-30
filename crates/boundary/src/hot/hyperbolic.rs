@@ -1,19 +1,19 @@
 //! The hyperbolic family's boundary wrappers.
 
-use super::sqrtsd;
+use super::{sqrtsd, sqrtsd_sse};
 use niji_math::fast64::{self as f64m, quick as qe, quick_invhyp as qi};
 use niji_math::real::Real;
 
 /// The `float` asinh fast path with inline [`sqrtsd`].
 #[inline(always)]
 pub(crate) fn asinhf_nearest(x: f32) -> Option<f32> {
-    niji_math::fast32::asinh_nearest_sqrt(x, sqrtsd)
+    niji_math::fast32::asinh_nearest_sqrt(x, sqrtsd_sse)
 }
 
 /// [`asinhf_nearest`] for acosh.
 #[inline(always)]
 pub(crate) fn acoshf_nearest(x: f32) -> Option<f32> {
-    niji_math::fast32::acosh_nearest_sqrt(x, sqrtsd)
+    niji_math::fast32::acosh_nearest_sqrt(x, sqrtsd_sse)
 }
 
 fma_elem_entry! { tier2_1;
@@ -27,9 +27,9 @@ fma_elem_entry! { tier2_1;
 
 fma_elem_entry! { tier1_1;
     asinh_entry, asinh_fma (x: f64) -> f64 =>
-        qi::fused::asinh_quick(x, sqrtsd), qi::asinh_quick(x, sqrtsd), Real::asinh;
+        qi::fused::asinh_quick(x, sqrtsd), qi::asinh_quick(x, sqrtsd_sse), Real::asinh;
     acosh_entry, acosh_fma (x: f64) -> f64 =>
-        qi::fused::acosh_quick(x, sqrtsd), qi::acosh_quick(x, sqrtsd), Real::acosh;
+        qi::fused::acosh_quick(x, sqrtsd), qi::acosh_quick(x, sqrtsd_sse), Real::acosh;
     atanh_entry, atanh_fma (x: f64) -> f64 => qi::fused::atanh_quick(x), qi::atanh_quick(x), Real::atanh;
 }
 

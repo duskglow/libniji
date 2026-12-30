@@ -1,6 +1,6 @@
 //! The `double` inverse-trigonometric and `hypot` family's boundary wrappers.
 
-use super::sqrtsd;
+use super::{sqrtsd, sqrtsd_sse};
 use niji_math::invtrig as it;
 use niji_math::real::Real;
 
@@ -9,10 +9,10 @@ fma_elem_entry! { tier2_1;
         it::fused::atan_leaf(x), it::fused::atan_fallback(x), it::atan_leaf(x), it::atan_fallback(x), Real::atan;
     asin_entry, asin_fma, asin_fma_miss, asin_sse_miss (x: f64) -> f64 =>
         it::fused::asin_leaf(x, sqrtsd), it::fused::asin_fallback(x, sqrtsd),
-        it::asin_leaf(x, sqrtsd), it::asin_fallback(x, sqrtsd), Real::asin;
+        it::asin_leaf(x, sqrtsd_sse), it::asin_fallback(x, sqrtsd_sse), Real::asin;
     acos_entry, acos_fma, acos_fma_miss, acos_sse_miss (x: f64) -> f64 =>
         it::fused::acos_leaf(x, sqrtsd), it::fused::acos_fallback(x, sqrtsd),
-        it::acos_leaf(x, sqrtsd), it::acos_fallback(x, sqrtsd), Real::acos;
+        it::acos_leaf(x, sqrtsd_sse), it::acos_fallback(x, sqrtsd_sse), Real::acos;
 }
 
 fma_elem_entry! { tier2_2;
@@ -23,7 +23,7 @@ fma_elem_entry! { tier2_2;
 
 fma_elem_entry! { tier1_2;
     hypot_entry, hypot_fma (x: f64, y: f64) -> f64 =>
-        it::fused::hypot_nearest(x, y, sqrtsd), it::hypot_nearest(x, y, sqrtsd),
+        it::fused::hypot_nearest(x, y, sqrtsd), it::hypot_nearest(x, y, sqrtsd_sse),
         |(x, y), m| hypot_rounded(x, y, m).unwrap_or_else(|| niji_math::pow::hypot_exact(x, y, m));
 }
 

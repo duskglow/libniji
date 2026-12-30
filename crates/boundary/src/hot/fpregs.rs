@@ -57,13 +57,12 @@ pub(crate) fn mxcsr() -> u32 { // ARCH(x86_64): the SSE control and status word;
 /// result.
 /// MAY NOT: write the control word, access any other memory, branch, touch the flags or the stack
 /// pointer. Not `pure`: two reads must not be merged.
-// ARCH(x86_64): the x87 control word; no x87 unit on aarch64 (A-4)
 #[inline(always)]
 #[allow(
     clippy::multiple_unsafe_ops_per_block,
     reason = "fnstcw initializes the local directly before assume_init in one machine-register block"
 )]
-pub(crate) fn x87_cw() -> u16 {
+pub(crate) fn x87_cw() -> u16 { // ARCH(x86_64): the x87 control word; no x87 unit on aarch64 (A-4)
     let mut v = core::mem::MaybeUninit::<u16>::uninit();
     // UNSAFE(machine-register): Rust has no stable safe x87 control-word read (D-X.44).
     #[allow(unsafe_code)]

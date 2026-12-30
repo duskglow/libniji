@@ -153,6 +153,15 @@ pub(super) const KH: f64 = f64::from_bits(t::LN2_Q[0]);
 pub(super) const KL: f64 = f64::from_bits(t::LN2_Q[1]);
 /// `1.5·2^19`: `RN(r + SPLIT) − SPLIT` is `r` rounded to a multiple of `2^-33` for `|r| < 2^18`.
 pub(super) const SPLIT: f64 = 786_432.0;
+/// `1.5·2^52`: adding a signed `i64` `e` (`|e| < 2^51`) to its bits and subtracting it converts
+/// `e` to `f64` via a full-register `movq`/`vmovq` instead of `cvtsi2sd`/`vcvtsi2sd` (D-10.68).
+const INT_BIAS: f64 = 6_755_399_441_055_744.0;
+
+/// Converts a signed exponent `e` (`|e| < 2^51`) to `f64` without partial-register merges.
+#[inline(always)]
+pub(in crate::fast64) fn i64_to_f64_exact(e: i64) -> f64 {
+    f64::from_bits(INT_BIAS.to_bits().wrapping_add(u64::from_ne_bytes(e.to_ne_bytes()))) - INT_BIAS
+}
 /// `RN(±1/n)`, n = 3..9 (checked by the `bounds` test).
 pub(super) const C3: f64 = 1.0 / 3.0;
 pub(super) const C4: f64 = -0.25;
@@ -321,7 +330,7 @@ fn split(iy: u64) -> (f64, f64, f64, u64) {
     let mb = iy.wrapping_sub(eb);
     let row = &t::LOG_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = $ma(ef, KH, f64::from_bits(row[2]));
     let tl = $ma(ef, KL, f64::from_bits(row[3]));
     (r, th, tl, row[0].wrapping_sub(eb))
@@ -494,7 +503,7 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let mb = ix.wrapping_sub(eb);
     let row = &LOG2_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = ef + f64::from_bits(row[2]);
     let tl = f64::from_bits(row[3]);
     let (w, pl, tl_wl) = $ml2(r, tl);
@@ -525,7 +534,7 @@ pub fn log2_leaf(x: f64) -> Option<f64> {
     }
     // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
     if ix << 12 == 0 {
-        return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
+        return Some(i64_to_f64_exact(i64::from_ne_bytes((ix >> 52).to_ne_bytes()) - 1023));
     }
     let (sh, lo) = log2_tiered_parts(x);
     let err = sh * RHO_LOG2_T;
@@ -719,9 +728,9 @@ quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, L2_2, L2_3, L2_4,
-        L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE, RHO_DIR, RHO_LOG2_T,
-        RHO_LOG_T, SIGN, SMALL, SPAN,
+        i64_to_f64_exact, t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY,
+        L2_2, L2_3, L2_4, L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE,
+        RHO_DIR, RHO_LOG2_T, RHO_LOG_T, SIGN, SMALL, SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};

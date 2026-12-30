@@ -503,6 +503,15 @@ pub(crate) fn sqrtsd(x: f64) -> f64 {
     }
 }
 
+/// [`sqrtsd`] on a pinned copy of `x` for SSE2 callers where `x` stays live across the root:
+/// the dead copy lets legacy SSE2 emit `sqrtsd %xmmN, %xmmN` after a full-register move instead
+/// of merging into an unowned destination register (D-10.68).
+#[inline(always)]
+pub(crate) fn sqrtsd_sse(x: f64) -> f64 {
+    use crate::hot::fpregs::Pin;
+    sqrtsd(x.pin())
+}
+
 /// `niji_math`'s hardware operations ([`niji_math::hwop::HwOps`], D-10.104):
 /// the root is [`sqrtsd`], so a kernel monomorphised on `Hw` has the instruction inline, no call.
 /// It is correctly rounded in the MXCSR's direction (the kernels run in the default one), within
