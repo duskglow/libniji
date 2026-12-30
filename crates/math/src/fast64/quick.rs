@@ -667,29 +667,39 @@ pub fn tanh_quick_parts(x: f64) -> Option<(f64, f64)> {
     Some((h, (q1 - h) + q2))
 }
 
+/// `sinh` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$a])*
+$(#[$i])*
+pub fn sinh_leaf(x: f64) -> Option<f64> {
+    let (h, l, sc) = sinh_quick_parts(x)?;
+    let w = l * C_M1;
+    if h + w == h && w != 0.0 {
+        return Some(f64::from_bits((h * sc).to_bits() | (x.to_bits() & !ABS)));
+    }
+    None
+}
+
 /// `sinh`'s in-place fast path (as [`expm1_tiered`]): the quick phase, then on a miss or outside
 /// its domain tier 2 (`fast64::sinh_nearest` in the same build, out of line).
 $(#[$a])*
 $(#[$i])*
 pub fn sinh_tiered(x: f64) -> Option<f64> {
-    let Some((h, l, sc)) = sinh_quick_parts(x) else { return tier2_sinh(x) };
-    let w = l * C_M1;
-    if h + w == h && w != 0.0 {
-        return Some(f64::from_bits((h * sc).to_bits() | (x.to_bits() & !ABS)));
+    if let Some(v) = sinh_leaf(x) {
+        return Some(v);
     }
     tier2_sinh(x)
 }
 
-/// `cosh`'s in-place fast path (as [`sinh_tiered`]), testing directly on unnormalized `(dh, lo)`.
+/// `cosh` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$a])*
 $(#[$i])*
-pub fn cosh_tiered(x: f64) -> Option<f64> {
+pub fn cosh_leaf(x: f64) -> Option<f64> {
     let b = x.to_bits() & ABS;
     if b.wrapping_sub(LO_BITS) >= SPAN {
         if b < LO_BITS && (b >= MIN_NORMAL || b == 0) {
             return Some(1.0 + f64::from_bits(b));
         }
-        return tier2_cosh(x);
+        return None;
     }
     let a = f64::from_bits(b);
     let (dh, lo, sc) = if b < SINH_POLY {
@@ -697,7 +707,7 @@ pub fn cosh_tiered(x: f64) -> Option<f64> {
         let tl = s * $ma(s, $ma(s, $ma(s, C8, C6), C4), 0.5);
         (1.0, tl, 1.0)
     } else if b >= HYP_BIG {
-        let Some((zh, zl, sc)) = exp_quick_parts(a) else { return tier2_cosh(x) };
+        let (zh, zl, sc) = exp_quick_parts(a)?;
         (zh, zl, 0.5 * sc)
     } else {
         let (yh, yl, qh, ql, kb) = exp_pm_raw::<false>(a);
@@ -710,17 +720,37 @@ pub fn cosh_tiered(x: f64) -> Option<f64> {
     if rlo == dh + (lo + e) {
         return Some(rlo * sc);
     }
+    None
+}
+
+/// `cosh`'s in-place fast path (as [`sinh_tiered`]), testing directly on unnormalized `(dh, lo)`.
+$(#[$a])*
+$(#[$i])*
+pub fn cosh_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = cosh_leaf(x) {
+        return Some(v);
+    }
     tier2_cosh(x)
+}
+
+/// `tanh` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$a])*
+$(#[$i])*
+pub fn tanh_leaf(x: f64) -> Option<f64> {
+    let (h, l) = tanh_quick_parts(x)?;
+    let w = l * C_M1;
+    if h + w == h && w != 0.0 {
+        return Some(f64::from_bits(h.to_bits() | (x.to_bits() & !ABS)));
+    }
+    None
 }
 
 /// `tanh`'s in-place fast path (as [`sinh_tiered`]).
 $(#[$a])*
 $(#[$i])*
 pub fn tanh_tiered(x: f64) -> Option<f64> {
-    let Some((h, l)) = tanh_quick_parts(x) else { return tier2_tanh(x) };
-    let w = l * C_M1;
-    if h + w == h && w != 0.0 {
-        return Some(f64::from_bits(h.to_bits() | (x.to_bits() & !ABS)));
+    if let Some(v) = tanh_leaf(x) {
+        return Some(v);
     }
     tier2_tanh(x)
 }
@@ -754,12 +784,10 @@ pub fn exp_quick(x: f64) -> Option<f64> {
     if zh + zl * $c == zh { Some(v) } else { None }
 }
 
-/// `exp`'s in-place fast path (D-10.51): tiny normal `|x| < 2^-60` (and `±0`) return `1.0 + x`
-/// directly; `2^-60 <= |x| < 708` evaluates unnormalized `(yh, yl)` with the two-sided rounding
-/// test, then falls back to tier 2 (`fast64::exp_nearest`, out of line) on a miss.
+/// `exp` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$a])*
 $(#[$i])*
-pub fn exp_tiered(x: f64) -> Option<f64> {
+pub fn exp_leaf(x: f64) -> Option<f64> {
     let ax = x.to_bits() & ABS;
     if ax.wrapping_sub(LO_BITS) >= SPAN {
         if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
@@ -784,7 +812,19 @@ pub fn exp_tiered(x: f64) -> Option<f64> {
     if lo == yh + (yl + e) {
         return Some(lo * f64::from_bits((kb >> 7) << 52));
     }
-    tier2(x)
+    None
+}
+
+/// `exp`'s in-place fast path (D-10.51): tiny normal `|x| < 2^-60` (and `±0`) return `1.0 + x`
+/// directly; `2^-60 <= |x| < 708` evaluates unnormalized `(yh, yl)` with the two-sided rounding
+/// test, then falls back to tier 2 (`fast64::exp_nearest`, out of line) on a miss.
+$(#[$a])*
+$(#[$i])*
+pub fn exp_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = exp_leaf(x) {
+        return Some(v);
+    }
+    if (x.to_bits() & ABS).wrapping_sub(LO_BITS) < SPAN { tier2(x) } else { None }
 }
 
 /// The correctly rounded `2^x` (round to nearest) when the quick phase's test decides it, else
@@ -822,20 +862,17 @@ fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
     (th, yl, f64::from_bits((kb >> 7) << 52))
 }
 
-/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact
-/// `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `pa`), and tests `(th, yl)`
-/// directly via `th + (yl − e) == th + (yl + e)` with `e = th·RHO_EXP2_Q`; exact integers decline
-/// before arithmetic so no inexact flag is raised.
+/// `exp2` leaf quick phase (zero calls; `None` on miss, exact integer, or out-of-domain).
 $(#[$a])*
 $(#[$i])*
-pub fn exp2_tiered(x: f64) -> Option<f64> {
+pub fn exp2_leaf(x: f64) -> Option<f64> {
     let b = x.to_bits();
     let ax = b & ABS;
     if ax.wrapping_sub(LO_BITS) >= SPAN2 {
         if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
             return Some(1.0 + x);
         }
-        return tier2_exp2(x);
+        return None;
     }
     // Exact integers in (-1021, 1021) have at most 10 significant bits (low 43 bits clear).
     if b << 21 == 0 {
@@ -849,6 +886,19 @@ pub fn exp2_tiered(x: f64) -> Option<f64> {
     let lo = th + (yl - e);
     if lo == th + (yl + e) {
         return Some(lo * sc);
+    }
+    None
+}
+
+/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact
+/// `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `pa`), and tests `(th, yl)`
+/// directly via `th + (yl − e) == th + (yl + e)` with `e = th·RHO_EXP2_Q`; exact integers decline
+/// before arithmetic so no inexact flag is raised.
+$(#[$a])*
+$(#[$i])*
+pub fn exp2_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = exp2_leaf(x) {
+        return Some(v);
     }
     tier2_exp2(x)
 }
@@ -865,18 +915,17 @@ pub fn exp10_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(v) } else { None }
 }
 
-/// `exp10`'s in-place fast path (as [`exp_tiered`]): two-part Cody–Waite reduction and direct
-/// `10^sh` polynomial in parallel with `sh·ln10`, testing unnormalized `(yh, yl)` directly.
+/// `exp10` leaf quick phase (zero calls; `None` on miss, exact integer, or out-of-domain).
 $(#[$a])*
 $(#[$i])*
-pub fn exp10_tiered(x: f64) -> Option<f64> {
+pub fn exp10_leaf(x: f64) -> Option<f64> {
     let b = x.to_bits();
     let ax = b & ABS;
     if ax.wrapping_sub(LO_BITS) >= SPAN10 {
         if ax < LO_BITS && (ax >= MIN_NORMAL || ax == 0) {
             return Some(1.0 + x);
         }
-        return tier2_exp10(x);
+        return None;
     }
     if b << 16 == 0 && b.wrapping_sub(ONE_BITS) <= SPAN_EXACT10 {
         let sh = 12 + ((b >> 52) - 1023);
@@ -902,6 +951,17 @@ pub fn exp10_tiered(x: f64) -> Option<f64> {
     let lo = yh + (yl - e);
     if lo == yh + (yl + e) {
         return Some(lo * f64::from_bits((kb >> 7) << 52));
+    }
+    None
+}
+
+/// `exp10`'s in-place fast path (as [`exp_tiered`]): two-part Cody–Waite reduction and direct
+/// `10^sh` polynomial in parallel with `sh·ln10`, testing unnormalized `(yh, yl)` directly.
+$(#[$a])*
+$(#[$i])*
+pub fn exp10_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = exp10_leaf(x) {
+        return Some(v);
     }
     tier2_exp10(x)
 }
@@ -961,15 +1021,22 @@ pub fn expm1_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(zh) } else { None }
 }
 
+/// `expm1` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$a])*
+$(#[$i])*
+pub fn expm1_leaf(x: f64) -> Option<f64> {
+    let (zh, zl) = expm1_quick_parts(x)?;
+    let w = zl * C_M1;
+    if zh + w == zh && w != 0.0 { Some(zh) } else { None }
+}
+
 /// `expm1`'s in-place fast path (as [`exp_tiered`]): the quick phase, then on a miss or outside
 /// its domain tier 2 (`fast64::expm1_nearest` in the same build, out of line).
 $(#[$a])*
 $(#[$i])*
 pub fn expm1_tiered(x: f64) -> Option<f64> {
-    let Some((zh, zl)) = expm1_quick_parts(x) else { return tier2_expm1(x) };
-    let w = zl * C_M1;
-    if zh + w == zh && w != 0.0 {
-        return Some(zh);
+    if let Some(v) = expm1_leaf(x) {
+        return Some(v);
     }
     tier2_expm1(x)
 }

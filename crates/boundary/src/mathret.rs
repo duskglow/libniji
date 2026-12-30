@@ -627,20 +627,12 @@ fn hypotf_cold(mxcsr: u32, x: f32, y: f32) -> f32 {
 }
 
 impl Hypot for f64 {
-    /// The fast tier (`invtrig::hypot_nearest`) through the in-place entry [`elem_fast`] in the
-    /// default MXCSR; a refusal, a directed mode, DAZ, FTZ or an unmasked trap take `pow::hypot`
-    /// (the envelope honours the caller's DAZ/FTZ, D-10.22). A refused attempt's inexact is undone
-    /// by the fallback's flag settlement. `pow::hypot` runs its `double` kernel on the hardware
-    /// root ([`crate::hot::Hw`], `sqrtsd` in the default MXCSR that both fallbacks run in).
-    #[inline]
+    /// The fast tier (`invtrig::hypot_nearest`) through the leaf FMA-dispatched entry
+    /// [`crate::hot::hypot_entry`] in the default MXCSR; a refusal, directed mode, DAZ, FTZ or an
+    /// unmasked trap take `hypot_rounded` / `pow::hypot_exact` under the caller's environment.
+    #[inline(always)]
     fn hypot_c(self, y: f64) -> f64 {
-        elem_fast::<{ Status::HW_ANY.0 }, (f64, f64), f64>(
-            (self, y),
-            |(x, y)| crate::hot::hypot_nearest(x, y),
-            // The kernel in its build chosen at startup; a NaN or an
-            // infinity (the kernel's `None`) takes the exact path, as in `pow::hypot_with`.
-            |(x, y), m| crate::hot::hypot_rounded(x, y, m).unwrap_or_else(|| niji_math::pow::hypot_exact(x, y, m)),
-        )
+        crate::hot::hypot_entry(self, y)
     }
 }
 
@@ -1011,6 +1003,16 @@ fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -
     elem(x, Unit::Sse, f)
 }
 
+/// NaN quietening or full SSE envelope fallback for `float` entries whose hot path skips MXCSR.
+#[cold]
+#[inline(never)]
+pub(crate) fn elem32_miss(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -> f32 {
+    if x.is_nan() {
+        return x + x;
+    }
+    elem(x, Unit::Sse, f)
+}
+
 /// [`elem32_onepass`] for a two-argument `float` function (`powf`, D-10.78), under
 /// the same contract for `fast`. Every refusal (NaN operands included: pow's NaN cases are not
 /// all `x + y`) goes to the unchanged [`elem`] envelope, out of line and cold.
@@ -1032,14 +1034,14 @@ pub fn elem2_32_onepass(
 #[cold]
 #[inline(never)]
 // TIER(mathret::elem2_32_onepass): cold out-of-line fallback into the full elem envelope.
-fn elem2_32_onepass_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> (f32, Status)) -> f32 {
+pub(crate) fn elem2_32_onepass_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> (f32, Status)) -> f32 {
     elem((x, y), Unit::Sse, f)
 }
 
 /// [`fpu::peek`] with the inline MXCSR read ([`fpregs::mxcsr`], D-X.44): the fast entries'
 /// one read of the caller's word and whether it is the default control word.
 #[inline(always)]
-fn peek() -> (u32, bool) {
+pub(crate) fn peek() -> (u32, bool) {
     let saved = fpregs::mxcsr();
     (saved, fpu::is_default_control(saved))
 }
@@ -1098,7 +1100,7 @@ pub fn elem_fast_dir<const HW: u8, A: Denorm + Pin, R: CVal<C = R> + Denorm>(
 /// entry keeps its size), else, and on a refusal, [`elem_switched`] on the same `saved`.
 #[cold]
 #[inline(never)]
-fn elem_directed<A: Denorm + Pin, R: CVal<C = R> + Denorm>(
+pub(crate) fn elem_directed<A: Denorm + Pin, R: CVal<C = R> + Denorm>(
     x: A,
     saved: u32,
     dir: impl FnOnce(A, Rounding) -> Option<R>,
@@ -1120,7 +1122,7 @@ fn elem_directed<A: Denorm + Pin, R: CVal<C = R> + Denorm>(
 #[cold]
 #[inline(never)]
 // TIER(mathret::elem_fast): cold accurate fallback keeping callee-saved registers free on fast path.
-fn elem_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
+pub(crate) fn elem_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
     x: A,
     saved: u32,
     f: impl FnOnce(A, Rounding) -> (R, Status),
@@ -1138,7 +1140,7 @@ fn elem_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
 /// as [`elem_fast_cold`].
 #[cold]
 #[inline(never)]
-fn elem_switched<A: Denorm, R: CVal<C = R> + Denorm>(
+pub(crate) fn elem_switched<A: Denorm, R: CVal<C = R> + Denorm>(
     x: A,
     saved: u32,
     f: impl FnOnce(A, Rounding) -> (R, Status),
@@ -1459,7 +1461,7 @@ pub fn sincos_fast<const HW: u8, A: CVal<C = A> + Denorm + Pin>(
 #[cold]
 #[inline(never)]
 // TIER(mathret::sincos_fast): cold out-of-line accurate fallback for sincos_fast.
-fn sincos_fast_cold<const HW: u8, A: CVal<C = A> + Denorm>(
+pub(crate) fn sincos_fast_cold<const HW: u8, A: CVal<C = A> + Denorm>(
     x: A,
     saved: u32,
     in_place: bool,

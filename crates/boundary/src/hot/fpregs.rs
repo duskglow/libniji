@@ -32,17 +32,23 @@
 /// Like any MXCSR read it does not order the compiler's floating-point arithmetic: an entry that
 /// must keep arithmetic behind its test of the value puts a [`Pin::pin`] on the operand there.
 #[inline(always)]
+#[allow(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "stmxcsr initializes the local directly before assume_init in one machine-register block"
+)]
 pub(crate) fn mxcsr() -> u32 { // ARCH(x86_64): the SSE control and status word; aarch64 has FPCR/FPSR (A-4)
-    let mut v: u32 = 0;
+    let mut v = core::mem::MaybeUninit::<u32>::uninit();
     // UNSAFE(machine-register): Rust has no stable safe MXCSR read (D-X.44).
     #[allow(unsafe_code)]
     // UNSAFE(machine-register) SAFETY: `{p}` holds the address of `v`, a live, aligned, writable
-    // 4-byte local; `stmxcsr` writes exactly those 4 bytes and nothing else (no other memory, no
-    // flag, no stack adjustment, no control transfer). Not `pure`: two reads must not be merged.
+    // 4-byte local; `stmxcsr` writes all 4 bytes and nothing else (no other memory, no flag, no
+    // stack adjustment, no control transfer), initializing `v` before `assume_init`. Not `pure`:
+    // two reads must not be merged.
+    // ARCH(x86_64): SSE MXCSR store; aarch64 reads FPCR/FPSR (A-4)
     unsafe {
-        core::arch::asm!("stmxcsr dword ptr [{p}]", p = in(reg) &raw mut v, options(nostack, preserves_flags)); // ARCH(x86_64): SSE MXCSR store; aarch64 reads FPCR/FPSR (A-4)
+        core::arch::asm!("stmxcsr dword ptr [{p}]", p = in(reg) v.as_mut_ptr(), options(nostack, preserves_flags));
+        v.assume_init()
     }
-    v
 }
 
 /// The calling thread's x87 control word, read with one `fnstcw` into a local (no call).
@@ -51,20 +57,24 @@ pub(crate) fn mxcsr() -> u32 { // ARCH(x86_64): the SSE control and status word;
 /// result.
 /// MAY NOT: write the control word, access any other memory, branch, touch the flags or the stack
 /// pointer. Not `pure`: two reads must not be merged.
-// ARCH(x86_64): the x87 control word; no x87 unit on aarch64 (A-4)
 #[inline(always)]
-pub(crate) fn x87_cw() -> u16 {
-    let mut v: u16 = 0;
+#[allow(
+    clippy::multiple_unsafe_ops_per_block,
+    reason = "fnstcw initializes the local directly before assume_init in one machine-register block"
+)]
+pub(crate) fn x87_cw() -> u16 { // ARCH(x86_64): the x87 control word; no x87 unit on aarch64 (A-4)
+    let mut v = core::mem::MaybeUninit::<u16>::uninit();
     // UNSAFE(machine-register): Rust has no stable safe x87 control-word read (D-X.44).
     #[allow(unsafe_code)]
     // UNSAFE(machine-register) SAFETY: `{p}` holds the address of `v`, a live, aligned, writable
-    // 2-byte local; `fnstcw` writes exactly those 2 bytes and nothing else (no other memory, no
-    // flag, no stack adjustment, no control transfer). Not `pure`: two reads must not be merged.
+    // 2-byte local; `fnstcw` writes both bytes and nothing else (no other memory, no flag, no
+    // stack adjustment, no control transfer), initializing `v` before `assume_init`. Not `pure`:
+    // two reads must not be merged.
     // ARCH(x86_64): x87 control-word store; no x87 unit on aarch64 (A-4)
     unsafe {
-        core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &raw mut v, options(nostack, preserves_flags));
+        core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) v.as_mut_ptr(), options(nostack, preserves_flags));
+        v.assume_init()
     }
-    v
 }
 
 /// A value the compiler must treat as unknown from here on, held in its `xmm` register.
@@ -98,6 +108,22 @@ impl Pin for f64 {
 impl Pin for f32 {
     #[inline(always)]
     fn pin(self) -> f32 {
+        let mut x = self;
+        // UNSAFE(machine-register): the empty xmm barrier (D-X.44).
+        #[allow(unsafe_code)]
+        // UNSAFE(machine-register) SAFETY: the template is only a comment: no instruction runs, so no
+        // memory, flag, stack or control effect; the value's register is its own in and out.
+        unsafe {
+            core::arch::asm!("/* {x} */", x = inout(xmm_reg) x, options(pure, nomem, nostack, preserves_flags)); // ARCH(x86_64): xmm register class; another target pins its own FP register class (A-4)
+        }
+        x
+    }
+}
+
+// ARCH(x86_64): SSE2 128-bit double vector register; aarch64 uses Neon v-registers (A-4)
+impl Pin for core::arch::x86_64::__m128d {
+    #[inline(always)]
+    fn pin(self) -> Self {
         let mut x = self;
         // UNSAFE(machine-register): the empty xmm barrier (D-X.44).
         #[allow(unsafe_code)]

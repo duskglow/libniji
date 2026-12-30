@@ -54,7 +54,7 @@ use gamma::{gamma_core, TGAMMA_DELTA};
 use hyperbolic::*;
 use inv_trig::*;
 use trig::*;
-pub use exp_log::{eval_pow, pow};
+pub use exp_log::{eval_pow, pow, pow_onepass_leaf, pow_onepass_miss};
 pub use hyperbolic::{acosh_nearest_sqrt, asinh_nearest_sqrt};
 pub use inv_trig::{
     acos_onepass_any, asin_onepass_any, atan2, atan2_onepass_any, atan_onepass_any, eval_atan2, hypot_onepass_any,
@@ -66,8 +66,10 @@ pub use exp_log::fused as exp_log_fused;
 #[cfg(target_arch = "x86_64")]
 pub use trig::fused as trig_fused;
 pub use trig::{
-    cos_directed_widen, cos_nearest_widen, cos_onepass_widen, sin_directed_widen, sin_nearest_widen,
-    sin_onepass_widen, sincos, sincos_nearest_widen, tan_directed_widen, tan_nearest_widen,
+    cos_directed_widen, cos_nearest_widen, cos_onepass_large, cos_onepass_leaf, cos_onepass_widen,
+    sin_directed_widen, sin_nearest_widen, sin_onepass_large, sin_onepass_leaf, sin_onepass_widen, sincos,
+    sincos_nearest_large, sincos_nearest_leaf, sincos_nearest_widen, tan_directed_widen, tan_nearest_large,
+    tan_nearest_leaf, tan_nearest_widen,
 };
 
 /// The functions with a fast path.

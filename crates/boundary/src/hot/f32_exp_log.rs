@@ -1,14 +1,42 @@
-//! Boundary wrappers for the `float` exp/log family (add new wrappers here, not in
-//! `hot/mod.rs`).
+//! Boundary wrappers for the `float` exp/log family (leaf FMA tail-call dispatch).
 
-/// `powf`'s one-pass kernel in the build chosen at startup (SSE2 or FMA; D-10.25, D-10.78).
-// TIER(niji_math::pow::pow): FMA-dispatched one-pass f32 powf entry; cbench_libm powf
+/// Leaf FMA-dispatched `powf` entry: zero stack spills and zero MXCSR reads on the hot path.
 #[inline(always)]
-pub(crate) fn powf_onepass(x: f32, y: f32) -> Option<f32> {
+pub(crate) fn powf_entry(x: f32, y: f32) -> f32 {
     if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
+        // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
         #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::exp_log_fused::pow_onepass_any(x, y) };
+        return unsafe { powf_fma(x, y) };
     }
-    niji_math::fast32::pow_onepass_any(x, y)
+    if let Some(v) = niji_math::fast32::pow_onepass_leaf(x, y) {
+        return v;
+    }
+    powf_sse_miss(x, y)
+}
+
+#[target_feature(enable = "fma")]
+fn powf_fma(x: f32, y: f32) -> f32 {
+    if let Some(v) = niji_math::fast32::exp_log_fused::pow_onepass_leaf(x, y) {
+        return v;
+    }
+    powf_fma_miss(x, y)
+}
+
+#[target_feature(enable = "fma")]
+#[cold]
+#[inline(never)]
+fn powf_fma_miss(x: f32, y: f32) -> f32 {
+    if let Some(v) = niji_math::fast32::exp_log_fused::pow_onepass_miss(x, y) {
+        return v;
+    }
+    crate::mathret::elem2_32_onepass_cold(x, y, |(x, y), m| niji_math::real::Real::pow(x, y, m))
+}
+
+#[cold]
+#[inline(never)]
+fn powf_sse_miss(x: f32, y: f32) -> f32 {
+    if let Some(v) = niji_math::fast32::pow_onepass_miss(x, y) {
+        return v;
+    }
+    crate::mathret::elem2_32_onepass_cold(x, y, |(x, y), m| niji_math::real::Real::pow(x, y, m))
 }

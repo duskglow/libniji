@@ -153,6 +153,15 @@ pub(super) const KH: f64 = f64::from_bits(t::LN2_Q[0]);
 pub(super) const KL: f64 = f64::from_bits(t::LN2_Q[1]);
 /// `1.5·2^19`: `RN(r + SPLIT) − SPLIT` is `r` rounded to a multiple of `2^-33` for `|r| < 2^18`.
 pub(super) const SPLIT: f64 = 786_432.0;
+/// `1.5·2^52`: adding a signed `i64` `e` (`|e| < 2^51`) to its bits and subtracting it converts
+/// `e` to `f64` via a full-register `movq`/`vmovq` instead of `cvtsi2sd`/`vcvtsi2sd` (D-10.68).
+const INT_BIAS: f64 = 6_755_399_441_055_744.0;
+
+/// Converts a signed exponent `e` (`|e| < 2^51`) to `f64` without partial-register merges.
+#[inline(always)]
+pub(in crate::fast64) fn i64_to_f64_exact(e: i64) -> f64 {
+    f64::from_bits(INT_BIAS.to_bits().wrapping_add(u64::from_ne_bytes(e.to_ne_bytes()))) - INT_BIAS
+}
 /// `RN(±1/n)`, n = 3..9 (checked by the `bounds` test).
 pub(super) const C3: f64 = 1.0 / 3.0;
 pub(super) const C4: f64 = -0.25;
@@ -321,7 +330,7 @@ fn split(iy: u64) -> (f64, f64, f64, u64) {
     let mb = iy.wrapping_sub(eb);
     let row = &t::LOG_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = $ma(ef, KH, f64::from_bits(row[2]));
     let tl = $ma(ef, KL, f64::from_bits(row[3]));
     (r, th, tl, row[0].wrapping_sub(eb))
@@ -391,12 +400,11 @@ pub fn log_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided
-/// rounding test directly, then falls back to tier 2 (`fast64::log_nearest`, out of line).
+/// `log` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
-pub fn log_tiered(x: f64) -> Option<f64> {
+pub fn log_leaf(x: f64) -> Option<f64> {
     let ix = x.to_bits();
     if ix.wrapping_sub(MIN_NORMAL) < SPAN {
         let (r, th, tl, _) = split(ix);
@@ -406,6 +414,18 @@ pub fn log_tiered(x: f64) -> Option<f64> {
         if rlo == sh + (lo + e) {
             return Some(rlo);
         }
+    }
+    None
+}
+
+/// `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided
+/// rounding test directly, then falls back to tier 2 (`fast64::log_nearest`, out of line).
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = log_leaf(x) {
+        return Some(v);
     }
     tier2(x)
 }
@@ -483,7 +503,7 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let mb = ix.wrapping_sub(eb);
     let row = &LOG2_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
     let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let ef = i64_to_f64_exact(e);
     let th = ef + f64::from_bits(row[2]);
     let tl = f64::from_bits(row[3]);
     let (w, pl, tl_wl) = $ml2(r, tl);
@@ -503,6 +523,28 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     (sh, sl + c_lo)
 }
 
+/// `log2` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log2_leaf(x: f64) -> Option<f64> {
+    let ix = x.to_bits();
+    if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
+        return None;
+    }
+    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
+    if ix << 12 == 0 {
+        return Some(i64_to_f64_exact(i64::from_ne_bytes((ix >> 52).to_ne_bytes()) - 1023));
+    }
+    let (sh, lo) = log2_tiered_parts(x);
+    let err = sh * RHO_LOG2_T;
+    let rlo = sh + (lo - err);
+    if rlo == sh + (lo + err) {
+        return Some(rlo);
+    }
+    None
+}
+
 /// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
 /// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
 /// any trailing double-double multiplication by `1/ln 2`.
@@ -510,19 +552,8 @@ $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
 pub fn log2_tiered(x: f64) -> Option<f64> {
-    let ix = x.to_bits();
-    if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
-        return tier2_log2(x);
-    }
-    // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
-    if ix << 12 == 0 {
-        return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
-    }
-    let (sh, lo) = log2_tiered_parts(x);
-    let err = sh * RHO_LOG2_T;
-    let rlo = sh + (lo - err);
-    if rlo == sh + (lo + err) {
-        return Some(rlo);
+    if let Some(v) = log2_leaf(x) {
+        return Some(v);
     }
     tier2_log2(x)
 }
@@ -549,12 +580,11 @@ pub fn log10_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2
-/// (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+/// `log10` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
-pub fn log10_tiered(x: f64) -> Option<f64> {
+pub fn log10_leaf(x: f64) -> Option<f64> {
     let ix = x.to_bits();
     // x = 10^n, 1 <= n <= 22: `n` exactly and no flag, before any arithmetic (module doc).
     let i = (ix >> 52).wrapping_sub(1026);
@@ -568,6 +598,18 @@ pub fn log10_tiered(x: f64) -> Option<f64> {
         if zh + zl * C == zh {
             return Some(zh);
         }
+    }
+    None
+}
+
+/// `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2
+/// (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log10_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = log10_leaf(x) {
+        return Some(v);
     }
     tier2_log10(x)
 }
@@ -612,16 +654,23 @@ pub fn log1p_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
+/// `log1p` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log1p_leaf(x: f64) -> Option<f64> {
+    let (zh, zl) = log1p_quick_parts(x)?;
+    if zh + zl * C == zh { Some(zh) } else { None }
+}
+
 /// `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2
 /// (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
 pub fn log1p_tiered(x: f64) -> Option<f64> {
-    if let Some((zh, zl)) = log1p_quick_parts(x) {
-        if zh + zl * C == zh {
-            return Some(zh);
-        }
+    if let Some(v) = log1p_leaf(x) {
+        return Some(v);
     }
     tier2_log1p(x)
 }
@@ -679,9 +728,9 @@ quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY, L2_2, L2_3, L2_4,
-        L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE, RHO_DIR, RHO_LOG2_T,
-        RHO_LOG_T, SIGN, SMALL, SPAN,
+        i64_to_f64_exact, t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY,
+        L2_2, L2_3, L2_4, L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE,
+        RHO_DIR, RHO_LOG2_T, RHO_LOG_T, SIGN, SMALL, SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};

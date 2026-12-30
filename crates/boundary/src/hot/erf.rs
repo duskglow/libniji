@@ -1,25 +1,8 @@
-//! The `double` erf, erfc family's boundary wrappers (build chosen at startup).
+//! The `double` erf, erfc family's boundary wrappers (leaf FMA tail-call dispatch).
 
-/// The `double` `erf` in-place path in its build chosen at startup (as
-/// [`crate::hot::exp_nearest`]): both builds return the same results bit
-/// for bit.
-#[inline(always)]
-pub(crate) fn erf_nearest(x: f64) -> Option<f64> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_log::exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast_special::fused::erf_nearest(x) };
-    }
-    niji_math::fast_special::erf_nearest(x)
-}
+use niji_math::{fast_special as fs, special as sp};
 
-/// The `double` `erfc` in-place path in its build chosen at startup (as [`erf_nearest`]).
-#[inline(always)]
-pub(crate) fn erfc_nearest(x: f64) -> Option<f64> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_log::exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast_special::fused::erfc_nearest(x) };
-    }
-    niji_math::fast_special::erfc_nearest(x)
+fma_elem_entry! { tier1_1;
+    erf_entry, erf_fma (x: f64) -> f64 => fs::fused::erf_nearest(x), fs::erf_nearest(x), sp::erf;
+    erfc_entry, erfc_fma (x: f64) -> f64 => fs::fused::erfc_nearest(x), fs::erfc_nearest(x), sp::erfc;
 }

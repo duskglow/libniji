@@ -639,3 +639,198 @@ fn csqrt_extreme_aspect_ratio_raises_no_underflow() {
         assert!(selftest::set_math_fma(true));
     }
 }
+
+// s10_0_f_0, s10_0_g_0, s10_3_c_0: leaf FMA tail-call envelopes across all dispatched elementary
+// functions preserve exact IEEE rounding in every direction, exact/inexact/domain/range flags and
+// errno, huge-arg Payne-Hanek and powf edge fallbacks, and fresh MXCSR reads across calls.
+#[test]
+fn leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks() {
+    use niji_boundary::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INVALID: i32 = 0x01;
+    const FE_OVERFLOW: i32 = 0x08;
+    const FE_INEXACT: i32 = 0x20;
+    const EDOM: i32 = 33;
+    const ERANGE: i32 = 34;
+    const MODES: [(i32, Rounding); 4] = [
+        (0x000, Rounding::Nearest),
+        (0x400, Rounding::Down),
+        (0x800, Rounding::Up),
+        (0xc00, Rounding::Zero),
+    ];
+
+    let has_fma = selftest::set_math_fma(true);
+    let builds: &[bool] = if has_fma { &[false, true] } else { &[false] };
+    let trig_xs = [0.75f64, -1.25, 1e7, -1e12, 1e20];
+    let trig_fs = [0.75f32, -1.25, 1e6, -1e10];
+
+    for &fma in builds {
+        assert!(selftest::set_math_fma(fma));
+        for (rc, mode) in MODES {
+            // Verify consecutive fesetround switches are always observed by fpregs::mxcsr().
+            let x = 0.625f64;
+            let y = 1.375f64;
+            let w_exp = Real::exp(x, mode).0.to_bits();
+            let w_exp2 = Real::exp2(x, mode).0.to_bits();
+            let w_exp10 = Real::exp10(x, mode).0.to_bits();
+            let w_expm1 = Real::expm1(x, mode).0.to_bits();
+            let w_log = Real::log(y, mode).0.to_bits();
+            let w_log2 = Real::log2(y, mode).0.to_bits();
+            let w_log10 = Real::log10(y, mode).0.to_bits();
+            let w_log1p = Real::log1p(x, mode).0.to_bits();
+            let w_pow = Real::pow(y, x, mode).0.to_bits();
+            let w_cbrt = Real::cbrt(y, mode).0.to_bits();
+            let w_sinh = Real::sinh(x, mode).0.to_bits();
+            let w_cosh = Real::cosh(x, mode).0.to_bits();
+            let w_tanh = Real::tanh(x, mode).0.to_bits();
+            let w_asinh = Real::asinh(x, mode).0.to_bits();
+            let w_acosh = Real::acosh(y, mode).0.to_bits();
+            let w_atanh = Real::atanh(x, mode).0.to_bits();
+            let w_erf = niji_math::special::erf(x, mode).0.to_bits();
+            let w_erfc = niji_math::special::erfc(x, mode).0.to_bits();
+            let w_hypot = niji_math::pow::hypot_exact(x, y, mode).0.to_bits();
+            let w_atan2 = Real::atan2(x, y, mode).0.to_bits();
+
+            assert_eq!(fesetround(rc), 0);
+            let g_exp = m::exp(x).to_bits();
+            let g_exp2 = m::exp2(x).to_bits();
+            let g_exp10 = m::exp10(x).to_bits();
+            let g_expm1 = m::expm1(x).to_bits();
+            let g_log = m::log(y).to_bits();
+            let g_log2 = m::log2(y).to_bits();
+            let g_log10 = m::log10(y).to_bits();
+            let g_log1p = m::log1p(x).to_bits();
+            let g_pow = m::pow(y, x).to_bits();
+            let g_cbrt = m::cbrt(y).to_bits();
+            let g_sinh = m::sinh(x).to_bits();
+            let g_cosh = m::cosh(x).to_bits();
+            let g_tanh = m::tanh(x).to_bits();
+            let g_asinh = m::asinh(x).to_bits();
+            let g_acosh = m::acosh(y).to_bits();
+            let g_atanh = m::atanh(x).to_bits();
+            let g_erf = m::erf(x).to_bits();
+            let g_erfc = m::erfc(x).to_bits();
+            let g_hypot = m::hypot(x, y).to_bits();
+            let g_atan2 = m::atan2(x, y).to_bits();
+            assert_eq!(fesetround(0), 0);
+
+            assert_eq!(g_exp, w_exp, "exp {mode:?} fma={fma}");
+            assert_eq!(g_exp2, w_exp2, "exp2 {mode:?} fma={fma}");
+            assert_eq!(g_exp10, w_exp10, "exp10 {mode:?} fma={fma}");
+            assert_eq!(g_expm1, w_expm1, "expm1 {mode:?} fma={fma}");
+            assert_eq!(g_log, w_log, "log {mode:?} fma={fma}");
+            assert_eq!(g_log2, w_log2, "log2 {mode:?} fma={fma}");
+            assert_eq!(g_log10, w_log10, "log10 {mode:?} fma={fma}");
+            assert_eq!(g_log1p, w_log1p, "log1p {mode:?} fma={fma}");
+            assert_eq!(g_pow, w_pow, "pow {mode:?} fma={fma}");
+            assert_eq!(g_cbrt, w_cbrt, "cbrt {mode:?} fma={fma}");
+            assert_eq!(g_sinh, w_sinh, "sinh {mode:?} fma={fma}");
+            assert_eq!(g_cosh, w_cosh, "cosh {mode:?} fma={fma}");
+            assert_eq!(g_tanh, w_tanh, "tanh {mode:?} fma={fma}");
+            assert_eq!(g_asinh, w_asinh, "asinh {mode:?} fma={fma}");
+            assert_eq!(g_acosh, w_acosh, "acosh {mode:?} fma={fma}");
+            assert_eq!(g_atanh, w_atanh, "atanh {mode:?} fma={fma}");
+            assert_eq!(g_erf, w_erf, "erf {mode:?} fma={fma}");
+            assert_eq!(g_erfc, w_erfc, "erfc {mode:?} fma={fma}");
+            assert_eq!(g_hypot, w_hypot, "hypot {mode:?} fma={fma}");
+            assert_eq!(g_atan2, w_atan2, "atan2 {mode:?} fma={fma}");
+
+            // Directed reduction edges just above 0.5*ln2/128 where exp(x) sits just below an
+            // f64 boundary: verifies the upward rounding direction's half-step offset.
+            for bits in [0x3f66_2e42_fefa_3c41u64, 0x3f66_2e42_fefa_3e40, 0x3f66_2e42_fefa_403e] {
+                let ex = f64::from_bits(bits);
+                let want = Real::exp(ex, mode).0.to_bits();
+                assert_eq!(fesetround(rc), 0);
+                let got = m::exp(ex).to_bits();
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(got, want, "exp({bits:#x}) {mode:?} fma={fma}");
+            }
+
+            // Trig f64 (including huge Payne-Hanek arguments) and sincos.
+            for &tx in &trig_xs {
+                let ws = Real::sin(tx, mode).0.to_bits();
+                let wc = Real::cos(tx, mode).0.to_bits();
+                let wt = Real::tan(tx, mode).0.to_bits();
+                let (wsc_s, wsc_c) = Real::sincos(tx, mode).0;
+                let (mut gs_out, mut gc_out) = (0.0f64, 0.0f64);
+                assert_eq!(fesetround(rc), 0);
+                let gs = m::sin(tx).to_bits();
+                let gc = m::cos(tx).to_bits();
+                let gt = m::tan(tx).to_bits();
+                m::sincos(tx, &raw mut gs_out, &raw mut gc_out);
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(gs, ws, "sin({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gc, wc, "cos({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gt, wt, "tan({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gs_out.to_bits(), wsc_s.to_bits(), "sincos.s({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gc_out.to_bits(), wsc_c.to_bits(), "sincos.c({tx:e}) {mode:?} fma={fma}");
+            }
+
+            // Trig f32 (including large Payne-Hanek arguments) and sincosf.
+            for &tx in &trig_fs {
+                let ws = Real::sin(tx, mode).0.to_bits();
+                let wc = Real::cos(tx, mode).0.to_bits();
+                let wt = Real::tan(tx, mode).0.to_bits();
+                let (wsc_s, wsc_c) = Real::sincos(tx, mode).0;
+                let (mut gs_out, mut gc_out) = (0.0f32, 0.0f32);
+                assert_eq!(fesetround(rc), 0);
+                let gs = m::sinf(tx).to_bits();
+                let gc = m::cosf(tx).to_bits();
+                let gt = m::tanf(tx).to_bits();
+                m::sincosf(tx, &raw mut gs_out, &raw mut gc_out);
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(gs, ws, "sinf({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gc, wc, "cosf({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gt, wt, "tanf({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gs_out.to_bits(), wsc_s.to_bits(), "sincosf.s({tx:e}) {mode:?} fma={fma}");
+                assert_eq!(gc_out.to_bits(), wsc_c.to_bits(), "sincosf.c({tx:e}) {mode:?} fma={fma}");
+            }
+
+            // powf: interior leaf + edge miss + full envelope fallback in both FMA and SSE2.
+            for &(px, py) in &[(1.75f32, 2.3f32), (1.5, 0.0), (-2.5, 3.0), (2.0, 0.5), (f32::NAN, 1.0)] {
+                let wp = Real::pow(px, py, mode).0;
+                assert_eq!(fesetround(rc), 0);
+                let gp = m::powf(px, py);
+                assert_eq!(fesetround(0), 0);
+                if wp.is_nan() {
+                    assert!(gp.is_nan(), "powf({px}, {py}) {mode:?} fma={fma} not NaN");
+                } else {
+                    assert_eq!(gp.to_bits(), wp.to_bits(), "powf({px}, {py}) {mode:?} fma={fma}");
+                }
+            }
+        }
+
+        // Exact cases raise zero flags; domain/range errors set flags and errno cleanly.
+        for (name, got, want) in [
+            ("exp2(3)", { feclearexcept(FE_ALL); m::exp2(3.0) }, 8.0f64),
+            ("log2(8)", { feclearexcept(FE_ALL); m::log2(8.0) }, 3.0),
+            ("log10(1000)", { feclearexcept(FE_ALL); m::log10(1000.0) }, 3.0),
+            ("hypot(3,4)", { feclearexcept(FE_ALL); m::hypot(3.0, 4.0) }, 5.0),
+            ("acos(1)", { feclearexcept(FE_ALL); m::acos(1.0) }, 0.0),
+        ] {
+            assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
+            assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
+        }
+
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::log(-1.0).is_nan());
+        assert_eq!(fetestexcept(FE_ALL), FE_INVALID, "log(-1) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), EDOM, "log(-1) errno fma={fma}");
+
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::acosh(0.5).is_nan());
+        assert_eq!(fetestexcept(FE_ALL), FE_INVALID, "acosh(0.5) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), EDOM, "acosh(0.5) errno fma={fma}");
+
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::exp(1000.0).is_infinite());
+        assert_eq!(fetestexcept(FE_ALL), FE_OVERFLOW | FE_INEXACT, "exp(1000) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), ERANGE, "exp(1000) errno fma={fma}");
+    }
+    if has_fma {
+        assert!(selftest::set_math_fma(true));
+    }
+}

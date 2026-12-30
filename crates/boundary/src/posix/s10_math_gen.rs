@@ -179,7 +179,7 @@ pub extern "C" fn niji___signbitl_bits(x: LdBits) -> c_int {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn acos(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acos_nearest, math::real::Real::acos)
+    crate::hot::acos_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -199,12 +199,12 @@ pub extern "C" fn acosf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn acosf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acos_nearest, math::real::Real::acos)
+    crate::hot::acos_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn acosf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acos_nearest, math::real::Real::acos)
+    crate::hot::acos_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -214,7 +214,7 @@ pub extern "C" fn niji_acosf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn acosh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acosh_nearest, math::real::Real::acosh)
+    crate::hot::acosh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -234,12 +234,12 @@ pub extern "C" fn acoshf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn acoshf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acosh_nearest, math::real::Real::acosh)
+    crate::hot::acosh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn acoshf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::acosh_nearest, math::real::Real::acosh)
+    crate::hot::acosh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -259,7 +259,7 @@ pub extern "C" fn niji_acosl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn asin(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asin_nearest, math::real::Real::asin)
+    crate::hot::asin_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -279,12 +279,12 @@ pub extern "C" fn asinf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn asinf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asin_nearest, math::real::Real::asin)
+    crate::hot::asin_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn asinf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asin_nearest, math::real::Real::asin)
+    crate::hot::asin_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -294,7 +294,7 @@ pub extern "C" fn niji_asinf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn asinh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asinh_nearest, math::real::Real::asinh)
+    crate::hot::asinh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -314,12 +314,12 @@ pub extern "C" fn asinhf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn asinhf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asinh_nearest, math::real::Real::asinh)
+    crate::hot::asinh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn asinhf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::asinh_nearest, math::real::Real::asinh)
+    crate::hot::asinh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -339,12 +339,12 @@ pub extern "C" fn niji_asinl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn atan(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atan_nearest, math::real::Real::atan)
+    crate::hot::atan_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn atan2(x: f64, y: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>((x, y), |(y, x)| crate::hot::atan2_nearest(y, x), |(x, y), m| math::real::Real::atan2(x, y, m))
+    crate::hot::atan2_entry(x, y)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -364,12 +364,12 @@ pub extern "C" fn atan2f32(x: f32, y: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atan2f32x(x: f64, y: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>((x, y), |(y, x)| crate::hot::atan2_nearest(y, x), |(x, y), m| math::real::Real::atan2(x, y, m))
+    crate::hot::atan2_entry(x, y)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atan2f64(x: f64, y: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>((x, y), |(y, x)| crate::hot::atan2_nearest(y, x), |(x, y), m| math::real::Real::atan2(x, y, m))
+    crate::hot::atan2_entry(x, y)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -399,12 +399,12 @@ pub extern "C" fn atanf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atanf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atan_nearest, math::real::Real::atan)
+    crate::hot::atan_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atanf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atan_nearest, math::real::Real::atan)
+    crate::hot::atan_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -414,7 +414,7 @@ pub extern "C" fn niji_atanf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn atanh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atanh_nearest, math::real::Real::atanh)
+    crate::hot::atanh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -434,12 +434,12 @@ pub extern "C" fn atanhf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atanhf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atanh_nearest, math::real::Real::atanh)
+    crate::hot::atanh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn atanhf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::atanh_nearest, math::real::Real::atanh)
+    crate::hot::atanh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -819,7 +819,7 @@ pub extern "C" fn niji_catanl_bits(x: mret::Complex<LdBits>) -> mret::Complex<Ld
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cbrt(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cbrt_nearest, math::real::Real::cbrt)
+    crate::hot::cbrt_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -839,12 +839,12 @@ pub extern "C" fn cbrtf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cbrtf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cbrt_nearest, math::real::Real::cbrt)
+    crate::hot::cbrt_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cbrtf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cbrt_nearest, math::real::Real::cbrt)
+    crate::hot::cbrt_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1224,12 +1224,12 @@ pub extern "C" fn niji_copysignl_bits(x: LdBits, y: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cos(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cos_nearest, crate::hot::cos_directed, math::real::Real::cos)
+    crate::hot::cos_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cosf(x: f32) -> f32 {
-    mret::elem32_onepass(x, crate::hot::cosf_onepass, math::real::Real::cos)
+    crate::hot::cosf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1239,17 +1239,17 @@ pub extern "C" fn niji_cosf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cosf32(x: f32) -> f32 {
-    mret::elem32_onepass(x, crate::hot::cosf_onepass, math::real::Real::cos)
+    crate::hot::cosf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cosf32x(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cos_nearest, crate::hot::cos_directed, math::real::Real::cos)
+    crate::hot::cos_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cosf64(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cos_nearest, crate::hot::cos_directed, math::real::Real::cos)
+    crate::hot::cos_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1259,7 +1259,7 @@ pub extern "C" fn niji_cosf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cosh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cosh_nearest, math::real::Real::cosh)
+    crate::hot::cosh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -1279,12 +1279,12 @@ pub extern "C" fn coshf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn coshf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cosh_nearest, math::real::Real::cosh)
+    crate::hot::cosh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn coshf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cosh_nearest, math::real::Real::cosh)
+    crate::hot::cosh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1677,12 +1677,12 @@ pub extern "C" fn niji_dsubl_bits(x: LdBits, y: LdBits) -> f64 {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn erf(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erf_nearest, math::special::erf)
+    crate::hot::erf_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn erfc(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erfc_nearest, math::special::erfc)
+    crate::hot::erfc_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -1702,12 +1702,12 @@ pub extern "C" fn erfcf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erfcf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erfc_nearest, math::special::erfc)
+    crate::hot::erfc_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erfcf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erfc_nearest, math::special::erfc)
+    crate::hot::erfc_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1737,12 +1737,12 @@ pub extern "C" fn erff32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erff32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erf_nearest, math::special::erf)
+    crate::hot::erf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erff64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::erf_nearest, math::special::erf)
+    crate::hot::erf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1757,12 +1757,12 @@ pub extern "C" fn niji_erfl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn exp(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp_nearest, crate::hot::exp_directed, math::real::Real::exp)
+    crate::hot::exp_entry(x)
 }}
 
 export! { libm "GLIBC_2.39";
 pub extern "C" fn exp10(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp10_nearest, math::real::Real::exp10)
+    crate::hot::exp10_entry(x)
 }}
 
 export! { libm "GLIBC_2.32";
@@ -1782,12 +1782,12 @@ pub extern "C" fn exp10f32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp10f32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp10_nearest, math::real::Real::exp10)
+    crate::hot::exp10_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp10f64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp10_nearest, math::real::Real::exp10)
+    crate::hot::exp10_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1802,7 +1802,7 @@ pub extern "C" fn niji_exp10l_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn exp2(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp2_nearest, math::real::Real::exp2)
+    crate::hot::exp2_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1822,12 +1822,12 @@ pub extern "C" fn exp2f32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp2f32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp2_nearest, math::real::Real::exp2)
+    crate::hot::exp2_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp2f64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp2_nearest, math::real::Real::exp2)
+    crate::hot::exp2_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1857,12 +1857,12 @@ pub extern "C" fn expf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expf32x(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp_nearest, crate::hot::exp_directed, math::real::Real::exp)
+    crate::hot::exp_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expf64(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::exp_nearest, crate::hot::exp_directed, math::real::Real::exp)
+    crate::hot::exp_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1877,7 +1877,7 @@ pub extern "C" fn niji_expl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn expm1(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::expm1_nearest, math::real::Real::expm1)
+    crate::hot::expm1_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -1897,12 +1897,12 @@ pub extern "C" fn expm1f32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expm1f32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::expm1_nearest, math::real::Real::expm1)
+    crate::hot::expm1_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expm1f64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::expm1_nearest, math::real::Real::expm1)
+    crate::hot::expm1_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3803,12 +3803,12 @@ pub extern "C" fn niji_llroundl_bits(x: LdBits) -> c_longlong {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn log(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
+    crate::hot::log_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn log10(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log10_nearest, math::real::Real::log10)
+    crate::hot::log10_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3828,12 +3828,12 @@ pub extern "C" fn log10f32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log10f32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log10_nearest, math::real::Real::log10)
+    crate::hot::log10_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log10f64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log10_nearest, math::real::Real::log10)
+    crate::hot::log10_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3848,7 +3848,7 @@ pub extern "C" fn niji_log10l_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn log1p(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log1p_nearest, math::real::Real::log1p)
+    crate::hot::log1p_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3868,12 +3868,12 @@ pub extern "C" fn log1pf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log1pf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log1p_nearest, math::real::Real::log1p)
+    crate::hot::log1p_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log1pf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log1p_nearest, math::real::Real::log1p)
+    crate::hot::log1p_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3888,7 +3888,7 @@ pub extern "C" fn niji_log1pl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn log2(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log2_nearest, math::real::Real::log2)
+    crate::hot::log2_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3908,12 +3908,12 @@ pub extern "C" fn log2f32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log2f32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log2_nearest, math::real::Real::log2)
+    crate::hot::log2_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log2f64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log2_nearest, math::real::Real::log2)
+    crate::hot::log2_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3988,12 +3988,12 @@ pub extern "C" fn logf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf32x(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
+    crate::hot::log_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn logf64(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::log_nearest, crate::hot::log_directed, math::real::Real::log)
+    crate::hot::log_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4388,12 +4388,12 @@ pub extern "C" fn niji_nextupl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.29";
 pub extern "C" fn pow(x: f64, y: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>((x, y), crate::hot::pow_nearest, crate::hot::pow_directed, |(x, y), m| math::real::Real::pow(x, y, m))
+    crate::hot::pow_entry(x, y)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf(x: f32, y: f32) -> f32 {
-    mret::elem2_32_onepass(x, y, crate::hot::powf_onepass, |(x, y), m| math::real::Real::pow(x, y, m))
+    crate::hot::powf_entry(x, y)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4403,17 +4403,17 @@ pub extern "C" fn niji_powf128_bits(x: F128Bits, y: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf32(x: f32, y: f32) -> f32 {
-    mret::elem2_32_onepass(x, y, crate::hot::powf_onepass, |(x, y), m| math::real::Real::pow(x, y, m))
+    crate::hot::powf_entry(x, y)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf32x(x: f64, y: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>((x, y), crate::hot::pow_nearest, crate::hot::pow_directed, |(x, y), m| math::real::Real::pow(x, y, m))
+    crate::hot::pow_entry(x, y)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf64(x: f64, y: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>((x, y), crate::hot::pow_nearest, crate::hot::pow_directed, |(x, y), m| math::real::Real::pow(x, y, m))
+    crate::hot::pow_entry(x, y)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4857,17 +4857,17 @@ pub extern "C" fn niji_significandl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sin(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sin_nearest, crate::hot::sin_directed, math::real::Real::sin)
+    crate::hot::sin_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sincos(x: f64, y: *mut f64, z: *mut f64) {
-    mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
+    crate::hot::sincos_entry(x, y, z)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sincosf(x: f32, y: *mut f32, z: *mut f32) {
-    mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincosf_nearest, math::real::Real::sincos, y, z)
+    crate::hot::sincosf_entry(x, y, z)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4877,17 +4877,17 @@ pub extern "C" fn niji_sincosf128_bits(x: F128Bits, y: *mut F128Bits, z: *mut F1
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sincosf32(x: f32, y: *mut f32, z: *mut f32) {
-    mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincosf_nearest, math::real::Real::sincos, y, z)
+    crate::hot::sincosf_entry(x, y, z)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sincosf32x(x: f64, y: *mut f64, z: *mut f64) {
-    mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
+    crate::hot::sincos_entry(x, y, z)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sincosf64(x: f64, y: *mut f64, z: *mut f64) {
-    mret::sincos_fast::<{ math::Status::HW_ANY.0 }, _>(x, crate::hot::sincos_nearest, math::real::Real::sincos, y, z)
+    crate::hot::sincos_entry(x, y, z)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4902,7 +4902,7 @@ pub extern "C" fn niji_sincosl_bits(x: LdBits, y: *mut LdBits, z: *mut LdBits) {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sinf(x: f32) -> f32 {
-    mret::elem32_onepass(x, crate::hot::sinf_onepass, math::real::Real::sin)
+    crate::hot::sinf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4912,17 +4912,17 @@ pub extern "C" fn niji_sinf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinf32(x: f32) -> f32 {
-    mret::elem32_onepass(x, crate::hot::sinf_onepass, math::real::Real::sin)
+    crate::hot::sinf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinf32x(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sin_nearest, crate::hot::sin_directed, math::real::Real::sin)
+    crate::hot::sin_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinf64(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sin_nearest, crate::hot::sin_directed, math::real::Real::sin)
+    crate::hot::sin_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4932,7 +4932,7 @@ pub extern "C" fn niji_sinf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sinh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sinh_nearest, math::real::Real::sinh)
+    crate::hot::sinh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -4952,12 +4952,12 @@ pub extern "C" fn sinhf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinhf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sinh_nearest, math::real::Real::sinh)
+    crate::hot::sinh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinhf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sinh_nearest, math::real::Real::sinh)
+    crate::hot::sinh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -5017,12 +5017,12 @@ pub extern "C" fn niji_sqrtl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn tan(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tan_nearest, crate::hot::tan_directed, math::real::Real::tan)
+    crate::hot::tan_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn tanf(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tanf_nearest, crate::hot::tanf_directed, math::real::Real::tan)
+    crate::hot::tanf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -5032,17 +5032,17 @@ pub extern "C" fn niji_tanf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn tanf32(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tanf_nearest, crate::hot::tanf_directed, math::real::Real::tan)
+    crate::hot::tanf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn tanf32x(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tan_nearest, crate::hot::tan_directed, math::real::Real::tan)
+    crate::hot::tan_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn tanf64(x: f64) -> f64 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tan_nearest, crate::hot::tan_directed, math::real::Real::tan)
+    crate::hot::tan_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -5052,7 +5052,7 @@ pub extern "C" fn niji_tanf64x_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn tanh(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tanh_nearest, math::real::Real::tanh)
+    crate::hot::tanh_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -5072,12 +5072,12 @@ pub extern "C" fn tanhf32(x: f32) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn tanhf32x(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tanh_nearest, math::real::Real::tanh)
+    crate::hot::tanh_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn tanhf64(x: f64) -> f64 {
-    mret::elem_fast::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::tanh_nearest, math::real::Real::tanh)
+    crate::hot::tanh_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
