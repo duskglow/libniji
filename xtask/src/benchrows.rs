@@ -80,7 +80,7 @@ const FULL_TRIGGERS: &[(&str, &str)] = &[
     ("crates/boundary/src/native/heap.rs", "the allocator"),
     ("crates/legacy/src/malloc_compat", "the allocator"),
     ("crates/mem/", "the allocator"),
-    ("crates/rt/src/heap.rs", "the allocator"),
+    ("crates/rt/src/heap/", "the allocator"),
     ("crates/rt/build.rs", "a build script"),
     ("crates/boundary/src/runtime.rs", "startup"),
     ("crates/boundary/src/posix/s01_startup.rs", "startup"),

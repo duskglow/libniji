@@ -1880,7 +1880,7 @@ fn reachers(repo: &Repo, module: &str) -> Vec<(String, String)> {
 
 #[test]
 fn printf_change_is_a_superset_of_the_tests_that_reach_it() {
-    let (repo, s) = sel(&["crates/core/src/printf.rs"]);
+    let (repo, s) = sel(&["crates/core/src/printf/mod.rs"]);
     assert!(s.no_escalation());
     for k in reachers(repo, "printf") {
         assert!(s.tests.contains_key(&k), "{k:?} names printf:: but is not selected");
@@ -1925,7 +1925,7 @@ fn csys_assembly_selects_the_users_of_its_symbols() {
     let (repo, s) = sel(&["csys/src/machine/restorer.S"]);
     assert!(s.no_escalation(), "{:?}", s.full);
     assert!(s.clippy.contains_key(CSYS_CRATE));
-    assert!(s.notes.iter().any(|n| n.contains("crates/boundary/src/sys.rs")), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("crates/boundary/src/sys/mod.rs")), "{:?}", s.notes);
     // Independent check: every test that names one of its symbols is selected.
     let syms = repo.csys["csys/src/machine/restorer.S"].symbols.clone().unwrap_or_default();
     assert!(syms.iter().any(|x| x == "niji_machine_restorer"), "{syms:?}");
@@ -1939,7 +1939,7 @@ fn csys_assembly_selects_the_users_of_its_symbols() {
     let d = |f: &str| select_tier(repo, &[f.to_string()], Tier::Direct);
     // A trait method's module as if it changed (sys.rs).
     let c = d("csys/src/machine/cpuid.S");
-    assert!(c.no_escalation() && c.notes.iter().any(|n| n.contains("trait method") && n.contains("sys.rs")), "{:?} {:?}", c.train, c.notes);
+    assert!(c.no_escalation() && c.notes.iter().any(|n| n.contains("trait method") && n.contains("sys/mod.rs")), "{:?} {:?}", c.train, c.notes);
     // An unlisted export: the targets naming it and those of its spec section.
     let sj = d("csys/src/machine/setjmp.S");
     assert!(sj.no_escalation() && sj.tests.values().any(|r| r.contains("names exported `")) && sj.tests.values().any(|r| r.contains("(spec/symbols.tsv)")), "{:?}", sj.train);
@@ -2487,11 +2487,11 @@ fn direct_tier_selects_the_products_tests_of_the_c_entries_a_helper_reaches() {
 fn direct_tier_reaches_conformance_programs_through_their_entry_points() {
     let repo = repo();
     assert!(repo.conf.iter().any(|c| c.name == "s12_printf" && c.calls.contains("printf")), "s12_printf calls printf");
-    let d = tier(&["crates/core/src/printf.rs"], Tier::Direct);
+    let d = tier(&["crates/core/src/printf/mod.rs"], Tier::Direct);
     assert!(d.no_escalation() && d.conf.contains_key("s12_printf"), "{:?}", d.conf.keys().collect::<Vec<_>>());
     assert!(d.conf["s12_printf"].contains("calls `"), "{}", d.conf["s12_printf"]);
     // Only programs calling an entry that reaches the change: one calling no stdio entry is not selected.
-    let w = tier(&["crates/core/src/printf.rs"], Tier::Wide);
+    let w = tier(&["crates/core/src/printf/mod.rs"], Tier::Wide);
     assert!(d.conf.keys().all(|c| repo.conf.iter().any(|x| x.name == *c && !x.calls.is_empty())), "every selected program calls an entry");
     assert!(d.conf.len() < repo.conf.len(), "direct {} of {} programs (wide {})", d.conf.len(), repo.conf.len(), w.conf.len());
     // A program reached through an entry shares the entry module's section: s00_errno's `fclose` does not pull it in.
@@ -2525,7 +2525,7 @@ fn direct_tier_resolves_re_exports_to_their_users() {
 #[test]
 fn direct_tier_keeps_the_namers_and_is_narrower_than_wide() {
     let repo = repo();
-    for (f, m) in [("crates/core/src/printf.rs", "printf"), ("crates/core/src/locale/mod.rs", "locale")] {
+    for (f, m) in [("crates/core/src/printf/mod.rs", "printf"), ("crates/core/src/locale/mod.rs", "locale")] {
         let (d, w) = (tier(&[f], Tier::Direct), tier(&[f], Tier::Wide));
         assert!(d.no_escalation() && d.direct, "{f}: {:?}", d.full);
         for k in reachers(repo, m) {
@@ -2535,7 +2535,7 @@ fn direct_tier_keeps_the_namers_and_is_narrower_than_wide() {
         assert!(d.tests.len() < w.tests.len(), "{f}: direct {} vs wide {} targets", d.tests.len(), w.tests.len());
         assert!(d.libs.contains_key("niji"), "{f}: the owning crate's unit tests");
     }
-    let d = tier(&["crates/core/src/printf.rs"], Tier::Direct);
+    let d = tier(&["crates/core/src/printf/mod.rs"], Tier::Direct);
     assert!(has_test(&d, "printf_products") && !has_test(&d, "s18_processes_clauses"), "{:?}", d.tests.keys());
 }
 
@@ -2544,7 +2544,7 @@ fn direct_tier_keeps_the_namers_and_is_narrower_than_wide() {
 #[test]
 fn direct_tier_follows_one_hop_users() {
     let repo = repo();
-    let d = tier(&["crates/core/src/printf.rs"], Tier::Direct);
+    let d = tier(&["crates/core/src/printf/mod.rs"], Tier::Direct);
     let users: Vec<&Node> = repo.nodes.iter().filter(|n| d.modules.contains(&(n.krate.clone(), n.name.clone())) && !(n.krate == "niji" && n.name == "printf")).collect();
     assert!(!users.is_empty(), "core::printf has one-hop users");
     // Some change in core selects a target through the name of a one-hop user (not the changed module).
@@ -2556,7 +2556,7 @@ fn direct_tier_follows_one_hop_users() {
     }
     assert!(!via_user.is_empty(), "no target is ever selected through a one-hop user");
     // Not transitive: a user of a user is not a module of the selection unless it names printf itself.
-    let w = tier(&["crates/core/src/printf.rs"], Tier::Wide);
+    let w = tier(&["crates/core/src/printf/mod.rs"], Tier::Wide);
     assert!(d.modules.len() < w.modules.len(), "direct {} vs wide {} modules", d.modules.len(), w.modules.len());
 }
 
@@ -2695,7 +2695,7 @@ fn per_fix_tiers_leave_full_to_the_train_with_a_bounded_set_per_class() {
 #[test]
 fn direct_tier_selects_the_own_crate_targets_of_an_internal_module() {
     let repo = repo();
-    let d = tier(&["crates/rt/src/heap.rs"], Tier::Direct);
+    let d = tier(&["crates/rt/src/heap/mod.rs"], Tier::Direct);
     assert!(d.tests.contains_key(&("niji-rt".to_string(), "heap_and_sync".to_string())), "{:?}", d.tests.keys().collect::<Vec<_>>());
     assert!(d.libs.contains_key("niji-rt"));
     for n in repo.nodes.iter().filter(|n| n.krate == "niji-rt" && !n.root) {
@@ -2806,7 +2806,7 @@ fn direct_tier_follows_cross_crate_users_only_into_matching_sections() {
     for p in ["s01_abort", "s01_argp", "s01_cxa_finalize"] {
         assert!(!d.conf.contains_key(p), "{p}: {}", d.conf[p]);
     }
-    let p = tier(&["crates/core/src/printf.rs"], Tier::Direct);
+    let p = tier(&["crates/core/src/printf/mod.rs"], Tier::Direct);
     assert!(p.conf.contains_key("s12_printf"), "{:?}", p.conf.keys().collect::<Vec<_>>());
 }
 
@@ -2882,10 +2882,10 @@ fn direct_tier_reaches_tests_whose_c_support_files_call_the_entry() {
 #[test]
 fn replay_reports_failures_outside_the_tier() {
     let repo = repo();
-    let inside = "LOG a\nFILES crates/core/src/printf.rs\nFAILS FAILED: niji-products::text printf_products::x|STEP FAILED: test -p niji|\n";
+    let inside = "LOG a\nFILES crates/core/src/printf/mod.rs\nFAILS FAILED: niji-products::text printf_products::x|STEP FAILED: test -p niji|\n";
     let (out, misses) = replay(repo, inside, Tier::Direct);
     assert_eq!(misses, 0, "{out}");
-    let outside = "LOG b\nFILES crates/core/src/printf.rs\nFAILS FAILED: niji-boundary::s18_processes_symbols x|\nLOG c\nFILES \nFAILS FAILED: niji::y z|\n";
+    let outside = "LOG b\nFILES crates/core/src/printf/mod.rs\nFAILS FAILED: niji-boundary::s18_processes_symbols x|\nLOG c\nFILES \nFAILS FAILED: niji::y z|\n";
     let (out, misses) = replay(repo, outside, Tier::Direct);
     assert_eq!(misses, 1, "{out}");
     assert!(out.contains("MISS niji-boundary::s18_processes_symbols") && out.contains("c: no changed files"), "{out}");
@@ -3111,16 +3111,16 @@ fn ids(v: &[&str]) -> Vec<String> {
 #[test]
 fn reverse_attributes_a_test_to_the_one_branch_that_selects_it() {
     // Trace: no spec clause (test-harness tooling).
-    let bs = branches(&[("docs", &["docs/x.md"]), ("printf", &["docs/y.md", "crates/core/src/printf.rs"])]);
+    let bs = branches(&[("docs", &["docs/x.md"]), ("printf", &["docs/y.md", "crates/core/src/printf/mod.rs"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x"]), &bs, Tier::Direct);
     assert_eq!(full, [false, false]);
     assert_eq!(hit_names(&atts[0]), ["printf"]);
     assert_eq!(atts[0].kind, "target");
     let h = &atts[0].hits[0];
     assert!(!h.full && h.reasons.len() == 1, "{h:?}");
-    assert!(h.reasons[0].0 == "crates/core/src/printf.rs" && !h.reasons[0].1.is_empty() && !h.reasons[0].2, "{h:?}");
+    assert!(h.reasons[0].0 == "crates/core/src/printf/mod.rs" && !h.reasons[0].1.is_empty() && !h.reasons[0].2, "{h:?}");
     let s = reverse_summary(Tier::Direct, &bs, &full, &atts);
-    assert!(s.contains("niji-products::text printf_products::x: printf (high: crates/core/src/printf.rs)"), "{s}");
+    assert!(s.contains("niji-products::text printf_products::x: printf (high: crates/core/src/printf/mod.rs)"), "{s}");
 }
 
 #[test]
@@ -3135,7 +3135,7 @@ fn reverse_reports_every_branch_that_selects_the_test() {
 #[test]
 fn reverse_reports_a_test_no_branch_selects() {
     // Trace: no spec clause (test-harness tooling).
-    let bs = branches(&[("a", &["crates/core/src/printf.rs"]), ("d", &["docs/x.md"])]);
+    let bs = branches(&[("a", &["crates/core/src/printf/mod.rs"]), ("d", &["docs/x.md"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
     assert!(atts[0].hits.is_empty(), "{atts:?}");
     let j = reverse_json(Tier::Direct, &bs, &full, &atts);
@@ -3146,7 +3146,7 @@ fn reverse_reports_a_test_no_branch_selects() {
 #[test]
 fn reverse_flags_full_escalation_as_low_confidence() {
     // Trace: no spec clause (test-harness tooling).
-    let bs = branches(&[("cargo", &["Cargo.toml"]), ("printf", &["crates/core/src/printf.rs"]), ("mixed", &["Cargo.toml", "crates/core/src/printf.rs"])]);
+    let bs = branches(&[("cargo", &["Cargo.toml"]), ("printf", &["crates/core/src/printf/mod.rs"]), ("mixed", &["Cargo.toml", "crates/core/src/printf/mod.rs"])]);
     let (atts, full) = reverse(repo(), &ids(&["niji-products::text printf_products::x", "niji-boundary::s18_processes_symbols x"]), &bs, Tier::Direct);
     assert_eq!(full, [true, false, true]);
     assert_eq!(hit_names(&atts[0]), ["cargo", "printf", "mixed"]);
@@ -3192,9 +3192,9 @@ fn reverse_agrees_with_forward_over_file_sets() {
     let r = repo();
     let conf = format!("conformance/c/{}.c", r.conf.first().map(|c| c.name.as_str()).unwrap_or("x"));
     let sets: Vec<Vec<&str>> = vec![
-        vec!["crates/core/src/printf.rs"],
+        vec!["crates/core/src/printf/mod.rs"],
         vec!["crates/boundary/src/printf.rs", "docs/x.md"],
-        vec!["crates/boundary/src/posix/s12_stdio.rs", "crates/core/src/printf.rs"],
+        vec!["crates/boundary/src/posix/s12_stdio.rs", "crates/core/src/printf/mod.rs"],
         vec![conf.as_str()],
         vec!["xtask/src/policy.rs"],
         vec!["docs/x.md"],
@@ -3269,7 +3269,7 @@ fn a_feature_test_set_runs_where_its_files_change() {
     for (f, set) in [("crates/boundary/src/ld/image.rs", "niji-boundary+ld"), ("crates/boundary/tests/machine_scanners.rs", "niji-boundary+portable-scan"), ("crates/math/src/stats.rs", "niji-math+fastpath-stats"), ("fuzz/src/lib.rs", "niji-fuzz")] {
         assert!(tier(&[f], Tier::Direct).test_sets.contains_key(set), "{f} selects {set}");
     }
-    assert!(tier(&["crates/core/src/printf.rs"], Tier::Direct).test_sets.is_empty());
+    assert!(tier(&["crates/core/src/printf/mod.rs"], Tier::Direct).test_sets.is_empty());
 }
 
 #[test]
