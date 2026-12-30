@@ -1194,3 +1194,60 @@ fn signal_h_defines_xstate_structs_under_use_misc() {
         assert!(text.contains("include <signal.h>"), "{h} must include <signal.h>");
     }
 }
+
+// No spec clause (POSIX XSH <sys/uio.h> defines struct iovec; <bits/types/struct_iovec.h> is a glibc ABI
+// compatibility header): generated <bits/types/struct_iovec.h> provides size_t standalone via <stddef.h>,
+// defines __iovec_defined and struct iovec under the shared __NIJI_D_struct_iovec emit-once guard used by
+// <sys/uio.h> and <sys/socket.h>, and is wired into inventory, slice 5, and Debian packaging manifest.
+#[test]
+fn bits_types_struct_iovec_h_generated_and_packaged() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let iovec = &files
+        .iter()
+        .find(|(h, _)| h == "bits/types/struct_iovec.h")
+        .expect("bits/types/struct_iovec.h")
+        .1;
+    let lines: Vec<&str> = iovec.lines().collect();
+
+    assert!(lines.contains(&"#ifndef __NIJI_H_bits_types_struct_iovec_h"), "missing header include guard");
+    assert!(lines.contains(&"#define __NIJI_H_bits_types_struct_iovec_h 1"), "missing header include guard define");
+
+    let pos_sz_guard = lines.iter().position(|l| *l == "#ifndef __NIJI_D_size_t").expect("missing __NIJI_D_size_t guard");
+    let pos_need = lines.iter().position(|l| *l == "#  define __need_size_t").expect("missing __need_size_t");
+    let pos_stddef = lines.iter().position(|l| *l == "#  include <stddef.h>").expect("missing <stddef.h> include");
+    assert!(pos_sz_guard < pos_need && pos_need + 1 == pos_stddef, "standalone size_t block ordering broken");
+
+    let pos_def = lines.iter().position(|l| *l == "# define __iovec_defined 1").expect("missing __iovec_defined");
+    let pos_guard = lines.iter().position(|l| *l == "# ifndef __NIJI_D_struct_iovec").expect("missing __NIJI_D_struct_iovec guard");
+    let pos_struct = lines.iter().position(|l| *l == "struct iovec {").expect("missing struct iovec");
+    assert!(pos_stddef < pos_def && pos_def < pos_guard && pos_guard + 2 == pos_struct);
+    assert_eq!(lines[pos_guard + 1], "#  define __NIJI_D_struct_iovec 1");
+    assert_eq!(lines[pos_struct + 1], "  void *iov_base;");
+    assert_eq!(lines[pos_struct + 2], "  size_t iov_len;");
+    assert_eq!(lines[pos_struct + 3], "};");
+
+    for h in ["sys/uio.h", "sys/socket.h"] {
+        let text = &files.iter().find(|(name, _)| name == h).unwrap_or_else(|| panic!("missing {h}")).1;
+        assert!(text.contains("# ifndef __NIJI_D_struct_iovec"), "{h} must share __NIJI_D_struct_iovec guard");
+    }
+
+    let inv = fs::read_to_string(root.join("plan/headers-inventory.tsv")).unwrap();
+    assert!(
+        inv.lines().any(|l| l.starts_with("bits/types/struct_iovec.h\tmultiarch\tboth\tpublic\t")),
+        "plan/headers-inventory.tsv missing public row for bits/types/struct_iovec.h"
+    );
+    let s05 = fs::read_to_string(root.join("headers/slices/s05.tsv")).unwrap();
+    assert!(
+        s05.lines().any(|l| l == "bits/types/struct_iovec.h\t0\t-"),
+        "headers/slices/s05.tsv missing bits/types/struct_iovec.h"
+    );
+    let manifest = fs::read_to_string(root.join("tools/deb/manifest.tsv")).unwrap();
+    assert!(
+        manifest.lines().any(|l| {
+            l == "both\tlibc6-dev\tusr/include/x86_64-linux-gnu/bits/types/struct_iovec.h\tfile\tinclude/bits/types/struct_iovec.h\t0644\tnone\t-"
+        }),
+        "tools/deb/manifest.tsv missing multiarch packaging row for bits/types/struct_iovec.h"
+    );
+}
