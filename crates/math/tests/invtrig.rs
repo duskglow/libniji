@@ -522,7 +522,7 @@ fn asin_acos_r32_bin_boundaries_match_accurate_in_both_builds() {
 #[test]
 fn asin_acos_q5_and_atan_gt1_match_accurate_in_both_builds() {
     // Clauses: s10_3_c_0 (D-10.13). Verifies the direct Q5 polynomial (signed |x| <= 0.5 and
-    // half-angle |x| > 0.5) and the 1-div atan_gt1_quick path (|x| > 1) against the accurate
+    // half-angle |x| > 0.5) and the 1-div atan_gt1_eval path (|x| > 1) against the accurate
     // paths in both SSE2 and FMA builds.
     let mut rng = Rng(0xa5a5_1234_9e37_79b9);
     let mut asin_xs = vec![

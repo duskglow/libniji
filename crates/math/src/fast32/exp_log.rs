@@ -552,10 +552,10 @@ macro_rules! pow_onepass_impl {
             Some(y0)
         }
 
-        // TIER(pow::pow): edge cases for powf one-pass kernel; cbench_libm powf
         $(#[$a])*
         #[cold]
         #[inline(never)]
+        // TIER(pow::pow): edge cases for powf one-pass kernel; cbench_libm powf
         fn pow_onepass_edge(x: f32, y: f32) -> Option<f32> {
             let (xb, yb) = (x.to_bits(), y.to_bits());
             let (xa, ya) = (xb & 0x7fff_ffff, yb & 0x7fff_ffff);
@@ -616,8 +616,8 @@ macro_rules! pow_onepass_impl {
         /// # Safety
         ///
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save AVX state.
-        // TIER(pow::pow): one-pass f64 powf entry routing normal non-exact pairs to pow_eval_body
         $(#[$a])* $(#[$i])*
+        // TIER(pow::pow): one-pass f64 powf entry routing normal non-exact pairs to pow_eval_body
         $vis fn $entry(x: f32, y: f32) -> Option<f32> {
             let (xb, yb) = (x.to_bits(), y.to_bits());
             let ya = yb & 0x7fff_ffff;

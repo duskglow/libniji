@@ -425,8 +425,7 @@ macro_rules! kernels {
         /// via `$rcpa`, reduces `v = (1 − c·a)/(a + c)` (`|v| <= 2^-6.9`), evaluates `q1 = nh / dh`
         /// and `q2 = rem · $rcpa(dh)` in parallel with the cubic tail (`<= 2^-65.1` relative).
         $(#[$a])* $(#[$i])*
-        // TIER(trig::atan_dd): direct 1-div (1-ca)/(a+c) quick atan for |x| > 1; cbench_libm atan
-        fn atan_gt1_quick(a: f64) -> Dd {
+        fn atan_gt1_eval(a: f64) -> Dd {
             let (c, j) = index($rcpa(a));
             let p = $small(c, a);
             let s0 = two_sum(1.0, -p.hi);
@@ -462,7 +461,7 @@ macro_rules! kernels {
             if a <= 1.0 {
                 two_tier(a, 0.0, &t::ATAN_J64, 1.0, bits, |y| y)
             } else {
-                done(atan_gt1_quick(a), bits).or_else(|| {
+                done(atan_gt1_eval(a), bits).or_else(|| {
                     let th = 1.0 / a;
                     let tl = $rrem(th, a) * th;
                     done(atan_unit(th, tl, &HALF_MINUS, -1.0), bits)

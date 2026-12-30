@@ -1205,3 +1205,46 @@ fn pow_onepass_matches_accurate_in_normal_domain() {
     }
     assert!(hits * 100 > n * 98, "pow_onepass hit only {hits}/{n}");
 }
+
+/// Clauses: s10_0_f_0, s10_3_c_0. MXCSR-free `hypot_onepass_any` matches `pow::hypot` on normal
+/// finite operands, preserves exact Pythagorean triples, and declines midpoints, overflow, zeros,
+/// subnormals, infinities, and NaNs.
+#[test]
+fn hypotf_onepass_matches_accurate_and_declines_edges() {
+    for &(x, y, want) in &[(3.0f32, 4.0f32, 5.0f32), (-5.0, 12.0, 13.0), (8.0, -15.0, 17.0)] {
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt).map(f32::to_bits), Some(want.to_bits()));
+    }
+    for &(xb, yb) in &[
+        (0x3f80_0072u32, 0x39b5_0544u32),
+        (0x3f80_0083, 0x39b5_0550),
+        (0x3f80_01fe, 0x39b5_065c),
+        (0x3f80_0261, 0x39b5_06a2),
+    ] {
+        let (x, y) = (f32::from_bits(xb), f32::from_bits(yb));
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt), None, "midpoint ({xb:#x}, {yb:#x}) must decline");
+    }
+    for &(x, y) in &[
+        (0.0f32, 1.0f32),
+        (f32::from_bits(1), 1.0),
+        (f32::MAX, f32::MAX),
+        (f32::INFINITY, 1.0),
+        (f32::NAN, 1.0),
+    ] {
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt), None, "edge ({x:e}, {y:e}) must decline");
+    }
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    let mut hits = 0u32;
+    for _ in 0..2000u32 {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        let a = f32::from_bits(0x3f00_0000u32.wrapping_add((s & 0x0fff_ffff) as u32));
+        let b = f32::from_bits(0x3f00_0000u32.wrapping_add(((s >> 32) & 0x0fff_ffff) as u32));
+        if let Some(got) = hypot_onepass_any(a, b, f64::sqrt) {
+            hits += 1;
+            let want = crate::pow::hypot(a, b, Rounding::Nearest).0;
+            assert_eq!(got.to_bits(), want.to_bits(), "hypot_onepass_any({a:e}, {b:e})");
+        }
+    }
+    assert!(hits > 1990, "hypot_onepass_any answered only {hits} of 2000");
+}

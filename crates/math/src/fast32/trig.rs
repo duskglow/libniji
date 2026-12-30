@@ -483,11 +483,6 @@ pub mod fused {
         (ma(s, cm, ma(c, sr, s)), ma(c, cm, fnma(s, sr, c)))
     }
 
-    /// FMA build of [`super::sin_nearest_widen`].
-    ///
-    /// # Safety
-    ///
-    /// The CPU must support FMA and the OS must save the AVX state.
     #[target_feature(enable = "fma")]
     #[inline]
     fn sin_at_any_fma(n: usize, r: f64) -> f64 {
@@ -524,6 +519,11 @@ pub mod fused {
         round_onepass(sin_at_any_fma((n + 32) & 127, r))
     }
 
+    /// FMA build of [`super::sin_nearest_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
     #[target_feature(enable = "fma")]
     #[inline]
     pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
