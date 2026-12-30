@@ -84,11 +84,17 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 - `fast32/exp_log.rs:370` `pub(super) fn pow_core(ax: f64, yd: f64) -> Option<f64>` — bound: undocumented — doc: |x|^y as a `double` with |result/|x|^y - 1| ≤ 89·2^-53, for a finite nonzero `float` x, a finite nonzero `float` y and t = y·ln|x| in (-104, 89); the sign is th…
 - `fast32/exp_log.rs:408` `fn f32_mag_to_f64(a: u32) -> f64` — bound: undocumented — doc: The `double` of a normal `float`'s magnitude bits `a` (the same value [`f64::from`] gives), built with integer operations: the 8-bit biased exponent moves to th…
 - `fast32/exp_log.rs:413` `const fn pow2_log_table() -> [[f64; 2]; 128]` — bound: undocumented — doc: Packed `[LOG_INV[i], −log2(LOG_INV[i])]` for [`pow_onepass`] (one cache line per lookup).
-- `fast32/exp_log.rs:500` `fn pow_eval_body(xa: u32, yb: u32, ya: u32) -> Option<f64>` — bound: undocumented — doc: Core evaluation of `|x|^y` in `double` for normal non-power-of-two `|x|` (bits `xa`) and normal `y` (bits `yb`, magnitude `ya`).
-- `fast32/exp_log.rs:532` `fn pow_onepass_edge(x: f32, y: f32) -> Option<f32>` — bound: undocumented — doc: Cold edge handler for [`pow_onepass`]: `x <= 0`, `y = ±0/1/2` or exact-candidate `0 < y < 16`, power-of-two `|x|`, subnormals, infinities, NaNs.
-- `fast32/exp_log.rs:585` `pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32>` — bound: undocumented
-- `fast32/exp_log.rs:602` `pub fn eval_pow(x: f32, y: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `powf`'s fast path: x, y finite and nonzero, x > 0 or y an integer (the sign from its parity).
-- `fast32/exp_log.rs:636` `pub fn pow(x: f32, y: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `powf`: the fast path, else the accurate path.
+- `fast32/exp_log.rs:499` `fn pow_ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` and `a·b − c` in two roundings (SSE2 build).
+- `fast32/exp_log.rs:504` `fn pow_ms(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
+- `fast32/exp_log.rs:513` `fn exp_z_pow(z: f64) -> f64` — bound: undocumented
+- `fast32/exp_log.rs:524` `fn pow_eval_body(xa: u32, yb: u32, ya: u32) -> Option<f64>` — bound: undocumented
+- `fast32/exp_log.rs:559` `fn pow_onepass_edge(x: f32, y: f32) -> Option<f32>` — bound: undocumented
+- `fast32/exp_log.rs:636` `pow_onepass_impl!(; #[inline(always)]; pow_ma, pow_ms, pub(super) pow_onepass);`
+- `fast32/exp_log.rs:652` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
+- `fast32/exp_log.rs:658` `fn ms(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
+- `fast32/exp_log.rs:662` `pow_onepass_impl!(#[target_feature(enable = "fma")]; #[inline]; ma, ms, pub pow_onepass_any);`
+- `fast32/exp_log.rs:669` `pub fn eval_pow(x: f32, y: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `powf`'s fast path: x, y finite and nonzero, x > 0 or y an integer (the sign from its parity).
+- `fast32/exp_log.rs:703` `pub fn pow(x: f32, y: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `powf`: the fast path, else the accurate path.
 
 ## fast32/gamma.rs (f32 gamma)
 
@@ -145,6 +151,7 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 - `fast32/inv_trig.rs:404` `pub fn atan_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `atanf` as [`asin_onepass_any`], for 2^-26 ≤ |x| < ∞ (tested on the bits), one division: a = |x| ≤ 1 is [`atan_red_any`]'s s = a exact (15.2u).
 - `fast32/inv_trig.rs:415` `pub(super) fn atan_y(b: u32) -> f64` — bound: undocumented — doc: [`atan_onepass_any`]'s `double` result for the bits b of an operand in its range.
 - `fast32/inv_trig.rs:440` `pub fn atan2_onepass_any(y: f32, x: f32) -> Option<f32>` — bound: undocumented — doc: `atan2f` as [`asin_onepass_any`], for normal finite nonzero y and x (tested on the bits): s = min/max of |y| and |x| (2u; s ≥ 2^-254, normal), t = atan s (17.2u…
+- `fast32/inv_trig.rs:462` `pub fn hypot_onepass_any(x: f32, y: f32, sqrt: impl Fn(f64) -> f64) -> Option<f32>` — bound: undocumented — doc: MXCSR-free one-pass `hypotf` on a caller-supplied hardware `f64` square root: gates normal finite operands on their bits before any FP op (immune to DAZ and sNa…
 
 ## fast32/lgamma_tab.rs (f32 lgamma_tab)
 
@@ -170,43 +177,50 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 - `fast32/trig.rs:278` `fn reduce_fast_dir<const UP: bool>(xd: f64) -> Option<(usize, f64)>` — bound: undocumented — doc: Cody–Waite on the fast range in a directed rounding direction (`UP`: upward; else downward or toward zero): `h = ±1/2` keeps `|x·64/π − kf| <= 1/2 + 2^-27` so `…
 - `fast32/trig.rs:293` `fn trig_core_wide_dir<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f64, f64)>` — bound: undocumented — doc: [`trig_core_wide_with`] in a directed rounding direction (`UP`: upward; else downward or toward zero).
 - `fast32/trig.rs:302` `fn round_dir(y: f64, delta: u64) -> Option<f32>` — bound: undocumented — doc: Margin test and hardware `cvtsd2ss` in the caller's directed rounding direction: refuses values outside `[2^-126, FLT_MAX + ulp/2)` or within `delta` double-ulp…
-- `fast32/trig.rs:314` `pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: `sinf` in the caller's directed rounding direction (`UP`: upward; else downward or toward zero) with the `double` operand from `widen`, or `None` when the margi…
-- `fast32/trig.rs:320` `pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for cos.
-- `fast32/trig.rs:326` `pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for tan = s/c.
-- `fast32/trig.rs:335` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the `sincosf` fast path, D-10.89): both results, each the one its own function…
-- `fast32/trig.rs:342` `pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status)` — bound: undocumented — doc: `sincosf`: one reduction for both results; each one that fails its rounding test is computed by the accurate path, so the pair and the flags are those of `sinf`…
-- `fast32/trig.rs:374` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
-- `fast32/trig.rs:380` `fn fnma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
-- `fast32/trig.rs:386` `fn reduce_fma(xd: f64) -> Option<(usize, f64)>` — bound: undocumented
-- `fast32/trig.rs:399` `fn reduce_dir_fma<const UP: bool>(xd: f64) -> Option<(usize, f64)>` — bound: undocumented
-- `fast32/trig.rs:413` `fn sin_at_fma(n: usize, r: f64) -> f64` — bound: undocumented
-- `fast32/trig.rs:424` `fn sin_cos_at_fma(n: usize, r: f64) -> (f64, f64)` — bound: undocumented
-- `fast32/trig.rs:440` `pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::sin_nearest_widen`].
-- `fast32/trig.rs:452` `pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::cos_nearest_widen`].
-- `fast32/trig.rs:464` `pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::tan_nearest_widen`].
-- `fast32/trig.rs:477` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: FMA build of [`super::sincos_nearest_widen`].
-- `fast32/trig.rs:490` `pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::sin_directed_widen`].
-- `fast32/trig.rs:502` `pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::cos_directed_widen`].
-- `fast32/trig.rs:514` `pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::tan_directed_widen`].
+- `fast32/trig.rs:324` `fn sin_at_any(n: usize, r: f64) -> f64` — bound: undocumented — doc: `sin(nπ/64 + r)` valid for `|r| <= π/64` in any MXCSR rounding mode (SSE2).
+- `fast32/trig.rs:336` `fn round_onepass(y: f64) -> Option<f32>` — bound: undocumented — doc: MXCSR-free margin test and hardware `cvtsd2ss`: refuses `|y| < 2^-10`, `|y| >= 1`, or values within [`TRIG_ONEPASS_DELTA`] double-ulps of any `float` or midpoin…
+- `fast32/trig.rs:351` `pub fn sin_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: MXCSR-free one-pass `sinf` in the caller's rounding direction with inline `widen`, or `None`.
+- `fast32/trig.rs:359` `pub fn cos_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: MXCSR-free one-pass `cosf` in the caller's rounding direction with inline `widen`, or `None`.
+- `fast32/trig.rs:367` `pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: `sinf` in the caller's directed rounding direction (`UP`: upward; else downward or toward zero) with the `double` operand from `widen`, or `None` when the margi…
+- `fast32/trig.rs:373` `pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for cos.
+- `fast32/trig.rs:379` `pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: [`sin_directed_widen`] for tan = s/c.
+- `fast32/trig.rs:388` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: [`sin_nearest_widen`] and [`cos_nearest_widen`] from one [`trig_core_with`] call (the `sincosf` fast path, D-10.89): both results, each the one its own function…
+- `fast32/trig.rs:395` `pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status)` — bound: undocumented — doc: `sincosf`: one reduction for both results; each one that fails its rounding test is computed by the accurate path, so the pair and the flags are those of `sinf`…
+- `fast32/trig.rs:427` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
+- `fast32/trig.rs:433` `fn fnma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented
+- `fast32/trig.rs:439` `fn reduce_fma(xd: f64) -> Option<(usize, f64)>` — bound: undocumented
+- `fast32/trig.rs:452` `fn reduce_dir_fma<const UP: bool>(xd: f64) -> Option<(usize, f64)>` — bound: undocumented
+- `fast32/trig.rs:466` `fn sin_at_fma(n: usize, r: f64) -> f64` — bound: undocumented
+- `fast32/trig.rs:477` `fn sin_cos_at_fma(n: usize, r: f64) -> (f64, f64)` — bound: undocumented
+- `fast32/trig.rs:488` `fn sin_at_any_fma(n: usize, r: f64) -> f64` — bound: undocumented
+- `fast32/trig.rs:504` `pub fn sin_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::sin_onepass_widen`].
+- `fast32/trig.rs:517` `pub fn cos_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::cos_onepass_widen`].
+- `fast32/trig.rs:529` `pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::sin_nearest_widen`].
+- `fast32/trig.rs:541` `pub fn cos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::cos_nearest_widen`].
+- `fast32/trig.rs:553` `pub fn tan_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::tan_nearest_widen`].
+- `fast32/trig.rs:566` `pub fn sincos_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)>` — bound: undocumented — doc: FMA build of [`super::sincos_nearest_widen`].
+- `fast32/trig.rs:579` `pub fn sin_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::sin_directed_widen`].
+- `fast32/trig.rs:591` `pub fn cos_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::cos_directed_widen`].
+- `fast32/trig.rs:603` `pub fn tan_directed_widen<const UP: bool>(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32>` — bound: undocumented — doc: FMA build of [`super::tan_directed_widen`].
 
 ## fast32.rs (f32 core)
 
-- `fast32.rs:355` `pub fn eval(f: Fast, x: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `f(x)` for `float` `x` by the fast path, or `None` when the operand is outside its domain or the rounding test fails (the caller then runs the accurate path).
-- `fast32.rs:395` `fn finish(x: f32, y: f64, delta: u64, mode: Rounding, name: &'static str) -> Option<(f32, Status)>` — bound: undocumented — doc: The rounding test on y, the statistics under `name` and the hardware flags (see [`eval`]).
-- `fast32.rs:405` `include!("fast32_tables.rs");`
-- `fast32.rs:419` `pub(crate) fn round(y: f64, delta: u64, mode: Rounding) -> Option<f32>` — bound: undocumented — doc: The rounding test and the final rounding of y = f·(1 + θ), |y - f| < `delta` ulp(y).
-- `fast32.rs:446` `pub fn eval_nearest(f: Fast, x: f32) -> Option<f32>` — bound: undocumented — doc: `f(x)` rounded to nearest by the fast path, for the in-place entry of a caller in the default MXCSR, or `None`.
-- `fast32.rs:498-512` `nearest_fn!` entries: exp_nearest, exp2_nearest, exp10_nearest, log_nearest, log2_nearest, log10_nearest, sin_nearest, cos_nearest, tan_nearest, sinh_nearest, cosh_nearest, tanh_nearest, asinh_nearest, acosh_nearest, atanh_nearest
-- `fast32.rs:519` `pub fn exp_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `expf` in the caller's rounding direction and MXCSR, which it does not read, by one `double` evaluation and one conversion (D-10.63), or `None` for the envelope…
-- `fast32.rs:526` `pub fn exp2_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `exp2f` as [`exp_onepass_any`].
-- `fast32.rs:536` `pub fn pow_onepass_any(x: f32, y: f32) -> Option<f32>` — bound: undocumented — doc: `powf` in the caller's rounding direction and MXCSR, which it does not read, by one `double` evaluation and one conversion (D-10.78), or `None` for the envelope…
-- `fast32.rs:549` `pub fn exp10_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `exp10f` as [`exp_onepass_any`] (D-10.72): `c` = RN(128·log2 10), |x| < 37.9 (|x·log2 10| < 125.9, so [`exp_onepass`]'s range and proof hold unchanged: |z| < 2^…
-- `fast32.rs:559` `pub fn log_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `logf` in the caller's rounding direction and MXCSR, unread (D-10.72; proof at [`log_onepass`]).
-- `fast32.rs:566` `pub fn log2_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `log2f` as [`log_onepass_any`].
-- `fast32.rs:573` `pub fn log10_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `log10f` as [`log_onepass_any`].
-- `fast32.rs:591-611` `fast_fn!` entries: exp, exp2, exp10, log, log2, log10, log1p, sin, cos, tan, asin, acos, atan, expm1, cbrt, sinh, cosh, tanh, asinh, acosh, atanh
-- `fast32.rs:616` `pub fn erf(x: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `erf` for `float`: the fast path, else [`erf_refused`] (the tiny operands' direct path, else the accurate path).
-- `fast32.rs:624` `pub fn erfc(x: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `erfc` for `float`: the fast path, else [`erfc_refused`] (as [`erf`]).
+- `fast32.rs:363` `pub fn eval(f: Fast, x: f32, mode: Rounding) -> Option<(f32, Status)>` — bound: undocumented — doc: `f(x)` for `float` `x` by the fast path, or `None` when the operand is outside its domain or the rounding test fails (the caller then runs the accurate path).
+- `fast32.rs:403` `fn finish(x: f32, y: f64, delta: u64, mode: Rounding, name: &'static str) -> Option<(f32, Status)>` — bound: undocumented — doc: The rounding test on y, the statistics under `name` and the hardware flags (see [`eval`]).
+- `fast32.rs:413` `include!("fast32_tables.rs");`
+- `fast32.rs:427` `pub(crate) fn round(y: f64, delta: u64, mode: Rounding) -> Option<f32>` — bound: undocumented — doc: The rounding test and the final rounding of y = f·(1 + θ), |y - f| < `delta` ulp(y).
+- `fast32.rs:454` `pub fn eval_nearest(f: Fast, x: f32) -> Option<f32>` — bound: undocumented — doc: `f(x)` rounded to nearest by the fast path, for the in-place entry of a caller in the default MXCSR, or `None`.
+- `fast32.rs:506-520` `nearest_fn!` entries: exp_nearest, exp2_nearest, exp10_nearest, log_nearest, log2_nearest, log10_nearest, sin_nearest, cos_nearest, tan_nearest, sinh_nearest, cosh_nearest, tanh_nearest, asinh_nearest, acosh_nearest, atanh_nearest
+- `fast32.rs:527` `pub fn exp_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `expf` in the caller's rounding direction and MXCSR, which it does not read, by one `double` evaluation and one conversion (D-10.63), or `None` for the envelope…
+- `fast32.rs:534` `pub fn exp2_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `exp2f` as [`exp_onepass_any`].
+- `fast32.rs:544` `pub fn pow_onepass_any(x: f32, y: f32) -> Option<f32>` — bound: undocumented — doc: `powf` in the caller's rounding direction and MXCSR, which it does not read, by one `double` evaluation and one conversion (D-10.78), or `None` for the envelope…
+- `fast32.rs:557` `pub fn exp10_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `exp10f` as [`exp_onepass_any`] (D-10.72): `c` = RN(128·log2 10), |x| < 37.9 (|x·log2 10| < 125.9, so [`exp_onepass`]'s range and proof hold unchanged: |z| < 2^…
+- `fast32.rs:567` `pub fn log_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `logf` in the caller's rounding direction and MXCSR, unread (D-10.72; proof at [`log_onepass`]).
+- `fast32.rs:574` `pub fn log2_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `log2f` as [`log_onepass_any`].
+- `fast32.rs:581` `pub fn log10_onepass_any(x: f32) -> Option<f32>` — bound: undocumented — doc: `log10f` as [`log_onepass_any`].
+- `fast32.rs:599-619` `fast_fn!` entries: exp, exp2, exp10, log, log2, log10, log1p, sin, cos, tan, asin, acos, atan, expm1, cbrt, sinh, cosh, tanh, asinh, acosh, atanh
+- `fast32.rs:624` `pub fn erf(x: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `erf` for `float`: the fast path, else [`erf_refused`] (the tiny operands' direct path, else the accurate path).
+- `fast32.rs:632` `pub fn erfc(x: f32, mode: Rounding) -> (f32, Status)` — bound: undocumented — doc: `erfc` for `float`: the fast path, else [`erfc_refused`] (as [`erf`]).
 
 ## fast32_tables.rs (fast32_tables)
 
@@ -241,54 +255,54 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 
 ## fast64/quick.rs (f64 quick)
 
-- `fast64/quick.rs:352` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
-- `fast64/quick.rs:358` `fn no_lo(_th: f64, _rh: f64, _u: f64) -> f64` — bound: undocumented — doc: The low part of `th·rh` the SSE2 build drops (bound term 1).
-- `fast64/quick.rs:368` `fn dekker_lo(a: f64, b: f64, p: f64) -> f64` — bound: undocumented — doc: `a·b − p` exactly for `p = RN(a·b)` without FMA (Dekker's product, Veltkamp's splitting at 27 bits; Dekker 1971): expm1's SSE2 build keeps `th·rh`'s low part, w…
-- `fast64/quick.rs:389` `pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `e^x = (zh + zl)·sc` within `rho·|zh|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc).
-- `fast64/quick.rs:406` `pub(crate) fn exp_parts_tight(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `e^x = (zh + zl)·sc` within `2^-67.5·|zh|·sc` in both builds (keeps `th·rh`'s low part via `kernel::<true>`), for `2^-60 <= |x| < 708`, else `None`.
-- `fast64/quick.rs:431` `pub fn exp_directed<const UP: bool>(x: f64) -> Option<f64>` — bound: undocumented — doc: `e^x` rounded in the caller's direction (down, up or toward zero, read by nothing here: the arithmetic runs in it) for `2^-60 <= |x| < 708` when the directed te…
-- `fast64/quick.rs:459` `pub fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `2^x = (zh + zl)·sc` within `RHO_FAM_*·|zh|·sc` for `2^-60 <= |x| < 1021`, else `None` (module doc, "exp2 and exp10").
-- `fast64/quick.rs:478` `pub fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `10^x = (zh + zl)·sc` within `RHO_FAM_*·|zh|·sc` for `2^-60 <= |x| < 307` other than the integers `1 ..= 23`, else `None` (module doc, "exp2 and exp10").
-- `fast64/quick.rs:505` `fn kernel<const X: bool>(kb: u64, rh: f64, rl: f64) -> (f64, f64, f64)` — bound: undocumented — doc: The kernel shared by exp, exp2 and exp10: `2^(k/128)·e^(rh + rl)` as `(zh, zl, 2^m)` from `kb = k + 1023·128` (module doc, from `T_j` on).
-- `fast64/quick.rs:518` `fn side_raw<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64)` — bound: undocumented — doc: Unnormalized `T_j·(1 + rh + rl + q)` as `(yh, yl)` (`yh = RN(th + th·rh)`, `|yl| <= 2^-16`).
-- `fast64/quick.rs:534` `fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64)` — bound: undocumented — doc: The kernel from `T_j` on: `T_j·(1 + rh + rl + q)` as `(zh, zl)` for `j = kb mod 128` and `q ≈ e^rh − 1 − rh` (module doc, from `y = T·(1 + r + q)`).
-- `fast64/quick.rs:544` `fn exp_pm_raw<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64)` — bound: undocumented — doc: Unnormalized `e^a` and `e^-a` from one reduction (`2^-60 <= a < 23`), skipping the inner `Fast2Sum` on each exponential when the caller combines and tests direc…
-- `fast64/quick.rs:569` `fn exp_pm<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64)` — bound: undocumented — doc: `e^a` and `e^-a` from one reduction, for `2^-60 <= a < 23` (module doc, "cosh, sinh, tanh"): `(zh, zl, qh, ql, kb)` with `e^a = (zh + zl)·2^m` and `e^-a = (qh +…
-- `fast64/quick.rs:583` `pub fn sinh_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `sinh|x| = (h + l)·sc` within `RHO_M1·|h|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc, "cosh, sinh, tanh"): the odd series below `2^-5`, `e^a/2` from …
-- `fast64/quick.rs:613` `pub fn cosh_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `cosh x = (h + l)·sc` within `RHO_M1·|h|·sc` for `2^-60 <= |x| < 708`, else `None` (as [`sinh_quick_parts`], with the even series below `2^-5`).
-- `fast64/quick.rs:643` `pub fn tanh_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `tanh|x| = h + l` within `RHO_M1·|h|` for `2^-60 <= |x| <= 22`, else `None` (module doc, "cosh, sinh, tanh"): `N/(N + 2)` with `N = e^(2a) − 1` from [`expm1_qui…
-- `fast64/quick.rs:673` `pub fn sinh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `sinh`'s in-place fast path (as [`expm1_tiered`]): the quick phase, then on a miss or outside its domain tier 2 (`fast64::sinh_nearest` in the same build, out o…
-- `fast64/quick.rs:685` `pub fn cosh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `cosh`'s in-place fast path (as [`sinh_tiered`]), testing directly on unnormalized `(dh, lo)`.
-- `fast64/quick.rs:718` `pub fn tanh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `tanh`'s in-place fast path (as [`sinh_tiered`]).
-- `fast64/quick.rs:733` `pub fn hyp_quick(f: u8, x: f64) -> Option<f64>` — bound: undocumented — doc: The quick phase of `sinh`, `cosh` or `tanh` alone (`f` 0, 1, 2): the correctly rounded result, or `None` when the phase declines (tests only).
-- `fast64/quick.rs:750` `pub fn exp_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `e^x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::exp_nearest`]).
-- `fast64/quick.rs:761` `pub fn exp_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp`'s in-place fast path (D-10.51): tiny normal `|x| < 2^-60` (and `±0`) return `1.0 + x` directly; `2^-60 <= |x| < 708` evaluates unnormalized `(yh, yl)` wit…
-- `fast64/quick.rs:794` `pub fn exp2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `2^x` (round to nearest) when the quick phase's test decides it, else `None`.
-- `fast64/quick.rs:805` `fn exp2_tiered_parts(x: f64) -> (f64, f64, f64)` — bound: undocumented — doc: Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`, degree-6 Taylor `p ≈ 2^s − 1` with `LN2H` folded into `pa`, and `yl = $m…
-- `fast64/quick.rs:828` `pub fn exp2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `p…
-- `fast64/quick.rs:858` `pub fn exp10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `10^x` (round to nearest) when the quick phase's test decides it, else `None`.
-- `fast64/quick.rs:869` `pub fn exp10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp10`'s in-place fast path (as [`exp_tiered`]): two-part Cody–Waite reduction and direct `10^sh` polynomial in parallel with `sh·ln10`, testing unnormalized `…
-- `fast64/quick.rs:913` `pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `e^x − 1 = zh + zl` within `RHO_M1·|zh|` for `2^-60 <= |x| < 708`, `x > −37`, else `None` (module doc, "expm1"): the series with an exact head below `2^-5`, els…
-- `fast64/quick.rs:955` `pub fn expm1_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `e^x − 1` (round to nearest) when the quick phase's test decides it, else `None`.
-- `fast64/quick.rs:965` `pub fn expm1_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `expm1`'s in-place fast path (as [`exp_tiered`]): the quick phase, then on a miss or outside its domain tier 2 (`fast64::expm1_nearest` in the same build, out o…
-- `fast64/quick.rs:980` `fn tier2_expm1(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`expm1_tiered`] (and its answer outside the quick domain), out of line and cold.
-- `fast64/quick.rs:988` `fn tier2_sinh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`sinh_tiered`] (and its answer outside the quick domain), out of line and cold.
-- `fast64/quick.rs:996` `fn tier2_cosh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`cosh_tiered`] (as [`tier2_sinh`]).
-- `fast64/quick.rs:1004` `fn tier2_tanh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`tanh_tiered`] (as [`tier2_sinh`]).
-- `fast64/quick.rs:1013` `fn tier2_exp2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp2_tiered`] (and its answer outside the quick domain: NaN, infinities, integers), out of line and cold.
-- `fast64/quick.rs:1021` `fn tier2_exp10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp10_tiered`] (as [`tier2_exp2`]).
-- `fast64/quick.rs:1030` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp_tiered`] (the SSE2 build of [`super::exp_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.5% of calls reach it.
-- `fast64/quick.rs:1034` `quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2; RHO_T_SSE2; RHO_FAM_T_SSE2);`
-- `fast64/quick.rs:1054` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
-- `fast64/quick.rs:1061` `fn lo(th: f64, rh: f64, u: f64) -> f64` — bound: undocumented — doc: `th·rh − u` exactly for `u = RN(th·rh)` (2MultFMA; the product is far from underflow).
-- `fast64/quick.rs:1071` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp_tiered`] in the FMA build (`fast64::fused::exp_nearest`), out of line and cold: under 0.01% of calls reach it.
-- `fast64/quick.rs:1081` `fn tier2_exp2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp2_tiered`] in the FMA build (`fast64::fused::exp2_nearest`), out of line and cold.
-- `fast64/quick.rs:1091` `fn tier2_exp10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp10_tiered`] in the FMA build (`fast64::fused::exp10_nearest`), out of line and cold.
-- `fast64/quick.rs:1101` `fn tier2_expm1(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`expm1_tiered`] in the FMA build (`fast64::fused::expm1_nearest`), out of line and cold.
-- `fast64/quick.rs:1111` `fn tier2_sinh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`sinh_tiered`] in the FMA build (`fast64::fused::sinh_nearest`), out of line and cold.
-- `fast64/quick.rs:1120` `fn tier2_cosh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`cosh_tiered`] in the FMA build (as [`tier2_sinh`]).
-- `fast64/quick.rs:1129` `fn tier2_tanh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`tanh_tiered`] in the FMA build (as [`tier2_sinh`]).
-- `fast64/quick.rs:1133` `quick!` entries: 
+- `fast64/quick.rs:353` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
+- `fast64/quick.rs:359` `fn no_lo(_th: f64, _rh: f64, _u: f64) -> f64` — bound: undocumented — doc: The low part of `th·rh` the SSE2 build drops (bound term 1).
+- `fast64/quick.rs:369` `fn dekker_lo(a: f64, b: f64, p: f64) -> f64` — bound: undocumented — doc: `a·b − p` exactly for `p = RN(a·b)` without FMA (Dekker's product, Veltkamp's splitting at 27 bits; Dekker 1971): expm1's SSE2 build keeps `th·rh`'s low part, w…
+- `fast64/quick.rs:390` `pub fn exp_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `e^x = (zh + zl)·sc` within `rho·|zh|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc).
+- `fast64/quick.rs:407` `pub(crate) fn exp_parts_tight(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `e^x = (zh + zl)·sc` within `2^-67.5·|zh|·sc` in both builds (keeps `th·rh`'s low part via `kernel::<true>`), for `2^-60 <= |x| < 708`, else `None`.
+- `fast64/quick.rs:432` `pub fn exp_directed<const UP: bool>(x: f64) -> Option<f64>` — bound: undocumented — doc: `e^x` rounded in the caller's direction (down, up or toward zero, read by nothing here: the arithmetic runs in it) for `2^-60 <= |x| < 708` when the directed te…
+- `fast64/quick.rs:460` `pub fn exp2_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `2^x = (zh + zl)·sc` within `RHO_FAM_*·|zh|·sc` for `2^-60 <= |x| < 1021`, else `None` (module doc, "exp2 and exp10").
+- `fast64/quick.rs:479` `pub fn exp10_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `10^x = (zh + zl)·sc` within `RHO_FAM_*·|zh|·sc` for `2^-60 <= |x| < 307` other than the integers `1 ..= 23`, else `None` (module doc, "exp2 and exp10").
+- `fast64/quick.rs:506` `fn kernel<const X: bool>(kb: u64, rh: f64, rl: f64) -> (f64, f64, f64)` — bound: undocumented — doc: The kernel shared by exp, exp2 and exp10: `2^(k/128)·e^(rh + rl)` as `(zh, zl, 2^m)` from `kb = k + 1023·128` (module doc, from `T_j` on).
+- `fast64/quick.rs:519` `fn side_raw<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64)` — bound: undocumented — doc: Unnormalized `T_j·(1 + rh + rl + q)` as `(yh, yl)` (`yh = RN(th + th·rh)`, `|yl| <= 2^-16`).
+- `fast64/quick.rs:535` `fn side<const X: bool>(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64)` — bound: undocumented — doc: The kernel from `T_j` on: `T_j·(1 + rh + rl + q)` as `(zh, zl)` for `j = kb mod 128` and `q ≈ e^rh − 1 − rh` (module doc, from `y = T·(1 + r + q)`).
+- `fast64/quick.rs:545` `fn exp_pm_raw<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64)` — bound: undocumented — doc: Unnormalized `e^a` and `e^-a` from one reduction (`2^-60 <= a < 23`), skipping the inner `Fast2Sum` on each exponential when the caller combines and tests direc…
+- `fast64/quick.rs:570` `fn exp_pm<const X: bool>(a: f64) -> (f64, f64, f64, f64, u64)` — bound: undocumented — doc: `e^a` and `e^-a` from one reduction, for `2^-60 <= a < 23` (module doc, "cosh, sinh, tanh"): `(zh, zl, qh, ql, kb)` with `e^a = (zh + zl)·2^m` and `e^-a = (qh +…
+- `fast64/quick.rs:584` `pub fn sinh_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `sinh|x| = (h + l)·sc` within `RHO_M1·|h|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc, "cosh, sinh, tanh"): the odd series below `2^-5`, `e^a/2` from …
+- `fast64/quick.rs:614` `pub fn cosh_quick_parts(x: f64) -> Option<(f64, f64, f64)>` — bound: undocumented — doc: `cosh x = (h + l)·sc` within `RHO_M1·|h|·sc` for `2^-60 <= |x| < 708`, else `None` (as [`sinh_quick_parts`], with the even series below `2^-5`).
+- `fast64/quick.rs:644` `pub fn tanh_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `tanh|x| = h + l` within `RHO_M1·|h|` for `2^-60 <= |x| <= 22`, else `None` (module doc, "cosh, sinh, tanh"): `N/(N + 2)` with `N = e^(2a) − 1` from [`expm1_qui…
+- `fast64/quick.rs:674` `pub fn sinh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `sinh`'s in-place fast path (as [`expm1_tiered`]): the quick phase, then on a miss or outside its domain tier 2 (`fast64::sinh_nearest` in the same build, out o…
+- `fast64/quick.rs:686` `pub fn cosh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `cosh`'s in-place fast path (as [`sinh_tiered`]), testing directly on unnormalized `(dh, lo)`.
+- `fast64/quick.rs:719` `pub fn tanh_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `tanh`'s in-place fast path (as [`sinh_tiered`]).
+- `fast64/quick.rs:734` `pub fn hyp_quick(f: u8, x: f64) -> Option<f64>` — bound: undocumented — doc: The quick phase of `sinh`, `cosh` or `tanh` alone (`f` 0, 1, 2): the correctly rounded result, or `None` when the phase declines (tests only).
+- `fast64/quick.rs:751` `pub fn exp_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `e^x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::exp_nearest`]).
+- `fast64/quick.rs:762` `pub fn exp_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp`'s in-place fast path (D-10.51): tiny normal `|x| < 2^-60` (and `±0`) return `1.0 + x` directly; `2^-60 <= |x| < 708` evaluates unnormalized `(yh, yl)` wit…
+- `fast64/quick.rs:795` `pub fn exp2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `2^x` (round to nearest) when the quick phase's test decides it, else `None`.
+- `fast64/quick.rs:807` `fn exp2_tiered_parts(x: f64) -> (f64, f64, f64)` — bound: undocumented — doc: Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`, parallel `head = th·s·(LN2H + s·E2_2) + tl` and `tail = (E2_3 + s·E2_4) …
+- `fast64/quick.rs:831` `pub fn exp2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `p…
+- `fast64/quick.rs:861` `pub fn exp10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `10^x` (round to nearest) when the quick phase's test decides it, else `None`.
+- `fast64/quick.rs:872` `pub fn exp10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `exp10`'s in-place fast path (as [`exp_tiered`]): two-part Cody–Waite reduction and direct `10^sh` polynomial in parallel with `sh·ln10`, testing unnormalized `…
+- `fast64/quick.rs:916` `pub fn expm1_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `e^x − 1 = zh + zl` within `RHO_M1·|zh|` for `2^-60 <= |x| < 708`, `x > −37`, else `None` (module doc, "expm1"): the series with an exact head below `2^-5`, els…
+- `fast64/quick.rs:958` `pub fn expm1_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `e^x − 1` (round to nearest) when the quick phase's test decides it, else `None`.
+- `fast64/quick.rs:968` `pub fn expm1_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `expm1`'s in-place fast path (as [`exp_tiered`]): the quick phase, then on a miss or outside its domain tier 2 (`fast64::expm1_nearest` in the same build, out o…
+- `fast64/quick.rs:983` `fn tier2_expm1(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`expm1_tiered`] (and its answer outside the quick domain), out of line and cold.
+- `fast64/quick.rs:991` `fn tier2_sinh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`sinh_tiered`] (and its answer outside the quick domain), out of line and cold.
+- `fast64/quick.rs:999` `fn tier2_cosh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`cosh_tiered`] (as [`tier2_sinh`]).
+- `fast64/quick.rs:1007` `fn tier2_tanh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`tanh_tiered`] (as [`tier2_sinh`]).
+- `fast64/quick.rs:1016` `fn tier2_exp2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp2_tiered`] (and its answer outside the quick domain: NaN, infinities, integers), out of line and cold.
+- `fast64/quick.rs:1024` `fn tier2_exp10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp10_tiered`] (as [`tier2_exp2`]).
+- `fast64/quick.rs:1033` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp_tiered`] (the SSE2 build of [`super::exp_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.5% of calls reach it.
+- `fast64/quick.rs:1037` `quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2; RHO_T_SSE2; RHO_FAM_T_SSE2);`
+- `fast64/quick.rs:1057` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
+- `fast64/quick.rs:1064` `fn lo(th: f64, rh: f64, u: f64) -> f64` — bound: undocumented — doc: `th·rh − u` exactly for `u = RN(th·rh)` (2MultFMA; the product is far from underflow).
+- `fast64/quick.rs:1074` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp_tiered`] in the FMA build (`fast64::fused::exp_nearest`), out of line and cold: under 0.01% of calls reach it.
+- `fast64/quick.rs:1084` `fn tier2_exp2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp2_tiered`] in the FMA build (`fast64::fused::exp2_nearest`), out of line and cold.
+- `fast64/quick.rs:1094` `fn tier2_exp10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`exp10_tiered`] in the FMA build (`fast64::fused::exp10_nearest`), out of line and cold.
+- `fast64/quick.rs:1104` `fn tier2_expm1(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`expm1_tiered`] in the FMA build (`fast64::fused::expm1_nearest`), out of line and cold.
+- `fast64/quick.rs:1114` `fn tier2_sinh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`sinh_tiered`] in the FMA build (`fast64::fused::sinh_nearest`), out of line and cold.
+- `fast64/quick.rs:1123` `fn tier2_cosh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`cosh_tiered`] in the FMA build (as [`tier2_sinh`]).
+- `fast64/quick.rs:1132` `fn tier2_tanh(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`tanh_tiered`] in the FMA build (as [`tier2_sinh`]).
+- `fast64/quick.rs:1136` `quick!` entries: 
 
 ## fast64/quick_invhyp.rs (f64 quick_invhyp)
 
@@ -301,43 +315,44 @@ Each line: `file:line`, signature, the doc comment's tagged lines (`bound:`, `do
 
 ## fast64/quick_log.rs (f64 quick_log)
 
-- `fast64/quick_log.rs:238` `const fn log2_table() -> [[u64; 4]; 128]` — bound: undocumented — doc: `[c_j, b_j, L2h, L2l]` unified table for `log2_tiered` (one cache line per lookup): `L2h` is a multiple of `2^-42` so `ef + L2h` is exact for all `|e| <= 1024`,…
-- `fast64/quick_log.rs:268` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
-- `fast64/quick_log.rs:291` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-74·|p|` (SSE2 build; module doc, `log2`, `log10`).
-- `fast64/quick_log.rs:301` `fn mul_inv_ln2(r: f64) -> (f64, f64)` — bound: undocumented — doc: `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-74·|w|` (SSE2 build).
-- `fast64/quick_log.rs:316` `fn split(iy: u64) -> (f64, f64, f64, u64)` — bound: undocumented — doc: `(r, th, tl, bits(c_j·2^-e))` of positive normal finite `y` (bits `iy`): `ln y = th + tl + log1p(r)` (module doc); the last is `log1p`'s correction scale.
-- `fast64/quick_log.rs:332` `fn series(r: f64) -> (f64, f64, f64, f64)` — bound: undocumented — doc: `(vh, vl, r³, q)` with `log1p(r) ≈ (vh + vl) + r³·q` (module doc).
-- `fast64/quick_log.rs:347` `fn join_raw<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: Unnormalized `(sh, lo)` of `ln y` from [`split`]'s parts; skips the closing `Fast2Sum`.
-- `fast64/quick_log.rs:360` `fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the low sum.
-- `fast64/quick_log.rs:373` `pub fn log_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc).
-- `fast64/quick_log.rs:388` `pub fn log_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `ln x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::log_nearest`]).
-- `fast64/quick_log.rs:398` `pub fn log_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided rounding test directly, then falls back to tier 2 (`fast64::log_neare…
-- `fast64/quick_log.rs:416` `fn pair_tail(r: f64, d: f64, th: f64, tl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(r + d)` plus `th + tl` as `(zh, zl)`: [`join`] with the low part `d` of the reduced argument folded in as `d·(1 − r + r²)` (module doc, "Pair arguments")…
-- `fast64/quick_log.rs:427` `pub fn log_pair_parts(xh: f64, xl: f64) -> (f64, f64)` — bound: undocumented — doc: `ln(xh + xl) = zh + zl` within `RHO_PAIR·|zh|` for `xh` in `[2^-1000, 2^1001]` and `|xl| <= 2^-51·xh`, `xh + xl >= 2.4` (the inverse hyperbolic kernels' range; …
-- `fast64/quick_log.rs:439` `pub fn log1p_pair_parts(yh: f64, yl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(yh + yl) = zh + zl` within `RHO_PAIR·|zh|` for `yh` in `[2^-200, 2^1000]` and `|yl| <= 2^-51·yh` (module doc).
-- `fast64/quick_log.rs:458` `pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log2 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log2`).
-- `fast64/quick_log.rs:468` `pub fn log2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log2 x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:480` `pub fn log2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log2`'s in-place fast path (D-10.66): direct base-2 table `LOG2_Q128` (`ef + L2h` exact) and pre-scaled `r / ln 2 + r²·L2_2 + r³·Q2(r)`, testing unnormalized `…
-- `fast64/quick_log.rs:525` `pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log10 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log10`).
-- `fast64/quick_log.rs:535` `pub fn log10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log10 x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:545` `pub fn log10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
-- `fast64/quick_log.rs:570` `pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln(1 + x) = zh + zl` within `RHO·|zh|` for `2^-60 <= |x|`, `−1 < x < 2^960`, else `None` (module doc, `log1p`).
-- `fast64/quick_log.rs:598` `pub fn log1p_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log1p x` when the quick phase's test decides it, else `None`.
-- `fast64/quick_log.rs:608` `pub fn log1p_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
-- `fast64/quick_log.rs:634` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] (the SSE2 build of [`super::log_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.1% of calls reach it.
-- `fast64/quick_log.rs:642` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:650` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:658` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] (SSE2 build), out of line and cold.
-- `fast64/quick_log.rs:662` `quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);`
-- `fast64/quick_log.rs:680` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
-- `fast64/quick_log.rs:709` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] in the FMA build (`fast64::fused::log_nearest`), out of line and cold.
-- `fast64/quick_log.rs:716` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-100·|p|` (module doc, `log2`, `log10`): 2MultFMA.
-- `fast64/quick_log.rs:727` `fn mul_inv_ln2(r: f64) -> (f64, f64)` — bound: undocumented — doc: `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-103·|w|` (2MultFMA).
-- `fast64/quick_log.rs:738` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:747` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:756` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] in the FMA build, out of line and cold.
-- `fast64/quick_log.rs:760` `quick!` entries: 
-- `fast64/quick_log.rs:778` `pub fn log_directed(x: f64) -> Option<f64>` — bound: undocumented — doc: `ln x` rounded in the caller's direction, whichever it is (nothing reads it: the arithmetic runs in it), when the two-ended test decides it, else `None`; `x = 1…
+- `fast64/quick_log.rs:239` `const fn log2_table() -> [[u64; 4]; 128]` — bound: undocumented — doc: `[c_j, b_j, L2h, L2l]` unified table for `log2_tiered` (one cache line per lookup): `L2h` is a multiple of `2^-42` so `ef + L2h` is exact for all `|e| <= 1024`,…
+- `fast64/quick_log.rs:269` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in two roundings (the SSE2 build).
+- `fast64/quick_log.rs:292` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-74·|p|` (SSE2 build; module doc, `log2`, `log10`).
+- `fast64/quick_log.rs:302` `fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `r / ln 2` as `(w, pl, tl_wl)` with `tl_wl = tl` (SSE2 folds `k1` into `k26l`).
+- `fast64/quick_log.rs:317` `fn split(iy: u64) -> (f64, f64, f64, u64)` — bound: undocumented — doc: `(r, th, tl, bits(c_j·2^-e))` of positive normal finite `y` (bits `iy`): `ln y = th + tl + log1p(r)` (module doc); the last is `log1p`'s correction scale.
+- `fast64/quick_log.rs:333` `fn series(r: f64) -> (f64, f64, f64, f64)` — bound: undocumented — doc: `(vh, vl, r³, q)` with `log1p(r) ≈ (vh + vl) + r³·q` (module doc).
+- `fast64/quick_log.rs:348` `fn join_raw<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: Unnormalized `(sh, lo)` of `ln y` from [`split`]'s parts; skips the closing `Fast2Sum`.
+- `fast64/quick_log.rs:361` `fn join<const X: bool>(r: f64, th: f64, tl: f64, extra: f64) -> (f64, f64)` — bound: undocumented — doc: `ln y = zh + zl` from [`split`]'s parts; with `X`, `extra` (`log1p`'s correction) joins the low sum.
+- `fast64/quick_log.rs:374` `pub fn log_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc).
+- `fast64/quick_log.rs:389` `pub fn log_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `ln x` (round to nearest) when the quick phase's test decides it, else `None` (the caller runs [`super::log_nearest`]).
+- `fast64/quick_log.rs:399` `pub fn log_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided rounding test directly, then falls back to tier 2 (`fast64::log_neare…
+- `fast64/quick_log.rs:417` `fn pair_tail(r: f64, d: f64, th: f64, tl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(r + d)` plus `th + tl` as `(zh, zl)`: [`join`] with the low part `d` of the reduced argument folded in as `d·(1 − r + r²)` (module doc, "Pair arguments")…
+- `fast64/quick_log.rs:428` `pub fn log_pair_parts(xh: f64, xl: f64) -> (f64, f64)` — bound: undocumented — doc: `ln(xh + xl) = zh + zl` within `RHO_PAIR·|zh|` for `xh` in `[2^-1000, 2^1001]` and `|xl| <= 2^-51·xh`, `xh + xl >= 2.4` (the inverse hyperbolic kernels' range; …
+- `fast64/quick_log.rs:440` `pub fn log1p_pair_parts(yh: f64, yl: f64) -> (f64, f64)` — bound: undocumented — doc: `log1p(yh + yl) = zh + zl` within `RHO_PAIR·|zh|` for `yh` in `[2^-200, 2^1000]` and `|yl| <= 2^-51·yh` (module doc).
+- `fast64/quick_log.rs:459` `pub fn log2_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log2 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log2`).
+- `fast64/quick_log.rs:469` `pub fn log2_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log2 x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:478` `fn log2_tiered_parts(x: f64) -> (f64, f64)` — bound: undocumented — doc: Direct unnormalized `(sh, lo)` parts for [`log2_tiered`] on positive normal non-power-of-2 `x`: base-2 table `LOG2_Q128` (`ef + L2h` exact) plus `r / ln 2 + r²·…
+- `fast64/quick_log.rs:512` `pub fn log2_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin i…
+- `fast64/quick_log.rs:537` `pub fn log10_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `log10 x = zh + zl` within `RHO·|zh|` for positive normal finite `x`, else `None` (module doc, `log10`).
+- `fast64/quick_log.rs:547` `pub fn log10_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log10 x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:557` `pub fn log10_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+- `fast64/quick_log.rs:582` `pub fn log1p_quick_parts(x: f64) -> Option<(f64, f64)>` — bound: undocumented — doc: `ln(1 + x) = zh + zl` within `RHO·|zh|` for `2^-60 <= |x|`, `−1 < x < 2^960`, else `None` (module doc, `log1p`).
+- `fast64/quick_log.rs:610` `pub fn log1p_quick(x: f64) -> Option<f64>` — bound: undocumented — doc: The correctly rounded `log1p x` when the quick phase's test decides it, else `None`.
+- `fast64/quick_log.rs:620` `pub fn log1p_tiered(x: f64) -> Option<f64>` — bound: undocumented — doc: `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2 (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
+- `fast64/quick_log.rs:646` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] (the SSE2 build of [`super::log_nearest`]), out of line and cold so the quick phase keeps its registers: about 0.1% of calls reach it.
+- `fast64/quick_log.rs:654` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:662` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:670` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] (SSE2 build), out of line and cold.
+- `fast64/quick_log.rs:674` `quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);`
+- `fast64/quick_log.rs:692` `fn ma(a: f64, b: f64, c: f64) -> f64` — bound: undocumented — doc: `a·b + c` in one rounding.
+- `fast64/quick_log.rs:721` `fn tier2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log_tiered`] in the FMA build (`fast64::fused::log_nearest`), out of line and cold.
+- `fast64/quick_log.rs:728` `fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64)` — bound: undocumented — doc: `zh·k + zl·k` as a pair within `2^-100·|p|` (module doc, `log2`, `log10`): 2MultFMA.
+- `fast64/quick_log.rs:739` `fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64)` — bound: undocumented — doc: `r / ln 2` with `tl_wl = fma(r, k1, tl)` computed in parallel with `w` and `pl` (2MultFMA).
+- `fast64/quick_log.rs:750` `fn tier2_log2(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:759` `fn tier2_log10(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log10_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:768` `fn tier2_log1p(x: f64) -> Option<f64>` — bound: undocumented — doc: Tier 2 of [`log1p_tiered`] in the FMA build, out of line and cold.
+- `fast64/quick_log.rs:772` `quick!` entries: 
+- `fast64/quick_log.rs:790` `pub fn log_directed(x: f64) -> Option<f64>` — bound: undocumented — doc: `ln x` rounded in the caller's direction, whichever it is (nothing reads it: the arithmetic runs in it), when the two-ended test decides it, else `None`; `x = 1…
 
 ## fast64/quick_pow.rs (f64 quick_pow)
 
