@@ -998,6 +998,11 @@ extern int timespec_get (struct timespec *, int) __NIJI_NOTHROW __attribute__ ((
 # endif
 #endif
 
+/* Default CPU set bit capacity (unconditional; CPU_SETSIZE exposes it under _GNU_SOURCE). */
+#ifndef __CPU_SETSIZE
+# define __CPU_SETSIZE 1024
+#endif
+
 /* CPU_SET(3). A set is an array of unsigned long words; the _S forms take its size in bytes. */
 #if defined __USE_GNU
 # define __NIJI_CPU_BITS (8 * sizeof (unsigned long))
