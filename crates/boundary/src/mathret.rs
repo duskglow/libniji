@@ -996,7 +996,17 @@ fn elem32_onepass2_cold(x: f32, y: f32, f: impl FnOnce((f32, f32), Rounding) -> 
 #[cold]
 #[inline(never)]
 // TIER(mathret::elem32_onepass): cold out-of-line NaN quietening or full elem fallback.
-pub(crate) fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -> f32 {
+fn elem32_onepass_cold(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -> f32 {
+    if x.is_nan() {
+        return x + x;
+    }
+    elem(x, Unit::Sse, f)
+}
+
+/// NaN quietening or full SSE envelope fallback for `float` entries whose hot path skips MXCSR.
+#[cold]
+#[inline(never)]
+pub(crate) fn elem32_miss(x: f32, f: impl FnOnce(f32, Rounding) -> (f32, Status)) -> f32 {
     if x.is_nan() {
         return x + x;
     }

@@ -36,7 +36,7 @@ macro_rules! fma_trig32_onepass {
             if let Some(v) = $fma_large(x) {
                 return v;
             }
-            crate::mathret::elem32_onepass_cold(x, $slow)
+            crate::mathret::elem32_miss(x, $slow)
         }
 
         #[cold]
@@ -45,7 +45,7 @@ macro_rules! fma_trig32_onepass {
             if let Some(v) = $sse_large(x) {
                 return v;
             }
-            crate::mathret::elem32_onepass_cold(x, $slow)
+            crate::mathret::elem32_miss(x, $slow)
         }
     )+};
 }
