@@ -674,7 +674,7 @@ pub(super) fn start_arg(i: usize) -> usize {
 
 /// The constructors of one call's new set, in order, run after the loader borrow ends.
 pub(super) struct Ctors {
-    calls: Table<(u64, u64, u64), INLINE>,
+    pub(super) calls: Table<(u64, u64, u64), INLINE>,
 }
 
 impl Ctors {

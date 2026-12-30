@@ -7,7 +7,7 @@ use crate::raw;
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 use niji_ld::map;
-use niji_ld::reloc::Obj;
+use niji_ld::reloc::{self, Obj};
 use niji_ld::elf::STB_GNU_UNIQUE;
 use niji_ld::symbols::{self, Found as SymFound, LookupError, Object, Request, UniqueRegistry, Want};
 

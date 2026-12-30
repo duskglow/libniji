@@ -94,7 +94,7 @@ impl Env {
         Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache, libs_log: super::super::io::libs_log(secure, ld.debug) }
     }
 
-    fn ctx(&self) -> Ctx<'_> {
+    pub(super) fn ctx(&self) -> Ctx<'_> {
         Ctx {
             secure: self.secure,
             library_path: if self.secure { None } else { self.library_path },
