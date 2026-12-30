@@ -276,7 +276,8 @@ impl Heap {
     #[inline(never)]
     pub(super) fn held_elsewhere<P: Pages>(&self, pages: &P, shard: usize) -> bool {
         let held = (1..SHARDS).map(|i| &self.shards[(shard + i) % SHARDS]).any(|sh| {
-            sh.empty.load(Relaxed) != 0 || (sh.seg.load(Relaxed) != 0 && sh.next_slab.load(Relaxed) < sh.mapped.load(Relaxed))
+            sh.empty.load(Relaxed) != 0
+                || (sh.seg.load(Relaxed) != 0 && sh.next_slab.load(Relaxed) < sh.mapped.load(Relaxed))
         });
         held && pages.address_limit().is_some()
     }
@@ -315,7 +316,9 @@ impl Heap {
     /// Segment lookup past generation 0.
     #[cold]
     #[inline(never)]
-    pub(super) fn find_seg_more<P: Pages>(&self, pages: &P, key: u64, ngens: usize, c: usize) -> Option<(usize, usize)> {
+    pub(super) fn find_seg_more<P: Pages>(
+        &self, pages: &P, key: u64, ngens: usize, c: usize,
+    ) -> Option<(usize, usize)> {
         for g in 1..ngens {
             let len = gen_len_with(g, c, SEG_GEN1) * 2;
             let mask = len.wrapping_sub(1);
@@ -346,7 +349,10 @@ impl Heap {
         // The current segment's mapped part is spent but its window is not: grow it in place.
         // The test stays here and the growth out of line, so a program whose heap fits a new
         // segment's first SEG_FIRST slabs (start-up) neither runs nor carries it.
-        if sh.seg.load(Relaxed) != 0 && sh.mapped.load(Relaxed) < SLABS && let Some(s) = self.grow_segment(pages, shard) {
+        if sh.seg.load(Relaxed) != 0
+            && sh.mapped.load(Relaxed) < SLABS
+            && let Some(s) = self.grow_segment(pages, shard)
+        {
             return Some(s);
         }
         let (idx, first) = self.new_segment(sys, pages, shard)?;

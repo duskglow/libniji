@@ -130,7 +130,9 @@ impl Heap {
     /// stay out of start-up text.
     #[cold]
     #[inline(never)]
-    pub(super) fn alloc_large_dispatch<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+    pub(super) fn alloc_large_dispatch<S: Sys, P: Pages>(
+        &self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize,
+    ) -> Option<Block> {
         crate::with_mode!(m => self.alloc_large(m, sys, pages, k, size, align))
     }
 
@@ -140,7 +142,9 @@ impl Heap {
     // TIER(Heap::alloc_small): its cold side; cbench_malloc rows +0.0 instr/call, a spilled malloc 655 (D-3.34).
     #[cold]
     #[inline(never)]
-    pub(super) fn alloc_small_failed<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize) -> Option<Block> {
+    pub(super) fn alloc_small_failed<S: Sys, P: Pages>(
+        &self, sys: &S, pages: &P, k: Option<&Cache<'_>>, size: usize, align: usize,
+    ) -> Option<Block> {
         if let (Some(k), Some(c)) = (k, class_for(size, align))
             && k.aux(c, AK_PARTIAL) & SPILL_HINT != 0
         {
@@ -301,7 +305,9 @@ impl Heap {
 
     #[cold]
     #[inline(never)]
-    pub(super) fn grow_in_place<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize) {
+    pub(super) fn grow_in_place<S: Sys, P: Pages>(
+        &self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64, end: usize,
+    ) {
         if k.aux(c, AK_PARTIAL) & LINK_MASK == 0 || !self.reuse_partial(pages, k, c, s) {
             let step = 64 * CLASSES[c];
             let new_front = (end + 1) * step;
@@ -359,7 +365,9 @@ impl Heap {
     /// Release or list a non-current slab whose local use count just dropped to zero.
     #[cold]
     #[inline(never)]
-    pub(super) fn after_free_empty<S: Sys, P: Pages>(&self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64, head: &[AtomicU64]) {
+    pub(super) fn after_free_empty<S: Sys, P: Pages>(
+        &self, sys: &S, pages: &P, k: &Cache<'_>, c: usize, s: u64, head: &[AtomicU64],
+    ) {
         let listed = head[R_LINKS].load(Relaxed) & LISTED != 0;
         if head[R_REMOTE].load(Acquire) == 0 {
             if listed {

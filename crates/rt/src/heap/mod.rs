@@ -718,7 +718,11 @@ impl Heap {
         let Some(&nblocks) = BLOCKS.get(c) else { return };
         let (seg, i) = (uz(s / w64(SLABS)), uz(s % w64(SLABS)));
         let base = self.seg_base(pages, seg);
-        let Some(heads) = pages.words(base + HEADS, SLABS * HEAD_WORDS).first_chunk::<{ SLABS * HEAD_WORDS }>() else { return };
+        let Some(heads) =
+            pages.words(base + HEADS, SLABS * HEAD_WORDS).first_chunk::<{ SLABS * HEAD_WORDS }>()
+        else {
+            return;
+        };
         let need = nblocks.div_ceil(64).div_ceil(UNIT / 8).next_power_of_two();
         let slot_idx = (i % SLABS) * HEAD_WORDS + R_BITS;
         let old = heads[slot_idx].load(Relaxed);
@@ -928,7 +932,9 @@ impl Heap {
     /// [`Heap::alloc`] past its fast path.
     #[inline(never)]
     // TIER(Heap::alloc): out-of-line slab refill and large-allocation path past alloc_fast.
-    pub fn alloc_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_slow<S: Sys, P: Pages>(
+        &self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize,
+    ) -> Option<Block> {
         self.alloc_slow_cached(a, sys, pages, size, align, pages.cache_word())
     }
 }

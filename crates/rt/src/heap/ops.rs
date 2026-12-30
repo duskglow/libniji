@@ -8,7 +8,9 @@ impl Heap {
     /// Always inlined: the fast path is a few instructions, and the C entry points (which test
     /// the debugging word first) must keep it in their own body (P6).
     #[inline(always)]
-    pub fn alloc<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc<S: Sys, P: Pages>(
+        &self, a: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize,
+    ) -> Option<Block> {
         if let Some(b) = Self::alloc_fast(a, pages, size, align) {
             return Some(b);
         }
@@ -84,7 +86,9 @@ impl Heap {
     /// [`Heap::resize`] moving it, its whole mapping is zeroed through [`Pages::wipe`] and then
     /// unmapped; [`Heap::resize`] keeps it secure. `None` without memory, above
     /// `PTRDIFF_MAX`, or for an alignment that is not a power of two.
-    pub fn alloc_secure<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize) -> Option<Block> {
+    pub fn alloc_secure<S: Sys, P: Pages>(
+        &self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize,
+    ) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
@@ -96,7 +100,9 @@ impl Heap {
     /// [`Heap::alloc_slow`] using an already-read calling-thread cache address (`0` if none yet).
     // TIER(Heap::alloc_slow): slow-path allocation reusing the caller's thread-cache word.
     #[inline(never)]
-    pub fn alloc_slow_cached<S: Sys, P: Pages>(&self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize, cache_addr: usize) -> Option<Block> {
+    pub fn alloc_slow_cached<S: Sys, P: Pages>(
+        &self, _: Alloc<'_>, sys: &S, pages: &P, size: usize, align: usize, cache_addr: usize,
+    ) -> Option<Block> {
         if size > MAX_REQUEST || !align.is_power_of_two() {
             return None;
         }
@@ -135,7 +141,9 @@ impl Heap {
     /// `None` when no cache owns the slab. [`Heap::locate_in`] adds the bitmap slot; the segment
     /// free path does without it (its slab is the cache's current one, whose slot the cache holds).
     #[inline]
-    pub(super) fn block_in<P: Pages>(pages: &P, idx: usize, base: usize, addr: usize) -> Result<Option<(u64, usize, usize, usize)>, Misuse> {
+    pub(super) fn block_in<P: Pages>(
+        pages: &P, idx: usize, base: usize, addr: usize,
+    ) -> Result<Option<(u64, usize, usize, usize)>, Misuse> {
         let within = (addr - base).checked_sub(META).ok_or(Misuse::InvalidPointer)?;
         let i = within >> SLAB_SHIFT;
         if i >= SLABS {
@@ -234,7 +242,12 @@ impl Heap {
     pub fn free_seg<P: Pages>(pages: &P, addr: usize) -> bool {
         if let Some(k) = Self::own_cache(pages) {
             let seg = uz(k.get(C_SEG));
-            if seg != 0 && seg & !(SEG - 1) == addr & !(SEG - 1) && let Ok(Some((s, c, i, _))) = Self::block_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr) && k.cur(c) == s + 1 {
+            if seg != 0
+                && seg & !(SEG - 1) == addr & !(SEG - 1)
+                && let Ok(Some((s, c, i, _))) =
+                    Self::block_in(pages, (seg & (SEG - 1)) - 1, addr & !(SEG - 1), addr)
+                && k.cur(c) == s + 1
+            {
                 let ra = uz(k.class(c, HK_REC));
                 let Some(r) = Self::record_words(pages, ra) else { return false };
                 let (j, b) = bit(i);
@@ -262,7 +275,9 @@ impl Heap {
     /// [`Heap::free_slow`] using an already-read calling-thread cache address (`0` if none yet).
     // TIER(Heap::free_slow): slow-path release reusing the caller's thread-cache word.
     #[inline(never)]
-    pub fn free_slow_cached<S: Sys, P: Pages>(&self, sys: &S, pages: &P, addr: usize, cache_addr: usize) -> Result<(), Misuse> {
+    pub fn free_slow_cached<S: Sys, P: Pages>(
+        &self, sys: &S, pages: &P, addr: usize, cache_addr: usize,
+    ) -> Result<(), Misuse> {
         let Some((idx, base)) = self.find_seg(pages, addr) else {
             return crate::with_mode!(m => self.free_large(m, sys, pages, addr));
         };
@@ -333,7 +348,9 @@ impl Heap {
 
     #[cold]
     #[inline(never)]
-    pub(super) fn free_remote<P: Pages>(&self, pages: &P, s: u64, ra: usize, r: Rec<'_>, owner: u64, i: usize) -> Result<(), Misuse> {
+    pub(super) fn free_remote<P: Pages>(
+        &self, pages: &P, s: u64, ra: usize, r: Rec<'_>, owner: u64, i: usize,
+    ) -> Result<(), Misuse> {
         let (j, b) = bit(i);
         if owner == 0 || r.local[j].load(Acquire) & b == 0 {
             return Err(Misuse::DoubleFree);
@@ -388,7 +405,8 @@ impl Heap {
 
     /// Whether the block at `addr` is a secure block ([`Heap::alloc_secure`]).
     pub fn is_secure<P: Pages>(&self, pages: &P, addr: usize) -> bool {
-        matches!(self.locate(pages, addr), Ok(Loc::Large)) && self.large_find(pages, addr).is_ok_and(|(_, _, lw)| lw & SECURE != 0)
+        matches!(self.locate(pages, addr), Ok(Loc::Large))
+            && self.large_find(pages, addr).is_ok_and(|(_, _, lw)| lw & SECURE != 0)
     }
 
     /// Usable bytes of the live block at `addr` (`malloc_usable_size`).
@@ -409,7 +427,10 @@ impl Heap {
     /// use `mremap`; secure blocks shrink in place or allocate-copy-wipe (never `mremap`).
     /// Upward moves apply [`Heap::move_target`] growth forecasting.
     #[inline(always)]
-    pub fn resize<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    pub fn resize<S: Sys, P: Pages>(
+        &self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize,
+        copy: impl FnOnce(usize, usize, usize),
+    ) -> Result<Option<Block>, Misuse> {
         match Self::fit(pages, addr, size) {
             Fit::Same(usable) => Ok(Some(Block { addr, usable, zeroed: false })),
             Fit::Held(h) => self.resize_held(a, sys, pages, addr, size, h, copy),
@@ -463,7 +484,10 @@ impl Heap {
     /// without looking it up again; falls back to `resize_slow` on any miss.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)] // the allocation token is zero-sized: nothing is passed for it
-    pub fn resize_held<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, h: Held, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    pub fn resize_held<S: Sys, P: Pages>(
+        &self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, h: Held,
+        copy: impl FnOnce(usize, usize, usize),
+    ) -> Result<Option<Block>, Misuse> {
         let c = h.c & 63;
         if let Some(k) = Self::own_cache(pages) && let Some(r) = Self::record_words(pages, uz(k.class(c, HK_REC))) {
             let (j, b) = bit(h.q);
@@ -471,7 +495,11 @@ impl Heap {
             let word = &r.local[j];
             let usable = uz((SLAB_META[c] >> 12) & 0x1fff0);
             let target = Self::move_target(usable, size);
-            let nc = if target <= FORECAST_CAP { Some(usize::from(SMALL_CLASS[(target + 15) >> 4]) & 31) } else { class_for(target, ALIGN) };
+            let nc = if target <= FORECAST_CAP {
+                Some(usize::from(SMALL_CLASS[(target + 15) >> 4]) & 31)
+            } else {
+                class_for(target, ALIGN)
+            };
             if let Some(new) = nc.and_then(|nc| Self::alloc_hint(pages, &k, nc)) {
                 copy(addr, new.addr, usable.min(size));
                 let v = word.load(Relaxed);
@@ -539,7 +567,10 @@ impl Heap {
 
     #[inline(never)]
     // TIER(Heap::resize): out-of-line realloc fallback when in-place slab resize does not apply.
-    pub(super) fn resize_slow<S: Sys, P: Pages>(&self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize, copy: impl FnOnce(usize, usize, usize)) -> Result<Option<Block>, Misuse> {
+    pub(super) fn resize_slow<S: Sys, P: Pages>(
+        &self, a: Alloc<'_>, sys: &S, pages: &P, addr: usize, size: usize,
+        copy: impl FnOnce(usize, usize, usize),
+    ) -> Result<Option<Block>, Misuse> {
         if size > MAX_REQUEST {
             return Ok(None);
         }
@@ -573,7 +604,11 @@ impl Heap {
         };
         // A small block growing: the forecast size (a large block's `usable` is above both caps).
         let want = Self::move_target(usable, size);
-        let new = if secure { self.alloc_secure(a, sys, pages, size, ALIGN) } else { self.alloc(a, sys, pages, want, ALIGN) };
+        let new = if secure {
+            self.alloc_secure(a, sys, pages, size, ALIGN)
+        } else {
+            self.alloc(a, sys, pages, want, ALIGN)
+        };
         let Some(new) = new else { return Ok(None) };
         copy(addr, new.addr, usable.min(size));
         self.free(sys, pages, addr)?;

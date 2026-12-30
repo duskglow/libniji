@@ -195,7 +195,9 @@ impl Heap {
     /// Put cache `c` in `sh`'s pool, parked as `how`. Warmth is settled under the pool's lock,
     /// so only the head can be warm (D-3.33): a warm `c` takes the head and returns a warm head
     /// it displaces, taken out of the pool for cooling; a cold `c` goes below a warm head.
-    pub(super) fn push_parked<'p, S: Sys, P: Pages>(&self, sys: &S, pages: &'p P, sh: &Shard, c: &Cache<'_>, how: u64) -> Option<Cache<'p>> {
+    pub(super) fn push_parked<'p, S: Sys, P: Pages>(
+        &self, sys: &S, pages: &'p P, sh: &Shard, c: &Cache<'_>, how: u64,
+    ) -> Option<Cache<'p>> {
         let _g = sh.lock.lock(sys);
         c.set(C_PARKED, how);
         let head = self.cache_at(pages, sh.pool.load(Relaxed)).filter(|h| h.get(C_PARKED) == PARKED_WARM);

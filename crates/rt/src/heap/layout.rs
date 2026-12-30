@@ -111,7 +111,12 @@ const _: () = assert!(META == SLAB && META + SLABS * SLAB <= SEG);
 const _: () = assert!(CHUNK_UNITS.is_power_of_two() && CHUNK_UNITS <= 32 && BITMAP_BYTES.is_multiple_of(UNIT));
 pub(super) const IDX_BITS: u32 = 21;
 pub(super) const IDX_MASK: u64 = (1 << IDX_BITS) - 1;
-const _: () = assert!(MAX_SEGS.is_power_of_two() && MAX_SEGS < (1 << IDX_BITS) && LARGE_CAP.is_power_of_two() && MAX_CACHES.is_power_of_two());
+const _: () = assert!(
+    MAX_SEGS.is_power_of_two()
+        && MAX_SEGS < (1 << IDX_BITS)
+        && LARGE_CAP.is_power_of_two()
+        && MAX_CACHES.is_power_of_two()
+);
 pub(super) const TOMBSTONE: u64 = 1;
 /// Generations a registry can grow by (T14): generation 0 holds the capacity chosen at the first
 /// reservation, generation g ≥ 1 twice the one before it; never moved, never unmapped.
@@ -399,7 +404,8 @@ pub(super) fn rec_next(w: u64) -> u64 {
     w >> 32
 }
 /// Record word 0 of an empty slab: its pages went back to the kernel ([`Heap::trim`], or a
-/// release past the shard's kept empty slabs, D-3.33) since it became empty. `release_slab` writes the word afresh, which clears it.
+/// release past the shard's kept empty slabs, D-3.33) since it became empty. `release_slab`
+/// writes the word afresh, which clears it.
 pub(super) const DISCARDED: u64 = 1 << 24;
 /// A `usize` as a metadata word (lossless on the 64-bit targets).
 pub(super) fn w64(x: usize) -> u64 {
