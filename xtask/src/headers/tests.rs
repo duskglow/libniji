@@ -1129,3 +1129,68 @@ fn termios_h_defines_max_baud_as_b4000000() {
         assert!(text.contains("#include <termios.h>"), "{h} must include <termios.h>");
     }
 }
+
+// No spec clause (Linux x86-64 XSAVE signal frame ABI extension): generated <signal.h> defines
+// struct _fpx_sw_bytes, struct _xsave_hdr, struct _ymmh_state, and struct _xstate under __USE_MISC
+// after struct _fpstate, each with its emit-once guard, and <sys/signal.h>, <sys/param.h>, and
+// <sys/wait.h> include <signal.h>.
+#[test]
+fn signal_h_defines_xstate_structs_under_use_misc() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let sig = &files.iter().find(|(h, _)| h == "signal.h").expect("signal.h").1;
+    let lines: Vec<&str> = sig.lines().collect();
+
+    let pos_fp = lines.iter().position(|l| l.trim() == "struct _fpstate {").expect("struct _fpstate");
+    let pos_sw = lines.iter().position(|l| l.trim() == "struct _fpx_sw_bytes {").expect("struct _fpx_sw_bytes");
+    let pos_hdr = lines.iter().position(|l| l.trim() == "struct _xsave_hdr {").expect("struct _xsave_hdr");
+    let pos_ymm = lines.iter().position(|l| l.trim() == "struct _ymmh_state {").expect("struct _ymmh_state");
+    let pos_xs = lines.iter().position(|l| l.trim() == "struct _xstate {").expect("struct _xstate");
+    let pos_end = lines.iter().position(|l| l.trim() == "__NIJI_END_C").expect("__NIJI_END_C");
+    assert!(pos_fp < pos_sw && pos_sw < pos_hdr && pos_hdr < pos_ymm && pos_ymm < pos_xs && pos_xs < pos_end);
+
+    for (pos, guard) in [
+        (pos_sw, "__NIJI_D_struct__fpx_sw_bytes"),
+        (pos_hdr, "__NIJI_D_struct__xsave_hdr"),
+        (pos_ymm, "__NIJI_D_struct__ymmh_state"),
+        (pos_xs, "__NIJI_D_struct__xstate"),
+    ] {
+        assert_eq!(lines[pos - 2], format!("# ifndef {guard}"), "missing guard {guard}");
+        assert_eq!(lines[pos - 1], format!("#  define {guard} 1"), "missing guard define {guard}");
+    }
+
+    let gate = lines[..pos_sw].iter().rev().find(|l| l.starts_with("#if")).expect("xstate #if gate");
+    assert_eq!(*gate, "#if defined __USE_MISC", "xstate structs must be gated by __USE_MISC");
+
+    let depth: i32 = lines[..pos_xs]
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+        .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+        .sum();
+    assert_eq!(depth, 3, "expected include guard + __USE_MISC + emit-once guard (depth {depth})");
+
+    for member in [
+        "__uint32_t magic1;",
+        "__uint32_t extended_size;",
+        "__uint64_t xstate_bv;",
+        "__uint32_t xstate_size;",
+        "__uint32_t __glibc_reserved1[7];",
+        "__uint64_t __glibc_reserved1[2];",
+        "__uint64_t __glibc_reserved2[5];",
+        "__uint32_t ymmh_space[64];",
+        "struct _fpstate fpstate;",
+        "struct _xsave_hdr xstate_hdr;",
+        "struct _ymmh_state ymmh;",
+    ] {
+        assert!(
+            lines[pos_sw..pos_end].iter().any(|l| l.trim() == member),
+            "signal.h missing xstate member `{member}`"
+        );
+    }
+
+    for h in ["sys/signal.h", "sys/param.h", "sys/wait.h"] {
+        let text = &files.iter().find(|(name, _)| name == h).unwrap_or_else(|| panic!("missing {h}")).1;
+        assert!(text.contains("include <signal.h>"), "{h} must include <signal.h>");
+    }
+}
