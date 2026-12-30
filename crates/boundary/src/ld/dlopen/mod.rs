@@ -57,7 +57,6 @@ pub(super) use load::stacks_executable_at_start;
 pub(super) use state::start_scope;
 
 use close::{reclaim, room_wait};
-use load::{owner_unload, thread_walk};
 use open::{
     Env, free_slot, local_scope, look_up_origin, open_locked, origin_listed, pin_unique, scope_of,
     unwind_objects,

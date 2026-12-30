@@ -25,7 +25,7 @@ use niji_ld::{init, map};
 /// relocation made), a dependency cycle as one group, the last initialised first. Each `dlopen`ed
 /// object is marked finalising first, so a `dlclose` that a destructor or a later exit step makes
 /// never runs it again.
-pub(super) fn fini_exit(start: &[(usize, [u64; 3])]) -> bool {
+pub(in crate::ld) fn fini_exit(start: &[(usize, [u64; 3])]) -> bool {
     if LOADER.load(Acquire) == 0 {
         return false;
     }
@@ -250,7 +250,7 @@ impl Finis {
 }
 
 /// The address of [`close_entry`], for `StartInfo::dlclose`.
-pub(super) fn close_address() -> usize {
+pub(in crate::ld) fn close_address() -> usize {
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     (close_entry as *const ()).expose_provenance()
 }
@@ -283,7 +283,7 @@ extern "C" fn close_entry(handle: usize) -> i64 {
 }
 
 /// The address of [`pin_entry`], for `StartInfo::dl_pin`.
-pub(super) fn pin_address() -> usize {
+pub(in crate::ld) fn pin_address() -> usize {
     #[allow(clippy::as_conversions)] // a function's address has no conversion other than `as`
     (pin_entry as *const ()).expose_provenance()
 }

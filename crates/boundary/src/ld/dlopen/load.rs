@@ -177,7 +177,7 @@ pub(super) fn call_stack_exec(l: &Loader) {
 /// main stack executable).
 #[cold]
 #[inline(never)]
-pub(super) fn stacks_executable_at_start() {
+pub(in crate::ld) fn stacks_executable_at_start() {
     CALL.lock();
     STATE.lock();
     if let Some(l) = loader() {

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::*;
 
 /// A text that opens no `${...}` word and no arithmetic text is parsed without making the

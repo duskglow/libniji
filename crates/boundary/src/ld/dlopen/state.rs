@@ -477,7 +477,7 @@ static START_SCOPE: AtomicUsize = AtomicUsize::new(0);
 /// `all` false: without `ld.so` when it joins last and the start kept its objects' records, so a
 /// lookup the start-time objects answer never reads `ld.so`'s image (its record is made when a
 /// lookup reaches it: `all`).
-pub(super) fn start_scope(all: bool) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
+pub(in crate::ld) fn start_scope(all: bool) -> Option<(&'static [Obj<'static>], &'static [Object<'static>])> {
     let n = START_N.load(Acquire);
     if n == 0 || n >= CAP {
         return None;

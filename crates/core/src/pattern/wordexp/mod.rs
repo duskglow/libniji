@@ -52,7 +52,6 @@ pub mod arith;
 mod expand;
 mod parse;
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests;
 
 use expand::{Expander, Field, Kind, Pieces, format_i64, format_usize, has_glob_magic};
