@@ -1,0 +1,11 @@
+# SPLIT-HUGE-FILES-ACCEPTED plants (cargo xtask plants): verify every split submodule and updated measure-sites path.
+elf-dynamic-strtab | crates/ld/src/elf/dynamic.rs | lit:(Some(_), None) => return Err(ElfError::MissingStrsz), ==> (Some(_), None) => return Err(ElfError::MissingStrtab), | cargo test -p niji-ld --test elf_reader | msg:FAILED|panicked
+elf-hash-chain | crates/ld/src/elf/hash.rs | lit:let start = hash.checked_rem(self.nbuckets).and_then(|b| self.bucket(b)).unwrap_or(0); ==> let start = 0; | cargo test -p niji-ld --test elf_tables | msg:FAILED|panicked
+elf-sym-versym-max | crates/ld/src/elf/sym.rs | lit:if index > self.max { ==> if false { | cargo test -p niji-ld --test elf_tables | msg:FAILED|panicked
+elf-ver-revision | crates/ld/src/elf/ver.rs | lit:return Err(ElfError::BadVersionRevision(Table::Verdef, version)); ==> | cargo test -p niji-ld --test elf_tables | msg:FAILED|panicked
+elf-reloc-count | crates/ld/src/elf/reloc.rs | lit:self.rd.b.len().checked_div(RELA_SIZE).unwrap_or(0) ==> 0 | cargo test -p niji-ld --test elf_tables | msg:FAILED|panicked
+stdio-mem-publish | crates/legacy/src/stdio_compat/mem.rs | lit:grow_publish(env, g); ==> | cargo test -p niji --test s12_stdio_clauses -- scipy_messagestream_reads_back | msg:FAILED|panicked
+stdio-read-fwide | crates/legacy/src/stdio_compat/read.rs | lit:let cur = low_int(get(file, word::MODE)); ==> let cur = 0; | cargo test -p niji --test s12_stdio_clauses -- s12_1_c_0 | msg:FAILED|panicked
+stdio-wide-ungetwc | crates/legacy/src/stdio_compat/wide.rs | lit:ext.wide.back_len += 1; ==> ext.wide.back_len += 0; | cargo test -p niji --test s12_stdio_clauses -- s12_10_c_0 | msg:FAILED|panicked
+stdio-cookie-flush | crates/legacy/src/stdio_compat/cookie.rs | lit:let r = cookie_drain_to(env, file, ext, wpos); ==> let r = Ok(()); | cargo test -p niji --test stdio_cookie_reentrant | msg:FAILED|panicked
+measure-sites-hash | bench/waste/measure-sites.tsv | lit:crates/ld/src/elf/hash.rs ==> crates/ld/src/elf.rs | cargo xtask measure-sites | msg:tier-named function

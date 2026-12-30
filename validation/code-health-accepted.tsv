@@ -1,7 +1,4 @@
 # Accepted code-health findings (CONTRIBUTING.md, "Code health"): signal, fingerprint, reason, story; tab-separated.
 # A row the branch adds or edits accepts a change against the merge base; any row accepts a per-site rule.
 signal	fingerprint	reason	story
-huge_files	xtask/src/affected.rs	one row of the XTASK_TOOLS table (health changes select the direct tier); splitting affected.rs is its own story	CODE-HEALTH-RATCHET
-huge_files	crates/legacy/src/stdio_compat.rs	reading back open_memstream streams (D-12.14, libniji#34 release blocker) adds the read cursor to GrowStream; splitting stdio_compat.rs is its own story	MEMSTREAM-READ-BACK
 grown_fns	crates/ld/src/reloc.rs::pass1_entries	the LAZY arms stay inline: an inlined helper for them changed pass1 (10100 -> 10083 or 10131 bytes); the LAZY copy's first-error flag and TLS descriptor skip fold out of pass1, whose code is unchanged (10100 bytes, the same instructions)	DL-LAZY-START-COST-3
-huge_files	crates/ld/src/elf.rs	Relas::just_read and a hand-written Clone (12 lines) let unresolved_slot decode the entry a walk stopped on; splitting elf.rs is its own story	DL-LAZY-START-COST-2
