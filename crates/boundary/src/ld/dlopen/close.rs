@@ -1,9 +1,11 @@
 //! `dlclose`, finaliser execution, pinning, unloading, and slot reclamation.
 
+use super::super::table::Grown;
 use super::super::{SysMapper, array_words};
 use super::load::{fail_parts, owner_unload, thread_walk};
 use super::open::{Fail, chain_next};
 use super::tables::Binds;
+use super::dlsym;
 use super::{
     CALL, CAP, Fin, LOADER, Loader, Node, OBJ_GENS, STATE, ix, ix32, loader, room,
     with_scratch_mut,
@@ -12,6 +14,7 @@ use crate::{dlerr, raw};
 use core::ffi::c_void;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use niji_ld::tls as ltls;
 use niji_ld::{init, map};
 
 /// Run the exit's finalisers once `dlopen` was used (from `fini_all`; false, nothing run, when it

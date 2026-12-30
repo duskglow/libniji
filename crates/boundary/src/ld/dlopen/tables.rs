@@ -8,7 +8,8 @@ use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 use niji_ld::map;
 use niji_ld::reloc::Obj;
-use niji_ld::symbols::{Found as SymFound, Object, UniqueRegistry};
+use niji_ld::elf::STB_GNU_UNIQUE;
+use niji_ld::symbols::{self, Found as SymFound, LookupError, Object, Request, UniqueRegistry, Want};
 
 /// One `STB_GNU_UNIQUE` binding entry: key offset/lengths in [`Unique::bytes`], bound definition,
 /// pending `load_set` attempt tag (`0` once committed), and `alive` flag (cleared on unwind/unload

@@ -11,6 +11,7 @@ use super::load::{
 };
 use super::state::{Ctors, describe, start_arg};
 use super::tables::syms_of;
+use super::dlsym;
 use super::{
     CAP, DT_RPATH, DT_RUNPATH, DT_SONAME, Loader, NO_MEMORY, NO_ROOM, Node, S_IFDIR, S_IFMT,
     S_IFREG, ix, ix32, loader, room, with_scratch_mut,
@@ -26,7 +27,9 @@ use niji_ld::dlopen::{self as dl, Mode, Refusal};
 use niji_ld::elf::{dt, pt};
 use niji_ld::search::{self, Ctx, PathBuf, PlatformRef, Scope, Via};
 use niji_ld::tls::{self as ltls, Module, Placed};
-use niji_ld::{map, start};
+use niji_ld::reloc::Obj;
+use niji_ld::symbols::Object;
+use niji_ld::{init, map, start};
 
 /// A failed call whose dlerror text is set (always before the attempt is unwound: the text's parts
 /// may lie in the attempt's mappings and arena spans).

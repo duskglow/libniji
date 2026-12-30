@@ -1,6 +1,6 @@
 //! Loader state methods, start-time object adoption, and constructor queue.
 
-use super::super::table::{INLINE, Records, Spill, Table};
+use super::super::table::{INLINE, Records, Spill, Table, Wide};
 use super::super::{
     AT_FDCWD, INITIAL_TAIL, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, START_ARGS, START_INTERP, START_N,
     array_words, image_view, own_object,
@@ -19,7 +19,8 @@ use niji_ld::elf::pt;
 use niji_ld::reloc::Obj;
 use niji_ld::symbols::Object;
 use niji_ld::tls::{self as ltls, Module, Placed};
-use niji_ld::{map, search};
+use niji_ld::search::{self, PathBuf};
+use niji_ld::{init, map, start};
 
 impl Loader {
     pub(super) fn node_addr(&self, i: usize) -> usize {

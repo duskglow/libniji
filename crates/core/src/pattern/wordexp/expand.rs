@@ -7,7 +7,7 @@ use crate::mem::{InlineVec, TryVec};
 use super::super::fnmatch::Pattern;
 use super::super::regex::text::{self, Mode, Unit};
 use super::parse::{Form, Name, Op, ParamSpec, Seg, Span};
-use super::{Shell, UNDEF, ValBuf, WordError, Words, Wr, arith, seg_text};
+use super::{SHOWERR, Shell, UNDEF, ValBuf, WordError, Words, Wr, arith, seg_text};
 /// How a piece of a word's expansion behaves afterwards.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Kind {

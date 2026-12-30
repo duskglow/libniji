@@ -13,6 +13,7 @@ use super::open::{
 };
 use super::state::{Ctors, start_arg};
 use super::tables::{Binds, Uniq, objs_of, syms_of};
+use super::dlsym;
 use super::{
     CALL, CAP, EDGES_INLINE, Loader, MAP_NORESERVE_I32, NO_MEMORY, OBJ_GENS, Rel, STATE, Scratch,
     ix, ix32, loader, room, with_scratch_mut,
@@ -21,7 +22,7 @@ use crate::{conv, dlerr, raw};
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use niji_kernel::auxv::Auxv;
 use niji_ld::arch::{Arch, Native};
-use niji_ld::dlopen::{Mode, Refusal};
+use niji_ld::dlopen::{self as dl, Mode, Refusal};
 use niji_ld::reloc::{self, Objects, RelocError, VersionError};
 use niji_ld::symbols::{Request, Want};
 use niji_ld::tls as ltls;
