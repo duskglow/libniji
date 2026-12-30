@@ -10,7 +10,7 @@ use crate::{conv, tb, thread};
 
 use super::{
     DelimMiss, Front, Glue, Held, Locking, front_bounded, front_done, front_lock_try,
-    front_under_lock, front_wake, parts, put_front, put_front_ext, put_front_locked, stdin, stdout, with,
+    front_under_lock, front_wake, put_front, put_front_ext, put_front_locked, stdin, stdout, with,
     with_cookie_call,
 };
 /// `fgetc` (and `__uflow` unlocked): the next byte, `None` at end of input.

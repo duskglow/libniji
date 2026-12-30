@@ -10,7 +10,7 @@ use niji_legacy::cstring::Dest;
 use crate::ffi;
 
 use super::mem::{copy_to_uninit, fill_uninit};
-use super::{buf, buf_mut, buf_uninit, env_find};
+use super::{buf, buf_mut, buf_uninit};
 
 /// `n` readable `wchar_t` units at `p`.
 ///

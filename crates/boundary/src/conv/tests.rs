@@ -8,10 +8,10 @@
     clippy::byte_char_slices
 )]
 use core::ffi::c_int;
-use core::sync::atomic::AtomicI32;
 
-use niji::bytes;
+use niji_legacy::cstring::Dest;
 
+use super::mem::move_regions;
 use super::*;
 
 #[test]

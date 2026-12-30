@@ -33,9 +33,9 @@ pub use mem::{
     niji_internal_memmove, niji_internal_memset,
 };
 pub(crate) use mem::{
-    commonness, copy_out, copy_to_uninit, copy_until_byte, erms_placement_ok, fill_bytes_raw,
-    fill_uninit, fill_w_uninit, internal_fill, internal_move, move_bytes_raw, move_regions,
-    move_units, rare_pair_by, settle_compare, swap_pairs_uninit, unit_commonness, with_errno_cell,
+    commonness, copy_out, copy_to_uninit, copy_until_byte, erms_placement_ok, fill_uninit,
+    fill_w_uninit, move_units, rare_pair_by, settle_compare, swap_pairs_uninit, unit_commonness,
+    with_errno_cell,
 };
 pub(crate) use sys::*;
 pub(crate) use text::*;

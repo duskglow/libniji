@@ -5,7 +5,7 @@ use core::ffi::{c_int, c_void};
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::fd::Fd;
 
-use super::{buf, buf_mut, fd};
+use super::{buf, buf_mut};
 
 /// Kernel structures a C array of which may be viewed in place: plain data whose every bit
 /// pattern is a value, with the C layout (`niji_kernel::uapi`, Appendix C).

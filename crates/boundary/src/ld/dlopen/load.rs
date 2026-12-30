@@ -6,7 +6,7 @@ use super::super::{
     AUXV_WORDS_MAX, LazyMode, MAP_ANONYMOUS_I32, MAP_PRIVATE_I32, ProcImage, START_N, START_PAGE,
     c_string, env_entries, read_auxv,
 };
-use super::close::{collect, record_binds};
+use super::close::record_binds;
 use super::open::{
     Env, Fail, Found, chain_tail, find, link_in_space, local_scope, look_up_origin, make_global,
     pin_and_commit_unique, place_tls, reopen, scope_of, settle, unwind, unwind_reserved,

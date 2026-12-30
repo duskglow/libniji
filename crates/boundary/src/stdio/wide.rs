@@ -10,7 +10,7 @@ use niji_legacy::stdio_compat::{self as sc, Env, Kind};
 use niji_rt::cap::Alloc;
 
 use crate::sys::CSys;
-use crate::{caller_alloc, conv, locale, tb, thread};
+use crate::{caller_alloc, conv, locale, tb};
 
 use super::{Glue, Locking, open_stream, with};
 /// The calling thread's locale encoding: a stream becoming wide-oriented converts with it.
