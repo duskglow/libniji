@@ -39,7 +39,7 @@ const ALLOWED: &[(&str, &[&str], &str)] = &[
     ("crates/kernel/src/uapi.rs", &["thread-pointer"], "x86_64 UAPI constants (asm/prctl.h); A-3"),
     ("crates/kernel/src/machine.rs", &["fpu"], "the Machine trait's x87/MXCSR accessors; FPCR/FPSR on aarch64, A-9"),
     ("crates/kernel/src/testing.rs", &["fpu"], "delegating Machine impl of the test kernel; follows the trait, A-9"),
-    ("crates/boundary/src/sys.rs", &["fpu", "thread-pointer"], "the csys implementation of the Kernel and Machine traits; A-3, A-9"),
+    ("crates/boundary/src/sys/", &["fpu", "thread-pointer"], "the csys implementation of the Kernel and Machine traits; A-3, A-9"),
     ("crates/rt/src/fpu.rs", &["fpu"], "the floating-point environment model (x87 control/status word + MXCSR); A-9"),
     ("crates/boundary/src/posix/s08_numeric.rs", &["fpu"], "the fenv.h entry points over rt::fpu; A-9"),
     ("crates/boundary/src/mathret.rs", &["fpu"], "fenv_t/femode_t conversion to and from rt::fpu; A-9"),

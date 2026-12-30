@@ -1264,7 +1264,7 @@ fn audit_unsafe_file(ctx: &UnsafeFileCtx<'_>, counts: &mut BTreeMap<String, usiz
 /// * no Rust file contains inline assembly except that *tb-field* block in boundary/src/tb.rs.
 pub fn unsafe_audit(root: &Path) -> Result<(), String> {
     const SEALED: &[&str] = &["__from_kernel", "__kernel_update", "__set_len"];
-    const SEALED_OK: &[&str] = &["crates/kernel/src/", "crates/kernel/tests/", "crates/boundary/src/sys.rs"];
+    const SEALED_OK: &[&str] = &["crates/kernel/src/", "crates/kernel/tests/", "crates/boundary/src/sys/"];
     let mut errors = Vec::new();
     let mut checked = 0;
     let mut asm_sites = 0usize;
@@ -2418,7 +2418,7 @@ fn f() {
         write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
         write_rel(
             &root,
-            "crates/boundary/src/sys.rs",
+            "crates/boundary/src/sys/mod.rs",
             concat!(
                 "// UNSAFE(extern): calls the C syscall wrapper.\n",
                 "#[allow(unsafe_code)]\n",
@@ -2437,7 +2437,7 @@ fn f() {
         write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
         write_rel(
             &root,
-            "crates/boundary/src/sys.rs",
+            "crates/boundary/src/sys/mod.rs",
             concat!(
                 "// UNSAFE(extern): bad.\n",
                 "#[allow(unsafe_code)]\n",
@@ -2460,7 +2460,7 @@ fn f() {
             write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
             write_rel(
                 &root,
-                "crates/boundary/src/sys.rs",
+                "crates/boundary/src/sys/mod.rs",
                 &format!(
                     "// UNSAFE(extern): smuggle.\n#[allow(unsafe_code)]\nfn f(p: *mut u8) -> i64 {{\n    // UNSAFE(extern) SAFETY: test.\n    unsafe {{ {bad_body} }}\n}}\n"
                 ),
@@ -2474,7 +2474,7 @@ fn f() {
         write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
         write_rel(
             &root,
-            "crates/boundary/src/sys.rs",
+            "crates/boundary/src/sys/mod.rs",
             concat!(
                 "// UNSAFE(slice): not allowed here.\n",
                 "#[allow(unsafe_code)]\n",

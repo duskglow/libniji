@@ -201,7 +201,7 @@ bits/types/sigval_t.h	multiarch	both	internal	-	0	-	reference's internal split: 
 bits/types/stack_t.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/types/struct_FILE.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/types/struct___jmp_buf_tag.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
-bits/types/struct_iovec.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
+bits/types/struct_iovec.h	multiarch	both	public	0	0	5	the reference's internal header defining struct iovec, shipped because programs include it directly (libfabric; D-X.189 / R-H3)
 bits/types/struct_itimerspec.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/types/struct_msqid64_ds.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
 bits/types/struct_msqid64_ds_helper.h	multiarch	both	internal	-	0	-	reference's internal split: not reproduced
