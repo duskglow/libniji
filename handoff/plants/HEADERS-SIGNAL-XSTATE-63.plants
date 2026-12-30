@@ -1,0 +1,5 @@
+# HEADERS-SIGNAL-XSTATE-63 plants
+signal-xstate-drop-struct | headers/signal.h.d/010-xstate.frag | lit:struct _xstate { ==> struct _xstate_omitted { | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "signal.h xstate"' | msg:FAIL signal\.h xstate
+signal-xstate-wrong-ymmh-size | headers/signal.h.d/010-xstate.frag | lit:__uint32_t ymmh_space[64]; ==> __uint32_t ymmh_space[32]; | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "signal.h xstate"' | msg:FAIL signal\.h xstate
+signal-xstate-leak-strict-c11 | headers/signal.h.d/010-xstate.frag | lit:#if defined __USE_MISC ==> #if 1 | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "signal.h xstate"' | msg:FAIL signal\.h xstate
+signal-xstate-drop-guard | headers/signal.h.d/010-xstate.frag | lit:# ifndef __NIJI_D_struct__xstate ==> # if 1 | cargo test -p xtask --bin xtask signal_h_defines_xstate_structs_under_use_misc | msg:__NIJI_D_struct__xstate|FAILED|panicked

@@ -149,6 +149,8 @@ extern long int __sysconf (int) __NIJI_NOTHROW;
 #endif
 @@end
 
+@@fragments
+
 __NIJI_END_C
 
 #endif
