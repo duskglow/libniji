@@ -160,15 +160,13 @@ macro_rules! quick {
     ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $prod_dir:path; $k:path) => {
 use $k as tier;
 
-/// `x = n·π/64 + rh + rl` (module doc): `(n, rh, rl)`, or `None` outside `2^-26 <= |x|`, for
-/// NaN, infinities and a huge `x` whose fraction is below `2^-60`.
+/// Cody–Waite reduction for `2^-26 <= |x| < 2^20` only (zero calls; `None` outside).
 $(#[$a])*
 $(#[$i])*
-#[doc(hidden)] // public for the boundary's tests only
-pub fn reduce(x: f64) -> Option<(usize, f64, f64)> {
+fn reduce_cw(x: f64) -> Option<(usize, f64, f64)> {
     let ix = x.to_bits() & ABS;
     if ix.wrapping_sub(LO_BITS) >= SPAN {
-        return reduce_huge(x, ix);
+        return None;
     }
     let tt = $ma(x, SCALE_PI, SHIFT);
     let kd = tt - SHIFT;
@@ -179,6 +177,19 @@ pub fn reduce(x: f64) -> Option<(usize, f64, f64)> {
     let rl1 = $ma(kd, NP3, s.lo);
     let rh = s.hi + rl1;
     Some((n, rh, rl1 - (rh - s.hi)))
+}
+
+/// `x = n·π/64 + rh + rl` (module doc): `(n, rh, rl)`, or `None` outside `2^-26 <= |x|`, for
+/// NaN, infinities and a huge `x` whose fraction is below `2^-60`.
+$(#[$a])*
+$(#[$i])*
+#[doc(hidden)] // public for the boundary's tests only
+pub fn reduce(x: f64) -> Option<(usize, f64, f64)> {
+    let ix = x.to_bits() & ABS;
+    if ix.wrapping_sub(LO_BITS) >= SPAN {
+        return reduce_huge(x, ix);
+    }
+    reduce_cw(x)
 }
 
 /// [`reduce`] for `|x| >= 2^20` (integer Payne–Hanek), out of line.
@@ -271,12 +282,10 @@ pub fn cos_quick(x: f64) -> Option<f64> {
     decide_raw(assemble_raw(n + 32, series(rh, rl)), rh)
 }
 
-/// The quick `tan x` (round to nearest) or `None` (module doc): both assemblies, one division.
+/// Evaluates quick `tan` from reduced `(n, rh, rl)` via one division and Ziv test.
 $(#[$a])*
 $(#[$i])*
-// TIER(trig::tan_nearest): Tier-1 quick tan via one division and Ziv test (D-10.61).
-pub fn tan_quick(x: f64) -> Option<f64> {
-    let (n, rh, rl) = reduce(x)?;
+fn tan_from(n: usize, rh: f64, rl: f64) -> Option<f64> {
     let p = series(rh, rl);
     let (sh, sl, ss) = assemble(n, p);
     let (ch, cl, cs) = assemble(n + 32, p);
@@ -287,6 +296,15 @@ pub fn tan_quick(x: f64) -> Option<f64> {
     let th = qh + ql;
     let w = (ql - (th - qh)) * C_TAN;
     if th + w == th && w != 0.0 && (ss * cs != 0.0 || crate::dd::abs(rh) >= R26) { Some(th) } else { None }
+}
+
+/// The quick `tan x` (round to nearest) or `None` (module doc): both assemblies, one division.
+$(#[$a])*
+$(#[$i])*
+// TIER(trig::tan_nearest): Tier-1 quick tan via one division and Ziv test (D-10.61).
+pub fn tan_quick(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce(x)?;
+    tan_from(n, rh, rl)
 }
 
 /// The quick `(sin x, cos x)` (round to nearest), both or `None` (module doc).
@@ -311,6 +329,98 @@ pub(crate) fn sincos_parts(x: f64) -> Option<((f64, f64), (f64, f64))> {
         return None;
     }
     Some(((sh, sl), (ch, cl)))
+}
+
+/// Cody–Waite leaf `sin x` (`2^-26 <= |x| < 2^20`), zero calls.
+$(#[$a])*
+$(#[$i])*
+pub fn sin_leaf(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_cw(x)?;
+    decide_raw(assemble_raw(n, series(rh, rl)), rh)
+}
+
+/// Cody–Waite leaf `cos x` (`2^-26 <= |x| < 2^20`), zero calls.
+$(#[$a])*
+$(#[$i])*
+pub fn cos_leaf(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_cw(x)?;
+    decide_raw(assemble_raw(n + 32, series(rh, rl)), rh)
+}
+
+/// Cody–Waite leaf `tan x` (`2^-26 <= |x| < 2^20`), zero calls.
+$(#[$a])*
+$(#[$i])*
+pub fn tan_leaf(x: f64) -> Option<f64> {
+    let (n, rh, rl) = reduce_cw(x)?;
+    tan_from(n, rh, rl)
+}
+
+/// Cody–Waite leaf `(sin x, cos x)` (`2^-26 <= |x| < 2^20`), zero calls.
+$(#[$a])*
+$(#[$i])*
+pub fn sincos_leaf(x: f64) -> Option<(f64, f64)> {
+    let (n, rh, rl) = reduce_cw(x)?;
+    let p = series(rh, rl);
+    Some((decide_raw(assemble_raw(n, p), rh)?, decide_raw(assemble_raw(n + 32, p), rh)?))
+}
+
+$(#[$a])*
+$(#[$i])*
+fn huge_eval(x: f64, off: usize) -> Option<f64> {
+    let ix = x.to_bits() & ABS;
+    if ix < HI_BITS {
+        return None;
+    }
+    let (n, rh, rl) = reduce_huge(x, ix)?;
+    decide_raw(assemble_raw(n + off, series(rh, rl)), rh)
+}
+
+/// Fallback of [`sin_leaf`]: handles `|x| >= 2^20` via Payne–Hanek then tier 2.
+$(#[$a])*
+#[cold]
+#[inline(never)]
+pub fn sin_fallback(x: f64) -> Option<f64> {
+    if let Some(v) = huge_eval(x, 0) {
+        return Some(v);
+    }
+    tier2_sin(x)
+}
+
+/// Fallback of [`cos_leaf`]: handles `|x| >= 2^20` via Payne–Hanek then tier 2.
+$(#[$a])*
+#[cold]
+#[inline(never)]
+pub fn cos_fallback(x: f64) -> Option<f64> {
+    if let Some(v) = huge_eval(x, 32) {
+        return Some(v);
+    }
+    tier2_cos(x)
+}
+
+/// Fallback of [`tan_leaf`]: handles `|x| >= 2^20` via Payne–Hanek then tier 2.
+$(#[$a])*
+#[cold]
+#[inline(never)]
+pub fn tan_fallback(x: f64) -> Option<f64> {
+    if (x.to_bits() & ABS) >= HI_BITS {
+        if let Some(v) = tan_quick(x) {
+            return Some(v);
+        }
+    }
+    tier2_tan(x)
+}
+
+/// Fallback of [`sincos_leaf`]: handles `|x| >= 2^20` via Payne–Hanek then tier 2.
+$(#[$a])*
+#[cold]
+#[inline(never)]
+pub fn sincos_fallback(x: f64) -> Option<(f64, f64)> {
+    if (x.to_bits() & ABS) >= HI_BITS {
+        if let Some(v) = sincos_quick(x) {
+            return Some(v);
+        }
+    }
+    tier2_sincos(x)
 }
 
 /// `sin`'s in-place fast path (D-10.51): the quick phase, then on a miss tier 2 out of line.

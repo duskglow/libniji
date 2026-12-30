@@ -602,3 +602,119 @@ fn asin_acos_q5_and_atan_gt1_match_accurate_in_both_builds() {
     }
     selftest::set_math_fma(false);
 }
+
+#[test]
+fn leaf_and_fallback_invtrig_match_accurate_across_modes_and_builds() {
+    // Clauses: s10_3_c_0 (D-10.13), s10_0_f_0, s10_0_g_0. Exercises the zero-call leaf kernels
+    // (`asin_leaf`, `acos_leaf`, `atan_leaf`, `atan2_leaf`) and cold fallbacks (`*_fallback`),
+    // including the parallelized `asin_r_eval` (`z2d.lo * ASIN_C3H` tail) and FMA `rcpss`
+    // half-angle `sqrt` residual across both SSE2 and FMA builds and all four rounding modes.
+    use niji_boundary::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INVALID: i32 = 0x01;
+    const FE_INEXACT: i32 = 0x20;
+    const MODES: [(i32, Rounding); 4] = [
+        (0x000, Rounding::Nearest),
+        (0x400, Rounding::Down),
+        (0x800, Rounding::Up),
+        (0xc00, Rounding::Zero),
+    ];
+
+    let mut rng = Rng(0x517c_c1b7_2722_0a95);
+    let mut xs: Vec<f64> = vec![
+        0.5,
+        -0.5,
+        f64::from_bits(0x3fdf_ffff_ffff_ffff),
+        -f64::from_bits(0x3fdf_ffff_ffff_ffff),
+        f64::from_bits(0x3fe0_0000_0000_0001),
+        -f64::from_bits(0x3fe0_0000_0000_0001),
+        f64::from_bits(0x3fef_ffff_ffff_ffff),
+        -f64::from_bits(0x3fef_ffff_ffff_ffff),
+        0.499_209_661_321_014_3,
+        -0.499_209_661_321_014_3,
+    ];
+    for _ in 0..1024 {
+        let u = (rng.next() >> 11) as f64 * 2f64.powi(-53);
+        let x = -1.0 + 2.0 * u;
+        if x.abs() >= 2f64.powi(-60) && x.abs() < 1.0 {
+            xs.push(x);
+        }
+    }
+    // Direct leaf and fallback unit checks on SSE2 build.
+    let (mut as_hits, mut ac_hits) = (0usize, 0usize);
+    for &x in &xs {
+        let (ws, wc) = (accurate1("asin", x), accurate1("acos", x));
+        if let Some(v) = invtrig::asin_leaf(x, f64::sqrt) {
+            as_hits += 1;
+            assert_eq!(v.to_bits(), ws.to_bits(), "asin_leaf({x:e})");
+        } else if let Some(v) = invtrig::asin_fallback(x, f64::sqrt) {
+            assert_eq!(v.to_bits(), ws.to_bits(), "asin_fallback({x:e})");
+        }
+        if let Some(v) = invtrig::acos_leaf(x, f64::sqrt) {
+            ac_hits += 1;
+            assert_eq!(v.to_bits(), wc.to_bits(), "acos_leaf({x:e})");
+        } else if let Some(v) = invtrig::acos_fallback(x, f64::sqrt) {
+            assert_eq!(v.to_bits(), wc.to_bits(), "acos_fallback({x:e})");
+        }
+        let wt = accurate1("atan", x);
+        if let Some(v) = invtrig::atan_leaf(x) {
+            assert_eq!(v.to_bits(), wt.to_bits(), "atan_leaf({x:e})");
+        }
+        if let Some(v) = invtrig::atan_fallback(x) {
+            assert_eq!(v.to_bits(), wt.to_bits(), "atan_fallback({x:e})");
+        }
+    }
+    assert!(as_hits * 100 > xs.len() * 98, "asin_leaf hit {as_hits}/{}", xs.len());
+    assert!(ac_hits * 100 > xs.len() * 98, "acos_leaf hit {ac_hits}/{}", xs.len());
+
+    // Quadrant sweep for atan2_leaf and atan2_fallback.
+    for &(y, x) in &[(0.3, 0.7), (1.7, -0.4), (-2.5, -0.9), (-0.2, 3.1), (1.0, 1.0)] {
+        let want = accurate2("atan2", y, x).to_bits();
+        if let Some(v) = invtrig::atan2_leaf(y, x) {
+            assert_eq!(v.to_bits(), want, "atan2_leaf({y}, {x})");
+        }
+        if let Some(v) = invtrig::atan2_fallback(y, x) {
+            assert_eq!(v.to_bits(), want, "atan2_fallback({y}, {x})");
+        }
+    }
+
+    // Exported entries in both SSE2 and FMA builds across all 4 rounding modes and domain errors.
+    for fma in builds() {
+        selftest::set_math_fma(fma);
+        for (rc, mode) in MODES {
+            let sample = &xs[..64];
+            let wants_s: Vec<u64> = sample.iter().map(|&x| trig::asin::<f64>(x, mode).0.to_bits()).collect();
+            let wants_c: Vec<u64> = sample.iter().map(|&x| trig::acos::<f64>(x, mode).0.to_bits()).collect();
+            let wants_t: Vec<u64> = sample.iter().map(|&x| trig::atan::<f64>(x, mode).0.to_bits()).collect();
+            assert_eq!(fesetround(rc), 0);
+            let got_s: Vec<u64> = sample.iter().map(|&x| m::asin(x).to_bits()).collect();
+            let got_c: Vec<u64> = sample.iter().map(|&x| m::acos(x).to_bits()).collect();
+            let got_t: Vec<u64> = sample.iter().map(|&x| m::atan(x).to_bits()).collect();
+            assert_eq!(fesetround(0), 0);
+            for (i, &x) in sample.iter().enumerate() {
+                assert_eq!(got_s[i], wants_s[i], "asin({x:e}) {mode:?} fma={fma}");
+                assert_eq!(got_c[i], wants_c[i], "acos({x:e}) {mode:?} fma={fma}");
+                assert_eq!(got_t[i], wants_t[i], "atan({x:e}) {mode:?} fma={fma}");
+            }
+        }
+        // Domain error: |x| > 1 sets FE_INVALID + EDOM (33) without leaking FE_INEXACT.
+        for bad in [1.5f64, -1.5] {
+            niji_boundary::errno::set_raw(0);
+            feclearexcept(FE_ALL);
+            assert!(m::asin(bad).is_nan(), "asin({bad}) fma={fma}");
+            assert_eq!(fetestexcept(FE_ALL), FE_INVALID, "asin({bad}) flags fma={fma}");
+            assert_eq!(niji_boundary::errno::get(), 33, "asin({bad}) errno fma={fma}");
+
+            niji_boundary::errno::set_raw(0);
+            feclearexcept(FE_ALL);
+            assert!(m::acos(bad).is_nan(), "acos({bad}) fma={fma}");
+            assert_eq!(fetestexcept(FE_ALL), FE_INVALID, "acos({bad}) flags fma={fma}");
+            assert_eq!(niji_boundary::errno::get(), 33, "acos({bad}) errno fma={fma}");
+        }
+        // Interior half-angle point raises FE_INEXACT alone.
+        feclearexcept(FE_ALL);
+        let _ = m::acos(0.999_999);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "acos(0.999999) flags fma={fma}");
+    }
+    selftest::set_math_fma(false);
+}

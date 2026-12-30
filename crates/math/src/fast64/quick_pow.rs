@@ -222,14 +222,7 @@ pub fn pow_quick_parts(x: f64, y: f64) -> Option<(f64, f64, f64, f64)> {
     let pb = $ma(rh, E5, E4);
     let pc = $ma(r2, E6, pb);
     let q = r2 * $ma(r2, pc, pa);
-    let j = usize::try_from(kb & 127).unwrap_or(0);
-    let eh = f64::from_bits(t::EXP2_J128[j][0]);
-    let el = f64::from_bits(t::EXP2_J128[j][1]);
-    let u = eh * rh;
-    let yh = eh + u;
-    let e1 = (eh - yh) + u;
-    let w = $ma(eh, rl + q, el * (1.0 + rh));
-    let yl = (e1 + $lo(eh, rh, u)) + w;
+    let (yh, yl) = pow_exp_combine(kb, rh, rl, q);
     let zh = yh + yl;
     let zl = (yh - zh) + yl;
     Some((zh, zl, f64::from_bits((kb >> 7) << 52), $ma(yr, A2, $c0)))
@@ -248,11 +241,24 @@ pub fn pow_quick(x: f64, y: f64) -> Option<f64> {
     if zh + zl * c == zh { Some(zh * sc) } else { None }
 }
 
-/// `pow`'s in-place fast path (D-10.51): bit-level domain check, quick evaluation tested
-/// directly on unnormalized `(yh, yl)` with a two-sided bound, then tier 2 out of line on a miss.
+/// Combines table entry `2^(j/128)` with reduced `(rh, rl, q)` into unnormalized `(yh, yl)`.
 $(#[$a])*
 $(#[$i])*
-pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
+fn pow_exp_combine(kb: u64, rh: f64, rl: f64, q: f64) -> (f64, f64) {
+    let j = usize::try_from(kb & 127).unwrap_or(0);
+    let eh = f64::from_bits(t::EXP2_J128[j][0]);
+    let el = f64::from_bits(t::EXP2_J128[j][1]);
+    let u = eh * rh;
+    let yh = eh + u;
+    let e1 = (eh - yh) + u;
+    let w = $ma(eh, rl + q, el * (1.0 + rh));
+    (yh, (e1 + $lo(eh, rh, u)) + w)
+}
+
+/// `pow` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$a])*
+$(#[$i])*
+pub fn pow_leaf(x: f64, y: f64) -> Option<f64> {
     if !pow_domain_dir(x, y) {
         return None;
     }
@@ -261,7 +267,7 @@ pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
     let p = $prod(y, lh);
     let th = p.hi;
     if (th.to_bits() & ABS).wrapping_sub(LO_BITS) >= E_SPAN || yr > YR_MAX {
-        return tier2(x, y);
+        return None;
     }
     let tl = $ma(y, ll, p.lo);
     let tt = $ma(th, INV, SHIFT);
@@ -276,20 +282,21 @@ pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
     let pa = $ma(rh, E3, 0.5);
     let pb = $ma(rh, E5, E4);
     let q = $ma(r4, $ma(r2, E6, pb), r2 * pa);
-    let j = usize::try_from(kb & 127).unwrap_or(0);
-    let eh = f64::from_bits(t::EXP2_J128[j][0]);
-    let el = f64::from_bits(t::EXP2_J128[j][1]);
-    let u = eh * rh;
-    let yh = eh + u;
-    let e1 = (eh - yh) + u;
-    let w = $ma(eh, rl + q, el * (1.0 + rh));
-    let yl = (e1 + $lo(eh, rh, u)) + w;
+    let (yh, yl) = pow_exp_combine(kb, rh, rl, q);
     let err = yh * $ma(yr, KC_NEAR, $rho_near);
     let lo = yh + (yl - err);
-    if lo == yh + (yl + err) {
-        return Some(lo * f64::from_bits((kb >> 7) << 52));
+    if lo == yh + (yl + err) { Some(lo * f64::from_bits((kb >> 7) << 52)) } else { None }
+}
+
+/// `pow`'s in-place fast path (D-10.51): bit-level domain check, quick evaluation tested
+/// directly on unnormalized `(yh, yl)` with a two-sided bound, then tier 2 out of line on a miss.
+$(#[$a])*
+$(#[$i])*
+pub fn pow_tiered(x: f64, y: f64) -> Option<f64> {
+    if let Some(v) = pow_leaf(x, y) {
+        return Some(v);
     }
-    tier2(x, y)
+    if pow_domain_dir(x, y) { tier2(x, y) } else { None }
 }
 
 /// `pow` log parts in any rounding direction (`$sq_dir` stays accurate in directed modes).
@@ -351,14 +358,7 @@ pub fn pow_directed<const UP: bool>(x: f64, y: f64) -> Option<f64> {
     let pb = $ma(rh, E5, E4);
     let pc = $ma(r2, E6, pb);
     let q = r2 * $ma(r2, pc, pa);
-    let j = usize::try_from(kb & 127).unwrap_or(0);
-    let eh = f64::from_bits(t::EXP2_J128[j][0]);
-    let el = f64::from_bits(t::EXP2_J128[j][1]);
-    let u = eh * rh;
-    let yh = eh + u;
-    let e1 = (eh - yh) + u;
-    let w = $ma(eh, rl + q, el * (1.0 + rh));
-    let yl = (e1 + $lo(eh, rh, u)) + w;
+    let (yh, yl) = pow_exp_combine(kb, rh, rl, q);
     let zh = yh + yl;
     let zl = (yh - zh) + yl;
     let e = zh * $ma(yr, KC_DIR, $rho_dir);

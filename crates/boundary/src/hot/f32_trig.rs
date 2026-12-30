@@ -1,102 +1,97 @@
-//! Boundary wrappers for the `float` sin, cos, tan, sincos family (add new wrappers here, not
-//! in `hot/mod.rs`).
+//! Boundary wrappers for the `float` sin, cos, tan, sincos family (leaf FMA tail-call dispatch).
 
 use super::fpregs::widen;
+use niji_math::fast32::{self as f32m, trig_fused as tf};
+use niji_math::real::Real;
 
-/// MXCSR-free one-pass `sinf` in the build chosen at startup (SSE2 or FMA) with inline [`widen`].
-// TIER(niji_math::trig::sin): MXCSR-free FMA-dispatched f32 sinf entry; cbench_libm sinf
-#[inline(always)]
-pub(crate) fn sinf_onepass(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::sin_onepass_widen(x, widen) };
-    }
-    niji_math::fast32::sin_onepass_widen(x, widen)
+macro_rules! fma_trig32_onepass {
+    ($($entry:ident, $fma:ident, $fma_miss:ident, $sse_miss:ident =>
+        $fma_leaf:path, $fma_large:path, $sse_leaf:path, $sse_large:path, $slow:path;)+
+    ) => {$(
+        #[inline(always)]
+        pub(crate) fn $entry(x: f32) -> f32 {
+            if crate::dispatch::fma() {
+                // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
+                #[allow(unsafe_code)]
+                return unsafe { $fma(x) };
+            }
+            if let Some(v) = $sse_leaf(x, widen) {
+                return v;
+            }
+            $sse_miss(x)
+        }
+
+        #[target_feature(enable = "fma")]
+        fn $fma(x: f32) -> f32 {
+            if let Some(v) = $fma_leaf(x, widen) {
+                return v;
+            }
+            $fma_miss(x)
+        }
+
+        #[target_feature(enable = "fma")]
+        #[cold]
+        #[inline(never)]
+        fn $fma_miss(x: f32) -> f32 {
+            if let Some(v) = $fma_large(x) {
+                return v;
+            }
+            crate::mathret::elem32_onepass_cold(x, $slow)
+        }
+
+        #[cold]
+        #[inline(never)]
+        fn $sse_miss(x: f32) -> f32 {
+            if let Some(v) = $sse_large(x) {
+                return v;
+            }
+            crate::mathret::elem32_onepass_cold(x, $slow)
+        }
+    )+};
 }
 
-/// MXCSR-free one-pass `cosf` in the build chosen at startup (SSE2 or FMA) with inline [`widen`].
-// TIER(niji_math::trig::cos): MXCSR-free FMA-dispatched f32 cosf entry; cbench_libm cosf
-#[inline(always)]
-pub(crate) fn cosf_onepass(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::cos_onepass_widen(x, widen) };
-    }
-    niji_math::fast32::cos_onepass_widen(x, widen)
+fma_trig32_onepass! {
+    sinf_entry, sinf_fma, sinf_fma_miss, sinf_sse_miss =>
+        tf::sin_onepass_leaf, tf::sin_onepass_large, f32m::sin_onepass_leaf, f32m::sin_onepass_large, Real::sin;
+    cosf_entry, cosf_fma, cosf_fma_miss, cosf_sse_miss =>
+        tf::cos_onepass_leaf, tf::cos_onepass_large, f32m::cos_onepass_leaf, f32m::cos_onepass_large, Real::cos;
 }
 
-/// The `float` sincos fast path with inline [`widen`]: both results from one reduction (D-10.89).
-#[inline(always)]
-pub(crate) fn sincosf_nearest(x: f32) -> Option<(f32, f32)> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::sincos_nearest_widen(x, widen) };
-    }
-    niji_math::fast32::sincos_nearest_widen(x, widen)
+fma_elem_entry! { dir_1_widen;
+    tanf_entry, tanf_fma, tanf_fma_miss, tanf_fma_dir, tanf_sse_miss (x: f32) -> f32 =>
+        tf::tan_nearest_leaf(x, widen), tf::tan_nearest_large(x), tf::tan_directed_widen,
+        f32m::tan_nearest_leaf(x, widen), f32m::tan_nearest_large(x), f32m::tan_directed_widen, widen, Real::tan;
 }
 
-/// The `float` tan fast path with inline [`widen`] (D-10.79).
-#[inline(always)]
-pub(crate) fn tanf_nearest(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::tan_nearest_widen(x, widen) };
-    }
-    niji_math::fast32::tan_nearest_widen(x, widen)
+fma_sincos_entry! {
+    sincosf_entry, sincosf_fma, sincosf_fma_miss, sincosf_sse_miss (x: f32);
+    fma_leaf = tf::sincos_nearest_leaf(x, widen); fma_fb = tf::sincos_nearest_large(x);
+    sse_leaf = f32m::sincos_nearest_leaf(x, widen); sse_fb = f32m::sincos_nearest_large(x);
+    slow = Real::sincos;
 }
 
-/// The `float` sin fast path in the caller's directed rounding direction (`selftest` entry).
+/// Selftest helpers for `sinf`, `cosf`, `tanf` directed quick phases.
 #[cfg(feature = "selftest")]
-#[inline(always)]
-pub(crate) fn sinf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
-    if matches!(mode, niji_math::Rounding::Up) { sinf_directed_in::<true>(x) } else { sinf_directed_in::<false>(x) }
+macro_rules! trig32_directed {
+    ($($name:ident, $helper:ident = $dir:ident;)+) => {$(
+        pub(crate) fn $name(x: f32, mode: niji_math::Rounding) -> Option<f32> {
+            if matches!(mode, niji_math::Rounding::Up) { $helper::<true>(x) } else { $helper::<false>(x) }
+        }
+
+        fn $helper<const UP: bool>(x: f32) -> Option<f32> {
+            if crate::dispatch::fma() {
+                // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
+                #[allow(unsafe_code)]
+                return unsafe { tf::$dir::<UP>(x, widen) };
+            }
+            f32m::$dir::<UP>(x, widen)
+        }
+    )+};
 }
 
 #[cfg(feature = "selftest")]
-#[inline(always)]
-fn sinf_directed_in<const UP: bool>(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::sin_directed_widen::<UP>(x, widen) };
-    }
-    niji_math::fast32::sin_directed_widen::<UP>(x, widen)
-}
-
-/// [`sinf_directed`] for cos (`selftest` entry).
-#[cfg(feature = "selftest")]
-#[inline(always)]
-pub(crate) fn cosf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
-    if matches!(mode, niji_math::Rounding::Up) { cosf_directed_in::<true>(x) } else { cosf_directed_in::<false>(x) }
-}
-
-#[cfg(feature = "selftest")]
-#[inline(always)]
-fn cosf_directed_in<const UP: bool>(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::cos_directed_widen::<UP>(x, widen) };
-    }
-    niji_math::fast32::cos_directed_widen::<UP>(x, widen)
-}
-
-/// [`sinf_directed`] for tan.
-#[inline(always)]
-pub(crate) fn tanf_directed(x: f32, mode: niji_math::Rounding) -> Option<f32> {
-    if matches!(mode, niji_math::Rounding::Up) { tanf_directed_in::<true>(x) } else { tanf_directed_in::<false>(x) }
-}
-
-#[inline(always)]
-fn tanf_directed_in<const UP: bool>(x: f32) -> Option<f32> {
-    if crate::dispatch::fma() {
-        // UNSAFE(hot-kernel) SAFETY: as in `exp_nearest`.
-        #[allow(unsafe_code)]
-        return unsafe { niji_math::fast32::trig_fused::tan_directed_widen::<UP>(x, widen) };
-    }
-    niji_math::fast32::tan_directed_widen::<UP>(x, widen)
+trig32_directed! {
+    sinf_directed, sinf_directed_in = sin_directed_widen;
+    cosf_directed, cosf_directed_in = cos_directed_widen;
+    tanf_directed, tanf_directed_in = tan_directed_widen;
 }

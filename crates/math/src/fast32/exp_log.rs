@@ -611,6 +611,45 @@ macro_rules! pow_onepass_impl {
             Some(f64::from_bits(y0.to_bits() | sign) as f32)
         }
 
+        #[inline(always)]
+        fn pow_is_edge(xb: u32, yb: u32, ya: u32) -> bool {
+            xb.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                || (yb << 15) == 0
+                || (xb & 0x7f_ffff) == 0
+        }
+
+        /// Zero-call leaf `powf` one-pass kernel valid in any MXCSR rounding mode (D-10.78).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(pow::pow): leaf one-pass f64 powf body with zero calls on the hot path
+        pub fn pow_onepass_leaf(x: f32, y: f32) -> Option<f32> {
+            let (xb, yb) = (x.to_bits(), y.to_bits());
+            let ya = yb & 0x7fff_ffff;
+            if pow_is_edge(xb, yb, ya) {
+                return None;
+            }
+            Some(pow_eval_body(xb, yb, ya)? as f32)
+        }
+
+        /// Edge-case fallback for [`pow_onepass_leaf`]: runs `pow_onepass_edge` only for edge pairs.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        // TIER(pow::pow): cold edge fallback for leaf powf one-pass kernel
+        pub fn pow_onepass_miss(x: f32, y: f32) -> Option<f32> {
+            let (xb, yb) = (x.to_bits(), y.to_bits());
+            if pow_is_edge(xb, yb, yb & 0x7fff_ffff) {
+                return pow_onepass_edge(x, y);
+            }
+            None
+        }
+
         /// One-pass `powf` kernel valid in any MXCSR rounding mode (D-10.78).
         ///
         /// # Safety
@@ -621,11 +660,7 @@ macro_rules! pow_onepass_impl {
         $vis fn $entry(x: f32, y: f32) -> Option<f32> {
             let (xb, yb) = (x.to_bits(), y.to_bits());
             let ya = yb & 0x7fff_ffff;
-            if xb.wrapping_sub(0x0080_0000) >= 0x7f00_0000
-                || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
-                || (yb << 15) == 0
-                || (xb & 0x7f_ffff) == 0
-            {
+            if pow_is_edge(xb, yb, ya) {
                 return pow_onepass_edge(x, y);
             }
             Some(pow_eval_body(xb, yb, ya)? as f32)

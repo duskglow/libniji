@@ -345,6 +345,116 @@ fn round_onepass(y: f64) -> Option<f32> {
     Some(y as f32)
 }
 
+macro_rules! trig_f32_leaves {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $red:path, $sin_any:path, $sincos:path, $trig_d:expr, $tan_d:expr) => {
+        /// Zero-call Cody–Waite leaf `sinf` one-pass kernel.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(trig::sin): zero-call leaf one-pass f32 sin kernel; cbench_libm sinf
+        pub fn sin_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if !in_fast_range(x) { return None; }
+            let (n, r) = $red(widen(x))?;
+            round_onepass($sin_any(n, r))
+        }
+
+        /// Large-argument fallback of [`sin_onepass_leaf`] (`|x| >= 2^19`).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        // TIER(trig::sin): cold Payne-Hanek fallback for one-pass f32 sin
+        pub fn sin_onepass_large(x: f32) -> Option<f32> {
+            if in_fast_range(x) { return None; }
+            let (n, r) = reduce_large(x.to_bits())?;
+            round_onepass($sin_any(n, r))
+        }
+
+        /// Zero-call Cody–Waite leaf `cosf` one-pass kernel.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(trig::cos): zero-call leaf one-pass f32 cos kernel; cbench_libm cosf
+        pub fn cos_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if !in_fast_range(x) { return None; }
+            let (n, r) = $red(widen(x))?;
+            round_onepass($sin_any((n + 32) & 127, r))
+        }
+
+        /// Large-argument fallback of [`cos_onepass_leaf`] (`|x| >= 2^19`).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        // TIER(trig::cos): cold Payne-Hanek fallback for one-pass f32 cos
+        pub fn cos_onepass_large(x: f32) -> Option<f32> {
+            if in_fast_range(x) { return None; }
+            let (n, r) = reduce_large(x.to_bits())?;
+            round_onepass($sin_any((n + 32) & 127, r))
+        }
+
+        /// Zero-call Cody–Waite leaf `tanf` nearest kernel.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        pub fn tan_nearest_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if !in_fast_range(x) { return None; }
+            let (n, r) = $red(widen(x))?;
+            let (s, c) = $sincos(n, r);
+            round(s / c, $tan_d, Rounding::Nearest)
+        }
+
+        /// Large-argument fallback of [`tan_nearest_leaf`] (`|x| >= 2^19`).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn tan_nearest_large(x: f32) -> Option<f32> {
+            if in_fast_range(x) { return None; }
+            let (n, r) = reduce_large(x.to_bits())?;
+            let (s, c) = $sincos(n, r);
+            round(s / c, $tan_d, Rounding::Nearest)
+        }
+
+        /// Zero-call Cody–Waite leaf `sincosf` nearest kernel.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        pub fn sincos_nearest_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)> {
+            if !in_fast_range(x) { return None; }
+            let (n, r) = $red(widen(x))?;
+            let (s, c) = $sincos(n, r);
+            Some((round(s, $trig_d, Rounding::Nearest)?, round(c, $trig_d, Rounding::Nearest)?))
+        }
+
+        /// Large-argument fallback of [`sincos_nearest_leaf`] (`|x| >= 2^19`).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn sincos_nearest_large(x: f32) -> Option<(f32, f32)> {
+            if in_fast_range(x) { return None; }
+            let (n, r) = reduce_large(x.to_bits())?;
+            let (s, c) = $sincos(n, r);
+            Some((round(s, $trig_d, Rounding::Nearest)?, round(c, $trig_d, Rounding::Nearest)?))
+        }
+    };
+}
+
+trig_f32_leaves!(; #[inline(always)]; reduce_fast, sin_at_any, sin_cos_at, TRIG_DELTA, TAN_DELTA);
+
 /// MXCSR-free one-pass `sinf` in the caller's rounding direction with inline `widen`, or `None`.
 // TIER(trig::sin): MXCSR-free one-pass f32 sin kernel; cbench_libm sinf
 #[inline(always)]
@@ -492,6 +602,11 @@ pub mod fused {
         let s = SIN_TAB[n];
         ma(s, cm, ma(SIN_TAB[n + 32], sr, s))
     }
+
+    trig_f32_leaves!(
+        #[target_feature(enable = "fma")]; #[inline];
+        reduce_fma, sin_at_any_fma, sin_cos_at_fma, TRIG_FMA_DELTA, TAN_FMA_DELTA
+    );
 
     /// FMA build of [`super::sin_onepass_widen`].
     ///

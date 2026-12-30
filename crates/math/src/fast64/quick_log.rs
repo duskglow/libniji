@@ -391,12 +391,11 @@ pub fn log_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided
-/// rounding test directly, then falls back to tier 2 (`fast64::log_nearest`, out of line).
+/// `log` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
-pub fn log_tiered(x: f64) -> Option<f64> {
+pub fn log_leaf(x: f64) -> Option<f64> {
     let ix = x.to_bits();
     if ix.wrapping_sub(MIN_NORMAL) < SPAN {
         let (r, th, tl, _) = split(ix);
@@ -406,6 +405,18 @@ pub fn log_tiered(x: f64) -> Option<f64> {
         if rlo == sh + (lo + e) {
             return Some(rlo);
         }
+    }
+    None
+}
+
+/// `log`'s in-place fast path (D-10.51): evaluates unnormalized `(sh, lo)` with the two-sided
+/// rounding test directly, then falls back to tier 2 (`fast64::log_nearest`, out of line).
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = log_leaf(x) {
+        return Some(v);
     }
     tier2(x)
 }
@@ -503,16 +514,14 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     (sh, sl + c_lo)
 }
 
-/// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
-/// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
-/// any trailing double-double multiplication by `1/ln 2`.
+/// `log2` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
-pub fn log2_tiered(x: f64) -> Option<f64> {
+pub fn log2_leaf(x: f64) -> Option<f64> {
     let ix = x.to_bits();
     if ix.wrapping_sub(MIN_NORMAL) >= SPAN {
-        return tier2_log2(x);
+        return None;
     }
     // x = 2^e (positive normal, fraction 0): `e` exactly and no flag, before any arithmetic.
     if ix << 12 == 0 {
@@ -523,6 +532,19 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
     let rlo = sh + (lo - err);
     if rlo == sh + (lo + err) {
         return Some(rlo);
+    }
+    None
+}
+
+/// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
+/// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
+/// any trailing double-double multiplication by `1/ln 2`.
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log2_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = log2_leaf(x) {
+        return Some(v);
     }
     tier2_log2(x)
 }
@@ -549,12 +571,11 @@ pub fn log10_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2
-/// (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+/// `log10` leaf quick phase (zero calls; `None` on miss or out-of-domain).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
-pub fn log10_tiered(x: f64) -> Option<f64> {
+pub fn log10_leaf(x: f64) -> Option<f64> {
     let ix = x.to_bits();
     // x = 10^n, 1 <= n <= 22: `n` exactly and no flag, before any arithmetic (module doc).
     let i = (ix >> 52).wrapping_sub(1026);
@@ -568,6 +589,18 @@ pub fn log10_tiered(x: f64) -> Option<f64> {
         if zh + zl * C == zh {
             return Some(zh);
         }
+    }
+    None
+}
+
+/// `log10`'s in-place fast path (D-10.66): the quick phase, then tier 2
+/// (`fast64::log10_nearest` in the same build, out of line); `None` when tier 2 declines too.
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log10_tiered(x: f64) -> Option<f64> {
+    if let Some(v) = log10_leaf(x) {
+        return Some(v);
     }
     tier2_log10(x)
 }
@@ -612,16 +645,23 @@ pub fn log1p_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
+/// `log1p` leaf quick phase (zero calls; `None` on miss or out-of-domain).
+$(#[$d])*
+$(#[$tf])*
+$(#[$i])*
+pub fn log1p_leaf(x: f64) -> Option<f64> {
+    let (zh, zl) = log1p_quick_parts(x)?;
+    if zh + zl * C == zh { Some(zh) } else { None }
+}
+
 /// `log1p`'s in-place fast path (D-10.66): the quick phase, then tier 2
 /// (`fast64::log1p_nearest` in the same build, out of line); `None` when tier 2 declines too.
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
 pub fn log1p_tiered(x: f64) -> Option<f64> {
-    if let Some((zh, zl)) = log1p_quick_parts(x) {
-        if zh + zl * C == zh {
-            return Some(zh);
-        }
+    if let Some(v) = log1p_leaf(x) {
+        return Some(v);
     }
     tier2_log1p(x)
 }

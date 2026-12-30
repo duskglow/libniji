@@ -33,12 +33,13 @@
 //!   `acos x = π/2 ∓ asin a` (`< 2^-68.5` relative); zero divisions, zero square roots.
 //!   For `1/2 < |x| < 1`: `g = (1 − a)/2` exact (Sterbenz), `s = sqrt(g)` by hardware `sqrtsd`,
 //!   residual `rem = g − s^2` (one FMA, or 26-bit mask split within `2^-77 g`), `1/(2s)` from a
-//!   64-entry table `RECIP_2S` plus one Newton step (`< 2^-14` relative), so `(2s, 2·rem·r)`
-//!   is `2 sqrt(g)` within `2^-67` relative with zero divisions. Then
-//!   `u = 2 asin(sqrt g) = 2s + 2s·g·R(g) + 2sl·(1 + g·R(g))` (`< 2^-66.4` relative),
-//!   `asin a = π/2 − u` (`u <= 2·asin a`, `< 2^-65.4` relative), `acos x = u` (`x > 0`) or
-//!   `π − u` (`x < 0`, `< 2^-67.4` relative).
-//!   On a rounding-test miss (`EPS = 2^-62`, > 10x above the bound), cold tier 2 runs the
+//!   64-entry table `RECIP_2S` plus one Newton step (`< 2^-14` relative, SSE2) or `rcpss`
+//!   (`<= 1.5·2^-12` relative, FMA), so `(2s, s2l)` is `2 sqrt(g)` within `2^-64.4` relative
+//!   with zero divisions. Then
+//!   `u = 2 asin(sqrt g) = 2s + 2s·g·R(g) + s2l·(1 + g·R(g))` (`< 2^-64.0` relative),
+//!   `asin a = π/2 − u` (`u <= 2·asin a`, `< 2^-63.0` relative), `acos x = u` (`x > 0`) or
+//!   `π − u` (`x < 0`, `< 2^-64.0` relative).
+//!   On a rounding-test miss (`EPS = 2^-62`, >= 2x above the bound), cold tier 2 runs the
 //!   double-double `atan` reduction (`sqrt_dd`, `div_dd`, `two_tier`), then the accurate path.
 //! * `atan2(y, x)`: the ratio `min/max` as `th = RN(n/d)` and its exact residual divided by `d`
 //!   (within `2^-105`), then `r`, `π/2 − r`, `π − r` or `π/2 + r` by sign and order of the
@@ -445,13 +446,13 @@ macro_rules! kernels {
             Dd { hi: y.hi, lo: y.lo + (f64::from_bits(tab[1]) - (q2 + tail)) }
         }
 
-        /// `atan(x)` to nearest, for `2^-60 <= |x| < 2^60`.
+        /// `atan(x)` leaf quick phase (`2^-60 <= |x| < 2^60`), zero calls.
         ///
         /// # Safety
         ///
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
-        $(#[$a])* #[inline]
-        pub fn atan_nearest(x: f64) -> Option<f64> {
+        $(#[$a])* $(#[$i])*
+        pub fn atan_leaf(x: f64) -> Option<f64> {
             let bits = x.to_bits();
             let ab = bits & !SIGN;
             if !(pow2_bits(-60)..pow2_bits(60)).contains(&ab) {
@@ -459,22 +460,51 @@ macro_rules! kernels {
             }
             let a = f64::from_bits(ab);
             if a <= 1.0 {
-                two_tier(a, 0.0, &t::ATAN_J64, 1.0, bits, |y| y)
+                done(atan_quick(a, 0.0, &t::ATAN_J64, 1.0), bits)
             } else {
-                done(atan_gt1_eval(a), bits).or_else(|| {
-                    let th = 1.0 / a;
-                    let tl = $rrem(th, a) * th;
-                    done(atan_unit(th, tl, &HALF_MINUS, -1.0), bits)
-                })
+                done(atan_gt1_eval(a), bits)
             }
         }
 
-        /// Evaluates `R(z) = (asin(sqrt z)/sqrt z − 1)/z` on `z in [0, 1/4]` as `(s1h, s1_lo, tail)`
-        /// with `s1h + s1_lo = C1 + z·(C2 + z·C3) + z³·C4L` and `tail = z³·C4H + z⁴·Q5(z)` in two
-        /// parallel lanes (zero table indexing; `< 2^-64.5` error after multiplying by `z`).
+        /// Tier-2 fallback of [`atan_leaf`] for `2^-60 <= |x| < 2^60`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn atan_fallback(x: f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(60)).contains(&ab) {
+                return None;
+            }
+            let a = f64::from_bits(ab);
+            if a <= 1.0 {
+                done(atan_unit(a, 0.0, &t::ATAN_J64, 1.0), bits)
+            } else {
+                let th = 1.0 / a;
+                let tl = $rrem(th, a) * th;
+                done(atan_unit(th, tl, &HALF_MINUS, -1.0), bits)
+            }
+        }
+
+        /// `atan(x)` to nearest, for `2^-60 <= |x| < 2^60`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* #[inline]
+        pub fn atan_nearest(x: f64) -> Option<f64> {
+            match atan_leaf(x) { Some(v) => Some(v), None => atan_fallback(x) }
+        }
+
+        /// Evaluates `R(z) = (asin(sqrt z)/sqrt z − 1)/z` on `z in [0, 1/4]` as `(s2h, s1_lo, tail)`
+        /// with `s2h + s1_lo = C1 + z·C2 + z²·C3 + z³·C4L` in parallel (`m2` and `m3` independent)
+        /// and `tail = z³·C4H + z⁴·Q5(z)` (`< 2^-67.5` error after multiplying by `x·z`).
         $(#[$a])* $(#[$i])*
         fn asin_r_eval(zh: f64) -> (f64, f64, f64) {
-            let z2 = zh * zh;
+            let z2d = $prod(zh, zh);
+            let z2 = z2d.hi;
             let z3 = z2 * zh;
             let z4 = z2 * z2;
             let z8 = z4 * z4;
@@ -492,17 +522,17 @@ macro_rules! kernels {
             let r1 = $ma(z4, p6, e2);
             let q = $ma(z8, r1, r0);
             let tail = $ma(z4, q, z3 * ASIN_C4H);
-            let m3 = $prod(zh, ASIN_C3H);
-            let s2 = fast_two_sum(ASIN_C2H, m3.hi);
-            let s2_lo = (s2.lo + ASIN_C2L) + $ma(zh, ASIN_C3L, m3.lo);
-            let m2 = $prod(zh, s2.hi);
+            let m2 = $prod(zh, ASIN_C2H);
+            let m3 = $prod(z2, ASIN_C3H);
             let s1 = fast_two_sum(ASIN_C1H, m2.hi);
-            let s1_lo = (s1.lo + ASIN_C1L) + $ma(zh, s2_lo, $ma(z3, ASIN_C4L, m2.lo));
-            (s1.hi, s1_lo, tail)
+            let s2 = fast_two_sum(s1.hi, m3.hi);
+            let lo_c = $ma(z2d.lo, ASIN_C3H, $ma(z2, ASIN_C3L, $ma(z3, ASIN_C4L, m3.lo)));
+            let s1_lo = ((s1.lo + ASIN_C1L) + (s2.lo + m2.lo)) + $ma(zh, ASIN_C2L, lo_c);
+            (s2.hi, s1_lo, tail)
         }
 
         /// Direct `asin(x)` for `|x| <= 0.5` (`x` signed or positive): zero `sqrt`, zero division,
-        /// zero table lookup (`|ul| <= 2^-12.8·|uh|`, error `< 2^-63.7` relative).
+        /// zero table lookup (`|ul| <= 2^-12.8·|uh|`, error `< 2^-65.0` relative).
         $(#[$a])* $(#[$i])*
         fn asin_direct(x: f64) -> Dd {
             let za = $prod(x, x);
@@ -512,8 +542,8 @@ macro_rules! kernels {
             let p = $prod(t3.hi, s1h);
             let uh = x + p.hi;
             let dz = $ma(zh, $ma(zh, $ma(zh, 3.0 * ASIN_C4H, 2.0 * ASIN_C3H), ASIN_C2H), s1h);
-            let lo_mid = $ma(t3.hi, s1_lo, $ma(t3.lo, s1h, (x * za.lo) * dz));
-            let ul = ((x - uh) + p.hi) + ((p.lo + lo_mid) + t3.hi * tail);
+            let corr = $ma(t3.hi, tail, $ma(t3.lo, s1h, (x * za.lo) * dz));
+            let ul = (((x - uh) + p.hi) + (p.lo + corr)) + t3.hi * s1_lo;
             Dd { hi: uh, lo: ul }
         }
 
@@ -530,8 +560,8 @@ macro_rules! kernels {
             let t3 = $prod(s2, g);
             let p = $prod(t3.hi, s1h);
             let uh = s2 + p.hi;
-            let lo_mid = $ma(t3.hi, s1_lo, $ma(t3.lo, s1h, s2l * $ma(g, s1h, 1.0)));
-            let ul = ((s2 - uh) + p.hi) + ((p.lo + lo_mid) + t3.hi * tail);
+            let corr = $ma(t3.hi, tail, $ma(t3.lo, s1h, s2l * $ma(g, s1h, 1.0)));
+            let ul = (((s2 - uh) + p.hi) + (p.lo + corr)) + t3.hi * s1_lo;
             Dd { hi: uh, lo: ul }
         }
 
@@ -631,6 +661,36 @@ macro_rules! kernels {
             })
         }
 
+        /// `asin(x)` leaf quick phase (`2^-60 <= |x| < 1`), zero calls.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* $(#[$i])*
+        pub fn asin_leaf(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
+                return None;
+            }
+            asin_quick(x, ab, sqrt)
+        }
+
+        /// Tier-2 fallback of [`asin_leaf`] for `2^-60 <= |x| < 1`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn asin_fallback(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
+                return None;
+            }
+            asin_tier2(f64::from_bits(ab), bits, sqrt)
+        }
+
         /// `asin(x)` to nearest, for `2^-60 <= |x| < 1`.
         ///
         /// # Safety
@@ -638,12 +698,37 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         $(#[$a])* #[inline]
         pub fn asin_nearest(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            match asin_leaf(x, &sqrt) { Some(v) => Some(v), None => asin_fallback(x, sqrt) }
+        }
+
+        /// `acos(x)` leaf quick phase (`2^-60 <= |x| < 1`), zero calls.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* $(#[$i])*
+        pub fn acos_leaf(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
             let bits = x.to_bits();
             let ab = bits & !SIGN;
             if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
                 return None;
             }
-            asin_quick(x, ab, &sqrt).or_else(|| asin_tier2(f64::from_bits(ab), bits, sqrt))
+            done(acos_quick(f64::from_bits(ab), ab, bits & SIGN != 0, sqrt), 0)
+        }
+
+        /// Tier-2 fallback of [`acos_leaf`] for `2^-60 <= |x| < 1`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn acos_fallback(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
+            let bits = x.to_bits();
+            let ab = bits & !SIGN;
+            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
+                return None;
+            }
+            acos_tier2(f64::from_bits(ab), bits, sqrt)
         }
 
         /// `acos(x)` to nearest, for `2^-60 <= |x| < 1`.
@@ -653,13 +738,29 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         $(#[$a])* #[inline]
         pub fn acos_nearest(x: f64, sqrt: impl Fn(f64) -> f64) -> Option<f64> {
-            let bits = x.to_bits();
-            let ab = bits & !SIGN;
-            if !(pow2_bits(-60)..pow2_bits(0)).contains(&ab) {
-                return None;
-            }
-            let a = f64::from_bits(ab);
-            done(acos_quick(a, ab, bits & SIGN != 0, &sqrt), 0).or_else(|| acos_tier2(a, bits, sqrt))
+            match acos_leaf(x, &sqrt) { Some(v) => Some(v), None => acos_fallback(x, sqrt) }
+        }
+
+        /// `atan2(y, x)` leaf quick phase, zero calls.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* $(#[$i])*
+        pub fn atan2_leaf(y: f64, x: f64) -> Option<f64> {
+            let (th, tl, tab, sg) = atan2_reduce(y, x)?;
+            done(atan_quick(th, tl, tab, sg), y.to_bits())
+        }
+
+        /// Tier-2 fallback of [`atan2_leaf`].
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        pub fn atan2_fallback(y: f64, x: f64) -> Option<f64> {
+            let (th, tl, tab, sg) = atan2_reduce(y, x)?;
+            done(atan_unit(th, tl, tab, sg), y.to_bits())
         }
 
         /// `atan2(y, x)` to nearest, for `2^-400 <= |x|, |y| < 2^400` with `min/max >= 2^-60`.
@@ -669,8 +770,7 @@ macro_rules! kernels {
         /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save the AVX state.
         $(#[$a])* #[inline]
         pub fn atan2_nearest(y: f64, x: f64) -> Option<f64> {
-            let (th, tl, tab, sg) = atan2_reduce(y, x)?;
-            two_tier(th, tl, tab, sg, y.to_bits(), |r| r)
+            match atan2_leaf(y, x) { Some(v) => Some(v), None => atan2_fallback(y, x) }
         }
 
         /// `atan2(|y|, x)` as a double-double within `2^-65.5` relative (module comment, tier 2
@@ -998,14 +1098,13 @@ pub mod fused {
         _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(th), _mm_set_sd(a), _mm_set_sd(1.0)))
     }
 
-    /// `rem / s` within `2^-76·(2s)` for `s = RN(sqrt g)` using `rcpss` + 1 Newton FMA (no GPR crossing).
+    /// `rem / s` within `1.5·2^-65·(2s)` for `s = RN(sqrt g)` via `rcpss` (`<= 1.5·2^-12` rel).
     #[target_feature(enable = "fma")]
     #[inline]
     fn asin_s2l_fma(s: f64, rem: f64) -> f64 {
         let ss = _mm_cvtsd_ss(_mm_setzero_ps(), _mm_set_sd(s));
         let r0 = _mm_cvtsd_f64(_mm_cvtss_sd(_mm_set_sd(0.0), _mm_rcp_ss(ss)));
-        let r1 = r0 * _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(s), _mm_set_sd(r0), _mm_set_sd(2.0)));
-        rem * r1
+        rem * r0
     }
 
     /// `1 / dm` for `dm in [1, 2)` within `1.5·2^-12` relative via `rcpss`.
