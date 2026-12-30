@@ -2,7 +2,7 @@
 
 use super::plan::{F_LEFT, NO_PREC, PLAN_CACHE_FMT, SIMPLE_MAX, same_short};
 use super::render::float_text_general;
-use crate::num::float::{Float, Format};
+use crate::num::float::Float;
 use crate::num::format::{self as nf, Case, Style};
 use super::*;
 
