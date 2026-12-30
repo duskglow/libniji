@@ -24,7 +24,7 @@ macro_rules! fma_elem_entry {
         $entry:ident, $fma:ident;
         params = ($($p:ident : $pt:ty),+);
         arg = $arg:expr;
-        pin = $pin_pat:pat;
+        pin = $pin_pat:pat,
         saved = $saved:ident;
         ret = $ret:ty;
         fma_leaf = $fma_leaf:expr;
@@ -104,7 +104,7 @@ macro_rules! fma_elem_entry {
         $fma_leaf:expr, $fma_fb:expr, $sse_leaf:expr, $sse_fb:expr, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x; saved = saved; ret = $ret;
+            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = crate::mathret::elem_switched($x, saved, $slow);
             sse_nondef = crate::mathret::elem_switched($x, saved, $slow);
@@ -122,7 +122,7 @@ macro_rules! fma_elem_entry {
         $entry:ident, $fma:ident ($x:ident: $ty:ty) -> $ret:ty => $fma_leaf:expr, $sse_leaf:expr, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x; saved = saved; ret = $ret;
+            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = crate::mathret::elem_switched($x, saved, $slow);
             sse_nondef = crate::mathret::elem_switched($x, saved, $slow);
@@ -142,7 +142,7 @@ macro_rules! fma_elem_entry {
         $fma_leaf:expr, $fma_fb:expr, $sse_leaf:expr, $sse_fb:expr, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y);
+            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y),
             saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = crate::mathret::elem_switched(($x, $y), saved, $slow);
@@ -163,7 +163,7 @@ macro_rules! fma_elem_entry {
         $fma_leaf:expr, $sse_leaf:expr, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y);
+            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y),
             saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = crate::mathret::elem_switched(($x, $y), saved, $slow);
@@ -183,7 +183,7 @@ macro_rules! fma_elem_entry {
         $fma_leaf:expr, $fma_fb:expr, $fma_dir_fn:path, $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x; saved = saved; ret = $ret;
+            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = $fma_dir($x, saved);
             sse_nondef = crate::mathret::elem_directed(
@@ -233,7 +233,7 @@ macro_rules! fma_elem_entry {
         $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $widen:expr, $slow:expr;
     ) => {
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x; saved = saved; ret = $ret;
+            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = $fma_dir($x, saved);
             sse_nondef = crate::mathret::elem_directed(
@@ -282,7 +282,7 @@ macro_rules! fma_elem_entry {
         $fma_leaf:expr, $fma_fb:expr, $fma_dir_expr:expr, $sse_leaf:expr, $sse_fb:expr, $slow:expr;
     ) => {
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x; saved = saved; ret = $ret;
+            $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = $fma_dir($x, saved);
             sse_nondef = crate::mathret::elem_switched($x, saved, $slow);
@@ -316,7 +316,7 @@ macro_rules! fma_elem_entry {
         $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $slow:expr;
     ) => {
         fma_elem_entry! { @emit
-            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y);
+            $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y),
             saved = saved; ret = $ret;
             fma_leaf = $fma_leaf; sse_leaf = $sse_leaf;
             fma_nondef = $fma_dir($x, $y, saved);
