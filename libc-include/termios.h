@@ -960,6 +960,10 @@ extern int cfsetspeed (struct termios *, speed_t) __NIJI_NOTHROW;
 /* CCEQ(val, c): true if control character c equals val and val is not _POSIX_VDISABLE (from <unistd.h>). */
 # define CCEQ(__v, __c) ((__c) == (__v) && (__v) != _POSIX_VDISABLE)
 #endif
+/* Highest supported baud rate constant for <termios.h>. */
+#ifndef __MAX_BAUD
+# define __MAX_BAUD B4000000
+#endif
 
 __NIJI_END_C
 

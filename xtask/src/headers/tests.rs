@@ -1085,3 +1085,47 @@ fn features_h_enables_isoc11_for_cxx17() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+// No spec clause (POSIX XSH <termios.h> defines B* baud constants; __MAX_BAUD is a glibc/Linux extension):
+// generated <termios.h> defines __MAX_BAUD as B4000000 unconditionally after B4000000 (guarded by #ifndef
+// __MAX_BAUD so caller overrides are preserved), and <sys/termios.h>, <termio.h>, and <pty.h> include <termios.h>.
+#[test]
+fn termios_h_defines_max_baud_as_b4000000() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let termios = &files.iter().find(|(h, _)| h == "termios.h").expect("termios.h").1;
+    let lines: Vec<&str> = termios.lines().collect();
+
+    let pos_b4m = lines
+        .iter()
+        .position(|l| l.trim() == "#  define B4000000 4111" || l.trim() == "# define B4000000 4111")
+        .expect("B4000000 define in termios.h");
+    let pos_ifndef = lines
+        .iter()
+        .position(|l| l.trim() == "#ifndef __MAX_BAUD")
+        .expect("#ifndef __MAX_BAUD guard in termios.h");
+    let pos_def = lines
+        .iter()
+        .position(|l| l.trim() == "# define __MAX_BAUD B4000000")
+        .expect("# define __MAX_BAUD B4000000 in termios.h");
+    let pos_end = lines
+        .iter()
+        .position(|l| l.trim() == "__NIJI_END_C")
+        .expect("__NIJI_END_C in termios.h");
+
+    assert!(pos_b4m < pos_ifndef && pos_ifndef + 1 == pos_def && pos_def < pos_end, "termios.h __MAX_BAUD ordering broken");
+    assert_eq!(lines[pos_def + 1].trim(), "#endif", "expected #endif closing #ifndef __MAX_BAUD");
+
+    let depth_at_ifndef: i32 = lines[..pos_ifndef]
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix('#').map(str::trim_start))
+        .map(|d| i32::from(d.starts_with("if")) - i32::from(d.starts_with("endif")))
+        .sum();
+    assert_eq!(depth_at_ifndef, 1, "expected only the outer header include guard around __MAX_BAUD (depth {depth_at_ifndef})");
+
+    for h in ["sys/termios.h", "termio.h", "pty.h"] {
+        let text = &files.iter().find(|(name, _)| name == h).unwrap_or_else(|| panic!("missing {h}")).1;
+        assert!(text.contains("#include <termios.h>"), "{h} must include <termios.h>");
+    }
+}
