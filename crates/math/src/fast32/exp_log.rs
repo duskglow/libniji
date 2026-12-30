@@ -494,105 +494,172 @@ const P2_7: f64 = f64::from_bits(0x3fca_6176_2a7a_ded9);
 const POW_Y0_MIN: u64 = 0x3810_0000_0000_0000; // 2^-126
 const POW_Y0_MAX: u64 = 0x47ef_ffff_e000_0000; // (2 - 2^-23)·2^127, the largest `float`
 
-/// Core evaluation of `|x|^y` in `double` for normal non-power-of-two `|x|` (bits `xa`) and
-/// normal `y` (bits `yb`, magnitude `ya`).
+/// `a·b + c` and `a·b − c` in two roundings (SSE2 build).
 #[inline(always)]
-fn pow_eval_body(xa: u32, yb: u32, ya: u32) -> Option<f64> {
-    let e = (xa.wrapping_sub(0x3f40_0000) as i32) >> 23;
-    let mb = xa.wrapping_sub((e as u32) << 23);
-    let m = f64::from_bits((u64::from(mb) << 29).wrapping_add(896 << 52));
-    let row = POW2_LOG_TAB[((mb >> 16) & 127) as usize];
-    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
-    let r = m * row[0] - 1.0;
-    let r2 = r * r;
-    let r4 = r2 * r2;
-    let s2 = r2 * (((P2_2 + r * P2_3) + r2 * (P2_4 + r * P2_5)) + r4 * (P2_6 + r * P2_7));
-    let l2 = (ef + row[1]) + (r * INV_LN2 + s2);
-    // 128·y directly in `double` bits (rebiased by 896 + 7 = 903; exact for normal `float` y).
-    let yd128 = f64::from_bits(((u64::from(ya) << 29) + (903 << 52)) | (u64::from(yb & 0x8000_0000) << 32));
-    let z = yd128 * l2;
-    if !(-16512.0..16512.0).contains(&z) {
-        return None; // |z| >= 16512 or NaN: overflow/underflow to envelope
-    }
-    let y0 = exp_z(z);
-    let b = y0.to_bits();
-    if b.wrapping_sub(POW_Y0_MIN) >= POW_Y0_MAX - POW_Y0_MIN
-        || (b.wrapping_add(POW_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * POW_ONEPASS_DELTA
-    {
-        return None;
-    }
-    Some(y0)
+fn pow_ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
 }
 
-/// Cold edge handler for [`pow_onepass`]: `x <= 0`, `y = ±0/1/2` or exact-candidate `0 < y < 16`,
-/// power-of-two `|x|`, subnormals, infinities, NaNs.
-// TIER(pow::pow): edge cases for powf one-pass kernel; cbench_libm powf
-#[cold]
-#[inline(never)]
-fn pow_onepass_edge(x: f32, y: f32) -> Option<f32> {
-    let (xb, yb) = (x.to_bits(), y.to_bits());
-    let (xa, ya) = (xb & 0x7fff_ffff, yb & 0x7fff_ffff);
-    if yb << 15 == 0 {
-        if ya == 0 && xa <= 0x7f80_0000 {
-            return Some(1.0);
-        }
-        if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
-            return None;
-        }
-        if yb == 0x3f80_0000 {
-            return Some(x);
-        }
-        if yb == 0x4000_0000 {
-            if xa.wrapping_sub(0x2000_0000) >= 0x5f80_0000 - 0x2000_0000 {
-                return None;
-            }
-            let d = f32_mag_to_f64(xa);
-            return Some((d * d) as f32);
-        }
-        if yb < 0x4180_0000 {
-            let ey = (yb >> 23) as i32 - 127;
-            if ey >= -3 && yb & ((1u32 << (20 - ey) as u32) - 1) == 0 {
-                return None;
-            }
-        }
-    } else if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
-        return None;
-    }
-    let mut sign = 0u64;
-    if xb >> 31 != 0 {
-        let ey = (ya >> 23) as i32 - 127;
-        if ey < 0 {
-            return None;
-        }
-        if ey <= 23 {
-            let sig = (ya & 0x7f_ffff) | 0x80_0000;
-            let sh = (23 - ey) as u32;
-            if sig & ((1u32 << sh) - 1) != 0 {
-                return None;
-            }
-            sign = u64::from((sig >> sh) & 1) << 63;
-        }
-    }
-    if xa & 0x7f_ffff == 0 {
-        return None;
-    }
-    let y0 = pow_eval_body(xa, yb, ya)?;
-    Some(f64::from_bits(y0.to_bits() | sign) as f32)
+#[inline(always)]
+fn pow_ms(a: f64, b: f64, c: f64) -> f64 {
+    a * b - c
 }
 
-// TIER(pow::pow): one-pass f64 powf entry routing normal non-exact pairs to pow_eval_body (D-10.78).
-#[inline(always)]
-pub(super) fn pow_onepass(x: f32, y: f32) -> Option<f32> {
-    let (xb, yb) = (x.to_bits(), y.to_bits());
-    let ya = yb & 0x7fff_ffff;
-    if xb.wrapping_sub(0x0080_0000) >= 0x7f00_0000
-        || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
-        || (yb << 15) == 0
-        || (xb & 0x7f_ffff) == 0
-    {
-        return pow_onepass_edge(x, y);
+/// Shared SSE2/FMA one-pass `powf` kernel (D-10.78): evaluates `|x|^y` directly in base 2 with
+/// packed `POW2_LOG_TAB` and `EXP2_BITS`, sound in every MXCSR rounding mode and under DAZ/FTZ.
+macro_rules! pow_onepass_impl {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path, $ms:path, $vis:vis $entry:ident) => {
+        $(#[$a])* $(#[$i])*
+        fn exp_z_pow(z: f64) -> f64 {
+            let kd = z + SHIFT;
+            let k = kd.to_bits() as i32;
+            let r = z - (kd - SHIFT);
+            let r2 = r * r;
+            let p = $ma(r2, $ma(r2, E4, $ma(r, E3, E2)), $ma(r, E1, 1.0));
+            let s = EXP2_BITS[(k & 127) as usize].wrapping_add((i64::from(k >> 7) as u64) << 52);
+            f64::from_bits(s) * p
+        }
+
+        $(#[$a])* $(#[$i])*
+        fn pow_eval_body(xa: u32, yb: u32, ya: u32) -> Option<f64> {
+            let e = (xa.wrapping_sub(0x3f40_0000) as i32) >> 23;
+            let mb = xa.wrapping_sub((e as u32) << 23);
+            let m = f64::from_bits((u64::from(mb) << 29).wrapping_add(896 << 52));
+            let row = POW2_LOG_TAB[((mb >> 16) & 127) as usize];
+            let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
+            let r = $ms(m, row[0], 1.0);
+            let r2 = r * r;
+            let r4 = r2 * r2;
+            let p0 = $ma(r, P2_3, P2_2);
+            let p1 = $ma(r, P2_5, P2_4);
+            let p2 = $ma(r, P2_7, P2_6);
+            let s2 = r2 * $ma(r4, p2, $ma(r2, p1, p0));
+            let l2 = (ef + row[1]) + $ma(r, INV_LN2, s2);
+            let yd128 = f64::from_bits(
+                ((u64::from(ya) << 29) + (903 << 52)) | (u64::from(yb & 0x8000_0000) << 32),
+            );
+            let z = yd128 * l2;
+            if !(-16512.0..16512.0).contains(&z) {
+                return None;
+            }
+            let y0 = exp_z_pow(z);
+            let b = y0.to_bits();
+            if b.wrapping_sub(POW_Y0_MIN) >= POW_Y0_MAX - POW_Y0_MIN
+                || (b.wrapping_add(POW_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * POW_ONEPASS_DELTA
+            {
+                return None;
+            }
+            Some(y0)
+        }
+
+        // TIER(pow::pow): edge cases for powf one-pass kernel; cbench_libm powf
+        $(#[$a])*
+        #[cold]
+        #[inline(never)]
+        fn pow_onepass_edge(x: f32, y: f32) -> Option<f32> {
+            let (xb, yb) = (x.to_bits(), y.to_bits());
+            let (xa, ya) = (xb & 0x7fff_ffff, yb & 0x7fff_ffff);
+            if yb << 15 == 0 {
+                if ya == 0 && xa <= 0x7f80_0000 {
+                    return Some(1.0);
+                }
+                if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                    || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                {
+                    return None;
+                }
+                if yb == 0x3f80_0000 {
+                    return Some(x);
+                }
+                if yb == 0x4000_0000 {
+                    if xa.wrapping_sub(0x2000_0000) >= 0x5f80_0000 - 0x2000_0000 {
+                        return None;
+                    }
+                    let d = f32_mag_to_f64(xa);
+                    return Some((d * d) as f32);
+                }
+                if yb < 0x4180_0000 {
+                    let ey = (yb >> 23) as i32 - 127;
+                    if ey >= -3 && yb & ((1u32 << (20 - ey) as u32) - 1) == 0 {
+                        return None;
+                    }
+                }
+            } else if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+            {
+                return None;
+            }
+            let mut sign = 0u64;
+            if xb >> 31 != 0 {
+                let ey = (ya >> 23) as i32 - 127;
+                if ey < 0 {
+                    return None;
+                }
+                if ey <= 23 {
+                    let sig = (ya & 0x7f_ffff) | 0x80_0000;
+                    let sh = (23 - ey) as u32;
+                    if sig & ((1u32 << sh) - 1) != 0 {
+                        return None;
+                    }
+                    sign = u64::from((sig >> sh) & 1) << 63;
+                }
+            }
+            if xa & 0x7f_ffff == 0 {
+                return None;
+            }
+            let y0 = pow_eval_body(xa, yb, ya)?;
+            Some(f64::from_bits(y0.to_bits() | sign) as f32)
+        }
+
+        /// One-pass `powf` kernel valid in any MXCSR rounding mode (D-10.78).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: the CPU must support FMA and the OS must save AVX state.
+        // TIER(pow::pow): one-pass f64 powf entry routing normal non-exact pairs to pow_eval_body
+        $(#[$a])* $(#[$i])*
+        $vis fn $entry(x: f32, y: f32) -> Option<f32> {
+            let (xb, yb) = (x.to_bits(), y.to_bits());
+            let ya = yb & 0x7fff_ffff;
+            if xb.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000
+                || (yb << 15) == 0
+                || (xb & 0x7f_ffff) == 0
+            {
+                return pow_onepass_edge(x, y);
+            }
+            Some(pow_eval_body(xb, yb, ya)? as f32)
+        }
+    };
+}
+
+pow_onepass_impl!(; #[inline(always)]; pow_ma, pow_ms, pub(super) pow_onepass);
+
+/// FMA build of the `float` `powf` one-pass kernel (D-10.25, D-10.78): VEX/FMA polynomial and
+/// exact `m·row[0] − 1` reduction, sound in every MXCSR rounding mode and under DAZ/FTZ.
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub mod fused {
+    use super::{
+        f32_mag_to_f64, E1, E2, E3, E4, EXP2_BITS, INV_LN2, P2_2, P2_3, P2_4, P2_5, P2_6, P2_7, POW2_LOG_TAB,
+        POW_ONEPASS_DELTA, POW_Y0_MAX, POW_Y0_MIN, SHIFT,
+    };
+    // ARCH(x86_64): scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
     }
-    Some(pow_eval_body(xb, yb, ya)? as f32)
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ms(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    pow_onepass_impl!(#[target_feature(enable = "fma")]; #[inline]; ma, ms, pub pow_onepass_any);
 }
 
 /// `powf`'s fast path: x, y finite and nonzero, x > 0 or y an integer (the sign from its parity).

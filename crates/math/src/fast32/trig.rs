@@ -308,6 +308,59 @@ fn round_dir(y: f64, delta: u64) -> Option<f32> {
     Some(y as f32)
 }
 
+/// Exact Taylor coefficients of `sin r` and `cos r − 1` for MXCSR-free one-pass reduction
+/// (`|r| <= π/64` in any rounding direction: `sin` truncation `< 2u`, `cos` `< 8u`).
+const S3_T: f64 = -1.0 / 6.0;
+const S5_T: f64 = 1.0 / 120.0;
+const S7_T: f64 = -1.0 / 5040.0;
+const K2_T: f64 = -0.5;
+const K4_T: f64 = 1.0 / 24.0;
+const K6_T: f64 = -1.0 / 720.0;
+/// One-pass margin for `|y| >= 2^-10` in any rounding mode (`<= 6656u`; margin `16384` > 2.4x).
+const TRIG_ONEPASS_DELTA: u64 = 16_384;
+
+/// `sin(nπ/64 + r)` valid for `|r| <= π/64` in any MXCSR rounding mode (SSE2).
+#[inline(always)]
+fn sin_at_any(n: usize, r: f64) -> f64 {
+    let z = r * r;
+    let sr = r + (r * z) * (S3_T + z * (S5_T + z * S7_T));
+    let cm = z * (K2_T + z * (K4_T + z * K6_T));
+    let s = SIN_TAB[n];
+    s + (s * cm + SIN_TAB[n + 32] * sr)
+}
+
+/// MXCSR-free margin test and hardware `cvtsd2ss`: refuses `|y| < 2^-10`, `|y| >= 1`, or values
+/// within [`TRIG_ONEPASS_DELTA`] double-ulps of any `float` or midpoint.
+// TIER(trig::sin/cos): MXCSR-free rounding margin gate for f32 sinf/cosf one-pass paths.
+#[inline(always)]
+fn round_onepass(y: f64) -> Option<f32> {
+    const LO: u64 = 0x3f50_0000_0000_0000; // 2^-10
+    const HI: u64 = 0x3ff0_0000_0000_0000; // 1.0
+    let a = y.to_bits() & !(1 << 63);
+    if a.wrapping_sub(LO) >= HI - LO
+        || (a.wrapping_add(TRIG_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * TRIG_ONEPASS_DELTA
+    {
+        return None;
+    }
+    Some(y as f32)
+}
+
+/// MXCSR-free one-pass `sinf` in the caller's rounding direction with inline `widen`, or `None`.
+// TIER(trig::sin): MXCSR-free one-pass f32 sin kernel; cbench_libm sinf
+#[inline(always)]
+pub fn sin_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+    let (n, r) = if in_fast_range(x) { reduce_fast(widen(x))? } else { reduce_large(x.to_bits())? };
+    round_onepass(sin_at_any(n, r))
+}
+
+/// MXCSR-free one-pass `cosf` in the caller's rounding direction with inline `widen`, or `None`.
+// TIER(trig::cos): MXCSR-free one-pass f32 cos kernel; cbench_libm cosf
+#[inline(always)]
+pub fn cos_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+    let (n, r) = if in_fast_range(x) { reduce_fast(widen(x))? } else { reduce_large(x.to_bits())? };
+    round_onepass(sin_at_any((n + 32) & 127, r))
+}
+
 /// `sinf` in the caller's directed rounding direction (`UP`: upward; else downward or toward zero)
 /// with the `double` operand from `widen`, or `None` when the margin test declines.
 #[inline(always)]
@@ -355,8 +408,8 @@ pub fn sincos(x: f32, mode: Rounding) -> ((f32, f32), Status) {
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        in_fast_range, reduce_large, round, round_dir, t, Rounding, INV_PI64, K2, K4, K6, S3, S5, SHIFT, SIN_TAB,
-        TAN_DIR_DELTA, TRIG_DIR_DELTA, TRIG_R_MIN,
+        in_fast_range, reduce_large, round, round_dir, round_onepass, t, Rounding, INV_PI64, K2, K2_T, K4, K4_T, K6,
+        K6_T, S3, S3_T, S5, S5_T, S7_T, SHIFT, SIN_TAB, TAN_DIR_DELTA, TRIG_DIR_DELTA, TRIG_R_MIN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
@@ -435,6 +488,42 @@ pub mod fused {
     /// # Safety
     ///
     /// The CPU must support FMA and the OS must save the AVX state.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn sin_at_any_fma(n: usize, r: f64) -> f64 {
+        let z = r * r;
+        let sr = ma(r * z, ma(z, ma(z, S7_T, S5_T), S3_T), r);
+        let cm = z * ma(z, ma(z, K6_T, K4_T), K2_T);
+        let s = SIN_TAB[n];
+        ma(s, cm, ma(SIN_TAB[n + 32], sr, s))
+    }
+
+    /// FMA build of [`super::sin_onepass_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    // TIER(trig::sin): FMA MXCSR-free one-pass f32 sin kernel; cbench_libm sinf
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn sin_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        round_onepass(sin_at_any_fma(n, r))
+    }
+
+    /// FMA build of [`super::cos_onepass_widen`].
+    ///
+    /// # Safety
+    ///
+    /// The CPU must support FMA and the OS must save the AVX state.
+    // TIER(trig::cos): FMA MXCSR-free one-pass f32 cos kernel; cbench_libm cosf
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub fn cos_onepass_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+        let (n, r) = if in_fast_range(x) { reduce_fma(widen(x))? } else { reduce_large(x.to_bits())? };
+        round_onepass(sin_at_any_fma((n + 32) & 127, r))
+    }
+
     #[target_feature(enable = "fma")]
     #[inline]
     pub fn sin_nearest_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {

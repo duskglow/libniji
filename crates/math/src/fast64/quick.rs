@@ -799,7 +799,8 @@ pub fn exp2_quick(x: f64) -> Option<f64> {
 }
 
 /// Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`,
-/// degree-6 Taylor `p ≈ 2^s − 1` with `LN2H` folded into `pa`, and `yl = $ma(th, p, tl)`.
+/// parallel `head = th·s·(LN2H + s·E2_2) + tl` and `tail = (E2_3 + s·E2_4) + s²·(E2_5 + s·E2_6)`
+/// combined as `yl = (th·s·s²)·tail + head` (bound `<= 2.33·2^-60·th` vs `RHO_EXP2_Q`).
 $(#[$a])*
 $(#[$i])*
 fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
@@ -807,15 +808,16 @@ fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
     let kd = tt - SHIFT;
     let kb = tt.to_bits().wrapping_sub(KBIAS);
     let s = $ma(kd, -1.0 / 128.0, x);
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
     let s2 = s * s;
-    let s4 = s2 * s2;
+    let ths = th * s;
     let pa = $ma(s, E2_2, LN2H);
     let pb = $ma(s, E2_4, E2_3);
     let pc = $ma(s, E2_6, E2_5);
-    let p = s * $ma(s4, pc, $ma(s2, pb, pa));
-    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
-    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let yl = $ma(th, p, tl);
+    let head = $ma(ths, pa, tl);
+    let tail = $ma(s2, pc, pb);
+    let yl = $ma(ths * s2, tail, head);
     (th, yl, f64::from_bits((kb >> 7) << 52))
 }
 

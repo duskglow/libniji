@@ -59,8 +59,14 @@ pub use hyperbolic::{acosh_nearest_sqrt, asinh_nearest_sqrt};
 pub use inv_trig::{acos_onepass_any, asin_onepass_any, atan2, atan2_onepass_any, atan_onepass_any, eval_atan2};
 // ARCH(x86_64): runtime FMA dispatch (D-10.25)
 #[cfg(target_arch = "x86_64")]
+pub use exp_log::fused as exp_log_fused;
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
 pub use trig::fused as trig_fused;
-pub use trig::{cos_directed_widen, cos_nearest_widen, sin_directed_widen, sin_nearest_widen, sincos, sincos_nearest_widen, tan_directed_widen, tan_nearest_widen};
+pub use trig::{
+    cos_directed_widen, cos_nearest_widen, cos_onepass_widen, sin_directed_widen, sin_nearest_widen,
+    sin_onepass_widen, sincos, sincos_nearest_widen, tan_directed_widen, tan_nearest_widen,
+};
 
 /// The functions with a fast path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

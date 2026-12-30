@@ -98,7 +98,11 @@ const R26: f64 = f64::from_bits(0x3e50_0000_0000_0000);
 /// the `bounds` test).
 #[doc(hidden)] // public for the boundary's tests only
 pub const RHO: f64 = f64::from_bits(0x3c1c_0000_0000_0000);
+#[cfg(test)]
 pub(crate) const C_Q: f64 = f64::from_bits(0x3ff0_2100_0000_0000);
+/// Two-sided rounding-test half-width directly on unnormalized `(ah, lo)` (`1.125·2^-61`, > 1.3x
+/// margin over the `<= 0.84·2^-61` combined evaluation and inner `lo ± e` rounding error).
+const RHO_Q_T: f64 = f64::from_bits(0x3c22_0000_0000_0000);
 /// Directed rounding relative bounds for `sin`/`cos` (`2^-60`) and `tan` (`2^-59`): exact powers
 /// of two so `yh * RHO_DIR` is exact in every rounding mode, covering doubled roundings, Fast2Sum
 /// and TwoSum directed errors, and the SSE2 mask-split product.
@@ -210,10 +214,11 @@ pub(super) fn series(rh: f64, rl: f64) -> [f64; 4] {
     [rh, crh, $ma(rl, crh, rl) + s, $ma(-rh, rl, c4)]
 }
 
-/// `sin(i·π/64 + r)` from [`series`] as `(yh, yl, sh)` (`sh` the table sine; module doc).
+/// Unnormalized `sin(i·π/64 + r)` as `(ah, lo, sh)` (`|lo| <= 2^-10.66·|ah|`; skips the closing
+/// `Fast2Sum` when the caller runs [`decide_raw`] directly).
 $(#[$a])*
 $(#[$i])*
-pub(super) fn assemble(i: usize, [rh, crh, sr, cr]: [f64; 4]) -> (f64, f64, f64) {
+fn assemble_raw(i: usize, [rh, crh, sr, cr]: [f64; 4]) -> (f64, f64, f64) {
     let e = t::SIN_K_PI64[i & 127];
     let (sh, sl) = (f64::from_bits(e[0]), f64::from_bits(e[1]));
     let e = t::SIN_K_PI64[(i + 32) & 127];
@@ -223,34 +228,47 @@ pub(super) fn assemble(i: usize, [rh, crh, sr, cr]: [f64; 4]) -> (f64, f64, f64)
     let al = (sh - ah) + p.hi;
     let q = sh * crh;
     let lo1 = $ma(ch, sr, $ma(sh, cr, $ma(cl, rh, sl)));
-    let lo = q + ((al + p.lo) + lo1);
+    let lo = (q + lo1) + (al + p.lo);
+    (ah, lo, sh)
+}
+
+/// `sin(i·π/64 + r)` from [`series`] as `(yh, yl, sh)` (`sh` the table sine; module doc).
+$(#[$a])*
+$(#[$i])*
+pub(super) fn assemble(i: usize, p: [f64; 4]) -> (f64, f64, f64) {
+    let (ah, lo, sh) = assemble_raw(i, p);
     let yh = ah + lo;
     (yh, (ah - yh) + lo, sh)
 }
 
-/// The rounding test of one assembly: `yh` when it is the correctly rounded value, else `None`.
+/// Two-sided rounding test directly on unnormalized `(ah, lo)`: skips `Fast2Sum(ah, lo)` and
+/// `yl·C_Q` on `sin`, `cos`, and `sincos`.
 #[inline(always)]
-fn decide((yh, yl, sh): (f64, f64, f64), rh: f64) -> Option<f64> {
-    let w = yl * C_Q;
-    if yh + w == yh && w != 0.0 && (sh != 0.0 || crate::dd::abs(rh) >= R26) { Some(yh) } else { None }
+fn decide_raw((ah, lo, sh): (f64, f64, f64), rh: f64) -> Option<f64> {
+    if sh == 0.0 && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    let e = ah * RHO_Q_T;
+    let rlo = ah + (lo - e);
+    if rlo == ah + (lo + e) { Some(rlo) } else { None }
 }
 
 /// The quick `sin x` (round to nearest) or `None` (module doc).
 $(#[$a])*
 $(#[$i])*
-// TIER(trig::sin_nearest): Tier-1 quick sin with Ziv rounding test (D-10.51).
+// TIER(trig::sin_nearest): Tier-1 quick sin with direct two-sided rounding test (D-10.51).
 pub fn sin_quick(x: f64) -> Option<f64> {
     let (n, rh, rl) = reduce(x)?;
-    decide(assemble(n, series(rh, rl)), rh)
+    decide_raw(assemble_raw(n, series(rh, rl)), rh)
 }
 
 /// The quick `cos x` (round to nearest) or `None` (module doc).
 $(#[$a])*
 $(#[$i])*
-// TIER(trig::cos_nearest): Tier-1 quick cos with Ziv rounding test (D-10.51).
+// TIER(trig::cos_nearest): Tier-1 quick cos with direct two-sided rounding test (D-10.51).
 pub fn cos_quick(x: f64) -> Option<f64> {
     let (n, rh, rl) = reduce(x)?;
-    decide(assemble(n + 32, series(rh, rl)), rh)
+    decide_raw(assemble_raw(n + 32, series(rh, rl)), rh)
 }
 
 /// The quick `tan x` (round to nearest) or `None` (module doc): both assemblies, one division.
@@ -278,7 +296,7 @@ $(#[$i])*
 pub fn sincos_quick(x: f64) -> Option<(f64, f64)> {
     let (n, rh, rl) = reduce(x)?;
     let p = series(rh, rl);
-    Some((decide(assemble(n, p), rh)?, decide(assemble(n + 32, p), rh)?))
+    Some((decide_raw(assemble_raw(n, p), rh)?, decide_raw(assemble_raw(n + 32, p), rh)?))
 }
 
 /// Unrounded `((sin x hi, lo), (cos x hi, lo))` within [`RHO`] relative for `cexp`'s quick tier.
@@ -500,7 +518,10 @@ fn prod_dir(a: f64, b: f64) -> crate::dd::Dd {
 
 /// The quick phase, SSE2 build (Dekker's exact product).
 pub mod plain {
-    use super::{payne_hanek_bits, prod_dir, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR, RHO_DIR_TAN, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
+    use super::{
+        payne_hanek_bits, prod_dir, t, ABS, C4, C6, C8, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL,
+        R26, RHO_DIR, RHO_DIR_TAN, RHO_Q_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
+    };
     use super::ma;
     use crate::dd::two_prod;
 
@@ -512,7 +533,10 @@ pub mod plain {
 // ARCH(x86_64): the run-time FMA build; FMA is base ISA on aarch64, so one build there
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
-    use super::{payne_hanek_bits, t, ABS, C4, C6, C8, C_Q, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR, RHO_DIR_TAN, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN};
+    use super::{
+        payne_hanek_bits, t, ABS, C4, C6, C8, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR,
+        RHO_DIR_TAN, RHO_Q_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
+    };
     use crate::dd::two_prod_fma;
     // ARCH(x86_64): the scalar FMA intrinsic
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_set_sd};

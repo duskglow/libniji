@@ -296,12 +296,12 @@ fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64) {
     (p, (ph - p) + lo)
 }
 
-/// `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-74·|w|` (SSE2 build).
+/// `r / ln 2` as `(w, pl, tl_wl)` with `tl_wl = tl` (SSE2 folds `k1` into `k26l`).
 #[inline(always)]
-fn mul_inv_ln2(r: f64) -> (f64, f64) {
+fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
     let rh = f64::from_bits(r.to_bits() & !LOW27);
     let w = rh * INV_LN2[2];
-    (w, rh * INV_LN2[3] + (r - rh) * INV_LN2[0])
+    (w, rh * INV_LN2[3] + (r - rh) * INV_LN2[0], tl)
 }
 
 // The kernel in two builds (D-10.25, D-10.50): `$ma` is `a·b + c` (two roundings, or one FMA),
@@ -495,8 +495,9 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
     let ef = f64::from(i32::try_from(e).unwrap_or(0));
     let th = ef + f64::from_bits(row[2]);
     let tl = f64::from_bits(row[3]);
-    let (w, wl) = $ml2(r);
+    let (w, pl, tl_wl) = $ml2(r, tl);
     let r2 = r * r;
+    let r3 = r2 * r;
     let r4 = r2 * r2;
     let p01 = $ma(r, L2_4, L2_3);
     let p23 = $ma(r, L2_6, L2_5);
@@ -506,7 +507,9 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
     let q2 = $ma(r4, qb, qa);
     let sh = th + w;
     let sl = (th - sh) + w;
-    let lo = $ma(r2, L2_2, $ma(r2 * r, q2, (sl + wl) + tl));
+    let b_lo = $ma(r2, L2_2, tl_wl) + pl;
+    let c_lo = $ma(r3, q2, b_lo);
+    let lo = sl + c_lo;
     let err = sh * RHO_LOG2_T;
     let rlo = sh + (lo - err);
     if rlo == sh + (lo + err) {
@@ -721,13 +724,13 @@ pub mod fused {
         (h, (p - h) + lo)
     }
 
-    /// `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-103·|w|` (2MultFMA).
+    /// `r / ln 2` with `tl_wl = fma(r, k1, tl)` computed in parallel with `w` and `pl` (2MultFMA).
     #[target_feature(enable = "fma")]
     #[inline]
-    fn mul_inv_ln2(r: f64) -> (f64, f64) {
+    fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
         let w = r * INV_LN2[0];
         let pl = _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(r), _mm_set_sd(INV_LN2[0]), _mm_set_sd(w)));
-        (w, ma(r, INV_LN2[1], pl))
+        (w, pl, ma(r, INV_LN2[1], tl))
     }
 
     /// Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
