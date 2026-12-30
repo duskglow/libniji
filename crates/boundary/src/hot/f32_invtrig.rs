@@ -18,3 +18,10 @@ pub(crate) fn asinf_onepass(x: f32) -> Option<f32> {
 pub(crate) fn acosf_onepass(x: f32) -> Option<f32> {
     niji_math::fast32::acos_onepass_any(x, sqrtsd)
 }
+
+/// `hypotf`'s MXCSR-free one-pass fast path with its square root issued inline by [`sqrtsd`].
+// TIER(niji_math::pow::hypot): inline sqrtsd one-pass f32 hypot fast path; cbench_libm hypotf
+#[inline(always)]
+pub(crate) fn hypotf_onepass(x: f32, y: f32) -> Option<f32> {
+    niji_math::fast32::hypot_onepass_any(x, y, sqrtsd)
+}

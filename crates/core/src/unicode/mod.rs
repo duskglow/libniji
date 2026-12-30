@@ -74,21 +74,51 @@ fn apply(c: u32, delta: i32) -> u32 {
     c.checked_add_signed(delta).unwrap_or(c)
 }
 
+/// Latin-1 simple uppercase table (`U+0000..=U+00FF`): branchless single-load mapping.
+#[allow(clippy::indexing_slicing, reason = "loop index i is bounded by 0..256 matching table length")]
+const LATIN1_UPPER: [u16; 256] = {
+    let mut t = [0u16; 256];
+    let mut i = 0usize;
+    let mut c = 0u16;
+    while i < 256 {
+        t[i] = if matches!(c, 0x61..=0x7A | 0xE0..=0xF6 | 0xF8..=0xFE) {
+            c.wrapping_sub(32)
+        } else if c == 0xB5 {
+            0x039C
+        } else if c == 0xFF {
+            0x0178
+        } else {
+            c
+        };
+        i = i.wrapping_add(1);
+        c = c.wrapping_add(1);
+    }
+    t
+};
+
+/// Latin-1 simple lowercase table (`U+0000..=U+00FF`): branchless single-load mapping.
+#[allow(clippy::indexing_slicing, reason = "loop index i is bounded by 0..256 matching table length")]
+const LATIN1_LOWER: [u8; 256] = {
+    let mut t = [0u8; 256];
+    let mut i = 0usize;
+    let mut c = 0u8;
+    while i < 256 {
+        t[i] = if matches!(c, b'A'..=b'Z' | 0xC0..=0xD6 | 0xD8..=0xDE) {
+            c.wrapping_add(32)
+        } else {
+            c
+        };
+        i = i.wrapping_add(1);
+        c = c.wrapping_add(1);
+    }
+    t
+};
+
 /// The simple (one-to-one) uppercase mapping.
 #[inline]
 pub fn to_upper(c: u32) -> u32 {
-    if c < 0x100 {
-        if c.wrapping_sub(0xE0) < 31 && c != 0xF7 {
-            return c.wrapping_sub(32);
-        }
-        if c.wrapping_sub(u32::from(b'a')) < 26 {
-            return c.wrapping_sub(32);
-        }
-        return match c {
-            0xB5 => 0x039C,
-            0xFF => 0x0178,
-            _ => c,
-        };
+    if let Some(&v) = LATIN1_UPPER.get(usize::try_from(c).unwrap_or(usize::MAX)) {
+        return u32::from(v);
     }
     to_upper_non_latin1(c)
 }
@@ -101,11 +131,8 @@ fn to_upper_non_latin1(c: u32) -> u32 {
 /// The simple lowercase mapping.
 #[inline]
 pub fn to_lower(c: u32) -> u32 {
-    if c < 0x100 {
-        if (c.wrapping_sub(0xC0) < 31 && c != 0xD7) || c.wrapping_sub(u32::from(b'A')) < 26 {
-            return c.wrapping_add(32);
-        }
-        return c;
+    if let Some(&v) = LATIN1_LOWER.get(usize::try_from(c).unwrap_or(usize::MAX)) {
+        return u32::from(v);
     }
     to_lower_non_latin1(c)
 }

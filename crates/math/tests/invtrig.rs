@@ -518,3 +518,87 @@ fn asin_acos_r32_bin_boundaries_match_accurate_in_both_builds() {
     }
     selftest::set_math_fma(false);
 }
+
+#[test]
+fn asin_acos_q5_and_atan_gt1_match_accurate_in_both_builds() {
+    // Clauses: s10_3_c_0 (D-10.13). Verifies the direct Q5 polynomial (signed |x| <= 0.5 and
+    // half-angle |x| > 0.5) and the 1-div atan_gt1_eval path (|x| > 1) against the accurate
+    // paths in both SSE2 and FMA builds.
+    let mut rng = Rng(0xa5a5_1234_9e37_79b9);
+    let mut asin_xs = vec![
+        -0.5,
+        0.5,
+        -f64::from_bits(0x3fdf_ffff_ffff_ffff),
+        f64::from_bits(0x3fdf_ffff_ffff_ffff),
+        -f64::from_bits(0x3fe0_0000_0000_0001),
+        f64::from_bits(0x3fe0_0000_0000_0001),
+        -0.499,
+        0.499,
+        -0.501,
+        0.501,
+        -0.999_999,
+        0.999_999,
+    ];
+    for _ in 0..4000 {
+        let u = (rng.next() >> 11) as f64 * 2f64.powi(-53);
+        let x = -1.0 + 2.0 * u;
+        if x.abs() < 1.0 && x.abs() >= 2f64.powi(-60) {
+            asin_xs.push(x);
+        }
+    }
+    let mut atan_xs = vec![
+        1.000_000_1,
+        -1.000_000_1,
+        1.007_812_5,
+        1.5,
+        -1.5,
+        10.0,
+        -10.0,
+        64.0,
+        127.9,
+        128.0,
+        128.1,
+        1000.0,
+        -1e15,
+        2f64.powi(58),
+    ];
+    for _ in 0..4000 {
+        let x = rng.mag(0, 10);
+        if x.abs() > 1.0 {
+            atan_xs.push(x);
+        }
+    }
+    let (mut as_hit, mut ac_hit, mut at_hit) = (0usize, 0usize, 0usize);
+    for &x in &asin_xs {
+        let (ws, wc) = (accurate1("asin", x), accurate1("acos", x));
+        if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
+            as_hit += 1;
+            assert_eq!(v.to_bits(), ws.to_bits(), "asin_quick_only({x:e} = {:#x})", x.to_bits());
+        }
+        if let Some(v) = invtrig::acos_quick_only(x, f64::sqrt) {
+            ac_hit += 1;
+            assert_eq!(v.to_bits(), wc.to_bits(), "acos_quick_only({x:e} = {:#x})", x.to_bits());
+        }
+    }
+    for &x in &atan_xs {
+        let wt = accurate1("atan", x);
+        if let Some(v) = invtrig::atan_nearest(x) {
+            at_hit += 1;
+            assert_eq!(v.to_bits(), wt.to_bits(), "atan_nearest({x:e} = {:#x})", x.to_bits());
+        }
+    }
+    assert!(as_hit * 100 > asin_xs.len() * 98, "asin_quick_only hit {as_hit}/{}", asin_xs.len());
+    assert!(ac_hit * 100 > asin_xs.len() * 98, "acos_quick_only hit {ac_hit}/{}", asin_xs.len());
+    assert!(at_hit * 100 > atan_xs.len() * 99, "atan_nearest gt1 hit {at_hit}/{}", atan_xs.len());
+    for fma in builds() {
+        selftest::set_math_fma(fma);
+        for &x in asin_xs.iter().step_by(4) {
+            assert_eq!(m::asin(x).to_bits(), accurate1("asin", x).to_bits(), "asin({x:e}) fma={fma}");
+            assert_eq!(m::acos(x).to_bits(), accurate1("acos", x).to_bits(), "acos({x:e}) fma={fma}");
+        }
+        for &x in atan_xs.iter().step_by(4) {
+            assert_eq!(m::atan(x).to_bits(), accurate1("atan", x).to_bits(), "atan({x:e}) fma={fma}");
+        }
+    }
+    selftest::set_math_fma(false);
+}

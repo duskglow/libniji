@@ -1153,3 +1153,98 @@ pub(super) fn exhaustive_oracle_by(f: Fast, name: &str, est: impl Fn(f32) -> cra
     let taken = exhaustive_by(|xs| agree_oracle(f, &get, &est, xs.iter().copied(), &tally));
     std::println!("{name} fast path taken {taken} of {} calls; oracle: {}", 4u64 << 32, tally.summary());
 }
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies MXCSR-free `sin_onepass_widen` and `cos_onepass_widen`
+/// across `[-100, 100]`, large Payne-Hanek inputs, and special values against accurate trig.
+#[test]
+fn sinf_cosf_onepass_matches_accurate() {
+    let mut s_hit = 0usize;
+    let mut c_hit = 0usize;
+    let n = 4000usize;
+    for i in 0..n {
+        let x = -100.0f32 + 200.0f32 * (i as f32) / (n as f32);
+        if let Some(v) = sin_onepass_widen(x, f64::from) {
+            s_hit += 1;
+            let want = crate::trig::sin(x, Rounding::Nearest).0;
+            assert_eq!(v.to_bits(), want.to_bits(), "sin_onepass({x:e} = {:#x})", x.to_bits());
+        }
+        if let Some(v) = cos_onepass_widen(x, f64::from) {
+            c_hit += 1;
+            let want = crate::trig::cos(x, Rounding::Nearest).0;
+            assert_eq!(v.to_bits(), want.to_bits(), "cos_onepass({x:e} = {:#x})", x.to_bits());
+        }
+    }
+    assert!(s_hit * 100 > n * 98, "sin_onepass hit only {s_hit}/{n}");
+    assert!(c_hit * 100 > n * 98, "cos_onepass hit only {c_hit}/{n}");
+    for x in [0.0f32, -0.0, f32::from_bits(1), 2f32.powi(-27), f32::INFINITY, f32::NAN] {
+        assert_eq!(sin_onepass_widen(x, f64::from), None, "sin_onepass edge {x:e}");
+        assert_eq!(cos_onepass_widen(x, f64::from), None, "cos_onepass edge {x:e}");
+    }
+}
+
+/// Clauses: s10_3_c_0 (D-10.13, D-10.78). Verifies `pow_onepass_any` across normal pairs in
+/// `[0.01, 10] x [-10, 10]` and edge cases against accurate `pow`.
+#[test]
+fn pow_onepass_matches_accurate_in_normal_domain() {
+    let mut s = 0x517c_c1b7_2722_0a95u64;
+    let mut hits = 0usize;
+    let n = 2000usize;
+    for _ in 0..n {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        let u1 = ((s >> 40) as f32) / ((1u32 << 24) as f32);
+        let u2 = (((s >> 16) & 0xff_ffff) as f32) / ((1u32 << 24) as f32);
+        let x = 0.01f32 + 9.99f32 * u1;
+        let y = -10.0f32 + 20.0f32 * u2;
+        if let Some(v) = pow_onepass_any(x, y) {
+            hits += 1;
+            let want = crate::pow::pow(x, y, Rounding::Nearest).0;
+            assert_eq!(v.to_bits(), want.to_bits(), "pow_onepass({x:e}, {y:e})");
+        }
+    }
+    assert!(hits * 100 > n * 98, "pow_onepass hit only {hits}/{n}");
+}
+
+/// Clauses: s10_0_f_0, s10_3_c_0. MXCSR-free `hypot_onepass_any` matches `pow::hypot` on normal
+/// finite operands, preserves exact Pythagorean triples, and declines midpoints, overflow, zeros,
+/// subnormals, infinities, and NaNs.
+#[test]
+fn hypotf_onepass_matches_accurate_and_declines_edges() {
+    for &(x, y, want) in &[(3.0f32, 4.0f32, 5.0f32), (-5.0, 12.0, 13.0), (8.0, -15.0, 17.0)] {
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt).map(f32::to_bits), Some(want.to_bits()));
+    }
+    for &(xb, yb) in &[
+        (0x3f80_0072u32, 0x39b5_0544u32),
+        (0x3f80_0083, 0x39b5_0550),
+        (0x3f80_01fe, 0x39b5_065c),
+        (0x3f80_0261, 0x39b5_06a2),
+    ] {
+        let (x, y) = (f32::from_bits(xb), f32::from_bits(yb));
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt), None, "midpoint ({xb:#x}, {yb:#x}) must decline");
+    }
+    for &(x, y) in &[
+        (0.0f32, 1.0f32),
+        (f32::from_bits(1), 1.0),
+        (f32::MAX, f32::MAX),
+        (f32::INFINITY, 1.0),
+        (f32::NAN, 1.0),
+    ] {
+        assert_eq!(hypot_onepass_any(x, y, f64::sqrt), None, "edge ({x:e}, {y:e}) must decline");
+    }
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    let mut hits = 0u32;
+    for _ in 0..2000u32 {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        let a = f32::from_bits(0x3f00_0000u32.wrapping_add((s & 0x0fff_ffff) as u32));
+        let b = f32::from_bits(0x3f00_0000u32.wrapping_add(((s >> 32) & 0x0fff_ffff) as u32));
+        if let Some(got) = hypot_onepass_any(a, b, f64::sqrt) {
+            hits += 1;
+            let want = crate::pow::hypot(a, b, Rounding::Nearest).0;
+            assert_eq!(got.to_bits(), want.to_bits(), "hypot_onepass_any({a:e}, {b:e})");
+        }
+    }
+    assert!(hits > 1990, "hypot_onepass_any answered only {hits} of 2000");
+}

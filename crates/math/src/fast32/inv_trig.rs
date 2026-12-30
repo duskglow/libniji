@@ -451,3 +451,27 @@ pub fn atan2_onepass_any(y: f32, x: f32) -> Option<f32> {
     }
     onepass_finish(if by >> 31 != 0 { -t } else { t })
 }
+
+/// MXCSR-free one-pass `hypotf` on a caller-supplied hardware `f64` square root: gates normal
+/// finite operands on their bits before any FP op (immune to DAZ and sNaN), widens via
+/// [`onepass_abs`] (no `cvtss2sd` partial-reg merge), and declines overflowing or exact-midpoint
+/// double roots. Exact Pythagorean roots raise zero flags; inexact in-range roots raise
+/// `FE_INEXACT` alone; all outputs exceed `FLT_MIN` (immune to FTZ).
+// TIER(pow::hypot): MXCSR-free f64 sqrtsd one-pass f32 hypot kernel; cbench_libm hypotf
+#[inline(always)]
+pub fn hypot_onepass_any(x: f32, y: f32, sqrt: impl Fn(f64) -> f64) -> Option<f32> {
+    const MAX_BITS: u64 = 0x47ef_ffff_e000_0000;
+    let xa = x.to_bits() & 0x7fff_ffff;
+    let ya = y.to_bits() & 0x7fff_ffff;
+    if xa.wrapping_sub(0x0080_0000) >= 0x7f00_0000 || ya.wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
+        return None;
+    }
+    let a = onepass_abs(xa);
+    let b = onepass_abs(ya);
+    let r = sqrt(a * a + b * b);
+    let rb = r.to_bits();
+    if rb > MAX_BITS || (rb & 0x1fff_ffff) == 0x1000_0000 {
+        return None;
+    }
+    Some(r as f32)
+}

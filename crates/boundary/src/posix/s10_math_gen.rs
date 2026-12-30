@@ -1229,7 +1229,7 @@ pub extern "C" fn cos(x: f64) -> f64 {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn cosf(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cosf_nearest, crate::hot::cosf_directed, math::real::Real::cos)
+    mret::elem32_onepass(x, crate::hot::cosf_onepass, math::real::Real::cos)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1239,7 +1239,7 @@ pub extern "C" fn niji_cosf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn cosf32(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::cosf_nearest, crate::hot::cosf_directed, math::real::Real::cos)
+    mret::elem32_onepass(x, crate::hot::cosf_onepass, math::real::Real::cos)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3313,7 +3313,7 @@ pub extern "C" fn hypot(x: f64, y: f64) -> f64 {
 
 export! { libm "GLIBC_2.35";
 pub extern "C" fn hypotf(x: f32, y: f32) -> f32 {
-    mret::hypot(x, y)
+    mret::elem2_32_onepass(x, y, crate::hot::hypotf_onepass, |(x, y), m| math::pow::hypot(x, y, m))
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3323,7 +3323,7 @@ pub extern "C" fn niji_hypotf128_bits(x: F128Bits, y: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn hypotf32(x: f32, y: f32) -> f32 {
-    mret::hypot(x, y)
+    mret::elem2_32_onepass(x, y, crate::hot::hypotf_onepass, |(x, y), m| math::pow::hypot(x, y, m))
 }}
 
 export! { libm "GLIBC_2.27";
@@ -4393,7 +4393,7 @@ pub extern "C" fn pow(x: f64, y: f64) -> f64 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf(x: f32, y: f32) -> f32 {
-    mret::elem2_32_onepass(x, y, math::fast32::pow_onepass_any, |(x, y), m| math::real::Real::pow(x, y, m))
+    mret::elem2_32_onepass(x, y, crate::hot::powf_onepass, |(x, y), m| math::real::Real::pow(x, y, m))
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4403,7 +4403,7 @@ pub extern "C" fn niji_powf128_bits(x: F128Bits, y: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn powf32(x: f32, y: f32) -> f32 {
-    mret::elem2_32_onepass(x, y, math::fast32::pow_onepass_any, |(x, y), m| math::real::Real::pow(x, y, m))
+    mret::elem2_32_onepass(x, y, crate::hot::powf_onepass, |(x, y), m| math::real::Real::pow(x, y, m))
 }}
 
 export! { libm "GLIBC_2.27";
@@ -4902,7 +4902,7 @@ pub extern "C" fn niji_sincosl_bits(x: LdBits, y: *mut LdBits, z: *mut LdBits) {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn sinf(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sinf_nearest, crate::hot::sinf_directed, math::real::Real::sin)
+    mret::elem32_onepass(x, crate::hot::sinf_onepass, math::real::Real::sin)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -4912,7 +4912,7 @@ pub extern "C" fn niji_sinf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn sinf32(x: f32) -> f32 {
-    mret::elem_fast_dir::<{ math::Status::HW_ANY.0 }, _, _>(x, crate::hot::sinf_nearest, crate::hot::sinf_directed, math::real::Real::sin)
+    mret::elem32_onepass(x, crate::hot::sinf_onepass, math::real::Real::sin)
 }}
 
 export! { libm "GLIBC_2.27";

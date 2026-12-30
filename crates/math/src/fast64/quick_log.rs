@@ -218,10 +218,11 @@ pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
 const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
 /// Two-sided rounding-test half-width directly on unnormalized `(sh, lo)` (`1.25·2^-64`).
 const RHO_LOG_T: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
-/// Two-sided rounding-test half-width for direct `log2_tiered` (`2^-59`): worst-case analytical
-/// error (including inner `lo ± err` rounding at `|r| ∈ [0.0065, 2^-7)`) is `<= 0.83·2^-59` in
-/// SSE2 (~1.2x margin) and `<= 0.62·2^-59` in FMA (~1.6x margin).
-const RHO_LOG2_T: f64 = f64::from_bits(0x3c40_0000_0000_0000);
+/// Two-sided rounding-test half-width for direct `log2_tiered` (`1.5·2^-59`): in bin 76
+/// (`c_j = 1`, `th = 0`, `r ∈ [0.00650, 2^-7)`), `|r²·L2_2| >= 2^-15` has `0.5 ulp = 2^-68`, and
+/// `b_lo`, `c_lo`, and inner `lo ± err` take 4 roundings at that scale in both SSE2 and FMA,
+/// giving a worst-case analytical `0.5 ulp` error `<= 1.02·2^-59·|sh|` (> 47% margin).
+const RHO_LOG2_T: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 /// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=9`: `log2(1 + r) = r/ln 2 + r²·L2_2 + r³·Q2(r)`.
 const L2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
 const L2_3: f64 = f64::from_bits(0x3fdec709dc3a03fd);
@@ -296,12 +297,12 @@ fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64) {
     (p, (ph - p) + lo)
 }
 
-/// `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-74·|w|` (SSE2 build).
+/// `r / ln 2` as `(w, pl, tl_wl)` with `tl_wl = tl` (SSE2 folds `k1` into `k26l`).
 #[inline(always)]
-fn mul_inv_ln2(r: f64) -> (f64, f64) {
+fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
     let rh = f64::from_bits(r.to_bits() & !LOW27);
     let w = rh * INV_LN2[2];
-    (w, rh * INV_LN2[3] + (r - rh) * INV_LN2[0])
+    (w, rh * INV_LN2[3] + (r - rh) * INV_LN2[0], tl)
 }
 
 // The kernel in two builds (D-10.25, D-10.50): `$ma` is `a·b + c` (two roundings, or one FMA),
@@ -470,10 +471,41 @@ pub fn log2_quick(x: f64) -> Option<f64> {
     if zh + zl * C == zh { Some(zh) } else { None }
 }
 
-/// `log2`'s in-place fast path (D-10.66): direct base-2 table `LOG2_Q128` (`ef + L2h` exact)
-/// and pre-scaled `r / ln 2 + r²·L2_2 + r³·Q2(r)`, testing unnormalized `(sh, lo)` directly with
-/// `RHO_LOG2_T` (`2^-59`, ~1.2x margin in SSE2 / ~1.6x in FMA) and avoiding any trailing
-/// double-double multiplication by `1/ln 2`.
+/// Direct unnormalized `(sh, lo)` parts for [`log2_tiered`] on positive normal non-power-of-2
+/// `x`: base-2 table `LOG2_Q128` (`ef + L2h` exact) plus `r / ln 2 + r²·L2_2 + r³·Q2(r)`.
+$(#[$tf])*
+$(#[$i])*
+fn log2_tiered_parts(x: f64) -> (f64, f64) {
+    let ix = x.to_bits();
+    let tmp = ix.wrapping_sub(OFF);
+    let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
+    let eb = tmp & (0xfff << 52);
+    let mb = ix.wrapping_sub(eb);
+    let row = &LOG2_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
+    let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let ef = f64::from(i32::try_from(e).unwrap_or(0));
+    let th = ef + f64::from_bits(row[2]);
+    let tl = f64::from_bits(row[3]);
+    let (w, pl, tl_wl) = $ml2(r, tl);
+    let r2 = r * r;
+    let r3 = r2 * r;
+    let r4 = r2 * r2;
+    let p01 = $ma(r, L2_4, L2_3);
+    let p23 = $ma(r, L2_6, L2_5);
+    let p45 = $ma(r, L2_8, L2_7);
+    let qa = $ma(r2, p23, p01);
+    let qb = $ma(r2, L2_9, p45);
+    let q2 = $ma(r4, qb, qa);
+    let sh = th + w;
+    let sl = (th - sh) + w;
+    let b_lo = $ma(r2, L2_2, tl_wl) + pl;
+    let c_lo = $ma(r3, q2, b_lo);
+    (sh, sl + c_lo)
+}
+
+/// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
+/// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
+/// any trailing double-double multiplication by `1/ln 2`.
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
@@ -486,27 +518,7 @@ pub fn log2_tiered(x: f64) -> Option<f64> {
     if ix << 12 == 0 {
         return Some(f64::from(i32::try_from(ix >> 52).unwrap_or(0) - 1023));
     }
-    let tmp = ix.wrapping_sub(OFF);
-    let e = i64::from_ne_bytes(tmp.to_ne_bytes()) >> 52;
-    let eb = tmp & (0xfff << 52);
-    let mb = ix.wrapping_sub(eb);
-    let row = &LOG2_Q128[usize::try_from((tmp >> 45) & 127).unwrap_or(0)];
-    let r = $red(f64::from_bits(mb), mb, f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let ef = f64::from(i32::try_from(e).unwrap_or(0));
-    let th = ef + f64::from_bits(row[2]);
-    let tl = f64::from_bits(row[3]);
-    let (w, wl) = $ml2(r);
-    let r2 = r * r;
-    let r4 = r2 * r2;
-    let p01 = $ma(r, L2_4, L2_3);
-    let p23 = $ma(r, L2_6, L2_5);
-    let p45 = $ma(r, L2_8, L2_7);
-    let qa = $ma(r2, p23, p01);
-    let qb = $ma(r2, L2_9, p45);
-    let q2 = $ma(r4, qb, qa);
-    let sh = th + w;
-    let sl = (th - sh) + w;
-    let lo = $ma(r2, L2_2, $ma(r2 * r, q2, (sl + wl) + tl));
+    let (sh, lo) = log2_tiered_parts(x);
     let err = sh * RHO_LOG2_T;
     let rlo = sh + (lo - err);
     if rlo == sh + (lo + err) {
@@ -721,13 +733,13 @@ pub mod fused {
         (h, (p - h) + lo)
     }
 
-    /// `r / ln 2` as an unnormalized pair `(w, wl)` within `2^-103·|w|` (2MultFMA).
+    /// `r / ln 2` with `tl_wl = fma(r, k1, tl)` computed in parallel with `w` and `pl` (2MultFMA).
     #[target_feature(enable = "fma")]
     #[inline]
-    fn mul_inv_ln2(r: f64) -> (f64, f64) {
+    fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
         let w = r * INV_LN2[0];
         let pl = _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(r), _mm_set_sd(INV_LN2[0]), _mm_set_sd(w)));
-        (w, ma(r, INV_LN2[1], pl))
+        (w, pl, ma(r, INV_LN2[1], tl))
     }
 
     /// Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.

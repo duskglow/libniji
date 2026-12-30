@@ -312,22 +312,23 @@ const RHO_FAM_T_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000); // 1.5·2^-61
 const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
 /// Two-sided rounding-test half-width for direct `exp2_tiered` (`3.0·2^-60` relative to `th`).
 ///
-/// Error budget of `th + RN(yl ± e)` vs exact `Y = 2^x / 2^m = (th + tl + δ_T)·2^s` (`|s| <= 2^-8`,
-/// `|tl| <= 2^-53`, `|δ_T| <= 2^-105·th`), in units of `2^-62·th`:
+/// Error budget of `th + RN(yl ± e)` for the parallel `head`/`tail` schedule (`ths = th·s`,
+/// `head = $ma(ths, pa, tl)`, `yl = $ma(ths·s², tail, head)`) vs exact `Y = (th + tl + δ_T)·2^s`
+/// (`|s| <= 2^-8`, `|tl| <= 2^-53`, `|δ_T| <= 2^-105·th`), in units of `2^-62·th`:
 /// - `s·LN2L` dropped: `<= 0.418`;
-/// - 3 roundings of `pa`, `s²·pb + pa`, `s⁴·pc + ...` in `[0.5, 1)` (`0.5 ulp = 2^-54`) scaled by
-///   `|s| <= 2^-8`: `<= 3.000`, plus higher-order roundings, `E2_2..E2_6` coeff errors and degree-6
-///   truncation: `< 0.005`;
-/// - `p = RN(s·poly)` (`|p| < 2^-8`, `0.5 ulp <= 2^-62`): `<= 1.000`;
+/// - `ths = RN(th·s)` rounding (`<= 2^-61·th`) scaled by `|pa| < 0.6941`: `<= 1.389`;
+/// - `pa = $ma(s, E2_2, LN2H)` rounding (`0.5 ulp = 2^-54`) scaled by `|s| <= 2^-8`: `<= 1.000`,
+///   plus `pb`/`pc`/`tail`/`ths·s²` roundings, coeff errors and degree-6 truncation: `< 0.010`;
 /// - dropped `tl·(2^s − 1)` (`|2^s − 1| < 0.002712`): `<= 1.389` (`j <= 67`), `<= 0.961` (`j >= 68`);
-/// - `yl = $ma(th, p, tl)` and inner `yl ± e`:
-///   - `j <= 67` (`|th·p|, |yl|, |yl ± e| < 2^-8`, `0.5 ulp <= 2^-62`): `2.000 + 1.000` (SSE2),
-///     `1.000 + 1.000` (FMA) -> total `<= 8.812 = 2.203·2^-60·th` (SSE2), `1.953·2^-60·th` (FMA);
-///   - `j >= 68` (`th >= 2^(68/128) ≈ 1.445`, `|th·p|, |yl|, |yl ± e| < 2^-7`, `0.5 ulp <= 2^-61 <=
-///     1.384·2^-62·th`): `2.768 + 1.384` (SSE2), `1.384 + 1.384` (FMA) -> total `<= 9.536 =
-///     2.384·2^-60·th` (SSE2), `2.038·2^-60·th` (FMA).
+/// - `head`, `yl`, and inner `yl ± e` (4 roundings SSE2: `ths·pa`, `+ tl`, `+ tail`, `yl ± e`;
+///   3 roundings FMA):
+///   - `j <= 67` (`|head|, |yl|, |yl ± e| < 2^-8`, `0.5 ulp <= 2^-62`): `4.000` (SSE2), `3.000`
+///     (FMA) -> total `<= 8.206 = 2.052·2^-60·th` (SSE2), `<= 7.206 = 1.802·2^-60·th` (FMA);
+///   - `j >= 68` (`th >= 2^(68/128) ≈ 1.445`, `0.5 ulp <= 2^-61 <= 1.384·2^-62·th`): `5.536`
+///     (SSE2), `4.152` (FMA) -> total `<= 9.314 = 2.329·2^-60·th` (SSE2), `<= 7.930 = 1.983·2^-60·th`
+///     (FMA).
 ///
-/// `3.0·2^-60` covers both builds (including `RN(th·RHO_EXP2_Q)`) with > 25% margin.
+/// `3.0·2^-60` covers both builds (including `RN(th·RHO_EXP2_Q)`) with > 28% margin.
 const RHO_EXP2_Q: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
 /// Direct Taylor coefficients `RN((ln 2)^k / k!)` for `k = 2..=6` (`exp2_tiered`).
@@ -799,7 +800,8 @@ pub fn exp2_quick(x: f64) -> Option<f64> {
 }
 
 /// Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`,
-/// degree-6 Taylor `p ≈ 2^s − 1` with `LN2H` folded into `pa`, and `yl = $ma(th, p, tl)`.
+/// parallel `head = th·s·(LN2H + s·E2_2) + tl` and `tail = (E2_3 + s·E2_4) + s²·(E2_5 + s·E2_6)`
+/// combined as `yl = (th·s·s²)·tail + head` (bound `<= 2.33·2^-60·th` vs `RHO_EXP2_Q`).
 $(#[$a])*
 $(#[$i])*
 fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
@@ -807,15 +809,16 @@ fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
     let kd = tt - SHIFT;
     let kb = tt.to_bits().wrapping_sub(KBIAS);
     let s = $ma(kd, -1.0 / 128.0, x);
+    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
+    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
     let s2 = s * s;
-    let s4 = s2 * s2;
+    let ths = th * s;
     let pa = $ma(s, E2_2, LN2H);
     let pb = $ma(s, E2_4, E2_3);
     let pc = $ma(s, E2_6, E2_5);
-    let p = s * $ma(s4, pc, $ma(s2, pb, pa));
-    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
-    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
-    let yl = $ma(th, p, tl);
+    let head = $ma(ths, pa, tl);
+    let tail = $ma(s2, pc, pb);
+    let yl = $ma(ths * s2, tail, head);
     (th, yl, f64::from_bits((kb >> 7) << 52))
 }
 
