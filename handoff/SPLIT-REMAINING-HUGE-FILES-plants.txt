@@ -1,0 +1,13 @@
+# SPLIT-REMAINING-HUGE-FILES plants (cargo xtask plants): verify split submodules and updated allowlist paths.
+wordexp-parse | crates/core/src/pattern/wordexp/parse.rs | lit:segs.push(Seg::Tilde((a, z)))?; ==> segs.push(Seg::Tilde((a, a)))?; | cargo test -p niji --lib -- pattern::wordexp::tests | msg:FAILED|panicked
+wordexp-expand | crates/core/src/pattern/wordexp/expand.rs | lit:let mut n = v.unsigned_abs(); ==> let mut n = 0u64; | cargo test -p niji --lib -- pattern::wordexp::tests | msg:FAILED|panicked
+wordexp-arith | crates/core/src/pattern/wordexp/arith.rs | lit:if p.tok != Tok::End { ==> if false { | cargo test -p niji --test wordexp_arith_lexer | msg:FAILED|panicked
+conv-mem | crates/boundary/src/conv/mem.rs | lit:unsafe { fill_bytes_raw(d.cast::<u8>(), byte(c), n) }; ==> unsafe { fill_bytes_raw(d.cast::<u8>(), 0, n) }; | cargo test -p niji-boundary --lib -- conv::tests::internal_entries_copy_move_and_fill | msg:FAILED|panicked
+conv-abi | crates/boundary/src/conv/abi.rs | lit:if !spans_disjoint(start, bytes, end, bytes) { ==> if spans_disjoint(start, bytes, end, bytes) && false { | cargo test -p niji-boundary --lib -- conv::tests::bounded_scope_helpers_enforce_null_alignment_size_and_overlap | msg:FAILED|panicked
+dlopen-tables | crates/boundary/src/ld/dlopen/tables.rs | lit:if e.alive && e.found.obj == obj { ==> if false { | cargo test -p niji-boundary --lib -- ld::dlopen::tables::tests | msg:FAILED|panicked
+stdio-io | crates/boundary/src/stdio/io.rs | lit:c.to_ne_bytes()[0] ==> c.to_ne_bytes()[1] | cargo test -p niji-boundary --test s12_stdio_symbols -- sym_fputc | msg:FAILED|panicked
+stdio-ops | crates/boundary/src/stdio/ops.rs | lit:0 => Ok(niji::stream::Whence::Set), ==> 0 => Err(Errno::EINVAL), | cargo test -p niji-boundary --test s12_stdio_symbols -- sym_fseek | msg:FAILED|panicked
+stdio-wide | crates/boundary/src/stdio/wide.rs | lit:None => sc::getwc_slow(g, file, ext, encoding()), ==> None => Ok(None), | cargo test -p niji-boundary --test s12_stdio_symbols -- sym_fgetwc | msg:FAILED|panicked
+measure-sites-dlopen | bench/waste/measure-sites.tsv | lit:crates/boundary/src/ld/dlopen/close.rs ==> crates/boundary/src/ld/dlopen.rs | cargo xtask measure-sites | msg:tier-named function
+alloc-grant-stdio | xtask/src/mode_reads.rs | lit:("crates/boundary/src/stdio/mod.rs", "parts", ==> ("crates/boundary/src/stdio.rs", "parts", | cargo xtask alloc-grant | msg:GRANT_SITES|not in an entry
+unsafe-audit-conv | xtask/src/policy.rs | lit:"src/conv/", ==> "src/conv.rs", | cargo xtask unsafe-audit | msg:not permitted

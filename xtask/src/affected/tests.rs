@@ -2495,7 +2495,7 @@ fn direct_tier_reaches_conformance_programs_through_their_entry_points() {
     assert!(d.conf.keys().all(|c| repo.conf.iter().any(|x| x.name == *c && !x.calls.is_empty())), "every selected program calls an entry");
     assert!(d.conf.len() < repo.conf.len(), "direct {} of {} programs (wide {})", d.conf.len(), repo.conf.len(), w.conf.len());
     // A program reached through an entry shares the entry module's section: s00_errno's `fclose` does not pull it in.
-    let s = tier(&["crates/boundary/src/stdio.rs"], Tier::Direct);
+    let s = tier(&["crates/boundary/src/stdio/mod.rs"], Tier::Direct);
     for (c, why) in s.conf.iter().filter(|(_, w)| w.contains("calls `")) {
         let secs = &repo.conf.iter().find(|x| x.name == *c).unwrap_or_else(|| panic!("{c}")).sections;
         assert!(secs.contains(&12), "{c} selected through an entry of another section: {why}");

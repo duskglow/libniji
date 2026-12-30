@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 /// The library source files that name the cache (`nscache::` or `NSCACHE`), relative to the
 /// repository, with how a program reaches the cache through them.
 const CALLERS: &[(&str, &str)] = &[
-    ("crates/boundary/src/conv.rs", "none: a contract comment only"),
+    ("crates/boundary/src/conv/mod.rs", "none: a contract comment only"),
     ("crates/boundary/src/fork.rs", "none: after_fork_child resets the lock and reader count and reads no switch"),
     ("crates/boundary/src/native/consts.rs", "interface: the status constants of niji_nscache_status"),
     ("crates/boundary/src/native/nscache.rs", "interface: niji_nscache_*"),

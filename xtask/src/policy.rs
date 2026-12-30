@@ -1165,7 +1165,7 @@ fn classify_boundary_site(ctx: &UnsafeFileCtx<'_>, n: usize, line: &str, extern_
         }
         Some(("extern", &["src/"]))
     } else if is_unsafe_fn || l.contains("unsafe {") {
-        Some(("slice", &["src/conv.rs", "src/strz.rs", "src/heap.rs", "src/tb.rs", "src/runtime.rs", "src/bootstrap.rs", "src/ld.rs", "src/ldconfig.rs", "src/ld/", "src/trusted.rs", "src/dlerr.rs", "src/posix/", "src/native/", "src/selftest/failalloc.rs"]))
+        Some(("slice", &["src/conv/", "src/strz.rs", "src/heap.rs", "src/tb.rs", "src/runtime.rs", "src/bootstrap.rs", "src/ld.rs", "src/ldconfig.rs", "src/ld/", "src/trusted.rs", "src/dlerr.rs", "src/posix/", "src/native/", "src/selftest/failalloc.rs"]))
     } else {
         errors.push(format!("{}:{}: `unsafe` form not in any permitted category", ctx.f.display(), n + 1));
         None
@@ -2328,7 +2328,7 @@ fn f() {
         write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
         write_rel(
             &root,
-            "crates/boundary/src/conv.rs",
+            "crates/boundary/src/conv/mod.rs",
             concat!(
                 "fn a() {\n",
                 "    #[expect(unsafe_code)]\n",
@@ -2365,7 +2365,7 @@ fn f() {
             write_rel(&root, "crates/boundary/src/lib.rs", "#![deny(unsafe_code)]\n");
             write_rel(
                 &root,
-                "crates/boundary/src/conv.rs",
+                "crates/boundary/src/conv/mod.rs",
                 &format!("fn f() {{\n    // UNSAFE(slice): test\n    #[allow(unsafe_code)]\n    unsafe {{ {bad} }}\n}}\n"),
             );
             assert!(unsafe_audit(&root).is_err(), "{bad} escaped unsafe_audit");

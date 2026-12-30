@@ -183,7 +183,7 @@ const NO_GRANT_DIRS: &[&str] = &["crates/boundary/src/ld/", "crates/boundary/src
 
 /// The grants outside an entry's body, each with why the function may allocate.
 const GRANT_SITES: &[(&str, &str, &str)] = &[
-    ("crates/boundary/src/stdio.rs", "parts", "a standard stream's slot, made at its first use by any stream operation"),
+    ("crates/boundary/src/stdio/mod.rs", "parts", "a standard stream's slot, made at its first use by any stream operation"),
     ("crates/boundary/src/printf.rs", "custom", "a registered printf conversion (a trait method of the printf family)"),
     ("crates/boundary/src/stacks.rs", "service_main", "a thread the library started"),
     ("crates/boundary/src/timer.rs", "helper_main", "a thread the library started"),
@@ -450,8 +450,8 @@ mod tests {
         // no spec clause: D-22.38; a grant in an entry's body or a GRANT_SITES function's body is
         // allowed, in an async-signal-safe entry or elsewhere it is red.
         let ok = "export! { fn malloc(n: usize) -> u8 { crate::heap::grant(); 0 } }\nfn parts(x: [u8; 2]) { let a = heap::grant(); }\n";
-        assert_eq!(grant_bad("crates/boundary/src/stdio.rs", ok), Vec::<String>::new());
-        let g = grant_check(&[("crates/boundary/src/stdio.rs".to_string(), ok.to_string())], &[]);
+        assert_eq!(grant_bad("crates/boundary/src/stdio/mod.rs", ok), Vec::<String>::new());
+        let g = grant_check(&[("crates/boundary/src/stdio/mod.rs".to_string(), ok.to_string())], &[]);
         assert_eq!((g.grants, g.sites.len()), (2, 1));
         let bad = grant_bad("crates/boundary/src/x.rs", "export! { fn close(fd: i32) -> i32 { crate::heap::grant(); 0 } }\nfn helper() { heap::grant(); }\n");
         assert!(bad[0].contains("x.rs:1:") && bad[0].contains("async-signal-safe"), "{bad:?}");
@@ -487,8 +487,8 @@ mod tests {
             "fn parts() -> u8 { 0 }\nconst T: Alloc<'static> = heap::grant();\n",
             "trait P { fn parts(&self); }\nstatic T: Alloc<'static> = heap::grant();\n",
         ] {
-            let bad = grant_bad("crates/boundary/src/stdio.rs", src);
-            assert!(bad.len() == 1 && bad[0].contains("stdio.rs:2:"), "{src}: {bad:?}");
+            let bad = grant_bad("crates/boundary/src/stdio/mod.rs", src);
+            assert!(bad.len() == 1 && bad[0].contains("stdio/mod.rs:2:"), "{src}: {bad:?}");
         }
     }
 

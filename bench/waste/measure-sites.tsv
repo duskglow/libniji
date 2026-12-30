@@ -2,18 +2,18 @@
 # One line per call: file<TAB>enclosing function<TAB>reader (strz, strz_opt, strz_mut, wcsz, strz::len, text_at)<TAB>reason.
 # The reason says what the function needs from the whole input. INSTANCE: <brief id> marks a known instance of
 # PERF-PATTERN-AUDIT (its fixing brief removes the measure and the line). SEED: lines were in place before the check.
-crates/boundary/src/conv.rs	argv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	caller_text_raw	strz	caller-owned NUL-terminated option or argument text has no separate length
-crates/boundary/src/conv.rs	named_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	printf_text_raw	strz	printf %s argument without precision requires scanning to its NUL terminator
-crates/boundary/src/conv.rs	printf_wide_raw	wcsz	printf %ls argument without precision requires scanning to its NUL terminator
-crates/boundary/src/conv.rs	process_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	regex_subject_z	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	session_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
-crates/boundary/src/conv.rs	with_alt_dirent	strz	gl_readdir callback d_name is NUL-terminated with no separate length
-crates/boundary/src/conv.rs	with_caller_text_mut	strz_mut	getsubopt option string is NUL-terminated and modified in place with no separate length
-crates/boundary/src/conv.rs	with_env_value_text	strz	loader environment entry value is NUL-terminated with no separate length
+crates/boundary/src/conv/abi.rs	named_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv/abi.rs	printf_text_raw	strz	printf %s argument without precision requires scanning to its NUL terminator
+crates/boundary/src/conv/abi.rs	printf_wide_raw	wcsz	printf %ls argument without precision requires scanning to its NUL terminator
+crates/boundary/src/conv/abi.rs	regex_subject_z	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv/abi.rs	with_alt_dirent	strz	gl_readdir callback d_name is NUL-terminated with no separate length
+crates/boundary/src/conv/mod.rs	caller_text_raw	strz	caller-owned NUL-terminated option or argument text has no separate length
+crates/boundary/src/conv/mod.rs	process_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv/mod.rs	session_text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv/mod.rs	with_caller_text_mut	strz_mut	getsubopt option string is NUL-terminated and modified in place with no separate length
+crates/boundary/src/conv/mod.rs	with_env_value_text	strz	loader environment entry value is NUL-terminated with no separate length
+crates/boundary/src/conv/text.rs	argv	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
+crates/boundary/src/conv/text.rs	text	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	__posix_getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
 crates/boundary/src/posix/s01_startup.rs	getopt_long	strz	SEED: in place before measure-sites (PERF-PATTERN-AUDIT measure-sites.tsv); reason not yet written
@@ -411,11 +411,11 @@ crates/boundary/src/runtime.rs	start	strz	SEED: in place before measure-sites (P
 # receives C text and loops) and tier-name (a function named *_short, *_fast, *_quick, *_simple or *_lone), one line
 # per function. Reasons: two-phase-design (libm's designed tiers, crates/math/ only), LOCAL(<reason>) (a documented
 # local fix, marked at the site), Legacy (the baseline only; its count per kind may only fall).
-crates/boundary/src/conv.rs	argv	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
+crates/boundary/src/conv/text.rs	argv	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
 crates/boundary/src/runtime.rs	start	text-loop	Legacy: in place when the text-loop rule landed; move the walk into the engine or a reader of strz.rs
 crates/boundary/src/heap.rs	open_own_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/hot/hyperbolic.rs	hyp_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
-crates/boundary/src/ld/dlopen.rs	room_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/ld/dlopen/close.rs	room_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/mathret.rs	cplx_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/mathret.rs	elem32_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/mathret.rs	elem_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
@@ -436,7 +436,7 @@ crates/boundary/src/selftest.rs	log_quick	tier-name	Legacy: in place when the ti
 crates/boundary/src/selftest.rs	pow_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/selftest.rs	sincos_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/selftest.rs	trig_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
-crates/boundary/src/stdio.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
+crates/boundary/src/stdio/mod.rs	front_lock_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/boundary/src/thread.rs	own_tid_fast	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/num/glibc_diff.rs	differential_quick	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
 crates/core/src/num/parse.rs	parse_i64_short	tier-name	Legacy: in place when the tier-name rule landed; fold it into its engine or give it a LOCAL reason
