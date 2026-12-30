@@ -1,0 +1,5 @@
+# HEADERS-TERMIOS-MAX-BAUD-62 plants
+termios-max-baud-drop-define | headers/termios.h.d/030-max-baud.frag | lit:# define __MAX_BAUD B4000000 ==> /* omitted */ | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "termios.h __MAX_BAUD"' | msg:FAIL termios\.h __MAX_BAUD
+termios-max-baud-wrong-value | headers/termios.h.d/030-max-baud.frag | lit:# define __MAX_BAUD B4000000 ==> # define __MAX_BAUD B3500000 | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "termios.h __MAX_BAUD"' | msg:FAIL termios\.h __MAX_BAUD
+termios-max-baud-gate-gnu | headers/termios.h.d/030-max-baud.frag | lit:#ifndef __MAX_BAUD ==> #if defined __USE_GNU && !defined __MAX_BAUD | sh -c 'cargo xtask headers-gen && python3 -I spec/tools/header_check.py --include libc-include --only "termios.h __MAX_BAUD"' | msg:FAIL termios\.h __MAX_BAUD
+termios-max-baud-drop-override-guard | headers/termios.h.d/030-max-baud.frag | lit:#ifndef __MAX_BAUD ==> #if 1 | cargo test -p xtask --bin xtask termios_h_defines_max_baud_as_b4000000 | msg:#ifndef __MAX_BAUD|FAILED|panicked
