@@ -60,6 +60,8 @@ pub enum Codec {
     Charmap(CharmapRef),
     /// EUC-JP, built in from the WHATWG JIS X 0208 and JIS X 0212 indexes (`jis`).
     EucJp,
+    /// Shift_JIS (JIS X 0201 and JIS X 0208), built in from the WHATWG JIS X 0208 index (`jis`).
+    ShiftJis,
     /// BIG5, EUC-KR, CP949, CP932, CP936 or GB18030, built in from public mapping tables and the
     /// reference library's probed variant of each (`cjk`).
     Cjk(cjk::Which),
@@ -75,7 +77,7 @@ pub enum Codec {
 /// ASCII and ISO-8859-1 are the ones their charmaps list, plus every name the reference's
 /// `iconv -l` lists whose conversion a black-box probe found identical to a built-in's
 /// (`spec/encoding/iconv-names.md`, rule 5).
-const NAMES: [(&[u8], Codec); 107] = [
+const NAMES: [(&[u8], Codec); 112] = [
     (b"BIG5", Codec::Cjk(cjk::Which::Big5)),
     (b"BIG-5", Codec::Cjk(cjk::Which::Big5)),
     (b"BIG-FIVE", Codec::Cjk(cjk::Which::Big5)),
@@ -107,6 +109,11 @@ const NAMES: [(&[u8], Codec); 107] = [
     (b"UJIS", Codec::EucJp),
     (b"CSEUCPKDFMTJAPANESE", Codec::EucJp),
     (b"OSF00030010", Codec::EucJp),
+    (b"SHIFT_JIS", Codec::ShiftJis),
+    (b"SHIFT-JIS", Codec::ShiftJis),
+    (b"SJIS", Codec::ShiftJis),
+    (b"CSSHIFTJIS", Codec::ShiftJis),
+    (b"MS_KANJI", Codec::ShiftJis),
     (b"ISO-2022-JP", Codec::Iso2022Jp),
     (b"CSISO2022JP", Codec::Iso2022Jp),
     (b"ISO2022JP", Codec::Iso2022Jp),
@@ -598,15 +605,69 @@ fn is_surrogate(c: u32) -> bool {
     (0xD800..0xE000).contains(&c)
 }
 
+/// Decode one UTF-16 code unit or surrogate pair (or a leading BOM when `fixed` and `order` are
+/// both `None`).
+fn decode_utf16(input: &[u8], fixed: Option<Order>, order: Option<Order>) -> Dec {
+    let o = fixed.or(order).unwrap_or(Order::Le);
+    let Some(c) = unit(input, 2, o) else { return Dec::Incomplete };
+    if fixed.is_none() && order.is_none() && (c == 0xFEFF || c == 0xFFFE) {
+        return Dec::Bom(2, if c == 0xFEFF { o } else { Order::Be });
+    }
+    match c {
+        0xD800..=0xDBFF => {
+            if input.len() < 4 {
+                return Dec::Incomplete;
+            }
+            match unit(input.get(2..).unwrap_or(&[]), 2, o) {
+                Some(lo @ 0xDC00..=0xDFFF) => Dec::Char(0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00), 4),
+                _ => Dec::Invalid(2),
+            }
+        }
+        0xDC00..=0xDFFF => Dec::Invalid(2),
+        _ => Dec::Char(c, 2),
+    }
+}
+
+/// Write `v` as `n` bytes (1, 2 or 4) in byte order `o` into the start of `out`.
+fn put_unit(out: &mut [u8; 8], v: u32, n: usize, o: Order) -> usize {
+    for (i, slot) in out.iter_mut().take(n).enumerate() {
+        let shift = match o {
+            Order::Le => 8 * i,
+            Order::Be => 8 * (n - 1 - i),
+        };
+        *slot = u8::try_from((v >> shift) & 0xFF).unwrap_or(0);
+    }
+    n
+}
+
+/// Encode `c` as UTF-16 in byte order `fixed` (default little-endian).
+fn encode_utf16(c: u32, fixed: Option<Order>, out: &mut [u8; 8]) -> Option<usize> {
+    let o = fixed.unwrap_or(Order::Le);
+    match c {
+        0..=0xFFFF => Some(put_unit(out, c, 2, o)),
+        0x1_0000..=0x10_FFFF => {
+            let v = c - 0x1_0000;
+            let (hi, lo) = (0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
+            let mut tmp = [0u8; 8];
+            put_unit(&mut tmp, lo, 2, o);
+            put_unit(out, hi, 2, o);
+            out.get_mut(2..4)?.copy_from_slice(tmp.get(..2)?);
+            Some(4)
+        }
+        _ => None,
+    }
+}
+
 impl Codec {
     /// Decode one character. `order` is the order a BOM selected (`None` before the first unit).
     fn decode(self, input: &[u8], order: Option<Order>) -> Dec {
-        let need = |n: usize| input.len() < n;
         // ASCII is itself in the byte codecs that contain it.
-        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_)) = (input.first(), self)
-            && b < 0x80 {
-                return Dec::Char(u32::from(b), 1);
-            }
+        if let (Some(&b), Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_)) =
+            (input.first(), self)
+            && b < 0x80
+        {
+            return Dec::Char(u32::from(b), 1);
+        }
         match self {
             Codec::Utf8 => decode_utf8(input),
             Codec::Ascii => match input.first() {
@@ -621,32 +682,14 @@ impl Codec {
                 crate::charmap::Step::Invalid => Dec::Invalid(1),
             },
             Codec::EucJp => jis::decode(input),
+            Codec::ShiftJis => jis::decode_sjis(input),
             Codec::Cjk(w) => cjk::decode(w, input),
             Codec::Ucs2(o) => match unit(input, 2, o) {
                 None => Dec::Incomplete,
                 Some(c) if is_surrogate(c) => Dec::Invalid(2),
                 Some(c) => Dec::Char(c, 2),
             },
-            Codec::Utf16(fixed) => {
-                let o = fixed.or(order).unwrap_or(Order::Le);
-                let Some(c) = unit(input, 2, o) else { return Dec::Incomplete };
-                if fixed.is_none() && order.is_none() && (c == 0xFEFF || c == 0xFFFE) {
-                    return Dec::Bom(2, if c == 0xFEFF { o } else { Order::Be });
-                }
-                match c {
-                    0xD800..=0xDBFF => {
-                        if need(4) {
-                            return Dec::Incomplete;
-                        }
-                        match unit(input.get(2..).unwrap_or(&[]), 2, o) {
-                            Some(lo @ 0xDC00..=0xDFFF) => Dec::Char(0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00), 4),
-                            _ => Dec::Invalid(2),
-                        }
-                    }
-                    0xDC00..=0xDFFF => Dec::Invalid(2),
-                    _ => Dec::Char(c, 2),
-                }
-            }
+            Codec::Utf16(fixed) => decode_utf16(input, fixed, order),
             Codec::Utf32(fixed) => {
                 let o = fixed.or(order).unwrap_or(Order::Le);
                 let Some(c) = unit(input, 4, o) else { return Dec::Incomplete };
@@ -667,48 +710,24 @@ impl Codec {
 
     /// Encode `c` into `out` (at most 8 bytes needed); `None` if the codec cannot represent it.
     fn encode(self, c: u32, out: &mut [u8; 8]) -> Option<usize> {
-        let put = |out: &mut [u8; 8], v: u32, n: usize, o: Order| {
-            for (i, slot) in out.iter_mut().take(n).enumerate() {
-                let shift = match o {
-                    Order::Le => 8 * i,
-                    Order::Be => 8 * (n - 1 - i),
-                };
-                *slot = u8::try_from((v >> shift) & 0xFF).unwrap_or(0);
-            }
-            n
-        };
         if is_surrogate(c) {
             return None;
         }
         match self {
             Codec::Utf8 => encode_utf8_31(c, out),
-            Codec::Ascii => (c < 0x80).then(|| put(out, c, 1, Order::Le)),
-            Codec::Latin1 => (c < 0x100).then(|| put(out, c, 1, Order::Le)),
+            Codec::Ascii => (c < 0x80).then(|| put_unit(out, c, 1, Order::Le)),
+            Codec::Latin1 => (c < 0x100).then(|| put_unit(out, c, 1, Order::Le)),
             // The tag characters encode as nothing, as in EUC-JP (D-6.15): probed over the whole
             // code space of each generated charmap (iconv_charmaps_products.rs).
             Codec::Charmap(_) if (0xE0000..=0xE007F).contains(&c) => Some(0),
             Codec::Charmap(cm) => cm.0.encode(c, out),
             Codec::EucJp => jis::encode(c, out),
+            Codec::ShiftJis => jis::encode_sjis(c, out),
             Codec::Cjk(w) => cjk::encode(w, c, out),
-            Codec::Ucs2(o) => (c < 0x1_0000).then(|| put(out, c, 2, o)),
-            Codec::Utf16(fixed) => {
-                let o = fixed.unwrap_or(Order::Le);
-                match c {
-                    0..=0xFFFF => Some(put(out, c, 2, o)),
-                    0x1_0000..=0x10_FFFF => {
-                        let v = c - 0x1_0000;
-                        let (hi, lo) = (0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
-                        let mut tmp = [0u8; 8];
-                        put(&mut tmp, lo, 2, o);
-                        put(out, hi, 2, o);
-                        out.get_mut(2..4)?.copy_from_slice(tmp.get(..2)?);
-                        Some(4)
-                    }
-                    _ => None,
-                }
-            }
-            Codec::Utf32(fixed) => (c <= 0x10_FFFF).then(|| put(out, c, 4, fixed.unwrap_or(Order::Le))),
-            Codec::Ucs4(o) => (c <= 0x7FFF_FFFF).then(|| put(out, c, 4, o)),
+            Codec::Ucs2(o) => (c < 0x1_0000).then(|| put_unit(out, c, 2, o)),
+            Codec::Utf16(fixed) => encode_utf16(c, fixed, out),
+            Codec::Utf32(fixed) => (c <= 0x10_FFFF).then(|| put_unit(out, c, 4, fixed.unwrap_or(Order::Le))),
+            Codec::Ucs4(o) => (c <= 0x7FFF_FFFF).then(|| put_unit(out, c, 4, o)),
             // Encoded with their shift state (`stateful`), never here.
             Codec::Iso2022Jp | Codec::Utf7 | Codec::Utf7Imap => None,
         }
@@ -726,7 +745,9 @@ impl Codec {
     /// For ASCII code points: the unit this codec writes them as (its size and order).
     fn ascii_unit(self) -> Option<(usize, Order)> {
         match self {
-            Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::Cjk(_) => Some((1, Order::Le)),
+            Codec::Utf8 | Codec::Ascii | Codec::Latin1 | Codec::EucJp | Codec::ShiftJis | Codec::Cjk(_) => {
+                Some((1, Order::Le))
+            }
             Codec::Charmap(c) => c.0.ascii().then_some((1, Order::Le)),
             Codec::Utf16(o) => Some((2, o.unwrap_or(Order::Le))),
             Codec::Ucs2(o) => Some((2, o)),
@@ -1247,6 +1268,7 @@ fn tag(c: Codec) -> (usize, usize) {
         Codec::Iso2022Jp => (22, 0),
         Codec::Utf7 => (23, 0),
         Codec::Utf7Imap => (24, 0),
+        Codec::ShiftJis => (25, 0),
     }
 }
 
@@ -1268,6 +1290,7 @@ fn untag(t: usize, addr: usize, charmap_at: &dyn Fn(usize) -> &'static Charmap) 
         22 => Codec::Iso2022Jp,
         23 => Codec::Utf7,
         24 => Codec::Utf7Imap,
+        25 => Codec::ShiftJis,
         _ => return None,
     })
 }

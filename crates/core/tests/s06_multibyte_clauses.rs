@@ -330,7 +330,7 @@ fn s6_4_c_1_charmap_aliases() {
     // Clauses: s6_4_c_1 (spec/encoding/iconv-names.md rule 5: listed names that stand for a charmap).
     let show = |n: &[u8]| String::from_utf8_lossy(n).into_owned();
     let rows: Vec<_> = iconv::charmap_aliases().collect();
-    assert!(rows.len() >= 654, "the table lost rows: {}", rows.len());
+    assert!(rows.len() >= 650, "the table lost rows: {}", rows.len());
     for w in rows.windows(2) {
         assert!(w[0].0 < w[1].0, "not sorted (the lookup is a binary search): {} before {}", show(w[0].0), show(w[1].0));
     }
@@ -366,6 +366,66 @@ fn s6_4_c_1_charmap_aliases() {
             }
         }
     }
+}
+
+#[test]
+fn s6_4_c_1_shift_jis_conv() {
+    // Clauses: s6_4_c_1, s6_4_c_1_1, s6_4_c_1_2, s6_4_c_2, s6_4_f_2_2, s6_4_f_2_3, s6_4_f_3.
+    for name in [
+        "SHIFT_JIS", "shift_jis", "SHIFT-JIS", "Shift-JIS", "SJIS", "sjis", "CSSHIFTJIS", "csShiftJIS", "MS_KANJI",
+        "ms_kanji",
+    ] {
+        assert_eq!(builtin(name.as_bytes()), Some(iconv::Codec::ShiftJis), "{name}");
+    }
+    let sample = "Hello 日本語 ｶﾀｶﾅ ¥ ~";
+    let want: &[u8] = &[
+        0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x93, 0xFA, 0x96, 0x7B, 0x8C, 0xEA, 0x20, 0xB6, 0xC0, 0xB6, 0xC5, 0x20,
+        0x5C, 0x20, 0x7E,
+    ];
+    let (o, out) = iconv_once("SJIS", "UTF-8", sample.as_bytes(), 64, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Ok(0), sample.len(), want));
+    let (o, back) = iconv_once("UTF-8", "SHIFT_JIS", want, 64, &Locale::C);
+    assert_eq!((o.result, o.read, back.as_slice()), (Ok(0), want.len(), "Hello 日本語 ｶﾀｶﾅ ¥ ‾".as_bytes()));
+
+    // 0x5C and 0x7E decode as Yen/Overline (not raw ASCII) and U+005C/U+007E/U+FFE0..=FFE2 encode one way.
+    let (o, enc) = iconv_once("SHIFT_JIS", "UTF-8", "\\ ~￠￡￢".as_bytes(), 64, &Locale::C);
+    assert_eq!((o.result, enc.as_slice()), (Ok(0), &[0x5C, 0x20, 0x7E, 0x81, 0x91, 0x81, 0x92, 0x81, 0xCA][..]));
+    let (o, dec) = iconv_once("UTF-8", "SHIFT_JIS", &enc, 64, &Locale::C);
+    assert_eq!((o.result, dec.as_slice()), (Ok(0), "¥ ‾¢£¬".as_bytes()));
+    let (o, _) = iconv_once("ASCII", "SHIFT_JIS", b"a\\b", 64, &Locale::C);
+    assert_eq!((o.result, o.read), (Err(Errno::EILSEQ), 1), "0x5C decodes to U+00A5, not ASCII");
+
+    // Mixed ASCII, full-width symbols, hiragana, katakana, kanji, and half-width katakana round-trip.
+    let title = "ゼルダの伝説 風のタクト ｶﾀｶﾅ ABC-123";
+    let (o, enc) = iconv_once("SHIFT-JIS", "UTF-8", title.as_bytes(), 128, &Locale::C);
+    assert_eq!((o.result, o.read), (Ok(0), title.len()));
+    let (o, dec) = iconv_once("UTF-8", "SJIS", &enc, 128, &Locale::C);
+    assert_eq!((o.result, o.read, dec.as_slice()), (Ok(0), enc.len(), title.as_bytes()));
+
+    // Descriptor word round-trip for Codec::ShiftJis.
+    let orig = open("SJIS//TRANSLIT//IGNORE", "UTF-8").unwrap();
+    let restored = Conv::from_words(orig.to_words(), &|_| unreachable!()).unwrap();
+    assert_eq!(restored, orig);
+
+    // Unencodable characters: plain EILSEQ, //IGNORE drops them, //TRANSLIT approximates them.
+    let (o, out) = iconv_once("SJIS", "UTF-8", "a€b".as_bytes(), 64, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Err(Errno::EILSEQ), 1, &b"a"[..]));
+    let (o, out) = iconv_once("SJIS//IGNORE", "UTF-8", "a€—😀b".as_bytes(), 64, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Err(Errno::EILSEQ), 12, &b"ab"[..]));
+    let (o, out) = iconv_once("SJIS//TRANSLIT", "UTF-8", "a€—b".as_bytes(), 64, &Locale::C);
+    assert_eq!((o.result, out.as_slice()), (Ok(2), &b"aEUR-b"[..]));
+
+    // Invalid and incomplete Shift_JIS input, //IGNORE skip lengths, E2BIG, and cross-encoding.
+    let (o, out) = iconv_once("UTF-8", "SJIS", &[0x82, 0xA0, 0x82], 64, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Err(Errno::EINVAL), 2, "あ".as_bytes()));
+    let (o, out) = iconv_once("UTF-8//IGNORE", "SJIS", &[0x80, 0x81, 0x20, 0x81, 0x7F, 0x85, 0x40, 0xEB, 0xB1], 64, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Err(Errno::EILSEQ), 9, " ｱ".as_bytes()));
+    let (o, out) = iconv_once("SJIS", "UTF-8", "a日".as_bytes(), 2, &Locale::C);
+    assert_eq!((o.result, o.read, out.as_slice()), (Err(Errno::E2BIG), 1, &b"a"[..]));
+    let (o, out) = iconv_once("EUC-JP", "SHIFT_JIS", &[0x82, 0xA0, 0x88, 0xEA], 64, &Locale::C);
+    assert_eq!((o.result, out.as_slice()), (Ok(0), &[0xA4, 0xA2, 0xB0, 0xEC][..]));
+    let (o, out) = iconv_once("SHIFT_JIS", "ISO-2022-JP", b"\x1b$B$\x22\x1b(Ba", 64, &Locale::C);
+    assert_eq!((o.result, out.as_slice()), (Ok(0), &[0x82, 0xA0, b'a'][..]));
 }
 
 #[test]
