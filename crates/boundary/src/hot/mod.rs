@@ -180,7 +180,8 @@ macro_rules! fma_elem_entry {
     // 1-arg directed (both FMA & SSE2 const-generic `<UP>` directed paths)
     (dir_1; $(
         $entry:ident, $fma:ident, $fma_miss:ident, $fma_dir:ident, $sse_miss:ident ($x:ident: $ty:ty) -> $ret:ty =>
-        $fma_leaf:expr, $fma_fb:expr, $fma_dir_fn:path, $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $slow:expr;
+        $fma_leaf:expr, $fma_fb:expr, $($fma_dir_fn:ident)::+,
+        $sse_leaf:expr, $sse_fb:expr, $($sse_dir_fn:ident)::+, $slow:expr;
     )+) => {$(
         fma_elem_entry! { @emit
             $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
@@ -191,9 +192,9 @@ macro_rules! fma_elem_entry {
                 saved,
                 |v, m| {
                     if matches!(m, niji_math::Rounding::Up) {
-                        $sse_dir_fn::<true>(v)
+                        $($sse_dir_fn)::+::<true>(v)
                     } else {
-                        $sse_dir_fn::<false>(v)
+                        $($sse_dir_fn)::+::<false>(v)
                     }
                 },
                 $slow,
@@ -208,9 +209,9 @@ macro_rules! fma_elem_entry {
                     if niji_rt::fpu::is_default_but_rounding(saved) {
                         let $x = crate::hot::fpregs::Pin::pin($x);
                         let v = if matches!(niji_rt::fpu::rounding_of(saved), niji_math::Rounding::Up) {
-                            $fma_dir_fn::<true>($x)
+                            $($fma_dir_fn)::+::<true>($x)
                         } else {
-                            $fma_dir_fn::<false>($x)
+                            $($fma_dir_fn)::+::<false>($x)
                         };
                         if let Some(r) = v {
                             return r;
@@ -229,8 +230,8 @@ macro_rules! fma_elem_entry {
     (dir_1_widen;
         $entry:ident, $fma:ident, $fma_miss:ident, $fma_dir:ident, $sse_miss:ident
         ($x:ident: $ty:ty) -> $ret:ty =>
-        $fma_leaf:expr, $fma_fb:expr, $fma_dir_fn:path,
-        $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $widen:expr, $slow:expr;
+        $fma_leaf:expr, $fma_fb:expr, $($fma_dir_fn:ident)::+,
+        $sse_leaf:expr, $sse_fb:expr, $($sse_dir_fn:ident)::+, $widen:expr, $slow:expr;
     ) => {
         fma_elem_entry! { @emit
             $entry, $fma; params = ($x: $ty); arg = $x; pin = $x, saved = saved; ret = $ret;
@@ -241,9 +242,9 @@ macro_rules! fma_elem_entry {
                 saved,
                 |v, m| {
                     if matches!(m, niji_math::Rounding::Up) {
-                        $sse_dir_fn::<true>(v, $widen)
+                        $($sse_dir_fn)::+::<true>(v, $widen)
                     } else {
-                        $sse_dir_fn::<false>(v, $widen)
+                        $($sse_dir_fn)::+::<false>(v, $widen)
                     }
                 },
                 $slow,
@@ -258,9 +259,9 @@ macro_rules! fma_elem_entry {
                     if niji_rt::fpu::is_default_but_rounding(saved) {
                         let $x = crate::hot::fpregs::Pin::pin($x);
                         let v = if matches!(niji_rt::fpu::rounding_of(saved), niji_math::Rounding::Up) {
-                            $fma_dir_fn::<true>($x, $widen)
+                            $($fma_dir_fn)::+::<true>($x, $widen)
                         } else {
-                            $fma_dir_fn::<false>($x, $widen)
+                            $($fma_dir_fn)::+::<false>($x, $widen)
                         };
                         if let Some(r) = v {
                             return r;
@@ -312,8 +313,8 @@ macro_rules! fma_elem_entry {
     (dir_2;
         $entry:ident, $fma:ident, $fma_miss:ident, $fma_dir:ident, $sse_miss:ident
         ($x:ident: $ty1:ty, $y:ident: $ty2:ty) -> $ret:ty =>
-        $fma_leaf:expr, $fma_fb:expr, $fma_dir_fn:path,
-        $sse_leaf:expr, $sse_fb:expr, $sse_dir_fn:path, $slow:expr;
+        $fma_leaf:expr, $fma_fb:expr, $($fma_dir_fn:ident)::+,
+        $sse_leaf:expr, $sse_fb:expr, $($sse_dir_fn:ident)::+, $slow:expr;
     ) => {
         fma_elem_entry! { @emit
             $entry, $fma; params = ($x: $ty1, $y: $ty2); arg = ($x, $y); pin = ($x, $y),
@@ -325,9 +326,9 @@ macro_rules! fma_elem_entry {
                 saved,
                 |(a, b), m| {
                     if matches!(m, niji_math::Rounding::Up) {
-                        $sse_dir_fn::<true>(a, b)
+                        $($sse_dir_fn)::+::<true>(a, b)
                     } else {
-                        $sse_dir_fn::<false>(a, b)
+                        $($sse_dir_fn)::+::<false>(a, b)
                     }
                 },
                 $slow,
@@ -342,9 +343,9 @@ macro_rules! fma_elem_entry {
                     if niji_rt::fpu::is_default_but_rounding(saved) {
                         let ($x, $y) = crate::hot::fpregs::Pin::pin(($x, $y));
                         let v = if matches!(niji_rt::fpu::rounding_of(saved), niji_math::Rounding::Up) {
-                            $fma_dir_fn::<true>($x, $y)
+                            $($fma_dir_fn)::+::<true>($x, $y)
                         } else {
-                            $fma_dir_fn::<false>($x, $y)
+                            $($fma_dir_fn)::+::<false>($x, $y)
                         };
                         if let Some(r) = v {
                             return r;
@@ -370,7 +371,7 @@ pub(crate) fn check_sincos_ptrs<T>(s: *mut T, c: *mut T) -> (*mut T, *mut T) {
 
 /// Writes both `sincos` outputs through validated pointers.
 #[inline(always)]
-pub(crate) fn write_sincos_ptrs<T>(s: *mut T, c: *mut T, sv: T, cv: T) {
+pub(crate) fn write_sincos_ptrs<T: Copy>(s: *mut T, c: *mut T, sv: T, cv: T) {
     crate::ret::must(crate::posix::cptr::write(s, sv));
     crate::ret::must(crate::posix::cptr::write(c, cv));
 }

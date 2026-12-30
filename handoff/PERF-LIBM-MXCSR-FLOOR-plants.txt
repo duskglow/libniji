@@ -4,7 +4,7 @@ fpregs-mxcsr-const | crates/boundary/src/hot/fpregs.rs | perl:s/(stmxcsr[^\n]*\n
 # 2. fma_elem_entry! non-default MXCSR branch routed to default-mode miss instead of elem_switched/dir.
 fma-elem-skip-nondef | crates/boundary/src/hot/mod.rs | lit:return $fma_nondef; ==> return $fma_on_miss; | cargo test -p niji-boundary --test math_fma_paths leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks | msg:leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks.*(FAILED|panicked)
 # 3. fma_elem_entry! dir_1 upward rounding direction calls downward helper instead.
-fma-dir-wrong-dir | crates/boundary/src/hot/mod.rs | lit:$fma_dir_fn::<true>($x) ==> $fma_dir_fn::<false>($x) | cargo test -p niji-boundary --test math_fma_paths leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks | msg:leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks.*(FAILED|panicked)
+fma-dir-wrong-dir | crates/boundary/src/hot/mod.rs | lit:$($fma_dir_fn)::+::<true>($x) ==> $($fma_dir_fn)::+::<false>($x) | cargo test -p niji-boundary --test math_fma_paths leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks | msg:leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks.*(FAILED|panicked)
 # 4. powf_fma bypasses powf_fma_miss on edge-case refusal.
 powf-fma-skip-miss | crates/boundary/src/hot/f32_exp_log.rs | lit:powf_fma_miss(x, y) ==> x | cargo test -p niji-boundary --test math_fma_paths leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks | msg:leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks.*(FAILED|panicked)
 # 5. fma_trig32_onepass bypasses Payne-Hanek large-argument fallback on FMA.
