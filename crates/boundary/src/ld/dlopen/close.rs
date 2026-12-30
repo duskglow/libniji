@@ -381,7 +381,7 @@ fn close_begin(handle: usize, f: &mut Finis) -> Result<(), Fail> {
 }
 
 /// Fill `f` with every object no longer live, in finalisation order (marked finalising).
-pub(super) fn collect(l: &Loader, f: &mut Finis) {
+fn collect(l: &Loader, f: &mut Finis) {
     let ln = l.n.get();
     with_scratch_mut(l, |s| {
         let (s_keep, s_stack) = match s {
