@@ -825,6 +825,7 @@ pub fn tell<E: Env>(env: &E, file: &[AtomicUsize], ext: &mut Ext) -> KResult<u64
     p.checked_sub(u64::try_from(ext.wide.back_bytes()).unwrap_or(u64::MAX)).ok_or(Errno::EIO)
 }
 
+/// [`tell`]'s answer when it comes from the window ([`tell_window_fd`]) and is
 /// not an error, for the library's front path (inlined into the exports, no lock plumbing).
 /// `None`: anything else; the caller then goes [`tell`]'s way, which answers the same or reports
 /// the error (the only change made here, the read position taken back from the `FILE` words, is
