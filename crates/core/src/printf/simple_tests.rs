@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+
 use super::plan::{F_LEFT, NO_PREC, PLAN_CACHE_FMT, SIMPLE_MAX, same_short};
 use super::render::float_text_general;
 use crate::num::float::{Float, Format};

@@ -63,7 +63,6 @@ mod segment;
 mod slab;
 mod thp;
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 mod tests;
 
 pub use large::LARGE_AGE;

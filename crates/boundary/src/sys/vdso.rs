@@ -95,9 +95,9 @@ pub(super) fn resolve_vdso(base: usize) -> [usize; 5] {
     if base == 0 {
         return out;
     }
-    let header = conv::kernel_image(base, vdso::HEADER_LEN);
-    let Some(len) = vdso::image_len(header) else { return out };
-    let Some(image) = vdso::Vdso::parse(conv::kernel_image(base, len)) else { return out };
+    let header = conv::kernel_image(base, niji_kernel::vdso::HEADER_LEN);
+    let Some(len) = niji_kernel::vdso::image_len(header) else { return out };
+    let Some(image) = niji_kernel::vdso::Vdso::parse(conv::kernel_image(base, len)) else { return out };
     // One walk over the symbols for all five.
     for (slot, off) in out.iter_mut().zip(image.lookup_many(&VDSO_NAMES, crate::startup_names::VDSO_VERSION)) {
         *slot = off.map_or(0, |off| base.wrapping_add(off));

@@ -28,7 +28,7 @@ use niji_kernel::ops::*;
 use niji_kernel::path::KStr;
 use niji_kernel::sys::{Disposition, FsValue, FutexArg, Sys};
 use niji_kernel::uapi::*;
-use niji_kernel::{auxv, vdso};
+use niji_kernel::auxv;
 
 use crate::conv;
 use crate::ffi;

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+
 use super::*;
 
 /// Slab heads holding the given slots: (slab, first unit, length in units). Each slot word

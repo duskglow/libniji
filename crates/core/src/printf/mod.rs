@@ -25,7 +25,6 @@ mod render;
 mod simple;
 mod walk;
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod simple_tests;
 
 pub use parse::{parse, parse_from, parse_into};
