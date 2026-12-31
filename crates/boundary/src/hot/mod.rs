@@ -503,17 +503,18 @@ pub(crate) fn sqrtsd(x: f64) -> f64 {
     }
 }
 
-/// Packed SSE2 `sqrtpd` through a vector barrier: full-width 128-bit write with `+0` in the
-/// upper lane (whose root is exact and raises nothing in any MXCSR mode). Pinning the `__m128d`
-/// result prevents LLVM from folding it to scalar `sqrtsd`, which merges into an unowned
-/// destination register when the operand stays live across the root (D-10.68).
+/// Packed SSE2 `sqrtpd` bracketed by vector barriers: full-width 128-bit write with `+0.0` in
+/// the upper lane (whose root is exact and raises nothing in any MXCSR mode). Pinning the input
+/// hides the constant `+0.0` upper lane from LLVM 20 / `rustc 1.95.0`; pinning the output keeps
+/// lane 1 demanded so DemandedElts cannot narrow it to scalar `sqrtsd` (which merges into an
+/// unowned destination register when the operand stays live across the root, D-10.68).
 #[target_feature(enable = "sse2")]
 #[inline]
 fn sqrtsd_packed(x: f64) -> f64 {
     // ARCH(x86_64): SSE2 packed square root (hot-kernel); aarch64 needs `fsqrt` or a portable root (A-8)
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_set_sd, _mm_sqrt_pd};
     use crate::hot::fpregs::Pin;
-    _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x)).pin())
+    _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x).pin()).pin())
 }
 
 /// [`sqrtsd_packed`] from a function without `#[target_feature]`, for SSE2 callers where the
@@ -562,5 +563,96 @@ pub(crate) fn sqrtss(x: f32) -> f32 {
     #[allow(unsafe_code)]
     unsafe {
         sqrtss_sse(x)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{sqrtsd, sqrtsd_sse};
+    use crate::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    use core::hint::black_box;
+
+    const FE_ALL: i32 = 0x3d;
+    const FE_INVALID: i32 = 0x01;
+    const FE_INEXACT: i32 = 0x20;
+
+    /// s10_0_g_0, s10_3_c_r3: packed `sqrtsd_sse` matches IEEE binary64 `sqrt` bit-for-bit across
+    /// exact squares, normal/subnormal values, signed zeros, infinities, NaNs, and all four
+    /// rounding modes, without leaking any exception from the `+0.0` upper lane.
+    #[test]
+    fn sqrtsd_sse_matches_ieee_rounding_and_flags() {
+        // Exact squares (normal, subnormal, signed zero, +inf): exact bits and zero flags.
+        let exact: [(f64, f64); 11] = [
+            (0.0, 0.0),
+            (-0.0, -0.0),
+            (1.0, 1.0),
+            (4.0, 2.0),
+            (9.0, 3.0),
+            (0.25, 0.5),
+            (2.25, 1.5),
+            // 2^-1022 (MIN_POSITIVE) -> 2^-511 (exact)
+            (f64::MIN_POSITIVE, f64::from_bits(0x2000_0000_0000_0000)),
+            // 2^-1074 (smallest positive subnormal) -> 2^-537 (exact normal)
+            (f64::from_bits(1), f64::from_bits(0x1e60_0000_0000_0000)),
+            // 4 * 2^-1074 -> 2^-536 (exact normal)
+            (f64::from_bits(4), f64::from_bits(0x1e70_0000_0000_0000)),
+            (f64::INFINITY, f64::INFINITY),
+        ];
+        for (x, want) in exact {
+            feclearexcept(FE_ALL);
+            let got = black_box(sqrtsd_sse(black_box(x)));
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!(got.to_bits(), want.to_bits(), "sqrtsd_sse({x:e}) bits");
+            assert_eq!(flags, 0, "sqrtsd_sse({x:e}) raised flags {flags:#x}");
+        }
+
+        // Inexact normal and subnormal operands: match scalar `sqrtsd` bit-for-bit, FE_INEXACT alone.
+        let inexact: [f64; 8] = [
+            2.0,
+            3.0,
+            0.5,
+            f64::from_bits(0x3ff0_0000_0000_0001),
+            f64::MAX,
+            f64::from_bits(0x0010_0000_0000_0001),
+            f64::from_bits(3),
+            f64::from_bits(0x000f_ffff_ffff_ffff),
+        ];
+        for x in inexact {
+            let want = sqrtsd(black_box(x)).to_bits();
+            feclearexcept(FE_ALL);
+            let got = black_box(sqrtsd_sse(black_box(x)));
+            let flags = fetestexcept(FE_ALL);
+            assert_eq!(got.to_bits(), want, "sqrtsd_sse({x:e}) bits");
+            assert_eq!(flags, FE_INEXACT, "sqrtsd_sse({x:e}) flags {flags:#x}");
+        }
+
+        // Negative finite and -inf raise FE_INVALID alone and return NaN; quiet NaN raises nothing.
+        for x in [-1.0, f64::from_bits(0x8010_0000_0000_0000), f64::NEG_INFINITY] {
+            feclearexcept(FE_ALL);
+            let got = black_box(sqrtsd_sse(black_box(x)));
+            let flags = fetestexcept(FE_ALL);
+            assert!(got.is_nan(), "sqrtsd_sse({x:e}) not NaN");
+            assert_eq!(flags, FE_INVALID, "sqrtsd_sse({x:e}) flags {flags:#x}");
+        }
+        feclearexcept(FE_ALL);
+        let qnan = black_box(sqrtsd_sse(black_box(f64::NAN)));
+        assert!(qnan.is_nan(), "sqrtsd_sse(qNaN) not NaN");
+        assert_eq!(fetestexcept(FE_ALL), 0, "sqrtsd_sse(qNaN) raised flags");
+
+        // All four MXCSR rounding modes: match `sqrtsd` bit-for-bit and bracket sqrt(2) by 1 ULP.
+        let mut modes = [0u64; 4];
+        for (slot, rc) in modes.iter_mut().zip([0x000, 0x400, 0x800, 0xc00]) {
+            assert_eq!(fesetround(rc), 0);
+            let got = black_box(sqrtsd_sse(black_box(2.0))).to_bits();
+            let want = black_box(sqrtsd(black_box(2.0))).to_bits();
+            assert_eq!(fesetround(0), 0);
+            assert_eq!(got, want, "sqrtsd_sse(2.0) mode {rc:#x}");
+            *slot = got;
+        }
+        let [nearest, down, up, zero] = modes;
+        assert_eq!(down, zero, "sqrt(2) downward vs toward-zero");
+        assert_eq!(down.wrapping_add(1), up, "sqrt(2) downward + 1 ulp != upward");
+        assert!(nearest == down || nearest == up, "sqrt(2) nearest outside [down, up]");
+        feclearexcept(FE_ALL);
     }
 }
