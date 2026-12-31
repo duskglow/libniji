@@ -40,6 +40,21 @@ struct Range {
 }
 
 impl Range {
+    /// Build a range for `first..=last` starting at `bytes[..len]`, or `None` when the sequence
+    /// length is invalid, the code-point range is reversed, or the last byte would wrap past `0xff`.
+    fn new(first: u32, last: u32, bytes: [u8; MAX_BYTES], len: usize) -> Option<Self> {
+        if len == 0 || len > MAX_BYTES || last < first {
+            return None;
+        }
+        let span = u64::from(last) - u64::from(first);
+        let last_byte = *bytes.get(len - 1)?;
+        if u64::from(last_byte) + span > 0xff {
+            return None;
+        }
+        let count = u32::try_from(span + 1).ok()?;
+        Some(Self { cp: first, count, bytes, len: u8::try_from(len).ok()? })
+    }
+
     fn seq(&self) -> &[u8] {
         self.bytes.get(..usize::from(self.len)).unwrap_or(&[])
     }
@@ -423,15 +438,9 @@ impl Charmap {
                 len += 1;
                 rest = rest.get(used..).unwrap_or(&[]);
             }
-            if len == 0 || len > MAX_BYTES || last < first {
+            let Some(r) = Range::new(first, last, bytes, len) else {
                 continue;
-            }
-            let count = last - first + 1;
-            // The last byte counts up; it must not wrap.
-            if u32::from(*bytes.get(len - 1).ok_or(Errno::EINVAL)?) + count - 1 > 0xff {
-                continue;
-            }
-            let r = Range { cp: first, count, bytes, len: u8::try_from(len).map_err(|_| Errno::EINVAL)? };
+            };
             cm.by_bytes.push(r)?;
             cm.by_cp.push(r)?;
             cm.max_len = cm.max_len.max(len);
@@ -665,8 +674,10 @@ impl Charmap {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{portable, PortableNames, PORTABLE, PORTABLE_NAME_SRC};
+    use super::{portable, Charmap, PortableNames, Step, PORTABLE, PORTABLE_NAME_SRC};
+    use crate::error::Errno;
     use niji_kernel::strpool::{mismatch, Pool};
 
     // no spec clause: the portable names' string pool (D-X.1001); POSIX.1-2017 XBD 6.1 for the names.
@@ -683,5 +694,87 @@ mod tests {
             assert_eq!(portable(absent), None, "{absent:?}");
         }
         assert_eq!((portable(b"A"), portable(b"z"), portable(b"0")), (Some(0x41), Some(0x7a), None));
+    }
+
+    // no spec clause (POSIX.1-2017 XBD 6.4 charmap ranges, D-6.8): huge ranges up to U+FFFFFFFF
+    // are skipped without u32 overflow or storing a wrapped range.
+    #[test]
+    fn huge_ranges_are_rejected_without_overflow() {
+        let cases: &[&[u8]] = &[
+            b"CHARMAP\n<U0000>..<UFFFFFFFF> /x00\nEND CHARMAP\n",
+            b"CHARMAP\n<U0000>..<UFFFFFFFF> /x01\nEND CHARMAP\n",
+            b"CHARMAP\n<U0001>..<UFFFFFFFF> /x00\nEND CHARMAP\n",
+            b"CHARMAP\n<U0001>..<UFFFFFFFF> /x01\nEND CHARMAP\n",
+            b"CHARMAP\n<U0001>..<UFFFFFFFF> /x81/x02\nEND CHARMAP\n",
+            b"CHARMAP\n<U0001>..<UFFFFFFFF> /x02\nEND CHARMAP\n",
+            b"CHARMAP\n<U0002>..<UFFFFFFFF> /x03\nEND CHARMAP\n",
+        ];
+        for text in cases {
+            assert_eq!(
+                Charmap::parse(text).err(),
+                Some(Errno::EINVAL),
+                "huge range must be rejected: {:?}",
+                core::str::from_utf8(text)
+            );
+        }
+        let mixed = b"CHARMAP\n<U0001>..<UFFFFFFFF> /x02\n<U0000>..<UFFFFFFFF> /x00\n<U0041> /x41\nEND CHARMAP\n";
+        let cm = Charmap::parse(mixed).unwrap();
+        assert_eq!(cm.mappings().count(), 1, "huge range must be rejected beside valid mapping");
+        assert_eq!(cm.decode(b"\x41"), Step::Char(0x41, 1));
+        assert_eq!(cm.decode(b"\x02"), Step::Invalid);
+    }
+
+    // no spec clause (POSIX.1-2017 XBD 6.4 charmap ranges, D-6.8): exact 0xff last-byte endpoints
+    // are accepted and any 0x100 wrap or reversed range is rejected.
+    #[test]
+    fn range_last_byte_boundary_and_wrap() {
+        let full = Charmap::parse(b"CHARMAP\n<U0000>..<U00FF> /x00\nEND CHARMAP\n");
+        assert!(full.is_ok(), "exact 0xff boundary must parse: {full:?}");
+        let full = full.unwrap();
+        assert_eq!(full.mappings().count(), 256);
+        assert_eq!(full.decode(b"\x00"), Step::Char(0x00, 1));
+        assert_eq!(full.decode(b"\xff"), Step::Char(0xff, 1));
+        assert_eq!(
+            Charmap::parse(b"CHARMAP\n<U0000>..<U0100> /x00\nEND CHARMAP\n").err(),
+            Some(Errno::EINVAL),
+            "wrapping past 0xff must be rejected"
+        );
+
+        let edge = Charmap::parse(b"CHARMAP\n<U0041>..<U0050> /xf0\nEND CHARMAP\n");
+        assert!(edge.is_ok(), "exact 0xff boundary must parse: {edge:?}");
+        let edge = edge.unwrap();
+        assert_eq!(edge.mappings().count(), 16);
+        assert_eq!(edge.decode(b"\xf0"), Step::Char(0x41, 1));
+        assert_eq!(edge.decode(b"\xff"), Step::Char(0x50, 1));
+        let mut out = [0u8; 4];
+        assert_eq!(edge.encode(0x50, &mut out), Some(1));
+        assert_eq!(out, [0xff, 0, 0, 0]);
+        assert_eq!(
+            Charmap::parse(b"CHARMAP\n<U0041>..<U0051> /xf0\nEND CHARMAP\n").err(),
+            Some(Errno::EINVAL),
+            "wrapping past 0xff must be rejected"
+        );
+
+        let multi = Charmap::parse(b"CHARMAP\n<U0041>..<U0042> /x81/xfe\nEND CHARMAP\n");
+        assert!(multi.is_ok(), "exact 0xff boundary must parse: {multi:?}");
+        let multi = multi.unwrap();
+        assert_eq!(multi.mappings().count(), 2);
+        assert_eq!(multi.decode(b"\x81\xfe"), Step::Char(0x41, 2));
+        assert_eq!(multi.decode(b"\x81\xff"), Step::Char(0x42, 2));
+        assert_eq!(
+            Charmap::parse(b"CHARMAP\n<U0041>..<U0043> /x81/xfe\nEND CHARMAP\n").err(),
+            Some(Errno::EINVAL),
+            "wrapping past 0xff must be rejected"
+        );
+
+        let single_ff = Charmap::parse(b"CHARMAP\n<U0041> /xff\nEND CHARMAP\n");
+        assert!(single_ff.is_ok(), "exact 0xff boundary must parse: {single_ff:?}");
+        let single_ff = single_ff.unwrap();
+        assert_eq!(single_ff.decode(b"\xff"), Step::Char(0x41, 1));
+        assert_eq!(
+            Charmap::parse(b"CHARMAP\n<U0042>..<U0041> /x41\nEND CHARMAP\n").err(),
+            Some(Errno::EINVAL),
+            "reversed range must be rejected"
+        );
     }
 }
