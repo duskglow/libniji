@@ -1493,8 +1493,9 @@ mod tests {
         assert_eq!(&buf, b"1.00000000000000");
 
         let one = Float::unpack(u128::from(1.0f64.to_bits()), Format::F64);
-        let small = Float::unpack(u128::from(0.0001f64.to_bits()), Format::F64);
-        let tiny = Float::unpack(u128::from(1e-5f64.to_bits()), Format::F64);
+        // Exact powers of two: 2^-13 = 0.0001220703125 (exp10 = -3, x = -4) and 2^-14 = 6.103515625e-5 (x = -5).
+        let small = Float::unpack(u128::from((1.0f64 / 8192.0).to_bits()), Format::F64);
+        let tiny = Float::unpack(u128::from((1.0f64 / 16384.0).to_bits()), Format::F64);
         let zero = Float::unpack(0, Format::F64);
 
         let mut cnt = Counting { puts: 0, repeats: 0, total: 0 };
@@ -1532,15 +1533,15 @@ mod tests {
         assert_eq!((len, &out[..]), (usize::MAX, &b"1.00000000000000"[..]));
 
         let (len, out) = run(small, Style::General, i64_max, false);
-        assert_eq!((len, &out[..6]), (6, &b"0.0001"[..]));
+        assert_eq!((len, &out[..15]), (15, &b"0.0001220703125"[..]));
         let (len, out) = run(small, Style::General, i64_max, true);
-        assert_eq!((len, &out[..]), (i64_max + 5, &b"0.00010000000000"[..]));
+        assert_eq!((len, &out[..]), (i64_max + 5, &b"0.00012207031250"[..]));
         let (len, out) = run(small, Style::General, usize::MAX, true);
-        assert_eq!((len, &out[..]), (usize::MAX, &b"0.00010000000000"[..]));
+        assert_eq!((len, &out[..]), (usize::MAX, &b"0.00012207031250"[..]));
         let (len, out) = run(tiny, Style::General, usize::MAX, false);
-        assert_eq!((len, &out[..5]), (5, &b"1e-05"[..]));
+        assert_eq!((len, &out[..15]), (15, &b"6.103515625e-05"[..]));
         let (len, out) = run(tiny, Style::General, usize::MAX, true);
-        assert_eq!((len, &out[..]), (usize::MAX, &b"1.00000000000000"[..]));
+        assert_eq!((len, &out[..]), (usize::MAX, &b"6.10351562500000"[..]));
 
         let (len, out) = run(one, Style::Hex, i64_max, false);
         assert_eq!((len, &out[..]), (i64_max + 7, &b"0x1.000000000000"[..]));
