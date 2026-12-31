@@ -168,7 +168,8 @@ pub fn prefixed(sub: &[u8], out: &mut PathBuf) -> bool {
 
 /// `<prefix>/<libdir>` into `out`, then `/<name>` when `name` is not empty.
 fn own_lib_in(prefix: &str, libdir: &str, name: &[u8], out: &mut PathBuf) -> bool {
-    prefixed_in(prefix, libdir.trim_matches('/').as_bytes(), out) && (name.is_empty() || (out.push(b"/") && out.push(name)))
+    prefixed_in(prefix, libdir.trim_matches('/').as_bytes(), out)
+        && (name.is_empty() || (out.push(b"/") && out.push(name)))
 }
 
 /// `<prefix>/<libdir>` ([`LIBDIR`]) into `out`, then `/<name>` when `name` is not empty: the
@@ -430,7 +431,15 @@ fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, via: Via, 
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
 /// tried as a directory. An empty list searches nothing (never the current directory).
-fn in_list<A: Arch>(what: &[u8], list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
+fn in_list<A: Arch>(
+    what: &[u8],
+    list: &[u8],
+    seps: &[u8],
+    origin: Option<&[u8]>,
+    name: &[u8],
+    ctx: &Ctx<'_>,
+    try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool,
+) -> bool {
     if list.is_empty() {
         return false;
     }
@@ -455,7 +464,13 @@ pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[
     dirs_in::<A>(chain, ctx, PREFIX, LIBDIR, each);
 }
 
-fn dirs_in<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, prefix: &str, libdir: &str, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
+fn dirs_in<A: Arch>(
+    chain: &[Scope<'_>],
+    ctx: &Ctx<'_>,
+    prefix: &str,
+    libdir: &str,
+    each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>,
+) {
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
