@@ -225,7 +225,8 @@ fn vdso_dladdr(addr: usize, info: usize, extra: usize, flags: i32) -> bool {
 /// Object `i`'s search scope as a reader sees it: its `DT_RPATH`, `DT_RUNPATH` and `$ORIGIN`.
 fn scope_in(v: &View, i: usize) -> Scope<'static> {
     let Some(o) = v.obj(i) else { return Scope::default() };
-    Scope { rpath: dyn_string(&o.dynm, DT_RPATH), runpath: dyn_string(&o.dynm, DT_RUNPATH), origin: origin(v, i) }
+    let list = |tag| dyn_string(&o.dynm, tag).filter(|s| !s.is_empty());
+    Scope { rpath: list(DT_RPATH), runpath: list(DT_RUNPATH), origin: origin(v, i) }
 }
 
 /// The directory of object `i`'s path (`$ORIGIN`), `None` when its path is unknown.

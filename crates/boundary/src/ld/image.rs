@@ -1910,7 +1910,7 @@ pub(super) fn dyn_string(d: &elf::Dynamic<'static>, tag: u64) -> Option<&'static
 /// (the common case) costs no more than [`dyn_string`].
 #[inline]
 pub(super) fn search_list(d: &elf::Dynamic<'static>, tag: u64, path: &[u8]) -> Option<&'static [u8]> {
-    let s = dyn_string(d, tag)?;
+    let s = dyn_string(d, tag).filter(|s| !s.is_empty())?;
     match super::state::inhibit_rpath() {
         Some(list) if program::rpath_inhibited(list, path) => None,
         _ => Some(s),

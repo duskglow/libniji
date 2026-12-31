@@ -12,7 +12,7 @@ use niji_kernel::path::KPathBuf;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{
     OpenHow, FS_VERITY_HASH_ALG_SHA256, AT_EMPTY_PATH, AT_SYMLINK_NOFOLLOW, O_CLOEXEC, O_CREAT, O_DIRECTORY,
-    O_NOFOLLOW, O_PATH, O_RDONLY, O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
+    O_EXCL, O_NOFOLLOW, O_PATH, O_RDONLY, O_TRUNC, O_WRONLY, RESOLVE_IN_ROOT, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG,
 };
 
 use super::{extend, push, Fs, Kind, Meta, Seal, Stage, Text};
@@ -292,7 +292,7 @@ impl<S: Sys> Fs for SysFs<'_, S> {
         let tmp = kpath(&tmp).map_err(|e| (Stage::Create, e))?;
         // A temporary file a dead run left behind may be sealed, which refuses an open for writing.
         let _leftover = self.sys.unlinkat(dir.1, tmp.as_kstr(), 0);
-        let flags = O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC;
+        let flags = O_WRONLY | O_CREAT | O_EXCL | O_TRUNC | O_NOFOLLOW | O_CLOEXEC;
         let fd = self.sys.openat(dir.1, tmp.as_kstr(), flags, 0o644).map_err(|e| (Stage::Create, errno(e)))?;
         let f = Owned(self.sys, fd);
         let wrote = self.write_all(f.1, data).and_then(|()| self.sys.fsync(f.1).map_err(errno));

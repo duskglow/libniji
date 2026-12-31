@@ -195,6 +195,46 @@ fn ldso_program_library_path() {
     assert!(o.starts_with("dep:1\n"), "{o}");
 }
 
+/// s27_1_c_1_1: empty `LD_LIBRARY_PATH=""`, `--library-path ""`, `DT_RPATH=""`, and
+/// `DT_RUNPATH=""` refuse the current directory, while non-empty `":"` searches it.
+#[test]
+fn ldso_empty_search_lists_refuse_cwd() {
+    let Some((s, ld)) = fixture("empty-list") else { return };
+    let d: &Path = &s;
+    std::fs::copy(d.join("lib2/libdep.so"), d.join("libdep.so")).unwrap();
+    let interp = format!("-Wl,--dynamic-linker={}", ld.display());
+    let link_dep = format!("-L{}", d.join("lib").display());
+    let placeholder = b"NIJI_EMPTY_RPATH_SLOT";
+    let empty_rpath_prog = |name: &str, dtags: &str| {
+        let rpath_arg = format!("-Wl,{dtags},-rpath,NIJI_EMPTY_RPATH_SLOT");
+        cc(d, name, &format!("{RT}{PROG}"), &["-fPIE", "-pie", "-Wl,--no-as-needed", &interp, &link_dep, "-ldep", &rpath_arg]);
+        let path = d.join(name);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let at = bytes.windows(placeholder.len()).position(|w| w == placeholder).expect("placeholder in dynstr");
+        bytes[at] = 0;
+        std::fs::write(&path, bytes).unwrap();
+    };
+    empty_rpath_prog("prog_empty_runpath", "--enable-new-dtags");
+    empty_rpath_prog("prog_empty_rpath", "--disable-new-dtags");
+
+    for (label, env, args) in [
+        ("LD_LIBRARY_PATH=\"\"", &[("LD_LIBRARY_PATH", "")][..], &["./prog"][..]),
+        ("--library-path \"\"", &[][..], &["--library-path", "", "./prog"][..]),
+        ("--library-path \"\" over env", &[("LD_LIBRARY_PATH", "lib")][..], &["--library-path", "", "./prog"][..]),
+        ("DT_RUNPATH=\"\"", &[][..], &["./prog_empty_runpath"][..]),
+        ("DT_RPATH=\"\"", &[][..], &["./prog_empty_rpath"][..]),
+    ] {
+        let o = run(&ld, d, env, args);
+        assert_eq!(o.status.code(), Some(program::FAILURE), "{label} must refuse CWD: {o:?}");
+        assert!(err(&o).contains("libdep.so: cannot open shared object file"), "{label}: {o:?}");
+    }
+
+    let o = ran(&run(&ld, d, &[("LD_LIBRARY_PATH", ":")], &["./prog"]), "LD_LIBRARY_PATH=:");
+    assert!(o.starts_with("dep:2\n"), "LD_LIBRARY_PATH=: should search CWD: {o}");
+    let o = ran(&run(&ld, d, &[], &["--library-path", ":", "./prog"]), "--library-path :");
+    assert!(o.starts_with("dep:2\n"), "--library-path : should search CWD: {o}");
+}
+
 /// `--inhibit-cache`: a search that would reach the loader cache never opens it (a dependency found
 /// nowhere: without the option the search opens the cache once, which shows the trace sees it).
 /// (no spec clause: ld.so(8) `--inhibit-cache`; the reference probed.)

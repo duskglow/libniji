@@ -422,8 +422,8 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
     // `--library-path` replaces LD_LIBRARY_PATH for the search (the environment keeps its value);
     // dlopen reads the same choices later (`state::program_options`).
     let mut ld = *env.ld;
-    if options.library_path.is_some() {
-        ld.library_path = options.library_path;
+    if let Some(p) = options.library_path {
+        ld.library_path = (!p.is_empty()).then_some(p);
     }
     super::state::keep_program_options(options.library_path, options.inhibit_cache);
     // `--preload`'s names follow `LD_PRELOAD`'s under its rule: folded into its value here, so the
@@ -705,7 +705,7 @@ impl List<'_> {
     pub(super) fn ctx<'c>(&'c self, cache: CacheRef<'c>) -> Ctx<'c> {
         Ctx {
             secure: self.secure,
-            library_path: if self.secure { None } else { self.ld.library_path },
+            library_path: if self.secure { None } else { self.ld.library_path.filter(|p| !p.is_empty()) },
             origin_path: if self.secure { None } else { self.ld.origin_path },
             platform: self.platform,
             hwcaps: self.hwcaps,

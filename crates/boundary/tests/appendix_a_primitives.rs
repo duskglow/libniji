@@ -5494,3 +5494,21 @@ fn k_replace_file_seals_under_fs_verity_where_supported() {
     assert_eq!(std::fs::read(&name).unwrap(), b"after a sealed leftover");
     assert!(!std::path::Path::new(&tmp).exists());
 }
+
+#[test]
+fn k_replace_file_uses_o_excl() {
+    // no spec clause: temporary-file creation must use O_EXCL so an existing `<base>~` is never opened.
+    use niji_ld::ldconfig::{sysfs::SysFs, Fs, Seal, Stage};
+    let t = Tmp::new("replace-excl");
+    let name = format!("{}/cache", t.0);
+    let tmp = format!("{name}~");
+    std::fs::write(&name, b"original").unwrap();
+    std::fs::write(&tmp, b"preexisting").unwrap();
+    let faulty = niji_kernel::testing::Faulty::new(K);
+    assert!(faulty.fail("unlinkat", Errno::EPERM, 0, 1));
+    let r = SysFs::new(&faulty, None, |_| None).replace_file(name.as_bytes(), b"replacement", Seal::No);
+    assert_eq!(r, Err((Stage::Create, Errno::EEXIST.get())));
+    assert_eq!(faulty.injected(), 1);
+    assert_eq!(std::fs::read(&name).unwrap(), b"original");
+    assert_eq!(std::fs::read(&tmp).unwrap(), b"preexisting");
+}

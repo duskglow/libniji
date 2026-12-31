@@ -91,13 +91,20 @@ impl Env {
         // (`read_cache` reads none after `--inhibit-cache`.)
         let (option_path, _) = super::super::state::program_options();
         let cache = if with_cache { read_cache() } else { None };
-        Env { secure, library_path: option_path.or(ld.library_path), origin_path: ld.origin_path, features, cache, libs_log: super::super::io::libs_log(secure, ld.debug) }
+        Env {
+            secure,
+            library_path: option_path.or(ld.library_path).filter(|p| !p.is_empty()),
+            origin_path: ld.origin_path,
+            features,
+            cache,
+            libs_log: super::super::io::libs_log(secure, ld.debug),
+        }
     }
 
     pub(super) fn ctx(&self) -> Ctx<'_> {
         Ctx {
             secure: self.secure,
-            library_path: if self.secure { None } else { self.library_path },
+            library_path: if self.secure { None } else { self.library_path.filter(|p| !p.is_empty()) },
             origin_path: if self.secure { None } else { self.origin_path },
             platform: PlatformRef::Of(&self.features, super::super::state::intel),
             hwcaps: super::super::state::program_hwcaps().unwrap_or_else(|| Native::hwcaps(&self.features)),
@@ -902,15 +909,14 @@ pub(super) fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::supe
         // thread's static area; any other gets its block per thread on demand, so the
         // surplus stays for the objects that need it.
         let static_tls = o.dynm.get(dt::FLAGS).is_some_and(|f| f & dt::DF_STATIC_TLS != 0);
-        let off = if static_tls {
+        let (off, dyn_word) = if static_tls {
             let Some(off) = l.with_surplus_mut(|s| s.place::<Native>(lo, hi, tp_align, &m)) else { return Err(refused(l)) };
-            off
+            (off, 0)
         } else {
-            let align = m.align.max(1);
-            if !align.is_power_of_two() || align >= ltls::DYNAMIC {
+            let Some(word) = ltls::dynamic_word(m.align, m.vaddr) else {
                 return Err(fail_parts(&[l_path_static(l, i), b": ", Refusal::Malformed.text()]));
-            }
-            ltls::NO_STATIC
+            };
+            (ltls::NO_STATIC, word)
         };
         let free = |l: &Loader| {
             if static_tls {
@@ -923,7 +929,7 @@ pub(super) fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::supe
             free(l);
             return Err(refused(l));
         };
-        let word = if static_tls { u64::from_ne_bytes(off.to_ne_bytes()) } else { ltls::DYNAMIC | m.align.max(1) };
+        let word = if static_tls { u64::from_ne_bytes(off.to_ne_bytes()) } else { dyn_word };
         if new.mods.push([o.bias.wrapping_add(m.vaddr), m.filesz, m.memsz, id, word]).is_err() {
             l.with_ids_mut(|ids, more| ids.put_back(id, more.all_mut()));
             free(l);
