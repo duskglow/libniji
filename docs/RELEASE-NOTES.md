@@ -3,10 +3,99 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-31.1` below.
+snapshot's list is in `snapshot-2026-12-31.2` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: eightieth pre-release, 2026-12-31 (`snapshot-2026-12-31.2`)
+
+This is the eightieth public pre-release. `main` is promoted to commit `744dcaf4`, tagged `snapshot-2026-12-31.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-31.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-31.1).
+
+### Summary
+
+- **Last `libm` `f32`/`f64` parity holdouts (zero `f32`/`f64` functions left `>2.0×` glibc 2.39).**
+  - Moved `expf`, `exp2f`, `exp10f`, `log1pf`, `sincosf`, `erff`, and `erfcf` to leaf FMA/SSE2 MXCSR-free one-pass
+    entries and `lgammaf`/`lgamma` to leaf in-place entries storing `signgam` directly, while preventing constant
+    folding on the `erff`/`erfcf` saturation paths so all four rounding modes and `FE_INEXACT` are preserved.
+  - Tightened remaining `f64` holdouts (`exp2`/`exp10` parallel argument reduction, `log2` Fast2Sum folding, `tan`
+    single overlapped reciprocal with direct Ziv test, branchless 33-entry Taylor `asin`/`acos`, and division-free
+    residual `hypot`), verified with **0** `D-10.68` partial-write findings under both `rustc 1.99.1` and MSRV
+    `rustc 1.95.0` full release builds and 13/13 plants caught.
+  - Live idle Skylake-SP `cbench_libm` ratios vs `glibc 2.39`:
+    - `erff`: **1.727× → 0.491×** | `log1pf`: **1.856× → 0.505×** | `erfcf`: **1.860× → 0.533×**
+    - `lgammaf`: **2.392× → 0.601×** | `lgamma`: **1.969× → 1.197×**
+    - Also `tanf` **0.423×**, `ynf` **0.478×**, `tgammaf` **0.515×**, `exp10f` **1.058×**, `expf` **1.313×**,
+      `exp2f` **1.346×**, `sincosf` **1.632×**.
+- **Thread lifecycle and `pthread` synchronization correctness.**
+  - Held the thread list lock atomically across lookup, validation, join/detach state transitions, reclaim-token
+    acquisition, and unlinking, closing concurrent `finish`/`join`/`detach` descriptor-leak and use-after-free races
+    while preserving `D-22.26` timed-join semantics.
+  - Implemented `pthread_cond_destroy` / `cnd_destroy` (`EBUSY` while un-signalled waiters remain; safe draining of
+    woken waiters and active signallers after broadcast without changing `pthread_cond_t`/`cnd_t` ABI layout),
+    clamped `Cond::wait` wakeup accounting on rollback/error paths so racing signals cannot strand subsequent waiters,
+    upgraded `Sem::post`/`Sem::wait` to `SeqCst` Dekker ordering for weak memory models, and rejected
+    `pthread_barrier_init` counts `>= 0x8000_0000` with `EINVAL` while keeping the outbound flag live across the final
+    wake.
+- **Dynamic loader search-list, TLS alignment, and `ldconfig` fixes.**
+  - Refused CWD (`.`) expansion on empty search lists (`LD_LIBRARY_PATH=""`, `--library-path ""`, `DT_RPATH=""`,
+    `DT_RUNPATH=""`) while preserving `":"` CWD search, non-empty `LD_LIBRARY_PATH` priority over pinned sonames, and
+    all `AT_SECURE` protections.
+  - Replaced Variant I static-TLS `off.checked_sub(r)` with modular alignment padding (`p_vaddr % p_align > off` no
+    longer spuriously overflows), encoded alignment remainders in dynamic on-demand TLS blocks so allocation and free
+    preserve `(block % align) == (p_vaddr % align)` and recover the exact page span, used `own_lib_in` for
+    `RTLD_DI_SERINFO` under non-root prefixes, and added `O_EXCL` to `ldconfig`'s temporary replacement file creation.
+- **Numeric formatting and parsing precision/fenv fixes.**
+  - Bounded `strfrom*` precision to `i32::MAX`, replaced overflowing `i64` precision arithmetic in `format.rs` with
+    checked/saturating `usize`/`i64` operations, and made `Bounded::repeat` `O(1)` once full so huge precisions into
+    small buffers complete immediately without overflow or CPU spin.
+  - Gated Clinger's hardware FP fast path in `parse_float_head` behind `token_complete`, preventing incomplete 64-byte
+    heads from polluting `MXCSR` `FE_INEXACT` on exact values split across the head boundary.
+- **Heap, `nscache`, DNS, `iconv`, signal, and charmap hardening.**
+  - Re-verified `R_OWNER` after pinning `R_REMOTE` in `Heap::free_remote`, re-statted tracked files inside the
+    `NsCache::validate` write locks before comparing identities, paired `Release`/`Acquire` ordering for NUMA topology
+    publication, and capped DNS `name::unpack` compression-pointer hops at 128.
+  - Mixed additional non-clock entropy into the resolver's `getrandom` fallback, capped parsed `resolv.conf`
+    `nameserver`/`search`/`sortlist` entries, documented the allocation-free 64-byte per-character `//TRANSLIT`
+    staging cap (`D-6.14`, new row in `docs/differences.d/`), enforced `len < 1 << 62` explicitly in `heap/large.rs`,
+    documented the XDR caller-buffer ownership contract, fixed `psiginfo` inclusive `SIGRTMAX` range checking, and
+    widened charmap range wrap checking to `u64`.
+- **Website and documentation refresh.**
+  - Rolled snapshots `2026-12-29.2` through `2026-12-31.1` into docs and `libniji.org`, and added `--check` and
+    `--out=DIR` flags to `website/build.py`.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261231.2+744dcaf4c0b3`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261231.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261231.2-1.dsc`, with `niji_2.39+niji20261231.2.orig.tar.xz` and
+  `niji_2.39+niji20261231.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Scripted validation on the attached packages | **123/123 pass** (0 fail, 0 not run), total wall time **77.8 min** |
+| Configure-probe & header checks | `cdiff` 437 packages / 183,016 probes / 0 noisy; `hdrdiff` 0 removals / 0 added / 0 errors; `plants` 6/6 CAUGHT |
+| `D-10.68` `partial-write` audit | **0 findings** on both pinned `rustc 1.99.1` and MSRV `rustc 1.95.0` release builds |
+| Code health (`cargo xtask health`) | `ratchet::ENFORCED = true`, `LIBRARY huge_files = 0`, `validation/code-health-accepted.tsv` at 1 row |
+| Package build | Clean offline Debian 13 `dpkg-buildpackage` build matching `tools/deb/build.sh` |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-23.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-23.1)
+(when `/proc/self/uid_map` is readable, sandboxes that refuse only `/proc/sys/kernel/overflowuid` fall back to
+`uid_map` and keep the local time zone; sandboxes that refuse both still fall back to UTC).
 
 ## libniji: seventy-ninth pre-release, 2026-12-31 (`snapshot-2026-12-31.1`)
 
