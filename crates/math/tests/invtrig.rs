@@ -724,7 +724,6 @@ fn asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact() {
     // Clauses: s10_3_c_0 (D-10.13, D-10.104). Checks every ASIN_J64 node j/64 and midpoint
     // (j ± 0.5)/64 against multiprecision mp::asin/acos, and exercises hypot_nearest across the
     // unscaled [2^-123, 2^123) and scaled exponent bands plus exact Pythagorean triples.
-    use niji_math::mp::{self, Mp};
     for j in 0..=32u32 {
         let c = f64::from(j) / 64.0;
         for delta in [-0.499 / 64.0, 0.0, 0.499 / 64.0] {
@@ -736,8 +735,8 @@ fn asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact() {
                 if x.abs() >= 1.0 || x.abs() < 2f64.powi(-60) {
                     continue;
                 }
-                let ws: f64 = mp::round::<f64>(mp::asin(Mp::from_f64(x)), Rounding::Nearest).0;
-                let wc: f64 = mp::round::<f64>(mp::acos(Mp::from_f64(x)), Rounding::Nearest).0;
+                let ws = accurate1("asin", x);
+                let wc = accurate1("acos", x);
                 if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
                     assert_eq!(v.to_bits(), ws.to_bits(), "asin_quick_only({x:e}) node {j}");
                 }

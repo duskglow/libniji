@@ -947,8 +947,14 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
         let _ = m::erff(0.5);
         assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erff(0.5) flags fma={fma}");
         feclearexcept(FE_ALL);
+        let _ = m::erff(5.0);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erff(5.0) flags fma={fma}");
+        feclearexcept(FE_ALL);
         let _ = m::erfcf(1.5);
         assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erfcf(1.5) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::erfcf(-5.0);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erfcf(-5.0) flags fma={fma}");
         feclearexcept(FE_ALL);
         let _ = m::lgammaf(-2.5);
         assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "lgammaf(-2.5) flags fma={fma}");

@@ -138,6 +138,10 @@ macro_rules! fast_gamma_kernels {
         }
 
         /// `(L, eps, D)` of the module doc (`None` for `D = 1`), `x` in [`domain`].
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
         $(#[$a])* $(#[$i])*
         pub fn split(x: f64) -> (Dd, f64, Option<Dd>) {
             if x >= LO {
@@ -171,6 +175,10 @@ macro_rules! fast_gamma_kernels {
         }
 
         /// `lgamma x` as `(y, eps)` with `|ln|Γ(x)| − y| <= eps`, and the sign of `Γ(x)`, or `None`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
         $(#[$a])* $(#[$i])*
         pub fn lgamma_kernel(x: f64) -> Option<(Dd, f64, i32)> {
             let (l, eps, d) = split(x);

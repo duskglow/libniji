@@ -309,7 +309,9 @@ macro_rules! erf_onepass_leaves {
                 return None;
             }
             if xa >= 0x4080_0000 {
-                return Some((if xb >> 31 != 0 { -ERF_ONE } else { ERF_ONE }) as f32);
+                let one = f32::from_bits((xb & 0x8000_0000) | 0x3f80_0000);
+                let tiny = f32::from_bits(((xb & 0x8000_0000) ^ 0x8000_0000) | 0x3080_0000);
+                return Some(core::hint::black_box(one) + tiny);
             }
             let v = widen(x);
             let y = if xa < 0x3f80_0000 {
@@ -335,9 +337,9 @@ macro_rules! erf_onepass_leaves {
                 return None;
             }
             if xb >= 0xc080_0000 {
-                return Some(ERFC_TWO as f32);
+                return Some(core::hint::black_box(2.0f32) + f32::from_bits(0xb100_0000));
             }
-            if xb < 0x8000_0000 && xb >= 0x4113_0000 {
+            if (0x4113_0000..0x8000_0000).contains(&xb) {
                 return None;
             }
             let v = widen(x);
@@ -360,8 +362,8 @@ erf_onepass_leaves!(; #[inline(always)]; erf_ma, erf_ms);
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        round_onepass_erf, E1, E2, E3, E4, ERFCX, ERFCX_LO, ERFCX_MID, ERFC_ONEPASS_DELTA, ERFC_TWO,
-        ERF_ONE, ERF_ONEPASS_DELTA, ERF_P, EXP2_BITS, INV_L, SHIFT,
+        round_onepass_erf, E1, E2, E3, E4, ERFCX, ERFCX_LO, ERFCX_MID, ERFC_ONEPASS_DELTA,
+        ERF_ONEPASS_DELTA, ERF_P, EXP2_BITS, INV_L, SHIFT,
     };
     // ARCH(x86_64): scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
