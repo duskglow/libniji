@@ -3,10 +3,180 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-29.1` below.
+snapshot's list is in `snapshot-2026-12-31.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: seventy-ninth pre-release, 2026-12-31 (`snapshot-2026-12-31.1`)
+
+This is the seventy-ninth public pre-release. `main` is promoted to commit `881ee7f0`, tagged `snapshot-2026-12-31.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-30.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-30.1).
+
+### Summary
+
+- **`<sched.h>` unconditional `__CPU_SETSIZE` ([#64](https://github.com/duskglow/libniji/issues/64), `ucx`).**
+  - Defined `__CPU_SETSIZE` unconditionally as `1024` in `<sched.h>` (guarded by `#ifndef __CPU_SETSIZE`, while keeping
+    `CPU_SETSIZE` under `_GNU_SOURCE`).
+- **Standalone `<bits/types/struct_iovec.h>` ([#65](https://github.com/duskglow/libniji/issues/65), `libfabric`).**
+  - Added and shipped `<bits/types/struct_iovec.h>` (promoted under `D-X.189` / `R-H3`) in both `libc6-dev` and
+    `niji6-dev` so code including `<bits/types/struct_iovec.h>` directly receives `struct iovec` and `__iovec_defined`
+    cleanly standalone and in any include order alongside `<stddef.h>`, `<sys/uio.h>`, and `<sys/socket.h>`.
+- **`__FDS_BITS(set)` across `<sys/select.h>` and sibling `fd_set` headers ([#66](https://github.com/duskglow/libniji/issues/66), `xterm` / `<X11/Xpoll.h>`).**
+  - Defined `__FDS_BITS(set)` as `((set)->fds_bits)` inside the `fd_set` guard across `<sys/select.h>` and all six
+    sibling `fd_set` headers (`<sys/types.h>`, `<sys/time.h>`, `<stdlib.h>`, `<sys/procfs.h>`, `<utmp.h>`,
+    `<utmpx.h>`) so `<X11/Xpoll.h>` accesses `fds_bits` cleanly under `-D_DEFAULT_SOURCE -D_XOPEN_SOURCE=700`.
+- **Leaf FMA tail-call dispatch, `D-10.68` partial-write cleanup, and `asin`/`acos` tightening (zero `f64` elementary
+  functions left `>2.0×`).**
+  - Refactored all 32 FMA-dispatched `libm` entries to tail-jump directly from the exported symbol into call-free
+    `#[target_feature(enable = "fma")]` leaf kernels (eliminating the SSE2-to-FMA stack frame, XMM spills, call/ret
+    round-trip, and `Option` discriminant check), switched `fpregs::mxcsr()` and `fpregs::x87_cw()` to `MaybeUninit` to
+    drop redundant zero-initialization before `stmxcsr`/`fnstcw`, parallelized `invtrig::asin_r_eval`, and simplified
+    `asin_s2l_fma` to a single `rcpss` residual step.
+  - Eliminated all 18 `D-10.68` SSE/AVX partial-register write findings on `libm` hot paths via bit-bias
+    integer-to-float conversion (`i64_to_f64_exact`) and input+output pinned `sqrtsd_packed` — **0 findings** on both
+    pinned `rustc 1.99.1` and MSRV `rustc 1.95.0` release builds.
+  - Skylake-SP `cbench_libm` ratios vs `glibc 2.39` (**zero `f64` elementary functions left `>2.0×`**):
+    - `asin`: **2.47× → 1.742×**; `acos`: **2.25× → 1.858×**
+    - `exp2`: **1.86× → 1.551×**; `log2`: **1.92× → 1.674×**; `powf`: **1.51× → 1.289×**
+    - `cos`: **1.45× → 1.046×**; `sin`: **1.123×**; `atan`: **1.244×**
+    - `exp`: **0.964×**; `log10`: **0.975×**; `atan2`: **0.935×**; `hypotf`: **0.928×** (all faster than glibc)
+    - Complex and Bessel: `yn` **1.110×**, `cpow` **1.218×**, `cexp` **1.234×**, `csqrt` **1.285×**, `jn` **1.442×**
+- **Final huge-file splits (`LIBRARY huge_files` 3 → 0).**
+  - Split the last three `>2,000`-line library files (`crates/core/src/printf.rs`, `crates/rt/src/heap.rs`, and
+    `crates/boundary/src/sys.rs`) into cohesive directory submodules (every resulting file under 810 code lines),
+    bringing `LIBRARY huge_files` to **0** across the workspace with zero behaviour change.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261231.1+881ee7f091b4`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261231.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261231.1-1.dsc`, with `niji_2.39+niji20261231.1.orig.tar.xz` and
+  `niji_2.39+niji20261231.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Scripted validation on the attached packages | **123/123 pass** (0 fail, 0 not run), total wall time **77.2 min** |
+| `D-10.68` `partial-write` audit | **0 findings** on both pinned `rustc 1.99.1` and MSRV `rustc 1.95.0` release builds |
+| Code health (`cargo xtask health`) | `ratchet::ENFORCED = true`, `LIBRARY huge_files = 0`, `validation/code-health-accepted.tsv` at 1 row |
+| Package build | Clean offline Debian 13 `dpkg-buildpackage` build matching `tools/deb/build.sh` |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-23.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-23.1)
+(when `/proc/self/uid_map` is readable, sandboxes that refuse only `/proc/sys/kernel/overflowuid` fall back to
+`uid_map` and keep the local time zone; sandboxes that refuse both still fall back to UTC).
+
+## libniji: seventy-eighth pre-release, 2026-12-30 (`snapshot-2026-12-30.1`)
+
+This is the seventy-eighth public pre-release. `main` is promoted to commit `324a3a8d`, tagged `snapshot-2026-12-30.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-29.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-29.2).
+
+### Summary
+
+- **`<termios.h>` unconditional `__MAX_BAUD` ([#62](https://github.com/duskglow/libniji/issues/62), `picocom`).**
+  - Defined `__MAX_BAUD` unconditionally as `B4000000` (guarded by `#ifndef __MAX_BAUD`) so `<termios.h>`,
+    `<sys/termios.h>`, `<termio.h>`, and `<pty.h>` expose it across all feature-test modes.
+- **x86-64 `<signal.h>` XSAVE signal-frame structs ([#63](https://github.com/duskglow/libniji/issues/63), `sbcl`).**
+  - Defined `struct _fpx_sw_bytes`, `struct _xsave_hdr`, `struct _ymmh_state`, and `struct _xstate` under
+    `#if defined __USE_MISC` in `<signal.h>` matching the Linux x86-64 signal-frame ABI layout while staying hidden in
+    strict ISO C, POSIX, and X/Open modes.
+- **Built-in `SHIFT_JIS` `iconv` codec (`dolphin-emu`).**
+  - Registered `SHIFT_JIS`, `SHIFT-JIS`, `SJIS`, `CSSHIFTJIS`, and `MS_KANJI` as built-in `iconv` names reusing the
+    existing JIS X 0208 tables with **0 added `.rodata` bytes**, so `iconv_open("SJIS", "UTF-8")` works without an
+    external charmap file.
+  - Matches all **30,770** lines of the glibc 2.39 `iconv_codespace` suite (7,070 decoded sequences, 7,203 encodable
+    code points including `0x5C` → `U+00A5` and `0x7E` → `U+203E`, invalid sequences, `//IGNORE` skip lengths, and
+    `//TRANSLIT` block hashes) and added `SHIFT_JIS` to the codespace gate.
+- **Remaining `libm` and Unicode case-mapping parity floor (`PERF-PARITY-FINAL-FLOOR`).**
+  - Replaced branchy Latin-1 `to_upper`/`to_lower` fast paths with branchless const Latin-1 lookup tables
+    (`towctrans_toupper_utf8` **1.42× → 0.796×** vs `glibc 2.39`).
+  - Added MXCSR-free one-pass kernels for `hypotf` (**1.87–2.06× → 1.157×**), `sinf`, and `cosf`, FMA-dispatched `powf`
+    (**1.83× → 1.507×**), a branched `|x| <= 0.5` / half-angle Chebyshev kernel for `asin`/`acos`, a direct 1-division
+    `|x| > 1` phase for `atan`, and shorter critical paths in `exp2`, `log2`, and `sin`/`cos`.
+- **Huge-file structural splits (`code-health-accepted.tsv` 4 → 1, `LIBRARY huge_files` 7 → 3).**
+  - Split six `>2,000`-line library modules (`stdio_compat.rs`, `ld/elf.rs`, `ld/dlopen.rs`, `pattern/wordexp.rs`,
+    `boundary/conv.rs`, and `boundary/stdio.rs`) into cohesive directory submodules with zero behaviour change.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261230.1+324a3a8d3a34`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261230.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261230.1-1.dsc`, with `niji_2.39+niji20261230.1.orig.tar.xz` and
+  `niji_2.39+niji20261230.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+## libniji: seventy-seventh pre-release, 2026-12-29 (`snapshot-2026-12-29.2`)
+
+This is the seventy-seventh public pre-release. `main` is promoted to commit `cb0dba74`, tagged `snapshot-2026-12-29.2`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-29.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-29.1).
+
+### Summary
+
+- **`<regex.h>` pre-defined `_REGEX_H` ([#58](https://github.com/duskglow/libniji/issues/58), `gtkwave`).**
+  - Guarded `<regex.h>` with `#if !defined __NIJI_H_regex_h && !defined _REGEX_H` so translation units that pre-define
+    `_REGEX_H` (such as bundled regex headers) skip libniji's `<regex.h>` declarations while preserving their own
+    `_REGEX_H` definition; normal `<regex.h>` and `<re_comp.h>` inclusion still defines `_REGEX_H 1`.
+- **`<stdlib.h>` `at_quick_exit` / `quick_exit` in C++11+ ([#59](https://github.com/duskglow/libniji/issues/59),
+  `snapper`) and C++17+ `__USE_ISOC11`.**
+  - Exposed `at_quick_exit` and `quick_exit` under `__USE_ISOC11 || __USE_ISOCXX11` so C++11/C++14 units compiling
+    `<cstdlib>` with `_POSIX_C_SOURCE=200809L` and `#undef _GNU_SOURCE` see both declarations without over-exposing
+    C11-only `aligned_alloc` in C++11/14.
+  - Enabled `__USE_ISOC11` for C++17 and later (`__cplusplus >= 201703L`) in `<features.h>` without requiring
+    `_GNU_SOURCE`, exposing `aligned_alloc`, `timespec_get`, and `TIME_UTC` in C++17/20/23 while leaving C++98/11/14
+    unchanged.
+- **Core Bessel and complex `libm` holdouts.**
+  - Added plain-`f64` Ziv first tiers for `jnf`/`ynf`/`cpowf`, single-recurrence Tier-1 `jn`/`yn` with parallel
+    double-double kernels, FMA-dispatched `csqrt` (with an aspect-ratio underflow window guard so extreme normal inputs
+    never leak `FE_UNDERFLOW`), Tier-1 `cexp`, and FMA in-place `cpow`: `ynf` **0.48×**, `jnf` **0.58×**, `cpowf`
+    **1.15×**, `yn` **1.33×**, `cexp` **1.56×**, `cpow` **1.57×**, `csqrt` **1.63×**, `jn` **1.88×** vs `glibc 2.39`.
+- **Code-health ratchet enforced (`D-X.233`).**
+  - Tagged all remaining library memo statics and tier-named functions (`MEMO(...)` / `TIER(...)`), cleared remaining
+    restating comments and unreasoned `#[allow]` sites, burned `validation/code-health-accepted.tsv` down from **344 →
+    4** rows, and flipped `xtask/src/health/ratchet.rs::ENFORCED = true` so per-site code-health regressions fail CI.
+  - Kept COMDAT-grouped (`SHT_GROUP`) start-up `.data.rel.ro` sections in the single RELRO cluster archive member so
+    thin-LTO builds keep `RELRO_HEAD` page-aligned.
+- **6-shard cross-host snapshot `cdiff` rebalancing.**
+  - Split snapshot configure-diff (`cdiff`) from 4 shards to 6 shards across Skylake-SP and Zen 1 with a gather step
+    before merging, cutting snapshot validation wall time from **88.8 min → 80.0 min**.
+- **Downstream Yohane Linux milestone.**
+  - Validated across **31,144 binaries in 19,139/19,139 source packages** (**50.9%** of Devuan Excalibur sources,
+    **44.8%** of total binaries, **96.9%** of compiled sources unpatched).
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20261229.2+cb0dba742427`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20261229.2-1`, **experimental**.
+- **Source:** `niji_2.39+niji20261229.2-1.dsc`, with `niji_2.39+niji20261229.2.orig.tar.xz` and
+  `niji_2.39+niji20261229.2-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
 
 ## libniji: seventy-sixth pre-release, 2026-12-29 (`snapshot-2026-12-29.1`)
 

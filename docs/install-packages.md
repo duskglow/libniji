@@ -222,7 +222,7 @@ unless the caller set it (`enforce` enforces): a finding is printed as a line st
 `so: WARNING: layout ratchet not enforced` and the build goes on. The gate and CI still enforce them.
 
 What a Debian binary can expect of these packages (see the [release notes](RELEASE-NOTES.md) for the
-per-snapshot history through `snapshot-2026-12-29.1`):
+per-snapshot history through `snapshot-2026-12-31.1`):
 
 - `libm.so.6` and `libc.so.6` export the old `GLIBC_2.2.5` versions that binaries built against older C
   libraries bind (`fmod`, `fmodf`, `exp`, `exp10`, `pow`, `hypot`, `hypotf`, `log`, `log2`,
@@ -238,4 +238,6 @@ per-snapshot history through `snapshot-2026-12-29.1`):
 - `getaddrinfo` returns `EAI_AGAIN` ("Temporary failure in name resolution") when no nameserver can be reached.
 - `libc-bin` ships libniji's own `iconv` utility alongside `libc6`'s character maps under `/usr/share/i18n/charmaps`
   (covering UTF-8/UTF-7/UTF-16/UTF-32, ISO-8859-1..16, CP1250..1257, IBM code pages, KOI8-R/U, EUC-JP, ISO-2022-JP,
-  Shift-JIS/CP932, BIG5, EUC-KR/CP949, GBK/GB18030 and over 1,000 `iconv -l` aliases).
+  built-in `SHIFT_JIS`/`SJIS`/`MS_KANJI` plus CP932, BIG5, EUC-KR/CP949, GBK/GB18030 and over 1,000 `iconv -l`
+  aliases; `SHIFT_JIS` works without an external charmap and matches all 30,770 lines of the glibc 2.39
+  `iconv_codespace` suite).
