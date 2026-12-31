@@ -1475,14 +1475,21 @@ mod tests {
         }
 
         let mut buf = [0xAAu8; 16];
-        let mut b = Bounded::new(&mut buf);
-        b.put(b"1.");
-        b.repeat(b'0', 1_000_000_000);
-        assert_eq!(b.len, 1_000_000_002);
-        assert_eq!(b.stored(), 16);
+        {
+            let mut b = Bounded::new(&mut buf);
+            b.put(b"1.");
+            b.repeat(b'0', 1_000_000_000);
+            assert_eq!(b.len, 1_000_000_002);
+            assert_eq!(b.stored(), 16);
+        }
         assert_eq!(&buf, b"1.00000000000000");
-        b.repeat(b'9', usize::MAX);
-        assert_eq!(b.len, usize::MAX);
+        {
+            let mut b = Bounded::new(&mut buf);
+            b.put(b"1.");
+            b.repeat(b'0', 1_000_000_000);
+            b.repeat(b'9', usize::MAX);
+            assert_eq!(b.len, usize::MAX);
+        }
         assert_eq!(&buf, b"1.00000000000000");
 
         let one = Float::unpack(u128::from(1.0f64.to_bits()), Format::F64);

@@ -577,6 +577,8 @@ fn strfrom_huge_precision_bounded_and_fast() {
 #[test]
 fn head_parse_split_no_inexact() {
     // Clauses: s8_2_c_0, s8_2_g_0 (an incomplete head must not raise FE_INEXACT speculatively).
+    use core::ffi::c_char;
+    use niji_boundary::posix::s08_numeric::{strtod, strtof};
     use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
 
     const FE_INEXACT: i32 = 0x20;
@@ -586,15 +588,28 @@ fn head_parse_split_no_inexact() {
         for tail in [&b"1.1"[..], b"1.1e", b"1.1e+", b".1", b"0.1", b"0.12"] {
             let head = [&[b' '; 61][..], tail].concat();
             feclearexcept(FE_ALL);
-            assert_eq!(parse_float_head(&head, false, b".", fmt, N, Dialect::C99), None, "{tail:?} {fmt:?}");
+            let got = parse_float_head(core::hint::black_box(head.as_slice()), false, b".", fmt, N, Dialect::C99);
+            assert_eq!(core::hint::black_box(got), None, "{tail:?} {fmt:?}");
             assert_eq!(fetestexcept(FE_INEXACT), 0, "incomplete head raised FE_INEXACT for {tail:?} {fmt:?}");
         }
     }
+    // End-to-end strtod/strtof on exact inputs split across the 64-byte head boundary.
+    for spaces in 59..=65 {
+        let mut raw = vec![b' ' as c_char; spaces];
+        raw.extend(b"1.1e1\0".iter().map(|&b| b as c_char));
+        feclearexcept(FE_ALL);
+        assert_eq!(strtod(raw.as_ptr(), None).to_bits(), 11.0f64.to_bits(), "strtod {spaces}+1.1e1");
+        assert_eq!(fetestexcept(FE_INEXACT), 0, "strtod raised FE_INEXACT for exact {spaces}+1.1e1");
+        feclearexcept(FE_ALL);
+        assert_eq!(strtof(raw.as_ptr(), None).to_bits(), 11.0f32.to_bits(), "strtof {spaces}+1.1e1");
+        assert_eq!(fetestexcept(FE_INEXACT), 0, "strtof raised FE_INEXACT for exact {spaces}+1.1e1");
+    }
     // A complete short inexact token inside a long head still takes the fast path and signals FE_INEXACT.
     let complete = [&b"1.1 "[..], &[b'x'; 60]].concat();
-    for fmt in [Format::F64, Format::F32] {
+    for (fmt, want_bits) in [(Format::F64, u128::from(1.1f64.to_bits())), (Format::F32, u128::from(1.1f32.to_bits()))] {
         feclearexcept(FE_ALL);
-        assert_eq!(parse_float_head(&complete, false, b".", fmt, N, Dialect::C99).map(|p| p.used), Some(3));
+        let p = parse_float_head(core::hint::black_box(complete.as_slice()), false, b".", fmt, N, Dialect::C99).unwrap();
+        assert_eq!((core::hint::black_box(p.bits), p.used), (want_bits, 3));
         assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "complete inexact head must raise FE_INEXACT ({fmt:?})");
     }
 }
