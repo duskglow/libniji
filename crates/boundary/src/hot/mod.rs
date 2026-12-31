@@ -446,6 +446,72 @@ macro_rules! fma_sincos_entry {
     };
 }
 
+/// Shared leaf FMA-dispatched MXCSR-free one-pass `float` entry (expf/exp2f/exp10f/log1pf/erff/erfcf).
+macro_rules! fma_onepass32_entry {
+    ($($entry:ident, $fma:ident => $fma_leaf:path, $sse_leaf:path, $slow:path;)+) => {$(
+        #[inline(always)]
+        pub(crate) fn $entry(x: f32) -> f32 {
+            if crate::dispatch::fma() {
+                // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
+                #[allow(unsafe_code)]
+                return unsafe { $fma(x) };
+            }
+            if let Some(v) = $sse_leaf(x, crate::hot::fpregs::widen) {
+                return v;
+            }
+            crate::mathret::elem32_miss(x, $slow)
+        }
+
+        #[target_feature(enable = "fma")]
+        fn $fma(x: f32) -> f32 {
+            if let Some(v) = $fma_leaf(x, crate::hot::fpregs::widen) {
+                return v;
+            }
+            crate::mathret::elem32_miss(x, $slow)
+        }
+    )+};
+}
+
+/// Shared leaf FMA-dispatched in-place `lgamma`/`lgammaf` entry storing `signgam`/`__signgam`.
+macro_rules! fma_lgamma_entry {
+    ($entry:ident, $fma:ident ($x:ident: $ty:ty) => $fma_leaf:expr, $sse_leaf:expr, $slow:expr;) => {
+        #[inline(always)]
+        pub(crate) fn $entry($x: $ty) -> $ty {
+            if crate::dispatch::fma() {
+                // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
+                #[allow(unsafe_code)]
+                return unsafe { $fma($x) };
+            }
+            let (saved, in_place) = crate::mathret::peek();
+            if !in_place {
+                return crate::mathret::lgamma_switched($x, saved, $slow);
+            }
+            let $x = crate::hot::fpregs::Pin::pin($x);
+            if let Some((v, sign)) = $sse_leaf {
+                crate::data::signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+                crate::data::__signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+                return v;
+            }
+            crate::mathret::lgamma_fast_cold::<{ niji_math::Status::HW_ANY.0 }, $ty, $ty>($x, saved, $slow)
+        }
+
+        #[target_feature(enable = "fma")]
+        fn $fma($x: $ty) -> $ty {
+            let (saved, in_place) = crate::mathret::peek();
+            if !in_place {
+                return crate::mathret::lgamma_switched($x, saved, $slow);
+            }
+            let $x = crate::hot::fpregs::Pin::pin($x);
+            if let Some((v, sign)) = $fma_leaf {
+                crate::data::signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+                crate::data::__signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+                return v;
+            }
+            crate::mathret::lgamma_fast_cold::<{ niji_math::Status::HW_ANY.0 }, $ty, $ty>($x, saved, $slow)
+        }
+    };
+}
+
 mod bessel;
 mod delim;
 mod erf;

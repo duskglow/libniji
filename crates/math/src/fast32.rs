@@ -48,13 +48,23 @@ pub(crate) use exp_log::exp_z;
 pub(crate) use trig::trig_core_f64;
 pub use csinh::{csinf, csinf_nearest, csinhf, csinhf_nearest};
 use erf::{erf_core, erf_refused, erfc_core, erfc_refused, ERFC_DELTA, ERF_DELTA};
+pub use erf::{erf_onepass_leaf, erfc_onepass_leaf};
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub use erf::fused as erf_fused;
 use exp_log::*;
-pub use gamma::{eval_lgamma, eval_tgamma, lgamma_first, lgamma_rest};
+pub use gamma::{eval_lgamma, eval_tgamma, lgamma_first, lgamma_nearest_leaf, lgamma_rest};
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub use gamma::fused as gamma_fused;
 use gamma::{gamma_core, TGAMMA_DELTA};
 use hyperbolic::*;
 use inv_trig::*;
 use trig::*;
-pub use exp_log::{eval_pow, pow, pow_onepass_leaf, pow_onepass_miss};
+pub use exp_log::{
+    eval_pow, exp10_onepass_leaf, exp2_onepass_leaf, exp_onepass_leaf, log1p_onepass_leaf, pow,
+    pow_onepass_leaf, pow_onepass_miss,
+};
 pub use hyperbolic::{acosh_nearest_sqrt, asinh_nearest_sqrt};
 pub use inv_trig::{
     acos_onepass_any, asin_onepass_any, atan2, atan2_onepass_any, atan_onepass_any, eval_atan2, hypot_onepass_any,
@@ -68,8 +78,8 @@ pub use trig::fused as trig_fused;
 pub use trig::{
     cos_directed_widen, cos_nearest_widen, cos_onepass_large, cos_onepass_leaf, cos_onepass_widen,
     sin_directed_widen, sin_nearest_widen, sin_onepass_large, sin_onepass_leaf, sin_onepass_widen, sincos,
-    sincos_nearest_large, sincos_nearest_leaf, sincos_nearest_widen, tan_directed_widen, tan_nearest_large,
-    tan_nearest_leaf, tan_nearest_widen,
+    sincos_nearest_large, sincos_nearest_leaf, sincos_nearest_widen, sincos_onepass_large, sincos_onepass_leaf,
+    tan_directed_widen, tan_nearest_large, tan_nearest_leaf, tan_nearest_widen,
 };
 
 /// The functions with a fast path.
@@ -151,6 +161,8 @@ const EXP_ONEPASS_DELTA: u64 = 1024;
 const LOG_DELTA: u64 = 640;
 /// log1p: ε ≤ 6.8·2^-53 (proof at [`log1p_core`]), so < 6.9 ulp.
 const LOG1P_DELTA: u64 = 8;
+/// One-pass `log1pf` in any rounding direction: ε ≤ 300 ulp (`LOG1P_ONEPASS_DELTA = 1024` > 3x).
+const LOG1P_ONEPASS_DELTA: u64 = 1024;
 /// expm1: ε ≤ 9.1·2^-53 (proof at [`expm1_core`]), so < 9.2 ulp; 12 keeps a margin.
 const EXPM1_DELTA: u64 = 12;
 /// cbrt: ε ≤ 5.4·2^-53 (proof at [`cbrt_core`]), so < 5.5 ulp.

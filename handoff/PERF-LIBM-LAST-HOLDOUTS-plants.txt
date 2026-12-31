@@ -1,0 +1,27 @@
+# PERF-LIBM-LAST-HOLDOUTS plants (cargo xtask plants; docs/plants.md)
+# 1. exp2_tiered_parts drops s^2 * E2_6 term in degree-6 exp2 polynomial.
+exp2-drop-e2-6 | crates/math/src/fast64/quick.rs | lit:let q = $ma(s4, $ma(s2, E2_6, pb), s2 * pa); ==> let q = $ma(s4, pb, s2 * pa); | cargo test -p niji-math --lib fast64::quick::tests::exp2_tiered_brackets_exact_in_both_builds | msg:exp2_tiered_brackets_exact_in_both_builds.*(FAILED|panicked)
+# 2. fused::exp10_leaf_reduce drops xl from t2 = kd*NL2 + xl.
+exp10-fma-drop-xl | crates/math/src/fast64/quick.rs | lit:let t2 = ma(kd, NL2, xl); ==> let t2 = ma(kd, NL2, 0.0); | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)
+# 3. fused::log2_lead_sq drops Fast2Sum error (w - vh) + sq when folding r^2*L2_2.
+log2-fma-drop-sq-lo | crates/math/src/fast64/quick_log.rs | lit:let low = (vl + pl) + ma(r, INV_LN2[1], tl + sql); ==> let low = pl + ma(r, INV_LN2[1], tl + sql); | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)
+# 4. tan_from flips denominator correction (1 - d) to (1 + d).
+tan-single-div-corr-sign | crates/math/src/trig/quick.rs | lit:let omd = 1.0 - d; ==> let omd = 1.0 + d; | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)
+# 5. asin_table_eval drops half-angle sqrt derivative correction s2l*(dh + 2*c2*h).
+asin-j64-drop-s2l-corr | crates/math/src/invtrig.rs | lit:let corr = s2l * $ma(2.0 * h, c2, dh); ==> let corr = 0.0; | cargo test -p niji-math --test invtrig asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact | msg:asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact.*(FAILED|panicked)
+# 6. hypot_nearest drops |d| > e guard allowing exact Pythagorean triples to answer.
+hypot-skip-exact-guard | crates/math/src/invtrig.rs | lit:if dd::abs(r.lo) > e && rlo == r.hi + (r.lo + e) { ==> if rlo == r.hi + (r.lo + e) { | cargo test -p niji-math --test invtrig double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back | msg:double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back.*(FAILED|panicked)
+# 7. exp10_onepass_leaf drops exact power-of-10 refusal gate.
+exp10f-drop-pow10-gate | crates/math/src/fast32/exp_log.rs | lit:if x.to_bits().wrapping_sub(0x3f80_0000).rotate_right(20) <= (0x4120_0000 - 0x3f80_0000) >> 20 { ==> if false { | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)
+# 8. log1p_onepass_leaf drops x <= -1 domain refusal gate.
+log1pf-drop-domain-gate | crates/math/src/fast32/exp_log.rs | lit:if xa.wrapping_sub(ONEPASS_AMIN) >= 0x7f80_0000 - ONEPASS_AMIN || xb >= 0xbf80_0000 { ==> if xa.wrapping_sub(ONEPASS_AMIN) >= 0x7f80_0000 - ONEPASS_AMIN { | cargo test -p niji-math --lib fast32::tests::exp_log1p_onepass_leaves_match_accurate_and_decline_edges | msg:exp_log1p_onepass_leaves_match_accurate_and_decline_edges.*(FAILED|panicked)
+# 9. sincosf_fma returns constant (0, 1) instead of tf::sincos_onepass_leaf.
+sincosf-fma-leaf-zero | crates/boundary/src/hot/f32_trig.rs | lit:if let Some((sv, cv)) = tf::sincos_onepass_leaf(x, widen) { ==> if let Some((sv, cv)) = Some((0.0f32, 1.0f32)) { | cargo test -p niji-boundary --test math_fma_paths leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks | msg:leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks.*(FAILED|panicked)
+# 10. erf_onepass_leaf flips saturation tiny-step direction (+ tiny -> - tiny) for |x| >= 4.0.
+erff-onepass-sat-dir | crates/math/src/fast32/erf.rs | lit:return Some(core::hint::black_box(one) + tiny); ==> return Some(core::hint::black_box(one) - tiny); | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)
+# 11. lgamma_nearest_leaf drops z2 * lg_estrin(z2) near x = 2.
+lgammaf-drop-z2-lg | crates/math/src/fast32/gamma.rs | lit:let y = $ma(z2, lg_estrin(z2), ln64_estrin(z1)); ==> let y = ln64_estrin(z1); | cargo test -p niji-math --lib fast32::gamma::tests::lgammaf_nearest_leaf_matches_accurate_and_declines_edges | msg:lgammaf_nearest_leaf_matches_accurate_and_declines_edges.*(FAILED|panicked)
+# 12. fast_gamma::lgamma_kernel flips L - ln|D| to L + ln|D| for x < 0.
+lgamma-leaf-flip-log-sign | crates/math/src/fast_gamma.rs | lit:let y = l.sub(ln.add_f64(d.lo / d.hi)); ==> let y = l.add(ln.add_f64(d.lo / d.hi)); | cargo test -p niji-math --lib fast_gamma::tests::lgamma_leaf_matches_accurate_and_declines_edges | msg:lgamma_leaf_matches_accurate_and_declines_edges.*(FAILED|panicked)
+# 13. fma_lgamma_entry! FMA path stores constant 1 instead of computed signgam.
+lgamma-entry-wrong-signgam | crates/boundary/src/hot/mod.rs | lit:if let Some((v, sign)) = $fma_leaf { ==> if let Some((v, _sign)) = $fma_leaf { let sign = 1; | cargo test -p niji-boundary --test math_fma_paths last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam | msg:last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam.*(FAILED|panicked)

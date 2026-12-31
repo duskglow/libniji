@@ -76,7 +76,9 @@
 
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing)] // bit arithmetic on bounded values (above), indices masked to 0..127
 
-use super::{t, C4, C6, C8, C_TAN, P1, P2, P3, S3, S5, S7, S9, SCALE_PI};
+#[cfg(test)]
+use super::C_TAN;
+use super::{t, C4, C6, C8, P1, P2, P3, S3, S5, S7, S9, SCALE_PI};
 
 /// `1.5·2^52`: `x·64/π + SHIFT` lies in `[2^52, 2^53)` (`|x·64/π| < 2^25`), where every double
 /// is an integer whose low bits are `k mod 128`.
@@ -103,6 +105,10 @@ pub(crate) const C_Q: f64 = f64::from_bits(0x3ff0_2100_0000_0000);
 /// Two-sided rounding-test half-width directly on unnormalized `(ah, lo)` (`1.125·2^-61`, > 1.3x
 /// margin over the `<= 0.84·2^-61` combined evaluation and inner `lo ± e` rounding error).
 const RHO_Q_T: f64 = f64::from_bits(0x3c22_0000_0000_0000);
+/// Two-sided rounding-test half-width for single-division `tan_from` (`2^-59`): covers `S/C`'s
+/// `<= 0.68·2^-60`, `corr = (1−d)(1+d²+d⁴)` truncation `<= 2^-73.6`, and 4 roundings at
+/// `|ql| <= 2^-9.66·|qh|` (`<= 1.63·2^-60` SSE2, `<= 1.47·2^-60` FMA; > 22% margin).
+const RHO_TAN_T: f64 = f64::from_bits(0x3c40_0000_0000_0000);
 /// Directed rounding relative bounds for `sin`/`cos` (`2^-60`) and `tan` (`2^-59`): exact powers
 /// of two so `yh * RHO_DIR` is exact in every rounding mode, covering doubled roundings, Fast2Sum
 /// and TwoSum directed errors, and the SSE2 mask-split product.
@@ -157,7 +163,7 @@ fn payne_hanek_bits(ix: u64) -> (u64, f64, f64, bool) {
 // `$prod` Dekker's exact product or 2MultFMA, `$k` the module of today's tier in that build.
 // `#[inline(always)]` cannot be combined with `#[target_feature]`, hence `$i`.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $prod_dir:path; $k:path) => {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $prod:path; $prod_dir:path; $rem:path; $k:path) => {
 use $k as tier;
 
 /// Cody–Waite reduction for `2^-26 <= |x| < 2^20` only (zero calls; `None` outside).
@@ -282,20 +288,29 @@ pub fn cos_quick(x: f64) -> Option<f64> {
     decide_raw(assemble_raw(n + 32, series(rh, rl)), rh)
 }
 
-/// Evaluates quick `tan` from reduced `(n, rh, rl)` via one division and Ziv test.
+/// Evaluates quick `tan` from reduced `(n, rh, rl)` using ONE division (`inv_c = 1/ch_a`,
+/// overlapping with `series` via `assemble_raw`), `(1 − d)(1 + d² + d⁴)` denominator correction,
+/// and direct two-sided rounding test with [`RHO_TAN_T`].
 $(#[$a])*
 $(#[$i])*
 fn tan_from(n: usize, rh: f64, rl: f64) -> Option<f64> {
     let p = series(rh, rl);
-    let (sh, sl, ss) = assemble(n, p);
-    let (ch, cl, cs) = assemble(n + 32, p);
-    let qh = sh / ch;
-    let m = $prod(qh, ch);
-    let ql = ((sh - m.hi - m.lo) + $ma(-qh, cl, sl)) / ch;
-    // `qh` is not the rounded quotient (`|ql|` reaches an ulp): normalize before the test.
-    let th = qh + ql;
-    let w = (ql - (th - qh)) * C_TAN;
-    if th + w == th && w != 0.0 && (ss * cs != 0.0 || crate::dd::abs(rh) >= R26) { Some(th) } else { None }
+    let (sh_a, sl_a, ss) = assemble_raw(n, p);
+    let (ch_a, cl_a, cs) = assemble_raw(n + 32, p);
+    if ss * cs == 0.0 && crate::dd::abs(rh) < R26 {
+        return None;
+    }
+    let inv_c = 1.0 / ch_a;
+    let qh = sh_a * inv_c;
+    let rem = $rem(qh, ch_a, sh_a);
+    let d = cl_a * inv_c;
+    let d2 = d * d;
+    let omd = 1.0 - d;
+    let corr = omd * $ma(d2, d2 + 1.0, 1.0);
+    let ql = ($ma(-qh, cl_a, sl_a + rem) * inv_c) * corr;
+    let e = qh * RHO_TAN_T;
+    let lo = qh + (ql - e);
+    if lo == qh + (ql + e) { Some(lo) } else { None }
 }
 
 /// The quick `tan x` (round to nearest) or `None` (module doc): both assemblies, one division.
@@ -626,16 +641,23 @@ fn prod_dir(a: f64, b: f64) -> crate::dd::Dd {
     crate::dd::Dd { hi: p, lo: (((ah * bh - p) + ah * bl) + al * bh) + al * bl }
 }
 
+/// `s − q·c` to `2^-105·|s|` without FMA (Dekker's exact product).
+#[inline(always)]
+fn rem_sse2(q: f64, c: f64, s: f64) -> f64 {
+    let m = crate::dd::two_prod(q, c);
+    (s - m.hi) - m.lo
+}
+
 /// The quick phase, SSE2 build (Dekker's exact product).
 pub mod plain {
     use super::{
-        payne_hanek_bits, prod_dir, t, ABS, C4, C6, C8, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL,
-        R26, RHO_DIR, RHO_DIR_TAN, RHO_Q_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
+        payne_hanek_bits, prod_dir, rem_sse2, t, ABS, C4, C6, C8, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL,
+        R26, RHO_DIR, RHO_DIR_TAN, RHO_Q_T, RHO_TAN_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
     };
     use super::ma;
     use crate::dd::two_prod;
 
-    quick!(; #[inline(always)]; ma; two_prod; prod_dir; super::super::kernel);
+    quick!(; #[inline(always)]; ma; two_prod; prod_dir; rem_sse2; super::super::kernel);
 }
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
@@ -644,12 +666,12 @@ pub mod plain {
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        payne_hanek_bits, t, ABS, C4, C6, C8, C_TAN, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR,
-        RHO_DIR_TAN, RHO_Q_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
+        payne_hanek_bits, t, ABS, C4, C6, C8, HI_BITS, INF_BITS, LO_BITS, NP1, NP3, P2, PIH, PIL, R26, RHO_DIR,
+        RHO_DIR_TAN, RHO_Q_T, RHO_TAN_T, S3, S5, S7, S9, SCALE_PI, SHIFT, SPAN,
     };
     use crate::dd::two_prod_fma;
-    // ARCH(x86_64): the scalar FMA intrinsic
-    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_set_sd};
+    // ARCH(x86_64): the scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fnmadd_sd, _mm_set_sd};
 
     /// `a·b + c` in one rounding.
     #[target_feature(enable = "fma")]
@@ -658,12 +680,19 @@ pub mod fused {
         _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
     }
 
+    /// `s − q·c` to `2^-105·|s|` in one FMA when `q = RN(s·RN(1/c))`.
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn rem_fma(q: f64, c: f64, s: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fnmadd_sd(_mm_set_sd(q), _mm_set_sd(c), _mm_set_sd(s)))
+    }
+
     quick!(
         #[doc = ""]
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; two_prod_fma; two_prod_fma; super::super::kernel_fma
+        #[target_feature(enable = "fma")]; #[inline]; ma; two_prod_fma; two_prod_fma; rem_fma; super::super::kernel_fma
     );
 }
 

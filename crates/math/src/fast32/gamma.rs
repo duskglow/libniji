@@ -60,18 +60,13 @@ pub(super) fn gamma_core(xd: f64) -> Option<f64> {
         return None;
     }
     let p = horner(&TG, t - 2.5);
+    let (mut f, cnt) = if n > 0 { (t, n) } else { (xd, -n) };
     let mut q = 1.0;
-    if n > 0 {
-        for j in 0..n {
-            q *= t + f64::from(j);
-        }
-        Some(p * q)
-    } else {
-        for j in 0..-n {
-            q *= xd + f64::from(j);
-        }
-        Some(p / q)
+    for _ in 0..cnt {
+        q *= f;
+        f += 1.0;
     }
+    Some(if n > 0 { p * q } else { p / q })
 }
 
 /// ln v for a positive normal `double` v in [2^-181, 2^181], absolute error ≤ (1.45 + 2|y|)u.
@@ -87,7 +82,7 @@ fn ln64(v: f64) -> f64 {
     let i = ((m.to_bits() >> 45) & 127) as usize;
     let r = m * LOG_INV[i] - 1.0;
     let s = r * r * (-0.5 + r * (D3 + r * (D4 + r * (D5 + r * (D6 + r * (D7 + r * D8))))));
-    let ef = f64::from(e);
+    let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
     (ef * LN2_HI + LOG_C[i]) + (r + (s + ef * LN2_LO))
 }
 
@@ -371,6 +366,181 @@ pub fn lgamma_rest(x: f32, mode: Rounding) -> Option<((f32, Status), i32)> {
 #[inline(always)]
 pub fn eval_tgamma(x: f32, mode: Rounding) -> Option<(f32, Status)> {
     eval(Fast::Tgamma, x, mode)
+}
+
+
+#[inline(always)]
+fn gamma_ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
+}
+
+#[inline(always)]
+fn gamma_ms(a: f64, b: f64, c: f64) -> f64 {
+    a * b - c
+}
+
+/// Round-to-nearest margin test and hardware `cvtsd2ss` for [`lgamma_nearest_leaf`].
+#[inline(always)]
+fn round_nearest_lg(y: f64, delta: u64) -> Option<f32> {
+    const LO: u64 = 0x3810_0000_0000_0000;
+    let a = y.to_bits() & !(1 << 63);
+    if a.wrapping_sub(LO) >= 0x47ef_ffff_e000_0000 - LO || (a.wrapping_add(delta) & 0x0fff_ffff) <= 2 * delta {
+        return None;
+    }
+    Some(y as f32)
+}
+
+/// Shared SSE2/FMA zero-call in-place `lgammaf` leaf for default MXCSR (`|x| >= 2^-20`, normal
+/// finite, not a pole or exact zero): depth-4 Estrin for `TG` (deg 14) and `LG` (deg 11), Estrin
+/// `ln64` with bit-built `ef` (no `cvtsi2sd`), and `f += 1.0` recurrence (no `cvtsi2sd`).
+macro_rules! lgamma32_leaf_impl {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path, $ms:path) => {
+        $(#[$a])* $(#[$i])*
+        fn tg_estrin(s: f64) -> f64 {
+            let s2 = s * s;
+            let s4 = s2 * s2;
+            let s8 = s4 * s4;
+            let p0 = $ma(s, f64::from_bits(TG[1]), f64::from_bits(TG[0]));
+            let p1 = $ma(s, f64::from_bits(TG[3]), f64::from_bits(TG[2]));
+            let p2 = $ma(s, f64::from_bits(TG[5]), f64::from_bits(TG[4]));
+            let p3 = $ma(s, f64::from_bits(TG[7]), f64::from_bits(TG[6]));
+            let p4 = $ma(s, f64::from_bits(TG[9]), f64::from_bits(TG[8]));
+            let p5 = $ma(s, f64::from_bits(TG[11]), f64::from_bits(TG[10]));
+            let p6 = $ma(s, f64::from_bits(TG[13]), f64::from_bits(TG[12]));
+            let e0 = $ma(s2, p1, p0);
+            let e1 = $ma(s2, p3, p2);
+            let e2 = $ma(s2, p5, p4);
+            let e3 = $ma(s2, f64::from_bits(TG[14]), p6);
+            $ma(s8, $ma(s4, e3, e2), $ma(s4, e1, e0))
+        }
+
+        $(#[$a])* $(#[$i])*
+        fn lg_estrin(z: f64) -> f64 {
+            let z2 = z * z;
+            let z4 = z2 * z2;
+            let z8 = z4 * z4;
+            let p0 = $ma(z, f64::from_bits(LG[1]), f64::from_bits(LG[0]));
+            let p1 = $ma(z, f64::from_bits(LG[3]), f64::from_bits(LG[2]));
+            let p2 = $ma(z, f64::from_bits(LG[5]), f64::from_bits(LG[4]));
+            let p3 = $ma(z, f64::from_bits(LG[7]), f64::from_bits(LG[6]));
+            let p4 = $ma(z, f64::from_bits(LG[9]), f64::from_bits(LG[8]));
+            let p5 = $ma(z, f64::from_bits(LG[11]), f64::from_bits(LG[10]));
+            let e0 = $ma(z2, p1, p0);
+            let e1 = $ma(z2, p3, p2);
+            let e2 = $ma(z2, p5, p4);
+            $ma(z8, e2, $ma(z4, e1, e0))
+        }
+
+        $(#[$a])* $(#[$i])*
+        fn ln64_estrin(v: f64) -> f64 {
+            let vb = v.to_bits();
+            let e = (vb.wrapping_sub(0x3fe8_0000_0000_0000) as i64 >> 52) as i32;
+            let m = f64::from_bits(vb.wrapping_sub((e as i64 as u64) << 52));
+            let i = ((m.to_bits() >> 45) & 127) as usize;
+            let r = $ms(m, LOG_INV[i], 1.0);
+            let r2 = r * r;
+            let r4 = r2 * r2;
+            let q0 = $ma(r, D3, -0.5);
+            let q1 = $ma(r, D5, D4);
+            let q2 = $ma(r, D7, D6);
+            let s = r2 * $ma(r4, $ma(r2, D8, q2), $ma(r2, q1, q0));
+            let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
+            $ma(ef, LN2_HI, LOG_C[i]) + (r + $ma(ef, LN2_LO, s))
+        }
+
+        /// Zero-call in-place `lgammaf` leaf for default MXCSR (`|x| >= 2^-20`, finite).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(special::lgamma): zero-call in-place f32 lgamma leaf; cbench_libm lgammaf
+        pub fn lgamma_nearest_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, i32)> {
+            let xa = x.to_bits() & 0x7fff_ffff;
+            if xa.wrapping_sub(0x3580_0000) >= 0x7f80_0000 - 0x3580_0000 {
+                return None;
+            }
+            let xd = widen(x);
+            let z1 = xd - 1.0;
+            if crate::dd::abs(z1) <= 0.125 {
+                if z1 == 0.0 {
+                    return None;
+                }
+                return Some((round_nearest_lg(z1 * lg_estrin(z1), LGAMMA_DELTA)?, 1));
+            }
+            let z2 = xd - 2.0;
+            if crate::dd::abs(z2) <= 0.125 {
+                if z2 == 0.0 {
+                    return None;
+                }
+                let y = $ma(z2, lg_estrin(z2), ln64_estrin(z1));
+                return Some((round_nearest_lg(y, LGAMMA_DELTA)?, 1));
+            }
+            if xd >= STIRLING_X {
+                let lx = ln64_estrin(xd);
+                let w = 1.0 / xd;
+                let w2 = w * w;
+                let s = w * $ma(w2, $ma(w2, 1.0 / 1260.0, -1.0 / 360.0), 1.0 / 12.0);
+                let y = $ma(xd - 0.5, lx - 1.0, HALF_LN_2PI_M_HALF + s);
+                return Some((round_nearest_lg(y, LGAMMA_DELTA)?, 1));
+            }
+            if xd <= -42.0 {
+                return None;
+            }
+            let kd = (xd - 2.5) + SHIFT;
+            let n = kd.to_bits() as i32;
+            let t = xd - (kd - SHIFT);
+            if xd < 0.0 && (t <= 2.0 || t >= 3.0) {
+                return None;
+            }
+            let p = tg_estrin(t - 2.5);
+            let (mut f, cnt) = if n > 0 { (t, n) } else { (xd, -n) };
+            let mut q = 1.0;
+            for _ in 0..cnt {
+                q *= f;
+                f += 1.0;
+            }
+            let g = if n > 0 { p * q } else { p / q };
+            let y = ln64_estrin(crate::dd::abs(g));
+            let a = crate::dd::abs(y);
+            let d = if a >= 1.0 {
+                LGAMMA_DELTA
+            } else if a >= 1.0 / 256.0 {
+                LGAMMA_SMALL_DELTA
+            } else {
+                return None;
+            };
+            Some((round_nearest_lg(y, d)?, (g.to_bits() as i64 >> 63) as i32 | 1))
+        }
+    };
+}
+
+lgamma32_leaf_impl!(; #[inline(always)]; gamma_ma, gamma_ms);
+
+/// FMA build of the `float` `lgammaf` in-place leaf (D-10.25).
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub mod fused {
+    use super::{
+        round_nearest_lg, D3, D4, D5, D6, D7, D8, HALF_LN_2PI_M_HALF, LG, LGAMMA_DELTA, LGAMMA_SMALL_DELTA,
+        LN2_HI, LN2_LO, LOG_C, LOG_INV, SHIFT, STIRLING_X, TG,
+    };
+    // ARCH(x86_64): scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ms(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    lgamma32_leaf_impl!(#[target_feature(enable = "fma")]; #[inline]; ma, ms);
 }
 
 #[cfg(test)]
@@ -772,6 +942,30 @@ mod tests {
                 let x0 = f32::from_bits(s << 23);
                 std::println!("{s:5}  {x0:<13e}  {ops:8}  {taken:6}  {mp:8}  {nz:9}  {secs:.3}  {:.3}", secs / total.max(1e-9));
             }
+        }
+    }
+
+    /// Clauses: s10_0_f_0, s10_3_c_0 (D-10.13). Verifies `lgamma_nearest_leaf` (Estrin TG/LG +
+    /// bit-built `ln64_estrin`) across all bands, exact zeros, poles, tiny/huge inputs, and signgam.
+    #[test]
+    fn lgammaf_nearest_leaf_matches_accurate_and_declines_edges() {
+        let mut hits = 0usize;
+        let mut total = 0usize;
+        for i in 0..4000usize {
+            let x = -41.5f32 + 90.0f32 * (i as f32 + 0.37) / 4000.0;
+            total += 1;
+            if let Some((v, s)) = lgamma_nearest_leaf(x, f64::from) {
+                hits += 1;
+                let ((wv, _), ws) = crate::special::lgamma_accurate::<f32>(x, Rounding::Nearest);
+                assert_eq!((v.to_bits(), s), (wv.to_bits(), ws), "lgamma_nearest_leaf({x:e})");
+            }
+        }
+        assert!(hits * 100 > total * 95, "lgamma_nearest_leaf hit {hits}/{total}");
+        for bad in [
+            0.0f32, -0.0, 1.0, 2.0, -1.0, -2.0, -10.0, -42.0, -100.0,
+            2f32.powi(-21), f32::from_bits(1), f32::INFINITY, f32::NEG_INFINITY, f32::NAN,
+        ] {
+            assert_eq!(lgamma_nearest_leaf(bad, f64::from), None, "lgamma edge {bad:e}");
         }
     }
 }

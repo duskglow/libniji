@@ -202,6 +202,187 @@ pub(super) fn erfc_refused(x: f32, mode: Rounding) -> (f32, Status) {
     }
 }
 
+
+/// One-pass directed-rounding margins (`erff`: `<= 130 ulp`, margin `384` > 2.9x; `erfcf`:
+/// `<= 681 ulp`, margin `1536` > 2.25x).
+const ERF_ONEPASS_DELTA: u64 = 384;
+const ERFC_ONEPASS_DELTA: u64 = 1536;
+
+#[inline(always)]
+fn erf_ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
+}
+
+#[inline(always)]
+fn erf_ms(a: f64, b: f64, c: f64) -> f64 {
+    a * b - c
+}
+
+/// MXCSR-free range and margin check for one-pass `erff`/`erfcf` (`y in [2^-126, FLT_MAX]`,
+/// cleared by `delta` double-ulps from every `float` and midpoint so `y as f32` rounds right in
+/// every direction and raises `FE_INEXACT` alone).
+// TIER(special::erf/erfc): MXCSR-free rounding margin gate for f32 erff/erfcf one-pass leaves.
+#[inline(always)]
+fn round_onepass_erf(y: f64, delta: u64) -> Option<f32> {
+    const LO: u64 = 0x3810_0000_0000_0000;
+    let a = y.to_bits() & !(1 << 63);
+    if a.wrapping_sub(LO) >= 0x47ef_ffff_e000_0000 - LO
+        || (a.wrapping_add(delta) & 0x0fff_ffff) <= 2 * delta
+    {
+        return None;
+    }
+    Some(y as f32)
+}
+
+/// Shared SSE2/FMA zero-call MXCSR-free one-pass `erff` and `erfcf` leaves using depth-4 Estrin
+/// for `ERF_P` (deg 10) and `ERFCX[i]` (deg 15) in parallel with `exp_z` (`-(a^2)*INV_L`).
+macro_rules! erf_onepass_leaves {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path, $ms:path) => {
+        $(#[$a])* $(#[$i])*
+        // TIER(special::erf): depth-4 Estrin odd polynomial v*P(v^2) for |v| in [2^-30, 1).
+        fn erf_small_estrin(v: f64) -> f64 {
+            let s = v * v;
+            let s2 = s * s;
+            let s4 = s2 * s2;
+            let s8 = s4 * s4;
+            let p0 = $ma(s, f64::from_bits(ERF_P[1]), f64::from_bits(ERF_P[0]));
+            let p1 = $ma(s, f64::from_bits(ERF_P[3]), f64::from_bits(ERF_P[2]));
+            let p2 = $ma(s, f64::from_bits(ERF_P[5]), f64::from_bits(ERF_P[4]));
+            let p3 = $ma(s, f64::from_bits(ERF_P[7]), f64::from_bits(ERF_P[6]));
+            let p4 = $ma(s, f64::from_bits(ERF_P[9]), f64::from_bits(ERF_P[8]));
+            let e0 = $ma(s2, p1, p0);
+            let e1 = $ma(s2, p3, p2);
+            let r0 = $ma(s4, e1, e0);
+            let r1 = $ma(s2, f64::from_bits(ERF_P[10]), p4);
+            v * $ma(s8, r1, r0)
+        }
+
+        $(#[$a])* $(#[$i])*
+        // TIER(special::erfc): depth-4 Estrin ERFCX[i](a - mid) * exp(-a^2) for 1 <= a < 9.1875.
+        fn erfc_big_estrin(a: f64) -> f64 {
+            let i = usize::from(a >= ERFCX_LO[0])
+                + usize::from(a >= ERFCX_LO[1])
+                + usize::from(a >= ERFCX_LO[2])
+                + usize::from(a >= ERFCX_LO[3])
+                + usize::from(a >= ERFCX_LO[4]);
+            let (q, t) = (&ERFCX[i], a - ERFCX_MID[i]);
+            let neg_a2 = -(a * a);
+            let kd = $ma(neg_a2, INV_L, SHIFT);
+            let k = kd.to_bits() as i32;
+            let r = $ms(neg_a2, INV_L, kd - SHIFT);
+            let r2 = r * r;
+            let ep = $ma(r2, $ma(r2, E4, $ma(r, E3, E2)), $ma(r, E1, 1.0));
+            let s = EXP2_BITS[(k & 127) as usize].wrapping_add((i64::from(k >> 7) as u64) << 52);
+            let exp_val = f64::from_bits(s) * ep;
+            let t2 = t * t;
+            let t4 = t2 * t2;
+            let t8 = t4 * t4;
+            let p0 = $ma(t, f64::from_bits(q[1]), f64::from_bits(q[0]));
+            let p1 = $ma(t, f64::from_bits(q[3]), f64::from_bits(q[2]));
+            let p2 = $ma(t, f64::from_bits(q[5]), f64::from_bits(q[4]));
+            let p3 = $ma(t, f64::from_bits(q[7]), f64::from_bits(q[6]));
+            let p4 = $ma(t, f64::from_bits(q[9]), f64::from_bits(q[8]));
+            let p5 = $ma(t, f64::from_bits(q[11]), f64::from_bits(q[10]));
+            let p6 = $ma(t, f64::from_bits(q[13]), f64::from_bits(q[12]));
+            let p7 = $ma(t, f64::from_bits(q[15]), f64::from_bits(q[14]));
+            let e0 = $ma(t2, p1, p0);
+            let e1 = $ma(t2, p3, p2);
+            let e2 = $ma(t2, p5, p4);
+            let e3 = $ma(t2, p7, p6);
+            let f0 = $ma(t4, e1, e0);
+            let f1 = $ma(t4, e3, e2);
+            exp_val * $ma(t8, f1, f0)
+        }
+
+        /// Zero-call MXCSR-free one-pass `erff` leaf (`2^-30 <= |x| < inf`, bit-gated before any
+        /// FP op so zeros, subnormals, infinities, and NaNs decline cleanly).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(special::erf): zero-call MXCSR-free one-pass erff leaf; cbench_libm erff
+        pub fn erf_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            let xb = x.to_bits();
+            let xa = xb & 0x7fff_ffff;
+            if xa.wrapping_sub(0x3080_0000) >= 0x7f80_0000 - 0x3080_0000 {
+                return None;
+            }
+            if xa >= 0x4080_0000 {
+                let one = f32::from_bits((xb & 0x8000_0000) | 0x3f80_0000);
+                let tiny = f32::from_bits(((xb & 0x8000_0000) ^ 0x8000_0000) | 0x3080_0000);
+                return Some(core::hint::black_box(one) + tiny);
+            }
+            let v = widen(x);
+            let y = if xa < 0x3f80_0000 {
+                erf_small_estrin(v)
+            } else {
+                let r = 1.0 - erfc_big_estrin(crate::dd::abs(v));
+                if xb >> 31 != 0 { -r } else { r }
+            };
+            round_onepass_erf(y, ERF_ONEPASS_DELTA)
+        }
+
+        /// Zero-call MXCSR-free one-pass `erfcf` leaf (`|x| >= 2^-26`, `x < 9.1875`, finite).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(special::erfc): zero-call MXCSR-free one-pass erfcf leaf; cbench_libm erfcf
+        pub fn erfc_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            let xb = x.to_bits();
+            let xa = xb & 0x7fff_ffff;
+            if xa.wrapping_sub(0x3280_0000) >= 0x7f80_0000 - 0x3280_0000 {
+                return None;
+            }
+            if xb >= 0xc080_0000 {
+                return Some(core::hint::black_box(2.0f32) + f32::from_bits(0xb100_0000));
+            }
+            if (0x4113_0000..0x8000_0000).contains(&xb) {
+                return None;
+            }
+            let v = widen(x);
+            let y = if xa < 0x3f80_0000 {
+                1.0 - erf_small_estrin(v)
+            } else if xb >> 31 == 0 {
+                erfc_big_estrin(v)
+            } else {
+                2.0 - erfc_big_estrin(-v)
+            };
+            round_onepass_erf(y, ERFC_ONEPASS_DELTA)
+        }
+    };
+}
+
+erf_onepass_leaves!(; #[inline(always)]; erf_ma, erf_ms);
+
+/// FMA build of the `float` `erff`/`erfcf` MXCSR-free one-pass leaves (D-10.25).
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub mod fused {
+    use super::{
+        round_onepass_erf, E1, E2, E3, E4, ERFCX, ERFCX_LO, ERFCX_MID, ERFC_ONEPASS_DELTA,
+        ERF_ONEPASS_DELTA, ERF_P, EXP2_BITS, INV_L, SHIFT,
+    };
+    // ARCH(x86_64): scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ms(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
+    }
+
+    erf_onepass_leaves!(#[target_feature(enable = "fma")]; #[inline]; ma, ms);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,6 +514,48 @@ mod tests {
             }
             let (y, f) = (erfc_core(x).unwrap_or(f64::NAN), crate::special::erfc(v, Rounding::Nearest).0);
             assert!((y - f).abs() <= (ERFC_BOUND - 1.0) * ulp(y), "erfc_core({x:e}): {} ulp", (y - f) / ulp(y));
+        }
+    }
+
+    /// Clauses: s10_0_f_0, s10_3_c_0 (D-10.13). Verifies MXCSR-free `erf_onepass_leaf` and
+    /// `erfc_onepass_leaf` across all pieces, saturation edges (`±4.0`), `ERFC_MAX`, tiny inputs,
+    /// and special values against accurate `special::erf` / `special::erfc`.
+    #[test]
+    fn erf_erfc_onepass_leaves_match_accurate_and_decline_edges() {
+        let mut hits = [0usize; 2];
+        let mut total = [0usize; 2];
+        for i in 0..4000usize {
+            let x = -10.0f32 + 20.0f32 * (i as f32 + 0.37) / 4000.0;
+            total[0] += 1;
+            if let Some(v) = erf_onepass_leaf(x, f64::from) {
+                hits[0] += 1;
+                assert_eq!(v.to_bits(), accurate(Fast::Erf, x, Rounding::Nearest).0.to_bits(), "erf({x:e})");
+            }
+            if x < 9.1875 {
+                total[1] += 1;
+                if let Some(v) = erfc_onepass_leaf(x, f64::from) {
+                    hits[1] += 1;
+                    assert_eq!(v.to_bits(), accurate(Fast::Erfc, x, Rounding::Nearest).0.to_bits(), "erfc({x:e})");
+                }
+            }
+        }
+        assert!(hits[0] * 100 > total[0] * 98, "erf leaf hit {}/{}", hits[0], total[0]);
+        assert!(hits[1] * 100 > total[1] * 98, "erfc leaf hit {}/{}", hits[1], total[1]);
+        let bads = [
+            0.0f32, -0.0, f32::from_bits(1), -f32::from_bits(1), 2f32.powi(-31),
+            f32::INFINITY, f32::NEG_INFINITY, f32::NAN,
+        ];
+        for bad in bads {
+            assert_eq!(erf_onepass_leaf(bad, f64::from), None, "erf bad {bad:e}");
+            assert_eq!(erfc_onepass_leaf(bad, f64::from), None, "erfc bad {bad:e}");
+        }
+        for hi in [9.1875f32, 9.5, 100.0] {
+            assert_eq!(erfc_onepass_leaf(hi, f64::from), None, "erfc hi {hi:e}");
+        }
+        for sat in [4.0f32, 5.0, 100.0, f32::MAX] {
+            assert_eq!(erf_onepass_leaf(sat, f64::from), Some(1.0));
+            assert_eq!(erf_onepass_leaf(-sat, f64::from), Some(-1.0));
+            assert_eq!(erfc_onepass_leaf(-sat, f64::from), Some(2.0));
         }
     }
 }

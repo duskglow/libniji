@@ -329,6 +329,17 @@ fn sin_at_any(n: usize, r: f64) -> f64 {
     s + (s * cm + SIN_TAB[n + 32] * sr)
 }
 
+/// `(sin, cos)(nπ/64 + r)` valid for `|r| <= π/64` in any MXCSR rounding mode (SSE2).
+#[inline(always)]
+fn sin_cos_at_any(n: usize, r: f64) -> (f64, f64) {
+    let z = r * r;
+    let sr = r + (r * z) * (S3_T + z * (S5_T + z * S7_T));
+    let cm = z * (K2_T + z * (K4_T + z * K6_T));
+    let s = SIN_TAB[n];
+    let c = SIN_TAB[n + 32];
+    (s + (s * cm + c * sr), c + (c * cm - s * sr))
+}
+
 /// MXCSR-free margin test and hardware `cvtsd2ss`: refuses `|y| < 2^-10`, `|y| >= 1`, or values
 /// within [`TRIG_ONEPASS_DELTA`] double-ulps of any `float` or midpoint.
 // TIER(trig::sin/cos): MXCSR-free rounding margin gate for f32 sinf/cosf one-pass paths.
@@ -346,7 +357,10 @@ fn round_onepass(y: f64) -> Option<f32> {
 }
 
 macro_rules! trig_f32_leaves {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $red:path, $sin_any:path, $sincos:path, $trig_d:expr, $tan_d:expr) => {
+    (
+        $(#[$a:meta])*; $(#[$i:meta])*; $red:path, $sin_any:path, $sincos_any:path, $sincos:path,
+        $trig_d:expr, $tan_d:expr
+    ) => {
         /// Zero-call Cody–Waite leaf `sinf` one-pass kernel.
         ///
         /// # Safety
@@ -450,10 +464,38 @@ macro_rules! trig_f32_leaves {
             let (s, c) = $sincos(n, r);
             Some((round(s, $trig_d, Rounding::Nearest)?, round(c, $trig_d, Rounding::Nearest)?))
         }
+
+        /// Zero-call Cody–Waite leaf `sincosf` one-pass kernel valid in any MXCSR rounding mode.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(trig::sincos): zero-call leaf one-pass f32 sincos kernel; cbench_libm sincosf
+        pub fn sincos_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<(f32, f32)> {
+            if !in_fast_range(x) { return None; }
+            let (n, r) = $red(widen(x))?;
+            let (s, c) = $sincos_any(n, r);
+            Some((round_onepass(s)?, round_onepass(c)?))
+        }
+
+        /// Large-argument fallback of [`sincos_onepass_leaf`] (`|x| >= 2^19`).
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* #[cold] #[inline(never)]
+        // TIER(trig::sincos): cold Payne-Hanek fallback for one-pass f32 sincos
+        pub fn sincos_onepass_large(x: f32) -> Option<(f32, f32)> {
+            if in_fast_range(x) { return None; }
+            let (n, r) = reduce_large(x.to_bits())?;
+            let (s, c) = $sincos_any(n, r);
+            Some((round_onepass(s)?, round_onepass(c)?))
+        }
     };
 }
 
-trig_f32_leaves!(; #[inline(always)]; reduce_fast, sin_at_any, sin_cos_at, TRIG_DELTA, TAN_DELTA);
+trig_f32_leaves!(; #[inline(always)]; reduce_fast, sin_at_any, sin_cos_at_any, sin_cos_at, TRIG_DELTA, TAN_DELTA);
 
 /// MXCSR-free one-pass `sinf` in the caller's rounding direction with inline `widen`, or `None`.
 // TIER(trig::sin): MXCSR-free one-pass f32 sin kernel; cbench_libm sinf
@@ -603,9 +645,20 @@ pub mod fused {
         ma(s, cm, ma(SIN_TAB[n + 32], sr, s))
     }
 
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn sin_cos_at_any_fma(n: usize, r: f64) -> (f64, f64) {
+        let z = r * r;
+        let sr = ma(r * z, ma(z, ma(z, S7_T, S5_T), S3_T), r);
+        let cm = z * ma(z, ma(z, K6_T, K4_T), K2_T);
+        let s = SIN_TAB[n];
+        let c = SIN_TAB[n + 32];
+        (ma(s, cm, ma(c, sr, s)), ma(c, cm, fnma(s, sr, c)))
+    }
+
     trig_f32_leaves!(
         #[target_feature(enable = "fma")]; #[inline];
-        reduce_fma, sin_at_any_fma, sin_cos_at_fma, TRIG_FMA_DELTA, TAN_FMA_DELTA
+        reduce_fma, sin_at_any_fma, sin_cos_at_any_fma, sin_cos_at_fma, TRIG_FMA_DELTA, TAN_FMA_DELTA
     );
 
     /// FMA build of [`super::sin_onepass_widen`].

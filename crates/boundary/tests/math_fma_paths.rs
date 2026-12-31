@@ -834,3 +834,190 @@ fn leaf_fma_envelopes_honor_rounding_flags_errno_and_fallbacks() {
         assert!(selftest::set_math_fma(true));
     }
 }
+
+// s10_0_f_0, s10_0_g_0, s10_3_c_0 (D-10.13, D-10.25): newly FMA-dispatched and MXCSR-free
+// one-pass exports (`expf`, `exp2f`, `exp10f`, `log1pf`, `sincosf`, `erff`, `erfcf`, `lgammaf`,
+// `lgamma`) match accurate paths bit for bit in both SSE2 and FMA builds across all four rounding
+// modes, update `signgam`/`__signgam` properly, and honor exact/inexact/pole/domain/range flags.
+#[test]
+fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
+    use core::sync::atomic::Ordering;
+    use niji_boundary::posix::s10_math::{feclearexcept, fesetround, fetestexcept};
+    const FE_ALL: i32 = 0x3d;
+    const FE_INVALID: i32 = 0x01;
+    const FE_DIVBYZERO: i32 = 0x04;
+    const FE_INEXACT: i32 = 0x20;
+    const EDOM: i32 = 33;
+    const ERANGE: i32 = 34;
+    const MODES: [(i32, Rounding); 4] = [
+        (0x000, Rounding::Nearest),
+        (0x400, Rounding::Down),
+        (0x800, Rounding::Up),
+        (0xc00, Rounding::Zero),
+    ];
+
+    let has_fma = selftest::set_math_fma(true);
+    let builds: &[bool] = if has_fma { &[false, true] } else { &[false] };
+    let f32_exp_xs = [-10.5f32, -0.375, -2f32.powi(-28), 0.0, 2f32.powi(-28), 0.625, 3.0, 10.5, f32::NAN];
+    let f32_log1p_xs = [-0.99f32, -0.5, -1.0 / 256.0, -2f32.powi(-27), 0.0, 2f32.powi(-27), 0.375, 5.25, 1e10];
+    let f32_erf_xs = [-5.0f32, -4.0, -2.5, -1.25, -0.5, -2f32.powi(-31), 0.0, 0.5, 1.25, 2.5, 4.0, 8.5, 9.5];
+    let f32_lg_xs = [-9.75f32, -3.143_825_8, -2.5, -1.5, -0.25, 0.5, 0.95, 1.0, 1.05, 1.95, 2.0, 2.05, 5.5, 40.0];
+    let f64_lg_xs = [-9.75f64, -3.5, -2.45, -1.5, -0.25, -0.01, 0.01, 0.5, 0.99, 1.0, 1.01, 1.99, 2.0, 2.01, 5.5, 20.0];
+
+    for &fma in builds {
+        assert!(selftest::set_math_fma(fma));
+        for (rc, mode) in MODES {
+            for &x in &f32_exp_xs {
+                let w_e = Real::exp(x, mode).0;
+                let w_2 = Real::exp2(x, mode).0;
+                let w_10 = Real::exp10(x, mode).0;
+                assert_eq!(fesetround(rc), 0);
+                let (g_e, g_2, g_10) = (m::expf(x), m::exp2f(x), m::exp10f(x));
+                assert_eq!(fesetround(0), 0);
+                if x.is_nan() {
+                    assert!(g_e.is_nan() && g_2.is_nan() && g_10.is_nan());
+                } else {
+                    assert_eq!(g_e.to_bits(), w_e.to_bits(), "expf({x:e}) {mode:?} fma={fma}");
+                    assert_eq!(g_2.to_bits(), w_2.to_bits(), "exp2f({x:e}) {mode:?} fma={fma}");
+                    assert_eq!(g_10.to_bits(), w_10.to_bits(), "exp10f({x:e}) {mode:?} fma={fma}");
+                }
+            }
+            for &x in &f32_log1p_xs {
+                let w = Real::log1p(x, mode).0;
+                assert_eq!(fesetround(rc), 0);
+                let g = m::log1pf(x);
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(g.to_bits(), w.to_bits(), "log1pf({x:e}) {mode:?} fma={fma}");
+            }
+            for &x in &f32_erf_xs {
+                let we = niji_math::special::erf(x, mode).0;
+                let wc = niji_math::special::erfc(x, mode).0;
+                assert_eq!(fesetround(rc), 0);
+                let (ge, gc) = (m::erff(x), m::erfcf(x));
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(ge.to_bits(), we.to_bits(), "erff({x:e}) {mode:?} fma={fma}");
+                assert_eq!(gc.to_bits(), wc.to_bits(), "erfcf({x:e}) {mode:?} fma={fma}");
+            }
+            for &x in &f32_lg_xs {
+                let ((w, _), ws) = niji_math::special::lgamma(x, mode);
+                assert_eq!(fesetround(rc), 0);
+                let g = m::lgammaf(x);
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(g.to_bits(), w.to_bits(), "lgammaf({x:e}) {mode:?} fma={fma}");
+                assert_eq!(niji_boundary::data::signgam.load(Ordering::Relaxed), ws, "lgammaf signgam({x:e}) {mode:?} fma={fma}");
+                assert_eq!(niji_boundary::data::__signgam.load(Ordering::Relaxed), ws, "lgammaf __signgam({x:e}) {mode:?} fma={fma}");
+            }
+            for &x in &f64_lg_xs {
+                let ((w, _), ws) = niji_math::special::lgamma(x, mode);
+                assert_eq!(fesetround(rc), 0);
+                let g = m::lgamma(x);
+                assert_eq!(fesetround(0), 0);
+                assert_eq!(g.to_bits(), w.to_bits(), "lgamma({x:e}) {mode:?} fma={fma}");
+                assert_eq!(niji_boundary::data::signgam.load(Ordering::Relaxed), ws, "lgamma signgam({x:e}) {mode:?} fma={fma}");
+                assert_eq!(niji_boundary::data::__signgam.load(Ordering::Relaxed), ws, "lgamma __signgam({x:e}) {mode:?} fma={fma}");
+            }
+        }
+
+        // Real FMA/SSE2 exp10, log2, and tan accuracy checks (exercises fused::exp10_leaf_reduce,
+        // fused::log2_lead_sq, and tan_from single-division correction directly).
+        for &x in &[
+            1.234_567_890_123_456_7_f64,
+            -core::f64::consts::E,
+            17.314_159_265_358_979,
+            123.456_789_012_345_67,
+        ] {
+            let (w, _) = niji_math::real::Real::exp10(x, Rounding::Nearest);
+            assert_eq!(m::exp10(x).to_bits(), w.to_bits(), "exp10({x:e}) fma={fma}");
+        }
+        for i in 0..32u32 {
+            // Sweep inside bin 76 (th == 0) where Fast2Sum's vl carries up to 0.5 ulp(sh).
+            let x = 1.006_55 + f64::from(i) * 0.000_017;
+            let (w, _) = niji_math::real::Real::log2(x, Rounding::Nearest);
+            assert_eq!(m::log2(x).to_bits(), w.to_bits(), "log2({x:e}) fma={fma}");
+        }
+        for &x in &[
+            97.0 * core::f64::consts::FRAC_PI_2 / 32.0 - 0.024,
+            33.0 * core::f64::consts::FRAC_PI_2 / 32.0 - 0.02,
+            1.234_567_89,
+            -4.736_123_45,
+        ] {
+            let (w, _) = niji_math::real::Real::tan(x, Rounding::Nearest);
+            assert_eq!(m::tan(x).to_bits(), w.to_bits(), "tan({x:e}) fma={fma}");
+        }
+
+        // Exact cases raise zero flags; evaluate each call inside the loop so feclearexcept does
+        // not wipe prior calls' flags before fetestexcept runs.
+        type ExactF32 = (&'static str, fn() -> f32, f32);
+        type ExactF64 = (&'static str, fn() -> f64, f64);
+        let exact_f32: [ExactF32; 7] = [
+            ("exp2f(3)", || m::exp2f(3.0), 8.0),
+            ("exp10f(3)", || m::exp10f(3.0), 1000.0),
+            ("log1pf(0)", || m::log1pf(0.0), 0.0),
+            ("erff(0)", || m::erff(0.0), 0.0),
+            ("erfcf(0)", || m::erfcf(0.0), 1.0),
+            ("lgammaf(1)", || m::lgammaf(1.0), 0.0),
+            ("lgammaf(2)", || m::lgammaf(2.0), 0.0),
+        ];
+        for (name, call, want) in exact_f32 {
+            feclearexcept(FE_ALL);
+            let got = call();
+            assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
+            assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
+        }
+        let exact_f64: [ExactF64; 2] = [
+            ("lgamma(1)", || m::lgamma(1.0), 0.0),
+            ("lgamma(2)", || m::lgamma(2.0), 0.0),
+        ];
+        for (name, call, want) in exact_f64 {
+            feclearexcept(FE_ALL);
+            let got = call();
+            assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
+            assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
+        }
+
+        // Interior points raise FE_INEXACT alone.
+        feclearexcept(FE_ALL);
+        let _ = m::log1pf(0.5);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "log1pf(0.5) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::erff(0.5);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erff(0.5) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::erff(5.0);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erff(5.0) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::erfcf(1.5);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erfcf(1.5) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::erfcf(-5.0);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "erfcf(-5.0) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::lgammaf(-2.5);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "lgammaf(-2.5) flags fma={fma}");
+        feclearexcept(FE_ALL);
+        let _ = m::lgamma(-2.5);
+        assert_eq!(fetestexcept(FE_ALL), FE_INEXACT, "lgamma(-2.5) flags fma={fma}");
+
+        // Domain/pole errors set flags + errno cleanly.
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::log1pf(-2.0).is_nan());
+        assert_eq!(fetestexcept(FE_ALL), FE_INVALID, "log1pf(-2) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), EDOM, "log1pf(-2) errno fma={fma}");
+
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::lgammaf(-2.0).is_infinite());
+        assert_eq!(fetestexcept(FE_ALL), FE_DIVBYZERO, "lgammaf(-2) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), ERANGE, "lgammaf(-2) errno fma={fma}");
+
+        niji_boundary::errno::set_raw(0);
+        feclearexcept(FE_ALL);
+        assert!(m::lgamma(-2.0).is_infinite());
+        assert_eq!(fetestexcept(FE_ALL), FE_DIVBYZERO, "lgamma(-2) flags fma={fma}");
+        assert_eq!(niji_boundary::errno::get(), ERANGE, "lgamma(-2) errno fma={fma}");
+    }
+    if has_fma {
+        assert!(selftest::set_math_fma(true));
+    }
+}

@@ -1687,7 +1687,7 @@ pub extern "C" fn erfc(x: f64) -> f64 {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn erfcf(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::fast32::erfc)
+    crate::hot::erfcf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1697,7 +1697,7 @@ pub extern "C" fn niji_erfcf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erfcf32(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::fast32::erfc)
+    crate::hot::erfcf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1722,7 +1722,7 @@ pub extern "C" fn niji_erfcl_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn erff(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::fast32::erf)
+    crate::hot::erff_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1732,7 +1732,7 @@ pub extern "C" fn niji_erff128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn erff32(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::fast32::erf)
+    crate::hot::erff_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1767,7 +1767,7 @@ pub extern "C" fn exp10(x: f64) -> f64 {
 
 export! { libm "GLIBC_2.32";
 pub extern "C" fn exp10f(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp10_onepass_any, math::real::Real::exp10)
+    crate::hot::exp10f_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1777,7 +1777,7 @@ pub extern "C" fn niji_exp10f128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp10f32(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp10_onepass_any, math::real::Real::exp10)
+    crate::hot::exp10f_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1807,7 +1807,7 @@ pub extern "C" fn exp2(x: f64) -> f64 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp2f(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp2_onepass_any, math::real::Real::exp2)
+    crate::hot::exp2f_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1817,7 +1817,7 @@ pub extern "C" fn niji_exp2f128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn exp2f32(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp2_onepass_any, math::real::Real::exp2)
+    crate::hot::exp2f_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -1842,7 +1842,7 @@ pub extern "C" fn niji_exp2l_bits(x: LdBits) -> LdBits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expf(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp_onepass_any, math::real::Real::exp)
+    crate::hot::expf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -1852,7 +1852,7 @@ pub extern "C" fn niji_expf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn expf32(x: f32) -> f32 {
-    mret::elem32_onepass(x, math::fast32::exp_onepass_any, math::real::Real::exp)
+    crate::hot::expf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3588,7 +3588,7 @@ pub extern "C" fn niji_ldexpl_bits(x: LdBits, y: c_int) -> LdBits {
 
 export! { libm "GLIBC_2.23";
 pub extern "C" fn lgamma(x: f64) -> f64 {
-    mret::lgamma(x, mret::Unit::Sse, math::special::lgamma)
+    crate::hot::lgamma_entry(x)
 }}
 
 export! { libm "GLIBC_2.2.5";
@@ -3598,7 +3598,7 @@ pub extern "C" fn lgamma_r(x: f64, y: *mut c_int) -> f64 {
 
 export! { libm "GLIBC_2.23";
 pub extern "C" fn lgammaf(x: f32) -> f32 {
-    mret::lgamma(x, mret::Unit::Sse, math::special::lgamma)
+    crate::hot::lgammaf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3613,7 +3613,7 @@ pub extern "C" fn niji_lgammaf128_r_bits(x: F128Bits, y: *mut c_int) -> F128Bits
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn lgammaf32(x: f32) -> f32 {
-    mret::lgamma(x, mret::Unit::Sse, math::special::lgamma)
+    crate::hot::lgammaf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3623,7 +3623,7 @@ pub extern "C" fn lgammaf32_r(x: f32, y: *mut c_int) -> f32 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn lgammaf32x(x: f64) -> f64 {
-    mret::lgamma(x, mret::Unit::Sse, math::special::lgamma)
+    crate::hot::lgamma_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3633,7 +3633,7 @@ pub extern "C" fn lgammaf32x_r(x: f64, y: *mut c_int) -> f64 {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn lgammaf64(x: f64) -> f64 {
-    mret::lgamma(x, mret::Unit::Sse, math::special::lgamma)
+    crate::hot::lgamma_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";
@@ -3853,7 +3853,7 @@ pub extern "C" fn log1p(x: f64) -> f64 {
 
 export! { libm "GLIBC_2.2.5";
 pub extern "C" fn log1pf(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::real::Real::log1p)
+    crate::hot::log1pf_entry(x)
 }}
 
 export! { libm "NIJI_PRIVATE";
@@ -3863,7 +3863,7 @@ pub extern "C" fn niji_log1pf128_bits(x: F128Bits) -> F128Bits {
 
 export! { libm "GLIBC_2.27";
 pub extern "C" fn log1pf32(x: f32) -> f32 {
-    mret::elem(x, mret::Unit::Sse, math::real::Real::log1p)
+    crate::hot::log1pf_entry(x)
 }}
 
 export! { libm "GLIBC_2.27";

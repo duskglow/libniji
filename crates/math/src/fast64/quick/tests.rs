@@ -474,56 +474,90 @@ fn exp2_tiered_parts_fma(x: f64) -> (f64, f64, f64) {
     let kd = tt - SHIFT;
     let kb = tt.to_bits().wrapping_sub(KBIAS);
     let s = fma(kd, -1.0 / 128.0, x);
-    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
-    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let rh = s * LN2H;
+    let rl = fma(s, LN2L, fma(s, LN2H, -rh));
     let s2 = s * s;
-    let ths = th * s;
-    let pa = fma(s, E2_2, LN2H);
-    let pb = fma(s, E2_4, E2_3);
-    let pc = fma(s, E2_6, E2_5);
-    let head = fma(ths, pa, tl);
-    let tail = fma(s2, pc, pb);
-    let yl = fma(ths * s2, tail, head);
-    (th, yl, f64::from_bits((kb >> 7) << 52))
+    let s4 = s2 * s2;
+    let pa = fma(s, E2_3, E2_2);
+    let pb = fma(s, E2_5, E2_4);
+    let q = fma(s4, fma(s2, E2_6, pb), s2 * pa);
+    let j = usize::try_from(kb & 127).unwrap_or(0);
+    let th = f64::from_bits(t::EXP2_J128[j][0]);
+    let tl = f64::from_bits(t::EXP2_J128[j][1]);
+    let u = th * rh;
+    let yh = th + u;
+    let e1 = (th - yh) + u;
+    let w = fma(th, rl + q, tl * (1.0 + rh));
+    let yl = (e1 + fma(th, rh, -u)) + w;
+    (yh, yl, f64::from_bits((kb >> 7) << 52))
 }
 
-/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_EXP2_Q` error budget and checks that
-/// `[th + RN(yl - e), th + RN(yl + e)] * 2^m` strictly brackets exact `2^x` (against `Mp`/`Real`)
-/// on the 4 counterexample inputs plus worst-case bin boundaries across all 128 bins (`j = 0..127`)
-/// in both SSE2 and FMA builds.
+/// Bit-for-bit model of FMA `exp10_leaf` parts using clean-room exact IEEE 754 FMA.
+fn exp10_leaf_parts_fma(x: f64) -> (f64, f64, f64) {
+    let fma = |a: f64, b: f64, c: f64| crate::fused::fma(a, b, c, Rounding::Nearest).0;
+    let tt = fma(x, INV10, SHIFT);
+    let xh = x * LN10H;
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let xl = fma(x, LN10L, fma(x, LN10H, -xh));
+    let r1 = fma(kd, NL1, xh);
+    let t2 = fma(kd, NL2, xl);
+    let rh = r1 + t2;
+    let rl = (r1 - rh) + t2;
+    let r2 = rh * rh;
+    let r4 = r2 * r2;
+    let pa = fma(rh, C3, 0.5);
+    let pb = fma(rh, C5, C4);
+    let q = fma(r4, fma(r2, C6, pb), r2 * pa);
+    let j = usize::try_from(kb & 127).unwrap_or(0);
+    let th = f64::from_bits(t::EXP2_J128[j][0]);
+    let tl = f64::from_bits(t::EXP2_J128[j][1]);
+    let u = th * rh;
+    let yh = th + u;
+    let e1 = (th - yh) + u;
+    let w = fma(th, rl + q, tl * (1.0 + rh));
+    let yl = (e1 + fma(th, rh, -u)) + w;
+    (yh, yl, f64::from_bits((kb >> 7) << 52))
+}
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_FAM_T_*` error budgets and checks that
+/// `[yh + RN(yl - e), yh + RN(yl + e)] * 2^m` strictly brackets exact `2^x` and `10^x` across
+/// worst-case bin boundaries in both SSE2 and FMA builds.
 #[test]
 fn exp2_tiered_brackets_exact_in_both_builds() {
-    // Recompute the formal head/tail bound in units of 2^-62·th for j <= 67 and j >= 68.
-    let s_max = two(-8);
-    let e2s_m1 = (s_max * core::f64::consts::LN_2).exp() - 1.0;
-    let ln2l_u = dd::abs(LN2L) / two(-54);
-    let ths_u = 2.0 * (LN2H + s_max * E2_2);
-    let base_u = ln2l_u + ths_u + 1.0 + 0.01;
-    let tl_low = (two(-53) * e2s_m1) / two(-62);
-    let th68 = f64::from_bits(t::EXP2_J128[68][0]);
-    let tl_hi = tl_low / th68;
-    let half_ulp_hi = 2.0 / th68;
-    let sse2_bound = (base_u + tl_low + 4.0).max(base_u + tl_hi + 4.0 * half_ulp_hi) * two(-62);
-    let fma_bound = (base_u + tl_low + 3.0).max(base_u + tl_hi + 3.0 * half_ulp_hi) * two(-62);
-    assert!(sse2_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "SSE2 bound {sse2_bound:e} exceeds RHO_EXP2_Q");
-    assert!(fma_bound <= RHO_EXP2_Q * (1.0 - two(-52)), "FMA bound {fma_bound:e} exceeds RHO_EXP2_Q");
+    let up = 1.0 + two(-40);
+    let u = two(-53);
+    let rh = core::f64::consts::LN_2 / 256.0 * up;
+    let qmax = rh * rh * (0.5 + rh / 6.0 + rh * rh / 24.0 + rh * rh * rh / 120.0 + rh.powi(4) / 720.0) * up;
+    let eval = 4.05 * u * qmax;
+    let low = u * (qmax + two(-62)) * up;
+    let inner = u * (qmax + two(-53)) * up;
+    let trunc = rh.powi(7) / 5040.0 * rh.exp() * up;
+    let zmin = (-rh).exp() * (1.0 - two(-60)) / up;
+    let fma_bound = (eval + 3.0 * low + inner + u * (qmax + two(-61)) + trunc + two(-104)) / zmin;
+    let sse2_bound = (2.0 * u * rh * rh.exp() + eval + 4.0 * low + inner + u * (qmax + two(-61)) + trunc + two(-104)) / zmin;
+    assert!(sse2_bound <= RHO_FAM_T_SSE2 * (1.0 - two(-52)), "SSE2 bound {sse2_bound:e} exceeds RHO_FAM_T_SSE2");
+    assert!(fma_bound <= RHO_FAM_T_FMA * (1.0 - two(-52)), "FMA bound {fma_bound:e} exceeds RHO_FAM_T_FMA");
 
     let check = |x: f64| {
         let exact = mp::exp(Mp::from_f64(x).mul(mp::ln2()));
         let want = Real::exp2(x, Rounding::Nearest).0;
-        for (build, (th, yl, sc)) in [("SSE2", exp2_tiered_parts(x)), ("FMA", exp2_tiered_parts_fma(x))] {
-            let e = th * RHO_EXP2_Q;
+        for (build, (yh, yl, sc), rho) in [
+            ("SSE2", exp2_tiered_parts(x), RHO_FAM_T_SSE2),
+            ("FMA", exp2_tiered_parts_fma(x), RHO_FAM_T_FMA),
+        ] {
+            let e = yh * rho;
             let yl_lo = yl - e;
             let yl_hi = yl + e;
-            let lower = Mp::from_f64(th).add(Mp::from_f64(yl_lo)).mul(Mp::from_f64(sc));
-            let upper = Mp::from_f64(th).add(Mp::from_f64(yl_hi)).mul(Mp::from_f64(sc));
+            let lower = Mp::from_f64(yh).add(Mp::from_f64(yl_lo)).mul(Mp::from_f64(sc));
+            let upper = Mp::from_f64(yh).add(Mp::from_f64(yl_hi)).mul(Mp::from_f64(sc));
             assert!(
                 !lower.neg && lower.cmp_abs(exact).is_lt() && exact.cmp_abs(upper).is_lt(),
                 "{build} exp2_tiered bracket failed at x={x:e} ({:#x})",
                 x.to_bits()
             );
-            let lo = th + yl_lo;
-            let hi = th + yl_hi;
+            let lo = yh + yl_lo;
+            let hi = yh + yl_hi;
             if lo == hi {
                 assert_eq!(
                     (lo * sc).to_bits(),
@@ -540,6 +574,26 @@ fn exp2_tiered_brackets_exact_in_both_builds() {
             x.to_bits()
         );
     };
+
+    // Check FMA parallel-ln10 exp10_leaf bracketing across [-306, 306] and tiny magnitudes.
+    for x in uniform(2000, 0x5a6b_7c8d_9e0f_1122, -306.0, 306.0)
+        .chain(uniform(500, 0x1357_2468_ace0_bdf1, -10.0, 10.0))
+        .chain([two(-60), -two(-60), two(-10), -two(-10), 0.5, -0.5, 306.99, -306.99])
+    {
+        if x.fract() == 0.0 && (1.0..=23.0).contains(&x) {
+            continue;
+        }
+        let exact = mp::exp(Mp::from_f64(x).mul(mp::ln10()));
+        let (yh, yl, sc) = exp10_leaf_parts_fma(x);
+        let e = yh * RHO_FAM_T_FMA;
+        let lower = Mp::from_f64(yh).add(Mp::from_f64(yl - e)).mul(Mp::from_f64(sc));
+        let upper = Mp::from_f64(yh).add(Mp::from_f64(yl + e)).mul(Mp::from_f64(sc));
+        assert!(
+            !lower.neg && lower.cmp_abs(exact).is_lt() && exact.cmp_abs(upper).is_lt(),
+            "FMA exp10_leaf bracket failed at x={x:e} ({:#x})",
+            x.to_bits()
+        );
+    }
 
     // Worst-case inputs at j in {70, 71} (|th·p| >= 2^-8, |s| ≈ 2^-8) across SSE2 and FMA.
     for bits in [

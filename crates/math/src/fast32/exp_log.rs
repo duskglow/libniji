@@ -670,13 +670,123 @@ macro_rules! pow_onepass_impl {
 
 pow_onepass_impl!(; #[inline(always)]; pow_ma, pow_ms, pub(super) pow_onepass);
 
+/// Shared SSE2/FMA zero-call leaf one-pass kernels for `expf`, `exp2f`, `exp10f`, and `log1pf`,
+/// valid in every MXCSR rounding mode and under DAZ/FTZ with an inline `widen` (no domain crossing
+/// or `cvtss2sd` partial-write stall).
+macro_rules! exp_log1p_onepass_leaves {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path, $ms:path) => {
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::exp): inlined 1 + x refusal branch for |x| < 2^-27 with inline widen.
+        fn exp_onepass_tiny_widen(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if (x.to_bits() & 0x7fff_ffff).wrapping_sub(0x0080_0000) >= 0x3200_0000 - 0x0080_0000 {
+                return None;
+            }
+            Some((1.0 + widen(x)) as f32)
+        }
+
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::exp): leaf f64 one-pass core for expf/exp2f/exp10f in any MXCSR.
+        fn exp_onepass_core(x: f32, c: f64, amax: u32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if (x.to_bits() & 0x7fff_ffff).wrapping_sub(ONEPASS_AMIN) >= amax - ONEPASS_AMIN {
+                return exp_onepass_tiny_widen(x, widen);
+            }
+            let xd = widen(x);
+            let kd = $ma(xd, c, SHIFT);
+            let k = kd.to_bits() as i32;
+            let r = $ms(xd, c, kd - SHIFT);
+            let r2 = r * r;
+            let p = $ma(r2, $ma(r2, E4, $ma(r, E3, E2)), $ma(r, E1, 1.0));
+            let s = EXP2_BITS[(k & 127) as usize].wrapping_add((i64::from(k >> 7) as u64) << 52);
+            let y = f64::from_bits(s) * p;
+            if (y.to_bits().wrapping_add(EXP_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * EXP_ONEPASS_DELTA {
+                return None;
+            }
+            Some(y as f32)
+        }
+
+        /// Zero-call leaf `expf` one-pass kernel valid in any MXCSR rounding mode.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::exp): zero-call leaf one-pass expf kernel; cbench_libm expf
+        pub fn exp_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            exp_onepass_core(x, INV_L, 0x42ae_a8f6, widen)
+        }
+
+        /// Zero-call leaf `exp2f` one-pass kernel valid in any MXCSR rounding mode.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::exp2): zero-call leaf one-pass exp2f kernel; cbench_libm exp2f
+        pub fn exp2_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            exp_onepass_core(x, 128.0, 0x42fc_0000, widen)
+        }
+
+        /// Zero-call leaf `exp10f` one-pass kernel valid in any MXCSR rounding mode.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::exp10): zero-call leaf one-pass exp10f kernel; cbench_libm exp10f
+        pub fn exp10_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            if x.to_bits().wrapping_sub(0x3f80_0000).rotate_right(20) <= (0x4120_0000 - 0x3f80_0000) >> 20 {
+                return None;
+            }
+            exp_onepass_core(x, INV_M, 0x4217_999a, widen)
+        }
+
+        /// Zero-call leaf `log1pf` one-pass kernel valid in any MXCSR rounding mode and DAZ/FTZ.
+        ///
+        /// Bit-gated on `|x| >= 2^-26`, `x > -1.0`, finite (no zero, subnormal, inf, NaN, or
+        /// exact `log1p(0) = 0`). `z = 1 + widen(x)` stays normal in `[2^-24, 2^128]`; branchless
+        /// `r = m·LOG_INV[i] − 1` with degree-6 Estrin `s` has worst-case directed-rounding error
+        /// `<= 300 ulp(y)` (`LOG1P_ONEPASS_DELTA = 1024` > 3x margin), raising `FE_INEXACT` alone.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(exp_log::log1p): zero-call leaf one-pass log1pf kernel; cbench_libm log1pf
+        pub fn log1p_onepass_leaf(x: f32, widen: impl Fn(f32) -> f64) -> Option<f32> {
+            let xb = x.to_bits();
+            let xa = xb & 0x7fff_ffff;
+            if xa.wrapping_sub(ONEPASS_AMIN) >= 0x7f80_0000 - ONEPASS_AMIN || xb >= 0xbf80_0000 {
+                return None;
+            }
+            let z = 1.0 + widen(x);
+            let zb = z.to_bits();
+            let e = (zb.wrapping_sub(0x3fe8_0000_0000_0000) as i64 >> 52) as i32;
+            let m = f64::from_bits(zb.wrapping_sub((e as i64 as u64) << 52));
+            let i = ((m.to_bits() >> 45) & 127) as usize;
+            let ef = f64::from_bits(SHIFT.to_bits().wrapping_add(e as i64 as u64)) - SHIFT;
+            let r = $ms(m, LOG_INV[i], 1.0);
+            let r2 = r * r;
+            let s = $ma(r2 * r2, $ma(r2, D6, $ma(r, D5, D4)), r2 * $ma(r, D3, -0.5));
+            let y = ($ma(ef, LN2, LOG_C[i]) + r) + s;
+            if (y.to_bits().wrapping_add(LOG1P_ONEPASS_DELTA) & 0x0fff_ffff) <= 2 * LOG1P_ONEPASS_DELTA {
+                return None;
+            }
+            Some(y as f32)
+        }
+    };
+}
+
+exp_log1p_onepass_leaves!(; #[inline(always)]; pow_ma, pow_ms);
+
+
 /// FMA build of the `float` `powf` one-pass kernel (D-10.25, D-10.78): VEX/FMA polynomial and
 /// exact `m·row[0] − 1` reduction, sound in every MXCSR rounding mode and under DAZ/FTZ.
 // ARCH(x86_64): runtime FMA dispatch (D-10.25)
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        f32_mag_to_f64, E1, E2, E3, E4, EXP2_BITS, INV_LN2, P2_2, P2_3, P2_4, P2_5, P2_6, P2_7, POW2_LOG_TAB,
+        f32_mag_to_f64, D3, D4, D5, D6, E1, E2, E3, E4, EXP2_BITS, EXP_ONEPASS_DELTA, INV_L, INV_LN2, INV_M,
+        LN2, LOG1P_ONEPASS_DELTA, LOG_C, LOG_INV, ONEPASS_AMIN, P2_2, P2_3, P2_4, P2_5, P2_6, P2_7, POW2_LOG_TAB,
         POW_ONEPASS_DELTA, POW_Y0_MAX, POW_Y0_MIN, SHIFT,
     };
     // ARCH(x86_64): scalar FMA intrinsics
@@ -695,6 +805,7 @@ pub mod fused {
     }
 
     pow_onepass_impl!(#[target_feature(enable = "fma")]; #[inline]; ma, ms, pub pow_onepass_any);
+    exp_log1p_onepass_leaves!(#[target_feature(enable = "fma")]; #[inline]; ma, ms);
 }
 
 /// `powf`'s fast path: x, y finite and nonzero, x > 0 or y an integer (the sign from its parity).
