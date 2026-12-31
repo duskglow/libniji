@@ -918,23 +918,56 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
             }
         }
 
-        // Exact cases raise zero flags; interior inexact cases raise FE_INEXACT alone.
-        for (name, got, want) in [
-            ("exp2f(3)", { feclearexcept(FE_ALL); m::exp2f(3.0) }, 8.0f32),
-            ("exp10f(3)", { feclearexcept(FE_ALL); m::exp10f(3.0) }, 1000.0),
-            ("log1pf(0)", { feclearexcept(FE_ALL); m::log1pf(0.0) }, 0.0),
-            ("erff(0)", { feclearexcept(FE_ALL); m::erff(0.0) }, 0.0),
-            ("erfcf(0)", { feclearexcept(FE_ALL); m::erfcf(0.0) }, 1.0),
-            ("lgammaf(1)", { feclearexcept(FE_ALL); m::lgammaf(1.0) }, 0.0),
-            ("lgammaf(2)", { feclearexcept(FE_ALL); m::lgammaf(2.0) }, 0.0),
+        // Real FMA/SSE2 exp10, log2, and tan accuracy checks (exercises fused::exp10_leaf_reduce,
+        // fused::log2_lead_sq, and tan_from single-division correction directly).
+        for &x in &[
+            1.234_567_890_123_456_7_f64,
+            -2.718_281_828_459_045,
+            17.314_159_265_358_979,
+            123.456_789_012_345_67,
         ] {
+            let (w, _) = niji_math::real::Real::exp10(x, Rounding::Nearest);
+            assert_eq!(m::exp10(x).to_bits(), w.to_bits(), "exp10({x:e}) fma={fma}");
+        }
+        for i in 0..32u32 {
+            let x = 1.006_55 + f64::from(i) * 0.137_123_456_789;
+            let (w, _) = niji_math::real::Real::log2(x, Rounding::Nearest);
+            assert_eq!(m::log2(x).to_bits(), w.to_bits(), "log2({x:e}) fma={fma}");
+        }
+        for &x in &[
+            97.0 * core::f64::consts::FRAC_PI_2 / 32.0 - 0.024,
+            33.0 * core::f64::consts::FRAC_PI_2 / 32.0 - 0.02,
+            1.234_567_89,
+            -4.736_123_45,
+        ] {
+            let (w, _) = niji_math::real::Real::tan(x, Rounding::Nearest);
+            assert_eq!(m::tan(x).to_bits(), w.to_bits(), "tan({x:e}) fma={fma}");
+        }
+
+        // Exact cases raise zero flags; evaluate each call inside the loop so feclearexcept does
+        // not wipe prior calls' flags before fetestexcept runs.
+        let exact_f32: [(&str, fn() -> f32, f32); 7] = [
+            ("exp2f(3)", || m::exp2f(3.0), 8.0),
+            ("exp10f(3)", || m::exp10f(3.0), 1000.0),
+            ("log1pf(0)", || m::log1pf(0.0), 0.0),
+            ("erff(0)", || m::erff(0.0), 0.0),
+            ("erfcf(0)", || m::erfcf(0.0), 1.0),
+            ("lgammaf(1)", || m::lgammaf(1.0), 0.0),
+            ("lgammaf(2)", || m::lgammaf(2.0), 0.0),
+        ];
+        for (name, call, want) in exact_f32 {
+            feclearexcept(FE_ALL);
+            let got = call();
             assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
             assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
         }
-        for (name, got, want) in [
-            ("lgamma(1)", { feclearexcept(FE_ALL); m::lgamma(1.0) }, 0.0f64),
-            ("lgamma(2)", { feclearexcept(FE_ALL); m::lgamma(2.0) }, 0.0),
-        ] {
+        let exact_f64: [(&str, fn() -> f64, f64); 2] = [
+            ("lgamma(1)", || m::lgamma(1.0), 0.0),
+            ("lgamma(2)", || m::lgamma(2.0), 0.0),
+        ];
+        for (name, call, want) in exact_f64 {
+            feclearexcept(FE_ALL);
+            let got = call();
             assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
             assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
         }
