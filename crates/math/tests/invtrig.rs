@@ -718,3 +718,56 @@ fn leaf_and_fallback_invtrig_match_accurate_across_modes_and_builds() {
     }
     selftest::set_math_fma(false);
 }
+
+#[test]
+fn asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact() {
+    // Clauses: s10_3_c_0 (D-10.13, D-10.104). Checks every ASIN_J64 node j/64 and midpoint
+    // (j ± 0.5)/64 against multiprecision mp::asin/acos, and exercises hypot_nearest across the
+    // unscaled [2^-123, 2^123) and scaled exponent bands plus exact Pythagorean triples.
+    use niji_math::mp::{self, Mp};
+    for j in 0..=32u32 {
+        let c = f64::from(j) / 64.0;
+        for delta in [-0.499 / 64.0, 0.0, 0.499 / 64.0] {
+            let t = c + delta;
+            if t <= 2f64.powi(-60) || t > 0.5 {
+                continue;
+            }
+            for x in [t, -t, 1.0 - 2.0 * t * t, -(1.0 - 2.0 * t * t)] {
+                if x.abs() >= 1.0 || x.abs() < 2f64.powi(-60) {
+                    continue;
+                }
+                let ws: f64 = mp::round::<f64>(mp::asin(Mp::from_f64(x)), Rounding::Nearest).0;
+                let wc: f64 = mp::round::<f64>(mp::acos(Mp::from_f64(x)), Rounding::Nearest).0;
+                if let Some(v) = invtrig::asin_quick_only(x, f64::sqrt) {
+                    assert_eq!(v.to_bits(), ws.to_bits(), "asin_quick_only({x:e}) node {j}");
+                }
+                if let Some(v) = invtrig::acos_quick_only(x, f64::sqrt) {
+                    assert_eq!(v.to_bits(), wc.to_bits(), "acos_quick_only({x:e}) node {j}");
+                }
+                for fma in builds() {
+                    selftest::set_math_fma(fma);
+                    assert_eq!(m::asin(x).to_bits(), ws.to_bits(), "asin({x:e}) fma={fma}");
+                    assert_eq!(m::acos(x).to_bits(), wc.to_bits(), "acos({x:e}) fma={fma}");
+                }
+            }
+        }
+    }
+    // hypot_nearest unscaled band boundaries (ea = 899, 900, 1145, 1146) and exact triples.
+    for e in [-124i32, -123, -10, 0, 52, 122, 123, 300] {
+        let s = 2f64.powi(e);
+        for (p, q) in [(1.125, 1.375), (1.999_999, 1.999_998), (3.0, 4.0)] {
+            let (a, b) = (p * s, q * s);
+            let want = accurate2("hypot", a, b);
+            if p == 3.0 {
+                assert_eq!(invtrig::hypot_nearest(a, b, f64::sqrt), None, "exact hypot({a:e}, {b:e})");
+            } else if let Some(v) = invtrig::hypot_nearest(a, b, f64::sqrt) {
+                assert_eq!(v.to_bits(), want.to_bits(), "hypot_nearest({a:e}, {b:e})");
+            }
+            for fma in builds() {
+                selftest::set_math_fma(fma);
+                assert_eq!(m::hypot(a, b).to_bits(), want.to_bits(), "hypot({a:e}, {b:e}) fma={fma}");
+            }
+        }
+    }
+    selftest::set_math_fma(false);
+}

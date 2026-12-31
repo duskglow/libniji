@@ -588,6 +588,14 @@ pub mod fused {
         finish(y, Some(C_EXP), m, || exp_eps(y, tail), &mut 0)
     }
 
+    /// [`super::log_dd`], FMA build (for `fast_gamma::fused`).
+    #[target_feature(enable = "fma")]
+    #[inline]
+    pub(crate) fn log_dd(x: f64) -> Option<(Dd, f64)> {
+        let (y, tail) = log_kernel(x)?;
+        Some((y, log_eps(y, tail)))
+    }
+
     /// [`super::log_nearest`], FMA build.
     ///
     /// # Safety
@@ -631,7 +639,9 @@ const LN2L: f64 = f64::from_bits(0x3d2e_f357_93c7_6730);
 /// `2^-95.2·|e| + 2^-102.5·S <= 2^-95·|e| + 2^-103` (`S <= 0.694·|e| + 0.36`).
 #[inline(always)]
 fn log_assemble(e: i32, idx: usize, lh: f64, ll: f64) -> Dd {
-    let ef = f64::from(e);
+    const SHIFT52: u64 = 0x4338_0000_0000_0000;
+    #[allow(clippy::as_conversions, clippy::cast_sign_loss)] // |e| <= 1075 fits in 52-bit shift grid
+    let ef = f64::from_bits(SHIFT52.wrapping_add(i64::from(e) as u64)) - f64::from_bits(SHIFT52);
     let c = t::LOG_L[idx];
     let b = fast_two_sum(ef * LN2H, f64::from_bits(c[0]));
     let u = two_sum(b.hi, lh);

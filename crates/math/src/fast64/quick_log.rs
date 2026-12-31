@@ -227,13 +227,15 @@ pub const RHO_DIR: f64 = f64::from_bits(0x3c00_0000_0000_0000);
 const ONE_BITS: u64 = 0x3ff0_0000_0000_0000;
 /// Two-sided rounding-test half-width directly on unnormalized `(sh, lo)` (`1.25·2^-64`).
 const RHO_LOG_T: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
-/// Two-sided rounding-test half-width for direct `log2_tiered` (`1.5·2^-59`): in bin 76
-/// (`c_j = 1`, `th = 0`, `r ∈ [0.00650, 2^-7)`), `|r²·L2_2| >= 2^-15` has `0.5 ulp = 2^-68`, and
-/// `b_lo`, `c_lo`, and inner `lo ± err` take 4 roundings at that scale in both SSE2 and FMA,
-/// giving a worst-case analytical `0.5 ulp` error `<= 1.02·2^-59·|sh|` (> 47% margin).
-const RHO_LOG2_T: f64 = f64::from_bits(0x3c48_0000_0000_0000);
+/// Two-sided rounding-test half-widths for direct `log2_tiered`: folding `sq = r²·L2_2` into
+/// `vh = w + sq` (`Fast2Sum`) drops `|lo|` in bin 76 from `2^-14` to `2^-22`, tightening the
+/// worst-case analytical error to `<= 2^-64.8` in FMA (`RHO_LOG2_FMA = 1.25·2^-64`, > 2x margin)
+/// and `<= 1.30·2^-60` in SSE2 (`RHO_LOG2_SSE2 = 1.75·2^-60`, > 34% margin).
+const RHO_LOG2_SSE2: f64 = f64::from_bits(0x3c3c_0000_0000_0000);
+const RHO_LOG2_FMA: f64 = f64::from_bits(0x3bf4_0000_0000_0000);
 /// `RN((-1)^(k+1) / (k·ln 2))` for `k = 2..=9`: `log2(1 + r) = r/ln 2 + r²·L2_2 + r³·Q2(r)`.
 const L2_2: f64 = f64::from_bits(0xbfe7_1547_652b_82fe);
+const L2_2L: f64 = -0.5 * INV_LN2[1];
 const L2_3: f64 = f64::from_bits(0x3fdec709dc3a03fd);
 const L2_4: f64 = f64::from_bits(0xbfd71547652b82fe);
 const L2_5: f64 = f64::from_bits(0x3fd2776c50ef9bfe);
@@ -306,19 +308,28 @@ fn scale(zh: f64, zl: f64, k: &[f64; 4]) -> (f64, f64) {
     (p, (ph - p) + lo)
 }
 
-/// `r / ln 2` as `(w, pl, tl_wl)` with `tl_wl = tl` (SSE2 folds `k1` into `k26l`).
+/// `r / ln 2 + r²·L2_2 + tl` as `(vh, low, r2, r3)` for SSE2 `log2_tiered_parts` (`vh = w + sq`
+/// by exact Fast2Sum; error `<= 1.25·2^-60·|r|/ln2` in bin 76).
 #[inline(always)]
-fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
+fn log2_lead_sq(r: f64, tl: f64) -> (f64, f64, f64, f64) {
     let rh = f64::from_bits(r.to_bits() & !LOW27);
     let w = rh * INV_LN2[2];
-    (w, rh * INV_LN2[3] + (r - rh) * INV_LN2[0], tl)
+    let pl = rh * INV_LN2[3] + (r - rh) * INV_LN2[0];
+    let r2 = r * r;
+    let sq = r2 * L2_2;
+    let vh = w + sq;
+    let vl = (w - vh) + sq;
+    (vh, (vl + pl) + tl, r2, r2 * r)
 }
 
 // The kernel in two builds (D-10.25, D-10.50): `$ma` is `a·b + c` (two roundings, or one FMA),
 // `$red` the exact reduction, `$sq` the half-square, `$sc` the product by `1/ln b`. `$d` documents
 // the public functions, `$tf` is the build's target feature, `$i` its inline attribute.
 macro_rules! quick {
-    ($(#[$d:meta])*; $(#[$tf:meta])*; $(#[$i:meta])*; $ma:path; $red:path; $sq:path; $sc:path; $ml2:path) => {
+    (
+        $(#[$d:meta])*; $(#[$tf:meta])*; $(#[$i:meta])*;
+        $ma:path; $red:path; $sq:path; $sc:path; $l2sq:path; $rho_l2:expr
+    ) => {
 /// `(r, th, tl, bits(c_j·2^-e))` of positive normal finite `y` (bits `iy`): `ln y = th + tl +
 /// log1p(r)` (module doc); the last is `log1p`'s correction scale.
 $(#[$tf])*
@@ -492,9 +503,11 @@ pub fn log2_quick(x: f64) -> Option<f64> {
 }
 
 /// Direct unnormalized `(sh, lo)` parts for [`log2_tiered`] on positive normal non-power-of-2
-/// `x`: base-2 table `LOG2_Q128` (`ef + L2h` exact) plus `r / ln 2 + r²·L2_2 + r³·Q2(r)`.
+/// `x`: base-2 table `LOG2_Q128` (`ef + L2h` exact) plus `vh = r/ln2 + r²·L2_2` folded by
+/// `Fast2Sum`, leaving `|lo| <= 2^-22` in bin 76 (`RHO_LOG2_FMA = 1.25·2^-64`).
 $(#[$tf])*
 $(#[$i])*
+// TIER(fast64::log2_nearest): tight unnormalized Tier-1 parts for log2_leaf; cbench_libm log2
 fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let ix = x.to_bits();
     let tmp = ix.wrapping_sub(OFF);
@@ -506,9 +519,7 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let ef = i64_to_f64_exact(e);
     let th = ef + f64::from_bits(row[2]);
     let tl = f64::from_bits(row[3]);
-    let (w, pl, tl_wl) = $ml2(r, tl);
-    let r2 = r * r;
-    let r3 = r2 * r;
+    let (vh, low, r2, r3) = $l2sq(r, tl);
     let r4 = r2 * r2;
     let p01 = $ma(r, L2_4, L2_3);
     let p23 = $ma(r, L2_6, L2_5);
@@ -516,11 +527,10 @@ fn log2_tiered_parts(x: f64) -> (f64, f64) {
     let qa = $ma(r2, p23, p01);
     let qb = $ma(r2, L2_9, p45);
     let q2 = $ma(r4, qb, qa);
-    let sh = th + w;
-    let sl = (th - sh) + w;
-    let b_lo = $ma(r2, L2_2, tl_wl) + pl;
-    let c_lo = $ma(r3, q2, b_lo);
-    (sh, sl + c_lo)
+    let sh = th + vh;
+    let sl = (th - sh) + vh;
+    let lo = $ma(r3, q2, sl + low);
+    (sh, lo)
 }
 
 /// `log2` leaf quick phase (zero calls; `None` on miss or out-of-domain).
@@ -537,7 +547,7 @@ pub fn log2_leaf(x: f64) -> Option<f64> {
         return Some(i64_to_f64_exact(i64::from_ne_bytes((ix >> 52).to_ne_bytes()) - 1023));
     }
     let (sh, lo) = log2_tiered_parts(x);
-    let err = sh * RHO_LOG2_T;
+    let err = sh * $rho_l2;
     let rlo = sh + (lo - err);
     if rlo == sh + (lo + err) {
         return Some(rlo);
@@ -546,8 +556,7 @@ pub fn log2_leaf(x: f64) -> Option<f64> {
 }
 
 /// `log2`'s in-place fast path (D-10.66): evaluates [`log2_tiered_parts`] and tests unnormalized
-/// `(sh, lo)` directly with `RHO_LOG2_T` (`1.5·2^-59`, > 47% margin in SSE2 and FMA), avoiding
-/// any trailing double-double multiplication by `1/ln 2`.
+/// `(sh, lo)` directly (`RHO_LOG2_FMA = 1.25·2^-64`, `RHO_LOG2_SSE2 = 1.75·2^-60`).
 $(#[$d])*
 $(#[$tf])*
 $(#[$i])*
@@ -720,7 +729,7 @@ fn tier2_log1p(x: f64) -> Option<f64> {
     super::log1p_nearest(x)
 }
 
-quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);
+quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; log2_lead_sq; RHO_LOG2_SSE2);
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
 /// the OS saves; the boundary chooses it once at startup (`dispatch::fma`).
@@ -729,8 +738,8 @@ quick!(; ; #[inline(always)]; ma; reduce; half_square; scale; mul_inv_ln2);
 pub mod fused {
     use super::{
         i64_to_f64_exact, t, C, C3, C4, C5, C6, C7, C8, C9, INV_LN10, INV_LN2, KH, KL, L1P_MAX, L1P_SMALL, L1P_TINY,
-        L2_2, L2_3, L2_4, L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE,
-        RHO_DIR, RHO_LOG2_T, RHO_LOG_T, SIGN, SMALL, SPAN,
+        L2_2, L2_2L, L2_3, L2_4, L2_5, L2_6, L2_7, L2_8, L2_9, LOG2_Q128, MIN_NORMAL, OFF, ONE_BITS, POW10_BY_BINADE,
+        RHO_DIR, RHO_LOG2_FMA, RHO_LOG_T, SIGN, SMALL, SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
@@ -782,13 +791,21 @@ pub mod fused {
         (h, (p - h) + lo)
     }
 
-    /// `r / ln 2` with `tl_wl = fma(r, k1, tl)` computed in parallel with `w` and `pl` (2MultFMA).
+    /// `r / ln 2 + r²·L2_2 + tl` with exact 2MultFMA residuals and Fast2Sum folding into `vh`.
     #[target_feature(enable = "fma")]
     #[inline]
-    fn mul_inv_ln2(r: f64, tl: f64) -> (f64, f64, f64) {
+    fn log2_lead_sq(r: f64, tl: f64) -> (f64, f64, f64, f64) {
         let w = r * INV_LN2[0];
         let pl = _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(r), _mm_set_sd(INV_LN2[0]), _mm_set_sd(w)));
-        (w, pl, ma(r, INV_LN2[1], tl))
+        let r2 = r * r;
+        let r2l = _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(r), _mm_set_sd(r), _mm_set_sd(r2)));
+        let sq = r2 * L2_2;
+        let sqe = _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(r2), _mm_set_sd(L2_2), _mm_set_sd(sq)));
+        let sql = ma(r2, L2_2L, ma(r2l, L2_2, sqe));
+        let vh = w + sq;
+        let vl = (w - vh) + sq;
+        let low = (vl + pl) + ma(r, INV_LN2[1], tl + sql);
+        (vh, low, r2, r2 * r)
     }
 
     /// Tier 2 of [`log2_tiered`] in the FMA build, out of line and cold.
@@ -823,7 +840,7 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."];
-        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; scale; mul_inv_ln2
+        #[target_feature(enable = "fma")]; #[inline]; ma; reduce; half_square; scale; log2_lead_sq; RHO_LOG2_FMA
     );
 
     /// `ln x` rounded in the caller's direction, whichever it is (nothing reads it: the arithmetic

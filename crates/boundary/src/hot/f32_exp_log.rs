@@ -40,3 +40,22 @@ fn powf_sse_miss(x: f32, y: f32) -> f32 {
     }
     crate::mathret::elem2_32_onepass_cold(x, y, |(x, y), m| niji_math::real::Real::pow(x, y, m))
 }
+
+fma_onepass32_entry! {
+    expf_entry, expf_fma =>
+        niji_math::fast32::exp_log_fused::exp_onepass_leaf,
+        niji_math::fast32::exp_onepass_leaf,
+        niji_math::real::Real::exp;
+    exp2f_entry, exp2f_fma =>
+        niji_math::fast32::exp_log_fused::exp2_onepass_leaf,
+        niji_math::fast32::exp2_onepass_leaf,
+        niji_math::real::Real::exp2;
+    exp10f_entry, exp10f_fma =>
+        niji_math::fast32::exp_log_fused::exp10_onepass_leaf,
+        niji_math::fast32::exp10_onepass_leaf,
+        niji_math::real::Real::exp10;
+    log1pf_entry, log1pf_fma =>
+        niji_math::fast32::exp_log_fused::log1p_onepass_leaf,
+        niji_math::fast32::log1p_onepass_leaf,
+        niji_math::real::Real::log1p;
+}

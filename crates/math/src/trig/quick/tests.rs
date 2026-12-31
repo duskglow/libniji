@@ -146,3 +146,70 @@ fn quick_domain() {
     }
     assert!(reduce(1.5e-8).is_some() && reduce(1e300).is_some());
 }
+
+/// Clauses: s10_3_c_0 (D-10.13). Verifies single-division `tan_from` brackets exact `tan(x)` in
+/// both SSE2 and FMA models across `[-10, 10]` and near multiples of `π/2` and `π/64`.
+#[test]
+fn tan_single_div_brackets_exact_in_both_builds() {
+    let fma = |a: f64, b: f64, c: f64| crate::fused::fma(a, b, c, Rounding::Nearest).0;
+    let two_prod_f = |a: f64, b: f64| {
+        let hi = a * b;
+        crate::dd::Dd { hi, lo: fma(a, b, -hi) }
+    };
+    let asm_raw = |i: usize, p: [f64; 4], use_fma: bool| {
+        let [rh, crh, sr, cr] = p;
+        let e = t::SIN_K_PI64[i & 127];
+        let (sh, sl) = (f64::from_bits(e[0]), f64::from_bits(e[1]));
+        let e = t::SIN_K_PI64[(i + 32) & 127];
+        let (ch, cl) = (f64::from_bits(e[0]), f64::from_bits(e[1]));
+        let pr = if use_fma { two_prod_f(ch, rh) } else { crate::dd::two_prod(ch, rh) };
+        let ah = sh + pr.hi;
+        let al = (sh - ah) + pr.hi;
+        let q = sh * crh;
+        let lo1 = if use_fma {
+            fma(ch, sr, fma(sh, cr, fma(cl, rh, sl)))
+        } else {
+            ch * sr + (sh * cr + (cl * rh + sl))
+        };
+        (ah, (q + lo1) + (al + pr.lo), sh)
+    };
+    let mut xs: Vec<f64> = uniform(2000, 0x4242_1337_cafe_babe, -10.0, 10.0).collect();
+    for k in 1..64i32 {
+        let m = f64::from(k) * core::f64::consts::FRAC_PI_2 / 32.0;
+        let b = m.to_bits();
+        xs.extend([f64::from_bits(b - 1), f64::from_bits(b + 1)]);
+    }
+    for x in xs {
+        let Some((n, rh, rl)) = reduce(x) else { continue };
+        let (ws, wc) = mp::sin_cos_f64(x);
+        let exact = ws.div(wc);
+        let p = series(rh, rl);
+        for use_fma in [false, true] {
+            let (sh_a, sl_a, ss) = asm_raw(n, p, use_fma);
+            let (ch_a, cl_a, cs) = asm_raw(n + 32, p, use_fma);
+            if ss * cs == 0.0 && dd::abs(rh) < R26 {
+                continue;
+            }
+            let inv_c = 1.0 / ch_a;
+            let qh = sh_a * inv_c;
+            let rem = if use_fma { fma(-qh, ch_a, sh_a) } else { rem_sse2(qh, ch_a, sh_a) };
+            let d = cl_a * inv_c;
+            let d2 = d * d;
+            let omd = 1.0 - d;
+            let corr = omd * if use_fma { fma(d2, d2 + 1.0, 1.0) } else { d2 * (d2 + 1.0) + 1.0 };
+            let num = if use_fma { fma(-qh, cl_a, sl_a + rem) } else { -qh * cl_a + (sl_a + rem) };
+            let ql = (num * inv_c) * corr;
+            let e = qh * RHO_TAN_T;
+            let (la, lb) = (ql - e, ql + e);
+            let (lmin, lmax) = if e >= 0.0 { (la, lb) } else { (lb, la) };
+            let lo_m = Mp::from_f64(qh).add(Mp::from_f64(lmin));
+            let hi_m = Mp::from_f64(qh).add(Mp::from_f64(lmax));
+            let d_lo = exact.sub(lo_m);
+            let d_hi = hi_m.sub(exact);
+            assert!(
+                !d_lo.neg && !d_lo.is_zero() && !d_hi.neg && !d_hi.is_zero(),
+                "tan single-div bracket failed at x={x:e} fma={use_fma}"
+            );
+        }
+    }
+}

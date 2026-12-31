@@ -310,26 +310,6 @@ const RHO_T_SSE2: f64 = f64::from_bits(0x3c18_0000_0000_0000); // 1.5·2^-62
 const RHO_T_FMA: f64 = f64::from_bits(0x3bb8_0000_0000_0000); // 1.5·2^-68
 const RHO_FAM_T_SSE2: f64 = f64::from_bits(0x3c28_0000_0000_0000); // 1.5·2^-61
 const RHO_FAM_T_FMA: f64 = f64::from_bits(0x3bc0_0000_0000_0000); // 2^-67
-/// Two-sided rounding-test half-width for direct `exp2_tiered` (`3.0·2^-60` relative to `th`).
-///
-/// Error budget of `th + RN(yl ± e)` for the parallel `head`/`tail` schedule (`ths = th·s`,
-/// `head = $ma(ths, pa, tl)`, `yl = $ma(ths·s², tail, head)`) vs exact `Y = (th + tl + δ_T)·2^s`
-/// (`|s| <= 2^-8`, `|tl| <= 2^-53`, `|δ_T| <= 2^-105·th`), in units of `2^-62·th`:
-/// - `s·LN2L` dropped: `<= 0.418`;
-/// - `ths = RN(th·s)` rounding (`<= 2^-61·th`) scaled by `|pa| < 0.6941`: `<= 1.389`;
-/// - `pa = $ma(s, E2_2, LN2H)` rounding (`0.5 ulp = 2^-54`) scaled by `|s| <= 2^-8`: `<= 1.000`,
-///   plus `pb`/`pc`/`tail`/`ths·s²` roundings, coeff errors and degree-6 truncation: `< 0.010`;
-/// - dropped `tl·(2^s − 1)` (`|2^s − 1| < 0.002712`): `<= 1.389` (`j <= 67`), `<= 0.961` (`j >= 68`);
-/// - `head`, `yl`, and inner `yl ± e` (4 roundings SSE2: `ths·pa`, `+ tl`, `+ tail`, `yl ± e`;
-///   3 roundings FMA):
-///   - `j <= 67` (`|head|, |yl|, |yl ± e| < 2^-8`, `0.5 ulp <= 2^-62`): `4.000` (SSE2), `3.000`
-///     (FMA) -> total `<= 8.206 = 2.052·2^-60·th` (SSE2), `<= 7.206 = 1.802·2^-60·th` (FMA);
-///   - `j >= 68` (`th >= 2^(68/128) ≈ 1.445`, `0.5 ulp <= 2^-61 <= 1.384·2^-62·th`): `5.536`
-///     (SSE2), `4.152` (FMA) -> total `<= 9.314 = 2.329·2^-60·th` (SSE2), `<= 7.930 = 1.983·2^-60·th`
-///     (FMA).
-///
-/// `3.0·2^-60` covers both builds (including `RN(th·RHO_EXP2_Q)`) with > 28% margin.
-const RHO_EXP2_Q: f64 = f64::from_bits(0x3c48_0000_0000_0000);
 const RHO_M1_T: f64 = f64::from_bits(0x3c1a_0000_0000_0000); // 1.625·2^-62
 /// Direct Taylor coefficients `RN((ln 2)^k / k!)` for `k = 2..=6` (`exp2_tiered`).
 const E2_2: f64 = f64::from_bits(0x3fce_bfbd_ff82_c58f);
@@ -337,14 +317,13 @@ const E2_3: f64 = f64::from_bits(0x3fac_6b08_d704_a0c0);
 const E2_4: f64 = f64::from_bits(0x3f83_b2ab_6fba_4e77);
 const E2_5: f64 = f64::from_bits(0x3f55_d87f_e78a_6731);
 const E2_6: f64 = f64::from_bits(0x3f24_3091_2f86_c787);
-/// Direct Taylor coefficients `RN((ln 10)^k / k!)` for `k = 2..=6` (`exp10_tiered`).
+/// Direct Taylor coefficients `RN((ln 10)^k / k!)` for `k = 2..=6` (SSE2 `exp10_leaf`).
 const E10_2: f64 = f64::from_bits(0x4005_3524_c73c_ea69);
 const E10_3: f64 = f64::from_bits(0x4000_4705_91de_2ca4);
 const E10_4: f64 = f64::from_bits(0x3ff2_bd76_09fd_98c4);
 const E10_5: f64 = f64::from_bits(0x3fe1_429f_fd1d_4d76);
 const E10_6: f64 = f64::from_bits(0x3fca_7ed7_0847_c8b6);
-/// Two-part Cody–Waite `−log10(2)/128 = NL10_1 + NL10_2` (`NL10_1` has 36 significant bits so
-/// `kd·NL10_1` and `x + kd·NL10_1` are exact for `|kd| < 2^17`; residual `< 2^-81.4` after `·ln10`).
+/// Two-part Cody–Waite `−log10(2)/128 = NL10_1 + NL10_2` for SSE2 `exp10_leaf`.
 const NL10_1: f64 = -f64::from_bits(0x3f63_4413_50a0_0000);
 const NL10_2: f64 = -f64::from_bits(0xbd10_c021_9dc1_da99);
 
@@ -377,11 +356,33 @@ fn dekker_lo(a: f64, b: f64, p: f64) -> f64 {
     (((ah * bh - p) + ah * bl) + al * bh) + al * bl
 }
 
+/// SSE2 `exp10` reduction and polynomial for `exp10_leaf` (`(kb, rh, rl, q)`).
+#[inline(always)]
+fn exp10_leaf_reduce(x: f64) -> (u64, f64, f64, f64) {
+    let tt = ma(x, INV10, SHIFT);
+    let kd = tt - SHIFT;
+    let kb = tt.to_bits().wrapping_sub(KBIAS);
+    let r1 = ma(kd, NL10_1, x);
+    let sh = ma(kd, NL10_2, r1);
+    let sl = ma(kd, NL10_2, r1 - sh);
+    let s2 = sh * sh;
+    let s4 = s2 * s2;
+    let pa = ma(sh, E10_3, E10_2);
+    let pb = ma(sh, E10_5, E10_4);
+    let q = ma(s4, ma(s2, E10_6, pb), s2 * pa);
+    let rh = sh * LN10H;
+    let rl = ma(sh, LN10L, ma(sl, LN10H, no_lo(sh, LN10H, rh)));
+    (kb, rh, rl, q)
+}
+
 // The kernel in two builds (D-10.25, D-10.50): `$ma` is `a·b + c` (two roundings, or one FMA),
 // `$lo` the low part of `th·rh` (0, or exact by one FMA), `$lox` that low part exactly (Dekker's
 // product, or the FMA) for expm1, `$c` the rounding test's multiplier.
 macro_rules! quick {
-    ($(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $lo:path; $lox:path; $c:expr; $cf:expr; $cd:expr; $rho_t:expr; $rho_ft:expr) => {
+    (
+        $(#[$a:meta])*; $(#[$i:meta])*; $ma:path; $lo:path; $lox:path; $e10:path;
+        $c:expr; $cf:expr; $cd:expr; $rho_t:expr; $rho_ft:expr
+    ) => {
 /// `e^x = (zh + zl)·sc` within `rho·|zh|·sc` for `2^-60 <= |x| < 708`, else `None` (module doc).
 $(#[$a])*
 $(#[$i])*
@@ -839,27 +840,27 @@ pub fn exp2_quick(x: f64) -> Option<f64> {
     if zh + w == zh && w != 0.0 { Some(v) } else { None }
 }
 
-/// Direct `2^x = (th + yl)·sc` parts for [`exp2_tiered`]: exact reduction `x = k/128 + s`,
-/// parallel `head = th·s·(LN2H + s·E2_2) + tl` and `tail = (E2_3 + s·E2_4) + s²·(E2_5 + s·E2_6)`
-/// combined as `yl = (th·s·s²)·tail + head` (bound `<= 2.33·2^-60·th` vs `RHO_EXP2_Q`).
+/// Direct `2^x = (yh + yl)·sc` parts for [`exp2_tiered`]: exact reduction `s = x − k/128`,
+/// parallel `rh + rl = s·ln2` and `q(s) ≈ 2^s − 1 − s·ln2` in `s`, then `side_raw::<false>`.
+/// Relative error `<= 2^-67.6` (FMA vs `RHO_FAM_T_FMA = 2^-67`) and `<= 2^-60.5` (SSE2 vs
+/// `RHO_FAM_T_SSE2 = 1.5·2^-61`), eliminating `rl·(e^rh − 1)` and cutting FMA fallback to 0.006%.
 $(#[$a])*
 $(#[$i])*
+// TIER(fast64::exp2_nearest): tight unnormalized Tier-1 parts for exp2_leaf; cbench_libm exp2
 fn exp2_tiered_parts(x: f64) -> (f64, f64, f64) {
     let tt = $ma(x, 128.0, SHIFT);
     let kd = tt - SHIFT;
     let kb = tt.to_bits().wrapping_sub(KBIAS);
     let s = $ma(kd, -1.0 / 128.0, x);
-    let row = t::EXP2_J128[usize::try_from(kb & 127).unwrap_or(0)];
-    let (th, tl) = (f64::from_bits(row[0]), f64::from_bits(row[1]));
+    let rh = s * LN2H;
+    let rl = $ma(s, LN2L, $lo(s, LN2H, rh));
     let s2 = s * s;
-    let ths = th * s;
-    let pa = $ma(s, E2_2, LN2H);
-    let pb = $ma(s, E2_4, E2_3);
-    let pc = $ma(s, E2_6, E2_5);
-    let head = $ma(ths, pa, tl);
-    let tail = $ma(s2, pc, pb);
-    let yl = $ma(ths * s2, tail, head);
-    (th, yl, f64::from_bits((kb >> 7) << 52))
+    let s4 = s2 * s2;
+    let pa = $ma(s, E2_3, E2_2);
+    let pb = $ma(s, E2_5, E2_4);
+    let q = $ma(s4, $ma(s2, E2_6, pb), s2 * pa);
+    let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
+    (yh, yl, f64::from_bits((kb >> 7) << 52))
 }
 
 /// `exp2` leaf quick phase (zero calls; `None` on miss, exact integer, or out-of-domain).
@@ -881,19 +882,18 @@ pub fn exp2_leaf(x: f64) -> Option<f64> {
             return None;
         }
     }
-    let (th, yl, sc) = exp2_tiered_parts(x);
-    let e = th * RHO_EXP2_Q;
-    let lo = th + (yl - e);
-    if lo == th + (yl + e) {
+    let (yh, yl, sc) = exp2_tiered_parts(x);
+    let e = yh * $rho_ft;
+    let lo = yh + (yl - e);
+    if lo == yh + (yl + e) {
         return Some(lo * sc);
     }
     None
 }
 
-/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `p ≈ 2^s − 1` directly in exact
-/// `s = x − k/128` via [`exp2_tiered_parts`] (with `LN2H` folded into `pa`), and tests `(th, yl)`
-/// directly via `th + (yl − e) == th + (yl + e)` with `e = th·RHO_EXP2_Q`; exact integers decline
-/// before arithmetic so no inexact flag is raised.
+/// `exp2`'s in-place fast path (as [`exp_tiered`]): evaluates `q(s) ≈ 2^s − 1 − s·ln2` in parallel
+/// with `s·ln2` via [`exp2_tiered_parts`], and tests `(yh, yl)` directly with `$rho_ft`; exact
+/// integers decline before arithmetic so no inexact flag is raised.
 $(#[$a])*
 $(#[$i])*
 pub fn exp2_tiered(x: f64) -> Option<f64> {
@@ -933,19 +933,7 @@ pub fn exp10_leaf(x: f64) -> Option<f64> {
             return None;
         }
     }
-    let tt = $ma(x, INV10, SHIFT);
-    let kd = tt - SHIFT;
-    let kb = tt.to_bits().wrapping_sub(KBIAS);
-    let r1 = $ma(kd, NL10_1, x);
-    let sh = $ma(kd, NL10_2, r1);
-    let sl = $ma(kd, NL10_2, r1 - sh);
-    let s2 = sh * sh;
-    let s4 = s2 * s2;
-    let pa = $ma(sh, E10_3, E10_2);
-    let pb = $ma(sh, E10_5, E10_4);
-    let q = $ma(s4, $ma(s2, E10_6, pb), s2 * pa);
-    let rh = sh * LN10H;
-    let rl = $ma(sh, LN10L, $ma(sl, LN10H, $lo(sh, LN10H, rh)));
+    let (kb, rh, rl, q) = $e10(x);
     let (yh, yl) = side_raw::<false>(kb, rh, rl, q);
     let e = yh * $rho_ft;
     let lo = yh + (yl - e);
@@ -1101,7 +1089,10 @@ fn tier2(x: f64) -> Option<f64> {
     super::exp_nearest(x)
 }
 
-quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2; RHO_T_SSE2; RHO_FAM_T_SSE2);
+quick!(
+    ; #[inline(always)]; ma; no_lo; dekker_lo; exp10_leaf_reduce;
+    C_SSE2; C_FAM_SSE2; RHO_DIR_SSE2; RHO_T_SSE2; RHO_FAM_T_SSE2
+);
 
 /// The quick phase's FMA build (D-10.25, D-10.50): callable only on a CPU with FMA whose AVX state
 /// the OS saves; the boundary chooses it once at startup (`dispatch::fma`).
@@ -1109,11 +1100,10 @@ quick!(; #[inline(always)]; ma; no_lo; dekker_lo; C_SSE2; C_FAM_SSE2; RHO_DIR_SS
 #[cfg(target_arch = "x86_64")]
 pub mod fused {
     use super::{
-        t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, E10_2, E10_3, E10_4, E10_5, E10_6, E2_2, E2_3,
-        E2_4, E2_5, E2_6, HYP_BIG, INV, INV10, KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, MIN_NORMAL, NE0,
-        NE1, NE2, NEG37_BITS, NL1, NL10_1, NL10_2, NL2, ONE_BITS, RHO_DIR_FMA, RHO_EXP2_Q, RHO_FAM_T_FMA, RHO_M1_T,
-        RHO_T_FMA,
-        SHIFT, SINH_POLY, SMALL_M1, SPAN, SPAN10, SPAN2, SPAN_EXACT10, T3, T5, T7, T9, TANH_POLY, TANH_SPAN,
+        t, ABS, C3, C4, C5, C6, C7, C8, C9, C_FAM_FMA, C_FMA, C_M1, E2_2, E2_3, E2_4, E2_5, E2_6, HYP_BIG, INV, INV10,
+        KBIAS, LN10H, LN10L, LN2H, LN2L, LO_BITS, MASK27, MIN_NORMAL, NE0, NE1, NE2, NEG37_BITS, NL1, NL2, ONE_BITS,
+        RHO_DIR_FMA, RHO_FAM_T_FMA, RHO_M1_T, RHO_T_FMA, SHIFT, SINH_POLY, SMALL_M1, SPAN, SPAN10, SPAN2,
+        SPAN_EXACT10, T3, T5, T7, T9, TANH_POLY, TANH_SPAN,
     };
     // ARCH(x86_64): the scalar FMA intrinsics
     use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_fmsub_sd, _mm_set_sd};
@@ -1130,6 +1120,29 @@ pub mod fused {
     #[inline]
     fn lo(th: f64, rh: f64, u: f64) -> f64 {
         _mm_cvtsd_f64(_mm_fmsub_sd(_mm_set_sd(th), _mm_set_sd(rh), _mm_set_sd(u)))
+    }
+
+    /// Parallel `x·ln10 − k·ln2/128` reduction and `e^rh` polynomial for FMA `exp10_leaf`:
+    /// `xh + xl = x·ln10` runs alongside `tt`/`kd`, `r1 = xh + kd·NL1` is exact, and
+    /// `t2 = kd·NL2 + xl` keeps `|r − (rh + rl)| < 2^-78` (total error `< 2^-67.6`).
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn exp10_leaf_reduce(x: f64) -> (u64, f64, f64, f64) {
+        let tt = ma(x, INV10, SHIFT);
+        let xh = x * LN10H;
+        let kd = tt - SHIFT;
+        let kb = tt.to_bits().wrapping_sub(KBIAS);
+        let xl = ma(x, LN10L, lo(x, LN10H, xh));
+        let r1 = ma(kd, NL1, xh);
+        let t2 = ma(kd, NL2, xl);
+        let rh = r1 + t2;
+        let rl = (r1 - rh) + t2;
+        let r2 = rh * rh;
+        let r4 = r2 * r2;
+        let pa = ma(rh, C3, 0.5);
+        let pb = ma(rh, C5, C4);
+        let q = ma(r4, ma(r2, C6, pb), r2 * pa);
+        (kb, rh, rl, q)
     }
 
     /// Tier 2 of [`exp_tiered`] in the FMA build (`fast64::fused::exp_nearest`), out of line and
@@ -1205,7 +1218,8 @@ pub mod fused {
         #[doc = "# Safety"]
         #[doc = ""]
         #[doc = "The CPU must support FMA and the OS must save the AVX state (the `#[target_feature]` contract)."]
-        #[target_feature(enable = "fma")]; #[inline]; ma; lo; lo; C_FMA; C_FAM_FMA; RHO_DIR_FMA; RHO_T_FMA; RHO_FAM_T_FMA
+        #[target_feature(enable = "fma")]; #[inline]; ma; lo; lo; exp10_leaf_reduce;
+        C_FMA; C_FAM_FMA; RHO_DIR_FMA; RHO_T_FMA; RHO_FAM_T_FMA
     );
 }
 

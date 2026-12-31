@@ -53,106 +53,182 @@ const E103: f64 = f64::from_bits(0x3980_0000_0000_0000);
 const E72: f64 = f64::from_bits(0x3b70_0000_0000_0000);
 const TAIL: f64 = f64::from_bits(0x3ce0_0000_0000_0000);
 
-/// The Taylor row `row` (layout of `fast_special`: `m` double-doubles, degree `d`) at `t`.
-#[inline(always)]
-fn taylor<const W: usize>(row: &[u64; W], m: usize, d: usize, t: f64) -> Dd {
-    let c = |k: usize| f64::from_bits(row[k]);
-    let mut r = c(d + m);
-    for k in (m..d).rev() {
-        r = r * t + c(k + m);
-    }
-    let (mut sh, mut sl) = (r, 0.0);
-    for k in (0..m).rev() {
-        let p = two_prod(sh, t);
-        let h = two_sum(c(2 * k), p.hi);
-        sl = h.lo + (c(2 * k + 1) + (p.lo + sl * t));
-        sh = h.hi;
-    }
-    fast_two_sum(sh, sl)
-}
+/// 2^-100: slack matching `fast64::settle` and minimum normal `|y.hi|` for [`lgamma_leaf`].
+const SLACK100: f64 = f64::from_bits(0x39b0_0000_0000_0000);
 
-/// `t·Q(t)` for a zero row, with its absolute bound.
 #[inline(always)]
-fn zero_row<const W: usize>(row: &[u64; W], m: usize, d: usize, eps: u64, t: f64) -> (Dd, f64) {
-    let q = taylor(row, m, d, t);
-    let p = two_prod(q.hi, t);
-    let y = fast_two_sum(p.hi, p.lo + q.lo * t);
-    (y, dd::abs(y.hi) * (f64::from_bits(eps) + E103))
-}
-
-/// `ln Γ(1 + t)` for `|t| <= 1/16`.
-#[inline(always)]
-fn z1(t: f64) -> (Dd, f64) {
-    zero_row(&t::LG_Z1[0], t::LG_Z1_DD, t::LG_Z1_DEG, t::LG_Z1_EPS, t)
-}
-
-/// `ln Γ(x + n)` with its absolute bound, `RN(x + n)` in `[2^-5, 16)` (module doc).
-#[inline(always)]
-fn lg_shift(x: f64, n: f64) -> (Dd, f64) {
-    let u = x + n;
-    if (0.968_75..1.0625).contains(&u) {
-        return z1(x + (n - 1.0));
-    }
-    if (1.9375..2.125).contains(&u) {
-        return zero_row(&t::LG_Z2[0], t::LG_Z2_DD, t::LG_Z2_DEG, t::LG_Z2_EPS, x + (n - 2.0));
-    }
-    let b = u.to_bits();
-    let i = usize::try_from((b >> 48).wrapping_sub(0x3fa0)).unwrap_or(usize::MAX);
-    let c = f64::from_bits((b & 0xffff_0000_0000_0000) | 1 << 47);
-    let y = taylor(&t::LG_T[i], t::LG_T_DD, t::LG_T_DEG, x + (n - c));
-    (y, dd::abs(y.hi) * f64::from_bits(t::LG_T_EPS))
+fn fg_ma(a: f64, b: f64, c: f64) -> f64 {
+    a * b + c
 }
 
 /// Whether `x` is in the fast tier's domain (module doc; `tgamma` also excludes integers).
+#[inline(always)]
 pub fn domain(x: f64, tgamma: bool) -> bool {
     let a = dd::abs(x);
     let int = dd::nearest_int(x) == x;
     (TINY..HI).contains(&a) && !(int && (tgamma || x < 0.0))
 }
 
-/// `(L, eps, D)` of the module doc (`None` for `D = 1`), `x` in [`domain`].
-pub fn split(x: f64) -> (Dd, f64, Option<Dd>) {
-    if x >= LO {
-        let (l, e) = lg_shift(x, 0.0);
-        return (l, e, None);
-    }
-    if x > -LO {
-        let (l, e) = z1(x);
-        return (l, e, Some(Dd::from(x)));
-    }
-    if x > -0.5 {
-        let (l, e) = lg_shift(x, 1.0);
-        return (l, e, Some(Dd::from(x)));
-    }
-    let k = dd::nearest_int(x);
-    let n = if k > x { 1.0 - k } else { -k };
-    let y = x + n;
-    let mut p = Dd::from(x);
-    let mut j = 1.0;
-    while j < n {
-        p = p.mul_f64(x + j);
-        j += 1.0;
-    }
-    if y < LO {
-        let (l, e) = z1(y);
-        (l, e, Some(p.mul_f64(y)))
-    } else {
-        let (l, e) = lg_shift(x, n);
-        (l, e, Some(p))
-    }
+/// Shared SSE2/FMA `lgamma` fast-tier kernels (`split`, `lgamma_kernel`, `lgamma_leaf`): 2-way
+/// even/odd Horner tail evaluation, `$prod` double-double products, and `$log_dd` log reduction.
+macro_rules! fast_gamma_kernels {
+    ($(#[$a:meta])*; $(#[$i:meta])*; $prod:path, $ma:path, $log_dd:path) => {
+        $(#[$a])* $(#[$i])*
+        fn mul_f64(a: Dd, b: f64) -> Dd {
+            let p = $prod(a.hi, b);
+            fast_two_sum(p.hi, $ma(a.lo, b, p.lo))
+        }
+
+        /// The Taylor row `row` (layout of `fast_special`: `m` double-doubles, degree `d`) at `t`.
+        $(#[$a])* $(#[$i])*
+        fn taylor<const W: usize>(row: &[u64; W], m: usize, d: usize, t: f64) -> Dd {
+            let c = |k: usize| f64::from_bits(row[k]);
+            let t2 = t * t;
+            let (mut even, mut odd) = (c(d + m), 0.0);
+            let mut k = d;
+            while k > m + 1 {
+                odd = $ma(odd, t2, c(k - 1 + m));
+                even = $ma(even, t2, c(k - 2 + m));
+                k -= 2;
+            }
+            let mut sh = $ma(t, odd, even);
+            if k == m + 1 {
+                sh = $ma(sh, t, c(2 * m));
+            }
+            let mut sl = 0.0;
+            for k in (0..m).rev() {
+                let p = $prod(sh, t);
+                let h = two_sum(c(2 * k), p.hi);
+                sl = h.lo + (c(2 * k + 1) + $ma(sl, t, p.lo));
+                sh = h.hi;
+            }
+            fast_two_sum(sh, sl)
+        }
+
+        /// `t·Q(t)` for a zero row, with its absolute bound.
+        $(#[$a])* $(#[$i])*
+        fn zero_row<const W: usize>(row: &[u64; W], m: usize, d: usize, eps: u64, t: f64) -> (Dd, f64) {
+            let q = taylor(row, m, d, t);
+            let p = $prod(q.hi, t);
+            let y = fast_two_sum(p.hi, $ma(q.lo, t, p.lo));
+            (y, dd::abs(y.hi) * (f64::from_bits(eps) + E103))
+        }
+
+        /// `ln Γ(1 + t)` for `|t| <= 1/16`.
+        $(#[$a])* $(#[$i])*
+        fn z1(t: f64) -> (Dd, f64) {
+            zero_row(&t::LG_Z1[0], t::LG_Z1_DD, t::LG_Z1_DEG, t::LG_Z1_EPS, t)
+        }
+
+        /// `ln Γ(x + n)` with its absolute bound, `RN(x + n)` in `[2^-5, 16)` (module doc).
+        $(#[$a])* $(#[$i])*
+        fn lg_shift(x: f64, n: f64) -> (Dd, f64) {
+            let u = x + n;
+            if (0.968_75..1.0625).contains(&u) {
+                return z1(x + (n - 1.0));
+            }
+            if (1.9375..2.125).contains(&u) {
+                return zero_row(&t::LG_Z2[0], t::LG_Z2_DD, t::LG_Z2_DEG, t::LG_Z2_EPS, x + (n - 2.0));
+            }
+            let b = u.to_bits();
+            let i = usize::try_from((b >> 48).wrapping_sub(0x3fa0)).unwrap_or(usize::MAX);
+            let c = f64::from_bits((b & 0xffff_0000_0000_0000) | 1 << 47);
+            let y = taylor(&t::LG_T[i], t::LG_T_DD, t::LG_T_DEG, x + (n - c));
+            (y, dd::abs(y.hi) * f64::from_bits(t::LG_T_EPS))
+        }
+
+        /// `(L, eps, D)` of the module doc (`None` for `D = 1`), `x` in [`domain`].
+        $(#[$a])* $(#[$i])*
+        pub fn split(x: f64) -> (Dd, f64, Option<Dd>) {
+            if x >= LO {
+                let (l, e) = lg_shift(x, 0.0);
+                return (l, e, None);
+            }
+            if x > -LO {
+                let (l, e) = z1(x);
+                return (l, e, Some(Dd::from(x)));
+            }
+            if x > -0.5 {
+                let (l, e) = lg_shift(x, 1.0);
+                return (l, e, Some(Dd::from(x)));
+            }
+            let k = dd::nearest_int(x);
+            let n = if k > x { 1.0 - k } else { -k };
+            let y = x + n;
+            let mut p = Dd::from(x);
+            let mut j = 1.0;
+            while j < n {
+                p = mul_f64(p, x + j);
+                j += 1.0;
+            }
+            if y < LO {
+                let (l, e) = z1(y);
+                (l, e, Some(mul_f64(p, y)))
+            } else {
+                let (l, e) = lg_shift(x, n);
+                (l, e, Some(p))
+            }
+        }
+
+        /// `lgamma x` as `(y, eps)` with `|ln|Γ(x)| − y| <= eps`, and the sign of `Γ(x)`, or `None`.
+        $(#[$a])* $(#[$i])*
+        pub fn lgamma_kernel(x: f64) -> Option<(Dd, f64, i32)> {
+            let (l, eps, d) = split(x);
+            let Some(d) = d else { return Some((l, eps, 1)) };
+            let a = dd::abs(d.hi);
+            if a == 1.0 {
+                return None;
+            }
+            let (ln, le) = $log_dd(a)?;
+            let y = l.sub(ln.add_f64(d.lo / d.hi));
+            Some((y, eps + le + E96 * (dd::abs(l.hi) + dd::abs(ln.hi) + 1.0), if d.hi < 0.0 { -1 } else { 1 }))
+        }
+
+        /// In-place default-MXCSR `lgamma` leaf (`2^-60 <= |x| < 16`, non-pole, `x != 1, 2`),
+        /// returning `(RN(ln|Γ(x)|), signgam)` with `FE_INEXACT` raised alone, or `None`.
+        ///
+        /// # Safety
+        ///
+        /// The FMA build (`fused`) only: CPU must support FMA and OS must save AVX state.
+        $(#[$a])* $(#[$i])*
+        // TIER(special::lgamma): in-place default-MXCSR f64 lgamma leaf; cbench_libm lgamma
+        pub fn lgamma_leaf(x: f64) -> Option<(f64, i32)> {
+            if !domain(x, false) || x == 1.0 || x == 2.0 {
+                return None;
+            }
+            let (y, eps, sign) = lgamma_kernel(x)?;
+            let ay = dd::abs(y.hi);
+            if ay < SLACK100 {
+                return None;
+            }
+            let e = $ma(ay, SLACK100, eps);
+            let a = y.hi + (y.lo - e);
+            let b = y.hi + (y.lo + e);
+            if a.to_bits() != b.to_bits() {
+                return None;
+            }
+            Some((a, sign))
+        }
+    };
 }
 
-/// `lgamma x` as `(y, eps)` with `|ln|Γ(x)| − y| <= eps`, and the sign of `Γ(x)`, or `None`.
-pub fn lgamma_kernel(x: f64) -> Option<(Dd, f64, i32)> {
-    let (l, eps, d) = split(x);
-    let Some(d) = d else { return Some((l, eps, 1)) };
-    let a = dd::abs(d.hi);
-    if a == 1.0 {
-        return None;
+fast_gamma_kernels!(; #[inline(always)]; two_prod, fg_ma, fast64::log_dd);
+
+/// FMA build of the `double` `lgamma` fast-tier leaf (D-10.25).
+// ARCH(x86_64): runtime FMA dispatch (D-10.25)
+#[cfg(target_arch = "x86_64")]
+pub mod fused {
+    use super::{domain, fast_two_sum, t, two_sum, dd, fast64, Dd, E103, E96, LO, SLACK100};
+    // ARCH(x86_64): scalar FMA intrinsics
+    use core::arch::x86_64::{_mm_cvtsd_f64, _mm_fmadd_sd, _mm_set_sd};
+
+    #[target_feature(enable = "fma")]
+    #[inline]
+    fn ma(a: f64, b: f64, c: f64) -> f64 {
+        _mm_cvtsd_f64(_mm_fmadd_sd(_mm_set_sd(a), _mm_set_sd(b), _mm_set_sd(c)))
     }
-    let (ln, le) = fast64::log_dd(a)?;
-    let y = l.sub(ln.add_f64(d.lo / d.hi));
-    Some((y, eps + le + E96 * (dd::abs(l.hi) + dd::abs(ln.hi) + 1.0), if d.hi < 0.0 { -1 } else { 1 }))
+
+    fast_gamma_kernels!(#[target_feature(enable = "fma")]; #[inline]; dd::two_prod_fma, ma, fast64::fused::log_dd);
 }
 
 /// `lgamma x` correctly rounded in `mode` and the sign of `Γ(x)`, for `x` in [`domain`] other
@@ -350,6 +426,27 @@ mod tests {
         assert_eq!(fast64::settle(neg, 0.0, 1023, Rounding::Down), Some(crate::elem::overflow::<f64>(true, Rounding::Down)));
         for mode in [Rounding::Nearest, Rounding::Down, Rounding::Zero] {
             assert_eq!(fast64::settle(pos, 0.0, 1023, mode).map(|r| r.0), Some(f64::MAX), "{mode:?}");
+        }
+    }
+
+    /// Clauses: s10_0_f_0, s10_3_c_0 (D-10.13). Verifies `lgamma_leaf` (2-way tail + Ziv test)
+    /// matches `special::lgamma_accurate` and declines exact zeros, poles, and out-of-domain inputs.
+    #[test]
+    fn lgamma_leaf_matches_accurate_and_declines_edges() {
+        let mut hits = 0usize;
+        let mut total = 0usize;
+        for i in 0..1000usize {
+            let x = -15.5 + 31.0 * (i as f64 + 0.37) / 1000.0;
+            total += 1;
+            if let Some((v, s)) = lgamma_leaf(x) {
+                hits += 1;
+                let ((wv, _), ws) = crate::special::lgamma_accurate::<f64>(x, Rounding::Nearest);
+                assert_eq!((v.to_bits(), s), (wv.to_bits(), ws), "lgamma_leaf({x:e})");
+            }
+        }
+        assert!(hits * 100 > total * 95, "lgamma_leaf hit {hits}/{total}");
+        for bad in [0.0, -0.0, 1.0, 2.0, -1.0, -5.0, 16.0, -16.0, 2f64.powi(-61), f64::INFINITY, f64::NAN] {
+            assert_eq!(lgamma_leaf(bad), None, "lgamma_leaf edge {bad:e}");
         }
     }
 }

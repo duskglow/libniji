@@ -1199,6 +1199,43 @@ pub fn lgamma<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, R
     v.c()
 }
 
+/// Cold fallback for in-place `lgamma`/`lgammaf` entries after a fast refusal in default MXCSR.
+#[cold]
+#[inline(never)]
+// TIER(mathret::lgamma): cold accurate fallback keeping callee-saved registers free on fast path.
+pub(crate) fn lgamma_fast_cold<const HW: u8, A: Denorm, R: CVal<C = R> + Denorm>(
+    x: A,
+    saved: u32,
+    f: impl FnOnce(A, Rounding) -> ((R, Status), i32),
+) -> R {
+    let ((v, st), sign) = core::hint::black_box(f(x, Rounding::Nearest));
+    debug_assert!(st.hw.0 & !HW == 0, "the compile-time hw set misses a bit the computation reports");
+    crate::data::signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+    crate::data::__signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+    fpu::settle(&CSys, saved, st.flags, fpu::Flags(HW | FAST_ATTEMPT_HW.0));
+    store_error(st.error);
+    v
+}
+
+/// Cold non-default MXCSR fallback for in-place `lgamma`/`lgammaf` entries.
+#[cold]
+#[inline(never)]
+pub(crate) fn lgamma_switched<A: Denorm, R: CVal<C = R> + Denorm>(
+    x: A,
+    saved: u32,
+    f: impl FnOnce(A, Rounding) -> ((R, Status), i32),
+) -> R {
+    fpu::switch_default(&CSys);
+    let e = Entry { saved, in_place: false };
+    let x = core::hint::black_box(e.operand(x));
+    let ((v, mut st), sign) = core::hint::black_box(f(x, fpu::rounding_of(saved)));
+    let v = e.result(v, &mut st);
+    crate::data::signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+    crate::data::__signgam.store(sign, core::sync::atomic::Ordering::Relaxed);
+    exit(e, st);
+    v
+}
+
 /// `lgamma_r`: [`elem`], with the sign of `Γ(x)` stored through the required out-parameter
 /// (`signgam` untouched).
 pub fn lgamma_r<A: Denorm, R: CVal + Denorm>(x: A, unit: Unit, f: impl FnOnce(A, Rounding) -> ((R, Status), i32), out: *mut c_int) -> R::C {

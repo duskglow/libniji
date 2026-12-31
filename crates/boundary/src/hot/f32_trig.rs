@@ -63,11 +63,49 @@ fma_elem_entry! { dir_1_widen;
         f32m::tan_nearest_leaf(x, widen), f32m::tan_nearest_large(x), f32m::tan_directed_widen, widen, Real::tan;
 }
 
-fma_sincos_entry! {
-    sincosf_entry, sincosf_fma, sincosf_fma_miss, sincosf_sse_miss (x: f32);
-    fma_leaf = tf::sincos_nearest_leaf(x, widen); fma_fb = tf::sincos_nearest_large(x);
-    sse_leaf = f32m::sincos_nearest_leaf(x, widen); sse_fb = f32m::sincos_nearest_large(x);
-    slow = Real::sincos;
+/// Leaf FMA-dispatched MXCSR-free one-pass `sincosf` entry: validates output pointers first,
+/// runs zero-call Cody–Waite one-pass leaf without `stmxcsr`, and falls back to Payne–Hanek /
+/// `mret::sincos` out of line.
+#[inline(always)]
+pub(crate) fn sincosf_entry(x: f32, s: *mut f32, c: *mut f32) {
+    if crate::dispatch::fma() {
+        // UNSAFE(hot-kernel) SAFETY: dispatch::fma() holds only when CPU has FMA and OS saves AVX.
+        #[allow(unsafe_code)]
+        return unsafe { sincosf_fma(x, s, c) };
+    }
+    let (s, c) = crate::hot::check_sincos_ptrs(s, c);
+    if let Some((sv, cv)) = f32m::sincos_onepass_leaf(x, widen) {
+        return crate::hot::write_sincos_ptrs(s, c, sv, cv);
+    }
+    sincosf_sse_miss(x, s, c);
+}
+
+#[target_feature(enable = "fma")]
+fn sincosf_fma(x: f32, s: *mut f32, c: *mut f32) {
+    let (s, c) = crate::hot::check_sincos_ptrs(s, c);
+    if let Some((sv, cv)) = tf::sincos_onepass_leaf(x, widen) {
+        return crate::hot::write_sincos_ptrs(s, c, sv, cv);
+    }
+    sincosf_fma_miss(x, s, c);
+}
+
+#[target_feature(enable = "fma")]
+#[cold]
+#[inline(never)]
+fn sincosf_fma_miss(x: f32, s: *mut f32, c: *mut f32) {
+    if let Some((sv, cv)) = tf::sincos_onepass_large(x) {
+        return crate::hot::write_sincos_ptrs(s, c, sv, cv);
+    }
+    crate::mathret::sincos(x, crate::mathret::Unit::Sse, Real::sincos, s, c);
+}
+
+#[cold]
+#[inline(never)]
+fn sincosf_sse_miss(x: f32, s: *mut f32, c: *mut f32) {
+    if let Some((sv, cv)) = f32m::sincos_onepass_large(x) {
+        return crate::hot::write_sincos_ptrs(s, c, sv, cv);
+    }
+    crate::mathret::sincos(x, crate::mathret::Unit::Sse, Real::sincos, s, c);
 }
 
 /// Selftest helpers for `sinf`, `cosf`, `tanf` directed quick phases.

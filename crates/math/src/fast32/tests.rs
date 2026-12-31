@@ -1248,3 +1248,90 @@ fn hypotf_onepass_matches_accurate_and_declines_edges() {
     }
     assert!(hits > 1990, "hypot_onepass_any answered only {hits} of 2000");
 }
+
+/// Clauses: s10_0_f_0, s10_3_c_0 (D-10.13, D-10.63). Verifies zero-call one-pass leaves
+/// (`exp_onepass_leaf`, `exp2_onepass_leaf`, `exp10_onepass_leaf`, `log1p_onepass_leaf`) across
+/// normal, tiny, and edge inputs against the accurate paths.
+#[test]
+fn exp_log1p_onepass_leaves_match_accurate_and_decline_edges() {
+    let mut hits = [0usize; 4];
+    let n = 2000usize;
+    for i in 0..n {
+        let u = (i as f32 + 0.5) / (n as f32);
+        let xe = -80.0 + 160.0 * u;
+        if let Some(v) = exp_onepass_leaf(xe, f64::from) {
+            hits[0] += 1;
+            assert_eq!(v.to_bits(), acc::exp(xe, Rounding::Nearest).0.to_bits(), "exp({xe:e})");
+        }
+        let x2 = -120.0 + 240.0 * u;
+        if let Some(v) = exp2_onepass_leaf(x2, f64::from) {
+            hits[1] += 1;
+            assert_eq!(v.to_bits(), acc::exp2(x2, Rounding::Nearest).0.to_bits(), "exp2({x2:e})");
+        }
+        let x10 = -35.0 + 70.0 * u;
+        if let Some(v) = exp10_onepass_leaf(x10, f64::from) {
+            hits[2] += 1;
+            assert_eq!(v.to_bits(), acc::exp10(x10, Rounding::Nearest).0.to_bits(), "exp10({x10:e})");
+        }
+        let xl = -0.99 + 20.0 * u;
+        if let Some(v) = log1p_onepass_leaf(xl, f64::from) {
+            hits[3] += 1;
+            assert_eq!(v.to_bits(), acc::log1p(xl, Rounding::Nearest).0.to_bits(), "log1p({xl:e})");
+        }
+    }
+    for (idx, &h) in hits.iter().enumerate() {
+        assert!(h * 100 > n * 98, "leaf {idx} hit only {h}/{n}");
+    }
+    // Tiny normals in [2^-126, 2^-27) answer 1.0 in nearest for exp/exp2/exp10; subnormals/0/NaN decline.
+    for tiny in [2f32.powi(-28), -2f32.powi(-28), 2f32.powi(-100), -f32::MIN_POSITIVE] {
+        assert_eq!(exp_onepass_leaf(tiny, f64::from), Some(1.0));
+        assert_eq!(exp2_onepass_leaf(tiny, f64::from), Some(1.0));
+        assert_eq!(exp10_onepass_leaf(tiny, f64::from), Some(1.0));
+    }
+    for bad in [0.0f32, -0.0, f32::from_bits(1), -f32::from_bits(1), f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        assert_eq!(exp_onepass_leaf(bad, f64::from), None, "exp edge {bad:e}");
+        assert_eq!(exp2_onepass_leaf(bad, f64::from), None, "exp2 edge {bad:e}");
+        assert_eq!(exp10_onepass_leaf(bad, f64::from), None, "exp10 edge {bad:e}");
+        assert_eq!(log1p_onepass_leaf(bad, f64::from), None, "log1p edge {bad:e}");
+    }
+    for bad in [-1.0f32, -1.5, -100.0, 2f32.powi(-27), -2f32.powi(-27)] {
+        assert_eq!(log1p_onepass_leaf(bad, f64::from), None, "log1p domain {bad:e}");
+    }
+    // Exact integer powers of 10 must be declined by exp10_onepass_leaf.
+    for k in 1..=10 {
+        assert_eq!(exp10_onepass_leaf(k as f32, f64::from), None, "exp10({k})");
+    }
+    // Bin boundary near -1/256 for log1p (i = 126/127 boundary).
+    for d in -8i32..=8 {
+        let x = f32::from_bits((-1.0f32 / 256.0).to_bits().wrapping_add_signed(d));
+        if let Some(v) = log1p_onepass_leaf(x, f64::from) {
+            assert_eq!(v.to_bits(), acc::log1p(x, Rounding::Nearest).0.to_bits(), "log1p({x:e})");
+        }
+    }
+}
+
+/// Clauses: s10_0_f_0, s10_3_c_0 (D-10.13). Verifies MXCSR-free `sincos_onepass_leaf` and
+/// `sincos_onepass_large` against `trig::sincos` across fast, large, and edge inputs.
+#[test]
+fn sincosf_onepass_leaf_and_large_match_accurate() {
+    let mut hits = 0usize;
+    let n = 2000usize;
+    for i in 0..n {
+        let x = -100.0f32 + 200.0f32 * (i as f32 + 0.37) / (n as f32);
+        if let Some((s, c)) = sincos_onepass_leaf(x, f64::from) {
+            hits += 1;
+            let ((ws, wc), _) = crate::trig::sincos(x, Rounding::Nearest);
+            assert_eq!((s.to_bits(), c.to_bits()), (ws.to_bits(), wc.to_bits()), "sincos_onepass_leaf({x:e})");
+        }
+    }
+    assert!(hits * 100 > n * 97, "sincos_onepass_leaf hit {hits}/{n}");
+    for &x in &[1e6f32, -1e6, 1e10, -1e15, 1e30] {
+        if let Some((s, c)) = sincos_onepass_large(x) {
+            let ((ws, wc), _) = crate::trig::sincos(x, Rounding::Nearest);
+            assert_eq!((s.to_bits(), c.to_bits()), (ws.to_bits(), wc.to_bits()), "sincos_onepass_large({x:e})");
+        }
+    }
+    for bad in [0.0f32, -0.0, f32::from_bits(1), 2f32.powi(-27), f32::INFINITY, f32::NAN] {
+        assert_eq!(sincos_onepass_leaf(bad, f64::from), None, "sincos edge {bad:e}");
+    }
+}

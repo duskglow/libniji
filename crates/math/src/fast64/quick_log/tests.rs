@@ -457,8 +457,14 @@ fn log2_tiered_parts_fma(x: f64) -> (f64, f64) {
     let tl = f64::from_bits(row[3]);
     let w = r * INV_LN2[0];
     let pl = fma(r, INV_LN2[0], -w);
-    let tl_wl = fma(r, INV_LN2[1], tl);
     let r2 = r * r;
+    let r2l = fma(r, r, -r2);
+    let sq = r2 * L2_2;
+    let sqe = fma(r2, L2_2, -sq);
+    let sql = fma(r2, L2_2L, fma(r2l, L2_2, sqe));
+    let vh = w + sq;
+    let vl = (w - vh) + sq;
+    let low = (vl + pl) + fma(r, INV_LN2[1], tl + sql);
     let r3 = r2 * r;
     let r4 = r2 * r2;
     let p01 = fma(r, L2_4, L2_3);
@@ -467,34 +473,33 @@ fn log2_tiered_parts_fma(x: f64) -> (f64, f64) {
     let qa = fma(r2, p23, p01);
     let qb = fma(r2, L2_9, p45);
     let q2 = fma(r4, qb, qa);
-    let sh = th + w;
-    let sl = (th - sh) + w;
-    let b_lo = fma(r2, L2_2, tl_wl) + pl;
-    let c_lo = fma(r3, q2, b_lo);
-    (sh, sl + c_lo)
+    let sh = th + vh;
+    let sl = (th - sh) + vh;
+    (sh, fma(r3, q2, sl + low))
 }
 
-/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_LOG2_T` analytical `0.5 ulp` error
-/// bound in bin 76 and checks that `[sh + RN(lo - err), sh + RN(lo + err)]` strictly brackets
-/// exact `log2(x)` across `x ∈ [1.006518, 1.0068]` and bin-76 edges in both SSE2 and FMA builds.
+/// Clauses: s10_3_c_0 (D-10.13). Verifies the formal `RHO_LOG2_SSE2` and `RHO_LOG2_FMA` bounds
+/// and checks that `[sh + RN(lo - err), sh + RN(lo + err)]` strictly brackets exact `log2(x)`
+/// across bin 76 and general binades in both SSE2 and FMA builds.
 #[test]
 fn log2_tiered_brackets_exact_in_both_builds() {
-    let r_crit = (two(-15) / dd::abs(L2_2)).sqrt();
-    let sh_crit = r_crit / core::f64::consts::LN_2;
-    let half_ulp = two(-68);
-    let e_coeff = two(-54) * r_crit * r_crit;
-    let e_r2 = half_ulp * dd::abs(L2_2);
-    let e_round = 4.0 * half_ulp;
-    let e_tail = 0.005 * sh_crit * two(-59);
-    let bound = (e_coeff + e_r2 + e_round + e_tail) / sh_crit;
-    assert!(bound <= RHO_LOG2_T * (1.0 - two(-52)), "log2_tiered bound {bound:e} exceeds RHO_LOG2_T");
+    let r = two(-7);
+    let u = two(-53);
+    let up = 1.0 + two(-40);
+    let fma_bound = (r.powi(9) / 10.0 + 2.3 * u * r * r + 0.7 * u * r * r + two(-87)) / (1.0 - two(-8)) * up;
+    let sse2_bound = (fma_bound + 1.25 * u * r) * up;
+    assert!(fma_bound <= RHO_LOG2_FMA * (1.0 - two(-52)), "FMA log2 bound {fma_bound:e} exceeds RHO_LOG2_FMA");
+    assert!(sse2_bound <= RHO_LOG2_SSE2 * (1.0 - two(-52)), "SSE2 log2 bound {sse2_bound:e} exceeds RHO_LOG2_SSE2");
 
     let ln2 = mp::ln2();
     let check = |x: f64| {
         let exact = mp::ln(Mp::from_f64(x)).div(ln2);
         let want = Real::log2(x, Rounding::Nearest).0;
-        for (build, (sh, lo)) in [("SSE2", log2_tiered_parts(x)), ("FMA", log2_tiered_parts_fma(x))] {
-            let err = sh * RHO_LOG2_T;
+        for (build, (sh, lo), rho) in [
+            ("SSE2", log2_tiered_parts(x), RHO_LOG2_SSE2),
+            ("FMA", log2_tiered_parts_fma(x), RHO_LOG2_FMA),
+        ] {
+            let err = sh * rho;
             let (lo_a, lo_b) = (lo - err, lo + err);
             let (lo_min, lo_max) = if err >= 0.0 { (lo_a, lo_b) } else { (lo_b, lo_a) };
             let lower = Mp::from_f64(sh).add(Mp::from_f64(lo_min));
