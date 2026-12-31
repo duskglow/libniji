@@ -240,7 +240,7 @@ fn search_empty_lists_refuse_cwd_while_colon_searches_cwd() {
     let mut own = search::PathBuf::default();
     assert!(search::own_lib(b"libc.so.6", &mut own));
     let own = String::from_utf8(own.as_bytes().to_vec()).unwrap();
-    assert_eq!(candidates("libc.so.6", &[Scope::default()], &empty_env), [own.clone()]);
+    assert_eq!(candidates("libc.so.6", &[Scope::default()], &empty_env), std::slice::from_ref(&own));
 
     let colon_env = ctx(false, Some(b":"), None);
     let colon_sec = ctx(true, Some(b":"), None);
