@@ -84,6 +84,76 @@ fn tls_layout_variant_ii_offsets_alignment_and_surplus() {
     assert_eq!(tls::layout::<Native>(&mods, &mut [None; 2], Native::TCB_SIZE, 0), Err(tls::TlsError::Args));
 }
 
+/// no spec clause (Drepper §3.4.1): Variant I layout handles `p_vaddr % p_align > off` without
+/// spurious underflow, preserves `(start % align) == (p_vaddr % align)` for every module, and
+/// `dynamic_word`/`dynamic_layout` round-trip alignment and remainder cleanly.
+#[test]
+fn tls_layout_variant_i_remainder_above_offset() {
+    struct VarI;
+    impl Arch for VarI {
+        const NAME: &'static str = "var1";
+        const E_MACHINE: u16 = Native::E_MACHINE;
+        const EI_CLASS: u8 = Native::EI_CLASS;
+        const EI_DATA: u8 = Native::EI_DATA;
+        const INTERP: &'static str = Native::INTERP;
+        fn classify(r_type: u32) -> RelocKind { Native::classify(r_type) }
+        fn features(aux: &niji_kernel::auxv::Auxv<'_>, m: &impl niji_kernel::machine::Machine) -> niji_rt::cpu::Features {
+            Native::features(aux, m)
+        }
+        const BASE_PAGE: u64 = Native::BASE_PAGE;
+        const USER_END: u64 = Native::USER_END;
+        const LIB: &'static str = Native::LIB;
+        const SYSTEM_DIRS: &'static [&'static str] = Native::SYSTEM_DIRS;
+        const CACHE_FLAGS: u32 = Native::CACHE_FLAGS;
+        fn hwcaps(f: &niji_rt::cpu::Features) -> &'static [&'static [u8]] { Native::hwcaps(f) }
+        fn platform(f: &niji_rt::cpu::Features, intel: fn() -> bool) -> &'static str { Native::platform(f, intel) }
+        const TLS_VARIANT: niji_ld::arch::TlsVariant = niji_ld::arch::TlsVariant::I;
+        const TCB_SIZE: u64 = 16;
+        const TCB_ALIGN: u64 = 16;
+        const SELF_SLOT: Option<u64> = None;
+        const DTV_SLOT: u64 = 0;
+        const STACK_GUARD_SLOT: Option<u64> = None;
+        const POINTER_GUARD_SLOT: Option<u64> = None;
+        const DTP_BIAS: u64 = 0;
+        const TP_BIAS: i64 = 0;
+    }
+
+    let m = |memsz, align, vaddr| Some(Module { vaddr, filesz: 0, memsz, align });
+    // First module has r = 32 > off (16); second has r = 8 < off % 64 (40); third matches r == off % 16.
+    let mods = [m(8, 64, 0x1020), m(12, 64, 0x2008), m(4, 16, 0x3004), m(5, 1, 0x4007)];
+    let mut out = [None; 4];
+    let a = tls::layout::<VarI>(&mods, &mut out, VarI::TCB_SIZE, 64).unwrap();
+    let p = |module, tp_offset| Some(Placed { module, tp_offset });
+    assert_eq!(out, [p(1, 32), p(2, 72), p(3, 84), p(4, 88)]);
+    let mut prev_end = VarI::TCB_SIZE;
+    for (o, md) in out.iter().zip(&mods) {
+        let (o, md) = (o.unwrap(), md.unwrap());
+        let start = u64::try_from(o.tp_offset).unwrap();
+        let align = md.align.max(1);
+        assert!(start >= prev_end, "module {} overlaps previous block", o.module);
+        assert_eq!(start % align, md.vaddr % align, "module {} remainder mismatch", o.module);
+        prev_end = start + md.memsz;
+    }
+    assert_eq!((a.tp, a.used, a.align, a.modules), (0, 93, 64, 4));
+    assert_eq!(tls::layout::<VarI>(&[m(u64::MAX, 8, 0)], &mut [None], VarI::TCB_SIZE, 0), Err(tls::TlsError::Overflow));
+
+    for (align, vaddr, want) in [
+        (0u64, 0x123u64, (1u64, 0u64)),
+        (1, 0x123, (1, 0)),
+        (64, 0x1028, (64, 0x28)),
+        (8192, 0x3040, (8192, 0x1040)),
+        (1 << 55, (1 << 55) + 0x12345, (1 << 55, 0x12345)),
+    ] {
+        let w = tls::dynamic_word(align, vaddr).unwrap();
+        assert_eq!(tls::dynamic_layout(w), Some(want));
+        assert_eq!(tls::dynamic_align(w), Some(want.0));
+    }
+    assert_eq!(tls::dynamic_word(24, 0), None);
+    assert_eq!(tls::dynamic_word(1 << 56, 0), None);
+    assert_eq!(tls::dynamic_layout(u64::from_ne_bytes((-64i64).to_ne_bytes())), None);
+    assert_eq!(tls::dynamic_layout(0), None);
+}
+
 /// no spec clause (plan/ph14/dl-16-dlopen.md §5): places in the static surplus for
 /// `dlopen`ed modules. First fit nearest the thread pointer; each block keeps its alignment and
 /// `p_vaddr` remainder; a gap an alignment left is used by a later block; blocks never overlap and

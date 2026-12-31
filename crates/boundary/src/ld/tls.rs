@@ -631,7 +631,7 @@ pub(super) fn release_tls(walk: usize, gone: &mut NewTls, generation: u64) {
 
 /// The place of the module whose image starts at `image` (its object's bias + `p_vaddr`): an
 /// initially loaded one, or (for `dlinfo`) a `dlopen`ed one [`tls_visit`] has appended. A module
-/// with on-demand blocks (its offset word is `ltls::DYNAMIC | align`) has `ltls::NO_STATIC`.
+/// with on-demand blocks (its offset word from `ltls::dynamic_word`) has `ltls::NO_STATIC`.
 pub(super) fn initial_place(image: u64) -> Option<Placed> {
     let place = |w: [u64; 5]| {
         let [_, _, _, module, off] = w;
@@ -807,40 +807,63 @@ static DYNAMIC_SEEN: AtomicBool = AtomicBool::new(false);
 // ARCH(x86_64): 4 KiB pages; another architecture takes its page size from the auxiliary vector.
 const PAGE: u64 = 4096;
 
-/// The bytes a block of `memsz` bytes is mapped in (at least one page: a slot holding 0 means none).
-fn block_len(memsz: u64) -> Option<usize> {
-    usize::try_from(memsz.max(1).checked_next_multiple_of(PAGE)?).ok()
+/// The page-aligned mapping `(base, len)` covering an on-demand block at `block` of `memsz` bytes.
+/// [`block_alloc`] places `block` at `base + (rem % PAGE)` inside a mapping of
+/// `((block % PAGE) + memsz).max(1).next_multiple_of(PAGE)` bytes, so `(base, len)` is recovered
+/// directly from `(block, memsz)` at free time.
+fn block_span(block: usize, memsz: u64) -> Option<(usize, usize)> {
+    let page = usize::try_from(PAGE).ok()?;
+    let mask = page.wrapping_sub(1);
+    let in_page = block & mask;
+    let base = block & !mask;
+    let total = u64::try_from(in_page).ok()?.checked_add(memsz)?;
+    let len = usize::try_from(total.max(1).checked_next_multiple_of(PAGE)?).ok()?;
+    Some((base, len))
 }
 
-/// A new on-demand block for module entry `[image, p_filesz, p_memsz]` with alignment
-/// `align`: a private zero mapping holding its image, aligned as the module asks. The calling
-/// thread's own (only it stores the address in its vector). No memory ends the process as the
-/// reference does (probe-settled: the text, status 127): the access has no error path.
+/// A new on-demand block for module entry `[image, p_filesz, p_memsz]` with alignment `align` and
+/// `p_vaddr % align` remainder `rem`: a private zero mapping holding its image, positioned so
+/// `block % align == rem`. The calling thread's own (only it stores the address in its vector).
+/// No memory ends the process as the reference does (probe-settled: the text, status 127): the
+/// access has no error path.
 #[cold]
 #[inline(never)]
-fn block_alloc(image: [u64; 3], align: u64) -> usize {
+fn block_alloc(image: [u64; 3], align: u64, rem: u64) -> usize {
     let fail = || -> ! { refuse(b"cannot allocate memory for thread-local data: ABORT\n") };
-    let ([_, _, memsz], Some(len), Ok(align)) = (image, block_len(image[2]), usize::try_from(align)) else { fail() };
-    let page = usize::try_from(PAGE).unwrap_or(0);
+    let [src, filesz, memsz] = image;
+    let align = align.max(1);
+    if !align.is_power_of_two() {
+        fail()
+    }
+    let rem = rem & align.wrapping_sub(1);
+    let (Ok(page), Ok(align), Ok(rem)) = (usize::try_from(PAGE), usize::try_from(align), usize::try_from(rem)) else { fail() };
+    let page_mask = page.wrapping_sub(1);
+    let in_page = rem & page_mask;
+    let page_rem = rem & !page_mask;
+    let Some((_, len)) = block_span(in_page, memsz) else { fail() };
     let extra = if align > page { align } else { 0 };
     let prot = i32::try_from(niji_kernel::uapi::PROT_READ | niji_kernel::uapi::PROT_WRITE).unwrap_or(0);
     let flags = i32::try_from(niji_kernel::uapi::MAP_PRIVATE | niji_kernel::uapi::MAP_ANONYMOUS).unwrap_or(0);
     let Some(map_len) = len.checked_add(extra) else { fail() };
     let Ok(map) = raw::mmap(0, map_len, prot, flags, -1, 0) else { fail() };
-    let block = map.checked_next_multiple_of(align.max(1)).unwrap_or_else(|| fail());
-    if extra != 0 {
-        // Keep exactly the block's pages: the free only knows `p_memsz`.
-        let head = block.wrapping_sub(map);
+    let base = if extra != 0 {
+        // Keep exactly the block's pages so free recovers `(base, len)` from `(block, memsz)`.
+        let head = page_rem.wrapping_sub(map) & align.wrapping_sub(1);
+        let base = map.checked_add(head).unwrap_or_else(|| fail());
         if head != 0 {
             let _ = raw::munmap(map, head);
         }
         let tail = extra.wrapping_sub(head);
         if tail != 0 {
-            let _ = raw::munmap(block.wrapping_add(len), tail);
+            let _ = raw::munmap(base.wrapping_add(len), tail);
         }
-    }
+        base
+    } else {
+        map
+    };
+    let Some(block) = base.checked_add(in_page) else { fail() };
     // The mapping is zero already: only the image is written.
-    if block_image(block, image[0], image[1].min(memsz)).is_none() {
+    if block_image(block, src, filesz.min(memsz)).is_none() {
         fail()
     }
     block
@@ -883,26 +906,36 @@ fn is_static_area(tp: usize, below: usize, above: usize, addr: usize) -> bool {
     addr >= lo && addr < hi
 }
 
+/// Whether `[base, base + len)` overlaps `[tp - below, tp + above)` (a thread's static TLS and
+/// TCB area).
+fn overlaps_static_area(tp: usize, below: usize, above: usize, base: usize, len: usize) -> bool {
+    let lo = tp.saturating_sub(below);
+    let hi = tp.saturating_add(above);
+    let end = base.saturating_add(len);
+    base < hi && end > lo
+}
+
 /// Free a freshly mapped on-demand block at `block` of a module of `p_memsz` `memsz`.
 fn block_free(block: u64, memsz: u64) {
-    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
+    if let Ok(at) = usize::try_from(block)
         && at != 0
+        && let Some((base, len)) = block_span(at, memsz)
     {
-        let _ = raw::munmap(at, len);
+        let _ = raw::munmap(base, len);
     }
 }
 
-/// Free an on-demand block from thread `tp`'s dtv, refusing non-page-aligned pointers and any
-/// address inside `[tp - below, tp + INITIAL_TAIL)`.
+/// Free an on-demand block from thread `tp`'s dtv, refusing any mapping overlapping
+/// `[tp - below, tp + INITIAL_TAIL)`.
 fn block_free_checked(tp: usize, below: usize, block: u64, memsz: u64) {
-    let page = usize::try_from(PAGE).unwrap_or(4096);
     let above = usize::try_from(INITIAL_TAIL).unwrap_or(0);
-    if let (Ok(at), Some(len)) = (usize::try_from(block), block_len(memsz))
+    if let Ok(at) = usize::try_from(block)
         && at != 0
-        && at.is_multiple_of(page)
+        && let Some((base, len)) = block_span(at, memsz)
         && !is_static_area(tp, below, above, at)
+        && !overlaps_static_area(tp, below, above, base, len)
     {
-        let _ = raw::munmap(at, len);
+        let _ = raw::munmap(base, len);
     }
 }
 
@@ -1025,11 +1058,11 @@ fn tls_slow_pass(dtv: &[AtomicU64], tp: u64, module: u64) -> SlowStep {
             continue;
         }
         let slot = dtv_slot(id).and_then(|s| dtv.get(s));
-        let block = if let Some(align) = ltls::dynamic_align(off) {
+        let block = if let Some((align, rem)) = ltls::dynamic_layout(off) {
             let mut block = slot.map_or(0, |s| s.load(Acquire));
             if block == 0 && id == module {
                 let Some(s) = slot else { return SlowStep::Missing };
-                let alloc = u64::try_from(block_alloc([src, filesz, memsz], align)).unwrap_or(0);
+                let alloc = u64::try_from(block_alloc([src, filesz, memsz], align, rem)).unwrap_or(0);
                 if slot_seq(i).is_some_and(|sq| sq.load(Acquire) != seq) {
                     block_free(alloc, memsz);
                     return SlowStep::Retry;
@@ -1294,8 +1327,9 @@ pub(super) fn ask_surplus(bytes: u64) {
 )]
 mod tests {
     use super::{
-        INITIAL_TAIL, block_free_checked, is_static_area, read_slot, release_dtv_slot, slot_seq,
-        store_slot_words, thread_mod, write_slot,
+        INITIAL_TAIL, block_alloc, block_free, block_free_checked, block_image, block_span,
+        is_static_area, read_slot, release_dtv_slot, slot_seq, store_slot_words, thread_mod,
+        write_slot,
     };
     use crate::raw;
     use crate::sys::CSys;
@@ -1333,7 +1367,7 @@ mod tests {
     fn slot_seqlock_blocks_odd_writer_and_prevents_torn_reads() {
         let idx = 200usize;
         let id = u64::try_from(idx + 1).unwrap();
-        let dyn_rec = [0x1111_0000, 0x40, 0x80, id, ltls::DYNAMIC | 64];
+        let dyn_rec = [0x1111_0000, 0x40, 0x80, id, ltls::dynamic_word(64, 0).unwrap()];
 
         let (w0, seq0) = read_slot(idx).unwrap();
         assert_eq!(w0, [0; 5]);
@@ -1371,19 +1405,19 @@ mod tests {
             std::thread::yield_now();
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
-        slot[4].store(ltls::DYNAMIC | 32, Release);
+        slot[4].store(ltls::dynamic_word(32, 0).unwrap(), Release);
         seq.store(seq2.wrapping_add(2), Release);
 
         let (w3, seq3) = reader.join().unwrap();
         assert_eq!(seq3, seq2.wrapping_add(2));
-        assert_eq!(w3, [0x2222_0000, 0x20, 0x40, id, ltls::DYNAMIC | 32]);
+        assert_eq!(w3, [0x2222_0000, 0x20, 0x40, id, ltls::dynamic_word(32, 0).unwrap()]);
         assert_eq!(ltls::dynamic_align(w3[4]), Some(32));
         write_slot(idx, [0; 5]);
 
         // Multithreaded stress on a reused slot alternating dynamic, cleared, and static records.
         let sidx = 201usize;
         let sid = u64::try_from(sidx + 1).unwrap();
-        let rec_dyn = [0xaaaa_0000, 0x100, 0x200, sid, ltls::DYNAMIC | 64];
+        let rec_dyn = [0xaaaa_0000, 0x100, 0x200, sid, ltls::dynamic_word(64, 0).unwrap()];
         let rec_zero = [0u64; 5];
         let rec_stat = [0xbbbb_0000, 0x80, 0x100, sid, u64::from_ne_bytes((-64i64).to_ne_bytes())];
         let ready = std::sync::Arc::new(AtomicUsize::new(0));
@@ -1449,7 +1483,7 @@ mod tests {
 
         // Even if a dynamic slot somehow held `tp`, releasing it must zero the slot and never unmap `tp`.
         let tcb_slot = AtomicU64::new(tp as u64);
-        release_dtv_slot(tp, &tcb_slot, 4096, ltls::DYNAMIC | 64);
+        release_dtv_slot(tp, &tcb_slot, 4096, ltls::dynamic_word(64, 0).unwrap());
         if tcb_slot.load(Acquire) != 0 {
             return 5;
         }
@@ -1469,7 +1503,7 @@ mod tests {
             return 9;
         }
         let dyn_slot = AtomicU64::new(blk as u64);
-        release_dtv_slot(tp, &dyn_slot, 3 * 4096, ltls::DYNAMIC | 64);
+        release_dtv_slot(tp, &dyn_slot, 3 * 4096, ltls::dynamic_word(64, 0).unwrap());
         if dyn_slot.load(Acquire) != 0 {
             return 10;
         }
@@ -1523,13 +1557,98 @@ mod tests {
         assert!(!is_static_area(tp, below, above, tp + above));
 
         let slot = thread_mod(202).unwrap();
-        let rec = [0x4444_0000, 16, 32, 203, ltls::DYNAMIC | 16];
+        let rec = [0x4444_0000, 16, 32, 203, ltls::dynamic_word(16, 0).unwrap()];
         store_slot_words(slot, rec);
         let got: [u64; 5] = core::array::from_fn(|j| slot[j].load(Acquire));
         assert_eq!(got, rec);
         store_slot_words(slot, [0; 5]);
         let cleared: [u64; 5] = core::array::from_fn(|j| slot[j].load(Acquire));
         assert_eq!(cleared, [0; 5]);
+    }
+
+    /// Single-threaded forked child checking on-demand `block_alloc` remainder preservation and
+    /// leak-free `block_free` / `block_free_checked` across sub-page and over-page alignments.
+    fn block_alloc_remainder_child() -> i32 {
+        let Ok(static_base) = map_pages(3) else { return 1 };
+        let tp = static_base + 4096;
+        let mut src = [0u8; 32];
+        for (i, b) in src.iter_mut().enumerate() {
+            *b = (0xa0 + i) as u8;
+        }
+        let src_addr = src.as_ptr().expose_provenance() as u64;
+        let cases: [(u64, u64, u64, u64, bool); 4] = [
+            (64, 24, 128, 32, false),
+            (64, 24, 4096, 32, true),
+            (8192, 0x1040, 256, 32, true),
+            (8192, 0x1fc0, 256, 32, true),
+        ];
+        for (ci, (align, rem, memsz, filesz, checked)) in cases.into_iter().enumerate() {
+            let code_base = (ci as i32 + 1) * 10;
+            let blk = block_alloc([src_addr, filesz, memsz], align, rem);
+            if (blk as u64) % align != rem {
+                return code_base + 1;
+            }
+            let check_len = (memsz as usize).min(256);
+            let mut got = [0x55u8; 256];
+            if block_image(got.as_mut_ptr().expose_provenance(), blk as u64, check_len as u64).is_none() {
+                return code_base + 2;
+            }
+            if got[..filesz as usize] != src[..filesz as usize] {
+                return code_base + 3;
+            }
+            if got[filesz as usize..check_len].iter().any(|&b| b != 0) {
+                return code_base + 4;
+            }
+            let Some((base, len)) = block_span(blk, memsz) else { return code_base + 5 };
+            let pages = len / 4096;
+            for p in 0..pages {
+                if !page_mapped(base + p * 4096) {
+                    return code_base + 6;
+                }
+            }
+            if checked {
+                block_free_checked(tp, 4096, blk as u64, memsz);
+            } else {
+                block_free(blk as u64, memsz);
+            }
+            for p in 0..pages {
+                if !page_unmapped(base + p * 4096) {
+                    return code_base + 7;
+                }
+            }
+        }
+        // An unaligned pointer inside `[tp - below, tp + INITIAL_TAIL)` must never unmap static pages.
+        block_free_checked(tp, 4096, (tp - 64) as u64, 64);
+        if !page_mapped(static_base) || !page_mapped(tp) {
+            return 90;
+        }
+        let _ = raw::munmap(static_base, 3 * 4096);
+        0
+    }
+
+    /// no spec clause (Drepper §3.4; x86-64 psABI §3.4.6): dynamic on-demand TLS `block_alloc`
+    /// preserves `(block % align) == (p_vaddr % align)` for sub-page and over-page alignments
+    /// (including page-crossing spans), copies `.tdata` and zeroes `.tbss`, and `block_free` /
+    /// `block_free_checked` unmap every page with zero leak while still guarding static TLS pages.
+    #[test]
+    fn block_alloc_preserves_vaddr_remainder_and_frees_cleanly() {
+        let pid = raw::fork().expect("fork");
+        if pid == 0 {
+            CSys.exit_group(block_alloc_remainder_child());
+        }
+        let status = loop {
+            match CSys.wait4(pid, 0, None) {
+                Ok((_, st)) => break st,
+                Err(Errno::EINTR) => continue,
+                Err(e) => panic!("wait4({pid}) failed: {e:?}"),
+            }
+        };
+        let (code, sig) = ((status >> 8) & 0xff, status & 0x7f);
+        assert_eq!(
+            (code, sig),
+            (0, 0),
+            "block_alloc_remainder_child failed (code={code}, sig={sig})"
+        );
     }
 }
 

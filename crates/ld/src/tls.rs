@@ -38,16 +38,48 @@ pub const DTV_HEADER: u64 = 2;
 /// its first access. No static block lies at this offset (blocks are below the thread pointer).
 pub const NO_STATIC: i64 = i64::MAX;
 
-/// The module table's offset word for a block placed per thread on demand: `DYNAMIC` with
-/// the block's alignment in the low bits. A static offset is never positive, so bits 63..62 tell
-/// the two apart ([`dynamic_align`]).
+/// The module table's offset word tag for a block placed per thread on demand: bits 63..62 are
+/// `01`, bits 61..56 hold `log2(align)` (`0..=55`), and bits 55..0 hold `p_vaddr % align`. A
+/// static offset is never positive, so bits 63..62 tell the two apart ([`dynamic_layout`]).
 pub const DYNAMIC: u64 = 1 << 62;
+
+/// Encode an on-demand block's alignment (`align`, power of two up to `2^55`) and `p_vaddr % align`
+/// remainder into a module table offset word. `None` when `align` is invalid or too large.
+#[must_use]
+pub fn dynamic_word(align: u64, vaddr: u64) -> Option<u64> {
+    let a = align.max(1);
+    if !a.is_power_of_two() {
+        return None;
+    }
+    let shift = u64::from(a.trailing_zeros());
+    if shift > 55 {
+        return None;
+    }
+    let rem = vaddr & a.wrapping_sub(1);
+    Some(DYNAMIC | (shift << 56) | rem)
+}
+
+/// The `(align, p_vaddr % align)` a module table offset word asks of an on-demand block, or `None`
+/// for a static offset.
+#[must_use]
+pub fn dynamic_layout(word: u64) -> Option<(u64, u64)> {
+    if word >> 62 != 1 {
+        return None;
+    }
+    let shift = (word >> 56) & 0x3f;
+    if shift > 55 {
+        return None;
+    }
+    let align = 1u64.wrapping_shl(u32::try_from(shift).ok()?);
+    let rem = word & align.wrapping_sub(1);
+    Some((align, rem))
+}
 
 /// The alignment a module table offset word asks of an on-demand block ([`DYNAMIC`]), or `None`
 /// for a static offset.
 #[must_use]
 pub fn dynamic_align(word: u64) -> Option<u64> {
-    (word >> 62 == 1).then_some((word & !DYNAMIC).max(1))
+    dynamic_layout(word).map(|(align, _)| align)
 }
 
 /// One module's `PT_TLS` segment (link-time values).
@@ -360,8 +392,9 @@ pub fn layout<A: Arch>(mods: &[Option<Module>], out: &mut [Option<Placed>], tail
                 0i64.checked_sub_unsigned(off).ok_or(TlsError::Overflow)?
             }
             TlsVariant::I => {
-                let start = up(off.checked_sub(r).ok_or(TlsError::Overflow)?, align).ok_or(TlsError::Overflow)?.checked_add(r).ok_or(TlsError::Overflow)?;
-                let start = if start < off { start.checked_add(align).ok_or(TlsError::Overflow)? } else { start };
+                // Smallest `start >= off` with `start % align == r` (`align` is a non-zero power of two).
+                let pad = r.wrapping_sub(off) & align.wrapping_sub(1);
+                let start = off.checked_add(pad).ok_or(TlsError::Overflow)?;
                 off = start.checked_add(m.memsz).ok_or(TlsError::Overflow)?;
                 i64::try_from(start).map_err(|_| TlsError::Overflow)?
             }

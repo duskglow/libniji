@@ -203,6 +203,65 @@ fn search_order() {
     assert_eq!(&got[..2], ["./libq.so.1", "rel/libq.so.1"], "outside secure mode: empty = current directory");
 }
 
+/// s27_1_c_1_1, s27_1_c_7, threat model rule 9: empty search lists (`LD_LIBRARY_PATH=""`,
+/// `DT_RPATH=""`, `DT_RUNPATH=""`) search no directory and never expand to the current directory
+/// (including for pinned sonames), whereas non-empty lists containing empty elements (`":"`)
+/// still search the current directory outside secure mode and remain ignored in secure mode.
+#[test]
+fn search_empty_lists_refuse_cwd_while_colon_searches_cwd() {
+    let dirs_of = |chain: &[Scope<'_>], c: &Ctx<'_>| {
+        let mut out = Vec::new();
+        search::dirs::<Native>(chain, c, &mut |d| {
+            out.push(String::from_utf8(d.to_vec()).unwrap());
+            core::ops::ControlFlow::Continue(())
+        });
+        out
+    };
+    let empty_rpath = Scope { rpath: Some(b""), runpath: None, origin: None };
+    let empty_runpath = Scope { rpath: None, runpath: Some(b""), origin: None };
+    let plain = ctx(false, None, None);
+    let empty_env = ctx(false, Some(b""), None);
+    for (label, chain, c) in [
+        ("LD_LIBRARY_PATH=\"\"", &[Scope::default()][..], &empty_env),
+        ("DT_RPATH=\"\"", &[empty_rpath][..], &plain),
+        ("DT_RUNPATH=\"\"", &[empty_runpath][..], &plain),
+    ] {
+        let got = candidates("libq.so.1", chain, c);
+        assert!(
+            !got.iter().any(|p| p == "./libq.so.1" || p.starts_with("./")),
+            "{label} must not search CWD: {got:?}"
+        );
+        let got_dirs = dirs_of(chain, c);
+        assert!(
+            !got_dirs.iter().any(|d| d == "."),
+            "{label} dirs must not list CWD: {got_dirs:?}"
+        );
+    }
+    let mut own = search::PathBuf::default();
+    assert!(search::own_lib(b"libc.so.6", &mut own));
+    let own = String::from_utf8(own.as_bytes().to_vec()).unwrap();
+    assert_eq!(candidates("libc.so.6", &[Scope::default()], &empty_env), [own.clone()]);
+
+    let colon_env = ctx(false, Some(b":"), None);
+    let colon_sec = ctx(true, Some(b":"), None);
+    assert_eq!(candidates("libq.so.1", &[Scope::default()], &colon_env).first().map(String::as_str), Some("./libq.so.1"));
+    assert_eq!(dirs_of(&[Scope::default()], &colon_env).first().map(String::as_str), Some("."));
+    assert_eq!(candidates("libc.so.6", &[Scope::default()], &colon_env).first().map(String::as_str), Some("./libc.so.6"));
+    assert_eq!(candidates("libc.so.6", &[Scope::default()], &colon_sec), [own]);
+    let colon_rpath = Scope { rpath: Some(b":"), runpath: None, origin: None };
+    let colon_runpath = Scope { rpath: None, runpath: Some(b":"), origin: None };
+    assert_eq!(candidates("libq.so.1", &[colon_rpath], &plain).first().map(String::as_str), Some("./libq.so.1"));
+    assert_eq!(candidates("libq.so.1", &[colon_runpath], &plain).first().map(String::as_str), Some("./libq.so.1"));
+    assert!(!candidates("libq.so.1", &[colon_runpath], &ctx(true, None, None)).iter().any(|p| p.starts_with("./")));
+
+    let env_empty = niji_ld::start::ld_env([&b"LD_LIBRARY_PATH="[..], b"LD_LIBRARY_PATH=/later"]);
+    assert_eq!(env_empty.library_path, None);
+    let env_colon = niji_ld::start::ld_env([&b"LD_LIBRARY_PATH=:"[..]]);
+    assert_eq!(env_colon.library_path, Some(&b":"[..]));
+    let env_dir = niji_ld::start::ld_env([&b"LD_LIBRARY_PATH=/opt/lib"[..]]);
+    assert_eq!(env_dir.library_path, Some(&b"/opt/lib"[..]));
+}
+
 /// s27_1_c_7 (`RTLD_DI_SERINFO` lists the search path; spec/behaviour/dynlink.md "dladdr and dlinfo"):
 /// `search::dirs` gives exactly the directories `search` tries for a bare name, in its order, without
 /// the cache and the hwcaps subdirectories, in plain and secure mode, with RPATH chains and RUNPATH.

@@ -155,16 +155,26 @@ impl PathBuf {
     }
 }
 
+/// Join `prefix` and `sub` without duplicate slashes.
+fn prefixed_in(prefix: &str, sub: &[u8], out: &mut PathBuf) -> bool {
+    out.clear();
+    out.push(prefix.trim_end_matches('/').as_bytes()) && out.push(b"/") && out.push(sub)
+}
+
 /// Join the configured sysroot with a relative DSO path without duplicate slashes.
 pub fn prefixed(sub: &[u8], out: &mut PathBuf) -> bool {
-    out.clear();
-    out.push(PREFIX.trim_end_matches('/').as_bytes()) && out.push(b"/") && out.push(sub)
+    prefixed_in(PREFIX, sub, out)
+}
+
+/// `<prefix>/<libdir>` into `out`, then `/<name>` when `name` is not empty.
+fn own_lib_in(prefix: &str, libdir: &str, name: &[u8], out: &mut PathBuf) -> bool {
+    prefixed_in(prefix, libdir.trim_matches('/').as_bytes(), out) && (name.is_empty() || (out.push(b"/") && out.push(name)))
 }
 
 /// `<prefix>/<libdir>` ([`LIBDIR`]) into `out`, then `/<name>` when `name` is not empty: the
 /// directory of libniji's own libraries, or one of them.
 pub fn own_lib(name: &[u8], out: &mut PathBuf) -> bool {
-    prefixed(LIBDIR.trim_matches('/').as_bytes(), out) && (name.is_empty() || (out.push(b"/") && out.push(name)))
+    own_lib_in(PREFIX, LIBDIR, name, out)
 }
 
 /// One object of the requester chain: its `DT_RPATH`, its `DT_RUNPATH` and its `$ORIGIN` (the
@@ -419,8 +429,12 @@ fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, via: Via, 
 }
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
-/// tried as a directory.
-fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
+/// tried as a directory. An empty list searches nothing (never the current directory).
+fn in_list<A: Arch>(what: &[u8], list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8], ctx: &Ctx<'_>, try_open: &mut dyn FnMut(&mut PathBuf, Via) -> bool) -> bool {
+    if list.is_empty() {
+        return false;
+    }
+    log_list(ctx, what, list);
     let mut dir = PathBuf::default();
     let mut path = PathBuf::default();
     for elem in list.split(|b| seps.contains(b)) {
@@ -438,11 +452,18 @@ fn in_list<A: Arch>(list: &[u8], seps: &[u8], origin: Option<&[u8]>, name: &[u8]
 /// `glibc-hwcaps` subdirectories are tried inside each one, so neither is listed. The walk stops
 /// when `each` breaks.
 pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
+    dirs_in::<A>(chain, ctx, PREFIX, LIBDIR, each);
+}
+
+fn dirs_in<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, prefix: &str, libdir: &str, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>) {
     let me = chain.first().copied().unwrap_or_default();
     let program_origin = chain.last().and_then(|s| s.origin);
     let env_path = if ctx.secure { None } else { ctx.library_path };
     let mut dir = PathBuf::default();
     let mut list = |l: &[u8], seps: &[u8], origin: Option<&[u8]>, each: &mut dyn FnMut(&[u8]) -> ControlFlow<()>| {
+        if l.is_empty() {
+            return ControlFlow::Continue(());
+        }
         l.split(|b| seps.contains(b)).try_for_each(|elem| {
             if expand::<A>(elem, origin, ctx, &mut dir) { each(dir.as_bytes()) } else { ControlFlow::Continue(()) }
         })
@@ -460,12 +481,12 @@ pub fn dirs<A: Arch>(chain: &[Scope<'_>], ctx: &Ctx<'_>, each: &mut dyn FnMut(&[
     if me.runpath.is_some_and(|r| list(r, b":", me.origin, each).is_break()) {
         return;
     }
-    if PREFIX == "/" {
+    if prefix == "/" {
         let _ = A::SYSTEM_DIRS.iter().try_for_each(|d| each(d.as_bytes()));
         return;
     }
     let mut lib = PathBuf::default();
-    if prefixed(b"lib", &mut lib) {
+    if own_lib_in(prefix, libdir, b"", &mut lib) {
         let _ = each(lib.as_bytes());
     }
 }
@@ -528,10 +549,7 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
         }
         // LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
         // `<prefix>/<libdir>` only, never the cache, RPATH/RUNPATH or another default directory.
-        if env_path.is_some_and(|p| {
-            log_list(ctx, b"LD_LIBRARY_PATH", p);
-            in_list::<A>(p, b":;", program_origin, name, ctx, try_open)
-        }) {
+        if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", p, b":;", program_origin, name, ctx, try_open)) {
             return true;
         }
         let mut path = PathBuf::default();
@@ -539,24 +557,15 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
-            if s.rpath.is_some_and(|r| {
-                log_list(ctx, b"DT_RPATH", r);
-                in_list::<A>(r, b":", s.origin, name, ctx, try_open)
-            }) {
+            if s.rpath.is_some_and(|r| in_list::<A>(b"DT_RPATH", r, b":", s.origin, name, ctx, try_open)) {
                 return true;
             }
         }
     }
-    if env_path.is_some_and(|p| {
-        log_list(ctx, b"LD_LIBRARY_PATH", p);
-        in_list::<A>(p, b":;", program_origin, name, ctx, try_open)
-    }) {
+    if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", p, b":;", program_origin, name, ctx, try_open)) {
         return true;
     }
-    if me.runpath.is_some_and(|r| {
-        log_list(ctx, b"DT_RUNPATH", r);
-        in_list::<A>(r, b":", me.origin, name, ctx, try_open)
-    }) {
+    if me.runpath.is_some_and(|r| in_list::<A>(b"DT_RUNPATH", r, b":", me.origin, name, ctx, try_open)) {
         return true;
     }
     let mut path = PathBuf::default();
@@ -575,4 +584,39 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
     }
     let mut dir = PathBuf::default();
     own_lib(b"", &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, Via::Default, try_open)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
+mod tests {
+    use super::{CacheRef, Ctx, PlatformRef, Scope, dirs_in};
+    use crate::arch::X86_64;
+    use alloc::vec::Vec;
+    use core::ops::ControlFlow;
+
+    /// s27_1_c_7: for a non-root prefix, `RTLD_DI_SERINFO` (`dirs`) lists `<prefix>/<libdir>`
+    /// (`own_lib`) rather than a hardcoded `<prefix>/lib`.
+    #[test]
+    fn dirs_non_root_prefix_uses_configured_libdir() {
+        let ctx = Ctx {
+            secure: false,
+            library_path: None,
+            origin_path: None,
+            platform: PlatformRef::Name("x86_64"),
+            hwcaps: &[],
+            cache: CacheRef::None,
+            libs_log: None,
+        };
+        for (prefix, libdir, want) in [
+            ("/opt/niji", "usr/lib/x86_64-linux-gnu", &b"/opt/niji/usr/lib/x86_64-linux-gnu"[..]),
+            ("/opt/niji/", "/custom/lib/", b"/opt/niji/custom/lib"),
+        ] {
+            let mut got: Vec<Vec<u8>> = Vec::new();
+            dirs_in::<X86_64>(&[Scope::default()], &ctx, prefix, libdir, &mut |d| {
+                got.push(d.to_vec());
+                ControlFlow::Continue(())
+            });
+            assert_eq!(got, alloc::vec![want.to_vec()]);
+        }
+    }
 }

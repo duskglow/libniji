@@ -203,6 +203,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
             first(&mut report, REPORT_NONSHARED_ENV);
         }
     }
+    out.library_path = out.library_path.filter(|v| !v.is_empty());
     out.bind_now = bind_now.is_some_and(|v| !v.is_empty());
     out.bind_not = bind_not.is_some_and(|v| !v.is_empty());
     out.report_nonshared = report.is_some_and(|v| !v.is_empty());
