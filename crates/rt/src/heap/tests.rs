@@ -132,6 +132,92 @@ fn slab_meta_matches_classes_and_keeps_in_place_across_all_classes() {
     }
 }
 
+struct TopologyPages {
+    nodes: usize,
+    shard: usize,
+}
+
+impl Pages for TopologyPages {
+    type General = Self;
+    fn general(&self) -> &Self {
+        self
+    }
+    fn map(&self, _len: usize, _align: usize, _node: Option<u32>) -> Option<usize> {
+        None
+    }
+    fn unmap(&self, _addr: usize, _len: usize) {}
+    fn discard(&self, _addr: usize, _len: usize) {}
+    fn remap(&self, _addr: usize, _old_len: usize, _new_len: usize) -> Option<usize> {
+        None
+    }
+    fn map_room(&self, _head: usize, _len: usize, _room: usize, _align: usize, _node: Option<u32>) -> Option<usize> {
+        None
+    }
+    fn grow(&self, _addr: usize, _len: usize, _node: Option<u32>) -> bool {
+        false
+    }
+    fn wipe(&self, _addr: usize, _len: usize) {}
+    fn no_huge(&self, _addr: usize, _len: usize) {}
+    fn huge(&self, _addr: usize, _len: usize) {}
+    fn words(&self, _addr: usize, _n: usize) -> &[AtomicU64] {
+        &[]
+    }
+    fn shard(&self) -> usize {
+        self.shard
+    }
+    fn allowed_nodes(&self) -> usize {
+        self.nodes
+    }
+    fn cache_slot(&self) -> Option<&AtomicUsize> {
+        None
+    }
+}
+
+#[test]
+fn decide_topology_and_set_numa_publish_consistently_across_threads() {
+    // no spec clause (D-3.20: topology publication uses Release/Acquire so readers of topology
+    // observe the published numa flag).
+    let threads = 4usize;
+    for _ in 0..200 {
+        let heap = Heap::new();
+        let barrier = std::sync::Barrier::new(threads);
+        std::thread::scope(|s| {
+            for t in 1..=threads {
+                let (heap, barrier) = (&heap, &barrier);
+                s.spawn(move || {
+                    let pages = TopologyPages { nodes: 2, shard: t };
+                    barrier.wait();
+                    assert_eq!(heap.shard_of(&pages), t);
+                    assert_eq!(heap.node_for(t), Some(u32::try_from(t).unwrap()));
+                });
+            }
+        });
+        assert!(heap.topology.load(Acquire));
+        assert!(heap.numa.load(Relaxed));
+    }
+
+    for _ in 0..200 {
+        let heap = Heap::new();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            let (heap, barrier) = (&heap, &barrier);
+            s.spawn(move || {
+                barrier.wait();
+                heap.set_numa(true);
+            });
+            s.spawn(move || {
+                let pages = TopologyPages { nodes: 1, shard: 3 };
+                barrier.wait();
+                while !heap.topology.load(Acquire) {
+                    core::hint::spin_loop();
+                }
+                assert_eq!(heap.shard_of(&pages), 3);
+                assert_eq!(heap.node_for(3), Some(3));
+            });
+        });
+    }
+}
+
 struct Tests;
 impl Tests {
     fn gap(h: &[AtomicU64], i: usize, need: usize) -> (usize, usize) {

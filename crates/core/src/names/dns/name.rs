@@ -265,14 +265,19 @@ pub fn ntol(wire: &[u8], out: &mut [u8]) -> Result<usize> {
 
 // ------------------------------------------------------------------------------ messages
 
+/// Maximum compression pointer hops allowed while unpacking one DNS name: a valid 255-byte
+/// wire name has at most 127 non-empty labels plus the root label.
+const MAX_PTR_HOPS: usize = 128;
+
 /// Read the possibly compressed name at `start` of the message `msg` into `out` as a wire
 /// name: (its length, the bytes the name takes at `start`). Pointers may point anywhere in the
-/// message; a loop or a name beyond the message or beyond 255 bytes is `EMSGSIZE`.
+/// message; a loop, more than [`MAX_PTR_HOPS`] pointer hops, or a name beyond the message or
+/// beyond 255 bytes is `EMSGSIZE`.
 pub fn unpack(msg: &[u8], start: usize, out: &mut [u8]) -> Result<(usize, usize)> {
     let mut o = Out::new(out);
     let mut at = start;
     let mut used: Option<usize> = None;
-    let mut seen = 0usize;
+    let mut hops = 0usize;
     loop {
         let n = *msg.get(at).ok_or(E)?;
         match n & 0xc0 {
@@ -302,8 +307,8 @@ pub fn unpack(msg: &[u8], start: usize, out: &mut [u8]) -> Result<(usize, usize)
                     used = Some(at.checked_add(2).ok_or(E)?.checked_sub(start).ok_or(E)?);
                 }
                 let target = usize::from(n & 0x3f) << 8 | usize::from(lo);
-                seen = seen.saturating_add(2);
-                if target >= msg.len() || seen >= msg.len() {
+                hops = hops.saturating_add(1);
+                if target >= msg.len() || hops > MAX_PTR_HOPS {
                     return Err(E);
                 }
                 at = target;
@@ -636,6 +641,50 @@ mod tests {
         let mut out = [0u8; 256];
         assert_eq!(unpack(&msg, 12 + a, &mut out).unwrap(), (18, 7));
         assert!(unpack(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xc0, 12], 12, &mut out).is_err());
+    }
+
+    #[test]
+    fn unpack_bounds_compression_pointer_hops() {
+        // Clauses: s16_4_c_3, s16_4_c_4 (RFC 1035 §4.1.4: bound compression pointer hops to
+        // prevent O(N^2) amplification on large messages while accepting valid 255-byte names).
+        let chain = |hops: usize| {
+            let mut msg = alloc::vec![0u8; 4096];
+            for i in 0..hops {
+                let cur = 12usize.saturating_add(i.saturating_mul(2));
+                let next = u16::try_from(cur.saturating_add(2)).unwrap();
+                let ptr = (0xc000u16 | next).to_be_bytes();
+                msg[cur] = ptr[0];
+                msg[cur.saturating_add(1)] = ptr[1];
+            }
+            msg
+        };
+        let mut out = [0u8; 256];
+        assert_eq!(unpack(&chain(MAX_PTR_HOPS), 12, &mut out).unwrap(), (1, 2));
+        assert_eq!(out[0], 0);
+        assert_eq!(unpack(&chain(MAX_PTR_HOPS.saturating_add(1)), 12, &mut out), Err(E));
+        assert_eq!(unpack(&chain(500), 12, &mut out), Err(E));
+
+        // Worst-case valid 255-byte wire name: 127 1-byte labels each followed by a pointer
+        // plus one leading pointer (128 pointer hops total) unpacks cleanly.
+        let mut valid = alloc::vec![0u8; 1024];
+        let mut prev = 12usize;
+        valid[prev] = 0;
+        for i in 0..127usize {
+            let at = 16usize.saturating_add(i.saturating_mul(4));
+            valid[at] = 1;
+            valid[at.saturating_add(1)] = b'a';
+            let ptr = (0xc000u16 | u16::try_from(prev).unwrap()).to_be_bytes();
+            valid[at.saturating_add(2)] = ptr[0];
+            valid[at.saturating_add(3)] = ptr[1];
+            prev = at;
+        }
+        let start = 600usize;
+        let ptr = (0xc000u16 | u16::try_from(prev).unwrap()).to_be_bytes();
+        valid[start] = ptr[0];
+        valid[start.saturating_add(1)] = ptr[1];
+        let (len, used) = unpack(&valid, start, &mut out).unwrap();
+        assert_eq!((len, used), (255, 2));
+        assert_eq!(out[254], 0);
     }
 
     #[test]

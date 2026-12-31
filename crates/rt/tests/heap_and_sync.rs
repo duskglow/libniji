@@ -1592,6 +1592,77 @@ fn a_remote_double_free_whose_slab_moved_its_bitmap_is_refused() {
 }
 
 #[test]
+fn a_remote_double_free_whose_slab_changed_owner_is_refused() {
+    // Clauses: s3_1_f_3 (a remote free checks after its pin that R_OWNER still matches the
+    // owner read before the pin; a double free racing slab release and re-adoption by another
+    // owner with the same bitmap slot is refused without setting a stray remote bit or leaving
+    // a pin behind).
+    let _wd = Watchdog::new("a_remote_double_free_whose_slab_changed_owner_is_refused", 30);
+
+    // 1. Slab released and re-adopted by thread 2 for the same class (same R_BITS, new R_OWNER).
+    let heap = Rc::new(Heap::new());
+    let pages = FakePages::new();
+    let blocks: Vec<_> = (0..6000)
+        .map(|_| heap.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages, 48, ALIGN).unwrap().addr)
+        .collect();
+    let first = blocks[0] & !((1 << 18) - 1);
+    let x = blocks[0];
+    for &p in blocks[1..].iter().filter(|&&p| p & !((1 << 18) - 1) == first) {
+        heap.free(&CSys, &pages, p).unwrap();
+    }
+    let adopted = Rc::new(Cell::new(0usize));
+    let adopted_cb = Rc::clone(&adopted);
+    let h = Rc::clone(&heap);
+    pages.hook_at.set(RacePoint::RemoteChecked);
+    *pages.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+        p.thread.set(0);
+        h.free(&CSys, p, x).unwrap();
+        p.thread.set(2);
+        let y = h.alloc(niji_rt::cap::Alloc::assume(), &CSys, p, 48, ALIGN).unwrap().addr;
+        assert_eq!(y, x, "thread 2 re-adopted the emptied slab with the same bitmap slot");
+        adopted_cb.set(y);
+        p.thread.set(1);
+    }));
+    pages.thread.set(1);
+    assert_eq!(heap.free(&CSys, &pages, x), Err(Misuse::DoubleFree), "stale-owner remote double free must be refused");
+    assert!(pages.hook.borrow().is_none(), "the race point was reached");
+    pages.thread.set(0);
+    heap.trim(&CSys, &pages);
+    pages.thread.set(2);
+    let y = adopted.get();
+    assert_eq!(heap.free(&CSys, &pages, y), Ok(()), "new owner's live block must not have a stray remote bit");
+    heap.set_keep_empty(0);
+    heap.park(&CSys, &pages);
+    assert!(heap.stats(&CSys, &pages).empty_slabs >= 1, "unpinned slab returned to shard on park");
+
+    // 2. Slab released and still unowned (R_OWNER == 0, same R_BITS).
+    let heap2 = Rc::new(Heap::new());
+    let pages2 = FakePages::new();
+    let blocks2: Vec<_> = (0..6000)
+        .map(|_| heap2.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages2, 48, ALIGN).unwrap().addr)
+        .collect();
+    let first2 = blocks2[0] & !((1 << 18) - 1);
+    let x2 = blocks2[0];
+    for &p in blocks2[1..].iter().filter(|&&p| p & !((1 << 18) - 1) == first2) {
+        heap2.free(&CSys, &pages2, p).unwrap();
+    }
+    let h2 = Rc::clone(&heap2);
+    pages2.hook_at.set(RacePoint::RemoteChecked);
+    *pages2.hook.borrow_mut() = Some(Box::new(move |p: &FakePages| {
+        p.thread.set(0);
+        h2.free(&CSys, p, x2).unwrap();
+        p.thread.set(1);
+    }));
+    pages2.thread.set(1);
+    assert_eq!(heap2.free(&CSys, &pages2, x2), Err(Misuse::DoubleFree), "unowned-slab remote double free must be refused");
+    assert!(pages2.hook.borrow().is_none(), "the race point was reached");
+    pages2.thread.set(2);
+    let y2 = heap2.alloc(niji_rt::cap::Alloc::assume(), &CSys, &pages2, 48, ALIGN).unwrap().addr;
+    assert_eq!(y2, x2, "thread 2 adopts the unowned slab cleanly");
+    assert_eq!(heap2.free(&CSys, &pages2, y2), Ok(()), "no stray remote bit left on the unowned slab");
+}
+
+#[test]
 fn a_refused_remote_double_free_leaves_no_pin_behind() {
     // Clauses: s3_1_f_3 (D-3.15: a refused remote free gives its pin back, or the slab never goes home).
     let _wd = Watchdog::new("a_refused_remote_double_free_leaves_no_pin_behind", 30);

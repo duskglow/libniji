@@ -363,20 +363,26 @@ impl Heap {
         // Pinned first: while the remote word is non-zero the owner cannot give the slab away.
         r.head[R_REMOTE].fetch_add(1, AcqRel);
         pages.race_point(RacePoint::RemotePinned);
-        // The slot read before the pin must still be the slab's (D-3.32): a double free whose slab
-        // was released and placed again (a new slot) before the pin is refused here instead of
-        // setting a bit in a slot that is no longer the slab's. A release that passed its pin
-        // check before this pin and places the slab after this load is not caught, as a double
-        // free racing its slab's release never was (its bit could already land in the bitmap of
-        // the slab's next class).
+        // The owner and slot read before the pin must still belong to this slab: a racing double
+        // free whose slab was released (and possibly re-adopted by another owner or moved to a
+        // new bitmap slot) before the pin is refused here without setting a stray remote bit or
+        // queueing the slab on a stale owner.
+        if r.head[R_OWNER].load(Acquire) != owner {
+            r.head[R_REMOTE].fetch_sub(1, Release);
+            return Err(Misuse::DoubleFree);
+        }
         if bits_off(r.head[R_BITS].load(Acquire)) != ra & (SEG - 1) {
             r.head[R_REMOTE].fetch_sub(1, Release);
             return Err(Misuse::DoubleFree);
         }
-        // The owner's cache flag before the bit (D-3.16), read again now that the count pins
-        // the slab: the owner's free fast paths look at the remote bit only once it is set.
-        if let Some(o) = self.cache_at(pages, r.head[R_OWNER].load(Acquire)) && !o.remote_any() {
-            o.w[C_REMOTE].store(1, Release);
+        // The owner's cache flag before the bit (D-3.16), now that the pin holds the slab: the
+        // owner's free fast paths look at the remote bit only once it is set.
+        let Some(k) = self.cache_at(pages, owner) else {
+            r.head[R_REMOTE].fetch_sub(1, Release);
+            return Err(Misuse::InvalidPointer);
+        };
+        if !k.remote_any() {
+            k.w[C_REMOTE].store(1, Release);
         }
         if r.remote[j].fetch_or(b, AcqRel) & b != 0 {
             r.head[R_REMOTE].fetch_sub(1, Release);
@@ -389,7 +395,6 @@ impl Heap {
             w = now;
         }
         if w & QUEUED == 0 {
-            let k = self.cache_at(pages, owner).ok_or(Misuse::InvalidPointer)?;
             let head = &k.w[C_PENDING];
             let mut h = head.load(Relaxed);
             loop {
