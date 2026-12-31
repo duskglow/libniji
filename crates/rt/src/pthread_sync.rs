@@ -11,7 +11,8 @@
 //!   `PRIO_PROTECT` 64, `PSHARED` 128), then the robust-list links (`__list.__prev`,
 //!   `__list.__next`) as 64-bit words.
 //! * `pthread_cond_t` (48 bytes): a sequence word (the waiters' futex), an internal lock, the
-//!   waiter count, the pending wakeups, and the flags (clock, shared).
+//!   waiter count, the pending wakeups, the flags (clock, shared), and the active-caller
+//!   drain counter.
 //! * `pthread_rwlock_t` (56 bytes): the state word, the writers waiting, the owning writer's
 //!   TID (word 6), shared (7), and glibc's `__flags` (word 12: the kind).
 //! * `pthread_barrier_t` (32 bytes), `sem_t` (32 bytes), `pthread_once_t`, `pthread_spinlock_t`.
@@ -803,6 +804,10 @@ const C_LOCK: usize = 1;
 const C_WAITERS: usize = 2;
 const C_WAKEUPS: usize = 3;
 const C_FLAGS: usize = 4;
+const C_REFS: usize = 5;
+/// Bit 31 of `C_REFS`: `destroy` is waiting for active callers to finish touching `self`.
+const COND_DRAIN: u32 = 1 << 31;
+const COND_REFS_MASK: u32 = !COND_DRAIN;
 /// Condition-variable flag: waits use `CLOCK_MONOTONIC`.
 pub const COND_MONOTONIC: u32 = 1;
 /// Condition-variable flag: process-shared.
@@ -817,7 +822,7 @@ pub struct Cond<'a> {
 }
 
 impl<'a> Cond<'a> {
-    /// The condition variable over `words` (at least 5).
+    /// The condition variable over `words` (at least 6).
     pub fn new(words: &'a [AtomicU32]) -> Cond<'a> {
         Cond { words }
     }
@@ -838,22 +843,85 @@ impl<'a> Cond<'a> {
         if w(self.words, C_FLAGS).load(Relaxed) & COND_MONOTONIC != 0 { Clock::Monotonic } else { Clock::Realtime }
     }
 
-    fn lock<C: Ctx>(&self, c: &C) {
+    fn enter(&self) {
+        w(self.words, C_REFS).fetch_add(1, Acquire);
+    }
+
+    fn leave<C: Ctx>(&self, c: &C, scope: Scope) {
+        let refs = w(self.words, C_REFS);
+        let prev = refs.fetch_sub(1, AcqRel);
+        if prev == COND_DRAIN | 1 {
+            // Keep `COND_DRAIN` set across `wake_all` so `destroy` cannot return and free `self`
+            // before the wake finishes; `store(0, Release)` is the final touch of `self`.
+            let _ = futex::wake_all(c.sys(), refs, scope);
+            refs.store(0, Release);
+        }
+    }
+
+    fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
+        let refs = w(self.words, C_REFS);
+        let mut spins = 0u32;
+        loop {
+            let cur = refs.load(Acquire);
+            if cur == 0 {
+                return;
+            }
+            if cur & COND_REFS_MASK == 0 {
+                if spins < 64 {
+                    spins += 1;
+                    core::hint::spin_loop();
+                } else {
+                    c.sys().sched_yield();
+                }
+                continue;
+            }
+            let wait_val = cur | COND_DRAIN;
+            if cur & COND_DRAIN == 0 && refs.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
+                continue;
+            }
+            let _ = c.wait(refs, wait_val, scope, None, false);
+        }
+    }
+
+    fn lock<C: Ctx>(&self, c: &C, scope: Scope) {
         let l = w(self.words, C_LOCK);
         if l.compare_exchange(0, 1, Acquire, Relaxed).is_ok() {
             return;
         }
         while l.swap(2, Acquire) != 0 {
-            let _ = futex::wait(c.sys(), l, 2, self.scope());
+            let _ = futex::wait(c.sys(), l, 2, scope);
         }
     }
 
-    fn unlock<C: Ctx>(&self, c: &C) {
-        let scope = self.scope();
+    fn unlock<C: Ctx>(&self, c: &C, scope: Scope) {
         let l = w(self.words, C_LOCK);
         if l.swap(0, Release) == 2 {
             let _ = futex::wake(c.sys(), l, 1, scope);
         }
+    }
+
+    /// Decrement `C_WAITERS` under `C_LOCK` and clamp `C_WAKEUPS` so `C_WAKEUPS <= C_WAITERS`.
+    fn drop_waiter(&self) {
+        let new_waiters = w(self.words, C_WAITERS).fetch_sub(1, Relaxed) - 1;
+        if w(self.words, C_WAKEUPS).load(Relaxed) > new_waiters {
+            w(self.words, C_WAKEUPS).store(new_waiters, Relaxed);
+        }
+    }
+
+    /// `pthread_cond_destroy`: `EBUSY` if un-signalled waiters remain; otherwise wait for any
+    /// woken waiters or active signallers to finish touching `self`.
+    pub fn destroy<C: Ctx>(&self, c: &C) -> KResult<()> {
+        let scope = self.scope();
+        self.lock(c, scope);
+        let waiters = w(self.words, C_WAITERS).load(Relaxed);
+        let pending = w(self.words, C_WAKEUPS).load(Relaxed);
+        if waiters > pending {
+            self.unlock(c, scope);
+            return Err(Errno::EBUSY);
+        }
+        self.unlock(c, scope);
+        self.drain(c, scope);
+        Ok(())
     }
 
     /// `pthread_cond_wait`/`timedwait`/`clockwait`: release `m`, wait, retake `m`.
@@ -862,39 +930,45 @@ impl<'a> Cond<'a> {
         if let Some((_, t)) = deadline && !valid(t) {
             return Err(Errno::EINVAL);
         }
-        self.lock(c);
+        self.enter();
+        let scope = self.scope();
+        self.lock(c, scope);
         let mut seen = w(self.words, C_SEQ).load(Relaxed);
         w(self.words, C_WAITERS).fetch_add(1, Relaxed);
-        self.unlock(c);
+        self.unlock(c, scope);
         if let Err(e) = m.unlock(c) {
             // Not the caller's mutex (EPERM): no wait happened.
-            self.lock(c);
-            w(self.words, C_WAITERS).fetch_sub(1, Relaxed);
-            self.unlock(c);
+            self.lock(c, scope);
+            self.drop_waiter();
+            self.unlock(c, scope);
+            self.leave(c, scope);
             return Err(e);
         }
         let outcome = loop {
-            let r = c.wait(w(self.words, C_SEQ), seen, self.scope(), deadline, true);
-            self.lock(c);
+            let r = c.wait(w(self.words, C_SEQ), seen, scope, deadline, true);
+            self.lock(c, scope);
             let now = w(self.words, C_SEQ).load(Relaxed);
             let pending = w(self.words, C_WAKEUPS).load(Relaxed);
             if now != seen && pending > 0 {
                 // A signal after this waiter started: take its wakeup.
                 w(self.words, C_WAKEUPS).store(pending - 1, Relaxed);
                 w(self.words, C_WAITERS).fetch_sub(1, Relaxed);
-                self.unlock(c);
+                self.unlock(c, scope);
                 break Ok(());
             }
             // ETIMEDOUT, ECANCELED or a kernel rejection ends the wait; a wake-up waits again.
             if let Err(e) = futex::woken(r) {
-                w(self.words, C_WAITERS).fetch_sub(1, Relaxed);
-                self.unlock(c);
+                self.drop_waiter();
+                self.unlock(c, scope);
                 break Err(e);
             }
             // The signals so far were taken by others: wait for the next.
             seen = now;
-            self.unlock(c);
+            self.unlock(c, scope);
         };
+        // Release the condvar before retaking `m` so destroy-after-broadcast while holding `m`
+        // cannot deadlock with this waiter.
+        self.leave(c, scope);
         // Retaking the mutex: EOWNERDEAD (a robust mutex whose owner died) comes back as is.
         let relock = m.lock(c, LockWait::Block);
         match (outcome, relock) {
@@ -905,27 +979,33 @@ impl<'a> Cond<'a> {
 
     /// `pthread_cond_signal`: wake one waiter that started waiting before this call.
     pub fn signal<C: Ctx>(&self, c: &C) {
-        self.lock(c);
+        self.enter();
+        let scope = self.scope();
+        self.lock(c, scope);
         let waiters = w(self.words, C_WAITERS).load(Relaxed);
         let pending = w(self.words, C_WAKEUPS).load(Relaxed);
         if waiters > pending {
             w(self.words, C_WAKEUPS).store(pending + 1, Relaxed);
             w(self.words, C_SEQ).fetch_add(1, Release);
-            let _ = futex::wake(c.sys(), w(self.words, C_SEQ), 1, self.scope());
+            let _ = futex::wake(c.sys(), w(self.words, C_SEQ), 1, scope);
         }
-        self.unlock(c);
+        self.unlock(c, scope);
+        self.leave(c, scope);
     }
 
     /// `pthread_cond_broadcast`: wake every current waiter.
     pub fn broadcast<C: Ctx>(&self, c: &C) {
-        self.lock(c);
+        self.enter();
+        let scope = self.scope();
+        self.lock(c, scope);
         let waiters = w(self.words, C_WAITERS).load(Relaxed);
         if waiters > w(self.words, C_WAKEUPS).load(Relaxed) {
             w(self.words, C_WAKEUPS).store(waiters, Relaxed);
             w(self.words, C_SEQ).fetch_add(1, Release);
-            let _ = futex::wake_all(c.sys(), w(self.words, C_SEQ), self.scope());
+            let _ = futex::wake_all(c.sys(), w(self.words, C_SEQ), scope);
         }
-        self.unlock(c);
+        self.unlock(c, scope);
+        self.leave(c, scope);
     }
 }
 
@@ -1179,10 +1259,20 @@ impl<'a> Barrier<'a> {
     /// Wait until all threads leaving the previous released wave have finished touching `self`.
     fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
         let out_w = w(self.words, B_OUT);
+        let mut spins = 0u32;
         loop {
             let cur = out_w.load(Acquire);
             if cur == 0 {
                 return;
+            }
+            if cur & OUT_MASK == 0 {
+                if spins < 64 {
+                    spins += 1;
+                    core::hint::spin_loop();
+                } else {
+                    c.sys().sched_yield();
+                }
+                continue;
             }
             let wait_val = cur | OUT_WAITERS;
             if cur & OUT_WAITERS == 0 && out_w.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
@@ -1192,9 +1282,9 @@ impl<'a> Barrier<'a> {
         }
     }
 
-    /// `pthread_barrier_init`: `EINVAL` for a count of 0.
+    /// `pthread_barrier_init`: `EINVAL` for 0 or counts reaching `OUT_WAITERS`.
     pub fn init(&self, count: u32, shared: bool) -> KResult<()> {
-        if count == 0 {
+        if count == 0 || count >= OUT_WAITERS {
             return Err(Errno::EINVAL);
         }
         for x in self.words {
@@ -1239,8 +1329,8 @@ impl<'a> Barrier<'a> {
             let round = round_w.load(Relaxed);
             if arrived >= count {
                 w(self.words, B_IN).store(0, Relaxed);
-                // Linux thread limits keep `count < OUT_WAITERS`; publish `B_OUT` before
-                // advancing `B_ROUND` so waking waiters and incoming waves see the active drain.
+                // `init` enforces `count < OUT_WAITERS`; publish `B_OUT` before advancing
+                // `B_ROUND` so waking waiters and incoming waves see the active drain.
                 out_w.store(count, Release);
                 round_w.store(round.wrapping_add(1), Release);
                 self.unlock(c, scope);
@@ -1266,8 +1356,10 @@ impl<'a> Barrier<'a> {
         let prev = out_w.fetch_sub(1, AcqRel);
         if prev & OUT_MASK == 1 {
             if prev & OUT_WAITERS != 0 {
-                out_w.store(0, Release);
+                // Keep `OUT_WAITERS` set across `wake_all` so `destroy` cannot return and free
+                // `self` before the wake finishes; `store(0, Release)` is the final touch.
                 let _ = futex::wake_all(c.sys(), out_w, scope);
+                out_w.store(0, Release);
             }
             BARRIER_SERIAL
         } else {
@@ -1372,7 +1464,7 @@ impl<'a> Sem<'a> {
             if cur >= SEM_VALUE_MAX {
                 return Err(Errno::EOVERFLOW);
             }
-            match v.compare_exchange_weak(cur, cur + 1, Release, Relaxed) {
+            match v.compare_exchange_weak(cur, cur + 1, SeqCst, Relaxed) {
                 Ok(_) => break,
                 Err(now) => cur = now,
             }
@@ -1388,6 +1480,20 @@ impl<'a> Sem<'a> {
         let mut cur = v.load(Relaxed);
         while cur > 0 {
             match v.compare_exchange_weak(cur, cur - 1, Acquire, Relaxed) {
+                Ok(_) => return true,
+                Err(now) => cur = now,
+            }
+        }
+        false
+    }
+
+    /// Slow-path decrement after `S_WAITERS` is incremented: participates in the `SeqCst`
+    /// total order with `post`'s `S_VALUE` CAS and `S_WAITERS` load.
+    fn try_take_seqcst(&self) -> bool {
+        let v = w(self.words, S_VALUE);
+        let mut cur = v.load(SeqCst);
+        while cur > 0 {
+            match v.compare_exchange_weak(cur, cur - 1, SeqCst, SeqCst) {
                 Ok(_) => return true,
                 Err(now) => cur = now,
             }
@@ -1413,7 +1519,7 @@ impl<'a> Sem<'a> {
         };
         w(self.words, S_WAITERS).fetch_add(1, SeqCst);
         let r = loop {
-            if self.try_take() {
+            if self.try_take_seqcst() {
                 break Ok(());
             }
             // Woken, or the value already moved (EAGAIN): try again. Every other result ends
@@ -1421,7 +1527,7 @@ impl<'a> Sem<'a> {
             match c.wait(w(self.words, S_VALUE), 0, self.scope(), deadline, true) {
                 Ok(()) | Err(Errno::EAGAIN) => continue,
                 Err(e) => {
-                    if self.try_take() {
+                    if self.try_take_seqcst() {
                         break Ok(());
                     }
                     break Err(e);

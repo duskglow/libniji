@@ -446,7 +446,8 @@ pub fn cond_init(c: KResult<&[AtomicU32]>, attr: KResult<Option<&[AtomicU32]>>) 
 
 /// `pthread_cond_destroy`.
 pub fn cond_destroy(c: KResult<&[AtomicU32]>) -> KResult<()> {
-    c.map(drop)
+    let c = c?;
+    ThreadCtx::with(|ctx| Cond::new(c).destroy(ctx))
 }
 
 /// `pthread_cond_wait` and its timed forms (cancellation points).
@@ -1125,8 +1126,10 @@ pub fn c11<T>(r: KResult<T>) -> c_int {
 /// Release a C11 mutex (no-op for in-place futex storage).
 pub fn mtx_destroy(_m: MutexParts<'_>) {}
 
-/// Release a C11 condition variable (no-op for in-place futex storage).
-pub fn cnd_destroy(_c: KResult<&[AtomicU32]>) {}
+/// Release a C11 condition variable, draining any woken waiters or active signallers.
+pub fn cnd_destroy(c: KResult<&[AtomicU32]>) {
+    let _ = cond_destroy(c);
+}
 
 /// Execute a C11 initializer callback at most once across all threads.
 pub fn call_once(w: KResult<&[AtomicU32]>, f: usize) {
@@ -1427,5 +1430,78 @@ mod barrier_tests {
         assert_eq!(crate::posix::s22_threads::pthread_barrier_init(&mut pb, core::ptr::null(), 1), 0);
         assert_eq!(crate::posix::s22_threads::pthread_barrier_wait(&mut pb), ps::BARRIER_SERIAL);
         assert_eq!(crate::posix::s22_threads::pthread_barrier_destroy(&mut pb), 0);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod cond_tests {
+    use super::*;
+
+    #[test]
+    fn cond_destroy_checks_busy_and_drains() {
+        // Clauses: s22_5_c_1.
+        use std::sync::Arc;
+        use std::time::{Duration, Instant};
+
+        // 1. Live un-signalled waiter: `cond_destroy` must return `EBUSY`.
+        let c: Arc<[AtomicU32; 12]> = Arc::new(core::array::from_fn(|_| AtomicU32::new(0)));
+        let mw: Arc<[AtomicU32; 10]> = Arc::new(core::array::from_fn(|_| AtomicU32::new(0)));
+        let ml: Arc<[AtomicUsize; 2]> = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+        cond_init(Ok(c.as_slice()), Ok(None)).unwrap();
+        Mutex::new(mw.as_slice(), ml.as_slice(), 0).init(ps::MUTEX_NORMAL, 0);
+
+        let (c2, mw2, ml2) = (Arc::clone(&c), Arc::clone(&mw), Arc::clone(&ml));
+        let waiter = std::thread::spawn(move || {
+            let m = Ok((mw2.as_slice(), ml2.as_slice(), 0));
+            mutex_lock_block(m).unwrap();
+            cond_wait(Ok(c2.as_slice()), m, None, None, false).unwrap();
+            mutex_unlock(m).unwrap();
+        });
+
+        let start = Instant::now();
+        while c[2].load(Acquire) != 1 {
+            assert!(start.elapsed() < Duration::from_secs(3), "waiter did not enter cond_wait");
+            std::thread::yield_now();
+        }
+        assert_eq!(cond_destroy(Ok(c.as_slice())), Err(Errno::EBUSY), "destroy with blocked waiter must return EBUSY");
+
+        let m = Ok((mw.as_slice(), ml.as_slice(), 0));
+        mutex_lock_block(m).unwrap();
+        cond_broadcast(Ok(c.as_slice())).unwrap();
+        // POSIX allows destroying immediately after broadcast even while holding the mutex.
+        assert_eq!(cond_destroy(Ok(c.as_slice())), Ok(()), "destroy after broadcast must drain and succeed");
+        mutex_unlock(m).unwrap();
+        waiter.join().unwrap();
+
+        // 2. Active caller (`C_REFS > 0`): `cond_destroy` and `cnd_destroy` must drain.
+        cond_init(Ok(c.as_slice()), Ok(None)).unwrap();
+        c[5].store(1, Release);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let c3 = Arc::clone(&c);
+        let destroyer = std::thread::spawn(move || {
+            cnd_destroy(Ok(c3.as_slice()));
+            let _ = tx.send(());
+        });
+        let start = Instant::now();
+        while c[5].load(Acquire) != (1 | (1 << 31)) {
+            assert!(start.elapsed() < Duration::from_secs(3), "cnd_destroy did not wait on C_REFS");
+            std::thread::yield_now();
+        }
+        assert!(rx.try_recv().is_err(), "cnd_destroy returned before C_REFS drained");
+        c[5].store(1 << 31, Release);
+        let _ = niji_rt::futex::wake_all(&CSys, &c[5], Scope::Private);
+        c[5].store(0, Release);
+        assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "cnd_destroy did not complete");
+        destroyer.join().unwrap();
+
+        // 3. Exported C entry points: NULL -> EINVAL, valid init/destroy -> 0.
+        assert_eq!(
+            crate::posix::s22_threads::pthread_cond_destroy(core::ptr::null_mut()),
+            Errno::EINVAL.get()
+        );
+        let mut pc = niji_abi::layout::pthread_cond_t { __size: [0; 48] };
+        assert_eq!(crate::posix::s22_threads::pthread_cond_init(&mut pc, core::ptr::null()), 0);
+        assert_eq!(crate::posix::s22_threads::pthread_cond_destroy(&mut pc), 0);
     }
 }
