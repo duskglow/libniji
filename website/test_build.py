@@ -282,5 +282,46 @@ class Markdown(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class Cli(unittest.TestCase):
+    def test_check_and_out_flags(self):
+        # Trace: no spec clause (project tooling).
+        import contextlib
+        import io
+        tmp = tempfile.mkdtemp(prefix="niji-website-cli-")
+        old_repo, old_here = build.REPO, build.HERE
+        try:
+            repo = os.path.join(tmp, "repo")
+            os.makedirs(os.path.join(repo, "docs"))
+            with open(os.path.join(repo, "docs", "RELEASE-NOTES.md"), "w", encoding="utf-8") as f:
+                f.write("# Release notes\n")
+            with open(os.path.join(repo, "LICENSE"), "w", encoding="utf-8") as f:
+                f.write("licence\n")
+            here = os.path.join(tmp, "website")
+            shutil.copytree(os.path.join(old_here, "static"), os.path.join(here, "static"))
+            os.makedirs(os.path.join(here, "pages"))
+            home_path = os.path.join(here, "pages", "home.html")
+            with open(home_path, "w", encoding="utf-8") as f:
+                f.write('<h1 id="home">Home</h1>\n')
+            with open(os.path.join(here, "pages", "search.html"), "w", encoding="utf-8") as f:
+                f.write('<h1 id="search">Search</h1>\n')
+            build.REPO, build.HERE = repo, here
+            out_ok = os.path.join(tmp, "out-ok")
+            out_eq = os.path.join(tmp, "out-eq")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(build.main(["--check", "--out", out_ok]), 0)
+                self.assertTrue(os.path.isfile(os.path.join(out_ok, "index.html")))
+                self.assertEqual(build.main([f"--out={out_eq}", "--check"]), 0)
+                self.assertTrue(os.path.isfile(os.path.join(out_eq, "index.html")))
+                with open(home_path, "w", encoding="utf-8") as f:
+                    f.write('<h1 id="home">Home</h1><a href="missing.html">broken</a>\n')
+                out_bad = os.path.join(tmp, "out-bad")
+                self.assertEqual(build.main(["--no-check", f"--out={out_bad}"]), 0)
+                self.assertEqual(build.main(["--no-check", "--check", f"--out={out_bad}"]), 1)
+                self.assertEqual(build.main(["--unknown-flag"]), 2)
+        finally:
+            build.REPO, build.HERE = old_repo, old_here
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
