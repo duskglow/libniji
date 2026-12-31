@@ -1148,3 +1148,492 @@ fn rwlock_prefer_writer_timed_timeout_does_not_strand_readers() {
     }
     assert_eq!(RwLock::new(&l.w).destroy(), Ok(()));
 }
+
+/// Custom context whose `tid()` triggers a signal or broadcast on `cond` once, hitting the
+/// exact window between `C_WAITERS += 1` and `m.unlock` returning `EPERM`.
+struct CondSignalOnTidCtx {
+    cond: Arc<Obj>,
+    broadcast: bool,
+    fired: AtomicU32,
+}
+
+impl Ctx for CondSignalOnTidCtx {
+    type S = CSys;
+    fn sys(&self) -> &CSys {
+        &CSys
+    }
+    fn tid(&self) -> u32 {
+        if self.fired.swap(1, SeqCst) == 0 {
+            if self.broadcast {
+                Cond::new(&self.cond.w).broadcast(&T);
+            } else {
+                Cond::new(&self.cond.w).signal(&T);
+            }
+        }
+        CSys.gettid() as u32
+    }
+    fn fast_tid(&self) -> Option<u32> {
+        None
+    }
+    fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+        None
+    }
+    fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+        None
+    }
+}
+
+/// Custom context that simulates a pending wakeup while `C_SEQ` is unchanged and returns a
+/// wait error, exercising `C_WAKEUPS` clamping on the `futex::woken` error branch.
+struct CondErrorWithPendingCtx {
+    cond: Arc<Obj>,
+    err: Errno,
+}
+
+impl Ctx for CondErrorWithPendingCtx {
+    type S = CSys;
+    fn sys(&self) -> &CSys {
+        &CSys
+    }
+    fn tid(&self) -> u32 {
+        CSys.gettid() as u32
+    }
+    fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+        None
+    }
+    fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+        None
+    }
+    fn wait(&self, _: &AtomicU32, _: u32, _: Scope, _: Option<(Clock, &Timespec)>, _: bool) -> KResult<()> {
+        self.cond.w[3].store(1, SeqCst);
+        Err(self.err)
+    }
+}
+
+#[test]
+fn cond_eperm_rollback_and_error_wait_clamp_wakeups() {
+    // Clauses: s22_5_c_1, s22_5_c_1_1.
+    // 1. Concurrent signal or broadcast while `m.unlock` fails with EPERM must not leave
+    // `C_WAKEUPS > C_WAITERS` and deadlock subsequent single waiters.
+    for broadcast in [false, true] {
+        let c = Obj::new(12);
+        Cond::new(&c.w).init(0);
+        let em = Obj::new(10);
+        em.mutex().init(ps::MUTEX_ERRORCHECK, 0);
+
+        let ctx = CondSignalOnTidCtx { cond: Arc::clone(&c), broadcast, fired: AtomicU32::new(0) };
+        assert_eq!(Cond::new(&c.w).wait(&ctx, &em.mutex(), None), Err(Errno::EPERM));
+        assert_eq!(ctx.fired.load(SeqCst), 1, "broadcast={broadcast}: hook did not fire");
+        assert_eq!(c.w[2].load(SeqCst), 0, "broadcast={broadcast}: C_WAITERS must return to 0");
+        assert_eq!(c.w[3].load(SeqCst), 0, "broadcast={broadcast}: C_WAKEUPS must be clamped to 0");
+
+        // A subsequent single waiter must wake on a single signal (not deadlock).
+        let m = Obj::new(10);
+        m.mutex().init(ps::MUTEX_NORMAL, 0);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (c2, m2) = (Arc::clone(&c), Arc::clone(&m));
+        let waiter = std::thread::spawn(move || {
+            m2.mutex().lock(&T, LockWait::Block).unwrap();
+            Cond::new(&c2.w).wait(&T, &m2.mutex(), None).unwrap();
+            m2.mutex().unlock(&T).unwrap();
+            let _ = tx.send(());
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while c.w[2].load(SeqCst) == 0 {
+            assert!(Instant::now() < deadline, "broadcast={broadcast}: waiter did not block");
+            std::thread::yield_now();
+        }
+        m.mutex().lock(&T, LockWait::Block).unwrap();
+        Cond::new(&c.w).signal(&T);
+        m.mutex().unlock(&T).unwrap();
+        assert!(
+            rx.recv_timeout(Duration::from_secs(3)).is_ok(),
+            "broadcast={broadcast}: subsequent single waiter deadlocked due to unclamped C_WAKEUPS"
+        );
+        waiter.join().unwrap();
+        assert_eq!(Cond::new(&c.w).destroy(&T), Ok(()));
+    }
+
+    // 2. Error exit from wait (`ETIMEDOUT`) must also clamp `C_WAKEUPS <= C_WAITERS`.
+    let c = Obj::new(12);
+    Cond::new(&c.w).init(0);
+    let m = Obj::new(10);
+    m.mutex().init(ps::MUTEX_NORMAL, 0);
+    let err_ctx = CondErrorWithPendingCtx { cond: Arc::clone(&c), err: Errno::ETIMEDOUT };
+    m.mutex().lock(&T, LockWait::Block).unwrap();
+    assert_eq!(Cond::new(&c.w).wait(&err_ctx, &m.mutex(), None), Err(Errno::ETIMEDOUT));
+    m.mutex().unlock(&T).unwrap();
+    assert_eq!(c.w[2].load(SeqCst), 0, "C_WAITERS must be 0 after error exit");
+    assert_eq!(c.w[3].load(SeqCst), 0, "C_WAKEUPS must be clamped on error exit");
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (c2, m2) = (Arc::clone(&c), Arc::clone(&m));
+    let waiter = std::thread::spawn(move || {
+        m2.mutex().lock(&T, LockWait::Block).unwrap();
+        Cond::new(&c2.w).wait(&T, &m2.mutex(), None).unwrap();
+        m2.mutex().unlock(&T).unwrap();
+        let _ = tx.send(());
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while c.w[2].load(SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "post-error waiter did not block");
+        std::thread::yield_now();
+    }
+    m.mutex().lock(&T, LockWait::Block).unwrap();
+    Cond::new(&c.w).signal(&T);
+    m.mutex().unlock(&T).unwrap();
+    assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "post-error waiter deadlocked");
+    waiter.join().unwrap();
+    assert_eq!(Cond::new(&c.w).destroy(&T), Ok(()));
+}
+
+#[test]
+fn cond_destroy_reports_ebusy_and_drains_woken_waiters_and_signallers() {
+    // Clauses: s22_5_c_1.
+    // 1. EBUSY with 2 un-signalled waiters, and still EBUSY after waking only 1 with signal.
+    let c = Obj::new(12);
+    let m = Obj::new(10);
+    Cond::new(&c.w).init(0);
+    m.mutex().init(ps::MUTEX_NORMAL, 0);
+    let hs: Vec<_> = (0..2)
+        .map(|_| {
+            let (c, m) = (Arc::clone(&c), Arc::clone(&m));
+            std::thread::spawn(move || {
+                m.mutex().lock(&T, LockWait::Block).unwrap();
+                Cond::new(&c.w).wait(&T, &m.mutex(), None).unwrap();
+                m.mutex().unlock(&T).unwrap();
+            })
+        })
+        .collect();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while c.w[2].load(SeqCst) < 2 {
+        assert!(Instant::now() < deadline, "waiters did not block");
+        std::thread::yield_now();
+    }
+    assert_eq!(Cond::new(&c.w).destroy(&T), Err(Errno::EBUSY), "2 un-signalled waiters");
+    m.mutex().lock(&T, LockWait::Block).unwrap();
+    Cond::new(&c.w).signal(&T);
+    m.mutex().unlock(&T).unwrap();
+    assert_eq!(Cond::new(&c.w).destroy(&T), Err(Errno::EBUSY), "1 un-signalled waiter remains");
+    m.mutex().lock(&T, LockWait::Block).unwrap();
+    Cond::new(&c.w).broadcast(&T);
+    m.mutex().unlock(&T).unwrap();
+    for h in hs {
+        h.join().unwrap();
+    }
+    assert_eq!(Cond::new(&c.w).destroy(&T), Ok(()));
+
+    /// Context that checks `destroyed == 0` only when waiting on a word belonging to `cond`
+    /// (not when re-acquiring the caller's mutex after leaving `cond`) and delays briefly right
+    /// after returning from `C_SEQ` wait to expose missing `Cond::destroy` draining.
+    struct CondSpyCtx {
+        cond: Arc<Obj>,
+        destroyed: Arc<AtomicU32>,
+        delay: Duration,
+    }
+
+    impl Ctx for CondSpyCtx {
+        type S = CSys;
+        fn sys(&self) -> &CSys {
+            &CSys
+        }
+        fn tid(&self) -> u32 {
+            CSys.gettid() as u32
+        }
+        fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+            None
+        }
+        fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+            None
+        }
+        fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, _: bool) -> KResult<()> {
+            let on_cond = self.cond.w.iter().any(|w| core::ptr::eq(word, w));
+            if on_cond {
+                assert_eq!(self.destroyed.load(SeqCst), 0, "waiter touched condvar after destroy");
+            }
+            let r = niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline);
+            if on_cond {
+                std::thread::sleep(self.delay);
+                assert_eq!(self.destroyed.load(SeqCst), 0, "condvar destroyed while waiter was still inside Cond::wait");
+            }
+            r
+        }
+    }
+
+    // 2. Destroy-after-broadcast while holding the mutex and while waking waiters are delayed
+    // inside `Cond::wait`: destroy must wait for all waiters to leave `Cond`, must not deadlock
+    // on `m`, and no waiter may touch `Cond` after destroy + zero-poisoning.
+    for iter in 0..10 {
+        let c = Obj::new(12);
+        let m = Obj::new(10);
+        Cond::new(&c.w).init(0);
+        m.mutex().init(ps::MUTEX_NORMAL, 0);
+        let destroyed = Arc::new(AtomicU32::new(0));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let hs: Vec<_> = (0..4)
+            .map(|_| {
+                let (c, m, destroyed, tx) = (Arc::clone(&c), Arc::clone(&m), Arc::clone(&destroyed), tx.clone());
+                std::thread::spawn(move || {
+                    let ctx = CondSpyCtx { cond: Arc::clone(&c), destroyed: Arc::clone(&destroyed), delay: Duration::from_millis(2) };
+                    m.mutex().lock(&T, LockWait::Block).unwrap();
+                    Cond::new(&c.w).wait(&ctx, &m.mutex(), None).unwrap();
+                    m.mutex().unlock(&T).unwrap();
+                    let _ = tx.send(());
+                })
+            })
+            .collect();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while c.w[2].load(SeqCst) < 4 {
+            assert!(Instant::now() < deadline, "iter {iter}: waiters did not block");
+            std::thread::yield_now();
+        }
+        m.mutex().lock(&T, LockWait::Block).unwrap();
+        Cond::new(&c.w).broadcast(&T);
+        // Must drain `C_REFS` before returning, without deadlocking on `m`.
+        assert_eq!(Cond::new(&c.w).destroy(&T), Ok(()), "iter {iter}: destroy after broadcast");
+        assert_eq!(c.w[5].load(SeqCst), 0, "iter {iter}: C_REFS must be 0 when destroy returns");
+        destroyed.store(1, SeqCst);
+        for w in &c.w {
+            w.store(0, SeqCst);
+        }
+        m.mutex().unlock(&T).unwrap();
+        for i in 0..4 {
+            assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "iter {iter} waiter {i} deadlocked");
+        }
+        for h in hs {
+            h.join().unwrap();
+        }
+    }
+
+    // 3. `Cond::destroy` waits for active callers (`C_REFS`) and spins while only `COND_DRAIN`
+    // remains set (final wake-all before `store(0)`).
+    let c = Obj::new(12);
+    Cond::new(&c.w).init(0);
+    c.w[5].store(1, SeqCst);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let c2 = Arc::clone(&c);
+    let destroyer = std::thread::spawn(move || {
+        let _ = tx.send(Cond::new(&c2.w).destroy(&T));
+    });
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while c.w[5].load(SeqCst) != (1 | (1 << 31)) {
+        assert!(Instant::now() < deadline, "destroy did not set COND_DRAIN");
+        std::thread::yield_now();
+    }
+    assert!(rx.try_recv().is_err(), "destroy returned while active caller remained");
+    c.w[5].store(1 << 31, SeqCst);
+    let _ = niji_rt::futex::wake_all(&CSys, &c.w[5], Scope::Private);
+    std::thread::sleep(Duration::from_millis(5));
+    assert!(rx.try_recv().is_err(), "destroy returned while COND_DRAIN sentinel was still set");
+    c.w[5].store(0, SeqCst);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(Ok(())));
+    destroyer.join().unwrap();
+
+    // 4. Waiter destroys immediately after waking from an unlocked signal/broadcast.
+    for all in [false, true] {
+        for round in 0..80u32 {
+            let c = Obj::new(12);
+            let m = Obj::new(10);
+            Cond::new(&c.w).init(0);
+            m.mutex().init(ps::MUTEX_NORMAL, 0);
+            let ready = Arc::new(AtomicU32::new(0));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (c2, m2, r2) = (Arc::clone(&c), Arc::clone(&m), Arc::clone(&ready));
+            let waiter = std::thread::spawn(move || {
+                m2.mutex().lock(&T, LockWait::Block).unwrap();
+                r2.store(1, SeqCst);
+                Cond::new(&c2.w).wait(&T, &m2.mutex(), None).unwrap();
+                m2.mutex().unlock(&T).unwrap();
+                assert_eq!(Cond::new(&c2.w).destroy(&T), Ok(()));
+                for w in &c2.w {
+                    w.store(0, SeqCst);
+                }
+                let _ = tx.send(());
+            });
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while ready.load(SeqCst) == 0 {
+                assert!(Instant::now() < deadline, "all={all} round={round}: waiter not ready");
+                std::thread::yield_now();
+            }
+            m.mutex().lock(&T, LockWait::Block).unwrap();
+            m.mutex().unlock(&T).unwrap();
+            if all {
+                Cond::new(&c.w).broadcast(&T);
+            } else {
+                Cond::new(&c.w).signal(&T);
+            }
+            assert!(rx.recv_timeout(Duration::from_secs(3)).is_ok(), "all={all} round={round}: waiter deadlocked");
+            waiter.join().unwrap();
+        }
+    }
+}
+
+#[test]
+fn sem_post_and_wait_never_lose_wakeups_under_contention() {
+    // Clauses: s22_7_c_1, s22_7_c_2, s22_7_c_3.
+    // 1. Tight 2-thread ping-pong on two zero-initialized semaphores (Dekker post/wait edge).
+    let a = Obj::new(8);
+    let b = Obj::new(8);
+    Sem::new(&a.w).init(0, false).unwrap();
+    Sem::new(&b.w).init(0, false).unwrap();
+    let rounds = 4000u32;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (a2, b2) = (Arc::clone(&a), Arc::clone(&b));
+    let pong = std::thread::spawn(move || {
+        for _ in 0..rounds {
+            Sem::new(&a2.w).wait(&T, LockWait::Block).unwrap();
+            Sem::new(&b2.w).post(&CSys).unwrap();
+        }
+        let _ = tx.send(());
+    });
+    for _ in 0..rounds {
+        Sem::new(&a.w).post(&CSys).unwrap();
+        Sem::new(&b.w).wait(&T, LockWait::Block).unwrap();
+    }
+    assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "ping-pong semaphore deadlocked");
+    pong.join().unwrap();
+    assert_eq!(Sem::new(&a.w).value(), 0);
+    assert_eq!(Sem::new(&b.w).value(), 0);
+
+    // 2. Multi-producer / multi-consumer stress with watchdog.
+    let s = Obj::new(8);
+    Sem::new(&s.w).init(0, false).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let consumers: Vec<_> = (0..4)
+        .map(|_| {
+            let (s, tx) = (Arc::clone(&s), tx.clone());
+            std::thread::spawn(move || {
+                for _ in 0..2000 {
+                    Sem::new(&s.w).wait(&T, LockWait::Block).unwrap();
+                }
+                let _ = tx.send(());
+            })
+        })
+        .collect();
+    let producers: Vec<_> = (0..4)
+        .map(|_| {
+            let s = Arc::clone(&s);
+            std::thread::spawn(move || {
+                for _ in 0..2000 {
+                    Sem::new(&s.w).post(&CSys).unwrap();
+                }
+            })
+        })
+        .collect();
+    for p in producers {
+        p.join().unwrap();
+    }
+    for i in 0..4 {
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok(), "consumer {i} deadlocked on sem_wait");
+    }
+    for h in consumers {
+        h.join().unwrap();
+    }
+    assert_eq!(Sem::new(&s.w).value(), 0);
+}
+
+/// Custom context for `Barrier::wait` that pauses a waking waiter until `destroy` has armed
+/// `OUT_WAITERS`, then records `B_OUT` at the instant `c.sys()` is fetched for `futex::wake_all`.
+struct BarrierWakeOrderCtx {
+    b: Arc<Obj>,
+    proceed: Arc<AtomicU32>,
+    woke_from_round: Arc<AtomicU32>,
+    out_at_wake: Arc<AtomicU32>,
+}
+
+impl Ctx for BarrierWakeOrderCtx {
+    type S = CSys;
+    fn sys(&self) -> &CSys {
+        if self.woke_from_round.load(SeqCst) != 0 {
+            self.out_at_wake.store(self.b.w[4].load(SeqCst), SeqCst);
+        }
+        &CSys
+    }
+    fn tid(&self) -> u32 {
+        CSys.gettid() as u32
+    }
+    fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+        None
+    }
+    fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+        None
+    }
+    fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, _: bool) -> KResult<()> {
+        let r = niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline);
+        self.woke_from_round.store(1, SeqCst);
+        let limit = Instant::now() + Duration::from_secs(3);
+        while self.proceed.load(SeqCst) == 0 {
+            assert!(Instant::now() < limit, "BarrierWakeOrderCtx timed out waiting to proceed");
+            std::thread::yield_now();
+        }
+        r
+    }
+}
+
+#[test]
+fn barrier_init_bounds_and_wake_all_keeps_b_out_nonzero() {
+    // Clauses: s22_5_c_4 (no spec clause for internal B_OUT wake ordering).
+    // 1. `Barrier::init` must reject 0 and any count reaching `OUT_WAITERS` (`0x8000_0000`).
+    let b = Obj::new(8);
+    assert_eq!(Barrier::new(&b.w).init(0, false), Err(Errno::EINVAL));
+    assert_eq!(Barrier::new(&b.w).init(0x8000_0000, false), Err(Errno::EINVAL));
+    assert_eq!(Barrier::new(&b.w).init(u32::MAX, false), Err(Errno::EINVAL));
+    assert_eq!(Barrier::new(&b.w).init(0x7fff_ffff, false), Ok(()));
+
+    // 2. Last thread leaving a wave must keep `B_OUT` nonzero (`OUT_WAITERS`) across `wake_all`.
+    Barrier::new(&b.w).init(2, false).unwrap();
+    let proceed = Arc::new(AtomicU32::new(0));
+    let woke_from_round = Arc::new(AtomicU32::new(0));
+    let out_at_wake = Arc::new(AtomicU32::new(u32::MAX));
+    let ctx = BarrierWakeOrderCtx {
+        b: Arc::clone(&b),
+        proceed: Arc::clone(&proceed),
+        woke_from_round: Arc::clone(&woke_from_round),
+        out_at_wake: Arc::clone(&out_at_wake),
+    };
+    let b_w = Arc::clone(&b);
+    let waiter = std::thread::spawn(move || Barrier::new(&b_w.w).wait(&ctx));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while b.w[1].load(SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "barrier waiter did not arrive");
+        std::thread::yield_now();
+    }
+    assert_eq!(Barrier::new(&b.w).wait(&T), 0, "trigger exits first while waiter is paused");
+    while woke_from_round.load(SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "waiter did not wake from B_ROUND");
+        std::thread::yield_now();
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let b_d = Arc::clone(&b);
+    let destroyer = std::thread::spawn(move || {
+        let _ = tx.send(Barrier::new(&b_d.w).destroy(&T));
+    });
+    while b.w[4].load(SeqCst) != (1 | (1 << 31)) {
+        assert!(Instant::now() < deadline, "destroyer did not set OUT_WAITERS on B_OUT");
+        std::thread::yield_now();
+    }
+    proceed.store(1, SeqCst);
+    assert_eq!(waiter.join().unwrap(), ps::BARRIER_SERIAL);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(Ok(())));
+    destroyer.join().unwrap();
+    assert_eq!(
+        out_at_wake.load(SeqCst),
+        1 << 31,
+        "B_OUT must remain OUT_WAITERS across futex::wake_all so destroy cannot race free"
+    );
+    assert_eq!(b.w[4].load(SeqCst), 0);
+
+    // 3. `Barrier::drain` spins rather than sleeping when only `OUT_WAITERS` remains set.
+    Barrier::new(&b.w).init(2, false).unwrap();
+    b.w[4].store(1 << 31, SeqCst);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let b_d = Arc::clone(&b);
+    let destroyer = std::thread::spawn(move || {
+        let _ = tx.send(Barrier::new(&b_d.w).destroy(&T));
+    });
+    std::thread::sleep(Duration::from_millis(10));
+    assert!(rx.try_recv().is_err(), "destroy returned while OUT_WAITERS sentinel was set");
+    b.w[4].store(0, SeqCst);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(Ok(())));
+    destroyer.join().unwrap();
+}

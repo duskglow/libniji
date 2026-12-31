@@ -839,12 +839,8 @@ fn unlink_locked(d: &Thread) {
     d.prev.store(0, Relaxed);
 }
 
-/// The listed descriptor of thread `tp` (a `pthread_t`), or the calling thread's own, bounded to `scope`.
-pub(crate) fn find<'a>(scope: &'a conv::Scope<'_>, tp: usize) -> Option<&'a Thread> {
-    if tp == tb::tp() {
-        return desc(scope).ok();
-    }
-    let _g = LIST.lock(&CSys);
+/// Find the listed descriptor of thread `tp` while `LIST` is held.
+fn find_listed_locked<'a>(scope: &'a conv::Scope<'_>, tp: usize) -> Option<&'a Thread> {
     let mut a = HEAD.load(Acquire);
     while a != 0 {
         let d = tb::desc_at(scope, a);
@@ -856,10 +852,35 @@ pub(crate) fn find<'a>(scope: &'a conv::Scope<'_>, tp: usize) -> Option<&'a Thre
     None
 }
 
-/// Run `f` with the listed descriptor of thread `tp` (or the calling thread's own).
+/// Run `f` with the listed descriptor of thread `tp` (holding `LIST` while `f` runs so `tp`
+/// cannot be unlinked or unmapped concurrently), or with the calling thread's own descriptor.
 #[inline(always)]
 pub(crate) fn with_find<R>(tp: usize, f: impl FnOnce(&Thread) -> R) -> Option<R> {
-    conv::with_scope(|scope| find(scope, tp).map(f))
+    conv::with_scope(|scope| {
+        if tp == tb::tp() {
+            return desc(scope).ok().map(f);
+        }
+        let _g = LIST.lock(&CSys);
+        find_listed_locked(scope, tp).map(f)
+    })
+}
+
+/// Run `f` with the listed descriptor and live kernel TID of thread `tp` under `LIST`
+/// (`ESRCH` if `tp` is unlisted or has already exited).
+pub(crate) fn with_find_live<R>(tp: usize, f: impl FnOnce(&Thread, i32) -> R) -> KResult<R> {
+    conv::with_scope(|scope| {
+        if tp == tb::tp() {
+            let d = desc(scope).map_err(|_| Errno::ESRCH)?;
+            return Ok(f(d, own_tid()));
+        }
+        let _g = LIST.lock(&CSys);
+        let d = find_listed_locked(scope, tp).ok_or(Errno::ESRCH)?;
+        let tid = match tb::listed(scope, tp).tid.load(Acquire) {
+            0 => return Err(Errno::ESRCH),
+            t => i32::try_from(t).map_err(|_| Errno::ESRCH)?,
+        };
+        Ok(f(d, tid))
+    })
 }
 
 /// `__niji_thread_walk(cb, ctx)` (`NIJI_PRIVATE`): libniji's `ld.so` gives a
@@ -1638,18 +1659,34 @@ pub(crate) fn join(tp: usize, how: JoinWait<'_>) -> KResult<usize> {
         if tp == tb::tp() {
             return Err(Errno::EDEADLK);
         }
-        let d = find(scope, tp).ok_or(Errno::ESRCH)?;
-        if !d.has(DESC_CREATED) {
-            return Err(Errno::EINVAL);
-        }
-        if d.joining.load(Acquire) == addr_of(me) {
-            return Err(Errno::EDEADLK);
-        }
-        if !rt::claim_join(&d.join) {
-            return Err(Errno::EINVAL);
+        let (d, done) = {
+            let _g = LIST.lock(&CSys);
+            let d = find_listed_locked(scope, tp).ok_or(Errno::ESRCH)?;
+            if !d.has(DESC_CREATED) {
+                return Err(Errno::EINVAL);
+            }
+            if d.joining.load(Acquire) == addr_of(me) {
+                return Err(Errno::EDEADLK);
+            }
+            if !rt::claim_join(&d.join) {
+                return Err(Errno::EINVAL);
+            }
+            let b = tb::listed(scope, tp);
+            if b.tid.load(Acquire) == 0 {
+                // Already exited: reclaim under LIST, preserving D-22.26 (invalid tv_nsec ignored).
+                let result = d.result.load(Acquire);
+                unlink_locked(d);
+                (d, Some((result, d.take_reclaim())))
+            } else {
+                me.joining.store(addr_of(d), Release);
+                (d, None)
+            }
+        };
+        if let Some((result, reclaim)) = done {
+            let unmap = if reclaim { release_mapping_deferred(d) } else { None };
+            return Ok((result, unmap));
         }
         let b = tb::listed(scope, tp);
-        me.joining.store(addr_of(d), Release);
         let waited = match how {
             JoinWait::Block => wait_tid(b, None, true),
             JoinWait::Try => {
@@ -1667,18 +1704,26 @@ pub(crate) fn join(tp: usize, how: JoinWait<'_>) -> KResult<usize> {
                 }
             }
         };
-        me.joining.store(0, Release);
         if let Err(e) = waited {
-            // Still joinable (a cancelled join leaves the target as it was).
-            d.join.store(JOINABLE, Release);
+            {
+                let _g = LIST.lock(&CSys);
+                me.joining.store(0, Release);
+                // Still joinable (a cancelled join leaves the target as it was).
+                d.join.store(JOINABLE, Release);
+            }
             if e == Errno::ECANCELED {
                 crate::cancel::unwind(usize::MAX);
             }
             return Err(e);
         }
-        let result = d.result.load(Acquire);
-        list_remove(d);
-        let unmap = if d.take_reclaim() { release_mapping_deferred(d) } else { None };
+        let (result, reclaim) = {
+            let _g = LIST.lock(&CSys);
+            me.joining.store(0, Release);
+            let result = d.result.load(Acquire);
+            unlink_locked(d);
+            (result, d.take_reclaim())
+        };
+        let unmap = if reclaim { release_mapping_deferred(d) } else { None };
         Ok((result, unmap))
     })?;
     if let Some((base, len)) = unmap {
@@ -1690,13 +1735,26 @@ pub(crate) fn join(tp: usize, how: JoinWait<'_>) -> KResult<usize> {
 /// `pthread_detach`.
 pub(crate) fn detach(tp: usize) -> KResult<()> {
     let unmap = conv::with_scope(|scope| {
-        let d = find(scope, tp).ok_or(Errno::ESRCH)?;
-        if !d.has(DESC_CREATED) {
-            return Err(Errno::EINVAL);
-        }
-        let exited = rt::detach(&d.join, d.has(DESC_EXITED)).ok_or(Errno::EINVAL)?;
-        if exited && d.take_reclaim() {
-            list_remove(d);
+        let (d, exited_reclaim) = {
+            let _g = LIST.lock(&CSys);
+            let d = match find_listed_locked(scope, tp) {
+                Some(d) => d,
+                None if tp == tb::tp() => return Err(Errno::EINVAL),
+                None => return Err(Errno::ESRCH),
+            };
+            if !d.has(DESC_CREATED) {
+                return Err(Errno::EINVAL);
+            }
+            let exited = rt::detach(&d.join, d.has(DESC_EXITED)).ok_or(Errno::EINVAL)?;
+            let reclaim = if exited && d.take_reclaim() {
+                unlink_locked(d);
+                true
+            } else {
+                false
+            };
+            (d, reclaim)
+        };
+        if exited_reclaim {
             let b = tb::listed(scope, tp);
             if b.tid.load(Acquire) == 0 {
                 return Ok(release_mapping_deferred(d));
@@ -1720,7 +1778,8 @@ pub(crate) fn tid_of(tp: usize) -> KResult<i32> {
         return Ok(own_tid());
     }
     conv::with_scope(|scope| {
-        let _ = find(scope, tp).ok_or(Errno::ESRCH)?;
+        let _g = LIST.lock(&CSys);
+        let _ = find_listed_locked(scope, tp).ok_or(Errno::ESRCH)?;
         match tb::listed(scope, tp).tid.load(Acquire) {
             0 => Err(Errno::ESRCH),
             t => i32::try_from(t).map_err(|_| Errno::ESRCH),
@@ -1846,5 +1905,181 @@ mod tests {
         })
         .join()
         .unwrap();
+    }
+
+    static THREAD_TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static HOLD_ENTERED: AtomicU32 = AtomicU32::new(0);
+    static HOLD_GO: AtomicU32 = AtomicU32::new(0);
+    static HOLD_LEFT: AtomicU32 = AtomicU32::new(0);
+
+    extern "C" fn hold_until_go(arg: usize) -> usize {
+        HOLD_ENTERED.store(1, Release);
+        while HOLD_GO.load(Acquire) == 0 {
+            let _ = futex::wait(&CSys, &HOLD_GO, 0, Scope::Private);
+        }
+        HOLD_LEFT.store(1, Release);
+        arg
+    }
+
+    extern "C" fn return_arg(arg: usize) -> usize {
+        arg
+    }
+
+    #[allow(clippy::as_conversions)]
+    fn hold_until_go_addr() -> usize {
+        hold_until_go as extern "C" fn(usize) -> usize as usize
+    }
+
+    #[allow(clippy::as_conversions)]
+    fn return_arg_addr() -> usize {
+        return_arg as extern "C" fn(usize) -> usize as usize
+    }
+
+    /// Clauses: s22_1_c_1 (no spec clause for internal LIST locking): `with_find` and
+    /// `with_find_live` keep `LIST` locked across the caller's closure, and `detach` checks
+    /// `DESC_EXITED`, transitions `join`, takes reclaim, and unlinks atomically under `LIST`
+    /// so racing `detach` and `finish` never leak a zombie node.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn with_find_holds_list_lock_and_detach_reclaims_exited_under_list() {
+        use std::time::{Duration, Instant};
+
+        let _serial = THREAD_TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+
+        // 1. Deterministic checks on a live thread: `with_find` / `with_find_live` hold `LIST`,
+        // and `detach` observes `DESC_EXITED` set under `LIST` before transitioning `join`.
+        HOLD_ENTERED.store(0, Release);
+        HOLD_GO.store(0, Release);
+        HOLD_LEFT.store(0, Release);
+        let tp = create(&Attr::default(), hold_until_go_addr(), 0x1234, false).expect("create");
+        let start = Instant::now();
+        while HOLD_ENTERED.load(Acquire) == 0 {
+            assert!(start.elapsed() < Duration::from_secs(3), "child did not start");
+            std::thread::yield_now();
+        }
+        assert_eq!(with_find(tp, |_| LIST.is_locked()), Some(true), "with_find must hold LIST during closure");
+        assert_eq!(
+            with_find_live(tp, |_, tid| (LIST.is_locked(), tid > 0)),
+            Ok((true, true)),
+            "with_find_live must hold LIST and return a live TID"
+        );
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        LIST.lock_raw(&CSys, Scope::Private);
+        let detacher = std::thread::spawn(move || {
+            let _ = tx.send(detach(tp));
+        });
+        let wait_contend = Instant::now();
+        while !LIST.is_contended() {
+            assert!(wait_contend.elapsed() < Duration::from_secs(3), "detach did not contend on LIST");
+            std::thread::yield_now();
+        }
+        assert!(rx.try_recv().is_err(), "detach completed while LIST was held");
+        conv::with_scope(|scope| {
+            let d = find_listed_locked(scope, tp).expect("still listed");
+            assert_eq!(d.join.load(Acquire), JOINABLE, "detach mutated join state outside LIST");
+            d.flags.fetch_or(DESC_EXITED, AcqRel);
+        });
+        LIST.unlock(&CSys, Scope::Private);
+
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)), Ok(Ok(())), "detach failed");
+        detacher.join().unwrap();
+        assert!(
+            with_find(tp, |_| ()).is_none(),
+            "detach must observe DESC_EXITED and unlink the descriptor atomically under LIST"
+        );
+
+        HOLD_GO.store(1, Release);
+        let _ = futex::wake_all(&CSys, &HOLD_GO, Scope::Private);
+        let wait_left = Instant::now();
+        while HOLD_LEFT.load(Acquire) == 0 {
+            assert!(wait_left.elapsed() < Duration::from_secs(3), "detached child did not leave gate");
+            std::thread::yield_now();
+        }
+        // Trigger a sweep on the next creation once the detached thread exits.
+        let dummy = create(&Attr::default(), return_arg_addr(), 0, false).expect("create dummy");
+        assert_eq!(join(dummy, JoinWait::Block), Ok(0));
+
+        // 2. Concurrent `detach` vs `finish` race: every detached thread must disappear from LIST.
+        let mut tps = Vec::with_capacity(200);
+        for i in 0..200usize {
+            let t = create(&Attr::default(), return_arg_addr(), i, false).expect("create race");
+            assert_eq!(detach(t), Ok(()), "round {i}: detach failed");
+            tps.push(t);
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let remaining = tps.iter().filter(|&&t| with_find(t, |_| ()).is_some()).count();
+            if remaining == 0 {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{remaining} detached threads leaked on LIST");
+            std::thread::yield_now();
+        }
+        let sweep = create(&Attr::default(), return_arg_addr(), 0, false).expect("create sweep");
+        assert_eq!(join(sweep, JoinWait::Block), Ok(0));
+    }
+
+    /// Clauses: s22_1_c_1 (D-22.26): timed join of an already-exited thread ignores invalid
+    /// `tv_nsec` and reclaims under `LIST`, while a running thread returns `EINVAL`/`EBUSY` and
+    /// stays joinable; concurrent `join` vs `detach` succeeds for exactly one caller.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn join_preserves_d22_26_and_serializes_against_concurrent_detach() {
+        use std::time::{Duration, Instant};
+
+        let _serial = THREAD_TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        niji_rt::thread::mode::leave();
+
+        let bad = Timespec { sec: -1, nsec: 2_000_000_000 };
+
+        // 1. D-22.26: already-exited thread ignores invalid tv_nsec and returns its result.
+        let tp = create(&Attr::default(), return_arg_addr(), 0x5678, false).expect("create exited");
+        let start = Instant::now();
+        while tid_of(tp) != Err(Errno::ESRCH) {
+            assert!(start.elapsed() < Duration::from_secs(3), "exited thread did not clear TID");
+            std::thread::yield_now();
+        }
+        assert_eq!(join(tp, JoinWait::Until(Clock::Realtime, &bad)), Ok(0x5678));
+        assert!(with_find(tp, |_| ()).is_none(), "joined thread must be unlinked");
+
+        // 2. Running thread: Try -> EBUSY, invalid tv_nsec -> EINVAL, still joinable afterwards.
+        HOLD_ENTERED.store(0, Release);
+        HOLD_GO.store(0, Release);
+        let tp = create(&Attr::default(), hold_until_go_addr(), 0x9abc, false).expect("create held");
+        let start = Instant::now();
+        while HOLD_ENTERED.load(Acquire) == 0 {
+            assert!(start.elapsed() < Duration::from_secs(3), "held child did not start");
+            std::thread::yield_now();
+        }
+        assert_eq!(join(tp, JoinWait::Try), Err(Errno::EBUSY));
+        assert_eq!(join(tp, JoinWait::Until(Clock::Realtime, &bad)), Err(Errno::EINVAL));
+        HOLD_GO.store(1, Release);
+        let _ = futex::wake_all(&CSys, &HOLD_GO, Scope::Private);
+        assert_eq!(join(tp, JoinWait::Block), Ok(0x9abc));
+        assert!(with_find(tp, |_| ()).is_none(), "joined thread must be unlinked");
+
+        // 3. Concurrent `join` vs `detach` on exiting threads: exactly one wins, zero leaks.
+        let mut tps = Vec::with_capacity(100);
+        for i in 0..100usize {
+            let t = create(&Attr::default(), return_arg_addr(), i, false).expect("create race");
+            let d_handle = std::thread::spawn(move || detach(t));
+            let j_res = join(t, JoinWait::Block);
+            let d_res = d_handle.join().unwrap();
+            let valid = matches!((j_res, d_res), (Ok(v), Err(Errno::EINVAL | Errno::ESRCH)) if v == i)
+                || matches!((j_res, d_res), (Err(Errno::EINVAL | Errno::ESRCH), Ok(())));
+            assert!(valid, "round {i}: unexpected (join, detach) = ({j_res:?}, {d_res:?})");
+            tps.push(t);
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let remaining = tps.iter().filter(|&&t| with_find(t, |_| ()).is_some()).count();
+            if remaining == 0 {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{remaining} join/detach threads leaked on LIST");
+            std::thread::yield_now();
+        }
     }
 }

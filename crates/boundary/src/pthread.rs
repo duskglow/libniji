@@ -303,50 +303,53 @@ pub fn setconcurrency(n: c_int) -> KResult<()> {
 /// object (the caller destroys it).
 pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KResult<()> {
     let tp = usize::try_from(t.0).map_err(|_| Errno::ESRCH)?;
-    thread::with_find(tp, |d| {
-        let tid = thread::tid_of(tp)?;
-        let a = words(w)?;
-        a.init();
-        if d.join.load(Acquire) == niji_rt::thread::DETACHED {
-            a.set_detachstate(pc::CREATE_DETACHED)?;
-        }
-        let (lo, size, guard) = match d.stack_size.load(Acquire) {
-            0 => {
-                // The initial thread (or one the host C library made): from the maps (§22.2).
-                let here = core::ptr::from_ref(&tid).expose_provenance();
-                // Without `/proc` the stack cannot be found: the read's error (ENOENT).
-                let maps = niji::system::read_file(&CSys, b"/proc/self/maps\0")?;
-                let cur = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_STACK, None).map_or(u64::MAX, |r| r.cur);
-                let (top, size) = pc::main_stack(&maps, here, cur).ok_or(Errno::ENOENT)?;
-                (top.saturating_sub(size), size, 0)
-            }
-            size => (d.stack_lo.load(Acquire), size, d.guard.load(Acquire)),
-        };
-        a.set_stack(lo, size.max(niji_rt::thread::STACK_MIN))?;
-        a.set_guardsize(guard);
+    let (tid, detached, stack_lo, stack_size, guard, policy, prio, explicit) = thread::with_find_live(tp, |d, tid| {
+        let detached = d.join.load(Acquire) == niji_rt::thread::DETACHED;
+        let stack_lo = d.stack_lo.load(Acquire);
+        let stack_size = d.stack_size.load(Acquire);
+        let guard = d.guard.load(Acquire);
         // Scheduling as libniji keeps it, known or not: no system call (D-22.35).
         let (policy, prio) = {
             let _g = SCHED.lock(&CSys);
             (d.sched_policy.load(Relaxed), d.sched_prio.load(Relaxed))
         };
-        a.set_policy_kept(policy);
-        a.set_priority(prio, (prio, prio))?;
-        if d.has(DESC_SCHED_EXPLICIT) {
-            a.set_inherit(pc::EXPLICIT_SCHED)?;
+        (tid, detached, stack_lo, stack_size, guard, policy, prio, d.has(DESC_SCHED_EXPLICIT))
+    })?;
+    let a = words(w)?;
+    a.init();
+    if detached {
+        a.set_detachstate(pc::CREATE_DETACHED)?;
+    }
+    let (lo, size, guard) = match stack_size {
+        0 => {
+            // The initial thread (or one the host C library made): from the maps (§22.2).
+            let here = core::ptr::from_ref(&tid).expose_provenance();
+            // Without `/proc` the stack cannot be found: the read's error (ENOENT).
+            let maps = niji::system::read_file(&CSys, b"/proc/self/maps\0")?;
+            let cur = CSys.prlimit(0, niji_kernel::uapi::RLIMIT_STACK, None).map_or(u64::MAX, |r| r.cur);
+            let (top, size) = pc::main_stack(&maps, here, cur).ok_or(Errno::ENOENT)?;
+            (top.saturating_sub(size), size, 0)
         }
-        // No such call (a seccomp filter answering ENOSYS): the affinity stays unset, as on a fresh
-        // attribute object; any other error is the caller's (D-22.40).
-        let mut mask = [0u8; 128];
-        match CSys.sched_getaffinity(tid, &mut mask) {
-            Ok(n) => {
-                a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
-            }
-            Err(Errno::ENOSYS) => {}
-            Err(e) => return Err(e),
+        size => (stack_lo, size, guard),
+    };
+    a.set_stack(lo, size.max(niji_rt::thread::STACK_MIN))?;
+    a.set_guardsize(guard);
+    a.set_policy_kept(policy);
+    a.set_priority(prio, (prio, prio))?;
+    if explicit {
+        a.set_inherit(pc::EXPLICIT_SCHED)?;
+    }
+    // No such call (a seccomp filter answering ENOSYS): the affinity stays unset, as on a fresh
+    // attribute object; any other error is the caller's (D-22.40).
+    let mut mask = [0u8; 128];
+    match CSys.sched_getaffinity(tid, &mut mask) {
+        Ok(n) => {
+            a.swap_affinity(copy_mask(al, mask.get(..n).unwrap_or(&mask))?);
         }
-        Ok(())
-    })
-    .ok_or(Errno::ESRCH)?
+        Err(Errno::ENOSYS) => {}
+        Err(e) => return Err(e),
+    }
+    Ok(())
 }
 
 fn copy_words(al: Alloc<'_>, src: &[AtomicUsize], dst: &[AtomicUsize]) -> KResult<()> {
@@ -684,17 +687,15 @@ pub fn getname(t: pthread_t, out: KResult<&mut [u8]>) -> KResult<()> {
 /// Update the scheduling policy and priority of a target thread.
 pub fn setschedparam(t: pthread_t, policy: c_int, param: Option<&struct_sched_param>) -> KResult<()> {
     let tp = tp_of(t)?;
-    let tid = thread::tid_of(tp)?;
     let p = param.ok_or(Errno::EINVAL)?;
-    thread::with_find(tp, |d| {
+    thread::with_find_live(tp, |d, tid| {
         let _g = SCHED.lock(&CSys);
         CSys.sched_setscheduler(tid, u32::try_from(policy).map_err(|_| Errno::EINVAL)?, &SchedParam { priority: p.sched_priority })?;
         d.sched_policy.store(policy, Relaxed);
         d.sched_prio.store(p.sched_priority, Relaxed);
         d.flags.fetch_or(DESC_POLICY_KNOWN | DESC_PRIO_KNOWN, AcqRel);
         Ok(())
-    })
-    .ok_or(Errno::ESRCH)?
+    })?
 }
 
 /// The lock over every thread's scheduling record (D-22.35): a change and its record, or a
@@ -705,8 +706,7 @@ pub(crate) static SCHED: niji_rt::sync::GroupMutex<{ niji_rt::sync::group::SCHED
 /// neither set nor learned yet is asked of the kernel once and kept (D-22.35).
 pub fn getschedparam(t: pthread_t) -> KResult<(c_int, struct_sched_param)> {
     let tp = tp_of(t)?;
-    let tid = thread::tid_of(tp)?;
-    thread::with_find(tp, |d| {
+    thread::with_find_live(tp, |d, tid| {
         let _g = SCHED.lock(&CSys);
         if !d.has(DESC_POLICY_KNOWN) {
             let policy = CSys.sched_getscheduler(tid)?;
@@ -718,8 +718,7 @@ pub fn getschedparam(t: pthread_t) -> KResult<(c_int, struct_sched_param)> {
             d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
         }
         Ok((d.sched_policy.load(Relaxed), struct_sched_param { sched_priority: d.sched_prio.load(Relaxed) }))
-    })
-    .ok_or(Errno::ESRCH)?
+    })?
 }
 
 /// Query the scheduling class and priority of a target thread.
@@ -738,15 +737,13 @@ pub fn getschedparam_out(t: pthread_t, policy: Option<&mut c_int>, param: Option
 /// Change the scheduling priority of a target thread without changing policy.
 pub fn setschedprio(t: pthread_t, prio: c_int) -> KResult<()> {
     let tp = tp_of(t)?;
-    let tid = thread::tid_of(tp)?;
-    thread::with_find(tp, |d| {
+    thread::with_find_live(tp, |d, tid| {
         let _g = SCHED.lock(&CSys);
         CSys.sched_setparam(tid, &SchedParam { priority: prio })?;
         d.sched_prio.store(prio, Relaxed);
         d.flags.fetch_or(DESC_PRIO_KNOWN, AcqRel);
         Ok(())
-    })
-    .ok_or(Errno::ESRCH)?
+    })?
 }
 
 /// Restrict which CPU cores a target thread may run on.
