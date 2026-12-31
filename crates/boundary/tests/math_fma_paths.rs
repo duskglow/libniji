@@ -922,7 +922,7 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
         // fused::log2_lead_sq, and tan_from single-division correction directly).
         for &x in &[
             1.234_567_890_123_456_7_f64,
-            -2.718_281_828_459_045,
+            -core::f64::consts::E,
             17.314_159_265_358_979,
             123.456_789_012_345_67,
         ] {
@@ -947,7 +947,9 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
 
         // Exact cases raise zero flags; evaluate each call inside the loop so feclearexcept does
         // not wipe prior calls' flags before fetestexcept runs.
-        let exact_f32: [(&str, fn() -> f32, f32); 7] = [
+        type ExactF32 = (&'static str, fn() -> f32, f32);
+        type ExactF64 = (&'static str, fn() -> f64, f64);
+        let exact_f32: [ExactF32; 7] = [
             ("exp2f(3)", || m::exp2f(3.0), 8.0),
             ("exp10f(3)", || m::exp10f(3.0), 1000.0),
             ("log1pf(0)", || m::log1pf(0.0), 0.0),
@@ -962,7 +964,7 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
             assert_eq!(got.to_bits(), want.to_bits(), "{name} fma={fma}");
             assert_eq!(fetestexcept(FE_ALL), 0, "{name} raised flags fma={fma}");
         }
-        let exact_f64: [(&str, fn() -> f64, f64); 2] = [
+        let exact_f64: [ExactF64; 2] = [
             ("lgamma(1)", || m::lgamma(1.0), 0.0),
             ("lgamma(2)", || m::lgamma(2.0), 0.0),
         ];
