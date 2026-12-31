@@ -1287,13 +1287,13 @@ mod tests {
         fail: bool,
     }
 
-    impl<F: FnOnce(&Table<'_>)> TableWriter for TestWriter<'_, F> {
+    impl<F: FnOnce()> TableWriter for TestWriter<'_, F> {
         fn write_table(self, f: impl FnOnce(&Table<'_>)) -> bool {
             if self.fail {
                 return false;
             }
+            (self.before_write)();
             let t = Table::new(&self.mem.words).unwrap();
-            (self.before_write)(&t);
             let _ = t.begin();
             f(&t);
             t.end();
@@ -1329,7 +1329,7 @@ mod tests {
             &mem,
             Category::Hosts,
             stat_for,
-            TestWriter { mem: &mem, before_write: |_| {}, fail: false },
+            TestWriter { mem: &mem, before_write: || {}, fail: false },
         ));
         assert_eq!(t.gens(Category::Hosts), Some(g0));
         assert_eq!(t.file(File::Hosts), Some(id(1)));
@@ -1349,7 +1349,7 @@ mod tests {
             &mem,
             Category::Hosts,
             stat_for,
-            TestWriter { mem: &mem, before_write: |_| hosts_ver.set(2), fail: false },
+            TestWriter { mem: &mem, before_write: || hosts_ver.set(2), fail: false },
         ));
         assert_eq!(t.file(File::Hosts), Some(id(2)), "stale pre-lock stat must not overwrite newer H_FILES");
         assert_eq!(t.gens(Category::Hosts), Some(g1), "no spurious generation bump when in-lock stat matches H_FILES");
@@ -1361,7 +1361,7 @@ mod tests {
             &mem,
             Category::Hosts,
             stat_for,
-            TestWriter { mem: &mem, before_write: |_| hosts_ver.set(4), fail: false },
+            TestWriter { mem: &mem, before_write: || hosts_ver.set(4), fail: false },
         ));
         assert_eq!(t.file(File::Hosts), Some(id(4)), "in-lock re-stat must record the latest file identity");
         assert_eq!(t.gens(Category::Hosts), Some((g1.0, g1.1.saturating_add(1))));
@@ -1373,7 +1373,7 @@ mod tests {
             &mem,
             Category::Hosts,
             stat_for,
-            TestWriter { mem: &mem, before_write: |_| nss_ver.set(11), fail: false },
+            TestWriter { mem: &mem, before_write: || nss_ver.set(11), fail: false },
         ));
         assert_eq!(t.file(File::Hosts), Some(id(5)));
         assert_eq!(t.file(File::Nsswitch), Some(id(11)));
@@ -1387,7 +1387,7 @@ mod tests {
             &mem,
             Category::Hosts,
             stat_for,
-            TestWriter { mem: &mem, before_write: |_| {}, fail: true },
+            TestWriter { mem: &mem, before_write: || {}, fail: true },
         ));
         assert_eq!(c.checked.first().map_or(0, |a| a.load(Relaxed)), checked_before);
     }
