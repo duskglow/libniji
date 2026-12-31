@@ -16,8 +16,9 @@
 //! `RES_DEFNAMES`, `RES_DNSRCH`.
 //!
 //! **Environment.** `LOCALDOMAIN` replaces the search list (white-space separated; empty: no
-//! list); `RES_OPTIONS` adds options after the file's. P-lift: the lists are unbounded here; the
-//! exported state shows the first 3 servers, 6 search domains and 10 sort pairs (D-16.3).
+//! list); `RES_OPTIONS` adds options after the file's. P-lift: the lists keep up to
+//! [`MAX_SERVERS`] servers and [`MAX_SEARCH`] search domains (and [`MAX_SORTLIST`] sort pairs);
+//! the exported state shows the first 3 servers, 6 search domains and 10 sort pairs (D-16.3).
 
 use crate::error::Result;
 use crate::mem::TryVec;
@@ -75,6 +76,14 @@ pub const MAX_TIMEOUT: u32 = 30;
 pub const MAX_ATTEMPTS: u32 = 5;
 /// The DNS port.
 pub const PORT: u16 = 53;
+/// Upper bound on parsed `nameserver` entries (preserves P-lift above `_res`'s 3 while capping
+/// resolver work on oversized files).
+pub const MAX_SERVERS: usize = 32;
+/// Upper bound on parsed `search` / `LOCALDOMAIN` entries (preserves P-lift above `_res`'s 6
+/// while capping search fan-out).
+pub const MAX_SEARCH: usize = 32;
+/// Upper bound on parsed `sortlist` entries (matching `resolv.conf(5)` and `_res`).
+pub const MAX_SORTLIST: usize = 10;
 
 /// A name server.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,10 +161,10 @@ impl Config {
         }
     }
 
-    /// Replace the search list with the words of `text`.
+    /// Replace the search list with up to [`MAX_SEARCH`] words of `text`.
     pub fn set_search(&mut self, text: &[u8]) -> Result<()> {
         self.search.clear();
-        for w in words(text) {
+        for w in words(text).take(MAX_SEARCH) {
             self.search.push(TryVec::from_slice(w)?)?;
         }
         Ok(())
@@ -176,7 +185,9 @@ impl Config {
             let rest = line.get(key.len()..).unwrap_or(&[]);
             match key {
                 b"nameserver" => {
-                    if let Some(s) = w.next().and_then(|a| server(a, &zone)) {
+                    if c.servers.len() < MAX_SERVERS
+                        && let Some(s) = w.next().and_then(|a| server(a, &zone))
+                    {
                         c.servers.push(s)?;
                     }
                 }
@@ -193,6 +204,9 @@ impl Config {
                 }
                 b"sortlist" => {
                     for item in w {
+                        if c.sort.len() >= MAX_SORTLIST {
+                            break;
+                        }
                         if let Some(p) = sort_pair(item) {
                             c.sort.push(p)?;
                         }
@@ -324,5 +338,51 @@ mod tests {
         assert_eq!(c.servers[0].ip, Ip::V4([127, 0, 0, 1]));
         let c = Config::parse(None, None, None, b"h.example.org", |_| None).unwrap();
         assert_eq!(c.search[0].as_slice(), b"example.org");
+    }
+
+    #[test]
+    fn parse_caps_excess_servers_search_and_sortlist() {
+        // Clauses: s16_4_c_1_1, s16_4_c_1_2, s16_4_c_1_4.
+        use alloc::format;
+        use alloc::string::String;
+        let mut text = String::from("nameserver 999.1.1.1\n");
+        for i in 1..=MAX_SERVERS.saturating_add(10) {
+            text.push_str(&format!("nameserver 127.0.0.{i}\n"));
+        }
+        text.push_str("search");
+        for i in 1..=MAX_SEARCH.saturating_add(10) {
+            text.push_str(&format!(" d{i}.test"));
+        }
+        text.push('\n');
+        text.push_str("sortlist badpair");
+        for i in 1..=MAX_SORTLIST.saturating_sub(2) {
+            text.push_str(&format!(" 10.0.{i}.0"));
+        }
+        text.push_str("\nsortlist");
+        for i in MAX_SORTLIST.saturating_sub(1)..=MAX_SORTLIST.saturating_add(5) {
+            text.push_str(&format!(" 10.0.{i}.0"));
+        }
+        text.push('\n');
+        let c = Config::parse(Some(text.as_bytes()), None, None, b"h", |_| None).unwrap();
+        assert_eq!(c.servers.len(), MAX_SERVERS);
+        assert_eq!(c.servers[0].ip, Ip::V4([127, 0, 0, 1]));
+        assert_eq!(
+            c.servers[MAX_SERVERS.saturating_sub(1)].ip,
+            Ip::V4([127, 0, 0, u8::try_from(MAX_SERVERS).unwrap()])
+        );
+        assert_eq!(c.search.len(), MAX_SEARCH);
+        assert_eq!(c.search[0].as_slice(), b"d1.test");
+        assert_eq!(c.search[MAX_SEARCH.saturating_sub(1)].as_slice(), format!("d{MAX_SEARCH}.test").as_bytes());
+        assert_eq!(c.sort.len(), MAX_SORTLIST);
+        assert_eq!(c.sort[0].0, [10, 0, 1, 0]);
+        assert_eq!(c.sort[MAX_SORTLIST.saturating_sub(1)].0, [10, 0, u8::try_from(MAX_SORTLIST).unwrap(), 0]);
+
+        let mut ld = String::new();
+        for i in 1..=MAX_SEARCH.saturating_add(8) {
+            ld.push_str(&format!(" l{i}.test"));
+        }
+        let c2 = Config::parse(None, Some(ld.as_bytes()), None, b"h", |_| None).unwrap();
+        assert_eq!(c2.search.len(), MAX_SEARCH);
+        assert_eq!(c2.search[MAX_SEARCH.saturating_sub(1)].as_slice(), format!("l{MAX_SEARCH}.test").as_bytes());
     }
 }

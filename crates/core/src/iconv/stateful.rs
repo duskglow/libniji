@@ -25,7 +25,7 @@
 
 #![allow(clippy::arithmetic_side_effects)] // byte positions below the slice lengths, bit counts below 32
 
-use super::{Codec, Conv, Dec, Outcome, Order, cjk, jis, translit};
+use super::{Codec, Conv, Dec, Outcome, Order, TRANSLIT_STAGE, cjk, jis, translit};
 use crate::error::Errno;
 use crate::locale::Locale;
 
@@ -350,7 +350,7 @@ struct Staged {
 /// `c` staged for the target in state `e` into `buf`; `None` when neither `c` nor a
 /// transliteration converts. A transliteration is staged whole, its characters in a tentative
 /// state; the escape its first character needs can still be written alone.
-fn stage(conv: &Conv, e: u32, c: u32, buf: &mut [u8; 64], loc: &Locale) -> Option<Staged> {
+fn stage(conv: &Conv, e: u32, c: u32, buf: &mut [u8; TRANSLIT_STAGE], loc: &Locale) -> Option<Staged> {
     if !is_stateful(conv.to) {
         return conv.encode_char(c, buf, loc).map(|(len, lossy)| Staged { len, esc: 0, esc_state: e, after: e, lossy });
     }
@@ -436,7 +436,7 @@ pub(super) fn convert(conv: &mut Conv, input: &[u8], out: &mut [u8], loc: &Local
         }
         // A stateful source reports the target's errors at the mark, in the state there.
         let at = if is_stateful(conv.from) { start } else { (read, conv.state.dec) };
-        let mut buf = [0u8; 64];
+        let mut buf = [0u8; TRANSLIT_STAGE];
         match stage(conv, conv.state.enc, c, &mut buf, loc) {
             Some(st) => {
                 let Some(dst) = out.get_mut(written..written + st.len) else {
