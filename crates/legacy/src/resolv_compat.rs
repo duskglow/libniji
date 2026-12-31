@@ -28,7 +28,7 @@
 //! after trying a name that failed, and even when the first name answered: a deliberate
 //! difference). With `RES_NOAAAA` an `AAAA` question is sent as `A` and answers `NO_DATA`.
 
-use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use niji::error::{Errno, Result};
 use niji::mem::TryVec;
@@ -361,6 +361,25 @@ fn start<S: Sys>(sys: &S, c: &Config) -> usize {
     ROTATION.fetch_add(1, Relaxed)
 }
 
+/// Per-call counter mixed into [`random_id`]'s fallback when `getrandom` is unavailable.
+static FALLBACK_ID_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Mix monotonic time, process/thread identity, stack address, and a per-call counter into a
+/// 16-bit fallback query ID when `getrandom(GRND_NONBLOCK)` fails during early-boot starvation.
+fn mix_fallback_id(sec: i64, nsec: i64, pid: i32, tid: i32, stack_addr: usize, seq: u64) -> u16 {
+    let mut z = u64::from_ne_bytes(sec.to_ne_bytes())
+        ^ u64::from_ne_bytes(nsec.to_ne_bytes()).rotate_left(29)
+        ^ u64::from(u32::from_ne_bytes(pid.to_ne_bytes())).rotate_left(13)
+        ^ u64::from(u32::from_ne_bytes(tid.to_ne_bytes())).rotate_left(45)
+        ^ u64::try_from(stack_addr).unwrap_or(0).rotate_left(17)
+        ^ seq.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    let [b0, b1, b2, b3, b4, b5, b6, b7] = z.to_ne_bytes();
+    u16::from_ne_bytes([b0 ^ b2 ^ b4 ^ b6, b1 ^ b3 ^ b5 ^ b7])
+}
+
 /// A random query ID (`res_randomid`).
 pub fn random_id<S: Sys>(sys: &S) -> u16 {
     let mut b = [0u8; 2];
@@ -368,7 +387,9 @@ pub fn random_id<S: Sys>(sys: &S) -> u16 {
         return u16::from_ne_bytes(b);
     }
     let t = sys.clock_gettime(niji_kernel::uapi::CLOCK_MONOTONIC).unwrap_or_default();
-    u16::try_from(t.nsec & 0xffff).unwrap_or(0)
+    let seq = FALLBACK_ID_SEQ.fetch_add(1, Relaxed);
+    let stack_addr = core::ptr::from_ref(&b).addr();
+    mix_fallback_id(t.sec, t.nsec, sys.getpid(), sys.gettid(), stack_addr, seq)
 }
 
 // ------------------------------------------------------------------------------ the res_n* calls
@@ -970,5 +991,41 @@ mod tests {
         assert_eq!(back.sort.len(), 1);
         assert_eq!(st.search_addrs()[1], 0x1000 + 128 + 7);
         assert_eq!(hostalias(b"MYALIAS", b"x\nmyalias who.test\n"), Some(&b"who.test"[..]));
+    }
+
+    #[test]
+    fn mix_fallback_id_uses_non_clock_entropy() {
+        // Clauses: s16_4_c_2 (D-16.3: random_id fallback mixes non-clock entropy).
+        let base = mix_fallback_id(100, 0x1234, 42, 43, 0x7fff_1000, 0);
+        assert_ne!(base, 0x1234, "must not return raw nsec low bits");
+
+        // Identical timestamps with advancing sequence produce distinct, well-mixed IDs.
+        let mut seq_ids: alloc::vec::Vec<u16> = (0u64..64)
+            .map(|s| mix_fallback_id(100, 0x1234, 42, 43, 0x7fff_1000, s))
+            .collect();
+        for w in seq_ids.windows(2) {
+            assert_ne!(w[0], w[1], "adjacent sequence steps should not repeat");
+        }
+        seq_ids.sort_unstable();
+        seq_ids.dedup();
+        assert!(seq_ids.len() >= 48, "expected well-mixed IDs across 64 steps, got {}", seq_ids.len());
+
+        // Each non-clock and clock input independently perturbs the mixed output.
+        let pid_diff = (1i32..=16).any(|p| {
+            mix_fallback_id(100, 0x1234, 42i32.wrapping_add(p), 43, 0x7fff_1000, 0) != base
+        });
+        let tid_diff = (1i32..=16).any(|t| {
+            mix_fallback_id(100, 0x1234, 42, 43i32.wrapping_add(t), 0x7fff_1000, 0) != base
+        });
+        let sp_diff = (1usize..=16).any(|k| {
+            mix_fallback_id(100, 0x1234, 42, 43, 0x7fff_1000usize.wrapping_add(k.wrapping_mul(64)), 0) != base
+        });
+        let sec_diff = (1i64..=16).any(|s| {
+            mix_fallback_id(100i64.wrapping_add(s), 0x1234, 42, 43, 0x7fff_1000, 0) != base
+        });
+        assert!(pid_diff, "pid must perturb fallback ID");
+        assert!(tid_diff, "tid must perturb fallback ID");
+        assert!(sp_diff, "stack address must perturb fallback ID");
+        assert!(sec_diff, "seconds must perturb fallback ID");
     }
 }

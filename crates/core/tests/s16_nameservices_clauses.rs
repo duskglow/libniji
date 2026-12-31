@@ -1585,3 +1585,16 @@ fn s16_6_c_0() {
         assert_eq!(seen, [b"postmaster".to_vec(), b"root".to_vec(), b"multi".to_vec()]);
     });
 }
+
+#[test]
+fn random_id_fallback_mixes_when_getrandom_and_clock_fail() {
+    // Clauses: s16_4_c_2 (D-16.3: random_id fallback mixes non-clock entropy when getrandom fails).
+    let sys = niji_kernel::testing::Faulty::new(CSys);
+    assert!(sys.fail("getrandom", niji_kernel::errno::Errno::EAGAIN, 0, 64));
+    assert!(sys.fail("clock_gettime", niji_kernel::errno::Errno::EINVAL, 0, 64));
+    let mut ids: Vec<u16> = (0..64).map(|_| resolv::random_id(&sys)).collect();
+    assert_eq!(sys.injected(), 128, "every call exercised the getrandom+clock fallback");
+    ids.sort_unstable();
+    ids.dedup();
+    assert!(ids.len() >= 48, "expected distinct mixed IDs even on identical zero clocks, got {}", ids.len());
+}

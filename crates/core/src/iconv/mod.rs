@@ -900,6 +900,10 @@ pub fn derived_translit(c: u32, full: bool, out: &mut [u32; 32]) -> Option<usize
     (out.get(..len) != Some(&[c][..])).then_some(len)
 }
 
+/// Stack staging buffer for one character's `//TRANSLIT` replacement (bytes). Alternatives whose
+/// encoded form exceeds this bound are skipped like unencodable ones.
+pub(super) const TRANSLIT_STAGE: usize = 64;
+
 /// The slots of a [`Memo`] (a power of two), and the longest transliteration one keeps.
 const MEMO_SLOTS: usize = 8;
 const MEMO_BYTES: usize = 11;
@@ -1110,7 +1114,7 @@ impl Conv {
                     n
                 }
                 None => {
-                    let mut buf = [0u8; 64];
+                    let mut buf = [0u8; TRANSLIT_STAGE];
                     match self.encode_memo(c, &mut memo, &mut buf, loc) {
                         Some((n, lossy)) => {
                             let Some(dst) = out.get_mut(written..written + n) else { return end(read, written, Err(Errno::E2BIG)) };
@@ -1137,7 +1141,9 @@ impl Conv {
     /// already transliterated `c` (D-6.14). Out of line: the loop above stays small.
     #[inline(never)]
     // TIER(Conv::encode_char): out-of-line per-call transliteration cache keeping main loop small (D-6.14).
-    fn encode_memo(&self, c: u32, memo: &mut Option<Memo>, buf: &mut [u8; 64], loc: &Locale) -> Option<(usize, bool)> {
+    fn encode_memo(
+        &self, c: u32, memo: &mut Option<Memo>, buf: &mut [u8; TRANSLIT_STAGE], loc: &Locale,
+    ) -> Option<(usize, bool)> {
         let memo = memo.get_or_insert(Memo::EMPTY);
         let slot = memo.slots.get_mut(usize::try_from(c).ok()? % MEMO_SLOTS)?;
         if slot.char == c && slot.len != MEMO_UNUSED {
@@ -1157,7 +1163,7 @@ impl Conv {
     }
 
     /// `c` in the target, transliterated if need be: the bytes and whether it was lossy.
-    fn encode_char(&self, c: u32, buf: &mut [u8; 64], loc: &Locale) -> Option<(usize, bool)> {
+    fn encode_char(&self, c: u32, buf: &mut [u8; TRANSLIT_STAGE], loc: &Locale) -> Option<(usize, bool)> {
         let mut one = [0u8; 8];
         if let Some(n) = self.to.encode(c, &mut one) {
             buf.get_mut(..n)?.copy_from_slice(one.get(..n)?);
@@ -1355,5 +1361,122 @@ mod tests {
             }
         }
         assert!(checked > 1_000_000);
+    }
+
+    /// Build a minimal compiled `LC_CTYPE` file whose transliteration table maps sorted code
+    /// points `entries` to their alternatives and sets `default_missing`.
+    fn synthetic_translit_locale(entries: &[(u32, &[&[u32]])], default_missing: &[u32]) -> Locale {
+        use alloc::boxed::Box;
+        use alloc::vec;
+        use alloc::vec::Vec;
+        use crate::locale::ctype::MAGIC;
+        use crate::locale::file::{Cat, Category};
+        use crate::locale::Data;
+
+        let n_items = 82usize;
+        let mut items: Vec<Vec<u8>> = vec![Vec::new(); n_items];
+        items[0] = vec![0u8; 768];
+        items[1] = vec![0u8; 1536];
+        items[3] = vec![0u8; 1536];
+        items[5] = vec![0u8; 1024];
+        items[10] = b"upper\0lower\0alpha\0digit\0xdigit\0space\0print\0graph\0blank\0cntrl\0punct\0alnum\0\0".to_vec();
+        items[11] = b"toupper\0tolower\0\0".to_vec();
+        items[12] = vec![0u8; 20];
+        items[13] = 1u32.to_le_bytes().to_vec();
+        items[14] = b"UTF-8\0".to_vec();
+        items[15] = vec![0u8; 1024];
+        items[16] = vec![0u8; 1024];
+        items[17] = 68u32.to_le_bytes().to_vec();
+        items[18] = 80u32.to_le_bytes().to_vec();
+        items[61] = u32::try_from(entries.len()).unwrap().to_le_bytes().to_vec();
+
+        let (mut fidx, mut ftbl, mut tidx, mut ttbl) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for &(ch, alts) in entries {
+            fidx.extend_from_slice(&u32::try_from(ftbl.len() / 4).unwrap().to_le_bytes());
+            ftbl.extend_from_slice(&ch.to_le_bytes());
+            ftbl.extend_from_slice(&0u32.to_le_bytes());
+            tidx.extend_from_slice(&u32::try_from(ttbl.len() / 4).unwrap().to_le_bytes());
+            for alt in alts {
+                for &u in *alt {
+                    ttbl.extend_from_slice(&u.to_le_bytes());
+                }
+                ttbl.extend_from_slice(&0u32.to_le_bytes());
+            }
+            ttbl.extend_from_slice(&0u32.to_le_bytes());
+        }
+        items[62] = fidx;
+        items[63] = ftbl;
+        items[64] = tidx;
+        items[65] = ttbl;
+        for &u in default_missing {
+            items[67].extend_from_slice(&u.to_le_bytes());
+        }
+        items[67].extend_from_slice(&0u32.to_le_bytes());
+        for item in items.iter_mut().take(n_items).skip(68) {
+            *item = vec![0u8; 20];
+        }
+
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&MAGIC.to_le_bytes());
+        raw.extend_from_slice(&u32::try_from(n_items).unwrap().to_le_bytes());
+        let mut off = 8 + 4 * n_items;
+        for item in &items {
+            raw.extend_from_slice(&u32::try_from(off).unwrap().to_le_bytes());
+            off += item.len();
+        }
+        for item in &items {
+            raw.extend_from_slice(item);
+        }
+        let leaked: &'static [u8] = Box::leak(raw.into_boxed_slice());
+        let cat = Category::parse(leaked).unwrap();
+        Locale::C.with(Cat::Ctype, b"test-translit", Data::File(cat)).unwrap()
+    }
+
+    #[test]
+    fn translit_staging_boundary_64_bytes() {
+        // Clauses: s6_4_c_1_1, s6_4_c_1_3 (64-byte per-character //TRANSLIT staging cap).
+        let fit64 = [u32::from(b'a'); 64];
+        let over65_b = [u32::from(b'b'); 65];
+        let over65_c = [u32::from(b'c'); 65];
+        let ok = [u32::from(b'o'), u32::from(b'k')];
+        // Use PUA code points guaranteed absent from both ASCII and JIS X 0208.
+        let entries: &[(u32, &[&[u32]])] = &[
+            (0xE001, &[&fit64[..]]),
+            (0xE002, &[&over65_b[..], &ok[..]]),
+            (0xE003, &[&over65_c[..]]),
+        ];
+        let loc_q = synthetic_translit_locale(entries, &[u32::from(b'?')]);
+        let loc_none = synthetic_translit_locale(entries, &[]);
+
+        for to in [Codec::Ascii, Codec::Iso2022Jp] {
+            let mut conv = Conv { from: Codec::Utf8, to, translit: true, ignore: false, state: State::default() };
+            let mut out = [0u8; 128];
+
+            let o = conv.convert("\u{E001}".as_bytes(), &mut out, &loc_q);
+            assert_eq!(o.result, Ok(1), "{to:?}: 64-byte replacement fits");
+            assert_eq!(&out[..o.written], &[b'a'; 64]);
+
+            conv.reset();
+            let o = conv.convert("\u{E002}".as_bytes(), &mut out, &loc_q);
+            assert_eq!(o.result, Ok(1), "{to:?}: 65-byte alternative falls through to next");
+            assert_eq!(&out[..o.written], b"ok");
+
+            conv.reset();
+            let o = conv.convert("\u{E003}".as_bytes(), &mut out, &loc_q);
+            assert_eq!(o.result, Ok(1), "{to:?}: 65-byte sole alternative falls back to default_missing");
+            assert_eq!(&out[..o.written], b"?");
+
+            conv.reset();
+            let o = conv.convert("\u{E003}".as_bytes(), &mut out, &loc_none);
+            assert_eq!(o.result, Err(Errno::EILSEQ), "{to:?}: empty default_missing yields EILSEQ");
+
+            let mut ign = Conv { from: Codec::Utf8, to, translit: true, ignore: true, state: State::default() };
+            let o = ign.convert("\u{E003}".as_bytes(), &mut out, &loc_none);
+            assert_eq!(
+                (o.result, o.read, o.written),
+                (Err(Errno::EILSEQ), 3, 0),
+                "{to:?}: //IGNORE skips over-cap char",
+            );
+        }
     }
 }

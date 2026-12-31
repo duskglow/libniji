@@ -3167,3 +3167,33 @@ fn slab_hint_fast_paths_cover_resize_alignment_zero_remote_and_fork_park() {
     heap4.trim(&CSys, &pages4);
     assert_eq!(heap4.stats(&CSys, &pages4).in_use, 0);
 }
+
+#[test]
+fn large_alloc_and_remap_reject_flag_bit_lengths() {
+    // Clauses: s3_1_c_1, s3_1_c_7, s3_1_f_1 (large-block length-word SECURE/CACHED flag-bit bound).
+    let heap = Heap::new();
+    let pages = FakePages::new();
+    let a = niji_rt::cap::Alloc::assume();
+    let big = 1usize << 62;
+
+    assert!(heap.alloc_secure(a, &CSys, &pages, big, ALIGN).is_none(), "alloc_secure >= 1<<62 must fail");
+    assert_eq!(*pages.calls.borrow(), 0, "alloc_secure rejected before calling Pages::map");
+
+    // Initialize the thread cache and map one live large block, then verify every flag-bit
+    // alloc/remap request is rejected with zero additional Pages::map/remap calls.
+    let blk = heap.alloc(a, &CSys, &pages, 2 * MAX_SMALL, ALIGN).unwrap();
+    let calls_before = *pages.calls.borrow();
+    assert!(heap.alloc(a, &CSys, &pages, big, ALIGN).is_none(), "alloc >= 1<<62 must fail");
+    assert!(heap.alloc(a, &CSys, &pages, big - PAGE + 1, ALIGN).is_none(), "page-rounded len == 1<<62 must fail");
+    assert!(heap.alloc_secure(a, &CSys, &pages, big, ALIGN).is_none(), "alloc_secure >= 1<<62 must fail");
+    let mut copied = false;
+    let res = heap.resize(a, &CSys, &pages, blk.addr, big, |_, _, _| copied = true);
+    assert_eq!(res, Ok(None), "remap/resize to >= 1<<62 must fail cleanly");
+    assert!(!copied, "nothing copied on rejected resize");
+    assert_eq!(*pages.calls.borrow(), calls_before, "flag-bit lengths rejected before Pages::map/remap");
+    assert_eq!(heap.usable(&CSys, &pages, blk.addr), Ok(blk.usable), "original block stays intact");
+
+    heap.free(&CSys, &pages, blk.addr).unwrap();
+    heap.trim(&CSys, &pages);
+    assert_eq!(heap.stats(&CSys, &pages).large_mapped, 0);
+}

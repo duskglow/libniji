@@ -145,11 +145,14 @@ pub(super) fn gen_len_with(g: usize, c0: usize, c1: usize) -> usize {
 /// Length-word flag: the large block sits in a thread's cache (D-3.13).
 pub(super) const CACHED: u64 = 1 << 63;
 /// Length-word flag: the large block is secure (D-X.11): wiped and unmapped when released,
-/// never cached or remapped. Lengths stay below `2^47`, so the bit is free.
+/// never cached or remapped.
 pub(super) const SECURE: u64 = 1 << 62;
+/// Length-word flag bits reserved on large-block entries: [`Heap::map_large`] and
+/// [`Heap::remap_large`] reject lengths with any of these bits set so lengths never alias flags.
+pub(super) const LARGE_FLAGS: u64 = CACHED | SECURE;
 /// The length in a length word.
 pub(super) fn len_of(lw: u64) -> usize {
-    uz(lw & !(CACHED | SECURE))
+    uz(lw & !LARGE_FLAGS)
 }
 pub(super) const LINK_MASK: u64 = (1 << 31) - 1;
 pub(super) const LISTED: u64 = 1 << 63;

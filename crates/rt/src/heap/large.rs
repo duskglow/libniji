@@ -85,12 +85,15 @@ impl Heap {
         self.map_large(m, sys, pages, len, align, shard, 0)
     }
 
-    /// A new mapping of `len` bytes (a multiple of [`PAGE`]) at `align` for a large block of
-    /// `shard`, recorded in the large table with the length-word `flags`.
+    /// A new mapping of `len` bytes (a multiple of [`PAGE`], with [`LARGE_FLAGS`] bits clear) at
+    /// `align` for a large block of `shard`, recorded in the large table with length-word `flags`.
     #[allow(clippy::too_many_arguments)] // the mode is zero-sized: nothing is passed for it
     pub(super) fn map_large<M: Mode, S: Sys, P: Pages>(
         &self, m: M, sys: &S, pages: &P, len: usize, align: usize, shard: usize, flags: u64,
     ) -> Option<Block> {
+        if w64(len) & LARGE_FLAGS != 0 {
+            return None;
+        }
         let addr = pages.map(len, align.max(PAGE), self.node_for(shard))?;
         if flags & SECURE != 0 {
             pages.exclude_from_dumps(addr, len);
@@ -412,6 +415,9 @@ impl Heap {
     pub(super) fn remap_large<M: Mode, S: Sys, P: Pages>(
         &self, m: M, sys: &S, pages: &P, addr: usize, len: usize, new_len: usize,
     ) -> Option<Block> {
+        if w64(new_len) & LARGE_FLAGS != 0 {
+            return None;
+        }
         let _g = self.large.lock(m, sys);
         // Reserve a generation with a free slot before remapping so insertion cannot fail after
         // the kernel moves the mapping.
@@ -421,7 +427,11 @@ impl Heap {
             t[2 * i].store(TOMBSTONE, Release);
         }
         let t = self.large_gen(pages, g);
-        if let Some(j) = Self::large_slot(t, nb, true) {
+        // `large_insert_gen` guarantees `g` is below 3/4 load (at least 1/4 empty slots) while
+        // `_g` stays held, so re-insertion of `nb` must find a slot.
+        let slot = Self::large_slot(t, nb, true);
+        debug_assert!(slot.is_some(), "pre-reserved large-table generation had no free slot");
+        if let Some(j) = slot {
             if t[2 * j].load(Relaxed) == 0 {
                 m.add(&self.large_used[g], 1, Relaxed);
             }

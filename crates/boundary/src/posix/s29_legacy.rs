@@ -501,13 +501,15 @@ fn xdr_bytes_impl(al: Alloc<'_>, x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut
 }
 
 crate::internal_entry! {
-/// `xdr_bytes`: a length word (checked against `maxsize` after it went through the stream), then
-/// opaque data; decode allocates when `*cpp` is NULL; free releases it.
+/// `xdr_bytes`: length word (checked against `maxsize`), then opaque data. Decode writes into
+/// pre-set `*cpp` without allocating (allocating only when NULL); `XDR_FREE` frees `*cpp`, so
+/// per the SunRPC/XDR contract callers must only pass XDR-allocated pointers to `xdr_free`.
 pub extern "C" fn niji_compat_xdr_bytes(x: *mut Xdr, cpp: *mut *mut c_char, sizep: *mut c_uint, maxsize: c_uint) -> c_int {
     xdr_bytes_impl(heap::grant(), x, cpp, sizep, maxsize)
 }}
 
-/// The decode target: the caller's buffer, or `n` new bytes stored in `*cpp`.
+/// The decode target: pre-set `*cpp` (used in place without allocating), or `n` freshly
+/// allocated bytes stored into `*cpp` when it was NULL (SunRPC/XDR contract).
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn target(al: Alloc<'_>, cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> Option<*mut c_char> {
@@ -526,7 +528,8 @@ fn target(al: Alloc<'_>, cpp: *mut *mut c_char, sp: *mut c_char, n: c_uint) -> O
     Some(fresh)
 }
 
-/// The free direction: releases `*cpp` (when set) and clears it.
+/// The `XDR_FREE` direction: frees `*cpp` when non-NULL and clears it. Per the SunRPC/XDR
+/// ownership contract, callers must only pass XDR-allocated pointers to `xdr_free`.
 // UNSAFE(slice): the stream, its buffer and the objects are C pointers (§29.1).
 #[allow(unsafe_code)]
 fn release(cpp: *mut *mut c_char, sp: *mut c_char) -> c_int {
