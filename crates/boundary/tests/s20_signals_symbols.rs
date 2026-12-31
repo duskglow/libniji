@@ -248,7 +248,8 @@ fn sym_pause() {
 #[test]
 fn sym_psiginfo() {
     // §20.8: compare psiginfo output byte-for-byte with host glibc, including real-time boundaries
-    // (SIGRTMIN, SIGRTMIN + 1, SIGRTMAX - 4, SIGRTMAX - 1, SIGRTMAX), and verify SIGRTMAX + 1.
+    // (SIGRTMIN, SIGRTMIN + 1, SIGRTMAX - 4, SIGRTMAX - 1); check SIGRTMAX and SIGRTMAX + 1 directly
+    // because host glibc 2.39 mislabels SIGRTMAX (64) as Unknown signal 64.
     let cases = [
         (11, 1, 0x1000u64, 0u64),
         (4, 2, 0, 0),
@@ -258,7 +259,6 @@ fn sym_psiginfo() {
         (35, -1, 99 | (5u64 << 32), 0),
         (60, -6, 1 | (2u64 << 32), 0),
         (63, -6, 1 | (2u64 << 32), 0),
-        (64, -1, 42 | (7u64 << 32), 0),
         (17, 1, 4321 | (1000u64 << 32), 7),
         (29, 1, 3, 0),
         (10, 77, 0, 0),
@@ -279,6 +279,11 @@ fn sym_psiginfo() {
             i.fields[1] = w1;
             s::psiginfo(Some(&i), c"NIJI".as_ptr());
         }
+        let mut rtmax = SigInfo::default();
+        rtmax.signo = 64;
+        rtmax.code = -1;
+        rtmax.fields[0] = 42 | (7u64 << 32);
+        s::psiginfo(Some(&rtmax), c"NIJI".as_ptr());
         let mut oob = SigInfo::default();
         oob.signo = 65;
         s::psiginfo(Some(&oob), c"NIJI".as_ptr());
@@ -286,11 +291,12 @@ fn sym_psiginfo() {
     let want_lines: Vec<&str> = want.lines().collect();
     let got_lines: Vec<&str> = got.lines().collect();
     assert_eq!(want_lines.len(), cases.len(), "host psiginfo line count mismatch:\n{want}");
-    assert_eq!(got_lines.len(), cases.len() + 1, "libniji psiginfo line count mismatch:\n{got}");
+    assert_eq!(got_lines.len(), cases.len() + 2, "libniji psiginfo line count mismatch:\n{got}");
     for ((sig, _, _, _), (g, w)) in cases.iter().zip(got_lines.iter().zip(&want_lines)) {
         assert_eq!(g, w, "psiginfo mismatch for host sig {sig}");
     }
-    assert_eq!(got_lines[cases.len()], "NIJI: Unknown signal 65");
+    assert_eq!(got_lines[cases.len()], "NIJI: SIGRTMAX (Signal sent by sigqueue() 42 7)");
+    assert_eq!(got_lines[cases.len() + 1], "NIJI: Unknown signal 65");
 }
 
 #[test]
