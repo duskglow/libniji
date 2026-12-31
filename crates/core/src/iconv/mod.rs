@@ -1439,10 +1439,11 @@ mod tests {
         let over65_b = [u32::from(b'b'); 65];
         let over65_c = [u32::from(b'c'); 65];
         let ok = [u32::from(b'o'), u32::from(b'k')];
+        // Use PUA code points guaranteed absent from both ASCII and JIS X 0208.
         let entries: &[(u32, &[&[u32]])] = &[
-            (0x2603, &[&fit64[..]]),
-            (0x2604, &[&over65_b[..], &ok[..]]),
-            (0x2605, &[&over65_c[..]]),
+            (0xE001, &[&fit64[..]]),
+            (0xE002, &[&over65_b[..], &ok[..]]),
+            (0xE003, &[&over65_c[..]]),
         ];
         let loc_q = synthetic_translit_locale(entries, &[u32::from(b'?')]);
         let loc_none = synthetic_translit_locale(entries, &[]);
@@ -1451,26 +1452,26 @@ mod tests {
             let mut conv = Conv { from: Codec::Utf8, to, translit: true, ignore: false, state: State::default() };
             let mut out = [0u8; 128];
 
-            let o = conv.convert("\u{2603}".as_bytes(), &mut out, &loc_q);
+            let o = conv.convert("\u{E001}".as_bytes(), &mut out, &loc_q);
             assert_eq!(o.result, Ok(1), "{to:?}: 64-byte replacement fits");
             assert_eq!(&out[..o.written], &[b'a'; 64]);
 
             conv.reset();
-            let o = conv.convert("\u{2604}".as_bytes(), &mut out, &loc_q);
+            let o = conv.convert("\u{E002}".as_bytes(), &mut out, &loc_q);
             assert_eq!(o.result, Ok(1), "{to:?}: 65-byte alternative falls through to next");
             assert_eq!(&out[..o.written], b"ok");
 
             conv.reset();
-            let o = conv.convert("\u{2605}".as_bytes(), &mut out, &loc_q);
+            let o = conv.convert("\u{E003}".as_bytes(), &mut out, &loc_q);
             assert_eq!(o.result, Ok(1), "{to:?}: 65-byte sole alternative falls back to default_missing");
             assert_eq!(&out[..o.written], b"?");
 
             conv.reset();
-            let o = conv.convert("\u{2605}".as_bytes(), &mut out, &loc_none);
+            let o = conv.convert("\u{E003}".as_bytes(), &mut out, &loc_none);
             assert_eq!(o.result, Err(Errno::EILSEQ), "{to:?}: empty default_missing yields EILSEQ");
 
             let mut ign = Conv { from: Codec::Utf8, to, translit: true, ignore: true, state: State::default() };
-            let o = ign.convert("\u{2605}".as_bytes(), &mut out, &loc_none);
+            let o = ign.convert("\u{E003}".as_bytes(), &mut out, &loc_none);
             assert_eq!(
                 (o.result, o.read, o.written),
                 (Err(Errno::EILSEQ), 3, 0),
