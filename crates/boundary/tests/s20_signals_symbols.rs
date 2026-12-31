@@ -247,7 +247,24 @@ fn sym_pause() {
 
 #[test]
 fn sym_psiginfo() {
-    let cases = [(11, 1, 0x1000u64, 0u64), (4, 2, 0, 0), (8, 6, 0x10, 0), (10, 0, (1234u64) | (1000u64 << 32), 0), (34, -1, 99 | (5u64 << 32), 0), (60, -6, 1 | (2u64 << 32), 0), (17, 1, 4321 | (1000u64 << 32), 7), (29, 1, 3, 0), (10, 77, 0, 0), (2, -60, 0, 0)];
+    // §20.8: compare psiginfo output byte-for-byte with host glibc, including real-time boundaries
+    // (SIGRTMIN, SIGRTMIN + 1, SIGRTMAX - 4, SIGRTMAX - 1, SIGRTMAX, SIGRTMAX + 1).
+    let cases = [
+        (11, 1, 0x1000u64, 0u64),
+        (4, 2, 0, 0),
+        (8, 6, 0x10, 0),
+        (10, 0, (1234u64) | (1000u64 << 32), 0),
+        (34, -1, 99 | (5u64 << 32), 0),
+        (35, -1, 99 | (5u64 << 32), 0),
+        (60, -6, 1 | (2u64 << 32), 0),
+        (63, -6, 1 | (2u64 << 32), 0),
+        (64, -1, 42 | (7u64 << 32), 0),
+        (65, 0, 42 | (7u64 << 32), 0),
+        (17, 1, 4321 | (1000u64 << 32), 7),
+        (29, 1, 3, 0),
+        (10, 77, 0, 0),
+        (2, -60, 0, 0),
+    ];
     let mut calls = String::new();
     for (sig, code, w0, w1) in cases {
         calls += &format!("memset(&i, 0, sizeof i); i.si_signo = {sig}; i.si_code = {code}; ((unsigned long *)&i)[2] = {w0}UL; ((unsigned long *)&i)[3] = {w1}UL; psiginfo(&i, \"NIJI\");\n");

@@ -703,7 +703,7 @@ pub fn psiginfo(info: &SigInfo, prefix: Option<&[u8]>, mut out: impl FnMut(&[u8]
     let sig = info.signo;
     let (lo, hi) = (current_rtmin(), current_rtmax());
     let desc = sigdescr(sig);
-    if desc.is_none() && !(lo..hi).contains(&sig) {
+    if desc.is_none() && !(lo..=hi).contains(&sig) {
         out(b"Unknown signal ");
         decimal(&mut out, i64::from(sig));
         out(b"\n");
@@ -822,5 +822,51 @@ mod pool_tests {
             assert_eq!((code_text(sig, 0), code_text(sig, n + 1), code_text(sig, -1)), (None, None, None), "{sig}");
         }
         assert_eq!((code_text(1, 1), code_text(8, 6)), (None, Some(&b"Floating-poing inexact result"[..])));
+    }
+
+    // §20.8 psiginfo: real-time boundaries (SIGRTMIN, SIGRTMIN + 1, SIGRTMAX - 1, SIGRTMAX) and neighbors.
+    #[test]
+    fn psiginfo_realtime_boundaries() {
+        let render = |sig: i32, code: i32, pid: u64, uid: u64| {
+            let mut info = SigInfo::default();
+            info.signo = sig;
+            info.code = code;
+            info.fields[0] = pid | (uid << 32);
+            let mut out = Vec::new();
+            psiginfo(&info, Some(b"p"), |b| out.extend_from_slice(b));
+            String::from_utf8(out).unwrap_or_default()
+        };
+        let (lo, hi) = (current_rtmin(), current_rtmax());
+        assert_eq!((lo, hi), (SIGRTMIN, SIGRTMAX));
+        assert_eq!(
+            render(lo.saturating_sub(1), 0, 10, 20),
+            format!("p: Unknown signal {}\n", lo.saturating_sub(1)),
+            "SIGRTMIN-1 must format Unknown signal"
+        );
+        assert_eq!(
+            render(lo, -1, 99, 5),
+            "p: SIGRTMIN (Signal sent by sigqueue() 99 5)\n",
+            "SIGRTMIN must format bare SIGRTMIN"
+        );
+        assert_eq!(
+            render(lo.saturating_add(1), -1, 99, 5),
+            "p: SIGRTMIN+1 (Signal sent by sigqueue() 99 5)\n",
+            "SIGRTMIN+1 must format relative to SIGRTMIN"
+        );
+        assert_eq!(
+            render(hi.saturating_sub(1), -6, 1, 2),
+            "p: SIGRTMAX-1 (Signal sent by tkill() 1 2)\n",
+            "SIGRTMAX-1 must format relative to SIGRTMAX"
+        );
+        assert_eq!(
+            render(hi, -1, 42, 7),
+            "p: SIGRTMAX (Signal sent by sigqueue() 42 7)\n",
+            "SIGRTMAX must format bare SIGRTMAX"
+        );
+        assert_eq!(
+            render(hi.saturating_add(1), 0, 42, 7),
+            format!("p: Unknown signal {}\n", hi.saturating_add(1)),
+            "SIGRTMAX+1 must format Unknown signal"
+        );
     }
 }
