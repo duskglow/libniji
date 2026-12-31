@@ -930,7 +930,8 @@ fn last_holdouts_fma_and_onepass_match_accurate_flags_and_signgam() {
             assert_eq!(m::exp10(x).to_bits(), w.to_bits(), "exp10({x:e}) fma={fma}");
         }
         for i in 0..32u32 {
-            let x = 1.006_55 + f64::from(i) * 0.137_123_456_789;
+            // Sweep inside bin 76 (th == 0) where Fast2Sum's vl carries up to 0.5 ulp(sh).
+            let x = 1.006_55 + f64::from(i) * 0.000_017;
             let (w, _) = niji_math::real::Real::log2(x, Rounding::Nearest);
             assert_eq!(m::log2(x).to_bits(), w.to_bits(), "log2({x:e}) fma={fma}");
         }
