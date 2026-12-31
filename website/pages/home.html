@@ -15,9 +15,9 @@
 <section class="status-note" aria-labelledby="status">
 <h2 id="status">Before you start: this is a preview</h2>
 <p>libniji is published as <strong>pre-release snapshots</strong> (latest:
-<a href="docs/RELEASE-NOTES.html"><code>snapshot-2026-12-31.1</code></a>, seventy-ninth pre-release). It is a work in
-progress: please don't use it in production. It has not had a security audit yet, and its interfaces, behaviour and
-build can change between snapshots without notice. Where libniji deliberately behaves differently from glibc, the
+<a href="docs/RELEASE-NOTES.html"><code>snapshot-2026-12-31.2</code></a>, eightieth pre-release). It is a work in
+progress: please don't use it in production. It has not had a formal security audit yet, and its interfaces, behaviour
+and build can change between snapshots without notice. Where libniji deliberately behaves differently from glibc, the
 difference and the reason are listed in <a href="docs/differences-from-glibc.html">Differences from glibc</a>; what
 doesn't work yet is in the known limitations of the <a href="docs/RELEASE-NOTES.html">release notes</a>.</p>
 </section>
@@ -45,11 +45,13 @@ they are: that compatibility is the floor every change is held to.</li>
 44.8% of total binaries, 96.9% of compiled sources unpatched)</strong>, including KDE Plasma 6.3, GNOME 48, Xfce 4.20,
 LibreOffice, Firefox, Thunderbird, and self-hosted GHC/Haskell/Pandoc.</li>
 <li><strong>Speed and memory footprint you can check.</strong> libniji is measured against glibc with deterministic
-counters (instructions, page faults, system calls) on every change. As of <code>snapshot-2026-12-31.1</code>,
-Skylake-SP <code>cbench_libm</code> with leaf FMA tail-call dispatch leaves <strong>zero <code>f64</code> elementary
-functions &gt;2.0× glibc</strong> (<code>exp</code> 0.964×, <code>log10</code> 0.975×, <code>atan2</code> 0.935×,
-<code>hypotf</code> 0.928×, <code>cos</code> 1.046×, <code>sin</code> 1.123×, <code>asin</code> 1.742×,
-<code>acos</code> 1.858×, complex/Bessel 1.11×–1.44×), Zen 1 non-<code>libm</code> benchmarks exceed
+counters (instructions, page faults, system calls) on every change. As of <code>snapshot-2026-12-31.2</code>,
+Skylake-SP <code>cbench_libm</code> with leaf FMA tail-call dispatch and MXCSR-free one-pass <code>f32</code> kernels
+leaves <strong>zero <code>f32</code>/<code>f64</code> functions &gt;2.0× glibc</strong> (<code>erff</code> 0.491×,
+<code>log1pf</code> 0.505×, <code>erfcf</code> 0.533×, <code>lgammaf</code> 0.601×, <code>hypotf</code> 0.928×,
+<code>atan2</code> 0.935×, <code>exp</code> 0.964×, <code>log10</code> 0.975×, <code>cos</code> 1.046×,
+<code>sin</code> 1.123×, <code>lgamma</code> 1.197×, <code>asin</code> 1.742×, <code>acos</code> 1.858×,
+complex/Bessel 1.11×–1.44×), Zen 1 non-<code>libm</code> benchmarks exceed
 <strong>93% parity</strong> (0 <code>INSTR-REGRESS</code> across 159 gated rows, allocator at parity,
 <code>strptime</code> 2× faster than glibc, <code>towctrans_toupper_utf8</code> 0.796×), x87 <code>long double</code>
 special and complex kernels are 27×–71× faster than earlier software paths, all <code>_Float128</code> elementary and
@@ -67,7 +69,7 @@ modern tools and a memory-safe language for most of the code?</li>
 Bug reports go to its <a href="https://github.com/duskglow/libniji/issues" rel="noopener">issue tracker</a>; security
 problems go to the private channel described in the <a href="SECURITY.html">security policy</a>.</li>
 <li><strong>Snapshot releases</strong>, with Debian packages for Debian 13 (trixie) and Devuan 6 (excalibur) on amd64
-(through <code>snapshot-2026-12-31.1</code>, the seventy-ninth pre-release), are on the
+(through <code>snapshot-2026-12-31.2</code>, the eightieth pre-release), are on the
 <a href="https://github.com/duskglow/libniji/releases" rel="noopener">releases page</a>. What changed in each snapshot is
 in the <a href="docs/RELEASE-NOTES.html">release notes</a>.</li>
 <li><strong>Yohane Linux</strong> is a distribution that uses libniji as its system C library, built from the same tree

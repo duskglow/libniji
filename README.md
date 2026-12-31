@@ -37,16 +37,19 @@ here should be used in production. In particular:
 * **It is under active development.** Interfaces, behaviour, file layout and the build change
   without notice, and there are no release branches or compatibility promises between commits.
 
-What changed in the latest pre-release (2026-12-31, tagged `snapshot-2026-12-31.1`, `main` at `881ee7f091b4`, the
-seventy-ninth pre-release) is in [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). In short: package-build header fixes
-(`#58`–`#59`, C++17+ `__USE_ISOC11`, `#62`–`#66` including standalone `<bits/types/struct_iovec.h>` and `__FDS_BITS`),
-a built-in `SHIFT_JIS` `iconv` codec matching all 30,770 lines of glibc 2.39 `iconv_codespace` with 0 added `.rodata`
-bytes, an enforced code-health ratchet (`D-X.233`, `validation/code-health-accepted.tsv` burned down 344 → 1,
-`LIBRARY huge_files` 0), leaf FMA tail-call dispatch across all 32 FMA-dispatched `libm` entries with 0 `D-10.68`
-partial-write findings on both `rustc 1.99.1` and MSRV `1.95.0` (leaving zero `f64` elementary functions >2.0× glibc on
-Skylake-SP, with `exp`, `log10`, `atan2`, `hypotf`, and `towctrans_toupper_utf8` all beating glibc 2.39), alongside
-full lazy PLT + `XSAVE`/`XRSTOR` dynamic linking, verified density-based THP desktop memory footprint (`#42`), >93%
-Zen 1 non-`libm` parity with 0 `INSTR-REGRESS`, and all `_Float128` functions beating glibc 2.39 by 2.1×–13.5×.
+What changed in the latest pre-release (2026-12-31, tagged `snapshot-2026-12-31.2`, `main` at `744dcaf4c0b3`, the
+eightieth pre-release) is in [docs/RELEASE-NOTES.md](docs/RELEASE-NOTES.md). In short: full resolution of two
+independent security/correctness audits across the dynamic loader (refusing empty search-list CWD expansion, Variant I
+and dynamic TLS alignment remainders, `ldconfig` `O_EXCL`), threads and `pthread` synchronization (atomic thread-list
+`join`/`detach`, `pthread_cond_destroy` draining, condvar rollback clamp, `SeqCst` semaphores, barrier bounds), heap
+concurrency, `nscache`, DNS compression-hop caps, numeric `strfrom*` precision/fenv gating, signals, and charmaps;
+closing the last `f32`/`f64` `libm` holdouts (`erff` **0.491×**, `log1pf` **0.505×**, `erfcf` **0.533×**, `lgammaf`
+**0.601×**, `lgamma` **1.197×** on Skylake-SP — **zero `f32`/`f64` functions >2.0× glibc remain**); alongside earlier
+package-build header fixes (`#58`–`#66`), built-in `SHIFT_JIS` `iconv`, an enforced code-health ratchet
+(`LIBRARY huge_files` **0**, `validation/code-health-accepted.tsv` **1 row**), leaf FMA tail-call dispatch with 0
+`D-10.68` partial-write findings on both `rustc 1.99.1` and MSRV `1.95.0`, verified density-based THP desktop memory
+footprint (`#42`), >93% Zen 1 non-`libm` parity with 0 `INSTR-REGRESS`, and all `_Float128` functions beating
+glibc 2.39 by 2.1×–13.5×.
 
 Its full development history is kept in a separate historical repository; references of the
 form `liella-historic:<path>` point into it.
@@ -58,7 +61,7 @@ form `liella-historic:<path>` point into it.
 | Phase 15, legacy tier and binary-compatibility acceptance | **Not done.** Running unmodified glibc-linked binaries is the project's aim and has not been demonstrated. | [plan phase 15](plan/06-phases/18-phase-15-legacy-tier-and.md) |
 | Security pass | Planned after phase 15. The library has not had a security audit. | [plan](plan/06-phases/19-security-pass-after-phase-15.md) |
 | Rust `std` programs | **Run under libniji when built with the host toolchain.** Started by libniji's loader on libniji's `libc.so.6`, they run threads, unwind and catch panics, fork, re-execute themselves, do file and environment I/O and exit (the gate's native pass runs every Rust test binary this way; `crates/boundary/tests/std_smoke.rs`). They need the GCC unwinder `libgcc_s.so.1`, which libniji does not ship. Linking a `std` program against libniji itself has not been tried; libniji's own Rust programs are `#![no_std]`. | [docs/toolchain.md section 8](docs/toolchain.md) |
-| Performance | Measured against glibc with a micro-benchmark suite (parity per row is the target) and a workload set of real programs. As of `snapshot-2026-12-31.1`: on Skylake-SP `cbench_libm`, leaf FMA tail-call dispatch across all 32 FMA-dispatched entries (0 `D-10.68` partial-write findings on `rustc 1.99.1` and MSRV `1.95.0`) leaves **zero `f64` elementary functions >2.0× glibc** (`exp` **0.964×**, `log10` **0.975×**, `atan2` **0.935×**, `hypotf` **0.928×**, `cos` **1.046×**, `sin` **1.123×**, `atan` **1.244×**, `powf` **1.289×**, `exp2` **1.551×**, `log2` **1.674×**, `asin` **1.742×**, `acos` **1.858×**; complex/Bessel `yn` **1.110×**, `cpow` **1.218×**, `cexp` **1.234×**, `csqrt` **1.285×**, `jn` **1.442×**); on Zen 1 (AVX2/FMA), **>93%** of non-`libm` rows are at parity or faster (median ~0.83× cycles, 0 `INSTR-REGRESS` across 159 gated rows, `towctrans_toupper_utf8` **0.796×**), `malloc_free_16..1024` is at **1.00×** cycles (`0.80–0.82×` instructions, 0/17 `cbench_malloc` rows >1.20×), `strptime_iso` is **0.508×** (2.0× faster than glibc), `long double` special/complex kernels improved 27×–71× (zero non-`_Float128` rows >7× glibc), and all 24 `_Float128` elementary and special functions beat glibc 2.39 by **2.1×–13.5×** in safe `no_std` Rust. Density-based THP heap footprint is verified on a live Xfce 4.20 desktop (`#42` closed). Merge decisions use deterministic counters (instructions, page faults, system calls), never wall time alone. | [benchmarks/progress.md](benchmarks/progress.md), [docs/benchmarks.md](docs/benchmarks.md), [validation/README.md](validation/README.md) (workload gate) |
+| Performance | Measured against glibc with a micro-benchmark suite (parity per row is the target) and a workload set of real programs. As of `snapshot-2026-12-31.2`: on Skylake-SP `cbench_libm`, leaf FMA tail-call dispatch and MXCSR-free one-pass `f32`/in-place `lgamma` kernels (0 `D-10.68` partial-write findings on `rustc 1.99.1` and MSRV `1.95.0`) leave **zero `f32`/`f64` functions >2.0× glibc** (`erff` **0.491×**, `log1pf` **0.505×**, `erfcf` **0.533×**, `lgammaf` **0.601×**, `hypotf` **0.928×**, `atan2` **0.935×**, `exp` **0.964×**, `log10` **0.975×**, `cos` **1.046×**, `exp10f` **1.058×**, `sin` **1.123×**, `lgamma` **1.197×**, `atan` **1.244×**, `powf` **1.289×**, `expf` **1.313×**, `exp2f` **1.346×**, `exp2` **1.551×**, `sincosf` **1.632×**, `log2` **1.674×**, `asin` **1.742×**, `acos` **1.858×**; complex/Bessel `yn` **1.110×**, `cpow` **1.218×**, `cexp` **1.234×**, `csqrt` **1.285×**, `jn` **1.442×**); on Zen 1 (AVX2/FMA), **>93%** of non-`libm` rows are at parity or faster (median ~0.83× cycles, 0 `INSTR-REGRESS` across 159 gated rows, `towctrans_toupper_utf8` **0.796×**), `malloc_free_16..1024` is at **1.00×** cycles (`0.80–0.82×` instructions, 0/17 `cbench_malloc` rows >1.20×), `strptime_iso` is **0.508×** (2.0× faster than glibc), `long double` special/complex kernels improved 27×–71× (zero non-`_Float128` rows >7× glibc), and all 24 `_Float128` elementary and special functions beat glibc 2.39 by **2.1×–13.5×** in safe `no_std` Rust. Density-based THP heap footprint is verified on a live Xfce 4.20 desktop (`#42` closed). Merge decisions use deterministic counters (instructions, page faults, system calls), never wall time alone. | [benchmarks/progress.md](benchmarks/progress.md), [docs/benchmarks.md](docs/benchmarks.md), [validation/README.md](validation/README.md) (workload gate) |
 | Platforms | Linux x86-64 only. Building on Windows is not supported (use WSL or Linux). | [docs/toolchain.md](docs/toolchain.md) |
 
 For exact numbers, run `cargo xtask status` (specified versus implemented tests) and

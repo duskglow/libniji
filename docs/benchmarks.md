@@ -1,18 +1,18 @@
 # Benchmarks: libniji against glibc 2.39
 
 This page says where libniji is faster than glibc, where it is slower, how that changed through December 2026
-(`snapshot-2026-12-31.1`), and how to re-measure. Numbers come from the runs named below, on the CPU microarchitecture
+(`snapshot-2026-12-31.2`), and how to re-measure. Numbers come from the runs named below, on the CPU microarchitecture
 and commit named there. Nothing here is a claim about whole programs: see
 [What the numbers do not show](#what-the-numbers-do-not-show).
 
-## December 2026 Update (Zen 1 & Skylake-SP AVX2/FMA, through `snapshot-2026-12-31.1`)
+## December 2026 Update (Zen 1 & Skylake-SP AVX2/FMA, through `snapshot-2026-12-31.2`)
 
 Between `2026-12-25` (`10cec77c5`, the Zen 1 baseline audit across 603 compared rows) and `2026-12-31`
-(`snapshot-2026-12-31.1`, commit `881ee7f091b4`), performance-parity waves ran on a quiet Zen 1 (AVX2/FMA) host and a
+(`snapshot-2026-12-31.2`, commit `744dcaf4c0b3`), performance-parity waves ran on a quiet Zen 1 (AVX2/FMA) host and a
 Skylake-SP (AVX2/FMA) host with fat-LTO release products (`cargo xtask bench --counters-only`, `COUNT-SPREAD ok` across
 all 159 gated rows) alongside Skylake-SP `memset` and start-up counter checks and a live Xfce 4.20 desktop memory audit:
 
-- **Core `f64`/`f32` `libm`, Bessel, and complex parity (`snapshot-2026-12-29.2` through `snapshot-2026-12-31.1`,
+- **Core `f64`/`f32` `libm`, Bessel, and complex parity (`snapshot-2026-12-29.2` through `snapshot-2026-12-31.2`,
   Skylake-SP):**
   - `snapshot-2026-12-29.2` (`cb0dba74`) accelerated the remaining core Bessel and complex holdouts (`ynf` **0.48×**,
     `jnf` **0.58×**, `cpowf` **1.15×**, `yn` **1.33×**, `cexp` **1.56×**, `cpow` **1.57×**, `csqrt` **1.63×**, `jn`
@@ -32,6 +32,14 @@ all 159 gated rows) alongside Skylake-SP `memset` and start-up counter checks an
       **0.731×** (Zen 1).
     - Complex and Bessel on Skylake-SP: `yn` **1.110×**, `cpow` **1.218×**, `cexp` **1.234×**, `csqrt` **1.285×**,
       `jn` **1.442×**.
+  - `snapshot-2026-12-31.2` (`744dcaf4`) closed the remaining `f32`/`f64` special and elementary holdouts via leaf
+    MXCSR-free one-pass `f32` kernels (`expf`/`exp2f`/`exp10f`/`log1pf`/`sincosf`/`erff`/`erfcf`) and leaf in-place
+    `lgammaf`/`lgamma` (0 `D-10.68` findings under `rustc 1.99.1` and MSRV `1.95.0`), leaving **zero `f32`/`f64`
+    functions `>2.0×` glibc** on Skylake-SP `cbench_libm`:
+    - `erff` **1.727× → 0.491×**, `log1pf` **1.856× → 0.505×**, `erfcf` **1.860× → 0.533×**, `lgammaf` **2.392× →
+      0.601×**, `lgamma` **1.969× → 1.197×**.
+    - Also `tanf` **0.423×**, `ynf` **0.478×**, `tgammaf` **0.515×**, `exp10f` **1.058×**, `expf` **1.313×**,
+      `exp2f` **1.346×**, `sincosf` **1.632×**.
   - Directed-rounding `f64` improvements (Zen 1): `pow` **8.36× → 1.56×**, `cos_upward` **2.79× → 1.21×**,
     `sin_upward` **2.96× → 1.35×**, `exp_tiny` **3.44× → 1.44×**.
 - **Non-`libm` parity (Zen 1):** jumped from **82.8%** (median 0.92× cycles across 408 rows at `10cec77c5`) to **>93%**
@@ -71,10 +79,10 @@ all 159 gated rows) alongside Skylake-SP `memset` and start-up counter checks an
   verified on a live Xfce 4.20 desktop (`14.6 MiB` boot idle `AnonPages`, `101.2 MiB` `Private_Dirty` across the full
   desktop, and `0.0 MiB` `AnonHugePages` in 8 of 10 desktop processes).
 
-| Area (vs. glibc 2.39) | Earlier baseline | `snapshot-2026-12-31.1` | Notes |
+| Area (vs. glibc 2.39) | Earlier baseline | `snapshot-2026-12-31.2` | Notes |
 |---|---:|---:|---|
 | Core `f64` elementary `libm` (Skylake-SP) | `asin`/`acos` 2.47×/2.25×, `exp2`/`log2` 1.86×/1.92× | **0.935×–1.858×** | **Zero `f64` elementary >2.0×** (`exp` 0.964×, `log10` 0.975×, `atan2` 0.935×, `cos` 1.046×, `sin` 1.123×, `asin` 1.742×, `acos` 1.858×) |
-| Core `f32` `hypotf` / `powf` (Skylake-SP) | 1.87–2.06× / 1.83× | **0.928×** / **1.289×** | Leaf FMA tail-call + MXCSR-free one-pass; 0 `D-10.68` findings (`1.99.1` & `1.95.0`) |
+| Core `f32`/`f64` special & `f32` holdouts (Skylake-SP) | `lgammaf` 2.39×, `lgamma` 1.97×, `log1pf`/`erfcf` 1.86×, `erff` 1.73× | **0.491×–1.197×** | **Zero `f32`/`f64` functions >2.0×** (`erff` 0.491×, `log1pf` 0.505×, `erfcf` 0.533×, `lgammaf` 0.601×, `lgamma` 1.197×, `hypotf` 0.928×, `exp10f` 1.058×, `powf` 1.289×) |
 | Complex & Bessel `libm` (Skylake-SP) | `yn` 1.33×..`jn` 1.88× (`2026-12-29.2`) | **1.110×–1.442×** | `yn` 1.110×, `cpow` 1.218×, `cexp` 1.234×, `csqrt` 1.285×, `jn` 1.442× (`ynf` 0.48×, `jnf` 0.58×) |
 | Non-`libm` rows at parity (Zen 1, ≤ 1.10× cycles) | 82.8% (median 0.92×) | **>93%** (median ~0.83×) | 0 `INSTR-REGRESS` across 159 gated rows; `towctrans_toupper_utf8` 1.42× → **0.796×** |
 | `malloc_free_16..1024` (Zen 1, cycles / instr) | 1.24–1.27× / 0.82× | **1.00–1.02×** / 0.80–0.82× | 0/17 `cbench_malloc` rows >1.20×; `heap_mix_real` 0.67×, `lifo_batch64` 0.52–0.59× |

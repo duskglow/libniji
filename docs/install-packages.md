@@ -222,7 +222,7 @@ unless the caller set it (`enforce` enforces): a finding is printed as a line st
 `so: WARNING: layout ratchet not enforced` and the build goes on. The gate and CI still enforce them.
 
 What a Debian binary can expect of these packages (see the [release notes](RELEASE-NOTES.md) for the
-per-snapshot history through `snapshot-2026-12-31.1`):
+per-snapshot history through `snapshot-2026-12-31.2`):
 
 - `libm.so.6` and `libc.so.6` export the old `GLIBC_2.2.5` versions that binaries built against older C
   libraries bind (`fmod`, `fmodf`, `exp`, `exp10`, `pow`, `hypot`, `hypotf`, `log`, `log2`,
