@@ -350,14 +350,19 @@ pub fn gcvt_into(d: impl Dest<u8>, x: Float, fmt: Format, ndigit: i32, mode: Rou
 }
 
 /// The conversion of a `strfrom*` format: `%[.precision]` and one of `aAeEfFgG`, nothing else
-/// (spec §8.4).
+/// (spec §8.4). Precision is bounded to `i32::MAX`, matching `printf` and the `int` return type.
 pub fn strfrom_spec(f: &[u8]) -> Option<Spec> {
     let rest = f.strip_prefix(b"%")?;
     let (precision, rest) = match rest.strip_prefix(b".") {
         Some(r) => {
             let n = r.iter().take_while(|b| b.is_ascii_digit()).count();
             let digits = r.get(..n)?;
-            let p = digits.iter().try_fold(0usize, |acc, &d| acc.checked_mul(10)?.checked_add(usize::from(d.wrapping_sub(b'0'))))?;
+            let p = digits.iter().try_fold(0usize, |acc, &d| {
+                acc.checked_mul(10)?.checked_add(usize::from(d.wrapping_sub(b'0')))
+            })?;
+            if i32::try_from(p).is_err() {
+                return None;
+            }
             (Some(p), r.get(n..)?)
         }
         None => (None, rest),

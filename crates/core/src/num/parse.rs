@@ -479,6 +479,39 @@ pub fn parse_float<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, d
 /// ([`product`]) settles it, and only inputs neither can settle take the big-number path.
 #[inline(always)]
 pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> ParsedBits {
+    parse_float_inner(s, true, radix, fmt, mode, dialect)
+        .unwrap_or(ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false })
+}
+
+/// Whether a non-empty parse ending at `used` in `head` is final: `whole` is the full text, or
+/// the parse stopped before the lookahead tail (`8 + radix.len()` units) or on a unit that
+/// starts no continuation, and not at a NaN's `(`.
+#[inline(always)]
+fn token_complete<T: Unit>(head: &[T], whole: bool, radix: &[T], used: usize) -> bool {
+    if whole {
+        return true;
+    }
+    if byte_at(head, used) == b'(' {
+        return false;
+    }
+    let room = used.saturating_add(8).saturating_add(radix.len()) <= head.len();
+    let stopped = || {
+        head.get(used).is_some_and(|&u| {
+            u.as_byte().is_none_or(|b| !b.is_ascii_alphanumeric() && b != b'(') && radix.first() != Some(&u)
+        })
+    };
+    room || stopped()
+}
+
+#[inline(always)]
+fn parse_float_inner<T: Unit>(
+    s: &[T],
+    whole: bool,
+    radix: &[T],
+    fmt: Format,
+    mode: Rounding,
+    dialect: Dialect,
+) -> Option<ParsedBits> {
     // `byte_at` reads 0 past the end and for a unit that is not a byte: neither is a space,
     // sign, digit or exponent marker, so the scans stop there without separate length checks.
     let mut i = 0usize;
@@ -491,9 +524,13 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
     }
     let c = byte_at(s, i);
     if c.is_ascii_digit() && (c != b'0' || byte_at(s, i + 1) | 0x20 != b'x') {
-        return decimal(s, i, neg, radix, fmt, mode);
+        return decimal(s, i, neg, whole, radix, fmt, mode);
     }
-    rare(s, i, neg, radix, fmt, mode, dialect)
+    let p = rare(s, i, neg, radix, fmt, mode, dialect);
+    if p.used == 0 && radix_at(s, i, radix) {
+        return decimal(s, i, neg, whole, radix, fmt, mode);
+    }
+    Some(p)
 }
 
 /// [`parse_float_bits`] from the first units of a text that may go on past them (`whole`: `head`
@@ -506,12 +543,8 @@ pub fn parse_float_bits<T: Unit>(s: &[T], radix: &[T], fmt: Format, mode: Roundi
 #[inline(always)]
 // TIER(num::parse::parse_float_text): head-only float parse avoiding whole-string length scan.
 pub fn parse_float_head<T: Unit>(head: &[T], whole: bool, radix: &[T], fmt: Format, mode: Rounding, dialect: Dialect) -> Option<ParsedBits> {
-    let p = parse_float_bits(head, radix, fmt, mode, dialect);
-    let room = p.used.saturating_add(8).saturating_add(radix.len()) <= head.len();
-    // The parse stopped on a unit in the head that starts no continuation (only a letter, a
-    // digit, `(` or the radix can), so it looked no further.
-    let stopped = || head.get(p.used).is_some_and(|&u| u.as_byte().is_none_or(|b| !b.is_ascii_alphanumeric() && b != b'(') && radix.first() != Some(&u));
-    if whole || (p.used > 0 && (room || stopped()) && byte_at(head, p.used) != b'(') {
+    let p = parse_float_inner(head, whole, radix, fmt, mode, dialect)?;
+    if whole || (p.used > 0 && token_complete(head, false, radix, p.used)) {
         return Some(p);
     }
     // No number: final once the white space and the `8 + radix.len()` units after it are in
@@ -587,9 +620,6 @@ fn rare<T: Unit>(s: &[T], i: usize, neg: bool, radix: &[T], fmt: Format, mode: R
         // "0x" without digits: the "0" is the number.
         return bits_of(result(round(neg, 0, 0, false, fmt, mode), i + 1), fmt);
     }
-    if radix_at(s, i, radix) {
-        return decimal(s, i, neg, radix, fmt, mode);
-    }
     ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false }
 }
 
@@ -615,8 +645,27 @@ fn take_digits<T: Unit>(s: &[T], i: usize, most: usize, w: &mut u64) -> usize {
 /// digit was dropped. The number ends where the grammar ends it: digits with at most one radix
 /// (consumed even with no digit after it), then an exponent only when `e`/`E` is followed by an
 /// optional sign and at least one digit.
+/// Clinger's single-operation IEEE rounding when both significand and power of ten are exact.
 #[inline(always)]
-fn decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, mode: Rounding) -> ParsedBits {
+fn exact_hw_float(w: u64, e10: i64, neg: bool, used: usize, fmt: Format) -> Option<ParsedBits> {
+    let k = e10.unsigned_abs() as usize;
+    if let (true, Some(&p)) = (fmt.prec == Format::F64.prec && w <= 1 << 53, EXACT_POW10.get(k)) {
+        let x = if e10 >= 0 { w as f64 * p } else { w as f64 / p };
+        let x = if neg { -x } else { x };
+        return Some(ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false });
+    }
+    if let (true, Some(&p)) = (fmt.prec == Format::F32.prec && w <= 1 << 24, EXACT_POW10_F32.get(k)) {
+        let x = if e10 >= 0 { w as f32 * p } else { w as f32 / p };
+        let x = if neg { -x } else { x };
+        return Some(ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false });
+    }
+    None
+}
+
+#[inline(always)]
+fn decimal<T: Unit>(
+    s: &[T], start: usize, neg: bool, whole: bool, radix: &[T], fmt: Format, mode: Rounding,
+) -> Option<ParsedBits> {
     let mut i = start;
     let mut w = 0u64;
     let mut e10 = 0i64;
@@ -663,7 +712,7 @@ fn decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, 
         digits += i - frac;
     }
     if digits == 0 {
-        return ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false };
+        return Some(ParsedBits { bits: 0, used: 0, range: FloatRange::Ok, inexact: false });
     }
     let mut used = i;
     if byte_at(s, i) | 0x20 == b'e'
@@ -671,29 +720,23 @@ fn decimal<T: Unit>(s: &[T], start: usize, neg: bool, radix: &[T], fmt: Format, 
             e10 = e10.saturating_add(e);
             used = end;
         }
-    if !truncated && mode == Rounding::Nearest {
-        // Clinger's fast path: both operands exact, so one IEEE operation is correctly rounded
-        // (to nearest; it raises its own inexact).
-        // (Precision identifies the format: 24, 53, 64 and 113 bits.)
-        let k = e10.unsigned_abs() as usize;
-        if let (true, Some(&p)) = (fmt.prec == Format::F64.prec && w <= 1 << 53, EXACT_POW10.get(k)) {
-            let x = if e10 >= 0 { w as f64 * p } else { w as f64 / p };
-            let x = if neg { -x } else { x };
-            return ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false };
-        }
-        if let (true, Some(&p)) = (fmt.prec == Format::F32.prec && w <= 1 << 24, EXACT_POW10_F32.get(k)) {
-            let x = if e10 >= 0 { w as f32 * p } else { w as f32 / p };
-            let x = if neg { -x } else { x };
-            return ParsedBits { bits: u128::from(x.to_bits()), used, range: FloatRange::Ok, inexact: false };
-        }
+    if !token_complete(s, whole, radix, used) {
+        return None;
+    }
+    if !truncated && mode == Rounding::Nearest
+        && let Some(p) = exact_hw_float(w, e10, neg, used, fmt)
+    {
+        return Some(p);
     }
     if w == 0 {
-        return bits_of(result(round(neg, 0, 0, false, fmt, mode), used), fmt);
+        return Some(bits_of(result(round(neg, 0, 0, false, fmt, mode), used), fmt));
     }
     if let Some(r) = product(w, e10, truncated, neg, fmt, mode) {
-        return bits_of(result(r, used), fmt);
+        return Some(bits_of(result(r, used), fmt));
     }
-    bits_of(parse_decimal(s, start, neg, radix, fmt, mode).unwrap_or(ParsedFloat { value: Float { neg, value: Value::Zero }, used: 0, range: FloatRange::Ok, inexact: false }), fmt)
+    let zero = Float { neg, value: Value::Zero };
+    let fallback = ParsedFloat { value: zero, used: 0, range: FloatRange::Ok, inexact: false };
+    Some(bits_of(parse_decimal(s, start, neg, radix, fmt, mode).unwrap_or(fallback), fmt))
 }
 
 /// `w × 10^q` (`w != 0`) correctly rounded to `fmt` in `mode`, or `None` when the product

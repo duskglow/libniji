@@ -54,6 +54,14 @@ impl Sink for Bounded<'_> {
         }
         self.len = self.len.saturating_add(bytes.len());
     }
+
+    fn repeat(&mut self, b: u8, n: usize) {
+        if let Some(room) = self.buf.get_mut(self.len..) {
+            let k = room.len().min(n);
+            room[..k].fill(b);
+        }
+        self.len = self.len.saturating_add(n);
+    }
 }
 
 /// Most significant digits any exact expansion has (binary128 subnormals: about 11,500).
@@ -417,18 +425,37 @@ pub fn format_float(out: &mut dyn Sink, x: Float, fmt: Format, spec: Spec, radix
     }
 }
 
-/// Digits `from..to` of `d` as text (positions before the first digit or past the stored ones
-/// are zeros), gathered in 64-byte stack chunks, one sink call each.
-fn put_digits<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, from: i64, to: i64) {
-    let mut chunk = [0u8; 64];
-    let mut i = from;
-    while i < to {
-        let n = usize::try_from(to - i).unwrap_or(usize::MAX).min(chunk.len());
-        for (j, slot) in chunk[..n].iter_mut().enumerate() {
-            *slot = b'0' + usize::try_from(i + j as i64).map_or(0, |p| d.digit(p));
+/// Emit `count` digits of `d` starting at position `from` as text (positions before the first
+/// stored digit or past `d.len` are zeros, emitted via `repeat` so bounded sinks stay O(1)).
+fn put_digits<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, from: i64, count: usize) {
+    let mut rem = count;
+    let pos = if from < 0 {
+        let lead = rem.min(usize::try_from(from.unsigned_abs()).unwrap_or(usize::MAX));
+        if lead > 0 {
+            out.repeat(b'0', lead);
+            rem -= lead;
         }
-        out.put(&chunk[..n]);
-        i += n as i64;
+        0
+    } else {
+        usize::try_from(from).unwrap_or(usize::MAX)
+    };
+    if rem > 0 && pos < d.len {
+        let stored = rem.min(d.len - pos);
+        let mut chunk = [0u8; 64];
+        let mut cur = pos;
+        let end = pos + stored;
+        while cur < end {
+            let n = (end - cur).min(chunk.len());
+            for (j, slot) in chunk[..n].iter_mut().enumerate() {
+                *slot = b'0' + d.digits[cur + j];
+            }
+            out.put(&chunk[..n]);
+            cur += n;
+        }
+        rem -= stored;
+    }
+    if rem > 0 {
+        out.repeat(b'0', rem);
     }
 }
 
@@ -719,7 +746,12 @@ fn decimal_styles<const N: usize>(out: &mut dyn Sink, exact_d: &Decimal<N>, neg:
             let r = round_digits(exact_d, pp_i, neg, mode);
             let x = if r.is_zero() { 0 } else { i64::from(r.exp10) - 1 };
             if x < pp_i && x >= -4 {
-                fixed(out, exact_d, neg, usize::try_from(pp_i - 1 - x).unwrap_or(0), alt, radix, mode, !alt);
+                let frac = if x >= 0 {
+                    (pp - 1).saturating_sub(usize::try_from(x).unwrap_or(usize::MAX))
+                } else {
+                    (pp - 1).saturating_add(usize::try_from(x.unsigned_abs()).unwrap_or(usize::MAX))
+                };
+                fixed(out, exact_d, neg, frac, alt, radix, mode, !alt);
             } else {
                 sci(out, exact_d, neg, pp - 1, alt, spec.case, radix, mode, !alt);
             }
@@ -731,20 +763,24 @@ fn decimal_styles<const N: usize>(out: &mut dyn Sink, exact_d: &Decimal<N>, neg:
 /// radix (for `%g` without `#`).
 #[allow(clippy::too_many_arguments)]
 fn fixed<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, neg: bool, p: usize, alt: bool, radix: &[u8], mode: Rounding, strip: bool) {
-    let p = i64::try_from(p).unwrap_or(i64::MAX / 2);
-    let r = round_digits(d, i64::from(d.exp10) + p, neg, mode);
+    let keep = i64::from(d.exp10).saturating_add(i64::try_from(p).unwrap_or(i64::MAX));
+    let r = round_digits(d, keep, neg, mode);
     // Digit index of the first fraction digit (before the first stored digit when below 1).
     let e = i64::from(r.exp10);
     if e > 0 {
-        put_digits(out, &r, 0, e);
+        put_digits(out, &r, 0, usize::try_from(e).unwrap_or(0));
     } else {
         out.put(b"0");
     }
-    let frac_len = if strip { (r.len as i64 - e).clamp(0, p) } else { p };
+    let frac_len = if strip {
+        usize::try_from((r.len as i64).saturating_sub(e).max(0)).unwrap_or(0).min(p)
+    } else {
+        p
+    };
     if frac_len > 0 || alt {
         out.put(radix);
     }
-    put_digits(out, &r, e, e + frac_len);
+    put_digits(out, &r, e, frac_len);
 }
 
 #[allow(clippy::too_many_arguments, reason = "one parameter per field of the conversion")]
@@ -799,15 +835,15 @@ const SCI_LINE: usize = 1 + 8 + SCI_LINE_DIGITS + 2 + 5 + 8;
 /// buffered path must equal.
 #[allow(clippy::too_many_arguments)]
 fn sci_by_pieces<const N: usize>(out: &mut dyn Sink, d: &Decimal<N>, neg: bool, p: usize, alt: bool, case: Case, radix: &[u8], mode: Rounding, strip: bool) {
-    let p = i64::try_from(p).unwrap_or(i64::MAX / 2);
-    let r = round_digits(d, p + 1, neg, mode);
+    let keep = i64::try_from(p).unwrap_or(i64::MAX).saturating_add(1);
+    let r = round_digits(d, keep, neg, mode);
     let exp10 = if r.is_zero() { 0 } else { i64::from(r.exp10) - 1 };
     out.put(&[b'0' + r.digit(0)]);
-    let frac_len = if strip { (r.len as i64 - 1).clamp(0, p) } else { p };
+    let frac_len = if strip { r.len.saturating_sub(1).min(p) } else { p };
     if frac_len > 0 || alt {
         out.put(radix);
     }
-    put_digits(out, &r, 1, 1 + frac_len);
+    put_digits(out, &r, 1, frac_len);
     put_exponent(out, if case == Case::Upper { b'E' } else { b'e' }, exp10, 2);
 }
 
@@ -1417,5 +1453,99 @@ mod tests {
             format_u64(&mut s, v, 16, Case::Upper);
             assert_eq!(String::from_utf8(s.0).unwrap(), format!("{v:X}"));
         }
+    }
+
+    #[test]
+    fn bounded_repeat_and_huge_precisions_do_not_overflow_or_spin() {
+        // Clauses: s8_4_c_1, s8_4_g_0 (O(1) bounded repeat and overflow-safe large precisions).
+        struct Counting {
+            puts: usize,
+            repeats: usize,
+            total: usize,
+        }
+        impl Sink for Counting {
+            fn put(&mut self, b: &[u8]) {
+                self.puts += 1;
+                self.total = self.total.saturating_add(b.len());
+            }
+            fn repeat(&mut self, _b: u8, n: usize) {
+                self.repeats += 1;
+                self.total = self.total.saturating_add(n);
+            }
+        }
+
+        let mut buf = [0xAAu8; 16];
+        {
+            let mut b = Bounded::new(&mut buf);
+            b.put(b"1.");
+            b.repeat(b'0', 1_000_000_000);
+            assert_eq!(b.len, 1_000_000_002);
+            assert_eq!(b.stored(), 16);
+        }
+        assert_eq!(&buf, b"1.00000000000000");
+        {
+            let mut b = Bounded::new(&mut buf);
+            b.put(b"1.");
+            b.repeat(b'0', 1_000_000_000);
+            b.repeat(b'9', usize::MAX);
+            assert_eq!(b.len, usize::MAX);
+        }
+        assert_eq!(&buf, b"1.00000000000000");
+
+        let one = Float::unpack(u128::from(1.0f64.to_bits()), Format::F64);
+        // Exact powers of two: 2^-13 = 0.0001220703125 (exp10 = -3, x = -4) and 2^-14 = 6.103515625e-5 (x = -5).
+        let small = Float::unpack(u128::from((1.0f64 / 8192.0).to_bits()), Format::F64);
+        let tiny = Float::unpack(u128::from((1.0f64 / 16384.0).to_bits()), Format::F64);
+        let zero = Float::unpack(0, Format::F64);
+
+        let mut cnt = Counting { puts: 0, repeats: 0, total: 0 };
+        format_float(
+            &mut cnt,
+            one,
+            Format::F64,
+            Spec { style: Style::Fixed, case: Case::Lower, precision: Some(1_000_000_000), alternate: false },
+            b".",
+            Rounding::Nearest,
+        );
+        assert_eq!(cnt.total, 1_000_000_002);
+        assert!(cnt.puts <= 4 && cnt.repeats >= 1, "trailing zeros must emit via repeat: puts={} repeats={}", cnt.puts, cnt.repeats);
+
+        let i64_max = i64::MAX as usize;
+        let run = |x: Float, style: Style, p: usize, alt: bool| {
+            let mut out = [0u8; 16];
+            let mut b = Bounded::new(&mut out);
+            format_float(&mut b, x, Format::F64, Spec { style, case: Case::Lower, precision: Some(p), alternate: alt }, b".", Rounding::Nearest);
+            (b.len, out)
+        };
+
+        let (len, out) = run(one, Style::Fixed, 1_000_000_000, false);
+        assert_eq!((len, &out[..]), (1_000_000_002, &b"1.00000000000000"[..]));
+        let (len, out) = run(one, Style::Fixed, i64_max, false);
+        assert_eq!((len, &out[..]), (i64_max + 2, &b"1.00000000000000"[..]));
+        let (len, out) = run(one, Style::Fixed, usize::MAX, false);
+        assert_eq!((len, &out[..]), (usize::MAX, &b"1.00000000000000"[..]));
+        let (len, out) = run(zero, Style::Fixed, i64_max, false);
+        assert_eq!((len, &out[..]), (i64_max + 2, &b"0.00000000000000"[..]));
+
+        let (len, out) = run(one, Style::Exp, i64_max, false);
+        assert_eq!((len, &out[..]), (i64_max + 6, &b"1.00000000000000"[..]));
+        let (len, out) = run(one, Style::Exp, usize::MAX, false);
+        assert_eq!((len, &out[..]), (usize::MAX, &b"1.00000000000000"[..]));
+
+        let (len, out) = run(small, Style::General, i64_max, false);
+        assert_eq!((len, &out[..15]), (15, &b"0.0001220703125"[..]));
+        let (len, out) = run(small, Style::General, i64_max, true);
+        assert_eq!((len, &out[..]), (i64_max + 5, &b"0.00012207031250"[..]));
+        let (len, out) = run(small, Style::General, usize::MAX, true);
+        assert_eq!((len, &out[..]), (usize::MAX, &b"0.00012207031250"[..]));
+        let (len, out) = run(tiny, Style::General, usize::MAX, false);
+        assert_eq!((len, &out[..15]), (15, &b"6.103515625e-05"[..]));
+        let (len, out) = run(tiny, Style::General, usize::MAX, true);
+        assert_eq!((len, &out[..]), (usize::MAX, &b"6.10351562500000"[..]));
+
+        let (len, out) = run(one, Style::Hex, i64_max, false);
+        assert_eq!((len, &out[..]), (i64_max + 7, &b"0x1.000000000000"[..]));
+        let (len, out) = run(one, Style::Hex, usize::MAX, false);
+        assert_eq!((len, &out[..]), (usize::MAX, &b"0x1.000000000000"[..]));
     }
 }
