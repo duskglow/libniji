@@ -587,6 +587,7 @@ the deliberate differences:
 | CP932 (WINDOWS-31J), U+2014 | Not encodable (the charmap maps `0x815C` from U+2015). | Encoded as `0x815C`. | `s6_4_c_2`, `s6_4_f_2_2`, `s6_4_g_0` |
 | Names only glibc's module list gives (for example `WINDOWS-1252`) | Unknown (`EINVAL`); `CP1252` works. | Known. | `s6_4_c_1`, `s6_4_f_1`, `s6_4_g_0` |
 | ISO-2022-JP `//TRANSLIT`: a replacement that needs the return to ASCII when the output room ends after the escape (for example "あ€" into four bytes) | Writes `ESC ( B` and stops with `E2BIG`; the next call writes the replacement (`EUR`), so the output is well-formed ISO-2022-JP and decodes to the same text (D-6.22). No compatibility option: the other output decodes as different characters. | The next call writes the replacement without the escape, in the JIS X 0208 set. | `s6_4_c_3`, `s6_4_f_1` |
+| `//TRANSLIT` replacement longer than 64 encoded bytes for a single character | Stages each character's transliteration in a fixed 64-byte stack buffer (allocation-free, compact `Memo`, D-6.14); an alternative whose encoded form exceeds 64 bytes is skipped like an unencodable one, falling through to the next alternative, `default_missing`, or `EILSEQ`. | Allocates or streams arbitrarily long `LC_CTYPE` transliteration strings. | `s6_4_c_1_1`, `s6_4_c_1_3` |
 
 ## Utilities (spec §31)
 
