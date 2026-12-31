@@ -443,8 +443,8 @@ mod tests {
     fn lgamma_leaf_matches_accurate_and_declines_edges() {
         let mut hits = 0usize;
         let mut total = 0usize;
-        for i in 0..1000usize {
-            let x = -15.5 + 31.0 * (i as f64 + 0.37) / 1000.0;
+        for i in 0..1000u32 {
+            let x = -15.5 + 31.0 * (f64::from(i) + 0.37) / 1000.0;
             total += 1;
             if let Some((v, s)) = lgamma_leaf(x) {
                 hits += 1;

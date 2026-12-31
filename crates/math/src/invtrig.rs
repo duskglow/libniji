@@ -46,8 +46,8 @@
 //!   `2^-104`), unscaled for `a in [2^-123, 2^123)` and power-of-two scaled outside; `r0 = sqrt(s.hi)`,
 //!   exact residual `rem = ((s.hi − r0^2) + s.lo)`, and division-free `d = 0.5·(rem/r0)` via `rcpss`
 //!   (FMA, `<= 1.5·2^-12` rel) or `RECIP_2S` + 1 Newton (SSE2, `< 2^-14` rel), giving `r0 + d` within
-//!   `2^-64.3 |r|`. The two-sided test uses `EPS_HYPOT_Q = 2^-63 |r|` and requires `|d| > e`, refusing
-//!   every exact root (`|d| <= 2^-105 |r| < e`) and near-boundary root for `hypot_rounded` (`2^-98`).
+//!   `2^-63.1 |r|`. After `fast_two_sum(r0, d)` normalization, the two-sided test uses
+//!   `EPS_HYPOT_Q = 2^-62 |r|` and requires `|r.lo| > e`, refusing every exact root and near-boundary root.
 //!
 //! **Quick phase** (D-10.69). The `atan` family first evaluates
 //! `atan_quick` on the same reduced argument `(th, tl, tab, sg)` and the same rounding test
@@ -293,8 +293,8 @@ pub const HYPOT_GAP: u64 = 27;
 /// minus it (exact, normal, below `ulp(a)/128`), so `a + a·2^-60` rounds to `a` in the default
 /// environment and raises inexact only (the fast entry's gap exit; `1 + 2^-60` is no `double`).
 const M60_FIELD: u64 = 60 << 52;
-/// `2^-63`: relative margin for [`hypot_nearest`]'s division-free quick root (`<= 2^-64.3`).
-const EPS_HYPOT_Q: f64 = f64::from_bits(pow2_bits(-63));
+/// `2^-62`: relative margin for [`hypot_nearest`]'s division-free quick root (`<= 2^-63.1`).
+const EPS_HYPOT_Q: f64 = f64::from_bits(pow2_bits(-62));
 
 /// A table of 65 double-doubles indexed by `j`, `0 <= j <= 64`.
 type Table = [[u64; 2]; 65];
@@ -1018,9 +1018,10 @@ macro_rules! kernels {
             let ps = $prod(r0, r0);
             let rem = ((s.hi - ps.hi) - ps.lo) + slo;
             let d = 0.5 * $s2l(r0, rem);
-            let e = r0 * EPS_HYPOT_Q;
-            let rlo = r0 + (d - e);
-            if dd::abs(d) > e && rlo == r0 + (d + e) {
+            let r = fast_two_sum(r0, d);
+            let e = r.hi * EPS_HYPOT_Q;
+            let rlo = r.hi + (r.lo - e);
+            if dd::abs(r.lo) > e && rlo == r.hi + (r.lo + e) {
                 return Some(rlo * unscale);
             }
             None

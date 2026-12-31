@@ -10,7 +10,7 @@ tan-single-div-corr-sign | crates/math/src/trig/quick.rs | lit:let omd = 1.0 - d
 # 5. asin_table_eval drops half-angle sqrt derivative correction s2l*(dh + 2*c2*h).
 asin-j64-drop-s2l-corr | crates/math/src/invtrig.rs | lit:let corr = s2l * $ma(2.0 * h, c2, dh); ==> let corr = 0.0; | cargo test -p niji-math --test invtrig asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact | msg:asin_j64_table_nodes_and_hypot_unscaled_divfree_match_mp_and_exact.*(FAILED|panicked)
 # 6. hypot_nearest drops |d| > e guard allowing exact Pythagorean triples to answer.
-hypot-skip-exact-guard | crates/math/src/invtrig.rs | lit:if dd::abs(d) > e && rlo == r0 + (d + e) { ==> if rlo == r0 + (d + e) { | cargo test -p niji-math --test invtrig double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back | msg:double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back.*(FAILED|panicked)
+hypot-skip-exact-guard | crates/math/src/invtrig.rs | lit:if dd::abs(r.lo) > e && rlo == r.hi + (r.lo + e) { ==> if rlo == r.hi + (r.lo + e) { | cargo test -p niji-math --test invtrig double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back | msg:double_atan2_hypot_fast_tier_is_the_accurate_path_and_rarely_falls_back.*(FAILED|panicked)
 # 7. exp10_onepass_leaf drops exact power-of-10 refusal gate.
 exp10f-drop-pow10-gate | crates/math/src/fast32/exp_log.rs | lit:if x.to_bits().wrapping_sub(0x3f80_0000).rotate_right(20) <= (0x4120_0000 - 0x3f80_0000) >> 20 { ==> if false { | cargo test -p niji-math --lib fast32::tests::exp_log1p_onepass_leaves_match_accurate_and_decline_edges | msg:exp_log1p_onepass_leaves_match_accurate_and_decline_edges.*(FAILED|panicked)
 # 8. log1p_onepass_leaf drops x <= -1 domain refusal gate.
