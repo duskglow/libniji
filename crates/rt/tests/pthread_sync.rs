@@ -1323,6 +1323,43 @@ fn cond_destroy_reports_ebusy_and_drains_woken_waiters_and_signallers() {
     }
     assert_eq!(Cond::new(&c.w).destroy(&T), Ok(()));
 
+    /// Context that checks `destroyed == 0` only when waiting on a word belonging to `cond`
+    /// (not when re-acquiring the caller's mutex after leaving `cond`) and delays briefly right
+    /// after returning from `C_SEQ` wait to expose missing `Cond::destroy` draining.
+    struct CondSpyCtx {
+        cond: Arc<Obj>,
+        destroyed: Arc<AtomicU32>,
+        delay: Duration,
+    }
+
+    impl Ctx for CondSpyCtx {
+        type S = CSys;
+        fn sys(&self) -> &CSys {
+            &CSys
+        }
+        fn tid(&self) -> u32 {
+            CSys.gettid() as u32
+        }
+        fn robust(&self) -> Option<&[AtomicUsize; 3]> {
+            None
+        }
+        fn links(&self, _: usize) -> Option<&[AtomicUsize]> {
+            None
+        }
+        fn wait(&self, word: &AtomicU32, expected: u32, scope: Scope, deadline: Option<(Clock, &Timespec)>, _: bool) -> KResult<()> {
+            let on_cond = self.cond.w.iter().any(|w| core::ptr::eq(word, w));
+            if on_cond {
+                assert_eq!(self.destroyed.load(SeqCst), 0, "waiter touched condvar after destroy");
+            }
+            let r = niji_rt::futex::wait_until(&CSys, word, expected, scope, deadline);
+            if on_cond {
+                std::thread::sleep(self.delay);
+                assert_eq!(self.destroyed.load(SeqCst), 0, "condvar destroyed while waiter was still inside Cond::wait");
+            }
+            r
+        }
+    }
+
     // 2. Destroy-after-broadcast while holding the mutex and while waking waiters are delayed
     // inside `Cond::wait`: destroy must wait for all waiters to leave `Cond`, must not deadlock
     // on `m`, and no waiter may touch `Cond` after destroy + zero-poisoning.
@@ -1337,7 +1374,7 @@ fn cond_destroy_reports_ebusy_and_drains_woken_waiters_and_signallers() {
             .map(|_| {
                 let (c, m, destroyed, tx) = (Arc::clone(&c), Arc::clone(&m), Arc::clone(&destroyed), tx.clone());
                 std::thread::spawn(move || {
-                    let ctx = BarrierSpyCtx { destroyed: Arc::clone(&destroyed), delay: Duration::from_millis(2) };
+                    let ctx = CondSpyCtx { cond: Arc::clone(&c), destroyed: Arc::clone(&destroyed), delay: Duration::from_millis(2) };
                     m.mutex().lock(&T, LockWait::Block).unwrap();
                     Cond::new(&c.w).wait(&ctx, &m.mutex(), None).unwrap();
                     m.mutex().unlock(&T).unwrap();
