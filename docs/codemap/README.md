@@ -56,8 +56,8 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/dev/shm` | crates/core/src/trust_report.rs:43, crates/core/src/trust_report.rs:389 |
 | `/dev/shm/` | crates/boundary/src/mqueue.rs:377, crates/boundary/src/nscache.rs:68 |
 | `/dev/shm/niji-trust-1000` | crates/core/src/trust_report.rs:390 |
-| `/dev/shm/sem.` | crates/boundary/src/sync.rs:977 |
-| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1029 |
+| `/dev/shm/sem.` | crates/boundary/src/sync.rs:978 |
+| `/dev/shm/sem.niji-` | crates/boundary/src/sync.rs:1030 |
 | `/dev/tty` | crates/boundary/src/stdio/wide.rs:317, crates/boundary/src/users.rs:980, crates/core/src/term.rs:502, crates/core/src/term.rs:504 |
 | `/dev/ttyS` | crates/core/src/term.rs:503 |
 | `/etc/.pwd.lock` | crates/legacy/src/accounting.rs:41 |
@@ -100,7 +100,7 @@ Other crates: abi, boundary, charmaps, collate-root, core, kernel, ld, ld-so, ld
 | `/proc/self/fd/0123456789` | crates/legacy/src/accounting.rs:452 |
 | `/proc/self/fdinfo/` | crates/boundary/src/spawn.rs:439 |
 | `/proc/self/loginuid` | crates/legacy/src/accounting.rs:47 |
-| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2117, crates/boundary/src/ld/image.rs:2167, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1507, crates/boundary/src/pthread.rs:318, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
+| `/proc/self/maps` | crates/boundary/src/ld/image.rs:2117, crates/boundary/src/ld/image.rs:2167, crates/boundary/src/ld/trusted.rs:163, crates/boundary/src/locale.rs:1507, crates/boundary/src/pthread.rs:328, crates/boundary/src/trusted.rs:233, crates/mathtools/src/check_cache.rs:192 |
 | `/proc/self/mountinfo` | crates/core/src/system.rs:600 |
 | `/proc/self/ns/user` | crates/legacy/src/nscache.rs:323 |
 | `/proc/self/pagemap` | crates/boundary/src/classed.rs:133 |
