@@ -543,6 +543,62 @@ fn head_parse_agrees() {
     assert_eq!(parse_float_head(&nan, false, b".", Format::F64, Rounding::Nearest, Dialect::C99), None, "a payload may close past the head");
 }
 
+#[test]
+fn strfrom_huge_precision_bounded_and_fast() {
+    // Clauses: s8_4_c_1, s8_4_g_0 (strfrom* precision limit and O(1) bounded output counting).
+    assert_eq!(nc::strfrom_spec(b"%.2147483647f").and_then(|s| s.precision), Some(i32::MAX as usize));
+    assert!(nc::strfrom_spec(b"%.2147483648f").is_none(), "above INT_MAX");
+    assert!(nc::strfrom_spec(b"%.9223372036854775807f").is_none(), "i64::MAX rejected");
+    assert!(nc::strfrom_spec(b"%.18446744073709551615f").is_none(), "u64::MAX rejected");
+    assert_eq!(nc::strfrom_spec(b"%.1000000000f").and_then(|s| s.precision), Some(1_000_000_000));
+
+    let mut buf = [0xAAu8; 32];
+    assert_eq!(nc::strfrom(&mut buf, b"%.1000000000f", nc::from_f64(1.0), Format::F64, N), Ok(1_000_000_002));
+    assert_eq!(&buf[..31], b"1.00000000000000000000000000000");
+    assert_eq!(buf[31], 0);
+
+    assert_eq!(nc::strfrom(&mut buf, b"%.1000000000e", nc::from_f64(1.0), Format::F64, N), Ok(1_000_000_006));
+    assert_eq!(&buf[..31], b"1.00000000000000000000000000000");
+    assert_eq!(buf[31], 0);
+
+    assert_eq!(nc::strfrom(&mut buf, b"%.1000000000a", nc::from_f64(1.0), Format::F64, N), Ok(1_000_000_007));
+    assert_eq!(&buf[..31], b"0x1.000000000000000000000000000");
+    assert_eq!(buf[31], 0);
+
+    assert_eq!(nc::strfrom(&mut buf, b"%.2147483647g", nc::from_f64(1.0), Format::F64, N), Ok(1));
+    assert_eq!(&buf[..2], b"1\0");
+
+    assert_eq!(nc::strfrom(&mut buf, b"%.2147483647f", nc::from_f64(1.0), Format::F64, N), Ok(2_147_483_649));
+    assert_eq!(nc::strfrom(&mut buf, b"%.9223372036854775807f", nc::from_f64(1.0), Format::F64, N), Err(Errno::EINVAL));
+    assert_eq!(nc::strfrom(&mut buf, b"%.18446744073709551615f", nc::from_f64(1.0), Format::F64, N), Err(Errno::EINVAL));
+    assert_eq!(nc::strfrom(&mut buf, b"%.2147483648f", nc::from_f64(1.0), Format::F64, N), Err(Errno::EINVAL));
+}
+
+#[test]
+fn head_parse_split_no_inexact() {
+    // Clauses: s8_2_c_0, s8_2_g_0 (an incomplete head must not raise FE_INEXACT speculatively).
+    use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
+
+    const FE_INEXACT: i32 = 0x20;
+    const FE_ALL: i32 = 0x3f;
+
+    for fmt in [Format::F64, Format::F32] {
+        for tail in [&b"1.1"[..], b"1.1e", b"1.1e+", b".1", b"0.1", b"0.12"] {
+            let head = [&[b' '; 61][..], tail].concat();
+            feclearexcept(FE_ALL);
+            assert_eq!(parse_float_head(&head, false, b".", fmt, N, Dialect::C99), None, "{tail:?} {fmt:?}");
+            assert_eq!(fetestexcept(FE_INEXACT), 0, "incomplete head raised FE_INEXACT for {tail:?} {fmt:?}");
+        }
+    }
+    // A complete short inexact token inside a long head still takes the fast path and signals FE_INEXACT.
+    let complete = [&b"1.1 "[..], &[b'x'; 60]].concat();
+    for fmt in [Format::F64, Format::F32] {
+        feclearexcept(FE_ALL);
+        assert_eq!(parse_float_head(&complete, false, b".", fmt, N, Dialect::C99).map(|p| p.used), Some(3));
+        assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "complete inexact head must raise FE_INEXACT ({fmt:?})");
+    }
+}
+
 /// §8.12's macros are header text: these tests compile C against the committed `libc-include/` (kept fresh by
 /// `cargo xtask headers-gen --check` in `cargo xtask static`) with the build host's compiler, linked with the host
 /// C library for `printf` only. `None` (the test prints why and returns) where gcc is absent.

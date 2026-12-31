@@ -22,6 +22,7 @@ use niji_boundary::selftest::{self, ChildEnd};
 
 const EINVAL: i32 = 22;
 const ERANGE: i32 = 34;
+const EOVERFLOW: i32 = 75;
 const SIGABRT: i32 = 6;
 
 fn c(t: &str) -> Vec<c_char> {
@@ -3425,4 +3426,131 @@ fn ldbits_poisoned_and_uninit_padding() {
         assert_eq!(m::canonicalizef64x(&raw mut out2, &raw const v), 0);
         assert_eq!(out2.to_bits(), clean.to_bits());
     }
+}
+
+/// Clauses: s8_4_c_1, s8_4_g_0 (`strfromd`/`strfromf`/`strfroml` handle large valid precisions
+/// into small buffers in O(1) and reject precisions above `INT_MAX` without overflow or wrap).
+#[test]
+fn strfrom_large_and_overflowing_precisions() {
+    let mut b = [9 as c_char; 32];
+    let want_f = "1.00000000000000000000000000000";
+
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.1000000000f").as_ptr(), 1.0), 1_000_000_002);
+    assert_eq!(txt(&b), want_f);
+    assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), c("%.1000000000f").as_ptr(), 1.0f32), 1_000_000_002);
+    assert_eq!(txt(&b), want_f);
+    assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), c("%.1000000000f").as_ptr(), ld(1.0)), 1_000_000_002);
+    assert_eq!(txt(&b), want_f);
+
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.1000000000e").as_ptr(), 1.0), 1_000_000_006);
+    assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), c("%.1000000000e").as_ptr(), 1.0f32), 1_000_000_006);
+    assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), c("%.1000000000e").as_ptr(), ld(1.0)), 1_000_000_006);
+
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.1000000000a").as_ptr(), 1.0), 1_000_000_007);
+    assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), c("%.1000000000a").as_ptr(), 1.0f32), 1_000_000_007);
+    assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), c("%.1000000000a").as_ptr(), ld(1.0)), 1_000_000_007);
+
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.2147483645f").as_ptr(), 1.0), i32::MAX);
+    assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), c("%.2147483645f").as_ptr(), 1.0f32), i32::MAX);
+    assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), c("%.2147483645f").as_ptr(), ld(1.0)), i32::MAX);
+
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.2147483647g").as_ptr(), 1.0), 1);
+    assert_eq!(txt(&b), "1");
+
+    // Precision <= INT_MAX whose formatted length exceeds INT_MAX reports EOVERFLOW.
+    errno::set_raw(0);
+    assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), c("%.2147483647f").as_ptr(), 1.0), -1);
+    assert_eq!(errno::get(), EOVERFLOW);
+    errno::set_raw(0);
+    assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), c("%.2147483647f").as_ptr(), 1.0f32), -1);
+    assert_eq!(errno::get(), EOVERFLOW);
+    errno::set_raw(0);
+    assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), c("%.2147483647f").as_ptr(), ld(1.0)), -1);
+    assert_eq!(errno::get(), EOVERFLOW);
+
+    // Precisions above INT_MAX (including i64::MAX and u64::MAX) fail cleanly with EINVAL.
+    for fmt in ["%.2147483648f", "%.9223372036854775807f", "%.18446744073709551615f", "%.9223372036854775807e", "%.9223372036854775807g"] {
+        let cf = c(fmt);
+        errno::set_raw(0);
+        assert_eq!(s::strfromd(b.as_mut_ptr(), b.len(), cf.as_ptr(), 1.0), -1, "strfromd {fmt}");
+        assert_eq!(errno::get(), EINVAL, "strfromd {fmt}");
+        errno::set_raw(0);
+        assert_eq!(s::strfromf(b.as_mut_ptr(), b.len(), cf.as_ptr(), 1.0f32), -1, "strfromf {fmt}");
+        assert_eq!(errno::get(), EINVAL, "strfromf {fmt}");
+        errno::set_raw(0);
+        assert_eq!(s::niji_strfroml_bits(b.as_mut_ptr(), b.len(), cf.as_ptr(), ld(1.0)), -1, "strfroml {fmt}");
+        assert_eq!(errno::get(), EINVAL, "strfroml {fmt}");
+    }
+}
+
+/// Clauses: s8_2_c_0, s8_2_g_0 (`strtod`/`strtof` on exact values split across the 64-byte head
+/// boundary must return exact bits without raising `FE_INEXACT`).
+#[test]
+fn strtod_strtof_split_head_preserves_fenv_inexact() {
+    use niji_boundary::posix::s10_math::{feclearexcept, fetestexcept};
+
+    const FE_INEXACT: c_int = 0x20;
+    const FE_ALL: c_int = 0x3f;
+
+    let exact_cases: [(&str, f64, f32); 7] = [
+        ("1.1e1", 11.0, 11.0),
+        ("1.1e+1", 11.0, 11.0),
+        ("1.1e+01", 11.0, 11.0),
+        (".1e1", 1.0, 1.0),
+        ("0.125", 0.125, 0.125),
+        ("1.25", 1.25, 1.25),
+        ("-1.1e1", -11.0, -11.0),
+    ];
+
+    for (lit, want64, want32) in exact_cases {
+        for spaces in 58..=66 {
+            let text = format!("{}{lit}", " ".repeat(spaces));
+            let t = c(&text);
+            let mut end = null_mut();
+
+            errno::set_raw(0);
+            feclearexcept(FE_ALL);
+            let v64 = s::strtod(t.as_ptr(), Some(&mut end));
+            let f64_flags = fetestexcept(FE_INEXACT);
+            assert_eq!(v64.to_bits(), want64.to_bits(), "strtod {spaces}+{lit}");
+            assert_eq!(end.cast_const(), t.as_ptr().wrapping_add(text.len()), "strtod end {spaces}+{lit}");
+            assert_eq!(errno::get(), 0, "strtod errno {spaces}+{lit}");
+            assert_eq!(f64_flags, 0, "strtod raised FE_INEXACT for exact {spaces}+{lit}");
+
+            errno::set_raw(0);
+            feclearexcept(FE_ALL);
+            let v32 = s::strtof(t.as_ptr(), Some(&mut end));
+            let f32_flags = fetestexcept(FE_INEXACT);
+            assert_eq!(v32.to_bits(), want32.to_bits(), "strtof {spaces}+{lit}");
+            assert_eq!(end.cast_const(), t.as_ptr().wrapping_add(text.len()), "strtof end {spaces}+{lit}");
+            assert_eq!(errno::get(), 0, "strtof errno {spaces}+{lit}");
+            assert_eq!(f32_flags, 0, "strtof raised FE_INEXACT for exact {spaces}+{lit}");
+        }
+    }
+
+    // Wide cursor path (`parse_float_text` -> `parse_float_head`) stays clean too.
+    let wtext = format!("{}1.1e1", " ".repeat(61));
+    let wt = w(&wtext);
+    let mut wend = null_mut();
+    feclearexcept(FE_ALL);
+    let wv = s::wcstod(wt.as_ptr(), Some(&mut wend));
+    assert_eq!(wv.to_bits(), 11.0f64.to_bits());
+    assert_eq!(fetestexcept(FE_INEXACT), 0, "wcstod raised FE_INEXACT on split exact input");
+
+    // Genuinely inexact inputs (both split across 64 bytes and short inside long strings) still raise FE_INEXACT.
+    let split_inexact = c(&format!("{}1.1e0", " ".repeat(61)));
+    feclearexcept(FE_ALL);
+    assert_eq!(s::strtod(split_inexact.as_ptr(), None).to_bits(), 1.1f64.to_bits());
+    assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "split inexact strtod must raise FE_INEXACT");
+    feclearexcept(FE_ALL);
+    assert_eq!(s::strtof(split_inexact.as_ptr(), None).to_bits(), 1.1f32.to_bits());
+    assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "split inexact strtof must raise FE_INEXACT");
+
+    let short_inexact = c(&format!("1.1 {}", "x".repeat(80)));
+    feclearexcept(FE_ALL);
+    assert_eq!(s::strtod(short_inexact.as_ptr(), None).to_bits(), 1.1f64.to_bits());
+    assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "short inexact strtod in long string must raise FE_INEXACT");
+    feclearexcept(FE_ALL);
+    assert_eq!(s::strtof(short_inexact.as_ptr(), None).to_bits(), 1.1f32.to_bits());
+    assert_eq!(fetestexcept(FE_INEXACT), FE_INEXACT, "short inexact strtof in long string must raise FE_INEXACT");
 }
