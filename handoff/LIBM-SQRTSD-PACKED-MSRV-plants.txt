@@ -1,0 +1,7 @@
+# LIBM-SQRTSD-PACKED-MSRV plants (cargo xtask plants; docs/plants.md)
+# 1. sqrtsd_packed drops _mm_sqrt_pd and returns x unchanged: caught by sqrtsd_sse unit test.
+sqrtsd-packed-drop-sqrt | crates/boundary/src/hot/mod.rs | lit:_mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x).pin()).pin()) ==> _mm_cvtsd_f64(_mm_set_sd(x).pin()) | cargo test -p niji-boundary --lib hot::tests::sqrtsd_sse_matches_ieee_rounding_and_flags | msg:sqrtsd_sse_matches_ieee_rounding_and_flags.*(FAILED|panicked)
+# 2. sqrtsd_packed puts -1.0 in lane 1 instead of +0.0: lane 0 value is unchanged, but packed sqrtpd leaks FE_INVALID from lane 1.
+sqrtsd-packed-upper-lane-invalid | crates/boundary/src/hot/mod.rs | lit:_mm_set_sd(x).pin() ==> core::arch::x86_64::_mm_set_pd(-1.0, x).pin() | cargo test -p niji-boundary --lib hot::tests::sqrtsd_sse_matches_ieee_rounding_and_flags | msg:sqrtsd_sse_matches_ieee_rounding_and_flags.*(FAILED|panicked)
+# 3. sqrtsd_packed drops the input vector barrier: identical runtime arithmetic/flags, codegen-only barrier enforced by MSRV rustc 1.95.0 --release partial-write.
+sqrtsd-packed-drop-input-pin | crates/boundary/src/hot/mod.rs | lit:_mm_set_sd(x).pin() ==> _mm_set_sd(x) | cargo test -p niji-boundary --lib hot::tests::sqrtsd_sse_matches_ieee_rounding_and_flags | equivalent:codegen barrier only; identical runtime arithmetic and flags under rustc 1.99.1, enforced by MSRV rustc 1.95.0 --release partial-write check
