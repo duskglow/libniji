@@ -816,7 +816,24 @@ impl NsCache {
     /// Validate the files of `cat` (and the global ones) when they are due: `false` when a
     /// change could not be recorded (the lookup then goes to the sources).
     fn validate<S: Sys>(&self, sys: &S, mem: &dyn Memory, cat: Category) -> bool {
-        let now = mono_ns(sys);
+        self.validate_with(
+            mono_ns(sys),
+            mem,
+            cat,
+            |f| identity(sys, path_of(f)),
+            LockedWriter { cache: self, sys, mem },
+        )
+    }
+
+    #[inline(always)]
+    fn validate_with(
+        &self,
+        now: u64,
+        mem: &dyn Memory,
+        cat: Category,
+        mut stat_file: impl FnMut(File) -> FileId,
+        writer: impl TableWriter,
+    ) -> bool {
         let ci = cat.index().saturating_add(1);
         let due = |i: usize| {
             let t = self.checked.get(i).map_or(0, |c| c.load(Relaxed));
@@ -835,7 +852,7 @@ impl NsCache {
                 Some(id) => (f, id),
                 None => {
                     stats = stats.saturating_add(1);
-                    (f, identity(sys, path_of(f)))
+                    (f, stat_file(f))
                 }
             };
             n = n.saturating_add(1);
@@ -849,14 +866,16 @@ impl NsCache {
             None => return false,
         };
         if changed {
-            let _l = self.lock.lock(sys);
-            let Some(_r) = self.enter() else { return false };
-            let Some(t) = self.table(mem) else { return false };
-            let written = self.write(sys, &t, |t| {
+            let mut restats = 0u64;
+            let written = writer.write_table(|t| {
                 let (mut all, mut mask) = (false, 0u32);
-                for (f, id) in ids {
+                for (f, _id) in ids {
                     let rec = t.file_in_change(*f);
-                    if rec == *id {
+                    // Re-stat under the write lock so stale pre-lock identities never
+                    // overwrite concurrent updates.
+                    let fresh = stat_file(*f);
+                    restats = restats.saturating_add(1);
+                    if rec == fresh {
                         continue;
                     }
                     // A file never recorded (a fresh table) is recorded without a move.
@@ -866,10 +885,11 @@ impl NsCache {
                             Some(c) => mask |= c.bit(),
                         }
                     }
-                    t.set_file(*f, id);
+                    t.set_file(*f, &fresh);
                 }
                 t.bump(all, mask);
             });
+            self.stats.fetch_add(restats, Relaxed);
             if !written {
                 return false;
             }
@@ -969,6 +989,27 @@ impl NsCache {
         if self.write(sys, &t, |t| put = t.put(key, hash, &stored, value)) && put {
             self.stores.fetch_add(1, Relaxed);
         }
+    }
+}
+
+/// Write-lock seam for [`NsCache::validate_with`].
+trait TableWriter {
+    fn write_table(self, f: impl FnOnce(&Table<'_>)) -> bool;
+}
+
+struct LockedWriter<'a, S: Sys> {
+    cache: &'a NsCache,
+    sys: &'a S,
+    mem: &'a dyn Memory,
+}
+
+impl<S: Sys> TableWriter for LockedWriter<'_, S> {
+    #[inline(always)]
+    fn write_table(self, f: impl FnOnce(&Table<'_>)) -> bool {
+        let _l = self.cache.lock.lock(self.sys);
+        let Some(_r) = self.cache.enter() else { return false };
+        let Some(t) = self.cache.table(self.mem) else { return false };
+        self.cache.write(self.sys, &t, f)
     }
 }
 
@@ -1192,5 +1233,162 @@ mod tests {
         let c = key(Category::Protocols, 2, &[b"ab", b"c"]).unwrap();
         assert_ne!(a.as_slice(), b.as_slice());
         assert_ne!(a.as_slice(), c.as_slice());
+    }
+
+    #[derive(Debug)]
+    struct DummyChunks;
+
+    impl ChunkPages for DummyChunks {
+        fn map_chunk(&self, _len: usize) -> Option<usize> {
+            None
+        }
+        fn unmap_chunk(&self, _addr: usize, _len: usize) {}
+        fn chunk_words(&self, _addr: usize, _n: usize) -> &[AtomicU64] {
+            &[]
+        }
+    }
+
+    #[derive(Debug)]
+    struct TestMem {
+        words: alloc::vec::Vec<AtomicU64>,
+        chunks: DummyChunks,
+    }
+
+    impl TestMem {
+        fn new() -> TestMem {
+            let words: alloc::vec::Vec<AtomicU64> = (0..cache::MIN_WORDS).map(|_| AtomicU64::new(0)).collect();
+            let t = Table::new(&words).unwrap();
+            let _ = t.begin();
+            t.init(&Stamp::default(), false);
+            t.end();
+            TestMem { words, chunks: DummyChunks }
+        }
+    }
+
+    impl Memory for TestMem {
+        fn map_shared(&self, _fd: Fd, _len: usize) -> Option<usize> {
+            None
+        }
+        fn map_private(&self, _len: usize) -> Option<usize> {
+            None
+        }
+        fn unmap(&self, _addr: usize, _len: usize) {}
+        fn words(&self, addr: usize, n: usize) -> &[AtomicU64] {
+            if addr == 1 { self.words.get(..n).unwrap_or(&[]) } else { &[] }
+        }
+        fn pages(&self) -> &dyn ChunkPages {
+            &self.chunks
+        }
+    }
+
+    struct TestWriter<'a, F> {
+        mem: &'a TestMem,
+        before_write: F,
+        fail: bool,
+    }
+
+    impl<F: FnOnce()> TableWriter for TestWriter<'_, F> {
+        fn write_table(self, f: impl FnOnce(&Table<'_>)) -> bool {
+            if self.fail {
+                return false;
+            }
+            (self.before_write)();
+            let t = Table::new(&self.mem.words).unwrap();
+            let _ = t.begin();
+            f(&t);
+            t.end();
+            true
+        }
+    }
+
+    #[test]
+    fn validate_restats_under_write_lock() {
+        // no spec clause (D-16.10: validate re-stats under the write lock so stale pre-lock
+        // identities never overwrite concurrent updates or thrash generations).
+        use core::cell::Cell;
+
+        let id = |v: u64| cache::file_id(1, v, 100, (10, 0), (10, 0));
+        let mem = TestMem::new();
+        let c = NsCache::new();
+        c.words.store(cache::MIN_WORDS, Release);
+        c.addr.store(1, Release);
+        let t = Table::new(&mem.words).unwrap();
+
+        let hosts_ver = Cell::new(1u64);
+        let nss_ver = Cell::new(10u64);
+        let stat_for = |f: File| match f {
+            File::Hosts => id(hosts_ver.get()),
+            File::Nsswitch => id(nss_ver.get()),
+            _ => cache::MISSING,
+        };
+
+        // Initial validation records files without bumping generations.
+        let g0 = t.gens(Category::Hosts).unwrap();
+        assert!(c.validate_with(
+            WINDOW_NS,
+            &mem,
+            Category::Hosts,
+            stat_for,
+            TestWriter { mem: &mem, before_write: || {}, fail: false },
+        ));
+        assert_eq!(t.gens(Category::Hosts), Some(g0));
+        assert_eq!(t.file(File::Hosts), Some(id(1)));
+
+        // Another writer already recorded V2 while our pre-lock stat saw stale V1.
+        // Re-statting inside the write lock observes V2: H_FILES stays V2 with no extra bump.
+        let _ = t.begin();
+        t.set_file(File::Hosts, &id(2));
+        t.bump(false, Category::Hosts.bit());
+        t.end();
+        let g1 = t.gens(Category::Hosts).unwrap();
+        assert_eq!(g1.1, g0.1.saturating_add(1));
+
+        hosts_ver.set(1);
+        assert!(c.validate_with(
+            WINDOW_NS.saturating_mul(2),
+            &mem,
+            Category::Hosts,
+            stat_for,
+            TestWriter { mem: &mem, before_write: || hosts_ver.set(2), fail: false },
+        ));
+        assert_eq!(t.file(File::Hosts), Some(id(2)), "stale pre-lock stat must not overwrite newer H_FILES");
+        assert_eq!(t.gens(Category::Hosts), Some(g1), "no spurious generation bump when in-lock stat matches H_FILES");
+
+        // File updates again (V3 -> V4) between pre-lock stat and acquiring the write lock.
+        hosts_ver.set(3);
+        assert!(c.validate_with(
+            WINDOW_NS.saturating_mul(3),
+            &mem,
+            Category::Hosts,
+            stat_for,
+            TestWriter { mem: &mem, before_write: || hosts_ver.set(4), fail: false },
+        ));
+        assert_eq!(t.file(File::Hosts), Some(id(4)), "in-lock re-stat must record the latest file identity");
+        assert_eq!(t.gens(Category::Hosts), Some((g1.0, g1.1.saturating_add(1))));
+
+        // A second tracked global file updates while waiting for the write lock.
+        hosts_ver.set(5);
+        assert!(c.validate_with(
+            WINDOW_NS.saturating_mul(4),
+            &mem,
+            Category::Hosts,
+            stat_for,
+            TestWriter { mem: &mem, before_write: || nss_ver.set(11), fail: false },
+        ));
+        assert_eq!(t.file(File::Hosts), Some(id(5)));
+        assert_eq!(t.file(File::Nsswitch), Some(id(11)));
+        assert_eq!(t.gens(Category::Hosts), Some((g1.0.saturating_add(1), g1.1.saturating_add(2))));
+
+        // Failing to acquire the write lock leaves checked timestamps unadvanced.
+        let checked_before = c.checked.first().map_or(0, |a| a.load(Relaxed));
+        hosts_ver.set(6);
+        assert!(!c.validate_with(
+            WINDOW_NS.saturating_mul(5),
+            &mem,
+            Category::Hosts,
+            stat_for,
+            TestWriter { mem: &mem, before_write: || {}, fail: true },
+        ));
+        assert_eq!(c.checked.first().map_or(0, |a| a.load(Relaxed)), checked_before);
     }
 }

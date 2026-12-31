@@ -571,7 +571,7 @@ impl Heap {
     /// before that takes the decision instead.
     pub fn set_numa(&self, on: bool) {
         self.numa.store(on, Relaxed);
-        self.topology.store(true, Relaxed);
+        self.topology.store(true, Release);
     }
 
     /// Keep at most `n` empty slabs resident per shard (D-3.33; default [`KEEP_EMPTY`]; above
@@ -609,7 +609,7 @@ impl Heap {
     /// first calls ask the same set and store the same answer.
     #[inline]
     fn shard_of<P: Pages>(&self, pages: &P) -> usize {
-        if !self.topology.load(Relaxed) {
+        if !self.topology.load(Acquire) {
             self.decide_topology(pages);
         }
         if self.numa.load(Relaxed) { pages.shard() % SHARDS } else { 0 }
@@ -621,7 +621,7 @@ impl Heap {
     #[inline(never)]
     fn decide_topology<P: Pages>(&self, pages: &P) {
         self.numa.store(pages.allowed_nodes() > 1, Relaxed);
-        self.topology.store(true, Relaxed);
+        self.topology.store(true, Release);
     }
 
     fn node_for(&self, shard: usize) -> Option<u32> {
