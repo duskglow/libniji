@@ -305,7 +305,9 @@ pub fn getattr_np(al: Alloc<'_>, t: pthread_t, w: KResult<&[AtomicUsize]>) -> KR
     let tp = usize::try_from(t.0).map_err(|_| Errno::ESRCH)?;
     let (tid, detached, stack_lo, stack_size, guard, policy, prio, explicit) = thread::with_find_live(tp, |d, tid| {
         let detached = d.join.load(Acquire) == niji_rt::thread::DETACHED;
-        let (stack_lo, stack_size, guard) = (d.stack_lo.load(Acquire), d.stack_size.load(Acquire), d.guard.load(Acquire));
+        let stack_lo = d.stack_lo.load(Acquire);
+        let stack_size = d.stack_size.load(Acquire);
+        let guard = d.guard.load(Acquire);
         // Scheduling as libniji keeps it, known or not: no system call (D-22.35).
         let (policy, prio) = {
             let _g = SCHED.lock(&CSys);

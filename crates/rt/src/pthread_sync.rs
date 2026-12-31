@@ -19,7 +19,10 @@
 
 #![allow(clippy::arithmetic_side_effects)] // counters with explicit overflow checks; word indexes below the object sizes
 
-use core::sync::atomic::{compiler_fence, AtomicU32, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release, SeqCst}};
+use core::sync::atomic::{
+    compiler_fence, AtomicU32, AtomicUsize,
+    Ordering::{self, AcqRel, Acquire, Relaxed, Release, SeqCst},
+};
 
 use niji_kernel::errno::{Errno, KResult};
 use niji_kernel::sys::{FutexArg, Sys};
@@ -71,6 +74,39 @@ static ZERO_WORD: AtomicU32 = AtomicU32::new(0);
 
 fn valid(t: &Timespec) -> bool {
     (0..1_000_000_000).contains(&t.nsec)
+}
+
+/// Release a two-state internal futex lock word (1 = uncontended, 2 = contended).
+fn unlock_word<C: Ctx>(c: &C, l: &AtomicU32, scope: Scope) {
+    if l.swap(0, Release) == 2 {
+        let _ = futex::wake(c.sys(), l, 1, scope);
+    }
+}
+
+/// Wait until a drain counter (`B_OUT` or `C_REFS`) reaches 0, setting `waiter_bit` before
+/// sleeping and spinning briefly while only `waiter_bit` remains set across a final wake.
+fn drain_word<C: Ctx>(c: &C, word: &AtomicU32, scope: Scope, waiter_bit: u32) {
+    let mut spins = 0u32;
+    loop {
+        let cur = word.load(Acquire);
+        if cur == 0 {
+            return;
+        }
+        if cur & !waiter_bit == 0 {
+            if spins < 64 {
+                spins += 1;
+                core::hint::spin_loop();
+            } else {
+                c.sys().sched_yield();
+            }
+            continue;
+        }
+        let wait_val = cur | waiter_bit;
+        if cur & waiter_bit == 0 && word.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
+            continue;
+        }
+        let _ = c.wait(word, wait_val, scope, None, false);
+    }
 }
 
 // ------------------------------------------------------------------------------ mutex
@@ -807,7 +843,6 @@ const C_FLAGS: usize = 4;
 const C_REFS: usize = 5;
 /// Bit 31 of `C_REFS`: `destroy` is waiting for active callers to finish touching `self`.
 const COND_DRAIN: u32 = 1 << 31;
-const COND_REFS_MASK: u32 = !COND_DRAIN;
 /// Condition-variable flag: waits use `CLOCK_MONOTONIC`.
 pub const COND_MONOTONIC: u32 = 1;
 /// Condition-variable flag: process-shared.
@@ -859,28 +894,7 @@ impl<'a> Cond<'a> {
     }
 
     fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
-        let refs = w(self.words, C_REFS);
-        let mut spins = 0u32;
-        loop {
-            let cur = refs.load(Acquire);
-            if cur == 0 {
-                return;
-            }
-            if cur & COND_REFS_MASK == 0 {
-                if spins < 64 {
-                    spins += 1;
-                    core::hint::spin_loop();
-                } else {
-                    c.sys().sched_yield();
-                }
-                continue;
-            }
-            let wait_val = cur | COND_DRAIN;
-            if cur & COND_DRAIN == 0 && refs.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
-                continue;
-            }
-            let _ = c.wait(refs, wait_val, scope, None, false);
-        }
+        drain_word(c, w(self.words, C_REFS), scope, COND_DRAIN);
     }
 
     fn lock<C: Ctx>(&self, c: &C, scope: Scope) {
@@ -894,10 +908,7 @@ impl<'a> Cond<'a> {
     }
 
     fn unlock<C: Ctx>(&self, c: &C, scope: Scope) {
-        let l = w(self.words, C_LOCK);
-        if l.swap(0, Release) == 2 {
-            let _ = futex::wake(c.sys(), l, 1, scope);
-        }
+        unlock_word(c, w(self.words, C_LOCK), scope);
     }
 
     /// Decrement `C_WAITERS` under `C_LOCK` and clamp `C_WAKEUPS` so `C_WAKEUPS <= C_WAITERS`.
@@ -1250,36 +1261,12 @@ impl<'a> Barrier<'a> {
     }
 
     fn unlock<C: Ctx>(&self, c: &C, scope: Scope) {
-        let l = w(self.words, B_LOCK);
-        if l.swap(0, Release) == 2 {
-            let _ = futex::wake(c.sys(), l, 1, scope);
-        }
+        unlock_word(c, w(self.words, B_LOCK), scope);
     }
 
     /// Wait until all threads leaving the previous released wave have finished touching `self`.
     fn drain<C: Ctx>(&self, c: &C, scope: Scope) {
-        let out_w = w(self.words, B_OUT);
-        let mut spins = 0u32;
-        loop {
-            let cur = out_w.load(Acquire);
-            if cur == 0 {
-                return;
-            }
-            if cur & OUT_MASK == 0 {
-                if spins < 64 {
-                    spins += 1;
-                    core::hint::spin_loop();
-                } else {
-                    c.sys().sched_yield();
-                }
-                continue;
-            }
-            let wait_val = cur | OUT_WAITERS;
-            if cur & OUT_WAITERS == 0 && out_w.compare_exchange(cur, wait_val, AcqRel, Acquire).is_err() {
-                continue;
-            }
-            let _ = c.wait(out_w, wait_val, scope, None, false);
-        }
+        drain_word(c, w(self.words, B_OUT), scope, OUT_WAITERS);
     }
 
     /// `pthread_barrier_init`: `EINVAL` for 0 or counts reaching `OUT_WAITERS`.
@@ -1475,25 +1462,11 @@ impl<'a> Sem<'a> {
         Ok(())
     }
 
-    fn try_take(&self) -> bool {
+    fn try_take(&self, load: Ordering, cas_ok: Ordering, cas_err: Ordering) -> bool {
         let v = w(self.words, S_VALUE);
-        let mut cur = v.load(Relaxed);
+        let mut cur = v.load(load);
         while cur > 0 {
-            match v.compare_exchange_weak(cur, cur - 1, Acquire, Relaxed) {
-                Ok(_) => return true,
-                Err(now) => cur = now,
-            }
-        }
-        false
-    }
-
-    /// Slow-path decrement after `S_WAITERS` is incremented: participates in the `SeqCst`
-    /// total order with `post`'s `S_VALUE` CAS and `S_WAITERS` load.
-    fn try_take_seqcst(&self) -> bool {
-        let v = w(self.words, S_VALUE);
-        let mut cur = v.load(SeqCst);
-        while cur > 0 {
-            match v.compare_exchange_weak(cur, cur - 1, SeqCst, SeqCst) {
+            match v.compare_exchange_weak(cur, cur - 1, cas_ok, cas_err) {
                 Ok(_) => return true,
                 Err(now) => cur = now,
             }
@@ -1509,7 +1482,7 @@ impl<'a> Sem<'a> {
         if let LockWait::Until(_, t) = how && !valid(t) {
             return Err(Errno::EINVAL);
         }
-        if self.try_take() {
+        if self.try_take(Relaxed, Acquire, Relaxed) {
             return Ok(());
         }
         let deadline = match how {
@@ -1519,7 +1492,7 @@ impl<'a> Sem<'a> {
         };
         w(self.words, S_WAITERS).fetch_add(1, SeqCst);
         let r = loop {
-            if self.try_take_seqcst() {
+            if self.try_take(SeqCst, SeqCst, SeqCst) {
                 break Ok(());
             }
             // Woken, or the value already moved (EAGAIN): try again. Every other result ends
@@ -1527,7 +1500,7 @@ impl<'a> Sem<'a> {
             match c.wait(w(self.words, S_VALUE), 0, self.scope(), deadline, true) {
                 Ok(()) | Err(Errno::EAGAIN) => continue,
                 Err(e) => {
-                    if self.try_take_seqcst() {
+                    if self.try_take(SeqCst, SeqCst, SeqCst) {
                         break Ok(());
                     }
                     break Err(e);
