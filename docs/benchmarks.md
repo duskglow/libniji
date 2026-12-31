@@ -1,66 +1,88 @@
 # Benchmarks: libniji against glibc 2.39
 
 This page says where libniji is faster than glibc, where it is slower, how that changed through December 2026
-(`snapshot-2026-12-29.1`), and how to re-measure. Numbers come from the runs named below, on the CPU microarchitecture
+(`snapshot-2026-12-31.1`), and how to re-measure. Numbers come from the runs named below, on the CPU microarchitecture
 and commit named there. Nothing here is a claim about whole programs: see
 [What the numbers do not show](#what-the-numbers-do-not-show).
 
-## December 2026 Update (Zen 1 AVX2/FMA, through `snapshot-2026-12-29.1`)
+## December 2026 Update (Zen 1 & Skylake-SP AVX2/FMA, through `snapshot-2026-12-31.1`)
 
-Between `2026-12-25` (`10cec77c5`, the Zen 1 baseline audit across 603 compared rows) and `2026-12-29`
-(`snapshot-2026-12-29.1`, commit `2c1dbc92`), four performance-parity waves ran on a quiet Zen 1 (AVX2/FMA) host with
-fat-LTO release products (`cargo xtask bench --counters-only`, `COUNT-SPREAD ok` across all 159 gated rows) alongside
-Skylake-SP `memset` and start-up counter checks and a live Xfce 4.20 desktop memory audit:
+Between `2026-12-25` (`10cec77c5`, the Zen 1 baseline audit across 603 compared rows) and `2026-12-31`
+(`snapshot-2026-12-31.1`, commit `881ee7f091b4`), performance-parity waves ran on a quiet Zen 1 (AVX2/FMA) host and a
+Skylake-SP (AVX2/FMA) host with fat-LTO release products (`cargo xtask bench --counters-only`, `COUNT-SPREAD ok` across
+all 159 gated rows) alongside Skylake-SP `memset` and start-up counter checks and a live Xfce 4.20 desktop memory audit:
 
-- **Non-`libm` parity:** jumped from **82.8%** (median 0.92× cycles across 408 rows at `10cec77c5`) to **>93%**
+- **Core `f64`/`f32` `libm`, Bessel, and complex parity (`snapshot-2026-12-29.2` through `snapshot-2026-12-31.1`,
+  Skylake-SP):**
+  - `snapshot-2026-12-29.2` (`cb0dba74`) accelerated the remaining core Bessel and complex holdouts (`ynf` **0.48×**,
+    `jnf` **0.58×**, `cpowf` **1.15×**, `yn` **1.33×**, `cexp` **1.56×**, `cpow` **1.57×**, `csqrt` **1.63×**, `jn`
+    **1.88×**).
+  - `snapshot-2026-12-30.1` (`324a3a8d`) added MXCSR-free one-pass `hypotf` (**1.87–2.06× → 1.157×**), `sinf`, and
+    `cosf`, FMA-dispatched `powf` (**1.83× → 1.507×**), branched `|x| <= 0.5` / half-angle Chebyshev `asin`/`acos`,
+    direct 1-division `|x| > 1` `atan`, and branchless Latin-1 lookup tables for Unicode case mapping
+    (`towctrans_toupper_utf8` **1.42× → 0.796×**).
+  - `snapshot-2026-12-31.1` (`881ee7f0`) refactored all 32 FMA-dispatched `libm` entries to tail-call directly into
+    call-free leaf FMA kernels, switched `fpregs::mxcsr()`/`x87_cw()` to `MaybeUninit`, eliminated all 18 `D-10.68`
+    partial-register write findings (`i64_to_f64_exact` + input+output pinned `sqrtsd_packed`, 0 findings on both
+    `rustc 1.99.1` and MSRV `1.95.0` release), and tightened `asin_r_eval`/`asin_s2l_fma` — leaving **zero `f64`
+    elementary functions `>2.0×` glibc** on Skylake-SP `cbench_libm`:
+    - `asin` **2.47× → 1.742×**, `acos` **2.25× → 1.858×**, `exp2` **1.86× → 1.551×**, `log2` **1.92× → 1.674×**,
+      `powf` **1.51× → 1.289×**, `cos` **1.45× → 1.046×**, `sin` **1.123×**, `atan` **1.244×**.
+    - Faster than `glibc 2.39`: `exp` **0.964×**, `log10` **0.975×**, `atan2` **0.935×**, `hypotf` **0.928×**, `cbrt`
+      **0.731×** (Zen 1).
+    - Complex and Bessel on Skylake-SP: `yn` **1.110×**, `cpow` **1.218×**, `cexp` **1.234×**, `csqrt` **1.285×**,
+      `jn` **1.442×**.
+  - Directed-rounding `f64` improvements (Zen 1): `pow` **8.36× → 1.56×**, `cos_upward` **2.79× → 1.21×**,
+    `sin_upward` **2.96× → 1.35×**, `exp_tiny` **3.44× → 1.44×**.
+- **Non-`libm` parity (Zen 1):** jumped from **82.8%** (median 0.92× cycles across 408 rows at `10cec77c5`) to **>93%**
   (92.9% / median 0.836× at `snapshot-2026-12-26.2`, followed by the `snapshot-2026-12-29.1` tail wins bringing median
-  to **~0.83× cycles**). Zero `INSTR-REGRESS` violations remain across all 159 gated rows after eliminating the final
-  `printf`/`snprintf` and `regex` instruction regressions (`snprintf_ls_line` 2,532 → 2,259 instr, `0.721×` cycles;
-  `snprintf_s_d_colon` 1,016 → 851 instr, `0.841×` cycles; `fprintf_d` 651 → 579 instr, `0.734×` cycles; `re_sed_kv`
-  2,734 → 2,166 instr, `0.166×` cycles; `re_sed_swap` 3,291 → 2,526 instr, `0.066×` cycles).
-- **Allocator parity (`cbench_malloc`):** `malloc_free_16..1024` reached **1.00× cycles** (`0.80–0.82×` instructions;
-  `malloc_free_64` 1.271× → **1.000×**, `malloc_free_16/256/1024` 1.008–1.021×), with **0/17** `cbench_malloc` rows
-  above `1.20×` (`heap_mix_real` **0.66–0.67×**, `lifo_batch64` **0.52–0.59×**, `calloc_free_64` **0.70×**,
-  `realloc_null_24` **0.94×**).
-- **`_Float128` (`f128`) math:** **zero functions >2× glibc remain** anywhere in the library. All **14 elementary
-  functions** (`exp2f128`..`cbrtf128`) run at **0.074×–0.172×** glibc 2.39 (**6×–13.5× faster than glibc**; e.g.,
-  `exp10f128` `0.074×`, `powf128` `0.099×`, `expm1f128` `0.122×`, `exp2f128` `0.132×`, `log10f128` `0.155×`,
+  to **~0.83× cycles**, and `towctrans_toupper_utf8` **1.42× → 0.796×** in `snapshot-2026-12-30.1`). Zero
+  `INSTR-REGRESS` violations remain across all 159 gated rows after eliminating the final `printf`/`snprintf` and
+  `regex` instruction regressions (`snprintf_ls_line` 2,532 → 2,259 instr, `0.721×` cycles; `snprintf_s_d_colon`
+  1,016 → 851 instr, `0.841×` cycles; `fprintf_d` 651 → 579 instr, `0.734×` cycles; `re_sed_kv` 2,734 → 2,166 instr,
+  `0.166×` cycles; `re_sed_swap` 3,291 → 2,526 instr, `0.066×` cycles).
+- **Allocator parity (`cbench_malloc`, Zen 1):** `malloc_free_16..1024` reached **1.00× cycles** (`0.80–0.82×`
+  instructions; `malloc_free_64` 1.271× → **1.000×**, `malloc_free_16/256/1024` 1.008–1.021×), with **0/17**
+  `cbench_malloc` rows above `1.20×` (`heap_mix_real` **0.66–0.67×**, `lifo_batch64` **0.52–0.59×**, `calloc_free_64`
+  **0.70×**, `realloc_null_24` **0.94×**).
+- **`_Float128` (`f128`) math (Zen 1):** **zero functions >2× glibc remain** anywhere in the library. All **14
+  elementary functions** (`exp2f128`..`cbrtf128`) run at **0.074×–0.172×** glibc 2.39 (**6×–13.5× faster than glibc**;
+  e.g., `exp10f128` `0.074×`, `powf128` `0.099×`, `expm1f128` `0.122×`, `exp2f128` `0.132×`, `log10f128` `0.155×`,
   `log2f128` `0.172×`), and all **10 special functions** (`erff128`, `erfcf128`, `tgammaf128`, `lgammaf128`,
   `j0f128`/`j1f128`/`jnf128`, `y0f128`/`y1f128`/`ynf128`) run at **0.148×–0.479×** glibc 2.39 (**2.1×–6.8× faster
   than glibc**) — all implemented in safe (`#![forbid(unsafe_code)]`), `no_std`, stack-only 192-bit fixed-point Ziv
   Rust with 384-bit multiprecision fallback across all four IEEE rounding modes.
-- **`long double` (`f80`) special and complex kernels:** **27×–71× speedups** across `erfl` (335× → 5.84×), `erfcl`
-  (335× → 6.88×), `tgammal` (168× → 2.75×), `lgammal` (274× → 4.47×), `j0l`/`j1l` (45× → 1.62×/1.59×), `y0l` (137× →
-  1.95×), `y1l` (140× → 1.98×), `ynl` (72× → 2.08×), `cbrtl` (57× → 2.12×), `hypotl` (12.21× → 2.09×), `cpowl`
+- **`long double` (`f80`) special and complex kernels (Zen 1):** **27×–71× speedups** across `erfl` (335× → 5.84×),
+  `erfcl` (335× → 6.88×), `tgammal` (168× → 2.75×), `lgammal` (274× → 4.47×), `j0l`/`j1l` (45× → 1.62×/1.59×), `y0l`
+  (137× → 1.95×), `y1l` (140× → 1.98×), `ynl` (72× → 2.08×), `cbrtl` (57× → 2.12×), `hypotl` (12.21× → 2.09×), `cpowl`
   (111.84× → 2.70×), `clogl` (89.08× → 4.57×), `cexpl` (65.02× → 1.71×), and `csqrtl` (55.71× → 3.76×). Zero
   non-`_Float128` functions remain above 7× glibc across the entire suite.
-- **Core `f64`/`f32` `libm` and directed rounding:** `cbrt` dropped to **0.731×** glibc (beats glibc by 27%),
-  directed-rounding `pow` improved 5.4× (8.36× → 1.56×), `cos_upward` 2.79× → 1.21×, `sin_upward` 2.96× → 1.35×,
-  `exp_tiny` 3.44× → 1.44×, `asin`/`acos` 7.38×/6.95× → 3.36×/3.02×, and runtime-dispatched FMA kernels landed for
-  `sinf`/`cosf`/`tanf`/`sincosf`.
-- **SIMD string/memory scanning and non-`libm` tail (`snapshot-2026-12-26.1` through `snapshot-2026-12-29.1`):**
+- **SIMD string/memory scanning and non-`libm` tail (`snapshot-2026-12-26.1` through `snapshot-2026-12-30.1`):**
   deferring `tzcnt`/`bsf`/`bsr` off hot miss paths in `scan.S` cut 64-byte scan cycles by 27–35% (`strlen_64` 1.45× →
   1.01×, `strlen_64_mix` 1.47× → 0.98×, `rawmemchr_64` 1.45× → 1.00×, `strnlen_64` 1.44× → 0.93×, `memchr_64` 1.22× →
   0.80×, `strncmp_names64` 1.42× → 1.00×), Skylake-SP `memset` AVX2 windows beat glibc 2.39 across 128 KiB–1 MiB
   (0.61–0.82× wall time), and the final non-`libm` tail closed with `strptime_iso` **0.508×** (2.0× faster than glibc),
-  `strptime_tail200` **0.635–0.658×**, `strspn_tail4000` **0.891×**, `wordexp_param_forms` **0.912×**, `memrchr_64`
-  **0.990×**, `memrchr_64_hit` **1.100×**, `towctrans_tolower_utf8` **1.135×**, `a64l_tail200` **0.747×**, and
-  `wcslen_4000` **1.05×** (`0.94×` instructions).
+  `strptime_tail200` **0.635–0.658×**, `towctrans_toupper_utf8` **0.796×**, `strspn_tail4000` **0.891×**,
+  `wordexp_param_forms` **0.912×**, `memrchr_64` **0.990×**, `memrchr_64_hit` **1.100×**, `towctrans_tolower_utf8`
+  **1.135×**, `a64l_tail200` **0.747×**, and `wcslen_4000` **1.05×** (`0.94×` instructions).
 - **Memory footprint (`#42` closed):** density-based transparent huge page (THP) promotion and pre-discard demotion
   (`MADV_NOHUGEPAGE` on initial segment mapping, `MADV_HUGEPAGE` only for ≥75% dense 8-slab groups, `MADV_NOHUGEPAGE`
   before `MADV_DONTNEED`), combined with thread-exit cache release and generation-0 start-up metadata packing, were
   verified on a live Xfce 4.20 desktop (`14.6 MiB` boot idle `AnonPages`, `101.2 MiB` `Private_Dirty` across the full
   desktop, and `0.0 MiB` `AnonHugePages` in 8 of 10 desktop processes).
 
-| Area (Zen 1 AVX2/FMA vs. glibc 2.39) | Baseline (`2026-12-25`) | `snapshot-2026-12-29.1` | Notes |
+| Area (vs. glibc 2.39) | Earlier baseline | `snapshot-2026-12-31.1` | Notes |
 |---|---:|---:|---|
-| Non-`libm` rows at parity (≤ 1.10× cycles) | 82.8% (median 0.92×) | **>93%** (median ~0.83×) | 0 `INSTR-REGRESS` across 159 gated rows |
-| `malloc_free_16..1024` (cycles / instr) | 1.24–1.27× / 0.82× | **1.00–1.02×** / 0.80–0.82× | 0/17 `cbench_malloc` rows >1.20×; `heap_mix_real` 0.67×, `lifo_batch64` 0.52–0.59× |
-| `_Float128` elementary (14 functions) | 3.22×–14.45× | **0.074×–0.172×** | 6×–13.5× faster than glibc in safe `no_std` Rust |
-| `_Float128` special (10 functions) | 2.47×–16.12× | **0.148×–0.479×** | 2.1×–6.8× faster than glibc; zero `_Float128` >2× remain |
-| `long double` (`f80`) special & complex | 12.2×–335× | **1.59×–6.88×** | 27×–71× faster; zero non-`_Float128` >7× remain |
-| `strptime_iso` / `strptime_tail200` | 2.51× / 3.25–3.27× | **0.508×** / **0.635–0.658×** | `strptime_iso` 2.0× faster than glibc |
-| `strspn_tail4000` / `memrchr_64` / `a64l_tail200` | 1.73× / 1.60× / 1.42× | **0.891×** / **0.990×** / **0.747×** | `wordexp_param_forms` 0.912×, `wcslen_4000` 1.05× |
+| Core `f64` elementary `libm` (Skylake-SP) | `asin`/`acos` 2.47×/2.25×, `exp2`/`log2` 1.86×/1.92× | **0.935×–1.858×** | **Zero `f64` elementary >2.0×** (`exp` 0.964×, `log10` 0.975×, `atan2` 0.935×, `cos` 1.046×, `sin` 1.123×, `asin` 1.742×, `acos` 1.858×) |
+| Core `f32` `hypotf` / `powf` (Skylake-SP) | 1.87–2.06× / 1.83× | **0.928×** / **1.289×** | Leaf FMA tail-call + MXCSR-free one-pass; 0 `D-10.68` findings (`1.99.1` & `1.95.0`) |
+| Complex & Bessel `libm` (Skylake-SP) | `yn` 1.33×..`jn` 1.88× (`2026-12-29.2`) | **1.110×–1.442×** | `yn` 1.110×, `cpow` 1.218×, `cexp` 1.234×, `csqrt` 1.285×, `jn` 1.442× (`ynf` 0.48×, `jnf` 0.58×) |
+| Non-`libm` rows at parity (Zen 1, ≤ 1.10× cycles) | 82.8% (median 0.92×) | **>93%** (median ~0.83×) | 0 `INSTR-REGRESS` across 159 gated rows; `towctrans_toupper_utf8` 1.42× → **0.796×** |
+| `malloc_free_16..1024` (Zen 1, cycles / instr) | 1.24–1.27× / 0.82× | **1.00–1.02×** / 0.80–0.82× | 0/17 `cbench_malloc` rows >1.20×; `heap_mix_real` 0.67×, `lifo_batch64` 0.52–0.59× |
+| `_Float128` elementary (Zen 1, 14 functions) | 3.22×–14.45× | **0.074×–0.172×** | 6×–13.5× faster than glibc in safe `no_std` Rust |
+| `_Float128` special (Zen 1, 10 functions) | 2.47×–16.12× | **0.148×–0.479×** | 2.1×–6.8× faster than glibc; zero `_Float128` >2× remain |
+| `long double` (`f80`) special & complex (Zen 1) | 12.2×–335× | **1.59×–6.88×** | 27×–71× faster; zero non-`_Float128` >7× remain |
+| `strptime_iso` / `strptime_tail200` (Zen 1) | 2.51× / 3.25–3.27× | **0.508×** / **0.635–0.658×** | `strptime_iso` 2.0× faster than glibc |
+| `strspn_tail4000` / `memrchr_64` / `a64l_tail200` (Zen 1) | 1.73× / 1.60× / 1.42× | **0.891×** / **0.990×** / **0.747×** | `wordexp_param_forms` 0.912×, `wcslen_4000` 1.05× |
 | Live Xfce 4.20 desktop memory (`#42`) | ~2× RSS under THP `always` | **14.6 MiB** idle `AnonPages` | `101.2 MiB` `Private_Dirty` full desktop; `0.0 MiB` `AnonHugePages` in 8/10 processes |
 
 ---

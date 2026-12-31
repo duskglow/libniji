@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Build the libniji.org website: a front page and a documentation tree generated from this repository.
 
-Usage: python3 website/build.py [--out DIR] [--no-check]
+Usage: python3 website/build.py [--out DIR] [--check | --no-check]
 
 Writes plain files (HTML, CSS, the mascot, two small JS files for the search) to DIR (default target/website, which
 git ignores), then checks the result: every page has a title, every internal link and anchor resolves, every image
@@ -909,6 +909,10 @@ def main(argv):
         a = args.pop(0)
         if a == "--out" and args:
             out = os.path.abspath(args.pop(0))
+        elif a.startswith("--out=") and len(a) > 6:
+            out = os.path.abspath(a[6:])
+        elif a == "--check":
+            check = True
         elif a == "--no-check":
             check = False
         else:
