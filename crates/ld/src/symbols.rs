@@ -541,13 +541,13 @@ impl<'a> Object<'a> {
             Some(vs) => {
                 let Some(r) = vs.raw().0.get(at.wrapping_mul(2)..).and_then(<[u8]>::first_chunk::<2>) else { return Step::Next };
                 let raw = u16::from_le_bytes(*r);
-                if raw & !VERSYM_HIDDEN > vs.max_index() {
+                let v = raw & !VERSYM_HIDDEN;
+                if v > vs.max_index() {
                     return Step::Slow;
                 }
-                (raw & !VERSYM_HIDDEN, raw & VERSYM_HIDDEN != 0)
+                (if v == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { v }, raw & VERSYM_HIDDEN != 0)
             }
         };
-        let version = if version == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { version };
         let def = Def { sym, st, version, hidden };
         match want {
             Quick::Oldest => {
@@ -880,10 +880,9 @@ impl<'a> Object<'a> {
                 None => (VER_NDX_GLOBAL, false),
                 Some(vs) => {
                     let v = vs.get(i)?;
-                    (v.index, v.hidden)
+                    (if v.index == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { v.index }, v.hidden)
                 }
             };
-            let version = if version == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { version };
             let def = Def { sym: i, st, version, hidden };
             match req.want {
                 Want::Oldest => {

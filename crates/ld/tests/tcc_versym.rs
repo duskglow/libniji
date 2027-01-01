@@ -25,7 +25,7 @@ use niji_ld::arch::{Arch, Native};
 use niji_ld::elf::{dt, et, pt, Elf, Sym, RELA_SIZE, SHN_UNDEF, STB_GLOBAL, STV_DEFAULT};
 
 /// `R_X86_64_GLOB_DAT` relocation type (x86-64 psABI).
-const R_X86_64_GLOB_DAT: u32 = 6;
+const GLOB_DAT: u32 = 6;
 
 fn target() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -205,7 +205,7 @@ int main(void) {
                 let info = u64::from_le_bytes(bytes[off + 8..off + 16].try_into().unwrap());
                 let r_sym = u32::try_from(info >> 32).unwrap();
                 let r_type = u32::try_from(info & 0xffff_ffff).unwrap();
-                if r_type == R_X86_64_GLOB_DAT && r_sym == ext_idx {
+                if r_type == GLOB_DAT && r_sym == ext_idx {
                     hits.push(off);
                 }
             }
@@ -213,7 +213,7 @@ int main(void) {
             (main_idx, hits[0])
         };
         // Retarget the R_X86_64_GLOB_DAT relocation to `main`.
-        let new_info = (u64::from(main_idx) << 32) | u64::from(R_X86_64_GLOB_DAT);
+        let new_info = (u64::from(main_idx) << 32) | u64::from(GLOB_DAT);
         bytes[glob_off + 8..glob_off + 16].copy_from_slice(&new_info.to_le_bytes());
 
         for versym_raw in [0u16, 0x8000u16] {
