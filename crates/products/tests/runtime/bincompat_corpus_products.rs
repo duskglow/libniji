@@ -170,6 +170,22 @@ fn assert_loads_niji_core_libs(ldso: &Path, products: &Path, lib_path: &str, pro
     check_lib("libm.so.6", false);
 }
 
+fn first_line_diff(got: &[u8], want: &[u8]) -> String {
+    let g_text = String::from_utf8_lossy(got);
+    let w_text = String::from_utf8_lossy(want);
+    let g_lines: Vec<&str> = g_text.lines().collect();
+    let w_lines: Vec<&str> = w_text.lines().collect();
+    let max = g_lines.len().max(w_lines.len());
+    for i in 0..max {
+        let gl = g_lines.get(i).copied();
+        let wl = w_lines.get(i).copied();
+        if gl != wl {
+            return format!("line {}: libniji={gl:?} vs ref={wl:?}", i + 1);
+        }
+    }
+    format!("byte diff: libniji len={} vs ref len={}", got.len(), want.len())
+}
+
 fn assert_outputs_match(label: &str, want: &Output, got: &Output) {
     assert_eq!(
         got.status.code(),
@@ -180,20 +196,22 @@ fn assert_outputs_match(label: &str, want: &Output, got: &Output) {
         String::from_utf8_lossy(&got.stderr),
         String::from_utf8_lossy(&want.stderr)
     );
-    assert_eq!(
-        got.stdout,
-        want.stdout,
-        "{label}: stdout mismatch\nlibniji:\n{}\nreference:\n{}",
-        String::from_utf8_lossy(&got.stdout),
-        String::from_utf8_lossy(&want.stdout)
-    );
-    assert_eq!(
-        got.stderr,
-        want.stderr,
-        "{label}: stderr mismatch\nlibniji:\n{}\nreference:\n{}",
-        String::from_utf8_lossy(&got.stderr),
-        String::from_utf8_lossy(&want.stderr)
-    );
+    if got.stdout != want.stdout {
+        let diff = first_line_diff(&got.stdout, &want.stdout);
+        panic!(
+            "{label}: stdout mismatch ({diff})\nlibniji:\n{}\nreference:\n{}",
+            String::from_utf8_lossy(&got.stdout),
+            String::from_utf8_lossy(&want.stdout)
+        );
+    }
+    if got.stderr != want.stderr {
+        let diff = first_line_diff(&got.stderr, &want.stderr);
+        panic!(
+            "{label}: stderr mismatch ({diff})\nlibniji:\n{}\nreference:\n{}",
+            String::from_utf8_lossy(&got.stderr),
+            String::from_utf8_lossy(&want.stderr)
+        );
+    }
 }
 
 fn compile_host(compiler: &str, args: &[&str], src: &Path, out: &Path, tail: &[&str]) {
@@ -519,7 +537,10 @@ int main(int argc, char **argv) {
     printf("posix_spawn=%d,%d\n", r_sp, WIFEXITED(sp_st) ? WEXITSTATUS(sp_st) : -1);
 
     int tslot[2] = { 0x11111111, 0x22222222 };
-    int r_tc = timer_create_225(CLOCK_MONOTONIC, NULL, &tslot[0]);
+    struct sigevent sev;
+    memset(&sev, 0, sizeof(sev));
+    sev.sigev_notify = SIGEV_NONE;
+    int r_tc = timer_create_225(CLOCK_MONOTONIC, &sev, &tslot[0]);
     int guard_ok = (tslot[1] == 0x22222222) ? 1 : 0;
     int r_td = (r_tc == 0) ? timer_delete_225(tslot[0]) : -1;
     printf("timer=%d,%d,%d\n", r_tc, guard_ok, r_td);
@@ -527,23 +548,37 @@ int main(int argc, char **argv) {
     int zfd = open("/dev/zero", O_RDONLY);
     if (zfd < 0) return 11;
     unsigned char zbuf[4] = { 0x55, 0x55, 0x55, 0x55 };
-    struct aiocb cb;
-    memset(&cb, 0, sizeof(cb));
-    cb.aio_fildes = zfd;
-    cb.aio_lio_opcode = LIO_READ;
-    cb.aio_buf = zbuf;
-    cb.aio_nbytes = sizeof(zbuf);
-    cb.aio_sigevent.sigev_notify = SIGEV_NONE;
-    struct aiocb *list[1] = { &cb };
-    int r_lio = lio_listio_225(LIO_WAIT, list, 1, NULL);
-    int r_err = aio_error(&cb);
-    ssize_t r_ret = aio_return(&cb);
+    unsigned char bbuf[4] = { 0x77, 0x77, 0x77, 0x77 };
+    struct aiocb cbs[2];
+    memset(cbs, 0, sizeof(cbs));
+    cbs[0].aio_fildes = zfd;
+    cbs[0].aio_lio_opcode = LIO_READ;
+    cbs[0].aio_buf = zbuf;
+    cbs[0].aio_nbytes = sizeof(zbuf);
+    cbs[0].aio_sigevent.sigev_notify = SIGEV_NONE;
+    cbs[1].aio_fildes = -1;
+    cbs[1].aio_lio_opcode = LIO_READ;
+    cbs[1].aio_buf = bbuf;
+    cbs[1].aio_nbytes = sizeof(bbuf);
+    cbs[1].aio_sigevent.sigev_notify = SIGEV_NONE;
+    struct aiocb *list[2] = { &cbs[0], &cbs[1] };
+    int r_lio = lio_listio_225(LIO_NOWAIT, list, 2, NULL);
+    if (r_lio == 0) {
+        for (int i = 0; i < 2; i++) {
+            const struct aiocb *one[1] = { list[i] };
+            while (aio_error(list[i]) == EINPROGRESS) aio_suspend(one, 1, NULL);
+        }
+    }
+    int r_err0 = aio_error(&cbs[0]);
+    ssize_t r_ret0 = aio_return(&cbs[0]);
+    int r_err1 = (aio_error(&cbs[1]) == EBADF) ? 1 : 0;
+    ssize_t r_ret1 = aio_return(&cbs[1]);
     errno = 0;
     int r_bad = lio_listio_225(99, list, 1, NULL);
     int bad_e = (errno == EINVAL) ? 1 : 0;
     close(zfd);
-    printf("lio=%d,%d,%zd,%d,%d,%u\n", r_lio, r_err, r_ret, r_bad, bad_e,
-           (unsigned)(zbuf[0] | zbuf[1] | zbuf[2] | zbuf[3]));
+    printf("lio=%d,%d,%zd,%d,%zd,%d,%d,%u\n", r_lio, r_err0, r_ret0, r_err1, r_ret1,
+           r_bad, bad_e, (unsigned)(zbuf[0] | zbuf[1] | zbuf[2] | zbuf[3]));
 
     cpu_set_t mask;
     memset(&mask, 0, sizeof(mask));
@@ -553,6 +588,7 @@ int main(int argc, char **argv) {
 
     sigset_t set, cur;
     sigemptyset(&set);
+    sigemptyset(&cur);
     sigaddset(&set, SIGUSR1);
     int r_sm1 = pthread_sigmask_225(SIG_BLOCK, &set, NULL);
     int r_sm2 = pthread_sigmask_225(SIG_BLOCK, NULL, &cur);
