@@ -251,6 +251,18 @@ pub extern "C" fn pthread_attr_getaffinity_np(attr: *const pthread_attr_t, size:
     ret::errnum(pthread::attr_getaffinity(unsafe { conv::obj64(attr) }, unsafe { conv::buf_mut(set.cast(), size) }))
 }}
 
+crate::internal_entry! {
+/// `pthread_attr_setaffinity_np@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_pthread_attr_setaffinity_np(attr: *mut pthread_attr_t, set: *const cpu_set_t) -> c_int {
+    pthread_attr_setaffinity_np(attr, usize::from(!set.is_null()).saturating_mul(128), set)
+}}
+
+crate::internal_entry! {
+/// `pthread_attr_getaffinity_np@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_pthread_attr_getaffinity_np(attr: *const pthread_attr_t, set: *mut cpu_set_t) -> c_int {
+    pthread_attr_getaffinity_np(attr, 128, set)
+}}
+
 export! { runtime "GLIBC_2.32";
 pub extern "C" fn pthread_attr_setsigmask_np(attr: *mut pthread_attr_t, set: Option<&sigset_t>) -> c_int {
     // UNSAFE(slice) SAFETY: attr points to an initialised pthread_attr_t (§22.2).
@@ -345,6 +357,22 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn _pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup_buffer, execute: c_int) {
     // UNSAFE(slice) SAFETY: buf is the caller's registered cleanup record (§22.3).
     cancel::pop_old_restore(unsafe { conv::obj64(buf) }, execute)
+}}
+
+crate::internal_entry! {
+/// `_pthread_cleanup_push_defer@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat__pthread_cleanup_push_defer(
+    buf: *mut struct__pthread_cleanup_buffer,
+    routine: usize,
+    arg: *mut c_void,
+) {
+    _pthread_cleanup_push_defer(buf, routine, arg)
+}}
+
+crate::internal_entry! {
+/// `_pthread_cleanup_pop_restore@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat__pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup_buffer, execute: c_int) {
+    _pthread_cleanup_pop_restore(buf, execute)
 }}
 
 export! { "GLIBC_2.34";
@@ -487,6 +515,24 @@ pub extern "C" fn pthread_getcpuclockid(thread: pthread_t, clock: Option<&mut c_
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn pthread_kill_other_threads_np() {
+    pthread::no_op()
+}}
+
+crate::internal_entry! {
+/// `pthread_setaffinity_np@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_pthread_setaffinity_np(thread: pthread_t, set: *const cpu_set_t) -> c_int {
+    pthread_setaffinity_np(thread, 128, set)
+}}
+
+crate::internal_entry! {
+/// `pthread_getaffinity_np@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_pthread_getaffinity_np(thread: pthread_t, set: *mut cpu_set_t) -> c_int {
+    pthread_getaffinity_np(thread, 128, set)
+}}
+
+crate::internal_entry! {
+/// `pthread_kill_other_threads_np@GLIBC_2.2.5`: no effect.
+pub extern "C" fn niji_compat_pthread_kill_other_threads_np() {
     pthread::no_op()
 }}
 
@@ -1363,4 +1409,10 @@ pub extern "C" fn pthread_sigqueue(thread: pthread_t, sig: c_int, value: usize) 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
     ret::errnum(fork::register(crate::heap::grant(), prepare, parent, child))
+}}
+
+crate::internal_entry! {
+/// `pthread_atfork@GLIBC_2.2.5`: registers fork handlers without a DSO handle.
+pub extern "C" fn niji_compat_pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
+    pthread_atfork(prepare, parent, child)
 }}

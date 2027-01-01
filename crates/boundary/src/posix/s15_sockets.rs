@@ -607,3 +607,14 @@ export! { "GLIBC_2.2.5";
 pub extern "C" fn __ivaliduser(_hostf: *mut c_void, _raddr: u32, _luser: *const c_char, _ruser: *const c_char) -> c_int {
     -1
 }}
+
+crate::internal_entry! {
+/// `__ivaliduser@GLIBC_2.2.5`: compat entry, always denies.
+pub extern "C" fn niji_compat___ivaliduser(
+    hostf: *mut c_void,
+    raddr: u32,
+    luser: *const c_char,
+    ruser: *const c_char,
+) -> c_int {
+    __ivaliduser(hostf, raddr, luser, ruser)
+}}

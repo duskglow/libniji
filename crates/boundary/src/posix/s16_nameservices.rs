@@ -554,7 +554,7 @@ pub extern "C" fn __res_randomid() -> c_uint {
 // ------------------------------------------------------------------------------ §16.4: queries
 
 macro_rules! res_query_fns {
-    ($v:literal, $q:ident, $s:ident, $d:ident, $send:ident, $mk:ident) => {
+    ($v:literal, fn $q:ident, fn $s:ident, fn $d:ident, fn $send:ident, fn $mk:ident) => {
         export! { $v;
         pub extern "C" fn $q(dname: *const c_char, class: c_int, rtype: c_int, answer: *mut u8, anslen: c_int) -> c_int {
             // UNSAFE(slice) SAFETY: dname is a string; answer holds anslen bytes (resolv.h).
@@ -587,11 +587,11 @@ macro_rules! res_query_fns {
     };
 }
 
-res_query_fns!("GLIBC_2.34", res_query, res_search, res_querydomain, res_send, res_mkquery);
-res_query_fns!("GLIBC_2.2.5", __res_query, __res_search, __res_querydomain, __res_send, __res_mkquery);
+res_query_fns!("GLIBC_2.34", fn res_query, fn res_search, fn res_querydomain, fn res_send, fn res_mkquery);
+res_query_fns!("GLIBC_2.2.5", fn __res_query, fn __res_search, fn __res_querydomain, fn __res_send, fn __res_mkquery);
 
 macro_rules! res_nquery_fns {
-    ($v:literal, $q:ident, $s:ident, $d:ident, $send:ident, $mk:ident) => {
+    ($v:literal, fn $q:ident, fn $s:ident, fn $d:ident, fn $send:ident, fn $mk:ident) => {
         export! { $v;
         pub extern "C" fn $q(statep: *mut struct___res_state, dname: *const c_char, class: c_int, rtype: c_int, answer: *mut u8, anslen: c_int) -> c_int {
             // UNSAFE(slice) SAFETY: statep is a struct __res_state, dname a string; answer holds anslen bytes (resolv.h).
@@ -624,8 +624,11 @@ macro_rules! res_nquery_fns {
     };
 }
 
-res_nquery_fns!("GLIBC_2.34", res_nquery, res_nsearch, res_nquerydomain, res_nsend, res_nmkquery);
-res_nquery_fns!("GLIBC_2.2.5", __res_nquery, __res_nsearch, __res_nquerydomain, __res_nsend, __res_nmkquery);
+res_nquery_fns!("GLIBC_2.34", fn res_nquery, fn res_nsearch, fn res_nquerydomain, fn res_nsend, fn res_nmkquery);
+res_nquery_fns!(
+    "GLIBC_2.2.5",
+    fn __res_nquery, fn __res_nsearch, fn __res_nquerydomain, fn __res_nsend, fn __res_nmkquery
+);
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __res_isourserver(sin: Option<&struct_sockaddr_in>) -> c_int {
@@ -684,7 +687,7 @@ pub extern "C" fn __niji_resolv_pfcode() -> u64 {
 // ------------------------------------------------------------------------------ §16.4: names
 
 macro_rules! name_checks {
-    ($v:literal, $h:ident, $o:ident, $m:ident, $d:ident) => {
+    ($v:literal, fn $h:ident, fn $o:ident, fn $m:ident, fn $d:ident) => {
         export! { $v;
         pub extern "C" fn $h(dn: *const c_char) -> c_int {
             // UNSAFE(slice) SAFETY: dn is a string (resolv.h).
@@ -711,8 +714,8 @@ macro_rules! name_checks {
     };
 }
 
-name_checks!("GLIBC_2.34", res_hnok, res_ownok, res_mailok, res_dnok);
-name_checks!("GLIBC_2.2.5", __res_hnok, __res_ownok, __res_mailok, __res_dnok);
+name_checks!("GLIBC_2.34", fn res_hnok, fn res_ownok, fn res_mailok, fn res_dnok);
+name_checks!("GLIBC_2.2.5", fn __res_hnok, fn __res_ownok, fn __res_mailok, fn __res_dnok);
 
 macro_rules! dn_fns {
     ($v:literal, $comp:ident, $expand:ident, $skip:ident) => {

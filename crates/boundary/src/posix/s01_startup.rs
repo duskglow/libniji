@@ -110,6 +110,13 @@ pub extern "C" fn quick_exit(status: c_int) {
     process::quick_exit(status)
 }}
 
+crate::internal_entry! {
+/// `quick_exit@GLIBC_2.10`: runs thread-local destructors before `at_quick_exit` handlers.
+// TIER(none; GLIBC_2.10 compat): compat entry for old binaries, not a second path.
+pub extern "C" fn niji_compat_quick_exit(status: c_int) {
+    process::quick_exit_compat(status)
+}}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn abort() {
     ret::abort()

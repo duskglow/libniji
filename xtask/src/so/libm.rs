@@ -144,22 +144,40 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
         .arg("-o")
         .arg(&so))?;
     let out = command("readelf").args(["--dyn-syms", "-W"]).arg(&so).output().map_err(|e| format!("readelf: {e}"))?;
-    let mut exported = BTreeSet::new();
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
-        let f: Vec<&str> = line.split_whitespace().collect();
-        if let (Some(sym), Some(ndx)) = (f.get(7), f.get(6))
-            && *ndx != "UND" && sym.contains("@@") {
-                exported.insert((*sym).to_string());
-            }
-    }
-    if exported.len() != count {
-        return Err(format!("libm.so.6 exports {} versioned symbols, the version script {count}", exported.len()));
-    }
+    let dynsyms = String::from_utf8_lossy(&out.stdout);
+    check_libm_dynsyms(&dynsyms, count)?;
     let compat_count = check_compat_exports(root, &so, "libm.so.6", &compat)?;
     let versioned = check_version_sets(root, &so, "libm.so.6", &have, &BTreeSet::new())?;
     publish(&so, &so_final)?;
     // No libm hot path merges into a register it has not written (D-10.68); published first so a finding can be read.
     crate::partial_write::check_built(root, &so_final)?;
     println!("so: target/niji/libm.a ({} symbols, {} of them libc.a's and local there), libm.so.6 ({count} versioned symbols, {compat_count} compat versions as name@VERSION ({}); version set and default version of {versioned} names checked against spec/abi/versions.tsv; it cannot be loaded before phase 14)", exports.len(), both.iter().filter(|s| !s.starts_with("niji_")).count(), crate::compat::LIBM_FILE);
+    Ok(())
+}
+
+/// Verify `libm.so.6`'s versioned export count and `_LIB_VERSION@GLIBC_2.2.5` 4-byte OBJECT export.
+fn check_libm_dynsyms(dynsyms: &str, expected_count: usize) -> Result<(), String> {
+    let mut exported = BTreeSet::new();
+    let mut has_lib_version = false;
+    for line in dynsyms.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (Some(sym), Some(ndx)) = (f.get(7), f.get(6)) else { continue };
+        if *ndx == "UND" {
+            continue;
+        }
+        if sym.contains("@@") {
+            exported.insert((*sym).to_string());
+        }
+        if *sym == "_LIB_VERSION@GLIBC_2.2.5" && f.get(2) == Some(&"4") && f.get(3) == Some(&"OBJECT") {
+            has_lib_version = true;
+        }
+    }
+    if exported.len() != expected_count {
+        let got = exported.len();
+        return Err(format!("libm.so.6 exports {got} versioned symbols, the version script {expected_count}"));
+    }
+    if !has_lib_version {
+        return Err("libm.so.6 does not export _LIB_VERSION@GLIBC_2.2.5 as a 4-byte OBJECT".into());
+    }
     Ok(())
 }

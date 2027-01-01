@@ -1042,6 +1042,54 @@ fn plt_after_text_keeps_one_executable_segment_at_every_header_size() {
     assert!(split_without > 0, "no header size split the text without the fragment: the test no longer sees the case it guards");
 }
 
+/// D-X.288 (no spec clause: layout of the products): with [`HDR_TO_TEXT_ALIGN`] and
+/// [`hdr_pad_object`] a shared library with 64 KiB-aligned `.text` leaves no unmapped gap between
+/// the leading read-only header PT_LOAD and `.text` at any 4 KiB header phase (`k = 0..16`), and
+/// `.niji_hdr_pad` stays read-only `PROGBITS A`.
+#[test]
+fn hdr_to_text_align_closes_gap_at_every_header_size() {
+    let dir = std::env::temp_dir().join(format!("niji-hdr-pad-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("temp dir");
+    let plt = dir.join("plt-after.ld");
+    let hdr = dir.join("hdr-to-text.ld");
+    fs::write(&plt, PLT_AFTER_TEXT).expect("plt fragment");
+    fs::write(&hdr, HDR_TO_TEXT_ALIGN).expect("hdr fragment");
+    let pad = hdr_pad_object("cc", &dir).expect("hdr pad object");
+    let readelf = |flag: &str, so: &Path| String::from_utf8_lossy(&Command::new("readelf").arg(flag).arg(so).output().expect("readelf").stdout).into_owned();
+    let link = |out: &Path, args: &[&str], extra: &[&Path]| {
+        let mut c = Command::new("cc");
+        c.args(["-shared", "-nostdlib"]).args(args).args(extra).arg("-o").arg(out);
+        assert!(c.status().expect("cc").success(), "link {} failed", out.display());
+    };
+    let plt_arg = format!("-Wl,-T,{}", plt.display());
+    let hdr_arg = format!("-Wl,-T,{}", hdr.display());
+    let (mut gap_without, mut pad_flagged) = (0, 0);
+    for k in 0..16u64 {
+        let src = dir.join(format!("lib{k}.s"));
+        let head = 0x100 + k * 4096;
+        let asm = format!(
+            "\t.section .note.niji,\"a\",@note\n\t.fill {head},1,0\n\t.text\n\t.balign 65536\n\
+             \t.globl niji_test_f\nniji_test_f:\n\tcall niji_test_ext@PLT\n\tret\n\
+             \t.section .note.GNU-stack,\"\",@progbits\n"
+        );
+        fs::write(&src, asm).expect("source");
+        let so_with = dir.join(format!("lib{k}-with.so"));
+        link(&so_with, &[&plt_arg, &hdr_arg], &[&pad, &src]);
+        assert_eq!(segment_gap_errors(&readelf("-lW", &so_with)), Ok(()), "head {head:#x} with pad");
+        assert_eq!(executable_segment_errors(&readelf("-lW", &so_with)), Ok(()), "head {head:#x}");
+        assert_eq!(hdr_pad_errors(&readelf("-SW", &so_with)), Ok(()), "head {head:#x} with pad");
+        let so_plain = dir.join(format!("lib{k}-plain.so"));
+        link(&so_plain, &[&plt_arg], &[&src]);
+        gap_without += usize::from(segment_gap_errors(&readelf("-lW", &so_plain)).is_err());
+        let so_nopad = dir.join(format!("lib{k}-nopad.so"));
+        link(&so_nopad, &[&plt_arg, &hdr_arg], &[&src]);
+        pad_flagged += usize::from(hdr_pad_errors(&readelf("-SW", &so_nopad)).is_err());
+    }
+    let _ = fs::remove_dir_all(&dir);
+    assert!(gap_without > 0, "no header size left a gap without HDR_TO_TEXT_ALIGN");
+    assert!(pad_flagged > 0, "no link without hdr_pad_object was flagged by hdr_pad_errors");
+}
+
 /// D-X.252 (no spec clause: layout of the products): with [`RW_FILE_TO_PAGE_END`] a shared
 /// library shaped like libc.so.6 (relro, a page-aligned `.data1`, a `.bss`) ends its writable file part on a page
 /// at every `.data1` size, the page-filling one included (no padding added then), and pads less than a page;

@@ -60,6 +60,12 @@ unsafe extern "C" {
     #[link_name = "niji_csys_compat_ctype_store"]
     pub(crate) fn compat_ctype_store(at: &[usize; 6], words: &[usize; 6]);
 
+    /// `niji_csys_compat_res_addr` (adapter/runtime.c): returns the GOT-resolved address of
+    /// `_res@GLIBC_2.2.5` in `libc.so.6` (honoring `R_X86_64_COPY`), or 0 in `libc.a` / tests.
+    /// No arguments; reads only the GOT slot in `libc.so.6`.
+    #[link_name = "niji_csys_compat_res_addr"]
+    pub(crate) safe fn compat_res_addr() -> usize;
+
     /// `%fs:0`.
     #[allow(dead_code)] // Rust reads %fs inline (tb.rs); the C layer still calls it
     pub(crate) safe fn niji_machine_tp() -> usize;

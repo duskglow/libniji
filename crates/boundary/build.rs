@@ -89,7 +89,7 @@ fn main() {
         let linked = match src.file_name().and_then(|n| n.to_str()) {
             Some("math_libc.c") => export,
             Some("math_both.c") => export || libm,
-            Some("math_libm.c" | "libm_init.c") => libm,
+            Some("math_libm.c" | "libm_init.c" | "libm_compat.c") => libm,
             // The C library product takes its unwinder entries from `cargo xtask so`: a form that
             // returns 0 for libc.so.6, weak references for libc.a (D-22.21).
             Some("unwinder.S") => !runtime,

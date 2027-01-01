@@ -109,6 +109,12 @@ pub extern "C" fn sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) ->
     ret::zero(sigvec_raw(sig, vec, ovec))
 }}
 
+crate::internal_entry! {
+/// `sigvec@GLIBC_2.2.5`: legacy BSD signal interface.
+pub extern "C" fn niji_compat_sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> c_int {
+    sigvec(sig, vec, ovec)
+}}
+
 fn sigvec_raw(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> KResult<()> {
     cptr::check_opt_mut(ovec)?;
     let new = cptr::read_opt(vec)?;
@@ -192,6 +198,22 @@ pub extern "C" fn __sigdelset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
     conv::req(set).map_or(0, |s| signal_compat::raw_ismember(s, sig))
+}}
+
+crate::internal_entry! {
+/// `__sigaddset@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat___sigaddset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
+    __sigaddset(set, sig)
+}}
+crate::internal_entry! {
+/// `__sigdelset@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat___sigdelset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
+    __sigdelset(set, sig)
+}}
+crate::internal_entry! {
+/// `__sigismember@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat___sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
+    __sigismember(set, sig)
 }}
 
 export! { "GLIBC_2.2.5";

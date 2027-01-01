@@ -154,6 +154,13 @@ static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// The epoll data of [`WAKE`]'s event: above every serial ([`SERIAL_MASK`]).
 const WAKE_TOKEN: u64 = u64::MAX;
 
+/// Capacity of the `GLIBC_2.2.5` 32-bit `timer_t` compatibility table.
+const COMPAT_TIMERS_CAP: usize = 256;
+/// Bit 63 marks an occupied compat slot so kernel timer id 0 is distinct from empty (0).
+const COMPAT_OCCUPIED: usize = 1 << 63;
+static COMPAT_TIMERS_ACTIVE: AtomicBool = AtomicBool::new(false);
+static COMPAT_TIMERS: [AtomicUsize; COMPAT_TIMERS_CAP] = [const { AtomicUsize::new(0) }; COMPAT_TIMERS_CAP];
+
 // A record's words. `SERIAL_NO` is 0 while the record is free, and is written last when a
 // timer takes it (so the other words are in place for a lock-free reader that matches it).
 const NEXT: usize = 0;
@@ -411,6 +418,76 @@ pub fn getoverrun(t: usize) -> KResult<i32> {
         Id::Kernel(k) => CSys.timer_getoverrun(k),
         Id::Thread(serial) => pinned(serial, |r| Ok(i32::try_from(r.get(OVERRUN).map_or(0, |w| w.load(Acquire))).unwrap_or(i32::MAX))),
     }
+}
+
+/// `timer_create@GLIBC_2.2.5`: returns a 32-bit index mapped onto the real `timer_t` handle.
+pub fn create_compat(
+    al: Alloc<'_>,
+    clock: i32,
+    event: Option<&SigEvent>,
+    attr: KResult<Option<&[AtomicUsize]>>,
+) -> KResult<i32> {
+    let handle = create(al, clock, event, attr)?;
+    let slot = {
+        let _g = LOCK.lock(&CSys);
+        let mut chosen = None;
+        for (i, s) in COMPAT_TIMERS.iter().enumerate() {
+            if s.load(Acquire) == 0 {
+                s.store(handle | COMPAT_OCCUPIED, Release);
+                COMPAT_TIMERS_ACTIVE.store(true, Release);
+                chosen = i32::try_from(i).ok();
+                break;
+            }
+        }
+        chosen
+    };
+    match slot {
+        Some(idx) => Ok(idx),
+        None => {
+            let _ = delete(handle);
+            Err(Errno::EAGAIN)
+        }
+    }
+}
+
+fn compat_handle(id: i32) -> KResult<usize> {
+    let idx = usize::try_from(id).map_err(|_| Errno::EINVAL)?;
+    let v = COMPAT_TIMERS.get(idx).ok_or(Errno::EINVAL)?.load(Acquire);
+    if v & COMPAT_OCCUPIED == 0 {
+        return Err(Errno::EINVAL);
+    }
+    Ok(v & !COMPAT_OCCUPIED)
+}
+
+/// `timer_delete@GLIBC_2.2.5`.
+pub fn delete_compat(id: i32) -> KResult<()> {
+    let idx = usize::try_from(id).map_err(|_| Errno::EINVAL)?;
+    let handle = {
+        let _g = LOCK.lock(&CSys);
+        let slot = COMPAT_TIMERS.get(idx).ok_or(Errno::EINVAL)?;
+        let v = slot.load(Acquire);
+        if v & COMPAT_OCCUPIED == 0 {
+            return Err(Errno::EINVAL);
+        }
+        slot.store(0, Release);
+        v & !COMPAT_OCCUPIED
+    };
+    delete(handle)
+}
+
+/// `timer_settime@GLIBC_2.2.5`.
+pub fn settime_compat(id: i32, flags: i32, new: *const Itimerspec, old: *mut Itimerspec) -> KResult<()> {
+    settime(compat_handle(id)?, flags, new, old)
+}
+
+/// `timer_gettime@GLIBC_2.2.5`.
+pub fn gettime_compat(id: i32, cur: *mut Itimerspec) -> KResult<()> {
+    gettime(compat_handle(id)?, cur)
+}
+
+/// `timer_getoverrun@GLIBC_2.2.5`.
+pub fn getoverrun_compat(id: i32) -> KResult<i32> {
+    getoverrun(compat_handle(id)?)
 }
 
 /// `f` on the record of the live timer `serial`, without the lock: the record is pinned while
@@ -1214,6 +1291,14 @@ pub(crate) fn abandoned_count() -> usize {
 pub(crate) fn after_fork_child() {
     // Only the words that change are written (D-18.8).
     LOCK.reset();
+    if COMPAT_TIMERS_ACTIVE.load(Acquire) {
+        COMPAT_TIMERS_ACTIVE.store(false, Release);
+        for s in &COMPAT_TIMERS {
+            if s.load(Relaxed) != 0 {
+                s.store(0, Relaxed);
+            }
+        }
+    }
     let mut a = HEAD.load(Acquire);
     if a != 0 {
         HEAD.store(0, Release);

@@ -20,7 +20,7 @@ use niji_rt::cap::Alloc;
 use core::ffi::CStr;
 use core::ptr;
 
-use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_void, size_t};
+use niji_abi::ctypes::{c_char, c_int, c_long, c_uint, c_ulong, c_void, size_t};
 use niji_legacy::sunrpc::{self as rules, XDR_DECODE, XDR_ENCODE, XDR_FREE};
 
 use crate::heap;
@@ -608,6 +608,107 @@ pub extern "C" fn niji_compat_xdr_free(proc_: XdrProc, objp: *mut c_char) {
         // Proc is the caller's filter for objp's type (xdr_free's contract).
         f(&mut x, objp.cast());
     }
+}}
+
+fn xdr_unsupported() -> c_int {
+    crate::errno::set_raw(super::s29_rpc_auth::EOPNOTSUPP);
+    0
+}
+
+macro_rules! xdr_stub {
+    ($($doc:literal $name:ident($($a:ident: $t:ty),*);)*) => {$(
+        crate::internal_entry! {
+        #[doc = $doc]
+        pub extern "C" fn $name($($a: $t),*) -> c_int {
+            xdr_unsupported()
+        }}
+    )*};
+}
+
+xdr_stub! {
+    "`xdr_netobj@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_netobj(_x: *mut Xdr, _np: *mut c_void);
+    "`xdr_accepted_reply@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_accepted_reply(_x: *mut Xdr, _ar: *mut c_void);
+    "`xdr_array@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_array(
+            _x: *mut Xdr, _addrp: *mut *mut c_char, _sizep: *mut c_uint,
+            _maxsize: c_uint, _elsize: c_uint, _elproc: XdrProc
+        );
+    "`xdr_authdes_cred@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_authdes_cred(_x: *mut Xdr, _cred: *mut c_void);
+    "`xdr_authdes_verf@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_authdes_verf(_x: *mut Xdr, _verf: *mut c_void);
+    "`xdr_authunix_parms@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_authunix_parms(_x: *mut Xdr, _aupp: *mut c_void);
+    "`xdr_callhdr@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_callhdr(_x: *mut Xdr, _cmsg: *mut c_void);
+    "`xdr_callmsg@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_callmsg(_x: *mut Xdr, _cmsg: *mut c_void);
+    "`xdr_cryptkeyarg@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_cryptkeyarg(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_cryptkeyarg2@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_cryptkeyarg2(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_cryptkeyres@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_cryptkeyres(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_des_block@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_des_block(_x: *mut Xdr, _blkp: *mut c_void);
+    "`xdr_getcredres@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_getcredres(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_key_netstarg@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_key_netstarg(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_key_netstres@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_key_netstres(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_keybuf@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_keybuf(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_keystatus@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_keystatus(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_netnamestr@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_netnamestr(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_opaque_auth@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_opaque_auth(_x: *mut Xdr, _ap: *mut c_void);
+    "`xdr_pmap@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_pmap(_x: *mut Xdr, _regs: *mut c_void);
+    "`xdr_pmaplist@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_pmaplist(_x: *mut Xdr, _rp: *mut c_void);
+    "`xdr_pointer@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_pointer(
+            _x: *mut Xdr, _objpp: *mut *mut c_char, _obj_size: c_uint, _xdr_obj: XdrProc
+        );
+    "`xdr_reference@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_reference(
+            _x: *mut Xdr, _pp: *mut *mut c_char, _size: c_uint, _proc: XdrProc
+        );
+    "`xdr_rejected_reply@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_rejected_reply(_x: *mut Xdr, _rr: *mut c_void);
+    "`xdr_replymsg@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_replymsg(_x: *mut Xdr, _rmsg: *mut c_void);
+    "`xdr_rmtcall_args@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_rmtcall_args(_x: *mut Xdr, _crp: *mut c_void);
+    "`xdr_rmtcallres@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_rmtcallres(_x: *mut Xdr, _crp: *mut c_void);
+    "`xdr_union@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_union(
+            _x: *mut Xdr, _dscmp: *mut c_int, _unp: *mut c_char,
+            _choices: *const c_void, _dfault: XdrProc
+        );
+    "`xdr_unixcred@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_unixcred(_x: *mut Xdr, _obj: *mut c_void);
+    "`xdr_vector@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)."
+        niji_compat_xdr_vector(
+            _x: *mut Xdr, _basep: *mut c_char, _nelem: c_uint, _elemsize: c_uint, _xdr_elem: XdrProc
+        );
+}
+
+fn xdr_sizeof_unsupported() -> c_ulong {
+    let _ = xdr_unsupported();
+    0
+}
+
+crate::internal_entry! {
+/// `xdr_sizeof@GLIBC_2.2.5`: failing stub (`0`, `EOPNOTSUPP`).
+pub extern "C" fn niji_compat_xdr_sizeof(_func: XdrProc, _data: *mut c_void) -> c_ulong {
+    xdr_sizeof_unsupported()
 }}
 
 crate::internal_entry! {

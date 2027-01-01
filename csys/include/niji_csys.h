@@ -19,9 +19,10 @@
 #define NIJI_PHASE_DATA(tag, name) __attribute__((section(".data.niji.phase." tag "." name)))
 #define NIJI_PHASE_BSS(tag, name) __attribute__((section(".bss.niji.phase." tag "." name)))
 
-/* Layer ABI version probe and compatibility ctype table store. */
+/* Layer ABI version probe and compatibility object hooks. */
 uint32_t niji_csys_abi_version(void);
 void niji_csys_compat_ctype_store(const uintptr_t at[6], const uintptr_t words[6]);
+uintptr_t niji_csys_compat_res_addr(void);
 
 /* Class machine (src/machine, assembly). */
 uintptr_t niji_machine_tp(void);

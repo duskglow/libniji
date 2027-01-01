@@ -552,6 +552,28 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
     Ok(made)
 }
 
+/// Write `libc.so.6`'s linker-script flags, empty segment-pad objects, and dynamic list.
+fn prepare_libc_link_support(cc: &str, product: &Path) -> Result<(Vec<String>, Vec<PathBuf>, PathBuf), String> {
+    let write = |name: &str, body: &str| -> Result<PathBuf, String> {
+        let p = product.join(name);
+        fs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
+        Ok(p)
+    };
+    let flag = |name: &str, body: &str| -> Result<String, String> {
+        Ok(format!("-Wl,-T,{}", write(name, body)?.display()))
+    };
+    let scripts = vec![
+        flag("libc-rodata1-first.ld", RODATA1_FIRST)?,
+        flag("libc-hdr-to-text.ld", HDR_TO_TEXT_ALIGN)?,
+        flag("libc-plt-after-text.ld", PLT_AFTER_TEXT)?,
+        flag("libc-rw-page-end.ld", RW_FILE_TO_PAGE_END)?,
+        flag("libc-relro-dynamic-last.ld", RELRO_DYNAMIC_LAST)?,
+    ];
+    let pads = vec![ro_lead_object(cc, product)?, hdr_pad_object(cc, product)?];
+    let dyn_list = write("libc-preemptible.list", &libc_dynamic_list())?;
+    Ok((scripts, pads, dyn_list))
+}
+
 /// [`build_so_only`] under the product lock, before the modes are set.
 fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Result<crate::tracedset::Made, String> {
     use crate::tracedset::Made;
@@ -684,24 +706,13 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // D-22.21: the unwinder entries' form that returns 0 (the C layer leaves the file out of the product).
         let unwinder = product.join("libc-so-unwinder.o");
         run(Command::new(&cc).arg("-c").arg(root.join(UNWINDER_SRC)).arg("-o").arg(&unwinder))?;
-        // D-X.143: the group leads the read-only data in both links;
-        // the zero lead (D-X.288) before it starts the segment on the text's next page.
-        let ro_first = product.join("libc-rodata1-first.ld");
-        let ro_lead = ro_lead_object(&cc, &product)?;
-        fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
-        // Keep one executable segment whatever the size of the tables before the text.
-        let plt_after = product.join("libc-plt-after-text.ld");
-        fs::write(&plt_after, PLT_AFTER_TEXT).map_err(|e| format!("{}: {e}", plt_after.display()))?;
-        // D-X.252: the writable segment's file part ends on a page, so the loader zeroes nothing.
-        let rw_end = product.join("libc-rw-page-end.ld");
-        fs::write(&rw_end, RW_FILE_TO_PAGE_END).map_err(|e| format!("{}: {e}", rw_end.display()))?;
-        // RELRO's relocated sections on the fewest pages.
-        let relro_last = product.join("libc-relro-dynamic-last.ld");
-        fs::write(&relro_last, RELRO_DYNAMIC_LAST).map_err(|e| format!("{}: {e}", relro_last.display()))?;
-        // D-27.76: the library's own function references bind at link time, except for the malloc family.
-        let dyn_list = product.join("libc-preemptible.list");
-        fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+        // D-X.143 / D-X.288 / D-X.252 / D-27.76: linker script fragments, pad objects, and dynamic list.
+        let (libc_scripts, libc_pads, dyn_list) = prepare_libc_link_support(&cc, &product)?;
+        let link_libc = |owner: &Path,
+                         compat_in: Option<&Path>,
+                         out: &Path,
+                         extra: &[&str]|
+         -> Result<Vec<std::ffi::OsString>, String> {
             let mut c = Command::new(&cc);
             c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
@@ -710,21 +721,18 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg("-Wl,-z,pack-relative-relocs")
                 .arg(format!("-Wl,--dynamic-list={}", dyn_list.display()))
                 .arg("-Wl,--dynamic-list-data")
-                .arg(format!("-Wl,-T,{}", ro_first.display()))
-                .arg(format!("-Wl,-T,{}", plt_after.display()))
-                .arg(format!("-Wl,-T,{}", rw_end.display()))
-                .arg(format!("-Wl,-T,{}", relro_last.display()))
+                .args(&libc_scripts)
                 .args(extra)
                 .arg(format!("-Wl,--version-script={}", map.display()))
                 .arg("-Wl,-soname,libc.so.6")
                 .args(&defsyms)
                 .arg(&anchor)
-                .arg(&ro_lead)
+                .args(&libc_pads)
                 .arg(&tag_obj)
                 .arg("-Wl,--whole-archive")
                 .arg(&so_input)
                 .arg("-Wl,--no-whole-archive")
-                .arg(&compat_obj)
+                .args(compat_in)
                 .arg(&unwinder)
                 .arg(owner)
                 .arg("-lgcc")
@@ -734,7 +742,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
             run(&mut c)?;
             Ok(args)
         };
-        let args = link_libc(&owner_obj, &so, &[])?;
+        let args = link_libc(&owner_obj, Some(&compat_obj), &so, &[])?;
         let checks = LibcSoChecks { rodata1_align, compat, have, relro_pages: relro_bound(profile), ratchets: RatchetMode::from_env()? };
         let native = check_libc_so(root, &so, &checks)?;
         // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
@@ -759,7 +767,10 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         fs::create_dir_all(&owner_dir).map_err(|e| format!("{}: {e}", owner_dir.display()))?;
         let stub = owner_dir.join("libc-owner.so");
         let staged = tmp_name(&stub);
-        link_libc(&owner_link_obj, &staged, &["-Wl,--strip-all"])?;
+        // Omit compat_aliases.o from the link-time interface stub: new links bind only default
+        // versions, and compat_aliases.o's pthread_atfork@GLIBC_2.2.5 collides with
+        // owner-link.o's pthread_atfork@@NIJI_OWNER_1.
+        link_libc(&owner_link_obj, None, &staged, &["-Wl,--strip-all"])?;
         publish(&staged, &stub)?;
         phases.mark("libc-link");
 

@@ -52,6 +52,15 @@ pub const NAMES: &[&str] = &[
     "__ctype32_b",
     "__ctype32_tolower",
     "__ctype32_toupper",
+    "__key_decryptsession_pk_LOCAL",
+    "__key_encryptsession_pk_LOCAL",
+    "__key_gendes_LOCAL",
+    "_res",
+    "rpc_createerr",
+    "svc_fdset",
+    "svc_max_pollfd",
+    "svc_pollfd",
+    "svcauthdes_stats",
 ];
 
 /// Entries of each `"C"` ctype table: characters -128 to 255, so that the table pointer (at
@@ -348,7 +357,23 @@ pub fn render(m: &Model) -> String {
         }
         store(&mut s, &ctype);
     }
+    res_addr(&mut s, m);
     s
+}
+
+/// Emits `niji_compat_res_addr() -> uintptr_t`, returning the GOT-resolved address of
+/// `_res@GLIBC_2.2.5` so `resolv.rs` (initial thread, D-16.3) shares the exact 568-byte object
+/// exported to legacy binaries — including a main executable's `R_X86_64_COPY` relocation.
+fn res_addr(s: &mut String, m: &Model) {
+    let Some(o) = m.objects.iter().find(|o| o.name == "_res") else { return };
+    let f = "niji_compat_res_addr";
+    s.push_str(&format!(
+        "\t.section .text.{f},\"ax\",@progbits\n\t.globl {f}\n\t.hidden {f}\n\
+         \t.type {f}, @function\n\t.p2align 4\n{f}:\n\
+         \tmovq niji_compat__res_ref@GOTPCREL(%rip), %rax\n\tret\n\
+         \t.size {f}, .-{f}\n\t.symver niji_compat__res_ref, _res@{}\n",
+        o.version
+    ));
 }
 
 /// The order of the six words `niji_compat_ctype_store` takes (`crates/boundary/src/locale.rs`,
@@ -539,7 +564,7 @@ mod tests {
     #[test]
     fn every_object_row_is_generated_at_its_size() {
         let m = model(root()).unwrap();
-        assert_eq!(m.objects.len(), 41);
+        assert_eq!(m.objects.len(), 50);
         let s = render(&m);
         for o in &m.objects {
             assert!(s.contains(&format!("\t.size {}, {}\n", o.label(), o.size)), "{o:?}");

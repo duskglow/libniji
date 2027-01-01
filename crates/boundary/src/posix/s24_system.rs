@@ -105,6 +105,12 @@ pub extern "C" fn vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compa
     ret::zero(vtimes_raw(current, child))
 }}
 
+crate::internal_entry! {
+/// `vtimes@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat_vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> c_int {
+    vtimes(current, child)
+}}
+
 fn vtimes_raw(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> Result<(), Errno> {
     cptr::check_opt_mut(current)?;
     cptr::check_opt_mut(child)?;
@@ -223,6 +229,18 @@ export! { "GLIBC_2.3.4";
 pub extern "C" fn sched_getaffinity(pid: c_int, size: size_t, mask: *mut c_void) -> c_int {
     // UNSAFE(slice) SAFETY: mask holds size bytes (§24.3).
     ret::zero(unsafe { conv::buf_mut(mask, size) }.and_then(|m| sys_compat::getaffinity(&CSys, pid, m)))
+}}
+
+crate::internal_entry! {
+/// `sched_setaffinity@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_sched_setaffinity(pid: c_int, mask: *const c_void) -> c_int {
+    sched_setaffinity(pid, 128, mask)
+}}
+
+crate::internal_entry! {
+/// `sched_getaffinity@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
+pub extern "C" fn niji_compat_sched_getaffinity(pid: c_int, mask: *mut c_void) -> c_int {
+    sched_getaffinity(pid, 128, mask)
 }}
 
 export! { "GLIBC_2.29";

@@ -129,3 +129,10 @@ uintptr_t niji_link_eh_frame_end(void) { return (uintptr_t)&niji_eh_frame_end; }
  *    empty one here in libc.so.6; libc.a has no such objects and keeps the empty one. */
 __attribute__((weak, visibility("hidden"))) void niji_compat_ctype_store(const uintptr_t at[6], const uintptr_t w[6]) { (void)at; (void)w; }
 void niji_csys_compat_ctype_store(const uintptr_t at[6], const uintptr_t words[6]) { niji_compat_ctype_store(at, words); }
+
+/* 5. The initial thread's legacy `_res@GLIBC_2.2.5` object (D-16.3): libc.so.6's generated
+ *    compat_aliases.S resolves `_res@GLIBC_2.2.5` through the GOT (honoring a main executable's
+ *    R_X86_64_COPY relocation); libc.a and unit tests keep the weak 0 stub and fall back to
+ *    `data::_res`. */
+__attribute__((weak, visibility("hidden"))) uintptr_t niji_compat_res_addr(void) { return 0; }
+uintptr_t niji_csys_compat_res_addr(void) { return niji_compat_res_addr(); }
