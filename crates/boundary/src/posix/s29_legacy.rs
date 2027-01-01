@@ -658,11 +658,15 @@ xdr_stub! {
     "`xdr_vector@GLIBC_2.2.5`: failing stub (`FALSE`, `EOPNOTSUPP`)." niji_compat_xdr_vector(_x: *mut Xdr, _basep: *mut c_char, _nelem: c_uint, _elemsize: c_uint, _xdr_elem: XdrProc);
 }
 
+fn xdr_sizeof_unsupported() -> c_ulong {
+    let _ = xdr_unsupported();
+    0
+}
+
 crate::internal_entry! {
 /// `xdr_sizeof@GLIBC_2.2.5`: failing stub (`0`, `EOPNOTSUPP`).
 pub extern "C" fn niji_compat_xdr_sizeof(_func: XdrProc, _data: *mut c_void) -> c_ulong {
-    let _ = xdr_unsupported();
-    0
+    xdr_sizeof_unsupported()
 }}
 
 crate::internal_entry! {

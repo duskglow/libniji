@@ -115,7 +115,7 @@ extern "C" fn nftw_count(_path: *const c_char, _st: *const c_void, _flag: c_int,
     0
 }
 
-/// Clauses: `s13_3_c_0`, `s0_6_c0_6_0` (`nftw@GLIBC_2.2.5`, `nftw64@GLIBC_2.2.5`).
+/// Clauses: `s13_3_c_2`, `s0_6_c0_6_0` (`nftw@GLIBC_2.2.5`, `nftw64@GLIBC_2.2.5`).
 #[test]
 fn compat_nftw_masks_flags_and_actionretval() {
     let dir = scratch::Scratch::dir("compat-nftw");
@@ -138,7 +138,7 @@ fn compat_nftw_masks_flags_and_actionretval() {
     assert_eq!(NFTW_VISITS.load(Ordering::Relaxed), 1);
 }
 
-/// Clauses: `s14_9_c_0`, `s0_6_c0_6_0` (`regexec@GLIBC_2.2.5`).
+/// Clauses: `s14_9_c_1_2`, `s0_6_c0_6_0` (`regexec@GLIBC_2.2.5`).
 #[test]
 fn compat_regexec_ignores_startend_and_unknown_eflags() {
     let mut re = blank_regex();
@@ -186,7 +186,7 @@ fn compat_posix_spawn_falls_back_to_sh_on_enoexec() {
     assert_eq!(status2, 42 << 8);
 }
 
-/// Clauses: `s23_4_c_0`, `s0_6_c0_6_0` (`timer_{create,settime,gettime,getoverrun,delete}@GLIBC_2.2.5`).
+/// Clauses: `s23_4_c_3`, `s0_6_c0_6_0` (`timer_{create,settime,gettime,getoverrun,delete}@GLIBC_2.2.5`).
 #[test]
 fn compat_timer_32bit_id_lifecycle() {
     let mut slot = [0x1111_1111_i32, 0x2222_2222_i32];
@@ -215,7 +215,7 @@ fn compat_timer_32bit_id_lifecycle() {
     assert_eq!((s23_time::niji_compat_timer_delete(4095), errno::get()), (-1, EINVAL));
 }
 
-/// Clauses: `s11_10_c_0`, `s0_6_c0_6_0` (`lio_listio@GLIBC_2.2.5`, `lio_listio64@GLIBC_2.2.5`).
+/// Clauses: `s11_11_c_0`, `s0_6_c0_6_0` (`lio_listio@GLIBC_2.2.5`, `lio_listio64@GLIBC_2.2.5`).
 #[test]
 fn compat_lio_listio_old_return_contract() {
     let fd = s11_lowio::niji_open3(c"/dev/zero".as_ptr(), 0, 0);
@@ -243,7 +243,7 @@ fn compat_lio_listio_old_return_contract() {
     assert_eq!(s11_lowio::close(fd), 0);
 }
 
-/// Clauses: `s24_3_c_0`, `s22_8_c_0`, `s0_6_c0_6_0` (two-argument `GLIBC_2.3.3` affinity entries).
+/// Clauses: `s24_3_c_4`, `s22_8_c_4`, `s0_6_c0_6_0` (two-argument `GLIBC_2.3.3` affinity entries).
 #[test]
 fn compat_affinity_2arg_abi() {
     let mut mask = cpu_set_t { __bits: [0; 16] };
@@ -267,7 +267,7 @@ fn compat_affinity_2arg_abi() {
     assert_eq!(s22_threads::pthread_attr_destroy(&mut attr), 0);
 }
 
-/// Clauses: `s0_6_c0_6_0`, `s04_1_c_0`, `s20_1_c_0` (string, signal, inline-helper, and misc compat wrappers).
+/// Clauses: `s0_6_c0_6_0`, `s4_1_c_0`, `s20_1_c_0` (string, signal, inline-helper, and misc compat wrappers).
 #[test]
 fn compat_string_signal_misc_wrappers() {
     assert_eq!(s04_strings::niji_compat___strspn_c1(c"aaab".as_ptr(), i32::from(b'a')), 3);
@@ -314,7 +314,7 @@ fn compat_string_signal_misc_wrappers() {
     s22_threads::niji_compat__pthread_cleanup_pop_restore(&mut cbuf, 0);
 }
 
-/// Clauses: `s29_1_c_0`, `s0_6_c0_6_0` (`__rpc_thread_svc_*` and all 31 `xdr_*@GLIBC_2.2.5` stubs).
+/// Clauses: `s29_1_c_1`, `s0_6_c0_6_0` (`__rpc_thread_svc_*` and all 31 `xdr_*@GLIBC_2.2.5` stubs).
 #[test]
 fn compat_rpc_svc_and_xdr_stubs() {
     let max_p = s29_rpc_svc::niji_compat___rpc_thread_svc_max_pollfd();

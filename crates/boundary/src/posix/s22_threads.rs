@@ -254,8 +254,7 @@ pub extern "C" fn pthread_attr_getaffinity_np(attr: *const pthread_attr_t, size:
 crate::internal_entry! {
 /// `pthread_attr_setaffinity_np@GLIBC_2.3.3`: old two-argument ABI (`sizeof(cpu_set_t)` = 128 bytes).
 pub extern "C" fn niji_compat_pthread_attr_setaffinity_np(attr: *mut pthread_attr_t, set: *const cpu_set_t) -> c_int {
-    let size = if set.is_null() { 0 } else { 128 };
-    pthread_attr_setaffinity_np(attr, size, set)
+    pthread_attr_setaffinity_np(attr, usize::from(!set.is_null()).saturating_mul(128), set)
 }}
 
 crate::internal_entry! {
