@@ -242,6 +242,7 @@ mod tests {
     /// the stale REQUEST nor underflow PENDING.
     #[test]
     fn serve_does_not_replay_completed_request_or_underflow_pending() {
+        let _serial = crate::thread::test_serial();
         let _g = SERIAL.lock(&CSys);
         reset_state();
         for (slot, v) in REQUEST.iter().zip([crate::nr::SETGROUPS, 1, 0x1000, 0]) {
@@ -272,6 +273,7 @@ mod tests {
     /// broadcaster claims this thread in PENDING must be ignored (no early replay or underflow).
     #[test]
     fn serve_ignores_unclaimed_thread_during_active_broadcast() {
+        let _serial = crate::thread::test_serial();
         let _g = SERIAL.lock(&CSys);
         reset_state();
         let g = GEN_STEP * 2;
@@ -297,6 +299,7 @@ mod tests {
     /// duplicate signals and concurrent thread exit (no hang and no underflow).
     #[test]
     fn serve_and_thread_exiting_claim_slot_at_most_once() {
+        let _serial = crate::thread::test_serial();
         let _g = SERIAL.lock(&CSys);
         reset_state();
         let g = GEN_STEP * 3;

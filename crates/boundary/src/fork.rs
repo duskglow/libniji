@@ -484,9 +484,6 @@ mod tests {
 
     use crate::sys::CSys;
 
-    /// Serialise fork tests within one `cargo test` process so lock-state checks never collide.
-    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// Wait up to 5 s for `flag` to become true so a crashed helper never hangs the test.
     fn wait_flag(flag: &AtomicBool) -> bool {
         for _ in 0..5000 {
@@ -555,7 +552,7 @@ mod tests {
     /// thread list, a lock group's lock) never makes the child wait.
     #[test]
     fn a_child_never_waits_for_a_lock_a_gone_thread_held() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         STEP.store(0, SeqCst);
         // A thread is about to exist: the locks are taken in their atomic forms from here on.
         niji_rt::thread::mode::leave();
@@ -701,7 +698,7 @@ mod tests {
     /// avoiding AB-BA deadlocks under concurrent `setxid` and environment/heap updates.
     #[test]
     fn fork_lock_order_matches_setxid_and_env() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         // 1. setxid::SERIAL before thread::LIST.
         let (waited, inverted) = check_lock_before(
@@ -791,7 +788,7 @@ mod tests {
     /// heap caches in the child (those caches may be mid-mutation across `fork`).
     #[test]
     fn fork_does_not_park_other_threads_heap_caches() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let ready = std::sync::Arc::new(AtomicBool::new(false));
         let done = std::sync::Arc::new(AtomicBool::new(false));
@@ -838,7 +835,7 @@ mod tests {
     /// `GAI_CONF` or `RESOLV_CONF` held by vanished threads.
     #[test]
     fn fork_child_resets_legacy_config_locks() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         // 1. GAI_CONF locked by a background thread.
         let held = std::sync::Arc::new(AtomicBool::new(false));
@@ -898,7 +895,7 @@ mod tests {
     /// multithreaded `fork` keeps `locale::perm_place` consistent across chunk growth.
     #[test]
     fn locale_perm_place_across_multithreaded_fork() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let warm = crate::locale::perm_place(16, 8).expect("warm perm_place").addr();
         // 1. `_Fork` while another thread holds PERM_LOCK with torn bounds.
@@ -971,7 +968,7 @@ mod tests {
     /// thread's stream lock is freed, and `stdio_compat::FLUSHING` is reset in a `_Fork` child.
     #[test]
     fn flockfile_held_by_forking_thread_and_flushing_reset() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let mine = crate::stdio::fopen(crate::heap::test_grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen mine");
         let other = crate::stdio::fopen(crate::heap::test_grant(), Ok(niji_kernel::kpath!("/dev/null")), Ok(b"w")).expect("fopen other");
@@ -1082,7 +1079,7 @@ mod tests {
     /// `pthread::DEFAULT_ATTR_LOCK` when a vanished thread held it.
     #[test]
     fn fork_child_resets_default_attr_lock() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let held = std::sync::Arc::new(AtomicBool::new(false));
         let release = std::sync::Arc::new(AtomicBool::new(false));

@@ -807,9 +807,6 @@ mod tests {
 
     use super::*;
 
-    /// Serialise tests that mutate process-wide `DEFAULT_ATTR`.
-    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     static CHILD_AFFINITY: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
     static CHILD_AFFINITY_LEN: AtomicUsize = AtomicUsize::new(0);
 
@@ -904,7 +901,7 @@ mod tests {
     /// `DEFAULT_ATTR_LOCK`.
     #[test]
     fn default_attr_lock_serializes_all_accessors() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let _restore = DefaultRestore::save();
 
@@ -938,7 +935,7 @@ mod tests {
     /// never publishes the caller's private affinity heap block into `DEFAULT_ATTR`.
     #[test]
     fn setattr_default_does_not_publish_caller_affinity_pointer() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         let _restore = DefaultRestore::save();
 
         let cpu = allowed_cpu();
@@ -971,7 +968,7 @@ mod tests {
     /// small (<= 128 B) and large (> 128 B) default affinity masks, and reject unallowed masks.
     #[test]
     fn create_default_applies_small_and_large_affinity_masks() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let _restore = DefaultRestore::save();
 
@@ -1027,7 +1024,7 @@ mod tests {
     /// observe torn attributes or UAF on default affinity blocks.
     #[test]
     fn concurrent_attr_copy_none_and_setattr_default() {
-        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = crate::thread::test_serial();
         niji_rt::thread::mode::leave();
         let _restore = DefaultRestore::save();
 
