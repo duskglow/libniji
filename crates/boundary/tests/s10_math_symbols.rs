@@ -11,8 +11,6 @@
 //! ABI in every format, is the differential test `crates/products/tests/math/exact_products.rs`, and the
 //! conversions (errno, flags, out-parameters) are checked below through the Rust entry points.
 
-use spectest::{family, symbol};
-
 #[path = "../../core/tests/support/scratch.rs"]
 mod scratch;
 mod products;
@@ -1739,7 +1737,12 @@ fn fam_lrint_products_table() {
 fn fam_lround_products_table() {
     products::math_family("lround");
 }
-family!(fam_matherr, "matherr", 1);
+/// §10 compat: `matherr@GLIBC_2.2.5` is exported compat-only by `libm.so.6` and returns 0.
+#[test]
+fn fam_matherr() {
+    products::math_compat("matherr", "GLIBC_2.2.5");
+    assert_eq!(niji_boundary::posix::s10_math::niji_compat_matherr(core::ptr::null_mut()), 0);
+}
 #[test]
 fn fam_modf_products_table() {
     products::math_family("modf");
@@ -2279,7 +2282,11 @@ fn sym___lgammaf_r_finite_products_table() {
 fn sym___lgammal_r_finite_products_table() {
     products::math_compat("__lgammal_r_finite", "GLIBC_2.15");
 }
-symbol!(sym__LIB_VERSION, "_LIB_VERSION", "10", "2.2.5", r##""##);
+/// §10 compat: `_LIB_VERSION@GLIBC_2.2.5` is exported compat-only by `libm.so.6` (not archived).
+#[test]
+fn sym__LIB_VERSION_products_table() {
+    products::math_compat("_LIB_VERSION", "GLIBC_2.2.5");
+}
 #[test]
 fn sym___log10_finite_products_table() {
     products::math_compat("__log10_finite", "GLIBC_2.15");

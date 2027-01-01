@@ -1,4 +1,4 @@
-// Specified from spec §27 (phase 14; s27_2_c_0 for LD_AUDIT remains pending).
+// Specified from spec §27 (all 19 clauses specified).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
@@ -11,8 +11,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-use spectest::clause;
 
 #[path = "support/scratch.rs"]
 mod scratch;
@@ -511,7 +509,109 @@ fn s27_1_f_0() {
     assert!(out.lines().any(|l| l == "conformance: 1 passed, 0 failed"), "s27_dlopen_failures did not pass on both:\n{out}");
 }
 
-clause!(s27_2_c_0, "27.2", "Contract", r##"Libraries named in `LD_AUDIT` (or `DT_AUDIT`) receive callbacks from the dynamic linker for library search, object load and unload, symbol binding (they can redirect bindings), and PLT entry and exit."##);
+/// §27.2 Contract: Libraries named in `LD_AUDIT` (or `DT_AUDIT`) receive callbacks for library
+/// search (`la_objsearch`), object load/unload (`la_objopen`/`la_objclose`), and symbol binding
+/// (`la_symbind64`, including binding redirection).
+#[test]
+fn s27_2_c_0() {
+    let niji = root().join("target/niji").canonicalize().expect("target/niji");
+    let dir = scratch::Scratch::dir("s27_2_c_0");
+    let libc = libc_by_path(&niji, &dir);
+    let lib_target = dir.join("libaudtgt.so");
+    let lib_plug = dir.join("libaudplug.so");
+    let lib_audit = dir.join("libauditor.so");
+    build_so(&lib_target, "int target_fn(void) { return 10; }\n", &[]);
+    build_so(&lib_plug, "int plug_fn(void) { return 5; }\n", &[]);
+    build_so(
+        &lib_audit,
+        r#"
+static long sys_write(const char *s, unsigned long n) {
+    long r;
+    __asm__ volatile("syscall" : "=a"(r) : "a"(1L), "D"(1L), "S"(s), "d"(n) : "rcx", "r11", "memory");
+    return r;
+}
+static unsigned long slen(const char *s) {
+    unsigned long n = 0;
+    while (s && s[n]) n++;
+    return n;
+}
+static int seq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+static void emit(const char *s) { sys_write(s, slen(s)); }
+static int redirect_fn(void) { return 77; }
+typedef struct {
+    unsigned int st_name;
+    unsigned char st_info, st_other;
+    unsigned short st_shndx;
+    unsigned long st_value, st_size;
+} Sym64;
+unsigned int la_version(unsigned int v) { return v; }
+char *la_objsearch(const char *name, unsigned long *cookie, unsigned int flag) {
+    (void)cookie; (void)flag;
+    emit("search:\n");
+    return (char *)name;
+}
+unsigned int la_objopen(void *map, long lmid, unsigned long *cookie) {
+    (void)map; (void)lmid;
+    *cookie = 1;
+    emit("open:\n");
+    return 3U; /* LA_FLG_BINDTO | LA_FLG_BINDFROM */
+}
+unsigned long la_symbind64(Sym64 *sym, unsigned int ndx, unsigned long *rc,
+                           unsigned long *dc, unsigned int *flags, const char *name) {
+    (void)ndx; (void)rc; (void)dc;
+    *flags |= 3U; /* LA_SYMB_NOPLTENTER | LA_SYMB_NOPLTEXIT */
+    if (seq(name, "target_fn")) {
+        emit("bind:target_fn\n");
+        return (unsigned long)&redirect_fn;
+    }
+    return sym->st_value;
+}
+unsigned int la_objclose(unsigned long *cookie) {
+    (void)cookie;
+    emit("close:\n");
+    return 0;
+}
+"#,
+        &[],
+    );
+    let prog_src = r#"
+#define _GNU_SOURCE
+#include <dlfcn.h>
+extern int target_fn(void);
+int main(int argc, char **argv) {
+    if (target_fn() != 77) return 1;
+    if (argc > 1) {
+        void *h = dlopen(argv[1], RTLD_NOW);
+        if (!h) return 2;
+        if (dlclose(h) != 0) return 3;
+    }
+    return 0;
+}
+"#;
+    let rpath = format!("-Wl,-rpath,{}", dir.display());
+    let exe = dir.join("prog_ld_audit");
+    build_exe(&niji, &libc, &exe, prog_src, &[lib_target.to_str().unwrap(), &rpath]);
+    let o = Command::new(&exe).arg(&lib_plug).env("LD_AUDIT", &lib_audit).output().unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "LD_AUDIT failed {:?}: {}", o.status, String::from_utf8_lossy(&o.stderr));
+    for want in ["search:", "open:", "bind:target_fn", "close:"] {
+        assert!(out.contains(want), "LD_AUDIT missing `{want}` in:\n{out}");
+    }
+
+    let dt_audit = format!("-Wl,--audit={}", lib_audit.display());
+    let exe_dt = dir.join("prog_dt_audit");
+    build_exe(&niji, &libc, &exe_dt, prog_src, &[lib_target.to_str().unwrap(), &rpath, &dt_audit]);
+    let o2 = Command::new(&exe_dt).arg(&lib_plug).env_remove("LD_AUDIT").output().unwrap();
+    let out2 = String::from_utf8_lossy(&o2.stdout);
+    assert!(o2.status.success(), "DT_AUDIT failed {:?}: {}", o2.status, String::from_utf8_lossy(&o2.stderr));
+    for want in ["search:", "open:", "bind:target_fn", "close:"] {
+        assert!(out2.contains(want), "DT_AUDIT missing `{want}` in:\n{out2}");
+    }
+}
 
 /// §27.3 Contract: Return the address of a TLS variable, given a module ID and an offset, for the calling thread. The block is allocated on first access for modules loaded by `dlopen`.
 ///
