@@ -160,6 +160,7 @@ mod tests {
     #[test]
     fn audit_constants_parsing_and_rules() {
         assert_eq!(LAV_CURRENT, 2);
+        assert_eq!((crate::elf::dt::DEPAUDIT, crate::elf::dt::AUDIT), (1_879_047_931, 1_879_047_932));
         assert_eq!((LA_ACT_CONSISTENT, LA_ACT_ADD, LA_ACT_DELETE), (0, 1, 2));
         assert_eq!((LA_FLG_BINDTO, LA_FLG_BINDFROM), (1, 2));
         assert_eq!((LA_SER_ORIG, LA_SER_LIBPATH, LA_SER_RUNPATH, LA_SER_CONFIG, LA_SER_DEFAULT, LA_SER_SECURE), (1, 2, 4, 8, 64, 128));

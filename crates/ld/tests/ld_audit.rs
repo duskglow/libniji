@@ -305,18 +305,32 @@ unsigned int la_version(unsigned int v) {{
     );
 
     // 3. `DT_AUDIT` (`-Wl,--audit=...`) and `DT_DEPAUDIT` (`-Wl,--depaudit=...`).
-    let prog_dt = cc_nostdlib(
+    let prog_dt_audit = cc_nostdlib(
         &d,
-        "prog_dt",
+        "prog_dt_audit",
         &prog_src,
-        &["-fPIE", "-pie", &interp, "-Wl,--audit=./libaud1.so", "-Wl,--depaudit=./libaud2.so"],
+        &["-fPIE", "-pie", &interp, "-Wl,--audit=./libaud1.so:./libaud2.so"],
     );
-    let o = run_in(&d, &prog_dt, &[], &[]);
-    assert_eq!(o.status.code(), Some(0), "DT_AUDIT/DT_DEPAUDIT: {o:?}");
+    let o = run_in(&d, &prog_dt_audit, &[], &[]);
+    assert_eq!(o.status.code(), Some(0), "DT_AUDIT: {o:?}");
     assert!(o.stderr.is_empty(), "DT_AUDIT stderr: {o:?}");
     assert_eq!(
         stdout_str(&o).lines().collect::<Vec<_>>(),
         ["a1:ver=2", "a2:ver=2", "a1:preinit", "a2:preinit", "prog:ok"]
+    );
+
+    let prog_dt_depaudit = cc_nostdlib(
+        &d,
+        "prog_dt_depaudit",
+        &prog_src,
+        &["-fPIE", "-pie", &interp, "-Wl,--depaudit=./libaud2.so"],
+    );
+    let o = run_in(&d, &prog_dt_depaudit, &[], &[]);
+    assert_eq!(o.status.code(), Some(0), "DT_DEPAUDIT: {o:?}");
+    assert!(o.stderr.is_empty(), "DT_DEPAUDIT stderr: {o:?}");
+    assert_eq!(
+        stdout_str(&o).lines().collect::<Vec<_>>(),
+        ["a2:ver=2", "a2:preinit", "prog:ok"]
     );
 
     // 4. Error diagnostics: missing file, missing `la_version`, unsupported version; program still runs.
