@@ -1,12 +1,12 @@
-// Specified in part from spec §29 (s29_2_c_0, s29_3_c_0, s29_4_c_3).
+// Specified from spec §29 (all 8 clauses specified).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
 //! Clause tests for spec §29 (8 clauses).
 //!
-//! §29.4's malloc clauses run through the exports of `niji-boundary`; the STREAMS and
-//! removed-syscall clauses run through `niji_boundary::posix::s29_legacy`; the
-//! RPC/XDR clauses are pending; the NIS clause checks the `libnsl.so.1` placeholder (D-29.6).
+//! §29.1 covers XDR streams/primitives and clean-failing RPC runtime stubs (D-29.4, D-29.5);
+//! §29.2 checks the `libnsl.so.1` placeholder (D-29.6); §29.3 checks STREAMS stubs; §29.4
+//! checks removed-interface compat stubs (D-29.3) and malloc/freeres exports.
 
 #![allow(clippy::unwrap_used, missing_docs)]
 #![no_builtins] // calls to libc names (memset, memcmp) reach libniji's export, not LLVM's folding
@@ -19,17 +19,121 @@ use core::ptr::{null, null_mut};
 
 use niji::error::Errno;
 use niji_boundary::errno;
-use niji_boundary::posix::s29_legacy as l;
+use niji_boundary::posix::s04_strings as str_compat;
 use niji_boundary::posix::s12_stdio as io;
-use spectest::clause;
+use niji_boundary::posix::s14_search as search_compat;
+use niji_boundary::posix::s29_legacy as l;
+use niji_boundary::posix::s29_rpc_auth as rpc_auth;
+use niji_boundary::posix::s29_rpc_clnt as rpc_clnt;
+use niji_boundary::posix::s29_rpc_svc as rpc_svc;
+use niji_boundary::posix::s29_xdr_streams as xs;
 
 /// -1 with `errno` `e`.
 fn fails(r: i32, e: Errno) -> bool {
     r == -1 && errno::get() == e.get()
 }
 
-clause!(s29_1_c_1, "29.1", "Contract", r##"**XDR** serializes C data to and from the External Data Representation (RFC 4506): encode, decode and free, for primitive types, arrays, strings, unions, pointers, and record-marking streams."##);
-clause!(s29_1_c_2, "29.1", "Contract", r##"**The RPC runtime** provides client handles over UDP, TCP and Unix sockets, server dispatch, portmapper registration, and authentication flavours (`AUTH_NONE`, `AUTH_UNIX`/`AUTH_SYS`, `AUTH_DES`)."##);
+fn blank_xdr(op: i32) -> l::Xdr {
+    l::Xdr { x_op: op, x_ops: null(), x_public: null_mut(), x_private: null_mut(), x_base: null_mut(), x_handy: 0 }
+}
+
+/// §29.1 Contract: XDR encode/decode/free round-trip for primitives, opaque/bytes/strings, and
+/// stdio streams, plus clean `EOPNOTSUPP` failure for stubbed composite filters (D-29.4, D-29.5).
+#[test]
+fn s29_1_c_1() {
+    let mut buf = [0u8; 64];
+    let mut enc = blank_xdr(0);
+    l::niji_compat_xdrmem_create(&raw mut enc, buf.as_mut_ptr().cast(), 64, 0);
+    let mut i_in: i32 = -42;
+    let mut h_in: i64 = 0x0102_0304_0506_0708;
+    let mut d_in: f64 = 3.5;
+    let mut b_in: i32 = 1;
+    let mut s_in = c"hello".as_ptr().cast_mut();
+    assert_eq!(l::niji_compat_xdr_void(), 1);
+    assert_eq!(l::niji_compat_xdr_int(&raw mut enc, &raw mut i_in), 1);
+    assert_eq!(l::niji_compat_xdr_hyper(&raw mut enc, &raw mut h_in), 1);
+    assert_eq!(l::niji_compat_xdr_double(&raw mut enc, &raw mut d_in), 1);
+    assert_eq!(l::niji_compat_xdr_bool(&raw mut enc, &raw mut b_in), 1);
+    assert_eq!(l::niji_compat_xdr_string(&raw mut enc, &raw mut s_in, 32), 1);
+
+    let mut dec = blank_xdr(1);
+    l::niji_compat_xdrmem_create(&raw mut dec, buf.as_mut_ptr().cast(), 64, 1);
+    let (mut i_out, mut h_out, mut d_out, mut b_out) = (0i32, 0i64, 0.0f64, 0i32);
+    let mut s_out: *mut i8 = null_mut();
+    assert_eq!(l::niji_compat_xdr_int(&raw mut dec, &raw mut i_out), 1);
+    assert_eq!(l::niji_compat_xdr_hyper(&raw mut dec, &raw mut h_out), 1);
+    assert_eq!(l::niji_compat_xdr_double(&raw mut dec, &raw mut d_out), 1);
+    assert_eq!(l::niji_compat_xdr_bool(&raw mut dec, &raw mut b_out), 1);
+    assert_eq!(l::niji_compat_xdr_string(&raw mut dec, &raw mut s_out, 32), 1);
+    assert_eq!((i_out, h_out, d_out.to_bits(), b_out), (i_in, h_in, d_in.to_bits(), 1));
+    assert!(!s_out.is_null() && st::memcmp(s_out.cast_const().cast(), c"hello".as_ptr().cast(), 6) == 0);
+
+    let mut free_x = blank_xdr(2);
+    assert_eq!(l::niji_compat_xdr_string(&raw mut free_x, &raw mut s_out, 32), 1);
+    assert!(s_out.is_null(), "XDR_FREE must free decoded string and clear pointer");
+    l::niji_compat_xdr_free(None, null_mut());
+
+    let fp = io::tmpfile();
+    assert!(!fp.is_null());
+    let mut sx = blank_xdr(0);
+    xs::niji_compat_xdrstdio_create(&raw mut sx, fp, 0);
+    let mut sv: i32 = 1234;
+    assert_eq!(l::niji_compat_xdr_int(&raw mut sx, &raw mut sv), 1);
+    io::rewind(fp);
+    sx.x_op = 1;
+    let mut sv_out: i32 = 0;
+    assert_eq!(l::niji_compat_xdr_int(&raw mut sx, &raw mut sv_out), 1);
+    assert_eq!(sv_out, 1234);
+    assert_eq!(io::fclose(fp), 0);
+
+    for rc in [
+        l::niji_compat_xdr_array(null_mut(), null_mut(), null_mut(), 0, 0, None),
+        l::niji_compat_xdr_union(null_mut(), null_mut(), null_mut(), null(), None),
+        l::niji_compat_xdr_pointer(null_mut(), null_mut(), 0, None),
+        l::niji_compat_xdr_reference(null_mut(), null_mut(), 0, None),
+        l::niji_compat_xdr_vector(null_mut(), null_mut(), 0, 0, None),
+    ] {
+        assert_eq!((rc, errno::get()), (0, Errno::EOPNOTSUPP.get()));
+    }
+    errno::set_raw(0);
+    assert_eq!((l::niji_compat_xdr_sizeof(None, null_mut()), errno::get()), (0, Errno::EOPNOTSUPP.get()));
+}
+
+/// §29.1 Contract: ONC RPC client, server, portmapper, and auth handles fail cleanly with
+/// `EOPNOTSUPP` and `RPC_SYSTEMERROR` (D-29.4, D-29.5), while error printers and thread-local
+/// descriptors remain operational.
+#[test]
+fn s29_1_c_2() {
+    let eop = Errno::EOPNOTSUPP.get();
+    let tv = rpc_clnt::Timeval { tv_sec: 1, tv_usec: 0 };
+    rpc_clnt::clear_create_error();
+    errno::set_raw(0);
+    assert!(rpc_clnt::niji_compat_clnt_create(c"localhost".as_ptr(), 1, 1, c"udp".as_ptr()).is_null());
+    assert_eq!((errno::get(), rpc_clnt::create_error()), (eop, (12, 0, 95)));
+    assert!(rpc_clnt::niji_compat_clntudp_create(null_mut(), 1, 1, tv, null_mut()).is_null());
+    assert!(rpc_clnt::niji_compat_clnttcp_create(null_mut(), 1, 1, null_mut(), 0, 0).is_null());
+    assert!(rpc_clnt::niji_compat_clntunix_create(null_mut(), 1, 1, null_mut(), 0, 0).is_null());
+    assert!(rpc_clnt::niji_compat_clntraw_create(1, 1).is_null());
+    assert!(rpc_clnt::niji_compat_authnone_create().is_null());
+    assert_eq!(rpc_clnt::niji_compat_pmap_set(1, 1, 17, 2049), 0);
+    assert_eq!(rpc_clnt::niji_compat_pmap_unset(1, 1), 0);
+    assert_eq!(rpc_clnt::niji_compat_pmap_getport(null_mut(), 1, 1, 17), 0);
+    assert!(rpc_svc::niji_compat_svcudp_create(rpc_svc::RPC_ANYSOCK).is_null());
+    assert!(rpc_svc::niji_compat_svctcp_create(rpc_svc::RPC_ANYSOCK, 0, 0).is_null());
+    assert_eq!(rpc_svc::niji_compat_svc_register(null_mut(), 1, 1, None, 17), 0);
+    rpc_svc::niji_compat_svc_run();
+    assert_eq!(errno::get(), eop);
+    assert!(rpc_auth::niji_compat_authunix_create_default().is_null());
+    assert!(rpc_auth::niji_compat_authdes_create(c"n".as_ptr(), 60, null_mut(), null_mut()).is_null());
+    assert_eq!(errno::get(), eop);
+    assert!(rpc_clnt::niji_compat__rpc_dtablesize() > 0);
+    assert!(!rpc_clnt::niji_compat___rpc_thread_createerr().is_null());
+    assert!(!rpc_clnt::niji_compat_clnt_sperrno(12).is_null());
+    assert!(!rpc_clnt::niji_compat_clnt_spcreateerror(c"rpc".as_ptr()).is_null());
+    assert!(!rpc_svc::niji_compat___rpc_thread_svc_fdset().is_null());
+    assert!(!rpc_svc::niji_compat___rpc_thread_svc_max_pollfd().is_null());
+    assert!(!rpc_svc::niji_compat___rpc_thread_svc_pollfd().is_null());
+}
 /// §29.2 Contract: Client functions for Sun's Network Information Service (`yp_match`, `yp_first`, `yp_next`, `yp_all`, `yp_order`, `yp_master`, `yp_get_default_domain`, `yp_bind`, ...) and for NIS+.
 /// D-29.6: `libnsl.so.1` is a placeholder whose every export fails at once as its row of
 /// `crates/libc-so/placeholders/libnsl.tsv` says.
@@ -230,7 +334,26 @@ fn s29_3_c_0() {
     assert!(fails(l::niji_compat_fdetach(c"/nonexistent".as_ptr()), Errno::ENOSYS));
     assert!(fails(l::niji_compat_fdetach(null()), Errno::ENOSYS));
 }
-clause!(s29_4_c_0, "29.4", "Contract", r##"Each keeps the contract it had when it was removed. Most are aliases of current functions, or stubs that fail with `ENOSYS`. Three are special:"##);
+/// §29.4 Contract: Removed interfaces keep compat-only stubs failing with `ENOSYS` (or returning
+/// no match for `<regexp.h>` `step`/`advance`, D-29.3).
+#[test]
+fn s29_4_c_0() {
+    errno::set_raw(0);
+    assert!(fails(l::niji_compat_bdflush(0, 0), Errno::ENOSYS));
+    errno::set_raw(0);
+    assert_eq!(
+        (l::niji_compat_sstk(0), errno::get()),
+        (core::ptr::without_provenance_mut(usize::MAX), Errno::ENOSYS.get()),
+    );
+    errno::set_raw(0);
+    assert!(str_compat::niji_compat___strcpy_small().is_null() && errno::get() == Errno::ENOSYS.get());
+    errno::set_raw(0);
+    assert!(str_compat::niji_compat___stpcpy_small().is_null() && errno::get() == Errno::ENOSYS.get());
+    errno::set_raw(0);
+    assert!(str_compat::niji_compat___mempcpy_small().is_null() && errno::get() == Errno::ENOSYS.get());
+    assert_eq!(search_compat::niji_compat_step(c"abc".as_ptr(), null(), None, None), 0);
+    assert_eq!(search_compat::niji_compat_advance(c"abc".as_ptr(), null(), None, None), 0);
+}
 /// The tests that use streams and `__libc_freeres` run one at a time: a call on one test's thread
 /// releases every stream's buffer, so another test's stream would lose its buffer (and the block
 /// count of the thread that allocated it would never see the release) mid-check.

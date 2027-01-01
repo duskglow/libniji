@@ -191,6 +191,15 @@ pub(crate) fn lib_exported(lib: &str, name: &str) {
     assert!(have.contains(&format!("@{ver}")), "{name}@@{ver} not in {lib} (have {have:?})");
 }
 
+/// Shared object `lib` exports `name` at the non-default compat version `ver` (no default `@@`).
+pub(crate) fn lib_compat(lib: &str, name: &str, ver: &str) {
+    let have = dynsym_of(lib).remove(name).unwrap_or_default();
+    assert!(
+        have.contains(ver) && !have.iter().any(|v| v.starts_with('@')),
+        "{name}@{ver} compat not in {lib} (have {have:?})",
+    );
+}
+
 /// `ld-linux-x86-64.so.2` exports `name` at its default version in `versions.tsv`, and `libc.so.6`
 /// does not export it.
 pub(crate) fn ld_exported(name: &str) {

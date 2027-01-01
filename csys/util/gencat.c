@@ -782,8 +782,8 @@ int main(int argc, char **argv) {
     if (!output) output = nops ? ops[first++] : "-";
     if (first == nops) ops[nops++] = "-";
     for (int i = first; i < nops; i++) {
-        if (strcmp(ops[i], "-") == 0) {
-            source(stdin, ops[i]);
+        if (strcmp(ops[i], "-") == 0 || strcmp(ops[i], "/dev/stdin") == 0) {
+            source(stdin, "*standard input*");
             continue;
         }
         FILE *f = fopen(ops[i], "re");

@@ -9,18 +9,18 @@
 //! memory the export allocated. Fortify failures run in a forked child, which must end with
 //! `SIGABRT` (spec §2.5 `__chk_fail`).
 //!
-//! The three `string2.h` copy helpers stay pending: their parameter lists are not recorded
-//! (ERRATA E6).
+//! The three `string2.h` copy helpers (`__mempcpy_small`, `__strcpy_small`, `__stpcpy_small`)
+//! are compat-only `ENOSYS` stubs returning `NULL` (ERRATA E6).
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
 use core::ptr::{null, null_mut};
 
 use niji_abi::ctypes::{c_char, c_int, c_uint, c_void, size_t, wchar_t};
+use niji_boundary::errno;
 use niji_boundary::posix::s04_strings as s;
 use niji_boundary::selftest::{self, opaque, ChildEnd};
 use niji_boundary::sys::CSys;
-use spectest::symbol;
 
 const SIGABRT: i32 = 6;
 
@@ -625,7 +625,12 @@ fn fam_mempcpy_every_size_class() {
     }
 }
 
-symbol!(sym___mempcpy_small,"__mempcpy_small", "4", "2.2.5", r##"pending: parameter list unknown (ERRATA E6)"##);
+/// §4 compat: `__mempcpy_small@GLIBC_2.2.5` returns `NULL` with `ENOSYS`.
+#[test]
+fn sym___mempcpy_small() {
+    errno::set_raw(0);
+    assert!(s::niji_compat___mempcpy_small().is_null() && errno::get() == 38);
+}
 
 #[test]
 fn sym_memset() {
@@ -1134,7 +1139,12 @@ fn fam_chk_copies_sweep_class_boundaries() {
     }
 }
 
-symbol!(sym___strcpy_small,"__strcpy_small", "4", "2.2.5", r##"pending: parameter list unknown (ERRATA E6)"##);
+/// §4 compat: `__strcpy_small@GLIBC_2.2.5` returns `NULL` with `ENOSYS`.
+#[test]
+fn sym___strcpy_small() {
+    errno::set_raw(0);
+    assert!(s::niji_compat___strcpy_small().is_null() && errno::get() == 38);
+}
 
 #[test]
 fn sym___stpcpy() {
@@ -1161,7 +1171,12 @@ fn sym___stpcpy_chk() {
     });
 }
 
-symbol!(sym___stpcpy_small, "__stpcpy_small", "4", "2.2.5", r##"pending: parameter list unknown (ERRATA E6)"##);
+/// §4 compat: `__stpcpy_small@GLIBC_2.2.5` returns `NULL` with `ENOSYS`.
+#[test]
+fn sym___stpcpy_small() {
+    errno::set_raw(0);
+    assert!(s::niji_compat___stpcpy_small().is_null() && errno::get() == 38);
+}
 
 #[test]
 fn sym_strncpy() {

@@ -146,6 +146,11 @@ pub struct Missing {
     pub missing_in: &'static str,
 }
 
+/// Whether static links against `lib` resolve default symbols from `libc.a`.
+pub(crate) fn archive_also_in_libc(lib: &str) -> bool {
+    lib == "libm.so.6" || lib == "libresolv.so.2"
+}
+
 /// Whether one version-table row is defined by the products.
 pub fn row_present(dynsyms: &BTreeSet<(String, String, bool)>, name: &str, version: &str, binding: &str) -> bool {
     dynsyms.contains(&(name.to_string(), version.to_string(), true))
@@ -190,9 +195,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         let dynsyms = if has_so { parse_dynamic(&nm(&["-D", "--defined-only"], &so)?) } else { BTreeSet::new() };
         let statics: Option<BTreeSet<String>> = if has_ar {
             let mut names = archive_names(&ar)?;
-            // libm.a leaves the names both libraries export to libc.a (glibc's libm.a
-            // does not define them), so a static link with `-lm` finds them in libc.a.
-            if *lib == "libm.so.6" {
+            // libm.a and the empty libresolv.a leave shared or resolver names to libc.a,
+            // so a static link with `-lm` or `-lresolv` finds them in libc.a.
+            if archive_also_in_libc(lib) {
                 names.extend(archive_names(&products.join("libc.a"))?);
             }
             Some(names)
@@ -307,5 +312,13 @@ mod tests {
         assert!(!row_present(&d, "stime", "GLIBC_2.2.5", "default"));
         assert!(row_present(&d, "plain", "GLIBC_2.2.5", "default"));
         assert!(!row_present(&d, "plain", "GLIBC_2.2.5", "compat"));
+    }
+
+    #[test]
+    fn archive_fallback_libs() {
+        assert!(archive_also_in_libc("libm.so.6"));
+        assert!(archive_also_in_libc("libresolv.so.2"));
+        assert!(!archive_also_in_libc("libc.so.6"));
+        assert!(!archive_also_in_libc("libmvec.so.1"));
     }
 }

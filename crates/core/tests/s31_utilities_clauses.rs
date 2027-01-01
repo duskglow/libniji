@@ -1,4 +1,4 @@
-// Specified from glibc-functional-spec.md §31 (116 clauses: 115 tests, 1 pending).
+// Specified from glibc-functional-spec.md §31 (116 clauses: all specified).
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
@@ -26,7 +26,6 @@ use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
 use scratch::Scratch;
-use spectest::clause;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -1735,8 +1734,25 @@ fn s31_12_f_1() {
     assert!(!out.exists());
 }
 
-// Pending: csys/util/gencat.c currently prints `-` or `/dev/stdin` instead of `*standard input*` in stdin diagnostics.
-clause!(s31_12_f_2, "31.12", "Failure", r##"A diagnostic about a line read from standard input (`-`) names the file `*standard input*`, for example `*standard input*:2: unknown directive `bogus': line ignored`, exit 1; naming `/dev/stdin` gives the same name (probe, 2026-12-08)."##);
+/// §31.12 Failure: Diagnostics for input read from `-`, `/dev/stdin`, or implicit stdin name
+/// `*standard input*` and exit 1.
+#[test]
+fn s31_12_f_2() {
+    let dir = Scratch::dir("s31_12_f_2");
+    let input = b"$set 1\n$bogus\n1 ok\n";
+    let want = "*standard input*:2: unknown directive `bogus': line ignored";
+    for (tag, src) in [("dash", Some("-")), ("devstdin", Some("/dev/stdin")), ("implicit", None)] {
+        let out = dir.join(format!("{tag}.cat"));
+        let out_s = out.to_str().unwrap();
+        let o = match src {
+            Some(s) => run_stdin(&util("gencat"), &["-o", out_s, s], input),
+            None => run_stdin(&util("gencat"), &["-o", out_s], input),
+        };
+        assert_eq!(o.status.code(), Some(1), "{tag}: expected exit 1, stderr={}", stderr(&o));
+        let err = stderr(&o);
+        assert!(err.contains(want), "{tag}: expected `{want}`, got: {err}");
+    }
+}
 
 // ------------------------------------------------------------------------------ §31.13 pldd
 
