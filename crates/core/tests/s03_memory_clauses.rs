@@ -14,7 +14,7 @@
 //! also run as C conformance programs against the products (`conformance/c/s03_*.c`, D-3.5 as
 //! decided in phase 13).
 //!
-//! Pending: `alloca` (§3.4: a compiler builtin, D-3.8, with no library behaviour to test).
+//! `alloca` (§3.4, D-3.8) is a compiler builtin with no library behaviour (`commentary!`).
 
 #![no_builtins] // calls to libc names (labs, strlen, ...) reach libniji's export, not LLVM's folding
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
@@ -39,7 +39,7 @@ use niji_boundary::selftest::{self, opaque, ChildEnd};
 use niji_boundary::sys::CSys;
 use niji_kernel::sys::Sys;
 use niji_kernel::uapi::{Rlimit, RLIMIT_AS, RLIM_INFINITY};
-use spectest::clause;
+use spectest::commentary;
 
 const ENOMEM: i32 = 12;
 const EINVAL: i32 = 22;
@@ -733,8 +733,8 @@ fn s3_3_c_4() {
 
 // ------------------------------------------------------------------------------ §3.4
 
-clause!(s3_4_c_0, "3.4", "Contract", r##"pending: alloca is a compiler builtin (D-3.8); no library behaviour"##);
-clause!(s3_4_f_0, "3.4", "Failure", r##"pending: alloca is a compiler builtin (D-3.8); no library behaviour"##);
+commentary!(s3_4_c_0, "3.4", "Contract", r##"alloca is a compiler builtin (D-3.8); no library behaviour"##);
+commentary!(s3_4_f_0, "3.4", "Failure", r##"alloca is a compiler builtin (D-3.8); no library behaviour"##);
 
 // ------------------------------------------------------------------------------ §3.5
 
