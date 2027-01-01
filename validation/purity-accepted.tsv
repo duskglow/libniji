@@ -15,10 +15,18 @@ crates/boundary/src/posix/s04_strings.rs	__memset_chk	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	__strcasecmp	kw:let	1
 crates/boundary/src/posix/s04_strings.rs	__strcasecmp	unsafe:body	1
 crates/boundary/src/posix/s04_strings.rs	__strcoll_l	kw:let	1
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c1	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c2	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strcspn_c3	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	__strndup	kw:else	1
 crates/boundary/src/posix/s04_strings.rs	__strndup	kw:if	1
 crates/boundary/src/posix/s04_strings.rs	__strndup	op:==	1
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c2	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strpbrk_c3	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	__strsep_g	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strspn_c1	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strspn_c2	kw:mut	2
+crates/boundary/src/posix/s04_strings.rs	__strspn_c3	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	__strtok_r	kw:mut	2
 crates/boundary/src/posix/s04_strings.rs	__strverscmp	kw:mut	4
 crates/boundary/src/posix/s04_strings.rs	__wcscasecmp_l	kw:mut	4
@@ -479,6 +487,8 @@ crates/boundary/src/posix/s10_math_gen.rs	ufromfpxf	kw:let	1
 crates/boundary/src/posix/s10_math_gen.rs	ufromfpxf32	kw:let	1
 crates/boundary/src/posix/s10_math_gen.rs	ufromfpxf32x	kw:let	1
 crates/boundary/src/posix/s10_math_gen.rs	ufromfpxf64	kw:let	1
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfscanf	kw:if	1
+crates/boundary/src/posix/s12_stdio.rs	_IO_vfscanf	kw:let	2
 crates/boundary/src/posix/s13_filesystem.rs	niji_compat_realpath	kw:if	1
 crates/boundary/src/posix/s13_filesystem.rs	niji_compat_realpath	kw:let	1
 crates/boundary/src/posix/s13_filesystem.rs	niji_compat_realpath	kw:return	1

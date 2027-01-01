@@ -701,7 +701,11 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         // D-27.76: the library's own function references bind at link time, except for the malloc family.
         let dyn_list = product.join("libc-preemptible.list");
         fs::write(&dyn_list, libc_dynamic_list()).map_err(|e| format!("{}: {e}", dyn_list.display()))?;
-        let link_libc = |owner: &Path, out: &Path, extra: &[&str]| -> Result<Vec<std::ffi::OsString>, String> {
+        let link_libc = |owner: &Path,
+                         compat_in: Option<&Path>,
+                         out: &Path,
+                         extra: &[&str]|
+         -> Result<Vec<std::ffi::OsString>, String> {
             let mut c = Command::new(&cc);
             c
                 .args(["-shared", "-nostdlib", "-Wl,--gc-sections", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"]).arg(crate::cetnote::LINK_FLAG)
@@ -724,7 +728,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg("-Wl,--whole-archive")
                 .arg(&so_input)
                 .arg("-Wl,--no-whole-archive")
-                .arg(&compat_obj)
+                .args(compat_in)
                 .arg(&unwinder)
                 .arg(owner)
                 .arg("-lgcc")
@@ -734,7 +738,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
             run(&mut c)?;
             Ok(args)
         };
-        let args = link_libc(&owner_obj, &so, &[])?;
+        let args = link_libc(&owner_obj, Some(&compat_obj), &so, &[])?;
         let checks = LibcSoChecks { rodata1_align, compat, have, relro_pages: relro_bound(profile), ratchets: RatchetMode::from_env()? };
         let native = check_libc_so(root, &so, &checks)?;
         // D-X.244: the release library reads its own Rust statics directly (the fast profile cannot).
@@ -759,7 +763,10 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         fs::create_dir_all(&owner_dir).map_err(|e| format!("{}: {e}", owner_dir.display()))?;
         let stub = owner_dir.join("libc-owner.so");
         let staged = tmp_name(&stub);
-        link_libc(&owner_link_obj, &staged, &["-Wl,--strip-all"])?;
+        // Omit compat_aliases.o from the link-time interface stub: new links bind only default
+        // versions, and compat_aliases.o's pthread_atfork@GLIBC_2.2.5 collides with
+        // owner-link.o's pthread_atfork@@NIJI_OWNER_1.
+        link_libc(&owner_link_obj, None, &staged, &["-Wl,--strip-all"])?;
         publish(&staged, &stub)?;
         phases.mark("libc-link");
 

@@ -1063,19 +1063,16 @@ pub extern "C" fn __isoc23_vswscanf(s: *const wchar_t, fmt: *const wchar_t, ap: 
     ret::int_or_eof(scanf::vswscanf(unsafe { strz::Chunks::new(s) }, scanf::flavour(2), unsafe { strz::wcsz(fmt) }, conv::addr(ap)))
 }}
 
-fn io_vfscanf(
-    fp: *mut FILE,
-    fmt: niji_kernel::errno::KResult<&[u8]>,
-    ap: *mut c_void,
-    errp: Option<&mut c_int>,
-) -> c_int {
-    let r = scanf::vfscanf(conv::addr(fp), scanf::flavour(0), fmt, conv::addr(ap));
+export! { "GLIBC_2.2.5";
+pub extern "C" fn _IO_vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c_void, errp: Option<&mut c_int>) -> c_int {
+    // UNSAFE(slice) SAFETY: fmt is a string; ap is the va_list of the pointers it names (§12.7).
+    let r = scanf::vfscanf(conv::addr(fp), scanf::flavour(0), unsafe { strz::strz(fmt) }, conv::addr(ap));
     // `*errp` reports a failure, as the reference library's internal entry does.
     if let Some(e) = errp {
         *e = c_int::from(!matches!(r, Ok(Some(_))));
     }
     ret::int_or_eof(r)
-}
+}}
 
 crate::internal_entry! {
 /// `_IO_vfscanf@GLIBC_2.2.5`: compat entry with extra error-pointer argument.
@@ -1085,18 +1082,7 @@ pub extern "C" fn niji_compat__IO_vfscanf(
     ap: *mut c_void,
     errp: Option<&mut c_int>,
 ) -> c_int {
-    // UNSAFE(slice) SAFETY: fmt is a string; ap is the va_list of the pointers it names (§12.7).
-    io_vfscanf(fp, unsafe { strz::strz(fmt) }, ap, errp)
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn _IO_vfscanf(
-    fp: *mut FILE,
-    fmt: *const c_char,
-    ap: *mut c_void,
-    errp: Option<&mut c_int>,
-) -> c_int {
-    niji_compat__IO_vfscanf(fp, fmt, ap, errp)
+    _IO_vfscanf(fp, fmt, ap, errp)
 }}
 
 // ------------------------------------------------------------------------------ §12.6
