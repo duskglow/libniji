@@ -807,8 +807,8 @@ mod tests {
 
     use super::*;
 
-    /// Serialise tests that mutate process-wide `DEFAULT_ATTR`.
-    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // Share process-wide serialisation with `thread` and `fork` unit tests.
+    use crate::thread::TEST_SERIAL;
 
     static CHILD_AFFINITY: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
     static CHILD_AFFINITY_LEN: AtomicUsize = AtomicUsize::new(0);

@@ -484,8 +484,8 @@ mod tests {
 
     use crate::sys::CSys;
 
-    /// Serialise fork tests within one `cargo test` process so lock-state checks never collide.
-    static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // Share process-wide serialisation with `thread` and `pthread` unit tests.
+    use crate::thread::TEST_SERIAL;
 
     /// Wait up to 5 s for `flag` to become true so a crashed helper never hangs the test.
     fn wait_flag(flag: &AtomicBool) -> bool {
