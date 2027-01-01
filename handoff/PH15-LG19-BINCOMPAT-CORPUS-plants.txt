@@ -1,0 +1,8 @@
+# Targeted plants for PH15-LG19-BINCOMPAT-CORPUS (binary-compatibility acceptance corpus).
+# Each plant mutates one corpus check, area registration, compat target, or copy-reloc alias and
+# must be caught by its direct bincompat_corpus_products or products_area test.
+
+manifest-drop-row | validation/bincompat-corpus.tsv | lit:host-true ==> host-false | cargo test -p niji-products --test runtime -- bincompat_corpus_products::lg19_bincompat_corpus_manifest_is_well_formed_and_covered | msg:lg19_bincompat_corpus_manifest_is_well_formed_and_covered.*FAILED|panicked
+products-area-drop-module | xtask/src/products_area.rs | lit:"bincompat_corpus_products", ==> // "bincompat_corpus_products", | cargo test -p xtask -- products_area::tests::areas_match_the_tree | msg:areas_match_the_tree.*FAILED|panicked
+compat-matherr-nonzero | crates/boundary/src/posix/s10_math.rs | perl:s/(niji_compat_matherr\(_exc: \*mut c_void\) -> c_int \{\n    )0/${1}1/ | cargo test -p niji-products --test runtime -- bincompat_corpus_products::lg19_host_glibc_compiled_compat_symver_binaries_match_reference | msg:lg19_host_glibc_compiled_compat_symver_binaries_match_reference.*FAILED|stdout mismatch
+copy-reloc-res-ignore-got | crates/boundary/src/resolv.rs | lit:let a = crate::ffi::compat_res_addr(); ==> let a = 0usize; | cargo test -p niji-products --test runtime -- bincompat_corpus_products::lg19_non_pie_copy_reloc_res_and_ld_audit_on_host_glibc_binary | msg:lg19_non_pie_copy_reloc_res_and_ld_audit_on_host_glibc_binary.*FAILED|stdout mismatch|exit code mismatch

@@ -50,6 +50,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
         &[
             "aio_products",
             "backtrace_products",
+            "bincompat_corpus_products",
             "crt_products",
             "cxx_throw_products",
             "deb_symbols_products",
