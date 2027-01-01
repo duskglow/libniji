@@ -1739,14 +1739,19 @@ fn s31_12_f_1() {
 #[test]
 fn s31_12_f_2() {
     let dir = Scratch::dir("s31_12_f_2");
+    let products = root().join("target/niji");
+    let loader = niji_bin("ld-linux-x86-64.so.2");
+    let gencat = niji_bin("gencat");
+    let lib_dir = products.to_str().unwrap();
+    let gencat_s = gencat.to_str().unwrap();
     let input = b"$set 1\n$bogus\n1 ok\n";
     let want = "*standard input*:2: unknown directive `bogus': line ignored";
     for (tag, src) in [("dash", Some("-")), ("devstdin", Some("/dev/stdin")), ("implicit", None)] {
         let out = dir.join(format!("{tag}.cat"));
         let out_s = out.to_str().unwrap();
         let o = match src {
-            Some(s) => run_stdin(&util("gencat"), &["-o", out_s, s], input),
-            None => run_stdin(&util("gencat"), &["-o", out_s], input),
+            Some(s) => run_stdin(&loader, &["--library-path", lib_dir, gencat_s, "-o", out_s, s], input),
+            None => run_stdin(&loader, &["--library-path", lib_dir, gencat_s, "-o", out_s], input),
         };
         assert_eq!(o.status.code(), Some(1), "{tag}: expected exit 1, stderr={}", stderr(&o));
         let err = stderr(&o);

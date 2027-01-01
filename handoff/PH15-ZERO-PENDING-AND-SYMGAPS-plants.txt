@@ -1,4 +1,4 @@
 # PH15-ZERO-PENDING-AND-SYMGAPS plants
 gencat-stdin-name | csys/util/gencat.c | lit:source(stdin, "*standard input*"); ==> source(stdin, ops[i]); | cargo test -p niji --test s31_utilities_clauses -- s31_12_f_2 | msg:s31_12_f_2.*FAILED|panicked
 gencat-devstdin | csys/util/gencat.c | lit:strcmp(ops[i], "-") == 0 || strcmp(ops[i], "/dev/stdin") == 0 ==> strcmp(ops[i], "-") == 0 | cargo test -p niji --test s31_utilities_clauses -- s31_12_f_2 | msg:s31_12_f_2.*FAILED|panicked
-symcov-libresolv-fallback | xtask/src/symcov.rs | lit:lib == "libm.so.6" || lib == "libresolv.so.2" ==> lib == "libm.so.6" | cargo test -p xtask --lib -- symcov::tests::archive_fallback_libs | msg:archive_fallback_libs.*FAILED|panicked
+symcov-libresolv-fallback | xtask/src/symcov.rs | lit:lib == "libm.so.6" || lib == "libresolv.so.2" ==> lib == "libm.so.6" | cargo test -p xtask --bin xtask -- symcov::tests::archive_fallback_libs | msg:archive_fallback_libs.*FAILED|panicked
