@@ -439,7 +439,7 @@ fn start_audit<'c>(
 ) -> Option<super::audit::SharedLibc> {
     let ld_vaddr = first.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr);
     let prog_ld = usize::try_from(first.bias.wrapping_add(ld_vaddr)).unwrap_or(0);
-    let prog_node = dlopen::start_node(0, bias, c"".as_ptr().expose_provenance(), prog_ld, 0);
+    let prog_node = dlopen::start_node(0, bias, c"".as_ptr().expose_provenance(), prog_ld, 0, 0);
     let need_origin = |s: Option<&[u8]>| s.is_some_and(|s| s.contains(&b'$'));
     let p_dir = if need_origin(search_list(&first.dynm, elf::dt::RPATH, b""))
         || need_origin(search_list(&first.dynm, elf::dt::RUNPATH, b""))
@@ -542,7 +542,7 @@ fn audit_open_start_active(
     };
     let dynv = o.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr);
     let l_ld = usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0);
-    let node = dlopen::start_node(k, usize::try_from(o.bias).unwrap_or(0), l_name, l_ld, 0);
+    let node = dlopen::start_node(k, usize::try_from(o.bias).unwrap_or(0), l_name, l_ld, 0, 0);
     super::audit::objopen(k, node, 0);
 }
 
