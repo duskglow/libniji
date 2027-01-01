@@ -456,7 +456,13 @@ fn finish(
     let area_base = map_area(&area);
     __libc_stack_end.store(sp, Release);
     let rseq_size = register_rseq(area_base.wrapping_add(usize::try_from(area.tp).unwrap_or(0)));
-    rendezvous_start(&objs[..n], &paths[..n], &placed[..n], interp, env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0));
+    rendezvous_start(
+        &objs[..n],
+        &paths[..n],
+        &placed[..n],
+        interp,
+        env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0),
+    );
     for (o, p) in objs[..n].iter_mut().zip(&placed[..n]) {
         o.tls = *p;
     }
@@ -756,7 +762,13 @@ fn keep_map(maps: &mut Table<(usize, usize), INLINE>, nm: &mut usize, m: (usize,
 #[allow(clippy::indexing_slicing)]
 #[cold]
 #[inline(never)]
-fn rendezvous_start(objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8]], placed: &[Option<Placed>], interp: Option<usize>, vdso: usize) {
+fn rendezvous_start(
+    objs: &[niji_ld::reloc::Obj<'static>],
+    paths: &[&'static [u8]],
+    placed: &[Option<Placed>],
+    interp: Option<usize>,
+    vdso: usize,
+) {
     let n = objs.len();
     let own_base = OWN_BASE.load(Relaxed);
     let empty = c"".as_ptr().expose_provenance();

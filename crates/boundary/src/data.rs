@@ -242,8 +242,12 @@ pub static __rseq_flags: core::sync::atomic::AtomicU32 = core::sync::atomic::Ato
 #[allow(unsafe_code)]
 #[allow(non_upper_case_globals, reason = "the C ABI symbol name")]
 #[cfg_attr(feature = "runtime", used)]
-pub static __niji_thread_db: niji_rt::thread::Debug<'static> =
-    niji_rt::thread::Debug::new(&crate::thread::HEAD, &crate::thread::LIVE, &crate::thread::TLS_IMAGE, &__niji_thread_db);
+pub static __niji_thread_db: niji_rt::thread::Debug<'static> = niji_rt::thread::Debug::new(
+    &crate::thread::HEAD,
+    &crate::thread::LIVE,
+    &crate::thread::TLS_IMAGE,
+    &__niji_thread_db,
+);
 // The descriptor's dtv header agrees with the loader's: checked in `bootstrap` (product builds
 // only), so this module, which the test builds compile, names no loader crate.
 

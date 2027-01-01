@@ -361,7 +361,6 @@ fn candidate(l: &'static Loader, path: &[u8], bind: super::super::image::Bind<'_
     let name = l.names.addr(usize::try_from(span.0).unwrap_or(usize::MAX));
     describe(l, k, &o, name, (st.dev, st.ino), true);
     let node = &l.nodes[k];
-    node.tls_modid.store(0, Relaxed);
     node.path.set(span);
     node.deps.set((0, 0));
     node.opens.set(0);

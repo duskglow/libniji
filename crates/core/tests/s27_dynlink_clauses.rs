@@ -4,8 +4,8 @@
 
 //! Clause tests for spec §27 (19 clauses).
 //! The dlopen and dlsym clauses are checked by dynamic-link conformance programs
-//! (`conformance/run.sh`, LINK-HELPERS / DLOPEN-HELPERS) and focused dynamic programs built
-//! against `target/niji/libc.so.6` and `target/niji/ld-linux-x86-64.so.2`.
+//! (`conformance/run.sh`) and focused dynamic programs built against
+//! `target/niji/libc.so.6` and `target/niji/ld-linux-x86-64.so.2`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
 
