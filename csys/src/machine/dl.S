@@ -58,5 +58,31 @@ dlvsym:
 	jmp niji_dl_sym
 	.cfi_endproc
 	.size dlvsym, .-dlvsym
+
+	/* _dl_mcount_wrapper(selfpc) and _dl_mcount_wrapper_check(selfpc) capture the caller's
+	 * return address into %rsi and tail-call the Rust handlers. */
+	.section .text._dl_mcount_wrapper,"ax",@progbits
+	.hidden niji_dl_mcount_wrapper
+	.globl _dl_mcount_wrapper
+	.type _dl_mcount_wrapper, @function
+	.p2align 6
+_dl_mcount_wrapper:
+	.cfi_startproc
+	movq (%rsp), %rsi
+	jmp niji_dl_mcount_wrapper
+	.cfi_endproc
+	.size _dl_mcount_wrapper, .-_dl_mcount_wrapper
+
+	.section .text._dl_mcount_wrapper_check,"ax",@progbits
+	.hidden niji_dl_mcount_wrapper_check
+	.globl _dl_mcount_wrapper_check
+	.type _dl_mcount_wrapper_check, @function
+	.p2align 6
+_dl_mcount_wrapper_check:
+	.cfi_startproc
+	movq (%rsp), %rsi
+	jmp niji_dl_mcount_wrapper_check
+	.cfi_endproc
+	.size _dl_mcount_wrapper_check, .-_dl_mcount_wrapper_check
 #endif
 	.section .note.GNU-stack,"",@progbits

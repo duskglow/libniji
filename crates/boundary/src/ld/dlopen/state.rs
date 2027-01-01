@@ -398,6 +398,7 @@ pub(super) fn describe(l: &Loader, i: usize, o: &Obj<'static>, name: usize, id: 
             node.l_ld.set(usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0));
             node.l_next.store(0, Relaxed);
             node.l_prev.store(prev, Relaxed);
+            node.tls_modid.store(0, Relaxed);
         }
         node.dev.set(id.0);
         node.ino.set(id.1);

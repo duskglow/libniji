@@ -694,6 +694,7 @@ pub(super) fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64
 
 /// Mark `nd` an unused slot: unloaded and freed, matching no file.
 pub(super) fn free_slot(nd: &Node) {
+    nd.tls_modid.store(0, Release);
     nd.gone.set(true);
     nd.freed.set(true);
     nd.loading.set(false);
@@ -748,6 +749,7 @@ pub(super) fn settle(l: &Loader, t: usize, k: usize) -> Option<usize> {
             nd.lo.get(), nd.hi.get(), nd.nodelete.get(), nd.ns.get(), nd.deps.get(),
             nd.path.get(), nd.file.get(), nd.reserve.get(),
         );
+        let tls_modid = nd.tls_modid.load(Relaxed);
         // Checked above: the span is inside one mapped generation.
         let _ = l.deps.rewrite(ix(w.9 .0), ix(w.9 .1), to);
         l.objs.set(dst, o);
@@ -757,6 +759,7 @@ pub(super) fn settle(l: &Loader, t: usize, k: usize) -> Option<usize> {
         d.l_addr.set(w.0);
         d.l_name.set(w.1);
         d.l_ld.set(w.2);
+        d.tls_modid.store(tls_modid, Relaxed);
         d.dev.set(w.3);
         d.ino.set(w.4);
         d.lo.set(w.5);
@@ -937,6 +940,9 @@ pub(super) fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::supe
         }
         o.tls = Some(Placed { module: id, tp_offset: off });
         l.objs.set(i, o);
+        if let Some(nd) = l.nodes.get(i) {
+            nd.tls_modid.store(u32::try_from(id).unwrap_or(0), Release);
+        }
     }
     Ok(())
 }

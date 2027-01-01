@@ -594,6 +594,7 @@ fn unload(l: &Loader, j: usize) -> Option<u64> {
     // `dladdr` reader standing on it ([`View`]) walks on to the live chain. Lookups under the lock
     // skip it by `gone`.
     if let Some(nd) = l.nodes.get(j) {
+        nd.tls_modid.store(0, Release);
         nd.gone.set(true);
         nd.global.set(false);
         nd.opens.set(0);

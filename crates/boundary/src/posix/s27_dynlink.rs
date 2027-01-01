@@ -476,3 +476,40 @@ pub extern "C" fn dlinfo(handle: *mut c_void, request: c_int, arg: *mut c_void) 
     let r = loader_call3(f, w(handle.expose_provenance()), i64::from(request), w(arg.expose_provenance()));
     c_int::try_from(r).unwrap_or(-1)
 }}
+
+/// Record one `(caller, selfpc)` arc for `_dl_mcount_wrapper*` when `selfpc` is non-null.
+fn dl_mcount_record(selfpc: *mut c_void, caller: usize) {
+    if !selfpc.is_null() {
+        crate::posix::s28_profiling::mcount_record(caller, selfpc.addr());
+    }
+}
+
+crate::internal_entry! {
+/// `_dl_mcount_wrapper(selfpc)` (§27.1): `csys/src/machine/dl.S` passes the caller's return
+/// address. Records the profiling arc `(caller, selfpc)` when gprof profiling is active; no-op
+/// when profiling is off or `selfpc` is null.
+pub extern "C" fn niji_dl_mcount_wrapper(selfpc: *mut c_void, caller: usize) {
+    dl_mcount_record(selfpc, caller);
+}}
+
+crate::internal_entry! {
+/// `_dl_mcount_wrapper_check(selfpc)` (§27.1, `<dlfcn.h>`): `csys/src/machine/dl.S` passes the
+/// caller's return address. Records the profiling arc `(caller, selfpc)` when gprof profiling is
+/// active; no-op when profiling is off or `selfpc` is null.
+pub extern "C" fn niji_dl_mcount_wrapper_check(selfpc: *mut c_void, caller: usize) {
+    dl_mcount_record(selfpc, caller);
+}}
+
+export! { asm "GLIBC_2.2.5";
+/// `_dl_mcount_wrapper(selfpc)`: the symbol is `csys/src/machine/dl.S`'s (it captures the caller);
+/// this is its Rust twin for tests.
+pub extern "C" fn _dl_mcount_wrapper(selfpc: *mut c_void) {
+    niji_dl_mcount_wrapper(selfpc, 0);
+}}
+
+export! { asm "GLIBC_2.2.5";
+/// `_dl_mcount_wrapper_check(selfpc)`: the symbol is `csys/src/machine/dl.S`'s (it captures the
+/// caller); this is its Rust twin for tests.
+pub extern "C" fn _dl_mcount_wrapper_check(selfpc: *mut c_void) {
+    niji_dl_mcount_wrapper_check(selfpc, 0);
+}}

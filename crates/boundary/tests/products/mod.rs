@@ -160,8 +160,13 @@ pub(crate) fn loader_owned(name: &str) {
     assert!(got.contains(&format!("@{ver}")), "{name}: {interp} must export {name}@@{ver}, exports {got:?}");
 }
 
-/// `name@VERSION` pairs of a product shared object's dynamic symbol table.
+/// `name@VERSION` pairs of a product shared object's dynamic symbol table (cached per library).
 fn dynsym_of(lib: &str) -> BTreeMap<String, BTreeSet<String>> {
+    static CACHE: Mutex<BTreeMap<String, BTreeMap<String, BTreeSet<String>>>> = Mutex::new(BTreeMap::new());
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(t) = cache.get(lib) {
+        return t.clone();
+    }
     require_products();
     let o = std::process::Command::new("readelf").args(["--dyn-syms", "-W"]).arg(root().join("target/niji").join(lib)).output().expect("readelf");
     let mut t: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -173,7 +178,24 @@ fn dynsym_of(lib: &str) -> BTreeMap<String, BTreeSet<String>> {
                     t.entry(name.to_string()).or_default().insert(ver.to_string());
                 }
     }
+    cache.insert(lib.to_string(), t.clone());
     t
+}
+
+/// Shared object `lib` exports `name` at its default version (`name@@VERSION` of versions.tsv).
+pub(crate) fn lib_exported(lib: &str, name: &str) {
+    let ver = default_versions()
+        .get(&(lib.to_string(), name.to_string()))
+        .unwrap_or_else(|| panic!("{name}: no default {lib} version in versions.tsv"));
+    let have = dynsym_of(lib).remove(name).unwrap_or_default();
+    assert!(have.contains(&format!("@{ver}")), "{name}@@{ver} not in {lib} (have {have:?})");
+}
+
+/// `ld-linux-x86-64.so.2` exports `name` at its default version in `versions.tsv`, and `libc.so.6`
+/// does not export it.
+pub(crate) fn ld_exported(name: &str) {
+    assert!(!dynsym().contains_key(name), "{name} belongs to ld-linux-x86-64.so.2, not libc.so.6");
+    lib_exported("ld-linux-x86-64.so.2", name);
 }
 
 /// The symbols an archive defines (strong or weak).
