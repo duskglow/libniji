@@ -198,10 +198,17 @@ td_err_e niji_ph_td_ta_thr_iter(const td_thragent_t *ta, td_thr_iter_f *cb, void
 }
 
 td_err_e niji_ph_td_thr_validate(const td_thrhandle_t *th) {
-    uint64_t desc;
+    uint64_t desc, live = 0;
     if (th == NULL || th->th_ta_p == NULL) return TD_BADTH;
-    int r = find(th->th_ta_p, (uintptr_t)th->th_unique, &desc);
-    return r < 0 ? TD_ERR : r == 0 ? TD_NOTHR : TD_OK;
+    const td_thragent_t *ta = th->th_ta_p;
+    uint64_t tp = (uintptr_t)th->th_unique;
+    if (tp == 0) return TD_OK;
+    int r = find(ta, tp, &desc);
+    if (r < 0) return TD_ERR;
+    if (r > 0) return TD_OK;
+    /* Dynamic startup: loader installed the thread pointer before libc listed the initial thread. */
+    if (rd64(ta, ta->d[D_LIVE], &live) && live == 0) return TD_OK;
+    return TD_NOTHR;
 }
 
 td_err_e niji_ph_td_thr_get_info(const td_thrhandle_t *th, td_thrinfo_t *info) {

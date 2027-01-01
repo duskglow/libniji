@@ -411,21 +411,24 @@ fn s27_1_c_9() {
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 int main(int argc, char **argv) {
     if (argc < 2) return 1;
     struct dl_find_object r;
-    if (_dl_find_object((void *)main, &r) != 0) return 2;
-    if ((uintptr_t)main < (uintptr_t)r.dlfo_map_start || (uintptr_t)main >= (uintptr_t)r.dlfo_map_end) return 3;
-    if (!r.dlfo_eh_frame || !r.dlfo_link_map) return 4;
+    if (_dl_find_object((void *)main, &r) != 0) { fprintf(stderr, "main not found\n"); return 2; }
+    if ((uintptr_t)main < (uintptr_t)r.dlfo_map_start || (uintptr_t)main >= (uintptr_t)r.dlfo_map_end) { fprintf(stderr, "main out of map range\n"); return 3; }
+    if (!r.dlfo_eh_frame) { fprintf(stderr, "main eh_frame null\n"); return 4; }
     void *h = dlopen(argv[1], RTLD_NOW);
-    if (!h) return 5;
+    if (!h) { fprintf(stderr, "dlopen failed: %s\n", dlerror()); return 5; }
     void *fn = dlsym(h, "eh_fn");
-    if (!fn || _dl_find_object(fn, &r) != 0) return 6;
-    if ((void *)r.dlfo_link_map != h || !r.dlfo_eh_frame) return 7;
+    if (!fn || _dl_find_object(fn, &r) != 0) { fprintf(stderr, "eh_fn not found\n"); return 6; }
+    if ((uintptr_t)fn < (uintptr_t)r.dlfo_map_start || (uintptr_t)fn >= (uintptr_t)r.dlfo_map_end) { fprintf(stderr, "eh_fn out of map range\n"); return 7; }
+    if ((void *)r.dlfo_link_map != h || !r.dlfo_eh_frame) { fprintf(stderr, "eh_fn link_map=%p h=%p eh=%p\n", (void *)r.dlfo_link_map, h, r.dlfo_eh_frame); return 8; }
+    if (_dl_find_object((void *)main, &r) != 0 || !r.dlfo_link_map || !r.dlfo_eh_frame) { fprintf(stderr, "main after dlopen link_map=%p eh=%p\n", (void *)r.dlfo_link_map, r.dlfo_eh_frame); return 9; }
     dlclose(h);
-    if (_dl_find_object(fn, &r) != -1) return 8;
+    if (_dl_find_object(fn, &r) != -1) { fprintf(stderr, "closed eh_fn still found\n"); return 10; }
     int stack_var = 0;
-    if (_dl_find_object(&stack_var, &r) != -1 || _dl_find_object(NULL, &r) != -1) return 9;
+    if (_dl_find_object(&stack_var, &r) != -1 || _dl_find_object(NULL, &r) != -1) { fprintf(stderr, "stack/null found\n"); return 11; }
     return 0;
 }
 "#, &["-funwind-tables", "-Wl,--eh-frame-hdr"]);

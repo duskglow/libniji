@@ -220,26 +220,43 @@ fn gdb_lists_threads_backtraces_and_tls_of_a_dynamic_program_and_its_core() {
         .arg(products.join("libc.so.6"))
         .arg("-lgcc");
     assert!(oracle::build(cc, &exe), "thread_db_target.c does not link dynamically against the products");
+    let smoke = Command::new("timeout")
+        .args([&timeout::secs(30), "env"])
+        .arg(format!("LD_LIBRARY_PATH={}", products.display()))
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(smoke.status.success(), "dynamic thread_db_target failed directly {:?}: {}", smoke.status, String::from_utf8_lossy(&smoke.stderr));
     let (exe_s, core_s) = (exe.display().to_string(), core.display().to_string());
-    let set_env = format!("set environment LD_LIBRARY_PATH {}", products.display());
+    let set_env = format!("set environment LD_LIBRARY_PATH = {}", products.display());
     let solib_path = format!("set solib-search-path {}", products.display());
     let gcore = format!("generate-core-file {core_s}");
 
     let live = gdb(&products, &[
         "-ex", &set_env,
         "-ex", "break niji_tdb_stop", "-ex", "run",
-        "-ex", "echo ==threads\n", "-ex", "info threads",
-        "-ex", "echo ==tv\n", "-ex", "thread apply all print tv",
-        "-ex", "echo ==bt\n", "-ex", "thread apply all bt",
-        "-ex", "echo ==core\n", "-ex", &gcore,
-        "-ex", "echo ==end\n", "-ex", "kill",
+        "-ex", "echo ==threads\\n", "-ex", "info threads",
+        "-ex", "echo ==tv\\n", "-ex", "thread apply all print tv",
+        "-ex", "echo ==bt\\n", "-ex", "thread apply all bt",
+        "-ex", "echo ==core\\n", "-ex", &gcore,
+        "-ex", "echo ==end\\n", "-ex", "info sharedlibrary", "-ex", "kill",
         &exe_s,
     ]);
     if live.contains("ptrace: Operation not permitted") {
         skip_note::skipped("skipped: ptrace is not permitted here");
         return;
     }
-    assert!(live.contains("Thread debugging using libthread_db enabled"), "gdb did not load the products' libthread_db (dynamic):\n{live}");
+    if !live.contains("Thread debugging using libthread_db enabled") {
+        let diag = gdb(&products, &[
+            "-iex", "set debug libthread-db 1",
+            "-ex", &set_env,
+            "-ex", "break niji_tdb_stop", "-ex", "run",
+            "-ex", "info sharedlibrary", "-ex", "info threads", "-ex", "kill",
+            &exe_s,
+        ]);
+        let flat = diag.lines().filter(|l| !l.trim().is_empty()).take(40).collect::<Vec<_>>().join(" | ");
+        panic!("gdb did not load the products' libthread_db (dynamic): {flat}\n--- live ---\n{live}");
+    }
     let rows = thread_rows(section(&live, "threads"));
     assert_eq!(rows.len(), 4, "info threads, dynamic live:\n{live}");
     assert_eq!(tv_values(section(&live, "tv")), VALUES, "tv per thread, dynamic live:\n{live}");
@@ -249,14 +266,23 @@ fn gdb_lists_threads_backtraces_and_tls_of_a_dynamic_program_and_its_core() {
 
     assert!(core.exists(), "gdb wrote no dynamic core file:\n{live}");
     let dead = gdb(&products, &[
-        "-ex", &solib_path,
-        "-ex", "echo ==threads\n", "-ex", "info threads",
-        "-ex", "echo ==tv\n", "-ex", "thread apply all print tv",
-        "-ex", "echo ==end\n",
+        "-iex", &solib_path,
+        "-ex", "echo ==threads\\n", "-ex", "info threads",
+        "-ex", "echo ==tv\\n", "-ex", "thread apply all print tv",
+        "-ex", "echo ==end\\n",
         &exe_s, &core_s,
     ]);
     let _ = std::fs::remove_file(&core);
-    assert!(dead.contains("Thread debugging using libthread_db enabled"), "gdb did not load the products' libthread_db for the dynamic core:\n{dead}");
+    if !dead.contains("Thread debugging using libthread_db enabled") {
+        let diag = gdb(&products, &[
+            "-iex", "set debug libthread-db 1",
+            "-iex", &solib_path,
+            "-ex", "info sharedlibrary", "-ex", "info threads",
+            &exe_s, &core_s,
+        ]);
+        let flat = diag.lines().filter(|l| !l.trim().is_empty()).take(40).collect::<Vec<_>>().join(" | ");
+        panic!("gdb did not load the products' libthread_db for the dynamic core: {flat}\n--- dead ---\n{dead}");
+    }
     assert_eq!(thread_rows(section(&dead, "threads")).len(), 4, "info threads, dynamic core file:\n{dead}");
     assert_eq!(tv_values(section(&dead, "tv")), VALUES, "tv per thread, dynamic core file:\n{dead}");
 }
