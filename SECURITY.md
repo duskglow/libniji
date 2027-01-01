@@ -1,8 +1,11 @@
 # Security policy
 
 libniji is a C library meant to sit underneath other programs, so memory safety and predictable
-behaviour on hostile input matter. It is public as a work in progress and has not had a
-security audit (see [README.md](README.md)).
+behaviour on hostile input matter. It is public as a pre-release work in progress: internal
+multi-pass security and correctness audits across the allocator, loader/TLS, threads/sync,
+numeric formatting/parsing, DNS/NSS, iconv/charmaps, signals and FFI boundaries have been
+completed with all actionable findings fixed, but it has not yet had an independent third-party
+human security audit (see [README.md](README.md)).
 
 ## Supported versions
 

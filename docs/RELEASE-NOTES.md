@@ -3,10 +3,77 @@
 libniji was called Liella until November 2026.
 
 Each section's known limitations are those of its own snapshot; later sections say what was fixed. The newest
-snapshot's list is in `snapshot-2026-12-31.2` below.
+snapshot's list is in `snapshot-2027-01-01.1` below.
 
 Changes on `next` since the newest snapshot are one file each in [release-notes.d/](release-notes.d/README.md);
 `cargo xtask release-notes` prints them assembled. This file holds released sections only.
+
+## libniji: eighty-first pre-release, 2027-01-01 (`snapshot-2027-01-01.1`)
+
+This is the eighty-first public pre-release. `main` is promoted to commit `72788796`, tagged `snapshot-2027-01-01.1`.
+Like the earlier ones, it is a snapshot of a work in progress, not an alpha or a release candidate, and it should not
+be used in production. These notes cover the changes since
+[`snapshot-2026-12-31.2`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-31.2).
+
+### Summary
+
+- **Dynamic linker audit interface (`LD_AUDIT`, `DT_AUDIT`, `DT_DEPAUDIT`, `--audit`).**
+  - Implemented the `rtld-audit` interface (`la_version`, `la_activity`, `la_objsearch`, `la_objopen`, `la_preinit`,
+    `la_symbind64`, and `la_objclose`) in `ld.so`, loading audit modules into isolated namespaces with `AT_SECURE`
+    filtering and preserving zero-overhead fast paths when auditing is inactive.
+  - Added end-to-end integration tests covering version handshake, object search redirection and skipping,
+    eager/lazy/`dlsym` symbol binding redirection and chaining, reentrant `dlopen`/`dlsym` from audit callbacks,
+    namespace isolation, and secure-mode filtering (13/13 `ld_audit` tests, 12/12 plants caught).
+- **Dynamic `libthread_db.so.1` under GDB and default dynamic symbol closure.**
+  - Added a self-relocating bias word to `__niji_thread_db` so `libthread_db.so.1` works identically before and after
+    `R_X86_64_RELATIVE` relocation, proving live and core-dump GDB thread listing, backtraces, and TLS inspection on
+    both dynamic and static programs.
+  - Exported `_dl_mcount`, `_dl_mcount_wrapper`, and `_dl_mcount_wrapper_check` (bringing missing default dynamic
+    symbols across `libc.so.6`, `libm.so.6`, and `ld-linux-x86-64.so.2` to **0**).
+- **Phase 15 `@GLIBC_2.x` compatibility symbol closure.**
+  - Closed all 124 remaining public `@GLIBC_2.x` compat-only symbols across `libm.so.6` (22 symbols including
+    `_LIB_VERSION@GLIBC_2.2.5`, `matherr@GLIBC_2.2.5`, and by-value `totalorder*`/`totalordermag*`) and `libc.so.6`
+    (102 symbols including `nftw`/`regexec`/`posix_spawn{,p}`/`timer_*`/`lio_listio`/`sched_*affinity`/
+    `pthread_*affinity_np`/`quick_exit`, `_res@GLIBC_2.2.5`, and legacy SunRPC/XDR stubs), leaving **0** missing
+    public compat rows in `compat-missing.tsv` and `compat-missing-libm.tsv`.
+  - Wired initial-thread resolver state through a hidden GOT-resolved `_res@GLIBC_2.2.5` accessor so `__res_state()`,
+    `__res_init()`, and legacy `R_X86_64_COPY` relocations share the same 568-byte state, and padded `libc.so.6`'s
+    leading read-only metadata segment up to 64 KiB-aligned `.text` (`.niji_hdr_pad`, `D-X.288`) so adding dynamic
+    symbols never leaves an unmapped `PT_LOAD` gap.
+- **Spec-test burn-down and docs refresh.**
+  - Burned down 372 already-implemented pending spec-test stubs across `s02`, `s03`, `s10`, `s16`, `s22`, `s24`, `s27`,
+    `s28`, and `s31` (`678` -> `306` pending out of `6,714` specified tests; only 7 non-`s29` pending tests remain).
+  - Refreshed the website, `README.md`, benchmark, and release-note docs for `snapshot-2026-12-31.2`.
+
+### Packages
+
+The same two flavours as before, built for Debian 13 (trixie) and Devuan 6 (excalibur), amd64, attached with
+`SHA256SUMS`, together with the source package. GitHub does not allow `~` in asset names, so the `niji6` files are
+published with `.` in its place.
+
+- **Beside glibc** (`niji6`, `niji6-dev`), version `0.0~snapshot20270101.1+72788796974d`.
+- **As the system C library** (`libc6`, `libc-bin`, `libc6-dev`, `libc-dev-bin`, `locales`, `libc-l10n`,
+  `libc6-dbg`), version `2.39+niji20270101.1-1`, **experimental**.
+- **Source:** `niji_2.39+niji20270101.1-1.dsc`, with `niji_2.39+niji20270101.1.orig.tar.xz` and
+  `niji_2.39+niji20270101.1-1.debian.tar.xz`.
+
+The binary packages were built from the `.dsc` with `dpkg-buildpackage` in a clean, offline Debian 13 root.
+
+Checks on this commit:
+
+| Check | Result |
+|---|---|
+| Scripted validation on the attached packages | **123/123 pass** (0 fail, 0 not run), total wall time **79.3 min** |
+| Configure-probe & header checks | `cdiff` 435 packages / 182,877 probes / 0 noisy / 0 differing; `hdrdiff` 0 headers changed size / 0 removals / 0 added / 0 errors; `plants` 6/6 CAUGHT |
+| Layout contracts (`layout/contracts.tsv`) | All 14 contracts hold (zero PT_LOAD gaps with `.niji_hdr_pad`) |
+| Code health (`cargo xtask health`) | `ratchet::ENFORCED = true`, `LIBRARY huge_files = 0`, `validation/code-health-accepted.tsv` at 1 row |
+| Package build | Clean offline Debian 13 `dpkg-buildpackage` build matching `tools/deb/build.sh` |
+
+### Known limitations
+
+Unchanged from [`snapshot-2026-12-23.1`](https://github.com/duskglow/libniji/releases/tag/snapshot-2026-12-23.1)
+(when `/proc/self/uid_map` is readable, sandboxes that refuse only `/proc/sys/kernel/overflowuid` fall back to
+`uid_map` and keep the local time zone; sandboxes that refuse both still fall back to UTC).
 
 ## libniji: eightieth pre-release, 2026-12-31 (`snapshot-2026-12-31.2`)
 
