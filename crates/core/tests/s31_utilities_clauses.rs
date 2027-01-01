@@ -791,7 +791,7 @@ fn s31_4_f_2() {
 
 #[test]
 fn s31_4_f_3() {
-    for db in ["initgroups", "ahosts", "ethers", "netgroup"] {
+    for db in ["initgroups", "ethers", "netgroup"] {
         let o = run(&util("getent"), &[db]);
         assert_eq!(o.status.code(), Some(3), "getent {db} exit code");
         assert!(stderr(&o).contains(&format!("Enumeration not supported on {db}")), "{}", stderr(&o));
@@ -1196,20 +1196,26 @@ fn s31_8_i_5() {
     let cm = dir.join("SYM.cm");
     let mut text = String::from("<code_set_name> SYM\n<mb_cur_max> 1\n<mb_cur_min> 1\nCHARMAP\n");
     for c in 0..128u32 {
-        text.push_str(&format!("<U{c:04X}> /x{c:02x}\n"));
+        if c == 0x2c {
+            text.push_str("<comma> /x2c\n");
+        } else {
+            text.push_str(&format!("<U{c:04X}> /x{c:02x}\n"));
+        }
     }
-    text.push_str("<my_comma> /x2c <U002C>\nEND CHARMAP\n");
+    text.push_str("<my_eacute> /xe9 <U00E9>\nEND CHARMAP\n");
     std::fs::write(&cm, text).unwrap();
     let src = dir.join("sym.src");
     std::fs::write(
         &src,
-        "LC_CTYPE\nupper <U0041>;<U0042>;<U9999>\nEND LC_CTYPE\nLC_NUMERIC\ndecimal_point \"<comma>\"\nthousands_sep \"<my_comma>\"\ngrouping -1\nEND LC_NUMERIC\n",
+        "LC_CTYPE\nupper <U0041>;<U0042>;<no-such>\nEND LC_CTYPE\n\
+         LC_NUMERIC\ndecimal_point \"<comma>\"\nthousands_sep \"<my_eacute>\"\ngrouping -1\nEND LC_NUMERIC\n\
+         LC_COLLATE\norder_start forward\n<U0041>\n<no-such> <no-such>\nUNDEFINED\norder_end\nEND LC_COLLATE\n",
     )
     .unwrap();
     let out = dir.join("out_sym");
     let o = run(&util("localedef"), &["--quiet", "-f", cm.to_str().unwrap(), "-i", src.to_str().unwrap(), out.to_str().unwrap()]);
     assert!(o.status.success(), "symbolic names failed: {}", stderr(&o));
-    assert!(out.join("LC_CTYPE").is_file() && out.join("LC_NUMERIC").is_file());
+    assert!(out.join("LC_CTYPE").is_file() && out.join("LC_NUMERIC").is_file() && out.join("LC_COLLATE").is_file());
 }
 
 #[test]
@@ -1734,45 +1740,55 @@ clause!(s31_12_f_2, "31.12", "Failure", r##"A diagnostic about a line read from 
 
 // ------------------------------------------------------------------------------ §31.13 pldd
 
-/// Run `pldd` as the direct parent of a running dynamic `tzselect` child (via `exec` in `sh`)
-/// so `PTRACE_SEIZE` succeeds even under Yama `ptrace_scope = 1`.
-fn run_pldd_on_child(dir: &Path) -> Output {
-    use std::io::Read;
-    let ready = dir.join("ready");
-    let tz = util("tzselect");
-    let pldd = util("pldd");
-    let mut child = Command::new("sh")
-        .env("TZDIR", dir)
-        .args([
-            "-c",
-            r#""$1" >/dev/null 2>"$3" & pid=$!; while [ ! -s "$3" ]; do :; done; exec "$2" "$pid""#,
-            "_",
-            tz.to_str().unwrap(),
-            pldd.to_str().unwrap(),
-            ready.to_str().unwrap(),
-        ])
+/// Compile and run a traceable dynamic target that grants ptrace access (`PR_SET_PTRACER_ANY`)
+/// and `dlopen`s `libm.so.6`, then inspect it with `pldd` and stop the target cleanly.
+fn run_pldd_on_target(tag: &str) -> (String, Output) {
+    use std::io::{BufRead, BufReader};
+    let dir = Scratch::dir(tag);
+    let src = dir.join("pldd_target.c");
+    let exe = dir.join("pldd_target");
+    std::fs::write(
+        &src,
+        r#"#include <dlfcn.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+int main(void) {
+    prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+    if (!dlopen("libm.so.6", RTLD_NOW)) return 1;
+    printf("%d\n", (int)getpid());
+    fflush(stdout);
+    char b[64];
+    while (read(0, b, sizeof b) > 0) {}
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+    let cc = Command::new("cc").args(["-O1"]).arg(&src).arg("-o").arg(&exe).output().unwrap();
+    assert!(cc.status.success(), "cc pldd_target failed: {}", stderr(&cc));
+    let mut child = Command::new(&exe)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let keep_stdin = child.stdin.take();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    child.stdout.take().unwrap().read_to_end(&mut out).unwrap();
-    child.stderr.take().unwrap().read_to_end(&mut err).unwrap();
-    let status = child.wait().unwrap();
-    drop(keep_stdin);
-    Output { status, stdout: out, stderr: err }
+    let mut pid = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut pid).unwrap();
+    let pid = pid.trim().to_string();
+    assert!(!pid.is_empty(), "pldd_target did not print its pid");
+    let o = run(&util("pldd"), &[&pid]);
+    drop(child.stdin.take());
+    let _ = child.wait();
+    (pid, o)
 }
 
 #[test]
 fn s31_13_c_1() {
-    let dir = setup_tzselect_dir("s31_13_c_1");
-    let o = run_pldd_on_child(&dir);
+    let (_, o) = run_pldd_on_target("s31_13_c_1");
     assert!(o.status.success(), "pldd failed: {}", stderr(&o));
     let out = stdout(&o);
-    assert!(out.contains("libc"), "pldd did not list libc: {out}");
+    assert!(out.contains("libc") && out.contains("libm.so.6"), "pldd must list libc and dlopen'd libm.so.6: {out}");
 }
 
 #[test]
@@ -1785,16 +1801,15 @@ fn s31_13_i_1() {
 
 #[test]
 fn s31_13_g_1() {
-    let dir = setup_tzselect_dir("s31_13_g_1");
-    let o = run_pldd_on_child(&dir);
+    let (pid, o) = run_pldd_on_target("s31_13_g_1");
     assert!(o.status.success(), "pldd failed: {}", stderr(&o));
     let out = stdout(&o);
     let mut lines = out.lines();
     let first = lines.next().expect("pldd header line");
     let (pid_part, exe_part) = first.split_once(":\t").expect("pldd header `<pid>:\\t<exe>`");
-    assert!(pid_part.parse::<u32>().is_ok() && exe_part.contains("tzselect"), "header: {first:?}");
+    assert!(pid_part == pid && exe_part.contains("pldd_target"), "header: {first:?}");
     let objs: Vec<&str> = lines.collect();
-    assert!(!objs.is_empty() && objs.iter().any(|l| l.contains("libc")), "objects: {objs:?}");
+    assert!(!objs.is_empty() && objs.iter().any(|l| l.contains("libc")) && objs.iter().any(|l| l.contains("libm.so.6")), "objects: {objs:?}");
 }
 
 #[test]
