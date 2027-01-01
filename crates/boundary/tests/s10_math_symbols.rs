@@ -1773,7 +1773,7 @@ fn fam_pow_products_table() {
     assert_eq!(products::math_family("pow"), 8);
 }
 #[test]
-fn fam_pow10_products_table() {
+fn fam_pow10() {
     // Spec §10 (D-10.2): compat-only GLIBC_2.2.5 aliases of exp10/exp10f/exp10l in libm.so.6.
     for sym in ["pow10", "pow10f", "pow10l"] {
         products::math_compat(sym, "GLIBC_2.2.5");
@@ -1970,19 +1970,19 @@ fn sym___atanhl_finite_products_table() {
     products::math_compat("__atanhl_finite", "GLIBC_2.15");
 }
 #[test]
-fn sym___clog10_products_table() {
+fn sym___clog10() {
     products::math_exported("__clog10");
     let z = niji_boundary::mathret::Complex { re: 100.0, im: 0.0 };
     assert_eq!(m::__clog10(z), niji_boundary::mathret::Complex { re: 2.0, im: 0.0 });
 }
 #[test]
-fn sym___clog10f_products_table() {
+fn sym___clog10f() {
     products::math_exported("__clog10f");
     let z = niji_boundary::mathret::Complex { re: 100.0, im: 0.0 };
     assert_eq!(m::__clog10f(z), niji_boundary::mathret::Complex { re: 2.0, im: 0.0 });
 }
 #[test]
-fn sym___clog10l_products_table() {
+fn sym___clog10l() {
     products::math_exported("__clog10l");
     let one = LdBits::from_bits((0x3fffu128 << 64) | (1u128 << 63));
     let zero = LdBits::from_bits(0);
