@@ -590,7 +590,12 @@ fn canonical_slots<'a, A: Arch, I: Image>(
 /// without the program. `None` when the plain answer stands. With the target, whether it is the
 /// protected definition, in another object, of the program's own canonical entry
 /// ([`protected_canonical`]).
-fn slot_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry) -> Result<Option<(Target, bool, Option<SymAudit<'a>>)>, RelocError<'a>> {
+fn slot_target<'a>(
+    set: &Objects<'_, 'a>,
+    i: usize,
+    sym: u32,
+    unique: &mut dyn UniqueRegistry,
+) -> Result<Option<(Target, bool, Option<SymAudit<'a>>)>, RelocError<'a>> {
     let me = set.syms.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let st = me.symtab().get(sym).map_err(RelocError::Elf)?;
     if sym == 0 || (st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT)) {
@@ -611,9 +616,17 @@ fn slot_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn U
                 unique.bound(i, &f);
                 let protected = obj != i && def.st.visibility() == STV_PROTECTED && me.has_canonical_plt() && symbols::canonical_plt(&st);
                 let audit = Some(SymAudit { def_obj: obj, def_sym_idx: def.sym, def_sym: def.st, sym_name: name });
-                return Ok(Some((Target { s: value_of(set, obj, &def.st), ifunc: def.st.kind() == STT_GNU_IFUNC, obj: Some(obj), size: def.st.size }, protected, audit)));
+                let t = Target {
+                    s: value_of(set, obj, &def.st),
+                    ifunc: def.st.kind() == STT_GNU_IFUNC,
+                    obj: Some(obj),
+                    size: def.st.size,
+                };
+                return Ok(Some((t, protected, audit)));
             }
-            Ok(Binding::WeakUndefined) => return Ok(Some((Target { s: 0, ifunc: false, obj: None, size: 0 }, false, None))),
+            Ok(Binding::WeakUndefined) => {
+                return Ok(Some((Target { s: 0, ifunc: false, obj: None, size: 0 }, false, None)));
+            }
             Err(LookupError::Undefined) => return Err(RelocError::Undefined(name)),
             Err(e) => return Err(RelocError::Lookup(e)),
         }
@@ -686,7 +699,14 @@ struct SymAudit<'a> {
 /// [`target`] returning definition metadata for `la_symbind64`. Cold: only invoked while auditing.
 #[cold]
 #[inline(never)]
-fn target_audited<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, unique: &mut dyn UniqueRegistry, memo: &VersionMemo) -> Result<(Target, Option<SymAudit<'a>>), RelocError<'a>> {
+fn target_audited<'a>(
+    set: &Objects<'_, 'a>,
+    i: usize,
+    sym: u32,
+    copy: bool,
+    unique: &mut dyn UniqueRegistry,
+    memo: &VersionMemo,
+) -> Result<(Target, Option<SymAudit<'a>>), RelocError<'a>> {
     if sym == 0 {
         return Ok((Target { s: 0, ifunc: false, obj: None, size: 0 }, None));
     }
@@ -707,7 +727,12 @@ fn target_audited<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, uni
     match symbols::resolve(set.syms, scope, &Request::of_table(name, gnu, want, origin).with_memo(memo), st.bind() == STB_WEAK, unique) {
         Ok(Binding::Defined(f @ Found { obj, def })) => {
             unique.bound(i, &f);
-            let t = Target { s: value_of(set, obj, &def.st), ifunc: def.st.kind() == STT_GNU_IFUNC, obj: Some(obj), size: def.st.size };
+            let t = Target {
+                s: value_of(set, obj, &def.st),
+                ifunc: def.st.kind() == STT_GNU_IFUNC,
+                obj: Some(obj),
+                size: def.st.size,
+            };
             Ok((t, Some(SymAudit { def_obj: obj, def_sym_idx: def.sym, def_sym: def.st, sym_name: name })))
         }
         Ok(Binding::WeakUndefined) => Ok((Target { s: 0, ifunc: false, obj: None, size: 0 }, None)),
@@ -721,7 +746,18 @@ fn target_audited<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, uni
 #[cold]
 #[inline(never)]
 #[allow(clippy::too_many_arguments, reason = "cold audited counterpart of one() taking relocation pass state")]
-fn one_audited<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
+fn one_audited<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>,
+    i: usize,
+    loads: &Loads,
+    r: &Rela,
+    deferred: bool,
+    text: bool,
+    img: &mut I,
+    unique: &mut dyn UniqueRegistry,
+    memo: &VersionMemo,
+    answers: &mut Answers<'_>,
+) -> Result<bool, RelocError<'a>> {
     let o = set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     match r.kind {
         RelocKind::Abs64 | RelocKind::GlobDat | RelocKind::JumpSlot | RelocKind::TextRel { .. } => {
@@ -756,7 +792,7 @@ fn one_audited<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &L
 /// Audited variant of [`pass1_entries`] that invokes `la_symbind64` on every symbol binding.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments, reason = "cold audited counterpart of pass1_entries() taking relocation pass state")]
+#[allow(clippy::too_many_arguments, reason = "cold audited counterpart of pass1_entries")]
 fn pass1_entries_audited<'a, A: Arch, I: Image>(
     set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
     unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2],

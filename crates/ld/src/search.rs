@@ -592,7 +592,9 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
         }
         // LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
         // `<prefix>/<libdir>` only, never the cache, RPATH/RUNPATH or another default directory.
-        if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)) {
+        if env_path.is_some_and(|p| {
+            in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)
+        }) {
             return true;
         }
         let mut path = PathBuf::default();
@@ -600,12 +602,16 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
-            if s.rpath.is_some_and(|r| in_list::<A>(b"DT_RPATH", Via::Runpath, r, b":", s.origin, name, ctx, try_open)) {
+            if s.rpath.is_some_and(|r| {
+                in_list::<A>(b"DT_RPATH", Via::Runpath, r, b":", s.origin, name, ctx, try_open)
+            }) {
                 return true;
             }
         }
     }
-    if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)) {
+    if env_path.is_some_and(|p| {
+        in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)
+    }) {
         return true;
     }
     if me.runpath.is_some_and(|r| in_list::<A>(b"DT_RUNPATH", Via::Runpath, r, b":", me.origin, name, ctx, try_open)) {

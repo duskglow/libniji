@@ -359,7 +359,9 @@ impl Space {
 /// be made or every id is taken.
 pub(super) fn space_new() -> Option<usize> {
     let made = MADE.load(Relaxed);
-    if let Some(k) = (1..=made).find(|&k| space(k).is_some_and(|s| !s.is_audit() && s.head() == 0 && s.root().is_none())) {
+    if let Some(k) = (1..=made)
+        .find(|&k| space(k).is_some_and(|s| !s.is_audit() && s.head() == 0 && s.root().is_none()))
+    {
         return Some(k);
     }
     let k = made.checked_add(1).filter(|&k| k <= usize::from(u16::MAX))?;

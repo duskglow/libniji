@@ -185,6 +185,29 @@ fn lookup_hook(obj: &Obj<'_>, sym: &Object<'_>, name: &[u8]) -> usize {
     usize::try_from(obj.bias.wrapping_add(def.st.value)).unwrap_or(0)
 }
 
+/// Opened and privately mapped regular file for an audit candidate.
+struct OpenedAuditFile {
+    fd: i32,
+    at: usize,
+    bytes: &'static [u8],
+    id: FileId,
+}
+
+impl OpenedAuditFile {
+    // UNSAFE(extern): calls the C/assembly FFI layer.
+    #[allow(unsafe_code)]
+    fn close(&self) {
+        let _ =
+            // UNSAFE(extern) SAFETY: `self.fd` is an open descriptor owned by this struct.
+            unsafe { crate::ffi_sys::niji_sys_close(i64::from(self.fd)) };
+    }
+
+    fn drop_file(&self) {
+        let _ = raw::munmap(self.at, self.bytes.len());
+        self.close();
+    }
+}
+
 /// Open a regular file and map it privately read-only (outside `link`'s temporary view arena).
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
@@ -192,7 +215,7 @@ fn open_audit_file(
     c_path: &[u8],
     bind: Bind<'_>,
     set_uid_only: bool,
-) -> Result<(i32, usize, &'static [u8], FileId), Option<Refusal>> {
+) -> Result<OpenedAuditFile, Option<Refusal>> {
     let fd =
         // UNSAFE(extern) SAFETY: `c_path` is a NUL-terminated path buffer for `openat(2)`.
         unsafe {
@@ -246,8 +269,8 @@ fn open_audit_file(
     #[allow(unsafe_code)]
     // SAFETY: `len` bytes from `at` are mapped `PROT_READ | MAP_PRIVATE` and live until explicitly
     // unmapped on rollback (never unmapped once kept for an active auditor or shared libc).
-    let file = unsafe { conv::bytes_at(at, len) };
-    Ok((fd32, at, file, (st.dev, st.ino)))
+    let bytes = unsafe { conv::bytes_at(at, len) };
+    Ok(OpenedAuditFile { fd: fd32, at, bytes, id: (st.dev, st.ino) })
 }
 
 /// Search trusted directories only (secure-mode bare audit module names).
@@ -280,6 +303,10 @@ struct AudSlot {
 }
 
 impl AudSlot {
+    fn preloaded(obj: Obj<'static>, sym: Object<'static>, id: FileId, path: &'static [u8]) -> Self {
+        Self { obj, sym, id, path, file: (0, 0), reserve: (0, 0), private: false, pre_relocated: true }
+    }
+
     fn unmap_if_private(&self) {
         if !self.private {
             return;
@@ -289,6 +316,110 @@ impl AudSlot {
         }
         if self.file.1 != 0 {
             let _ = raw::munmap(self.file.0, self.file.1);
+        }
+    }
+}
+
+/// Objects and dependency edges collected while building one isolated audit namespace.
+struct AudSet {
+    slots: [Option<AudSlot>; MAX_AUD_OBJS],
+    n: usize,
+    edges: [(usize, usize); MAX_AUD_OBJS * 4],
+    ne: usize,
+}
+
+impl AudSet {
+    fn new() -> Self {
+        Self { slots: [None; MAX_AUD_OBJS], n: 0, edges: [(0, 0); MAX_AUD_OBJS * 4], ne: 0 }
+    }
+
+    fn unmap_all(&self) {
+        for s in self.slots.iter().take(self.n).flatten() {
+            s.unmap_if_private();
+        }
+    }
+
+    fn find_by_name(&self, name: &[u8], bare: bool) -> Option<usize> {
+        for (j, slot) in self.slots.iter().take(self.n).enumerate() {
+            if let Some(s) = slot
+                && (s.obj.name == name || (bare && s.obj.soname == Some(name)))
+            {
+                return Some(j);
+            }
+        }
+        None
+    }
+
+    fn find_by_id(&self, id: FileId) -> Option<usize> {
+        for (j, slot) in self.slots.iter().take(self.n).enumerate() {
+            if let Some(s) = slot
+                && s.id == id
+            {
+                return Some(j);
+            }
+        }
+        None
+    }
+
+    fn push(&mut self, slot: AudSlot) -> Option<usize> {
+        let idx = self.n;
+        let dst = self.slots.get_mut(idx)?;
+        *dst = Some(slot);
+        self.n = idx.wrapping_add(1);
+        Some(idx)
+    }
+
+    fn push_interp(&mut self, name: &'static [u8]) -> Result<usize, &'static [u8]> {
+        let obj = own_object(name);
+        let Ok(sym) = Object::new(obj.dynm) else { return Err(audit::MISSING_REASON) };
+        self.push(AudSlot::preloaded(obj, sym, (u64::MAX, u64::MAX), b"")).ok_or(b"cannot allocate memory")
+    }
+
+    fn push_shared_libc(&mut self, sl: SharedLibc) -> Result<usize, &'static [u8]> {
+        let Ok(sym) = Object::new(sl.obj.dynm) else { return Err(audit::MISSING_REASON) };
+        self.push(AudSlot::preloaded(sl.obj, sym, sl.id, sl.path)).ok_or(b"cannot allocate memory")
+    }
+
+    fn push_edge(&mut self, from: usize, to: usize) {
+        if let Some(e) = self.edges.get_mut(self.ne) {
+            *e = (from, to);
+            self.ne = self.ne.wrapping_add(1);
+        }
+    }
+}
+
+/// Shared startup state threaded through audit library loading.
+struct AuditLoadEnv<'a, 'b, 'c> {
+    env: &'c List<'b>,
+    cache: &'c search::LazyCache<'c>,
+    page: u64,
+    sp: usize,
+    store: &'a mut PathStore,
+    shared_libc: &'a mut Option<SharedLibc>,
+}
+
+/// Target descriptor for one object search inside an audit namespace.
+#[derive(Clone, Copy)]
+struct AuditTarget {
+    name: &'static [u8],
+    bare: bool,
+    set_uid_only: bool,
+}
+
+/// Outcome recorded by the search callback for [`load_one_into_audit`].
+#[derive(Default)]
+struct ProbeOutcome {
+    found: Option<usize>,
+    refusal: Option<Refusal>,
+    oom: bool,
+}
+
+impl ProbeOutcome {
+    fn record_pushed(&mut self, res: Result<usize, &'static [u8]>) {
+        match res {
+            Ok(idx) => self.found = Some(idx),
+            Err(r) if r == b"cannot allocate memory" => self.oom = true,
+            Err(_) => {}
         }
     }
 }
@@ -374,350 +505,219 @@ fn init_shared_libc(
     Some(SharedLibc { obj, id, phdr, phnum, path })
 }
 
-/// Open and map one object into `slots[..*n]` (returning its index in `slots`, or an error).
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, reason = "cold audit loader sharing startup search state")]
-// UNSAFE(extern): calls the C/assembly FFI layer.
-#[allow(unsafe_code)]
-fn load_one_into_audit<'c>(
+/// Map an opened ELF candidate, detect and initialize shared `libc.so.6` if matched, and insert
+/// the resulting slot into `set`.
+fn map_audit_object(
+    opened: OpenedAuditFile,
+    dynm: elf::Dynamic<'static>,
     name: &'static [u8],
-    chain: &[Scope<'_>],
-    env: &'c List<'_>,
-    cache: &'c search::LazyCache<'c>,
-    set_uid_only: bool,
-    page: u64,
-    sp: usize,
-    store: &mut PathStore,
-    shared_libc: &mut Option<SharedLibc>,
-    slots: &mut [Option<AudSlot>; MAX_AUD_OBJS],
-    n: &mut usize,
-) -> Result<usize, &'static [u8]> {
-    let bare = !name.contains(&b'/');
-    // Match already-loaded object in this audit namespace.
-    for (j, slot) in slots.iter().take(*n).enumerate() {
-        if let Some(s) = slot
-            && (s.obj.name == name || (bare && s.obj.soname == Some(name)))
-        {
-            return Ok(j);
+    shown: &[u8],
+    load: &mut AuditLoadEnv<'_, '_, '_>,
+    set: &mut AudSet,
+    out: &mut ProbeOutcome,
+) {
+    let loaded = match map::load::<Native, _>(&mut SysMapper { fd: opened.fd }, opened.bytes, load.page) {
+        Ok(l) => l,
+        Err(e) => {
+            opened.drop_file();
+            out.refusal = Some(dl::of_map_error(e));
+            return;
         }
-    }
-    // The interpreter itself.
-    if name == Native::INTERP.as_bytes() {
-        let interp_obj = own_object(name);
-        let Ok(interp_sym) = Object::new(interp_obj.dynm) else {
-            return Err(audit::MISSING_REASON);
-        };
-        let idx = *n;
-        let Some(dst) = slots.get_mut(idx) else { return Err(b"cannot allocate memory") };
-        *dst = Some(AudSlot {
-            obj: interp_obj,
-            sym: interp_sym,
-            id: (u64::MAX, u64::MAX),
-            path: b"",
-            file: (0, 0),
-            reserve: (0, 0),
-            private: false,
-            pre_relocated: true,
-        });
-        *n = idx.wrapping_add(1);
-        return Ok(idx);
-    }
-    // Reuse already-initialized shared `libc.so.6` on bare soname match.
-    if bare
-        && let Some(sl) = *shared_libc
-        && sl.obj.soname == Some(name)
-    {
-        let Ok(sym) = Object::new(sl.obj.dynm) else { return Err(audit::MISSING_REASON) };
-        let idx = *n;
-        let Some(dst) = slots.get_mut(idx) else { return Err(b"cannot allocate memory") };
-        *dst = Some(AudSlot {
-            obj: sl.obj,
-            sym,
-            id: sl.id,
-            path: sl.path,
-            file: (0, 0),
-            reserve: (0, 0),
-            private: false,
-            pre_relocated: true,
-        });
-        *n = idx.wrapping_add(1);
-        return Ok(idx);
-    }
+    };
+    opened.close();
+    let rollback = || {
+        map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
+        let _ = raw::munmap(opened.at, opened.bytes.len());
+    };
+    let Ok(sym) = Object::new(dynm) else {
+        rollback();
+        out.refusal = Some(Refusal::Malformed);
+        return;
+    };
+    let Ok(kept_path) = load.store.keep(shown) else {
+        rollback();
+        out.oom = true;
+        return;
+    };
+    let kept_given = load.store.keep(name).unwrap_or(kept_path);
+    let obj = Obj::new(dynm, loaded.bias, kept_given, None);
+    let phdr = usize::try_from(loaded.phdr).unwrap_or(0);
+    let phnum = usize::from(loaded.phnum);
 
-    let ctx = env.ctx(CacheRef::Lazy(cache, read_cache));
-    let mut found_idx: Option<usize> = None;
-    let mut refusal: Option<Refusal> = None;
-    let mut oom = false;
-
-    let mut try_open = |p: &mut PathBuf, via: Via| -> bool {
-        let Some(c_path) = p.c_str() else { return false };
-        let shown = c_path.strip_suffix(b"\0").unwrap_or(c_path);
-        let bind = Bind { via, name };
-        let (fd32, file_at, file, id) = match open_audit_file(c_path, bind, set_uid_only) {
-            Ok(v) => v,
-            Err(r) => {
-                if let Some(r) = r {
-                    refusal = Some(r);
-                }
-                return false;
-            }
-        };
-        let close = || {
-            let _ =
-                // UNSAFE(extern) SAFETY: `fd32` is an open descriptor owned here.
-                unsafe { crate::ffi_sys::niji_sys_close(i64::from(fd32)) };
-        };
-        let drop_file = || {
-            let _ = raw::munmap(file_at, file.len());
-            close();
-        };
-        // Already loaded in this audit namespace by `(st_dev, st_ino)`.
-        for (j, slot) in slots.iter().take(*n).enumerate() {
-            if let Some(s) = slot
-                && s.id == id
-            {
-                drop_file();
-                found_idx = Some(j);
-                return true;
-            }
-        }
-        // Already loaded as shared `libc.so.6` by `(st_dev, st_ino)`.
-        if let Some(sl) = *shared_libc
-            && sl.id == id
-        {
-            drop_file();
-            if let Ok(sym) = Object::new(sl.obj.dynm) {
-                let idx = *n;
-                if let Some(dst) = slots.get_mut(idx) {
-                    *dst = Some(AudSlot {
-                        obj: sl.obj,
-                        sym,
-                        id: sl.id,
-                        path: sl.path,
-                        file: (0, 0),
-                        reserve: (0, 0),
-                        private: false,
-                        pre_relocated: true,
-                    });
-                    *n = idx.wrapping_add(1);
-                    found_idx = Some(idx);
-                    return true;
-                }
-                oom = true;
-            }
-            return true;
-        }
-        let elf = match dl::check::<Native>(file, page) {
-            Ok(e) => e,
-            Err(r) => {
-                drop_file();
-                if r.skipped(bare) {
-                    return false;
-                }
-                refusal = Some(r);
-                return true;
-            }
-        };
-        let Ok(Some(dynm)) = elf.dynamic() else {
-            drop_file();
-            refusal = Some(Refusal::NoDynamic);
-            return true;
-        };
-        if !bind.binds(|| dyn_string(&dynm, elf::dt::SONAME)) {
-            drop_file();
-            return false;
-        }
-        if dyn_string(&dynm, elf::dt::SONAME) == Some(Native::INTERP.as_bytes()) {
-            drop_file();
-            let interp_obj = own_object(name);
-            if let Ok(interp_sym) = Object::new(interp_obj.dynm) {
-                let idx = *n;
-                if let Some(dst) = slots.get_mut(idx) {
-                    *dst = Some(AudSlot {
-                        obj: interp_obj,
-                        sym: interp_sym,
-                        id: (u64::MAX, u64::MAX),
-                        path: b"",
-                        file: (0, 0),
-                        reserve: (0, 0),
-                        private: false,
-                        pre_relocated: true,
-                    });
-                    *n = idx.wrapping_add(1);
-                    found_idx = Some(idx);
-                } else {
-                    oom = true;
-                }
-            }
-            return true;
-        }
-        let loaded = match map::load::<Native, _>(&mut SysMapper { fd: fd32 }, file, page) {
-            Ok(l) => l,
-            Err(e) => {
-                drop_file();
-                refusal = Some(dl::of_map_error(e));
-                return true;
-            }
-        };
-        close();
-        let Ok(sym) = Object::new(dynm) else {
-            map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
-            let _ = raw::munmap(file_at, file.len());
-            refusal = Some(Refusal::Malformed);
-            return true;
-        };
-        let Ok(kept_path) = store.keep(shown) else {
-            map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
-            let _ = raw::munmap(file_at, file.len());
-            oom = true;
-            return true;
-        };
-        let kept_given = store.keep(name).unwrap_or(kept_path);
-        let obj = Obj::new(dynm, loaded.bias, kept_given, None);
-        let phdr = usize::try_from(loaded.phdr).unwrap_or(0);
-        let phnum = usize::from(loaded.phnum);
-
-        // Check if this is libniji's `libc.so.6` via `NIJI_PRIVATE` build tag.
-        let one_obj = [obj];
-        let one_sym = [sym];
-        match start::private::find(&one_obj, &one_sym, None, &LOADER_BUILD_TAG, |at, out| {
-            read_image(usize::try_from(at).unwrap_or(0), out);
-        }) {
-            Ok(Some(found)) => {
-                let Some(sl) = init_shared_libc(obj, sym, id, phdr, phnum, kept_path, found.early_init, sp, page) else {
-                    map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
-                    let _ = raw::munmap(file_at, file.len());
-                    refusal = Some(Refusal::Malformed);
-                    return true;
-                };
-                *shared_libc = Some(sl);
-                let idx = *n;
-                if let Some(dst) = slots.get_mut(idx) {
-                    *dst = Some(AudSlot {
-                        obj: sl.obj,
-                        sym,
-                        id: sl.id,
-                        path: sl.path,
-                        file: (0, 0),
-                        reserve: (0, 0),
-                        private: false,
-                        pre_relocated: true,
-                    });
-                    *n = idx.wrapping_add(1);
-                    found_idx = Some(idx);
-                } else {
-                    oom = true;
-                }
-                return true;
-            }
-            Err(_) => {
-                map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
-                let _ = raw::munmap(file_at, file.len());
-                refusal = Some(Refusal::Malformed);
-                return true;
-            }
-            Ok(None) => {}
-        }
-
-        let idx = *n;
-        if let Some(dst) = slots.get_mut(idx) {
-            *dst = Some(AudSlot {
+    // Check if this is libniji's `libc.so.6` via `NIJI_PRIVATE` build tag.
+    let one_obj = [obj];
+    let one_sym = [sym];
+    match start::private::find(&one_obj, &one_sym, None, &LOADER_BUILD_TAG, |at, dst| {
+        read_image(usize::try_from(at).unwrap_or(0), dst);
+    }) {
+        Ok(Some(found)) => {
+            let sl = init_shared_libc(
                 obj,
                 sym,
-                id,
-                path: kept_path,
-                file: (file_at, file.len()),
-                reserve: (loaded.base, loaded.span),
-                private: true,
-                pre_relocated: false,
-            });
-            *n = idx.wrapping_add(1);
-            found_idx = Some(idx);
-        } else {
-            map::Mapper::unmap(&mut SysMapper { fd: -1 }, loaded.base, loaded.span);
-            let _ = raw::munmap(file_at, file.len());
-            oom = true;
+                opened.id,
+                phdr,
+                phnum,
+                kept_path,
+                found.early_init,
+                load.sp,
+                load.page,
+            );
+            let Some(sl) = sl else {
+                rollback();
+                out.refusal = Some(Refusal::Malformed);
+                return;
+            };
+            *load.shared_libc = Some(sl);
+            out.record_pushed(set.push_shared_libc(sl));
+            return;
         }
-        true
-    };
+        Err(_) => {
+            rollback();
+            out.refusal = Some(Refusal::Malformed);
+            return;
+        }
+        Ok(None) => {}
+    }
 
+    let slot = AudSlot {
+        obj,
+        sym,
+        id: opened.id,
+        path: kept_path,
+        file: (opened.at, opened.bytes.len()),
+        reserve: (loaded.base, loaded.span),
+        private: true,
+        pre_relocated: false,
+    };
+    if let Some(idx) = set.push(slot) {
+        out.found = Some(idx);
+    } else {
+        rollback();
+        out.oom = true;
+    }
+}
+
+/// Search callback for one candidate path in an audit namespace. Returns `true` to stop searching.
+fn probe_audit_candidate(
+    p: &mut PathBuf,
+    via: Via,
+    target: AuditTarget,
+    load: &mut AuditLoadEnv<'_, '_, '_>,
+    set: &mut AudSet,
+    out: &mut ProbeOutcome,
+) -> bool {
+    let Some(c_path) = p.c_str() else { return false };
+    let shown = c_path.strip_suffix(b"\0").unwrap_or(c_path);
+    let bind = Bind { via, name: target.name };
+    let opened = match open_audit_file(c_path, bind, target.set_uid_only) {
+        Ok(v) => v,
+        Err(r) => {
+            if let Some(r) = r {
+                out.refusal = Some(r);
+            }
+            return false;
+        }
+    };
+    if let Some(j) = set.find_by_id(opened.id) {
+        opened.drop_file();
+        out.found = Some(j);
+        return true;
+    }
+    if let Some(sl) = *load.shared_libc
+        && sl.id == opened.id
+    {
+        opened.drop_file();
+        out.record_pushed(set.push_shared_libc(sl));
+        return true;
+    }
+    let elf = match dl::check::<Native>(opened.bytes, load.page) {
+        Ok(e) => e,
+        Err(r) => {
+            opened.drop_file();
+            if r.skipped(target.bare) {
+                return false;
+            }
+            out.refusal = Some(r);
+            return true;
+        }
+    };
+    let Ok(Some(dynm)) = elf.dynamic() else {
+        opened.drop_file();
+        out.refusal = Some(Refusal::NoDynamic);
+        return true;
+    };
+    if !bind.binds(|| dyn_string(&dynm, elf::dt::SONAME)) {
+        opened.drop_file();
+        return false;
+    }
+    if dyn_string(&dynm, elf::dt::SONAME) == Some(Native::INTERP.as_bytes()) {
+        opened.drop_file();
+        out.record_pushed(set.push_interp(target.name));
+        return true;
+    }
+    map_audit_object(opened, dynm, target.name, shown, load, set, out);
+    true
+}
+
+/// Open and map one object into `set` (returning its index in `set.slots`, or an error reason).
+fn load_one_into_audit(
+    name: &'static [u8],
+    chain: &[Scope<'_>],
+    set_uid_only: bool,
+    load: &mut AuditLoadEnv<'_, '_, '_>,
+    set: &mut AudSet,
+) -> Result<usize, &'static [u8]> {
+    let bare = !name.contains(&b'/');
+    if let Some(j) = set.find_by_name(name, bare) {
+        return Ok(j);
+    }
+    if name == Native::INTERP.as_bytes() {
+        return set.push_interp(name);
+    }
+    if bare
+        && let Some(sl) = *load.shared_libc
+        && sl.obj.soname == Some(name)
+    {
+        return set.push_shared_libc(sl);
+    }
+
+    let (env, cache) = (load.env, load.cache);
+    let ctx = env.ctx(CacheRef::Lazy(cache, read_cache));
+    let target = AuditTarget { name, bare, set_uid_only };
+    let mut out = ProbeOutcome::default();
+    let mut try_open = |p: &mut PathBuf, via: Via| probe_audit_candidate(p, via, target, load, set, &mut out);
     if set_uid_only {
         search_trusted_audit(name, &mut try_open);
     } else {
         search::search::<Native>(name, chain, &ctx, &mut try_open);
     }
 
-    if let Some(idx) = found_idx {
+    if let Some(idx) = out.found {
         return Ok(idx);
     }
-    if oom {
+    if out.oom {
         return Err(b"cannot allocate memory");
     }
-    if let Some(r) = refusal {
+    if let Some(r) = out.refusal {
         return Err(r.text());
     }
     Err(audit::MISSING_REASON)
 }
 
-/// Load, relocate, initialize, and handshake one audit library in its own isolated namespace.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, reason = "cold single-auditor load, relocate, init, and handshake pipeline")]
-// UNSAFE(extern): calls the C/assembly FFI layer.
-#[allow(unsafe_code)]
-fn load_one_auditor<'c>(
+/// Load the root audit module and its transitive `DT_NEEDED` dependencies into `set`.
+fn load_audit_deps(
     aud_name: &'static [u8],
     prog_scope: Scope<'_>,
-    sp: usize,
-    page: u64,
-    env: &'c List<'_>,
-    cache: &'c search::LazyCache<'c>,
-    store: &mut PathStore,
-    shared_libc: &mut Option<SharedLibc>,
-    st: &mut AuditState,
-) {
-    let slot_idx = st.count;
-    if slot_idx >= MAX_AUDITORS {
-        emit_ignored(aud_name, b"too many audit libraries", env.secure);
-        return;
-    }
-    let set_uid_only = match audit::rule(aud_name, env.secure) {
-        AuditRule::Skip => return,
-        AuditRule::TrustedSetUid => true,
-        AuditRule::Search => false,
-    };
-
-    let mut slots: [Option<AudSlot>; MAX_AUD_OBJS] = [None; MAX_AUD_OBJS];
-    let mut n = 0usize;
-    let mut edges: [(usize, usize); MAX_AUD_OBJS * 4] = [(0, 0); MAX_AUD_OBJS * 4];
-    let mut ne = 0usize;
-
-    let unmap_all = |slots: &[Option<AudSlot>; MAX_AUD_OBJS], n: usize| {
-        for s in slots.iter().take(n).flatten() {
-            s.unmap_if_private();
-        }
-    };
-
-    // 1. Load the audit DSO itself.
+    set_uid_only: bool,
+    load: &mut AuditLoadEnv<'_, '_, '_>,
+    set: &mut AudSet,
+) -> Result<(), &'static [u8]> {
     let root_chain = [prog_scope];
-    if let Err(reason) = load_one_into_audit(
-        aud_name,
-        &root_chain,
-        env,
-        cache,
-        set_uid_only,
-        page,
-        sp,
-        store,
-        shared_libc,
-        &mut slots,
-        &mut n,
-    ) {
-        emit_ignored(aud_name, reason, env.secure);
-        return;
-    }
+    load_one_into_audit(aud_name, &root_chain, set_uid_only, load, set)?;
 
-    // 2. Load the audit DSO's transitive DT_NEEDED dependencies into its isolated namespace.
     let mut q = 0usize;
-    while q < n {
-        let Some(cur) = slots.get(q).copied().flatten() else {
+    while q < set.n {
+        let Some(cur) = set.slots.get(q).copied().flatten() else {
             q = q.wrapping_add(1);
             continue;
         };
@@ -731,138 +731,82 @@ fn load_one_auditor<'c>(
         let dep_chain = [Scope { rpath: cur_rpath, runpath: cur_runpath, origin: cur_origin }, prog_scope];
         for needed in cur.obj.dynm.needed() {
             let Ok(needed) = needed else {
-                unmap_all(&slots, n);
-                emit_ignored(aud_name, Refusal::Malformed.text(), env.secure);
-                return;
+                return Err(Refusal::Malformed.text());
             };
-            let dep_idx = match load_one_into_audit(
-                needed,
-                &dep_chain,
-                env,
-                cache,
-                false,
-                page,
-                sp,
-                store,
-                shared_libc,
-                &mut slots,
-                &mut n,
-            ) {
-                Ok(j) => j,
-                Err(reason) => {
-                    unmap_all(&slots, n);
-                    emit_ignored(aud_name, reason, env.secure);
-                    return;
-                }
-            };
-            if let Some(e) = edges.get_mut(ne) {
-                *e = (q, dep_idx);
-                ne = ne.wrapping_add(1);
-            }
+            let dep_idx = load_one_into_audit(needed, &dep_chain, false, load, set)?;
+            set.push_edge(q, dep_idx);
         }
         q = q.wrapping_add(1);
     }
+    Ok(())
+}
 
-    // Build contiguous arrays for version check and relocation.
-    let Some(first) = slots.first().copied().flatten() else { return };
-    let mut objs = [first.obj; MAX_AUD_OBJS];
-    let mut syms = [first.sym; MAX_AUD_OBJS];
-    let mut global = [0usize; MAX_AUD_OBJS];
-    for i in 0..n {
-        if let Some(s) = slots.get(i).copied().flatten() {
-            if let Some(o) = objs.get_mut(i) {
-                *o = s.obj;
-            }
-            if let Some(sy) = syms.get_mut(i) {
-                *sy = s.sym;
-            }
-            if let Some(g) = global.get_mut(i) {
-                *g = i;
-            }
-        }
-    }
-    let objs_s = objs.get(..n).unwrap_or(&[]);
-    let syms_s = syms.get(..n).unwrap_or(&[]);
-    let global_s = global.get(..n).unwrap_or(&[]);
-
-    if reloc::check_versions(objs_s).is_err() {
-        unmap_all(&slots, n);
-        emit_ignored(aud_name, b"symbol version mismatch", env.secure);
-        return;
-    }
-
-    let (Some(aud_obj), Some(aud_sym)) = (objs_s.first(), syms_s.first()) else {
-        unmap_all(&slots, n);
-        return;
-    };
-    let la_version = lookup_hook(aud_obj, aud_sym, audit::SYM_VERSION);
-    if la_version == 0 {
-        unmap_all(&slots, n);
-        emit_ignored(aud_name, audit::NO_VERSION_REASON, env.secure);
-        return;
-    }
-
-    // 4. Relocate all private objects in reverse load order (eagerly, no audit recursion).
-    let set = Objects { objs: objs_s, syms: syms_s, global: global_s };
+/// Relocate all private objects of an audit namespace in reverse load order, publish dynamic
+/// entries, and apply RELRO protections.
+fn relocate_audit_set(
+    set: &AudSet,
+    objs_s: &[Obj<'static>],
+    syms_s: &[Object<'static>],
+    global_s: &[usize],
+    page: u64,
+) -> Result<(), &'static [u8]> {
+    let reloc_set = Objects { objs: objs_s, syms: syms_s, global: global_s };
     let mut img = ProcImage::eager();
     let mut unique = ScopeOrder;
     let mut room = NoRoom;
     let mut memo = SymbolMemo::new(&mut room);
     let mut deferred_mask = 0u64;
-    for k in (0..n).rev() {
-        if slots.get(k).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
+    let is_private_unrelocated = |k: usize| set.slots.get(k).and_then(|s| *s).is_some_and(|s| !s.pre_relocated);
+
+    for k in (0..set.n).rev() {
+        if !is_private_unrelocated(k) {
             continue;
         }
-        match reloc::relocate_first::<Native, _>(&set, k, &mut img, page, &mut unique, &mut memo) {
+        match reloc::relocate_first::<Native, _>(&reloc_set, k, &mut img, page, &mut unique, &mut memo) {
             Ok(false) => {}
             Ok(true) => {
                 if let Some(bit) = u32::try_from(k).ok().and_then(|b| 1u64.checked_shl(b)) {
                     deferred_mask |= bit;
                 }
             }
-            Err(_) => {
-                unmap_all(&slots, n);
-                emit_ignored(aud_name, b"relocation error", env.secure);
-                return;
-            }
+            Err(_) => return Err(b"relocation error"),
         }
     }
-    for k in (0..n).rev() {
-        if slots.get(k).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
-            continue;
-        }
-        let has = u32::try_from(k).ok().and_then(|b| 1u64.checked_shl(b)).is_some_and(|bit| deferred_mask & bit != 0);
-        if has && reloc::relocate_deferred::<Native, _>(&set, k, &mut img, &mut unique, &mut memo).is_err() {
-            unmap_all(&slots, n);
-            emit_ignored(aud_name, b"relocation error", env.secure);
-            return;
+    for k in (0..set.n).rev() {
+        let has = u32::try_from(k)
+            .ok()
+            .and_then(|b| 1u64.checked_shl(b))
+            .is_some_and(|bit| deferred_mask & bit != 0);
+        if has && is_private_unrelocated(k) {
+            reloc::relocate_deferred::<Native, _>(&reloc_set, k, &mut img, &mut unique, &mut memo)
+                .map_err(|_| &b"relocation error"[..])?;
         }
     }
     for (k, o) in objs_s.iter().enumerate() {
-        if slots.get(k).and_then(|s| *s).is_some_and(|s| !s.pre_relocated) {
+        if is_private_unrelocated(k) {
             reloc::publish_dynamic(o, &mut img);
         }
     }
     for (k, o) in objs_s.iter().enumerate() {
-        if slots.get(k).and_then(|s| *s).is_some_and(|s| !s.pre_relocated)
+        if is_private_unrelocated(k)
             && reloc::protect_relro(core::slice::from_ref(o), &mut img, page).is_err()
         {
-            unmap_all(&slots, n);
-            emit_ignored(aud_name, b"cannot protect RELRO segment", env.secure);
-            return;
+            return Err(b"cannot protect RELRO segment");
         }
     }
+    Ok(())
+}
 
-    // 5. Run constructors of private objects in dependency order.
+/// Run constructors of private objects in an audit namespace in dependency order.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn run_audit_inits(set: &AudSet, objs_s: &[Obj<'static>], order: &[usize], sp: usize) {
     let argc = stack_word(sp);
     let argv = sp.wrapping_add(8);
     let envp = argv.wrapping_add(usize::try_from(argc).unwrap_or(0).wrapping_add(1).wrapping_mul(8));
     let (a, b, c) = (i64::from_ne_bytes(argc.to_ne_bytes()), word_i64(argv), word_i64(envp));
-    let mut order = [0usize; MAX_AUD_OBJS];
-    let mut work = [init::Walk::default(); MAX_AUD_OBJS];
-    let ord_len = init::init_order(n, edges.get(..ne).unwrap_or(&[]), &mut order, &mut work).unwrap_or(0);
-    for &i in order.get(..ord_len).unwrap_or(&[]) {
-        if slots.get(i).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
+    for &i in order {
+        if set.slots.get(i).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
             continue;
         }
         if let Some(o) = objs_s.get(i) {
@@ -874,42 +818,14 @@ fn load_one_auditor<'c>(
             }
         }
     }
+}
 
-    // 6. Call `la_version(LAV_CURRENT)`.
-    let ret =
-        // UNSAFE(extern) SAFETY: `la_version` is the resolved entry point of the relocated audit DSO.
-        unsafe { crate::ffi::niji_machine_call3(la_version, i64::from(LAV_CURRENT), 0, 0) };
-    let ver = u32::try_from(u64_of_i64(ret) & 0xffff_ffff).unwrap_or(0);
-    if ver == 0 {
-        unmap_all(&slots, n);
-        return;
-    }
-    if !audit::version_accepted(ver) {
-        unmap_all(&slots, n);
-        emit_ignored(aud_name, audit::BAD_VERSION_REASON, env.secure);
-        return;
-    }
-
-    // 7. Allocate an isolated link-map namespace and register the active auditor.
-    let ns = debug::space_new().unwrap_or(0);
-    let Some(aud) = st.auditors.get_mut(slot_idx) else {
-        unmap_all(&slots, n);
-        return;
-    };
-    aud.ns = ns;
-    aud.version = ver;
-    aud.la_activity = lookup_hook(aud_obj, aud_sym, audit::SYM_ACTIVITY);
-    aud.la_objsearch = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJSEARCH);
-    aud.la_objopen = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJOPEN);
-    aud.la_preinit = lookup_hook(aud_obj, aud_sym, audit::SYM_PREINIT);
-    aud.la_symbind64 = lookup_hook(aud_obj, aud_sym, audit::SYM_SYMBIND64);
-    aud.la_objclose = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJCLOSE);
-
-    // Populate private link maps for this audit namespace's debugger rendezvous entry.
+/// Populate the private link-map chain and debugger rendezvous space for an active auditor.
+fn populate_audit_maps(aud: &mut Auditor, set: &AudSet, ns: usize) {
     let mut nm = 0usize;
     let mut prev_map = 0usize;
-    for i in 0..n {
-        let Some(s) = slots.get(i).copied().flatten() else { continue };
+    for i in 0..set.n {
+        let Some(s) = set.slots.get(i).copied().flatten() else { continue };
         if !s.private {
             continue;
         }
@@ -944,11 +860,13 @@ fn load_one_auditor<'c>(
             space.set_head(core::ptr::from_ref(first_map).expose_provenance());
         }
     }
+}
 
-    // Record private finalizers in reverse init order for process teardown.
+/// Record private finalizers in reverse init order for process teardown.
+fn record_audit_fini(aud: &mut Auditor, set: &AudSet, objs_s: &[Obj<'static>], order: &[usize]) {
     let mut nf = 0usize;
-    for &i in order.get(..ord_len).unwrap_or(&[]).iter().rev() {
-        if slots.get(i).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
+    for &i in order.iter().rev() {
+        if set.slots.get(i).and_then(|s| *s).is_none_or(|s| s.pre_relocated) {
             continue;
         }
         if let Some(o) = objs_s.get(i) {
@@ -960,7 +878,128 @@ fn load_one_auditor<'c>(
         }
     }
     aud.n_fini = nf;
+}
+
+/// Allocate an isolated link-map namespace and register one accepted auditor in `st`.
+fn register_auditor(
+    st: &mut AuditState,
+    slot_idx: usize,
+    ver: u32,
+    aud_root: (&Obj<'static>, &Object<'static>),
+    set: &AudSet,
+    objs_s: &[Obj<'static>],
+    order: &[usize],
+) -> bool {
+    let (aud_obj, aud_sym) = aud_root;
+    let ns = debug::space_new().unwrap_or(0);
+    let Some(aud) = st.auditors.get_mut(slot_idx) else {
+        return false;
+    };
+    aud.ns = ns;
+    aud.version = ver;
+    aud.la_activity = lookup_hook(aud_obj, aud_sym, audit::SYM_ACTIVITY);
+    aud.la_objsearch = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJSEARCH);
+    aud.la_objopen = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJOPEN);
+    aud.la_preinit = lookup_hook(aud_obj, aud_sym, audit::SYM_PREINIT);
+    aud.la_symbind64 = lookup_hook(aud_obj, aud_sym, audit::SYM_SYMBIND64);
+    aud.la_objclose = lookup_hook(aud_obj, aud_sym, audit::SYM_OBJCLOSE);
+    populate_audit_maps(aud, set, ns);
+    record_audit_fini(aud, set, objs_s, order);
     st.count = slot_idx.wrapping_add(1);
+    true
+}
+
+/// Load, relocate, initialize, and handshake one audit library in its own isolated namespace.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn load_one_auditor(
+    aud_name: &'static [u8],
+    prog_scope: Scope<'_>,
+    load: &mut AuditLoadEnv<'_, '_, '_>,
+    st: &mut AuditState,
+) {
+    let slot_idx = st.count;
+    if slot_idx >= MAX_AUDITORS {
+        emit_ignored(aud_name, b"too many audit libraries", load.env.secure);
+        return;
+    }
+    let set_uid_only = match audit::rule(aud_name, load.env.secure) {
+        AuditRule::Skip => return,
+        AuditRule::TrustedSetUid => true,
+        AuditRule::Search => false,
+    };
+
+    let mut set = AudSet::new();
+    if let Err(reason) = load_audit_deps(aud_name, prog_scope, set_uid_only, load, &mut set) {
+        set.unmap_all();
+        emit_ignored(aud_name, reason, load.env.secure);
+        return;
+    }
+
+    let Some(first) = set.slots.first().copied().flatten() else { return };
+    let mut objs = [first.obj; MAX_AUD_OBJS];
+    let mut syms = [first.sym; MAX_AUD_OBJS];
+    let mut global = [0usize; MAX_AUD_OBJS];
+    for i in 0..set.n {
+        if let Some(s) = set.slots.get(i).copied().flatten() {
+            if let Some(o) = objs.get_mut(i) {
+                *o = s.obj;
+            }
+            if let Some(sy) = syms.get_mut(i) {
+                *sy = s.sym;
+            }
+            if let Some(g) = global.get_mut(i) {
+                *g = i;
+            }
+        }
+    }
+    let objs_s = objs.get(..set.n).unwrap_or(&[]);
+    let syms_s = syms.get(..set.n).unwrap_or(&[]);
+    let global_s = global.get(..set.n).unwrap_or(&[]);
+
+    if reloc::check_versions(objs_s).is_err() {
+        set.unmap_all();
+        emit_ignored(aud_name, b"symbol version mismatch", load.env.secure);
+        return;
+    }
+    let (Some(aud_obj), Some(aud_sym)) = (objs_s.first(), syms_s.first()) else {
+        set.unmap_all();
+        return;
+    };
+    let la_version = lookup_hook(aud_obj, aud_sym, audit::SYM_VERSION);
+    if la_version == 0 {
+        set.unmap_all();
+        emit_ignored(aud_name, audit::NO_VERSION_REASON, load.env.secure);
+        return;
+    }
+    if let Err(reason) = relocate_audit_set(&set, objs_s, syms_s, global_s, load.page) {
+        set.unmap_all();
+        emit_ignored(aud_name, reason, load.env.secure);
+        return;
+    }
+
+    let mut order = [0usize; MAX_AUD_OBJS];
+    let mut work = [init::Walk::default(); MAX_AUD_OBJS];
+    let ord_len = init::init_order(set.n, set.edges.get(..set.ne).unwrap_or(&[]), &mut order, &mut work).unwrap_or(0);
+    let ord_s = order.get(..ord_len).unwrap_or(&[]);
+    run_audit_inits(&set, objs_s, ord_s, load.sp);
+
+    let ret =
+        // UNSAFE(extern) SAFETY: `la_version` is the resolved entry point of the relocated audit DSO.
+        unsafe { crate::ffi::niji_machine_call3(la_version, i64::from(LAV_CURRENT), 0, 0) };
+    let ver = u32::try_from(u64_of_i64(ret) & 0xffff_ffff).unwrap_or(0);
+    if ver == 0 {
+        set.unmap_all();
+        return;
+    }
+    if !audit::version_accepted(ver) {
+        set.unmap_all();
+        emit_ignored(aud_name, audit::BAD_VERSION_REASON, load.env.secure);
+        return;
+    }
+    if !register_auditor(st, slot_idx, ver, (aud_obj, aud_sym), &set, objs_s, ord_s) {
+        set.unmap_all();
+    }
 }
 
 /// Load all audit modules requested by `--audit`, `LD_AUDIT`, `DT_AUDIT`, and `DT_DEPAUDIT`.
@@ -1004,24 +1043,25 @@ pub(super) fn load_start<'c>(
         // zeroed bytes (all-zero is a valid `AuditState`), not yet published to `STATE_ADDR`, and
         // this unique borrow ends before `STATE_ADDR.store` or `raw::munmap`.
         let st: &mut AuditState = unsafe { &mut *core::ptr::with_exposed_provenance_mut::<AuditState>(at) };
+        let mut load = AuditLoadEnv { env, cache, page, sp, store, shared_libc: &mut shared_libc };
 
         // 1. `--audit` option (program mode only; cannot run in secure mode).
         if let Some(opt) = env.audit_opt {
             for name in program::audit_names(opt) {
-                load_one_auditor(name, prog_scope, sp, page, env, cache, store, &mut shared_libc, st);
+                load_one_auditor(name, prog_scope, &mut load, st);
             }
         }
         // 2. `LD_AUDIT` environment variable.
         if let Some(val) = env.audit {
             for name in audit::env_names(val) {
-                load_one_auditor(name, prog_scope, sp, page, env, cache, store, &mut shared_libc, st);
+                load_one_auditor(name, prog_scope, &mut load, st);
             }
         }
         // 3. `DT_AUDIT` and `DT_DEPAUDIT` entries on the program.
         if prog_obj.dynm.has_audit() {
             for entry in prog_obj.dynm.audit_entries().map_while(Result::ok) {
                 for name in audit::env_names(entry) {
-                    load_one_auditor(name, prog_scope, sp, page, env, cache, store, &mut shared_libc, st);
+                    load_one_auditor(name, prog_scope, &mut load, st);
                 }
             }
         }
@@ -1089,7 +1129,9 @@ pub(super) fn objsearch(name: &[u8], req_obj: usize, flag: u32, out: &mut PathBu
         let ret =
             // UNSAFE(extern) SAFETY: `la_objsearch` is a resolved C callback in the active auditor;
             // `ptr` is NUL-terminated and `cookie` points to a live cookie slot.
-            unsafe { crate::ffi::niji_machine_call3(aud.la_objsearch, word_i64(ptr), word_i64(cookie), i64::from(flag)) };
+            unsafe {
+                crate::ffi::niji_machine_call3(aud.la_objsearch, word_i64(ptr), word_i64(cookie), i64::from(flag))
+            };
         let ret_addr = usize::try_from(u64_of_i64(ret)).unwrap_or(0);
         if ret_addr == 0 {
             return None;
@@ -1175,6 +1217,129 @@ pub(super) fn objsearch_candidate(p: &mut PathBuf, req_obj: usize, via: Via, sec
         Some(true) => {
             p.clear();
             p.push(out.as_bytes())
+        }
+    }
+}
+
+/// Check whether active auditors admit search candidate `p` (returning `false` if skipped).
+#[inline]
+pub(super) fn admits_candidate(p: &mut PathBuf, req_obj: usize, via: Via, secure: bool) -> bool {
+    !active() || via == Via::Listed || objsearch_candidate(p, req_obj, via, secure)
+}
+
+/// Notify active auditors of every start-time object after `rendezvous_start`.
+#[inline]
+pub(super) fn notify_start_objs(n: usize, include_interp_slot: bool) {
+    if active() {
+        notify_start_objs_active(n, include_interp_slot);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn notify_start_objs_active(n: usize, include_interp_slot: bool) {
+    for k in 1..n {
+        objopen(k, dlopen::start_node_address(k), 0);
+    }
+    if include_interp_slot {
+        objopen(n, dlopen::start_node_address(n), 0);
+    }
+    objopen_vdso(debug::vdso_map());
+}
+
+/// Notify active auditors of `LA_ACT_CONSISTENT` when auditing is active.
+#[inline]
+pub(super) fn notify_consistent(head_obj: usize) {
+    if active() {
+        activity(head_obj, LA_ACT_CONSISTENT);
+    }
+}
+
+/// Guard delivering `LA_ACT_ADD`, `la_objopen`, and `LA_ACT_CONSISTENT` (plus `la_objclose` on
+/// rollback) around a `dlopen` load set.
+pub(super) struct LoadGuard {
+    active: bool,
+    head: usize,
+    opened: Option<(usize, usize)>,
+}
+
+impl LoadGuard {
+    #[inline]
+    pub(super) fn begin(space: u16, noload: bool) -> Self {
+        if !active() || noload {
+            return Self { active: false, head: 0, opened: None };
+        }
+        Self::begin_active(space)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn begin_active(space: u16) -> Self {
+        let head = if space == 0 {
+            0
+        } else {
+            debug::space(usize::from(space)).and_then(debug::Space::root).unwrap_or(0)
+        };
+        activity(head, LA_ACT_ADD);
+        Self { active: true, head, opened: None }
+    }
+
+    #[inline]
+    pub(super) fn open_range(
+        &mut self,
+        base: usize,
+        end_k: usize,
+        lmid: i64,
+        mut addr: impl FnMut(usize) -> usize,
+    ) {
+        if active() {
+            self.open_range_active(base, end_k, lmid, &mut addr);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn open_range_active(
+        &mut self,
+        base: usize,
+        end_k: usize,
+        lmid: i64,
+        addr: &mut dyn FnMut(usize) -> usize,
+    ) {
+        for i in base..end_k {
+            objopen(i, addr(i), lmid);
+        }
+        self.opened = Some((base, end_k));
+    }
+
+    #[inline]
+    pub(super) fn finish(&mut self) {
+        if self.active {
+            activity(self.head, LA_ACT_CONSISTENT);
+            self.active = false;
+        }
+        self.opened = None;
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn drop_active(&mut self) {
+        if let Some((b, end_k)) = self.opened {
+            for j in (b..end_k).rev() {
+                objclose(j);
+            }
+        }
+        if self.active {
+            activity(self.head, LA_ACT_CONSISTENT);
+        }
+    }
+}
+
+impl Drop for LoadGuard {
+    #[inline]
+    fn drop(&mut self) {
+        if self.active || self.opened.is_some() {
+            self.drop_active();
         }
     }
 }

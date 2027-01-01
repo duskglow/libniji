@@ -251,6 +251,45 @@ impl CollectIfuncs {
             audit: super::super::audit::active(),
         }
     }
+
+    fn apply_audit(&self, idx: usize, raw_s: u64) -> u64 {
+        match self.audits.get(idx).copied().flatten() {
+            Some(a) => super::super::audit::symbind(
+                a.ref_obj,
+                a.def_obj,
+                a.def_sym_idx,
+                &a.def_sym,
+                a.name_buf.get(..usize::from(a.name_len)).unwrap_or(&[]),
+                raw_s,
+                0,
+            ),
+            None => raw_s,
+        }
+    }
+}
+
+/// Run collected Pass 2 IFUNC resolvers outside `STATE`, invoking `la_symbind64` when active.
+/// Returns `true` on OOM while recording narrow-relocation results.
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn run_ifunc_resolvers(collect: &CollectIfuncs, all_vals: &mut Table<u64, INLINE>) -> bool {
+    let mut vals_oom = false;
+    let record_all = collect.has_narrow;
+    for (idx, &(resolver, store_p, zero_val, width)) in collect.calls.iter().enumerate() {
+        let raw_s = u64::from_ne_bytes(
+            // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+            unsafe { crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)) }.to_ne_bytes(),
+        );
+        let s = collect.apply_audit(idx, raw_s);
+        if record_all {
+            if all_vals.push(s).is_err() {
+                vals_oom = true;
+            }
+        } else if width == 8 {
+            reloc::Image::store(&mut ProcImage::eager(), store_p, &zero_val.wrapping_add(s).to_le_bytes());
+        }
+    }
+    vals_oom
 }
 
 impl reloc::Image for CollectIfuncs {
@@ -347,8 +386,6 @@ impl reloc::Image for ReplayIfuncs<'_> {
 /// Load `given` and the objects it needs as one new set, or re-open it (module documentation).
 // Indices below CAP are checked before each store; the per-object tables hold `k - base` entries.
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_lines)]
-// UNSAFE(extern): calls the C/assembly FFI layer.
-#[allow(unsafe_code)]
 pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
     let mut base = l.n.get();
@@ -363,40 +400,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     if !l.origin_tried.get() && ((who == 0 && token(Some(given))) || token(env.library_path)) {
         look_up_origin(l);
     }
-    struct AuditLoadGuard {
-        active: bool,
-        head: usize,
-        opened: Option<(usize, usize)>,
-    }
-    impl AuditLoadGuard {
-        fn disarm(&mut self) {
-            self.active = false;
-            self.opened = None;
-        }
-    }
-    impl Drop for AuditLoadGuard {
-        fn drop(&mut self) {
-            if let Some((b, end_k)) = self.opened {
-                for j in (b..end_k).rev() {
-                    super::super::audit::objclose(j);
-                }
-            }
-            if self.active {
-                super::super::audit::activity(self.head, niji_ld::audit::LA_ACT_CONSISTENT);
-            }
-        }
-    }
-    let audit_on = super::super::audit::active();
-    let audit_head = if l.space.get() == 0 {
-        0
-    } else {
-        super::super::debug::space(usize::from(l.space.get())).and_then(super::super::debug::Space::root).unwrap_or(0)
-    };
-    let mut audit_guard = AuditLoadGuard { active: false, head: audit_head, opened: None };
-    if audit_on && !m.noload {
-        super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_ADD);
-        audit_guard.active = true;
-    }
+    let mut audit_guard = super::super::audit::LoadGuard::begin(l.space.get(), m.noload);
     let chain = [scope_of(l, who), scope_of(l, 0)];
     let chain = if who == 0 { &chain[..1] } else { &chain[..] };
     let root = find(l, given, who, chain, &env, base, m.noload, page);
@@ -404,10 +408,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     match root {
         Found::Loaded(i) => {
             reopen(l, i, m);
-            if audit_guard.active {
-                super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_CONSISTENT);
-                audit_guard.disarm();
-            }
+            audit_guard.finish();
             return Ok((l.node_addr(i), Ctors::none()));
         }
         Found::NotLoaded => return Ok((0, Ctors::none())),
@@ -501,13 +502,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     for i in base..k {
         l.nodes[i].root.set(ix32(base));
     }
-    if audit_on {
-        let lmid = i64::from(l.space.get());
-        for i in base..k {
-            super::super::audit::objopen(i, l.node_addr(i), lmid);
-        }
-        audit_guard.opened = Some((base, k));
-    }
+    audit_guard.open_range(base, k, i64::from(l.space.get()), |i| l.node_addr(i));
     let lazy_mode = if m.lazy && !m.deepbind && !bind_now() { LazyMode::Dlopen } else { LazyMode::Eager };
     // Pass 1 in its own scope so every `Scratch`, `objs`, `syms`, and `unique` borrow ends before
     // Pass 2 releases `STATE` to run user IFUNC resolvers.
@@ -656,32 +651,8 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             l.space.set(0);
             STATE.unlock();
             let mut all_vals: Table<u64, INLINE> = Table::new(0);
-            let mut vals_oom = false;
             let record_all = collect.has_narrow;
-            for (idx, &(resolver, store_p, zero_val, width)) in collect.calls.iter().enumerate() {
-                let raw_s = u64::from_ne_bytes(
-                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)) }.to_ne_bytes());
-                let s = match collect.audits.get(idx).copied().flatten() {
-                    Some(a) => super::super::audit::symbind(
-                        a.ref_obj,
-                        a.def_obj,
-                        a.def_sym_idx,
-                        &a.def_sym,
-                        a.name_buf.get(..usize::from(a.name_len)).unwrap_or(&[]),
-                        raw_s,
-                        0,
-                    ),
-                    None => raw_s,
-                };
-                if record_all {
-                    if all_vals.push(s).is_err() {
-                        vals_oom = true;
-                    }
-                } else if width == 8 {
-                    reloc::Image::store(&mut ProcImage::eager(), store_p, &zero_val.wrapping_add(s).to_le_bytes());
-                }
-            }
+            let vals_oom = run_ifunc_resolvers(&collect, &mut all_vals);
             STATE.lock();
             l.space.set(saved_space);
             if vals_oom {
@@ -783,10 +754,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     l.publish_seq.set(l.publish_seq.get().wrapping_add(1));
     super::super::readers::publish(base, k);
     super::super::debug::change(niji_ld::debug::State::Consistent);
-    if audit_guard.active {
-        super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_CONSISTENT);
-    }
-    audit_guard.disarm();
+    audit_guard.finish();
     let (opens, pin) = dl::reopen(l.nodes[base].opens.get());
     l.nodes[base].opens.set(opens);
     if pin || m.nodelete {

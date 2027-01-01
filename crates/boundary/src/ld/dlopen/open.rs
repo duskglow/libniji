@@ -421,7 +421,10 @@ pub(super) fn find(
         if l.in_flight_name(search_name, k) {
             return if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
         }
-    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == search_name)) {
+    } else if let Some(j) = l
+        .by_soname(Native::INTERP.as_bytes(), k)
+        .filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == search_name))
+    {
         // `ld.so` by the path its link map is named by (its `PT_INTERP` path), RTLD_NOLOAD included
         // (probed: another path to its file is not it).
         return Found::Loaded(j);
@@ -431,7 +434,7 @@ pub(super) fn find(
     // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
     let (mut too_long, mut other) = (false, false);
     let found = search::search::<Native>(search_name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
-        if super::super::audit::active() && via != Via::Listed && !super::super::audit::objsearch_candidate(p, req, via, env.secure) {
+        if !super::super::audit::admits_candidate(p, req, via, env.secure) {
             return false;
         }
         let Some(c) = p.c_str() else { return false };
@@ -510,7 +513,11 @@ pub(super) fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (
                 return (0, Ctors::none());
             }
         },
-        k => match usize::try_from(k).ok().filter(|&k| super::super::debug::space(k).is_some_and(|s| !s.is_audit() && s.head() != 0)).and_then(|k| u16::try_from(k).ok()) {
+        k => match usize::try_from(k)
+            .ok()
+            .filter(|&k| super::super::debug::space(k).is_some_and(|s| !s.is_audit() && s.head() != 0))
+            .and_then(|k| u16::try_from(k).ok())
+        {
             Some(k) => k,
             None => {
                 dlerr::set(&[given, b": invalid target namespace in dlmopen()", EINVAL_TEXT]);

@@ -65,7 +65,15 @@ impl LazyAudit {
 
     fn apply(&self, addr: usize) -> usize {
         let name = self.name_buf.get(..usize::from(self.name_len)).unwrap_or(&[]);
-        let v = crate::ld::audit::symbind(self.ref_obj, self.def_obj, self.def_sym_idx, &self.def_sym, name, u64::try_from(addr).unwrap_or(0), 0);
+        let v = crate::ld::audit::symbind(
+            self.ref_obj,
+            self.def_obj,
+            self.def_sym_idx,
+            &self.def_sym,
+            name,
+            u64::try_from(addr).unwrap_or(0),
+            0,
+        );
         usize::try_from(v).unwrap_or(addr)
     }
 }

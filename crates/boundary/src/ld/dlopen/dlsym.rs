@@ -50,6 +50,21 @@ struct DlsymAudit {
     sym_name: &'static [u8],
 }
 
+impl DlsymAudit {
+    fn apply(&self, addr: usize) -> usize {
+        let v = crate::ld::audit::symbind(
+            self.ref_obj,
+            self.def_obj,
+            self.def_sym_idx,
+            &self.def_sym,
+            self.sym_name,
+            u64::try_from(addr).unwrap_or(0),
+            niji_ld::audit::LA_SYMB_DLSYM,
+        );
+        usize::try_from(v).unwrap_or(addr)
+    }
+}
+
 /// What a successful lookup answers.
 enum Answer {
     /// This address.
@@ -72,26 +87,14 @@ extern "C" fn entry(handle: usize, name: usize, version: usize, caller: usize) -
     let at = match answer {
         Some(Answer::At(a, aud)) => {
             dlerr::clear();
-            match aud {
-                Some(au) => {
-                    let v = crate::ld::audit::symbind(au.ref_obj, au.def_obj, au.def_sym_idx, &au.def_sym, au.sym_name, u64::try_from(a).unwrap_or(0), niji_ld::audit::LA_SYMB_DLSYM);
-                    usize::try_from(v).unwrap_or(a)
-                }
-                None => a,
-            }
+            aud.map_or(a, |au| au.apply(a))
         }
         Some(Answer::Resolve(r, aud)) => {
             dlerr::clear();
             let raw_at = usize::from_ne_bytes(
                 // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
                 unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes());
-            match aud {
-                Some(au) => {
-                    let v = crate::ld::audit::symbind(au.ref_obj, au.def_obj, au.def_sym_idx, &au.def_sym, au.sym_name, u64::try_from(raw_at).unwrap_or(0), niji_ld::audit::LA_SYMB_DLSYM);
-                    usize::try_from(v).unwrap_or(raw_at)
-                }
-                None => raw_at,
-            }
+            aud.map_or(raw_at, |au| au.apply(raw_at))
         }
         None => 0,
     };
@@ -239,10 +242,13 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
-    if handle == RTLD_DEFAULT && !crate::ld::audit::active() && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0
-        && let Some(a) = find_at_start(name, version) {
-            return Some(a);
-        }
+    if handle == RTLD_DEFAULT
+        && !crate::ld::audit::active()
+        && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0
+        && let Some(a) = find_at_start(name, version)
+    {
+        return Some(a);
+    }
     find_in_state(handle, name, version, caller)
 }
 
@@ -275,7 +281,15 @@ fn fail_tls(l: &Loader, obj: usize, sym: &[u8]) {
 // Every object index in `scope` is below `l.n`.
 #[allow(clippy::indexing_slicing)]
 #[allow(clippy::too_many_arguments, reason = "internal lookup helper carrying scope, caller ref_obj, and version")]
-fn lookup_in_scope(l: &Loader, scope: &[usize], named: usize, ref_obj: usize, space: u16, sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
+fn lookup_in_scope(
+    l: &Loader,
+    scope: &[usize],
+    named: usize,
+    ref_obj: usize,
+    space: u16,
+    sym: &'static [u8],
+    ver: Option<&'static [u8]>,
+) -> Option<Answer> {
     let n_objs = l.n.get();
     let want = ver.map_or(Want::Default, Want::Version);
     let req = Request::new(sym, want);
