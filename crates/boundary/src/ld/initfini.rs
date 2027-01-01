@@ -134,6 +134,9 @@ pub(super) fn run_init(hooks: &[init::Hooks], edges: &[(usize, usize)], sp: usiz
         // (set only on that branch). With it, `f` above does this itself (D-27.66).
         exec_stacks_at_start(envp);
     }
+    if super::audit::active() {
+        super::audit::preinit(0);
+    }
     // Only the program's preinit array is non-empty (`init::hooks` drops a shared object's).
     for h in hooks {
         init::init_calls(0, array_words(h.preinit)).for_each(call);
@@ -180,14 +183,16 @@ extern "C" fn fini_all() {
     });
     let spill = FINI_SPILL.get();
     let start = if spill.is_empty() { inline.get(..len.min(INLINE)).unwrap_or(&[]) } else { spill };
-    if dlopen::fini_exit(start) {
-        return;
-    }
-    for &(_, [addr, len, fini]) in start {
-        for f in init::fini_calls(fini, array_words(init::Array { addr, len })) {
-            let _ =
-                // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-                unsafe { crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0)) };
+    if !dlopen::fini_exit(start) {
+        for &(_, [addr, len, fini]) in start {
+            for f in init::fini_calls(fini, array_words(init::Array { addr, len })) {
+                let _ =
+                    // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
+                    unsafe { crate::ffi::niji_machine_call0(usize::try_from(f).unwrap_or(0)) };
+            }
         }
+    }
+    if super::audit::active() {
+        super::audit::fini_all();
     }
 }

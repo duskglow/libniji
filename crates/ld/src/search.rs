@@ -101,16 +101,42 @@ pub const PINNED: &[&str] =
     &["libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "libutil.so.1", "libanl.so.1", "libc_malloc_debug.so.0"];
 
 /// How a candidate path came to be tried ([`search`]'s second argument to its callback): the
-/// binding guard judges a candidate by where the name led to it.
+/// binding guard judges a candidate by where the name led to it, and `la_objsearch` maps it to
+/// `LA_SER_*`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Via {
-    /// A path the program or the environment named: a name with `/`, a `DT_RPATH`, `DT_RUNPATH` or
-    /// `LD_LIBRARY_PATH` directory, or a trusted preload directory.
+    /// A path given directly (a name with `/`, or a trusted preload/audit directory).
     Listed,
+    /// A directory from `DT_RPATH` or `DT_RUNPATH`.
+    Runpath,
+    /// A directory from `LD_LIBRARY_PATH` (or `--library-path`).
+    Libpath,
     /// The cache's answer for the name.
     Cache,
     /// A default (system) directory, including the pinned libraries' own directory.
     Default,
+}
+
+impl Via {
+    /// Whether the candidate came from an explicitly listed path or search list rather than the
+    /// cache or default directories.
+    #[must_use]
+    pub const fn is_listed(self) -> bool {
+        matches!(self, Self::Listed | Self::Runpath | Self::Libpath)
+    }
+
+    /// Corresponding `LA_SER_*` flag for `la_objsearch` (`rtld-audit(7)`).
+    #[must_use]
+    pub const fn audit_flag(self, secure: bool) -> u32 {
+        let base = match self {
+            Self::Listed => crate::audit::LA_SER_ORIG,
+            Self::Runpath => crate::audit::LA_SER_RUNPATH,
+            Self::Libpath => crate::audit::LA_SER_LIBPATH,
+            Self::Cache => crate::audit::LA_SER_CONFIG,
+            Self::Default => crate::audit::LA_SER_DEFAULT,
+        };
+        if secure { base | crate::audit::LA_SER_SECURE } else { base }
+    }
 }
 
 /// A path being built, NUL-terminated on request.
@@ -431,8 +457,10 @@ fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, via: Via, 
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
 /// tried as a directory. An empty list searches nothing (never the current directory).
+#[allow(clippy::too_many_arguments)]
 fn in_list<A: Arch>(
     what: &[u8],
+    via: Via,
     list: &[u8],
     seps: &[u8],
     origin: Option<&[u8]>,
@@ -447,7 +475,7 @@ fn in_list<A: Arch>(
     let mut dir = PathBuf::default();
     let mut path = PathBuf::default();
     for elem in list.split(|b| seps.contains(b)) {
-        if expand::<A>(elem, origin, ctx, &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, Via::Listed, try_open) {
+        if expand::<A>(elem, origin, ctx, &mut dir) && in_dir(dir.as_bytes(), name, ctx, &mut path, via, try_open) {
             return true;
         }
     }
@@ -564,7 +592,7 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
         }
         // LD_LIBRARY_PATH may override outside secure mode (testing a libc build); then
         // `<prefix>/<libdir>` only, never the cache, RPATH/RUNPATH or another default directory.
-        if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", p, b":;", program_origin, name, ctx, try_open)) {
+        if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)) {
             return true;
         }
         let mut path = PathBuf::default();
@@ -572,15 +600,15 @@ fn search_in<A: Arch>(name: &[u8], chain: &[Scope<'_>], ctx: &Ctx<'_>, try_open:
     }
     if me.runpath.is_none() {
         for s in chain.iter().filter(|s| s.runpath.is_none()) {
-            if s.rpath.is_some_and(|r| in_list::<A>(b"DT_RPATH", r, b":", s.origin, name, ctx, try_open)) {
+            if s.rpath.is_some_and(|r| in_list::<A>(b"DT_RPATH", Via::Runpath, r, b":", s.origin, name, ctx, try_open)) {
                 return true;
             }
         }
     }
-    if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", p, b":;", program_origin, name, ctx, try_open)) {
+    if env_path.is_some_and(|p| in_list::<A>(b"LD_LIBRARY_PATH", Via::Libpath, p, b":;", program_origin, name, ctx, try_open)) {
         return true;
     }
-    if me.runpath.is_some_and(|r| in_list::<A>(b"DT_RUNPATH", r, b":", me.origin, name, ctx, try_open)) {
+    if me.runpath.is_some_and(|r| in_list::<A>(b"DT_RUNPATH", Via::Runpath, r, b":", me.origin, name, ctx, try_open)) {
         return true;
     }
     let mut path = PathBuf::default();

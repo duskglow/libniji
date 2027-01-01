@@ -41,12 +41,21 @@ pub(in crate::ld) fn entry_address() -> usize {
     (entry as *const ()).expose_provenance()
 }
 
+/// Symbol metadata captured for `la_symbind64(..., LA_SYMB_DLSYM)` when auditing is active.
+struct DlsymAudit {
+    ref_obj: usize,
+    def_obj: usize,
+    def_sym_idx: u32,
+    def_sym: niji_ld::elf::Sym,
+    sym_name: &'static [u8],
+}
+
 /// What a successful lookup answers.
 enum Answer {
     /// This address.
-    At(usize),
+    At(usize, Option<DlsymAudit>),
     /// The result of the IFUNC resolver at this address.
-    Resolve(usize),
+    Resolve(usize, Option<DlsymAudit>),
 }
 
 /// `dlsym(handle, name)` (`version` 0) or `dlvsym(handle, name, version)` called from `caller`: the
@@ -61,15 +70,28 @@ extern "C" fn entry(handle: usize, name: usize, version: usize, caller: usize) -
     // takes `STATE` only) never waits for one.
     STATE.unlock();
     let at = match answer {
-        Some(Answer::At(a)) => {
+        Some(Answer::At(a, aud)) => {
             dlerr::clear();
-            a
+            match aud {
+                Some(au) => {
+                    let v = crate::ld::audit::symbind(au.ref_obj, au.def_obj, au.def_sym_idx, &au.def_sym, au.sym_name, u64::try_from(a).unwrap_or(0), niji_ld::audit::LA_SYMB_DLSYM);
+                    usize::try_from(v).unwrap_or(a)
+                }
+                None => a,
+            }
         }
-        Some(Answer::Resolve(r)) => {
+        Some(Answer::Resolve(r, aud)) => {
             dlerr::clear();
-            usize::from_ne_bytes(
+            let raw_at = usize::from_ne_bytes(
                 // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
-                unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes())
+                unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes());
+            match aud {
+                Some(au) => {
+                    let v = crate::ld::audit::symbind(au.ref_obj, au.def_obj, au.def_sym_idx, &au.def_sym, au.sym_name, u64::try_from(raw_at).unwrap_or(0), niji_ld::audit::LA_SYMB_DLSYM);
+                    usize::try_from(v).unwrap_or(raw_at)
+                }
+                None => raw_at,
+            }
         }
         None => 0,
     };
@@ -207,9 +229,9 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
     let o = objs.get(found.obj)?;
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     Some(match st.kind() {
-        STT_GNU_IFUNC => Answer::Resolve(at(o.bias.wrapping_add(st.value))),
-        _ if st.shndx == SHN_ABS => Answer::At(at(st.value)),
-        _ => Answer::At(at(o.bias.wrapping_add(st.value))),
+        STT_GNU_IFUNC => Answer::Resolve(at(o.bias.wrapping_add(st.value)), None),
+        _ if st.shndx == SHN_ABS => Answer::At(at(st.value), None),
+        _ => Answer::At(at(o.bias.wrapping_add(st.value)), None),
     })
 }
 
@@ -217,7 +239,7 @@ fn find_at_start(name: usize, version: usize) -> Option<Answer> {
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 fn find_locked(handle: usize, name: usize, version: usize, caller: usize) -> Option<Answer> {
-    if handle == RTLD_DEFAULT && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0
+    if handle == RTLD_DEFAULT && !crate::ld::audit::active() && super::LOADER.load(core::sync::atomic::Ordering::Acquire) == 0
         && let Some(a) = find_at_start(name, version) {
             return Some(a);
         }
@@ -252,7 +274,8 @@ fn fail_tls(l: &Loader, obj: usize, sym: &[u8]) {
 /// Perform the symbol lookup in `scope` and convert the result into an [`Answer`].
 // Every object index in `scope` is below `l.n`.
 #[allow(clippy::indexing_slicing)]
-fn lookup_in_scope(l: &Loader, scope: &[usize], named: usize, space: u16, sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
+#[allow(clippy::too_many_arguments)]
+fn lookup_in_scope(l: &Loader, scope: &[usize], named: usize, ref_obj: usize, space: u16, sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
     let n_objs = l.n.get();
     let want = ver.map_or(Want::Default, Want::Version);
     let req = Request::new(sym, want);
@@ -272,17 +295,24 @@ fn lookup_in_scope(l: &Loader, scope: &[usize], named: usize, space: u16, sym: &
     let o = objs_of(&l.objs, n_objs)[f.obj];
     let st = f.def.st;
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
+    let aud = crate::ld::audit::active().then_some(DlsymAudit {
+        ref_obj,
+        def_obj: f.obj,
+        def_sym_idx: f.def.sym,
+        def_sym: st,
+        sym_name: sym,
+    });
     match st.kind() {
         STT_TLS => {
             let Some(p) = o.tls else {
                 fail_tls(l, f.obj, sym);
                 return None;
             };
-            Some(Answer::At(super::super::tls::thread_address(p, st.value, true)))
+            Some(Answer::At(super::super::tls::thread_address(p, st.value, true), aud))
         }
-        STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)))),
-        _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value))),
-        _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)))),
+        STT_GNU_IFUNC => Some(Answer::Resolve(at(o.bias.wrapping_add(st.value)), aud)),
+        _ if st.shndx == SHN_ABS => Some(Answer::At(at(st.value), aud)),
+        _ => Some(Answer::At(at(o.bias.wrapping_add(st.value)), aud)),
     }
 }
 
@@ -308,7 +338,7 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
             if space == 0 && who < l.n_start.get() {
                 let g = l.global();
                 let from = if handle == RTLD_NEXT { g.iter().position(|&o| o == who).map_or(g.len(), |p| p + 1) } else { 0 };
-                return lookup_in_scope(l, &g[from..], who, 0, sym, ver);
+                return lookup_in_scope(l, &g[from..], who, who, 0, sym, ver);
             }
             if !ensure_scope_scratch(l, n_objs) {
                 dlerr::set(&[fname, b": cannot allocate memory"]);
@@ -326,7 +356,7 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
                     dlerr::set(&[fname, b": cannot allocate memory"]);
                     return None;
                 };
-                lookup_in_scope(l, &buf[..len], who, space, sym, ver)
+                lookup_in_scope(l, &buf[..len], who, who, space, sym, ver)
             })
         }
         h if h == crate::ld::debug::vdso_map() => vdso_find(sym, ver),
@@ -335,8 +365,9 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
                 dlerr::set(&[fname, b": invalid handle"]);
                 return None;
             };
+            let ref_who = if crate::ld::audit::active() { caller_index(l, caller) } else { 0 };
             if i == 0 {
-                return lookup_in_scope(l, l.global(), 0, 0, sym, ver);
+                return lookup_in_scope(l, l.global(), 0, ref_who, 0, sym, ver);
             }
             if !ensure_scope_scratch(l, n_objs) {
                 dlerr::set(&[fname, b": cannot allocate memory"]);
@@ -355,7 +386,7 @@ fn find_in_state(handle: usize, name: usize, version: usize, caller: usize) -> O
                 for (b, &o) in buf.iter_mut().zip(&local[..llen]) {
                     *b = super::ix(o);
                 }
-                lookup_in_scope(l, &buf[..llen], i, space, sym, ver)
+                lookup_in_scope(l, &buf[..llen], i, ref_who, space, sym, ver)
             })
         }
     }
@@ -443,7 +474,7 @@ fn vdso_find(sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
     };
     let at = |v: u64| usize::try_from(v).unwrap_or(0);
     let bias = u64::try_from(vdso_headers(vd).2).unwrap_or(0);
-    Some(Answer::At(if def.st.shndx == SHN_ABS { at(def.st.value) } else { at(bias.wrapping_add(def.st.value)) }))
+    Some(Answer::At(if def.st.shndx == SHN_ABS { at(def.st.value) } else { at(bias.wrapping_add(def.st.value)) }, None))
 }
 
 /// The name a failure text gives object `i`: the program's `argv[0]`; a `dlopen`ed object's path

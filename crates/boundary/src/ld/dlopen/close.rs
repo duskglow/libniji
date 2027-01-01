@@ -479,6 +479,12 @@ fn close_end(f: &Finis) {
             }
             if n_out == 0 {
                 super::super::debug::change(niji_ld::debug::State::Delete);
+                if super::super::audit::active() {
+                    super::super::audit::activity(0, niji_ld::audit::LA_ACT_DELETE);
+                }
+            }
+            if super::super::audit::active() {
+                super::super::audit::objclose(j);
             }
             if let Some(id) = unload(l, j) {
                 // Words other than the ID are not read for a release. A batch the table cannot grow
@@ -501,6 +507,9 @@ fn close_end(f: &Finis) {
             return 0;
         }
         super::super::debug::change(niji_ld::debug::State::Consistent);
+        if super::super::audit::active() {
+            super::super::audit::activity(0, niji_ld::audit::LA_ACT_CONSISTENT);
+        }
         // A survivor relocated with an unloaded root's scope now searches its own (`dlsym`'s
         // `RTLD_DEFAULT`/`RTLD_NEXT`).
         for i in l.n_start.get()..ln {

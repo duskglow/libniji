@@ -35,8 +35,7 @@ pub struct Options<'a> {
     pub preload: Option<&'a [u8]>,
     /// `--argv0 STRING`: the program's `argv[0]`.
     pub argv0: Option<&'a [u8]>,
-    /// `--audit LIST`: auditors. libniji's loader has no rtld-audit interface: each named object
-    /// gets the "cannot be loaded as audit interface" diagnostic and the program runs without it.
+    /// `--audit LIST`: audit libraries loaded in isolated namespaces (`rtld-audit(7)`).
     pub audit: Option<&'a [u8]>,
     /// `--inhibit-cache`: the loader cache is not read.
     pub inhibit_cache: bool,
@@ -241,10 +240,10 @@ pub fn audit_names(list: &[u8]) -> impl Iterator<Item = &[u8]> {
     list.split(|&b| b == b':' || b == b' ').filter(|n| !n.is_empty())
 }
 
-/// The diagnostic for the auditor `name` (`--audit`), in the order it is written: the loader has no
-/// rtld-audit interface, so the object is not loaded and the program runs without it.
-pub fn audit_ignored(name: &[u8]) -> [&[u8]; 3] {
-    [b"ERROR: ld.so: object '", name, b"' cannot be loaded as audit interface: libniji's loader has no audit interface; ignored.\n"]
+/// The diagnostic for an auditor `name` that could not be loaded (delegates to
+/// [`crate::audit::load_ignored`]).
+pub fn audit_ignored<'a>(name: &'a [u8], reason: &'a [u8]) -> [&'a [u8]; 5] {
+    crate::audit::load_ignored(name, reason)
 }
 
 /// Where `ld.so PROGRAM` (and `--list PROGRAM`, `LD_TRACE_LOADED_OBJECTS`) finds the program file
@@ -300,8 +299,7 @@ pub fn help<A: Arch>() -> [&'static str; 3] {
          \x20                       search the glibc-hwcaps subdirectories in LIST first\n\
          \x20 --glibc-hwcaps-mask LIST\n\
          \x20                       search only the supported subdirectories named in LIST\n\
-         \x20 --audit LIST          accepted; this loader has no audit interface, so each object\n\
-         \x20                       in LIST is reported and not loaded\n\
+         \x20 --audit LIST          use objects named in LIST as auditors\n\
          \x20 --list-tunables       list libniji's tunables and their values, and exit\n\
          \x20 --list-diagnostics    list the loader's diagnostic information, and exit\n\
          \x20 --help                print this help and exit\n\

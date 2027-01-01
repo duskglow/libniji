@@ -1,0 +1,925 @@
+//! End-to-end tests for `LD_AUDIT`, `DT_AUDIT`, `DT_DEPAUDIT`, and `ld.so --audit`
+//! (`rtld-audit(7)`, spec §27.2 / `s27_2_c_0`):
+//! - `la_version` handshake, skip-on-0, missing/invalid auditor diagnostics, multi-auditor order,
+//!   `--audit`, `DT_AUDIT`, `DT_DEPAUDIT`, and libc-linked auditor (`SharedLibc` reuse)
+//! - Lifecycle ordering (`la_activity`, `la_objopen`, `la_preinit`, `la_objclose`) across startup,
+//!   `dlopen`, `dlclose`, and process teardown
+//! - `la_objsearch` redirection (startup `DT_NEEDED` and `dlopen`) and `NULL` skip
+//! - `la_symbind64` address redirection across eager (`-z now`), lazy PLT (`-z lazy`), and `dlsym`
+//!   (`LA_SYMB_DLSYM`), chained auditors (`LA_SYMB_ALTVALUE`), and `LA_FLG_BINDFROM`/`LA_FLG_BINDTO`
+//! - Isolated audit link-map namespaces
+//! - `AT_SECURE` filtering (slash names skipped silently, untrusted bare names skipped silently,
+//!   `LD_AUDIT` removed from child environment, `DT_AUDIT` with `/` skipped silently)
+//!
+//! Skips cleanly before `cargo xtask so` or without `cc`.
+
+// ARCH(x86_64): the test programs and audit modules use x86-64 assembly and syscall numbers.
+#![cfg(target_arch = "x86_64")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::as_conversions,
+    missing_docs
+)]
+
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
+use scratch::Scratch;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use niji_ld::arch::{Arch, Native};
+
+/// Minimal syscall helpers and `<link.h>` ABI definitions for `-nostdlib` audit modules and
+/// test objects (raw `write(1, ...)` avoids stdio buffering races during process teardown).
+const AUDIT_RT: &str = r#"
+static long sys3(long n, long a, long b, long c) {
+    long r;
+    __asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
+    return r;
+}
+static unsigned long slen(const char *s) {
+    unsigned long n = 0;
+    while (s && s[n]) n++;
+    return n;
+}
+static int seq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+static int ends_with(const char *s, const char *suf) {
+    unsigned long ls = slen(s), lf = slen(suf);
+    if (lf > ls) return 0;
+    return seq(s + (ls - lf), suf);
+}
+static void put_raw(const char *s) {
+    if (s) sys3(1, 1, (long)s, (long)slen(s));
+}
+static void put_line(const char *s) {
+    put_raw(s);
+    sys3(1, 1, (long)"\n", 1);
+}
+static void put_kv(const char *k, const char *v) {
+    put_raw(k);
+    put_raw(v);
+    sys3(1, 1, (long)"\n", 1);
+}
+static void put_u64(const char *k, unsigned long v) {
+    char buf[32];
+    int i = 31;
+    buf[i] = 0;
+    if (v == 0) {
+        buf[--i] = '0';
+    } else {
+        while (v > 0 && i > 0) {
+            buf[--i] = (char)('0' + (v % 10));
+            v /= 10;
+        }
+    }
+    put_kv(k, buf + i);
+}
+
+#define LAV_CURRENT 2U
+#define LA_ACT_CONSISTENT 0U
+#define LA_ACT_ADD 1U
+#define LA_ACT_DELETE 2U
+#define LA_FLG_BINDTO 1U
+#define LA_FLG_BINDFROM 2U
+#define LA_SER_ORIG 1U
+#define LA_SER_LIBPATH 2U
+#define LA_SER_RUNPATH 4U
+#define LA_SER_CONFIG 8U
+#define LA_SER_DEFAULT 64U
+#define LA_SER_SECURE 128U
+#define LA_SYMB_NOPLTENTER 1U
+#define LA_SYMB_NOPLTEXIT 2U
+#define LA_SYMB_STRUCTCALL 4U
+#define LA_SYMB_DLSYM 8U
+#define LA_SYMB_ALTVALUE 16U
+
+struct link_map_t {
+    unsigned long l_addr;
+    const char *l_name;
+    void *l_ld;
+    struct link_map_t *l_next;
+    struct link_map_t *l_prev;
+};
+
+typedef struct {
+    unsigned int st_name;
+    unsigned char st_info;
+    unsigned char st_other;
+    unsigned short st_shndx;
+    unsigned long st_value;
+    unsigned long st_size;
+} Elf64_Sym_t;
+"#;
+
+fn target() -> PathBuf {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from)
+}
+
+struct Toolchain {
+    niji: PathBuf,
+    ld: PathBuf,
+    libc: PathBuf,
+    crt1: PathBuf,
+}
+
+fn toolchain(need_libc: bool) -> Option<Toolchain> {
+    let niji_raw = target().join("niji");
+    let ld_raw = niji_raw.join(Native::INTERP);
+    if !ld_raw.exists() {
+        eprintln!("SKIP: {} not built (run cargo xtask so)", ld_raw.display());
+        return None;
+    }
+    if !Command::new("cc").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        eprintln!("SKIP: no cc");
+        return None;
+    }
+    let niji = std::fs::canonicalize(&niji_raw).unwrap();
+    let ld = niji.join(Native::INTERP);
+    let libc = niji.join("libc.so.6");
+    let crt1 = niji.join("niji-crt1.o");
+    if need_libc && (!libc.exists() || !crt1.exists()) {
+        eprintln!("SKIP: libc.so.6 or niji-crt1.o not built (run cargo xtask so)");
+        return None;
+    }
+    Some(Toolchain { niji, ld, libc, crt1 })
+}
+
+fn cc_nostdlib(d: &Path, out: &str, src: &str, flags: &[&str]) -> PathBuf {
+    let c = d.join(format!("{}.c", out.replace('/', "_")));
+    std::fs::write(&c, src).unwrap();
+    let out_p = d.join(out);
+    if let Some(p) = out_p.parent() {
+        std::fs::create_dir_all(p).unwrap();
+    }
+    let o = Command::new("cc")
+        .args(["-O1", "-fno-builtin", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib"])
+        .args(flags)
+        .arg(&c)
+        .arg("-o")
+        .arg(&out_p)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "cc {out}: {}", String::from_utf8_lossy(&o.stderr));
+    out_p
+}
+
+fn cc_libc_prog(tc: &Toolchain, d: &Path, out: &str, src: &str, extra: &[&str]) -> PathBuf {
+    let c = d.join(format!("{}.c", out.replace('/', "_")));
+    std::fs::write(&c, src).unwrap();
+    let out_p = d.join(out);
+    let interp = format!("-Wl,--dynamic-linker={}", tc.ld.display());
+    let o = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIE", "-pie", &interp])
+        .arg(&c)
+        .arg(&tc.crt1)
+        .args(extra)
+        .arg(&tc.libc)
+        .arg(&tc.ld)
+        .args(["-lgcc", "-o"])
+        .arg(&out_p)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "cc_libc_prog {out}: {}", String::from_utf8_lossy(&o.stderr));
+    out_p
+}
+
+fn run_in(d: &Path, bin: &Path, env: &[(&str, &str)], args: &[&str]) -> Output {
+    let mut c = Command::new("timeout");
+    c.args(["20", "env"])
+        .args(env.iter().map(|(k, v)| format!("{k}={v}")))
+        .arg(bin)
+        .args(args)
+        .current_dir(d)
+        .env_clear();
+    if let Some(p) = std::env::var_os("PATH") {
+        c.env("PATH", p);
+    }
+    c.output().unwrap()
+}
+
+fn stdout_str(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+fn stderr_str(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+/// s27_2_c_0: `LD_AUDIT` (colon-separated multi-auditor order), `ld.so --audit`, `DT_AUDIT`,
+/// `DT_DEPAUDIT`, `la_version` handshake (receiving `LAV_CURRENT == 2`, silent skip on `0`,
+/// diagnostics on missing file / missing `la_version` / unsupported version), and an audit module
+/// linked against libniji's `libc.so.6` sharing early-initialized libc with the program.
+#[test]
+fn ld_audit_version_handshake_and_sources() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-handshake");
+    let d = s.to_path_buf();
+    let interp = format!("-Wl,--dynamic-linker={}", tc.ld.display());
+
+    // Minimal `-nostdlib` program that prints `prog:ok` and exits 0.
+    let prog_src = format!(
+        r#"{AUDIT_RT}
+void start_c(void) {{
+    put_line("prog:ok");
+    sys3(231, 0, 0, 0);
+}}
+__asm__(".globl _start\n_start:\n\tand $-16, %rsp\n\tcall start_c\n\thlt\n");
+"#
+    );
+    let prog = cc_nostdlib(&d, "prog", &prog_src, &["-fPIE", "-pie", &interp]);
+
+    // Auditor 1 & 2: print version received and return `v`.
+    for (fname, tag) in [("libaud1.so", "a1"), ("libaud2.so", "a2")] {
+        let src = format!(
+            r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{
+    put_u64("{tag}:ver=", v);
+    return v;
+}}
+void la_preinit(unsigned long *cookie) {{
+    (void)cookie;
+    put_line("{tag}:preinit");
+}}
+"#
+        );
+        cc_nostdlib(&d, fname, &src, &["-fPIC", "-shared"]);
+    }
+
+    // Auditor returning 0: must be silently skipped with no further callbacks and no stderr.
+    let aud_zero_src = format!(
+        r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{
+    put_u64("azero:ver=", v);
+    return 0;
+}}
+void la_preinit(unsigned long *cookie) {{
+    (void)cookie;
+    put_line("azero:SHOULD_NOT_RUN");
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_zero.so", &aud_zero_src, &["-fPIC", "-shared"]);
+
+    // Auditor missing `la_version`.
+    cc_nostdlib(&d, "libaud_nover.so", "int not_an_auditor(void) { return 1; }\n", &["-fPIC", "-shared"]);
+
+    // Auditor returning unsupported version 99.
+    let aud_badver_src = format!(
+        r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{
+    (void)v;
+    return 99;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_badver.so", &aud_badver_src, &["-fPIC", "-shared"]);
+
+    // 1. Colon-separated `LD_AUDIT` with `aud1`, `aud_zero` (skipped silently), `aud2`.
+    let o = run_in(&d, &prog, &[("LD_AUDIT", ":./libaud1.so::./libaud_zero.so:./libaud2.so:")], &[]);
+    assert_eq!(o.status.code(), Some(0), "LD_AUDIT multi: {o:?}");
+    assert!(o.stderr.is_empty(), "skip-on-0 must not write stderr: {o:?}");
+    let out = stdout_str(&o);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines,
+        ["a1:ver=2", "azero:ver=2", "a2:ver=2", "a1:preinit", "a2:preinit", "prog:ok"],
+        "unexpected multi-auditor order: {out}"
+    );
+
+    // 2. `ld.so --audit` option.
+    let o = run_in(&d, &tc.ld, &[], &["--audit", "./libaud1.so:./libaud2.so", "./prog"]);
+    assert_eq!(o.status.code(), Some(0), "--audit: {o:?}");
+    assert!(o.stderr.is_empty(), "--audit stderr: {o:?}");
+    assert_eq!(
+        stdout_str(&o).lines().collect::<Vec<_>>(),
+        ["a1:ver=2", "a2:ver=2", "a1:preinit", "a2:preinit", "prog:ok"]
+    );
+
+    // 3. `DT_AUDIT` (`-Wl,--audit=...`) and `DT_DEPAUDIT` (`-Wl,--depaudit=...`).
+    let prog_dt = cc_nostdlib(
+        &d,
+        "prog_dt",
+        &prog_src,
+        &["-fPIE", "-pie", &interp, "-Wl,--audit=./libaud1.so", "-Wl,--depaudit=./libaud2.so"],
+    );
+    let o = run_in(&d, &prog_dt, &[], &[]);
+    assert_eq!(o.status.code(), Some(0), "DT_AUDIT/DT_DEPAUDIT: {o:?}");
+    assert!(o.stderr.is_empty(), "DT_AUDIT stderr: {o:?}");
+    assert_eq!(
+        stdout_str(&o).lines().collect::<Vec<_>>(),
+        ["a1:ver=2", "a2:ver=2", "a1:preinit", "a2:preinit", "prog:ok"]
+    );
+
+    // 4. Error diagnostics: missing file, missing `la_version`, unsupported version; program still runs.
+    for (aud, want_err) in [
+        ("./missing_aud.so", "cannot open shared object file; ignored."),
+        ("./libaud_nover.so", "undefined symbol: la_version; ignored."),
+        ("./libaud_badver.so", "unsupported audit interface version; ignored."),
+    ] {
+        let o = run_in(&d, &prog, &[("LD_AUDIT", aud)], &[]);
+        assert_eq!(o.status.code(), Some(0), "{aud} must not abort startup: {o:?}");
+        assert_eq!(stdout_str(&o), "prog:ok\n", "{aud} stdout: {o:?}");
+        let err = stderr_str(&o);
+        assert!(
+            err.contains(&format!("ERROR: ld.so: object '{aud}' cannot be loaded as audit interface: {want_err}")),
+            "{aud} stderr: {err}"
+        );
+    }
+
+    // 5. Audit module linked against libniji's `libc.so.6` running with a libc-linked program.
+    let aud_libc_c = d.join("libaud_libc.c");
+    std::fs::write(
+        &aud_libc_c,
+        r#"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+unsigned int la_version(unsigned int v) {
+    char *buf = (char *)malloc(64);
+    if (buf) {
+        int n = snprintf(buf, 64, "aud_libc:ver=%u\n", v);
+        if (n > 0) (void)write(1, buf, (size_t)n);
+        free(buf);
+    }
+    return v;
+}
+"#,
+    )
+    .unwrap();
+    let o = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared"])
+        .arg(&aud_libc_c)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(d.join("libaud_libc.so"))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "cc libaud_libc.so: {}", String::from_utf8_lossy(&o.stderr));
+
+    let cprog = cc_libc_prog(
+        &tc,
+        &d,
+        "cprog",
+        r#"
+#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+    char *p = (char *)malloc(32);
+    if (!p) return 2;
+    snprintf(p, 32, "cprog:ok");
+    puts(p);
+    free(p);
+    return 0;
+}
+"#,
+        &[],
+    );
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &cprog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_libc.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "libc auditor: {o:?}");
+    assert!(o.stderr.is_empty(), "libc auditor stderr: {o:?}");
+    assert_eq!(stdout_str(&o), "aud_libc:ver=2\ncprog:ok\n");
+}
+
+/// s27_2_c_0: full rtld-audit lifecycle ordering across startup, `dlopen`, `dlclose`, and process
+/// teardown (`la_version`, `la_objopen` with `LM_ID_BASE` and per-auditor cookies, `la_activity`
+/// `LA_ACT_ADD`/`LA_ACT_CONSISTENT`/`LA_ACT_DELETE`, `la_preinit` before constructors, and
+/// `la_objclose` after destructors).
+#[test]
+fn ld_audit_lifecycle_activity_objopen_preinit_objclose() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-lifecycle");
+    let d = s.to_path_buf();
+
+    // Dependency library with constructor & destructor.
+    let dep_src = format!(
+        r#"{AUDIT_RT}
+__attribute__((constructor)) static void dep_ctor(void) {{ put_line("ctor:dep"); }}
+__attribute__((destructor)) static void dep_dtor(void) {{ put_line("dtor:dep"); }}
+int dep_fn(void) {{ return 7; }}
+"#
+    );
+    cc_nostdlib(&d, "libdep.so", &dep_src, &["-fPIC", "-shared", "-Wl,-soname,libdep.so"]);
+
+    // Plugin loaded via `dlopen` and closed via `dlclose`.
+    let plug_src = format!(
+        r#"{AUDIT_RT}
+__attribute__((constructor)) static void plug_ctor(void) {{ put_line("ctor:plug"); }}
+__attribute__((destructor)) static void plug_dtor(void) {{ put_line("dtor:plug"); }}
+int plug_fn(void) {{ return 13; }}
+"#
+    );
+    cc_nostdlib(&d, "libplug.so", &plug_src, &["-fPIC", "-shared", "-Wl,-soname,libplug.so"]);
+
+    // Lifecycle auditor assigning sequential cookies and tracing every callback.
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+static unsigned long next_cookie = 100;
+static unsigned long plug_cookie = 0;
+
+unsigned int la_version(unsigned int v) {{
+    put_u64("la_version:", v);
+    return v;
+}}
+
+void la_activity(unsigned long *cookie, unsigned int flag) {{
+    (void)cookie;
+    if (flag == LA_ACT_ADD) put_line("la_activity:ADD");
+    else if (flag == LA_ACT_CONSISTENT) put_line("la_activity:CONSISTENT");
+    else if (flag == LA_ACT_DELETE) put_line("la_activity:DELETE");
+    else put_u64("la_activity:OTHER:", flag);
+}}
+
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    unsigned long id = next_cookie++;
+    *cookie = id;
+    if (lmid != 0) put_line("err:bad_lmid");
+    const char *nm = map && map->l_name ? map->l_name : "";
+    if (nm[0] == 0) {{
+        put_line("la_objopen:prog");
+    }} else if (ends_with(nm, "libdep.so")) {{
+        put_line("la_objopen:dep");
+    }} else if (ends_with(nm, "libc.so.6")) {{
+        put_line("la_objopen:libc");
+    }} else if (ends_with(nm, "libplug.so")) {{
+        plug_cookie = id;
+        put_line("la_objopen:plug");
+    }}
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+
+void la_preinit(unsigned long *cookie) {{
+    if (*cookie != 100) put_line("err:preinit_cookie");
+    put_line("la_preinit");
+}}
+
+unsigned int la_objclose(unsigned long *cookie) {{
+    if (*cookie == 100) {{
+        put_line("la_objclose:prog");
+    }} else if (*cookie == plug_cookie && plug_cookie != 0) {{
+        put_line("la_objclose:plug");
+    }} else {{
+        put_line("la_objclose:other");
+    }}
+    return 0;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_life.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = r#"
+#include <dlfcn.h>
+#include <unistd.h>
+extern int dep_fn(void);
+static void say(const char *s) {
+    unsigned long n = 0;
+    while (s[n]) n++;
+    (void)write(1, s, n);
+}
+int main(void) {
+    say("main:enter\n");
+    if (dep_fn() != 7) return 2;
+    void *h = dlopen("./libplug.so", RTLD_NOW);
+    if (!h) return 3;
+    int (*pf)(void) = (int (*)(void))dlsym(h, "plug_fn");
+    if (!pf || pf() != 13) return 4;
+    say("main:before_dlclose\n");
+    if (dlclose(h) != 0) return 5;
+    say("main:exit\n");
+    return 0;
+}
+"#;
+    let lflag = format!("-L{}", d.display());
+    let prog = cc_libc_prog(&tc, &d, "prog_life", prog_src, &["-Wl,--no-as-needed", &lflag, "-ldep"]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_life.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "lifecycle: {o:?}");
+    assert!(o.stderr.is_empty(), "lifecycle stderr: {o:?}");
+    let out = stdout_str(&o);
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(!lines.iter().any(|l| l.starts_with("err:")), "audit invariant error:\n{out}");
+
+    let pos = |needle: &str| {
+        lines
+            .iter()
+            .position(|&l| l == needle)
+            .unwrap_or_else(|| panic!("missing line {needle:?} in:\n{out}"))
+    };
+    let pos_after = |needle: &str, after: usize| {
+        lines
+            .iter()
+            .enumerate()
+            .skip(after + 1)
+            .find(|&(_, &l)| l == needle)
+            .map(|(i, _)| i)
+            .unwrap_or_else(|| panic!("missing line {needle:?} after index {after} in:\n{out}"))
+    };
+
+    // Startup ordering: la_version -> la_objopen(prog) -> ADD -> la_objopen(dep, libc) -> CONSISTENT -> la_preinit -> ctor:dep -> main:enter
+    let i_ver = pos("la_version:2");
+    let i_open_prog = pos("la_objopen:prog");
+    let i_add0 = pos("la_activity:ADD");
+    let i_open_dep = pos("la_objopen:dep");
+    let i_open_libc = pos("la_objopen:libc");
+    let i_cons0 = pos("la_activity:CONSISTENT");
+    let i_preinit = pos("la_preinit");
+    let i_ctor_dep = pos("ctor:dep");
+    let i_main = pos("main:enter");
+    assert!(i_ver < i_open_prog && i_open_prog < i_add0, "startup head:\n{out}");
+    assert!(i_add0 < i_open_dep && i_add0 < i_open_libc, "objopen inside ADD:\n{out}");
+    assert!(i_open_dep < i_cons0 && i_open_libc < i_cons0, "objopen before CONSISTENT:\n{out}");
+    assert!(i_cons0 < i_preinit && i_preinit < i_ctor_dep && i_ctor_dep < i_main, "preinit before ctors:\n{out}");
+
+    // dlopen ordering: main:enter -> ADD -> la_objopen:plug -> CONSISTENT -> ctor:plug -> main:before_dlclose
+    let i_add1 = pos_after("la_activity:ADD", i_main);
+    let i_open_plug = pos_after("la_objopen:plug", i_add1);
+    let i_cons1 = pos_after("la_activity:CONSISTENT", i_open_plug);
+    let i_ctor_plug = pos_after("ctor:plug", i_cons1);
+    let i_before_close = pos_after("main:before_dlclose", i_ctor_plug);
+    assert!(i_main < i_add1 && i_add1 < i_open_plug && i_open_plug < i_cons1 && i_cons1 < i_ctor_plug && i_ctor_plug < i_before_close, "dlopen order:\n{out}");
+
+    // dlclose ordering: main:before_dlclose -> dtor:plug -> DELETE -> la_objclose:plug -> CONSISTENT -> main:exit
+    let i_dtor_plug = pos_after("dtor:plug", i_before_close);
+    let i_del1 = pos_after("la_activity:DELETE", i_dtor_plug);
+    let i_close_plug = pos_after("la_objclose:plug", i_del1);
+    let i_cons2 = pos_after("la_activity:CONSISTENT", i_close_plug);
+    let i_main_exit = pos_after("main:exit", i_cons2);
+    assert!(i_before_close < i_dtor_plug && i_dtor_plug < i_del1 && i_del1 < i_close_plug && i_close_plug < i_cons2 && i_cons2 < i_main_exit, "dlclose order:\n{out}");
+
+    // Process teardown ordering: main:exit -> dtor:dep -> DELETE -> la_objclose:prog -> CONSISTENT
+    let i_dtor_dep = pos_after("dtor:dep", i_main_exit);
+    let i_del2 = pos_after("la_activity:DELETE", i_dtor_dep);
+    let i_close_prog = pos_after("la_objclose:prog", i_del2);
+    let i_cons3 = pos_after("la_activity:CONSISTENT", i_close_prog);
+    assert!(i_main_exit < i_dtor_dep && i_dtor_dep < i_del2 && i_del2 < i_close_prog && i_close_prog < i_cons3, "teardown order:\n{out}");
+}
+
+/// s27_2_c_0: `la_objsearch` redirects both startup `DT_NEEDED` and `dlopen` library loads to
+/// alternate DSOs, and returning `NULL` causes `dlopen` to skip loading cleanly.
+#[test]
+fn ld_audit_objsearch_redirect_and_null_skip() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-objsearch");
+    let d = s.to_path_buf();
+
+    cc_nostdlib(&d, "lib1/libdep.so", "int dep_val(void) { return 1; }\n", &["-fPIC", "-shared", "-Wl,-soname,libdep.so"]);
+    cc_nostdlib(&d, "lib2/libalt.so", "int dep_val(void) { return 77; }\n", &["-fPIC", "-shared", "-Wl,-soname,libalt.so"]);
+    cc_nostdlib(&d, "lib1/libplug_a.so", "int plug_val(void) { return 11; }\n", &["-fPIC", "-shared", "-Wl,-soname,libplug_a.so"]);
+    cc_nostdlib(&d, "lib2/libplug_b.so", "int plug_val(void) { return 88; }\n", &["-fPIC", "-shared", "-Wl,-soname,libplug_b.so"]);
+    cc_nostdlib(&d, "lib1/libskip.so", "int skip_val(void) { return 99; }\n", &["-fPIC", "-shared", "-Wl,-soname,libskip.so"]);
+
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{ return v; }}
+
+char *la_objsearch(const char *name, unsigned long *cookie, unsigned int flag) {{
+    (void)cookie;
+    if ((flag & LA_SER_ORIG) != 0) {{
+        if (seq(name, "libdep.so")) {{
+            put_line("objsearch:redirect_dep");
+            return "./lib2/libalt.so";
+        }}
+        if (seq(name, "libplug_a.so")) {{
+            put_line("objsearch:redirect_plug");
+            return "./lib2/libplug_b.so";
+        }}
+        if (seq(name, "libskip.so")) {{
+            put_line("objsearch:skip_libskip");
+            return (char *)0;
+        }}
+    }}
+    return (char *)name;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_search.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = r#"
+#include <dlfcn.h>
+#include <stdio.h>
+extern int dep_val(void);
+int main(void) {
+    printf("dep:%d\n", dep_val());
+    void *h = dlopen("libplug_a.so", RTLD_NOW);
+    if (!h) { printf("err:plug\n"); return 2; }
+    int (*pf)(void) = (int (*)(void))dlsym(h, "plug_val");
+    printf("plug:%d\n", pf ? pf() : -1);
+    dlclose(h);
+    void *s = dlopen("libskip.so", RTLD_NOW);
+    printf("skip:%s\n", s ? "loaded" : "null");
+    return s ? 3 : 0;
+}
+"#;
+    let lflag = format!("-L{}", d.join("lib1").display());
+    let prog = cc_libc_prog(&tc, &d, "prog_search", prog_src, &["-Wl,--no-as-needed", &lflag, "-ldep"]);
+    let lp = format!("{}:{}", d.join("lib1").display(), tc.niji.display());
+
+    // Without auditor: loads original `libdep.so` (1) and `libplug_a.so` (11).
+    let o0 = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp)], &[]);
+    assert_eq!(o0.status.code(), Some(3), "without auditor libskip loads: {o0:?}");
+    let out0 = stdout_str(&o0);
+    assert!(out0.contains("dep:1\n") && out0.contains("plug:11\n") && out0.contains("skip:loaded\n"), "{out0}");
+
+    // With auditor: redirects `libdep.so` -> 77, `libplug_a.so` -> 88, skips `libskip.so` -> NULL.
+    let o1 = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_search.so")], &[]);
+    assert_eq!(o1.status.code(), Some(0), "with objsearch auditor: {o1:?}");
+    assert!(o1.stderr.is_empty(), "objsearch stderr: {o1:?}");
+    let out1 = stdout_str(&o1);
+    assert!(
+        out1.contains("objsearch:redirect_dep\n")
+            && out1.contains("objsearch:redirect_plug\n")
+            && out1.contains("objsearch:skip_libskip\n")
+            && out1.contains("dep:77\n")
+            && out1.contains("plug:88\n")
+            && out1.contains("skip:null\n"),
+        "unexpected objsearch output:\n{out1}"
+    );
+}
+
+/// s27_2_c_0: `la_symbind64` redirects target function addresses across eager (`-z now`), lazy
+/// PLT (`-z lazy`), and `dlsym` (`LA_SYMB_DLSYM`), supports chained auditors (`LA_SYMB_ALTVALUE`),
+/// honors `LA_SYMB_NOPLTENTER`/`LA_SYMB_NOPLTEXIT`, and obeys `LA_FLG_BINDFROM`/`LA_FLG_BINDTO`.
+#[test]
+fn ld_audit_symbind64_redirect_eager_lazy_dlsym_and_chaining() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-symbind");
+    let d = s.to_path_buf();
+
+    cc_nostdlib(&d, "libtarget.so", "int target_fn(void) { return 10; }\n", &["-fPIC", "-shared", "-Wl,-soname,libtarget.so"]);
+    cc_nostdlib(&d, "libplug_sym.so", "int plug_target(void) { return 20; }\n", &["-fPIC", "-shared", "-Wl,-soname,libplug_sym.so"]);
+
+    // Auditor 1: redirects `target_fn` -> 42 and `plug_target` -> 43 (checking `LA_SYMB_DLSYM`).
+    let aud1_src = format!(
+        r#"{AUDIT_RT}
+static int alt_target_1(void) {{ return 42; }}
+static int alt_plug_1(void) {{ return 43; }}
+
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)map; (void)lmid;
+    *cookie = 1;
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)refcook; (void)defcook;
+    *flags |= LA_SYMB_NOPLTENTER | LA_SYMB_NOPLTEXIT;
+    if (seq(symname, "target_fn")) {{
+        put_line("aud1:bind:target_fn");
+        return (unsigned long)&alt_target_1;
+    }}
+    if (seq(symname, "plug_target")) {{
+        if ((*flags & LA_SYMB_DLSYM) != 0) put_line("aud1:dlsym_flag:ok");
+        return (unsigned long)&alt_plug_1;
+    }}
+    return sym->st_value;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_sb1.so", &aud1_src, &["-fPIC", "-shared"]);
+
+    // Auditor 2: chained after Auditor 1; verifies `LA_SYMB_ALTVALUE` and redirects to 99.
+    let aud2_src = format!(
+        r#"{AUDIT_RT}
+static int alt_target_2(void) {{ return 99; }}
+
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)map; (void)lmid;
+    *cookie = 2;
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)refcook; (void)defcook;
+    if (seq(symname, "target_fn")) {{
+        if ((*flags & LA_SYMB_ALTVALUE) != 0) put_line("aud2:altvalue:ok");
+        return (unsigned long)&alt_target_2;
+    }}
+    return sym->st_value;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_sb2.so", &aud2_src, &["-fPIC", "-shared"]);
+
+    // Auditor returning 0 from `la_objopen`: must NEVER receive `la_symbind64`.
+    let aud_nobind_src = format!(
+        r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)map; (void)lmid;
+    *cookie = 3;
+    return 0;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)refcook; (void)defcook; (void)flags; (void)symname;
+    put_line("err:nobind_called");
+    return sym->st_value;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_nobind.so", &aud_nobind_src, &["-fPIC", "-shared"]);
+
+    let prog_src = r#"
+#include <dlfcn.h>
+#include <stdio.h>
+#include <unistd.h>
+extern int target_fn(void);
+static void say(const char *s) {
+    unsigned long n = 0;
+    while (s[n]) n++;
+    (void)write(1, s, n);
+}
+int main(void) {
+    say("main:before_call\n");
+    int v = target_fn();
+    printf("target:%d\n", v);
+    fflush(stdout);
+    void *h = dlopen("./libplug_sym.so", RTLD_NOW);
+    if (!h) return 2;
+    int (*pf)(void) = (int (*)(void))dlsym(h, "plug_target");
+    if (!pf) return 3;
+    printf("dlsym:%d\n", pf());
+    fflush(stdout);
+    dlclose(h);
+    return 0;
+}
+"#;
+    let lflag = format!("-L{}", d.display());
+    let prog_now = cc_libc_prog(&tc, &d, "prog_now", prog_src, &["-Wl,-z,now", "-Wl,--no-as-needed", &lflag, "-ltarget"]);
+    let prog_lazy = cc_libc_prog(&tc, &d, "prog_lazy", prog_src, &["-Wl,-z,lazy", "-Wl,--no-as-needed", &lflag, "-ltarget"]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+
+    // 1. Eager (`-z now`): `la_symbind64` runs BEFORE `main:before_call` and redirects `target_fn` -> 42.
+    let o = run_in(&d, &prog_now, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_sb1.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "eager symbind: {o:?}");
+    let out = stdout_str(&o);
+    let i_bind = out.find("aud1:bind:target_fn").expect("eager bind missing");
+    let i_main = out.find("main:before_call").expect("main missing");
+    assert!(i_bind < i_main, "eager bind must run before main:\n{out}");
+    assert!(out.contains("target:42\n") && out.contains("aud1:dlsym_flag:ok\n") && out.contains("dlsym:43\n"), "{out}");
+
+    // 2. Lazy PLT (`-z lazy`): `la_symbind64` runs AFTER `main:before_call` on first PLT call and redirects -> 42.
+    let o = run_in(&d, &prog_lazy, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_sb1.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "lazy symbind: {o:?}");
+    let out = stdout_str(&o);
+    let i_bind = out.find("aud1:bind:target_fn").expect("lazy bind missing");
+    let i_main = out.find("main:before_call").expect("main missing");
+    assert!(i_main < i_bind, "lazy bind must fire after main starts:\n{out}");
+    assert!(out.contains("target:42\n") && out.contains("aud1:dlsym_flag:ok\n") && out.contains("dlsym:43\n"), "{out}");
+
+    // 3. Chained auditors: aud1 -> 42, aud2 sees `LA_SYMB_ALTVALUE` and redirects -> 99.
+    let o = run_in(&d, &prog_now, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_sb1.so:./libaud_sb2.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "chained symbind: {o:?}");
+    let out = stdout_str(&o);
+    assert!(out.contains("aud1:bind:target_fn\n") && out.contains("aud2:altvalue:ok\n") && out.contains("target:99\n"), "{out}");
+
+    // 4. `LA_FLG_BINDFROM`/`LA_FLG_BINDTO` gating: auditor returning 0 from `la_objopen` gets zero `la_symbind64`.
+    let o = run_in(&d, &prog_now, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_nobind.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "nobind: {o:?}");
+    let out = stdout_str(&o);
+    assert!(!out.contains("err:nobind_called"), "la_symbind64 must not run when flags == 0:\n{out}");
+    assert!(out.contains("target:10\n") && out.contains("dlsym:20\n"), "{out}");
+}
+
+/// s27_2_c_0: audit modules run in isolated link-map namespaces so global symbols defined in an
+/// audit module do not interpose on the program or its dependencies, and vice versa.
+#[test]
+fn ld_audit_namespace_isolation() {
+    let Some(tc) = toolchain(false) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-ns");
+    let d = s.to_path_buf();
+    let interp = format!("-Wl,--dynamic-linker={}", tc.ld.display());
+
+    cc_nostdlib(&d, "libdep_ns.so", "int shared_symbol(void) { return 123; }\n", &["-fPIC", "-shared", "-Wl,-soname,libdep_ns.so"]);
+
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+int shared_symbol(void) {{ return 777; }}
+unsigned int la_version(unsigned int v) {{
+    put_u64("aud:sym=", (unsigned long)shared_symbol());
+    return v;
+}}
+void la_preinit(unsigned long *cookie) {{
+    (void)cookie;
+    put_u64("aud:preinit_sym=", (unsigned long)shared_symbol());
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_ns.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = format!(
+        r#"{AUDIT_RT}
+extern int shared_symbol(void);
+void start_c(void) {{
+    put_u64("prog:sym=", (unsigned long)shared_symbol());
+    sys3(231, 0, 0, 0);
+}}
+__asm__(".globl _start\n_start:\n\tand $-16, %rsp\n\tcall start_c\n\thlt\n");
+"#
+    );
+    let lflag = format!("-L{}", d.display());
+    let prog = cc_nostdlib(&d, "prog_ns", &prog_src, &["-fPIE", "-pie", &interp, "-Wl,--no-as-needed", &lflag, "-ldep_ns"]);
+
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", d.to_str().unwrap()), ("LD_AUDIT", "./libaud_ns.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "namespace isolation: {o:?}");
+    assert!(o.stderr.is_empty(), "namespace isolation stderr: {o:?}");
+    assert_eq!(stdout_str(&o), "aud:sym=777\naud:preinit_sym=777\nprog:sym=123\n");
+}
+
+/// s27_2_c_0: `AT_SECURE` filtering for `LD_AUDIT` and `DT_AUDIT` (threat model rules 1 and 6):
+/// in a set-group-ID process, audit names containing `/` are skipped silently, bare names not in
+/// trusted setuid directories are skipped silently (even with `LD_LIBRARY_PATH`), and `LD_AUDIT`
+/// is stripped from the child environment.
+#[test]
+fn ld_audit_secure_mode_filtering() {
+    let Some(tc) = toolchain(false) else { return };
+    let id = |a: &str| String::from_utf8(Command::new("id").arg(a).output().unwrap().stdout).unwrap();
+    let primary = id("-g").trim().to_owned();
+    let Some(group) = id("-G").split_whitespace().find(|g| *g != primary).map(str::to_owned) else {
+        eprintln!("SKIP: the user has no supplementary group (a set-group-ID file needs one without root)");
+        return;
+    };
+    let s = Scratch::dir_in(&target(), "ld-audit-secure");
+    let d = s.to_path_buf();
+    let interp = format!("-Wl,--dynamic-linker={}", tc.ld.display());
+
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+unsigned int la_version(unsigned int v) {{
+    put_line("audit:SHOULD_NOT_LOAD");
+    return v;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_sec.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = format!(
+        r#"{AUDIT_RT}
+void start_c(long *sp) {{
+    long argc = sp[0];
+    char **argv = (char **)(sp + 1);
+    char **envp = argv + argc + 1;
+    char **e = envp;
+    while (*e) e++;
+    long *aux = (long *)(e + 1);
+    long secure = 0;
+    for (; aux[0]; aux += 2) {{
+        if (aux[0] == 23) secure = aux[1];
+    }}
+    put_u64("secure:", (unsigned long)secure);
+    for (e = envp; *e; e++) {{
+        if ((*e)[0] == 'L' && (*e)[1] == 'D' && (*e)[2] == '_') put_kv("env:", *e);
+    }}
+    put_line("prog:ok");
+    sys3(231, 0, 0, 0);
+}}
+__asm__(".globl _start\n_start:\n\tmov %rsp, %rdi\n\tand $-16, %rsp\n\tcall start_c\n\thlt\n");
+"#
+    );
+    let prog = cc_nostdlib(&d, "prog_sec", &prog_src, &["-fPIE", "-pie", &interp]);
+    let prog_dt = cc_nostdlib(&d, "prog_sec_dt", &prog_src, &["-fPIE", "-pie", &interp, "-Wl,--audit=./libaud_sec.so"]);
+
+    for bin in [&prog, &prog_dt] {
+        assert!(Command::new("chgrp").arg(&group).arg(bin).status().unwrap().success());
+        assert!(Command::new("chmod").arg("g+s").arg(bin).status().unwrap().success());
+    }
+
+    // 1. `LD_AUDIT` with `/` in secure mode: skipped silently, stripped from child `environ`.
+    let o = run_in(&d, &prog, &[("LD_AUDIT", "./libaud_sec.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "secure slash LD_AUDIT: {o:?}");
+    let out = stdout_str(&o);
+    if out.contains("secure:0\n") {
+        eprintln!("SKIP: the kernel did not set AT_SECURE (filesystem ignores set-group-ID here)");
+        return;
+    }
+    assert!(out.contains("secure:1\n") && out.contains("prog:ok\n"), "{out}");
+    assert!(!out.contains("audit:SHOULD_NOT_LOAD"), "slash LD_AUDIT loaded in AT_SECURE:\n{out}");
+    assert!(!out.contains("env:LD_AUDIT="), "LD_AUDIT leaked into secure child environ:\n{out}");
+    assert!(o.stderr.is_empty(), "secure LD_AUDIT must skip silently: {o:?}");
+
+    // 2. Bare `LD_AUDIT` with `LD_LIBRARY_PATH`: untrusted dir ignored, skipped silently.
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", d.to_str().unwrap()), ("LD_AUDIT", "libaud_sec.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "secure bare LD_AUDIT: {o:?}");
+    let out = stdout_str(&o);
+    assert!(out.contains("secure:1\n") && out.contains("prog:ok\n") && !out.contains("audit:SHOULD_NOT_LOAD"), "{out}");
+    assert!(o.stderr.is_empty(), "secure bare LD_AUDIT stderr: {o:?}");
+
+    // 3. `DT_AUDIT` with `/` in setgid binary: skipped silently.
+    let o = run_in(&d, &prog_dt, &[], &[]);
+    assert_eq!(o.status.code(), Some(0), "secure DT_AUDIT slash: {o:?}");
+    let out = stdout_str(&o);
+    assert!(out.contains("secure:1\n") && out.contains("prog:ok\n") && !out.contains("audit:SHOULD_NOT_LOAD"), "{out}");
+    assert!(o.stderr.is_empty(), "secure DT_AUDIT stderr: {o:?}");
+}

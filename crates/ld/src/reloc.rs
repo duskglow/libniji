@@ -118,6 +118,27 @@ pub trait Image {
     /// The program's COPY of object `k` of [`NOTED_COPIES`] (at version [`NOTED_COPY_VERSION`]) is
     /// at `to`. Nothing by default.
     fn noted_copy(&mut self, _k: usize, _to: u64) {}
+    /// Whether symbol bindings in this image invoke [`Image::symbind`] (`false` by default).
+    #[inline]
+    fn audit_symbind(&self) -> bool {
+        false
+    }
+    /// Notify auditors of a symbol binding from `ref_obj` to `(def_obj, def_sym_idx, def_sym)`
+    /// with symbol name `sym_name` and resolved address `val`. Returns the (possibly redirected)
+    /// target address. Default: returns `val` unchanged.
+    #[allow(clippy::too_many_arguments)]
+    fn symbind(
+        &mut self,
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: &crate::elf::Sym,
+        sym_name: &[u8],
+        val: u64,
+    ) -> u64 {
+        let _ = (ref_obj, def_obj, def_sym_idx, def_sym, sym_name);
+        val
+    }
     /// Add `bias` to the 8-byte word at `at + 8 * k` for each set bit `k` of `bits`, each word in
     /// little-endian byte order when `little`, else big-endian: one RELR bitmap, every word of
     /// which the relocator checked lies in a writable segment of the object. By default each word
@@ -569,7 +590,7 @@ fn canonical_slots<'a, A: Arch, I: Image>(
 /// without the program. `None` when the plain answer stands. With the target, whether it is the
 /// protected definition, in another object, of the program's own canonical entry
 /// ([`protected_canonical`]).
-fn slot_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry) -> Result<Option<(Target, bool)>, RelocError<'a>> {
+fn slot_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn UniqueRegistry) -> Result<Option<(Target, bool, Option<SymAudit<'a>>)>, RelocError<'a>> {
     let me = set.syms.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     let st = me.symtab().get(sym).map_err(RelocError::Elf)?;
     if sym == 0 || (st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT)) {
@@ -589,9 +610,10 @@ fn slot_target<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, unique: &mut dyn U
             Ok(Binding::Defined(f @ Found { obj, def })) => {
                 unique.bound(i, &f);
                 let protected = obj != i && def.st.visibility() == STV_PROTECTED && me.has_canonical_plt() && symbols::canonical_plt(&st);
-                return Ok(Some((Target { s: value_of(set, obj, &def.st), ifunc: def.st.kind() == STT_GNU_IFUNC, obj: Some(obj), size: def.st.size }, protected)));
+                let audit = Some(SymAudit { def_obj: obj, def_sym_idx: def.sym, def_sym: def.st, sym_name: name });
+                return Ok(Some((Target { s: value_of(set, obj, &def.st), ifunc: def.st.kind() == STT_GNU_IFUNC, obj: Some(obj), size: def.st.size }, protected, audit)));
             }
-            Ok(Binding::WeakUndefined) => return Ok(Some((Target { s: 0, ifunc: false, obj: None, size: 0 }, false))),
+            Ok(Binding::WeakUndefined) => return Ok(Some((Target { s: 0, ifunc: false, obj: None, size: 0 }, false, None))),
             Err(LookupError::Undefined) => return Err(RelocError::Undefined(name)),
             Err(e) => return Err(RelocError::Lookup(e)),
         }
@@ -610,7 +632,7 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
     if v.wrapping_sub(span.0) >= span.1 {
         return Ok(false);
     }
-    let Some((t, protected)) = slot_target(set, i, r.sym, unique)? else { return Ok(false) };
+    let Some((t, protected, sym_audit)) = slot_target(set, i, r.sym, unique)? else { return Ok(false) };
     if protected && !deferred {
         protected_canonical::<A, I>(set, i, r.sym, t, img)?;
     }
@@ -630,15 +652,134 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
         img.store(p, bytes.ok_or(RelocError::Overflow(r.offset))?);
         Ok(())
     };
+    let audit = img.audit_symbind();
     match (t.ifunc, deferred) {
-        (false, false) => put(img, t.s, text).map(|()| false),
+        (false, false) => {
+            let s = match sym_audit.filter(|_| audit) {
+                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s),
+                None => t.s,
+            };
+            put(img, s, text).map(|()| false)
+        }
         (false, true) => Ok(false),
         (true, false) => inside(o.elf(), r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
         (true, true) => {
             let s = img.call(t.s);
+            let s = match sym_audit.filter(|_| audit) {
+                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s),
+                None => s,
+            };
             put(img, s, false).map(|()| true)
         }
     }
+}
+
+/// Metadata of a resolved symbol definition passed to [`Image::symbind`] when auditing is active.
+#[derive(Clone, Copy, Debug)]
+struct SymAudit<'a> {
+    def_obj: usize,
+    def_sym_idx: u32,
+    def_sym: crate::elf::Sym,
+    sym_name: &'a [u8],
+}
+
+/// [`target`] returning definition metadata for `la_symbind64`. Cold: only invoked while auditing.
+#[cold]
+#[inline(never)]
+fn target_audited<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, unique: &mut dyn UniqueRegistry, memo: &VersionMemo) -> Result<(Target, Option<SymAudit<'a>>), RelocError<'a>> {
+    if sym == 0 {
+        return Ok((Target { s: 0, ifunc: false, obj: None, size: 0 }, None));
+    }
+    let me = set.syms.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
+    let st = me.symtab().get(sym).map_err(RelocError::Elf)?;
+    let dynm = set.objs.get(i).map(|o| o.dynm).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
+    if !copy && st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT) {
+        let name = dynm.string(u64::from(st.name)).map_err(RelocError::Elf)?;
+        let t = Target { s: value_of(set, i, &st), ifunc: st.kind() == STT_GNU_IFUNC, obj: Some(i), size: st.size };
+        return Ok((t, Some(SymAudit { def_obj: i, def_sym_idx: sym, def_sym: st, sym_name: name })));
+    }
+    let (name, gnu) = dynm.hashed_string(st.name).map_err(RelocError::Elf)?;
+    let (want, origin) = me.reference_want_origin(sym, memo).map_err(RelocError::Lookup)?;
+    let mut scope = Scope::global(set.global);
+    if copy {
+        scope = scope.excluding(0);
+    }
+    match symbols::resolve(set.syms, scope, &Request::of_table(name, gnu, want, origin).with_memo(memo), st.bind() == STB_WEAK, unique) {
+        Ok(Binding::Defined(f @ Found { obj, def })) => {
+            unique.bound(i, &f);
+            let t = Target { s: value_of(set, obj, &def.st), ifunc: def.st.kind() == STT_GNU_IFUNC, obj: Some(obj), size: def.st.size };
+            Ok((t, Some(SymAudit { def_obj: obj, def_sym_idx: def.sym, def_sym: def.st, sym_name: name })))
+        }
+        Ok(Binding::WeakUndefined) => Ok((Target { s: 0, ifunc: false, obj: None, size: 0 }, None)),
+        Err(LookupError::Undefined) => Err(RelocError::Undefined(name)),
+        Err(e) => Err(RelocError::Lookup(e)),
+    }
+}
+
+/// [`one`] with `la_symbind64` interception for symbol-binding relocations. Cold: only invoked
+/// while an audit module is active.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn one_audited<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
+    let o = set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
+    match r.kind {
+        RelocKind::Abs64 | RelocKind::GlobDat | RelocKind::JumpSlot | RelocKind::TextRel { .. } => {
+            if matches!(r.kind, RelocKind::TextRel { .. }) && !text {
+                return Err(RelocError::TextRel(r.r_type));
+            }
+            let (t, sym_audit) = target_audited(set, i, r.sym, false, unique, memo)?;
+            match (t.ifunc, deferred) {
+                (false, false) => {
+                    let s = match sym_audit {
+                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s),
+                        None => t.s,
+                    };
+                    put::<A, I>(img, loads, o, r, field::<A>(r.kind, s, o.bias, r)?, text).map(|()| false)
+                }
+                (false, true) => Ok(false),
+                (true, false) => loads.inside(o.elf(), r.offset, 8, false).then_some(true).ok_or(RelocError::Outside(r.offset)),
+                (true, true) => {
+                    let s = img.call(t.s);
+                    let s = match sym_audit {
+                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s),
+                        None => s,
+                    };
+                    put::<A, I>(img, loads, o, r, field::<A>(r.kind, s, o.bias, r)?, false).map(|()| true)
+                }
+            }
+        }
+        _ => one::<A, I>(set, i, loads, r, deferred, text, img, unique, memo, answers),
+    }
+}
+
+/// Audited variant of [`pass1_entries`] that invokes `la_symbind64` on every symbol binding.
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn pass1_entries_audited<'a, A: Arch, I: Image>(
+    set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
+    unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2],
+    prefix: usize,
+) -> Result<bool, RelocError<'a>> {
+    let mut deferred = false;
+    let vmemo = VersionMemo::default();
+    let mut answers = Answers { slots: &mut [], pass: 0 };
+    for (k, table) in tables.into_iter().enumerate() {
+        let Some(mut rs) = table.map_err(RelocError::Elf)? else { continue };
+        if k == 0 && prefix != 0 {
+            let mut window = loads.window(text);
+            rs.relative_prefix(prefix, |at, a| relative::<A, I>(img, loads, o, &mut window, at, a, text))?;
+        }
+        for r in rs {
+            if r.kind == RelocKind::Relative {
+                put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+                continue;
+            }
+            deferred |= one_audited::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, &mut answers)?;
+        }
+    }
+    Ok(deferred)
 }
 
 /// Resolve symbol `sym` of object `i`. A defined local, or a defined symbol whose visibility is not
@@ -1161,11 +1302,16 @@ fn pass2_walk<'a, A: Arch, I: Image>(
     skip_lazy: LazyRelro, img: &mut I, unique: &mut dyn UniqueRegistry, vmemo: &VersionMemo,
     wants: &mut Wants, answers: &mut Answers<'_>,
 ) -> Result<(), RelocError<'a>> {
+    let audit = img.audit_symbind();
     for r in rs.by_ref() {
         if r.kind == RelocKind::JumpSlot
             && let LazyRelro::Lazy(relro) = skip_lazy
             && lazy_writable_with(o, loads, relro, r.offset, 8)
         {
+            continue;
+        }
+        if audit {
+            one_audited::<A, I>(set, i, loads, &r, true, text, img, unique, vmemo, answers)?;
             continue;
         }
         // As `one` in this pass: only a reference bound to an IFUNC definition is written.
@@ -1285,9 +1431,9 @@ fn pass1<'a, A: Arch, I: Image>(
         [eager_tables[0].as_ref().ok().and_then(Option::as_ref), eager_tables[1].as_ref().ok().and_then(Option::as_ref)],
         prefix,
     );
-    // Two copies of the entry loop: an object below the memo's threshold (most) runs the one that
-    // never asks it, so the memo costs that object nothing per entry.
-    let mut deferred = match if answers.slots.is_empty() {
+    let mut deferred = match if img.audit_symbind() {
+        pass1_entries_audited::<A, I>(set, i, o, &loads, text, img, unique, eager_tables, prefix)
+    } else if answers.slots.is_empty() {
         pass1_entries::<A, I, false>(set, i, o, &loads, text, img, unique, eager_tables, prefix, &mut answers)
     } else {
         pass1_entries::<A, I, true>(set, i, o, &loads, text, img, unique, eager_tables, prefix, &mut answers)
@@ -1335,6 +1481,10 @@ fn pass1_jmprel_lazy<'a, A: Arch, I: Image>(
         }
         if r.kind == RelocKind::Relative {
             put::<A, I>(img, loads, o, &r, field::<A>(r.kind, 0, o.bias, &r)?, text)?;
+            continue;
+        }
+        if img.audit_symbind() {
+            deferred |= one_audited::<A, I>(set, i, loads, &r, false, text, img, unique, &vmemo, answers)?;
             continue;
         }
         if quick_kind(r.kind)

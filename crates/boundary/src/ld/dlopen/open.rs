@@ -387,24 +387,41 @@ const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in pr
 /// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
 /// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
 /// with `chain` as requesters.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn find(
     l: &'static Loader,
     name: &[u8],
+    req: usize,
     chain: &[Scope<'_>],
     env: &Env,
     k: usize,
     noload: bool,
     page: u64,
 ) -> Found {
-    let bare = dl::bare(name);
+    let mut orig_buf = PathBuf::default();
+    let search_name: &[u8] = if super::super::audit::active() {
+        let flag = if env.secure {
+            niji_ld::audit::LA_SER_ORIG | niji_ld::audit::LA_SER_SECURE
+        } else {
+            niji_ld::audit::LA_SER_ORIG
+        };
+        match super::super::audit::objsearch(name, req, flag, &mut orig_buf) {
+            None => return Found::Missing,
+            Some(false) => name,
+            Some(true) => orig_buf.as_bytes(),
+        }
+    } else {
+        name
+    };
+    let bare = dl::bare(search_name);
     if bare {
-        if let Some(j) = l.by_soname(name, k).or_else(|| l.by_given(name, k)) {
+        if let Some(j) = l.by_soname(search_name, k).or_else(|| l.by_given(search_name, k)) {
             return Found::Loaded(j);
         }
-        if l.in_flight_name(name, k) {
+        if l.in_flight_name(search_name, k) {
             return if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
         }
-    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == name)) {
+    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == search_name)) {
         // `ld.so` by the path its link map is named by (its `PT_INTERP` path), RTLD_NOLOAD included
         // (probed: another path to its file is not it).
         return Found::Loaded(j);
@@ -413,9 +430,12 @@ pub(super) fn find(
     let mut out = Found::Missing;
     // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
     let (mut too_long, mut other) = (false, false);
-    let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
+    let found = search::search::<Native>(search_name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
+        if super::super::audit::active() && via != Via::Listed && !super::super::audit::objsearch_candidate(p, req, via, env.secure) {
+            return false;
+        }
         let Some(c) = p.c_str() else { return false };
-        match candidate(l, c, super::super::image::Bind { via, name }, k, bare, noload, page) {
+        match candidate(l, c, super::super::image::Bind { via, name: search_name }, k, bare, noload, page) {
             Some(Found::TooLong) => {
                 too_long = true;
                 false
@@ -490,7 +510,7 @@ pub(super) fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (
                 return (0, Ctors::none());
             }
         },
-        k => match usize::try_from(k).ok().filter(|&k| super::super::debug::space(k).is_some_and(|s| s.head() != 0)).and_then(|k| u16::try_from(k).ok()) {
+        k => match usize::try_from(k).ok().filter(|&k| super::super::debug::space(k).is_some_and(|s| !s.is_audit() && s.head() != 0)).and_then(|k| u16::try_from(k).ok()) {
             Some(k) => k,
             None => {
                 dlerr::set(&[given, b": invalid target namespace in dlmopen()", EINVAL_TEXT]);

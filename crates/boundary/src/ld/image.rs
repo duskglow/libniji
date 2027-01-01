@@ -848,15 +848,16 @@ pub(super) enum LazyMode {
 #[derive(Clone, Copy)]
 pub(super) struct ProcImage {
     lazy: LazyMode,
+    audit: bool,
 }
 
 impl ProcImage {
     pub(super) const fn eager() -> Self {
-        Self { lazy: LazyMode::Eager }
+        Self { lazy: LazyMode::Eager, audit: false }
     }
 
-    pub(super) const fn with_lazy(lazy: LazyMode) -> Self {
-        Self { lazy }
+    pub(super) fn with_lazy(lazy: LazyMode) -> Self {
+        Self { lazy, audit: super::audit::active() }
     }
 }
 
@@ -927,6 +928,23 @@ impl niji_ld::reloc::Image for ProcImage {
     fn warn(&mut self, parts: &[&[u8]]) {
         write_all(2, b"ld.so: ");
         parts.iter().for_each(|p| write_all(2, p));
+    }
+
+    #[inline]
+    fn audit_symbind(&self) -> bool {
+        self.audit
+    }
+
+    fn symbind(
+        &mut self,
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: &niji_ld::elf::Sym,
+        sym_name: &[u8],
+        val: u64,
+    ) -> u64 {
+        super::audit::symbind(ref_obj, def_obj, def_sym_idx, def_sym, sym_name, val, 0)
     }
 
     fn noted_copy(&mut self, k: usize, to: u64) {
@@ -1707,7 +1725,7 @@ impl Bind<'_> {
     /// Whether this candidate's file mode is refused: a secure process takes no library that group
     /// or others can write from the cache or a default directory.
     pub(super) fn refuses_mode(&self, mode: u32) -> bool {
-        self.via != Via::Listed && niji_ld::trust::library_refused(super::state::trust_facts().0, true, mode)
+        !self.via.is_listed() && niji_ld::trust::library_refused(super::state::trust_facts().0, true, mode)
     }
     /// Whether the object may answer this lookup: always, but for a cache hit, whose `DT_SONAME`
     /// (read only then, by `soname`) must bind to the name looked up.

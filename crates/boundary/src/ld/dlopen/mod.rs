@@ -734,7 +734,7 @@ impl View {
     #[inline(never)]
     fn find_spaces(&self, pred: &mut impl FnMut(usize) -> bool) -> Option<usize> {
         (1..=super::debug::spaces_made()).find_map(|k| {
-            let head = super::debug::space(k).map_or(0, super::debug::Space::head);
+            let head = super::debug::space(k).filter(|s| !s.is_audit()).map_or(0, super::debug::Space::head);
             if head == 0 { None } else { self.find_past(head, pred) }
         })
     }

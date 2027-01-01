@@ -110,6 +110,17 @@ pub(super) fn install_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Opt
         }
     };
     let provisional = |slot: Option<u64>| slot.and_then(|s| PROVISIONAL.0.get(usize::try_from(s / 8).unwrap_or(usize::MAX))).map_or(0, |w| w.load(Relaxed));
+    // If an audit module ran libc code before `install_tls`, preserve the libc-private fields
+    // (errno, heap_cache, locale, ctype, dlerror, ...) populated in `PROVISIONAL`.
+    if super::audit::active() {
+        const FROM: usize = core::mem::offset_of!(ThreadBlock, errno) / 8;
+        for i in FROM..TB_WORDS {
+            let v = PROVISIONAL.0.get(i).map_or(0, |w| w.load(Relaxed));
+            if v != 0 {
+                put(u64::try_from(i.wrapping_mul(8)).ok(), u64::try_from(v).unwrap_or(0));
+            }
+        }
+    }
     put(Native::SELF_SLOT, tp64);
     put(u64::try_from(core::mem::offset_of!(ThreadBlock, self_ptr)).ok(), tp64);
     put(Some(Native::DTV_SLOT), u64::try_from(dtv_at).unwrap_or(0));

@@ -300,8 +300,12 @@ fn ldso_program_verify_audit_and_refusals() {
         assert!(o.stdout.is_empty() && o.stderr.is_empty(), "--verify writes nothing: {o:?}");
     }
     let o = run(&ld, d, &[], &["--library-path", "lib", "--audit", "./libaud.so", "./prog"]);
-    assert_eq!(out(&o), "dep:1\narg:./prog\n", "the program runs, the auditor is not loaded: {o:?}");
-    assert!(err(&o).contains("ERROR: ld.so: object './libaud.so' cannot be loaded as audit interface: "), "never silently ignored: {o:?}");
+    assert_eq!(o.status.code(), Some(0), "--audit ./libaud.so: {o:?}");
+    assert_eq!(out(&o), "audit:loaded\ndep:1\narg:./prog\n", "the auditor's la_version ran and the program ran: {o:?}");
+    assert!(o.stderr.is_empty(), "--audit ./libaud.so wrote stderr: {o:?}");
+    let o = run(&ld, d, &[], &["--library-path", "lib", "--audit", "./nosuch.so", "./prog"]);
+    assert_eq!(out(&o), "dep:1\narg:./prog\n", "missing auditor is ignored and the program still runs: {o:?}");
+    assert!(err(&o).contains("ERROR: ld.so: object './nosuch.so' cannot be loaded as audit interface: cannot open shared object file; ignored."), "missing auditor is diagnosed: {o:?}");
     let me = ld.to_str().unwrap();
     for (args, text) in [(&["--frob", "./prog"][..], "unrecognized option '--frob'"), (&["--library-path"], "unrecognized option '--library-path'"), (&[], "missing program name"), (&["--list"], "missing program name")] {
         let o = run(&ld, d, &[], args);

@@ -55,6 +55,7 @@ int niji_machine_once(uintptr_t once, uintptr_t init);
 long niji_machine_guard(uintptr_t body, uintptr_t ctx, uintptr_t undo);
 long niji_machine_call3(uintptr_t fn, long a, long b, long c);
 long niji_machine_call4(uintptr_t fn, long a, long b, long c, long d);
+long niji_machine_call6(uintptr_t fn, long a, long b, long c, long d, long e, long f);
 long niji_machine_vcall2(uintptr_t fn, long a, void *b);
 long niji_machine_vcall3(uintptr_t fn, void *a, void *b, void *c);
 long niji_machine_vtail1(void *a, uintptr_t fn);

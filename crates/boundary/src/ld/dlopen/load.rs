@@ -214,25 +214,77 @@ fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8
     &out[..]
 }
 
+/// Pending audit metadata for one Pass 2 IFUNC relocation (collected under `STATE`, invoked outside).
+#[derive(Clone, Copy)]
+struct IfuncAudit {
+    ref_obj: usize,
+    def_obj: usize,
+    def_sym_idx: u32,
+    def_sym: niji_ld::elf::Sym,
+    name_len: u8,
+    name_buf: [u8; 128],
+}
+
 /// Pass 2 dry-run [`reloc::Image`]: collects each IFUNC `(resolver, store_addr, addend_base,
 /// width)` under `STATE` without invoking user code or mutating the image.
 struct CollectIfuncs {
     calls: Table<(u64, u64, u64, u8), INLINE>,
+    audits: Table<Option<IfuncAudit>, 0>,
     pending: Option<u64>,
+    pending_audit: Option<IfuncAudit>,
     has_narrow: bool,
     oom: bool,
     lazy: LazyMode,
+    audit: bool,
 }
 
 impl CollectIfuncs {
     fn new(lazy: LazyMode) -> Self {
-        Self { calls: Table::new((0, 0, 0, 0)), pending: None, has_narrow: false, oom: false, lazy }
+        Self {
+            calls: Table::new((0, 0, 0, 0)),
+            audits: Table::new(None),
+            pending: None,
+            pending_audit: None,
+            has_narrow: false,
+            oom: false,
+            lazy,
+            audit: super::super::audit::active(),
+        }
     }
 }
 
 impl reloc::Image for CollectIfuncs {
+    #[inline]
+    fn audit_symbind(&self) -> bool {
+        self.audit
+    }
+    fn symbind(
+        &mut self,
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: &niji_ld::elf::Sym,
+        sym_name: &[u8],
+        val: u64,
+    ) -> u64 {
+        let mut buf = [0u8; 128];
+        let n = sym_name.len().min(buf.len());
+        if let (Some(dst), Some(src)) = (buf.get_mut(..n), sym_name.get(..n)) {
+            dst.copy_from_slice(src);
+        }
+        self.pending_audit = Some(IfuncAudit {
+            ref_obj,
+            def_obj,
+            def_sym_idx,
+            def_sym: *def_sym,
+            name_len: u8::try_from(n).unwrap_or(0),
+            name_buf: buf,
+        });
+        val
+    }
     fn store(&mut self, at: u64, bytes: &[u8]) {
         let Some(resolver) = self.pending.take() else { return };
+        let aud = self.pending_audit.take();
         let w = u8::try_from(bytes.len()).unwrap_or(0);
         let base = if w == 8 {
             <[u8; 8]>::try_from(bytes).map_or(0, u64::from_le_bytes)
@@ -241,6 +293,9 @@ impl reloc::Image for CollectIfuncs {
             0
         };
         if self.calls.push((resolver, at, base, w)).is_err() {
+            self.oom = true;
+        }
+        if self.audit && self.audits.push(aud).is_err() {
             self.oom = true;
         }
     }
@@ -308,13 +363,51 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     if !l.origin_tried.get() && ((who == 0 && token(Some(given))) || token(env.library_path)) {
         look_up_origin(l);
     }
+    struct AuditLoadGuard {
+        active: bool,
+        head: usize,
+        opened: Option<(usize, usize)>,
+    }
+    impl AuditLoadGuard {
+        fn disarm(&mut self) {
+            self.active = false;
+            self.opened = None;
+        }
+    }
+    impl Drop for AuditLoadGuard {
+        fn drop(&mut self) {
+            if let Some((b, end_k)) = self.opened {
+                for j in (b..end_k).rev() {
+                    super::super::audit::objclose(j);
+                }
+            }
+            if self.active {
+                super::super::audit::activity(self.head, niji_ld::audit::LA_ACT_CONSISTENT);
+            }
+        }
+    }
+    let audit_on = super::super::audit::active();
+    let audit_head = if l.space.get() == 0 {
+        0
+    } else {
+        super::super::debug::space(usize::from(l.space.get())).and_then(super::super::debug::Space::root).unwrap_or(0)
+    };
+    let mut audit_guard = AuditLoadGuard { active: false, head: audit_head, opened: None };
+    if audit_on && !m.noload {
+        super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_ADD);
+        audit_guard.active = true;
+    }
     let chain = [scope_of(l, who), scope_of(l, 0)];
     let chain = if who == 0 { &chain[..1] } else { &chain[..] };
-    let root = find(l, given, chain, &env, base, m.noload, page);
+    let root = find(l, given, who, chain, &env, base, m.noload, page);
     let mut k = base;
     match root {
         Found::Loaded(i) => {
             reopen(l, i, m);
+            if audit_guard.active {
+                super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_CONSISTENT);
+                audit_guard.disarm();
+            }
             return Ok((l.node_addr(i), Ctors::none()));
         }
         Found::NotLoaded => return Ok((0, Ctors::none())),
@@ -345,9 +438,9 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             };
             let chain = [scope_of(l, q), scope_of(l, 0)];
             let f = if needed == Native::INTERP.as_bytes() {
-                l.by_soname(needed, k).map_or_else(|| find(l, needed, &chain, &env, k, false, page), Found::Loaded)
+                l.by_soname(needed, k).map_or_else(|| find(l, needed, q, &chain, &env, k, false, page), Found::Loaded)
             } else {
-                find(l, needed, &chain, &env, k, false, page)
+                find(l, needed, q, &chain, &env, k, false, page)
             };
             let j = match f {
                 Found::Loaded(j) => j,
@@ -407,6 +500,13 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     }
     for i in base..k {
         l.nodes[i].root.set(ix32(base));
+    }
+    if audit_on {
+        let lmid = i64::from(l.space.get());
+        for i in base..k {
+            super::super::audit::objopen(i, l.node_addr(i), lmid);
+        }
+        audit_guard.opened = Some((base, k));
     }
     let lazy_mode = if m.lazy && !m.deepbind && !bind_now() { LazyMode::Dlopen } else { LazyMode::Eager };
     // Pass 1 in its own scope so every `Scratch`, `objs`, `syms`, and `unique` borrow ends before
@@ -558,10 +658,22 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             let mut all_vals: Table<u64, INLINE> = Table::new(0);
             let mut vals_oom = false;
             let record_all = collect.has_narrow;
-            for &(resolver, store_p, zero_val, width) in collect.calls.iter() {
-                let s = u64::from_ne_bytes(
+            for (idx, &(resolver, store_p, zero_val, width)) in collect.calls.iter().enumerate() {
+                let raw_s = u64::from_ne_bytes(
                     // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
                     unsafe { crate::ffi::niji_machine_call0(usize::try_from(resolver).unwrap_or(0)) }.to_ne_bytes());
+                let s = match collect.audits.get(idx).copied().flatten() {
+                    Some(a) => super::super::audit::symbind(
+                        a.ref_obj,
+                        a.def_obj,
+                        a.def_sym_idx,
+                        &a.def_sym,
+                        a.name_buf.get(..usize::from(a.name_len)).unwrap_or(&[]),
+                        raw_s,
+                        0,
+                    ),
+                    None => raw_s,
+                };
                 if record_all {
                     if all_vals.push(s).is_err() {
                         vals_oom = true;
@@ -671,6 +783,10 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     l.publish_seq.set(l.publish_seq.get().wrapping_add(1));
     super::super::readers::publish(base, k);
     super::super::debug::change(niji_ld::debug::State::Consistent);
+    if audit_guard.active {
+        super::super::audit::activity(audit_head, niji_ld::audit::LA_ACT_CONSISTENT);
+    }
+    audit_guard.disarm();
     let (opens, pin) = dl::reopen(l.nodes[base].opens.get());
     l.nodes[base].opens.set(opens);
     if pin || m.nodelete {
