@@ -214,7 +214,8 @@ fn found_text<'a>(l: &'a Loader, name: &'a [u8], f: Found, out: &'a mut [&'a [u8
     &out[..]
 }
 
-/// Pending audit metadata for one Pass 2 IFUNC relocation (collected under `STATE`, invoked outside).
+/// Pending audit metadata for one Pass 1 or Pass 2 relocation (collected under `STATE`, invoked
+/// after releasing `Scratch`, `Unique`, and `STATE`).
 #[derive(Clone, Copy)]
 struct IfuncAudit {
     ref_obj: usize,
@@ -223,6 +224,263 @@ struct IfuncAudit {
     def_sym: niji_ld::elf::Sym,
     name_len: u8,
     name_buf: [u8; 128],
+}
+
+impl IfuncAudit {
+    fn capture(
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: niji_ld::elf::Sym,
+        sym_name: &[u8],
+    ) -> Self {
+        let mut buf = [0u8; 128];
+        let n = sym_name.len().min(buf.len());
+        if let (Some(dst), Some(src)) = (buf.get_mut(..n), sym_name.get(..n)) {
+            dst.copy_from_slice(src);
+        }
+        Self { ref_obj, def_obj, def_sym_idx, def_sym, name_len: u8::try_from(n).unwrap_or(0), name_buf: buf }
+    }
+
+    fn call(&self, val: u64) -> u64 {
+        let name = self.name_buf.get(..usize::from(self.name_len)).unwrap_or(&[]);
+        super::super::audit::symbind(self.ref_obj, self.def_obj, self.def_sym_idx, &self.def_sym, name, val, 0)
+    }
+}
+
+/// Buffered Pass 1 relocation binding awaiting `la_symbind64` outside `STATE`.
+#[derive(Clone, Copy)]
+struct Pass1Bind {
+    at: u64,
+    delta: u64,
+    val: u64,
+    width: u8,
+    audit: IfuncAudit,
+}
+
+/// Pass 1 [`reloc::Image`] wrapper: applies initial relocations without invoking foreign code
+/// while `STATE`, `Scratch`, and `Unique` are held, buffering audited bindings for replay outside
+/// `STATE`.
+struct CollectPass1 {
+    inner: ProcImage,
+    pending: Option<(u64, IfuncAudit)>,
+    binds: Table<Option<Pass1Bind>, 0>,
+    oom: bool,
+    audit: bool,
+}
+
+impl CollectPass1 {
+    fn new(lazy: LazyMode, audit: bool) -> Self {
+        Self { inner: ProcImage::with_lazy(lazy), pending: None, binds: Table::new(None), oom: false, audit }
+    }
+}
+
+impl reloc::Image for CollectPass1 {
+    fn store(&mut self, at: u64, bytes: &[u8]) {
+        reloc::Image::store(&mut self.inner, at, bytes);
+        if let Some((val, audit)) = self.pending.take() {
+            let width = u8::try_from(bytes.len()).unwrap_or(0);
+            let delta = if width == 8 {
+                <[u8; 8]>::try_from(bytes).map_or(0, u64::from_le_bytes).wrapping_sub(val)
+            } else if width == 4 {
+                u64::from(<[u8; 4]>::try_from(bytes).map_or(0, u32::from_le_bytes))
+                    .wrapping_sub(val & 0xffff_ffff)
+            } else {
+                0
+            };
+            if self.binds.push(Some(Pass1Bind { at, delta, val, width, audit })).is_err() {
+                self.oom = true;
+            }
+        }
+    }
+    fn load(&mut self, at: u64, out: &mut [u8]) {
+        reloc::Image::load(&mut self.inner, at, out);
+    }
+    fn copy(&mut self, to: u64, from: u64, len: u64) {
+        reloc::Image::copy(&mut self.inner, to, from, len);
+    }
+    fn call(&mut self, resolver: u64) -> u64 {
+        reloc::Image::call(&mut self.inner, resolver)
+    }
+    fn protect(&mut self, at: u64, len: u64, prot: i32) -> Result<(), ()> {
+        reloc::Image::protect(&mut self.inner, at, len, prot)
+    }
+    fn tlsdesc_static(&mut self) -> Option<u64> {
+        reloc::Image::tlsdesc_static(&mut self.inner)
+    }
+    fn tlsdesc_dynamic(&mut self, module: u64, offset: u64) -> Option<[u64; 2]> {
+        reloc::Image::tlsdesc_dynamic(&mut self.inner, module, offset)
+    }
+    fn lazy_words(&mut self, i: usize) -> Option<[u64; 2]> {
+        reloc::Image::lazy_words(&mut self.inner, i)
+    }
+    fn warn(&mut self, parts: &[&[u8]]) {
+        reloc::Image::warn(&mut self.inner, parts);
+    }
+    fn noted_copy(&mut self, k: usize, to: u64) {
+        reloc::Image::noted_copy(&mut self.inner, k, to);
+    }
+    fn add_bits(&mut self, at: u64, bits: u64, bias: u64, little: bool) {
+        reloc::Image::add_bits(&mut self.inner, at, bits, bias, little);
+    }
+    #[inline]
+    fn audit_symbind(&self) -> bool {
+        self.audit
+    }
+    fn symbind(
+        &mut self,
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: &niji_ld::elf::Sym,
+        sym_name: &[u8],
+        val: u64,
+    ) -> u64 {
+        self.pending = Some((val, IfuncAudit::capture(ref_obj, def_obj, def_sym_idx, *def_sym, sym_name)));
+        val
+    }
+}
+
+/// Invoke buffered Pass 1 `la_symbind64` callbacks outside `STATE` (with `base..k` reserved) and
+/// patch any redirected relocation slot.
+#[cold]
+#[inline(never)]
+fn apply_pass1_audits(l: &Loader, binds: &Table<Option<Pass1Bind>, 0>) {
+    let saved_space = l.space.replace(0);
+    STATE.unlock();
+    for b in binds.iter().flatten() {
+        let new_val = b.audit.call(b.val);
+        if new_val != b.val {
+            let patched = b.delta.wrapping_add(new_val);
+            if b.width == 8 {
+                reloc::Image::store(&mut ProcImage::eager(), b.at, &patched.to_le_bytes());
+            } else if b.width == 4 {
+                let v32 = u32::try_from(patched & 0xffff_ffff).unwrap_or(0);
+                reloc::Image::store(&mut ProcImage::eager(), b.at, &v32.to_le_bytes());
+            }
+        }
+    }
+    STATE.lock();
+    l.space.set(saved_space);
+}
+
+/// Guard delivering `LA_ACT_ADD`, per-object `la_objopen` as each DSO is mapped, and
+/// `LA_ACT_CONSISTENT` (plus reverse `la_objclose` on error rollback) around `load_set`, releasing
+/// `STATE` around activity and rollback callbacks.
+struct LoadAudit {
+    l: &'static Loader,
+    active: bool,
+    head: usize,
+    opened: Table<u32, 0>,
+}
+
+impl LoadAudit {
+    #[inline]
+    fn begin(l: &'static Loader, noload: bool) -> Self {
+        if !super::super::audit::active() || noload {
+            return Self { l, active: false, head: 0, opened: Table::new(0) };
+        }
+        Self::begin_active(l)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn begin_active(l: &'static Loader) -> Self {
+        let space = l.space.get();
+        let head = if space == 0 {
+            0
+        } else {
+            super::super::debug::space(usize::from(space))
+                .and_then(super::super::debug::Space::root)
+                .unwrap_or(0)
+        };
+        let saved = l.space.replace(0);
+        STATE.unlock();
+        super::super::audit::activity(head, niji_ld::audit::LA_ACT_ADD);
+        STATE.lock();
+        l.space.set(saved);
+        Self { l, active: true, head, opened: Table::new(0) }
+    }
+
+    #[inline]
+    fn open_one(&mut self, idx: usize) {
+        if super::super::audit::active() {
+            self.open_one_active(idx);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn open_one_active(&mut self, idx: usize) {
+        let lmid = i64::from(self.l.space.get());
+        super::super::audit::objopen(idx, self.l.node_addr(idx), lmid);
+        let _ = self.opened.push(ix32(idx));
+    }
+
+    #[inline]
+    fn finish(&mut self) {
+        if self.active {
+            self.finish_active();
+        }
+        self.opened.clear();
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn finish_active(&mut self) {
+        let saved = self.l.space.replace(0);
+        STATE.unlock();
+        super::super::audit::activity(self.head, niji_ld::audit::LA_ACT_CONSISTENT);
+        STATE.lock();
+        self.l.space.set(saved);
+        self.active = false;
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn drop_active(&mut self) {
+        let saved = self.l.space.replace(0);
+        STATE.unlock();
+        for &j in self.opened.iter().rev() {
+            super::super::audit::objclose(ix(j));
+        }
+        if self.active {
+            super::super::audit::activity(self.head, niji_ld::audit::LA_ACT_CONSISTENT);
+        }
+        STATE.lock();
+        self.l.space.set(saved);
+    }
+}
+
+impl Drop for LoadAudit {
+    #[inline]
+    fn drop(&mut self) {
+        if self.active || !self.opened.is_empty() {
+            self.drop_active();
+        }
+    }
+}
+
+/// Reserve `base..k` as in-flight (`loading = true`) before releasing `STATE` for Pass 1 audit
+/// callbacks or Pass 2 IFUNC resolvers.
+#[allow(clippy::indexing_slicing, reason = "base..k are allocated slots below l.n")]
+fn reserve_loading(l: &Loader, base: usize, k: usize, end: usize) {
+    l.n.set(end);
+    for i in base..k {
+        l.nodes[i].loading.set(true);
+    }
+    l.n_loading.set(l.n_loading.get().saturating_add(k.saturating_sub(base)));
+}
+
+#[allow(clippy::indexing_slicing, reason = "base..k are allocated slots below l.n")]
+fn clear_loading(l: &Loader, base: usize, k: usize) {
+    let mut cleared = 0usize;
+    for i in base..k {
+        if l.nodes[i].loading.replace(false) {
+            cleared = cleared.saturating_add(1);
+        }
+    }
+    l.n_loading.set(l.n_loading.get().saturating_sub(cleared));
 }
 
 /// Pass 2 dry-run [`reloc::Image`]: collects each IFUNC `(resolver, store_addr, addend_base,
@@ -253,18 +511,7 @@ impl CollectIfuncs {
     }
 
     fn apply_audit(&self, idx: usize, raw_s: u64) -> u64 {
-        match self.audits.get(idx).copied().flatten() {
-            Some(a) => super::super::audit::symbind(
-                a.ref_obj,
-                a.def_obj,
-                a.def_sym_idx,
-                &a.def_sym,
-                a.name_buf.get(..usize::from(a.name_len)).unwrap_or(&[]),
-                raw_s,
-                0,
-            ),
-            None => raw_s,
-        }
+        self.audits.get(idx).copied().flatten().map_or(raw_s, |a| a.call(raw_s))
     }
 }
 
@@ -306,19 +553,7 @@ impl reloc::Image for CollectIfuncs {
         sym_name: &[u8],
         val: u64,
     ) -> u64 {
-        let mut buf = [0u8; 128];
-        let n = sym_name.len().min(buf.len());
-        if let (Some(dst), Some(src)) = (buf.get_mut(..n), sym_name.get(..n)) {
-            dst.copy_from_slice(src);
-        }
-        self.pending_audit = Some(IfuncAudit {
-            ref_obj,
-            def_obj,
-            def_sym_idx,
-            def_sym: *def_sym,
-            name_len: u8::try_from(n).unwrap_or(0),
-            name_buf: buf,
-        });
+        self.pending_audit = Some(IfuncAudit::capture(ref_obj, def_obj, def_sym_idx, *def_sym, sym_name));
         val
     }
     fn store(&mut self, at: u64, bytes: &[u8]) {
@@ -388,6 +623,7 @@ impl reloc::Image for ReplayIfuncs<'_> {
 #[allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, clippy::too_many_lines)]
 pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
+    let mut audit_guard = LoadAudit::begin(l, m.noload);
     let mut base = l.n.get();
     let (names_top, deps_top) = (l.names.top(), l.deps.top());
     let unique_mark = l.unique_len();
@@ -400,7 +636,6 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     if !l.origin_tried.get() && ((who == 0 && token(Some(given))) || token(env.library_path)) {
         look_up_origin(l);
     }
-    let mut audit_guard = super::super::audit::LoadGuard::begin(l.space.get(), m.noload);
     let chain = [scope_of(l, who), scope_of(l, 0)];
     let chain = if who == 0 { &chain[..1] } else { &chain[..] };
     let root = find(l, given, who, chain, &env, base, m.noload, page);
@@ -412,7 +647,10 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             return Ok((l.node_addr(i), Ctors::none()));
         }
         Found::NotLoaded => return Ok((0, Ctors::none())),
-        Found::New(_) => k += 1,
+        Found::New(idx) => {
+            audit_guard.open_one(idx);
+            k += 1;
+        }
         f => {
             let t = fail_text(l, given, f, who);
             unwind(l, base, base, names_top, deps_top, unique_mark);
@@ -446,6 +684,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             let j = match f {
                 Found::Loaded(j) => j,
                 Found::New(j) => {
+                    audit_guard.open_one(j);
                     k += 1;
                     j
                 }
@@ -473,10 +712,12 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     }
     // The whole set is known: when freed slots below the top can hold it, it goes to the first run
     // that does (a process that closes objects out of order keeps its tables at what it holds).
-    if l.holes.get() >= k - base
-        && let Some(h) = settle(l, base, k) {
-            (base, k) = (h, h + (k - base));
-        }
+    if !super::super::audit::active()
+        && l.holes.get() >= k - base
+        && let Some(h) = settle(l, base, k)
+    {
+        (base, k) = (h, h + (k - base));
+    }
     // Every loaded object and the set: `end` is `k` unless the set went below the top.
     let end = k.max(l.n.get());
     // The set's per-object tables, sized now, while the attempt can still be unwound: from here on
@@ -502,13 +743,12 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     for i in base..k {
         l.nodes[i].root.set(ix32(base));
     }
-    audit_guard.open_range(base, k, i64::from(l.space.get()), |i| l.node_addr(i));
     let lazy_mode = if m.lazy && !m.deepbind && !bind_now() { LazyMode::Dlopen } else { LazyMode::Eager };
     // Pass 1 in its own scope so every `Scratch`, `objs`, `syms`, and `unique` borrow ends before
-    // Pass 2 releases `STATE` to run user IFUNC resolvers.
+    // releasing `STATE` for audited Pass 1 bindings or Pass 2 IFUNC resolvers.
     let mut local_saved: Table<u32, INLINE> = Table::new(0);
     let mut scope_saved: Table<usize, INLINE> = Table::new(0);
-    let has_deferred = with_scratch_mut(l, |s| -> Result<bool, Fail> {
+    let (has_deferred, pass1_binds) = with_scratch_mut(l, |s| -> Result<(bool, Table<Option<Pass1Bind>, 0>), Fail> {
         let (s_local, s_scope, s_seen) = match s {
             Some(s) => (Some(&mut s.local), Some(&mut s.scope), Some(&mut s.seen)),
             None => (None, None, None),
@@ -558,7 +798,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
         // One memo room for pass 1, mapped only if an object uses it.
         let mut room_memo = MemoMap::default();
         let mut memo = reloc::SymbolMemo::new(&mut room_memo);
-        let mut img = ProcImage::with_lazy(lazy_mode);
+        let mut img = CollectPass1::new(lazy_mode, super::super::audit::active());
         let pass1 = l.with_unique_mut(|table| {
             let mut unique = Uniq { table, syms, start, binds: Some(binds), space: cur_space, nodes: &l.nodes, tag: unique_tag };
             for i in (base..k).rev() {
@@ -571,6 +811,11 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
         });
         if let Err((i, e)) = pass1 {
             let t = reloc_text(l, i, e);
+            unwind(l, base, k, names_top, deps_top, unique_mark);
+            return Err(t);
+        }
+        if img.oom {
+            let t = fail_parts(&[given, NO_MEMORY]);
             unwind(l, base, k, names_top, deps_top, unique_mark);
             return Err(t);
         }
@@ -591,22 +836,22 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             }
             scope_saved[..sn].copy_from_slice(&scope[..sn]);
         }
-        Ok(any_deferred)
+        Ok((any_deferred, img.binds))
     })?;
-    // Record Pass 1 bindings before Pass 2 so any re-entrant `dlclose` inside an IFUNC resolver
-    // keeps every definer bound by `base..k` alive.
+    // Record Pass 1 bindings before Pass 2 / audit callbacks so any re-entrant `dlclose` keeps
+    // every definer bound by `base..k` alive.
     record_binds(l, base, k, end, &set_tables.binds);
-    // Pass 2: run user IFUNC resolvers outside `STATE` with `base..k` reserved (`loading = true`)
-    // so re-entrant `dlopen`/`dlsym`/`dlclose`/lazy-bind cannot alias borrows or overwrite slots.
-    let mut reserved = false;
+    // Reserve `base..k` (`loading = true`) before releasing `STATE` for Pass 1 audit callbacks or
+    // Pass 2 IFUNC resolvers so re-entrant calls cannot alias borrows or overwrite slots.
+    let reserved = has_deferred || !pass1_binds.is_empty();
     let seq_before = l.publish_seq.get();
+    if reserved {
+        reserve_loading(l, base, k, end);
+    }
+    if !pass1_binds.is_empty() {
+        apply_pass1_audits(l, &pass1_binds);
+    }
     if has_deferred {
-        l.n.set(end);
-        for i in base..k {
-            l.nodes[i].loading.set(true);
-        }
-        l.n_loading.set(l.n_loading.get().saturating_add(k.saturating_sub(base)));
-        reserved = true;
         let saved_space = l.space.get();
         let mut active_scope: Table<usize, INLINE> = Table::new(0);
         if active_scope.reserve(scope_saved.len()).is_err() {
@@ -721,13 +966,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
         super::super::readers::reorder();
     }
     if reserved {
-        let mut cleared = 0usize;
-        for i in base..k {
-            if l.nodes[i].loading.replace(false) {
-                cleared = cleared.saturating_add(1);
-            }
-        }
-        l.n_loading.set(l.n_loading.get().saturating_sub(cleared));
+        clear_loading(l, base, k);
     }
     super::super::debug::change(niji_ld::debug::State::Add);
     for i in base..k {
@@ -754,7 +993,6 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     l.publish_seq.set(l.publish_seq.get().wrapping_add(1));
     super::super::readers::publish(base, k);
     super::super::debug::change(niji_ld::debug::State::Consistent);
-    audit_guard.finish();
     let (opens, pin) = dl::reopen(l.nodes[base].opens.get());
     l.nodes[base].opens.set(opens);
     if pin || m.nodelete {
@@ -783,6 +1021,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
             }
         });
     }
+    audit_guard.finish();
     Ok((l.node_addr(base), set_tables.ctors))
 }
 

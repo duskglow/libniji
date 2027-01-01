@@ -937,3 +937,220 @@ __asm__(".globl _start\n_start:\n\tmov %rsp, %rdi\n\tand $-16, %rsp\n\tcall star
     assert!(out.contains("secure:1\n") && out.contains("prog:ok\n") && !out.contains("audit:SHOULD_NOT_LOAD"), "{out}");
     assert!(o.stderr.is_empty(), "secure DT_AUDIT stderr: {o:?}");
 }
+
+/// s27_2_c_0: `la_objopen` runs for each object before its transitive `DT_NEEDED` dependencies are
+/// searched, so `la_objsearch` receives the requesting object's initialized cookie at both startup
+/// (`prog -> liba -> libb`) and `dlopen` (`dlopen(libx) -> liby`).
+#[test]
+fn ld_audit_transitive_objsearch_cookies() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-trans-cookie");
+    let d = s.to_path_buf();
+    let lflag = format!("-L{}", d.display());
+
+    cc_nostdlib(&d, "libtb.so", "int tb_val(void) { return 3; }\n", &["-fPIC", "-shared", "-Wl,-soname,libtb.so"]);
+    cc_nostdlib(
+        &d,
+        "libta.so",
+        "extern int tb_val(void); int ta_val(void) { return tb_val() + 4; }\n",
+        &["-fPIC", "-shared", "-Wl,-soname,libta.so", "-Wl,--no-as-needed", &lflag, "-ltb"],
+    );
+    cc_nostdlib(&d, "libty.so", "int ty_val(void) { return 5; }\n", &["-fPIC", "-shared", "-Wl,-soname,libty.so"]);
+    cc_nostdlib(
+        &d,
+        "libtx.so",
+        "extern int ty_val(void); int tx_val(void) { return ty_val() + 6; }\n",
+        &["-fPIC", "-shared", "-Wl,-soname,libtx.so", "-Wl,--no-as-needed", &lflag, "-lty"],
+    );
+
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+static unsigned long next_id = 100;
+static unsigned long cookie_ta = 0;
+static unsigned long cookie_tx = 0;
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)lmid;
+    unsigned long id = next_id++;
+    *cookie = id;
+    const char *nm = map && map->l_name ? map->l_name : "";
+    if (ends_with(nm, "libta.so")) cookie_ta = id;
+    if (ends_with(nm, "libtx.so")) cookie_tx = id;
+    return 0;
+}}
+char *la_objsearch(const char *name, unsigned long *cookie, unsigned int flag) {{
+    if (flag == LA_SER_ORIG && seq(name, "libtb.so")) {{
+        if (*cookie != 0 && *cookie == cookie_ta) put_line("search:tb:ok");
+        else put_u64("err:tb_cookie=", *cookie);
+    }}
+    if (flag == LA_SER_ORIG && seq(name, "libty.so")) {{
+        if (*cookie != 0 && *cookie == cookie_tx) put_line("search:ty:ok");
+        else put_u64("err:ty_cookie=", *cookie);
+    }}
+    return (char *)name;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_tc.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = r#"
+#include <dlfcn.h>
+extern int ta_val(void);
+int main(void) {
+    if (ta_val() != 7) return 2;
+    void *h = dlopen("libtx.so", RTLD_NOW);
+    if (!h) return 3;
+    int (*f)(void) = (int (*)(void))dlsym(h, "tx_val");
+    if (!f || f() != 11) return 4;
+    dlclose(h);
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(&tc, &d, "prog_tc", prog_src, &["-Wl,--no-as-needed", &lflag, "-lta"]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_tc.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "transitive cookies: {o:?}");
+    let out = stdout_str(&o);
+    assert!(!out.contains("err:"), "cookie mismatch:\n{out}");
+    assert!(out.contains("search:tb:ok\n") && out.contains("search:ty:ok\n"), "{out}");
+}
+
+/// s27_2_c_0: when a libc-linked auditor runs provisional libc init and then declines (`la_version`
+/// returns 0), `install_tls` still migrates `PROVISIONAL` libc state so the program's allocator and
+/// stdio work normally.
+#[test]
+fn ld_audit_declining_libc_auditor_preserves_provisional_tls() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-decline-libc");
+    let d = s.to_path_buf();
+
+    let aud_src = r#"
+#include <stdlib.h>
+#include <string.h>
+unsigned int la_version(unsigned int v) {
+    (void)v;
+    char *p = (char *)malloc(64);
+    if (p) {
+        memset(p, 0x5a, 64);
+        free(p);
+    }
+    return 0;
+}
+"#;
+    let c_aud = d.join("aud_decline_libc.c");
+    std::fs::write(&c_aud, aud_src).unwrap();
+    let aud_so = d.join("libaud_decline_libc.so");
+    let st = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"])
+        .arg(&c_aud)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(&aud_so)
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "cc aud_decline_libc failed: {st:?}");
+
+    let prog_src = r#"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+int main(void) {
+    char *p = (char *)malloc(128);
+    if (!p) return 2;
+    strcpy(p, "declined-ok");
+    printf("%s\n", p);
+    free(p);
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(&tc, &d, "prog_decline", prog_src, &[]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_decline_libc.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "declining libc auditor: {o:?}");
+    assert!(o.stderr.is_empty(), "declining libc auditor stderr: {o:?}");
+    assert_eq!(stdout_str(&o), "declined-ok\n");
+}
+
+/// s27_2_c_0: re-entering the loader via `dlsym` inside `la_symbind64` during `dlopen` Pass 1 and
+/// inside `la_objclose` during `dlclose` succeeds without deadlocking or aliasing loader scratch.
+#[test]
+fn ld_audit_reentrant_dlsym_in_symbind_and_objclose() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-reentrant");
+    let d = s.to_path_buf();
+
+    cc_nostdlib(&d, "libdep_re.so", "int re_helper(void) { return 33; }\n", &["-fPIC", "-shared", "-Wl,-soname,libdep_re.so"]);
+    let lflag = format!("-L{}", d.display());
+    cc_nostdlib(
+        &d,
+        "libplug_re.so",
+        "extern int re_helper(void); int plug_call(void) { return re_helper() + 1; }\n",
+        &["-fPIC", "-shared", "-Wl,-z,now", "-Wl,-soname,libplug_re.so", "-Wl,--no-as-needed", &lflag, "-ldep_re"],
+    );
+
+    let aud_src = format!(
+        r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+{AUDIT_RT}
+static int seen_sb = 0;
+static int seen_close = 0;
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)lmid;
+    const char *nm = map && map->l_name ? map->l_name : "";
+    *cookie = ends_with(nm, "libplug_re.so") ? 777UL : 1UL;
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)defcook; (void)flags;
+    if (*refcook == 777UL && seq(symname, "re_helper") && !seen_sb) {{
+        seen_sb = 1;
+        void *p = dlsym(RTLD_DEFAULT, "re_helper");
+        if (p) put_line("reenter:symbind:ok");
+    }}
+    return sym->st_value;
+}}
+unsigned int la_objclose(unsigned long *cookie) {{
+    if (*cookie == 777UL && !seen_close) {{
+        seen_close = 1;
+        void *p = dlsym(RTLD_DEFAULT, "re_helper");
+        if (p) put_line("reenter:objclose:ok");
+    }}
+    return 0;
+}}
+"#
+    );
+    let c_aud = d.join("aud_re.c");
+    std::fs::write(&c_aud, aud_src).unwrap();
+    let aud_so = d.join("libaud_re.so");
+    let st = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"])
+        .arg(&c_aud)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(&aud_so)
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "cc aud_re failed: {st:?}");
+
+    let prog_src = r#"
+#include <dlfcn.h>
+extern int re_helper(void);
+int main(void) {
+    if (re_helper() != 33) return 2;
+    void *h = dlopen("./libplug_re.so", RTLD_NOW);
+    if (!h) return 3;
+    int (*f)(void) = (int (*)(void))dlsym(h, "plug_call");
+    if (!f || f() != 34) return 4;
+    if (dlclose(h) != 0) return 5;
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(&tc, &d, "prog_re", prog_src, &["-Wl,--no-as-needed", &lflag, "-ldep_re"]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_re.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "reentrant dlsym: {o:?}");
+    let out = stdout_str(&o);
+    assert!(out.contains("reenter:symbind:ok\n") && out.contains("reenter:objclose:ok\n"), "{out}");
+}

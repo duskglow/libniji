@@ -110,9 +110,10 @@ pub(super) fn install_tls(mods: &[Option<Module>], biases: &[u64], placed: &[Opt
         }
     };
     let provisional = |slot: Option<u64>| slot.and_then(|s| PROVISIONAL.0.get(usize::try_from(s / 8).unwrap_or(usize::MAX))).map_or(0, |w| w.load(Relaxed));
-    // If an audit module ran libc code before `install_tls`, preserve the libc-private fields
-    // (errno, heap_cache, locale, ctype, dlerror, ...) populated in `PROVISIONAL`.
-    if super::audit::active() {
+    // If provisional libc initialization or an audit module ran before `install_tls` (even if
+    // every auditor later declined `la_version`), preserve the libc-private fields populated in
+    // `PROVISIONAL`.
+    if super::audit::provisional_used() || super::audit::active() {
         const FROM: usize = core::mem::offset_of!(ThreadBlock, errno) / 8;
         for i in FROM..TB_WORDS {
             let v = PROVISIONAL.0.get(i).map_or(0, |w| w.load(Relaxed));

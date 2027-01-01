@@ -3,10 +3,9 @@
 //! All state is allocated lazily via `mmap` only when an audit module is requested, so normal
 //! dynamic startup pays only one relaxed atomic load (`active()`) and zero extra pages or syscalls.
 
-use core::cell::Cell;
 use core::ffi::c_void;
 use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
-use core::sync::atomic::{AtomicBool, AtomicUsize};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize};
 
 use niji_kernel::uapi::{O_CLOEXEC, O_NOCTTY, O_NONBLOCK, O_RDONLY, S_IFMT, S_IFREG};
 use niji_ld::arch::{Arch, Native};
@@ -43,14 +42,15 @@ static LOADER_BUILD_TAG: [u8; start::private::TAG_LEN] = start::private::tag("un
 const MAX_AUDITORS: usize = 16;
 /// Maximum objects tracked per audit namespace (the audit module plus its private dependencies).
 const MAX_AUD_OBJS: usize = 32;
-/// Per-auditor object slot capacity (indices `0..COOKIE_CAP - 1`, plus `VDSO_SLOT`).
+/// Per-auditor regular object slot capacity (vDSO uses dedicated fields on [`Auditor`]).
 const COOKIE_CAP: usize = 1024;
-/// Dedicated slot for the vDSO link map.
-const VDSO_SLOT: usize = COOKIE_CAP - 1;
 const MAP_NORESERVE_I32: i32 = 0x4000;
 
 /// Address of the lazily mapped [`AuditState`] once at least one auditor passed `la_version`.
 static STATE_ADDR: AtomicUsize = AtomicUsize::new(0);
+/// Set when provisional libc early-init ran in `PROVISIONAL` during audit loading (even if every
+/// auditor later declined `la_version` and `STATE_ADDR` remained 0).
+static PROVISIONAL_USED: AtomicBool = AtomicBool::new(false);
 /// Ensures teardown `la_objclose` and auditor destructors run at most once.
 static FINI_DONE: AtomicBool = AtomicBool::new(false);
 
@@ -58,6 +58,12 @@ static FINI_DONE: AtomicBool = AtomicBool::new(false);
 #[inline]
 pub(super) fn active() -> bool {
     STATE_ADDR.load(Relaxed) != 0
+}
+
+/// Whether provisional libc initialization populated `PROVISIONAL` during audit startup.
+#[inline]
+pub(super) fn provisional_used() -> bool {
+    PROVISIONAL_USED.load(Acquire)
 }
 
 /// Shared `libc.so.6` loaded early by an audit module, reused by `link` if the program also needs it.
@@ -96,9 +102,12 @@ struct Auditor {
     la_objclose: usize,
     maps: [AuditLinkMap; MAX_AUD_OBJS],
     fini: [[u64; 3]; MAX_AUD_OBJS],
-    cookies: [Cell<usize>; COOKIE_CAP],
-    flags: [Cell<u32>; COOKIE_CAP],
-    opened: [Cell<bool>; COOKIE_CAP],
+    cookies: [AtomicUsize; COOKIE_CAP],
+    flags: [AtomicU32; COOKIE_CAP],
+    opened: [AtomicBool; COOKIE_CAP],
+    vdso_cookie: AtomicUsize,
+    vdso_flags: AtomicU32,
+    vdso_opened: AtomicBool,
 }
 
 impl Auditor {
@@ -109,31 +118,41 @@ impl Auditor {
     }
 
     fn bind_flags(&self, obj: usize) -> u32 {
-        self.flags.get(obj).map_or(0, Cell::get)
+        self.flags.get(obj).map_or(0, |f| f.load(Acquire))
     }
 
     fn set_bind_flags(&self, obj: usize, fl: u32) {
         if let Some(slot) = self.flags.get(obj) {
-            slot.set(fl);
+            slot.store(fl, Release);
         }
     }
 
     fn is_opened(&self, obj: usize) -> bool {
-        self.opened.get(obj).is_some_and(Cell::get)
+        self.opened.get(obj).is_some_and(|o| o.load(Acquire))
     }
 
     fn set_opened(&self, obj: usize, v: bool) {
         if let Some(slot) = self.opened.get(obj) {
-            slot.set(v);
+            slot.store(v, Release);
         }
     }
 
     fn clear_obj(&self, obj: usize) {
         if let Some(c) = self.cookies.get(obj) {
-            c.set(0);
+            c.store(0, Release);
         }
         self.set_bind_flags(obj, 0);
         self.set_opened(obj, false);
+    }
+
+    fn vdso_cookie_ptr(&self) -> usize {
+        self.vdso_cookie.as_ptr().expose_provenance()
+    }
+
+    fn clear_vdso(&self) {
+        self.vdso_cookie.store(0, Release);
+        self.vdso_flags.store(0, Release);
+        self.vdso_opened.store(false, Release);
     }
 }
 
@@ -144,6 +163,11 @@ struct AuditState {
     auditors: [Auditor; MAX_AUDITORS],
 }
 
+const _: () = {
+    const fn assert_sync<T: Sync>() {}
+    assert_sync::<AuditState>();
+};
+
 fn state() -> Option<&'static AuditState> {
     let at = STATE_ADDR.load(Acquire);
     if at == 0 {
@@ -152,8 +176,9 @@ fn state() -> Option<&'static AuditState> {
     // UNSAFE(slice): published `AuditState` in a private anonymous mapping never unmapped.
     #[allow(unsafe_code)]
     // SAFETY: `at` was mapped for `size_of::<AuditState>()` bytes, zero-initialized, populated
-    // before `STATE_ADDR` was published with `Release`, and never unmapped; all mutable fields use
-    // interior mutability (`Cell`).
+    // before `STATE_ADDR` was published with `Release`, and never unmapped; all fields mutated
+    // after publication are atomics (`AtomicUsize`, `AtomicU32`, `AtomicBool`), so `AuditState`
+    // is `Sync`.
     Some(unsafe { &*core::ptr::with_exposed_provenance::<AuditState>(at) })
 }
 
@@ -461,6 +486,7 @@ fn run_provisional_early_init(early_init: u64, sp: usize) {
         dl_pin: dlopen::pin_address(),
         ctype_copies: super::image::ctype_copies_address(),
     };
+    PROVISIONAL_USED.store(true, Release);
     let at = core::ptr::from_ref(&info).expose_provenance();
     let _ =
         // UNSAFE(extern) SAFETY: `early_init` is the verified `NIJI_PRIVATE` entry point of
@@ -1227,7 +1253,8 @@ pub(super) fn admits_candidate(p: &mut PathBuf, req_obj: usize, via: Via, secure
     !active() || via == Via::Listed || objsearch_candidate(p, req_obj, via, secure)
 }
 
-/// Notify active auditors of every start-time object after `rendezvous_start`.
+/// Notify active auditors of the implicit `ld.so` link map (when not already opened via
+/// `DT_NEEDED`) and the vDSO link map after `rendezvous_start`.
 #[inline]
 pub(super) fn notify_start_objs(n: usize, include_interp_slot: bool) {
     if active() {
@@ -1238,9 +1265,6 @@ pub(super) fn notify_start_objs(n: usize, include_interp_slot: bool) {
 #[cold]
 #[inline(never)]
 fn notify_start_objs_active(n: usize, include_interp_slot: bool) {
-    for k in 1..n {
-        objopen(k, dlopen::start_node_address(k), 0);
-    }
     if include_interp_slot {
         objopen(n, dlopen::start_node_address(n), 0);
     }
@@ -1255,101 +1279,67 @@ pub(super) fn notify_consistent(head_obj: usize) {
     }
 }
 
-/// Guard delivering `LA_ACT_ADD`, `la_objopen`, and `LA_ACT_CONSISTENT` (plus `la_objclose` on
-/// rollback) around a `dlopen` load set.
-pub(super) struct LoadGuard {
-    active: bool,
-    head: usize,
-    opened: Option<(usize, usize)>,
-}
-
-impl LoadGuard {
-    #[inline]
-    pub(super) fn begin(space: u16, noload: bool) -> Self {
-        if !active() || noload {
-            return Self { active: false, head: 0, opened: None };
-        }
-        Self::begin_active(space)
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn begin_active(space: u16) -> Self {
-        let head = if space == 0 {
-            0
-        } else {
-            debug::space(usize::from(space)).and_then(debug::Space::root).unwrap_or(0)
-        };
-        activity(head, LA_ACT_ADD);
-        Self { active: true, head, opened: None }
-    }
-
-    #[inline]
-    pub(super) fn open_range(
-        &mut self,
-        base: usize,
-        end_k: usize,
-        lmid: i64,
-        mut addr: impl FnMut(usize) -> usize,
-    ) {
-        if active() {
-            self.open_range_active(base, end_k, lmid, &mut addr);
-        }
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn open_range_active(
-        &mut self,
-        base: usize,
-        end_k: usize,
-        lmid: i64,
-        addr: &mut dyn FnMut(usize) -> usize,
-    ) {
-        for i in base..end_k {
-            objopen(i, addr(i), lmid);
-        }
-        self.opened = Some((base, end_k));
-    }
-
-    #[inline]
-    pub(super) fn finish(&mut self) {
-        if self.active {
-            activity(self.head, LA_ACT_CONSISTENT);
-            self.active = false;
-        }
-        self.opened = None;
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn drop_active(&mut self) {
-        if let Some((b, end_k)) = self.opened {
-            for j in (b..end_k).rev() {
-                objclose(j);
-            }
-        }
-        if self.active {
-            activity(self.head, LA_ACT_CONSISTENT);
-        }
-    }
-}
-
-impl Drop for LoadGuard {
-    #[inline]
-    fn drop(&mut self) {
-        if self.active || self.opened.is_some() {
-            self.drop_active();
-        }
-    }
-}
-
-/// Notify active auditors of the vDSO link map.
+/// Deliver `LA_ACT_DELETE`, `la_objclose` for each unloaded object index, and `LA_ACT_CONSISTENT`
+/// outside loader locks and scratch borrows.
 #[cold]
 #[inline(never)]
+pub(super) fn notify_close_batch(objs: &[u32]) {
+    if objs.is_empty() || !active() {
+        return;
+    }
+    activity(0, LA_ACT_DELETE);
+    for &j in objs {
+        objclose(usize::try_from(j).unwrap_or(usize::MAX));
+    }
+    activity(0, LA_ACT_CONSISTENT);
+}
+
+/// Notify active auditors of the vDSO link map using dedicated per-auditor state.
+#[cold]
+#[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
 pub(super) fn objopen_vdso(map_addr: usize) {
-    if map_addr != 0 {
-        objopen(VDSO_SLOT, map_addr, 0);
+    let Some(st) = state() else { return };
+    if map_addr == 0 {
+        return;
+    }
+    let n = st.count.min(MAX_AUDITORS);
+    for aud in st.auditors.get(..n).unwrap_or(&[]) {
+        aud.clear_vdso();
+        aud.vdso_opened.store(true, Release);
+        if aud.la_objopen == 0 {
+            continue;
+        }
+        let cookie = aud.vdso_cookie_ptr();
+        let ret =
+            // UNSAFE(extern) SAFETY: `la_objopen` is a resolved C callback; `map_addr` is the
+            // live vDSO `struct link_map` and `cookie` points to the auditor's live vDSO slot.
+            unsafe { crate::ffi::niji_machine_call3(aud.la_objopen, word_i64(map_addr), 0, word_i64(cookie)) };
+        let fl = u32::try_from(u64_of_i64(ret) & 0xffff_ffff).unwrap_or(0);
+        aud.vdso_flags.store(fl, Release);
+    }
+}
+
+/// Invoke `la_objclose(&vdso_cookie)` on every active auditor that saw the vDSO.
+#[cold]
+#[inline(never)]
+// UNSAFE(extern): calls the C/assembly FFI layer.
+#[allow(unsafe_code)]
+fn objclose_vdso() {
+    let Some(st) = state() else { return };
+    let n = st.count.min(MAX_AUDITORS);
+    for aud in st.auditors.get(..n).unwrap_or(&[]) {
+        if !aud.vdso_opened.load(Acquire) {
+            continue;
+        }
+        if aud.la_objclose != 0 {
+            let cookie = aud.vdso_cookie_ptr();
+            let _ =
+                // UNSAFE(extern) SAFETY: `la_objclose` is a resolved C callback; `cookie` is live.
+                unsafe { crate::ffi::niji_machine_call3(aud.la_objclose, word_i64(cookie), 0, 0) };
+        }
+        aud.clear_vdso();
     }
 }
 
@@ -1481,6 +1471,7 @@ pub(super) fn fini_all() {
     }
     let n = st.count.min(MAX_AUDITORS);
     activity(0, LA_ACT_DELETE);
+    objclose_vdso();
     for j in (0..COOKIE_CAP).rev() {
         let any = st.auditors.get(..n).unwrap_or(&[]).iter().any(|aud| aud.is_opened(j));
         if any {

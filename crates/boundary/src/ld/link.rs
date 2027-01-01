@@ -185,10 +185,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     views_arm();
     let mut objs: Table<Obj<'static>, INLINE> = Table::new(first);
     // Entry 0, the program, in every per-object table (inline: nothing can fail).
-    let grown = [parent.reserve(1), paths.reserve(1), ids.reserve(1), phdrs.reserve(1), objs.reserve(1)];
-    if grown.iter().any(Result::is_err) {
-        no_memory(name);
-    }
+    reserve_start_tables((&mut objs, &mut ids, &mut phdrs, &mut paths, &mut parent), 1, name);
     let mut n = 1usize;
     let mut q = 0usize;
     // The interpreter itself, when an object names it (`__tls_get_addr`): already relocated, in the
@@ -232,10 +229,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 continue;
             }
             // Room for object `n` in every per-object table (each holds INLINE entries without a mapping).
-            let grown = [parent.reserve(n + 1), paths.reserve(n + 1), ids.reserve(n + 1), phdrs.reserve(n + 1), objs.reserve(n + 1)];
-            if grown.iter().any(Result::is_err) {
-                no_memory(name);
-            }
+            reserve_start_tables((&mut objs, &mut ids, &mut phdrs, &mut paths, &mut parent), n + 1, name);
             // Reuse shared `libc.so.6` if already mapped and relocated for an audit module.
             if reuse_shared_libc(
                 shared_libc, &mut pre_relocated, (name, orig_name, bare), (q, n, pre.is_none()),
@@ -340,6 +334,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 parent[n] = q;
                 edge(q, n, name);
                 interp = Some(n);
+                audit_open_start(n, &objs[n], paths[n], true, &objs[0]);
                 n += 1;
                 continue;
             }
@@ -395,6 +390,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             if pre.is_none() {
                 edge(q, n, name);
             }
+            audit_open_start(n, &objs[n], paths[n], false, &objs[0]);
             n += 1;
         }
         q += 1;
@@ -496,7 +492,7 @@ fn audit_orig_name_active<'a>(
     fail_loading(prog_name, orig_name, niji_ld::dlopen::FILE_MISSING)
 }
 
-/// Reuse `shared_libc` mapped by an audit module when it matches `(name, bare)`.
+/// Per-object start tables reserved together before inserting object `n`.
 type StartTables<'a> = (
     &'a mut Table<niji_ld::reloc::Obj<'static>, INLINE>,
     &'a mut Table<FileId, INLINE>,
@@ -505,6 +501,52 @@ type StartTables<'a> = (
     &'a mut Table<usize, INLINE>,
 );
 
+#[inline]
+fn reserve_start_tables((objs, ids, phdrs, paths, parent): StartTables<'_>, len: usize, name: &[u8]) {
+    let grown = [parent.reserve(len), paths.reserve(len), ids.reserve(len), phdrs.reserve(len), objs.reserve(len)];
+    if grown.iter().any(Result::is_err) {
+        no_memory(name);
+    }
+}
+
+/// Populate start node `k` and deliver `la_objopen` as soon as object `k` is mapped so subsequent
+/// `la_objsearch` calls for `k`'s `DT_NEEDED` dependencies receive `k`'s initialized cookie.
+#[inline]
+fn audit_open_start(
+    k: usize,
+    o: &niji_ld::reloc::Obj<'_>,
+    path: &'static [u8],
+    is_interp: bool,
+    prog: &niji_ld::reloc::Obj<'_>,
+) {
+    if super::audit::active() {
+        audit_open_start_active(k, o, path, is_interp, prog);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn audit_open_start_active(
+    k: usize,
+    o: &niji_ld::reloc::Obj<'_>,
+    path: &'static [u8],
+    is_interp: bool,
+    prog: &niji_ld::reloc::Obj<'_>,
+) {
+    let l_name = if is_interp {
+        interp_name(prog)
+    } else if path.is_empty() {
+        c"".as_ptr().expose_provenance()
+    } else {
+        path.as_ptr().expose_provenance()
+    };
+    let dynv = o.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr);
+    let l_ld = usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0);
+    let node = dlopen::start_node(k, usize::try_from(o.bias).unwrap_or(0), l_name, l_ld, 0);
+    super::audit::objopen(k, node, 0);
+}
+
+/// Reuse `shared_libc` mapped by an audit module when it matches `(name, bare)`.
 #[inline]
 #[allow(clippy::indexing_slicing, reason = "caller reserves n + 1 entries in every per-object table")]
 fn reuse_shared_libc(
@@ -529,6 +571,7 @@ fn reuse_shared_libc(
     if add_edge {
         edge(q, n, orig_name);
     }
+    audit_open_start(n, &objs[n], paths[n], false, &objs[0]);
     *pre_relocated = Some(n);
     true
 }
