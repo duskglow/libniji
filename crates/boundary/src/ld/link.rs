@@ -456,17 +456,11 @@ fn finish(
     let area_base = map_area(&area);
     __libc_stack_end.store(sp, Release);
     let rseq_size = register_rseq(area_base.wrapping_add(usize::try_from(area.tp).unwrap_or(0)));
-    rendezvous_start(
-        &objs[..n],
-        &paths[..n],
-        &placed[..n],
-        interp,
-        env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0),
-    );
     for (o, p) in objs[..n].iter_mut().zip(&placed[..n]) {
         o.tls = *p;
     }
     let objs = &objs[..n];
+    rendezvous_start(objs, &paths[..n], interp, env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0));
     if let Err(e) = reloc::check_versions(objs) {
         let by = |i: usize| objs.get(i).map_or(&b"?"[..], |o| o.name);
         match e {
@@ -765,7 +759,6 @@ fn keep_map(maps: &mut Table<(usize, usize), INLINE>, nm: &mut usize, m: (usize,
 fn rendezvous_start(
     objs: &[niji_ld::reloc::Obj<'static>],
     paths: &[&'static [u8]],
-    placed: &[Option<Placed>],
     interp: Option<usize>,
     vdso: usize,
 ) {
@@ -802,7 +795,7 @@ fn rendezvous_start(
         } else {
             paths[k].as_ptr().expose_provenance()
         };
-        let modid = placed[k].map_or(0, |p| u32::try_from(p.module).unwrap_or(0));
+        let modid = o.tls.map_or(0, |p| u32::try_from(p.module).unwrap_or(0));
         let at = put(k, usize::try_from(o.bias).unwrap_or(0), name, ld_of(o), modid);
         if k == 0 {
             head = at;
