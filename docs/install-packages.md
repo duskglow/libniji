@@ -222,11 +222,12 @@ unless the caller set it (`enforce` enforces): a finding is printed as a line st
 `so: WARNING: layout ratchet not enforced` and the build goes on. The gate and CI still enforce them.
 
 What a Debian binary can expect of these packages (see the [release notes](RELEASE-NOTES.md) for the
-per-snapshot history through `snapshot-2026-12-31.2`):
+per-snapshot history through `snapshot-2027-01-01.1`):
 
-- `libm.so.6` and `libc.so.6` export the old `GLIBC_2.2.5` versions that binaries built against older C
-  libraries bind (`fmod`, `fmodf`, `exp`, `exp10`, `pow`, `hypot`, `hypotf`, `log`, `log2`,
-  `pthread_sigmask`), so programs such as Debian's `gawk` start.
+- `libm.so.6` and `libc.so.6` export all public `@GLIBC_2.x` compatibility versions that binaries built against older C
+  libraries bind (including `fmod`, `exp`, `exp10`, `pow`, `hypot`, `log`, `log2`, `totalorder*`, `matherr`,
+  `_LIB_VERSION`, `pthread_sigmask`, `nftw`, `regexec`, `posix_spawn`, `timer_*`, `lio_listio`, `sched_*affinity`,
+  `_res`, and legacy SunRPC/XDR stubs), leaving zero missing public compat rows.
 - A program or library that asks for an executable stack (linked with `-z execstack`, or by GCC for a nested
   function taken by address) is refused (COMPAT-19). A package that needs one lists the object's resolved path,
   one per line, in `/usr/lib/niji/execstack.d/<package>.conf`; an administrator's file of the same name in

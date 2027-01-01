@@ -15,11 +15,14 @@
 <section class="status-note" aria-labelledby="status">
 <h2 id="status">Before you start: this is a preview</h2>
 <p>libniji is published as <strong>pre-release snapshots</strong> (latest:
-<a href="docs/RELEASE-NOTES.html"><code>snapshot-2026-12-31.2</code></a>, eightieth pre-release). It is a work in
-progress: please don't use it in production. It has not had a formal security audit yet, and its interfaces, behaviour
-and build can change between snapshots without notice. Where libniji deliberately behaves differently from glibc, the
-difference and the reason are listed in <a href="docs/differences-from-glibc.html">Differences from glibc</a>; what
-doesn't work yet is in the known limitations of the <a href="docs/RELEASE-NOTES.html">release notes</a>.</p>
+<a href="docs/RELEASE-NOTES.html"><code>snapshot-2027-01-01.1</code></a>, eighty-first pre-release). It is a work in
+progress: please don't use it in production. Internal multi-pass security and correctness audits across the allocator,
+dynamic loader/TLS, threads/sync, numeric formatting/parsing, DNS/NSS, iconv/charmaps, signals and FFI boundaries have
+been completed with all actionable findings fixed, but it has not yet had an independent third-party human security
+audit or its pre-Beta fuzzing campaign, and its interfaces, behaviour and build can change between snapshots without
+notice. Where libniji deliberately behaves differently from glibc, the difference and the reason are listed in
+<a href="docs/differences-from-glibc.html">Differences from glibc</a>; what doesn't work yet is in the known
+limitations of the <a href="docs/RELEASE-NOTES.html">release notes</a>.</p>
 </section>
 
 <h2 id="what-is-libniji">What is libniji?</h2>
@@ -41,12 +44,14 @@ early work fell short of it, is on the <a href="docs/clean-room.html">clean-room
 they are: that compatibility is the floor every change is held to.</li>
 <li><strong>A whole system.</strong> libniji serves as the system C library of
 <a href="docs/install-packages.html#the-system-flavour-yohane-linux">Yohane Linux</a> across
-<strong>31,144 Debian/Devuan amd64 binary packages (19,139/19,139 source packages — 50.9% of Devuan Excalibur sources,
-44.8% of total binaries, 96.9% of compiled sources unpatched)</strong>, including KDE Plasma 6.3, GNOME 48, Xfce 4.20,
-LibreOffice, Firefox, Thunderbird, and self-hosted GHC/Haskell/Pandoc.</li>
+<strong>32,390 Debian/Devuan amd64 binary packages (19,491/19,491 source packages — 51.8% of Devuan Excalibur sources,
+30.5% compiled amd64, 97.0% of compiled sources unpatched)</strong>, including KDE Plasma 6.3, GNOME 48, Xfce 4.20,
+LibreOffice, Firefox, Thunderbird, and self-hosted GHC/Haskell/Pandoc and SBCL.</li>
 <li><strong>Speed and memory footprint you can check.</strong> libniji is measured against glibc with deterministic
-counters (instructions, page faults, system calls) on every change. As of <code>snapshot-2026-12-31.2</code>,
-Skylake-SP <code>cbench_libm</code> with leaf FMA tail-call dispatch and MXCSR-free one-pass <code>f32</code> kernels
+counters (instructions, page faults, system calls) on every change. As of <code>snapshot-2027-01-01.1</code>,
+all default dynamic symbols and all public <code>@GLIBC_2.x</code> compatibility symbols across <code>libc.so.6</code>,
+<code>libm.so.6</code> and <code>ld-linux-x86-64.so.2</code> are defined (alongside <code>LD_AUDIT</code> and dynamic
+<code>libthread_db.so.1</code> under GDB); Skylake-SP <code>cbench_libm</code> with leaf FMA tail-call dispatch and MXCSR-free one-pass <code>f32</code> kernels
 leaves <strong>zero <code>f32</code>/<code>f64</code> functions &gt;2.0× glibc</strong> (<code>erff</code> 0.491×,
 <code>log1pf</code> 0.505×, <code>erfcf</code> 0.533×, <code>lgammaf</code> 0.601×, <code>hypotf</code> 0.928×,
 <code>atan2</code> 0.935×, <code>exp</code> 0.964×, <code>log10</code> 0.975×, <code>cos</code> 1.046×,
@@ -69,13 +74,13 @@ modern tools and a memory-safe language for most of the code?</li>
 Bug reports go to its <a href="https://github.com/duskglow/libniji/issues" rel="noopener">issue tracker</a>; security
 problems go to the private channel described in the <a href="SECURITY.html">security policy</a>.</li>
 <li><strong>Snapshot releases</strong>, with Debian packages for Debian 13 (trixie) and Devuan 6 (excalibur) on amd64
-(through <code>snapshot-2026-12-31.2</code>, the eightieth pre-release), are on the
+(through <code>snapshot-2027-01-01.1</code>, the eighty-first pre-release), are on the
 <a href="https://github.com/duskglow/libniji/releases" rel="noopener">releases page</a>. What changed in each snapshot is
 in the <a href="docs/RELEASE-NOTES.html">release notes</a>.</li>
 <li><strong>Yohane Linux</strong> is a distribution that uses libniji as its system C library, built from the same tree
 with Debian's package names (<a href="docs/install-packages.html#the-system-flavour-yohane-linux">the system packages</a>)
-and now running 31,144 amd64 binary packages across 19,139 source packages (50.9% of Excalibur sources, 96.9%
-unpatched), including KDE Plasma 6.3, GNOME 48, Xfce 4.20, LibreOffice, Firefox, Thunderbird, and GHC.</li>
+and now running 32,390 amd64 binary packages across 19,491 source packages (51.8% of Excalibur sources, 97.0%
+unpatched), including KDE Plasma 6.3, GNOME 48, Xfce 4.20, LibreOffice, Firefox, Thunderbird, GHC, and SBCL.</li>
 </ul>
 
 <h2 id="try-it">Try it</h2>
