@@ -290,17 +290,38 @@ impl Loader {
         log.slice(self.n_log.load(Relaxed)).unwrap_or(&[])
     }
 
-    /// The object whose `DT_SONAME` is `name`, among the first `k` (excluding in-flight Pass 2 slots).
+    /// The object whose `DT_SONAME` is `name`, among the first `k` (excluding in-flight slots).
     pub(super) fn by_soname(&self, name: &[u8], k: usize) -> Option<usize> {
+        self.by_soname_in(name, k, &[])
+    }
+
+    /// The object whose `DT_SONAME` is `name`, among the first `k` (excluding foreign in-flight
+    /// slots while admitting slots in `own`).
+    pub(super) fn by_soname_in(&self, name: &[u8], k: usize, own: &[usize]) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname == Some(name) && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| {
+            self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (!nd.loading.get() || own.contains(&j)))
+                && o.soname == Some(name)
+                && self.in_space(j)
+        })
     }
 
     /// An object without `DT_SONAME` loaded by the bare name `name` (a `DT_NEEDED` entry or a
-    /// `dlopen` name; probed: the reference matches that name too), excluding in-flight Pass 2 slots.
+    /// `dlopen` name; probed: the reference matches that name too), excluding in-flight slots.
     pub(super) fn by_given(&self, name: &[u8], k: usize) -> Option<usize> {
+        self.by_given_in(name, k, &[])
+    }
+
+    /// An object without `DT_SONAME` loaded by the bare name `name`, excluding foreign in-flight
+    /// slots while admitting slots in `own`.
+    pub(super) fn by_given_in(&self, name: &[u8], k: usize, own: &[usize]) -> Option<usize> {
         let objs = self.objs_upto(k);
-        objs.iter().enumerate().position(|(j, o)| self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && !nd.loading.get()) && o.soname.is_none() && o.name == name && self.in_space(j))
+        objs.iter().enumerate().position(|(j, o)| {
+            self.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (!nd.loading.get() || own.contains(&j)))
+                && o.soname.is_none()
+                && o.name == name
+                && self.in_space(j)
+        })
     }
 
     /// Whether an in-flight Pass 2 object (`loading == true`) in the current namespace already claims

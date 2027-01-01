@@ -430,16 +430,20 @@ pub(super) fn reorder() {
 }
 
 /// The publication point of one `dlopen` (`super::dlopen::load_set`, after pass 2, before the
-/// constructors): the entries `base..len` (staged) become visible, `len` is the loader's count.
-pub(super) fn publish(base: usize, len: usize) {
+/// constructors): the staged entries in `objs` become visible.
+pub(super) fn publish_set(objs: &[usize]) {
     fill_start();
-    ADDS.fetch_add(u64::try_from(len.saturating_sub(base)).unwrap_or(0), Relaxed);
-    for e in (base..len).filter_map(slot) {
-        let [_, _, phdr, phnum, live] = e;
-        live.store(live_word(phdr.load(Relaxed), phnum.load(Relaxed)), Release);
+    ADDS.fetch_add(u64::try_from(objs.len()).unwrap_or(0), Relaxed);
+    let mut max_end = 0usize;
+    for &i in objs {
+        if let Some(e) = slot(i) {
+            let [_, _, phdr, phnum, live] = e;
+            live.store(live_word(phdr.load(Relaxed), phnum.load(Relaxed)), Release);
+        }
+        max_end = max_end.max(i.saturating_add(1));
     }
-    PUBLISHED.fetch_max(len, Release);
-    super::index::added(base, len);
+    PUBLISHED.fetch_max(max_end, Release);
+    super::index::added_set(objs);
 }
 
 /// `dlclose` unloads object `k`: its entry is invisible to readers entering from now on,

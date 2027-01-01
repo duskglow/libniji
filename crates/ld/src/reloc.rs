@@ -135,8 +135,9 @@ pub trait Image {
         def_sym: &crate::elf::Sym,
         sym_name: &[u8],
         val: u64,
+        rela: &crate::elf::Rela,
     ) -> u64 {
-        let _ = (ref_obj, def_obj, def_sym_idx, def_sym, sym_name);
+        let _ = (ref_obj, def_obj, def_sym_idx, def_sym, sym_name, rela);
         val
     }
     /// Add `bias` to the 8-byte word at `at + 8 * k` for each set bit `k` of `bits`, each word in
@@ -669,7 +670,7 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
     match (t.ifunc, deferred) {
         (false, false) => {
             let s = match sym_audit.filter(|_| audit) {
-                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s),
+                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s, r),
                 None => t.s,
             };
             put(img, s, text).map(|()| false)
@@ -679,7 +680,7 @@ fn slot<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, r: 
         (true, true) => {
             let s = img.call(t.s);
             let s = match sym_audit.filter(|_| audit) {
-                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s),
+                Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s, r),
                 None => s,
             };
             put(img, s, false).map(|()| true)
@@ -768,7 +769,7 @@ fn one_audited<'a, A: Arch, I: Image>(
             match (t.ifunc, deferred) {
                 (false, false) => {
                     let s = match sym_audit {
-                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s),
+                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, t.s, r),
                         None => t.s,
                     };
                     put::<A, I>(img, loads, o, r, field::<A>(r.kind, s, o.bias, r)?, text).map(|()| false)
@@ -778,7 +779,7 @@ fn one_audited<'a, A: Arch, I: Image>(
                 (true, true) => {
                     let s = img.call(t.s);
                     let s = match sym_audit {
-                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s),
+                        Some(a) => img.symbind(i, a.def_obj, a.def_sym_idx, &a.def_sym, a.sym_name, s, r),
                         None => s,
                     };
                     put::<A, I>(img, loads, o, r, field::<A>(r.kind, s, o.bias, r)?, false).map(|()| true)
@@ -1248,6 +1249,35 @@ fn text_segments<I: Image>(o: &Obj<'_>, img: &mut I, page: u64, open: bool) -> R
         img.protect(start, end.wrapping_sub(start), prot)?;
     }
     Ok(())
+}
+
+/// Whether `o` asks for text relocations (`DT_TEXTREL` or `DF_TEXTREL`).
+#[must_use]
+pub fn has_textrel(o: &Obj<'_>) -> bool {
+    textrel(&o.dynm)
+}
+
+/// Toggle non-writable `PT_LOAD` segments of a text-relocated object between `PROT_READ | PROT_WRITE`
+/// (`open == true`) and their ELF protections (`open == false`).
+///
+/// # Errors
+///
+/// [`RelocError::Protect`] if `Image::protect` fails.
+pub fn set_text_writable<'a, I: Image>(o: &Obj<'a>, img: &mut I, page: u64, open: bool) -> Result<(), RelocError<'a>> {
+    text_segments(o, img, page, open).map_err(|()| RelocError::Protect)
+}
+
+/// Recompute and store one relocated field of object `o` for symbol address `s`, applying the same
+/// overflow and segment bounds checks as [`relocate_first`].
+///
+/// # Errors
+///
+/// [`RelocError::Overflow`], [`RelocError::Outside`], or [`RelocError::Unsupported`].
+pub fn apply_patch<'a, A: Arch, I: Image>(o: &Obj<'a>, r: &Rela, s: u64, img: &mut I) -> Result<(), RelocError<'a>> {
+    let text = textrel(&o.dynm);
+    let f = field::<A>(r.kind, s, o.bias, r)?;
+    let loads = Loads::of(o.elf());
+    put::<A, I>(img, &loads, o, r, f, text)
 }
 
 /// Relocate object `i` of the load `set` (design §6 order inside one object). `page` is the page size.

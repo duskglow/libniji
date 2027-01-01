@@ -228,7 +228,7 @@ fn segments(i: usize) -> usize {
 }
 
 /// Write the entries of the objects `objs` (unsorted) at entries `from..` of `r`: how many.
-fn fill(r: &[AtomicUsize], from: usize, objs: core::ops::Range<usize>) -> usize {
+fn fill(r: &[AtomicUsize], from: usize, objs: impl Iterator<Item = usize>) -> usize {
     let mut k = from;
     for i in objs {
         let Some((bias, phdr, phnum)) = readers::live(i) else { continue };
@@ -458,7 +458,7 @@ fn room(c: usize, cap: usize) -> Option<&'static [AtomicUsize]> {
 
 /// The writer's update: copy 0 becomes `src`'s entries (less those of object `gone`) and the
 /// entries of objects `objs`; then copy 1 the same. Under the loader's lock.
-fn update(gone: Option<usize>, objs: core::ops::Range<usize>) {
+fn update(gone: Option<usize>, objs: &[usize]) {
     if DISABLED.load(Relaxed) != 0 {
         return;
     }
@@ -468,12 +468,12 @@ fn update(gone: Option<usize>, objs: core::ops::Range<usize>) {
     }
 }
 
-fn update_with(gone: Option<usize>, objs: core::ops::Range<usize>) -> Option<()> {
+fn update_with(gone: Option<usize>, objs: &[usize]) -> Option<()> {
     let s = SEQ.load(Relaxed);
     let first = s == 0;
     let src = if first { region(start()?) } else { region(COPY.get(1)?.load(Relaxed)) };
     let n_src = head(src, 0);
-    let m = objs.clone().map(segments).fold(0usize, usize::wrapping_add);
+    let m = objs.iter().copied().map(segments).fold(0usize, usize::wrapping_add);
     if !first {
         // Readers to copy 1 (the old state) before copy 0 changes or moves; a reader still on
         // copy 0 sees `SEQ` move.
@@ -483,7 +483,7 @@ fn update_with(gone: Option<usize>, objs: core::ops::Range<usize>) -> Option<()>
     // The new entries go at the end of copy 0's room and are merged forward into its start.
     let dst = room(0, n_src.checked_add(m.checked_mul(2)?)?)?;
     let tail = head(dst, 2).wrapping_sub(m);
-    let filled = fill(dst, tail, objs);
+    let filled = fill(dst, tail, objs.iter().copied());
     sort(dst, tail, filled);
     let mut out = Out::new(dst);
     let (mut a, mut b) = (0usize, 0usize);
@@ -529,14 +529,14 @@ fn update_with(gone: Option<usize>, objs: core::ops::Range<usize>) -> Option<()>
     Some(())
 }
 
-/// A `dlopen` published objects `base..len` (`readers::publish`, under the loader's lock).
-pub(super) fn added(base: usize, len: usize) {
-    update(None, base..len);
+/// A `dlopen` published objects `objs` (`readers::publish_set`, under the loader's lock).
+pub(super) fn added_set(objs: &[usize]) {
+    update(None, objs);
 }
 
 /// `dlclose` unpublished object `k` (`readers::unpublish`, under the loader's lock).
 pub(super) fn removed(k: usize) {
-    update(Some(k), 0..0);
+    update(Some(k), &[]);
 }
 
 #[cfg(test)]

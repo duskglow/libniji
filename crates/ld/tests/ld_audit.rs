@@ -1155,3 +1155,544 @@ int main(void) {
     let out = stdout_str(&o);
     assert!(out.contains("reenter:symbind:ok\n") && out.contains("reenter:objclose:ok\n"), "{out}");
 }
+
+/// s27_2_c_0: releasing `STATE` around `la_objsearch` and `la_objopen` allows re-entrant `dlopen`
+/// and `dlsym` inside both callbacks without corrupting in-progress slots, non-contiguous sets, or
+/// arena strings (both when the outer `dlopen` succeeds and when it fails and rolls back).
+#[test]
+fn ld_audit_reentrant_dlopen_dlsym_in_objsearch_and_objopen() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-reenter-open");
+    let d = s.to_path_buf();
+    let lflag = format!("-L{}", d.display());
+
+    cc_nostdlib(&d, "libbase_h.so", "int base_helper(void) { return 7; }\n", &["-fPIC", "-shared", "-Wl,-soname,libbase_h.so"]);
+    cc_nostdlib(&d, "libnested_search.so", "int nested_search_fn(void) { return 21; }\n", &["-fPIC", "-shared", "-Wl,-soname,libnested_search.so"]);
+    cc_nostdlib(&d, "libnested_open.so", "int nested_open_fn(void) { return 31; }\n", &["-fPIC", "-shared", "-Wl,-soname,libnested_open.so"]);
+    cc_nostdlib(&d, "libnested_survive.so", "int nested_survive_fn(void) { return 55; }\n", &["-fPIC", "-shared", "-Wl,-soname,libnested_survive.so"]);
+
+    // Outer DSO with a DT_NEEDED dependency so a nested dlopen inside la_objopen(libouter) forces
+    // non-contiguous slot assignment: [libouter, <nested_open>, libouter_dep].
+    cc_nostdlib(&d, "libouter_dep.so", "int outer_dep_fn(void) { return 40; }\n", &["-fPIC", "-shared", "-Wl,-soname,libouter_dep.so"]);
+    cc_nostdlib(
+        &d,
+        "libouter.so",
+        "extern int outer_dep_fn(void); int outer_fn(void) { return outer_dep_fn() + 2; }\n",
+        &["-fPIC", "-shared", "-Wl,-soname,libouter.so", "-Wl,--no-as-needed", &lflag, "-louter_dep"],
+    );
+
+    // Failing outer DSO whose DT_NEEDED cannot be found, causing outer rollback after nested dlopen.
+    cc_nostdlib(&d, "libmissing_tmp.so", "int miss_fn(void) { return 1; }\n", &["-fPIC", "-shared", "-Wl,-soname,libmissing_nonexistent.so"]);
+    cc_nostdlib(
+        &d,
+        "libouter_fail.so",
+        "extern int miss_fn(void); int fail_outer_fn(void) { return miss_fn(); }\n",
+        &["-fPIC", "-shared", "-Wl,-soname,libouter_fail.so", "-Wl,--no-as-needed", &lflag, "-lmissing_tmp"],
+    );
+    std::fs::remove_file(d.join("libmissing_tmp.so")).unwrap();
+
+    let aud_src = format!(
+        r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+{AUDIT_RT}
+static int done_search = 0;
+static int done_open = 0;
+static int done_fail = 0;
+static void *survive_h = (void *)0;
+static int (*survive_fn)(void) = (int (*)(void))0;
+
+unsigned int la_version(unsigned int v) {{ return v; }}
+
+char *la_objsearch(const char *name, unsigned long *cookie, unsigned int flag) {{
+    (void)cookie;
+    if ((flag & LA_SER_ORIG) != 0 && ends_with(name, "libouter.so") && !done_search) {{
+        done_search = 1;
+        int (*bh)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "base_helper");
+        if (bh && bh() == 7) put_line("search:dlsym:ok");
+        void *h = dlopen("./libnested_search.so", RTLD_NOW);
+        if (h) {{
+            int (*nf)(void) = (int (*)(void))dlsym(h, "nested_search_fn");
+            if (nf && nf() == 21) put_line("search:dlopen:ok");
+        }}
+    }}
+    return (char *)name;
+}}
+
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)lmid;
+    const char *nm = map && map->l_name ? map->l_name : "";
+    *cookie = 1;
+    if (ends_with(nm, "libouter.so") && !done_open) {{
+        done_open = 1;
+        int (*bh)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "base_helper");
+        if (bh && bh() == 7) put_line("open:dlsym:ok");
+        // Re-opening the outer in-flight object itself must fail cleanly instead of corrupting it.
+        if (dlopen("./libouter.so", RTLD_NOW) == (void *)0) put_line("open:self_refused:ok");
+        void *h = dlopen("./libnested_open.so", RTLD_NOW);
+        if (h) {{
+            int (*nf)(void) = (int (*)(void))dlsym(h, "nested_open_fn");
+            if (nf && nf() == 31) put_line("open:dlopen:ok");
+        }}
+    }} else if (ends_with(nm, "libouter_fail.so") && !done_fail) {{
+        done_fail = 1;
+        survive_h = dlopen("./libnested_survive.so", RTLD_NOW);
+        if (survive_h) {{
+            survive_fn = (int (*)(void))dlsym(survive_h, "nested_survive_fn");
+            if (survive_fn && survive_fn() == 55) put_line("fail_open:nested:ok");
+        }}
+    }}
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+
+unsigned int la_objclose(unsigned long *cookie) {{
+    (void)cookie;
+    if (survive_fn && survive_h) {{
+        Dl_info info;
+        if (dladdr((void *)survive_fn, &info) != 0 && info.dli_fname && ends_with(info.dli_fname, "libnested_survive.so")
+            && survive_fn() == 55) {{
+            put_line("survive:intact:ok");
+        }}
+        survive_fn = (int (*)(void))0;
+    }}
+    return 0;
+}}
+"#
+    );
+    let c_aud = d.join("aud_reopen.c");
+    std::fs::write(&c_aud, aud_src).unwrap();
+    let aud_so = d.join("libaud_reopen.so");
+    let st = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"])
+        .arg(&c_aud)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(&aud_so)
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "cc aud_reopen failed: {st:?}");
+
+    let prog_src = r#"
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+extern int base_helper(void);
+int main(void) {
+    if (base_helper() != 7) return 2;
+    void *h = dlopen("./libouter.so", RTLD_NOW);
+    if (!h) { fprintf(stderr, "outer failed: %s\n", dlerror()); return 3; }
+    int (*of)(void) = (int (*)(void))dlsym(h, "outer_fn");
+    if (!of || of() != 42) return 4;
+    Dl_info info;
+    if (dladdr((void *)of, &info) == 0 || !info.dli_fname || !strstr(info.dli_fname, "libouter.so")) return 5;
+    if (dlclose(h) != 0) return 6;
+
+    void *hf = dlopen("./libouter_fail.so", RTLD_NOW);
+    if (hf != NULL) return 7;
+    // Verify the nested library loaded during the failed outer dlopen is still live & intact.
+    void *hs = dlopen("./libnested_survive.so", RTLD_NOLOAD);
+    if (!hs) return 8;
+    int (*sf)(void) = (int (*)(void))dlsym(hs, "nested_survive_fn");
+    if (!sf || sf() != 55) return 9;
+    if (dladdr((void *)sf, &info) == 0 || !info.dli_fname || !strstr(info.dli_fname, "libnested_survive.so")) return 10;
+    if (dlclose(hs) != 0) return 11;
+    printf("prog:reenter:ok\n");
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(&tc, &d, "prog_reopen", prog_src, &["-Wl,--no-as-needed", &lflag, "-lbase_h"]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_reopen.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "reentrant objsearch/objopen: {o:?}");
+    let out = stdout_str(&o);
+    for needle in [
+        "search:dlsym:ok\n",
+        "search:dlopen:ok\n",
+        "open:dlsym:ok\n",
+        "open:self_refused:ok\n",
+        "open:dlopen:ok\n",
+        "fail_open:nested:ok\n",
+        "survive:intact:ok\n",
+        "prog:reenter:ok\n",
+    ] {
+        assert!(out.contains(needle), "missing {needle:?} in:\n{out}");
+    }
+}
+
+/// s27_2_c_0: because `STATE` is released around `la_objopen`, an auditor acquiring a libc lock
+/// (`flockfile(stdout)`) inside `la_objopen` while another thread holds that lock and enters
+/// `lazy::resolve` does not suffer an AB-BA deadlock.
+#[test]
+fn ld_audit_no_abba_deadlock_between_objopen_and_lazy_bind() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-abba");
+    let d = s.to_path_buf();
+    let lflag = format!("-L{}", d.display());
+
+    cc_nostdlib(&d, "libpeer_lazy.so", "int peer_lazy_fn(void) { return 88; }\n", &["-fPIC", "-shared", "-Wl,-soname,libpeer_lazy.so"]);
+    cc_nostdlib(&d, "libabba_plug.so", "int abba_plug_fn(void) { return 12; }\n", &["-fPIC", "-shared", "-Wl,-soname,libabba_plug.so"]);
+
+    let aud_src = format!(
+        r#"#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+{AUDIT_RT}
+static int hooked = 0;
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)lmid;
+    *cookie = 1;
+    const char *nm = map && map->l_name ? map->l_name : "";
+    if (ends_with(nm, "libabba_plug.so") && !hooked) {{
+        hooked = 1;
+        const char *fd_s = getenv("ABBA_SIGNAL_FD");
+        if (fd_s) {{
+            int wfd = atoi(fd_s);
+            char b = 'X';
+            (void)write(wfd, &b, 1);
+            flockfile(stdout);
+            funlockfile(stdout);
+            put_line("abba:objopen:unlocked");
+        }}
+    }}
+    return 0;
+}}
+"#
+    );
+    let c_aud = d.join("aud_abba.c");
+    std::fs::write(&c_aud, aud_src).unwrap();
+    let aud_so = d.join("libaud_abba.so");
+    let st = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"])
+        .arg(&c_aud)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(&aud_so)
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "cc aud_abba failed: {st:?}");
+
+    let prog_src = r#"
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+extern int peer_lazy_fn(void);
+static int p_locked[2];
+static int p_in_open[2];
+static int lazy_res = 0;
+
+static void *worker(void *arg) {
+    (void)arg;
+    flockfile(stdout);
+    char b = 'L';
+    (void)write(p_locked[1], &b, 1);
+    // Wait until main thread has entered la_objopen and is blocking on stdout's lock.
+    (void)read(p_in_open[0], &b, 1);
+    // Resolve a lazy PLT entry (acquiring STATE) while holding stdout's lock.
+    lazy_res = peer_lazy_fn();
+    funlockfile(stdout);
+    return NULL;
+}
+
+int main(void) {
+    if (pipe(p_locked) != 0 || pipe(p_in_open) != 0) return 2;
+    char fd_buf[32];
+    snprintf(fd_buf, sizeof(fd_buf), "%d", p_in_open[1]);
+    setenv("ABBA_SIGNAL_FD", fd_buf, 1);
+    pthread_t th;
+    if (pthread_create(&th, NULL, worker, NULL) != 0) return 3;
+    char b = 0;
+    if (read(p_locked[0], &b, 1) != 1) return 4;
+    void *h = dlopen("./libabba_plug.so", RTLD_NOW);
+    if (!h) return 5;
+    if (pthread_join(th, NULL) != 0) return 6;
+    if (lazy_res != 88) return 7;
+    dlclose(h);
+    puts("abba:done");
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(
+        &tc,
+        &d,
+        "prog_abba",
+        prog_src,
+        &["-Wl,-z,lazy", "-Wl,--no-as-needed", &lflag, "-lpeer_lazy"],
+    );
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_abba.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "abba deadlock check failed: {o:?}");
+    let out = stdout_str(&o);
+    assert!(out.contains("abba:objopen:unlocked\n") && out.contains("abba:done\n"), "{out}");
+}
+
+/// s27_2_c_0: `la_symbind64` redirection of Pass 1 relocations inside a `DF_TEXTREL` `dlopen`ed DSO
+/// reopens read-execute text segments without SIGSEGV, writes redirected targets, and reports
+/// relocation overflow cleanly when a 32-bit `R_X86_64_PC32` redirect exceeds `i32` range.
+#[test]
+fn ld_audit_dlopen_textrel_redirect_and_pc32_overflow() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-textrel");
+    let d = s.to_path_buf();
+
+    // 1. 8-byte R_X86_64_64 relocation inside read-execute `.text` (`DF_TEXTREL`).
+    let tr64_src = r#"
+int tr_target_64(void) { return 19; }
+__asm__(".text\n.globl tr_word_64\n.type tr_word_64,@object\ntr_word_64: .quad tr_target_64\n.size tr_word_64, 8\n");
+extern int (*tr_word_64)(void);
+int call_tr_64(void) { return tr_word_64(); }
+"#;
+    cc_nostdlib(&d, "libtr64.so", tr64_src, &["-fPIC", "-shared", "-Wl,-z,notext", "-Wl,-soname,libtr64.so"]);
+
+    // 2. 4-byte R_X86_64_PC32 relocation inside read-execute `.text` (`DF_TEXTREL`):
+    //    link as `.quad tr_pc32_sym` then retag that single Elf64_Rela entry's r_type from
+    //    R_X86_64_64 (1) to R_X86_64_PC32 (2) so GNU ld accepts the shared object.
+    let tr32_src = r#"
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".globl tr_pc32_sym\n"
+    ".type tr_pc32_sym,@function\n"
+    ".Ltr_pc32_local:\n"
+    "tr_pc32_sym:\n"
+    "  movl $23, %eax\n"
+    "  ret\n"
+    ".p2align 4\n"
+    ".globl tr_pc32_slot\n"
+    ".type tr_pc32_slot,@object\n"
+    ".Ltr_pc32_slot:\n"
+    "tr_pc32_slot:\n"
+    "  .quad tr_pc32_sym\n"
+    ".size tr_pc32_slot, 8\n"
+    ".globl read_pc32_disp\n"
+    ".type read_pc32_disp,@function\n"
+    "read_pc32_disp:\n"
+    "  movl .Ltr_pc32_slot(%rip), %eax\n"
+    "  ret\n"
+    ".globl pc32_delta_base\n"
+    ".type pc32_delta_base,@function\n"
+    "pc32_delta_base:\n"
+    "  leaq .Ltr_pc32_local(%rip), %rax\n"
+    "  leaq .Ltr_pc32_slot(%rip), %rdx\n"
+    "  subq %rdx, %rax\n"
+    "  ret\n"
+);
+"#;
+    let tr32_path = cc_nostdlib(&d, "libtr32.so", tr32_src, &["-fPIC", "-shared", "-Wl,-z,notext", "-Wl,-soname,libtr32.so"]);
+    {
+        let mut raw = std::fs::read(&tr32_path).unwrap();
+        let elf = niji_ld::elf::Elf::parse::<Native>(&raw).unwrap();
+        let dynm = elf.dynamic().unwrap().unwrap();
+        let rela_vaddr = dynm.get(niji_ld::elf::dt::RELA).unwrap();
+        let rela_sz = dynm.get(niji_ld::elf::dt::RELASZ).unwrap();
+        // Convert RELA vaddr to file offset via its containing PT_LOAD.
+        let load = elf
+            .program_headers()
+            .find(|p| p.p_type == niji_ld::elf::pt::LOAD && p.vaddr <= rela_vaddr && rela_vaddr < p.vaddr + p.filesz)
+            .unwrap();
+        let rela_off = (load.offset + (rela_vaddr - load.vaddr)) as usize;
+        let sym_obj = niji_ld::symbols::Object::new(dynm).unwrap();
+        let slot_req = niji_ld::symbols::Request::new(b"tr_pc32_slot", niji_ld::symbols::Want::Default);
+        let slot_vaddr = sym_obj.lookup(&slot_req).unwrap().unwrap().st.value;
+        let mut patched = 0usize;
+        for off in (rela_off..rela_off + rela_sz as usize).step_by(24) {
+            let r_offset = u64::from_le_bytes(raw[off..off + 8].try_into().unwrap());
+            let r_info = u64::from_le_bytes(raw[off + 8..off + 16].try_into().unwrap());
+            if r_offset == slot_vaddr && (r_info & 0xffff_ffff) == 1 {
+                let new_info = (r_info & !0xffff_ffff) | 2; // R_X86_64_PC32
+                raw[off + 8..off + 16].copy_from_slice(&new_info.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "expected exactly one R_X86_64_64 entry at tr_pc32_slot");
+        std::fs::write(&tr32_path, &raw).unwrap();
+    }
+
+    let aud_src = format!(
+        r#"#include <stdlib.h>
+{AUDIT_RT}
+static int alt_tr_64(void) {{ return 91; }}
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)map; (void)lmid;
+    *cookie = 1;
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)refcook; (void)defcook; (void)flags;
+    if (seq(symname, "tr_target_64")) {{
+        return (unsigned long)&alt_tr_64;
+    }}
+    if (seq(symname, "tr_pc32_sym")) {{
+        const char *mode = getenv("TR32_MODE");
+        if (mode && seq(mode, "overflow")) {{
+            return sym->st_value + 0x100000000UL;
+        }}
+        return sym->st_value + 32UL;
+    }}
+    return sym->st_value;
+}}
+"#
+    );
+    let c_aud = d.join("aud_tr.c");
+    std::fs::write(&c_aud, aud_src).unwrap();
+    let aud_so = d.join("libaud_tr.so");
+    let st = Command::new("cc")
+        .args(["-O1", "-fno-stack-protector", "-fcf-protection=none", "-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"])
+        .arg(&c_aud)
+        .arg(&tc.libc)
+        .args(["-lgcc", "-o"])
+        .arg(&aud_so)
+        .output()
+        .unwrap();
+    assert!(st.status.success(), "cc aud_tr failed: {st:?}");
+
+    let prog_src = r#"
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+int main(void) {
+    // 1. 8-byte text relocation redirect (must not SIGSEGV on read-execute .text).
+    void *h64 = dlopen("./libtr64.so", RTLD_NOW);
+    if (!h64) { fprintf(stderr, "tr64 fail: %s\n", dlerror()); return 2; }
+    int (*c64)(void) = (int (*)(void))dlsym(h64, "call_tr_64");
+    if (!c64 || c64() != 91) return 3;
+    dlclose(h64);
+
+    // 2. 4-byte R_X86_64_PC32 in-range redirect (+32 bytes).
+    setenv("TR32_MODE", "inrange", 1);
+    void *h32 = dlopen("./libtr32.so", RTLD_NOW);
+    if (!h32) { fprintf(stderr, "tr32 inrange fail: %s\n", dlerror()); return 4; }
+    int (*rd)(void) = (int (*)(void))dlsym(h32, "read_pc32_disp");
+    long (*db)(void) = (long (*)(void))dlsym(h32, "pc32_delta_base");
+    if (!rd || !db || (long)rd() != db() + 32) return 5;
+    dlclose(h32);
+
+    // 3. 4-byte R_X86_64_PC32 >2 GiB overflow redirect must fail dlopen with overflow text.
+    setenv("TR32_MODE", "overflow", 1);
+    void *hov = dlopen("./libtr32.so", RTLD_NOW);
+    if (hov != NULL) return 6;
+    const char *err = dlerror();
+    if (!err || !strstr(err, "does not fit its field")) {
+        fprintf(stderr, "unexpected overflow err: %s\n", err ? err : "(null)");
+        return 7;
+    }
+    puts("textrel:all:ok");
+    return 0;
+}
+"#;
+    let prog = cc_libc_prog(&tc, &d, "prog_tr", prog_src, &[]);
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_tr.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "textrel audit: {o:?}");
+    assert_eq!(stdout_str(&o), "textrel:all:ok\n");
+}
+
+/// s27_2_c_0: `la_symbind64` receives full untruncated symbol names well over 128 and 256 bytes
+/// across eager `dlopen`, lazy PLT binding, Pass 2 IFUNC resolution, and `dlsym`.
+#[test]
+fn ld_audit_long_symbol_names_not_truncated() {
+    let Some(tc) = toolchain(true) else { return };
+    let s = Scratch::dir_in(&target(), "ld-audit-longsym");
+    let d = s.to_path_buf();
+    let lflag = format!("-L{}", d.display());
+
+    let pfx140 = "long_mangled_prefix_".repeat(7); // 140 bytes (past the old 128-byte cap)
+    let pfx260 = "very_long_mangled_name_segment_".repeat(9); // 279 bytes (past audit.rs's 256-byte stack copy)
+    let sym_eager = format!("{pfx140}eager_target_suffix_end");
+    let sym_lazy = format!("{pfx140}lazy_target_suffix_end");
+    let sym_ifunc = format!("{pfx140}ifunc_target_suffix_end");
+    let sym_huge = format!("{pfx260}huge_dso_target_suffix_end");
+
+    let def_src = format!(
+        r#"
+int {sym_eager}(void) {{ return 1; }}
+int {sym_lazy}(void) {{ return 2; }}
+static int ifunc_real(void) {{ return 3; }}
+static void *ifunc_pick(void) {{ return (void *)ifunc_real; }}
+int {sym_ifunc}(void) __attribute__((ifunc("ifunc_pick")));
+int {sym_huge}(void) {{ return 4; }}
+"#
+    );
+    cc_nostdlib(&d, "liblongdef.so", &def_src, &["-fPIC", "-shared", "-Wl,-soname,liblongdef.so"]);
+
+    // Plugin loaded via dlopen(RTLD_NOW) referencing eager, IFUNC, and >260-byte symbols.
+    let plug_src = format!(
+        r#"
+extern int {sym_eager}(void);
+extern int {sym_ifunc}(void);
+extern int {sym_huge}(void);
+int (*eager_p)(void) = {sym_eager};
+int (*ifunc_p)(void) = {sym_ifunc};
+int (*huge_p)(void) = {sym_huge};
+int run_plug(void) {{ return eager_p() * 10000 + ifunc_p() * 100 + huge_p(); }}
+"#
+    );
+    cc_nostdlib(
+        &d,
+        "liblongplug.so",
+        &plug_src,
+        &["-fPIC", "-shared", "-Wl,-z,now", "-Wl,-soname,liblongplug.so", "-Wl,--no-as-needed", &lflag, "-llongdef"],
+    );
+
+    let aud_src = format!(
+        r#"{AUDIT_RT}
+static int alt_eager(void) {{ return 11; }}
+static int alt_lazy(void) {{ return 22; }}
+static int alt_ifunc(void) {{ return 33; }}
+static int alt_huge(void) {{ return 44; }}
+unsigned int la_version(unsigned int v) {{ return v; }}
+unsigned int la_objopen(struct link_map_t *map, long lmid, unsigned long *cookie) {{
+    (void)map; (void)lmid;
+    *cookie = 1;
+    return LA_FLG_BINDTO | LA_FLG_BINDFROM;
+}}
+unsigned long la_symbind64(Elf64_Sym_t *sym, unsigned int ndx, unsigned long *refcook,
+                           unsigned long *defcook, unsigned int *flags, const char *symname) {{
+    (void)ndx; (void)refcook; (void)defcook; (void)flags;
+    if (seq(symname, "{sym_eager}")) return (unsigned long)&alt_eager;
+    if (seq(symname, "{sym_lazy}")) return (unsigned long)&alt_lazy;
+    if (seq(symname, "{sym_ifunc}")) return (unsigned long)&alt_ifunc;
+    if (seq(symname, "{sym_huge}")) return (unsigned long)&alt_huge;
+    return sym->st_value;
+}}
+"#
+    );
+    cc_nostdlib(&d, "libaud_long.so", &aud_src, &["-fPIC", "-shared"]);
+
+    let prog_src = format!(
+        r#"
+#include <dlfcn.h>
+#include <stdio.h>
+extern int {sym_lazy}(void);
+int main(void) {{
+    int lv = {sym_lazy}();
+    void *h = dlopen("./liblongplug.so", RTLD_NOW);
+    if (!h) {{ fprintf(stderr, "dlopen failed: %s\n", dlerror()); return 2; }}
+    int (*rp)(void) = (int (*)(void))dlsym(h, "run_plug");
+    if (!rp) return 3;
+    int pv = rp();
+    int (*ds)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "{sym_huge}");
+    int dv = ds ? ds() : -1;
+    dlclose(h);
+    printf("lazy=%d plug=%d dlsym=%d\n", lv, pv, dv);
+    return (lv == 22 && pv == 113344 && dv == 44) ? 0 : 4;
+}}
+"#
+    );
+    let prog = cc_libc_prog(
+        &tc,
+        &d,
+        "prog_long",
+        &prog_src,
+        &["-Wl,-z,lazy", "-Wl,--no-as-needed", &lflag, "-llongdef"],
+    );
+    let lp = format!("{}:{}", d.display(), tc.niji.display());
+    let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_long.so")], &[]);
+    assert_eq!(o.status.code(), Some(0), "long symbols: {o:?}");
+    assert_eq!(stdout_str(&o), "lazy=22 plug=113344 dlsym=44\n");
+}

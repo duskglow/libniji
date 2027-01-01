@@ -224,11 +224,11 @@ impl Unique {
         }
     }
 
-    /// Invalidate entries recorded under `tag` or defined by objects in `base..k`.
-    pub(super) fn purge_tag(&mut self, tag: u64, base: usize, k: usize) {
+    /// Invalidate entries recorded under `tag` or defined by any object in `objs`.
+    pub(super) fn purge_tag_set(&mut self, tag: u64, objs: &[usize]) {
         let mut removed = false;
         for e in self.entries.items_mut() {
-            if e.alive && ((tag != 0 && e.pending_tag == tag) || (base..k).contains(&e.found.obj)) {
+            if e.alive && ((tag != 0 && e.pending_tag == tag) || objs.contains(&e.found.obj)) {
                 e.alive = false;
                 removed = true;
             }
@@ -486,18 +486,30 @@ pub(super) struct Uniq<'a> {
     pub(super) tag: u64,
 }
 
-/// The bindings one `dlopen`'s relocations made: per new object (index - `base`), a row of
-/// `width` words with a bit per object it bound to (`CAP` bits while the set ends within [`CAP`]).
+/// The bindings one `dlopen`'s relocations made: per new object, a row of `width` words with a bit
+/// per object it bound to (`CAP` bits while the set ends within [`CAP`]).
 pub(super) struct Binds {
     pub(super) base: usize,
+    pub(super) count: usize,
+    pub(super) contiguous: bool,
+    pub(super) objs: Table<usize, 0>,
     pub(super) width: usize,
     pub(super) bits: Table<u64, { INLINE * CAP / 64 }>,
 }
 
 impl Binds {
+    fn row(&self, by: usize) -> Option<usize> {
+        if self.contiguous {
+            let r = by.checked_sub(self.base)?;
+            (r < self.count).then_some(r)
+        } else {
+            self.objs.iter().position(|&x| x == by)
+        }
+    }
+
     /// Word `obj / 64` of row `by`.
     pub(super) fn word(&self, by: usize, obj: usize) -> Option<usize> {
-        let row = by.checked_sub(self.base)?;
+        let row = self.row(by)?;
         let w = obj.checked_div(64).filter(|&w| w < self.width)?;
         row.checked_mul(self.width)?.checked_add(w)
     }
@@ -590,7 +602,7 @@ mod tests {
         assert_eq!(owners.len(), 120);
         assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), Some(sym_found(20, 10)));
 
-        u.purge_tag(9, 21, 22);
+        u.purge_tag_set(9, &[21]);
         assert_eq!(u.find_where(b"_ZN4pend7sym150E", b"", 9, |_, _| true), None);
         assert_eq!(u.find_where(b"_ZN4pend7sym10E", b"", 0, |_, _| true), Some(sym_found(20, 10)));
 

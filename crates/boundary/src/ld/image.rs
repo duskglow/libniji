@@ -943,6 +943,7 @@ impl niji_ld::reloc::Image for ProcImage {
         def_sym: &niji_ld::elf::Sym,
         sym_name: &[u8],
         val: u64,
+        _rela: &niji_ld::elf::Rela,
     ) -> u64 {
         super::audit::symbind(ref_obj, def_obj, def_sym_idx, def_sym, sym_name, val, 0)
     }

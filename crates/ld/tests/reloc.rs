@@ -2188,3 +2188,106 @@ void _start(void) {
         );
     }
 }
+
+/// s27_2_c_0: `reloc::set_text_writable` and `reloc::apply_patch` reopen `DF_TEXTREL` segments
+/// without W+X, apply 8-byte and 4-byte (`R_X86_64_PC32`, `R_X86_64_32`, `R_X86_64_32S`)
+/// redirected bindings, and reject 32-bit relocation overflow with `RelocError::Overflow`.
+#[test]
+fn reloc_apply_patch_textrel_and_32bit_overflow() {
+    if !cc_ok() {
+        return;
+    }
+    let s = dir("apply-patch");
+    let d = s.to_path_buf();
+    let t = build(&d, "libt_patch.so", LIBT, &["-fPIC", "-shared", "-Wl,-z,notext"]);
+    let bytes = std::fs::read(&t).unwrap();
+    let elf = Elf::parse::<Native>(&bytes).unwrap();
+    let dynm = elf.dynamic().unwrap().unwrap();
+    let bias: u64 = 0x5555_0000_0000;
+    let obj = Obj::new(dynm, bias, b"libt_patch.so", None);
+    assert!(reloc::has_textrel(&obj), "libt_patch.so must carry DT_TEXTREL/DF_TEXTREL");
+
+    struct PatchImg {
+        prots: Vec<(u64, u64, i32)>,
+        stores: Vec<(u64, Vec<u8>)>,
+    }
+    impl Image for PatchImg {
+        fn store(&mut self, at: u64, bytes: &[u8]) {
+            self.stores.push((at, bytes.to_vec()));
+        }
+        fn load(&mut self, _at: u64, out: &mut [u8]) {
+            out.fill(0);
+        }
+        fn copy(&mut self, _to: u64, _from: u64, _len: u64) {}
+        fn call(&mut self, _resolver: u64) -> u64 {
+            0
+        }
+        fn protect(&mut self, at: u64, len: u64, prot: i32) -> Result<(), ()> {
+            assert_ne!(prot & (PROT_WRITE | PROT_EXEC), PROT_WRITE | PROT_EXEC, "never W+X during textrel patch");
+            self.prots.push((at, len, prot));
+            Ok(())
+        }
+    }
+
+    let mut img = PatchImg { prots: Vec::new(), stores: Vec::new() };
+    reloc::set_text_writable(&obj, &mut img, 4096, true).unwrap();
+    assert!(!img.prots.is_empty(), "open must mprotect read-only segments");
+    assert!(img.prots.iter().all(|&(_, _, p)| p & PROT_WRITE != 0 && p & PROT_EXEC == 0));
+
+    let rela = obj
+        .dynm
+        .rela::<Native>()
+        .unwrap()
+        .unwrap()
+        .find(|r| r.kind == RelocKind::Abs64)
+        .expect("libt_patch.so has an Abs64 text relocation");
+
+    // 8-byte Abs64 patch writes full 64-bit value.
+    reloc::apply_patch::<Native, _>(&obj, &rela, 0x7fff_1234_5678, &mut img).unwrap();
+    assert_eq!(img.stores.last().unwrap().1, 0x7fff_1234_5678u64.wrapping_add(rela.addend as u64).to_le_bytes());
+
+    // 4-byte R_X86_64_PC32: in-range redirect succeeds; >2 GiB redirect returns RelocError::Overflow.
+    let pc32 = niji_ld::elf::Rela {
+        offset: rela.offset,
+        sym: rela.sym,
+        r_type: 2,
+        kind: RelocKind::TextRel { width: 4, pc_relative: true, signed: true },
+        addend: 0,
+    };
+    let p_addr = bias.wrapping_add(pc32.offset);
+    reloc::apply_patch::<Native, _>(&obj, &pc32, p_addr.wrapping_add(0x40), &mut img).unwrap();
+    assert_eq!(img.stores.last().unwrap().1, 0x40i32.to_le_bytes());
+    assert_eq!(
+        reloc::apply_patch::<Native, _>(&obj, &pc32, p_addr.wrapping_add(0x1_0000_0000), &mut img),
+        Err(RelocError::Overflow(pc32.offset))
+    );
+
+    // 4-byte R_X86_64_32 (unsigned) and R_X86_64_32S (signed) detect overflow instead of truncating.
+    let r32 = niji_ld::elf::Rela {
+        offset: rela.offset,
+        sym: rela.sym,
+        r_type: 10,
+        kind: RelocKind::TextRel { width: 4, pc_relative: false, signed: false },
+        addend: 0,
+    };
+    reloc::apply_patch::<Native, _>(&obj, &r32, 0x8000_0010, &mut img).unwrap();
+    assert_eq!(
+        reloc::apply_patch::<Native, _>(&obj, &r32, 0x1_0000_0010, &mut img),
+        Err(RelocError::Overflow(r32.offset))
+    );
+    let r32s = niji_ld::elf::Rela {
+        offset: rela.offset,
+        sym: rela.sym,
+        r_type: 11,
+        kind: RelocKind::TextRel { width: 4, pc_relative: false, signed: true },
+        addend: 0,
+    };
+    assert_eq!(
+        reloc::apply_patch::<Native, _>(&obj, &r32s, 0x8000_0010, &mut img),
+        Err(RelocError::Overflow(r32s.offset))
+    );
+
+    let before_close = img.prots.len();
+    reloc::set_text_writable(&obj, &mut img, 4096, false).unwrap();
+    assert!(img.prots[before_close..].iter().all(|&(_, _, p)| p & PROT_WRITE == 0));
+}

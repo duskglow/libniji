@@ -756,14 +756,13 @@ pub(super) fn room_wait() {
     }
 }
 
-/// Record, for each new object `base..k`, the objects its relocations bound to that its own
+/// Record, for each new object in `objs`, the objects its relocations bound to that its own
 /// dependencies do not list (a start-time object never unloads: left out). When the arena cannot
 /// grow (no memory) the definer becomes `nodelete` instead (it then stays, never unmapped under its
 /// user), so this never fails the call.
-/// Objects past `k` up to `end` are loaded ones above a set that went below the top.
-pub(super) fn record_binds(l: &Loader, base: usize, k: usize, end: usize, b: &Binds) {
+pub(super) fn record_binds(l: &Loader, objs: &[usize], end: usize, b: &Binds) {
     let n_start = l.n_start.get();
-    for i in base..k {
+    for &i in objs {
         let wanted = |l: &Loader, j: usize| b.has(i, j) && !l.deps_of(i).contains(&ix32(j));
         // Room for the whole list first: one list is one span. Without it the list holds what the
         // rest of its generation takes.

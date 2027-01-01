@@ -47,30 +47,28 @@ struct LazyAudit {
     def_obj: usize,
     def_sym_idx: u32,
     def_sym: niji_ld::elf::Sym,
-    name_len: u8,
-    name_buf: [u8; 128],
+    sym_name: &'static [u8],
 }
 
 impl LazyAudit {
-    #[cold]
-    #[inline(never)]
-    fn capture(ref_obj: usize, def_obj: usize, def_sym_idx: u32, def_sym: niji_ld::elf::Sym, name: &[u8]) -> Self {
-        let mut name_buf = [0u8; 128];
-        let n = name.len().min(name_buf.len());
-        if let (Some(dst), Some(src)) = (name_buf.get_mut(..n), name.get(..n)) {
-            dst.copy_from_slice(src);
-        }
-        Self { ref_obj, def_obj, def_sym_idx, def_sym, name_len: u8::try_from(n).unwrap_or(0), name_buf }
+    #[inline]
+    fn capture(
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: niji_ld::elf::Sym,
+        sym_name: &'static [u8],
+    ) -> Self {
+        Self { ref_obj, def_obj, def_sym_idx, def_sym, sym_name }
     }
 
     fn apply(&self, addr: usize) -> usize {
-        let name = self.name_buf.get(..usize::from(self.name_len)).unwrap_or(&[]);
         let v = crate::ld::audit::symbind(
             self.ref_obj,
             self.def_obj,
             self.def_sym_idx,
             &self.def_sym,
-            name,
+            self.sym_name,
             u64::try_from(addr).unwrap_or(0),
             0,
         );
@@ -179,8 +177,8 @@ fn lookup_in_order(
 /// fall back to `bind_in_state` (invalid entry, undefined symbol, `STB_GNU_UNIQUE`, `STT_TLS`, or
 /// a protected canonical PLT definition).
 fn bind_in_slice(
-    objs: &[reloc::Obj<'_>],
-    syms: &[symbols::Object<'_>],
+    objs: &[reloc::Obj<'static>],
+    syms: &[symbols::Object<'static>],
     order: Option<&[usize]>,
     i: usize,
     index: usize,
@@ -266,7 +264,7 @@ fn resolve_in_order(
     l: &Loader,
     i: usize,
     st: &niji_ld::elf::Sym,
-    name: &[u8],
+    name: &'static [u8],
     want: Want<'_>,
     order: &[usize],
 ) -> (Bound, Option<LazyAudit>) {
