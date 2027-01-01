@@ -26,7 +26,6 @@ use niji_legacy::nss_files::Key;
 use niji_legacy::resolv_compat::{self as resolv, Resolver, State, STATE_SIZE};
 use niji::names::dns::conf::{self, Config as RConf, Server as RServer};
 use niji::names::dns::{client, msg as dmsg, name, text};
-use spectest::clause;
 
 #[path = "support/dns_server.rs"]
 mod dns_server;
@@ -459,7 +458,23 @@ fn s16_1_c_6() {
     // Compared with the reference line by line: digits_dots_products.rs.
 }
 
-clause!(s16_1_g_3, "16.1", "Guarantees", r##"`nscd`, if running and enabled, answers from its cache over a Unix socket first."##);
+#[test]
+fn s16_1_g_3() {
+    // Spec §16.1 (D-16.5): libniji never contacts nscd (replaced by the library's own
+    // name-service cache, D-16.10). `nscd` is not a built-in service and file updates are
+    // visible directly without an external daemon cache.
+    assert_eq!(Service::from_name(b"nscd"), Service::Module);
+    let fx = Fx::new("no_nscd");
+    niji_boundary::heap::KernelPages::with(|pages| {
+        let c = fx.ctx(pages, "hosts: nscd files\npasswd: nscd files\n");
+        assert_eq!(host(netdb::host_by_name(&c, b"alpha", Family::V4)), Ok("alpha [alpha.example.org,a1] 192.0.2.1".into()));
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Ok(1000));
+        std::fs::write(fx.dir.join("hosts"), "192.0.2.99 alpha\n").unwrap();
+        std::fs::write(fx.dir.join("passwd"), "alice:x:2000:2000::/srv/alice:/bin/sh\n").unwrap();
+        assert_eq!(host(netdb::host_by_name(&c, b"alpha", Family::V4)), Ok("alpha [] 192.0.2.99".into()));
+        assert_eq!(niji_legacy::nss::passwd(&c, Key::Name(b"alice"), |p| p.uid), Ok(2000));
+    });
+}
 
 // ------------------------------------------------------------------------------ §16.2
 

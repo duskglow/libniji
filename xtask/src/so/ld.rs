@@ -167,7 +167,7 @@ pub(super) const LDSO_COLD_BSS: u64 = 4096;
 /// The interpreter's cold tables placed first in `.lbss`, on the page `.bss`'s last words
 /// share, which every start writes: `ld::dlopen::NODES`, the first 16 entries of the thread-local
 /// module table (written at the start for each object with a `PT_TLS` segment; the C library has
-/// none) and then the link-map nodes (176 bytes each), whose first entries the start fills for the
+/// none) and then the link-map nodes (184 bytes each), whose first entries the start fills for the
 /// debugger rendezvous (program, each start-time object, `ld.so`). After them, at their own pages:
 /// the rest of the module table (`ld::THREAD_MODS`) and `ld::readers::TABLE`. Measured on the
 /// Skylake-SP host (fast profile, ASLR off, exact fault counts): with `THREAD_MODS` first, the nodes
@@ -571,7 +571,8 @@ pub(super) fn ldso_trace(root: &Path, cc: &str, release: &Path, tdir: &Path, lis
 /// `_r_debug` and `_dl_debug_state`: the debugger rendezvous.
 /// `_dl_get_tls_static_info`: the static TLS size and alignment, which sanitizer runtimes look up by
 /// name.
-pub(super) const LD_EXPORTS: &[&str] = &["__tls_get_addr", "__libc_stack_end", "__rseq_offset", "__rseq_size", "__rseq_flags", "_r_debug", "_dl_debug_state", "_dl_get_tls_static_info"];
+/// `_dl_mcount`: dynamic linker call-arc profiling hook.
+pub(super) const LD_EXPORTS: &[&str] = &["__tls_get_addr", "__libc_stack_end", "__rseq_offset", "__rseq_size", "__rseq_flags", "_r_debug", "_dl_debug_state", "_dl_get_tls_static_info", "_dl_mcount"];
 
 /// The interpreter's version script: one node per version of [`LD_EXPORTS`], everything else local.
 pub(super) fn ld_version_script(root: &Path, soname: &str) -> Result<String, String> {

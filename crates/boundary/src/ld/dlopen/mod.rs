@@ -138,6 +138,9 @@ struct Node {
     l_next: AtomicUsize,
     /// `l_prev`.
     l_prev: AtomicUsize,
+    /// TLS module ID (0: none), at `DEBUG_LM_MODID` (40) for `libthread_db.so.1`.
+    tls_modid: AtomicU32,
+    _modid_pad: u32,
     /// The file's identity (start-time program: `u64::MAX`).
     dev: Cell<u64>,
     ino: Cell<u64>,
@@ -386,8 +389,10 @@ pub(super) fn thread_mods_head() -> &'static [[AtomicU64; 5]; MODS_HEAD] {
     &NODES.mods
 }
 
-// A node is 176 bytes, as before the tables grew: generation 0 is the same bytes.
-const _: () = assert!(size_of::<Node>() == 176);
+const _: () = {
+    assert!(size_of::<Node>() == 184);
+    assert!(core::mem::offset_of!(Node, tls_modid) == niji_rt::thread::DEBUG_LM_MODID);
+};
 
 /// The nodes in [`NODES`] (generation 0), for [`Nodes`] and the start.
 fn gen0_nodes() -> &'static [Node; CAP] {
@@ -436,7 +441,7 @@ impl Nodes {
         // UNSAFE(slice): one node of a mapped generation.
         #[allow(unsafe_code)]
         // SAFETY: `at` is node `i` of a generation `reserve` mapped (read-write, page aligned, never
-        // unmapped; a node is 176 bytes, so every one is 8-byte aligned); all-zero is a valid Node;
+        // unmapped; a node is 184 bytes, so every one is 8-byte aligned); all-zero is a valid Node;
         // every field uses interior mutability, so shared references never alias lock-free readers.
         Some(unsafe { &*core::ptr::with_exposed_provenance::<Node>(at) })
     }
@@ -477,13 +482,14 @@ pub(super) fn start_name(k: usize) -> usize {
 /// thread): its public prefix, with `l_prev` = `prev` (the previous link map's address, 0 for the
 /// program's) and no `l_next` yet ([`link_next`]). `name` is a NUL-terminated string kept for the
 /// process's lifetime. The node's address, or 0 when `k` is past the nodes ([`CAP`]).
-pub(super) fn start_node(k: usize, l_addr: usize, name: usize, l_ld: usize, prev: usize) -> usize {
+pub(super) fn start_node(k: usize, l_addr: usize, name: usize, l_ld: usize, prev: usize, tls_modid: u32) -> usize {
     let Some(node) = gen0_nodes().get(k) else { return 0 };
     node.l_addr.set(l_addr);
     node.l_name.set(name);
     node.l_ld.set(l_ld);
     node.l_prev.store(prev, Relaxed);
     node.l_next.store(0, Relaxed);
+    node.tls_modid.store(tls_modid, Release);
     core::ptr::from_ref(node).expose_provenance()
 }
 

@@ -235,6 +235,9 @@ pub const DEBUG_VERSION: u64 = 1;
 /// The dtv words before the first module slot (generation, slot count): the loader's layout
 /// (`niji_ld::tls::DTV_HEADER`; the boundary checks the two agree).
 pub const DEBUG_DTV_HEADER: u64 = 2;
+/// Byte offset of the 32-bit TLS module ID inside `ld.so`'s `link_map` / `Node` (immediately
+/// after the five-word public `struct link_map` prefix).
+pub const DEBUG_LM_MODID: usize = 40;
 
 /// The thread-list descriptor a debugger's `libthread_db.so.1` reads through its memory
 /// callbacks (spec §22.10, D-22.17): `libc` exports one, named
@@ -278,6 +281,12 @@ pub struct Debug<'a> {
     pub exited_flag: u64,
     /// [`DEBUG_DTV_HEADER`].
     pub dtv_header: u64,
+    /// Byte offset of the 32-bit TLS module ID in `ld.so`'s `link_map` ([`DEBUG_LM_MODID`]).
+    pub lm_tls_modid: usize,
+    /// The descriptor's own address: relocated identically to `list`, `live`, and `tls_image`, so
+    /// `libthread_db.so.1` recovers the load bias (`at - self_addr`) when read before `ld.so`
+    /// applies relocations (0 once relocated).
+    pub self_addr: &'a Debug<'a>,
 }
 
 /// [`DESC_EXITED`] widened to the descriptor's 64-bit word (`From` is not callable in a const fn).
@@ -288,11 +297,16 @@ const DEBUG_EXITED: u64 = {
 
 /// The number of 64-bit words in [`Debug`].
 pub const DEBUG_WORDS: usize = size_of::<Debug<'static>>() / 8;
-const _: () = assert!(size_of::<Debug<'static>>() == 17 * 8 && size_of::<&AtomicUsize>() == 8);
+const _: () = assert!(size_of::<Debug<'static>>() == 19 * 8 && size_of::<&AtomicUsize>() == 8);
 
 impl<'a> Debug<'a> {
     /// The descriptor of this build's layout over the given process-wide words.
-    pub const fn new(list: &'a AtomicUsize, live: &'a AtomicUsize, tls_image: &'a [AtomicUsize; 4]) -> Debug<'a> {
+    pub const fn new(
+        list: &'a AtomicUsize,
+        live: &'a AtomicUsize,
+        tls_image: &'a [AtomicUsize; 4],
+        self_addr: &'a Debug<'a>,
+    ) -> Debug<'a> {
         use core::mem::offset_of;
         use crate::tls::ThreadBlock;
         Debug {
@@ -313,6 +327,8 @@ impl<'a> Debug<'a> {
             desc_prio: offset_of!(Thread, sched_prio),
             exited_flag: DEBUG_EXITED,
             dtv_header: DEBUG_DTV_HEADER,
+            lm_tls_modid: DEBUG_LM_MODID,
+            self_addr,
         }
     }
 }
@@ -810,5 +826,18 @@ mod tests {
         assert!(!stack_needs_nohugepage(b"10.0"));
         assert!(stack_needs_nohugepage(b""), "unknown: old");
         assert!(stack_needs_nohugepage(b"x.y"));
+    }
+
+    // no spec clause (libniji internal __niji_thread_db layout, D-22.17): self_addr records the
+    // descriptor's own address and DEBUG_WORDS equals its 19-word size.
+    #[test]
+    fn debug_descriptor_records_its_own_address() {
+        static HEAD: AtomicUsize = AtomicUsize::new(0);
+        static LIVE: AtomicUsize = AtomicUsize::new(0);
+        static TLS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+        static DBG: Debug<'static> = Debug::new(&HEAD, &LIVE, &TLS, &DBG);
+        assert_eq!(DBG.words, 19);
+        assert_eq!(DEBUG_WORDS, 19);
+        assert!(core::ptr::eq(DBG.self_addr, &DBG));
     }
 }

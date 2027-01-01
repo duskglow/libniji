@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// Internal name for `__niji_thread_db` inside `libc.so.6`'s input so its self-pointer binds as a
+/// local `R_X86_64_RELATIVE` (`DT_RELR`) rather than a preemptible `R_X86_64_64` under
+/// `--dynamic-list-data`; [`forward_defsyms`] re-exports `__niji_thread_db` at the same address.
+pub(super) const THREAD_DB_LOCAL: &str = "__niji_thread_db_local";
+
 /// A copy of `src` in `dst` whose definitions of `names` are weak (`libc.so.6` is linked from it, so its
 /// export binding matches glibc's). `libc.a` is weakened wholesale by [`weaken_archive`] instead.
 pub(super) fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names: &BTreeSet<String>) -> Result<(), String> {
@@ -19,7 +24,10 @@ pub(super) fn weaken_names_in_archive(src: &Path, work: &Path, dst: &Path, names
     let list = work.join("weak.names");
     fs::write(&list, names.iter().map(|n| format!("{n}\n")).collect::<String>()).map_err(|e| e.to_string())?;
     for m in &members {
-        run(Command::new(&objcopy).arg(format!("--weaken-symbols={}", list.display())).arg(work.join(m)))?;
+        run(Command::new(&objcopy)
+            .arg(format!("--weaken-symbols={}", list.display()))
+            .arg(format!("--redefine-sym=__niji_thread_db={THREAD_DB_LOCAL}"))
+            .arg(work.join(m)))?;
     }
     let _ = fs::remove_file(dst);
     let mut pack = Command::new(&ar);

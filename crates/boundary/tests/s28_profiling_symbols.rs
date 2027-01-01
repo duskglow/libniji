@@ -6,13 +6,15 @@
 //! Test names keep the exported C name verbatim (`sym_<name>`) for traceability.
 #![allow(non_snake_case, clippy::as_conversions, clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing)]
 
+use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
 use std::sync::Once;
 #[path = "../../core/tests/support/scratch.rs"]
 mod scratch;
+mod products;
 use scratch::Scratch;
 
-use niji_boundary::posix::s28_profiling as pr;
-use spectest::symbol;
+use niji_boundary::posix::{s23_time as tm, s28_profiling as pr};
+use niji_kernel::uapi::{Itimerval, Timeval};
 
 // Two instrumented "functions" as gcc emits them (csys/src/machine/mcount.S fixtures): -pg
 // -mfentry calls __fentry__ before the prologue; -pg calls mcount after `push rbp; mov rbp, rsp`.
@@ -65,11 +67,143 @@ fn sym__mcount() {
     sym_mcount();
 }
 
-symbol!(sym_moncontrol, "moncontrol", "28", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym___monstartup, "__monstartup", "28", "2.2.5", r##""##);
-symbol!(sym_profil, "profil", "28", "2.2.5", r##""##);
-symbol!(sym___profile_frequency, "__profile_frequency", "28", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym_sprofil, "sprofil", "28", "2.2.5", r##""##);
+const ITIMER_PROF: core::ffi::c_int = 2;
+
+/// Pure arithmetic spin loop used to collect `ITIMER_PROF` samples for `profil`/`sprofil`.
+#[inline(never)]
+fn spin_loop(n: u64) -> u64 {
+    let mut acc = 0u64;
+    let mut i = 0u64;
+    while i < n {
+        acc = std::hint::black_box(acc.wrapping_add(i));
+        i += 1;
+    }
+    acc
+}
+
+fn prof_itimer() -> Itimerval {
+    let mut it = Itimerval::default();
+    assert_eq!(tm::getitimer(ITIMER_PROF, core::ptr::from_mut(&mut it)), 0);
+    it
+}
+
+fn sample_sum(buf: &[AtomicU16]) -> u64 {
+    buf.iter().map(|c| u64::from(c.load(Relaxed))).sum()
+}
+
+/// Caller layout matching `<sys/profil.h>`'s `struct prof`.
+#[repr(C)]
+struct ProfRegion {
+    base: usize,
+    size: usize,
+    off: usize,
+    scale: u64,
+}
+
+#[test]
+fn sym_moncontrol() {
+    // Spec §28.1: moncontrol(0) pauses profiling and moncontrol(1) resumes it; safe before monstartup.
+    if std::env::var_os(CHILD).is_some() {
+        pr::moncontrol(0);
+        pr::moncontrol(1);
+        let [_, site, caller] = pr::probe_sites();
+        let low = site.min(caller) - (1 << 20);
+        pr::monstartup(low, site.max(caller) + (1 << 20));
+        pr::probe_run(true, 2);
+        assert_eq!(arcs_into(site, caller), (1, 2));
+        pr::moncontrol(0);
+        pr::probe_run(true, 5);
+        assert_eq!(arcs_into(site, caller), (1, 2), "moncontrol(0) pauses arc recording");
+        pr::moncontrol(1);
+        pr::probe_run(true, 3);
+        assert_eq!(arcs_into(site, caller), (1, 5), "moncontrol(1) resumes arc recording");
+        pr::moncontrol(0);
+        return;
+    }
+    products::exported("moncontrol");
+    products::archived("moncontrol");
+    assert!(child_files("sym_moncontrol").is_empty());
+}
+
+#[test]
+fn sym___monstartup() {
+    // Spec §28.1: __monstartup starts profiling identically to monstartup.
+    if std::env::var_os(CHILD).is_some() {
+        let [_, site, caller] = pr::probe_sites();
+        let low = site.min(caller) - (1 << 20);
+        pr::__monstartup(low, site.max(caller) + (1 << 20));
+        pr::probe_run(true, 4);
+        assert_eq!(arcs_into(site, caller), (1, 4), "__monstartup did not record arcs");
+        pr::_mcleanup();
+        return;
+    }
+    products::exported("__monstartup");
+    products::archived("__monstartup");
+    let files = child_files("sym___monstartup");
+    assert!(files.len() == 1 && files[0].0 == "gmon.out", "files written: {:?}", files.iter().map(|f| &f.0).collect::<Vec<_>>());
+    assert!(files[0].1.starts_with(b"gmon\x01\0\0\0"), "gmon.out header");
+}
+
+#[test]
+fn sym_profil() {
+    // Spec §28.1 (s28_1_c_3): profil arms ITIMER_PROF and samples PCs into the buffer; NULL stops it.
+    if std::env::var_os(CHILD).is_some() {
+        let nbuf = 0x4000usize;
+        let buf: Vec<AtomicU16> = (0..nbuf).map(|_| AtomicU16::new(0)).collect();
+        let off = (spin_loop as fn(u64) -> u64 as usize) - 0x4000;
+        assert_eq!(pr::profil(buf.as_ptr().cast::<u16>().cast_mut(), nbuf * 2, off, 0x8000), 0);
+        assert_ne!(prof_itimer().interval.usec, 0, "profil arms ITIMER_PROF");
+        for _ in 0..400 {
+            spin_loop(2_000_000);
+            if sample_sum(&buf) > 0 {
+                break;
+            }
+        }
+        assert!(sample_sum(&buf) > 0, "profil collected no samples");
+        assert_eq!(pr::profil(core::ptr::null_mut(), 0, 0, 0), 0);
+        assert_eq!(prof_itimer(), Itimerval::default(), "profil(NULL, ...) disarms ITIMER_PROF");
+        return;
+    }
+    products::exported("profil");
+    products::archived("profil");
+    assert!(child_files("sym_profil").is_empty());
+}
+
+#[test]
+fn sym___profile_frequency() {
+    // Spec §28.1: __profile_frequency returns the profiling timer frequency in Hz.
+    products::exported("__profile_frequency");
+    products::archived("__profile_frequency");
+    assert_eq!(pr::__profile_frequency(), niji::prof::PROFILE_HZ);
+}
+
+#[test]
+fn sym_sprofil() {
+    // Spec §28.1 (s28_1_c_3): sprofil samples PCs across regions, reports tick interval, and stops on NULL.
+    if std::env::var_os(CHILD).is_some() {
+        let nbuf = 0x4000usize;
+        let buf: Vec<AtomicU16> = (0..nbuf).map(|_| AtomicU16::new(0)).collect();
+        let off = (spin_loop as fn(u64) -> u64 as usize) - 0x4000;
+        let regions = [ProfRegion { base: buf.as_ptr().addr(), size: nbuf * 2, off, scale: 0x8000 }];
+        let mut tv = Timeval::default();
+        assert_eq!(pr::sprofil(regions.as_ptr().cast::<pr::Prof>(), 1, Some(&mut tv), 0), 0);
+        assert_eq!((tv.sec, tv.usec), (0, niji::prof::TICK_USEC), "sprofil reports tick interval");
+        assert_ne!(prof_itimer().interval.usec, 0, "sprofil arms ITIMER_PROF");
+        for _ in 0..400 {
+            spin_loop(2_000_000);
+            if sample_sum(&buf) > 0 {
+                break;
+            }
+        }
+        assert!(sample_sum(&buf) > 0, "sprofil collected no samples");
+        assert_eq!(pr::sprofil(core::ptr::null(), 0, Some(&mut tv), 0), 0);
+        assert_eq!(prof_itimer(), Itimerval::default(), "sprofil(NULL, 0, ...) disarms ITIMER_PROF");
+        return;
+    }
+    products::exported("sprofil");
+    products::archived("sprofil");
+    assert!(child_files("sym_sprofil").is_empty());
+}
 
 /// Set in a child this binary re-executes (monstartup is one-shot per process).
 const CHILD: &str = "NIJI_S28_SYM_CHILD";

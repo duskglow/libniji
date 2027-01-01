@@ -1,5 +1,5 @@
-// Specified from spec §2.1–2.7 (phases 4 and 8). Pending: `sys_errlist`, `_sys_errlist`,
-// `sys_nerr` and `_sys_nerr`, compat-only data objects the products do not export yet (phase 15).
+// Specified from spec §2.1–2.7, including the versioned compat data objects `sys_errlist`,
+// `_sys_errlist`, `sys_nerr` and `_sys_nerr` in `libc.so.6`.
 // Specify a test by replacing its stub with a real #[test] fn of the SAME NAME (see crates/spectest).
 // Once a file contains specified tests, `cargo xtask stubs` stops rewriting it and only checks coverage.
 
@@ -20,7 +20,12 @@
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::indexing_slicing, clippy::as_conversions, missing_docs)]
 
+#[path = "../../core/tests/support/scratch.rs"]
+mod scratch;
+
+use std::collections::BTreeMap;
 use std::os::unix::process::ExitStatusExt;
+use std::sync::OnceLock;
 
 use core::ptr::{null, null_mut};
 
@@ -42,8 +47,6 @@ const MM_SOFT: i64 = 0x002;
 const MM_ERROR: i32 = 2;
 const MM_OK: i32 = 0;
 const MM_NOTOK: i32 = -1;
-
-use spectest::symbol;
 
 /// The probe this process was re-executed for, if any.
 fn probe() -> Option<String> {
@@ -332,10 +335,145 @@ fn sym_strerrorname_np() {
     assert_eq!(text(s::strerrorname_np(ENOENT)), "ENOENT");
     assert!(s::strerrorname_np(134).is_null() && s::strerrorname_np(-1).is_null(), "NULL for an unknown number");
 }
-symbol!(sym__sys_errlist, "_sys_errlist", "2", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym_sys_errlist, "sys_errlist", "2", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym__sys_nerr, "_sys_nerr", "2", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym_sys_nerr, "sys_nerr", "2", "2.2.5", r##"(no installed header declares it)"##);
+/// Verify a compat-only `OBJECT` symbol in `target/niji/libc.so.6`: every `(version, size)` is
+/// exported as a non-default `@version` OBJECT of that exact byte size, no default `@@` version
+/// exists, and `target/niji/libc.a` defines neither the bare name nor any versioned alias.
+fn compat_err_object(name: &str, expected: &[(&str, usize)]) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let so = root.join("target/niji/libc.so.6");
+    let archive = root.join("target/niji/libc.a");
+    assert!(so.exists() && archive.exists(), "the products are missing: run `cargo xtask so`");
+
+    let o = std::process::Command::new("readelf").args(["--dyn-syms", "-W"]).arg(&so).output().unwrap();
+    assert!(o.status.success(), "readelf failed: {}", String::from_utf8_lossy(&o.stderr));
+    let mut got: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    for line in String::from_utf8_lossy(&o.stdout).lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() >= 8 && f[6] != "UND"
+            && let Some((sym, ver)) = f[7].split_once('@')
+            && sym == name
+        {
+            assert!(!ver.starts_with('@'), "{name}: unexpected default version {f:?}");
+            let size: usize = f[2].parse().unwrap();
+            got.insert(ver.to_string(), (f[3].to_string(), size));
+        }
+    }
+    assert_eq!(got.len(), expected.len(), "{name}: versions in libc.so.6 {got:?}, want {expected:?}");
+    for &(ver, size) in expected {
+        assert_eq!(got.get(ver), Some(&("OBJECT".to_string(), size)), "{name}@{ver} in libc.so.6: {got:?}");
+    }
+
+    let nm = std::process::Command::new("nm").args(["-g", "--defined-only", "-P"]).arg(&archive).output().unwrap();
+    assert!(nm.status.success(), "nm failed: {}", String::from_utf8_lossy(&nm.stderr));
+    for line in String::from_utf8_lossy(&nm.stdout).lines() {
+        if let Some(sym) = line.split_whitespace().next() {
+            assert!(sym != name && !sym.starts_with(&format!("{name}@")), "libc.a must not define compat-only {sym}");
+        }
+    }
+}
+
+/// Compile and run a small dynamic C program on `target/niji/ld-linux-x86-64.so.2` and
+/// `target/niji/libc.so.6` verifying all four compat versions of `sys_errlist`/`_sys_errlist`
+/// and `sys_nerr`/`_sys_nerr` through `dlvsym(RTLD_DEFAULT, ...)`.
+fn verify_err_compat_runtime() {
+    static VERDICT: OnceLock<Result<(), String>> = OnceLock::new();
+    let res = VERDICT.get_or_init(|| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let niji = root.join("target/niji").canonicalize().map_err(|e| format!("target/niji: {e}"))?;
+        let dir = scratch::Scratch::dir("s02_errlist_compat");
+        let src = dir.join("check.c");
+        let bin = dir.join("check");
+        std::fs::write(
+            &src,
+            r#"#include <stddef.h>
+extern void *dlvsym(void *handle, const char *symbol, const char *version);
+extern int strcmp(const char *a, const char *b);
+static int check_pair(const char *lname, const char *nname, const char *ver, int want_n) {
+    const int *np = (const int *)dlvsym((void *)0, nname, ver);
+    const char *const *lp = (const char *const *)dlvsym((void *)0, lname, ver);
+    if (!np || !lp) return 1;
+    if (*np != want_n) return 2;
+    if (!lp[0] || strcmp(lp[0], "Success") != 0) return 3;
+    if (!lp[2] || strcmp(lp[2], "No such file or directory") != 0) return 4;
+    if (!lp[22] || strcmp(lp[22], "Invalid argument") != 0) return 5;
+    if (lp[41] != NULL || lp[58] != NULL) return 6;
+    if (want_n >= 135) {
+        if (!lp[133] || strcmp(lp[133], "Memory page has hardware error") != 0) return 7;
+        if (lp[134] != NULL) return 8;
+    }
+    return 0;
+}
+int main(void) {
+    const char *vers[4] = {"GLIBC_2.2.5", "GLIBC_2.3", "GLIBC_2.4", "GLIBC_2.12"};
+    const int counts[4] = {125, 126, 132, 135};
+    for (int i = 0; i < 4; i++) {
+        int r = check_pair("sys_errlist", "sys_nerr", vers[i], counts[i]);
+        if (r) return 10 * i + r;
+        r = check_pair("_sys_errlist", "_sys_nerr", vers[i], counts[i]);
+        if (r) return 50 + 10 * i + r;
+    }
+    return 0;
+}
+"#,
+        )
+        .map_err(|e| format!("write: {e}"))?;
+        let cc = std::process::Command::new("cc")
+            .args(["-std=c17", "-O1", "-fPIE", "-pie", "-nostdlib", "-Wl,-z,now", "-Wl,-z,relro", "-Wl,--hash-style=gnu"])
+            .arg(format!("-Wl,--dynamic-linker={}", niji.join("ld-linux-x86-64.so.2").display()))
+            .arg(format!("-Wl,-rpath,{}", niji.display()))
+            .arg(niji.join("niji-crt1.o"))
+            .arg(niji.join("niji-crti.o"))
+            .arg(&src)
+            .arg(niji.join("libc.so.6"))
+            .arg(niji.join("libc_nonshared.a"))
+            .arg("-lgcc")
+            .arg(niji.join("niji-crtn.o"))
+            .arg("-o")
+            .arg(&bin)
+            .output()
+            .map_err(|e| format!("cc: {e}"))?;
+        if !cc.status.success() {
+            return Err(format!("cc failed: {}", String::from_utf8_lossy(&cc.stderr)));
+        }
+        let run = std::process::Command::new(&bin).env("LD_LIBRARY_PATH", &niji).output().map_err(|e| format!("run: {e}"))?;
+        if !run.status.success() {
+            return Err(format!("check exited {:?}: {}", run.status, String::from_utf8_lossy(&run.stderr)));
+        }
+        Ok(())
+    });
+    assert!(res.is_ok(), "{res:?}");
+}
+
+const ERRLIST_VERSIONS: [(&str, usize); 4] = [("GLIBC_2.2.5", 1000), ("GLIBC_2.3", 1008), ("GLIBC_2.4", 1056), ("GLIBC_2.12", 1080)];
+const NERR_VERSIONS: [(&str, usize); 4] = [("GLIBC_2.2.5", 4), ("GLIBC_2.3", 4), ("GLIBC_2.4", 4), ("GLIBC_2.12", 4)];
+
+#[test]
+fn sym__sys_errlist() {
+    // Spec §2: compat-only OBJECT exported at four versions in libc.so.6 with exact table sizes.
+    compat_err_object("_sys_errlist", &ERRLIST_VERSIONS);
+    verify_err_compat_runtime();
+}
+
+#[test]
+fn sym_sys_errlist() {
+    // Spec §2: compat-only OBJECT exported at four versions in libc.so.6 with exact table sizes.
+    compat_err_object("sys_errlist", &ERRLIST_VERSIONS);
+    verify_err_compat_runtime();
+}
+
+#[test]
+fn sym__sys_nerr() {
+    // Spec §2: compat-only OBJECT exported at four versions in libc.so.6 with matching counts.
+    compat_err_object("_sys_nerr", &NERR_VERSIONS);
+    verify_err_compat_runtime();
+}
+
+#[test]
+fn sym_sys_nerr() {
+    // Spec §2: compat-only OBJECT exported at four versions in libc.so.6 with matching counts.
+    compat_err_object("sys_nerr", &NERR_VERSIONS);
+    verify_err_compat_runtime();
+}
 #[test]
 fn sym_verr() {
     // A va_list form: real C varargs through a va_list (see the file header).

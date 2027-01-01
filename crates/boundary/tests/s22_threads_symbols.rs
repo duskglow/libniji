@@ -17,7 +17,6 @@
 use niji_boundary::errno;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use niji_boundary::posix::s20_signals as sig;
-use spectest::symbol;
 
 use niji_abi::layout::{
     cnd_t, cpu_set_t, mtx_t, pthread_attr_t, pthread_barrier_t, pthread_barrierattr_t, pthread_cond_t, pthread_condattr_t, pthread_mutex_t,
@@ -1511,46 +1510,561 @@ fn sym_sem_wait() {
     exported("sem_wait");
     conformance(&["s22_cancel", "s22_more", "s22_sync"]);
 }
-symbol!(sym_td_init, "td_init", "22", "2.2.5", r##""##);
-symbol!(sym_td_log, "td_log", "22", "2.2.5", r##""##);
-symbol!(sym_td_symbol_list, "td_symbol_list", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_clear_event, "td_ta_clear_event", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_delete, "td_ta_delete", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_enable_stats, "td_ta_enable_stats", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_event_addr, "td_ta_event_addr", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_event_getmsg, "td_ta_event_getmsg", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_get_nthreads, "td_ta_get_nthreads", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_get_ph, "td_ta_get_ph", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_get_stats, "td_ta_get_stats", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_map_id2thr, "td_ta_map_id2thr", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_map_lwp2thr, "td_ta_map_lwp2thr", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_new, "td_ta_new", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_reset_stats, "td_ta_reset_stats", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_set_event, "td_ta_set_event", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_setconcurrency, "td_ta_setconcurrency", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_thr_iter, "td_ta_thr_iter", "22", "2.2.5", r##""##);
-symbol!(sym_td_ta_tsd_iter, "td_ta_tsd_iter", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_clear_event, "td_thr_clear_event", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_dbresume, "td_thr_dbresume", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_dbsuspend, "td_thr_dbsuspend", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_event_enable, "td_thr_event_enable", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_event_getmsg, "td_thr_event_getmsg", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_get_info, "td_thr_get_info", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_getfpregs, "td_thr_getfpregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_getgregs, "td_thr_getgregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_getxregs, "td_thr_getxregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_getxregsize, "td_thr_getxregsize", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_set_event, "td_thr_set_event", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_setfpregs, "td_thr_setfpregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_setgregs, "td_thr_setgregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_setprio, "td_thr_setprio", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_setsigpending, "td_thr_setsigpending", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_setxregs, "td_thr_setxregs", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_sigsetmask, "td_thr_sigsetmask", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_tls_get_addr, "td_thr_tls_get_addr", "22", "2.3", r##""##);
-symbol!(sym_td_thr_tlsbase, "td_thr_tlsbase", "22", "2.3.3", r##""##);
-symbol!(sym_td_thr_tsd, "td_thr_tsd", "22", "2.2.5", r##""##);
-symbol!(sym_td_thr_validate, "td_thr_validate", "22", "2.2.5", r##""##);
+/// Run the mock-debugger harness once against `target/niji/libthread_db.so.1` (and libniji's
+/// staged `<thread_db.h>` / `<proc_service.h>` headers), exercising every `td_*` symbol.
+fn thread_db_harness() {
+    static OK: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    OK.get_or_init(|| {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let lib = root.join("target/niji").canonicalize().unwrap();
+        for p in ["libc.so.6", "libthread_db.so", "libthread_db.so.1", "ld-linux-x86-64.so.2", "niji-crt1.o", "include/thread_db.h", "uapi"] {
+            assert!(lib.join(p).exists(), "{p} missing from target/niji: run `cargo xtask so`");
+        }
+        let dir = scratch::Scratch::dir("s22-td-symbols");
+        let src = dir.join("td_all.c");
+        let exe = dir.join("td_all");
+        std::fs::write(&src, TD_HARNESS_SRC).unwrap();
+        let gccinc = std::process::Command::new("cc").arg("-print-file-name=include").output().unwrap().stdout;
+        let gccinc = String::from_utf8(gccinc).unwrap();
+        let o = std::process::Command::new("cc")
+            .args(["-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-nostdinc", "-isystem"])
+            .arg(lib.join("include"))
+            .args(["-isystem", gccinc.trim(), "-isystem"])
+            .arg(lib.join("uapi"))
+            .args(["-nostdlib", "-fno-builtin"])
+            .arg(lib.join("niji-crt1.o"))
+            .arg(&src)
+            .arg(format!("-L{}", lib.display()))
+            .arg(format!("-Wl,--dynamic-linker={}", lib.join("ld-linux-x86-64.so.2").display()))
+            .arg("-lthread_db")
+            .arg(lib.join("libc.so.6"))
+            .arg("-lgcc")
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "td_all.c compile failed: {}", String::from_utf8_lossy(&o.stderr));
+        let o = std::process::Command::new(&exe).env("LD_LIBRARY_PATH", &lib).output().unwrap();
+        assert!(o.status.success(), "td_all exited {:?}: {}", o.status, String::from_utf8_lossy(&o.stderr));
+    });
+}
+
+const TD_HARNESS_SRC: &str = r##"/* Mock debugger harness exercising every exported symbol of libthread_db.so.1 (spec §22.10). */
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/types.h>
+#include <thread_db.h>
+#include <proc_service.h>
+
+enum {
+    D_MAGIC, D_VERSION, D_WORDS, D_LIST, D_LIVE, D_TLS_IMAGE, D_TB_TID, D_TB_DTV, D_NEXT, D_TP, D_FLAGS,
+    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_SELF, D_COUNT
+};
+#define DEBUG_MAGIC 0x31626474696a696eULL
+#define REG_FS_BASE 21
+
+typedef struct {
+    uint64_t next;
+    uint64_t tp;
+    uint32_t flags;
+    uint32_t prio;
+    uint64_t start;
+    uint64_t stack_lo;
+    uint64_t stack_size;
+} MockDesc;
+
+typedef struct {
+    uint64_t self;
+    uint64_t dtv;
+    uint32_t tid;
+    uint32_t pad;
+} MockTb;
+
+typedef struct {
+    uint64_t l_addr;
+    uint64_t l_name;
+    uint64_t l_ld;
+    uint64_t l_next;
+    uint64_t l_prev;
+    uint32_t tls_modid;
+    uint32_t pad;
+} MockLinkMap;
+
+struct ps_prochandle {
+    uint64_t *desc_ptr;
+    uint64_t fs_base;
+    int pid;
+    int gregs_get;
+    int gregs_set;
+    int fpregs_get;
+    int fpregs_set;
+    int last_lwp;
+};
+
+ps_err_e ps_pglobal_lookup(struct ps_prochandle *ph, const char *obj, const char *name, psaddr_t *addr) {
+    (void)obj;
+    if (ph->desc_ptr && strcmp(name, "__niji_thread_db") == 0) {
+        *addr = (psaddr_t)ph->desc_ptr;
+        return PS_OK;
+    }
+    return PS_NOSYM;
+}
+
+ps_err_e ps_pdread(struct ps_prochandle *ph, psaddr_t addr, void *buf, size_t size) {
+    (void)ph;
+    if (addr == NULL || (uintptr_t)addr >= 0x8000000000000000ULL) return PS_BADADDR;
+    memcpy(buf, (const void *)addr, size);
+    return PS_OK;
+}
+
+ps_err_e ps_pdwrite(struct ps_prochandle *ph, psaddr_t addr, const void *buf, size_t size) {
+    (void)ph;
+    if (addr == NULL) return PS_BADADDR;
+    memcpy((void *)addr, buf, size);
+    return PS_OK;
+}
+
+ps_err_e ps_lgetregs(struct ps_prochandle *ph, lwpid_t lwp, elf_greg_t regs[27]) {
+    memset(regs, 0, sizeof(elf_greg_t) * 27);
+    regs[REG_FS_BASE] = ph->fs_base;
+    ph->gregs_get++;
+    ph->last_lwp = (int)lwp;
+    return PS_OK;
+}
+
+ps_err_e ps_lsetregs(struct ps_prochandle *ph, lwpid_t lwp, const elf_greg_t regs[27]) {
+    (void)regs;
+    ph->gregs_set++;
+    ph->last_lwp = (int)lwp;
+    return PS_OK;
+}
+
+ps_err_e ps_lgetfpregs(struct ps_prochandle *ph, lwpid_t lwp, prfpregset_t *regs) {
+    memset(regs, 0, sizeof(*regs));
+    ph->fpregs_get++;
+    ph->last_lwp = (int)lwp;
+    return PS_OK;
+}
+
+ps_err_e ps_lsetfpregs(struct ps_prochandle *ph, lwpid_t lwp, const prfpregset_t *regs) {
+    (void)regs;
+    ph->fpregs_set++;
+    ph->last_lwp = (int)lwp;
+    return PS_OK;
+}
+
+pid_t ps_getpid(struct ps_prochandle *ph) {
+    return ph->pid;
+}
+
+ps_err_e ps_get_thread_area(struct ps_prochandle *ph, lwpid_t lwp, int idx, psaddr_t *base) {
+    (void)ph; (void)lwp; (void)idx; (void)base;
+    return PS_ERR;
+}
+
+static int iter_cb(const td_thrhandle_t *th, void *data) {
+    (void)th;
+    int *cnt = (int *)data;
+    (*cnt)++;
+    return 0;
+}
+
+static int tsd_cb(thread_key_t key, void (*dest)(void *), void *data) {
+    (void)key; (void)dest; (void)data;
+    return 0;
+}
+
+int main(void) {
+    if (td_init() != TD_OK) return 1;
+    if (td_log() != TD_OK) return 2;
+    const char **syms = td_symbol_list();
+    if (!syms || !syms[0] || strcmp(syms[0], "__niji_thread_db") != 0 || syms[1] != NULL) return 3;
+
+    unsigned char tls_block[64];
+    uint64_t dtv[4] = { 1, 1, (uint64_t)(uintptr_t)tls_block, 0 };
+    MockTb tb_active = { 0, (uint64_t)(uintptr_t)dtv, 4242, 0 };
+    MockTb tb_zombie = { 0, 0, 0, 0 };
+    tb_active.self = (uint64_t)(uintptr_t)&tb_active;
+    tb_zombie.self = (uint64_t)(uintptr_t)&tb_zombie;
+
+    MockDesc d_zombie = { 0, (uint64_t)(uintptr_t)&tb_zombie, 1u, 5, 0x2000, 0x30000, 0x10000 };
+    MockDesc d_active = { (uint64_t)(uintptr_t)&d_zombie, (uint64_t)(uintptr_t)&tb_active, 0u, 7, 0x1000, 0x10000, 0x20000 };
+    uint64_t list_head = (uint64_t)(uintptr_t)&d_active;
+    uint64_t live_cnt = 2;
+    uint64_t tls_image[4] = { 0x4000, 16, 24, 16 };
+
+    uint64_t dbg[D_COUNT] = {
+        DEBUG_MAGIC,
+        1,
+        D_COUNT,
+        (uint64_t)(uintptr_t)&list_head,
+        (uint64_t)(uintptr_t)&live_cnt,
+        (uint64_t)(uintptr_t)tls_image,
+        offsetof(MockTb, tid),
+        offsetof(MockTb, dtv),
+        offsetof(MockDesc, next),
+        offsetof(MockDesc, tp),
+        offsetof(MockDesc, flags),
+        offsetof(MockDesc, start),
+        offsetof(MockDesc, stack_lo),
+        offsetof(MockDesc, stack_size),
+        offsetof(MockDesc, prio),
+        1u,
+        2u,
+        offsetof(MockLinkMap, tls_modid),
+        0,
+    };
+    dbg[D_SELF] = (uint64_t)(uintptr_t)dbg;
+
+    struct ps_prochandle ph = { dbg, (uint64_t)(uintptr_t)&tb_active, 9999, 0, 0, 0, 0, 0 };
+    td_thragent_t *ta = NULL;
+    if (td_ta_new(&ph, &ta) != TD_OK || ta == NULL) return 4;
+
+    struct ps_prochandle *got_ph = NULL;
+    if (td_ta_get_ph(ta, &got_ph) != TD_OK || got_ph != &ph) return 5;
+
+    int nth = 0;
+    if (td_ta_get_nthreads(ta, &nth) != TD_OK || nth != 2) return 6;
+
+    int any_cnt = 0, act_cnt = 0, zom_cnt = 0;
+    if (td_ta_thr_iter(ta, iter_cb, &any_cnt, TD_THR_ANY_STATE, 0, NULL, 0) != TD_OK || any_cnt != 2) return 7;
+    if (td_ta_thr_iter(ta, iter_cb, &act_cnt, TD_THR_ACTIVE, 0, NULL, 0) != TD_OK || act_cnt != 1) return 8;
+    if (td_ta_thr_iter(ta, iter_cb, &zom_cnt, TD_THR_ZOMBIE, 0, NULL, 0) != TD_OK || zom_cnt != 1) return 9;
+
+    td_thrhandle_t th_lwp, th_id, th_z;
+    if (td_ta_map_lwp2thr(ta, 4242, &th_lwp) != TD_OK || th_lwp.th_unique != (void *)&tb_active) return 10;
+    if (td_ta_map_id2thr(ta, (pthread_t)(uintptr_t)&tb_active, &th_id) != TD_OK || th_id.th_unique != (void *)&tb_active) return 11;
+    if (td_ta_map_id2thr(ta, (pthread_t)0xdeadbeefULL, &th_z) != TD_NOTHR) return 12;
+    if (td_thr_validate(&th_id) != TD_OK) return 13;
+    td_thrhandle_t th_bad = { ta, (void *)0xdeadbeefULL };
+    if (td_thr_validate(&th_bad) != TD_NOTHR) return 14;
+
+    td_thrinfo_t info;
+    if (td_thr_get_info(&th_id, &info) != TD_OK) return 15;
+    if (info.ti_tid != (uintptr_t)&tb_active || info.ti_lid != 4242 || info.ti_state != TD_THR_ACTIVE) return 16;
+    if (info.ti_startfunc != (void *)0x1000 || info.ti_stkbase != (void *)0x30000 || info.ti_stksize != 0x20000 || info.ti_pri != 7) return 17;
+
+    MockTb tb_early = { 0, 0, 0, 0 };
+    uint64_t saved_head = list_head, saved_live = live_cnt;
+    list_head = 0; live_cnt = 0;
+    td_thrhandle_t th_early = { ta, &tb_early };
+    if (td_thr_validate(&th_early) != TD_OK) return 18;
+    if (td_thr_get_info(&th_early, &info) != TD_OK || info.ti_state != TD_THR_ACTIVE || info.ti_lid != 9999) return 18;
+    td_thrhandle_t th_unreadable = { ta, (void *)0xdead000000000000ULL };
+    if (td_thr_validate(&th_unreadable) != TD_NOTHR) return 18;
+    if (td_thr_get_info(&th_unreadable, &info) != TD_OK || info.ti_state != TD_THR_UNKNOWN || info.ti_lid != 0) return 18;
+    list_head = saved_head; live_cnt = saved_live;
+
+    elf_greg_t gregs[27];
+    prfpregset_t fpregs;
+    if (td_thr_getgregs(&th_id, gregs) != TD_OK || ph.last_lwp != 4242) return 19;
+    if (td_thr_setgregs(&th_id, gregs) != TD_OK) return 20;
+    if (td_thr_getfpregs(&th_id, &fpregs) != TD_OK) return 21;
+    if (td_thr_setfpregs(&th_id, &fpregs) != TD_OK) return 22;
+    if (ph.gregs_get < 2 || ph.gregs_set != 1 || ph.fpregs_get != 1 || ph.fpregs_set != 1) return 23;
+
+    psaddr_t base = NULL, addr = NULL;
+    if (td_thr_tlsbase(&th_id, 1, &base) != TD_OK || base != (psaddr_t)tls_block) return 24;
+    if (td_thr_tlsbase(&th_id, 0, &base) != TD_NOTLS) return 25;
+    if (td_thr_tlsbase(&th_id, 2, &base) != TD_TLSDEFER) return 26;
+    MockLinkMap lm_ok = { 0, 0, 0, 0, 0, 1, 0 };
+    MockLinkMap lm_none = { 0, 0, 0, 0, 0, 0, 0 };
+    if (td_thr_tls_get_addr(&th_id, &lm_ok, 12, &addr) != TD_OK || addr != (psaddr_t)(tls_block + 12)) return 27;
+    if (td_thr_tls_get_addr(&th_id, &lm_none, 0, &addr) != TD_NOTLS) return 28;
+    td_thrhandle_t th_stat = { ta, &tb_zombie };
+    if (td_thr_tlsbase(&th_stat, 1, &base) != TD_OK || (uintptr_t)base != (uintptr_t)&tb_zombie - 32) return 29;
+
+    td_ta_stats_t st;
+    if (td_ta_enable_stats(ta, 1) != TD_OK) return 30;
+    if (td_ta_get_stats(ta, &st) != TD_OK || st.nthreads != 2) return 31;
+    if (td_ta_reset_stats(ta) != TD_OK) return 32;
+
+    td_thr_events_t ev;
+    td_event_emptyset(&ev);
+    td_notify_t notify;
+    td_event_msg_t msg;
+    if (td_ta_event_addr(ta, TD_CREATE, &notify) != TD_NOEVENT) return 33;
+    if (td_ta_set_event(ta, &ev) != TD_NOCAPAB || td_ta_clear_event(ta, &ev) != TD_NOCAPAB) return 34;
+    if (td_ta_event_getmsg(ta, &msg) != TD_NOMSG) return 35;
+    if (td_thr_event_enable(&th_id, 1) != TD_NOCAPAB) return 36;
+    if (td_thr_set_event(&th_id, &ev) != TD_NOCAPAB || td_thr_clear_event(&th_id, &ev) != TD_NOCAPAB) return 37;
+    if (td_thr_event_getmsg(&th_id, &msg) != TD_NOMSG) return 38;
+    void *tsd_v = NULL;
+    if (td_ta_tsd_iter(ta, tsd_cb, NULL) != TD_NOCAPAB || td_thr_tsd(&th_id, 0, &tsd_v) != TD_NOCAPAB) return 39;
+    if (td_ta_setconcurrency(ta, 2) != TD_NOCAPAB) return 40;
+    int xsz = 0;
+    char xbuf[16];
+    if (td_thr_getxregsize(&th_id, &xsz) != TD_NOXREGS || td_thr_getxregs(&th_id, xbuf) != TD_NOXREGS || td_thr_setxregs(&th_id, xbuf) != TD_NOXREGS) return 41;
+    if (td_thr_dbsuspend(&th_id) != TD_NOCAPAB || td_thr_dbresume(&th_id) != TD_NOCAPAB) return 42;
+    sigset_t ss;
+    memset(&ss, 0, sizeof ss);
+    if (td_thr_setprio(&th_id, 1) != TD_NOCAPAB || td_thr_setsigpending(&th_id, 0, &ss) != TD_NOCAPAB || td_thr_sigsetmask(&th_id, &ss) != TD_NOCAPAB) return 43;
+
+    if (td_ta_delete(ta) != TD_OK) return 44;
+
+    /* Simulated pre-relocation descriptor: stored pointers lack load bias. */
+    const uint64_t sim_bias = 0x8000000000000000ULL;
+    uint64_t dbg_unreloc[D_COUNT];
+    memcpy(dbg_unreloc, dbg, sizeof dbg);
+    dbg_unreloc[D_LIST] -= sim_bias;
+    dbg_unreloc[D_LIVE] -= sim_bias;
+    dbg_unreloc[D_TLS_IMAGE] -= sim_bias;
+    dbg_unreloc[D_SELF] = (uint64_t)(uintptr_t)dbg_unreloc - sim_bias;
+    struct ps_prochandle ph_u = { dbg_unreloc, (uint64_t)(uintptr_t)&tb_active, 9999, 0, 0, 0, 0, 0 };
+    td_thragent_t *ta_u = NULL;
+    if (td_ta_new(&ph_u, &ta_u) != TD_OK || ta_u == NULL) return 45;
+    int nth_u = 0;
+    if (td_ta_get_nthreads(ta_u, &nth_u) != TD_OK || nth_u != 2) return 46;
+    td_thrhandle_t th_u;
+    if (td_ta_map_id2thr(ta_u, (pthread_t)(uintptr_t)&tb_active, &th_u) != TD_OK) return 47;
+    td_thrhandle_t th_u_stat = { ta_u, &tb_zombie };
+    if (td_thr_tlsbase(&th_u_stat, 1, &base) != TD_OK || (uintptr_t)base != (uintptr_t)&tb_zombie - 32) return 48;
+    if (td_ta_delete(ta_u) != TD_OK) return 49;
+    return 0;
+}
+"##;
+
+/// §22.10: `td_init` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_init() {
+    products::lib_exported("libthread_db.so.1", "td_init");
+    thread_db_harness();
+}
+/// §22.10: `td_log` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_log() {
+    products::lib_exported("libthread_db.so.1", "td_log");
+    thread_db_harness();
+}
+/// §22.10: `td_symbol_list` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_symbol_list() {
+    products::lib_exported("libthread_db.so.1", "td_symbol_list");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_clear_event` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_clear_event() {
+    products::lib_exported("libthread_db.so.1", "td_ta_clear_event");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_delete` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_delete() {
+    products::lib_exported("libthread_db.so.1", "td_ta_delete");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_enable_stats` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_enable_stats() {
+    products::lib_exported("libthread_db.so.1", "td_ta_enable_stats");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_event_addr` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_event_addr() {
+    products::lib_exported("libthread_db.so.1", "td_ta_event_addr");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_event_getmsg` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_event_getmsg() {
+    products::lib_exported("libthread_db.so.1", "td_ta_event_getmsg");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_get_nthreads` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_get_nthreads() {
+    products::lib_exported("libthread_db.so.1", "td_ta_get_nthreads");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_get_ph` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_get_ph() {
+    products::lib_exported("libthread_db.so.1", "td_ta_get_ph");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_get_stats` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_get_stats() {
+    products::lib_exported("libthread_db.so.1", "td_ta_get_stats");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_map_id2thr` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_map_id2thr() {
+    products::lib_exported("libthread_db.so.1", "td_ta_map_id2thr");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_map_lwp2thr` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_map_lwp2thr() {
+    products::lib_exported("libthread_db.so.1", "td_ta_map_lwp2thr");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_new` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_new() {
+    products::lib_exported("libthread_db.so.1", "td_ta_new");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_reset_stats` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_reset_stats() {
+    products::lib_exported("libthread_db.so.1", "td_ta_reset_stats");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_set_event` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_set_event() {
+    products::lib_exported("libthread_db.so.1", "td_ta_set_event");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_setconcurrency` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_setconcurrency() {
+    products::lib_exported("libthread_db.so.1", "td_ta_setconcurrency");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_thr_iter` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_thr_iter() {
+    products::lib_exported("libthread_db.so.1", "td_ta_thr_iter");
+    thread_db_harness();
+}
+/// §22.10: `td_ta_tsd_iter` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_ta_tsd_iter() {
+    products::lib_exported("libthread_db.so.1", "td_ta_tsd_iter");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_clear_event` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_clear_event() {
+    products::lib_exported("libthread_db.so.1", "td_thr_clear_event");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_dbresume` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_dbresume() {
+    products::lib_exported("libthread_db.so.1", "td_thr_dbresume");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_dbsuspend` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_dbsuspend() {
+    products::lib_exported("libthread_db.so.1", "td_thr_dbsuspend");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_event_enable` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_event_enable() {
+    products::lib_exported("libthread_db.so.1", "td_thr_event_enable");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_event_getmsg` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_event_getmsg() {
+    products::lib_exported("libthread_db.so.1", "td_thr_event_getmsg");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_get_info` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_get_info() {
+    products::lib_exported("libthread_db.so.1", "td_thr_get_info");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_getfpregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_getfpregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_getfpregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_getgregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_getgregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_getgregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_getxregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_getxregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_getxregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_getxregsize` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_getxregsize() {
+    products::lib_exported("libthread_db.so.1", "td_thr_getxregsize");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_set_event` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_set_event() {
+    products::lib_exported("libthread_db.so.1", "td_thr_set_event");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_setfpregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_setfpregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_setfpregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_setgregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_setgregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_setgregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_setprio` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_setprio() {
+    products::lib_exported("libthread_db.so.1", "td_thr_setprio");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_setsigpending` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_setsigpending() {
+    products::lib_exported("libthread_db.so.1", "td_thr_setsigpending");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_setxregs` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_setxregs() {
+    products::lib_exported("libthread_db.so.1", "td_thr_setxregs");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_sigsetmask` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_sigsetmask() {
+    products::lib_exported("libthread_db.so.1", "td_thr_sigsetmask");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_tls_get_addr` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_tls_get_addr() {
+    products::lib_exported("libthread_db.so.1", "td_thr_tls_get_addr");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_tlsbase` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_tlsbase() {
+    products::lib_exported("libthread_db.so.1", "td_thr_tlsbase");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_tsd` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_tsd() {
+    products::lib_exported("libthread_db.so.1", "td_thr_tsd");
+    thread_db_harness();
+}
+/// §22.10: `td_thr_validate` exported by `libthread_db.so.1` at its default version and exercised by the debugger harness.
+#[test]
+fn sym_td_thr_validate() {
+    products::lib_exported("libthread_db.so.1", "td_thr_validate");
+    thread_db_harness();
+}
 #[test]
 fn sym_thrd_create() {
     exported("thrd_create");

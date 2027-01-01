@@ -1830,13 +1830,11 @@ pub(crate) fn own_tid() -> i32 {
 }
 
 
-/// Serialize unit tests across `thread`, `pthread`, `fork`, and `setxid` that share
-/// process-wide thread-lifecycle locks and the stack reuse cache.
+/// Serialise in-process unit tests that create libniji threads, touch `DEFAULT_ATTR_LOCK`, or
+/// fork, so concurrent `thread::create` cannot recycle a stack-cache `pthread_t` across a
+/// `join`/`detach` race or collide with another module's lock-contention test.
 #[cfg(test)]
-pub(crate) fn test_serial() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
+pub(crate) static TEST_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -1951,7 +1949,7 @@ mod tests {
     fn with_find_holds_list_lock_and_detach_reclaims_exited_under_list() {
         use std::time::{Duration, Instant};
 
-        let _serial = test_serial();
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
 
         // 1. Deterministic checks on a live thread: `with_find` / `with_find_live` hold `LIST`,
@@ -2036,7 +2034,7 @@ mod tests {
     fn join_preserves_d22_26_and_serializes_against_concurrent_detach() {
         use std::time::{Duration, Instant};
 
-        let _serial = test_serial();
+        let _serial = TEST_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         niji_rt::thread::mode::leave();
 
         let bad = Timespec { sec: -1, nsec: 2_000_000_000 };

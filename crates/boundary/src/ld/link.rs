@@ -698,11 +698,11 @@ fn finish(
     let area_base = map_area(&area);
     __libc_stack_end.store(sp, Release);
     let rseq_size = register_rseq(area_base.wrapping_add(usize::try_from(area.tp).unwrap_or(0)));
-    rendezvous_start(&objs[..n], &paths[..n], interp, env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0));
     for (o, p) in objs[..n].iter_mut().zip(&placed[..n]) {
         o.tls = *p;
     }
     let objs = &objs[..n];
+    rendezvous_start(objs, &paths[..n], interp, env.vdso.and_then(|v| usize::try_from(v).ok()).unwrap_or(0));
     if let Err(e) = reloc::check_versions(objs) {
         let by = |i: usize| objs.get(i).map_or(&b"?"[..], |o| o.name);
         match e {
@@ -993,15 +993,20 @@ fn keep_map(maps: &mut Table<(usize, usize), INLINE>, nm: &mut usize, m: (usize,
 #[allow(clippy::indexing_slicing)]
 #[cold]
 #[inline(never)]
-fn rendezvous_start(objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8]], interp: Option<usize>, vdso: usize) {
+fn rendezvous_start(
+    objs: &[niji_ld::reloc::Obj<'static>],
+    paths: &[&'static [u8]],
+    interp: Option<usize>,
+    vdso: usize,
+) {
     let n = objs.len();
     let own_base = OWN_BASE.load(Relaxed);
     let empty = c"".as_ptr().expose_provenance();
     let ld_of = |o: &niji_ld::reloc::Obj<'_>| usize::try_from(o.bias.wrapping_add(o.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr))).unwrap_or(0);
     // The previous link map: its address (0: none yet) and its start-time index (None: the vDSO's).
     let mut prev: (usize, Option<usize>) = (0, None);
-    let mut put = |k: usize, l_addr: usize, name: usize, l_ld: usize| {
-        let at = dlopen::start_node(k, l_addr, name, l_ld, prev.0);
+    let mut put = |k: usize, l_addr: usize, name: usize, l_ld: usize, modid: u32| {
+        let at = dlopen::start_node(k, l_addr, name, l_ld, prev.0, modid);
         if at == 0 {
             return 0;
         }
@@ -1027,13 +1032,14 @@ fn rendezvous_start(objs: &[niji_ld::reloc::Obj<'static>], paths: &[&'static [u8
         } else {
             paths[k].as_ptr().expose_provenance()
         };
-        let at = put(k, usize::try_from(o.bias).unwrap_or(0), name, ld_of(o));
+        let modid = o.tls.map_or(0, |p| u32::try_from(p.module).unwrap_or(0));
+        let at = put(k, usize::try_from(o.bias).unwrap_or(0), name, ld_of(o), modid);
         if k == 0 {
             head = at;
         }
     }
     if interp.is_none() {
-        put(n, own_base, interp_name(&objs[0]), own_dynamic(own_base));
+        put(n, own_base, interp_name(&objs[0]), own_dynamic(own_base), 0);
     }
     let dt_debug = niji_ld::reloc::dynamic_word(&objs[0], DT_DEBUG).map_or(0, |w| usize::try_from(w).unwrap_or(0));
     debug::start(head, own_base, dt_debug);
