@@ -1749,7 +1749,11 @@ int main(void) {
     uint64_t saved_head = list_head, saved_live = live_cnt;
     list_head = 0; live_cnt = 0;
     td_thrhandle_t th_early = { ta, &tb_early };
+    if (td_thr_validate(&th_early) != TD_OK) return 18;
     if (td_thr_get_info(&th_early, &info) != TD_OK || info.ti_state != TD_THR_ACTIVE || info.ti_lid != 9999) return 18;
+    td_thrhandle_t th_unreadable = { ta, (void *)0xdead000000000000ULL };
+    if (td_thr_validate(&th_unreadable) != TD_NOTHR) return 18;
+    if (td_thr_get_info(&th_unreadable, &info) != TD_OK || info.ti_state != TD_THR_UNKNOWN || info.ti_lid != 0) return 18;
     list_head = saved_head; live_cnt = saved_live;
 
     elf_greg_t gregs[27];

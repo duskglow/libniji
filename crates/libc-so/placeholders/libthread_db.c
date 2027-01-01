@@ -211,13 +211,17 @@ td_err_e niji_ph_td_thr_validate(const td_thrhandle_t *th) {
     if (r < 0) return TD_ERR;
     if (r > 0) return TD_OK;
     /* Dynamic startup: loader installed the thread pointer before libc listed the initial thread. */
-    if (rd64(ta, ta->d[D_LIVE], &live) && live == 0) return TD_OK;
+    if (!rd64(ta, ta->d[D_LIVE], &live)) return TD_ERR;
+    if (live == 0) {
+        uint32_t tid = 0;
+        if (rd32(ta, tp + ta->d[D_TB_TID], &tid) && tid == 0) return TD_OK;
+    }
     return TD_NOTHR;
 }
 
 td_err_e niji_ph_td_thr_get_info(const td_thrhandle_t *th, td_thrinfo_t *info) {
     uint64_t desc = 0, tp, v;
-    uint32_t tid, prio;
+    uint32_t tid = 0, prio = 0;
     if (th == NULL || th->th_ta_p == NULL || info == NULL) return TD_BADTH;
     const td_thragent_t *ta = th->th_ta_p;
     tp = (uintptr_t)th->th_unique;
@@ -235,7 +239,7 @@ td_err_e niji_ph_td_thr_get_info(const td_thrhandle_t *th, td_thrinfo_t *info) {
     info->ti_tid = tp;
     info->ti_state = state_of(ta, tp, desc, &tid);
     info->ti_lid = (int)tid;
-    if (desc == 0 && tid == 0) {
+    if (desc == 0 && info->ti_state != TD_THR_UNKNOWN && tid == 0) {
         uint64_t live = 0;
         if (rd64(ta, ta->d[D_LIVE], &live) && live == 0) {
             /* Dynamic startup: loader installed the thread pointer before libc set tid. */
