@@ -366,12 +366,17 @@ pub(super) const HDR_PAD: &str = ".niji_hdr_pad";
 
 /// D-X.288: linker-script fragment that ends `libc.so.6`'s leading read-only PT_LOAD on `.text`'s
 /// alignment with [`HDR_PAD`], paired with [`hdr_pad_object`].
-pub(super) const HDR_TO_TEXT_ALIGN: &str = "SECTIONS\n{\n  .niji_hdr_pad : { KEEP(*(.niji_hdr_pad)) . = ALIGN(ALIGNOF(.text)); }\n}\nINSERT AFTER .relr.dyn;\n";
+pub(super) const HDR_TO_TEXT_ALIGN: &str = concat!(
+    "SECTIONS\n{\n",
+    "  .niji_hdr_pad : { KEEP(*(.niji_hdr_pad)) . = ALIGN(ALIGNOF(.text)); }\n",
+    "}\nINSERT AFTER .relr.dyn;\n",
+);
 
 /// The object holding the empty read-only input section [`HDR_PAD`] takes (made in `dir`).
 pub(super) fn hdr_pad_object(cc: &str, dir: &Path) -> Result<PathBuf, String> {
     let (s, o) = (dir.join("hdr-pad.s"), dir.join("hdr-pad.o"));
-    fs::write(&s, format!("\t.section {HDR_PAD},\"a\",@progbits\n\t.section .note.GNU-stack,\"\",@progbits\n")).map_err(|e| format!("{}: {e}", s.display()))?;
+    let asm = format!("\t.section {HDR_PAD},\"a\",@progbits\n\t.section .note.GNU-stack,\"\",@progbits\n");
+    fs::write(&s, asm).map_err(|e| format!("{}: {e}", s.display()))?;
     run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
     Ok(o)
 }
