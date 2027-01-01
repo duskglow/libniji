@@ -261,6 +261,29 @@ fn init_new_node(
     }
 }
 
+/// Check whether `(st.dev, st.ino)` is already loaded in the active namespace below slot `k`.
+fn already_loaded(
+    l: &Loader,
+    st: &niji_kernel::uapi::Stat,
+    path: &[u8],
+    bind: &super::super::image::Bind<'_>,
+    k: usize,
+    fc: &FindCtx<'_>,
+) -> Option<Option<Found>> {
+    let j = (0..k).find(|&j| {
+        l.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (nd.dev.get(), nd.ino.get()) == (st.dev, st.ino))
+            && l.in_space(j)
+    })?;
+    if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
+        super::super::trusted::report_binding(st, path, super::super::trusted::Reason::Soname);
+        return Some(None);
+    }
+    if l.loading(j) && !fc.own.contains(&j) {
+        return Some(Some(if fc.noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) }));
+    }
+    Some(Some(Found::Loaded(j)))
+}
+
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
@@ -306,17 +329,9 @@ fn candidate(
         super::super::trusted::report_binding(&st, path, super::super::trusted::Reason::Writable);
         return None;
     }
-    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (nd.dev.get(), nd.ino.get()) == (st.dev, st.ino)) && l.in_space(j)) {
+    if let Some(ans) = already_loaded(l, &st, path, &bind, k, fc) {
         close();
-        // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
-        if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
-            super::super::trusted::report_binding(&st, path, super::super::trusted::Reason::Soname);
-            return None;
-        }
-        if l.loading(j) && !fc.own.contains(&j) {
-            return Some(if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) });
-        }
-        return Some(Found::Loaded(j));
+        return ans;
     }
     let refused = |l: &Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
     let kind = st.mode & S_IFMT;
