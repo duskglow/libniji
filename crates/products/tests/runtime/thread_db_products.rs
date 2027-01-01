@@ -1,11 +1,10 @@
 //! `libthread_db.so.1` end to end (spec §22.10, D-22.17): gdb loads the
 //! products' library into its own process and debugs `tests/oracle/thread_db_target.c`, linked
-//! statically against the products, stopped with four threads (the initial thread and three it
+//! both statically against `libc.a` and dynamically against `libc.so.6` under libniji's
+//! `ld-linux-x86-64.so.2`, stopped with four threads (the initial thread and three it
 //! created, each with its own value of the thread-local `tv`): `info threads` lists all four as
 //! thread-library threads, each one's backtrace reaches its own function, `tv` reads per thread;
 //! then gdb writes a core file and a second gdb lists the same threads and values from it.
-//! Dynamic programs need the loader's debugger rendezvous (`_r_debug`), which libniji's `ld.so`
-//! does not offer yet: this test proves static programs only.
 //! Needs the products (`cargo xtask so`), a C compiler and gdb; without either tool the test says
 //! so and passes.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing, clippy::arithmetic_side_effects, missing_docs)]
@@ -186,4 +185,78 @@ fn gdb_lists_threads_backtraces_and_tls_of_a_static_program_and_its_core() {
     assert!(dead.contains("Thread debugging using libthread_db enabled"), "gdb did not load the products' libthread_db for the core:\n{dead}");
     assert_eq!(thread_rows(section(&dead, "threads")).len(), 4, "info threads, core file:\n{dead}");
     assert_eq!(tv_values(section(&dead, "tv")), VALUES, "tv per thread, core file:\n{dead}");
+}
+
+#[test]
+fn gdb_lists_threads_backtraces_and_tls_of_a_dynamic_program_and_its_core() {
+    // Clauses: s22_10_c_0, s22_10_c_1, s22_10_c_2, s22_10_c_3 (spec §22.10, D-22.17): gdb loads
+    // libthread_db.so.1 for a dynamically linked program under libniji's ld.so and libc.so.6 via
+    // _r_debug, lists all four threads, reads per-thread TLS via td_thr_tls_get_addr, unwinds
+    // each thread's backtrace, and reads the same threads and TLS values from a core file.
+    let r = root();
+    let products = r.join("target/niji");
+    for p in ["libc.so.6", "ld-linux-x86-64.so.2", "libthread_db.so.1", "niji-crt1.o"] {
+        assert!(products.join(p).exists(), "{p} is missing from the products: run `cargo xtask so`");
+    }
+    if skip_note::missing("cc") {
+        skip_note::skipped("skipped: no C compiler");
+        return;
+    }
+    if skip_note::missing("gdb") {
+        skip_note::skipped("skipped: no gdb");
+        return;
+    }
+    let products = products.canonicalize().unwrap();
+    let dir = r.join("target/test-oracles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let exe = dir.join("thread_db_target-dyn");
+    let core = dir.join("thread_db_target-dyn.core");
+    let _ = std::fs::remove_file(&core);
+    let mut cc = Command::new("cc");
+    cc.args(["-std=gnu17", "-O0", "-g", "-nostdlib", "-fno-builtin"])
+        .arg(products.join("niji-crt1.o"))
+        .arg(r.join("crates/core/tests/oracle/thread_db_target.c"))
+        .arg(format!("-Wl,--dynamic-linker={}", products.join("ld-linux-x86-64.so.2").display()))
+        .arg(products.join("libc.so.6"))
+        .arg("-lgcc");
+    assert!(oracle::build(cc, &exe), "thread_db_target.c does not link dynamically against the products");
+    let (exe_s, core_s) = (exe.display().to_string(), core.display().to_string());
+    let set_env = format!("set environment LD_LIBRARY_PATH {}", products.display());
+    let solib_path = format!("set solib-search-path {}", products.display());
+    let gcore = format!("generate-core-file {core_s}");
+
+    let live = gdb(&products, &[
+        "-ex", &set_env,
+        "-ex", "break niji_tdb_stop", "-ex", "run",
+        "-ex", "echo ==threads\n", "-ex", "info threads",
+        "-ex", "echo ==tv\n", "-ex", "thread apply all print tv",
+        "-ex", "echo ==bt\n", "-ex", "thread apply all bt",
+        "-ex", "echo ==core\n", "-ex", &gcore,
+        "-ex", "echo ==end\n", "-ex", "kill",
+        &exe_s,
+    ]);
+    if live.contains("ptrace: Operation not permitted") {
+        skip_note::skipped("skipped: ptrace is not permitted here");
+        return;
+    }
+    assert!(live.contains("Thread debugging using libthread_db enabled"), "gdb did not load the products' libthread_db (dynamic):\n{live}");
+    let rows = thread_rows(section(&live, "threads"));
+    assert_eq!(rows.len(), 4, "info threads, dynamic live:\n{live}");
+    assert_eq!(tv_values(section(&live, "tv")), VALUES, "tv per thread, dynamic live:\n{live}");
+    let bt = section(&live, "bt");
+    assert_eq!(bt.matches(" niji_tdb_worker (").count(), 3, "each created thread's backtrace reaches its start routine (dynamic):\n{live}");
+    assert!(bt.contains(" niji_tdb_stop (") && bt.contains(" main ("), "the initial thread's backtrace (dynamic):\n{live}");
+
+    assert!(core.exists(), "gdb wrote no dynamic core file:\n{live}");
+    let dead = gdb(&products, &[
+        "-ex", &solib_path,
+        "-ex", "echo ==threads\n", "-ex", "info threads",
+        "-ex", "echo ==tv\n", "-ex", "thread apply all print tv",
+        "-ex", "echo ==end\n",
+        &exe_s, &core_s,
+    ]);
+    let _ = std::fs::remove_file(&core);
+    assert!(dead.contains("Thread debugging using libthread_db enabled"), "gdb did not load the products' libthread_db for the dynamic core:\n{dead}");
+    assert_eq!(thread_rows(section(&dead, "threads")).len(), 4, "info threads, dynamic core file:\n{dead}");
+    assert_eq!(tv_values(section(&dead, "tv")), VALUES, "tv per thread, dynamic core file:\n{dead}");
 }

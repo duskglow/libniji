@@ -13,7 +13,7 @@
 //!   (where `DT_DEBUG` points) and to that copy, so both read the same at every `r_brk` call.
 
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
-use core::sync::atomic::{AtomicI32, AtomicUsize};
+use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize};
 
 use niji_ld::debug::{State, BRK, LDBASE, MAP, NEXT, SIZE, SIZE_EXT, STATE, VERSION, VERSION_COPY};
 
@@ -57,8 +57,9 @@ impl RDebug {
     }
 }
 
-/// `<link.h>`'s public `struct link_map` prefix, for the one link map that is not an object the
-/// loader maps: the vDSO's.
+/// `<link.h>`'s public `struct link_map` prefix, for link maps that are not loader `Node`s
+/// (the vDSO and `Space::shared`), followed by `tls_modid` (always 0) at `DEBUG_LM_MODID` so
+/// `libthread_db.so.1` can read it safely from any `r_map` entry.
 #[repr(C)]
 struct LinkMap {
     l_addr: AtomicUsize,
@@ -66,7 +67,10 @@ struct LinkMap {
     l_ld: AtomicUsize,
     l_next: AtomicUsize,
     l_prev: AtomicUsize,
+    tls_modid: AtomicU32,
 }
+
+const _: () = assert!(core::mem::offset_of!(LinkMap, tls_modid) == niji_rt::thread::DEBUG_LM_MODID);
 
 /// The vDSO's link map (probe: the reference lists it second, as `linux-vdso.so.1`, as
 /// `dl_iterate_phdr` does, P-12). It stays in the list for the process's lifetime.
@@ -76,6 +80,7 @@ static VDSO_MAP: LinkMap = LinkMap {
     l_ld: AtomicUsize::new(0),
     l_next: AtomicUsize::new(0),
     l_prev: AtomicUsize::new(0),
+    tls_modid: AtomicU32::new(0),
 };
 
 /// Fill the vDSO's link map (the image at `vdso`, `AT_SYSINFO_EHDR`) after `prev`, the program's

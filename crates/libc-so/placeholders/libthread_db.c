@@ -1,7 +1,7 @@
 /* libthread_db.so.1 (spec §22.10; D-22.17): the library a debugger loads
    into its own process to list a libniji program's threads, live or in a core file. It reads the
    target only through the debugger's ps_* callbacks, starting at the descriptor libniji's C
-   library exports as `__niji_thread_db` (niji_rt::thread::Debug: 17 words, the list head's
+   library exports as `__niji_thread_db` (niji_rt::thread::Debug: 18 words, the list head's
    address, the live count's, the TLS image's, and the offsets of this build's layout). It
    imports nothing else: the debugger's process runs whatever C library the system has.
 
@@ -66,7 +66,7 @@ extern int ps_getpid(struct ps_prochandle *);
 /* The descriptor's words (niji_rt::thread::Debug, version 1). */
 enum {
     D_MAGIC, D_VERSION, D_WORDS, D_LIST, D_LIVE, D_TLS_IMAGE, D_TB_TID, D_TB_DTV, D_NEXT, D_TP, D_FLAGS,
-    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_COUNT
+    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_COUNT
 };
 #define DEBUG_MAGIC 0x31626474696a696eULL /* "nijitdb1", little-endian */
 #define DEBUG_VERSION 1
@@ -224,6 +224,15 @@ td_err_e niji_ph_td_thr_get_info(const td_thrhandle_t *th, td_thrinfo_t *info) {
     info->ti_tid = tp;
     info->ti_state = state_of(ta, tp, desc, &tid);
     info->ti_lid = (int)tid;
+    if (desc == 0 && tid == 0) {
+        uint64_t live = 0;
+        if (rd64(ta, ta->d[D_LIVE], &live) && live == 0) {
+            /* Dynamic startup: loader installed the thread pointer before libc set tid. */
+            info->ti_state = TD_THR_ACTIVE;
+            info->ti_lid = ps_getpid(ta->ph);
+            return TD_OK;
+        }
+    }
     if (desc != 0) {
         if (rd64(ta, desc + ta->d[D_START], &v)) info->ti_startfunc = (void *)(uintptr_t)v;
         if (rd64(ta, desc + ta->d[D_STACK_LO], &v) && v != 0) {
@@ -296,11 +305,20 @@ td_err_e niji_ph_td_thr_tlsbase(const td_thrhandle_t *th, unsigned long modid, v
     return TD_OK;
 }
 
-/* A module's TLS by its link_map: libniji's loader publishes no link_map list a debugger can
-   read yet, so there is no module ID to find (static programs use td_thr_tlsbase). */
+/* A module's TLS address by its link_map: reads the loader's 32-bit TLS module ID stored at
+   D_LM_TLS_MODID after the public struct link_map prefix, then resolves the module's block. */
 td_err_e niji_ph_td_thr_tls_get_addr(const td_thrhandle_t *th, void *map, size_t offset, void **addr) {
-    (void)th, (void)map, (void)offset, (void)addr;
-    return TD_NOCAPAB;
+    uint32_t modid = 0;
+    void *base = NULL;
+    if (th == NULL || th->th_ta_p == NULL || addr == NULL) return TD_BADTH;
+    if (map == NULL) return TD_NOTLS;
+    const td_thragent_t *ta = th->th_ta_p;
+    if (!rd32(ta, (uint64_t)(uintptr_t)map + ta->d[D_LM_TLS_MODID], &modid)) return TD_ERR;
+    if (modid == 0) return TD_NOTLS;
+    td_err_e e = niji_ph_td_thr_tlsbase(th, modid, &base);
+    if (e != TD_OK) return e;
+    *addr = (void *)((uintptr_t)base + offset);
+    return TD_OK;
 }
 
 td_err_e niji_ph_td_ta_get_stats(const td_thragent_t *ta, td_ta_stats_t *s) {

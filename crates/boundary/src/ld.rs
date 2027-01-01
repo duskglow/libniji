@@ -64,6 +64,15 @@ pub extern "C" fn _dl_debug_state() {
     core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
 }
 
+/// `_dl_mcount` (spec §27.2): dynamic linker profiling hook. No-op while `LD_PROFILE` is inactive.
+// UNSAFE(export): an exported function of the ld.so product.
+#[unsafe(no_mangle)]
+#[allow(unsafe_code)]
+#[inline(never)]
+pub extern "C" fn _dl_mcount(frompc: usize, selfpc: usize) {
+    let _ = (frompc, selfpc);
+}
+
 mod io;
 mod state;
 mod tls;
