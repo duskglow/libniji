@@ -357,7 +357,23 @@ pub fn render(m: &Model) -> String {
         }
         store(&mut s, &ctype);
     }
+    res_addr(&mut s, m);
     s
+}
+
+/// Emits `niji_compat_res_addr() -> uintptr_t`, returning the GOT-resolved address of
+/// `_res@GLIBC_2.2.5` so `resolv.rs` (initial thread, D-16.3) shares the exact 568-byte object
+/// exported to legacy binaries — including a main executable's `R_X86_64_COPY` relocation.
+fn res_addr(s: &mut String, m: &Model) {
+    let Some(o) = m.objects.iter().find(|o| o.name == "_res") else { return };
+    let f = "niji_compat_res_addr";
+    s.push_str(&format!(
+        "\t.section .text.{f},\"ax\",@progbits\n\t.globl {f}\n\t.hidden {f}\n\
+         \t.type {f}, @function\n\t.p2align 4\n{f}:\n\
+         \tmovq niji_compat__res_ref@GOTPCREL(%rip), %rax\n\tret\n\
+         \t.size {f}, .-{f}\n\t.symver niji_compat__res_ref, _res@{}\n",
+        o.version
+    ));
 }
 
 /// The order of the six words `niji_compat_ctype_store` takes (`crates/boundary/src/locale.rs`,

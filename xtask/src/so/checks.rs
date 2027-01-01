@@ -420,7 +420,7 @@ pub(super) fn check_segment_gaps(so: &Path) -> Result<(), String> {
     segment_gap_errors(&String::from_utf8_lossy(&ph.stdout))
         .and_then(|()| ro_lead_errors(&sec_text))
         .and_then(|()| hdr_pad_errors(&sec_text))
-        .map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
+        .map_err(|e| format!("{}: {e} (RO_LEAD / HDR_PAD in xtask/src/so/checks.rs)", so.display()))
 }
 
 /// Check that [`HDR_PAD`], when present in `readelf -SW` text, is `PROGBITS` with flags exactly `A`

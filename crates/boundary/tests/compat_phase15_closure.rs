@@ -184,6 +184,15 @@ fn compat_posix_spawn_falls_back_to_sh_on_enoexec() {
     let mut status2 = 0;
     assert_eq!(s18_processes::waitpid(pid2, Some(&mut status2), 0), pid2);
     assert_eq!(status2, 42 << 8);
+
+    // Empty argv (`{ NULL }`) must not read past argv[0] during `/bin/sh` fallback.
+    let empty_argv: [*mut c_char; 1] = [ptr::null_mut()];
+    let mut pid3 = 0;
+    let rc3 = s18_processes::niji_compat_posix_spawn(Some(&mut pid3), cpath.as_ptr(), None, None, empty_argv.as_ptr(), envp.as_ptr());
+    assert_eq!(rc3, 0, "compat posix_spawn with empty argv should still run no-#! script via /bin/sh");
+    let mut status3 = 0;
+    assert_eq!(s18_processes::waitpid(pid3, Some(&mut status3), 0), pid3);
+    assert_eq!(status3, 42 << 8);
 }
 
 /// Clauses: `s23_4_c_3`, `s0_6_c0_6_0` (`timer_{create,settime,gettime,getoverrun,delete}@GLIBC_2.2.5`).
@@ -520,6 +529,8 @@ extern unsigned char c_res[568];
 __asm__(".symver c_res, _res@GLIBC_2.2.5");
 extern unsigned char c_rpc_createerr[32];
 __asm__(".symver c_rpc_createerr, rpc_createerr@GLIBC_2.2.5");
+extern void *__res_state(void);
+extern int res_init(void);
 
 int main(void) {
     if (c_LIB_VERSION != 2) return 1;
@@ -545,6 +556,13 @@ int main(void) {
     errno = 0;
     if (c_xdr_netobj(NULL, NULL) != 0 || errno != EOPNOTSUPP) return 17;
     if (c_res[0] != 0 || c_rpc_createerr[0] != 0) return 18;
+    if (__res_state() != (void *)c_res) return 19;
+    if (res_init() != 0) return 20;
+    int any_nonzero = 0;
+    for (size_t i = 0; i < sizeof(c_res); i++) {
+        if (c_res[i] != 0) { any_nonzero = 1; break; }
+    }
+    if (!any_nonzero) return 21;
     return 0;
 }
 "#;

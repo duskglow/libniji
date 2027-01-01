@@ -4999,4 +4999,14 @@ niji_compat_ctype_store:
 	movq %rax, (%rcx)
 	ret
 	.size niji_compat_ctype_store, .-niji_compat_ctype_store
+	.section .text.niji_compat_res_addr,"ax",@progbits
+	.globl niji_compat_res_addr
+	.hidden niji_compat_res_addr
+	.type niji_compat_res_addr, @function
+	.p2align 4
+niji_compat_res_addr:
+	movq niji_compat__res_ref@GOTPCREL(%rip), %rax
+	ret
+	.size niji_compat_res_addr, .-niji_compat_res_addr
+	.symver niji_compat__res_ref, _res@GLIBC_2.2.5
 	.section .note.GNU-stack,"",@progbits

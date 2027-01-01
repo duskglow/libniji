@@ -41,6 +41,14 @@ use crate::sys::CSys;
 
 // ------------------------------------------------------------------------------ the state
 
+/// Address of the initial thread's `_res` state: in `libc.so.6` this resolves through the GOT of
+/// `_res@GLIBC_2.2.5` (D-16.3, honoring `R_X86_64_COPY`); in `libc.a` and unit tests it falls back
+/// to `data::_res`.
+fn main_res_addr() -> usize {
+    let a = crate::ffi::compat_res_addr();
+    if a != 0 { a } else { core::ptr::addr_of!(data::_res).expose_provenance() }
+}
+
 /// The thread's state: its address (`__res_state()`).
 pub fn res_state() -> usize {
     // D-X.58: the thread's own words (its block only in a process the runtime started).
@@ -50,7 +58,7 @@ pub fn res_state() -> usize {
             return a;
         }
         let a = if CSys.gettid() == CSys.getpid() {
-            core::ptr::addr_of!(data::_res).expose_provenance()
+            main_res_addr()
         } else {
             // The state and, after it, the fingerprint the name-service cache compares (`pristine`).
             let p = caller_alloc::calloc(STATE_SIZE.saturating_add(8), 1);
@@ -70,7 +78,7 @@ pub(crate) fn thread_ending() {
         }
         b.res.swap(0, Relaxed)
     });
-    if a != 0 && a != core::ptr::addr_of!(data::_res).expose_provenance() {
+    if a != 0 && a != main_res_addr() {
         let _ = with_own_state(a, |st| free_ext(&mut State(st)));
         caller_alloc::release(a);
     }
@@ -133,7 +141,7 @@ static MAIN_PRINT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64
 /// Whether `addr` is the initial thread's `_res` (`Some(true)`), this thread's own allocated
 /// state (`Some(false)`), or a caller-provided state (`None`).
 fn is_main_state(addr: usize) -> Option<bool> {
-    if addr == core::ptr::addr_of!(data::_res).expose_provenance() {
+    if addr == main_res_addr() {
         return Some(true);
     }
     if addr != 0 && crate::thread::with_words(|b| b.res.load(Relaxed)) == addr {

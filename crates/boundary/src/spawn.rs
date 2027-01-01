@@ -253,18 +253,20 @@ fn shell_fallback_noalloc(file: KStr<'_>, argv: usize, envp: usize) -> Errno {
         *s = addr_of(file.with_nul());
     }
     let mut out = 2usize;
-    let mut i = 1usize;
-    loop {
-        let entry = conv::exec_array_entry(argv, i);
-        if entry == 0 {
-            break;
+    if conv::exec_array_entry(argv, 0) != 0 {
+        let mut i = 1usize;
+        loop {
+            let entry = conv::exec_array_entry(argv, i);
+            if entry == 0 {
+                break;
+            }
+            let Some(slot) = words.get_mut(out) else {
+                return Errno::E2BIG;
+            };
+            *slot = entry;
+            out = out.saturating_add(1);
+            i = i.saturating_add(1);
         }
-        let Some(slot) = words.get_mut(out) else {
-            return Errno::E2BIG;
-        };
-        *slot = entry;
-        out = out.saturating_add(1);
-        i = i.saturating_add(1);
     }
     let Some(end) = words.get_mut(out) else {
         return Errno::E2BIG;
