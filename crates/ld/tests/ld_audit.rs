@@ -1006,7 +1006,8 @@ int main(void) {
     return 0;
 }
 "#;
-    let prog = cc_libc_prog(&tc, &d, "prog_tc", prog_src, &["-Wl,--no-as-needed", &lflag, "-lta"]);
+    let rplink = format!("-Wl,-rpath-link,{}", d.display());
+    let prog = cc_libc_prog(&tc, &d, "prog_tc", prog_src, &["-Wl,--no-as-needed", &lflag, &rplink, "-lta"]);
     let lp = format!("{}:{}", d.display(), tc.niji.display());
     let o = run_in(&d, &prog, &[("LD_LIBRARY_PATH", &lp), ("LD_AUDIT", "./libaud_tc.so")], &[]);
     assert_eq!(o.status.code(), Some(0), "transitive cookies: {o:?}");
