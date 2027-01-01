@@ -100,15 +100,15 @@ pub extern "C" fn getrusage(who: c_int, usage: *mut Rusage) -> c_int {
     ret::zero(raw::getrusage(who, usage))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> c_int {
-    ret::zero(vtimes_raw(current, child))
-}}
-
 crate::internal_entry! {
 /// `vtimes@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> c_int {
-    vtimes(current, child)
+    ret::zero(vtimes_raw(current, child))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn vtimes(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> c_int {
+    niji_compat_vtimes(current, child)
 }}
 
 fn vtimes_raw(current: *mut sys_compat::Vtimes, child: *mut sys_compat::Vtimes) -> Result<(), Errno> {

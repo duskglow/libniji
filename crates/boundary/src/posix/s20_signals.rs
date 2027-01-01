@@ -104,15 +104,15 @@ pub extern "C" fn sigignore(sig: c_int) -> c_int {
     ret::zero(signal_compat::sigignore(sig, sys::restorer_addr(), raw::sigaction))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> c_int {
-    ret::zero(sigvec_raw(sig, vec, ovec))
-}}
-
 crate::internal_entry! {
 /// `sigvec@GLIBC_2.2.5`: legacy BSD signal interface.
 pub extern "C" fn niji_compat_sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> c_int {
-    sigvec(sig, vec, ovec)
+    ret::zero(sigvec_raw(sig, vec, ovec))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn sigvec(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> c_int {
+    niji_compat_sigvec(sig, vec, ovec)
 }}
 
 fn sigvec_raw(sig: c_int, vec: *const CSigvec, ovec: *mut CSigvec) -> KResult<()> {
@@ -185,35 +185,35 @@ pub extern "C" fn sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
     ret::int(conv::req(set).and_then(|s| signal_compat::ismember(s, sig)).map(i64::from))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __sigaddset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
-    conv::req(set).map_or(0, |s| signal_compat::raw_op(s, sig, b'+'))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __sigdelset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
-    conv::req(set).map_or(0, |s| signal_compat::raw_op(s, sig, b'-'))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
-    conv::req(set).map_or(0, |s| signal_compat::raw_ismember(s, sig))
-}}
-
 crate::internal_entry! {
 /// `__sigaddset@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___sigaddset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
-    __sigaddset(set, sig)
+    conv::req(set).map_or(0, |s| signal_compat::raw_op(s, sig, b'+'))
 }}
 crate::internal_entry! {
 /// `__sigdelset@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___sigdelset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
-    __sigdelset(set, sig)
+    conv::req(set).map_or(0, |s| signal_compat::raw_op(s, sig, b'-'))
 }}
 crate::internal_entry! {
 /// `__sigismember@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
-    __sigismember(set, sig)
+    conv::req(set).map_or(0, |s| signal_compat::raw_ismember(s, sig))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __sigaddset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
+    niji_compat___sigaddset(set, sig)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __sigdelset(set: Option<&mut sigset_t>, sig: c_int) -> c_int {
+    niji_compat___sigdelset(set, sig)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __sigismember(set: Option<&sigset_t>, sig: c_int) -> c_int {
+    niji_compat___sigismember(set, sig)
 }}
 
 export! { "GLIBC_2.2.5";

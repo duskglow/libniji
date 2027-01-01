@@ -347,18 +347,6 @@ pub extern "C" fn _pthread_cleanup_pop(buf: *mut struct__pthread_cleanup_buffer,
     cancel::pop_old(unsafe { conv::obj64(buf) }, execute)
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn _pthread_cleanup_push_defer(buf: *mut struct__pthread_cleanup_buffer, routine: usize, arg: *mut c_void) {
-    // UNSAFE(slice) SAFETY: buf is the caller's cleanup record for this frame (§22.3).
-    cancel::push_old_defer(unsafe { conv::obj64(buf) }, routine, conv::addr(arg))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn _pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup_buffer, execute: c_int) {
-    // UNSAFE(slice) SAFETY: buf is the caller's registered cleanup record (§22.3).
-    cancel::pop_old_restore(unsafe { conv::obj64(buf) }, execute)
-}}
-
 crate::internal_entry! {
 /// `_pthread_cleanup_push_defer@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat__pthread_cleanup_push_defer(
@@ -366,13 +354,29 @@ pub extern "C" fn niji_compat__pthread_cleanup_push_defer(
     routine: usize,
     arg: *mut c_void,
 ) {
-    _pthread_cleanup_push_defer(buf, routine, arg)
+    // UNSAFE(slice) SAFETY: buf is the caller's cleanup record for this frame (§22.3).
+    cancel::push_old_defer(unsafe { conv::obj64(buf) }, routine, conv::addr(arg))
 }}
 
 crate::internal_entry! {
 /// `_pthread_cleanup_pop_restore@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat__pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup_buffer, execute: c_int) {
-    _pthread_cleanup_pop_restore(buf, execute)
+    // UNSAFE(slice) SAFETY: buf is the caller's registered cleanup record (§22.3).
+    cancel::pop_old_restore(unsafe { conv::obj64(buf) }, execute)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn _pthread_cleanup_push_defer(
+    buf: *mut struct__pthread_cleanup_buffer,
+    routine: usize,
+    arg: *mut c_void,
+) {
+    niji_compat__pthread_cleanup_push_defer(buf, routine, arg)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn _pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup_buffer, execute: c_int) {
+    niji_compat__pthread_cleanup_pop_restore(buf, execute)
 }}
 
 export! { "GLIBC_2.34";
@@ -1406,13 +1410,13 @@ pub extern "C" fn pthread_sigqueue(thread: pthread_t, sig: c_int, value: usize) 
     ret::errnum(pthread::sigqueue(thread, sig, value))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
-    ret::errnum(fork::register(crate::heap::grant(), prepare, parent, child))
-}}
-
 crate::internal_entry! {
 /// `pthread_atfork@GLIBC_2.2.5`: registers fork handlers without a DSO handle.
 pub extern "C" fn niji_compat_pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
-    pthread_atfork(prepare, parent, child)
+    ret::errnum(fork::register(crate::heap::grant(), prepare, parent, child))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn pthread_atfork(prepare: usize, parent: usize, child: usize) -> c_int {
+    niji_compat_pthread_atfork(prepare, parent, child)
 }}

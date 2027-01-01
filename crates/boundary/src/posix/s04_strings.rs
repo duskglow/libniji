@@ -566,93 +566,105 @@ pub extern "C" fn strpbrk(s: *const c_char, set: *const c_char) -> *mut c_char {
     ret::found(s, unsafe { strz::pbrk_in(s, set) })
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strspn_c1(s: *const c_char, a: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a)]).predicate())))
-}}
+fn strspn_set(t: Result<strz::ZText<'_, u8>, Errno>, set: &[u8]) -> size_t {
+    ret::must(t.map(|mut t| text::span(&mut t, bytes::ByteSet::new(set).predicate())))
+}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strspn_c2(s: *const c_char, a1: c_int, a2: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
-}}
+fn strcspn_set(t: Result<strz::ZText<'_, u8>, Errno>, set: &[u8]) -> size_t {
+    ret::must(t.map(|mut t| text::span(&mut t, bytes::ByteSet::new(set).absent())))
+}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strspn_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strcspn_c1(s: *const c_char, r: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r)]).absent())))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strcspn_c2(s: *const c_char, r1: c_int, r2: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2)]).absent())))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strcspn_c3(s: *const c_char, r1: c_int, r2: c_int, r3: c_int) -> size_t {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::must(unsafe { strz::byte_text(s) }.map(|mut t| text::span(&mut t, bytes::ByteSet::new(&[conv::byte(r1), conv::byte(r2), conv::byte(r3)]).absent())))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strpbrk_c2(s: *const c_char, a1: c_int, a2: c_int) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::found(s, unsafe { strz::byte_text(s) }.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2)]).predicate())))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strpbrk_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
-    ret::found(s, unsafe { strz::byte_text(s) }.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(&[conv::byte(a1), conv::byte(a2), conv::byte(a3)]).predicate())))
-}}
+fn strpbrk_set(s: *const c_char, t: Result<strz::ZText<'_, u8>, Errno>, set: &[u8]) -> *mut c_char {
+    ret::found(s, t.map(|mut t| text::find_where(&mut t, bytes::ByteSet::new(set).predicate())))
+}
 
 crate::internal_entry! {
 /// `__strspn_c1@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strspn_c1(s: *const c_char, a: c_int) -> size_t {
-    __strspn_c1(s, a)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(a)])
 }}
 crate::internal_entry! {
 /// `__strspn_c2@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strspn_c2(s: *const c_char, a1: c_int, a2: c_int) -> size_t {
-    __strspn_c2(s, a1, a2)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(a1), conv::byte(a2)])
 }}
 crate::internal_entry! {
 /// `__strspn_c3@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strspn_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> size_t {
-    __strspn_c3(s, a1, a2, a3)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(a1), conv::byte(a2), conv::byte(a3)])
 }}
 crate::internal_entry! {
 /// `__strcspn_c1@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strcspn_c1(s: *const c_char, r: c_int) -> size_t {
-    __strcspn_c1(s, r)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strcspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(r)])
 }}
 crate::internal_entry! {
 /// `__strcspn_c2@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strcspn_c2(s: *const c_char, r1: c_int, r2: c_int) -> size_t {
-    __strcspn_c2(s, r1, r2)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strcspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(r1), conv::byte(r2)])
 }}
 crate::internal_entry! {
 /// `__strcspn_c3@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strcspn_c3(s: *const c_char, r1: c_int, r2: c_int, r3: c_int) -> size_t {
-    __strcspn_c3(s, r1, r2, r3)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strcspn_set(unsafe { strz::byte_text(s) }, &[conv::byte(r1), conv::byte(r2), conv::byte(r3)])
 }}
 crate::internal_entry! {
 /// `__strpbrk_c2@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strpbrk_c2(s: *const c_char, a1: c_int, a2: c_int) -> *mut c_char {
-    __strpbrk_c2(s, a1, a2)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strpbrk_set(s, unsafe { strz::byte_text(s) }, &[conv::byte(a1), conv::byte(a2)])
 }}
 crate::internal_entry! {
 /// `__strpbrk_c3@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strpbrk_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> *mut c_char {
-    __strpbrk_c3(s, a1, a2, a3)
+    // UNSAFE(slice) SAFETY: s is a string (§4.7, compat).
+    strpbrk_set(s, unsafe { strz::byte_text(s) }, &[conv::byte(a1), conv::byte(a2), conv::byte(a3)])
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strspn_c1(s: *const c_char, a: c_int) -> size_t {
+    niji_compat___strspn_c1(s, a)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strspn_c2(s: *const c_char, a1: c_int, a2: c_int) -> size_t {
+    niji_compat___strspn_c2(s, a1, a2)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strspn_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> size_t {
+    niji_compat___strspn_c3(s, a1, a2, a3)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strcspn_c1(s: *const c_char, r: c_int) -> size_t {
+    niji_compat___strcspn_c1(s, r)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strcspn_c2(s: *const c_char, r1: c_int, r2: c_int) -> size_t {
+    niji_compat___strcspn_c2(s, r1, r2)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strcspn_c3(s: *const c_char, r1: c_int, r2: c_int, r3: c_int) -> size_t {
+    niji_compat___strcspn_c3(s, r1, r2, r3)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strpbrk_c2(s: *const c_char, a1: c_int, a2: c_int) -> *mut c_char {
+    niji_compat___strpbrk_c2(s, a1, a2)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strpbrk_c3(s: *const c_char, a1: c_int, a2: c_int, a3: c_int) -> *mut c_char {
+    niji_compat___strpbrk_c3(s, a1, a2, a3)
 }}
 
 // UNSAFE(extern): forwards the C `strcpy` contract to the direct assembly entry.
@@ -972,10 +984,26 @@ pub extern "C" fn __strtok_r(s: *mut c_char, delim: *const c_char, save: Option<
     ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(save).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strtok(conv::addr(s), bytes::ByteSet::read(&mut u).predicate(), c, mem)) }))))
 }}
 
+crate::internal_entry! {
+/// `__strtok_r_1c@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat___strtok_r_1c(
+    s: *mut c_char,
+    sep: c_char,
+    save: Option<&mut *mut c_char>,
+) -> *mut c_char {
+    ret::ptr(ret::must(conv::cell(save).map(|c| {
+        // UNSAFE(slice) SAFETY: s (or *save) is a writable string, save a pointer variable (§4.11, compat).
+        unsafe {
+            conv::with_ctext(|mem| {
+                string_compat::strtok(conv::addr(s), bytes::ByteSet::new(&[conv::byte_c(sep)]).predicate(), c, mem)
+            })
+        }
+    })))
+}}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __strtok_r_1c(s: *mut c_char, sep: c_char, save: Option<&mut *mut c_char>) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: s (or *save) is a writable string, save a pointer variable (§4.11, compat).
-    ret::ptr(ret::must(conv::cell(save).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strtok(conv::addr(s), bytes::ByteSet::new(&[conv::byte_c(sep)]).predicate(), c, mem)) })))
+    niji_compat___strtok_r_1c(s, sep, save)
 }}
 
 export! { "GLIBC_2.2.5";
@@ -990,42 +1018,29 @@ pub extern "C" fn __strsep_g(sp: Option<&mut *mut c_char>, delim: *const c_char)
     ret::ptr(ret::must(unsafe { strz::byte_text(delim) }.and_then(|mut u| conv::cell(sp).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strsep(c, bytes::ByteSet::read(&mut u).predicate(), mem)) }))))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strsep_1c(sp: Option<&mut *mut c_char>, r: c_char) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
-    ret::ptr(ret::must(conv::cell(sp).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strsep(c, bytes::ByteSet::new(&[conv::byte_c(r)]).predicate(), mem)) })))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strsep_2c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
-    ret::ptr(ret::must(conv::cell(sp).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strsep(c, bytes::ByteSet::new(&[conv::byte_c(r1), conv::byte_c(r2)]).predicate(), mem)) })))
-}}
-
-export! { "GLIBC_2.2.5";
-pub extern "C" fn __strsep_3c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char, r3: c_char) -> *mut c_char {
-    // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
-    ret::ptr(ret::must(conv::cell(sp).map(|c| unsafe { conv::with_ctext(|mem| string_compat::strsep(c, bytes::ByteSet::new(&[conv::byte_c(r1), conv::byte_c(r2), conv::byte_c(r3)]).predicate(), mem)) })))
-}}
-
-crate::internal_entry! {
-/// `__strtok_r_1c@GLIBC_2.2.5`.
-pub extern "C" fn niji_compat___strtok_r_1c(
-    s: *mut c_char,
-    sep: c_char,
-    save: Option<&mut *mut c_char>,
-) -> *mut c_char {
-    __strtok_r_1c(s, sep, save)
-}}
 crate::internal_entry! {
 /// `__strsep_1c@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strsep_1c(sp: Option<&mut *mut c_char>, r: c_char) -> *mut c_char {
-    __strsep_1c(sp, r)
+    ret::ptr(ret::must(conv::cell(sp).map(|c| {
+        // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
+        unsafe {
+            conv::with_ctext(|mem| {
+                string_compat::strsep(c, bytes::ByteSet::new(&[conv::byte_c(r)]).predicate(), mem)
+            })
+        }
+    })))
 }}
 crate::internal_entry! {
 /// `__strsep_2c@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat___strsep_2c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char) -> *mut c_char {
-    __strsep_2c(sp, r1, r2)
+    ret::ptr(ret::must(conv::cell(sp).map(|c| {
+        // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
+        unsafe {
+            conv::with_ctext(|mem| {
+                string_compat::strsep(c, bytes::ByteSet::new(&[conv::byte_c(r1), conv::byte_c(r2)]).predicate(), mem)
+            })
+        }
+    })))
 }}
 crate::internal_entry! {
 /// `__strsep_3c@GLIBC_2.2.5`.
@@ -1035,7 +1050,33 @@ pub extern "C" fn niji_compat___strsep_3c(
     r2: c_char,
     r3: c_char,
 ) -> *mut c_char {
-    __strsep_3c(sp, r1, r2, r3)
+    ret::ptr(ret::must(conv::cell(sp).map(|c| {
+        // UNSAFE(slice) SAFETY: sp is a pointer variable holding NULL or a writable string (§4.11, compat).
+        unsafe {
+            conv::with_ctext(|mem| {
+                string_compat::strsep(
+                    c,
+                    bytes::ByteSet::new(&[conv::byte_c(r1), conv::byte_c(r2), conv::byte_c(r3)]).predicate(),
+                    mem,
+                )
+            })
+        }
+    })))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strsep_1c(sp: Option<&mut *mut c_char>, r: c_char) -> *mut c_char {
+    niji_compat___strsep_1c(sp, r)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strsep_2c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char) -> *mut c_char {
+    niji_compat___strsep_2c(sp, r1, r2)
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn __strsep_3c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char, r3: c_char) -> *mut c_char {
+    niji_compat___strsep_3c(sp, r1, r2, r3)
 }}
 crate::internal_entry! {
 /// `__strcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`).

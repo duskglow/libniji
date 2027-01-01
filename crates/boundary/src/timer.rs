@@ -1291,7 +1291,8 @@ pub(crate) fn abandoned_count() -> usize {
 pub(crate) fn after_fork_child() {
     // Only the words that change are written (D-18.8).
     LOCK.reset();
-    if COMPAT_TIMERS_ACTIVE.swap(false, Acquire) {
+    if COMPAT_TIMERS_ACTIVE.load(Acquire) {
+        COMPAT_TIMERS_ACTIVE.store(false, Release);
         for s in &COMPAT_TIMERS {
             if s.load(Relaxed) != 0 {
                 s.store(0, Relaxed);

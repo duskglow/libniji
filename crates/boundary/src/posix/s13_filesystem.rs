@@ -526,15 +526,15 @@ pub extern "C" fn fstatvfs64(fd: c_int, buf: Option<&mut struct_statvfs>) -> c_i
     ret::store(buf, CSys.fstatfs(conv::fd(fd)).map(|s| fs_compat::statvfs(&s)))
 }}
 
-export! { "GLIBC_2.2.5";
-pub extern "C" fn ustat(dev: u64, buf: Option<&mut [u8; 32]>) -> c_int {
-    ret::store(buf, fs_compat::kernel_dev(dev).and_then(raw::ustat))
-}}
-
 crate::internal_entry! {
 /// `ustat@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_ustat(dev: u64, buf: Option<&mut [u8; 32]>) -> c_int {
-    ustat(dev, buf)
+    ret::store(buf, fs_compat::kernel_dev(dev).and_then(raw::ustat))
+}}
+
+export! { "GLIBC_2.2.5";
+pub extern "C" fn ustat(dev: u64, buf: Option<&mut [u8; 32]>) -> c_int {
+    niji_compat_ustat(dev, buf)
 }}
 
 export! { "GLIBC_2.3";
