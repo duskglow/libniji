@@ -359,6 +359,23 @@ pub(super) fn static_realloc_member(root: &Path, archive: &Path, work: &Path) ->
 /// alignment, so no reserved page between them is left unmapped.
 pub(super) const RODATA1_FIRST: &str = "SECTIONS\n{\n  .niji_ro_lead ALIGN(CONSTANT (MAXPAGESIZE)) : { KEEP(*(.niji_ro_lead)) . = ALIGN(ALIGNOF(.startup_ro)); }\n  .startup_ro : { *(.rodata1) }\n}\nINSERT BEFORE .rodata;\n";
 
+/// D-X.288: the output section that pads `libc.so.6`'s leading read-only header PT_LOAD up to
+/// `.text`'s 64 KiB alignment (read-only file bytes, never executable), so adding dynamic symbols
+/// past a 64 KiB boundary never leaves an unmapped gap between the header and executable segments.
+pub(super) const HDR_PAD: &str = ".niji_hdr_pad";
+
+/// D-X.288: linker-script fragment that ends `libc.so.6`'s leading read-only PT_LOAD on `.text`'s
+/// alignment with [`HDR_PAD`], paired with [`hdr_pad_object`].
+pub(super) const HDR_TO_TEXT_ALIGN: &str = "SECTIONS\n{\n  .niji_hdr_pad : { KEEP(*(.niji_hdr_pad)) . = ALIGN(ALIGNOF(.text)); }\n}\nINSERT AFTER .relr.dyn;\n";
+
+/// The object holding the empty read-only input section [`HDR_PAD`] takes (made in `dir`).
+pub(super) fn hdr_pad_object(cc: &str, dir: &Path) -> Result<PathBuf, String> {
+    let (s, o) = (dir.join("hdr-pad.s"), dir.join("hdr-pad.o"));
+    fs::write(&s, format!("\t.section {HDR_PAD},\"a\",@progbits\n\t.section .note.GNU-stack,\"\",@progbits\n")).map_err(|e| format!("{}: {e}", s.display()))?;
+    run(Command::new(cc).arg("-c").arg(&s).arg("-o").arg(&o))?;
+    Ok(o)
+}
+
 /// D-X.288: the output section that leads the read-only PT_LOAD of libc.so.6 and the interpreter.
 /// It starts on the page after the text and holds zero file bytes up to where the read-only data's alignment or
 /// phase puts its first section, so the segments meet with no unmapped page between them (a loader's reservation
@@ -395,13 +412,34 @@ fn load_rows(phdrs: &str) -> Vec<(u64, u64, String)> {
 }
 
 /// D-X.288: `so`'s PT_LOADs leave no page unmapped between them ([`segment_gap_errors`]), and the zero lead that
-/// closes the gap is read-only file data ([`ro_lead_errors`]).
+/// closes the gap is read-only file data ([`ro_lead_errors`], [`hdr_pad_errors`]).
 pub(super) fn check_segment_gaps(so: &Path) -> Result<(), String> {
     let ph = command("readelf").arg("-lW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
     let secs = command("readelf").arg("-SW").arg(so).output().map_err(|e| format!("readelf: {e}"))?;
+    let sec_text = String::from_utf8_lossy(&secs.stdout);
     segment_gap_errors(&String::from_utf8_lossy(&ph.stdout))
-        .and_then(|()| ro_lead_errors(&String::from_utf8_lossy(&secs.stdout)))
+        .and_then(|()| ro_lead_errors(&sec_text))
+        .and_then(|()| hdr_pad_errors(&sec_text))
         .map_err(|e| format!("{}: {e} (RO_LEAD in xtask/src/so/checks.rs)", so.display()))
+}
+
+/// Check that [`HDR_PAD`], when present in `readelf -SW` text, is `PROGBITS` with flags exactly `A`
+/// (read-only file bytes, never writable or executable).
+pub fn hdr_pad_errors(sections: &str) -> Result<(), String> {
+    let Some(row) = sections.lines().find_map(|l| {
+        let g: Vec<&str> = l.trim_start().strip_prefix('[')?.split_once(']')?.1.split_whitespace().collect();
+        (g.first() == Some(&HDR_PAD)).then_some(g)
+    }) else {
+        return Ok(());
+    };
+    match (row.get(1), row.get(6)) {
+        (Some(&"PROGBITS"), Some(&"A")) => Ok(()),
+        (ty, flags) => Err(format!(
+            "{HDR_PAD} is {} with flags {}, not PROGBITS A: padding is not read-only (hdr pad object missing?)",
+            ty.unwrap_or(&"?"),
+            flags.unwrap_or(&"?")
+        )),
+    }
 }
 
 /// The check of [`RO_LEAD`] on `readelf -SW` text: the section is there, `PROGBITS`, flags exactly `A`. Linked

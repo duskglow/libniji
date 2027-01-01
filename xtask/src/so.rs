@@ -689,6 +689,10 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
         let ro_first = product.join("libc-rodata1-first.ld");
         let ro_lead = ro_lead_object(&cc, &product)?;
         fs::write(&ro_first, RODATA1_FIRST).map_err(|e| format!("{}: {e}", ro_first.display()))?;
+        // D-X.288: pad the leading read-only header segment up to 64 KiB-aligned .text.
+        let hdr_to_text = product.join("libc-hdr-to-text.ld");
+        let hdr_pad = hdr_pad_object(&cc, &product)?;
+        fs::write(&hdr_to_text, HDR_TO_TEXT_ALIGN).map_err(|e| format!("{}: {e}", hdr_to_text.display()))?;
         // Keep one executable segment whatever the size of the tables before the text.
         let plt_after = product.join("libc-plt-after-text.ld");
         fs::write(&plt_after, PLT_AFTER_TEXT).map_err(|e| format!("{}: {e}", plt_after.display()))?;
@@ -715,6 +719,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .arg(format!("-Wl,--dynamic-list={}", dyn_list.display()))
                 .arg("-Wl,--dynamic-list-data")
                 .arg(format!("-Wl,-T,{}", ro_first.display()))
+                .arg(format!("-Wl,-T,{}", hdr_to_text.display()))
                 .arg(format!("-Wl,-T,{}", plt_after.display()))
                 .arg(format!("-Wl,-T,{}", rw_end.display()))
                 .arg(format!("-Wl,-T,{}", relro_last.display()))
@@ -724,6 +729,7 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 .args(&defsyms)
                 .arg(&anchor)
                 .arg(&ro_lead)
+                .arg(&hdr_pad)
                 .arg(&tag_obj)
                 .arg("-Wl,--whole-archive")
                 .arg(&so_input)
