@@ -52,6 +52,15 @@ pub const NAMES: &[&str] = &[
     "__ctype32_b",
     "__ctype32_tolower",
     "__ctype32_toupper",
+    "__key_decryptsession_pk_LOCAL",
+    "__key_encryptsession_pk_LOCAL",
+    "__key_gendes_LOCAL",
+    "_res",
+    "rpc_createerr",
+    "svc_fdset",
+    "svc_max_pollfd",
+    "svc_pollfd",
+    "svcauthdes_stats",
 ];
 
 /// Entries of each `"C"` ctype table: characters -128 to 255, so that the table pointer (at
@@ -539,7 +548,7 @@ mod tests {
     #[test]
     fn every_object_row_is_generated_at_its_size() {
         let m = model(root()).unwrap();
-        assert_eq!(m.objects.len(), 41);
+        assert_eq!(m.objects.len(), 50);
         let s = render(&m);
         for o in &m.objects {
             assert!(s.contains(&format!("\t.size {}, {}\n", o.label(), o.size)), "{o:?}");

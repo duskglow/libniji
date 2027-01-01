@@ -1467,6 +1467,15 @@ fn wait_until(seen: u32, at: Timespec) -> KResult<()> {
 /// `lio_listio(mode, list, nent, sig)` (`list`: the entries' bytes; a negative `nent` is an
 /// empty list).
 pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResult<()> {
+    listio_inner(al, mode, list, sig, false)
+}
+
+/// `lio_listio@GLIBC_2.2.5`: old return-code contract (leaves per-entry errors on each `aiocb`).
+pub fn listio_compat(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>) -> KResult<()> {
+    listio_inner(al, mode, list, sig, true)
+}
+
+fn listio_inner(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>, compat_2_2_5: bool) -> KResult<()> {
     if mode != LIO_WAIT && mode != LIO_NOWAIT {
         return Err(Errno::EINVAL);
     }
@@ -1529,7 +1538,7 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
         return Err(Errno::EAGAIN);
     }
     if mode == LIO_NOWAIT {
-        return if refused { Err(Errno::EINVAL) } else { Ok(()) };
+        return if refused && !compat_2_2_5 { Err(Errno::EINVAL) } else { Ok(()) };
     }
     let counted = |a: usize| conv::with_scope(|scope| block_of(scope, a).is_some_and(|c| hi32(w(c, W_FD_OP)) != LIO_NOP));
     loop {
@@ -1552,7 +1561,7 @@ pub fn listio(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEv
     let failed = conv::with_scope(|scope| {
         entries(list).filter(|&a| a != 0 && counted(a)).any(|a| block_of(scope, a).is_some_and(|c| lo32(w(c, W_ERROR)) != 0))
     });
-    if failed { Err(Errno::EIO) } else { Ok(()) }
+    if failed && !compat_2_2_5 { Err(Errno::EIO) } else { Ok(()) }
 }
 
 // ------------------------------------------------------------------------------ aio_cancel

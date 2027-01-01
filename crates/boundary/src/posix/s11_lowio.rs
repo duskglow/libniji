@@ -836,6 +836,20 @@ pub extern "C" fn lio_listio64(mode: c_int, list: *const *mut c_void, nent: c_in
     cancel::point(ret::zero(aio::listio(crate::heap::grant(), mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
 }}
 
+crate::internal_entry! {
+/// `lio_listio@GLIBC_2.2.5`: old return-code contract.
+pub extern "C" fn niji_compat_lio_listio(mode: c_int, list: *const *mut c_void, nent: c_int, sig: Option<&SigEvent>) -> c_int {
+    // UNSAFE(slice) SAFETY: list holds nent entries, each NULL or a struct aiocb (aio.h).
+    cancel::point(ret::zero(aio::listio_compat(crate::heap::grant(), mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
+}}
+
+crate::internal_entry! {
+/// `lio_listio64@GLIBC_2.2.5`: old return-code contract.
+pub extern "C" fn niji_compat_lio_listio64(mode: c_int, list: *const *mut c_void, nent: c_int, sig: Option<&SigEvent>) -> c_int {
+    // UNSAFE(slice) SAFETY: list holds nent entries, each NULL or a struct aiocb64 (aio.h).
+    cancel::point(ret::zero(aio::listio_compat(crate::heap::grant(), mode, unsafe { conv::elements(list.cast(), conv::nonneg(nent), 8) }, sig)))
+}}
+
 export! { "GLIBC_2.34";
 pub extern "C" fn aio_init(init: Option<&struct_aioinit>) {
     aio::init(init.map(|i| i.aio_threads))

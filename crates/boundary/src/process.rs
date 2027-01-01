@@ -617,6 +617,13 @@ pub fn quick_exit(status: i32) -> ! {
     CSys.exit_group(status)
 }
 
+/// `quick_exit@GLIBC_2.10`: runs the calling thread's `thread_local` destructors before `at_quick_exit`.
+// TIER(none; GLIBC_2.10 compat): compat entry running thread destructors before quick_exit.
+pub fn quick_exit_compat(status: i32) -> ! {
+    run_thread_dtors();
+    quick_exit(status)
+}
+
 /// `__cxa_finalize(dso)`.
 pub fn finalize(dso: usize) {
     KernelPages::with(|pages| exit_handlers::finalize(&EXIT_HANDLERS, &QUICK_HANDLERS, &CSys, pages, dso, &mut conv::CCalls));

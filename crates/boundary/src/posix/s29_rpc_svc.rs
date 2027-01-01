@@ -18,7 +18,7 @@
 //! Every entry is an `internal_entry!`: `cargo xtask so` binds each compat version to the
 //! `niji_compat_<name>` symbol.
 
-use core::sync::atomic::AtomicU64;
+use core::sync::atomic::{AtomicI32, AtomicPtr, AtomicU64};
 
 use niji_abi::ctypes::{c_char, c_int, c_uint, c_ulong, c_void};
 
@@ -64,6 +64,10 @@ pub type Dispatch = Option<extern "C" fn(*mut c_void, *mut SvcXprt)>;
 
 /// `svc_fdset`: always empty (no transport is ever registered).
 static SVC_FDSET: [AtomicU64; FD_SETSIZE / 64] = [const { AtomicU64::new(0) }; FD_SETSIZE / 64];
+/// `svc_max_pollfd`: always 0 (no transport is ever registered).
+static SVC_MAX_POLLFD: AtomicI32 = AtomicI32::new(0);
+/// `svc_pollfd`: always NULL (no transport is ever registered).
+static SVC_POLLFD: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
 
 /// The constructor failure: `NULL`, `rpc_createerr` and `errno` set.
 fn no_xprt() -> *mut SvcXprt {
@@ -227,6 +231,18 @@ crate::internal_entry! {
 pub extern "C" fn niji_compat___rpc_thread_svc_fdset() -> *mut u64 {
     // The words are atomics, so a caller's FD_SET through this pointer is a plain store.
     SVC_FDSET.as_ptr().cast::<u64>().cast_mut()
+}}
+
+crate::internal_entry! {
+/// `__rpc_thread_svc_max_pollfd@GLIBC_2.2.5`: pointer to `svc_max_pollfd` (always 0).
+pub extern "C" fn niji_compat___rpc_thread_svc_max_pollfd() -> *mut c_int {
+    SVC_MAX_POLLFD.as_ptr()
+}}
+
+crate::internal_entry! {
+/// `__rpc_thread_svc_pollfd@GLIBC_2.2.5`: pointer to `svc_pollfd` (always NULL).
+pub extern "C" fn niji_compat___rpc_thread_svc_pollfd() -> *mut *mut c_void {
+    SVC_POLLFD.as_ptr()
 }}
 
 crate::internal_entry! {

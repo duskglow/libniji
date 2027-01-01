@@ -531,6 +531,12 @@ pub extern "C" fn ustat(dev: u64, buf: Option<&mut [u8; 32]>) -> c_int {
     ret::store(buf, fs_compat::kernel_dev(dev).and_then(raw::ustat))
 }}
 
+crate::internal_entry! {
+/// `ustat@GLIBC_2.2.5`.
+pub extern "C" fn niji_compat_ustat(dev: u64, buf: Option<&mut [u8; 32]>) -> c_int {
+    ustat(dev, buf)
+}}
+
 export! { "GLIBC_2.3";
 pub extern "C" fn setxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: size_t, flags: c_int) -> c_int {
     // UNSAFE(slice) SAFETY: path and name are NUL-terminated strings; value holds size bytes (§13.11).
@@ -895,6 +901,18 @@ export! { "GLIBC_2.3.3";
 pub extern "C" fn nftw64(path: *const c_char, f: Option<NftwFn>, _nopenfd: c_int, flags: c_int) -> c_int {
     // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§13.3).
     ret::signed(unsafe { strz::strz(path) }.and_then(|p| conv::req(f).and_then(|f| walk_guarded(|st| fs_tree::nftw(&CSys, p, f, flags, st)))).map(i64::from))
+}}
+
+crate::internal_entry! {
+/// `nftw@GLIBC_2.2.5`: ignores unknown flags and `FTW_ACTIONRETVAL` (keeps only `0x0f`).
+pub extern "C" fn niji_compat_nftw(path: *const c_char, f: Option<NftwFn>, nopenfd: c_int, flags: c_int) -> c_int {
+    nftw(path, f, nopenfd, flags & 0x0f)
+}}
+
+crate::internal_entry! {
+/// `nftw64@GLIBC_2.2.5`: ignores unknown flags and `FTW_ACTIONRETVAL` (keeps only `0x0f`).
+pub extern "C" fn niji_compat_nftw64(path: *const c_char, f: Option<NftwFn>, nopenfd: c_int, flags: c_int) -> c_int {
+    nftw64(path, f, nopenfd, flags & 0x0f)
 }}
 
 export! { "GLIBC_2.2.5";

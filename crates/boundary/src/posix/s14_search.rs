@@ -331,6 +331,12 @@ pub extern "C" fn regexec(preg: Option<&regex_t>, string: *const c_char, nmatch:
     regex::regexec(preg, conv::addr(string), nmatch, conv::addr(pmatch), eflags)
 }}
 
+crate::internal_entry! {
+/// `regexec@GLIBC_2.2.5`: ignores `REG_STARTEND` and unknown `eflags` bits (keeps `REG_NOTBOL | REG_NOTEOL`).
+pub extern "C" fn niji_compat_regexec(preg: Option<&regex_t>, string: *const c_char, nmatch: size_t, pmatch: *mut regmatch_t, eflags: c_int) -> c_int {
+    regex::regexec(preg, conv::addr(string), nmatch, conv::addr(pmatch), eflags & 0x3)
+}}
+
 export! { "GLIBC_2.2.5";
 pub extern "C" fn regerror(errcode: c_int, _preg: Option<&regex_t>, errbuf: *mut c_char, errbuf_size: size_t) -> size_t {
     // UNSAFE(slice) SAFETY: errbuf is NULL or holds errbuf_size writable bytes (§14.9); preg does not change the text.

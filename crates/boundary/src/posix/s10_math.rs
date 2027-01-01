@@ -6,8 +6,9 @@
 //! (`conv::fe_arg`). The trap functions return the previously enabled set, as glibc documents
 //! (`fenv(3)`), not a status.
 
-use niji_abi::ctypes::c_int;
+use niji_abi::ctypes::{c_int, c_void};
 use niji_abi::layout::{femode_t, fenv_t, fexcept_t};
+use niji_math as math;
 use niji_rt::fpu::{self, Flags, Rounding};
 
 use crate::conv;
@@ -157,4 +158,70 @@ export! { libm "NIJI_PRIVATE";
 /// `log2f@GLIBC_2.2.5`.
 pub extern "C" fn niji_compat_log2f(x: f32) -> f32 {
     old_log_result_f(x, super::s10_math_gen::log2f(x))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `matherr@GLIBC_2.2.5`: the library's default SVID math error handler returns 0.
+pub extern "C" fn niji_compat_matherr(_exc: *mut c_void) -> c_int {
+    0
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalorder@GLIBC_2.25`: value-taking compat ABI superseded by pointer-taking `@@GLIBC_2.31`.
+pub extern "C" fn niji_compat_totalorder(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalorder(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalorderf@GLIBC_2.25`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalorderf(x: f32, y: f32) -> c_int {
+    mret::pure(math::classify::totalorder(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalorderf32@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalorderf32(x: f32, y: f32) -> c_int {
+    mret::pure(math::classify::totalorder(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalorderf32x@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalorderf32x(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalorder(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalorderf64@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalorderf64(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalorder(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalordermag@GLIBC_2.25`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalordermag(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalordermag(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalordermagf@GLIBC_2.25`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalordermagf(x: f32, y: f32) -> c_int {
+    mret::pure(math::classify::totalordermag(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalordermagf32@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalordermagf32(x: f32, y: f32) -> c_int {
+    mret::pure(math::classify::totalordermag(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalordermagf32x@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalordermagf32x(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalordermag(x, y))
+}}
+
+export! { libm "NIJI_PRIVATE";
+/// `totalordermagf64@GLIBC_2.27`: value-taking compat ABI.
+pub extern "C" fn niji_compat_totalordermagf64(x: f64, y: f64) -> c_int {
+    mret::pure(math::classify::totalordermag(x, y))
 }}

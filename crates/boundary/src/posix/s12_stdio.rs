@@ -1074,6 +1074,12 @@ pub extern "C" fn _IO_vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c_void
     ret::int_or_eof(r)
 }}
 
+crate::internal_entry! {
+/// `_IO_vfscanf@GLIBC_2.2.5`: compat entry with extra error-pointer argument.
+pub extern "C" fn niji_compat__IO_vfscanf(fp: *mut FILE, fmt: *const c_char, ap: *mut c_void, errp: Option<&mut c_int>) -> c_int {
+    _IO_vfscanf(fp, fmt, ap, errp)
+}}
+
 // ------------------------------------------------------------------------------ §12.6
 
 export! { "NIJI_PRIVATE";

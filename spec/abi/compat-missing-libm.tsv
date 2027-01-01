@@ -5,25 +5,3 @@
 #   - a listed entry that is not a compat (non-default) row of versions.tsv (defaults can never be listed).
 # Never add rows to make the check pass: build the missing compat version instead (SO-CHECK-DEFAULT-VERSION).
 symbol	version
-_LIB_VERSION	GLIBC_2.2.5
-exp10f	GLIBC_2.2.5
-lgamma	GLIBC_2.2.5
-lgammaf	GLIBC_2.2.5
-lgammal	GLIBC_2.2.5
-matherr	GLIBC_2.2.5
-totalorder	GLIBC_2.25
-totalorderf	GLIBC_2.25
-totalorderf128	GLIBC_2.26
-totalorderf32	GLIBC_2.27
-totalorderf32x	GLIBC_2.27
-totalorderf64	GLIBC_2.27
-totalorderf64x	GLIBC_2.27
-totalorderl	GLIBC_2.25
-totalordermag	GLIBC_2.25
-totalordermagf	GLIBC_2.25
-totalordermagf128	GLIBC_2.26
-totalordermagf32	GLIBC_2.27
-totalordermagf32x	GLIBC_2.27
-totalordermagf64	GLIBC_2.27
-totalordermagf64x	GLIBC_2.27
-totalordermagl	GLIBC_2.25
