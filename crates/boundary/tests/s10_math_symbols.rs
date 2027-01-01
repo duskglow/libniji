@@ -1137,54 +1137,150 @@ fn math_software_paths_honour_the_callers_ftz_and_daz() {
     fpu::clear(&CSys, Flags::ALL);
 }
 
-family!(fam_acos, "acos", 8);
-family!(fam_acosh, "acosh", 8);
-family!(fam_asin, "asin", 8);
-family!(fam_asinh, "asinh", 8);
-family!(fam_atan, "atan", 8);
-family!(fam_atan2, "atan2", 8);
-family!(fam_atanh, "atanh", 8);
-family!(fam_cabs, "cabs", 8);
-family!(fam_cacos, "cacos", 8);
-family!(fam_cacosh, "cacosh", 8);
+#[test]
+fn fam_acos_products_table() {
+    assert_eq!(products::math_family("acos"), 8);
+}
+#[test]
+fn fam_acosh_products_table() {
+    assert_eq!(products::math_family("acosh"), 8);
+}
+#[test]
+fn fam_asin_products_table() {
+    assert_eq!(products::math_family("asin"), 8);
+}
+#[test]
+fn fam_asinh_products_table() {
+    assert_eq!(products::math_family("asinh"), 8);
+}
+#[test]
+fn fam_atan_products_table() {
+    assert_eq!(products::math_family("atan"), 8);
+}
+#[test]
+fn fam_atan2_products_table() {
+    assert_eq!(products::math_family("atan2"), 8);
+}
+#[test]
+fn fam_atanh_products_table() {
+    assert_eq!(products::math_family("atanh"), 8);
+}
+#[test]
+fn fam_cabs_products_table() {
+    assert_eq!(products::math_family("cabs"), 8);
+}
+#[test]
+fn fam_cacos_products_table() {
+    assert_eq!(products::math_family("cacos"), 8);
+}
+#[test]
+fn fam_cacosh_products_table() {
+    assert_eq!(products::math_family("cacosh"), 8);
+}
 #[test]
 fn fam_canonicalize_products_table() {
     products::math_family("canonicalize");
 }
-family!(fam_carg, "carg", 8);
-family!(fam_casin, "casin", 8);
-family!(fam_casinh, "casinh", 8);
-family!(fam_catan, "catan", 8);
-family!(fam_catanh, "catanh", 8);
-family!(fam_cbrt, "cbrt", 8);
-family!(fam_ccos, "ccos", 8);
-family!(fam_ccosh, "ccosh", 8);
+#[test]
+fn fam_carg_products_table() {
+    assert_eq!(products::math_family("carg"), 8);
+}
+#[test]
+fn fam_casin_products_table() {
+    assert_eq!(products::math_family("casin"), 8);
+}
+#[test]
+fn fam_casinh_products_table() {
+    assert_eq!(products::math_family("casinh"), 8);
+}
+#[test]
+fn fam_catan_products_table() {
+    assert_eq!(products::math_family("catan"), 8);
+}
+#[test]
+fn fam_catanh_products_table() {
+    assert_eq!(products::math_family("catanh"), 8);
+}
+#[test]
+fn fam_cbrt_products_table() {
+    assert_eq!(products::math_family("cbrt"), 8);
+}
+#[test]
+fn fam_ccos_products_table() {
+    assert_eq!(products::math_family("ccos"), 8);
+}
+#[test]
+fn fam_ccosh_products_table() {
+    assert_eq!(products::math_family("ccosh"), 8);
+}
 #[test]
 fn fam_ceil_products_table() {
     products::math_family("ceil");
 }
-family!(fam_cexp, "cexp", 8);
-family!(fam_cimag, "cimag", 8);
-family!(fam_clog, "clog", 8);
-family!(fam_clog10, "clog10", 8);
-family!(fam_conj, "conj", 8);
+#[test]
+fn fam_cexp_products_table() {
+    assert_eq!(products::math_family("cexp"), 8);
+}
+#[test]
+fn fam_cimag_products_table() {
+    assert_eq!(products::math_family("cimag"), 8);
+}
+#[test]
+fn fam_clog_products_table() {
+    assert_eq!(products::math_family("clog"), 8);
+}
+#[test]
+fn fam_clog10_products_table() {
+    assert_eq!(products::math_family("clog10"), 8);
+}
+#[test]
+fn fam_conj_products_table() {
+    assert_eq!(products::math_family("conj"), 8);
+}
 #[test]
 fn fam_copysign_products_table() {
     products::math_family("copysign");
 }
-family!(fam_cos, "cos", 8);
-family!(fam_cosh, "cosh", 8);
-family!(fam_cpow, "cpow", 8);
-family!(fam_cproj, "cproj", 8);
-family!(fam_creal, "creal", 8);
-family!(fam_csin, "csin", 8);
-family!(fam_csinh, "csinh", 8);
+#[test]
+fn fam_cos_products_table() {
+    assert_eq!(products::math_family("cos"), 8);
+}
+#[test]
+fn fam_cosh_products_table() {
+    assert_eq!(products::math_family("cosh"), 8);
+}
+#[test]
+fn fam_cpow_products_table() {
+    assert_eq!(products::math_family("cpow"), 8);
+}
+#[test]
+fn fam_cproj_products_table() {
+    assert_eq!(products::math_family("cproj"), 8);
+}
+#[test]
+fn fam_creal_products_table() {
+    assert_eq!(products::math_family("creal"), 8);
+}
+#[test]
+fn fam_csin_products_table() {
+    assert_eq!(products::math_family("csin"), 8);
+}
+#[test]
+fn fam_csinh_products_table() {
+    assert_eq!(products::math_family("csinh"), 8);
+}
 #[test]
 fn fam_csqrt_products_table() {
     assert_eq!(products::math_family("csqrt"), 8);
 }
-family!(fam_ctan, "ctan", 8);
-family!(fam_ctanh, "ctanh", 8);
+#[test]
+fn fam_ctan_products_table() {
+    assert_eq!(products::math_family("ctan"), 8);
+}
+#[test]
+fn fam_ctanh_products_table() {
+    assert_eq!(products::math_family("ctanh"), 8);
+}
 #[test]
 fn fam_dadd_products_table() {
     products::math_family("dadd");
@@ -1213,12 +1309,30 @@ fn fam_dsqrt_products_table() {
 fn fam_dsub_products_table() {
     products::math_family("dsub");
 }
-family!(fam_erf, "erf", 8);
-family!(fam_erfc, "erfc", 8);
-family!(fam_exp, "exp", 8);
-family!(fam_exp10, "exp10", 8);
-family!(fam_exp2, "exp2", 8);
-family!(fam_expm1, "expm1", 8);
+#[test]
+fn fam_erf_products_table() {
+    assert_eq!(products::math_family("erf"), 8);
+}
+#[test]
+fn fam_erfc_products_table() {
+    assert_eq!(products::math_family("erfc"), 8);
+}
+#[test]
+fn fam_exp_products_table() {
+    assert_eq!(products::math_family("exp"), 8);
+}
+#[test]
+fn fam_exp10_products_table() {
+    assert_eq!(products::math_family("exp10"), 8);
+}
+#[test]
+fn fam_exp2_products_table() {
+    assert_eq!(products::math_family("exp2"), 8);
+}
+#[test]
+fn fam_expm1_products_table() {
+    assert_eq!(products::math_family("expm1"), 8);
+}
 #[test]
 fn fam_f32add_products_table() {
     products::math_family("f32add");
@@ -1495,7 +1609,10 @@ fn fam_fsqrt_products_table() {
 fn fam_fsub_products_table() {
     products::math_family("fsub");
 }
-family!(fam_gamma, "gamma", 3);
+#[test]
+fn fam_gamma_products_table() {
+    assert_eq!(products::math_family("gamma"), 3);
+}
 #[test]
 fn fam_getpayload_products_table() {
     products::math_family("getpayload");
@@ -1522,14 +1639,26 @@ fn fam_isinf_products_table() {
 fn fam_isnan_products_table() {
     products::math_family("isnan");
 }
-family!(fam_j0, "j0", 8);
-family!(fam_j1, "j1", 8);
-family!(fam_jn, "jn", 8);
+#[test]
+fn fam_j0_products_table() {
+    assert_eq!(products::math_family("j0"), 8);
+}
+#[test]
+fn fam_j1_products_table() {
+    assert_eq!(products::math_family("j1"), 8);
+}
+#[test]
+fn fam_jn_products_table() {
+    assert_eq!(products::math_family("jn"), 8);
+}
 #[test]
 fn fam_ldexp_products_table() {
     products::math_family("ldexp");
 }
-family!(fam_lgamma, "lgamma", 8);
+#[test]
+fn fam_lgamma_products_table() {
+    assert_eq!(products::math_family("lgamma"), 8);
+}
 #[test]
 fn fam_lgamma_r_products_table() {
     // One member, implemented in milestone 3 (float and double formats).
@@ -1582,10 +1711,22 @@ fn fam_llrint_products_table() {
 fn fam_llround_products_table() {
     products::math_family("llround");
 }
-family!(fam_log, "log", 8);
-family!(fam_log10, "log10", 8);
-family!(fam_log1p, "log1p", 8);
-family!(fam_log2, "log2", 8);
+#[test]
+fn fam_log_products_table() {
+    assert_eq!(products::math_family("log"), 8);
+}
+#[test]
+fn fam_log10_products_table() {
+    assert_eq!(products::math_family("log10"), 8);
+}
+#[test]
+fn fam_log1p_products_table() {
+    assert_eq!(products::math_family("log1p"), 8);
+}
+#[test]
+fn fam_log2_products_table() {
+    assert_eq!(products::math_family("log2"), 8);
+}
 #[test]
 fn fam_logb_products_table() {
     products::math_family("logb");
@@ -1627,8 +1768,19 @@ fn fam_nexttoward_products_table() {
 fn fam_nextup_products_table() {
     products::math_family("nextup");
 }
-family!(fam_pow, "pow", 8);
-family!(fam_pow10, "pow10", 3);
+#[test]
+fn fam_pow_products_table() {
+    assert_eq!(products::math_family("pow"), 8);
+}
+#[test]
+fn fam_pow10() {
+    // Spec §10 (D-10.2): compat-only GLIBC_2.2.5 aliases of exp10/exp10f/exp10l in libm.so.6.
+    for sym in ["pow10", "pow10f", "pow10l"] {
+        products::math_compat(sym, "GLIBC_2.2.5");
+    }
+    assert_eq!(m::exp10(2.0), 100.0);
+    assert_eq!(m::exp10f(2.0), 100.0);
+}
 #[test]
 fn fam_remainder_products_table() {
     products::math_family("remainder");
@@ -1669,21 +1821,42 @@ fn fam_setpayload_products_table() {
 fn fam_setpayloadsig_products_table() {
     products::math_family("setpayloadsig");
 }
-family!(fam_signgam, "signgam", 1);
+#[test]
+fn fam_signgam_products_table() {
+    assert_eq!(products::math_family("signgam"), 1);
+}
 #[test]
 fn fam_significand_products_table() {
     products::math_family("significand");
 }
-family!(fam_sin, "sin", 8);
-family!(fam_sincos, "sincos", 8);
-family!(fam_sinh, "sinh", 8);
+#[test]
+fn fam_sin_products_table() {
+    assert_eq!(products::math_family("sin"), 8);
+}
+#[test]
+fn fam_sincos_products_table() {
+    assert_eq!(products::math_family("sincos"), 8);
+}
+#[test]
+fn fam_sinh_products_table() {
+    assert_eq!(products::math_family("sinh"), 8);
+}
 #[test]
 fn fam_sqrt_products_table() {
     products::math_family("sqrt");
 }
-family!(fam_tan, "tan", 8);
-family!(fam_tanh, "tanh", 8);
-family!(fam_tgamma, "tgamma", 8);
+#[test]
+fn fam_tan_products_table() {
+    assert_eq!(products::math_family("tan"), 8);
+}
+#[test]
+fn fam_tanh_products_table() {
+    assert_eq!(products::math_family("tanh"), 8);
+}
+#[test]
+fn fam_tgamma_products_table() {
+    assert_eq!(products::math_family("tgamma"), 8);
+}
 #[test]
 fn fam_totalorder_products_table() {
     products::math_family("totalorder");
@@ -1704,48 +1877,182 @@ fn fam_ufromfp_products_table() {
 fn fam_ufromfpx_products_table() {
     products::math_family("ufromfpx");
 }
-family!(fam_y0, "y0", 8);
-family!(fam_y1, "y1", 8);
-family!(fam_yn, "yn", 8);
-symbol!(sym___acos_finite, "__acos_finite", "10", "2.15", r##""##);
-symbol!(sym___acosf128_finite, "__acosf128_finite", "10", "2.26", r##""##);
-symbol!(sym___acosf_finite, "__acosf_finite", "10", "2.15", r##""##);
-symbol!(sym___acosh_finite, "__acosh_finite", "10", "2.15", r##""##);
-symbol!(sym___acoshf128_finite, "__acoshf128_finite", "10", "2.26", r##""##);
-symbol!(sym___acoshf_finite, "__acoshf_finite", "10", "2.15", r##""##);
-symbol!(sym___acoshl_finite, "__acoshl_finite", "10", "2.15", r##""##);
-symbol!(sym___acosl_finite, "__acosl_finite", "10", "2.15", r##""##);
-symbol!(sym___asin_finite, "__asin_finite", "10", "2.15", r##""##);
-symbol!(sym___asinf128_finite, "__asinf128_finite", "10", "2.26", r##""##);
-symbol!(sym___asinf_finite, "__asinf_finite", "10", "2.15", r##""##);
-symbol!(sym___asinl_finite, "__asinl_finite", "10", "2.15", r##""##);
-symbol!(sym___atan2_finite, "__atan2_finite", "10", "2.15", r##""##);
-symbol!(sym___atan2f128_finite, "__atan2f128_finite", "10", "2.26", r##""##);
-symbol!(sym___atan2f_finite, "__atan2f_finite", "10", "2.15", r##""##);
-symbol!(sym___atan2l_finite, "__atan2l_finite", "10", "2.15", r##""##);
-symbol!(sym___atanh_finite, "__atanh_finite", "10", "2.15", r##""##);
-symbol!(sym___atanhf128_finite, "__atanhf128_finite", "10", "2.26", r##""##);
-symbol!(sym___atanhf_finite, "__atanhf_finite", "10", "2.15", r##""##);
-symbol!(sym___atanhl_finite, "__atanhl_finite", "10", "2.15", r##""##);
-symbol!(sym___clog10, "__clog10", "10", "2.2.5", r##""##);
-symbol!(sym___clog10f, "__clog10f", "10", "2.2.5", r##""##);
-symbol!(sym___clog10l, "__clog10l", "10", "2.2.5", r##""##);
-symbol!(sym___cosh_finite, "__cosh_finite", "10", "2.15", r##""##);
-symbol!(sym___coshf128_finite, "__coshf128_finite", "10", "2.26", r##""##);
-symbol!(sym___coshf_finite, "__coshf_finite", "10", "2.15", r##""##);
-symbol!(sym___coshl_finite, "__coshl_finite", "10", "2.15", r##""##);
-symbol!(sym___exp10_finite, "__exp10_finite", "10", "2.15", r##""##);
-symbol!(sym___exp10f128_finite, "__exp10f128_finite", "10", "2.26", r##""##);
-symbol!(sym___exp10f_finite, "__exp10f_finite", "10", "2.15", r##""##);
-symbol!(sym___exp10l_finite, "__exp10l_finite", "10", "2.15", r##""##);
-symbol!(sym___exp2_finite, "__exp2_finite", "10", "2.15", r##""##);
-symbol!(sym___exp2f128_finite, "__exp2f128_finite", "10", "2.26", r##""##);
-symbol!(sym___exp2f_finite, "__exp2f_finite", "10", "2.15", r##""##);
-symbol!(sym___exp2l_finite, "__exp2l_finite", "10", "2.15", r##""##);
-symbol!(sym___exp_finite, "__exp_finite", "10", "2.15", r##""##);
-symbol!(sym___expf128_finite, "__expf128_finite", "10", "2.26", r##""##);
-symbol!(sym___expf_finite, "__expf_finite", "10", "2.15", r##""##);
-symbol!(sym___expl_finite, "__expl_finite", "10", "2.15", r##""##);
+#[test]
+fn fam_y0_products_table() {
+    assert_eq!(products::math_family("y0"), 8);
+}
+#[test]
+fn fam_y1_products_table() {
+    assert_eq!(products::math_family("y1"), 8);
+}
+#[test]
+fn fam_yn_products_table() {
+    assert_eq!(products::math_family("yn"), 8);
+}
+#[test]
+fn sym___acos_finite_products_table() {
+    products::math_compat("__acos_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___acosf128_finite_products_table() {
+    products::math_compat("__acosf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___acosf_finite_products_table() {
+    products::math_compat("__acosf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___acosh_finite_products_table() {
+    products::math_compat("__acosh_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___acoshf128_finite_products_table() {
+    products::math_compat("__acoshf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___acoshf_finite_products_table() {
+    products::math_compat("__acoshf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___acoshl_finite_products_table() {
+    products::math_compat("__acoshl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___acosl_finite_products_table() {
+    products::math_compat("__acosl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___asin_finite_products_table() {
+    products::math_compat("__asin_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___asinf128_finite_products_table() {
+    products::math_compat("__asinf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___asinf_finite_products_table() {
+    products::math_compat("__asinf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___asinl_finite_products_table() {
+    products::math_compat("__asinl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atan2_finite_products_table() {
+    products::math_compat("__atan2_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atan2f128_finite_products_table() {
+    products::math_compat("__atan2f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___atan2f_finite_products_table() {
+    products::math_compat("__atan2f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atan2l_finite_products_table() {
+    products::math_compat("__atan2l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atanh_finite_products_table() {
+    products::math_compat("__atanh_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atanhf128_finite_products_table() {
+    products::math_compat("__atanhf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___atanhf_finite_products_table() {
+    products::math_compat("__atanhf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___atanhl_finite_products_table() {
+    products::math_compat("__atanhl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___clog10() {
+    products::math_exported("__clog10");
+    let z = niji_boundary::mathret::Complex { re: 100.0, im: 0.0 };
+    assert_eq!(m::__clog10(z), niji_boundary::mathret::Complex { re: 2.0, im: 0.0 });
+}
+#[test]
+fn sym___clog10f() {
+    products::math_exported("__clog10f");
+    let z = niji_boundary::mathret::Complex { re: 100.0, im: 0.0 };
+    assert_eq!(m::__clog10f(z), niji_boundary::mathret::Complex { re: 2.0, im: 0.0 });
+}
+#[test]
+fn sym___clog10l() {
+    products::math_exported("__clog10l");
+    let one = LdBits::from_bits((0x3fffu128 << 64) | (1u128 << 63));
+    let zero = LdBits::from_bits(0);
+    let r = m::niji___clog10l_bits(niji_boundary::mathret::Complex { re: one, im: zero });
+    assert_eq!((r.re.to_bits(), r.im.to_bits()), (0, 0));
+}
+#[test]
+fn sym___cosh_finite_products_table() {
+    products::math_compat("__cosh_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___coshf128_finite_products_table() {
+    products::math_compat("__coshf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___coshf_finite_products_table() {
+    products::math_compat("__coshf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___coshl_finite_products_table() {
+    products::math_compat("__coshl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp10_finite_products_table() {
+    products::math_compat("__exp10_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp10f128_finite_products_table() {
+    products::math_compat("__exp10f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___exp10f_finite_products_table() {
+    products::math_compat("__exp10f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp10l_finite_products_table() {
+    products::math_compat("__exp10l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp2_finite_products_table() {
+    products::math_compat("__exp2_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp2f128_finite_products_table() {
+    products::math_compat("__exp2f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___exp2f_finite_products_table() {
+    products::math_compat("__exp2f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp2l_finite_products_table() {
+    products::math_compat("__exp2l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___exp_finite_products_table() {
+    products::math_compat("__exp_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___expf128_finite_products_table() {
+    products::math_compat("__expf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___expf_finite_products_table() {
+    products::math_compat("__expf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___expl_finite_products_table() {
+    products::math_compat("__expl_finite", "GLIBC_2.15");
+}
 #[test]
 fn sym___finite_products_table() {
     products::math_exported("__finite");
@@ -1762,10 +2069,22 @@ fn sym___finitef128_products_table() {
 fn sym___finitel_products_table() {
     products::math_exported("__finitel");
 }
-symbol!(sym___fmod_finite, "__fmod_finite", "10", "2.15", r##""##);
-symbol!(sym___fmodf128_finite, "__fmodf128_finite", "10", "2.26", r##""##);
-symbol!(sym___fmodf_finite, "__fmodf_finite", "10", "2.15", r##""##);
-symbol!(sym___fmodl_finite, "__fmodl_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___fmod_finite_products_table() {
+    products::math_compat("__fmod_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___fmodf128_finite_products_table() {
+    products::math_compat("__fmodf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___fmodf_finite_products_table() {
+    products::math_compat("__fmodf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___fmodl_finite_products_table() {
+    products::math_compat("__fmodl_finite", "GLIBC_2.15");
+}
 #[test]
 fn sym___fpclassify_products_table() {
     products::math_exported("__fpclassify");
@@ -1796,14 +2115,38 @@ fn sym___fpu_control() {
     products::conformance(&["fpu_control_default", "fpu_control_own"]);
     products::conformance_dynamic(&["fpu_control_default", "fpu_control_own"]);
 }
-symbol!(sym___gamma_r_finite, "__gamma_r_finite", "10", "2.15", r##""##);
-symbol!(sym___gammaf128_r_finite, "__gammaf128_r_finite", "10", "2.26", r##""##);
-symbol!(sym___gammaf_r_finite, "__gammaf_r_finite", "10", "2.15", r##""##);
-symbol!(sym___gammal_r_finite, "__gammal_r_finite", "10", "2.15", r##""##);
-symbol!(sym___hypot_finite, "__hypot_finite", "10", "2.15", r##""##);
-symbol!(sym___hypotf128_finite, "__hypotf128_finite", "10", "2.26", r##""##);
-symbol!(sym___hypotf_finite, "__hypotf_finite", "10", "2.15", r##""##);
-symbol!(sym___hypotl_finite, "__hypotl_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___gamma_r_finite_products_table() {
+    products::math_compat("__gamma_r_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___gammaf128_r_finite_products_table() {
+    products::math_compat("__gammaf128_r_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___gammaf_r_finite_products_table() {
+    products::math_compat("__gammaf_r_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___gammal_r_finite_products_table() {
+    products::math_compat("__gammal_r_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___hypot_finite_products_table() {
+    products::math_compat("__hypot_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___hypotf128_finite_products_table() {
+    products::math_compat("__hypotf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___hypotf_finite_products_table() {
+    products::math_compat("__hypotf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___hypotl_finite_products_table() {
+    products::math_compat("__hypotl_finite", "GLIBC_2.15");
+}
 #[test]
 fn sym___iscanonicall_products_table() {
     products::math_exported("__iscanonicall");
@@ -1872,46 +2215,163 @@ fn sym___issignalingf_products_table() {
 fn sym___issignalingl_products_table() {
     products::math_exported("__issignalingl");
 }
-symbol!(sym___j0_finite, "__j0_finite", "10", "2.15", r##""##);
-symbol!(sym___j0f128_finite, "__j0f128_finite", "10", "2.26", r##""##);
-symbol!(sym___j0f_finite, "__j0f_finite", "10", "2.15", r##""##);
-symbol!(sym___j0l_finite, "__j0l_finite", "10", "2.15", r##""##);
-symbol!(sym___j1_finite, "__j1_finite", "10", "2.15", r##""##);
-symbol!(sym___j1f128_finite, "__j1f128_finite", "10", "2.26", r##""##);
-symbol!(sym___j1f_finite, "__j1f_finite", "10", "2.15", r##""##);
-symbol!(sym___j1l_finite, "__j1l_finite", "10", "2.15", r##""##);
-symbol!(sym___jn_finite, "__jn_finite", "10", "2.15", r##""##);
-symbol!(sym___jnf128_finite, "__jnf128_finite", "10", "2.26", r##""##);
-symbol!(sym___jnf_finite, "__jnf_finite", "10", "2.15", r##""##);
-symbol!(sym___jnl_finite, "__jnl_finite", "10", "2.15", r##""##);
-symbol!(sym___lgamma_r_finite, "__lgamma_r_finite", "10", "2.15", r##""##);
-symbol!(sym___lgammaf128_r_finite, "__lgammaf128_r_finite", "10", "2.26", r##""##);
-symbol!(sym___lgammaf_r_finite, "__lgammaf_r_finite", "10", "2.15", r##""##);
-symbol!(sym___lgammal_r_finite, "__lgammal_r_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___j0_finite_products_table() {
+    products::math_compat("__j0_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___j0f128_finite_products_table() {
+    products::math_compat("__j0f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___j0f_finite_products_table() {
+    products::math_compat("__j0f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___j0l_finite_products_table() {
+    products::math_compat("__j0l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___j1_finite_products_table() {
+    products::math_compat("__j1_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___j1f128_finite_products_table() {
+    products::math_compat("__j1f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___j1f_finite_products_table() {
+    products::math_compat("__j1f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___j1l_finite_products_table() {
+    products::math_compat("__j1l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___jn_finite_products_table() {
+    products::math_compat("__jn_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___jnf128_finite_products_table() {
+    products::math_compat("__jnf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___jnf_finite_products_table() {
+    products::math_compat("__jnf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___jnl_finite_products_table() {
+    products::math_compat("__jnl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___lgamma_r_finite_products_table() {
+    products::math_compat("__lgamma_r_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___lgammaf128_r_finite_products_table() {
+    products::math_compat("__lgammaf128_r_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___lgammaf_r_finite_products_table() {
+    products::math_compat("__lgammaf_r_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___lgammal_r_finite_products_table() {
+    products::math_compat("__lgammal_r_finite", "GLIBC_2.15");
+}
 symbol!(sym__LIB_VERSION, "_LIB_VERSION", "10", "2.2.5", r##""##);
-symbol!(sym___log10_finite, "__log10_finite", "10", "2.15", r##""##);
-symbol!(sym___log10f128_finite, "__log10f128_finite", "10", "2.26", r##""##);
-symbol!(sym___log10f_finite, "__log10f_finite", "10", "2.15", r##""##);
-symbol!(sym___log10l_finite, "__log10l_finite", "10", "2.15", r##""##);
-symbol!(sym___log2_finite, "__log2_finite", "10", "2.15", r##""##);
-symbol!(sym___log2f128_finite, "__log2f128_finite", "10", "2.26", r##""##);
-symbol!(sym___log2f_finite, "__log2f_finite", "10", "2.15", r##""##);
-symbol!(sym___log2l_finite, "__log2l_finite", "10", "2.15", r##""##);
-symbol!(sym___log_finite, "__log_finite", "10", "2.15", r##""##);
-symbol!(sym___logf128_finite, "__logf128_finite", "10", "2.26", r##""##);
-symbol!(sym___logf_finite, "__logf_finite", "10", "2.15", r##""##);
-symbol!(sym___logl_finite, "__logl_finite", "10", "2.15", r##""##);
-symbol!(sym___pow_finite, "__pow_finite", "10", "2.15", r##""##);
-symbol!(sym___powf128_finite, "__powf128_finite", "10", "2.26", r##""##);
-symbol!(sym___powf_finite, "__powf_finite", "10", "2.15", r##""##);
-symbol!(sym___powl_finite, "__powl_finite", "10", "2.15", r##""##);
-symbol!(sym___remainder_finite, "__remainder_finite", "10", "2.15", r##""##);
-symbol!(sym___remainderf128_finite, "__remainderf128_finite", "10", "2.26", r##""##);
-symbol!(sym___remainderf_finite, "__remainderf_finite", "10", "2.15", r##""##);
-symbol!(sym___remainderl_finite, "__remainderl_finite", "10", "2.15", r##""##);
-symbol!(sym___scalb_finite, "__scalb_finite", "10", "2.15", r##""##);
-symbol!(sym___scalbf_finite, "__scalbf_finite", "10", "2.15", r##""##);
-symbol!(sym___scalbl_finite, "__scalbl_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___log10_finite_products_table() {
+    products::math_compat("__log10_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log10f128_finite_products_table() {
+    products::math_compat("__log10f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___log10f_finite_products_table() {
+    products::math_compat("__log10f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log10l_finite_products_table() {
+    products::math_compat("__log10l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log2_finite_products_table() {
+    products::math_compat("__log2_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log2f128_finite_products_table() {
+    products::math_compat("__log2f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___log2f_finite_products_table() {
+    products::math_compat("__log2f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log2l_finite_products_table() {
+    products::math_compat("__log2l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___log_finite_products_table() {
+    products::math_compat("__log_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___logf128_finite_products_table() {
+    products::math_compat("__logf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___logf_finite_products_table() {
+    products::math_compat("__logf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___logl_finite_products_table() {
+    products::math_compat("__logl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___pow_finite_products_table() {
+    products::math_compat("__pow_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___powf128_finite_products_table() {
+    products::math_compat("__powf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___powf_finite_products_table() {
+    products::math_compat("__powf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___powl_finite_products_table() {
+    products::math_compat("__powl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___remainder_finite_products_table() {
+    products::math_compat("__remainder_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___remainderf128_finite_products_table() {
+    products::math_compat("__remainderf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___remainderf_finite_products_table() {
+    products::math_compat("__remainderf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___remainderl_finite_products_table() {
+    products::math_compat("__remainderl_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___scalb_finite_products_table() {
+    products::math_compat("__scalb_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___scalbf_finite_products_table() {
+    products::math_compat("__scalbf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___scalbl_finite_products_table() {
+    products::math_compat("__scalbl_finite", "GLIBC_2.15");
+}
 #[test]
 fn sym___signbit_products_table() {
     products::math_exported("__signbit");
@@ -1928,11 +2388,26 @@ fn sym___signbitf128_products_table() {
 fn sym___signbitl_products_table() {
     products::math_exported("__signbitl");
 }
-symbol!(sym___signgam, "__signgam", "10", "2.23", r##""##);
-symbol!(sym___sinh_finite, "__sinh_finite", "10", "2.15", r##""##);
-symbol!(sym___sinhf128_finite, "__sinhf128_finite", "10", "2.26", r##""##);
-symbol!(sym___sinhf_finite, "__sinhf_finite", "10", "2.15", r##""##);
-symbol!(sym___sinhl_finite, "__sinhl_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___signgam_products_table() {
+    products::math_exported("__signgam");
+}
+#[test]
+fn sym___sinh_finite_products_table() {
+    products::math_compat("__sinh_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___sinhf128_finite_products_table() {
+    products::math_compat("__sinhf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___sinhf_finite_products_table() {
+    products::math_compat("__sinhf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___sinhl_finite_products_table() {
+    products::math_compat("__sinhl_finite", "GLIBC_2.15");
+}
 #[test]
 fn sym___sqrt_finite_products_table() {
     products::math_compat("__sqrt_finite", "GLIBC_2.15");
@@ -1949,18 +2424,54 @@ fn sym___sqrtf_finite_products_table() {
 fn sym___sqrtl_finite_products_table() {
     products::math_compat("__sqrtl_finite", "GLIBC_2.15");
 }
-symbol!(sym___y0_finite, "__y0_finite", "10", "2.15", r##""##);
-symbol!(sym___y0f128_finite, "__y0f128_finite", "10", "2.26", r##""##);
-symbol!(sym___y0f_finite, "__y0f_finite", "10", "2.15", r##""##);
-symbol!(sym___y0l_finite, "__y0l_finite", "10", "2.15", r##""##);
-symbol!(sym___y1_finite, "__y1_finite", "10", "2.15", r##""##);
-symbol!(sym___y1f128_finite, "__y1f128_finite", "10", "2.26", r##""##);
-symbol!(sym___y1f_finite, "__y1f_finite", "10", "2.15", r##""##);
-symbol!(sym___y1l_finite, "__y1l_finite", "10", "2.15", r##""##);
-symbol!(sym___yn_finite, "__yn_finite", "10", "2.15", r##""##);
-symbol!(sym___ynf128_finite, "__ynf128_finite", "10", "2.26", r##""##);
-symbol!(sym___ynf_finite, "__ynf_finite", "10", "2.15", r##""##);
-symbol!(sym___ynl_finite, "__ynl_finite", "10", "2.15", r##""##);
+#[test]
+fn sym___y0_finite_products_table() {
+    products::math_compat("__y0_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___y0f128_finite_products_table() {
+    products::math_compat("__y0f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___y0f_finite_products_table() {
+    products::math_compat("__y0f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___y0l_finite_products_table() {
+    products::math_compat("__y0l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___y1_finite_products_table() {
+    products::math_compat("__y1_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___y1f128_finite_products_table() {
+    products::math_compat("__y1f128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___y1f_finite_products_table() {
+    products::math_compat("__y1f_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___y1l_finite_products_table() {
+    products::math_compat("__y1l_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___yn_finite_products_table() {
+    products::math_compat("__yn_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___ynf128_finite_products_table() {
+    products::math_compat("__ynf128_finite", "GLIBC_2.26");
+}
+#[test]
+fn sym___ynf_finite_products_table() {
+    products::math_compat("__ynf_finite", "GLIBC_2.15");
+}
+#[test]
+fn sym___ynl_finite_products_table() {
+    products::math_compat("__ynl_finite", "GLIBC_2.15");
+}
 
 /// The elementary functions of `float`, `double` (Track M milestone 2), `long double`
 /// (milestone 5a) and `_Float128` (milestone 5, M5-5 and M5-6): each name of every family member

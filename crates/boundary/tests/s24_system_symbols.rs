@@ -19,6 +19,7 @@
 mod scratch;
 #[path = "../../core/tests/support/contain.rs"]
 mod contain;
+mod products;
 
 use core::ptr::null_mut;
 use std::collections::BTreeMap;
@@ -28,7 +29,6 @@ use niji_boundary::errno;
 use niji_boundary::posix::s24_system as s;
 use niji_kernel::uapi::{Rlimit, Rusage, SchedParam, Sysinfo, Timespec, Utsname};
 use niji_legacy::sys_compat::{self, Vtimes};
-use spectest::symbol;
 
 const EPERM: i32 = 1;
 const ENOENT: i32 = 2;
@@ -171,7 +171,14 @@ fn sym_acct() {
     assert!(fails(s::acct(c"/nonexistent/x".as_ptr()) as isize, EPERM));
     assert!(fails(s::acct(core::ptr::null()) as isize, EPERM));
 }
-symbol!(sym_bdflush, "bdflush", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_bdflush() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("bdflush", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(niji_boundary::posix::s29_legacy::niji_compat_bdflush(0, 0), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
 /// The calling thread's capabilities in the kernel's version 3 layout (`_LINUX_CAPABILITY_VERSION_3`),
 /// as `/proc/self/status` shows them; an unknown version gets the kernel's preferred one and
 /// `EINVAL`.
@@ -263,7 +270,14 @@ fn sym___confstr_chk() {
     assert_eq!((s::__confstr_chk(777, small.as_mut_ptr().cast(), 4, 4), errno::get()), (0, EINVAL));
 }
 
-symbol!(sym_create_module, "create_module", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_create_module() {
+    // Spec §24: compat-only removed syscall returns (caddr_t)-1 with ENOSYS.
+    products::compat_versioned("create_module", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(s::niji_compat_create_module(c"x".as_ptr(), 4096), usize::MAX as *mut core::ffi::c_char);
+    assert_eq!(errno::get(), ENOSYS);
+}
 /// A thin wrapper: the result and `errno` the host's glibc gives for the same call (without
 /// privilege the kernel refuses most of them).
 #[test]
@@ -313,7 +327,14 @@ fn sym_get_avphys_pages() {
     assert!((got - want).abs() < want / 10, "free memory moves: {got} vs {want}");
 }
 
-symbol!(sym_get_kernel_syms, "get_kernel_syms", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_get_kernel_syms() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("get_kernel_syms", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(s::niji_compat_get_kernel_syms(null_mut()), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
 #[test]
 fn sym_get_nprocs() {
     let want = host("get_nprocs", "#include <sys/sysinfo.h>\nprintf(\"%d\\n\", get_nprocs());");
@@ -645,7 +666,14 @@ fn sym_modify_ldt() {
     assert_eq!(s::modify_ldt(0, ldt.as_mut_ptr().cast(), 64), 64);
     assert_eq!(ldt[..8], [0xff, 0x0f, 0, 0, 0, 0xf3, 0xc0, 0], "entry 0: limit 0xfff, 32-bit, in pages, present, user");
 }
-symbol!(sym_nfsservctl, "nfsservctl", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_nfsservctl() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("nfsservctl", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(s::niji_compat_nfsservctl(0, null_mut(), null_mut()), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
 #[test]
 fn sym_nice() {
     if std::env::var("NIJI_S24_NICE").is_ok() {
@@ -710,7 +738,14 @@ fn sym_prlimit() {
     assert!(fails(s::prlimit(i32::MAX - 1, RLIMIT_NOFILE, core::ptr::null(), core::ptr::from_mut(&mut old)) as isize, ESRCH));
 }
 
-symbol!(sym_query_module, "query_module", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_query_module() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("query_module", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(s::niji_compat_query_module(core::ptr::null(), 0, null_mut(), 0, null_mut()), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
 /// A thin wrapper: the result and `errno` the host's glibc gives for the same call (without
 /// privilege the kernel refuses most of them).
 #[test]
@@ -1139,7 +1174,14 @@ fn sym_setrlimit64() {
     assert_eq!(o.status.code(), Some(0), "lowered in a child; raising the hard limit needs privilege");
 }
 
-symbol!(sym_sstk, "sstk", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_sstk() {
+    // Spec §24: compat-only BSD stack-segment stub returns (void *)-1 with ENOSYS.
+    products::compat_versioned("sstk", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(niji_boundary::posix::s29_legacy::niji_compat_sstk(0), usize::MAX as *mut core::ffi::c_void);
+    assert_eq!(errno::get(), ENOSYS);
+}
 #[test]
 fn sym_syscall() {
     assert_eq!(s::niji_syscall7(39, 0, 0, 0, 0, 0, 0), std::process::id() as i64, "SYS_getpid");
@@ -1176,8 +1218,22 @@ fn sym_sysconf() {
     assert_eq!((s::sysconf(9999), errno::get()), (-1, EINVAL), "an unknown name");
 }
 
-symbol!(sym___sysctl, "__sysctl", "24", "2.2.5", r##"(no installed header declares it)"##);
-symbol!(sym_sysctl, "sysctl", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym___sysctl() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("__sysctl", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(niji_boundary::posix::s29_legacy::niji_compat___sysctl(null_mut(), 0, null_mut(), null_mut(), null_mut(), 0), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
+#[test]
+fn sym_sysctl() {
+    // Spec §24: compat-only removed syscall returns -1 with ENOSYS.
+    products::compat_versioned("sysctl", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(niji_boundary::posix::s29_legacy::niji_compat_sysctl(null_mut(), 0, null_mut(), null_mut(), null_mut(), 0), -1);
+    assert_eq!(errno::get(), ENOSYS);
+}
 #[test]
 fn sym_sysinfo() {
     let mut i = Sysinfo::default();
@@ -1219,7 +1275,14 @@ fn sym_unshare() {
     assert_eq!((p::unshare(1), errno::get()), (-1, EINVAL), "an unknown flag");
     assert_eq!(p::unshare(0), 0, "nothing to detach");
 }
-symbol!(sym_uselib, "uselib", "24", "2.2.5", r##"(no installed header declares it)"##);
+#[test]
+fn sym_uselib() {
+    // Spec §24: compat-only syscall returns -1 with ENOSYS (or ENOENT if CONFIG_USELIB is enabled).
+    products::compat_versioned("uselib", "GLIBC_2.2.5");
+    errno::set_raw(0);
+    assert_eq!(s::niji_compat_uselib(c"/nonexistent/libniji-uselib-test".as_ptr()), -1);
+    assert!(matches!(errno::get(), ENOSYS | ENOENT), "unexpected errno {}", errno::get());
+}
 /// A thin wrapper: the result and `errno` the host's glibc gives for the same call (without
 /// privilege the kernel refuses most of them).
 #[test]
