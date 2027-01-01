@@ -387,7 +387,7 @@ const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in pr
 /// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
 /// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
 /// with `chain` as requesters.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "internal dlopen search helper carrying requester index and load options")]
 pub(super) fn find(
     l: &'static Loader,
     name: &[u8],

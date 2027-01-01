@@ -274,7 +274,7 @@ fn fail_tls(l: &Loader, obj: usize, sym: &[u8]) {
 /// Perform the symbol lookup in `scope` and convert the result into an [`Answer`].
 // Every object index in `scope` is below `l.n`.
 #[allow(clippy::indexing_slicing)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "internal lookup helper carrying scope, caller ref_obj, and version")]
 fn lookup_in_scope(l: &Loader, scope: &[usize], named: usize, ref_obj: usize, space: u16, sym: &'static [u8], ver: Option<&'static [u8]>) -> Option<Answer> {
     let n_objs = l.n.get();
     let want = ver.map_or(Want::Default, Want::Version);

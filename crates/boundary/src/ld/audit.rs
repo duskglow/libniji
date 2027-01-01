@@ -341,7 +341,7 @@ fn run_provisional_early_init(early_init: u64, sp: usize) {
 
 /// Relocate and initialize `libc.so.6` once as a shared library usable by audit namespaces and
 /// later reused by the main program in `link`.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "cold helper taking shared libc mapping fields directly")]
 fn init_shared_libc(
     obj: Obj<'static>,
     sym: Object<'static>,
@@ -377,14 +377,14 @@ fn init_shared_libc(
 }
 
 /// Open and map one object into `slots[..*n]` (returning its index in `slots`, or an error).
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines, reason = "cold audit loader sharing startup search state")]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn load_one_into_audit(
-    name: &[u8],
+fn load_one_into_audit<'c>(
+    name: &'static [u8],
     chain: &[Scope<'_>],
-    env: &List<'_>,
-    cache: &search::LazyCache<'_>,
+    env: &'c List<'_>,
+    cache: &'c search::LazyCache<'c>,
     set_uid_only: bool,
     page: u64,
     sp: usize,
@@ -673,16 +673,16 @@ fn load_one_into_audit(
 }
 
 /// Load, relocate, initialize, and handshake one audit library in its own isolated namespace.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines, reason = "cold single-auditor load, relocate, init, and handshake pipeline")]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn load_one_auditor(
-    aud_name: &[u8],
+fn load_one_auditor<'c>(
+    aud_name: &'static [u8],
     prog_scope: Scope<'_>,
     sp: usize,
     page: u64,
-    env: &List<'_>,
-    cache: &search::LazyCache<'_>,
+    env: &'c List<'_>,
+    cache: &'c search::LazyCache<'c>,
     store: &mut PathStore,
     shared_libc: &mut Option<SharedLibc>,
     st: &mut AuditState,
@@ -981,15 +981,15 @@ fn load_one_auditor(
 /// Cold: only called from `link()` when at least one audit source is present.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
-pub(super) fn load_start(
+#[allow(clippy::too_many_arguments, reason = "cold startup entry receiving link state directly")]
+pub(super) fn load_start<'c>(
     prog_obj: &Obj<'static>,
     prog_origin: Option<&'static [u8]>,
     prog_node_addr: usize,
     sp: usize,
     page: u64,
-    env: &List<'_>,
-    cache: &search::LazyCache<'_>,
+    env: &'c List<'_>,
+    cache: &'c search::LazyCache<'c>,
     store: &mut PathStore,
 ) -> Option<SharedLibc> {
     // Ensure `%fs:0x10` (`self_ptr`) is populated in `PROVISIONAL` in case an audit module uses
@@ -1228,7 +1228,7 @@ pub(super) fn preinit(prog_obj: usize) {
 /// `LA_FLG_BINDTO` on `def_obj`. Returns the (possibly redirected) target address.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "passes all six rtld-audit la_symbind64 arguments and flags")]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 pub(super) fn symbind(

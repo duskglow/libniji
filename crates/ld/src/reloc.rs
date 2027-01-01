@@ -126,7 +126,7 @@ pub trait Image {
     /// Notify auditors of a symbol binding from `ref_obj` to `(def_obj, def_sym_idx, def_sym)`
     /// with symbol name `sym_name` and resolved address `val`. Returns the (possibly redirected)
     /// target address. Default: returns `val` unchanged.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, reason = "passes symbol binding metadata matching rtld-audit la_symbind64")]
     fn symbind(
         &mut self,
         ref_obj: usize,
@@ -720,7 +720,7 @@ fn target_audited<'a>(set: &Objects<'_, 'a>, i: usize, sym: u32, copy: bool, uni
 /// while an audit module is active.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "cold audited counterpart of one() taking relocation pass state")]
 fn one_audited<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &Loads, r: &Rela, deferred: bool, text: bool, img: &mut I, unique: &mut dyn UniqueRegistry, memo: &VersionMemo, answers: &mut Answers<'_>) -> Result<bool, RelocError<'a>> {
     let o = set.objs.get(i).ok_or(RelocError::Lookup(LookupError::NoObject(i)))?;
     match r.kind {
@@ -756,7 +756,7 @@ fn one_audited<'a, A: Arch, I: Image>(set: &Objects<'_, 'a>, i: usize, loads: &L
 /// Audited variant of [`pass1_entries`] that invokes `la_symbind64` on every symbol binding.
 #[cold]
 #[inline(never)]
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "cold audited counterpart of pass1_entries() taking relocation pass state")]
 fn pass1_entries_audited<'a, A: Arch, I: Image>(
     set: &Objects<'_, 'a>, i: usize, o: &Obj<'a>, loads: &Loads, text: bool, img: &mut I,
     unique: &mut dyn UniqueRegistry, tables: [Result<Option<crate::elf::Relas<'a, A>>, crate::elf::ElfError>; 2],

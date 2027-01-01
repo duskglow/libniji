@@ -150,7 +150,7 @@ pub fn load_ignored<'a>(name: &'a [u8], reason: &'a [u8]) -> [&'a [u8]; 5] {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, reason = "unit tests assert directly")]
 mod tests {
     use super::*;
     use alloc::vec::Vec;

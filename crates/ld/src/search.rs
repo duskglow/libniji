@@ -457,7 +457,7 @@ fn in_dir(dir: &[u8], name: &[u8], ctx: &Ctx<'_>, path: &mut PathBuf, via: Via, 
 
 /// Each element of the search list `list` (separated by any byte of `seps`), expanded for `origin`,
 /// tried as a directory. An empty list searches nothing (never the current directory).
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "internal search helper carrying Via source tag and search context")]
 fn in_list<A: Arch>(
     what: &[u8],
     via: Via,
