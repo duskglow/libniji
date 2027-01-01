@@ -580,6 +580,9 @@ _authenticate	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:157
 _dl_debug_state		crates/boundary/src/ld.rs:63	core::sync::atomic::compiler_fence
 _dl_find_object	GLIBC_2.35	crates/boundary/src/posix/s27_dynlink.rs:241	i64::from_ne_bytes
 _dl_get_tls_static_info		crates/boundary/src/ld/tls.rs:1188	crate::tb::with_c_word
+_dl_mcount		crates/boundary/src/ld.rs:72	
+_dl_mcount_wrapper	GLIBC_2.2.5	csys/src/machine/dl.S:69	niji_dl_mcount_wrapper
+_dl_mcount_wrapper_check	GLIBC_2.2.5	csys/src/machine/dl.S:81	niji_dl_mcount_wrapper_check
 _exit	GLIBC_2.2.5	crates/boundary/src/posix/s01_startup.rs:97	process::exit_now
 _flushlbf	GLIBC_2.2.5	crates/boundary/src/posix/s12_stdio.rs:109	stdio::flushlbf
 _getlong	GLIBC_2.2.5	crates/boundary/src/posix/s16_nameservices.rs:878	resolv::get_be
@@ -2442,6 +2445,8 @@ niji_ctanl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1621	mret
 niji_daddl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1626	mret::Soft::enter
 niji_ddivl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1632	mret::Soft::enter
 niji_dfmal_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:1638	mret::Soft::enter
+niji_dl_mcount_wrapper		crates/boundary/src/posix/s27_dynlink.rs:491	
+niji_dl_mcount_wrapper_check		crates/boundary/src/posix/s27_dynlink.rs:499	
 niji_dl_mopen		crates/boundary/src/posix/s27_dynlink.rs:326	i64::from_ne_bytes
 niji_dl_open		crates/boundary/src/posix/s27_dynlink.rs:301	crate::strz::strz
 niji_dl_sym		crates/boundary/src/posix/s27_dynlink.rs:360	i64::from_ne_bytes
