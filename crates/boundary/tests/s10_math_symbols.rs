@@ -2284,7 +2284,7 @@ fn sym___lgammal_r_finite_products_table() {
 }
 /// §10 compat: `_LIB_VERSION@GLIBC_2.2.5` is exported compat-only by `libm.so.6` (not archived).
 #[test]
-fn sym__LIB_VERSION() {
+fn sym__LIB_VERSION_products_table() {
     products::math_compat("_LIB_VERSION", "GLIBC_2.2.5");
 }
 #[test]
