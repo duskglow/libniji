@@ -173,7 +173,8 @@ fn check_libm_dynsyms(dynsyms: &str, expected_count: usize) -> Result<(), String
         }
     }
     if exported.len() != expected_count {
-        return Err(format!("libm.so.6 exports {} versioned symbols, the version script {expected_count}", exported.len()));
+        let got = exported.len();
+        return Err(format!("libm.so.6 exports {got} versioned symbols, the version script {expected_count}"));
     }
     if !has_lib_version {
         return Err("libm.so.6 does not export _LIB_VERSION@GLIBC_2.2.5 as a 4-byte OBJECT".into());

@@ -552,19 +552,22 @@ fn build_so_only(root: &Path, profile: Profile, only: Option<&Products>) -> Resu
     Ok(made)
 }
 
-/// Write `libc.so.6`'s linker-script fragments, empty segment-pad objects, and dynamic list.
-fn prepare_libc_link_support(cc: &str, product: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>, PathBuf), String> {
+/// Write `libc.so.6`'s linker-script flags, empty segment-pad objects, and dynamic list.
+fn prepare_libc_link_support(cc: &str, product: &Path) -> Result<(Vec<String>, Vec<PathBuf>, PathBuf), String> {
     let write = |name: &str, body: &str| -> Result<PathBuf, String> {
         let p = product.join(name);
         fs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
         Ok(p)
     };
+    let flag = |name: &str, body: &str| -> Result<String, String> {
+        Ok(format!("-Wl,-T,{}", write(name, body)?.display()))
+    };
     let scripts = vec![
-        write("libc-rodata1-first.ld", RODATA1_FIRST)?,
-        write("libc-hdr-to-text.ld", HDR_TO_TEXT_ALIGN)?,
-        write("libc-plt-after-text.ld", PLT_AFTER_TEXT)?,
-        write("libc-rw-page-end.ld", RW_FILE_TO_PAGE_END)?,
-        write("libc-relro-dynamic-last.ld", RELRO_DYNAMIC_LAST)?,
+        flag("libc-rodata1-first.ld", RODATA1_FIRST)?,
+        flag("libc-hdr-to-text.ld", HDR_TO_TEXT_ALIGN)?,
+        flag("libc-plt-after-text.ld", PLT_AFTER_TEXT)?,
+        flag("libc-rw-page-end.ld", RW_FILE_TO_PAGE_END)?,
+        flag("libc-relro-dynamic-last.ld", RELRO_DYNAMIC_LAST)?,
     ];
     let pads = vec![ro_lead_object(cc, product)?, hdr_pad_object(cc, product)?];
     let dyn_list = write("libc-preemptible.list", &libc_dynamic_list())?;
@@ -717,11 +720,8 @@ fn build_so_locked(root: &Path, profile: Profile, only: Option<&Products>) -> Re
                 // loader's RELR pass, instead of 24-byte RELA entries.
                 .arg("-Wl,-z,pack-relative-relocs")
                 .arg(format!("-Wl,--dynamic-list={}", dyn_list.display()))
-                .arg("-Wl,--dynamic-list-data");
-            for s in &libc_scripts {
-                c.arg(format!("-Wl,-T,{}", s.display()));
-            }
-            c
+                .arg("-Wl,--dynamic-list-data")
+                .args(&libc_scripts)
                 .args(extra)
                 .arg(format!("-Wl,--version-script={}", map.display()))
                 .arg("-Wl,-soname,libc.so.6")
