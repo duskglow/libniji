@@ -1171,7 +1171,7 @@ niji_compat_totalordermagl_GLIBC_2_25:
 	jmp niji_compat_totalordermagl@PLT
 	.size niji_compat_totalordermagl_GLIBC_2_25, .-niji_compat_totalordermagl_GLIBC_2_25
 	.symver niji_compat_totalordermagl_GLIBC_2_25, totalordermagl@GLIBC_2.25
-/* Compat data object of libm.so.6 (LG-4, D-10.2): _LIB_VERSION@GLIBC_2.2.5 (4 bytes, initial value 2 = _POSIX_). */
+/* Compat data object of libm.so.6 (D-10.2): _LIB_VERSION@GLIBC_2.2.5 (4 bytes, initial value 2 = _POSIX_). */
 	.section .data.niji_compat__LIB_VERSION_GLIBC_2_2_5,"aw",@progbits
 	.p2align 2
 	.globl niji_compat__LIB_VERSION_GLIBC_2_2_5

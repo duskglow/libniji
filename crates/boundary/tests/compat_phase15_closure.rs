@@ -1,7 +1,7 @@
-//! Closure tests for Phase 15 compat-only `@GLIBC_2.x` symbols across `libm.so.6` and `libc.so.6`.
+//! Closure tests for compat-only `@GLIBC_2.x` symbols across `libm.so.6` and `libc.so.6`.
 //!
-//! Covers the in-process compat entries (matherr, value-taking totalorder*, LG-2 superseded POSIX
-//! versions, R15-7 string/signal/inline helpers, and SunRPC/XDR/SVC compat stubs) plus an end-to-end
+//! Covers the in-process compat entries (matherr, value-taking totalorder*, superseded POSIX
+//! versions, string/signal/inline helpers, and SunRPC/XDR/SVC compat stubs) plus an end-to-end
 //! `.symver` link/version/execution test against `libc.so.6` and `libm.so.6`.
 #![allow(non_snake_case)]
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::as_conversions, clippy::indexing_slicing, missing_docs)]
@@ -284,7 +284,7 @@ fn compat_string_signal_misc_wrappers() {
     let t1 = s04_strings::niji_compat___strtok_r_1c(tok_buf.as_mut_ptr().cast(), b',' as c_char, Some(&mut save));
     assert!(!t1.is_null());
 
-    // R15-7 failing inline-helper stubs return NULL with ENOSYS.
+    // Failing inline-helper compat stubs return NULL with ENOSYS.
     errno::set_raw(0);
     assert!(s04_strings::niji_compat___strcpy_small().is_null() && errno::get() == ENOSYS);
     errno::set_raw(0);
@@ -325,41 +325,39 @@ fn compat_rpc_svc_and_xdr_stubs() {
     let check = |name: &str, rc: c_int| {
         assert_eq!((rc, errno::get()), (0, EOPNOTSUPP), "{name} returns FALSE with EOPNOTSUPP");
     };
-    let n = ptr::null_mut();
-
-    errno::set_raw(0); check("xdr_netobj", s29_legacy::niji_compat_xdr_netobj(n, n));
-    errno::set_raw(0); check("xdr_accepted_reply", s29_legacy::niji_compat_xdr_accepted_reply(n, n));
-    errno::set_raw(0); check("xdr_array", s29_legacy::niji_compat_xdr_array(n, n, n, 0, 0, None));
-    errno::set_raw(0); check("xdr_authdes_cred", s29_legacy::niji_compat_xdr_authdes_cred(n, n));
-    errno::set_raw(0); check("xdr_authdes_verf", s29_legacy::niji_compat_xdr_authdes_verf(n, n));
-    errno::set_raw(0); check("xdr_authunix_parms", s29_legacy::niji_compat_xdr_authunix_parms(n, n));
-    errno::set_raw(0); check("xdr_callhdr", s29_legacy::niji_compat_xdr_callhdr(n, n));
-    errno::set_raw(0); check("xdr_callmsg", s29_legacy::niji_compat_xdr_callmsg(n, n));
-    errno::set_raw(0); check("xdr_cryptkeyarg", s29_legacy::niji_compat_xdr_cryptkeyarg(n, n));
-    errno::set_raw(0); check("xdr_cryptkeyarg2", s29_legacy::niji_compat_xdr_cryptkeyarg2(n, n));
-    errno::set_raw(0); check("xdr_cryptkeyres", s29_legacy::niji_compat_xdr_cryptkeyres(n, n));
-    errno::set_raw(0); check("xdr_des_block", s29_legacy::niji_compat_xdr_des_block(n, n));
-    errno::set_raw(0); check("xdr_getcredres", s29_legacy::niji_compat_xdr_getcredres(n, n));
-    errno::set_raw(0); check("xdr_key_netstarg", s29_legacy::niji_compat_xdr_key_netstarg(n, n));
-    errno::set_raw(0); check("xdr_key_netstres", s29_legacy::niji_compat_xdr_key_netstres(n, n));
-    errno::set_raw(0); check("xdr_keybuf", s29_legacy::niji_compat_xdr_keybuf(n, n));
-    errno::set_raw(0); check("xdr_keystatus", s29_legacy::niji_compat_xdr_keystatus(n, n));
-    errno::set_raw(0); check("xdr_netnamestr", s29_legacy::niji_compat_xdr_netnamestr(n, n));
-    errno::set_raw(0); check("xdr_opaque_auth", s29_legacy::niji_compat_xdr_opaque_auth(n, n));
-    errno::set_raw(0); check("xdr_pmap", s29_legacy::niji_compat_xdr_pmap(n, n));
-    errno::set_raw(0); check("xdr_pmaplist", s29_legacy::niji_compat_xdr_pmaplist(n, n));
-    errno::set_raw(0); check("xdr_pointer", s29_legacy::niji_compat_xdr_pointer(n, n, 0, None));
-    errno::set_raw(0); check("xdr_reference", s29_legacy::niji_compat_xdr_reference(n, n, 0, None));
-    errno::set_raw(0); check("xdr_rejected_reply", s29_legacy::niji_compat_xdr_rejected_reply(n, n));
-    errno::set_raw(0); check("xdr_replymsg", s29_legacy::niji_compat_xdr_replymsg(n, n));
-    errno::set_raw(0); check("xdr_rmtcall_args", s29_legacy::niji_compat_xdr_rmtcall_args(n, n));
-    errno::set_raw(0); check("xdr_rmtcallres", s29_legacy::niji_compat_xdr_rmtcallres(n, n));
-    errno::set_raw(0); check("xdr_union", s29_legacy::niji_compat_xdr_union(n, n, n, ptr::null(), None));
-    errno::set_raw(0); check("xdr_unixcred", s29_legacy::niji_compat_xdr_unixcred(n, n));
-    errno::set_raw(0); check("xdr_vector", s29_legacy::niji_compat_xdr_vector(n, n, 0, 0, None));
+    errno::set_raw(0); check("xdr_netobj", s29_legacy::niji_compat_xdr_netobj(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_accepted_reply", s29_legacy::niji_compat_xdr_accepted_reply(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_array", s29_legacy::niji_compat_xdr_array(ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), 0, 0, None));
+    errno::set_raw(0); check("xdr_authdes_cred", s29_legacy::niji_compat_xdr_authdes_cred(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_authdes_verf", s29_legacy::niji_compat_xdr_authdes_verf(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_authunix_parms", s29_legacy::niji_compat_xdr_authunix_parms(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_callhdr", s29_legacy::niji_compat_xdr_callhdr(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_callmsg", s29_legacy::niji_compat_xdr_callmsg(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_cryptkeyarg", s29_legacy::niji_compat_xdr_cryptkeyarg(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_cryptkeyarg2", s29_legacy::niji_compat_xdr_cryptkeyarg2(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_cryptkeyres", s29_legacy::niji_compat_xdr_cryptkeyres(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_des_block", s29_legacy::niji_compat_xdr_des_block(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_getcredres", s29_legacy::niji_compat_xdr_getcredres(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_key_netstarg", s29_legacy::niji_compat_xdr_key_netstarg(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_key_netstres", s29_legacy::niji_compat_xdr_key_netstres(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_keybuf", s29_legacy::niji_compat_xdr_keybuf(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_keystatus", s29_legacy::niji_compat_xdr_keystatus(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_netnamestr", s29_legacy::niji_compat_xdr_netnamestr(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_opaque_auth", s29_legacy::niji_compat_xdr_opaque_auth(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_pmap", s29_legacy::niji_compat_xdr_pmap(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_pmaplist", s29_legacy::niji_compat_xdr_pmaplist(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_pointer", s29_legacy::niji_compat_xdr_pointer(ptr::null_mut(), ptr::null_mut(), 0, None));
+    errno::set_raw(0); check("xdr_reference", s29_legacy::niji_compat_xdr_reference(ptr::null_mut(), ptr::null_mut(), 0, None));
+    errno::set_raw(0); check("xdr_rejected_reply", s29_legacy::niji_compat_xdr_rejected_reply(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_replymsg", s29_legacy::niji_compat_xdr_replymsg(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_rmtcall_args", s29_legacy::niji_compat_xdr_rmtcall_args(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_rmtcallres", s29_legacy::niji_compat_xdr_rmtcallres(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_union", s29_legacy::niji_compat_xdr_union(ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null(), None));
+    errno::set_raw(0); check("xdr_unixcred", s29_legacy::niji_compat_xdr_unixcred(ptr::null_mut(), ptr::null_mut()));
+    errno::set_raw(0); check("xdr_vector", s29_legacy::niji_compat_xdr_vector(ptr::null_mut(), ptr::null_mut(), 0, 0, None));
 
     errno::set_raw(0);
-    assert_eq!((s29_legacy::niji_compat_xdr_sizeof(None, n), errno::get()), (0, EOPNOTSUPP));
+    assert_eq!((s29_legacy::niji_compat_xdr_sizeof(None, ptr::null_mut()), errno::get()), (0, EOPNOTSUPP));
 }
 
 /// Clauses: `s0_6_c0_6_0`, `s10_0_c2_0` (end-to-end `.symver` binding and execution of closed compat symbols).

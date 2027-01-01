@@ -1010,7 +1010,11 @@ pub extern "C" fn __strsep_3c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_ch
 
 crate::internal_entry! {
 /// `__strtok_r_1c@GLIBC_2.2.5`.
-pub extern "C" fn niji_compat___strtok_r_1c(s: *mut c_char, sep: c_char, save: Option<&mut *mut c_char>) -> *mut c_char {
+pub extern "C" fn niji_compat___strtok_r_1c(
+    s: *mut c_char,
+    sep: c_char,
+    save: Option<&mut *mut c_char>,
+) -> *mut c_char {
     __strtok_r_1c(s, sep, save)
 }}
 crate::internal_entry! {
@@ -1025,23 +1029,31 @@ pub extern "C" fn niji_compat___strsep_2c(sp: Option<&mut *mut c_char>, r1: c_ch
 }}
 crate::internal_entry! {
 /// `__strsep_3c@GLIBC_2.2.5`.
-pub extern "C" fn niji_compat___strsep_3c(sp: Option<&mut *mut c_char>, r1: c_char, r2: c_char, r3: c_char) -> *mut c_char {
+pub extern "C" fn niji_compat___strsep_3c(
+    sp: Option<&mut *mut c_char>,
+    r1: c_char,
+    r2: c_char,
+    r3: c_char,
+) -> *mut c_char {
     __strsep_3c(sp, r1, r2, r3)
 }}
 crate::internal_entry! {
-/// `__strcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`, R15-7, ERRATA E6).
+/// `__strcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`).
+// TIER(none; legacy compat stub): failing ENOSYS compat entry, not a size tier.
 pub extern "C" fn niji_compat___strcpy_small() -> *mut c_char {
     crate::errno::set_raw(Errno::ENOSYS.get());
     core::ptr::null_mut()
 }}
 crate::internal_entry! {
-/// `__stpcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`, R15-7, ERRATA E6).
+/// `__stpcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`).
+// TIER(none; legacy compat stub): failing ENOSYS compat entry, not a size tier.
 pub extern "C" fn niji_compat___stpcpy_small() -> *mut c_char {
     crate::errno::set_raw(Errno::ENOSYS.get());
     core::ptr::null_mut()
 }}
 crate::internal_entry! {
-/// `__mempcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`, R15-7, ERRATA E6).
+/// `__mempcpy_small@GLIBC_2.2.5`: failing compat stub (`ENOSYS`).
+// TIER(none; legacy compat stub): failing ENOSYS compat entry, not a size tier.
 pub extern "C" fn niji_compat___mempcpy_small() -> *mut c_void {
     crate::errno::set_raw(Errno::ENOSYS.get());
     core::ptr::null_mut()

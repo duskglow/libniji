@@ -158,7 +158,10 @@ pub(super) fn run_libm(root: &Path, cc: &str, ar: &str, profile: Profile) -> Res
     let compat_count = check_compat_exports(root, &so, "libm.so.6", &compat)?;
     let has_lib_version = String::from_utf8_lossy(&out.stdout).lines().any(|l| {
         let f: Vec<&str> = l.split_whitespace().collect();
-        f.get(2) == Some(&"4") && f.get(3) == Some(&"OBJECT") && f.get(6) != Some(&"UND") && f.get(7) == Some(&"_LIB_VERSION@GLIBC_2.2.5")
+        f.get(2) == Some(&"4")
+            && f.get(3) == Some(&"OBJECT")
+            && f.get(6) != Some(&"UND")
+            && f.get(7) == Some(&"_LIB_VERSION@GLIBC_2.2.5")
     });
     if !has_lib_version {
         return Err("libm.so.6 does not export _LIB_VERSION@GLIBC_2.2.5 as a 4-byte OBJECT".into());

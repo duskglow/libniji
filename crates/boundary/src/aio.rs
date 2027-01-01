@@ -1475,7 +1475,13 @@ pub fn listio_compat(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option
     listio_inner(al, mode, list, sig, true)
 }
 
-fn listio_inner(al: Alloc<'_>, mode: i32, list: KResult<&[u8]>, sig: Option<&SigEvent>, compat_2_2_5: bool) -> KResult<()> {
+fn listio_inner(
+    al: Alloc<'_>,
+    mode: i32,
+    list: KResult<&[u8]>,
+    sig: Option<&SigEvent>,
+    compat_2_2_5: bool,
+) -> KResult<()> {
     if mode != LIO_WAIT && mode != LIO_NOWAIT {
         return Err(Errno::EINVAL);
     }

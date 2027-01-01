@@ -318,8 +318,16 @@ pub extern "C" fn timer_getoverrun(id: *mut c_void) -> c_int {
 crate::internal_entry! {
 /// `timer_create@GLIBC_2.2.5`: old 32-bit `timer_t` ABI (writes 4 bytes only).
 pub extern "C" fn niji_compat_timer_create(clock: c_int, event: Option<&SigEvent>, id: Option<&mut i32>) -> c_int {
-    // UNSAFE(slice) SAFETY: a SIGEV_THREAD event's sigev_notify_attributes is NULL or an initialised pthread_attr_t (§22.2).
-    ret::zero(conv::req(id).and_then(|id| timer::create_compat(crate::heap::grant(), clock, event, unsafe { conv::opt_obj64(timer::attributes(event)) }).map(|t| *id = t)))
+    // UNSAFE(slice) SAFETY: sigev_notify_attributes is NULL or an initialised pthread_attr_t (§22.2).
+    ret::zero(conv::req(id).and_then(|id| {
+        timer::create_compat(
+            crate::heap::grant(),
+            clock,
+            event,
+            unsafe { conv::opt_obj64(timer::attributes(event)) },
+        )
+        .map(|t| *id = t)
+    }))
 }}
 
 crate::internal_entry! {
@@ -330,7 +338,12 @@ pub extern "C" fn niji_compat_timer_delete(id: c_int) -> c_int {
 
 crate::internal_entry! {
 /// `timer_settime@GLIBC_2.2.5`: old 32-bit `timer_t` ABI.
-pub extern "C" fn niji_compat_timer_settime(id: c_int, flags: c_int, new: *const Itimerspec, old: *mut Itimerspec) -> c_int {
+pub extern "C" fn niji_compat_timer_settime(
+    id: c_int,
+    flags: c_int,
+    new: *const Itimerspec,
+    old: *mut Itimerspec,
+) -> c_int {
     ret::zero(timer::settime_compat(id, flags, new, old))
 }}
 

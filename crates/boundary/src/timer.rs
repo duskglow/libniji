@@ -158,6 +158,7 @@ const WAKE_TOKEN: u64 = u64::MAX;
 const COMPAT_TIMERS_CAP: usize = 256;
 /// Bit 63 marks an occupied compat slot so kernel timer id 0 is distinct from empty (0).
 const COMPAT_OCCUPIED: usize = 1 << 63;
+static COMPAT_TIMERS_ACTIVE: AtomicBool = AtomicBool::new(false);
 static COMPAT_TIMERS: [AtomicUsize; COMPAT_TIMERS_CAP] = [const { AtomicUsize::new(0) }; COMPAT_TIMERS_CAP];
 
 // A record's words. `SERIAL_NO` is 0 while the record is free, and is written last when a
@@ -420,7 +421,12 @@ pub fn getoverrun(t: usize) -> KResult<i32> {
 }
 
 /// `timer_create@GLIBC_2.2.5`: returns a 32-bit index mapped onto the real `timer_t` handle.
-pub fn create_compat(al: Alloc<'_>, clock: i32, event: Option<&SigEvent>, attr: KResult<Option<&[AtomicUsize]>>) -> KResult<i32> {
+pub fn create_compat(
+    al: Alloc<'_>,
+    clock: i32,
+    event: Option<&SigEvent>,
+    attr: KResult<Option<&[AtomicUsize]>>,
+) -> KResult<i32> {
     let handle = create(al, clock, event, attr)?;
     let slot = {
         let _g = LOCK.lock(&CSys);
@@ -428,6 +434,7 @@ pub fn create_compat(al: Alloc<'_>, clock: i32, event: Option<&SigEvent>, attr: 
         for (i, s) in COMPAT_TIMERS.iter().enumerate() {
             if s.load(Acquire) == 0 {
                 s.store(handle | COMPAT_OCCUPIED, Release);
+                COMPAT_TIMERS_ACTIVE.store(true, Release);
                 chosen = i32::try_from(i).ok();
                 break;
             }
@@ -1284,9 +1291,11 @@ pub(crate) fn abandoned_count() -> usize {
 pub(crate) fn after_fork_child() {
     // Only the words that change are written (D-18.8).
     LOCK.reset();
-    for s in &COMPAT_TIMERS {
-        if s.load(Relaxed) != 0 {
-            s.store(0, Relaxed);
+    if COMPAT_TIMERS_ACTIVE.swap(false, Acquire) {
+        for s in &COMPAT_TIMERS {
+            if s.load(Relaxed) != 0 {
+                s.store(0, Relaxed);
+            }
         }
     }
     let mut a = HEAD.load(Acquire);

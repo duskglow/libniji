@@ -181,16 +181,46 @@ pub extern "C" fn posix_spawnp(pid: Option<&mut pid_t>, file: *const c_char, fa:
 
 crate::internal_entry! {
 /// `posix_spawn@GLIBC_2.2.5`: falls back to `/bin/sh` when `execve` fails with `ENOEXEC`.
-pub extern "C" fn niji_compat_posix_spawn(pid: Option<&mut pid_t>, path: *const c_char, fa: Option<&CFileActions>, attr: Option<&CSpawnAttr>, argv: *const *mut c_char, envp: *const *mut c_char) -> c_int {
+pub extern "C" fn niji_compat_posix_spawn(
+    pid: Option<&mut pid_t>,
+    path: *const c_char,
+    fa: Option<&CFileActions>,
+    attr: Option<&CSpawnAttr>,
+    argv: *const *mut c_char,
+    envp: *const *mut c_char,
+) -> c_int {
     // UNSAFE(slice) SAFETY: path is a NUL-terminated string (§18.4).
-    ret::errnum_if(pid, unsafe { strz::path(path) }.and_then(|p| spawn::spawn_c_compat(Program::Path(p), fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp))))
+    ret::errnum_if(
+        pid,
+        unsafe { strz::path(path) }.and_then(|p| {
+            spawn::spawn_c_compat(
+                Program::Path(p),
+                fa,
+                attr.map(CSpawnAttr::values),
+                conv::addr(argv),
+                conv::addr(envp),
+            )
+        }),
+    )
 }}
 
 crate::internal_entry! {
 /// `posix_spawnp@GLIBC_2.2.5`: searches `PATH` and falls back to `/bin/sh` on `ENOEXEC`.
-pub extern "C" fn niji_compat_posix_spawnp(pid: Option<&mut pid_t>, file: *const c_char, fa: Option<&CFileActions>, attr: Option<&CSpawnAttr>, argv: *const *mut c_char, envp: *const *mut c_char) -> c_int {
+pub extern "C" fn niji_compat_posix_spawnp(
+    pid: Option<&mut pid_t>,
+    file: *const c_char,
+    fa: Option<&CFileActions>,
+    attr: Option<&CSpawnAttr>,
+    argv: *const *mut c_char,
+    envp: *const *mut c_char,
+) -> c_int {
     // UNSAFE(slice) SAFETY: file is a NUL-terminated string (§18.4).
-    ret::errnum_if(pid, unsafe { strz::path(file) }.and_then(|f| spawn::spawnp_c_compat(f, fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp))))
+    ret::errnum_if(
+        pid,
+        unsafe { strz::path(file) }.and_then(|f| {
+            spawn::spawnp_c_compat(f, fa, attr.map(CSpawnAttr::values), conv::addr(argv), conv::addr(envp))
+        }),
+    )
 }}
 
 export! { "GLIBC_2.39";

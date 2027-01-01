@@ -361,7 +361,11 @@ pub extern "C" fn _pthread_cleanup_pop_restore(buf: *mut struct__pthread_cleanup
 
 crate::internal_entry! {
 /// `_pthread_cleanup_push_defer@GLIBC_2.2.5`.
-pub extern "C" fn niji_compat__pthread_cleanup_push_defer(buf: *mut struct__pthread_cleanup_buffer, routine: usize, arg: *mut c_void) {
+pub extern "C" fn niji_compat__pthread_cleanup_push_defer(
+    buf: *mut struct__pthread_cleanup_buffer,
+    routine: usize,
+    arg: *mut c_void,
+) {
     _pthread_cleanup_push_defer(buf, routine, arg)
 }}
 

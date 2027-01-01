@@ -625,7 +625,10 @@ macro_rules! res_nquery_fns {
 }
 
 res_nquery_fns!("GLIBC_2.34", fn res_nquery, fn res_nsearch, fn res_nquerydomain, fn res_nsend, fn res_nmkquery);
-res_nquery_fns!("GLIBC_2.2.5", fn __res_nquery, fn __res_nsearch, fn __res_nquerydomain, fn __res_nsend, fn __res_nmkquery);
+res_nquery_fns!(
+    "GLIBC_2.2.5",
+    fn __res_nquery, fn __res_nsearch, fn __res_nquerydomain, fn __res_nsend, fn __res_nmkquery
+);
 
 export! { "GLIBC_2.2.5";
 pub extern "C" fn __res_isourserver(sin: Option<&struct_sockaddr_in>) -> c_int {

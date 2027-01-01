@@ -335,7 +335,9 @@ fn spawn_copy_with(req: &Request<'_>, attr: SpawnAttr, mask: SigSet, cgroup: Opt
     let created = raw::spawn_clone(req.pidfd, cgroup);
     if let Ok(Spawned::Child(cleared)) = created {
         let child = Child { attr, actions: req.actions, mask, reset_handlers: !cleared, program: req.program };
-        child_main(&ChildCtx { child, argv: req.argv, envp: req.envp, shell_on_enoexec: req.shell_on_enoexec, error: word });
+        child_main(&ChildCtx {
+            child, argv: req.argv, envp: req.envp, shell_on_enoexec: req.shell_on_enoexec, error: word,
+        });
     }
     match created {
         Ok(Spawned::Parent(pid, fd)) => Ok((pid, fd, word.load(SeqCst))),
@@ -371,14 +373,29 @@ pub fn spawn_c(program: Program<'_>, fa: Option<&CFileActions>, attr: Option<Spa
 }
 
 /// `posix_spawn@GLIBC_2.2.5`: falls back to `/bin/sh` on `ENOEXEC`.
-pub fn spawn_c_compat(program: Program<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAttr>, argv: usize, envp: usize) -> KResult<i32> {
+pub fn spawn_c_compat(
+    program: Program<'_>,
+    fa: Option<&CFileActions>,
+    attr: Option<SpawnAttr>,
+    argv: usize,
+    envp: usize,
+) -> KResult<i32> {
     spawn_c_mode(program, fa, attr, argv, envp, false, true)
 }
 
-fn spawn_c_mode(program: Program<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAttr>, argv: usize, envp: usize, pidfd: bool, shell_on_enoexec: bool) -> KResult<i32> {
+fn spawn_c_mode(
+    program: Program<'_>,
+    fa: Option<&CFileActions>,
+    attr: Option<SpawnAttr>,
+    argv: usize,
+    envp: usize,
+    pidfd: bool,
+    shell_on_enoexec: bool,
+) -> KResult<i32> {
     conv::with_mut_scope(|scope| {
         let actions = fa.map_or(Ok(&[][..]), |fa| action_bytes(scope, fa))?;
-        let r = spawn(&Request { program, actions, attr, argv, envp, pidfd, shell_on_enoexec }).map_err(Failure::errno)?;
+        let req = Request { program, actions, attr, argv, envp, pidfd, shell_on_enoexec };
+        let r = spawn(&req).map_err(Failure::errno)?;
         Ok(match r {
             (_, Some(fd)) => fd.raw(),
             (pid, None) => pid,
@@ -395,7 +412,13 @@ pub fn spawnp_c(name: KStr<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAtt
 }
 
 /// `posix_spawnp@GLIBC_2.2.5`: searches `PATH` and falls back to `/bin/sh` on `ENOEXEC`.
-pub fn spawnp_c_compat(name: KStr<'_>, fa: Option<&CFileActions>, attr: Option<SpawnAttr>, argv: usize, envp: usize) -> KResult<i32> {
+pub fn spawnp_c_compat(
+    name: KStr<'_>,
+    fa: Option<&CFileActions>,
+    attr: Option<SpawnAttr>,
+    argv: usize,
+    envp: usize,
+) -> KResult<i32> {
     conv::with_scope(|scope| {
         let program = Program::Search { name, path: caller_path(scope) };
         spawn_c_compat(program, fa, attr, argv, envp)
@@ -628,7 +651,15 @@ fn run_shell(cmd: usize) -> KResult<i32> {
             }
             let attr = SpawnAttr { flags: lp::SPAWN_SETSIGMASK | lp::SPAWN_SETSIGDEF, sigmask: old, sigdefault, ..SpawnAttr::default() };
             let argv = shell_argv(cmd);
-            let req = Request { program: Program::Path(SH), actions: &[], attr: Some(attr), argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false, shell_on_enoexec: false };
+            let req = Request {
+                program: Program::Path(SH),
+                actions: &[],
+                attr: Some(attr),
+                argv: argv.as_ptr().expose_provenance(),
+                envp: environ(),
+                pidfd: false,
+                shell_on_enoexec: false,
+            };
             let r = match spawn(&req) {
                 Ok((pid, _)) => wait_shell(pid),
                 Err(Failure::Child(_)) => Ok(127 << 8),
@@ -712,7 +743,15 @@ fn popen_locked(al: Alloc<'_>, cmd: usize, m: lp::PopenMode, entry: usize) -> KR
         return Err(e);
     }
     let argv = shell_argv(cmd);
-    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false, shell_on_enoexec: false };
+    let req = Request {
+        program: Program::Path(SH),
+        actions: &actions,
+        attr: None,
+        argv: argv.as_ptr().expose_provenance(),
+        envp: environ(),
+        pidfd: false,
+        shell_on_enoexec: false,
+    };
     let pid = match spawn(&req) {
         Ok((pid, _)) => pid,
         Err(f) => {
@@ -840,7 +879,15 @@ fn capture_spawn(command: &[u8], show_err: bool, wr: Fd) -> KResult<i32> {
     }
     // `argv[0]` is the shell's path, which its messages then name.
     let argv = [addr_of(SH.with_nul()), addr_of(b"-c\0"), addr_of(command), 0];
-    let req = Request { program: Program::Path(SH), actions: &actions, attr: None, argv: argv.as_ptr().expose_provenance(), envp: environ(), pidfd: false, shell_on_enoexec: false };
+    let req = Request {
+        program: Program::Path(SH),
+        actions: &actions,
+        attr: None,
+        argv: argv.as_ptr().expose_provenance(),
+        envp: environ(),
+        pidfd: false,
+        shell_on_enoexec: false,
+    };
     spawn(&req).map(|(pid, _)| pid).map_err(Failure::errno)
 }
 

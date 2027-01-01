@@ -250,7 +250,7 @@ pub fn libm_entries(root: &Path) -> Result<Vec<Entry>, String> {
 
 /// The compat data object of `libm.so.6`: `_LIB_VERSION@GLIBC_2.2.5` (4 bytes, initial value 2 = `_POSIX_`).
 pub fn render_libm_objects() -> &'static str {
-    "/* Compat data object of libm.so.6 (LG-4, D-10.2): _LIB_VERSION@GLIBC_2.2.5 (4 bytes, initial value 2 = _POSIX_). */\n\
+    "/* Compat data object of libm.so.6 (D-10.2): _LIB_VERSION@GLIBC_2.2.5 (4 bytes, initial value 2 = _POSIX_). */\n\
      \t.section .data.niji_compat__LIB_VERSION_GLIBC_2_2_5,\"aw\",@progbits\n\
      \t.p2align 2\n\
      \t.globl niji_compat__LIB_VERSION_GLIBC_2_2_5\n\
@@ -489,7 +489,9 @@ mod tests {
         let lg1_deferred = DEFERRED.iter().filter(|d| plan.contains(&format!("libc.so.6\t{d}\t"))).count();
         assert!(e.iter().filter(|e| !e.target.starts_with("niji_compat_")).count() >= lg1 - lg1_deferred);
         assert!(e.iter().any(|e| e.name == "stime" && e.target == "niji_compat_stime"));
-        assert!(e.iter().any(|e| e.name == "timer_create" && e.version == "GLIBC_2.2.5" && e.target == "niji_compat_timer_create"));
+        assert!(e.iter().any(|e| {
+            e.name == "timer_create" && e.version == "GLIBC_2.2.5" && e.target == "niji_compat_timer_create"
+        }));
     }
 
     /// s10_0_c2_0 (`__<name>_finite` keeps the contract of `<name>`), s0_6_c0_6_0 (`pow10`).
@@ -535,7 +537,11 @@ mod tests {
         let v = "GLIBC_2.2.5";
         let renamed = [("pow10", v, "exp10"), ("pow10f", v, "exp10f"), ("pow10l", v, "exp10l")];
         // Probe-identical old GLIBC_2.2.5 versions (each aliases its default).
-        let same = ["exp", "exp10", "exp10f", "exp2", "exp2f", "expf", "fmod", "fmodf", "hypot", "hypotf", "lgamma", "lgammaf", "lgammal", "pow", "powf"].map(|n| (n, v, n));
+        let same = [
+            "exp", "exp10", "exp10f", "exp2", "exp2f", "expf", "fmod", "fmodf",
+            "hypot", "hypotf", "lgamma", "lgammaf", "lgammal", "pow", "powf",
+        ]
+        .map(|n| (n, v, n));
         // Entries with their own contract (old logarithms, matherr, and value-taking totalorder*/totalordermag*).
         let own = [
             ("log", v, "niji_compat_log"),

@@ -333,7 +333,13 @@ pub extern "C" fn regexec(preg: Option<&regex_t>, string: *const c_char, nmatch:
 
 crate::internal_entry! {
 /// `regexec@GLIBC_2.2.5`: ignores `REG_STARTEND` and unknown `eflags` bits (keeps `REG_NOTBOL | REG_NOTEOL`).
-pub extern "C" fn niji_compat_regexec(preg: Option<&regex_t>, string: *const c_char, nmatch: size_t, pmatch: *mut regmatch_t, eflags: c_int) -> c_int {
+pub extern "C" fn niji_compat_regexec(
+    preg: Option<&regex_t>,
+    string: *const c_char,
+    nmatch: size_t,
+    pmatch: *mut regmatch_t,
+    eflags: c_int,
+) -> c_int {
     regex::regexec(preg, conv::addr(string), nmatch, conv::addr(pmatch), eflags & 0x3)
 }}
 

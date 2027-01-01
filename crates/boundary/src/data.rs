@@ -487,7 +487,9 @@ use niji::names::dns::text::{Sym, CLASS_SYMS, OPCODES, TYPE_SYMS};
 #[repr(C, align(8))]
 pub struct ResObject(pub [AtomicU64; 71]);
 
-product_data!(
+// Not exported unversioned from libc.a: `libc.so.6` exports `_res@GLIBC_2.2.5` from the
+// generated compat objects (`compat_aliases.S`), while `resolv` reads this static directly.
+compat_word!(
     /// `_res` (§16.4): the initial thread's resolver state.
     _res: ResObject = ResObject([const { AtomicU64::new(0) }; 71])
 );
