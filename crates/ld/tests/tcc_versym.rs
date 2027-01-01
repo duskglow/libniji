@@ -144,7 +144,7 @@ fn assert_ok(how: &str, what: &str, o: &Output) {
 /// no `DT_VERDEF`, `versym[main] == 0` (and `0x8000`), and an `R_X86_64_GLOB_DAT` relocation
 /// targeting `main` resolves `main` and exits 0 under libniji's `ld.so`.
 #[test]
-fn s27_1_g_0_et_exec_glob_dat_main_with_versym_local() {
+fn s27_1_g_0_exec_glob_dat_main_with_versym_local() {
     let Some(k) = setup("exec") else { return };
     let stub = cc(&k.d, "libstub.so", "int ext_sym = 123;\n", &["-nostdlib", "-fPIC", "-shared", "-Wl,--no-as-needed"]);
     let prog_src = r#"extern int ext_sym;
@@ -303,7 +303,7 @@ int main(int argc, char **argv) {
 /// unversioned relocations (`Want::Oldest`) and versioned relocations (`Want::Reference`), are
 /// rejected by `dlvsym` (`Want::Version`), and keep `STB_LOCAL` symbols hidden.
 #[test]
-fn s27_1_c_3_et_dyn_versym_local_dlsym_dlvsym_and_reloc() {
+fn s27_1_c_3_dso_versym_local_dlsym_dlvsym_and_reloc() {
     let Some(k) = setup("dso") else { return };
     std::fs::write(k.d.join("dep.map"), "VER_DEP { global: dep_fn; local: *; };\n").unwrap();
     std::fs::write(k.d.join("ver.map"), "VER_1 { global: vd_zero; vd_hzero; vd_hone; ver_fn; local: *; };\n").unwrap();
