@@ -22,9 +22,9 @@ mod scratch;
 use scratch::Scratch;
 
 use niji_ld::arch::X86_64;
-use niji_ld::elf::{dt, pt, Dynamic, Elf, ElfError, Table, STB_GNU_UNIQUE, STB_WEAK};
+use niji_ld::elf::{dt, pt, Dynamic, Elf, ElfError, Table, STB_GNU_UNIQUE, STB_WEAK, SYM_SIZE};
 use niji_ld::symbols::{
-    gnu_hash, lookup, resolve, sysv_hash, Binding, Found, HashStyle, LookupError, Object, Request, Scope, UniqueRegistry, VersionMemo, Want,
+    gnu_hash, lookup, resolve, sysv_hash, Binding, Found, HashStyle, LookupError, Object, Request, Scope, UniqueRegistry, VersionMemo, Want, VER_NDX_GLOBAL,
 };
 
 const LIB_C: &str = r#"
@@ -504,19 +504,89 @@ fn malformed_tables_give_typed_errors() {
     let e = (0..d.filesz as usize / 16).map(|i| d.offset as usize + 16 * i).find(|&e| get(base, e) == dt::SYMENT as u32).expect("DT_SYMENT");
     put(&mut b, e + 8, 16);
     assert_eq!(Object::new(dynm(&b).unwrap()).err(), Some(LookupError::Elf(ElfError::BadDynamicValue(dt::SYMENT))));
-    // versym: index 0 (local) hides every definition of the name; an index above the definitions is refused.
+    // versym: index 0 (VER_NDX_LOCAL) on exported definitions behaves as base (index 1);
+    // an index above the definitions is refused.
     let o = obj(base, HashStyle::Gnu);
     let vs = off(base, dynm(base).unwrap().get(dt::VERSYM).unwrap());
     let fs: Vec<u32> = (1..n).filter(|&i| o.dynamic().string(u64::from(st.get(i).unwrap().name)).unwrap() == b"f").collect();
     assert_eq!(fs.len(), 2);
-    let mut b = base.clone();
-    for &i in &fs {
-        b[vs + 2 * i as usize..vs + 2 * i as usize + 2].copy_from_slice(&0u16.to_le_bytes());
+    for raw in [0u16, 0x8000, 0x8001] {
+        let mut b = base.clone();
+        for &i in &fs {
+            b[vs + 2 * i as usize..vs + 2 * i as usize + 2].copy_from_slice(&raw.to_le_bytes());
+        }
+        let patched = obj(&b, HashStyle::Gnu);
+        for want in [Want::Oldest, Want::Default, Want::Reference(b"VER_1")] {
+            assert_eq!(found(&patched, "f", want), "<base>", "versym {raw:#x} {want:?}");
+        }
+        assert_eq!(found(&patched, "f", Want::Version(b"VER_1")), "-", "versym {raw:#x} Version");
     }
-    assert_eq!(found(&obj(&b, HashStyle::Gnu), "f", Want::Oldest), "-");
     let mut b = base.clone();
     b[vs + 2 * fs[0] as usize..vs + 2 * fs[0] as usize + 2].copy_from_slice(&0x7ff0u16.to_le_bytes());
     assert_eq!(err_of(&b, HashStyle::Gnu, "f", Want::Oldest), LookupError::Elf(ElfError::VersionIndex(fs[0], 0x7ff0)));
+}
+
+#[test]
+fn versym_local_index_binds_as_base_for_exported_symbols() {
+    // s27_1_g_0, s27_1_c_3: spec/behaviour/dynlink.md "Symbol binding": exported definitions with
+    // versym 0 (VER_NDX_LOCAL), 0x8000 or 0x8001 behave as base (VER_NDX_GLOBAL) across both hash
+    // styles; STB_LOCAL definitions remain rejected.
+    let Some(c) = corpus() else { return };
+    let base = &c["vb/libv.so"];
+    let d = dynm(base).unwrap();
+    let st = d.symtab().unwrap().unwrap();
+    let n = st.count().unwrap();
+    let vs = off(base, d.get(dt::VERSYM).unwrap());
+    let sym_off = off(base, d.get(dt::SYMTAB).unwrap());
+    let fs: Vec<u32> = (1..n).filter(|&i| d.string(u64::from(st.get(i).unwrap().name)).unwrap() == b"f").collect();
+    assert_eq!(fs.len(), 2);
+
+    for raw in [0u16, 0x8000, 0x8001] {
+        let mut b = base.clone();
+        for &i in &fs {
+            b[vs + 2 * i as usize..vs + 2 * i as usize + 2].copy_from_slice(&raw.to_le_bytes());
+        }
+        for style in [HashStyle::Gnu, HashStyle::Sysv] {
+            let o = obj(&b, style);
+            for want in [Want::Oldest, Want::Default, Want::Reference(b"VER_1")] {
+                let def = o.lookup(&Request::new(b"f", want)).unwrap().expect("exported versym 0 binds");
+                assert_eq!(def.version, VER_NDX_GLOBAL, "{style:?} {raw:#x} {want:?}");
+            }
+            assert_eq!(o.lookup(&Request::new(b"f", Want::Version(b"VER_1"))).unwrap(), None, "{style:?} {raw:#x} Version");
+        }
+    }
+
+    // One definition at versym 0 alongside VER_2: Oldest picks base (0 -> 1), Reference(VER_2)
+    // prefers the exact VER_2 match, and Reference(VER_9) falls back to base.
+    let v1_sym = fs
+        .iter()
+        .copied()
+        .find(|&i| obj(base, HashStyle::Gnu).version_name(d.versym().unwrap().unwrap().get(i).unwrap().index).unwrap() == Some(b"VER_1".as_slice()))
+        .expect("f@VER_1");
+    let mut mixed = base.clone();
+    mixed[vs + 2 * v1_sym as usize..vs + 2 * v1_sym as usize + 2].copy_from_slice(&0u16.to_le_bytes());
+    for style in [HashStyle::Gnu, HashStyle::Sysv] {
+        let o = obj(&mixed, style);
+        assert_eq!(found(&o, "f", Want::Oldest), "<base>", "{style:?} mixed Oldest");
+        assert_eq!(found(&o, "f", Want::Reference(b"VER_2")), "VER_2", "{style:?} mixed exact Reference");
+        assert_eq!(found(&o, "f", Want::Reference(b"VER_9")), "<base>", "{style:?} mixed fallback Reference");
+        assert_eq!(found(&o, "f", Want::Version(b"VER_1")), "-", "{style:?} mixed Version");
+    }
+
+    // STB_LOCAL symbols remain rejected regardless of versym (0 or 1).
+    for raw in [0u16, 1u16] {
+        let mut local = base.clone();
+        for &i in &fs {
+            local[vs + 2 * i as usize..vs + 2 * i as usize + 2].copy_from_slice(&raw.to_le_bytes());
+            local[sym_off + SYM_SIZE * i as usize + 4] &= 0x0f;
+        }
+        for style in [HashStyle::Gnu, HashStyle::Sysv] {
+            let o = obj(&local, style);
+            for want in [Want::Oldest, Want::Default, Want::Reference(b"VER_1"), Want::Version(b"VER_1")] {
+                assert_eq!(found(&o, "f", want), "-", "{style:?} STB_LOCAL versym {raw} {want:?}");
+            }
+        }
+    }
 }
 
 #[test]

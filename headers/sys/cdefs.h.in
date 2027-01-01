@@ -48,9 +48,13 @@
 #define __ptr_t void *
 
 /* The assembler name of a C name, and a declaration bound to another symbol (GCC manual, "Asm Labels"). In C an asm
-   label must come before the attributes __THROW adds; in C++ the exception specification comes before the label. */
+   label must come before the attributes __THROW adds; in C++ the exception specification comes before the label.
+   Undefines the redirect macros first in case a compiler predefines them. */
 #define __ASMNAME2(prefix, cname) __STRING (prefix) cname
 #define __ASMNAME(cname) __ASMNAME2 (__USER_LABEL_PREFIX__, cname)
+#undef __REDIRECT
+#undef __REDIRECT_NTH
+#undef __REDIRECT_NTHNL
 #define __REDIRECT(name, proto, alias) name proto __asm__ (__ASMNAME (#alias))
 #ifdef __cplusplus
 # define __THROWNL __THROW
