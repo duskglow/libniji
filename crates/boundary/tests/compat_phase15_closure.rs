@@ -222,6 +222,12 @@ fn compat_timer_32bit_id_lifecycle() {
     assert_eq!((s23_time::niji_compat_timer_gettime(id, &mut cur), errno::get()), (-1, EINVAL));
     errno::set_raw(0);
     assert_eq!((s23_time::niji_compat_timer_delete(4095), errno::get()), (-1, EINVAL));
+
+    // Deleting must release the 32-bit compat slot so the next create reuses it (no slot leak).
+    let mut reused = -1_i32;
+    assert_eq!(s23_time::niji_compat_timer_create(CLOCK_MONOTONIC, None, Some(&mut reused)), 0);
+    assert_eq!(reused, id, "deleted compat timer slot must be released and reused");
+    assert_eq!(s23_time::niji_compat_timer_delete(reused), 0);
 }
 
 /// Clauses: `s11_11_c_0`, `s0_6_c0_6_0` (`lio_listio@GLIBC_2.2.5`, `lio_listio64@GLIBC_2.2.5`).
