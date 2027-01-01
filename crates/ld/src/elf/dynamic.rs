@@ -63,6 +63,10 @@ impl<'a> Elf<'a> {
                     }
                 }
                 dt::NEEDED | dt::SONAME | dt::RPATH | dt::RUNPATH => wants_strings = true,
+                dt::AUDIT | dt::DEPAUDIT => {
+                    wants_strings = true;
+                    seen |= SEEN_AUDIT;
+                }
                 _ => {}
             }
         }
@@ -357,6 +361,19 @@ impl<'a> Dynamic<'a> {
         let d = *self;
         self.entries().filter(|e| e.tag == dt::NEEDED).map(move |e| d.string(e.val))
     }
+
+    /// Whether the dynamic section contains any `DT_AUDIT` or `DT_DEPAUDIT` entry.
+    #[must_use]
+    #[inline]
+    pub fn has_audit(&self) -> bool {
+        self.seen & SEEN_AUDIT != 0
+    }
+
+    /// The `DT_AUDIT` and `DT_DEPAUDIT` string values in dynamic-array order.
+    pub fn audit_entries(&self) -> impl Iterator<Item = Result<&'a [u8], ElfError>> + 'a {
+        let d = *self;
+        self.entries().filter(|e| e.tag == dt::AUDIT || e.tag == dt::DEPAUDIT).map(move |e| d.string(e.val))
+    }
 }
 
 /// `n * size` as a `u64` byte count, checked.
@@ -412,6 +429,10 @@ const fn seen_bit(tag: u64) -> Option<u8> {
         _ => return None,
     })
 }
+
+/// Set directly in [`Dynamic::seen`] when `DT_AUDIT` or `DT_DEPAUDIT` is present (never emitted
+/// via [`note_of`], so it does not collide with [`NOTE_SEEN`]).
+const SEEN_AUDIT: u8 = 0x80;
 
 /// Set in a [`note_of`] value that holds a [`seen_bit`] (the other bits); clear, the value is a
 /// [`slot_index`] plus one, or 0 for a tag noted nowhere.

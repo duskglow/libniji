@@ -122,6 +122,8 @@ pub fn rewrite(words: &mut [u64], prog: &Program, base: usize) {
 pub struct LdEnv<'a> {
     /// `LD_PRELOAD`: objects to load before the program's dependencies.
     pub preload: Option<&'a [u8]>,
+    /// `LD_AUDIT`: colon-separated audit libraries (`rtld-audit(7)`).
+    pub audit: Option<&'a [u8]>,
     /// `LD_LIBRARY_PATH`: directories searched before the defaults.
     pub library_path: Option<&'a [u8]>,
     /// `LD_BIND_NOW` set to a non-empty string: resolve every symbol at load.
@@ -192,6 +194,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
         // Every start reads every entry: the `LD_` names only for an entry starting with `L`.
         if e.first() == Some(&b'L') {
             first(&mut out.preload, b"LD_PRELOAD");
+            first(&mut out.audit, b"LD_AUDIT");
             first(&mut out.library_path, b"LD_LIBRARY_PATH");
             first(&mut bind_now, b"LD_BIND_NOW");
             first(&mut bind_not, b"LD_BIND_NOT");
@@ -203,6 +206,7 @@ pub fn ld_env<'a>(env: impl IntoIterator<Item = &'a [u8]>) -> LdEnv<'a> {
             first(&mut report, REPORT_NONSHARED_ENV);
         }
     }
+    out.audit = out.audit.filter(|v| !v.is_empty());
     out.library_path = out.library_path.filter(|v| !v.is_empty());
     out.bind_now = bind_now.is_some_and(|v| !v.is_empty());
     out.bind_not = bind_not.is_some_and(|v| !v.is_empty());
@@ -292,9 +296,16 @@ pub fn preload_ignored<'a>(name: &'a [u8], source: &'a [u8], reason: &'a [u8]) -
     [b"ERROR: ld.so: object '", name, b"' from ", source, b" cannot be preloaded (", reason, b"): ignored.\n"]
 }
 
-/// Whether the dynamic array `words` (tag/value pairs, up to `DT_NULL`) names a `DT_NEEDED` object.
+/// Whether the dynamic array `words` (tag/value pairs, up to `DT_NULL`) names a `DT_NEEDED`,
+/// `DT_AUDIT`, or `DT_DEPAUDIT` entry.
 pub fn needs_objects(words: &[u64]) -> bool {
-    words.as_chunks::<2>().0.iter().map(|p| p.first().copied().unwrap_or(DT_NULL)).take_while(|&t| t != DT_NULL).any(|t| t == DT_NEEDED)
+    words
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| p.first().copied().unwrap_or(DT_NULL))
+        .take_while(|&t| t != DT_NULL)
+        .any(|t| t == DT_NEEDED || t == crate::elf::dt::AUDIT || t == crate::elf::dt::DEPAUDIT)
 }
 
 /// The diagnostic for a program with dependencies when dependency loading is unavailable.

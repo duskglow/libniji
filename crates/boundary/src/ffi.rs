@@ -148,6 +148,10 @@ unsafe extern "C" {
     /// parameters are the leading integer-class arguments passed, and the arrays passed have
     /// the room the count passed says.
     pub(crate) fn niji_machine_call4(f: usize, a: i64, b: i64, c: i64, d: i64) -> i64;
+    /// Calls the C function at `f` with six integer-class arguments. Proof obligation: `f`
+    /// is a C function supplied by an audit module (`la_symbind64`) whose parameters match
+    /// the six arguments passed, and every pointer passed is valid for its contract.
+    pub(crate) fn niji_machine_call6(f: usize, a: i64, b: i64, c: i64, d: i64, e: i64, g: i64) -> i64;
     /// Selects the scanners' path: 0 = SSE2, 1 = AVX2. Proof obligation: 1 only when the CPU
     /// has AVX2 and the OS saves its state (`crate::cpu`).
     pub(crate) fn niji_machine_set_scan_level(level: u32);

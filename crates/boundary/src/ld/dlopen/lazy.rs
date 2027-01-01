@@ -41,6 +41,41 @@ pub(in crate::ld) fn set_start_active(set: Option<&reloc::Objects<'_, 'static>>)
     START_ACTIVE.store(addr, Release);
 }
 
+/// Symbol metadata captured for `la_symbind64` when auditing is active.
+struct LazyAudit {
+    ref_obj: usize,
+    def_obj: usize,
+    def_sym_idx: u32,
+    def_sym: niji_ld::elf::Sym,
+    sym_name: &'static [u8],
+}
+
+impl LazyAudit {
+    #[inline]
+    fn capture(
+        ref_obj: usize,
+        def_obj: usize,
+        def_sym_idx: u32,
+        def_sym: niji_ld::elf::Sym,
+        sym_name: &'static [u8],
+    ) -> Self {
+        Self { ref_obj, def_obj, def_sym_idx, def_sym, sym_name }
+    }
+
+    fn apply(&self, addr: usize) -> usize {
+        let v = crate::ld::audit::symbind(
+            self.ref_obj,
+            self.def_obj,
+            self.def_sym_idx,
+            &self.def_sym,
+            self.sym_name,
+            u64::try_from(addr).unwrap_or(0),
+            0,
+        );
+        usize::try_from(v).unwrap_or(addr)
+    }
+}
+
 /// What the slot is bound to.
 enum Bound {
     /// This address.
@@ -67,7 +102,7 @@ fn bound_of(d: &reloc::Obj<'_>, st: &niji_ld::elf::Sym) -> Bound {
 pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     STATE.lock();
     let active = START_ACTIVE.load(Acquire);
-    let (slot, bound) = if active != 0 {
+    let (slot, bound, aud) = if active != 0 {
         bind_in_start_active(active, handle, index)
     } else if super::LOADER.load(Acquire) == 0
         && let Some(b) = bind_at_start(handle, index)
@@ -78,16 +113,24 @@ pub(in crate::ld) fn resolve(handle: usize, index: usize) -> usize {
     };
     match bound {
         Bound::At(a) => {
-            store_slot(slot, a);
-            STATE.unlock();
-            a
+            if let Some(a_info) = aud {
+                STATE.unlock();
+                let target = a_info.apply(a);
+                store_slot(slot, target);
+                target
+            } else {
+                store_slot(slot, a);
+                STATE.unlock();
+                a
+            }
         }
         Bound::Resolve(r) => {
             // The loader borrow has ended: a resolver may call back into the loader.
             STATE.unlock();
-            let at = usize::from_ne_bytes(
+            let raw_at = usize::from_ne_bytes(
                 // UNSAFE(extern) SAFETY: target function address and arguments follow the C callback/loader ABI contract.
                 unsafe { crate::ffi::niji_machine_call0(r) }.to_ne_bytes());
+            let at = aud.map_or(raw_at, |a_info| a_info.apply(raw_at));
             store_slot(slot, at);
             at
         }
@@ -134,19 +177,27 @@ fn lookup_in_order(
 /// fall back to `bind_in_state` (invalid entry, undefined symbol, `STB_GNU_UNIQUE`, `STT_TLS`, or
 /// a protected canonical PLT definition).
 fn bind_in_slice(
-    objs: &[reloc::Obj<'_>],
-    syms: &[symbols::Object<'_>],
+    objs: &[reloc::Obj<'static>],
+    syms: &[symbols::Object<'static>],
     order: Option<&[usize]>,
     i: usize,
     index: usize,
-) -> Option<(usize, Bound)> {
+) -> Option<(usize, Bound, Option<LazyAudit>)> {
     let o = *objs.get(i)?;
     let me = syms.get(i)?;
     let (slot, sym) = reloc::lazy_slot::<Native>(&o, u64::try_from(index).ok()?)?;
     let st = me.symtab().get(sym).ok()?;
     let slot = usize::try_from(slot).unwrap_or(0);
+    let audit_on = crate::ld::audit::active();
     if st.shndx != SHN_UNDEF && (st.bind() == STB_LOCAL || st.visibility() != STV_DEFAULT) {
-        return (st.kind() != STT_TLS).then(|| (slot, bound_of(&o, &st)));
+        if st.kind() == STT_TLS {
+            return None;
+        }
+        let aud = audit_on.then(|| {
+            let name = me.dynamic().string(u64::from(st.name)).unwrap_or(&[]);
+            LazyAudit::capture(i, i, sym, st, name)
+        });
+        return Some((slot, bound_of(&o, &st), aud));
     }
     let name = me.dynamic().string(u64::from(st.name)).ok()?;
     let want = me.reference_want(sym).ok()?;
@@ -169,12 +220,13 @@ fn bind_in_slice(
         return None;
     }
     let d = *objs.get(found.obj)?;
-    Some((slot, bound_of(&d, &dst)))
+    let aud = audit_on.then(|| LazyAudit::capture(i, found.obj, found.def.sym, dst, name));
+    Some((slot, bound_of(&d, &dst), aud))
 }
 
 /// Start-time fast path before any `dlopen` (`LOADER == 0`): resolves directly against the start's
 /// kept records without allocating `Loader`.
-fn bind_at_start(handle: usize, index: usize) -> Option<(usize, Bound)> {
+fn bind_at_start(handle: usize, index: usize) -> Option<(usize, Bound, Option<LazyAudit>)> {
     let i = super::start_handle_index(handle)?;
     let (objs, syms) = super::start_scope(false)?;
     if let Some(res) = bind_in_slice(objs, syms, None, i, index) {
@@ -190,7 +242,7 @@ fn bind_at_start(handle: usize, index: usize) -> Option<(usize, Bound)> {
 /// Lazy binding triggered by a start-time Pass 2 IFUNC resolver before `START_N` is published.
 #[cold]
 #[inline(never)]
-fn bind_in_start_active(active: usize, handle: usize, index: usize) -> (usize, Bound) {
+fn bind_in_start_active(active: usize, handle: usize, index: usize) -> (usize, Bound, Option<LazyAudit>) {
     // UNSAFE(slice): active start-time `Objects` during single-threaded Pass 2 IFUNC resolution.
     #[allow(unsafe_code)]
     // SAFETY: `START_ACTIVE` is set to `&set` by `link::relocate_start_deferred` before invoking
@@ -212,10 +264,10 @@ fn resolve_in_order(
     l: &Loader,
     i: usize,
     st: &niji_ld::elf::Sym,
-    name: &[u8],
+    name: &'static [u8],
     want: Want<'_>,
     order: &[usize],
-) -> Bound {
+) -> (Bound, Option<LazyAudit>) {
     let n_objs = l.n.get();
     let mark = l.unique_len();
     let syms = syms_of(&l.syms, n_objs);
@@ -252,14 +304,15 @@ fn resolve_in_order(
     }
     add_bind(l, i, f.obj);
     let d = objs_of(&l.objs, n_objs)[f.obj];
-    bound_of(&d, &f.def.st)
+    let aud = crate::ld::audit::active().then(|| LazyAudit::capture(i, f.obj, f.def.sym, f.def.st, name));
+    (bound_of(&d, &f.def.st), aud)
 }
 
 /// The slot of entry `index` of the object named by `handle` and its definition, under the locks;
 /// ends the process when the entry is not a lazy one or no object defines the symbol.
 // Every index is below `l.n` and every count at most `l.n` (the scope's room).
 #[allow(clippy::indexing_slicing)]
-fn bind_in_state(handle: usize, index: usize) -> (usize, Bound) {
+fn bind_in_state(handle: usize, index: usize) -> (usize, Bound, Option<LazyAudit>) {
     let refuse = crate::ld::io::refuse;
     let Some(l) = loader() else { refuse(b"ld.so: lazy binding: cannot set up the dynamic loader's state\n") };
     // Permit in-flight Pass 2 objects (`loading == true`) so a `dlopen` IFUNC resolver can call
@@ -276,7 +329,7 @@ fn bind_in_state(handle: usize, index: usize) -> (usize, Bound) {
         let name = me.dynamic().string(u64::from(st.name)).ok()?;
         Some((st, name, me.reference_want(sym).ok()?))
     });
-    let (Some((slot, _)), Some((st, name, want))) = (entry, sym) else {
+    let (Some((slot, sym_idx)), Some((st, name, want))) = (entry, sym) else {
         fatal_object(l, i, b": invalid lazy binding entry");
     };
     let slot = usize::try_from(slot).unwrap_or(0);
@@ -284,15 +337,17 @@ fn bind_in_state(handle: usize, index: usize) -> (usize, Bound) {
         if st.kind() == STT_TLS {
             undefined(l, i, name, want);
         }
-        return (slot, bound_of(&o, &st));
+        let aud = crate::ld::audit::active().then(|| LazyAudit::capture(i, i, sym_idx, st, name));
+        return (slot, bound_of(&o, &st), aud);
     }
     if i < l.n_start.get() && l.nodes[i].ns.get() == 0 {
-        return (slot, resolve_in_order(l, i, &st, name, want, l.global()));
+        let (bound, aud) = resolve_in_order(l, i, &st, name, want, l.global());
+        return (slot, bound, aud);
     }
     if !ensure_scope_scratch(l, n_objs) {
         fatal_object(l, i, b": cannot allocate memory");
     }
-    let bound = with_scratch_mut(l, |s| {
+    let (bound, aud) = with_scratch_mut(l, |s| {
         let (s_buf, s_local) = match s {
             Some(s) => (Some(&mut s.scope), Some(&mut s.local)),
             None => (None, None),
@@ -305,7 +360,7 @@ fn bind_in_state(handle: usize, index: usize) -> (usize, Bound) {
         };
         resolve_in_order(l, i, &st, name, want, &buf[..len])
     });
-    (slot, bound)
+    (slot, bound, aud)
 }
 
 /// Fatal lazy-binding error naming object `i`, out of line so `PathBuf` stays off the hot stack.

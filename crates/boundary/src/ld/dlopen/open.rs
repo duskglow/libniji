@@ -14,7 +14,7 @@ use super::tables::syms_of;
 use super::dlsym;
 use super::{
     CAP, DT_RPATH, DT_RUNPATH, DT_SONAME, Loader, NO_MEMORY, NO_ROOM, Node, S_IFDIR, S_IFMT,
-    S_IFREG, ix, ix32, loader, room, with_scratch_mut,
+    S_IFREG, STATE, ix, ix32, loader, room, with_scratch_mut,
 };
 use crate::{conv, dlerr, raw};
 use core::ffi::c_void;
@@ -190,12 +190,114 @@ fn noload_answer(l: &Loader, fault: Option<Refusal>, shown: &[u8], searched: boo
     }
 }
 
+/// Temporarily clear `l.space`, mark `*released`, and run `f` with `STATE` unlocked.
+pub(super) fn without_state<R>(l: &Loader, released: &mut bool, f: impl FnOnce() -> R) -> R {
+    let saved = l.space.replace(0);
+    *released = true;
+    STATE.unlock();
+    let r = f();
+    STATE.lock();
+    l.space.set(saved);
+    r
+}
+
+/// Context passed into [`find`] and [`candidate`] for one search step of `load_set`.
+pub(super) struct FindCtx<'a> {
+    pub(super) env: &'a Env,
+    pub(super) own: &'a [usize],
+    pub(super) k: usize,
+    pub(super) noload: bool,
+    pub(super) reserve: bool,
+    pub(super) page: u64,
+}
+
+/// Mapped-file metadata passed to [`init_new_node`].
+struct MappedMeta {
+    span: (u32, u32),
+    id: (u64, u64),
+    file: (usize, usize),
+}
+
+/// Populate node `k`, stage its reader entry, and reserve it as `loading` when `reserve` is set.
+#[allow(clippy::indexing_slicing, reason = "k is grown before init_new_node is called")]
+fn init_new_node(
+    l: &'static Loader,
+    k: usize,
+    o: &Obj<'static>,
+    meta: MappedMeta,
+    loaded: &map::Loaded,
+    reserve: bool,
+) {
+    let (span, id, file) = (meta.span, meta.id, meta.file);
+    let name = l.names.addr(usize::try_from(span.0).unwrap_or(usize::MAX));
+    describe(l, k, o, name, id, true);
+    let node = &l.nodes[k];
+    node.path.set(span);
+    node.deps.set((0, 0));
+    node.opens.set(0);
+    node.pins.set(0);
+    node.global.set(false);
+    node.ns.set(l.space.get());
+    node.nodelete.set(o.dynm.get(dl::DT_FLAGS_1).is_some_and(|f| f & dl::DF_1_NODELETE != 0));
+    node.fini.set([0; 3]);
+    node.file.set(file);
+    node.reserve.set((loaded.base, loaded.span));
+    node.binds.set((0, 0));
+    node.binds_cap.set(0);
+    node.finalising.set(false);
+    node.gone.set(false);
+    node.freed.set(false);
+    node.loading.set(reserve);
+    super::super::readers::stage(
+        k,
+        node.l_addr.get(),
+        name,
+        usize::try_from(loaded.phdr).unwrap_or(0),
+        usize::from(loaded.phnum),
+    );
+    if reserve {
+        l.n_loading.set(l.n_loading.get().saturating_add(1));
+        l.n.set(k.saturating_add(1));
+    }
+}
+
+/// Check whether `(st.dev, st.ino)` is already loaded in the active namespace below slot `k`.
+fn already_loaded(
+    l: &Loader,
+    st: &niji_kernel::uapi::Stat,
+    path: &[u8],
+    bind: &super::super::image::Bind<'_>,
+    k: usize,
+    fc: &FindCtx<'_>,
+) -> Option<Option<Found>> {
+    let j = (0..k).find(|&j| {
+        l.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (nd.dev.get(), nd.ino.get()) == (st.dev, st.ino))
+            && l.in_space(j)
+    })?;
+    if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
+        super::super::trusted::report_binding(st, path, super::super::trusted::Reason::Soname);
+        return Some(None);
+    }
+    if l.loading(j) && !fc.own.contains(&j) {
+        return Some(Some(if fc.noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) }));
+    }
+    Some(Some(Found::Loaded(j)))
+}
+
 /// Open the candidate `path` for the attempt whose next index is `k`; see [`Found`].
 // The arena spans and indices are checked before use.
 #[allow(clippy::indexing_slicing)]
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
-fn candidate(l: &'static Loader, path: &[u8], bind: super::super::image::Bind<'_>, k: usize, searched: bool, noload: bool, page: u64) -> Option<Found> {
+fn candidate(
+    l: &'static Loader,
+    path: &[u8],
+    bind: super::super::image::Bind<'_>,
+    k: usize,
+    searched: bool,
+    fc: &FindCtx<'_>,
+) -> Option<Found> {
+    let (noload, page) = (fc.noload, fc.page);
     let given = bind.name;
     let cpath = path.as_ptr().expose_provenance();
     let fd =
@@ -227,17 +329,9 @@ fn candidate(l: &'static Loader, path: &[u8], bind: super::super::image::Bind<'_
         super::super::trusted::report_binding(&st, path, super::super::trusted::Reason::Writable);
         return None;
     }
-    if let Some(j) = (0..k).find(|&j| l.nodes.get(j).is_some_and(|nd| !nd.gone.get() && (nd.dev.get(), nd.ino.get()) == (st.dev, st.ino)) && l.in_space(j)) {
+    if let Some(ans) = already_loaded(l, &st, path, &bind, k, fc) {
         close();
-        // A cache entry answers for its key only when the loaded object's own `DT_SONAME` agrees.
-        if !bind.binds(|| l.objs_upto(k).get(j).and_then(|o| o.soname)) {
-            super::super::trusted::report_binding(&st, path, super::super::trusted::Reason::Soname);
-            return None;
-        }
-        if l.loading(j) {
-            return Some(if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) });
-        }
-        return Some(Found::Loaded(j));
+        return ans;
     }
     let refused = |l: &Loader, r: Refusal| Some(l.keep(shown).map_or(Found::Full(NO_ROOM), |s| Found::Refused(r, s)));
     let kind = st.mode & S_IFMT;
@@ -358,64 +452,99 @@ fn candidate(l: &'static Loader, path: &[u8], bind: super::super::image::Bind<'_
     report_nonshared(&elf, shown);
     l.objs.set(k, o);
     l.syms.set(k, sym);
-    let name = l.names.addr(usize::try_from(span.0).unwrap_or(usize::MAX));
-    describe(l, k, &o, name, (st.dev, st.ino), true);
-    let node = &l.nodes[k];
-    node.path.set(span);
-    node.deps.set((0, 0));
-    node.opens.set(0);
-    node.pins.set(0);
-    node.global.set(false);
-    node.ns.set(l.space.get());
-    node.nodelete.set(dynm.get(dl::DT_FLAGS_1).is_some_and(|f| f & dl::DF_1_NODELETE != 0));
-    node.fini.set([0; 3]);
-    node.file.set((at, len));
-    node.reserve.set((loaded.base, loaded.span));
-    node.binds.set((0, 0));
-    node.binds_cap.set(0);
-    node.finalising.set(false);
-    node.gone.set(false);
-    node.freed.set(false);
-    node.loading.set(false);
-    // Its reader entry, invisible until the set is published.
-    super::super::readers::stage(k, node.l_addr.get(), name, usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
+    init_new_node(l, k, &o, MappedMeta { span, id: (st.dev, st.ino), file: (at, len) }, &loaded, fc.reserve);
     Some(Found::New(k))
 }
 
 const IN_FLIGHT_TEXT: &[u8] = b"cannot load object while its relocation is in progress";
 
-/// Find `name` (needed by object `by`, or by the caller for the root) for the attempt whose next
-/// index is `k`: a bare name first matches a loaded object's `DT_SONAME` (P-2), then the search runs
-/// with `chain` as requesters.
+/// Invoke `la_objsearch(..., LA_SER_ORIG)` outside `STATE`. Returns `None` if skipped.
+#[cold]
+#[inline(never)]
+fn audit_search_orig<'a>(
+    l: &Loader,
+    name: &'a [u8],
+    req: usize,
+    secure: bool,
+    buf: &'a mut PathBuf,
+    released: &mut bool,
+) -> Option<&'a [u8]> {
+    let flag = if secure {
+        niji_ld::audit::LA_SER_ORIG | niji_ld::audit::LA_SER_SECURE
+    } else {
+        niji_ld::audit::LA_SER_ORIG
+    };
+    match without_state(l, released, || super::super::audit::objsearch(name, req, flag, buf))? {
+        false => Some(name),
+        true => Some(buf.as_bytes()),
+    }
+}
+
+/// Invoke `la_objsearch` for a search candidate outside `STATE`.
+#[cold]
+#[inline(never)]
+fn audit_search_candidate(
+    l: &Loader,
+    p: &mut PathBuf,
+    req: usize,
+    via: Via,
+    secure: bool,
+    released: &mut bool,
+) -> bool {
+    without_state(l, released, || super::super::audit::objsearch_candidate(p, req, via, secure))
+}
+
+/// Find `name` (needed by object `req`, or by the caller for the root): a bare name first matches
+/// a loaded object's `DT_SONAME` (P-2), then the search runs with `chain` as requesters. Releases
+/// `STATE` around `la_objsearch` callbacks so foreign code never runs under loader locks.
 pub(super) fn find(
     l: &'static Loader,
     name: &[u8],
+    req: usize,
     chain: &[Scope<'_>],
-    env: &Env,
-    k: usize,
-    noload: bool,
-    page: u64,
+    fc: &FindCtx<'_>,
+    released: &mut bool,
 ) -> Found {
-    let bare = dl::bare(name);
+    let mut orig_buf = PathBuf::default();
+    let search_name: &[u8] = if super::super::audit::active() {
+        let Some(s) = audit_search_orig(l, name, req, fc.env.secure, &mut orig_buf, released) else {
+            return Found::Missing;
+        };
+        s
+    } else {
+        name
+    };
+    let cur_k = if fc.reserve { l.n.get() } else { fc.k };
+    let bare = dl::bare(search_name);
     if bare {
-        if let Some(j) = l.by_soname(name, k).or_else(|| l.by_given(name, k)) {
+        let hit = l
+            .by_soname_in(search_name, cur_k, fc.own)
+            .or_else(|| l.by_given_in(search_name, cur_k, fc.own));
+        if let Some(j) = hit {
             return Found::Loaded(j);
         }
-        if l.in_flight_name(name, k) {
-            return if noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
+        if l.in_flight_name(search_name, cur_k) {
+            return if fc.noload { Found::NotLoaded } else { Found::Full(IN_FLIGHT_TEXT) };
         }
-    } else if let Some(j) = l.by_soname(Native::INTERP.as_bytes(), k).filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == name)) {
-        // `ld.so` by the path its link map is named by (its `PT_INTERP` path), RTLD_NOLOAD included
-        // (probed: another path to its file is not it).
+    } else if let Some(j) = l
+        .by_soname(Native::INTERP.as_bytes(), cur_k)
+        .filter(|&j| l.nodes.get(j).is_some_and(|nd| nd.l_name.get() != 0 && c_string(nd.l_name.get()) == search_name))
+    {
         return Found::Loaded(j);
     }
-    let ctx = env.ctx();
+    let ctx = fc.env.ctx();
     let mut out = Found::Missing;
-    // Which causes the candidates' opens failed with, for the miss's text (`dl::miss_too_long`).
     let (mut too_long, mut other) = (false, false);
-    let found = search::search::<Native>(name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
+    let found = search::search::<Native>(search_name, chain, &ctx, &mut |p: &mut PathBuf, via: Via| {
+        if super::super::audit::active()
+            && via != Via::Listed
+            && !audit_search_candidate(l, p, req, via, fc.env.secure, released)
+        {
+            return false;
+        }
         let Some(c) = p.c_str() else { return false };
-        match candidate(l, c, super::super::image::Bind { via, name }, k, bare, noload, page) {
+        let slot = if fc.reserve { l.n.get() } else { fc.k };
+        match candidate(l, c, super::super::image::Bind { via, name: search_name }, slot, bare, fc) {
             Some(Found::TooLong) => {
                 too_long = true;
                 false
@@ -490,7 +619,11 @@ pub(super) fn open_locked(file: usize, mode: i32, caller: usize, lmid: i64) -> (
                 return (0, Ctors::none());
             }
         },
-        k => match usize::try_from(k).ok().filter(|&k| super::super::debug::space(k).is_some_and(|s| s.head() != 0)).and_then(|k| u16::try_from(k).ok()) {
+        k => match usize::try_from(k)
+            .ok()
+            .filter(|&k| super::super::debug::space(k).is_some_and(|s| !s.is_audit() && s.head() != 0))
+            .and_then(|k| u16::try_from(k).ok())
+        {
             Some(k) => k,
             None => {
                 dlerr::set(&[given, b": invalid target namespace in dlmopen()", EINVAL_TEXT]);
@@ -605,42 +738,66 @@ pub(super) fn make_global(l: &Loader, set: &[u32]) {
     });
 }
 
-/// Unmap `base..k` and release their TLS placements and module IDs (shared by [`unwind`] and
-/// [`unwind_reserved`]).
-pub(super) fn unwind_objects(l: &Loader, base: usize, k: usize) {
-    // A failed first set of a namespace leaves it empty again (its id free, N-5).
-    for i in base..k {
-        let space = l.nodes.get(i).map_or(0, |nd| nd.ns.get());
-        if let Some(s) = (space != 0).then(|| super::super::debug::space(usize::from(space))).flatten()
-            && s.root() == Some(i) {
-                s.set_root(None);
-            }
+fn unwind_one_mapping(l: &Loader, i: usize) {
+    let space = l.nodes.get(i).map_or(0, |nd| nd.ns.get());
+    if let Some(s) = (space != 0).then(|| super::super::debug::space(usize::from(space))).flatten()
+        && s.root() == Some(i)
+    {
+        s.set_root(None);
     }
-    for node in (base..k).filter_map(|i| l.nodes.get(i)) {
+    if let Some(node) = l.nodes.get(i) {
         let (res_base, res_span) = node.reserve.get();
         let (file_at, file_len) = node.file.get();
         map::Mapper::unmap(&mut SysMapper { fd: -1 }, res_base, res_span);
         let _ = raw::munmap(file_at, file_len);
     }
-    super::super::readers::count_unmapped(k.saturating_sub(base));
-    let cap = l.n.get().max(k);
-    for i in (base..k).rev() {
-        let tls = l.objs_upto(cap).get(i).and_then(|o| o.tls);
-        if let Some(p) = tls {
-            if p.tp_offset == ltls::NO_STATIC {
-                super::super::tls::desc_release(p.module);
-            } else {
-                l.with_surplus_mut(|s| {
-                    let _ = s.free(p.tp_offset);
-                });
-            }
-            l.with_ids_mut(|ids, more| ids.put_back(p.module, more.all_mut()));
+}
+
+fn unwind_one_tls(l: &Loader, i: usize, cap: usize) {
+    let tls = l.objs_upto(cap).get(i).and_then(|o| o.tls);
+    if let Some(p) = tls {
+        if p.tp_offset == ltls::NO_STATIC {
+            super::super::tls::desc_release(p.module);
+        } else {
+            l.with_surplus_mut(|s| {
+                let _ = s.free(p.tp_offset);
+            });
         }
+        l.with_ids_mut(|ids, more| ids.put_back(p.module, more.all_mut()));
     }
 }
 
-/// Unmap the objects `base..k` of a failed attempt before Pass 2 unlocked `STATE`, and rewind the
-/// arenas and the unique table.
+/// Unmap `base..k` and release their TLS placements and module IDs (shared by [`unwind`] and
+/// fork cleanup).
+pub(super) fn unwind_objects(l: &Loader, base: usize, k: usize) {
+    for i in base..k {
+        unwind_one_mapping(l, i);
+    }
+    super::super::readers::count_unmapped(k.saturating_sub(base));
+    let cap = l.n.get().max(k);
+    for i in (base..k).rev() {
+        unwind_one_tls(l, i, cap);
+    }
+}
+
+/// Unmap every object in `objs` and release its TLS placement and module ID.
+fn unwind_objects_set(l: &Loader, objs: &[usize]) {
+    if objs.is_empty() {
+        return;
+    }
+    let mut cap = l.n.get();
+    for &i in objs {
+        cap = cap.max(i.saturating_add(1));
+        unwind_one_mapping(l, i);
+    }
+    super::super::readers::count_unmapped(objs.len());
+    for &i in objs.iter().rev() {
+        unwind_one_tls(l, i, cap);
+    }
+}
+
+/// Unmap the objects `base..k` of a failed attempt before `STATE` was ever released, and rewind
+/// the arenas and the unique table.
 pub(super) fn unwind(l: &Loader, base: usize, k: usize, names_top: usize, deps_top: usize, unique_mark: usize) {
     unwind_objects(l, base, k);
     l.names.set_top(names_top);
@@ -657,18 +814,21 @@ pub(super) fn unwind(l: &Loader, base: usize, k: usize, names_top: usize, deps_t
     }
 }
 
-/// Unmap `base..k` after Pass 2 reserved them and released `STATE`: invalidates pending/owned
-/// `STB_GNU_UNIQUE` rows, scrubs any global-scope references to `base..k`, frees only `base..k`,
-/// and lets [`reclaim`] shrink `n` and the arenas without disturbing objects loaded by nested calls.
-pub(super) fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64) {
-    unwind_objects(l, base, k);
-    l.with_unique_mut(|u| u.purge_tag(unique_tag, base, k));
+/// Unmap `objs` after `STATE` has been released: invalidates pending/owned `STB_GNU_UNIQUE` rows,
+/// scrubs any global-scope references to `objs`, frees only `objs`, and lets [`reclaim`] shrink
+/// `n` and the arenas without disturbing objects loaded by nested calls.
+pub(super) fn unwind_reserved_set(l: &Loader, objs: &[usize], unique_tag: u64) {
+    l.with_unique_mut(|u| u.purge_tag_set(unique_tag, objs));
+    if objs.is_empty() {
+        return;
+    }
+    unwind_objects_set(l, objs);
     let ng = l.n_global.get();
     let w = l.with_global_mut(|global| {
         let mut w = 0usize;
         for r in 0..ng {
-            let g = global.get(r).copied().unwrap_or(base);
-            if !(base..k).contains(&g) {
+            let g = global.get(r).copied().unwrap_or(usize::MAX);
+            if !objs.contains(&g) {
                 if let Some(slot) = global.get_mut(w) {
                     *slot = g;
                 }
@@ -679,7 +839,7 @@ pub(super) fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64
     });
     l.n_global.set(w);
     let mut cleared = 0usize;
-    for i in base..k {
+    for &i in objs {
         if let Some(nd) = l.nodes.get(i) {
             if nd.loading.get() {
                 cleared = cleared.saturating_add(1);
@@ -688,7 +848,7 @@ pub(super) fn unwind_reserved(l: &Loader, base: usize, k: usize, unique_tag: u64
         }
     }
     l.n_loading.set(l.n_loading.get().saturating_sub(cleared));
-    l.holes.set(l.holes.get().saturating_add(k.saturating_sub(base)));
+    l.holes.set(l.holes.get().saturating_add(objs.len()));
     reclaim(l);
 }
 
@@ -815,14 +975,14 @@ pub(super) fn chain_next(l: &Loader, i: usize) -> Option<usize> {
     if next == 0 { None } else { l.index_of(next) }
 }
 
-/// Link the new set `base..k` (its own `l_next`s written) at the end of its namespace's list
-/// after the namespace's last node, else as its head, and before the shared objects' link
-/// maps (N-9). One Release store publishes it, as in the base namespace.
+/// Link the new set `objs` (its internal `l_next`/`l_prev` links already written) at the end of
+/// its namespace's list after the namespace's last node, else as its head, and before the shared
+/// objects' link maps (N-9). One Release store publishes it, as in the base namespace.
 #[cold]
 #[inline(never)]
-pub(super) fn link_in_space(l: &Loader, base: usize, k: usize) {
+pub(super) fn link_in_space_set(l: &Loader, objs: &[usize]) {
+    let (Some(&first_idx), Some(&last_idx)) = (objs.first(), objs.last()) else { return };
     let Some(s) = super::super::debug::space(usize::from(l.space.get())) else { return };
-    let last = k.saturating_sub(1);
     let head = s.head();
     let ln = l.n.get();
     let tail = l.index_of(head).map(|mut i| {
@@ -847,14 +1007,14 @@ pub(super) fn link_in_space(l: &Loader, base: usize, k: usize) {
             *m = (nd.l_addr.get(), nd.l_name.get(), nd.l_ld.get());
         }
     }
-    let after = s.link_shared(maps, l.node_addr(last));
-    if let Some(nd) = l.nodes.get(last) {
+    let after = s.link_shared(maps, l.node_addr(last_idx));
+    if let Some(nd) = l.nodes.get(last_idx) {
         nd.l_next.store(after, Relaxed);
     }
-    if let Some(nd) = l.nodes.get(base) {
+    if let Some(nd) = l.nodes.get(first_idx) {
         nd.l_prev.store(prev, Relaxed);
     }
-    let first = l.node_addr(base);
+    let first = l.node_addr(first_idx);
     match tail.and_then(|t| l.nodes.get(t)) {
         Some(t) => t.l_next.store(first, Release),
         None => s.set_head(first),
@@ -886,15 +1046,15 @@ pub(super) fn pin_and_commit_unique(l: &Loader, tag: u64) {
     });
 }
 
-/// Give each new object (`base..k`) with `PT_TLS` a module ID and a place in the static surplus,
+/// Give each new object in `objs` with `PT_TLS` a module ID and a place in the static surplus,
 /// recorded in its `Obj` for relocation and in `new` for [`super::super::publish_tls`]; `new.mods` stays
 /// empty for a set without TLS. Nothing is written to any thread yet. A static block that has no
 /// place fails with `<path>: cannot allocate memory in static TLS block`, as does a C library
 /// without the thread walk.
-pub(super) fn place_tls(l: &Loader, base: usize, k: usize, new: &mut super::super::NewTls) -> Result<(), Fail> {
+pub(super) fn place_tls(l: &Loader, objs: &[usize], end: usize, new: &mut super::super::NewTls) -> Result<(), Fail> {
     let (lo, hi, tp_align) = super::super::surplus();
-    for i in base..k {
-        let Some(mut o) = l.objs_upto(k).get(i).copied() else { continue };
+    for &i in objs {
+        let Some(mut o) = l.objs_upto(end).get(i).copied() else { continue };
         let Some(ph) = o.elf().find(pt::TLS) else { continue };
         let m = Module::of(&ph);
         let refused = |l: &Loader| fail_parts(&[l_path_static(l, i), b": ", Refusal::StaticTls.text()]);

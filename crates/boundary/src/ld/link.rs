@@ -168,8 +168,6 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     // mapped image), not in a whole-file view: its record can be kept.
     // The program's is (its image view).
     let mut keepable = KeepSet::new();
-    // The objects' whole-file views come from one arena, unmapped whole below.
-    views_arm();
     let image = image_view(prog, bias, name, false);
     // The program's own file is not known (no file is read): (dev, ino) that no file has.
     let mut ids: Table<FileId, INLINE> = Table::new((u64::MAX, u64::MAX));
@@ -177,12 +175,17 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
     let mut phdrs: Table<(usize, usize), INLINE> = Table::new((prog.phdr, prog.phnum));
     let dynm = image.dynamic().ok().flatten().unwrap_or_else(|| fail_with(&[name, b": no valid dynamic section\n"], program::FAILURE));
     let first = Obj::new(dynm, u64::try_from(bias).unwrap_or(0), name, None);
+    // Load audit modules before `views_arm` so their mappings and any shared libc stay mapped
+    // across `views_close`.
+    let shared_libc = maybe_start_audit(
+        &first, bias, sp, page, env, lib_path, origin, &mut prog_origin, &cache, &mut store,
+    );
+    let mut pre_relocated: Option<usize> = None;
+    // The objects' whole-file views come from one arena, unmapped whole below.
+    views_arm();
     let mut objs: Table<Obj<'static>, INLINE> = Table::new(first);
     // Entry 0, the program, in every per-object table (inline: nothing can fail).
-    let grown = [parent.reserve(1), paths.reserve(1), ids.reserve(1), phdrs.reserve(1), objs.reserve(1)];
-    if grown.iter().any(Result::is_err) {
-        no_memory(name);
-    }
+    reserve_start_tables((&mut objs, &mut ids, &mut phdrs, &mut paths, &mut parent), 1, name);
     let mut n = 1usize;
     let mut q = 0usize;
     // The interpreter itself, when an object names it (`__tls_get_addr`): already relocated, in the
@@ -208,6 +211,10 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             if rule == Some(start::PreloadRule::Skip) {
                 continue;
             }
+            let orig_name = name;
+            let Some(name) = audit_orig_name(orig_name, q, pre, preloads, prog_name, env.secure, &mut store) else {
+                continue;
+            };
             let bare = !name.contains(&b'/');
             // A name already loaded; a bare name also matches a loaded object's DT_SONAME (as the
             // dependency list and `dlopen` match it).
@@ -222,43 +229,23 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 continue;
             }
             // Room for object `n` in every per-object table (each holds INLINE entries without a mapping).
-            let grown = [parent.reserve(n + 1), paths.reserve(n + 1), ids.reserve(n + 1), phdrs.reserve(n + 1), objs.reserve(n + 1)];
-            if grown.iter().any(Result::is_err) {
-                no_memory(name);
+            reserve_start_tables((&mut objs, &mut ids, &mut phdrs, &mut paths, &mut parent), n + 1, name);
+            // Reuse shared `libc.so.6` if already mapped and relocated for an audit module.
+            if reuse_shared_libc(
+                shared_libc, &mut pre_relocated, (name, orig_name, bare), (q, n, pre.is_none()),
+                (&mut objs, &mut ids, &mut phdrs, &mut paths, &mut parent), &mut keepable, &mut edge,
+            ) {
+                n += 1;
+                continue;
             }
             let mut found = None;
             // What the search's check read of `found` (`None` for a file found by path).
             let mut checked = None;
             if (bare || pre.is_some() || env.secure || name.contains(&b'$')) && !is_interp {
-                // The requester chain: this object, then each first requester up to the program.
                 let mut chain: Table<Scope<'_>, INLINE> = Table::new(Scope::default());
-                let (mut depth, mut k) = (0usize, q);
-                loop {
-                    chain.reserve(depth + 1).unwrap_or_else(|_| no_memory(name));
-                    let d = &objs[k].dynm;
-                    // `ld.so --inhibit-rpath` matches the path the object was loaded by (the program's: empty).
-                    let loaded: &[u8] = if k == 0 { b"" } else { paths[k] };
-                    let (rpath, runpath) = (search_list(d, elf::dt::RPATH, loaded), search_list(d, elf::dt::RUNPATH, loaded));
-                    let dir = if k == 0 {
-                        // The program's is read only for a search that can expand it: a token in its
-                        // own lists, in LD_LIBRARY_PATH (expanded with the program's) or in the name.
-                        let token = |s: Option<&[u8]>| s.is_some_and(|s| s.contains(&b'$'));
-                        if token(rpath) || token(runpath) || token(lib_path) || name.contains(&b'$') {
-                            *prog_origin.get_or_insert_with(|| origin.dir(&mut store))
-                        } else {
-                            None
-                        }
-                    } else {
-                        Some(loaded).filter(|p| !p.is_empty()).map(dir_of)
-                    };
-                    chain[depth] = Scope { rpath, runpath, origin: dir };
-                    depth += 1;
-                    // Each first requester was loaded before its object: the chain ends at the program.
-                    if k == 0 || depth > n {
-                        break;
-                    }
-                    k = parent[k];
-                }
+                let depth = build_search_chain(
+                    &objs, &paths, &parent, n, q, lib_path, name, origin, &mut prog_origin, &mut store, &mut chain,
+                );
                 let ctx = env.ctx(CacheRef::Lazy(&cache, read_cache));
                 let mut refused: Option<Refusal> = None;
                 // The path the search stopped at, kept in the store as it is found (avoiding a
@@ -266,6 +253,9 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 let mut at_path: &'static [u8] = &[];
                 let set_uid_only = rule == Some(start::PreloadRule::TrustedSetUid);
                 let mut try_open = |p: &mut PathBuf, via: Via| {
+                    if !super::audit::admits_candidate(p, q, via, env.secure) {
+                        return false;
+                    }
                     let Some(c) = p.c_str() else { return false };
                     match open_start(c, page, env, &mut checked, Bind { via, name }, &mut found) {
                         Err(Unusable::Skip) => return false,
@@ -344,6 +334,7 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
                 parent[n] = q;
                 edge(q, n, name);
                 interp = Some(n);
+                audit_open_start(n, &objs[n], paths[n], true, &objs[0]);
                 n += 1;
                 continue;
             }
@@ -394,16 +385,266 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
             };
             ids[n] = id;
             phdrs[n] = (usize::try_from(loaded.phdr).unwrap_or(0), usize::from(loaded.phnum));
-            objs[n] = Obj::new(dynm, loaded.bias, name, None);
+            objs[n] = Obj::new(dynm, loaded.bias, orig_name, None);
             parent[n] = q;
             if pre.is_none() {
                 edge(q, n, name);
             }
+            audit_open_start(n, &objs[n], paths[n], false, &objs[0]);
             n += 1;
         }
         q += 1;
     }
-    finish(prog, &mut objs, n, interp, &paths[..n], &ids[..n], &phdrs[..n], &maps[..nm], &edges[..ne], keepable, &cache, preloads, env, prog_name, sp, page)
+    finish(
+        prog, &mut objs, n, interp, pre_relocated, &paths[..n], &ids[..n], &phdrs[..n],
+        &maps[..nm], &edges[..ne], keepable, &cache, preloads, env, prog_name, sp, page,
+    )
+}
+
+/// Load startup audit modules when `--audit`, `LD_AUDIT`, `DT_AUDIT`, or `DT_DEPAUDIT` is set.
+#[inline]
+#[allow(clippy::too_many_arguments, reason = "startup helper forwarding link state to cold audit loader")]
+fn maybe_start_audit<'c>(
+    first: &niji_ld::reloc::Obj<'static>,
+    bias: usize,
+    sp: usize,
+    page: u64,
+    env: &'c List<'_>,
+    lib_path: Option<&'static [u8]>,
+    origin: Origin,
+    prog_origin: &mut Option<Option<&'static [u8]>>,
+    cache: &'c search::LazyCache<'c>,
+    store: &mut PathStore,
+) -> Option<super::audit::SharedLibc> {
+    if env.audit.is_none() && env.audit_opt.is_none() && !first.dynm.has_audit() {
+        return None;
+    }
+    start_audit(first, bias, sp, page, env, lib_path, origin, prog_origin, cache, store)
+}
+
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments, reason = "cold startup audit loader sharing link state")]
+fn start_audit<'c>(
+    first: &niji_ld::reloc::Obj<'static>,
+    bias: usize,
+    sp: usize,
+    page: u64,
+    env: &'c List<'_>,
+    lib_path: Option<&'static [u8]>,
+    origin: Origin,
+    prog_origin: &mut Option<Option<&'static [u8]>>,
+    cache: &'c search::LazyCache<'c>,
+    store: &mut PathStore,
+) -> Option<super::audit::SharedLibc> {
+    let ld_vaddr = first.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr);
+    let prog_ld = usize::try_from(first.bias.wrapping_add(ld_vaddr)).unwrap_or(0);
+    let prog_node = dlopen::start_node(0, bias, c"".as_ptr().expose_provenance(), prog_ld, 0, 0);
+    let need_origin = |s: Option<&[u8]>| s.is_some_and(|s| s.contains(&b'$'));
+    let p_dir = if need_origin(search_list(&first.dynm, elf::dt::RPATH, b""))
+        || need_origin(search_list(&first.dynm, elf::dt::RUNPATH, b""))
+        || need_origin(lib_path)
+        || need_origin(env.audit)
+        || need_origin(env.audit_opt)
+    {
+        *prog_origin.get_or_insert_with(|| origin.dir(store))
+    } else {
+        None
+    };
+    super::audit::load_start(first, p_dir, prog_node, sp, page, env, cache, store)
+}
+
+/// Apply `la_objsearch(..., LA_SER_ORIG)` to a startup dependency or preload name.
+#[inline]
+fn audit_orig_name<'a>(
+    orig_name: &'a [u8],
+    q: usize,
+    pre: Option<bool>,
+    preloads: &Preloads<'_>,
+    prog_name: &'static [u8],
+    secure: bool,
+    store: &mut PathStore,
+) -> Option<&'a [u8]> {
+    if !super::audit::active() {
+        return Some(orig_name);
+    }
+    audit_orig_name_active(orig_name, q, pre, preloads, prog_name, secure, store)
+}
+
+#[cold]
+#[inline(never)]
+fn audit_orig_name_active<'a>(
+    orig_name: &'a [u8],
+    q: usize,
+    pre: Option<bool>,
+    preloads: &Preloads<'_>,
+    prog_name: &'static [u8],
+    secure: bool,
+    store: &mut PathStore,
+) -> Option<&'a [u8]> {
+    if let Some(n) = super::audit::objsearch_orig(orig_name, q, secure, store) {
+        return Some(n);
+    }
+    if let Some(from_env) = pre {
+        preloads.ignored(orig_name, from_env, start::PRELOAD_MISSING);
+        return None;
+    }
+    fail_loading(prog_name, orig_name, niji_ld::dlopen::FILE_MISSING)
+}
+
+/// Per-object start tables reserved together before inserting object `n`.
+type StartTables<'a> = (
+    &'a mut Table<niji_ld::reloc::Obj<'static>, INLINE>,
+    &'a mut Table<FileId, INLINE>,
+    &'a mut Table<(usize, usize), INLINE>,
+    &'a mut Table<&'static [u8], INLINE>,
+    &'a mut Table<usize, INLINE>,
+);
+
+#[inline]
+fn reserve_start_tables((objs, ids, phdrs, paths, parent): StartTables<'_>, len: usize, name: &[u8]) {
+    let grown = [parent.reserve(len), paths.reserve(len), ids.reserve(len), phdrs.reserve(len), objs.reserve(len)];
+    if grown.iter().any(Result::is_err) {
+        no_memory(name);
+    }
+}
+
+/// Populate start node `k` and deliver `la_objopen` as soon as object `k` is mapped so subsequent
+/// `la_objsearch` calls for `k`'s `DT_NEEDED` dependencies receive `k`'s initialized cookie.
+#[inline]
+fn audit_open_start(
+    k: usize,
+    o: &niji_ld::reloc::Obj<'_>,
+    path: &'static [u8],
+    is_interp: bool,
+    prog: &niji_ld::reloc::Obj<'_>,
+) {
+    if super::audit::active() {
+        audit_open_start_active(k, o, path, is_interp, prog);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn audit_open_start_active(
+    k: usize,
+    o: &niji_ld::reloc::Obj<'_>,
+    path: &'static [u8],
+    is_interp: bool,
+    prog: &niji_ld::reloc::Obj<'_>,
+) {
+    let l_name = if is_interp {
+        interp_name(prog)
+    } else if path.is_empty() {
+        c"".as_ptr().expose_provenance()
+    } else {
+        path.as_ptr().expose_provenance()
+    };
+    let dynv = o.elf().find(elf::pt::DYNAMIC).map_or(0, |p| p.vaddr);
+    let l_ld = usize::try_from(o.bias.wrapping_add(dynv)).unwrap_or(0);
+    let node = dlopen::start_node(k, usize::try_from(o.bias).unwrap_or(0), l_name, l_ld, 0, 0);
+    super::audit::objopen(k, node, 0);
+}
+
+/// Reuse `shared_libc` mapped by an audit module when it matches `(name, bare)`.
+#[inline]
+#[allow(clippy::indexing_slicing, reason = "caller reserves n + 1 entries in every per-object table")]
+fn reuse_shared_libc(
+    shared_libc: Option<super::audit::SharedLibc>,
+    pre_relocated: &mut Option<usize>,
+    (name, orig_name, bare): (&'static [u8], &'static [u8], bool),
+    (q, n, add_edge): (usize, usize, bool),
+    (objs, ids, phdrs, paths, parent): StartTables<'_>,
+    keepable: &mut KeepSet,
+    edge: &mut impl FnMut(usize, usize, &[u8]),
+) -> bool {
+    let Some(sl) = shared_libc else { return false };
+    if pre_relocated.is_some() || !((bare && sl.obj.soname == Some(name)) || (!bare && sl.path == name)) {
+        return false;
+    }
+    objs[n] = niji_ld::reloc::Obj { name: orig_name, ..sl.obj };
+    ids[n] = sl.id;
+    phdrs[n] = (sl.phdr, sl.phnum);
+    paths[n] = sl.path;
+    keepable.set(n);
+    parent[n] = q;
+    if add_edge {
+        edge(q, n, orig_name);
+    }
+    audit_open_start(n, &objs[n], paths[n], false, &objs[0]);
+    *pre_relocated = Some(n);
+    true
+}
+
+/// Build the requester search chain from object `q` up to the program; returns the chain depth.
+#[allow(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::too_many_arguments,
+    reason = "caller bounds q < n and chain is reserved before each store"
+)]
+fn build_search_chain(
+    objs: &Table<niji_ld::reloc::Obj<'static>, INLINE>,
+    paths: &Table<&'static [u8], INLINE>,
+    parent: &Table<usize, INLINE>,
+    n: usize,
+    q: usize,
+    lib_path: Option<&'static [u8]>,
+    name: &[u8],
+    origin: Origin,
+    prog_origin: &mut Option<Option<&'static [u8]>>,
+    store: &mut PathStore,
+    chain: &mut Table<Scope<'static>, INLINE>,
+) -> usize {
+    let (mut depth, mut k) = (0usize, q);
+    loop {
+        chain.reserve(depth + 1).unwrap_or_else(|_| no_memory(name));
+        let d = &objs[k].dynm;
+        // `ld.so --inhibit-rpath` matches the path the object was loaded by (the program's: empty).
+        let loaded: &'static [u8] = if k == 0 { b"" } else { paths[k] };
+        let (rpath, runpath) = (search_list(d, elf::dt::RPATH, loaded), search_list(d, elf::dt::RUNPATH, loaded));
+        let dir = if k == 0 {
+            // The program's is read only for a search that can expand it: a token in its
+            // own lists, in LD_LIBRARY_PATH (expanded with the program's) or in the name.
+            let token = |s: Option<&[u8]>| s.is_some_and(|s| s.contains(&b'$'));
+            if token(rpath) || token(runpath) || token(lib_path) || name.contains(&b'$') {
+                *prog_origin.get_or_insert_with(|| origin.dir(store))
+            } else {
+                None
+            }
+        } else {
+            Some(loaded).filter(|p| !p.is_empty()).map(dir_of)
+        };
+        chain[depth] = Scope { rpath, runpath, origin: dir };
+        depth += 1;
+        // Each first requester was loaded before its object: the chain ends at the program.
+        if k == 0 || depth > n {
+            break;
+        }
+        k = parent[k];
+    }
+    depth
+}
+
+/// Publish each relocated start object's dynamic entries and apply RELRO protections.
+fn publish_and_protect_start(
+    objs: &[niji_ld::reloc::Obj<'static>],
+    interp: Option<usize>,
+    pre_relocated: Option<usize>,
+    page: u64,
+) {
+    for (k, o) in objs.iter().enumerate() {
+        if Some(k) != interp && Some(k) != pre_relocated {
+            niji_ld::reloc::publish_dynamic(o, &mut ProcImage::eager());
+        }
+    }
+    for (k, o) in objs.iter().enumerate() {
+        if Some(k) != pre_relocated
+            && niji_ld::reloc::protect_relro(core::slice::from_ref(o), &mut ProcImage::eager(), page).is_err()
+        {
+            fail_with(&[o.name, b": cannot protect the RELRO segment\n"], program::FAILURE);
+        }
+    }
 }
 
 /// The start once its objects are loaded: static TLS, versions, symbols, relocation, RELRO, the
@@ -416,7 +657,8 @@ pub(super) fn link(prog: &start::Program, bias: usize, page: u64, name: &'static
 // UNSAFE(extern): calls the C/assembly FFI layer.
 #[allow(unsafe_code)]
 fn finish(
-    prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize, interp: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
+    prog: &start::Program, objs: &mut Table<niji_ld::reloc::Obj<'static>, INLINE>, n: usize,
+    interp: Option<usize>, pre_relocated: Option<usize>, paths: &[&'static [u8]], ids: &[FileId],
     phdrs: &[(usize, usize)], maps: &[(usize, usize)], edges: &[(usize, usize)],
     keepable: KeepSet, cache: &search::LazyCache<'_>, preloads: &Preloads<'_>,
     env: &List<'_>, prog_name: &'static [u8], sp: usize, page: u64,
@@ -526,10 +768,11 @@ fn finish(
     let mut memo = reloc::SymbolMemo::new(&mut room);
     let lazy_mode = if env.ld.bind_now || n >= super::dlopen::CAP { LazyMode::Eager } else { LazyMode::Start };
     let mut img = ProcImage::with_lazy(lazy_mode);
+    let skip = |k: usize| Some(k) == interp || Some(k) == pre_relocated;
     let mut deferred_mask = 0u64;
     let mut deferred_hi = false;
     let mut relocated = Ok(());
-    for k in (0..n).rev().filter(|&k| Some(k) != interp) {
+    for k in (0..n).rev().filter(|&k| !skip(k)) {
         match reloc::relocate_first::<Native, _>(&set, k, &mut img, page, &mut unique, &mut memo) {
             Ok(false) => {}
             Ok(true) => {
@@ -546,7 +789,9 @@ fn finish(
         }
     }
     if relocated.is_ok() && (deferred_mask != 0 || deferred_hi) {
-        relocated = relocate_start_deferred(&set, n, interp, deferred_mask, deferred_hi, lazy_mode, &mut unique, &mut memo);
+        relocated = relocate_start_deferred(
+            &set, n, interp, pre_relocated, deferred_mask, deferred_hi, lazy_mode, &mut unique, &mut memo,
+        );
     }
     drop(room);
     if let Err(f) = relocated {
@@ -556,14 +801,7 @@ fn finish(
             e => fail_with(&[name, b": ", e.message()], program::FAILURE),
         }
     }
-    // Each dynamic array's address entries as run-time addresses, before any user code;
-    // the interpreter published its own at its start.
-    for (_, o) in objs.iter().enumerate().filter(|&(k, _)| Some(k) != interp) {
-        reloc::publish_dynamic(o, &mut ProcImage::eager());
-    }
-    if let Err(i) = reloc::protect_relro(objs, &mut ProcImage::eager(), page) {
-        fail_with(&[objs.get(i).map_or(&b"?"[..], |o| o.name), b": cannot protect the RELRO segment\n"], program::FAILURE);
-    }
+    publish_and_protect_start(objs, interp, pre_relocated, page);
     // D-21.6: asked for by the tunables, the shadow stack needs every start object marked; read while
     // the views are mapped.
     let shstk = super::entry::SHSTK_WANTED.load(Relaxed);
@@ -583,10 +821,8 @@ fn finish(
     }
     install_tls(&mods[..n], &biases[..n], &placed[..n], &area, area_base);
     // The interpreter, when in the list, ran its own start already: no hooks of its own here.
-    for (i, (h, o)) in hooks.iter_mut().zip(objs).enumerate() {
-        if Some(i) != interp {
-            *h = init::hooks(&o.dynm, o.bias, i == 0);
-        }
+    for (i, (h, o)) in hooks.iter_mut().zip(objs).enumerate().filter(|&(i, _)| !skip(i)) {
+        *h = init::hooks(&o.dynm, o.bias, i == 0);
     }
     // The cache, when a search read it, is no longer needed; the path store is kept: its paths are the
     // start-time link maps' names.
@@ -629,6 +865,7 @@ fn finish(
     START_PAGE.store(page, Relaxed);
     START_N.store(n, Release);
     debug::consistent();
+    super::audit::notify_consistent(0);
     if let Some(lock) = shstk_lock {
         // From here no frame older than this call returns: the initialisers and the program run on
         // the new shadow stack, and this function ends in the program-entry transfer.
@@ -648,7 +885,7 @@ fn finish(
 #[inline(never)]
 #[allow(clippy::too_many_arguments, reason = "cold helper taking startup pass-2 state directly")]
 fn relocate_start_deferred(
-    set: &niji_ld::reloc::Objects<'_, 'static>, n: usize, interp: Option<usize>,
+    set: &niji_ld::reloc::Objects<'_, 'static>, n: usize, interp: Option<usize>, pre_relocated: Option<usize>,
     deferred_mask: u64, deferred_hi: bool, lazy_mode: LazyMode,
     unique: &mut dyn niji_ld::symbols::UniqueRegistry, memo: &mut niji_ld::reloc::SymbolMemo<'_>,
 ) -> Result<(), niji_ld::reloc::Failure<'static>> {
@@ -660,7 +897,7 @@ fn relocate_start_deferred(
     super::dlopen::lazy::set_start_active(Some(set));
     let res = (|| {
         let mut dep_deferred = false;
-        for k in (1..n).rev().filter(|&k| Some(k) != interp) {
+        for k in (1..n).rev().filter(|&k| Some(k) != interp && Some(k) != pre_relocated) {
             if needed(k) {
                 dep_deferred = true;
                 niji_ld::reloc::relocate_deferred::<Native, _>(set, k, &mut img, unique, memo)
@@ -806,6 +1043,7 @@ fn rendezvous_start(
     }
     let dt_debug = niji_ld::reloc::dynamic_word(&objs[0], DT_DEBUG).map_or(0, |w| usize::try_from(w).unwrap_or(0));
     debug::start(head, own_base, dt_debug);
+    super::audit::notify_start_objs(n, interp.is_none());
 }
 
 /// `ld.so`'s `l_ld`: `base` plus its `PT_DYNAMIC`'s `p_vaddr`, read from its own mapped header table

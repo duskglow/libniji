@@ -172,6 +172,10 @@ pub mod dt {
     pub const PREINIT_ARRAYSZ: u64 = 33;
     /// Address of the GNU hash table.
     pub const GNU_HASH: u64 = 0x6fff_fef5;
+    /// Colon-separated audit library list for dependencies (`DT_DEPAUDIT`).
+    pub const DEPAUDIT: u64 = 0x6fff_fefb;
+    /// Colon-separated audit library list (`DT_AUDIT`).
+    pub const AUDIT: u64 = 0x6fff_fefc;
     /// Address of the symbol version table (`versym`).
     pub const VERSYM: u64 = 0x6fff_fff0;
     /// Address of the version definitions.

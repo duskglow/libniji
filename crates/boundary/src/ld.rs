@@ -84,6 +84,7 @@ mod entry;
 mod report;
 mod exec_stack;
 mod trusted;
+mod audit;
 pub mod debug;
 mod dlopen;
 mod readers;

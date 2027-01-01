@@ -1,6 +1,6 @@
 //! `dlclose`, finaliser execution, pinning, unloading, and slot reclamation.
 
-use super::super::table::Grown;
+use super::super::table::{Grown, Table};
 use super::super::{SysMapper, array_words};
 use super::load::{fail_parts, owner_unload, thread_walk};
 use super::open::{Fail, chain_next};
@@ -446,12 +446,32 @@ fn live_set(l: &Loader, set: &[bool], keep: &mut [bool], stack: &mut [u32]) {
     }
 }
 
+/// Append unloaded object indices to `l`'s retired list for grace-period reclamation.
+fn retire_closed(l: &Loader, closed: &[u32]) {
+    if closed.is_empty() {
+        return;
+    }
+    l.with_retired_mut(|retired| {
+        let mut n_ret = l.n_retired.get();
+        for &j in closed {
+            // Never short: `grow_to` gave the list room for every object.
+            if let Some(r) = retired.get_mut(n_ret) {
+                *r = (j, false);
+                n_ret = n_ret.saturating_add(1);
+            }
+        }
+        l.n_retired.set(n_ret);
+    });
+}
+
 /// After the finalisers of `f` ran: unpublish and retire every object of the set that is still not
 /// reachable (one a destructor opened again stays, its destructors run), then [`reclaim`].
 fn close_end(f: &Finis) {
     let Some(l) = loader() else { return };
     f.release(l);
     let ln = l.n.get();
+    let audit_on = super::super::audit::active();
+    let mut audit_closed: Table<u32, 0> = Table::new(0);
     let n_out = with_scratch_mut(l, |s| {
         let (s_set, s_keep, s_stack, s_out) = match s {
             Some(s) => (Some(&mut s.set), Some(&mut s.keep), Some(&mut s.stack), Some(&mut s.out)),
@@ -477,7 +497,7 @@ fn close_end(f: &Finis) {
             if keep.get(j).copied().unwrap_or(true) {
                 continue;
             }
-            if n_out == 0 {
+            if n_out == 0 && audit_closed.is_empty() {
                 super::super::debug::change(niji_ld::debug::State::Delete);
             }
             if let Some(id) = unload(l, j) {
@@ -492,12 +512,15 @@ fn close_end(f: &Finis) {
                 }
                 generation = l.with_ids_mut(|ids, more| ids.release(id, generation, more.all_mut()));
             }
+            if audit_on && audit_closed.push(ix32(j)).is_ok() {
+                continue;
+            }
             if let Some(o) = out.get_mut(n_out) {
                 *o = ix32(j);
                 n_out = n_out.saturating_add(1);
             }
         }
-        if n_out == 0 {
+        if n_out == 0 && audit_closed.is_empty() {
             return 0;
         }
         super::super::debug::change(niji_ld::debug::State::Consistent);
@@ -513,19 +536,15 @@ fn close_end(f: &Finis) {
         if !tls.mods.is_empty() {
             super::super::release_tls(thread_walk(l), &mut tls, generation);
         }
-        l.with_retired_mut(|retired| {
-            let mut n_ret = l.n_retired.get();
-            for &j in out.get(..n_out).unwrap_or(&[]) {
-                // Never short: `grow_to` gave the list room for every object.
-                if let Some(r) = retired.get_mut(n_ret) {
-                    *r = (j, false);
-                    n_ret = n_ret.saturating_add(1);
-                }
-            }
-            l.n_retired.set(n_ret);
-        });
-        n_out
+        retire_closed(l, out.get(..n_out).unwrap_or(&[]));
+        n_out.saturating_add(audit_closed.len())
     });
+    if !audit_closed.is_empty() {
+        STATE.unlock();
+        super::super::audit::notify_close_batch(&audit_closed);
+        STATE.lock();
+        retire_closed(l, &audit_closed);
+    }
     if n_out > 0 {
         reclaim(l);
     }
@@ -738,14 +757,13 @@ pub(super) fn room_wait() {
     }
 }
 
-/// Record, for each new object `base..k`, the objects its relocations bound to that its own
+/// Record, for each new object in `objs`, the objects its relocations bound to that its own
 /// dependencies do not list (a start-time object never unloads: left out). When the arena cannot
 /// grow (no memory) the definer becomes `nodelete` instead (it then stays, never unmapped under its
 /// user), so this never fails the call.
-/// Objects past `k` up to `end` are loaded ones above a set that went below the top.
-pub(super) fn record_binds(l: &Loader, base: usize, k: usize, end: usize, b: &Binds) {
+pub(super) fn record_binds(l: &Loader, objs: &[usize], end: usize, b: &Binds) {
     let n_start = l.n_start.get();
-    for i in base..k {
+    for &i in objs {
         let wanted = |l: &Loader, j: usize| b.has(i, j) && !l.deps_of(i).contains(&ix32(j));
         // Room for the whole list first: one list is one span. Without it the list holds what the
         // rest of its generation takes.

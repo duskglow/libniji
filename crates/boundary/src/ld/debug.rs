@@ -13,7 +13,7 @@
 //!   (where `DT_DEBUG` points) and to that copy, so both read the same at every `r_brk` call.
 
 use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
-use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize};
 
 use niji_ld::debug::{State, BRK, LDBASE, MAP, NEXT, SIZE, SIZE_EXT, STATE, VERSION, VERSION_COPY};
 
@@ -188,6 +188,13 @@ pub(super) fn start(map: usize, ldbase: usize, dt_debug: usize) {
     r.r_map.store(map, Relaxed);
     r.r_brk.store(super::fn_addr0(_dl_debug_state), Relaxed);
     r.r_ldbase.store(ldbase, Relaxed);
+    for k in 1..=spaces_made() {
+        if let Some(s) = space(k) {
+            s.rd.base.r_version.store(VERSION, Relaxed);
+            s.rd.base.r_brk.store(super::fn_addr0(_dl_debug_state), Relaxed);
+            s.rd.base.r_ldbase.store(ldbase, Relaxed);
+        }
+    }
     if dt_debug != 0 {
         // UNSAFE(slice): the program's DT_DEBUG value word.
         #[allow(unsafe_code)]
@@ -248,6 +255,8 @@ pub(super) struct Space {
     rd: RDebug,
     /// The first set's root plus one (0: none, or unloaded). Under the loader's lock.
     root: AtomicUsize,
+    /// Owned by an isolated `LD_AUDIT` / `DT_AUDIT` module (not a `dlmopen` target).
+    audit: AtomicBool,
     /// The link maps that list the objects every namespace shares (the C library, then `ld.so`)
     /// at the end of this namespace's list, as the reference lists `ld.so` (N-9).
     /// The loader's walks end at them (they are no node of its own).
@@ -304,6 +313,12 @@ impl Space {
     pub(super) fn set_root(&self, root: Option<usize>) {
         self.root.store(root.map_or(0, |r| r.saturating_add(1)), Relaxed);
     }
+    pub(super) fn mark_audit(&self) {
+        self.audit.store(true, Release);
+    }
+    pub(super) fn is_audit(&self) -> bool {
+        self.audit.load(Acquire)
+    }
     fn addr(&self) -> usize {
         core::ptr::from_ref(self).expose_provenance()
     }
@@ -349,7 +364,9 @@ impl Space {
 /// be made or every id is taken.
 pub(super) fn space_new() -> Option<usize> {
     let made = MADE.load(Relaxed);
-    if let Some(k) = (1..=made).find(|&k| space(k).is_some_and(|s| s.head() == 0 && s.root().is_none())) {
+    if let Some(k) = (1..=made)
+        .find(|&k| space(k).is_some_and(|s| !s.is_audit() && s.head() == 0 && s.root().is_none()))
+    {
         return Some(k);
     }
     let k = made.checked_add(1).filter(|&k| k <= usize::from(u16::MAX))?;

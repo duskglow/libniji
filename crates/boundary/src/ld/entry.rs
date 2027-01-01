@@ -174,6 +174,26 @@ fn secure_move(envp: usize, auxv: usize, words: usize) -> usize {
     at
 }
 
+/// In secure mode, capture `LD_PRELOAD`, `LD_AUDIT`, and `LD_BIND_NOW` before clearing all
+/// `UNSECURE` variables from the child environment (`LD_BIND_NOT` is ignored in secure mode).
+#[cold]
+#[inline(never)]
+fn capture_secure_env(envp: usize) -> (Option<&'static [u8]>, Option<&'static [u8]>, bool) {
+    let (mut preload, mut audit, mut bind_now) = (None, None, None);
+    for e in env_entries(envp) {
+        if preload.is_none() {
+            preload = start::value_of(e, b"LD_PRELOAD");
+        }
+        if audit.is_none() {
+            audit = start::value_of(e, b"LD_AUDIT");
+        }
+        if bind_now.is_none() {
+            bind_now = start::value_of(e, b"LD_BIND_NOW");
+        }
+    }
+    (preload, audit.filter(|v| !v.is_empty()), bind_now.is_some_and(|v| !v.is_empty()))
+}
+
 /// Secure mode: remove every `rt::start::UNSECURE` entry (all occurrences) from the environment
 /// array at `envp`, in place, keeping the order of the rest; the number of entries kept.
 fn clear_unsecure(envp: usize) -> usize {
@@ -288,24 +308,8 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // the effective one.
     let real_uid = aux.get(AT_UID).zip(aux.get(AT_EUID)).filter(|(u, e)| u == e).and_then(|(u, _)| u32::try_from(u).ok()).unwrap_or(0);
     super::state::keep_trust(secure, real_uid, envp);
-    // In secure mode, capture LD_PRELOAD (filtered by `start::preload_rule`) and LD_BIND_NOW
-    // (stricter eager binding) before clearing all UNSECURE variables from the child environment;
-    // LD_BIND_NOT is cleared and ignored in secure mode.
-    let (secure_preload, secure_bind_now) = if secure {
-        let mut preload = None;
-        let mut bind_now = None;
-        for e in env_entries(envp) {
-            if preload.is_none() {
-                preload = start::value_of(e, b"LD_PRELOAD");
-            }
-            if bind_now.is_none() {
-                bind_now = start::value_of(e, b"LD_BIND_NOW");
-            }
-        }
-        (preload, bind_now.is_some_and(|v| !v.is_empty()))
-    } else {
-        (None, false)
-    };
+    let (secure_preload, secure_audit, secure_bind_now) =
+        if secure { capture_secure_env(envp) } else { (None, None, false) };
     // `first` (and `aux`, which reads it) is not read past here: the move may overwrite those
     // words, so secure mode reads the moved vector again.
     let (aux_words, aux) = if secure {
@@ -348,7 +352,12 @@ pub extern "C" fn niji_ld_start(sp: usize, ehdr: usize) -> ! {
     // LD_TRACE_LOADED_OBJECTS lists the dependencies instead of running (ldd); never in secure mode
     // (threat model rule 11).
     let preload = if secure { secure_preload } else { ld.preload };
-    let list_env = List { ld: &ld, secure, libs_log: super::io::libs_log(secure, ld.debug), preload, platform: PlatformRef::Of(&features, super::state::intel), hwcaps: Native::hwcaps(&features), page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr };
+    let audit = if secure { secure_audit } else { ld.audit };
+    let list_env = List {
+        ld: &ld, secure, libs_log: super::io::libs_log(secure, ld.debug), preload, audit, audit_opt: None,
+        platform: PlatformRef::Of(&features, super::state::intel), hwcaps: Native::hwcaps(&features),
+        page, vdso: aux.get(AT_SYSINFO_EHDR), base: ehdr,
+    };
     if aux.get(AT_ENTRY).and_then(|e| usize::try_from(e).ok()) != Some(own_entry) {
         if ld.trace && !secure {
             let execfn = aux.get(AT_EXECFN).and_then(|a| usize::try_from(a).ok()).unwrap_or(0);
@@ -434,7 +443,7 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
     }
     // The hwcaps options give the subdirectory list every search of the process uses.
     let hwcaps = if options.hwcaps_prepend.is_some() || options.hwcaps_mask.is_some() { hwcaps_list(env.hwcaps, options.hwcaps_prepend, options.hwcaps_mask) } else { env.hwcaps };
-    let env = List { ld: &ld, preload, hwcaps, ..*env };
+    let env = List { ld: &ld, preload, audit_opt: options.audit.filter(|v| !v.is_empty()), hwcaps, ..*env };
     // A name without `/` is found through the loader cache only (D-27.69); argv[0] stays the name as
     // given (or `--argv0`'s), the file's path names it in messages and gives its `$ORIGIN`.
     if mode == program::Mode::Verify {
@@ -454,9 +463,6 @@ fn program_mode(st: &Start, mode: program::Mode, name: &'static [u8], at: usize,
     }
     if ld.trace && !env.secure {
         list(&env, file, false, st.invoked)
-    }
-    for a in options.audit.into_iter().flat_map(program::audit_names) {
-        program::audit_ignored(a).iter().for_each(|p| write_all(2, p));
     }
     let path = file.as_ptr().expose_provenance();
     let (prog, bias) = load(path, env.page, &ld, env.secure);
@@ -597,7 +603,11 @@ fn run(sp: usize, prog: &start::Program, bias: usize, page: u64, path: usize, en
         let file = super::trusted::system_file(niji_ld::trust::Kind::Preload, search::PRELOAD_PATH).map_or(&[][..], |(f, _)| f);
         let file_path = search::PRELOAD_PATH.split_last().map_or(&[][..], |(_, p)| p);
         let preloads = Preloads { env: env.preload.unwrap_or(&[]), file, file_path };
-        if start::needs_objects(dyn_words) || preloads.names().next().is_some() {
+        if start::needs_objects(dyn_words)
+            || preloads.names().next().is_some()
+            || env.audit.is_some()
+            || env.audit_opt.is_some()
+        {
             // The program's name in messages: its path (`ld.so PROGRAM`), else argv[0].
             let at = name;
             // Its `$ORIGIN`: from the path it was run by (`ld.so PROGRAM`), else from the file the
@@ -649,6 +659,10 @@ pub(super) struct List<'a> {
     pub(super) libs_log: Option<niji_ld::search::LibsLog>,
     /// The `LD_PRELOAD` value program start uses (in secure mode the one read before the clear).
     preload: Option<&'static [u8]>,
+    /// The `LD_AUDIT` value program start uses (in secure mode the one read before the clear).
+    pub(super) audit: Option<&'static [u8]>,
+    /// The `--audit` option value (program mode only).
+    pub(super) audit_opt: Option<&'static [u8]>,
     /// `$PLATFORM` and the `glibc-hwcaps` subdirectories searched (program mode's options may change these).
     platform: PlatformRef<'a>,
     hwcaps: &'static [&'static [u8]],
