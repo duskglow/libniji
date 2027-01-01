@@ -738,7 +738,7 @@ impl reloc::Image for ReplayIfuncs<'_> {
 pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize) -> Result<(usize, Ctors), Fail> {
     let page = START_PAGE.load(Relaxed);
     let audit_on = super::super::audit::active();
-    let mut released = false;
+    let mut released = audit_on;
     let mut audit_guard = LoadAudit::begin(l, m.noload, &mut released);
     let mut base = l.n.get();
     let (names_top, deps_top) = (l.names.top(), l.deps.top());
@@ -776,7 +776,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
         Found::New(idx) => {
             if new_objs.push(idx).is_err() {
                 let t = fail_parts(&[given, NO_MEMORY]);
-                rollback(&mut audit_guard, &[idx], base, base + 1, released || audit_on);
+                rollback(&mut audit_guard, &[idx], base, base + 1, released);
                 return Err(t);
             }
             if !audit_guard.open_one(idx, &mut released) {
@@ -797,7 +797,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     let mut q_pos = 0usize;
     while q_pos < new_objs.len() {
         let q = new_objs[q_pos];
-        let cur_n = if released || audit_on { l.n.get() } else { base + new_objs.len() };
+        let cur_n = if released { l.n.get() } else { base + new_objs.len() };
         let o = l.objs_upto(cur_n)[q];
         let need_cnt = o.dynm.needed().count();
         // Reserve `q`'s whole dependency span up front (zero-filled) so any nested `dlopen`
@@ -838,7 +838,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
                 Found::New(j) => {
                     if new_objs.push(j).is_err() {
                         let t = fail_parts(&[given, NO_MEMORY]);
-                        if released || audit_on {
+                        if released {
                             audit_guard.abort();
                             unwind_reserved_set(l, &new_objs, unique_tag);
                             unwind_reserved_set(l, &[j], unique_tag);
@@ -882,8 +882,7 @@ pub(super) fn load_set(l: &'static Loader, given: &[u8], m: Mode, caller: usize)
     let mut k = base + new_objs.len();
     // The whole set is known: when freed slots below the top can hold it, it goes to the first run
     // that does (a process that closes objects out of order keeps its tables at what it holds).
-    if !audit_on
-        && !released
+    if !released
         && l.holes.get() >= new_objs.len()
         && let Some(h) = settle(l, base, k)
     {
