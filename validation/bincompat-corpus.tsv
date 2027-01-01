@@ -1,0 +1,18 @@
+id	kind	subject	verifies
+host-true	host-bin	/bin/true	minimal dynamic startup, libc init, and exit status 0
+host-echo	host-bin	/bin/echo	argv handling and buffered stdout write
+host-awk	host-bin	/usr/bin/awk	field splitting, floating-point math, and printf formatting
+host-sed	host-bin	/usr/bin/sed	extended regex substitution over stdin
+host-grep	host-bin	/usr/bin/grep	pattern matching, line numbering, and exit status
+host-sort	host-bin	/usr/bin/sort	LC_ALL=C collation, numeric sort, and dynamic allocation
+host-wc	host-bin	/usr/bin/wc	line, word, and byte counting over stdin
+host-env	host-bin	/usr/bin/env	environment clearing and variable printing
+host-printf	host-bin	/usr/bin/printf	integer, hexadecimal, string, and float formatting
+host-find	host-bin	/usr/bin/find	directory traversal, stat metadata, and name matching
+host-perl	host-bin	/usr/bin/perl	optional host perl interpreter startup, sorting, and libm
+host-python3	host-bin	/usr/bin/python3	optional host python3 startup, extension dlopen, json, and libm
+symver-libm-compat	symver-c	fmod,exp,log,log2,matherr,_LIB_VERSION@GLIBC_2.2.5;totalorder@GLIBC_2.25	host-compiled libm compat versioned symbols run unmodified under libniji
+symver-libc-compat	symver-c	nftw,regexec,posix_spawn,timer_create,timer_delete,lio_listio,pthread_sigmask@GLIBC_2.2.5;sched_getaffinity@GLIBC_2.3.3;quick_exit@GLIBC_2.10	host-compiled libc compat versioned symbols run unmodified under libniji
+copy-reloc-res	copy-reloc	_res@GLIBC_2.2.5 (-no-pie R_X86_64_COPY)	non-PIE copy relocation aliasing with __res_state() and __res_init()
+ld-audit-callbacks	ld-audit	LD_AUDIT (la_version,la_objopen,la_symbind64)	runtime audit handshake, object open notifications, and symbol redirection
+cxx-libstdcxx-mt-eh	cxx-shared	C++17 libstdc++.so.6 (std::thread,std::mutex,std::vector,std::string,try/catch)	host-compiled dynamic C++17 threads and cross-thread exception unwinding

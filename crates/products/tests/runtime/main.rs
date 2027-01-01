@@ -10,6 +10,7 @@
 #![allow(clippy::duplicate_mod)]
 mod aio_products;
 mod backtrace_products;
+mod bincompat_corpus_products;
 mod crt_products;
 mod cxx_throw_products;
 mod deb_symbols_products;
