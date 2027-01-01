@@ -530,7 +530,7 @@ __asm__(".symver c_res, _res@GLIBC_2.2.5");
 extern unsigned char c_rpc_createerr[32];
 __asm__(".symver c_rpc_createerr, rpc_createerr@GLIBC_2.2.5");
 extern void *__res_state(void);
-extern int res_init(void);
+extern int __res_init(void);
 
 int main(void) {
     if (c_LIB_VERSION != 2) return 1;
@@ -557,7 +557,7 @@ int main(void) {
     if (c_xdr_netobj(NULL, NULL) != 0 || errno != EOPNOTSUPP) return 17;
     if (c_res[0] != 0 || c_rpc_createerr[0] != 0) return 18;
     if (__res_state() != (void *)c_res) return 19;
-    if (res_init() != 0) return 20;
+    if (__res_init() != 0) return 20;
     int any_nonzero = 0;
     for (size_t i = 0; i < sizeof(c_res); i++) {
         if (c_res[i] != 0) { any_nonzero = 1; break; }
