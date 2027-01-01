@@ -590,6 +590,20 @@ fn assert_dynsyms_bound(exe: &Path, expected: &[&str]) {
     }
 }
 
+fn assert_compat_object_bound(exe: &Path, expected: &str) {
+    let syms = readelf_stdout(&["--dyn-syms", "-W"], exe);
+    let relocs = readelf_stdout(&["-rW"], exe);
+    let in_dynsym = syms.lines().any(|l| l.contains(&format!(" {expected}")));
+    let in_reloc = relocs
+        .lines()
+        .any(|l| (l.contains("R_X86_64_COPY") || l.contains("R_X86_64_GLOB_DAT")) && l.contains(expected));
+    assert!(
+        in_dynsym && in_reloc,
+        "{} does not bind compat object `{expected}` via COPY or GLOB_DAT:\n-- dyn-syms --\n{syms}\n-- relocs --\n{relocs}",
+        exe.display()
+    );
+}
+
 /// Clauses: `s0_6_c0_6_0`, `s10_0_c2_0` (host-glibc-compiled `.symver` binaries binding legacy
 /// `@GLIBC_2.2.5`, `@GLIBC_2.3.3`, `@GLIBC_2.10`, and `@GLIBC_2.25` compat symbols run unmodified
 /// under libniji's loader and match host glibc).
@@ -619,9 +633,9 @@ fn lg19_host_glibc_compiled_compat_symver_binaries_match_reference() {
             "log2@GLIBC_2.2.5",
             "totalorder@GLIBC_2.25",
             "matherr@GLIBC_2.2.5",
-            "_LIB_VERSION@GLIBC_2.2.5",
         ],
     );
+    assert_compat_object_bound(&libm_exe, "_LIB_VERSION@GLIBC_2.2.5");
     assert_loads_niji_core_libs(&ldso, &products, &lib_path, &libm_exe);
     let want_libm = run_pair_cmd(&libm_exe, &[], &[], b"", None);
     assert_eq!(want_libm.status.code(), Some(0), "symver-libm-compat reference failed: {want_libm:?}");
