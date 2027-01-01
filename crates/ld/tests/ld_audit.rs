@@ -1290,8 +1290,8 @@ int main(void) {
     void *hf = dlopen("./libouter_fail.so", RTLD_NOW);
     if (hf != NULL) return 7;
     // Verify the nested library loaded during the failed outer dlopen is still live & intact.
-    void *hs = dlopen("./libnested_survive.so", RTLD_NOLOAD);
-    if (!hs) return 8;
+    void *hs = dlopen("./libnested_survive.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!hs) { fprintf(stderr, "survive noload failed: %s\n", dlerror()); return 8; }
     int (*sf)(void) = (int (*)(void))dlsym(hs, "nested_survive_fn");
     if (!sf || sf() != 55) return 9;
     if (dladdr((void *)sf, &info) == 0 || !info.dli_fname || !strstr(info.dli_fname, "libnested_survive.so")) return 10;
