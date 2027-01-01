@@ -18,7 +18,8 @@ use crate::elf::{
     STT_COMMON, STT_FUNC, STT_GNU_IFUNC, STT_NOTYPE, STT_OBJECT, STT_TLS, STV_HIDDEN, STV_INTERNAL, VERSYM_HIDDEN,
 };
 
-/// `VER_NDX_LOCAL`: the symbol is local to its object and never binds.
+/// `VER_NDX_LOCAL`: local version index; for an exported definition in `.dynsym`, behaves like
+/// [`VER_NDX_GLOBAL`] (unversioned base definition; spec/behaviour/dynlink.md "Symbol binding").
 pub const VER_NDX_LOCAL: u16 = 0;
 /// `VER_NDX_GLOBAL`: the symbol has the object's base version (it is unversioned).
 pub const VER_NDX_GLOBAL: u16 = 1;
@@ -96,11 +97,11 @@ pub enum Want<'n> {
     /// A lookup by name alone (`dlsym`): a base or default (not hidden) definition only.
     Default,
     /// A named version (a reference's `vna_other` resolved to its name, or `dlvsym`): the definition of
-    /// exactly that version, hidden or not. A base (index 1) definition never matches a name, and
+    /// exactly that version, hidden or not. A base (index 0 or 1) definition never matches a name, and
     /// nothing in an object without `versym` does.
     Version(&'n [u8]),
     /// A relocation's reference with a version (its `versym` index names one): the definition of exactly
-    /// that version, hidden or not, or else a base (index 1) definition, so an unversioned definition
+    /// that version, hidden or not, or else a base (index 0 or 1) definition, so an unversioned definition
     /// earlier in the scope (the program's, a preloaded object's) interposes on a versioned reference
     /// (probe-settled; spec/behaviour/dynlink.md "Symbol binding"). In an object without `versym` every
     /// definition matches.
@@ -220,7 +221,7 @@ pub struct Def {
     pub sym: u32,
     /// The symbol.
     pub st: Sym,
-    /// Its version index (1, the base, when the object has no `versym`).
+    /// Its version index (1, the base, when the object has no `versym` or the entry holds 0).
     pub version: u16,
     /// Whether that version is hidden (not the default).
     pub hidden: bool,
@@ -546,9 +547,7 @@ impl<'a> Object<'a> {
                 (raw & !VERSYM_HIDDEN, raw & VERSYM_HIDDEN != 0)
             }
         };
-        if version == VER_NDX_LOCAL {
-            return Step::Next;
-        }
+        let version = if version == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { version };
         let def = Def { sym, st, version, hidden };
         match want {
             Quick::Oldest => {
@@ -884,9 +883,7 @@ impl<'a> Object<'a> {
                     (v.index, v.hidden)
                 }
             };
-            if version == VER_NDX_LOCAL {
-                return Ok(false);
-            }
+            let version = if version == VER_NDX_LOCAL { VER_NDX_GLOBAL } else { version };
             let def = Def { sym: i, st, version, hidden };
             match req.want {
                 Want::Oldest => {

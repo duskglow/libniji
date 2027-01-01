@@ -919,6 +919,57 @@ fn reloc_quick_own_version_binds_an_earlier_definition_by_name() {
     assert_eq!(word(&mut m, bias(1) + sym_value(&files[1], b"lc")), pc, "lc binds the program's c@V2");
 }
 
+/// s27_1_c_1, s27_1_g_0 (spec/behaviour/dynlink.md "Symbol binding"): on the validated GNU-hash
+/// quick path (`quick_candidate`), exported definitions with `versym` index 0 (`VER_NDX_LOCAL`) or
+/// `0x8000` (`VERSYM_HIDDEN | 0`) bind like base definitions (`VER_NDX_GLOBAL`) for both
+/// unversioned (`Quick::Oldest`) and versioned (`Quick::Version`) relocations.
+#[test]
+fn reloc_quick_versym_local_binds_as_base() {
+    if !cc_ok() {
+        return;
+    }
+    let d = dir("quickversymlocal");
+    std::fs::write(d.join("v.map"), "V1 { global: vf; vg; };\n").unwrap();
+    let map = format!("-Wl,--version-script={}", d.join("v.map").display());
+    let lib_src = "int vf(void) { return 1; }\nint vg(void) { return 2; }\nint vb(void) { return 3; }\n";
+    let lib = build(&d, "libv.so", lib_src, &["-fPIC", "-shared", "-Wl,-soname,libv.so", &map]);
+    let prog_src = "extern int vf(void), vg(void), vb(void);\nint (*pf)(void) = vf; int (*pg)(void) = vg; int (*pb)(void) = vb;\nvoid _start(void) { for (;;) {} }\n";
+    let prog = build(&d, "prog", prog_src, &["-fPIE", "-pie", "-Wl,--export-dynamic", lib.to_str().unwrap()]);
+    let mut lib_bytes = std::fs::read(&lib).unwrap();
+    let (vs_off, vf_sym, vb_sym) = {
+        let elf = Elf::parse::<Native>(&lib_bytes).unwrap();
+        let dynm = elf.dynamic().unwrap().unwrap();
+        assert!(dynm.get(dt::GNU_HASH).is_some(), "libv.so has DT_GNU_HASH");
+        let vs_va = dynm.get(dt::VERSYM).expect("DT_VERSYM");
+        let ph = elf.program_headers().find(|p| p.p_type == 1 && p.vaddr <= vs_va && vs_va < p.vaddr + p.filesz).unwrap();
+        let vs_off = (ph.offset + (vs_va - ph.vaddr)) as usize;
+        let st = dynm.symtab().unwrap().unwrap();
+        let find = |want: &[u8]| {
+            (1..st.count().unwrap())
+                .find(|&i| dynm.string(u64::from(st.get(i).unwrap().name)).unwrap() == want)
+                .expect("symbol in libv.so")
+        };
+        (vs_off, find(b"vf"), find(b"vb"))
+    };
+    // Patch vf (versioned ref V1 -> Quick::Version) to versym 0x0000 and vb (unversioned ref ->
+    // Quick::Oldest) to versym 0x8000; vg stays at V1 so DT_VERDEF satisfies check_versions.
+    lib_bytes[vs_off + 2 * vf_sym as usize..vs_off + 2 * vf_sym as usize + 2].copy_from_slice(&0u16.to_le_bytes());
+    lib_bytes[vs_off + 2 * vb_sym as usize..vs_off + 2 * vb_sym as usize + 2].copy_from_slice(&0x8000u16.to_le_bytes());
+
+    let files = vec![std::fs::read(&prog).unwrap(), lib_bytes];
+    let names = vec![prog.to_str().unwrap().as_bytes().to_vec(), b"libv.so".to_vec()];
+    let (mut m, objs) = model_of(&files, &names);
+    let syms: Vec<Object> = objs.iter().map(|o| Object::new(o.dynm).unwrap()).collect();
+    let global: Vec<usize> = (0..objs.len()).collect();
+    let set = Objects { objs: &objs, syms: &syms, global: &global };
+    reloc::check_versions(&objs).unwrap();
+    reloc::relocate_all::<Native, _>(&set, &mut m, 4096, &mut ScopeOrder, &mut memo_room()).unwrap();
+    for (var, sym) in [("pf", b"vf".as_slice()), ("pg", b"vg".as_slice()), ("pb", b"vb".as_slice())] {
+        let want = bias(1) + sym_value(&files[1], sym);
+        assert_eq!(word(&mut m, bias(0) + sym_value(&files[0], var.as_bytes())), want, "{var}");
+    }
+}
+
 /// Memo room lent by a vector, grown zeroed as the loader's mapping is.
 #[derive(Default)]
 struct VecRoom(Vec<reloc::MemoSlot>);
