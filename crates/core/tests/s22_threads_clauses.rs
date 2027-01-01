@@ -468,7 +468,7 @@ const S22_10_HARNESS_SRC: &str = r##"/* Mock debugger harness exercising every e
 
 enum {
     D_MAGIC, D_VERSION, D_WORDS, D_LIST, D_LIVE, D_TLS_IMAGE, D_TB_TID, D_TB_DTV, D_NEXT, D_TP, D_FLAGS,
-    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_COUNT
+    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_SELF, D_COUNT
 };
 #define DEBUG_MAGIC 0x31626474696a696eULL
 #define REG_FS_BASE 21
@@ -522,7 +522,7 @@ ps_err_e ps_pglobal_lookup(struct ps_prochandle *ph, const char *obj, const char
 
 ps_err_e ps_pdread(struct ps_prochandle *ph, psaddr_t addr, void *buf, size_t size) {
     (void)ph;
-    if (addr == NULL) return PS_BADADDR;
+    if (addr == NULL || (uintptr_t)addr >= 0x8000000000000000ULL) return PS_BADADDR;
     memcpy(buf, (const void *)addr, size);
     return PS_OK;
 }
@@ -624,7 +624,9 @@ int main(int argc, char **argv) {
         1u,
         2u,
         offsetof(MockLinkMap, tls_modid),
+        0,
     };
+    dbg[D_SELF] = (uint64_t)(uintptr_t)dbg;
 
     struct ps_prochandle ph = { dbg, (uint64_t)(uintptr_t)&tb_active, 9999, 0, 0, 0, 0, 0 };
     td_thragent_t *ta = NULL;
@@ -707,6 +709,25 @@ int main(int argc, char **argv) {
     if (td_thr_setprio(&th_id, 1) != TD_NOCAPAB || td_thr_setsigpending(&th_id, 0, &ss) != TD_NOCAPAB || td_thr_sigsetmask(&th_id, &ss) != TD_NOCAPAB) return 43;
 
     if (td_ta_delete(ta) != TD_OK) return 44;
+
+    /* Simulated pre-relocation descriptor: stored pointers lack load bias. */
+    const uint64_t sim_bias = 0x8000000000000000ULL;
+    uint64_t dbg_unreloc[D_COUNT];
+    memcpy(dbg_unreloc, dbg, sizeof dbg);
+    dbg_unreloc[D_LIST] -= sim_bias;
+    dbg_unreloc[D_LIVE] -= sim_bias;
+    dbg_unreloc[D_TLS_IMAGE] -= sim_bias;
+    dbg_unreloc[D_SELF] = (uint64_t)(uintptr_t)dbg_unreloc - sim_bias;
+    struct ps_prochandle ph_u = { dbg_unreloc, (uint64_t)(uintptr_t)&tb_active, 9999, 0, 0, 0, 0, 0 };
+    td_thragent_t *ta_u = NULL;
+    if (td_ta_new(&ph_u, &ta_u) != TD_OK || ta_u == NULL) return 45;
+    int nth_u = 0;
+    if (td_ta_get_nthreads(ta_u, &nth_u) != TD_OK || nth_u != 2) return 46;
+    td_thrhandle_t th_u;
+    if (td_ta_map_id2thr(ta_u, (pthread_t)(uintptr_t)&tb_active, &th_u) != TD_OK) return 47;
+    td_thrhandle_t th_u_stat = { ta_u, &tb_zombie };
+    if (td_thr_tlsbase(&th_u_stat, 1, &base) != TD_OK || (uintptr_t)base != (uintptr_t)&tb_zombie - 32) return 48;
+    if (td_ta_delete(ta_u) != TD_OK) return 49;
     return 0;
 }
 "##;

@@ -1,7 +1,7 @@
 /* libthread_db.so.1 (spec §22.10; D-22.17): the library a debugger loads
    into its own process to list a libniji program's threads, live or in a core file. It reads the
    target only through the debugger's ps_* callbacks, starting at the descriptor libniji's C
-   library exports as `__niji_thread_db` (niji_rt::thread::Debug: 18 words, the list head's
+   library exports as `__niji_thread_db` (niji_rt::thread::Debug: 19 words, the list head's
    address, the live count's, the TLS image's, and the offsets of this build's layout). It
    imports nothing else: the debugger's process runs whatever C library the system has.
 
@@ -66,7 +66,7 @@ extern int ps_getpid(struct ps_prochandle *);
 /* The descriptor's words (niji_rt::thread::Debug, version 1). */
 enum {
     D_MAGIC, D_VERSION, D_WORDS, D_LIST, D_LIVE, D_TLS_IMAGE, D_TB_TID, D_TB_DTV, D_NEXT, D_TP, D_FLAGS,
-    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_COUNT
+    D_START, D_STACK_LO, D_STACK_SIZE, D_PRIO, D_EXITED, D_DTV_HEADER, D_LM_TLS_MODID, D_SELF, D_COUNT
 };
 #define DEBUG_MAGIC 0x31626474696a696eULL /* "nijitdb1", little-endian */
 #define DEBUG_VERSION 1
@@ -131,6 +131,10 @@ td_err_e niji_ph_td_ta_new(struct ps_prochandle *ph, td_thragent_t **out) {
             __atomic_store_n(&agent_used[i], 0, __ATOMIC_RELEASE);
             return TD_ERR;
         }
+        uint64_t bias = (uint64_t)(uintptr_t)at - ta->d[D_SELF];
+        ta->d[D_LIST] += bias;
+        ta->d[D_LIVE] += bias;
+        ta->d[D_TLS_IMAGE] += bias;
         *out = ta;
         return TD_OK;
     }
