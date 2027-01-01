@@ -499,7 +499,7 @@ __sysconf	GLIBC_2.2.5	crates/boundary/src/posix/s24_system.rs:268	ret::sysconf
 __sysctl	GLIBC_2.2.5	crates/boundary/src/posix/s29_legacy.rs:675	ret::zero
 __syslog_chk		csys/src/adapter/variadic.c:247	
 __sysv_signal	GLIBC_2.2.5	crates/boundary/src/posix/s20_signals.rs:78	ret::handler
-__tls_get_addr		crates/boundary/src/ld/tls.rs:999	crate::tb::read
+__tls_get_addr		crates/boundary/src/ld/tls.rs:1011	crate::tb::read
 __toascii_l	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:397	ctype_tables::toascii
 __tolower_l	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:422	locale::case_map_l
 __toupper_l	GLIBC_2.2.5	crates/boundary/src/posix/s05_ctype.rs:457	locale::case_map_l
@@ -579,7 +579,7 @@ __xstat64	GLIBC_2.2.5	crates/boundary/src/posix/s13_filesystem.rs:325	ret::store
 _authenticate	GLIBC_2.2.5	crates/boundary/src/posix/s29_rpc_svc.rs:157	
 _dl_debug_state		crates/boundary/src/ld.rs:63	core::sync::atomic::compiler_fence
 _dl_find_object	GLIBC_2.35	crates/boundary/src/posix/s27_dynlink.rs:241	i64::from_ne_bytes
-_dl_get_tls_static_info		crates/boundary/src/ld/tls.rs:1188	crate::tb::with_c_word
+_dl_get_tls_static_info		crates/boundary/src/ld/tls.rs:1200	crate::tb::with_c_word
 _dl_mcount		crates/boundary/src/ld.rs:72	
 _dl_mcount_wrapper	GLIBC_2.2.5	csys/src/machine/dl.S:69	niji_dl_mcount_wrapper
 _dl_mcount_wrapper_check	GLIBC_2.2.5	csys/src/machine/dl.S:81	niji_dl_mcount_wrapper_check
@@ -2635,7 +2635,7 @@ niji_j1l_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3500	mret::
 niji_jnf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3515	mret::elem
 niji_jnf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3535	mret::elem
 niji_jnl_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3540	mret::elem
-niji_ld_start		crates/boundary/src/ld/entry.rs:234	crate::bootstrap::relocate_image
+niji_ld_start		crates/boundary/src/ld/entry.rs:254	crate::bootstrap::relocate_image
 niji_ldconfig_start		crates/boundary/src/ldconfig.rs:25	crate::bootstrap::relocate_image
 niji_ldexpf128_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3557	mret::ret
 niji_ldexpf64x_bits	NIJI_PRIVATE	crates/boundary/src/posix/s10_math_gen.rs:3580	mret::ret
