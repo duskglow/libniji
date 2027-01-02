@@ -94,10 +94,11 @@ pub struct AsciiSlot {
     /// No ASCII byte's `unit` is [`UNIT_SLOW`] (set once the table is filled): a shared prefix
     /// then needs the general path only if it holds a non-ASCII byte.
     ascii_fast: AtomicBool,
-    /// Per byte, for [`decide_first_flag`] (D-4.37): `0x100 | u` where the byte's
-    /// `unit` entry is plain (one to [`UNIT_MAX`] units, no flag) with first unit `u` and
-    /// `ascii_fast` holds; 0 (no decision at this byte) otherwise. Written after `ascii_fast`,
-    /// so a reader meets 0 or the final value: both correct.
+    /// Per byte, for [`decide_first_flag`] (D-4.37): a dense ordinal rank `1..=128` preserving
+    /// the order of the full first-level units of plain ASCII bytes (1..=[`UNIT_MAX`] units, no
+    /// flag) when `ascii_fast` holds; equal first-level units share a rank, and 0 (no decision
+    /// at this byte) marks non-plain bytes, proper-prefix extensions, or `!ascii_fast`. Written
+    /// after `ascii_fast`, so a reader meets 0 or the final value: both correct.
     rank: [AtomicU16; 256],
     /// Whether the tables above are filled (D-4.37): populated at the first
     /// comparison that needs them ([`Collate::warm`]), not when the catalog is loaded, so a
@@ -244,11 +245,50 @@ impl Collate {
         let fast = table.unit.iter().take(128).all(|u| u.load(Ordering::Relaxed) != UNIT_SLOW);
         table.ascii_fast.store(fast, Ordering::Relaxed);
         if fast {
-            for (r, u) in table.rank.iter().zip(&table.unit) {
+            // Assign dense ordinal ranks 1..=128 from the full 1..=3 byte first-level weights
+            // of plain ASCII bytes so multi-byte weights sharing a leading byte still decide.
+            let mut plain = [(0u8, 0u32); 128];
+            let mut n = 0usize;
+            for (b, u) in table.unit.iter().take(128).enumerate() {
                 let u = u.load(Ordering::Relaxed);
-                if plain_unit(u) {
-                    // The first unit is the top byte (left-aligned), so this fits u16.
-                    r.store(u16::try_from(0x100 | u >> 24).unwrap_or(0), Ordering::Relaxed);
+                if plain_unit(u)
+                    && let (Ok(byte), Some(slot)) = (u8::try_from(b), plain.get_mut(n))
+                {
+                    *slot = (byte, u);
+                    n += 1;
+                }
+            }
+            let slice = plain.get_mut(..n).unwrap_or(&mut []);
+            slice.sort_unstable_by(|a, b| {
+                let (ab, al) = unit_bytes_parts(a.1);
+                let (bb, bl) = unit_bytes_parts(b.1);
+                ab.get(..al).cmp(&bb.get(..bl))
+            });
+            let mut prev: Option<([u8; 3], usize)> = None;
+            let mut ord: u16 = 0;
+            for &(byte, u) in slice.iter() {
+                let cur = unit_bytes_parts(u);
+                let cur_bytes = cur.0.get(..cur.1).unwrap_or(&[]);
+                match prev {
+                    Some((pb, pl)) => {
+                        let prev_bytes = pb.get(..pl).unwrap_or(&[]);
+                        if cur_bytes == prev_bytes {
+                            // Equal first-level weights share a rank (tie defers to later levels).
+                        } else if cur_bytes.starts_with(prev_bytes) {
+                            // Proper-prefix extension: leave rank 0 so the next element decides.
+                            continue;
+                        } else {
+                            ord += 1;
+                            prev = Some(cur);
+                        }
+                    }
+                    None => {
+                        ord = 1;
+                        prev = Some(cur);
+                    }
+                }
+                if let Some(r) = table.rank.get(usize::from(byte)) {
+                    r.store(ord, Ordering::Relaxed);
                 }
             }
         }
@@ -1436,6 +1476,13 @@ fn plain_unit(v: u32) -> bool {
     (v & 0xff).wrapping_sub(1) < UNIT_MAX
 }
 
+/// The first-level weight bytes of a plain [`AsciiSlot::unit`] entry (`1..=3` bytes).
+#[inline(always)]
+fn unit_bytes_parts(v: u32) -> ([u8; 3], usize) {
+    let [b0, b1, b2, n] = v.to_be_bytes();
+    ([b0, b1, b2], usize::from(n).min(3))
+}
+
 /// How two [`AsciiSlot::unit`] entries with units start the rest of the first levels: their
 /// units' order where they differ within the shorter run (left-aligned, so one comparison of
 /// the bits both runs hold), `Some(Equal)` when they are the same run (go on), `None` when one
@@ -1536,4 +1583,90 @@ pub fn compare<T: Text>(c: &Collate, a: T, b: T) -> core::cmp::Ordering {
         return key(c, a).cmp(key(c, b));
     }
     ord
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests {
+    use core::cmp::Ordering;
+
+    use super::{compare, decide_first, key, Collate, Collation, MAGIC};
+    use crate::locale::file::Category;
+
+    /// Build a minimal two-level forward `LC_COLLATE` file in memory from per-ASCII-byte
+    /// `(level1_weights, level2_weights)` entries (unlisted ASCII bytes are ignored at level 1).
+    fn build_collate(entries: &[(u8, &[u8], &[u8])]) -> Collate {
+        let mut tablemb = [0i32; 256];
+        let mut weightmb: Vec<u8> = vec![0, 0];
+        for &(b, w1, w2) in entries {
+            let off = i32::try_from(weightmb.len()).unwrap();
+            tablemb[usize::from(b)] = off;
+            weightmb.push(u8::try_from(w1.len()).unwrap());
+            weightmb.extend_from_slice(w1);
+            weightmb.push(u8::try_from(w2.len()).unwrap());
+            weightmb.extend_from_slice(w2);
+        }
+        let mut items: Vec<Vec<u8>> = vec![Vec::new(); 13];
+        items[0] = 2u32.to_le_bytes().to_vec();
+        items[1] = vec![1, 1];
+        items[2] = tablemb.iter().flat_map(|w| w.to_le_bytes()).collect();
+        items[3] = weightmb;
+        let mut data = Vec::new();
+        data.extend_from_slice(&MAGIC.to_le_bytes());
+        data.extend_from_slice(&u32::try_from(items.len()).unwrap().to_le_bytes());
+        let mut off = 8 + 4 * items.len();
+        for item in &items {
+            data.extend_from_slice(&u32::try_from(off).unwrap().to_le_bytes());
+            off += item.len();
+        }
+        for item in &items {
+            data.extend_from_slice(item);
+        }
+        let leaked: &'static [u8] = Box::leak(data.into_boxed_slice());
+        let Some(Collation::Rules(c)) = Collate::parse(Category::parse(leaked).unwrap()) else {
+            panic!("synthetic LC_COLLATE must parse with rules");
+        };
+        c
+    }
+
+    /// Clauses: s4_4_c_0, s4_3_g_0 (D-4.37: `table.rank` ranks full multi-byte first-level weights).
+    /// When all ASCII weights are 3-byte codes sharing leading byte `0x02`, `decide_first` still
+    /// decides differing letters and digits, leaves equal first-level weights undecided, and
+    /// defers proper-prefix expansions so the next element decides accurately.
+    #[test]
+    fn decide_first_handles_multi_byte_shared_lead_and_prefix_conflicts() {
+        let shared = build_collate(&[
+            (b'1', &[0x02, 0x02, 0x3b], &[0x02]),
+            (b'2', &[0x02, 0x02, 0x3c], &[0x02]),
+            (b'a', &[0x02, 0x03, 0x10], &[0x02]),
+            (b'A', &[0x02, 0x03, 0x10], &[0x03]),
+            (b'c', &[0x02, 0x03, 0x12], &[0x02]),
+            (b'd', &[0x02, 0x03, 0x13], &[0x02]),
+            (b'h', &[0x02, 0x03, 0x17], &[0x02]),
+        ]);
+        assert_eq!(compare(&shared, b"abc".as_slice(), b"abd".as_slice()), Ordering::Less);
+        assert_eq!(decide_first(&shared, b"some_file_name.", b'h', b'c'), Some(Ordering::Greater));
+        assert_eq!(decide_first(&shared, b"ab", b'c', b'd'), Some(Ordering::Less));
+        assert_eq!(decide_first(&shared, b"x", b'1', b'2'), Some(Ordering::Less));
+        assert_eq!(decide_first(&shared, b"", b'a', b'A'), None);
+        assert_eq!(compare(&shared, b"a".as_slice(), b"A".as_slice()), Ordering::Less);
+        assert_eq!(decide_first(&shared, b"Ã", b'c', b'd'), None);
+
+        let prefixed = build_collate(&[
+            (b'a', &[0x08], &[0x02]),
+            (b's', &[0x10], &[0x02]),
+            (b'$', &[0x10, 0x20], &[0x02]),
+            (b't', &[0x11], &[0x02]),
+            (b'z', &[0x30], &[0x02]),
+        ]);
+        assert_eq!(compare(&prefixed, b"a".as_slice(), b"t".as_slice()), Ordering::Less);
+        assert_eq!(decide_first(&prefixed, b"", b's', b'$'), None);
+        assert_eq!(decide_first(&prefixed, b"", b'$', b't'), None);
+        assert_eq!(decide_first(&prefixed, b"", b's', b't'), Some(Ordering::Less));
+        assert_eq!(
+            compare(&prefixed, b"sz".as_slice(), b"$a".as_slice()),
+            key(&prefixed, b"sz".as_slice()).cmp(key(&prefixed, b"$a".as_slice()))
+        );
+        assert_eq!(compare(&prefixed, b"sz".as_slice(), b"$a".as_slice()), Ordering::Greater);
+    }
 }

@@ -524,38 +524,57 @@ fn parse(stmts: &[Stmt], cs: &Charset) -> Result<Collation> {
     Ok(c)
 }
 
-/// Prefix-free, order-keeping byte codes for the ranks `0..n` of one level's weights: no code
-/// byte is 0 and no first byte is 0 or 1 (the key's terminator and level separator).
+/// Prefix-free, order-keeping byte codes for the ranks `0..n` of one level's weights: every
+/// code byte is in `2..=255` (never `0`, the key terminator, or `1`, the level separator),
+/// using 1-, 2-, and 3-byte codes with disjoint lead-byte ranges so low ranks stay compact.
 struct Codes {
     one: usize,
-    three: bool,
+    two: usize,
 }
 
 impl Codes {
+    /// Digit range `2..=255` (254 values per byte, excluding `0` and `1`).
+    const RADIX: usize = 254;
+    const RADIX2: usize = Self::RADIX * Self::RADIX;
+    /// Keep at least this many 1-byte codes whenever `n` fits, so `UNDEFINED` and early ranks
+    /// encode as 1 byte instead of bloating sort keys.
+    const MIN_ONE: usize = 16;
+    const MAX_ONE_TWO: usize = Self::MIN_ONE + (Self::RADIX - Self::MIN_ONE) * Self::RADIX;
+    const MAX_WITH_MIN_ONE: usize = Self::MIN_ONE + (Self::RADIX - Self::MIN_ONE) * Self::RADIX2;
+    const STEP_THREE: usize = Self::RADIX2 - Self::RADIX;
+
     fn new(n: usize) -> Codes {
-        if n <= 254 {
-            return Codes { one: 254, three: false };
+        if n <= Self::RADIX {
+            return Codes { one: Self::RADIX, two: 0 };
         }
-        let leads = (n - 254).div_ceil(254);
-        if leads <= 254 {
-            Codes { one: 254 - leads, three: false }
+        let three = if n <= Self::MAX_ONE_TWO {
+            0
+        } else if n <= Self::MAX_WITH_MIN_ONE {
+            (n - Self::MAX_ONE_TWO).div_ceil(Self::STEP_THREE)
+        } else if n <= Self::RADIX * Self::RADIX2 {
+            (n - Self::RADIX2).div_ceil(Self::STEP_THREE)
         } else {
-            Codes { one: 0, three: true }
-        }
+            return Codes { one: 0, two: 0 };
+        };
+        let base = Self::RADIX + three * (Self::RADIX2 - 1);
+        let two = n.saturating_sub(base).div_ceil(Self::RADIX - 1);
+        Codes { one: Self::RADIX - three - two, two }
     }
 
     fn put(&self, r: usize, out: &mut TryVec<u8>) -> Result<()> {
         let b = |v: usize| u8::try_from(v).map_err(|_| Error::syntax(0, "too many weights in one level"));
-        if self.three {
-            out.push(b(2 + r / (255 * 255))?)?;
-            out.push(b(1 + (r / 255) % 255)?)?;
-            out.push(b(1 + r % 255)?)?;
-        } else if r < self.one {
+        let two_cap = self.two * Self::RADIX;
+        if r < self.one {
             out.push(b(2 + r)?)?;
+        } else if r - self.one < two_cap {
+            let x = r - self.one;
+            out.push(b(2 + self.one + x / Self::RADIX)?)?;
+            out.push(b(2 + x % Self::RADIX)?)?;
         } else {
-            let r = r - self.one;
-            out.push(b(2 + self.one + r / 255)?)?;
-            out.push(b(1 + r % 255)?)?;
+            let x = r - self.one - two_cap;
+            out.push(b(2 + self.one + self.two + x / Self::RADIX2)?)?;
+            out.push(b(2 + (x / Self::RADIX) % Self::RADIX)?)?;
+            out.push(b(2 + x % Self::RADIX)?)?;
         }
         Ok(())
     }
@@ -966,4 +985,69 @@ fn i32s(v: &[i32]) -> Result<TryVec<u8>> {
         out.extend_from_slice(&x.to_le_bytes())?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::Codes;
+    use crate::TryVec;
+
+    fn encode(codes: &Codes, r: usize) -> Vec<u8> {
+        let mut out = TryVec::new();
+        codes.put(r, &mut out).unwrap();
+        out.into_inner()
+    }
+
+    /// no spec clause (LC_COLLATE weight encoding invariant): every byte of every encoded rank is
+    /// in `2..=255` (never `0x00` or `0x01`), codes are strictly increasing and prefix-free, and
+    /// low ranks stay compact across 1-, 2-, and 3-byte regimes.
+    #[test]
+    fn codes_never_emit_nul_or_separator_and_preserve_order() {
+        for n in [1, 10, 254, 255, 507, 508, 1000, 50_709, 60_468, 60_469, 64_263, 64_516, 64_769, 64_770, 70_000] {
+            let c = Codes::new(n);
+            assert!(c.one >= Codes::MIN_ONE, "n={n}: expected at least {} one-byte codes, got {}", Codes::MIN_ONE, c.one);
+            let mut prev: Option<Vec<u8>> = None;
+            for r in 0..n {
+                let cur = encode(&c, r);
+                assert!((1..=3).contains(&cur.len()), "n={n} r={r}: bad length {}", cur.len());
+                assert!(cur.iter().all(|&b| b >= 2), "n={n} r={r}: forbidden byte in {cur:02x?}");
+                if let Some(p) = &prev {
+                    assert!(p < &cur, "n={n} r={r}: order broken ({p:02x?} >= {cur:02x?})");
+                    assert!(!cur.starts_with(p), "n={n} r={r}: not prefix-free ({p:02x?} prefix of {cur:02x?})");
+                }
+                prev = Some(cur);
+            }
+            assert_eq!(encode(&c, 0).len(), 1, "n={n}: rank 0 must be 1 byte");
+            if n >= 128 {
+                assert!(encode(&c, 127).len() <= 2, "n={n}: rank 127 must be <= 2 bytes");
+            }
+        }
+        let max_n = Codes::RADIX * Codes::RADIX2;
+        for n in [128_525, 128_526, 200_000, 1_112_064, Codes::MAX_WITH_MIN_ONE, Codes::MAX_WITH_MIN_ONE + 1, max_n] {
+            let c = Codes::new(n);
+            let t1 = c.one;
+            let t2 = c.one + c.two * Codes::RADIX;
+            let mut pts = vec![0, 1, t1.saturating_sub(1), t1, t1 + 1, t2.saturating_sub(1), t2, t2 + 1, n - 2, n - 1];
+            pts.retain(|&r| r < n);
+            pts.sort_unstable();
+            pts.dedup();
+            let mut prev: Option<Vec<u8>> = None;
+            for r in pts {
+                let cur = encode(&c, r);
+                assert!((1..=3).contains(&cur.len()), "n={n} r={r}: bad length");
+                assert!(cur.iter().all(|&b| b >= 2), "n={n} r={r}: forbidden byte in {cur:02x?}");
+                if let Some(p) = &prev {
+                    assert!(p < &cur, "n={n} r={r}: order broken ({p:02x?} >= {cur:02x?})");
+                    assert!(!cur.starts_with(p), "n={n} r={r}: not prefix-free");
+                }
+                prev = Some(cur);
+            }
+            if n <= Codes::MAX_WITH_MIN_ONE {
+                assert_eq!(encode(&c, 0).len(), 1, "n={n}: rank 0 must be 1 byte");
+            }
+        }
+        let mut overflow = TryVec::new();
+        assert!(Codes::new(max_n).put(max_n, &mut overflow).is_err(), "rank past 254^3 must error");
+    }
 }

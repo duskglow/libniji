@@ -85,8 +85,9 @@ impl Table3 {
     /// Whether [`Table3::value_i32`] of every `wc` below `expected.len() / 4` is the
     /// little-endian word at `4 * wc` of `expected`, proven a level-3 run at a time (one slice
     /// compare per run instead of a table walk per character). `false` means "not proven": an
-    /// entry differs, or a run could not be compared whole (absent block, irregular masks, short
-    /// data); the caller then compares per character, which gives the exact answer.
+    /// entry differs, or a run could not be compared whole (irregular masks, short data); an
+    /// absent block matches an all-zero run. The caller then compares per character, which gives
+    /// the exact answer.
     pub fn runs_equal(&self, expected: &[u8]) -> bool {
         let n = expected.len() / 4;
         let (Some(run), Some(step2)) = (usize::try_from(self.mask3).ok().and_then(|m| m.checked_add(1)), 1usize.checked_shl(self.shift2)) else { return false };
@@ -99,12 +100,23 @@ impl Table3 {
         while wc < n {
             let len = (n - wc).min(run - wc % run).min(step2 - wc % step2);
             let Ok(w) = u32::try_from(wc) else { return false };
-            // The block's word as `value_i32` reads it (an offset rounded down to a word).
-            let Some(l3) = self.block(w).and_then(|b| usize::try_from(b & !3).ok()) else { return false };
-            let at = l3.saturating_add(4 * (wc & (run - 1)));
-            let (Some(have), Some(want)) = (self.data.get(at..at.saturating_add(4 * len)), expected.get(4 * wc..4 * (wc + len))) else { return false };
-            if have != want {
-                return false;
+            let Some(want) = expected.get(4 * wc..4 * (wc + len)) else { return false };
+            match self.block(w) {
+                None => {
+                    // An absent block yields 0 for every entry in the run.
+                    if want.iter().any(|&b| b != 0) {
+                        return false;
+                    }
+                }
+                Some(b) => {
+                    // The block's word as `value_i32` reads it (an offset rounded down to a word).
+                    let Ok(l3) = usize::try_from(b & !3) else { return false };
+                    let at = l3.saturating_add(4 * (wc & (run - 1)));
+                    let Some(have) = self.data.get(at..at.saturating_add(4 * len)) else { return false };
+                    if have != want {
+                        return false;
+                    }
+                }
             }
             wc += len;
         }
@@ -159,5 +171,39 @@ mod tests {
             let each = (0..32u32).fold(0u32, |m, i| m | (u32::from(t.bit((wc & !31) | i)) << i));
             assert_eq!(t.bits32(wc), each, "{wc}");
         }
+    }
+
+    /// Clauses: s5_3_c_0, s4_3_c_1 (`Table3::runs_equal` with absent level-3 blocks): a 64-entry
+    /// block table where `0..64` is absent (all 0) and `64..128` holds ASCII `toupper` deltas
+    /// proves equal to ASCII `toupper` deltas and rejects any single-entry change across `0..128`.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+    fn runs_equal_handles_absent_blocks_and_catches_nonzero_diff() {
+        let mut words: Vec<u32> = vec![
+            11, 1, 6, 31, 63, // shift1, bound, shift2, mask2, mask3
+            24, // level 1: l2 starts at byte 24 (6 words)
+        ];
+        // level 2: 32 slots (bytes 24..152); slot 0 absent (0), slot 1 at byte 152.
+        let mut l2 = vec![0u32; 32];
+        l2[1] = 152;
+        words.extend_from_slice(&l2);
+        // level 3 block for 64..128: ASCII toupper deltas.
+        for b in 64u8..128 {
+            let d = i32::from(b.to_ascii_uppercase()) - i32::from(b);
+            words.push(u32::from_le_bytes(d.to_le_bytes()));
+        }
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let t = Table3::parse(Vec::leak(bytes)).unwrap();
+        let want: Vec<u8> = (0u8..128).flat_map(|b| (i32::from(b.to_ascii_uppercase()) - i32::from(b)).to_le_bytes()).collect();
+        assert!(t.runs_equal(&want), "absent 0..64 block with all-zero expected must prove equal");
+        for at in 0..128 {
+            let mut bad = want.clone();
+            bad[4 * at] ^= 1;
+            assert!(!t.runs_equal(&bad), "entry {at} not checked");
+        }
+        assert!(Table3::EMPTY.runs_equal(&[0u8; 64]));
+        let mut nonzero = [0u8; 64];
+        nonzero[16] = 1;
+        assert!(!Table3::EMPTY.runs_equal(&nonzero));
     }
 }
