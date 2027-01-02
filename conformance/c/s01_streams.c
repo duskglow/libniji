@@ -5,6 +5,7 @@
  * descriptor it is on. */
 /* RUN-ENV: LC_ALL=de_DE.UTF-8 LANG=de_DE.UTF-8 LC_NUMERIC=de_DE.UTF-8 */
 /* EXPECT-STDERR: [stderr ready] */
+#define _DEFAULT_SOURCE
 #include <ctype.h>
 #include <locale.h>
 #include <stdio.h>

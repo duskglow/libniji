@@ -5,6 +5,7 @@
  * (SIGALRM). The atexit handler shows that exit itself ran. */
 /* EXPECT-EXIT: 3 */
 /* EXPECT-STDERR: [atexit] */
+#define _DEFAULT_SOURCE
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>

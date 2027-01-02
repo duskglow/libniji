@@ -562,9 +562,9 @@ fn k_pidfd_send_signal() {
     K.pidfd_send_signal(pidfd, SIGTERM, None, 0).unwrap();
     let (_, status) = K.wait4(pid, 0, None).unwrap();
     assert_eq!(selftest::decode_status(status), ChildEnd::Signaled(SIGTERM));
-    // The process is gone (reaped): ESRCH. Bad flags: EINVAL. Not a pidfd: EBADF.
+    // The process is gone (reaped): ESRCH. Reserved flag bit: EINVAL (bit 0 is PIDFD_SIGNAL_THREAD on Linux 6.12+). Not a pidfd: EBADF.
     assert_eq!(err(K.pidfd_send_signal(pidfd, SIGTERM, None, 0)), Errno::ESRCH);
-    assert_eq!(err(K.pidfd_send_signal(pidfd, SIGTERM, None, 1)), Errno::EINVAL);
+    assert_eq!(err(K.pidfd_send_signal(pidfd, SIGTERM, None, 1 << 30)), Errno::EINVAL);
     close(pidfd);
     assert_eq!(err(K.pidfd_send_signal(Fd::STDIN, 0, None, 0)), Errno::EBADF);
 }
@@ -1957,8 +1957,8 @@ fn k_open_by_handle_at() {
     // Opening by handle needs CAP_DAC_READ_SEARCH in the initial namespace: EPERM here.
     let mnt = K.openat(Fd::CWD, t.dir().as_kstr(), O_RDONLY | O_DIRECTORY, 0).unwrap();
     assert_eq!(err(K.open_by_handle_at(mnt, &h, O_RDONLY)), Errno::EPERM);
-    // The capability check comes first, so even a bad mount descriptor reports EPERM.
-    assert_eq!(err(K.open_by_handle_at(Fd::new(-1), &h, O_RDONLY)), Errno::EPERM);
+    // Older kernels check CAP_DAC_READ_SEARCH first (EPERM); Linux 6.12 checks the fd first (EBADF).
+    assert!(matches!(err(K.open_by_handle_at(Fd::new(-1), &h, O_RDONLY)), Errno::EPERM | Errno::EBADF));
     close(mnt);
     close(f);
 }

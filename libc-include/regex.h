@@ -288,6 +288,18 @@ extern reg_syntax_t re_set_syntax (reg_syntax_t);
 
 /* The type of a pattern buffer's translation table (its `translate` member), for programs that declare one. */
 
+/* BSD compatibility interface (re_comp(3)), exposed only when _REGEX_RE_COMP is defined. */
+#ifdef _REGEX_RE_COMP
+# ifndef __NIJI_D_re_comp
+#  define __NIJI_D_re_comp 1
+extern char *re_comp (const char *);
+# endif
+# ifndef __NIJI_D_re_exec
+#  define __NIJI_D_re_exec 1
+extern int re_exec (const char *);
+# endif
+#endif
+
 __NIJI_END_C
 
 #endif

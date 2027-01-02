@@ -1,5 +1,6 @@
 /* Spec §22.1: when the last thread exits, the process exits with status 0 (after atexit
  * handlers). The initial thread calls pthread_exit while another thread still runs. */
+#define _DEFAULT_SOURCE
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>

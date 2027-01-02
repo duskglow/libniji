@@ -371,7 +371,8 @@ fn sym_pidfd_send_signal() {
     let me = s::pidfd_open(s::getpid(), 0);
     assert_eq!(s::pidfd_send_signal(me, 0, None, 0), 0, "signal 0 checks");
     errno::set_raw(0);
-    assert_eq!(fails(i64::from(s::pidfd_send_signal(me, 0, None, 1))), (-1, EINVAL));
+    // Reserved flag bit: bit 0 is PIDFD_SIGNAL_THREAD on Linux 6.12+.
+    assert_eq!(fails(i64::from(s::pidfd_send_signal(me, 0, None, 1 << 30))), (-1, EINVAL));
     assert_eq!(fails(i64::from(s::pidfd_send_signal(-1, 0, None, 0))), (-1, EBADF));
     let _ = CSys.close(Fd::new(me));
 }

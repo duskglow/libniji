@@ -340,6 +340,89 @@ fn blocks(text: &str, start: &str) -> Vec<(String, Vec<String>)> {
     out
 }
 
+/// Extracts normalized 16-hex-digit relocation addresses from a `readelf -r` `.relr.*` block.
+/// Supports both pre-2.44 (`<N> offsets` + bare hex lines) and binutils 2.44+
+/// (`Index: [Entry] Address [Symbolic Address]` + `0000: [entry] <addr> [sym]` + continuation lines).
+fn parse_readelf_relr(rows: &[String]) -> Vec<String> {
+    let mut has_entry_and_addr = false;
+    let mut out = Vec::new();
+    for line in rows {
+        if line.contains("offsets") {
+            continue;
+        }
+        let mut tok = line.split_whitespace();
+        let Some(first) = tok.next() else { continue };
+        if first == "Index:" {
+            let cols: Vec<&str> = tok.collect();
+            has_entry_and_addr = cols.iter().any(|t| *t == "Entry" || *t == "Entry:")
+                && cols.iter().any(|t| *t == "Address" || *t == "Address:");
+            continue;
+        }
+        let raw = if first.ends_with(':') {
+            if has_entry_and_addr { tok.nth(1) } else { tok.next() }
+        } else {
+            Some(first)
+        };
+        if let Some(addr) = raw {
+            let hex = addr.strip_prefix("0x").unwrap_or(addr);
+            let val = u64::from_str_radix(hex, 16).unwrap_or_else(|e| panic!("invalid RELR address {addr:?} in {line:?}: {e}"));
+            out.push(format!("{val:016x}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn readelf_relr_parser_normalizes_formats() {
+    // no spec clause: unit test for the readelf -r .relr.dyn parser across pre-2.44 and binutils 2.44+ output.
+    let pre_244: Vec<String> = [
+        "  3 offsets",
+        "0000000000003d78",
+        "0000000000003d80",
+        "0000000000004010",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(
+        parse_readelf_relr(&pre_244),
+        vec!["0000000000003d78", "0000000000003d80", "0000000000004010"]
+    );
+
+    let binutils_244_entry_addr = "\
+Relocation section '.rela.dyn' at offset 0x3b8 contains 1 entry:
+    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
+0000000000003fe0  0000000100000006 R_X86_64_GLOB_DAT      0000000000000000 __gmon_start__ + 0
+
+Relocation section '.relr.dyn' at offset 0x458 contains 2 entries which relocate 4 locations:
+Index:   Entry              Address            Symbolic Address
+0000:    0000000000003d78   0000000000003d78   .init_array
+0001:    0000000000000007   0000000000003d80   .fini_array
+                            0000000000003d88   __dso_handle
+                            0000000000003d90   px + 0x8
+";
+    let blk = blocks(binutils_244_entry_addr, "Relocation section");
+    assert_eq!(blk.len(), 2);
+    assert_eq!(blk[1].0, ".relr.dyn");
+    assert_eq!(
+        parse_readelf_relr(&blk[1].1),
+        vec!["0000000000003d78", "0000000000003d80", "0000000000003d88", "0000000000003d90"]
+    );
+
+    let binutils_244_addr_only: Vec<String> = [
+        "Index:   Address            Symbolic Address",
+        "0000:    0000000000003d78   .init_array",
+        "0001:    0000000000003d80   .fini_array",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(
+        parse_readelf_relr(&binutils_244_addr_only),
+        vec!["0000000000003d78", "0000000000003d80"]
+    );
+}
+
 #[test]
 fn readelf_r_parity() {
     // no spec clause: readelf -r parity of the RELA, PLT and RELR iterators (see the file comment).
@@ -371,7 +454,7 @@ fn readelf_r_parity() {
             .into_iter()
             .map(|(name, rows)| {
                 let rows = if name.starts_with(".relr") {
-                    rows.iter().filter(|l| !l.contains("offsets")).map(|l| l.split_whitespace().next().unwrap().to_string()).collect()
+                    parse_readelf_relr(&rows)
                 } else {
                     rows.iter().skip(1).map(|l| l.split_whitespace().take(3).collect::<Vec<_>>().join(" ")).collect()
                 };

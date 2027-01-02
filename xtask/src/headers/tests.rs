@@ -961,6 +961,27 @@ fn regex_h_honors_predefined_regex_h_guard() {
     assert!(re_comp.contains("#include <regex.h>"));
 }
 
+// Spec s14_9_c_3 (re_comp(3)): <regex.h> declares re_comp and re_exec gated on _REGEX_RE_COMP inside
+// __NIJI_BEGIN_C .. __NIJI_END_C and the outer _REGEX_H guard, while <re_comp.h> does not pre-define _REGEX_RE_COMP.
+#[test]
+fn regex_h_declares_re_comp_under_regex_re_comp() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (files, errors) = generate(&root).unwrap();
+    assert!(errors.is_empty(), "{errors:?}");
+    let regex = &files.iter().find(|(h, _)| h == "regex.h").expect("regex.h").1;
+    let pos_begin = regex.find("__NIJI_BEGIN_C").expect("__NIJI_BEGIN_C");
+    let pos_guard = regex.find("#ifdef _REGEX_RE_COMP").expect("_REGEX_RE_COMP guard");
+    let pos_re_comp = regex.find("extern char *re_comp (const char *);").expect("re_comp prototype");
+    let pos_re_exec = regex.find("extern int re_exec (const char *);").expect("re_exec prototype");
+    let pos_end = regex.find("__NIJI_END_C").expect("__NIJI_END_C");
+    assert!(
+        pos_begin < pos_guard && pos_guard < pos_re_comp && pos_re_comp < pos_re_exec && pos_re_exec < pos_end,
+        "regex.h re_comp/re_exec ordering broken:\n{regex}"
+    );
+    let re_comp = &files.iter().find(|(h, _)| h == "re_comp.h").expect("re_comp.h").1;
+    assert!(!re_comp.contains("_REGEX_RE_COMP"), "re_comp.h must not define _REGEX_RE_COMP:\n{re_comp}");
+}
+
 // C11 7.22.4.3, C11 7.22.4.7, ISO C++11 [support.start.term]: <stdlib.h> exposes at_quick_exit and quick_exit under
 // `defined __USE_ISOC11 || defined __USE_ISOCXX11` so C++11+ units that undefine _GNU_SOURCE still compile <cstdlib>,
 // while aligned_alloc (C11 / C++17) stays gated on `defined __USE_ISOC11`.
