@@ -1650,7 +1650,7 @@ mod tests {
         assert_eq!(decide_first(&shared, b"x", b'1', b'2'), Some(Ordering::Less));
         assert_eq!(decide_first(&shared, b"", b'a', b'A'), None);
         assert_eq!(compare(&shared, b"a".as_slice(), b"A".as_slice()), Ordering::Less);
-        assert_eq!(decide_first(&shared, b"Ã", b'c', b'd'), None);
+        assert_eq!(decide_first(&shared, b"\xc3\x83", b'c', b'd'), None);
 
         let prefixed = build_collate(&[
             (b'a', &[0x08], &[0x02]),
