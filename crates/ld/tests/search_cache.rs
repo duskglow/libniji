@@ -126,6 +126,82 @@ fn cache_numeric_compare_and_sorted_search() {
     assert_eq!(c.lookup(b"libnone.so", FLAGS, V3), None);
 }
 
+/// s27_1_c_1_1 (the cache step), Appendix D.3.3, D-X.287: numeric-tie keys under `compare`
+/// (`libv.so.1.09` beside `libv.so.1.9`) sit adjacent in the sorted cache, but `Cache::lookup`
+/// matches exact key bytes so a neighbor never shadows or terminates the scan (plain or hwcaps),
+/// and an absent numeric tie (`libv.so.1.009`) returns `None`. x86_64 table.
+#[test]
+fn cache_lookup_exact_key() {
+    let get = |c: &Cache<'_>, n: &str, flags: u32, hw: &[&[u8]]| {
+        c.lookup(n.as_bytes(), flags, hw).map(|p| String::from_utf8(p.to_vec()).unwrap())
+    };
+    // Plain numeric tie: `libv.so.1.09` sits ahead of `libv.so.1.9` in D.3.3 order.
+    let plain = cache_file(
+        &[
+            (FLAGS, "libv.so.2", "/opt/sort/libv.so.2", None),
+            (FLAGS, "libv.so.1.09", "/opt/sort/libv.so.1.09", None),
+            (FLAGS, "libv.so.1.9", "/opt/sort/libv.so.1.9", None),
+            (FLAGS, "libv.so.1.8", "/opt/sort/libv.so.1.8", None),
+        ],
+        &[],
+    );
+    let c = Cache::parse(&plain).expect("well-formed plain tie cache");
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, &[]).as_deref(), Some("/opt/sort/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, V3).as_deref(), Some("/opt/sort/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, &[]).as_deref(), Some("/opt/sort/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, V3).as_deref(), Some("/opt/sort/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.009", FLAGS, &[]), None, "absent numeric tie returns None");
+    assert_eq!(get(&c, "libv.so.1.009", FLAGS, V3), None, "absent numeric tie returns None with hwcaps");
+
+    // Hwcaps + plain numeric tie across two directories: `libv.so.1.09`'s higher-rank hwcaps
+    // and plain entries must neither win nor end the scan for `libv.so.1.9`.
+    let by_dir = cache_file(
+        &[
+            (FLAGS, "libv.so.1.09", "/d0/glibc-hwcaps/x86-64-v3/libv.so.1.09", Some(0)),
+            (FLAGS, "libv.so.1.09", "/d0/libv.so.1.09", None),
+            (FLAGS, "libv.so.1.9", "/d1/glibc-hwcaps/x86-64-v2/libv.so.1.9", Some(1)),
+            (FLAGS, "libv.so.1.9", "/d1/libv.so.1.9", None),
+        ],
+        &["x86-64-v3", "x86-64-v2"],
+    );
+    let c = Cache::parse(&by_dir).expect("well-formed multi-dir hwcaps tie cache");
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, V3).as_deref(), Some("/d1/glibc-hwcaps/x86-64-v2/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, &[]).as_deref(), Some("/d1/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, V3).as_deref(), Some("/d0/glibc-hwcaps/x86-64-v3/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, &[b"x86-64-v2"]).as_deref(), Some("/d0/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.009", FLAGS, V3), None);
+
+    // Same directory (hwcaps of both keys ahead of plain of both keys, as the writer orders them).
+    let interleaved = cache_file(
+        &[
+            (FLAGS, "libv.so.1.09", "/d0/glibc-hwcaps/x86-64-v3/libv.so.1.09", Some(0)),
+            (FLAGS, "libv.so.1.9", "/d0/glibc-hwcaps/x86-64-v2/libv.so.1.9", Some(1)),
+            (FLAGS, "libv.so.1.09", "/d0/libv.so.1.09", None),
+            (FLAGS, "libv.so.1.9", "/d0/libv.so.1.9", None),
+        ],
+        &["x86-64-v3", "x86-64-v2"],
+    );
+    let c = Cache::parse(&interleaved).expect("well-formed interleaved hwcaps tie cache");
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, V3).as_deref(), Some("/d0/glibc-hwcaps/x86-64-v2/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, &[]).as_deref(), Some("/d0/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, V3).as_deref(), Some("/d0/glibc-hwcaps/x86-64-v3/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.09", FLAGS, &[b"x86-64-v2"]).as_deref(), Some("/d0/libv.so.1.09"));
+    assert_eq!(get(&c, "libv.so.1.009", FLAGS, V3), None);
+
+    // Other-architecture entry for the exact key beside a numeric-tie neighbor.
+    let mixed_arch = cache_file(
+        &[
+            (FLAGS, "libv.so.1.09", "/d0/libv.so.1.09", None),
+            (0x0803, "libv.so.1.9", "/x32/libv.so.1.9", None),
+            (FLAGS, "libv.so.1.9", "/d0/libv.so.1.9", None),
+        ],
+        &[],
+    );
+    let c = Cache::parse(&mixed_arch).expect("well-formed mixed-arch tie cache");
+    assert_eq!(get(&c, "libv.so.1.9", FLAGS, &[]).as_deref(), Some("/d0/libv.so.1.9"));
+    assert_eq!(get(&c, "libv.so.1.9", 0x0803, &[]).as_deref(), Some("/x32/libv.so.1.9"));
+}
+
 /// s27_1_c_1_1 (the cache step), threat model rule 5: a truncated or corrupted cache is "no cache" or "not found", never a crash
 /// or a read outside the file; old and compat files are not read.
 #[test]

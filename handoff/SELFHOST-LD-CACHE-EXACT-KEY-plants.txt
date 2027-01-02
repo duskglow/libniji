@@ -1,0 +1,5 @@
+# SELFHOST-LD-CACHE-EXACT-KEY plants (D-X.287): Cache::lookup requires exact key bytes inside the D.3.3 numeric-order run.
+exact-key-drop | crates/ld/src/cache.rs | lit:if key != name { ==> if false { | cargo test -p niji-ld --test search_cache -- cache_lookup_exact_key | msg:cache_lookup_exact_key.*FAILED|panicked
+exact-key-break | crates/ld/src/cache.rs | perl:s/(if key != name \{\n\s*)continue;/$1break;/ | cargo test -p niji-ld --test search_cache -- cache_lookup_exact_key | msg:cache_lookup_exact_key.*FAILED|panicked
+exact-key-after-plain | crates/ld/src/cache.rs | perl:s/(if key != name \{\n\s*continue;\n\s*\})(\n\s*)(if hwcap == 0 \{\n\s*return Some\([^\n]+\);\n\s*\})/$3$2$1/ | cargo test -p niji-ld --test search_cache -- cache_lookup_exact_key | msg:cache_lookup_exact_key.*FAILED|panicked
+exact-key-roundtrip | crates/ld/src/cache.rs | lit:if key != name { ==> if false { | cargo test -p niji-ld --test cache_write -- write_round_trip_in_comparison_order | msg:write_round_trip_in_comparison_order.*FAILED|panicked

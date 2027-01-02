@@ -101,12 +101,12 @@ fn input(rng: &mut Rng, n: usize) -> Vec<Row> {
     rows
 }
 
-/// What a lookup must return, from the input alone (Appendix D.3.3 and the writer's tie order):
-/// the entries whose key equals `name` under the comparison, in configuration order, a
+/// What a lookup must return, from the input alone (Appendix D.3.3, D-X.287 and the writer's tie
+/// order): the entries whose key equals `name` (exact bytes), in configuration order, a
 /// directory's hwcaps entries before its plain one, then by path; the first plain entry of the
 /// right flags, unless a supported hwcaps entry before it ranks better.
 fn expected<'a>(rows: &'a [Row], name: &str, hw: &[&str]) -> Option<&'a str> {
-    let mut run: Vec<&Row> = rows.iter().filter(|r| compare(r.1.as_bytes(), name.as_bytes()) == Ordering::Equal && r.0 == FLAGS).collect();
+    let mut run: Vec<&Row> = rows.iter().filter(|r| r.1 == name && r.0 == FLAGS).collect();
     run.sort_by(|a, b| a.4.cmp(&b.4).then(a.3.is_none().cmp(&b.3.is_none())).then(a.2.cmp(&b.2)));
     let mut best: Option<(usize, &str)> = None;
     for r in run {
@@ -582,11 +582,24 @@ fn reference_loader_resolves_through_liella_cache() {
     eprintln!("reference cache: {want:?}\nniji cache: {got:?}");
     assert_eq!(got.len(), 4, "reference_loader: every fixture library listed: {got:?}");
     assert!(got.iter().all(|l| l.contains(" => /") && !l.contains("not found")), "reference_loader: every fixture library found in the tree: {got:?}");
-    // `libv.so.1.9` matches the `libv.so.1.09` entry too (Appendix D.3.3); which of the two comes
-    // first in the reference's cache follows its directory listing, in libniji's by path bytes.
-    let tie = |v: &[String]| v.iter().map(|l| if l.starts_with("libv.so.1.9 => /opt/sort/libv.so.1.") { "libv.so.1.9 => tie".to_string() } else { l.clone() }).collect::<Vec<_>>();
-    assert!(want.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.9" || l == "libv.so.1.9 => /opt/sort/libv.so.1.09"));
-    assert!(got.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.09"), "reference_loader: equal keys of one directory by path bytes");
-    assert_eq!(tie(&got), tie(&want), "reference_loader_resolves_through_liella_cache: resolution differs from the reference cache's");
+    let self_hosted = Command::new(&ldso)
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("libniji"));
+    if self_hosted {
+        // libniji enforces D-X.287 + exact-key cache lookup, so `libv.so.1.9` binds itself rather
+        // than its D.3.3 numeric-tie neighbor `libv.so.1.09`.
+        assert!(want.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.9"), "self-hosted loader: exact key for libv.so.1.9 in host cache: {want:?}");
+        assert!(got.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.9"), "self-hosted loader: exact key for libv.so.1.9 in libniji cache: {got:?}");
+        assert_eq!(got, want, "reference_loader_resolves_through_liella_cache: resolution differs from the host cache's");
+    } else {
+        // glibc's loader matches `libv.so.1.9` against `libv.so.1.09` too (Appendix D.3.3); which
+        // of the two comes first in glibc's cache follows its directory listing, in libniji's by
+        // path bytes.
+        let tie = |v: &[String]| v.iter().map(|l| if l.starts_with("libv.so.1.9 => /opt/sort/libv.so.1.") { "libv.so.1.9 => tie".to_string() } else { l.clone() }).collect::<Vec<_>>();
+        assert!(want.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.9" || l == "libv.so.1.9 => /opt/sort/libv.so.1.09"));
+        assert!(got.iter().any(|l| l == "libv.so.1.9 => /opt/sort/libv.so.1.09"), "reference_loader: equal keys of one directory by path bytes");
+        assert_eq!(tie(&got), tie(&want), "reference_loader_resolves_through_liella_cache: resolution differs from the reference cache's");
+    }
     let _ = std::fs::remove_dir_all(&d);
 }

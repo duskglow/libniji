@@ -57,11 +57,11 @@ fuzz_target!(|data: &[u8]| {
         assert_ne!(cache::order(&w[0], &w[1]), Ordering::Greater, "unsorted");
     }
     for e in &entries {
-        let plain = entries.iter().any(|x| x.hwcaps.is_none() && x.flags == X86_64::CACHE_FLAGS && cache::compare(x.key, e.key) == Ordering::Equal);
+        let plain = entries.iter().any(|x| x.hwcaps.is_none() && x.flags == X86_64::CACHE_FLAGS && x.key == e.key);
         let found = c.lookup(e.key, X86_64::CACHE_FLAGS, &[]);
         assert_eq!(found.is_some(), plain, "lookup of a written key");
         if let Some(p) = found {
-            assert!(entries.iter().any(|x| x.path == p && cache::compare(x.key, e.key) == Ordering::Equal));
+            assert!(entries.iter().any(|x| x.path == p && x.key == e.key));
         }
     }
 });

@@ -86,7 +86,7 @@ fn digits(s: &[u8], mut k: usize) -> (&[u8], usize) {
     (s.get(start..k).unwrap_or(&[]), k)
 }
 
-/// The comparison the cache is sorted by and the loader matches keys with (Appendix D.3.3): a run
+/// The comparison the cache is sorted by (Appendix D.3.3): a run
 /// of digits compares by numeric value (leading zeros ignored) and ranks above any other byte, other
 /// bytes compare by value, and a key that is a prefix of another is smaller.
 pub fn compare(a: &[u8], b: &[u8]) -> Ordering {
@@ -238,13 +238,14 @@ impl<'a> Cache<'a> {
         self.string(usize_at(self.file, self.hwcaps.0.checked_add(i.checked_mul(4)?)?)?)
     }
 
-    /// The path the cache gives for `name`: among the entries whose key equals `name` under
-    /// [`compare`] (file order) and whose flags are `flags`, the hwcaps entry whose subdirectory is
-    /// earliest in `hwcaps` (the supported list, highest priority first) among those before the
-    /// first plain entry, else that plain entry (Appendix D.3.3). `None` when there is
-    /// no such entry or an entry on the way is inconsistent.
+    /// The path the cache gives for `name`: among the entries whose key equals `name` (exact bytes,
+    /// file order) and whose flags are `flags`, the hwcaps entry whose subdirectory is earliest in
+    /// `hwcaps` (the supported list, highest priority first) among those before the first plain
+    /// entry, else that plain entry (Appendix D.3.3; exact key matching keeps numeric ties under
+    /// [`compare`] from binding another soname under D-X.287). `None` when there is no such entry
+    /// or an entry on the way is inconsistent.
     pub fn lookup(&self, name: &[u8], flags: u32, hwcaps: &[&[u8]]) -> Option<&'a [u8]> {
-        // Sorted descending: the first entry whose key is not greater than `name`.
+        // Sorted descending by `compare`: the first entry whose key is not greater than `name`.
         let (mut lo, mut hi) = (0usize, self.nlibs);
         while lo < hi {
             let mid = lo.midpoint(hi);
@@ -261,6 +262,9 @@ impl<'a> Cache<'a> {
                 break;
             }
             if f != flags {
+                continue;
+            }
+            if key != name {
                 continue;
             }
             if hwcap == 0 {
