@@ -40,13 +40,13 @@ impl Files for MemLocale {
 }
 
 fn compile_root_collate() -> &'static [u8] {
-    static ROOT: OnceLock<&'static [u8]> = OnceLock::new();
-    *ROOT.get_or_init(|| {
+    static ROOT: OnceLock<Vec<u8>> = OnceLock::new();
+    ROOT.get_or_init(|| {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let src = niji_collate_root::source(&repo).expect("root collation source");
         let out = niji_locale::compile_output(b"root", b"UTF-8", &mut MemLocale(src.into_bytes())).expect("compiling root");
         assert!(out.errors.is_empty(), "root collation errors: {:?}", out.errors.first());
-        Box::leak(out.files[3].as_ref().expect("LC_COLLATE").as_slice().to_vec().into_boxed_slice())
+        out.files[3].as_ref().expect("LC_COLLATE").as_slice().to_vec()
     })
 }
 
@@ -56,11 +56,17 @@ fn assert_no_forbidden_weight_bytes(cat: Category) {
     assert!(nrules > 0, "expected rules collation");
     let wmb = cat.item(3);
     let mut pos = 0usize;
+    let mut records = 0usize;
     while pos < wmb.len() {
+        // Item 4 (`EXTRAMB`) is 4-byte aligned, so `WEIGHTMB` ends with 0..=3 zero pad bytes.
+        if wmb.len() - pos < nrules.min(4) && wmb[pos..].iter().all(|&b| b == 0) {
+            break;
+        }
         for level in 0..nrules {
             assert!(pos < wmb.len(), "truncated WEIGHTMB at level {level}");
             let len = usize::from(wmb[pos]);
             pos += 1;
+            assert!(pos + len <= wmb.len(), "truncated WEIGHTMB payload at level {level}");
             let bytes = &wmb[pos..pos + len];
             pos += len;
             assert!(
@@ -68,8 +74,9 @@ fn assert_no_forbidden_weight_bytes(cat: Category) {
                 "forbidden weight byte (0x00 or 0x01) in WEIGHTMB at level {level}: {bytes:02x?}"
             );
         }
+        records += 1;
     }
-    assert_eq!(pos, wmb.len());
+    assert!(records > 0, "expected at least one WEIGHTMB record");
 }
 
 fn stream(s: &[u8]) -> impl FnMut() -> u8 + '_ {
